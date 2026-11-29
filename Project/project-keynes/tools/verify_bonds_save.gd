@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_test_missing_module_refused()
 	_test_slot_drift()
 	_test_panel_builds()
+	_test_receipt_reconciliation()
 	print("")
 	if _fail == 0:
 		print("%d / %d 通过" % [_total, _total])
@@ -166,6 +167,37 @@ func _test_panel_builds() -> void:
 		panel._issue_buttons.size() == 2 and panel._issue_buttons[0].disabled)
 	_eq("panel/rating_zero_debt", panel._rating.text, "AAA")
 	panel.queue_free()
+	bonds.free()
+
+
+## POD 严格对账：台账按终态分类，只有全 Committed 才算 all_settled。
+func _test_receipt_reconciliation() -> void:
+	var bonds: Node = Bonds.new()
+	_ok("recon/empty", bool(bonds.reconciliation().get("all_settled", true)) == false)
+
+	bonds._receipt_ledger[101] = {"code": 3, "amount": 100, "reason": "committed"}
+	bonds._receipt_ledger[102] = {"code": 1, "amount": 200, "reason": ""}
+	bonds._receipt_ledger[103] = {"code": 5, "amount": 300, "reason": "apply_failed"}
+	var r: Dictionary = bonds.reconciliation()
+	_eq("recon/total", int(r.get("total", -1)), 3)
+	_eq("recon/committed", int(r.get("committed", -1)), 1)
+	_eq("recon/pending", int(r.get("pending", -1)), 1)
+	_eq("recon/rejected", int(r.get("rejected", -1)), 1)
+	_eq("recon/not_all_settled", bool(r.get("all_settled", true)), false)
+	_eq("recon/failure_detail", (r.get("failures", []) as Array).size(), 1)
+
+	# 全 Committed 才算干净。
+	bonds._receipt_ledger[102]["code"] = 3
+	bonds._receipt_ledger[103]["code"] = 3
+	var r2: Dictionary = bonds.reconciliation()
+	_eq("recon/all_committed", int(r2.get("committed", -1)), 3)
+	_eq("recon/all_settled", bool(r2.get("all_settled", false)), true)
+
+	# Accepted(1) 被 Committed(3) 覆盖时，台账只保留终态（模拟轮询覆盖）。
+	bonds._receipt_ledger[101]["code"] = 1
+	_eq("recon/reaccepted_pending", int(bonds.reconciliation().get("pending", -1)), 1)
+	bonds._receipt_ledger[101]["code"] = 3
+	_eq("recon/recommitted_clean", bool(bonds.reconciliation().get("all_settled", false)), true)
 	bonds.free()
 
 

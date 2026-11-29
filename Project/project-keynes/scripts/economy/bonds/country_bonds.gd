@@ -15,6 +15,8 @@ extends Node
 signal changed()
 signal settled(event: Dictionary)
 signal failed(code: String, detail: String)
+## POD 命令走到终态：code 3=Committed, 5=RejectedAtExecution, 6=Faulted。
+signal receipt_terminal(request_id: int, code: int, reason: String)
 
 const Ledger = preload("res://scripts/economy/bonds/bond_ledger.gd")
 const Book = preload("res://scripts/economy/bonds/bond_book.gd")
@@ -49,6 +51,9 @@ var _paid_total := 0
 ## 已提交但还没确认执行的 POD 请求号，以及最近的回执。
 var _pending_ids: Array = []
 var _last_receipts: Array = []
+## 严格对账台账：request_id -> {opcode, amount, handle, cohort, day, code, reason}。
+## 提交时记期望，收到终态回执时填 code/reason。只增不改账本，删掉也不影响玩法。
+var _receipt_ledger: Dictionary = {}
 ## 面板是可选的：没有 UI 层时国债照常结算，只是玩家看不到。
 var _panel: Control = null
 
@@ -359,16 +364,25 @@ func poll_receipts() -> Array:
 		return _last_receipts
 	for row in page.get("receipts", []):
 		var request_id := int(row.get("request_id", 0))
-		if not _pending_ids.has(request_id):
+		var code := int(row.get("code", 0))
+		var reason := String(row.get("reason", ""))
+		if not _receipt_ledger.has(request_id) and not _pending_ids.has(request_id):
 			continue
-		# Accepted(1)/Pending(2) 只是入队；继续等 Committed(3) 或拒绝。
-		if int(row.get("code", 0)) >= 3:
+		# 终态回执会覆盖 Accepted：同一 request_id 可能先报 Accepted(1)，
+		# 日提交后再报 Committed(3)/Rejected(5)。两者都留流水，台账只记终态。
+		if _receipt_ledger.has(request_id):
+			var entry: Dictionary = _receipt_ledger[request_id]
+			entry["code"] = code
+			entry["reason"] = reason
+			_receipt_ledger[request_id] = entry
+		if code >= 3:
 			_pending_ids.erase(request_id)
+			receipt_terminal.emit(request_id, code, reason)
 		_last_receipts.append({
 			"request_id": request_id,
 			"opcode": int(row.get("opcode", 0)),
-			"code": int(row.get("code", 0)),
-			"reason": String(row.get("reason", "")),
+			"code": code,
+			"reason": reason,
 		})
 	while _last_receipts.size() > 16:
 		_last_receipts.pop_front()
@@ -380,6 +394,43 @@ func debug_receipts() -> Dictionary:
 	if world_ext == null or not world_ext.has_method("poll_economy_pod_receipts"):
 		return {"ok": false}
 	return world_ext.poll_economy_pod_receipts(32)
+
+
+## POD 命令的严格对账：把提交过的每笔请求按终态分类。
+##
+## code 语义（见 runtime_economy_pod.h）：
+##   0=未见回执 1=Accepted 2=Pending（都算 pending）
+##   3=Committed（成功） 4=RejectedAtAdmission 5=RejectedAtExecution 6=Faulted
+##
+## 注意回执队列是全局的、poll 会消费它：本模块只认自己台账里的 request_id，
+## 别人的命令不算。返回 committed/rejected/pending 计数与异常明细。
+func reconciliation() -> Dictionary:
+	var committed := 0
+	var rejected := 0
+	var pending := 0
+	var failures: Array = []
+	for id in _receipt_ledger.keys():
+		var code := int((_receipt_ledger[id] as Dictionary).get("code", 0))
+		if code == 3:
+			committed += 1
+		elif code >= 4:
+			rejected += 1
+			var entry: Dictionary = _receipt_ledger[id]
+			failures.append({
+				"request_id": id, "code": code,
+				"reason": String(entry.get("reason", "")),
+				"amount": int(entry.get("amount", 0)),
+			})
+		else:
+			pending += 1
+	return {
+		"total": _receipt_ledger.size(),
+		"committed": committed,
+		"rejected": rejected,
+		"pending": pending,
+		"all_settled": rejected == 0 and pending == 0 and committed > 0,
+		"failures": failures,
+	}
 
 
 ## 只读快照，给 UI / 调试用。
@@ -409,6 +460,7 @@ func status() -> Dictionary:
 		"last_events": _last_events.duplicate(true),
 	"receipts": _last_receipts.duplicate(true),
 	"pending_requests": _pending_ids.size(),
+	"receipt_reconciliation": reconciliation(),
 	}
 
 
@@ -456,6 +508,8 @@ func import_save(payload: Dictionary) -> Dictionary:
 	# 存档时还没回执的请求属于上一局世界，读档后不再追。
 	_pending_ids.clear()
 	_last_receipts.clear()
+	# 对账台账同样属于旧世界（回执队列随世界重建），清空；schema 不变。
+	_receipt_ledger.clear()
 	changed.emit()
 	return {"ok": true, "code": "ok"}
 
@@ -604,6 +658,11 @@ func _submit(transfer: Dictionary, day: int, handle: int = -1) -> Dictionary:
 		if bool(pod.get("ok", false)):
 			pod["request_id"] = request_id
 			_pending_ids.append(request_id)
+			_receipt_ledger[request_id] = {
+				"opcode": opcode, "amount": amount, "handle": handle,
+				"cohort": cohort, "day": day, "direction": transfer.get("direction", ""),
+				"code": 0, "reason": "",
+			}
 		return pod
 	# 老 DLL 没有 POD 入口时退回旧批量提交。
 	var result: Dictionary
