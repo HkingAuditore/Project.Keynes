@@ -419,6 +419,50 @@ func stabilization_service() -> Node:
 	return _stabilization
 
 
+## 国家订单服务（由 player_game 创建并挂上来；没接时为 null）。
+var _state_orders: Node = null
+
+func attach_state_order_service(service: Node) -> void:
+	_state_orders = service
+
+
+func state_order_service() -> Node:
+	return _state_orders
+
+
+## 凭证服务（由 player_game 创建并挂上来；没接时为 null）。
+var _equity: Node = null
+
+func attach_equity_service(service: Node) -> void:
+	_equity = service
+
+
+func equity_service() -> Node:
+	return _equity
+
+
+## 事件/难度服务（由 player_game 创建并挂上来）。
+var _events: Node = null
+
+func attach_event_service(service: Node) -> void:
+	_events = service
+
+
+func event_service() -> Node:
+	return _events
+
+
+## 生态服务（由 player_game 创建并挂上来）。
+var _ecology: Node = null
+
+func attach_ecology_service(service: Node) -> void:
+	_ecology = service
+
+
+func ecology_service() -> Node:
+	return _ecology
+
+
 func _on_day_changed(day_idx: int) -> void:
 	ClockPresentation._on_day_changed(self, day_idx)
 
