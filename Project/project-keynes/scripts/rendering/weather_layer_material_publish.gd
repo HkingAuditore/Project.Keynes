@@ -2,9 +2,13 @@ extends RefCounted
 
 ## Applies weather table inputs, fog layers, particles, and overlay materials.
 
-static func _push_overlay_runtime_state(layer: WeatherLayer) -> void:
+const FogOfWarLayerScript = preload("res://scripts/rendering/fog_of_war_layer.gd")
+const WeatherCellCurtains = preload("res://scripts/rendering/weather_cell_curtains.gd")
+
+static func _push_overlay_runtime_state(layer) -> void:
 	if layer._overlay_mat == null:
 		return
+	layer._apply_cloud_material_profile()
 	layer._push_wind_luts()
 	# [cell-field-overlays 2026-11-18] 材质重建/首次 setup 后必须重推一次（force）：缓存里的
 	# "上次推的值"在新 ShaderMaterial 上不存在。
@@ -24,13 +28,10 @@ static func _push_overlay_runtime_state(layer: WeatherLayer) -> void:
 	layer._overlay_mat.set_shader_parameter("hex_world_diameter", 2.0 * layer._hex_size)
 	layer._overlay_mat.set_shader_parameter("world_time", layer._world_time)
 	layer._overlay_mat.set_shader_parameter("weather_strength", layer._strength)
-	layer._overlay_mat.set_shader_parameter("cloud_opacity_scale", layer._cloud_opacity_scale)
 	layer._overlay_mat.set_shader_parameter("weather_overlay_quality", layer._weather_quality())
 	layer._overlay_mat.set_shader_parameter("weather_debug_view", layer._weather_debug_view)
 	layer._overlay_mat.set_shader_parameter("day_night_enabled", layer._day_night_enabled)
 	layer._overlay_mat.set_shader_parameter("tod_sun_dir", layer._tod_sun_dir)
-	layer._overlay_mat.set_shader_parameter("tod_exposure", layer._tod_exposure)
-	layer._overlay_mat.set_shader_parameter("cloud_tod_tint_enabled", layer._cloud_tod_tint_enabled)
 	# [cylindrical-earth-daylight] 云光照真源相位（首帧 / 重建材质时兜底推一次，运行时由 setter 增量刷新）。
 	layer._overlay_mat.set_shader_parameter("season_phase", layer._season_phase)
 	layer._overlay_mat.set_shader_parameter("day_phase", layer._day_phase)
@@ -44,10 +45,11 @@ static func _push_overlay_runtime_state(layer: WeatherLayer) -> void:
 	layer._push_fronts_to_overlay(layer._front_visual_snapshots)
 	layer._push_fog_mask_uniforms()
 	layer._push_edge_transition_data()
+	layer._valley_fog.push_world_lighting_inputs(layer._overlay_mat)
 	layer._valley_fog.push(layer)
 
 
-static func set_wind_luts(layer: WeatherLayer, current: Texture2D, previous: Texture2D, has_previous: bool) -> void:
+static func set_wind_luts(layer, current: Texture2D, previous: Texture2D, has_previous: bool) -> void:
 	# 复用云影场在天气提交边界上传的风场，不重复生成或上传全图。
 	layer._wind_lut_tex = current
 	layer._wind_lut_prev_tex = previous
@@ -55,7 +57,7 @@ static func set_wind_luts(layer: WeatherLayer, current: Texture2D, previous: Tex
 	layer._push_wind_luts()
 
 
-static func _push_wind_luts(layer: WeatherLayer) -> void:
+static func _push_wind_luts(layer) -> void:
 	if layer._overlay_mat == null:
 		return
 	layer._overlay_mat.set_shader_parameter("has_local_wind", layer._wind_lut_tex != null)
@@ -65,7 +67,7 @@ static func _push_wind_luts(layer: WeatherLayer) -> void:
 		layer._overlay_mat.set_shader_parameter("wind_lut_prev", layer._wind_lut_prev_tex)
 
 
-static func _uses_weather_endpoints(layer: WeatherLayer) -> bool:
+static func _uses_weather_endpoints(layer) -> bool:
 	return layer.weather_cell_field_enabled and RenderingServer.get_rendering_device() != null
 
 
@@ -80,7 +82,7 @@ static func _uses_weather_endpoints(layer: WeatherLayer) -> bool:
 # 失效时把 bound 推 false 并解除纹理绑定：绝不把上一张地图/上一次提交的层号留在材质上。
 
 
-static func _push_weather_table(layer: WeatherLayer, force: bool = false) -> void:
+static func _push_weather_table(layer, force: bool = false) -> void:
 	if layer._overlay_mat == null:
 		return
 	var tex: Texture2DArray = layer._world_ref.weather_table_tex if layer._world_ref != null else null
@@ -145,16 +147,14 @@ static func _push_weather_table(layer: WeatherLayer, force: bool = false) -> voi
 # 保证开关翻转后新材质上一定拿得到全部值（ShaderMaterial 重建会丢掉已推的参数）。
 
 
-static func _push_cell_field_uniforms(layer: WeatherLayer) -> void:
+static func _push_cell_field_uniforms(layer) -> void:
 	if layer._overlay_mat == null:
 		return
 	layer._overlay_mat.set_shader_parameter("hex_size", layer._hex_size)
 	layer._overlay_mat.set_shader_parameter("map_dims", layer._resolve_map_dims())
-	layer._overlay_mat.set_shader_parameter("weather_warp_freq", WeatherLayer.WEATHER_WARP_FREQ_DEFAULT)
-	layer._overlay_mat.set_shader_parameter("weather_warp_amp", WeatherLayer.WEATHER_WARP_AMP_DEFAULT)
 	layer._overlay_mat.set_shader_parameter("fog_field_band", layer._fog_field_band)
-	layer._overlay_mat.set_shader_parameter("fog_warp_freq", WeatherLayer.FogOfWarLayerScript.FOG_WARP_FREQ)
-	layer._overlay_mat.set_shader_parameter("fog_warp_amp", WeatherLayer.FogOfWarLayerScript.FOG_WARP_AMP)
+	layer._overlay_mat.set_shader_parameter("fog_warp_freq", FogOfWarLayerScript.FOG_WARP_FREQ)
+	layer._overlay_mat.set_shader_parameter("fog_warp_amp", FogOfWarLayerScript.FOG_WARP_AMP)
 	var table: Texture2DArray = null
 	var dims := Vector2i.ZERO
 	var bound := false
@@ -180,7 +180,7 @@ static func _push_cell_field_uniforms(layer: WeatherLayer) -> void:
 ## bound 早退会挡住一切读取）。
 
 
-static func _resolve_map_dims(layer: WeatherLayer) -> Vector2:
+static func _resolve_map_dims(layer) -> Vector2:
 	if layer._world_ref != null:
 		var dims: Vector2i = layer._world_ref.weather_table_dims
 		if dims.x > 0 and dims.y > 0:
@@ -198,17 +198,26 @@ static func _resolve_map_dims(layer: WeatherLayer) -> Vector2:
 ## 字面量；唯一的 0.6 在 fog_of_war_layer.gd::FOG_FIELD_BAND）。
 
 
-static func set_fog_field_band(layer: WeatherLayer, v: float = WeatherLayer.FogOfWarLayerScript.FOG_FIELD_BAND) -> void:
+static func set_fog_field_band(layer, v: float = -1.0) -> void:
+	if v < 0.0:
+		v = FogOfWarLayerScript.FOG_FIELD_BAND
 	layer._fog_field_band = clampf(v, 0.0001, 0.86)
 	if layer._overlay_mat != null:
 		layer._overlay_mat.set_shader_parameter("fog_field_band", layer._fog_field_band)
 
 
-static func _push_curtain_runtime_state(layer: WeatherLayer) -> void:
+static func set_world_lighting_inputs(layer, texture: Texture2D, bound: bool,
+		radiance_scale: float) -> void:
+	if layer == null:
+		return
+	layer._valley_fog.set_world_lighting_inputs(texture, bound, radiance_scale, layer._overlay_mat)
+
+
+static func _push_curtain_runtime_state(layer) -> void:
 	if layer._curtains.materials.is_empty():
 		return
 	layer._curtains.invalidate_inputs()
-	var flags := WeatherLayer.WeatherCellCurtains.weather_profile_flags()
+	var flags: PackedInt32Array = WeatherCellCurtains.weather_profile_flags()
 	for mat in layer._curtains.materials:
 		if layer._weather_lut_tex != null:
 			mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
@@ -237,7 +246,7 @@ static func _push_curtain_runtime_state(layer: WeatherLayer) -> void:
 	layer._push_fog_mask_uniforms()
 
 
-static func _load_overlay_shader(layer: WeatherLayer) -> void:
+static func _load_overlay_shader(layer) -> void:
 	layer._valley_fog.capture_tuning(layer._overlay_mat)
 	layer._valley_fog.release(layer._overlay_mat)
 	layer._valley_fog.compiled = false
@@ -245,7 +254,7 @@ static func _load_overlay_shader(layer: WeatherLayer) -> void:
 	# 约 45 秒，是"进世界卡在 98%"的唯一原因（探针：跳过天气层之后整条加载链 7.2 秒 ready）。
 	# [web-weather-min] 现在 web 走裁剪变体（见 WEB_WEATHER_MIN_DEFINE 与 shader 头部注释），
 	# 不再默认 stub；下面这个分支只是应急回退开关（PK_WEB_ENABLE_WEATHER_SHADERS=false）。
-	if not WeatherLayer.PK_WEB_ENABLE_WEATHER_SHADERS and OS.has_feature("web"):
+	if not layer.PK_WEB_ENABLE_WEATHER_SHADERS and OS.has_feature("web"):
 		var stub := Shader.new()
 		stub.code = "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(0.0); }\n"
 		layer._overlay_mat = ShaderMaterial.new()
@@ -253,20 +262,20 @@ static func _load_overlay_shader(layer: WeatherLayer) -> void:
 		layer._overlay_quad.material = layer._overlay_mat
 		print("[weather_layer] web: overlay shader stubbed (web-min variant disabled by flag)")
 		return
-	var shader := ResourceLoader.load(WeatherLayer.OVERLAY_SHADER_PATH, "Shader",
+	var shader := ResourceLoader.load(layer.OVERLAY_SHADER_PATH, "Shader",
 		ResourceLoader.CACHE_MODE_IGNORE) as Shader
 	if shader == null:
-		push_warning("WeatherLayer: shader not found at %s" % WeatherLayer.OVERLAY_SHADER_PATH)
+		push_warning("WeatherLayer: shader not found at %s" % layer.OVERLAY_SHADER_PATH)
 		return
-	var shader_tier := layer._weather_shader_tier()
+	var shader_tier: String = layer._weather_shader_tier()
 	var tier_quality := CloudShadowField.quality_for_tier(layer._weather_quality(), shader_tier)
-	var prefix := "#define %s\n" % ["PK_WEATHER_LOW", "PK_WEATHER_MID", "PK_WEATHER_HIGH"][tier_quality]
+	var prefix: String = "#define %s\n" % ["PK_WEATHER_LOW", "PK_WEATHER_MID", "PK_WEATHER_HIGH"][tier_quality]
 	layer._valley_fog.compiled = layer.valley_fog_enabled and tier_quality == 2 and not OS.has_feature("web")
 	if layer._valley_fog.compiled:
 		prefix += "#define PK_VALLEY_FOG\n"
 	# 平台裁剪宏必须排在质量档宏之前：web 变体要能压过 MOBILE_QUALITY_* 的分支判断。
 	if OS.has_feature("web"):
-		prefix += WeatherLayer.WEB_WEATHER_MIN_DEFINE
+		prefix += layer.WEB_WEATHER_MIN_DEFINE
 	if layer._visual_tiles_active():
 		prefix += "#define MAP_VISUAL_TILED\n"
 	if shader_tier != "" and DCFeatureFlags.uses_shader_quality_tier():
@@ -275,7 +284,7 @@ static func _load_overlay_shader(layer: WeatherLayer) -> void:
 	# 放最后：define 顺序不影响 #ifdef 判定，而 cloud_weather_quality_test 断言前缀仍然
 	# begins_with("#define PK_WEATHER_")（质量档必须排第一）。
 	if layer.weather_cell_field_enabled:
-		prefix += WeatherLayer.CELL_FIELD_DEFINE
+		prefix += layer.CELL_FIELD_DEFINE
 		if layer._uses_weather_endpoints():
 			prefix += "#define PK_WEATHER_CELL_ENDPOINTS\n"
 	if not prefix.is_empty():
@@ -284,6 +293,7 @@ static func _load_overlay_shader(layer: WeatherLayer) -> void:
 	layer._overlay_mat = ShaderMaterial.new()
 	layer._overlay_mat.shader = shader
 	layer._valley_fog.restore_tuning(layer._overlay_mat)
+	MaterialSyncHub.register_runtime_material(&"weather_overlay", layer._overlay_mat)
 	layer._overlay_quad.material = layer._overlay_mat
 	# 切档建立新材质，旧材质的提交缓存不能阻止 LUT/插值参数重新绑定。
 	layer._wx_pushed_weather_lut = null
@@ -298,35 +308,35 @@ static func _load_overlay_shader(layer: WeatherLayer) -> void:
 	layer._push_edge_transition_data()
 
 
-static func _load_curtain_shader(layer: WeatherLayer) -> void:
-	var tier := layer._weather_shader_tier()
-	var prefix := layer._shader_quality_define_prefix(tier) if tier != "" and DCFeatureFlags.uses_shader_quality_tier() else ""
+static func _load_curtain_shader(layer) -> void:
+	var tier: String = layer._weather_shader_tier()
+	var prefix: String = layer._shader_quality_define_prefix(tier) if tier != "" and DCFeatureFlags.uses_shader_quality_tier() else ""
 	if layer._curtains.load_materials(layer._curtain_layer_capacity(), prefix):
 		layer._push_curtain_runtime_state()
 
 
-static func _rebuild_curtain_layers(layer: WeatherLayer) -> void:
-	var capacity := layer._curtain_layer_capacity() if WeatherLayer._CELL_CURTAIN_ENABLED else 0
+static func _rebuild_curtain_layers(layer) -> void:
+	var capacity: int = layer._curtain_layer_capacity() if layer._CELL_CURTAIN_ENABLED else 0
 	if layer._curtains.rebuild(layer._weather_map, layer._hex_size, layer._wrap_period_x, capacity):
 		var update_usec: int = layer._world_ref.weather_lut_update_usec if layer._world_ref != null else 0
 		layer._refresh_curtain_instances(update_usec, true)
 
 
-static func _refresh_curtain_instances(layer: WeatherLayer, update_usec: int, blending: bool) -> void:
+static func _refresh_curtain_instances(layer, update_usec: int, blending: bool) -> void:
 	layer._curtains.refresh_instances(update_usec, blending, layer._world_ref, layer._weather_lut_tex,
 		layer._weather_lut_dims, layer._weather_shader_tier(), layer._desired_curtain_layer_count())
 
 
-static func _curtain_layer_capacity(layer: WeatherLayer) -> int:
+static func _curtain_layer_capacity(layer) -> int:
 	if OS.has_feature("mobile"):
 		if layer._weather_detail == 2:
 			return 2
-		return WeatherLayer._CURTAIN_LAYER_COUNT_MOBILE
-	return WeatherLayer._CURTAIN_LAYER_COUNT_DESKTOP
+		return layer._CURTAIN_LAYER_COUNT_MOBILE
+	return layer._CURTAIN_LAYER_COUNT_DESKTOP
 
 
-static func _desired_curtain_layer_count(layer: WeatherLayer) -> int:
-	if not WeatherLayer._CELL_CURTAIN_ENABLED:
+static func _desired_curtain_layer_count(layer) -> int:
+	if not layer._CELL_CURTAIN_ENABLED:
 		return 0
 	if layer._weather_lut_dims.x <= 0 or layer._weather_lut_dims.y <= 0:
 		return 0
@@ -343,7 +353,7 @@ static func _desired_curtain_layer_count(layer: WeatherLayer) -> int:
 			return layer._curtain_layer_capacity()
 
 
-static func _update_curtain_visibility(layer: WeatherLayer) -> void:
+static func _update_curtain_visibility(layer) -> void:
 	layer._curtains.update_visibility(layer._desired_curtain_layer_count())
 
 # ─── 粒子池初始化 ────────────────────────────────────────────────────────
@@ -356,7 +366,7 @@ static func _update_curtain_visibility(layer: WeatherLayer) -> void:
 # _particles_pool 中每个节点保持未赋材质状态，由 _configure_particles_for_type 首次切换时赋值。
 
 
-static func _init_particles_pool(layer: WeatherLayer) -> void:
+static func _init_particles_pool(layer) -> void:
 	# Fix #7B (2026-06-15): mobile 完全跳过 GPU 粒子池构造。
 	# log_next.txt 实测 fronts=12 时 primitives 1644→5418，~3700 增量主要来自
 	# 12 个 GPUParticles2D 实例（每个 amount=80-900 粒子，按 area 缩放）。
@@ -379,7 +389,7 @@ static func _init_particles_pool(layer: WeatherLayer) -> void:
 	layer._particles_type_cache.clear()
 	layer._particles_amount_cache.clear()
 	layer._particles_vis_radius_cache.clear()
-	for i in range(WeatherLayer.MAX_WEATHER_FRONTS):
+	for i in range(layer.MAX_WEATHER_FRONTS):
 		var p := GPUParticles2D.new()
 		p.name = "Particles_%d" % i
 		p.amount = 80  # 占位，_configure_particles_for_type 会覆盖为 profile.particle_amount_min
@@ -397,7 +407,7 @@ static func _init_particles_pool(layer: WeatherLayer) -> void:
 		# 不预设 process_material / texture——首次 _configure_particles_for_type 才赋。
 		layer._particles_root.add_child(p)
 		layer._particles_pool.append(p)
-		layer._particles_type_cache.append(WeatherLayer._WT_CLEAR)
+		layer._particles_type_cache.append(layer._WT_CLEAR)
 		layer._particles_amount_cache.append(-1)        # -1 = 强制首次写入
 		layer._particles_vis_radius_cache.append(-1.0)  # 同上
 
@@ -406,7 +416,7 @@ static func _init_particles_pool(layer: WeatherLayer) -> void:
 # 这样 _sync_particles_pool 可以按 front 的长短轴写发射盒，互不覆盖。
 
 
-static func _configure_particles_for_type(layer: WeatherLayer, node: GPUParticles2D, wt: int) -> void:
+static func _configure_particles_for_type(layer, node: GPUParticles2D, wt: int) -> void:
 	var profile := WeatherProfileRegistry.get_profile(wt)
 	if profile == null:
 		return
@@ -422,8 +432,8 @@ static func _configure_particles_for_type(layer: WeatherLayer, node: GPUParticle
 # emission_box_extents 由 _sync_particles_pool 按每个 front 的长短轴更新。
 
 
-static func _build_process_material_from_profile(layer: WeatherLayer, profile: WeatherProfile) -> ParticleProcessMaterial:
-	var pm := ParticleProcessMaterial.new()
+static func _build_process_material_from_profile(layer, profile: WeatherProfile) -> ParticleProcessMaterial:
+	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3.ONE
 	pm.direction = profile.particle_direction
@@ -441,13 +451,13 @@ static func _build_process_material_from_profile(layer: WeatherLayer, profile: W
 # 懒加载 + 缓存：每种 WeatherType 至多一份 ParticleProcessMaterial。
 
 
-static func _get_or_build_process_material(layer: WeatherLayer, wt: int) -> ParticleProcessMaterial:
+static func _get_or_build_process_material(layer, wt: int) -> ParticleProcessMaterial:
 	if layer._process_material_cache.has(wt):
 		return layer._process_material_cache[wt]
 	var profile := WeatherProfileRegistry.get_profile(wt)
 	if profile == null or not profile.has_particles:
 		return null
-	var pm := layer._build_process_material_from_profile(profile)
+	var pm: ParticleProcessMaterial = layer._build_process_material_from_profile(profile)
 	layer._process_material_cache[wt] = pm
 	return pm
 
@@ -455,13 +465,13 @@ static func _get_or_build_process_material(layer: WeatherLayer, wt: int) -> Part
 # 避免空引用崩溃（需求 3.5）。
 
 
-static func _build_fallback_particle_texture(layer: WeatherLayer) -> ImageTexture:
+static func _build_fallback_particle_texture(layer) -> ImageTexture:
 	var data := PackedByteArray([255, 255, 255, 255])
 	var img := Image.create_from_data(1, 1, false, Image.FORMAT_RGBA8, data)
 	return ImageTexture.create_from_image(img)
 
 
-static func _build_full_quad(layer: WeatherLayer, bounds: Rect2, wrap_period_x: float = 0.0) -> Mesh:
+static func _build_full_quad(layer, bounds: Rect2, wrap_period_x: float = 0.0) -> Mesh:
 	var p := bounds.position
 	var s := bounds.size
 	if wrap_period_x > 0.0001:

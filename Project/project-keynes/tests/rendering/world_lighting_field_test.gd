@@ -55,6 +55,7 @@ func _run() -> void:
 	_test_mobile_low_lifecycle()
 	_test_tiled_variant_and_fallback()
 	if DisplayServer.get_name() != "headless":
+		await _test_remote_lighting_on_gpu()
 		await _test_shadow_light_direction_on_gpu()
 		await _test_web_lighting_publication_on_gpu()
 		if not DCFeatureFlags.is_limited_render_platform() and not OS.has_feature("web") \
@@ -108,11 +109,14 @@ func _test_shader_compilation() -> void:
 
 	var comp_uniforms := _uniform_names(comp_shader)
 	_check(comp_uniforms.has("indirect_light_tex")
+		and comp_uniforms.has("radiance_scale")
 		and comp_uniforms.has("terrain_horizon_tex")
 		and comp_uniforms.has("terrain_surface_tex")
 		and comp_uniforms.has("horizon_dir_tex_bound")
-		and comp_uniforms.has("direct_shadow_enabled"),
-		"Pass 3 non-tiled shader compiles and exposes composite uniforms (count=%d)" % comp_uniforms.size())
+		and comp_uniforms.has("direct_shadow_enabled")
+		and comp_uniforms.has("macro_irradiance_enabled")
+		and comp_uniforms.has("gi_horizon_lut"),
+		"Pass 3 non-tiled shader compiles and exposes composite + macro irradiance uniforms (count=%d)" % comp_uniforms.size())
 
 	var comp_tiled := comp_shader.duplicate() as Shader
 	comp_tiled.code = "#define MAP_VISUAL_TILED\n" + comp_tiled.code
@@ -208,10 +212,53 @@ func _test_dirty_and_throttling() -> void:
 	_check(field.is_lighting_ready(), "is_lighting_ready() is true when horizon source is bound")
 	_check(field.get_lighting_texture() != null, "get_lighting_texture() returns non-null ViewportTexture")
 	_check(is_equal_approx(field.get_radiance_scale(), 2.0), "get_radiance_scale() returns 2.0")
+	var composite_material := field.get("_composite_material") as ShaderMaterial
+	_check(composite_material == null
+		or composite_material.get_shader_parameter("macro_irradiance_enabled") == true,
+		"macro irradiance gate is enabled by default")
+	field.set_macro_irradiance_enabled(false)
+	_check(composite_material == null
+		or composite_material.get_shader_parameter("macro_irradiance_enabled") == false,
+		"macro irradiance gate propagates to the composite material")
+	field.set_macro_irradiance_enabled(true)
+	field.set_macro_lighting_params(0.61, 0.27, 0.42, 0.33, 0.77, 2.0, 0.81, 1.14, 0.36, 2.0, 0.4)
+	var light_material := MaterialSyncHub.load_source_material(&"world_lighting_composite")
+	var original_bounce_saturation: Variant = light_material.get_shader_parameter(&"ptt_bounce_saturation")
+	var original_second_bounce: Variant = light_material.get_shader_parameter(&"ptt_second_bounce_gain")
+	var original_sky_gain: Variant = light_material.get_shader_parameter(&"macro_sky_gain")
+	var original_sun_gain: Variant = light_material.get_shader_parameter(&"macro_sun_gain")
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"ptt_bounce_saturation", 0.4)
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"ptt_second_bounce_gain", 2.0)
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"macro_sky_gain", 0.81)
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"macro_sun_gain", 1.14)
+	var material_studio_script: Script = load(
+		"res://addons/keynes_material_studio/material_studio_panel.gd") as Script
+	var material_studio = material_studio_script.new()
+	root.add_child(material_studio)
+	await process_frame
+	material_studio.call("_select_material", &"world_lighting_composite")
+	material_studio.get("_param_search").text = "二次反弹"
+	material_studio.call("_rebuild_param_editor")
+	_check(material_studio.get("_params_vbox").get_child_count() > 0,
+		"Material Studio finds the second-bounce control in the canonical lighting material")
+	material_studio.queue_free()
+	await process_frame
+	_check(composite_material == null
+		or (is_equal_approx(float(composite_material.get_shader_parameter("gi_ao_strength")), 0.61)
+			and is_equal_approx(float(composite_material.get_shader_parameter("gi_ao_floor")), 0.27)
+			and is_equal_approx(float(composite_material.get_shader_parameter("gi_ao_smoothing")), 0.42)
+			and is_equal_approx(float(composite_material.get_shader_parameter("macro_bounce_gain")), 2.0)
+			and is_equal_approx(float(composite_material.get_shader_parameter("ptt_bounce_saturation")), 0.4)
+			and is_equal_approx(float(composite_material.get_shader_parameter("macro_sky_gain")), 0.81)
+			and is_equal_approx(float(composite_material.get_shader_parameter("macro_sun_gain")), 1.14)),
+		"runtime macro GI parameters propagate to composite uniforms")
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"ptt_bounce_saturation", original_bounce_saturation)
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"ptt_second_bounce_gain", original_second_bounce)
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"macro_sky_gain", original_sky_gain)
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"macro_sun_gain", original_sun_gain)
 	_check(field.get_bounce_pass_count() == (2 if desktop_high else 1),
 		"HIGH enables two GI bounce passes only on unrestricted native backends")
 	var bounce2_material := field.get("_bounce2_material") as ShaderMaterial
-	var composite_material := field.get("_composite_material") as ShaderMaterial
 	if desktop_high:
 		_check(bounce2_material != null
 			and bounce2_material.get_shader_parameter("source_radiance_tex") == field.get("_gather_texture")
@@ -343,6 +390,49 @@ func _test_mobile_low_lifecycle() -> void:
 	field.queue_free()
 
 
+func _test_remote_lighting_on_gpu() -> void:
+	var renderer := HexRenderer.new()
+	var field := WorldLightingFieldScript.new()
+	root.add_child(field)
+	renderer._world_lighting_field = field
+	var world := WorldData.new()
+	world.hm_size = Vector2i(16, 8)
+	world.world_bounds = Rect2(0, 0, 160, 80)
+	world.terrain_horizon_tex = _make_solid_tex(world.hm_size, Color.WHITE)
+	field.configure(world, world.world_bounds, 160.0, 2, "")
+	renderer.set("macro_sun_gain", 0.0)
+	renderer.set("macro_moon_gain", 0.0)
+	renderer.set("gi_ao_strength", 0.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var open_sky := field.get_lighting_texture().get_image().get_pixel(8, 4)
+	renderer.set("gi_ao_strength", 1.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var shaded := field.get_lighting_texture().get_image().get_pixel(8, 4)
+	_check(open_sky.r > shaded.r + 0.02 and is_equal_approx(open_sky.a, shaded.a),
+		"inspector AO edit changes rendered RGB and preserves direct visibility")
+	renderer.set("macro_sky_gain", 0.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var dark := field.get_lighting_texture().get_image().get_pixel(8, 4)
+	_check(shaded.r > dark.r + 0.02 and dark.r < 0.005,
+		"inspector sky gain reaches the next composite draw")
+	world.terrain_horizon_tex = null
+	world.terrain_surface_tex = _make_solid_array_tex(world.hm_size, 8, Color(0.1, 0.5, 0.5, 1.0))
+	world.terrain_gi_sky_layer_bound = true
+	renderer.set("macro_sky_gain", 0.62)
+	field.configure(world, world.world_bounds, 160.0, 2, "")
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var baked_sky := field.get_lighting_texture().get_image().get_pixel(8, 4)
+	_check(field.is_lighting_ready() and baked_sky.r > dark.r + 0.02
+		and open_sky.r > baked_sky.r + 0.02,
+		"baked sky data drives shared AO without a packed horizon texture")
+	renderer.free()
+	field.queue_free()
+
+
 func _test_shadow_light_direction_on_gpu() -> void:
 	var field := WorldLightingFieldScript.new()
 	root.add_child(field)
@@ -371,6 +461,7 @@ func _test_shadow_light_direction_on_gpu() -> void:
 
 func _test_web_lighting_publication_on_gpu() -> void:
 	var field := WorldLightingFieldScript.new()
+	field.set_macro_irradiance_enabled(false)
 	root.add_child(field)
 	var world := WorldData.new()
 	world.hm_size = Vector2i(1024, 512)
@@ -414,11 +505,32 @@ func _test_web_lighting_publication_on_gpu() -> void:
 	var second := field.get_lighting_texture().get_image().get_pixel(256, 128)
 	_check(publications[0] == 1 and second.a > 0.9 and is_equal_approx(first.r, second.r),
 		"Web High updates shadow without republishing the same texture or tinting bounce")
+	var renderer := HexRenderer.new()
+	renderer._world_lighting_field = field
+	field.set_macro_irradiance_enabled(true)
+	renderer.set("macro_sky_gain", 0.0)
+	renderer.set("macro_sun_gain", 0.0)
+	renderer.set("macro_moon_gain", 0.0)
+	renderer.set("gi_bounce_strength", 2.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var boosted := field.get_lighting_texture().get_image().get_pixel(256, 128)
+	_check(absf(boosted.r - second.r * 2.0) <= 2.0 / 255.0 and boosted.g < 0.005
+		and is_equal_approx(boosted.a, second.a),
+		"PTT gain above the old limit scales bounce without changing direct visibility")
+	renderer.set("ptt_bounce_saturation", 0.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var gray := field.get_lighting_texture().get_image().get_pixel(256, 128)
+	_check(gray.r > 0.01 and is_equal_approx(gray.r, gray.g) and is_equal_approx(gray.g, gray.b),
+		"zero bounce saturation produces neutral bounce")
+	renderer.free()
 	field.queue_free()
 
 
 func _test_second_bounce_on_gpu() -> void:
 	var field := WorldLightingFieldScript.new()
+	field.set_macro_irradiance_enabled(false)
 	root.add_child(field)
 	var world := WorldData.new()
 	var size := Vector2i(4, 4)
@@ -460,6 +572,21 @@ func _test_second_bounce_on_gpu() -> void:
 	_check(first > 0.05 and delta > 0.01 and absf(delta - expected) <= 2.0 / 255.0,
 		"HIGH adds transferred first-bounce light in its first draw (delta=%.4f, expected=%.4f)"
 		% [delta, expected])
+	var renderer := HexRenderer.new()
+	renderer._world_lighting_field = field
+	renderer.set("ptt_second_bounce_gain", 0.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	_check(field.get_lighting_texture().get_image().get_data() == once.get_data(),
+		"zero second bounce gain preserves the first bounce byte for byte")
+	renderer.set("ptt_second_bounce_gain", 3.0)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var amplified := field.get_lighting_texture().get_image().get_pixelv(receiver).r
+	_check(absf(amplified - once.get_pixelv(receiver).r - expected * 3.0) <= 2.0 / 255.0,
+		"second bounce gain amplifies only transferred light")
+	renderer.set("ptt_second_bounce_gain", 1.0)
+	renderer.free()
 
 	for y in range(size.y):
 		albedo.set_pixel(1, y, Color(0.8, 0, 0, 0))
@@ -568,6 +695,8 @@ class _MockLayout extends RefCounted:
 
 
 class _MockVisualTiles extends RefCounted:
+	var gi_sky_ready := false
+	var gi_sky: Texture2DArray
 	var ready: bool
 	var layout: _MockLayout
 	var horizon: Texture2DArray

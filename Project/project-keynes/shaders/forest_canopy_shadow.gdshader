@@ -8,6 +8,7 @@ render_mode unshaded;
 uniform sampler2D coverage_tex : filter_linear, repeat_disable;
 uniform sampler2D city_mask_tex : filter_linear, repeat_disable;
 uniform sampler2D cell_meta_tex : filter_nearest, repeat_disable;
+uniform sampler2D dyn_lut : filter_nearest, repeat_disable;
 uniform sampler2D enum_lut : filter_nearest, repeat_disable;
 uniform vec2 lut_dims = vec2(1.0, 1.0);
 uniform bool cell_luts_bound = false;
@@ -64,10 +65,15 @@ void fragment() {
 		discard;
 	}
 	float fog_k = 1.0;
+	float vitality_presence = 1.0;
 	if (cell_luts_bound) {
 		vec4 meta = texture(cell_meta_tex, UV);
 		float cid = floor(meta.r * 255.0 + 0.5) + floor(meta.g * 255.0 + 0.5) * 256.0;
 		fog_k = texture(enum_lut, cell_lut_uv(cid)).a;
+		// Match vegetation_climate.gdshaderinc: dead canopy should not cast
+		// a full-density shadow after its visible crown has thinned away.
+		float vitality = texture(dyn_lut, cell_lut_uv(cid)).a;
+		vitality_presence = smoothstep(0.12, 0.72, vitality);
 		if (fog_k < 0.25) {
 			discard;
 		}
@@ -113,7 +119,8 @@ void fragment() {
 	float occ = max(cast_occ, contact);
 
 	float fog_vis = smoothstep(0.35, 0.95, fog_k);
-	float shadow_a = clamp(occ * shadow_strength * local_day * elev_fade * horizon_vis * cloud_vis * fog_vis, 0.0, 0.52);
+	float shadow_a = clamp(occ * shadow_strength * vitality_presence * local_day
+			* elev_fade * horizon_vis * cloud_vis * fog_vis, 0.0, 0.52);
 	if (shadow_a < 0.01) {
 		discard;
 	}

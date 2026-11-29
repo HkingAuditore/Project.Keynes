@@ -283,6 +283,77 @@ vec2 vf_soft_shadow(vec2 p, float radius, vec4 crown, vec2 sv) {
 }
 
 #ifdef VF_CROWN_ART
+#if !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
+vec3 vf_canopy_shadow_at(vec2 p, VfSlot slot, vec2 axis, float offset_length,
+		float max_len, float ao_radius) {
+	if (!slot.live) {
+		return vec3(0.0);
+	}
+	float distance_to_crown = length(p - slot.c);
+	float cast = 0.0;
+	if (max_len > 0.0) {
+		cast = vf_ellipse_shadow(p, slot, axis, offset_length, max_len);
+	}
+	float ao = 0.0;
+	if (ao_radius > 0.0) {
+		float d = distance_to_crown / (slot.r * ao_radius);
+		if (d < 1.6) {
+			ao = exp(-2.0 * d * d) * (1.0 - smoothstep(1.0, 1.6, d));
+		}
+	}
+	float on_crown = cast * smoothstep(slot.r * 0.9, slot.r * 1.25, distance_to_crown);
+	return vec3(cast, on_crown, ao);
+}
+
+// The nearest crown still selects the sprite. Each nearby crown contributes
+// its own continuous shadow; max keeps overlap from accumulating darkness.
+vec3 vf_canopy_shadows(vec2 p, VegCtx ctx, int form, vec2 sv, bool casts_shadow,
+		float ao_radius) {
+	float r0 = ctx.radius;
+	float keep = mix(0.45, 1.0, ctx.vigor);
+	sv *= r0 / 0.80;
+	float offset_length = length(sv);
+	vec2 axis = offset_length > 1e-7 ? sv / offset_length : vec2(1.0, 0.0);
+	float max_len = casts_shadow ? r0 * 1.1 : 0.0;
+	vec3 shadows = vec3(0.0);
+	if (ctx.count < 4.5) {
+		int count = int(max(ctx.count, 1.0) + 0.5);
+		for (int k = 0; k < count; k++) {
+			VfSlot slot = vf_ring_slot(k, count, ctx, r0, 1.0, keep, form);
+			shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius));
+		}
+	} else {
+		float pitch = r0 * 1.62;
+		// Project the largest possible ellipse onto the grid axes at this sun
+		// angle. Its center moves up to half the longest cast along the axis.
+		float max_radius = r0 * 1.18;
+		float raw_length = offset_length * 1.18;
+		float half_shift = min(raw_length, max_len) * 0.5;
+		float penumbra = casts_shadow
+			? mix(1.22, 1.70, clamp(raw_length / (r0 * 0.80 * 2.5), 0.0, 1.0)) : 0.0;
+		float width = max_radius * 1.05;
+		vec2 along = axis * (width + half_shift);
+		vec2 across = vec2(-axis.y, axis.x) * width;
+		vec2 extent = sqrt(along * along + across * across) * penumbra;
+		vec2 shift = axis * half_shift;
+		vec2 ao_reach = vec2(max_radius * ao_radius * 1.6);
+		vec2 reach_before = max(extent + max(shift, vec2(0.0)), ao_reach);
+		vec2 reach_after = max(extent - min(shift, vec2(0.0)), ao_reach);
+		vec2 grid_pos = p / pitch + ctx.seed_offset;
+		// A crown center can sit anywhere from 0.15 to 0.85 in its grid cell.
+		ivec2 first = ivec2(ceil(grid_pos - reach_before / pitch - vec2(0.85)));
+		ivec2 last = ivec2(floor(grid_pos + reach_after / pitch - vec2(0.15)));
+		for (int j = first.y; j <= last.y; j++) {
+			for (int i = first.x; i <= last.x; i++) {
+				VfSlot slot = vf_grid_slot(vec2(float(i), float(j)), ctx.seed_offset, pitch, r0, 1.0, keep);
+				shadows = max(shadows, vf_canopy_shadow_at(p, slot, axis, offset_length, max_len, ao_radius));
+			}
+		}
+	}
+	return shadows;
+}
+#endif
+
 uniform sampler2DArray crown_art : filter_linear_mipmap, repeat_disable;
 uniform sampler2DArray crown_normal_art : filter_linear_mipmap, repeat_disable;
 uniform bool crown_art_bound = false;

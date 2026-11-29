@@ -183,13 +183,15 @@ func _check_valley_fog_sampler_census(source: String) -> void:
 				"height_tex" if tiled_prefix.is_empty() else "visual_height_tiles"])
 			if table_prefix.is_empty():
 				expected.append("cell_table")
+			expected.append("world_lighting_tex")
 			_expect(PackedStringArray(enabled["names"]) == _sorted(expected),
 				"high valley fog uses the fog data, noise, cell attributes and matched height samplers (got %s)"
 					% str(enabled["names"]))
 	var endpoints := _sampler_census(PREFIX_DESKTOP + fog + "#define PK_CELL_FIELD\n#define PK_WEATHER_CELL_ENDPOINTS\n" + source)
 	_expect(PackedStringArray(endpoints["names"]) == _sorted([
 		"cell_table", "height_tex", "valley_fog_noise", "valley_fog_table", "weather_endpoints", "weather_table",
-	]), "the high RenderingDevice weather endpoint variant compiles with six samplers")
+		"world_lighting_tex",
+	]), "the high RenderingDevice weather endpoint variant compiles with seven samplers")
 	var expanded := _expand_shader(SHADER_PATH, {"PK_WEATHER_HIGH": true, "PK_CELL_FIELD": true, "PK_VALLEY_FOG": true})
 	_expect(expanded.contains("wx_sample_valley_fog(") and not expanded.contains("wx_biome_mountain_weight("),
 		"valley fog replaces the cloud-dependent mountain weighting in the high variant")
@@ -378,9 +380,9 @@ func _check_fog_gate_contract(source: String) -> void:
 		"var _fog_field_band: float = FogOfWarLayerScript.FOG_FIELD_BAND"),
 		"the band member is initialised from the source of truth (no 0.6 literal)")
 	_expect(material_source.contains(
-		"set_shader_parameter(\"fog_warp_freq\", WeatherLayer.FogOfWarLayerScript.FOG_WARP_FREQ)")
+		"set_shader_parameter(\"fog_warp_freq\", FogOfWarLayerScript.FOG_WARP_FREQ)")
 		and material_source.contains(
-		"set_shader_parameter(\"fog_warp_amp\", WeatherLayer.FogOfWarLayerScript.FOG_WARP_AMP)"),
+		"set_shader_parameter(\"fog_warp_amp\", FogOfWarLayerScript.FOG_WARP_AMP)"),
 		"both fog warp uniforms are pushed straight from FogOfWarLayer constants")
 
 	# 逐行：凡是提到这三个参数的**代码行**，值必须来自真源（或由真源初始化的成员）。
@@ -618,17 +620,12 @@ func _check_weather_layer_switch() -> void:
 		_expect(got != null and is_equal_approx(float(got), owner_value),
 			"the weather material carries %s = FogOfWarLayer.%s (got %s vs %.6f)"
 				% [uniform_name, String(entry[2]), str(got), owner_value])
-	# 天气云自己的形态参数仍来自它自己的常量（两个 uniform 不是同一个槽、也不是同一个真源）。
-	for entry in [["weather_warp_freq", WeatherLayerScript.WEATHER_WARP_FREQ_DEFAULT,
-			"WEATHER_WARP_FREQ_DEFAULT"],
-			["weather_warp_amp", WeatherLayerScript.WEATHER_WARP_AMP_DEFAULT,
-			"WEATHER_WARP_AMP_DEFAULT"]]:
-		var wname := String(entry[0])
-		var wowner := float(entry[1])
-		var wgot: Variant = mat_on.get_shader_parameter(wname)
-		_expect(wgot != null and is_equal_approx(float(wgot), wowner),
-			"the cloud shape parameter %s is still owned by WeatherLayer.%s (got %s vs %.6f)"
-				% [wname, String(entry[2]), str(wgot), wowner])
+	# 天气云形继续从 CloudMaterialProfile 接入，格界雾变体只读其自己的输入。
+	for parameter in [&"weather_warp_freq", &"weather_warp_amp"]:
+		var expected: float = weather.cloud_material_profile.get(parameter)
+		var actual: Variant = mat_on.get_shader_parameter(parameter)
+		_expect(actual != null and is_equal_approx(float(actual), expected),
+			"the cloud shape parameter %s comes from CloudMaterialProfile" % parameter)
 
 	weather.set("weather_cell_field_enabled", false)
 	await process_frame

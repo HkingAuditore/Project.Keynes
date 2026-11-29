@@ -2,50 +2,16 @@ class_name CloudShadowField
 extends Node2D
 
 signal wind_lut_changed(current: Texture2D, previous: Texture2D, has_previous: bool)
+signal weather_source_changed()
+signal lighting_tuning_changed()
 
 const FIELD_SHADER_PATH := "res://shaders/cloud_shadow_field.gdshader"
 const COMPOSITE_SHADER_PATH := "res://shaders/cloud_shadow_composite.gdshader"
 const DEBUG_SHADER_PATH := "res://shaders/cloud_shadow_debug.gdshader"
-## 云影强度是最终直射光的最大压暗比例。云量遮罩本身已经做了柔化，
-## 这里提高到可感知范围，避免中等云量只有几个百分点的变化。
-## [cloud-tiling 2026-11-18] 合成侧已改成软压缩（见 cloud_shadow.gdshaderinc），
-## 不再有 clamp 平台，所以强度整体下调：0.62 在满云心约压暗 41% 直射、
-## 典型云体约 18%，且从云心到边缘是连续梯度，而不是原来 0.85 → 硬截 0.60 的死黑。
-const CLOUD_SHADOW_STRENGTH_HIGH := 0.62
-const CLOUD_SHADOW_STRENGTH_MID := 0.58
-const CLOUD_SHADOW_STRENGTH_LOW := 0.46
 ## [cloud-tex 2026-11-07] 离线烘焙的 Perlin-Worley 噪声（4 通道多尺度、无缝）。
 ## 由 tools/prebake_cloud_shadow_noise.gd 生成；缺失时云影整体关闭而不是画成全黑。
 const CLOUD_NOISE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_noise_rgba.res"
 const CLOUD_BASE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_shadow_base_rgba.res"
-const CLOUD_SHADOW_MOTION_SPEED := 0.15
-## UV 平流增益：生产场景把 motion_speed 降低、world_scale 提高后，原始 UV
-## 位移只有不到 1 texel/s；8.0 才能稳定看见连续滚动，场景会按自身尺度覆写。
-const CLOUD_SHADOW_UV_SCROLL_GAIN := 8.0
-const CLOUD_SHADOW_SHAPE_CONTRAST := 1.0
-const CLOUD_SHADOW_NOISE_WARP := 0.36
-const CLOUD_SHADOW_DYNAMIC_DETAIL_GAIN := 0.32
-const CLOUD_SHADOW_DYNAMIC_WARP_GAIN := 0.80
-const CLOUD_SHADOW_EDGE_SOFTNESS := 1.10
-const CLOUD_SHADOW_WIND_INFLUENCE := 0.22
-const CLOUD_SHADOW_MASK_BIAS := 0.18
-## [cloud-tiling 2026-11-18] 每个世界 wrap 周期里铺几遍噪声纹理（整数）。
-## 1 = 云团直径 3~5 格；2 = 减半，云块更多更碎。必须整数，否则接缝错半格。
-const CLOUD_SHADOW_TILE_REPEAT := 1.0
-## 云体内部厚薄：0 = 云心是一个常数（一块铁板），1 = 最强。
-const CLOUD_SHADOW_INTERIOR_DETAIL := 0.45
-## 云形采样的目标世界 texel（越大越柔）。会再和场像素的世界尺寸取大者，
-## 所以低分辨率场/LOW 档也不会走样。4.0 只有在 HIGH 的 1024x512 场上才咬得住；
-## MID/LOW 会被场 texel 顶回去。
-const CLOUD_SHADOW_DETAIL_TEXEL_WORLD := 4.0
-## [cloud-shape 2026-11-07] 0.0045 时一个噪声单元≈222 世界单位（约 6 hex），
-## 云团直径 7~12 hex，整屏只有 3~5 团，读起来像"整片明暗不均"。0.0160 把
-## 单元压到约 62 世界单位（1.6 hex），云团直径 3~5 hex，一朵云影在 zoom 0.9
-## 下约 100~180px，既独立可辨又不会碎成斑点。
-const CLOUD_SHADOW_WORLD_SCALE := 0.0130
-## 侵蚀强度：把边缘啃成絮状并在云内部掏洞。0 = 退回单层圆疙瘩。
-## 0.40 只侵蚀边缘、云体保持实心；再高会让云内部碎成迷彩。
-const CLOUD_SHADOW_EROSION := 0.40
 ## 形状噪声与天气 mask 共用同一张 field texture。world_time 每帧推进，若这里
 ## 仍按 20Hz 重绘，噪声会呈现“停住—跳一下”的节奏；提高到显示刷新节奏后，
 ## 云形位移连续，mask 的取值逻辑保持不变。移动/Web 低分辨率场的成本仍很小。
@@ -70,26 +36,7 @@ var _last_lut_change_usec := 0
 var _commit_interval_usec := 500000.0
 var _last_pushed_lerp := -1.0
 var _wind_source := preload("res://scripts/rendering/weather_wind_source.gd").new()
-var _last_composite_strength := -1.0
 var _last_night_visibility := -1.0
-var _strength_high := CLOUD_SHADOW_STRENGTH_HIGH
-var _strength_mid := CLOUD_SHADOW_STRENGTH_MID
-var _strength_low := CLOUD_SHADOW_STRENGTH_LOW
-var _coverage_gain := 1.10
-var _motion_speed := CLOUD_SHADOW_MOTION_SPEED
-var _uv_scroll_gain := CLOUD_SHADOW_UV_SCROLL_GAIN
-var _shape_contrast := CLOUD_SHADOW_SHAPE_CONTRAST
-var _noise_warp := CLOUD_SHADOW_NOISE_WARP
-var _dynamic_detail_gain := CLOUD_SHADOW_DYNAMIC_DETAIL_GAIN
-var _dynamic_warp_gain := CLOUD_SHADOW_DYNAMIC_WARP_GAIN
-var _edge_softness := CLOUD_SHADOW_EDGE_SOFTNESS
-var _wind_influence := CLOUD_SHADOW_WIND_INFLUENCE
-var _mask_bias := CLOUD_SHADOW_MASK_BIAS
-var _tile_repeat := CLOUD_SHADOW_TILE_REPEAT
-var _interior_detail := CLOUD_SHADOW_INTERIOR_DETAIL
-var _detail_texel_world := CLOUD_SHADOW_DETAIL_TEXEL_WORLD
-var _world_scale := CLOUD_SHADOW_WORLD_SCALE
-var _erosion := CLOUD_SHADOW_EROSION
 var _field_update_accum := 1.0
 var _has_weather_source := false
 static var _noise_texture_cache: Texture2D = null
@@ -167,6 +114,8 @@ func _ready() -> void:
 	z_index = 4
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_nodes()
+	MaterialSyncHub.register_sync_callback(&"cloud_shadow_field", _on_field_tuning_changed)
+	MaterialSyncHub.register_sync_callback(&"cloud_shadow_composite", _on_lighting_tuning_changed)
 	var map_renderer := get_parent() as CanvasItem
 	if map_renderer != null:
 		map_renderer.visibility_changed.connect(_sync_map_visibility.bind(map_renderer))
@@ -209,7 +158,7 @@ func configure(bounds: Rect2, world: WorldData, map: MapData, visual_tiles,
 		_weather_lerp = 1.0
 		_last_pushed_lerp = -1.0
 	_wind_source.bind(world, map)
-	_sync_weather_sources(not _configured or world_changed)
+	_sync_weather_sources(shader_changed or world_changed)
 	_sync_wind_lut(not _configured or map_changed or shader_changed)
 	if shader_changed or geometry_changed or world_changed or map_changed:
 		_mark_dirty()
@@ -276,61 +225,40 @@ func is_direct_mode() -> bool:
 	return _direct_mode
 
 
-func get_strength() -> float:
-	return _strength_for_quality()
+static func get_strength() -> float:
+	return float(MaterialSyncHub.get_param(&"cloud_shadow_composite", &"cloud_shadow_strength", 0.8))
 
 
-func set_tuning(strength_high: float, strength_mid: float, strength_low: float,
-		coverage_gain: float, motion_speed: float = CLOUD_SHADOW_MOTION_SPEED,
-		shape_contrast: float = CLOUD_SHADOW_SHAPE_CONTRAST,
-		noise_warp: float = CLOUD_SHADOW_NOISE_WARP,
-		mask_bias: float = CLOUD_SHADOW_MASK_BIAS,
-		tile_repeat: float = CLOUD_SHADOW_TILE_REPEAT,
-		world_scale: float = CLOUD_SHADOW_WORLD_SCALE,
-		erosion: float = CLOUD_SHADOW_EROSION,
-		uv_scroll_gain: float = CLOUD_SHADOW_UV_SCROLL_GAIN,
-		dynamic_detail_gain: float = CLOUD_SHADOW_DYNAMIC_DETAIL_GAIN,
-		dynamic_warp_gain: float = CLOUD_SHADOW_DYNAMIC_WARP_GAIN,
-		edge_softness: float = CLOUD_SHADOW_EDGE_SOFTNESS,
-		wind_influence: float = CLOUD_SHADOW_WIND_INFLUENCE,
-		interior_detail: float = CLOUD_SHADOW_INTERIOR_DETAIL,
-		detail_texel_world: float = CLOUD_SHADOW_DETAIL_TEXEL_WORLD) -> void:
-	_strength_high = clampf(strength_high, 0.0, 1.0)
-	_strength_mid = clampf(strength_mid, 0.0, 1.0)
-	_strength_low = clampf(strength_low, 0.0, 1.0)
-	_coverage_gain = clampf(coverage_gain, 0.25, 3.0)
-	_motion_speed = clampf(motion_speed, 0.0, 0.20)
-	_uv_scroll_gain = clampf(uv_scroll_gain, 0.0, 32.0)
-	_shape_contrast = clampf(shape_contrast, 0.0, 1.0)
-	_noise_warp = clampf(noise_warp, 0.0, 1.0)
-	_dynamic_detail_gain = clampf(dynamic_detail_gain, 0.0, 1.0)
-	_dynamic_warp_gain = clampf(dynamic_warp_gain, 0.0, 2.0)
-	_edge_softness = clampf(edge_softness, 0.0, 2.0)
-	_wind_influence = clampf(wind_influence, 0.0, 1.0)
-	_mask_bias = clampf(mask_bias, 0.0, 0.8)
-	_tile_repeat = clampf(tile_repeat, 1.0, 8.0)
-	_interior_detail = clampf(interior_detail, 0.0, 1.0)
-	_detail_texel_world = clampf(detail_texel_world, 1.0, 64.0)
-	_world_scale = clampf(world_scale, 0.001, 0.05)
-	_erosion = clampf(erosion, 0.0, 1.0)
-	if _field_material != null:
-		_field_material.set_shader_parameter("cloud_shadow_coverage_gain", _coverage_gain)
-		_field_material.set_shader_parameter("cloud_shadow_motion_speed", _motion_speed)
-		_field_material.set_shader_parameter("cloud_shadow_uv_scroll_gain", _uv_scroll_gain)
-		_field_material.set_shader_parameter("cloud_shadow_shape_contrast", _shape_contrast)
-		_field_material.set_shader_parameter("cloud_shadow_noise_warp", _noise_warp)
-		_field_material.set_shader_parameter("cloud_shadow_dynamic_detail_gain", _dynamic_detail_gain)
-		_field_material.set_shader_parameter("cloud_shadow_dynamic_warp_gain", _dynamic_warp_gain)
-		_field_material.set_shader_parameter("cloud_shadow_edge_softness", _edge_softness)
-		_field_material.set_shader_parameter("cloud_shadow_wind_influence", _wind_influence)
-		_field_material.set_shader_parameter("cloud_shadow_mask_bias", _mask_bias)
-		_field_material.set_shader_parameter("cloud_shadow_tile_repeat", _tile_repeat)
-		_field_material.set_shader_parameter("cloud_shadow_interior_detail", _interior_detail)
-		_field_material.set_shader_parameter("cloud_shadow_detail_texel_world", _detail_texel_world)
-		_field_material.set_shader_parameter("cloud_shadow_world_scale", _world_scale)
-		_field_material.set_shader_parameter("cloud_shadow_erosion", _erosion)
+func get_ambient_weight() -> float:
+	return float(MaterialSyncHub.get_param(&"cloud_shadow_composite", &"cloud_shadow_ambient_weight", 0.97))
+
+
+func get_water_scale() -> float:
+	return float(MaterialSyncHub.get_param(&"cloud_shadow_composite", &"cloud_shadow_water_scale", 0.97))
+
+
+func _on_field_tuning_changed(parameter: StringName, _value: Variant) -> void:
+	if parameter == &"" or parameter == &"cloud_shadow_tile_repeat":
 		_push_noise_texel_world()
-	_update_visibility()
+	_mark_dirty()
+
+
+func _on_lighting_tuning_changed(parameter: StringName, value: Variant) -> void:
+	# Push the canonical cloud-lighting controls directly to every consumer.
+	# The renderer signal remains as a rebuild fallback, but live Material
+	# Studio edits must not depend on its connection timing.
+	if parameter == &"cloud_shadow_strength":
+		MaterialSyncHub.push_param(&"world_map", &"cloud_shadow_strength", value)
+		MaterialSyncHub.push_param(&"world_water", &"cloud_shadow_strength", value)
+		MaterialSyncHub.push_param(&"forest_canopy", &"cloud_shadow_strength", value)
+		MaterialSyncHub.push_param(&"forest_canopy_shadow", &"cloud_shadow_strength", value)
+	elif parameter == &"cloud_shadow_ambient_weight":
+		MaterialSyncHub.push_param(&"world_map", &"cloud_shadow_ambient_weight", value)
+		MaterialSyncHub.push_param(&"world_water", &"cloud_shadow_ambient_weight", value)
+	elif parameter == &"cloud_shadow_water_scale":
+		MaterialSyncHub.push_param(&"world_map", &"cloud_shadow_water_scale", value)
+		MaterialSyncHub.push_param(&"world_water", &"cloud_shadow_water_scale", value)
+	lighting_tuning_changed.emit()
 
 
 func has_weather_source() -> bool:
@@ -413,7 +341,8 @@ func _process(delta: float) -> void:
 		# [cloud-shape 2026-11-07] 形状噪声依赖 world_time，必须按显示刷新节奏重绘；
 		# 否则会出现明显的“停住—跳一下”。FIELD_UPDATE_HZ 对移动/Web 的低分辨率
 		# 场仍保持较低像素成本，天气 LUT 变化时 _mark_dirty() 仍会立即刷新。
-		if _field_update_accum >= 1.0 / FIELD_UPDATE_HZ:
+		if _dirty or _field_update_accum >= 1.0 / FIELD_UPDATE_HZ:
+			_dirty = false
 			_field_update_accum = 0.0
 			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	else:
@@ -468,6 +397,7 @@ func _configure_shaders() -> void:
 		shader.code = prefix + shader.code
 		_field_material = ShaderMaterial.new()
 		_field_material.shader = shader
+		MaterialSyncHub.register_runtime_material(&"cloud_shadow_field", _field_material)
 		_field_quad.material = _field_material
 		var noise_tex := _shared_noise_texture()
 		if noise_tex == null:
@@ -482,32 +412,14 @@ func _configure_shaders() -> void:
 	if composite_shader != null:
 		_composite_material = ShaderMaterial.new()
 		_composite_material.shader = composite_shader
+		MaterialSyncHub.register_runtime_material(&"cloud_shadow_composite", _composite_material)
 		_composite_quad.material = _composite_material
-		_composite_material.set_shader_parameter("cloud_shadow_strength", _strength_for_quality())
-		_last_composite_strength = _strength_for_quality()
 		_composite_material.set_shader_parameter("night_visibility", 1.0 - _night_factor)
 		_last_night_visibility = 1.0 - _night_factor
 		_composite_material.set_shader_parameter("cloud_shadow_tex", get_field_texture())
 		_composite_material.set_shader_parameter("wrap_x_enabled", _wrap_period_x > 0.0001)
 		_composite_material.set_shader_parameter("wrap_origin_uv", get_wrap_origin_uv())
 		_composite_material.set_shader_parameter("wrap_period_uv", get_wrap_period_uv())
-		if _field_material != null:
-			_field_material.set_shader_parameter("cloud_shadow_coverage_gain", _coverage_gain)
-			_field_material.set_shader_parameter("cloud_shadow_motion_speed", _motion_speed)
-			_field_material.set_shader_parameter("cloud_shadow_uv_scroll_gain", _uv_scroll_gain)
-			_field_material.set_shader_parameter("cloud_shadow_shape_contrast", _shape_contrast)
-			_field_material.set_shader_parameter("cloud_shadow_noise_warp", _noise_warp)
-			_field_material.set_shader_parameter("cloud_shadow_dynamic_detail_gain", _dynamic_detail_gain)
-			_field_material.set_shader_parameter("cloud_shadow_dynamic_warp_gain", _dynamic_warp_gain)
-			_field_material.set_shader_parameter("cloud_shadow_edge_softness", _edge_softness)
-			_field_material.set_shader_parameter("cloud_shadow_wind_influence", _wind_influence)
-			_field_material.set_shader_parameter("cloud_shadow_mask_bias", _mask_bias)
-			_field_material.set_shader_parameter("cloud_shadow_tile_repeat", _tile_repeat)
-			_field_material.set_shader_parameter("cloud_shadow_interior_detail", _interior_detail)
-			_field_material.set_shader_parameter("cloud_shadow_detail_texel_world", _detail_texel_world)
-			_field_material.set_shader_parameter("cloud_shadow_world_scale", _world_scale)
-			_field_material.set_shader_parameter("cloud_shadow_erosion", _erosion)
-			_push_noise_texel_world()
 	var debug_shader := ResourceLoader.load(DEBUG_SHADER_PATH, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
 	if debug_shader != null:
 		_debug_material = ShaderMaterial.new()
@@ -639,14 +551,18 @@ func _push_noise_texel_world() -> void:
 		return
 	var texture := _shared_noise_texture()
 	var width := float(texture.get_width()) if texture != null else 512.0
-	var period := maxf(_wrap_period_x, 1.0) / maxf(round(_tile_repeat), 1.0)
+	var period := maxf(_wrap_period_x, 1.0) / maxf(round(float(MaterialSyncHub.get_param(
+		&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 1.0))), 1.0)
 	_field_material.set_shader_parameter("cloud_noise_texel_world",
 		period / maxf(width, 1.0))
 
 
 func _sync_weather_sources(force: bool) -> void:
+	var had_weather_source := _has_weather_source
 	if _world == null or _field_material == null:
 		_has_weather_source = false
+		if had_weather_source:
+			weather_source_changed.emit()
 		_update_visibility()
 		return
 	var current: Texture2D = _world.weather_lut_tex
@@ -658,6 +574,8 @@ func _sync_weather_sources(force: bool) -> void:
 		_field_material.set_shader_parameter("has_weather_prev", previous != null)
 		_field_material.set_shader_parameter("lut_dims", Vector2(_world.lut_dims))
 		_field_material.set_shader_parameter("weather_lerp", _weather_lerp)
+	if had_weather_source != _has_weather_source:
+		weather_source_changed.emit()
 	_update_visibility()
 
 
@@ -673,17 +591,6 @@ func _sync_wind_lut(force: bool) -> void:
 	wind_lut_changed.emit(_wind_source.current, _wind_source.previous, _wind_source.has_previous)
 
 
-func _strength_for_quality() -> float:
-	if _direct_mode:
-		return _strength_high
-	if not DCFeatureFlags.is_limited_render_platform() and (OS.has_feature("web") or _mobile_tier.is_empty()):
-		if _visual_quality >= 2:
-			return _strength_high
-		if _visual_quality >= 1:
-			return _strength_mid
-	return _strength_low
-
-
 func _mark_dirty() -> void:
 	_dirty = true
 	if _map_drawn and _viewport != null and _world != null and not _direct_mode:
@@ -696,12 +603,7 @@ func _update_visibility() -> void:
 		_composite_quad.visible = ready and not _direct_mode and not _debug_view
 	if _debug_quad != null:
 		_debug_quad.visible = ready and _debug_view
-	if _composite_material != null:
-		var strength := _strength_for_quality()
-		if not is_equal_approx(strength, _last_composite_strength):
-			_composite_material.set_shader_parameter("cloud_shadow_strength", strength)
-			_last_composite_strength = strength
-		_push_composite_night_visibility()
+	_push_composite_night_visibility()
 	_push_debug_material_inputs()
 
 

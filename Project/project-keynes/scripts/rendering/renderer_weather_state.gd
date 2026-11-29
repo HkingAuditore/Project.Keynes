@@ -103,16 +103,6 @@ static func set_rain_density_boost_enabled(host, v: bool) -> void:
 		host._weather_layer.set_rain_density_boost_enabled(v)
 
 
-static func set_cloud_tod_tint_enabled(host, v: bool) -> void:
-
-	host.cloud_tod_tint_enabled = v
-	if host._shader_mat != null:
-		host._push_world_uniform("cloud_tod_tint_enabled", host.cloud_tod_tint_enabled)
-	if host._weather_layer != null and host._weather_layer.has_method("set_cloud_tod_tint_enabled"):
-		host._weather_layer.set_cloud_tod_tint_enabled(v)
-
-
-
 static func set_day_night_enabled(host, v: bool) -> void:
 
 	host.day_night_enabled = v

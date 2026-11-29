@@ -72,7 +72,7 @@ uniform float gi_ao_smoothing : hint_range(0.0, 1.0) = 0.75;
 // 4-bit × 8 扇区的量化方向，出现块状跳变；保持在 0.5 以下才是"倾斜"而非"替换"。
 uniform float gi_bent_strength : hint_range(0.0, 1.0) = 0.45;
 uniform float gi_normal_floor : hint_range(0.0, 1.0) = 0.80;
-uniform float gi_bounce_strength : hint_range(0.0, 0.5) = 0.18;
+uniform float gi_bounce_strength : hint_range(0.0, 8.0, 0.01) = 0.18;
 // 0=off 1=sky visibility 2=bent normal 3=occluder cell id 4=bounce only
 // 5=白模光照（底色换中性灰，光照全保留）
 uniform int gi_debug_view = 0;
@@ -126,6 +126,15 @@ uniform float terrain_material_world_size = 384.0;
 uniform float terrain_material_albedo_strength = 0.6;
 uniform float terrain_material_normal_strength = 0.24;
 uniform float terrain_material_roughness_strength = 0.35;
+// [slope-aware-mapping 2026-11-29] 陡坡岩石暴露、层理与微法线增强参数
+uniform bool slope_mapping_enabled = true;
+uniform float slope_rock_start = 0.22;
+uniform float slope_rock_end = 0.54;
+uniform float slope_rock_strength = 1.0;
+uniform float slope_rock_normal_boost = 0.45;
+uniform float slope_strata_uv_shift = 0.22;
+uniform float slope_strata_contrast = 0.65;
+uniform float slope_gully_ao_strength = 0.14;
 // [web-high-features 2026-11-01 / 方案 B] 共享材质 array 的第 5 层（index 4）= micro。
 // 4 层原材质族之后追加 terrain_micro_data 的平铺 micro；=4 时有效，<0 表示未绑定
 // （旧图/创建失败）。非 tiled 预算程序用它替代被裁掉的 terrain_micro_tex，不新增 sampler。
@@ -286,8 +295,6 @@ uniform bool tod_debug_sun_position_enabled = false;
 uniform vec2 tod_debug_sun_uv = vec2(0.25, 0.5);
 uniform float tod_debug_sun_height_scale : hint_range(0.2, 1.5) = 1.0;
 // 夜晚整体亮度压到白天的 [min, max]；默认 0.35~0.55（需求 3.4）
-uniform float night_brightness_min : hint_range(0.0, 1.0) = 0.35;
-uniform float night_brightness_max : hint_range(0.0, 1.0) = 0.55;
 
 // ─── Pass 2（任务 2）：TOD 全局光照 uniform（单一数据源） ───────────────
 // 由 TODProfile 经 HexRenderer.apply_tod 推入。禁止在 shader 内自行从 day_phase
@@ -321,7 +328,6 @@ uniform float tod_terrain_relief_slope_gain : hint_range(0.5, 12.0) = 3.0;
 // ─── Pass 2 新增开关（任务 4/6） ─────────────────────────────────────────
 // cloud_tod_tint_enabled：只给云阴影用；云本体渲染在 weather_overlay.gdshader。
 uniform bool water_sparkle_enabled = true;
-uniform bool cloud_tod_tint_enabled = true;
 
 
 // =========================================================================
@@ -452,11 +458,9 @@ uniform bool extreme_weather_ground_effect_enabled = true;
 uniform float season_temp_amp : hint_range(0.0, 0.4) = 0.32;
 // ─── True Insolation-Driven Climate（Phase F）: CPU/GPU 同源参数 ──────
 // 兼容开关。运行时由 renderer 强制保持 true；false 仅用于旧材质/离线对比。
-uniform bool true_insolation_enabled = true;
 // 黄赤交角（弧度），23.5° ≈ 0.4101523
 uniform float axial_tilt_rad : hint_range(0.0, 0.7854) = 0.4101523;
 // 连续日长项幅度
-uniform float insolation_daylen_amp : hint_range(0.0, 1.0) = 0.35;
 // 把 (insol_now - insol_mean) 映射回温度偏移的增益
 uniform float insolation_season_gain : hint_range(0.0, 2.0) = 1.0;
 
@@ -515,9 +519,7 @@ uniform sampler2D ocean_upwelling_tex : source_color, filter_linear, repeat_disa
 // =========================================================================
 uniform float vegetation_axis_strength : hint_range(0.0, 1.0) = 0.40;
 uniform float cover_axis_strength : hint_range(0.0, 1.0) = 0.65;
-uniform float ecology_visual_strength : hint_range(0.0, 1.0) = 0.80;
 uniform float snowline_visual_strength : hint_range(0.0, 1.0) = 0.94;
-uniform float foliage_density_strength : hint_range(0.0, 1.0) = 0.75;
 uniform float temperature_visual_strength : hint_range(0.0, 1.5) = 1.25;
 uniform float moisture_visual_strength : hint_range(0.0, 1.5) = 1.18;
 uniform float vitality_visual_strength : hint_range(0.0, 1.5) = 1.12;
@@ -564,7 +566,6 @@ uniform vec3 color_lowland      : source_color = vec3(0.62, 0.68, 0.42);
 uniform vec3 color_hill         : source_color = vec3(0.66, 0.55, 0.32);
 uniform vec3 color_mountain     : source_color = vec3(0.45, 0.38, 0.34);
 uniform vec3 color_peak         : source_color = vec3(0.55, 0.50, 0.46);
-uniform vec3 color_snow         : source_color = vec3(0.96, 0.96, 0.96);
 
 
 // =========================================================================
@@ -584,8 +585,6 @@ uniform vec2  hillshade_fill_dir = vec2( 0.60,  0.40);
 //   粗法线（terrain_normal.rg）给山脉总体走向，normal.ba/relief 给近景与分地形细节。
 //   运行期没有任何 height 邻域差分回退，因此下面三个"差分半径/高程比例"参数语义收窄为
 //   材质兼容保留项（land_pipeline 的河流顺坡梯度仍用 height_scale 换量纲）。
-uniform float hillshade_coarse_radius   : hint_range(1.0, 16.0) = 4.0;  // 保留：旧材质/存档兼容
-uniform float terrain_normal_sample_radius_hex = 0.35;
 // [terrain-relief 2026-11-18] 2.10 → 4.50，与 MapBaker / renderer_material_publish 同步。
 uniform float terrain_normal_height_scale_hex = 2.60;
 // [normal-soften 2026-07-31] 1.6→1.25：先压低 residual 中频引起的过硬阴阳面。
@@ -605,8 +604,6 @@ uniform float terrain_erosion_strength   : hint_range(0.0, 2.0) = 1.0;
 uniform float terrain_erosion_world_size : hint_range(8.0, 256.0) = 72.0;
 // [shore-normal 2026-06-25] 保留声明：近岸滩坡细节法线已随运行期高度差分一起删除，
 //   烘焙 normal.ba 在近景分担了这层起伏。材质兼容保留，避免旧 .tres 参数名漂移。
-uniform float shore_detail_strength : hint_range(0.0, 1.0) = 0.45;       // 已废弃（保留材质兼容）
-uniform float shore_band_height     : hint_range(0.001, 0.2) = 0.06;     // 已废弃（保留材质兼容）
 // [coast-smooth 2026-06-26] 平滑海岸线：水陆边界是 per-cell 六边形枚举硬边(阶梯)，河流是连续 SDF。
 // 这里在海岸一圈把陆/水颜色统一混向"水色与陆色的中间色"(mix(color_coast_water,color_lowland))做柔和
 // 过渡带，掩盖六边形硬边。定位/粗细由 shore_w(邻域水/陆接触度,已 smoothstep)×width 控制——对称、内陆

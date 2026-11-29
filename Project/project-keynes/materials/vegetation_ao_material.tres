@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://c6ddadc1m75wq"]
+
+[ext_resource type="Shader" uid="uid://drhb7g24fskxr" path="res://shaders/vegetation_ao_authoring.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/ground_ao_strength = 0.30999999307088
+shader_parameter/ground_ao_radius = 1.7499999646093203
+shader_parameter/floor_shadow_strength = 0.38999999128272
+shader_parameter/contact_ao_strength = 0.10999999754128

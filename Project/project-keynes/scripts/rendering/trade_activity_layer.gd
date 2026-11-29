@@ -146,10 +146,8 @@ func _vehicle_cap() -> int:
 func _ensure_batch() -> void:
 	if _batch != null:
 		return
-	_material = ShaderMaterial.new()
-	_material.shader = VEHICLE_SHADER
-	_shadow_material = ShaderMaterial.new()
-	_shadow_material.shader = VEHICLE_SHADER
+	_material = MaterialSyncHub.create_runtime_material(&"trade_vehicle", VEHICLE_SHADER)
+	_shadow_material = MaterialSyncHub.create_runtime_material(&"trade_vehicle", VEHICLE_SHADER)
 	_shadow_material.set_shader_parameter("shadow_pass", true)
 	_set_parameter("visual_quality", _quality)
 	_set_parameter("shadow_strength", UITokens.TRADE_SHADOW_STRENGTH)

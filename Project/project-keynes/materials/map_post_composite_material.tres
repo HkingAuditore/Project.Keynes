@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dqyiu5r6qfiiq"]
+
+[ext_resource type="Shader" uid="uid://bbrdupww5nyjg" path="res://shaders/map_post_composite.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/thresholds = Vector2(0.72, 1)
+shader_parameter/strength = 1.1000000000003638
+shader_parameter/radius_scale = 1.5
+shader_parameter/wide = false

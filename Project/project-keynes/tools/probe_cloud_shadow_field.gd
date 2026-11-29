@@ -45,13 +45,10 @@ func _run() -> void:
 	root.add_child(field)
 	field.wind_lut_changed.connect(func(_a, _b, _c): pass)
 	field.configure(bounds, world, map, null, period, 2, "", false, HEX_SIZE * 2.0)
-	# 与 scenes/player_game.tscn 的 HexRenderer 取值一致，否则量到的分布不是线上那套。
-	field.set_tuning(0.62, 0.58, 0.46, 2.8, 0.035, 1.0, 0.5, 0.54, 1.0, 0.035,
-		0.55, 12.5, 0.25, 0.4, 1.8, 1.0, 0.45, 4.0)
+	# 默认使用游戏的材质。只在比较不同平铺设置时注入临时值。
 	if OS.has_environment("PK_TILE_REPEAT"):
-		field.set_tuning(0.62, 0.58, 0.46, 2.8, 0.035, 1.0, 0.5, 0.54,
-			float(OS.get_environment("PK_TILE_REPEAT")), 0.035,
-			0.55, 12.5, 0.25, 0.4, 1.8, 1.0, 0.45, 4.0)
+		MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat",
+			float(OS.get_environment("PK_TILE_REPEAT")))
 	# 把 fold 挪到别的经度：若接缝跟着 fold 走，说明是 wrap 的伪影；若消失，
 	# 说明原来那一列强梯度只是这块噪声在这一经度上本来就很陡。
 	var shift := float(OS.get_environment("PK_FOLD_SHIFT")) if OS.has_environment("PK_FOLD_SHIFT") else 0.0
@@ -79,10 +76,10 @@ func _run() -> void:
 	image.save_png(OUT_DIR + "/field_uniform_weather.png")
 	_stats(image, "uniform")
 	print("[probe] gpu_ms=%s" % (await _gpu_ms(field)))
-	await _check_include(image)
-	await _check_composite(image)
+	var direct_ok := await _check_include(image)
+	var composite_ok := await _check_composite(image)
 	print("[probe] png -> %s/field_uniform_weather.png" % OUT_DIR)
-	quit(0)
+	quit(0 if direct_ok and composite_ok else 1)
 
 
 func _fold_col(w: int) -> int:
@@ -96,7 +93,7 @@ func _fold_col2(w: int) -> int:
 
 ## cloud_shadow.gdshaderinc 的 PK_CLOUD_SHADOW_DIRECT 分支只有桌面高档的
 ## world_map/水面程序会编；这里单独编一次，防止软膝改动只在一半程序里生效。
-func _check_include(field_image: Image) -> void:
+func _check_include(field_image: Image) -> bool:
 	var shader := Shader.new()
 	shader.code = """shader_type canvas_item;
 #define PK_CLOUD_SHADOW_DIRECT
@@ -115,15 +112,11 @@ void fragment() {
 	material.shader = shader
 	material.set_shader_parameter("cloud_shadow_tex", ImageTexture.create_from_image(field_image))
 	material.set_shader_parameter("cloud_shadow_field_bound", true)
-	material.set_shader_parameter("cloud_shadow_strength", 0.62)
+	material.set_shader_parameter("cloud_shadow_strength", 1.0)
 	rect.material = material
 	viewport.add_child(rect)
-	for i in range(3):
-		await process_frame
-		await RenderingServer.frame_post_draw
-	print("[probe] include direct pixel=%.4f (1.0 = 无云影)" % \
-		float(viewport.get_texture().get_image().get_pixel(4, 4).r))
-	viewport.queue_free()
+	return await _check_strength_response(viewport, material, "direct")
+
 
 
 ## composite 变体只在非 direct 路径（LOW / 移动 / Web）出现，其它测试都不编它。
@@ -152,33 +145,48 @@ func _gpu_ms(field) -> String:
 		total / float(samples.size()), samples[int(samples.size() * 0.95)], samples[samples.size() - 1]]
 
 
-func _check_composite(field_image: Image) -> void:
+func _check_composite(field_image: Image) -> bool:
 	var shader := ResourceLoader.load(CloudShadowField.COMPOSITE_SHADER_PATH,
 		"Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
 	if shader == null:
 		print("[probe] composite shader load FAILED")
-		return
+		return false
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(16, 16)
 	viewport.transparent_bg = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(viewport)
+	var background := ColorRect.new()
+	background.color = Color.WHITE
+	background.size = Vector2(16, 16)
+	viewport.add_child(background)
 	var rect := ColorRect.new()
 	rect.color = Color.WHITE
 	rect.size = Vector2(16, 16)
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("cloud_shadow_tex", ImageTexture.create_from_image(field_image))
-	material.set_shader_parameter("cloud_shadow_strength", 0.46)
+	material.set_shader_parameter("cloud_shadow_strength", 1.0)
 	rect.material = material
 	viewport.add_child(rect)
+	return await _check_strength_response(viewport, material, "composite")
+
+
+func _check_strength_response(viewport: SubViewport, material: ShaderMaterial, label: String) -> bool:
+	var center := viewport.size / 2
 	for i in range(3):
 		await process_frame
 		await RenderingServer.frame_post_draw
-	var result := viewport.get_texture().get_image()
-	var v := float(result.get_pixel(8, 8).r)
-	print("[probe] composite pixel=%.4f (1.0 = 无云影，明显 <1 才说明生效)" % v)
+	var shaded := viewport.get_texture().get_image().get_pixelv(center).r
+	material.set_shader_parameter("cloud_shadow_strength", 0.0)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var unshaded := viewport.get_texture().get_image().get_pixelv(center).r
 	viewport.queue_free()
+	var ok := unshaded >= 0.99 and shaded < unshaded - 0.02
+	print("[probe] %s strength 0 -> 1: %.4f -> %.4f (%s)" % [
+		label, unshaded, shaded, "PASS" if ok else "FAIL"])
+	return ok
 
 
 func _flat_tex(w: int, h: int, color: Color) -> ImageTexture:

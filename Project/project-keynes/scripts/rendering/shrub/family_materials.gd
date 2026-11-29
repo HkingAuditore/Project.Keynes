@@ -9,15 +9,6 @@ static func is_static_canopy_layer(host) -> bool:
 	return kind == host.DETAIL_TREE or kind == host.DETAIL_CONIFER or kind == host.DETAIL_PALM
 
 
-static func set_vegetation_ao_tuning(host, ground_ao: float, ground_radius: float,
-		floor_shadow: float, contact_ao: float) -> void:
-	if host._material != null:
-		host._material.set_shader_parameter("ground_ao_strength", ground_ao)
-		host._material.set_shader_parameter("ground_ao_radius", ground_radius)
-		host._material.set_shader_parameter("floor_shadow_strength", floor_shadow)
-		host._material.set_shader_parameter("contact_ao_strength", contact_ao)
-
-
 static func detail_render_family(host) -> int:
 
 	var cfg = host._profile()

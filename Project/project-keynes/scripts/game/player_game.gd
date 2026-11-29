@@ -246,6 +246,7 @@ func _on_world_ready(
 
 	_ui_manager.hide_loading()
 
+
 func _on_world_generation_failed(reason: String) -> void:
 	# autotest 会话：把生成失败原因码立刻推进事件流（非 autotest 时是 no-op）。
 	# 结构化的 stage/reason 由 host 挂在 last_world_generation_error 上，一并上报。
@@ -404,6 +405,7 @@ func _push_visual_toggles() -> void:
 	_runtime_host.set_day_night_enabled(day_night_enabled)
 	_ui_manager.set_day_night_enabled(day_night_enabled)
 	_apply_render_debug_overrides()
+	$MapViewport.set_bloom_quality(visual_quality, mobile, DCFeatureFlags.is_web())
 
 
 ## [render-qa 2026-11-02] 画质特性二分的临时开关（QA 专用，只在 user://pk_debug.cfg

@@ -222,14 +222,14 @@ func _ensure_nodes() -> void:
 		push_warning("FogOfWarLayer: failed to load shader '%s'; fog disabled" % SHADER_PATH)
 		_has_valid_shader = false
 		return
-	_shader_mat = ShaderMaterial.new()
-	_shader_mat.shader = sh
+	_shader_mat = MaterialSyncHub.create_runtime_material(&"fog_of_war", sh, SHADER_PATH)
 	var empty := DataOverlayBaker.get_empty_texture()
 	_shader_mat.set_shader_parameter("map_index_atlas", empty)
 	_shader_mat.set_shader_parameter("enum_lut", empty)
 	_shader_mat.set_shader_parameter("lut_dims", Vector2(1.0, 1.0))
 	_shader_mat.set_shader_parameter("fog_enabled", true)
-	_shader_mat.set_shader_parameter("unexplored_color", UNEXPLORED_COLOR)
+	_shader_mat.set_shader_parameter("unexplored_color",
+		MaterialSyncHub.get_param(&"fog_of_war", &"unexplored_color", UNEXPLORED_COLOR))
 	_mesh_inst.material = _shader_mat
 	_sync_gradient_table()
 	_has_valid_shader = true

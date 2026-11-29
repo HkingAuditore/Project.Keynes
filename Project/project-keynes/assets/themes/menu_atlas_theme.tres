@@ -1,6 +1,6 @@
 [gd_resource type="Theme" format=3 uid="uid://cwj2asvepke5k"]
 
-[ext_resource type="FontFile" path="res://assets/fonts/swei/SweiGothicLegCJKsc-Regular.woff2" id="1_sans"]
+[ext_resource type="FontFile" uid="uid://byvrvsy3dvhk3" path="res://assets/fonts/swei/SweiGothicLegCJKsc-Regular.woff2" id="1_sans"]
 [ext_resource type="FontVariation" path="res://assets/fonts/muyao/display_handwritten.tres" id="2_serif"]
 [ext_resource type="Texture2D" uid="uid://ccrb06urnvs1j" path="res://assets/ui/family_workspace/bitmap/card_frame_clean_v4.png" id="3_card"]
 [ext_resource type="Texture2D" path="res://assets/ui/family_workspace/bitmap/nav_normal_bitmap.tres" id="4_nav_normal"]
@@ -32,7 +32,7 @@
 [ext_resource type="Texture2D" uid="uid://bpl6c8wyb3rxu" path="res://assets/ui/paper_hud/control_icons/updown.png" id="paper_ctrl_updown"]
 [ext_resource type="Texture2D" uid="uid://b364qafnymj4v" path="res://assets/ui/paper_hud/control_icons/zoom_in.png" id="paper_ctrl_zoom_in"]
 [ext_resource type="Texture2D" uid="uid://bifxygevvlgi7" path="res://assets/ui/paper_hud/control_icons/zoom_out.png" id="paper_ctrl_zoom_out"]
-[ext_resource type="FontFile" path="res://assets/fonts/swei/SweiGothicLegCJKsc-Bold.woff2" id="ui_swei_bold"]
+[ext_resource type="FontFile" uid="uid://df4u64t786aa4" path="res://assets/fonts/swei/SweiGothicLegCJKsc-Bold.woff2" id="ui_swei_bold"]
 
 [sub_resource type="StyleBoxTexture" id="ButtonDisabled"]
 content_margin_left = 8.0
@@ -1130,8 +1130,6 @@ content_margin_right = 20.0
 content_margin_bottom = 12.0
 
 [resource]
-TabletopSpread/base_type = &"PanelContainer"
-TabletopSpread/styles/panel = SubResource("DeskPage")
 default_font = SubResource("SansMedium")
 default_font_size = 20
 Button/colors/font_color = Color(0.16, 0.09, 0.045, 1)
@@ -1712,6 +1710,8 @@ TabBar/icons/decrement_highlight = ExtResource("paper_ctrl_arrow_left")
 TabBar/icons/drop_mark = ExtResource("paper_ctrl_arrow_down")
 TabBar/icons/increment = ExtResource("paper_ctrl_arrow_right")
 TabBar/icons/increment_highlight = ExtResource("paper_ctrl_arrow_right")
+TabletopSpread/base_type = &"PanelContainer"
+TabletopSpread/styles/panel = SubResource("DeskPage")
 TextEdit/icons/space = ExtResource("paper_ctrl_radio_unchecked")
 TextEdit/icons/tab = ExtResource("paper_ctrl_arrow_right")
 TooltipLabel/colors/font_color = Color(0.12, 0.07, 0.035, 1)

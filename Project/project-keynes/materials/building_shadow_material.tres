@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/building_shadow.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/cell_count = 1.0
+shader_parameter/shadow_strength = 0.55
+shader_parameter/lod_fraction = 1.0

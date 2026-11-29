@@ -473,12 +473,9 @@ void fragment() {
 	if (visual_quality >= 2) {
 		if (world_lighting_active()) {
 			vec4 wl = sample_world_lighting(map_uv);
-			TerrainHorizonSample hs = terrain_horizon_sample_gi_sky_only(map_uv);
 			direct = wl.a;
-			if (hs.has_data) {
-				sky = terrain_horizon_apply_normal(hs.sky_visibility, v_ground_n, hs.bent_normal);
-			}
-			wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+			sky = -1.0;
+			wl_bounce = world_lighting_macro_irradiance(wl);
 		} else if (terrain_horizon_strength > 0.0) {
 			TerrainHorizonSample hs = terrain_horizon_evaluate(map_uv, v_sun_dir);
 			if (hs.has_data) {
@@ -488,7 +485,9 @@ void fragment() {
 		}
 	}
 	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, 1.0);
-	c *= v_amb * sky + wl_bounce + v_sun_l * direct * cloud_visibility;
+	c *= sky < 0.0
+		? wl_bounce
+		: v_amb * sky + wl_bounce + v_sun_l * direct * cloud_visibility;
 	if (live) c += emit * tod_exposure;
 	if (!live) {
 		float gray = dot(c, vec3(0.299, 0.587, 0.114));

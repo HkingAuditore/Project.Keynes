@@ -1,5 +1,7 @@
 extends RefCounted
 
+const LightingBindings = preload("res://scripts/rendering/renderer_lighting_bindings.gd")
+
 ## Stateless collaborator for ShrubLayer.
 
 static func _apply_coverage_mesh_enabled(host) -> void:
@@ -71,6 +73,7 @@ static func _push_terrain_horizon_uniforms(host) -> void:
 		host._world_lighting_field.set_horizon_params(
 			host.terrain_horizon_strength,
 			host.terrain_horizon_softness)
+		LightingBindings.sync_world_macro_lighting(host)
 		host._push_world_lighting_field_inputs()
 
 
@@ -88,7 +91,7 @@ static func _push_gi_strength_uniforms(host, sm: ShaderMaterial) -> void:
 	sm.set_shader_parameter("gi_ao_smoothing", host.gi_ao_smoothing)
 	sm.set_shader_parameter("gi_bent_strength", host.gi_bent_strength)
 	sm.set_shader_parameter("gi_normal_floor", host.gi_normal_floor)
-	sm.set_shader_parameter("gi_bounce_strength", host.gi_bounce_strength)
+	sm.set_shader_parameter("gi_bounce_strength", minf(host.gi_bounce_strength, 0.5))
 	sm.set_shader_parameter("gi_debug_view", host.gi_debug_view)
 
 
@@ -547,39 +550,25 @@ static func set_ecology_visual_quality(host, q: int) -> void:
 		host._push_world_uniform("ecology_visual_quality", host.ecology_visual_quality)
 
 
-static func set_ecology_visual_strength(host, v: float) -> void:
-
-	host.ecology_visual_strength = clampf(v, 0.0, 1.0)
-	if host._shader_mat != null:
-		host._push_world_uniform("ecology_visual_strength", host.ecology_visual_strength)
-
 
 static func set_temperature_visual_strength(host, v: float) -> void:
 
-	host.temperature_visual_strength = clampf(v, 0.0, 1.5)
-	if host._shader_mat != null:
-		host._push_world_uniform("temperature_visual_strength", host.temperature_visual_strength)
+	MaterialSyncHub.push_param(&"world_map", &"temperature_visual_strength", clampf(v, 0.0, 1.5))
 
 
 static func set_moisture_visual_strength(host, v: float) -> void:
 
-	host.moisture_visual_strength = clampf(v, 0.0, 1.5)
-	if host._shader_mat != null:
-		host._push_world_uniform("moisture_visual_strength", host.moisture_visual_strength)
+	MaterialSyncHub.push_param(&"world_map", &"moisture_visual_strength", clampf(v, 0.0, 1.5))
 
 
 static func set_vitality_visual_strength(host, v: float) -> void:
 
-	host.vitality_visual_strength = clampf(v, 0.0, 1.5)
-	if host._shader_mat != null:
-		host._push_world_uniform("vitality_visual_strength", host.vitality_visual_strength)
+	MaterialSyncHub.push_param(&"world_map", &"vitality_visual_strength", clampf(v, 0.0, 1.5))
 
 
 static func set_snowline_visual_strength(host, v: float) -> void:
 
-	host.snowline_visual_strength = clampf(v, 0.0, 1.0)
-	if host._shader_mat != null:
-		host._push_world_uniform("snowline_visual_strength", host.snowline_visual_strength)
+	MaterialSyncHub.push_param(&"world_map", &"snowline_visual_strength", clampf(v, 0.0, 1.0))
 
 # 调试入口：toggle 雪盖"纯 dyn_snow（无 fbm 抖动）"渲染模式。
 # 屏幕上的雪量将严格 = info_panel 显示的 cell.snow_cover（±量化误差），用于
@@ -603,12 +592,6 @@ static func set_dyn_atlas_upload_stride(host, v: int) -> void:
 	if mg != null and mg.has_method("set_dyn_atlas_upload_stride"):
 		mg.set_dyn_atlas_upload_stride(host.dyn_atlas_upload_stride)
 
-
-static func set_foliage_density_strength(host, v: float) -> void:
-
-	host.foliage_density_strength = clampf(v, 0.0, 1.0)
-	if host._shader_mat != null:
-		host._push_world_uniform("foliage_density_strength", host.foliage_density_strength)
 
 
 static func _wrap_period_x(host) -> float:

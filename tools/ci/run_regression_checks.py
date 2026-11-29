@@ -144,6 +144,7 @@ TESTS = (
     "tests/runtime/mobile_runtime_worker_test.gd",
     "tests/rendering/cloud_weather_quality_test.gd",
     "tests/world/weather_overlay_field_test.gd",
+    "tests/rendering/map_post_process_test.gd",
     "tests/rendering/mobile_msaa_policy_test.gd",
     "tests/world/season_refresh_schedule_test.gd",
     "tests/world/season_refresh_consumer_test.gd",

@@ -36,37 +36,3 @@ extends Node2D
 # 触顶、所有层被同比稀释，反过来又抹平生物群系差异。
 @export var detail_scatter_desktop_total_instance_budget: int = 120000
 @export var detail_scatter_mobile_total_instance_budget: int = 12000
-
-@export_group("Vegetation Lighting")
-## 树下接地 AO 暗晕强度（实时调节，支持单株与树簇）。
-@export_range(0.0, 1.0, 0.01) var vegetation_ground_ao_strength: float = 0.55:
-	set(v):
-		vegetation_ground_ao_strength = clampf(v, 0.0, 1.0)
-		_push_vegetation_ao_tuning()
-## 树下接地 AO 扩散半径。
-@export_range(0.8, 2.2, 0.02) var vegetation_ground_ao_radius: float = 1.35:
-	set(v):
-		vegetation_ground_ao_radius = clampf(v, 0.8, 2.2)
-		_push_vegetation_ao_tuning()
-## 树下太阳定向软影强度。
-@export_range(0.0, 1.2, 0.01) var vegetation_floor_shadow_strength: float = 0.72:
-	set(v):
-		vegetation_floor_shadow_strength = clampf(v, 0.0, 1.2)
-		_push_vegetation_ao_tuning()
-## 冠层内部 AO 强度（冠间暗谷深度）。
-@export_range(0.0, 1.0, 0.01) var vegetation_contact_ao_strength: float = 0.48:
-	set(v):
-		vegetation_contact_ao_strength = clampf(v, 0.0, 1.0)
-		_push_vegetation_ao_tuning()
-
-func _push_vegetation_ao_tuning() -> void:
-	if not is_inside_tree():
-		return
-	for layer in get("_detail_layers") if "_detail_layers" in self else []:
-		if layer != null and is_instance_valid(layer) and layer.has_method("set_vegetation_ao_tuning"):
-			layer.set_vegetation_ao_tuning(
-				vegetation_ground_ao_strength,
-				vegetation_ground_ao_radius,
-				vegetation_floor_shadow_strength,
-				vegetation_contact_ao_strength
-			)

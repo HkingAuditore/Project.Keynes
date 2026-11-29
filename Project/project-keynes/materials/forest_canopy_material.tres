@@ -1,0 +1,60 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://4ygklv7hffyo"]
+
+[ext_resource type="Shader" uid="uid://c6nf1qnsqk0nh" path="res://shaders/forest_canopy.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/lut_dims = Vector2(1, 1)
+shader_parameter/cell_luts_bound = false
+shader_parameter/world_origin = Vector2(0, 0)
+shader_parameter/world_size = Vector2(1, 1)
+shader_parameter/wrap_origin_x = 0.0
+shader_parameter/wrap_period_x = 0.0
+shader_parameter/hex_size = 32.0
+shader_parameter/tile_hex_span = 2.6
+shader_parameter/season_phase = 1.0
+shader_parameter/day_phase = 0.25
+shader_parameter/axial_tilt_rad = 0.41
+shader_parameter/day_night_enabled = true
+shader_parameter/tod_debug_sun_position_enabled = false
+shader_parameter/tod_debug_sun_uv = Vector2(0.25, 0.5)
+shader_parameter/tod_debug_sun_height_scale = 1.0
+shader_parameter/tod_sun_dir = Vector3(0.4, -0.7, 0.6)
+shader_parameter/tod_exposure = 1.0
+shader_parameter/dry_yellow_strength = 0.92
+shader_parameter/wet_green_strength = 0.42
+shader_parameter/lush_green_strength = 0.62
+shader_parameter/heat_red_strength = 0.44
+shader_parameter/autumn_red_strength = 0.68
+shader_parameter/temperature_color_strength = 0.76
+shader_parameter/moisture_color_strength = 0.78
+shader_parameter/snow_white_strength = 0.92
+shader_parameter/stress_hide_strength = 0.65
+shader_parameter/snow_hide_strength = 0.08
+shader_parameter/vitality_dead_threshold = 0.14
+shader_parameter/vitality_healthy_threshold = 0.74
+shader_parameter/vitality_alpha_power = 1.15
+shader_parameter/vitality_low_color_strength = 0.66
+shader_parameter/vitality_high_color_strength = 0.36
+shader_parameter/vitality_color_contrast = 0.88
+shader_parameter/wind_dir = Vector2(1, 0.22)
+shader_parameter/wind_strength = 0.85
+shader_parameter/wind_time = 0.0
+shader_parameter/snow_amount = 0.0
+shader_parameter/normal_enabled = true
+shader_parameter/ao_enabled = true
+shader_parameter/contact_ao_strength = 0.2000000000007276
+shader_parameter/sun_shade_strength = 0.5499999999992724
+shader_parameter/ambient_floor = 0.21999999999934516
+shader_parameter/terrain_horizon_cast_floor = 0.82
+shader_parameter/self_shadow_strength = 0.45
+shader_parameter/fog_gray_strength = 0.75
+shader_parameter/eternal_min_elevation_rad = 0.17453294
+shader_parameter/eternal_max_hour_angle_rad = 1.2217305
+shader_parameter/sky_ibl_bound = false
+shader_parameter/sky_ambient_strength = 1.0
+shader_parameter/sky_day_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sky_night_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sky_global_day_weight = 1.0
+shader_parameter/world_lighting_tex_bound = false
+shader_parameter/world_lighting_radiance_scale = 2.0

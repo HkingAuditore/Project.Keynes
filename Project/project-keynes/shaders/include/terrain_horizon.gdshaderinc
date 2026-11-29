@@ -77,6 +77,14 @@ float terrain_horizon_apply_normal(float sky_visibility, vec3 geometric_normal,
 
 const float GI_INV_SQRT2 = 0.70710678;
 
+bool terrain_horizon_sky_enabled() {
+#ifdef PK_MACRO_LIGHTING_COMPOSITE
+	return gi_ao_strength > 0.0 || gi_bent_strength > 0.0;
+#else
+	return gi_ao_strength > 0.0;
+#endif
+}
+
 // 方位顺序必须与 visual_tile_horizon_trace.glsl 的 DIRECTIONS 以及 C++
 // encode_bake_horizon_tex_data 完全一致：E, NE, N, NW, W, SW, S, SE。
 const vec2 GI_HORIZON_DIRECTIONS[8] = vec2[8](
@@ -289,7 +297,7 @@ TerrainHorizonSample sample_terrain_horizon(vec2 uv, vec3 light_dir) {
 #endif
 
 	// ── 天空可见度与 bent normal ───────────────────────────────────────────
-	if (gi_lut_bound && gi_ao_strength > 0.0) {
+	if (gi_lut_bound && terrain_horizon_sky_enabled()) {
 #ifdef PK_HAS_GI_SKY_TEX
 		if (gi_sky_tex_bound) {
 			terrain_horizon_apply_gi_sky_tex(uv, result);
@@ -494,7 +502,7 @@ TerrainHorizonSample terrain_horizon_sample_gi_sky_only(vec2 uv) {
 #else
 	result.has_data = true;
 #ifdef PK_HAS_GI_SKY_TEX
-	if (gi_sky_tex_bound && gi_ao_strength > 0.0) {
+	if (gi_sky_tex_bound && terrain_horizon_sky_enabled()) {
 		terrain_horizon_apply_gi_sky_tex(uv, result);
 	}
 #endif

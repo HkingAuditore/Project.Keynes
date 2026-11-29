@@ -145,69 +145,6 @@ static func _shader_declares_uniform(host, shader: Shader, uniform_name: StringN
 	return false
 
 
-const WATER_PARAM_NAMES: Array[StringName] = [
-	&"water_effect_enabled",
-	&"ocean_current_enabled",
-	&"water_waves_enabled",
-	&"water_fresnel_enabled",
-	&"water_sparkle_enabled",
-	&"caustics_enabled",
-	&"shallow_transparency_enabled",
-	&"water_flow_wave_density",
-	&"water_flow_advection",
-	&"water_flow_wave_amplitude",
-	&"water_flow_crest_strength",
-	&"water_mark_strength",
-	&"water_mark_coverage",
-	&"water_base_normal_strength",
-	&"water_base_normal_scale",
-	&"water_wave_shade_strength",
-	&"water_ripple_strength",
-	&"water_ripple_detail_mix",
-	&"water_ripple_scale",
-	&"water_flow_drift_base",
-	&"water_flow_drift_current",
-	&"water_mark_length",
-	&"water_mark_speed",
-	&"water_rough_min",
-	&"water_rough_max",
-	&"water_rough_scale",
-	&"water_rough_coverage",
-	&"ocean_current_strength",
-	&"water_reflection_strength",
-	&"water_sss_strength",
-	&"water_sss_power",
-	&"water_sss_color",
-	&"caustics_strength",
-	&"shallow_transparency_factor",
-	&"deep_ocean_contrast",
-	&"deep_ocean_color_richness",
-	&"deep_ocean_current_tint_strength",
-	&"deep_ocean_latitude_tint_strength",
-	&"deep_ocean_abyss_tint_strength",
-	&"deep_ocean_patch_boost",
-	&"water_cartoon_color_strength",
-	&"water_calm_noise_brightness",
-	&"water_calm_noise_tint_strength",
-	&"water_wave_line_strength",
-	&"water_domain_warp_strength",
-	&"water_biome_blend_radius",
-	&"water_transition_softness",
-	&"estuary_plume_strength",
-	&"lake_water_color",
-	&"river_flow_enabled",
-	&"river_flow_speed",
-	&"river_flow_freq",
-	&"water_wave_patch_strength",
-	&"water_wave_patch_scale",
-	&"water_detail_normal_strength",
-	&"water_detail_normal_scale",
-	&"water_detail_normal_warp",
-]
-
-## 水面参数的运行期推送：_shader_mat 还没创建（场景反序列化阶段）时安全跳过，
-## 之后由 _push_water_params_to() 补推初值。
-
 static func _push_water_param(host, key: StringName, value: Variant) -> void:
 	if host._shader_mat != null:
 		_push_world_uniform(host, key, value)
@@ -218,21 +155,9 @@ static func _assign_water_param(host, key: StringName, value: Variant) -> Varian
 	return value
 
 
-static func _assign_world_uniform(host, key: StringName, value: Variant) -> Variant:
-	if host._shader_mat != null:
-		_push_world_uniform(host, key, value)
-	return value
-
-
 static func _assign_shader_days_per_game_year(host, value: Variant) -> Variant:
 	if host._apply_shader_clock.is_valid():
 		host._apply_shader_clock.call(value)
-	return value
-
-
-static func _assign_weather_cloud_opacity(host, value: Variant) -> Variant:
-	if host._weather_layer != null and is_instance_valid(host._weather_layer):
-		host._weather_layer.set_cloud_opacity_scale(value)
 	return value
 
 
@@ -326,8 +251,9 @@ static func get_ocean_current_debug(host) -> bool:
 static func _push_water_params_to(host, sm: ShaderMaterial) -> void:
 	if sm == null:
 		return
-	for n in host.WATER_PARAM_NAMES:
-		sm.set_shader_parameter(n, host.get(n))
+	MaterialSyncHub.apply_source_to_runtime(MaterialSyncHub.load_source_material(&"world_water"), sm, &"world_water")
+	sm.set_shader_parameter("water_effect_enabled", host.water_effect_enabled)
+	sm.set_shader_parameter("ocean_current_enabled", host.ocean_current_enabled)
 	sm.set_shader_parameter("water_detail_override", host._graphics_details.water_detail)
 
 
@@ -459,6 +385,8 @@ static func _create_water_quad(host, prefix: String, kind: String) -> void:
 		host._water_uniform_names[StringName(param.name)] = true
 	host._water_mat = ShaderMaterial.new()
 	host._water_mat.shader = variant
+	MaterialSyncHub.register_runtime_material(&"world_map", host._water_mat, host.world_material)
+	MaterialSyncHub.register_runtime_material(&"world_water", host._water_mat)
 	host._water_quad = MeshInstance2D.new()
 	host._water_quad.name = "WorldWaterQuad"
 	# z_index 与 _world_quad 同为 0（CanvasItem 先按 z_index、再按树序绘制），树序由
@@ -508,6 +436,8 @@ static func _apply_water_uniforms(host) -> void:
 		host._visual_tiles_active,
 		host._wrap_period_x,
 		host._graphics_details.water_flowmap_enabled())
+	MaterialSyncHub.apply_source_to_runtime(host.world_material, host._water_mat, &"world_map")
+	host._push_water_params_to(host._water_mat)
 	# world_map water already copies these inputs in the full uniform push above.
 	if host._water_mat != null and not host._water_uses_world_map and host._shader_mat != null:
 		for key in [&"terrain_horizon_strength", &"terrain_horizon_softness", &"terrain_horizon_max_angle",
@@ -542,10 +472,6 @@ static func _push_water_lighting_uniforms(host) -> void:
 
 static func _configure_cloud_shadow_field(host) -> void:
 	RendererCloudShadowBinding._configure_cloud_shadow_field(host)
-
-
-static func _push_cloud_shadow_tuning(host) -> void:
-	RendererCloudShadowBinding._push_cloud_shadow_tuning(host)
 
 
 static func _push_cloud_shadow_material_inputs(host) -> void:

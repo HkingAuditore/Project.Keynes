@@ -169,6 +169,8 @@ var _revision := 0
 var _layout_seed := 0
 var _max_style_scale := 1.0
 var _last_profile_enabled := true
+var _bound_profile: ResourceVisualProfile
+var _profile_signature := ""
 var _configured := false
 var _last_intel: Object
 var _last_frame_bindings: Dictionary = {}
@@ -194,19 +196,80 @@ func _ready() -> void:
 	# 不同的先后。
 	# 只改 z 口径，不动 top_level：它仍然留在 HexRenderer 的绘制子树里。
 	z_as_relative = false
-	_material = ShaderMaterial.new()
-	_material.shader = RESOURCE_SHADER
-	_material_geo = ShaderMaterial.new()
-	_material_geo.shader = RESOURCE_SHADER
+	_material = MaterialSyncHub.create_runtime_material(&"resource_impostor", RESOURCE_SHADER)
+	_material_geo = MaterialSyncHub.create_runtime_material(&"resource_impostor", RESOURCE_SHADER)
 	_mesh = QuadMesh.new()
 	_mesh.size = Vector2(2.0, 2.0)
 	_cover = GroundCover.new()
 	_cover.name = "ResourceGroundCover"
 	add_child(_cover)
 	move_child(_cover, 0)
+	_bind_profile_changes()
+	var weak_host: WeakRef = weakref(self)
+	MaterialSyncHub.register_sync_callback(&"resource_impostor",
+		func(parameter: StringName, _value: Variant) -> void:
+			var host := weak_host.get_ref() as ResourceVisualLayer
+			if host == null or not is_instance_valid(host):
+				return
+			if parameter == &"" or parameter == &"river_clear_threshold":
+				host._invalidate_resource_geometry()
+	)
+	set_process(true)
+
+
+func _invalidate_resource_geometry() -> void:
+	if not _configured:
+		return
+	_invalidate()
+	for key in _chunks:
+		_dirty[key] = true
+
+func _process(_delta: float) -> void:
+	if profile == null:
+		return
+	var signature := _cover_profile_signature()
+	if signature == _profile_signature:
+		return
+	_profile_signature = signature
+	_apply_profile()
+
+func _cover_profile_signature() -> String:
+	var values: Array = [profile.enabled, profile.ground_cover_enabled,
+		profile.ground_cover_opacity, profile.ground_cover_far_opacity,
+		profile.animal_trace_opacity, profile.ground_cover_noise_strength,
+		profile.ground_cover_noise_scale_hex, profile.ground_cover_noise_threshold,
+		profile.ground_cover_noise_feather, profile.ground_cover_noise_power,
+		profile.ground_cover_height_blend, profile.ground_cover_height_probe_hex,
+		profile.ground_cover_height_relief_low, profile.ground_cover_height_relief_high,
+		profile.ground_cover_trace_noise_strength, profile.ground_cover_trace_noise_scale_hex,
+		profile.ground_cover_trace_noise_threshold, profile.ground_cover_trace_noise_feather,
+		profile.ground_cover_trace_noise_power, profile.ground_cover_trace_height_blend,
+		profile.ground_cover_plant_alpha_low, profile.ground_cover_plant_alpha_high,
+		profile.ground_cover_plant_clump_low, profile.ground_cover_plant_clump_high,
+		profile.ground_cover_trace_alpha_low, profile.ground_cover_trace_alpha_high,
+		profile.ground_cover_trace_clump_low, profile.ground_cover_trace_clump_high,
+		profile.ground_cover_trace_light_gain, profile.ground_cover_saturation,
+		profile.ground_cover_gain, profile.ground_cover_grade,
+		profile.ground_cover_light_gain, profile.ground_cover_light_neutralize,
+		profile.ground_cover_sky_gain, profile.ground_cover_sun_gain]
+	return str(values)
+
+func _bind_profile_changes() -> void:
+	if _bound_profile == profile:
+		return
+	if _bound_profile != null and _bound_profile.changed.is_connected(_on_profile_changed):
+		_bound_profile.changed.disconnect(_on_profile_changed)
+	_bound_profile = profile
+	if _bound_profile != null and not _bound_profile.changed.is_connected(_on_profile_changed):
+		_bound_profile.changed.connect(_on_profile_changed)
+
+func _on_profile_changed() -> void:
+	_bind_profile_changes()
+	_apply_profile()
 
 func configure(map: MapData, world: WorldData, hex_size: float,
 		intel: BuildingVisualIntelCache) -> Dictionary:
+	_bind_profile_changes()
 	_last_frame_bindings.clear()
 	_configured = false
 	_clear_geometry()

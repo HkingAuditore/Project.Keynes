@@ -2,6 +2,9 @@ extends RefCounted
 
 ## Binds water and shared sky lighting to individual materials and visual layers through explicit renderer ports.
 
+const WeatherMaterialPublish = preload("res://scripts/rendering/weather_layer_material_publish.gd")
+static var _cloud_shadow_binding_reported: Dictionary = {}
+
 static func _apply_water_uniforms(
 		_shader_mat: ShaderMaterial,
 		_water_mat: ShaderMaterial,
@@ -254,7 +257,8 @@ static func push_cloud_shadow_material_inputs(
 		_resource_visual_layer,
 		_for_each_vegetation_layer: Callable,
 		_detail_family_layer,
-		direct_enabled: bool) -> void:
+		direct_enabled: bool,
+		cloud_shadow_debug_mode: int = 0) -> void:
 
 	if _cloud_shadow_field == null:
 		return
@@ -268,12 +272,19 @@ static func push_cloud_shadow_material_inputs(
 		if material.shader.code.contains("#define PK_CLOUD_SHADOW_DIRECT"):
 			if field_texture != null:
 				material.set_shader_parameter("cloud_shadow_tex", field_texture)
-			material.set_shader_parameter("cloud_shadow_field_bound", direct_enabled and has_source)
+			var field_bound := direct_enabled and has_source and field_texture != null
+			material.set_shader_parameter("cloud_shadow_field_bound", field_bound)
 			material.set_shader_parameter("cloud_shadow_strength", _cloud_shadow_field.get_strength())
 			material.set_shader_parameter("cloud_shadow_ambient_weight", cloud_shadow_ambient_weight)
 			material.set_shader_parameter("cloud_shadow_water_scale", cloud_shadow_water_scale)
+			material.set_shader_parameter("cloud_shadow_debug_mode", cloud_shadow_debug_mode)
 			material.set_shader_parameter("cloud_shadow_wrap_origin_uv", wrap_origin_uv)
 			material.set_shader_parameter("cloud_shadow_wrap_period_uv", wrap_period_uv)
+			var report_key := str(material.get_instance_id())
+			if not _cloud_shadow_binding_reported.has(report_key):
+				_cloud_shadow_binding_reported[report_key] = true
+				print("[cloud-shadow] direct_shader=true bound=%s source=%s texture=%s strength=%.3f" % [
+					field_bound, has_source, field_texture != null, _cloud_shadow_field.get_strength()])
 	if _building_visual_layer != null and _building_visual_layer.has_method("set_cloud_shadow_field"):
 		_building_visual_layer.set_cloud_shadow_field(field_texture, direct_enabled,
 			wrap_origin_uv, wrap_period_uv)
@@ -309,6 +320,17 @@ static func configure_world_lighting_field(host) -> void:
 	host._world_lighting_field.set_horizon_params(
 		host.terrain_horizon_strength,
 		host.terrain_horizon_softness)
+	sync_world_macro_lighting(host)
+
+
+static func sync_world_macro_lighting(host) -> void:
+	if host._world_lighting_field == null:
+		return
+	host._world_lighting_field.set_macro_lighting_params(
+		host.gi_ao_strength, host.gi_ao_floor, host.gi_ao_smoothing,
+		host.gi_bent_strength, host.gi_normal_floor, host.gi_bounce_strength,
+		host.macro_sky_gain, host.macro_sun_gain, host.macro_moon_gain,
+		host.ptt_second_bounce_gain, host.ptt_bounce_saturation)
 
 
 static func sync_world_lighting_daylight(host) -> void:
@@ -376,6 +398,8 @@ static func push_world_lighting_material_inputs(host) -> void:
 			_push_world_lighting_to_material(
 				host._resource_visual_layer.get("_material") as ShaderMaterial,
 				tex, bound, radiance_scale)
+	if host._weather_layer != null and is_instance_valid(host._weather_layer):
+		host._weather_layer.set_world_lighting_inputs(tex, map_bound, radiance_scale)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		_push_world_lighting_to_material(layer.get("_material") as ShaderMaterial, tex, bound, radiance_scale)
 		var fam_mats = layer.get("_family_materials")

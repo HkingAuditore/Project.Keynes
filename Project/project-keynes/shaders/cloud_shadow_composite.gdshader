@@ -2,7 +2,15 @@ shader_type canvas_item;
 render_mode unshaded, blend_mul;
 
 uniform sampler2D cloud_shadow_tex : filter_linear, repeat_disable;
-uniform float cloud_shadow_strength = 0.55;
+// Strength is an artist gain before soft compression. It has no artificial
+// upper slider limit. Zero disables the effect, larger values make dense
+// clouds converge smoothly toward the soft maximum.
+uniform float cloud_shadow_strength = 0.8;
+// These two uniforms are authoring controls shared with the direct-light
+// terrain shaders. The composite pass keeps them available in the material
+// asset so Material Studio has one source of truth for both paths.
+uniform float cloud_shadow_ambient_weight : hint_range(0.0, 1.0, 0.01) = 0.97;
+uniform float cloud_shadow_water_scale : hint_range(0.0, 1.0, 0.01) = 0.97;
 uniform float night_visibility = 1.0;
 uniform vec2 drift_uv = vec2(0.0);
 uniform bool wrap_x_enabled = false;

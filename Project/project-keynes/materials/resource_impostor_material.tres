@@ -1,0 +1,45 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/resource_impostor.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/vitality_dead_threshold = 0.04
+shader_parameter/vitality_power = 0.65
+shader_parameter/climate_response = 0.7
+shader_parameter/snow_response = 0.85
+shader_parameter/animal_motion = 0.55
+shader_parameter/detailed_pixels = 12.0
+shader_parameter/simple_pixels = 6.0
+shader_parameter/fade_pixels = 2.0
+shader_parameter/palette_saturation = 0.80
+shader_parameter/lens_amount = 0.0
+shader_parameter/badge_px = 34.0
+shader_parameter/filter_style = -1
+shader_parameter/decal_opacity = 0.42
+shader_parameter/submerged_opacity = 0.55
+shader_parameter/outline_strength = 0.0
+shader_parameter/contact_shadow = 0.45
+shader_parameter/cast_shadow = 0.0
+shader_parameter/luma_compress = 0.75
+shader_parameter/luma_range = Vector2(0.24, 0.64)
+shader_parameter/area_feather = 0.55
+shader_parameter/area_edge_noise = 0.35
+shader_parameter/plant_cluster_density = 1.30
+shader_parameter/decal_slope_fit = 1.0
+shader_parameter/decal_ground_tint = 0.45
+shader_parameter/art_animal_shadow = 0.35
+shader_parameter/material_normal_strength = 0.90
+shader_parameter/material_shadow = 0.18
+shader_parameter/decal_edge_softness = 1.0
+shader_parameter/decal_edge_noise = 0.65
+shader_parameter/solid_edge_softness = 0.72
+shader_parameter/herd_size_min = 3
+shader_parameter/herd_size_max = 9
+shader_parameter/animal_length_hex = 0.11
+shader_parameter/animal_min_pixels = 3.0
+shader_parameter/wind_strength = 0.35
+shader_parameter/fish_length_hex = 0.035
+shader_parameter/sea_level = 0.42
+shader_parameter/river_clear_threshold = 0.54
+shader_parameter/weather_wind_boost = 0.0

@@ -6,7 +6,7 @@ extends Node2D
 ##   Pass 2 (gi_size):        K=8 PTT-GI indirect bounce gather
 ##   Optional pass (gi_size): Second bounce, accumulated with the first
 ##   Final pass (composite_size): Composite world_lighting_tex
-##                            RGB = PTT-GI indirect irradiance / RADIANCE_SCALE (LINEAR)
+##                            RGB = macro diffuse irradiance / RADIANCE_SCALE
 ##                            A   = dynamic terrain direct-sun visibility [0, 1]
 ## Updated on-demand via dirty flag throttled to UPDATE_HZ; 0 GPU cost when idle/paused.
 
@@ -16,6 +16,7 @@ const RADIANCE_SCALE := 2.0
 const UPDATE_HZ := 12.0
 const DEFAULT_GI_SIZE := Vector2i(128, 64)
 const PttGiBaker = preload("res://scripts/rendering/bakers/ptt_gi_baker.gd")
+const RendererMapAssets = preload("res://scripts/rendering/renderer_map_assets.gd")
 
 const DIRECT_RADIANCE_SHADER_PATH := "res://shaders/world_gi_direct_radiance.gdshader"
 const GATHER_SHADER_PATH := "res://shaders/world_gi_gather.gdshader"
@@ -43,6 +44,18 @@ var _composite_size := Vector2i(512, 256)
 var _ptt_gi_ready := false
 var _has_horizon_source := false
 var _direct_shadow_enabled := true
+var _macro_irradiance_enabled := true
+var _gi_ao_strength := 0.95
+var _gi_ao_floor := 0.38
+var _gi_ao_smoothing := 0.75
+var _gi_bent_strength := 0.45
+var _gi_normal_floor := 0.80
+var _macro_bounce_gain := 0.18
+var _ptt_second_bounce_gain := 1.0
+var _ptt_bounce_saturation := 1.0
+var _macro_sky_gain := 0.62
+var _macro_sun_gain := 1.0
+var _macro_moon_gain := 0.30
 
 var _dirty := false
 var _needs_initial_refresh := true
@@ -266,6 +279,42 @@ func set_horizon_params(strength: float, softness: float) -> void:
 		_dirty = true
 
 
+func set_macro_irradiance_enabled(enabled: bool) -> void:
+	if _macro_irradiance_enabled == enabled:
+		return
+	_macro_irradiance_enabled = enabled
+	if _composite_material != null:
+		_composite_material.set_shader_parameter("macro_irradiance_enabled", enabled)
+	if _configured:
+		_dirty = true
+
+
+func set_macro_lighting_params(ao_strength: float, ao_floor: float,
+		ao_smoothing: float, bent_strength: float, normal_floor: float,
+		bounce_gain: float, sky_gain: float, sun_gain: float, moon_gain: float,
+		second_bounce_gain: float, bounce_saturation: float) -> void:
+	if [_gi_ao_strength, _gi_ao_floor, _gi_ao_smoothing, _gi_bent_strength,
+			_gi_normal_floor, _macro_bounce_gain, _macro_sky_gain, _macro_sun_gain,
+			_macro_moon_gain, _ptt_second_bounce_gain, _ptt_bounce_saturation] == [
+			ao_strength, ao_floor, ao_smoothing, bent_strength, normal_floor,
+			bounce_gain, sky_gain, sun_gain, moon_gain, second_bounce_gain, bounce_saturation]:
+		return
+	_gi_ao_strength = clampf(ao_strength, 0.0, 1.0)
+	_gi_ao_floor = clampf(ao_floor, 0.0, 1.0)
+	_gi_ao_smoothing = clampf(ao_smoothing, 0.0, 1.0)
+	_gi_bent_strength = clampf(bent_strength, 0.0, 1.0)
+	_gi_normal_floor = clampf(normal_floor, 0.0, 1.0)
+	_macro_bounce_gain = clampf(bounce_gain, 0.0, 8.0)
+	_ptt_second_bounce_gain = clampf(second_bounce_gain, 0.0, 4.0)
+	_ptt_bounce_saturation = clampf(bounce_saturation, 0.0, 3.0)
+	_macro_sky_gain = clampf(sky_gain, 0.0, 3.0)
+	_macro_sun_gain = clampf(sun_gain, 0.0, 3.0)
+	_macro_moon_gain = clampf(moon_gain, 0.0, 3.0)
+	if _configured:
+		_push_macro_lighting_uniforms()
+		_dirty = true
+
+
 func _disconnect_albedo() -> void:
 	if _world != null and _world.ptt_albedo_changed.is_connected(mark_albedo_dirty):
 		_world.ptt_albedo_changed.disconnect(mark_albedo_dirty)
@@ -437,6 +486,7 @@ func _ensure_second_bounce() -> void:
 	_bounce2_material = ShaderMaterial.new()
 	_bounce2_material.shader = shader
 	_bounce2_material.set_shader_parameter("source_radiance_tex", _gather_texture)
+	MaterialSyncHub.register_runtime_material(&"world_gi_gather", _bounce2_material)
 	quad.material = _bounce2_material
 
 
@@ -480,6 +530,7 @@ func _configure_shaders() -> void:
 		_direct_material = ShaderMaterial.new()
 		_direct_material.shader = direct_shader
 		_direct_material.set_shader_parameter("radiance_scale", RADIANCE_SCALE)
+		MaterialSyncHub.register_runtime_material(&"world_gi_direct_radiance", _direct_material)
 		_direct_quad.material = _direct_material
 
 	var gather_shader := ResourceLoader.load(
@@ -489,6 +540,7 @@ func _configure_shaders() -> void:
 		_gather_material = ShaderMaterial.new()
 		_gather_material.shader = gather_shader
 		_gather_material.set_shader_parameter("source_radiance_tex", _direct_texture)
+		MaterialSyncHub.register_runtime_material(&"world_gi_gather", _gather_material)
 		_gather_quad.material = _gather_material
 
 	var composite_shader := ResourceLoader.load(
@@ -500,7 +552,25 @@ func _configure_shaders() -> void:
 			composite_shader.code = "#define MAP_VISUAL_TILED\n" + composite_shader.code
 		_composite_material = ShaderMaterial.new()
 		_composite_material.shader = composite_shader
+		_composite_material.set_shader_parameter("radiance_scale", RADIANCE_SCALE)
+		MaterialSyncHub.register_runtime_material(&"world_lighting_composite", _composite_material)
 		_composite_quad.material = _composite_material
+	MaterialSyncHub.register_sync_callback(&"world_lighting_composite",
+		func(param: StringName, _value: Variant) -> void:
+			if is_instance_valid(self):
+				if param == &"ptt_second_bounce_gain":
+					_ptt_second_bounce_gain = float(MaterialSyncHub.get_param(
+						&"world_lighting_composite", &"ptt_second_bounce_gain", 1.0))
+					if _bounce2_material != null:
+						_bounce2_material.set_shader_parameter(
+							"ptt_second_bounce_gain", _ptt_second_bounce_gain)
+				_dirty = true
+		)
+	for mat_id in [&"world_gi_direct_radiance", &"world_gi_gather"]:
+		MaterialSyncHub.register_sync_callback(mat_id, func(_p: StringName, _v: Variant) -> void:
+			if is_instance_valid(self):
+				_dirty = true
+		)
 
 
 func _sync_ptt_inputs() -> void:
@@ -588,6 +658,7 @@ func _push_static_inputs() -> void:
 	var latitude_height := _world.derived_size.y
 	var horizon_dir_bound := false
 	var horizon_packed_bound := false
+	var sky_bound := false
 	if _shader_tiled:
 		var vt: Variant = _world.visual_tiles
 		var layout: Variant = vt.layout
@@ -605,6 +676,9 @@ func _push_static_inputs() -> void:
 			_composite_material.set_shader_parameter("visual_horizon_dir0_tiles", vt.horizon_dir0)
 		if vt.horizon_dir1 != null:
 			_composite_material.set_shader_parameter("visual_horizon_dir1_tiles", vt.horizon_dir1)
+		if vt.gi_sky_ready and vt.gi_sky != null:
+			_composite_material.set_shader_parameter("visual_gi_sky_tiles", vt.gi_sky)
+			sky_bound = true
 		horizon_dir_bound = bool(vt.horizon_dir_ready) and vt.horizon_dir0 != null and vt.horizon_dir1 != null
 		horizon_packed_bound = bool(vt.horizon_ready) and vt.horizon != null
 	else:
@@ -616,12 +690,40 @@ func _push_static_inputs() -> void:
 		horizon_dir_bound = bool(_world.terrain_horizon_dir_layers_bound) \
 			and surface_tex != null and surface_layers >= 10
 		horizon_packed_bound = _world.terrain_horizon_tex != null
+		sky_bound = _world.terrain_gi_sky_layer_bound and surface_layers >= 8
 
 	_composite_material.set_shader_parameter("horizon_dir_tex_bound", horizon_dir_bound)
 	_composite_material.set_shader_parameter("terrain_horizon_tex_bound", horizon_packed_bound)
+	_composite_material.set_shader_parameter("gi_sky_tex_bound", sky_bound)
+	_composite_material.set_shader_parameter("macro_irradiance_enabled", _macro_irradiance_enabled)
+	_composite_material.set_shader_parameter("gi_horizon_lut",
+		RendererMapAssets.build_gi_horizon_lut(MapBaker.TERRAIN_HORIZON_MAX_ANGLE))
+	_composite_material.set_shader_parameter("gi_lut_bound", horizon_packed_bound)
+	_composite_material.set_shader_parameter("visual_quality", _visual_quality)
 	_composite_material.set_shader_parameter("direct_shadow_enabled", _direct_shadow_enabled)
 	_composite_material.set_shader_parameter("daylight_height_px", float(maxi(latitude_height, 2)))
-	_has_horizon_source = horizon_dir_bound or horizon_packed_bound
+	_has_horizon_source = horizon_dir_bound or horizon_packed_bound or sky_bound
+	_push_macro_lighting_uniforms()
+
+
+func _push_macro_lighting_uniforms() -> void:
+	if _composite_material == null:
+		return
+	_composite_material.set_shader_parameter("gi_ao_strength", _gi_ao_strength)
+	_composite_material.set_shader_parameter("gi_ao_floor", _gi_ao_floor)
+	_composite_material.set_shader_parameter("gi_ao_smoothing", _gi_ao_smoothing)
+	_composite_material.set_shader_parameter("gi_bent_strength", _gi_bent_strength)
+	_composite_material.set_shader_parameter("gi_normal_floor", _gi_normal_floor)
+	_composite_material.set_shader_parameter("macro_bounce_gain", _macro_bounce_gain)
+	_composite_material.set_shader_parameter("ptt_bounce_saturation", _ptt_bounce_saturation)
+	if _bounce2_material != null:
+		_bounce2_material.set_shader_parameter("ptt_second_bounce_gain", _ptt_second_bounce_gain)
+	_composite_material.set_shader_parameter("macro_sky_gain", _macro_sky_gain)
+	_composite_material.set_shader_parameter("macro_sun_gain", _macro_sun_gain)
+	_composite_material.set_shader_parameter("macro_moon_gain", _macro_moon_gain)
+	MaterialSyncHub.sync_material_to_runtime(&"world_lighting_composite")
+	MaterialSyncHub.sync_material_to_runtime(&"world_gi_gather")
+	MaterialSyncHub.sync_material_to_runtime(&"world_gi_direct_radiance")
 
 
 func _push_daylight_uniforms() -> void:

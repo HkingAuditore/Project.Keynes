@@ -178,6 +178,7 @@ static func web_program_prefixes() -> Dictionary:
 ## ⇒ 纪律：这两条的 prefix 只有真源一个出处，断言也必须读真源（terrain_shader_variant_test
 ## 的 warmup↔runtime 对账就是这么做的），不许在本文件里再写"看起来像"的常量。
 const SHADERS := [
+	{"path": "res://shaders/map_post_composite.gdshader", "prefix": ""},
 	{"path": "res://shaders/world_map.gdshader"},
 	# [web-water-pass] 水面的第二 pass。**必须**跟在 world_map 之后：两片是同一张
 	# 地图的两次绘制，运行期也总是成对出现（hex_renderer._sync_water_quad）。

@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/data_overlay.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")

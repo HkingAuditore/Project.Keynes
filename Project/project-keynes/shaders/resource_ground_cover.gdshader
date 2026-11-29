@@ -21,9 +21,9 @@ render_mode unshaded, blend_mix;
 // single continuous meadow; cell borders are warped by noise and broken by clumping.
 // All periodic quantities snap to the east-west wrap period so the seam is invisible.
 //
-// Cost per pixel (desktop q2): 3 cell taps (2 fetches each) + memory + height +
-// terrain normal + horizon + 4 albedo + 1 normal. q1: 1 tap, 3 albedo. Mobile: no normal
-// map, no extra taps, no anti-tiling sample (compile-time).
+// Cost per pixel (desktop q2): 3 cell taps (2 fetches each) + memory + height-relief
+// probes + terrain normal + horizon + 4 albedo + 1 normal. q1: 1 tap, 3 albedo.
+// Mobile: no normal map, no relief probes, no extra taps, no anti-tiling sample (compile-time).
 // ════════════════════════════════════════════════════════════════════════
 
 uniform sampler2D cover_lut : filter_nearest, repeat_disable;
@@ -42,6 +42,11 @@ uniform sampler2D dyn_lut : filter_nearest, repeat_disable;
 uniform sampler2D enum_lut : filter_nearest, repeat_disable;
 uniform bool has_dynamic_lut = false;
 uniform bool fog_enabled = true;
+// Keep ground cover on the same memory-fog contract as terrain and props.
+uniform bool fog_gray_enabled = true;
+uniform float fog_gray_strength : hint_range(0.0, 1.0) = 0.94;
+uniform bool fog_early_out_enabled = false;
+uniform float fog_early_out_k : hint_range(0.0, 0.5) = 0.02;
 uniform sampler2DArray cover_albedo : filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray cover_normal : filter_linear_mipmap, repeat_enable;
 uniform bool art_bound = false;
@@ -54,40 +59,57 @@ uniform float hex_size = 22.0;
 uniform float camera_zoom = 1.0;
 uniform float world_time = 0.0;
 uniform int visual_quality = 1;
-uniform float cover_opacity = 0.85;
+uniform float cover_opacity = 1.0;
 uniform float tile_hex = 1.6;
 uniform float edge_warp_hex = 0.35;
 uniform float clump_scale_hex = 2.5;
-uniform float clump_strength = 0.45;
 uniform int cover_taps = 1;
 uniform float edge_blend_strength = 0.85;
 uniform float normal_strength = 0.8;
 uniform float shadow_strength = 0.45;
 uniform float lens_amount = 0.0;
 uniform float lens_dim = 0.35;
-uniform float trace_opacity = 0.45;
-uniform float far_opacity = 0.65;
+uniform float trace_opacity = 1.0;
+uniform float far_opacity = 1.0;
 // [cover-ground-fit 2026-11-18] 地被贴合地表。
 // slope_fit：坡面面积变形的增益（俯视下斜面的 1 单位只投影 nz，沿坡 /nz）。
 // ground_tint：草地色温向脚下 hypsometric 地表色靠拢的比例（只取相对色偏，不动明度）。
-uniform float cover_slope_fit = 1.0;
 uniform float cover_ground_tint = 0.35;
-// The art is tone-matched for neutral light; the map palette is warmer and more saturated.
+// 地表融合：低频世界噪声把连续群落拆成可见地表的斑块；高度图邻域起伏
+// 在坡折处进一步羽化覆盖物，让地形颜色和细节能穿出来。
+uniform float cover_noise_strength = 0.78;
+uniform float cover_noise_scale_hex = 2.8;
+uniform float cover_noise_threshold = 0.60;
+uniform float cover_noise_feather = 0.06;
+uniform float cover_noise_power = 1.2;
+uniform float cover_height_blend = 0.55;
+uniform float cover_height_probe_hex = 0.42;
+uniform float cover_height_relief_low = 0.003;
+uniform float cover_height_relief_high = 0.028;
+uniform float trace_noise_strength = 0.82;
+uniform float trace_noise_scale_hex = 2.0;
+uniform float trace_noise_threshold = 0.60;
+uniform float trace_noise_feather = 0.05;
+uniform float trace_noise_power = 1.2;
+uniform float trace_height_blend = 0.80;
+uniform float plant_alpha_low = 0.20;
+uniform float plant_alpha_high = 0.58;
+uniform float plant_clump_low = 0.25;
+uniform float plant_clump_high = 0.52;
+uniform float trace_alpha_low = 0.20;
+uniform float trace_alpha_high = 0.62;
+uniform float trace_clump_low = 0.05;
+uniform float trace_clump_high = 0.40;
+uniform float trace_light_gain = 1.0;
+// Material color and lighting calibration.
 uniform float cover_saturation = 1.45;
 uniform float cover_gain = 1.22;
-// Map palette grade: the terrain greens are yellow and carry almost no blue.
 uniform vec3 cover_grade = vec3(1.05, 1.0, 0.72);
-// Calibrates this SH + Lambert + fake-GI model to the terrain BRDF at noon (QA: mean HSV
-// value of covered pixels within 0.02 of the bare terrain).
-// [ground-cover-contrast 2026-10-18] 1.62 → 1.32。这一档配合下面的天光/直射分增益：受光面
-// 亮度基本持平，被遮处只剩天光，因此谷地与山影真正压下去，而不是整体一起变灰。
 uniform float light_gain = 1.32;
-// 天光 / 直射的分离增益。地形的 BRDF 同样把天光压到 0.6 一档；地被之前给天光全额、
-// 直射 0.78，结果几乎没有方向感。
-const float GROUND_COVER_SKY_GAIN = 0.62;
-const float GROUND_COVER_SUN_GAIN = 1.00;
-// 0 = full sky colour in the ambient (bluish), 1 = neutral grey ambient.
 uniform float light_neutralize = 0.55;
+uniform float cover_sky_gain = 0.62;
+uniform float cover_sun_gain = 1.0;
+// 天光 / 直射增益与颜色参数由 ResourceVisualProfile 提供，便于逐项校准。
 uniform float trace_layer_base = 13.0;
 uniform float climate_response = 0.7;
 uniform float snow_response = 0.85;
@@ -134,6 +156,7 @@ uniform float tod_exposure = 1.0;
 #include "res://shaders/include/cloud_shadow.gdshaderinc"
 #define PK_WORLD_LIGHTING_FIELD
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
+#include "res://shaders/include/fog_memory.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
 #ifndef PK_MOBILE_ANY
@@ -203,6 +226,30 @@ vec2 gc_lut_uv(float cell) {
 
 vec4 gc_cover(float cell) {
 	return cell < 0.0 ? vec4(0.0) : floor(texture(cover_lut, gc_lut_uv(cell)) * 255.0 + 0.5);
+}
+
+float gc_height_at(vec2 map_uv) {
+	vec4 height_sample = visual_sample_height(visual_static_wrap_uv(map_uv));
+	return (height_sample.r * 256.0 + height_sample.g) / 257.0;
+}
+
+float gc_height_relief(vec2 map_uv) {
+	if (!has_height_tex) {
+		return 0.0;
+	}
+	vec2 probe = vec2(hex_size * max(cover_height_probe_hex, 0.01))
+		/ max(world_size, vec2(0.0001));
+	float center = gc_height_at(map_uv);
+	float east = gc_height_at(map_uv + vec2(probe.x, 0.0));
+	float west = gc_height_at(map_uv - vec2(probe.x, 0.0));
+	float north = gc_height_at(map_uv + vec2(0.0, probe.y));
+	float south = gc_height_at(map_uv - vec2(0.0, probe.y));
+	float relief = max(max(abs(east - center), abs(west - center)),
+		max(abs(north - center), abs(south - center)));
+	// A broad flat plain stays fully eligible. Height changes over roughly one
+	// hex are treated as a blend edge, with a soft shoulder to avoid contour bands.
+	return smoothstep(cover_height_relief_low, max(cover_height_relief_high,
+		cover_height_relief_low + 0.0001), relief);
 }
 
 #ifndef PK_MOBILE_ANY
@@ -284,6 +331,24 @@ void fragment() {
 	float ab_s = 0.0;
 	float trace_kind = 0.0;
 	float trace_k = 0.0;
+	vec2 terrain_map_uv = visual_static_wrap_uv(gc_map_uv(wp));
+	float terrain_height = 0.0;
+	float terrain_land = 1.0;
+	float terrain_river = 1.0;
+	float terrain_relief = 0.0;
+	if (has_height_tex) {
+		vec4 ground = visual_sample_height(terrain_map_uv);
+		terrain_height = (ground.r * 256.0 + ground.g) / 257.0;
+		terrain_land = smoothstep(sea_level - 0.002, sea_level + 0.004, terrain_height);
+		terrain_river = has_flow_tex
+			? 1.0 - smoothstep(river_clear_threshold - 0.10, river_clear_threshold, ground.b)
+			: 1.0;
+#ifndef PK_MOBILE_ANY
+		if (cover_height_blend > 0.001 || trace_height_blend > 0.001) {
+			terrain_relief = gc_height_relief(terrain_map_uv);
+		}
+#endif
+	}
 	bool use_field = false;
 	vec3 field_ls = vec3(0.0);
 	vec3 field_ws = vec3(0.0);
@@ -408,6 +473,7 @@ void fragment() {
 
 	vec3 out_pm = vec3(0.0);
 	float out_a = 0.0;
+	float fog_k = (fog_enabled && cell >= 0.0) ? texture(enum_lut, gc_lut_uv(cell)).a : 1.0;
 	if (art_bound && cell >= 0.0 && (ab_p > 0.001 || (trace_kind > 0.5 && trace_k > 0.001))) {
 		vec4 climate = field_climate;
 		if (!use_field) {
@@ -516,9 +582,30 @@ void fragment() {
 		// [cover-cell-field 2026-11-22] In field mode, abundance smoothly approaches 0 across
 		// bare-ground boundaries; gently lifting the lower alpha threshold lets wispy leaf
 		// tips recede first so the meadow feathers organically into the terrain.
-		float edge_cov = use_field ? smoothstep(0.0, 0.65, abundance) : 1.0;
-		plant_a = smoothstep(mix(0.32, 0.06, edge_cov), mix(0.88, 0.74, edge_cov), plant_a);
-		plant_a *= abundance * edge * mix(1.0 - clump_strength, 1.0, smoothstep(0.28, 0.68, clump));
+		// Keep bitmap alpha as a narrow silhouette transition. Abundance and clump
+		// decide whether a tuft is present, not whether its interior is translucent.
+		plant_a = smoothstep(plant_alpha_low, max(plant_alpha_high, plant_alpha_low + 0.001), plant_a);
+		float abundance_gate = smoothstep(0.0, 0.62, abundance);
+		float clump_gate = smoothstep(plant_clump_low,
+			max(plant_clump_high, plant_clump_low + 0.001), clump);
+		plant_a *= abundance_gate * clump_gate * edge;
+		// The source bitmap describes a plant tuft, not the desired area coverage.
+		// Apply a separate world-space mask so a high abundance cell still contains
+		// open ground and the map underneath remains legible.
+		float noise_strength = clamp(cover_noise_strength, 0.0, 1.0);
+		float cover_noise = gc_noise(wp, max(0.5, cover_noise_scale_hex) * hex_size, 17.0) * 0.68
+			+ gc_noise(wp, max(0.5, cover_noise_scale_hex) * hex_size * 0.43, 18.0) * 0.32;
+		float noise_threshold = cover_noise_threshold * noise_strength;
+		float noise_feather = max(cover_noise_feather * noise_strength, 0.001);
+		float noise_gate = smoothstep(max(0.0, noise_threshold - noise_feather),
+			min(1.0, noise_threshold + noise_feather), cover_noise);
+		// Noise strength directly controls the patch mask. Do not remap it through
+		// another smoothstep, which made ordinary values nearly ineffective.
+		float sparse_gate = pow(noise_gate, max(cover_noise_power, 0.1));
+		plant_a *= sparse_gate;
+		// Height blending is based on local relief rather than absolute elevation, so
+		// fertile lowlands remain eligible while ridges and fine terrain breaks show through.
+		plant_a *= mix(1.0, 1.0 - terrain_relief, clamp(cover_height_blend, 0.0, 1.0));
 		// Legacy single-cell path: fade near the terrain edge distance (sampled at the same
 		// warped lookup coordinate so the fade aligns with the warped cell boundary).
 		if (!use_field) {
@@ -569,7 +656,31 @@ void fragment() {
 			t = textureGrad(cover_albedo, vec3(uv * 1.27 + vec2(0.53, 0.11), trace_layer_base + trace_kind - 1.0),
 				dx * 1.27, dy * 1.27);
 		}
-		float trace_a = t.a * trace_k * trace_opacity * (1.0 - snow * 0.7) * smoothstep(0.25, 0.6, clump + 0.2);
+		float trace_present = step(0.001, trace_k);
+		float trace_a = smoothstep(trace_alpha_low,
+			max(trace_alpha_high, trace_alpha_low + 0.001), t.a)
+			* trace_present * trace_opacity * (1.0 - snow * 0.7)
+			* smoothstep(trace_clump_low, max(trace_clump_high, trace_clump_low + 0.001), clump);
+		// Traces share this ground-cover pass but do not contribute to plant_a.
+		// Apply the same spatial sparsity here, otherwise pasture/mud textures can
+		// still carpet a whole continent after plant communities are thinned.
+		float trace_noise = gc_noise(wp, max(0.5, trace_noise_scale_hex) * hex_size, 21.0) * 0.68
+			+ gc_noise(wp, max(0.5, trace_noise_scale_hex) * hex_size * 0.43, 22.0) * 0.32;
+		float trace_noise_cut = trace_noise_threshold * trace_noise_strength;
+		float trace_noise_width = max(trace_noise_feather * trace_noise_strength, 0.001);
+		float trace_noise_gate = smoothstep(max(0.0, trace_noise_cut - trace_noise_width),
+			min(1.0, trace_noise_cut + trace_noise_width), trace_noise);
+		float trace_sparse_gate = pow(trace_noise_gate, max(trace_noise_power, 0.1));
+		trace_a *= trace_sparse_gate;
+		trace_a *= mix(1.0, 1.0 - terrain_relief,
+			clamp(trace_height_blend, 0.0, 1.0));
+		// Plant and trace layers share map-light inputs but use different normals.
+		// Skip the per-layer lighting path when that layer is transparent.
+		bool plant_active = plant_a > 0.001;
+		bool trace_active = trace_a > 0.001;
+		if (!plant_active && !trace_active) {
+			discard;
+		}
 
 		// Lighting: same astronomical daylight as terrain; per-pixel sun direction.
 		vec2 map_uv = visual_static_wrap_uv(gc_map_uv(wp));
@@ -582,13 +693,14 @@ void fragment() {
 		float day = ed.local_day;
 		float moon = ed.moon_strength;
 		vec2 terrain_xy = terrain_normal_tex_bound ? (visual_sample_terrain_normal(map_uv).rg * 2.0 - 1.0) * terrain_normal_influence : vec2(0.0);
-		vec3 n = normalize(vec3(terrain_xy, 1.0));
+		vec3 ground_n = normalize(vec3(terrain_xy, 1.0));
+		vec3 n = ground_n;
 		float ao = 1.0;
 		float self_shadow = 0.0;
 		// Canopy height 0..1 (normal strip B); coverage is a cheap proxy without the normal map.
 		float hgt = raw_plant_a * 0.6;
 #ifndef PK_MOBILE_ANY
-		if (visual_quality >= 1) {
+		if (plant_active && visual_quality >= 1) {
 			vec4 nm = vec4(0.5, 0.5, 0.5, 1.0);
 			if (use_field) {
 				float w_sum = field_ws.x + field_ws.y + field_ws.z;
@@ -616,11 +728,17 @@ void fragment() {
 #endif
 		TerrainHorizonSample horizon;
 		vec3 wl_bounce = vec3(0.0);
+		vec3 macro_light = vec3(0.0);
+		bool macro_lit = false;
 		if (world_lighting_active()) {
 			vec4 wl = sample_world_lighting(map_uv);
-			horizon = terrain_horizon_sample_gi_sky_only(map_uv);
+			macro_light = world_lighting_macro_irradiance(wl);
+			macro_lit = true;
 			horizon.direct_visibility = wl.a;
-			wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+			horizon.sky_visibility = 1.0;
+			horizon.bent_normal = vec3(0.0, 0.0, 1.0);
+			horizon.nearest_packed = vec4(0.0);
+			horizon.has_data = false;
 		} else {
 			horizon = terrain_horizon_evaluate(map_uv, sun);
 		}
@@ -638,26 +756,59 @@ void fragment() {
 			// 天空遮蔽，与脚下地形比永远"浮"一层。
 			sky_vis = mix(1.0, sky_vis, gi_lut_bound ? gi_ao_strength : 0.6);
 		}
-		vec3 sky = earth_sky_sh(amb_c, sun_c, sun, day, amb_n);
-		sky = mix(sky, vec3(dot(sky, vec3(0.333))), light_neutralize * day) * ao * depth_ao * sky_vis;
 		float cloud_visibility = cloud_shadow_direct_visibility(map_uv, day);
 		float direct = day * horizon.direct_visibility * cloud_visibility;
-		// Leaf tips glow a little when backlit/side-lit (thin-leaf transmission).
-		float transmit = day * pow(clamp(hgt, 0.0, 1.0), 2.0) * (1.0 - sun.z * 0.6) * 0.22;
-		// [ground-cover-contrast 2026-10-18] 天光与直射分开增益：天光 0.62、直射 1.00。
-		// 原先直射只占 0.78 而天光是全额，于是整片地被几乎无方向感、山体阴影里也不变暗。
-		// 现在受光面亮度基本不变（总增益下调补回），被遮处只剩天光 → 谷地/山影明显压暗。
-		vec3 light = (sky * GROUND_COVER_SKY_GAIN
-			+ wl_bounce
-			+ sun_c * direct * max(dot(n, sun), 0.0) * GROUND_COVER_SUN_GAIN
-			+ sun_c * transmit * horizon.direct_visibility * cloud_visibility
-			+ EARTH_MOONLIGHT * moon * max(n.z, 0.0) * 0.30) * tod_exposure * light_gain;
 		// Shadowed valleys of the terrain dim the meadow like the rest of the ground.
 		float horizon_cast = clamp((1.0 - horizon.direct_visibility) * day, 0.0, 1.0);
-		light *= mix(1.0, mix(1.0, terrain_horizon_cast_floor, 0.7), horizon_cast);
+		float horizon_cast_factor = macro_lit
+			? 1.0
+			: mix(1.0, mix(1.0, terrain_horizon_cast_floor, 0.7), horizon_cast);
+		vec3 light = vec3(0.0);
+		if (plant_active) {
+			vec3 sky = earth_sky_sh(amb_c, sun_c, sun, day, amb_n);
+			sky = mix(sky, vec3(dot(sky, vec3(0.333))), light_neutralize * day) * ao * depth_ao * sky_vis;
+			// Leaf tips glow a little when backlit/side-lit (thin-leaf transmission).
+			float transmit = day * pow(clamp(hgt, 0.0, 1.0), 2.0) * (1.0 - sun.z * 0.6) * 0.22;
+			// [ground-cover-contrast 2026-10-18] 天光与直射分开增益：天光 0.62、直射 1.00。
+			vec3 plant_base = macro_lit
+				? macro_light
+				: (sky * cover_sky_gain + wl_bounce
+					+ sun_c * direct * max(dot(n, sun), 0.0) * cover_sun_gain
+					+ EARTH_MOONLIGHT * moon * max(n.z, 0.0) * 0.30);
+			vec3 plant_light = (plant_base
+				+ sun_c * transmit * horizon.direct_visibility * cloud_visibility)
+				* tod_exposure * light_gain;
+			light = plant_light * horizon_cast_factor;
+		}
+
+		// Trampled soil, mud, and pasture are ground decals. Shade them with the
+		// terrain normal and shared world-light field, without canopy normals, leaf
+		// AO, transmission, or plant self-shadow lighting.
+		vec3 ground_light = vec3(0.0);
+		if (trace_active) {
+			vec3 ground_amb_n = ground_n;
+			float ground_sky_vis = 1.0;
+			if (horizon.has_data) {
+				vec3 mixed_ground_n = mix(ground_n, horizon.bent_normal, gi_bent_strength);
+				ground_amb_n = dot(mixed_ground_n, mixed_ground_n) > 1e-6
+					? normalize(mixed_ground_n) : ground_n;
+				ground_sky_vis = terrain_horizon_apply_normal(
+					horizon.sky_visibility, ground_n, horizon.bent_normal);
+				ground_sky_vis = mix(1.0, ground_sky_vis, gi_lut_bound ? gi_ao_strength : 0.6);
+			}
+			vec3 ground_sky = earth_sky_sh(amb_c, sun_c, sun, day, ground_amb_n);
+			ground_sky = mix(ground_sky, vec3(dot(ground_sky, vec3(0.333))),
+				light_neutralize * day) * ground_sky_vis;
+			ground_light = (macro_lit ? macro_light : (ground_sky * cover_sky_gain
+				+ wl_bounce
+				+ sun_c * direct * max(dot(ground_n, sun), 0.0) * cover_sun_gain
+				+ EARTH_MOONLIGHT * moon * max(ground_n.z, 0.0) * 0.30))
+				* tod_exposure * light_gain;
+			ground_light *= horizon_cast_factor;
+		}
 
 		// Composite inside the layer: plant over canopy shadow over trace.
-		vec3 trace_rgb = t.rgb / max(t.a, 0.0001) * light;
+		vec3 trace_rgb = t.rgb / max(t.a, 0.0001) * ground_light * trace_light_gain;
 		out_pm = trace_rgb * trace_a;
 		out_a = trace_a;
 		vec3 shadow_rgb = vec3(0.10, 0.11, 0.08) * light;
@@ -668,17 +819,21 @@ void fragment() {
 
 		// Never on water or the river body.
 		if (has_height_tex) {
-			vec4 ground = visual_sample_height(gc_map_uv(wp));
-			float height = (ground.r * 256.0 + ground.g) / 257.0;
-			float land = smoothstep(sea_level - 0.002, sea_level + 0.004, height);
-			float river = has_flow_tex ? 1.0 - smoothstep(river_clear_threshold - 0.10, river_clear_threshold, ground.b) : 1.0;
-			out_a *= land * river;
-			out_pm *= land * river;
+			out_a *= terrain_land * terrain_river;
+			out_pm *= terrain_land * terrain_river;
 		}
 		float far = mix(far_opacity, 1.0, smoothstep(8.0, 24.0, hex_px));
 		float k = cover_opacity * far * mix(1.0, lens_dim, clamp(lens_amount, 0.0, 1.0));
 		out_a *= k;
 		out_pm *= k;
+	}
+	if (fog_enabled && fog_early_out_enabled && fog_k <= fog_early_out_k) {
+		// The opaque FogOfWarLayer owns fully unexplored pixels. Do not leak a
+		// ground-cover fragment through the terrain early-out color.
+		out_a = 0.0;
+	} else if (fog_enabled && fog_gray_enabled && out_a > 0.0001) {
+		// Same pure function and strength as terrain, vegetation and resource props.
+		out_pm = pk_fog_memory_wash(out_pm / out_a, fog_k, fog_gray_strength) * out_a;
 	}
 	COLOR = vec4(out_pm / max(out_a, 0.0001), out_a);
 }

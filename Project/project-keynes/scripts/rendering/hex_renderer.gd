@@ -16,6 +16,10 @@ const RendererWeatherInputs = preload("res://scripts/rendering/renderer_weather_
 const DetailProfileSelection = preload("res://scripts/rendering/detail_profile_selection.gd")
 
 const RendererSeaIceDiagnostics = preload("res://scripts/rendering/renderer_sea_ice_diagnostics.gd")
+const DEFAULT_CLOUD_MATERIAL_PROFILE = preload("res://data/visual/cloud_material_default.tres")
+
+## Inspector-editable presentation profile forwarded to the runtime-created WeatherLayer.
+@export var cloud_material_profile: CloudMaterialProfile = DEFAULT_CLOUD_MATERIAL_PROFILE
 
 # Preserve the existing HexRenderer constant surface while implementations
 # live in the stateless collaborators.
@@ -40,7 +44,6 @@ const SPLIT_WATER_ONLY_DEFINE = RendererShaderWater.SPLIT_WATER_ONLY_DEFINE
 const CELL_FIELD_DEFINE = RendererShaderWater.CELL_FIELD_DEFINE
 const CELL_FIELD_SETTING = RendererShaderWater.CELL_FIELD_SETTING
 const WORLD_MAP_SHADER_PATH = RendererShaderWater.WORLD_MAP_SHADER_PATH
-const WATER_PARAM_NAMES: Array[StringName] = RendererShaderWater.WATER_PARAM_NAMES
 const _HORIZON_BAKE_SHADER_PATH = RendererTerrainHorizon._HORIZON_BAKE_SHADER_PATH
 
 
@@ -130,7 +133,7 @@ const PK_WEB_DEFER_VEG_LAYERS := RendererWebPolicy.PK_WEB_DEFER_VEG_LAYERS
 ## 已绑到材质上的 LUT 纹理对象。不依赖 get_shader_parameter() 回读：
 ## web/GLES3 上回读不可靠，会让"过期检测"每帧命中、白白重绑并连带重推迷雾 uniform。
 var _lut_bound := {}
-var _weather_layer: WeatherLayer = null  # v9.split：天气独立层
+var _weather_layer: Node2D = null  # v9.split：天气独立层；运行时脚本动态加载
 var _cloud_shadow_field: Variant = null
 var _world_lighting_field: Variant = null
 var _border_layer: CountryBorderLayer = null  # 国界线（几何 ribbon，z=6）
@@ -367,7 +370,6 @@ func _configure_cloud_shadow_field() -> void: return RendererShaderWater._config
 func _configure_world_lighting_field() -> void: RendererLightingBindings.configure_world_lighting_field(self)
 func _push_world_lighting_field_inputs() -> void: RendererLightingBindings.push_world_lighting_material_inputs(self)
 func _sync_world_lighting_daylight() -> void: RendererLightingBindings.sync_world_lighting_daylight(self)
-func _push_cloud_shadow_tuning() -> void: return RendererShaderWater._push_cloud_shadow_tuning(self)
 func _push_cloud_shadow_material_inputs() -> void: return RendererShaderWater._push_cloud_shadow_material_inputs(self)
 func _push_water_fog_uniforms() -> void: return RendererShaderWater._push_water_fog_uniforms(self)
 func _desktop_sky_quality_prefix() -> String: return RendererShaderWater._desktop_sky_quality_prefix(self)
@@ -557,9 +559,6 @@ func set_season_phase(phase: float) -> void:
 func set_climate_anomaly(v: float) -> void:
 	RendererSceneServices.set_climate_anomaly(self, v)
 
-func set_true_insolation_enabled(v: bool) -> void:
-	RendererSceneServices.set_true_insolation_enabled(self, v)
-
 func set_day_phase(v: float) -> void:
 	RendererSceneServices.set_day_phase(self, v)
 
@@ -647,8 +646,6 @@ func is_world_shader_disabled() -> bool: return RendererTerrainHorizon.is_world_
 
 func set_ecology_visual_quality(q: int) -> void: RendererTerrainHorizon.set_ecology_visual_quality(self, q)
 
-func set_ecology_visual_strength(v: float) -> void: RendererTerrainHorizon.set_ecology_visual_strength(self, v)
-
 func set_temperature_visual_strength(v: float) -> void: RendererTerrainHorizon.set_temperature_visual_strength(self, v)
 
 func set_moisture_visual_strength(v: float) -> void: RendererTerrainHorizon.set_moisture_visual_strength(self, v)
@@ -660,8 +657,6 @@ func set_snowline_visual_strength(v: float) -> void: RendererTerrainHorizon.set_
 func set_debug_force_dyn_snow_only(v: bool) -> void: RendererTerrainHorizon.set_debug_force_dyn_snow_only(self, v)
 
 func set_dyn_atlas_upload_stride(v: int) -> void: RendererTerrainHorizon.set_dyn_atlas_upload_stride(self, v)
-
-func set_foliage_density_strength(v: float) -> void: RendererTerrainHorizon.set_foliage_density_strength(self, v)
 
 func set_day_night_enabled(v: bool) -> void: return RendererWeatherState.set_day_night_enabled(self, v)
 
@@ -694,8 +689,6 @@ func apply_tod(profile: TODProfile) -> void:
 func set_rain_density_boost_enabled(v: bool) -> void:
 	return RendererWeatherState.set_rain_density_boost_enabled(self, v)
 
-func set_cloud_tod_tint_enabled(v: bool) -> void:
-	return RendererWeatherState.set_cloud_tod_tint_enabled(self, v)
 
 func set_camera_pitch_deg(deg: float) -> void:
 	return RendererWeatherState.set_camera_pitch_deg(self, deg)

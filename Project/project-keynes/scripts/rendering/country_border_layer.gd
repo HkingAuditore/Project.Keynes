@@ -132,8 +132,7 @@ func _ensure_nodes() -> void:
 		push_warning("CountryBorderLayer: failed to load shader '%s'; borders disabled" % SHADER_PATH)
 		_has_valid_shader = false
 		return
-	_shader_mat = ShaderMaterial.new()
-	_shader_mat.shader = sh
+	_shader_mat = MaterialSyncHub.create_runtime_material(&"country_border", sh, SHADER_PATH)
 	_shader_mat.set_shader_parameter("frontier_grain", FRONTIER_GRAIN)
 	_shader_mat.set_shader_parameter("frontier_wrap_period", _wrap_period_x)
 	_shader_mat.set_shader_parameter("ribbon_world_width", _ribbon_width)

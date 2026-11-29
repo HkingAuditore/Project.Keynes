@@ -319,6 +319,9 @@ static func generate(owner: Variant, cfg: MapConfig, hex_size: float) -> Diction
 	await owner._generator._yield_generation_frame()
 	if epoch != owner._generator._loading_epoch:
 		return owner._generator._generation_superseded(owner._generator._mapgen_stage)
+	if owner._generator.preview_only:
+		owner._generator.bake_progress.emit("done", 1.0)
+		return {"map": map, "world_data": world, "seed": effective_seed}
 	owner._generator._loading_profile_step("_generate_static_research_signals(map)")
 	owner._generator._generate_static_research_signals(map)
 	await owner._generator._yield_generation_frame()

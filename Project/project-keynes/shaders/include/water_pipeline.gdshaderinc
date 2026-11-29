@@ -1361,6 +1361,10 @@ vec3 shade_water_surface(SurfaceParams surface, int biome, int secondary_biome, 
 	vec2 cloud_visibility = cloud_shadow_water_visibility(uv, lc.local_day);
 	lc.direct_shadow *= cloud_visibility.x;
 	lc.cloud_ambient = cloud_visibility.y;
+	if (cloud_shadow_debug_mode > 0) {
+		float debug_value = cloud_shadow_debug_value(uv, lc.local_day);
+		return vec3(clamp(debug_value, 0.0, 1.0));
+	}
 	// 海冰沿连续冰量减弱山影，避免冰缘在亮色与阴影之间硬切。
 	float ice_cover = max(
 		water_static_type_mix(biome, secondary_biome, edge_mix, B_SEA_ICE),

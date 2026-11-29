@@ -322,21 +322,14 @@ static func _apply_uniforms(host) -> void:
 		sm.set_shader_parameter("terrain_edge_distance_tex", host._world.terrain_edge_distance_tex)
 	sm.set_shader_parameter("has_terrain_edge_data",
 		true if tiled else (edge_data_ready or surface_layers >= 6))
-	sm.set_shader_parameter("terrain_ecotone_width", host.terrain_ecotone_width)
-	sm.set_shader_parameter("terrain_ecotone_noise", host.terrain_ecotone_noise)
 	# [terrain-material-tiles] The array is shared by all maps and is valid for
 	# both legacy and VisualTileSet variants. Shader-side quality gating keeps
 	# MID/LOW and failed allocation on the existing detail path.
 	sm.set_shader_parameter("terrain_material_tex", host._world.terrain_material_tex)
 	sm.set_shader_parameter("terrain_material_tex_bound", host._world.terrain_material_tex_bound)
-	sm.set_shader_parameter("terrain_materials_enabled", host.terrain_materials_enabled)
 	# [terrain-material-tiles 2026-08-01d] 128 世界单位/张（5.8 hex）下特征尺度为亚 hex 级，
 	# 常用 zoom 1-2 全部命中 mip 2-3、颗粒被预滤波抹平；384（17.5 hex/张）让 z=2 命中 mip≈0。
 	# [terrain-material-tiles 2026-08-01e] 四参数已提为 @export（见文件头），此处读属性值。
-	sm.set_shader_parameter("terrain_material_world_size", host.terrain_material_world_size)
-	sm.set_shader_parameter("terrain_material_albedo_strength", host.terrain_material_albedo_strength)
-	sm.set_shader_parameter("terrain_material_normal_strength", host.terrain_material_normal_strength)
-	sm.set_shader_parameter("terrain_material_roughness_strength", host.terrain_material_roughness_strength)
 	sm.set_shader_parameter("terrain_micro_tex", host.TERRAIN_MICRO_TEXTURE)
 	sm.set_shader_parameter("has_terrain_micro_tex", host.TERRAIN_MICRO_TEXTURE != null)
 	# 走统一推送口：水面 pass 是 world_map 的 WATER_ONLY 变体，同样声明了这两项，
@@ -454,28 +447,13 @@ static func _apply_uniforms(host) -> void:
 	sm.set_shader_parameter("tod_debug_sun_height_scale", host._tod_debug_sun_height_scale)
 	sm.set_shader_parameter("eternal_min_elevation_rad", deg_to_rad(host.eternal_min_elevation_deg))
 	sm.set_shader_parameter("eternal_max_hour_angle_rad", deg_to_rad(host.eternal_max_hour_angle_deg))
-	sm.set_shader_parameter("season_temp_amp", host.season_temp_amp)
 	# True Insolation-Driven：CPU / GPU 同源的四个参数输出到 shader
-	sm.set_shader_parameter("true_insolation_enabled", host.true_insolation_enabled)
 	sm.set_shader_parameter("axial_tilt_rad", deg_to_rad(host.axial_tilt_deg))
-	sm.set_shader_parameter("insolation_daylen_amp", host.insolation_daylen_amp)
-	sm.set_shader_parameter("insolation_season_gain", host.insolation_season_gain)
-	sm.set_shader_parameter("vegetation_season_strength", host.vegetation_season_strength)
 	# map-visual-overhaul-v1：把 24 种植被的四季 LUT + climate_anomaly 偏移色 push 到 shader。
 	# 一次 setup 推送即可，运行时不刷新（除非热重载植被资源时显式 invalidate）。
 	_push_vegetation_season_lut(host, )
-	sm.set_shader_parameter("dynamic_snow_strength", host.dynamic_snow_strength)
 	sm.set_shader_parameter("debug_force_dyn_snow_only", host.debug_force_dyn_snow_only)
-	sm.set_shader_parameter("vegetation_axis_strength", host.vegetation_axis_strength)
-	sm.set_shader_parameter("cover_axis_strength", host.cover_axis_strength)
-	sm.set_shader_parameter("ecology_visual_strength", host.ecology_visual_strength)
-	sm.set_shader_parameter("snowline_visual_strength", host.snowline_visual_strength)
-	sm.set_shader_parameter("foliage_density_strength", host.foliage_density_strength)
-	sm.set_shader_parameter("temperature_visual_strength", host.temperature_visual_strength)
-	sm.set_shader_parameter("moisture_visual_strength", host.moisture_visual_strength)
-	sm.set_shader_parameter("vitality_visual_strength", host.vitality_visual_strength)
 	sm.set_shader_parameter("ecology_visual_quality", host.ecology_visual_quality)
-	host._push_terrain_horizon_uniforms()
 
 	# Milestone 3：默认填空 weather 数组；全局天气强度只由 WeatherLayer 消费。
 
@@ -486,9 +464,7 @@ static func _apply_uniforms(host) -> void:
 		host.extreme_weather_ground_effect_enabled
 	)
 	# Pass 2：云染色开关与洋流调试开关同步到新建材质
-	sm.set_shader_parameter("cloud_tod_tint_enabled", host.cloud_tod_tint_enabled)
 	sm.set_shader_parameter("ocean_current_debug", host._ocean_current_debug)
-	# 全部水面参数（57 项）统一推送，名单见 WATER_PARAM_NAMES。
 	host._push_water_params_to(sm)
 
 	# 挂上 enum_atlas 当海陆判断、noise_tex 给 weather overlay shader 复用
@@ -508,7 +484,6 @@ static func _apply_uniforms(host) -> void:
 		host._weather_layer.set_weather_field_texture(null)
 		host._weather_layer.set_vector_atlas_texture(null)
 		host._weather_layer.set_weather_strength(host.weather_strength)
-		host._weather_layer.set_cloud_opacity_scale(host.weather_cloud_opacity)
 		# [parallax-rain] 俯视雨幕默认参数（可被外部 set_camera_pitch 覆盖）
 		host._weather_layer.set_camera_pitch(host._camera_pitch)
 		host._weather_layer.set_wind(host._wind_dir, host._wind_strength)
@@ -535,47 +510,8 @@ static func _apply_uniforms(host) -> void:
 	host._push_fog_uniforms()
 	host.set_weather_fronts([])
 
-	# Hypsometric 色阶
-	sm.set_shader_parameter("color_deep_ocean", host.color_deep_ocean)
-	sm.set_shader_parameter("color_mid_ocean", host.color_mid_ocean)
-	sm.set_shader_parameter("color_shallow", host.color_shallow)
-	sm.set_shader_parameter("color_coast_water", host.color_coast_water)
-	sm.set_shader_parameter("color_beach", host.color_beach)
-	sm.set_shader_parameter("color_lowland", host.color_lowland)
-	sm.set_shader_parameter("color_hill", host.color_hill)
-	sm.set_shader_parameter("color_mountain", host.color_mountain)
-	sm.set_shader_parameter("color_peak", host.color_peak)
-	sm.set_shader_parameter("color_snow", host.color_snow)
-
-	# Hillshading
-	sm.set_shader_parameter("hillshade_strength", host.hillshade_strength)
-	sm.set_shader_parameter("hillshade_slope_gain", host.hillshade_slope_gain)
-
-	# Rivers
-	sm.set_shader_parameter("river_strength", host.river_strength)
-	sm.set_shader_parameter("river_threshold_low", host.river_threshold_low)
-	sm.set_shader_parameter("river_threshold_high", host.river_threshold_high)
-	sm.set_shader_parameter("river_color", host.river_color)
-	sm.set_shader_parameter("river_outline_color", host.river_outline_color)
-
-	# Contour
-	sm.set_shader_parameter("contour_enabled", host.contour_enabled)
-	sm.set_shader_parameter("contour_step", host.contour_step)
-	sm.set_shader_parameter("contour_strength", host.contour_strength)
-	sm.set_shader_parameter("contour_color", host.contour_color)
-
-	# Coast halo
-	sm.set_shader_parameter("coast_halo_color", host.coast_halo_color)
-	sm.set_shader_parameter("coast_halo_strength", host.coast_halo_strength)
-
-	# Atlas
-	sm.set_shader_parameter("parchment_tint", host.parchment_tint)
-	sm.set_shader_parameter("parchment_strength", host.parchment_strength)
-	sm.set_shader_parameter("paper_grain_strength", host.paper_grain_strength)
-
-	sm.set_shader_parameter("biome_tint_strength", host.biome_tint_strength)
-	sm.set_shader_parameter("land_albedo_saturation", host.land_albedo_saturation)
-	sm.set_shader_parameter("tonemap_hue_preserve", host.tonemap_hue_preserve)
+	MaterialSyncHub.apply_source_to_runtime(host.world_material, sm, &"world_map")
+	host._push_terrain_horizon_uniforms()
 	# [web-water-pass] 水面第二 pass 的建/拆/对齐挂在这里：_apply_uniforms() 是
 	# "材质重建后把全部输入对齐"的唯一收口，画质换档与 set_map 都会经过它。
 	host._sync_water_quad()

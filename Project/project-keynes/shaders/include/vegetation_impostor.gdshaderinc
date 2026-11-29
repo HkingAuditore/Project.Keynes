@@ -113,8 +113,8 @@ uniform float hillshade_coarse_strength = 2.10;
 uniform float sun_shade_strength = 0.55;
 uniform float ambient_floor = 0.22;
 uniform float contact_ao_strength = 0.48;
-uniform float ground_ao_strength = 0.55;
-uniform float ground_ao_radius = 1.35;
+uniform float ground_ao_strength = 0.10;
+uniform float ground_ao_radius = 1.05;
 uniform float floor_shadow_strength = 0.72;
 uniform float terrain_valley_ao_strength = 0.40;
 uniform float terrain_valley_ao_gain = 6.0;
@@ -492,13 +492,15 @@ void vertex() {
 		if (world_lighting_active()) {
 			vec4 wl = sample_world_lighting(uv);
 			horizon_vis = wl.a;
-			anchor_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+			anchor_bounce = world_lighting_macro_irradiance(wl);
 		} else
 #endif
 		{
 			horizon_vis = shrub_horizon_direct_visibility(uv, ed.sun_dir);
 		}
-		sky = shrub_sample_sky(uv);
+		if (!world_lighting_active()) {
+			sky = shrub_sample_sky(uv);
+		}
 	}
 
 	vec2 terrain_n = vec2(0.0);
@@ -589,42 +591,40 @@ void fragment() {
 		if (world_lighting_active()) {
 			vec4 wl = sample_world_lighting(ground_uv);
 			daylight = vec4(ed.local_day, ed.sun_high, ed.moon_strength, wl.a);
-			wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+			wl_bounce = world_lighting_macro_irradiance(wl);
 		} else {
 			daylight = vec4(ed.local_day, ed.sun_high, ed.moon_strength,
 				shrub_horizon_direct_visibility(ground_uv, L));
 		}
-		ShrubSkySample ground_sky = shrub_sample_sky(ground_uv);
-		sky = vec4(ground_sky.bent_normal, ground_sky.visibility);
+		if (!world_lighting_active()) {
+			ShrubSkySample ground_sky = shrub_sample_sky(ground_uv);
+			sky = vec4(ground_sky.bent_normal, ground_sky.visibility);
+		}
 	}
 #endif
 	vec2 bx = v_g.xy;
 	vec2 by = vec2(-bx.y, bx.x);
 	float local_day = daylight.x;
 	float cloud_visibility = v_cloud_visibility;
+	bool macro_lit = world_lighting_active();
 	float sun_vis = 1.0;
 	float floor_shadow = 0.0;
-#ifndef PK_MOBILE_ANY
-	float hs = vf_height_scale(form);
-	if (form != VF_ROCK && crown_art_bound && !far && veg_shade_quality >= 2 && local_day > 0.02 && hs > 0.1) {
-		vec2 sl = vec2(dot(L.xy, bx), dot(L.xy, by)) / max(L.z, 0.28);
-		vec2 sh = vf_soft_shadow(pe, ctx.radius, s.shadow_crown, -sl * hs);
-		sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov);
-		// Fade before the quad border so the shadow never shows a straight cut.
-		vec2 ap = abs(p);
-		floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, max(ap.x, ap.y)));
-	}
-#endif
-
 	float ground_ao = 0.0;
-#if !defined(PK_MOBILE_ANY)
-	if (veg_form_is_canopy(form) && veg_shade_quality >= 2 && ground_ao_strength > 0.001) {
-		vec2 ap_ao = abs(p);
-		float border_ao = 1.0 - smoothstep(0.72, 0.98, max(ap_ao.x, ap_ao.y));
-		if (!far && s.shadow_crown.w > 0.001) {
-			float d_ao = length(pe - s.shadow_crown.xy) / max(s.shadow_crown.z, 0.001);
-			ground_ao = (1.0 - smoothstep(0.60, max(0.85, ground_ao_radius), d_ao))
-				* border_ao * ground_ao_strength;
+#if !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
+	float hs = vf_height_scale(form);
+	if (crown_art_bound && !far && veg_shade_quality >= 2 && v_f.w > 0.0) {
+		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;
+		bool canopy = veg_form_is_canopy(form);
+		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius : 0.0;
+		if (casts_shadow || ao_radius > 0.0) {
+			vec2 sv = -vec2(dot(L.xy, bx), dot(L.xy, by)) * hs / max(L.z, 0.28);
+			vec3 sh = canopy
+				? vf_canopy_shadows(pe, ctx, form, sv, casts_shadow, ao_radius)
+				: vec3(vf_soft_shadow(pe, ctx.radius, s.shadow_crown, sv), 0.0);
+			sun_vis = 1.0 - sh.y * 0.50 * step(0.001, s.cov);
+			float quad_edge = max(abs(p.x), abs(p.y));
+			floor_shadow = sh.x * (1.0 - smoothstep(0.72, 0.98, quad_edge));
+			ground_ao = sh.z * (1.0 - smoothstep(0.58, 0.995, quad_edge)) * ground_ao_strength;
 		}
 	}
 #endif
@@ -691,7 +691,9 @@ void fragment() {
 		float gi_ao = clamp(sky.w * mix(gi_normal_floor, 1.0, clamp(dot(N, bent), 0.0, 1.0)), 0.0, 1.0);
 		vec3 amb = sky_ambient_srgb(local_day, amb_n, amb_col, sun_col, L) * gi_ao;
 		float moon = max(dot(N, -L), 0.0) * daylight.z;
-		vec3 light = max(amb * mix(1.0, 0.70, local_day), vec3(ambient_floor * 0.5))
+		vec3 light = macro_lit
+			? wl_bounce * sun_vis * mix(1.0, cloud_visibility, local_day)
+			: max(amb * mix(1.0, 0.70, local_day), vec3(ambient_floor * 0.5))
 			+ wl_bounce
 			+ sun_col * direct * sun_shade_strength * 1.40
 			+ EARTH_MOONLIGHT * moon * 0.35;
@@ -706,12 +708,14 @@ void fragment() {
 		rgb = max(rgb, albedo * v_b.w * 0.45 * mix(0.75, 1.0, local_day));
 		rgb = max(rgb, vec3(0.013, 0.016, 0.023) * (1.0 - local_day));
 	} else {
-		vec3 light = max(amb_col * sky.w, vec3(ambient_floor)) + wl_bounce
+		vec3 light = macro_lit
+			? wl_bounce * sun_vis * mix(1.0, cloud_visibility, local_day)
+			: max(amb_col * sky.w, vec3(ambient_floor)) + wl_bounce
 			+ sun_col * (local_day * 0.35 * daylight.w * cloud_visibility);
 		rgb = albedo * light;
 	}
 	float horizon_cast = clamp((1.0 - daylight.w) * local_day, 0.0, 1.0);
-	if (horizon_cast > 0.001) {
+	if (!macro_lit && horizon_cast > 0.001) {
 		float veg_floor = mix(1.0, terrain_horizon_cast_floor, 0.70);
 		if (gi_lut_bound) {
 			veg_floor = mix(1.0, veg_floor, mix(1.0, sky.w, gi_ao_strength));

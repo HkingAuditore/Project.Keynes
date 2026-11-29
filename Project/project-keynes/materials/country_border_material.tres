@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/country_border.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/border_world_width = 3.6
+shader_parameter/outline_ratio = 0.24
+shader_parameter/outline_color = Color(0.075, 0.052, 0.029, 1.0)
+shader_parameter/frontier_pulse_center = Vector2(-100000.0, -100000.0)
+shader_parameter/frontier_pulse_age = 2.0
+shader_parameter/frontier_pulse_radius = 44.0
+shader_parameter/overall_alpha = 1.0
+shader_parameter/inner_fade = 0.0
+shader_parameter/band_gain = 1.12
+shader_parameter/noise_amount = 0.10
+shader_parameter/noise_scale = 0.055

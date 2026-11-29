@@ -67,6 +67,8 @@ struct LightingContext {
 	float sky_visibility;
 	vec3 bent_normal;
 	vec3 bounce;
+	bool macro_lit;
+	vec3 macro_irradiance;
 	// TODO[future-IBL]: vec3 ibl_diffuse; vec3 ibl_specular;
 };
 
@@ -263,13 +265,16 @@ LightingContext make_lighting_context_from_daylight(float ambient_floor, vec2 uv
 	lc.sun_dir_px = lc.L;
 	lc.local_day = max(ed.local_day, ed.moon_strength * 0.45);
 	lc.cloud_ambient = 1.0;
+	lc.macro_lit = false;
+	lc.macro_irradiance = vec3(0.0);
 	if (world_lighting_active()) {
 		vec4 wl = sample_world_lighting(uv);
-		TerrainHorizonSample hs = terrain_horizon_sample_gi_sky_only(uv);
+		lc.macro_lit = true;
+		lc.macro_irradiance = world_lighting_macro_irradiance(wl);
 		lc.direct_shadow = wl.a;
-		lc.sky_visibility = hs.sky_visibility;
-		lc.bent_normal = hs.bent_normal;
-		lc.bounce = wl.rgb * world_lighting_radiance_scale * gi_bounce_strength;
+		lc.sky_visibility = 1.0;
+		lc.bent_normal = vec3(0.0, 0.0, 1.0);
+		lc.bounce = vec3(0.0);
 	} else {
 		// [terrain-gi 2026-07-31] 一次 horizon 采样同时拿直射遮蔽、天空可见度与 bent normal。
 		// 旧的 terrain_horizon_direct_visibility 会自己再采 4 次；这里必须走统一入口，
@@ -470,6 +475,15 @@ vec3 evaluate_brdf_blinn_phong_legacy(
 vec3 evaluate_brdf(
 		SurfaceParams s, LightingContext lc,
 		float spec_max_legacy, float spec_min_legacy) {
+	if (lc.macro_lit) {
+		vec3 albedo_macro = USE_LINEAR_LIGHTING ? srgb_to_linear(s.base_color) : s.base_color;
+		// Macro irradiance is the high-quality terrain path's dominant light
+		// source. It must consume the same cloud ambient visibility as the
+		// regular BRDF path, otherwise diagnostics show cloud attenuation while
+		// the visible terrain remains unchanged.
+		return lc.macro_irradiance * albedo_macro * s.ao * lc.cloud_ambient
+			* lc.exposure + s.emission;
+	}
 	if (USE_PBR_BRDF) {
 		return evaluate_brdf_pbr(s, lc);
 	}

@@ -145,8 +145,8 @@ func _run() -> void:
 		return
 	var expected_overlays := _capture_map_overlays(first_host)
 	var expected_valley_fog := first_host.world_data().valley_fog.current
-	_expect("the saved weather has one fog pair per map cell",
-		expected_valley_fog.size() == first_host.current_map().cell_count() * 2)
+	_expect("the saved weather has one RGBA fog tuple per map cell",
+		expected_valley_fog.size() == first_host.current_map().cell_count() * 4)
 	await _verify_wiped_fog_is_never_persisted(first_host)
 
 	# Compare frozen military bytes at load completion, before the worker starts

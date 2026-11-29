@@ -22,6 +22,7 @@ const SPECIES_PALM := 2
 const RIVER_FLOW_LOW := 0.12
 const RIVER_FLOW_HIGH := 0.34
 const COVERAGE_EPSILON := 0.02
+const INTERPOLATION_SUPPORT_HEX := 1.95
 
 var _map: MapData = null
 var _world: WorldData = null
@@ -118,19 +119,20 @@ func sample_at_world(raw_pos: Vector2) -> Vector4:
 	if idx < 0 or idx >= _cell_forest_potential.size():
 		return Vector4.ZERO
 
-	# Inverse-distance weighted interpolation across the cell and its 6 neighbours
-	# for smooth forest boundaries and species transitions.
+	# The current cell and its 6 neighbours form a piecewise candidate set. Use a
+	# compact support that reaches zero before a candidate can disappear when the
+	# nearest cell changes, preventing a visible hex edge in the interpolated field.
 	var potential := 0.0
 	var conifer_w := 0.0
 	var palm_w := 0.0
 	var weight_sum := 0.0
+	var support_radius := _hex_size * INTERPOLATION_SUPPORT_HEX
+	var support_radius_squared := support_radius * support_radius
 
 	var center := HexUtils.cube_to_world(int(cell.q), int(cell.r), _hex_size)
 	if _wrap_period_x > 0.001:
 		center = HexUtils.nearest_display_world(center, pos.x, _wrap_period_x)
-	var d0 := pos.distance_to(center)
-	var w0 := 1.0 / maxf(d0 / _hex_size + 0.35, 0.35)
-	w0 *= w0
+	var w0 := _compact_interpolation_weight(pos.distance_squared_to(center), support_radius_squared)
 	potential += _cell_forest_potential[idx] * w0
 	conifer_w += _cell_conifer_weight[idx] * w0
 	palm_w += _cell_palm_weight[idx] * w0
@@ -145,9 +147,7 @@ func sample_at_world(raw_pos: Vector2) -> Vector4:
 		var nc := HexUtils.cube_to_world(int(nb.q), int(nb.r), _hex_size)
 		if _wrap_period_x > 0.001:
 			nc = HexUtils.nearest_display_world(nc, pos.x, _wrap_period_x)
-		var dn := pos.distance_to(nc)
-		var wn := 1.0 / maxf(dn / _hex_size + 0.35, 0.35)
-		wn *= wn
+		var wn := _compact_interpolation_weight(pos.distance_squared_to(nc), support_radius_squared)
 		potential += _cell_forest_potential[nidx] * wn
 		conifer_w += _cell_conifer_weight[nidx] * wn
 		palm_w += _cell_palm_weight[nidx] * wn
@@ -204,6 +204,12 @@ func sample_at_world(raw_pos: Vector2) -> Vector4:
 	var species_h := 0.82 + 0.18 * conifer_w - 0.08 * palm_w
 	var height := clampf(cov * species_h * (0.78 + 0.22 * clump_n), 0.0, 1.0)
 	return Vector4(cov, clampf(conifer_w, 0.0, 1.0), clampf(palm_w, 0.0, 1.0), height)
+
+
+static func _compact_interpolation_weight(distance_squared: float,
+		support_radius_squared: float) -> float:
+	var radial_weight := maxf(1.0 - distance_squared / maxf(support_radius_squared, 0.0001), 0.0)
+	return radial_weight * radial_weight
 
 
 ## Bake an 80x80 RGBA8 coverage page AND a matching 80x80 RGBA8 cell_meta page

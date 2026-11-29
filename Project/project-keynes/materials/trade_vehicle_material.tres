@@ -1,0 +1,21 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/trade_vehicle.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/visual_seconds = 0.0
+shader_parameter/wall_seconds = 0.0
+shader_parameter/camera_x = 0.0
+shader_parameter/wrap_period = 0.0
+shader_parameter/map_width = 1.0
+shader_parameter/vehicle_size = 24.0
+shader_parameter/layer_alpha = 1.0
+shader_parameter/travel_speed = 11.0
+shader_parameter/stale_fade_seconds = 2.0
+shader_parameter/shadow_strength = 0.32
+shader_parameter/shadow_height_ratio = 0.12
+shader_parameter/shadow_max_length_ratio = 0.60
+shader_parameter/shadow_footprint = Vector2(0.95, 0.90)
+shader_parameter/shadow_edge_softness = 0.35
+shader_parameter/shadow_color = Color(0.11, 0.13, 0.17, 1.0)

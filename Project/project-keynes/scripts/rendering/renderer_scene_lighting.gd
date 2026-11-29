@@ -29,16 +29,6 @@ static func set_climate_anomaly(host, v: float) -> void:
 	if host._shader_mat != null:
 		host._push_world_uniform("climate_anomaly", host._climate_anomaly)
 
-# True Insolation-Driven（Phase F）：旧兼容 setter。运行时和 shader 统一保持
-# insolation 分支，bool 只保留给旧材质参数兼容。
-
-static func set_true_insolation_enabled(host, v: bool) -> void:
-
-	var _unused_v: bool = v
-	host.true_insolation_enabled = true
-	if host._shader_mat != null:
-		host._push_world_uniform("true_insolation_enabled", host.true_insolation_enabled)
-
 # 任务 2：昼夜相位。由 main.gd 接收 WorldClock.day_phase_changed 信号后转发。
 # 同时写入地形 shader 与 weather overlay shader（两者都需要昼夜相位。但后者
 

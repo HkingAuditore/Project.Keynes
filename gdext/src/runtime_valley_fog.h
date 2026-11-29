@@ -12,9 +12,11 @@ struct RuntimeValleyFogFrame {
     uint64_t map_id = 0;
     int32_t width = 0;
     int32_t height = 0;
-    bool has_density = false;
-    // Offset rows, interleaved normalized density and normalized fog top.
-    std::vector<float> rg;
+    bool has_land = false;
+    // Offset rows, interleaved per-cell physical fields:
+    // R relative humidity [0, 8], G local valley floor [0, 1],
+    // B depression [0, 1] for land or -1.0 for water, A wind speed [0, 32].
+    std::vector<float> rgba;
 };
 
 // Derived display-only data. Its topology and geographical lanes are frozen

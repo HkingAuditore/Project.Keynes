@@ -93,9 +93,9 @@ func _check_layer_and_shadow_policies() -> void:
 			not ShrubScatter._limited_platform_density_tier(shrub))
 	cloud._visual_quality = 2
 	cloud._mobile_tier = "MOBILE_QUALITY_LOW"
-	_expect("PC-Web high cloud shadow uses full strength on composite pass",
-		is_equal_approx(cloud._strength_for_quality(), CloudShadowField.CLOUD_SHADOW_STRENGTH_HIGH) \
-		or (not OS.has_feature("web") and is_equal_approx(cloud._strength_for_quality(), CloudShadowField.CLOUD_SHADOW_STRENGTH_LOW)))
+	_expect("PC-Web composite uses the shared authoring strength",
+		is_equal_approx(cloud.get_strength(), float(MaterialSyncHub.get_param(
+			&"cloud_shadow_composite", &"cloud_shadow_strength"))))
 	_expect("PC-Web high cloud shadow field resolution is 1024x512",
 		CloudShadowField.resolution_for_quality(2, DCFeatureFlags.is_limited_render_platform()) == Vector2i(1024, 512))
 	trade.set_quality(2)
@@ -198,9 +198,10 @@ func _check_export_preset_and_downgrade_contracts() -> void:
 	if downgrade_py.is_empty():
 		var abs_py := ProjectSettings.globalize_path("res://").path_join("../../tools/web_tex_downgrade.py").simplify_path()
 		downgrade_py = FileAccess.get_file_as_string(abs_py)
-	_expect("web_tex_downgrade.py preserves full-size terrain materials and map sprites by default",
+	_expect("Web export keeps terrain materials and vehicles and quarters the resource art atlases",
 		downgrade_py.contains("RES_STUB_TARGETS: list[str] = []")
-		and downgrade_py.contains("\"PK_WEB_RESOURCE_ART_SCALE\", 1.0")
+		and downgrade_py.contains("RESOURCE_ART_SCALE = 0.25")
+		and downgrade_py.contains("\"PK_WEB_RESOURCE_ART_SCALE\", RESOURCE_ART_SCALE")
 		and downgrade_py.contains("\"PK_WEB_TRADE_VEHICLE_SCALE\", 1.0"))
 
 

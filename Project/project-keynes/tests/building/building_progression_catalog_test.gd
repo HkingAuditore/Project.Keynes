@@ -38,5 +38,19 @@ func _init() -> void:
 	invalid = [entry.duplicate(true), garden.duplicate(true)]
 	invalid[1].predecessor_building_ids = PackedStringArray(["missing"])
 	assert(not bool(EconomyCatalogScript.validate_building_progression_profiles(invalid).get("ok", false)))
+	var source_profiles: Array = []
+	var source_dir := DirAccess.open("res://data/economy/buildings")
+	assert(source_dir != null)
+	if source_dir != null:
+		for filename in source_dir.get_files():
+			if not filename.ends_with(".tres"):
+				continue
+			var source_profile := ResourceLoader.load(
+				"res://data/economy/buildings/" + filename) as Resource
+			assert(source_profile != null, "failed to load " + filename)
+			if source_profile != null:
+				source_profiles.append(source_profile)
+	var source_result := EconomyCatalogScript.validate_building_progression_profiles(source_profiles)
+	assert(bool(source_result.get("ok", false)), str(source_result))
 	print("building_progression_catalog_test: PASS")
 	quit()

@@ -269,10 +269,6 @@ func set_static_canopy_enabled(value: bool) -> void:
 func is_static_canopy_layer() -> bool:
 	return Family_materials.is_static_canopy_layer(self)
 
-func set_vegetation_ao_tuning(ground_ao: float, ground_radius: float,
-		floor_shadow: float, contact_ao: float) -> void:
-	Family_materials.set_vegetation_ao_tuning(self, ground_ao, ground_radius, floor_shadow, contact_ao)
-
 func clear() -> void:
 	return Lifecycle.clear(self)
 

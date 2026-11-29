@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/building_macro.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/atlas_pixel_size = Vector2(0.0009765625, 0.0009765625)
+shader_parameter/terrain_normal_influence = 0.65

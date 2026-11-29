@@ -1,0 +1,61 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/resource_ground_cover.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/cover_grid_dims = Vector2(0.0, 0.0)
+shader_parameter/cover_opacity = 1.0
+shader_parameter/tile_hex = 1.6
+shader_parameter/edge_warp_hex = 0.35
+shader_parameter/clump_scale_hex = 2.5
+shader_parameter/cover_taps = 1
+shader_parameter/edge_blend_strength = 0.85
+shader_parameter/normal_strength = 0.8
+shader_parameter/shadow_strength = 0.45
+shader_parameter/lens_amount = 0.0
+shader_parameter/lens_dim = 0.35
+shader_parameter/trace_opacity = 1.0
+shader_parameter/far_opacity = 1.0
+shader_parameter/cover_ground_tint = 0.35
+shader_parameter/cover_noise_strength = 0.78
+shader_parameter/cover_noise_scale_hex = 2.8
+shader_parameter/cover_noise_threshold = 0.60
+shader_parameter/cover_noise_feather = 0.06
+shader_parameter/cover_noise_power = 1.2
+shader_parameter/cover_height_blend = 0.55
+shader_parameter/cover_height_probe_hex = 0.42
+shader_parameter/cover_height_relief_low = 0.003
+shader_parameter/cover_height_relief_high = 0.028
+shader_parameter/trace_noise_strength = 0.82
+shader_parameter/trace_noise_scale_hex = 2.0
+shader_parameter/trace_noise_threshold = 0.60
+shader_parameter/trace_noise_feather = 0.05
+shader_parameter/trace_noise_power = 1.2
+shader_parameter/trace_height_blend = 0.80
+shader_parameter/plant_alpha_low = 0.20
+shader_parameter/plant_alpha_high = 0.58
+shader_parameter/plant_clump_low = 0.25
+shader_parameter/plant_clump_high = 0.52
+shader_parameter/trace_alpha_low = 0.20
+shader_parameter/trace_alpha_high = 0.62
+shader_parameter/trace_clump_low = 0.05
+shader_parameter/trace_clump_high = 0.40
+shader_parameter/trace_light_gain = 1.0
+shader_parameter/cover_saturation = 1.45
+shader_parameter/cover_gain = 1.22
+shader_parameter/cover_grade = Vector3(1.05, 1.0, 0.72)
+shader_parameter/light_gain = 1.32
+shader_parameter/light_neutralize = 0.55
+shader_parameter/cover_sky_gain = 0.62
+shader_parameter/cover_sun_gain = 1.0
+shader_parameter/trace_layer_base = 13.0
+shader_parameter/climate_response = 0.7
+shader_parameter/snow_response = 0.85
+shader_parameter/vitality_dead_threshold = 0.04
+shader_parameter/vitality_power = 0.65
+shader_parameter/wind_strength = 0.35
+shader_parameter/weather_wind_boost = 0.0
+shader_parameter/sea_level = 0.42
+shader_parameter/river_clear_threshold = 0.54
+shader_parameter/terrain_normal_influence = 0.65

@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://wcttxqmbogpf"]
+
+[ext_resource type="Shader" uid="uid://hfubqcn7hd38" path="res://shaders/cloud_shadow_composite.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/cloud_shadow_strength = 6.4
+shader_parameter/cloud_shadow_ambient_weight = 0.96999997831856
+shader_parameter/cloud_shadow_water_scale = 0.96999997831856

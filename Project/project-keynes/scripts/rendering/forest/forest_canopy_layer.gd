@@ -212,9 +212,13 @@ func set_settlement_core_buckets(buckets: PackedByteArray, changed_cells: Packed
 
 
 func set_daylight_parameters(params: Dictionary) -> void:
+	var changed: bool = false
 	for k in params.keys():
-		_daylight_params[k] = params[k]
-	_push_lighting_to_all_chunks()
+		if not _daylight_params.has(k) or _daylight_params[k] != params[k]:
+			_daylight_params[k] = params[k]
+			changed = true
+	if changed:
+		_push_lighting_to_all_chunks()
 
 
 func sync_shared_textures_from_terrain_material(terrain_mat: ShaderMaterial) -> void:
@@ -264,14 +268,24 @@ func set_lighting_state(
 		season_phase: float,
 		snow_amount: float = 0.0,
 		_cloud_visibility: float = 1.0) -> void:
-	_daylight_params["tod_sun_dir"] = sun_dir.normalized() if sun_dir.length_squared() > 0.0001 else Vector3(0.0, 0.0, 1.0)
-	_daylight_params["tod_exposure"] = maxf(exposure, 0.01)
+	var next_sun_dir: Vector3 = sun_dir.normalized() if sun_dir.length_squared() > 0.0001 else Vector3(0.0, 0.0, 1.0)
+	var next_exposure: float = maxf(exposure, 0.01)
+	var next_snow: float = clampf(snow_amount, 0.0, 1.0)
+	var changed: bool = _daylight_params.get("tod_sun_dir") != next_sun_dir \
+			or _daylight_params.get("tod_exposure") != next_exposure \
+			or _daylight_params.get("season_phase") != season_phase \
+			or not is_equal_approx(_snow_amount, next_snow)
+	_daylight_params["tod_sun_dir"] = next_sun_dir
+	_daylight_params["tod_exposure"] = next_exposure
 	_daylight_params["season_phase"] = season_phase
-	_snow_amount = clampf(snow_amount, 0.0, 1.0)
-	_push_lighting_to_all_chunks()
+	_snow_amount = next_snow
+	if changed:
+		_push_lighting_to_all_chunks()
 
 
 func set_debug_toggles(normal_enabled: bool, ao_enabled: bool, shadow_enabled: bool) -> void:
+	if _normal_enabled == normal_enabled and _ao_enabled == ao_enabled and _shadow_enabled == shadow_enabled:
+		return
 	_normal_enabled = normal_enabled
 	_ao_enabled = ao_enabled
 	_shadow_enabled = shadow_enabled
@@ -488,6 +502,7 @@ func _create_canopy_material(cov_tex: Texture2D, city_tex: Texture2D, meta_tex: 
 	mat.set_shader_parameter("wrap_origin_x", _world_bounds.position.x)
 	mat.set_shader_parameter("wrap_period_x", _wrap_period_x)
 	_apply_lighting_to_canopy_mat(mat)
+	MaterialSyncHub.register_runtime_material(&"forest_canopy", mat)
 	return mat
 
 
@@ -508,6 +523,7 @@ func _create_shadow_material(cov_tex: Texture2D, city_tex: Texture2D, meta_tex: 
 	mat.set_shader_parameter("canopy_height_world", _hex_size * 0.56)
 	mat.set_shader_parameter("max_shadow_length_world", _hex_size * 1.35)
 	_apply_lighting_to_shadow_mat(mat)
+	MaterialSyncHub.register_runtime_material(&"forest_canopy_shadow", mat)
 	return mat
 
 
@@ -516,6 +532,8 @@ func _apply_shared_daylight_to_mat(mat: ShaderMaterial) -> void:
 		mat.set_shader_parameter(String(k), _daylight_params[k])
 	if _world_lighting_tex != null:
 		mat.set_shader_parameter("world_lighting_tex", _world_lighting_tex)
+	if _dyn_lut_tex != null:
+		mat.set_shader_parameter("dyn_lut", _dyn_lut_tex)
 	mat.set_shader_parameter("world_lighting_tex_bound", _world_lighting_bound)
 	mat.set_shader_parameter("world_lighting_radiance_scale", _world_lighting_radiance_scale)
 	if _cloud_shadow_tex != null:

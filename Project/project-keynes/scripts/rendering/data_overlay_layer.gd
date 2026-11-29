@@ -56,8 +56,7 @@ func _ensure_nodes() -> void:
 		push_warning("DataOverlayLayer: failed to load shader '%s'; overlay disabled" % SHADER_PATH)
 		_has_valid_shader = false
 		return
-	_shader_mat = ShaderMaterial.new()
-	_shader_mat.shader = sh
+	_shader_mat = MaterialSyncHub.create_runtime_material(&"data_overlay", sh, SHADER_PATH)
 	_shader_mat.set_shader_parameter("overlay_mode", _mode)
 	_shader_mat.set_shader_parameter("base_alpha", _alpha)
 	_shader_mat.set_shader_parameter("wrap_origin_x", 0.0)

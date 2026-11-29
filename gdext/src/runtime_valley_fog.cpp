@@ -12,14 +12,8 @@
 namespace pk {
 namespace {
 
-constexpr float HUMIDITY_START = 0.30f;
-constexpr float HUMIDITY_FULL = 0.62f;
-// The committed wind lane uses surface-wind units. In both calibration seeds
-// the ordinary land wind P10 is about 1.2 and P90 about 1.95.
-constexpr float WIND_CALM = 1.20f;
-constexpr float WIND_DISPERSE = 2.05f;
-constexpr float FLAT_THICKNESS = 0.018f;
-constexpr float VALLEY_THICKNESS = 0.055f;
+constexpr float MAX_HUMIDITY = 8.0f;
+constexpr float MAX_WIND = 32.0f;
 
 float smoothstep(float low, float high, float value) {
     const float t = std::clamp((value - low) / (high - low), 0.0f, 1.0f);
@@ -104,29 +98,28 @@ std::shared_ptr<const RuntimeValleyFogFrame> RuntimeValleyFogTerrain::build(uint
     frame->map_id = _map_id;
     frame->width = _width;
     frame->height = _height;
-    frame->rg.resize(count * 2);
+    frame->rgba.resize(count * 4);
     for (size_t offset = 0; offset < count; ++offset) {
         const size_t cell = size_t(_offset_to_index[offset]);
-        if (!std::isfinite(temperature[cell]) || !std::isfinite(vapor[cell]) ||
-            !std::isfinite(wind[cell])) return {};
+        if (!std::isfinite(elevation[cell]) || !std::isfinite(temperature[cell]) ||
+            !std::isfinite(vapor[cell]) || !std::isfinite(wind[cell])) return {};
         const auto &reference = _references[cell];
-        float density = 0.0f;
-        float top = reference.floor;
+        float humidity = 0.0f;
+        float depression = -1.0f;
+        float wind_speed = 0.0f;
         if (reference.land) {
             const float capacity = weather_vapor_capacity(
                 std::clamp(temperature[cell], 0.0f, 1.0f), elevation[cell]);
-            const float humidity = std::max(0.0f, vapor[cell] / capacity);
-            const float saturation = smoothstep(HUMIDITY_START, HUMIDITY_FULL, humidity);
-            const float calm = 1.0f - smoothstep(WIND_CALM, WIND_DISPERSE, wind[cell]);
-            const float potential = saturation * calm;
-            density = potential * (0.60f + 0.40f * reference.depression);
-            const float thickness = FLAT_THICKNESS +
-                (VALLEY_THICKNESS - FLAT_THICKNESS) * reference.depression;
-            top = std::min(1.0f, top + thickness * potential);
+            humidity = std::clamp(vapor[cell] / capacity, 0.0f, MAX_HUMIDITY);
+            depression = reference.depression;
+            wind_speed = std::clamp(wind[cell], 0.0f, MAX_WIND);
+            frame->has_land = true;
         }
-        frame->rg[offset * 2] = density;
-        frame->rg[offset * 2 + 1] = top;
-        frame->has_density |= density > 0.0f;
+        const size_t base = offset * 4;
+        frame->rgba[base] = humidity;
+        frame->rgba[base + 1] = reference.floor;
+        frame->rgba[base + 2] = depression;
+        frame->rgba[base + 3] = wind_speed;
     }
     return frame;
 }
@@ -145,20 +138,33 @@ bool RuntimeValleyFogTerrain::self_test() {
     const auto dry_frame = terrain.build(2, elevation, temp, dry, calm);
     const auto gust_frame = terrain.build(2, elevation, temp, wet, gust);
     const auto rebuilt = terrain.build(1, elevation, temp, wet, calm);
-    if (!fog || !dry_frame || !gust_frame || !rebuilt || fog->rg != rebuilt->rg ||
+    if (!fog || !dry_frame || !gust_frame || !rebuilt || fog->rgba != rebuilt->rgba ||
         fog->map_id != 12 || fog->terrain_generation != 9 || fog->generation != 1 ||
-        fog->width != 3 || fog->height != 1 || !fog->has_density ||
-        fog->rg[0] <= 0.0f || fog->rg[1] <= elevation[1] ||
-        fog->rg[2] != 0.0f || fog->rg[3] != elevation[2] ||
-        fog->rg[5] >= elevation[0] || dry_frame->has_density || gust_frame->has_density ||
-        dry_frame->rg[1] != elevation[1] || gust_frame->rg[1] != elevation[1]) return false;
+        fog->width != 3 || fog->height != 1 || !fog->has_land || fog->rgba.size() != 12 ||
+        fog->rgba[0] <= 0.0f || fog->rgba[1] != elevation[1] ||
+        fog->rgba[2] <= 0.0f || fog->rgba[2] > 1.0f || fog->rgba[3] != calm[1] ||
+        fog->rgba[4] != 0.0f || fog->rgba[5] != elevation[2] ||
+        fog->rgba[6] != -1.0f || fog->rgba[7] != 0.0f ||
+        fog->rgba[8] <= 0.0f || fog->rgba[9] >= elevation[0] ||
+        fog->rgba[10] != 0.0f || fog->rgba[11] != calm[0] ||
+        !dry_frame->has_land || !gust_frame->has_land ||
+        dry_frame->rgba[0] >= fog->rgba[0] || gust_frame->rgba[3] <= fog->rgba[3]) return false;
+
+    const std::vector<uint8_t> all_water{1, 1, 1};
+    const RuntimeValleyFogTerrain ocean(3, 1, 9, 12, offsets, elevation, all_water, neighbors);
+    const auto ocean_frame = ocean.build(1, elevation, temp, wet, calm);
+    if (!ocean_frame || ocean_frame->has_land || ocean_frame->rgba.size() != 12 ||
+        ocean_frame->rgba[2] != -1.0f || ocean_frame->rgba[6] != -1.0f ||
+        ocean_frame->rgba[10] != -1.0f) return false;
 
     const RuntimeValleyFogTerrain invalid(3, 1, 9, 12, {0, 0, 2}, elevation, water, neighbors);
     const auto nan = std::numeric_limits<float>::quiet_NaN();
     return !invalid.build(1, elevation, temp, wet, calm) &&
         !terrain.build(0, elevation, temp, wet, calm) &&
         !terrain.build(1, elevation, temp, wet, {}) &&
-        !terrain.build(1, elevation, temp, {0.3f, nan, 0.3f}, calm);
+        !terrain.build(1, elevation, temp, {0.3f, nan, 0.3f}, calm) &&
+        !terrain.build(1, elevation, temp, wet, {1.0f, nan, 1.0f}) &&
+        !terrain.build(1, {0.7f, nan, 0.1f}, temp, wet, calm);
 }
 
 } // namespace pk

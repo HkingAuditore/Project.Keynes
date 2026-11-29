@@ -144,12 +144,16 @@ func _ready() -> void:
 	_shadow_hull_mesh = _make_shadow_hull_mesh()
 	_body_material = _shader_material(BODY_SHADER_PATH)
 	_body_shader_source = _body_material.shader
+	MaterialSyncHub.register_runtime_material(&"building_compound", _body_material)
 	_shadow_material = _shader_material("res://shaders/building_shadow.gdshader")
 	_shadow_shader_source = _shadow_material.shader
+	MaterialSyncHub.register_runtime_material(&"building_shadow", _shadow_material)
 	_decal_material = _shader_material(DECAL_SHADER_PATH)
 	_decal_shader_source = _decal_material.shader
+	MaterialSyncHub.register_runtime_material(&"building_ground_decal", _decal_material)
 	_macro_material = _shader_material("res://shaders/building_macro.gdshader")
 	_macro_shader_source = _macro_material.shader
+	MaterialSyncHub.register_runtime_material(&"building_macro", _macro_material)
 	# web 受限档：把档位宏补进这 4 张（详见 compose_shader_code 的注释）。
 	_apply_web_variant_prefix()
 	_macro_quad = MeshInstance2D.new()

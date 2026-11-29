@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://bhmmktcpfx5ro"]
+
+[ext_resource type="Shader" uid="uid://q2lsa5afyx2p" path="res://shaders/world_gi_gather.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/gi_size = Vector2(128, 64)
+shader_parameter/ptt_gi_ready = false

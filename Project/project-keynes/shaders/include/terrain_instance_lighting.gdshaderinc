@@ -86,6 +86,8 @@ TerrainInstanceLight eval_terrain_instance_lighting(vec2 world_center) {
 	hs.nearest_packed = vec4(0.0);
 	hs.has_data = false;
 	vec3 wl_bounce = vec3(0.0);
+	vec3 macro_light = vec3(0.0);
+	bool macro_lit = false;
 	if (visual_quality >= 2) {
 		if (terrain_normal_tex_bound) {
 			n = normalize(vec3(
@@ -96,9 +98,13 @@ TerrainInstanceLight eval_terrain_instance_lighting(vec2 world_center) {
 		}
 		if (world_lighting_active()) {
 			vec4 wl = sample_world_lighting(map_uv);
-			hs = terrain_horizon_sample_gi_sky_only(map_uv);
+			macro_light = world_lighting_macro_irradiance(wl);
+			macro_lit = true;
 			hs.direct_visibility = wl.a;
-			wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+			hs.sky_visibility = 1.0;
+			hs.bent_normal = n;
+			hs.nearest_packed = vec4(0.0);
+			hs.has_data = false;
 		} else if (terrain_horizon_tex_bound && terrain_horizon_strength > 0.0) {
 			hs = terrain_horizon_evaluate(map_uv, ed.sun_dir);
 		}
@@ -114,7 +120,7 @@ TerrainInstanceLight eval_terrain_instance_lighting(vec2 world_center) {
 	float ndl = max(dot(n, ed.sun_dir), 0.0)
 		* ed.local_day * hs.direct_visibility;
 	float mdl = max(dot(n, -ed.sun_dir), 0.0) * ed.moon_strength;
-	result.color = (
+	result.color = macro_lit ? macro_light : (
 		amb * mix(1.0, 0.62, ed.local_day) * sky
 		+ wl_bounce
 		+ ed.sun_col * ndl * 0.78

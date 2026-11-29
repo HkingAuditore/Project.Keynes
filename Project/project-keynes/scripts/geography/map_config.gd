@@ -1,3 +1,4 @@
+@tool
 # map_config.gd
 # 地图生成参数，作为 MapGenerator 的输入配置
 # 可直接实例化后修改字段，或通过 MapConfig.new(...) 构造

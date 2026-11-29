@@ -181,9 +181,6 @@ func _on_sim_switch_toggled(pressed: bool, field: String) -> void:
 	cp.set(field, pressed)
 	cp.set("true_insolation_enabled", true)
 	# 跟 F8 行为一致：emergent_* 变化推到 WeatherSystem；shader 始终保持真日射分支。
-	var renderer = _get_renderer()
-	if renderer != null and renderer.has_method("set_true_insolation_enabled"):
-		renderer.set_true_insolation_enabled(true)
 	if gen._weather_system != null and gen._weather_system.has_method("configure_emergent_coupling"):
 		gen._weather_system.configure_emergent_coupling(
 			bool(cp.get("emergent_weather_coupling")),

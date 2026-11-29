@@ -19,6 +19,7 @@ func _ready() -> void:
 	add_child(_canvas_layer)
 	_material = ShaderMaterial.new()
 	_material.shader = SKY_SHADER
+	MaterialSyncHub.register_runtime_material(&"world_sky", _material)
 	for i in range(4):
 		var panel := Polygon2D.new()
 		panel.material = _material

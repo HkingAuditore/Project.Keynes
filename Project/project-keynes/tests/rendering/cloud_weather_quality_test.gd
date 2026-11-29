@@ -44,6 +44,7 @@ func run() -> void:
 	root.add_child(field)
 	field.wind_lut_changed.connect(weather.set_wind_luts)
 	field.configure(world.world_bounds,world,map,null,1000.0,2,"",true)
+	_check_wind_shape_decoupling()
 	for q in [0,1,2,1,0,2]:
 		var old_cloud: ShaderMaterial = field.get("_field_material")
 		var old_weather: ShaderMaterial = weather.get("_overlay_mat")
@@ -59,6 +60,11 @@ func run() -> void:
 		check(weather_mat.get_shader_parameter("weather_lut_prev") == world.weather_lut_prev_tex, "weather previous LUT rebound q=%d" % q)
 		check(weather_mat.get_shader_parameter("wind_lut") == cloud_mat.get_shader_parameter("wind_lut"), "shared wind rebound q=%d" % q)
 		check(weather_mat.shader.code.begins_with("#define " + ["PK_WEATHER_LOW","PK_WEATHER_MID","PK_WEATHER_HIGH"][q]), "weather compile tier q=%d" % q)
+		check(is_equal_approx(float(cloud_mat.get_shader_parameter("cloud_shadow_tile_repeat")),
+			float(MaterialSyncHub.get_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 1.0)))
+			and is_equal_approx(float(field._composite_material.get_shader_parameter("cloud_shadow_strength")),
+				float(MaterialSyncHub.get_param(&"cloud_shadow_composite", &"cloud_shadow_strength", 0.55))),
+			"cloud authoring values survive quality rebuild q=%d" % q)
 	field.set_quality(2,"MOBILE_QUALITY_LOW",false)
 	check(field.get_quality_resolution() == Vector2i(128,64), "mobile LOW caps requested HIGH")
 	field.set_quality(2,"MOBILE_QUALITY_MID",false)
@@ -82,6 +88,9 @@ func run() -> void:
 	check(weather.get("_overlay_mat").shader.code.begins_with("#define PK_WEATHER_LOW"),
 		"clearing the override restores total weather quality")
 	DCFeatureFlags._mobile_tier_sim = old_tier_sim
+	_check_surface_material_contract()
+	_check_weather_profile_contract(weather)
+	await _check_cloud_shadow_material_contract(world, map)
 	# Production mobile-disabled route must retain weather wind independently.
 	var renderer := HexRenderer.new()
 	renderer._world = world
@@ -150,6 +159,159 @@ func run() -> void:
 	print("[cloud-weather-quality] failures=",failures)
 	quit(0 if failures == 0 else 1)
 
+
+func _check_wind_shape_decoupling() -> void:
+	var source := FileAccess.get_file_as_string("res://shaders/cloud_shadow_field.gdshader")
+	check(source.contains("vec2 wind_flow_warp = local_wind_axis")
+		and not source.contains("local_wind_factor"),
+		"cloud shape warp uses wind direction without wind-speed gain")
+
+
+func _check_surface_material_contract() -> void:
+	var land := MaterialSyncHub.load_source_material(&"world_map")
+	var water := MaterialSyncHub.load_source_material(&"world_water")
+	var combined := MaterialSyncHub.create_runtime_material(&"world_map")
+	MaterialSyncHub.register_runtime_material(&"world_water", combined)
+	var compact_source := load("res://shaders/world_water_web.gdshader") as Shader
+	var compact_shader := Shader.new()
+	compact_shader.code = HexRenderer.RendererShaderWater.WATER_PASS_PREFIX + compact_source.code
+	var compact := MaterialSyncHub.create_runtime_material(&"world_water", compact_shader)
+	MaterialSyncHub.register_runtime_material(&"world_map", compact)
+	var original: Variant = water.get_shader_parameter(&"water_flow_advection")
+	var original_atlas: Variant = land.get_shader_parameter(&"parchment_strength")
+	check(MaterialSyncHub.push_param(&"world_water", &"water_flow_advection", 2.2)
+		and is_equal_approx(float(combined.get_shader_parameter(&"water_flow_advection")), 2.2)
+		and is_equal_approx(float(compact.get_shader_parameter(&"water_flow_advection")), 2.2),
+		"one water edit reaches both combined and compact programs")
+	check(MaterialSyncHub.push_param(&"world_map", &"parchment_strength", 0.15)
+		and is_equal_approx(float(compact.get_shader_parameter(&"parchment_strength")), 0.15),
+		"compact water shares the terrain atlas material parameter")
+	var weather_cloud_original: Variant = MaterialSyncHub.get_param(&"weather_overlay", &"cloud_opacity_scale", 0.72)
+	check(not MaterialSyncHub.push_param(&"world_map", &"water_flow_advection", 1.5)
+		and not MaterialSyncHub.push_param(&"world_water", &"parchment_strength", 0.1)
+		and not MaterialSyncHub.push_param(&"world_map", &"world_time", 10.0)
+		and not MaterialSyncHub.push_param(&"world_map", &"shore_band_height", 0.1)
+		and not MaterialSyncHub.push_param(&"world_water", &"water_flow_advection", Vector2.ZERO)
+		and MaterialSyncHub.push_param(&"weather_overlay", &"cloud_opacity_scale", 0.5),
+		"edit routing rejects duplicate owners, dynamic uniforms and wrong types while accepting weather material controls")
+	MaterialSyncHub.push_param(&"weather_overlay", &"cloud_opacity_scale", weather_cloud_original)
+	var rebuilt := MaterialSyncHub.create_runtime_material(&"world_water", compact_shader)
+	check(is_equal_approx(float(rebuilt.get_shader_parameter(&"water_flow_advection")), 2.2),
+		"water variant created after an edit reads the same authoring value")
+	MaterialSyncHub.push_param(&"world_water", &"water_flow_advection", original)
+	MaterialSyncHub.push_param(&"world_map", &"parchment_strength", original_atlas)
+	for material_id in [&"world_map", &"world_water"]:
+		var source := MaterialSyncHub.load_source_material(material_id)
+		var path := "user://%s_material_contract.tres" % material_id
+		var saved := MaterialSyncHub.save_authoring_material(StringName(material_id), source, path) == OK
+		var count := 0
+		var all_owned := true
+		for line in FileAccess.get_file_as_string(path).split("\n"):
+			if not line.begins_with("shader_parameter/"):
+				continue
+			var parameter := StringName(line.get_slice(" =", 0).trim_prefix("shader_parameter/"))
+			all_owned = all_owned and MaterialCatalog.is_authoring_uniform(material_id, parameter, TYPE_NIL)
+			count += 1
+		check(saved and count > 0 and all_owned, "saved material %s contains only authoring values" % material_id)
+
+
+func _check_weather_profile_contract(weather: WeatherLayer) -> void:
+	var original: CloudMaterialProfile = weather.cloud_material_profile
+	var source := MaterialSyncHub.load_source_material(&"weather_overlay")
+	var original_opacity: Variant = source.get_shader_parameter(&"cloud_opacity_scale")
+	var original_warp: Variant = source.get_shader_parameter(&"weather_warp_amp")
+	MaterialSyncHub.push_param(&"weather_overlay", &"cloud_opacity_scale", 0.33)
+	MaterialSyncHub.push_param(&"weather_overlay", &"weather_warp_amp", 0.82)
+	var material: ShaderMaterial = weather.get("_overlay_mat")
+	check(is_equal_approx(float(material.get_shader_parameter(&"cloud_opacity_scale")), 0.33),
+		"weather material reads cloud opacity from the Material Studio source")
+	check(is_equal_approx(float(material.get_shader_parameter(&"cloud_opacity_scale")), 0.33)
+		and is_equal_approx(float(material.get_shader_parameter(&"weather_warp_amp")), 0.82),
+		"weather material edits reach the live weather shader")
+	weather.set_visual_quality(1)
+	material = weather.get("_overlay_mat")
+	check(is_equal_approx(float(material.get_shader_parameter(&"cloud_opacity_scale")), 0.33)
+		and is_equal_approx(float(material.get_shader_parameter(&"weather_warp_amp")), 0.82),
+		"weather shader rebuild replays the Material Studio values")
+	MaterialSyncHub.push_param(&"weather_overlay", &"cloud_opacity_scale", original_opacity)
+	MaterialSyncHub.push_param(&"weather_overlay", &"weather_warp_amp", original_warp)
+	weather.cloud_material_profile = original
+
+
+func _check_cloud_shadow_material_contract(world: WorldData, map: MapData) -> void:
+	var field_material := MaterialSyncHub.load_source_material(&"cloud_shadow_field")
+	var composite_material := MaterialSyncHub.load_source_material(&"cloud_shadow_composite")
+	check(field_material != null and composite_material != null, "cloud shadow authoring materials load")
+	if field_material == null or composite_material == null:
+		return
+	var field := CloudShadowField.new()
+	root.add_child(field)
+	var renderer := HexRenderer.new()
+	renderer._world = world
+	renderer._map = map
+	renderer._cloud_shadow_field = field
+	renderer._shader_mat = ShaderMaterial.new()
+	var terrain_shader := (load("res://shaders/world_map.gdshader") as Shader).duplicate() as Shader
+	terrain_shader.code = "#define PK_CLOUD_SHADOW_DIRECT\n" + terrain_shader.code
+	renderer._shader_mat.shader = terrain_shader
+	renderer._configure_cloud_shadow_field()
+	check(is_equal_approx(field.get_strength(), float(composite_material.get_shader_parameter(&"cloud_shadow_strength"))),
+		"shared shadow strength resolves from the composite material")
+	var original_strength: Variant = composite_material.get_shader_parameter(&"cloud_shadow_strength")
+	check(not MaterialSyncHub.push_param(&"world_map", &"cloud_shadow_strength", 0.9)
+		and not MaterialSyncHub.push_param(&"cloud_shadow_field", &"world_time", 30.0)
+		and not MaterialSyncHub.push_param(&"cloud_shadow_composite", &"cloud_shadow_strength", -1.0)
+		and not MaterialSyncHub.push_param(&"cloud_shadow_composite", &"cloud_shadow_strength", NAN)
+		and composite_material.get_shader_parameter(&"cloud_shadow_strength") == original_strength,
+		"cloud authoring rejects duplicate, runtime, out-of-range, and non-finite writes")
+	var edited_repeat := float(field_material.get_shader_parameter(&"cloud_shadow_tile_repeat"))
+	check(not MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 2.5),
+		"invalid non-integral tiling edits are rejected")
+	check(MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 2.0),
+		"valid field edits are accepted")
+	var noise_texture := field._shared_noise_texture()
+	var expected_texel := maxf(field._wrap_period_x, 1.0) / 2.0 / float(noise_texture.get_width())
+	check(is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_shadow_tile_repeat")), 2.0)
+		and is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_noise_texel_world")), expected_texel),
+		"runtime tiling edits update the field and its derived noise scale")
+	check(MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", edited_repeat),
+		"field material values can be restored after the edit probe")
+	check(MaterialSyncHub.push_param(&"cloud_shadow_composite", &"cloud_shadow_strength", 0.55),
+		"composite strength accepts its declared range")
+	check(is_equal_approx(field.get_strength(), 0.55),
+		"live strength edit reaches consumers without quality overrides")
+	check(is_equal_approx(float(renderer._shader_mat.get_shader_parameter(&"cloud_shadow_strength")), 0.55),
+		"live strength edit reaches the direct terrain consumer")
+	check(not MaterialCatalog.is_authoring_uniform(&"world_map", &"cloud_shadow_strength", TYPE_FLOAT)
+		and not MaterialCatalog.is_authoring_uniform(&"cloud_shadow_field", &"world_time", TYPE_FLOAT)
+		and MaterialCatalog.is_authoring_uniform(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", TYPE_FLOAT),
+		"material catalog separates author controls from consumers and runtime inputs")
+	var panel_script := load("res://addons/keynes_material_studio/material_studio_panel.gd") as Script
+	check(panel_script != null, "material studio panel script loads")
+	if panel_script != null:
+		var panel = panel_script.new()
+		root.add_child(panel)
+		await process_frame
+		panel.call("_select_material", &"cloud_shadow_field")
+		check(panel.get("_selected_id") == &"cloud_shadow_field"
+			and panel.get("_params_vbox").get_child_count() > 0,
+			"material studio builds the cloud field author controls")
+		panel.call("_apply_param_edit", field_material, &"cloud_shadow_tile_repeat", 3.0)
+		check(panel.get("_dirty_ids").has(&"cloud_shadow_field")
+			and is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_shadow_tile_repeat")), 3.0),
+			"studio edit marks the asset dirty and reaches the runtime field")
+		panel.call("_on_reset_all_pressed")
+		check(not panel.get("_dirty_ids").has(&"cloud_shadow_field")
+			and is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_shadow_tile_repeat")), edited_repeat),
+			"studio reset restores the saved value on the runtime field")
+		panel.queue_free()
+		await process_frame
+	MaterialSyncHub.push_param(&"cloud_shadow_composite", &"cloud_shadow_strength", original_strength)
+	renderer._cloud_shadow_field = null
+	renderer.free()
+	field.queue_free()
+	await process_frame
+
 func _check_curtain_instances() -> void:
 	var weather := WeatherLayer.new()
 	root.add_child(weather)
@@ -211,36 +373,52 @@ func _check_valley_fog_publication() -> void:
 	var map_id := 42
 	var source := {
 		"map_id": map_id, "generation": 7, "size": dimensions, "terrain_generation": 1,
-		"rg": PackedFloat32Array([0.8, 0.34, 0.0, 0.21]), "has_density": true,
+		"rgba": PackedFloat32Array([0.8, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]),
+		"has_land": true,
 	}
 	check(fog.publish(source, map_id, dimensions, 100), "fog accepts the first matching weather frame")
 	check(fog.current == fog.previous and fog.generation == 7 and fog.previous_generation == 7
-		and fog.has_density and fog.previous_has_density, "first fog frame interpolates to itself")
+		and fog.has_land and fog.previous_has_land
+		and is_equal_approx(fog.max_humidity, 0.8) and is_equal_approx(fog.min_wind, 1.1),
+		"first fog frame interpolates to itself and tracks land humidity/wind bounds")
 	var initial_current: Variant = fog.current
 	check(fog.publish(source, map_id, dimensions, 100) and fog.current == initial_current and fog.stamp == 100,
 		"repeated submission is idempotent")
 	var next := source.duplicate()
 	next["generation"] = 8
-	next["rg"] = PackedFloat32Array([0.0, 0.35, 0.0, 0.21])
-	next["has_density"] = false
+	next["rgba"] = PackedFloat32Array([0.0, 0.35, -1.0, 0.0, 0.0, 0.21, -1.0, 0.0])
+	next["has_land"] = false
 	check(fog.publish(next, map_id, dimensions, 200), "fog accepts the next weather generation")
 	check(fog.previous == initial_current and fog.generation == 8 and fog.previous_generation == 7
-		and not fog.has_density and fog.previous_has_density, "contiguous dry weather retains the wet previous layer")
+		and not fog.has_land and fog.previous_has_land
+		and is_zero_approx(fog.max_humidity) and is_zero_approx(fog.min_wind)
+		and is_equal_approx(fog.previous_max_humidity, 0.8) and is_equal_approx(fog.previous_min_wind, 1.1),
+		"contiguous water weather retains the previous land layer bounds")
 	var accepted_current: Variant = fog.current
 	var refused_cases := {
 		"missing payload": null,
 		"missing values": {"generation": 9},
 		"wrong world": _fog_patch(source, {"map_id": 43, "generation": 9}),
 		"wrong dimensions": _fog_patch(source, {"size": Vector2i.ONE, "generation": 9}),
-		"wrong length": _fog_patch(source, {"rg": PackedFloat32Array([1.0, 0.30]), "generation": 9}),
-		"wrong array type": _fog_patch(source, {"rg": [0.8, 0.34, 0.0, 0.21], "generation": 9}),
+		"wrong length": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 0.5, 1.0]), "generation": 9}),
+		"wrong array type": _fog_patch(source, {"rgba": [0.8, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0], "generation": 9}),
 		"invalid terrain generation": _fog_patch(source, {"terrain_generation": 0, "generation": 9}),
 		"stale generation": source,
-		"non-finite density": _fog_patch(source, {"rg": PackedFloat32Array([NAN, 0.34, 0.0, 0.21]), "generation": 9}),
-		"non-finite fog top": _fog_patch(source, {"rg": PackedFloat32Array([0.8, INF, 0.0, 0.21]), "generation": 9}),
-		"negative density": _fog_patch(source, {"rg": PackedFloat32Array([-1.0, 0.34, 0.0, 0.21]), "generation": 9}),
-		"fog top outside altitude range": _fog_patch(source, {"rg": PackedFloat32Array([0.8, 1.01, 0.0, 0.21]), "generation": 9}),
-		"incorrect empty summary": _fog_patch(source, {"has_density": false, "generation": 9}),
+		"non-finite humidity": _fog_patch(source, {"rgba": PackedFloat32Array([NAN, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"non-finite floor": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, INF, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"non-finite depression": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, NAN, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"non-finite wind": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 0.65, INF, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"negative humidity": _fog_patch(source, {"rgba": PackedFloat32Array([-0.1, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"humidity above max": _fog_patch(source, {"rgba": PackedFloat32Array([8.01, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"floor outside altitude range": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 1.01, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"invalid negative depression": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, -0.5, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"depression above one": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 1.01, 1.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"water with humidity": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 0.65, 1.1, 0.2, 0.21, -1.0, 0.0]), "generation": 9}),
+		"water with wind": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.4]), "generation": 9}),
+		"negative wind": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 0.65, -0.1, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"wind above max": _fog_patch(source, {"rgba": PackedFloat32Array([0.8, 0.34, 0.65, 32.01, 0.0, 0.21, -1.0, 0.0]), "generation": 9}),
+		"incorrect no-land summary": _fog_patch(source, {"has_land": false, "generation": 9}),
+		"incorrect has-land summary": _fog_patch(next, {"has_land": true, "generation": 9}),
 	}
 	for label in refused_cases:
 		check(not fog.publish(refused_cases[label], map_id, dimensions, 300), "fog rejects %s" % label)
@@ -255,14 +433,14 @@ func _check_valley_fog_publication() -> void:
 		and fog.previous_generation == 11, "restore forces both layers to the same generation")
 	var reterrain := _fog_patch(next, {"generation": 12, "terrain_generation": 2})
 	check(fog.publish(reterrain, map_id, dimensions, 600) and fog.current == fog.previous
-		and fog.previous_generation == 12 and not fog.previous_has_density,
+		and fog.previous_generation == 12 and not fog.previous_has_land,
 		"changing terrain resets interpolation even on consecutive weather generations")
 	fog.invalidate(700)
 	check(fog.current.is_empty() and fog.previous.is_empty() and fog.generation == 12 and fog.stamp == 700,
 		"missing fog for a new weather generation drops both drawable endpoints")
 	var recovered := _fog_patch(source, {"generation": 14, "terrain_generation": 2})
 	check(fog.publish(recovered, map_id, dimensions, 800) and fog.current == fog.previous
-		and fog.previous_generation == 14 and fog.has_density, "valid weather recovers after a missing fog publication")
+		and fog.previous_generation == 14 and fog.has_land, "valid weather recovers after a missing fog publication")
 
 
 func _fog_patch(source: Dictionary, values: Dictionary) -> Dictionary:
@@ -287,7 +465,7 @@ func _check_valley_fog_quality() -> void:
 	world.weather_lut_tex = texture(Color(0, 0, 0, 0))
 	world.weather_lut_update_usec = 200
 	var payload := {"map_id": 41, "generation": 1, "terrain_generation": 1, "size": Vector2i.ONE,
-		"rg": PackedFloat32Array([0.7, 0.34]), "has_density": true}
+		"rgba": PackedFloat32Array([0.7, 0.23, 0.8, 0.9]), "has_land": true}
 	check(world.valley_fog.publish(payload, 41, Vector2i.ONE, 200), "accept the clear-sky valley-fog fixture")
 	weather.set_world_ref(world)
 	weather.setup(world.world_bounds, null, null, 22.0, world.weather_lut_tex, world.lut_dims, 40.0)
@@ -296,25 +474,34 @@ func _check_valley_fog_quality() -> void:
 		"high weather keeps the overlay live for a clear sky with valley fog")
 	check(mat.get_shader_parameter("valley_fog_cur_layer") == mat.get_shader_parameter("valley_fog_prev_layer"),
 		"first bound fog frame uses one texture layer at both interpolation endpoints")
-	var inspector_parameters := weather.get_property_list().filter(func(entry: Dictionary) -> bool:
-		return entry.name == &"valley_fog_opacity" and (entry.usage & PROPERTY_USAGE_EDITOR) != 0)
-	check(inspector_parameters.size() == 1 and is_equal_approx(weather.get("valley_fog_opacity"), 0.78),
-		"the Remote Inspector exposes the current fog opacity and its default")
+	var editor_props := weather.get_property_list().filter(func(entry: Dictionary) -> bool:
+		return (entry.usage & PROPERTY_USAGE_EDITOR) != 0)
+	var editor_names := editor_props.map(func(entry: Dictionary) -> StringName: return entry.name)
+	check(editor_names.has(&"valley_fog_opacity") and editor_names.has(&"valley_fog_humidity_start")
+		and editor_names.has(&"atmosphere_haze_opacity") and editor_names.has(&"atmosphere_color")
+		and is_equal_approx(weather.get("valley_fog_opacity"), 0.78)
+		and is_equal_approx(weather.get("valley_fog_humidity_start"), 0.16)
+		and is_equal_approx(weather.get("atmosphere_haze_opacity"), 0.34),
+		"the Remote Inspector exposes range, shading, and inland atmosphere controls with defaults")
 	weather.set("valley_fog_opacity", 0.35)
+	weather.set("valley_fog_humidity_start", 0.12)
+	weather.set("atmosphere_color", Color(0.62, 0.76, 0.90, 1.0))
 	mat.set_shader_parameter("valley_fog_side_light", 0.21)
 	check(is_equal_approx(mat.get_shader_parameter("valley_fog_opacity"), 0.35)
+		and is_equal_approx(mat.get_shader_parameter("valley_fog_humidity_start"), 0.12)
 		and is_equal_approx(weather.get("valley_fog_side_light"), 0.21),
 		"Remote node and material edits resolve to the same live uniforms")
 	for quality in [0, 1]:
 		weather.set_visual_quality(quality)
 		check(not weather._valley_fog.compiled and weather._valley_fog._texture == null,
 			"weather quality %d releases the valley-fog texture" % quality)
-		check(world.valley_fog.generation == 1 and world.valley_fog.has_density,
+		check(world.valley_fog.generation == 1 and world.valley_fog.has_land,
 			"render quality %d preserves the published fog data" % quality)
 	weather.set("valley_fog_detail", 1)
 	weather.set_visual_quality(2)
 	mat = weather.get("_overlay_mat")
 	check(is_equal_approx(mat.get_shader_parameter("valley_fog_opacity"), 0.35)
+		and is_equal_approx(mat.get_shader_parameter("valley_fog_humidity_start"), 0.12)
 		and is_equal_approx(mat.get_shader_parameter("valley_fog_side_light"), 0.21)
 		and mat.get_shader_parameter("valley_fog_detail") == 1,
 		"fog tuning survives shader rebuilds and accepts edits while a lower tier is bound")
@@ -326,7 +513,10 @@ func _check_valley_fog_quality() -> void:
 	weather.set_render_gate(true)
 	check(weather.visible and mat.get_shader_parameter("valley_fog_active") == true,
 		"reopening the weather gate restores the current fog frame")
-	var dry := _fog_patch(payload, {"generation": 2, "has_density": false, "rg": PackedFloat32Array([0.0, 0.21])})
+	weather.set("atmosphere_haze_opacity", 0.0)
+	weather.set("valley_fog_humidity_start", 0.16)
+	var dry := _fog_patch(payload, {"generation": 2, "has_land": true,
+		"rgba": PackedFloat32Array([0.05, 0.21, 0.4, 0.8])})
 	check(world.valley_fog.publish(dry, 41, Vector2i.ONE, 300), "accept dry weather after the foggy frame")
 	world.weather_lut_update_usec = 300
 	weather._wx_lut_last_usec = 300
@@ -339,6 +529,15 @@ func _check_valley_fog_quality() -> void:
 	weather._process(0.0)
 	check(mat.get_shader_parameter("weather_lerp") == 1.0 and mat.get_shader_parameter("valley_fog_active") == false,
 		"the final sub-threshold interpolation step still completes and stops sampling fog")
+	weather.set("valley_fog_humidity_start", 0.02)
+	check(mat.get_shader_parameter("valley_fog_active") == true,
+		"lowering humidity_start below the frame humidity immediately reactivates valley fog")
+	weather.set("valley_fog_humidity_start", 0.16)
+	check(mat.get_shader_parameter("valley_fog_active") == false,
+		"raising humidity_start back above the frame humidity deactivates valley fog")
+	weather.set("atmosphere_haze_opacity", 0.34)
+	check(mat.get_shader_parameter("valley_fog_active") == true,
+		"enabling inland atmosphere immediately reactivates the pass on a dry land frame")
 	var replacement := WorldData.new()
 	replacement.weather_lut_update_usec = world.weather_lut_update_usec
 	weather.set_world_ref(replacement)

@@ -1,4 +1,65 @@
+## 地形、水面与天气材质参数收口（2026-11-30）
+
+已完成地形、水面和天气材质参数的逐项盘点。地形和水面分别保留显式白名单，错误所有者、动态 uniform、死字段和类型不符的编辑会被拒绝。天气云、谷雾与内陆大气的作者参数统一由 `weather_overlay_material.tres` 持有，CloudMaterialProfile 仅保留兼容存档字段，天气场继续提供运行时天气量。组合材质、桌面拆分水面和紧凑 Web 水面通过 MaterialSyncHub 使用同一份源值，紧凑路径仅消费它声明的子集。
+
+Material Studio 与回归测试共用 save_authoring_material 保存入口。保存前构造只包含艺术参数的临时材质，并过滤引擎写出的非白名单 null 参数，再同目录替换目标资源。资源重载后由同一白名单恢复运行时材质，避免 Inspector 或资源序列化重新制造重复入口。
+
+验证结果：天气场回归 177/177，云天气质量回归 failures=0。地形 shader variant 回归已有 1 项河流几何失败，与本次参数收口无关。Web 水面节点和世界光照测试在 Windows 图形后端退出时仍触发既有 native 崩溃，并保留了各自的失败诊断，不能据此宣称正式图形路径通过。
+
+## 材质目录全量入口审计（2026-11-30）
+
+MaterialCatalog 现在覆盖地形、水面、云影、谷雾与内陆大气、天空、迷雾、树冠、树影、植被 AO、资源、建筑、贸易和后处理资源。纯运行时数据通道 `world_gi_direct_radiance`、`world_gi_gather` 和 `data_overlay` 仍保留运行时查找 ID，但从 Material Studio 树中隐藏，避免把没有可编辑艺术参数的材质误当成调参入口。新增 `tools/ci/check_material_catalog.py`，静态检查目录资源、Shader 路径、未收录材质和 Studio 可见材质的运行时注册。
+
+静态审计已通过：23 个目录条目、23 个运行时注册 ID，materials 目录无未收录资源。当前环境没有 Godot 可执行文件，尚未完成 GDScript/Shader 编译和 GPU 画面验证。
+
+本轮又收口了资源地被、资源物体、迷雾和地图 Bloom 的覆盖路径。资源 Profile 保留分布/尺寸、启用和预算等设置，重复的 Shader 参数改为隐藏存储以兼容已有资源，材质艺术值从对应材质源读取。Material Studio 已把“资源节点与动物”“地表覆盖与动物痕迹”标为中文入口，足迹参数可按“动物足迹”搜索。地表覆盖 Shader 中未使用的 `clump_strength` 和 `cover_slope_fit` 已移除。迷雾未探索颜色和 Bloom 阈值、强度、半径不再被重建流程覆盖，建筑、边界、天空、贸易纯运行时字段已从面板隐藏。
+
+Godot 4.6.2 定向回归通过：`cloud_weather_quality_test.gd` failures=0，`resource_ground_cover_test.gd` 60 项、0 失败。两项 headless 测试退出时均打印 Godot `EngineDebugger` 的 `Capture not registered: keynes_material` 收尾错误，进程退出码仍为 0。完整图形运行和 GPU 视觉验证尚未完成。
 # 专项现状与验证记录
+
+## 谷雾与内陆大气材质入口（2026-11-30）
+
+- 新增 `weather_overlay` 材质入口和 authoring shader，Material Studio 可直接调整谷雾阈值、厚度、
+  风动、消光、侧光以及内陆大气高度、湿度、散射和颜色。
+- `WeatherLayerValleyFog` 的调参读取和写入统一经过 `MaterialSyncHub`，天气 LUT、风场、时间和
+  当前天气状态仍由 WeatherLayer 作为动态输入提供。
+- 当前环境没有 Godot 可执行文件，尚未完成 Godot 解析和 GPU 画面回归。
+
+## 云影材质参数收敛（2026-11-29）
+
+- 依据旧对话盘点，云影强度设高但画面仍弱，日志显示云影 texture 延迟绑定、直射光与整图合成的影响范围不同；参数同时分散在场景设置、两个 ShaderMaterial 资源及消费者 shader 副本。浮点范围和默认值也彼此不一致，调参、重建与 Reset 可能使用不同数值。
+- 当前实现以 cloud_shadow_field_material.tres 和 cloud_shadow_composite_material.tres 作为云影作者值入口。删除场景设置中的重复云影数值入口与长 positional setter；共享强度供直射光及整图合成使用，质量只选渲染路径、变体和场分辨率。
+- 云影 uniform 按 Shader 声明范围编辑；环绕平铺次数校验为整数，运行改值重算噪声纹素尺度。材质建立时同步到变体运行材质，天气来源发布后重绑消费者；错误材质、动态字段、越界或非有限值被拒绝。
+- Material Studio 的 Reset 基于载入时资源值，Save 更新基准；参数显示中文名称、用途及 Shader 范围。重复的地形、水面和树冠消费者参数隐藏。
+- 验证：Godot 4.6.2 headless tests/rendering/cloud_weather_quality_test.gd 通过，覆盖切档重建保持资源值、有效强度实时同步、非整数平铺拒绝及纹素重算；天气与谷雾完整用例 failures=0。RTX 3070 Ti / OpenGL Compatibility 离屏探针将强度从 0 调到 1，直射像素从 1.000 降至 0.325，合成像素从 1.000 降至 0.620。正式玩家地图、Web/移动实机与 Qodo 评审仍待验证。
+
+## PTT-GI 反弹调参（2026-11-29）
+
+- Remote Inspector 将 PTT-GI 总增益扩大至 0–8，新增二次反弹增益 0–4、反弹饱和度 0–3。
+  三项默认值为 0.18、1、1。逐片元 Horizon 反弹沿用 0.5 上限。
+- Godot 4.6.2 的光图回归在 OpenGL Compatibility 通过 72 项，D3D12 Forward+ 通过 79 项。
+  GPU 回读验证 2 倍增益、反弹去色、关闭二次反弹后与一次反弹逐字节一致，以及 3 倍二次反弹增益。
+
+## 共享宏观光照实时调参（2026-11-29）
+
+- 玩家场景的 `HexRenderer` 将现有 AO、bent normal、反弹和直射遮蔽参数同步到共享光图，
+  新增独立天光、太阳和月光增益。初次发布和运行中修改使用同一组参数。
+- 合成优先采样已发布的天空遮蔽图，缺层时从打包 Horizon 计算。运行时 AO 平滑仅作用于打包路径。
+- Godot 4.6.2 的光图回归在 OpenGL Compatibility 为 70 项、D3D12 Forward+ 为 75 项，均通过。
+  GPU 回读覆盖运行时 AO 与天光增益调整、直射可见度独立性及仅有预烘天空图的输入。
+
+本轮将天光、太阳、月光增益、二次反弹增益和反弹饱和度的作者值收口到
+`world_lighting_composite_material.tres`。HexRenderer 旧属性保留兼容转发，读取和写入都经过
+MaterialSyncHub，Material Studio 改值不会再被旧属性的重推覆盖。
+
+## 开局建筑进阶前置修复（2026-11-29）
+
+- `primitive_clay_pit` 曾声明已被 11-23 数据清理删除的 `earth_digging_pit` 为前置建筑，导致建筑目录编译
+  在 `gameplay_bind` 阶段返回 `building_progression_predecessor_invalid`，地图已生成而玩法开局失败。
+- 已按现行建筑区分契约恢复 `primitive_clay_pit` 的 entry、零建材和自营采集定义，移除失效前置引用。
+  `earth_digging_pit` 继续保持删除，`loading_catalog_v1/sources.json` 不再重新登记它。
+- `building_progression_catalog_test.gd` 新增真实建筑目录全量前置校验，后续删除或遗漏前置资源会在
+  目录测试阶段直接失败。
 
 ## 地形约束谷雾（2026-11-29）
 
@@ -28,6 +89,10 @@
   同卡 Vulkan Mobile 渲染器的晴空大范围近景为 0.793 / 0.808 → 0.863 / 0.847，满云
   大范围近景的重复测量波动较大，保留原始记录供查阅。
   桌面高档可使用完整谷雾，真机移动端与浏览器的生产画面、帧时仍需验证。
+- 海陆边界的显示采样已改为三顶点连续陆地权重。水域和隐藏顶点在读取谷雾表前过滤，
+  雾边沿用受限扭曲与有机边缘起伏，并以 `valley_fog_edge_start` / `valley_fog_edge_full` 控制羽化范围。
+  海面中心继续保持无原生谷雾，海岸过渡不再沿未扭曲六边形主格硬切。`valley_fog_render_test.gd` 已覆盖
+  谷雾、内陆大气、湖泊、隐藏格和扭曲海岸边缘，窗口 D3D12 回归通过。
 
 ## 手抄本改回以纸张为书写材料（2026-11-28）
 
@@ -55,6 +120,22 @@
   `check_size_ratchet` / `check_module_map` / `check_module_api` 0 违规；`check_cross_domain_inventory.py`
   在本机因既有 GBK 解码问题无法运行。
 - 目录身份已变化：旧经济目录存档沿用既有的 hash mismatch 拒绝路径，不做静默映射。
+## 地图后处理链与 Bloom（2026-11-29）
+
+- `MapViewport` 检查器提供四项 Bloom 参数。Godot 4.6.2 无界面测试核对导出字段及其默认值，
+  Forward+、Mobile 渲染器和 OpenGL Compatibility 通过运行中调参的像素回归。
+- 修复档位启用与输入颜色空间混用，以及定期重绑绕过 HDR 开关的问题。移除这次迁移加入的材质
+  输出分支和全树重绑。正式路径在原有地图 LDR 输出上叠加局部 Bloom。
+- Bloom 移到地图标注之前，使用 Godot 屏幕纹理的 mipmap 采样。Godot 4.6.2 / RTX 3070 Ti 的
+  Forward+、Mobile 渲染器和 OpenGL Compatibility 均通过 `map_post_process_test.gd`。
+  像素回归覆盖高光消失、标注排除、迷雾遮挡、相机及尺寸变化和关闭效果后的逐字节一致性。
+- Forward+ 正式玩家场景以高档启动 60×40 地图并通过两日出图探针，确认可见的城镇名牌排在
+  Bloom 之后。Edge WebGL2 使用独立导出通过同一套像素用例。手机真机和完整 Web 对局待测。
+- 地图缩放、遮挡和 Web 画质策略回归通过。Web 策略断言同步已发布的资源图集四分之一边长
+  默认值，并继续检查地面材质和车船图集的原尺寸约定。
+- RTX 3070 Ti、D3D12 Forward+、1600×960 的固定镜头正式地图交替关闭和开启 Bloom 两轮。
+  整个地图视口的 GPU 时间中位值在关闭时为 1.52 和 1.91 ms，开启时为 1.67 和 5.10 ms。
+  轮次间波动较大，尚无法确定 Bloom 的独立 GPU 用时。
 
 ## 共享光图默认策略与桌面二次弹射（2026-11-28）
 
@@ -74,6 +155,16 @@
 - 完整 Web 导出在 RTX 4080 / ANGLE D3D11 上以高档载入 40×28 地图，种子 `20260101`。
   两日自动验收通过，随后收到首张 `web_lighting_ready`（512×256、`ptt=true`、
   `horizon=true`）。启动日志另有 FMOD Web 动态库缺失提示。
+
+## 宏观漫反射共享光照场迁移（2026-11-29）
+
+- `WorldLightingField` 的 composite shader 已增加统一宏观漫反射合成入口。启用后，PTT-GI
+  反弹、天空可见度、bent normal、动态直射遮挡和月光在共享场内合成为 RGB，A 继续保存
+  动态直射可见度，供迁移期间的局部效果和诊断使用。
+- 资源地被、植被、资源物体、建筑和地形 BRDF 已迁移到共享 RGB 宏观光照，细节法线和材质自阴影
+  继续留在各自 Shader。`macro_irradiance_enabled` 已默认开启，关闭开关仍可用于逐片元对照。
+- 旧逐片元 horizon 宏观光照路径保留为回退和诊断路径。正式路径不再由这些消费者重复解析
+  `sky_visibility`、`bent_normal` 或各方向 horizon。
 
 ## 阶层动员与叛乱节奏（2026-11-29）
 
@@ -4456,3 +4547,9 @@ STORM/MONSOON 补过 `meaningful_precip`、补 `wx->temp_anomaly` 与独立的 `
 - 迷雾层提高已探索未可见区域的薄纱不透明度至 0.64，并改用更深的冷灰蓝色，使远景地形与当前可见区域的区别更清楚；未探索区域的完全遮挡规则保持不变。
 - 玩家家族开拓的报价、路线和生效日复核改用 `explored_arr` 作为知识边界。已探索但当前视野外的格子可以作为目的地，未探索格仍不可达。该边界只改变玩家开拓输入，AI 的当前视野规划保持原有路径。
 - 本次已完成源码与文档同步；Windows x86_64 `template_debug` 与 `template_release` 增量构建均通过，未运行 Godot 图形回归。
+
+## 2026-11-29 地表覆盖噪声、地形融合与动物痕迹光照
+
+- 植物群落和动物踩踏/泥地/牧道使用独立世界空间噪声控制斑块，分别配置噪声尺度与高度混合强度。修正旧的 strength 二次 `smoothstep` 映射令默认噪声只剩约 5% 权重、动物痕迹再乘 0.12 的问题。高度差阈值从 0.006–0.045 收紧为 0.003–0.028，地形起伏直接参与覆盖 alpha 羽化。
+- 痕迹颜色改用地形法线、共享 world-light 场、地形 horizon/天空可见度和云影，不再用植物冠层法线、叶片 AO、透光和自阴影。植物群落保持冠层着色。未增加 sampler。
+- 验证：`resource_ground_cover_test.gd` 27 项通过，包含痕迹使用独立地形光照和噪声/高度 profile 接线；`terrain_gi_test.gd` 通过，覆盖地表 shader 质量变体编译；`git diff --check` 通过。截图后的 GPU 实际画面尚未复验。

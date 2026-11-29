@@ -11,27 +11,27 @@ uniform vec2 world_size = vec2(1.0);
 uniform float wrap_origin_x = 0.0;
 uniform float wrap_period_x = 0.0;
 uniform float world_time = 0.0;
-uniform float cloud_shadow_coverage_gain = 1.35;
-uniform float cloud_shadow_motion_speed = 0.075;
+uniform float cloud_shadow_coverage_gain : hint_range(0.25, 3.0, 0.01) = 1.0;
+uniform float cloud_shadow_motion_speed : hint_range(0.0, 0.2, 0.001) = 0.15;
 // UV 平流增益。motion_speed 保留为世界尺度调参，单独的增益避免
 // 小地图/大地图在归一化 UV 后看起来像完全不动。
-uniform float cloud_shadow_uv_scroll_gain = 8.0;
-uniform float cloud_shadow_shape_contrast = 1.0;
-uniform float cloud_shadow_noise_warp = 0.28;
-uniform float cloud_shadow_dynamic_detail_gain = 0.32;
-uniform float cloud_shadow_dynamic_warp_gain = 0.80;
-uniform float cloud_shadow_edge_softness = 0.82;
-uniform float cloud_shadow_wind_influence = 0.22;
-uniform float cloud_shadow_mask_bias = 0.0;
+uniform float cloud_shadow_uv_scroll_gain : hint_range(0.0, 32.0, 0.1) = 8.0;
+uniform float cloud_shadow_shape_contrast : hint_range(0.0, 1.0, 0.01) = 1.0;
+uniform float cloud_shadow_noise_warp : hint_range(0.0, 1.0, 0.01) = 0.36;
+uniform float cloud_shadow_dynamic_detail_gain : hint_range(0.0, 1.0, 0.01) = 0.32;
+uniform float cloud_shadow_dynamic_warp_gain : hint_range(0.0, 2.0, 0.01) = 0.8;
+uniform float cloud_shadow_edge_softness : hint_range(0.0, 2.0, 0.01) = 1.1;
+uniform float cloud_shadow_wind_influence : hint_range(0.0, 1.0, 0.01) = 0.22;
+uniform float cloud_shadow_mask_bias : hint_range(0.0, 0.8, 0.01) = 0.1;
 // [cloud-tiling 2026-11-18] 每个世界 wrap 周期里铺几遍噪声纹理，取整生效：
 // tile_period = world_wrap / repeat。只有整数除，fold 两侧才会采到同一 texel
 // （非整数除会在接缝处错半格 → 一条竖向的错位缝）。
 // 1 = 一个周期铺满（云团直径 3~5 格）；2 = 云团减半、数量翻倍。
 // 这个值以前是 cloud_shadow_cell_scale，但那个 uniform 在 2026-11-07 重写形状
 // 采样时被漏掉、从未被读取过 —— 所以"调 tiling 没反应"是必然的。
-uniform float cloud_shadow_tile_repeat = 1.0;
+uniform float cloud_shadow_tile_repeat : hint_range(1.0, 8.0, 1.0) = 1.0;
 // 云体内部的厚薄调制幅度：0 = 云心是一个常数值（一块铁板），1 = 最强。
-uniform float cloud_shadow_interior_detail = 0.45;
+uniform float cloud_shadow_interior_detail : hint_range(0.0, 1.0, 0.01) = 0.45;
 // 云形各段的采样 LOD 由"世界 texel 尺寸"解析算出，不能用 texture() 的隐式导数：
 // 本 shader 的 UV 是折叠过的，fold 处 d(base_uv)/dpixel 会爆到一整个周期，
 // 隐式 LOD 于是在那一两列取到最粗 mip —— 那就是东西接缝的真正来源。
@@ -39,9 +39,9 @@ uniform float cloud_shadow_interior_detail = 0.45;
 uniform float cloud_noise_texel_world = 5.95;
 // 云形采样的目标世界 texel（越大越柔）。实际 footprint 取它和场像素世界尺寸
 // 的较大者，所以低分辨率场（LOW/MID/移动端）也不会走样。
-uniform float cloud_shadow_detail_texel_world = 8.0;
-uniform float cloud_shadow_world_scale = 0.0045;
-uniform float cloud_shadow_erosion = 0.55;
+uniform float cloud_shadow_detail_texel_world : hint_range(1.0, 64.0, 0.5) = 8.0;
+uniform float cloud_shadow_world_scale : hint_range(0.001, 0.1, 0.001) = 0.1;
+uniform float cloud_shadow_erosion : hint_range(0.0, 1.0, 0.01) = 0.4;
 // 天气 LUT 的连续量空间混合参数保留为材质 ABI；实际权重现在由世界空间
 // 六边形中心距离计算，不再把整格邻居平均值铺满当前 cell。
 uniform float cloud_shadow_hex_world_diameter = 44.0;
@@ -250,8 +250,9 @@ float cloud_flow_shape(vec2 base_uv, vec2 drift, vec2 local_wind,
 	float local_wind_len = length(local_wind);
 	vec2 local_wind_axis = local_wind_len > 0.001
 		? local_wind / local_wind_len : vec2(1.0, 0.0);
-	float local_wind_factor = clamp(local_wind_len * 0.45, 0.0, 1.0);
-	vec2 wind_flow_warp = local_wind_axis * local_wind_factor
+	// 风速只控制平流位移 adv。云形的侧向扭曲只读取单位风向，
+	// 避免速度变化同时改变采样坐标和云体轮廓，造成云影抽动。
+	vec2 wind_flow_warp = local_wind_axis
 		* cloud_shadow_wind_influence * 0.018;
 	float lod_base = cloud_band_lod(footprint_world, 1.0);
 	// 底图和动态噪声使用同一套 world-space UV，但速度略慢，形成宏观云团

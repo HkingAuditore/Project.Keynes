@@ -63,6 +63,7 @@ class Context:
 	var patch_noise_strength: float
 	var density_scale: float
 	var shoal_density: float
+	var river_clear_threshold: float
 	var allowed: PackedByteArray
 	var cores: PackedByteArray
 	var rows: Dictionary
@@ -101,6 +102,8 @@ class Context:
 		patch_noise_strength = float(profile.patch_noise_strength)
 		density_scale = float(profile.density_scale)
 		shoal_density = float(profile.shoal_density)
+		river_clear_threshold = float(MaterialSyncHub.get_param(
+			&"resource_impostor", &"river_clear_threshold", profile.river_clear_threshold))
 		priorities = inputs.priorities
 		size_scales = inputs.unit_scales
 		# Packed arrays remain shared and read-only in the empty-override case.
@@ -482,7 +485,7 @@ static func _candidate_allowed(context: Context, point: Vector2, family: int, so
 		water = owner_index >= 0 and owner_index < context.map.is_water_arr.size() and context.map.is_water_arr[owner_index] != 0
 	if family == 3:
 		return water or flow > 0.78
-	return not water and flow < float(context.profile.river_clear_threshold)
+	return not water and flow < context.river_clear_threshold
 
 static func _noise(context: Context, point: Vector2) -> float:
 	var p := point / (context.hex * 5.0)

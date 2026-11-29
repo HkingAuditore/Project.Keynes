@@ -414,6 +414,21 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 - PTT 的 RGB 是带光源颜色的线性间接辐照度。每次地表代表色 LUT 发布把积雪和植被活力
   折算后的颜色更新到 PTT 粗网格。粗网格颜色变化时，照明场安排重算并复用静态传输索引。
   树冠和普通资源道具使用同一次锚点采样的 RGB 与 A。高档贴地分支使用地表位置的采样值。
+- 宏观漫反射迁移后，WorldLightingField 的 composite pass 将 PTT-GI、天空可见度、bent normal
+  和动态地形直射合成为 RGB 宏观入射光照。horizon 中间量只在共享场内部解析，消费者的细节法线
+  只负责材质局部响应。资源地被、植被、资源物体、建筑和地形 BRDF 已接入该 RGB，
+  `macro_irradiance_enabled` 默认开启。光图未绑定时，各材质沿用逐片元回退。
+- 运行时从 Godot 的 Remote 场景树选择 `MapViewport/WorldRoot/HexRenderer`。在
+  `Terrain GI` 下可调反弹、AO 强度和下限、bent normal、法线修正下限，以及天光、太阳和月光增益。
+  `Terrain Horizon Shadow` 控制直射遮蔽强度和软边。共享场按现有的 12 Hz 上限刷新。
+  AO 平滑只影响打包 Horizon 回退，预烘天空图沿用烘焙滤波。共享图是 RGBA8，过高的合成增益会裁切高亮。
+- `Terrain GI` 的 `gi_bounce_strength` 控制 PTT-GI 总增益（0–8，默认 0.18），
+  `ptt_bounce_saturation` 调节反弹色彩（0–3，默认 1），`ptt_second_bounce_gain` 只调二次反弹
+  （0–4，默认 1，仅运行二次 gather 的档位生效）。合成前对反弹光调色，天光、太阳和月光使用各自增益。
+  逐片元 Horizon 反弹的增益上限仍为 0.5。
+- 天光、太阳、月光增益以及二次反弹增益、反弹饱和度的唯一材质入口是
+  `world_lighting_composite_material.tres`，Material Studio 直接修改这五个参数。HexRenderer
+  的同名属性只作为兼容转发，材质刷新时不会用旧 Profile 值覆盖它们。
 - PC 高档在 Forward+/Mobile 桌面渲染器上执行两次 GI gather，第二次从第一阶段的辐亮度
   纹理取样并用源地表代表色反射后与第一阶段结果累加。桌面低、中档、Web、Compatibility
   和原生移动中高档使用一次 gather。第二次 gather 复用 PTT 粗网格与传输索引。
@@ -444,20 +459,46 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
   云影场在天气发布边界上传风 LUT，经 `wind_lut_changed` 共享给天气云；新旧风只在
   显示端按 `weather_lerp` 过渡，不新增仿真状态。机制与验证见
   [云影的世界空间连续性](../cpp-dots-runtime/vision-fog-and-borders.md#云影的世界空间连续性)。
+- 云影参数的单一编辑入口为 `cloud_shadow_field_material.tres`（云形、覆盖与运动）
+  和 `cloud_shadow_composite_material.tres`（遮挡强度及光照比例）。运行材质重建时从这两份资源按 uniform 名同步，
+  渲染器不再接受另一组同名调参字段。两条光照路径共用合成资源中的强度值；档位只选择 shader 变体和场分辨率。
+- 云影参数面板按 Shader 声明的类型与范围编辑。环绕平铺次数限定整数，调参后同步更新采样纹素尺度；
+  Reset 恢复打开材质时的资源值，Save 后更新基准值。环境光和水面比例只影响直射光路径，整屏合成路径只使用强度。
+- 地形、水面、树冠材质中重复的云影消费者字段隐藏于参数面板。它们由上述两份资源集中同步，
+  纹理、绑定状态、天气 LUT、时间和环绕参数由运行时拥有。
+- 云影场材质参数变化即时标脏并刷新场。天气 LUT 延迟发布后会发出 `weather_source_changed`，重新绑定地形、
+  水面和植被；实际 Shader 变体未编译 `PK_CLOUD_SHADOW_DIRECT` 时退回合成 pass。
+- 森林树冠的 `contact_ao_strength` 由 `forest_canopy_material.tres` 持有。树冠层只在日照、
+  积雪和共享光照输入真正变化时重推动态 uniform，静态材质参数归 Material Studio。
+- 普通植被散点的 `ground_ao_strength`、`ground_ao_radius`、`floor_shadow_strength` 和
+  `contact_ao_strength` 由 `vegetation_ao_material.tres` 持有，植被 Profile 不再覆盖这些材质值。
+  该资源使用 `vegetation_ao_authoring.gdshader` 作为面板参数声明，运行时仍由
+  `vegetation_impostor` 批次 Shader 消费同名 uniform。
+- 森林冠层投影阴影也读取同一份 `dyn_lut.a` 活力值，按 `smoothstep(0.12, 0.72, vitality)`
+  衰减投影密度，枯树不会继续按静态满覆盖量投下完整黑影。
+- 天气云的全局显示参数归 `CloudMaterialProfile` Resource，默认资源为
+  `data/visual/cloud_material_default.tres`，由 `HexRenderer.cloud_material_profile`
+  转发给运行时创建的 WeatherLayer，在 Inspector 直接编辑。它提供云层不透明度、天气形态扭曲频率/幅度、日夜染色开关和
+  日照曝光倍率。材质重建时会重新推送这些参数，运行时 `WeatherProfile` 仍负责各天气的
+  颜色、降水粒子和地面云影差异；不把模拟云量或天气强度写入该资源。
 
 - 永昼视觉日照统一使用 `earth_daylight.gdshaderinc::compute_eternal_visual_sun_dir`，高度以当地当日正午为基线，日内时角在 ±70° 浮动并保留 10° 下限；默认一个游戏年完成两个 Shader 日，按实际游戏日历进度映射。水面 specials 和各实例层不能另算全局光向。修改时运行 `tests/ui/dynamic_eternal_day_direction_test.gd`（`-- --render-noon` 验证实际 shader）及地被光照测试，GM 覆盖仍优先。
   Shader 日/游戏年的比例在 HexRenderer 的 `shader_days_per_game_year` 调整，默认2，允许0和小数；renderer 经窄 Callable 配置 WorldClock，默认相位按累计年进度映射，跨年不重置小数比例。
   永昼最大时角和最低高度在 HexRenderer 的“永昼太阳”分组通过 `eternal_max_hour_angle_deg` / `eternal_min_elevation_deg` 调整（默认 70°/10°）；setter 统一换算弧度并推送各材质，初始化/重建时重放，不随日相位重复推送。
 
-- 谷雾随后台天气提交发布密度、归一化雾顶与地形版本，地形邻域参考在开局和冷重建时计算。
-  渲染层用天气的插值端点配对格点风和雾，跳代时将前后端点对齐到最新帧。高档天气覆盖层
-  用地面共享高度采样裁出雾厚，在同一绘制内把雾合成到主云和卷云下方。视野打开时，
-  `cell_table` aux 的 B 通道存逐格实际可见性，各插值格按该通道过滤。
+- 谷雾随后台天气提交发布逐格 RGBA 原始物理量（相对湿度、局部谷底高度、凹陷度/水域标记 `-1`、
+  地表风速）、`has_land` 摘要与地形版本，地形邻域参考在开局和冷重建时计算。
+  渲染层用天气的插值端点配对格点风和雾，跳代时将前后端点对齐到最新帧；并在不增加采样器或
+  渲染目标的前提下，按相同地面高度与凹陷度/湿度数据在谷雾下方叠加内陆大气纵深层，最终在
+  同一绘制内把内陆大气与谷雾合成到主云和卷云下方。视野打开时，`cell_table` aux 的 B 通道
+  存逐格实际可见性，各插值格按该通道过滤。
   桌面可用 `project_keynes/rendering/weather/valley_fog_enabled` 或 `WeatherLayer.valley_fog_enabled`
   切换旧低雾与谷雾。低、中和 Web 变体编译掉谷雾，移动设备需显式启用待验证的高档变体。
   编辑器运行游戏后，在 Remote 场景树选择 WeatherLayer，展开 Valley Fog 即可实时调整
-  消光、透明度、雾顶偏移、噪声、风动与侧光，也可查看高度、厚度和透明度诊断视图。
-  这些参数随当前节点保留，切换画质重建材质后会重新应用。
+  `Range & Thresholds`（湿度起止/曲线、风速静风/吹散/下限、凹陷权重、保底潜势、平地/谷地厚度、
+  海拔带、海陆边缘羽化起止）、`Shading & Motion`（消光、透明度、雾顶偏移、噪声、风动、侧光与 6 项诊断视图）以及
+  `Inland Atmosphere`（内陆大气透明度、强度、高度起止/衰减、盆地增益、湿度调制、日照散射、
+  远景保留与色调）。动态活跃门控随参数调整即时生效，参数随当前节点保留并在画质重建材质后重放。
 
 ## 电脑和手机画质设置
 
@@ -481,6 +522,15 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
   在尺寸与字节相同时复用当前风纹理。单独预览可以直接从地图编码。
   `tests/world/weather_table_layout_test.gd` 检查首读、换图和字节，
   `tests/ui/cell_lut_incremental_test.gd` 检查同帧合批。
+
+- `MapViewport` 在主画布 z=4 使用 Bloom 材质读取屏幕。Bloom 是该视口第一个读取屏幕的绘制项，
+  Godot 在此处复制画面并生成 mipmap。PC 中档、原生移动高档和 Web 高档用四个偏移采样，
+  PC 高档再加入四个更远的采样。光晕为零的像素按原色输出，遮挡地图时暂停目标更新。
+  国界、城镇名牌和格子选框从 z=5 起绘制。z=12 的战争迷雾继续遮盖地形光晕和更低的标注。
+  `map_post_process_test.gd` 验证档位、同帧光晕、标注排除、迷雾遮挡、相机及尺寸变化，
+  以及关闭效果后的逐像素一致性。
+  `player_game.tscn` 的 `MapViewport` 检查器在 `Bloom` 分组提供强度、起始阈值、完全触发
+  阈值和范围倍率。运行中可在 Remote 场景树调整，参数变化在下一次地图出图时应用。
 - `tests/game/player_scene_handoff_probe.gd` 通过 `GameFlow` 进入正式场景。场景切换失败和
   会话配置失败由 `player_start_failed` 报告，世界生成失败读宿主已记录的原因。探针将
   开局失败写入记录并以失败退出。性能对照要求起止结算日都有逐帧样本。真实窗口测量在
@@ -1300,3 +1350,13 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 - 删除前逐项核对 BuildingProfile 的同链前驱、GoodProfile 的生产许可、科技 expected/content/support bindings 和应用交汇、Modifier 家族目标、发展成就主体、Trigger selector 及开局规划。前驱应接回原有较早阶段，不可产生自环、跨链或同阶前驱。删除最后一个生产者时同步撤掉该科技对商品的生产许可；不伪造另一个建筑的直接解锁。
 - `data/technology/technology_network.json` 仍是科技唯一作者源；按当前存活资源同步受影响绑定，经 `tools/technology_tree/normalize_network.gd` 重建摘要。同步稳定 ID/内容清单并运行 `tools/prebake_loading_catalogs.gd`，不只删除 `.tres` 或修改 UI。目录身份变化沿用严格存档哈希拒绝，不静默套用新目录。
 - 每次增加或恢复建筑须通过 `tests/building/building_distinction_test.gd`（同代科研、配方/产品组合/岗位/地理去重、已删 ID、发展成就主体、保留科技效果），以及受影响的作物链、开局、建筑运行、每日确定性和目录加载回归。旧生成脚本不得绕过精简记录把已删类型重新加入目录。
+
+### 地形、水面与天气材质参数归属（2026-11-30）
+
+材质参数按三个来源盘点。world_map_material.tres 是地形艺术参数的唯一可保存来源，world_water_material.tres 是水面艺术参数的唯一可保存来源，weather_overlay_material.tres 是天气云、谷雾与内陆大气的唯一可编辑来源。CloudMaterialProfile 只保留旧存档字段兼容。MaterialCatalog.TERRAIN_PARAMETERS 和 WATER_PARAMETERS 是逐项白名单，运行时材质只从对应资源复制同名且类型一致的值。组合地形程序和独立水面程序可读取各自白名单的交集，紧凑 Web 水面只声明其 shader 实际消费的子集。
+
+运行时输入不再作为材质资产的第二份参数。时间、天气场、天气 LUT、纹理绑定、环绕、水面动态开关和画质档位由渲染器发布，云量、降水和地面云影差异由 WeatherProfile 与云影场发布。重复消费者字段在 Material Studio 中隐藏，调参入口通过 MaterialSyncHub 校验归属、Shader 类型和有限数值后同步到所有运行材质。保存也经过同一入口，过滤 Shader 自动生成的非白名单 null 槽，避免无效入口重新出现在资源中。
+
+全量材质目录还包含天空、迷雾、树冠、树影、植被 AO、资源、建筑、贸易和后处理。只有有艺术参数的资源显示在 Material Studio 树中。纯运行时的 GI 直射、GI Gather 和数据覆盖资源保留注册 ID 供渲染层绑定，但不再作为可调入口。可运行 `tools/ci/check_material_catalog.py` 检查每个目录资源、Shader 路径、运行时注册和 materials 目录收录状态。
+
+资源地被和资源物体的 Profile 保留启用开关、生成预算、资源分布/尺寸和生命周期设置。旧的 Shader 参数属性以隐藏存储形式保留，兼容已有 profile 资源，但不再作为调参入口。Material Studio 中的地表植物覆盖与动物痕迹参数从 `resource_ground_cover_material.tres` 读取，资源节点与动物参数从 `resource_impostor_material.tres` 读取，Profile 刷新不会覆盖材质源。画质档位仍只调整采样次数和运行路径。

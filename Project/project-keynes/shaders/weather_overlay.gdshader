@@ -84,6 +84,11 @@ uniform vec2 world_size = vec2(1.0);
 uniform float wrap_origin_x = 0.0;
 uniform float wrap_period_x = 0.0;
 
+#ifdef PK_WEATHER_VALLEY_FOG
+#define PK_WORLD_LIGHTING_FIELD
+#include "res://shaders/include/world_lighting_field.gdshaderinc"
+#endif
+
 #ifndef PK_CELL_FIELD
 #define VT_USE_MAP_INDEX
 #define VT_USE_EDGE_NEIGHBOR
@@ -188,6 +193,9 @@ uniform float tod_debug_sun_height_scale : hint_range(0.2, 1.5) = 1.0;
 uniform vec3 tod_sun_dir = vec3(0.4, -0.7, 0.6);
 uniform float tod_exposure : hint_range(0.2, 2.5) = 1.0;
 uniform bool cloud_tod_tint_enabled = true;
+// Authoring-only scale read by WeatherLayer when it combines the dynamic TOD
+// exposure with the weather overlay material source.
+uniform float cloud_tod_exposure_scale : hint_range(0.2, 2.5, 0.01) = 1.0;
 
 // [cylindrical-earth-daylight] 逐像素经纬度晨昏线唯一真源（与地形 brdf / 水面 / 植被同 include）。
 // earth_daylight 要求 caller 在 include 前声明下列同名 uniform（默认值同 uniforms.gdshaderinc，
@@ -571,6 +579,28 @@ CloudLayerSample sample_cumulus_layer(vec2 wp, vec2 axis, float coverage) {
 	return make_cloud_layer(density, edge, coverage, 0.55);
 }
 
+#ifdef PK_WEATHER_VALLEY_FOG
+struct WxValleyFogSample {
+	float density;
+	float fog_top;
+	float humidity;
+	float depression;
+	float land_weight;
+	float edge_mask;
+};
+
+WxValleyFogSample wx_empty_valley_fog() {
+	WxValleyFogSample sample;
+	sample.density = 0.0;
+	sample.fog_top = 0.0;
+	sample.humidity = 0.0;
+	sample.depression = 0.0;
+	sample.land_weight = 0.0;
+	sample.edge_mask = 0.0;
+	return sample;
+}
+#endif
+
 // ── 逐格天气场采样结果（结构沿用旧名 FrontField，现由 weather_lut / weather_table 填充）──
 struct FrontField {
 	vec3 color;
@@ -583,7 +613,7 @@ struct FrontField {
 	int type;
 	vec2 axis;
 #ifdef PK_WEATHER_VALLEY_FOG
-	vec2 valley_fog;
+	WxValleyFogSample valley_fog;
 	vec2 valley_fog_wind;
 #else
 	// [cell-field-overlays 2026-11-18 / O2] 低雾用的「山地权重」。旧路径在 fragment 里现算
@@ -606,7 +636,7 @@ FrontField empty_field() {
 	f.type = WT_CLEAR;
 	f.axis = vec2(1.0, 0.0);
 #ifdef PK_WEATHER_VALLEY_FOG
-	f.valley_fog = vec2(0.0);
+	f.valley_fog = wx_empty_valley_fog();
 	f.valley_fog_wind = vec2(0.0);
 #else
 	f.mountain_w = 0.0;
@@ -745,6 +775,13 @@ PkHexGrid wx_field_grid() {
 }
 #endif
 
+#if defined(PK_CELL_FIELD) || defined(PK_WEATHER_VALLEY_FOG)
+vec2 wx_clamp_length(vec2 v, float max_len) {
+	float l = length(v);
+	return v * min(1.0, max_len / max(l, 1e-5));
+}
+#endif
+
 #ifdef PK_WEATHER_VALLEY_FOG
 #include "res://shaders/include/height.gdshaderinc"
 #include "res://shaders/include/valley_fog.gdshaderinc"
@@ -813,20 +850,6 @@ float wx_fetch_fog_k(ivec2 c, PkHexGrid g) {
 	vec4 v = texelFetch(cell_table, ivec3(pk_posmod(c.x, g.map_w), row, PK_WX_CELL_LAYER_AUX), 0);
 	float inside = step(0.0, float(c.y)) * step(float(c.y), float(g.map_h - 1));
 	return mix(0.0, v.r, inside);
-}
-
-// [O23] 按**长度**做径向 clamp（GLSL 没有 clamp_length）—— 与
-// fog_of_war.gdshader::fog_clamp_length 逐式相同，是本文件唯一一处"抄迷雾"的数学。
-//
-// 为什么迷雾门控也要 clamp：迷雾侧的扭曲是**按长度限幅**的（方案 §3.6 约束 2：
-// A ≤ (√3/2 − band/2)·s，保证可见格的格心仍是纯主导格）。天气若用同一组 freq/amp
-// 却不限幅，|warp| 超过 A_max 的那些像素上 k 的取样点就会与迷雾错开（amp=0.55 时
-// 双轴合成最坏 0.78·hex_size，而 A_max ≈ 0.57·hex_size ⇒ **大部分像素**都不受限），
-// 于是"云消失的边界"与"薄纱边界"又分家 —— 那正是本任务要消掉的东西。
-// 逐轴 clamp 不行：会把位移方块的角削成斜边，形态看出方向性。
-vec2 wx_clamp_length(vec2 v, float max_len) {
-	float l = length(v);
-	return v * min(1.0, max_len / max(l, 1e-5));
 }
 
 // 低雾的「山地权重」（0..1）。旧路径用 4 点 golden-angle 环 + hash 抖动去平滑 texel 台阶
@@ -1017,7 +1040,10 @@ FrontField sample_field_weather(vec2 world_pos) {
 #ifdef PK_WEATHER_VALLEY_FOG
 	vec3 fog_weights = vec3(0.0);
 	if (valley_fog_active) {
-		best.valley_fog = wx_sample_valley_fog(t, pk_hex_tri(wp, g), g, fog_weights);
+		float valley_fog_amp = max(weather_warp_amp, 0.0) * max(hex_size, 0.0);
+		float valley_fog_amax = PK_HEX_SQRT3 * 0.5 * max(hex_size, 0.0);
+		PkHexTri fog_tri = pk_overlay_fog_tri(wp, g, wx_clamp_length(ws, valley_fog_amax));
+		best.valley_fog = wx_sample_valley_fog(fog_tri, g, ws, valley_fog_amp, fog_weights);
 	}
 #endif
 
@@ -1171,7 +1197,7 @@ void fragment() {
 	int q_weather = effective_weather_quality();
 #ifdef PK_WEATHER_VALLEY_FOG
 	vec4 valley_fog = vec4(0.0);
-	vec3 valley_fog_probe = vec3(0.0);
+	float valley_fog_probe = 0.0;
 	if (valley_fog_active && q_weather >= 2) {
 		// 接缝导数在 uniform 分支内，从未回绕世界坐标取值。
 		vec2 fog_dx = dFdx(v_world);
@@ -1179,10 +1205,12 @@ void fragment() {
 #ifndef PK_CELL_FIELD
 		PkHexGrid fog_grid = wx_field_grid();
 		vec2 fog_warp = pk_soft_warp_tiled(wp, wrap_period_x, weather_warp_freq, weather_warp_amp * hex_size);
-		PkHexTri fog_tri = pk_overlay_tri(wp, fog_grid, fog_warp);
+		float valley_fog_amp = max(weather_warp_amp, 0.0) * max(hex_size, 0.0);
+		float valley_fog_amax = PK_HEX_SQRT3 * 0.5 * max(hex_size, 0.0);
+		PkHexTri fog_tri = pk_overlay_fog_tri(wp, fog_grid, wx_clamp_length(fog_warp, valley_fog_amax));
 		vec3 fog_weights;
-		w.valley_fog = wx_sample_valley_fog(fog_tri, pk_hex_tri(wp, fog_grid), fog_grid, fog_weights);
-		if (w.valley_fog.x > 0.0 && valley_fog_detail > 0) {
+		w.valley_fog = wx_sample_valley_fog(fog_tri, fog_grid, fog_warp, valley_fog_amp, fog_weights);
+		if (w.valley_fog.density > 0.0 && valley_fog_detail > 0) {
 			w.valley_fog_wind = wx_valley_fog_legacy_wind(fog_tri.c0, fog_weights.x)
 					+ wx_valley_fog_legacy_wind(fog_tri.c1, fog_weights.y)
 					+ wx_valley_fog_legacy_wind(fog_tri.c2, fog_weights.z);
@@ -1389,8 +1417,7 @@ void fragment() {
 		output_color = vec4(premultiplied / combined_alpha, combined_alpha);
 	}
 	if (valley_fog_debug != 0) {
-		float value = valley_fog_probe[clamp(valley_fog_debug - 1, 0, 2)];
-		output_color = vec4(vec3(value), 1.0);
+		output_color = vec4(vec3(valley_fog_probe), 1.0);
 	}
 #endif
 	COLOR = output_color;

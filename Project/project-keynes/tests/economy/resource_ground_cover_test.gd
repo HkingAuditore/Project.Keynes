@@ -3,6 +3,7 @@ extends SceneTree
 # ResourceGroundCover: LUT encoding, fog-memory only writes, throttled uploads, art contract.
 const Catalog = preload("res://scripts/rendering/resource_visual_catalog.gd")
 const Layer = preload("res://scripts/rendering/resource_visual_layer.gd")
+const Geometry = preload("res://scripts/rendering/resource_visual_geometry.gd")
 const Intel = preload("res://scripts/rendering/building_visual_intel_cache.gd")
 const LayerTest = preload("res://tests/economy/resource_visual_layer_test.gd")
 var checks := 0
@@ -12,6 +13,29 @@ func _init() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	var cover_shader_source := FileAccess.get_file_as_string(
+		"res://shaders/resource_ground_cover.gdshader")
+	_expect("ground cover shares fog-memory wash with terrain and props",
+		cover_shader_source.contains("include \"res://shaders/include/fog_memory.gdshaderinc\"")
+		and cover_shader_source.contains("pk_fog_memory_wash(out_pm / out_a, fog_k, fog_gray_strength)"))
+	_expect("ground cover suppresses fragments in terrain fog early-out",
+		cover_shader_source.contains("fog_early_out_enabled")
+		and cover_shader_source.contains("fog_k <= fog_early_out_k"))
+	var fog_memory_source := FileAccess.get_file_as_string(
+		"res://shaders/include/fog_memory.gdshaderinc")
+	_expect("fog memory preserves source color through multiplicative tint",
+		fog_memory_source.contains("return col * mix(vec3(1.0), FOG_MEMORY_TINT, amt)"))
+	_expect("animal traces use independent terrain-normal lighting",
+		cover_shader_source.contains("vec3 ground_n = normalize(vec3(terrain_xy, 1.0))")
+		and cover_shader_source.contains("vec3 trace_rgb = t.rgb / max(t.a, 0.0001) * ground_light")
+		and cover_shader_source.contains("sample_world_lighting(map_uv)"))
+	_expect("Material Studio exposes cover and animal-trace controls while hiding unused shader fields",
+		MaterialCatalog.is_authoring_uniform(&"resource_ground_cover", &"cover_opacity", TYPE_FLOAT)
+		and MaterialCatalog.is_authoring_uniform(&"resource_ground_cover", &"trace_noise_strength", TYPE_FLOAT)
+		and not MaterialCatalog.is_authoring_uniform(&"resource_ground_cover", &"clump_strength", TYPE_FLOAT)
+		and not MaterialCatalog.is_authoring_uniform(&"resource_ground_cover", &"cover_slope_fit", TYPE_FLOAT)
+		and not cover_shader_source.contains("uniform float clump_strength")
+		and not cover_shader_source.contains("uniform float cover_slope_fit"))
 	var art := ResourceArtLibrary.shared()
 	_expect("manifest v2 with 16 cover and 9 fauna layers", art.version >= 2 and art.cover_layer_count() == 16
 		and art.cover_albedo != null and art.cover_albedo.get_layers() == 16 and art.cover_normal != null
@@ -38,9 +62,82 @@ func run() -> void:
 	world.lut_dims = Vector2i(map.cell_count(), 1)
 	_expect("layer configures with ground cover", bool(layer.configure(map, world, 22.0, intel).ok))
 	var cover: ResourceGroundCover = layer.ground_cover()
+	var impostor_source := MaterialSyncHub.load_source_material(&"resource_impostor")
+	var original_river_threshold: Variant = impostor_source.get_shader_parameter(&"river_clear_threshold")
+	var geometry_context = Geometry.Context.new(layer, false)
+	_expect("resource geometry reads river clearance from the Material Studio source",
+		is_equal_approx(float(geometry_context.river_clear_threshold), float(original_river_threshold)))
+	MaterialSyncHub.push_param(&"resource_impostor", &"river_clear_threshold", 0.71)
+	geometry_context = Geometry.Context.new(layer, false)
+	_expect("river clearance edits invalidate resource geometry and reach new build slices",
+		is_equal_approx(float(geometry_context.river_clear_threshold), 0.71)
+		and not layer._dirty.is_empty())
+	MaterialSyncHub.push_param(&"resource_impostor", &"river_clear_threshold", original_river_threshold)
 	_expect("cover binds offset grid for high-quality field blending",
 		bool(cover.material().get_shader_parameter("cover_grid_bound"))
 		and cover.material().get_shader_parameter("cover_grid_dims") == Vector2(map.width, map.height))
+	var cover_source := MaterialSyncHub.load_source_material(&"resource_ground_cover")
+	_expect("canonical cover material binds sparse noise and height blending",
+		is_equal_approx(float(cover.material().get_shader_parameter("cover_noise_strength")),
+			float(cover_source.get_shader_parameter("cover_noise_strength")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("cover_noise_scale_hex")),
+			float(cover_source.get_shader_parameter("cover_noise_scale_hex")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("cover_height_blend")),
+			float(cover_source.get_shader_parameter("cover_height_blend")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("trace_noise_strength")),
+			float(cover_source.get_shader_parameter("trace_noise_strength")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("trace_noise_scale_hex")),
+			float(cover_source.get_shader_parameter("trace_noise_scale_hex")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("trace_height_blend")),
+			float(cover_source.get_shader_parameter("trace_height_blend")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("trace_opacity")),
+			float(cover_source.get_shader_parameter("trace_opacity")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("cover_opacity")),
+			float(cover_source.get_shader_parameter("cover_opacity")))
+		and is_equal_approx(float(cover.material().get_shader_parameter("far_opacity")),
+			float(cover_source.get_shader_parameter("far_opacity"))))
+	var exposed_cover_controls: Array[String] = [
+		"plant_alpha_low", "plant_alpha_high", "plant_clump_low", "plant_clump_high",
+		"cover_noise_threshold", "cover_noise_feather", "cover_noise_power",
+		"cover_height_probe_hex", "cover_height_relief_low", "cover_height_relief_high",
+		"trace_noise_threshold", "trace_noise_feather", "trace_noise_power",
+		"trace_alpha_low", "trace_alpha_high", "trace_clump_low", "trace_clump_high",
+		"trace_light_gain", "cover_saturation", "cover_gain", "cover_grade",
+		"light_gain", "light_neutralize", "cover_sky_gain", "cover_sun_gain",
+	]
+	for uniform_name in exposed_cover_controls:
+		var shader_value: Variant = cover.material().get_shader_parameter(StringName(uniform_name))
+		var authored_value: Variant = cover_source.get_shader_parameter(StringName(uniform_name))
+		var matches: bool = shader_value == authored_value
+		if typeof(authored_value) == TYPE_FLOAT:
+			matches = is_equal_approx(float(shader_value), float(authored_value))
+		_expect("Material Studio source binds %s" % uniform_name, matches)
+	var panel_script: Script = load("res://addons/keynes_material_studio/material_studio_panel.gd") as Script
+	_expect("Material Studio has the localized ground-cover entry",
+		String(MaterialCatalog.find_entry(&"resource_ground_cover").get("label", ""))
+			== "地表覆盖与动物痕迹")
+	if panel_script != null:
+		var panel = panel_script.new()
+		root.add_child(panel)
+		await process_frame
+		panel.call("_select_material", &"resource_ground_cover")
+		panel.get("_param_search").text = "动物足迹"
+		panel.call("_rebuild_param_editor")
+		_expect("Material Studio search finds animal-trace tuning controls",
+			panel.get("_selected_id") == &"resource_ground_cover"
+			and panel.get("_params_vbox").get_child_count() > 0)
+		panel.queue_free()
+		await process_frame
+	var original_cover_noise: Variant = cover_source.get_shader_parameter(&"cover_noise_strength")
+	MaterialSyncHub.push_param(&"resource_ground_cover", &"cover_noise_strength", 0.13)
+	await process_frame
+	_expect("Material Studio edits update the live cover material",
+		is_equal_approx(float(cover.material().get_shader_parameter("cover_noise_strength")), 0.13))
+	layer.profile.ground_cover_noise_strength = 0.77
+	cover.apply_profile(layer.profile)
+	_expect("profile refresh cannot overwrite the Material Studio cover value",
+		is_equal_approx(float(cover.material().get_shader_parameter("cover_noise_strength")), 0.13))
+	MaterialSyncHub.push_param(&"resource_ground_cover", &"cover_noise_strength", original_cover_noise)
 	_expect("cover sits below props in the same draw subtree", cover != null and layer.get_child(0) == cover and cover.z_index == 0 and not cover.top_level)
 	layer.set_context(false, 11)
 	var wheat := _index(styles, "bio.wheat")

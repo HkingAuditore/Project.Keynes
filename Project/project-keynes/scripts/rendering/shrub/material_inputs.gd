@@ -330,6 +330,7 @@ static func _push_cloud_shadow_uniforms_to(host, material: ShaderMaterial) -> vo
 		material.set_shader_parameter("cloud_shadow_tex", host._cloud_shadow_texture)
 	material.set_shader_parameter("cloud_shadow_field_bound",
 		host._cloud_shadow_direct and host._cloud_shadow_texture != null)
+	material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
 	material.set_shader_parameter("cloud_shadow_wrap_origin_uv", host._cloud_shadow_wrap_origin_uv)
 	material.set_shader_parameter("cloud_shadow_wrap_period_uv", host._cloud_shadow_wrap_period_uv)
 
@@ -363,6 +364,7 @@ static func _ensure_resources(host) -> void:
 		host._material.set_shader_parameter("eternal_max_hour_angle_rad", host._eternal_max_hour_angle_rad)
 		host._material.set_shader_parameter("day_night_enabled", true)
 		host._bind_crown_art(host._material)
+		MaterialSyncHub.register_runtime_material(&"vegetation_ao", host._material)
 		host._mmi.material = host._material
 	if host._shadow_material == null:
 		var shadow_shader = host._compiled_shader(
@@ -521,7 +523,8 @@ static func _apply_profile_uniforms(host) -> void:
 		host._profile_float(&"ambient_floor", 0.22))
 	host._material.set_shader_parameter(
 		"contact_ao_strength",
-		host._profile_float(&"contact_ao_strength", 0.42))
+		clampf(float(MaterialSyncHub.get_param(&"vegetation_ao", &"contact_ao_strength",
+			host._profile_float(&"contact_ao_strength", 0.42))), 0.0, 1.0))
 	host._material.set_shader_parameter(
 		"terrain_valley_ao_strength",
 		host._profile_float(&"terrain_valley_ao_strength", 0.40))

@@ -8,6 +8,7 @@ render_mode blend_disabled, unshaded;
 uniform sampler2D source_radiance_tex : filter_nearest, repeat_disable;
 #ifdef PK_PTT_SECOND_BOUNCE
 uniform sampler2D ptt_albedo_tex : filter_nearest, repeat_disable;
+uniform float ptt_second_bounce_gain = 1.0;
 #endif
 // 4 layers of RGBA8; each layer stores 2 integer (x, y) texel coordinates:
 //   RG = neighbor 2*layer (x, y), BA = neighbor 2*layer+1 (x, y).
@@ -39,6 +40,9 @@ void fragment() {
 		out_indirect = texelFetch(source_radiance_tex, coord, 0).rgb;
 #endif
 		float coupling = texelFetch(ptt_coupling_tex, coord, 0).r;
+#ifdef PK_PTT_SECOND_BOUNCE
+		coupling *= ptt_second_bounce_gain;
+#endif
 		if (coupling > 0.001) {
 			vec3 acc = vec3(0.0);
 			for (int layer = 0; layer < 4; layer++) {

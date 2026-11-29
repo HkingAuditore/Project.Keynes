@@ -3,7 +3,13 @@ extends SubViewport
 ## WorldRoot is rendered here. The single player camera and input stay on the
 ## window. Its CanvasLayer composites the last texture under the native-size UI.
 const DrawnFrame := preload("res://scripts/rendering/map_drawn_frame.gd")
+const MapPostProcess := preload("res://scripts/rendering/map_post_process.gd")
 signal map_view_drawn(day: int)
+
+var bloom_strength := MapPostProcess.DEFAULT_STRENGTH
+var bloom_threshold := MapPostProcess.DEFAULT_THRESHOLDS.x
+var bloom_full_threshold := MapPostProcess.DEFAULT_THRESHOLDS.y
+var bloom_radius_scale := MapPostProcess.DEFAULT_RADIUS_SCALE
 
 var draw_enabled := true
 var draw_count := 0
@@ -13,6 +19,8 @@ var _output: TextureRect
 var _map: MapData
 var _camera: MapCamera
 var _drawing := false
+var _bloom := MapPostProcess.new()
+var _bloom_quality := 0
 @onready var _world_root = $WorldRoot
 
 
@@ -34,6 +42,12 @@ func configure(output: TextureRect, camera: MapCamera) -> void:
 	output.hide()
 	if _source != null:
 		output.texture = get_texture()
+
+
+func set_bloom_quality(quality: int, mobile: bool, web: bool) -> void:
+	_bloom_quality = MapPostProcess.quality_for(quality, mobile, web)
+	if _bloom_quality == 0:
+		_bloom.stop()
 
 
 func bind_map(map: MapData, initial_day: int) -> void:
@@ -83,6 +97,7 @@ func reset() -> void:
 	_frame = DrawnFrame.new()
 	_drawing = false
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_bloom.stop()
 	if is_instance_valid(_output):
 		_output.hide()
 
@@ -96,9 +111,11 @@ func _prepare_draw() -> void:
 	_world_root.visible = uncovered and draw_enabled
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if _map == null or not _world_root.visible or not DisplayServer.window_can_draw(get_window().get_window_id()):
+		_bloom.stop()
 		return
 	var view_size := _source.get_visible_rect().size
 	if view_size.x <= 0 or view_size.y <= 0:
+		_bloom.stop()
 		return
 	_sync_view_geometry(view_size)
 	msaa_2d = _source.msaa_2d
@@ -106,6 +123,11 @@ func _prepare_draw() -> void:
 	canvas_item_default_texture_filter = _source.canvas_item_default_texture_filter
 	canvas_item_default_texture_repeat = _source.canvas_item_default_texture_repeat
 	render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _bloom_quality > 0 and bloom_strength > 0.0 and not use_hdr_2d:
+		_bloom.set_parameters(bloom_strength, Vector2(bloom_threshold, bloom_full_threshold), bloom_radius_scale)
+		_bloom.prepare(self, _bloom_quality)
+	else:
+		_bloom.stop()
 	# The root samples this update in the same render pass, including on the first frame.
 	_output.show()
 	_frame.submit(canvas_transform, view_size)

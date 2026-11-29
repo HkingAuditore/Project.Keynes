@@ -1,14 +1,22 @@
 extends RefCounted
 
-## Two weather endpoints in dense offset order. This publication owns no GPU resources.
+## Two weather endpoints in dense offset order (RGBA: humidity, valley floor,
+## depression or -1 for water, wind speed). This publication owns no GPU resources.
+const MAX_HUMIDITY := 8.0
+const MAX_WIND := 32.0
+
 var generation := 0
 var previous_generation := 0
 var terrain_generation := 0
 var stamp := 0
 var current := PackedFloat32Array()
 var previous := PackedFloat32Array()
-var has_density := false
-var previous_has_density := false
+var has_land := false
+var previous_has_land := false
+var max_humidity := 0.0
+var previous_max_humidity := 0.0
+var min_wind := 0.0
+var previous_min_wind := 0.0
 var _map_id := 0
 var _dimensions := Vector2i.ZERO
 
@@ -26,33 +34,53 @@ func publish(payload: Variant, map_id: int, dimensions: Vector2i, next_stamp: in
 		return false
 	var serial: Variant = payload.get("generation")
 	var terrain: Variant = payload.get("terrain_generation")
-	var values: Variant = payload.get("rg")
-	var density_summary: Variant = payload.get("has_density")
+	var values: Variant = payload.get("rgba")
+	var land_summary: Variant = payload.get("has_land")
 	if not serial is int or serial <= 0 or serial < generation or not terrain is int or terrain <= 0 \
 			or terrain < terrain_generation or not values is PackedFloat32Array \
-			or values.size() != dimensions.x * dimensions.y * 2 or not density_summary is bool:
+			or values.size() != dimensions.x * dimensions.y * 4 or not land_summary is bool:
 		return false
 	if serial == generation:
-		return stamp > 0 and terrain == terrain_generation and density_summary == has_density and values == current
+		return stamp > 0 and terrain == terrain_generation and land_summary == has_land and values == current
 	if next_stamp == stamp:
 		return false
-	var positive := false
-	for index in range(0, values.size(), 2):
-		var density: float = values[index]
-		var top: float = values[index + 1]
-		if not is_finite(density) or not is_finite(top) or density < 0.0 or density > 1.0 \
-				or top < 0.0 or top > 1.0:
+	var found_land := false
+	var peak_humidity := 0.0
+	var lowest_wind := MAX_WIND
+	for index in range(0, values.size(), 4):
+		var humidity: float = values[index]
+		var floor_height: float = values[index + 1]
+		var depression: float = values[index + 2]
+		var wind: float = values[index + 3]
+		if not is_finite(humidity) or not is_finite(floor_height) \
+				or not is_finite(depression) or not is_finite(wind) \
+				or floor_height < 0.0 or floor_height > 1.0:
 			return false
-		positive = positive or density > 0.0
-	if positive != density_summary:
+		if depression < 0.0:
+			if depression != -1.0 or humidity != 0.0 or wind != 0.0:
+				return false
+		else:
+			if depression > 1.0 or humidity < 0.0 or humidity > MAX_HUMIDITY \
+					or wind < 0.0 or wind > MAX_WIND:
+				return false
+			found_land = true
+			peak_humidity = maxf(peak_humidity, humidity)
+			lowest_wind = minf(lowest_wind, wind)
+	if found_land != land_summary:
 		return false
+	if not found_land:
+		lowest_wind = 0.0
 	var continues: bool = not reset_previous and not current.is_empty() and serial == generation + 1 \
 			and terrain == terrain_generation
 	previous = current if continues else values
-	previous_has_density = has_density if continues else positive
+	previous_has_land = has_land if continues else found_land
+	previous_max_humidity = max_humidity if continues else peak_humidity
+	previous_min_wind = min_wind if continues else lowest_wind
 	previous_generation = generation if continues else serial
 	current = values
-	has_density = positive
+	has_land = found_land
+	max_humidity = peak_humidity
+	min_wind = lowest_wind
 	generation = serial
 	terrain_generation = terrain
 	stamp = next_stamp
@@ -69,8 +97,12 @@ func invalidate(next_stamp: int) -> void:
 	previous_generation = 0
 	current = PackedFloat32Array()
 	previous = PackedFloat32Array()
-	has_density = false
-	previous_has_density = false
+	has_land = false
+	previous_has_land = false
+	max_humidity = 0.0
+	previous_max_humidity = 0.0
+	min_wind = 0.0
+	previous_min_wind = 0.0
 
 
 func belongs_to(map: MapData) -> bool:

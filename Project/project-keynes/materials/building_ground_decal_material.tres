@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/building_ground_decal.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/cell_count = 1.0
+shader_parameter/terrain_normal_influence = 0.65

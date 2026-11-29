@@ -36,6 +36,77 @@ struct LandModInputs {
 	vec2 wp;
 };
 
+// ─── LAND 1.0：Slope-aware Texture Mapping（陡坡岩石暴露 / 层理 / 法线与粗糙度增强）─
+// 不移动像素世界坐标，利用烘焙宏观法线（macro_normal）与沟谷（crease）在陡坡上
+// 混入岩石材质（复用 terrain_material_tex layer 2，零新增 sampler）并强化岩层明暗与
+// 法线凹凸；平缓地形（slope_rock_w <= 0.001）或低画质完全跳过纹理采样。
+void apply_slope_aware_texture_mapping(
+		inout vec3 col,
+		inout vec2 mat_normal_xy,
+		inout float roughness,
+		inout float mixed_micro_strength,
+		int biome,
+		float elev,
+		vec2 wp,
+		vec3 macro_normal,
+		float crease) {
+	if (!slope_mapping_enabled || slope_rock_strength <= 0.001) {
+		return;
+	}
+	float slope_mag = clamp(length(macro_normal.xy), 0.0, 1.0);
+	float slope_end = max(slope_rock_end, slope_rock_start + 0.01);
+	float slope_rock_w = smoothstep(slope_rock_start, slope_end, slope_mag);
+	if (slope_rock_w <= 0.001) {
+		return;
+	}
+
+	float biome_rock_gain = 1.0;
+	if (biome == B_GLACIER || biome == B_SNOW) {
+		biome_rock_gain = 0.55;
+	} else if (biome == B_DESERT || biome == B_COLD_DESERT || biome == B_SALT_FLAT) {
+		biome_rock_gain = 0.70;
+	}
+	float rock_blend = clamp(slope_rock_w * biome_rock_gain * slope_rock_strength, 0.0, 1.0);
+	bool already_rock_layer = (terrain_material_layer(biome) == 2);
+
+	if (terrain_materials_active()) {
+		vec2 rock_uv = terrain_periodic_world_uv(wp, terrain_material_world_size);
+		// 沿高程做轻微层理偏移，保持 cylindrical wrap_period_x 周期连续性
+		rock_uv += vec2(0.0, elev * slope_strata_uv_shift);
+		vec4 rock_mat = texture(terrain_material_tex, vec3(rock_uv, 2.0));
+		if (!already_rock_layer) {
+			vec3 rock_detail = terrain_material_albedo_detail(rock_mat);
+			vec3 rock_base = biome_hue_modulate(hypsometric_tint(elev, false), B_MOUNTAIN);
+			col = mix(col, rock_base * rock_detail, rock_blend);
+			roughness = mix(roughness, terrain_material_roughness(0.86, rock_mat), rock_blend);
+			mixed_micro_strength = mix(mixed_micro_strength, 0.72, rock_blend);
+		}
+		vec2 rock_normal_xy = terrain_material_normal_detail(rock_mat);
+		mat_normal_xy = mix(
+				mat_normal_xy,
+				rock_normal_xy,
+				already_rock_layer ? clamp(slope_rock_w * slope_rock_strength, 0.0, 1.0) : rock_blend);
+		// 陡坡微法线增益，增强正交俯视下岩面的斜向受光对比
+		mat_normal_xy *= 1.0 + slope_rock_w * slope_rock_strength * slope_rock_normal_boost;
+	} else if (!already_rock_layer) {
+		// 低画质/无材质贴图回退：零额外采样，纯 ALU 混合陡坡岩色与粗糙度
+		vec3 rock_fallback = biome_hue_modulate(hypsometric_tint(elev, false), B_MOUNTAIN);
+		col = mix(col, rock_fallback, rock_blend * 0.82);
+		roughness = mix(roughness, 0.86, rock_blend);
+		mixed_micro_strength = mix(mixed_micro_strength, 0.72, rock_blend);
+	}
+
+	// 地质层理与沟谷压暗：纯 ALU 强化陡坡与峡谷的纵深层次
+	float strata = sin(elev * 150.0) * 0.5 + 0.5;
+	float strata_mod = mix(
+			1.0,
+			mix(0.93, 1.06, strata),
+			clamp(slope_rock_w * slope_rock_strength * slope_strata_contrast, 0.0, 1.0));
+	float gully_shade = 1.0 - clamp(crease, 0.0, 1.0)
+			* clamp(slope_rock_w * slope_rock_strength, 0.0, 1.0) * slope_gully_ao_strength;
+	col *= strata_mod * gully_shade;
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 // LAND 1：Base Surface（basecolor / normal / roughness / AO / metallic）
 // ═══════════════════════════════════════════════════════════════════════
@@ -78,6 +149,16 @@ SurfaceParams compute_land_base_surface(
 #endif
 	vec3 col = static_mat.color;
 	mixed_micro_strength = static_mat.micro_strength;
+	vec2 mat_normal_xy = static_mat.material_normal_xy;
+	float roughness = static_mat.roughness;
+
+	// 提前采样烘焙几何法线与沟谷（macro_normal），供 Slope-aware Texture Mapping 使用，
+	// 再叠加河流/运河/等高线（保证水系与边界线覆盖在岩壁之上）。
+	vec4 erosion = terrain_baked_normal(uv, visual_quality, scals.a);
+	vec3 macro_normal = erosion.xyz;
+	apply_slope_aware_texture_mapping(
+			col, mat_normal_xy, roughness, mixed_micro_strength,
+			biome, elev, wp, macro_normal, erosion.w);
 
 	// [river-render-restore 2026-06-19] 河流 SDF 视觉层重新接回：flow 来自 scals.g
 	//（height*.B：Legacy=height_tex，Tiled=visual_height_tiles）。
@@ -170,17 +251,12 @@ SurfaceParams compute_land_base_surface(
 	// LAND 1.5：Normal / roughness / AO / metallic
 	// macro_normal = 烘焙几何法线（粗法线 + 近景细节 + 分地形 relief），不再有运行期
 	// 高度差分分支；材质贴图法线只进 BRDF 的 normal。
-	// 几何细节按格子的主 biome 走：biome 是 DitherUV 逐像素抽选的视觉 biome，
-	// 直接用会让过渡带里的起伏强度逐像素跳变。
-	vec4 erosion = terrain_baked_normal(uv, visual_quality, scals.a);
-	vec3 macro_normal = erosion.xyz;
 	vec3 normal = macro_normal;
 	if (terrain_materials_active()) {
 		normal = normalize(vec3(
-				macro_normal.xy + static_mat.material_normal_xy,
+				macro_normal.xy + mat_normal_xy,
 				max(macro_normal.z, 0.12)));
 	}
-	float roughness = static_mat.roughness;
 	// [terrain-gi 2026-07-31] 地形级环境遮蔽已由 horizon 派生的 sky visibility 接管
 	//（brdf.gi_ambient_occlusion）。这条法线 z 启发式与遮挡几何无关，继续保留会与真 AO
 	// 双重压暗，因此只在 GI 未绑定（旧 renderer / LUT 未推送）时作为回退。
@@ -225,7 +301,7 @@ SurfaceParams compute_land_base_surface(
 	// 叠加专属着色。火山已改为生成期高度场环形山 + hillshade 表现，不再发光（lf_vis.a 恒 0）；
 	// emission 通道保留作为未来地貌发光的通用接口。
 	float slope_mag = clamp(length(macro_normal.xy), 0.0, 1.0);
-	vec4 lf_vis = landform_visual(landform, wp, col, slope_mag, flow);
+	vec4 lf_vis = landform_visual(landform, wp, col, slope_mag, flow, scals.r);
 	col = lf_vis.rgb;
 	SurfaceParams sp = make_surface_params(col, normal, roughness, metallic, ao);
 	sp.macro_normal = normalize(macro_normal);
@@ -619,6 +695,10 @@ vec3 shade_land_surface(SurfaceParams surface, vec2 uv, float lat_signed) {
 	vec2 cloud_visibility = cloud_shadow_land_visibility(uv, lc.local_day);
 	lc.direct_shadow *= cloud_visibility.x;
 	lc.cloud_ambient = cloud_visibility.y;
+	if (cloud_shadow_debug_mode > 0) {
+		float debug_value = cloud_shadow_debug_value(uv, lc.local_day);
+		return vec3(clamp(debug_value, 0.0, 1.0));
+	}
 	// 5 = 白模光照：底色换成中性灰、其余光照全保留，只看地形明暗本身。
 	if (gi_debug_view == 5) {
 		surface.base_color = vec3(0.55);

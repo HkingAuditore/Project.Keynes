@@ -93,9 +93,13 @@ TerrainHorizonSample macro_horizon(vec2 map_uv, vec3 sun_dir, out vec3 wl_bounce
 	}
 	if (world_lighting_active()) {
 		vec4 wl = sample_world_lighting(map_uv);
-		TerrainHorizonSample hs = terrain_horizon_sample_gi_sky_only(map_uv);
+		TerrainHorizonSample hs;
 		hs.direct_visibility = wl.a;
-		wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+		hs.sky_visibility = -1.0;
+		hs.bent_normal = vec3(0.0, 0.0, 1.0);
+		hs.nearest_packed = vec4(0.0);
+		hs.has_data = false;
+		wl_bounce = world_lighting_macro_irradiance(wl);
 		return hs;
 	}
 	if (terrain_horizon_strength <= 0.0) {
@@ -197,6 +201,7 @@ void fragment() {
 	// darker than its neighbour in the valley even at overview zoom.
 	vec2 roof_slope = vec2(q.x < 0.0 ? -0.40 : 0.40, 0.0) * roof;
 	vec3 N = normalize(vec3(terrain_xy + roof_slope, 1.0));
+	bool macro_lit = hs.sky_visibility < 0.0;
 	vec3 amb_n = N;
 	float sky = 1.0;
 	if (hs.has_data) {
@@ -208,10 +213,11 @@ void fragment() {
 	float ndl = max(dot(N, ed.sun_dir), 0.0) * ed.local_day * hs.direct_visibility
 		* cloud_visibility;
 	float mdl = max(dot(N, -ed.sun_dir), 0.0) * ed.moon_strength;
-	vec3 building_light = (amb * amb_gain * sky
+	vec3 building_light = macro_lit ? wl_bounce : (amb * amb_gain * sky
 		+ wl_bounce
 		+ ed.sun_col * ndl * BUILDING_MACRO_SUN_GAIN
-		+ EARTH_MOONLIGHT * mdl * BUILDING_MACRO_MOON_GAIN) * tod_exposure;
+		+ EARTH_MOONLIGHT * mdl * BUILDING_MACRO_MOON_GAIN);
+	building_light *= tod_exposure;
 	color *= max(building_light, vec3(0.05));
 	// The macro layer used to lose all emissive information, making most
 	// settlements become black blocks as soon as this LOD took over.

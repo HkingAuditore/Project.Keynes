@@ -71,14 +71,6 @@ static func _after_hex_size(host) -> void:
 		host._rebuild()
 
 
-static func _after_world_material(host) -> void:
-
-	if host.is_inside_tree():
-		host._load_shader()
-		if host._map != null and host._world != null:
-			host._rebuild()
-
-
 static func _after_world_lighting_profile(host) -> void:
 
 	if host.is_inside_tree():
@@ -99,6 +91,30 @@ static func _ready(host) -> void:
 	host.add_child(host._world_quad)
 	host._land_base_cache = host.LandBaseCache.new()
 	host.add_child(host._land_base_cache)
+	MaterialSyncHub.ensure_debugger_capture()
+	MaterialSyncHub.register_sync_callback(&"world_map", func(param_name: StringName, value: Variant) -> void:
+		if not is_instance_valid(host):
+			return
+		if host._land_base_cache != null:
+			if param_name == &"":
+				host._land_base_cache.invalidate()
+			else:
+				host._land_base_cache.parameter_changed(param_name, value)
+		if param_name == &"" and host._water_mat != null:
+			MaterialSyncHub.apply_source_to_runtime(host.world_material, host._water_mat, &"world_map")
+		if param_name == &"" or param_name == &"terrain_ecotone_width":
+			host._push_overlay_edge_transition_data()
+		if param_name == &"" or param_name in MaterialCatalog.TERRAIN_LIGHTING_PARAMETERS:
+			if host._shader_mat != null:
+				host._push_terrain_horizon_uniforms()
+	)
+	if "material_preview_mode" in host and bool(host.get("material_preview_mode")):
+		# The editor preview only needs the terrain/water quad. Optional vegetation,
+		# resource, building, weather, fog and border layers load Resource scripts
+		# that are intentionally runtime-only and would become editor placeholders.
+		_load_shader(host, )
+		host.set_process(true)
+		return
 	host._building_visual_layer = host.BuildingVisualLayerScript.new()
 	host._building_visual_layer.name = "BuildingVisualLayer"
 	host.add_child(host._building_visual_layer)
@@ -139,9 +155,15 @@ static func _ready(host) -> void:
 	if host.PK_WEB_MINIMAL_LAYERS and OS.has_feature("web") and not host.PK_WEB_LAYER_WEATHER:
 		host._weather_layer = null
 	else:
-		host._weather_layer = WeatherLayer.new()
+		var weather_layer_script: Script = load("res://scripts/rendering/weather_layer.gd")
+		host._weather_layer = weather_layer_script.new() if weather_layer_script != null else null
+		if host._weather_layer == null:
+			push_error("HexRenderer: weather layer script failed to load")
+			return
+	host._weather_layer.set("cloud_material_profile", host.cloud_material_profile)
 	host._weather_layer.name = "WeatherLayer"
-	host._weather_layer.visual_fronts_changed.connect(host._on_weather_layer_visual_fronts_changed)
+	if host._weather_layer.has_signal("visual_fronts_changed"):
+		host._weather_layer.connect("visual_fronts_changed", host._on_weather_layer_visual_fronts_changed)
 	host.add_child(host._weather_layer)
 	# 帧间插值时序:让 weather_layer._process 最晚执行,保证在 LUT 烘焙(SUS/DC 系统)之后、同帧渲染前
 	# 检测到 weather_lut_update_usec 变化并把 weather_lerp 归 0 → 消除"curr 已换帧但 lerp 还未重置"的一帧频闪。
@@ -238,6 +260,12 @@ static func _process(host, delta: float) -> void:
 			"tod_debug_sun_position_enabled": host._tod_debug_sun_position_enabled,
 			"tod_debug_sun_uv": host._tod_debug_sun_uv,
 			"tod_debug_sun_height_scale": host._tod_debug_sun_height_scale,
+			"fog_gray_enabled": host._fog_enabled,
+			"fog_gray_strength": host._shader_mat.get_shader_parameter("fog_gray_strength")
+				if host._shader_mat != null else 0.94,
+			"fog_early_out_enabled": host._effective_fog_early_out(),
+			"fog_early_out_k": host._shader_mat.get_shader_parameter("fog_early_out_k")
+				if host._shader_mat != null else 0.02,
 			"eternal_min_elevation_rad": deg_to_rad(host.eternal_min_elevation_deg),
 			"eternal_max_hour_angle_rad": deg_to_rad(host.eternal_max_hour_angle_deg),
 			"tod_sun_dir": host._tod_sun_dir,
@@ -351,6 +379,8 @@ static func _load_shader(host) -> void:
 			if next_mat.shader != null:
 				host._lut_bound.clear()
 				host._shader_mat = next_mat
+				MaterialSyncHub.register_runtime_material(&"world_map", host._shader_mat, host.world_material)
+				MaterialSyncHub.register_runtime_material(&"world_water", host._shader_mat)
 				host._world_quad.material = host._shader_mat
 				host._refresh_shader_hot_reload_baseline()
 				_validate_world_program_variant(host, )
@@ -364,6 +394,8 @@ static func _load_shader(host) -> void:
 		return
 	host._shader_mat = ShaderMaterial.new()
 	host._shader_mat.shader = host._apply_shader_variant_prefix(fallback_shader, host.shader_path)
+	MaterialSyncHub.register_runtime_material(&"world_map", host._shader_mat, host.world_material)
+	MaterialSyncHub.register_runtime_material(&"world_water", host._shader_mat)
 	host._world_quad.material = host._shader_mat
 	host._active_shader_source_path = host.shader_path
 	host._refresh_shader_hot_reload_baseline()
@@ -669,10 +701,6 @@ static func set_climate_anomaly(host, v: float) -> void:
 	SceneLighting.set_climate_anomaly(host, v)
 
 
-static func set_true_insolation_enabled(host, v: bool) -> void:
-	SceneLighting.set_true_insolation_enabled(host, v)
-
-
 static func set_day_phase(host, v: float) -> void:
 	SceneLighting.set_day_phase(host, v)
 
@@ -735,9 +763,11 @@ static func set_visual_quality(host, q: int) -> void:
 
 
 static func set_terrain_materials_enabled(host, enabled: bool) -> void:
-
-	host.terrain_materials_enabled = enabled
-	if host._shader_mat != null:
+	# Keep this command valid even while the renderer settings script is being
+	# reloaded. The material resource is the authoritative source for this
+	# toggle, and the live shader receives the update through the sync hub.
+	MaterialSyncHub.push_param(&"world_map", &"terrain_materials_enabled", enabled)
+	if host.has_method("_push_world_uniform"):
 		host._push_world_uniform("terrain_materials_enabled", enabled)
 
 
@@ -745,4 +775,3 @@ static func set_terrain_materials_enabled(host, enabled: bool) -> void:
 ## 与 shader 里 `fwidth(wp)` 同量纲：1/pixel_world_size = 世界单位在屏幕上的像素数。
 ## 移动端 content_scale_mode=CANVAS_ITEMS 时 canvas_scale ≈1.375，只拿 camera_zoom 会
 ## 把"纹素占几像素"低估 37%，近景细节门控全部提前关闭。
-

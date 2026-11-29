@@ -202,13 +202,6 @@ static func _spawn_detail_layers(host) -> void:
 		if host._camera_view_initialized and layer.has_method("set_camera_view"):
 			layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
 		layer.set_lod_debug_view(host.terrain_surface_debug_view == 6)
-		if layer.has_method("set_vegetation_ao_tuning"):
-			layer.set_vegetation_ao_tuning(
-				host.vegetation_ground_ao_strength,
-				host.vegetation_ground_ao_radius,
-				host.vegetation_floor_shadow_strength,
-				host.vegetation_contact_ao_strength
-			)
 		host._detail_layers.append(layer)
 	if not family_hidden and not canopy_proto:
 		host._detail_family_layer = host.VegetationFamilyLayerScript.new()

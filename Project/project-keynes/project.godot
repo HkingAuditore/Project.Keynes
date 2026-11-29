@@ -43,7 +43,7 @@ run/main_run_args="--use_data_core --use_data_core_weather"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/climate_profile_inspector/plugin.cfg", "res://addons/loading_prebake/plugin.cfg", "res://addons/keynes_audio_export/plugin.cfg")
+enabled=PackedStringArray("res://addons/climate_profile_inspector/plugin.cfg", "res://addons/loading_prebake/plugin.cfg", "res://addons/keynes_audio_export/plugin.cfg", "res://addons/keynes_material_studio/plugin.cfg")
 
 [input]
 

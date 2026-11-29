@@ -11,3 +11,4 @@ source_file="res://shaders/compute/visual_tile_horizon_blur.glsl"
 dest_files=["res://.godot/imported/visual_tile_horizon_blur.glsl-7e9b5067b09ddd281749e2aac37d013e.res"]
 
 [params]
+

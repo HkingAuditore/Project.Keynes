@@ -173,6 +173,7 @@ func _test_continuous_forest_river_wrap_and_determinism() -> void:
 	var s_left := field.sample_at_world(left_forest)
 	var s_right := field.sample_at_world(right_forest)
 	_check(s_left.x > 0.15 or s_right.x > 0.15, "Continuous forest populates interior across river")
+	_test_forest_potential_boundary_continuity(field, hex_size)
 
 	# East-west wrap equivalence: pos and pos +/- wrap_period_x must match identically.
 	var s_wrap_plus := field.sample_at_world(left_forest + Vector2(wrap_p, 0.0))
@@ -193,6 +194,28 @@ func _test_continuous_forest_river_wrap_and_determinism() -> void:
 	var page_after := field_after.bake_chunk_coverage(1, 0)
 	_check(bytes_before == page_after["bytes"],
 		"Forest coverage page is byte-identical after succession mutates base_vegetation_arr")
+
+
+func _test_forest_potential_boundary_continuity(field: ForestCanopyField,
+		hex_size: float) -> void:
+	var tested_edges := 0
+	for row in range(8, 25, 2):
+		var row_offset := int(floor(float(row) * 0.5))
+		var center_a := HexUtils.cube_to_world(41 - row_offset, row, hex_size)
+		var center_b := HexUtils.cube_to_world(42 - row_offset, row, hex_size)
+		var edge_midpoint := (center_a + center_b) * 0.5
+		var normal := (center_b - center_a).normalized()
+		var epsilon := hex_size * 0.01
+		var a := field.sample_at_world(edge_midpoint - normal * epsilon)
+		var b := field.sample_at_world(edge_midpoint + normal * epsilon)
+		var delta := maxf(maxf(absf(a.x - b.x), absf(a.y - b.y)),
+			maxf(absf(a.z - b.z), absf(a.w - b.w)))
+		if maxf(a.x, b.x) > 0.01:
+			tested_edges += 1
+			_check(delta < 0.025,
+				"Forest/open coverage remains continuous across row %d hex edge (delta %.4f)" % [row, delta])
+	_check(tested_edges >= 3,
+		"Forest/open transition exposes enough adjacent hex edges for continuity checks")
 
 
 func _test_coarse_merged_vs_chunk_quad() -> void:
@@ -244,6 +267,20 @@ func _test_layer_cache_city_mask_and_lighting() -> void:
 	_check(cold_first > 0, "Cold visit builds visible chunks (%d)" % cold_first)
 	_check(int(d_first["visible_canopy_batches"]) > 0, "Visible canopy batches emitted")
 	_check(int(d_first["visible_shadow_batches"]) > 0, "Visible shadow receiver batches emitted")
+	var previous_canopy_ao: Variant = MaterialSyncHub.get_param(&"forest_canopy", &"contact_ao_strength")
+	_check(MaterialSyncHub.push_param(&"forest_canopy", &"contact_ao_strength", 0.18),
+		"Material Studio accepts the canopy AO edit")
+	var live_ao_materials := 0
+	var live_ao_matches := true
+	for entry in layer._chunks.values():
+		var canopy_mat: ShaderMaterial = entry.get("canopy_mat", null)
+		if canopy_mat == null:
+			continue
+		live_ao_materials += 1
+		live_ao_matches = live_ao_matches and is_equal_approx(
+			float(canopy_mat.get_shader_parameter("contact_ao_strength")), 0.18)
+	_check(live_ao_materials > 0 and live_ao_matches,
+		"material AO adjustment updates all currently visible canopy materials")
 
 	layer.set_camera_view(view, view.get_center(), 1.0)
 	var d_revisit := layer.diagnostics()
@@ -258,6 +295,12 @@ func _test_layer_cache_city_mask_and_lighting() -> void:
 	var entry_rebuilt := layer.ensure_chunk_built(target_key)
 	_check(bytes_before == entry_rebuilt.get("coverage_bytes", PackedByteArray()),
 		"Evicted chunk rebuilds byte-identical coverage page")
+	var rebuilt_canopy_mat: ShaderMaterial = entry_rebuilt.get("canopy_mat", null)
+	_check(rebuilt_canopy_mat != null and is_equal_approx(
+		float(rebuilt_canopy_mat.get_shader_parameter("contact_ao_strength")), 0.18),
+		"New canopy materials inherit the current material AO adjustment")
+
+	MaterialSyncHub.push_param(&"forest_canopy", &"contact_ao_strength", previous_canopy_ao)
 
 	# City mask update: only updates affected mask pages, ZERO forest mesh uploads.
 	var mesh_bytes_before_city := int(layer.diagnostics()["mesh_upload_bytes"])

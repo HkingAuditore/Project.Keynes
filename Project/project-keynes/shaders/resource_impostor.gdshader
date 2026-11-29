@@ -252,10 +252,11 @@ RvHorizonState rv_sample_horizon(vec2 map_uv, vec3 sun) {
 #else
 	if (world_lighting_active()) {
 		vec4 wl = sample_world_lighting(map_uv);
-		TerrainHorizonSample horizon = terrain_horizon_sample_gi_sky_only(map_uv);
 		state.direct_visibility = wl.a;
-		state.sky = vec4(horizon.bent_normal, horizon.sky_visibility);
-		state.bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+		// The shared field already contains the complete macro diffuse light.
+		// A negative alpha sentinel suppresses the legacy per-material sky term.
+		state.sky = vec4(0.0, 0.0, 1.0, -1.0);
+		state.bounce = world_lighting_macro_irradiance(wl) * tod_exposure;
 	} else {
 		TerrainHorizonSample horizon = terrain_horizon_evaluate(map_uv, sun);
 		state.direct_visibility = horizon.direct_visibility;
@@ -275,6 +276,9 @@ vec3 rv_terrain_normal_at(vec2 map_uv) {
 // Same directional sky as vegetation; callers choose anchor or per-pixel inputs.
 vec3 rv_ambient_from(vec3 normal, vec3 ambient_color, vec3 direct_color, vec3 sun_dir,
 		vec3 day, vec4 sky) {
+	if (sky.w < 0.0) {
+		return vec3(0.0);
+	}
 	vec3 mixed_n = mix(normal, sky.xyz, gi_bent_strength);
 	vec3 amb_n = dot(mixed_n, mixed_n) > 0.000001 ? normalize(mixed_n) : normal;
 	float ao = terrain_horizon_apply_normal(sky.w, normal, sky.xyz);
@@ -602,6 +606,10 @@ void fragment() {
 	vec2 cloud_map_uv = surface_uv;
 	float cloud_visibility = cloud_shadow_direct_visibility(cloud_map_uv, day_state.x);
 	vec3 direct_light = direct_color * day_state.x * horizon_visibility * cloud_visibility;
+	bool macro_lit = sky_state.w < 0.0;
+	if (macro_lit) {
+		direct_light = vec3(0.0);
+	}
 	vec3 ambient_color = rv_ambient_palette(day_state.x);
 	// Flat-ground lighting shared by decals and submerged cues.
 	float flat_diffuse = max(dot(terrain_normal, light_dir), 0.0);

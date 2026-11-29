@@ -316,8 +316,11 @@ func _print_river_flow_state(host) -> void:
 				and bound_fmt != want_fmt and bound_fmt != -1:
 			# Texture2DArray.get_format 在部分后端可用；不对则跳过。
 			push_warning("[river-flow-view] visual_height_tiles 格式=%d，期望 RGBA8（B=flow）" % bound_fmt)
-	print("[river-flow-view] river_strength=%.2f threshold_low=%.2f threshold_high=%.2f" % [
-		host._renderer.river_strength, host._renderer.river_threshold_low, host._renderer.river_threshold_high])
+	var mat: ShaderMaterial = host._renderer._shader_mat
+	if mat != null:
+		print("[river-flow-view] river_strength=%s threshold_low=%s threshold_high=%s" % [
+			mat.get_shader_parameter("river_strength"), mat.get_shader_parameter("river_threshold_low"),
+			mat.get_shader_parameter("river_threshold_high")])
 	# 关键读数：源 float buffer 与编码字节的分布。src.hi_frac≈1 说明上游 river SDF 就
 	# 产出了全 1（渲染无关的数据 bug）；src 正常而 out.hi_frac≈1 说明编码器；两者都正常
 	# 却仍整屏红，才是上传/格式问题。upload=RGBA8 表示 height+flow 合并路径。

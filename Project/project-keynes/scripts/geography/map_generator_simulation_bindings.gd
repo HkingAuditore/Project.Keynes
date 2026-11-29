@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 
 const MapTables = preload("res://scripts/geography/map_generator_tables.gd")
@@ -50,6 +51,11 @@ const EffectRuntimeSystemScript = preload("res://scripts/simulation/systems/effe
 const GameplayEffectSystemScript = preload("res://scripts/simulation/systems/gameplay_effect_system.gd")
 const DCSusSystemsBootstrapScript = preload("res://scripts/bootstrap/sus_systems_bootstrap.gd")
 @export var climate_profile: ClimateProfile = null
+## Editor material previews stop after map baking. This keeps the preview scene out of
+## economy, country, effect and daily-system bootstrap while reusing the same native
+## terrain and texture generation path as a player session.
+var preview_only: bool = false
+var preview_climate_overrides: Dictionary = {}
 var _phys_skip_logged: bool = false
 var _mapgen_native_daily_runtime: RefCounted = null
 var _mapgen_climate_passes_a: RefCounted = null

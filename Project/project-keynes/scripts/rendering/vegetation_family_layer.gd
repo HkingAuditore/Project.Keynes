@@ -172,6 +172,7 @@ func _bind_cloud_shadow_uniforms(material: ShaderMaterial) -> void:
 		material.set_shader_parameter("cloud_shadow_tex", _cloud_shadow_texture)
 	material.set_shader_parameter("cloud_shadow_field_bound",
 		_cloud_shadow_direct and _cloud_shadow_texture != null)
+	material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
 	material.set_shader_parameter("cloud_shadow_wrap_origin_uv", _cloud_shadow_wrap_origin_uv)
 	material.set_shader_parameter("cloud_shadow_wrap_period_uv", _cloud_shadow_wrap_period_uv)
 	if _enabled and _entries.is_empty():

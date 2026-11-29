@@ -11,6 +11,7 @@ const HEX_RADIUS := 40.0 / sqrt(3.0)
 const SAMPLE_Y := 69
 const LAND := 2.0 / 255.0
 const FOG_TOP := 0.30
+const FOG_FLOOR := 0.232
 
 var _viewport: SubViewport
 var _camera: Camera2D
@@ -50,7 +51,7 @@ func _run() -> void:
 	_subject.size = Vector2(SIZE)
 	_viewport.add_child(_subject)
 	var terrain := _mountain_raster()
-	var field := _fog_image(Color(1.0, FOG_TOP, 0.0))
+	var field := _fog_image(Color(1.0, FOG_FLOOR, 1.0, 0.5))
 	var baseline: Image
 	for use_field in [true, false]:
 		for tiled in [false, true]:
@@ -67,6 +68,10 @@ func _run() -> void:
 			await _check_visibility(mat, field, variant)
 			if use_field and not tiled:
 				await _check_tuning(mat, field, fog)
+				await _check_range_thresholds(mat)
+				await _check_inland_atmosphere(mat)
+				await _check_coastal_blend(mat, field)
+				await _check_shared_lighting(mat, field)
 				await _check_time_and_wrap(mat, field, fog)
 				await _check_cloud_composition(mat, field)
 	if _benchmark:
@@ -100,7 +105,10 @@ func _material(use_field: bool, tiled: bool, terrain: Image, valley_fog: bool = 
 	mat.set_shader_parameter("valley_fog_cur_layer", 0)
 	mat.set_shader_parameter("valley_fog_prev_layer", 1)
 	mat.set_shader_parameter("valley_fog_detail", 0)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
 	mat.set_shader_parameter("weather_warp_amp", 0.0)
+	mat.set_shader_parameter("world_lighting_tex_bound", false)
+	mat.set_shader_parameter("world_lighting_radiance_scale", 2.0)
 	_set_visibility(mat, -1)
 	var empty_weather := _image(GRID, Color(0, 0, 0, 0))
 	if use_field:
@@ -175,7 +183,7 @@ func _check_visibility(mat: ShaderMaterial, field: Image, variant: String) -> vo
 	var hidden_wet := await _capture(variant + "_hidden_wet")
 	var hidden_dry := field.duplicate()
 	for row in GRID.y:
-		hidden_dry.set_pixel(2, row, Color(0, 0.95, 0))
+		hidden_dry.set_pixel(2, row, Color(0.0, 0.95, 0.0, 0.0))
 	_set_fog(mat, hidden_dry, hidden_dry)
 	var hidden_changed := await _capture(variant + "_hidden_dry")
 	_expect(_max_alpha_delta(hidden_wet, hidden_changed) <= 1.0 / 255.0,
@@ -194,7 +202,7 @@ func _check_visibility(mat: ShaderMaterial, field: Image, variant: String) -> vo
 
 
 func _check_time_and_wrap(mat: ShaderMaterial, field: Image, wet: Image) -> void:
-	_set_fog(mat, _fog_image(Color(0.0, FOG_TOP, 0.0)), field)
+	_set_fog(mat, _fog_image(Color(0.0, FOG_FLOOR, 1.0, 0.5)), field)
 	mat.set_shader_parameter("weather_lerp", 0.5)
 	var transition := await _capture("transition")
 	mat.set_shader_parameter("weather_lerp", 1.0)
@@ -259,6 +267,165 @@ func _check_tuning(mat: ShaderMaterial, field: Image, baseline: Image) -> void:
 	_expect(raised.get_pixel(96, SAMPLE_Y).a > baseline.get_pixel(96, SAMPLE_Y).a + 0.1,
 		"raising the fog top immediately increases opacity on the slope")
 	mat.set_shader_parameter("valley_fog_top_offset", 0.0)
+
+
+func _check_range_thresholds(mat: ShaderMaterial) -> void:
+	var inland := _fog_image(Color(0.32, FOG_FLOOR, 0.35, 1.80))
+	_set_fog(mat, inland, inland)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+	var base_inland := await _capture("range_inland_default")
+	var base_alpha := base_inland.get_pixel(72, SAMPLE_Y).a
+	_expect(base_alpha > 0.05,
+		"relaxed default range produces visible inland valley fog at moderate humidity and wind (%.3f)" % base_alpha)
+	mat.set_shader_parameter("valley_fog_humidity_start", 0.45)
+	var raised_hum := await _capture("range_hum_cut")
+	_expect(raised_hum.get_pixel(72, SAMPLE_Y).a < 0.01,
+		"raising humidity_start above cell humidity clears inland fog")
+	mat.set_shader_parameter("valley_fog_base_potential", 0.50)
+	var with_base := await _capture("range_base_potential")
+	_expect(with_base.get_pixel(72, SAMPLE_Y).a > 0.05,
+		"base_potential allows fog even when humidity is below humidity_start")
+	mat.set_shader_parameter("valley_fog_base_potential", 0.0)
+	mat.set_shader_parameter("valley_fog_humidity_start", 0.10)
+	mat.set_shader_parameter("valley_fog_depression_weight", 0.0)
+	var lowered_hum := await _capture("range_hum_open")
+	_expect(lowered_hum.get_pixel(72, SAMPLE_Y).a > base_alpha + 0.04,
+		"lowering humidity_start and depression_weight thickens inland fog (%.3f vs %.3f)"
+			% [lowered_hum.get_pixel(72, SAMPLE_Y).a, base_alpha])
+	mat.set_shader_parameter("valley_fog_wind_calm", 0.50)
+	mat.set_shader_parameter("valley_fog_wind_disperse", 1.20)
+	mat.set_shader_parameter("valley_fog_wind_floor", 0.0)
+	var wind_cut := await _capture("range_wind_cut")
+	_expect(wind_cut.get_pixel(72, SAMPLE_Y).a < 0.01,
+		"tightening wind_disperse with zero wind_floor disperses windy fog")
+	mat.set_shader_parameter("valley_fog_wind_floor", 0.60)
+	var wind_kept := await _capture("range_wind_floor")
+	_expect(wind_kept.get_pixel(72, SAMPLE_Y).a > 0.05,
+		"wind_floor preserves residual fog under strong wind")
+	mat.set_shader_parameter("valley_fog_elev_min", 0.45)
+	var elev_cut := await _capture("range_elev_cut")
+	_expect(elev_cut.get_pixel(72, SAMPLE_Y).a < 0.01,
+		"raising elev_min excludes low-elevation valley fog")
+	mat.set_shader_parameter("valley_fog_humidity_start", 0.16)
+	mat.set_shader_parameter("valley_fog_depression_weight", 0.45)
+	mat.set_shader_parameter("valley_fog_wind_calm", 1.35)
+	mat.set_shader_parameter("valley_fog_wind_disperse", 2.55)
+	mat.set_shader_parameter("valley_fog_wind_floor", 0.20)
+	mat.set_shader_parameter("valley_fog_elev_min", 0.0)
+
+
+func _check_inland_atmosphere(mat: ShaderMaterial) -> void:
+	var inland := _fog_image(Color(0.35, FOG_FLOOR, 0.60, 1.0))
+	_set_fog(mat, inland, inland)
+	mat.set_shader_parameter("valley_fog_opacity", 0.0)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.45)
+	mat.set_shader_parameter("atmosphere_height_top", 0.42)
+	var atmos := await _capture("inland_atmosphere")
+	var valley := atmos.get_pixel(72, SAMPLE_Y).a
+	var slope := atmos.get_pixel(96, SAMPLE_Y).a
+	var ridge := atmos.get_pixel(120, SAMPLE_Y).a
+	var sea := atmos.get_pixel(12, SAMPLE_Y).a
+	_expect(valley > 0.08 and valley > slope + 0.02 and slope > ridge + 0.02 and sea < 0.01,
+		"inland atmosphere gives valley > slope > ridge depth and clears sea (%.3f, %.3f, %.3f, %.3f)"
+			% [valley, slope, ridge, sea])
+	mat.set_shader_parameter("atmosphere_height_top", 0.90)
+	var taller := await _capture("inland_atmosphere_tall")
+	_expect(taller.get_pixel(120, SAMPLE_Y).a > ridge + 0.04,
+		"raising atmosphere_height_top extends atmospheric depth onto the ridge")
+	_set_visibility(mat, 2)
+	var hidden_atmos := await _capture("inland_atmosphere_hidden")
+	_expect(hidden_atmos.get_pixel(80, SAMPLE_Y).a < 0.01 and hidden_atmos.get_pixel(160, SAMPLE_Y).a > 0.08,
+		"inland atmosphere respects cell visibility without leaking into hidden cells")
+	_set_visibility(mat, -1)
+	mat.set_shader_parameter("valley_fog_debug", 6)
+	var debug_atmos := await _capture("inland_atmosphere_debug")
+	_expect(debug_atmos.get_pixel(72, SAMPLE_Y).r > 0.08 and debug_atmos.get_pixel(12, SAMPLE_Y).r < 0.01,
+		"debug view 6 visualizes inland atmosphere alpha on land only")
+	mat.set_shader_parameter("valley_fog_debug", 0)
+	mat.set_shader_parameter("atmosphere_height_top", 0.62)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+	mat.set_shader_parameter("valley_fog_opacity", 0.78)
+
+
+func _check_coastal_blend(mat: ShaderMaterial, field: Image) -> void:
+	_set_fog(mat, field, field)
+	mat.set_shader_parameter("weather_warp_amp", 0.0)
+	mat.set_shader_parameter("valley_fog_opacity", 0.78)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+	var fog := await _capture("coastal_fog_blend")
+	var fog_stats := _coastal_blend_stats(fog)
+	_expect(fog.get_pixel(12, SAMPLE_Y).a < 0.01
+			and int(fog_stats["intermediate"]) >= 4 and float(fog_stats["max_jump"]) < 0.25,
+		"coastal valley fog fades across several pixels without a hex edge step")
+
+	mat.set_shader_parameter("valley_fog_opacity", 0.0)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.45)
+	var atmos := await _capture("coastal_atmosphere_blend")
+	var atmos_stats := _coastal_blend_stats(atmos)
+	_expect(atmos.get_pixel(12, SAMPLE_Y).a < 0.01
+			and int(atmos_stats["intermediate"]) >= 4 and float(atmos_stats["max_jump"]) < 0.25,
+		"coastal inland atmosphere uses the same soft land mask")
+
+	mat.set_shader_parameter("valley_fog_opacity", 0.78)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+	mat.set_shader_parameter("weather_warp_amp", 0.75)
+	var warped := await _capture("coastal_fog_warped")
+	var y_min := 1.0
+	var y_max := 0.0
+	for y in range(24, 112):
+		var alpha := warped.get_pixel(26, y).a
+		y_min = minf(y_min, alpha)
+		y_max = maxf(y_max, alpha)
+	_expect(y_max - y_min > 0.005,
+		"weather warp gives the coastal fog edge a non-straight contour")
+	mat.set_shader_parameter("weather_warp_amp", 0.0)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+
+
+func _check_shared_lighting(mat: ShaderMaterial, field: Image) -> void:
+	_set_fog(mat, field, field)
+	mat.set_shader_parameter("weather_warp_amp", 0.0)
+	mat.set_shader_parameter("valley_fog_opacity", 0.78)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+	_set_shared_lighting(mat, false, Color(0.18, 0.12, 0.08, 0.20))
+	var fog_unlit := await _capture("shared_light_fog_unlit")
+	_set_shared_lighting(mat, true, Color(0.18, 0.12, 0.08, 0.20))
+	var fog_lit := await _capture("shared_light_fog_lit")
+	_expect(fog_lit.get_pixel(72, SAMPLE_Y).r < fog_unlit.get_pixel(72, SAMPLE_Y).r - 0.02,
+		"shared macro irradiance changes valley fog color")
+
+	mat.set_shader_parameter("valley_fog_opacity", 0.0)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.45)
+	_set_shared_lighting(mat, false, Color(0.18, 0.12, 0.08, 0.20))
+	var atmos_unlit := await _capture("shared_light_atmos_unlit")
+	_set_shared_lighting(mat, true, Color(0.18, 0.12, 0.08, 0.20))
+	var atmos_lit := await _capture("shared_light_atmos_lit")
+	_expect(atmos_lit.get_pixel(72, SAMPLE_Y).r < atmos_unlit.get_pixel(72, SAMPLE_Y).r - 0.02,
+		"shared macro irradiance changes inland atmosphere color")
+	_set_shared_lighting(mat, false, Color(0.18, 0.12, 0.08, 0.20))
+	mat.set_shader_parameter("valley_fog_opacity", 0.78)
+	mat.set_shader_parameter("atmosphere_haze_opacity", 0.0)
+
+
+func _set_shared_lighting(mat: ShaderMaterial, bound: bool, color: Color) -> void:
+	mat.set_shader_parameter("world_lighting_tex", ImageTexture.create_from_image(
+		_image(Vector2i.ONE, color)))
+	mat.set_shader_parameter("world_lighting_radiance_scale", 2.0)
+	mat.set_shader_parameter("world_lighting_tex_bound", bound)
+
+
+func _coastal_blend_stats(image: Image) -> Dictionary:
+	var intermediate := 0
+	var max_jump := 0.0
+	var previous := -1.0
+	for x in range(13, 40):
+		var alpha := image.get_pixel(x, SAMPLE_Y).a
+		if alpha > 0.005 and alpha < 0.995:
+			intermediate += 1
+		if previous >= 0.0:
+			max_jump = maxf(max_jump, absf(alpha - previous))
+		previous = alpha
+	return {"intermediate": intermediate, "max_jump": max_jump}
 
 
 func _check_cloud_composition(mat: ShaderMaterial, field: Image) -> void:
@@ -340,7 +507,7 @@ func _image(size: Vector2i, value: Color, format: Image.Format = Image.FORMAT_RG
 
 
 func _fog_image(value: Color) -> Image:
-	return _image(GRID, value, Image.FORMAT_RGH)
+	return _image(GRID, value, Image.FORMAT_RGBAH)
 
 
 func _layers(images: Array[Image]) -> Texture2DArray:

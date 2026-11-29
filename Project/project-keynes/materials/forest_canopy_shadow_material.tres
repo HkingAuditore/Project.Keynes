@@ -1,0 +1,36 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://djviuk4bsowsq"]
+
+[ext_resource type="Shader" path="res://shaders/forest_canopy_shadow.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/lut_dims = Vector2(1, 1)
+shader_parameter/cell_luts_bound = false
+shader_parameter/world_origin = Vector2(0, 0)
+shader_parameter/world_size = Vector2(1, 1)
+shader_parameter/wrap_origin_x = 0.0
+shader_parameter/wrap_period_x = 0.0
+shader_parameter/season_phase = 1.0
+shader_parameter/day_phase = 0.25
+shader_parameter/axial_tilt_rad = 0.41
+shader_parameter/day_night_enabled = true
+shader_parameter/tod_debug_sun_position_enabled = false
+shader_parameter/tod_debug_sun_uv = Vector2(0.25, 0.5)
+shader_parameter/tod_debug_sun_height_scale = 1.0
+shader_parameter/tod_sun_dir = Vector3(0.4, -0.7, 0.6)
+shader_parameter/shadow_strength = 0.1000000000003638
+shader_parameter/canopy_height_world = 18.0
+shader_parameter/min_sun_elevation = 0.26
+shader_parameter/max_shadow_length_world = 42.0
+shader_parameter/page_world_span = 640.0
+shader_parameter/halo_uv_margin = 0.1
+shader_parameter/shadow_enabled = true
+shader_parameter/eternal_min_elevation_rad = 0.17453294
+shader_parameter/eternal_max_hour_angle_rad = 1.2217305
+shader_parameter/sky_ibl_bound = false
+shader_parameter/sky_ambient_strength = 1.0
+shader_parameter/sky_day_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sky_night_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sky_global_day_weight = 1.0
+shader_parameter/world_lighting_tex_bound = false
+shader_parameter/world_lighting_radiance_scale = 2.0

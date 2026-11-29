@@ -14,6 +14,7 @@ const ValleyFogRendering = preload("res://scripts/rendering/weather_layer_valley
 
 const WeatherLayerParticlesScript = preload("res://scripts/rendering/weather_layer_particles.gd")
 const WeatherCellCurtains = preload("res://scripts/rendering/weather_cell_curtains.gd")
+const DEFAULT_CLOUD_MATERIAL_PROFILE = preload("res://data/visual/cloud_material_default.tres")
 
 signal visual_fronts_changed(fronts: Array)
 
@@ -70,8 +71,6 @@ const FogOfWarLayerScript = preload("res://scripts/rendering/fog_of_war_layer.gd
 ## §8-2 建议的 0.3~0.5 格内）。参数值待美术联调 —— 走 uniform 就是为了不重编 shader。
 ## ⚠ 这两个值只影响**天气云自己的形态**，与迷雾无关；迷雾门控取 k 用的 twisted 位置另有
 ## 两个 uniform（fog_warp_*），真源在 FogOfWarLayer（见上）。
-const WEATHER_WARP_FREQ_DEFAULT := 0.004
-const WEATHER_WARP_AMP_DEFAULT := 0.75
 const _FRONT_PARTICLES_ENABLED := false
 const _CELL_CURTAIN_ENABLED := true
 const _CURTAIN_LAYER_COUNT_DESKTOP := 3
@@ -114,6 +113,13 @@ const WEATHER_DEBUG_VIEW_NAMES := [
 
 var _overlay_quad: MeshInstance2D
 var _overlay_mat: ShaderMaterial
+@export var cloud_material_profile: CloudMaterialProfile = DEFAULT_CLOUD_MATERIAL_PROFILE:
+	set(value):
+		cloud_material_profile = value if value != null else DEFAULT_CLOUD_MATERIAL_PROFILE
+		_bind_cloud_material_profile()
+		if is_inside_tree():
+			_apply_cloud_material_profile()
+var _bound_cloud_material_profile: CloudMaterialProfile
 var _curtains := WeatherCellCurtains.new()
 var _weather_map: MapData
 var _particles_root: Node2D
@@ -238,7 +244,7 @@ func _get(property: StringName) -> Variant:
 	return _valley_fog.get_tuning(property, _overlay_mat)
 
 func _set(property: StringName, value: Variant) -> bool:
-	return _valley_fog.set_tuning(property, value, _overlay_mat)
+	return _valley_fog.set_tuning(property, value, _overlay_mat, self)
 
 
 static func cell_field_setting_enabled() -> bool:
@@ -317,12 +323,42 @@ func _push_fog_mask_uniforms() -> void:
 	WeatherRenderStep._push_fog_mask_uniforms(self)
 
 var _cloud_opacity_scale := 0.72
+var _weather_warp_freq := 0.004
+var _weather_warp_amp := 0.75
+var _cloud_tod_tint_enabled := true
+var _cloud_tod_exposure := 1.0
 
 
-func set_cloud_opacity_scale(v: float) -> void:
-	_cloud_opacity_scale = clampf(v, 0.0, 1.0)
+func _apply_cloud_material_profile() -> void:
+	var profile := cloud_material_profile if cloud_material_profile != null else DEFAULT_CLOUD_MATERIAL_PROFILE
+	_cloud_opacity_scale = float(MaterialSyncHub.get_param(&"weather_overlay", &"cloud_opacity_scale", profile.cloud_opacity_scale))
+	_weather_warp_freq = float(MaterialSyncHub.get_param(&"weather_overlay", &"weather_warp_freq", profile.weather_warp_freq))
+	_weather_warp_amp = float(MaterialSyncHub.get_param(&"weather_overlay", &"weather_warp_amp", profile.weather_warp_amp))
+	_cloud_tod_tint_enabled = bool(MaterialSyncHub.get_param(&"weather_overlay", &"cloud_tod_tint_enabled", profile.cloud_tod_tint_enabled))
+	var tod_scale := float(MaterialSyncHub.get_param(&"weather_overlay", &"cloud_tod_exposure_scale", profile.tod_exposure_scale))
+	_cloud_tod_exposure = clampf(_tod_exposure * tod_scale, 0.2, 2.5)
 	if _overlay_mat != null:
 		_overlay_mat.set_shader_parameter("cloud_opacity_scale", _cloud_opacity_scale)
+		_overlay_mat.set_shader_parameter("weather_warp_freq", _weather_warp_freq)
+		_overlay_mat.set_shader_parameter("weather_warp_amp", _weather_warp_amp)
+		_overlay_mat.set_shader_parameter("cloud_tod_tint_enabled", _cloud_tod_tint_enabled)
+		_overlay_mat.set_shader_parameter("cloud_tod_exposure_scale", tod_scale)
+		_overlay_mat.set_shader_parameter("tod_exposure", _cloud_tod_exposure)
+
+
+func _bind_cloud_material_profile() -> void:
+	if _bound_cloud_material_profile != null \
+			and _bound_cloud_material_profile.changed.is_connected(_on_cloud_material_profile_changed):
+		_bound_cloud_material_profile.changed.disconnect(_on_cloud_material_profile_changed)
+	_bound_cloud_material_profile = cloud_material_profile
+	if _bound_cloud_material_profile != null \
+			and not _bound_cloud_material_profile.changed.is_connected(_on_cloud_material_profile_changed):
+		_bound_cloud_material_profile.changed.connect(_on_cloud_material_profile_changed)
+
+
+func _on_cloud_material_profile_changed() -> void:
+	if is_inside_tree():
+		_apply_cloud_material_profile()
 
 
 # 全局天气强度（与 HexRenderer.weather_strength 同步）
@@ -579,7 +615,10 @@ func apply_tod(profile: TODProfile) -> void:
 	# 与全局曝光。_tod_* 字段仍保留——下方雨雪粒子 modulate 染色仍按它取色（见 _sync_particles_pool）。
 	if _overlay_mat != null:
 		_overlay_mat.set_shader_parameter("tod_sun_dir", profile.sun_dir)
-		_overlay_mat.set_shader_parameter("tod_exposure", profile.exposure)
+		var cloud_profile := cloud_material_profile if cloud_material_profile != null else DEFAULT_CLOUD_MATERIAL_PROFILE
+		var tod_scale := float(MaterialSyncHub.get_param(&"weather_overlay", &"cloud_tod_exposure_scale", cloud_profile.tod_exposure_scale))
+		_cloud_tod_exposure = clampf(profile.exposure * tod_scale, 0.2, 2.5)
+		_overlay_mat.set_shader_parameter("tod_exposure", _cloud_tod_exposure)
 	for mat in _curtains.materials:
 		mat.set_shader_parameter("tod_exposure", profile.exposure)
 	# 任务 5：粒子 modulate 随 TOD 重新染色。
@@ -620,16 +659,6 @@ func set_rain_density_boost_enabled(v: bool) -> void:
 	_rain_density_boost_enabled = v
 
 # 任务 6：云层 TOD 染色开关，仅同步到 overlay shader。
-var _cloud_tod_tint_enabled: bool = true
-
-func set_cloud_tod_tint_enabled(v: bool) -> void:
-	_cloud_tod_tint_enabled = v
-	if _overlay_mat != null:
-		_overlay_mat.set_shader_parameter("cloud_tod_tint_enabled", _cloud_tod_tint_enabled)
-
-# 抽动修复（2026-05-18）：速度档切换时由 main.gd 调用，重置 interval/duration
-# 估计，避免下一次 commit 算出"上次 push 到现在"的超长间隔（例如 x20→x1 切换
-# 后第一段 lerp 会被算成几秒长，云突然变慢）。
 func reset_snapshot_pacing() -> void:
 	WeatherFrontBlend.reset_snapshot_pacing(self)
 
@@ -752,6 +781,9 @@ var _fog_field_band: float = FogOfWarLayerScript.FOG_FIELD_BAND
 
 func set_fog_field_band(v: float = FogOfWarLayerScript.FOG_FIELD_BAND) -> void:
 	WeatherMaterialPublish.set_fog_field_band(self, v)
+
+func set_world_lighting_inputs(texture: Texture2D, bound: bool, radiance_scale: float) -> void:
+	_valley_fog.set_world_lighting_inputs(texture, bound, radiance_scale, _overlay_mat)
 
 func _push_curtain_runtime_state() -> void:
 	WeatherMaterialPublish._push_curtain_runtime_state(self)

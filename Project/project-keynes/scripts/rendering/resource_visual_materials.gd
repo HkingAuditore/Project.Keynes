@@ -43,6 +43,7 @@ static func _push_cloud_shadow_uniforms(host) -> void:
 			material.set_shader_parameter("cloud_shadow_tex", host._cloud_shadow_texture)
 		material.set_shader_parameter("cloud_shadow_field_bound",
 			host._cloud_shadow_direct and host._cloud_shadow_texture != null)
+		material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
 		material.set_shader_parameter("cloud_shadow_wrap_origin_uv", host._cloud_shadow_wrap_origin_uv)
 		material.set_shader_parameter("cloud_shadow_wrap_period_uv", host._cloud_shadow_wrap_period_uv)
 
@@ -141,9 +142,11 @@ static func _apply_profile(host) -> void:
 		"outline_strength", "contact_shadow", "cast_shadow", "luma_compress", "luma_range",
 			"area_feather", "area_edge_noise", "solid_edge_softness", "decal_edge_softness",
 			"decal_edge_noise", "plant_cluster_density", "river_clear_threshold"]:
-		host._set_param(name, host.profile.get(name))
+		var fallback: Variant = host.profile.get(name)
+		host._set_param(name, MaterialSyncHub.get_param(&"resource_impostor", StringName(name), fallback))
 	for name in ["herd_size_min", "herd_size_max", "animal_length_hex", "animal_min_pixels"]:
-		host._set_param(name, host.profile.get(name))
+		var fallback: Variant = host.profile.get(name)
+		host._set_param(name, MaterialSyncHub.get_param(&"resource_impostor", StringName(name), fallback))
 	host._set_param("herd_radius_hex", host.herd_radius_hex())
 	host._set_param("visual_quality", host.quality())
 	host._set_param("filter_style", host._filter_style)

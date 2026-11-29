@@ -169,7 +169,6 @@ static func setup(layer: WeatherLayer, bounds: Rect2, map_index_atlas: ImageText
 		# hex_size = 半径，hex 直径（wp 单位）= 2 * hex_size。
 		layer._overlay_mat.set_shader_parameter("hex_world_diameter", 2.0 * hex_size)
 		layer._overlay_mat.set_shader_parameter("weather_strength", layer._strength)
-		layer._overlay_mat.set_shader_parameter("cloud_opacity_scale", layer._cloud_opacity_scale)
 		layer._overlay_mat.set_shader_parameter("weather_debug_view", layer._weather_debug_view)
 		# 进入时把 fronts 数组清空，避免上一张地图的残留
 		layer._push_empty_fronts_to_overlay()

@@ -230,10 +230,13 @@ TerrainHorizonSample building_horizon(vec2 map_uv, bool covered, out vec3 wl_bou
 	}
 	if (world_lighting_active()) {
 		vec4 wl = sample_world_lighting(map_uv);
-		TerrainHorizonSample hs = terrain_horizon_sample_gi_sky_only(map_uv);
-		hs.direct_visibility = wl.a;
-		wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
-		return hs;
+		neutral.direct_visibility = wl.a;
+		neutral.sky_visibility = -1.0;
+		neutral.bent_normal = vec3(0.0, 0.0, 1.0);
+		neutral.nearest_packed = vec4(0.0);
+		neutral.has_data = false;
+		wl_bounce = world_lighting_macro_irradiance(wl);
+		return neutral;
 	}
 	if (terrain_horizon_strength <= 0.0) {
 		return neutral;
@@ -244,6 +247,9 @@ TerrainHorizonSample building_horizon(vec2 map_uv, bool covered, out vec3 wl_bou
 // 一个 fragment 里最多会叠 3 层（屋面 + 墙面 + 窗/内院），但地面位置相同，所以 horizon
 // 采样在 fragment 顶部做一次、按值传进来——每多一次调用就多 4 次 tap。
 vec3 light_at(vec3 n, TerrainHorizonSample hs, vec3 wl_bounce) {
+	if (hs.sky_visibility < 0.0) {
+		return wl_bounce * tod_exposure;
+	}
 	float ndl = max(dot(n, v_sun_dir), 0.0) * v_day.x * hs.direct_visibility
 		* v_cloud_sun_visibility;
 	float mdl = max(dot(n, -v_sun_dir), 0.0) * v_day.z;

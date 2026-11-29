@@ -87,6 +87,7 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [p0-insolation-dead 2026-11-01] climate_season.season_offset_unified 无条件 return 0.0（on-map dyn_valid==1 ⇒ current_temp==dyn_temp，积分是死代码；padding 被 Fog 盖住，与 web 变体原行为一致）；touch 触发重编。
 // [terrain-horizon-dir-blur 2026-11-27] 移动 HIGH 恢复材质贴图阵列；全平台移除近景 fbm 噪点；
 //   8 方向静态遮蔽角解包为 2 层 LINEAR RGBA8 并与 gi_sky 同批做烘焙期 3×3 高斯模糊；touch。
+// [slope-aware-mapping 2026-11-29] 陡坡岩石暴露、层理、法线与粗糙度强化（land_pipeline）；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /

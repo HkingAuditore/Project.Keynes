@@ -505,6 +505,10 @@ func _c() -> ClimateProfile:
 			push_warning("MapGenerator: earth_like.tres missing; using in-memory defaults")
 			loaded = ClimateProfile.new()
 		_generator.climate_profile = loaded
+	if not _generator.preview_climate_overrides.is_empty():
+		for key in _generator.preview_climate_overrides:
+			if key in _generator.climate_profile:
+				_generator.climate_profile.set(StringName(key), _generator.preview_climate_overrides[key])
 	# Web：关掉分帧/线程化的 async climate round。
 	# 浏览器里它要 spawn 一条 pthread，池子打满后 pthread_create 直接失败，
 	# 于是"等一轮算完"退化成等超时——实测加载期 refresh_climate_loading 因此

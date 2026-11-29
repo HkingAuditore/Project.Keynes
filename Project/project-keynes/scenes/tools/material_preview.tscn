@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://db6pvhbje823b"]
+
+[ext_resource type="Script" uid="uid://p6hjnpbgkug" path="res://scripts/tools/material_preview.gd" id="1_preview"]
+[ext_resource type="Script" uid="uid://c3r7ducr4efno" path="res://scripts/tools/material_preview_renderer.gd" id="2_renderer"]
+[ext_resource type="Script" uid="uid://dkdkfydlmwkuq" path="res://scripts/tools/material_preview_camera.gd" id="3_camera"]
+[ext_resource type="Script" path="res://scripts/rendering/weather_layer.gd" id="4_weather"]
+
+[node name="MaterialPreview" type="Node2D" unique_id=531153627]
+script = ExtResource("1_preview")
+map_width = 60
+map_height = 40
+num_continents = 3
+
+[node name="HexRenderer" type="Node2D" parent="." unique_id=1019596889]
+script = ExtResource("2_renderer")
+detail_scatter_static_canopy_enabled = false
+camera_pitch_deg = 69.0
+
+[node name="MapCamera" type="Camera2D" parent="." unique_id=463872824]
+script = ExtResource("3_camera")
+
+[node name="MaterialPreviewWeatherLayer" type="Node2D" parent="." unique_id=1785947321]
+script = ExtResource("4_weather")

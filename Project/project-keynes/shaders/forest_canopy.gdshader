@@ -69,7 +69,7 @@ uniform float wind_time = 0.0;
 uniform float snow_amount = 0.0;
 uniform bool normal_enabled = true;
 uniform bool ao_enabled = true;
-uniform float contact_ao_strength = 0.42;
+uniform float contact_ao_strength = 0.20;
 uniform float sun_shade_strength = 0.55;
 uniform float ambient_floor = 0.22;
 uniform float terrain_horizon_cast_floor = 0.82;
@@ -351,10 +351,13 @@ void fragment() {
 	// Shared world lighting (terrain horizon + PTT-GI bounce) & cloud shadows.
 	float horizon_vis = 1.0;
 	vec3 wl_bounce = vec3(0.0);
+	vec3 macro_light = vec3(0.0);
+	bool macro_lit = false;
 	if (world_lighting_active()) {
 		vec4 wl = sample_world_lighting(map_uv);
 		horizon_vis = wl.a;
-		wl_bounce = wl.rgb * world_lighting_radiance_scale * 0.18;
+		macro_light = world_lighting_macro_irradiance(wl);
+		macro_lit = true;
 	}
 	vec2 cloud_vis = cloud_shadow_land_visibility(map_uv, local_day);
 
@@ -372,10 +375,12 @@ void fragment() {
 	vec3 amb = sky_ambient_srgb(local_day, N, amb_col, sun_col, L) * cloud_vis.y;
 	float moon = max(dot(N, -L), 0.0) * ed.moon_strength;
 
-	vec3 light = max(amb * mix(1.0, 0.70, local_day), vec3(ambient_floor * 0.5))
-		+ wl_bounce
-		+ sun_col * direct * sun_shade_strength * 1.40
-		+ EARTH_MOONLIGHT * moon * 0.35;
+	vec3 light = macro_lit
+		? macro_light * self_vis * mix(1.0, cloud_vis.y, local_day)
+		: max(amb * mix(1.0, 0.70, local_day), vec3(ambient_floor * 0.5))
+			+ wl_bounce
+			+ sun_col * direct * sun_shade_strength * 1.40
+			+ EARTH_MOONLIGHT * moon * 0.35;
 
 	float ao_factor = ao_enabled ? mix(1.0, acc_ao, clamp(contact_ao_strength * 2.0, 0.0, 1.0)) : 1.0;
 	vec3 rgb = albedo * light * ao_factor;
@@ -385,7 +390,7 @@ void fragment() {
 	rgb = max(rgb, vec3(0.013, 0.016, 0.023) * (1.0 - local_day));
 
 	float horizon_cast = clamp((1.0 - horizon_vis) * local_day, 0.0, 1.0);
-	if (horizon_cast > 0.001) {
+	if (!macro_lit && horizon_cast > 0.001) {
 		rgb *= mix(1.0, mix(1.0, terrain_horizon_cast_floor, 0.70), horizon_cast);
 	}
 	rgb *= mix(1.0, 0.86, 1.0 - local_day);

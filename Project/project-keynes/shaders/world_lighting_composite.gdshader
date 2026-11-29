@@ -3,7 +3,7 @@ render_mode blend_disabled, unshaded;
 
 // Pass 3 of WorldLightingField:
 // Composite shared world_lighting_tex:
-//   RGB = PTT-GI indirect bounce irradiance (scaled by 1 / radiance_scale, LINEAR)
+//   RGB = low-frequency macro diffuse irradiance (scaled by 1 / radiance_scale)
 //   A   = dynamic terrain direct-sun visibility [0, 1]
 // Render target MUST use transparent_bg = true with blend_disabled so Alpha is
 // written verbatim without blending against a clear color.
@@ -37,11 +37,43 @@ uniform bool terrain_horizon_tex_bound = false;
 uniform float terrain_horizon_strength = 1.20;
 uniform float terrain_horizon_softness = 0.30;
 uniform float terrain_horizon_max_angle = 1.309;
+uniform bool gi_lut_bound = false;
+uniform float gi_ao_strength = 0.90;
+uniform float gi_ao_floor = 0.38;
+uniform float gi_ao_smoothing = 0.75;
+uniform float gi_bent_strength = 0.35;
+uniform float gi_normal_floor = 0.85;
+uniform vec3 gi_horizon_lut[16];
+uniform int visual_quality = 2;
 
-#include "res://shaders/include/terrain_horizon_shadow.gdshaderinc"
+vec2 wrap_map_uv(vec2 map_uv) {
+	if (wrap_period_x <= 0.0001) {
+		return clamp(map_uv, vec2(0.0), vec2(1.0));
+	}
+	float world_x = world_origin.x + map_uv.x * world_size.x;
+	float wrapped_x = wrap_origin_x + mod(world_x - wrap_origin_x, wrap_period_x);
+	return vec2(
+		(wrapped_x - world_origin.x) / max(world_size.x, 1e-5),
+		clamp(map_uv.y, 0.0, 1.0)
+	);
+}
+
+#define PK_MACRO_LIGHTING_COMPOSITE
+#include "res://shaders/include/terrain_horizon.gdshaderinc"
 
 uniform sampler2D indirect_light_tex : filter_linear, repeat_disable;
 uniform bool ptt_gi_ready = false;
+uniform float radiance_scale = 2.0;
+uniform bool macro_irradiance_enabled = false;
+uniform float macro_bounce_gain = 0.18;
+uniform float ptt_bounce_saturation = 1.0;
+// Material Studio authoring value forwarded by WorldLightingField to the
+// optional second gather material. The composite pass does not evaluate the
+// second bounce itself.
+uniform float ptt_second_bounce_gain = 1.0;
+uniform float macro_sky_gain = 0.62;
+uniform float macro_sun_gain = 1.0;
+uniform float macro_moon_gain = 0.30;
 
 float composite_unpack_byte(vec4 packed, int channel_index) {
 	if (channel_index == 0) return floor(packed.r * 255.0 + 0.5);
@@ -146,23 +178,47 @@ void fragment() {
 	}
 
 	float direct_vis = 1.0;
-	if (direct_shadow_enabled && terrain_horizon_strength > 0.0) {
+	float bounce_luma = dot(indirect_rgb, vec3(0.2126, 0.7152, 0.0722));
+	vec3 bounce_rgb = max(mix(vec3(bounce_luma), indirect_rgb, ptt_bounce_saturation), vec3(0.0));
+	vec3 macro_rgb = bounce_rgb * radiance_scale * macro_bounce_gain;
+	if ((direct_shadow_enabled && terrain_horizon_strength > 0.0) || macro_irradiance_enabled) {
 		bool use_dir_tex = horizon_dir_tex_bound;
 #ifndef MAP_VISUAL_TILED
 		use_dir_tex = use_dir_tex && (terrain_surface_layer_count >= 10);
 #endif
-		if (use_dir_tex || terrain_horizon_tex_bound) {
-			float lat_signed = earth_daylight_latitude_norm(UV.y, daylight_height_px) * 2.0 - 1.0;
-			EarthDaylight ed = eval_earth_daylight(UV, lat_signed, day_night_enabled);
-			vec3 light_dir = earth_daylight_key_dir(ed, tod_sun_dir,
-				tod_latitude_sun_enabled || !day_night_enabled, tod_sun_relief_max_up);
+		float lat_signed = earth_daylight_latitude_norm(UV.y, daylight_height_px) * 2.0 - 1.0;
+		EarthDaylight macro_day = eval_earth_daylight(UV, lat_signed, day_night_enabled);
+		vec3 light_dir = earth_daylight_key_dir(macro_day, tod_sun_dir,
+			tod_latitude_sun_enabled || !day_night_enabled, tod_sun_relief_max_up);
+		if (direct_shadow_enabled && terrain_horizon_strength > 0.0
+				&& (use_dir_tex || terrain_horizon_tex_bound)) {
 			if (use_dir_tex) {
 				direct_vis = terrain_horizon_direct_from_dir_tex(UV, light_dir);
 			} else {
 				direct_vis = composite_direct_visibility_from_packed(UV, light_dir);
 			}
 		}
+		if (macro_irradiance_enabled) {
+			vec3 up = vec3(0.0, 0.0, 1.0);
+			TerrainHorizonSample horizon = terrain_horizon_sample_gi_sky_only(UV);
+			if (!gi_sky_tex_bound && terrain_horizon_tex_bound
+					&& (gi_ao_strength > 0.0 || gi_bent_strength > 0.0)) {
+				horizon = sample_terrain_horizon(UV, up);
+			}
+			vec3 sky_dir = normalize(mix(up, horizon.bent_normal, gi_bent_strength));
+			float sky_vis = mix(horizon.sky_visibility,
+				terrain_horizon_apply_normal(horizon.sky_visibility, up, horizon.bent_normal),
+				gi_ao_strength);
+			vec3 sky = sky_srgb_to_linear(earth_sky_sh(macro_day.amb_col,
+				macro_day.sun_col, macro_day.sun_dir, macro_day.local_day, sky_dir)) * sky_vis;
+			vec3 sun = sky_srgb_to_linear(macro_day.sun_col) * macro_day.local_day
+				* direct_vis * max(light_dir.z, 0.0);
+			vec3 moon = sky_srgb_to_linear(EARTH_MOONLIGHT) * macro_day.moon_strength;
+			macro_rgb += sky * macro_sky_gain + sun * macro_sun_gain + moon * macro_moon_gain;
+		}
 	}
 
-	COLOR = vec4(indirect_rgb, direct_vis);
+	COLOR = vec4(
+		macro_irradiance_enabled ? macro_rgb / max(radiance_scale, 0.0001) : indirect_rgb,
+		direct_vis);
 }

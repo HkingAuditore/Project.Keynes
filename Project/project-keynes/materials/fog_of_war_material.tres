@@ -1,0 +1,64 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://5il01esb8aql"]
+
+[ext_resource type="Shader" uid="uid://dlva2smnfk1nq" path="res://shaders/fog_of_war.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/lut_dims = Vector2(0, 0)
+shader_parameter/has_terrain_edge_data = false
+shader_parameter/terrain_ecotone_width = 0.84
+shader_parameter/world_origin = Vector2(0, 0)
+shader_parameter/world_size = Vector2(1, 1)
+shader_parameter/wrap_origin_x = 0.0
+shader_parameter/wrap_period_x = 0.0
+shader_parameter/world_time = 0.0
+shader_parameter/hex_world_diameter = 38.0
+shader_parameter/fog_enabled = true
+shader_parameter/fog_quality = 3
+shader_parameter/day_night_enabled = true
+shader_parameter/tod_debug_sun_position_enabled = false
+shader_parameter/tod_debug_sun_uv = Vector2(0.25, 0.5)
+shader_parameter/tod_debug_sun_height_scale = 1.0
+shader_parameter/tod_sun_dir = Vector3(0.4, -0.7, 0.6)
+shader_parameter/season_phase = 1.0
+shader_parameter/day_phase = 0.25
+shader_parameter/axial_tilt_rad = 0.4101523
+shader_parameter/eternal_min_elevation_rad = 0.17453294
+shader_parameter/eternal_max_hour_angle_rad = 1.2217305
+shader_parameter/sky_ibl_bound = false
+shader_parameter/sky_ambient_strength = 1.0
+shader_parameter/sky_day_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sky_night_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/sky_global_day_weight = 1.0
+shader_parameter/unexplored_color = Color(0.52, 0.56, 0.64, 1)
+shader_parameter/explored_color = Color(0.62, 0.69, 0.78, 1)
+shader_parameter/explored_alpha = 0.64
+shader_parameter/deck_color = Color(0.58, 0.65, 0.76, 1)
+shader_parameter/edge_warp = 0.55
+shader_parameter/churn_speed = 0.2
+shader_parameter/cloud_scale = 1.10000000475
+shader_parameter/warp_amount = 0.28
+shader_parameter/cloud_albedo = Color(0.97, 0.975, 1, 1)
+shader_parameter/cloud_relief = 0.3750000178125
+shader_parameter/cloud_detail_relief = 0.0930000044175
+shader_parameter/light_wrap = 1.0
+shader_parameter/sun_gain = 0.68
+shader_parameter/ms_gain = 0.42
+shader_parameter/ms_falloff = 0.9
+shader_parameter/ambient_gain = 0.5
+shader_parameter/valley_sky = 0.602000028595
+shader_parameter/shadow_tint = Color(0.84, 0.91, 1, 1)
+shader_parameter/shadow_tint_depth = 0.75
+shader_parameter/shadow_reach = 1.15
+shader_parameter/shadow_absorb = 3.2
+shader_parameter/powder_weight = 0.28
+shader_parameter/silver_gain = 0.65
+shader_parameter/sss_gain = 0.25
+shader_parameter/phase_g = 0.58
+shader_parameter/cloud_exposure = 0.68700001959296
+shader_parameter/parallax_strength = 0.8
+shader_parameter/top_shear_speed = 0.75
+shader_parameter/ao_strength = 0.5
+shader_parameter/rim_gain = 0.55
+shader_parameter/volume_contrast = 0.22
+shader_parameter/night_darkness = 0.6

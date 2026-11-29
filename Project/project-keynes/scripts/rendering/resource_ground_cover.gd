@@ -61,8 +61,7 @@ func _ready() -> void:
 func _ensure_nodes() -> void:
 	if _mesh_inst != null:
 		return
-	_material = ShaderMaterial.new()
-	_material.shader = SHADER
+	_material = MaterialSyncHub.create_runtime_material(&"resource_ground_cover", SHADER)
 	_mesh_inst = MeshInstance2D.new()
 	_mesh_inst.name = "GroundCoverQuad"
 	_mesh_inst.material = _material
@@ -94,6 +93,7 @@ func _push_cloud_shadow_uniforms() -> void:
 		_material.set_shader_parameter("cloud_shadow_tex", _cloud_shadow_texture)
 	_material.set_shader_parameter("cloud_shadow_field_bound",
 		_cloud_shadow_direct and _cloud_shadow_texture != null)
+	_material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
 	_material.set_shader_parameter("cloud_shadow_wrap_origin_uv", _cloud_shadow_wrap_origin_uv)
 	_material.set_shader_parameter("cloud_shadow_wrap_period_uv", _cloud_shadow_wrap_period_uv)
 
@@ -202,15 +202,52 @@ func apply_profile(p: Resource) -> void:
 	_ensure_nodes()
 	for pair in [["cover_opacity", "ground_cover_opacity"], ["tile_hex", "ground_cover_tile_hex"],
 			["edge_warp_hex", "ground_cover_edge_warp_hex"], ["clump_scale_hex", "ground_cover_clump_scale_hex"],
-			["clump_strength", "ground_cover_clump_strength"], ["normal_strength", "ground_cover_normal_strength"],
+			["normal_strength", "ground_cover_normal_strength"],
 			["shadow_strength", "ground_cover_shadow"], ["lens_dim", "ground_cover_lens_dim"],
 			["far_opacity", "ground_cover_far_opacity"], ["trace_opacity", "animal_trace_opacity"],
 			["climate_response", "climate_response"], ["snow_response", "snow_response"],
 			["vitality_dead_threshold", "vitality_dead_threshold"], ["vitality_power", "vitality_power"],
 			["wind_strength", "wind_strength"], ["river_clear_threshold", "river_clear_threshold"],
-			["cover_ground_tint", "ground_cover_ground_tint"], ["cover_slope_fit", "ground_cover_slope_fit"],
+			["cover_ground_tint", "ground_cover_ground_tint"],
+			["cover_noise_strength", "ground_cover_noise_strength"],
+			["cover_noise_scale_hex", "ground_cover_noise_scale_hex"],
+			["cover_noise_threshold", "ground_cover_noise_threshold"],
+			["cover_noise_feather", "ground_cover_noise_feather"],
+			["cover_noise_power", "ground_cover_noise_power"],
+			["cover_height_blend", "ground_cover_height_blend"],
+			["cover_height_probe_hex", "ground_cover_height_probe_hex"],
+			["cover_height_relief_low", "ground_cover_height_relief_low"],
+			["cover_height_relief_high", "ground_cover_height_relief_high"],
+			["plant_alpha_low", "ground_cover_plant_alpha_low"],
+			["plant_alpha_high", "ground_cover_plant_alpha_high"],
+			["plant_clump_low", "ground_cover_plant_clump_low"],
+			["plant_clump_high", "ground_cover_plant_clump_high"],
+			["trace_noise_strength", "ground_cover_trace_noise_strength"],
+			["trace_noise_scale_hex", "ground_cover_trace_noise_scale_hex"],
+			["trace_noise_threshold", "ground_cover_trace_noise_threshold"],
+			["trace_noise_feather", "ground_cover_trace_noise_feather"],
+			["trace_noise_power", "ground_cover_trace_noise_power"],
+			["trace_height_blend", "ground_cover_trace_height_blend"],
+			["trace_alpha_low", "ground_cover_trace_alpha_low"],
+			["trace_alpha_high", "ground_cover_trace_alpha_high"],
+			["trace_clump_low", "ground_cover_trace_clump_low"],
+			["trace_clump_high", "ground_cover_trace_clump_high"],
+			["trace_light_gain", "ground_cover_trace_light_gain"],
+			["cover_saturation", "ground_cover_saturation"],
+			["cover_gain", "ground_cover_gain"],
+			["cover_grade", "ground_cover_grade"],
+			["light_gain", "ground_cover_light_gain"],
+			["light_neutralize", "ground_cover_light_neutralize"],
+			["cover_sky_gain", "ground_cover_sky_gain"],
+			["cover_sun_gain", "ground_cover_sun_gain"],
 			["edge_blend_strength", "ground_cover_edge_blend_strength"]]:
-		_material.set_shader_parameter(pair[0], p.get(pair[1]))
+		# Profile keeps enablement and generation budgets. Artist-facing shader
+		# values come from the Material Studio source and must survive profile
+		# refreshes and runtime quality changes.
+		var fallback: Variant = p.get(pair[1])
+		var authored: Variant = MaterialSyncHub.get_param(&"resource_ground_cover",
+			StringName(pair[0]), fallback)
+		_material.set_shader_parameter(pair[0], authored)
 	_enabled = bool(p.enabled) and bool(p.ground_cover_enabled)
 	_update_visibility()
 

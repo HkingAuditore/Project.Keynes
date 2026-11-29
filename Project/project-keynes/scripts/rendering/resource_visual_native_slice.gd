@@ -48,7 +48,7 @@ static func inputs(context) -> Dictionary:
 		"decal_diameter": context.decal_diameter, "cluster_spread": context.cluster_spread,
 		"patch_noise_strength": context.patch_noise_strength, "density_scale": context.density_scale,
 		"shoal_density": context.shoal_density, "herd_radius": context.herd_radius,
-		"water_falloff": float(profile.water_depth_falloff), "river_clear": float(profile.river_clear_threshold),
+		"water_falloff": float(profile.water_depth_falloff), "river_clear": context.river_clear_threshold,
 		"sea": world.sea_level if has_world else 0.42, "wrap": world.wrap_period_x if has_world else 0.0,
 		"bounds": world.world_bounds if has_world else Rect2(),
 		"derived": world.derived_size if has_world else Vector2i(),

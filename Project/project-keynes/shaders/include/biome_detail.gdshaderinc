@@ -313,24 +313,34 @@ vec3 procedural_biome_detail(int biome, vec2 wp, vec2 uv) {
 // 只处理 terrain 表达不了的 5 种：VOLCANO / PLATEAU / CANYON / RIFT_VALLEY / PEAK；
 // 其余地貌（PLAIN/LOWLAND/HILL/MOUNTAIN/DELTA/BADLANDS/SALT_FLAT/水体）已由 terrain
 // 着色覆盖，直接返回原色（emission=0）。
-// 入参：landform id、世界坐标 wp、当前底色 col、坡度 slope_mag、河流距离场 flow。
+// 入参：landform id、世界坐标 wp、当前底色 col、坡度 slope_mag、河流距离场 flow、
+//       到当前六边形边界的连续距离 edge_distance。边界距离由烘焙场/解析场提供，
+//       没有边界层时为 1，保持旧版整格行为。
 // 返回 vec4：rgb=调制后底色，a=自发光强度（仅火山口 > 0，caller 乘 lava 色写入 emission）。
 // 性能：仅匹配到的地貌像素才跑 voronoi/fbm；其余 early-return。mobile / q<1 走廉价纯色 tint。
-vec4 landform_visual(int landform, vec2 wp, vec3 col, float slope_mag, float flow) {
+vec4 landform_visual(
+		int landform,
+		vec2 wp,
+		vec3 col,
+		float slope_mag,
+		float flow,
+		float edge_distance) {
 	if (landform == LF_VOLCANO) {
-		// [volcano-crater 2026-06-25] 环形山改由生成期高度场(中心火山口下凹 + 第一环环脊抬升)
-		// 配合 hillshade 自然成形；着色仅压暗成深玄武岩并按坡度强调火山口内壁/环脊轮廓。
-		// 移除旧的多点 voronoi 橙斑与自发光 → 几乎无发光、完全融入地形（emission 恒 0）。
-		vec3 basalt = col * vec3(0.55, 0.52, 0.54);   // 压暗成深玄武岩
-		float wall = smoothstep(0.20, 0.58, slope_mag); // 高坡度(口壁/环脊)更暗，凸显环形轮廓
-		vec3 rgb = mix(basalt, basalt * vec3(0.78, 0.74, 0.72), wall);
+		// landform id 为 nearest 字段，不能在平坦格边整格硬压暗；坡度和连续格界距离
+		// 共同决定玄武岩覆盖。边界距离约 0 的像素退回邻格底色，避免火山整格黑边。
+		float cone_mask = smoothstep(0.08, 0.48, slope_mag);
+		float boundary_fade = smoothstep(0.025, 0.18, clamp(edge_distance, 0.0, 1.0));
+		cone_mask *= boundary_fade;
+		float wall = smoothstep(0.22, 0.60, slope_mag);
+		vec3 basalt = col * vec3(0.62, 0.58, 0.59);
+		vec3 basalt_shaded = mix(basalt, basalt * vec3(0.76, 0.72, 0.70), wall);
 #if !defined(MOBILE_QUALITY_LOW) && !defined(MOBILE_QUALITY_MID) && !defined(MOBILE_QUALITY_HIGH)
 		if (visual_quality >= 1) {
-			float rock = fbm(wp * 0.22, 2);            // 玄武岩纹理，破除纯色
-			rgb *= mix(0.95, 1.06, rock);
+			float rock = fbm(wp * 0.22, 2);
+			basalt_shaded *= mix(0.95, 1.06, rock);
 		}
 #endif
-		return vec4(rgb, 0.0);
+		return vec4(mix(col, basalt_shaded, cone_mask), 0.0);
 	}
 	if (landform == LF_PLATEAU) {
 		// 高原：平顶冷调微提亮 + 崖壁（高坡度）压暗描边，突出"抬升台地"轮廓

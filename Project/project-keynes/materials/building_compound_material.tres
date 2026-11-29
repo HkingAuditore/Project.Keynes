@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/building_compound.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/cell_count = 1.0
+shader_parameter/geometry_alpha = 1.0
+shader_parameter/lod_fraction = 1.0
+shader_parameter/oblique = 0.30
+shader_parameter/terrain_normal_influence = 0.65
+shader_parameter/building_terrain_tilt = 0.55

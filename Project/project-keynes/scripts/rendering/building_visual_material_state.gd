@@ -125,6 +125,7 @@ static func _push_cloud_shadow_uniforms(layer: BuildingVisualLayer) -> void:
 			material.set_shader_parameter("cloud_shadow_tex", layer._cloud_shadow_texture)
 		material.set_shader_parameter("cloud_shadow_field_bound",
 			layer._cloud_shadow_direct and layer._cloud_shadow_texture != null)
+		material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
 		material.set_shader_parameter("cloud_shadow_wrap_origin_uv", layer._cloud_shadow_wrap_origin_uv)
 		material.set_shader_parameter("cloud_shadow_wrap_period_uv", layer._cloud_shadow_wrap_period_uv)
 

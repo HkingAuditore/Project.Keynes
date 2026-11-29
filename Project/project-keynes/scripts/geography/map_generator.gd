@@ -1,3 +1,4 @@
+@tool
 class_name MapGenerator
 extends "res://scripts/geography/map_generator_simulation_bindings.gd"
 func _c() -> ClimateProfile:

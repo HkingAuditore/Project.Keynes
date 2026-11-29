@@ -439,17 +439,17 @@ PackedInt32Array valley_fog_offset_mapping(Object *map, const RuntimeEnvironment
 
 Dictionary pack_valley_fog(const RuntimeValleyFogFrame *frame, uint64_t map_id, int cell_count) {
     if (!frame || frame->map_id != map_id || frame->generation == 0 ||
-        frame->rg.size() != size_t(cell_count) * 2) return {};
-    PackedFloat32Array rg;
-    if (rg.resize(static_cast<int64_t>(frame->rg.size())) != OK) return {};
-    std::memcpy(rg.ptrw(), frame->rg.data(), frame->rg.size() * sizeof(float));
+        frame->rgba.size() != size_t(cell_count) * 4) return {};
+    PackedFloat32Array rgba;
+    if (rgba.resize(static_cast<int64_t>(frame->rgba.size())) != OK) return {};
+    std::memcpy(rgba.ptrw(), frame->rgba.data(), frame->rgba.size() * sizeof(float));
     Dictionary result;
     result["map_id"] = static_cast<int64_t>(frame->map_id);
     result["terrain_generation"] = static_cast<int64_t>(frame->terrain_generation);
     result["generation"] = static_cast<int64_t>(frame->generation);
     result["size"] = Vector2i(frame->width, frame->height);
-    result["has_density"] = frame->has_density;
-    result["rg"] = rg;
+    result["has_land"] = frame->has_land;
+    result["rgba"] = rgba;
     return result;
 }
 

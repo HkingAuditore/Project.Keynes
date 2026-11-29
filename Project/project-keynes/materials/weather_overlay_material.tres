@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/weather_overlay_authoring.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/cloud_opacity_scale = 0.72
+shader_parameter/weather_warp_freq = 0.004
+shader_parameter/weather_warp_amp = 0.75
+shader_parameter/cloud_tod_tint_enabled = true
+shader_parameter/cloud_tod_exposure_scale = 1.0
