@@ -54,7 +54,23 @@ func load_mods() -> Dictionary:
 		_mounted.size(),
 		("（%s）" % ", ".join(_mounted)) if not _mounted.is_empty() else "",
 		"是" if needs_catalog_rebuild() else "否"])
+
+	if needs_catalog_rebuild():
+		_disable_prebaked_catalogs()
 	return _report
+
+
+## 改了模拟内容的包会让预烘快照过期。把开关写在缓存自己身上，而不是逐个调用点判断：
+## `prepare()` 有多个调用方（会话启动、地图生成），漏掉任何一处都会静默复用旧目录。
+## 用 load 而不是 preload，是为了让这一层可以单独关掉——缓存不存在时模组仍能挂载。
+func _disable_prebaked_catalogs() -> void:
+	var cache := load("res://scripts/game/loading_catalog_cache.gd")
+	if cache == null:
+		push_warning("[mod] 找不到预烘快照缓存，跳过停用步骤")
+		return
+	cache.invalidate()
+	cache.bypass_prebake = true
+	push_warning("[mod] 已停用预烘快照，本次启动改由源编译器构建目录（新开游戏多 4–5 秒）")
 
 
 ## 最近一次装载报告，供设置页 / 诊断使用。

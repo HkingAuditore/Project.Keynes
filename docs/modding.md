@@ -14,9 +14,9 @@
 - 关闭方式：删掉 `project.godot` 里 `ModHost` 那条 autoload，或清空 mods 目录。
 - Web 版不支持：浏览器没有可写的用户目录。
 
-装载器会把「是否改了模拟内容」算成 `needs_catalog_rebuild`。为真时，
-`game_flow_service.gd` 会跳过预烘快照、改为现场编译目录——这就是下面那个坑，
-接线已经处理，作者不需要关心。
+装载器会把「是否改了模拟内容」算成 `needs_catalog_rebuild`。为真时，`ModHost` 会把
+`LoadingCatalogCache.bypass_prebake` 置位，之后所有 `prepare()` 调用都早退，目录改由
+源编译器现场构建——这就是下面那个坑，接线已经处理，作者不需要关心。
 
 ## 现在能做什么
 
@@ -119,11 +119,13 @@ godot --headless --path Project/project-keynes --script res://tools/pack_mod.gd 
 
 于是：装了改变模拟内容的包，如果快照仍然命中，新内容不会进入目录——表现为"装了没反应"。
 
-这条已经在接线里处理：`ModHost` 把判断算成 `needs_catalog_rebuild`，`game_flow_service.gd`
-在 `prepare()` 之前检查它，为真时**跳过 prepare** 并 `invalidate()`，让加载路径从
-`res://`（含已挂载的 pck）现场编译，代价是新开游戏多 4–5 秒。
+这条已经在接线里处理：`ModHost` 把判断算成 `needs_catalog_rebuild`，为真时把
+`LoadingCatalogCache.bypass_prebake` 置位并 `invalidate()`，之后无论哪个调用点进
+`prepare()` 都会直接早退，加载路径从 `res://`（含已挂载的 pck）现场编译，
+代价是新开游戏多 4–5 秒。
 
-注意 `invalidate()` 单独不够：`prepare()` 开头是 `if _ready: return`，失效后会重新读同一份快照。
+开关放在缓存自己身上而不是某一个调用点，是因为 `prepare()` 至少有两个调用方
+（会话启动、地图生成）。只改其中一处，另一处会在导出包里重新把旧快照读回来。
 
 ## 自检
 
