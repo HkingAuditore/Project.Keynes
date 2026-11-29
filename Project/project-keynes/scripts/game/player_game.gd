@@ -40,6 +40,8 @@ var _viewport_refit_pending := false
 var _session_request: Dictionary = {}
 ## 国债模块（玩家自己的国家）。不接也能玩，接了只是多一层财政玩法。
 var _country_bonds: Node = null
+## 平准仓模块。独立于国债，删掉挂载点即回到没有平准仓的市场。
+var _stabilization: Node = null
 
 
 func _ready() -> void:
@@ -147,6 +149,13 @@ func _configure_runtime() -> void:
 		var bonds_registered: Dictionary = bonds_save.ensure_registered(_game_save())
 		if not bool(bonds_registered.get("ok", false)):
 			push_warning("[bond/save] 国债未接入存档：%s" % JSON.stringify(bonds_registered))
+	# 平准仓存档段同样要在 bind_runtime 之前登记；节点也要提前建好供读档恢复。
+	_ensure_stabilization()
+	var stabilization_save = load("res://scripts/economy/stabilization/stabilization_save_provider.gd")
+	if stabilization_save != null:
+		var stab_registered: Dictionary = stabilization_save.ensure_registered(_game_save())
+		if not bool(stab_registered.get("ok", false)):
+			push_warning("[stabilization/save] 平准仓未接入存档：%s" % JSON.stringify(stab_registered))
 	var save: Node = _game_save()
 	if save != null:
 		save.bind_runtime(_runtime_host, _world_clock, _player_controller)
@@ -190,6 +199,7 @@ func _on_world_ready(
 	$MapViewport.bind_map(map, maxi(0, _runtime_host.received_worker_day()))
 	_player_controller.refresh_country_binding()
 	_setup_country_bonds(generator)
+	_setup_stabilization(generator)
 	_player_controller.clear_selection()
 	_map_activity.configure(map, _camera, _runtime_host, _player_controller,
 		generator.get_economy_facade(), _world_clock, _colonization_route,
@@ -299,6 +309,29 @@ func _ensure_country_bonds() -> bool:
 	if _player_controller.has_method("attach_country_bonds"):
 		_player_controller.attach_country_bonds(_country_bonds)
 	return true
+
+
+## 平准仓：与国债同样的两段式创建/绑定。节点在读档前就存在，
+## 让 pkb6 段能恢复；世界就绪后才 bind 到门面。删掉这两处即可关闭玩法。
+func _ensure_stabilization() -> bool:
+	if _stabilization != null:
+		return true
+	var script = load("res://scripts/economy/stabilization/stabilization_service.gd")
+	if script == null:
+		push_warning("[stabilization] 找不到 stabilization_service.gd，跳过平准仓")
+		return false
+	_stabilization = script.new()
+	_stabilization.name = "StabilizationService"
+	add_child(_stabilization)
+	if _player_controller.has_method("attach_stabilization_service"):
+		_player_controller.attach_stabilization_service(_stabilization)
+	return true
+
+
+func _setup_stabilization(generator: MapGenerator) -> void:
+	if not _ensure_stabilization():
+		return
+	_stabilization.bind(generator, _player_controller, _world_clock)
 
 
 func _on_world_generation_failed(reason: String) -> void:

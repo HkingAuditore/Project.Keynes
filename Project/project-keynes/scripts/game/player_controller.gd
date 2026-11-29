@@ -408,6 +408,17 @@ func country_bonds() -> Node:
 	return _country_bonds
 
 
+## 平准仓服务（由 player_game 创建并挂上来；没接时为 null）。
+var _stabilization: Node = null
+
+func attach_stabilization_service(service: Node) -> void:
+	_stabilization = service
+
+
+func stabilization_service() -> Node:
+	return _stabilization
+
+
 func _on_day_changed(day_idx: int) -> void:
 	ClockPresentation._on_day_changed(self, day_idx)
 
