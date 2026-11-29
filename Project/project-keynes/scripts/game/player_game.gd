@@ -262,9 +262,26 @@ func _setup_country_bonds(generator: MapGenerator) -> void:
 	if not _ensure_country_bonds():
 		return
 	_country_bonds.bind(generator, _runtime_host, _player_controller, _world_clock)
+	_setup_bond_ai(generator)
 	var layer: Node = _ui_manager.get_node_or_null("UIRoot/ModalLayer")
 	if layer != null and _country_bonds.has_method("attach_ui"):
 		_country_bonds.attach_ui(layer)
+
+
+## AI 国家发债：独立节点、可关闭。删掉本方法调用或设 enabled=false，
+## 玩家国债与存档语义完全不变。
+func _setup_bond_ai(generator: MapGenerator) -> void:
+	if _country_bonds == null:
+		return
+	var runner_script = load("res://scripts/economy/bonds/bond_ai_runner.gd")
+	if runner_script == null:
+		push_warning("[bond-ai] 找不到 bond_ai_runner.gd，跳过 AI 国债")
+		return
+	if get_node_or_null("BondAiRunner") == null:
+		var runner = runner_script.new()
+		runner.name = "BondAiRunner"
+		add_child(runner)
+		runner.bind(_country_bonds, generator, _world_clock)
 
 
 ## 节点必须在读档之前就存在：`restore_prepared_game` 发生在世界就绪之前，

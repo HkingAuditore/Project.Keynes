@@ -19,6 +19,7 @@ signal failed(code: String, detail: String)
 const Ledger = preload("res://scripts/economy/bonds/bond_ledger.gd")
 const Book = preload("res://scripts/economy/bonds/bond_book.gd")
 const Picker = preload("res://scripts/economy/bonds/cohort_picker.gd")
+const Ai = preload("res://scripts/economy/bonds/bond_ai.gd")
 
 const SECTION_ID := "pkb5"
 const MAX_COUNTERPARTY_CELLS := 24
@@ -94,6 +95,11 @@ func is_ready() -> bool:
 	return _bound and _handle != 0
 
 
+## 玩家国家句柄，给 AI 调度层排除自己用。
+func player_handle() -> int:
+	return _handle
+
+
 ## 玩家换国家 / 重新开局后重新取句柄。
 func refresh_identity() -> void:
 	if _economy == null or _controller == null:
@@ -124,18 +130,33 @@ func _on_day_changed(day_idx: int) -> void:
 	settle(day_idx)
 
 
-## 发行。principal 是货币单位（1 单位 = 10000）。
+## 玩家发行。principal 是货币单位（1 单位 = 10000）。
 ## 返回 {ok, code, tranche, actual}
 func issue(principal: int) -> Dictionary:
-	if not is_ready():
+	return _issue_for(_handle, _slot, principal)
+
+
+## 供 AI 调度层用的发行入口：账本按国家槽位隔离，命令打给指定国家句柄。
+## 与玩家入口走同一条账本/命令路径，只是把国家和槽位换成别人的。
+func issue_for(handle: int, principal: int) -> Dictionary:
+	if handle == 0 or handle == _handle:
+		return _fail("handle_invalid", "AI 发行需要一个非玩家的国家句柄")
+	var slot := _handle_to_slot(handle)
+	if slot < 0:
+		return _fail("slot_missing", "该国家没有有效槽位")
+	return _issue_for(handle, slot, principal)
+
+
+func _issue_for(handle: int, slot: int, principal: int) -> Dictionary:
+	if not is_ready() or slot < 0:
 		return _fail("not_ready", "国债模块尚未就绪")
 	if principal <= 0:
 		return _fail("amount", "发行额必须为正")
 	var day := maxi(0, _day)
-	var picked := _pick_counterparty()
+	var picked := _pick_counterparty(handle)
 	if not bool(picked.get("ok", false)):
 		# 人口快照是读视图，刚开局或刚换日时可能还没发布。
-		picked = _pick_counterparty()
+		picked = _pick_counterparty(handle)
 	if not bool(picked.get("ok", false)):
 		return _fail("counterparty_missing", "找不到可认购的居民群体")
 	var cash := int(picked.get("cash", 0))
@@ -143,11 +164,11 @@ func issue(principal: int) -> Dictionary:
 	if actual <= 0:
 		return _fail("counterparty_cash", "该居民群体没有可用现金")
 
-	var base := _annual_base()
+	var base := _annual_base(handle)
 	if base <= 0:
 		return _fail("warming_up", "经济数据尚未就绪，请稍后再试")
 	var before := _book.duplicate(true)
-	var result: Dictionary = Book.issue(_book, _slot, actual, day, base,
+	var result: Dictionary = Book.issue(_book, slot, actual, day, base,
 		false, 0, Ledger.STANDARD_CAP_BP, Book.DEFAULT_TERM_DAYS,
 		int(picked.get("handle", 0)))
 	if not bool(result.get("ok", false)):
@@ -155,7 +176,7 @@ func issue(principal: int) -> Dictionary:
 		var failed := _fail(String(result.get("code", "issue_failed")), "发行被账本拒绝")
 		failed["base"] = base
 		failed["debt_cap"] = Ledger.debt_cap(base)
-		failed["debt"] = Book.outstanding(Book.country(_book, _slot))
+		failed["debt"] = Book.outstanding(Book.country(_book, slot))
 		failed["principal"] = actual
 		return failed
 
@@ -163,12 +184,13 @@ func issue(principal: int) -> Dictionary:
 		"direction": "cohort_to_treasury",
 		"amount": actual,
 		"cohort_handle": int(picked.get("handle", 0)),
-	}, day)
+	}, day, handle)
 	if not bool(submitted.get("ok", false)):
 		_book = before
 		return _fail(String(submitted.get("reason", "command_rejected")), "转账命令被拒绝")
 
-	_issued_total += actual
+	if handle == _handle:
+		_issued_total += actual
 	changed.emit()
 	return {
 		"ok": true,
@@ -177,6 +199,7 @@ func issue(principal: int) -> Dictionary:
 		"actual": actual,
 		"requested": principal,
 		"cohort_cash": cash,
+		"slot": slot,
 	}
 
 
@@ -233,6 +256,93 @@ func settle(day: int) -> Dictionary:
 		settled.emit(event)
 	changed.emit()
 	return {"ok": true, "code": "settled", "events": events}
+
+
+## ---- AI 国家用的只读/带参入口 -------------------------------------------
+## 这些函数让 AI 调度层不必接触账本内部；它们只读写账本，钱的变化仍走同一条
+## POD 命令路径。玩家路径（issue/settle/repay）完全不调用它们，互不影响。
+
+## 给 `bond_ai.decide()` 的输入。债务上限与冷却期在这里算好，决策规则保持纯函数。
+func ai_view(handle: int) -> Dictionary:
+	var slot := _handle_to_slot(handle)
+	if slot < 0:
+		return {}
+	var state := Book.country(_book, slot)
+	# 必须用真实财政基数：_annual_base 在财政未就绪时会回退成「国库现金 x2」，
+	# 代入 50% 阈值后恰好等于现金本身，会让所有国家永远判为 funded。
+	var base := _fiscal_base(handle)
+	var last := Book.last_start_day(state)
+	return {
+		"day": maxi(0, _day),
+		"cash": _treasury_cash(handle),
+		"annual_base": base,
+		"debt": Book.outstanding(state),
+		"cap": Ledger.debt_cap(base),
+		"next_issue_day": last + Ai.COOLDOWN_DAYS if last >= 0 else -1,
+	}
+
+
+## AI 国家的付息结算。与玩家 settle 的区别：不累加玩家的 _paid_total，
+## 不发玩家面板的 settled 信号（用独立信号 ai_settled）。
+signal ai_settled(handle: int, event: Dictionary)
+
+
+func settle_for(handle: int, day: int) -> Dictionary:
+	if not is_ready():
+		return {"ok": false, "code": "not_ready", "events": []}
+	var slot := _handle_to_slot(handle)
+	if slot < 0:
+		return {"ok": false, "code": "slot_missing", "events": []}
+	var state := Book.country(_book, slot)
+	var due := Book.next_due_day(state)
+	if due < 0 or due > day:
+		return {"ok": true, "code": "idle", "events": []}
+	var report: Dictionary = Book.settle(_book, slot, day, _treasury_cash(handle))
+	var events: Array = report.get("events", [])
+	if events.is_empty():
+		return {"ok": true, "code": "idle", "events": []}
+	for transfer in report.get("transfers", []):
+		var submitted := _submit(transfer, day, handle)
+		if not bool(submitted.get("ok", false)):
+			_last_error = String(submitted.get("reason", "command_rejected"))
+			failed.emit("ai_transfer_rejected", _last_error)
+	for event in events:
+		ai_settled.emit(handle, event)
+	changed.emit()
+	return {"ok": true, "code": "settled", "events": events}
+
+
+## 到期的本金：AI 国家付不出就展期一期并记 miss，避免债务卡在上限再也发不出。
+func roll_matured_for(handle: int, day: int) -> Dictionary:
+	var slot := _handle_to_slot(handle)
+	if slot < 0:
+		return {"ok": false, "code": "slot_missing", "rolled": []}
+	var state := Book.country(_book, slot)
+	var rolled: Array = []
+	for tranche_id in Book.matured(state, day):
+		var result := Book.roll(_book, slot, tranche_id, Book.DEFAULT_TERM_DAYS)
+		if bool(result.get("ok", false)):
+			rolled.append(tranche_id)
+	if not rolled.is_empty():
+		changed.emit()
+	return {"ok": true, "code": "ok", "rolled": rolled}
+
+
+## 只读快照：给自检和调试看某个 AI 国家的债，不暴露账本对象本身。
+func status_for(handle: int) -> Dictionary:
+	var slot := _handle_to_slot(handle)
+	if slot < 0:
+		return {}
+	var state := Book.country(_book, slot)
+	return {
+		"slot": slot,
+		"outstanding": Book.outstanding(state),
+		"next_due_day": Book.next_due_day(state),
+		"last_start_day": Book.last_start_day(state),
+		"misses": int(state["misses"]),
+		"defaults": int(state["defaults"]),
+		"tranche_count": (state["tranches"] as Array).size(),
+	}
 
 
 
@@ -366,10 +476,12 @@ func _reconcile_slot() -> void:
 	_saved_slot = _slot
 
 
-func _treasury_cash() -> int:
+func _treasury_cash(handle: int = -1) -> int:
 	if not is_ready():
 		return 0
-	var snapshot: Dictionary = _country.treasury_snapshot(_handle)
+	if handle < 0:
+		handle = _handle
+	var snapshot: Dictionary = _country.treasury_snapshot(handle)
 	if not bool(snapshot.get("ok", false)):
 		return 0
 	return int(snapshot.get("cash", 0))
@@ -378,10 +490,12 @@ func _treasury_cash() -> int:
 ## 预热一次人口读视图：`population_cell_snapshot` 是提交型读查询，
 ## 第一次调用常常只拿到 pending；提前在绑定时和换日时各调一次，
 ## 玩家点「发行」时就已经命中缓存。
-func _warm_counterparty() -> void:
+func _warm_counterparty(handle: int = -1) -> void:
 	if not is_ready():
 		return
-	var snapshot: Dictionary = _country.snapshot(_handle)
+	if handle < 0:
+		handle = _handle
+	var snapshot: Dictionary = _country.snapshot(handle)
 	var cells: PackedInt32Array = snapshot.get("territory_cells", PackedInt32Array())
 	if cells.is_empty():
 		return
@@ -389,8 +503,10 @@ func _warm_counterparty() -> void:
 
 
 ## 对手方：在国土前若干格里找人口最多、且手里有钱的 cohort。
-func _pick_counterparty() -> Dictionary:
-	var snapshot: Dictionary = _country.snapshot(_handle)
+func _pick_counterparty(handle: int = -1) -> Dictionary:
+	if handle < 0:
+		handle = _handle
+	var snapshot: Dictionary = _country.snapshot(handle)
 	var cells: PackedInt32Array = snapshot.get("territory_cells", PackedInt32Array())
 	if cells.is_empty():
 		return {"ok": false}
@@ -423,19 +539,31 @@ func _pick_counterparty() -> Dictionary:
 ##
 ## 拿不到财政数据时退回「国库现金 × 2」；都没有返回 0，由调用方判定
 ## 「世界还在启动」。等真正的年度 GDP 可用，只改这一个函数。
-func _annual_base() -> int:
+## 只返回真实财政口径的三年收入；财政还没结算过就返回 0。
+## AI 决策必须用这个，不能用带现金回退的 _annual_base（见 ai_view 注释）。
+func _fiscal_base(handle: int = -1) -> int:
 	if not is_ready():
 		return 0
-	var base := 0
-	var fiscal: Dictionary = _country.fiscal_snapshot(_handle)
+	if handle < 0:
+		handle = _handle
+	var fiscal: Dictionary = _country.fiscal_snapshot(handle)
 	if bool(fiscal.get("ok", false)) and bool(fiscal.get("has_settlement", false)):
 		var daily := 0
 		for value in fiscal.get("collected", PackedInt64Array()):
 			daily += int(value)
 		if daily > 0:
-			base = daily * 360 * 3
+			return maxi(daily * 360 * 3, MIN_BASE)
+	return 0
+
+
+func _annual_base(handle: int = -1) -> int:
+	if not is_ready():
+		return 0
+	if handle < 0:
+		handle = _handle
+	var base := _fiscal_base(handle)
 	if base <= 0:
-		var cash := _treasury_cash()
+		var cash := _treasury_cash(handle)
 		if cash > 0:
 			base = cash * 2
 	if base <= 0:
@@ -448,7 +576,9 @@ func _annual_base() -> int:
 ## 走 POD 生产入口：StageOps 成为生产写入边界后，旧的 `submit_economy_commands`
 ## 会返回 `economy_legacy_ingress_disabled`。POD 入口接受 1/9 两个转账操作码，
 ## 只要求 request_id 非零且不重复，所以这里用一段独立号段避免和其他生产者撞号。
-func _submit(transfer: Dictionary, day: int) -> Dictionary:
+func _submit(transfer: Dictionary, day: int, handle: int = -1) -> Dictionary:
+	if handle < 0:
+		handle = _handle
 	var amount := int(transfer.get("amount", 0))
 	var cohort := int(transfer.get("cohort_handle", 0))
 	if amount <= 0:
@@ -467,7 +597,7 @@ func _submit(transfer: Dictionary, day: int) -> Dictionary:
 			"request_ids": PackedInt64Array([request_id]),
 			"opcodes": PackedInt32Array([opcode]),
 			"payload0s": PackedInt64Array([amount]),
-			"payload1s": PackedInt64Array([_handle]),
+			"payload1s": PackedInt64Array([handle]),
 			"target_cohorts": PackedInt64Array([cohort]),
 		}
 		var pod: Dictionary = world_ext.submit_economy_pod_commands(batch)
@@ -478,9 +608,9 @@ func _submit(transfer: Dictionary, day: int) -> Dictionary:
 	# 老 DLL 没有 POD 入口时退回旧批量提交。
 	var result: Dictionary
 	if from_cohort:
-		result = _economy.transfer_cohort_cash_to_country(cohort, _handle, amount, day, _sequence)
+		result = _economy.transfer_cohort_cash_to_country(cohort, handle, amount, day, _sequence)
 	else:
-		result = _economy.transfer_country_cash_to_cohort(_handle, cohort, amount, day, _sequence)
+		result = _economy.transfer_country_cash_to_cohort(handle, cohort, amount, day, _sequence)
 	_sequence += 1
 	return result
 

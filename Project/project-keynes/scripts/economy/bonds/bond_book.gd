@@ -61,6 +61,16 @@ static func next_due_day(state: Dictionary) -> int:
 	return best
 
 
+## 最近一次发行的起始日；没有债券返回 -1。AI 用它算冷却期，不必另存字段。
+static func last_start_day(state: Dictionary) -> int:
+	var best := -1
+	for tranche in state["tranches"]:
+		var started := int(tranche["start_day"])
+		if started > best:
+			best = started
+	return best
+
+
 ## 发行。返回 {ok, code, tranche, transfers}。
 ## transfers 为空表示"钱已经在国库里"（账本不关心钱从哪来）。
 static func issue(book: Dictionary, slot: int, principal: int, day: int,
@@ -192,6 +202,19 @@ static func matured(state: Dictionary, day: int) -> Array:
 		if int(tranche["end_day"]) <= day:
 			out.append(int(tranche["id"]))
 	return out
+
+
+## 到期但国库付不出本金：展期一期，票息不变，记一次 miss。
+## 不展期的话债务会永远停在「已到期」状态，AI 国家会卡在上限里再也借不到钱。
+static func roll(book: Dictionary, slot: int, tranche_id: int, days: int) -> Dictionary:
+	var state := country(book, slot)
+	var tranche := tranche_by_id(state, tranche_id)
+	if tranche.is_empty():
+		return {"ok": false, "code": "tranche_missing"}
+	tranche["end_day"] = int(tranche["end_day"]) + days
+	tranche["term_days"] = int(tranche["term_days"]) + days
+	state["misses"] = int(state["misses"]) + 1
+	return {"ok": true, "code": "ok", "end_day": int(tranche["end_day"])}
 
 
 ## 存档序列化：字段固定、顺序固定，便于哈希与跨版本比较。
