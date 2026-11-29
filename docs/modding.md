@@ -3,6 +3,21 @@
 本页写给**做内容包的人**，不是改引擎的人。装载器是 `scripts/mod/mod_loader.gd`，
 只做四件事：扫描、校验、排序、挂载。它不参与模拟，也不需要改 C++。
 
+## 已经接进游戏
+
+`ModHost` 是启动期 autoload，会扫描 `user://mods` 与 `res://mods` 并挂载其中的内容包。
+玩家把包放进 `user://mods/<id>/`（Windows 在 `%APPDATA%\Godot\app_userdata\ProjectKeynes\mods\`）
+就能在下次启动时生效，不需要改工程文件。
+
+- 挂载顺序：`user://mods` 先于 `res://mods`，玩家可以覆盖随包分发的内容。
+- 坏包不会被挂载，错误写进日志（`[mod] E_XXX …`），不会拦住游戏启动。
+- 关闭方式：删掉 `project.godot` 里 `ModHost` 那条 autoload，或清空 mods 目录。
+- Web 版不支持：浏览器没有可写的用户目录。
+
+装载器会把「是否改了模拟内容」算成 `needs_catalog_rebuild`。为真时，
+`game_flow_service.gd` 会跳过预烘快照、改为现场编译目录——这就是下面那个坑，
+接线已经处理，作者不需要关心。
+
 ## 现在能做什么
 
 | 能 | 不能 |
@@ -103,11 +118,12 @@ godot --headless --path Project/project-keynes --script res://tools/pack_mod.gd 
 省 4–5 秒。但**快照的指纹校验只在编辑器里跑**：导出包会无条件信任快照。
 
 于是：装了改变模拟内容的包，如果快照仍然命中，新内容不会进入目录——表现为"装了没反应"。
-装载器会把这件事算好并返回 `needs_catalog_rebuild`，接线方需要在
-`LoadingCatalogCache.prepare()` 之前判断：为真时**跳过 prepare**，让加载路径从
-`res://`（含已挂载的 pck）现场编译。
 
-注意 `invalidate()` 不够：`prepare()` 开头是 `if _ready: return`，失效后会重新读同一份快照。
+这条已经在接线里处理：`ModHost` 把判断算成 `needs_catalog_rebuild`，`game_flow_service.gd`
+在 `prepare()` 之前检查它，为真时**跳过 prepare** 并 `invalidate()`，让加载路径从
+`res://`（含已挂载的 pck）现场编译，代价是新开游戏多 4–5 秒。
+
+注意 `invalidate()` 单独不够：`prepare()` 开头是 `if _ready: return`，失效后会重新读同一份快照。
 
 ## 自检
 

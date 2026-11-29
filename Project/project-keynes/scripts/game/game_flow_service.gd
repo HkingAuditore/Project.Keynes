@@ -230,7 +230,14 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 			"游戏组件版本不匹配，无法启动。请更新或重新安装游戏。",
 			"缺少 %d 个方法（%s%s）" % [missing.size(), ", ".join(preview), suffix])
 		return
-	await LoadingCatalogCache.prepare(ext, frames)
+	# 挂了会改模拟的内容包时，预烘快照必然过期；跳过它，让加载路径从 res:// 现场编译。
+	# invalidate() 不够：prepare() 会重新读同一份快照并再次命中。
+	var mod_host := get_node_or_null("/root/ModHost")
+	if mod_host != null and bool(mod_host.needs_catalog_rebuild()):
+		LoadingCatalogCache.invalidate()
+		push_warning("[mod] 已挂载改变模拟内容的内容包，跳过预烘快照，改为现场编译目录")
+	else:
+		await LoadingCatalogCache.prepare(ext, frames)
 	if id!=_transition_id:return
 	var closed := await _close_world_sessions()
 	if id != _transition_id:
