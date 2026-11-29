@@ -38,6 +38,8 @@ var _viewport_refit_pending := false
 ## 本次场景的会话请求（new_game 或 load_game），供失败面板「重试」原样重放。
 ## 重试必须重建**同一个**会话：换成随机世界会把存档的 PKCN/领土恢复进另一张图。
 var _session_request: Dictionary = {}
+## 国债模块（玩家自己的国家）。不接也能玩，接了只是多一层财政玩法。
+var _country_bonds: Node = null
 
 
 func _ready() -> void:
@@ -137,6 +139,14 @@ func _configure_runtime() -> void:
 	_player_controller.set_cell_highlight_set(_cell_highlight_set)
 	_player_controller.set_peace_highlight_sets(_peace_candidate_set, _peace_draft_set)
 	_ui_manager.set_colonization_route_layer(_colonization_route)
+	# 国债存档段要在 bind_runtime 之前登记：登记接口只接受「还没绑定世界」的时机，
+	# 而读档（prepare_load / restore_prepared_game）随后就会用到这份 provider 列表。
+	_ensure_country_bonds()
+	var bonds_save = load("res://scripts/economy/bonds/bonds_save_provider.gd")
+	if bonds_save != null:
+		var bonds_registered: Dictionary = bonds_save.ensure_registered(_game_save())
+		if not bool(bonds_registered.get("ok", false)):
+			push_warning("[bond/save] 国债未接入存档：%s" % JSON.stringify(bonds_registered))
 	var save: Node = _game_save()
 	if save != null:
 		save.bind_runtime(_runtime_host, _world_clock, _player_controller)
@@ -179,6 +189,7 @@ func _on_world_ready(
 	var ready_t0 := Time.get_ticks_usec()
 	$MapViewport.bind_map(map, maxi(0, _runtime_host.received_worker_day()))
 	_player_controller.refresh_country_binding()
+	_setup_country_bonds(generator)
 	_player_controller.clear_selection()
 	_map_activity.configure(map, _camera, _runtime_host, _player_controller,
 		generator.get_economy_facade(), _world_clock, _colonization_route,
@@ -245,6 +256,50 @@ func _on_world_ready(
 		save.apply_pending_view(map)
 
 	_ui_manager.hide_loading()
+
+## 国债：只服务玩家国家。绑定后由世界时钟的 day_changed 驱动结算。
+func _setup_country_bonds(generator: MapGenerator) -> void:
+	if not _ensure_country_bonds():
+		return
+	_country_bonds.bind(generator, _runtime_host, _player_controller, _world_clock)
+	_setup_bond_ai(generator)
+	var layer: Node = _ui_manager.get_node_or_null("UIRoot/ModalLayer")
+	if layer != null and _country_bonds.has_method("attach_ui"):
+		_country_bonds.attach_ui(layer)
+
+
+## AI 国家发债：独立节点、可关闭。删掉本方法调用或设 enabled=false，
+## 玩家国债与存档语义完全不变。
+func _setup_bond_ai(generator: MapGenerator) -> void:
+	if _country_bonds == null:
+		return
+	var runner_script = load("res://scripts/economy/bonds/bond_ai_runner.gd")
+	if runner_script == null:
+		push_warning("[bond-ai] 找不到 bond_ai_runner.gd，跳过 AI 国债")
+		return
+	if get_node_or_null("BondAiRunner") == null:
+		var runner = runner_script.new()
+		runner.name = "BondAiRunner"
+		add_child(runner)
+		runner.bind(_country_bonds, generator, _world_clock)
+
+
+## 节点必须在读档之前就存在：`restore_prepared_game` 发生在世界就绪之前，
+## 存档 provider 要靠它把 `pkb5` 段放回账本。所以创建与绑定分开两步。
+func _ensure_country_bonds() -> bool:
+	if _country_bonds != null:
+		return true
+	var bond_script = load("res://scripts/economy/bonds/country_bonds.gd")
+	if bond_script == null:
+		push_warning("[bond] 找不到 country_bonds.gd，跳过国债模块")
+		return false
+	_country_bonds = bond_script.new()
+	_country_bonds.name = "CountryBonds"
+	add_child(_country_bonds)
+	if _player_controller.has_method("attach_country_bonds"):
+		_player_controller.attach_country_bonds(_country_bonds)
+	return true
+
 
 func _on_world_generation_failed(reason: String) -> void:
 	# autotest 会话：把生成失败原因码立刻推进事件流（非 autotest 时是 no-op）。
