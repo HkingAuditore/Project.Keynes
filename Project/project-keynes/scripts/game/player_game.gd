@@ -38,6 +38,22 @@ var _viewport_refit_pending := false
 ## 本次场景的会话请求（new_game 或 load_game），供失败面板「重试」原样重放。
 ## 重试必须重建**同一个**会话：换成随机世界会把存档的 PKCN/领土恢复进另一张图。
 var _session_request: Dictionary = {}
+## 国债模块（玩家自己的国家）。不接也能玩，接了只是多一层财政玩法。
+var _country_bonds: Node = null
+## 平准仓模块。独立于国债，删掉挂载点即回到没有平准仓的市场。
+var _stabilization: Node = null
+## 派生标签层（框架）。只读快照、零存档、可关闭；事件/AI/UI 只读它。
+var _country_tags: Node = null
+## 全国缺口清单（M1 可选小改进）。只读快照、零存档、可关闭。
+var _shortage_service: Node = null
+## 国家订单（M3 第二步）。独立 pkb7 段，可关闭。
+var _state_orders: Node = null
+## 家族商号凭证（M4）。独立 pkc1 段，可关闭；不 require 国债。
+var _equity: Node = null
+## 事件/难度（M5a）。独立 pkd1 段，可关闭；只读标签、发信号。
+var _events: Node = null
+## 生态退化/修复（M5b）。独立 pke1 段，可关闭；模块自持派生状态。
+var _ecology: Node = null
 
 
 func _ready() -> void:
@@ -137,6 +153,49 @@ func _configure_runtime() -> void:
 	_player_controller.set_cell_highlight_set(_cell_highlight_set)
 	_player_controller.set_peace_highlight_sets(_peace_candidate_set, _peace_draft_set)
 	_ui_manager.set_colonization_route_layer(_colonization_route)
+	# 国债存档段要在 bind_runtime 之前登记：登记接口只接受「还没绑定世界」的时机，
+	# 而读档（prepare_load / restore_prepared_game）随后就会用到这份 provider 列表。
+	_ensure_country_bonds()
+	var bonds_save = load("res://scripts/economy/bonds/bonds_save_provider.gd")
+	if bonds_save != null:
+		var bonds_registered: Dictionary = bonds_save.ensure_registered(_game_save())
+		if not bool(bonds_registered.get("ok", false)):
+			push_warning("[bond/save] 国债未接入存档：%s" % JSON.stringify(bonds_registered))
+	# 生态存档段要在 bind_runtime 之前登记；节点提前建好供读档恢复。
+	_ensure_ecology()
+	var ecology_save = load("res://scripts/ecology/ecology_save_provider.gd")
+	if ecology_save != null:
+		var ecology_registered: Dictionary = ecology_save.ensure_registered(_game_save())
+		if not bool(ecology_registered.get("ok", false)):
+			push_warning("[ecology/save] 未接入存档：%s" % JSON.stringify(ecology_registered))
+	# 事件/难度存档段要在 bind_runtime 之前登记；节点提前建好供读档恢复。
+	_ensure_events()
+	var event_save = load("res://scripts/economy/events/event_save_provider.gd")
+	if event_save != null:
+		var event_registered: Dictionary = event_save.ensure_registered(_game_save())
+		if not bool(event_registered.get("ok", false)):
+			push_warning("[event/save] 未接入存档：%s" % JSON.stringify(event_registered))
+	# 凭证存档段要在 bind_runtime 之前登记；节点提前建好供读档恢复。
+	_ensure_equity()
+	var equity_save = load("res://scripts/economy/equity/equity_save_provider.gd")
+	if equity_save != null:
+		var equity_registered: Dictionary = equity_save.ensure_registered(_game_save())
+		if not bool(equity_registered.get("ok", false)):
+			push_warning("[equity/save] 未接入存档：%s" % JSON.stringify(equity_registered))
+	# 国家订单存档段要在 bind_runtime 之前登记；节点提前建好供读档恢复。
+	_ensure_state_orders()
+	var orders_save = load("res://scripts/economy/orders/state_order_save_provider.gd")
+	if orders_save != null:
+		var orders_registered: Dictionary = orders_save.ensure_registered(_game_save())
+		if not bool(orders_registered.get("ok", false)):
+			push_warning("[state-order/save] 未接入存档：%s" % JSON.stringify(orders_registered))
+	# 平准仓存档段同样要在 bind_runtime 之前登记；节点也要提前建好供读档恢复。
+	_ensure_stabilization()
+	var stabilization_save = load("res://scripts/economy/stabilization/stabilization_save_provider.gd")
+	if stabilization_save != null:
+		var stab_registered: Dictionary = stabilization_save.ensure_registered(_game_save())
+		if not bool(stab_registered.get("ok", false)):
+			push_warning("[stabilization/save] 平准仓未接入存档：%s" % JSON.stringify(stab_registered))
 	var save: Node = _game_save()
 	if save != null:
 		save.bind_runtime(_runtime_host, _world_clock, _player_controller)
@@ -179,6 +238,14 @@ func _on_world_ready(
 	var ready_t0 := Time.get_ticks_usec()
 	$MapViewport.bind_map(map, maxi(0, _runtime_host.received_worker_day()))
 	_player_controller.refresh_country_binding()
+	_setup_country_bonds(generator)
+	_setup_stabilization(generator)
+	_setup_country_tags(generator)
+	_setup_shortage_board(generator)
+	_setup_state_orders(generator)
+	_setup_equity(generator)
+	_setup_events()
+	_setup_ecology()
 	_player_controller.clear_selection()
 	_map_activity.configure(map, _camera, _runtime_host, _player_controller,
 		generator.get_economy_facade(), _world_clock, _colonization_route,
@@ -245,6 +312,199 @@ func _on_world_ready(
 		save.apply_pending_view(map)
 
 	_ui_manager.hide_loading()
+
+## 国债：只服务玩家国家。绑定后由世界时钟的 day_changed 驱动结算。
+func _setup_country_bonds(generator: MapGenerator) -> void:
+	if not _ensure_country_bonds():
+		return
+	_country_bonds.bind(generator, _runtime_host, _player_controller, _world_clock)
+	_setup_bond_ai(generator)
+	var layer: Node = _ui_manager.get_node_or_null("UIRoot/ModalLayer")
+	if layer != null and _country_bonds.has_method("attach_ui"):
+		_country_bonds.attach_ui(layer)
+
+
+## AI 国家发债：独立节点、可关闭。删掉本方法调用或设 enabled=false，
+## 玩家国债与存档语义完全不变。
+func _setup_bond_ai(generator: MapGenerator) -> void:
+	if _country_bonds == null:
+		return
+	var runner_script = load("res://scripts/economy/bonds/bond_ai_runner.gd")
+	if runner_script == null:
+		push_warning("[bond-ai] 找不到 bond_ai_runner.gd，跳过 AI 国债")
+		return
+	if get_node_or_null("BondAiRunner") == null:
+		var runner = runner_script.new()
+		runner.name = "BondAiRunner"
+		add_child(runner)
+		runner.bind(_country_bonds, generator, _world_clock)
+
+
+## 节点必须在读档之前就存在：`restore_prepared_game` 发生在世界就绪之前，
+## 存档 provider 要靠它把 `pkb5` 段放回账本。所以创建与绑定分开两步。
+func _ensure_country_bonds() -> bool:
+	if _country_bonds != null:
+		return true
+	var bond_script = load("res://scripts/economy/bonds/country_bonds.gd")
+	if bond_script == null:
+		push_warning("[bond] 找不到 country_bonds.gd，跳过国债模块")
+		return false
+	_country_bonds = bond_script.new()
+	_country_bonds.name = "CountryBonds"
+	add_child(_country_bonds)
+	if _player_controller.has_method("attach_country_bonds"):
+		_player_controller.attach_country_bonds(_country_bonds)
+	return true
+
+
+## 平准仓：与国债同样的两段式创建/绑定。节点在读档前就存在，
+## 让 pkb6 段能恢复；世界就绪后才 bind 到门面。删掉这两处即可关闭玩法。
+func _ensure_stabilization() -> bool:
+	if _stabilization != null:
+		return true
+	var script = load("res://scripts/economy/stabilization/stabilization_service.gd")
+	if script == null:
+		push_warning("[stabilization] 找不到 stabilization_service.gd，跳过平准仓")
+		return false
+	_stabilization = script.new()
+	_stabilization.name = "StabilizationService"
+	add_child(_stabilization)
+	if _player_controller.has_method("attach_stabilization_service"):
+		_player_controller.attach_stabilization_service(_stabilization)
+	return true
+
+
+func _setup_stabilization(generator: MapGenerator) -> void:
+	if not _ensure_stabilization():
+		return
+	_stabilization.bind(generator, _player_controller, _world_clock)
+
+
+## 派生标签层：可选节点，只读快照、零存档。国债存在时注入债务读取器
+## 让财政标签更准；没有国债时用 0 退化，不报错。删掉本方法即关闭标签层。
+func _setup_country_tags(generator: MapGenerator) -> void:
+	var script = load("res://scripts/economy/tags/country_tag_service.gd")
+	if script == null:
+		return
+	_country_tags = script.new()
+	_country_tags.name = "CountryTagService"
+	add_child(_country_tags)
+	_country_tags.bind(generator, _world_clock)
+	if _country_bonds != null and _country_bonds.has_method("status_for"):
+		_country_tags.set_debt_reader(func(handle: int) -> int:
+			var status: Dictionary = _country_bonds.status_for(handle)
+			return int(status.get("outstanding", 0)))
+	_country_tags.refresh()
+
+
+## 全国缺口清单：可选只读节点，UI 可绑定 shortage_list()；删掉即关闭。
+func _setup_shortage_board(generator: MapGenerator) -> void:
+	var script = load("res://scripts/economy/overview/shortage_service.gd")
+	if script == null:
+		return
+	_shortage_service = script.new()
+	_shortage_service.name = "ShortageService"
+	add_child(_shortage_service)
+	_shortage_service.bind(generator, _player_controller, _world_clock)
+
+
+## 国家订单：两段式创建/绑定，删掉挂载点即关闭。
+func _ensure_state_orders() -> bool:
+	if _state_orders != null:
+		return true
+	var script = load("res://scripts/economy/orders/state_order_service.gd")
+	if script == null:
+		return false
+	_state_orders = script.new()
+	_state_orders.name = "StateOrderService"
+	add_child(_state_orders)
+	if _player_controller.has_method("attach_state_order_service"):
+		_player_controller.attach_state_order_service(_state_orders)
+	return true
+
+
+func _setup_state_orders(generator: MapGenerator) -> void:
+	if not _ensure_state_orders():
+		return
+	_state_orders.bind(generator, _player_controller, _world_clock)
+
+
+## 凭证：两段式创建/绑定。国债存在时注入收益率读取器（可选），
+## 没有国债时用基准利率 4%，两个玩法互不绑架。
+func _ensure_equity() -> bool:
+	if _equity != null:
+		return true
+	var script = load("res://scripts/economy/equity/equity_service.gd")
+	if script == null:
+		return false
+	_equity = script.new()
+	_equity.name = "EquityService"
+	add_child(_equity)
+	if _player_controller.has_method("attach_equity_service"):
+		_player_controller.attach_equity_service(_equity)
+	return true
+
+
+func _setup_equity(generator: MapGenerator) -> void:
+	if not _ensure_equity():
+		return
+	_equity.bind(generator, _player_controller, _world_clock)
+	# 可选：从国债读收益率（有国债才注入）。
+	if _country_bonds != null:
+		_equity.set_rate_reader(func() -> int:
+			var status: Dictionary = _country_bonds.status()
+			return int(status.get("coupon_bp", 400)))
+
+
+## 事件/难度：两段式创建/绑定，删掉挂载点即关闭。
+func _ensure_events() -> bool:
+	if _events != null:
+		return true
+	var script = load("res://scripts/economy/events/event_service.gd")
+	if script == null:
+		return false
+	_events = script.new()
+	_events.name = "EventService"
+	add_child(_events)
+	if _player_controller.has_method("attach_event_service"):
+		_player_controller.attach_event_service(_events)
+	return true
+
+
+func _setup_events() -> void:
+	if not _ensure_events():
+		return
+	_events.bind(_world_clock, _country_tags)
+
+
+## 生态：两段式创建/绑定。把玩家国土前若干格纳入监控；删掉挂载点即关闭。
+func _ensure_ecology() -> bool:
+	if _ecology != null:
+		return true
+	var script = load("res://scripts/ecology/ecology_service.gd")
+	if script == null:
+		return false
+	_ecology = script.new()
+	_ecology.name = "EcologyService"
+	add_child(_ecology)
+	if _player_controller.has_method("attach_ecology_service"):
+		_player_controller.attach_ecology_service(_ecology)
+	return true
+
+
+func _setup_ecology() -> void:
+	if not _ensure_ecology():
+		return
+	_ecology.bind(_world_clock, _country_tags)
+	# 玩家国土前 12 格纳入生态监控。
+	if _country_bonds != null and _player_controller.has_method("get_player_country_handle"):
+		var handle := int(_player_controller.get_player_country_handle())
+		if _country_bonds._country != null:
+			var snap: Dictionary = _country_bonds._country.snapshot(handle)
+			var cells: PackedInt32Array = snap.get("territory_cells", PackedInt32Array())
+			for i in mini(cells.size(), 12):
+				_ecology.monitor(int(cells[i]))
+
 
 func _on_world_generation_failed(reason: String) -> void:
 	# autotest 会话：把生成失败原因码立刻推进事件流（非 autotest 时是 no-op）。
