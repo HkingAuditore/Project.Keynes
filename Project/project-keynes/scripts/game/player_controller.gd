@@ -144,6 +144,8 @@ var _selected_cell = null
 var _cell_situation_picker: Callable
 var _player_country_handle := 0
 var _command_sequence := 1
+## 国债模块（由 player_game 创建并挂上来；没接时为 null）。
+var _country_bonds: Node = null
 var _pause_before_menu := false
 var _country_facade = null
 var _economy_facade = null
@@ -396,6 +398,14 @@ func music_camera_zoom_ratio() -> float:
 static func camera_zoom_to_audio_ratio(zoom_val: float,
 		min_zoom: float = 0.55, max_zoom: float = 3.6) -> float:
 	return AudioPresentation.camera_zoom_to_audio_ratio(zoom_val, min_zoom, max_zoom)
+
+
+func attach_country_bonds(bonds: Node) -> void:
+	_country_bonds = bonds
+
+
+func country_bonds() -> Node:
+	return _country_bonds
 
 
 func _on_day_changed(day_idx: int) -> void:
