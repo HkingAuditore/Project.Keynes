@@ -241,6 +241,7 @@ static func detail_family_material(host, style_lut: Texture2D) -> ShaderMaterial
 		out.set_shader_parameter("enum_lut", host._world.enum_lut_tex)
 	_track_family_material(host, out)
 	host.Material_inputs._push_cloud_shadow_uniforms_to(host, out)
+	MaterialSyncHub.register_runtime_material(&"vegetation_ao", out)
 	return out
 
 
