@@ -269,7 +269,9 @@ var _qa_skip_lut_checked: bool = false
 var _lut_sync_frame: int = -1
 var _lut_sync_reentry_count: int = 0
 var _active_shader_source_path: String = ""
+@warning_ignore("unused_private_class_variable")
 var _material_source_mtime: int = 0
+@warning_ignore("unused_private_class_variable")
 var _shader_source_mtime: int = 0
 # Milestone 3：天气子系统数组上传
 # 与 shader 端 weather_front_centers[MAX_WEATHER_FRONTS] 长度严格一致；
@@ -281,17 +283,27 @@ const MAX_WEATHER_FRONTS = RendererWeatherInputs.MAX_WEATHER_FRONTS
 class PerfSampler extends RendererSceneServices.PerfSampler:
 	pass
 
+@warning_ignore("unused_private_class_variable")
 var _perf_sampler: PerfSampler = null
 # 帧尾诊断：最近一帧 _drain_detail_refresh_queue 墙钟（毫秒）。tick 日触发的
 # 植被 succession 刷新在帧尾 drain，成本逐帧计入 perf 的 tail_vegetation_ms 列。
+@warning_ignore("unused_private_class_variable")
 var _last_detail_drain_ms: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_task_count: int = 0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_forced_task_count: int = 0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_max_task_ms: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_plan_ms: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_encode_ms: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_cache_update_ms: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_assemble_ms: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_detail_upload_ms: float = 0.0
 var _trade_visual_layer: TradeActivityLayer = null
 var _military_visual_layer: MilitaryArmyTokenLayer = null

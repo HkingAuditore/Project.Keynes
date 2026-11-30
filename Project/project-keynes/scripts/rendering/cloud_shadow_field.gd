@@ -16,6 +16,8 @@ const CLOUD_BASE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_shado
 ## 仍按 20Hz 重绘，噪声会呈现“停住—跳一下”的节奏；提高到显示刷新节奏后，
 ## 云形位移连续，mask 的取值逻辑保持不变。移动/Web 低分辨率场的成本仍很小。
 const FIELD_UPDATE_HZ := 60.0
+const WIND_BLEND_DURATION_USEC := 1200000
+const WEATHER_BLEND_MIN_DURATION_USEC := 1200000
 
 var _world: WorldData
 var _map: MapData
@@ -31,9 +33,13 @@ var _night_factor := 0.0
 var _world_time := 0.0
 var _world_time_external := false
 var _weather_lerp := 1.0
+@warning_ignore("unused_private_class_variable")
+var _wind_lerp := 1.0
+@warning_ignore("unused_private_class_variable")
+var _wind_blend_start_usec := 0
 var _last_lut_update_usec := -1
 var _last_lut_change_usec := 0
-var _commit_interval_usec := 500000.0
+var _commit_interval_usec := WEATHER_BLEND_MIN_DURATION_USEC
 var _last_pushed_lerp := -1.0
 var _wind_source := preload("res://scripts/rendering/weather_wind_source.gd").new()
 var _last_night_visibility := -1.0
@@ -316,9 +322,12 @@ func _process(delta: float) -> void:
 		if _last_lut_update_usec >= 0:
 			var gap := float(update_usec - _last_lut_update_usec)
 			if gap > 1000.0 and gap < 5000000.0:
-				_commit_interval_usec = lerpf(_commit_interval_usec, gap, 0.3)
+				_commit_interval_usec = maxf(WEATHER_BLEND_MIN_DURATION_USEC,
+					lerpf(_commit_interval_usec, gap, 0.3))
 		_last_lut_update_usec = update_usec
 		_last_lut_change_usec = Time.get_ticks_usec()
+		_weather_lerp = 0.0
+		_last_pushed_lerp = -1.0
 		_sync_weather_sources(false)
 		_sync_wind_lut(false)
 		_mark_dirty()
@@ -331,6 +340,15 @@ func _process(delta: float) -> void:
 		_last_pushed_lerp = lerp_weight
 		if _field_material != null:
 			_field_material.set_shader_parameter("weather_lerp", _weather_lerp)
+		_mark_dirty()
+	var wind_lerp := 1.0
+	if _wind_blend_start_usec > 0 and WIND_BLEND_DURATION_USEC > 0:
+		wind_lerp = clampf(float(Time.get_ticks_usec() - _wind_blend_start_usec) \
+			/ float(WIND_BLEND_DURATION_USEC), 0.0, 1.0)
+	if absf(wind_lerp - _wind_lerp) >= 0.015:
+		_wind_lerp = wind_lerp
+		if _field_material != null:
+			_field_material.set_shader_parameter("wind_lerp", _wind_lerp)
 		_mark_dirty()
 	if _field_material != null:
 		_field_material.set_shader_parameter("world_time", _world_time)
@@ -583,11 +601,22 @@ func _sync_wind_lut(force: bool) -> void:
 	var changed: bool = _wind_source.update()
 	if not changed and not force:
 		return
+	if changed:
+		var wind_frame_changed := _wind_source.has_previous \
+			and _wind_source.previous != _wind_source.current
+		if wind_frame_changed and _configured:
+			_wind_lerp = 0.0
+			_wind_blend_start_usec = Time.get_ticks_usec()
+		else:
+			_wind_lerp = 1.0
+			_wind_blend_start_usec = 0
+		_mark_dirty()
 	if _field_material != null:
 		_field_material.set_shader_parameter("wind_lut", _wind_source.current)
 		_field_material.set_shader_parameter("wind_lut_prev", _wind_source.previous)
 		_field_material.set_shader_parameter("has_wind_prev", _wind_source.has_previous)
 		_field_material.set_shader_parameter("has_local_wind", _wind_source.current != null)
+		_field_material.set_shader_parameter("wind_lerp", _wind_lerp)
 	wind_lut_changed.emit(_wind_source.current, _wind_source.previous, _wind_source.has_previous)
 
 

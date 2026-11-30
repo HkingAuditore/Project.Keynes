@@ -261,7 +261,7 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	world.ptt_bake_deferred = not OS.has_feature("web") and DCFeatureFlags.uses_shader_quality_tier()
 	if not world.ptt_bake_deferred:
 		var ptt_bake: Dictionary = PttGiBakerScript.bake_world(
-			map, world, hex_size, world.bounce_lut_bytes)
+			map, world, hex_size, world.bounce_lut_bytes, _world_ext)
 		if not bool(ptt_bake.get("ok", false)):
 			push_warning("MapBaker: PTT-GI bake failed - %s" % String(ptt_bake.get("reason", "")))
 	print("  encode: %dms" % (Time.get_ticks_msec() - t))

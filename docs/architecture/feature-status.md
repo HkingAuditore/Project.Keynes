@@ -1,3 +1,13 @@
+## Native daily 湿度发布边界（2026-11-30）
+
+native daily 的天气/水文节点会在整轮完成前延迟 `cell_moisture` 的可见发布。整轮游标到达末端后，
+`world_ext_daily_sim_section_slice_finish_rules.inc` 现在显式把 `cell_moisture` slot flush 到
+`MapData`，再进入可选的温度 finalizer。这样 `MapData.moisture_arr` 与 native slot 在同一完成边界更新，
+不会因为关闭 bulk flush 而停留在世界生成时的湿度。
+
+验证：已完成源码路径审查和 `git diff --check`。当前环境没有 Godot 可执行文件，
+`tests/runtime/runtime_moisture_continuity_test.gd` 与完整 GDExtension 重建尚未运行。
+
 ## 地形、水面与天气材质参数收口（2026-11-30）
 
 已完成地形、水面和天气材质参数的逐项盘点。地形和水面分别保留显式白名单，错误所有者、动态 uniform、死字段和类型不符的编辑会被拒绝。天气云、谷雾与内陆大气的作者参数统一由 `weather_overlay_material.tres` 持有，CloudMaterialProfile 仅保留兼容存档字段，天气场继续提供运行时天气量。组合材质、桌面拆分水面和紧凑 Web 水面通过 MaterialSyncHub 使用同一份源值，紧凑路径仅消费它声明的子集。
@@ -5,6 +15,36 @@
 Material Studio 与回归测试共用 save_authoring_material 保存入口。保存前构造只包含艺术参数的临时材质，并过滤引擎写出的非白名单 null 参数，再同目录替换目标资源。资源重载后由同一白名单恢复运行时材质，避免 Inspector 或资源序列化重新制造重复入口。
 
 验证结果：天气场回归 177/177，云天气质量回归 failures=0。地形 shader variant 回归已有 1 项河流几何失败，与本次参数收口无关。Web 水面节点和世界光照测试在 Windows 图形后端退出时仍触发既有 native 崩溃，并保留了各自的失败诊断，不能据此宣称正式图形路径通过。
+
+## 共享光照场的地形法线一致性（2026-11-30）
+
+修复 `WorldLightingField` composite pass 漏用地形粗法线的问题。共享 RGB 现在从同一份
+`visual_terrain_normal` 或 `terrain_surface_tex` layer0 解码坡向，并将坡向同时用于天空、太阳和月光项。
+资源、地被、植被与森林冠层消费共享 RGB 时，会随地形暗部同步压暗。tiled 路径显式绑定
+`visual_terrain_normal_tiles`，非 tiled 路径按 `terrain_surface_tex` 层数门控。
+
+`world_lighting_field_test.gd` 新增 composite 法线 uniform 与 tiled 法线绑定断言。Godot/GPU
+画面回归需在本机图形后端补跑，当前只完成源码和测试契约更新。
+
+## 云影风场刷新连续性（2026-11-30）
+
+云影风场从天气的 `weather_lerp` 中拆出独立的 `wind_lerp`。每次新旧风图发布后，
+显示端在 1.2 秒内完成风场过渡，天气 LUT 的云量插值节奏保持独立。云形采样移除风向
+侧向扭曲和高档风向剪切，风向只保留在有界平流位移中，避免风场刷新时重新定义云团形状。
+
+改动覆盖 `cloud_shadow_field.gd`、`cloud_shadow_field.gdshader` 和
+`cloud_weather_quality_test.gd`。`git diff --check`、脚本原生访问护栏和模块地图检查通过。
+当前环境没有 Godot 可执行文件，尚未完成 GDScript/Shader 编译和 GPU 画面验证。
+
+天气云、谷雾和内陆大气继续沿用同一份天气 LUT 端点，但显示过渡不再根据提交间隔自适应。
+天气量使用固定 1.2 秒过渡，风量使用独立 1.2 秒过渡。天气云的侧向形态轴固定在世界空间，
+风只影响平流，谷雾的风向采样也改读独立风场过渡值。这样天气提交不会同时触发形态旋转、
+云量变化和雾层运动重置。
+
+谷雾 payload 与天气 LUT 允许相邻显示调用到达。缺少新 payload 时保留上一份有效端点，
+仅更新显示时间戳，避免 `valley_fog_active` 在等待窗口中被关闭。新 generation 到达后，
+谷雾纹理再执行一次原子端点替换。云影检测到天气提交时先把首帧 `weather_lerp` 置零，
+避免纹理已换而过渡 uniform 仍为上一帧终值。
 
 ## 材质目录全量入口审计（2026-11-30）
 
@@ -139,6 +179,11 @@ MaterialSyncHub，Material Studio 改值不会再被旧属性的重推覆盖。
 
 ## 共享光图默认策略与桌面二次弹射（2026-11-28）
 
+- PTT-GI 静态传输烘焙已接入 `DCWorldExt.run_bake_ptt_gi_pass`。C++ 返回四层传输索引和
+  耦合图的 RGBA8 payload，GDScript 继续创建纹理并保留原算法回退。`ptt_gi_baker_test.gd`
+  在扩展可用时逐字节对照 wrap/non-wrap 结果。`PttGiComputeBaker` 已提供
+  Forward+/Mobile 的显式 opt-in compute bake。Windows RTX 4080 Vulkan 实测 128×64、24 rays
+  约 126 ms，包含资源创建和 readback，默认仍使用约 6 ms 的 C++ 路径。
 - Web 完整高档水陆变体默认编译并绑定共享光图，`?web_lighting=0` 切回逐片元路径。移动浏览器
   自动档为低画质，显式 `?quality=high` 可预热完整高档变体。格界自检通过且水陆都带光图
   变体时，等待第一次合成完成，再通过 `lighting_published` 绑定已发布纹理。
@@ -4553,3 +4598,17 @@ STORM/MONSOON 补过 `meaningful_precip`、补 `wx->temp_anomaly` 与独立的 `
 - 植物群落和动物踩踏/泥地/牧道使用独立世界空间噪声控制斑块，分别配置噪声尺度与高度混合强度。修正旧的 strength 二次 `smoothstep` 映射令默认噪声只剩约 5% 权重、动物痕迹再乘 0.12 的问题。高度差阈值从 0.006–0.045 收紧为 0.003–0.028，地形起伏直接参与覆盖 alpha 羽化。
 - 痕迹颜色改用地形法线、共享 world-light 场、地形 horizon/天空可见度和云影，不再用植物冠层法线、叶片 AO、透光和自阴影。植物群落保持冠层着色。未增加 sampler。
 - 验证：`resource_ground_cover_test.gd` 27 项通过，包含痕迹使用独立地形光照和噪声/高度 profile 接线；`terrain_gi_test.gd` 通过，覆盖地表 shader 质量变体编译；`git diff --check` 通过。截图后的 GPU 实际画面尚未复验。
+
+## 2026-11-30 地形实时沟壑着色原型
+
+- 已从 `origin/master` 快进到 `88992bf33`。原工作区已有的 4 个未提交渲染/资源文件与上游不冲突，2 个重叠植被 shader 先做带 sha8 的备份，再合入上游并保留本地群落宏改动。
+- 首版使用一张通用 256² RG8 梯度纹理，在桌面高档 `PK_TERRAIN_EROSION_RT` 变体中做两个固定方向的 `textureGrad` 采样。它从现有烘焙法线读取坡向，只修改陆地视觉法线，水系、碰撞、真实高度、宏观阴影和 GI 几何不变。平坡、远景和其他平台不声明该 sampler。
+- 参数来源：`world_map_material.tres` 的实时原型开关、强度、平铺尺寸、振幅和解码尺度经 `MaterialCatalog` / Material Studio 白名单管理。默认开关为启用、强度 0.35，便于截图 A/B，实际是否保留要以固定镜头的画面和 GPU P95 对照决定。
+- 已验证：`gdext` Windows `template_debug` 构建通过，桌面高档 shader 变体能声明实时梯度 sampler，Web 纹理预算变体不声明该 sampler，Godot GDScript 语法检查通过。完整 `terrain_shader_variant_test.gd` 仍有 1 条上游既有的 landform 字符串断言失败，需在提交前单独修复或记录。
+- 尚未完成：实际地图截图、近/中/远景 GPU 中位数与 P95、东西环绕接缝肉眼检查，以及桌面高档在真实窗口的材质绑定验证。
+## 地图生成 warning 收口（2026-11-30）
+
+- 新地图在首个季节提交前会发布当前地形轴的 8 项初始 biome/vegetation 历史，避免首帧查询空缓冲。
+- `loading_catalog_v1` 已按当前源文件重新预烘，清单 1012 项全部通过 SHA-256 自检，地图生成不再回退源目录编译器。
+- `mapgen_diagnostics_test.gd` 通过，`check_module_map.py` 和 `check_script_native_access.py --report` 均为 0 违规。
+- `cooperative_world_generation_test.gd` 的历史发布断言通过，剩余失败是既有 456ms 单帧预算断言。

@@ -52,6 +52,7 @@ render_mode blend_mix, unshaded;
 
 // 帧间插值系数（两条路径共用）：0=prev 1=curr,两次仿真更新之间随时间推进。
 uniform float weather_lerp : hint_range(0.0, 1.0) = 1.0;
+uniform float wind_lerp : hint_range(0.0, 1.0) = 1.0;
 
 #ifndef PK_CELL_FIELD
 // ── 旧路径：cell-index 间接寻址（cloud-from-field 2026-06-20）────────────────
@@ -405,10 +406,12 @@ float remap_cloud_density(float shape, float coverage, float core_boost) {
 // 中云 advection 世界坐标（风向漂移 + 侧向翻卷）。抽出以便云影/光照梯度复用同一坐标系，
 // 避免与 sample_cumulus_layer 内联公式漂移。
 vec2 cumulus_advect(vec2 wp, vec2 axis, float phase) {
-	vec2 dir = (length(axis) > 0.001) ? normalize(axis) : vec2(1.0, 0.0);
-	vec2 side = vec2(-dir.y, dir.x);
+	// Wind controls transport. Keep the cloud morphology axis stable so a wind
+	// publication cannot rotate the entire cloud pattern in one frame.
+	vec2 shape_dir = normalize(vec2(1.0, 0.15));
+	vec2 side = vec2(-shape_dir.y, shape_dir.x);
 	float t = world_time;
-	return wp - axis * phase * 24.0 * 1.45 + side * sin(t * 0.19 + dot(wp, dir) * 0.0022) * hex_world_diameter * 0.22;
+	return wp - axis * phase * 24.0 * 1.45 + side * sin(t * 0.19 + dot(wp, shape_dir) * 0.0022) * hex_world_diameter * 0.22;
 }
 
 float cloud_density_alpha(float density) {
@@ -517,8 +520,6 @@ float sample_low_fog_raw(vec2 wp, vec2 axis, float intensity, float biome_weight
 	if (biome_weight <= 0.001 || intensity <= 0.001) {
 		return 0.0;
 	}
-	float t = world_time;
-	vec2 dir = (length(axis) > 0.001) ? normalize(axis) : vec2(1.0, 0.0);
 	vec3 phases = weather_flow_phases();
 	float a = cloud_density_soft(wp - axis * phases.x * 24.0 * 0.8, clamp(intensity + 0.12, 0.0, 1.0), 53.0);
 	float b = cloud_density_soft(wp - axis * phases.y * 24.0 * 0.8, clamp(intensity + 0.12, 0.0, 1.0), 53.0);
@@ -690,7 +691,7 @@ vec2 wx_sample_wind(int cid) {
 	if (!has_local_wind || cid < 0) return vec2(0.0);
 	vec2 uv = wx_cell_lut_uv(cid);
 	vec2 wind = wx_decode_wind(texture(wind_lut, uv));
-	if (has_wind_prev) wind = mix(wx_decode_wind(texture(wind_lut_prev, uv)), wind, clamp(weather_lerp, 0.0, 1.0));
+	if (has_wind_prev) wind = mix(wx_decode_wind(texture(wind_lut_prev, uv)), wind, clamp(wind_lerp, 0.0, 1.0));
 	return wind;
 }
 
@@ -815,11 +816,14 @@ uniform sampler2D weather_endpoints : filter_linear, repeat_disable;
 void wx_sample_endpoints(ivec2 c, PkHexGrid grid, out vec4 weather, out vec2 wind) {
 	ivec2 cell = ivec2(pk_posmod(c.x, grid.map_w), clamp(c.y, 0, grid.map_h - 1));
 	float inside = float(c.y == cell.y);
-	float blend = mix(weather_lerp, 1.0, step(0.999, weather_lerp));
-	vec2 uv = (vec2(cell * ivec2(2, 1)) + vec2(0.5 + blend, 0.5)) /
+	float weather_blend = mix(weather_lerp, 1.0, step(0.999, weather_lerp));
+	float wind_blend = mix(wind_lerp, 1.0, step(0.999, wind_lerp));
+	vec2 weather_uv = (vec2(cell * ivec2(2, 1)) + vec2(0.5 + weather_blend, 0.5)) /
 		vec2(ivec2(grid.map_w, grid.map_h) * 2);
-	weather = textureLod(weather_endpoints, uv, 0.0) * inside;
-	wind = (textureLod(weather_endpoints, uv + vec2(0.0, 0.5), 0.0).rg - 0.5) * (2.5 * inside);
+	float endpoint_x_scale = 1.0 / max(2.0 * float(grid.map_w), 1.0);
+	vec2 wind_uv = weather_uv + vec2((wind_blend - weather_blend) * endpoint_x_scale, 0.5);
+	weather = textureLod(weather_endpoints, weather_uv, 0.0) * inside;
+	wind = (textureLod(weather_endpoints, wind_uv, 0.0).rg - 0.5) * (2.5 * inside);
 }
 #endif
 
@@ -922,14 +926,17 @@ FrontField sample_field_weather(vec2 wp) {
 	float intensity_amount = center.g;
 	float cloud_amount = center.b;
 	float vapor_amount = center.a;
+	vec4 current_profile = weather_profile_colors[clamp(int(center.r * 255.0 + 0.5), 0, MAX_WEATHER_TYPES - 1)];
+	vec4 previous_profile = current_profile;
 	// 帧间插值(时间平滑)：两次仿真更新(commit)之间渲染每帧都画,直接显示会在更新瞬间横跳。把上一帧标量
-	// 按 weather_lerp(weather_layer 按 LUT 实际更新节奏推进 0→1)平滑过渡到当前帧 → 消时间横跳。type 离散不插。
+	// 按 weather_lerp 平滑过渡连续天气量，天气 profile 的颜色和 alpha 也在显示端过渡。
 	if (weather_lerp < 0.999) {
 		vec4 prev_c = texture(weather_lut_prev, wx_cell_lut_uv(cid_c));
 		if (secondary_id >= 0) {
 			vec4 prev_secondary = texture(weather_lut_prev, wx_cell_lut_uv(secondary_id));
 			prev_c.gba = mix(prev_c.gba, prev_secondary.gba, edge_w);
 		}
+		previous_profile = weather_profile_colors[clamp(int(prev_c.r * 255.0 + 0.5), 0, MAX_WEATHER_TYPES - 1)];
 		intensity_amount = mix(prev_c.g, intensity_amount, weather_lerp);
 		cloud_amount = mix(prev_c.b, cloud_amount, weather_lerp);
 		vapor_amount = mix(prev_c.a, vapor_amount, weather_lerp);
@@ -987,8 +994,9 @@ FrontField sample_field_weather(vec2 wp) {
 	float precip_gate = clamp(precip_amount * 1.05, 0.0, 1.0);
 
 
-	best.color = (wt >= 0 && wt < MAX_WEATHER_TYPES) ? weather_profile_colors[wt].rgb : vec3(0.0);
-	best.alpha = ((wt >= 0 && wt < MAX_WEATHER_TYPES) ? weather_profile_colors[wt].a : 0.0) * fog_vis;
+	vec4 visual_profile = mix(previous_profile, current_profile, weather_lerp);
+	best.color = visual_profile.rgb;
+	best.alpha = visual_profile.a * fog_vis;
 	best.intensity = intensity_amount * fog_vis;
 	best.cloud = cloud_cover * fog_vis;
 	best.precip = precip_gate * fog_vis;
@@ -1081,12 +1089,17 @@ FrontField sample_field_weather(vec2 world_pos) {
 	// 层号：cur / prev 是一对（O1 双缓冲，prev = 1 - cur）。clamp 只是不让脏 uniform 去
 	// 索引不存在的层（GLES3 对越界 layer 的 texelFetch 返回值未定义）。bound 为真时
 	// 两者本来就在 0/1，这里不引入分支代价。
+vec4 current_prof;
+vec4 previous_prof;
 #ifdef PK_WEATHER_CELL_ENDPOINTS
 	vec4 c0, c1, c2;
 	vec2 wind0, wind1, wind2;
 	wx_sample_endpoints(t.c0, g, c0, wind0);
 	wx_sample_endpoints(t.c1, g, c1, wind1);
 	wx_sample_endpoints(t.c2, g, c2, wind2);
+	current_prof = w.x * wx_profile_row(c0.r) + w.y * wx_profile_row(c1.r)
+		+ w.z * wx_profile_row(c2.r);
+	previous_prof = current_prof;
 #else
 	int cur = clamp(weather_cur_layer, PK_WX_LAYER_WEATHER_A, PK_WX_LAYER_WEATHER_B);
 	int prev = clamp(weather_prev_layer, PK_WX_LAYER_WEATHER_A, PK_WX_LAYER_WEATHER_B);
@@ -1098,21 +1111,24 @@ FrontField sample_field_weather(vec2 world_pos) {
 	vec2 wind0 = wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + cur, g);
 	vec2 wind1 = wx_fetch_wind(t.c1, PK_WX_LAYER_WIND_BASE + cur, g);
 	vec2 wind2 = wx_fetch_wind(t.c2, PK_WX_LAYER_WIND_BASE + cur, g);
+	current_prof = w.x * wx_profile_row(c0.r) + w.y * wx_profile_row(c1.r) + w.z * wx_profile_row(c2.r);
+	previous_prof = current_prof;
 
-	// 帧间插值（时间平滑）：条件只依赖 uniform weather_lerp。**只插连续量 .gba**；
-	// type 通道（.r）不插 —— 类型是类别量，走下面的"先查表再混结果"。
+	// 帧间插值（时间平滑）：天气量按 weather_lerp 过渡，风向按 wind_lerp 过渡。
+	// type 通道仍保持离散，用于主导格查询；profile 颜色和 alpha 在下方单独混合。
 	if (weather_lerp < 0.999) {
 		vec4 p0 = wx_fetch_weather(t.c0, prev, g);
 		vec4 p1 = wx_fetch_weather(t.c1, prev, g);
 		vec4 p2 = wx_fetch_weather(t.c2, prev, g);
+		previous_prof = w.x * wx_profile_row(p0.r) + w.y * wx_profile_row(p1.r) + w.z * wx_profile_row(p2.r);
 		c0.gba = mix(p0.gba, c0.gba, weather_lerp);
 		c1.gba = mix(p1.gba, c1.gba, weather_lerp);
 		c2.gba = mix(p2.gba, c2.gba, weather_lerp);
 		// 风是向量：**先解码再插值**（与旧路径 mix(decode, decode) 同序 —— 在编码域
 		// 插值会把归一化方向算错）。
-		wind0 = mix(wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + prev, g), wind0, weather_lerp);
-		wind1 = mix(wx_fetch_wind(t.c1, PK_WX_LAYER_WIND_BASE + prev, g), wind1, weather_lerp);
-		wind2 = mix(wx_fetch_wind(t.c2, PK_WX_LAYER_WIND_BASE + prev, g), wind2, weather_lerp);
+		wind0 = mix(wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + prev, g), wind0, wind_lerp);
+		wind1 = mix(wx_fetch_wind(t.c1, PK_WX_LAYER_WIND_BASE + prev, g), wind1, wind_lerp);
+		wind2 = mix(wx_fetch_wind(t.c2, PK_WX_LAYER_WIND_BASE + prev, g), wind2, wind_lerp);
 	}
 
 	// 连续量：原始重心权重 w_raw 的三格线性组合（不锐化，方案 §2 原则表）。
@@ -1126,7 +1142,7 @@ FrontField sample_field_weather(vec2 world_pos) {
 
 	// 类型：**先查 profile 再按 w 混合结果**（方案 §3.5）。绝不混合 type ID ⇒
 	// 雨区与雪区之间得到一条连续的雨夹雪过渡带，而不是色调硬切。
-	vec4 prof = w.x * wx_profile_row(c0.r) + w.y * wx_profile_row(c1.r) + w.z * wx_profile_row(c2.r);
+	vec4 prof = mix(previous_prof, current_prof, weather_lerp);
 	// 主导格类型：只留给"仍然需要整数类型"的下游。当前**没有**这样的下游
 	// （compute_cloud_lighting 不吃 int，见它的函数头），保留它是给 O4 探针与以后可能
 	// 出现的按类型分支用 —— 有它就能在交界处单独检查是否跳变，而不必改采样路径。

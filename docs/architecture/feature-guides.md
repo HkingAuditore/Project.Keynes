@@ -414,9 +414,13 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 - PTT 的 RGB 是带光源颜色的线性间接辐照度。每次地表代表色 LUT 发布把积雪和植被活力
   折算后的颜色更新到 PTT 粗网格。粗网格颜色变化时，照明场安排重算并复用静态传输索引。
   树冠和普通资源道具使用同一次锚点采样的 RGB 与 A。高档贴地分支使用地表位置的采样值。
-- 宏观漫反射迁移后，WorldLightingField 的 composite pass 将 PTT-GI、天空可见度、bent normal
-  和动态地形直射合成为 RGB 宏观入射光照。horizon 中间量只在共享场内部解析，消费者的细节法线
-  只负责材质局部响应。资源地被、植被、资源物体、建筑和地形 BRDF 已接入该 RGB，
+- PTT 静态传输烘焙首选 `DCWorldExt.run_bake_ptt_gi_pass`。C++ 只返回 RGBA8 payload，
+  GDScript 保留纹理创建、WorldData 发布和缺失扩展时的参考回退。`PttGiComputeBaker`
+  提供 Forward+/Mobile 的显式 opt-in compute bake，Compatibility/WebGL2 继续使用 CPU 路径。
+- 宏观漫反射迁移后，WorldLightingField 的 composite pass 将 PTT-GI、天空可见度、bent normal、
+  共享地形粗法线和动态地形直射合成为 RGB 宏观入射光照。共享场与地形 BRDF 使用同一份
+  `visual_terrain_normal` / `terrain_surface_tex` 粗法线。horizon 中间量只在共享场内部解析，
+  消费者的细节法线只负责材质局部响应。资源地被、植被、资源物体、建筑和地形 BRDF 已接入该 RGB，
   `macro_irradiance_enabled` 默认开启。光图未绑定时，各材质沿用逐片元回退。
 - 运行时从 Godot 的 Remote 场景树选择 `MapViewport/WorldRoot/HexRenderer`。在
   `Terrain GI` 下可调反弹、AO 强度和下限、bent normal、法线修正下限，以及天光、太阳和月光增益。
@@ -456,9 +460,14 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
   天气云低/中与移动/Web 使用轻量梯度噪声，高档光照复用屏幕导数，不重复求云密度。
   修改时运行 `tests/rendering/cloud_weather_quality_test.gd`；预算与 GPU 证据见
   [云 Shader 分档验证](../cpp-dots-runtime/cloud-weather-shader-quality-2026-11-09.md)。
-  云影场在天气发布边界上传风 LUT，经 `wind_lut_changed` 共享给天气云；新旧风只在
-  显示端按 `weather_lerp` 过渡，不新增仿真状态。机制与验证见
+  云影场在天气发布边界上传风 LUT，经 `wind_lut_changed` 共享给天气云；天气 LUT 使用
+  固定显示过渡时长，风场使用独立的 `wind_lerp`。云影和天气云的风向不再参与云形侧向
+  扭曲，只通过有界平流位移影响云团移动；谷雾噪声也使用独立风场过渡，避免一次提交
+  同时重建云形、雾形和大气密度。机制与验证见
   [云影的世界空间连续性](../cpp-dots-runtime/vision-fog-and-borders.md#云影的世界空间连续性)。
+- 天气 LUT 与谷雾 payload 允许相邻 presentation 调用到达。缺少新谷雾 payload 时，发布器
+  保留上一份有效 fog endpoint 并只更新其显示时间戳，不得调用 `invalidate()` 让 fog layer
+  在等待窗口整层关闭；新 generation 到达后再原子替换当前端点。
 - 云影参数的单一编辑入口为 `cloud_shadow_field_material.tres`（云形、覆盖与运动）
   和 `cloud_shadow_composite_material.tres`（遮挡强度及光照比例）。运行材质重建时从这两份资源按 uniform 名同步，
   渲染器不再接受另一组同名调参字段。两条光照路径共用合成资源中的强度值；档位只选择 shader 变体和场分辨率。

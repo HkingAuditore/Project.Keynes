@@ -87,6 +87,8 @@ const _WEATHER_FRONT_MAX_PREDICT_DAYS: float = 2.5
 # α 越小越平滑但响应越慢。0.35 是在"调速档切换后 ~3 次 commit 内追上新间隔"和
 # "抑制单次 interval 抖动"之间取的折中。
 const _WEATHER_FRONT_BLEND_IIR_ALPHA: float = 0.35
+const WEATHER_LUT_BLEND_DURATION_USEC := 1200000
+const WEATHER_WIND_BLEND_DURATION_USEC := 1200000
 
 # 任务 5：降水粒子密度制。每单位像素²粒子数，与覆盖面积相乘得到 amount。
 # 最小/最大数量 防止小 front 看不见雨 / 巨大 front 暗制 GPU。
@@ -156,7 +158,7 @@ var _visual_tiles = null
 var _valley_fog := ValleyFogRendering.new()
 var _wx_lut_last_usec: int = 0          # 上次检测到的 LUT 更新时刻
 var _wx_lut_t0_usec: int = 0            # 本插值周期起点(检测到 LUT 换帧的时刻)
-var _wx_commit_interval_usec: float = 500000.0  # 自适应 commit 间隔(默认 0.5s)
+var _wx_commit_interval_usec: float = WEATHER_LUT_BLEND_DURATION_USEC
 var _weather_lut_dims: Vector2i = Vector2i.ZERO
 var _wx_lut_diag_count: int = 0
 var _wx_lut_diag_last_msec: int = -1000000
@@ -205,15 +207,26 @@ var _vector_atlas_tex: Texture2D = null
 var _wind_lut_tex: Texture2D
 var _wind_lut_prev_tex: Texture2D
 var _has_wind_prev := false
+@warning_ignore("unused_private_class_variable")
+var _wind_lerp := 1.0
+@warning_ignore("unused_private_class_variable")
+var _wind_blend_start_usec := 0
 # v9.perf：当前可见 fronts 数量；为 0 时整个 WeatherLayer 隐藏，省一次全屏 pass
 var _active_count: int = 0
 # 每日 WeatherFront 快照的表现层插值状态。这里存 Dictionary 快照，避免改 WeatherSystem 数据。
+@warning_ignore("unused_private_class_variable")
 var _front_start_snapshots: Array = []
+@warning_ignore("unused_private_class_variable")
 var _front_target_snapshots: Array = []
+@warning_ignore("unused_private_class_variable")
 var _front_visual_snapshots: Array = []
+@warning_ignore("unused_private_class_variable")
 var _front_blend_elapsed: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _front_blend_duration: float = 0.0
+@warning_ignore("unused_private_class_variable")
 var _last_front_snapshot_time: float = -1.0
+@warning_ignore("unused_private_class_variable")
 var _front_snapshot_interval_sec: float = _WEATHER_FRONT_INITIAL_BLEND_SEC
 
 # Drift-debug（2026-05-10）：set true 后：
@@ -222,6 +235,7 @@ var _front_snapshot_interval_sec: float = _WEATHER_FRONT_INITIAL_BLEND_SEC
 #   2) _process 每秒打印 visual_snapshots[0] 的 center 看是否真的在变
 # 验证完成后改回 false 关日志。
 const DRIFT_DEBUG_LOG: bool = false
+@warning_ignore("unused_private_class_variable")
 var _drift_debug_last_log_time: float = -1.0
 
 func _init() -> void:
@@ -773,6 +787,7 @@ func _push_cell_field_uniforms() -> void:
 func _resolve_map_dims() -> Vector2:
 	return WeatherMaterialPublish._resolve_map_dims(self)
 
+@warning_ignore("unused_private_class_variable")
 var _fog_field_band: float = FogOfWarLayerScript.FOG_FIELD_BAND
 
 

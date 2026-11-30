@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 679,
+  "count": 680,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -479,6 +479,7 @@
     "run_bake_erosion_spl_pass",
     "run_bake_geometry_fields_pass",
     "run_bake_latitude_field_pass",
+    "run_bake_ptt_gi_pass",
     "run_bake_river_sdf_pass",
     "run_bake_terrain_index_pass",
     "run_bake_visual_tile_layer_pass",

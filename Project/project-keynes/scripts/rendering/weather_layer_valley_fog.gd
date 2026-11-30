@@ -266,14 +266,18 @@ func push(layer: WeatherLayer) -> void:
 	var needs_data := current_contributes or (previous_contributes and layer._wx_pushed_lerp < 1.0)
 	if height_ready and stamp == frame.stamp and not frame.current.is_empty() and needs_data \
 			and (stamp != _stamp or _texture == null or _generation != frame.generation):
-		if _noise == null:
-			_noise = ResourceLoader.load(NOISE_PATH, "Texture2D") as Texture2D
-			material.set_shader_parameter("valley_fog_noise", _noise)
-		if _noise != null:
-			var started := Time.get_ticks_usec()
-			_upload(layer, frame)
-			upload_usec = Time.get_ticks_usec() - started
+		if frame.generation == _generation and _texture != null:
+			# Retime an unchanged endpoint without uploading it again.
 			_stamp = stamp
+		else:
+			if _noise == null:
+				_noise = ResourceLoader.load(NOISE_PATH, "Texture2D") as Texture2D
+				material.set_shader_parameter("valley_fog_noise", _noise)
+			if _noise != null:
+				var started := Time.get_ticks_usec()
+				_upload(layer, frame)
+				upload_usec = Time.get_ticks_usec() - started
+				_stamp = stamp
 	elif height_ready and stamp == frame.stamp and not needs_data:
 		_stamp = stamp
 	var active := height_ready and _texture != null and stamp == frame.stamp and stamp == _stamp \

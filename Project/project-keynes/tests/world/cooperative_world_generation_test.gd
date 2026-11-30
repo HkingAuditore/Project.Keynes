@@ -45,6 +45,13 @@ func _run() -> void:
 	_generation_active = false
 
 	_expect("world generated", generated.get("map", null) is MapData)
+	var generated_map := generated.get("map", null) as MapData
+	if generated_map != null and generated_map.cell_count() > 0:
+		var first_cell := generated_map.cell_at(0)
+		_expect("initial biome history published",
+			first_cell != null and generated_map.season_history_for(first_cell, false).size() == HexCell.HISTORY_LEN)
+		_expect("initial vegetation history published",
+			first_cell != null and generated_map.season_history_for(first_cell, true).size() == HexCell.HISTORY_LEN)
 	_expect("generation yielded multiple real frames", _frame_heartbeats >= 8)
 	_expect("progress published multiple stages", stages.size() >= 8)
 	_expect("progress finished at 100%",

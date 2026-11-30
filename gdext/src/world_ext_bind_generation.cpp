@@ -60,6 +60,9 @@ void DCWorldExt::_bind_generation_methods() {
     ClassDB::bind_method(
         D_METHOD("run_bake_geometry_fields_pass", "knobs"),
         &DCWorldExt::run_bake_geometry_fields_pass);
+    ClassDB::bind_method(
+        D_METHOD("run_bake_ptt_gi_pass", "knobs"),
+        &DCWorldExt::run_bake_ptt_gi_pass);
 }
 
 } // namespace pk

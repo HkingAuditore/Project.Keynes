@@ -17,6 +17,26 @@
 - 弹射颜色不烘焙。烘焙层只记录"遮挡源是哪个 cell"，颜色由运行期 `bounce_lut` 提供。
 - 档 0/1 不新增任何纹理、buffer 或烘焙时间，是纯 shader 改动。
 
+## PTT-GI 烘焙边界（2026-11-30）
+
+PTT-GI 与本文件的 Horizon GI 共用生成期高度场，但拥有独立的粗网格传输数据契约。
+`PttGiBaker.bake_world()` 首选 `DCWorldExt.run_bake_ptt_gi_pass`，由 C++ 完成高度下采样、
+粗法线、确定性余弦半球射线步进、耦合度和 K=8 传输索引。C++ 只返回
+`coupling_bytes` 与四层 `transfer_layers_bytes`，不创建 Godot 纹理对象。
+
+GDScript 继续负责 `Image`、`Texture2DArray`、`ImageTexture` 创建，写入 `WorldData`，刷新
+`ptt_albedo_tex`，以及在原生方法缺失或报告 `fallback=true` 时运行原有 GDScript 算法。
+该 pass 是视觉派生量，不写 DataCore slot、MapData、存档或模拟结果。
+
+`ptt_gi_baker_test.gd` 在 `DCWorldExt` 可用时对 wrap 和 non-wrap 输入逐字节比较 C++ 与 GDScript
+的耦合图和四层传输索引。未加载扩展的测试环境只保留 GDScript 测试。
+
+Compute shader 路径已实现为 `PttGiComputeBaker` 的显式 opt-in。它使用两次 RenderingDevice
+dispatch 生成粗高度网格和传输 payload，随后 readback 交给 GDScript 创建纹理。它只能在
+Forward+/Mobile 的 RenderingDevice 后端启用，Compatibility 和 WebGL2 会返回明确的失败原因。
+当前默认路径仍是 C++ bake 加现有 CanvasItem gather shader，避免未经真机验证的 GPU readback
+成为默认启动成本。
+
 ## 实施现状（2026-07-31）
 
 阶段 A/B/C/D 已全部落地，与本文原计划的差异只有两处，均在对应小节内就地说明：

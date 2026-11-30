@@ -14,6 +14,8 @@ func _init() -> void:
 	_test_bake_world_and_refresh_albedo()
 	_test_published_surface_color_refresh()
 	_test_invalid_inputs_rejected()
+	_test_native_parity()
+	_test_compute_opt_in()
 	print("=== ptt_gi_baker_test: %d checks, %d failures ===" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -218,7 +220,10 @@ func _test_bake_world_and_refresh_albedo() -> void:
 				world.height_buffer[idx] = clampf(ridge, 0.43, 0.98)
 				world.biome_buffer[idx] = 7  # DESERT
 
-	var res: Dictionary = PttGiBakerScript.bake_world(null, world, 16.0)
+	var bake_ext: Object = ClassDB.instantiate("DCWorldExt") \
+		if ClassDB.class_exists("DCWorldExt") else null
+	var res: Dictionary = PttGiBakerScript.bake_world(null, world, 16.0,
+		PackedByteArray(), bake_ext)
 	_expect(bool(res.get("ok", false)), "bake_world returns ok=true")
 	_expect(world.ptt_gi_ready, "world.ptt_gi_ready is true after bake_world")
 	_expect(world.ptt_gi_size == Vector2i(128, 64),
@@ -292,3 +297,78 @@ func _test_invalid_inputs_rejected() -> void:
 		PackedFloat32Array(), Vector2i(16, 16), Vector2(100.0, 100.0), 10.0, 0.4, true)
 	_expect(not bool(r_bad_buf.get("ok", true)), "bake_from_height_buffer refuses short buffer")
 	_expect(not PttGiBakerScript.refresh_albedo(null), "refresh_albedo refuses null world")
+
+
+func _test_native_parity() -> void:
+	if not ClassDB.class_exists("DCWorldExt"):
+		print("  [skip] native PTT-GI parity: DCWorldExt unavailable")
+		return
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	if ext == null or not ext.has_method("run_bake_ptt_gi_pass"):
+		print("  [skip] native PTT-GI parity: run_bake_ptt_gi_pass unavailable")
+		return
+
+	var hm_size := Vector2i(64, 32)
+	var gi_size := Vector2i(32, 16)
+	var buf := PackedFloat32Array()
+	buf.resize(hm_size.x * hm_size.y)
+	for y in range(hm_size.y):
+		for x in range(hm_size.x):
+			var ridge := 0.45 + 0.42 * absf(sin(float(x) * 0.13)) * cos(float(y) * 0.09)
+			buf[y * hm_size.x + x] = clampf(ridge, 0.40, 0.98)
+
+	for wrap_x in [false, true]:
+		var reference: Dictionary = PttGiBakerScript.bake_from_height_buffer(
+			buf, hm_size, Vector2(640.0, 320.0), 120.0, 0.42,
+			wrap_x, gi_size, 32)
+		var native: Dictionary = ext.run_bake_ptt_gi_pass({
+			"height_buffer": buf,
+			"hm_width": hm_size.x,
+			"hm_height": hm_size.y,
+			"world_size_x": 640.0,
+			"world_size_y": 320.0,
+			"height_world_scale": 120.0,
+			"sea_level": 0.42,
+			"wrap_x": wrap_x,
+			"gi_width": gi_size.x,
+			"gi_height": gi_size.y,
+			"ray_count": 32,
+		})
+		_expect(not bool(native.get("fallback", true)),
+			"native PTT-GI pass succeeds wrap=%s" % wrap_x)
+		if bool(native.get("fallback", true)):
+			continue
+		_expect(native.get("coupling_bytes", PackedByteArray()) == reference["coupling_bytes"],
+			"native coupling bytes match GDScript wrap=%s" % wrap_x)
+		var native_layers: Array = native.get("transfer_layers_bytes", [])
+		var reference_layers: Array = reference["transfer_layers_bytes"]
+		_expect(native_layers.size() == reference_layers.size(),
+			"native transfer layer count matches wrap=%s" % wrap_x)
+		for layer in range(mini(native_layers.size(), reference_layers.size())):
+			_expect(native_layers[layer] == reference_layers[layer],
+				"native transfer bytes match layer=%d wrap=%s" % [layer, wrap_x])
+
+
+func _test_compute_opt_in() -> void:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		print("  [skip] PTT-GI compute opt-in: Compatibility renderer")
+		return
+	var world := WorldData.new()
+	world.hm_size = Vector2i(32, 16)
+	world.derived_size = world.hm_size
+	world.world_bounds = Rect2(0.0, 0.0, 320.0, 160.0)
+	world.wrap_period_x = 320.0
+	world.sea_level = 0.42
+	world.height_buffer.resize(world.hm_size.x * world.hm_size.y)
+	for y in range(world.hm_size.y):
+		for x in range(world.hm_size.x):
+			world.height_buffer[y * world.hm_size.x + x] = 0.45 + 0.3 * absf(
+				sin(float(x) * 0.2))
+	var result: Dictionary = PttGiBakerScript.bake_world(
+		null, world, 16.0, PackedByteArray(), null, {"prefer_gpu_compute": true})
+	_expect(bool(result.get("ok", false)), "PTT-GI compute opt-in returns valid textures")
+	if String(result.get("path", "")) != "gpu_compute_readback":
+		print("  [skip] PTT-GI compute opt-in: explicit fallback path=%s" % result.get("path", ""))
+		return
+	_expect(String(result.get("path", "")) == "gpu_compute_readback",
+		"PTT-GI compute opt-in reports GPU readback path")

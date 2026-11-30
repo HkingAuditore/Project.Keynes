@@ -379,6 +379,18 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 	if (!crown_art_bound) {
 		return s;
 	}
+#ifdef PK_VEG_GROVE
+	// Each sprite already contains the whole crown group. Its atlas grid is
+	// one, three, nine and eighteen crowns, with two deterministic arrangements.
+	bool bare = form == VF_BROADLEAF && ctx.leaf < mix(0.18, 0.78, ctx.seed);
+	int layer = bare ? 4 : form == VF_SNAG ? 3 : form;
+	float column = step(1.5, ctx.count) + step(5.5, ctx.count) + step(13.5, ctx.count);
+	float row = step(0.5, fract(ctx.seed * 5.731 + 0.13));
+	vec2 qr = p;
+	float footprint = ctx.px;
+	float element = ctx.seed;
+	vec2 cell = vec2(column, row);
+#else
 	float keep = form == VF_CACTUS ? 1.0
 		: mix(form == VF_SHRUB ? 0.40 : 0.45, 1.0, ctx.vigor);
 	VfElem e;
@@ -405,17 +417,21 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 		return s;
 	}
 	ivec2 sprite = vf_bitmap_cell(form, e.id, ctx.leaf);
+	int layer = sprite.x;
 	vec2 cell = vec2(float(sprite.y % 4), float(sprite.y / 4));
+	float footprint = ctx.px / (1.5 * e.r);
+	float element = e.id;
+	bool bare = form == VF_BROADLEAF && layer == 6;
+#endif
 	vec2 uv = (cell + vec2(qr.x, -qr.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
 	// Clamp the footprint within a sprite's mip chain to avoid mixing neighbours.
-	float k = min(ctx.px / (1.5 * e.r), 0.125);
+	float k = min(footprint, 0.125);
 	vec2 gx = vec2(k * 0.25, 0.0);
 	vec2 gy = vec2(0.0, k * 0.5);
-	vec3 uvw = vec3(uv, float(sprite.x));
+	vec3 uvw = vec3(uv, float(layer));
 	vec4 c = textureGrad(crown_art, uvw, gx, gy);
 	s.cov = c.a;
-	s.elem = e.id;
-	bool bare = form == VF_BROADLEAF && sprite.x == 6;
+	s.elem = element;
 	bool own_colour = bare || form == VF_ROCK || form == VF_SCREE || form == VF_SNOW_MOUND
 		|| form == VF_SNAG || form == VF_FALLEN_LOG || form == VF_KELP || form == VF_CORAL;
 	s.leaf_w = own_colour ? 0.0 : 1.0;
@@ -428,12 +444,21 @@ VegSurf vf_bitmap(int form, vec2 p, VegCtx ctx, bool far) {
 		s.leaf_w = 1.0 - ctx.bloom * 0.75;
 	}
 	s.snow_hold = form == VF_KELP || form == VF_CORAL ? 0.0 : 1.0;
+#ifdef PK_VEG_GROVE_LIGHTING
+	if (c.a > 0.0) {
+		vec4 nm = textureGrad(crown_normal_art, uvw, gx, gy);
+		vec2 nxy = (nm.rg * 2.0 - 1.0) * crown_art_normal;
+		s.n = normalize(vec3(nxy, max(sqrt(max(1.0 - dot(nxy, nxy), 0.0)), 0.35)));
+		s.ao = nm.a;
+	}
+#elif !defined(PK_VEG_GROVE)
 	if (!far && c.a > 0.0) {
 		vec4 nm = textureGrad(crown_normal_art, uvw, gx, gy);
 		vec2 nxy = transpose(rot) * ((nm.rg * 2.0 - 1.0) * crown_art_normal);
 		s.n = normalize(vec3(nxy, max(sqrt(max(1.0 - dot(nxy, nxy), 0.0)), 0.35)));
 		s.ao = mix(0.55, 1.0, nm.a);
 	}
+#endif
 	return s;
 }
 #endif

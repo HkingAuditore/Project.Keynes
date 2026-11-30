@@ -64,6 +64,7 @@ const _BOUNCE_ALBEDO: Array = [
 ]
 const _BOUNCE_FALLBACK := Color(0.45, 0.45, 0.42)
 const _BOUNCE_WATER_TERRAINS: Array = [0, 1, 18, 19, 21]
+const PttGiComputeBakerScript = preload("res://scripts/rendering/bakers/ptt_gi_compute_baker.gd")
 
 
 ## 按 hm_size 纵横比计算 GI 网格尺寸，宽上限 max_w（默认 128）、高上限 max_h（默认 96），
@@ -89,7 +90,8 @@ static func resolve_gi_size(hm_size: Vector2i, max_w: int = DEFAULT_MAX_W,
 
 ## 为 WorldData 烘焙 PTT-GI 静态传输纹理与初始地表代表色纹理。
 static func bake_world(_map: MapData, world: WorldData, hex_size: float,
-		bounce_bytes: PackedByteArray = PackedByteArray()) -> Dictionary:
+		bounce_bytes: PackedByteArray = PackedByteArray(), world_ext = null,
+		options: Dictionary = {}) -> Dictionary:
 	if world == null:
 		return {"ok": false, "reason": "world_null"}
 	if world.height_buffer.is_empty() or world.hm_size.x <= 0 or world.hm_size.y <= 0:
@@ -107,9 +109,52 @@ static func bake_world(_map: MapData, world: WorldData, hex_size: float,
 	var height_world_scale := maxf(hex_size * height_scale_hex, 1e-4)
 	var wrap_x := world.wrap_period_x > 0.0001
 
-	var res := bake_from_height_buffer(
-		world.height_buffer, world.hm_size, world_size,
-		height_world_scale, world.sea_level, wrap_x, gi_size, WORLD_BAKE_RAY_COUNT)
+	var res: Dictionary = {}
+	if bool(options.get("prefer_gpu_compute", false)):
+		var gpu_res: Dictionary = PttGiComputeBakerScript.bake_from_height_buffer(
+			world.height_buffer, world.hm_size, world_size, height_world_scale,
+			world.sea_level, wrap_x, gi_size, WORLD_BAKE_RAY_COUNT)
+		if bool(gpu_res.get("ok", false)):
+			res = _build_textures_from_bytes(
+				Vector2i(int(gpu_res.get("gi_width", gi_size.x)),
+					int(gpu_res.get("gi_height", gi_size.y))),
+				gpu_res.get("transfer_layers_bytes", []),
+				gpu_res.get("coupling_bytes", PackedByteArray()), t0)
+			res["gpu_elapsed_ms"] = float(gpu_res.get("elapsed_ms", -1.0))
+			res["path"] = "gpu_compute_readback"
+		else:
+			push_warning("[ptt-gi] GPU compute fallback: %s" % String(gpu_res.get("reason", "unknown")))
+	if res.is_empty() and world_ext != null and world_ext.has_method("run_bake_ptt_gi_pass"):
+		var native_res: Dictionary = world_ext.run_bake_ptt_gi_pass({
+			"height_buffer": world.height_buffer,
+			"hm_width": world.hm_size.x,
+			"hm_height": world.hm_size.y,
+			"world_size_x": world_size.x,
+			"world_size_y": world_size.y,
+			"height_world_scale": height_world_scale,
+			"sea_level": world.sea_level,
+			"wrap_x": wrap_x,
+			"gi_width": gi_size.x,
+			"gi_height": gi_size.y,
+			"ray_count": WORLD_BAKE_RAY_COUNT,
+		})
+		if not bool(native_res.get("fallback", true)):
+			var native_size := Vector2i(
+				int(native_res.get("gi_width", gi_size.x)),
+				int(native_res.get("gi_height", gi_size.y)))
+			res = _build_textures_from_bytes(
+				native_size,
+				native_res.get("transfer_layers_bytes", []),
+				native_res.get("coupling_bytes", PackedByteArray()),
+				t0)
+			res["native_elapsed_ms"] = float(native_res.get("elapsed_ms", -1.0))
+			res["path"] = "gdext"
+		else:
+			push_warning("[ptt-gi] native bake fallback: %s" % String(native_res.get("reason", "unknown")))
+	if res.is_empty():
+		res = bake_from_height_buffer(
+			world.height_buffer, world.hm_size, world_size,
+			height_world_scale, world.sea_level, wrap_x, gi_size, WORLD_BAKE_RAY_COUNT)
 	if not bool(res.get("ok", false)):
 		world.ptt_gi_ready = false
 		return res
@@ -123,12 +168,49 @@ static func bake_world(_map: MapData, world: WorldData, hex_size: float,
 		and world.ptt_albedo_tex != null \
 		and albedo_ok
 	var elapsed := Time.get_ticks_msec() - t0
-	print("[ptt-gi] baked size=%s rays=%d wrap_x=%s ready=%s ms=%d" % [
-		str(gi_size), WORLD_BAKE_RAY_COUNT, str(wrap_x), str(world.ptt_gi_ready), elapsed])
+	print("[ptt-gi] baked size=%s rays=%d wrap_x=%s path=%s native_ms=%.3f gpu_ms=%.3f ready=%s ms=%d" % [
+		str(gi_size), WORLD_BAKE_RAY_COUNT, str(wrap_x), String(res.get("path", "gdscript")),
+		float(res.get("native_elapsed_ms", -1.0)), float(res.get("gpu_elapsed_ms", -1.0)),
+		str(world.ptt_gi_ready), elapsed])
 	res["albedo_tex"] = world.ptt_albedo_tex
 	res["ok"] = world.ptt_gi_ready
 	res["elapsed_ms"] = elapsed
 	return res
+
+
+## 从 C++ 或 GDScript 生成的 RGBA8 payload 创建 Godot 纹理对象。
+## 纹理对象生命周期保持在 GDScript/Godot 层，native pass 只返回字节数组。
+static func _build_textures_from_bytes(gi_size: Vector2i, layer_bytes: Array,
+		coupling_bytes: PackedByteArray, t0_ms: int = -1) -> Dictionary:
+	var gw := clampi(gi_size.x, MIN_DIM, MAX_DIM)
+	var gh := clampi(gi_size.y, MIN_DIM, MAX_DIM)
+	if layer_bytes.size() != TRANSFER_LAYERS or coupling_bytes.size() != gw * gh * 4:
+		return {"ok": false, "reason": "invalid_native_payload"}
+	var expected_bytes := gw * gh * 4
+	var layer_images: Array[Image] = []
+	for layer_index in range(TRANSFER_LAYERS):
+		var bytes: PackedByteArray = layer_bytes[layer_index]
+		if bytes.size() != expected_bytes:
+			return {"ok": false, "reason": "invalid_native_layer_payload_%d" % layer_index}
+		layer_images.append(Image.create_from_data(
+			gw, gh, false, Image.FORMAT_RGBA8, bytes))
+	var transfer_tex := Texture2DArray.new()
+	var err := transfer_tex.create_from_images(layer_images)
+	if err != OK:
+		push_error("[ptt-gi] transfer Texture2DArray create_from_images failed: %s" % error_string(err))
+		return {"ok": false, "reason": "transfer_tex_create_failed"}
+	var coupling_tex := ImageTexture.create_from_image(
+		Image.create_from_data(gw, gh, false, Image.FORMAT_RGBA8, coupling_bytes))
+	return {
+		"ok": true,
+		"path": "gdscript",
+		"gi_size": Vector2i(gw, gh),
+		"transfer_idx_tex": transfer_tex,
+		"coupling_tex": coupling_tex,
+		"coupling_bytes": coupling_bytes,
+		"transfer_layers_bytes": layer_bytes,
+		"elapsed_ms": Time.get_ticks_msec() - t0_ms if t0_ms >= 0 else 0,
+	}
 
 
 ## 直接从高度缓冲烘焙 PTT-GI 传输索引（4 层 RGBA8 Texture2DArray）与耦合/粗法线图。
@@ -428,28 +510,7 @@ static func bake_from_height_buffer(
 			lb3[p4 + 3] = slot_y[7]
 
 	# 7. 构建 GPU 纹理
-	var layer_images: Array[Image] = []
-	for l in range(TRANSFER_LAYERS):
-		var img := Image.create_from_data(gw, gh, false, Image.FORMAT_RGBA8, layer_bytes[l])
-		layer_images.append(img)
-	var transfer_tex := Texture2DArray.new()
-	var err := transfer_tex.create_from_images(layer_images)
-	if err != OK:
-		push_error("[ptt-gi] transfer Texture2DArray create_from_images failed: %s" % error_string(err))
-		return {"ok": false, "reason": "transfer_tex_create_failed"}
-
-	var coupling_img := Image.create_from_data(gw, gh, false, Image.FORMAT_RGBA8, coupling_bytes)
-	var coupling_tex := ImageTexture.create_from_image(coupling_img)
-
-	return {
-		"ok": true,
-		"gi_size": target_size,
-		"transfer_idx_tex": transfer_tex,
-		"coupling_tex": coupling_tex,
-		"coupling_bytes": coupling_bytes,
-		"transfer_layers_bytes": layer_bytes,
-		"elapsed_ms": Time.get_ticks_msec() - t0,
-	}
+	return _build_textures_from_bytes(target_size, layer_bytes, coupling_bytes, t0)
 
 
 ## 下采样/刷新 world.ptt_albedo_tex（RGBA8，RGB = 地表代表色，A = 255 陆地 / 0 水体）。

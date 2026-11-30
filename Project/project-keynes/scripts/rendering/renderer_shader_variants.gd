@@ -677,6 +677,10 @@ static func _apply_shader_variant_prefix(host, shader: Shader, source_path: Stri
 	# 现在**也会**带这个宏：变体准入已恒真，槽位由 8→6 的普查兜住（不再是第 9 张白纹）。
 	# 只给 world_map 源码加：别的材质不认识这个宏。
 	if _is_world_map_shader_path(host, source_path):
+		if host.visual_quality >= 2 and not OS.has_feature("web") \
+				and not DCFeatureFlags.is_compatibility_renderer() \
+				and host._mobile_quality_tier_define.is_empty():
+			prefix += "#define PK_TERRAIN_EROSION_RT\n"
 		prefix += _cell_field_prefix(host)
 	if prefix.is_empty():
 		return shader

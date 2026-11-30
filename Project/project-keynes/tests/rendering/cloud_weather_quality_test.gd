@@ -162,9 +162,16 @@ func run() -> void:
 
 func _check_wind_shape_decoupling() -> void:
 	var source := FileAccess.get_file_as_string("res://shaders/cloud_shadow_field.gdshader")
-	check(source.contains("vec2 wind_flow_warp = local_wind_axis")
-		and not source.contains("local_wind_factor"),
-		"cloud shape warp uses wind direction without wind-speed gain")
+	check(source.contains("uniform float wind_lerp")
+		and source.contains("mix(previous, current, clamp(wind_lerp")
+		and not source.contains("wind_flow_warp")
+		and not source.contains("flow_ortho"),
+		"cloud shape uses a separate wind blend and keeps morphology independent")
+	var weather_source := FileAccess.get_file_as_string("res://shaders/weather_overlay.gdshader")
+	check(weather_source.contains("uniform float wind_lerp")
+		and weather_source.contains("clamp(wind_lerp")
+		and weather_source.contains("vec2 shape_dir = normalize(vec2(1.0, 0.15))"),
+		"weather cloud and valley fog use a separate wind blend with stable morphology")
 
 
 func _check_surface_material_contract() -> void:

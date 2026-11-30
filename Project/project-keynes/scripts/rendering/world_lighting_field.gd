@@ -28,6 +28,7 @@ const DEFAULT_HORIZON_SOFTNESS := 0.30
 var _world: WorldData
 var _bounds := Rect2()
 var _wrap_period_x := 0.0
+var _terrain_normal_strength := 2.10
 var _visual_quality := 1
 var _mobile_tier := ""
 var _shader_tiled := false
@@ -143,7 +144,8 @@ func _ready() -> void:
 
 func configure(world: WorldData, bounds: Rect2, wrap_period_x: float,
 		visual_quality: int, mobile_tier: String, hex_size: float = 0.0,
-		web_shared_lighting: bool = false) -> void:
+		web_shared_lighting: bool = false, world_ext = null,
+		terrain_normal_strength: float = 2.10) -> void:
 	if world == null:
 		clear_inputs()
 		return
@@ -159,7 +161,8 @@ func configure(world: WorldData, bounds: Rect2, wrap_period_x: float,
 	_ensure_nodes()
 	if world.ptt_bake_deferred and hex_size > 0.0:
 		world.ptt_bake_deferred = false
-		var result := PttGiBaker.bake_world(null, world, hex_size, world.bounce_lut_bytes)
+		var result := PttGiBaker.bake_world(
+			null, world, hex_size, world.bounce_lut_bytes, world_ext)
 		if not bool(result.get("ok", false)):
 			push_warning("WorldLightingField: PTT-GI bake failed - %s" % String(result.get("reason", "")))
 	elif world.ptt_albedo_refresh_suspended and world.ptt_gi_ready:
@@ -180,6 +183,7 @@ func configure(world: WorldData, bounds: Rect2, wrap_period_x: float,
 		_world.ptt_albedo_changed.connect(mark_albedo_dirty)
 	_bounds = bounds
 	_wrap_period_x = maxf(wrap_period_x, 0.0)
+	_terrain_normal_strength = clampf(terrain_normal_strength, 0.0, 3.0)
 	_visual_quality = next_quality
 	_direct_shadow_enabled = direct_shadow_enabled_for_quality(
 		visual_quality, _is_limited_platform(), _mobile_tier
@@ -556,21 +560,25 @@ func _configure_shaders() -> void:
 		MaterialSyncHub.register_runtime_material(&"world_lighting_composite", _composite_material)
 		_composite_quad.material = _composite_material
 	MaterialSyncHub.register_sync_callback(&"world_lighting_composite",
-		func(param: StringName, _value: Variant) -> void:
-			if is_instance_valid(self):
-				if param == &"ptt_second_bounce_gain":
-					_ptt_second_bounce_gain = float(MaterialSyncHub.get_param(
-						&"world_lighting_composite", &"ptt_second_bounce_gain", 1.0))
-					if _bounce2_material != null:
-						_bounce2_material.set_shader_parameter(
-							"ptt_second_bounce_gain", _ptt_second_bounce_gain)
-				_dirty = true
-		)
+		_on_world_lighting_material_sync)
 	for mat_id in [&"world_gi_direct_radiance", &"world_gi_gather"]:
 		MaterialSyncHub.register_sync_callback(mat_id, func(_p: StringName, _v: Variant) -> void:
 			if is_instance_valid(self):
 				_dirty = true
 		)
+
+
+func _on_world_lighting_material_sync(param: StringName, _value: Variant) -> void:
+	if not is_instance_valid(self):
+		return
+	if param != &"ptt_second_bounce_gain":
+		return
+	_ptt_second_bounce_gain = float(MaterialSyncHub.get_param(
+		&"world_lighting_composite", &"ptt_second_bounce_gain", 1.0))
+	if _bounce2_material != null:
+		_bounce2_material.set_shader_parameter(
+				"ptt_second_bounce_gain", _ptt_second_bounce_gain)
+	_dirty = true
 
 
 func _sync_ptt_inputs() -> void:
@@ -659,6 +667,7 @@ func _push_static_inputs() -> void:
 	var horizon_dir_bound := false
 	var horizon_packed_bound := false
 	var sky_bound := false
+	var terrain_normal_bound := false
 	if _shader_tiled:
 		var vt: Variant = _world.visual_tiles
 		var layout: Variant = vt.layout
@@ -676,6 +685,9 @@ func _push_static_inputs() -> void:
 			_composite_material.set_shader_parameter("visual_horizon_dir0_tiles", vt.horizon_dir0)
 		if vt.horizon_dir1 != null:
 			_composite_material.set_shader_parameter("visual_horizon_dir1_tiles", vt.horizon_dir1)
+		if vt.terrain_normal != null:
+			_composite_material.set_shader_parameter("visual_terrain_normal_tiles", vt.terrain_normal)
+		terrain_normal_bound = vt.terrain_normal != null
 		if vt.gi_sky_ready and vt.gi_sky != null:
 			_composite_material.set_shader_parameter("visual_gi_sky_tiles", vt.gi_sky)
 			sky_bound = true
@@ -691,10 +703,13 @@ func _push_static_inputs() -> void:
 			and surface_tex != null and surface_layers >= 10
 		horizon_packed_bound = _world.terrain_horizon_tex != null
 		sky_bound = _world.terrain_gi_sky_layer_bound and surface_layers >= 8
+		terrain_normal_bound = surface_tex != null and surface_layers >= 2
 
 	_composite_material.set_shader_parameter("horizon_dir_tex_bound", horizon_dir_bound)
 	_composite_material.set_shader_parameter("terrain_horizon_tex_bound", horizon_packed_bound)
 	_composite_material.set_shader_parameter("gi_sky_tex_bound", sky_bound)
+	_composite_material.set_shader_parameter("terrain_normal_tex_bound", terrain_normal_bound)
+	_composite_material.set_shader_parameter("terrain_normal_strength", _terrain_normal_strength)
 	_composite_material.set_shader_parameter("macro_irradiance_enabled", _macro_irradiance_enabled)
 	_composite_material.set_shader_parameter("gi_horizon_lut",
 		RendererMapAssets.build_gi_horizon_lut(MapBaker.TERRAIN_HORIZON_MAX_ANGLE))

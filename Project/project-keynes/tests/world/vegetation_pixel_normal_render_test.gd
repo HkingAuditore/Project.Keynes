@@ -111,6 +111,7 @@ func run() -> void:
 	await _check_ground_tod()
 	await _check_canopy_bounce()
 	await _check_bitmap_forms()
+	await _check_forest_grove()
 	print("vegetation pixel normals: %d checks, %d failures; %s" % [checks, failures, output])
 	viewport.queue_free()
 	await process_frame
@@ -129,6 +130,11 @@ func _configure(variant: String) -> void:
 		prefix += "#define MOBILE_QUALITY_MID\n"
 	if variant == "bitmap_far":
 		prefix += "#define PK_VEG_FAR_ONLY\n"
+	var grove := variant.begins_with("forest_grove")
+	if grove:
+		prefix += "#define PK_VEG_GROVE\n"
+	if variant == "forest_grove_lit":
+		prefix += "#define PK_VEG_GROVE_LIGHTING\n"
 	if variant == "web_low_family":
 		prefix += Shrubs.web_define_prefix(0, false, true)
 	var shader := Shader.new()
@@ -184,6 +190,22 @@ func _check_canopy_bounce() -> void:
 	_expect("canopy responds to anchor RGB while shadow and coverage stay fixed",
 		_alpha(neutral) > 50.0 and is_equal_approx(_alpha(neutral), _alpha(bounce))
 		and _difference(neutral, bounce) > 0.002)
+
+
+func _check_forest_grove() -> void:
+	for variant in ["forest_grove", "forest_grove_lit"]:
+		_configure(variant)
+		mat.set_shader_parameter("terrain_normal_tex_bound", true)
+		mat.set_shader_parameter("veg_shade_quality", 2)
+		_set_normals(flat_image, variant)
+		var flat := await _capture(variant + "_flat")
+		_set_normals(slope_image, variant)
+		var slope := await _capture(variant + "_slope")
+		var follows_normal: bool = variant == "forest_grove_lit"
+		_expect(variant + " keeps its terrain-normal policy",
+			_alpha(flat) > 50.0 and (_difference(flat, slope) > 0.0005 if follows_normal
+				else _difference(flat, slope) < 0.00001))
+
 
 func _check_bitmap_forms() -> void:
 	for variant in ["source", "bitmap_far", "web_low_family"]:

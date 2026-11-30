@@ -42,8 +42,6 @@ func publish(payload: Variant, map_id: int, dimensions: Vector2i, next_stamp: in
 		return false
 	if serial == generation:
 		return stamp > 0 and terrain == terrain_generation and land_summary == has_land and values == current
-	if next_stamp == stamp:
-		return false
 	var found_land := false
 	var peak_humidity := 0.0
 	var lowest_wind := MAX_WIND
@@ -86,6 +84,13 @@ func publish(payload: Variant, map_id: int, dimensions: Vector2i, next_stamp: in
 	stamp = next_stamp
 	_map_id = map_id
 	_dimensions = dimensions
+	return true
+
+
+func retime(next_stamp: int) -> bool:
+	if next_stamp < stamp or current.is_empty():
+		return false
+	stamp = next_stamp
 	return true
 
 

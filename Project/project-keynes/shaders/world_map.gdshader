@@ -298,6 +298,8 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 #endif
 #include "res://shaders/include/snow_cover.gdshaderinc"
 #include "res://shaders/include/biome_detail.gdshaderinc"
+#include "res://shaders/include/pixel_scale.gdshaderinc"
+#include "res://shaders/include/terrain_erosion_rt.gdshaderinc"
 #include "res://shaders/include/hillshade_tod.gdshaderinc"
 #if !defined(PK_WEB_WORLD_MIN) && !defined(PK_WEB_LAND_ONLY)
 #include "res://shaders/include/water.gdshaderinc"

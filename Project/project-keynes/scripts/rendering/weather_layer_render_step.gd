@@ -58,6 +58,15 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 		mat.set_shader_parameter("world_time", layer._world_time)
 	if has_weather:
 		layer._update_weather_front_blend(delta)
+		var _wind_now_us: int = Time.get_ticks_usec()
+		var _wind_lerp: float = 1.0
+		if layer._wind_blend_start_usec > 0:
+			_wind_lerp = clampf(float(_wind_now_us - layer._wind_blend_start_usec) \
+				/ float(WeatherLayer.WEATHER_WIND_BLEND_DURATION_USEC), 0.0, 1.0)
+		if absf(_wind_lerp - layer._wind_lerp) > 0.002:
+			layer._wind_lerp = _wind_lerp
+			if layer._overlay_mat != null:
+				layer._overlay_mat.set_shader_parameter("wind_lerp", _wind_lerp)
 		if layer._overlay_mat != null and layer._world_ref != null:
 			# [uniform-churn 2026-11-02] 这两个纹理 + weather_lerp 以前**每帧**无条件
 			# 推送：真机 Vulkan/GL 上等于每帧给 overlay + 全部 curtain 材质重绑采样器，
@@ -87,11 +96,6 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 			var _now_us: int = Time.get_ticks_usec()
 			var _upd: int = int(layer._world_ref.weather_lut_update_usec)
 			if _upd != layer._wx_lut_last_usec:
-				if layer._wx_lut_last_usec > 0:
-					var _gap: float = float(_upd - layer._wx_lut_last_usec)
-					if _gap > 1000.0 and _gap < 5000000.0:
-						var _adapt: float = 0.75 if _gap < layer._wx_commit_interval_usec else 0.30
-						layer._wx_commit_interval_usec = lerpf(layer._wx_commit_interval_usec, _gap, _adapt)  # IIR 自适应（加速时快收敛，防 lerp 未走完就重置跳变）
 				layer._wx_lut_last_usec = _upd
 				layer._wx_lut_t0_usec = _now_us
 			var _wlerp: float = 1.0

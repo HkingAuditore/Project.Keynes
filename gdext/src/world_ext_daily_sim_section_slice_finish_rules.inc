@@ -184,6 +184,24 @@
                                                           _native_daily_slice_node_index,
                                                           deferred_bits_active);
     const bool done = next_index < 0;
+    // Moisture is a climate-round output, not a finalizer output. The native
+    // daily shell deliberately disables the bulk flush for performance, and
+    // the hydrology/weather nodes defer their visible publish while the round
+    // is in flight. Once the graph cursor reaches the end, the moisture slot
+    // is complete and must be published before the caller starts its optional
+    // temperature finalizer. Without this boundary publish MapData keeps the
+    // previous round's moisture while the native slot continues to change.
+    if (done && !climate_suppressed) {
+        const int sid_moisture = component_id(StringName("cell_moisture"));
+        if (sid_moisture >= 0 && sid_moisture < _slots.size()) {
+            _flush_slot_to_map(sid_moisture);
+            breakdown["moisture_visible_publish"] = true;
+            breakdown["moisture_visible_publish_path"] = String("native_daily_round_boundary");
+        } else {
+            breakdown["moisture_visible_publish"] = false;
+            breakdown["moisture_visible_publish_path"] = String("missing_cell_moisture_slot");
+        }
+    }
     // Both flush branches are skipped while Climate is suppressed: the slots
     // still hold the day authority was granted, and either one would overwrite
     // the snapshot the worker fed back into MapData with that stale copy.

@@ -623,6 +623,33 @@ func season_history_for(cell: HexCell, vegetation: bool) -> PackedByteArray:
 		])
 	return PackedByteArray()
 
+## 发布新地图的初始季节历史。
+##
+## 首个完整季节轮次提交后会替换这些数组，但首帧也必须有有效的不可变发布。
+## 用生成后的地形轴填充两份历史，避免首帧 UI 和气候消费者读到空缓冲。
+func initialize_published_season_history_from_cells() -> void:
+	var n := _cell_array.size() if _indices_built else _cells.size()
+	var total := n * HexCell.HISTORY_LEN
+	published_biome_history.resize(total)
+	published_vegetation_history.resize(total)
+	var cells: Array = _cell_array if _indices_built else _cells.values()
+	for position in range(cells.size()):
+		var cell_value = cells[position]
+		var cell := cell_value as HexCell
+		var cell_index := position if not _indices_built else cell.index
+		if cell == null or cell_index < 0 or cell_index >= n:
+			continue
+		# 让每格环形缓冲与已发布快照保持一致。
+		if cell.biome_history.size() < HexCell.HISTORY_LEN:
+			cell.push_biome_history(int(cell.terrain))
+		if cell.vegetation_history.size() < HexCell.HISTORY_LEN:
+			cell.push_vegetation_history(int(cell.vegetation))
+		var start := cell_index * HexCell.HISTORY_LEN
+		for h in range(HexCell.HISTORY_LEN):
+			published_biome_history[start + h] = cell.biome_history[h]
+			published_vegetation_history[start + h] = cell.vegetation_history[h]
+	_season_history_missing_warning_keys.clear()
+
 func _season_history_warning_key(vegetation: bool) -> String:
 	return "vegetation" if vegetation else "biome"
 

@@ -117,7 +117,7 @@ func _init() -> void:
 	var biome_detail_source := FileAccess.get_file_as_string(
 		"res://shaders/include/biome_detail.gdshaderinc")
 	_expect(biome_detail_source.contains(
-		"landform_visual(int landform, vec2 wp, vec3 col, float slope_mag, float flow)"),
+		"landform_visual(\n\t\tint landform,\n\t\tvec2 wp,\n\t\tvec3 col,\n\t\tfloat slope_mag,\n\t\tfloat flow,\n\t\tfloat edge_distance)"),
 		"landform material receives continuous river geometry")
 	_expect(biome_detail_source.contains("float rock_mask")
 		and biome_detail_source.contains("vec3 rgb = mix(col, warm_rock, rock_mask)"),
@@ -176,6 +176,20 @@ func _init() -> void:
 		for relief_uniform in TERRAIN_RELIEF_UNIFORMS:
 			_expect(names.has(relief_uniform), "%s exposes %s" % [label, relief_uniform])
 		_expect(names.has("camera_zoom"), "%s exposes camera zoom" % label)
+	var rt_shader := Shader.new()
+	rt_shader.code = "#define PK_SKY_QUALITY_HIGH\n#define PK_TERRAIN_EROSION_RT\n" + source
+	var rt_names := {}
+	for entry in rt_shader.get_shader_uniform_list():
+		rt_names[String(entry.get("name", ""))] = true
+	_expect(rt_names.has("terrain_erosion_rt_gradient"),
+		"desktop high prototype declares the erosion gradient sampler")
+	var web_rt_shader := Shader.new()
+	web_rt_shader.code = "#define PK_WEB_TEXTURE_BUDGET\n" + source
+	var web_rt_names := {}
+	for entry in web_rt_shader.get_shader_uniform_list():
+		web_rt_names[String(entry.get("name", ""))] = true
+	_expect(not web_rt_names.has("terrain_erosion_rt_gradient"),
+		"web texture budget omits the desktop erosion sampler")
 	for label in variants:
 		var shader := Shader.new()
 		shader.code = "#define MAP_VISUAL_TILED\n" + String(variants[label]) + source

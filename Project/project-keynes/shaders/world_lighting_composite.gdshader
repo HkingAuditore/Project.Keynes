@@ -27,6 +27,7 @@ uniform float daylight_height_px = 2.0;
 #include "res://shaders/include/earth_daylight.gdshaderinc"
 
 #define VT_USE_HORIZON
+#define VT_USE_TERRAIN_NORMAL
 #ifndef MAP_VISUAL_TILED
 #define VT_USE_TERRAIN_SURFACE_ARRAY
 #endif
@@ -45,6 +46,10 @@ uniform float gi_bent_strength = 0.35;
 uniform float gi_normal_floor = 0.85;
 uniform vec3 gi_horizon_lut[16];
 uniform int visual_quality = 2;
+// The shared field is consumed by detail layers as their complete macro light.
+// Keep its slope response aligned with the terrain BRDF's baked coarse normal.
+uniform bool terrain_normal_tex_bound = false;
+uniform float terrain_normal_strength = 2.10;
 
 vec2 wrap_map_uv(vec2 map_uv) {
 	if (wrap_period_x <= 0.0001) {
@@ -199,21 +204,30 @@ void fragment() {
 			}
 		}
 		if (macro_irradiance_enabled) {
-			vec3 up = vec3(0.0, 0.0, 1.0);
+			vec3 terrain_normal = vec3(0.0, 0.0, 1.0);
+			if (terrain_normal_tex_bound) {
+				vec2 normal_xy = (visual_sample_terrain_normal(UV).rg * 2.0 - 1.0)
+					* terrain_normal_strength;
+				float normal_z = sqrt(max(1e-4,
+					1.0 - clamp(dot(normal_xy, normal_xy), 0.0, 0.998)));
+				terrain_normal = normalize(vec3(normal_xy / max(normal_z, 0.2), 1.0));
+			}
 			TerrainHorizonSample horizon = terrain_horizon_sample_gi_sky_only(UV);
 			if (!gi_sky_tex_bound && terrain_horizon_tex_bound
 					&& (gi_ao_strength > 0.0 || gi_bent_strength > 0.0)) {
-				horizon = sample_terrain_horizon(UV, up);
+				horizon = sample_terrain_horizon(UV, light_dir);
 			}
-			vec3 sky_dir = normalize(mix(up, horizon.bent_normal, gi_bent_strength));
+			vec3 sky_dir = normalize(mix(terrain_normal, horizon.bent_normal, gi_bent_strength));
 			float sky_vis = mix(horizon.sky_visibility,
-				terrain_horizon_apply_normal(horizon.sky_visibility, up, horizon.bent_normal),
+				terrain_horizon_apply_normal(horizon.sky_visibility, terrain_normal,
+					horizon.bent_normal),
 				gi_ao_strength);
 			vec3 sky = sky_srgb_to_linear(earth_sky_sh(macro_day.amb_col,
 				macro_day.sun_col, macro_day.sun_dir, macro_day.local_day, sky_dir)) * sky_vis;
 			vec3 sun = sky_srgb_to_linear(macro_day.sun_col) * macro_day.local_day
-				* direct_vis * max(light_dir.z, 0.0);
-			vec3 moon = sky_srgb_to_linear(EARTH_MOONLIGHT) * macro_day.moon_strength;
+				* direct_vis * max(dot(terrain_normal, light_dir), 0.0);
+			vec3 moon = sky_srgb_to_linear(EARTH_MOONLIGHT) * macro_day.moon_strength
+				* max(dot(terrain_normal, -light_dir), 0.0);
 			macro_rgb += sky * macro_sky_gain + sun * macro_sun_gain + moon * macro_moon_gain;
 		}
 	}

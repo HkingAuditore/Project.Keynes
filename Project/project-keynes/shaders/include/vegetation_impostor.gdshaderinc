@@ -355,8 +355,12 @@ bool veg_form_is_canopy(int form) {
 }
 
 bool veg_form_follows_ground(int form) {
+#ifdef PK_VEG_GROVE
+	return false;
+#else
 	return form == VF_GRASS || form == VF_LICHEN || form == VF_PEAT_TUFT
 		|| form == VF_FLOWER || form == VF_SHRUB;
+#endif
 }
 
 void vertex() {
@@ -561,6 +565,9 @@ void fragment() {
 	int form = int(v_b.z + 0.5);
 	vec2 pe = p - v_c;
 
+#ifdef PK_VEG_GROVE
+	bool far = true;
+#else
 	float elem_px = ctx.radius / px;
 #ifdef PK_MOBILE_ANY
 	bool far = elem_px < 6.0;
@@ -576,6 +583,7 @@ void fragment() {
 #endif
 #ifdef PK_VEG_FAR_ONLY
 	far = true;
+#endif
 #endif
 	VegSurf s = vf_bitmap(form, pe, ctx, far);
 
@@ -610,7 +618,37 @@ void fragment() {
 	float sun_vis = 1.0;
 	float floor_shadow = 0.0;
 	float ground_ao = 0.0;
-#if !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
+#if defined(PK_VEG_GROVE) && !defined(PK_MOBILE_ANY)
+	if ((form == VF_BROADLEAF || form == VF_CONIFER || form == VF_PALM || form == VF_SNAG)
+			&& veg_shade_quality >= 2 && v_f.w > 0.0) {
+		vec2 ap_ao = abs(p);
+		float border_ao = 1.0 - smoothstep(0.72, 0.98, max(ap_ao.x, ap_ao.y));
+		// Grove sprites pack the whole cluster in [-1, 1]^2: sample a blurred mip of
+		// crown_art for a soft contact AO halo and a sun-shifted mip for directional cast shadow.
+		if (crown_art_bound) {
+			bool bare_ao = form == VF_BROADLEAF && ctx.leaf < mix(0.18, 0.78, ctx.seed);
+			int layer_ao = bare_ao ? 4 : form == VF_SNAG ? 3 : form;
+			float col_ao = step(1.5, ctx.count) + step(5.5, ctx.count) + step(13.5, ctx.count);
+			float row_ao = step(0.5, fract(ctx.seed * 5.731 + 0.13));
+			vec2 cell_ao = vec2(col_ao, row_ao);
+			vec2 uv_ao = (cell_ao + vec2(pe.x, -pe.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
+			float blur_k = clamp(0.032 * ground_ao_radius, 0.015, 0.095);
+			float halo_cov = textureGrad(crown_art, vec3(uv_ao, float(layer_ao)),
+				vec2(blur_k * 0.25, 0.0), vec2(0.0, blur_k * 0.5)).a;
+			ground_ao = smoothstep(0.04, 0.72, halo_cov) * border_ao * ground_ao_strength;
+			if (local_day > 0.02 && floor_shadow_strength > 0.001) {
+				vec2 sl_g = vec2(dot(L.xy, bx), dot(L.xy, by)) / max(L.z, 0.30);
+				vec2 p_sh = pe + clamp(sl_g * 0.14, vec2(-0.24), vec2(0.24));
+				if (max(abs(p_sh.x), abs(p_sh.y)) < 0.98) {
+					vec2 uv_sh = (cell_ao + vec2(p_sh.x, -p_sh.y) * 0.5 + 0.5) / vec2(4.0, 2.0);
+					float sh_cov = textureGrad(crown_art, vec3(uv_sh, float(layer_ao)),
+						vec2(0.020 * 0.25, 0.0), vec2(0.0, 0.020 * 0.5)).a;
+					floor_shadow = max(floor_shadow, smoothstep(0.12, 0.75, sh_cov) * border_ao);
+				}
+			}
+		}
+	}
+#elif !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
 	float hs = vf_height_scale(form);
 	if (crown_art_bound && !far && veg_shade_quality >= 2 && v_f.w > 0.0) {
 		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;
@@ -671,7 +709,9 @@ void fragment() {
 	}
 	vec3 rgb;
 	bool use_shading = shading_enabled > 0.5;
-#ifndef VEG_TERRAIN_SHADING
+#if defined(PK_VEG_GROVE_LIGHTING)
+	// The grove normal and cavity map stay active below the single-crown pixel cutoff.
+#elif defined(PK_VEG_GROVE) || !defined(VEG_TERRAIN_SHADING)
 	use_shading = false;
 #elif defined(PK_VEG_NEAR_MIN)
 	use_shading = use_shading && veg_shade_quality >= 1;

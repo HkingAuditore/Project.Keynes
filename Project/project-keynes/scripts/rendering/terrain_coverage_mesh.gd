@@ -105,9 +105,9 @@ static func build(world: WorldData, world_bounds: Rect2,
 				lookup.size(), pix_count], stats, t0_us)
 
 	# ── 世界矩形 / wrap：与 HexRenderer._build_world_quad_mesh() 同一套规则 ──
-	var wrap: bool = wrap_period_x > WRAP_EPSILON
-	var gx: float = 0.0 if wrap else bounds_pos.x
-	var gsx: float = wrap_period_x if wrap else bounds_size.x
+	var wrap_enabled: bool = wrap_period_x > WRAP_EPSILON
+	var gx: float = 0.0 if wrap_enabled else bounds_pos.x
+	var gsx: float = wrap_period_x if wrap_enabled else bounds_size.x
 	var gy: float = bounds_pos.y
 	var gsy: float = bounds_size.y
 	if not (is_finite(gx) and is_finite(gsx) and is_finite(gy) and is_finite(gsy)) \
@@ -124,7 +124,7 @@ static func build(world: WorldData, world_bounds: Rect2,
 	if total_blocks > MAX_TOTAL_BLOCKS:
 		return _failure("too_many_blocks_total:%d" % total_blocks, stats, t0_us)
 
-	var wrap_offsets := _wrap_offsets(wrap, wrap_period_x)
+	var wrap_offsets := _wrap_offsets(wrap_enabled, wrap_period_x)
 	var wrap_copies: int = wrap_offsets.size()
 	stats["blocks_x"] = bx_count
 	stats["blocks_y"] = by_count
@@ -374,9 +374,9 @@ static func _emit_mesh(flags: PackedByteArray, bx_count: int, by_count: int,
 
 
 # ─── 小工具 ──────────────────────────────────────────────────────────────
-static func _wrap_offsets(wrap: bool, wrap_period_x: float) -> PackedFloat32Array:
+static func _wrap_offsets(wrap_enabled: bool, wrap_period_x: float) -> PackedFloat32Array:
 	# 与 HexRenderer._build_world_quad_mesh() 逐位一致：同一个 PackedFloat32Array 构造。
-	if not wrap:
+	if not wrap_enabled:
 		return PackedFloat32Array([0.0])
 	return PackedFloat32Array([-wrap_period_x, 0.0, wrap_period_x])
 

@@ -236,6 +236,10 @@ Inspector 对这类资源内 Packed 数组的序列化存在已知 Variant 解�
 云影 field 的 `world_time` 每帧推进，field 重绘频率保持在显示刷新节奏；如果降到 20Hz，
 形状噪声会出现“停住—跳一下”，即使 mask 数值本身没有刷新问题。
 
+天气 LUT 的显示端点使用固定显示过渡时长，风 LUT 使用独立的 `wind_lerp` 过渡。天气云、
+云影和谷雾的风向只负责有界平流，形态扭曲使用稳定世界空间轴，避免天气提交同时重置
+云形、雾形和大气密度。
+
 天气云的强弱由三层共同决定：天气场 `w.cloud` 控制云形覆盖和 alpha 增益，
 `CloudLayerSample.density` 控制云体内部厚薄，WeatherProfile 的 `overlay_base_alpha`
 提供天气类型的底幕。三者都经过显示端 remap；强云提高密度增益，弱云保持薄透，

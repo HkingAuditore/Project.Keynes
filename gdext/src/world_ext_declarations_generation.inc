@@ -157,6 +157,10 @@
     //     spl_iters_effective|spl_p99_drop|spl_max_drop|eroded_vol|deposited_vol /
     //     spl_sea_clamped|spl_nan|pits_in|pits_out / erosion_reason，未执行项 = -1。
     godot::Dictionary run_bake_geometry_fields_pass(godot::Dictionary knobs);
+    // PTT-GI static transfer bake. Inputs are the height buffer and scalar bake
+    // parameters. The result is raw RGBA8 payload only; GDScript owns Image /
+    // ImageTexture / Texture2DArray creation and the visual publish boundary.
+    godot::Dictionary run_bake_ptt_gi_pass(godot::Dictionary knobs);
 
     // ---- bindings: bake_encoders ----
     // ─── Bake-time static texture encoders（map encoder C++ 迁移）──────────

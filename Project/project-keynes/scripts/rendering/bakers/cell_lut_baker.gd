@@ -550,7 +550,10 @@ static func _upload_weather_lut_pair(baker: MapBaker, world: WorldData, lw: int,
 	if stamp == 0:
 		stamp = maxi(Time.get_ticks_usec(), world.weather_lut_update_usec + 1)
 	if not fog_advanced:
-		world.valley_fog.invalidate(stamp)
+		# Weather and valley-fog payloads can arrive on adjacent presentation
+		# calls. Keep the last valid fog endpoint alive until its replacement is
+		# published instead of toggling the whole fog layer off for one frame.
+		world.valley_fog.retime(stamp)
 	var map: MapData = baker._last_bake_map
 	var dims := Vector2i(lw, lh)
 	var wind_bytes := WeatherWindSourceScript.build_bytes(map, dims)

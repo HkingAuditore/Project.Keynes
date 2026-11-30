@@ -99,7 +99,11 @@ vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
 			s += (r.xy * fade_coarse + r.zw * fade_fine) * terrain_erosion_strength;
 			k_relief = fade_coarse;
 		}
-		return vec4(normalize(vec3(s, 1.0)), crease * k_relief);
+		vec3 base_normal = normalize(vec3(s, 1.0));
+		// 原型只在桌面高档近景增补法线，宏观法线与烘焙沟谷仍是唯一基底。
+		base_normal = terrain_erosion_rt_enhance_normal(
+				world_origin + uv * world_size, base_normal, k_relief);
+		return vec4(base_normal, crease * k_relief);
 	}
 #endif // PK_TERRAIN_BAKED_NORMALS
 	// 兜底：只有单张粗法线纹理（单 tile 烘焙 pass 失败后的 RG8 旧包），或什么都没有。

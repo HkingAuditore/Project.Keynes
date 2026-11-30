@@ -54,6 +54,12 @@ static func set_wind_luts(layer, current: Texture2D, previous: Texture2D, has_pr
 	layer._wind_lut_tex = current
 	layer._wind_lut_prev_tex = previous
 	layer._has_wind_prev = has_previous
+	if has_previous and current != previous:
+		layer._wind_lerp = 0.0
+		layer._wind_blend_start_usec = Time.get_ticks_usec()
+	else:
+		layer._wind_lerp = 1.0
+		layer._wind_blend_start_usec = 0
 	layer._push_wind_luts()
 
 
@@ -62,6 +68,7 @@ static func _push_wind_luts(layer) -> void:
 		return
 	layer._overlay_mat.set_shader_parameter("has_local_wind", layer._wind_lut_tex != null)
 	layer._overlay_mat.set_shader_parameter("has_wind_prev", layer._has_wind_prev)
+	layer._overlay_mat.set_shader_parameter("wind_lerp", layer._wind_lerp)
 	if layer._wind_lut_tex != null:
 		layer._overlay_mat.set_shader_parameter("wind_lut", layer._wind_lut_tex)
 		layer._overlay_mat.set_shader_parameter("wind_lut_prev", layer._wind_lut_prev_tex)

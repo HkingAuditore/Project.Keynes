@@ -308,6 +308,11 @@ static func configure_world_lighting_field(host) -> void:
 	if host._world == null:
 		host._world_lighting_field.clear_inputs()
 		return
+	var terrain_normal_strength := 2.10
+	if host._shader_mat != null:
+		var configured_strength = host._shader_mat.get_shader_parameter("hillshade_coarse_strength")
+		if configured_strength != null:
+			terrain_normal_strength = float(configured_strength)
 	host._world_lighting_field.configure(
 		host._world,
 		host._world.world_bounds,
@@ -315,7 +320,9 @@ static func configure_world_lighting_field(host) -> void:
 		host.visual_quality,
 		host._mobile_quality_tier_define,
 		host.hex_size,
-		_web_map_uses_shared_lighting(host))
+		_web_map_uses_shared_lighting(host),
+		host._world_ext,
+		terrain_normal_strength)
 	sync_world_lighting_daylight(host)
 	host._world_lighting_field.set_horizon_params(
 		host.terrain_horizon_strength,

@@ -21,6 +21,8 @@ uniform float cloud_shadow_noise_warp : hint_range(0.0, 1.0, 0.01) = 0.36;
 uniform float cloud_shadow_dynamic_detail_gain : hint_range(0.0, 1.0, 0.01) = 0.32;
 uniform float cloud_shadow_dynamic_warp_gain : hint_range(0.0, 2.0, 0.01) = 0.8;
 uniform float cloud_shadow_edge_softness : hint_range(0.0, 2.0, 0.01) = 1.1;
+// Retained for material ABI compatibility. Wind no longer reshapes cloud
+// morphology, so this legacy authoring value is intentionally inert.
 uniform float cloud_shadow_wind_influence : hint_range(0.0, 1.0, 0.01) = 0.22;
 uniform float cloud_shadow_mask_bias : hint_range(0.0, 0.8, 0.01) = 0.1;
 // [cloud-tiling 2026-11-18] 每个世界 wrap 周期里铺几遍噪声纹理，取整生效：
@@ -55,6 +57,9 @@ uniform sampler2D wind_lut : filter_nearest, repeat_disable;
 uniform bool has_local_wind = false;
 uniform sampler2D wind_lut_prev : filter_nearest, repeat_disable;
 uniform bool has_wind_prev = false;
+// Wind is a visual transport input. It needs its own transition because the
+// weather LUT can commit independently of the wind field.
+uniform float wind_lerp = 1.0;
 
 #define VT_USE_MAP_INDEX
 #include "res://shaders/include/visual_tile_sampling.gdshaderinc"
@@ -177,7 +182,7 @@ vec2 sample_wind_cell(int cell_id) {
 			vec2 current = decode_wind(texture(wind_lut, uv));
 			if (has_wind_prev) {
 				vec2 previous = decode_wind(texture(wind_lut_prev, uv));
-				return mix(previous, current, clamp(weather_lerp, 0.0, 1.0));
+				return mix(previous, current, clamp(wind_lerp, 0.0, 1.0));
 			}
 			return current;
 		}
@@ -245,15 +250,8 @@ float cloud_band_lod(float footprint_world, float freq) {
 	return log2(max(footprint_world * freq / texel_world, 1.0));
 }
 
-float cloud_flow_shape(vec2 base_uv, vec2 drift, vec2 local_wind,
+float cloud_flow_shape(vec2 base_uv, vec2 drift,
 		float footprint_world, out float puff) {
-	float local_wind_len = length(local_wind);
-	vec2 local_wind_axis = local_wind_len > 0.001
-		? local_wind / local_wind_len : vec2(1.0, 0.0);
-	// 风速只控制平流位移 adv。云形的侧向扭曲只读取单位风向，
-	// 避免速度变化同时改变采样坐标和云体轮廓，造成云影抽动。
-	vec2 wind_flow_warp = local_wind_axis
-		* cloud_shadow_wind_influence * 0.018;
 	float lod_base = cloud_band_lod(footprint_world, 1.0);
 	// 底图和动态噪声使用同一套 world-space UV，但速度略慢，形成宏观云团
 	// 带着中高频结构一起平流、内部细节又有相对变化的效果。
@@ -261,7 +259,9 @@ float cloud_flow_shape(vec2 base_uv, vec2 drift, vec2 local_wind,
 		base_uv + drift * 0.65, lod_base);
 	float macro_density = smoothstep(0.20, 0.82, base_layer.r);
 	float macro_edge = smoothstep(0.24, 0.78, base_layer.g);
-	vec2 uv_shaped = base_uv + drift + wind_flow_warp;
+	// Wind only transports the cloud field through drift. Keep morphology in
+	// stable world-space noise so a wind publication cannot reshape a cloud.
+	vec2 uv_shaped = base_uv + drift;
 	float dynamic_detail = 0.5;
 #ifndef CLOUD_SHADOW_DETAIL_LOW
 	// [cloud-tiling 2026-11-18] 倍频必须是**整数**。噪声纹理一个周期正好等于世界
@@ -281,16 +281,12 @@ float cloud_flow_shape(vec2 base_uv, vec2 drift, vec2 local_wind,
 		cloud_band_lod(footprint_world, 2.0));
 	dynamic_detail = detail_n.g * 0.65 + detail_n.b * 0.35;
 #ifdef CLOUD_SHADOW_DETAIL_HIGH
-	// 高档额外域扭曲和风向剪切；低/中档不编译这些采样。
+	// 高档额外域扭曲；低/中档不编译这些采样。
 	float warp_x = textureLod(cloud_noise_tex,
 		base_uv + drift * 0.75 + vec2(0.317, 0.113), lod_base).a;
 	float warp_y = textureLod(cloud_noise_tex,
 		base_uv + drift * 0.75 + vec2(0.731, 0.427), lod_base).a;
 	uv_shaped += (vec2(warp_x, warp_y) - vec2(0.5)) * 2.0 * cloud_shadow_noise_warp * 0.05;
-	float flow_phase = world_time * 0.055 + dynamic_warp_n.a * 6.2831853;
-	vec2 flow_ortho = vec2(-local_wind_axis.y, local_wind_axis.x);
-	uv_shaped += (local_wind_axis * 0.006 + flow_ortho * 0.003)
-		* sin(flow_phase) * clamp(cloud_shadow_dynamic_warp_gain, 0.0, 2.0);
 #endif
 #endif
 	vec4 n = textureLod(cloud_noise_tex, uv_shaped, lod_base);
@@ -362,9 +358,9 @@ void fragment() {
 		vec2 adv = -local_wind * drift_scale * cycle_seconds;
 		float puff0 = 0.5;
 		float puff1 = 0.5;
-		float shape0 = cloud_flow_shape(base_uv, adv * phase0, local_wind,
+		float shape0 = cloud_flow_shape(base_uv, adv * phase0,
 			footprint_world, puff0);
-		float shape1 = cloud_flow_shape(base_uv, adv * phase1, local_wind,
+		float shape1 = cloud_flow_shape(base_uv, adv * phase1,
 			footprint_world, puff1);
 		float shape = mix(shape1, shape0, weight0);
 		float puff = mix(puff1, puff0, weight0);

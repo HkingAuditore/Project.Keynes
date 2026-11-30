@@ -18,6 +18,7 @@ extends RefCounted
 const ROOT := "res://assets/textures/resource_art/"
 const MANIFEST := ROOT + "manifest.json"
 const CROWN_LAYERS := 7
+const GROVE_LAYERS := 5
 const FAUNA_COLS := 4
 const FAUNA_ROWS := 2
 
@@ -28,6 +29,10 @@ var fauna: TextureLayered
 var fauna_count := 0
 var crown: TextureLayered
 var crown_normal: TextureLayered
+var _forest_grove: TextureLayered
+var _forest_grove_normal: TextureLayered
+var _forest_grove_loaded := false
+var _forest_grove_normal_loaded := false
 var material: TextureLayered
 var _cover_layer: Dictionary = {}  # id -> layer
 var _fauna_layer: Dictionary = {}  # id -> layer
@@ -44,6 +49,23 @@ static func shared() -> ResourceArtLibrary:
 
 func available() -> bool:
 	return cover_albedo != null or fauna != null or crown != null or material != null
+
+## The far material uses the same sampler slots as the detailed crown material.
+func bind_forest_grove_art(mat: ShaderMaterial, lit: bool = true) -> bool:
+	if not _forest_grove_loaded:
+		_forest_grove_loaded = true
+		_forest_grove = _array(ROOT + "forest_grove_atlas.png", GROVE_LAYERS)
+	if lit and not _forest_grove_normal_loaded:
+		_forest_grove_normal_loaded = true
+		_forest_grove_normal = _array(ROOT + "forest_grove_normal.png", GROVE_LAYERS)
+	var bound := _forest_grove != null and (not lit or _forest_grove_normal != null)
+	mat.set_shader_parameter("crown_art_bound", bound)
+	if bound:
+		mat.set_shader_parameter("crown_art", _forest_grove)
+		if lit:
+			mat.set_shader_parameter("crown_normal_art", _forest_grove_normal)
+	return bound
+
 
 func cover_layer(id: String) -> int:
 	return int(_cover_layer.get(id, -1))

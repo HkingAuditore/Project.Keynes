@@ -425,6 +425,12 @@ static func _apply_uniforms(host) -> void:
 	# [terrain-relief 2026-11-18] 与 MapBaker.TERRAIN_NORMAL_HEIGHT_SCALE_HEX 同步。
 	# 这里改小会让河流顺坡梯度虚高，改大则相反 —— 三处必须一起动。
 	sm.set_shader_parameter("terrain_normal_height_scale_hex", 2.60)
+	# Terrain shading prototype: the desktop high variant declares this sampler. The
+	# other variants keep the parameter harmlessly unbound, preserving their sampler budget.
+	var erosion_gradient := load("res://assets/textures/terrain_erosion_gradient.png") as Texture2D
+	if erosion_gradient != null:
+		sm.set_shader_parameter("terrain_erosion_rt_gradient", erosion_gradient)
+	sm.set_shader_parameter("terrain_erosion_rt_decode_scale", 78.4725352)
 	sm.set_shader_parameter("derived_resolution", visual_resolution if tiled \
 		else Vector2(host._world.derived_size.x, host._world.derived_size.y))
 	sm.set_shader_parameter("visual_reference_resolution",

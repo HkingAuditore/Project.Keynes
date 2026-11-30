@@ -112,6 +112,8 @@ func _test_shader_compilation() -> void:
 		and comp_uniforms.has("radiance_scale")
 		and comp_uniforms.has("terrain_horizon_tex")
 		and comp_uniforms.has("terrain_surface_tex")
+		and comp_uniforms.has("terrain_normal_tex_bound")
+		and comp_uniforms.has("terrain_normal_strength")
 		and comp_uniforms.has("horizon_dir_tex_bound")
 		and comp_uniforms.has("direct_shadow_enabled")
 		and comp_uniforms.has("macro_irradiance_enabled")
@@ -123,6 +125,7 @@ func _test_shader_compilation() -> void:
 	var comp_tiled_uniforms := _uniform_names(comp_tiled)
 	_check(comp_tiled_uniforms.has("indirect_light_tex")
 		and comp_tiled_uniforms.has("visual_horizon_tiles")
+		and comp_tiled_uniforms.has("visual_terrain_normal_tiles")
 		and comp_tiled_uniforms.has("visual_horizon_dir0_tiles")
 		and comp_tiled_uniforms.has("visual_horizon_dir1_tiles")
 		and comp_tiled_uniforms.has("visual_domain_origin"),
@@ -634,6 +637,7 @@ func _test_tiled_variant_and_fallback() -> void:
 	_check(field.is_lighting_ready()
 		and comp_mat != null
 		and comp_mat.get_shader_parameter("horizon_dir_tex_bound") == true
+		and comp_mat.get_shader_parameter("terrain_normal_tex_bound") == true
 		and int(comp_mat.get_shader_parameter("terrain_surface_layer_count")) == 10,
 		"non-tiled 10-layer terrain_surface_tex binds horizon_dir_tex_bound=true")
 
@@ -651,12 +655,14 @@ func _test_tiled_variant_and_fallback() -> void:
 		"gutter_px": 2,
 	}
 	var dir_arr := _make_solid_array_tex(Vector2i(8, 8), 2, Color(0, 0, 0, 0))
+	var normal_arr := _make_solid_array_tex(Vector2i(8, 8), 2, Color(0.5, 0.5, 0.0, 1.0))
 	var mock_vt := {
 		"ready": true,
 		"layout": mock_layout,
 		"horizon": dir_arr,
 		"horizon_dir0": dir_arr,
 		"horizon_dir1": dir_arr,
+		"terrain_normal": normal_arr,
 		"horizon_ready": true,
 		"horizon_dir_ready": true,
 	}
@@ -669,8 +675,9 @@ func _test_tiled_variant_and_fallback() -> void:
 		"tiled world compiles Pass 3 shader with #define MAP_VISUAL_TILED")
 	_check(field.is_lighting_ready()
 		and tiled_mat.get_shader_parameter("horizon_dir_tex_bound") == true
+		and tiled_mat.get_shader_parameter("terrain_normal_tex_bound") == true
 		and tiled_mat.get_shader_parameter("visual_horizon_dir0_tiles") == dir_arr,
-		"tiled world binds visual_horizon_dir0/1 and reports ready")
+		"tiled world binds visual horizon and terrain normal inputs")
 
 	field.queue_free()
 
@@ -702,6 +709,7 @@ class _MockVisualTiles extends RefCounted:
 	var horizon: Texture2DArray
 	var horizon_dir0: Texture2DArray
 	var horizon_dir1: Texture2DArray
+	var terrain_normal: Texture2DArray
 	var horizon_ready: bool
 	var horizon_dir_ready: bool
 
@@ -711,5 +719,6 @@ class _MockVisualTiles extends RefCounted:
 		horizon = d["horizon"]
 		horizon_dir0 = d["horizon_dir0"]
 		horizon_dir1 = d["horizon_dir1"]
+		terrain_normal = d["terrain_normal"]
 		horizon_ready = d["horizon_ready"]
 		horizon_dir_ready = d["horizon_dir_ready"]

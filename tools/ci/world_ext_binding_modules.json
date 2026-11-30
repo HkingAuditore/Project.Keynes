@@ -67,6 +67,7 @@
       "world_ext_generate.cpp",
       "world_ext_generate_base.cpp",
       "world_ext_bake.cpp",
+      "world_ext_bake_ptt.cpp",
       "world_ext_resource.cpp",
       "world_ext_resource_deposits.cpp"
     ],

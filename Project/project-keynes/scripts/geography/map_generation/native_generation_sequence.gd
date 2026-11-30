@@ -316,6 +316,7 @@ static func generate(owner: Variant, cfg: MapConfig, hex_size: float) -> Diction
 	await map.init_soa_from_bake_cooperative(owner._generator._loading_frames)
 	if epoch != owner._generator._loading_epoch:
 		return owner._generator._generation_superseded(owner._generator._mapgen_stage)
+	map.initialize_published_season_history_from_cells()
 	await owner._generator._yield_generation_frame()
 	if epoch != owner._generator._loading_epoch:
 		return owner._generator._generation_superseded(owner._generator._mapgen_stage)
