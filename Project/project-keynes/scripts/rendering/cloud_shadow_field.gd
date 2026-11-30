@@ -16,6 +16,7 @@ const CLOUD_BASE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_shado
 ## 仍按 20Hz 重绘，噪声会呈现“停住—跳一下”的节奏；提高到显示刷新节奏后，
 ## 云形位移连续，mask 的取值逻辑保持不变。移动/Web 低分辨率场的成本仍很小。
 const FIELD_UPDATE_HZ := 60.0
+const MOBILE_FIELD_UPDATE_HZ := 15.0
 const WIND_BLEND_DURATION_USEC := 1200000
 const WEATHER_BLEND_MIN_DURATION_USEC := 1200000
 
@@ -356,10 +357,11 @@ func _process(delta: float) -> void:
 		return
 	_field_update_accum += delta
 	if _has_weather_source:
-		# [cloud-shape 2026-11-07] 形状噪声依赖 world_time，必须按显示刷新节奏重绘；
-		# 否则会出现明显的“停住—跳一下”。FIELD_UPDATE_HZ 对移动/Web 的低分辨率
-		# 场仍保持较低像素成本，天气 LUT 变化时 _mark_dirty() 仍会立即刷新。
-		if _dirty or _field_update_accum >= 1.0 / FIELD_UPDATE_HZ:
+		# [cloud-shape 2026-11-07] 形状噪声依赖 world_time；桌面按 60Hz 重绘，
+		# 移动端降频至 MOBILE_FIELD_UPDATE_HZ 以避免每帧重绘云影 SubViewport。
+		var effective_hz := MOBILE_FIELD_UPDATE_HZ if not _mobile_tier.is_empty() else FIELD_UPDATE_HZ
+		var interval := 1.0 / effective_hz
+		if (_dirty and _mobile_tier.is_empty()) or _field_update_accum >= interval:
 			_dirty = false
 			_field_update_accum = 0.0
 			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

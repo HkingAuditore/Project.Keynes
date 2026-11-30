@@ -1,5 +1,8 @@
 extends Control
 class_name EconomyWorkspace
+@warning_ignore_start("unused_private_class_variable")
+const EconomyWorkspaceState = preload("res://scripts/ui/components/economy_workspace_state.gd")
+var _state := EconomyWorkspaceState.new()
 
 const TaxCommands = preload("res://scripts/ui/components/economy_tax_commands.gd")
 
@@ -64,34 +67,17 @@ var _tabs: CategoryTabs
 var _tax_tabs: CategoryTabs
 var _insights: InsightList
 var _tab_signature := ""
-var _tax_tab_signature := ""
 var _scroll: ScrollContainer
-var _default_tax_host: Control
-var _tax_group_list: VBoxContainer
 var _flow: HFlowContainer
 var _empty_label: Label
-var _goods_heading: Control
 var _group_axis_picker: OptionButton
 var _expand_all_button: Button
 var _tax_groups = null
-var _trade_views: HBoxContainer
-var _trade_goods_button: Button
-var _trade_partners_button: Button
-var _trade_prev: Button
-var _trade_next: Button
-var _trade_page_label: Label
-var _ledger_title: Label
-var _ledger_subtitle: Label
 var _summary_heading: Control
 var _summary_cards: Control
 var _rows: Dictionary = {}
-var _trade_rows: Dictionary = {}
 var _model: Dictionary = {}
 var _page := "treasury"
-var _trade_view := "goods"
-var _trade_offset := 0
-var _trade_revision := -1
-var _trade_cache: Dictionary = {}
 var _partner_name_cache: Dictionary = {}
 var _pending: Dictionary = {}
 # Keep the value the player just submitted visible until a committed policy
@@ -101,9 +87,6 @@ var _pending: Dictionary = {}
 var _submitted_tax: Dictionary = {}
 var _preview_defaults: Dictionary = {}
 var _draft_overrides: Dictionary = {}
-var _draft_timer: Timer
-var _draft_commit_key := ""
-var _draft_commit_kind := ""
 var _player_controller = null
 var _refresh_dirty := false
 var _has_rendered_model := false

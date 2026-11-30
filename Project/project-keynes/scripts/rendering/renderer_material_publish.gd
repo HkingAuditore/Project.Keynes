@@ -1,6 +1,13 @@
 extends RefCounted
 
-## Stateless collaborator for ShrubLayer.
+## Material publish collaborator for HexRenderer.
+
+class LutSyncState extends RefCounted:
+	var web_lut_probe_done: bool = false
+	var qa_skip_lut_sync: bool = false
+	var qa_skip_lut_checked: bool = false
+	var lut_sync_frame: int = -1
+	var lut_sync_reentry_count: int = 0
 
 static func _rebuild(host) -> void:
 
@@ -29,13 +36,13 @@ static func _rebuild(host) -> void:
 	if host._detail_family_layer != null and is_instance_valid(host._detail_family_layer):
 		host._detail_family_layer.configure(host._detail_layers, host.detail_scatter_family_renderer_enabled)
 		if host._camera_view_initialized:
-			host._detail_family_layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+			host._detail_family_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_geometry_mode(host.forest_canopy_geometry_mode)
 		host._forest_canopy_layer.configure_world(host._map, host._world, host.hex_size, host._wrap_period_x())
 		host._sync_detail_and_activity_materials()
 		if host._camera_view_initialized:
-			host._forest_canopy_layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+			host._forest_canopy_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host.detail_scatter_family_renderer_enabled and host._camera_view_initialized:
 		host._queue_missing_prefetch_detail_chunks()
 		host._reactivate_deferred_detail_chunks()
@@ -66,7 +73,7 @@ static func _push_cell_lut_dims(host, sm: ShaderMaterial, dims: Vector2i) -> voi
 		push_warning("[hex_renderer] degenerate lut_dims %s pushed while enum_lut is bound; "
 			% str(dims) + "cell LUT indirection will collapse onto one texel")
 	sm.set_shader_parameter("lut_dims", Vector2(dims.x, dims.y))
-	host._pushed_lut_dims = dims
+	host._shader_state.pushed_lut_dims = dims
 	# [web-water-pass] 水面 pass 用同一张 enum/dyn LUT，lut_dims 必须同步成同一份——
 	# 否则它按旧网格换算 texel uv，整片海会按某个错误 cell 的 biome 上色。
 	if host._water_mat != null and sm == host._shader_mat:
@@ -82,12 +89,12 @@ static func _sync_cell_lut_dims(host) -> void:
 	if host._world == null:
 		return
 	var dims = host._world.lut_dims
-	if dims == host._pushed_lut_dims or dims.x <= 0 or dims.y <= 0:
+	if dims == host._shader_state.pushed_lut_dims or dims.x <= 0 or dims.y <= 0:
 		return
 	# 健康路径下 _apply_uniforms 已把两者对齐，这里不会命中；命中即说明材质上的
 	# lut_dims 曾经落在退化值上，把它打出来便于定位是哪条路径先推的。
 	print("[hex_renderer] lut_dims resync %s -> %s (cell LUT indirection was misaddressed)"
-		% [str(host._pushed_lut_dims), str(dims)])
+		% [str(host._shader_state.pushed_lut_dims), str(dims)])
 	_push_cell_lut_dims(host, host._shader_mat, dims)
 
 
@@ -126,30 +133,31 @@ static func _sync_cell_lut_textures(host) -> void:
 	# [qa-skip-lut 2026-11-02] 真机 VkThread 里栈溢出（backtrace 是 3 帧循环），
 	# 排查"是不是每日 LUT 纹理重绑/重传触发的"。pk_debug.cfg 里
 	# `[render] skip_lut_sync=true` 可跳过这条路径做对照，正常玩家没有该文件。
-	if not host._qa_skip_lut_checked:
-		host._qa_skip_lut_checked = true
+	var lut_state: LutSyncState = host._lut_sync_state
+	if not lut_state.qa_skip_lut_checked:
+		lut_state.qa_skip_lut_checked = true
 		var qa_cfg = ConfigFile.new()
 		if qa_cfg.load("user://pk_debug.cfg") == OK:
-			host._qa_skip_lut_sync = bool(qa_cfg.get_value("render", "skip_lut_sync", false))
-	if host._qa_skip_lut_sync:
+			lut_state.qa_skip_lut_sync = bool(qa_cfg.get_value("render", "skip_lut_sync", false))
+	if lut_state.qa_skip_lut_sync:
 		return
 	var frame = Engine.get_process_frames()
-	if host._lut_sync_frame == frame:
-		host._lut_sync_reentry_count += 1
+	if lut_state.lut_sync_frame == frame:
+		lut_state.lut_sync_reentry_count += 1
 		# 只打第一条：真机上每帧一条警告会自己把 logcat 冲爆，反而掩盖现场。
-		if host._lut_sync_reentry_count == 1:
+		if lut_state.lut_sync_reentry_count == 1:
 			push_warning("[hex_renderer] _sync_cell_lut_textures re-entered within one "
 				+ "frame; rebind dropped by the re-entrancy guard. A material setter "
 				+ "is calling back into the renderer — that is the shape of the "
 				+ "VkThread stack-overflow crash; report this line if it appears.")
 		return
-	host._lut_sync_frame = frame
+	lut_state.lut_sync_frame = frame
 	# 收集 → 应用两段式：收集阶段只读，应用阶段才碰材质。这样即使某个 setter
 	# 同步回调进来，它看到的也是"本帧已开始同步"的状态，而不是半更新的材质。
 	var pending: Array[String] = []
 	for lut_name in ["enum_lut", "dyn_lut", "bounce_lut"]:
 		var pending_tex: Texture2D = host._world.get(lut_name + "_tex")
-		if pending_tex == null or host._lut_bound.get(lut_name) == pending_tex:
+		if pending_tex == null or host._shader_state.lut_bound.get(lut_name) == pending_tex:
 			continue
 		pending.append(lut_name)
 	for lut_name in pending:
@@ -165,12 +173,12 @@ static func _apply_cell_lut_rebind(host, lut_name: String, world_tex: Texture2D)
 
 	if world_tex == null or host._shader_mat == null:
 		return
-	host._lut_bound[lut_name] = world_tex
+	host._shader_state.lut_bound[lut_name] = world_tex
 	print("[hex_renderer] %s rebind (material held a stale LUT texture object)" % lut_name)
 	host._push_world_uniform(lut_name, world_tex)
-	if "_forest_canopy_layer" in host and host._forest_canopy_layer != null \
-			and is_instance_valid(host._forest_canopy_layer):
-		host._forest_canopy_layer.sync_shared_textures_from_terrain_material(host._shader_mat)
+	var forest_canopy = host.get_forest_canopy_layer() if host.has_method("get_forest_canopy_layer") else null
+	if forest_canopy != null and is_instance_valid(forest_canopy):
+		forest_canopy.sync_shared_textures_from_terrain_material(host._shader_mat)
 	# [web-water-pass] 水面 pass 采的是同一张 enum/dyn LUT（同一对象漂移），
 	# bounce_lut 它不用。漏了这条，日刷之后水面会停在旧快照上。
 	if host._water_mat != null and lut_name != "bounce_lut":
@@ -355,9 +363,9 @@ static func _apply_uniforms(host) -> void:
 	# Cell-index 间接寻址是唯一动态视觉路径。
 	var _indirect_ready: bool = host._world.enum_atlas_tex != null and host._world.enum_lut_tex != null
 	sm.set_shader_parameter("enum_lut", host._world.enum_lut_tex)
-	host._lut_bound["enum_lut"] = host._world.enum_lut_tex
+	host._shader_state.lut_bound["enum_lut"] = host._world.enum_lut_tex
 	sm.set_shader_parameter("dyn_lut", host._world.dyn_lut_tex)
-	host._lut_bound["dyn_lut"] = host._world.dyn_lut_tex
+	host._shader_state.lut_bound["dyn_lut"] = host._world.dyn_lut_tex
 	# [cell-field 2026-11-18] per-cell 属性表（方案 §3.4 / 契约 §3、§4.1）：**四层** RGBA8，
 	# 其中 layer0/1/2 是 offset 空间；PK_CELL_FIELD 变体里一个 sampler 替换
 	# map_index_atlas + enum_lut + dyn_lut 三个（净省 2 槽）。只在真的就绪时写 sampler 与
@@ -381,10 +389,11 @@ static func _apply_uniforms(host) -> void:
 	_push_cell_lut_dims(host, sm, host._world.lut_dims)
 	# [terrain-gi 档 2] 弹射代表色 LUT：与 enum/dyn/eco 同一 lut_dims 网格、同一日刷节奏。
 	sm.set_shader_parameter("bounce_lut", host._world.bounce_lut_tex)
-	host._lut_bound["bounce_lut"] = host._world.bounce_lut_tex
+	host._shader_state.lut_bound["bounce_lut"] = host._world.bounce_lut_tex
 	# Web 一次性取证：地表发白时到底哪张 LUT/地形纹理是空的（采样到默认白纹理就会发白）。
-	if not host._web_lut_probe_done and OS.has_feature("web"):
-		host._web_lut_probe_done = true
+	var lut_state: LutSyncState = host._lut_sync_state
+	if not lut_state.web_lut_probe_done and OS.has_feature("web"):
+		lut_state.web_lut_probe_done = true
 		var _head = ""
 		if sm.shader != null:
 			_head = sm.shader.code.substr(0, 90).replace("\n", " | ")
@@ -470,7 +479,7 @@ static func _apply_uniforms(host) -> void:
 		host.extreme_weather_ground_effect_enabled
 	)
 	# Pass 2：云染色开关与洋流调试开关同步到新建材质
-	sm.set_shader_parameter("ocean_current_debug", host._ocean_current_debug)
+	sm.set_shader_parameter("ocean_current_debug", host._shader_state.ocean_current_debug)
 	host._push_water_params_to(sm)
 
 	# 挂上 enum_atlas 当海陆判断、noise_tex 给 weather overlay shader 复用

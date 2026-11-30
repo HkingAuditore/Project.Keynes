@@ -32,23 +32,23 @@ static func _after_decoration_manifest(host) -> void:
 
 static func set_force_platform_limited_render(host, value: int) -> void:
 
-	host._force_platform_limited_render = clampi(value, -1, 1)
+	host._detail_scatter_state.force_platform_limited_render = clampi(value, -1, 1)
 
 
 # web 与 mobile 共用同一套"受限平台"降档（层数减半 + 每层密度降到 mobile 档）。
 
 static func _platform_limited_vegetation_render(host) -> bool:
 
-	if host._force_platform_limited_render >= 0:
-		return host._force_platform_limited_render != 0
+	if host._detail_scatter_state.force_platform_limited_render >= 0:
+		return host._detail_scatter_state.force_platform_limited_render != 0
 	return DCFeatureFlags.is_limited_render_platform()
 
 
 
 static func _web_mobile_layer_keep_ratio(host) -> float:
 
-	if host._web_mobile_layer_keep_ratio_override >= 0.0:
-		return clampf(host._web_mobile_layer_keep_ratio_override, 0.0, 1.0)
+	if host._detail_scatter_state.web_mobile_layer_keep_ratio_override >= 0.0:
+		return clampf(host._detail_scatter_state.web_mobile_layer_keep_ratio_override, 0.0, 1.0)
 	return clampf(host.WEB_MOBILE_DETAIL_LAYER_KEEP_RATIO, 0.0, 1.0)
 
 
@@ -111,7 +111,7 @@ static func _spawn_detail_layers(host) -> void:
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.queue_free()
 	host._forest_canopy_layer = null
-	host._detail_family_dirty_chunks.clear()
+	host._detail_scatter_state.detail_family_dirty_chunks.clear()
 	for layer in host._detail_layers:
 		if is_instance_valid(layer):
 			layer.queue_free()
@@ -123,32 +123,32 @@ static func _spawn_detail_layers(host) -> void:
 	host._detail_refresh_batches.clear()
 	host._detail_refresh_indices = PackedInt32Array()
 	host._reset_detail_refresh_plan()
-	host._scatter_pending_cells = PackedInt32Array()
+	host._detail_scatter_state.scatter_pending_cells = PackedInt32Array()
 	host._scatter_pending_seen.clear()
-	host._scatter_requeue_cells.clear()
-	host._scatter_inflight.clear()
-	host._scatter_cell_family_masks.clear()
-	host._scatter_cell_profile_masks.clear()
-	host._scatter_cell_generations.clear()
+	host._detail_scatter_state.scatter_requeue_cells.clear()
+	host._detail_scatter_state.scatter_inflight.clear()
+	host._detail_scatter_state.scatter_cell_family_masks.clear()
+	host._detail_scatter_state.scatter_cell_profile_masks.clear()
+	host._detail_scatter_state.scatter_cell_generations.clear()
 	host._detail_deferred_chunks.clear()
-	host._detail_deferred_profile_masks.clear()
-	host._detail_offscreen_deferred_cells = 0
-	host._detail_coalesced_cells = 0
-	host._detail_stale_generation_drops = 0
-	host._detail_evicted_superchunks = 0
-	host._detail_next_resident_sweep_msec = 0
+	host._detail_scatter_state.detail_deferred_profile_masks.clear()
+	host._detail_scatter_state.detail_offscreen_deferred_cells = 0
+	host._detail_scatter_state.detail_coalesced_cells = 0
+	host._detail_scatter_state.detail_stale_generation_drops = 0
+	host._detail_scatter_state.detail_evicted_superchunks = 0
+	host._detail_scatter_state.detail_next_resident_sweep_msec = 0
 	host._drain_credit_ms = 0.0
-	host._detail_budget_target_fraction = 1.0
+	host._detail_scatter_state.detail_budget_target_fraction = 1.0
 	host._detail_budget_applied_fraction = -1.0
-	host._detail_budget_apply_fraction = 1.0
+	host._detail_scatter_state.detail_budget_apply_fraction = 1.0
 	host._detail_budget_apply_cursor = 0
 	host._detail_budget_apply_active = false
 	host._detail_budget_apply_count = 0
 	host._detail_budget_apply_skip_count = 0
-	host._detail_budget_apply_ms_total = 0.0
-	host._detail_budget_last_apply_ms = 0.0
-	host._detail_budget_cached_total = 0
-	host._detail_budget_total_dirty = true
+	host._detail_scatter_state.detail_budget_apply_ms_total = 0.0
+	host._detail_scatter_state.detail_budget_last_apply_ms = 0.0
+	host._detail_scatter_state.detail_budget_cached_total = 0
+	host._detail_scatter_state.detail_budget_total_dirty = true
 	host._detail_budget_total_scan_count = 0
 	host._detail_budget_last_scan_ms = 0.0
 	var cfg := ConfigFile.new()
@@ -194,13 +194,13 @@ static func _spawn_detail_layers(host) -> void:
 			layer.set_tod_debug_sun_position(host._tod_debug_sun_position_enabled, host._tod_debug_sun_uv)
 		if layer.has_method("set_tod_debug_sun_height_scale"):
 			layer.set_tod_debug_sun_height_scale(host._tod_debug_sun_height_scale)
-		if host._tod_valid:
+		if host._runtime_state.tod_valid:
 			layer.set_tod(host._tod_sun_color, host._tod_ambient_color, host._tod_night_factor, host._tod_exposure)
 			if layer.has_method("set_tod_sun_dir"):
 				layer.set_tod_sun_dir(host._tod_sun_dir)
 		layer.set_camera_zoom(host._camera_zoom)
 		if host._camera_view_initialized and layer.has_method("set_camera_view"):
-			layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+			layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 		layer.set_lod_debug_view(host.terrain_surface_debug_view == 6)
 		host._detail_layers.append(layer)
 	if not family_hidden and not canopy_proto:

@@ -422,7 +422,7 @@ func _collect_flow_tex_report(host) -> Dictionary:
 	if material != null and material.shader != null:
 		var shader_code: String = material.shader.code
 		shader_report = {
-			"source_path": String(host._renderer.get("_active_shader_source_path")),
+			"source_path": host._renderer.get_active_shader_source_path() if host._renderer.has_method("get_active_shader_source_path") else "",
 			"debug_view": int(host._renderer.terrain_surface_debug_view),
 			"pk_web_texture_budget": shader_code.contains("#define PK_WEB_TEXTURE_BUDGET"),
 			"map_visual_tiled": shader_code.contains("#define MAP_VISUAL_TILED"),

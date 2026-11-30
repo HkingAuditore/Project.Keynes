@@ -20,8 +20,9 @@ func update(host, fog_draw: CanvasItem, screen: Rect2, covers: Callable,
 	for layer in host._detail_layers:
 		_consider_batches(layer, fog_draw, fog_z, screen, covers, whole_screen)
 	_consider_batches(host._detail_family_layer, fog_draw, fog_z, screen, covers, whole_screen)
-	if "_forest_canopy_layer" in host and host._forest_canopy_layer != null:
-		_consider_forest_canopy(host._forest_canopy_layer, fog_draw, fog_z, screen, covers, whole_screen)
+	var forest_canopy = host.get_forest_canopy_layer() if host.has_method("get_forest_canopy_layer") else null
+	if forest_canopy != null:
+		_consider_forest_canopy(forest_canopy, fog_draw, fog_z, screen, covers, whole_screen)
 	_consider_batches(host._resource_visual_layer, fog_draw, fog_z, screen, covers, whole_screen)
 	_consider_batches(host._building_visual_layer, fog_draw, fog_z, screen, covers, whole_screen)
 	var cover: MeshInstance2D

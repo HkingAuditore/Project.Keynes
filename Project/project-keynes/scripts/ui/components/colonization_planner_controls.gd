@@ -12,7 +12,7 @@ static func _ready(owner: ColonizationPlannerPanel) -> void:
 	owner._tabs = owner.get_node_or_null("%CategoryTabs") as CategoryTabs
 	owner._list = owner.get_node_or_null("%QuoteList") as VBoxContainer
 	owner._population_row = owner.get_node_or_null("%PopulationRow") as HBoxContainer
-	owner._population_label = owner.get_node_or_null("%PopulationLabel") as Label
+	owner._state.population_label = owner.get_node_or_null("%PopulationLabel") as Label
 	owner._population = owner.get_node_or_null("%PopulationSpin") as SpinBox
 	owner._feedback = owner.get_node_or_null("%FeedbackLabel") as Label
 	owner._start = owner.get_node_or_null("%StartButton") as Button
@@ -23,19 +23,19 @@ static func _ready(owner: ColonizationPlannerPanel) -> void:
 	owner._source_city = owner.get_node_or_null("%SourceCity") as OptionButton
 	owner._search = owner.get_node("%FamilySearch") as LineEdit
 	owner._sort = owner.get_node("%FamilySort") as OptionButton
-	owner._workflow = owner.get_node("%Workflow") as Label
-	owner._target_button = owner.get_node("%TargetButton") as Button
+	owner._state.workflow = owner.get_node("%Workflow") as Label
+	owner._state.target_button = owner.get_node("%TargetButton") as Button
 	owner._preview_title = owner.get_node("%PreviewTitle") as Label
 	owner._preview_metrics = owner.get_node("%PreviewMetrics") as Label
 	owner._preview_traits = owner.get_node("%PreviewTraits") as Label
 	owner._preview_preferences = owner.get_node("%PreviewPreferences") as Label
 	owner._preview_effects = owner.get_node("%PreviewEffects") as Label
-	owner._preview_route = owner.get_node("%PreviewRoute") as Label
+	owner._state.preview_route = owner.get_node("%PreviewRoute") as Label
 	# Legacy text mirrors remain available to tests and external readers, but the
 	# visual hierarchy uses the dossier cards instead of stacking hidden labels.
-	for mirror in [owner._preview_metrics, owner._preview_traits, owner._preview_preferences, owner._preview_effects, owner._preview_route]:
+	for mirror in [owner._preview_metrics, owner._preview_traits, owner._preview_preferences, owner._preview_effects, owner._state.preview_route]:
 		mirror.visible = false
-	owner._footer_selection = owner.get_node("%FooterSelection") as Label
+	owner._state.footer_selection = owner.get_node("%FooterSelection") as Label
 	owner._hover_timer = owner.get_node("%HoverTimer") as Timer
 	owner._hover_timer.timeout.connect(owner._show_hover_preview)
 	owner._search.text_changed.connect(func(_text: String) -> void: owner._apply_list_filter_sort())
@@ -45,10 +45,10 @@ static func _ready(owner: ColonizationPlannerPanel) -> void:
 	owner._sort.item_selected.connect(func(_index: int) -> void:
 		owner._display_order.clear()
 		owner._apply_list_filter_sort())
-	owner._target_button.pressed.connect(owner.begin_target_selection)
+	owner._state.target_button.pressed.connect(owner.begin_target_selection)
 	var close_button := owner.get_node_or_null("%CloseButton") as Button
 	if owner._title == null or owner._subtitle == null or owner._status == null or owner._tabs == null \
-			or owner._list == null or owner._population_row == null or owner._population_label == null or owner._population == null \
+			or owner._list == null or owner._population_row == null or owner._state.population_label == null or owner._population == null \
 			or owner._feedback == null or owner._start == null or owner._source_city == null or close_button == null:
 		push_error("ColonizationPlannerPanel 必须通过 colonization_planner_panel.tscn 实例化。")
 		return

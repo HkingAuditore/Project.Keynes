@@ -121,7 +121,7 @@ func select_cell(host, cell) -> void:
 		return
 	# A pending army order (移动 / 军事控制) takes the next map click instead of
 	# opening the cell panel; the order itself decides what the click means.
-	if not host._military_order_mode.is_empty() and cell != null \
+	if not host._state.military_order_mode.is_empty() and cell != null \
 			and host.military_arm_order_click(int(cell.index)):
 		return
 	# 选格是"新的地图焦点"：军务档案关闭，右侧回到地块档案。
@@ -235,7 +235,7 @@ func refresh_country_binding(host) -> void:
 			host._economy_facade.family_colonization_settled.connect(
 				colonization_callback)
 	if host._ideology_facade != previous_ideology:
-		host._shown_ideology_generation = 0
+		host._state.shown_ideology_generation = 0
 	if host._ideology_facade != null and host._ideology_facade.has_signal("command_settled"):
 		var ideology_callback = Callable(host, "_on_ideology_command_settled")
 		if not host._ideology_facade.command_settled.is_connected(ideology_callback):

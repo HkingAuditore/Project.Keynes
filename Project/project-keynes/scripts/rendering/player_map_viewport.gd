@@ -21,6 +21,7 @@ var _camera: MapCamera
 var _drawing := false
 var _bloom := MapPostProcess.new()
 var _bloom_quality := 0
+var _render_scale_percent := 100
 @onready var _world_root = $WorldRoot
 
 
@@ -48,6 +49,15 @@ func set_bloom_quality(quality: int, mobile: bool, web: bool) -> void:
 	_bloom_quality = MapPostProcess.quality_for(quality, mobile, web)
 	if _bloom_quality == 0:
 		_bloom.stop()
+
+
+func set_render_scale(percent: int) -> void:
+	var clamped := clampi(percent, 50, 100)
+	if clamped == _render_scale_percent:
+		return
+	_render_scale_percent = clamped
+	if _source != null:
+		_sync_view_geometry(_source.get_visible_rect().size)
 
 
 func bind_map(map: MapData, initial_day: int) -> void:
@@ -81,7 +91,8 @@ func _sync_view_geometry(view_size: Vector2) -> void:
 	if view_size.x <= 0 or view_size.y <= 0:
 		return
 	canvas_transform = _source.canvas_transform
-	var pixels := Vector2i((view_size * _source.get_stretch_transform().get_scale().abs()).round())
+	var scale_ratio := float(_render_scale_percent) / 100.0
+	var pixels := Vector2i((view_size * _source.get_stretch_transform().get_scale().abs() * scale_ratio).round()).max(Vector2i(2, 2))
 	if size != pixels:
 		size = pixels
 	var logical := Vector2i(view_size.round())

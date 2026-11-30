@@ -53,7 +53,7 @@ static func _layout_left_panel(host) -> void:
 		118.0 if picking_map else full_h)
 	var narrow = host.size.x < 560.0
 	body.vertical = narrow
-	host._population_label.visible = false
+	host._state.population_label.visible = false
 	host._population_row.add_theme_constant_override("separation", 4 if narrow else 6)
 	host._apply_narrow_density(compact_viewport or picking_map)
 	if picking_map:
@@ -329,22 +329,22 @@ static func _refresh_expedition_detail(host) -> void:
 		host._preview_metrics.text = "派遣 %s 人" % UITokens.format_compact_number_cn(float(people), 0)
 	host._preview_effects.text = host._preparing_missing_text(host._selected_expedition, state, snap, false)
 	var due = int(snap.get("due_day", view.get("due_day", -1)))
-	host._preview_route.text = "第 %d 日抵达" % due if state != 4 and due >= 0 else ""
+	host._state.preview_route.text = "第 %d 日抵达" % due if state != 4 and due >= 0 else ""
 	host._paint_expedition_card(host._preview_title.text, host._preview_metrics.text,
-		host._preview_effects.text, host._preview_route.text)
-	host._preview_state_pill.text = host._state_text(state)
-	host._route_ready_pill.text = host._state_text(state)
-	host._route_ready_pill.visible = false
+		host._preview_effects.text, host._state.preview_route.text)
+	host._state.preview_state_pill.text = host._state_text(state)
+	host._state.route_ready_pill.text = host._state_text(state)
+	host._state.route_ready_pill.visible = false
 	(host.get_node("%RouteCardTitle") as Label).text = "筹备进展" if state == 4 else "行程状态"
 	var facts: Array = []
 	if snap.has("source_cell"):
 		facts.append({"id": "source", "title": "出发地", "value": host._cell_name(int(snap.source_cell)), "icon": "metric.territory"})
 	if snap.has("target_cell"):
 		facts.append({"id": "target", "title": "目的地", "value": host._cell_name(int(snap.target_cell)), "icon": "system.target"})
-	if not host._preview_route.text.is_empty():
-		facts.append({"id": "due", "title": "预计抵达", "value": host._preview_route.text, "icon": "family.metric.time"})
-	host._route_facts.set_facts(facts)
-	host._route_facts.visible = not facts.is_empty()
+	if not host._state.preview_route.text.is_empty():
+		facts.append({"id": "due", "title": "预计抵达", "value": host._state.preview_route.text, "icon": "family.metric.time"})
+	host._state.route_facts.set_facts(facts)
+	host._state.route_facts.visible = not facts.is_empty()
 	var meters: Array = []
 	if state == 4:
 		var bridge = int(snap.get("kit_bridge_required_units", 0))
@@ -366,9 +366,9 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 		return
 	(host.get_node("%RouteCardTitle") as Label).text = "路线与家风"
 	(host.get_node("%PreviewQuickRead") as Control).visible = true
-	host._route_facts.visible = true
-	host._preview_facts.visible = true
-	host._route_ready_pill.visible = true
+	host._state.route_facts.visible = true
+	host._state.preview_facts.visible = true
+	host._state.route_ready_pill.visible = true
 	host._preview_family = int(quote.get("family_handle", 0))
 	if quote.is_empty():
 		host._preview_title.text = ""
@@ -376,13 +376,13 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 		host._preview_traits.text = ""
 		host._preview_preferences.text = ""
 		host._preview_effects.text = ""
-		host._preview_route.text = ""
+		host._state.preview_route.text = ""
 		var meters = host.get_node_or_null("%PreviewMeters") as Control
 		if meters != null:
 			meters.visible = false
 		host._paint_waiting_guide()
 		return
-	host._preview_hovering = hovering
+	host._state.preview_hovering = hovering
 	host._preview_title.text = String(quote.get("display_name", "家族"))
 	var meters = host.get_node_or_null("%PreviewMeters") as Control
 	if meters != null:
@@ -409,7 +409,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 		host._preview_traits.text = ""
 		host._preview_preferences.text = ""
 		host._preview_effects.text = ""
-		host._preview_route.text = ""
+		host._state.preview_route.text = ""
 		host._paint_waiting_guide()
 		return
 	var branch: Dictionary = preview.get("branch", {})
@@ -484,88 +484,88 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 
 static func _update_preview_route(host, quote: Dictionary) -> void:
 	if host._target_cell < 0:
-		host._preview_route.text = "选定目的地后计算路线和开工物资。"
+		host._state.preview_route.text = "选定目的地后计算路线和开工物资。"
 		host._paint_route_card(quote)
 		return
-	host._preview_route.text = "目的地 · %s
+	host._state.preview_route.text = "目的地 · %s
 预计 %d 日抵达
 %s" % [host._cell_name(host._target_cell),
 		int(quote.get("travel_days", 1)), host._kit_summary_text(quote)]
 	if bool(quote.get("kit_partial", false)):
-		host._preview_route.text += "
+		host._state.preview_route.text += "
 " + ("物资不足，将先在源地筹备。" if bool(quote.get("kit_place_buildings", false)) else "仅携带当前可用的基础物资。")
 	host._paint_route_card(quote)
 
 
 static func _bind_atlas_shell(host) -> void:
 	host._header_icon = host.get_node_or_null("%HeaderIcon") as IconBadge
-	host._route_stepper = host.get_node_or_null("%RouteStepper") as Control
-	host._source_pick_button = host.get_node_or_null("%SourcePickButton") as Button
-	host._family_step_label = host.get_node_or_null("%FamilyStepLabel") as Label
-	host._source_step_icon = host.get_node_or_null("%SourceStepIcon") as IconBadge
-	host._family_step_icon = host.get_node_or_null("%FamilyStepIcon") as IconBadge
-	host._target_step_icon = host.get_node_or_null("%TargetStepIcon") as IconBadge
+	host._state.route_stepper = host.get_node_or_null("%RouteStepper") as Control
+	host._state.source_pick_button = host.get_node_or_null("%SourcePickButton") as Button
+	host._state.family_step_label = host.get_node_or_null("%FamilyStepLabel") as Label
+	host._state.source_step_icon = host.get_node_or_null("%SourceStepIcon") as IconBadge
+	host._state.family_step_icon = host.get_node_or_null("%FamilyStepIcon") as IconBadge
+	host._state.target_step_icon = host.get_node_or_null("%TargetStepIcon") as IconBadge
 	host._city_picker = host.get_node_or_null("%CityPickerPane") as Control
-	host._city_cards_box = host.get_node_or_null("%CityCardsBox") as VBoxContainer
-	host._population_slider = host.get_node_or_null("%PopulationSlider") as HSlider
-	host._max_population_button = host.get_node_or_null("%MaxPopButton") as Button
-	host._guide_card = host.get_node_or_null("%PreviewGuideCard") as Control
-	host._guide_icon = host.get_node_or_null("%GuideIcon") as IconBadge
-	host._guide_title = host.get_node_or_null("%GuideTitle") as Label
-	host._guide_facts = host.get_node_or_null("%GuideFacts") as InspectorFactGrid
-	host._guide_notes = host.get_node_or_null("%GuideNotes") as InspectorNoteList
-	host._identity_card = host.get_node_or_null("%PreviewIdentityCard") as Control
-	if host._identity_card != null:
+	host._state.city_cards_box = host.get_node_or_null("%CityCardsBox") as VBoxContainer
+	host._state.population_slider = host.get_node_or_null("%PopulationSlider") as HSlider
+	host._state.max_population_button = host.get_node_or_null("%MaxPopButton") as Button
+	host._state.guide_card = host.get_node_or_null("%PreviewGuideCard") as Control
+	host._state.guide_icon = host.get_node_or_null("%GuideIcon") as IconBadge
+	host._state.guide_title = host.get_node_or_null("%GuideTitle") as Label
+	host._state.guide_facts = host.get_node_or_null("%GuideFacts") as InspectorFactGrid
+	host._state.guide_notes = host.get_node_or_null("%GuideNotes") as InspectorNoteList
+	host._state.identity_card = host.get_node_or_null("%PreviewIdentityCard") as Control
+	if host._state.identity_card != null:
 		var frame = host.get_theme_stylebox("panel", &"MenuChapterNormal")
 		if frame is StyleBoxTexture:
 			var textured = (frame as StyleBoxTexture).duplicate() as StyleBoxTexture
 			textured.modulate_color = Color(1.0, 0.985, 0.93, 0.98)
-			host._identity_card.add_theme_stylebox_override("panel", textured)
-	host._preview_crest = host.get_node_or_null("%PreviewCrest") as IconBadge
-	host._preview_origin = host.get_node_or_null("%PreviewOriginSub") as Label
-	host._preview_state_pill = host.get_node_or_null("%PreviewStatePill") as Label
-	host._preview_trait_summary = host.get_node_or_null("%PreviewTraitSummary") as RichTextLabel
-	host._preview_effect_summary = host.get_node_or_null("%PreviewEffectSummary") as RichTextLabel
-	host._preview_facts = host.get_node_or_null("%PreviewFactGrid") as InspectorFactGrid
+			host._state.identity_card.add_theme_stylebox_override("panel", textured)
+	host._state.preview_crest = host.get_node_or_null("%PreviewCrest") as IconBadge
+	host._state.preview_origin = host.get_node_or_null("%PreviewOriginSub") as Label
+	host._state.preview_state_pill = host.get_node_or_null("%PreviewStatePill") as Label
+	host._state.preview_trait_summary = host.get_node_or_null("%PreviewTraitSummary") as RichTextLabel
+	host._state.preview_effect_summary = host.get_node_or_null("%PreviewEffectSummary") as RichTextLabel
+	host._state.preview_facts = host.get_node_or_null("%PreviewFactGrid") as InspectorFactGrid
 	host._preview_meters = host.get_node_or_null("%PreviewMeters") as InspectorMeterList
-	host._detail_section = host.get_node_or_null("%PreviewDetailSection") as Control
-	host._route_block = host.get_node_or_null("%RouteBlock") as Control
-	host._route_card_icon = host.get_node_or_null("%RouteCardIcon") as IconBadge
-	host._route_ready_pill = host.get_node_or_null("%RouteReadyPill") as Label
-	host._route_facts = host.get_node_or_null("%RouteFactGrid") as InspectorFactGrid
-	host._kit_badges = host.get_node_or_null("%KitBadges") as BadgeRow
-	host._route_notes = host.get_node_or_null("%RouteNotes") as InspectorNoteList
-	host._traits_block = host.get_node_or_null("%TraitsBlock") as Control
-	host._traits_box = host.get_node_or_null("%TraitsVisualBox") as VBoxContainer
+	host._state.detail_section = host.get_node_or_null("%PreviewDetailSection") as Control
+	host._state.route_block = host.get_node_or_null("%RouteBlock") as Control
+	host._state.route_card_icon = host.get_node_or_null("%RouteCardIcon") as IconBadge
+	host._state.route_ready_pill = host.get_node_or_null("%RouteReadyPill") as Label
+	host._state.route_facts = host.get_node_or_null("%RouteFactGrid") as InspectorFactGrid
+	host._state.kit_badges = host.get_node_or_null("%KitBadges") as BadgeRow
+	host._state.route_notes = host.get_node_or_null("%RouteNotes") as InspectorNoteList
+	host._state.traits_block = host.get_node_or_null("%TraitsBlock") as Control
+	host._state.traits_box = host.get_node_or_null("%TraitsVisualBox") as VBoxContainer
 	host._pref_badges = host.get_node_or_null("%PrefBadges") as BadgeRow
-	host._effects_block = host.get_node_or_null("%EffectsBlock") as Control
-	host._effects_box = host.get_node_or_null("%EffectsVisualBox") as VBoxContainer
+	host._state.effects_block = host.get_node_or_null("%EffectsBlock") as Control
+	host._state.effects_box = host.get_node_or_null("%EffectsVisualBox") as VBoxContainer
 	host._set_shell_icon(host._header_icon, &"family.house", UITokens.DOSSIER_OXBLOOD)
 	host._set_shell_icon(host.get_node_or_null("%SearchIcon") as IconBadge, &"summary.overview", UITokens.DOSSIER_UMBER)
 	host._set_shell_icon(host.get_node_or_null("%SortIcon") as IconBadge, &"trend.flat", UITokens.DOSSIER_UMBER)
-	host._set_shell_icon(host._source_step_icon, &"metric.territory", UITokens.DOSSIER_VERDIGRIS)
-	host._set_shell_icon(host._family_step_icon, &"family.house", UITokens.DOSSIER_BRASS)
-	host._set_shell_icon(host._target_step_icon, &"system.target", UITokens.DOSSIER_BRASS)
+	host._set_shell_icon(host._state.source_step_icon, &"metric.territory", UITokens.DOSSIER_VERDIGRIS)
+	host._set_shell_icon(host._state.family_step_icon, &"family.house", UITokens.DOSSIER_BRASS)
+	host._set_shell_icon(host._state.target_step_icon, &"system.target", UITokens.DOSSIER_BRASS)
 	host._set_shell_icon(host.get_node_or_null("%CityPinIcon") as IconBadge, &"metric.territory", UITokens.DOSSIER_VERDIGRIS)
 	host._set_shell_icon(host.get_node_or_null("%PopIcon") as IconBadge, &"family.metric.population", UITokens.DOSSIER_OXBLOOD)
-	host._set_shell_icon(host._guide_icon, &"metric.territory", UITokens.DOSSIER_OXBLOOD)
+	host._set_shell_icon(host._state.guide_icon, &"metric.territory", UITokens.DOSSIER_OXBLOOD)
 	host._set_shell_icon(host.get_node_or_null("%TraitIcon") as IconBadge, &"family.workspace.preferences", UITokens.DOSSIER_OXBLOOD)
 	host._set_shell_icon(host.get_node_or_null("%EffectIcon") as IconBadge, &"family.workspace.effects", UITokens.DOSSIER_VERDIGRIS)
 	host._set_shell_icon(host.get_node_or_null("%TraitsCardIcon") as IconBadge, &"technology.milestone", UITokens.DOSSIER_OXBLOOD)
 	host._set_shell_icon(host.get_node_or_null("%EffectsCardIcon") as IconBadge, &"ecology.growth", UITokens.DOSSIER_VERDIGRIS)
-	host._set_shell_icon(host._route_card_icon, &"system.target", UITokens.DOSSIER_BRASS)
-	if host._source_pick_button != null and not host._source_pick_button.pressed.is_connected(host._on_source_pick_pressed):
-		host._source_pick_button.pressed.connect(host._on_source_pick_pressed)
-	if host._population_slider != null and not host._population_slider.value_changed.is_connected(host._on_population_slider_changed):
-		host._population_slider.value_changed.connect(host._on_population_slider_changed)
-	if host._max_population_button != null and not host._max_population_button.pressed.is_connected(host._on_max_population_pressed):
-		host._max_population_button.pressed.connect(host._on_max_population_pressed)
-	if host._traits_box != null and host._trait_meters == null:
-		host._trait_meters = host.TraitMeterScene.instantiate() as InspectorMeterList
-		host._traits_box.add_child(host._trait_meters)
-	if host._effects_box != null and host._effect_notes == null:
-		host._effect_notes = host.EffectNoteScene.instantiate() as InspectorNoteList
-		host._effects_box.add_child(host._effect_notes)
+	host._set_shell_icon(host._state.route_card_icon, &"system.target", UITokens.DOSSIER_BRASS)
+	if host._state.source_pick_button != null and not host._state.source_pick_button.pressed.is_connected(host._on_source_pick_pressed):
+		host._state.source_pick_button.pressed.connect(host._on_source_pick_pressed)
+	if host._state.population_slider != null and not host._state.population_slider.value_changed.is_connected(host._on_population_slider_changed):
+		host._state.population_slider.value_changed.connect(host._on_population_slider_changed)
+	if host._state.max_population_button != null and not host._state.max_population_button.pressed.is_connected(host._on_max_population_pressed):
+		host._state.max_population_button.pressed.connect(host._on_max_population_pressed)
+	if host._state.traits_box != null and host._state.trait_meters == null:
+		host._state.trait_meters = host.TraitMeterScene.instantiate() as InspectorMeterList
+		host._state.traits_box.add_child(host._state.trait_meters)
+	if host._state.effects_box != null and host._state.effect_notes == null:
+		host._state.effect_notes = host.EffectNoteScene.instantiate() as InspectorNoteList
+		host._state.effects_box.add_child(host._state.effect_notes)
 	host._paint_waiting_guide()
 
 
@@ -575,39 +575,39 @@ static func _set_shell_icon(host, icon: IconBadge, key: StringName, accent: Colo
 
 
 static func _sync_population_slider(host) -> void:
-	if host._population_slider == null or host._population == null:
+	if host._state.population_slider == null or host._population == null:
 		return
-	host._population_slider.min_value = host._population.min_value
-	host._population_slider.max_value = maxf(host._population.min_value, host._population.max_value)
-	host._population_slider.set_value_no_signal(host._population.value)
+	host._state.population_slider.min_value = host._population.min_value
+	host._state.population_slider.max_value = maxf(host._population.min_value, host._population.max_value)
+	host._state.population_slider.set_value_no_signal(host._population.value)
 
 
 static func _refresh_route_stepper(host, source_name: String, family_name: String) -> void:
-	if host._source_pick_button == null:
+	if host._state.source_pick_button == null:
 		return
 	var stage = host.map_stage()
-	host._source_pick_button.disabled = host._source_first
+	host._state.source_pick_button.disabled = host._source_first
 	if host._source_first or host._source_filter >= 0:
-		host._source_pick_button.text = source_name
+		host._state.source_pick_button.text = source_name
 	elif host._source_picking:
-		host._source_pick_button.text = "正在选出发城"
+		host._state.source_pick_button.text = "正在选出发城"
 	else:
-		host._source_pick_button.text = "从左侧选择出发地" if host._directory_mode else "点地图选出发城"
-	host._source_pick_button.tooltip_text = "出发城已锁定" if host._source_first \
+		host._state.source_pick_button.text = "从左侧选择出发地" if host._directory_mode else "点地图选出发城"
+	host._state.source_pick_button.tooltip_text = "出发城已锁定" if host._source_first \
 		else "也可直接点地图上的青绿环"
-	if host._family_step_label != null:
+	if host._state.family_step_label != null:
 		var waiting_family = host._selected_quote.is_empty()
-		host._family_step_label.text = "待选世家" if waiting_family else family_name
-		host._family_step_label.add_theme_color_override("font_color",
+		host._state.family_step_label.text = "待选世家" if waiting_family else family_name
+		host._state.family_step_label.add_theme_color_override("font_color",
 			UITokens.ARCHIVE_INK_MUTED if waiting_family else UITokens.DOSSIER_OXBLOOD)
 	# 高亮当前这一步：地图点击就落在这里，玩家一眼能看出“现在点地图会发生什么”。
-	host._tint_step(host._source_pick_button, stage == &"source", host._source_filter >= 0)
-	host._tint_step(host._target_button, stage == &"target", host._target_cell >= 0)
-	host._set_shell_icon(host._source_step_icon, &"metric.territory",
+	host._tint_step(host._state.source_pick_button, stage == &"source", host._source_filter >= 0)
+	host._tint_step(host._state.target_button, stage == &"target", host._target_cell >= 0)
+	host._set_shell_icon(host._state.source_step_icon, &"metric.territory",
 		UITokens.DOSSIER_BRASS if host._source_filter >= 0 else UITokens.DOSSIER_VERDIGRIS)
-	host._set_shell_icon(host._family_step_icon, &"family.house",
+	host._set_shell_icon(host._state.family_step_icon, &"family.house",
 		UITokens.DOSSIER_OXBLOOD if not host._selected_quote.is_empty() else UITokens.ARCHIVE_INK_MUTED)
-	host._set_shell_icon(host._target_step_icon, &"system.target",
+	host._set_shell_icon(host._state.target_step_icon, &"system.target",
 		UITokens.DOSSIER_BRASS if host._target_cell >= 0 else UITokens.ARCHIVE_INK_MUTED)
 
 
@@ -622,7 +622,7 @@ static func _tint_step(host, button: Button, active: bool, chosen: bool) -> void
 
 
 static func _refresh_city_cards(host) -> void:
-	if host._city_cards_box == null or host._source_city == null:
+	if host._state.city_cards_box == null or host._source_city == null:
 		return
 	var show_picker = host._current_tab == "quotes" and not host._source_first and not host._directory_mode \
 		and host._source_city.item_count > 1 and (host._source_filter < 0 or host._source_picking)
@@ -634,12 +634,12 @@ static func _refresh_city_cards(host) -> void:
 	if prompt != null:
 		prompt.text = "正在地图上点选出发城，也可点击卡片" if host._source_picking \
 			else "选择地图上的青绿环或下方城市卡片"
-	if host._city_cards_identity != host._source_cities_identity:
-		host._city_cards_identity = host._source_cities_identity
-		for child in host._city_cards_box.get_children():
-			host._city_cards_box.remove_child(child)
+	if host._state.city_cards_identity != host._source_cities_identity:
+		host._state.city_cards_identity = host._source_cities_identity
+		for child in host._state.city_cards_box.get_children():
+			host._state.city_cards_box.remove_child(child)
 			child.queue_free()
-		host._city_card_buttons.clear()
+		host._state.city_card_buttons.clear()
 		for index in range(1, host._source_city.item_count):
 			var card = host.FamilyRowScene.instantiate() as Button
 			var city_name = host._source_city.get_item_text(index)
@@ -657,9 +657,9 @@ static func _refresh_city_cards(host) -> void:
 			})
 			card.set_meta("source_index", index)
 			card.pressed.connect(host._on_city_card_pressed.bind(card))
-			host._city_cards_box.add_child(card)
-			host._city_card_buttons.append(card)
-	for card in host._city_card_buttons:
+			host._state.city_cards_box.add_child(card)
+			host._state.city_card_buttons.append(card)
+	for card in host._state.city_card_buttons:
 		if not is_instance_valid(card):
 			continue
 		var index = int(card.get_meta("source_index", -1))
@@ -668,20 +668,20 @@ static func _refresh_city_cards(host) -> void:
 
 static func _show_preview_cards(host, guide: bool, identity: bool, route: bool,
 		traits: bool, effects: bool) -> void:
-	if host._guide_card != null:
-		host._guide_card.visible = guide
-	if host._identity_card != null:
-		host._identity_card.visible = identity
-	if host._detail_section != null:
-		host._detail_section.visible = route or traits or effects
-	if host._route_block != null:
-		host._route_block.visible = route
-	if host._traits_block != null:
-		host._traits_block.visible = traits
-	if host._effects_block != null:
-		host._effects_block.visible = effects
-	if host._route_block != null:
-		var body = host._route_block.get_parent()
+	if host._state.guide_card != null:
+		host._state.guide_card.visible = guide
+	if host._state.identity_card != null:
+		host._state.identity_card.visible = identity
+	if host._state.detail_section != null:
+		host._state.detail_section.visible = route or traits or effects
+	if host._state.route_block != null:
+		host._state.route_block.visible = route
+	if host._state.traits_block != null:
+		host._state.traits_block.visible = traits
+	if host._state.effects_block != null:
+		host._state.effects_block.visible = effects
+	if host._state.route_block != null:
+		var body = host._state.route_block.get_parent()
 		(body.get_node("RouteHead") as Control).visible = route
 		(body.get_node("TraitsHead") as Control).visible = traits
 		(body.get_node("EffectsHead") as Control).visible = effects

@@ -16,9 +16,9 @@ static func _write_instances(layer: MilitaryArmyTokenLayer) -> void:
 		layer._set_formation_parameter("layer_alpha", 1.0)
 	for row in layer._row.size():
 		layer._row[row] = -1
-		layer._formed_start[row] = -1
+		layer._state.formed_start[row] = -1
 		layer._formed_count[row] = 0
-	layer._formation_write_count = 0
+	layer._state.formation_write_count = 0
 	var paper_emitted := 0
 	var formation_emitted := 0
 	var formation_armies := 0
@@ -111,7 +111,7 @@ static func _write_paper_individual(layer: MilitaryArmyTokenLayer, mm: MultiMesh
 		Vector2(layer._ax[row], layer._ay[row]))
 	mm.set_instance_transform_2d(instance_index, tx)
 	mm.set_instance_custom_data(instance_index, Color(float(layer._slot[row]),
-		float(layer._klass[row]), float(layer._heads[row]), float(layer._flags[row])))
+		float(layer._state.klass[row]), float(layer._heads[row]), float(layer._flags[row])))
 	layer._row[row] = instance_index
 
 
@@ -119,10 +119,10 @@ static func _write_aggregated(layer: MilitaryArmyTokenLayer, mm: MultiMesh, size
 	# 按格聚合：格子签名不变就复用上一轮的聚合结果，避免每帧 O(n) 重算。
 	if layer._army_count == 0:
 		layer._agg_cell.clear()
-		layer._agg_slot.clear()
-		layer._agg_klass.clear()
-		layer._agg_heads.clear()
-		layer._agg_flags.clear()
+		layer._state.agg_slot.clear()
+		layer._state.agg_klass.clear()
+		layer._state.agg_heads.clear()
+		layer._state.agg_flags.clear()
 		layer._agg_count = 0
 		layer._agg_sig = -1
 		return 0
@@ -132,7 +132,7 @@ static func _write_aggregated(layer: MilitaryArmyTokenLayer, mm: MultiMesh, size
 			sig = layer._mix_aggregate_signature(sig, int(layer._handle[i]))
 			sig = layer._mix_aggregate_signature(sig, int(layer._slot[i]))
 			sig = layer._mix_aggregate_signature(sig, int(layer._cell[i]))
-			sig = layer._mix_aggregate_signature(sig, int(layer._klass[i]))
+			sig = layer._mix_aggregate_signature(sig, int(layer._state.klass[i]))
 			sig = layer._mix_aggregate_signature(sig, int(layer._heads[i]))
 			sig = layer._mix_aggregate_signature(sig, int(layer._flags[i]))
 	if sig != layer._agg_sig:
@@ -148,8 +148,8 @@ static func _write_aggregated(layer: MilitaryArmyTokenLayer, mm: MultiMesh, size
 		var scale := size * (1.10 if layer._agg_cell[i] == layer._selected_cell else 1.0)
 		var tx := Transform2D(0.0, Vector2(scale, scale), 0.0, pos)
 		mm.set_instance_transform_2d(emitted, tx)
-		mm.set_instance_custom_data(emitted, Color(float(layer._agg_slot[i]),
-			float(layer._agg_klass[i]), float(layer._agg_heads[i]), float(layer._agg_flags[i])))
+		mm.set_instance_custom_data(emitted, Color(float(layer._state.agg_slot[i]),
+			float(layer._state.agg_klass[i]), float(layer._state.agg_heads[i]), float(layer._state.agg_flags[i])))
 		emitted += 1
 	return emitted
 
@@ -181,9 +181,9 @@ static func _write_representative(layer: MilitaryArmyTokenLayer, row: int, pos: 
 	layer._store_formation_member(row, 0, prototype_row, 0.0, 0.0, scale)
 	layer._set_formation_instance(instance_index, row, 0, prototype_row, pos,
 		0.0, 0.0, scale)
-	layer._formed_start[row] = instance_index
+	layer._state.formed_start[row] = instance_index
 	layer._formed_count[row] = 1
-	layer._formation_write_count = instance_index + 1
+	layer._state.formation_write_count = instance_index + 1
 	return 1
 
 
@@ -203,20 +203,20 @@ static func _write_formation_members(layer: MilitaryArmyTokenLayer, row: int, po
 			offset.x, offset.y, scale)
 		layer._set_formation_instance(start + member, row, member,
 			int(prototypes[member]), pos, offset.x, offset.y, scale)
-	layer._formed_start[row] = start
+	layer._state.formed_start[row] = start
 	layer._formed_count[row] = prototypes.size()
-	layer._formation_write_count = start + prototypes.size()
+	layer._state.formation_write_count = start + prototypes.size()
 	return prototypes.size()
 
 
 static func _next_formation_instance(layer: MilitaryArmyTokenLayer) -> int:
-	return layer._formation_write_count
+	return layer._state.formation_write_count
 
 
 static func _store_formation_member(layer: MilitaryArmyTokenLayer, row: int, member: int, prototype_row: int,
 		dx: float, dy: float, scale: float) -> void:
 	var index := row * 5 + member
-	layer._formed_proto[index] = prototype_row
+	layer._state.formed_proto[index] = prototype_row
 	layer._formed_dx[index] = dx
 	layer._formed_dy[index] = dy
 	layer._formed_scale[index] = scale
@@ -269,7 +269,7 @@ static func _is_moving(layer: MilitaryArmyTokenLayer, row: int) -> bool:
 
 
 static func _heading_radians(layer: MilitaryArmyTokenLayer, row: int) -> float:
-	var q16 := int(layer._heading[row]) & 0xFFFF if row < layer._heading.size() else 0
+	var q16 := int(layer._state.heading[row]) & 0xFFFF if row < layer._state.heading.size() else 0
 	return TAU * float(q16) / 65536.0
 
 
@@ -331,13 +331,13 @@ static func _member_prototypes_for_row(layer: MilitaryArmyTokenLayer, feed, row:
 static func _update_row_formation_custom(layer: MilitaryArmyTokenLayer, row: int) -> void:
 	if layer._formation_batch == null or row < 0 or row >= layer._army_count:
 		return
-	var start := layer._formed_start[row]
+	var start := layer._state.formed_start[row]
 	var count := int(layer._formed_count[row])
 	if start < 0 or count <= 0:
 		return
 	var mm := layer._formation_batch.multimesh
 	for member in count:
-		var prototype_row := int(layer._formed_proto[row * 5 + member])
+		var prototype_row := int(layer._state.formed_proto[row * 5 + member])
 		mm.set_instance_custom_data(start + member,
 			layer._formation_custom(row, member, prototype_row))
 
@@ -353,7 +353,7 @@ static func _update_row_instance_transforms(layer: MilitaryArmyTokenLayer, row: 
 	var count := int(layer._formed_count[row])
 	if count <= 0 or layer._formation_batch == null:
 		return
-	var start := layer._formed_start[row]
+	var start := layer._state.formed_start[row]
 	var angle := layer._heading_radians(row)
 	for member in count:
 		var index := row * 5 + member
@@ -375,10 +375,10 @@ static func _build_aggregate(layer: MilitaryArmyTokenLayer) -> void:
 		else:
 			(by_cell[cell] as Array).append(i)
 	layer._agg_cell.clear()
-	layer._agg_slot.clear()
-	layer._agg_klass.clear()
-	layer._agg_heads.clear()
-	layer._agg_flags.clear()
+	layer._state.agg_slot.clear()
+	layer._state.agg_klass.clear()
+	layer._state.agg_heads.clear()
+	layer._state.agg_flags.clear()
 	for cell in by_cell:
 		var rows: Array = by_cell[cell]
 		var best := int(rows[0])
@@ -392,8 +392,8 @@ static func _build_aggregate(layer: MilitaryArmyTokenLayer) -> void:
 				best = row
 				slot = layer._slot[best]
 		layer._agg_cell.append(int(cell))
-		layer._agg_slot.append(slot)
-		layer._agg_klass.append(layer._klass[best])
-		layer._agg_heads.append(heads)
-		layer._agg_flags.append(flags)
+		layer._state.agg_slot.append(slot)
+		layer._state.agg_klass.append(layer._state.klass[best])
+		layer._state.agg_heads.append(heads)
+		layer._state.agg_flags.append(flags)
 	layer._agg_count = layer._agg_cell.size()

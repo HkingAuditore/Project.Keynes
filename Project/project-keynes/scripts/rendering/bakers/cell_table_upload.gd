@@ -87,46 +87,101 @@ static func _publish_cell_table(baker: MapBaker, map: MapData, world: WorldData,
 	var previous_class: PackedInt32Array = cache.get("class", PackedInt32Array())
 	var previous_aux: PackedInt32Array = cache.get("aux", PackedInt32Array())
 	var previous_state: PackedByteArray = cache.get("state", PackedByteArray())
+	var sea_norm := maxf(world.sea_level, 1e-4)
+	var depth_bytes: PackedByteArray = cache.get("water_depth_bytes", PackedByteArray())
+	var depth_valid: bool = not need_all and depth_bytes.size() == n_cells \
+			and cache.get("layout") == layout and is_equal_approx(float(cache.get("sea_norm", -1.0)), sea_norm)
 	var classes := previous_class
 	var aux := previous_aux
 	var state := previous_state
 	var images: Array[Image] = [null, null, null, null]
 	var required_images := [false, false, false, false]
-	if need_all or static_changed:
-		var packed := _cell_table_static_words(map, world, enum_bytes,
-			previous_class.duplicate(), previous_aux.duplicate(), class_indices, need_all or full_classes)
-		classes = packed[0]
-		aux = packed[1]
-		if need_all or classes != previous_class:
-			required_images[CellTableCodecScript.LAYER_CLASS] = true
-			images[CellTableCodecScript.LAYER_CLASS] = _cell_table_image(
-				_cell_words_to_offset(classes, layout).to_byte_array(), map_w, map_h)
-			if index_space_ok:
-				required_images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = true
-				var by_index := _cell_index_table_bytes(
-					classes.to_byte_array(), n_cells, map_w, map_h)
-				images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = _cell_table_image(
-					by_index, map_w, map_h)
-			elif need_all:
-				required_images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = true
-				images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = _cell_table_image(
-					CellTableCodecScript.index_space_fill_bytes(map_w, map_h), map_w, map_h)
-		# The cache holds the last submitted bytes. Rebuilding a class does
-		# not require uploading the fog/depth image again if those bytes match.
-		if need_all or aux != previous_aux:
-			required_images[CellTableCodecScript.LAYER_AUX] = true
-			images[CellTableCodecScript.LAYER_AUX] = _cell_table_image(
-				_cell_words_to_offset(aux, layout).to_byte_array(), map_w, map_h)
-	if need_all or state_changed:
-		# A row-major map already has the same order as the source LUT.
-		if layout.identity:
-			state = dyn_bytes if dyn_bytes.size() == map_w * map_h * bytes_per_cell \
-				else dyn_bytes.slice(0, map_w * map_h * bytes_per_cell)
-		else:
-			state = _cell_words_to_offset(dyn_bytes.to_int32_array(), layout).to_byte_array()
-		if need_all or state != previous_state:
-			required_images[CellTableCodecScript.LAYER_STATE] = true
-			images[CellTableCodecScript.LAYER_STATE] = _cell_table_image(state, map_w, map_h)
+	var used_native := false
+	if baker._world_ext != null and baker._world_ext.has_method("pack_cell_table_layers") \
+			and map.landform_arr.size() == n_cells:
+		if not depth_valid:
+			depth_bytes = _build_water_depth_bytes(map, sea_norm)
+		var vision_ready := map.fog_solved and map.visible_arr.size() == n_cells
+		var native_out: Dictionary = baker._world_ext.pack_cell_table_layers({
+			"n_cells": n_cells,
+			"map_w": map_w,
+			"map_h": map_h,
+			"enums": enum_bytes,
+			"dyn_bytes": dyn_bytes,
+			"landforms": map.landform_arr,
+			"water_depth_bytes": depth_bytes,
+			"visible": map.visible_arr if vision_ready else PackedByteArray(),
+			"vision_ready": vision_ready,
+			"o2i": layout.offsets,
+			"identity": layout.identity,
+			"index_space_ok": index_space_ok,
+			"fill_byte": CellTableCodecScript.FILL_BYTE,
+			"need_all": need_all,
+			"static_changed": static_changed,
+			"state_changed": state_changed,
+			"full_classes": full_classes,
+			"class_indices": class_indices,
+			"previous_class": previous_class,
+			"previous_aux": previous_aux,
+			"previous_state": previous_state,
+		})
+		if not bool(native_out.get("fallback", true)):
+			used_native = true
+			classes = native_out.get("classes", previous_class)
+			aux = native_out.get("aux", previous_aux)
+			state = native_out.get("state", previous_state)
+			if bool(native_out.get("class_changed", false)):
+				required_images[CellTableCodecScript.LAYER_CLASS] = true
+				images[CellTableCodecScript.LAYER_CLASS] = _cell_table_image(
+					native_out.get("class_bytes", PackedByteArray()), map_w, map_h)
+				if index_space_ok or need_all:
+					required_images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = true
+					images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = _cell_table_image(
+						native_out.get("class_by_index_bytes", PackedByteArray()), map_w, map_h)
+			if bool(native_out.get("aux_changed", false)):
+				required_images[CellTableCodecScript.LAYER_AUX] = true
+				images[CellTableCodecScript.LAYER_AUX] = _cell_table_image(
+					native_out.get("aux_bytes", PackedByteArray()), map_w, map_h)
+			if bool(native_out.get("state_changed", false)):
+				required_images[CellTableCodecScript.LAYER_STATE] = true
+				images[CellTableCodecScript.LAYER_STATE] = _cell_table_image(
+					native_out.get("state_bytes", PackedByteArray()), map_w, map_h)
+	if not used_native:
+		if need_all or static_changed:
+			var packed := _cell_table_static_words(map, world, enum_bytes,
+				previous_class.duplicate(), previous_aux.duplicate(), class_indices, need_all or full_classes)
+			classes = packed[0]
+			aux = packed[1]
+			if need_all or classes != previous_class:
+				required_images[CellTableCodecScript.LAYER_CLASS] = true
+				images[CellTableCodecScript.LAYER_CLASS] = _cell_table_image(
+					_cell_words_to_offset(classes, layout).to_byte_array(), map_w, map_h)
+				if index_space_ok:
+					required_images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = true
+					var by_index := _cell_index_table_bytes(
+						classes.to_byte_array(), n_cells, map_w, map_h)
+					images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = _cell_table_image(
+						by_index, map_w, map_h)
+				elif need_all:
+					required_images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = true
+					images[CellTableCodecScript.LAYER_CLASS_BY_INDEX] = _cell_table_image(
+						CellTableCodecScript.index_space_fill_bytes(map_w, map_h), map_w, map_h)
+			# The cache holds the last submitted bytes. Rebuilding a class does
+			# not require uploading the fog/depth image again if those bytes match.
+			if need_all or aux != previous_aux:
+				required_images[CellTableCodecScript.LAYER_AUX] = true
+				images[CellTableCodecScript.LAYER_AUX] = _cell_table_image(
+					_cell_words_to_offset(aux, layout).to_byte_array(), map_w, map_h)
+		if need_all or state_changed:
+			# A row-major map already has the same order as the source LUT.
+			if layout.identity:
+				state = dyn_bytes if dyn_bytes.size() == map_w * map_h * bytes_per_cell \
+					else dyn_bytes.slice(0, map_w * map_h * bytes_per_cell)
+			else:
+				state = _cell_words_to_offset(dyn_bytes.to_int32_array(), layout).to_byte_array()
+			if need_all or state != previous_state:
+				required_images[CellTableCodecScript.LAYER_STATE] = true
+				images[CellTableCodecScript.LAYER_STATE] = _cell_table_image(state, map_w, map_h)
 	if need_all:
 		required_images.fill(true)
 	if not cell_table_images_valid(images, required_images):
@@ -174,13 +229,28 @@ static func _publish_cell_table(baker: MapBaker, map: MapData, world: WorldData,
 	baker._cell_table_source_cache = {"texture": tex, "layout": layout,
 		"class": classes if uploaded["class"] else previous_class,
 		"aux": aux if uploaded["aux"] else previous_aux,
-		"state": state if uploaded["state"] else previous_state}
+		"state": state if uploaded["state"] else previous_state,
+		"water_depth_bytes": depth_bytes,
+		"sea_norm": sea_norm}
 	report.cell_table_published = not updated_layers.is_empty()
 	report.cell_table_reason = "ok" if report.cell_table_published else "unchanged"
 	report.cell_table_layers = ",".join(updated_layers)
 	report.cell_table_layers_published = int(world.cell_table_layers)
 	report.cell_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 	return report
+
+
+static func _build_water_depth_bytes(map: MapData, sea_norm: float) -> PackedByteArray:
+	var count := map.cell_count()
+	var out := PackedByteArray()
+	out.resize(count)
+	for index in range(count):
+		var cell := map.cell_at(index)
+		if cell == null or cell.water_depth <= 1e-4:
+			continue
+		var norm := PK_LAKE_DEPTH_NORM if cell.terrain == TerrainType.TERRAIN.LAKE else sea_norm
+		out[index] = CellTableCodecScript.q01_byte(maxf(cell.water_depth - cell.elevation, 0.0) / norm)
+	return out
 
 
 ## A non-full index-space table has a zero-filled tail, but its source must still
@@ -193,11 +263,12 @@ static func _cell_index_table_bytes(source: PackedByteArray, n_cells: int,
 	if n_cells <= 0 or map_w <= 0 or map_h <= 0 or n_cells > map_w * map_h \
 			or source.size() != want_source:
 		return PackedByteArray()
-	var output := PackedByteArray()
+	if want_source == want_table:
+		return source.duplicate()
+	var output := source.duplicate()
 	output.resize(want_table)
-	output.fill(CellTableCodecScript.FILL_BYTE)
-	for i in source.size():
-		output[i] = source[i]
+	for i in range(want_source, want_table):
+		output[i] = CellTableCodecScript.FILL_BYTE
 	return output
 
 
@@ -326,8 +397,8 @@ static func _build_offset_to_index(map: MapData, map_w: int, map_h: int) -> Pack
 
 static func weather_table_commit_plan(weather_src: PackedByteArray, wind_src: PackedByteArray,
 		o2i: PackedInt32Array, map_w: int, map_h: int, n_cells: int,
-		cur_before: int, identity: bool = false) -> Dictionary:
-	return WeatherTablePlan.weather_table_commit_plan(weather_src, wind_src, o2i, map_w, map_h, n_cells, cur_before, identity)
+		cur_before: int, identity: bool = false, world_ext = null) -> Dictionary:
+	return WeatherTablePlan.weather_table_commit_plan(weather_src, wind_src, o2i, map_w, map_h, n_cells, cur_before, identity, world_ext)
 
 
 ## weather_table 发布器。入口挂在 `_publish_weather_lut_bytes` —— 即**现有天气提交点**，
@@ -368,7 +439,7 @@ static func _publish_weather_table(baker: MapBaker, map: MapData, world: WorldDa
 	var layout := _cell_offset_layout(baker, map, map_w, map_h)
 	var plan: Dictionary = weather_table_commit_plan(
 		weather_bytes, wind_bytes, layout.offsets, map_w, map_h, n_cells,
-		-1 if reset_previous else world.weather_table_cur, layout.identity)
+		-1 if reset_previous else world.weather_table_cur, layout.identity, baker._world_ext)
 	if not bool(plan.get("ok", false)):
 		world.weather_table_valid = false
 		world.weather_table_cur = -1
@@ -409,7 +480,7 @@ static func _publish_weather_table(baker: MapBaker, map: MapData, world: WorldDa
 		if not bool(plan.get("rebuild", false)):
 			# 增量计划但形状不对 ⇒ 提级成重建（首次 / 换图 / 上次失败 / 无 update_layer）。
 			plan = weather_table_commit_plan(weather_bytes, wind_bytes, layout.offsets,
-				map_w, map_h, n_cells, -1, layout.identity)
+				map_w, map_h, n_cells, -1, layout.identity, baker._world_ext)
 			if not bool(plan.get("ok", false)):
 				world.weather_table_valid = false
 				world.weather_table_cur = -1

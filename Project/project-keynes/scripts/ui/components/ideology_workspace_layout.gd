@@ -6,9 +6,9 @@ extends RefCounted
 
 
 static func _build_promotion_overlay(host) -> void:
-	if host._promotion_layer != null or host._promotion_dialog == null:
+	if host._promotion_layer != null or host._state.promotion_dialog == null:
 		return
-	host._promotion_dialog.visible = false
+	host._state.promotion_dialog.visible = false
 	host._promotion_layer = Control.new()
 	host._promotion_layer.name = "PromotionOverlay"
 	host._promotion_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -26,70 +26,70 @@ static func _build_promotion_overlay(host) -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host._promotion_layer.add_child(center)
-	host._promotion_sheet = PanelContainer.new()
-	host._promotion_sheet.name = "PromotionSheet"
-	host._promotion_sheet.custom_minimum_size = Vector2(460, 238)
-	host._promotion_sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	host._promotion_sheet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	host._promotion_sheet.add_theme_stylebox_override("panel", host.ArtScript.paper_style(24.0,
+	host._state.promotion_sheet = PanelContainer.new()
+	host._state.promotion_sheet.name = "PromotionSheet"
+	host._state.promotion_sheet.custom_minimum_size = Vector2(460, 238)
+	host._state.promotion_sheet.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	host._state.promotion_sheet.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	host._state.promotion_sheet.add_theme_stylebox_override("panel", host.ArtScript.paper_style(24.0,
 		Color(0.985, 0.95, 0.84, 0.99)))
-	host.ArtScript.attach_panel_shadow(host._promotion_sheet, 0.30, 4.0)
-	center.add_child(host._promotion_sheet)
+	host.ArtScript.attach_panel_shadow(host._state.promotion_sheet, 0.30, 4.0)
+	center.add_child(host._state.promotion_sheet)
 	var margin = MarginContainer.new()
 	for side in ["left", "right"]:
 		margin.add_theme_constant_override("margin_%s" % side, 28)
 	for side in ["top", "bottom"]:
 		margin.add_theme_constant_override("margin_%s" % side, 22)
-	host._promotion_sheet.add_child(margin)
+	host._state.promotion_sheet.add_child(margin)
 	var column = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	margin.add_child(column)
-	host._promotion_title = host.ArtScript.label("晋升民族精神", 25, host.ArtScript.INK,
+	host._state.promotion_title = host.ArtScript.label("晋升民族精神", 25, host.ArtScript.INK,
 		HORIZONTAL_ALIGNMENT_CENTER)
-	host._promotion_title.add_theme_font_override("font",
+	host._state.promotion_title.add_theme_font_override("font",
 		preload("res://assets/fonts/muyao/display_handwritten.tres"))
-	column.add_child(host._promotion_title)
+	column.add_child(host._state.promotion_title)
 	var rule = HSeparator.new()
 	rule.modulate = host.ArtScript.GOLD_LEAF
 	column.add_child(rule)
-	host._promotion_copy = host.ArtScript.label("", 17, host.ArtScript.INK_MUTED,
+	host._state.promotion_copy = host.ArtScript.label("", 17, host.ArtScript.INK_MUTED,
 		HORIZONTAL_ALIGNMENT_CENTER)
-	host._promotion_copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	host._promotion_copy.custom_minimum_size.y = 62
-	column.add_child(host._promotion_copy)
+	host._state.promotion_copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	host._state.promotion_copy.custom_minimum_size.y = 62
+	column.add_child(host._state.promotion_copy)
 	var actions = HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("separation", 12)
 	column.add_child(actions)
-	host._promotion_cancel = Button.new()
-	host._promotion_cancel.text = "暂不晋升"
-	host._promotion_cancel.custom_minimum_size = Vector2(132, 38)
-	host._promotion_cancel.theme_type_variation = &"PKHUDButton"
-	host._promotion_cancel.focus_mode = Control.FOCUS_ALL
-	host._promotion_cancel.pressed.connect(host._close_promotion_overlay)
-	actions.add_child(host._promotion_cancel)
-	host._promotion_confirm = Button.new()
-	host._promotion_confirm.text = "确认晋升"
-	host._promotion_confirm.custom_minimum_size = Vector2(148, 38)
-	host._promotion_confirm.theme_type_variation = &"PKSealPrimaryButton"
-	host._promotion_confirm.focus_mode = Control.FOCUS_ALL
-	host._promotion_confirm.pressed.connect(host._confirm_promotion)
-	actions.add_child(host._promotion_confirm)
+	host._state.promotion_cancel = Button.new()
+	host._state.promotion_cancel.text = "暂不晋升"
+	host._state.promotion_cancel.custom_minimum_size = Vector2(132, 38)
+	host._state.promotion_cancel.theme_type_variation = &"PKHUDButton"
+	host._state.promotion_cancel.focus_mode = Control.FOCUS_ALL
+	host._state.promotion_cancel.pressed.connect(host._close_promotion_overlay)
+	actions.add_child(host._state.promotion_cancel)
+	host._state.promotion_confirm = Button.new()
+	host._state.promotion_confirm.text = "确认晋升"
+	host._state.promotion_confirm.custom_minimum_size = Vector2(148, 38)
+	host._state.promotion_confirm.theme_type_variation = &"PKSealPrimaryButton"
+	host._state.promotion_confirm.focus_mode = Control.FOCUS_ALL
+	host._state.promotion_confirm.pressed.connect(host._confirm_promotion)
+	actions.add_child(host._state.promotion_confirm)
 	host.call_deferred("_wire_promotion_focus")
 
 
 
 static func _wire_promotion_focus(host) -> void:
-	if host._promotion_cancel == null or host._promotion_confirm == null \
-			or not host._promotion_cancel.is_inside_tree():
+	if host._state.promotion_cancel == null or host._state.promotion_confirm == null \
+			or not host._state.promotion_cancel.is_inside_tree():
 		return
-	host._promotion_cancel.focus_neighbor_right = host._promotion_confirm.get_path()
-	host._promotion_confirm.focus_neighbor_left = host._promotion_cancel.get_path()
+	host._state.promotion_cancel.focus_neighbor_right = host._state.promotion_confirm.get_path()
+	host._state.promotion_confirm.focus_neighbor_left = host._state.promotion_cancel.get_path()
 
 
 
 static func _close_promotion_overlay(host) -> void:
-	host._pending_promotion_id = -1
+	host._state.pending_promotion_id = -1
 	if host._promotion_layer != null:
 		host._promotion_layer.visible = false
 	if host.is_visible_in_tree():
@@ -103,8 +103,8 @@ static func _close_promotion_overlay(host) -> void:
 static func _open_detail_modal(host, ideology_id: int, is_offer: bool = false) -> void:
 	if ideology_id < 0 or host._detail_layer == null:
 		return
-	host._detail_ideology_id = ideology_id
-	host._detail_is_offer = is_offer
+	host._state.detail_ideology_id = ideology_id
+	host._state.detail_is_offer = is_offer
 	host._present_detail_dictionary(host._detail_data(ideology_id, is_offer))
 
 
@@ -112,8 +112,8 @@ static func _open_detail_modal(host, ideology_id: int, is_offer: bool = false) -
 static func _open_resonance_detail(host, school_id: String) -> void:
 	if school_id.is_empty() or host._detail_layer == null:
 		return
-	host._detail_ideology_id = -1
-	host._detail_is_offer = false
+	host._state.detail_ideology_id = -1
+	host._state.detail_is_offer = false
 	var active_ids: PackedInt32Array = host._snapshot.get("active_synergy_ids", PackedInt32Array())
 	var active_set = {}
 	for value in active_ids:
@@ -152,10 +152,10 @@ static func _open_resonance_detail(host, school_id: String) -> void:
 
 
 static func _present_detail_dictionary(host, data: Dictionary) -> void:
-	if host._detail_layer == null or host._detail_body_host == null or data.is_empty():
+	if host._detail_layer == null or host._state.detail_body_host == null or data.is_empty():
 		return
-	for child in host._detail_body_host.get_children():
-		host._detail_body_host.remove_child(child)
+	for child in host._state.detail_body_host.get_children():
+		host._state.detail_body_host.remove_child(child)
 		child.queue_free()
 	host._apply_offer_layer_insets()
 	var view_h = host.get_viewport_rect().size.y if host.is_inside_tree() else 720.0
@@ -166,7 +166,7 @@ static func _present_detail_dictionary(host, data: Dictionary) -> void:
 		host._detail_close.custom_minimum_size.y = close_h
 	var max_scroll_h = maxf(160.0, view_h - safe_v - close_h - 110.0)
 	var tooltip = host.ArtScript.interactive_detail_tooltip(data, max_scroll_h)
-	host._detail_body_host.add_child(tooltip)
+	host._state.detail_body_host.add_child(tooltip)
 	host._detail_layer.visible = true
 	if host._detail_close != null and host.is_visible_in_tree():
 		host._detail_close.grab_focus()
@@ -174,8 +174,8 @@ static func _present_detail_dictionary(host, data: Dictionary) -> void:
 
 
 static func _close_detail_modal(host) -> void:
-	host._detail_ideology_id = -1
-	host._detail_is_offer = false
+	host._state.detail_ideology_id = -1
+	host._state.detail_is_offer = false
 	if host._detail_layer != null:
 		host._detail_layer.visible = false
 	if host.is_visible_in_tree() and not (host._offer_layer != null and host._offer_layer.visible):
@@ -221,14 +221,14 @@ static func _build_dynamic_parts(host) -> void:
 	# so no placeholder frame is ever visible before the reveal plays.
 	host._draw_stack = host.DrawStack.new()
 	var offer_cards = host._choice_0.get_parent() as Control
-	host._offer_cards = offer_cards as HBoxContainer
+	host._state.offer_cards = offer_cards as HBoxContainer
 	if offer_cards != null and offer_cards.get_parent() != null:
-		host._offer_column = offer_cards.get_parent() as VBoxContainer
-		host._offer_column.add_child(host._draw_stack)
-		host._offer_column.move_child(host._draw_stack, offer_cards.get_index())
+		host._state.offer_column = offer_cards.get_parent() as VBoxContainer
+		host._state.offer_column.add_child(host._draw_stack)
+		host._state.offer_column.move_child(host._draw_stack, offer_cards.get_index())
 	host._draw_stack.visible = false
-	host._offer_actions = host._reroll_button.get_parent() as HBoxContainer
-	host._offer_body = host._offer.get_node("OfferBody") as MarginContainer
+	host._state.offer_actions = host._reroll_button.get_parent() as HBoxContainer
+	host._state.offer_body = host._offer.get_node("OfferBody") as MarginContainer
 	host._build_stage_footer()
 	host._apply_stage_metrics()
 	host.resized.connect(host._on_workspace_resized)
@@ -255,13 +255,13 @@ static func _build_dynamic_parts(host) -> void:
 	if host._collection_drop != null:
 		host._collection_drop.set_drag_forwarding(Callable(), host._can_drop_collection,
 			host._drop_collection)
-	if host._resonance_bar != null:
+	if host._state.resonance_bar != null:
 		for school_id in host.ArtScript.SCHOOL_ORDER:
 			var view = host.ResonanceEmblem.new()
 			view.configure(String(school_id))
 			view.activated.connect(host._open_resonance_detail)
-			host._resonance_bar.add_child(view)
-			host._resonance_views[String(school_id)] = view
+			host._state.resonance_bar.add_child(view)
+			host._state.resonance_views[String(school_id)] = view
 
 
 ## Lift the board from a pair of bare containers into a physical archive:
@@ -277,19 +277,19 @@ static func _build_archive_chrome(host) -> void:
 		identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_row.add_child(identity)
 		top_row.move_child(identity, 0)
-		host._top_title = host.ArtScript.label("国家理念", 24, host.ArtScript.INK,
+		host._state.top_title = host.ArtScript.label("国家理念", 24, host.ArtScript.INK,
 			HORIZONTAL_ALIGNMENT_LEFT)
-		host._top_title.add_theme_font_override("font",
+		host._state.top_title.add_theme_font_override("font",
 			preload("res://assets/fonts/muyao/display_handwritten.tres"))
-		identity.add_child(host._top_title)
-	if host._deck_table != null:
+		identity.add_child(host._state.top_title)
+	if host._state.deck_table != null:
 		host._build_deck_heading()
 	if host._collection_drop != null:
 		host._build_collection_heading()
 	if host._scroll != null and not host._scroll.resized.is_connected(host._on_collection_resized):
 		host._scroll.resized.connect(host._on_collection_resized)
-	if host._resonance_bar != null:
-		var row = host._resonance_bar.get_parent() as Control
+	if host._state.resonance_bar != null:
+		var row = host._state.resonance_bar.get_parent() as Control
 		var tag = row.get_node_or_null("ResonanceTag") as Label
 		if tag != null:
 			tag.theme_type_variation = &"Label"
@@ -300,17 +300,17 @@ static func _build_archive_chrome(host) -> void:
 
 
 static func _build_deck_heading(host) -> void:
-	var deck_scroll = host._deck_table.get_node_or_null(
+	var deck_scroll = host._state.deck_table.get_node_or_null(
 		"DeckBody/DeckScroll") as ScrollContainer
 	if deck_scroll == null:
 		return
 	var deck_column = deck_scroll.get_node_or_null("DeckColumn") as VBoxContainer
 	if deck_column == null:
 		return
-	host._deck_heading = HBoxContainer.new()
-	host._deck_heading.name = "DeckHeading"
-	host._deck_heading.add_theme_constant_override("separation", 10)
-	host._deck_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host._state.deck_heading = HBoxContainer.new()
+	host._state.deck_heading.name = "DeckHeading"
+	host._state.deck_heading.add_theme_constant_override("separation", 10)
+	host._state.deck_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var deck_emblem = TextureRect.new()
 	deck_emblem.texture = IconCatalog.texture_for_key(&"hud.country.ideology")
 	deck_emblem.custom_minimum_size = Vector2(24, 24)
@@ -319,12 +319,12 @@ static func _build_deck_heading(host) -> void:
 	deck_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	deck_emblem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	deck_emblem.modulate = Color(1.0, 0.96, 0.82, 0.96)
-	host._deck_heading.add_child(deck_emblem)
+	host._state.deck_heading.add_child(deck_emblem)
 	var identity = VBoxContainer.new()
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	identity.add_theme_constant_override("separation", 0)
 	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	host._deck_heading.add_child(identity)
+	host._state.deck_heading.add_child(identity)
 	var title = host.ArtScript.label("已推行国策", 21, host.ArtScript.INK,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	title.add_theme_font_override("font",
@@ -336,30 +336,30 @@ static func _build_deck_heading(host) -> void:
 ## 国策与民族精神各占完整栏宽，标题紧邻对应槽位。
 
 static func _build_slot_sections(host, deck_column: VBoxContainer) -> void:
-	if host._ideology_slots == null or host._spirit_slots == null:
+	if host._state.ideology_slots == null or host._state.spirit_slots == null:
 		return
 	# The deck title has already claimed the top band. These section markers
 	# remain compact so both slot shapes stay visible at 720p.
-	host._ideology_section_header = host._make_slot_section_header(1)
-	host._ideology_section_header.name = "IdeologySectionHeader"
+	host._state.ideology_section_header = host._make_slot_section_header(1)
+	host._state.ideology_section_header.name = "IdeologySectionHeader"
 
-	host._spirit_alcove = PanelContainer.new()
-	host._spirit_alcove.name = "SpiritCeremonialAlcove"
-	host._spirit_alcove.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	host._spirit_alcove.add_theme_stylebox_override("panel",
+	host._state.spirit_alcove = PanelContainer.new()
+	host._state.spirit_alcove.name = "SpiritCeremonialAlcove"
+	host._state.spirit_alcove.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host._state.spirit_alcove.add_theme_stylebox_override("panel",
 		host._spirit_alcove_rule_style())
-	host.ArtScript.attach_panel_shadow(host._spirit_alcove, 0.19)
-	host._spirit_inset = MarginContainer.new()
-	host._spirit_inset.name = "SpiritInset"
-	host._spirit_inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.ArtScript.attach_panel_shadow(host._state.spirit_alcove, 0.19)
+	host._state.spirit_inset = MarginContainer.new()
+	host._state.spirit_inset.name = "SpiritInset"
+	host._state.spirit_inset.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["left", "right"]:
-		host._spirit_inset.add_theme_constant_override("margin_%s" % side, 4)
+		host._state.spirit_inset.add_theme_constant_override("margin_%s" % side, 4)
 	for side in ["top", "bottom"]:
-		host._spirit_inset.add_theme_constant_override("margin_%s" % side, 4)
-	host._spirit_alcove.add_child(host._spirit_inset)
-	host._spirit_slots.reparent(host._spirit_inset)
-	host._spirit_section_header = host._make_slot_section_header(2)
-	host._spirit_section_header.name = "SpiritSectionHeader"
+		host._state.spirit_inset.add_theme_constant_override("margin_%s" % side, 4)
+	host._state.spirit_alcove.add_child(host._state.spirit_inset)
+	host._state.spirit_slots.reparent(host._state.spirit_inset)
+	host._state.spirit_section_header = host._make_slot_section_header(2)
+	host._state.spirit_section_header.name = "SpiritSectionHeader"
 	var ordinary_well = PanelContainer.new()
 	ordinary_well.name = "IdeologySlotWell"
 	ordinary_well.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -374,30 +374,30 @@ static func _build_slot_sections(host, deck_column: VBoxContainer) -> void:
 	ordinary_inset.add_theme_constant_override("margin_right", 2)
 	ordinary_inset.add_theme_constant_override("margin_bottom", 2)
 	ordinary_well.add_child(ordinary_inset)
-	host._ideology_slots.reparent(ordinary_inset)
-	host._spirit_alcove.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host._state.ideology_slots.reparent(ordinary_inset)
+	host._state.spirit_alcove.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# 各组标题与内容相邻，窄栏也能完整阅读卡面，不再挤成两个半宽槽。
 	var groups = VBoxContainer.new()
 	groups.name = "SlotGroups"
 	groups.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	groups.add_theme_constant_override("separation", 10)
-	groups.add_child(host._ideology_section_header)
+	groups.add_child(host._state.ideology_section_header)
 	groups.add_child(ordinary_well)
-	groups.add_child(host._spirit_section_header)
-	groups.add_child(host._spirit_alcove)
+	groups.add_child(host._state.spirit_section_header)
+	groups.add_child(host._state.spirit_alcove)
 	deck_column.add_child(groups)
 	# 总标题固定；每组标题跟随自己的内容滚动。
-	var old_deck_body = host._deck_scroll.get_parent() as MarginContainer
+	var old_deck_body = host._state.deck_scroll.get_parent() as MarginContainer
 	var deck_stack = VBoxContainer.new()
 	deck_stack.name = "DeckBody"
 	deck_stack.add_theme_constant_override("separation", 3)
 	deck_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	old_deck_body.add_child(deck_stack)
 	old_deck_body.move_child(deck_stack, 0)
-	old_deck_body.remove_child(host._deck_scroll)
-	deck_stack.add_child(host._deck_heading)
-	deck_stack.add_child(host._deck_scroll)
-	host._deck_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	old_deck_body.remove_child(host._state.deck_scroll)
+	deck_stack.add_child(host._state.deck_heading)
+	deck_stack.add_child(host._state.deck_scroll)
+	host._state.deck_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
 
@@ -471,25 +471,25 @@ static func _spirit_alcove_rule_style(host) -> StyleBoxFlat:
 
 
 static func _build_collection_heading(host) -> void:
-	if host._collection_heading == null:
+	if host._state.collection_heading == null:
 		return
-	var parent = host._collection_heading.get_parent()
-	var index = host._collection_heading.get_index()
-	host._collection_heading_surface = PanelContainer.new()
-	host._collection_heading_surface.name = "CollectionHeadingSurface"
-	host._collection_heading_surface.add_theme_stylebox_override("panel", host.ArtScript.paper_style(12.0))
-	parent.add_child(host._collection_heading_surface)
-	parent.move_child(host._collection_heading_surface, index)
-	host._collection_heading.reparent(host._collection_heading_surface)
-	host._collection_heading_top = host._collection_heading.get_node("HeadingTop")
-	host._collection_title = host._collection_heading_top.get_node("CollectionTitle")
-	host._collection_title.text = "理念收藏"
-	host._collection_title.theme_type_variation = &"Label"
-	host._collection_title.add_theme_color_override("font_color", host.ArtScript.INK)
-	host._collection_title.add_theme_font_override("font",
+	var parent = host._state.collection_heading.get_parent()
+	var index = host._state.collection_heading.get_index()
+	host._state.collection_heading_surface = PanelContainer.new()
+	host._state.collection_heading_surface.name = "CollectionHeadingSurface"
+	host._state.collection_heading_surface.add_theme_stylebox_override("panel", host.ArtScript.paper_style(12.0))
+	parent.add_child(host._state.collection_heading_surface)
+	parent.move_child(host._state.collection_heading_surface, index)
+	host._state.collection_heading.reparent(host._state.collection_heading_surface)
+	host._state.collection_heading_top = host._state.collection_heading.get_node("HeadingTop")
+	host._state.collection_title = host._state.collection_heading_top.get_node("CollectionTitle")
+	host._state.collection_title.text = "理念收藏"
+	host._state.collection_title.theme_type_variation = &"Label"
+	host._state.collection_title.add_theme_color_override("font_color", host.ArtScript.INK)
+	host._state.collection_title.add_theme_font_override("font",
 		preload("res://assets/fonts/muyao/display_handwritten.tres"))
-	host._collection_tabs_scroll = host._collection_heading.get_node("TabsScroll")
-	host._collection_heading.add_theme_constant_override("separation", 6)
+	host._state.collection_tabs_scroll = host._state.collection_heading.get_node("TabsScroll")
+	host._state.collection_heading.add_theme_constant_override("separation", 6)
 
 
 
@@ -526,24 +526,24 @@ static func _tab_style(host, state: String) -> StyleBox:
 
 
 static func _apply_archive_metrics(host) -> void:
-	if host._slot_column != null:
+	if host._state.slot_column != null:
 		var slot_min_w = host.SLOT_COLUMN_MIN_WIDTH_COMPACT if host._compact else host.SLOT_COLUMN_MIN_WIDTH
 		if host._compact and host.size.x > 0.0 and host.size.x < 720.0:
 			slot_min_w = minf(slot_min_w, maxf(230.0, floorf(host.size.x * 0.40)))
-		host._slot_column.custom_minimum_size.x = slot_min_w
-		host._slot_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		host._slot_column.size_flags_stretch_ratio = 0.72
-	if host._collection_column != null:
+		host._state.slot_column.custom_minimum_size.x = slot_min_w
+		host._state.slot_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		host._state.slot_column.size_flags_stretch_ratio = 0.72
+	if host._state.collection_column != null:
 		var col_min_w = host.COLLECTION_COLUMN_MIN_WIDTH_COMPACT if host._compact else host.COLLECTION_COLUMN_MIN_WIDTH
 		if host._compact and host.size.x > 0.0 and host.size.x < 720.0:
 			col_min_w = minf(col_min_w, maxf(280.0, floorf(host.size.x * 0.56)))
-		host._collection_column.custom_minimum_size.x = col_min_w
-		host._collection_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		host._collection_column.size_flags_stretch_ratio = 1.4
+		host._state.collection_column.custom_minimum_size.x = col_min_w
+		host._state.collection_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		host._state.collection_column.size_flags_stretch_ratio = 1.4
 	if host._top_bar != null:
 		host._top_bar.custom_minimum_size.y = 58 if host._compact else 80
-	if host._top_title != null:
-		host._top_title.add_theme_font_size_override("font_size", 20 if host._compact else 24)
+	if host._state.top_title != null:
+		host._state.top_title.add_theme_font_size_override("font_size", 20 if host._compact else 24)
 	if host._point_scroll != null:
 		host._point_scroll.custom_minimum_size = Vector2(270, 48) \
 			if host._compact else Vector2(360, 56)
@@ -552,63 +552,63 @@ static func _apply_archive_metrics(host) -> void:
 			if host._compact else Vector2(210, 42)
 		host._offer_button.add_theme_font_size_override("font_size", UITokens.FONT_BODY)
 		host._offer_button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	if host._deck_heading != null:
-		host._deck_heading.custom_minimum_size.y = 30 if host._compact else 42
-	if host._ideology_section_header != null:
-		host._ideology_section_header.custom_minimum_size.y = 24 if host._compact else 30
-	if host._spirit_section_header != null:
-		host._spirit_section_header.custom_minimum_size.y = 24 if host._compact else 42
-	if host._spirit_inset != null:
+	if host._state.deck_heading != null:
+		host._state.deck_heading.custom_minimum_size.y = 30 if host._compact else 42
+	if host._state.ideology_section_header != null:
+		host._state.ideology_section_header.custom_minimum_size.y = 24 if host._compact else 30
+	if host._state.spirit_section_header != null:
+		host._state.spirit_section_header.custom_minimum_size.y = 24 if host._compact else 42
+	if host._state.spirit_inset != null:
 		var horizontal_inset = 4 if host._compact else 7
-		host._spirit_inset.add_theme_constant_override(
+		host._state.spirit_inset.add_theme_constant_override(
 			"margin_left", horizontal_inset)
-		host._spirit_inset.add_theme_constant_override(
+		host._state.spirit_inset.add_theme_constant_override(
 			"margin_right", horizontal_inset)
-		host._spirit_inset.add_theme_constant_override(
+		host._state.spirit_inset.add_theme_constant_override(
 			"margin_top", 3 if host._compact else 7)
-		host._spirit_inset.add_theme_constant_override(
+		host._state.spirit_inset.add_theme_constant_override(
 			"margin_bottom", 3 if host._compact else 7)
-	if host._resonance_panel != null:
-		host._resonance_panel.custom_minimum_size.y = 34 if host._compact else 54
-	if host._deck_scroll != null:
+	if host._state.resonance_panel != null:
+		host._state.resonance_panel.custom_minimum_size.y = 34 if host._compact else 54
+	if host._state.deck_scroll != null:
 		# 短窗允许滚动阅读，不用整组内容的最小高度撑开工作区。
-		host._deck_scroll.custom_minimum_size.y = 80 if host._compact else 260
-		host.TouchUI.widen_scrollbars(host._deck_scroll)
+		host._state.deck_scroll.custom_minimum_size.y = 80 if host._compact else 260
+		host.TouchUI.widen_scrollbars(host._state.deck_scroll)
 	if host._scroll != null:
 		host.TouchUI.widen_scrollbars(host._scroll)
-	if host._resonance_panel != null:
-		host._resonance_panel.visible = true
-	if host._collection_heading != null:
-		host._collection_heading.custom_minimum_size.y = 0
-	if host._collection_heading_surface != null:
-		host._collection_heading_surface.custom_minimum_size.y = 44 if host._compact else 80
-		host._collection_heading_surface.add_theme_stylebox_override("panel",
+	if host._state.resonance_panel != null:
+		host._state.resonance_panel.visible = true
+	if host._state.collection_heading != null:
+		host._state.collection_heading.custom_minimum_size.y = 0
+	if host._state.collection_heading_surface != null:
+		host._state.collection_heading_surface.custom_minimum_size.y = 44 if host._compact else 80
+		host._state.collection_heading_surface.add_theme_stylebox_override("panel",
 			host.ArtScript.paper_style(6.0 if host._compact else 12.0))
-	if host._collection_title != null:
-		host._collection_title.add_theme_font_size_override(
+	if host._state.collection_title != null:
+		host._state.collection_title.add_theme_font_size_override(
 			"font_size", 17 if host._compact else 24)
-	if host._collection_tabs_scroll != null:
-		host._collection_tabs_scroll.custom_minimum_size.y = 34
-		var tab_parent: Control = host._collection_heading
-		if host._collection_tabs_scroll.get_parent() != tab_parent:
-			host._collection_tabs_scroll.reparent(tab_parent)
-		host._collection_tabs_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if host._collection_heading_top != null:
-		host._collection_heading_top.add_theme_constant_override(
+	if host._state.collection_tabs_scroll != null:
+		host._state.collection_tabs_scroll.custom_minimum_size.y = 34
+		var tab_parent: Control = host._state.collection_heading
+		if host._state.collection_tabs_scroll.get_parent() != tab_parent:
+			host._state.collection_tabs_scroll.reparent(tab_parent)
+		host._state.collection_tabs_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if host._state.collection_heading_top != null:
+		host._state.collection_heading_top.add_theme_constant_override(
 			"separation", 6 if host._compact else 12)
 		# The authored plate names the collection in every layout; the scene's
 		# paper tag would repeat it as a second, unrelated title.
-		var scene_title = host._collection_heading_top.get_node_or_null(
+		var scene_title = host._state.collection_heading_top.get_node_or_null(
 			"CollectionTitle") as Control
 		if scene_title != null:
 			scene_title.visible = true
-		var spacer = host._collection_heading_top.get_node_or_null("HeadingSpacer") as Control
+		var spacer = host._state.collection_heading_top.get_node_or_null("HeadingSpacer") as Control
 		if spacer != null:
 			spacer.visible = true
-	if host._collection_margin != null:
+	if host._state.collection_margin != null:
 		var inset = 6 if host._compact else 10
 		for side in ["left", "top", "right", "bottom"]:
-			host._collection_margin.add_theme_constant_override("margin_%s" % side, inset)
+			host._state.collection_margin.add_theme_constant_override("margin_%s" % side, inset)
 	if host._body != null:
 		host._body.add_theme_constant_override("separation", 12 if host._compact else 18)
 	if host._sort != null:
@@ -620,20 +620,20 @@ static func _apply_archive_metrics(host) -> void:
 ## it; reduced motion skips it entirely.
 
 static func _play_workspace_intro(host) -> void:
-	if host._entry_intro_played or not host.is_inside_tree():
+	if host._state.entry_intro_played or not host.is_inside_tree():
 		return
-	host._entry_intro_played = true
+	host._state.entry_intro_played = true
 	if host.motion_reduced():
 		return
-	for node in [host._deck_table, host._collection_heading, host._collection_drop]:
+	for node in [host._state.deck_table, host._state.collection_heading, host._collection_drop]:
 		if node is Control:
 			(node as Control).modulate.a = 0.0
 	var tween = host.create_tween().set_parallel(true)
 	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	if host._deck_table != null:
-		tween.tween_property(host._deck_table, "modulate:a", 1.0, 0.26)
-	if host._collection_heading != null:
-		tween.tween_property(host._collection_heading, "modulate:a", 1.0, 0.22).set_delay(0.06)
+	if host._state.deck_table != null:
+		tween.tween_property(host._state.deck_table, "modulate:a", 1.0, 0.26)
+	if host._state.collection_heading != null:
+		tween.tween_property(host._state.collection_heading, "modulate:a", 1.0, 0.22).set_delay(0.06)
 	if host._collection_drop != null:
 		tween.tween_property(host._collection_drop, "modulate:a", 1.0, 0.30).set_delay(0.12)
 
@@ -643,44 +643,44 @@ static func _play_workspace_intro(host) -> void:
 static func _build_stage_scenery(host) -> void:
 	host.ArtScript.attach_panel_shadow(host._offer, 0.30, 16)
 	host._offer_layer.theme = preload("res://assets/themes/player_session_theme.tres")
-	host._offer_title.add_theme_color_override("font_color", host.ArtScript.INK)
+	host._state.offer_title.add_theme_color_override("font_color", host.ArtScript.INK)
 
 
 
 static func _build_stage_header(host) -> void:
-	var column = host._offer_column if host._offer_column != null \
-		else host._offer_title.get_parent() as VBoxContainer
-	host._offer_column = column
+	var column = host._state.offer_column if host._state.offer_column != null \
+		else host._state.offer_title.get_parent() as VBoxContainer
+	host._state.offer_column = column
 	var header = VBoxContainer.new()
 	header.name = "StageHeader"
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
 	header.add_theme_constant_override("separation", 0)
-	host._offer_header = header
-	var title_parent = host._offer_title.get_parent()
-	var title_index = host._offer_title.get_index()
-	title_parent.remove_child(host._offer_title)
-	host._offer_title.owner = null
+	host._state.offer_header = header
+	var title_parent = host._state.offer_title.get_parent()
+	var title_index = host._state.offer_title.get_index()
+	title_parent.remove_child(host._state.offer_title)
+	host._state.offer_title.owner = null
 	column.add_child(header)
 	column.move_child(header, title_index)
-	header.add_child(host._offer_title)
+	header.add_child(host._state.offer_title)
 
 
 
 
 static func _build_stage_footer(host) -> void:
-	if host._offer_column != null and host._offer_actions != null:
-		var target_index = host._offer_column.get_children().find(host._offer_actions)
+	if host._state.offer_column != null and host._state.offer_actions != null:
+		var target_index = host._state.offer_column.get_children().find(host._state.offer_actions)
 		if target_index >= 0:
 			var footer = VBoxContainer.new()
 			footer.name = "StageFooter"
 			footer.alignment = BoxContainer.ALIGNMENT_CENTER
 			footer.add_theme_constant_override("separation", 2)
-			host._offer_footer = footer
-			host._offer_column.add_child(footer)
-			host._offer_column.move_child(footer, target_index)
-			host._offer_column.remove_child(host._offer_actions)
-			host._offer_actions.owner = null
-			footer.add_child(host._offer_actions)
-			host._offer_hint = host.ArtScript.label("悬停查看详情 · 单击选定 · Esc 收起",
+			host._state.offer_footer = footer
+			host._state.offer_column.add_child(footer)
+			host._state.offer_column.move_child(footer, target_index)
+			host._state.offer_column.remove_child(host._state.offer_actions)
+			host._state.offer_actions.owner = null
+			footer.add_child(host._state.offer_actions)
+			host._state.offer_hint = host.ArtScript.label("悬停查看详情 · 单击选定 · Esc 收起",
 				14, host.ArtScript.INK_MUTED)
-			footer.add_child(host._offer_hint)
+			footer.add_child(host._state.offer_hint)

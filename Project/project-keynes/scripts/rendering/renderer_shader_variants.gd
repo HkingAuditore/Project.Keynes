@@ -605,7 +605,8 @@ static func _desktop_sky_quality_prefix(host) -> String:
 
 
 static func _world_lighting_field_active(host) -> bool:
-	return host.get("_world_lighting_field") != null \
+	var lighting_field = host.get_world_lighting_field() if host.has_method("get_world_lighting_field") else null
+	return lighting_field != null \
 		and not OS.has_feature("web") \
 		and not DCFeatureFlags.is_compatibility_renderer()
 

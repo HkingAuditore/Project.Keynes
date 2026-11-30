@@ -29,6 +29,8 @@ class NativeCountryRuntime;
 class NativeEconomyRuntime;
 class ModifierRuntime;
 class EffectInstanceForwarder;
+struct IdeologyExplainCatalog;
+struct IdeologyExplainSnapshot;
 
 // Country-scoped ideology authority.  It deliberately owns only ideology
 // collection/progression state; Country, Effect and Modifier retain their
@@ -243,6 +245,8 @@ public:
     godot::Dictionary explain_batch(
         int64_t country_handle,
         const godot::PackedInt32Array &ideology_ids);
+    std::shared_ptr<const IdeologyExplainSnapshot> capture_explain_snapshot(
+        const std::vector<uint64_t> &country_handles);
     godot::Dictionary report() const;
     // Computes the signature on demand instead of reading the stored one, so a
     // test can prove "this card re-signs when that metric crosses" without

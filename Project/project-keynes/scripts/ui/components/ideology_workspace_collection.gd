@@ -16,8 +16,8 @@ static func _rebuild_board(host) -> void:
 			equipped.append(int(value))
 		elif location == 2:
 			spirits.append(int(value))
-	host._fill_slots(host._ideology_slots, 1, equipped, int(host._presentation.get("slots_capacity", 0)))
-	host._fill_slots(host._spirit_slots, 2, spirits, int(host._presentation.get("spirits_capacity", 0)))
+	host._fill_slots(host._state.ideology_slots, 1, equipped, int(host._presentation.get("slots_capacity", 0)))
+	host._fill_slots(host._state.spirit_slots, 2, spirits, int(host._presentation.get("spirits_capacity", 0)))
 	host._update_resonance(null, -1)
 	host._rebuild_collection(known)
 	if host._scroll != null:
@@ -32,7 +32,7 @@ static func _board_signature(host, known: PackedInt32Array) -> Array:
 	signature.append_array([host._snapshot.get("locations", PackedInt32Array()),
 		int(host._presentation.get("slots_capacity", 0)),
 		int(host._presentation.get("spirits_capacity", 0)), host._country_handle,
-		host._metadata.size(), host._tab_school, host._sort_mode, host._compact])
+		host._state.metadata.size(), host._tab_school, host._sort_mode, host._compact])
 	return signature
 
 
@@ -40,9 +40,9 @@ static func _board_signature(host, known: PackedInt32Array) -> Array:
 ## empty slots remain. Future technology milestones are a caption, not alcoves.
 
 static func _slot_row_data(host, ideology_id: int, kind: int) -> Dictionary:
-	var meta: Dictionary = host._metadata.get(ideology_id, {})
+	var meta: Dictionary = host._state.metadata.get(ideology_id, {})
 	var state: Dictionary = host._states.get(ideology_id, {})
-	var live: Dictionary = host._live_by_id.get(ideology_id, {})
+	var live: Dictionary = host._state.live_by_id.get(ideology_id, {})
 	var level = maxi(0, int(state.get("level", 0)))
 	var location = int(state.get("location", 0))
 	var pending = bool(state.get("pending", false))
@@ -124,26 +124,26 @@ static func _locked_captions(host, kind: int) -> PackedStringArray:
 
 
 static func _rebuild_collection(host, known: PackedInt32Array) -> void:
-	for child in host._collection.get_children():
-		host._collection.remove_child(child)
+	for child in host._state.collection.get_children():
+		host._state.collection.remove_child(child)
 		child.queue_free()
 	host._collection_entries.clear()
 	var ids: Array[int] = []
 	for value in known:
-		var meta: Dictionary = host._metadata.get(int(value), {})
+		var meta: Dictionary = host._state.metadata.get(int(value), {})
 		if host._tab_school.is_empty() or String(meta.get("school_id", "")) == host._tab_school:
 			ids.append(int(value))
 	if host._sort_mode != 0:
 		ids.sort_custom(host._sort_less)
 	for ideology_id in ids:
-		host._collection.add_child(host._make_collection_entry(ideology_id))
+		host._state.collection.add_child(host._make_collection_entry(ideology_id))
 	host._apply_collection_columns()
 	host._update_collection_metrics(ids.size())
 
 
 
 static func _on_collection_resized(host) -> void:
-	if host._collection == null or host._collection.get_child_count() == 0:
+	if host._state.collection == null or host._state.collection.get_child_count() == 0:
 		return
 	host._apply_collection_columns()
 
@@ -151,12 +151,12 @@ static func _on_collection_resized(host) -> void:
 ## Card width follows the viewport; text flow determines height at every size.
 
 static func _apply_collection_columns(host) -> void:
-	if host._collection == null or host._scroll == null:
+	if host._state.collection == null or host._scroll == null:
 		return
 	var available = maxf(1.0, host._scroll.size.x - 16.0)
 	var columns = maxi(1, int(floorf((available + 12.0) / 372.0)))
 	var width = floorf((available - (columns - 1) * 12.0) / columns)
-	for child in host._collection.get_children():
+	for child in host._state.collection.get_children():
 		var entry = child as Control
 		entry.custom_minimum_size.x = width
 		entry.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -179,8 +179,8 @@ static func _update_collection_metrics(host, _visible_count: int) -> void:
 
 
 static func _sort_less(host, a: int, b: int) -> bool:
-	var meta_a: Dictionary = host._metadata.get(a, {})
-	var meta_b: Dictionary = host._metadata.get(b, {})
+	var meta_a: Dictionary = host._state.metadata.get(a, {})
+	var meta_b: Dictionary = host._state.metadata.get(b, {})
 	match host._sort_mode:
 		1:
 			if int(meta_a.get("rarity", 1)) != int(meta_b.get("rarity", 1)):
@@ -201,8 +201,8 @@ static func _sort_less(host, a: int, b: int) -> bool:
 
 static func _make_collection_entry(host, ideology_id: int) -> Control:
 	var state: Dictionary = host._states.get(ideology_id, {})
-	var live: Dictionary = host._live_by_id.get(ideology_id, {})
-	var meta: Dictionary = host._metadata.get(ideology_id, {})
+	var live: Dictionary = host._state.live_by_id.get(ideology_id, {})
+	var meta: Dictionary = host._state.metadata.get(ideology_id, {})
 	var location = int(state.get("location", 0))
 	var pending = bool(state.get("pending", false))
 	var effect_row = host.IdeologyEffectReportScript.card_row(host._effect_summary, ideology_id)

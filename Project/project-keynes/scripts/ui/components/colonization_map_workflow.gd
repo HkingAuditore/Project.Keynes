@@ -170,18 +170,18 @@ static func _cell_name(owner: ColonizationPlannerPanel, cell: int) -> String:
 
 
 static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
-	if owner._workflow == null:
+	if owner._state.workflow == null:
 		return
 	var source := owner._source_city.text if owner._source_filter >= 0 else "待选城市"
 	var family := String(owner._selected_quote.get("display_name", "待选家族"))
-	owner._workflow.text = "%s → %s → %s" % [source, family, owner._cell_name(owner._target_cell)]
-	owner._footer_selection.text = "已选：%s" % family if not owner._selected_quote.is_empty() else "点击家族确定派遣对象"
+	owner._state.workflow.text = "%s → %s → %s" % [source, family, owner._cell_name(owner._target_cell)]
+	owner._state.footer_selection.text = "已选：%s" % family if not owner._selected_quote.is_empty() else "点击家族确定派遣对象"
 	owner._subtitle.text = owner._stage_hint()
 	owner._subtitle.visible = not owner._subtitle.text.is_empty()
 	# 目的地这一格显示真实地名：点地图能改，但玩家首先要能确认「现在打的是哪」。
-	owner._target_button.text = "正在选点" if owner._target_picking else (
+	owner._state.target_button.text = "正在选点" if owner._target_picking else (
 		owner._cell_name(owner._target_cell) if owner._target_cell >= 0 else "点地图选目的地")
-	owner._target_button.tooltip_text = "正在选点：点地图上的任意地块，Esc 退出" \
+	owner._state.target_button.tooltip_text = "正在选点：点地图上的任意地块，Esc 退出" \
 		if owner._target_picking else "点地图上的任意地块即可改目的地"
 	owner._refresh_route_stepper(source, family)
 	owner._refresh_city_cards()

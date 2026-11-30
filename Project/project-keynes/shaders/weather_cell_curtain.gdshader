@@ -27,6 +27,8 @@ uniform float weather_strength : hint_range(0.0, 1.0) = 1.0;
 uniform int cell_curtain_quality : hint_range(0, 2) = 1;
 uniform float hex_world_diameter = 44.0;
 uniform float tod_exposure : hint_range(0.2, 2.5) = 1.0;
+uniform float tod_night_factor : hint_range(0.0, 1.0) = 0.0;
+uniform bool day_night_enabled = true;
 uniform int weather_profile_flags[8];
 
 // [parallax-rain v3] 半俯视投影与视差分层参数
@@ -376,7 +378,11 @@ void fragment() {
 			col = col / weight;
 
 			// 近景提亮、远景压暗（空间深度感）
-			col *= mix(1.08, 0.94, layer_depth) * mix(1.04, 1.10, wx_strength) * tod_exposure;
+			float night_visibility = day_night_enabled
+				? mix(1.0, 0.62, clamp(tod_night_factor, 0.0, 1.0))
+				: 1.0;
+			col *= mix(1.08, 0.94, layer_depth) * mix(1.04, 1.10, wx_strength)
+				* tod_exposure * night_visibility;
 			COLOR = vec4(col, clamp(alpha, 0.0, 0.98));
 		}
 	}

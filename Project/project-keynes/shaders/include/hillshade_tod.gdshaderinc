@@ -74,7 +74,12 @@ float biome_roughness(int biome) {
 vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
 #ifdef PK_TERRAIN_BAKED_NORMALS
 	if (terrain_baked_normals) {
+#ifdef MAP_VISUAL_TILED
+		vec3 vt_addr = visual_tile_address(uv);
+		vec4 n = visual_sample_terrain_normal_at(vt_addr);
+#else
 		vec4 n = visual_sample_terrain_normal(uv);
+#endif
 		vec2 nxy = (n.rg * 2.0 - 1.0) * hillshade_coarse_strength;
 		float nz = sqrt(max(1e-4, 1.0 - clamp(dot(nxy, nxy), 0.0, 0.998)));
 		vec2 s = nxy / max(nz, 0.2);
@@ -90,7 +95,11 @@ vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
 		float k_relief = 0.0;
 		if (terrain_relief_tex_bound && terrain_erosion_strength > 0.0001) {
 			float scale = max(terrain_erosion_world_size, 1.0) / 72.0;
+#ifdef MAP_VISUAL_TILED
+			vec4 r = decode_relief_slope4(visual_sample_terrain_relief_at(vt_addr));
+#else
 			vec4 r = decode_relief_slope4(visual_sample_terrain_relief(uv));
+#endif
 			// 这两行本来就是"屏幕波长（px）"口径：48/14 world 的波纹投影到多少像素。
 			// 旧写法用 camera_zoom 当 px/world，移动端低估 1.375 倍 ⇒ 细段迟迟不出现。
 			float px_per_world = pk_px_per_world_unit();

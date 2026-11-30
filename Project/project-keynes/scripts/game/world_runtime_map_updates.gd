@@ -21,6 +21,7 @@ var _fps := 0
 var _draw_spacing := 1
 var _timely_draws := 0
 var _last_update_frame := -1
+var _last_update_usec := 0
 var _update_usec := INITIAL_UPDATE_USEC
 
 
@@ -98,7 +99,10 @@ func observe_draw(usec: int, fps: int) -> void:
 			_timely_draws = 0
 
 
-func can_apply(frame: int, usec: int, fps: int) -> bool:
+func can_apply(frame: int, usec: int, fps: int, min_interval_usec: int = 0) -> bool:
+	if min_interval_usec > 0 and _last_update_usec > 0 \
+			and usec - _last_update_usec < min_interval_usec:
+		return false
 	var budget := _frame_budget_usec(fps)
 	if budget == 0 or _frame_started_usec == 0:
 		return true
@@ -119,8 +123,9 @@ func _frame_budget_usec(fps: int) -> float:
 	return 1_000_000.0 / fps if fps in [30, 60] else 0.0
 
 
-func applied(frame: int, elapsed_usec: int) -> void:
+func applied(frame: int, elapsed_usec: int, now_usec: int = 0) -> void:
 	_last_update_frame = frame
+	_last_update_usec = now_usec if now_usec > 0 else Time.get_ticks_usec()
 	_update_usec = roundi(lerpf(_update_usec, elapsed_usec, 0.25))
 	_clear_pending()
 
@@ -139,4 +144,5 @@ func reset() -> void:
 	_draw_spacing = 1
 	_timely_draws = 0
 	_last_update_frame = -1
+	_last_update_usec = 0
 	_update_usec = INITIAL_UPDATE_USEC

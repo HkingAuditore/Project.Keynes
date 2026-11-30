@@ -14,6 +14,8 @@ signal lighting_published
 
 const RADIANCE_SCALE := 2.0
 const UPDATE_HZ := 12.0
+const MOBILE_UPDATE_HZ := 2.5
+const SEASON_PHASE_EPSILON := 0.015
 const DEFAULT_GI_SIZE := Vector2i(128, 64)
 const PttGiBaker = preload("res://scripts/rendering/bakers/ptt_gi_baker.gd")
 const RendererMapAssets = preload("res://scripts/rendering/renderer_map_assets.gd")
@@ -238,7 +240,7 @@ func set_daylight_params(day_phase: float, season_phase: float, axial_tilt_rad: 
 	var changed := (
 		not _daylight_initialized
 		or not is_equal_approx(_day_phase, day_phase)
-		or not is_equal_approx(_season_phase, season_phase)
+		or absf(_season_phase - season_phase) >= SEASON_PHASE_EPSILON
 		or not is_equal_approx(_axial_tilt_rad, axial_tilt_rad)
 		or _day_night_enabled != day_night_enabled
 		or not _tod_sun_dir.is_equal_approx(tod_sun_dir)
@@ -373,7 +375,8 @@ func _process(delta: float) -> void:
 	if not _dirty or (_web_shared_lighting and not (_ptt_gi_ready or _has_horizon_source)):
 		return
 	_update_accum += maxf(delta, 0.0)
-	if _needs_initial_refresh or _update_accum >= 1.0 / UPDATE_HZ:
+	var effective_hz := MOBILE_UPDATE_HZ if not _mobile_tier.is_empty() else UPDATE_HZ
+	if _needs_initial_refresh or _update_accum >= 1.0 / effective_hz:
 		_update_accum = 0.0
 		_needs_initial_refresh = false
 		_dirty = false

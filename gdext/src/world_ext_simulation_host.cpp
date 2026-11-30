@@ -22,9 +22,14 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <mutex>
+#include <thread>
+#include <utility>
+#include <vector>
 
 namespace pk {
 
@@ -317,6 +322,97 @@ Dictionary DCWorldExt::poll_runtime_receipts(int max_items) {
     return out;
 }
 
+namespace {
+
+// Background destroyer for immutable C++ display snapshots (RuntimeCommit /
+// RuntimeDayTail / RuntimeResourceDisplayPatch). The simulation worker drops
+// its reference as soon as the next day publishes, leaving the main thread as
+// the last owner; destroying a full day_tail synchronously on the main thread
+// stalls poll_runtime_commit by ~5ms on desktop and ~22ms on mobile.
+class RuntimeSnapshotReclaimer {
+public:
+    RuntimeSnapshotReclaimer() {
+        try {
+            _worker = std::thread([this]() { run(); });
+            _running = true;
+        } catch (...) {
+            _running = false;
+        }
+    }
+
+    ~RuntimeSnapshotReclaimer() {
+        shutdown();
+    }
+
+    bool enqueue(std::shared_ptr<const void> &&snapshot) {
+        if (!snapshot) return true;
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            if (!_running || _stop || _pending.size() >= 64) return false;
+            _pending.push_back(std::move(snapshot));
+        }
+        _cv.notify_one();
+        return true;
+    }
+
+    void shutdown() {
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            if (!_running) return;
+            _stop = true;
+        }
+        _cv.notify_all();
+        if (_worker.joinable()) _worker.join();
+        std::lock_guard<std::mutex> lock(_mutex);
+        _pending.clear();
+        _running = false;
+    }
+
+private:
+    void run() {
+        for (;;) {
+            std::vector<std::shared_ptr<const void>> batch;
+            {
+                std::unique_lock<std::mutex> lock(_mutex);
+                _cv.wait(lock, [this]() { return _stop || !_pending.empty(); });
+                if (_pending.empty() && _stop) break;
+                batch.swap(_pending);
+            }
+            batch.clear();
+        }
+    }
+
+    std::mutex _mutex;
+    std::condition_variable _cv;
+    std::vector<std::shared_ptr<const void>> _pending;
+    std::thread _worker;
+    bool _stop = false;
+    bool _running = false;
+};
+
+} // namespace
+
+void DCWorldExt::retire_runtime_snapshot(std::shared_ptr<const void> snapshot) {
+    if (!snapshot) return;
+#if defined(__EMSCRIPTEN__)
+    return;
+#else
+    if (_runtime_host && _runtime_host->inline_daily_mode()) return;
+    if (_runtime_snapshot_reclaimer == nullptr) {
+        _runtime_snapshot_reclaimer = new RuntimeSnapshotReclaimer();
+    }
+    auto *reclaimer = static_cast<RuntimeSnapshotReclaimer *>(_runtime_snapshot_reclaimer);
+    reclaimer->enqueue(std::move(snapshot));
+#endif
+}
+
+void DCWorldExt::shutdown_runtime_snapshot_reclaimer() {
+    if (_runtime_snapshot_reclaimer != nullptr) {
+        delete static_cast<RuntimeSnapshotReclaimer *>(_runtime_snapshot_reclaimer);
+        _runtime_snapshot_reclaimer = nullptr;
+    }
+}
+
 Dictionary DCWorldExt::poll_runtime_commit(int64_t after_generation, bool take_days) {
     Dictionary out;
     if (!_runtime_host) {
@@ -328,18 +424,28 @@ Dictionary DCWorldExt::poll_runtime_commit(int64_t after_generation, bool take_d
     const uint64_t after = static_cast<uint64_t>(std::max<int64_t>(0, after_generation));
     const auto publication = take_days ? _runtime_host->take_day_publications(after) : nullptr;
     if (publication) {
+        auto old_tail = std::move(_runtime_display_commit.day_tail);
         _runtime_display_commit.header = publication->commit->header;
         _runtime_display_commit.day_tail = publication->commit->day_tail;
+        std::shared_ptr<const RuntimeCommit> old_map_commit;
         // Keep one immutable publication for the map. An executor restart
         // can lower the generation or republish the current day in this world.
         if (!_runtime_map_display_commit || publication->commit->header.committed_day >
-                _runtime_map_display_commit->header.committed_day)
+                _runtime_map_display_commit->header.committed_day) {
+            old_map_commit = std::move(_runtime_map_display_commit);
             _runtime_map_display_commit = publication->commit;
-        if (!publication->resources.cells.empty())
-            _runtime_display_resources = std::shared_ptr<const RuntimeResourceDisplayPatch>(
-                publication, &publication->resources);
+        }
+        std::shared_ptr<const RuntimeResourceDisplayPatch> old_resources;
+        if (!publication->resources.cells.empty()) {
+            old_resources = std::move(_runtime_display_resources);
+            _runtime_display_resources = std::make_shared<const RuntimeResourceDisplayPatch>(
+                publication->resources);
+        }
         commit.header = publication->commit->header;
         commit.day_tail = publication->commit->day_tail;
+        retire_runtime_snapshot(std::move(old_tail));
+        retire_runtime_snapshot(std::move(old_map_commit));
+        retire_runtime_snapshot(std::move(old_resources));
     }
     if (take_days) {
         bool quotes_ready;
@@ -401,6 +507,7 @@ Dictionary DCWorldExt::poll_runtime_commit(int64_t after_generation, bool take_d
 }
 
 void DCWorldExt::finish_runtime_display_frame() {
+    retire_runtime_snapshot(std::move(_runtime_display_commit.day_tail));
     _runtime_display_commit = {};
 }
 
@@ -512,7 +619,7 @@ Dictionary DCWorldExt::read_runtime_map_lut_frame(Object *map, int64_t day, int6
 }
 
 void DCWorldExt::clear_runtime_map_lut_frame() {
-    _runtime_map_display_commit.reset();
+    retire_runtime_snapshot(std::move(_runtime_map_display_commit));
 }
 
 Dictionary DCWorldExt::request_runtime_stop(bool preserve_day_boundary) {

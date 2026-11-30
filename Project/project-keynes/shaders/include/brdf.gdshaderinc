@@ -457,7 +457,10 @@ vec3 evaluate_brdf_blinn_phong_legacy(
 	// [terrain-gi] 与主路径同源：bent normal 定向 + sky visibility 遮蔽 + 弹射溢出。
 	vec3 amb_dir = sky_sh_ambient_brdf(lc, gi_ambient_normal(lc, N));
 	float geo_ao = gi_ambient_occlusion(lc, N);
-	vec3 diffuse = col * (amb_dir * s.ao * geo_ao * ambient_factor * lc.cloud_ambient
+	vec3 ambient_term = max(
+			amb_dir * s.ao * geo_ao * ambient_factor * lc.cloud_ambient,
+			vec3(lc.ambient_floor));
+	vec3 diffuse = col * (ambient_term
 						+ lc.bounce * lc.cloud_ambient
 						+ lc.sun_color_linear * NdotL * (lc.hillshade + diffuse_factor) * lc.direct_shadow);
 	vec3 specular = lc.sun_color_linear * pow(NdotH, shininess) * spec_amp * lc.direct_shadow;
@@ -478,11 +481,15 @@ vec3 evaluate_brdf(
 	if (lc.macro_lit) {
 		vec3 albedo_macro = USE_LINEAR_LIGHTING ? srgb_to_linear(s.base_color) : s.base_color;
 		// Macro irradiance is the high-quality terrain path's dominant light
-		// source. It must consume the same cloud ambient visibility as the
-		// regular BRDF path, otherwise diagnostics show cloud attenuation while
-		// the visible terrain remains unchanged.
-		return lc.macro_irradiance * albedo_macro * s.ao * lc.cloud_ambient
-			* lc.exposure + s.emission;
+		// source. It must consume the same cloud ambient visibility and dark
+		// floor as the regular BRDF path, otherwise night / shaded terrain
+		// collapses to pure black after 8-bit quantization and ACES tonemap.
+		vec3 macro_floor = vec3(lc.ambient_floor)
+			* mix(1.0, NIGHT_BRIGHTNESS_FLOOR, lc.night_factor);
+		vec3 macro_light = max(
+			lc.macro_irradiance * s.ao * lc.cloud_ambient,
+			macro_floor);
+		return macro_light * albedo_macro * lc.exposure + s.emission;
 	}
 	if (USE_PBR_BRDF) {
 		return evaluate_brdf_pbr(s, lc);

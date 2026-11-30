@@ -300,8 +300,9 @@ Dictionary DCWorldExt::start_runtime_worker(const Dictionary &config) {
             return out;
         }
     }
+    retire_runtime_snapshot(std::move(_runtime_display_commit.day_tail));
     _runtime_display_commit = {};
-    _runtime_display_resources.reset();
+    retire_runtime_snapshot(std::move(_runtime_display_resources));
     _climate_physics_committed.reset();
     _climate_writeback_applied_generation = 0;
     _climate_writeback_applied_day = -1;

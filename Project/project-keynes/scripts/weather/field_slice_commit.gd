@@ -144,7 +144,7 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 
 	var t_commit_loop_us: int = Time.get_ticks_usec()
 	var hexcell_facade_on: bool = solver._weather_system._hexcell_facade_on
-	var cp_transition = solver._weather_system._cp_for_front_flag
+	var cp_transition = solver._weather_system._state.cp_for_front_flag
 	var transition_enabled: bool = cp_transition != null \
 			and cp_transition.get("weather_transition_enabled") != null \
 			and bool(cp_transition.weather_transition_enabled)
@@ -172,7 +172,7 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 	if solver._field_slice_refresh_convergence and commit_n > 0:
 		convergence_delta_samples.resize(commit_n)
 	var native_wrote_next: bool = bool(solver._field_slice_native_knobs.get("weather_field_wrote_next", false))
-	if solver._weather_system._use_gdext_weather_field_commit \
+	if solver._weather_system._state.use_gdext_weather_field_commit \
 			and solver._weather_system._data_core_world_ext != null \
 			and solver._field_slice_fast_indexed \
 			and hexcell_facade_on \
@@ -238,8 +238,8 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 				if weather_dirty.size() == commit_n:
 					for repair_di in range(commit_n):
 						weather_dirty[repair_di] = 0
-				if not solver._weather_system._gdext_field_commit_warned_fallback:
-					solver._weather_system._gdext_field_commit_warned_fallback = true
+				if not solver._weather_system._state.gdext_field_commit_warned_fallback:
+					solver._weather_system._state.gdext_field_commit_warned_fallback = true
 					push_warning("[weather] gdext field commit did not publish visible MapData (%s); repaired with GDScript publish for this tick" % commit_publish_reason)
 	if not native_commit_done:
 		for i in range(cells.size()):
@@ -419,15 +419,15 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 	var n_cells: int = cells.size()
 	var distribute_ms_field: float = 0.0
 	var dist_done_by_cpp: bool = false
-	if solver._weather_system._use_gdext_weather_distribute and solver._weather_system._data_core_world_ext != null:
-		if not solver._weather_system._gdext_dist_first_attempt_logged:
-			solver._weather_system._gdext_dist_first_attempt_logged = true
+	if solver._weather_system._state.use_gdext_weather_distribute and solver._weather_system._data_core_world_ext != null:
+		if not solver._weather_system._state.gdext_dist_first_attempt_logged:
+			solver._weather_system._state.gdext_dist_first_attempt_logged = true
 			print("[weather/dist] first fast-path attempt: n_cells=%d ext_bound=%s" % [
 				n_cells, str(solver._weather_system._data_core_world_ext != null)
 			])
 		# 任务 5 verify：开启时先 snapshot 5 个 SoA/AoS 字段，跑完 C++ 后由
 		# _verify_gdext_distribute_against_gdscript 复位 + 跑 GDScript + 比对。
-		var verify_on: bool = solver._weather_system._distribute_verify_enabled
+		var verify_on: bool = solver._weather_system._state.distribute_verify_enabled
 		var snap_temp: PackedFloat32Array = PackedFloat32Array()
 		var snap_moist: PackedFloat32Array = PackedFloat32Array()
 		var snap_cover: PackedByteArray = PackedByteArray()
@@ -450,10 +450,10 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 			distribute_ms_field = dist_elapsed
 			# 把 C++ pass 写好的 cover_dirty 状态同步到 GDScript（dist 主路径
 			# 在 GDScript 版里也只通过 _cover_dirty 让下游 cover atlas 决定是否重 bake）。
-			solver._weather_system._cover_dirty = bool(dist_rc.get("cover_dirty", false)) or solver._weather_system._cover_dirty
-			solver._weather_system._gdext_dist_runs += 1
-			solver._weather_system._gdext_dist_total_ms += dist_elapsed
-			if solver._weather_system._gdext_dist_runs == 1:
+			solver._weather_system._state.cover_dirty = bool(dist_rc.get("cover_dirty", false)) or solver._weather_system._state.cover_dirty
+			solver._weather_system._state.gdext_dist_runs += 1
+			solver._weather_system._state.gdext_dist_total_ms += dist_elapsed
+			if solver._weather_system._state.gdext_dist_runs == 1:
 				print("[weather/dist] gdext path ACTIVE — first run elapsed=%.2fms (legacy GDScript baseline ≈ 11.6ms; charter target < 1.5ms)" % dist_elapsed)
 			dist_done_by_cpp = true
 			if verify_on:
@@ -464,7 +464,7 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 				dist_rc["snap_pre"] = snap_pre
 				solver._weather_system._verify_gdext_distribute_against_gdscript(map, n_cells, dist_rc)
 		else:
-			solver._weather_system._gdext_dist_fallbacks += 1
+			solver._weather_system._state.gdext_dist_fallbacks += 1
 	if not dist_done_by_cpp:
 		if solver._weather_system.has_method("_sync_weather_distribute_cache_to_cells"):
 			solver._weather_system._sync_weather_distribute_cache_to_cells(map, n_cells)
@@ -478,13 +478,13 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 	# 由 _verify_gdext_summary_against_gdscript 内部 restore + 跑 GDScript +
 	# 比较；commit 始终用 fronts_cpp。
 	var summary_done_by_cpp: bool = false
-	if solver._weather_system._use_gdext_weather_summary and solver._weather_system._data_core_world_ext != null:
-		if not solver._weather_system._gdext_summary_first_attempt_logged:
-			solver._weather_system._gdext_summary_first_attempt_logged = true
+	if solver._weather_system._state.use_gdext_weather_summary and solver._weather_system._data_core_world_ext != null:
+		if not solver._weather_system._state.gdext_summary_first_attempt_logged:
+			solver._weather_system._state.gdext_summary_first_attempt_logged = true
 			print("[weather/summary] first fast-path attempt: n_cells=%d ext_bound=%s" % [
 				map.cell_count(), str(solver._weather_system._data_core_world_ext != null)
 			])
-		var summary_verify_on: bool = solver._weather_system._summary_verify_enabled
+		var summary_verify_on: bool = solver._weather_system._state.summary_verify_enabled
 		if summary_verify_on:
 			solver._weather_system._data_core_world_ext.snapshot_weather_summary_state()
 		var fronts_v: Variant = solver._weather_system._try_run_weather_summary_fronts_gdext(map, world)
@@ -499,7 +499,7 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 	var summary_ms: float = (Time.get_ticks_usec() - t_us0_field) / 1000.0
 
 	var cyclone_ms_field: float = 0.0
-	if solver._weather_system._cyclone_wake_enabled:
+	if solver._weather_system._state.cyclone_wake_enabled:
 		t_us0_field = Time.get_ticks_usec()
 		# dots-monolith-split §1.1：cyclone_wake 已迁出至 DCWeatherFrontAdvect。
 		solver._weather_system._advect.tick_cyclone_wake(map)
@@ -526,7 +526,7 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 		"field_commit_dc_ms": commit_dc_ms,
 		"field_commit_convergence_ms": commit_convergence_ms,
 		"field_solve_tick": solver._weather_system._field_solve_tick,
-		"field_convergence_refresh_stride": solver._weather_system._field_convergence_refresh_stride,
+		"field_convergence_refresh_stride": solver._weather_system._state.field_convergence_refresh_stride,
 		"refresh_convergence": solver._field_slice_refresh_convergence,
 		"native_convergence_boost": solver._field_slice_native_convergence_boost,
 		"weather_convergence_dirty_count": convergence_delta_count,
@@ -549,9 +549,9 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 	# 任务 9：节流式回归告警（dist/summary 各自门槛 × 2 ring buffer 检测）
 	solver._weather_system.push_dist_perf_sample(distribute_ms_field)
 	solver._weather_system.push_summary_perf_sample(summary_ms)
-	solver._weather_system._last_map_for_query = map
-	solver._weather_system._current_map_for_tick = null
-	solver._weather_system._tick_cell_pos.clear()
+	solver._weather_system._state.last_map_for_query = map
+	solver._weather_system._state.current_map_for_tick = null
+	solver._weather_system._state.tick_cell_pos.clear()
 	solver._weather_system._tick_cell_neighbors.clear()
 	solver._weather_system._clear_weather_field_slice_state()
 	return solver._weather_system._active_fronts
@@ -564,7 +564,7 @@ static func commit(solver: DCWeatherFieldSolver) -> Array[WeatherFront]:
 # 的内部调用都最终落到下面的实现上。
 #
 # 依赖（通过 _weather_system 访问）：
-#   - _weather_system._field_advect_steps      : int     业务旋钮（保留在 weather_system）
+#   - _weather_system._state.field_advect_steps      : int     业务旋钮（保留在 weather_system）
 #   - _weather_system._hex_size                : float   网格尺度
 #   - _weather_system._cell_neighbors(cell,map): Array   1 环邻居（HexCell）
 #   - _weather_system._cell_world_pos(cell)    : Vector2 世界坐标

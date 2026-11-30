@@ -101,7 +101,7 @@ func _build_field_summary_fronts_legacy(host, map: MapData, world: WorldData) ->
 
 	var fronts: Array[WeatherFront] = [] as Array[WeatherFront]
 	var next_seeds: Array = []
-	var limit: int = mini(host._field_summary_limit, components.size())
+	var limit: int = mini(host._state.field_summary_limit, components.size())
 	for i in range(limit):
 		var c: Dictionary = components[i]
 		var front = WeatherFront.new()
@@ -144,14 +144,14 @@ func _build_field_summary_fronts_legacy(host, map: MapData, world: WorldData) ->
 		if host.DRIFT_DEBUG_LOG and i < 3:
 			if debug_inherited:
 				print("[weather-drift] day=%d c%d type=%d r=%.0f prev=%s new=%s drift=%s |drift|=%.1f vel=%s |vel|=%.1f" % [
-					host._day_counter, i, front.type, front.radius,
+					host._state.day_counter, i, front.type, front.radius,
 					str(debug_prev_center.round()), str(front.center.round()),
 					str(debug_observed_drift.round()), debug_observed_drift.length(),
 					str(front.velocity.round()), front.velocity.length(),
 				])
 			else:
 				print("[weather-drift] day=%d c%d type=%d r=%.0f NEW center=%s vel(fallback)=%s |vel|=%.1f" % [
-					host._day_counter, i, front.type, front.radius,
+					host._state.day_counter, i, front.type, front.radius,
 					str(front.center.round()),
 					str(front.velocity.round()), front.velocity.length(),
 				])

@@ -59,7 +59,7 @@ static func tick(owner: DynamicVisualAtlasUploadSystem, ctx) -> Dictionary:
 					and dirty_source.has_method("clear_dirty_mask"):
 				dirty_source.clear_dirty_mask()
 				dense_dirty_fallback = true
-				owner._lut_dense_fallback_count += 1
+				owner._state.lut_dense_fallback_count += 1
 			else:
 				dirty_indices = dirty_source.read_and_clear_dirty_mask()
 				dirty_count = dirty_indices.size()
@@ -95,7 +95,7 @@ static func tick(owner: DynamicVisualAtlasUploadSystem, ctx) -> Dictionary:
 		report["mask_dirty_count"] = dirty_count
 		report["lut_dense_dirty_fallback"] = dense_dirty_fallback
 		report["lut_dense_dirty_threshold"] = dense_dirty_threshold
-		report["lut_dense_fallback_count"] = owner._lut_dense_fallback_count
+		report["lut_dense_fallback_count"] = owner._state.lut_dense_fallback_count
 		var lut_wall_ms := float(Time.get_ticks_usec() - t_start_us) / 1000.0
 		report["elapsed_ms"] = lut_wall_ms
 		report["lut_refresh_ms"] = lut_wall_ms
@@ -116,8 +116,8 @@ static func tick(owner: DynamicVisualAtlasUploadSystem, ctx) -> Dictionary:
 		var ext = owner._get_world_ext()
 		if ext != null:
 			return owner._tick_cpp_pipeline(t_start_us, ext)
-		elif not owner._cpp_pipeline_warned_no_world:
-			owner._cpp_pipeline_warned_no_world = true
+		elif not owner._state.cpp_pipeline_warned_no_world:
+			owner._state.cpp_pipeline_warned_no_world = true
 			push_warning("[atlas-pipeline-cpp] 未绑定原生世界；fallback 到旧 4-phase 路径")
 
 	# Soft budget：单 tick 不应超过这个数值；用作 phase 推进的让出阈值。
@@ -152,7 +152,7 @@ static func tick(owner: DynamicVisualAtlasUploadSystem, ctx) -> Dictionary:
 			break
 
 	var elapsed_ms: float = float(Time.get_ticks_usec() - t_start_us) / 1000.0
-	owner._dvas_diag_max_tick_ms = max(owner._dvas_diag_max_tick_ms, elapsed_ms)
+	owner._state.dvas_diag_max_tick_ms = max(owner._state.dvas_diag_max_tick_ms, elapsed_ms)
 
 	# 清掉本 tick 的 cells_scanned 计数，下 tick 重置。
 	owner._aggregated_report["_cells_scanned_this_tick"] = 0

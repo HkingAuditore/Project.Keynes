@@ -1,5 +1,8 @@
 extends Node
 class_name PlayerController
+@warning_ignore_start("unused_private_class_variable")
+const PlayerControllerState = preload("res://scripts/game/player_controller_state.gd")
+var _state := PlayerControllerState.new()
 
 const NarrativeSession = preload("res://scripts/game/player_narrative_session.gd")
 
@@ -144,7 +147,6 @@ var _selected_cell = null
 var _cell_situation_picker: Callable
 var _player_country_handle := 0
 var _command_sequence := 1
-var _pause_before_menu := false
 var _country_facade = null
 var _economy_facade = null
 var _ideology_facade = null
@@ -152,10 +154,7 @@ var _modifier_facade = null
 # Regime effects: the last (country, regime) pair whose Modifier rows were
 # reconciled. Empty means "not reconciled yet", so the first commit after a
 var _era_reward_generation := 0
-var _era_reward_last_status := "NONE"
-var _era_reward_dismissed_generation := 0
 var _family_founding_offer_id := 0
-var _shown_ideology_generation := 0
 
 
 func configure(
@@ -259,9 +258,6 @@ func is_player_owned_cell(cell: int) -> bool:
 ## 只在 debug 构建且 GM 可用时生效（release 包 is_gm_available() 为 false）。
 const TOUCH_GM_TAP_MAX_MS := 450
 const TOUCH_GM_DOUBLE_WINDOW_MS := 800
-var _touch_gm_active: Dictionary = {}
-var _touch_gm_armed_ms := 0
-var _touch_gm_tap_times: PackedInt64Array = PackedInt64Array()
 
 
 func _notification(what: int) -> void:
@@ -374,10 +370,6 @@ func _on_ideology_command_settled(result: Dictionary) -> void:
 
 
 ## 事件音效与交互式音乐用的增量状态
-var _territory_snapshot := -1
-var _last_music_pop_sample_ms := 0
-var _camera_zoom_baseline := -1.0
-var _camera_zoom_user_engaged := false
 const MUSIC_POP_SAMPLE_INTERVAL_MS := 500
 
 ## 时代推进与国家人口驱动交互式配乐组曲（石器/农耕/王国/帝国）。
@@ -439,7 +431,6 @@ func _validate_command_args(id: StringName, args: Dictionary, facade = null) -> 
 
 
 static var _milestone_technology_ids: Dictionary = {}
-var _era_advancement_snapshot_hash := 0
 
 
 ## UI model of §5. Always the exact documented shape.
@@ -504,15 +495,8 @@ static func _military_command_entry(id: StringName, args: Dictionary) -> Diction
 	return PlayerControllerMilitaryScript._military_command_entry(id, args, MILITARY_COMMANDS)
 
 
-var _military_last_sequence := -1
 # Army order awaiting a map click (design §14.2). "move" previews the path on the
 # first click and confirms on the second; "area" takes the first click as centre.
-var _military_order_army := 0
-var _military_order_mode := ""
-var _military_order_radius := 0
-var _military_order_target := -1
-var _military_order_preview: Dictionary = {}
-var _military_order_message := ""
 
 
 static func _colonization_command_message(code: String) -> String:

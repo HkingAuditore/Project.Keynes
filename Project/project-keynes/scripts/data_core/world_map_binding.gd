@@ -137,8 +137,8 @@ static func bind_map_data(owner: Variant, map_data, demo_thermal_gradient_enable
 					% [String(slot.name), sz, n])
 				return
 	# 5) Topology 挂入
-	owner._topo_neighbors = map_data.neighbor_indices_packed()
-	owner._topo_built = true
+	owner._state.topo_neighbors = map_data.neighbor_indices_packed()
+	owner._state.topo_built = true
 	# 6) Dirty mask 同步（plan: cell-dirty-push-and-dots-atlas-bakers, A）。
 	#    mask 大小 = cells pool capacity = n_cells。重 bind 时强制清零（旧脏作废）。
 	owner._resize_dirty_mask(n)
@@ -222,22 +222,22 @@ static func rebind_map_data(owner: Variant, map_data = null, demo_thermal_gradie
 ##  - neighbor_index(idx, dir): 返回邻居 idx（无邻居返回 -1）
 ##  - neighbors_packed(): 返回底层 PackedInt32Array (size = cell_count*6)
 static func topology_neighbor_index(owner: Variant, idx: int, dir: int) -> int:
-	if not owner._topo_built:
+	if not owner._state.topo_built:
 		push_error("[DCWorld] topology not built; call bind_map_data first")
 		return -1
 	if idx < 0 or dir < 0 or dir > 5:
 		return -1
 	var base: int = idx * 6 + dir
-	if base >= owner._topo_neighbors.size():
+	if base >= owner._state.topo_neighbors.size():
 		return -1
-	return owner._topo_neighbors[base]
+	return owner._state.topo_neighbors[base]
 
 
 static func topology_neighbors_packed(owner: Variant) -> PackedInt32Array:
-	if not owner._topo_built:
+	if not owner._state.topo_built:
 		push_error("[DCWorld] topology not built; call bind_map_data first")
 		return PackedInt32Array()
-	return owner._topo_neighbors
+	return owner._state.topo_neighbors
 
 
 ## 内部：注册 cell-level F32 component 并挂入引用（重复调用幂等）。

@@ -1,5 +1,6 @@
 class_name ShrubLayer
 extends Node2D
+@warning_ignore_start("unused_private_class_variable")
 
 const ShrubFullRebuild = preload("res://scripts/rendering/shrub_full_rebuild.gd")
 const ShrubLodPolicy = preload("res://scripts/rendering/shrub_lod_policy.gd")
@@ -15,6 +16,9 @@ const Family_materials = preload("res://scripts/rendering/shrub/family_materials
 const Chunk_nodes = preload("res://scripts/rendering/shrub/chunk_nodes.gd")
 const Chunk_budget = preload("res://scripts/rendering/shrub/chunk_budget.gd")
 const Chunk_refresh = preload("res://scripts/rendering/shrub/chunk_refresh.gd")
+const ShrubState = preload("res://scripts/rendering/shrub/state.gd")
+
+var _state := ShrubState.new()
 
 # Kept on the host for the existing ShrubLayer API; the values are authored by
 # the stateless collaborators.
@@ -126,7 +130,6 @@ var native_lod_order_enabled := true:
 # 上一次 _rebuild_instances 实际走的路径（"gdext" / "gdscript"），供调试/性能日志。
 var _last_scatter_path: String = "none"
 var _last_rebuild_ms: float = 0.0
-var _last_candidate_count: int = 0
 var _settlement_core_buckets := PackedByteArray()
 var _eternal_min_elevation_rad: float = deg_to_rad(10.0)
 var _eternal_max_hour_angle_rad: float = deg_to_rad(70.0)
@@ -152,27 +155,8 @@ const SETTLEMENT_DETAIL_FOOTPRINT_RADIUS := 0.85
 func set_settlement_core_buckets(value: PackedByteArray) -> void:
 	return Lifecycle.set_settlement_core_buckets(self, value)
 
-var _last_wrap_edge_copy_count: int = 0
-var _last_rebuild_reason: String = ""
-var _last_incremental_cells: int = 0
-var _last_incremental_missing_slots: int = 0
-var _last_incremental_dropped_instances: int = 0
-var _last_dirty_chunks: int = 0
-var _last_native_sampled_cells: int = 0
-var _last_native_active_cells: int = 0
-var _last_native_water_cache_ms: float = 0.0
-var _last_native_context_ms: float = 0.0
-var _last_native_knobs_ms: float = 0.0
-var _last_native_call_ms: float = 0.0
-var _last_native_apply_ms: float = 0.0
-var _last_cache_update_ms: float = 0.0
 var _last_assemble_ms: float = 0.0
-var _cell_instance_lookup: Dictionary = {}
-var _native_offset_is_water_cache: PackedByteArray = PackedByteArray()
-var _native_offset_cache_dims: Vector2i = Vector2i.ZERO
-var _native_veg_climate_tables: Dictionary = {}
 var _native_delta_common_knobs: Dictionary = {}
-var _chunked_multimesh_enabled: bool = true
 var _chunk_size_cells: int = 8
 var _chunk_nodes: Dictionary = {}
 ## chunk_id -> {cell_idx: PackedFloat32Array}。生态变化只替换 dirty cell，
@@ -183,14 +167,11 @@ var _chunk_cell_payloads: Dictionary = {}
 var _chunk_assembled_payloads: Dictionary = {}
 ## 地图几何在运行期不变。可见性查询复用 cell 列表与包围盒，避免每层每帧重新
 ## cube/offset 转换并扫描整个 superchunk。
-var _chunk_cell_indices_cache: Dictionary = {}
-var _chunk_world_bounds_cache: Dictionary = {}
 var _chunk_cell_cache_builds: int = 0
 var _chunk_bounds_cache_builds: int = 0
 var _active_instance_count_cache: int = 0
 var _active_instance_count_valid: bool = false
 var _active_instance_count_scans: int = 0
-var _defer_initial_rebuild := false
 var _static_canopy_enabled := true
 var _chunk_dormant_since_msec: Dictionary = {}
 var _chunk_wrap_nodes: Dictionary = {}
@@ -203,7 +184,6 @@ var _material: ShaderMaterial = null
 ## [veg-fog-knowledge 2026-11-18] 当前 enum_lut（知识度表）引用，用于每帧廉价比较：
 ## 世界烘完前 set_world_material_inputs 会把参数绑成空纹理，之后对象变了也没人补，
 ## 结果植被永远判成"可见"、知识度淡出完全不生效。
-var _enum_lut_bound: Texture2D = null
 var _single_wrap_nodes: Array[MultiMeshInstance2D] = []
 
 # [veg-cast-shadow] 投影 pass：专用「软边椭圆 blob」网格（不复用植株多裂片网格——复用会按各裂片
@@ -212,7 +192,6 @@ var _single_wrap_nodes: Array[MultiMeshInstance2D] = []
 var _shadow_material: ShaderMaterial = null
 var _shadow_mmi: MultiMeshInstance2D = null
 var _shadow_multimesh: MultiMesh = null
-var _shadow_blob_mesh: ArrayMesh = null
 # [veg-cast-shadow perf] 投影与植株「逐 chunk 镜像」：每个植株 chunk 配一个 shadow chunk 节点
 # （blob 网格 + 低 z + shadow 材质），buffer 直接镜像对应植株 chunk。演替只重写「脏 chunk」的
 # buffer → 投影同步成本 = O(该 chunk)，与植株自身更新同阶（不再全图 O(total) 重传）。方向/长度/
@@ -220,37 +199,22 @@ var _shadow_blob_mesh: ArrayMesh = null
 # _shadow_multimesh/_shadow_mmi 仅用于「单节点(非分块)回退模式」。
 var _shadow_chunk_nodes: Dictionary = {}
 var _shadow_chunk_wrap_nodes: Dictionary = {}
-var _single_shadow_wrap_nodes: Array[MultiMeshInstance2D] = []
-var _shadow_built_total: int = 0   # 单节点回退模式：上次镜像的实例数（用于按需重建）
 var _shadow_fraction: float = 1.0
-var _shadow_strength_base: float = 0.32
 var _camera_zoom: float = 1.0
-var _camera_zoom_initialized: bool = false
 var _camera_lod_hidden: bool = false
 var _lod_alpha: float = 1.0
 var _lod_zoom_t: float = 1.0
-var _lod_far_visible_fraction: float = 1.0
 var _camera_view_rect: Rect2 = Rect2()
 var _camera_prefetch_rect: Rect2 = Rect2()
 var _camera_view_center: Vector2 = Vector2.ZERO
 var _camera_view_initialized: bool = false
-var _visible_chunk_count: int = 0
-var _prefetch_chunk_count: int = 0
-var _family_style_id: int = 0
 var _family_batch_suppressed: bool = false
 var _zoom_visible_fraction: float = 1.0
 
 var _instance_cell_indices: PackedInt32Array = PackedInt32Array()
 var _instance_positions: PackedVector2Array = PackedVector2Array()
-var _instance_rotations: PackedFloat32Array = PackedFloat32Array()
 var _instance_sizes: PackedFloat32Array = PackedFloat32Array()
-var _instance_seeds: PackedFloat32Array = PackedFloat32Array()
-var _instance_variants: PackedFloat32Array = PackedFloat32Array()
-var _instance_forms: PackedFloat32Array = PackedFloat32Array()
-var _instance_scores: PackedFloat32Array = PackedFloat32Array()
-var _instance_cells: Array = []
 var _instance_count: int = 0
-var _far_instance_count: int = 0
 
 
 
@@ -483,16 +447,6 @@ const VP_BUDGET_NEAR_T := 0.5               # t ≤ 0.5 记作「内圈 near」�
 const VP_BUDGET_COVERAGE_FLOOR := 0.20      # 视口内每个 chunk 的覆盖保底（占其期望值）
 const VP_BUDGET_COVERAGE_SHARE := 0.60      # 保底最多吃掉预算的比例，剩下留给近处优先
 
-var _vp_budget_cache_valid: bool = false
-var _vp_budget_cache_rect: Rect2 = Rect2()
-var _vp_budget_cache_zoom: float = -1.0
-var _vp_budget_cache_fraction: float = -1.0
-var _vp_budget_cache_diag: Dictionary = {}
-var _vp_budget_applies: int = 0
-var _vp_budget_skips: int = 0
-var _vp_budget_last_ms: float = 0.0
-var _vp_budget_log_enabled: bool = false
-var _vp_budget_log_count: int = 0
 
 
 # 日志开关沿用 hex_renderer.detail_scatter_rebuild_log_enabled 的语义：

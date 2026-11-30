@@ -120,7 +120,7 @@ TerrainInstanceLight eval_terrain_instance_lighting(vec2 world_center) {
 	float ndl = max(dot(n, ed.sun_dir), 0.0)
 		* ed.local_day * hs.direct_visibility;
 	float mdl = max(dot(n, -ed.sun_dir), 0.0) * ed.moon_strength;
-	result.color = macro_lit ? macro_light : (
+	result.color = macro_lit ? max(macro_light, vec3(0.15)) * tod_exposure : (
 		amb * mix(1.0, 0.62, ed.local_day) * sky
 		+ wl_bounce
 		+ ed.sun_col * ndl * 0.78

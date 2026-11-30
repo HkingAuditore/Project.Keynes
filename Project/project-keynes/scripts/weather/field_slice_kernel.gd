@@ -23,8 +23,8 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		# 一次性诊断：第一次进入 fast path 时打一条日志，把 5 个 precondition
 		# 的真实状态以及 n_cells / cell_budget 全打出，方便排查。已成功跑过
 		# 一次后不再 spam。
-		if not solver._weather_system._gdext_field_first_attempt_logged:
-			solver._weather_system._gdext_field_first_attempt_logged = true
+		if not solver._weather_system._state.gdext_field_first_attempt_logged:
+			solver._weather_system._state.gdext_field_first_attempt_logged = true
 			print("[weather/F.1] first fast-path attempt: n_cells=%d cell_budget=%d (would-end_i=%d) fast_indexed=%s ext_bound=%s" % [
 				n_cells, cell_budget, end_i, str(solver._field_slice_fast_indexed), str(solver._weather_system._data_core_world_ext != null)
 			])
@@ -34,32 +34,32 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 			# 看到完整 round，保持中间态不可见。
 			solver._field_slice_results_in_soa = false
 			solver._field_slice_native_convergence_boost = solver._field_slice_refresh_convergence \
-				and not solver._weather_system._field_verify_enabled
+				and not solver._weather_system._state.field_verify_enabled
 			# A/B 验证（dev 诊断 only）：在 C++ 写完 SoA 之后，把 next_* 快照、
 			# 复位 SoA、跑一遍 GDScript loop 写到独立缓冲区，然后逐 cell 对账。
 			# 失败时 push_warning 并打首次发散位置；不影响本 tick commit（commit
 			# 仍走 C++ 结果——出 bug 时玩家肉眼能看到，verify 只是给 dev 抓证据）。
 			var done_native: bool = end_i >= n_cells
 			var transition_enabled_native: bool = false
-			var cp_native = solver._weather_system._cp_for_front_flag
+			var cp_native = solver._weather_system._state.cp_for_front_flag
 			if cp_native != null and cp_native.get("weather_transition_enabled") != null:
 				transition_enabled_native = bool(cp_native.weather_transition_enabled)
 			var native_wrote_next: bool = bool(solver._field_slice_native_knobs.get("weather_field_wrote_next", false))
 			if done_native:
 				if not native_wrote_next and (
-						solver._weather_system._field_verify_enabled
+						solver._weather_system._state.field_verify_enabled
 						or not solver._weather_system._hexcell_facade_on
 						or transition_enabled_native):
 					solver._weather_system._pull_gdext_field_results_to_next(map, n_cells)
-				if solver._weather_system._field_verify_enabled:
+				if solver._weather_system._state.field_verify_enabled:
 					solver._weather_system._verify_gdext_field_against_gdscript(map, world, n_cells)
 			solver._field_slice_cursor = end_i
 			solver._field_slice_solve_ms += rc
 			solver._field_slice_last_ms = rc
-			solver._weather_system._gdext_field_runs += 1
-			solver._weather_system._gdext_field_total_ms += rc
+			solver._weather_system._state.gdext_field_runs += 1
+			solver._weather_system._state.gdext_field_total_ms += rc
 			# 一次性确认日志：第一次成功跑过 C++ 后打一条，后续静默
-			if solver._weather_system._gdext_field_runs == 1:
+			if solver._weather_system._state.gdext_field_runs == 1:
 				print("[weather/F.1] gdext path ACTIVE — first run elapsed=%.2fms (legacy GDScript baseline ≈ 13ms; charter §7 target < 2ms)" % rc)
 			return {
 				"done": done_native,
@@ -70,7 +70,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 				"cursor_start": start_i,
 				"cursor_end": end_i,
 			}
-		solver._weather_system._gdext_field_fallbacks += 1
+		solver._weather_system._state.gdext_field_fallbacks += 1
 		# rc<0 时 C++ 已经在 console push_warning 了，不需要再叠加日志。
 
 	var cell_pos: PackedVector2Array = solver._field_slice_cell_pos
@@ -127,7 +127,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 	const AUTOCONVERSION := 0.16
 	# [climate-zone-fix P3] 修漂移：原 const 0.12 与 C++ 主路径(读 field_precip_base_frac knob=cp.weather_field_precip_base_frac=0.08)
 	# 不一致。改读同一 weather_system 成员，两路逐位同源(生产默认 0.08)。
-	var PRECIP_BASE_FRAC: float = solver._weather_system._field_precip_base_frac
+	var PRECIP_BASE_FRAC: float = solver._weather_system._state.field_precip_base_frac
 	const LIFT_PRECIP_GAIN := 0.25
 	const CONV_PRECIP_GAIN := 1.95   # B1(2026-06-28) 1.80→1.95 提辐合致雨权重,补温度对流减弱→r(precip,conv)↑。镜像 world_ext.cpp
 	const ORO_PRECIP_GAIN := 0.10
@@ -135,12 +135,12 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 	# 热力对流(大陆夏季雷暴)：地表加热+本地水汽 → 凝结/降水，修复内陆"水汽到了却凝不成雨"。镜像 world_ext field_thermal_conv_*。
 	const THERMAL_CONV_COND := 1.15   # 降低静态热力云源，让移动/平流项主导雨云
 	# [climate-zone-fix P3] 导出为旋钮(cp.weather_field_thermal_conv_precip)；两路读同一 weather_system 成员保 SAME_SOURCE。
-	var THERMAL_CONV_PRECIP: float = solver._weather_system._field_thermal_conv_precip
+	var THERMAL_CONV_PRECIP: float = solver._weather_system._state.field_thermal_conv_precip
 	# ─── climate-realism Stage1 (2026-06-23): Hadley/Ferrel 垂直运动项 omega ──
 	# 键在「热赤道」相对纬度(随季迁移、无直线条带): ITCZ/风暴轴上升带增雨, 副热带下沉带抑制凝结+降水。
 	# lat_te_norm 由 begin_slice 按 zonal-max 温度逐 tick 计算。镜像 world_ext.cpp。
 	# [climate-zone-fix P3] 导出为旋钮(cp.weather_field_omega_ascent_gain)；两路读同一 weather_system 成员保 SAME_SOURCE。
-	var OMEGA_ASCENT_GAIN: float = solver._weather_system._field_omega_ascent_gain  # ITCZ(|dlat|<~12°)/风暴轴上升带成雨增益(下调弱化静止ITCZ)
+	var OMEGA_ASCENT_GAIN: float = solver._weather_system._state.field_omega_ascent_gain  # ITCZ(|dlat|<~12°)/风暴轴上升带成雨增益(下调弱化静止ITCZ)
 	const OMEGA_DESCENT_GAIN := 0.70   # 副热带(|dlat|~22-34°)下沉带降水抑制
 	const OMEGA_DESCENT_COND := 0.45   # 副热带下沉抑制凝结→晴空(利于热浪/旱灾)
 	# ─── climate-realism Stage6 (2026-06-23): 湿度充放电 recharge-discharge ─────
@@ -185,7 +185,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 			wind = solver._weather_system._sample_terrain_wind(map, world, pos, ny, solver._weather_system._season_phase)
 		var wind_dir: Vector2 = wind.normalized() if wind.length_squared() > 0.0001 else Vector2.RIGHT
 
-		var upstream_idx: int = solver._neighbor_aligned_idx(i, -wind_dir, cell_pos, neighbor_indices) if fast_indexed and solver._weather_system._field_advect_steps > 0 else -1
+		var upstream_idx: int = solver._neighbor_aligned_idx(i, -wind_dir, cell_pos, neighbor_indices) if fast_indexed and solver._weather_system._state.field_advect_steps > 0 else -1
 		var advected_vapor: float = solver._upstream_vapor_idx_from_first(i, upstream_idx, cell_pos, neighbor_indices, prev_vapor, wind_dir) if fast_indexed else solver._upstream_vapor_cached(cell, map, prev_vapor, wind_dir)
 		var neighbor_vapor: float = solver._neighbor_average_vapor_idx(i, neighbor_indices, prev_vapor) if fast_indexed else solver._neighbor_average_vapor_cached(cell, map, prev_vapor)
 		var raw_wind_speed: float = soa_wind_speed[i] if soa_wind_speed.size() == n_cells else wind.length()
@@ -211,7 +211,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		elif has_river:
 			effective_ocean_an = maxf(ocean_an, river_evap_floor)
 
-		var temp_evap: float = maxf(solver._weather_system._field_cool_season_vapor_floor, smoothstep(0.10, 0.78, temp))  # [P3] 冷季蒸发地板(0=原行为)
+		var temp_evap: float = maxf(solver._weather_system._state.field_cool_season_vapor_floor, smoothstep(0.10, 0.78, temp))  # [P3] 冷季蒸发地板(0=原行为)
 		var wind_evap: float = 0.70 + wind_mag * 0.55
 		var soil_norm: float = clampf(0.5 + (soa_soil_moisture[i] if soa_soil_moisture.size() == n_cells else cell.soil_moisture), 0.0, 1.0)
 		var veg_vitality: float = clampf(soa_veg_vitality[i] if soa_veg_vitality.size() == n_cells else cell.vegetation_vitality, 0.0, 1.0)
@@ -227,16 +227,16 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 				wet_terrain_bonus = 0.0
 		var source_local: float = 0.0
 		if on_water:
-			source_local = (0.018 + temp_evap * 0.052) * solver._weather_system._field_ocean_evap_gain * wind_evap
+			source_local = (0.018 + temp_evap * 0.052) * solver._weather_system._state.field_ocean_evap_gain * wind_evap
 			source_local *= clampf(1.0 + effective_ocean_an * 0.55, 0.55, 1.45)
 			source_local *= 1.0 - sea_ice * 0.92
 			if is_lake:
-				source_local *= solver._weather_system._field_lake_evap_scale
+				source_local *= solver._weather_system._state.field_lake_evap_scale
 		else:
 			source_local = (0.005 + base_m * 0.010 + soil_norm * 0.020 + veg_flux * 0.016 + wet_terrain_bonus) \
-				* solver._weather_system._field_land_evapotranspiration_gain * temp_evap * (0.85 + wind_mag * 0.25)
+				* solver._weather_system._state.field_land_evapotranspiration_gain * temp_evap * (0.85 + wind_mag * 0.25)
 			if has_river:
-				var river_extra: float = (0.010 + river_flow_feedback * 0.020) * solver._weather_system._field_land_evapotranspiration_gain * temp_evap
+				var river_extra: float = (0.010 + river_flow_feedback * 0.020) * solver._weather_system._state.field_land_evapotranspiration_gain * temp_evap
 				source_local += river_extra * river_source_scale
 
 		var source_upwind: float = source_local
@@ -258,7 +258,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 					* (1.0 - smoothstep(0.16, 0.44, up_forcing_proxy)) \
 					* (0.35 + up_river_q * 0.65), 0.0, 1.0)
 			var up_river_source_scale: float = 1.0 - up_river_recycle_lock * 0.72
-			var up_temp_evap: float = maxf(solver._weather_system._field_cool_season_vapor_floor, smoothstep(0.10, 0.78, up_temp))  # [P3] 冷季蒸发地板(0=原行为)
+			var up_temp_evap: float = maxf(solver._weather_system._state.field_cool_season_vapor_floor, smoothstep(0.10, 0.78, up_temp))  # [P3] 冷季蒸发地板(0=原行为)
 			var up_ocean_an: float = temp_anom_arr[upstream_idx] if temp_anom_arr.size() == n_cells and up_on_water else effective_ocean_an
 			var up_soil: float = clampf(0.5 + (soa_soil_moisture[upstream_idx] if soa_soil_moisture.size() == n_cells else up_cell.soil_moisture), 0.0, 1.0)
 			var up_vitality: float = clampf(soa_veg_vitality[upstream_idx] if soa_veg_vitality.size() == n_cells else up_cell.vegetation_vitality, 0.0, 1.0)
@@ -273,23 +273,23 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 				_:
 					up_wet_bonus = 0.0
 			if up_on_water:
-				source_upwind = (0.018 + up_temp_evap * 0.052) * solver._weather_system._field_ocean_evap_gain * wind_evap
+				source_upwind = (0.018 + up_temp_evap * 0.052) * solver._weather_system._state.field_ocean_evap_gain * wind_evap
 				source_upwind *= clampf(1.0 + up_ocean_an * 0.55, 0.55, 1.45)
 				source_upwind *= 1.0 - up_sea_ice * 0.92
 				if up_is_lake:
-					source_upwind *= solver._weather_system._field_lake_evap_scale
+					source_upwind *= solver._weather_system._state.field_lake_evap_scale
 			else:
 				source_upwind = (0.005 + up_base_m * 0.010 + up_soil * 0.020 + up_veg_flux * 0.016 + up_wet_bonus) \
-					* solver._weather_system._field_land_evapotranspiration_gain * up_temp_evap * (0.85 + wind_mag * 0.25)
+					* solver._weather_system._state.field_land_evapotranspiration_gain * up_temp_evap * (0.85 + wind_mag * 0.25)
 				if up_has_river:
-					var up_river_extra: float = (0.010 + up_river_q * 0.020) * solver._weather_system._field_land_evapotranspiration_gain * up_temp_evap
+					var up_river_extra: float = (0.010 + up_river_q * 0.020) * solver._weather_system._state.field_land_evapotranspiration_gain * up_temp_evap
 					source_upwind += up_river_extra * up_river_source_scale
 
 		# 平流式湿团：vapor 去 base_m 锚定 → 本地与上风加权平流(强度随风速) + 邻域扩散 + 蒸发源。
 		# 允许短暂过饱和(不夹 cap 上限)，由后续凝结消耗 → 随风移动的湿团。镜像 world_ext.cpp。
 		var adv_w_v: float = minf(ADV_VAPOR * (0.75 + 0.25 * wind_mag), 0.99)  # 同步C++ vapor 平流主导
 		var vapor: float = lerpf(prev_vapor[i], advected_vapor, adv_w_v)
-		vapor = lerpf(vapor, neighbor_vapor, solver._weather_system._field_diffusion)
+		vapor = lerpf(vapor, neighbor_vapor, solver._weather_system._state.field_diffusion)
 		vapor = maxf(0.0, vapor + source_local + source_upwind * wind_mag * 0.25)
 
 		# (背风焚风干燥已移入下方凝结/降水的 lift<0 抑制，避免对 vapor 重复扣减)
@@ -316,7 +316,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		var relative_humidity: float = maxf(vapor / maxf(vapor_capacity, 0.001), 0.0)
 		var frontal_convergence: float = smoothstep(0.02, 0.46, convergence)  # W3: 旧 0.14 按 p50=0.376 的假基线标的；net p50=0.016/p90=0.458
 		var humidity_front_gate: float = smoothstep(0.25, 0.78, relative_humidity)  # Stage2: 0.38→0.25 让冷湿锋面也成雨(温带过境雨团/冷区降雪)
-		var frontogenesis: float = clampf(frontal_convergence * smoothstep(0.04, 0.16, temp_gradient) * humidity_front_gate * solver._weather_system._field_frontogenesis_gain, 0.0, 1.0)
+		var frontogenesis: float = clampf(frontal_convergence * smoothstep(0.04, 0.16, temp_gradient) * humidity_front_gate * solver._weather_system._state.field_frontogenesis_gain, 0.0, 1.0)
 		var lift_pos: float = maxf(lift, 0.0)
 		# Stage11 层状降水(stratiform)：补对流暖门(temp>0.48)挡死的冷/高/水区降水——湿度+弱抬升(地形/辐合/
 		# 锋面/海面层云·lake-effect),冷区权重高(与对流互补)。修 #4湖/#5a雪/#6山。镜像 world_ext.cpp。
@@ -325,7 +325,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		var strat_drive: float = lift_pos * 0.90 + convergence * 0.70 + frontogenesis * 0.80  # W3: 0.60→0.70
 		if on_water:
 			strat_drive += (0.22 + wind_mag * 0.30) * (1.0 - sea_ice * 0.92)
-		var stratiform: float = clampf(strat_humid * strat_cool * minf(strat_drive, 1.0) * solver._weather_system._field_stratiform_gain, 0.0, 1.0)  # [P3] 层状增益镜像 C++ field_stratiform_gain
+		var stratiform: float = clampf(strat_humid * strat_cool * minf(strat_drive, 1.0) * solver._weather_system._state.field_stratiform_gain, 0.0, 1.0)  # [P3] 层状增益镜像 C++ field_stratiform_gain
 
 		# 热力对流(大陆夏季雷暴/对流雨)：地表加热+本地水汽 → 浮力凝结+高效降水。修复内陆 rh 永远
 		# <<静力阈、lift/辐合皆缺 → 蒸散/平流来的 vapor 凝不成云的死结(用户洞察:内陆蒸发应能成雨)。
@@ -382,7 +382,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		cond_force *= 1.0 - omega_descent * OMEGA_DESCENT_COND   # 副热带下沉抑制凝结
 		var condensation: float = vapor * cond_force * CONDENSE_RATE
 		if lift < 0.0:
-			condensation *= maxf(1.0 + lift * solver._weather_system._field_rain_shadow_drying, 0.0)
+			condensation *= maxf(1.0 + lift * solver._weather_system._state.field_rain_shadow_drying, 0.0)
 		condensation = clampf(condensation, 0.0, vapor * 0.92)
 		vapor -= condensation
 
@@ -393,7 +393,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 			var cw_neighbor: float = solver._neighbor_average_vapor_idx(i, neighbor_indices, prev_cloud_water_arr)
 			var adv_w_c: float = minf(ADV_CLOUD * (0.55 + 0.45 * wind_mag), 0.98)
 			cloud_water = lerpf(cloud_water, cw_upwind, adv_w_c)
-			cloud_water = lerpf(cloud_water, cw_neighbor, solver._weather_system._field_diffusion)
+			cloud_water = lerpf(cloud_water, cw_neighbor, solver._weather_system._state.field_diffusion)
 		cloud_water = clampf(cloud_water + condensation, 0.0, 1.0)
 
 		var instability: float = clampf(
@@ -419,7 +419,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		# Stage6e 对流抑制记忆(双稳)：读取累积抑制(本 tick 起始值)，硬阈压制移到最终降水处(EMA 之后)。
 		var inhib_old: float = solver._convective_inhib[i] if solver._convective_inhib.size() == n_cells else 0.0
 		if lift < 0.0:
-			precip_target *= 1.0 - minf(maxf(-lift, 0.0) * solver._weather_system._field_rain_shadow_drying, 0.85)
+			precip_target *= 1.0 - minf(maxf(-lift, 0.0) * solver._weather_system._state.field_rain_shadow_drying, 0.85)
 		if has_river and river_recycle_lock > 0.0:
 			var river_relief: float = river_recycle_lock * (1.0 - smoothstep(0.22, 0.50, dynamic_forcing))
 			if river_relief > 0.0:
@@ -443,7 +443,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 			drv_hc *= 0.68
 			ocean_drive = maxf(maxf(drv_an, drv_in), maxf(maxf(drv_cv, drv_fr), maxf(drv_mn, drv_hc)))
 			ocean_drive = maxf(ocean_drive, omega_ascent)   # ITCZ/风暴轴上升带释放海面降水抑制
-			var precip_suppression: float = solver._weather_system._field_ocean_precip_suppression
+			var precip_suppression: float = solver._weather_system._state.field_ocean_precip_suppression
 			if is_lake:
 				precip_suppression = minf(precip_suppression, 0.35)  # Stage9: 湖泊≈陆地降水(0.70→0.35)→湖区不再始终晴
 			else:
@@ -463,7 +463,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 			vapor += marine_scour * 0.55
 
 		# 干空气云水再蒸发回 vapor（湿团边缘消散 → 闭合水量收支）。
-		var reevap: float = clampf(cloud_water * solver._weather_system._field_cloud_reevap * (1.0 - relative_humidity) * (1.0 + post_rain_subsidence * 1.75 + quiet_core * 0.75), 0.0, cloud_water)
+		var reevap: float = clampf(cloud_water * solver._weather_system._state.field_cloud_reevap * (1.0 - relative_humidity) * (1.0 + post_rain_subsidence * 1.75 + quiet_core * 0.75), 0.0, cloud_water)
 		cloud_water -= reevap
 		vapor += reevap
 		if on_water:
@@ -473,12 +473,12 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 		# Stage10 不应期(inhib≥1)作用于 target(EMA 前)→降水随惯性平滑衰减到近零，不再瞬间砍断(去时间跳变)。镜像 world_ext.cpp。
 		if inhib_old >= 1.0:
 			precip_target *= 1.0 - INHIB_STRENGTH
-		var precip: float = lerpf(prev_precip[i], precip_target, solver._weather_system._field_precip_inertia)
+		var precip: float = lerpf(prev_precip[i], precip_target, solver._weather_system._state.field_precip_inertia)
 		if precip_target < prev_precip[i] and dynamic_forcing < 0.20:
 			precip = lerpf(precip, precip_target, post_rain_subsidence * 0.55)
 		# 按配置做空间平滑。削峰权重较小，保留局部强降水。
 		var nbr_precip: float = solver._neighbor_average_vapor_idx(i, neighbor_indices, prev_precip) if fast_indexed else solver._neighbor_average_vapor_cached(cell, map, prev_precip)
-		var smooth_k: float = solver._weather_system._field_precip_spatial_smooth
+		var smooth_k: float = solver._weather_system._state.field_precip_spatial_smooth
 		precip = lerpf(precip, nbr_precip, smooth_k if nbr_precip > precip else smooth_k * 0.30)
 		var effective_precip_floor: float = 0.014 if on_water else 0.018
 		if precip < 0.003:
@@ -514,7 +514,7 @@ static func run_slice(solver: DCWeatherFieldSolver, cell_budget: int) -> Diction
 			cloud_floor = maxf(cloud_floor, fair_cloud_floor)
 		var cloud: float = clampf(maxf(cloud_water * 1.10 + condensation * 0.25, cloud_floor), 0.0, 1.0)
 		if prev_cloud_arr.size() == n_cells:
-			cloud = lerpf(prev_cloud_arr[i], cloud, solver._weather_system._field_cloud_inertia)  # Stage15 云量时间 EMA，镜像 C++ field_cloud_inertia
+			cloud = lerpf(prev_cloud_arr[i], cloud, solver._weather_system._state.field_cloud_inertia)  # Stage15 云量时间 EMA，镜像 C++ field_cloud_inertia
 
 		var wt: int = solver._weather_system._classify_field_weather_at(temp, vapor, cloud, cloud_water, precip, instability, ocean_an, raw_wind_speed, temp_anom_i, maxf(onshore_moist_flux, coastal_monsoon_flux), on_water, snow_cover_cls)
 		if precip > 0.0:

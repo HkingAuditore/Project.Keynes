@@ -14,7 +14,7 @@ static func _build_page_tax_section(panel, context: Dictionary) -> void:
 	panel._page_tax_lane_summaries.clear()
 	panel._page_tax_section = null
 	panel._reset_tax_button = null
-	panel._tax_page_cell = int(context.get("cell", -1))
+	panel._state.tax_page_cell = int(context.get("cell", -1))
 	var defaults: Array = context.get("default_lanes", [])
 	if defaults.is_empty():
 		return
@@ -308,7 +308,7 @@ static func _request_category_tax_reset(panel) -> void:
 	var targets: Array = panel._tax_context.get("reset_targets", [])
 	if targets.is_empty():
 		return
-	panel._tax_reset_request = {"cell": panel._cell_index, "tab": panel._current_tab,
+	panel._state.tax_reset_request = {"cell": panel._cell_index, "tab": panel._current_tab,
 		"targets": targets.duplicate(true)}
 	panel._clear_tax_confirmation.title = "重置本栏税收设置"
 	panel._clear_tax_confirmation.dialog_text = (
@@ -319,8 +319,8 @@ static func _request_category_tax_reset(panel) -> void:
 
 
 static func _on_category_tax_reset_confirmed(panel) -> void:
-	var request: Dictionary = panel._tax_reset_request
-	panel._tax_reset_request = {}
+	var request: Dictionary = panel._state.tax_reset_request
+	panel._state.tax_reset_request = {}
 	if int(request.get("cell", -1)) != panel._cell_index \
 			or String(request.get("tab", "")) != panel._current_tab \
 			or not bool(panel._tax_context.get("editable", false)):

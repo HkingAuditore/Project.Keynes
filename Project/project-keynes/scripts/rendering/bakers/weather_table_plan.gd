@@ -45,7 +45,7 @@ const WEATHER_TABLE_PAD_TYPE := 0
 ##   layer_bytes  : 与 layer_ids 一一对应的、已是 offset 空间的字节
 static func weather_table_commit_plan(weather_src: PackedByteArray, wind_src: PackedByteArray,
 		o2i: PackedInt32Array, map_w: int, map_h: int, n_cells: int,
-		cur_before: int, identity: bool = false) -> Dictionary:
+		cur_before: int, identity: bool = false, world_ext = null) -> Dictionary:
 	var plan: Dictionary = {
 		"ok": false,
 		"reason": "",
@@ -77,10 +77,16 @@ static func weather_table_commit_plan(weather_src: PackedByteArray, wind_src: Pa
 	var weather_layer := weather_src if weather_src.size() == want else weather_src.slice(0, want)
 	var wind_layer := wind_src if wind_src.size() == want else wind_src.slice(0, want)
 	if not identity:
-		weather_layer = CellTableCodecScript.reorder_to_offset(
-			weather_src, o2i, map_w, map_h, bytes_per_cell, WEATHER_TABLE_PAD_TYPE)
-		wind_layer = CellTableCodecScript.reorder_to_offset(
-			wind_src, o2i, map_w, map_h, bytes_per_cell, 0)
+		if world_ext != null and world_ext.has_method("reorder_rgba8_to_offset"):
+			weather_layer = world_ext.reorder_rgba8_to_offset(
+				weather_src, o2i, map_w, map_h, WEATHER_TABLE_PAD_TYPE)
+			wind_layer = world_ext.reorder_rgba8_to_offset(
+				wind_src, o2i, map_w, map_h, 0)
+		else:
+			weather_layer = CellTableCodecScript.reorder_to_offset(
+				weather_src, o2i, map_w, map_h, bytes_per_cell, WEATHER_TABLE_PAD_TYPE)
+			wind_layer = CellTableCodecScript.reorder_to_offset(
+				wind_src, o2i, map_w, map_h, bytes_per_cell, 0)
 	if weather_layer.size() != want or wind_layer.size() != want:
 		# reorder_to_offset 在 texels<=0 时才返回空；这里等价于上面的尺寸检查，留着做双保险。
 		plan.reason = "reorder_size_mismatch"

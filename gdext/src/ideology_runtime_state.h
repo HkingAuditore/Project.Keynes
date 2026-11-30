@@ -196,6 +196,7 @@
     uint64_t _levels_advanced = 0;
     uint64_t _class_snapshot_reads = 0;
     uint64_t _support_evaluations = 0;
+    std::shared_ptr<const IdeologyExplainCatalog> _explain_catalog_cache;
     // Why the last `accrue_points` call did or did not settle. A parity failure
     // that shows an empty main-thread snapshot cannot be diagnosed from the
     // resulting numbers; these say which early return fired.

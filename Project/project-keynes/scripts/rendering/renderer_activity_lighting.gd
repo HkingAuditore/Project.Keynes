@@ -18,7 +18,7 @@ static func configure_trade_visuals(host, layer: TradeActivityLayer, world: Worl
 
 static func configure_military_visuals(host, layer: MilitaryArmyTokenLayer) -> void:
 
-	host._military_visual_layer = layer
+	host._runtime_state.military_visual_layer = layer
 	if is_instance_valid(layer):
 		layer.set_visual_quality(host.visual_quality)
 		layer.set_terrain_lighting(host._world, host._shader_mat)
@@ -55,9 +55,9 @@ static func _sync_trade_daylight(host) -> void:
 
 static func _sync_military_daylight(host) -> void:
 
-	if not is_instance_valid(host._military_visual_layer):
+	if not is_instance_valid(host._runtime_state.military_visual_layer):
 		return
-	host._military_visual_layer.set_daylight_parameters(
+	host._runtime_state.military_visual_layer.set_daylight_parameters(
 		_instance_daylight_parameters(host))
 
 
@@ -66,12 +66,12 @@ static func _sync_detail_and_activity_materials(host) -> void:
 
 	_sync_trade_daylight(host)
 	_sync_military_daylight(host)
-	if is_instance_valid(host._military_visual_layer):
-		host._military_visual_layer.set_visual_quality(host.visual_quality)
+	if is_instance_valid(host._runtime_state.military_visual_layer):
+		host._runtime_state.military_visual_layer.set_visual_quality(host.visual_quality)
 	if host.detail_scatter_family_renderer_enabled and host._detail_family_layer != null \
 			and is_instance_valid(host._detail_family_layer):
 		host._detail_family_layer.sync_dynamic_materials()
-	if "_forest_canopy_layer" in host and host._forest_canopy_layer != null \
-			and is_instance_valid(host._forest_canopy_layer):
-		host._forest_canopy_layer.set_daylight_parameters(_instance_daylight_parameters(host))
-		host._forest_canopy_layer.sync_shared_textures_from_terrain_material(host._shader_mat)
+	var forest_canopy = host.get_forest_canopy_layer() if host.has_method("get_forest_canopy_layer") else null
+	if forest_canopy != null and is_instance_valid(forest_canopy):
+		forest_canopy.set_daylight_parameters(_instance_daylight_parameters(host))
+		forest_canopy.sync_shared_textures_from_terrain_material(host._shader_mat)

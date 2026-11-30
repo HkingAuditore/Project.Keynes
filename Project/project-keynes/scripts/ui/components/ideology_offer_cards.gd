@@ -9,21 +9,21 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 	var active := bool(owner._snapshot.get("offer_active", false))
 	var generation := int(owner._snapshot.get("offer_generation", 0))
 	var waiting := owner._draw_waiting()
-	var chosen := active and generation == owner._chosen_generation
-	var dismissed := active and generation == owner._dismissed_generation and not waiting
+	var chosen := active and generation == owner._state.chosen_generation
+	var dismissed := active and generation == owner._state.dismissed_generation and not waiting
 	if (not active and not waiting) or chosen or dismissed:
 		owner._set_stage_visible(false)
 		owner._set_draw_stack(false)
 		for index in 3:
 			owner._choice(index).visible = false
 		if not active:
-			owner._chosen_generation = -1
+			owner._state.chosen_generation = -1
 		# The stage is closed: never leave the paper cover or a face-down card
 		# armed for the next reveal.
 		return
 	owner._set_stage_visible(true)
 	var ids: PackedInt32Array = owner._snapshot.get("offer_ids", PackedInt32Array())
-	var fresh := active and generation > owner._revealed_generation and not waiting
+	var fresh := active and generation > owner._state.revealed_generation and not waiting
 	if waiting and not fresh:
 		# Draw submitted; the one-day settlement has not published yet. Showing
 		# three face-down frames here is what read as a placeholder image before
@@ -31,14 +31,14 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 		owner._render_draw_waiting()
 		return
 	owner._set_draw_stack(false)
-	owner._offer_title.text = "选择国策"
+	owner._state.offer_title.text = "选择国策"
 	for index in 3:
 		var card := owner._choice(index)
 		var show := index < ids.size()
 		card.visible = show
 		if show:
 			var ideology_id := int(ids[index])
-			var meta: Dictionary = owner._metadata.get(ideology_id, {})
+			var meta: Dictionary = owner._state.metadata.get(ideology_id, {})
 			var view := CountryViewModel.present_ideology_card(meta, 0)
 			card.call("set_card", {
 				"ideology_id": ideology_id,
@@ -60,7 +60,7 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 	owner._reroll_button.tooltip_text = "花费 %s 理念点重抽" % reroll_cost
 	owner._dismiss_button.disabled = false
 	if fresh:
-		owner._revealed_generation = generation
+		owner._state.revealed_generation = generation
 		owner._play_reveal(ids.size())
 	else:
 		for index in 3:
@@ -69,8 +69,8 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 
 
 static func _render_draw_waiting(owner: IdeologyWorkspace) -> void:
-	owner._offer_title.text = "正在抽取"
-	owner._offer_hint.text = "正在整理候选国策…"
+	owner._state.offer_title.text = "正在抽取"
+	owner._state.offer_hint.text = "正在整理候选国策…"
 	for index in 3:
 		var card := owner._choice(index)
 		card.visible = false
@@ -91,10 +91,10 @@ static func _set_draw_stack(owner: IdeologyWorkspace, show: bool) -> void:
 	if owner._draw_stack == null:
 		return
 	# These are alternative views of one card-height area, never two VBox rows.
-	owner._offer_cards.visible = not show
-	owner._offer_actions.visible = not show
-	if not show and owner._offer_hint != null:
-		owner._offer_hint.text = "悬停查看详情 · 单击选定 · Esc 收起"
+	owner._state.offer_cards.visible = not show
+	owner._state.offer_actions.visible = not show
+	if not show and owner._state.offer_hint != null:
+		owner._state.offer_hint.text = "悬停查看详情 · 单击选定 · Esc 收起"
 	if show:
 		owner._draw_stack.set_card_size(owner._stage_card_size())
 		if not owner._draw_stack.visible:
@@ -195,7 +195,7 @@ static func _choose_offer(owner: IdeologyWorkspace, choice_index: int) -> void:
 	if not bool(result.get("ok", false)):
 		return
 	owner._flash_hint("")
-	owner._chosen_generation = generation
+	owner._state.chosen_generation = generation
 	owner._play_choose(choice_index)
 
 

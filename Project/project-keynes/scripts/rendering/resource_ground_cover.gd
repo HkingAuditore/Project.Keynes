@@ -18,10 +18,18 @@ extends Node2D
 const SHADER = preload("res://shaders/resource_ground_cover.gdshader")
 const TRACE_IDS := ["trace.pasture", "trace.mud", "trace.sand"]
 const NO_LAYER := -1
+const HEX_SQRT3 := 1.7320508075688772
 
 var profile: Resource
 var _material: ShaderMaterial
 var _mesh_inst: MeshInstance2D
+var _multi_mesh_inst: MultiMeshInstance2D
+var _multi_mesh: MultiMesh
+var _wrap_copies: Array[MultiMeshInstance2D] = []
+var _use_multimesh := false
+var _active_cells := PackedByteArray()
+var _instances_dirty := false
+var _wrap_period_x := 0.0
 var _shader_key := ""
 var _tiled := false
 var _mobile_tier := -1
@@ -66,6 +74,15 @@ func _ensure_nodes() -> void:
 	_mesh_inst.name = "GroundCoverQuad"
 	_mesh_inst.material = _material
 	add_child(_mesh_inst)
+	_multi_mesh = MultiMesh.new()
+	_multi_mesh.transform_format = MultiMesh.TRANSFORM_2D
+	_multi_mesh.instance_count = 0
+	_multi_mesh_inst = MultiMeshInstance2D.new()
+	_multi_mesh_inst.name = "GroundCoverMultiMesh"
+	_multi_mesh_inst.material = _material
+	_multi_mesh_inst.multimesh = _multi_mesh
+	_multi_mesh_inst.visible = false
+	add_child(_multi_mesh_inst)
 
 func material() -> ShaderMaterial:
 	_ensure_nodes()
@@ -156,6 +173,8 @@ func configure(styles: Array[Dictionary], hex_size: float, lut_dims: Vector2i,
 	elif map_index_atlas != null:
 		_material.set_shader_parameter("map_index_atlas", map_index_atlas)
 	_mesh_inst.mesh = build_quad_mesh(bounds, wrap_period_x) if bounds.size.x > 0.0 else null
+	_wrap_period_x = wrap_period_x
+	_configure_multimesh(bounds, wrap_period_x)
 	_update_visibility()
 
 ## Compile-time variants: tiled map addressing and the mobile quality tier.
@@ -316,6 +335,11 @@ func write_cell(cell: int, value: Color) -> bool:
 	if _image.get_pixel(x, y) == value:
 		return false
 	_image.set_pixel(x, y, value)
+	if cell < _active_cells.size():
+		var active: int = 1 if (value.g8 > 0 or (value.a8 & 63) > 0) else 0
+		if _active_cells[cell] != active:
+			_active_cells[cell] = active
+			_instances_dirty = true
 	if _grid_image != null and cell * 2 + 1 < _cell_offsets.size():
 		var gx := _cell_offsets[cell * 2]
 		var gy := _cell_offsets[cell * 2 + 1]
@@ -333,6 +357,9 @@ func read_cell(cell: int) -> Color:
 func clear_cells() -> void:
 	if _image != null:
 		_image.fill(Color(0, 0, 0, 0))
+		if not _active_cells.is_empty():
+			_active_cells.fill(0)
+			_instances_dirty = true
 		if _grid_image != null:
 			_grid_image.fill(Color(0, 0, 0, 0))
 			_grid_texture.update(_grid_image)
@@ -395,6 +422,8 @@ func flush(force: bool = false) -> bool:
 	if _grid_texture != null and _grid_image != null:
 		_grid_texture.update(_grid_image)
 	_edge_texture.update(_edge_image)
+	if _use_multimesh and _instances_dirty:
+		_rebuild_multimesh_instances()
 	_dirty = false
 	_last_upload_msec = now
 	_stats.uploads = int(_stats.uploads) + 1
@@ -422,11 +451,116 @@ func set_enabled(value: bool) -> void:
 	_update_visibility()
 
 func _update_visibility() -> void:
-	visible = _enabled and _mesh_inst != null and _mesh_inst.mesh != null and _art != null and _art.cover_albedo != null
+	var has_geo := (_use_multimesh and _multi_mesh_inst != null and _multi_mesh != null and _multi_mesh.mesh != null) \
+		or (not _use_multimesh and _mesh_inst != null and _mesh_inst.mesh != null)
+	visible = _enabled and has_geo and _art != null and _art.cover_albedo != null
+	if _mesh_inst != null:
+		_mesh_inst.visible = not _use_multimesh
+	if _multi_mesh_inst != null:
+		_multi_mesh_inst.visible = _use_multimesh
+	for copy in _wrap_copies:
+		if is_instance_valid(copy):
+			copy.visible = _use_multimesh
+
+
+func _configure_multimesh(bounds: Rect2, wrap_period_x: float) -> void:
+	for copy in _wrap_copies:
+		if is_instance_valid(copy):
+			copy.queue_free()
+	_wrap_copies.clear()
+	var cell_count := _cell_offsets.size() / 2
+	_use_multimesh = bounds.size.x > 0.0 and cell_count > 0 and _hex > 0.0
+	_active_cells.resize(cell_count)
+	_active_cells.fill(0)
+	_instances_dirty = _use_multimesh
+	if not _use_multimesh:
+		if _multi_mesh != null:
+			_multi_mesh.instance_count = 0
+		return
+	_multi_mesh.mesh = build_hex_mesh(_hex)
+	_multi_mesh.instance_count = 0
+	if wrap_period_x > 0.0001:
+		for offset_x in [-wrap_period_x, wrap_period_x]:
+			var copy := MultiMeshInstance2D.new()
+			copy.name = "GroundCoverMultiMeshWrap"
+			copy.material = _material
+			copy.multimesh = _multi_mesh
+			copy.position = Vector2(float(offset_x), 0.0)
+			add_child(copy)
+			_wrap_copies.append(copy)
+
+
+func _rebuild_multimesh_instances() -> void:
+	_instances_dirty = false
+	if not _use_multimesh or _multi_mesh == null:
+		return
+	var cell_count := _active_cells.size()
+	if cell_count == 0:
+		_multi_mesh.instance_count = 0
+		return
+	var emit_mask := PackedByteArray()
+	emit_mask.resize(cell_count)
+	emit_mask.fill(0)
+	var emit_count := 0
+	var has_neighbors := _neighbor_indices.size() >= cell_count * 6
+	for cell in cell_count:
+		if _active_cells[cell] == 0:
+			continue
+		if emit_mask[cell] == 0:
+			emit_mask[cell] = 1
+			emit_count += 1
+		if has_neighbors:
+			var base := cell * 6
+			for d in 6:
+				var nb := _neighbor_indices[base + d]
+				if nb >= 0 and nb < cell_count and emit_mask[nb] == 0:
+					emit_mask[nb] = 1
+					emit_count += 1
+	_multi_mesh.instance_count = emit_count
+	if emit_count == 0:
+		return
+	var idx := 0
+	var row_step := _hex * 1.5
+	var col_step := _hex * HEX_SQRT3
+	for cell in cell_count:
+		if emit_mask[cell] == 0:
+			continue
+		var gx := _cell_offsets[cell * 2]
+		var gy := _cell_offsets[cell * 2 + 1]
+		var pos := Vector2(col_step * (float(gx) + 0.5 * float(gy & 1)), row_step * float(gy))
+		_multi_mesh.set_instance_transform_2d(idx, Transform2D(0.0, pos))
+		idx += 1
+
+
+static func build_hex_mesh(hex_size: float) -> Mesh:
+	var verts := PackedVector2Array()
+	var uvs := PackedVector2Array()
+	verts.resize(6)
+	uvs.resize(6)
+	for k in 6:
+		var angle := deg_to_rad(60.0 * float(k) - 30.0)
+		var v := Vector2(cos(angle), sin(angle)) * hex_size
+		verts[k] = v
+		uvs[k] = Vector2(0.5 + 0.5 * cos(angle), 0.5 + 0.5 * sin(angle))
+	var indices := PackedInt32Array([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
 
 func diagnostics() -> Dictionary:
 	var result := _stats.duplicate()
-	result.merge({"visible": visible, "dirty": _dirty})
+	result.merge({
+		"visible": visible,
+		"dirty": _dirty,
+		"multimesh": _use_multimesh,
+		"instances": _multi_mesh.instance_count if _multi_mesh != null else 0,
+	})
 	return result
 
 static func build_quad_mesh(bounds: Rect2, wrap_period_x: float) -> Mesh:

@@ -15,7 +15,7 @@ static func _ensure_capacity(layer: MilitaryArmyTokenLayer, count: int) -> void:
 	layer._t0.resize(cap)
 	layer._cell.resize(cap)
 	layer._slot.resize(cap)
-	layer._klass.resize(cap)
+	layer._state.klass.resize(cap)
 	layer._heads.resize(cap)
 	layer._flags.resize(cap)
 	layer._vis.resize(cap)
@@ -23,27 +23,27 @@ static func _ensure_capacity(layer: MilitaryArmyTokenLayer, count: int) -> void:
 	layer._position_initialized.resize(cap)
 	layer._row.resize(cap)
 	layer._handle.resize(cap)
-	layer._heading.resize(cap)
+	layer._state.heading.resize(cap)
 	layer._attack_seq.resize(cap)
 	layer._hit_seq.resize(cap)
-	layer._last_attack_seq.resize(cap)
-	layer._last_hit_seq.resize(cap)
+	layer._state.last_attack_seq.resize(cap)
+	layer._state.last_hit_seq.resize(cap)
 	layer._attack_started.resize(cap)
 	layer._hit_started.resize(cap)
-	layer._formed_start.resize(cap)
+	layer._state.formed_start.resize(cap)
 	layer._formed_count.resize(cap)
-	layer._formed_proto.resize(cap * 5)
+	layer._state.formed_proto.resize(cap * 5)
 	layer._formed_dx.resize(cap * 5)
 	layer._formed_dy.resize(cap * 5)
 	layer._formed_scale.resize(cap * 5)
 	for index in range(cap):
 		layer._row[index] = -1
-		layer._formed_start[index] = -1
+		layer._state.formed_start[index] = -1
 		layer._formed_count[index] = 0
 		layer._attack_started[index] = -1.0
 		layer._hit_started[index] = -1.0
 	for index in range(cap * 5):
-		layer._formed_proto[index] = 0
+		layer._state.formed_proto[index] = 0
 		layer._formed_dx[index] = 0.0
 		layer._formed_dy[index] = 0.0
 		layer._formed_scale[index] = 0.0
@@ -82,11 +82,11 @@ static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 				from = f
 		layer._cell[i] = cell
 		layer._slot[i] = feed.army_owner[i]
-		layer._klass[i] = feed.army_class[i]
+		layer._state.klass[i] = feed.army_class[i]
 		layer._heads[i] = feed.army_headcount[i]
 		layer._flags[i] = feed.army_flags[i]
 		layer._vis[i] = feed.army_visible[i]
-		layer._heading[i] = feed.army_heading_for_row(i)
+		layer._state.heading[i] = feed.army_heading_for_row(i)
 		var is_new := layer._position_initialized[i] == 0
 		if is_new or prev == cell:
 			# 新棋子 / 没换格：直接落在目标位置。
@@ -124,10 +124,10 @@ static func _sync_cues(layer: MilitaryArmyTokenLayer, feed, initial: bool) -> Pa
 		var new_hit := int(feed.army_hit_seq_for_row(i))
 		var same_army := layer._cue_initialized and not initial and i < previous_count \
 			and layer._handle[i] == new_handle
-		if same_army and new_attack != int(layer._last_attack_seq[i]):
+		if same_army and new_attack != int(layer._state.last_attack_seq[i]):
 			layer._attack_started[i] = layer._wall_time
 			changed.append(i)
-		if same_army and new_hit != int(layer._last_hit_seq[i]):
+		if same_army and new_hit != int(layer._state.last_hit_seq[i]):
 			layer._hit_started[i] = layer._wall_time
 			if changed.is_empty() or changed[changed.size() - 1] != i:
 				changed.append(i)
@@ -138,8 +138,8 @@ static func _sync_cues(layer: MilitaryArmyTokenLayer, feed, initial: bool) -> Pa
 			# to its own cell instead of inheriting the previous army's tween.
 			layer._position_initialized[i] = 0
 		layer._handle[i] = new_handle
-		layer._last_attack_seq[i] = new_attack
-		layer._last_hit_seq[i] = new_hit
+		layer._state.last_attack_seq[i] = new_attack
+		layer._state.last_hit_seq[i] = new_hit
 		layer._attack_seq[i] = new_attack
 		layer._hit_seq[i] = new_hit
 	layer._cue_initialized = true

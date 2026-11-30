@@ -19,29 +19,29 @@ static func _detail_family_upload_has_pending_source(host, key: String) -> bool:
 
 static func detail_scatter_refresh_report(host) -> Dictionary:
 
-	var report = host._last_detail_refresh_report.duplicate(true)
-	report["inflight_cells"] = host._scatter_inflight.size()
-	report["enqueue_dedup_skips"] = host._scatter_enqueue_dedup_skips
-	report["coalesced_cells"] = host._detail_coalesced_cells
-	report["offscreen_deferred_cells"] = host._detail_offscreen_deferred_cells
+	var report = host._detail_scatter_state.last_detail_refresh_report.duplicate(true)
+	report["inflight_cells"] = host._detail_scatter_state.scatter_inflight.size()
+	report["enqueue_dedup_skips"] = host._detail_scatter_state.scatter_enqueue_dedup_skips
+	report["coalesced_cells"] = host._detail_scatter_state.detail_coalesced_cells
+	report["offscreen_deferred_cells"] = host._detail_scatter_state.detail_offscreen_deferred_cells
 	report["stale_superchunks"] = host._detail_deferred_chunks.size()
-	report["render_superchunks"] = host._detail_render_chunk_count
-	report["prefetch_superchunks"] = host._detail_prefetch_chunk_count
-	report["affected_families"] = host._detail_affected_family_count
-	report["visibility_ms"] = host._detail_visibility_last_ms
+	report["render_superchunks"] = host._detail_scatter_state.detail_render_chunk_count
+	report["prefetch_superchunks"] = host._detail_scatter_state.detail_prefetch_chunk_count
+	report["affected_families"] = host._detail_scatter_state.detail_affected_family_count
+	report["visibility_ms"] = host._detail_scatter_state.detail_visibility_last_ms
 	report["queued_tasks"] = host._detail_refresh_queue.size()
-	report["stale_generation_drops"] = host._detail_stale_generation_drops
-	report["evicted_superchunks"] = host._detail_evicted_superchunks
+	report["stale_generation_drops"] = host._detail_scatter_state.detail_stale_generation_drops
+	report["evicted_superchunks"] = host._detail_scatter_state.detail_evicted_superchunks
 	report["oldest_visible_wait_ms"] = _oldest_visible_detail_task_wait_ms(host)
-	report["frame_tasks"] = host._last_detail_task_count
-	report["frame_forced_tasks"] = host._last_detail_forced_task_count
-	report["max_task_ms"] = host._last_detail_max_task_ms
-	report["plan_ms"] = host._last_detail_plan_ms
+	report["frame_tasks"] = host._detail_scatter_state.last_detail_task_count
+	report["frame_forced_tasks"] = host._detail_scatter_state.last_detail_forced_task_count
+	report["max_task_ms"] = host._detail_scatter_state.last_detail_max_task_ms
+	report["plan_ms"] = host._detail_scatter_state.last_detail_plan_ms
 	report["plan_active"] = host._detail_plan_phase != host.DETAIL_PLAN_IDLE
-	report["encode_ms"] = host._last_detail_encode_ms
-	report["cache_update_ms"] = host._last_detail_cache_update_ms
-	report["assemble_ms"] = host._last_detail_assemble_ms
-	report["upload_ms"] = host._last_detail_upload_ms
+	report["encode_ms"] = host._detail_scatter_state.last_detail_encode_ms
+	report["cache_update_ms"] = host._detail_scatter_state.last_detail_cache_update_ms
+	report["assemble_ms"] = host._detail_scatter_state.last_detail_assemble_ms
+	report["upload_ms"] = host._detail_scatter_state.last_detail_upload_ms
 	if host._detail_family_layer != null and is_instance_valid(host._detail_family_layer):
 		var family_diag: Dictionary = host._detail_family_layer.diagnostics()
 		for key in family_diag.keys():
@@ -108,7 +108,7 @@ static func _detail_budget_fraction_needs_apply(host, next_fraction: float) -> b
 
 static func _begin_detail_budget_apply(host, fraction: float) -> void:
 
-	host._detail_budget_apply_fraction = clampf(fraction, 0.0, 1.0)
+	host._detail_scatter_state.detail_budget_apply_fraction = clampf(fraction, 0.0, 1.0)
 	host._detail_budget_apply_cursor = 0
 	host._detail_budget_apply_active = not host._detail_layers.is_empty()
 
@@ -118,20 +118,20 @@ static func _begin_detail_budget_apply(host, fraction: float) -> void:
 
 static func _note_detail_budget_applied_view(host) -> void:
 
-	host._detail_budget_applied_view_center = host._camera_world_center
-	host._detail_budget_applied_view_zoom = host._camera_zoom
+	host._detail_scatter_state.detail_budget_applied_view_center = host._runtime_state.camera_world_center
+	host._detail_scatter_state.detail_budget_applied_view_zoom = host._camera_zoom
 
 
 ## 视野是否已经偏离"上次分预算时的视野"超过阈值。首帧（zoom<0）恒 true。
 
 static func _detail_budget_view_moved(host) -> bool:
 
-	if host._detail_budget_applied_view_zoom < 0.0:
+	if host._detail_scatter_state.detail_budget_applied_view_zoom < 0.0:
 		return true
-	if absf(host._camera_zoom - host._detail_budget_applied_view_zoom) \
-			> host.DETAIL_BUDGET_ZOOM_EPSILON * maxf(host._detail_budget_applied_view_zoom, 0.01):
+	if absf(host._camera_zoom - host._detail_scatter_state.detail_budget_applied_view_zoom) \
+			> host.DETAIL_BUDGET_ZOOM_EPSILON * maxf(host._detail_scatter_state.detail_budget_applied_view_zoom, 0.01):
 		return true
-	var d = host._camera_world_center - host._detail_budget_applied_view_center
+	var d = host._runtime_state.camera_world_center - host._detail_scatter_state.detail_budget_applied_view_center
 	return absf(d.x) > host.DETAIL_BUDGET_VIEW_EPSILON or absf(d.y) > host.DETAIL_BUDGET_VIEW_EPSILON
 
 
@@ -171,11 +171,11 @@ static func _drain_detail_budget_apply(host, force_complete: bool) -> void:
 	if host.detail_scatter_family_renderer_enabled and host._detail_family_layer != null \
 			and is_instance_valid(host._detail_family_layer):
 		var family_t0 = Time.get_ticks_usec()
-		_apply_detail_budget_to_layer(host, host._detail_family_layer, host._detail_budget_apply_fraction)
-		host._detail_budget_last_apply_ms = float(Time.get_ticks_usec() - family_t0) / 1000.0
-		host._detail_budget_apply_ms_total += host._detail_budget_last_apply_ms
+		_apply_detail_budget_to_layer(host, host._detail_family_layer, host._detail_scatter_state.detail_budget_apply_fraction)
+		host._detail_scatter_state.detail_budget_last_apply_ms = float(Time.get_ticks_usec() - family_t0) / 1000.0
+		host._detail_scatter_state.detail_budget_apply_ms_total += host._detail_scatter_state.detail_budget_last_apply_ms
 		host._detail_budget_apply_count += 1
-		host._detail_budget_applied_fraction = host._detail_budget_apply_fraction
+		host._detail_budget_applied_fraction = host._detail_scatter_state.detail_budget_apply_fraction
 		_note_detail_budget_applied_view(host)
 		host._detail_budget_apply_active = false
 		host._detail_budget_apply_cursor = 0
@@ -187,14 +187,14 @@ static func _drain_detail_budget_apply(host, force_complete: bool) -> void:
 	while host._detail_budget_apply_cursor < host._detail_layers.size() and applied_layers < layer_budget:
 		var layer = host._detail_layers[host._detail_budget_apply_cursor]
 		host._detail_budget_apply_cursor += 1
-		if _apply_detail_budget_to_layer(host, layer, host._detail_budget_apply_fraction):
+		if _apply_detail_budget_to_layer(host, layer, host._detail_scatter_state.detail_budget_apply_fraction):
 			applied_layers += 1
 	var apply_ms = float(Time.get_ticks_usec() - started_usec) / 1000.0
-	host._detail_budget_last_apply_ms = apply_ms
-	host._detail_budget_apply_ms_total += apply_ms
+	host._detail_scatter_state.detail_budget_last_apply_ms = apply_ms
+	host._detail_scatter_state.detail_budget_apply_ms_total += apply_ms
 	host._detail_budget_apply_count += applied_layers
 	if host._detail_budget_apply_cursor >= host._detail_layers.size():
-		host._detail_budget_applied_fraction = host._detail_budget_apply_fraction
+		host._detail_budget_applied_fraction = host._detail_scatter_state.detail_budget_apply_fraction
 		_note_detail_budget_applied_view(host)
 		host._detail_budget_apply_active = false
 		host._detail_budget_apply_cursor = 0
@@ -204,17 +204,17 @@ static func _drain_detail_budget_apply(host, force_complete: bool) -> void:
 static func _apply_detail_global_budget(host, force_complete: bool = false, allow_apply: bool = true) -> void:
 
 	if host._detail_layers.is_empty():
-		host._last_detail_budget_report = {"total_instances": 0, "budget": _detail_total_instance_budget(host), "visible_fraction": 1.0}
-		host._detail_budget_target_fraction = 1.0
+		host._detail_scatter_state.last_detail_budget_report = {"total_instances": 0, "budget": _detail_total_instance_budget(host), "visible_fraction": 1.0}
+		host._detail_scatter_state.detail_budget_target_fraction = 1.0
 		host._detail_budget_applied_fraction = 1.0
 		host._detail_budget_apply_active = false
 		host._detail_budget_apply_cursor = 0
-		host._detail_budget_cached_total = 0
-		host._detail_budget_total_dirty = false
+		host._detail_scatter_state.detail_budget_cached_total = 0
+		host._detail_scatter_state.detail_budget_total_dirty = false
 		return
 	if force_complete:
-		host._detail_budget_total_dirty = true
-	if host._detail_budget_total_dirty:
+		host._detail_scatter_state.detail_budget_total_dirty = true
+	if host._detail_scatter_state.detail_budget_total_dirty:
 		var scan_t0 = Time.get_ticks_usec()
 		var scanned_total = 0
 		if host.detail_scatter_family_renderer_enabled and host._detail_family_layer != null \
@@ -230,18 +230,18 @@ static func _apply_detail_global_budget(host, force_complete: bool = false, allo
 					scanned_total += int(layer.active_instance_count())
 				elif layer != null and layer.has_method("instance_count"):
 					scanned_total += int(layer.instance_count())
-		host._detail_budget_cached_total = scanned_total
-		host._detail_budget_total_dirty = false
+		host._detail_scatter_state.detail_budget_cached_total = scanned_total
+		host._detail_scatter_state.detail_budget_total_dirty = false
 		host._detail_budget_total_scan_count += 1
 		host._detail_budget_last_scan_ms = float(Time.get_ticks_usec() - scan_t0) / 1000.0
 	else:
 		host._detail_budget_last_scan_ms = 0.0
-	var total = host._detail_budget_cached_total
+	var total = host._detail_scatter_state.detail_budget_cached_total
 	var budget = _detail_total_instance_budget(host)
 	var fraction = 1.0
 	if budget > 0 and total > budget:
 		fraction = float(budget) / float(total)
-	host._detail_budget_target_fraction = fraction
+	host._detail_scatter_state.detail_budget_target_fraction = fraction
 	if force_complete:
 		_begin_detail_budget_apply(host, fraction)
 		_drain_detail_budget_apply(host, true)
@@ -257,16 +257,16 @@ static func _apply_detail_global_budget(host, force_complete: bool = false, allo
 		"budget": budget,
 		"visible_fraction": fraction,
 		"applied_visible_fraction": host._detail_budget_applied_fraction,
-		"budget_apply_fraction": host._detail_budget_apply_fraction,
+		"budget_apply_fraction": host._detail_scatter_state.detail_budget_apply_fraction,
 		"budget_apply_active": host._detail_budget_apply_active,
 		"budget_apply_cursor": host._detail_budget_apply_cursor,
 		"budget_apply_count": host._detail_budget_apply_count,
 		"budget_apply_skip_count": host._detail_budget_apply_skip_count,
-		"budget_apply_last_ms": host._detail_budget_last_apply_ms,
-		"budget_apply_ms_total": host._detail_budget_apply_ms_total,
+		"budget_apply_last_ms": host._detail_scatter_state.detail_budget_last_apply_ms,
+		"budget_apply_ms_total": host._detail_scatter_state.detail_budget_apply_ms_total,
 		"budget_total_scan_count": host._detail_budget_total_scan_count,
 		"budget_total_scan_ms": host._detail_budget_last_scan_ms,
-		"budget_total_dirty": host._detail_budget_total_dirty,
+		"budget_total_dirty": host._detail_scatter_state.detail_budget_total_dirty,
 		"layer_count": host._detail_layers.size(),
 		"weighted": host._last_detail_budget_weighted_report.duplicate(true),
 	}
@@ -285,7 +285,7 @@ static func _apply_detail_global_budget(host, force_complete: bool = false, allo
 		for key in vp_report.keys():
 			report["viewport_%s" % str(key)] = vp_report[key]
 		break
-	host._last_detail_budget_report = report
+	host._detail_scatter_state.last_detail_budget_report = report
 	if host.detail_scatter_rebuild_log_enabled and PKLog.enabled and budget > 0 and total > budget:
 		print("[detail_scatter/BUDGET_CLAMP] total_inst=%d budget=%d visible_fraction=%.3f layers=%d" % [
 			total,
@@ -298,13 +298,13 @@ static func _apply_detail_global_budget(host, force_complete: bool = false, allo
 
 static func detail_scatter_budget_report(host) -> Dictionary:
 
-	return host._last_detail_budget_report.duplicate(true)
+	return host._detail_scatter_state.last_detail_budget_report.duplicate(true)
 
 
 
 static func _mark_detail_budget_total_dirty(host) -> void:
 
-	host._detail_budget_total_dirty = true
+	host._detail_scatter_state.detail_budget_total_dirty = true
 
 
 
@@ -336,7 +336,7 @@ static func _log_detail_scatter_rebuild_summary(host, reason: String) -> void:
 		total_ms,
 		total_inst,
 		total_cand,
-		str(host._last_detail_budget_report),
+		str(host._detail_scatter_state.last_detail_budget_report),
 	])
 	var limit = mini(5, slow.size())
 	for i in range(limit):

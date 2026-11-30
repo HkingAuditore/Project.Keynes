@@ -1,5 +1,6 @@
 @tool
 extends RefCounted
+@warning_ignore_start("unused_private_class_variable")
 
 const MapTables = preload("res://scripts/geography/map_generator_tables.gd")
 

@@ -7,7 +7,7 @@ func _init(weather_system) -> void:
 
 
 func _distribute_to_cells(host, map: MapData) -> void:
-	host._cover_dirty = false
+	host._state.cover_dirty = false
 	# PR-2.1.6（weather → climate 反馈写路径下移）：预分配 batch buffer。
 	# distribute 段在 weather field commit 之后跑，把 weather 扰动叠加到 cell.moisture/temp。
 	# 详见 master 手册 §3.9.2 PR-2.1.6b。
@@ -32,7 +32,7 @@ func _distribute_to_cells(host, map: MapData) -> void:
 		# Fast-tick perf opt (C)：moisture / temperature 已升级为强类型成员，直接读写。
 		var moist_now: float = cell.moisture
 		var temp_now: float = cell.temperature
-		if host._weather_direct_moisture_enabled:
+		if host._state.weather_direct_moisture_enabled:
 			moist_now = clampf(moist_now + WeatherType.moisture_delta(wt) * intensity, 0.0, 1.0)
 		var weather_temp_delta: float = clampf(WeatherType.temp_delta(wt) * intensity, -host._weather_temp_anomaly_cap, host._weather_temp_anomaly_cap)
 		temp_now = clampf(temp_now + weather_temp_delta, 0.0, 1.0)
@@ -56,7 +56,7 @@ func _distribute_to_cells(host, map: MapData) -> void:
 		if not is_water_cell:
 			# 1) 雪：累积 / 融化
 			if host._apply_snow_accumulation(cell, wt, temp_now, intensity):
-				host._cover_dirty = true
+				host._state.cover_dirty = true
 			# 2) 洪涝：保留即时写入。放宽条件 + 高强度直接淹（让暴雨真的导致洪涝）
 			# 修：原条件 intensity>0.4 + elev<0.55 + moist>0.65 太严，从未触发
 			# 现：低洼+中强度，或任意海拔下的极端暴雨都能淹
@@ -67,12 +67,12 @@ func _distribute_to_cells(host, map: MapData) -> void:
 				if (heavy_flood or lowland_flood) and cell.cover != CoverType.CV.FLOODING:
 					cell.cover = CoverType.CV.FLOODING
 					cell.current_state["cover"] = int(cell.cover)
-					host._cover_dirty = true
+					host._state.cover_dirty = true
 				elif cell.cover == CoverType.CV.FLOODING and not heavy_flood and not lowland_flood and moist_now < 0.50:
 					# Stage8 修"洪泛不退→与旱灾共存"：积水在干燥(无致洪条件且 moist<0.50)时退去，恢复 NONE。
 					cell.cover = CoverType.CV.NONE
 					cell.current_state["cover"] = int(cell.cover)
-					host._cover_dirty = true
+					host._state.cover_dirty = true
 
 	# PR-2.1.6（weather → climate 反馈写路径下移）：循环结束后批量提交 cell.moisture / cell.temperature 到 DCWorld。
 	if host._data_core_world != null and _wd_w > 0:
@@ -86,9 +86,9 @@ func _distribute_to_cells(host, map: MapData) -> void:
 		if _cid_td >= 0:
 			host._data_core_world.write_f32_indexed(_cid_td, _wd_idx, _wd_temp)
 		# [DIAG mask_dirty=2400 排查 · 2026-05-20] 前 5 次 + 之后每 50 次打一次
-		host._diag_wd_commit_count += 1
-		if host._diag_wd_commit_count <= 5 or (host._diag_wd_commit_count % 50) == 0:
-			print("[DIAG weather_wd_commit] #%d wrote %d cells (moist+temp)" % [host._diag_wd_commit_count, _wd_w])
+		host._state.diag_wd_commit_count += 1
+		if host._state.diag_wd_commit_count <= 5 or (host._state.diag_wd_commit_count % 50) == 0:
+			print("[DIAG weather_wd_commit] #%d wrote %d cells (moist+temp)" % [host._state.diag_wd_commit_count, _wd_w])
 
 
 func _summer_snow_melt_bonus(host, heat_input: float, elevation: float) -> float:
@@ -98,21 +98,21 @@ func _summer_snow_melt_bonus(host, heat_input: float, elevation: float) -> float
 
 
 func _snowline_floor_for_cell(host, temp_now: float, heat_input: float, elevation: float) -> float:
-	if host._snowline_temp_threshold <= 0.0:
+	if host._state.snowline_temp_threshold <= 0.0:
 		return 0.0
 	var sun: float = smoothstep(0.45, 0.85, clampf(heat_input, 0.0, 1.0))
 	var high_elev: float = smoothstep(0.60, 0.95, clampf(elevation, 0.0, 1.0))
 	var summer_drop: float = sun * lerpf(0.14, 0.045, high_elev)
 	var elev_bonus: float = clampf((elevation - host.SNOW_ELEV_NEUTRAL) * 0.10, 0.0, 0.08)
-	var effective_threshold: float = host._snowline_temp_threshold + elev_bonus - summer_drop
-	var raw_floor: float = clampf((effective_threshold - temp_now) / maxf(host._snowline_band, 0.001), 0.0, 1.0)
+	var effective_threshold: float = host._state.snowline_temp_threshold + elev_bonus - summer_drop
+	var raw_floor: float = clampf((effective_threshold - temp_now) / maxf(host._state.snowline_band, 0.001), 0.0, 1.0)
 	# Stage4(2026-06-23): 雪线 floor 只为「深冻区」自动铺白；雪线边缘(floor 弱)交给 snowpack-from-snowfall，
 	# 让降雪可见地先于积雪(修"雪盖先于降雪")。smoothstep(0.30,0.80) 截掉最弱的暖侧雪线 floor。镜像 world_ext.cpp。
 	return smoothstep(0.30, 0.80, raw_floor)
 
 
 func _apply_snow_accumulation(host, cell: HexCell, wt: int, temp_now: float, intensity: float) -> bool:
-	# 返回 true 表示本调用改写了 cell.cover（caller 据此设置 host._cover_dirty）。# 返回 true 表示本调用改写了 cell.cover（caller 据此设置 _cover_dirty）。
+	# 返回 true 表示本调用改写了 cell.cover（caller 据此设置 host._state.cover_dirty）。# 返回 true 表示本调用改写了 cell.cover（caller 据此设置 _cover_dirty）。
 	if LandformType.is_water(cell.landform) or host._is_water_terrain(int(cell.terrain)):
 		return false
 	var changed: bool = false
@@ -128,7 +128,7 @@ func _apply_snow_accumulation(host, cell: HexCell, wt: int, temp_now: float, int
 	elif temp_now > melt_t_local:
 		cell.accumulated_snow_days = max(0, cell.accumulated_snow_days - 1)
 	# 升级：累积够了且当前还不是 SNOW → 备份并覆盖
-	if cell.accumulated_snow_days >= host._snow_accum_days_req and cell.cover != CoverType.CV.SNOW:
+	if cell.accumulated_snow_days >= host._state.snow_accum_days_req and cell.cover != CoverType.CV.SNOW:
 		cell.pre_snow_cover = int(cell.cover)
 		cell.cover = CoverType.CV.SNOW
 		cell.current_state["cover"] = int(cell.cover)
@@ -153,7 +153,7 @@ func meets_precipitation_gate(host, vapor: float, cloud: float, cloud_water: flo
 		precip: float, is_water: bool) -> bool:
 	var cloud_gate := 0.18 if is_water else 0.10
 	var vapor_gate := 0.28 if is_water else 0.09
-	var precip_gate: float = host._field_classify_gate_water if is_water else host._field_classify_gate_land
+	var precip_gate: float = host._state.field_classify_gate_water if is_water else host._state.field_classify_gate_land
 	return precip > precip_gate and maxf(cloud, cloud_water * 1.25) > cloud_gate \
 		and maxf(cloud_water, precip * 0.70) > cloud_gate * 0.35 and vapor > vapor_gate
 
@@ -187,12 +187,12 @@ func _classify_field_weather_core(host, temp: float, vapor: float, cloud: float,
 	# 1) 冰雪 / 暴风雪：极冷(temp≤FREEZE)+可观降水 → 直接暴雪（极地降水本就是冰雪）。
 	#    过渡带(FREEZE~MELT)+降水 → 仅当大风(wind_speed>门)才算"暴风雪"，风弱则视为冷雨落到 RAIN。
 	#    修前：整条过渡带冷降水无差别判暴雪 → 高纬湿润海洋一片白(实测海面 17%)。
-	if host._cold_precip_as_blizzard and meaningful_precip:
+	if host._state.cold_precip_as_blizzard and meaningful_precip:
 		if temp <= host.SNOW_FREEZE_T:
 			return WeatherType.WT.BLIZZARD
-		if not is_water and snow_cover >= 0.25 and temp < host.SNOW_MELT_T + host._snow_classification_margin:
+		if not is_water and snow_cover >= 0.25 and temp < host.SNOW_MELT_T + host._state.snow_classification_margin:
 			return WeatherType.WT.BLIZZARD
-		if temp < host.SNOW_MELT_T + host._snow_classification_margin \
+		if temp < host.SNOW_MELT_T + host._state.snow_classification_margin \
 				and effective_cloud > 0.18 and vapor > 0.20 and precip > 0.04 \
 				and wind_speed > host.BLIZZARD_WIND_GATE:
 			return WeatherType.WT.BLIZZARD
@@ -267,11 +267,11 @@ func _moderate_field_precip_for_terrain(host, terrain: int, precip: float) -> fl
 	var out: float = clampf(precip, 0.0, 1.0)
 	var factor: float = host._weather_precip_terrain_damping_factor(terrain)
 	if factor > 0.0 and out > 0.08:
-		var damp: float = host._field_lake_precip_damping if terrain == TerrainType.TERRAIN.LAKE else host._field_wet_terrain_precip_damping
+		var damp: float = host._state.field_lake_precip_damping if terrain == TerrainType.TERRAIN.LAKE else host._state.field_wet_terrain_precip_damping
 		out -= (out - 0.08) * clampf(damp, 0.0, 1.0) * factor
-	var cap: float = clampf(host._field_extreme_precip_soft_cap, 0.0, 1.0)
+	var cap: float = clampf(host._state.field_extreme_precip_soft_cap, 0.0, 1.0)
 	if cap > 0.0 and out > cap:
-		out = cap + (out - cap) * clampf(host._field_extreme_precip_softness, 0.0, 1.0)
+		out = cap + (out - cap) * clampf(host._state.field_extreme_precip_softness, 0.0, 1.0)
 	return clampf(out, 0.0, 1.0)
 
 
@@ -294,7 +294,7 @@ func _field_intensity_for_type(host, wt: int, temp: float, vapor: float, cloud: 
 
 
 func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
-	host._cover_dirty = false
+	host._state.cover_dirty = false
 
 	var cells: Array = map.iter_cells() if map.has_indices() else map.all_cells()
 	# [perf 2026-05-20] 同 host._distribute_to_cells：累积到批量数组，末尾 write_f32_indexed。# [perf 2026-05-20] 同 _distribute_to_cells：累积到批量数组，末尾 write_f32_indexed。
@@ -337,7 +337,7 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 			if not is_water_cell \
 					and (cell.accumulated_snow_days > 0 or cell.cover == CoverType.CV.SNOW):
 				if host._apply_snow_accumulation(cell, wt, cell.temperature, 0.0):
-					host._cover_dirty = true
+					host._state.cover_dirty = true
 			if idx >= 0 and idx < _wfd_n:
 				var clear_sp: float = map.snowpack_arr[idx] if has_snowpack_arr else clampf(cell.snow_cover * 0.35, 0.0, 1.0)
 				var clear_wb: float = map.water_balance_30d_arr[idx] if has_water_balance_arr else 0.0
@@ -352,9 +352,9 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 					var clear_melt_off: float = clampf(clear_elev_delta * host.SNOW_ELEV_MELT_GAIN, -host.SNOW_ELEV_MELT_MAX_OFF, host.SNOW_ELEV_MELT_MAX_OFF)
 					var clear_freeze_t: float = host.SNOW_FREEZE_T + clear_freeze_off
 					var clear_melt_t: float = host.SNOW_MELT_T + clear_melt_off
-					var clear_melt: float = maxf(temp_now - clear_melt_t, 0.0) * host._snowpack_melt_temp_gain + clear_heat * host._snowpack_melt_sun_gain + host._summer_snow_melt_bonus(clear_heat, cell.elevation)
+					var clear_melt: float = maxf(temp_now - clear_melt_t, 0.0) * host._state.snowpack_melt_temp_gain + clear_heat * host._state.snowpack_melt_sun_gain + host._summer_snow_melt_bonus(clear_heat, cell.elevation)
 					var clear_cold_precip: bool = temp_now < clear_freeze_t and precip > 0.002
-					var clear_snow_accum: float = precip * host._snowpack_accum_gain * 0.75 if clear_cold_precip else 0.0
+					var clear_snow_accum: float = precip * host._state.snowpack_accum_gain * 0.75 if clear_cold_precip else 0.0
 					if clear_cold_precip:
 						clear_snow_accum += minf(intensity, 0.15) * 0.006
 					clear_sp = clampf(clear_sp + clear_snow_accum - clear_melt, 0.0, 1.0)
@@ -368,7 +368,7 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 					# 使停雨后土壤能排干、持续小雨区不再单调累积到 +0.5 上限(诊断实测根因)。
 					clear_soil = clampf(clear_soil * 0.97 + clear_daily_balance * 0.08, -0.5, 0.5)
 					var clear_moist: float = moist_now
-					if host._weather_direct_moisture_enabled:
+					if host._state.weather_direct_moisture_enabled:
 						clear_moist = clampf(moist_now + precip * 0.35 + maxf(clear_daily_balance, 0.0) * 0.04, 0.0, 1.0)
 					if host._data_core_world == null:
 						cell.moisture = clear_moist
@@ -379,12 +379,12 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 						_wfd_w += 1
 				# climate-loop-closure Phase 2.1/2.2：气候态物理雪线 floor（仅陆地）。
 				# 冷区即便无降水也按当前温度获得基线雪盖；雪线随海拔/季节自然升降。
-				if host._snowline_temp_threshold > 0.0 and not is_water_cell:
+				if host._state.snowline_temp_threshold > 0.0 and not is_water_cell:
 					var clear_floor: float = host._snowline_floor_for_cell(temp_now, clear_heat, cell.elevation)
 					if clear_floor > 0.0:
-						clear_sp = maxf(clear_sp, clear_floor * host._snowpack_cover_full)
-				var clear_sc: float = smoothstep(host._snowpack_cover_low, host._snowpack_cover_full, clear_sp)
-				if host._snowline_temp_threshold > 0.0 and not is_water_cell:
+						clear_sp = maxf(clear_sp, clear_floor * host._state.snowpack_cover_full)
+				var clear_sc: float = smoothstep(host._state.snowpack_cover_low, host._state.snowpack_cover_full, clear_sp)
+				if host._state.snowline_temp_threshold > 0.0 and not is_water_cell:
 					clear_sc = maxf(clear_sc, host._snowline_floor_for_cell(temp_now, clear_heat, cell.elevation))
 				if cell.cover == CoverType.CV.GLACIER and clear_sc < 0.80:
 					clear_sc = 0.80
@@ -401,7 +401,7 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 			continue
 
 		moist_now = cell.moisture
-		if host._weather_direct_moisture_enabled:
+		if host._state.weather_direct_moisture_enabled:
 			moist_now = clampf(moist_now + WeatherType.moisture_delta(wt) * intensity + precip * 0.35, 0.0, 1.0)
 		var weather_temp_delta: float = clampf(WeatherType.temp_delta(wt) * intensity, -host._weather_temp_anomaly_cap, host._weather_temp_anomaly_cap)
 		temp_now = clampf(cell.temperature + weather_temp_delta, 0.0, 1.0)
@@ -433,11 +433,11 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 				var melt_t_local: float = host.SNOW_MELT_T + melt_off
 				var precip_can_snow: bool = wt != WeatherType.WT.DROUGHT and wt != WeatherType.WT.HEATWAVE and wt != WeatherType.WT.CLEAR
 				var snowing: bool = (WeatherType.can_form_snow(wt) or precip_can_snow) and temp_now < freeze_t_local and precip > 0.0
-				var snow_accum: float = precip * host._snowpack_accum_gain if snowing else 0.0
+				var snow_accum: float = precip * host._state.snowpack_accum_gain if snowing else 0.0
 				if snowing:
 					snow_accum += intensity * 0.015
 				var warm_rain_melt: float = precip * 0.03 if temp_now > melt_t_local else 0.0
-				var melt: float = maxf(temp_now - melt_t_local, 0.0) * host._snowpack_melt_temp_gain + heat_input * host._snowpack_melt_sun_gain + host._summer_snow_melt_bonus(heat_input, cell.elevation) + warm_rain_melt
+				var melt: float = maxf(temp_now - melt_t_local, 0.0) * host._state.snowpack_melt_temp_gain + heat_input * host._state.snowpack_melt_sun_gain + host._summer_snow_melt_bonus(heat_input, cell.elevation) + warm_rain_melt
 				sp_now = clampf(sp_now + snow_accum - melt, 0.0, 1.0)
 				if cell.cover == CoverType.CV.GLACIER and sp_now < 0.80:
 					sp_now = 0.80
@@ -449,12 +449,12 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 				# climate-loop-closure Phase 3.1：土壤水每日衰减(见 clear 分支同段注释)。
 				soil_now = clampf(soil_now * 0.97 + daily_balance * 0.08, -0.5, 0.5)
 			# climate-loop-closure Phase 2.1/2.2：气候态物理雪线 floor（仅陆地）。
-			if host._snowline_temp_threshold > 0.0 and not is_water_cell:
+			if host._state.snowline_temp_threshold > 0.0 and not is_water_cell:
 				var snow_floor: float = host._snowline_floor_for_cell(temp_now, heat_input, cell.elevation)
 				if snow_floor > 0.0:
-					sp_now = maxf(sp_now, snow_floor * host._snowpack_cover_full)
-			snow_cover_now = smoothstep(host._snowpack_cover_low, host._snowpack_cover_full, sp_now)
-			if host._snowline_temp_threshold > 0.0 and not is_water_cell:
+					sp_now = maxf(sp_now, snow_floor * host._state.snowpack_cover_full)
+			snow_cover_now = smoothstep(host._state.snowpack_cover_low, host._state.snowpack_cover_full, sp_now)
+			if host._state.snowline_temp_threshold > 0.0 and not is_water_cell:
 				snow_cover_now = maxf(snow_cover_now, host._snowline_floor_for_cell(temp_now, heat_input, cell.elevation))
 			if cell.cover == CoverType.CV.GLACIER and snow_cover_now < 0.80:
 				snow_cover_now = 0.80
@@ -472,7 +472,7 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 		if not is_water_cell:
 			# 雪：累积式（同 fronts 路径，避免两条分支不一致）
 			if host._apply_snow_accumulation(cell, wt, temp_now, intensity):
-				host._cover_dirty = true
+				host._state.cover_dirty = true
 			# 洪涝：放宽条件 + 高强度直接淹（与 fronts 路径同步）
 			if cell.cover != CoverType.CV.SNOW and WeatherType.can_form_flood(wt):
 				var heavy_flood: bool = intensity > 0.55 and precip > 0.55
@@ -480,12 +480,12 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 				if (heavy_flood or lowland_flood) and cell.cover != CoverType.CV.FLOODING:
 					cell.cover = CoverType.CV.FLOODING
 					cell.current_state["cover"] = int(cell.cover)
-					host._cover_dirty = true
+					host._state.cover_dirty = true
 			# Stage8 退水：不受 can_form_flood 门限制(故 DROUGHT/CLEAR 也能退)→修"洪泛与旱灾共存"。干燥时积水退去。
 			if cell.cover == CoverType.CV.FLOODING and moist_now < 0.50 and precip < 0.04:
 				cell.cover = CoverType.CV.NONE
 				cell.current_state["cover"] = int(cell.cover)
-				host._cover_dirty = true
+				host._state.cover_dirty = true
 
 	# [perf] 末尾批量 commit moisture / temperature 到 DCWorld（一次性 mark dirty）
 	if host._data_core_world != null and _wfd_w > 0:

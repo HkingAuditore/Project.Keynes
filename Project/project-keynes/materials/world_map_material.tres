@@ -1,15 +1,15 @@
-[gd_resource type="ShaderMaterial" format=4 uid="uid://c7feul311lbha"]
+[gd_resource type="ShaderMaterial" format=4 uid="uid://ce03cebwdm8je"]
 
-[ext_resource type="Shader" uid="uid://d28fsydgrocys" path="res://shaders/world_map.gdshader" id="1_world_map"]
+[ext_resource type="Shader" uid="uid://d28fsydgrocys" path="res://shaders/world_map.gdshader" id="1_usijl"]
 
 [resource]
-shader = ExtResource("1_world_map")
+shader = ExtResource("1_usijl")
 shader_parameter/terrain_normal_tex_bound = false
 shader_parameter/terrain_relief_tex_bound = false
 shader_parameter/terrain_horizon_tex_bound = false
 shader_parameter/terrain_horizon_max_angle = 1.309
-shader_parameter/terrain_horizon_softness = 0.7999999999992724
-shader_parameter/terrain_horizon_strength = 1.0
+shader_parameter/terrain_horizon_softness = 0.2000000000007276
+shader_parameter/terrain_horizon_strength = 1.6000000000003638
 shader_parameter/terrain_horizon_cast_floor = 0.82
 shader_parameter/terrain_horizon_debug_view = 0
 shader_parameter/gi_lut_bound = false
@@ -176,11 +176,6 @@ shader_parameter/hillshade_detail_enabled = true
 shader_parameter/hillshade_detail_strength = 0.16
 shader_parameter/terrain_erosion_strength = 1.0010000475475
 shader_parameter/terrain_erosion_world_size = 128.0000057
-shader_parameter/terrain_erosion_rt_enabled = true
-shader_parameter/terrain_erosion_rt_strength = 0.8
-shader_parameter/terrain_erosion_rt_tile_world = 128.0
-shader_parameter/terrain_erosion_rt_amplitude = 0.9
-shader_parameter/terrain_erosion_rt_decode_scale = 78.4725352
 shader_parameter/coast_smooth_strength = 0.65
 shader_parameter/coast_smooth_width = 1.8
 shader_parameter/coast_shore_land_bias = 0.526000024985
@@ -219,5 +214,10 @@ shader_parameter/sky_ambient_strength = 1.0
 shader_parameter/sky_day_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 shader_parameter/sky_night_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 shader_parameter/sky_global_day_weight = 1.0
+shader_parameter/terrain_erosion_rt_enabled = true
+shader_parameter/terrain_erosion_rt_strength = 0.8
+shader_parameter/terrain_erosion_rt_tile_world = 128.0
+shader_parameter/terrain_erosion_rt_amplitude = 0.9
+shader_parameter/terrain_erosion_rt_decode_scale = 78.4725352
 shader_parameter/water_detail_override = -1
 shader_parameter/cloud_shadow_debug_mode = 0

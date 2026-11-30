@@ -1,4 +1,5 @@
 extends RefCounted
+@warning_ignore_start("unused_private_class_variable")
 
 ## Owns map-bake settings, shared textures and the buffers reused by the bake and refresh stages.
 

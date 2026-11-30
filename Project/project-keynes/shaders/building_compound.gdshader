@@ -248,7 +248,7 @@ TerrainHorizonSample building_horizon(vec2 map_uv, bool covered, out vec3 wl_bou
 // 采样在 fragment 顶部做一次、按值传进来——每多一次调用就多 4 次 tap。
 vec3 light_at(vec3 n, TerrainHorizonSample hs, vec3 wl_bounce) {
 	if (hs.sky_visibility < 0.0) {
-		return wl_bounce * tod_exposure;
+		return max(wl_bounce, vec3(0.15)) * tod_exposure;
 	}
 	float ndl = max(dot(n, v_sun_dir), 0.0) * v_day.x * hs.direct_visibility
 		* v_cloud_sun_visibility;

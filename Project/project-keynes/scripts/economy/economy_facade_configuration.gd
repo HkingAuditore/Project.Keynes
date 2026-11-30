@@ -37,7 +37,7 @@ static func configure(context, host, world_ext: DCWorldExt, cell_count: int, see
 			host._configured = false
 			natural["reason"] = String(natural.get("code", "natural_resource_configuration_failed"))
 			return natural
-	host._construction_receipt_cursor = 0
-	host._colonization_receipt_cursors.clear()
-	host._canal_receipt_cursors.clear()
+	host._state.construction_receipt_cursor = 0
+	host._state.colonization_receipt_cursors.clear()
+	host._state.canal_receipt_cursors.clear()
 	return result

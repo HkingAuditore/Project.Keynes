@@ -4,7 +4,7 @@ const QualitySettings := preload("res://scripts/game/graphics_quality_settings.g
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const PRESET_LABELS := ["自动", "低", "中", "高", "自定义"]
 const OPTION_LABELS := {
-	"map_render_scale": ["地图清晰度", ["100%", "90%", "85%", "75%"]],
+	"map_render_scale": ["地图清晰度", ["100%", "90%", "85%", "75%", "65%", "50%"]],
 	"water_detail": ["水面细节", ["基础", "标准", "精细"]],
 	"fog_render_scale": ["迷雾清晰度", ["50%", "75%", "100%"]],
 	"vegetation_detail": ["植被与点缀", ["稀疏", "标准", "茂密"]],

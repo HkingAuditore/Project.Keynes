@@ -6,9 +6,9 @@ const IdeologySupport = preload("res://scripts/ui/components/ideology_workspace_
 
 
 static func _card_data(host, ideology_id: int, in_collection: bool) -> Dictionary:
-	var meta: Dictionary = host._metadata.get(ideology_id, {})
+	var meta: Dictionary = host._state.metadata.get(ideology_id, {})
 	var state: Dictionary = host._states.get(ideology_id, {})
-	var live: Dictionary = host._live_by_id.get(ideology_id, {})
+	var live: Dictionary = host._state.live_by_id.get(ideology_id, {})
 	var level = maxi(0, int(state.get("level", 0)))
 	var location = int(state.get("location", 0))
 	var pending = bool(state.get("pending", false))
@@ -53,13 +53,13 @@ static func _card_data(host, ideology_id: int, in_collection: bool) -> Dictionar
 
 
 static func _detail_data(host, ideology_id: int, offer := false) -> Dictionary:
-	var meta: Dictionary = host._metadata.get(ideology_id, {})
+	var meta: Dictionary = host._state.metadata.get(ideology_id, {})
 	var state: Dictionary = {} if offer else host._states.get(ideology_id, {})
 	var level = int(state.get("level", 0))
 	var view = CountryViewModel.present_ideology_card(meta, level,
 		host.IdeologyEffectReportScript.card_row(host._effect_summary, ideology_id))
 	var location = int(state.get("location", 0))
-	var live: Dictionary = host._live_by_id.get(ideology_id, {})
+	var live: Dictionary = host._state.live_by_id.get(ideology_id, {})
 	var supports: Array[Dictionary] = []
 	var breakdown: Array[Dictionary] = []
 	if not offer:
@@ -100,7 +100,7 @@ static func _id_set(host, ids: PackedInt32Array) -> Dictionary:
 
 
 static func _progress_data(host, ideology_id: int) -> Dictionary:
-	var meta: Dictionary = host._metadata.get(ideology_id, {})
+	var meta: Dictionary = host._state.metadata.get(ideology_id, {})
 	var state: Dictionary = host._states.get(ideology_id, {})
 	var labels: PackedStringArray = meta.get("level_labels", PackedStringArray())
 	var level = clampi(int(state.get("level", 0)), 0, 64)
@@ -117,7 +117,7 @@ static func _school_counts(host, extra_id: int) -> Dictionary:
 		var state: Dictionary = host._states[ideology_id]
 		if int(state.get("location", 0)) <= 0 and int(ideology_id) != extra_id:
 			continue
-		var school = String((host._metadata.get(int(ideology_id), {}) as Dictionary).get("school_id", ""))
+		var school = String((host._state.metadata.get(int(ideology_id), {}) as Dictionary).get("school_id", ""))
 		counts[school] = int(counts.get(school, 0)) + 1
 	return counts
 
@@ -131,7 +131,7 @@ static func _update_resonance(host, _niche: Control, preview_id: int) -> void:
 	var counts = host._school_counts(-1)
 	var preview_counts = host._school_counts(preview_id) if preview_id >= 0 else counts
 	var newly_active: Array[String] = []
-	for school_id in host._resonance_views:
+	for school_id in host._state.resonance_views:
 		var tiers: Array[Dictionary] = []
 		for row_value in host._catalog.get("synergies", []) as Array:
 			var row = row_value as Dictionary
@@ -141,15 +141,15 @@ static func _update_resonance(host, _niche: Control, preview_id: int) -> void:
 			var on = active.has(dense_id)
 			tiers.append({"min_count": int(row.get("min_count", 0)), "active": on,
 				"tooltip": String(row.get("tooltip", ""))})
-			if on and not host._active_resonances.has(dense_id) and not host._active_resonances.is_empty():
+			if on and not host._state.active_resonances.has(dense_id) and not host._state.active_resonances.is_empty():
 				newly_active.append(String(school_id))
 		tiers.sort_custom(host._tier_less)
-		(host._resonance_views[school_id]).set_state(
+		(host._state.resonance_views[school_id]).set_state(
 			int(counts.get(school_id, 0)), int(preview_counts.get(school_id, 0)), tiers)
-	var had_any = not host._active_resonances.is_empty()
-	host._active_resonances = active.duplicate()
-	host._active_resonances[-999] = true  # sentinel: first sync never celebrates
+	var had_any = not host._state.active_resonances.is_empty()
+	host._state.active_resonances = active.duplicate()
+	host._state.active_resonances[-999] = true  # sentinel: first sync never celebrates
 	if had_any and not host.motion_reduced():
 		for school_id in newly_active:
-			var view = host._resonance_views[school_id]
+			var view = host._state.resonance_views[school_id]
 			view.celebrate()

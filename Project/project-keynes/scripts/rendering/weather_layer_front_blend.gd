@@ -3,8 +3,8 @@ extends RefCounted
 ## Builds visible fronts and blends their published positions and strength.
 
 static func reset_snapshot_pacing(layer: WeatherLayer) -> void:
-	layer._last_front_snapshot_time = -1.0
-	layer._front_snapshot_interval_sec = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
+	layer._state.last_front_snapshot_time = -1.0
+	layer._state.front_snapshot_interval_sec = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
 	# 不清 _front_blend_duration / _front_blend_elapsed，让当前正在进行的 lerp
 	# 自然走完，新节奏从下一次 set_weather_fronts 起生效。
 
@@ -13,38 +13,38 @@ static func reset_snapshot_pacing(layer: WeatherLayer) -> void:
 
 static func set_weather_fronts(layer: WeatherLayer, fronts: Array) -> void:
 	var now_sec: float = float(Time.get_ticks_msec()) / 1000.0
-	var start_candidates := layer._front_visual_snapshots.duplicate(true)
+	var start_candidates := layer._state.front_visual_snapshots.duplicate(true)
 	var targets := layer._make_front_snapshots(fronts)
 	var aligned := layer._align_front_blend_snapshots(start_candidates, targets)
-	layer._front_start_snapshots = aligned[0]
-	layer._front_target_snapshots = aligned[1]
-	layer._front_blend_elapsed = 0.0
-	if layer._last_front_snapshot_time < 0.0:
-		layer._front_snapshot_interval_sec = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
-		layer._front_blend_duration = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
+	layer._state.front_start_snapshots = aligned[0]
+	layer._state.front_target_snapshots = aligned[1]
+	layer._state.front_blend_elapsed = 0.0
+	if layer._state.last_front_snapshot_time < 0.0:
+		layer._state.front_snapshot_interval_sec = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
+		layer._state.front_blend_duration = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
 	else:
-		var raw_interval: float = maxf(now_sec - layer._last_front_snapshot_time, 0.001)
+		var raw_interval: float = maxf(now_sec - layer._state.last_front_snapshot_time, 0.001)
 		# 抽动修复（2026-05-18）：snapshot_interval 也走 IIR，吸收单次 commit
 		# 切片造成的抖动（例如某 tick 被 climate 抢占多花 1s）。
-		layer._front_snapshot_interval_sec = lerpf(
-			layer._front_snapshot_interval_sec, raw_interval, WeatherLayer._WEATHER_FRONT_BLEND_IIR_ALPHA
+		layer._state.front_snapshot_interval_sec = lerpf(
+			layer._state.front_snapshot_interval_sec, raw_interval, WeatherLayer._WEATHER_FRONT_BLEND_IIR_ALPHA
 		)
 		var target_duration: float = clampf(
-			layer._front_snapshot_interval_sec * WeatherLayer._WEATHER_FRONT_BLEND_LAG_FACTOR,
+			layer._state.front_snapshot_interval_sec * WeatherLayer._WEATHER_FRONT_BLEND_LAG_FACTOR,
 			WeatherLayer._WEATHER_FRONT_MIN_BLEND_SEC,
 			WeatherLayer._WEATHER_FRONT_MAX_BLEND_SEC
 		)
 		# IIR 平滑 blend_duration：新值 = 0.35 × target + 0.65 × prev。
 		# 防止 interval 抖动直接打到时长上造成"这段飘很快、下段飘很慢"。
-		if layer._front_blend_duration > 0.0001:
-			layer._front_blend_duration = lerpf(
-				layer._front_blend_duration, target_duration, WeatherLayer._WEATHER_FRONT_BLEND_IIR_ALPHA
+		if layer._state.front_blend_duration > 0.0001:
+			layer._state.front_blend_duration = lerpf(
+				layer._state.front_blend_duration, target_duration, WeatherLayer._WEATHER_FRONT_BLEND_IIR_ALPHA
 			)
 		else:
-			layer._front_blend_duration = target_duration
+			layer._state.front_blend_duration = target_duration
 		if targets.size() < start_candidates.size():
-			layer._front_blend_duration = maxf(layer._front_blend_duration, WeatherLayer._WEATHER_FRONT_DESPAWN_FADE_SEC)
-	layer._last_front_snapshot_time = now_sec
+			layer._state.front_blend_duration = maxf(layer._state.front_blend_duration, WeatherLayer._WEATHER_FRONT_DESPAWN_FADE_SEC)
+	layer._state.last_front_snapshot_time = now_sec
 
 	# Drift-fix（2026-05-10）：对 lerp target 做 forward-bias，让"云会飘"在
 	# 1× 速度也能可见。
@@ -64,26 +64,26 @@ static func set_weather_fronts(layer: WeatherLayer, fronts: Array) -> void:
 	# 1.15 = blend_duration / snapshot_interval：lerp 把视觉推到下次 snapshot
 	# 到达时的预期位置。clamp [0, 1.5] 防止 blend_duration 被 MIN 抬高时过冲。
 	var forward_bias: float = clampf(
-		layer._front_blend_duration / maxf(layer._front_snapshot_interval_sec, 0.001),
+		layer._state.front_blend_duration / maxf(layer._state.front_snapshot_interval_sec, 0.001),
 		0.0, 1.5
 	)
 	if WeatherLayer.DRIFT_DEBUG_LOG:
 		print("[weather-layer] set_weather_fronts: n=%d snap_interval=%.3fs blend_dur=%.3fs forward_bias=%.3f starts=%d" % [
-			layer._front_target_snapshots.size(), layer._front_snapshot_interval_sec,
-			layer._front_blend_duration, forward_bias, layer._front_start_snapshots.size(),
+			layer._state.front_target_snapshots.size(), layer._state.front_snapshot_interval_sec,
+			layer._state.front_blend_duration, forward_bias, layer._state.front_start_snapshots.size(),
 		])
 	if forward_bias > 0.0:
-		for i in range(layer._front_target_snapshots.size()):
-			var t: Dictionary = layer._front_target_snapshots[i]
+		for i in range(layer._state.front_target_snapshots.size()):
+			var t: Dictionary = layer._state.front_target_snapshots[i]
 			var v: Vector2 = layer._front_velocity(t)
 			var raw_center: Vector2 = layer._front_center(t)
 			if v.length_squared() > 0.0001:
 				t["center"] = raw_center + v * forward_bias
-				layer._front_target_snapshots[i] = t
+				layer._state.front_target_snapshots[i] = t
 			if WeatherLayer.DRIFT_DEBUG_LOG and i < 3:
 				var start_center: Vector2 = Vector2.INF
-				if i < layer._front_start_snapshots.size():
-					start_center = layer._front_center(layer._front_start_snapshots[i])
+				if i < layer._state.front_start_snapshots.size():
+					start_center = layer._front_center(layer._state.front_start_snapshots[i])
 				var target_center: Vector2 = layer._front_center(t)
 				var delta: Vector2 = target_center - start_center if start_center != Vector2.INF else Vector2.ZERO
 				print("[weather-layer]   front%d type=%d raw=%s vel=%s |vel|=%.1f bias=%s start=%s target=%s |Δ|=%.1f" % [
@@ -144,22 +144,22 @@ static func _disable_particle_slot(layer: WeatherLayer, node: GPUParticles2D, sl
 	if node.visible:
 		node.visible = false
 	node.process_mode = Node.PROCESS_MODE_DISABLED
-	layer._particles_type_cache[slot_idx] = WeatherLayer._WT_CLEAR
+	layer._state.particles_type_cache[slot_idx] = WeatherLayer._WT_CLEAR
 	# Phase A 止血：slot 重新激活时强制下发 amount/visibility_rect。
-	layer._particles_amount_cache[slot_idx] = -1
-	layer._particles_vis_radius_cache[slot_idx] = -1.0
+	layer._state.particles_amount_cache[slot_idx] = -1
+	layer._state.particles_vis_radius_cache[slot_idx] = -1.0
 
 # ─── WeatherFront 表现层插值 ─────────────────────────────────────────────
 
 
 static func _reset_front_blend_state(layer: WeatherLayer) -> void:
-	layer._front_start_snapshots.clear()
-	layer._front_target_snapshots.clear()
-	layer._front_visual_snapshots.clear()
-	layer._front_blend_elapsed = 0.0
-	layer._front_blend_duration = 0.0
-	layer._last_front_snapshot_time = -1.0
-	layer._front_snapshot_interval_sec = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
+	layer._state.front_start_snapshots.clear()
+	layer._state.front_target_snapshots.clear()
+	layer._state.front_visual_snapshots.clear()
+	layer._state.front_blend_elapsed = 0.0
+	layer._state.front_blend_duration = 0.0
+	layer._state.last_front_snapshot_time = -1.0
+	layer._state.front_snapshot_interval_sec = WeatherLayer._WEATHER_FRONT_INITIAL_BLEND_SEC
 	layer._active_count = 0
 	# ambient-shadow：reset 也走统一可见性判定，启用时仍保持 visible 让影子继续画。
 	layer._refresh_visibility()
@@ -259,38 +259,38 @@ static func _fade_out_snapshot(layer: WeatherLayer, snapshot: Dictionary) -> voi
 
 
 static func _update_weather_front_blend(layer: WeatherLayer, delta: float) -> void:
-	layer._front_blend_elapsed += maxf(delta, 0.0)
-	var duration: float = maxf(layer._front_blend_duration, 0.0001)
-	var raw_t: float = clampf(layer._front_blend_elapsed / duration, 0.0, 1.0)
+	layer._state.front_blend_elapsed += maxf(delta, 0.0)
+	var duration: float = maxf(layer._state.front_blend_duration, 0.0001)
+	var raw_t: float = clampf(layer._state.front_blend_elapsed / duration, 0.0, 1.0)
 	# 抽动修复（2026-05-18）：从 smoothstep 改为线性 t。
 	# smoothstep 的 ease-in 会让每段 lerp 的前 ~25% 时长几乎不动，叠加每次 commit
 	# 重置 _front_blend_elapsed=0 → 视觉上每隔一次 commit 就"顿一下、再起步"。
 	# 线性 t 让云的视觉速度在两次 commit 之间恒定，配合 forward-bias 让首尾相接
 	# 处的速度也连续——彻底消除"一抽一抽"的观感。
 	var t: float = raw_t
-	layer._front_visual_snapshots = layer._blend_front_snapshots(t)
+	layer._state.front_visual_snapshots = layer._blend_front_snapshots(t)
 	if raw_t >= 1.0:
-		layer._front_target_snapshots = layer._filter_visible_front_snapshots(layer._front_target_snapshots)
-		layer._front_start_snapshots = layer._front_target_snapshots.duplicate(true)
-		layer._front_visual_snapshots = layer._front_target_snapshots.duplicate(true)
-		if layer._front_target_snapshots.is_empty():
-			layer._front_start_snapshots.clear()
-			layer._front_visual_snapshots.clear()
-			layer._front_blend_elapsed = 0.0
-			layer._front_blend_duration = 0.0
+		layer._state.front_target_snapshots = layer._filter_visible_front_snapshots(layer._state.front_target_snapshots)
+		layer._state.front_start_snapshots = layer._state.front_target_snapshots.duplicate(true)
+		layer._state.front_visual_snapshots = layer._state.front_target_snapshots.duplicate(true)
+		if layer._state.front_target_snapshots.is_empty():
+			layer._state.front_start_snapshots.clear()
+			layer._state.front_visual_snapshots.clear()
+			layer._state.front_blend_elapsed = 0.0
+			layer._state.front_blend_duration = 0.0
 		else:
 			var extra_days: float = clampf(
-				(layer._front_blend_elapsed - layer._front_blend_duration) / maxf(layer._front_snapshot_interval_sec, 0.001),
+				(layer._state.front_blend_elapsed - layer._state.front_blend_duration) / maxf(layer._state.front_snapshot_interval_sec, 0.001),
 				0.0,
 				WeatherLayer._WEATHER_FRONT_MAX_PREDICT_DAYS
 			)
 			if extra_days > 0.0:
-				layer._front_visual_snapshots = layer._predict_front_snapshots(layer._front_visual_snapshots, extra_days)
-	layer._active_count = mini(layer._front_visual_snapshots.size(), WeatherLayer.MAX_WEATHER_FRONTS)
+				layer._state.front_visual_snapshots = layer._predict_front_snapshots(layer._state.front_visual_snapshots, extra_days)
+	layer._active_count = mini(layer._state.front_visual_snapshots.size(), WeatherLayer.MAX_WEATHER_FRONTS)
 	layer._refresh_visibility()
-	layer._push_fronts_to_overlay(layer._front_visual_snapshots)
-	layer._sync_particles_pool(layer._front_visual_snapshots)
-	layer.visual_fronts_changed.emit(layer._front_visual_snapshots)
+	layer._push_fronts_to_overlay(layer._state.front_visual_snapshots)
+	layer._sync_particles_pool(layer._state.front_visual_snapshots)
+	layer.visual_fronts_changed.emit(layer._state.front_visual_snapshots)
 
 
 static func _filter_visible_front_snapshots(layer: WeatherLayer, snapshots: Array) -> Array:
@@ -304,16 +304,16 @@ static func _filter_visible_front_snapshots(layer: WeatherLayer, snapshots: Arra
 static func _blend_front_snapshots(layer: WeatherLayer, t: float) -> Array:
 	var visual: Array = []
 	var n: int = mini(
-		maxi(layer._front_start_snapshots.size(), layer._front_target_snapshots.size()),
+		maxi(layer._state.front_start_snapshots.size(), layer._state.front_target_snapshots.size()),
 		WeatherLayer.MAX_WEATHER_FRONTS
 	)
 	for i in range(n):
-		var has_start: bool = i < layer._front_start_snapshots.size()
-		var has_target: bool = i < layer._front_target_snapshots.size()
+		var has_start: bool = i < layer._state.front_start_snapshots.size()
+		var has_target: bool = i < layer._state.front_target_snapshots.size()
 		if not has_start and not has_target:
 			continue
-		var start = layer._front_start_snapshots[i] if has_start else null
-		var target = layer._front_target_snapshots[i] if has_target else null
+		var start = layer._state.front_start_snapshots[i] if has_start else null
+		var target = layer._state.front_target_snapshots[i] if has_target else null
 		if start == null and target != null:
 			start = target.duplicate(true)
 			start["intensity"] = 0.0

@@ -1350,6 +1350,8 @@ func _count_samplers(code: String) -> int:
 class FakeShaderHost extends RefCounted:
 	var _world = null
 	var _world_lighting_field: RefCounted
+	func get_world_lighting_field():
+		return _world_lighting_field
 	var visual_quality: int = 0
 	var _mobile_quality_tier_define: String = ""
 	var split_land_water_passes: bool = true

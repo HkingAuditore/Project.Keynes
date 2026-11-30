@@ -16,14 +16,16 @@ static func _ready(layer: WeatherLayer) -> void:
 	layer._overlay_quad.z_as_relative = true
 	layer._overlay_quad.z_index = 0
 	layer.add_child(layer._overlay_quad)
+	if OS.has_feature("mobile") or DCFeatureFlags.is_mobile_web():
+		layer._overlay_target.build(layer, layer._overlay_quad, 50)
 
 	layer._curtains.attach(layer)
 
-	layer._particles_root = Node2D.new()
-	layer._particles_root.name = "WeatherParticles"
-	layer._particles_root.z_as_relative = true
-	layer._particles_root.z_index = 2
-	layer.add_child(layer._particles_root)
+	layer._state.particles_root = Node2D.new()
+	layer._state.particles_root.name = "WeatherParticles"
+	layer._state.particles_root.z_as_relative = true
+	layer._state.particles_root.z_index = 2
+	layer.add_child(layer._state.particles_root)
 
 	layer._load_overlay_shader()
 	layer._load_curtain_shader()
@@ -38,8 +40,8 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 	if not layer._render_gate_open:
 		layer.visible = false
 		return
-	var has_weather: bool = (not layer._front_target_snapshots.is_empty()) \
-			or (not layer._front_visual_snapshots.is_empty()) \
+	var has_weather: bool = (not layer._state.front_target_snapshots.is_empty()) \
+			or (not layer._state.front_visual_snapshots.is_empty()) \
 			or (layer._weather_field_tex != null) \
 			or layer._has_weather_lut_source()
 
@@ -49,7 +51,12 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 		return
 	if not layer.visible:
 		layer._refresh_visibility()
-	var visual_time_scale := layer._clock_speed_multiplier if layer._clock_running else 1.0
+	var visual_time_scale := 1.0
+	if layer._clock_running:
+		if layer._clock_speed_multiplier > 1.0:
+			visual_time_scale = minf(sqrt(layer._clock_speed_multiplier), WeatherLayer.WEATHER_VISUAL_TIME_MAX_SCALE)
+		elif layer._clock_speed_multiplier < 1.0:
+			visual_time_scale = maxf(layer._clock_speed_multiplier, 0.25)
 	layer._world_time += delta * visual_time_scale
 	if layer._overlay_mat != null:
 		layer._overlay_mat.set_shader_parameter("world_time", layer._world_time)
@@ -58,46 +65,53 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 		mat.set_shader_parameter("world_time", layer._world_time)
 	if has_weather:
 		layer._update_weather_front_blend(delta)
-		var _wind_now_us: int = Time.get_ticks_usec()
-		var _wind_lerp: float = 1.0
-		if layer._wind_blend_start_usec > 0:
-			_wind_lerp = clampf(float(_wind_now_us - layer._wind_blend_start_usec) \
-				/ float(WeatherLayer.WEATHER_WIND_BLEND_DURATION_USEC), 0.0, 1.0)
-		if absf(_wind_lerp - layer._wind_lerp) > 0.002:
-			layer._wind_lerp = _wind_lerp
-			if layer._overlay_mat != null:
-				layer._overlay_mat.set_shader_parameter("wind_lerp", _wind_lerp)
+		var _now_us: int = Time.get_ticks_usec()
 		if layer._overlay_mat != null and layer._world_ref != null:
 			# [uniform-churn 2026-11-02] 这两个纹理 + weather_lerp 以前**每帧**无条件
 			# 推送：真机 Vulkan/GL 上等于每帧给 overlay + 全部 curtain 材质重绑采样器，
 			# 渲染线程持续处理网格面/描符集变更。现在按"值变了才推"（纹理对象同一性 +
 			# lerp 变化超过 1/512），把稳态开销压到接近 0。
 			if layer._world_ref.weather_lut_tex != null \
-					and layer._wx_pushed_weather_lut != layer._world_ref.weather_lut_tex:
-				layer._wx_pushed_weather_lut = layer._world_ref.weather_lut_tex
-				layer._weather_lut_tex = layer._wx_pushed_weather_lut
+					and layer._state.wx_pushed_weather_lut != layer._world_ref.weather_lut_tex:
+				layer._state.wx_pushed_weather_lut = layer._world_ref.weather_lut_tex
+				layer._weather_lut_tex = layer._state.wx_pushed_weather_lut
 				layer._overlay_mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
 				for mat in layer._curtains.materials:
 					mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
 			if layer._world_ref.weather_lut_prev_tex != null \
-					and layer._wx_pushed_weather_prev != layer._world_ref.weather_lut_prev_tex:
-				layer._wx_pushed_weather_prev = layer._world_ref.weather_lut_prev_tex
-				layer._overlay_mat.set_shader_parameter("weather_lut_prev", layer._wx_pushed_weather_prev)
+					and layer._state.wx_pushed_weather_prev != layer._world_ref.weather_lut_prev_tex:
+				layer._state.wx_pushed_weather_prev = layer._world_ref.weather_lut_prev_tex
+				layer._overlay_mat.set_shader_parameter("weather_lut_prev", layer._state.wx_pushed_weather_prev)
 				for mat in layer._curtains.materials:
-					mat.set_shader_parameter("weather_lut_prev", layer._wx_pushed_weather_prev)
+					mat.set_shader_parameter("weather_lut_prev", layer._state.wx_pushed_weather_prev)
 			# [cell-field-overlays 2026-11-18] weather_table + 层号：同样按"值变了才推"。
 			# 层号翻转与 weather_lut 换纹理发生在同一次提交（cell_lut_baker 里紧贴），
 			# 所以这里看到的 (tex, cur) 永远是配套的一对。
 			layer._push_weather_table()
-			if layer._wx_pushed_cell_table != layer._world_ref.cell_table_tex \
-					or layer._wx_pushed_cell_bound != layer._world_ref.cell_table_bound:
+			if layer._state.wx_pushed_cell_table != layer._world_ref.cell_table_tex \
+					or layer._state.wx_pushed_cell_bound != layer._world_ref.cell_table_bound:
 				layer._push_cell_field_uniforms()
 			# 时间平滑:weather_lerp 按 LUT 的【实际更新节奏】推进 0→1,与 prev/curr 严格对齐(不再复用 front blend)。
-			var _now_us: int = Time.get_ticks_usec()
 			var _upd: int = int(layer._world_ref.weather_lut_update_usec)
 			if _upd != layer._wx_lut_last_usec:
+				if layer._wx_lut_last_usec > 0 and layer._wx_lut_t0_usec > 0:
+					var gap_us := float(_now_us - layer._wx_lut_t0_usec)
+					if gap_us >= 50000.0 and gap_us <= 6000000.0:
+						var target_us := clampf(
+							gap_us,
+							WeatherLayer.WEATHER_LUT_MIN_BLEND_USEC,
+							WeatherLayer.WEATHER_LUT_MAX_BLEND_USEC)
+						layer._wx_commit_interval_usec = lerpf(
+							layer._wx_commit_interval_usec,
+							target_us,
+							WeatherLayer.WEATHER_LUT_INTERVAL_IIR_ALPHA)
 				layer._wx_lut_last_usec = _upd
 				layer._wx_lut_t0_usec = _now_us
+				# PK_CELL_FIELD 的风层随 weather_table 同帧翻页：必须在此同步重置 wind_lerp，
+				# 不能等 priority=1001 的 CloudShadowField 晚一帧回调，否则会出现“正跳1帧→倒跳1帧”。
+				if layer.weather_cell_field_enabled and bool(layer._world_ref.weather_table_valid):
+					layer._wind_blend_start_usec = _now_us
+					layer._wind_lerp = -1.0
 			var _wlerp: float = 1.0
 			if layer._wx_commit_interval_usec > 1.0:
 				_wlerp = clampf(float(_now_us - layer._wx_lut_t0_usec) / layer._wx_commit_interval_usec, 0.0, 1.0)
@@ -110,29 +124,38 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 					mat.set_shader_parameter("weather_lerp", _wlerp)
 			layer._valley_fog.push(layer)
 			layer._refresh_curtain_instances(_upd, layer._wx_pushed_lerp < 0.999)
-			if _upd != 0 and (layer._wx_lut_diag_count < 12 or _now_us / 1000 - layer._wx_lut_diag_last_msec >= 2000):
-				layer._wx_lut_diag_count += 1
-				layer._wx_lut_diag_last_msec = _now_us / 1000
+			if _upd != 0 and (layer._state.wx_lut_diag_count < 12 or _now_us / 1000 - layer._state.wx_lut_diag_last_msec >= 2000):
+				layer._state.wx_lut_diag_count += 1
+				layer._state.wx_lut_diag_last_msec = _now_us / 1000
 				print("[weather-layer][lut] #%d update_usec=%d last_usec=%d lerp=%.3f prev_tex=%s curr_tex=%s dims=%s visible=%s" % [
-					layer._wx_lut_diag_count, _upd, layer._wx_lut_last_usec, _wlerp,
+					layer._state.wx_lut_diag_count, _upd, layer._wx_lut_last_usec, _wlerp,
 					str(layer._world_ref.weather_lut_prev_tex != null), str(layer._world_ref.weather_lut_tex != null),
 					str(layer._weather_lut_dims), str(layer.visible),
 				])
+		var _wind_duration_us: float = layer._wx_commit_interval_usec \
+			if layer._wx_commit_interval_usec > 1.0 else float(WeatherLayer.WEATHER_WIND_BLEND_DURATION_USEC)
+		var _wind_lerp: float = 1.0
+		if layer._wind_blend_start_usec > 0:
+			_wind_lerp = clampf(float(_now_us - layer._wind_blend_start_usec) / _wind_duration_us, 0.0, 1.0)
+		if absf(_wind_lerp - layer._wind_lerp) > 0.002 or (_wind_lerp == 1.0 and layer._wind_lerp < 1.0):
+			layer._wind_lerp = _wind_lerp
+			if layer._overlay_mat != null:
+				layer._overlay_mat.set_shader_parameter("wind_lerp", _wind_lerp)
 
 		# Drift-debug：每秒采样 visual_snapshots[0] 的 center，看 lerp 是否真的在推进。
-		if WeatherLayer.DRIFT_DEBUG_LOG and layer._world_time - layer._drift_debug_last_log_time >= 1.0:
-			layer._drift_debug_last_log_time = layer._world_time
-			if layer._front_visual_snapshots.size() > 0:
-				var v0: Dictionary = layer._front_visual_snapshots[0]
+		if WeatherLayer.DRIFT_DEBUG_LOG and layer._world_time - layer._state.drift_debug_last_log_time >= 1.0:
+			layer._state.drift_debug_last_log_time = layer._world_time
+			if layer._state.front_visual_snapshots.size() > 0:
+				var v0: Dictionary = layer._state.front_visual_snapshots[0]
 				var s0_c: Vector2 = Vector2.INF
 				var t0_c: Vector2 = Vector2.INF
-				if layer._front_start_snapshots.size() > 0:
-					s0_c = layer._front_center(layer._front_start_snapshots[0])
-				if layer._front_target_snapshots.size() > 0:
-					t0_c = layer._front_center(layer._front_target_snapshots[0])
+				if layer._state.front_start_snapshots.size() > 0:
+					s0_c = layer._front_center(layer._state.front_start_snapshots[0])
+				if layer._state.front_target_snapshots.size() > 0:
+					t0_c = layer._front_center(layer._state.front_target_snapshots[0])
 				var raw_t: float = 0.0
-				if layer._front_blend_duration > 0.0001:
-					raw_t = clampf(layer._front_blend_elapsed / layer._front_blend_duration, 0.0, 1.0)
+				if layer._state.front_blend_duration > 0.0001:
+					raw_t = clampf(layer._state.front_blend_elapsed / layer._state.front_blend_duration, 0.0, 1.0)
 				print("[weather-layer-tick] t=%.2fs visual0=%s start0=%s target0=%s blend_t=%.2f vel=%s" % [
 					layer._world_time, str(layer._front_center(v0).round()),
 					str(s0_c.round()) if s0_c != Vector2.INF else "<none>",
@@ -150,12 +173,12 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 static func setup(layer: WeatherLayer, bounds: Rect2, map_index_atlas: ImageTexture, noise_tex: ImageTexture, hex_size: float = 22.0, weather_lut: ImageTexture = null, lut_dims: Vector2i = Vector2i.ZERO, wrap_period_x: float = 0.0, map: MapData = null) -> void:
 	layer._world_bounds = bounds
 	layer._wrap_period_x = maxf(0.0, wrap_period_x)
-	layer._map_index_atlas_tex = map_index_atlas
-	layer._noise_tex = noise_tex
+	layer._state.map_index_atlas_tex = map_index_atlas
+	layer._state.noise_tex = noise_tex
 	layer._hex_size = hex_size
 	layer._weather_lut_tex = weather_lut
 	layer._weather_lut_dims = lut_dims
-	layer._weather_map = map
+	layer._state.weather_map = map
 
 	layer._reset_front_blend_state()
 	if layer._overlay_quad != null:
@@ -193,8 +216,8 @@ static func setup(layer: WeatherLayer, bounds: Rect2, map_index_atlas: ImageText
 
 
 static func set_fog_mask(layer: WeatherLayer, enabled: bool, enum_lut: Texture2D) -> void:
-	layer._fog_mask_enabled = enabled
-	layer._fog_enum_lut_tex = enum_lut
+	layer._state.fog_mask_enabled = enabled
+	layer._state.fog_enum_lut_tex = enum_lut
 	layer._push_fog_mask_uniforms()
 
 
@@ -253,15 +276,15 @@ static func _push_edge_transition_data(layer: WeatherLayer) -> void:
 
 
 static func _push_fog_mask_uniforms(layer: WeatherLayer) -> void:
-	var tex: Texture2D = layer._fog_enum_lut_tex
+	var tex: Texture2D = layer._state.fog_enum_lut_tex
 	if layer._overlay_mat != null:
-		layer._overlay_mat.set_shader_parameter("fog_mask_enabled", layer._fog_mask_enabled and tex != null)
+		layer._overlay_mat.set_shader_parameter("fog_mask_enabled", layer._state.fog_mask_enabled and tex != null)
 		if layer._valley_fog.compiled:
-			layer._overlay_mat.set_shader_parameter("valley_fog_visibility_required", layer._fog_mask_enabled)
+			layer._overlay_mat.set_shader_parameter("valley_fog_visibility_required", layer._state.fog_mask_enabled)
 		if tex != null:
 			layer._overlay_mat.set_shader_parameter("enum_lut", tex)
 	for mat in layer._curtains.materials:
-		mat.set_shader_parameter("fog_mask_enabled", layer._fog_mask_enabled and tex != null)
+		mat.set_shader_parameter("fog_mask_enabled", layer._state.fog_mask_enabled and tex != null)
 		if tex != null:
 			mat.set_shader_parameter("enum_lut", tex)
 

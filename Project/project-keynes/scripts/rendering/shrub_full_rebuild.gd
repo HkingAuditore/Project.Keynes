@@ -3,24 +3,24 @@ extends RefCounted
 ## Rebuilds shrub instance buffers and nodes from the native or script scatter results.
 
 static func _native_offset_is_water(layer: ShrubLayer, grid_w: int, grid_h: int) -> PackedByteArray:
-	if layer._native_offset_cache_dims == Vector2i(grid_w, grid_h) and layer._native_offset_is_water_cache.size() == grid_w * grid_h:
-		layer._last_native_water_cache_ms = 0.0
-		return layer._native_offset_is_water_cache
+	if layer._state.native_offset_cache_dims == Vector2i(grid_w, grid_h) and layer._state.native_offset_is_water_cache.size() == grid_w * grid_h:
+		layer._state.last_native_water_cache_ms = 0.0
+		return layer._state.native_offset_is_water_cache
 	var t0_us := Time.get_ticks_usec()
 	var map_id := layer._map.get_instance_id() if layer._map != null else 0
 	var cache_key := "%d:%d:%d" % [map_id, grid_w, grid_h]
 	var shared: PackedByteArray = ShrubLayer._shared_offset_is_water_cache.get(cache_key, PackedByteArray())
 	if shared.size() == grid_w * grid_h:
-		layer._native_offset_is_water_cache = shared
-		layer._native_offset_cache_dims = Vector2i(grid_w, grid_h)
-		layer._last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		return layer._native_offset_is_water_cache
-	layer._native_offset_is_water_cache = PackedByteArray()
-	layer._native_offset_is_water_cache.resize(grid_w * grid_h)
-	layer._native_offset_is_water_cache.fill(1)
+		layer._state.native_offset_is_water_cache = shared
+		layer._state.native_offset_cache_dims = Vector2i(grid_w, grid_h)
+		layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+		return layer._state.native_offset_is_water_cache
+	layer._state.native_offset_is_water_cache = PackedByteArray()
+	layer._state.native_offset_is_water_cache.resize(grid_w * grid_h)
+	layer._state.native_offset_is_water_cache.fill(1)
 	if layer._map == null:
-		layer._last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		return layer._native_offset_is_water_cache
+		layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+		return layer._state.native_offset_is_water_cache
 	var cells: Array = layer._map.iter_cells()
 	for order in range(cells.size()):
 		var cell = cells[order]
@@ -29,16 +29,16 @@ static func _native_offset_is_water(layer: ShrubLayer, grid_w: int, grid_h: int)
 		var idx := layer._cell_index(cell, order)
 		var off := HexUtils.cube_to_offset(int(cell.q), int(cell.r))
 		if off.x >= 0 and off.x < grid_w and off.y >= 0 and off.y < grid_h:
-			layer._native_offset_is_water_cache[off.y * grid_w + off.x] = (1 if layer._is_water_cell(cell, idx) else 0)
-	layer._native_offset_cache_dims = Vector2i(grid_w, grid_h)
-	ShrubLayer._shared_offset_is_water_cache[cache_key] = layer._native_offset_is_water_cache
-	layer._last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	return layer._native_offset_is_water_cache
+			layer._state.native_offset_is_water_cache[off.y * grid_w + off.x] = (1 if layer._is_water_cell(cell, idx) else 0)
+	layer._state.native_offset_cache_dims = Vector2i(grid_w, grid_h)
+	ShrubLayer._shared_offset_is_water_cache[cache_key] = layer._state.native_offset_is_water_cache
+	layer._state.last_native_water_cache_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	return layer._state.native_offset_is_water_cache
 
 
 static func _vegetation_climate_tables(layer: ShrubLayer) -> Dictionary:
-	if not layer._native_veg_climate_tables.is_empty():
-		return layer._native_veg_climate_tables
+	if not layer._state.native_veg_climate_tables.is_empty():
+		return layer._state.native_veg_climate_tables
 	var n_veg: int = VegetationType.VEG.size()
 	var ideal_temp := PackedFloat32Array()
 	var ideal_moist := PackedFloat32Array()
@@ -54,27 +54,27 @@ static func _vegetation_climate_tables(layer: ShrubLayer) -> Dictionary:
 		ideal_moist[v] = float(p.ideal_moist) if p != null else 0.5
 		temp_tol[v] = maxf(float(p.temp_tolerance), 0.01) if p != null else 0.28
 		moist_tol[v] = maxf(float(p.moist_tolerance), 0.01) if p != null else 0.28
-	layer._native_veg_climate_tables = {
+	layer._state.native_veg_climate_tables = {
 		"ideal_temp": ideal_temp,
 		"ideal_moist": ideal_moist,
 		"temp_tol": temp_tol,
 		"moist_tol": moist_tol,
 	}
-	return layer._native_veg_climate_tables
+	return layer._state.native_veg_climate_tables
 
 
 static func _rebuild_instances(layer: ShrubLayer) -> void:
 	layer._ensure_resources()
 	var t0_us := Time.get_ticks_usec()
-	layer._last_candidate_count = 0
-	layer._last_wrap_edge_copy_count = 0
-	layer._last_rebuild_reason = ""
-	layer._last_incremental_cells = 0
-	layer._last_incremental_missing_slots = 0
-	layer._last_incremental_dropped_instances = 0
-	layer._last_dirty_chunks = 0
-	layer._last_native_sampled_cells = 0
-	layer._last_native_active_cells = 0
+	layer._state.last_candidate_count = 0
+	layer._state.last_wrap_edge_copy_count = 0
+	layer._state.last_rebuild_reason = ""
+	layer._state.last_incremental_cells = 0
+	layer._state.last_incremental_missing_slots = 0
+	layer._state.last_incremental_dropped_instances = 0
+	layer._state.last_dirty_chunks = 0
+	layer._state.last_native_sampled_cells = 0
+	layer._state.last_native_active_cells = 0
 	layer.clear()
 	var cfg := layer._profile()
 	if not cfg.enabled or layer._map == null or layer._map.cell_count() <= 0:
@@ -86,7 +86,7 @@ static func _rebuild_instances(layer: ShrubLayer) -> void:
 		cells = layer._map.all_cells()
 	if cells.is_empty():
 		layer._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		layer._last_rebuild_reason = "no_cells"
+		layer._state.last_rebuild_reason = "no_cells"
 		return
 
 	var cell_attempts := PackedInt32Array()
@@ -119,7 +119,7 @@ static func _rebuild_instances(layer: ShrubLayer) -> void:
 
 	if total_attempts <= 0:
 		layer._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		layer._last_rebuild_reason = "no_attempts"
+		layer._state.last_rebuild_reason = "no_attempts"
 		return
 
 	# C++ 优先：把"每实例候选生成 + 噪声门 + 接受 + cap + MultiMesh buffer 组装"
@@ -153,7 +153,7 @@ static func _rebuild_instances(layer: ShrubLayer) -> void:
 	ShrubLayer.Chunk_refresh._rebuild_cell_instance_lookup(layer)
 	if layer._instance_count <= 0:
 		layer._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		layer._last_rebuild_reason = "no_instances"
+		layer._state.last_rebuild_reason = "no_instances"
 		return
 
 	layer._multimesh = MultiMesh.new()
@@ -162,27 +162,27 @@ static func _rebuild_instances(layer: ShrubLayer) -> void:
 	layer._multimesh.use_custom_data = true
 	layer._multimesh.mesh = ShrubLayer.ShrubScatter._cached_detail_mesh(layer)
 	layer._multimesh.instance_count = layer._instance_count
-	layer._multimesh.visible_instance_count = ShrubLayer.Chunk_budget._lod_visible_count(layer, layer._instance_count, layer._far_instance_count)
+	layer._multimesh.visible_instance_count = ShrubLayer.Chunk_budget._lod_visible_count(layer, layer._instance_count, layer._state.far_instance_count)
 	layer._mmi.multimesh = layer._multimesh
 
 	for i in range(layer._instance_count):
 		var xf := ShrubLayer.ShrubScatter._instance_transform(layer, i)
 		layer._multimesh.set_instance_transform_2d(i, xf)
 		var idx := layer._instance_cell_indices[i]
-		var state := ShrubLayer.ShrubScatter._sample_cell_state(layer, idx, layer._instance_cells[i])
-		layer._multimesh.set_instance_color(i, ShrubLayer.ShrubScatter._base_color_for_state(layer, state, layer._instance_variants[i]))
+		var state := ShrubLayer.ShrubScatter._sample_cell_state(layer, idx, layer._state.instance_cells[i])
+		layer._multimesh.set_instance_color(i, ShrubLayer.ShrubScatter._base_color_for_state(layer, state, layer._state.instance_variants[i]))
 		var uv := ShrubLayer.Diagnostics._world_uv(layer, layer._instance_positions[i])
 		layer._multimesh.set_instance_custom_data(i, Color(
 			uv.x,
 			uv.y,
-			layer._instance_seeds[i],
-			layer._instance_forms[i]
+			layer._state.instance_seeds[i],
+			layer._state.instance_forms[i]
 		))
 	layer.visible = cfg.enabled and not layer._camera_lod_hidden and layer._instance_count > 0
 	layer._sync_single_wrap_nodes()
 	ShrubLayer.Chunk_nodes._sync_shadow_layer(layer, true)
 	layer._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	layer._last_candidate_count = layer._instance_scores.size()
+	layer._state.last_candidate_count = layer._state.instance_scores.size()
 
 
 static func _rebuild_via_native(layer: ShrubLayer,
@@ -321,28 +321,28 @@ static func _rebuild_via_native(layer: ShrubLayer,
 	if not (res is Dictionary):
 		return false
 	if bool(res.get("fallback", true)):
-		layer._last_rebuild_reason = str(res.get("reason", "native_fallback"))
+		layer._state.last_rebuild_reason = str(res.get("reason", "native_fallback"))
 		return false
-	layer._last_candidate_count = int(res.get("candidate_count", 0))
-	layer._last_wrap_edge_copy_count = int(res.get("wrap_edge_copy_count", 0))
+	layer._state.last_candidate_count = int(res.get("candidate_count", 0))
+	layer._state.last_wrap_edge_copy_count = int(res.get("wrap_edge_copy_count", 0))
 	var buffer: PackedFloat32Array = res.get("buffer", PackedFloat32Array())
 	var inst: int = int(res.get("instance_count", 0))
 	var cell_indices: PackedInt32Array = res.get("cell_indices", PackedInt32Array())
 	# 每实例 stride = transform2d(8) + color(4) + custom(4) = 16 float。
 	if inst <= 0 or buffer.size() < inst * 16:
 		layer.clear()
-		layer._last_rebuild_reason = "native_empty"
+		layer._state.last_rebuild_reason = "native_empty"
 		return true
 	if cell_indices.size() < inst:
-		layer._last_rebuild_reason = "native_missing_cell_indices"
+		layer._state.last_rebuild_reason = "native_missing_cell_indices"
 		return false
 	var lod_payload := ShrubLayer.Chunk_refresh._lod_reorder_native_payload(layer, buffer, cell_indices, inst)
 	buffer = lod_payload.get("buffer", PackedFloat32Array())
 	cell_indices = lod_payload.get("cell_indices", PackedInt32Array())
 	inst = int(lod_payload.get("instance_count", 0))
-	layer._far_instance_count = int(lod_payload.get("far_count", inst))
+	layer._state.far_instance_count = int(lod_payload.get("far_count", inst))
 
-	if layer._chunked_multimesh_enabled:
+	if layer._state.chunked_multimesh_enabled:
 		layer._instance_count = inst
 		layer._instance_cell_indices = cell_indices
 		layer.visible = cfg.enabled and not layer._camera_lod_hidden and inst > 0  # 先定 visible，使 _apply_chunk_payload 内的 shadow 镜像取到正确可见性
@@ -360,7 +360,7 @@ static func _rebuild_via_native(layer: ShrubLayer,
 	layer._multimesh.mesh = ShrubLayer.ShrubScatter._cached_detail_mesh(layer)
 	layer._multimesh.instance_count = inst
 	layer._multimesh.buffer = buffer
-	layer._multimesh.visible_instance_count = ShrubLayer.Chunk_budget._lod_visible_count(layer, inst, layer._far_instance_count)
+	layer._multimesh.visible_instance_count = ShrubLayer.Chunk_budget._lod_visible_count(layer, inst, layer._state.far_instance_count)
 	layer._mmi.multimesh = layer._multimesh
 	layer.visible = cfg.enabled and not layer._camera_lod_hidden and inst > 0
 	layer._sync_single_wrap_nodes()

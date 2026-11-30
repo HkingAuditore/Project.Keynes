@@ -108,9 +108,12 @@ func _check_graphics_options(service: Node) -> void:
 	_expect("desktop automatic uses full detail and follows the display",
 		desktop.render_quality == "high" and desktop.map_render_scale == 100 \
 		and desktop.fog_render_scale == 100 and desktop.cloud_shadow and desktop.frame_rate_limit == 0)
-	_expect("mobile automatic defaults to 75% terrain and half-size fog",
-		mobile.render_quality == "low" and mobile.map_render_scale == 75 \
+	_expect("mobile automatic defaults to 65% terrain and half-size fog",
+		mobile.render_quality == "low" and mobile.map_render_scale == 65 \
 		and mobile.fog_render_scale == 50 and not mobile.cloud_shadow and mobile.frame_rate_limit == GraphicsQualitySettings.ADAPTIVE_FPS)
+	_expect("mobile clarity options include 65% and 50%",
+		GraphicsQualitySettings.is_supported_value("map_render_scale", 65) \
+		and GraphicsQualitySettings.is_supported_value("map_render_scale", 50))
 	var legacy := GraphicsQualitySettings.resolve({"render_quality": "medium"}, true)
 	_expect("an existing preset remains valid without new fields",
 		legacy.render_quality == "medium" and legacy.water_detail == 1

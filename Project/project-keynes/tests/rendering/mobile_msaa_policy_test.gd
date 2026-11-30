@@ -7,7 +7,7 @@ func _initialize() -> void:
 	for quality in ["auto", "low", "medium", "high"]:
 		if Player.msaa_for_quality(quality, false) != Viewport.MSAA_DISABLED:
 			failures += 1
-		var expected := Viewport.MSAA_DISABLED if quality == "low" else Viewport.MSAA_2X
+		var expected := Viewport.MSAA_DISABLED
 		if Player.msaa_for_quality(quality, true) != expected:
 			failures += 1
 	print("mobile MSAA policy: %d failures" % failures)

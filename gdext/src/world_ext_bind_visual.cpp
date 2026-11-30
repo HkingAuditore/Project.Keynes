@@ -77,6 +77,18 @@ void DCWorldExt::_bind_visual_methods() {
     ClassDB::bind_method(
         D_METHOD("encode_cell_luts", "opts"),
         &DCWorldExt::encode_cell_luts);
+    ClassDB::bind_method(
+        D_METHOD("pack_cell_table_layers", "opts"),
+        &DCWorldExt::pack_cell_table_layers);
+    ClassDB::bind_method(
+        D_METHOD("pack_wind_lut_bytes", "wind_x", "wind_y", "wind_speed", "lut_w", "lut_h"),
+        &DCWorldExt::pack_wind_lut_bytes);
+    ClassDB::bind_method(
+        D_METHOD("reorder_rgba8_to_offset", "src", "o2i", "map_w", "map_h", "fill_byte"),
+        &DCWorldExt::reorder_rgba8_to_offset);
+    ClassDB::bind_method(
+        D_METHOD("pack_ptt_albedo_from_bounce", "opts"),
+        &DCWorldExt::pack_ptt_albedo_from_bounce);
     // vegetation-visual-pcg 阶段 A：植被/点缀散布 per-instance 热循环 + MultiMesh buffer 组装
     ClassDB::bind_method(
         D_METHOD("encode_detail_scatter", "knobs"),

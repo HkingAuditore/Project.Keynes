@@ -573,6 +573,15 @@ vec4 water_biome_weights_field(vec3 weights, vec4 e0, vec4 e1, vec4 e2) {
 }
 #else
 vec4 water_biome_weights(vec2 uv, vec2 tx, float blend_radius) {
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
+	int b = int(visual_sample_map_index(wrap_map_uv(uv)).r * 255.0 + 0.5);
+	return vec4(
+		(b == B_LAKE) ? 1.0 : 0.0,
+		(b == B_REEF) ? 1.0 : 0.0,
+		(b == B_KELP) ? 1.0 : 0.0,
+		(b == B_SEA_ICE) ? 1.0 : 0.0
+	);
+#else
 	float radius = clamp(blend_radius, 0.25, 4.0);
 	vec2 step_uv = tx * radius;
 	float cnt_lake = 0.0;
@@ -596,5 +605,6 @@ vec4 water_biome_weights(vec2 uv, vec2 tx, float blend_radius) {
 		}
 	}
 	return vec4(cnt_lake, cnt_reef, cnt_kelp, cnt_ice) / max(total_w, 0.001);
+#endif
 }
 #endif // PK_CELL_FIELD

@@ -85,7 +85,14 @@ static func build_image(map: MapData, dims: Vector2i) -> Image:
 
 # Index-ordered RGBA8 for a weather publication. Use the same pixel
 # quantization as the standalone wind preview.
-static func build_bytes(map: MapData, dims: Vector2i) -> PackedByteArray:
+static func build_bytes(map: MapData, dims: Vector2i, world_ext = null) -> PackedByteArray:
+	if map != null and dims.x > 0 and dims.y > 0 \
+			and map.wind_x_arr.size() > 0 and map.wind_y_arr.size() == map.wind_x_arr.size() \
+			and world_ext != null and world_ext.has_method("pack_wind_lut_bytes"):
+		var native_bytes: PackedByteArray = world_ext.pack_wind_lut_bytes(
+			map.wind_x_arr, map.wind_y_arr, map.wind_speed_arr, dims.x, dims.y)
+		if native_bytes.size() == dims.x * dims.y * 4:
+			return native_bytes
 	var image := build_image(map, dims)
 	if image == null:
 		return PackedByteArray()

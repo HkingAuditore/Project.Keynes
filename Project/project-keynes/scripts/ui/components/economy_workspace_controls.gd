@@ -22,20 +22,20 @@ static func _ready(owner: EconomyWorkspace) -> void:
 	owner._group_axis_picker = owner.get_node_or_null(ledger_root + "/Tools/GroupAxis") as OptionButton
 	owner._expand_all_button = owner.get_node_or_null(ledger_root + "/Tools/ExpandAllGroups") as Button
 	owner._status_label = owner.get_node_or_null(ledger_root + "/StatusLabel") as Label
-	owner._goods_heading = owner.get_node_or_null(ledger_root + "/GoodsHeading") as Control
+	owner._state.goods_heading = owner.get_node_or_null(ledger_root + "/GoodsHeading") as Control
 	owner._scroll = owner.get_node_or_null(ledger_root + "/Scroll") as ScrollContainer
-	owner._default_tax_host = owner.get_node_or_null("%DefaultTaxHost") as Control
-	owner._tax_group_list = owner.get_node_or_null("%TaxGroupList") as VBoxContainer
+	owner._state.default_tax_host = owner.get_node_or_null("%DefaultTaxHost") as Control
+	owner._state.tax_group_list = owner.get_node_or_null("%TaxGroupList") as VBoxContainer
 	owner._flow = owner.get_node_or_null("%Flow") as HFlowContainer
 	owner._empty_label = owner.get_node_or_null("%EmptyLabel") as Label
-	owner._trade_views = owner.get_node_or_null(ledger_root + "/Tools/TradeViews") as HBoxContainer
-	owner._trade_goods_button = owner.get_node_or_null(ledger_root + "/Tools/TradeViews/Goods") as Button
-	owner._trade_partners_button = owner.get_node_or_null(ledger_root + "/Tools/TradeViews/Partners") as Button
-	owner._trade_prev = owner.get_node_or_null(ledger_root + "/Tools/TradePrev") as Button
-	owner._trade_next = owner.get_node_or_null(ledger_root + "/Tools/TradeNext") as Button
-	owner._trade_page_label = owner.get_node_or_null(ledger_root + "/Tools/TradePage") as Label
-	owner._ledger_title = owner.get_node_or_null(ledger_root + "/LedgerHeading/Title") as Label
-	owner._ledger_subtitle = owner.get_node_or_null(ledger_root + "/LedgerHeading/Subtitle") as Label
+	owner._state.trade_views = owner.get_node_or_null(ledger_root + "/Tools/TradeViews") as HBoxContainer
+	owner._state.trade_goods_button = owner.get_node_or_null(ledger_root + "/Tools/TradeViews/Goods") as Button
+	owner._state.trade_partners_button = owner.get_node_or_null(ledger_root + "/Tools/TradeViews/Partners") as Button
+	owner._state.trade_prev = owner.get_node_or_null(ledger_root + "/Tools/TradePrev") as Button
+	owner._state.trade_next = owner.get_node_or_null(ledger_root + "/Tools/TradeNext") as Button
+	owner._state.trade_page_label = owner.get_node_or_null(ledger_root + "/Tools/TradePage") as Label
+	owner._state.ledger_title = owner.get_node_or_null(ledger_root + "/LedgerHeading/Title") as Label
+	owner._state.ledger_subtitle = owner.get_node_or_null(ledger_root + "/LedgerHeading/Subtitle") as Label
 	owner._summary_heading = owner.get_node_or_null("Viewport/Column/SummaryHeading") as Control
 	owner._summary_cards = owner.get_node_or_null("Viewport/Column/Cards") as Control
 	owner._fiscal_page = owner.get_node_or_null(ledger_root + "/FiscalPage") as Control
@@ -56,29 +56,29 @@ static func _ready(owner: EconomyWorkspace) -> void:
 	owner._overrides_only.toggled.connect(owner._apply_filter.unbind(1))
 	owner._tax_groups = EconomyWorkspace.TaxGroupControllerScript.new(owner)
 	owner._tax_groups.bind_toolbar(owner._group_axis_picker, owner._expand_all_button)
-	if owner._trade_goods_button != null:
-		owner._trade_goods_button.pressed.connect(owner._select_trade_view.bind("goods"))
-	if owner._trade_partners_button != null:
-		owner._trade_partners_button.pressed.connect(owner._select_trade_view.bind("partners"))
-	if owner._trade_prev != null:
-		owner._trade_prev.pressed.connect(owner._trade_previous_page)
-	if owner._trade_next != null:
-		owner._trade_next.pressed.connect(owner._trade_next_page)
-	if owner._trade_prev != null:
-		IconButton.apply(owner._trade_prev, &"action.back", IconButton.MEDIUM, "上一页")
-	if owner._trade_next != null:
-		IconButton.apply(owner._trade_next, &"action.chevron_right", IconButton.MEDIUM, "下一页")
+	if owner._state.trade_goods_button != null:
+		owner._state.trade_goods_button.pressed.connect(owner._select_trade_view.bind("goods"))
+	if owner._state.trade_partners_button != null:
+		owner._state.trade_partners_button.pressed.connect(owner._select_trade_view.bind("partners"))
+	if owner._state.trade_prev != null:
+		owner._state.trade_prev.pressed.connect(owner._trade_previous_page)
+	if owner._state.trade_next != null:
+		owner._state.trade_next.pressed.connect(owner._trade_next_page)
+	if owner._state.trade_prev != null:
+		IconButton.apply(owner._state.trade_prev, &"action.back", IconButton.MEDIUM, "上一页")
+	if owner._state.trade_next != null:
+		IconButton.apply(owner._state.trade_next, &"action.chevron_right", IconButton.MEDIUM, "下一页")
 	if owner._fiscal_page != null:
 		owner._fiscal_page.set_player_controller(owner._player_controller)
 		owner._fiscal_page.procurement_committed.connect(owner._on_procurement_committed)
 		owner._fiscal_page.military_budget_committed.connect(
 			owner._on_military_budget_committed)
-	owner._draft_timer = Timer.new()
-	owner._draft_timer.one_shot = true
-	owner._draft_timer.wait_time = EconomyWorkspace.DRAFT_COMMIT_DELAY_SEC
-	owner._draft_timer.process_mode = Node.PROCESS_MODE_ALWAYS
-	owner._draft_timer.timeout.connect(owner._on_draft_commit_timeout)
-	owner.add_child(owner._draft_timer)
+	owner._state.draft_timer = Timer.new()
+	owner._state.draft_timer.one_shot = true
+	owner._state.draft_timer.wait_time = EconomyWorkspace.DRAFT_COMMIT_DELAY_SEC
+	owner._state.draft_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	owner._state.draft_timer.timeout.connect(owner._on_draft_commit_timeout)
+	owner.add_child(owner._state.draft_timer)
 	# 触摸档：把页签、关闭、搜索框、税率行、滚动条一次性抬到 44dp（桌面档 no-op）。
 	# 之后动态生成的税卡/贸易行由 child_entered_tree 继续兜住。
 	EconomyWorkspace.TouchUI.watch(owner)

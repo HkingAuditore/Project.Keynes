@@ -49,20 +49,19 @@ const SOLO_SEGMENTS: Array = [
 
 const DEFAULT_SEGMENTS: Array = [
 	["baseline", []],
-	["no_weather", ["weatherlayer", "cellcurtain"]],
+	["no_land", ["worldquad"]],
+	["no_water", ["worldwaterquad"]],
+	["no_terrain", ["worldquad", "worldwaterquad", "skybackground", "terrainviewport", "terrainblit"]],
 	["baseline", []],
-	["no_vegetation", ["shrub", "grass", "tree", "vegetation"]],
-	["baseline", []],
+	["no_vegetation", ["shrub", "grass", "tree", "vegetation", "canopy", "detailchunk", "detailshadowchunk"]],
+	["no_weather", ["weatherlayer", "cellcurtain", "cloudshadow"]],
+	["no_lighting", ["worldlightingfield"]],
 	["no_fog", ["fogofwar"]],
-	["baseline", []],
-	["no_resources", ["resourcevisual"]],
-	["no_buildings", ["buildingvisual"]],
-	["no_borders", ["countryborder"]],
-	["no_terrain", ["worldquad", "skybackground"]],
+	["no_misc_world", ["resourcevisual", "buildingvisual", "countryborder", "trade", "military", "army", "settlementlabel", "overlay"]],
 	["baseline", []],
 	["no_world", ["@root"]],
-	["baseline", []],
 	["no_ui", ["@ui"]],
+	["baseline", []],
 ]
 
 var _rows: Array = []
@@ -75,6 +74,7 @@ var _running: bool = false
 var _root: Node = null
 var _ui_root: Node = null
 var _hidden: Array = []
+var _hidden_viewports: Dictionary = {}
 var _seg_index: int = -1
 var _seg_name: String = ""
 var _seg_started_ms: int = 0
@@ -292,8 +292,19 @@ func _hide_node(node: Node) -> void:
 	var item := node as CanvasItem
 	if item != null:
 		item.visible = false
+	_disable_subviewports(node)
 	node.set_process(false)
 	node.set_physics_process(false)
+
+
+func _disable_subviewports(node: Node) -> void:
+	if node is SubViewport:
+		var vp := node as SubViewport
+		if not _hidden_viewports.has(vp):
+			_hidden_viewports[vp] = vp.render_target_update_mode
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for child in node.get_children():
+		_disable_subviewports(child)
 
 
 ## solo：把根渲染器下的层、WorldRoot 的兄弟覆盖层、UI 全部隐藏，只留匹配的那些。
@@ -325,6 +336,10 @@ func _hide_except(needles: Array) -> void:
 
 
 func _restore_layers() -> void:
+	for vp in _hidden_viewports.keys():
+		if is_instance_valid(vp):
+			(vp as SubViewport).render_target_update_mode = int(_hidden_viewports[vp])
+	_hidden_viewports.clear()
 	for node in _hidden:
 		if not is_instance_valid(node):
 			continue

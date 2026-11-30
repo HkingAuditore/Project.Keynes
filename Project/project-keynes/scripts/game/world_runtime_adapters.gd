@@ -1,4 +1,5 @@
 extends Node
+@warning_ignore_start("unused_private_class_variable")
 
 signal presentation_reset()
 signal map_fields_received(day: int)
@@ -471,7 +472,11 @@ func _consume_country_worker_read_view_if_authoritative() -> void:
 	_daily_adapter._consume_country_worker_read_view_if_authoritative(self)
 func _service_worker_map_presentation(frame_started_usec: int) -> void:
 	var vision_changed := not _vision_dirty_indices.is_empty()
-	_presentation.apply_pending_worker_map(_vision_dirty_indices, _publish_worker_map)
+	var min_interval_usec := 0
+	if _world_clock != null and not _world_clock.paused and _world_clock.speed_multiplier >= 4.0:
+		var is_mobile := OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
+		min_interval_usec = 300_000 if is_mobile else 200_000
+	_presentation.apply_pending_worker_map(_vision_dirty_indices, _publish_worker_map, min_interval_usec)
 	var country_started_usec := Time.get_ticks_usec()
 	_daily_adapter._service_country_visual_refresh_budgeted(self, frame_started_usec, vision_changed)
 	_sched_proc_country_visual_ms += _sched_elapsed_ms(country_started_usec)

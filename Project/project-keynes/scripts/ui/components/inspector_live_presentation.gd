@@ -105,15 +105,15 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	var new_cell_index := int(model.get("cell_index", -1))
 	var cell_changed: bool = new_cell_index != panel._cell_index
 	if cell_changed:
-		panel._scroll_by_tab.clear()
-		panel._list_scroll_by_tab.clear()
+		panel._state.scroll_by_tab.clear()
+		panel._state.list_scroll_by_tab.clear()
 		panel._pending_tax.clear()
 		panel._draft_tax.clear()
-		panel._deferred_object_detail_payload.clear()
+		panel._state.deferred_object_detail_payload.clear()
 		panel._section_collapsed.clear()
 		panel._kpi_values.clear()
 		panel.close_detail(false)
-		panel._construction_model = {}
+		panel._state.construction_model = {}
 		panel._cell_index = new_cell_index
 		if panel._scroll != null:
 			panel._scroll.scroll_vertical = 0
@@ -125,7 +125,7 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 		return
 	panel._apply_header(panel._model.get("header", {}), false)
 	if cell_changed and panel.visible and panel.is_inside_tree():
-		UIAnimation.crossfade(panel._titles_box, UITokens.ANIM_FAST)
+		UIAnimation.crossfade(panel._state.titles_box, UITokens.ANIM_FAST)
 	panel._apply_colonization_action(panel._model.get("colonization_action", {}))
 	panel._apply_kpis(panel._model.get("kpis", []), not cell_changed)
 	var tabs: Array = panel._model.get("tabs", [])
@@ -134,8 +134,8 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	# 页签集合会随视野状态变化（未探索 0 个 / 已探索 1 个 / 可见 5 个），
 	# 所以按签名判断是否需要重设章节索引。
 	var signature: String = panel._tabs_signature(tabs)
-	if signature != panel._tabs_signature_cache:
-		panel._tabs_signature_cache = signature
+	if signature != panel._state.tabs_signature_cache:
+		panel._state.tabs_signature_cache = signature
 		panel._chapter_nav.set_chapters(panel._chapter_spec(tabs), panel._current_tab)
 	else:
 		panel._chapter_nav.select(panel._current_tab, false)
@@ -167,7 +167,7 @@ static func apply_live_patch(panel, patch: Dictionary) -> void:
 	if patch_tab != panel._current_tab:
 		return
 	var category: Dictionary = (panel._model.get("categories", {}) as Dictionary).get(patch_tab, {})
-	if panel._category_structure(category) != panel._content_structure:
+	if panel._category_structure(category) != panel._state.content_structure:
 		panel._render_content(false)
 	else:
 		panel._apply_category_patch(category)
@@ -205,7 +205,7 @@ static func set_tab_category(panel, tab_id: String, category: Dictionary) -> voi
 
 
 static func _publish_population_discontent(panel, category: Dictionary) -> void:
-	panel._presented_population_discontent = category.get("class_discontent", {}) \
+	panel._state.presented_population_discontent = category.get("class_discontent", {}) \
 		if panel._current_tab == "population" else {}
 	panel._emit_population_discontent()
 
@@ -213,8 +213,8 @@ static func _publish_population_discontent(panel, category: Dictionary) -> void:
 
 static func _emit_population_discontent(panel) -> void:
 	if panel._inspector_root != null and panel._inspector_root.is_visible_in_tree() \
-			and not panel._presented_population_discontent.is_empty():
-		panel.population_discontent_changed.emit(panel._cell_index, panel._presented_population_discontent)
+			and not panel._state.presented_population_discontent.is_empty():
+		panel.population_discontent_changed.emit(panel._cell_index, panel._state.presented_population_discontent)
 	else:
 		panel.population_discontent_changed.emit(-1, {})
 
@@ -228,9 +228,9 @@ static func _animate_content_in(panel) -> void:
 
 static func _on_tab_selected(panel, tab_id: String) -> void:
 	if panel._scroll != null:
-		panel._scroll_by_tab[panel._current_tab] = panel._scroll.scroll_vertical
+		panel._state.scroll_by_tab[panel._current_tab] = panel._scroll.scroll_vertical
 	if panel._list_scroll != null:
-		panel._list_scroll_by_tab[panel._current_tab] = panel._list_scroll.scroll_vertical
+		panel._state.list_scroll_by_tab[panel._current_tab] = panel._list_scroll.scroll_vertical
 	panel.close_detail()
 	panel._current_tab = tab_id
 	if panel._chapter_nav != null:
@@ -246,9 +246,9 @@ static func _restore_tab_scroll(panel, tab_id: String) -> void:
 	if tab_id != panel._current_tab:
 		return
 	if panel._scroll != null:
-		panel._scroll.scroll_vertical = int(panel._scroll_by_tab.get(tab_id, 0))
+		panel._scroll.scroll_vertical = int(panel._state.scroll_by_tab.get(tab_id, 0))
 	if panel._list_scroll != null:
-		panel._list_scroll.scroll_vertical = int(panel._list_scroll_by_tab.get(tab_id, 0))
+		panel._list_scroll.scroll_vertical = int(panel._state.list_scroll_by_tab.get(tab_id, 0))
 
 
 static func reset_for_world(panel) -> void:
@@ -256,16 +256,16 @@ static func reset_for_world(panel) -> void:
 	panel._cell_index = -1
 	panel._current_tab = "geography"
 	panel._publish_population_discontent({})
-	panel._scroll_by_tab.clear()
-	panel._list_scroll_by_tab.clear()
+	panel._state.scroll_by_tab.clear()
+	panel._state.list_scroll_by_tab.clear()
 	panel._pending_tax.clear()
 	panel._draft_tax.clear()
 	panel.close_detail(false)
 	if panel._military_dossier != null:
 		panel._military_dossier.clear()
 	panel._directory_available = true
-	panel._has_list_wing = false
-	panel._tabs_signature_cache = ""
+	panel._state.has_list_wing = false
+	panel._state.tabs_signature_cache = ""
 	panel._section_collapsed.clear()
 	panel._kpi_values.clear()
 	panel._clear_block_controls()
@@ -273,8 +273,8 @@ static func reset_for_world(panel) -> void:
 		for child in panel._list_content.get_children():
 			panel._list_content.remove_child(child)
 			child.queue_free()
-	if panel._list_shell != null:
-		panel._list_shell.visible = false
+	if panel._state.list_shell != null:
+		panel._state.list_shell.visible = false
 	panel._notify_list_wing_changed()
 	if panel._chapter_nav != null:
 		panel._chapter_nav.set_chapters([], "")
@@ -301,7 +301,7 @@ static func _render_content(panel, reset_scroll: bool) -> void:
 	panel._reset_tax_button = null
 	var categories: Dictionary = panel._model.get("categories", {})
 	var data: Dictionary = categories.get(panel._current_tab, {})
-	panel._content_structure = panel._category_structure(data)
+	panel._state.content_structure = panel._category_structure(data)
 	panel._build_category_content(data)
 	panel._rebuild_tax_editor_registry()
 	panel._restore_tax_drafts()

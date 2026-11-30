@@ -749,10 +749,12 @@ void fragment() {
 		rgb = max(rgb, vec3(0.013, 0.016, 0.023) * (1.0 - local_day));
 	} else {
 		vec3 light = macro_lit
-			? wl_bounce * sun_vis * mix(1.0, cloud_visibility, local_day)
+			? max(wl_bounce * sun_vis * mix(1.0, cloud_visibility, local_day),
+				vec3(ambient_floor * 0.5))
 			: max(amb_col * sky.w, vec3(ambient_floor)) + wl_bounce
 			+ sun_col * (local_day * 0.35 * daylight.w * cloud_visibility);
 		rgb = albedo * light;
+		rgb = max(rgb, vec3(0.013, 0.016, 0.023) * (1.0 - local_day));
 	}
 	float horizon_cast = clamp((1.0 - daylight.w) * local_day, 0.0, 1.0);
 	if (!macro_lit && horizon_cast > 0.001) {

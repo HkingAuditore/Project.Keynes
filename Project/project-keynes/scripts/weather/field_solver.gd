@@ -109,8 +109,8 @@ func begin_slice(map: MapData, world: WorldData, season_idx: int, climate_anomal
 	if map == null or world == null:
 		return
 	if count_day:
-		_weather_system._day_counter += 1
-	_weather_system._current_map_for_tick = map
+		_weather_system._state.day_counter += 1
+	_weather_system._state.current_map_for_tick = map
 	_weather_system._season_phase = season_phase if season_phase >= 0.0 else float(season_idx) + 0.5
 	_weather_system._field_solve_tick += 1
 	_field_slice_active = true
@@ -125,7 +125,7 @@ func begin_slice(map: MapData, world: WorldData, season_idx: int, climate_anomal
 	_field_slice_native_convergence_boost = false
 	_field_slice_temp_anom = PackedFloat32Array()
 	_field_slice_native_knobs.clear()
-	_field_slice_refresh_convergence = ((_weather_system._field_solve_tick - 1) % _weather_system._field_convergence_refresh_stride) == 0
+	_field_slice_refresh_convergence = ((_weather_system._field_solve_tick - 1) % _weather_system._state.field_convergence_refresh_stride) == 0
 	_field_slice_cells = map.iter_cells() if map.has_indices() else map.all_cells()
 	var n_cells: int = _field_slice_cells.size()
 	# Stage6c: 对流抑制记忆数组——仅在尺寸变化(换地图)时重置，否则跨 tick 持久(承载充放电记忆)。
@@ -165,7 +165,7 @@ func begin_slice(map: MapData, world: WorldData, season_idx: int, climate_anomal
 		_cached_cell_pos_map_id = map_id
 		_cached_cell_pos_hex_size = _field_slice_cell_pos_scale
 	_field_slice_cell_pos = _cached_cell_pos
-	_weather_system._tick_cell_pos.clear()
+	_weather_system._state.tick_cell_pos.clear()
 	_weather_system._tick_cell_neighbors.clear()
 
 	if not for_worker_knobs_only:
@@ -273,7 +273,7 @@ func _upstream_vapor_cached(cell: HexCell, map: MapData, prev_vapor: PackedFloat
 	var sum_v: float = 0.0
 	var weight: float = 0.0
 	var w_decay: float = 1.0
-	for step in range(_weather_system._field_advect_steps):
+	for step in range(_weather_system._state.field_advect_steps):
 		var upstream: HexCell = _neighbor_aligned(current, map, -wind_dir)
 		if upstream == null:
 			break
@@ -337,13 +337,13 @@ func _neighbor_aligned_idx(idx: int, dir: Vector2, cell_pos: PackedVector2Array,
 func _upstream_vapor_idx_from_first(idx: int, first_upstream_idx: int, cell_pos: PackedVector2Array, neighbor_indices: PackedInt32Array, prev_vapor: PackedFloat32Array, wind_dir: Vector2) -> float:
 	if _weather_system == null:
 		return prev_vapor[idx] if idx >= 0 and idx < prev_vapor.size() else 0.0
-	if first_upstream_idx < 0 or _weather_system._field_advect_steps <= 0:
+	if first_upstream_idx < 0 or _weather_system._state.field_advect_steps <= 0:
 		return prev_vapor[idx]
 	var current_idx: int = first_upstream_idx
 	var sum_v: float = prev_vapor[current_idx]
 	var weight: float = 1.0
 	var w_decay: float = 0.75
-	for step in range(1, _weather_system._field_advect_steps):
+	for step in range(1, _weather_system._state.field_advect_steps):
 		var upstream_idx: int = _neighbor_aligned_idx(current_idx, -wind_dir, cell_pos, neighbor_indices)
 		if upstream_idx < 0:
 			break

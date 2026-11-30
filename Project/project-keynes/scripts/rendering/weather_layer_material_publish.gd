@@ -15,8 +15,8 @@ static func _push_overlay_runtime_state(layer) -> void:
 	layer._push_weather_table(true)
 	# [cell-field-overlays 2026-11-18 / O2] 场函数路径的世界坐标 / per-cell 表绑定。
 	layer._push_cell_field_uniforms()
-	if layer._map_index_atlas_tex != null:
-		layer._overlay_mat.set_shader_parameter("map_index_atlas", layer._map_index_atlas_tex)
+	if layer._state.map_index_atlas_tex != null:
+		layer._overlay_mat.set_shader_parameter("map_index_atlas", layer._state.map_index_atlas_tex)
 	if layer._weather_lut_tex != null:
 		layer._overlay_mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
 	layer._overlay_mat.set_shader_parameter("lut_dims", Vector2(layer._weather_lut_dims.x, layer._weather_lut_dims.y))
@@ -42,7 +42,7 @@ static func _push_overlay_runtime_state(layer) -> void:
 	layer._overlay_mat.set_shader_parameter("eternal_min_elevation_rad", layer._eternal_min_elevation_rad)
 	layer._overlay_mat.set_shader_parameter("eternal_max_hour_angle_rad", layer._eternal_max_hour_angle_rad)
 	layer._push_weather_profile_uniforms_to_overlay()
-	layer._push_fronts_to_overlay(layer._front_visual_snapshots)
+	layer._push_fronts_to_overlay(layer._state.front_visual_snapshots)
 	layer._push_fog_mask_uniforms()
 	layer._push_edge_transition_data()
 	layer._valley_fog.push_world_lighting_inputs(layer._overlay_mat)
@@ -52,12 +52,15 @@ static func _push_overlay_runtime_state(layer) -> void:
 static func set_wind_luts(layer, current: Texture2D, previous: Texture2D, has_previous: bool) -> void:
 	# 复用云影场在天气提交边界上传的风场，不重复生成或上传全图。
 	layer._wind_lut_tex = current
-	layer._wind_lut_prev_tex = previous
+	layer._state.wind_lut_prev_tex = previous
 	layer._has_wind_prev = has_previous
+	var table_owns_wind: bool = layer.weather_cell_field_enabled \
+		and layer._world_ref != null and bool(layer._world_ref.weather_table_valid)
 	if has_previous and current != previous:
-		layer._wind_lerp = 0.0
-		layer._wind_blend_start_usec = Time.get_ticks_usec()
-	else:
+		if not table_owns_wind:
+			layer._wind_lerp = 0.0
+			layer._wind_blend_start_usec = Time.get_ticks_usec()
+	elif not table_owns_wind:
 		layer._wind_lerp = 1.0
 		layer._wind_blend_start_usec = 0
 	layer._push_wind_luts()
@@ -71,7 +74,7 @@ static func _push_wind_luts(layer) -> void:
 	layer._overlay_mat.set_shader_parameter("wind_lerp", layer._wind_lerp)
 	if layer._wind_lut_tex != null:
 		layer._overlay_mat.set_shader_parameter("wind_lut", layer._wind_lut_tex)
-		layer._overlay_mat.set_shader_parameter("wind_lut_prev", layer._wind_lut_prev_tex)
+		layer._overlay_mat.set_shader_parameter("wind_lut_prev", layer._state.wind_lut_prev_tex)
 
 
 static func _uses_weather_endpoints(layer) -> bool:
@@ -96,29 +99,29 @@ static func _push_weather_table(layer, force: bool = false) -> void:
 	var bound: bool = tex != null and layer._world_ref.weather_table_valid
 	var cur: int = int(layer._world_ref.weather_table_cur) if bound else -1
 	var revision: int = layer._world_ref.weather_lut_update_usec if bound else -1
-	if not force and revision == layer._endpoints_revision and tex == layer._wx_pushed_weather_table \
-			and cur == layer._wx_pushed_weather_cur and bound == layer._wx_pushed_weather_bound:
+	if not force and revision == layer._state.endpoints_revision and tex == layer._state.wx_pushed_weather_table \
+			and cur == layer._state.wx_pushed_weather_cur and bound == layer._state.wx_pushed_weather_bound:
 		return
-	layer._endpoints_revision = revision
-	layer._wx_pushed_weather_table = tex
-	layer._wx_pushed_weather_cur = cur
-	layer._wx_pushed_weather_bound = bound
+	layer._state.endpoints_revision = revision
+	layer._state.wx_pushed_weather_table = tex
+	layer._state.wx_pushed_weather_cur = cur
+	layer._state.wx_pushed_weather_bound = bound
 	layer._overlay_mat.set_shader_parameter("weather_table", tex if bound else null)
 	layer._overlay_mat.set_shader_parameter("weather_table_bound", bound)
 	if layer._uses_weather_endpoints() and bound:
 		var dimensions: Vector2i = layer._world_ref.weather_table_dims * 2
-		if layer._endpoints == null:
-			layer._endpoints = preload("res://scripts/rendering/render_data_table.gd").new()
-			layer._endpoints.configure(layer, dimensions, preload("res://shaders/weather_cell_endpoints.gdshader"))
-		layer._endpoints.resize_table(dimensions)
-		layer._endpoints.material.set_shader_parameter("source_table", tex)
-		layer._endpoints.material.set_shader_parameter("current_layer", cur)
-		layer._endpoints.refresh()
-		layer._overlay_mat.set_shader_parameter("weather_endpoints", layer._endpoints.get_texture())
-	elif layer._endpoints != null:
+		if layer._state.endpoints == null:
+			layer._state.endpoints = preload("res://scripts/rendering/render_data_table.gd").new()
+			layer._state.endpoints.configure(layer, dimensions, preload("res://shaders/weather_cell_endpoints.gdshader"))
+		layer._state.endpoints.resize_table(dimensions)
+		layer._state.endpoints.material.set_shader_parameter("source_table", tex)
+		layer._state.endpoints.material.set_shader_parameter("current_layer", cur)
+		layer._state.endpoints.refresh()
+		layer._overlay_mat.set_shader_parameter("weather_endpoints", layer._state.endpoints.get_texture())
+	elif layer._state.endpoints != null:
 		layer._overlay_mat.set_shader_parameter("weather_endpoints", null)
-		layer._endpoints.queue_free()
-		layer._endpoints = null
+		layer._state.endpoints.queue_free()
+		layer._state.endpoints = null
 	# 尺寸与层号只在 bound 时有意义；不 bound 时推 0 / -1，任何误读都落在合法范围外
 	# （shader 的 bound 早退先挡住，这里只是不让残值看起来"像对的"）。
 	layer._overlay_mat.set_shader_parameter("weather_table_size",
@@ -129,13 +132,13 @@ static func _push_weather_table(layer, force: bool = false) -> void:
 	# [cell-field-overlays 2026-11-18 / O2] 开关开着但表没就绪：shader 侧会整段空返回
 	# （没有云），只在日志里报**一次** —— 否则 GM 面板上看到的是"开关打开了、天气没了"，
 	# 属于最难查的一类静默。bound 恢复后重新武装，下次再失效还会报一次。
-	if layer._world_ref != null and not bound and layer.weather_cell_field_enabled and not layer._wx_cell_field_warned:
-		layer._wx_cell_field_warned = true
+	if layer._world_ref != null and not bound and layer.weather_cell_field_enabled and not layer._state.wx_cell_field_warned:
+		layer._state.wx_cell_field_warned = true
 		push_warning("[weather-layer/cell-field] weather_cell_field_enabled=true 但 "
 			+ "weather_table 未发布（reason 见 cell_lut_baker 的 weather_table_reason）⇒"
 			+ " overlay 退化为无云。检查 bake 是否跑过、风场字节是否可用。")
 	elif bound:
-		layer._wx_cell_field_warned = false
+		layer._state.wx_cell_field_warned = false
 
 
 # [cell-field-overlays 2026-11-18 / O2 + O23] 场函数路径的其余 uniform（方案 §3.2 / §3.4）。
@@ -170,8 +173,8 @@ static func _push_cell_field_uniforms(layer) -> void:
 		dims = layer._world_ref.cell_table_dims
 		bound = bool(layer._world_ref.cell_table_bound) and table != null \
 			and dims.x > 0 and dims.y > 0
-	layer._wx_pushed_cell_table = table
-	layer._wx_pushed_cell_bound = bound
+	layer._state.wx_pushed_cell_table = table
+	layer._state.wx_pushed_cell_bound = bound
 	if bound:
 		layer._overlay_mat.set_shader_parameter("cell_table", table)
 		layer._overlay_mat.set_shader_parameter("cell_table_size", Vector2(dims.x, dims.y))
@@ -195,8 +198,8 @@ static func _resolve_map_dims(layer) -> Vector2:
 		dims = layer._world_ref.cell_table_dims
 		if dims.x > 0 and dims.y > 0:
 			return Vector2(dims.x, dims.y)
-	if layer._weather_map != null and layer._weather_map.width > 0 and layer._weather_map.height > 0:
-		return Vector2(layer._weather_map.width, layer._weather_map.height)
+	if layer._state.weather_map != null and layer._state.weather_map.width > 0 and layer._state.weather_map.height > 0:
+		return Vector2(layer._state.weather_map.width, layer._state.weather_map.height)
 	return Vector2.ZERO
 
 
@@ -245,6 +248,7 @@ static func _push_curtain_runtime_state(layer) -> void:
 		mat.set_shader_parameter("eternal_min_elevation_rad", layer._eternal_min_elevation_rad)
 		mat.set_shader_parameter("eternal_max_hour_angle_rad", layer._eternal_max_hour_angle_rad)
 		mat.set_shader_parameter("tod_exposure", layer._tod_exposure)
+		mat.set_shader_parameter("tod_night_factor", layer._tod_night_factor)
 		mat.set_shader_parameter("weather_profile_flags", flags)
 		# [parallax-rain] 俯视投影参数
 		mat.set_shader_parameter("camera_pitch", layer._camera_pitch)
@@ -303,14 +307,14 @@ static func _load_overlay_shader(layer) -> void:
 	MaterialSyncHub.register_runtime_material(&"weather_overlay", layer._overlay_mat)
 	layer._overlay_quad.material = layer._overlay_mat
 	# 切档建立新材质，旧材质的提交缓存不能阻止 LUT/插值参数重新绑定。
-	layer._wx_pushed_weather_lut = null
-	layer._wx_pushed_weather_prev = null
+	layer._state.wx_pushed_weather_lut = null
+	layer._state.wx_pushed_weather_prev = null
 	layer._wx_pushed_lerp = -1.0
 	# [cell-field-overlays 2026-11-18 / O2] weather_table / cell_table 的缓存同理：新材质上
 	# 一个参数都没有，必须让下一次 _push_* 真正写一遍。
-	layer._wx_pushed_weather_table = null
-	layer._wx_pushed_weather_cur = -2
-	layer._wx_pushed_weather_bound = false
+	layer._state.wx_pushed_weather_table = null
+	layer._state.wx_pushed_weather_cur = -2
+	layer._state.wx_pushed_weather_bound = false
 	layer._push_visual_tile_uniforms()
 	layer._push_edge_transition_data()
 
@@ -324,7 +328,7 @@ static func _load_curtain_shader(layer) -> void:
 
 static func _rebuild_curtain_layers(layer) -> void:
 	var capacity: int = layer._curtain_layer_capacity() if layer._CELL_CURTAIN_ENABLED else 0
-	if layer._curtains.rebuild(layer._weather_map, layer._hex_size, layer._wrap_period_x, capacity):
+	if layer._curtains.rebuild(layer._state.weather_map, layer._hex_size, layer._wrap_period_x, capacity):
 		var update_usec: int = layer._world_ref.weather_lut_update_usec if layer._world_ref != null else 0
 		layer._refresh_curtain_instances(update_usec, true)
 
@@ -383,19 +387,19 @@ static func _init_particles_pool(layer) -> void:
 	# _sync_particles_pool 入口的 'if _particles_pool.is_empty(): return' 守卫
 	# 保证空池不会触发 NPE。
 	if OS.has_feature("mobile"):
-		layer._fallback_particle_texture = layer._build_fallback_particle_texture()
-		layer._process_material_cache.clear()
-		layer._particles_pool.clear()
-		layer._particles_type_cache.clear()
-		layer._particles_amount_cache.clear()
-		layer._particles_vis_radius_cache.clear()
+		layer._state.fallback_particle_texture = layer._build_fallback_particle_texture()
+		layer._state.process_material_cache.clear()
+		layer._state.particles_pool.clear()
+		layer._state.particles_type_cache.clear()
+		layer._state.particles_amount_cache.clear()
+		layer._state.particles_vis_radius_cache.clear()
 		return
-	layer._fallback_particle_texture = layer._build_fallback_particle_texture()
-	layer._process_material_cache.clear()
-	layer._particles_pool.clear()
-	layer._particles_type_cache.clear()
-	layer._particles_amount_cache.clear()
-	layer._particles_vis_radius_cache.clear()
+	layer._state.fallback_particle_texture = layer._build_fallback_particle_texture()
+	layer._state.process_material_cache.clear()
+	layer._state.particles_pool.clear()
+	layer._state.particles_type_cache.clear()
+	layer._state.particles_amount_cache.clear()
+	layer._state.particles_vis_radius_cache.clear()
 	for i in range(layer.MAX_WEATHER_FRONTS):
 		var p := GPUParticles2D.new()
 		p.name = "Particles_%d" % i
@@ -412,11 +416,11 @@ static func _init_particles_pool(layer) -> void:
 		# v9.perf：闲置粒子完全停 process，避免 16 个常驻 GPUParticles 每帧 GPU/CPU 开销
 		p.process_mode = Node.PROCESS_MODE_DISABLED
 		# 不预设 process_material / texture——首次 _configure_particles_for_type 才赋。
-		layer._particles_root.add_child(p)
-		layer._particles_pool.append(p)
-		layer._particles_type_cache.append(layer._WT_CLEAR)
-		layer._particles_amount_cache.append(-1)        # -1 = 强制首次写入
-		layer._particles_vis_radius_cache.append(-1.0)  # 同上
+		layer._state.particles_root.add_child(p)
+		layer._state.particles_pool.append(p)
+		layer._state.particles_type_cache.append(layer._WT_CLEAR)
+		layer._state.particles_amount_cache.append(-1)        # -1 = 强制首次写入
+		layer._state.particles_vis_radius_cache.append(-1.0)  # 同上
 
 # v-data-driven：每个 slot 在第一次切换 type 时调用（避免每帧重建）。
 # 所有参数从 WeatherProfile 读取；process_material 每个 slot 独立，
@@ -432,7 +436,7 @@ static func _configure_particles_for_type(layer, node: GPUParticles2D, wt: int) 
 	node.process_material = layer._build_process_material_from_profile(profile)
 	var tex: Texture2D = profile.particle_texture
 	if tex == null:
-		tex = layer._fallback_particle_texture
+		tex = layer._state.fallback_particle_texture
 	node.texture = tex
 
 # 构造 per-weather ParticleProcessMaterial，从 profile 字段逐一填入。
@@ -459,13 +463,13 @@ static func _build_process_material_from_profile(layer, profile: WeatherProfile)
 
 
 static func _get_or_build_process_material(layer, wt: int) -> ParticleProcessMaterial:
-	if layer._process_material_cache.has(wt):
-		return layer._process_material_cache[wt]
+	if layer._state.process_material_cache.has(wt):
+		return layer._state.process_material_cache[wt]
 	var profile := WeatherProfileRegistry.get_profile(wt)
 	if profile == null or not profile.has_particles:
 		return null
 	var pm: ParticleProcessMaterial = layer._build_process_material_from_profile(profile)
-	layer._process_material_cache[wt] = pm
+	layer._state.process_material_cache[wt] = pm
 	return pm
 
 # 兜底贴图：1×1 全白 RGBA8，当 profile.particle_texture 为 null 时使用，

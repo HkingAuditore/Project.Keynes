@@ -87,11 +87,11 @@ static func queue_detail_scatter_changes(host, changes) -> void:
 		if ci < 0:
 			continue
 		var generation = int(changes.generation)
-		var previous_generation = int(host._scatter_cell_generations.get(ci, -1))
+		var previous_generation = int(host._detail_scatter_state.scatter_cell_generations.get(ci, -1))
 		if generation >= 0 and previous_generation > generation:
-			host._detail_stale_generation_drops += 1
+			host._detail_scatter_state.detail_stale_generation_drops += 1
 			continue
-		host._scatter_cell_generations[ci] = maxi(previous_generation, generation)
+		host._detail_scatter_state.scatter_cell_generations[ci] = maxi(previous_generation, generation)
 		var family_mask = _detail_family_mask_for_change(host, changes, row)
 		var profile_mask = _detail_profile_mask_for_change(host, changes, row)
 		if family_mask == 0 or profile_mask == 0:
@@ -109,48 +109,48 @@ static func queue_detail_scatter_changes(host, changes) -> void:
 				if chunk_id >= 0 and not bool(probe.detail_chunk_is_in_prefetch(chunk_id)):
 					host._detail_deferred_chunks[chunk_id] = int(
 						host._detail_deferred_chunks.get(chunk_id, 0)) | family_mask
-					host._detail_deferred_profile_masks[chunk_id] = int(
-						host._detail_deferred_profile_masks.get(chunk_id, 0)) | profile_mask
-					host._detail_offscreen_deferred_cells += 1
+					host._detail_scatter_state.detail_deferred_profile_masks[chunk_id] = int(
+						host._detail_scatter_state.detail_deferred_profile_masks.get(chunk_id, 0)) | profile_mask
+					host._detail_scatter_state.detail_offscreen_deferred_cells += 1
 					continue
-		var previous_mask = int(host._scatter_cell_family_masks.get(ci, 0))
-		host._scatter_cell_family_masks[ci] = previous_mask | family_mask
-		var previous_profile_mask = int(host._scatter_cell_profile_masks.get(ci, 0))
-		host._scatter_cell_profile_masks[ci] = previous_profile_mask | profile_mask
+		var previous_mask = int(host._detail_scatter_state.scatter_cell_family_masks.get(ci, 0))
+		host._detail_scatter_state.scatter_cell_family_masks[ci] = previous_mask | family_mask
+		var previous_profile_mask = int(host._detail_scatter_state.scatter_cell_profile_masks.get(ci, 0))
+		host._detail_scatter_state.scatter_cell_profile_masks[ci] = previous_profile_mask | profile_mask
 		if host._scatter_pending_seen.has(ci):
-			host._detail_coalesced_cells += 1
+			host._detail_scatter_state.detail_coalesced_cells += 1
 			continue
-		if host._scatter_inflight.has(ci):
+		if host._detail_scatter_state.scatter_inflight.has(ci):
 			# 当前 batch 已经按旧 generation 建好任务；完成后只补跑一次最新状态。
-			host._scatter_requeue_cells[ci] = true
-			host._scatter_enqueue_dedup_skips += 1
+			host._detail_scatter_state.scatter_requeue_cells[ci] = true
+			host._detail_scatter_state.scatter_enqueue_dedup_skips += 1
 			continue
 		host._scatter_pending_seen[ci] = true
-		host._scatter_inflight[ci] = true
-		host._scatter_pending_cells.append(ci)
-	host._detail_affected_family_count = _count_set_bits(host, affected_families)
+		host._detail_scatter_state.scatter_inflight[ci] = true
+		host._detail_scatter_state.scatter_pending_cells.append(ci)
+	host._detail_scatter_state.detail_affected_family_count = _count_set_bits(host, affected_families)
 	var now_msec = Time.get_ticks_msec()
 	var window_due = host._scatter_last_enqueue_msec <= 0 or \
 		float(now_msec - host._scatter_last_enqueue_msec) >= host._effective_detail_enqueue_coalesce_ms()
-	if not window_due and host._scatter_pending_cells.size() < host.detail_scatter_enqueue_max_pending_cells:
+	if not window_due and host._detail_scatter_state.scatter_pending_cells.size() < host.detail_scatter_enqueue_max_pending_cells:
 		return
 	host._scatter_last_enqueue_msec = now_msec
-	var flushed = host._scatter_pending_cells
-	host._scatter_pending_cells = PackedInt32Array()
+	var flushed = host._detail_scatter_state.scatter_pending_cells
+	host._detail_scatter_state.scatter_pending_cells = PackedInt32Array()
 	host._scatter_pending_seen.clear()
 	if host._detail_refresh_batches.size() >= maxi(2, host.detail_scatter_merge_batch_threshold):
 		flushed = _merge_pending_detail_refresh_batches(host, flushed)
 	_enqueue_detail_refresh_batches(host, _dedup_detail_refresh_indices(host, flushed))
 	if host._detail_refresh_queue.is_empty():
 		_start_next_detail_refresh_batch(host)
-	host._last_detail_refresh_report = {
+	host._detail_scatter_state.last_detail_refresh_report = {
 		"queued_chunks": host._detail_refresh_queue.size(),
 		"queued_layers": host._detail_layers.size(),
 		"dirty_cells": host._detail_refresh_indices.size(),
 		"pending_batches": host._detail_refresh_batches.size(),
 		"chunks_done": 0,
 		"layers_done": 0,
-		"batch_chunks": int(host._last_detail_refresh_report.get("batch_chunks", 0)),
+		"batch_chunks": int(host._detail_scatter_state.last_detail_refresh_report.get("batch_chunks", 0)),
 		"elapsed_ms": 0.0,
 	}
 	if host.detail_scatter_refresh_log_enabled and PKLog.enabled:
@@ -232,19 +232,19 @@ static func _merge_pending_detail_refresh_batches(host, extra: PackedInt32Array)
 
 static func _release_detail_refresh_inflight(host, cells: PackedInt32Array) -> void:
 
-	if host._scatter_inflight.is_empty():
+	if host._detail_scatter_state.scatter_inflight.is_empty():
 		return
 	var requeue = PackedInt32Array()
 	for raw in cells:
 		var ci = int(raw)
-		host._scatter_inflight.erase(ci)
-		if host._scatter_requeue_cells.has(ci):
-			host._scatter_requeue_cells.erase(ci)
-			host._scatter_inflight[ci] = true
+		host._detail_scatter_state.scatter_inflight.erase(ci)
+		if host._detail_scatter_state.scatter_requeue_cells.has(ci):
+			host._detail_scatter_state.scatter_requeue_cells.erase(ci)
+			host._detail_scatter_state.scatter_inflight[ci] = true
 			requeue.append(ci)
 			continue
-		host._scatter_cell_family_masks.erase(ci)
-		host._scatter_cell_profile_masks.erase(ci)
+		host._detail_scatter_state.scatter_cell_family_masks.erase(ci)
+		host._detail_scatter_state.scatter_cell_profile_masks.erase(ci)
 	if not requeue.is_empty():
 		_enqueue_detail_refresh_batches(host, _dedup_detail_refresh_indices(host, requeue))
 
@@ -253,19 +253,8 @@ static func _release_detail_refresh_inflight(host, cells: PackedInt32Array) -> v
 static func _reset_detail_refresh_plan(host) -> void:
 
 	host._detail_plan_phase = host.DETAIL_PLAN_IDLE
-	host._detail_plan_probe = null
 	host._detail_plan_cursor = 0
-	host._detail_plan_key_cursor = 0
-	host._detail_plan_chunk_cursor = 0
-	host._detail_plan_layer_cursor = 0
-	host._detail_plan_dirty_chunks.clear()
-	host._detail_plan_chunk_keys.clear()
-	host._detail_plan_chunks.clear()
-	host._detail_plan_had_chunk_plan = false
-	host._detail_plan_fallback_profile_mask = 0
-	host._detail_plan_all_family_mask = 0
-	host._detail_plan_all_profile_mask = 0
-
+	host._detail_scatter_state.reset_plan()
 
 
 static func _begin_detail_refresh_plan(host) -> void:
@@ -273,17 +262,18 @@ static func _begin_detail_refresh_plan(host) -> void:
 	host._detail_refresh_indices = host._detail_refresh_batches.pop_front()
 	host._detail_refresh_queue.clear()
 	_reset_detail_refresh_plan(host)
-	host._detail_plan_all_family_mask = _detail_all_family_mask(host)
-	host._detail_plan_all_profile_mask = (1 << host._detail_layers.size()) - 1
+	var state = host._detail_scatter_state
+	state.plan_all_family_mask = _detail_all_family_mask(host)
+	state.plan_all_profile_mask = (1 << host._detail_layers.size()) - 1
 	if host.detail_scatter_chunked_multimesh_enabled:
 		for layer in host._detail_layers:
 			if layer != null and is_instance_valid(layer) \
 					and layer.has_method("detail_chunk_id_for_cell") \
 					and layer.has_method("detail_chunk_cells"):
-				host._detail_plan_probe = layer
+				state.plan_probe = layer
 				break
 	host._detail_plan_phase = host.DETAIL_PLAN_COLLECT \
-		if host._detail_plan_probe != null else host.DETAIL_PLAN_FALLBACK_COLLECT
+		if state.plan_probe != null else host.DETAIL_PLAN_FALLBACK_COLLECT
 
 
 
@@ -297,6 +287,7 @@ static func _detail_plan_should_yield(host, deadline_usec: int, items_done: int,
 
 static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: int) -> void:
 
+	var state = host._detail_scatter_state
 	var items_done = 0
 	var enqueued_msec = Time.get_ticks_msec()
 	while host._detail_plan_phase != host.DETAIL_PLAN_IDLE:
@@ -305,53 +296,53 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 				if host._detail_plan_cursor < host._detail_refresh_indices.size():
 					var cell_idx = int(host._detail_refresh_indices[host._detail_plan_cursor])
 					host._detail_plan_cursor += 1
-					var chunk_id = int(host._detail_plan_probe.detail_chunk_id_for_cell(cell_idx))
+					var chunk_id = int(state.plan_probe.detail_chunk_id_for_cell(cell_idx))
 					if chunk_id >= 0:
-						var dirty_indices: PackedInt32Array = host._detail_plan_dirty_chunks.get(
+						var dirty_indices: PackedInt32Array = state.plan_dirty_chunks.get(
 							chunk_id, PackedInt32Array())
 						dirty_indices.append(cell_idx)
-						host._detail_plan_dirty_chunks[chunk_id] = dirty_indices
+						state.plan_dirty_chunks[chunk_id] = dirty_indices
 					items_done += 1
 					if _detail_plan_should_yield(host, deadline_usec, items_done, max_items):
 						return
 					continue
-				host._detail_plan_chunk_keys = host._detail_plan_dirty_chunks.keys()
-				host._detail_plan_chunk_keys.sort()
-				host._detail_plan_had_chunk_plan = not host._detail_plan_chunk_keys.is_empty()
+				state.plan_chunk_keys = state.plan_dirty_chunks.keys()
+				state.plan_chunk_keys.sort()
+				state.plan_had_chunk_plan = not state.plan_chunk_keys.is_empty()
 				host._detail_plan_phase = host.DETAIL_PLAN_BUILD_CHUNKS \
-					if host._detail_plan_had_chunk_plan else host.DETAIL_PLAN_FALLBACK_COLLECT
+					if state.plan_had_chunk_plan else host.DETAIL_PLAN_FALLBACK_COLLECT
 				host._detail_plan_cursor = 0
 
 			host.DETAIL_PLAN_BUILD_CHUNKS:
-				if host._detail_plan_key_cursor < host._detail_plan_chunk_keys.size():
-					var chunk_id = int(host._detail_plan_chunk_keys[host._detail_plan_key_cursor])
-					host._detail_plan_key_cursor += 1
-					var dirty_indices: PackedInt32Array = host._detail_plan_dirty_chunks[chunk_id]
+				if state.plan_key_cursor < state.plan_chunk_keys.size():
+					var chunk_id = int(state.plan_chunk_keys[state.plan_key_cursor])
+					state.plan_key_cursor += 1
+					var dirty_indices: PackedInt32Array = state.plan_dirty_chunks[chunk_id]
 					var family_mask = 0
 					var profile_mask = 0
 					for raw_idx in dirty_indices:
-						family_mask |= int(host._scatter_cell_family_masks.get(
-							int(raw_idx), host._detail_plan_all_family_mask))
-						profile_mask |= int(host._scatter_cell_profile_masks.get(
-							int(raw_idx), host._detail_plan_all_profile_mask))
+						family_mask |= int(host._detail_scatter_state.scatter_cell_family_masks.get(
+							int(raw_idx), state.plan_all_family_mask))
+						profile_mask |= int(host._detail_scatter_state.scatter_cell_profile_masks.get(
+							int(raw_idx), state.plan_all_profile_mask))
 					if family_mask == 0:
-						family_mask = host._detail_plan_all_family_mask
+						family_mask = state.plan_all_family_mask
 					if profile_mask == 0:
-						profile_mask = host._detail_plan_all_profile_mask
+						profile_mask = state.plan_all_profile_mask
 					var in_prefetch = true
-					if host._detail_plan_probe.has_method("detail_chunk_is_in_prefetch"):
-						in_prefetch = bool(host._detail_plan_probe.detail_chunk_is_in_prefetch(chunk_id))
+					if state.plan_probe.has_method("detail_chunk_is_in_prefetch"):
+						in_prefetch = bool(state.plan_probe.detail_chunk_is_in_prefetch(chunk_id))
 					if not in_prefetch:
 						host._detail_deferred_chunks[chunk_id] = int(
 							host._detail_deferred_chunks.get(chunk_id, 0)) | family_mask
-						host._detail_deferred_profile_masks[chunk_id] = int(
-							host._detail_deferred_profile_masks.get(chunk_id, 0)) | profile_mask
-						host._detail_offscreen_deferred_cells += dirty_indices.size()
+						host._detail_scatter_state.detail_deferred_profile_masks[chunk_id] = int(
+							host._detail_scatter_state.detail_deferred_profile_masks.get(chunk_id, 0)) | profile_mask
+						host._detail_scatter_state.detail_offscreen_deferred_cells += dirty_indices.size()
 					else:
-						var cell_indices: PackedInt32Array = host._detail_plan_probe.detail_chunk_cells(chunk_id)
-						var visible = bool(host._detail_plan_probe.detail_chunk_is_render_visible(chunk_id)) \
-							if host._detail_plan_probe.has_method("detail_chunk_is_render_visible") else true
-						host._detail_plan_chunks.append({
+						var cell_indices: PackedInt32Array = state.plan_probe.detail_chunk_cells(chunk_id)
+						var visible = bool(state.plan_probe.detail_chunk_is_render_visible(chunk_id)) \
+							if state.plan_probe.has_method("detail_chunk_is_render_visible") else true
+						state.plan_chunks.append({
 							"chunk_id": chunk_id,
 							"cell_indices": cell_indices,
 							"dirty_indices": dirty_indices,
@@ -360,13 +351,13 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 							"profile_mask": profile_mask,
 							"visible_priority": visible,
 							"distance_sq": host._detail_chunk_center_from_cells(
-								cell_indices).distance_squared_to(host._camera_world_center),
+								cell_indices).distance_squared_to(host._runtime_state.camera_world_center),
 						})
 					items_done += 1
 					if _detail_plan_should_yield(host, deadline_usec, items_done, max_items):
 						return
 					continue
-				host._detail_plan_chunks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				state.plan_chunks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 					var a_visible = bool(a.get("visible_priority", true))
 					var b_visible = bool(b.get("visible_priority", true))
 					if a_visible != b_visible:
@@ -374,12 +365,12 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 					return float(a.get("distance_sq", 0.0)) < float(b.get("distance_sq", 0.0))
 				)
 				host._detail_plan_phase = host.DETAIL_PLAN_BEGIN_LAYERS
-				host._detail_plan_layer_cursor = 0
+				state.plan_layer_cursor = 0
 
 			host.DETAIL_PLAN_BEGIN_LAYERS:
-				if host._detail_plan_layer_cursor < host._detail_layers.size():
-					var layer = host._detail_layers[host._detail_plan_layer_cursor]
-					host._detail_plan_layer_cursor += 1
+				if state.plan_layer_cursor < host._detail_layers.size():
+					var layer = host._detail_layers[state.plan_layer_cursor]
+					state.plan_layer_cursor += 1
 					if layer != null and is_instance_valid(layer) \
 							and layer.has_method("begin_detail_chunk_refresh"):
 						layer.begin_detail_chunk_refresh()
@@ -388,21 +379,21 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 						return
 					continue
 				host._detail_plan_phase = host.DETAIL_PLAN_BUILD_TASKS
-				host._detail_plan_chunk_cursor = 0
-				host._detail_plan_layer_cursor = 0
+				state.plan_chunk_cursor = 0
+				state.plan_layer_cursor = 0
 
 			host.DETAIL_PLAN_BUILD_TASKS:
-				if host._detail_plan_chunk_cursor >= host._detail_plan_chunks.size():
+				if state.plan_chunk_cursor >= state.plan_chunks.size():
 					host._detail_plan_phase = host.DETAIL_PLAN_FINALIZE
 					continue
-				var chunk: Dictionary = host._detail_plan_chunks[host._detail_plan_chunk_cursor]
-				if host._detail_plan_layer_cursor >= host._detail_layers.size():
-					host._detail_plan_chunk_cursor += 1
-					host._detail_plan_layer_cursor = 0
+				var chunk: Dictionary = state.plan_chunks[state.plan_chunk_cursor]
+				if state.plan_layer_cursor >= host._detail_layers.size():
+					state.plan_chunk_cursor += 1
+					state.plan_layer_cursor = 0
 					continue
-				var layer_idx = host._detail_plan_layer_cursor
-				host._detail_plan_layer_cursor += 1
-				var profile_mask = int(chunk.get("profile_mask", host._detail_plan_all_profile_mask))
+				var layer_idx = state.plan_layer_cursor
+				state.plan_layer_cursor += 1
+				var profile_mask = int(chunk.get("profile_mask", state.plan_all_profile_mask))
 				if (profile_mask & (1 << layer_idx)) != 0:
 					var layer = host._detail_layers[layer_idx]
 					if layer != null and is_instance_valid(layer) \
@@ -414,7 +405,7 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 							"dirty_indices": chunk.get("dirty_indices", PackedInt32Array()),
 							"dirty_cells": int(chunk.get("dirty_cells", 0)),
 							"family_mask": int(chunk.get(
-								"family_mask", host._detail_plan_all_family_mask)),
+								"family_mask", state.plan_all_family_mask)),
 							"family": int(layer.detail_render_family()) \
 								if layer.has_method("detail_render_family") else 0,
 							"profile_index": layer_idx,
@@ -429,24 +420,24 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 				if host._detail_plan_cursor < host._detail_refresh_indices.size():
 					var cell_idx = int(host._detail_refresh_indices[host._detail_plan_cursor])
 					host._detail_plan_cursor += 1
-					host._detail_plan_fallback_profile_mask |= int(host._scatter_cell_profile_masks.get(
-						cell_idx, host._detail_plan_all_profile_mask))
+					state.plan_fallback_profile_mask |= int(host._detail_scatter_state.scatter_cell_profile_masks.get(
+						cell_idx, state.plan_all_profile_mask))
 					items_done += 1
 					if _detail_plan_should_yield(host, deadline_usec, items_done, max_items):
 						return
 					continue
-				if host._detail_plan_fallback_profile_mask == 0:
-					host._detail_plan_fallback_profile_mask = host._detail_plan_all_profile_mask
-				host._detail_plan_layer_cursor = 0
+				if state.plan_fallback_profile_mask == 0:
+					state.plan_fallback_profile_mask = state.plan_all_profile_mask
+				state.plan_layer_cursor = 0
 				host._detail_plan_phase = host.DETAIL_PLAN_FALLBACK_TASKS
 
 			host.DETAIL_PLAN_FALLBACK_TASKS:
-				if host._detail_plan_layer_cursor >= host._detail_layers.size():
+				if state.plan_layer_cursor >= host._detail_layers.size():
 					host._detail_plan_phase = host.DETAIL_PLAN_FINALIZE
 					continue
-				var layer_idx = host._detail_plan_layer_cursor
-				host._detail_plan_layer_cursor += 1
-				if (host._detail_plan_fallback_profile_mask & (1 << layer_idx)) != 0:
+				var layer_idx = state.plan_layer_cursor
+				state.plan_layer_cursor += 1
+				if (state.plan_fallback_profile_mask & (1 << layer_idx)) != 0:
 					var layer = host._detail_layers[layer_idx]
 					if layer != null and is_instance_valid(layer):
 						host._detail_refresh_queue.append({
@@ -461,8 +452,8 @@ static func _continue_detail_refresh_plan(host, deadline_usec: int, max_items: i
 					return
 
 			host.DETAIL_PLAN_FINALIZE:
-				var batch_chunk_count = host._detail_plan_chunks.size()
-				host._last_detail_refresh_report = {
+				var batch_chunk_count = state.plan_chunks.size()
+				host._detail_scatter_state.last_detail_refresh_report = {
 					"queued_chunks": host._detail_refresh_queue.size(),
 					"queued_layers": host._detail_layers.size(),
 					"dirty_cells": host._detail_refresh_indices.size(),
@@ -502,16 +493,16 @@ static func _start_next_detail_refresh_batch(host,
 
 static func _drain_detail_refresh_queue(host) -> void:
 
-	host._last_detail_task_count = 0
-	host._last_detail_forced_task_count = 0
-	host._last_detail_max_task_ms = 0.0
-	host._last_detail_plan_ms = 0.0
-	host._last_detail_encode_ms = 0.0
-	host._last_detail_cache_update_ms = 0.0
-	host._last_detail_assemble_ms = 0.0
-	host._last_detail_upload_ms = 0.0
+	host._detail_scatter_state.last_detail_task_count = 0
+	host._detail_scatter_state.last_detail_forced_task_count = 0
+	host._detail_scatter_state.last_detail_max_task_ms = 0.0
+	host._detail_scatter_state.last_detail_plan_ms = 0.0
+	host._detail_scatter_state.last_detail_encode_ms = 0.0
+	host._detail_scatter_state.last_detail_cache_update_ms = 0.0
+	host._detail_scatter_state.last_detail_assemble_ms = 0.0
+	host._detail_scatter_state.last_detail_upload_ms = 0.0
 	var chunk_budget = maxi(1, host.detail_scatter_refresh_chunks_per_frame)
-	var ms_budget = maxf(0.01, host.detail_scatter_refresh_apply_budget_ms - host._resource_visual_cpu_ms) \
+	var ms_budget = maxf(0.01, host.detail_scatter_refresh_apply_budget_ms - host._runtime_state.resource_visual_cpu_ms) \
 		if host.detail_scatter_refresh_apply_budget_ms > 0.0 else 0.0
 	# Reserve one of three shared upload opportunities for resources. Vegetation
 	# source/family work never uploads another buffer in the same opportunity.
@@ -529,8 +520,8 @@ static func _drain_detail_refresh_queue(host) -> void:
 		or not host._detail_refresh_batches.is_empty()
 	if ms_budget > 0.0 and detail_work_pending:
 		host._drain_credit_ms = minf(host._drain_credit_ms + ms_budget, ms_budget * 2.0)
-	if not host._drain_cfg_logged:
-		host._drain_cfg_logged = true
+	if not host._detail_scatter_state.drain_cfg_logged:
+		host._detail_scatter_state.drain_cfg_logged = true
 		if host.detail_scatter_refresh_log_enabled and PKLog.enabled:
 			print("[detail_scatter/DRAIN_CFG] budget_ms=%.2f chunks_per_frame=%d plan_items=%d cells_per_batch=%d chunk_size=%d" % [
 				ms_budget, chunk_budget,
@@ -550,16 +541,16 @@ static func _drain_detail_refresh_queue(host) -> void:
 				plan_deadline_usec = t0 + int(plan_budget_ms * 1000.0)
 			has_pending_work = _start_next_detail_refresh_batch(host, 
 				plan_deadline_usec, maxi(1, host.detail_scatter_refresh_plan_items_per_frame))
-			host._last_detail_plan_ms = float(Time.get_ticks_usec() - plan_t0) / 1000.0
+			host._detail_scatter_state.last_detail_plan_ms = float(Time.get_ticks_usec() - plan_t0) / 1000.0
 			if ms_budget > 0.0:
-				host._drain_credit_ms -= host._last_detail_plan_ms
+				host._drain_credit_ms -= host._detail_scatter_state.last_detail_plan_ms
 		if host._detail_refresh_queue.is_empty():
-			host._last_detail_refresh_report["plan_ms"] = host._last_detail_plan_ms
-			host._last_detail_refresh_report["plan_active"] = host._detail_plan_phase != host.DETAIL_PLAN_IDLE
-			host._last_detail_refresh_report["remaining_chunks"] = 0
-			host._last_detail_refresh_report["pending_batches"] = host._detail_refresh_batches.size()
-			host._last_detail_refresh_report["elapsed_ms"] = float(
-				host._last_detail_refresh_report.get("elapsed_ms", 0.0)) + host._last_detail_plan_ms
+			host._detail_scatter_state.last_detail_refresh_report["plan_ms"] = host._detail_scatter_state.last_detail_plan_ms
+			host._detail_scatter_state.last_detail_refresh_report["plan_active"] = host._detail_plan_phase != host.DETAIL_PLAN_IDLE
+			host._detail_scatter_state.last_detail_refresh_report["remaining_chunks"] = 0
+			host._detail_scatter_state.last_detail_refresh_report["pending_batches"] = host._detail_refresh_batches.size()
+			host._detail_scatter_state.last_detail_refresh_report["elapsed_ms"] = float(
+				host._detail_scatter_state.last_detail_refresh_report.get("elapsed_ms", 0.0)) + host._detail_scatter_state.last_detail_plan_ms
 			if not has_pending_work:
 				# succession 队列排空后继续完成尚未结束的 family/budget 分层下发。
 				if _drain_one_detail_family_upload(host):
@@ -590,7 +581,7 @@ static func _drain_detail_refresh_queue(host) -> void:
 		if layer != null and is_instance_valid(layer):
 			var task_family_mask = int(task.get("family_mask", _detail_all_family_mask(host)))
 			for raw_idx in task.get("dirty_indices", PackedInt32Array()):
-				task_family_mask |= int(host._scatter_cell_family_masks.get(int(raw_idx), 0))
+				task_family_mask |= int(host._detail_scatter_state.scatter_cell_family_masks.get(int(raw_idx), 0))
 			var layer_family_mask = int(layer.detail_render_family_mask()) \
 				if layer.has_method("detail_render_family_mask") else _detail_all_family_mask(host)
 			if (task_family_mask & layer_family_mask) == 0:
@@ -607,22 +598,22 @@ static func _drain_detail_refresh_queue(host) -> void:
 						and layer.has_method("detail_render_family"):
 					var family = int(layer.detail_render_family())
 					var chunk_id = int(task.get("chunk_id", -1))
-					host._detail_family_dirty_chunks["%d:%d" % [family, chunk_id]] = {
+					host._detail_scatter_state.detail_family_dirty_chunks["%d:%d" % [family, chunk_id]] = {
 						"source": layer,
 						"chunk_id": chunk_id,
 					}
 			elif layer.has_method("refresh_for_succession"):
 				layer.refresh_for_succession(task.get("cell_indices", host._detail_refresh_indices))
 			var layer_elapsed = float(Time.get_ticks_usec() - layer_t0) / 1000.0
-			host._last_detail_task_count += 1
+			host._detail_scatter_state.last_detail_task_count += 1
 			if layer.has_method("get_scatter_diagnostics"):
 				var timing: Dictionary = layer.get_scatter_diagnostics()
-				host._last_detail_encode_ms += float(timing.get("native_context_ms", 0.0)) \
+				host._detail_scatter_state.last_detail_encode_ms += float(timing.get("native_context_ms", 0.0)) \
 					+ float(timing.get("native_knobs_ms", 0.0)) \
 					+ float(timing.get("native_call_ms", 0.0))
-				host._last_detail_cache_update_ms += float(timing.get("cache_update_ms", 0.0))
-				host._last_detail_assemble_ms += float(timing.get("assemble_ms", 0.0))
-				host._last_detail_upload_ms += float(timing.get("native_apply_ms", 0.0))
+				host._detail_scatter_state.last_detail_cache_update_ms += float(timing.get("cache_update_ms", 0.0))
+				host._detail_scatter_state.last_detail_assemble_ms += float(timing.get("assemble_ms", 0.0))
+				host._detail_scatter_state.last_detail_upload_ms += float(timing.get("native_apply_ms", 0.0))
 			if host.detail_scatter_refresh_log_enabled and PKLog.enabled and layer.has_method("get_scatter_diagnostics"):
 				var d: Dictionary = layer.get_scatter_diagnostics()
 				if layer_elapsed >= host.detail_scatter_slow_layer_ms or float(d.get("rebuild_ms", 0.0)) >= host.detail_scatter_slow_layer_ms:
@@ -649,17 +640,17 @@ static func _drain_detail_refresh_queue(host) -> void:
 					str(d.get("reason", "")),
 				])
 		done += 1
-		host._drain_last_progress_frame = Engine.get_process_frames()
+		host._detail_scatter_state.drain_last_progress_frame = Engine.get_process_frames()
 		if ms_budget > 0.0:
 			var task_elapsed_ms = float(Time.get_ticks_usec() - task_t0) / 1000.0
-			host._last_detail_max_task_ms = maxf(host._last_detail_max_task_ms, task_elapsed_ms)
+			host._detail_scatter_state.last_detail_max_task_ms = maxf(host._detail_scatter_state.last_detail_max_task_ms, task_elapsed_ms)
 			host._drain_credit_ms -= task_elapsed_ms
 		else:
-			host._last_detail_max_task_ms = maxf(
-				host._last_detail_max_task_ms,
+			host._detail_scatter_state.last_detail_max_task_ms = maxf(
+				host._detail_scatter_state.last_detail_max_task_ms,
 				float(Time.get_ticks_usec() - task_t0) / 1000.0)
 		if forced_one:
-			host._last_detail_forced_task_count = 1
+			host._detail_scatter_state.last_detail_forced_task_count = 1
 			break
 	var elapsed = float(Time.get_ticks_usec() - t0) / 1000.0
 	# source payload 本帧已写过一个 MultiMesh 时，把 family 合并上传留到空闲帧，
@@ -669,25 +660,25 @@ static func _drain_detail_refresh_queue(host) -> void:
 			_mark_detail_budget_total_dirty(host)
 	else:
 		_mark_detail_budget_total_dirty(host)
-	host._last_detail_refresh_report["chunks_done"] = int(host._last_detail_refresh_report.get("chunks_done", 0)) + done
-	host._last_detail_refresh_report["layers_done"] = int(host._last_detail_refresh_report.get("chunks_done", 0))
-	host._last_detail_refresh_report["elapsed_ms"] = float(host._last_detail_refresh_report.get("elapsed_ms", 0.0)) + elapsed
-	host._last_detail_refresh_report["remaining_chunks"] = host._detail_refresh_queue.size()
-	host._last_detail_refresh_report["pending_batches"] = host._detail_refresh_batches.size()
-	host._last_detail_refresh_report["plan_ms"] = host._last_detail_plan_ms
-	host._last_detail_refresh_report["plan_active"] = host._detail_plan_phase != host.DETAIL_PLAN_IDLE
+	host._detail_scatter_state.last_detail_refresh_report["chunks_done"] = int(host._detail_scatter_state.last_detail_refresh_report.get("chunks_done", 0)) + done
+	host._detail_scatter_state.last_detail_refresh_report["layers_done"] = int(host._detail_scatter_state.last_detail_refresh_report.get("chunks_done", 0))
+	host._detail_scatter_state.last_detail_refresh_report["elapsed_ms"] = float(host._detail_scatter_state.last_detail_refresh_report.get("elapsed_ms", 0.0)) + elapsed
+	host._detail_scatter_state.last_detail_refresh_report["remaining_chunks"] = host._detail_refresh_queue.size()
+	host._detail_scatter_state.last_detail_refresh_report["pending_batches"] = host._detail_refresh_batches.size()
+	host._detail_scatter_state.last_detail_refresh_report["plan_ms"] = host._detail_scatter_state.last_detail_plan_ms
+	host._detail_scatter_state.last_detail_refresh_report["plan_active"] = host._detail_plan_phase != host.DETAIL_PLAN_IDLE
 	# 一个昂贵 chunk 已经消耗本帧信用时，不再叠加全层 visible-count 同步；
 	# 无 chunk 的帧按 layers_per_frame 渐进推进，避免 20+ 层一次性尖峰。
 	_apply_detail_global_budget(host, false, done == 0)
 	if host._detail_refresh_queue.is_empty() and host._detail_plan_phase == host.DETAIL_PLAN_IDLE:
 		if host.detail_scatter_refresh_log_enabled and PKLog.enabled:
 			print("[detail_scatter/DONE] batch_cells=%d chunks=%d batch_chunks=%d elapsed=%.2fms pending_batches=%d budget=%s" % [
-				int(host._last_detail_refresh_report.get("dirty_cells", 0)),
-				int(host._last_detail_refresh_report.get("chunks_done", 0)),
-				int(host._last_detail_refresh_report.get("batch_chunks", 0)),
-				float(host._last_detail_refresh_report.get("elapsed_ms", 0.0)),
+				int(host._detail_scatter_state.last_detail_refresh_report.get("dirty_cells", 0)),
+				int(host._detail_scatter_state.last_detail_refresh_report.get("chunks_done", 0)),
+				int(host._detail_scatter_state.last_detail_refresh_report.get("batch_chunks", 0)),
+				float(host._detail_scatter_state.last_detail_refresh_report.get("elapsed_ms", 0.0)),
 				host._detail_refresh_batches.size(),
-				str(host._last_detail_budget_report),
+				str(host._detail_scatter_state.last_detail_budget_report),
 			])
 		_release_detail_refresh_inflight(host, host._detail_refresh_indices)
 		host._detail_refresh_indices = PackedInt32Array()
@@ -707,10 +698,10 @@ static func _drain_one_vegetation_family_upload(host) -> bool:
 	if not host.detail_scatter_family_renderer_enabled \
 			or host._detail_family_layer == null or not is_instance_valid(host._detail_family_layer):
 		return false
-	if host._detail_family_dirty_chunks.is_empty():
+	if host._detail_scatter_state.detail_family_dirty_chunks.is_empty():
 		return bool(host._detail_family_layer.drain_one_shadow_upload()) \
 			if host._detail_family_layer.has_method("drain_one_shadow_upload") else false
-	var keys: Array = host._detail_family_dirty_chunks.keys()
+	var keys: Array = host._detail_scatter_state.detail_family_dirty_chunks.keys()
 	keys.sort()
 	var key = ""
 	for candidate in keys:
@@ -719,8 +710,8 @@ static func _drain_one_vegetation_family_upload(host) -> bool:
 			break
 	if key.is_empty():
 		return false
-	var task: Dictionary = host._detail_family_dirty_chunks[key]
-	host._detail_family_dirty_chunks.erase(key)
+	var task: Dictionary = host._detail_scatter_state.detail_family_dirty_chunks[key]
+	host._detail_scatter_state.detail_family_dirty_chunks.erase(key)
 	var source = task.get("source", null)
 	if source != null and is_instance_valid(source):
 		host._detail_family_layer.rebuild_source_chunk(source, int(task.get("chunk_id", -1)))

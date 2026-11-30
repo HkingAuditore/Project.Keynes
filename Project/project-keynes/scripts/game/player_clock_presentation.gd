@@ -109,14 +109,14 @@ static func _on_pause_menu_visibility_changed(owner: PlayerController, open: boo
 	if owner._world_clock == null:
 		return
 	if open:
-		owner._pause_before_menu = owner._world_clock.paused
+		owner._state.pause_before_menu = owner._world_clock.paused
 		owner._world_clock.pause(true)
 	else:
 		if owner._runtime_host != null and owner._runtime_host.has_method("is_runtime_fault_paused") \
 				and owner._runtime_host.is_runtime_fault_paused():
 			owner._world_clock.pause(true)
 		else:
-			owner._world_clock.pause(owner._pause_before_menu)
+			owner._world_clock.pause(owner._state.pause_before_menu)
 	owner.sync_ui()
 
 

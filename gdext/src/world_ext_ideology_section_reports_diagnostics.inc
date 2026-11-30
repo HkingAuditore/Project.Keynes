@@ -1,10 +1,6 @@
 Dictionary DCWorldExt::explain_ideology(int64_t country_handle, int32_t ideology_id) {
-    if (const auto view = published_ideology(_runtime_host.get())) {
-        const auto row = view->countries.find(static_cast<uint64_t>(country_handle));
-        if (row == view->countries.end() || ideology_id < 0 ||
-            static_cast<size_t>(ideology_id) >= row->second.explanations.size()) return unavailable();
-        return row->second.explanations[ideology_id].duplicate(true);
-    }
+    if (const auto view = published_ideology(_runtime_host.get()))
+        return view->explain(static_cast<uint64_t>(country_handle), ideology_id);
     return _ideology_runtime == nullptr ? unavailable()
         : ideology_runtime_from(_ideology_runtime)->explain(country_handle, ideology_id);
 }

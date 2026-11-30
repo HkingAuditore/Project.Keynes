@@ -95,6 +95,7 @@ uniform bool terrain_edge_layers_bound = false;
 #ifdef VT_USE_TERRAIN_NORMAL
 #ifdef MAP_VISUAL_TILED
 uniform sampler2DArray visual_terrain_normal_tiles : filter_linear, repeat_disable;
+vec4 visual_sample_terrain_normal_at(vec3 addr) { return texture(visual_terrain_normal_tiles, addr); }
 vec4 visual_sample_terrain_normal(vec2 uv) { return texture(visual_terrain_normal_tiles, visual_tile_address(uv)); }
 #elif defined(VT_USE_TERRAIN_RELIEF)
 #ifndef VT_USE_TERRAIN_SURFACE_ARRAY
@@ -117,6 +118,7 @@ vec4 visual_sample_terrain_normal(vec2 uv) { return texture(terrain_normal_tex, 
 #endif
 #ifdef MAP_VISUAL_TILED
 uniform sampler2DArray visual_terrain_relief_tiles : filter_linear, repeat_disable;
+vec4 visual_sample_terrain_relief_at(vec3 addr) { return texture(visual_terrain_relief_tiles, addr); }
 vec4 visual_sample_terrain_relief(vec2 uv) { return texture(visual_terrain_relief_tiles, visual_tile_address(uv)); }
 #else
 vec4 visual_sample_terrain_relief(vec2 uv) {

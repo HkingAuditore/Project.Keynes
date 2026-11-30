@@ -9,14 +9,14 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 	var wanted := {}
 	if owner._page == "trade":
 		if owner._tax_groups != null:
-			owner._tax_groups.hide_all_groups(owner._default_tax_host, owner._tax_group_list, owner._flow, owner._rows)
+			owner._tax_groups.hide_all_groups(owner._state.default_tax_host, owner._state.tax_group_list, owner._flow, owner._rows)
 		owner._refresh_trade_page(wanted)
 		owner._sync_visibility(wanted)
 		return
 	owner._apply_default_summary_cards()
 	if owner._page == "treasury":
 		if owner._tax_groups != null:
-			owner._tax_groups.hide_all_groups(owner._default_tax_host, owner._tax_group_list, owner._flow, owner._rows)
+			owner._tax_groups.hide_all_groups(owner._state.default_tax_host, owner._state.tax_group_list, owner._flow, owner._rows)
 		owner._apply_goods((owner._model.get("treasury", {}) as Dictionary).get("goods", []), wanted)
 		owner._sync_visibility(wanted)
 		owner._set_status("")
@@ -24,7 +24,7 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 	var policy: Dictionary = owner._model.get("tax_policy", {})
 	if not bool(policy.get("ok", false)):
 		if owner._tax_groups != null:
-			owner._tax_groups.hide_all_groups(owner._default_tax_host, owner._tax_group_list, owner._flow, owner._rows)
+			owner._tax_groups.hide_all_groups(owner._state.default_tax_host, owner._state.tax_group_list, owner._flow, owner._rows)
 		owner._sync_visibility(wanted)
 		owner._empty_label.visible = false
 		owner._set_status(String(policy.get("reason", "税收政策暂不可用")))
@@ -94,7 +94,7 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 		wanted["%s:%s" % [owner._page, stable_id]] = true
 	owner._sync_visibility(wanted)
 	if owner._tax_groups != null:
-		owner._tax_groups.sync_groups(owner._page, wanted, owner._default_tax_host, owner._tax_group_list,
+		owner._tax_groups.sync_groups(owner._page, wanted, owner._state.default_tax_host, owner._state.tax_group_list,
 			owner._flow, owner._rows, owner._group_axis_picker, owner._expand_all_button)
 	owner._set_status("")
 	owner._apply_filter()
@@ -104,27 +104,27 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 static func _select_trade_view(owner: EconomyWorkspace, view: String) -> void:
 	if view != "goods" and view != "partners":
 		return
-	owner._trade_view = view
-	owner._trade_offset = 0
-	if owner._trade_goods_button != null:
-		owner._trade_goods_button.button_pressed = view == "goods"
-	if owner._trade_partners_button != null:
-		owner._trade_partners_button.button_pressed = view == "partners"
+	owner._state.trade_view = view
+	owner._state.trade_offset = 0
+	if owner._state.trade_goods_button != null:
+		owner._state.trade_goods_button.button_pressed = view == "goods"
+	if owner._state.trade_partners_button != null:
+		owner._state.trade_partners_button.button_pressed = view == "partners"
 	owner._refresh_page()
 
 
 
 static func _trade_previous_page(owner: EconomyWorkspace) -> void:
-	owner._trade_offset = maxi(0, owner._trade_offset - 32)
+	owner._state.trade_offset = maxi(0, owner._state.trade_offset - 32)
 	owner._refresh_page()
 
 
 
 static func _trade_next_page(owner: EconomyWorkspace) -> void:
-	var cached: Dictionary = owner._trade_cache.get(owner._trade_cache_key(), {})
+	var cached: Dictionary = owner._state.trade_cache.get(owner._trade_cache_key(), {})
 	if not bool(cached.get("has_more", false)):
 		return
-	owner._trade_offset += 32
+	owner._state.trade_offset += 32
 	owner._refresh_page()
 
 
@@ -194,7 +194,7 @@ static func _sync_visibility(owner: EconomyWorkspace, wanted: Dictionary) -> voi
 		var should_show := wanted.has("%s:%s" % [String(card.page), String(card.item_id)])
 		if control.visible != should_show:
 			control.visible = should_show
-	for row_value in owner._trade_rows.values():
+	for row_value in owner._state.trade_rows.values():
 		var card: Dictionary = row_value
 		var control := card.control as Control
 		var should_show := wanted.has("%s:%s" % [String(card.page), String(card.item_id)])

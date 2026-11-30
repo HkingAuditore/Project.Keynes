@@ -213,7 +213,7 @@ void fragment() {
 	float ndl = max(dot(N, ed.sun_dir), 0.0) * ed.local_day * hs.direct_visibility
 		* cloud_visibility;
 	float mdl = max(dot(N, -ed.sun_dir), 0.0) * ed.moon_strength;
-	vec3 building_light = macro_lit ? wl_bounce : (amb * amb_gain * sky
+	vec3 building_light = macro_lit ? max(wl_bounce, vec3(0.15)) : (amb * amb_gain * sky
 		+ wl_bounce
 		+ ed.sun_col * ndl * BUILDING_MACRO_SUN_GAIN
 		+ EARTH_MOONLIGHT * mdl * BUILDING_MACRO_MOON_GAIN);

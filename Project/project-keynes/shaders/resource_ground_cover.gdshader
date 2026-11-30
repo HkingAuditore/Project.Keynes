@@ -309,14 +309,6 @@ vec4 gc_cell_climate(float cid) {
 void fragment() {
 	vec2 wp = gc_wrap(v_world);
 	float hex_px = hex_size * camera_zoom;
-	// Warped lookup position: community borders follow noise, not hexagon edges.
-	float warp_scale = hex_size * 0.85;
-	vec2 warp = (vec2(gc_noise(wp, warp_scale, 1.0), gc_noise(wp, warp_scale, 2.0)) - 0.5)
-		* 2.0 * edge_warp_hex * hex_size;
-	warp += (vec2(gc_noise(wp, warp_scale * 0.31, 3.0), gc_noise(wp, warp_scale * 0.31, 4.0)) - 0.5)
-		* 0.7 * edge_warp_hex * hex_size;
-	vec2 lookup = wp + warp;
-
 	// Gradients come from the unwrapped, continuous position (no seam spikes) and are
 	// taken before any branch so mip selection and AA stay valid in divergent quads.
 	float tile = gc_snap(max(tile_hex, 0.1) * hex_size);
@@ -324,13 +316,6 @@ void fragment() {
 	vec2 dx = dFdx(v_world) / tile;
 	vec2 dy = dFdy(v_world) / tile;
 
-	float cell = -1.0;
-	float layer_p = 0.0;
-	float layer_s = 0.0;
-	float ab_p = 0.0;
-	float ab_s = 0.0;
-	float trace_kind = 0.0;
-	float trace_k = 0.0;
 	vec2 terrain_map_uv = visual_static_wrap_uv(gc_map_uv(wp));
 	float terrain_height = 0.0;
 	float terrain_land = 1.0;
@@ -340,15 +325,29 @@ void fragment() {
 		vec4 ground = visual_sample_height(terrain_map_uv);
 		terrain_height = (ground.r * 256.0 + ground.g) / 257.0;
 		terrain_land = smoothstep(sea_level - 0.002, sea_level + 0.004, terrain_height);
+		if (terrain_land <= 0.001) {
+			discard;
+		}
 		terrain_river = has_flow_tex
 			? 1.0 - smoothstep(river_clear_threshold - 0.10, river_clear_threshold, ground.b)
 			: 1.0;
-#ifndef PK_MOBILE_ANY
-		if (cover_height_blend > 0.001 || trace_height_blend > 0.001) {
-			terrain_relief = gc_height_relief(terrain_map_uv);
-		}
-#endif
 	}
+
+	// Warped lookup position: community borders follow noise, not hexagon edges.
+	float warp_scale = hex_size * 0.85;
+	vec2 warp = (vec2(gc_noise(wp, warp_scale, 1.0), gc_noise(wp, warp_scale, 2.0)) - 0.5)
+		* 2.0 * edge_warp_hex * hex_size;
+	warp += (vec2(gc_noise(wp, warp_scale * 0.31, 3.0), gc_noise(wp, warp_scale * 0.31, 4.0)) - 0.5)
+		* 0.7 * edge_warp_hex * hex_size;
+	vec2 lookup = wp + warp;
+
+	float cell = -1.0;
+	float layer_p = 0.0;
+	float layer_s = 0.0;
+	float ab_p = 0.0;
+	float ab_s = 0.0;
+	float trace_kind = 0.0;
+	float trace_k = 0.0;
 	bool use_field = false;
 	vec3 field_ls = vec3(0.0);
 	vec3 field_ws = vec3(0.0);
@@ -475,6 +474,11 @@ void fragment() {
 	float out_a = 0.0;
 	float fog_k = (fog_enabled && cell >= 0.0) ? texture(enum_lut, gc_lut_uv(cell)).a : 1.0;
 	if (art_bound && cell >= 0.0 && (ab_p > 0.001 || (trace_kind > 0.5 && trace_k > 0.001))) {
+#ifndef PK_MOBILE_ANY
+		if (has_height_tex && (cover_height_blend > 0.001 || trace_height_blend > 0.001)) {
+			terrain_relief = gc_height_relief(terrain_map_uv);
+		}
+#endif
 		vec4 climate = field_climate;
 		if (!use_field) {
 			vec2 cell_uv = gc_lut_uv(cell);

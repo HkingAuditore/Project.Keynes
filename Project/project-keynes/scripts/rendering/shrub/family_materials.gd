@@ -106,13 +106,13 @@ static func detail_render_family_mask(host) -> int:
 
 static func set_family_style_id(host, value: int) -> void:
 
-	host._family_style_id = clampi(value, 0, 31)
+	host._state.family_style_id = clampi(value, 0, 31)
 
 
 
 static func family_style_id(host) -> int:
 
-	return host._family_style_id
+	return host._state.family_style_id
 
 
 
@@ -128,7 +128,7 @@ static func set_family_batch_suppressed(host, suppressed: bool) -> void:
 		_restore_family_material_near_forms(host, )
 	# 两条渲染路径使用不同的 LOD 曲线。切换路径时即使 zoom 没变，也必须
 	# 重新计算实例比例；否则会把上一条路径的断崖式密度继续带到回退路径。
-	host._camera_zoom_initialized = false
+	host._state.camera_zoom_initialized = false
 	host.set_camera_zoom(host._camera_zoom)
 	for raw_node in host._chunk_nodes.values():
 		_set_family_source_node_attached(host, raw_node as MultiMeshInstance2D, not suppressed)
@@ -179,7 +179,7 @@ static func detail_family_chunk_payload(host, chunk_id: int) -> Dictionary:
 		return {
 			"instance_count": int(assembled.get("instance_count", 0)),
 			"buffer": assembled.get("buffer", PackedFloat32Array()),
-			"style_id": host._family_style_id,
+			"style_id": host._state.family_style_id,
 			"family": detail_render_family(host, ),
 		}
 	var node: MultiMeshInstance2D = host._chunk_nodes.get(chunk_id, null)
@@ -188,7 +188,7 @@ static func detail_family_chunk_payload(host, chunk_id: int) -> Dictionary:
 	return {
 		"instance_count": node.multimesh.instance_count,
 		"buffer": node.multimesh.buffer,
-		"style_id": host._family_style_id,
+		"style_id": host._state.family_style_id,
 		"family": detail_render_family(host, ),
 	}
 
@@ -341,9 +341,9 @@ static func detail_family_shadow_material(host, style_lut: Texture2D = null) -> 
 
 static func detail_family_shadow_mesh(host) -> ArrayMesh:
 
-	if host._shadow_blob_mesh == null:
+	if host._state.shadow_blob_mesh == null:
 		host._ensure_resources()
-	return host._shadow_blob_mesh
+	return host._state.shadow_blob_mesh
 
 
 

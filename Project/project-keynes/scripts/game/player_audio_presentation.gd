@@ -58,12 +58,12 @@ static func _on_camera_zoom_changed(owner: PlayerController, zoom_val: float) ->
 	var audio := owner.get_node_or_null("/root/GameAudio")
 	if audio == null or not audio.has_method("set_active_suite_camera_zoom"):
 		return
-	if not owner._camera_zoom_user_engaged:
-		if owner._camera_zoom_baseline < 0.0:
-			owner._camera_zoom_baseline = zoom_val
-		if absf(zoom_val - owner._camera_zoom_baseline) <= 0.02:
+	if not owner._state.camera_zoom_user_engaged:
+		if owner._state.camera_zoom_baseline < 0.0:
+			owner._state.camera_zoom_baseline = zoom_val
+		if absf(zoom_val - owner._state.camera_zoom_baseline) <= 0.02:
 			return
-		owner._camera_zoom_user_engaged = true
+		owner._state.camera_zoom_user_engaged = true
 	var min_z := 0.55
 	var max_z := 3.6
 	if owner._camera != null:

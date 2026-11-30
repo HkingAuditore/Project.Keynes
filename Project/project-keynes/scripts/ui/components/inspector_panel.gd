@@ -1,5 +1,8 @@
 class_name InspectorPanel
 extends PanelContainer
+@warning_ignore_start("unused_private_class_variable")
+const InspectorPanelState = preload("res://scripts/ui/components/inspector_panel_state.gd")
+var _state := InspectorPanelState.new()
 
 const DetailWorkspaces = preload("res://scripts/ui/components/inspector_details.gd")
 
@@ -67,27 +70,17 @@ signal military_dossier_action_requested(action: StringName, payload: Dictionary
 signal military_dossier_army_selected(handle: int)
 
 var _model: Dictionary = {}
-var _presented_population_discontent: Dictionary = {}
 var _current_tab := "geography"
-var _tabs_signature_cache := ""
 var _cell_index := -1
-var _scroll_by_tab: Dictionary = {}
-var _list_scroll_by_tab: Dictionary = {}
-var _compact_detail := false
-var _list_wing_enabled := false
-var _has_list_wing := false
-var _list_wing_notified := false
 
 var _kicker_label: Label
 var _title_label: Label
 var _subtitle_label: Label
-var _titles_box: Control
 var _summary_band: Control
 var _kpi_cards: Array = []
 var _chapter_nav: DossierChapterNav
 var _scroll: ScrollContainer
 var _content_box: VBoxContainer
-var _list_shell: PanelContainer
 var _list_scroll: ScrollContainer
 var _list_content: VBoxContainer
 var _inspector_root: VBoxContainer
@@ -102,7 +95,6 @@ var _construction_entry_hint: Label
 var _construction_feedback := ""
 var _construction_ok := true
 var _reset_tax_button: Button
-var _tax_reset_request: Dictionary = {}
 var _clear_tax_confirmation: ConfirmationDialog
 
 ## 以下控件表都按“块 id”（根块为 "_root"，其余为 section id）索引，
@@ -126,20 +118,13 @@ var _player_controller = null
 var _colonization_button: Button
 var _tax_context: Dictionary = {}
 ## 页尾税务节所属地块：给「全部」分组轴查国家税快照用。
-var _tax_page_cell := -1
 var _tax_editors: Dictionary = {}
 var _page_tax_editors: Array = []
 var _page_tax_lane_summaries: Dictionary = {}
 var _page_tax_section: Control = null
 var _pending_tax: Dictionary = {}
 var _draft_tax: Dictionary = {}
-var _deferred_object_detail_payload: Dictionary = {}
-var _construction_model: Dictionary = {}
-var _detail_change_notify := true
 var _section_collapsed: Dictionary = {}
-var _family_chrome_active := false
-var _empty_panel_style := StyleBoxEmpty.new()
-var _content_structure := ""
 
 
 func _ready() -> void:

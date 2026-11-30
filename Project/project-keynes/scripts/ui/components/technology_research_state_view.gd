@@ -4,9 +4,9 @@ extends RefCounted
 
 
 static func _configure_queues(owner: TechnologyWorkspace) -> void:
-	for domain in range(mini(TechnologyWorkspace.DOMAIN_COUNT, owner._queue_headers.size())):
+	for domain in range(mini(TechnologyWorkspace.DOMAIN_COUNT, owner._state.queue_headers.size())):
 		var accent := owner._domain_accent(domain)
-		var header: Dictionary = owner._queue_headers[domain]
+		var header: Dictionary = owner._state.queue_headers[domain]
 		(header.icon as IconBadge).set_semantic(
 			IconCatalog.technology_domain_semantic(owner._domain_id(domain)), accent)
 		var name_label := header.name as Label
@@ -42,9 +42,9 @@ static func _research_state_signature(owner: TechnologyWorkspace) -> int:
 
 static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> void:
 	var signature := owner._research_state_signature()
-	if not force and signature == owner._research_signature:
+	if not force and signature == owner._state.research_signature:
 		return
-	owner._research_signature = signature
+	owner._state.research_signature = signature
 	owner._refresh_count += 1
 	var research_states: PackedInt32Array = owner._research.get(
 		"technology_states", PackedInt32Array()).duplicate()
@@ -59,8 +59,8 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	owner._overlay_optimistic_into(research_states, offsets, technologies)
 	var states := owner._presentation_states(research_states)
 	var progress := owner._presentation_progress(research_progress)
-	var relations_changed := states != owner._last_states
-	owner._last_states = states
+	var relations_changed := states != owner._state.last_states
+	owner._state.last_states = states
 	owner._tree.patch_states(states, progress)
 	owner._available.patch_states(states, progress)
 	if owner._overview.visible:
@@ -72,7 +72,7 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	owner._patch_queues(research_states, research_progress, weights,
 		offsets, technologies)
 	owner._sample_history()
-	owner._schedule_inputs = {"states": research_states, "progress": research_progress,
+	owner._state.schedule_inputs = {"states": research_states, "progress": research_progress,
 		"offsets": offsets, "technologies": technologies}
 	owner._patch_schedule(research_states, research_progress, weights, offsets, technologies)
 	owner._update_kpis(research_states)
@@ -141,7 +141,7 @@ static func _overlay_optimistic_into(owner: TechnologyWorkspace, states: PackedI
 
 
 static func _resolve_research_handle(owner: TechnologyWorkspace) -> int:
-	var handle := owner._optimistic_country_handle
+	var handle := owner._state.optimistic_country_handle
 	if handle == 0:
 		handle = int(owner._research.get("country_handle", 0))
 	if handle == 0 and owner._player_controller != null \
@@ -161,8 +161,8 @@ static func _force_apply_live_research(owner: TechnologyWorkspace) -> bool:
 		return false
 	var handle := owner._resolve_research_handle()
 	if handle == 0:
-		if not owner._optimistic_reconcile_fail_logged:
-			owner._optimistic_reconcile_fail_logged = true
+		if not owner._state.optimistic_reconcile_fail_logged:
+			owner._state.optimistic_reconcile_fail_logged = true
 			print("[tech-ui] live research apply skipped: country_handle=0")
 		return false
 	var live: Dictionary = facade.research_snapshot(handle)
@@ -189,8 +189,8 @@ static func _reconcile_optimistic_from_live_snapshot(owner: TechnologyWorkspace)
 		return
 	var handle := owner._resolve_research_handle()
 	if handle == 0:
-		if not owner._optimistic_reconcile_fail_logged:
-			owner._optimistic_reconcile_fail_logged = true
+		if not owner._state.optimistic_reconcile_fail_logged:
+			owner._state.optimistic_reconcile_fail_logged = true
 			print("[tech-ui] optimistic reconcile skipped: country_handle=0")
 		return
 	var live: Dictionary = facade.research_snapshot(handle)
@@ -206,10 +206,10 @@ static func _reconcile_optimistic_from_live_snapshot(owner: TechnologyWorkspace)
 	# after an optimistic enqueue, the worker already finished the node even if
 	# our local definition index and the states array briefly disagree.
 	var authority_moved := (
-		(owner._optimistic_baseline_stock >= 0 and live_stock >= 0
-			and live_stock != owner._optimistic_baseline_stock)
-		or (owner._optimistic_baseline_consumed >= 0 and live_consumed >= 0
-			and live_consumed != owner._optimistic_baseline_consumed)
+		(owner._state.optimistic_baseline_stock >= 0 and live_stock >= 0
+			and live_stock != owner._state.optimistic_baseline_stock)
+		or (owner._state.optimistic_baseline_consumed >= 0 and live_consumed >= 0
+			and live_consumed != owner._state.optimistic_baseline_consumed)
 		or int(live.get("generation", -1)) != int(owner._research.get("generation", -1))
 	)
 	var cleared := false
@@ -238,9 +238,9 @@ static func _reconcile_optimistic_from_live_snapshot(owner: TechnologyWorkspace)
 		owner._research = live
 		owner._has_valid_research = true
 		if owner._optimistic_queue.is_empty():
-			owner._optimistic_baseline_stock = -1
-			owner._optimistic_baseline_consumed = -1
-			owner._optimistic_reconcile_fail_logged = false
+			owner._state.optimistic_baseline_stock = -1
+			owner._state.optimistic_baseline_consumed = -1
+			owner._state.optimistic_reconcile_fail_logged = false
 		owner._apply_research()
 		print("[tech-ui] optimistic reconciled gen=%d stock=%d consumed=%d queued_left=%d" % [
 			int(live.get("generation", -1)), live_stock, live_consumed,

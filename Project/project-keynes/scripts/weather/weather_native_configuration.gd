@@ -19,15 +19,15 @@ static func _push_resident_knobs_from_cp(weather: WeatherSystem, cp: Resource) -
 		weather._knobs_handle.set_field_scalars(
 			weather._world_bounds.position.y,
 			weather._world_bounds.size.y,
-			not weather._field_verify_enabled,  # apply_convergence_boost = (not verify_mode)
+			not weather._state.field_verify_enabled,  # apply_convergence_boost = (not verify_mode)
 			weather._hex_size,
-			weather._field_advect_steps,
-			weather._field_diffusion,
-			weather._field_condensation_gain,
-			weather._field_orographic_lift_gain,
-			weather._field_convergence_gain,
-			weather._field_ocean_evap_gain,
-			weather._field_precip_decay,
+			weather._state.field_advect_steps,
+			weather._state.field_diffusion,
+			weather._state.field_condensation_gain,
+			weather._state.field_orographic_lift_gain,
+			weather._state.field_convergence_gain,
+			weather._state.field_ocean_evap_gain,
+			weather._state.field_precip_decay,
 			weather._season_phase,
 		)
 	var field_extra_scalars_available: bool = weather._knobs_handle.has_method("set_field_precip_stability_scalars")
@@ -37,11 +37,11 @@ static func _push_resident_knobs_from_cp(weather: WeatherSystem, cp: Resource) -
 			weather._field_vapor_precip_sink,
 			weather._field_vapor_relax_rate,
 			weather._field_orographic_lift_cap,
-			weather._field_wet_terrain_precip_damping,
-			weather._field_lake_precip_damping,
-			weather._field_lake_evap_scale,
-			weather._field_extreme_precip_soft_cap,
-			weather._field_extreme_precip_softness,
+			weather._state.field_wet_terrain_precip_damping,
+			weather._state.field_lake_precip_damping,
+			weather._state.field_lake_evap_scale,
+			weather._state.field_extreme_precip_soft_cap,
+			weather._state.field_extreme_precip_softness,
 		)
 
 	# ─── distribute 段标量（snow/flood 阈值与 _build_weather_distribute_knobs 严格同源）──
@@ -51,7 +51,7 @@ static func _push_resident_knobs_from_cp(weather: WeatherSystem, cp: Resource) -
 			weather.SNOW_FREEZE_T,
 			weather.SNOW_MELT_T,
 			0.4,      # snow_intensity_for_snowing
-			weather._snow_accum_days_req,
+			weather._state.snow_accum_days_req,
 			0.55,     # flood_heavy_intensity
 			0.55,     # flood_heavy_precip
 			0.32,     # flood_lowland_intensity
@@ -83,7 +83,7 @@ static func _push_resident_knobs_from_cp(weather: WeatherSystem, cp: Resource) -
 	# ─── summary 段标量 ──
 	if weather._knobs_handle.has_method("set_summary_scalars"):
 		weather._knobs_handle.set_summary_scalars(
-			weather._field_summary_limit,
+			weather._state.field_summary_limit,
 			0.10,   # intensity_enter
 			0.06,   # intensity_hold
 			0.65,   # merge_ratio
@@ -91,7 +91,7 @@ static func _push_resident_knobs_from_cp(weather: WeatherSystem, cp: Resource) -
 			1.6,    # radius_base
 			1.05,   # radius_scale
 			false,  # drift_debug_log
-			weather._day_counter,
+			weather._state.day_counter,
 		)
 
 
@@ -123,8 +123,8 @@ static func _merge_resident_knobs_with_dynamic(weather: WeatherSystem, base_dict
 	var out: Dictionary = base_dict.duplicate(false)
 	for k in dynamic_fields:
 		out[k] = dynamic_fields[k]
-	if not weather._knobs_handle_first_use_logged:
-		weather._knobs_handle_first_use_logged = true
+	if not weather._state.knobs_handle_first_use_logged:
+		weather._state.knobs_handle_first_use_logged = true
 		var fr: int = -1
 		if weather._knobs_handle != null and weather._knobs_handle.has_method("get_field_rebuild_count"):
 			fr = int(weather._knobs_handle.get_field_rebuild_count())
@@ -153,11 +153,11 @@ static func configure_gdext_acceleration(weather: WeatherSystem, ext: RefCounted
 	var sig_ok: bool = weather._validate_weather_field_signature(ext)
 	var commit_sig_ok: bool = weather._validate_weather_field_commit_signature(ext)
 	weather._use_gdext_weather_field = enabled and ext != null and ext.has_method("run_weather_field_solve_pass") and sig_ok
-	weather._use_gdext_weather_field_commit = enabled and ext != null and ext.has_method("run_weather_field_commit_pass") and commit_sig_ok
-	weather._gdext_field_warned_fallback = false
-	weather._gdext_field_commit_warned_fallback = false
+	weather._state.use_gdext_weather_field_commit = enabled and ext != null and ext.has_method("run_weather_field_commit_pass") and commit_sig_ok
+	weather._state.gdext_field_warned_fallback = false
+	weather._state.gdext_field_commit_warned_fallback = false
 	# F.6 / fronts_soa / resident_knobs：cache cp reference 供 advect / soa / knobs 同步读。
-	weather._cp_for_front_flag = cp
+	weather._state.cp_for_front_flag = cp
 	weather._sync_profile_weather_knobs(cp)
 	if weather._use_gdext_weather_field:
 		print("[weather] gdext acceleration ON (class=DCWorldExt)")
@@ -166,7 +166,7 @@ static func configure_gdext_acceleration(weather: WeatherSystem, ext: RefCounted
 		push_warning("[weather] gdext acceleration DISABLED for this session: stale .dll signature mismatch (rebuild gdext to enable)")
 	elif ext != null and enabled:
 		push_warning("[weather] gdext acceleration requested but ext lacks run_weather_field_solve_pass; staying on GDScript path")
-	if weather._use_gdext_weather_field_commit:
+	if weather._state.use_gdext_weather_field_commit:
 		print("[weather] gdext field commit ON")
 	elif ext != null and enabled and ext.has_method("run_weather_field_commit_pass") and not commit_sig_ok:
 		push_warning("[weather] gdext field commit DISABLED: stale .dll signature mismatch")
@@ -176,21 +176,21 @@ static func configure_gdext_acceleration(weather: WeatherSystem, ext: RefCounted
 	# = false → 永远走 GDScript fallback。
 	var dist_sig_ok: bool = weather._validate_weather_distribute_signature(ext)
 	var summary_sig_ok: bool = weather._validate_weather_summary_signature(ext)
-	weather._use_gdext_weather_distribute = enabled and ext != null \
+	weather._state.use_gdext_weather_distribute = enabled and ext != null \
 			and ext.has_method("run_weather_distribute_pass") and dist_sig_ok
-	weather._use_gdext_weather_summary = enabled and ext != null \
+	weather._state.use_gdext_weather_summary = enabled and ext != null \
 			and ext.has_method("run_weather_summary_fronts_pass") and summary_sig_ok
-	weather._gdext_dist_warned_fallback = false
-	weather._gdext_summary_warned_fallback = false
+	weather._state.gdext_dist_warned_fallback = false
+	weather._state.gdext_summary_warned_fallback = false
 	# Flag 切换时清空 C++ 端持久化 summary 状态，避免新旧实现互相污染。
 	if ext != null:
 		ext.reset_weather_summary_state()
 
-	if weather._use_gdext_weather_distribute:
+	if weather._state.use_gdext_weather_distribute:
 		print("[weather] gdext distribute ON")
 	elif ext != null and enabled and not dist_sig_ok:
 		push_warning("[weather] gdext distribute DISABLED: stale .dll signature mismatch")
-	if weather._use_gdext_weather_summary:
+	if weather._state.use_gdext_weather_summary:
 		print("[weather] gdext summary ON")
 	elif ext != null and enabled and not summary_sig_ok:
 		push_warning("[weather] gdext summary DISABLED: stale .dll signature mismatch")
@@ -208,7 +208,7 @@ static func configure_gdext_acceleration(weather: WeatherSystem, ext: RefCounted
 	#   1. enabled 整体启用且 ext != null
 	#   2. ClassDB 内有 "KnobsHandle" 类（rebuild 后 stale .dll 无此类则 instantiate 失败）
 	weather._knobs_handle = null
-	weather._knobs_handle_first_use_logged = false
+	weather._state.knobs_handle_first_use_logged = false
 	if enabled and ext != null:
 		if ClassDB.class_exists("KnobsHandle"):
 			weather._knobs_handle = ClassDB.instantiate("KnobsHandle")
@@ -267,9 +267,9 @@ static func _validate_weather_field_commit_signature(weather: WeatherSystem, ext
 
 
 static func set_field_verify_mode(weather: WeatherSystem, enabled: bool, tol_f32: float = 1.0e-4) -> void:
-	weather._field_verify_enabled = enabled
-	weather._field_verify_tol_f32 = max(0.0, tol_f32)
-	weather._field_verify_first_divergence_logged = false
+	weather._state.field_verify_enabled = enabled
+	weather._state.field_verify_tol_f32 = max(0.0, tol_f32)
+	weather._state.field_verify_first_divergence_logged = false
 	if enabled:
 		print("[weather] field A/B verify ON (tol=%.1e); next tick will run both paths" % tol_f32)
 
@@ -281,9 +281,9 @@ static func set_field_verify_mode(weather: WeatherSystem, enabled: bool, tol_f32
 
 
 static func set_distribute_verify_mode(weather: WeatherSystem, enabled: bool, tol_f32: float = 1.0e-4) -> void:
-	weather._distribute_verify_enabled = enabled
-	weather._distribute_verify_tol_f32 = max(0.0, tol_f32)
-	weather._distribute_verify_first_divergence_logged = false
+	weather._state.distribute_verify_enabled = enabled
+	weather._state.distribute_verify_tol_f32 = max(0.0, tol_f32)
+	weather._state.distribute_verify_first_divergence_logged = false
 	if enabled:
 		print("[weather] distribute A/B verify ON (tol=%.1e); next tick will run both paths" % tol_f32)
 
@@ -294,11 +294,11 @@ static func set_distribute_verify_mode(weather: WeatherSystem, enabled: bool, to
 static func set_summary_verify_mode(weather: WeatherSystem, enabled: bool,
 		tol_pos: float = 0.5, tol_intensity: float = 1.0e-3,
 		tol_velocity: float = 0.5) -> void:
-	weather._summary_verify_enabled = enabled
-	weather._summary_verify_tol_pos = max(0.0, tol_pos)
-	weather._summary_verify_tol_intensity = max(0.0, tol_intensity)
-	weather._summary_verify_tol_velocity = max(0.0, tol_velocity)
-	weather._summary_verify_first_divergence_logged = false
+	weather._state.summary_verify_enabled = enabled
+	weather._state.summary_verify_tol_pos = max(0.0, tol_pos)
+	weather._state.summary_verify_tol_intensity = max(0.0, tol_intensity)
+	weather._state.summary_verify_tol_velocity = max(0.0, tol_velocity)
+	weather._state.summary_verify_first_divergence_logged = false
 	# 切换 verify 时清空 C++ 端持久化 summary 状态，避免新旧实现相互污染（与
 	# flag 切换走同一通路）。
 	if weather._data_core_world_ext != null:

@@ -62,19 +62,19 @@ func _build_weather_distribute_knobs(host, map: MapData, n_cells: int) -> Dictio
 	# WeatherType / LandformType 静态查询：profile lookup 是 Resource access，
 	# C++ 拿不到。打包成 8-element PackedArray 按 WT 索引，C++ 内部 O(1) 查表。
 	var map_id: int = map.get_instance_id()
-	if host._dist_cache_map_id != map_id or host._dist_cache_n != n_cells \
-			or host._dist_acc_snow_cache.size() != n_cells or host._dist_pre_cover_cache.size() != n_cells:
+	if host._state.dist_cache_map_id != map_id or host._state.dist_cache_n != n_cells \
+			or host._state.dist_acc_snow_cache.size() != n_cells or host._state.dist_pre_cover_cache.size() != n_cells:
 		var cells: Array = map.iter_cells() if map.has_indices() else map.all_cells()
-		host._dist_acc_snow_cache = PackedInt32Array()
-		host._dist_pre_cover_cache = PackedInt32Array()
-		host._dist_acc_snow_cache.resize(n_cells)
-		host._dist_pre_cover_cache.resize(n_cells)
+		host._state.dist_acc_snow_cache = PackedInt32Array()
+		host._state.dist_pre_cover_cache = PackedInt32Array()
+		host._state.dist_acc_snow_cache.resize(n_cells)
+		host._state.dist_pre_cover_cache.resize(n_cells)
 		for i in range(n_cells):
 			var c: HexCell = cells[i]
-			host._dist_acc_snow_cache[i] = c.accumulated_snow_days
-			host._dist_pre_cover_cache[i] = c.pre_snow_cover
-		host._dist_cache_map_id = map_id
-		host._dist_cache_n = n_cells
+			host._state.dist_acc_snow_cache[i] = c.accumulated_snow_days
+			host._state.dist_pre_cover_cache[i] = c.pre_snow_cover
+		host._state.dist_cache_map_id = map_id
+		host._state.dist_cache_n = n_cells
 	# 8 个 WT 的 profile 静态值（temp_delta / moisture_delta / can_form_snow /
 	# can_form_flood）按 WT 索引。WT 枚举值 0..7（CLEAR..MONSOON）。
 	var temp_d: PackedFloat32Array = PackedFloat32Array()
@@ -96,17 +96,17 @@ func _build_weather_distribute_knobs(host, map: MapData, n_cells: int) -> Dictio
 		# 这里仅 merge 动态字段（n_cells / SoA AoS cache）。
 		var dynamic_fields_dist: Dictionary = {
 			"n_cells": n_cells,
-			"accumulated_snow_days": host._dist_acc_snow_cache,
-			"pre_snow_cover": host._dist_pre_cover_cache,
-			"snowpack_accum_gain": host._snowpack_accum_gain,
-			"snowpack_melt_temp_gain": host._snowpack_melt_temp_gain,
-			"snowpack_melt_sun_gain": host._snowpack_melt_sun_gain,
-			"snowpack_cover_low": host._snowpack_cover_low,
-			"snowpack_cover_full": host._snowpack_cover_full,
+			"accumulated_snow_days": host._state.dist_acc_snow_cache,
+			"pre_snow_cover": host._state.dist_pre_cover_cache,
+			"snowpack_accum_gain": host._state.snowpack_accum_gain,
+			"snowpack_melt_temp_gain": host._state.snowpack_melt_temp_gain,
+			"snowpack_melt_sun_gain": host._state.snowpack_melt_sun_gain,
+			"snowpack_cover_low": host._state.snowpack_cover_low,
+			"snowpack_cover_full": host._state.snowpack_cover_full,
 			"weather_temp_anomaly_cap": host._weather_temp_anomaly_cap,
-			"weather_direct_moisture_enabled": host._weather_direct_moisture_enabled,
-			"snowline_temp_threshold": host._snowline_temp_threshold,
-			"snowline_band": host._snowline_band,
+			"weather_direct_moisture_enabled": host._state.weather_direct_moisture_enabled,
+			"snowline_temp_threshold": host._state.snowline_temp_threshold,
+			"snowline_band": host._state.snowline_band,
 		}
 		return host._merge_resident_knobs_with_dynamic(
 			host._knobs_handle.to_distribute_knobs_dict(), dynamic_fields_dist)
@@ -122,21 +122,21 @@ func _build_weather_distribute_knobs(host, map: MapData, n_cells: int) -> Dictio
 		"snow_freeze_t": host.SNOW_FREEZE_T,
 		"snow_melt_t": host.SNOW_MELT_T,
 		"snow_intensity_for_snowing": 0.4,
-		"snow_accum_days_req": host._snow_accum_days_req,
+		"snow_accum_days_req": host._state.snow_accum_days_req,
 		"flood_heavy_intensity": 0.55,
 		"flood_heavy_precip": 0.55,
 		"flood_lowland_intensity": 0.32,
 		"flood_lowland_elev": 0.50,
 		"flood_lowland_moisture": 0.60,
-		"snowpack_accum_gain": host._snowpack_accum_gain,
-		"snowpack_melt_temp_gain": host._snowpack_melt_temp_gain,
-		"snowpack_melt_sun_gain": host._snowpack_melt_sun_gain,
-		"snowpack_cover_low": host._snowpack_cover_low,
-		"snowpack_cover_full": host._snowpack_cover_full,
+		"snowpack_accum_gain": host._state.snowpack_accum_gain,
+		"snowpack_melt_temp_gain": host._state.snowpack_melt_temp_gain,
+		"snowpack_melt_sun_gain": host._state.snowpack_melt_sun_gain,
+		"snowpack_cover_low": host._state.snowpack_cover_low,
+		"snowpack_cover_full": host._state.snowpack_cover_full,
 		"weather_temp_anomaly_cap": host._weather_temp_anomaly_cap,
-		"weather_direct_moisture_enabled": host._weather_direct_moisture_enabled,
-		"snowline_temp_threshold": host._snowline_temp_threshold,
-		"snowline_band": host._snowline_band,
+		"weather_direct_moisture_enabled": host._state.weather_direct_moisture_enabled,
+		"snowline_temp_threshold": host._state.snowline_temp_threshold,
+		"snowline_band": host._state.snowline_band,
 		# WT.CLEAR / SNOW / NONE / FLOODING 的 enum 值。GDScript 端用 Type.WT
 		# / Type.CV，C++ 不能直接引用，所以把数值传进去。
 		"wt_clear": int(WeatherType.WT.CLEAR),
@@ -145,8 +145,8 @@ func _build_weather_distribute_knobs(host, map: MapData, n_cells: int) -> Dictio
 		"cv_flooding": int(CoverType.CV.FLOODING),
 		# AoS 字段 PackedArray（CoW shared via Dictionary 持有）。C++ 直接 ptrw 写回，
 		# GDScript 在 try 函数末尾用同样的 Packed 引用 lookup 写回 AoS。
-		"accumulated_snow_days": host._dist_acc_snow_cache,
-		"pre_snow_cover": host._dist_pre_cover_cache,
+		"accumulated_snow_days": host._state.dist_acc_snow_cache,
+		"pre_snow_cover": host._state.dist_pre_cover_cache,
 		# WeatherType 静态查询表（PackedArray 按 WT 索引，C++ 内部 O(1)）。
 		"temp_delta_arr": temp_d,
 		"moisture_delta_arr": moist_d,
@@ -172,8 +172,8 @@ func _try_run_weather_distribute_gdext(host, map: MapData, n_cells: int) -> Dict
 	var rc: float = float(rc_dict.get("elapsed_ms", -1.0))
 	if rc < 0.0:
 		host._sync_weather_distribute_cache_to_cells(map, n_cells)
-		if not host._gdext_dist_warned_fallback:
-			host._gdext_dist_warned_fallback = true
+		if not host._state.gdext_dist_warned_fallback:
+			host._state.gdext_dist_warned_fallback = true
 			push_warning("[weather] gdext run_weather_distribute_pass returned %.2f; falling back to GDScript for this tick (will retry next tick)" % rc)
 		return rc_dict
 	# C++ 已通过 PackedArray ptrw 把 acc_snow_days / pre_snow_cover 改写完成（CoW
@@ -184,7 +184,7 @@ func _try_run_weather_distribute_gdext(host, map: MapData, n_cells: int) -> Dict
 	var acc_after: PackedInt32Array = knobs.get("accumulated_snow_days", PackedInt32Array())
 	var pre_after: PackedInt32Array = knobs.get("pre_snow_cover", PackedInt32Array())
 	var changed: PackedInt32Array = rc_dict.get("changed_cells", PackedInt32Array())
-	if host._distribute_verify_enabled:
+	if host._state.distribute_verify_enabled:
 		host._sync_weather_distribute_cache_to_cells(map, n_cells)
 	else:
 		for ci in changed:
@@ -237,7 +237,7 @@ func try_run_refresh_daily_combined_gdext(host, map: MapData, world: WorldData,
 
 	# Step 1：初始化 field slice state（替代 host.tick_one_day 入口的 day-bump +# Step 1：初始化 field slice state（替代 tick_one_day 入口的 day-bump +
 	# wind_fn 设置；count_day=true，与 host.tick_one_day 语义一致）。# wind_fn 设置；count_day=true，与 tick_one_day 语义一致）。
-	host._current_map_for_tick = map
+	host._state.current_map_for_tick = map
 	host.begin_weather_field_solve(map, world, season_idx, climate_anomaly, season_phase, true)
 	# fast-indexed 是 cpp 5 段的硬前置条件（field_solve / distribute /
 	# summary / feedback 都要 neighbor_indices_packed 完整）。任意一段缺失
@@ -297,7 +297,7 @@ func try_run_refresh_daily_combined_gdext(host, map: MapData, world: WorldData,
 	host._active_fronts = fronts_out
 
 	# Step 5：cover_dirty 同步（distribute 段输出）。
-	host._cover_dirty = bool(rc_dict.get("cover_dirty", false)) or host._cover_dirty
+	host._state.cover_dirty = bool(rc_dict.get("cover_dirty", false)) or host._state.cover_dirty
 
 	# Step 6：cyclone_wake 镜像（cpp 端维护 _cyclone_perturbations 内部
 	# vector，GDScript 端 host.ocean_current_perturbation 用于航运 AI 直读）。# vector，GDScript 端 ocean_current_perturbation 用于航运 AI 直读）。
@@ -307,7 +307,7 @@ func try_run_refresh_daily_combined_gdext(host, map: MapData, world: WorldData,
 
 	# Step 7：清理 slice state（cpp 已直写 SoA，_field_slice_* buffer 不再需要）。
 	host._clear_weather_field_slice_state()
-	host._current_map_for_tick = null
+	host._state.current_map_for_tick = null
 
 	# Step 8：拼装 host._last_breakdown（与 GDScript path 字段集合保持一致）。# Step 8：拼装 _last_breakdown（与 GDScript path 字段集合保持一致）。
 	var combined_total_ms: float = (Time.get_ticks_usec() - t_us0) / 1000.0
@@ -345,9 +345,9 @@ func try_run_refresh_daily_combined_gdext(host, map: MapData, world: WorldData,
 	host._last_breakdown = br
 
 	# 节流告警（仅首次）：标记 gdext_combined ACTIVE。
-	host._gdext_combined_runs += 1
-	host._gdext_combined_total_ms += combined_total_ms
-	if host._gdext_combined_runs == 1:
+	host._state.gdext_combined_runs += 1
+	host._state.gdext_combined_total_ms += combined_total_ms
+	if host._state.gdext_combined_runs == 1:
 		print("[weather/combined] gdext path ACTIVE — first run elapsed=%.2fms (target ≤ 1.5ms; legacy stage_a+stage_b chain ≈ 1.0-1.2ms baseline + 3 marshal overhead)" % combined_total_ms)
 
 	ret["ok"] = true
@@ -368,9 +368,9 @@ func try_run_refresh_daily_combined_gdext(host, map: MapData, world: WorldData,
 # 空 dict，caller 据此跳过 weather_knobs 嵌入退回 stage_b-only bundle。
 #
 # 副作用（成功路径）：
-#   - 推进 host._day_counter（与 host.tick_one_day 语义一致，count_day=true）#   - 推进 _day_counter（与 tick_one_day 语义一致，count_day=true）
+#   - 推进 host._state.day_counter（与 host.tick_one_day 语义一致，count_day=true）#   - 推进 _day_counter（与 tick_one_day 语义一致，count_day=true）
 #   - 初始化 host._field_solver._field_slice_* state（_field_slice_fast_indexed 必须为 true）#   - 初始化 _field_solver._field_slice_* state（_field_slice_fast_indexed 必须为 true）
-#   - 设置 host._current_map_for_tick = map#   - 设置 _current_map_for_tick = map
+#   - 设置 host._state.current_map_for_tick = map#   - 设置 _current_map_for_tick = map
 # 这些状态会在 host.apply_unified_fast_tick_result 内被 host._clear_weather_field_slice_state 清理。# 这些状态会在 apply_unified_fast_tick_result 内被 _clear_weather_field_slice_state 清理。
 
 func build_unified_fast_tick_weather_knobs(host, map: MapData, world: WorldData,
@@ -385,12 +385,12 @@ func build_unified_fast_tick_weather_knobs(host, map: MapData, world: WorldData,
 		return {}
 
 	# Step 1：初始化 field slice state（与 host.try_run_refresh_daily_combined_gdext line 1361 同源）。# Step 1：初始化 field slice state（与 try_run_refresh_daily_combined_gdext line 1361 同源）。
-	host._current_map_for_tick = map
+	host._state.current_map_for_tick = map
 	host.begin_weather_field_solve(map, world, season_idx, climate_anomaly, season_phase, true)
 	if not host._field_solver._field_slice_fast_indexed:
 		# fast-indexed 是 cpp 5 段的硬前置；缺失 → 清理 + 让 caller fallback 不嵌入 weather_knobs。
 		host._clear_weather_field_slice_state()
-		host._current_map_for_tick = null
+		host._state.current_map_for_tick = null
 		return {}
 
 	# Step 2：合并 4 组 knobs（与 line 1374-1395 同源）。
@@ -431,7 +431,7 @@ func build_unified_fast_tick_weather_knobs(host, map: MapData, world: WorldData,
 func apply_unified_fast_tick_result(host, weather_rc: Dictionary) -> Array[WeatherFront]:
 	if host._data_core_world_ext == null:
 		host._clear_weather_field_slice_state()
-		host._current_map_for_tick = null
+		host._state.current_map_for_tick = null
 		return [] as Array[WeatherFront]
 	var t_us0: int = Time.get_ticks_usec()
 
@@ -440,7 +440,7 @@ func apply_unified_fast_tick_result(host, weather_rc: Dictionary) -> Array[Weath
 	host._active_fronts = fronts_out
 
 	# Step 5：cover_dirty 同步。
-	host._cover_dirty = bool(weather_rc.get("cover_dirty", false)) or host._cover_dirty
+	host._state.cover_dirty = bool(weather_rc.get("cover_dirty", false)) or host._state.cover_dirty
 
 	# Step 6：cyclone_wake 镜像。
 	var cyclone_mirror: Dictionary = host._data_core_world_ext.get_cyclone_perturbations_dict()
@@ -448,11 +448,11 @@ func apply_unified_fast_tick_result(host, weather_rc: Dictionary) -> Array[Weath
 
 	# Step 7：清理 slice state。
 	host._clear_weather_field_slice_state()
-	host._current_map_for_tick = null
+	host._state.current_map_for_tick = null
 
 	# Step 8：runs/total_ms 统计（与 combined path 共享计数器）。
-	host._gdext_combined_runs += 1
-	host._gdext_combined_total_ms += float(weather_rc.get("total_ms", 0.0))
+	host._state.gdext_combined_runs += 1
+	host._state.gdext_combined_total_ms += float(weather_rc.get("total_ms", 0.0))
 	# Native daily breakdown may contain large PackedArrays and nested reports; keep the
 	# weather-facing snapshot scalar-only except for the explicit fields consumers need.
 	var br: Dictionary = {

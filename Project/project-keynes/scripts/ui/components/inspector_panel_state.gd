@@ -1,0 +1,22 @@
+extends RefCounted
+
+## Internal collaborator state owned by inspector_panel.gd.
+
+var presented_population_discontent: Dictionary = {}
+var tabs_signature_cache := ""
+var scroll_by_tab: Dictionary = {}
+var list_scroll_by_tab: Dictionary = {}
+var compact_detail := false
+var list_wing_enabled := false
+var has_list_wing := false
+var list_wing_notified := false
+var titles_box: Control
+var list_shell: PanelContainer
+var tax_reset_request: Dictionary = {}
+var tax_page_cell := -1
+var deferred_object_detail_payload: Dictionary = {}
+var construction_model: Dictionary = {}
+var detail_change_notify := true
+var family_chrome_active := false
+var empty_panel_style := StyleBoxEmpty.new()
+var content_structure := ""

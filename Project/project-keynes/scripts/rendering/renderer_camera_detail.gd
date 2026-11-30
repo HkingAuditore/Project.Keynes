@@ -66,7 +66,7 @@ static func set_camera_zoom(host, value: float) -> void:
 	host._camera_zoom = next_zoom
 	_refresh_pixel_world_size(host, )
 	if host._resource_visual_layer != null:
-		host._resource_visual_layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+		host._resource_visual_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host._shader_mat != null:
 		host._push_world_uniform("camera_zoom", host._camera_zoom)
 		host._push_world_uniform("pixel_world_size", host._pixel_world_size)
@@ -83,7 +83,7 @@ static func set_camera_view(host, world_rect: Rect2, center: Vector2, zoom_value
 
 	var t0_us = Time.get_ticks_usec()
 	host._camera_world_rect = world_rect
-	host._camera_world_center = center
+	host._runtime_state.camera_world_center = center
 	host._camera_view_initialized = world_rect.size.x > 0.0 and world_rect.size.y > 0.0
 	host._camera_zoom = clampf(zoom_value, 0.01, 16.0)
 	if host._shader_mat != null:
@@ -105,17 +105,17 @@ static func set_camera_view(host, world_rect: Rect2, center: Vector2, zoom_value
 	if host.detail_scatter_family_renderer_enabled:
 		_queue_missing_prefetch_detail_chunks(host, )
 	else:
-		host._detail_render_chunk_count = 0
-		host._detail_prefetch_chunk_count = 0
+		host._detail_scatter_state.detail_render_chunk_count = 0
+		host._detail_scatter_state.detail_prefetch_chunk_count = 0
 	if not host.detail_scatter_family_renderer_enabled and not host._detail_layers.is_empty():
 		var probe = host._detail_layers[0]
 		if probe != null and is_instance_valid(probe) and probe.has_method("get_scatter_diagnostics"):
 			var d: Dictionary = probe.get_scatter_diagnostics()
-			host._detail_render_chunk_count = int(d.get("visible_chunks", 0))
-			host._detail_prefetch_chunk_count = int(d.get("prefetch_chunks", 0))
+			host._detail_scatter_state.detail_render_chunk_count = int(d.get("visible_chunks", 0))
+			host._detail_scatter_state.detail_prefetch_chunk_count = int(d.get("prefetch_chunks", 0))
 	_reactivate_deferred_detail_chunks(host, )
 	host._mark_detail_budget_total_dirty()
-	host._detail_visibility_last_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	host._detail_scatter_state.detail_visibility_last_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 
 
 
@@ -133,18 +133,18 @@ static func _queue_missing_prefetch_detail_chunks(host) -> void:
 		var b_cells: PackedInt32Array = b.get("cell_indices", PackedInt32Array())
 		var a_pos = _detail_chunk_center_from_cells(host, a_cells)
 		var b_pos = _detail_chunk_center_from_cells(host, b_cells)
-		return a_pos.distance_squared_to(host._camera_world_center) \
-			< b_pos.distance_squared_to(host._camera_world_center)
+		return a_pos.distance_squared_to(host._runtime_state.camera_world_center) \
+			< b_pos.distance_squared_to(host._runtime_state.camera_world_center)
 	)
-	host._detail_prefetch_chunk_count = plan.size()
-	host._detail_render_chunk_count = 0
+	host._detail_scatter_state.detail_prefetch_chunk_count = plan.size()
+	host._detail_scatter_state.detail_render_chunk_count = 0
 	for chunk in plan:
 		var chunk_id = int(chunk.get("chunk_id", -1))
 		if chunk_id < 0:
 			continue
 		if probe.has_method("detail_chunk_is_render_visible") \
 				and bool(probe.detail_chunk_is_render_visible(chunk_id)):
-			host._detail_render_chunk_count += 1
+			host._detail_scatter_state.detail_render_chunk_count += 1
 		var resident = true
 		for layer in host._detail_layers:
 			if layer == null or not is_instance_valid(layer) \
@@ -154,7 +154,7 @@ static func _queue_missing_prefetch_detail_chunks(host) -> void:
 				break
 		if not resident:
 			host._detail_deferred_chunks[chunk_id] = host._detail_all_family_mask()
-			host._detail_deferred_profile_masks[chunk_id] = (1 << host._detail_layers.size()) - 1
+			host._detail_scatter_state.detail_deferred_profile_masks[chunk_id] = (1 << host._detail_layers.size()) - 1
 
 
 
@@ -189,20 +189,20 @@ static func _reactivate_deferred_detail_chunks(host) -> void:
 		if not bool(probe.detail_chunk_is_in_prefetch(chunk_id)):
 			continue
 		var family_mask = int(host._detail_deferred_chunks[raw_chunk_id])
-		var profile_mask = int(host._detail_deferred_profile_masks.get(
+		var profile_mask = int(host._detail_scatter_state.detail_deferred_profile_masks.get(
 			raw_chunk_id, (1 << host._detail_layers.size()) - 1))
 		var cells: PackedInt32Array = probe.detail_chunk_cells(chunk_id)
 		for raw_idx in cells:
 			var ci = int(raw_idx)
-			host._scatter_cell_family_masks[ci] = int(host._scatter_cell_family_masks.get(ci, 0)) | family_mask
-			host._scatter_cell_profile_masks[ci] = int(
-				host._scatter_cell_profile_masks.get(ci, 0)) | profile_mask
-			if host._scatter_inflight.has(ci):
+			host._detail_scatter_state.scatter_cell_family_masks[ci] = int(host._detail_scatter_state.scatter_cell_family_masks.get(ci, 0)) | family_mask
+			host._detail_scatter_state.scatter_cell_profile_masks[ci] = int(
+				host._detail_scatter_state.scatter_cell_profile_masks.get(ci, 0)) | profile_mask
+			if host._detail_scatter_state.scatter_inflight.has(ci):
 				continue
-			host._scatter_inflight[ci] = true
+			host._detail_scatter_state.scatter_inflight[ci] = true
 			resumed.append(ci)
 		host._detail_deferred_chunks.erase(raw_chunk_id)
-		host._detail_deferred_profile_masks.erase(raw_chunk_id)
+		host._detail_scatter_state.detail_deferred_profile_masks.erase(raw_chunk_id)
 	if resumed.is_empty():
 		return
 	host._enqueue_detail_refresh_batches(host._dedup_detail_refresh_indices(resumed))

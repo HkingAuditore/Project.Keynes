@@ -122,8 +122,8 @@ static func _patch_schedule(owner: TechnologyWorkspace, states: PackedInt32Array
 	owner._queue_order = order
 	owner._queue_eta = eta
 	owner._dial.set_queue_counts(counts, TechnologyWorkspace.QUEUE_CAPACITY)
-	for domain in range(mini(TechnologyWorkspace.DOMAIN_COUNT, owner._queue_headers.size())):
-		((owner._queue_headers[domain] as Dictionary).share as Label).text = \
+	for domain in range(mini(TechnologyWorkspace.DOMAIN_COUNT, owner._state.queue_headers.size())):
+		((owner._state.queue_headers[domain] as Dictionary).share as Label).text = \
 			"%d / %d" % [counts[domain], TechnologyWorkspace.QUEUE_CAPACITY]
 		for row in owner._queue_rows[domain]:
 			row.set_eta(String(eta.get(int(row.technology_index), "")))
@@ -252,11 +252,11 @@ static func _development_value_text(owner: TechnologyWorkspace, definition: Dict
 # which never leaks how many eras remain.
 static func _current_era_label(owner: TechnologyWorkspace, states: PackedInt32Array) -> String:
 	var key := hash(states)
-	if key == owner._era_label_key and not owner._current_era_text.is_empty():
-		return owner._current_era_text
-	owner._era_label_key = key
-	owner._current_era_text = owner._scan_era_label(states)
-	return owner._current_era_text
+	if key == owner._state.era_label_key and not owner._state.current_era_text.is_empty():
+		return owner._state.current_era_text
+	owner._state.era_label_key = key
+	owner._state.current_era_text = owner._scan_era_label(states)
+	return owner._state.current_era_text
 
 
 
@@ -301,8 +301,8 @@ static func _patch_queues(owner: TechnologyWorkspace, states: PackedInt32Array, 
 		var state := int(states[tech]) if tech >= 0 and tech < states.size() else 0
 		signature_parts.append("%d:%d" % [tech, state])
 	var signature := "|".join(signature_parts)
-	if signature != owner._queue_signature:
-		owner._queue_signature = signature
+	if signature != owner._state.queue_signature:
+		owner._state.queue_signature = signature
 		owner._rebuild_queue_rows(offsets, technologies)
 	for domain in range(TechnologyWorkspace.DOMAIN_COUNT):
 		for row in owner._queue_rows[domain]:
@@ -327,7 +327,7 @@ static func _rebuild_queue_rows(owner: TechnologyWorkspace, offsets: PackedInt32
 	var research_states: PackedInt32Array = owner._research.get(
 		"technology_states", PackedInt32Array())
 	for domain in range(TechnologyWorkspace.DOMAIN_COUNT):
-		var zone = owner._queue_zones[domain]
+		var zone = owner._state.queue_zones[domain]
 		zone.clear_rows()
 		owner._queue_rows[domain] = []
 		var visible_count := 0

@@ -1,5 +1,8 @@
 extends Node2D
 class_name MilitaryArmyTokenLayer
+@warning_ignore_start("unused_private_class_variable")
+const MilitaryArmyTokenState = preload("res://scripts/rendering/military_army_token_state.gd")
+var _state := MilitaryArmyTokenState.new()
 
 const FormationMaterials = preload("res://scripts/rendering/military_token_formation_materials.gd")
 const TokenBuffers = preload("res://scripts/rendering/military_token_instance_buffers.gd")
@@ -121,7 +124,6 @@ var _ty := PackedFloat32Array()
 var _t0 := PackedFloat32Array()      # 动画起始 wall time
 var _cell := PackedInt32Array()
 var _slot := PackedInt32Array()
-var _klass := PackedByteArray()
 var _heads := PackedInt64Array()
 var _flags := PackedInt32Array()
 var _vis := PackedByteArray()
@@ -129,30 +131,21 @@ var _hidden := PackedByteArray()
 var _position_initialized := PackedByteArray()
 var _row := PackedInt32Array()       # feed 行 -> 实例槽（-1 = 不画）
 var _handle := PackedInt64Array()
-var _heading := PackedInt32Array()
 var _attack_seq := PackedInt32Array()
 var _hit_seq := PackedInt32Array()
-var _last_attack_seq := PackedInt32Array()
-var _last_hit_seq := PackedInt32Array()
 var _attack_started := PackedFloat32Array()
 var _hit_started := PackedFloat32Array()
 var _cue_initialized := false
 
 ## Formation instance ownership per army row. Member arrays are flattened as
 ## row*5+member so moving one army never rebuilds unrelated formations.
-var _formed_start := PackedInt32Array()
 var _formed_count := PackedByteArray()
-var _formed_proto := PackedByteArray()
 var _formed_dx := PackedFloat32Array()
 var _formed_dy := PackedFloat32Array()
 var _formed_scale := PackedFloat32Array()
 
 # 聚合缓存
 var _agg_cell := PackedInt32Array()
-var _agg_slot := PackedInt32Array()
-var _agg_klass := PackedByteArray()
-var _agg_heads := PackedInt64Array()
-var _agg_flags := PackedInt32Array()
 var _agg_count := 0
 var _agg_sig := 0
 
@@ -397,7 +390,6 @@ func _write_formation_members(row: int, pos: Vector2,
 		prototypes: PackedByteArray) -> int:
 	return TokenLayout._write_formation_members(self, row, pos, prototypes)
 
-var _formation_write_count := 0
 
 func _next_formation_instance() -> int:
 	return TokenLayout._next_formation_instance(self)

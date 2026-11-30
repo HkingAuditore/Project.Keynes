@@ -226,8 +226,13 @@ void fragment() {
 				macro_day.sun_col, macro_day.sun_dir, macro_day.local_day, sky_dir)) * sky_vis;
 			vec3 sun = sky_srgb_to_linear(macro_day.sun_col) * macro_day.local_day
 				* direct_vis * max(dot(terrain_normal, light_dir), 0.0);
+			// light_dir already switches to the upward moon direction at night;
+			// evaluate moon diffuse with macro_day.moon_dir directly so night
+			// moonlight is never inverted into the ground.
+			vec3 moon_dir = normalize(vec3(
+				macro_day.moon_dir.xy, min(macro_day.moon_dir.z, 0.72)));
 			vec3 moon = sky_srgb_to_linear(EARTH_MOONLIGHT) * macro_day.moon_strength
-				* max(dot(terrain_normal, -light_dir), 0.0);
+				* max(dot(terrain_normal, moon_dir), 0.0);
 			macro_rgb += sky * macro_sky_gain + sun * macro_sun_gain + moon * macro_moon_gain;
 		}
 	}

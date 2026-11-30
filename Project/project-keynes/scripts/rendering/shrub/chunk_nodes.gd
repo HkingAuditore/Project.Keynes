@@ -69,7 +69,7 @@ static func _sync_single_wrap_nodes(host) -> void:
 
 static func _sync_single_shadow_wrap_nodes(host) -> void:
 
-	_sync_wrap_nodes(host, host._shadow_mmi, host._single_shadow_wrap_nodes, "DetailShadowWrap")
+	_sync_wrap_nodes(host, host._shadow_mmi, host._state.single_shadow_wrap_nodes, "DetailShadowWrap")
 
 
 
@@ -134,7 +134,7 @@ static func _ensure_shadow_chunk_node(host, chunk_id: int) -> MultiMeshInstance2
 	var snode: MultiMeshInstance2D = host._shadow_chunk_nodes.get(chunk_id, null)
 	if snode != null and is_instance_valid(snode):
 		return snode
-	if host._shadow_material == null or host._shadow_blob_mesh == null:
+	if host._shadow_material == null or host._state.shadow_blob_mesh == null:
 		host._ensure_resources()
 	snode = MultiMeshInstance2D.new()
 	snode.name = "DetailShadowChunk_%d" % chunk_id
@@ -146,7 +146,7 @@ static func _ensure_shadow_chunk_node(host, chunk_id: int) -> MultiMeshInstance2
 	smm.transform_format = MultiMesh.TRANSFORM_2D
 	smm.use_colors = true
 	smm.use_custom_data = true
-	smm.mesh = host._shadow_blob_mesh
+	smm.mesh = host._state.shadow_blob_mesh
 	smm.instance_count = 0
 	smm.visible_instance_count = 0
 	snode.multimesh = smm
@@ -223,28 +223,28 @@ static func _sync_single_shadow(host, force_rebuild: bool = false) -> void:
 		_sync_single_shadow_wrap_nodes(host, )
 		return
 	var total = (host._multimesh.instance_count if host._multimesh != null else 0)
-	if force_rebuild or total != host._shadow_built_total:
+	if force_rebuild or total != host._state.shadow_built_total:
 		if host._multimesh != null and total > 0:
 			host._shadow_multimesh.instance_count = total
 			host._shadow_multimesh.buffer = host._multimesh.buffer
 		else:
 			host._shadow_multimesh.instance_count = 0
-		host._shadow_built_total = total
+		host._state.shadow_built_total = total
 	if not _shadow_should_render(host, ) or not host.visible:
 		host._shadow_multimesh.visible_instance_count = 0
 		host._shadow_mmi.visible = false
 		_sync_single_shadow_wrap_nodes(host, )
 		return
-	if host._shadow_built_total <= 0:
+	if host._state.shadow_built_total <= 0:
 		host._shadow_multimesh.visible_instance_count = 0
 		host._shadow_mmi.visible = false
 		_sync_single_shadow_wrap_nodes(host, )
 		return
 	var combined_fraction = host.Chunk_budget._effective_visible_instance_fraction(host)
 	var vis = clampi(
-		int(floor(float(host._shadow_built_total) * combined_fraction)),
+		int(floor(float(host._state.shadow_built_total) * combined_fraction)),
 		0,
-		host._shadow_built_total)
+		host._state.shadow_built_total)
 	host._shadow_multimesh.visible_instance_count = vis
 	host._shadow_mmi.visible = vis > 0
 	_sync_single_shadow_wrap_nodes(host, )
@@ -353,7 +353,7 @@ static func _push_shadow_strength(host) -> void:
 	if host._shadow_material == null:
 		return
 	host._shadow_material.set_shader_parameter(
-		"shadow_strength", host._shadow_strength_base * _shadow_zoom_gain(host, ))
+		"shadow_strength", host._state.shadow_strength_base * _shadow_zoom_gain(host, ))
 
 
 
@@ -400,8 +400,8 @@ static func _chunk_id_for_cell_idx(host, cell_idx: int) -> int:
 
 static func _cell_indices_for_chunk(host, chunk_id: int) -> PackedInt32Array:
 
-	if host._chunk_cell_indices_cache.has(chunk_id):
-		return host._chunk_cell_indices_cache[chunk_id]
+	if host._state.chunk_cell_indices_cache.has(chunk_id):
+		return host._state.chunk_cell_indices_cache[chunk_id]
 	var out = PackedInt32Array()
 	if host._map == null or chunk_id < 0:
 		return out
@@ -417,7 +417,7 @@ static func _cell_indices_for_chunk(host, chunk_id: int) -> PackedInt32Array:
 			var cell = host._map.get_cell(cube.x, cube.y)
 			if cell != null:
 				out.append(int(cell.index))
-	host._chunk_cell_indices_cache[chunk_id] = out
+	host._state.chunk_cell_indices_cache[chunk_id] = out
 	host._chunk_cell_cache_builds += 1
 	return out
 
@@ -437,8 +437,8 @@ static func detail_chunk_id_for_cell(host, cell_idx: int) -> int:
 
 static func _chunk_world_bounds(host, chunk_id: int) -> Rect2:
 
-	if host._chunk_world_bounds_cache.has(chunk_id):
-		return host._chunk_world_bounds_cache[chunk_id]
+	if host._state.chunk_world_bounds_cache.has(chunk_id):
+		return host._state.chunk_world_bounds_cache[chunk_id]
 	var indices = _cell_indices_for_chunk(host, chunk_id)
 	if indices.is_empty() or host._map == null:
 		return Rect2()
@@ -457,7 +457,7 @@ static func _chunk_world_bounds(host, chunk_id: int) -> Rect2:
 		return Rect2()
 	var pad = Vector2.ONE * host._hex_size * 1.5
 	var bounds = Rect2(min_pos - pad, max_pos - min_pos + pad * 2.0)
-	host._chunk_world_bounds_cache[chunk_id] = bounds
+	host._state.chunk_world_bounds_cache[chunk_id] = bounds
 	host._chunk_bounds_cache_builds += 1
 	return bounds
 
@@ -465,8 +465,8 @@ static func _chunk_world_bounds(host, chunk_id: int) -> Rect2:
 
 static func _invalidate_chunk_spatial_cache(host) -> void:
 
-	host._chunk_cell_indices_cache.clear()
-	host._chunk_world_bounds_cache.clear()
+	host._state.chunk_cell_indices_cache.clear()
+	host._state.chunk_world_bounds_cache.clear()
 
 
 
@@ -569,11 +569,11 @@ static func evict_dormant_detail_chunks(host, now_msec: int, retention_msec: int
 
 static func _refresh_chunk_visibility(host) -> void:
 
-	if not host._chunked_multimesh_enabled:
+	if not host._state.chunked_multimesh_enabled:
 		return
 	var any_visible = false
-	host._visible_chunk_count = 0
-	host._prefetch_chunk_count = 0
+	host._state.visible_chunk_count = 0
+	host._state.prefetch_chunk_count = 0
 	for raw_chunk_id in host._chunk_nodes.keys():
 		var chunk_id = int(raw_chunk_id)
 		var node: MultiMeshInstance2D = host._chunk_nodes[raw_chunk_id]
@@ -582,12 +582,12 @@ static func _refresh_chunk_visibility(host) -> void:
 		var in_render = detail_chunk_is_render_visible(host, chunk_id)
 		var in_prefetch = detail_chunk_is_in_prefetch(host, chunk_id)
 		if in_prefetch:
-			host._prefetch_chunk_count += 1
+			host._state.prefetch_chunk_count += 1
 		var count = node.multimesh.visible_instance_count
 		node.visible = not host._family_batch_suppressed and in_render \
 			and host._profile().enabled and not host._camera_lod_hidden and count > 0
 		if node.visible:
-			host._visible_chunk_count += 1
+			host._state.visible_chunk_count += 1
 			any_visible = true
 		_sync_chunk_wrap_nodes(host, chunk_id)
 		var snode: MultiMeshInstance2D = host._shadow_chunk_nodes.get(chunk_id, null)

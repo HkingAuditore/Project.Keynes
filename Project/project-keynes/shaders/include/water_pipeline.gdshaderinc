@@ -171,6 +171,14 @@ SurfaceParams make_water_surface_params(
 #ifndef PK_CELL_FIELD
 float compute_lake_shore_proxy(vec2 uv, int quality) {
 	vec2 tx = 1.0 / derived_resolution;
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
+	float edge_cnt = 0.0;
+	edge_cnt += (int(visual_sample_map_index(uv + vec2(tx.x, 0.0)).r * 255.0 + 0.5) == B_LAKE) ? 0.0 : 1.0;
+	edge_cnt += (int(visual_sample_map_index(uv - vec2(tx.x, 0.0)).r * 255.0 + 0.5) == B_LAKE) ? 0.0 : 1.0;
+	edge_cnt += (int(visual_sample_map_index(uv + vec2(0.0, tx.y)).r * 255.0 + 0.5) == B_LAKE) ? 0.0 : 1.0;
+	edge_cnt += (int(visual_sample_map_index(uv - vec2(0.0, tx.y)).r * 255.0 + 0.5) == B_LAKE) ? 0.0 : 1.0;
+	return clamp(smoothstep(0.05, 0.55, edge_cnt * 0.25), 0.0, 1.0);
+#else
 	float near_cnt = 0.0;
 	float near_total = 0.0;
 	float mid_cnt = 0.0;
@@ -233,6 +241,7 @@ float compute_lake_shore_proxy(vec2 uv, int quality) {
 			+ smoothstep(0.10, 0.42, mid_t) * 0.34
 			+ smoothstep(0.12, 0.50, far_t) * 0.18;
 	return clamp(shore, 0.0, 1.0);
+#endif
 }
 #endif // PK_CELL_FIELD
 
@@ -310,9 +319,8 @@ void compute_offshore_depth(inout WaterStageCtx ctx) {
 	float deep_cnt = 0.0;
 	// 60 FPS 优化：mobile 全档位直接用已有 ctx.elev 判断海陆，0 个额外 sample。
 	// Desktop：原 5×5 / 3×3 邻域 runtime if 路径不动
-#if defined(PK_MOBILE_ANY)
-	// 视觉损失：offshore_depth 在 cell 边界有阶梯，看起来海岸线变硬切
-	// 但能避免 HIGH 在手机上每水像素额外采 5 次 height_tex。
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
+	// 移动端全档位（含 HIGH）裁掉 3x3 高度邻域循环采样，直接用中心高程。
 	ctx.offshore = step(ctx.elev, sea_level - 0.02);
 #else
 	// Desktop：q2 用 3x3，q1 用 plus pattern，q0 直接用中心高度。
@@ -1015,7 +1023,11 @@ SurfaceParams compute_water_base_surface(
 #else
 	ctx.water_depth_px = vec4(0.0);
 #endif
+#if defined(PK_MOBILE_HIGH_SLIM)
+	ctx.detail_oct = 1;
+#else
 	ctx.detail_oct = (ctx.quality >= 2) ? 2 : 1;
+#endif
 	{
 #if defined(PK_MOBILE_ANY)
 		ctx.wpw = wp;
@@ -1162,7 +1174,11 @@ SurfaceParams apply_water_overlay_surface(
 			float sub_wave = 0.5;
 			bool fine_foam = water_detail_override >= 2 || (water_detail_override < 0 && visual_quality >= 1);
 			if (fine_foam) {
+#if defined(PK_MOBILE_HIGH_SLIM)
+				int foam_oct = 1;
+#else
 				int foam_oct = (water_detail_override >= 2 || visual_quality >= 2) ? 2 : 1;
+#endif
 				local_noise = water_fbm_cyl(wp, 0.10, vec2(world_time * 0.08, -world_time * 0.06), foam_oct);
 			}
 			float main_phase = coast_sdf * 130.0 - world_time * 1.10 + local_noise * 1.20;
@@ -1225,7 +1241,11 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 	float reef_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_REEF);
 	if (reef_type_w > 0.001 && caustics_enabled && quality >= 1 && pixel_night < 0.5
 			&& (water_detail_override < 0 || water_detail_override >= 2)) {
+#if defined(PK_MOBILE_HIGH_SLIM)
+		int caustics_oct = 1;
+#else
 		int caustics_oct = (quality >= 2) ? 2 : 1;
+#endif
 		float caustics = water_fbm_cyl(wp, 0.35, vec2(world_time * 0.08, -world_time * 0.12), caustics_oct);
 		float caustics_mask = smoothstep(0.55, 0.75, caustics);
 		vec3 caustic_col = mix(tod_sun_color, color_shallow, 0.32) * 1.05;
@@ -1302,7 +1322,11 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 	sparkle_detail = sparkle_detail || (water_detail_override < 0 && quality >= 1);
 #endif
 	if (sparkle_detail && water_sparkle_enabled) {
+#if defined(PK_MOBILE_HIGH_SLIM)
+		int sparkle_oct = 1;
+#else
 		int sparkle_oct = (quality >= 2) ? 2 : 1;
+#endif
 		vec3 L = sun_dir_px;
 		vec3 H = normalize(L + VIEW_DIR_TOP_DOWN);
 		float NdotH = max(dot(N, H), 0.0);
@@ -1320,6 +1344,7 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 		col += min(glint_add, vec3(0.45));
 
 		// Fade the finest noise as it shrinks on screen; retain the broad glint.
+#if !defined(PK_MOBILE_HIGH_SLIM)
 		float sparkle_visibility = 1.0 - smoothstep(0.8, 2.4, pixel_world_size);
 		if (sparkle_visibility > 0.0) {
 			float sparkle_freq = 0.085;
@@ -1335,6 +1360,7 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 			spark_mask *= night_freq_scale;
 			col = mix(col, col * sparkle_col, spark_mask * intensity * sparkle_visibility);
 		}
+#endif
 	}
 #endif
 #endif // PK_WATER_FLAT_LOW

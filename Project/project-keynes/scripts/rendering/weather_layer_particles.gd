@@ -3,15 +3,15 @@ extends RefCounted
 ## Particle-pool update helper; WeatherLayer remains the sole state owner.
 
 static func sync_particles_pool(host, fronts: Array) -> void:
-	if host._particles_pool.is_empty():
+	if host._state.particles_pool.is_empty():
 		return
 	if not host._FRONT_PARTICLES_ENABLED:
 		for i in range(host.MAX_WEATHER_FRONTS):
-			host._disable_particle_slot(host._particles_pool[i], i)
+			host._disable_particle_slot(host._state.particles_pool[i], i)
 		return
 	var n: int = mini(fronts.size(), host.MAX_WEATHER_FRONTS)
 	for i in range(host.MAX_WEATHER_FRONTS):
-		var node: GPUParticles2D = host._particles_pool[i]
+		var node: GPUParticles2D = host._state.particles_pool[i]
 		if i >= n:
 			host._disable_particle_slot(node, i)
 			continue
@@ -24,13 +24,13 @@ static func sync_particles_pool(host, fronts: Array) -> void:
 			continue
 
 		# 类型变了才重新配置 process_material（避免每帧重建）
-		if host._particles_type_cache[i] != wt:
+		if host._state.particles_type_cache[i] != wt:
 			host._configure_particles_for_type(node, wt)
-			host._particles_type_cache[i] = wt
+			host._state.particles_type_cache[i] = wt
 			# Phase A 止血：换类型后强制重新下发 amount / visibility_rect
 			# （新类型的合法范围可能与旧 cache 完全不同）
-			host._particles_amount_cache[i] = -1
-			host._particles_vis_radius_cache[i] = -1.0
+			host._state.particles_amount_cache[i] = -1
+			host._state.particles_vis_radius_cache[i] = -1.0
 
 		# 每次都更新位置 / emitter 半径 / intensity 调强度
 		node.position = host._front_center(f)
@@ -40,10 +40,10 @@ static func sync_particles_pool(host, fronts: Array) -> void:
 		# 避免每帧因微小数值波动触发 Rect2 重新分配 / culler 重新评估。
 		var r: float = maxf(host._front_radius(f), 1.0)
 		var bound_r: float = r * maxf(maxf(host._front_major_scale(f), host._front_minor_scale(f)), 1.0)
-		var cached_vis_r: float = host._particles_vis_radius_cache[i]
+		var cached_vis_r: float = host._state.particles_vis_radius_cache[i]
 		if cached_vis_r <= 0.0 or absf(bound_r - cached_vis_r) > cached_vis_r * 0.05:
 			node.visibility_rect = Rect2(-bound_r, -bound_r, bound_r * 2.0, bound_r * 2.0)
-			host._particles_vis_radius_cache[i] = bound_r
+			host._state.particles_vis_radius_cache[i] = bound_r
 		# v-data-driven：降水密度制——amount 随覆盖面积缩放，所有阈值从 profile 取。
 		# _rain_density_boost_enabled=false 时回落到全局常量下限（上一轮更保守的数值）。
 		var area: float = PI * r * host._front_major_scale(f) * r * host._front_minor_scale(f)
@@ -62,10 +62,10 @@ static func sync_particles_pool(host, fronts: Array) -> void:
 		)
 		# Phase A 止血：amount 每帧 ±1 振荡会触发 GPUParticles 内部缓冲重建（明显卡顿）。
 		# 仅当 |Δ| > 5 时才下发；这对应面积变化约 3%，肉眼不可察。
-		var cached_amt: int = host._particles_amount_cache[i]
+		var cached_amt: int = host._state.particles_amount_cache[i]
 		if cached_amt < 0 or absi(desired - cached_amt) > 5:
 			node.amount = desired
-			host._particles_amount_cache[i] = desired
+			host._state.particles_amount_cache[i] = desired
 		var max_fall_speed: float = maxf(profile.particle_velocity_max, 1.0)
 		var local_fall_budget: float = r * host._front_minor_scale(f) * 1.15
 		var bounded_lifetime: float = clampf(

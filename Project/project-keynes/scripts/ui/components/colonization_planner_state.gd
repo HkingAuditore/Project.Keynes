@@ -1,0 +1,47 @@
+extends RefCounted
+
+## Internal collaborator state owned by colonization_planner_panel.gd.
+
+var workflow: Label
+var target_button: Button
+var preview_route: Label
+var footer_selection: Label
+var population_label: Label
+var population_slider: HSlider
+var route_stepper: Control
+var source_pick_button: Button
+var family_step_label: Label
+var source_step_icon: IconBadge
+var family_step_icon: IconBadge
+var target_step_icon: IconBadge
+var city_cards_box: VBoxContainer
+var city_cards_identity := ""
+var city_card_buttons: Array[Button] = []
+var guide_card: Control
+var guide_icon: IconBadge
+var guide_title: Label
+var guide_facts: InspectorFactGrid
+var guide_notes: InspectorNoteList
+var identity_card: Control
+var preview_crest: IconBadge
+var preview_origin: Label
+var preview_state_pill: Label
+var preview_trait_summary: RichTextLabel
+var preview_effect_summary: RichTextLabel
+var preview_facts: InspectorFactGrid
+var detail_section: Control
+var route_block: Control
+var route_card_icon: IconBadge
+var route_ready_pill: Label
+var route_facts: InspectorFactGrid
+var kit_badges: BadgeRow
+var route_notes: InspectorNoteList
+var traits_block: Control
+var traits_box: VBoxContainer
+var trait_meters: InspectorMeterList
+var effects_block: Control
+var effects_box: VBoxContainer
+var effect_notes: InspectorNoteList
+var max_population_button: Button
+var preview_hovering := false
+var identity_pulse_tween: Tween

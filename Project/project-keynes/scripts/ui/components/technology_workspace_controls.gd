@@ -34,16 +34,16 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._main = owner.get_node_or_null("Root/Main") as Control
 	owner._mode_nav = owner.get_node_or_null("Root/Toolbar/Row/ModeNav") as DossierChapterNav
 	owner._era_plate = owner.get_node_or_null("Root/Toolbar/Row/EraPlate") as Control
-	owner._prev_era = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/PrevEra") as Button
-	owner._next_era = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/NextEra") as Button
+	owner._state.prev_era = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/PrevEra") as Button
+	owner._state.next_era = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/NextEra") as Button
 	owner._era_label = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/EraLabel") as Label
 	owner._search = owner.get_node_or_null("Root/Toolbar/Row/Search") as LineEdit
 	owner._detail_header = owner.get_node_or_null("Root/Main/DetailHost/Body/Header") as Control
 	if owner._policy_panel == null or owner._dial == null or owner._budget == null \
 			or owner._available == null or owner._tree == null or owner._overview == null or owner._detail == null \
 			or owner._detail_host == null or owner._main == null or owner._mode_nav == null \
-			or owner._era_plate == null or owner._prev_era == null \
-			or owner._next_era == null or owner._era_label == null or owner._search == null:
+			or owner._era_plate == null or owner._state.prev_era == null \
+			or owner._state.next_era == null or owner._era_label == null or owner._search == null:
 		var missing := PackedStringArray()
 		for key in required_paths:
 			if owner.get_node_or_null(required_paths[key]) == null:
@@ -78,10 +78,10 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	for domain in range(TechnologyWorkspace.DOMAIN_COUNT):
 		var header := owner.get_node("Root/Main/PolicyPanel/Scroll/Body/Domain%d" % domain) as HBoxContainer
 		var zone := owner.get_node("Root/Main/PolicyPanel/Scroll/Body/Zone%d" % domain)
-		owner._queue_headers.append({"icon": header.get_node("Icon"), "name": header.get_node("Name"), "share": header.get_node("Share")})
+		owner._state.queue_headers.append({"icon": header.get_node("Icon"), "name": header.get_node("Name"), "share": header.get_node("Share")})
 		zone.configure(domain)
 		zone.move_requested.connect(owner._move_in_queue)
-		owner._queue_zones.append(zone)
+		owner._state.queue_zones.append(zone)
 		owner._queue_rows.append([])
 	owner._dial.weights_previewed.connect(owner._on_weights_previewed)
 	owner._dial.weights_committed.connect(owner._on_weights_committed)
@@ -97,11 +97,11 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._overview.cell_activated.connect(owner._on_overview_cell_activated)
 	owner._detail.enqueue_requested.connect(owner._enqueue)
 	owner._detail.remove_requested.connect(owner._remove_from_queue)
-	owner._prev_era.pressed.connect(func() -> void: owner._shift_era(-1))
-	owner._next_era.pressed.connect(func() -> void: owner._shift_era(1))
+	owner._state.prev_era.pressed.connect(func() -> void: owner._shift_era(-1))
+	owner._state.next_era.pressed.connect(func() -> void: owner._shift_era(1))
 	owner._search.text_submitted.connect(owner._on_search_submitted)
-	IconButton.apply(owner._prev_era, &"action.back", IconButton.SMALL, "上一个已知时代")
-	IconButton.apply(owner._next_era, &"action.chevron_right", IconButton.SMALL, "下一个已知时代")
+	IconButton.apply(owner._state.prev_era, &"action.back", IconButton.SMALL, "上一个已知时代")
+	IconButton.apply(owner._state.next_era, &"action.chevron_right", IconButton.SMALL, "下一个已知时代")
 	IconButton.apply(owner._policy_rail, &"action.chevron_right", IconButton.MEDIUM, "打开研究管理")
 	IconButton.apply(owner._detail_rail, &"action.back", IconButton.MEDIUM, "打开科技详情")
 	IconButton.apply(owner._policy_close, &"action.close", IconButton.SMALL, "收起研究管理")

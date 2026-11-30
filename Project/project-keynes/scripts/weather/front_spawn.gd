@@ -242,11 +242,11 @@ func _front_decay_modifier(host, front: WeatherFront, cell: HexCell) -> float:
 
 
 func _cold_precip_should_snow(host, temp: float, vapor: float, cloud: float, precip: float, meaningful_precip: bool) -> bool:
-	if not host._cold_precip_as_blizzard or not meaningful_precip:
+	if not host._state.cold_precip_as_blizzard or not meaningful_precip:
 		return false
 	if temp <= host.SNOW_FREEZE_T:
 		return true
-	return temp < host.SNOW_MELT_T + host._snow_classification_margin \
+	return temp < host.SNOW_MELT_T + host._state.snow_classification_margin \
 			and cloud > 0.18 and vapor > 0.20 and precip > 0.04
 
 # 迎风坡降水加成 / 背风坡额外衰减：
@@ -281,10 +281,10 @@ func _front_orographic_precip_bonus(host, front: WeatherFront, cell: HexCell, ma
 	if best_nb == null:
 		return 0.0
 	var h_diff: float = cell.elevation - best_nb.elevation
-	if h_diff < -host._emergent_rain_shadow_threshold:
+	if h_diff < -host._state.emergent_rain_shadow_threshold:
 		# 本格比上风低很多 → 迎风爬坡 → 加成
-		return 0.08 * host._emergent_orographic_boost
-	if h_diff > host._emergent_rain_shadow_threshold:
+		return 0.08 * host._state.emergent_orographic_boost
+	if h_diff > host._state.emergent_rain_shadow_threshold:
 		# 本格比上风高很多 → 背风 → 衰减（通过负 bonus 在分发时减少降水）
 		return -0.08
 	return 0.0
@@ -315,7 +315,7 @@ func _spawn_emergent_front(host, map: MapData, world: WorldData, season_idx: int
 		# 偏置因子整体作用于"权重通道"，与具体 weather type 无关；
 		# 类型抑制（寒流海岸 RAIN→CLEAR 之类）由 host._pick_weather_type_emergent# 类型抑制（寒流海岸 RAIN→CLEAR 之类）由 _pick_weather_type_emergent
 		# 内部独立处理，避免双重惩罚。
-		if host._ocean_spawn_bias > 0.0:
+		if host._state.ocean_spawn_bias > 0.0:
 			var w_mul: float = host._ocean_weight_multiplier(c, map)
 			w *= w_mul
 		cands.append(c)
@@ -409,7 +409,7 @@ func _pick_weather_type_emergent(host, cell: HexCell, season_idx: int, climate_a
 		return WeatherType.WT.FOG
 	return WeatherType.WT.CLEAR
 
-# Ocean spawn bias helpers：当 host._ocean_spawn_bias > 0 时启用。# Ocean spawn bias helpers：当 _ocean_spawn_bias > 0 时启用。
+# Ocean spawn bias helpers：当 host._state.ocean_spawn_bias > 0 时启用。# Ocean spawn bias helpers：当 _ocean_spawn_bias > 0 时启用。
 # 实现"洋流温度异常 → 沿岸天气事件偏置"通路：
 #   - 寒流海岸（邻水 anomaly < 0）→ 抑制 RAIN/STORM/MONSOON 的 spawn 权重
 #     与类型保留概率，让寒流海岸沙漠在天气层也表现为"少雨多雾"。
@@ -421,27 +421,27 @@ func _pick_weather_type_emergent(host, cell: HexCell, season_idx: int, climate_a
 # 仅对"邻水 ≥ 1 的陆地 / 海岸"生效。范围 clamp 到 [0.1, 1 + bias]。
 
 func _ocean_weight_multiplier(host, cell: HexCell, map: MapData) -> float:
-	if cell == null or map == null or host._ocean_spawn_bias <= 0.0:
+	if cell == null or map == null or host._state.ocean_spawn_bias <= 0.0:
 		return 1.0
 	var avg_an: float = host._avg_ocean_anomaly_at(cell, map)
 	if absf(avg_an) < 0.005:
 		return 1.0
 	# bias × anomaly 直接影响乘子。anomaly ∈ ~[-0.3, +0.3]，bias 1.2 →
 	# 寒流极端 ×0.64 / 暖流极端 ×1.36；clamp 防止退化为 0。
-	var mul: float = 1.0 + host._ocean_spawn_bias * avg_an
-	return clampf(mul, 0.1, 1.0 + host._ocean_spawn_bias)
+	var mul: float = 1.0 + host._state.ocean_spawn_bias * avg_an
+	return clampf(mul, 0.1, 1.0 + host._state.ocean_spawn_bias)
 
 # 寒流海岸 RAIN/STORM/MONSOON → CLEAR/FOG 软降级；暖流海岸不动作。
 # 用累计概率：寒流强度越大、邻水占比越高，降级概率越大。
 
 func _ocean_filter_precip(host, cell: HexCell, map: MapData, wt: int) -> int:
-	if map == null or host._ocean_spawn_bias <= 0.0:
+	if map == null or host._state.ocean_spawn_bias <= 0.0:
 		return wt
 	var avg_an: float = host._avg_ocean_anomaly_at(cell, map)
 	if avg_an >= -0.01:
 		return wt  # 不冷或暖流 → 不动
 	# 降级概率 = bias × |anomaly|，clamp [0, 0.85]。
-	var p_demote: float = clampf(host._ocean_spawn_bias * (-avg_an), 0.0, 0.85)
+	var p_demote: float = clampf(host._state.ocean_spawn_bias * (-avg_an), 0.0, 0.85)
 	if host._rng.randf() < p_demote:
 		# 极冷（|anomaly| 大）→ FOG；中冷 → CLEAR。让"沿岸冷雾"在寒流海岸涌现。
 		if -avg_an > 0.15:

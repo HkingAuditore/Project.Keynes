@@ -5,7 +5,7 @@ static func _ensure_query_pool(owner: Variant) -> void:
 	if owner._query_pool.size() == 0:
 		for i in range(owner._QUERY_POOL_INITIAL):
 			owner._query_pool.append(DCQuery.new())
-			owner._query_in_use.append(false)
+			owner._state.query_in_use.append(false)
 
 
 ## 从池中取一个 query 实例并 reset 到初始状态。
@@ -13,8 +13,8 @@ static func _ensure_query_pool(owner: Variant) -> void:
 static func query(owner: Variant) -> DCQuery:
 	owner._ensure_query_pool()
 	for i in range(owner._query_pool.size()):
-		if not owner._query_in_use[i]:
-			owner._query_in_use[i] = true
+		if not owner._state.query_in_use[i]:
+			owner._state.query_in_use[i] = true
 			var q: DCQuery = owner._query_pool[i]
 			q._reset(owner)
 			return q
@@ -27,7 +27,7 @@ static func query(owner: Variant) -> DCQuery:
 		return qe
 	var qq: DCQuery = DCQuery.new()
 	owner._query_pool.append(qq)
-	owner._query_in_use.append(true)
+	owner._state.query_in_use.append(true)
 	qq._reset(owner)
 	return qq
 
@@ -36,5 +36,5 @@ static func query(owner: Variant) -> DCQuery:
 static func release_query(owner: Variant, q: DCQuery) -> void:
 	for i in range(owner._query_pool.size()):
 		if owner._query_pool[i] == q:
-			owner._query_in_use[i] = false
+			owner._state.query_in_use[i] = false
 			return

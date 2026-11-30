@@ -69,6 +69,7 @@ void apply_slope_aware_texture_mapping(
 	float rock_blend = clamp(slope_rock_w * biome_rock_gain * slope_rock_strength, 0.0, 1.0);
 	bool already_rock_layer = (terrain_material_layer(biome) == 2);
 
+#if !defined(PK_MOBILE_HIGH_SLIM)
 	if (terrain_materials_active()) {
 		vec2 rock_uv = terrain_periodic_world_uv(wp, terrain_material_world_size);
 		// 沿高程做轻微层理偏移，保持 cylindrical wrap_period_x 周期连续性
@@ -89,6 +90,9 @@ void apply_slope_aware_texture_mapping(
 		// 陡坡微法线增益，增强正交俯视下岩面的斜向受光对比
 		mat_normal_xy *= 1.0 + slope_rock_w * slope_rock_strength * slope_rock_normal_boost;
 	} else if (!already_rock_layer) {
+#else
+	if (!already_rock_layer) {
+#endif
 		// 低画质/无材质贴图回退：零额外采样，纯 ALU 混合陡坡岩色与粗糙度
 		vec3 rock_fallback = biome_hue_modulate(hypsometric_tint(elev, false), B_MOUNTAIN);
 		col = mix(col, rock_fallback, rock_blend * 0.82);
@@ -203,7 +207,7 @@ SurfaceParams compute_land_base_surface(
 	col = mix(col, canal_water_col, canal_t * 0.92);
 
 	// LAND 1.3：河流顺坡流动明暗（Water Visual Overhaul）
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if (river_t > 0.001
 			&& river_flow_enabled
 			&& river_flow_speed > 0.001
@@ -280,7 +284,7 @@ SurfaceParams compute_land_base_surface(
 				* river_enabled_w;
 		// [baked-surface 2026-11-01] Web 陆地程序（PK_WEB_LAND_ONLY）不 include
 		// water.gdshaderinc，河道水波法线退化为水平面，不新增采样。
-#if defined(PK_MOBILE_ANY) || defined(PK_WEB_LAND_ONLY)
+#if defined(PK_MOBILE_ANY) || defined(PK_WEB_LAND_ONLY) || defined(PK_MOBILE_HIGH_SLIM)
 		vec3 river_surface_normal = vec3(0.0, 0.0, 1.0);
 #else
 		vec3 river_surface_normal = vec3(0.0, 0.0, 1.0);
@@ -617,7 +621,7 @@ SurfaceParams apply_land_color_overlays(
 	if (cover_axis_strength > 0.001) {
 		vec4 ov = cover_overlay(cover);
 		if (ov.a > 0.001) {
-#ifdef PK_MOBILE_ANY
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
 			float cov_amp = 1.0;
 			vec3  cov_rgb = ov.rgb;
 #else

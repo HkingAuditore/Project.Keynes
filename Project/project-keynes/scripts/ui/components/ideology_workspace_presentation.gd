@@ -130,7 +130,7 @@ func set_compact(host, compact: bool) -> void:
 	host._style_school_tabs()
 	if host._compact and Time.get_ticks_msec() >= host._hint_hold_until:
 		host._hint.visible = false
-	for view in host._resonance_views.values():
+	for view in host._state.resonance_views.values():
 		(view).set_compact(compact)
 	host._signature = []
 	if not host._snapshot.is_empty() and not host._presentation.is_empty():
@@ -183,13 +183,13 @@ func _stage_card_size(host) -> Vector2:
 		and host._offer_layer.size.x > 0.0 else 1024.0
 	var base_chrome = host.STAGE_CHROME_HEIGHT_COMPACT if host._compact else host.STAGE_CHROME_HEIGHT
 	var action_min_y = maxf(32.0, host.TouchUI.min_units())
-	if host._offer_actions != null:
-		action_min_y = maxf(action_min_y, host._offer_actions.get_combined_minimum_size().y)
+	if host._state.offer_actions != null:
+		action_min_y = maxf(action_min_y, host._state.offer_actions.get_combined_minimum_size().y)
 	var extra_actions_height = maxf(0.0, action_min_y - 32.0)
 	var chrome_height = base_chrome + extra_actions_height
-	host._stage_available_height = maxf(0.0,
+	host._state.stage_available_height = maxf(0.0,
 		view_height - host.STAGE_OUTER_INSET * 2.0 - chrome_height)
-	var height = clampf(host._stage_available_height, host.STAGE_CARD_MIN_HEIGHT,
+	var height = clampf(host._state.stage_available_height, host.STAGE_CARD_MIN_HEIGHT,
 		host.STAGE_CARD_MAX_HEIGHT)
 	if view_width > 0.0:
 		var gutter = 62.0 if host._compact else 136.0
@@ -206,7 +206,7 @@ func _apply_stage_metrics(host) -> void:
 		cards = host._choice_0.get_parent() as HBoxContainer
 	var separation = 18 if host._compact else 28
 	var card_size = host._stage_card_size()
-	host._stage_card_applied = card_size
+	host._state.stage_card_applied = card_size
 	if host._offer != null:
 		var chrome_width = 54.0 if host._compact else 92.0
 		var desired_width = card_size.x * 3.0 + separation * 2.0 + chrome_width
@@ -222,36 +222,36 @@ func _apply_stage_metrics(host) -> void:
 		# not jump in size when the offer lands.
 		cards.custom_minimum_size.x = card_size.x * 3.0 + separation * 2.0
 		cards.custom_minimum_size.y = card_size.y
-	if host._offer_title != null:
-		host._offer_title.add_theme_font_size_override("font_size", 22 if host._compact else 28)
+	if host._state.offer_title != null:
+		host._state.offer_title.add_theme_font_size_override("font_size", 22 if host._compact else 28)
 		if host._compact:
-			host._offer_title.theme_type_variation = host.COMPACT_TITLE_STYLE
-			host._offer_title.custom_minimum_size = Vector2.ZERO
+			host._state.offer_title.theme_type_variation = host.COMPACT_TITLE_STYLE
+			host._state.offer_title.custom_minimum_size = Vector2.ZERO
 		else:
-			host._offer_title.theme_type_variation = &"Label"
-			host._offer_title.custom_minimum_size = Vector2(0, 34)
-	if host._offer_header != null:
-		host._offer_header.add_theme_constant_override("separation", 0)
-	if host._offer_hint != null:
-		host._offer_hint.add_theme_font_size_override("font_size", 14)
-		host._offer_hint.visible = true
+			host._state.offer_title.theme_type_variation = &"Label"
+			host._state.offer_title.custom_minimum_size = Vector2(0, 34)
+	if host._state.offer_header != null:
+		host._state.offer_header.add_theme_constant_override("separation", 0)
+	if host._state.offer_hint != null:
+		host._state.offer_hint.add_theme_font_size_override("font_size", 14)
+		host._state.offer_hint.visible = true
 	var button_min_y = maxf(30.0 if host._compact else 32.0, host.TouchUI.min_units())
-	if host._offer_actions != null:
-		host._offer_actions.add_theme_constant_override("separation", 8 if host._compact else 12)
-		for button in host._offer_actions.get_children():
+	if host._state.offer_actions != null:
+		host._state.offer_actions.add_theme_constant_override("separation", 8 if host._compact else 12)
+		for button in host._state.offer_actions.get_children():
 			if button is Button:
 				(button as Button).custom_minimum_size.y = maxf(
 					(button as Button).custom_minimum_size.y, button_min_y)
-		button_min_y = maxf(button_min_y, host._offer_actions.get_combined_minimum_size().y)
-	if host._offer_footer != null:
-		host._offer_footer.add_theme_constant_override("separation", 0 if host._compact else 2)
-		host._offer_footer.custom_minimum_size.y = maxf(48.0 if host._compact else 52.0, button_min_y + 20.0)
-	if host._offer_body != null:
+		button_min_y = maxf(button_min_y, host._state.offer_actions.get_combined_minimum_size().y)
+	if host._state.offer_footer != null:
+		host._state.offer_footer.add_theme_constant_override("separation", 0 if host._compact else 2)
+		host._state.offer_footer.custom_minimum_size.y = maxf(48.0 if host._compact else 52.0, button_min_y + 20.0)
+	if host._state.offer_body != null:
 		var inset = 10 if host._compact else 16
-		host._offer_body.add_theme_constant_override("margin_left", inset)
-		host._offer_body.add_theme_constant_override("margin_right", inset)
-		host._offer_body.add_theme_constant_override("margin_top", 6 if host._compact else 10)
-		host._offer_body.add_theme_constant_override("margin_bottom", 6 if host._compact else 10)
+		host._state.offer_body.add_theme_constant_override("margin_left", inset)
+		host._state.offer_body.add_theme_constant_override("margin_right", inset)
+		host._state.offer_body.add_theme_constant_override("margin_top", 6 if host._compact else 10)
+		host._state.offer_body.add_theme_constant_override("margin_bottom", 6 if host._compact else 10)
 	for index in 3:
 		var card = host._choice(index)
 		if card == null:
@@ -275,8 +275,8 @@ func _on_workspace_resized(host) -> void:
 	if host._compact:
 		host._apply_archive_metrics()
 	var target = host._stage_card_size()
-	if absf(target.y - host._stage_card_applied.y) < 4.0 \
-			and absf(target.x - host._stage_card_applied.x) < 4.0:
+	if absf(target.y - host._state.stage_card_applied.y) < 4.0 \
+			and absf(target.x - host._state.stage_card_applied.x) < 4.0:
 		return
 	host._apply_stage_metrics()
 
@@ -369,12 +369,12 @@ func _apply_model(host, model: Dictionary) -> void:
 
 func _index_catalog(host) -> void:
 	var rows: Array = host._catalog.get("ideologies", [])
-	if rows.size() == host._metadata.size() and not host._metadata.is_empty():
+	if rows.size() == host._state.metadata.size() and not host._state.metadata.is_empty():
 		return
-	host._metadata.clear()
+	host._state.metadata.clear()
 	for row_value in rows:
 		var row = row_value as Dictionary
-		host._metadata[int(row.get("dense_id", -1))] = row
+		host._state.metadata[int(row.get("dense_id", -1))] = row
 
 
 
@@ -440,7 +440,7 @@ func _render_top(host) -> void:
 	var offer_active = bool(host._presentation.get("offer_active", false))
 	var waiting = host._draw_waiting()
 	var generation = int(host._snapshot.get("offer_generation", 0))
-	var collapsed = offer_active and generation == host._dismissed_generation
+	var collapsed = offer_active and generation == host._state.dismissed_generation
 	host._offer_button.disabled = waiting or not (bool(host._presentation.get("can_open_offer", false))
 		or collapsed)
 	if waiting:
@@ -466,7 +466,7 @@ func _render_top(host) -> void:
 
 
 func _draw_waiting(host) -> bool:
-	return host._pending_draw_sequence >= 0
+	return host._state.pending_draw_sequence >= 0
 
 
 func _blocking_confirmation_reason(host, allow_ideology: bool = false) -> String:
@@ -658,10 +658,10 @@ static func _fill_slots(workspace, host: VBoxContainer, kind: int, hosted: Array
 	if host == null:
 		return
 	if kind == 2:
-		if workspace._spirit_alcove != null:
-			workspace._spirit_alcove.visible = capacity > 0
-		if workspace._spirit_section_header != null:
-			workspace._spirit_section_header.visible = capacity > 0
+		if workspace._state.spirit_alcove != null:
+			workspace._state.spirit_alcove.visible = capacity > 0
+		if workspace._state.spirit_section_header != null:
+			workspace._state.spirit_section_header.visible = capacity > 0
 	for child in host.get_children():
 		host.remove_child(child)
 		child.queue_free()
@@ -701,7 +701,7 @@ static func _refresh_board_values(workspace, support_changed: bool,
 	var pending_set = workspace._id_set(pending_ids)
 	var level_set = workspace._id_set(level_ids)
 	var effect_set = workspace._id_set(effect_ids)
-	for host in [workspace._ideology_slots, workspace._spirit_slots]:
+	for host in [workspace._state.ideology_slots, workspace._state.spirit_slots]:
 		for row in host.get_children():
 			var id = int(row.get("occupied_id"))
 			if id >= 0 and (support_changed or progress_set.has(id) \
@@ -719,7 +719,7 @@ static func _refresh_board_values(workspace, support_changed: bool,
 				and not effect_set.has(idea_id):
 			continue
 		var entry: Control = workspace._collection_entries[id]
-		var live: Dictionary = workspace._live_by_id.get(idea_id, {})
+		var live: Dictionary = workspace._state.live_by_id.get(idea_id, {})
 		var state: Dictionary = workspace._states.get(idea_id, {})
 		var location = int(state.get("location", 0))
 		if pending_set.has(idea_id):
@@ -748,12 +748,12 @@ static func _refresh_board_values(workspace, support_changed: bool,
 					or not bool(live.get(key, false))
 				if direction == 2:
 					button.disabled = button.disabled or int(state.get("level", 0)) < int(
-						(workspace._metadata.get(idea_id, {}) as Dictionary).get("min_spirit_level", 99))
+						(workspace._state.metadata.get(idea_id, {}) as Dictionary).get("min_spirit_level", 99))
 				if support_changed:
 					button.tooltip_text = workspace._support_tooltip(live, direction)
 		if level_set.has(idea_id) or effect_set.has(idea_id):
 			entry.call("refresh_card_data", workspace._card_data(idea_id, true))
 		elif progress_set.has(idea_id):
 			entry.call("refresh_progress", workspace._progress_data(idea_id))
-	if workspace.is_detail_modal_open() and workspace._detail_ideology_id >= 0:
-		workspace._present_detail_dictionary(workspace._detail_data(workspace._detail_ideology_id, workspace._detail_is_offer))
+	if workspace.is_detail_modal_open() and workspace._state.detail_ideology_id >= 0:
+		workspace._present_detail_dictionary(workspace._detail_data(workspace._state.detail_ideology_id, workspace._state.detail_is_offer))

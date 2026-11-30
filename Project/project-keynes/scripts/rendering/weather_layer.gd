@@ -6,14 +6,17 @@
 
 class_name WeatherLayer
 extends Node2D
+@warning_ignore_start("unused_private_class_variable")
 
 const WeatherRenderStep = preload("res://scripts/rendering/weather_layer_render_step.gd")
 const WeatherFrontBlend = preload("res://scripts/rendering/weather_layer_front_blend.gd")
 const WeatherMaterialPublish = preload("res://scripts/rendering/weather_layer_material_publish.gd")
 const ValleyFogRendering = preload("res://scripts/rendering/weather_layer_valley_fog.gd")
+const WeatherLayerState = preload("res://scripts/rendering/weather_layer_state.gd")
 
 const WeatherLayerParticlesScript = preload("res://scripts/rendering/weather_layer_particles.gd")
 const WeatherCellCurtains = preload("res://scripts/rendering/weather_cell_curtains.gd")
+const WeatherRenderTarget = preload("res://scripts/rendering/weather_render_target.gd")
 const DEFAULT_CLOUD_MATERIAL_PROFILE = preload("res://data/visual/cloud_material_default.tres")
 
 signal visual_fronts_changed(fronts: Array)
@@ -88,7 +91,11 @@ const _WEATHER_FRONT_MAX_PREDICT_DAYS: float = 2.5
 # "抑制单次 interval 抖动"之间取的折中。
 const _WEATHER_FRONT_BLEND_IIR_ALPHA: float = 0.35
 const WEATHER_LUT_BLEND_DURATION_USEC := 1200000
+const WEATHER_LUT_MIN_BLEND_USEC := 180000.0
+const WEATHER_LUT_MAX_BLEND_USEC := 4500000.0
+const WEATHER_LUT_INTERVAL_IIR_ALPHA := 0.35
 const WEATHER_WIND_BLEND_DURATION_USEC := 1200000
+const WEATHER_VISUAL_TIME_MAX_SCALE := 2.5
 
 # 任务 5：降水粒子密度制。每单位像素²粒子数，与覆盖面积相乘得到 amount。
 # 最小/最大数量 防止小 front 看不见雨 / 巨大 front 暗制 GPU。
@@ -115,6 +122,7 @@ const WEATHER_DEBUG_VIEW_NAMES := [
 
 var _overlay_quad: MeshInstance2D
 var _overlay_mat: ShaderMaterial
+var _overlay_target := WeatherRenderTarget.new()
 @export var cloud_material_profile: CloudMaterialProfile = DEFAULT_CLOUD_MATERIAL_PROFILE:
 	set(value):
 		cloud_material_profile = value if value != null else DEFAULT_CLOUD_MATERIAL_PROFILE
@@ -123,33 +131,15 @@ var _overlay_mat: ShaderMaterial
 			_apply_cloud_material_profile()
 var _bound_cloud_material_profile: CloudMaterialProfile
 var _curtains := WeatherCellCurtains.new()
-var _weather_map: MapData
-var _particles_root: Node2D
-var _particles_pool: Array[GPUParticles2D] = []  # 16 个，按 front index 复用
-# 缓存每个 slot 当前配置类型，避免每次 set_weather_fronts 都重建 process_material
-var _particles_type_cache: Array[int] = []
-# Phase A 止血：缓存每个 slot 上一次写入的 amount / visibility_rect_radius，
-# 避免逐帧因 area 微动 ±1 触发 GPUParticles 内部缓冲重建（这是"一顿一顿"的主因之一）。
-# 仅当 |Δamount| > 5（约 3% 面积）或 radius 变化 > 5% 时才重写。
-var _particles_amount_cache: Array[int] = []
-var _particles_vis_radius_cache: Array[float] = []
-# v-data-driven：每种 WeatherType 共享一份 ParticleProcessMaterial，避免 16 份各自触发
-# shader 编译。key = WeatherType.WT int；由 _get_or_build_process_material(wt) 懒加载。
-var _process_material_cache: Dictionary = {}
-# v-data-driven：profile.particle_texture 为 null 时的兜底白色贴图，避免空引用。
-var _fallback_particle_texture: ImageTexture
+var _state := WeatherLayerState.new()
 
 var _world_bounds: Rect2 = Rect2()
 var _wrap_period_x: float = 0.0
 var _world_time: float = 0.0
 var _strength: float = 1.0
-var _map_index_atlas_tex: ImageTexture = null
-var _noise_tex: ImageTexture = null
 var _hex_size: float = 22.0
 var _weather_field_tex: Texture2D = null
 var _weather_lut_tex: Texture2D = null
-var _fog_enum_lut_tex: Texture2D = null
-var _fog_mask_enabled: bool = false
 var _edge_neighbor_tex: Texture2D = null
 var _edge_distance_tex: Texture2D = null
 var _edge_transition_width: float = 0.84
@@ -160,27 +150,7 @@ var _wx_lut_last_usec: int = 0          # 上次检测到的 LUT 更新时刻
 var _wx_lut_t0_usec: int = 0            # 本插值周期起点(检测到 LUT 换帧的时刻)
 var _wx_commit_interval_usec: float = WEATHER_LUT_BLEND_DURATION_USEC
 var _weather_lut_dims: Vector2i = Vector2i.ZERO
-var _wx_lut_diag_count: int = 0
-var _wx_lut_diag_last_msec: int = -1000000
-# [uniform-churn 2026-11-02] 上一次真正推给材质的 weather_lut / prev / lerp。
-# 以前这三项每帧无条件 set_shader_parameter，稳态下是无意义的采样器重绑；
-# 真机渲染线程崩溃排查时一并压掉（值变了才推）。
-var _wx_pushed_weather_lut: Texture2D = null
-var _wx_pushed_weather_prev: Texture2D = null
 var _wx_pushed_lerp: float = -1.0
-# [cell-field-overlays 2026-11-18] weather_table（offset 空间 4 层）+ 层号双缓冲的推送缓存。
-# 与上面三项同一个策略：值变了才推 —— 稳态下这几条 uniform 写回 0 次。
-# shader 侧消费在 O2（weather_overlay.gdshader），本任务只保证数据与层号已经到位。
-var _endpoints: SubViewport
-var _endpoints_revision := -1
-var _wx_pushed_weather_table: Texture2DArray = null
-var _wx_pushed_weather_cur: int = -2
-var _wx_pushed_weather_bound: bool = false
-var _wx_pushed_cell_table: Texture2DArray
-var _wx_pushed_cell_bound := false
-# [cell-field-overlays 2026-11-18 / O2] 场函数开关的"已警告一次"标记：开关开着但
-# weather_table / cell_table 没发布时只报一次，避免每帧刷日志。
-var _wx_cell_field_warned: bool = false
 
 ## [cell-field-overlays 2026-11-18 / O2] 天气 overlay 是否走共享场函数（见文件头的
 ## CELL_FIELD_SETTING 注释）。**与地形的 terrain_cell_field_enabled 完全独立**。
@@ -205,38 +175,12 @@ var _wx_cell_field_warned: bool = false
 # overlay shader 用它做 per-cell advection 让云沿真实风带流动，不再依赖全局常量 axis。
 var _vector_atlas_tex: Texture2D = null
 var _wind_lut_tex: Texture2D
-var _wind_lut_prev_tex: Texture2D
 var _has_wind_prev := false
-@warning_ignore("unused_private_class_variable")
 var _wind_lerp := 1.0
-@warning_ignore("unused_private_class_variable")
 var _wind_blend_start_usec := 0
 # v9.perf：当前可见 fronts 数量；为 0 时整个 WeatherLayer 隐藏，省一次全屏 pass
 var _active_count: int = 0
-# 每日 WeatherFront 快照的表现层插值状态。这里存 Dictionary 快照，避免改 WeatherSystem 数据。
-@warning_ignore("unused_private_class_variable")
-var _front_start_snapshots: Array = []
-@warning_ignore("unused_private_class_variable")
-var _front_target_snapshots: Array = []
-@warning_ignore("unused_private_class_variable")
-var _front_visual_snapshots: Array = []
-@warning_ignore("unused_private_class_variable")
-var _front_blend_elapsed: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _front_blend_duration: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_front_snapshot_time: float = -1.0
-@warning_ignore("unused_private_class_variable")
-var _front_snapshot_interval_sec: float = _WEATHER_FRONT_INITIAL_BLEND_SEC
-
-# Drift-debug（2026-05-10）：set true 后：
-#   1) set_weather_fronts 入口打印 snapshot_interval / blend_duration / forward_bias
-#      + 每个 front 的 (raw center, velocity, biased target, start→target delta)
-#   2) _process 每秒打印 visual_snapshots[0] 的 center 看是否真的在变
-# 验证完成后改回 false 关日志。
 const DRIFT_DEBUG_LOG: bool = false
-@warning_ignore("unused_private_class_variable")
-var _drift_debug_last_log_time: float = -1.0
 
 func _init() -> void:
 	weather_cell_field_enabled = cell_field_setting_enabled()
@@ -280,6 +224,9 @@ func _apply_cell_field_enabled() -> void:
 
 func _ready() -> void:
 	WeatherRenderStep._ready(self)
+
+func _exit_tree() -> void:
+	_overlay_target.drop()
 
 func _process(delta: float) -> void:
 	WeatherRenderStep._process(self, delta)
@@ -531,6 +478,7 @@ func set_day_night_enabled(v: bool) -> void:
 		_overlay_mat.set_shader_parameter("day_night_enabled", _day_night_enabled)
 	for mat in _curtains.materials:
 		mat.set_shader_parameter("day_night_enabled", _day_night_enabled)
+		mat.set_shader_parameter("tod_night_factor", _tod_night_factor)
 
 # extreme_weather_ground_effect_enabled uniform 已在重写中移除；保留 setter 供外部安全调用。
 func set_extreme_weather_ground_effect_enabled(v: bool) -> void:
@@ -625,8 +573,8 @@ func apply_tod(profile: TODProfile) -> void:
 	_tod_night_factor = profile.night_factor
 	_tod_exposure = profile.exposure
 	# 云光照颜色 / 晨昏改走 earth_daylight 真源（逐像素经纬度），overlay 不再吃单色
-	# tod_sun_color / tod_ambient_color / tod_night_factor（已从 shader 删除）。仅保留迎光屏幕方向
-	# 与全局曝光。_tod_* 字段仍保留——下方雨雪粒子 modulate 染色仍按它取色（见 _sync_particles_pool）。
+	# tod_sun_color / tod_ambient_color 仍只用于粒子染色，云层使用 earth_daylight 真源。
+	# 雨雪幕额外消费 tod_night_factor，避免移动端的幕面在夜间保持白天亮度。
 	if _overlay_mat != null:
 		_overlay_mat.set_shader_parameter("tod_sun_dir", profile.sun_dir)
 		var cloud_profile := cloud_material_profile if cloud_material_profile != null else DEFAULT_CLOUD_MATERIAL_PROFILE
@@ -635,6 +583,7 @@ func apply_tod(profile: TODProfile) -> void:
 		_overlay_mat.set_shader_parameter("tod_exposure", _cloud_tod_exposure)
 	for mat in _curtains.materials:
 		mat.set_shader_parameter("tod_exposure", profile.exposure)
+		mat.set_shader_parameter("tod_night_factor", profile.night_factor)
 	# 任务 5：粒子 modulate 随 TOD 重新染色。
 	# base_color * tod_sun_color * (1 - 0.5 * night_factor)
 	# 具体到每个 slot 仍用 intensity 控制 alpha，这里只保存“当前色因子”
@@ -787,7 +736,6 @@ func _push_cell_field_uniforms() -> void:
 func _resolve_map_dims() -> Vector2:
 	return WeatherMaterialPublish._resolve_map_dims(self)
 
-@warning_ignore("unused_private_class_variable")
 var _fog_field_band: float = FogOfWarLayerScript.FOG_FIELD_BAND
 
 

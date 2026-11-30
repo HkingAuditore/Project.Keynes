@@ -257,7 +257,7 @@ func push(layer: WeatherLayer) -> void:
 		material.set_shader_parameter("valley_fog_sea_level", world.sea_level)
 	var frame := world.valley_fog
 	var height_ready := (_height != null or _height_legacy != null) \
-		and (layer._weather_map == null or frame.belongs_to(layer._weather_map))
+		and (layer._state.weather_map == null or frame.belongs_to(layer._state.weather_map))
 	var stamp := world.weather_lut_update_usec
 	var current_contributes := _frame_can_contribute(material,
 		frame.has_land, frame.max_humidity, frame.min_wind)

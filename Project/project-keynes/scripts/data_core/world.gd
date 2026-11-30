@@ -1,5 +1,8 @@
 extends RefCounted
 class_name DCWorld
+@warning_ignore_start("unused_private_class_variable")
+const WorldInternalState = preload("res://scripts/data_core/world_internal_state.gd")
+var _state := WorldInternalState.new()
 const StateArchive = preload("res://scripts/data_core/world_state_archive.gd")
 const PassLifecycle = preload("res://scripts/data_core/world_pass_lifecycle.gd")
 const ComponentRegistry = preload("res://scripts/data_core/world_component_registry.gd")
@@ -422,10 +425,6 @@ func has_pending_pass() -> bool:
 # 当前 phase 仅记录 + 暴露 API；完整违约校验逻辑在 write_f32 等方法内
 # 接入是 future iteration——本 hook 让 DCSystemScheduler 调用面已经稳定，
 # 后续只需在写入函数中加一行 _debug_check_write(comp_id) 即可生效。
-var _debug_pass_active: bool = false
-var _debug_pass_writes: Array = []  # Array[StringName]
-var _debug_pass_reads: Array = []   # Array[StringName]
-var _debug_pass_id: StringName = &""
 
 
 func _debug_begin_pass(writes: Array, reads: Array, pass_id: StringName = &"") -> void:
@@ -454,7 +453,6 @@ func commit_round(comp_ids: Array) -> void:
 # 归还。首版池大小 4 已够 weather sub-pass + climate + ocean 同时用；不够时
 # 自动扩容，但日志 push_warning。
 var _query_pool: Array = []           # Array[DCQuery]
-var _query_in_use: Array = []         # Array[bool] —— 与 _query_pool 同 idx
 const _QUERY_POOL_INITIAL: int = 4
 const _QUERY_POOL_MAX: int = 32
 
@@ -473,8 +471,6 @@ func release_query(q: DCQuery) -> void:
 # ─── Task 6 — Archetype 数据桩（query.with_archetype 依赖） ─────────────
 # 完整的 create_archetype / assign_archetype API 在 Task 6 加入；这里仅声明
 # entity_archetype 数组与访问器，让 query.with_archetype 能联调。
-var _archetypes: Array = []                      # Array[Dictionary]：archetype 描述
-var _archetype_by_name: Dictionary = {}          # StringName → arch_id
 var _entity_archetype: PackedInt32Array = PackedInt32Array()
 const _ARCH_NONE: int = -1
 
@@ -497,8 +493,6 @@ func entity_archetype_array() -> PackedInt32Array:
 # 时必须调用 World.rebind_arrays() 重新刷新引用，否则 World 会持有旧 buffer。
 
 # Topology 槽位（独立于 _slots，固定一个）。
-var _topo_neighbors: PackedInt32Array = PackedInt32Array()  # 引用 MapData._neighbor_indices
-var _topo_built: bool = false
 
 # 内置 cell-level component id 映射表（bind 时填充）；供 weather_system / job 直接索引。
 var _builtin_cell_ids: Dictionary = {}    # StringName → comp_id (int)
@@ -631,11 +625,9 @@ func archetype_id(name: StringName) -> int:
 # 中 DCWorldExt::create_pool / pool_range 一致，I3.A 阶段 C++ 镜像零返工。
 
 var _pools: Array = []                          # Array[Dictionary]：{ name, start, count }
-var _pool_by_name: Dictionary = {}              # StringName → pool_id (int)
 # 每个 pool 的 free-list（栈式 LIFO），元素是绝对 entity idx。pool_id 与 _pools 同 idx。
 # I2.A.5：ECB pool-aware create/destroy 通过 _pool_alloc/_pool_free 借还 idx；
 # free-list 是 pool 内"空闲槽"的真值持有者。
-var _pool_free_lists: Array = []                # Array[PackedInt32Array]
 
 
 func create_pool(name: StringName, capacity: int) -> int:

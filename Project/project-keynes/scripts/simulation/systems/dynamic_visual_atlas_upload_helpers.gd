@@ -90,8 +90,8 @@ static func tick_cpp_pipeline(host, t_start_us: int, ext: Object) -> Dictionary:
 
 	if bool(res.get("fallback", true)):
 		# C++ 端在前置校验失败时会返回 fallback=true。退化为旧路径以保安全。
-		if not host._cpp_pipeline_warned_no_world:
-			host._cpp_pipeline_warned_no_world = true
+		if not host._state.cpp_pipeline_warned_no_world:
+			host._state.cpp_pipeline_warned_no_world = true
 			host.push_warning("[atlas-pipeline-cpp] run_atlas_pipeline_step fallback=true reason=",
 					String(res.get("reason", "")), "; 本 stride fallback 到旧 4-phase 路径")
 		# 软回退：重置 mid-stride 状态，让下一 tick 重启。
@@ -115,25 +115,25 @@ static func tick_cpp_pipeline(host, t_start_us: int, ext: Object) -> Dictionary:
 	# mid-stride 时只更新 max_tick_ms（用于诊断单 tick 抖动），不累加 stride 计数；
 	# stride_done 时才完整累加并触发窗口输出（保持窗口=stride 数语义）。
 	var elapsed_ms: float = float(Time.get_ticks_usec() - t_start_us) / 1000.0
-	host._dvas_diag_max_tick_ms = max(host._dvas_diag_max_tick_ms, elapsed_ms)
+	host._state.dvas_diag_max_tick_ms = max(host._state.dvas_diag_max_tick_ms, elapsed_ms)
 	var ms_breakdown: Dictionary = res.get("ms_breakdown", {})
 	if stride_done:
-		host._dvas_diag_stride_count += 1
-		host._dvas_diag_ticks_accum += 1
+		host._state.dvas_diag_stride_count += 1
+		host._state.dvas_diag_ticks_accum += 1
 		# 累加 C++ 返回的 ms_breakdown（stride_done 时拿到完整 4 phase 累计）
 		for key in host._dvas_diag_phase_ms_accum.keys():
 			host._dvas_diag_phase_ms_accum[key] = float(host._dvas_diag_phase_ms_accum[key]) \
 					+ float(ms_breakdown.get(key, 0.0))
-		if host._dvas_diag_stride_count >= host._dvas_diag_avg_window:
+		if host._state.dvas_diag_stride_count >= host._state.dvas_diag_avg_window:
 			host._print_phase_breakdown_window("cpp_pipeline")
-			host._dvas_diag_stride_count = 0
-			host._dvas_diag_ticks_accum = 0
-			host._dvas_diag_max_tick_ms = 0.0
+			host._state.dvas_diag_stride_count = 0
+			host._state.dvas_diag_ticks_accum = 0
+			host._state.dvas_diag_max_tick_ms = 0.0
 			for k in host._dvas_diag_phase_ms_accum.keys():
 				host._dvas_diag_phase_ms_accum[k] = 0.0
 	else:
 		# mid-stride：仅累 ticks_accum 计数，便于在窗口里看到"每 stride 用 N tick"。
-		host._dvas_diag_ticks_accum += 1
+		host._state.dvas_diag_ticks_accum += 1
 
 	# mid-stride 时返回最小 report，告诉调度器"本 tick 没完成 stride，下 tick 继续"。
 	if not stride_done:
@@ -259,7 +259,7 @@ static func tick_cpp_pipeline(host, t_start_us: int, ext: Object) -> Dictionary:
 static func begin_cpp_commit_queue(host, atlas_buffers: Dictionary, W: int, H: int,
 		stride_real: Dictionary, base_report: Dictionary) -> void:
 	host._cpp_commit_queue.clear()
-	host._cpp_commit_skip_count = 0
+	host._state.cpp_commit_skip_count = 0
 	if atlas_buffers.is_empty() or W <= 0 or H <= 0:
 		return
 	# [TEMP DIAG sea-ice begin-commit]
@@ -306,7 +306,7 @@ static func begin_cpp_commit_queue(host, atlas_buffers: Dictionary, W: int, H: i
 					or host.world_data.ice_state_buffer.size() != n_pix,
 			W, H, n_pix, true)
 	if host._cpp_commit_queue.is_empty():
-		base_report["commit_skipped_unchanged"] = host._cpp_commit_skip_count
+		base_report["commit_skipped_unchanged"] = host._state.cpp_commit_skip_count
 		return
 	host._cpp_commit_context = base_report.duplicate(true)
 	host._cpp_commit_context["path"] = "cpp_pipeline_commit_queue"
@@ -317,7 +317,7 @@ static func begin_cpp_commit_queue(host, atlas_buffers: Dictionary, W: int, H: i
 	host._cpp_commit_context["commit_pixels_written"] = 0
 	host._cpp_commit_context["commit_ms"] = 0.0
 	host._cpp_commit_context["commit_channel"] = ""
-	host._cpp_commit_context["commit_skipped_unchanged"] = host._cpp_commit_skip_count
+	host._cpp_commit_context["commit_skipped_unchanged"] = host._state.cpp_commit_skip_count
 	host._cpp_commit_context["commit_ticks_used"] = 0
 
 
@@ -355,7 +355,7 @@ static func drain_cpp_commit_queue(host, t_start_us: int) -> Dictionary:
 	report["commit_ticks_used"] = commit_ticks
 	report["ticks_used"] = int(report.get("ticks_used", 1)) + commit_ticks - 1
 	report["total_ticks_used"] = int(report.get("total_ticks_used", 1)) + commit_ticks - 1
-	host._dvas_diag_max_tick_ms = max(host._dvas_diag_max_tick_ms, float(report["elapsed_ms"]))
+	host._state.dvas_diag_max_tick_ms = max(host._state.dvas_diag_max_tick_ms, float(report["elapsed_ms"]))
 	if done:
 		host._cpp_commit_context = {}
 	else:
@@ -446,8 +446,8 @@ static func commit_cpp_atlas_task_to_gpu(host, task: Dictionary) -> int:
 			else:
 				host.world_data.ice_state_tex = ImageTexture.create_from_image(img)
 				_create_from_image_path = true
-			host._dvas_ice_commit_runs = int(host._dvas_ice_commit_runs) + 1
-			if host._dvas_ice_commit_runs <= 3 or (host._dvas_ice_commit_runs % 60) == 0:
+			host._state.dvas_ice_commit_runs = int(host._state.dvas_ice_commit_runs) + 1
+			if host._state.dvas_ice_commit_runs <= 3 or (host._state.dvas_ice_commit_runs % 60) == 0:
 				host._log_ice_commit_sample(buf, bool(task.get("need_init", false)),
 						int(task.get("stride_count", 0)))
 		_:

@@ -22,8 +22,8 @@ static func _set_mode(owner: TechnologyWorkspace, mode: int) -> void:
 	owner._tree.visible = owner._mode == TechnologyWorkspace.MODE_FOCUS
 	owner._overview.visible = owner._mode == TechnologyWorkspace.MODE_OVERVIEW
 	owner._era_plate.visible = owner._mode == TechnologyWorkspace.MODE_FOCUS
-	owner._prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
-	owner._next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
+	owner._state.prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
+	owner._state.next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
 	if owner._mode == TechnologyWorkspace.MODE_FOCUS:
 		owner._apply_focus(-1 if not owner._manual_focus else (
 			owner._tree.selected_technology() if owner._tree.selected_technology() >= 0 else -1))
@@ -127,8 +127,8 @@ static func _apply_focus(owner: TechnologyWorkspace, preferred_index: int) -> vo
 	owner._focus_era = clampi(owner._focus_era, 0, maxi(0, owner._deepest_visible_era()))
 	owner._tree.set_focus(owner._focus_domain, owner._focus_era, preferred_index)
 	owner._era_label.text = String((owner._eras[owner._focus_era] as Dictionary).get("display_name", "—"))
-	owner._prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS or owner._focus_era <= 0
-	owner._next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS or owner._focus_era >= owner._deepest_visible_era()
+	owner._state.prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS or owner._focus_era <= 0
+	owner._state.next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS or owner._focus_era >= owner._deepest_visible_era()
 	owner._refresh_detail()
 
 

@@ -9,12 +9,12 @@ static func _build_native_delta_common_knobs(host) -> Dictionary:
 
 	var t0_us = Time.get_ticks_usec()
 	if host._map == null:
-		host._last_native_context_ms = 0.0
+		host._state.last_native_context_ms = 0.0
 		return {}
 	var grid_w: int = int(host._map.width) if "width" in host._map else 0
 	var grid_h: int = int(host._map.height) if "height" in host._map else 0
 	if grid_w <= 0 or grid_h <= 0:
-		host._last_native_context_ms = 0.0
+		host._state.last_native_context_ms = 0.0
 		return {}
 	var cfg = host._profile()
 	var veg_tables = host._vegetation_climate_tables()
@@ -108,7 +108,7 @@ static func _build_native_delta_common_knobs(host) -> Dictionary:
 		"lod_near_density_multiplier": host._resolved_lod_near_density_multiplier(),
 	}
 	common.merge(host._form_knobs())
-	host._last_native_context_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	host._state.last_native_context_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 	return common
 
 
@@ -284,7 +284,7 @@ static func _replace_chunk_cell_payloads(host,
 		by_cell[cell_idx] = cell_buffer
 		run_start = run_end
 	host._chunk_cell_payloads[chunk_id] = by_cell
-	host._last_cache_update_ms = float(Time.get_ticks_usec() - cache_t0_us) / 1000.0
+	host._state.last_cache_update_ms = float(Time.get_ticks_usec() - cache_t0_us) / 1000.0
 	var assembled = _assemble_chunk_cell_payloads(host, by_cell)
 	host._chunk_assembled_payloads[chunk_id] = assembled
 	return assembled
@@ -395,14 +395,14 @@ static func _apply_chunked_native_full(host, buffer: PackedFloat32Array, cell_in
 		var src_indices: Array = by_chunk[chunk_id]
 		_apply_chunk_payload(host, int(chunk_id), buffer, src_indices, cell_indices, src_indices.size())
 	_refresh_instance_totals_from_chunks(host)
-	host._last_dirty_chunks = by_chunk.size()
+	host._state.last_dirty_chunks = by_chunk.size()
 
 
 static func _refresh_instance_totals_from_chunks(host) -> void:
 
 	host._instance_count = 0
-	host._far_instance_count = 0
+	host._state.far_instance_count = 0
 	for chunk_id in host._chunk_instance_counts.keys():
 		host._instance_count += int(host._chunk_instance_counts[chunk_id])
-		host._far_instance_count += int(host._chunk_far_instance_counts.get(chunk_id, host._chunk_instance_counts[chunk_id]))
+		host._state.far_instance_count += int(host._chunk_far_instance_counts.get(chunk_id, host._chunk_instance_counts[chunk_id]))
 	host._active_instance_count_valid = false

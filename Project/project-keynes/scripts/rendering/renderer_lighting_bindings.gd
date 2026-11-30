@@ -231,10 +231,10 @@ static func push_world_lighting_profile(host) -> void:
 		host._building_visual_layer,
 		host._day_phase,
 		host._detail_family_layer,
-		host._military_visual_layer,
+		host._runtime_state.military_visual_layer,
 		host._resource_visual_layer,
 		host._shader_mat,
-		host._sky_background,
+		host._runtime_state.sky_background,
 		host._trade_visual_layer,
 		host._water_mat,
 		host._world,
@@ -422,9 +422,9 @@ static func push_world_lighting_material_inputs(host) -> void:
 	if is_instance_valid(host._trade_visual_layer):
 		_push_world_lighting_to_material(
 			host._trade_visual_layer.get("_material") as ShaderMaterial, tex, bound, radiance_scale)
-	if is_instance_valid(host._military_visual_layer):
-		if host._military_visual_layer.has_method("_set_formation_parameter"):
+	if is_instance_valid(host._runtime_state.military_visual_layer):
+		if host._runtime_state.military_visual_layer.has_method("_set_formation_parameter"):
 			if tex != null:
-				host._military_visual_layer._set_formation_parameter("world_lighting_tex", tex)
-			host._military_visual_layer._set_formation_parameter("world_lighting_tex_bound", bound)
-			host._military_visual_layer._set_formation_parameter("world_lighting_radiance_scale", radiance_scale)
+				host._runtime_state.military_visual_layer._set_formation_parameter("world_lighting_tex", tex)
+			host._runtime_state.military_visual_layer._set_formation_parameter("world_lighting_tex_bound", bound)
+			host._runtime_state.military_visual_layer._set_formation_parameter("world_lighting_radiance_scale", radiance_scale)

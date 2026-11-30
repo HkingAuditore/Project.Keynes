@@ -1,5 +1,8 @@
 extends Control
 class_name IdeologyWorkspace
+@warning_ignore_start("unused_private_class_variable")
+const IdeologyWorkspaceState = preload("res://scripts/ui/components/ideology_workspace_state.gd")
+var _state := IdeologyWorkspaceState.new()
 
 const WorkspaceControls = preload("res://scripts/ui/components/ideology_workspace_controls.gd")
 
@@ -70,31 +73,21 @@ var _current_day := 0
 var _catalog: Dictionary = {}
 var _snapshot: Dictionary = {}
 var _presentation: Dictionary = {}
-var _live_explain: Dictionary = {}
-var _live_by_id := {}
 # Per-card effect-instance totals, see IdeologyEffectReport.
 var _effect_summary: Dictionary = {}
-var _metadata := {}
 var _states := {}
 var _signature: Array = []
 var _explain_signature: Array = []
 var _resonance_signature: PackedInt32Array = PackedInt32Array()
 var _points_signature := ""
-var _pending_promotion_id := -1
 var _compact := false
 var _tab_school := ""
 var _sort_mode := 0
-var _pending_draw_sequence := -1
-var _revealed_generation := 0
-var _chosen_generation := -1
-var _dismissed_generation := -1
 var _offer_anim_busy := false
 var _hint_hold_until := 0
-var _active_resonances := {}
 var _hover_niche: Control = null
 var _hover_id := -1
 var _collection_entries := {}
-var _entry_intro_played := false
 var _indexed_snapshot_valid := false
 var _indexed_idea_ids := PackedInt32Array()
 var _indexed_understanding := PackedInt64Array()
@@ -106,55 +99,22 @@ var _effect_report_context: Array = []
 
 var _root: VBoxContainer
 var _draw_stack: DrawStack
-var _stage_card_applied := Vector2.ZERO
-var _stage_available_height := 0.0
 var _point_scroll: Control
 var _hint: Label
 var _offer_button: Button
 var _offer_layer: Control
 var _offer: PanelContainer
-var _offer_title: Label
-var _offer_hint: Label
 var _choice_0: Control
 var _choice_1: Control
 var _choice_2: Control
 var _reroll_button: Button
 var _dismiss_button: Button
-var _offer_column: VBoxContainer
-var _offer_body: MarginContainer
-var _offer_cards: HBoxContainer
-var _offer_actions: HBoxContainer
-var _offer_header: VBoxContainer
-var _offer_footer: VBoxContainer
 var _slot_counts: Label
-var _ideology_slots: VBoxContainer
-var _spirit_slots: VBoxContainer
-var _ideology_section_header: PanelContainer
-var _spirit_section_header: PanelContainer
-var _spirit_alcove: PanelContainer
-var _spirit_inset: MarginContainer
-var _resonance_bar: HFlowContainer
-var _resonance_views := {}
 var _tabs: TabBar
 var _sort: OptionButton
 var _body: HBoxContainer
-var _slot_column: VBoxContainer
-var _collection_column: VBoxContainer
-var _deck_table: PanelContainer
-var _deck_heading: HBoxContainer
-var _deck_scroll: ScrollContainer
-var _deck_column: VBoxContainer
-var _resonance_panel: PanelContainer
-var _collection_margin: MarginContainer
-var _collection_heading: VBoxContainer
-var _collection_heading_surface: PanelContainer
-var _collection_heading_top: HBoxContainer
-var _collection_title: Label
-var _collection_tabs_scroll: ScrollContainer
 var _top_bar: PanelContainer
-var _top_title: Label
 var _collection_drop: PanelContainer
-var _collection: HFlowContainer
 var _scroll: ScrollContainer
 var _empty: PanelContainer
 var _empty_icon: IconBadge
@@ -162,21 +122,10 @@ var _empty_title: Label
 var _empty_detail: Label
 var _empty_insights: InsightList
 var _fx: Control
-var _promotion_dialog: ConfirmationDialog
 var _promotion_layer: Control
-var _promotion_sheet: PanelContainer
-var _promotion_title: Label
-var _promotion_copy: Label
-var _promotion_confirm: Button
-var _promotion_cancel: Button
 var _ledger_popup: PopupPanel
-var _modal_canvas: CanvasLayer
 var _detail_layer: Control
-var _detail_sheet: VBoxContainer
-var _detail_body_host: VBoxContainer
 var _detail_close: Button
-var _detail_ideology_id := -1
-var _detail_is_offer := false
 
 func _ready() -> void:
 	_bind_nodes()

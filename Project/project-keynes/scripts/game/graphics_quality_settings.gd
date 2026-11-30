@@ -6,7 +6,7 @@ const ADAPTIVE_FPS := -1
 const PRESET_IDS := ["auto", "low", "medium", "high"]
 const DETAIL_LEVEL := {"low": 0, "medium": 1, "high": 2}
 const OPTION_VALUES := {
-	"map_render_scale": [100, 90, 85, 75],
+	"map_render_scale": [100, 90, 85, 75, 65, 50],
 	"water_detail": [0, 1, 2],
 	"fog_render_scale": [50, 75, 100],
 	"vegetation_detail": [0, 1, 2],
@@ -24,7 +24,7 @@ static func resolve(settings: Dictionary, mobile: bool) -> Dictionary:
 	var detail: int = DETAIL_LEVEL[quality]
 	var map_scale := 100
 	if mobile:
-		map_scale = 75
+		map_scale = 65 if quality == "low" else 75
 	elif preset == "low":
 		map_scale = 85
 	var fog_scales := [50, 75, 100]

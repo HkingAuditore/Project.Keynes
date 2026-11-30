@@ -54,8 +54,8 @@ static func _apply_weather_layer_render_gate(host) -> void:
 		return
 	var allowed: bool = _web_weather_layer_draw_allowed(host)
 	host._weather_layer.set_render_gate(allowed)
-	if OS.has_feature("web") and allowed != host._weather_gate_last_drawn:
-		host._weather_gate_last_drawn = allowed
+	if OS.has_feature("web") and allowed != host._shader_state.weather_gate_last_drawn:
+		host._shader_state.weather_gate_last_drawn = allowed
 		print("[hex_renderer] web: WeatherLayer drawn=%s (visual_quality=%d tier=%s; web draws only at 高画质)" % [
 			str(allowed), host.visual_quality, host._mobile_quality_tier_define])
 
@@ -104,9 +104,9 @@ static func _global_sky_day_weight(host) -> float:
 
 
 static func configure_shader_clock(host, apply: Callable) -> void:
-	host._apply_shader_clock = apply
-	if host._apply_shader_clock.is_valid():
-		host._apply_shader_clock.call(host.shader_days_per_game_year)
+	host._shader_state.apply_shader_clock = apply
+	if host._shader_state.apply_shader_clock.is_valid():
+		host._shader_state.apply_shader_clock.call(host.shader_days_per_game_year)
 
 
 static func _push_eternal_daylight_uniforms(host) -> void:
@@ -129,9 +129,9 @@ static func _push_eternal_daylight_uniforms(host) -> void:
 
 
 static func _bind_world_lighting_profile(host) -> void:
-	if host._sky_background != null:
+	if host._runtime_state.sky_background != null:
 		var bounds = host._world.world_bounds if host._world != null else Rect2()
-		host._sky_background.setup(bounds, host.world_lighting_profile, host._day_phase, host.day_night_enabled)
+		host._runtime_state.sky_background.setup(bounds, host.world_lighting_profile, host._day_phase, host.day_night_enabled)
 	if host._shader_mat != null:
 		host._push_world_lighting_profile()
 
@@ -156,8 +156,8 @@ static func _assign_water_param(host, key: StringName, value: Variant) -> Varian
 
 
 static func _assign_shader_days_per_game_year(host, value: Variant) -> Variant:
-	if host._apply_shader_clock.is_valid():
-		host._apply_shader_clock.call(value)
+	if host._shader_state.apply_shader_clock.is_valid():
+		host._shader_state.apply_shader_clock.call(value)
 	return value
 
 
@@ -183,7 +183,7 @@ static func _apply_surface_debug_view(host, was_split: bool) -> void:
 static func _apply_split_land_water_passes(host) -> void:
 	# 重新允许尝试：上一次编译失败可能只是临时状态（shader 刚被编辑/驱动抖动）。
 	host._split_program_failed = false
-	host._water_pass_failed = false
+	host._shader_state.water_pass_failed = false
 	host._refresh_split_configuration()
 
 
@@ -228,11 +228,11 @@ static func set_map_baker(host, baker) -> void:
 
 
 static func set_ocean_current_debug(host, v: bool) -> void:
-	host._ocean_current_debug = v
+	host._shader_state.ocean_current_debug = v
 	if host._shader_mat != null:
-		host._push_world_uniform("ocean_current_debug", host._ocean_current_debug)
+		host._push_world_uniform("ocean_current_debug", host._shader_state.ocean_current_debug)
 	# 方案 0：仅当切到 true 且贴图缺失时才 lazy bake upwelling_tex。
-	if host._ocean_current_debug and host._world != null and host._world.upwelling_tex == null \
+	if host._shader_state.ocean_current_debug and host._world != null and host._world.upwelling_tex == null \
 			and host._map_baker != null and host._map_baker.has_method("rebake_upwelling_tex_for_debug"):
 		var t0 := Time.get_ticks_msec()
 		if host._map_baker.rebake_upwelling_tex_for_debug(host._world):
@@ -243,7 +243,7 @@ static func set_ocean_current_debug(host, v: bool) -> void:
 
 
 static func get_ocean_current_debug(host) -> bool:
-	return host._ocean_current_debug
+	return host._shader_state.ocean_current_debug
 
 
 ## 把全部水面参数一次推给指定材质（主地形材质 / 独立水面材质）。
@@ -295,7 +295,7 @@ static func _apply_split_program_fallback(host) -> void:
 
 static func _sync_water_quad(host) -> void:
 	if not ShaderVariants._water_pass_active(host) or host._world_quad == null or host._world == null \
-			or host._water_pass_failed:
+			or host._shader_state.water_pass_failed:
 		_drop_water_quad(host)
 		return
 	_ensure_water_quad(host)
@@ -311,7 +311,7 @@ static func _ensure_water_quad(host) -> void:
 	# sampler2DArray），variant 必须跟着重编；画质换档会换 MOBILE_QUALITY_* 前缀。
 	# 两个维度任一变化都重建，不能复用旧的材质。稳态下是两次字符串比较。
 	var prefix = ShaderVariants._water_program_prefix(host, kind)
-	if host._water_quad != null and (host._water_variant_prefix != prefix or host._water_variant_kind != kind):
+	if host._water_quad != null and (host._shader_state.water_variant_prefix != prefix or host._shader_state.water_variant_kind != kind):
 		_drop_water_quad(host)
 	if host._water_quad == null:
 		_create_water_quad(host, prefix, kind)
@@ -342,10 +342,10 @@ static func _drop_water_quad(host) -> void:
 	if host._ripple_table != null:
 		host._ripple_table.queue_free()
 		host._ripple_table = null
-	host._water_variant_prefix = ""
-	host._water_variant_kind = ""
-	host._water_program_kind = ""
-	host._water_uses_world_map = false
+	host._shader_state.water_variant_prefix = ""
+	host._shader_state.water_variant_kind = ""
+	host._shader_state.water_program_kind = ""
+	host._shader_state.water_uses_world_map = false
 	host._water_uniform_names.clear()
 
 
@@ -369,17 +369,17 @@ static func _create_water_quad(host, prefix: String, kind: String) -> void:
 	# 只回退水会露出空洞）。Web 维持既有降级：不建第二 pass，屏幕是 pass 1 的暗海蓝
 	# 占位色（可控、可读）。驱动层失败（FXC）这里抓不到，那种情况同样退回占位色。
 	if variant.get_shader_uniform_list().is_empty():
-		host._water_pass_failed = true
+		host._shader_state.water_pass_failed = true
 		push_error("HexRenderer: water pass shader failed to compile (%s, kind=%s, prefix=%s)"
 			% [water_path, kind, prefix.replace("\n", "|")])
 		if not OS.has_feature("web"):
 			host._split_program_failed = true
 			host.call_deferred("_apply_split_program_fallback")
 		return
-	host._water_variant_prefix = prefix
-	host._water_variant_kind = kind
-	host._water_program_kind = kind
-	host._water_uses_world_map = world_map_based
+	host._shader_state.water_variant_prefix = prefix
+	host._shader_state.water_variant_kind = kind
+	host._shader_state.water_program_kind = kind
+	host._shader_state.water_uses_world_map = world_map_based
 	host._water_uniform_names.clear()
 	for param in variant.get_shader_uniform_list():
 		host._water_uniform_names[StringName(param.name)] = true
@@ -395,7 +395,7 @@ static func _create_water_quad(host, prefix: String, kind: String) -> void:
 	# 才创建的，直接 add_child 会排到植被层后面 → 水面盖住整片植被。
 	host._water_quad.z_index = 0
 	# FPS 探针（toggle_world_shader_disabled）关闭主 shader 时，两片必须一起关。
-	host._water_quad.material = null if host._shader_disabled_by_toggle else host._water_mat
+	host._water_quad.material = null if host._shader_state.shader_disabled_by_toggle else host._water_mat
 	host._graphics_details.attach_water_surface(host)
 	_bind_ripple_lattice(host)
 	# 预热对账：label 必须与 WebShaderWarmup 清单里那份（文件名去扩展名）逐字一致，
@@ -423,7 +423,7 @@ static func _apply_water_uniforms(host) -> void:
 	host.RendererLightingBindings._apply_water_uniforms(
 		host._shader_mat,
 		host._water_mat,
-		host._water_uses_world_map,
+		host._shader_state.water_uses_world_map,
 		host._world,
 		host.parchment_strength,
 		host.parchment_tint,
@@ -439,7 +439,7 @@ static func _apply_water_uniforms(host) -> void:
 	MaterialSyncHub.apply_source_to_runtime(host.world_material, host._water_mat, &"world_map")
 	host._push_water_params_to(host._water_mat)
 	# world_map water already copies these inputs in the full uniform push above.
-	if host._water_mat != null and not host._water_uses_world_map and host._shader_mat != null:
+	if host._water_mat != null and not host._shader_state.water_uses_world_map and host._shader_mat != null:
 		for key in [&"terrain_horizon_strength", &"terrain_horizon_softness", &"terrain_horizon_max_angle",
 				&"tod_latitude_sun_enabled", &"tod_sun_relief_max_up"]:
 			if host._water_uniform_names.has(key):
@@ -447,7 +447,7 @@ static func _apply_water_uniforms(host) -> void:
 				if value != null:
 					host._water_mat.set_shader_parameter(key, value)
 	if ShaderVariants._world_lighting_field_active(host) \
-			or host._water_variant_prefix.contains(ShaderVariants.WORLD_LIGHTING_DEFINE):
+			or host._shader_state.water_variant_prefix.contains(ShaderVariants.WORLD_LIGHTING_DEFINE):
 		host._push_world_lighting_field_inputs()
 
 

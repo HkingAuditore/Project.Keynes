@@ -122,9 +122,9 @@ static func _apply_frontal_convergence_boost(weather: WeatherSystem, map: MapDat
 		if _cid_fbt >= 0:
 			weather._data_core_world.write_u8_indexed(_cid_fbt, _fb_idx, _fb_type)
 		# [DIAG mask_dirty=2400 排查 · 2026-05-20] 前 5 次 + 之后每 50 次打一次
-		weather._diag_fb_commit_count += 1
-		if weather._diag_fb_commit_count <= 5 or (weather._diag_fb_commit_count % 50) == 0:
-			print("[DIAG weather_fb_commit] #%d wrote %d cells (cloud+precip+inst+intensity+type)" % [weather._diag_fb_commit_count, _fb_w])
+		weather._state.diag_fb_commit_count += 1
+		if weather._state.diag_fb_commit_count <= 5 or (weather._state.diag_fb_commit_count % 50) == 0:
+			print("[DIAG weather_fb_commit] #%d wrote %d cells (cloud+precip+inst+intensity+type)" % [weather._state.diag_fb_commit_count, _fb_w])
 # Phase 3c：积雪累积与融化（共享方法）
 # ------------------------------------------------------------------------
 # 目的：把"BLIZZARD/SNOW 一发生立刻 cover=SNOW"换成累积式累计 + 温升融化。
@@ -160,15 +160,15 @@ static func _vegetation_transpiration_factor(weather: WeatherSystem, cell: HexCe
 
 
 static func has_cover_dirty(weather: WeatherSystem) -> bool:
-	return weather._cover_dirty
+	return weather._state.cover_dirty
 
 # --- 查询接口（给 UI / 其他子系统） ---
 # 返回 { "type": int(WT), "intensity": float [0,1] }；max-merge：取覆盖到该点的最强 front。
 
 
 static func query_at(weather: WeatherSystem, world_pos: Vector2) -> Dictionary:
-	if weather._weather_field_enabled:
-		var map_ref: MapData = weather._current_map_for_tick if weather._current_map_for_tick != null else weather._last_map_for_query
+	if weather._state.weather_field_enabled:
+		var map_ref: MapData = weather._state.current_map_for_tick if weather._state.current_map_for_tick != null else weather._state.last_map_for_query
 		if map_ref != null:
 			var cube := HexUtils.world_to_cube(world_pos, weather._hex_size)
 			var cell: HexCell = map_ref.get_cell_by_cube(cube)
@@ -229,8 +229,8 @@ static func active_fronts(weather: WeatherSystem) -> Array[WeatherFront]:
 
 
 static func configure_cyclone_wake(weather: WeatherSystem, enabled: bool, wake_days: int) -> void:
-	weather._cyclone_wake_enabled = enabled
-	weather._cyclone_wake_days = max(1, wake_days)
+	weather._state.cyclone_wake_enabled = enabled
+	weather._state.cyclone_wake_days = max(1, wake_days)
 	if not enabled:
 		weather.ocean_current_perturbation.clear()
 
@@ -255,7 +255,7 @@ static func configure_cyclone_wake(weather: WeatherSystem, enabled: bool, wake_d
 
 
 static func _sample_terrain_wind(weather: WeatherSystem, map: MapData, _world: WorldData, world_pos: Vector2, ny: float, season_phase: float) -> Vector2:
-	if weather._use_wind_vector_for_advect and map != null:
+	if weather._state.use_wind_vector_for_advect and map != null:
 		var cube := HexUtils.world_to_cube(world_pos, weather._hex_size)
 		var cell: HexCell = map.get_cell_by_cube(cube)
 		if cell != null:
@@ -271,7 +271,7 @@ static func _sample_terrain_wind(weather: WeatherSystem, map: MapData, _world: W
 
 
 static func _map_for_spawn(weather: WeatherSystem, _world: WorldData) -> MapData:
-	return weather._current_map_for_tick
+	return weather._state.current_map_for_tick
 
 # 只读查询：返回某 cell 当前的扰动向量（无则 Vector2.ZERO）。给航运 AI / 未来 shader 上传用。
 

@@ -82,7 +82,7 @@ func tick_cyclone_wake(map) -> void:
 	var ocean_current_perturbation: Dictionary = _weather_system.ocean_current_perturbation
 	var active_fronts_ref: Array = _weather_system._active_fronts
 	var hex_size: float = float(_weather_system._hex_size)
-	var cyclone_wake_days: int = int(_weather_system._cyclone_wake_days)
+	var cyclone_wake_days: int = int(_weather_system._state.cyclone_wake_days)
 
 	# 1) 衰减 / 移除
 	var to_remove: Array = []
@@ -193,22 +193,22 @@ func tick_advance_fronts(map, wind_fn: Callable) -> float:
 	if f6_active_fronts_size > 0 \
 			and ws._data_core_world_ext != null :
 		# 一次性诊断
-		if not ws._gdext_front_first_attempt_logged:
-			ws._gdext_front_first_attempt_logged = true
+		if not ws._state.gdext_front_first_attempt_logged:
+			ws._state.gdext_front_first_attempt_logged = true
 			print("[front/F.6] first attempt: n_active_fronts=%d ext_ok=%s" % [
 				f6_active_fronts_size, str(ws._data_core_world_ext != null),
 			])
-		if not ws._gdext_front_signature_checked:
-			ws._gdext_front_signature_checked = true
+		if not ws._state.gdext_front_signature_checked:
+			ws._state.gdext_front_signature_checked = true
 			var ml: Array = ws._data_core_world_ext.get_method_list()
 			for m: Dictionary in ml:
 				if String(m.get("name", "")) == "run_weather_front_advect_pass":
 					var args: Array = m.get("args", [])
-					ws._gdext_front_signature_ok = (args.size() == 1)
-					if not ws._gdext_front_signature_ok:
+					ws._state.gdext_front_signature_ok = (args.size() == 1)
+					if not ws._state.gdext_front_signature_ok:
 						push_warning("[gdext sig] run_weather_front_advect_pass has %d args (expected 1); .dll STALE — REBUILD gdext" % args.size())
 					break
-			print("[front/F.6] sig probe = %s（仅作诊断，不阻止下方调用）" % str(ws._gdext_front_signature_ok))
+			print("[front/F.6] sig probe = %s（仅作诊断，不阻止下方调用）" % str(ws._state.gdext_front_signature_ok))
 
 		# Phase 1: GDScript 预算 decay_mul / precip_bonus / wind_per_front
 		var saved_decays: PackedFloat32Array = PackedFloat32Array()
@@ -222,7 +222,7 @@ func tick_advance_fronts(map, wind_fn: Callable) -> float:
 			saved_decays[i_f6] = f_f6.decay_per_day
 			var decay_mul_f6: float = 1.0
 			var precip_bonus_f6: float = 0.0
-			if ws._emergent_coupling and map != null:
+			if ws._state.emergent_coupling and map != null:
 				var cube_f6 := HexUtils.world_to_cube(f_f6.center, float(ws._hex_size))
 				var at_cell_f6: HexCell = map.get_cell_by_cube(cube_f6)
 				if at_cell_f6 != null:
@@ -243,10 +243,10 @@ func tick_advance_fronts(map, wind_fn: Callable) -> float:
 		batch["max_axis_turn_rad"] = 0.383972  # 与 weather_front.gd::_MAX_AXIS_TURN_RADIANS 一致
 		var rc_f6: float = float(ws._data_core_world_ext.run_weather_front_advect_pass(batch))
 
-		if ws._gdext_front_runs + ws._gdext_front_fallbacks < 3:
+		if ws._state.gdext_front_runs + ws._state.gdext_front_fallbacks < 3:
 			print("[front/F.6] DEBUG call#%d: rc=%.4f n_active=%d emergent=%s" % [
-				ws._gdext_front_runs + ws._gdext_front_fallbacks + 1,
-				rc_f6, f6_active_fronts_size, str(ws._emergent_coupling),
+				ws._state.gdext_front_runs + ws._state.gdext_front_fallbacks + 1,
+				rc_f6, f6_active_fronts_size, str(ws._state.emergent_coupling),
 			])
 
 		if rc_f6 >= 0.0:
@@ -259,23 +259,23 @@ func tick_advance_fronts(map, wind_fn: Callable) -> float:
 				if pb > 0.0:
 					f_f6r.precip_amount = clampf(f_f6r.precip_amount + pb, 0.0, 1.0)
 
-			ws._gdext_front_runs += 1
-			ws._gdext_front_total_ms += rc_f6
-			if ws._gdext_front_runs == 1:
+			ws._state.gdext_front_runs += 1
+			ws._state.gdext_front_total_ms += rc_f6
+			if ws._state.gdext_front_runs == 1:
 				print("[front/F.6] gdext path ACTIVE — first run elapsed=%.3fms (legacy GDScript baseline ≈ 3.0ms; charter §7 target < 0.5ms)" % rc_f6)
 			f6_did_fast_path = true
 		else:
 			# rc<0：恢复 decay（不能保留 emergent 缩放进 fallback，否则 GDScript 路径再次乘）
 			for i_f6e in range(f6_active_fronts_size):
 				(ws._active_fronts[i_f6e] as WeatherFront).decay_per_day = saved_decays[i_f6e]
-			ws._gdext_front_fallbacks += 1
+			ws._state.gdext_front_fallbacks += 1
 			# fall through 到 GDScript advect 循环（重新走 emergent 评估）
 
 	if not f6_did_fast_path:
 		for front in ws._active_fronts:
 			var decay_mul: float = 1.0
 			var precip_bonus: float = 0.0
-			if ws._emergent_coupling and map != null:
+			if ws._state.emergent_coupling and map != null:
 				var cube := HexUtils.world_to_cube(front.center, float(ws._hex_size))
 				var at_cell: HexCell = map.get_cell_by_cube(cube)
 				if at_cell != null:

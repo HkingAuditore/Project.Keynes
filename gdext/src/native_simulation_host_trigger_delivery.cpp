@@ -97,11 +97,17 @@ const char *NativeSimulationHost::stage_trigger_delivery(DayExecution &day) {
     const int64_t committed_day = day.plan.context.day;
     RuntimeTriggerSnapshot snapshot;
     std::string error;
-    if (!_domain_authority_runner.read_trigger_snapshot(snapshot, error) ||
-        (snapshot.generation > delivery.runtime->pod_snapshot_generation() &&
-         !delivery.runtime->apply_pod_snapshot(snapshot, error))) {
+    bool runtime_mutated = false;
+    if (!_domain_authority_runner.read_trigger_snapshot(snapshot, error)) {
         pk::log_error("[trigger] executor delivery snapshot: %s", error.c_str());
         return "trigger_executor_snapshot_failed";
+    }
+    if (snapshot.generation > delivery.runtime->pod_snapshot_generation()) {
+        if (!delivery.runtime->apply_pod_snapshot(snapshot, error)) {
+            pk::log_error("[trigger] executor delivery snapshot: %s", error.c_str());
+            return "trigger_executor_snapshot_failed";
+        }
+        runtime_mutated = true;
     }
     if (!delivery.research_reconciled && _effect_adapter_country &&
         !country_api::has_pending_effect_commands(*_effect_adapter_country)) {
@@ -109,6 +115,7 @@ const char *NativeSimulationHost::stage_trigger_delivery(DayExecution &day) {
         const auto view = country
             ? country_api::copy_committed_read_view(*_effect_adapter_country, *country) : nullptr;
         if (view) {
+            runtime_mutated = true;
             uint64_t replay_count = 0;
             const Dictionary recovery = reconcile_trigger_research(*delivery.runtime, *view,
                 _effect_adapter_runtime, 64, [&](int32_t trigger, int64_t handle, int32_t cell, int64_t due) {
@@ -142,6 +149,7 @@ const char *NativeSimulationHost::stage_trigger_delivery(DayExecution &day) {
         return "trigger_executor_handoff_failed";
     }
     const PackedInt64Array ids = handed.get("effect_ids", PackedInt64Array());
+    if (ids.size() > 0 || int64_t(handed.get("processed", 0)) > 0) runtime_mutated = true;
     for (int64_t offset = 0; offset < ids.size(); offset += RUNTIME_TRIGGER_RESYNC_CAPACITY) {
         RuntimeTriggerCommand ack;
         ack.opcode = RuntimeTriggerCommandOpcode::ACK_EFFECT_IDS;
@@ -162,6 +170,12 @@ const char *NativeSimulationHost::stage_trigger_delivery(DayExecution &day) {
             pk::log_error("[trigger] executor Country delivery: %s",
                 String(country.get("reason", "")).utf8().get_data());
             return "trigger_executor_country_dispatch_failed";
+        }
+    }
+    if (!runtime_mutated) {
+        if (const auto previous = latest_trigger_read_view()) {
+            _executor_day_tail->trigger = previous;
+            return nullptr;
         }
     }
     _executor_day_tail->trigger = std::make_shared<TriggerRuntime>(*delivery.runtime);

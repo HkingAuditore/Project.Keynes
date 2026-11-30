@@ -53,7 +53,7 @@ static func init(weather: WeatherSystem, seed_val: int, world_bounds: Rect2, hex
 	weather._world_bounds = world_bounds
 	weather._hex_size = hex_size
 	weather._active_fronts.clear()
-	weather._day_counter = 0
+	weather._state.day_counter = 0
 	# Continuity-fix：换地图/重 init 时必须清掉跨 tick 继承状态，
 	# 否则旧地图的 HexCell 弱引用 + 旧 cluster 中心会污染新地图的首帧聚类。
 	weather._prev_summary_membership.clear()
@@ -90,8 +90,8 @@ static func init(weather: WeatherSystem, seed_val: int, world_bounds: Rect2, hex
 static func tick_one_day(weather: WeatherSystem, map: MapData, world: WorldData, season_idx: int, climate_anomaly: float, season_phase: float = -1.0) -> Array[WeatherFront]:
 	if map == null or world == null:
 		return weather._active_fronts
-	weather._day_counter += 1
-	weather._current_map_for_tick = map
+	weather._state.day_counter += 1
+	weather._state.current_map_for_tick = map
 	# 缓存当前轨道相位给 wind_fn / spawn 的兼容签名。
 	# fallback：如果 caller 没提供（旧调用方兼容），按 season_idx 取季中点。
 	weather._season_phase = season_phase if season_phase >= 0.0 else float(season_idx) + 0.5
@@ -107,7 +107,7 @@ static func tick_one_day(weather: WeatherSystem, map: MapData, world: WorldData,
 			ny = clampf((pos.y - bounds.position.y) / bounds.size.y, 0.0, 1.0)
 		return self_ref._sample_terrain_wind(map_ref, world, pos, ny, sp)
 
-	if weather._weather_field_enabled:
+	if weather._state.weather_field_enabled:
 		weather.begin_weather_field_solve(map, world, season_idx, climate_anomaly, weather._season_phase, false)
 		while true:
 			var slice_result: Dictionary = weather.run_weather_field_solve_slice(2147483647)
@@ -132,7 +132,7 @@ static func tick_one_day(weather: WeatherSystem, map: MapData, world: WorldData,
 			break
 		if weather._rng.randf() < spawn_prob:
 			var f: WeatherFront
-			if weather._emergent_coupling:
+			if weather._state.emergent_coupling:
 				f = weather._spawn_emergent_front(map, world, season_idx, climate_anomaly)
 			else:
 				f = weather._spawn_random_front(world, season_idx, climate_anomaly)
@@ -150,7 +150,7 @@ static func tick_one_day(weather: WeatherSystem, map: MapData, world: WorldData,
 	# 随后每天线性衰减，_cyclone_wake_days 后清零。仅 CPU 端维护；渲染消费方
 	# 可按需扩展（例如上传 RG8 overlay 让 shader 与主流场相加）。
 	var cyclone_ms: float = 0.0
-	if weather._cyclone_wake_enabled:
+	if weather._state.cyclone_wake_enabled:
 		t_us0 = Time.get_ticks_usec()
 		# dots-monolith-split §1.1：cyclone_wake 已迁出至 DCWeatherFrontAdvect。
 		weather._advect.tick_cyclone_wake(map)
@@ -164,14 +164,14 @@ static func tick_one_day(weather: WeatherSystem, map: MapData, world: WorldData,
 	}
 	weather._last_breakdown.merge(weather._front_diagnostic_counts(weather._active_fronts), true)
 	weather._last_breakdown.merge(weather._mark_weather_commit_tick(), true)
-	weather._current_map_for_tick = null
+	weather._state.current_map_for_tick = null
 	return weather._active_fronts
 
 # --- 内部：按 season + 经纬度 spawn 一个新 front ---
 
 
 static func uses_weather_field(weather: WeatherSystem) -> bool:
-	return weather._weather_field_enabled
+	return weather._state.weather_field_enabled
 
 
 static func is_weather_field_solve_active(weather: WeatherSystem) -> bool:
@@ -227,7 +227,7 @@ static func build_field_knobs_for_worker(weather: WeatherSystem, map: MapData, w
 	var n_cells: int = map.cell_count()
 	if n_cells <= 0:
 		return {}
-	weather._current_map_for_tick = map
+	weather._state.current_map_for_tick = map
 	weather._field_solver.begin_slice(map, world, season_idx, climate_anomaly,
 		season_phase, true, true, defer_thermal_equator)
 	var knobs: Dictionary = {}
@@ -240,7 +240,7 @@ static func build_field_knobs_for_worker(weather: WeatherSystem, map: MapData, w
 		if defer_thermal_equator:
 			knobs["thermal_equator_capture_bounds"] = weather._world_bounds
 	weather._clear_weather_field_slice_state()
-	weather._current_map_for_tick = null
+	weather._state.current_map_for_tick = null
 	return knobs
 
 
@@ -250,7 +250,7 @@ static func build_field_knobs_for_worker(weather: WeatherSystem, map: MapData, w
 
 
 static func convergence_refresh_due_on_day(weather: WeatherSystem, day: int) -> bool:
-	return posmod(day - 1, maxi(1, weather._field_convergence_refresh_stride)) == 0
+	return posmod(day - 1, maxi(1, weather._state.field_convergence_refresh_stride)) == 0
 
 
 # ACTIVE climate authority：worker 侧 distribute stage 的 knobs 入口。
@@ -279,14 +279,14 @@ static func build_distribute_knobs_for_worker(weather: WeatherSystem, map: MapDa
 static func _sync_weather_distribute_cache_to_cells(weather: WeatherSystem, map: MapData, n_cells: int) -> void:
 	if map == null:
 		return
-	if weather._dist_acc_snow_cache.size() != n_cells or weather._dist_pre_cover_cache.size() != n_cells:
+	if weather._state.dist_acc_snow_cache.size() != n_cells or weather._state.dist_pre_cover_cache.size() != n_cells:
 		return
 	var cells: Array = map.iter_cells() if map.has_indices() else map.all_cells()
 	var limit: int = mini(n_cells, cells.size())
 	for i in range(limit):
 		var c: HexCell = cells[i]
-		c.accumulated_snow_days = weather._dist_acc_snow_cache[i]
-		c.pre_snow_cover = weather._dist_pre_cover_cache[i]
+		c.accumulated_snow_days = weather._state.dist_acc_snow_cache[i]
+		c.pre_snow_cover = weather._state.dist_pre_cover_cache[i]
 		c.current_state["cover"] = int(c.cover)
 
 # ─── Weather Hot-Path：summary fronts pass GDExt 接入（任务 6）────────────

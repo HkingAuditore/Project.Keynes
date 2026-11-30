@@ -101,12 +101,12 @@ func _sync_era_music(host, force_population_sync: bool = false) -> void:
 			and audio.has_method("update_active_suite_population_count"):
 		var now_ms := Time.get_ticks_msec()
 		if force_population_sync or era_changed \
-				or host._last_music_pop_sample_ms == 0 \
-				or now_ms - host._last_music_pop_sample_ms >= host.MUSIC_POP_SAMPLE_INTERVAL_MS:
+				or host._state.last_music_pop_sample_ms == 0 \
+				or now_ms - host._state.last_music_pop_sample_ms >= host.MUSIC_POP_SAMPLE_INTERVAL_MS:
 			var summary: Dictionary = host._economy_facade.country_economy_overview(
 				host._player_country_handle, "summary")
 			if bool(summary.get("ok", false)):
-				host._last_music_pop_sample_ms = now_ms
+				host._state.last_music_pop_sample_ms = now_ms
 				audio.update_active_suite_population_count(int(summary.get("population", 0)))
 
 
@@ -115,8 +115,8 @@ func _sync_camera_zoom_audio(host, reset_baseline: bool = false) -> void:
 		return
 	var zoom_val: float = float(host._camera.zoom.x) if "zoom" in host._camera else 1.0
 	if reset_baseline:
-		host._camera_zoom_baseline = zoom_val
-		host._camera_zoom_user_engaged = false
+		host._state.camera_zoom_baseline = zoom_val
+		host._state.camera_zoom_user_engaged = false
 		var audio: Node = host.get_node_or_null("/root/GameAudio")
 		if audio != null and audio.has_method("set_active_suite_camera_zoom"):
 			audio.set_active_suite_camera_zoom(0.5, true)
@@ -183,6 +183,6 @@ func _sync_event_audio(host) -> void:
 		var snapshot: Dictionary = host._country_facade.snapshot(host._player_country_handle)
 		var cells: PackedInt32Array = snapshot.get("territory_cells", PackedInt32Array())
 		if not cells.is_empty():
-			if host._territory_snapshot >= 0 and cells.size() > host._territory_snapshot:
+			if host._state.territory_snapshot >= 0 and cells.size() > host._state.territory_snapshot:
 				audio.play_event_cue(&"territory_expand")
-			host._territory_snapshot = cells.size()
+			host._state.territory_snapshot = cells.size()

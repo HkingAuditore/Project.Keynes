@@ -13,7 +13,7 @@ static func _setup_loading_vegetation_layer(host, layer: ShrubLayer) -> void:
 	layer.setup(host._map, host._world, host._world.world_bounds, host.hex_size, host.visual_quality)
 	print("[loading-renderer-step] %s %.1fms" % [layer.name,float(Time.get_ticks_usec()-layer_t0)/1000.0])
 	if host._camera_view_initialized and layer.has_method("set_camera_view"):
-		layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+		layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 
 ## 加载尾段（进度条 98% 之后）原先对每一层 `await setup_cooperative()`，单层 200–400ms
 ## （第一个草地层还要额外吃 shader 首次编译），14+ 层叠加就是那段看不见尽头的卡顿。
@@ -56,13 +56,13 @@ static func _rebuild_cooperative(host) -> void:
 	if host._detail_family_layer != null and is_instance_valid(host._detail_family_layer):
 		host._detail_family_layer.configure(host._detail_layers, host.detail_scatter_family_renderer_enabled)
 		if host._camera_view_initialized:
-			host._detail_family_layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+			host._detail_family_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host._forest_canopy_layer != null and is_instance_valid(host._forest_canopy_layer):
 		host._forest_canopy_layer.set_geometry_mode(host.forest_canopy_geometry_mode)
 		host._forest_canopy_layer.configure_world(host._map, host._world, host.hex_size, host._wrap_period_x())
 		host._sync_detail_and_activity_materials()
 		if host._camera_view_initialized:
-			host._forest_canopy_layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+			host._forest_canopy_layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 	if host.detail_scatter_family_renderer_enabled and host._camera_view_initialized:
 		host._queue_missing_prefetch_detail_chunks()
 	if deferred_layers > 0:
@@ -136,7 +136,7 @@ static func _setup_loading_vegetation_layer_deferred(host, layer: ShrubLayer) ->
 	print("[loading-renderer-step] %s %.1fms (deferred)" % [
 		layer.name, float(Time.get_ticks_usec() - layer_t0) / 1000.0])
 	if host._camera_view_initialized and layer.has_method("set_camera_view"):
-		layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+		layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 
 
 ## 非分块（chunked=off）配置下的老路径：一次性协同构建整层。只有关掉分块
@@ -153,7 +153,7 @@ static func _setup_loading_vegetation_layer_cooperative(host, layer: ShrubLayer)
 	await layer.setup_cooperative(host._map, host._world, host._world.world_bounds, host.hex_size, host.visual_quality)
 	print("[loading-renderer-step] %s %.1fms" % [layer.name,float(Time.get_ticks_usec()-layer_t0)/1000.0])
 	if host._camera_view_initialized and layer.has_method("set_camera_view"):
-		layer.set_camera_view(host._camera_world_rect, host._camera_world_center, host._camera_zoom)
+		layer.set_camera_view(host._camera_world_rect, host._runtime_state.camera_world_center, host._camera_zoom)
 
 
 ## 把整张地图的 chunk 登记为"待分帧补齐"。这里只登记、不入队：真正入队由
@@ -165,9 +165,9 @@ static func _setup_loading_vegetation_layer_cooperative(host, layer: ShrubLayer)
 
 static func _defer_vegetation_layers_after_bind(host) -> void:
 
-	if host._web_veg_defer_started:
+	if host._detail_scatter_state.web_veg_defer_started:
 		return
-	host._web_veg_defer_started = true
+	host._detail_scatter_state.web_veg_defer_started = true
 	var tree = host.get_tree()
 	if tree == null:
 		return
@@ -211,7 +211,7 @@ static func _seed_deferred_detail_chunks_for_deferred_fill(host) -> void:
 	if OS.has_feature("web"):
 		var base: Rect2 = host._world.world_bounds if host._world != null else Rect2()
 		var patch = base.size * 0.12
-		var center = host._camera_world_center if host._camera_view_initialized else base.position + base.size * 0.5
+		var center = host._runtime_state.camera_world_center if host._camera_view_initialized else base.position + base.size * 0.5
 		seed_rect = Rect2(center - patch * 0.5, patch)
 	var plan: Array = probe.detail_chunk_plan_for_view(seed_rect)
 	if plan.is_empty():
@@ -224,7 +224,7 @@ static func _seed_deferred_detail_chunks_for_deferred_fill(host) -> void:
 		if chunk_id < 0:
 			continue
 		host._detail_deferred_chunks[chunk_id] = family_mask
-		host._detail_deferred_profile_masks[chunk_id] = profile_mask
+		host._detail_scatter_state.detail_deferred_profile_masks[chunk_id] = profile_mask
 		seeded += 1
 	print("[detail_scatter/DEFER_SEED] chunks=%d layers=%d" % [seeded, host._detail_layers.size()])
 

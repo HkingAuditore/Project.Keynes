@@ -167,6 +167,19 @@
     //   而全量 refresh_slots_from_map() 覆盖 native-only 槽。
     //   SAME_SOURCE: map_baker.gd::bake_cell_luts / _bake_cell_luts_gd。
     godot::Dictionary encode_cell_luts(godot::Dictionary opts);
+    // Pure byte-packing helpers for daily visual publication (cell_table, wind_lut,
+    // weather_table offset reorder, and PTT-GI albedo downsample). Stateless and
+    // deterministic; never reads or writes simulation slots.
+    godot::Dictionary pack_cell_table_layers(const godot::Dictionary &opts) const;
+    godot::PackedByteArray pack_wind_lut_bytes(const godot::PackedFloat32Array &wind_x,
+                                               const godot::PackedFloat32Array &wind_y,
+                                               const godot::PackedFloat32Array &wind_speed,
+                                               int lut_w, int lut_h) const;
+    godot::PackedByteArray reorder_rgba8_to_offset(const godot::PackedByteArray &src,
+                                                   const godot::PackedInt32Array &o2i,
+                                                   int map_w, int map_h,
+                                                   int fill_byte) const;
+    godot::PackedByteArray pack_ptt_albedo_from_bounce(const godot::Dictionary &opts) const;
     // ─── Detail scatter（vegetation-visual-pcg 阶段 A）────────────────────
     //   encode_detail_scatter：植被/点缀散布的 per-instance 热循环 + MultiMesh
     //   buffer 组装下沉 C++。纯 buffer-encoder：只读 knobs 内的 flat PackedArray，

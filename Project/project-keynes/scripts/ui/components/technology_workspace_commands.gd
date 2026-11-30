@@ -37,10 +37,10 @@ static func _on_tree_activated(owner: TechnologyWorkspace, index: int) -> void:
 # Dragging the allocation re-projects every ETA so the trade-off is visible
 # before anything is committed.
 static func _on_weights_previewed(owner: TechnologyWorkspace, weights_bp: PackedInt32Array) -> void:
-	if owner._schedule_inputs.is_empty():
+	if owner._state.schedule_inputs.is_empty():
 		return
-	owner._patch_schedule(owner._schedule_inputs.states, owner._schedule_inputs.progress, weights_bp,
-		owner._schedule_inputs.offsets, owner._schedule_inputs.technologies)
+	owner._patch_schedule(owner._state.schedule_inputs.states, owner._state.schedule_inputs.progress, weights_bp,
+		owner._state.schedule_inputs.offsets, owner._state.schedule_inputs.technologies)
 	owner._refresh_detail(false)
 
 
@@ -132,15 +132,15 @@ static func _enqueue(owner: TechnologyWorkspace, index: int) -> void:
 			request_id = int(request_ids[0])
 		elif request_ids is Array and not request_ids.is_empty():
 			request_id = int(request_ids[0])
-		owner._optimistic_country_handle = int(owner._research.get("country_handle", 0))
-		if owner._optimistic_country_handle == 0 \
+		owner._state.optimistic_country_handle = int(owner._research.get("country_handle", 0))
+		if owner._state.optimistic_country_handle == 0 \
 				and owner._player_controller.has_method("get_player_country_handle"):
-			owner._optimistic_country_handle = int(
+			owner._state.optimistic_country_handle = int(
 				owner._player_controller.get_player_country_handle())
-		owner._optimistic_baseline_stock = int(owner._research.get(
+		owner._state.optimistic_baseline_stock = int(owner._research.get(
 			"technology_points_stock", -1))
-		owner._optimistic_baseline_consumed = int(owner._research.get("consumed_total", -1))
-		owner._optimistic_reconcile_fail_logged = false
+		owner._state.optimistic_baseline_consumed = int(owner._research.get("consumed_total", -1))
+		owner._state.optimistic_reconcile_fail_logged = false
 		owner._optimistic_queue[index] = {
 			"domain": domain,
 			"request_id": request_id,
@@ -152,7 +152,7 @@ static func _enqueue(owner: TechnologyWorkspace, index: int) -> void:
 		owner.policy_submitted.emit()
 		print("[tech-ui] enqueue accepted id=%s domain=%d request=%d handle=%d stock=%d" % [
 			String(definition.get("id", "")), domain, request_id,
-			owner._optimistic_country_handle, owner._optimistic_baseline_stock])
+			owner._state.optimistic_country_handle, owner._state.optimistic_baseline_stock])
 		# Immediate reconcile: at 50x the worker may finish the node before the
 		# next panel refresh, and optimistic rows must not outlive that.
 		owner._reconcile_optimistic_from_live_snapshot()

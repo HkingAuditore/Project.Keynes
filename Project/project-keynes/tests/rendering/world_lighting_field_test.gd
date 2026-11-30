@@ -56,6 +56,7 @@ func _run() -> void:
 	_test_tiled_variant_and_fallback()
 	if DisplayServer.get_name() != "headless":
 		await _test_remote_lighting_on_gpu()
+		await _test_night_moonlight_on_gpu()
 		await _test_shadow_light_direction_on_gpu()
 		await _test_web_lighting_publication_on_gpu()
 		if not DCFeatureFlags.is_limited_render_platform() and not OS.has_feature("web") \
@@ -432,6 +433,38 @@ func _test_remote_lighting_on_gpu() -> void:
 	_check(field.is_lighting_ready() and baked_sky.r > dark.r + 0.02
 		and open_sky.r > baked_sky.r + 0.02,
 		"baked sky data drives shared AO without a packed horizon texture")
+	renderer.free()
+	field.queue_free()
+
+
+func _test_night_moonlight_on_gpu() -> void:
+	var renderer := HexRenderer.new()
+	var field := WorldLightingFieldScript.new()
+	root.add_child(field)
+	renderer._world_lighting_field = field
+	var world := WorldData.new()
+	world.hm_size = Vector2i(16, 8)
+	world.derived_size = world.hm_size
+	world.world_bounds = Rect2(0, 0, 160, 80)
+	world.terrain_horizon_tex = _make_solid_tex(world.hm_size, Color(0, 0, 0, 0))
+	field.configure(world, world.world_bounds, world.world_bounds.size.x, 2, "")
+	field.set_daylight_params(0.0, 0.0, 0.0, true, Vector3(0, 0, 1), false,
+		Vector2(0.5, 0.5), 1.0, 0.1745, 1.2217, true)
+	renderer.set("macro_sky_gain", 0.0)
+	renderer.set("macro_sun_gain", 0.0)
+	renderer.set("macro_moon_gain", 0.5)
+	field._process(1.0)
+	await RenderingServer.frame_post_draw
+	var img := field.get_lighting_texture().get_image()
+	var midnight_px := img.get_pixel(8, 4)
+	var noon_px := img.get_pixel(0, 4)
+	_check(midnight_px.b > midnight_px.g and midnight_px.g > midnight_px.r and midnight_px.b > 0.05
+		and noon_px.b < 0.005,
+		"night side receives upward moonlight without inversion (midnight=%s, noon=%s)"
+		% [midnight_px, noon_px])
+	renderer.set("macro_sky_gain", 1.05)
+	renderer.set("macro_sun_gain", 0.85)
+	renderer.set("macro_moon_gain", 0.5)
 	renderer.free()
 	field.queue_free()
 

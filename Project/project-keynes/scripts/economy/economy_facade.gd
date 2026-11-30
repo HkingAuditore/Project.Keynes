@@ -1,5 +1,8 @@
 class_name EconomyFacade
 extends RefCounted
+@warning_ignore_start("unused_private_class_variable")
+const EconomyFacadeState = preload("res://scripts/economy/economy_facade_state.gd")
+var _state := EconomyFacadeState.new()
 const EconomyCommandResultText = preload("res://scripts/economy/economy_command_result_text.gd")
 
 signal economy_event_batch_available(meta: Dictionary)
@@ -45,11 +48,6 @@ var _family_trait_effect_keys: Dictionary = {}
 var _family_effect_displays: Dictionary = {}
 var _family_modifier_displays: Dictionary = {}
 var _family_trigger_displays: Dictionary = {}
-var _family_trait_sequence: int = 0
-var _family_founding_sequence: int = 0
-var _construction_receipt_cursor: int = 0
-var _colonization_receipt_cursors: Dictionary = {}
-var _canal_receipt_cursors: Dictionary = {}
 
 
 ## Cold visual metadata boundary. It exposes only catalog-authored category

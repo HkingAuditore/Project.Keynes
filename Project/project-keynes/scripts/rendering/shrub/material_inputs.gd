@@ -17,8 +17,8 @@ static func set_world_time(host, v: float) -> void:
 		# 这里只是一次引用比较，稳态零开销。
 		if host._world != null:
 			var tex: Texture2D = host._world.enum_lut_tex
-			if tex != null and host._enum_lut_bound != tex:
-				host._enum_lut_bound = tex
+			if tex != null and host._state.enum_lut_bound != tex:
+				host._state.enum_lut_bound = tex
 				host._material.set_shader_parameter("enum_lut", tex)
 
 
@@ -247,9 +247,9 @@ static func set_world_ext(host, ext) -> void:
 static func set_chunked_multimesh_enabled(host, enabled: bool, chunk_size_cells: int = 8) -> void:
 
 	var next_size = maxi(2, chunk_size_cells)
-	if host._chunked_multimesh_enabled == enabled and host._chunk_size_cells == next_size:
+	if host._state.chunked_multimesh_enabled == enabled and host._chunk_size_cells == next_size:
 		return
-	host._chunked_multimesh_enabled = enabled
+	host._state.chunked_multimesh_enabled = enabled
 	host._chunk_size_cells = next_size
 	host._invalidate_chunk_spatial_cache()
 	host._active_instance_count_valid = false
@@ -338,9 +338,9 @@ static func _push_cloud_shadow_uniforms_to(host, material: ShaderMaterial) -> vo
 
 static func _rebuild_or_defer(host) -> void:
 
-	if host._defer_initial_rebuild and host._chunked_multimesh_enabled:
+	if host._state.defer_initial_rebuild and host._state.chunked_multimesh_enabled:
 		host.clear()
-		host._last_rebuild_reason = "cache_invalidated_until_prefetch"
+		host._state.last_rebuild_reason = "cache_invalidated_until_prefetch"
 	else:
 		host._rebuild_instances()
 
@@ -377,14 +377,14 @@ static func _ensure_resources(host) -> void:
 		host._shadow_material.set_shader_parameter("eternal_min_elevation_rad", host._eternal_min_elevation_rad)
 		host._shadow_material.set_shader_parameter("eternal_max_hour_angle_rad", host._eternal_max_hour_angle_rad)
 		host._shadow_material.set_shader_parameter("day_night_enabled", true)
-	if host._shadow_blob_mesh == null:
-		host._shadow_blob_mesh = host.Chunk_nodes._build_shadow_blob_mesh(host)
+	if host._state.shadow_blob_mesh == null:
+		host._state.shadow_blob_mesh = host.Chunk_nodes._build_shadow_blob_mesh(host)
 	if host._shadow_multimesh == null:
 		host._shadow_multimesh = MultiMesh.new()
 		host._shadow_multimesh.transform_format = MultiMesh.TRANSFORM_2D
 		host._shadow_multimesh.use_colors = true
 		host._shadow_multimesh.use_custom_data = true
-		host._shadow_multimesh.mesh = host._shadow_blob_mesh
+		host._shadow_multimesh.mesh = host._state.shadow_blob_mesh
 		host._shadow_multimesh.instance_count = 0
 		host._shadow_multimesh.visible_instance_count = 0
 	if host._shadow_mmi == null:
@@ -539,7 +539,7 @@ static func _apply_profile_uniforms(host) -> void:
 		var shadow_strength = host._profile_float(&"shadow_strength", 0.32)
 		if DCFeatureFlags.is_limited_render_platform() and host.ShrubScatter._active_quality_tier(host) >= 2:
 			shadow_strength *= 0.5
-		host._shadow_strength_base = shadow_strength
+		host._state.shadow_strength_base = shadow_strength
 		host.Chunk_nodes._push_shadow_strength(host)
 		host._shadow_material.set_shader_parameter("lod_alpha", host._lod_alpha)
 		host._shadow_material.set_shader_parameter(
@@ -631,7 +631,7 @@ static func _sync_world_material_inputs(host, _use_cell_indirection: bool) -> vo
 static func set_enum_lut_texture(host, tex: Texture2D) -> void:
 	if tex == null or host._material == null:
 		return
-	host._enum_lut_bound = tex
+	host._state.enum_lut_bound = tex
 	host._material.set_shader_parameter("enum_lut", tex)
 
 

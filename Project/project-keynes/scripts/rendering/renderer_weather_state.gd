@@ -45,13 +45,13 @@ static func set_perf_sampler_enabled(host, v: bool) -> void:
 
 	host.perf_sampler_enabled = v
 	if host.perf_sampler_enabled:
-		if host._perf_sampler == null:
-			host._perf_sampler = host.PerfSampler.new()
-			host._perf_sampler.set_label("HexRenderer")
+		if host._runtime_state.perf_sampler == null:
+			host._runtime_state.perf_sampler = host.PerfSampler.new()
+			host._runtime_state.perf_sampler.set_label("HexRenderer")
 		else:
-			host._perf_sampler.reset()
+			host._runtime_state.perf_sampler.reset()
 	else:
-		host._perf_sampler = null
+		host._runtime_state.perf_sampler = null
 
 # ─── Pass 2（任务 2）：apply_tod + 新增开关 setter ──────────────────────────
 # 地表 shader 与 WeatherLayer 的 overlay shader。首帧必须显式调用以避免
@@ -80,7 +80,7 @@ static func apply_tod(host, profile: TODProfile) -> void:
 	host._tod_night_factor = profile.night_factor
 	host._tod_exposure = profile.exposure
 	host._tod_sun_dir = profile.sun_dir.normalized()
-	host._tod_valid = true
+	host._runtime_state.tod_valid = true
 	if host._cloud_shadow_field != null:
 		host._cloud_shadow_field.set_night_factor(host._tod_night_factor if host.day_night_enabled else 0.0)
 	host._push_water_lighting_uniforms()
@@ -107,8 +107,8 @@ static func set_day_night_enabled(host, v: bool) -> void:
 
 	host.day_night_enabled = v
 	host._push_world_uniform("sky_global_day_weight", host._global_sky_day_weight())
-	if host._sky_background != null:
-		host._sky_background.set_global_time(host._day_phase, host.day_night_enabled)
+	if host._runtime_state.sky_background != null:
+		host._runtime_state.sky_background.set_global_time(host._day_phase, host.day_night_enabled)
 	host._push_water_lighting_uniforms()
 	if host._shader_mat != null:
 		host._push_world_uniform("day_night_enabled", host.day_night_enabled)
@@ -166,12 +166,12 @@ static func set_weather_fronts(host, fronts: Array) -> void:
 		fronts = fronts.slice(0, 4)
 	var n_now: int = fronts.size()
 	var should_log: bool = false
-	if host._set_weather_fronts_log_count < host._set_weather_fronts_log_budget:
+	if host._runtime_state.set_weather_fronts_log_count < host._set_weather_fronts_log_budget:
 		should_log = true
 	elif n_now != host._set_weather_fronts_last_n:
 		should_log = true
 	if should_log:
-		host._set_weather_fronts_log_count += 1
+		host._runtime_state.set_weather_fronts_log_count += 1
 		host._set_weather_fronts_last_n = n_now
 		print("[hex-renderer] set_weather_fronts(n=%d) layer=%s" % [
 			n_now,
@@ -218,8 +218,8 @@ static func _push_weather_fronts_to_shader(host, fronts: Array) -> void:
 static func _update_detail_wind_field(host, fronts: Array, n: int) -> void:
 
 	if n <= 0:
-		host._detail_wind_dir = Vector2(1.0, 0.18)
-		host._detail_wind_boost = 0.0
+		host._runtime_state.detail_wind_dir = Vector2(1.0, 0.18)
+		host._runtime_state.detail_wind_boost = 0.0
 		return
 	var dir = Vector2.ZERO
 	var boost = 0.0
@@ -236,8 +236,8 @@ static func _update_detail_wind_field(host, fronts: Array, n: int) -> void:
 			ax = -ax
 		dir += ax.normalized() * intensity
 		boost = maxf(boost, maxf(intensity, _front_precip_amount(host, f)) * intensity)
-	host._detail_wind_dir = dir.normalized() if dir.length() > 0.0001 else Vector2(1.0, 0.18)
-	host._detail_wind_boost = clampf(boost, 0.0, 1.0)
+	host._runtime_state.detail_wind_dir = dir.normalized() if dir.length() > 0.0001 else Vector2(1.0, 0.18)
+	host._runtime_state.detail_wind_boost = clampf(boost, 0.0, 1.0)
 
 
 

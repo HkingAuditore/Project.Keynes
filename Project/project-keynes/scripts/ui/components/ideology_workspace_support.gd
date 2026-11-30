@@ -85,30 +85,30 @@ static func _support_breakdown(host, live: Dictionary, location: int) -> Array[D
 
 
 static func _refresh_live_explain(host, known: PackedInt32Array) -> void:
-	host._live_explain = host._facade.explain_ideologies(host._country_handle, known) \
+	host._state.live_explain = host._facade.explain_ideologies(host._country_handle, known) \
 		if host._facade != null and host._facade.has_method("explain_ideologies") else {}
-	host._live_by_id.clear()
-	if not bool(host._live_explain.get("ok", false)):
+	host._state.live_by_id.clear()
+	if not bool(host._state.live_explain.get("ok", false)):
 		return
-	var ids: PackedInt32Array = host._live_explain.get("ideology_ids", PackedInt32Array())
-	var support: PackedInt32Array = host._live_explain.get("support_q16", PackedInt32Array())
-	var thresholds: PackedInt32Array = host._live_explain.get("support_thresholds_q16", PackedInt32Array())
-	var blockers: PackedInt32Array = host._live_explain.get("support_blocking_classes", PackedInt32Array())
-	var available: PackedByteArray = host._live_explain.get("support_available", PackedByteArray())
-	var allowed: PackedByteArray = host._live_explain.get("support_allowed", PackedByteArray())
-	var equip_allowed: PackedByteArray = host._live_explain.get("equip_allowed", PackedByteArray())
-	var unequip_allowed: PackedByteArray = host._live_explain.get("unequip_allowed", PackedByteArray())
-	var promote_allowed: PackedByteArray = host._live_explain.get("promote_allowed", PackedByteArray())
-	var stance_offsets: PackedInt32Array = host._live_explain.get("stance_offsets", PackedInt32Array())
-	var stance_classes: PackedInt32Array = host._live_explain.get("stance_class_indices", PackedInt32Array())
-	var influence: PackedInt64Array = host._live_explain.get("class_influence", PackedInt64Array())
-	var adopt_stances: PackedInt32Array = host._live_explain.get("adopt_stances_q16", PackedInt32Array())
-	var repeal_stances: PackedInt32Array = host._live_explain.get("repeal_stances_q16", PackedInt32Array())
-	var promote_stances: PackedInt32Array = host._live_explain.get("promote_stances_q16", PackedInt32Array())
-	var adopt_contributions: PackedInt64Array = host._live_explain.get("adopt_contributions", PackedInt64Array())
-	var repeal_contributions: PackedInt64Array = host._live_explain.get("repeal_contributions", PackedInt64Array())
-	var promote_contributions: PackedInt64Array = host._live_explain.get("promote_contributions", PackedInt64Array())
-	var total_influence := int(host._live_explain.get("total_influence", 0))
+	var ids: PackedInt32Array = host._state.live_explain.get("ideology_ids", PackedInt32Array())
+	var support: PackedInt32Array = host._state.live_explain.get("support_q16", PackedInt32Array())
+	var thresholds: PackedInt32Array = host._state.live_explain.get("support_thresholds_q16", PackedInt32Array())
+	var blockers: PackedInt32Array = host._state.live_explain.get("support_blocking_classes", PackedInt32Array())
+	var available: PackedByteArray = host._state.live_explain.get("support_available", PackedByteArray())
+	var allowed: PackedByteArray = host._state.live_explain.get("support_allowed", PackedByteArray())
+	var equip_allowed: PackedByteArray = host._state.live_explain.get("equip_allowed", PackedByteArray())
+	var unequip_allowed: PackedByteArray = host._state.live_explain.get("unequip_allowed", PackedByteArray())
+	var promote_allowed: PackedByteArray = host._state.live_explain.get("promote_allowed", PackedByteArray())
+	var stance_offsets: PackedInt32Array = host._state.live_explain.get("stance_offsets", PackedInt32Array())
+	var stance_classes: PackedInt32Array = host._state.live_explain.get("stance_class_indices", PackedInt32Array())
+	var influence: PackedInt64Array = host._state.live_explain.get("class_influence", PackedInt64Array())
+	var adopt_stances: PackedInt32Array = host._state.live_explain.get("adopt_stances_q16", PackedInt32Array())
+	var repeal_stances: PackedInt32Array = host._state.live_explain.get("repeal_stances_q16", PackedInt32Array())
+	var promote_stances: PackedInt32Array = host._state.live_explain.get("promote_stances_q16", PackedInt32Array())
+	var adopt_contributions: PackedInt64Array = host._state.live_explain.get("adopt_contributions", PackedInt64Array())
+	var repeal_contributions: PackedInt64Array = host._state.live_explain.get("repeal_contributions", PackedInt64Array())
+	var promote_contributions: PackedInt64Array = host._state.live_explain.get("promote_contributions", PackedInt64Array())
+	var total_influence := int(host._state.live_explain.get("total_influence", 0))
 	for index in ids.size():
 		var support_rows: Array[Dictionary] = []
 		for direction in 3:
@@ -145,7 +145,7 @@ static func _refresh_live_explain(host, known: PackedInt32Array) -> void:
 				"stances": row_stances,
 				"contributions": row_contribs,
 			})
-		host._live_by_id[int(ids[index])] = {
+		host._state.live_by_id[int(ids[index])] = {
 			"support": support_rows,
 			"classes": class_rows,
 			"total_influence": total_influence,

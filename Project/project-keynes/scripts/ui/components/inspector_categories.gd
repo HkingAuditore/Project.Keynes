@@ -8,8 +8,8 @@ const InspectorListWing = preload("res://scripts/ui/components/inspector_list_wi
 static func _build_category_content(panel, data: Dictionary) -> void:
 	panel._tax_context = data.get("tax_context", {})
 	var split := InspectorListWing.split_category(panel._current_tab, data)
-	panel._has_list_wing = bool(split.get("has_left", false))
-	var use_wing: bool = panel._has_list_wing and panel._list_wing_enabled \
+	panel._state.has_list_wing = bool(split.get("has_left", false))
+	var use_wing: bool = panel._state.has_list_wing and panel._state.list_wing_enabled \
 		and panel._list_content != null
 	var right_source: Dictionary = split.get("right", data) if use_wing else data
 	var root_data := right_source.duplicate(false)
@@ -108,7 +108,7 @@ static func _set_list_caption(panel, caption: InspectorNoteList, text: String) -
 static func _apply_category_patch(panel, data: Dictionary) -> void:
 	if data.has("tax_context"):
 		panel._tax_context = data.get("tax_context", {})
-		panel._tax_page_cell = int(panel._tax_context.get("cell", panel._tax_page_cell))
+		panel._state.tax_page_cell = int(panel._tax_context.get("cell", panel._state.tax_page_cell))
 		panel._update_reset_tax_button()
 		panel._apply_page_tax_patch(panel._tax_context)
 		panel._resolve_tax_pending(panel._tax_context, data)

@@ -11,8 +11,8 @@ static func setup_cooperative(host, map: MapData, world: WorldData, bounds: Rect
 	host._invalidate_chunk_spatial_cache()
 	host._active_instance_count_valid = false
 	host._visual_quality = clampi(visual_quality, 0, 2)
-	host._native_offset_is_water_cache = PackedByteArray()
-	host._native_offset_cache_dims = Vector2i.ZERO
+	host._state.native_offset_is_water_cache = PackedByteArray()
+	host._state.native_offset_cache_dims = Vector2i.ZERO
 	host._native_delta_common_knobs = {}
 	# _ready/_ensure_resources 在 world/tiles 就绪前会编出 legacy 变体；setup 才是
 	# 第一次拿到 visual_tiles 的入口，必须按实际 tiled 状态重建 shader，不能只 sync。
@@ -22,9 +22,9 @@ static func setup_cooperative(host, map: MapData, world: WorldData, bounds: Rect
 	# 首次绘制编译成本（与 setup() 同一个上报口，按变体去重）。
 	host.Diagnostics._report_veg_shader_cost(host)
 	probe_start = Time.get_ticks_usec()
-	if host._defer_initial_rebuild and host._chunked_multimesh_enabled:
+	if host._state.defer_initial_rebuild and host._state.chunked_multimesh_enabled:
 		host.clear()
-		host._last_rebuild_reason = "deferred_until_prefetch"
+		host._state.last_rebuild_reason = "deferred_until_prefetch"
 		print("[shrub-load] clear %.1fms" % [float(Time.get_ticks_usec()-probe_start)/1000.0])
 	else:
 		await _rebuild_instances_cooperative(host, )
@@ -36,15 +36,15 @@ static func _rebuild_instances_cooperative(host) -> void:
 	host._ensure_resources()
 	var t0_us = Time.get_ticks_usec()
 	var slice_start = Time.get_ticks_usec()
-	host._last_candidate_count = 0
-	host._last_wrap_edge_copy_count = 0
-	host._last_rebuild_reason = ""
-	host._last_incremental_cells = 0
-	host._last_incremental_missing_slots = 0
-	host._last_incremental_dropped_instances = 0
-	host._last_dirty_chunks = 0
-	host._last_native_sampled_cells = 0
-	host._last_native_active_cells = 0
+	host._state.last_candidate_count = 0
+	host._state.last_wrap_edge_copy_count = 0
+	host._state.last_rebuild_reason = ""
+	host._state.last_incremental_cells = 0
+	host._state.last_incremental_missing_slots = 0
+	host._state.last_incremental_dropped_instances = 0
+	host._state.last_dirty_chunks = 0
+	host._state.last_native_sampled_cells = 0
+	host._state.last_native_active_cells = 0
 	host.clear()
 	var cfg = host._profile()
 	if not cfg.enabled or host._map == null or host._map.cell_count() <= 0:
@@ -56,7 +56,7 @@ static func _rebuild_instances_cooperative(host) -> void:
 		cells = host._map.all_cells()
 	if cells.is_empty():
 		host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		host._last_rebuild_reason = "no_cells"
+		host._state.last_rebuild_reason = "no_cells"
 		return
 
 	var cell_attempts = PackedInt32Array()
@@ -92,7 +92,7 @@ static func _rebuild_instances_cooperative(host) -> void:
 
 	if total_attempts <= 0:
 		host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		host._last_rebuild_reason = "no_attempts"
+		host._state.last_rebuild_reason = "no_attempts"
 		return
 
 	# C++ 优先：把"每实例候选生成 + 噪声门 + 接受 + cap + MultiMesh buffer 组装"
@@ -129,7 +129,7 @@ static func _rebuild_instances_cooperative(host) -> void:
 	host.Chunk_refresh._rebuild_cell_instance_lookup(host)
 	if host._instance_count <= 0:
 		host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-		host._last_rebuild_reason = "no_instances"
+		host._state.last_rebuild_reason = "no_instances"
 		return
 
 	host._multimesh = MultiMesh.new()
@@ -138,27 +138,27 @@ static func _rebuild_instances_cooperative(host) -> void:
 	host._multimesh.use_custom_data = true
 	host._multimesh.mesh = host.ShrubScatter._cached_detail_mesh(host)
 	host._multimesh.instance_count = host._instance_count
-	host._multimesh.visible_instance_count = host.Chunk_budget._lod_visible_count(host, host._instance_count, host._far_instance_count)
+	host._multimesh.visible_instance_count = host.Chunk_budget._lod_visible_count(host, host._instance_count, host._state.far_instance_count)
 	host._mmi.multimesh = host._multimesh
 
 	for i in range(host._instance_count):
 		var xf = host.ShrubScatter._instance_transform(host, i)
 		host._multimesh.set_instance_transform_2d(i, xf)
 		var idx = host._instance_cell_indices[i]
-		var state = host.ShrubScatter._sample_cell_state(host, idx, host._instance_cells[i])
-		host._multimesh.set_instance_color(i, host.ShrubScatter._base_color_for_state(host, state, host._instance_variants[i]))
+		var state = host.ShrubScatter._sample_cell_state(host, idx, host._state.instance_cells[i])
+		host._multimesh.set_instance_color(i, host.ShrubScatter._base_color_for_state(host, state, host._state.instance_variants[i]))
 		var uv = host.Diagnostics._world_uv(host, host._instance_positions[i])
 		host._multimesh.set_instance_custom_data(i, Color(
 			uv.x,
 			uv.y,
-			host._instance_seeds[i],
-			host._instance_forms[i]
+			host._state.instance_seeds[i],
+			host._state.instance_forms[i]
 		))
 	host.visible = cfg.enabled and not host._camera_lod_hidden and host._instance_count > 0
 	host._sync_single_wrap_nodes()
 	host.Chunk_nodes._sync_shadow_layer(host, true)
 	host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	host._last_candidate_count = host._instance_scores.size()
+	host._state.last_candidate_count = host._state.instance_scores.size()
 
 
 static func _rebuild_via_native_cooperative(host, 
@@ -302,28 +302,28 @@ static func _rebuild_via_native_cooperative(host,
 	if not (res is Dictionary):
 		return false
 	if bool(res.get("fallback", true)):
-		host._last_rebuild_reason = str(res.get("reason", "native_fallback"))
+		host._state.last_rebuild_reason = str(res.get("reason", "native_fallback"))
 		return false
-	host._last_candidate_count = int(res.get("candidate_count", 0))
-	host._last_wrap_edge_copy_count = int(res.get("wrap_edge_copy_count", 0))
+	host._state.last_candidate_count = int(res.get("candidate_count", 0))
+	host._state.last_wrap_edge_copy_count = int(res.get("wrap_edge_copy_count", 0))
 	var buffer: PackedFloat32Array = res.get("buffer", PackedFloat32Array())
 	var inst: int = int(res.get("instance_count", 0))
 	var cell_indices: PackedInt32Array = res.get("cell_indices", PackedInt32Array())
 	# 每实例 stride = transform2d(8) + color(4) + custom(4) = 16 float。
 	if inst <= 0 or buffer.size() < inst * 16:
 		host.clear()
-		host._last_rebuild_reason = "native_empty"
+		host._state.last_rebuild_reason = "native_empty"
 		return true
 	if cell_indices.size() < inst:
-		host._last_rebuild_reason = "native_missing_cell_indices"
+		host._state.last_rebuild_reason = "native_missing_cell_indices"
 		return false
 	var lod_payload = host.Chunk_refresh._lod_reorder_native_payload(host, buffer, cell_indices, inst)
 	buffer = lod_payload.get("buffer", PackedFloat32Array())
 	cell_indices = lod_payload.get("cell_indices", PackedInt32Array())
 	inst = int(lod_payload.get("instance_count", 0))
-	host._far_instance_count = int(lod_payload.get("far_count", inst))
+	host._state.far_instance_count = int(lod_payload.get("far_count", inst))
 
-	if host._chunked_multimesh_enabled:
+	if host._state.chunked_multimesh_enabled:
 		host._instance_count = inst
 		host._instance_cell_indices = cell_indices
 		host.visible = cfg.enabled and not host._camera_lod_hidden and inst > 0  # 先定 host.visible，使 _apply_chunk_payload 内的 shadow 镜像取到正确可见性
@@ -341,7 +341,7 @@ static func _rebuild_via_native_cooperative(host,
 	host._multimesh.mesh = host.ShrubScatter._cached_detail_mesh(host)
 	host._multimesh.instance_count = inst
 	host._multimesh.buffer = buffer
-	host._multimesh.visible_instance_count = host.Chunk_budget._lod_visible_count(host, inst, host._far_instance_count)
+	host._multimesh.visible_instance_count = host.Chunk_budget._lod_visible_count(host, inst, host._state.far_instance_count)
 	host._mmi.multimesh = host._multimesh
 	host.visible = cfg.enabled and not host._camera_lod_hidden and inst > 0
 	host._sync_single_wrap_nodes()

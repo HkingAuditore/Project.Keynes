@@ -7,7 +7,7 @@ static func bind(panel) -> Button:
 	panel._kicker_label = panel.get_node_or_null("%KickerLabel") as Label
 	panel._title_label = panel.get_node_or_null("%TitleLabel") as Label
 	panel._subtitle_label = panel.get_node_or_null("%SubtitleLabel") as Label
-	panel._titles_box = panel.get_node_or_null("%Titles") as Control
+	panel._state.titles_box = panel.get_node_or_null("%Titles") as Control
 	panel._summary_band = panel.get_node_or_null("%Summary") as Control
 	var kpi_row: Node = panel.get_node_or_null("%KpiRow")
 	panel._kpi_cards.clear()
@@ -19,7 +19,7 @@ static func bind(panel) -> Button:
 	panel._chapter_nav = panel.get_node_or_null("%ChapterNav") as DossierChapterNav
 	panel._scroll = panel.get_node_or_null("%Scroll") as ScrollContainer
 	panel._content_box = panel.get_node_or_null("%ContentBox") as VBoxContainer
-	panel._list_shell = panel.get_node_or_null("%ListShell") as PanelContainer
+	panel._state.list_shell = panel.get_node_or_null("%ListShell") as PanelContainer
 	panel._list_scroll = panel.get_node_or_null("%ListScroll") as ScrollContainer
 	panel._list_content = panel.get_node_or_null("%ListContent") as VBoxContainer
 	panel._inspector_root = panel.get_node_or_null("%InspectorRoot") as VBoxContainer

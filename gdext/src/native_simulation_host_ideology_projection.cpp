@@ -20,6 +20,7 @@ std::shared_ptr<const RuntimeIdeologyReadView> NativeSimulationHost::latest_ideo
 std::shared_ptr<const RuntimeIdeologyReadView> NativeSimulationHost::capture_ideology_read_view() const {
     if (_trigger_delivery.ideology == nullptr || _effect_adapter_country == nullptr) return {};
     NativeIdeologyRuntime &runtime = *_trigger_delivery.ideology;
+    const auto previous = latest_ideology_read_view();
     auto view = std::make_shared<RuntimeIdeologyReadView>();
     view->report = runtime.report();
     view->report["worker_import_pending"] = runtime.worker_import_pending();
@@ -31,14 +32,18 @@ std::shared_ptr<const RuntimeIdeologyReadView> NativeSimulationHost::capture_ide
     if (runtime.export_pod_business_snapshot(*business)) view->business = std::move(business);
     if (_economy_modifier_view != nullptr) {
         const DerivedCellFront *derived = modifier_api::derived_cell_front(*_economy_modifier_view);
-        if (derived != nullptr) view->derived = std::make_shared<DerivedCellFront>(*derived);
+        if (derived != nullptr) {
+            if (previous && previous->derived &&
+                    previous->derived->generation == derived->generation) {
+                view->derived = previous->derived;
+            } else {
+                view->derived = std::make_shared<DerivedCellFront>(*derived);
+            }
+        }
     }
     CountryEconomySnapshot country;
     if (!country_api::copy_economy_snapshot(*_effect_adapter_country, country)) return view;
-    const int32_t count = view->report.get("ideology_count", 0);
-    PackedInt32Array ids;
-    ids.resize(count);
-    for (int32_t id = 0; id < count; ++id) ids.set(id, id);
+    view->explain_snapshot = runtime.capture_explain_snapshot(country.country_handles);
     for (const uint64_t handle : country.country_handles) {
         if (handle == 0) continue;
         auto &row = view->countries[handle];
@@ -46,10 +51,6 @@ std::shared_ptr<const RuntimeIdeologyReadView> NativeSimulationHost::capture_ide
         row.instances = runtime.effect_instance_report(static_cast<int64_t>(handle));
         row.targets = runtime.effect_target_report(static_cast<int64_t>(handle));
         row.eligibility = runtime.preview_offer_eligibility(static_cast<int64_t>(handle));
-        row.batch = runtime.explain_batch(static_cast<int64_t>(handle), ids);
-        row.explanations.reserve(count);
-        for (int32_t id = 0; id < count; ++id)
-            row.explanations.push_back(runtime.explain(static_cast<int64_t>(handle), id));
     }
     return view;
 }

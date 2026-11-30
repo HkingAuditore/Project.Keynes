@@ -1,4 +1,5 @@
 extends "res://scripts/ui/debug_console_recorders.gd"
+@warning_ignore_start("unused_private_class_variable")
 
 ## Developer overlay, simulation switches, and live telemetry.
 

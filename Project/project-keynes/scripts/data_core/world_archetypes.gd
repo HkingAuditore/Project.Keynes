@@ -4,11 +4,11 @@ extends RefCounted
 ## 创建 archetype，返回 arch_id (int)。
 ## comp_ids 仅作记录；首版不做"必须 entity 拥有这些 component"强校验。
 static func create_archetype(owner: Variant, name: StringName, comp_ids: Array = []) -> int:
-	if owner._archetype_by_name.has(name):
-		return int(owner._archetype_by_name[name])
-	var arch_id: int = owner._archetypes.size()
-	owner._archetypes.append({ "name": name, "comp_ids": comp_ids })
-	owner._archetype_by_name[name] = arch_id
+	if owner._state.archetype_by_name.has(name):
+		return int(owner._state.archetype_by_name[name])
+	var arch_id: int = owner._state.archetypes.size()
+	owner._state.archetypes.append({ "name": name, "comp_ids": comp_ids })
+	owner._state.archetype_by_name[name] = arch_id
 	# 确保 _entity_archetype 长度 = entity_count，初值 _ARCH_NONE
 	if owner._entity_archetype.size() < owner._entity_count:
 		var old_size: int = owner._entity_archetype.size()
@@ -44,9 +44,9 @@ static func archetype_none(owner: Variant) -> int:
 
 ## archetype 数量。
 static func archetype_count(owner: Variant) -> int:
-	return owner._archetypes.size()
+	return owner._state.archetypes.size()
 
 
 ## archetype 名 → id；不存在返回 -1。
 static func archetype_id(owner: Variant, name: StringName) -> int:
-	return int(owner._archetype_by_name.get(name, -1))
+	return int(owner._state.archetype_by_name.get(name, -1))

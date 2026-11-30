@@ -7,108 +7,108 @@ static func _sync_profile_weather_knobs(host, cp: Resource) -> void:
 	if cp == null:
 		return
 	if cp.get("weather_field_enabled") != null:
-		host._weather_field_enabled = bool(cp.weather_field_enabled)
+		host._state.weather_field_enabled = bool(cp.weather_field_enabled)
 	if cp.get("weather_field_advect_steps") != null:
-		host._field_advect_steps = clampi(int(cp.weather_field_advect_steps), 0, 8)  # 方案③ 上限 4→8
+		host._state.field_advect_steps = clampi(int(cp.weather_field_advect_steps), 0, 8)  # 方案③ 上限 4→8
 	if cp.get("weather_field_diffusion") != null:
-		host._field_diffusion = clampf(float(cp.weather_field_diffusion), 0.0, 0.5)
+		host._state.field_diffusion = clampf(float(cp.weather_field_diffusion), 0.0, 0.5)
 	if cp.get("weather_condensation_gain") != null:
-		host._field_condensation_gain = maxf(0.0, float(cp.weather_condensation_gain))
+		host._state.field_condensation_gain = maxf(0.0, float(cp.weather_condensation_gain))
 	if cp.get("weather_precip_decay") != null:
-		host._field_precip_decay = clampf(float(cp.weather_precip_decay), 0.0, 1.0)
+		host._state.field_precip_decay = clampf(float(cp.weather_precip_decay), 0.0, 1.0)
 	if cp.get("weather_orographic_lift_gain") != null:
-		host._field_orographic_lift_gain = maxf(0.0, float(cp.weather_orographic_lift_gain))
+		host._state.field_orographic_lift_gain = maxf(0.0, float(cp.weather_orographic_lift_gain))
 	if cp.get("weather_convergence_gain") != null:
-		host._field_convergence_gain = maxf(0.0, float(cp.weather_convergence_gain))
+		host._state.field_convergence_gain = maxf(0.0, float(cp.weather_convergence_gain))
 	if cp.get("weather_ocean_evap_gain") != null:
-		host._field_ocean_evap_gain = maxf(0.0, float(cp.weather_ocean_evap_gain))
+		host._state.field_ocean_evap_gain = maxf(0.0, float(cp.weather_ocean_evap_gain))
 	if cp.get("weather_land_evapotranspiration_gain") != null:
-		host._field_land_evapotranspiration_gain = maxf(0.0, float(cp.weather_land_evapotranspiration_gain))
+		host._state.field_land_evapotranspiration_gain = maxf(0.0, float(cp.weather_land_evapotranspiration_gain))
 	if cp.get("weather_precip_rh_threshold") != null:
-		host._field_precip_rh_threshold = clampf(float(cp.weather_precip_rh_threshold), 0.40, 0.95)
+		host._state.field_precip_rh_threshold = clampf(float(cp.weather_precip_rh_threshold), 0.40, 0.95)
 	if cp.get("weather_ocean_precip_suppression") != null:
-		host._field_ocean_precip_suppression = clampf(float(cp.weather_ocean_precip_suppression), 0.0, 1.0)
+		host._state.field_ocean_precip_suppression = clampf(float(cp.weather_ocean_precip_suppression), 0.0, 1.0)
 	if cp.get("weather_frontogenesis_gain") != null:
-		host._field_frontogenesis_gain = maxf(0.0, float(cp.weather_frontogenesis_gain))
+		host._state.field_frontogenesis_gain = maxf(0.0, float(cp.weather_frontogenesis_gain))
 	if cp.get("weather_field_thermal_conv_precip") != null:
-		host._field_thermal_conv_precip = clampf(float(cp.weather_field_thermal_conv_precip), 0.0, 1.0)
+		host._state.field_thermal_conv_precip = clampf(float(cp.weather_field_thermal_conv_precip), 0.0, 1.0)
 	if cp.get("weather_field_stratiform_gain") != null:
-		host._field_stratiform_gain = clampf(float(cp.weather_field_stratiform_gain), 0.0, 3.0)
+		host._state.field_stratiform_gain = clampf(float(cp.weather_field_stratiform_gain), 0.0, 3.0)
 	if cp.get("weather_field_omega_ascent_gain") != null:
-		host._field_omega_ascent_gain = clampf(float(cp.weather_field_omega_ascent_gain), 0.0, 1.5)
+		host._state.field_omega_ascent_gain = clampf(float(cp.weather_field_omega_ascent_gain), 0.0, 1.5)
 	if cp.get("weather_cool_season_vapor_floor") != null:
-		host._field_cool_season_vapor_floor = clampf(float(cp.weather_cool_season_vapor_floor), 0.0, 0.6)
+		host._state.field_cool_season_vapor_floor = clampf(float(cp.weather_cool_season_vapor_floor), 0.0, 0.6)
 	if cp.get("weather_rain_shadow_drying") != null:
-		host._field_rain_shadow_drying = clampf(float(cp.weather_rain_shadow_drying), 0.0, 1.0)
+		host._state.field_rain_shadow_drying = clampf(float(cp.weather_rain_shadow_drying), 0.0, 1.0)
 	if cp.get("weather_vapor_transport_gain") != null:
-		host._field_vapor_transport_gain = clampf(float(cp.weather_vapor_transport_gain), 0.0, 1.0)
+		host._state.field_vapor_transport_gain = clampf(float(cp.weather_vapor_transport_gain), 0.0, 1.0)
 	if cp.get("weather_component_summary_limit") != null:
-		host._field_summary_limit = clampi(int(cp.weather_component_summary_limit), 1, 12)
+		host._state.field_summary_limit = clampi(int(cp.weather_component_summary_limit), 1, 12)
 	if cp.get("weather_convergence_refresh_stride") != null:
-		host._field_convergence_refresh_stride = clampi(int(cp.weather_convergence_refresh_stride), 1, 12)
+		host._state.field_convergence_refresh_stride = clampi(int(cp.weather_convergence_refresh_stride), 1, 12)
 	if cp.get("weather_precip_carryover_max") != null:
 		host._field_precip_carryover_max = clampf(float(cp.weather_precip_carryover_max), 0.0, 1.0)
 	if cp.get("weather_vapor_precip_sink") != null:
 		host._field_vapor_precip_sink = clampf(float(cp.weather_vapor_precip_sink), 0.0, 1.0)
 	if cp.get("weather_precip_inertia") != null:
-		host._field_precip_inertia = clampf(float(cp.weather_precip_inertia), 0.05, 1.0)
+		host._state.field_precip_inertia = clampf(float(cp.weather_precip_inertia), 0.05, 1.0)
 
 	if cp.get("weather_precip_classify_gate_land") != null:
-		host._field_classify_gate_land = clampf(float(cp.weather_precip_classify_gate_land), 0.0, 0.5)
+		host._state.field_classify_gate_land = clampf(float(cp.weather_precip_classify_gate_land), 0.0, 0.5)
 	if cp.get("weather_precip_classify_gate_water") != null:
-		host._field_classify_gate_water = clampf(float(cp.weather_precip_classify_gate_water), 0.0, 0.5)
+		host._state.field_classify_gate_water = clampf(float(cp.weather_precip_classify_gate_water), 0.0, 0.5)
 	if cp.get("weather_field_precip_spatial_smooth") != null:
-		host._field_precip_spatial_smooth = clampf(float(cp.weather_field_precip_spatial_smooth), 0.0, 0.8)
+		host._state.field_precip_spatial_smooth = clampf(float(cp.weather_field_precip_spatial_smooth), 0.0, 0.8)
 	if cp.get("weather_classify_anomaly_cap") != null:
-		host._weather_classify_anomaly_cap = clampf(float(cp.weather_classify_anomaly_cap), 0.0, 0.5)
+		host._state.weather_classify_anomaly_cap = clampf(float(cp.weather_classify_anomaly_cap), 0.0, 0.5)
 	if cp.get("weather_field_precip_base_frac") != null:
-		host._field_precip_base_frac = clampf(float(cp.weather_field_precip_base_frac), 0.0, 1.0)
+		host._state.field_precip_base_frac = clampf(float(cp.weather_field_precip_base_frac), 0.0, 1.0)
 	if cp.get("weather_field_cloud_reevap") != null:
-		host._field_cloud_reevap = clampf(float(cp.weather_field_cloud_reevap), 0.0, 0.5)
+		host._state.field_cloud_reevap = clampf(float(cp.weather_field_cloud_reevap), 0.0, 0.5)
 	if cp.get("weather_field_cloud_inertia") != null:
-		host._field_cloud_inertia = clampf(float(cp.weather_field_cloud_inertia), 0.05, 1.0)
+		host._state.field_cloud_inertia = clampf(float(cp.weather_field_cloud_inertia), 0.05, 1.0)
 	if cp.get("snowpack_accum_gain") != null:
-		host._snowpack_accum_gain = clampf(float(cp.snowpack_accum_gain), 0.0, 1.0)
+		host._state.snowpack_accum_gain = clampf(float(cp.snowpack_accum_gain), 0.0, 1.0)
 	if cp.get("snowpack_melt_temp_gain") != null:
-		host._snowpack_melt_temp_gain = clampf(float(cp.snowpack_melt_temp_gain), 0.0, 1.0)
+		host._state.snowpack_melt_temp_gain = clampf(float(cp.snowpack_melt_temp_gain), 0.0, 1.0)
 	if cp.get("snowpack_melt_sun_gain") != null:
-		host._snowpack_melt_sun_gain = clampf(float(cp.snowpack_melt_sun_gain), 0.0, 1.0)
+		host._state.snowpack_melt_sun_gain = clampf(float(cp.snowpack_melt_sun_gain), 0.0, 1.0)
 	if cp.get("snowpack_cover_low") != null:
-		host._snowpack_cover_low = clampf(float(cp.snowpack_cover_low), 0.0, 0.5)
+		host._state.snowpack_cover_low = clampf(float(cp.snowpack_cover_low), 0.0, 0.5)
 	if cp.get("snowpack_cover_full") != null:
-		host._snowpack_cover_full = maxf(host._snowpack_cover_low + 0.001, clampf(float(cp.snowpack_cover_full), 0.0, 1.0))
+		host._state.snowpack_cover_full = maxf(host._state.snowpack_cover_low + 0.001, clampf(float(cp.snowpack_cover_full), 0.0, 1.0))
 	if cp.get("snow_accum_days_req") != null:
-		host._snow_accum_days_req = clampi(int(cp.snow_accum_days_req), 1, 8)
+		host._state.snow_accum_days_req = clampi(int(cp.snow_accum_days_req), 1, 8)
 	if cp.get("weather_temp_anomaly_cap") != null:
 		host._weather_temp_anomaly_cap = clampf(float(cp.weather_temp_anomaly_cap), 0.0, 0.10)
-	host._weather_direct_moisture_enabled = bool(cp.get("weather_direct_moisture_enabled")) \
+	host._state.weather_direct_moisture_enabled = bool(cp.get("weather_direct_moisture_enabled")) \
 		if cp.get("weather_direct_moisture_enabled") != null else false
 	if cp.get("snowline_temp_threshold") != null:
-		host._snowline_temp_threshold = clampf(float(cp.snowline_temp_threshold), 0.0, 1.0)
+		host._state.snowline_temp_threshold = clampf(float(cp.snowline_temp_threshold), 0.0, 1.0)
 	if cp.get("snowline_band") != null:
-		host._snowline_band = clampf(float(cp.snowline_band), 0.02, 0.6)
+		host._state.snowline_band = clampf(float(cp.snowline_band), 0.02, 0.6)
 	if cp.get("weather_vapor_relax_rate") != null:
 		host._field_vapor_relax_rate = clampf(float(cp.weather_vapor_relax_rate), 0.0, 1.0)
 	if cp.get("weather_orographic_lift_cap") != null:
 		host._field_orographic_lift_cap = clampf(float(cp.weather_orographic_lift_cap), 0.0, 1.0)
 	if cp.get("weather_wet_terrain_precip_damping") != null:
-		host._field_wet_terrain_precip_damping = clampf(float(cp.weather_wet_terrain_precip_damping), 0.0, 1.0)
+		host._state.field_wet_terrain_precip_damping = clampf(float(cp.weather_wet_terrain_precip_damping), 0.0, 1.0)
 	if cp.get("weather_lake_precip_damping") != null:
-		host._field_lake_precip_damping = clampf(float(cp.weather_lake_precip_damping), 0.0, 1.0)
+		host._state.field_lake_precip_damping = clampf(float(cp.weather_lake_precip_damping), 0.0, 1.0)
 	if cp.get("weather_lake_evap_scale") != null:
-		host._field_lake_evap_scale = clampf(float(cp.weather_lake_evap_scale), 0.0, 1.0)
+		host._state.field_lake_evap_scale = clampf(float(cp.weather_lake_evap_scale), 0.0, 1.0)
 	if cp.get("weather_extreme_precip_soft_cap") != null:
-		host._field_extreme_precip_soft_cap = clampf(float(cp.weather_extreme_precip_soft_cap), 0.0, 1.0)
+		host._state.field_extreme_precip_soft_cap = clampf(float(cp.weather_extreme_precip_soft_cap), 0.0, 1.0)
 	if cp.get("weather_extreme_precip_softness") != null:
-		host._field_extreme_precip_softness = clampf(float(cp.weather_extreme_precip_softness), 0.0, 1.0)
+		host._state.field_extreme_precip_softness = clampf(float(cp.weather_extreme_precip_softness), 0.0, 1.0)
 	if cp.get("weather_cold_precip_as_blizzard") != null:
-		host._cold_precip_as_blizzard = bool(cp.weather_cold_precip_as_blizzard)
+		host._state.cold_precip_as_blizzard = bool(cp.weather_cold_precip_as_blizzard)
 	if cp.get("weather_snow_classification_margin") != null:
-		host._snow_classification_margin = clampf(float(cp.weather_snow_classification_margin), 0.0, 0.12)
+		host._state.snow_classification_margin = clampf(float(cp.weather_snow_classification_margin), 0.0, 0.12)
 
 static func _transition_enabled(host) -> Dictionary:
-	var enabled: bool = bool(host._cp_for_front_flag.weather_transition_enabled) if host._cp_for_front_flag != null and host._cp_for_front_flag.get("weather_transition_enabled") != null else false
-	var alpha_rate: float = float(host._cp_for_front_flag.weather_transition_alpha_rate) if host._cp_for_front_flag != null and host._cp_for_front_flag.get("weather_transition_alpha_rate") != null else 1.0
+	var enabled: bool = bool(host._state.cp_for_front_flag.weather_transition_enabled) if host._state.cp_for_front_flag != null and host._state.cp_for_front_flag.get("weather_transition_enabled") != null else false
+	var alpha_rate: float = float(host._state.cp_for_front_flag.weather_transition_alpha_rate) if host._state.cp_for_front_flag != null and host._state.cp_for_front_flag.get("weather_transition_alpha_rate") != null else 1.0
 	return {"enabled": enabled, "alpha_rate": alpha_rate}
 
 static func _build_weather_field_knobs(host, map: MapData, world: WorldData, n_cells: int, start_idx: int = 0, end_idx: int = -1) -> Dictionary:
@@ -130,7 +130,7 @@ static func _build_weather_field_knobs(host, map: MapData, world: WorldData, n_c
 	var use_resident_knobs: bool = host._knobs_handle != null \
 		and host._knobs_handle.has_method("to_field_knobs_dict")
 	if use_resident_knobs:
-		host._push_resident_knobs_from_cp(host._cp_for_front_flag)
+		host._push_resident_knobs_from_cp(host._state.cp_for_front_flag)
 	var dynamic_fields: Dictionary = {
 		"start_idx": start_idx,
 		"end_idx": end_idx_resolved,
@@ -162,33 +162,33 @@ static func _build_weather_field_knobs(host, map: MapData, world: WorldData, n_c
 		"out_type": host._field_solver._field_slice_next_type,
 		"field_precip_carryover_max": host._field_precip_carryover_max,
 		"field_vapor_precip_sink": host._field_vapor_precip_sink,
-		"field_precip_inertia": host._field_precip_inertia,
-		"field_precip_spatial_smooth": host._field_precip_spatial_smooth,
-		"weather_precip_classify_gate_land": host._field_classify_gate_land,
-		"weather_precip_classify_gate_water": host._field_classify_gate_water,
-		"weather_classify_anomaly_cap": host._weather_classify_anomaly_cap,
-		"field_precip_base_frac": host._field_precip_base_frac,
-		"field_cloud_reevap": host._field_cloud_reevap,
-		"field_cloud_inertia": host._field_cloud_inertia,
+		"field_precip_inertia": host._state.field_precip_inertia,
+		"field_precip_spatial_smooth": host._state.field_precip_spatial_smooth,
+		"weather_precip_classify_gate_land": host._state.field_classify_gate_land,
+		"weather_precip_classify_gate_water": host._state.field_classify_gate_water,
+		"weather_classify_anomaly_cap": host._state.weather_classify_anomaly_cap,
+		"field_precip_base_frac": host._state.field_precip_base_frac,
+		"field_cloud_reevap": host._state.field_cloud_reevap,
+		"field_cloud_inertia": host._state.field_cloud_inertia,
 		"field_vapor_relax_rate": host._field_vapor_relax_rate,
 		"field_orographic_lift_cap": host._field_orographic_lift_cap,
-		"field_wet_terrain_precip_damping": host._field_wet_terrain_precip_damping,
-		"field_lake_precip_damping": host._field_lake_precip_damping,
-		"field_lake_evap_scale": host._field_lake_evap_scale,
-		"field_extreme_precip_soft_cap": host._field_extreme_precip_soft_cap,
-		"field_extreme_precip_softness": host._field_extreme_precip_softness,
-		"field_land_evapotranspiration_gain": host._field_land_evapotranspiration_gain,
-		"field_precip_rh_threshold": host._field_precip_rh_threshold,
-		"field_ocean_precip_suppression": host._field_ocean_precip_suppression,
-		"field_frontogenesis_gain": host._field_frontogenesis_gain,
-		"field_thermal_conv_precip": host._field_thermal_conv_precip,
-		"field_stratiform_gain": host._field_stratiform_gain,
-		"field_omega_ascent_gain": host._field_omega_ascent_gain,
-		"field_cool_season_vapor_floor": host._field_cool_season_vapor_floor,
-		"field_rain_shadow_drying": host._field_rain_shadow_drying,
-		"field_vapor_transport_gain": host._field_vapor_transport_gain,
-		"cold_precip_as_blizzard": host._cold_precip_as_blizzard,
-		"snow_classification_margin": host._snow_classification_margin,
+		"field_wet_terrain_precip_damping": host._state.field_wet_terrain_precip_damping,
+		"field_lake_precip_damping": host._state.field_lake_precip_damping,
+		"field_lake_evap_scale": host._state.field_lake_evap_scale,
+		"field_extreme_precip_soft_cap": host._state.field_extreme_precip_soft_cap,
+		"field_extreme_precip_softness": host._state.field_extreme_precip_softness,
+		"field_land_evapotranspiration_gain": host._state.field_land_evapotranspiration_gain,
+		"field_precip_rh_threshold": host._state.field_precip_rh_threshold,
+		"field_ocean_precip_suppression": host._state.field_ocean_precip_suppression,
+		"field_frontogenesis_gain": host._state.field_frontogenesis_gain,
+		"field_thermal_conv_precip": host._state.field_thermal_conv_precip,
+		"field_stratiform_gain": host._state.field_stratiform_gain,
+		"field_omega_ascent_gain": host._state.field_omega_ascent_gain,
+		"field_cool_season_vapor_floor": host._state.field_cool_season_vapor_floor,
+		"field_rain_shadow_drying": host._state.field_rain_shadow_drying,
+		"field_vapor_transport_gain": host._state.field_vapor_transport_gain,
+		"cold_precip_as_blizzard": host._state.cold_precip_as_blizzard,
+		"snow_classification_margin": host._state.snow_classification_margin,
 		"weather_transition_enabled": transition_enabled,
 		"weather_transition_alpha_rate": transition_alpha_rate,
 		"weather_transition_dt_days": host._weather_transition_dt_days,
@@ -198,15 +198,15 @@ static func _build_weather_field_knobs(host, map: MapData, world: WorldData, n_c
 	dynamic_fields["season_phase"] = host._season_phase
 	dynamic_fields["world_bounds_pos_y"] = host._world_bounds.position.y
 	dynamic_fields["world_bounds_size_y"] = host._world_bounds.size.y
-	dynamic_fields["apply_convergence_boost"] = not host._field_verify_enabled
+	dynamic_fields["apply_convergence_boost"] = not host._state.field_verify_enabled
 	dynamic_fields["hex_size"] = host._hex_size
-	dynamic_fields["field_advect_steps"] = host._field_advect_steps
-	dynamic_fields["field_diffusion"] = host._field_diffusion
-	dynamic_fields["field_condensation_gain"] = host._field_condensation_gain
-	dynamic_fields["field_orographic_lift_gain"] = host._field_orographic_lift_gain
-	dynamic_fields["field_convergence_gain"] = host._field_convergence_gain
-	dynamic_fields["field_ocean_evap_gain"] = host._field_ocean_evap_gain
-	dynamic_fields["field_precip_decay"] = host._field_precip_decay
+	dynamic_fields["field_advect_steps"] = host._state.field_advect_steps
+	dynamic_fields["field_diffusion"] = host._state.field_diffusion
+	dynamic_fields["field_condensation_gain"] = host._state.field_condensation_gain
+	dynamic_fields["field_orographic_lift_gain"] = host._state.field_orographic_lift_gain
+	dynamic_fields["field_convergence_gain"] = host._state.field_convergence_gain
+	dynamic_fields["field_ocean_evap_gain"] = host._state.field_ocean_evap_gain
+	dynamic_fields["field_precip_decay"] = host._state.field_precip_decay
 	return dynamic_fields
 
 
@@ -249,8 +249,8 @@ static func _try_run_weather_field_solve_gdext(host, map: MapData, world: WorldD
 		host._field_solver._field_slice_next_type = knobs["out_type"]
 	# C++ 在失败时已经 push_warning；这里只在第一次 fallback 时打一条 GDScript
 	# 侧提示，避免每 tick spam。
-	if rc < 0.0 and not host._gdext_field_warned_fallback:
-		host._gdext_field_warned_fallback = true
+	if rc < 0.0 and not host._state.gdext_field_warned_fallback:
+		host._state.gdext_field_warned_fallback = true
 		push_warning("[weather] gdext run_weather_field_solve_pass returned %.2f; falling back to GDScript for this tick (will retry next tick)" % rc)
 	return rc
 
@@ -291,8 +291,8 @@ static func _try_run_weather_field_commit_gdext(host, map: MapData, n_cells: int
 	var rc_dict: Dictionary = host._data_core_world_ext.run_weather_field_commit_pass(knobs)
 
 	var rc: float = float(rc_dict.get("elapsed_ms", -1.0))
-	if rc < 0.0 and not host._gdext_field_commit_warned_fallback:
-		host._gdext_field_commit_warned_fallback = true
+	if rc < 0.0 and not host._state.gdext_field_commit_warned_fallback:
+		host._state.gdext_field_commit_warned_fallback = true
 		push_warning("[weather] gdext run_weather_field_commit_pass returned %.2f (%s); falling back to GDScript commit loop" % [
 			rc,
 			str(rc_dict.get("reason", "unknown")),

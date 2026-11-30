@@ -8,29 +8,29 @@ static func _handle_touch_gm_gesture(owner: PlayerController, event: InputEvent)
 	if touch == null:
 		return false
 	if touch.pressed:
-		owner._touch_gm_active[touch.index] = true
-		if owner._touch_gm_active.size() == 3 and owner._touch_gm_armed_ms == 0:
-			owner._touch_gm_armed_ms = Time.get_ticks_msec()
+		owner._state.touch_gm_active[touch.index] = true
+		if owner._state.touch_gm_active.size() == 3 and owner._state.touch_gm_armed_ms == 0:
+			owner._state.touch_gm_armed_ms = Time.get_ticks_msec()
 		return false
-	owner._touch_gm_active.erase(touch.index)
-	if not owner._touch_gm_active.is_empty():
+	owner._state.touch_gm_active.erase(touch.index)
+	if not owner._state.touch_gm_active.is_empty():
 		return false
-	if owner._touch_gm_armed_ms == 0:
+	if owner._state.touch_gm_armed_ms == 0:
 		return false
-	var duration := Time.get_ticks_msec() - owner._touch_gm_armed_ms
-	owner._touch_gm_armed_ms = 0
+	var duration := Time.get_ticks_msec() - owner._state.touch_gm_armed_ms
+	owner._state.touch_gm_armed_ms = 0
 	if duration > PlayerController.TOUCH_GM_TAP_MAX_MS:
 		return false
 	var now := Time.get_ticks_msec()
 	var recent := PackedInt64Array()
-	for stamp in owner._touch_gm_tap_times:
+	for stamp in owner._state.touch_gm_tap_times:
 		if now - stamp <= PlayerController.TOUCH_GM_DOUBLE_WINDOW_MS:
 			recent.append(stamp)
 	recent.append(now)
-	owner._touch_gm_tap_times = recent
-	if owner._touch_gm_tap_times.size() < 2:
+	owner._state.touch_gm_tap_times = recent
+	if owner._state.touch_gm_tap_times.size() < 2:
 		return false
-	owner._touch_gm_tap_times.clear()
+	owner._state.touch_gm_tap_times.clear()
 	owner.WorldInput._toggle_gm_from_gesture(owner)
 	# 手势生效，但这次抬手不能吞：它是最后一根手指的 release，被 :672 的 if 吞掉后
 	# :677 的 _dispatch_player_input 不会执行，map_camera._handle_screen_touch 的 erase
@@ -53,7 +53,7 @@ static func _toggle_gm_from_gesture(owner: PlayerController) -> void:
 
 
 static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -> void:
-	if not owner._military_order_mode.is_empty():
+	if not owner._state.military_order_mode.is_empty():
 		var cancel_key := event is InputEventKey and event.is_pressed() \
 			and not event.is_echo() and (event.is_action_pressed(&"player_cancel") \
 			or event.is_action_pressed(&"ui_cancel"))
@@ -124,9 +124,9 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 			owner.select_cell(cell)
 		return
 	# 部队指令模式下地图点击是目标格，保持旧语义；否则先给军务档案一次拾取机会。
-	if owner._military_order_mode.is_empty() and cell != null and owner.military_map_pick(world_pos):
+	if owner._state.military_order_mode.is_empty() and cell != null and owner.military_map_pick(world_pos):
 		return
-	if owner._military_order_mode.is_empty() and owner._cell_situation_picker.is_valid() and owner._camera != null:
+	if owner._state.military_order_mode.is_empty() and owner._cell_situation_picker.is_valid() and owner._camera != null:
 		var alert_cell := int(owner._cell_situation_picker.call(owner._camera.safe_world_to_screen(world_pos)))
 		if alert_cell >= 0:
 			cell = owner._runtime_host.current_map().cell_at(alert_cell)

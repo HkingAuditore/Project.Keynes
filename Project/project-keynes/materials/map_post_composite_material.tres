@@ -4,7 +4,7 @@
 
 [resource]
 shader = ExtResource("1_shader")
-shader_parameter/thresholds = Vector2(0.72, 1)
-shader_parameter/strength = 1.1000000000003638
+shader_parameter/thresholds = Vector2(0.75, 1)
+shader_parameter/strength = 0.7999999999992724
 shader_parameter/radius_scale = 1.5
 shader_parameter/wide = false

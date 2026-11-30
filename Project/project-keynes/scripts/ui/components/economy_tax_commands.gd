@@ -49,7 +49,7 @@ static func _on_rate_text_changed(owner: EconomyWorkspace, text: String, key: St
 
 
 static func _on_rate_focus_entered(owner: EconomyWorkspace, key: String, kind: String) -> void:
-	if owner._draft_commit_key == key and owner._draft_commit_kind == kind:
+	if owner._state.draft_commit_key == key and owner._state.draft_commit_kind == kind:
 		owner._stop_draft_timer()
 
 
@@ -83,13 +83,13 @@ static func _on_rate_preview(owner: EconomyWorkspace, value: float, key: String,
 	var draft_key := owner._item_draft_key(kind, item_id)
 	if rate == current:
 		owner._draft_overrides.erase(draft_key)
-		if owner._draft_commit_key == key and owner._draft_commit_kind == kind:
+		if owner._state.draft_commit_key == key and owner._state.draft_commit_kind == kind:
 			owner._stop_draft_timer()
 		return
 	owner._draft_overrides[draft_key] = rate
 	var spin := (card.spins as Dictionary)[kind] as SpinBox
 	if spin.get_line_edit().has_focus():
-		if owner._draft_commit_key == key and owner._draft_commit_kind == kind:
+		if owner._state.draft_commit_key == key and owner._state.draft_commit_kind == kind:
 			owner._stop_draft_timer()
 		return
 	owner._schedule_draft_commit(key, kind)
@@ -97,26 +97,26 @@ static func _on_rate_preview(owner: EconomyWorkspace, value: float, key: String,
 
 
 static func _schedule_draft_commit(owner: EconomyWorkspace, key: String, kind: String) -> void:
-	owner._draft_commit_key = key
-	owner._draft_commit_kind = kind
-	if owner._draft_timer != null:
-		owner._draft_timer.start()
+	owner._state.draft_commit_key = key
+	owner._state.draft_commit_kind = kind
+	if owner._state.draft_timer != null:
+		owner._state.draft_timer.start()
 
 
 
 static func _stop_draft_timer(owner: EconomyWorkspace) -> void:
-	if owner._draft_timer != null:
-		owner._draft_timer.stop()
-	owner._draft_commit_key = ""
-	owner._draft_commit_kind = ""
+	if owner._state.draft_timer != null:
+		owner._state.draft_timer.stop()
+	owner._state.draft_commit_key = ""
+	owner._state.draft_commit_kind = ""
 
 
 
 static func _on_draft_commit_timeout(owner: EconomyWorkspace) -> void:
-	var key := owner._draft_commit_key
-	var kind := owner._draft_commit_kind
-	owner._draft_commit_key = ""
-	owner._draft_commit_kind = ""
+	var key := owner._state.draft_commit_key
+	var kind := owner._state.draft_commit_kind
+	owner._state.draft_commit_key = ""
+	owner._state.draft_commit_kind = ""
 	if key.is_empty() or kind.is_empty():
 		return
 	owner._confirm_spin(key, kind)
@@ -148,7 +148,7 @@ static func _confirm_spin(owner: EconomyWorkspace, key: String, kind: String) ->
 	var overridden := bool((card.overridden as Dictionary).get(kind, false))
 	var item_id := String(card.item_id)
 	owner._draft_overrides.erase(owner._item_draft_key(kind, item_id))
-	if owner._draft_commit_key == key and owner._draft_commit_kind == kind:
+	if owner._state.draft_commit_key == key and owner._state.draft_commit_kind == kind:
 		owner._stop_draft_timer()
 	if bool(card.is_default):
 		if rate != current or owner._preview_defaults.has(kind):

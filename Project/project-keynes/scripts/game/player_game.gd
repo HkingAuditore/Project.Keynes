@@ -397,7 +397,17 @@ func _push_visual_toggles() -> void:
 	if _renderer.has_method("set_terrain_materials_enabled"):
 		_renderer.set_terrain_materials_enabled(_resolved_terrain_materials(quality_setting))
 	_renderer.set_graphics_details(graphics)
-	_renderer.set_terrain_render_scale(int(graphics["map_render_scale"]), msaa)
+	var map_scale := int(graphics["map_render_scale"])
+	if mobile and has_node("MapViewport") and $MapViewport.has_method("set_render_scale"):
+		# 移动端直接由 MapViewport 承载地图清晰度缩放（UI 仍在主窗口保持 100% 原生清晰度），
+		# 避免在 MapViewport 内再套一层 TerrainViewport + 全屏 TerrainBlit，
+		# 同时让建筑/资源/植被/国界/天气/Bloom 也按同一地图分辨率渲染。
+		$MapViewport.set_render_scale(map_scale)
+		_renderer.set_terrain_render_scale(100, msaa)
+	else:
+		if has_node("MapViewport") and $MapViewport.has_method("set_render_scale"):
+			$MapViewport.set_render_scale(100)
+		_renderer.set_terrain_render_scale(map_scale, msaa)
 	if _trade_activity != null:
 		_trade_activity.set_quality(visual_quality)
 	if _renderer.has_method("set_perf_sampler_enabled"):
@@ -486,8 +496,8 @@ func _resolved_terrain_materials(quality: String) -> bool:
 	return not (quality == "medium" and DCFeatureFlags.is_mobile_web())
 
 
-static func msaa_for_quality(quality: String, touch: bool) -> Viewport.MSAA:
-	return Viewport.MSAA_2X if touch and quality != "low" else Viewport.MSAA_DISABLED
+static func msaa_for_quality(_quality: String, _touch: bool) -> Viewport.MSAA:
+	return Viewport.MSAA_DISABLED
 
 
 func _mobile_quality_tier_to_define(tier: int) -> String:

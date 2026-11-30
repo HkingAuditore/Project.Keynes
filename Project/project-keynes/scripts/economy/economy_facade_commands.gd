@@ -397,7 +397,7 @@ static func dispatch_construction_command_receipts(host) -> void:
 	if not host._configured:
 		return
 	var page: Dictionary = host._world_ext.get_construction_command_receipts(
-		host._construction_receipt_cursor, 64)
+		host._state.construction_receipt_cursor, 64)
 	if bool(page.get("ok", false)):
 		host.emit_construction_command_receipts(page.get("receipts", []))
 
@@ -407,9 +407,9 @@ static func emit_construction_command_receipts(host, receipts: Array) -> void:
 		"building_type_ids", PackedStringArray())
 	for raw: Dictionary in receipts:
 		var receipt_id := int(raw.get("receipt_id", -1))
-		if receipt_id <= host._construction_receipt_cursor:
+		if receipt_id <= host._state.construction_receipt_cursor:
 			continue
-		host._construction_receipt_cursor = receipt_id
+		host._state.construction_receipt_cursor = receipt_id
 		var result := raw.duplicate()
 		var type_id := int(result.get("type_id", -1))
 		result["building_id"] = String(stable_ids[type_id]) if type_id >= 0 \
@@ -576,7 +576,7 @@ static func family_expedition_snapshot(host, country_handle: int,
 static func dispatch_family_colonization_receipts(host, country_handle: int) -> void:
 	if not host._configured or country_handle == 0:
 		return
-	var cursor := int(host._colonization_receipt_cursors.get(country_handle, 0))
+	var cursor := int(host._state.colonization_receipt_cursors.get(country_handle, 0))
 	var page: Dictionary = host._world_ext.get_family_colonization_receipts(
 		country_handle, cursor, 64)
 	if bool(page.get("ok", false)):
@@ -587,9 +587,9 @@ static func emit_family_colonization_receipts(host, receipts: Array, country_han
 	for raw: Dictionary in receipts:
 		var country := int(raw.get("country_handle", country_handle))
 		var receipt_id := int(raw.get("receipt_id", -1))
-		if receipt_id <= int(host._colonization_receipt_cursors.get(country, 0)):
+		if receipt_id <= int(host._state.colonization_receipt_cursors.get(country, 0)):
 			continue
-		host._colonization_receipt_cursors[country] = receipt_id
+		host._state.colonization_receipt_cursors[country] = receipt_id
 		var result := raw.duplicate()
 		result["country_handle"] = country
 		var code := String(result.get("code", ""))

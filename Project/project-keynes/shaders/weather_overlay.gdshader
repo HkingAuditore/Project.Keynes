@@ -1114,7 +1114,8 @@ vec4 previous_prof;
 	current_prof = w.x * wx_profile_row(c0.r) + w.y * wx_profile_row(c1.r) + w.z * wx_profile_row(c2.r);
 	previous_prof = current_prof;
 
-	// 帧间插值（时间平滑）：天气量按 weather_lerp 过渡，风向按 wind_lerp 过渡。
+	// 帧间插值（时间平滑）：天气量按 weather_lerp 过渡，风向按 wind_lerp 独立过渡，
+	// 避免 weather_lerp 先到达 1.0 时把未完成的风场插值硬切掉。
 	// type 通道仍保持离散，用于主导格查询；profile 颜色和 alpha 在下方单独混合。
 	if (weather_lerp < 0.999) {
 		vec4 p0 = wx_fetch_weather(t.c0, prev, g);
@@ -1124,6 +1125,8 @@ vec4 previous_prof;
 		c0.gba = mix(p0.gba, c0.gba, weather_lerp);
 		c1.gba = mix(p1.gba, c1.gba, weather_lerp);
 		c2.gba = mix(p2.gba, c2.gba, weather_lerp);
+	}
+	if (wind_lerp < 0.999) {
 		// 风是向量：**先解码再插值**（与旧路径 mix(decode, decode) 同序 —— 在编码域
 		// 插值会把归一化方向算错）。
 		wind0 = mix(wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + prev, g), wind0, wind_lerp);

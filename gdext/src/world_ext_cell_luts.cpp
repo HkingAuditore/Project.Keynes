@@ -6,7 +6,9 @@
 #include <godot_cpp/godot.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace pk {
 using namespace godot;
@@ -499,6 +501,324 @@ godot::Dictionary DCWorldExt::encode_cell_luts(godot::Dictionary opts) {
     out["reason"] = String();
     out["path"] = String("gdext");
     out["published_to_slot"] = false;  // LUT 是渲染产物（ImageTexture），不进 slot
+    return out;
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Daily visual publication pure byte-packing helpers
+// ────────────────────────────────────────────────────────────────────────────
+
+godot::Dictionary DCWorldExt::pack_cell_table_layers(const godot::Dictionary &opts) const {
+    Dictionary out;
+    out["fallback"] = true;
+
+    const int n_cells = int(opts.get("n_cells", 0));
+    const int map_w = int(opts.get("map_w", 0));
+    const int map_h = int(opts.get("map_h", 0));
+    if (n_cells <= 0 || map_w <= 0 || map_h <= 0 || map_w > INT32_MAX / 4 / map_h) {
+        return out;
+    }
+    const int texels = map_w * map_h;
+    const int table_bytes = texels * 4;
+    const int cell_bytes = n_cells * 4;
+
+    const PackedByteArray enums = opts.get("enums", PackedByteArray());
+    const PackedByteArray dyn_bytes = opts.get("dyn_bytes", PackedByteArray());
+    const PackedInt32Array o2i = opts.get("o2i", PackedInt32Array());
+    if (enums.size() < cell_bytes || dyn_bytes.size() < cell_bytes || o2i.size() != texels) {
+        return out;
+    }
+
+    const bool need_all = bool(opts.get("need_all", false));
+    const bool static_changed = bool(opts.get("static_changed", false));
+    const bool state_changed = bool(opts.get("state_changed", false));
+    const bool identity = bool(opts.get("identity", false));
+    const bool index_space_ok = bool(opts.get("index_space_ok", false));
+    const uint8_t fill_byte = uint8_t(std::clamp(int(opts.get("fill_byte", 0)), 0, 255));
+
+    PackedInt32Array previous_class = opts.get("previous_class", PackedInt32Array());
+    PackedInt32Array previous_aux = opts.get("previous_aux", PackedInt32Array());
+    PackedByteArray previous_state = opts.get("previous_state", PackedByteArray());
+
+    PackedInt32Array classes = previous_class;
+    PackedInt32Array aux = previous_aux;
+    PackedByteArray state = previous_state;
+    bool class_changed = false;
+    bool aux_changed = false;
+    bool state_out_changed = false;
+
+    const int32_t *o2i_ptr = o2i.ptr();
+    auto words_to_offset_bytes = [&](const int32_t *words, int words_n) -> PackedByteArray {
+        PackedByteArray bytes;
+        bytes.resize(table_bytes);
+        uint8_t *dst_u8 = bytes.ptrw();
+        if (identity && words_n >= texels) {
+            std::memcpy(dst_u8, words, size_t(table_bytes));
+            return bytes;
+        }
+        std::memset(dst_u8, 0, size_t(table_bytes));
+        int32_t *dst32 = reinterpret_cast<int32_t *>(dst_u8);
+        for (int offset = 0; offset < texels; ++offset) {
+            const int ci = o2i_ptr[offset];
+            if (ci >= 0 && ci < words_n) {
+                dst32[offset] = words[ci];
+            }
+        }
+        return bytes;
+    };
+
+    if (need_all || static_changed) {
+        const PackedByteArray landforms = opts.get("landforms", PackedByteArray());
+        const PackedByteArray water_depths = opts.get("water_depth_bytes", PackedByteArray());
+        if (landforms.size() != n_cells || water_depths.size() != n_cells) {
+            return out;
+        }
+        const PackedByteArray visible = opts.get("visible", PackedByteArray());
+        const bool vision_ready = bool(opts.get("vision_ready", false)) && visible.size() == n_cells;
+        const bool full_classes = bool(opts.get("full_classes", true));
+        const PackedInt32Array class_indices = opts.get("class_indices", PackedInt32Array());
+
+        const bool full = need_all || full_classes || previous_class.size() != n_cells || previous_aux.size() != n_cells;
+        PackedInt32Array next_class;
+        PackedInt32Array next_aux;
+        if (full) {
+            next_class.resize(n_cells);
+            next_aux.resize(n_cells);
+        } else {
+            next_class = previous_class.duplicate();
+            next_aux = previous_aux.duplicate();
+        }
+        int32_t *c_dst = next_class.ptrw();
+        int32_t *a_dst = next_aux.ptrw();
+        const uint8_t *e_ptr = enums.ptr();
+        const uint8_t *lf_ptr = landforms.ptr();
+        const uint8_t *wd_ptr = water_depths.ptr();
+        const uint8_t *vis_ptr = vision_ready ? visible.ptr() : nullptr;
+        const int32_t *idx_ptr = class_indices.ptr();
+        const int count = full ? n_cells : int(class_indices.size());
+
+        for (int row = 0; row < count; ++row) {
+            const int ci = full ? row : idx_ptr[row];
+            if (ci < 0 || ci >= n_cells) continue;
+            const int e4 = ci * 4;
+            const uint32_t b0 = e_ptr[e4];
+            const uint32_t b1 = e_ptr[e4 + 1];
+            const uint32_t b2 = e_ptr[e4 + 2];
+            const uint32_t b3 = e_ptr[e4 + 3];
+            const uint32_t c_word = b0 | (b1 << 8) | (b2 << 16) | (uint32_t(lf_ptr[ci]) << 24);
+            const uint32_t exact_vis = (vis_ptr != nullptr && vis_ptr[ci] != 0) ? 255u : 0u;
+            const uint32_t a_word = b3 | (uint32_t(wd_ptr[ci]) << 8) | (exact_vis << 16);
+            c_dst[ci] = int32_t(c_word);
+            a_dst[ci] = int32_t(a_word);
+        }
+
+        class_changed = need_all || previous_class.size() != n_cells ||
+            std::memcmp(next_class.ptr(), previous_class.ptr(), size_t(cell_bytes)) != 0;
+        aux_changed = need_all || previous_aux.size() != n_cells ||
+            std::memcmp(next_aux.ptr(), previous_aux.ptr(), size_t(cell_bytes)) != 0;
+        classes = next_class;
+        aux = next_aux;
+
+        if (class_changed) {
+            out["class_bytes"] = words_to_offset_bytes(classes.ptr(), n_cells);
+            if (index_space_ok && n_cells <= texels) {
+                PackedByteArray by_index;
+                by_index.resize(table_bytes);
+                uint8_t *bi_dst = by_index.ptrw();
+                std::memcpy(bi_dst, classes.ptr(), size_t(cell_bytes));
+                if (table_bytes > cell_bytes) {
+                    std::memset(bi_dst + cell_bytes, fill_byte, size_t(table_bytes - cell_bytes));
+                }
+                out["class_by_index_bytes"] = by_index;
+            } else if (need_all) {
+                PackedByteArray by_index;
+                by_index.resize(table_bytes);
+                std::memset(by_index.ptrw(), fill_byte, size_t(table_bytes));
+                out["class_by_index_bytes"] = by_index;
+            }
+        }
+        if (aux_changed) {
+            out["aux_bytes"] = words_to_offset_bytes(aux.ptr(), n_cells);
+        }
+    }
+
+    if (need_all || state_changed) {
+        PackedByteArray next_state;
+        if (identity) {
+            if (dyn_bytes.size() == table_bytes) {
+                next_state = dyn_bytes;
+            } else if (dyn_bytes.size() > table_bytes) {
+                next_state.resize(table_bytes);
+                std::memcpy(next_state.ptrw(), dyn_bytes.ptr(), size_t(table_bytes));
+            } else {
+                return out;
+            }
+        } else {
+            next_state = words_to_offset_bytes(
+                reinterpret_cast<const int32_t *>(dyn_bytes.ptr()),
+                int(dyn_bytes.size() / 4));
+        }
+        state_out_changed = need_all || previous_state.size() != table_bytes ||
+            std::memcmp(next_state.ptr(), previous_state.ptr(), size_t(table_bytes)) != 0;
+        state = next_state;
+        if (state_out_changed) {
+            out["state_bytes"] = next_state;
+        }
+    }
+
+    out["fallback"] = false;
+    out["classes"] = classes;
+    out["aux"] = aux;
+    out["state"] = state;
+    out["class_changed"] = class_changed;
+    out["aux_changed"] = aux_changed;
+    out["state_changed"] = state_out_changed;
+    return out;
+}
+
+godot::PackedByteArray DCWorldExt::pack_wind_lut_bytes(
+    const godot::PackedFloat32Array &wind_x,
+    const godot::PackedFloat32Array &wind_y,
+    const godot::PackedFloat32Array &wind_speed,
+    int lut_w, int lut_h) const {
+    PackedByteArray out;
+    if (lut_w <= 0 || lut_h <= 0 || lut_w > INT32_MAX / 4 / lut_h) {
+        return out;
+    }
+    const int wx_n = int(wind_x.size());
+    if (wx_n <= 0 || int(wind_y.size()) != wx_n) {
+        return out;
+    }
+    const int slots = lut_w * lut_h;
+    const int n = std::min(wx_n, slots);
+    const int speed_n = int(wind_speed.size());
+    out.resize(slots * 4);
+    uint8_t *dst = out.ptrw();
+    const float *wx = wind_x.ptr();
+    const float *wy = wind_y.ptr();
+    const float *ws = wind_speed.ptr();
+
+    for (int i = 0; i < n; ++i) {
+        Vector2 wind(wx[i], wy[i]);
+        if (wind.length_squared() > 0.000001f) {
+            wind = wind.normalized();
+        }
+        const Vector2 dir = (wind.length_squared() > 0.000001f) ? wind.normalized() : Vector2(0.0f, 0.0f);
+        const double spd = (i < speed_n) ? double(ws[i]) : 0.0;
+        const float r = dir.x * 0.5f + 0.5f;
+        const float g = dir.y * 0.5f + 0.5f;
+        const float b = float(std::clamp(spd / 20.0, 0.0, 1.0));
+        const int base = i * 4;
+        dst[base] = uint8_t(std::clamp(r * 255.0f, 0.0f, 255.0f));
+        dst[base + 1] = uint8_t(std::clamp(g * 255.0f, 0.0f, 255.0f));
+        dst[base + 2] = uint8_t(std::clamp(b * 255.0f, 0.0f, 255.0f));
+        dst[base + 3] = 255;
+    }
+    for (int i = n; i < slots; ++i) {
+        const int base = i * 4;
+        dst[base] = 127;
+        dst[base + 1] = 127;
+        dst[base + 2] = 0;
+        dst[base + 3] = 255;
+    }
+    return out;
+}
+
+godot::PackedByteArray DCWorldExt::reorder_rgba8_to_offset(
+    const godot::PackedByteArray &src,
+    const godot::PackedInt32Array &o2i,
+    int map_w, int map_h, int fill_byte) const {
+    PackedByteArray out;
+    if (map_w <= 0 || map_h <= 0 || map_w > INT32_MAX / 4 / map_h) {
+        return out;
+    }
+    const int texels = map_w * map_h;
+    const int total_bytes = texels * 4;
+    out.resize(total_bytes);
+    const uint8_t fill = uint8_t(std::clamp(fill_byte, 0, 255));
+    uint8_t *dst_u8 = out.ptrw();
+    std::memset(dst_u8, fill, size_t(total_bytes));
+
+    const int src_texels = int(src.size() / 4);
+    const int limit = std::min(texels, int(o2i.size()));
+    const uint32_t *src32 = reinterpret_cast<const uint32_t *>(src.ptr());
+    uint32_t *dst32 = reinterpret_cast<uint32_t *>(dst_u8);
+    const int32_t *o2i_ptr = o2i.ptr();
+    for (int idx = 0; idx < limit; ++idx) {
+        const int ci = o2i_ptr[idx];
+        if (ci >= 0 && ci < src_texels) {
+            dst32[idx] = src32[ci];
+        }
+    }
+    return out;
+}
+
+godot::PackedByteArray DCWorldExt::pack_ptt_albedo_from_bounce(const godot::Dictionary &opts) const {
+    PackedByteArray out;
+    const int gw = int(opts.get("gi_w", 0));
+    const int gh = int(opts.get("gi_h", 0));
+    const int sample_w = int(opts.get("sample_w", 0));
+    const int sample_h = int(opts.get("sample_h", 0));
+    const int lut_slots = int(opts.get("lut_slots", 0));
+    if (gw <= 0 || gh <= 0 || sample_w <= 0 || sample_h <= 0 || lut_slots <= 0 ||
+        gw > INT32_MAX / 4 / gh || sample_w > INT32_MAX / sample_h) {
+        return out;
+    }
+    const PackedByteArray bounce_bytes = opts.get("bounce_bytes", PackedByteArray());
+    if (int(bounce_bytes.size()) < lut_slots * 4) {
+        return out;
+    }
+    const bool use_owner = bool(opts.get("use_owner", false));
+    const PackedInt32Array owner_indices = opts.get("pixel_owner_indices", PackedInt32Array());
+    const PackedByteArray owner_present = opts.get("pixel_owner_present", PackedByteArray());
+    const PackedByteArray enum_data = opts.get("enum_data", PackedByteArray());
+    const int sample_pixels = sample_w * sample_h;
+    if (use_owner) {
+        if (int(owner_indices.size()) < sample_pixels || int(owner_present.size()) < sample_pixels) {
+            return out;
+        }
+    } else {
+        if (int(enum_data.size()) < sample_pixels * 4) {
+            return out;
+        }
+    }
+
+    const uint8_t fb_r = uint8_t(std::clamp(int(opts.get("fallback_r", 0)), 0, 255));
+    const uint8_t fb_g = uint8_t(std::clamp(int(opts.get("fallback_g", 0)), 0, 255));
+    const uint8_t fb_b = uint8_t(std::clamp(int(opts.get("fallback_b", 0)), 0, 255));
+    const uint32_t fallback_word = uint32_t(fb_r) | (uint32_t(fb_g) << 8) | (uint32_t(fb_b) << 16);
+
+    out.resize(gw * gh * 4);
+    uint32_t *dst32 = reinterpret_cast<uint32_t *>(out.ptrw());
+    const uint32_t *bounce32 = reinterpret_cast<const uint32_t *>(bounce_bytes.ptr());
+    const int32_t *oi_ptr = use_owner ? owner_indices.ptr() : nullptr;
+    const uint8_t *op_ptr = use_owner ? owner_present.ptr() : nullptr;
+    const uint8_t *en_ptr = use_owner ? nullptr : enum_data.ptr();
+
+    for (int gy = 0; gy < gh; ++gy) {
+        const int sy = std::clamp(int((double(gy) + 0.5) / double(gh) * double(sample_h)), 0, sample_h - 1);
+        const int dst_row = gy * gw;
+        const int src_row = sy * sample_w;
+        for (int gx = 0; gx < gw; ++gx) {
+            const int sx = std::clamp(int((double(gx) + 0.5) / double(gw) * double(sample_w)), 0, sample_w - 1);
+            const int sp = src_row + sx;
+            int cell_idx = -1;
+            if (use_owner) {
+                if (op_ptr[sp] != 0) {
+                    cell_idx = oi_ptr[sp];
+                }
+            } else {
+                const int ep = sp * 4;
+                const int cid = int(en_ptr[ep + 1]) | (int(en_ptr[ep + 2]) << 8);
+                if (cid != 0xFFFF) {
+                    cell_idx = cid;
+                }
+            }
+            dst32[dst_row + gx] = (cell_idx >= 0 && cell_idx < lut_slots)
+                ? bounce32[cell_idx]
+                : fallback_word;
+        }
+    }
     return out;
 }
 

@@ -2,7 +2,15 @@ extends RefCounted
 
 const LightingBindings = preload("res://scripts/rendering/renderer_lighting_bindings.gd")
 
-## Stateless collaborator for ShrubLayer.
+## Terrain horizon baking and coverage-mesh state owned by HexRenderer.
+
+class State extends RefCounted:
+	var coverage_mesh_stats: Dictionary = {}
+	var coverage_mesh_script: Script = null
+	var visual_tile_horizon_world: WorldData = null
+	var horizon_bake_vp: SubViewport = null
+	var horizon_bake_world: WorldData = null
+	var horizon_bake_waited: int = 0
 
 static func _apply_coverage_mesh_enabled(host) -> void:
 
@@ -38,7 +46,7 @@ static func _push_terrain_horizon_uniforms(host) -> void:
 	# [land-water-split 2026-11-02] 走 world_map 的水面 program 与陆地共用同一套
 	# horizon / GI 参数（海面也有地平线遮蔽与天空可见度）。这条路径是 GM 实时调参，
 	# 不走 _apply_uniforms，漏推会让海面光照停在旧值。
-	if host._water_mat != null and host._water_uses_world_map:
+	if host._water_mat != null and host._shader_state.water_uses_world_map:
 		_push_gi_strength_uniforms(host, host._water_mat)
 	# tiled 模式 horizon 在 visual_tiles.horizon（Texture2DArray），不写 world.terrain_horizon_tex。
 	# 若仍按 legacy tex!=null 判断，会在 _apply_uniforms 末尾把植被 bound 盖回 false →
@@ -67,8 +75,8 @@ static func _push_terrain_horizon_uniforms(host) -> void:
 		host._building_visual_layer.set_terrain_lighting(host._shader_mat)
 	if is_instance_valid(host._trade_visual_layer):
 		host._trade_visual_layer.refresh_terrain_lighting(host._shader_mat)
-	if is_instance_valid(host._military_visual_layer):
-		host._military_visual_layer.set_terrain_lighting(host._world, host._shader_mat)
+	if is_instance_valid(host._runtime_state.military_visual_layer):
+		host._runtime_state.military_visual_layer.set_terrain_lighting(host._world, host._shader_mat)
 	if host._world_lighting_field != null:
 		host._world_lighting_field.set_horizon_params(
 			host.terrain_horizon_strength,
@@ -142,13 +150,13 @@ static func _start_visual_tile_horizon_bake(host, world: WorldData) -> void:
 
 	if world == null or world.visual_tiles == null or world.visual_tiles.layout == null:
 		return
-	if host._visual_tile_horizon_baker != null:
-		host._visual_tile_horizon_baker.cancel()
+	if host._runtime_state.visual_tile_horizon_baker != null:
+		host._runtime_state.visual_tile_horizon_baker.cancel()
 	var tiles = world.visual_tiles
 	var generation_id = int(tiles.layout.generation_id)
-	host._visual_tile_horizon_baker = host.VisualTileHorizonBakerScript.new()
-	host._visual_tile_horizon_world = world
-	host._visual_tile_horizon_baker.completed.connect(
+	host._runtime_state.visual_tile_horizon_baker = host.VisualTileHorizonBakerScript.new()
+	host._terrain_horizon_state.visual_tile_horizon_world = world
+	host._runtime_state.visual_tile_horizon_baker.completed.connect(
 		func(success: bool, report: Dictionary) -> void:
 			host._on_visual_tile_horizon_completed(world, generation_id, success, report),
 		CONNECT_ONE_SHOT)
@@ -158,7 +166,7 @@ static func _start_visual_tile_horizon_bake(host, world: WorldData) -> void:
 	world.terrain_horizon_gpu_pending = false
 	print("[visual-tiles/horizon] compute start generation=%d layers=%d" % [
 		generation_id, int(tiles.layout.layer_count)])
-	host._visual_tile_horizon_baker.start(tiles, generation_id, params)
+	host._runtime_state.visual_tile_horizon_baker.start(tiles, generation_id, params)
 
 
 
@@ -422,24 +430,26 @@ static func _start_terrain_horizon_bake(host, world: WorldData, params: Dictiona
 	vp.add_child(rect)
 	host.add_child(vp)
 
-	host._horizon_bake_vp = vp
-	host._horizon_bake_world = world
-	host._horizon_bake_waited = 0
+	var state: State = host._terrain_horizon_state
+	state.horizon_bake_vp = vp
+	state.horizon_bake_world = world
+	state.horizon_bake_waited = 0
 	# UPDATE_ONCE 的 viewport 需一次完整绘制才有内容；用 frame_post_draw 单次回读。
 	RenderingServer.frame_post_draw.connect(host._on_terrain_horizon_frame_drawn, CONNECT_ONE_SHOT)
 
 
 static func _on_terrain_horizon_frame_drawn(host) -> void:
 
-	if host._horizon_bake_vp == null or not is_instance_valid(host._horizon_bake_vp):
+	var state: State = host._terrain_horizon_state
+	if state.horizon_bake_vp == null or not is_instance_valid(state.horizon_bake_vp):
 		_dispose_horizon_bake_vp(host)
 		return
 	# 时序保险：确保 SubViewport 至少经过一次完整绘制再回读（避免 UPDATE_ONCE 首帧时序空读）。
-	if host._horizon_bake_waited < 1:
-		host._horizon_bake_waited += 1
+	if state.horizon_bake_waited < 1:
+		state.horizon_bake_waited += 1
 		RenderingServer.frame_post_draw.connect(host._on_terrain_horizon_frame_drawn, CONNECT_ONE_SHOT)
 		return
-	var vtex: ViewportTexture = host._horizon_bake_vp.get_texture()
+	var vtex: ViewportTexture = state.horizon_bake_vp.get_texture()
 	var img: Image = vtex.get_image() if vtex != null else null
 	if img == null:
 		push_warning("[terrain_horizon] GPU bake readback returned null image; no cast shadow this world.")
@@ -458,17 +468,17 @@ static func _on_terrain_horizon_frame_drawn(host) -> void:
 		int(round(q1.r * 255.0)), int(round(q1.g * 255.0)), int(round(q1.b * 255.0)), int(round(q1.a * 255.0))])
 	var tex = ImageTexture.create_from_image(img)
 	# 只回填当初发起烘焙的那个 world（避免 regenerate 竞态把旧图写到新 world）。
-	if host._horizon_bake_world != null:
-		host._horizon_bake_world.terrain_horizon_tex = tex
+	if state.horizon_bake_world != null:
+		state.horizon_bake_world.terrain_horizon_tex = tex
 	# 关键修复：延迟回读晚于生成期 _apply_uniforms，必须把纹理显式补推给主 shader，否则主地图
 	# 仍持 null → terrain_horizon_tex_bound=false → 运行期 terrain_horizon_direct_visibility 直接
 	# return 1.0（无阴影）。_push_terrain_horizon_uniforms 只推标量 + 植被层，不含主 shader tex。
 	var applied = false
-	if host._world == host._horizon_bake_world and host._shader_mat != null:
+	if host._world == state.horizon_bake_world and host._shader_mat != null:
 		host._push_world_uniform("terrain_horizon_tex", tex)
 		host._push_world_uniform("terrain_horizon_tex_bound", true)
 		applied = true
-	if host._world == host._horizon_bake_world:
+	if host._world == state.horizon_bake_world:
 		host._push_terrain_horizon_uniforms()
 		host._configure_world_lighting_field()
 		host._push_world_lighting_field_inputs()
@@ -478,10 +488,11 @@ static func _on_terrain_horizon_frame_drawn(host) -> void:
 
 static func _dispose_horizon_bake_vp(host) -> void:
 
-	if host._horizon_bake_vp != null and is_instance_valid(host._horizon_bake_vp):
-		host._horizon_bake_vp.queue_free()
-	host._horizon_bake_vp = null
-	host._horizon_bake_world = null
+	var state: State = host._terrain_horizon_state
+	if state.horizon_bake_vp != null and is_instance_valid(state.horizon_bake_vp):
+		state.horizon_bake_vp.queue_free()
+	state.horizon_bake_vp = null
+	state.horizon_bake_world = null
 
 
 
@@ -519,8 +530,8 @@ static func toggle_world_shader_disabled(host) -> bool:
 	if host._world_quad == null:
 		print("[hex_renderer] _world_quad null, cannot toggle shader")
 		return false
-	host._shader_disabled_by_toggle = not host._shader_disabled_by_toggle
-	if host._shader_disabled_by_toggle:
+	host._shader_state.shader_disabled_by_toggle = not host._shader_state.shader_disabled_by_toggle
+	if host._shader_state.shader_disabled_by_toggle:
 		host._world_quad.material = null
 		# [web-water-pass] 两片是同一个渲染成本的两半，只关第一片会把"关掉 shader 的
 		# ΔFPS"量小一半（水面 pass 仍在跑），探针结论就错了。
@@ -531,16 +542,16 @@ static func toggle_world_shader_disabled(host) -> bool:
 		if host._water_quad != null:
 			host._water_quad.material = host._water_mat
 	print("[hex_renderer] world shader disabled=%s — material=%s" % [
-		str(host._shader_disabled_by_toggle),
+		str(host._shader_state.shader_disabled_by_toggle),
 		str(host._world_quad.material)
 	])
-	return host._shader_disabled_by_toggle
+	return host._shader_state.shader_disabled_by_toggle
 
 
 
 static func is_world_shader_disabled(host) -> bool:
 
-	return host._shader_disabled_by_toggle
+	return host._shader_state.shader_disabled_by_toggle
 
 
 static func set_ecology_visual_quality(host, q: int) -> void:
@@ -611,16 +622,16 @@ static func land_water_split_diagnostics(host) -> Dictionary:
 		"split_active": host._split_active(),
 		"water_pass_active": host._water_pass_active(),
 		"split_program_failed": host._split_program_failed,
-		"water_pass_failed": host._water_pass_failed,
+		"water_pass_failed": host._shader_state.water_pass_failed,
 		"coverage_enabled": host.terrain_coverage_mesh_enabled,
-		"coverage_module_loaded": host._coverage_mesh_script != null,
+		"coverage_module_loaded": host._terrain_horizon_state.coverage_mesh_script != null,
 		"coverage_ok": bool(host._coverage_mesh_result.get("ok", false)),
 		"coverage_reason": String(host._coverage_mesh_result.get("reason", "")),
-		"coverage_stats": host._coverage_mesh_stats.duplicate(),
+		"coverage_stats": host._terrain_horizon_state.coverage_mesh_stats.duplicate(),
 		"land_program_land_only": host._shader_mat != null and host._shader_mat.shader != null \
 			and host._shader_mat.shader.code.contains("PK_LAND_ONLY"),
-		"water_program_kind": host._water_program_kind,
-		"water_program_uses_world_map": host._water_uses_world_map,
+		"water_program_kind": host._shader_state.water_program_kind,
+		"water_program_uses_world_map": host._shader_state.water_uses_world_map,
 	}
 
 
@@ -633,7 +644,7 @@ static func _set_world_quad_mesh(host, mesh: Mesh) -> void:
 		host._coverage_land_mesh = null
 		host._coverage_water_mesh = null
 		host._coverage_mesh_result = {}
-		host._coverage_mesh_stats = {}
+		host._terrain_horizon_state.coverage_mesh_stats = {}
 	if host._world_quad != null:
 		host._world_quad.mesh = mesh
 	if host._water_quad != null and is_instance_valid(host._water_quad):
@@ -654,7 +665,7 @@ static func _apply_world_quad_geometry(host) -> void:
 	if host._world == null or host._map == null or host._map.cell_count() == 0:
 		host._coverage_land_mesh = null
 		host._coverage_water_mesh = null
-		host._coverage_mesh_stats = {}
+		host._terrain_horizon_state.coverage_mesh_stats = {}
 		host._set_world_quad_mesh(null)
 		return
 	var bounds = host._world.world_bounds
@@ -662,7 +673,7 @@ static func _apply_world_quad_geometry(host) -> void:
 	var land_mesh: Mesh = null
 	var water_mesh: Mesh = null
 	host._coverage_mesh_result = {}
-	host._coverage_mesh_stats = {}
+	host._terrain_horizon_state.coverage_mesh_stats = {}
 	# 覆盖 mesh 只在"真的有两个 program"时才有意义：单 program（Web MID / 拆分关闭 /
 	# 回退）必须由陆地 quad 铺满整张地图，否则水面像素会露背景。所以这里判定
 	# _water_pass_active() 而不是 _split_active()。
@@ -674,7 +685,7 @@ static func _apply_world_quad_geometry(host) -> void:
 			host._coverage_mesh_result = {"ok": true, "reason": "",
 				"stats": (result.get("stats", {}) as Dictionary).duplicate(),
 				"land_vertices": result["land_vertices"], "water_vertices": result["water_vertices"]}
-			host._coverage_mesh_stats = result.get("stats", {})
+			host._terrain_horizon_state.coverage_mesh_stats = result.get("stats", {})
 		else:
 			host._coverage_mesh_result = {"ok": false,
 				"reason": String(result.get("reason", "unknown"))}
@@ -703,15 +714,16 @@ static func _build_coverage_meshes(host, bounds: Rect2, wrap_period_x: float) ->
 
 	if not host.terrain_coverage_mesh_enabled:
 		return {"ok": false, "reason": "disabled"}
-	if host._coverage_mesh_script == null:
+	var state: State = host._terrain_horizon_state
+	if state.coverage_mesh_script == null:
 		if not ResourceLoader.exists(host.TERRAIN_COVERAGE_MESH_PATH):
 			return {"ok": false, "reason": "module_missing"}
-		host._coverage_mesh_script = ResourceLoader.load(
+		state.coverage_mesh_script = ResourceLoader.load(
 			host.TERRAIN_COVERAGE_MESH_PATH, "Script", ResourceLoader.CACHE_MODE_IGNORE) as Script
-	if host._coverage_mesh_script == null:
+	if state.coverage_mesh_script == null:
 		return {"ok": false, "reason": "module_load_failed"}
 	var started_usec = Time.get_ticks_usec()
-	var result: Variant = host._coverage_mesh_script.call(
+	var result: Variant = state.coverage_mesh_script.call(
 		"build", host._world, bounds, wrap_period_x)
 	var elapsed_ms = float(Time.get_ticks_usec() - started_usec) / 1000.0
 	if typeof(result) != TYPE_DICTIONARY:

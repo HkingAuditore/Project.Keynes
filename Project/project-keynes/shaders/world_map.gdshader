@@ -88,6 +88,8 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [terrain-horizon-dir-blur 2026-11-27] 移动 HIGH 恢复材质贴图阵列；全平台移除近景 fbm 噪点；
 //   8 方向静态遮蔽角解包为 2 层 LINEAR RGBA8 并与 gi_sky 同批做烘焙期 3×3 高斯模糊；touch。
 // [slope-aware-mapping 2026-11-29] 陡坡岩石暴露、层理、法线与粗糙度强化（land_pipeline）；touch 触发重编。
+// [mobile-high-slim-land 2026-11-30] 陆地 PK_MOBILE_HIGH_SLIM 编译期精简 + tiled 法线/起伏地址复用 + 水面跳过无用 edge_distance；touch。
+// [night-blackout-fix 2026-11-30] 修复 macro_lit/legacy/web 水面夜间暗部地板缺失与共享光图月光方向取反；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /
@@ -463,9 +465,11 @@ void fragment() {
 	vec4 pixel_noise = vec4(0.5);  // 中性灰值，不调 fbm 也不影响
 #else
 	vec4 pixel_noise = texture(noise_tex, (wp * 0.071 + vec2(19.0, -23.0)) / NOISE_TEX_SCALE);
+#ifndef PK_MOBILE_HIGH_SLIM
 	if ((pixel_noise.g + pixel_noise.b) <= 0.0001 && pixel_noise.a >= 0.98) {
 		pixel_noise = derive_independent_noise4(wp * 0.071 + vec2(19.0, -23.0));
 	}
+#endif
 #endif
 
 	// height 一次采样同时给出：RG=16-bit 高程，B=天然河流 SDF，A=运河 SDF。
@@ -488,7 +492,7 @@ void fragment() {
 	// 出现次数守着"整条 fragment 只采一次 edge_distance"（所以这里连注释都别再写
 	// 那个带括号的调用形式）。PK_CELL_FIELD 下仍然要这一次采样（只为 .g 的沟谷 crease）。
 	vec2 shore_frac = vec2(0.0);
-#ifdef VT_USE_EDGE_DISTANCE
+#if defined(VT_USE_EDGE_DISTANCE) && !(defined(PK_WATER_ONLY) && defined(PK_CELL_FIELD))
 	vec4 edge_px = visual_sample_edge_distance(uv);
 #endif
 #ifdef PK_CELL_FIELD
@@ -501,7 +505,7 @@ void fragment() {
 	//                方案 §3.8 明确要求留着（该次采样仍在，只是不再读 .r / .ba）。
 	float field_edge_gap = pk_cell_field_edge_gap(cell_field);
 	scals.r = field_edge_gap;
-#ifdef VT_USE_EDGE_DISTANCE
+#if defined(VT_USE_EDGE_DISTANCE) && !defined(PK_WATER_ONLY)
 	scals.a = edge_px.g;
 #endif
 	shore_frac = pk_cell_field_shore_frac(cell_field, cell_e0, cell_e1, cell_e2);
@@ -563,7 +567,7 @@ void fragment() {
 	//
 	// [pr10 合并] 水深 field_water_depth 与 fog_k 共用同一批 aux 取值，水面 program
 	// 不必在 water_pipeline 里重复取表。LOW 取主导格 1 次，MID/HIGH 三格取一次。
-#if defined(PK_QUALITY_LOW)
+#if defined(PK_QUALITY_LOW) || (defined(PK_MOBILE_HIGH_SLIM) && defined(PK_LAND_ONLY))
 	vec4 dominant_aux = pk_cell_aux_at(field_dom_c);
 	float field_water_depth = dominant_aux.g;
 	float field_fog = mix(1.0, dominant_aux.r,
@@ -1035,7 +1039,7 @@ void fragment() {
 			// 全黑 = 两条数据源一致；整屏红 = 单位或坐标口径错（例如把 world 单位当 gap，
 			// 或 warp 没生效）。scals.r 在 PK 下就是 pk_cell_field_edge_gap()。
 			// 复用 SETUP 那一次 edge_distance 采样（不新增采样点）。
-#ifdef VT_USE_EDGE_DISTANCE
+#if defined(VT_USE_EDGE_DISTANCE) && !defined(PK_WATER_ONLY)
 			float field_gap_err = abs(edge_px.r - scals.r);
 			vec3 field_gap_col = vec3(clamp(field_gap_err * 25.0, 0.0, 1.0));
 			if (field_gap_err > 0.04) { field_gap_col = vec3(1.0, 0.0, 0.0); }

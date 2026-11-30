@@ -4,7 +4,7 @@ extends RefCounted
 
 
 static func _trade_cache_key(host) -> String:
-	return "%s:%d" % [host._trade_view, host._trade_offset]
+	return "%s:%d" % [host._state.trade_view, host._state.trade_offset]
 
 
 static func _trade_good_name(host, good_index: int) -> String:
@@ -44,32 +44,32 @@ static func _refresh_trade_page(host, wanted: Dictionary) -> void:
 		return
 	var summary: Dictionary = host._model.get("trade_summary", {})
 	var revision = int(summary.get("revision", -1))
-	if revision != host._trade_revision:
-		host._trade_revision = revision
-		host._trade_cache.clear()
+	if revision != host._state.trade_revision:
+		host._state.trade_revision = revision
+		host._state.trade_cache.clear()
 	var cache_key = host._trade_cache_key()
-	var page: Dictionary = host._trade_cache.get(cache_key, {})
+	var page: Dictionary = host._state.trade_cache.get(cache_key, {})
 	if page.is_empty():
-		page = economy.country_trade_snapshot(country_handle, host._trade_view,
-			host._trade_offset, 32)
+		page = economy.country_trade_snapshot(country_handle, host._state.trade_view,
+			host._state.trade_offset, 32)
 		if bool(page.get("ok", false)):
-			host._trade_cache[cache_key] = page
+			host._state.trade_cache[cache_key] = page
 	if not bool(page.get("ok", false)):
 		host._empty_label.text = String(page.get("reason", "贸易数据暂不可用"))
 		host._empty_label.visible = true
 		host._set_status("", false)
 		return
 	var total = int(page.get("total", 0))
-	var begin = int(page.get("offset", host._trade_offset))
+	var begin = int(page.get("offset", host._state.trade_offset))
 	var has_more = bool(page.get("has_more", false))
-	host._trade_offset = begin
-	host._trade_page_label.text = "%d-%d / %d" % [
+	host._state.trade_offset = begin
+	host._state.trade_page_label.text = "%d-%d / %d" % [
 		begin + 1 if total > 0 else 0,
 		mini(begin + 32, total), total]
-	host._trade_prev.disabled = begin <= 0
-	host._trade_next.disabled = not has_more
+	host._state.trade_prev.disabled = begin <= 0
+	host._state.trade_next.disabled = not has_more
 	var row_count = 0
-	if host._trade_view == "goods":
+	if host._state.trade_view == "goods":
 		var goods: PackedInt32Array = page.get("goods", PackedInt32Array())
 		var imports: PackedInt64Array = page.get("import_quantity", PackedInt64Array())
 		var exports: PackedInt64Array = page.get("export_quantity", PackedInt64Array())
@@ -179,8 +179,8 @@ static func _refresh_trade_page(host, wanted: Dictionary) -> void:
 
 
 static func _ensure_trade_row(host, key: String) -> Dictionary:
-	if host._trade_rows.has(key):
-		return host._trade_rows[key]
+	if host._state.trade_rows.has(key):
+		return host._state.trade_rows[key]
 	var panel = host.TradeRowScene.instantiate() as PanelContainer
 	panel.name = "Trade_%s" % key.replace(":", "_")
 	var badge = panel.get_node("Body/Icon") as IconBadge
@@ -194,7 +194,7 @@ static func _ensure_trade_row(host, key: String) -> Dictionary:
 		"base": panel.get_node("Body/Base") as Label,
 		"tariff": panel.get_node("Body/Tariff") as Label,
 		"page": "trade", "item_id": key}
-	host._trade_rows[key] = result
+	host._state.trade_rows[key] = result
 	return result
 
 

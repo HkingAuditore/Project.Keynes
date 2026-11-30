@@ -3,8 +3,8 @@ extends RefCounted
 ## Stateless weather diagnostics; WeatherSystem remains the state owner.
 
 static func cell_world_pos(host, cell: HexCell) -> Vector2:
-	if host._tick_cell_pos.has(cell):
-		return host._tick_cell_pos[cell]
+	if host._state.tick_cell_pos.has(cell):
+		return host._state.tick_cell_pos[cell]
 	return HexUtils.cube_to_world(cell.q, cell.r, host._hex_size)
 
 static func front_diagnostic_kind(host, temp_advection: float) -> int:

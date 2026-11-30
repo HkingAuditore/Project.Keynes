@@ -36,8 +36,8 @@ static func set_day_phase(host, v: float) -> void:
 
 	host._day_phase = fposmod(v, 1.0)
 	host._push_world_uniform("sky_global_day_weight", host._global_sky_day_weight())
-	if host._sky_background != null:
-		host._sky_background.set_global_time(host._day_phase, host.day_night_enabled)
+	if host._runtime_state.sky_background != null:
+		host._runtime_state.sky_background.set_global_time(host._day_phase, host.day_night_enabled)
 	host._push_water_lighting_uniforms()
 	if host._shader_mat != null:
 		host._push_world_uniform("day_phase", host._day_phase)

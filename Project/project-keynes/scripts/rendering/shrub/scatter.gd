@@ -109,14 +109,14 @@ static func _try_append_instance(host,
 	var variant = host._hash01(key, 300 + attempt)
 
 	host._instance_cell_indices.append(idx)
-	host._instance_cells.append(cell)
+	host._state.instance_cells.append(cell)
 	host._instance_positions.append(pos)
-	host._instance_rotations.append(_instance_rotation(host, key, attempt))
+	host._state.instance_rotations.append(_instance_rotation(host, key, attempt))
 	host._instance_sizes.append(size)
-	host._instance_seeds.append(host._hash01(key, 600 + attempt))
-	host._instance_variants.append(variant)
-	host._instance_forms.append(host.pack_form(int(form.x), int(form.y)))
-	host._instance_scores.append(world_noise * 0.66 + cell_suitability * 0.27 + host._hash01(key, 7600 + attempt) * 0.07)
+	host._state.instance_seeds.append(host._hash01(key, 600 + attempt))
+	host._state.instance_variants.append(variant)
+	host._state.instance_forms.append(host.pack_form(int(form.x), int(form.y)))
+	host._state.instance_scores.append(world_noise * 0.66 + cell_suitability * 0.27 + host._hash01(key, 7600 + attempt) * 0.07)
 
 
 
@@ -274,7 +274,7 @@ static func _apply_instance_cap(host) -> void:
 	for i in range(n):
 		order[i] = i
 	order.sort_custom(func(a: int, b: int) -> bool:
-		return host._instance_scores[a] > host._instance_scores[b]
+		return host._state.instance_scores[a] > host._state.instance_scores[b]
 	)
 	var keep_lookup = {}
 	for i in range(cap):
@@ -293,22 +293,22 @@ static func _apply_instance_cap(host) -> void:
 			continue
 		next_cell_indices.append(host._instance_cell_indices[i])
 		next_positions.append(host._instance_positions[i])
-		next_rotations.append(host._instance_rotations[i])
+		next_rotations.append(host._state.instance_rotations[i])
 		next_sizes.append(host._instance_sizes[i])
-		next_seeds.append(host._instance_seeds[i])
-		next_variants.append(host._instance_variants[i])
-		next_forms.append(host._instance_forms[i])
-		next_scores.append(host._instance_scores[i])
-		next_cells.append(host._instance_cells[i])
+		next_seeds.append(host._state.instance_seeds[i])
+		next_variants.append(host._state.instance_variants[i])
+		next_forms.append(host._state.instance_forms[i])
+		next_scores.append(host._state.instance_scores[i])
+		next_cells.append(host._state.instance_cells[i])
 	host._instance_cell_indices = next_cell_indices
 	host._instance_positions = next_positions
-	host._instance_rotations = next_rotations
+	host._state.instance_rotations = next_rotations
 	host._instance_sizes = next_sizes
-	host._instance_seeds = next_seeds
-	host._instance_variants = next_variants
-	host._instance_forms = next_forms
-	host._instance_scores = next_scores
-	host._instance_cells = next_cells
+	host._state.instance_seeds = next_seeds
+	host._state.instance_variants = next_variants
+	host._state.instance_forms = next_forms
+	host._state.instance_scores = next_scores
+	host._state.instance_cells = next_cells
 
 
 
@@ -359,7 +359,7 @@ static func _world_micro_gap(host, world_pos: Vector2, key: int, attempt: int) -
 
 static func _instance_transform(host, i: int) -> Transform2D:
 
-	var rot = host._instance_rotations[i]
+	var rot = host._state.instance_rotations[i]
 	var size = host._instance_sizes[i]
 	var x_axis = Vector2(cos(rot), sin(rot)) * size
 	var y_axis = Vector2(-sin(rot), cos(rot)) * size

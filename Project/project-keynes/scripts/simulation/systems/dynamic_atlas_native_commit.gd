@@ -77,7 +77,7 @@ static func _maybe_enqueue_cpp_commit_task(owner: DynamicVisualAtlasUploadSystem
 	if stride_count <= 0 and not need_init:
 		var current_buf: PackedByteArray = owner._current_cpp_atlas_buffer(channel)
 		if current_buf.size() == expected_size and current_buf == buf:
-			owner._cpp_commit_skip_count += 1
+			owner._state.cpp_commit_skip_count += 1
 			return
 		if not force_commit:
 			return
@@ -119,7 +119,7 @@ static func _log_ice_commit_sample(owner: DynamicVisualAtlasUploadSystem, buf_ic
 			if bv > ice_max:
 				ice_max = bv
 	print("[ice_atlas/COMMIT] run#%d need_init=%s stride=%d buf_n=%d nonzero=%d max=%d tex_rid=%s" % [
-		owner._dvas_ice_commit_runs, str(need_init), stride_count,
+		owner._state.dvas_ice_commit_runs, str(need_init), stride_count,
 		ice_n, ice_nonzero, ice_max,
 		str(owner.world_data.ice_state_tex.get_rid()) if owner.world_data.ice_state_tex != null else "<null>",
 	])
@@ -155,12 +155,12 @@ static func _burn_in_eco_state(owner: DynamicVisualAtlasUploadSystem, ext: Objec
 
 # 复用 _finalize_stride 的 phase breakdown 打印格式（cpp_pipeline 路径同款 grep）。
 static func _print_phase_breakdown_window(owner: DynamicVisualAtlasUploadSystem, path_tag: String) -> void:
-	var n: float = float(owner._dvas_diag_stride_count)
+	var n: float = float(owner._state.dvas_diag_stride_count)
 	if n <= 0.0:
 		return
-	var avg_ticks: float = float(owner._dvas_diag_ticks_accum) / n
+	var avg_ticks: float = float(owner._state.dvas_diag_ticks_accum) / n
 	print_rich("[color=#888]dynamic_visual_atlas_upload diag(%s): avg_ticks_per_stride=%.2f, max_tick_ms=%.2f (over %d strides)[/color]"
-			% [path_tag, avg_ticks, owner._dvas_diag_max_tick_ms, owner._dvas_diag_stride_count])
+			% [path_tag, avg_ticks, owner._state.dvas_diag_max_tick_ms, owner._state.dvas_diag_stride_count])
 	var dyn_p: float = float(owner._dvas_diag_phase_ms_accum["dynamic_prepare_ms"]) / n
 	var dyn_s: float = float(owner._dvas_diag_phase_ms_accum["dynamic_step_ms"]) / n
 	var dyn_f: float = float(owner._dvas_diag_phase_ms_accum["dynamic_finalize_ms"]) / n

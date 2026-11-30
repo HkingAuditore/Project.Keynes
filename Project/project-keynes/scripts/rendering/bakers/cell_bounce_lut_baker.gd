@@ -129,4 +129,4 @@ static func _upload_bounce_lut(baker: MapBaker, world: WorldData, lw: int, lh: i
 		bytes, lw, lh, Image.FORMAT_RGBA8, world.bounce_lut_tex)
 	world.bounce_lut_bytes = bytes
 	if world.ptt_gi_ready and not world.ptt_albedo_refresh_suspended:
-		PttGiBaker.refresh_albedo(world, bytes)
+		PttGiBaker.refresh_albedo(world, bytes, baker._world_ext)

@@ -15,14 +15,14 @@ func _on_era_reward_choice_requested(host, generation: int, choice_index: int) -
 
 
 func open_era_reward_offer(host) -> void:
-	host._era_reward_dismissed_generation = 0
+	host._state.era_reward_dismissed_generation = 0
 	_sync_era_reward_offer(host)
 
 
 func dismiss_era_reward_offer(host) -> void:
 	if not era_reward_locked(host) or host._ui_manager == null:
 		return
-	host._era_reward_dismissed_generation = host._era_reward_generation
+	host._state.era_reward_dismissed_generation = host._era_reward_generation
 	host._ui_manager.close_era_reward_offer()
 
 
@@ -35,16 +35,16 @@ func _sync_era_reward_offer(host) -> void:
 	host._ui_manager.notify_era_reward_offer(offer)
 	var generation := int(offer.get("offer_generation", 0))
 	var status := String(offer.get("status", "NONE"))
-	var changed: bool = generation != host._era_reward_generation or status != host._era_reward_last_status
+	var changed: bool = generation != host._era_reward_generation or status != host._state.era_reward_last_status
 	host._era_reward_generation = generation
-	host._era_reward_last_status = status
+	host._state.era_reward_last_status = status
 	if changed:
 		host.era_reward_offer_changed.emit(offer)
 	if not era_reward_locked(host):
 		if host._ui_manager.is_era_reward_modal_open():
 			host._ui_manager.close_era_reward_offer()
 		return
-	if host._ui_manager.is_era_ceremony_playing() or generation == host._era_reward_dismissed_generation:
+	if host._ui_manager.is_era_ceremony_playing() or generation == host._state.era_reward_dismissed_generation:
 		return
 	if changed or not host._ui_manager.is_era_reward_modal_open():
 		host._ui_manager.show_era_reward_offer(offer)
@@ -118,9 +118,9 @@ func _allocate_command_sequence(host) -> int:
 
 func _on_era_advancement_changed(host, snapshot: Dictionary) -> void:
 	var digest = snapshot.hash()
-	if digest == host._era_advancement_snapshot_hash:
+	if digest == host._state.era_advancement_snapshot_hash:
 		return
-	host._era_advancement_snapshot_hash = digest
+	host._state.era_advancement_snapshot_hash = digest
 	host.era_advancement_changed.emit(snapshot)
 
 
@@ -157,10 +157,10 @@ func _sync_ideology_draw(host) -> void:
 		return
 	var snapshot: Dictionary = _ideology_player_snapshot(host)
 	var generation := int(snapshot.get("offer_generation", 0))
-	if generation == 0 or generation == host._shown_ideology_generation:
+	if generation == 0 or generation == host._state.shown_ideology_generation:
 		return
 	snapshot["offer_eligibility"] = ideology_offer_eligibility(host)
-	host._shown_ideology_generation = generation
+	host._state.shown_ideology_generation = generation
 	if host._ui_manager != null:
 		host._ui_manager.open_country_section("ideology")
 	host.ideology_offer_ready.emit(snapshot)

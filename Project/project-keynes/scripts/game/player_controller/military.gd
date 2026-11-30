@@ -104,7 +104,7 @@ func _submit_military_command(host, id: StringName, args: Dictionary,
 			var admitted_day := int(result.get("effective_day", -1))
 			result["message"] = "军事命令已排队，第 %d 日结算。" % admitted_day \
 				if admitted_day >= 0 else "军事命令已排队。"
-		host._military_last_sequence = sequence
+		host._state.military_last_sequence = sequence
 	else:
 		result["message"] = command_rejection_message(String(result.get("code",
 			result.get("reason", "command_rejected"))))
@@ -132,7 +132,7 @@ static func command_rejection_message(code: String) -> String:
 
 
 func military_last_sequence(host) -> int:
-	return host._military_last_sequence
+	return host._state.military_last_sequence
 
 
 # ─── Military army orders on the map (design §14.2) ────────────────────────
@@ -157,16 +157,16 @@ func begin_military_arm_order(host, army: int, mode: String, radius: int = 1) ->
 	if not _is_own_army(host, facade, army):
 		return host._result(false, "command_not_owner", "只能指挥本国部队。")
 	host.cancel_military_arm_order()
-	host._military_order_army = army
-	host._military_order_mode = mode
-	host._military_order_radius = radius
-	host._military_order_target = -1
+	host._state.military_order_army = army
+	host._state.military_order_mode = mode
+	host._state.military_order_radius = radius
+	host._state.military_order_target = -1
 	if mode == "area":
-		host._military_order_message = "点击地图选择控制中心，再确认区域。"
+		host._state.military_order_message = "点击地图选择控制中心，再确认区域。"
 	elif mode == "explore":
-		host._military_order_message = "点击地图选择探查中心，再确认探查半径。"
+		host._state.military_order_message = "点击地图选择探查中心，再确认探查半径。"
 	else:
-		host._military_order_message = "点击地图预览路线，再确认行军。"
+		host._state.military_order_message = "点击地图预览路线，再确认行军。"
 	host._military_component._apply_military_render_selection(host, army)
 	host._military_component._clear_military_path_preview(host)
 	host._military_component._notify_military_arm_order(host)
@@ -197,14 +197,14 @@ func _is_own_army(host, facade, army: int) -> bool:
 
 
 func cancel_military_arm_order(host) -> void:
-	if host._military_order_mode == "area" or host._military_order_mode == "explore":
+	if host._state.military_order_mode == "area" or host._state.military_order_mode == "explore":
 		host.clear_cell_highlights()
-	host._military_order_army = 0
-	host._military_order_mode = ""
-	host._military_order_radius = 0
-	host._military_order_target = -1
-	host._military_order_preview.clear()
-	host._military_order_message = ""
+	host._state.military_order_army = 0
+	host._state.military_order_mode = ""
+	host._state.military_order_radius = 0
+	host._state.military_order_target = -1
+	host._state.military_order_preview.clear()
+	host._state.military_order_message = ""
 	host._military_component._clear_military_path_preview(host)
 	host._military_component._notify_military_arm_order(host)
 
@@ -212,15 +212,15 @@ func cancel_military_arm_order(host) -> void:
 
 func military_arm_order(host) -> Dictionary:
 	var selected_count = 0
-	var area_cells = host._military_order_preview.get("area", PackedInt32Array())
+	var area_cells = host._state.military_order_preview.get("area", PackedInt32Array())
 	if area_cells is PackedInt32Array:
 		selected_count = (area_cells as PackedInt32Array).size()
-	var ready = host._military_order_target >= 0
-	return {"army": host._military_order_army, "mode": host._military_order_mode,
-		"radius": host._military_order_radius, "target": host._military_order_target,
+	var ready = host._state.military_order_target >= 0
+	return {"army": host._state.military_order_army, "mode": host._state.military_order_mode,
+		"radius": host._state.military_order_radius, "target": host._state.military_order_target,
 		"ready": ready,
-		"message": host._military_order_message,
-		"days": int(host._military_order_preview.get("days", 0)),
+		"message": host._state.military_order_message,
+		"days": int(host._state.military_order_preview.get("days", 0)),
 		"cell_count": selected_count}
 
 
@@ -232,51 +232,51 @@ func _notify_military_arm_order(host) -> void:
 
 
 func set_military_arm_order_radius(host, radius: int) -> void:
-	if host._military_order_mode != "area" and host._military_order_mode != "explore":
+	if host._state.military_order_mode != "area" and host._state.military_order_mode != "explore":
 		return
-	host._military_order_radius = clampi(radius, 1, 6)
-	if host._military_order_target >= 0:
-		host.military_arm_order_click(host._military_order_target)
+	host._state.military_order_radius = clampi(radius, 1, 6)
+	if host._state.military_order_target >= 0:
+		host.military_arm_order_click(host._state.military_order_target)
 	else:
 		host._military_component._notify_military_arm_order(host)
 
 
 func confirm_military_arm_order(host) -> Dictionary:
-	if host._military_order_target < 0:
+	if host._state.military_order_target < 0:
 		return host._result(false, "target_required", "先在地图上选择目标。")
-	var target_cell: int = host._military_order_target
-	var mode: String = host._military_order_mode
+	var target_cell: int = host._state.military_order_target
+	var mode: String = host._state.military_order_mode
 	var facade = host._military_facade()
 	if (mode == "move" or mode == "area") and facade != null and facade.has_method("preview_path"):
-		var recheck: Dictionary = facade.preview_path(host._military_order_army, target_cell)
+		var recheck: Dictionary = facade.preview_path(host._state.military_order_army, target_cell)
 		if not bool(recheck.get("ok", false)):
-			host._military_order_target = -1
-			host._military_order_preview.clear()
+			host._state.military_order_target = -1
+			host._state.military_order_preview.clear()
 			host._military_component._clear_military_path_preview(host)
 			if mode == "area":
 				host.clear_cell_highlights()
 			host._military_component._preview_failed(host, recheck, target_cell)
 			return host._result(false, String(recheck.get("reason", "military_path_unreachable")),
-				host._military_order_message)
-		host._military_order_preview["days"] = int(recheck.get("days", 0))
-		host._military_order_preview["cells"] = recheck.get("cells", PackedInt32Array())
+				host._state.military_order_message)
+		host._state.military_order_preview["days"] = int(recheck.get("days", 0))
+		host._state.military_order_preview["cells"] = recheck.get("cells", PackedInt32Array())
 	var id := &"military.army.move"
-	var args := {"army": host._military_order_army, "cell": target_cell}
+	var args := {"army": host._state.military_order_army, "cell": target_cell}
 	match mode:
 		"area": id = &"military.army.area_control"
 		"explore": id = &"military.army.explore"
 	if id != &"military.army.move":
-		args["radius"] = host._military_order_radius
-		var preview_area = host._military_order_preview.get("area", PackedInt32Array())
+		args["radius"] = host._state.military_order_radius
+		var preview_area = host._state.military_order_preview.get("area", PackedInt32Array())
 		if preview_area is PackedInt32Array and not (preview_area as PackedInt32Array).is_empty():
 			args["cells"] = preview_area
 		else:
-			args["cells"] = host._military_area_cells(target_cell, host._military_order_radius)
+			args["cells"] = host._military_area_cells(target_cell, host._state.military_order_radius)
 	var sent = host.request_command(id, args)
 	if bool(sent.get("ok", false)):
 		host.cancel_military_arm_order()
 	else:
-		host._military_order_message = String(sent.get("message", "命令未能下达，请重试。"))
+		host._state.military_order_message = String(sent.get("message", "命令未能下达，请重试。"))
 		host._military_component._notify_military_arm_order(host)
 	return sent
 
@@ -285,47 +285,47 @@ func confirm_military_arm_order(host) -> Dictionary:
 ## the order (the caller must then not open the cell panel for it).
 
 func military_arm_order_click(host, cell: int) -> bool:
-	if host._military_order_mode.is_empty() or cell < 0:
+	if host._state.military_order_mode.is_empty() or cell < 0:
 		return false
-	if host._military_order_mode == "explore":
-		host._military_order_target = -1
-		host._military_order_preview.clear()
+	if host._state.military_order_mode == "explore":
+		host._state.military_order_target = -1
+		host._state.military_order_preview.clear()
 		host._military_component._clear_military_path_preview(host)
 		host.clear_cell_highlights()
-		var explore_cells = host._military_area_cells(cell, host._military_order_radius)
-		host._military_order_target = cell
-		host._military_order_preview = {"area": explore_cells, "days": 0,
+		var explore_cells = host._military_area_cells(cell, host._state.military_order_radius)
+		host._state.military_order_target = cell
+		host._state.military_order_preview = {"area": explore_cells, "days": 0,
 			"cells": PackedInt32Array()}
 		host.highlight_cells(explore_cells, false)
-		host._military_order_message = "探查范围已标出（半径 %d 格，共 %d 格），确认后部队将自动探路并返回出发点。" % [
-			host._military_order_radius, explore_cells.size()]
+		host._state.military_order_message = "探查范围已标出（半径 %d 格，共 %d 格），确认后部队将自动探路并返回出发点。" % [
+			host._state.military_order_radius, explore_cells.size()]
 		host._military_component._notify_military_arm_order(host)
 		return true
 	var facade = host._military_facade()
-	var preview: Dictionary = facade.preview_path(host._military_order_army, cell) \
+	var preview: Dictionary = facade.preview_path(host._state.military_order_army, cell) \
 		if facade != null and facade.has_method("preview_path") else {}
-	host._military_order_target = -1
-	host._military_order_preview.clear()
+	host._state.military_order_target = -1
+	host._state.military_order_preview.clear()
 	host._military_component._clear_military_path_preview(host)
-	if host._military_order_mode == "area":
+	if host._state.military_order_mode == "area":
 		host.clear_cell_highlights()
 	if not bool(preview.get("ok", false)):
 		host._military_component._preview_failed(host, preview, cell)
 		return true
 	if not host._military_component._show_military_path_preview(host, preview, cell):
-		host._military_order_message = "路线暂不可显示，请重新选择目标。"
+		host._state.military_order_message = "路线暂不可显示，请重新选择目标。"
 		host._military_component._notify_military_arm_order(host)
 		return true
-	host._military_order_target = cell
-	host._military_order_preview = preview.duplicate()
-	if host._military_order_mode == "area":
-		var cells = host._military_area_cells(cell, host._military_order_radius)
-		host._military_order_preview["area"] = cells
+	host._state.military_order_target = cell
+	host._state.military_order_preview = preview.duplicate()
+	if host._state.military_order_mode == "area":
+		var cells = host._military_area_cells(cell, host._state.military_order_radius)
+		host._state.military_order_preview["area"] = cells
 		host.highlight_cells(cells, false)
-		host._military_order_message = "控制范围已标出（半径 %d 格，共 %d 格），确认后部队将执行区域控制。" % [
-			host._military_order_radius, cells.size()]
+		host._state.military_order_message = "控制范围已标出（半径 %d 格，共 %d 格），确认后部队将执行区域控制。" % [
+			host._state.military_order_radius, cells.size()]
 	else:
-		host._military_order_message = "路线已标出（预计 %d 日）；可改选目标，或确认行军。" % [
+		host._state.military_order_message = "路线已标出（预计 %d 日）；可改选目标，或确认行军。" % [
 			int(preview.get("days", 0))]
 	host._military_component._notify_military_arm_order(host)
 	return true
@@ -337,7 +337,7 @@ func _preview_failed(host, preview: Dictionary, cell: int) -> void:
 	var text = "这段路走不通：目标格不可达。"
 	if reason == "military_path_unreachable":
 		text = "这段路走不通：与部队之间没有可通行的路线。"
-	host._military_order_message = text
+	host._state.military_order_message = text
 	host._military_component._notify_military_arm_order(host)
 	if host._ui_manager != null and host._ui_manager.has_method("show_transient_message"):
 		host._ui_manager.call("show_transient_message", text)

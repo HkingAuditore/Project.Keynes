@@ -79,17 +79,20 @@ func begin_frame() -> void:
 func observe_draw() -> void:
 	_map_updates.observe_draw(Time.get_ticks_usec(), Engine.max_fps)
 
-func apply_pending_worker_map(vision_dirty: PackedInt32Array, publish_map: Callable) -> void:
+func apply_pending_worker_map(vision_dirty: PackedInt32Array, publish_map: Callable,
+		min_interval_usec: int = 0) -> void:
 	if not _map_updates.has_pending():
 		return
 	var frame := Engine.get_process_frames()
 	var started := Time.get_ticks_usec()
-	if vision_dirty.is_empty() and not _map_updates.can_apply(frame, started, Engine.max_fps):
+	if vision_dirty.is_empty() \
+			and not _map_updates.can_apply(frame, started, Engine.max_fps, min_interval_usec):
 		return
 	if not publish_map.call(_map_updates.collect(vision_dirty), _pending_map_day, started):
 		_map_updates.reject()
 		return
-	_map_updates.applied(frame, Time.get_ticks_usec() - started)
+	var finished := Time.get_ticks_usec()
+	_map_updates.applied(frame, finished - started, finished)
 
 func presented_worker_day() -> int:
 	return _presented_day

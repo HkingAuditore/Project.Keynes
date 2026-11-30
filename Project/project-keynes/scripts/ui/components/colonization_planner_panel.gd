@@ -1,5 +1,8 @@
 class_name ColonizationPlannerPanel
 extends PanelContainer
+@warning_ignore_start("unused_private_class_variable")
+const ColonizationPlannerState = preload("res://scripts/ui/components/colonization_planner_state.gd")
+var _state := ColonizationPlannerState.new()
 
 const MapWorkflow = preload("res://scripts/ui/components/colonization_map_workflow.gd")
 
@@ -39,15 +42,11 @@ signal expedition_selected(expedition_handle: int)
 
 var _search: LineEdit
 var _sort: OptionButton
-var _workflow: Label
-var _target_button: Button
 var _preview_title: Label
 var _preview_metrics: Label
 var _preview_traits: Label
 var _preview_preferences: Label
 var _preview_effects: Label
-var _preview_route: Label
-var _footer_selection: Label
 var _preview_cache: Dictionary = {}
 var _quote_preview_cache: Dictionary = {}
 var _pending_quote_reads: Dictionary = {}
@@ -83,55 +82,16 @@ var _status: Label
 var _tabs: CategoryTabs
 var _list: VBoxContainer
 var _population_row: HBoxContainer
-var _population_label: Label
 var _population: SpinBox
-var _population_slider: HSlider
 var _feedback: Label
 var _start: Button
 var _expedition_cancel: Button
 var _header_icon: IconBadge
-var _route_stepper: Control
-var _source_pick_button: Button
-var _family_step_label: Label
-var _source_step_icon: IconBadge
-var _family_step_icon: IconBadge
-var _target_step_icon: IconBadge
 var _city_picker: Control
-var _city_cards_box: VBoxContainer
-var _city_cards_identity := ""
-var _city_card_buttons: Array[Button] = []
 var _source_picking := false
-var _guide_card: Control
-var _guide_icon: IconBadge
-var _guide_title: Label
-var _guide_facts: InspectorFactGrid
-var _guide_notes: InspectorNoteList
-var _identity_card: Control
-var _preview_crest: IconBadge
-var _preview_origin: Label
-var _preview_state_pill: Label
-var _preview_trait_summary: RichTextLabel
-var _preview_effect_summary: RichTextLabel
-var _preview_facts: InspectorFactGrid
 var _preview_meters: InspectorMeterList
-var _detail_section: Control
-var _route_block: Control
-var _route_card_icon: IconBadge
-var _route_ready_pill: Label
-var _route_facts: InspectorFactGrid
-var _kit_badges: BadgeRow
-var _route_notes: InspectorNoteList
-var _traits_block: Control
-var _traits_box: VBoxContainer
-var _trait_meters: InspectorMeterList
 var _pref_badges: BadgeRow
-var _effects_block: Control
-var _effects_box: VBoxContainer
-var _effect_notes: InspectorNoteList
-var _max_population_button: Button
-var _preview_hovering := false
 var _planning_identity := ""
-var _identity_pulse_tween: Tween
 
 func _ready() -> void:
 	PlannerControls._ready(self)

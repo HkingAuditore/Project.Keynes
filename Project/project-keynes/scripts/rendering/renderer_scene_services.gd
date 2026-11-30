@@ -82,9 +82,9 @@ static func _ready(host) -> void:
 	host._camera_pitch = deg_to_rad(host.camera_pitch_deg)
 	host._wind_dir = host.wind_dir.normalized() if host.wind_dir.length_squared() > 0.0001 else Vector2(0.3, 1.0)
 	host._wind_strength = host.wind_strength
-	host._sky_background = host.WorldSkyBackgroundScript.new()
-	host._sky_background.name = "WorldSkyBackground"
-	host.add_child(host._sky_background)
+	host._runtime_state.sky_background = host.WorldSkyBackgroundScript.new()
+	host._runtime_state.sky_background.name = "WorldSkyBackground"
+	host.add_child(host._runtime_state.sky_background)
 	host._world_quad = MeshInstance2D.new()
 	host._world_quad.name = "WorldQuad"
 	host._world_quad.z_index = 0
@@ -240,14 +240,14 @@ static func _process(host, delta: float) -> void:
 	if host._cloud_shadow_field != null and is_instance_valid(host._cloud_shadow_field) \
 			and host._cloud_shadow_field.has_method("set_world_time"):
 		host._cloud_shadow_field.set_world_time(host._world_time)
-	var wind_boost = host._detail_wind_boost * host.weather_strength
+	var wind_boost = host._runtime_state.detail_wind_boost * host.weather_strength
 	if host.detail_scatter_family_renderer_enabled and host._detail_family_layer != null \
 			and is_instance_valid(host._detail_family_layer):
-		host._detail_family_layer.set_frame_state(host._world_time, host._detail_wind_dir, wind_boost)
+		host._detail_family_layer.set_frame_state(host._world_time, host._runtime_state.detail_wind_dir, wind_boost)
 	else:
 		host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 			layer.set_world_time(host._world_time)
-			layer.set_wind_field(host._detail_wind_dir, wind_boost)
+			layer.set_wind_field(host._runtime_state.detail_wind_dir, wind_boost)
 		)
 	_sweep_dormant_detail_chunks(host, )
 	var drain_started_usec = Time.get_ticks_usec()
@@ -270,14 +270,14 @@ static func _process(host, delta: float) -> void:
 			"eternal_max_hour_angle_rad": deg_to_rad(host.eternal_max_hour_angle_deg),
 			"tod_sun_dir": host._tod_sun_dir,
 			"tod_exposure": host._tod_exposure,
-			"wind_dir": host._detail_wind_dir,
+			"wind_dir": host._runtime_state.detail_wind_dir,
 			"weather_wind_boost": wind_boost})
-	host._resource_visual_cpu_ms = float(Time.get_ticks_usec() - drain_started_usec) / 1000.0
+	host._runtime_state.resource_visual_cpu_ms = float(Time.get_ticks_usec() - drain_started_usec) / 1000.0
 	host._drain_detail_refresh_queue()
-	host._last_detail_drain_ms = float(Time.get_ticks_usec() - drain_started_usec) / 1000.0
+	host._detail_scatter_state.last_detail_drain_ms = float(Time.get_ticks_usec() - drain_started_usec) / 1000.0
 	# 任务 1：性能采样（仅当 perf_sampler_enabled 为 true 时启用）
-	if host._perf_sampler != null:
-		host._perf_sampler.push_frame_ms(delta * 1000.0)
+	if host._runtime_state.perf_sampler != null:
+		host._runtime_state.perf_sampler.push_frame_ms(delta * 1000.0)
 
 
 
@@ -307,7 +307,7 @@ static func _refresh_shader_hot_reload_baseline(host) -> void:
 
 static func get_last_detail_drain_ms(host) -> float:
 
-	return host._last_detail_drain_ms
+	return host._detail_scatter_state.last_detail_drain_ms
 
 
 
@@ -316,9 +316,9 @@ static func _sweep_dormant_detail_chunks(host) -> void:
 	if not host.detail_scatter_family_renderer_enabled or not host._camera_view_initialized:
 		return
 	var now_msec = Time.get_ticks_msec()
-	if now_msec < host._detail_next_resident_sweep_msec:
+	if now_msec < host._detail_scatter_state.detail_next_resident_sweep_msec:
 		return
-	host._detail_next_resident_sweep_msec = now_msec + 250
+	host._detail_scatter_state.detail_next_resident_sweep_msec = now_msec + 250
 	var retention_msec = maxi(250, int(round(host.detail_scatter_resident_retention_seconds * 1000.0)))
 	var evicted = 0
 	for layer in host._detail_layers:
@@ -329,7 +329,7 @@ static func _sweep_dormant_detail_chunks(host) -> void:
 			and host._detail_family_layer.has_method("evict_dormant_chunks"):
 		var family_evicted = int(
 			host._detail_family_layer.evict_dormant_chunks(now_msec, retention_msec))
-		host._detail_evicted_superchunks += family_evicted
+		host._detail_scatter_state.detail_evicted_superchunks += family_evicted
 		evicted += family_evicted
 	if evicted > 0:
 		host._mark_detail_budget_total_dirty()
@@ -346,7 +346,7 @@ static func _load_shader(host) -> void:
 		var probe_mat = ShaderMaterial.new()
 		probe_mat.shader = probe_shader
 		host._shader_mat = probe_mat
-		host._active_material_source_path = "<web-probe>"
+		host._shader_state.active_material_source_path = "<web-probe>"
 		host._active_shader_source_path = "<web-probe>"
 		if host._world_quad != null:
 			host._world_quad.material = probe_mat
@@ -355,13 +355,13 @@ static func _load_shader(host) -> void:
 	var next_mat: ShaderMaterial = null
 	# 新材质从 .tres 重建，lut_dims 回到默认 (1,1)；作废记录让 _sync_cell_lut_dims
 	# 在 _apply_uniforms 万一没跟上时也能补推。
-	host._pushed_lut_dims = Vector2i.ZERO
-	host._active_material_source_path = ""
+	host._shader_state.pushed_lut_dims = Vector2i.ZERO
+	host._shader_state.active_material_source_path = ""
 	host._active_shader_source_path = ""
 
 	if host.world_material != null:
 		var source_mat = host.world_material
-		host._active_material_source_path = source_mat.resource_path
+		host._shader_state.active_material_source_path = source_mat.resource_path
 		if source_mat.resource_path != "":
 			var disk_mat = ResourceLoader.load(
 				source_mat.resource_path,
@@ -370,14 +370,14 @@ static func _load_shader(host) -> void:
 			) as ShaderMaterial
 			if disk_mat != null:
 				source_mat = disk_mat
-				host._active_material_source_path = disk_mat.resource_path
+				host._shader_state.active_material_source_path = disk_mat.resource_path
 		next_mat = source_mat.duplicate() as ShaderMaterial
 		if next_mat != null:
 			var shader = _load_fresh_shader_for_material(host, next_mat)
 			if shader != null:
 				next_mat.shader = shader
 			if next_mat.shader != null:
-				host._lut_bound.clear()
+				host._shader_state.lut_bound.clear()
 				host._shader_mat = next_mat
 				MaterialSyncHub.register_runtime_material(&"world_map", host._shader_mat, host.world_material)
 				MaterialSyncHub.register_runtime_material(&"world_water", host._shader_mat)
@@ -444,8 +444,8 @@ static func _load_fresh_shader_for_material(host, mat: ShaderMaterial) -> Shader
 static func set_map(host, map: MapData, world: WorldData = null) -> void:
 
 	if host._world != null and world != null and host._world != world \
-			and host._visual_tile_horizon_baker != null:
-		host._visual_tile_horizon_baker.cancel()
+			and host._runtime_state.visual_tile_horizon_baker != null:
+		host._runtime_state.visual_tile_horizon_baker.cancel()
 	host._map = map
 	host._world = world
 	host._bind_world_lighting_profile()
@@ -469,8 +469,8 @@ static func set_map(host, map: MapData, world: WorldData = null) -> void:
 static func set_map_cooperative(host, map: MapData, world: WorldData = null) -> void:
 
 	if host._world != null and world != null and host._world != world \
-			and host._visual_tile_horizon_baker != null:
-		host._visual_tile_horizon_baker.cancel()
+			and host._runtime_state.visual_tile_horizon_baker != null:
+		host._runtime_state.visual_tile_horizon_baker.cancel()
 	host._map = map
 	host._world = world
 	host._bind_world_lighting_profile()
@@ -642,7 +642,7 @@ static func fog_of_war_layer(host) -> FogOfWarLayer:
 static func set_fog_of_war_enabled(host, enabled: bool, early_out: bool = false) -> void:
 
 	host._fog_enabled = enabled
-	host._fog_early_out = early_out
+	host._shader_state.fog_early_out = early_out
 	if host._fog_layer != null:
 		host._fog_layer.set_enabled(enabled)
 	_push_fog_uniforms(host, )
@@ -678,7 +678,7 @@ static func _push_fog_uniforms(host) -> void:
 
 static func _effective_fog_early_out(host) -> bool:
 
-	if not (host._fog_enabled and host._fog_early_out):
+	if not (host._fog_enabled and host._shader_state.fog_early_out):
 		return false
 	return host._fog_layer != null and host._fog_layer.supports_terrain_early_out()
 

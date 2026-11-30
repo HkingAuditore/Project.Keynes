@@ -53,10 +53,10 @@ static func _refresh_tax_tabs(owner: EconomyWorkspace) -> void:
 			"icon": definition.icon,
 			"tooltip": "%s · 已解锁 %d/%d" % [String(definition.label), unlocked_count, total]})
 	var signature := "|".join(signature_parts)
-	if signature == owner._tax_tab_signature and owner._tax_tabs.get_child_count() > 0:
+	if signature == owner._state.tax_tab_signature and owner._tax_tabs.get_child_count() > 0:
 		owner._tax_tabs.select_tab(owner._page)
 		return
-	owner._tax_tab_signature = signature
+	owner._state.tax_tab_signature = signature
 	owner._tax_tabs.set_tabs(tabs, owner._page, true)
 
 
@@ -80,18 +80,18 @@ static func _select_page(owner: EconomyWorkspace, page: String) -> void:
 		owner._overrides_only.visible = owner._is_tax_page(page)
 	if owner._tax_groups != null:
 		owner._tax_groups.sync_toolbar_visibility(owner._is_tax_page(page), owner._group_axis_picker, owner._expand_all_button)
-	if owner._trade_views != null:
-		owner._trade_views.visible = page == "trade"
-		owner._trade_prev.visible = page == "trade"
-		owner._trade_next.visible = page == "trade"
-		owner._trade_page_label.visible = page == "trade"
+	if owner._state.trade_views != null:
+		owner._state.trade_views.visible = page == "trade"
+		owner._state.trade_prev.visible = page == "trade"
+		owner._state.trade_next.visible = page == "trade"
+		owner._state.trade_page_label.visible = page == "trade"
 	if owner._insights != null:
 		owner._insights.visible = page == "treasury" and not owner._compact
-	if owner._ledger_title != null:
+	if owner._state.ledger_title != null:
 		var definition: Dictionary = EconomyWorkspace.PAGE_DEFINITIONS.get(page, {})
-		owner._ledger_title.text = String(definition.get("label", "财政"))
-		owner._ledger_subtitle.text = owner._page_description(page)
-		owner._ledger_subtitle.visible = not owner._ledger_subtitle.text.is_empty()
+		owner._state.ledger_title.text = String(definition.get("label", "财政"))
+		owner._state.ledger_subtitle.text = owner._page_description(page)
+		owner._state.ledger_subtitle.visible = not owner._state.ledger_subtitle.text.is_empty()
 	owner._apply_budget_visibility(page)
 	owner._refresh_page()
 	owner._refresh_treasury_insights()
@@ -108,8 +108,8 @@ static func _top_page_for(owner: EconomyWorkspace, page: String) -> String:
 ## 两者共用账本区，不再互斥，所以玩家不必先记住「预算在另一个页签里」。
 static func _apply_budget_visibility(owner: EconomyWorkspace, page: String) -> void:
 	var show_budget := page == "treasury" and owner._fiscal_page != null
-	if owner._goods_heading != null:
-		owner._goods_heading.visible = page == "treasury"
+	if owner._state.goods_heading != null:
+		owner._state.goods_heading.visible = page == "treasury"
 	if owner._fiscal_page != null:
 		var was_visible := owner._fiscal_page.visible
 		owner._fiscal_page.visible = show_budget

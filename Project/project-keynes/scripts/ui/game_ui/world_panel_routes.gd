@@ -1,4 +1,5 @@
 extends CanvasLayer
+@warning_ignore_start("unused_private_class_variable")
 
 ## Owns HUD view references and routes published map, country, and inspector updates.
 

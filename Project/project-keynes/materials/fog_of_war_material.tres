@@ -61,4 +61,4 @@ shader_parameter/top_shear_speed = 0.75
 shader_parameter/ao_strength = 0.5
 shader_parameter/rim_gain = 0.55
 shader_parameter/volume_contrast = 0.22
-shader_parameter/night_darkness = 0.6
+shader_parameter/night_darkness = 0.46400001552022996

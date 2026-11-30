@@ -556,7 +556,7 @@ static func _upload_weather_lut_pair(baker: MapBaker, world: WorldData, lw: int,
 		world.valley_fog.retime(stamp)
 	var map: MapData = baker._last_bake_map
 	var dims := Vector2i(lw, lh)
-	var wind_bytes := WeatherWindSourceScript.build_bytes(map, dims)
+	var wind_bytes := WeatherWindSourceScript.build_bytes(map, dims, baker._world_ext)
 	var report := _publish_weather_table(baker, map, world, current, wind_bytes, reset_previous)
 	# Expose the new timestamp after the table and index-ordered wind are ready.
 	world.publish_weather_wind(map, dims, stamp, wind_bytes, reset_previous)

@@ -28,35 +28,35 @@ static func has_pending_pass(owner: Variant) -> bool:
 static func _debug_begin_pass(owner: Variant, writes: Array, reads: Array, pass_id: StringName = &"") -> void:
 	if not owner._debug:
 		return
-	if owner._debug_pass_active:
-		push_warning("[DCWorld] _debug_begin_pass: previous pass '%s' not closed; auto-closing" % String(owner._debug_pass_id))
-	owner._debug_pass_active = true
-	owner._debug_pass_writes = writes
-	owner._debug_pass_reads = reads
-	owner._debug_pass_id = pass_id
+	if owner._state.debug_pass_active:
+		push_warning("[DCWorld] _debug_begin_pass: previous pass '%s' not closed; auto-closing" % String(owner._state.debug_pass_id))
+	owner._state.debug_pass_active = true
+	owner._state.debug_pass_writes = writes
+	owner._state.debug_pass_reads = reads
+	owner._state.debug_pass_id = pass_id
 
 
 ## 由调度器在 system tick 后调用。仅 debug 构建生效。
 static func _debug_end_pass(owner: Variant, _pass_id: StringName = &"") -> void:
 	if not owner._debug:
 		return
-	owner._debug_pass_active = false
-	owner._debug_pass_writes = []
-	owner._debug_pass_reads = []
-	owner._debug_pass_id = &""
+	owner._state.debug_pass_active = false
+	owner._state.debug_pass_writes = []
+	owner._state.debug_pass_reads = []
+	owner._state.debug_pass_id = &""
 
 
 ## 内部：write_* 入口可调本函数检查目标 component 是否已声明。当前未在
 ## write_* 内插入调用以避免 hot path 开销；future iteration 会按需接入。
 static func _debug_check_write(owner: Variant, comp_id: int) -> void:
-	if not owner._debug or not owner._debug_pass_active:
+	if not owner._debug or not owner._state.debug_pass_active:
 		return
 	var slot: _Slot = owner._get_slot(comp_id)
 	if slot == null:
 		return
-	if not owner._debug_pass_writes.has(slot.name):
+	if not owner._state.debug_pass_writes.has(slot.name):
 		push_error("[DCWorld] write violation in pass '%s': component '%s' not in declare_writes %s"
-			% [String(owner._debug_pass_id), String(slot.name), str(owner._debug_pass_writes)])
+			% [String(owner._state.debug_pass_id), String(slot.name), str(owner._state.debug_pass_writes)])
 
 
 ## O(1) 交换一组 component 的 _arr / _arr_prev 引用。

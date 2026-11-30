@@ -112,9 +112,12 @@
     // when the worker has not committed a newer day.
     godot::Dictionary apply_runtime_climate_writeback(int64_t after_generation);
     void finish_runtime_display_frame();
+    void retire_runtime_snapshot(std::shared_ptr<const void> snapshot);
+    void shutdown_runtime_snapshot_reclaimer();
     RuntimeCommit _runtime_display_commit;
     std::shared_ptr<const RuntimeResourceDisplayPatch> _runtime_display_resources;
     std::shared_ptr<const RuntimeCommit> _runtime_map_display_commit;
+    void *_runtime_snapshot_reclaimer = nullptr;
     // B8 P3: block until the worker has evaluated environment generation
     // `after_environment_generation` (plan attempt, not necessarily a commit).
     // timeout_ms < 0 waits until the condition or a terminal worker state;

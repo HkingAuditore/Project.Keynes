@@ -47,12 +47,12 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 		return
 	var on_quotes := owner._current_tab == "quotes"
 	owner._expedition_cancel.visible = not on_quotes and owner._expedition_row_refs.has(owner._selected_expedition)
-	owner._footer_selection.visible = false
+	owner._state.footer_selection.visible = false
 	owner._source_city.get_parent().visible = false
 	owner._search.get_parent().visible = on_quotes
-	owner._target_button.visible = on_quotes
-	if owner._route_stepper != null:
-		owner._route_stepper.visible = on_quotes
+	owner._state.target_button.visible = on_quotes
+	if owner._state.route_stepper != null:
+		owner._state.route_stepper.visible = on_quotes
 	owner._sync_population_slider()
 	owner._update_workflow()
 	var has_selection := not owner._selected_quote.is_empty()

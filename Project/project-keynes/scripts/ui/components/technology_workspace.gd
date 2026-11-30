@@ -1,5 +1,8 @@
 extends Control
 class_name TechnologyWorkspace
+@warning_ignore_start("unused_private_class_variable")
+const TechnologyWorkspaceState = preload("res://scripts/ui/components/technology_workspace_state.gd")
+var _state := TechnologyWorkspaceState.new()
 
 const WorkspaceCommands = preload("res://scripts/ui/components/technology_workspace_commands.gd")
 
@@ -68,9 +71,7 @@ var _development: Dictionary = {}
 ## .present_procurement); {available: false} when the native query is absent.
 ## 科技份额已经统一到国库的预算卷宗里，这里只读不写，不再需要本地乐观覆盖。
 var _procurement: Dictionary = {}
-var _queue_signature := ""
 var _detail_signature := ""
-var _last_states := PackedInt32Array()
 var _mode := MODE_AVAILABLE
 var _selected_technology := -1
 var _focus_domain := ""
@@ -84,8 +85,6 @@ var _detail_open := true
 
 var _kpi_cards: Dictionary = {}
 var _kpi_signatures: Dictionary = {}
-var _era_label_key := 0
-var _current_era_text := ""
 var _mode_nav: DossierChapterNav
 var _era_plate: Control
 var _detail_header: Control
@@ -93,7 +92,6 @@ var _detail_header: Control
 var _history: Array = []
 var _queue_order: Dictionary = {}
 var _queue_eta: Dictionary = {}
-var _schedule_inputs: Dictionary = {}
 var _policy_panel: PanelContainer
 var _dial: Control
 var _budget: Control
@@ -107,14 +105,9 @@ var _detail_rail: Button
 var _policy_close: Button
 var _detail_close: Button
 var _main: Control
-var _prev_era: Button
-var _next_era: Button
 var _era_label: Label
 var _search: LineEdit
-var _queue_zones: Array = []
-var _queue_headers: Array = []
 var _queue_rows: Array = []
-var _research_signature := 0
 var _refresh_count := 0
 var _current_day := -1
 # Host-accepted enqueue that the worker snapshot has not reflected yet. Keeps
@@ -122,10 +115,6 @@ var _current_day := -1
 # Values are {domain, request_id, technology_id}; request_id ties receipts.
 var _optimistic_queue: Dictionary = {}
 var _receipt_cursor := 0
-var _optimistic_country_handle := 0
-var _optimistic_baseline_stock := -1
-var _optimistic_baseline_consumed := -1
-var _optimistic_reconcile_fail_logged := false
 
 
 func _ready() -> void:

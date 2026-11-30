@@ -105,7 +105,12 @@ func _restore_direct_drawing() -> void:
 
 
 func _sync_target() -> void:
-	var mode := SubViewport.UPDATE_ALWAYS if _surface_parent.is_visible_in_tree() else SubViewport.UPDATE_DISABLED
+	var any_surface_visible := (is_instance_valid(_land) and _land.visible) \
+		or (is_instance_valid(_water) and _water.visible)
+	var want_render := _surface_parent.is_visible_in_tree() \
+		and is_instance_valid(_blit) and _blit.visible \
+		and any_surface_visible
+	var mode := SubViewport.UPDATE_ALWAYS if want_render else SubViewport.UPDATE_DISABLED
 	if _target.render_target_update_mode != mode:
 		_target.render_target_update_mode = mode
 	if mode == SubViewport.UPDATE_DISABLED:

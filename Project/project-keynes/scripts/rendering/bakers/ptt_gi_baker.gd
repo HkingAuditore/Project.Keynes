@@ -162,7 +162,7 @@ static func bake_world(_map: MapData, world: WorldData, hex_size: float,
 	world.ptt_transfer_idx_tex = res["transfer_idx_tex"]
 	world.ptt_coupling_tex = res["coupling_tex"]
 	world.ptt_gi_size = gi_size
-	var albedo_ok := refresh_albedo(world, bounce_bytes)
+	var albedo_ok := refresh_albedo(world, bounce_bytes, world_ext)
 	world.ptt_gi_ready = world.ptt_transfer_idx_tex != null \
 		and world.ptt_coupling_tex != null \
 		and world.ptt_albedo_tex != null \
@@ -517,7 +517,8 @@ static func bake_from_height_buffer(
 ## 优先消费 world.bounce_lut_tex（运行期每日刷新自动带雪盖/物候变化），
 ## 不可用时回退 world.biome_buffer / world.enum_atlas_tex + 内置地表反照率表。
 static func refresh_albedo(world: WorldData,
-		bounce_bytes: PackedByteArray = PackedByteArray()) -> bool:
+		bounce_bytes: PackedByteArray = PackedByteArray(),
+		world_ext = null) -> bool:
 	if world == null:
 		return false
 	var gi_size := world.ptt_gi_size
@@ -556,34 +557,54 @@ static func refresh_albedo(world: WorldData,
 		if bounce_bytes.size() >= lut_slots * 4 and (use_owner or (ew > 0 and eh > 0)):
 			var sample_w := sw if use_owner else ew
 			var sample_h := sh if use_owner else eh
-			for gy in range(gh):
-				var sy := clampi(int((float(gy) + 0.5) / float(gh) * float(sample_h)), 0, sample_h - 1)
-				var dst_row := gy * gw
-				var src_row := sy * sample_w
-				for gx in range(gw):
-					var sx := clampi(int((float(gx) + 0.5) / float(gw) * float(sample_w)), 0, sample_w - 1)
-					var sp := src_row + sx
-					var cell_idx := -1
-					if use_owner:
-						if world.pixel_owner_present[sp] != 0:
-							cell_idx = int(world.pixel_owner_indices[sp])
-					else:
-						var ep := sp * 4
-						var cid := int(enum_data[ep + 1]) | (int(enum_data[ep + 2]) << 8)
-						if cid != 0xFFFF:
-							cell_idx = cid
-					var dp := (dst_row + gx) * 4
-					if cell_idx >= 0 and cell_idx < lut_slots:
-						var bp := cell_idx * 4
-						out_bytes[dp] = bounce_bytes[bp]
-						out_bytes[dp + 1] = bounce_bytes[bp + 1]
-						out_bytes[dp + 2] = bounce_bytes[bp + 2]
-						out_bytes[dp + 3] = bounce_bytes[bp + 3]
-					else:
-						out_bytes[dp] = int(_BOUNCE_FALLBACK.r * 255.0)
-						out_bytes[dp + 1] = int(_BOUNCE_FALLBACK.g * 255.0)
-						out_bytes[dp + 2] = int(_BOUNCE_FALLBACK.b * 255.0)
-						out_bytes[dp + 3] = 0
+			var native_out := PackedByteArray()
+			if world_ext != null and world_ext.has_method("pack_ptt_albedo_from_bounce"):
+				native_out = world_ext.pack_ptt_albedo_from_bounce({
+					"bounce_bytes": bounce_bytes,
+					"lut_slots": lut_slots,
+					"gi_w": gw,
+					"gi_h": gh,
+					"sample_w": sample_w,
+					"sample_h": sample_h,
+					"use_owner": use_owner,
+					"pixel_owner_indices": world.pixel_owner_indices if use_owner else PackedInt32Array(),
+					"pixel_owner_present": world.pixel_owner_present if use_owner else PackedByteArray(),
+					"enum_data": PackedByteArray() if use_owner else enum_data,
+					"fallback_r": int(_BOUNCE_FALLBACK.r * 255.0),
+					"fallback_g": int(_BOUNCE_FALLBACK.g * 255.0),
+					"fallback_b": int(_BOUNCE_FALLBACK.b * 255.0),
+				})
+			if native_out.size() == gw * gh * 4:
+				out_bytes = native_out
+			else:
+				for gy in range(gh):
+					var sy := clampi(int((float(gy) + 0.5) / float(gh) * float(sample_h)), 0, sample_h - 1)
+					var dst_row := gy * gw
+					var src_row := sy * sample_w
+					for gx in range(gw):
+						var sx := clampi(int((float(gx) + 0.5) / float(gw) * float(sample_w)), 0, sample_w - 1)
+						var sp := src_row + sx
+						var cell_idx := -1
+						if use_owner:
+							if world.pixel_owner_present[sp] != 0:
+								cell_idx = int(world.pixel_owner_indices[sp])
+						else:
+							var ep := sp * 4
+							var cid := int(enum_data[ep + 1]) | (int(enum_data[ep + 2]) << 8)
+							if cid != 0xFFFF:
+								cell_idx = cid
+						var dp := (dst_row + gx) * 4
+						if cell_idx >= 0 and cell_idx < lut_slots:
+							var bp := cell_idx * 4
+							out_bytes[dp] = bounce_bytes[bp]
+							out_bytes[dp + 1] = bounce_bytes[bp + 1]
+							out_bytes[dp + 2] = bounce_bytes[bp + 2]
+							out_bytes[dp + 3] = bounce_bytes[bp + 3]
+						else:
+							out_bytes[dp] = int(_BOUNCE_FALLBACK.r * 255.0)
+							out_bytes[dp + 1] = int(_BOUNCE_FALLBACK.g * 255.0)
+							out_bytes[dp + 2] = int(_BOUNCE_FALLBACK.b * 255.0)
+							out_bytes[dp + 3] = 0
 			filled = true
 
 	# 路径 2：回退 biome_buffer + _BOUNCE_ALBEDO

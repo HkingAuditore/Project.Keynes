@@ -6,19 +6,19 @@ extends RefCounted
 static func _build_weather_summary_knobs(host, map: MapData, world: WorldData) -> Dictionary:
 	var n_cells: int = map.cell_count()
 	var map_id: int = map.get_instance_id()
-	if host._summary_cache_map_id != map_id or host._summary_cache_n != n_cells \
-			or host._summary_q_cache.size() != n_cells or host._summary_r_cache.size() != n_cells:
+	if host._state.summary_cache_map_id != map_id or host._state.summary_cache_n != n_cells \
+			or host._state.summary_q_cache.size() != n_cells or host._state.summary_r_cache.size() != n_cells:
 		var cells: Array = map.iter_cells() if map.has_indices() else map.all_cells()
-		host._summary_q_cache = PackedInt32Array()
-		host._summary_r_cache = PackedInt32Array()
-		host._summary_q_cache.resize(n_cells)
-		host._summary_r_cache.resize(n_cells)
+		host._state.summary_q_cache = PackedInt32Array()
+		host._state.summary_r_cache = PackedInt32Array()
+		host._state.summary_q_cache.resize(n_cells)
+		host._state.summary_r_cache.resize(n_cells)
 		for i in range(n_cells):
 			var c: HexCell = cells[i]
-			host._summary_q_cache[i] = c.q
-			host._summary_r_cache[i] = c.r
-		host._summary_cache_map_id = map_id
-		host._summary_cache_n = n_cells
+			host._state.summary_q_cache[i] = c.q
+			host._state.summary_r_cache[i] = c.r
+		host._state.summary_cache_map_id = map_id
+		host._state.summary_cache_n = n_cells
 	# wind_x / wind_y 已是 SoA（map.wind_x_arr / wind_y_arr）；C++ 通过 _slots
 	# 直接读，不必通过 knobs 传。
 	var water_ids: PackedByteArray = PackedByteArray([
@@ -33,15 +33,15 @@ static func _build_weather_summary_knobs(host, map: MapData, world: WorldData) -
 	if host._knobs_handle != null and host._knobs_handle.has_method("to_summary_knobs_dict"):
 		# day_counter 每帧变化 → 走单字段细粒度入口（无变化时不拉 dirty）
 		if host._knobs_handle.has_method("set_day_counter"):
-			host._knobs_handle.set_day_counter(host._day_counter)
+			host._knobs_handle.set_day_counter(host._state.day_counter)
 		var dynamic_fields_sum: Dictionary = {
 			"n_cells": n_cells,
 			"hex_size": host._hex_size,
-			"cell_q_arr": host._summary_q_cache,
-			"cell_r_arr": host._summary_r_cache,
+			"cell_q_arr": host._state.summary_q_cache,
+			"cell_r_arr": host._state.summary_r_cache,
 			"neighbor_indices": map.neighbor_indices_packed() if map.has_indices() else PackedInt32Array(),
 			"weather_wrap_width_x": host._field_solver._world_wrap_width_x(map),
-			"cyclone_wake_days": host._cyclone_wake_days,
+			"cyclone_wake_days": host._state.cyclone_wake_days,
 			"cyclone_storm_type_id": int(WeatherType.WT.STORM),
 			"water_terrain_ids": water_ids,
 		}
@@ -50,7 +50,7 @@ static func _build_weather_summary_knobs(host, map: MapData, world: WorldData) -
 	return {
 		"n_cells": n_cells,
 		"hex_size": host._hex_size,
-		"summary_limit": host._field_summary_limit,
+		"summary_limit": host._state.field_summary_limit,
 		# 阈值（与 host._build_field_summary_fronts 内 const 严格同源）# 阈值（与 _build_field_summary_fronts 内 const 严格同源）
 		"intensity_enter": 0.10,
 		"intensity_hold": 0.06,
@@ -64,17 +64,17 @@ static func _build_weather_summary_knobs(host, map: MapData, world: WorldData) -
 		# WT 枚举常量（C++ 不直读 GDScript Resource，传过来用整型即可）
 		"wt_clear": int(WeatherType.WT.CLEAR),
 		"weather_wrap_width_x": host._field_solver._world_wrap_width_x(map),
-		"cyclone_wake_days": host._cyclone_wake_days,
+		"cyclone_wake_days": host._state.cyclone_wake_days,
 		"cyclone_storm_type_id": int(WeatherType.WT.STORM),
 		"water_terrain_ids": water_ids,
 		# Q/R 拓扑（C++ 端用于 cube_to_world / world_to_cube 反查）
-		"cell_q_arr": host._summary_q_cache,
-		"cell_r_arr": host._summary_r_cache,
+		"cell_q_arr": host._state.summary_q_cache,
+		"cell_r_arr": host._state.summary_r_cache,
 		# 邻居索引（n_cells*6，-1 表无邻居；C++ 端 BFS / pick_inheritance_seed 必需）
 		"neighbor_indices": map.neighbor_indices_packed() if map.has_indices() else PackedInt32Array(),
 		# Drift 调试日志（C++ 路径下默认关闭，verify mode 不影响日志）
 		"drift_debug_log": false,
-		"day_counter": host._day_counter,
+		"day_counter": host._state.day_counter,
 	}
 
 # 把 C++ 端返回的 fronts Dictionary 解包为 WeatherFront 实例。字段命名必须与
@@ -210,14 +210,14 @@ static func _build_fronts_from_rc(host, rc_dict: Dictionary) -> Array[WeatherFro
 		var soa_out: Variant = host._unpack_summary_soa_to_fronts(soa)
 		if _telemetry_on:
 			var _dt_us: int = Time.get_ticks_usec() - _t0_us
-			if host._fronts_soa_unpack_us_ring.size() < host._FRONTS_SOA_TELEMETRY_WINDOW:
-				host._fronts_soa_unpack_us_ring.resize(host._FRONTS_SOA_TELEMETRY_WINDOW)
-			host._fronts_soa_unpack_us_ring[host._fronts_soa_unpack_window_idx] = _dt_us
-			host._fronts_soa_unpack_window_idx = (host._fronts_soa_unpack_window_idx + 1) % host._FRONTS_SOA_TELEMETRY_WINDOW
-			host._fronts_soa_unpack_window_count += 1
-			if host._fronts_soa_unpack_window_count >= host._FRONTS_SOA_TELEMETRY_WINDOW:
+			if host._state.fronts_soa_unpack_us_ring.size() < host._FRONTS_SOA_TELEMETRY_WINDOW:
+				host._state.fronts_soa_unpack_us_ring.resize(host._FRONTS_SOA_TELEMETRY_WINDOW)
+			host._state.fronts_soa_unpack_us_ring[host._state.fronts_soa_unpack_window_idx] = _dt_us
+			host._state.fronts_soa_unpack_window_idx = (host._state.fronts_soa_unpack_window_idx + 1) % host._FRONTS_SOA_TELEMETRY_WINDOW
+			host._state.fronts_soa_unpack_window_count += 1
+			if host._state.fronts_soa_unpack_window_count >= host._FRONTS_SOA_TELEMETRY_WINDOW:
 				# 窗口满：计算 p50/p95/mean，print 后归零再采（持续观测，便于跨阶段对比）
-				var _samples: PackedInt32Array = host._fronts_soa_unpack_us_ring.duplicate()
+				var _samples: PackedInt32Array = host._state.fronts_soa_unpack_us_ring.duplicate()
 				_samples.sort()
 				var _w: int = _samples.size()
 				var _p50: int = _samples[_w / 2]
@@ -227,16 +227,16 @@ static func _build_fronts_from_rc(host, rc_dict: Dictionary) -> Array[WeatherFro
 					_sum += int(_v)
 				var _mean: float = float(_sum) / float(_w)
 				print("[weather/summary] fronts_soa unpack telemetry — n=%d mean=%.1fμs p50=%dμs p95=%dμs (Z-lock threshold: p95<100μs)" % [_w, _mean, _p50, _p95])
-				host._fronts_soa_unpack_window_count = 0
-				host._fronts_soa_unpack_window_idx = 0
+				host._state.fronts_soa_unpack_window_count = 0
+				host._state.fronts_soa_unpack_window_idx = 0
 		if soa_out != null:
-			if not host._fronts_soa_path_logged:
-				host._fronts_soa_path_logged = true
+			if not host._state.fronts_soa_path_logged:
+				host._state.fronts_soa_path_logged = true
 				print("[weather/summary] fronts_soa path ACTIVE — first run n=%d (PackedArray columns, marshalling ~90%% slim vs Array[Dict])" % int(soa.get("n_fronts", 0)))
 			return soa_out as Array[WeatherFront]
 		else:
-			if not host._fronts_soa_warned_fallback:
-				host._fronts_soa_warned_fallback = true
+			if not host._state.fronts_soa_warned_fallback:
+				host._state.fronts_soa_warned_fallback = true
 				push_warning("[weather/summary] fronts_soa columns missing/invalid; falling back to Array[Dict] path (will retry next tick)")
 	# Fallback: 走旧 Array[Dict] 路径
 	var fronts_arr: Array = rc_dict.get("fronts", [])
@@ -250,7 +250,7 @@ static func _build_fronts_from_rc(host, rc_dict: Dictionary) -> Array[WeatherFro
 # KnobsHandle 的所有段。caller：host.configure_gdext_acceleration 首次装配 + 后续# KnobsHandle 的所有段。caller：configure_gdext_acceleration 首次装配 + 后续
 # ClimateProfile.changed 信号触发（信号 cb 会再调一次本函数）。
 #
-# 注意：动态 PackedArray ref（_field_slice_* / host._summary_q_cache / map.* SoA /# 注意：动态 PackedArray ref（_field_slice_* / _summary_q_cache / map.* SoA /
+# 注意：动态 PackedArray ref（_field_slice_* / host._state.summary_q_cache / map.* SoA /# 注意：动态 PackedArray ref（_field_slice_* / _summary_q_cache / map.* SoA /
 # neighbor_indices）不在这里推送 —— 它们每帧由 caller 在 _build_*_knobs
 # 外层 merge 进 to_*_knobs_dict() 输出（保留每帧 ref 替换语义）。
 
@@ -261,14 +261,14 @@ static func _try_run_weather_summary_fronts_gdext(host, map: MapData, world: Wor
 	var rc_dict: Dictionary = host._data_core_world_ext.run_weather_summary_fronts_pass(knobs)
 	var rc: float = float(rc_dict.get("elapsed_ms", -1.0))
 	if rc < 0.0:
-		host._gdext_summary_fallbacks += 1
-		if not host._gdext_summary_warned_fallback:
-			host._gdext_summary_warned_fallback = true
+		host._state.gdext_summary_fallbacks += 1
+		if not host._state.gdext_summary_warned_fallback:
+			host._state.gdext_summary_warned_fallback = true
 			push_warning("[weather/summary] gdext run_weather_summary_fronts_pass returned %.2f; falling back to GDScript for this tick (will retry next tick)" % rc)
 		return null
-	host._gdext_summary_runs += 1
-	host._gdext_summary_total_ms += rc
-	if host._gdext_summary_runs == 1:
+	host._state.gdext_summary_runs += 1
+	host._state.gdext_summary_total_ms += rc
+	if host._state.gdext_summary_runs == 1:
 		print("[weather/summary] gdext path ACTIVE — first run elapsed=%.2fms (legacy GDScript baseline ≈ 17.8ms; charter target < 3.0ms)" % rc)
 	# Phase A.1: SoA 优先 + Dict fallback（旧 Array[Dict] 路径仍兼容 stale .dll）
 	return host._build_fronts_from_rc(rc_dict)
@@ -287,7 +287,7 @@ static func _try_run_weather_summary_fronts_gdext(host, map: MapData, world: Wor
 #   - 由 map_generator.refresh_weather_daily() 间接保证
 #
 # 副作用（成功路径）：
-#   - 推进 host._day_counter / host._field_solve_tick（等价于 host.tick_one_day 的 day-bump）#   - 推进 _day_counter / _field_solve_tick（等价于 tick_one_day 的 day-bump）
+#   - 推进 host._state.day_counter / host._field_solve_tick（等价于 host.tick_one_day 的 day-bump）#   - 推进 _day_counter / _field_solve_tick（等价于 tick_one_day 的 day-bump）
 #   - 写入 SoA 8 字段（cpp 端 field_solve 直写）
 #   - 写入 host._active_fronts = fronts_cpp（替代 commit() 末段）#   - 写入 _active_fronts = fronts_cpp（替代 commit() 末段）
 #   - 同步 host.ocean_current_perturbation（cpp 端 cyclone_wake 维护）#   - 同步 ocean_current_perturbation（cpp 端 cyclone_wake 维护）

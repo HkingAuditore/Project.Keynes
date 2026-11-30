@@ -6,12 +6,12 @@ const FogDrawBounds = preload("res://scripts/rendering/fog_draw_bounds.gd")
 
 static func begin_detail_chunk_refresh(host) -> void:
 
-	host._last_native_water_cache_ms = 0.0
-	host._last_native_context_ms = 0.0
-	host._last_native_knobs_ms = 0.0
-	host._last_native_call_ms = 0.0
-	host._last_native_apply_ms = 0.0
-	host._last_cache_update_ms = 0.0
+	host._state.last_native_water_cache_ms = 0.0
+	host._state.last_native_context_ms = 0.0
+	host._state.last_native_knobs_ms = 0.0
+	host._state.last_native_call_ms = 0.0
+	host._state.last_native_apply_ms = 0.0
+	host._state.last_cache_update_ms = 0.0
 	host._last_assemble_ms = 0.0
 	host._native_delta_common_knobs = {}
 
@@ -39,14 +39,14 @@ static func _ensure_incremental_multimesh(host) -> void:
 
 static func _rebuild_cell_instance_lookup(host) -> void:
 
-	host._cell_instance_lookup.clear()
+	host._state.cell_instance_lookup.clear()
 	for i in range(host._instance_cell_indices.size()):
 		var ci = int(host._instance_cell_indices[i])
 		if ci < 0:
 			continue
-		var slots: Array = host._cell_instance_lookup.get(ci, [])
+		var slots: Array = host._state.cell_instance_lookup.get(ci, [])
 		slots.append(i)
-		host._cell_instance_lookup[ci] = slots
+		host._state.cell_instance_lookup[ci] = slots
 
 
 
@@ -86,44 +86,44 @@ static func _generate_cell_instance_payload(host, cell, idx: int) -> Dictionary:
 
 	var saved_cell_indices = host._instance_cell_indices
 	var saved_positions = host._instance_positions
-	var saved_rotations = host._instance_rotations
+	var saved_rotations = host._state.instance_rotations
 	var saved_sizes = host._instance_sizes
-	var saved_seeds = host._instance_seeds
-	var saved_variants = host._instance_variants
-	var saved_forms = host._instance_forms
-	var saved_scores = host._instance_scores
-	var saved_cells = host._instance_cells.duplicate()
+	var saved_seeds = host._state.instance_seeds
+	var saved_variants = host._state.instance_variants
+	var saved_forms = host._state.instance_forms
+	var saved_scores = host._state.instance_scores
+	var saved_cells = host._state.instance_cells.duplicate()
 
 	host._instance_cell_indices = PackedInt32Array()
 	host._instance_positions = PackedVector2Array()
-	host._instance_rotations = PackedFloat32Array()
+	host._state.instance_rotations = PackedFloat32Array()
 	host._instance_sizes = PackedFloat32Array()
-	host._instance_seeds = PackedFloat32Array()
-	host._instance_variants = PackedFloat32Array()
-	host._instance_forms = PackedFloat32Array()
-	host._instance_scores = PackedFloat32Array()
-	host._instance_cells = []
+	host._state.instance_seeds = PackedFloat32Array()
+	host._state.instance_variants = PackedFloat32Array()
+	host._state.instance_forms = PackedFloat32Array()
+	host._state.instance_scores = PackedFloat32Array()
+	host._state.instance_cells = []
 
 	for attempt in range(attempts):
 		host.ShrubScatter._try_append_instance(host, cell, idx, key, attempt, suitability, accept_p, state)
 	for i in range(host._instance_cell_indices.size()):
 		var inst_idx = int(host._instance_cell_indices[i])
-		var inst_cell = host._instance_cells[i]
+		var inst_cell = host._state.instance_cells[i]
 		var inst_state = host.ShrubScatter._sample_cell_state(host, inst_idx, inst_cell)
 		transforms.append(host.ShrubScatter._instance_transform(host, i))
-		colors.append(host.ShrubScatter._base_color_for_state(host, inst_state, host._instance_variants[i]))
+		colors.append(host.ShrubScatter._base_color_for_state(host, inst_state, host._state.instance_variants[i]))
 		var uv = host.Diagnostics._world_uv(host, host._instance_positions[i])
-		customs.append(Color(uv.x, uv.y, host._instance_seeds[i], host._instance_forms[i]))
+		customs.append(Color(uv.x, uv.y, host._state.instance_seeds[i], host._state.instance_forms[i]))
 
 	host._instance_cell_indices = saved_cell_indices
 	host._instance_positions = saved_positions
-	host._instance_rotations = saved_rotations
+	host._state.instance_rotations = saved_rotations
 	host._instance_sizes = saved_sizes
-	host._instance_seeds = saved_seeds
-	host._instance_variants = saved_variants
-	host._instance_forms = saved_forms
-	host._instance_scores = saved_scores
-	host._instance_cells = saved_cells
+	host._state.instance_seeds = saved_seeds
+	host._state.instance_variants = saved_variants
+	host._state.instance_forms = saved_forms
+	host._state.instance_scores = saved_scores
+	host._state.instance_cells = saved_cells
 
 	return {"transforms": transforms, "colors": colors, "customs": customs}
 
@@ -133,7 +133,7 @@ static func refresh_for_succession(host, indices: PackedInt32Array) -> void:
 
 	if host._map == null or indices.is_empty():
 		return
-	if host._chunked_multimesh_enabled and _refresh_chunked_for_succession(host, indices):
+	if host._state.chunked_multimesh_enabled and _refresh_chunked_for_succession(host, indices):
 		return  # 分块：shadow chunk 已在 _apply_chunk_payload 内逐 chunk 镜像（O(脏chunk)）
 	_ensure_incremental_multimesh(host)
 	if host._multimesh == null:
@@ -158,12 +158,12 @@ static func refresh_for_succession(host, indices: PackedInt32Array) -> void:
 		var customs: Array = payload.get("customs", [])
 		var next_count := transforms.size()
 		generated += next_count
-		var slots: Array = host._cell_instance_lookup.get(idx, [])
+		var slots: Array = host._state.cell_instance_lookup.get(idx, [])
 		if slots.size() < next_count:
 			var new_slots: Array = _append_instance_slots(host, idx, next_count - slots.size())
 			for slot in new_slots:
 				slots.append(slot)
-			host._cell_instance_lookup[idx] = slots
+			host._state.cell_instance_lookup[idx] = slots
 		var write_count := mini(slots.size(), next_count)
 		for j in range(write_count):
 			var slot := int(slots[j])
@@ -177,11 +177,11 @@ static func refresh_for_succession(host, indices: PackedInt32Array) -> void:
 			dropped += next_count - slots.size()
 		cells_done += 1
 	host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	host._last_candidate_count = generated
-	host._last_rebuild_reason = "incremental_cell_update"
-	host._last_incremental_cells = cells_done
-	host._last_incremental_missing_slots = missing_slots
-	host._last_incremental_dropped_instances = dropped
+	host._state.last_candidate_count = generated
+	host._state.last_rebuild_reason = "incremental_cell_update"
+	host._state.last_incremental_cells = cells_done
+	host._state.last_incremental_missing_slots = missing_slots
+	host._state.last_incremental_dropped_instances = dropped
 	host.visible = host._profile().enabled and not host._camera_lod_hidden and host._instance_count > 0
 	host._sync_single_wrap_nodes()
 	host.Chunk_nodes._sync_single_shadow(host)
@@ -195,14 +195,14 @@ static func _refresh_for_succession_native(host, indices: PackedInt32Array) -> b
 	var t0_us := Time.get_ticks_usec()
 	var payload: Dictionary = _encode_native_payload_for_indices(host, indices, 0)
 	if not bool(payload.get("ok", false)):
-		host._last_rebuild_reason = str(payload.get("reason", "native_delta_fallback"))
+		host._state.last_rebuild_reason = str(payload.get("reason", "native_delta_fallback"))
 		return false
 	var res: Dictionary = payload.get("res", {})
 	var inst := int(res.get("instance_count", 0))
 	var buffer: PackedFloat32Array = res.get("buffer", PackedFloat32Array())
 	var cell_indices: PackedInt32Array = res.get("cell_indices", PackedInt32Array())
 	if inst > 0 and (buffer.size() < inst * 16 or cell_indices.size() < inst):
-		host._last_rebuild_reason = "native_delta_bad_payload"
+		host._state.last_rebuild_reason = "native_delta_bad_payload"
 		return false
 	host._apply_native_delta_payload(
 		payload.get("valid_indices", indices),
@@ -241,13 +241,13 @@ static func _apply_native_delta_payload(
 	for raw_idx in valid_indices:
 		var idx := int(raw_idx)
 		var src_indices: Array = by_cell.get(idx, [])
-		var slots: Array = host._cell_instance_lookup.get(idx, [])
+		var slots: Array = host._state.cell_instance_lookup.get(idx, [])
 		generated += src_indices.size()
 		if slots.size() < src_indices.size():
 			var new_slots: Array = _append_instance_slots(host, idx, src_indices.size() - slots.size())
 			for slot in new_slots:
 				slots.append(slot)
-			host._cell_instance_lookup[idx] = slots
+			host._state.cell_instance_lookup[idx] = slots
 		var write_count := mini(slots.size(), src_indices.size())
 		for j in range(write_count):
 			_set_slot_from_native_buffer(host, int(slots[j]), buffer, int(src_indices[j]))
@@ -261,12 +261,12 @@ static func _apply_native_delta_payload(
 
 	host._last_scatter_path = "gdext_delta"
 	host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	host._last_candidate_count = maxi(candidate_count, generated)
-	host._last_wrap_edge_copy_count = wrap_count
-	host._last_rebuild_reason = "incremental_cell_update"
-	host._last_incremental_cells = cells_done
-	host._last_incremental_missing_slots = missing_slots
-	host._last_incremental_dropped_instances = dropped
+	host._state.last_candidate_count = maxi(candidate_count, generated)
+	host._state.last_wrap_edge_copy_count = wrap_count
+	host._state.last_rebuild_reason = "incremental_cell_update"
+	host._state.last_incremental_cells = cells_done
+	host._state.last_incremental_missing_slots = missing_slots
+	host._state.last_incremental_dropped_instances = dropped
 	host.visible = host._profile().enabled and not host._camera_lod_hidden and host._instance_count > 0
 	host._sync_single_wrap_nodes()
 	host.Chunk_nodes._sync_single_shadow(host)
@@ -404,14 +404,14 @@ static func _reorder_generated_instances_for_lod(host) -> void:
 
 	var n = host._instance_cell_indices.size()
 	if n <= 0:
-		host._far_instance_count = 0
+		host._state.far_instance_count = 0
 		return
 	var src_indices: Array = []
 	var seed_buffer = PackedFloat32Array()
 	seed_buffer.resize(n * 16)
 	for i in range(n):
 		src_indices.append(i)
-		seed_buffer[i * 16 + 14] = host._instance_seeds[i]
+		seed_buffer[i * 16 + 14] = host._state.instance_seeds[i]
 	var lod_order = _lod_order_sources(host, src_indices, host._instance_cell_indices, seed_buffer)
 	var order: Array = lod_order.get("order", [])
 	var next_cell_indices = PackedInt32Array()
@@ -427,23 +427,23 @@ static func _reorder_generated_instances_for_lod(host) -> void:
 		var src = int(raw_src)
 		next_cell_indices.append(host._instance_cell_indices[src])
 		next_positions.append(host._instance_positions[src])
-		next_rotations.append(host._instance_rotations[src])
+		next_rotations.append(host._state.instance_rotations[src])
 		next_sizes.append(host._instance_sizes[src])
-		next_seeds.append(host._instance_seeds[src])
-		next_variants.append(host._instance_variants[src])
-		next_forms.append(host._instance_forms[src])
-		next_scores.append(host._instance_scores[src])
-		next_cells.append(host._instance_cells[src])
+		next_seeds.append(host._state.instance_seeds[src])
+		next_variants.append(host._state.instance_variants[src])
+		next_forms.append(host._state.instance_forms[src])
+		next_scores.append(host._state.instance_scores[src])
+		next_cells.append(host._state.instance_cells[src])
 	host._instance_cell_indices = next_cell_indices
 	host._instance_positions = next_positions
-	host._instance_rotations = next_rotations
+	host._state.instance_rotations = next_rotations
 	host._instance_sizes = next_sizes
-	host._instance_seeds = next_seeds
-	host._instance_variants = next_variants
-	host._instance_forms = next_forms
-	host._instance_scores = next_scores
-	host._instance_cells = next_cells
-	host._far_instance_count = mini(int(lod_order.get("far_count", n)), n)
+	host._state.instance_seeds = next_seeds
+	host._state.instance_variants = next_variants
+	host._state.instance_forms = next_forms
+	host._state.instance_scores = next_scores
+	host._state.instance_cells = next_cells
+	host._state.far_instance_count = mini(int(lod_order.get("far_count", n)), n)
 
 
 
@@ -541,7 +541,7 @@ static func refresh_chunk_for_succession(host,
 	if not bool(payload.get("ok", false)):
 		payload = _encode_gdscript_payload_for_indices(host, sample_indices)
 		if not bool(payload.get("ok", false)):
-			host._last_rebuild_reason = str(payload.get("reason", "chunk_fallback_failed"))
+			host._state.last_rebuild_reason = str(payload.get("reason", "chunk_fallback_failed"))
 			return false
 	var res: Dictionary = payload.get("res", {})
 	var inst = int(res.get("instance_count", 0))
@@ -550,7 +550,7 @@ static func refresh_chunk_for_succession(host,
 	var cache_already_updated = false
 	var assembled_far_count = -1
 	if inst > 0 and (buffer.size() < inst * 16 or cell_indices.size() < inst):
-		host._last_rebuild_reason = "chunk_native_bad_payload"
+		host._state.last_rebuild_reason = "chunk_native_bad_payload"
 		return false
 	if has_resident_cache and sample_indices.size() < chunk_cells.size():
 		var assembled = _replace_chunk_cell_payloads(host, 
@@ -565,17 +565,17 @@ static func refresh_chunk_for_succession(host,
 		int(res.get("far_count", -1)) if bool(res.get("lod_ordered", false)) else -1)
 	_apply_chunk_payload_direct(host, 
 		chunk_id, buffer, cell_indices, inst, native_far, cache_already_updated)
-	host._last_native_apply_ms = float(Time.get_ticks_usec() - apply_t0_us) / 1000.0
+	host._state.last_native_apply_ms = float(Time.get_ticks_usec() - apply_t0_us) / 1000.0
 	_refresh_instance_totals_from_chunks(host)
 	host._last_scatter_path = str(payload.get("path", "gdext_event_cells"))
 	host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	host._last_candidate_count = int(res.get("candidate_count", 0))
-	host._last_wrap_edge_copy_count = int(res.get("wrap_edge_copy_count", 0))
-	host._last_native_sampled_cells = int(res.get("sampled_cell_count", sample_indices.size()))
-	host._last_native_active_cells = int(res.get("active_cell_count", 0))
-	host._last_rebuild_reason = "chunked_event_update"
-	host._last_incremental_cells = dirty_cell_count if dirty_cell_count > 0 else sample_indices.size()
-	host._last_dirty_chunks = 1
+	host._state.last_candidate_count = int(res.get("candidate_count", 0))
+	host._state.last_wrap_edge_copy_count = int(res.get("wrap_edge_copy_count", 0))
+	host._state.last_native_sampled_cells = int(res.get("sampled_cell_count", sample_indices.size()))
+	host._state.last_native_active_cells = int(res.get("active_cell_count", 0))
+	host._state.last_rebuild_reason = "chunked_event_update"
+	host._state.last_incremental_cells = dirty_cell_count if dirty_cell_count > 0 else sample_indices.size()
+	host._state.last_dirty_chunks = 1
 	host.visible = host._profile().enabled and not host._camera_lod_hidden and host._instance_count > 0
 	# 分块：shadow chunk 已在 _apply_chunk_payload_direct 内镜像（O(该chunk)）
 	return true
@@ -602,8 +602,8 @@ static func _encode_native_payload_for_indices(host, indices: PackedInt32Array, 
 	knobs["sample_cell_indices"] = indices
 	knobs["instance_cap"] = instance_cap
 	knobs["family"] = host.detail_render_family()
-	knobs["style_id"] = host._family_style_id
-	host._last_native_knobs_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	knobs["style_id"] = host._state.family_style_id
+	host._state.last_native_knobs_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 	var native_t0_us = Time.get_ticks_usec()
 	var res
 	var native_path = "gdext_event_cells"
@@ -617,7 +617,7 @@ static func _encode_native_payload_for_indices(host, indices: PackedInt32Array, 
 			native_path = "gdext_family_cells"
 	if res == null:
 		res = host._world_ext.call("encode_detail_scatter_delta", knobs)
-	host._last_native_call_ms = float(Time.get_ticks_usec() - native_t0_us) / 1000.0
+	host._state.last_native_call_ms = float(Time.get_ticks_usec() - native_t0_us) / 1000.0
 	if not (res is Dictionary):
 		out["reason"] = "bad_native_result"
 		return out
@@ -700,14 +700,14 @@ static func _refresh_chunked_for_succession(host, indices: PackedInt32Array) -> 
 		var chunk_cells = host.Chunk_nodes._cell_indices_for_chunk(host, int(chunk_id))
 		var payload = _encode_native_payload_for_indices(host, chunk_cells, 0)
 		if not bool(payload.get("ok", false)):
-			host._last_rebuild_reason = str(payload.get("reason", "chunk_native_failed"))
+			host._state.last_rebuild_reason = str(payload.get("reason", "chunk_native_failed"))
 			return false
 		var res: Dictionary = payload.get("res", {})
 		var inst = int(res.get("instance_count", 0))
 		var buffer: PackedFloat32Array = res.get("buffer", PackedFloat32Array())
 		var cell_indices: PackedInt32Array = res.get("cell_indices", PackedInt32Array())
 		if inst > 0 and (buffer.size() < inst * 16 or cell_indices.size() < inst):
-			host._last_rebuild_reason = "chunk_native_bad_payload"
+			host._state.last_rebuild_reason = "chunk_native_bad_payload"
 			return false
 		var native_far = int(res.get("far_count", -1)) if bool(res.get("lod_ordered", false)) else -1
 		_apply_chunk_payload_direct(host, int(chunk_id), buffer, cell_indices, inst, native_far)
@@ -720,13 +720,13 @@ static func _refresh_chunked_for_succession(host, indices: PackedInt32Array) -> 
 	_refresh_instance_totals_from_chunks(host)
 	host._last_scatter_path = "gdext_event_chunk"
 	host._last_rebuild_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	host._last_candidate_count = total_candidates
-	host._last_wrap_edge_copy_count = total_wrap
-	host._last_native_sampled_cells = total_sampled
-	host._last_native_active_cells = total_active
-	host._last_rebuild_reason = "chunked_event_update"
-	host._last_incremental_cells = indices.size()
-	host._last_dirty_chunks = chunk_count
+	host._state.last_candidate_count = total_candidates
+	host._state.last_wrap_edge_copy_count = total_wrap
+	host._state.last_native_sampled_cells = total_sampled
+	host._state.last_native_active_cells = total_active
+	host._state.last_rebuild_reason = "chunked_event_update"
+	host._state.last_incremental_cells = indices.size()
+	host._state.last_dirty_chunks = chunk_count
 	host.visible = host._profile().enabled and not host._camera_lod_hidden and host._instance_count > 0
 	# 分块：各脏 chunk 的 shadow 已在 _apply_chunk_payload 内镜像（O(脏chunk)）
 	return true

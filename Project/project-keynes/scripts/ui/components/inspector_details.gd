@@ -4,9 +4,9 @@ extends RefCounted
 
 
 static func set_construction_model(panel, model: Dictionary) -> void:
-	panel._construction_model = model
+	panel._state.construction_model = model
 	if panel._construction_workspace != null:
-		panel._construction_workspace.set_model(panel._construction_model)
+		panel._construction_workspace.set_model(panel._state.construction_model)
 
 
 
@@ -107,7 +107,7 @@ static func show_object_detail(panel, payload: Dictionary) -> void:
 		panel._military_dossier.visible = false
 	panel._construction_workspace.visible = false
 	panel._family_workspace.hide_immediately()
-	panel._deferred_object_detail_payload.clear()
+	panel._state.deferred_object_detail_payload.clear()
 	panel._object_detail_dialog.visible = true
 	panel._object_detail_dialog.show_details(payload)
 	panel._rebuild_tax_editor_registry()
@@ -120,7 +120,7 @@ static func show_family_workspace(panel, payload: Dictionary, animate: bool = tr
 		return
 	var was_open: bool = panel.family_workspace_open()
 	panel._set_family_chrome(true)
-	panel._deferred_object_detail_payload.clear()
+	panel._state.deferred_object_detail_payload.clear()
 	panel._object_detail_dialog.visible = false
 	if panel._military_dossier != null:
 		panel._military_dossier.visible = false
@@ -149,28 +149,28 @@ static func refresh_object_detail(panel, payload: Dictionary) -> void:
 			or not panel._object_detail_dialog.visible:
 		return
 	if not panel._object_detail_dialog.refresh_details(payload):
-		panel._deferred_object_detail_payload = payload.duplicate(true)
+		panel._state.deferred_object_detail_payload = payload.duplicate(true)
 		return
-	panel._deferred_object_detail_payload.clear()
+	panel._state.deferred_object_detail_payload.clear()
 	panel._rebuild_tax_editor_registry()
 
 
 
 static func _on_object_tax_editing_finished(panel) -> void:
-	if panel._deferred_object_detail_payload.is_empty():
+	if panel._state.deferred_object_detail_payload.is_empty():
 		return
 	panel.call_deferred("_apply_deferred_object_detail_refresh")
 
 
 
 static func _apply_deferred_object_detail_refresh(panel) -> void:
-	if panel._deferred_object_detail_payload.is_empty() \
+	if panel._state.deferred_object_detail_payload.is_empty() \
 			or panel._object_detail_dialog == null or not panel._object_detail_dialog.visible:
 		return
-	var payload: Dictionary = panel._deferred_object_detail_payload
+	var payload: Dictionary = panel._state.deferred_object_detail_payload
 	if not panel._object_detail_dialog.refresh_details(payload):
 		return
-	panel._deferred_object_detail_payload.clear()
+	panel._state.deferred_object_detail_payload.clear()
 	panel._rebuild_tax_editor_registry()
 
 
@@ -185,8 +185,8 @@ static func _request_object_detail(panel, request: Dictionary) -> void:
 
 
 static func close_detail(panel, notify: bool = true) -> void:
-	panel._deferred_object_detail_payload.clear()
-	panel._detail_change_notify = notify
+	panel._state.deferred_object_detail_payload.clear()
+	panel._state.detail_change_notify = notify
 	if panel._family_workspace != null and panel._family_workspace.visible:
 		if notify:
 			panel._family_workspace.request_close()
@@ -206,16 +206,16 @@ static func detail_open(panel) -> bool:
 
 
 static func set_compact_detail_mode(panel, compact: bool) -> void:
-	panel._compact_detail = compact
+	panel._state.compact_detail = compact
 	panel._sync_split_layout()
 
 
 static func set_list_wing_enabled(panel, enabled: bool) -> void:
-	if panel._list_wing_enabled == enabled:
+	if panel._state.list_wing_enabled == enabled:
 		panel._sync_split_layout()
 		return
-	panel._list_wing_enabled = enabled
-	if panel._has_list_wing and not panel._model.is_empty():
+	panel._state.list_wing_enabled = enabled
+	if panel._state.has_list_wing and not panel._model.is_empty():
 		panel._render_content(false)
 	else:
 		panel._sync_split_layout()
@@ -253,14 +253,14 @@ static func _open_building_workspace(panel) -> void:
 	panel._family_workspace.hide_immediately()
 	if panel._military_dossier != null:
 		panel._military_dossier.visible = false
-	if int(panel._construction_model.get("cell", -1)) != panel._cell_index:
-		panel._construction_model = {}
+	if int(panel._state.construction_model.get("cell", -1)) != panel._cell_index:
+		panel._state.construction_model = {}
 	panel._construction_workspace.visible = true
-	panel._construction_workspace.set_model(panel._construction_model)
+	panel._construction_workspace.set_model(panel._state.construction_model)
 	panel._rebuild_tax_editor_registry()
 	panel._show_detail_shell()
 	# 打开时就按上一次的查询身份取数（首次打开由 VM 选默认部门）。
-	var query: Dictionary = panel._construction_model.get("query", {})
+	var query: Dictionary = panel._state.construction_model.get("query", {})
 	panel.construction_page_requested.emit(String(query.get("sector", "")),
 		String(query.get("search", "")), String(query.get("sort", "recommended")),
 		int(query.get("offset", 0)))
@@ -270,7 +270,7 @@ static func _open_building_workspace(panel) -> void:
 static func _show_detail_shell(panel) -> void:
 	panel._detail_shell.visible = true
 	panel._sync_split_layout()
-	panel._list_wing_notified = has_list_wing(panel)
+	panel._state.list_wing_notified = has_list_wing(panel)
 	panel.detail_visibility_changed.emit(true)
 
 
@@ -279,7 +279,7 @@ static func _on_detail_closed(panel) -> void:
 	if panel._detail_shell == null:
 		return
 	var was_open: bool = panel._detail_shell.visible
-	var restore_family_focus: bool = panel._family_chrome_active and panel._detail_change_notify
+	var restore_family_focus: bool = panel._state.family_chrome_active and panel._state.detail_change_notify
 	panel._object_detail_dialog.visible = false
 	panel._family_workspace.hide_immediately()
 	if panel._military_dossier != null:
@@ -288,7 +288,7 @@ static func _on_detail_closed(panel) -> void:
 	panel._detail_shell.visible = false
 	panel._set_family_chrome(false)
 	panel._sync_split_layout()
-	panel._list_wing_notified = has_list_wing(panel)
+	panel._state.list_wing_notified = has_list_wing(panel)
 	panel._inspector_root.visible = true
 	if restore_family_focus and panel._family_list != null:
 		panel._family_list.focus_selected()
@@ -297,19 +297,19 @@ static func _on_detail_closed(panel) -> void:
 			list.set_selected("")
 	if was_open:
 		panel.detail_visibility_changed.emit(false)
-	panel._detail_change_notify = true
+	panel._state.detail_change_notify = true
 	panel._rebuild_tax_editor_registry()
 
 
 
 static func _set_family_chrome(panel, active: bool) -> void:
-	if panel._family_chrome_active == active:
+	if panel._state.family_chrome_active == active:
 		return
-	panel._family_chrome_active = active
+	panel._state.family_chrome_active = active
 	if active:
 		# 只撤掉左侧详情的重复外框；右侧地块档案保留原有材质和边距。
 		if panel._detail_shell != null:
-			panel._detail_shell.add_theme_stylebox_override(&"panel", panel._empty_panel_style)
+			panel._detail_shell.add_theme_stylebox_override(&"panel", panel._state.empty_panel_style)
 	else:
 		if panel._detail_shell != null:
 			panel._detail_shell.remove_theme_stylebox_override(&"panel")
@@ -321,20 +321,20 @@ static func _sync_split_layout(panel) -> void:
 		return
 	var split := panel._inspector_root.get_parent() as Control
 	if split != null:
-		split.clip_contents = not panel._family_chrome_active
+		split.clip_contents = not panel._state.family_chrome_active
 	var inspecting: bool = panel._detail_shell.visible
-	panel._detail_shell.clip_contents = not panel._family_chrome_active
-	var wing_visible: bool = panel._list_shell != null and panel._has_list_wing \
-		and panel._list_wing_enabled and not inspecting \
+	panel._detail_shell.clip_contents = not panel._state.family_chrome_active
+	var wing_visible: bool = panel._state.list_shell != null and panel._state.has_list_wing \
+		and panel._state.list_wing_enabled and not inspecting \
 		and panel._directory_available
-	if panel._list_shell != null:
-		panel._list_shell.visible = wing_visible
-		panel._list_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel._list_shell.size_flags_stretch_ratio = 1.0
+	if panel._state.list_shell != null:
+		panel._state.list_shell.visible = wing_visible
+		panel._state.list_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel._state.list_shell.size_flags_stretch_ratio = 1.0
 	var has_left: bool = inspecting or wing_visible
 	# 家族栏始终保留右侧目录；普通对象详情仍沿用窄窗独占策略。
 	var family_open: bool = panel._family_workspace != null and panel._family_workspace.visible
-	var can_split: bool = family_open or (not panel._compact_detail \
+	var can_split: bool = family_open or (not panel._state.compact_detail \
 		and (panel.size.x >= panel.SPLIT_DETAIL_MIN_WIDTH or wing_visible))
 	var show_dossier: bool = (not inspecting or can_split) and panel._directory_available
 	panel._inspector_root.visible = show_dossier
@@ -346,16 +346,16 @@ static func _sync_split_layout(panel) -> void:
 
 
 static func has_list_wing(panel) -> bool:
-	return panel._has_list_wing and not panel.detail_open() and panel._directory_available
+	return panel._state.has_list_wing and not panel.detail_open() and panel._directory_available
 
 
 static func list_wing_open(panel) -> bool:
-	return panel._list_shell != null and panel._list_shell.visible
+	return panel._state.list_shell != null and panel._state.list_shell.visible
 
 
 static func _notify_list_wing_changed(panel) -> void:
 	var active := has_list_wing(panel)
-	if active == panel._list_wing_notified:
+	if active == panel._state.list_wing_notified:
 		return
-	panel._list_wing_notified = active
+	panel._state.list_wing_notified = active
 	panel.list_wing_visibility_changed.emit(active)

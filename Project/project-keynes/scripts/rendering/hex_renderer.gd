@@ -2,11 +2,15 @@
 # 单一全屏 quad mesh + WorldData 的 4 张高分辨率纹理 + world_map.gdshader v5。
 class_name HexRenderer
 extends "res://scripts/rendering/renderer_scene_settings.gd"
+@warning_ignore_start("unused_private_class_variable")
 const RendererCameraDetail = preload("res://scripts/rendering/renderer_camera_detail.gd")
 const RendererWeatherState = preload("res://scripts/rendering/renderer_weather_state.gd")
 const RendererLoadingVegetation = preload("res://scripts/rendering/renderer_loading_vegetation.gd")
 const RendererMaterialPublish = preload("res://scripts/rendering/renderer_material_publish.gd")
 const RendererDetailScatter = preload("res://scripts/rendering/renderer_detail_scatter.gd")
+const RendererDetailScatterState = preload("res://scripts/rendering/renderer_detail_scatter_state.gd")
+const RendererShaderState = preload("res://scripts/rendering/renderer_shader_state.gd")
+const RendererRuntimeState = preload("res://scripts/rendering/renderer_runtime_state.gd")
 const RendererMapAssets = preload("res://scripts/rendering/renderer_map_assets.gd")
 
 const RendererLightingBindings = preload("res://scripts/rendering/renderer_lighting_bindings.gd")
@@ -63,7 +67,6 @@ const WorldSkyBackgroundScript = preload("res://scripts/rendering/world_sky_back
 const CloudShadowFieldScript = preload("res://scripts/rendering/cloud_shadow_field.gd")
 const WorldLightingFieldScript = preload("res://scripts/rendering/world_lighting_field.gd")
 var _resource_visual_layer: Node2D
-var _resource_visual_cpu_ms := 0.0
 
 const DETAIL_PLAN_IDLE: int = 0
 const DETAIL_PLAN_COLLECT: int = 1
@@ -81,7 +84,6 @@ const RendererWebPolicy = preload("res://scripts/rendering/renderer_web_policy.g
 var _camera_pitch: float = deg_to_rad(60.0)
 var _wind_dir: Vector2 = Vector2(0.3, 1.0)
 var _wind_strength: float = 0.15
-var _apply_shader_clock: Callable
 var _simulation_speed_multiplier: float = 1.0
 
 var _world_quad: MeshInstance2D
@@ -89,21 +91,15 @@ const LandBaseCache = preload("res://scripts/rendering/land_base_cache.gd")
 var _land_base_cache: LandBaseCache
 var _graphics_details := preload("res://scripts/rendering/renderer_graphics_settings.gd").new()
 var _shader_mat: ShaderMaterial
-var _sky_background: Node
 ## 拆分绘制使用独立水面节点与材质，由 _apply_uniforms() 调用 _sync_water_quad() 管理。
 var _water_quad: MeshInstance2D
 var _ripple_table: RendererShaderWater.WaterRippleLattice
 var _water_mat: ShaderMaterial
 ## 记录当前水面材质前缀。贴图布局或分档变更时据此判断是否重编。
-var _water_variant_prefix: String = ""
 var _forced_water_program_kind: String = ""
 ## 缓存第二遍绘制的编译失败，避免每次推送材质时重试。
-var _water_pass_failed: bool = false
 ## 紧凑 Web 水面用 web_min。high（Web 高档）和 split（电脑、手机）复用地表材质参数。
-var _water_program_kind: String = ""
-var _water_variant_kind: String = ""
 ## 当前水面 program 是否走 world_map.gdshader（= 能整表复用主材质的 uniform）。
-var _water_uses_world_map: bool = false
 ## 当前水面 program 声明的 uniform 名集合（StringName → true）。运行期 setter 只把
 ## **水面 program 真的声明过**的键镜像过去，避免对紧凑程序刷 "parameter does not exist"。
 var _water_uniform_names := {}
@@ -117,12 +113,11 @@ var _coverage_water_mesh: Mesh = null
 var _coverage_land_mesh: Mesh = null
 ## 最近一次覆盖 mesh 构建的结果（ok / reason / stats），诊断与测试用。
 var _coverage_mesh_result := {}
-var _coverage_mesh_stats := {}
-var _coverage_mesh_script: Script = null
+var _terrain_horizon_state := RendererTerrainHorizon.State.new()
+var _shader_state := RendererShaderState.new()
+var _runtime_state := RendererRuntimeState.new()
 const TERRAIN_COVERAGE_MESH_PATH := "res://scripts/rendering/terrain_coverage_mesh.gd"
-## Web 一次性取证：地表发白/黑屏时到底哪张 LUT/地形纹理是空的。
-var _web_lut_probe_done := false
-var _web_veg_defer_started := false
+var _lut_sync_state := RendererMaterialPublish.LutSyncState.new()
 const PK_WEB_HIDE_WORLD_QUAD := RendererWebPolicy.PK_WEB_HIDE_WORLD_QUAD
 const PK_WEB_MINIMAL_LAYERS := RendererWebPolicy.PK_WEB_MINIMAL_LAYERS
 const PK_WEB_LAYER_FOG := RendererWebPolicy.PK_WEB_LAYER_FOG
@@ -132,72 +127,36 @@ const PK_WEB_LAYER_BUILDING := RendererWebPolicy.PK_WEB_LAYER_BUILDING
 const PK_WEB_DEFER_VEG_LAYERS := RendererWebPolicy.PK_WEB_DEFER_VEG_LAYERS
 ## 已绑到材质上的 LUT 纹理对象。不依赖 get_shader_parameter() 回读：
 ## web/GLES3 上回读不可靠，会让"过期检测"每帧命中、白白重绑并连带重推迷雾 uniform。
-var _lut_bound := {}
 var _weather_layer: Node2D = null  # v9.split：天气独立层；运行时脚本动态加载
 var _cloud_shadow_field: Variant = null
 var _world_lighting_field: Variant = null
 var _border_layer: CountryBorderLayer = null  # 国界线（几何 ribbon，z=6）
 var _fog_layer: FogOfWarLayer = null  # 视野迷雾（全图 quad，z=12，盖住天气与国界）
 var _fog_enabled: bool = false
-var _fog_early_out: bool = false
 # Decoration / vegetation 散布层（数据驱动）：默认回退到 grass/shrub/tree 三个
 # @export profile；配置 decoration_manifest 后按其 layers 数组生成 N 层。
 var _detail_layers: Array = []
 var _detail_family_layer = null
 var _forest_canopy_layer = null
-var _detail_family_dirty_chunks: Dictionary = {}
 var _detail_refresh_queue: Array = []
 var _detail_refresh_indices: PackedInt32Array = PackedInt32Array()
 var _detail_refresh_batches: Array = []
 var _detail_plan_phase: int = DETAIL_PLAN_IDLE
-var _detail_plan_probe = null
 var _detail_plan_cursor: int = 0
-var _detail_plan_key_cursor: int = 0
-var _detail_plan_chunk_cursor: int = 0
-var _detail_plan_layer_cursor: int = 0
-var _detail_plan_dirty_chunks: Dictionary = {}
-var _detail_plan_chunk_keys: Array = []
-var _detail_plan_chunks: Array = []
-var _detail_plan_had_chunk_plan: bool = false
-var _detail_plan_fallback_profile_mask: int = 0
-var _detail_plan_all_family_mask: int = 0
-var _detail_plan_all_profile_mask: int = 0
-var _last_detail_refresh_report: Dictionary = {}
+var _detail_scatter_state := RendererDetailScatterState.new()
 # 入队节流/合并状态：跨日去重累积器 + 上次冲刷时刻。
-var _scatter_pending_cells: PackedInt32Array = PackedInt32Array()
 var _scatter_pending_seen: Dictionary = {}
-var _scatter_requeue_cells: Dictionary = {}
-var _scatter_cell_family_masks: Dictionary = {}
-var _scatter_cell_profile_masks: Dictionary = {}
-var _scatter_cell_generations: Dictionary = {}
 var _detail_deferred_chunks: Dictionary = {}
-var _detail_deferred_profile_masks: Dictionary = {}
-var _detail_offscreen_deferred_cells: int = 0
-var _detail_coalesced_cells: int = 0
-var _detail_affected_family_count: int = 0
-var _detail_stale_generation_drops: int = 0
 var _camera_world_rect: Rect2 = Rect2()
-var _camera_world_center: Vector2 = Vector2.ZERO
 var _camera_view_initialized: bool = false
-var _detail_visibility_last_ms: float = 0.0
-var _detail_next_resident_sweep_msec: int = 0
-var _detail_evicted_superchunks: int = 0
-var _detail_render_chunk_count: int = 0
-var _detail_prefetch_chunk_count: int = 0
 # 全链路在途去重：覆盖 累积器 + 待处理批次 + 当前批次 的全部 cell。
 # 气候提交以 ~6 帧节奏反复 dirty 同一批 cell；旧的 accumulator 去重在 flush 后
 # 即失效，导致仍在队列里的 cell 被重复入队、同一 chunk 被重建多次。在途集合在
 # cell 入队时加入、所属批次 drain 完成时移除；refresh 在 drain 时读取最新气候
 # 状态，跳过重复入队不损失任何状态正确性。
-var _scatter_inflight: Dictionary = {}
-var _scatter_enqueue_dedup_skips: int = 0
 var _scatter_last_enqueue_msec: int = 0
 # drain 信用制预算：每帧累积 apply_budget（上限 2×），chunk 按实测成本扣减。
 var _drain_credit_ms: float = 0.0
-# 最近一次实际推进 chunk 的引擎帧号：防饿死强制推进用（见 drain 循环）。
-var _drain_last_progress_frame: int = 0
-var _drain_cfg_logged: bool = false
-var _last_detail_budget_report: Dictionary = {}
 # 最近一次视口加权下发回执（近处保留率等），供诊断报告合并。
 var _last_detail_budget_weighted_report: Dictionary = {}
 # 全局实例预算同步状态。21 层分块 MultiMesh 不能在每个 succession chunk 后全量
@@ -205,34 +164,19 @@ var _last_detail_budget_weighted_report: Dictionary = {}
 # target 由当前总实例数计算，apply_fraction 是本轮渐进下发所用的稳定快照；
 # 每帧最多推进 detail_scatter_refresh_layers_per_frame 层。
 const DETAIL_BUDGET_FRACTION_EPSILON: float = 0.0025
-var _detail_budget_target_fraction: float = 1.0
 var _detail_budget_applied_fraction: float = -1.0
-# 视口优先分配依赖相机视野：fraction 没变但相机平移或缩放也要重算，
-# 否则玩家放大到某片区域时近处仍按旧视野分配预算。
-var _detail_budget_applied_view_center: Vector2 = Vector2(INF, INF)
-var _detail_budget_applied_view_zoom: float = -1.0
 const DETAIL_BUDGET_VIEW_EPSILON: float = 24.0   # world units
 const DETAIL_BUDGET_ZOOM_EPSILON: float = 0.02   # 相对缩放 2%
-var _detail_budget_apply_fraction: float = 1.0
 var _detail_budget_apply_cursor: int = 0
 var _detail_budget_apply_active: bool = false
 var _detail_budget_apply_count: int = 0
 var _detail_budget_apply_skip_count: int = 0
-var _detail_budget_apply_ms_total: float = 0.0
-var _detail_budget_last_apply_ms: float = 0.0
-var _detail_budget_cached_total: int = 0
-var _detail_budget_total_dirty: bool = true
 var _detail_budget_total_scan_count: int = 0
 var _detail_budget_last_scan_ms: float = 0.0
 # C++ DCWorldExt 引用，转发给每个散布层做 native 生成。
 var _world_ext = null
 var _map: MapData = null
 var _world: WorldData = null
-var _visual_tile_horizon_baker = null
-var _visual_tile_horizon_world: WorldData = null
-var _horizon_bake_vp: SubViewport = null
-var _horizon_bake_world: WorldData = null
-var _horizon_bake_waited: int = 0
 var _camera_zoom: float = 1.0
 # 一个物理像素覆盖的世界单位数，见 pixel_world_size()。
 var _pixel_world_size: float = 1.0
@@ -248,10 +192,7 @@ var _day_phase: float = 0.25   # 初始化正午，保证新地图默认白天�
 # 阶段 D（vegetation-visual-pcg）：植被 shader 的全局风场。方向由当前天气锋面
 # 的主轴按强度加权聚合得到，附加风强取各锋面降水/强度的峰值；无锋面时退回
 # 一个轻柔的常量盛行风。每帧在 _process 里推送给各 detail 层。
-var _detail_wind_dir: Vector2 = Vector2(1.0, 0.18)
-var _detail_wind_boost: float = 0.0
 # 植被 TOD 光照缓存（apply_tod 写入），新生成的 detail 层在 spawn 时补推一次。
-var _tod_valid: bool = false
 var _tod_sun_color: Color = Color(1.0, 0.97, 0.92)
 var _tod_ambient_color: Color = Color(0.70, 0.75, 0.82)
 var _tod_night_factor: float = 0.0
@@ -260,19 +201,9 @@ var _tod_sun_dir: Vector3 = Vector3(0.4, -0.7, 0.6).normalized()
 var _tod_debug_sun_position_enabled: bool = false
 var _tod_debug_sun_uv: Vector2 = Vector2(0.25, 0.5)
 var _tod_debug_sun_height_scale: float = 1.0
-var _shader_hot_reload_accum: float = 0.0
-var _active_material_source_path: String = ""
+var _shader_hot_reload_state := RendererSceneServices.RendererShaderHotReload.State.new()
 # 已推给 _shader_mat 的 cell LUT 网格尺寸；见 _sync_cell_lut_dims。
-var _pushed_lut_dims: Vector2i = Vector2i.ZERO
-var _qa_skip_lut_sync: bool = false
-var _qa_skip_lut_checked: bool = false
-var _lut_sync_frame: int = -1
-var _lut_sync_reentry_count: int = 0
 var _active_shader_source_path: String = ""
-@warning_ignore("unused_private_class_variable")
-var _material_source_mtime: int = 0
-@warning_ignore("unused_private_class_variable")
-var _shader_source_mtime: int = 0
 # Milestone 3：天气子系统数组上传
 # 与 shader 端 weather_front_centers[MAX_WEATHER_FRONTS] 长度严格一致；
 # 0 fronts 时仍填满 16 个 zero-vec，避免 shader 端越界采样。
@@ -283,30 +214,7 @@ const MAX_WEATHER_FRONTS = RendererWeatherInputs.MAX_WEATHER_FRONTS
 class PerfSampler extends RendererSceneServices.PerfSampler:
 	pass
 
-@warning_ignore("unused_private_class_variable")
-var _perf_sampler: PerfSampler = null
-# 帧尾诊断：最近一帧 _drain_detail_refresh_queue 墙钟（毫秒）。tick 日触发的
-# 植被 succession 刷新在帧尾 drain，成本逐帧计入 perf 的 tail_vegetation_ms 列。
-@warning_ignore("unused_private_class_variable")
-var _last_detail_drain_ms: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_task_count: int = 0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_forced_task_count: int = 0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_max_task_ms: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_plan_ms: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_encode_ms: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_cache_update_ms: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_assemble_ms: float = 0.0
-@warning_ignore("unused_private_class_variable")
-var _last_detail_upload_ms: float = 0.0
 var _trade_visual_layer: TradeActivityLayer = null
-var _military_visual_layer: MilitaryArmyTokenLayer = null
 var _building_visual_layer: BuildingVisualLayer = null
 
 
@@ -328,8 +236,6 @@ func _ready() -> void:
 
 func _web_weather_layer_draw_allowed() -> bool: return RendererShaderWater._web_weather_layer_draw_allowed(self)
 
-var _weather_gate_last_drawn: bool = true
-var _set_weather_fronts_log_count: int = 0
 var _set_weather_fronts_last_n: int = -1
 const _set_weather_fronts_log_budget: int = 3
 
@@ -468,10 +374,8 @@ const DETAIL_LOADING_YIELD_BUDGET_MS: float = RendererDetailLayers.DETAIL_LOADIN
 
 # 受限平台判定覆盖：-1 = 跟随引擎特性；0 = 强制桌面；1 = 强制受限平台。
 # 只给临时验证脚本 / A-B 调试用，正常游戏流程不会改它。
-var _force_platform_limited_render: int = -1
 # 保留比例运行期覆盖：<0 = 用常量 WEB_MOBILE_DETAIL_LAYER_KEEP_RATIO。
 # 只给临时验证脚本 / A-B 调试用，正常流程不会改它。
-var _web_mobile_layer_keep_ratio_override: float = -1.0
 
 
 
@@ -651,7 +555,6 @@ func set_terrain_horizon_cast_floor(v: float) -> void: RendererTerrainHorizon.se
 
 func set_terrain_horizon_debug_view(v: int) -> void: RendererTerrainHorizon.set_terrain_horizon_debug_view(self, v)
 
-var _shader_disabled_by_toggle: bool = false
 
 func toggle_world_shader_disabled() -> bool: return RendererTerrainHorizon.toggle_world_shader_disabled(self)
 func is_world_shader_disabled() -> bool: return RendererTerrainHorizon.is_world_shader_disabled(self)
@@ -676,7 +579,6 @@ func set_day_night_enabled(v: bool) -> void: return RendererWeatherState.set_day
 # 任务 9：ocean_current_debug toggle，F6 快捷键 / UI 顶栏按钮均写这里。
 # 方案 0：upwelling_tex 仅本开关 true 时使用——首次开启时通过 MapBaker.rebake_upwelling_tex_for_debug
 # lazy 烘焙一张并 set_shader_parameter；关闭时不做反向清理（保留贴图，避免来回切动反复 bake）。
-var _ocean_current_debug: bool = false
 # 外部注入：debug 开启时用来 lazy bake upwelling_tex。null 时跳过 bake，shader 也不会读到
 # 这张贴图（保持 uniform 默认黑纹理，调试覆盖层全屏中性，与未启用 debug 视觉一致但无方向提示）。
 var _map_baker = null
@@ -795,3 +697,12 @@ func _setup_loading_vegetation_layer_cooperative(layer: ShrubLayer) -> void:
 
 func _defer_vegetation_layers_after_bind() -> void:
 	await RendererLoadingVegetation._defer_vegetation_layers_after_bind(self)
+
+func get_active_shader_source_path() -> String:
+	return _active_shader_source_path
+
+func get_forest_canopy_layer():
+	return _forest_canopy_layer
+
+func get_world_lighting_field():
+	return _world_lighting_field

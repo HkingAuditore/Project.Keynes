@@ -96,19 +96,19 @@ static func _verify_gdext_field_against_gdscript(host, map: MapData, world: Worl
 		if cpp_type[i] != host._field_solver._field_slice_next_type[i]:
 			type_mismatches += 1
 		if first_div_idx < 0:
-			if dvap > host._field_verify_tol_f32:
+			if dvap > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "vapor"; first_div_cpp = cpp_vapor[i]; first_div_gd = host._field_solver._field_slice_next_vapor[i]
-			elif dcld > host._field_verify_tol_f32:
+			elif dcld > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "cloud"; first_div_cpp = cpp_cloud[i]; first_div_gd = host._field_solver._field_slice_next_cloud[i]
-			elif dcw > host._field_verify_tol_f32:
+			elif dcw > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "cloud_water"; first_div_cpp = cpp_cloud_water[i]; first_div_gd = host._field_solver._field_slice_next_cloud_water[i]
-			elif dpre > host._field_verify_tol_f32:
+			elif dpre > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "precip"; first_div_cpp = cpp_precip[i]; first_div_gd = host._field_solver._field_slice_next_precip[i]
-			elif dins > host._field_verify_tol_f32:
+			elif dins > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "instability"; first_div_cpp = cpp_inst[i]; first_div_gd = host._field_solver._field_slice_next_instability[i]
-			elif dint > host._field_verify_tol_f32:
+			elif dint > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "intensity"; first_div_cpp = cpp_intens[i]; first_div_gd = host._field_solver._field_slice_next_intensity[i]
-			elif dcnv > host._field_verify_tol_f32:
+			elif dcnv > host._state.field_verify_tol_f32:
 				first_div_idx = i; first_div_field = "convergence"; first_div_cpp = cpp_conv[i]; first_div_gd = host._field_solver._field_slice_next_convergence[i]
 
 	# 把 host._field_solver._field_slice_next_* 还原成 C++ 结果（commit 才能拿到 C++ 路径数据）。# 把 _field_solver._field_slice_next_* 还原成 C++ 结果（commit 才能拿到 C++ 路径数据）。
@@ -121,23 +121,23 @@ static func _verify_gdext_field_against_gdscript(host, map: MapData, world: Worl
 	host._field_solver._field_slice_next_convergence = cpp_conv
 	host._field_solver._field_slice_next_type = cpp_type
 
-	if first_div_idx >= 0 and not host._field_verify_first_divergence_logged:
-		host._field_verify_first_divergence_logged = true
+	if first_div_idx >= 0 and not host._state.field_verify_first_divergence_logged:
+		host._state.field_verify_first_divergence_logged = true
 		push_warning("[weather/F.1 verify] FAIL — first divergence cell=%d field=%s cpp=%.6f gdscript=%.6f delta=%.2e (tol=%.1e). max abs deltas: vapor=%.2e cloud=%.2e cloud_water=%.2e precip=%.2e inst=%.2e intens=%.2e conv=%.2e type_mismatch=%d/%d" % [
-			first_div_idx, first_div_field, first_div_cpp, first_div_gd, absf(first_div_cpp - first_div_gd), host._field_verify_tol_f32,
+			first_div_idx, first_div_field, first_div_cpp, first_div_gd, absf(first_div_cpp - first_div_gd), host._state.field_verify_tol_f32,
 			max_dvap, max_dcld, max_dcw, max_dpre, max_dins, max_dint, max_dcnv, type_mismatches, n_cells,
 		])
 	elif first_div_idx < 0:
 		# 全 cell 通过——只在第一次通过时打一条 INFO，避免每 tick spam。
-		if not host._field_verify_first_divergence_logged:
-			host._field_verify_first_divergence_logged = true
+		if not host._state.field_verify_first_divergence_logged:
+			host._state.field_verify_first_divergence_logged = true
 			print("[weather/F.1 verify] PASS — all %d cells within tol (max abs deltas: vapor=%.2e cloud=%.2e cloud_water=%.2e precip=%.2e inst=%.2e intens=%.2e conv=%.2e type_mismatch=%d)" % [
 				n_cells, max_dvap, max_dcld, max_dcw, max_dpre, max_dins, max_dint, max_dcnv, type_mismatches,
 			])
 
 
 static func _verify_gdext_distribute_against_gdscript(host, map: MapData, n_cells: int, cpp_rc: Dictionary) -> void:
-	if not host._distribute_verify_enabled:
+	if not host._state.distribute_verify_enabled:
 		return
 	var cells: Array = map.iter_cells() if map.has_indices() else map.all_cells()
 	# Step 1：把 C++ 已经 commit 的 5 个字段复制为 shadow（CoW dup 保证脱离 SoA 引用）。
@@ -193,7 +193,7 @@ static func _verify_gdext_distribute_against_gdscript(host, map: MapData, n_cell
 			max_dt = dt
 		if dm > max_dm:
 			max_dm = dm
-		if first_div_idx < 0 and (dt > host._distribute_verify_tol_f32 or dm > host._distribute_verify_tol_f32):
+		if first_div_idx < 0 and (dt > host._state.distribute_verify_tol_f32 or dm > host._state.distribute_verify_tol_f32):
 			first_div_idx = i
 			first_div_field = "temperature" if dt > dm else "moisture"
 		if shadow_cover[i] != map.cover_arr[i] and first_div_idx < 0:
@@ -207,8 +207,8 @@ static func _verify_gdext_distribute_against_gdscript(host, map: MapData, n_cell
 			first_div_idx = i
 			first_div_field = "pre_snow_cover"
 
-	if first_div_idx >= 0 and not host._distribute_verify_first_divergence_logged:
-		host._distribute_verify_first_divergence_logged = true
+	if first_div_idx >= 0 and not host._state.distribute_verify_first_divergence_logged:
+		host._state.distribute_verify_first_divergence_logged = true
 		var c4: HexCell = cells[first_div_idx]
 		push_warning("[weather/dist verify] divergence at idx=%d field=%s cpp_temp=%.4f gd_temp=%.4f cpp_moist=%.4f gd_moist=%.4f cpp_cover=%d gd_cover=%d cpp_acc=%d gd_acc=%d (max_dt=%.4e max_dm=%.4e)" % [
 			first_div_idx, first_div_field,
@@ -248,7 +248,7 @@ static func _verify_gdext_distribute_against_gdscript(host, map: MapData, n_cell
 
 static func _verify_gdext_summary_against_gdscript(host, map: MapData, world: WorldData,
 		fronts_cpp: Array[WeatherFront]) -> void:
-	if not host._summary_verify_enabled:
+	if not host._state.summary_verify_enabled:
 		return
 	if host._data_core_world_ext == null:
 		return
@@ -261,36 +261,36 @@ static func _verify_gdext_summary_against_gdscript(host, map: MapData, world: Wo
 	# Step 3：逐 front 容差比对。
 	var n_cpp: int = fronts_cpp.size()
 	var n_gd: int = fronts_gd.size()
-	if n_cpp != n_gd and not host._summary_verify_first_divergence_logged:
-		host._summary_verify_first_divergence_logged = true
+	if n_cpp != n_gd and not host._state.summary_verify_first_divergence_logged:
+		host._state.summary_verify_first_divergence_logged = true
 		push_warning("[weather/summary verify] front count mismatch: cpp=%d gd=%d" % [n_cpp, n_gd])
 		return
 	var n: int = mini(n_cpp, n_gd)
 	for i in range(n):
 		var fc: WeatherFront = fronts_cpp[i]
 		var fg: WeatherFront = fronts_gd[i]
-		if fc.type != fg.type and not host._summary_verify_first_divergence_logged:
-			host._summary_verify_first_divergence_logged = true
+		if fc.type != fg.type and not host._state.summary_verify_first_divergence_logged:
+			host._state.summary_verify_first_divergence_logged = true
 			push_warning("[weather/summary verify] front[%d] type mismatch cpp=%d gd=%d" % [i, fc.type, fg.type])
 			return
 		var dpos: float = fc.center.distance_to(fg.center)
-		if dpos > host._summary_verify_tol_pos and not host._summary_verify_first_divergence_logged:
-			host._summary_verify_first_divergence_logged = true
+		if dpos > host._state.summary_verify_tol_pos and not host._state.summary_verify_first_divergence_logged:
+			host._state.summary_verify_first_divergence_logged = true
 			push_warning("[weather/summary verify] front[%d] center mismatch cpp=%s gd=%s |Δ|=%.2f (tol=%.2f)" % [
-				i, str(fc.center.round()), str(fg.center.round()), dpos, host._summary_verify_tol_pos
+				i, str(fc.center.round()), str(fg.center.round()), dpos, host._state.summary_verify_tol_pos
 			])
 			return
-		if absf(fc.intensity - fg.intensity) > host._summary_verify_tol_intensity and not host._summary_verify_first_divergence_logged:
-			host._summary_verify_first_divergence_logged = true
+		if absf(fc.intensity - fg.intensity) > host._state.summary_verify_tol_intensity and not host._state.summary_verify_first_divergence_logged:
+			host._state.summary_verify_first_divergence_logged = true
 			push_warning("[weather/summary verify] front[%d] intensity mismatch cpp=%.4f gd=%.4f (tol=%.1e)" % [
-				i, fc.intensity, fg.intensity, host._summary_verify_tol_intensity
+				i, fc.intensity, fg.intensity, host._state.summary_verify_tol_intensity
 			])
 			return
 		var dvel: float = fc.velocity.distance_to(fg.velocity)
-		if dvel > host._summary_verify_tol_velocity and not host._summary_verify_first_divergence_logged:
-			host._summary_verify_first_divergence_logged = true
+		if dvel > host._state.summary_verify_tol_velocity and not host._state.summary_verify_first_divergence_logged:
+			host._state.summary_verify_first_divergence_logged = true
 			push_warning("[weather/summary verify] front[%d] velocity mismatch cpp=%s gd=%s |Δ|=%.2f (tol=%.2f)" % [
-				i, str(fc.velocity.round()), str(fg.velocity.round()), dvel, host._summary_verify_tol_velocity
+				i, str(fc.velocity.round()), str(fg.velocity.round()), dvel, host._state.summary_verify_tol_velocity
 			])
 			return
 

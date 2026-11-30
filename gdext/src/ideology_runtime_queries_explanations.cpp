@@ -1,6 +1,7 @@
 #include "ideology_runtime.h"
 #include "ideology_runtime_internal.h"
 #include "ideology_runtime_common.inc"
+#include "runtime_ideology_read_view.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -338,6 +339,135 @@ Dictionary NativeIdeologyRuntime::explain_batch(int64_t handle,
     out["equip_synergy_active"] = equip_synergy_active;
     out["unequip_synergy_active"] = unequip_synergy_active;
     out["promote_synergy_active"] = promote_synergy_active;
+    return out;
+}
+
+std::shared_ptr<const IdeologyExplainSnapshot>
+NativeIdeologyRuntime::capture_explain_snapshot(
+        const std::vector<uint64_t> &country_handles) {
+    if (!_explain_catalog_cache ||
+            _explain_catalog_cache->catalog_hash != _catalog_hash ||
+            _explain_catalog_cache->ideology_capacity != _ideology_capacity ||
+            _explain_catalog_cache->spirit_capacity != _spirit_capacity ||
+            _explain_catalog_cache->definitions.size() != _definitions.size()) {
+        auto cat = std::make_shared<IdeologyExplainCatalog>();
+        cat->catalog_hash = _catalog_hash;
+        cat->ideology_capacity = _ideology_capacity;
+        cat->spirit_capacity = _spirit_capacity;
+        cat->definitions.reserve(_definitions.size());
+        for (const auto &d : _definitions) {
+            IdeologyExplainCatalog::Definition out_d;
+            out_d.ideology_cost = d.ideology_cost;
+            out_d.spirit_cost = d.spirit_cost;
+            out_d.min_spirit_level = d.min_spirit_level;
+            out_d.level_begin = d.level_begin;
+            out_d.level_count = d.level_count;
+            out_d.stance_begin = d.stance_begin;
+            out_d.stance_count = d.stance_count;
+            out_d.support_threshold_q16 = d.support_threshold_q16;
+            out_d.exclusion_group_id = d.exclusion_group_id;
+            cat->definitions.push_back(out_d);
+        }
+        cat->levels.reserve(_levels.size());
+        for (const auto &lv : _levels) {
+            cat->levels.push_back({lv.threshold_q16, lv.daily_understanding_q16});
+        }
+        cat->class_stances.reserve(_class_stances.size());
+        for (const auto &st : _class_stances) {
+            cat->class_stances.push_back({st.class_index, st.stance_q16, st.critical_min_q16});
+        }
+        cat->synergies.reserve(_synergies.size());
+        for (const auto &sy : _synergies) {
+            cat->synergies.push_back({sy.requirement_begin, sy.requirement_count, sy.min_count});
+        }
+        cat->synergy_requirements.reserve(_synergy_requirements.size());
+        for (const auto &req : _synergy_requirements) {
+            cat->synergy_requirements.push_back(
+                {req.ideology_id, req.minimum_level, req.location_mask});
+        }
+        cat->ideology_synergy_offsets = _ideology_synergy_offsets;
+        cat->ideology_synergy_ids = _ideology_synergy_ids;
+        _explain_catalog_cache = std::move(cat);
+    }
+
+    auto out = std::make_shared<IdeologyExplainSnapshot>();
+    out->catalog = _explain_catalog_cache;
+    out->countries.reserve(country_handles.size());
+
+    const auto *opinion =
+        _economy_runtime != nullptr
+            ? &economy_api::country_class_opinion_snapshot(*_economy_runtime)
+            : nullptr;
+
+    for (const uint64_t handle : country_handles) {
+        if (handle == 0) continue;
+        auto *country = country_state_for(handle, false);
+        if (country == nullptr) continue;
+
+        bool support_valid = false;
+        uint64_t support_rev = 0;
+        if (opinion != nullptr) {
+            const int32_t country_slot = static_cast<int32_t>(handle & 0xffffffffULL);
+            if (opinion->revision != 0 &&
+                    opinion->class_hash == _political_class_hash &&
+                    opinion->class_count == _political_class_count &&
+                    country_slot >= 0 && country_slot < opinion->country_count &&
+                    country_slot < static_cast<int32_t>(opinion->country_handles.size()) &&
+                    opinion->country_handles[static_cast<size_t>(country_slot)] == handle) {
+                support_valid = true;
+                support_rev = opinion->revision;
+                if (country->opinion_revision != opinion->revision ||
+                        country->class_influence.size() !=
+                            static_cast<size_t>(_political_class_count)) {
+                    country->class_influence.assign(
+                        static_cast<size_t>(_political_class_count), 0);
+                    const size_t row_begin = static_cast<size_t>(country_slot) *
+                        static_cast<size_t>(_political_class_count);
+                    for (int32_t class_index = 0;
+                            class_index < _political_class_count; ++class_index) {
+                        const size_t row = row_begin + static_cast<size_t>(class_index);
+                        if (row >= opinion->population.size() ||
+                                row >= opinion->funds.size() ||
+                                row >= opinion->owner_employed.size())
+                            continue;
+                        int64_t influence = std::max<int64_t>(0, opinion->population[row]);
+                        influence = add_sat(influence, mul_sat(
+                            std::max<int64_t>(0, opinion->owner_employed[row]),
+                            _opinion_owner_influence_weight));
+                        influence = add_sat(influence,
+                            std::max<int64_t>(0, opinion->funds[row]) /
+                                _opinion_funds_per_influence);
+                        country->class_influence[static_cast<size_t>(class_index)] =
+                            std::max<int64_t>(0, influence);
+                    }
+                    country->opinion_revision = opinion->revision;
+                }
+            }
+        }
+
+        IdeologyExplainCountry row;
+        row.handle = handle;
+        row.support_revision = support_rev;
+        row.support_snapshot_valid = support_valid;
+        row.ideology_slots_used = country->ideology_slots_used;
+        row.spirit_slots_used = country->spirit_slots_used;
+        row.pending_transition_count = country->pending_transition_count;
+        row.known_bits = country->known_bits;
+        row.active_synergy_bits = country->active_synergy_bits;
+        row.class_influence = country->class_influence;
+        row.active_state_indices = country->active_state_indices;
+        row.ideas.reserve(country->ideas.size());
+        for (const auto &idea : country->ideas) {
+            row.ideas.push_back({
+                idea.ideology_id,
+                idea.level,
+                idea.understanding_q16,
+                idea.location,
+                idea.transition.active,
+            });
+        }
+        out->countries.emplace(handle, std::move(row));
+    }
     return out;
 }
 

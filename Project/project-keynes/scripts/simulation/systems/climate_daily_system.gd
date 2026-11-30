@@ -1,5 +1,6 @@
 extends DCSystem
 class_name ClimateDailySystem
+@warning_ignore_start("unused_private_class_variable")
 
 const DailyPublication = preload("res://scripts/simulation/systems/climate_daily_publication.gd")
 

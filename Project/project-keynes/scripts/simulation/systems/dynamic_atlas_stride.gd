@@ -83,13 +83,13 @@ static func _start_new_stride(owner: DynamicVisualAtlasUploadSystem) -> void:
 	var dirty: PackedInt32Array = dirty_source.read_and_clear_dirty_mask()
 	owner._stride_dirty_path_used = true
 	# [DIAG mask_dirty=2400 排查 · 2026-05-20] 仅前 8 次 stride + 之后每 30 stride 打一次
-	if owner._dvas_diag_stride_count < 8 or (owner._dvas_diag_stride_count % 30) == 0:
+	if owner._state.dvas_diag_stride_count < 8 or (owner._state.dvas_diag_stride_count % 30) == 0:
 		var _src_tag: String = "dirty_world" if owner.dirty_world != null else "world_data"
 		var _mask_size_dump: int = -1
 		if dirty_source.has_method("dirty_mask_size"):
 			_mask_size_dump = int(dirty_source.dirty_mask_size())
 		print("[DIAG atlas_upload] stride#%d source=%s mask_size=%d dirty_count=%d" % [
-			owner._dvas_diag_stride_count, _src_tag, _mask_size_dump, dirty.size(),
+			owner._state.dvas_diag_stride_count, _src_tag, _mask_size_dump, dirty.size(),
 		])
 	if dirty.size() <= 0:
 		owner._stride_dirty_noop = true
@@ -184,23 +184,23 @@ static func _advance_current_phase(owner: DynamicVisualAtlasUploadSystem, remain
 static func _abort_smooth_prep(owner: DynamicVisualAtlasUploadSystem, reason: String) -> void:
 	if owner._smooth_prep_state.is_empty():
 		return
-	owner._smooth_prep_abort_count += 1
+	owner._state.smooth_prep_abort_count += 1
 	owner._aggregated_report["smooth_prep_abort_reason"] = reason
-	owner._aggregated_report["smooth_prep_abort_count"] = owner._smooth_prep_abort_count
-	owner._smooth_prep_generation += 1
+	owner._aggregated_report["smooth_prep_abort_count"] = owner._state.smooth_prep_abort_count
+	owner._state.smooth_prep_generation += 1
 	owner._smooth_prep_state = {}
 
 
 
 static func _start_smooth_prep(owner: DynamicVisualAtlasUploadSystem, source: String, seed_cells: Array, decay_set: Dictionary = {}) -> void:
 	var n: int = owner.map.cell_count() if owner.map != null else 0
-	owner._smooth_prep_generation += 1
+	owner._state.smooth_prep_generation += 1
 	var seen: PackedByteArray = PackedByteArray()
 	seen.resize(maxi(0, n))
 	var seed_seen: PackedByteArray = PackedByteArray()
 	seed_seen.resize(maxi(0, n))
 	owner._smooth_prep_state = {
-		"generation": owner._smooth_prep_generation,
+		"generation": owner._state.smooth_prep_generation,
 		"stage": "merge_seed",
 		"source": source,
 		"input_cells": seed_cells if seed_cells != null else [],
@@ -239,7 +239,7 @@ static func _smooth_prep_push_candidate(owner: DynamicVisualAtlasUploadSystem, i
 static func _advance_smooth_prep(owner: DynamicVisualAtlasUploadSystem, remaining_budget: int, deadline_us: int) -> bool:
 	if owner._smooth_prep_state.is_empty():
 		return true
-	if int(owner._smooth_prep_state.get("generation", -1)) != owner._smooth_prep_generation:
+	if int(owner._smooth_prep_state.get("generation", -1)) != owner._state.smooth_prep_generation:
 		owner._abort_smooth_prep("stale_generation")
 		return false
 	var t_prep_us: int = Time.get_ticks_usec()
@@ -342,7 +342,7 @@ static func _validate_smooth_prep_equivalence_if_small(owner: DynamicVisualAtlas
 	var total_input: int = input_cells.size() + decay_keys.size()
 	if total_input > 256:
 		return
-	owner._smooth_prep_equiv_checks += 1
+	owner._state.smooth_prep_equiv_checks += 1
 	var seed_expected: Array = owner.BakerDirtyHelpersScript.merge_with_eco_decay(input_cells, {})
 	if not decay_keys.is_empty():
 		var decay_set: Dictionary = {}
@@ -363,10 +363,10 @@ static func _validate_smooth_prep_equivalence_if_small(owner: DynamicVisualAtlas
 				equal = false
 				break
 	if not equal:
-		owner._smooth_prep_equiv_failures += 1
+		owner._state.smooth_prep_equiv_failures += 1
 		push_warning("[dyn_atlas_smooth/prep] sliced dirty expansion mismatch expected=%d actual=%d" % [expected.size(), actual.size()])
-	owner._aggregated_report["smooth_prep_equiv_checks"] = owner._smooth_prep_equiv_checks
-	owner._aggregated_report["smooth_prep_equiv_failures"] = owner._smooth_prep_equiv_failures
+	owner._aggregated_report["smooth_prep_equiv_checks"] = owner._state.smooth_prep_equiv_checks
+	owner._aggregated_report["smooth_prep_equiv_failures"] = owner._state.smooth_prep_equiv_failures
 
 
 # Phase 1..4：通用 baker chunk 推进。
@@ -569,18 +569,18 @@ static func _step_phase_baker(owner: DynamicVisualAtlasUploadSystem, remaining_b
 # Stride 完成 tick 的最终 report 组装。
 static func _finalize_stride(owner: DynamicVisualAtlasUploadSystem, elapsed_ms: float) -> Dictionary:
 	owner.mark_atlas_upload_success()
-	owner._dvas_diag_stride_count += 1
-	owner._dvas_diag_ticks_accum += owner._total_ticks_used
+	owner._state.dvas_diag_stride_count += 1
+	owner._state.dvas_diag_ticks_accum += owner._total_ticks_used
 	# [diag 2026-05-20 phase-breakdown] 累加本 stride 的 phase ms 切片到窗口累加器。
 	for key in owner._dvas_diag_phase_ms_accum.keys():
 		owner._dvas_diag_phase_ms_accum[key] = float(owner._dvas_diag_phase_ms_accum[key]) \
 				+ float(owner._aggregated_report.get(key, 0.0))
-	if owner._dvas_diag_stride_count >= owner._dvas_diag_avg_window:
-		var avg_ticks: float = float(owner._dvas_diag_ticks_accum) / float(owner._dvas_diag_stride_count)
-		var n: float = float(owner._dvas_diag_stride_count)
+	if owner._state.dvas_diag_stride_count >= owner._state.dvas_diag_avg_window:
+		var avg_ticks: float = float(owner._state.dvas_diag_ticks_accum) / float(owner._state.dvas_diag_stride_count)
+		var n: float = float(owner._state.dvas_diag_stride_count)
 		# 顶层数字（保持原有格式以免破坏旧 dashboard / grep）
 		print_rich("[color=#888]dynamic_visual_atlas_upload diag: avg_ticks_per_stride=%.2f, max_tick_ms=%.2f (over %d strides)[/color]"
-				% [avg_ticks, owner._dvas_diag_max_tick_ms, owner._dvas_diag_stride_count])
+				% [avg_ticks, owner._state.dvas_diag_max_tick_ms, owner._state.dvas_diag_stride_count])
 		# Phase 分解：每行一个 phase，prep/step/fin 三个分量（窗口均值, ms/stride）
 		var dyn_p: float = float(owner._dvas_diag_phase_ms_accum["dynamic_prepare_ms"]) / n
 		var dyn_s: float = float(owner._dvas_diag_phase_ms_accum["dynamic_step_ms"]) / n
@@ -599,9 +599,9 @@ static func _finalize_stride(owner: DynamicVisualAtlasUploadSystem, elapsed_ms: 
 		print_rich("[color=#888]  phase breakdown (avg ms/stride, prep+step+fin):"
 				+ " dyn=%.2f+%.2f+%.2f eco=%.2f+%.2f+%.2f smo=%.2f+%.2f+%.2f ice=%.2f+%.2f+%.2f sum=%.2f[/color]"
 				% [dyn_p, dyn_s, dyn_f, eco_p, eco_s, eco_f, smo_p, smo_s, smo_f, ice_p, ice_s, ice_f, total])
-		owner._dvas_diag_stride_count = 0
-		owner._dvas_diag_ticks_accum = 0
-		owner._dvas_diag_max_tick_ms = 0.0
+		owner._state.dvas_diag_stride_count = 0
+		owner._state.dvas_diag_ticks_accum = 0
+		owner._state.dvas_diag_max_tick_ms = 0.0
 		for key2 in owner._dvas_diag_phase_ms_accum.keys():
 			owner._dvas_diag_phase_ms_accum[key2] = 0.0
 

@@ -378,8 +378,8 @@ static func queue_family_trait_mutation(host, family_handle: int, operation: Var
 		"grant": 1, "remove": 2, "set_strength": 3,
 	}.get(String(operation), 0)
 	if sequence < 0:
-		host._family_trait_sequence += 1
-		sequence = host._family_trait_sequence
+		host._state.family_trait_sequence += 1
+		sequence = host._state.family_trait_sequence
 	var result: Dictionary = host._world_ext.submit_family_trait_commands({
 		"protocol_version": 1,
 		"operations": PackedInt32Array([opcode]),
@@ -432,8 +432,8 @@ static func submit_family_founding_choice(host, offer_id: int, generation: int,
 	if not host._configured:
 		return {"ok": false, "reason": "family_founding_runtime_unavailable"}
 	if sequence == 0:
-		host._family_founding_sequence += 1
-		sequence = host._family_founding_sequence
+		host._state.family_founding_sequence += 1
+		sequence = host._state.family_founding_sequence
 	return host._world_ext.submit_family_founding_choice(offer_id, generation,
 		choice_index, maxi(0, effective_day), sequence)
 

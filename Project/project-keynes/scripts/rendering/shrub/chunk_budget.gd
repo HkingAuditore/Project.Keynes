@@ -6,7 +6,7 @@ static func _effective_visible_instance_fraction(host) -> float:
 
 	if host._instance_count <= 0:
 		return 0.0
-	return float(_lod_visible_count(host, host._instance_count, host._far_instance_count)) / float(host._instance_count)
+	return float(_lod_visible_count(host, host._instance_count, host._state.far_instance_count)) / float(host._instance_count)
 
 
 
@@ -14,7 +14,7 @@ static func active_instance_count(host) -> int:
 
 	if not host._camera_view_initialized:
 		return clampi(int(round(float(host._instance_count) * host._zoom_visible_fraction)), 0, host._instance_count)
-	if host._chunked_multimesh_enabled and not host._chunk_nodes.is_empty():
+	if host._state.chunked_multimesh_enabled and not host._chunk_nodes.is_empty():
 		if host._active_instance_count_valid:
 			return host._active_instance_count_cache
 		var total = 0
@@ -64,7 +64,7 @@ static func apply_visible_instance_fraction(host, fraction: float) -> void:
 	# [viewport-budget 2026-11-03] 均匀 fraction 会覆盖加权分配的每 chunk 计数，
 	# 算完必须让视口优先分配在下一拍重算，否则两者互相踩。
 	invalidate_viewport_budget_cache(host, )
-	if host._chunked_multimesh_enabled and not host._chunk_nodes.is_empty():
+	if host._state.chunked_multimesh_enabled and not host._chunk_nodes.is_empty():
 		var any_visible = false
 		var show_shadow = host.Chunk_nodes._shadow_should_render(host)
 		for chunk_id in host._chunk_nodes.keys():
@@ -95,7 +95,7 @@ static func apply_visible_instance_fraction(host, fraction: float) -> void:
 		host.visible = false
 		host.Chunk_nodes._sync_single_shadow(host)
 		return
-	var next_visible = _lod_visible_count(host, host._instance_count, host._far_instance_count)
+	var next_visible = _lod_visible_count(host, host._instance_count, host._state.far_instance_count)
 	host._multimesh.visible_instance_count = next_visible
 	host.visible = not host._family_batch_suppressed and host._profile().enabled \
 		and not host._camera_lod_hidden and next_visible > 0
@@ -130,7 +130,7 @@ static func apply_visible_instance_fraction(host, fraction: float) -> void:
 
 static func set_viewport_budget_log_enabled(host, enabled: bool) -> void:
 
-	host._vp_budget_log_enabled = enabled
+	host._state.vp_budget_log_enabled = enabled
 
 
 # chunk 计数被任何路径改写（重建 chunk / 演替 / 驱逐 / 均匀 fraction）后调一次，
@@ -138,18 +138,18 @@ static func set_viewport_budget_log_enabled(host, enabled: bool) -> void:
 
 static func invalidate_viewport_budget_cache(host) -> void:
 
-	host._vp_budget_cache_valid = false
+	host._state.vp_budget_cache_valid = false
 
 
 # 给 hex_renderer.detail_scatter_budget_report() 合并用的诊断（含缓存命中/耗时计数）。
 
 static func viewport_budget_report(host) -> Dictionary:
 
-	var out = host._vp_budget_cache_diag.duplicate(true)
-	out["valid"] = host._vp_budget_cache_valid
-	out["applies"] = host._vp_budget_applies
-	out["skips"] = host._vp_budget_skips
-	out["last_ms"] = host._vp_budget_last_ms
+	var out = host._state.vp_budget_cache_diag.duplicate(true)
+	out["valid"] = host._state.vp_budget_cache_valid
+	out["applies"] = host._state.vp_budget_applies
+	out["skips"] = host._state.vp_budget_skips
+	out["last_ms"] = host._state.vp_budget_last_ms
 	return out
 
 
@@ -182,9 +182,9 @@ static func apply_visible_instance_fraction_weighted(host,
 	var use_view = rect.size.x > 0.0 and rect.size.y > 0.0
 	# 缓存：同样的 (view_rect, zoom, global_fraction) 不重复算，也不重复写
 	# visible_instance_count（避免每帧抖动）。
-	if host._vp_budget_cache_valid and _vp_budget_signature_matches(host, rect, zoom_value, fraction):
-		host._vp_budget_skips += 1
-		return host._vp_budget_cache_diag
+	if host._state.vp_budget_cache_valid and _vp_budget_signature_matches(host, rect, zoom_value, fraction):
+		host._state.vp_budget_skips += 1
+		return host._state.vp_budget_cache_diag
 	# 静态树冠层在 fraction≈1 时保持满额可见数，跳过加权重分配循环，防止视野移动时边缘抽稀闪烁。
 	if fraction >= 0.999 and host.has_method("is_static_canopy_layer") \
 			and bool(host.is_static_canopy_layer()):
@@ -201,7 +201,7 @@ static func apply_visible_instance_fraction_weighted(host,
 		}
 	# 退化：单 MultiMesh（非分块）只能给一个前缀长度，退回原均匀行为。
 	# 小图 / mobile LOW（单层 ≤5000）常见，此时行为必须与旧路径一致。
-	if not host._chunked_multimesh_enabled or host._chunk_nodes.is_empty():
+	if not host._state.chunked_multimesh_enabled or host._chunk_nodes.is_empty():
 		apply_visible_instance_fraction(host, fraction)
 		var degraded_kept = 0
 		if host._multimesh != null:
@@ -221,7 +221,7 @@ static func apply_visible_instance_fraction_weighted(host,
 			"lod_total": host._instance_count,
 			"ms": 0.0,
 		}
-		host._vp_budget_last_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+		host._state.vp_budget_last_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 		_store_viewport_budget_cache(host, rect, zoom_value, fraction, degraded)
 		return degraded
 	# 加权分配接管预算后，_shadow_fraction 必须回到 1.0：它只在 _lod_visible_count
@@ -388,7 +388,7 @@ static func apply_visible_instance_fraction_weighted(host,
 	for k in range(0, off_view.size(), 2):
 		_apply_chunk_viewport_counts(host, 
 			int(off_view[k]), int(off_view[k + 1]), false, layer_enabled, show_shadow)
-	host._visible_chunk_count = visible_chunks
+	host._state.visible_chunk_count = visible_chunks
 	host.visible = not host._family_batch_suppressed and layer_enabled \
 		and not host._camera_lod_hidden and any_visible
 	if host._shadow_mmi != null:
@@ -400,13 +400,13 @@ static func apply_visible_instance_fraction_weighted(host,
 	diag["coverage_reserve"] = reserve_total
 	diag["coverage_ratio"] = reserve_ratio
 	diag["w_max"] = w_max
-	host._vp_budget_applies += 1
-	host._vp_budget_last_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-	diag["ms"] = host._vp_budget_last_ms
+	host._state.vp_budget_applies += 1
+	host._state.vp_budget_last_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	diag["ms"] = host._state.vp_budget_last_ms
 	_store_viewport_budget_cache(host, rect, zoom_value, fraction, diag)
-	if (log_enabled or host._vp_budget_log_enabled) and PKLog.enabled and fraction < 0.999:
-		host._vp_budget_log_count += 1
-		if host._vp_budget_log_count <= 8 or host._vp_budget_log_count % 60 == 0:
+	if (log_enabled or host._state.vp_budget_log_enabled) and PKLog.enabled and fraction < 0.999:
+		host._state.vp_budget_log_count += 1
+		if host._state.vp_budget_log_count <= 8 or host._state.vp_budget_log_count % 60 == 0:
 			print("[detail_scatter/VIEWPORT_BUDGET] layer=%s zoom=%.3f f=%.3f kept=%d/%d chunks=%d skip=%d near[min=%.2f max=%.2f mean=%.2f] far_mean=%.2f theta=%.3f boost=%.2f falloff=%.2f rebalanced=%s" % [
 				host.name,
 				float(diag.get("zoom", 0.0)),
@@ -635,20 +635,20 @@ static func _vp_budget_build_diag(host,
 
 static func _vp_budget_signature_matches(host, rect: Rect2, zoom_value: float, fraction: float) -> bool:
 
-	if absf(fraction - host._vp_budget_cache_fraction) >= host.VP_BUDGET_FRACTION_EPSILON:
+	if absf(fraction - host._state.vp_budget_cache_fraction) >= host.VP_BUDGET_FRACTION_EPSILON:
 		return false
-	var zoom_eps = maxf(host._vp_budget_cache_zoom * host.VP_BUDGET_ZOOM_EPSILON, 0.001)
-	if absf(zoom_value - host._vp_budget_cache_zoom) > zoom_eps:
+	var zoom_eps = maxf(host._state.vp_budget_cache_zoom * host.VP_BUDGET_ZOOM_EPSILON, 0.001)
+	if absf(zoom_value - host._state.vp_budget_cache_zoom) > zoom_eps:
 		return false
 	var ref_extent = maxf(
-		maxf(host._vp_budget_cache_rect.size.x, host._vp_budget_cache_rect.size.y),
+		maxf(host._state.vp_budget_cache_rect.size.x, host._state.vp_budget_cache_rect.size.y),
 		maxf(rect.size.x, rect.size.y))
 	var eps = maxf(host.VP_BUDGET_RECT_EPSILON, ref_extent * 0.02)
-	var delta = rect.get_center() - host._vp_budget_cache_rect.get_center()
+	var delta = rect.get_center() - host._state.vp_budget_cache_rect.get_center()
 	if absf(delta.x) > eps or absf(delta.y) > eps:
 		return false
-	if absf(rect.size.x - host._vp_budget_cache_rect.size.x) > eps \
-			or absf(rect.size.y - host._vp_budget_cache_rect.size.y) > eps:
+	if absf(rect.size.x - host._state.vp_budget_cache_rect.size.x) > eps \
+			or absf(rect.size.y - host._state.vp_budget_cache_rect.size.y) > eps:
 		return false
 	return true
 
@@ -660,11 +660,11 @@ static func _store_viewport_budget_cache(host,
 		fraction: float,
 		diag: Dictionary) -> void:
 
-	host._vp_budget_cache_rect = rect
-	host._vp_budget_cache_zoom = zoom_value
-	host._vp_budget_cache_fraction = fraction
-	host._vp_budget_cache_diag = diag
-	host._vp_budget_cache_valid = true
+	host._state.vp_budget_cache_rect = rect
+	host._state.vp_budget_cache_zoom = zoom_value
+	host._state.vp_budget_cache_fraction = fraction
+	host._state.vp_budget_cache_diag = diag
+	host._state.vp_budget_cache_valid = true
 
 
 # 写一个 chunk 的可见计数（植株 + 镜像 shadow chunk + 环绕副本）。只有

@@ -1,5 +1,8 @@
 extends DCSystem
 class_name DynamicVisualAtlasUploadSystem
+@warning_ignore_start("unused_private_class_variable")
+const DynamicVisualAtlasState = preload("res://scripts/simulation/systems/dynamic_visual_atlas_state.gd")
+var _state := DynamicVisualAtlasState.new()
 
 const AtlasNativeCommit = preload("res://scripts/simulation/systems/dynamic_atlas_native_commit.gd")
 
@@ -161,20 +164,10 @@ var _stride_dirty_reason: String = ""
 # dyn_atlas_smooth fallback dirty/prep 状态机。
 # 阶段：merge_seed → dilate_mark → collect_sorted，完成后 _phase_cells 才交给 baker chunk_step。
 var _smooth_prep_state: Dictionary = {}
-var _smooth_prep_generation: int = 0
-var _smooth_prep_abort_count: int = 0
-var _smooth_prep_equiv_checks: int = 0
-var _smooth_prep_equiv_failures: int = 0
 
 # 诊断采样（沿用 _wf_diag_* 风格）。
-var _dvas_diag_stride_count: int = 0
-var _dvas_diag_ticks_accum: int = 0
-var _dvas_diag_max_tick_ms: float = 0.0
-var _dvas_diag_avg_window: int = 30
 # [DIAG 2026-05-23 四轮] 海冰看似不动排障：跟踪 ice 通道实际 commit / skip 次数。
-var _dvas_ice_commit_runs: int = 0
 var _last_breakdown: Dictionary = {}
-var _lut_dense_fallback_count: int = 0
 
 # Perf instrumentation freshness（方案 ④ Step 1）：generator 在每个 fast tick 顶部
 # 通过 set_current_fast_tick_idx 把当前 _fast_tick_count 同步进来。所有
@@ -203,7 +196,6 @@ var _dvas_diag_phase_ms_accum: Dictionary = {
 # `_pending_burnin = true` 时触发）。
 var _eco_burnin_done: bool = false
 var _pending_burnin: bool = false
-var _cpp_pipeline_warned_no_world: bool = false  # 一次性 push_warning
 # plan/atlas-phase-slicing 诊断（2026-05-21）：cpp_pipeline 返回 fallback=true 时
 # 暂存 reason，在 _tick_oneshot 写进 report，让 perf CSV 直接看出原因。
 var _pending_fallback_reason: String = ""
@@ -214,7 +206,6 @@ var _pending_fallback_reason: String = ""
 var _cpp_stride_in_progress: bool = false
 var _cpp_commit_queue: Array = []
 var _cpp_commit_context: Dictionary = {}
-var _cpp_commit_skip_count: int = 0
 
 var _lut_refresh_pending: bool = false
 var _lut_last_refresh_tick: int = -1

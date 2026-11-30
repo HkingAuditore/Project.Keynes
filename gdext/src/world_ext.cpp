@@ -162,6 +162,10 @@ DCWorldExt::~DCWorldExt() {
         _runtime_host->join_for_destruction();
         _runtime_host.reset();
     }
+    _runtime_display_commit = {};
+    _runtime_map_display_commit.reset();
+    _runtime_display_resources.reset();
+    shutdown_runtime_snapshot_reclaimer();
     if (_country_ai_runtime != nullptr) {
         delete static_cast<CountryAiRuntime *>(_country_ai_runtime);
         _country_ai_runtime = nullptr;
