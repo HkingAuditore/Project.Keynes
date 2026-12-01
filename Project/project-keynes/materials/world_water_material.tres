@@ -1,9 +1,9 @@
-[gd_resource type="ShaderMaterial" format=4 uid="uid://bblhtsyqp3oxe"]
+[gd_resource type="ShaderMaterial" format=4 uid="uid://c5s73pt3yvoaj"]
 
-[ext_resource type="Shader" uid="uid://d28fsydgrocys" path="res://shaders/world_map.gdshader" id="1_vv8w1"]
+[ext_resource type="Shader" uid="uid://d28fsydgrocys" path="res://shaders/world_map.gdshader" id="1_iibuo"]
 
 [resource]
-shader = ExtResource("1_vv8w1")
+shader = ExtResource("1_iibuo")
 shader_parameter/terrain_normal_tex_bound = false
 shader_parameter/terrain_relief_tex_bound = false
 shader_parameter/terrain_horizon_tex_bound = false
@@ -93,13 +93,20 @@ shader_parameter/water_base_normal_scale = 1.5350000696526198
 shader_parameter/water_detail_normal_strength = 2.6110001240225
 shader_parameter/water_detail_normal_scale = 0.8600000394529701
 shader_parameter/water_detail_normal_warp = 0.9200000437
-shader_parameter/water_sss_strength = 0.666000031635
-shader_parameter/water_sss_power = 4.282000155895
+shader_parameter/water_sss_strength = 0.2800000133
+shader_parameter/water_sss_power = 2.21200005757
 shader_parameter/water_sss_color = Color(0.1, 0.52, 0.46, 1)
 shader_parameter/river_flow_speed = 0.75
 shader_parameter/river_flow_freq = 0.16
-shader_parameter/caustics_strength = 0.44
-shader_parameter/deep_ocean_contrast = 0.95
+shader_parameter/caustics_strength = 0.32
+shader_parameter/water_refract_strength = 34.7600016511
+shader_parameter/water_optical_depth_scale = 3.2
+shader_parameter/water_absorption_rgb = Vector3(3.4, 1.35, 0.82)
+shader_parameter/water_seabed_normal_strength = 0.65
+shader_parameter/water_caustics_scale = 0.22000000882006
+shader_parameter/water_caustics_speed = 0.22
+shader_parameter/water_caustics_sharpness = 5.0
+shader_parameter/deep_ocean_contrast = 0.96
 shader_parameter/lake_water_color = Color(0.2, 0.48, 0.56, 1)
 shader_parameter/shallow_transparency_factor = 0.55
 shader_parameter/water_cartoon_color_strength = 0.55600002641
@@ -137,7 +144,7 @@ shader_parameter/insolation_season_gain = 1.0
 shader_parameter/vegetation_season_strength = 0.94
 shader_parameter/dynamic_snow_strength = 0.94
 shader_parameter/debug_force_dyn_snow_only = false
-shader_parameter/ocean_current_strength = 0.75
+shader_parameter/ocean_current_strength = 0.88
 shader_parameter/ocean_current_flow_tex_bound = false
 shader_parameter/deep_ocean_color_richness = 0.94
 shader_parameter/deep_ocean_current_tint_strength = 0.6
@@ -172,6 +179,7 @@ shader_parameter/hillshade_dir = Vector2(-0.55, -0.55)
 shader_parameter/hillshade_fill_dir = Vector2(0.6, 0.4)
 shader_parameter/terrain_normal_height_scale_hex = 2.6
 shader_parameter/hillshade_coarse_strength = 2.1
+shader_parameter/hillshade_coarse_softness = 0.0
 shader_parameter/hillshade_detail_enabled = true
 shader_parameter/hillshade_detail_strength = 0.16
 shader_parameter/terrain_erosion_strength = 1.0
@@ -179,6 +187,9 @@ shader_parameter/terrain_erosion_world_size = 72.0
 shader_parameter/coast_smooth_strength = 0.65
 shader_parameter/coast_smooth_width = 1.8
 shader_parameter/coast_shore_land_bias = 0.5
+shader_parameter/water_shore_feather_width = 3.6
+shader_parameter/water_shore_feather_curve = 1.15
+shader_parameter/water_shore_wet_strength = 0.42
 shader_parameter/river_strength = 0.94
 shader_parameter/river_threshold_low = 0.7
 shader_parameter/river_threshold_high = 0.94
@@ -216,6 +227,7 @@ shader_parameter/sky_night_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0,
 shader_parameter/sky_global_day_weight = 1.0
 shader_parameter/terrain_erosion_rt_enabled = false
 shader_parameter/terrain_erosion_rt_strength = 0.0
+shader_parameter/terrain_erosion_rt_softness = 0.0
 shader_parameter/terrain_erosion_rt_tile_world = 160.0
 shader_parameter/terrain_erosion_rt_amplitude = 0.12
 shader_parameter/terrain_erosion_rt_decode_scale = 1.0

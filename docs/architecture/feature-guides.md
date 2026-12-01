@@ -51,6 +51,17 @@ standalone、fused geometry、visual tile 都传 `cell_landform`，不得只修�
 DLL 可通过 `DOTS_EXT_OUTPUT_BASENAME` 使用新文件名构建，避开现有编辑器锁定，
 构建完成后再切换 `.gdextension` 的 debug/release 映射；不要结束用户编辑器进程。
 
+粗法线的空间柔化由 `hillshade_coarse_softness` 控制：0 保持单点采样，1 使用最大
+0.6 hex 间隔的中心加权 4 邻点柔化。它只改变过渡宽度，明暗幅度仍由
+`hillshade_coarse_strength` 控制。桌面中/高、Web 高档与移动高档启用；其余低/中档
+在编译期保持单点路径，避免为低预算增加额外采样。高档实时侵蚀细节由
+`terrain_erosion_rt_softness` 独立柔化：采样时选择更高的预过滤 mip，再在基础法线与
+增强法线之间连续混合，1 时仍保留约 30% 沟壑核心。每个坡向轴仍只做一次
+`textureGrad`，不增加实时层纹理 tap。实时层**不得**进入坡向贴图、
+坡度 tint 或 landform 分类，否则细微法线变化会触发大块材质硬切换；这些分类统一
+读取 `terrain_baked_normal()` 的 `material_normal` 输出。若柔化后觉得起伏变弱，
+优先提高 `terrain_erosion_rt_strength`（可到 2.0），不要关闭实时层。
+
 ### 烘焙期侵蚀 knobs（2026-11-18，19 项 + 1 诊断项）
 
 默认值的**唯一来源**是 `terrain_index_baker.gd::DEM_DEFAULTS`（经 `dem_landform_knobs()` 并入融合几何 pass 的
@@ -482,7 +493,9 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 - 普通植被散点的 `ground_ao_strength`、`ground_ao_radius`、`floor_shadow_strength` 和
   `contact_ao_strength` 由 `vegetation_ao_material.tres` 持有，植被 Profile 不再覆盖这些材质值。
   该资源使用 `vegetation_ao_authoring.gdshader` 作为面板参数声明，运行时仍由
-  `vegetation_impostor` 批次 Shader 消费同名 uniform。
+  `vegetation_impostor` 批次 Shader 消费同名 uniform。PC 中档和高档都执行普通植被的
+  贴地 AO 与软影；中档保留 `elem_px < 3.0` 的近景阈值，高档继续用 `0.75` 在远视距保留
+  AO，移动中档仍由 `PK_MOBILE_ANY` 在编译期裁掉这条路径。
 - 森林冠层投影阴影也读取同一份 `dyn_lut.a` 活力值，按 `smoothstep(0.12, 0.72, vitality)`
   衰减投影密度，枯树不会继续按静态满覆盖量投下完整黑影。
 - 天气云的全局显示参数归 `CloudMaterialProfile` Resource，默认资源为

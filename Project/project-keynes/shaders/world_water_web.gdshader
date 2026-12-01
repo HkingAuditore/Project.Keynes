@@ -656,27 +656,39 @@ vec3 render_water_pipeline_web_min(
 	float wd = (water_depth_valid > 0.5) ? wd_raw : -1.0;
 	float lake_w = max((biome == B_LAKE) ? 1.0 : 0.0,
 			(secondary_biome == B_LAKE) ? 1.0 : 0.0);
-	float ocean_depth_t = clamp(elev * 3.5, 0.0, 1.0);
-	float baked_depth_t = clamp(wd, 0.0, 1.0);
-	float depth_t = mix(ocean_depth_t, baked_depth_t, lake_w * step(0.0, wd));
-	vec3 col = mix(vec3(0.045, 0.115, 0.235), vec3(0.185, 0.400, 0.470), depth_t);
+	// [water-optical-overhaul 2026-12-01] 统一深度口径：0=岸/浅、1=最深（全直线无分支）。
+	float ocean_depth = 1.0 - clamp(elev * 3.5, 0.0, 1.0);
+	float baked_depth = clamp(wd, 0.0, 1.0);
+	float depth_01 = mix(ocean_depth, baked_depth, lake_w * step(0.0, wd));
+	vec3 scatter_col = mix(vec3(0.145, 0.360, 0.445), vec3(0.045, 0.115, 0.235), depth_01);
 	// 次生水体（湖泊/内海交界）向主 biome 混合，保留边缘过渡。
-	col = mix(col, col * 0.92 + vec3(0.02, 0.03, 0.02), clamp(edge_mix, 0.0, 0.5));
+	scatter_col = mix(scatter_col, scatter_col * 0.92 + vec3(0.02, 0.03, 0.02), clamp(edge_mix, 0.0, 0.5));
 	vec4 soft_w = (water_depth_valid > 0.5) ? water_depth_px : vec4(0.0);
 	float w_coast = (biome == B_COAST) ? 1.0 : 0.0;
 	float w_lake = max((biome == B_LAKE) ? 1.0 : 0.0, soft_w.g);
 	float w_reef = max((biome == B_REEF) ? 1.0 : 0.0, soft_w.b);
 	float w_kelp = max((biome == B_KELP) ? 1.0 : 0.0, soft_w.a);
 	vec3 biome_tint =
-		vec3(0.235, 0.470, 0.500) * w_coast +
+		vec3(0.215, 0.455, 0.495) * w_coast +
 		vec3(0.145, 0.320, 0.390) * w_lake +
 		vec3(0.145, 0.430, 0.445) * w_reef +
 		vec3(0.090, 0.240, 0.205) * w_kelp;
 	float biome_w = clamp(w_coast + w_lake + w_reef + w_kelp, 0.0, 1.0);
-	col = mix(col, biome_tint, biome_w * 0.48);
+	scatter_col = mix(scatter_col, biome_tint, biome_w * 0.48);
+	// 纯 ALU Beer-Lambert 吸收（Linear 空间，零分支、零新增采样）：
+	// 使用水下湿沙反照率 + 最小水膜厚度，避免浅滩过曝发白。
+	float turbidity = mix(1.0, 0.65, w_reef);
+	turbidity = mix(turbidity, 1.50, w_kelp);
+	turbidity = mix(turbidity, 0.88, w_lake);
+	vec3 bed_srgb = mix(vec3(0.42, 0.40, 0.30), vec3(0.45, 0.52, 0.46), w_reef);
+	bed_srgb = mix(bed_srgb, vec3(0.11, 0.22, 0.18), w_kelp);
+	bed_srgb = mix(bed_srgb, vec3(0.28, 0.36, 0.34), w_lake * 0.65);
+	vec3 T = min(exp(-vec3(4.2, 1.45, 0.62) * ((depth_01 + 0.035) * 4.2 * turbidity)), vec3(0.78));
+	vec3 underwater_lin = srgb_to_linear(bed_srgb) * T + srgb_to_linear(scatter_col) * (vec3(1.0) - T);
+	vec3 col = linear_to_srgb(clamp(underwater_lin, vec3(0.0), vec3(1.0)));
 	// 岸线浅滩：shore_frac 是陆/水两侧的岸线占比。
 	float shore = clamp(max(shore_frac.x, shore_frac.y), 0.0, 1.0);
-	col = mix(col, vec3(0.290, 0.545, 0.560), shore * 0.45);
+	col = mix(col, vec3(0.320, 0.575, 0.585), shore * 0.36);
 	// 海冰：biome / cover / 动态冰量取最大，再向近白色混合（同样无分支）。
 	float ice_flag = max(
 		max((biome == B_SEA_ICE) ? 1.0 : 0.0, (secondary_biome == B_SEA_ICE) ? 1.0 : 0.0),

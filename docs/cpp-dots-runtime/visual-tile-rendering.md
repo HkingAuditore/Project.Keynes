@@ -108,7 +108,7 @@ texel 35 bytes 加 relief 超采样额外的 `4×(relief_scale²−1)` bytes 估
 - `project_keynes/rendering/map_tiles/texels_per_hex`
 - `project_keynes/rendering/map_tiles/budget_mp`
 - `project_keynes/rendering/map_tiles/horizon_height_scale_hex`
-- `terrain_normal_sample_radius_hex=1.35`、`terrain_normal_height_scale_hex=2.10`（代码常量）
+- `terrain_normal_sample_radius_hex=0.35`、`terrain_normal_height_scale_hex=2.60`（代码常量）
 - `terrain_horizon_max_distance_hex=24`（代码常量，转为 `max_distance_world`）
 - `--map-visual-mode=` / `--map-tile-mode=`
 - `--map-tile-texels-per-hex=`
@@ -173,10 +173,20 @@ residual 与 tile id 无关，按 seed 确定，并保持权威海陆侧不变�
 而是主/副 cell 中心距离差除以 `hex_size` 后在 `0.90 hex` 饱和；任意 Tile 分辨率都保持
 相同世界范围，高分辨率只提高量化精度。8x8 Bayer DitherUV 锚定全局基线 texel 的世界尺寸，
 不会因 Tile MP 增加而缩成更密的图案。宏观法线先用 X/Y 各自的 texel 世界尺寸把中心差分
-还原为世界导数，采样半径固定为 `normal_sample_radius_hex × hex_size`（默认 1.35 hex），
-垂直尺度固定为 `normal_height_scale_hex × hex_size`（默认 2.10）。因此改变像素预算、地图
+还原为世界导数，采样半径固定为 `normal_sample_radius_hex × hex_size`（默认 0.35 hex），
+垂直尺度固定为 `normal_height_scale_hex × hex_size`（默认 2.60）。因此改变像素预算、地图
 尺寸或 Tile 数量不会放大/压平坡度，也不会改变宏观法线的世界空间平滑范围。算法所需 halo 在 native
 pass 内扩展到足以覆盖换算后的法线半径；运行时 2 px gutter 只服务滤波和接缝。
+
+运行期 `hillshade_coarse_softness` 在解码粗法线后做中心加权 4 邻点柔化（0 = 单点，
+1 = 采样点距中心 0.6 hex），用于把粗法线的空间过渡拉宽；`hillshade_coarse_strength`
+仍单独缩放明暗幅度。该分支不增加 sampler，桌面中/高、Web 高档与移动高档启用，
+其余低/中档在编译期保持单点路径。高档实时侵蚀层另有
+`terrain_erosion_rt_softness`：放大 `textureGrad` 的屏幕导数以选择更高的预过滤 mip，
+再通过 `mix(base_normal, enhanced_normal, ...)` 连续降低局部方向对比；1 时仍保留
+约 30% 沟壑核心。每个坡向轴仍只有一次 `textureGrad`，实时层总采样数保持 2 次。
+`terrain_baked_normal()` 额外输出实时层之前的 `material_normal`，坡向贴图、坡度 tint
+和 landform 分类只读该静态法线；实时法线仅进入 BRDF/TOD 着色。
 
 当前 API 是无状态的逐层 pass，而不是持久 C++ session 对象；共享 PackedArray 依靠 Godot
 Copy-on-Write 复用，且热循环仍完全位于 C++。若后续 profiling 证明每层参数解析或重复预处理

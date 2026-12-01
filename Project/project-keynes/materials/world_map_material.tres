@@ -1,9 +1,9 @@
-[gd_resource type="ShaderMaterial" format=4 uid="uid://ce03cebwdm8je"]
+[gd_resource type="ShaderMaterial" format=4 uid="uid://cefoy8pb6u27m"]
 
-[ext_resource type="Shader" uid="uid://d28fsydgrocys" path="res://shaders/world_map.gdshader" id="1_usijl"]
+[ext_resource type="Shader" uid="uid://d28fsydgrocys" path="res://shaders/world_map.gdshader" id="1_m8yx0"]
 
 [resource]
-shader = ExtResource("1_usijl")
+shader = ExtResource("1_m8yx0")
 shader_parameter/terrain_normal_tex_bound = false
 shader_parameter/terrain_relief_tex_bound = false
 shader_parameter/terrain_horizon_tex_bound = false
@@ -99,6 +99,13 @@ shader_parameter/water_sss_color = Color(0.1, 0.52, 0.46, 1)
 shader_parameter/river_flow_speed = 0.75
 shader_parameter/river_flow_freq = 0.16
 shader_parameter/caustics_strength = 0.32
+shader_parameter/water_refract_strength = 4.5
+shader_parameter/water_optical_depth_scale = 4.2
+shader_parameter/water_absorption_rgb = Vector3(4.2, 1.45, 0.62)
+shader_parameter/water_seabed_normal_strength = 0.65
+shader_parameter/water_caustics_scale = 0.42
+shader_parameter/water_caustics_speed = 0.22
+shader_parameter/water_caustics_sharpness = 5.0
 shader_parameter/deep_ocean_contrast = 0.96
 shader_parameter/lake_water_color = Color(0.2, 0.48, 0.56, 1)
 shader_parameter/shallow_transparency_factor = 0.56
@@ -166,19 +173,20 @@ shader_parameter/color_lowland = Color(0.54, 0.64, 0.4, 1)
 shader_parameter/color_hill = Color(0.6, 0.56, 0.36, 1)
 shader_parameter/color_mountain = Color(0.44, 0.39, 0.36, 1)
 shader_parameter/color_peak = Color(0.8, 0.79, 0.78, 1)
-shader_parameter/hillshade_strength = 0.90000004275
-shader_parameter/hillshade_slope_gain = 15.0970006933575
+shader_parameter/hillshade_strength = 0.82800003933
+shader_parameter/hillshade_slope_gain = 20.17200093442
 shader_parameter/hillshade_dir = Vector2(-0.55, -0.55)
 shader_parameter/hillshade_fill_dir = Vector2(0.6, 0.4)
-shader_parameter/terrain_normal_height_scale_hex = 2.1
-shader_parameter/hillshade_coarse_strength = 2.1010000997975
+shader_parameter/terrain_normal_height_scale_hex = 2.6
+shader_parameter/hillshade_coarse_strength = 2.3670001124325
+shader_parameter/hillshade_coarse_softness = 0.7490000355775
 shader_parameter/hillshade_detail_enabled = true
-shader_parameter/hillshade_detail_strength = 0.16
+shader_parameter/hillshade_detail_strength = 0.2590000123025
 shader_parameter/terrain_erosion_strength = 1.0010000475475
 shader_parameter/terrain_erosion_world_size = 128.0000057
-shader_parameter/coast_smooth_strength = 0.65
-shader_parameter/coast_smooth_width = 1.8
-shader_parameter/coast_shore_land_bias = 0.526000024985
+shader_parameter/coast_smooth_strength = 0.4800000228
+shader_parameter/coast_smooth_width = 2.39900010743273
+shader_parameter/coast_shore_land_bias = 0.442000020995
 shader_parameter/river_strength = 0.85
 shader_parameter/river_threshold_low = 0.6990000332025
 shader_parameter/river_threshold_high = 0.94
@@ -189,7 +197,7 @@ shader_parameter/contour_step = 0.05
 shader_parameter/contour_strength = 0.1790000085025
 shader_parameter/contour_color = Color(0.2, 0.16, 0.1, 1)
 shader_parameter/coast_halo_color = Color(0.78, 0.86, 0.88, 1)
-shader_parameter/coast_halo_strength = 0.2190000104025
+shader_parameter/coast_halo_strength = 0.1510000071725
 shader_parameter/parchment_tint = Color(0.96, 0.88, 0.74, 1)
 shader_parameter/parchment_strength = 0.0930000044175
 shader_parameter/paper_grain_strength = 0.05
@@ -214,8 +222,9 @@ shader_parameter/sky_ambient_strength = 1.0
 shader_parameter/sky_day_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 shader_parameter/sky_night_sh_l1 = PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 shader_parameter/sky_global_day_weight = 1.0
-shader_parameter/terrain_erosion_rt_enabled = true
+shader_parameter/terrain_erosion_rt_enabled = false
 shader_parameter/terrain_erosion_rt_strength = 0.8
+shader_parameter/terrain_erosion_rt_softness = 0.5
 shader_parameter/terrain_erosion_rt_tile_world = 128.0
 shader_parameter/terrain_erosion_rt_amplitude = 0.9
 shader_parameter/terrain_erosion_rt_decode_scale = 78.4725352

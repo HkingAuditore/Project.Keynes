@@ -37,6 +37,7 @@ struct SurfaceParams {
 	vec3 base_color;
 	vec3 normal;
 	vec3 macro_normal;
+	vec3 material_normal;
 	float roughness;
 	float metallic;
 	float ao;
@@ -50,6 +51,7 @@ SurfaceParams make_surface_params(vec3 base_color, vec3 normal, float roughness,
 	s.base_color = base_color;
 	s.normal = normalize(normal);
 	s.macro_normal = s.normal;
+	s.material_normal = s.normal;
 	s.roughness = clamp(roughness, ROUGHNESS_MIN, ROUGHNESS_MAX);
 	s.metallic = clamp(metallic, 0.0, 1.0);
 	s.ao = clamp(ao, 0.0, 1.0);
@@ -67,6 +69,7 @@ SurfaceParams make_surface_params_full(
 	s.base_color = base_color;
 	s.normal = normalize(normal);
 	s.macro_normal = s.normal;
+	s.material_normal = s.normal;
 	s.roughness = clamp(roughness, ROUGHNESS_MIN, ROUGHNESS_MAX);
 	s.metallic = clamp(metallic, 0.0, 1.0);
 	s.ao = clamp(ao, 0.0, 1.0);
@@ -88,6 +91,7 @@ SurfaceParams blend_surface_overlay(
 	s.base_color = mix(s.base_color, overlay_color, w);
 	s.normal = normalize(mix(s.normal, normalize(overlay_normal), w));
 	s.macro_normal = normalize(mix(s.macro_normal, normalize(overlay_normal), w));
+	s.material_normal = normalize(mix(s.material_normal, normalize(overlay_normal), w));
 	s.roughness = mix(s.roughness, clamp(overlay_roughness, ROUGHNESS_MIN, ROUGHNESS_MAX), w);
 	s.metallic = mix(s.metallic, clamp(overlay_metallic, 0.0, 1.0), w);
 	s.ao = mix(s.ao, clamp(overlay_ao, 0.0, 1.0), w);

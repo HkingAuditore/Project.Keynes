@@ -23,7 +23,23 @@
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// SEA 0: 容器 struct —— 在 base surface 12 helper 之间携带状态
+// [water-optical-overhaul 2026-12-01] 编译期光学档位
+//   PK_WATER_OPTICS_FULL : 桌面端（Heightmap Refraction + 烘焙海床法线 +
+//                          双层干涉焦散 + 轻度色散 + Linear Beer-Lambert）
+//   PK_WATER_OPTICS_MID  : 移动 HIGH（轻量海底纹理折射 + 单次采样焦散 +
+//                          Linear Beer-Lambert，不增加 height/normal 采样）
+//   PK_WATER_OPTICS_BASE : 移动 LOW/MID（纯 ALU Beer-Lambert，0 额外采样）
+// ═══════════════════════════════════════════════════════════════════════
+#if defined(PK_QUALITY_DESKTOP)
+#define PK_WATER_OPTICS_FULL
+#elif defined(PK_MOBILE_HIGH_SLIM)
+#define PK_WATER_OPTICS_MID
+#else
+#define PK_WATER_OPTICS_BASE
+#endif
+
+// ═══════════════════════════════════════════════════════════════════════
+// SEA 0: 容器 struct —— 在 base surface helper 之间携带状态
 // ═══════════════════════════════════════════════════════════════════════
 //   把 compute_water_base_surface 内部的 working state 显式化，避免每个 helper
 //   传 10+ 参数。所有分量在调度器中只构造一次。
@@ -57,6 +73,21 @@ struct WaterStageCtx {
 	// 全 desktop 路径下省 2 个 fbm(2-oct)/像素。ctx 构造时算一次，多个 helper 复用。
 	float macro_lf;      // 低频共享（base_ripple + calm_brightness）
 	float macro_vlf;     // 极低频共享（deep_ripple + calm_tint）
+	// [water-optical-overhaul 2026-12-01] 前置波面几何 + 折射 + 光照门控状态
+	vec3  N_water;
+	float wave_h;
+	float wave_amp_scale;
+	float ice_free;
+	bool  waves_on;
+	vec3  sun_dir_px;
+	float pixel_night;
+	float direct_shadow;
+	vec2  wp_refract;
+	vec2  uv_refract;
+	vec2  uv_shadow_refract;
+	float refracted_elev;
+	float refracted_depth;
+	float refracted_bed_ndotl;
 #ifdef PK_CELL_FIELD
 	// [cell-field 2026-11-18] 解析格界数据包（方案 §2.3 / §3.7）：world_map 的 SETUP 算
 	// **一次**后透传下来，水面管线内部不再重算（重算等于把 §3.8 的预算翻倍）。
@@ -377,11 +408,20 @@ void compute_offshore_depth(inout WaterStageCtx ctx) {
 //   浅水区给 lagoon 偏青提亮。
 // ─────────────────────────────────────────────────────────────────────
 vec3 apply_water_depth_gradient(vec3 col, WaterStageCtx ctx) {
-	vec3 tier_color = water_depth_gradient(ctx.offshore_depth, ctx.elev);
-	float water_fill_w = smoothstep(0.02, 0.92, 0.42 + ctx.offshore_depth * 0.48);
+	vec3 tier_color = water_depth_gradient(ctx.refracted_depth, ctx.refracted_elev);
+	float water_fill_w = smoothstep(0.02, 0.92, 0.42 + ctx.refracted_depth * 0.48);
 	col = mix(col, tier_color, water_fill_w);
-	float lagoon_lift = 1.0 - smoothstep(0.08, 0.56, ctx.offshore_depth);
-	col = mix(col, col * vec3(0.91, 1.05, 1.08), lagoon_lift * 0.11);
+	float lagoon_lift = 1.0 - smoothstep(0.08, 0.56, ctx.refracted_depth);
+	col = mix(col, col * vec3(0.93, 1.04, 1.04), lagoon_lift * 0.10);
+#if defined(PK_WATER_OPTICS_FULL) && defined(VT_USE_TERRAIN_NORMAL)
+	// 用已折射采样的水下烘焙粗法线给中深海沟壑/大陆架坡度叠加柔和立体明暗，
+	// 让海沟、海脊与等深线一起随波面法线自然折射波动（零额外采样）。
+	if (water_seabed_normal_strength > 0.001 && ctx.refracted_depth < 0.60) {
+		float bathy_relief_w = smoothstep(0.06, 0.24, ctx.refracted_depth)
+				* (1.0 - smoothstep(0.32, 0.60, ctx.refracted_depth));
+		col *= mix(1.0, mix(0.93, 1.07, ctx.refracted_bed_ndotl), bathy_relief_w * 0.65);
+	}
+#endif
 	return col;
 }
 
@@ -541,12 +581,12 @@ vec3 apply_open_ocean_patch(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	float gyre_b = ctx.macro_vlf;
 	float gyre_mix = smoothstep(0.20, 0.86, gyre_a * 0.72 + gyre_b * 0.28);
 	float patch_boost = clamp(deep_ocean_patch_boost * deep_ocean_color_richness, 0.0, 1.0);
-	vec3 cobalt_patch = vec3(0.10, 0.20, 0.40);
-	vec3 teal_patch   = vec3(0.12, 0.32, 0.44);
-	vec3 violet_patch = vec3(0.14, 0.16, 0.42);
-	vec3 cobalt_boost = vec3(0.08, 0.16, 0.46);
-	vec3 teal_boost   = vec3(0.10, 0.42, 0.42);
-	vec3 violet_boost = vec3(0.16, 0.14, 0.46);
+	vec3 cobalt_patch = vec3(0.14, 0.24, 0.34);
+	vec3 teal_patch   = vec3(0.14, 0.30, 0.36);
+	vec3 violet_patch = vec3(0.14, 0.21, 0.32);
+	vec3 cobalt_boost = vec3(0.12, 0.22, 0.36);
+	vec3 teal_boost   = vec3(0.12, 0.34, 0.36);
+	vec3 violet_boost = vec3(0.14, 0.20, 0.34);
 	cobalt_patch = mix(cobalt_patch, cobalt_boost, patch_boost);
 	teal_patch   = mix(teal_patch,   teal_boost,   patch_boost);
 	violet_patch = mix(violet_patch, violet_boost, patch_boost);
@@ -583,7 +623,7 @@ vec3 apply_deep_ocean_layered_tint(vec3 col, WaterStageCtx ctx, WaterWeights ww)
 			col *= mix(vec3(1.0), cur_tint, ww.open_ocean_w * ocean_current_strength);
 		}
 	}
-	vec3 ab_tint = deep_ocean_abyss_tint(ctx.offshore_depth);
+	vec3 ab_tint = deep_ocean_abyss_tint(ctx.refracted_depth);
 	col *= mix(vec3(1.0), ab_tint, ww.open_ocean_w);
 	col = clamp(col, vec3(0.0), vec3(1.6));
 	return col;
@@ -738,35 +778,279 @@ vec3 apply_sea_ice_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// SEA 1.11: apply_shallow_transparency —— 透底/浅水介质
-// ═══════════════════════════════════════════════════════════════════════
-//   修改水体 albedo（不作为最终覆盖或光照）；coastal+lake+reef 区显露
-//   substrate_col。kelp/ice 抑制此层。
+// SEA 1.11: 水面光学三件套（Wave Geometry → Heightmap Refraction →
+//           Seabed + Fake Caustics → Linear Beer-Lambert Absorption）
 // ─────────────────────────────────────────────────────────────────────
-#ifndef PK_WEB_WORLD_MIN
-vec3 apply_shallow_transparency(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
-	if (!(shallow_transparency_enabled && ctx.quality >= 1)) return col;
+// [water-optical-overhaul 2026-12-01]
+//   - 零 SCREEN_TEXTURE、零新增 sampler：全部复用 height_tex /
+//     terrain_surface_tex(layer0) / noise_tex / cell_table。
+//   - 折射仅作用于海底静态数据与焦散，波面高光/反射/SSS 留在表层，
+//     物理上避免自折射与海岸陆地穿帮。
+// ═══════════════════════════════════════════════════════════════════════
 
-	float depth_clarity = 1.0 - smoothstep(0.28, 0.86, ctx.offshore_depth);
-	float coastal_clarity = water_ctx_type_mix(ctx, B_COAST);
-	float lake_clarity = ww.w_lake * ctx.lake_shore_w;
-	float reef_clarity = ww.w_reef * 0.42;
-	float kelp_guard = 1.0 - ww.w_kelp * 0.70;
-	float ice_guard = 1.0 - ww.w_ice;
-	float clarity_w = clamp(
-		(coastal_clarity * 0.62 + lake_clarity * 0.46 + reef_clarity) * depth_clarity,
-		0.0, 0.72) * kelp_guard * ice_guard * shallow_transparency_factor;
-	if (clarity_w > 0.001) {
-		vec3 substrate_col = mix(color_lowland, color_beach,
-								  coastal_clarity * 0.70 + reef_clarity * 0.35);
-		substrate_col = mix(substrate_col, lake_water_color * 0.78, ww.w_lake * 0.55);
-		vec3 clear_water_col = mix(col, substrate_col, 0.20 + depth_clarity * 0.18);
-		clear_water_col = mix(clear_water_col, col * vec3(0.94, 1.02, 1.04), 0.35);
-		col = mix(col, clear_water_col, clarity_w);
+void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
+	ctx.ice_free = 1.0 - smoothstep(0.10, 0.62, clamp(ww.w_ice, 0.0, 1.0));
+	ctx.wave_h = 0.0;
+	ctx.wave_amp_scale = 0.0;
+	ctx.waves_on = false;
+#ifdef PK_WATER_FLAT_LOW
+	ctx.N_water = vec3(0.0, 0.0, 1.0);
+#else
+	float ocean_w = clamp(1.0 - ww.w_lake - ww.w_reef - ww.w_kelp, 0.0, 1.0);
+	ctx.wave_amp_scale = (ocean_w * 0.78 + ww.w_lake * 0.34
+			+ ww.w_reef * 0.50 + ww.w_kelp * 0.36) * ctx.ice_free;
+	float wave_freq_scale = ocean_w * 0.78 + ww.w_lake * 0.92
+			+ ww.w_reef * 0.84 + ww.w_kelp * 0.70;
+	vec2 wave_wp = ctx.wpw;
+	float wave_h = 0.0;
+	bool waves_on = water_waves_enabled && ctx.wave_amp_scale > 0.001 && water_detail_override != 0;
+#ifdef PK_QUALITY_LOW
+	waves_on = waves_on && water_detail_override >= 1;
+#endif
+	ctx.waves_on = waves_on;
+#ifdef PK_WEB_WORLD_MIN
+	ctx.N_water = vec3(0.0, 0.0, 1.0);
+#else
+	ctx.N_water = waves_on
+			? sample_flow_water_normal(wave_wp, world_time, ctx.ocean_current_v,
+				ctx.wave_amp_scale, wave_freq_scale, ctx.pixel_noise.g, ctx.ice_free,
+				wave_h)
+			: vec3(0.0, 0.0, 1.0);
+#endif
+	ctx.wave_h = wave_h;
+
+	// 近岸法线微增
+	float coast_sdf = abs(ctx.elev - sea_level);
+	float ocean_surface_w = water_ctx_type_mix(ctx, B_OCEAN) + water_ctx_type_mix(ctx, B_COAST);
+	if (waves_on && coast_sdf < 0.05 && ocean_surface_w > 0.001) {
+		float near_shore_boost = 1.0 + 0.12 * (1.0 - smoothstep(0.0, 0.05, coast_sdf));
+		ctx.N_water.xy *= mix(1.0, near_shore_boost, clamp(ocean_surface_w, 0.0, 1.0));
+		ctx.N_water = normalize(ctx.N_water);
 	}
-	return col;
+#endif
 }
-#endif // PK_WEB_WORLD_MIN
+
+// 严格各向同性的世界空间噪声 UV（替代 water_cyl_noise_p，消除经线处 sin/cos 投影斜切拉伸）。
+// noise_tex 为 repeat_enable（周期 1.0 UV = NOISE_TEX_SCALE 噪声单位）；横向环绕时将 X 向
+// 瓦片数对齐到 wrap_period_x 的整数倍 ⇒ 经线无缝且全图无拉伸。
+vec2 water_world_noise_uv(vec2 wp, float freq, vec2 ofs_world) {
+	float tile_world = NOISE_TEX_SCALE / max(freq, 1e-4);
+	float uv_y = (wp.y + ofs_world.y) / tile_world;
+	float uv_x;
+	if (wrap_period_x > 0.0001) {
+		float n_tiles = max(floor(wrap_period_x / tile_world + 0.5), 1.0);
+		uv_x = (wp.x + ofs_world.x - wrap_origin_x) * (n_tiles / wrap_period_x);
+	} else {
+		uv_x = (wp.x + ofs_world.x) / tile_world;
+	}
+	return vec2(uv_x, uv_y);
+}
+
+void compute_water_refraction(inout WaterStageCtx ctx, WaterWeights ww) {
+	ctx.wp_refract = ctx.wp;
+	ctx.uv_refract = ctx.uv;
+	ctx.uv_shadow_refract = ctx.uv;
+	ctx.refracted_elev = ctx.elev;
+	ctx.refracted_depth = mix(ctx.offshore_depth, ctx.lake_depth_proxy, ww.w_lake);
+	ctx.refracted_bed_ndotl = 0.72;
+#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+	if (shallow_transparency_enabled && water_refract_strength > 0.001) {
+		// 物理深度相关折射曲线（Δp ∝ depth · N_water.xy，深水段自然饱和防撕裂）：
+		//   极浅(0~0.03) 几乎不偏 → 浅海(0.08~0.25) 渐强 → 大陆架/海沟(0.45~1.0) 随深度增强并平滑封顶；冰面归零。
+		float raw_d = max(ctx.refracted_depth, 0.0);
+		float depth_refract_scale = smoothstep(0.0, 0.025, raw_d)
+				* (raw_d / (raw_d + 0.22)) * 1.45 * ctx.ice_free;
+		if (depth_refract_scale > 0.001) {
+			// 水面波浪法线通常较缓（|N.xy| ≈ 0.03~0.12），乘以 8.0 标定到物理直观的折射位移，
+			// 并 clamp 到 ±36 wu 防止大风浪下跨过海岸线产生穿帮。
+			vec2 refract_ofs_w = clamp(
+					ctx.N_water.xy * (water_refract_strength * 8.0) * depth_refract_scale,
+					vec2(-36.0), vec2(36.0));
+			vec2 inv_world = 1.0 / max(world_size, vec2(1.0));
+			ctx.wp_refract = wrap_world_pos(ctx.wp + refract_ofs_w);
+			ctx.uv_refract = wrap_map_uv(ctx.uv + refract_ofs_w * inv_world);
+			// 水下/水体 horizon 阴影使用 0.65× 波面折射偏移（经线无缝 wrap），
+			// 贴岸根部几乎不偏、离岸越深阴影边缘折射越明显，结冰处归零。
+			ctx.uv_shadow_refract = wrap_map_uv(ctx.uv + (refract_ofs_w * 0.65) * inv_world);
+#if defined(PK_WATER_OPTICS_FULL)
+			// 桌面端：重采样 1 次 height_tex 拿到折射后的海底高程；若偏移跨入陆地高程则钳回原高程。
+			vec4 h_ref = visual_sample_height(ctx.uv_refract);
+			float elev_ref = (h_ref.r * 256.0 + h_ref.g) / 257.0;
+			float valid_underwater = 1.0 - smoothstep(sea_level - 0.015, sea_level + 0.002, elev_ref);
+			float elev_safe = mix(ctx.elev, min(elev_ref, sea_level), valid_underwater);
+			ctx.refracted_elev = elev_safe;
+			float sea_depth_ref = 1.0 - clamp(elev_safe / max(sea_level, 0.001), 0.0, 1.0);
+			float lake_depth_ref = clamp(ctx.lake_depth_proxy + ctx.wave_h * 0.04 * depth_refract_scale, 0.0, 1.0);
+			ctx.refracted_depth = mix(sea_depth_ref, lake_depth_ref, ww.w_lake);
+#endif
+		}
+	}
+#endif
+#if defined(PK_WATER_OPTICS_FULL) && defined(VT_USE_TERRAIN_NORMAL)
+	// 单次采样折射后的水下烘焙粗法线，供 Stage 3 深海沟壑浮雕与 Stage 4 浅海海床光照共享（零冗余采样）。
+	if (water_seabed_normal_strength > 0.001) {
+		vec2 tn = visual_sample_terrain_normal(ctx.uv_refract).rg;
+		vec2 nxy = (tn * 2.0 - 1.0) * water_seabed_normal_strength;
+		vec3 N_bed = normalize(vec3(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.04))));
+		ctx.refracted_bed_ndotl = clamp(dot(N_bed, ctx.sun_dir_px), 0.30, 1.0);
+	}
+#endif
+}
+
+#ifdef PK_CELL_FIELD
+vec3 water_neighbor_land_substrate_srgb(int lb) {
+	// 水下湿润底质反照率明显低于干陆地（约 0.45~0.55 倍），防止浅滩过曝发白。
+	if (lb == B_DESERT || lb == B_BADLANDS || lb == B_MESA || lb == B_SALT_FLAT || lb == B_COLD_DESERT) {
+		return vec3(0.48, 0.42, 0.29);
+	}
+	if (lb == B_MOUNTAIN || lb == B_HILL) {
+		return vec3(0.22, 0.25, 0.28);
+	}
+	if (lb == B_TUNDRA || lb == B_SNOW || lb == B_GLACIER || lb == B_TAIGA) {
+		return vec3(0.30, 0.35, 0.38);
+	}
+	if (lb == B_SWAMP || lb == B_MANGROVE || lb == B_DELTA || lb == B_FLOODPLAIN || lb == B_MOOR) {
+		return vec3(0.22, 0.27, 0.22);
+	}
+	return mix(color_beach, color_lowland, 0.40) * 0.50;
+}
+
+vec3 water_blend_adjacent_land_seabed(vec3 base_bed, WaterStageCtx ctx) {
+	float shore_contact = 1.0 - smoothstep(0.0, PK_SHORE_BAND_HEX * hex_size, ctx.shore_dist_wu);
+	if (shore_contact <= 0.001) {
+		return base_bed;
+	}
+	int b0 = int(ctx.fcls0.r * 255.0 + 0.5);
+	int b1 = int(ctx.fcls1.r * 255.0 + 0.5);
+	int b2 = int(ctx.fcls2.r * 255.0 + 0.5);
+	vec3 land_acc = vec3(0.0);
+	float land_w = 0.0;
+	if (!terrain_static_biome_is_water(b0)) {
+		land_acc += water_neighbor_land_substrate_srgb(b0) * ctx.field.w_raw.x;
+		land_w += ctx.field.w_raw.x;
+	}
+	if (!terrain_static_biome_is_water(b1)) {
+		land_acc += water_neighbor_land_substrate_srgb(b1) * ctx.field.w_raw.y;
+		land_w += ctx.field.w_raw.y;
+	}
+	if (!terrain_static_biome_is_water(b2)) {
+		land_acc += water_neighbor_land_substrate_srgb(b2) * ctx.field.w_raw.z;
+		land_w += ctx.field.w_raw.z;
+	}
+	if (land_w > 0.001) {
+		vec3 adj_bed = land_acc / land_w;
+		return mix(base_bed, adj_bed, shore_contact * 0.48);
+	}
+	return base_bed;
+}
+#endif
+
+vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
+	// 1. 湿润海床底质（sRGB → Linear）：湿沙反照率约为干沙的 ~0.48，避免浅滩在 BRDF 下烧白。
+	float coastal_w = water_ctx_type_mix(ctx, B_COAST);
+	vec3 wet_sand = color_beach * vec3(0.50, 0.52, 0.46);
+	vec3 wet_silt = mix(color_lowland * 0.42, color_coast_water * 0.55, 0.45);
+	vec3 bed_srgb = mix(wet_silt, wet_sand,
+			clamp(coastal_w * 0.65 + (1.0 - smoothstep(0.0, 0.30, ctx.refracted_depth)) * 0.40, 0.0, 1.0));
+#ifdef PK_CELL_FIELD
+	bed_srgb = water_blend_adjacent_land_seabed(bed_srgb, ctx);
+#endif
+	// 特殊水体底质：湿润珊瑚沙 / 暗绿海藻床 / 湖底泥沙
+	vec3 reef_bed = vec3(0.42, 0.50, 0.46);
+#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+	if (ww.w_reef > 0.001 && ctx.quality >= 1) {
+		float coral_spots = voronoi_cell(water_cyl_noise_p(ctx.wp_refract, 0.24, vec2(0.0)));
+		float coral_mask = smoothstep(0.06, 0.72, coral_spots);
+		reef_bed = mix(reef_bed, vec3(0.28, 0.42, 0.38), coral_mask * 0.36);
+	}
+#endif
+	bed_srgb = mix(bed_srgb, reef_bed, ww.w_reef * 0.76);
+	bed_srgb = mix(bed_srgb, vec3(0.11, 0.22, 0.18), ww.w_kelp * 0.76);
+	vec3 lake_bed = mix(wet_silt, lake_water_color * 0.52, 0.45);
+	bed_srgb = mix(bed_srgb, lake_bed, ww.w_lake * 0.72);
+
+	// 2. 海底沙纹微纹理（温和色温/明暗调制，不用 raw noise 且不压黑，避免浅海出现灰黑脏斑）
+#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+	if (ctx.refracted_depth < 0.42) {
+		vec2 bed_nuv = water_world_noise_uv(ctx.wp_refract, 0.22, vec2(11.3, -7.7));
+		vec4 bed_n = texture(noise_tex, bed_nuv);
+		float sand_wave = (bed_n.g - 0.5) * 0.10 + (bed_n.b - 0.5) * 0.06;
+		float shallow_fade = 1.0 - smoothstep(0.16, 0.42, ctx.refracted_depth);
+		bed_srgb *= 1.0 + sand_wave * shallow_fade;
+	}
+#endif
+	vec3 bed_lin = srgb_to_linear(clamp(bed_srgb, vec3(0.0), vec3(0.75)));
+
+	// 3. 水下烘焙粗法线光照（直接复用 compute_water_refraction 的单次采样结果）
+#if defined(PK_WATER_OPTICS_FULL) && defined(VT_USE_TERRAIN_NORMAL)
+	if (water_seabed_normal_strength > 0.001 && ctx.refracted_depth < 0.80) {
+		bed_lin *= mix(0.84, 1.12, ctx.refracted_bed_ndotl);
+	}
+#endif
+
+	// 4. Fake Caustics（严格各向同性世界空间采样，避免经线处投影拉伸；调制海床反照率）
+#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+	if (caustics_enabled && caustics_strength > 0.001 && ctx.pixel_night < 0.95
+			&& (water_detail_override < 0 || water_detail_override >= 1)) {
+		float d = ctx.refracted_depth;
+		float depth_win = smoothstep(0.015, 0.065, d) * (1.0 - smoothstep(0.13, 0.32, d));
+		float gate = depth_win * (1.0 - ctx.pixel_night) * ctx.direct_shadow
+				* ctx.ice_free * (1.0 - ww.w_kelp * 0.78);
+		if (gate > 0.001) {
+			float c_scale = max(water_caustics_scale, 0.02);
+			float c_t = world_time * water_caustics_speed * 24.0;
+			vec2 c_wp = ctx.wp_refract + ctx.N_water.xy * (water_refract_strength * 1.6);
+#if defined(PK_WATER_OPTICS_FULL)
+			// 双层反向平流世界空间采样（B 层 Y 向翻转 + 不同尺度，保持横向环绕无缝且无拉伸）
+			vec2 uv_a = water_world_noise_uv(c_wp, c_scale, vec2(c_t * 0.42, -c_t * 0.31));
+			vec2 uv_b = water_world_noise_uv(vec2(c_wp.x, -c_wp.y), c_scale * 1.31, vec2(-c_t * 0.34 + 37.0, c_t * 0.46 - 19.0));
+			float n_a = texture(noise_tex, uv_a).g;
+			float n_b = texture(noise_tex, uv_b).g;
+			float net = pow(clamp(1.0 - abs(n_a - n_b) * 2.2, 0.0, 1.0), water_caustics_sharpness);
+			vec3 caust_rgb = vec3(
+				net * (0.94 + 0.12 * n_a),
+				net * 1.03,
+				net * (0.94 + 0.12 * n_b));
+#else
+			// MID 档：单次世界空间 noise_tex 采样利用 G/B 不同倍频通道干涉
+			vec2 uv_m = water_world_noise_uv(c_wp, c_scale, vec2(c_t * 0.36, -c_t * 0.28));
+			vec4 nm = texture(noise_tex, uv_m);
+			float net = pow(clamp(1.0 - abs(nm.g - nm.b) * 2.4, 0.0, 1.0), max(water_caustics_sharpness * 0.85, 1.5));
+			vec3 caust_rgb = vec3(net);
+#endif
+			float reef_boost = mix(1.0, 1.35, ww.w_reef);
+			vec3 sun_lin = srgb_to_linear(tod_sun_color);
+			// 焦散乘以海床反照率 + 极轻太阳提亮，避免在 BRDF 下二次过曝
+			vec3 caust_contrib = (bed_lin * 1.4 + vec3(0.03)) * caust_rgb * sun_lin;
+			bed_lin += min(caust_contrib * (caustics_strength * 0.85 * reef_boost * gate), vec3(0.22));
+		}
+	}
+#endif
+	return bed_lin;
+}
+
+vec3 apply_beer_lambert_absorption(vec3 scatter_srgb, WaterStageCtx ctx, WaterWeights ww) {
+	if (!shallow_transparency_enabled || shallow_transparency_factor <= 0.001) {
+		return scatter_srgb;
+	}
+	float transp_gain = clamp(shallow_transparency_factor / 0.56, 0.0, 1.5);
+	// 水体浊度调制：珊瑚礁最清澈，海藻区偏浑浊，湖泊略清透
+	float turbidity = mix(1.0, 0.62, ww.w_reef);
+	turbidity = mix(turbidity, 1.55, ww.w_kelp);
+	turbidity = mix(turbidity, 0.88, ww.w_lake);
+	// 最小水层厚度 0.035：保证紧贴岸边仍有清晰水膜折射与吸收，不退化成干陆地。
+	float optical_d = (max(ctx.refracted_depth, 0.0) + 0.035) * water_optical_depth_scale * turbidity;
+
+	vec3 sigma = max(water_absorption_rgb, vec3(0.05));
+	// 浅水最大透射率封顶 0.78，保留表层散射与水体通透质感，防止浅海烧白。
+	vec3 T = exp(-sigma * optical_d) * min(transp_gain, 1.0) * ctx.ice_free;
+	T = min(T * (transp_gain > 1.0 ? transp_gain : 1.0), vec3(0.78));
+
+	vec3 bed_lin = compute_seabed_and_caustics_linear(ctx, ww);
+	vec3 scatter_lin = srgb_to_linear(clamp(scatter_srgb, vec3(0.0), vec3(1.2)));
+	vec3 underwater_lin = bed_lin * T + scatter_lin * (vec3(1.0) - T);
+	return linear_to_srgb(clamp(underwater_lin, vec3(0.0), vec3(1.0)));
+}
 
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -845,73 +1129,27 @@ vec3 apply_estuary_plume(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// SEA 1.14: build_water_normal_and_calm —— 法线 + Water Calm Noise 调色
+// SEA 1.14: build_water_normal_and_calm —— 表层波高明暗 + Water Calm Noise
 // ═══════════════════════════════════════════════════════════════════════
-//   biome 选择波浪幅度档位（含冰面剔除）→ sample_flow_water_normal → near-shore 放大
-//   → calm noise 亮度+色相微调。
-//   返回最终 col；同时通过 inout vec3 N 输出水面法线。
+//   [water-optical-overhaul 2026-12-01] 波面法线 N_water 与波高 wave_h 已在
+//   compute_water_wave_geometry 前置计算供折射复用，此处直接消费 ctx 状态，
+//   零重复采样。
 // ─────────────────────────────────────────────────────────────────────
 vec3 build_water_normal_and_calm(vec3 col, WaterStageCtx ctx, WaterWeights ww,
 		inout vec3 N_out) {
-#ifdef PK_WATER_FLAT_LOW
-	N_out = vec3(0.0, 0.0, 1.0);
-#else
-	float ocean_w = clamp(1.0 - ww.w_lake - ww.w_reef - ww.w_kelp, 0.0, 1.0);
-	// [water-flow-waves 2026-11-06] 冰面剔除：旧版 ocean_w 不扣 w_ice，全冰格仍按
-	// 0.78 幅度跑波浪法线，高光会随浪在冰上起伏。w_ice 是连续的 sea_ice_fraction
-	// 权重，用平滑窗口把波幅与法线一起归零，冰缘渐变而非硬切。
-	float ice_free = 1.0 - smoothstep(0.10, 0.62, clamp(ww.w_ice, 0.0, 1.0));
-	float wave_amp_scale = (ocean_w * 0.78 + ww.w_lake * 0.34
-			+ ww.w_reef * 0.50 + ww.w_kelp * 0.36) * ice_free;
-	float wave_freq_scale = ocean_w * 0.78 + ww.w_lake * 0.92
-			+ ww.w_reef * 0.84 + ww.w_kelp * 0.70;
-	// 旧版按 flow 方向把 wp 静态平移约 1 世界单位（current_push + oc*0.8），
-	// flowmap cell 边界的方向跳变会直接变成相位断层 —— 这就是「Flowmap 变形太重」。
-	// 现在波形坐标只用 ctx.wpw（连续噪声域扭曲），洋流信息全部交给相位层处理。
-	vec2 wave_wp = ctx.wpw;
-	float wave_h = 0.0;        // 归一化涌浪波高；冰面 / LOW 档恒 0
-	bool waves_on = water_waves_enabled && wave_amp_scale > 0.001 && water_detail_override != 0;
-#ifdef PK_QUALITY_LOW
-	waves_on = waves_on && water_detail_override >= 1;
-#endif
-#ifdef PK_WEB_WORLD_MIN
-	// PK_QUALITY_LOW ⇒ waves_on 恒 false，sample_flow_water_normal 只会被短路为 +Z；
-	// web 变体直接把这条调用（以及整份 water.gdshaderinc）编译掉。
-	N_out = vec3(0.0, 0.0, 1.0);
-#else
-	N_out = waves_on
-			? sample_flow_water_normal(wave_wp, world_time, ctx.ocean_current_v,
-				wave_amp_scale, wave_freq_scale, ctx.pixel_noise.g, ice_free,
-				wave_h)
-			: vec3(0.0, 0.0, 1.0);
-#endif
-
-	// 近岸法线放大
-	float coast_sdf = abs(ctx.elev - sea_level);
-	float ocean_surface_w = water_ctx_type_mix(ctx, B_OCEAN) + water_ctx_type_mix(ctx, B_COAST);
-	if (waves_on && coast_sdf < 0.05 && ocean_surface_w > 0.001) {
-		float near_shore_boost = 1.0 + 0.12 * (1.0 - smoothstep(0.0, 0.05, coast_sdf));
-		N_out.xy *= mix(1.0, near_shore_boost, clamp(ocean_surface_w, 0.0, 1.0));
-		N_out = normalize(N_out);
-	}
-
+	N_out = ctx.N_water;
+#ifndef PK_WATER_FLAT_LOW
 	// Water Calm Noise（仅作为材质亮度/色相柔噪声，不参与几何法线）
 #ifndef PK_WEB_WORLD_MIN
-	if (water_wave_line_strength > 0.001 && waves_on && ctx.quality >= 1) {
-		// [sea-ice-render-source-unify 阶段 A] 海冰处 calm noise 抑制由 w_ice 连续驱动，
-		// 不再依赖 biome == B_SEA_ICE 硬切换。w_ice ≈ 1 时压到 0（与原 SEA_ICE 等价）；
-		// 边界冰带 (0 < w_ice < 1) 平滑过渡而非直接断开。
+	if (water_wave_line_strength > 0.001 && ctx.waves_on && ctx.quality >= 1) {
 		float calm_amp_mul = mix(1.0, 0.65, ww.w_lake);
 		calm_amp_mul = mix(calm_amp_mul, 0.28, ww.w_kelp);
 		calm_amp_mul = mix(calm_amp_mul, 0.0, clamp(ww.w_ice, 0.0, 1.0));
 
-		// [water-noise-reuse 2026-06-29] 复用 ctx.macro_lf（与 base_ripple 同源），remap 到 [-1,1]，
-		// 不再调用 water_calm_brightness 单独采样一次 fbm。
 		float calm = clamp(ctx.macro_lf * 1.9 - 0.95, -1.0, 1.0);
 		float bright_amp = water_wave_line_strength * water_calm_noise_brightness * calm_amp_mul;
 		col *= mix(1.0, 1.0 + calm * 0.045, clamp(bright_amp, 0.0, 1.0));
 
-		// [water-noise-reuse 2026-06-29] 复用 ctx.macro_vlf（与 deep_ripple 同源），remap 到 [0,1]。
 		float tint_mix = clamp(ctx.macro_vlf * 1.15, 0.0, 1.0);
 		vec3 TINT_COLD = vec3(0.97, 0.99, 1.03);
 		vec3 TINT_WARM = vec3(1.03, 1.015, 0.97);
@@ -919,22 +1157,15 @@ vec3 build_water_normal_and_calm(vec3 col, WaterStageCtx ctx, WaterWeights ww,
 		float tint_amp = water_wave_line_strength * water_calm_noise_tint_strength * calm_amp_mul;
 		col *= mix(vec3(1.0), tint, 0.035 * clamp(tint_amp, 0.0, 1.0));
 	}
-	// ── [water-wave-relief 2026-11-06] 波高参与着色 ──────────────────
-	// 以前只有法线（顶视 + 弱高光时几乎看不见起伏），现在把合成高度直接画成
-	// 波峰波谷明暗，再叠浪头。所有项都吃 wave_amp_scale（含冰剔除）与 wave_h
-	// （冰面为 0），所以冰上不会出现任何浪。
-	if (waves_on) {
-		float relief = clamp(wave_h * wave_amp_scale * water_flow_wave_amplitude, -1.0, 1.0);
+	// 波高参与着色：波峰波谷明暗与浪尖碎白（均受 ice_free 抑制）
+	if (ctx.waves_on) {
+		float relief = clamp(ctx.wave_h * ctx.wave_amp_scale * water_flow_wave_amplitude, -1.0, 1.0);
 		col *= 1.0 + relief * 0.22;
 #if !defined(PK_QUALITY_MID)
-		// 浪头在湖 / 海带 / 礁石上让步（礁石仍留一点碎沫）。
 		float crest_w = clamp(1.0 - ww.w_lake * 0.60 - ww.w_kelp * 0.80 - ww.w_reef * 0.30,
 				0.0, 1.0);
-		// [water-mark-shape 2026-11-06] 浪尖等值线先用低频噪声侵蚀：
-		// 旧版直接对解析高度取 smoothstep，等值线在数学上完美光滑 ⇒ 像描上去的白边。
-		// ctx.macro_lf 是入口已经采过的静态噪声（零额外采样），把阈值扰 ±0.16。
 		float crest_jitter = (ctx.macro_lf - 0.5) * 0.32;
-		float crest = smoothstep(0.30, 0.72, wave_h + crest_jitter) * wave_amp_scale * crest_w;
+		float crest = smoothstep(0.30, 0.72, ctx.wave_h + crest_jitter) * ctx.wave_amp_scale * crest_w;
 		vec3 crest_col = mix(col, vec3(0.72, 0.84, 0.88), 0.80);
 		col = mix(col, crest_col, crest * water_flow_crest_strength);
 #endif
@@ -946,11 +1177,8 @@ vec3 build_water_normal_and_calm(vec3 col, WaterStageCtx ctx, WaterWeights ww,
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// SEA 1: 调度器 compute_water_base_surface —— 线性串联 14 个 helper
+// SEA 1: 调度器 compute_water_base_surface —— 光学分层串联
 // ═══════════════════════════════════════════════════════════════════════
-//   注：拆分后函数本体仅作 ctx 构造 + 14 个 helper 顺序调用（≤80 行）。
-//   每个 helper 自带 quality / biome 守卫，不需要外层重复判断。
-// ─────────────────────────────────────────────────────────────────────
 SurfaceParams compute_water_base_surface(
 		int biome,
 		int secondary_biome,
@@ -964,7 +1192,13 @@ SurfaceParams compute_water_base_surface(
 		vec2 ocean_current_v,
 		vec2 wind_v,
 		float dyn_ice_frac,
-		vec4 pixel_noise
+		vec4 pixel_noise,
+		vec3 sun_dir_px,
+		float pixel_night,
+		EarthDaylight ed,
+		float ice_cover,
+		out LightingContext out_lc,
+		out vec2 out_cloud_vis
 // [cell-field 2026-11-18] 解析格界数据包（由 render_water_pipeline_raw 透传）。
 // 关闭 PK_CELL_FIELD 时这几行被预处理剔除 ⇒ 函数原型与今日逐字相同。
 #ifdef PK_CELL_FIELD
@@ -989,6 +1223,20 @@ SurfaceParams compute_water_base_surface(
 	ctx.current_temp = current_temp;
 	ctx.ocean_current_v = ocean_current_v;
 	ctx.wind_v = wind_v;
+	ctx.sun_dir_px = sun_dir_px;
+	ctx.pixel_night = pixel_night;
+	ctx.direct_shadow = 1.0;
+	ctx.N_water = vec3(0.0, 0.0, 1.0);
+	ctx.wave_h = 0.0;
+	ctx.wave_amp_scale = 0.0;
+	ctx.ice_free = 1.0;
+	ctx.waves_on = false;
+	ctx.wp_refract = wp;
+	ctx.uv_refract = uv;
+	ctx.uv_shadow_refract = uv;
+	ctx.refracted_elev = elev;
+	ctx.refracted_depth = 0.0;
+	ctx.refracted_bed_ndotl = 0.72;
 #ifdef PK_QUALITY_LOW
 	ctx.quality = 0;
 #elif defined(PK_QUALITY_MID)
@@ -1001,8 +1249,6 @@ SurfaceParams compute_water_base_surface(
 	ctx.quality = water_detail_override < 0 ? ctx.quality : water_detail_override;
 	ctx.ice_frac = dyn_ice_frac;
 #ifdef PK_CELL_FIELD
-	// [cell-field 2026-11-18] 场数据包 + 派生量（方案 §3.7）。三格 class 由 SETUP 传入，
-	// 下游 helper 只读 ctx，不再有各自的 map_index 采样。
 	ctx.field = field;
 #if defined(PK_WATER_ONLY) || defined(PK_QUALITY_LOW)
 	ctx.water_depth = field_water_depth;
@@ -1010,13 +1256,8 @@ SurfaceParams compute_water_base_surface(
 	ctx.fcls0 = fcls0;
 	ctx.fcls1 = fcls1;
 	ctx.fcls2 = fcls2;
-	// 到最近陆地格的 gap。三格都是水 ⇒ 1e3（"岸在远处"，见 shore_common.shore_gap_from_field）。
 	ctx.shore_gap = shore_gap_from_field(field, fcls0, fcls1, fcls2);
-	// 岸距换到世界单位：d = 0.5·gap·hex_size ⇒ 湖岸晕染宽度与索引图分辨率无关
-	//（旧 compute_lake_shore_proxy 以纹素给半径，桌面 / 移动差 2×）。
 	ctx.shore_dist_wu = shore_distance_wu(ctx.shore_gap);
-	// 水深不在这里采：compute_offshore_depth 直接用 cell_table layer2.g 按 w_raw 插值，
-	// 不再采样 water_depth_tex 数组（方案 §2.3）。字段保留以避免下游引用未定义成员。
 	ctx.water_depth_px = vec4(0.0);
 #elif defined(VT_USE_WATER_DEPTH)
 	ctx.water_depth_px = visual_sample_water_depth(uv);
@@ -1037,49 +1278,50 @@ SurfaceParams compute_water_base_surface(
 		ctx.wpw = wp + (pixel_noise.rg - vec2(0.5)) * warp_for_water * 2.0;
 #endif
 	}
-	// Reuse the shared packed noise fetch: G/B provide broad color variation and calm tint.
 	ctx.macro_lf = pixel_noise.g;
 	ctx.macro_vlf = pixel_noise.b;
 
-	// ── SEA 1.1: 离岸度 + 深度梯度 ─────────────────────────────────────
+	// ── Stage 1: 水深、水体软权重、前置波面几何 ───────────────────────
 	compute_offshore_depth(ctx);
-
-	// ── SEA 1.2: basecolor —— hypsometric 起步 + 深浅梯度 ─────────────
-	vec3 col = hypsometric_tint(elev, true);
-	col = apply_water_depth_gradient(col, ctx);
-
-	// ── SEA 1.3: 全局水色起伏 ──────────────────────────────────────────
-	col = apply_global_water_ripple(col, ctx);
-
-	// ── SEA 1.4: biome 软权重 ──────────────────────────────────────────
 	WaterWeights ww = compute_water_biome_weights(ctx);
+	compute_water_wave_geometry(ctx, ww);
 
-	// ── SEA 1.5–1.6: open ocean patch + 三层色温 ──────────────────────
+	// ── Stage 2: Heightmap Refraction（波面法线偏移海底高程与坐标）────
+	compute_water_refraction(ctx, ww);
+
+	// ── Stage 2.5: 折射后的地形 Horizon 阴影 + 云影（零额外采样，焦散与 BRDF 共享）
+	out_lc = make_lighting_context_from_daylight(AMBIENT_FLOOR_WATER, ctx.uv_shadow_refract, ed);
+	out_cloud_vis = cloud_shadow_water_visibility(uv, out_lc.local_day);
+	out_lc.direct_shadow *= out_cloud_vis.x;
+	out_lc.cloud_ambient = out_cloud_vis.y;
+	out_lc.direct_shadow = mix(out_lc.direct_shadow, 1.0, smoothstep(0.22, 0.72, ice_cover));
+	ctx.direct_shadow = out_lc.direct_shadow;
+
+	// ── Stage 3: 深水体散射底色 C_scatter（吃折射后的海底高程/深度，沟壑与色带一起折射）
+	vec3 col = hypsometric_tint(ctx.refracted_elev, true);
+	col = apply_water_depth_gradient(col, ctx);
+	col = apply_global_water_ripple(col, ctx);
 	col = apply_open_ocean_patch(col, ctx, ww);
 	col = apply_deep_ocean_layered_tint(col, ctx, ww);
-
-	// ── SEA 1.7–1.10: biome 特征叠加 ──────────────────────────────────
 	col = apply_lake_features(col, ctx, ww);
 	col = apply_reef_features(col, ctx, ww);
 	col = apply_kelp_features(col, ctx, ww);
-	col = apply_sea_ice_features(col, ctx, ww);
-
-	// ── SEA 1.11: 透底/浅水介质 ────────────────────────────────────────
-#ifndef PK_WEB_WORLD_MIN
-	col = apply_shallow_transparency(col, ctx, ww);
-#endif
-
-	// ── SEA 1.12–1.13: 洋流条纹 + 河口羽流 ────────────────────────────
 #ifndef PK_WEB_WORLD_MIN
 	col = apply_ocean_currents(col, ctx, ww);
 #endif
 	col = apply_estuary_plume(col, ctx, ww);
 
-	// ── SEA 1.14: 法线 + calm noise ───────────────────────────────────
+	// ── Stage 4: Linear Beer-Lambert Absorption + Seabed + Fake Caustics
+#ifndef PK_WEB_WORLD_MIN
+	col = apply_beer_lambert_absorption(col, ctx, ww);
+#endif
+
+	// ── Stage 5: 表层海冰与波高明暗（绝不参与水下折射）────────────────
+	col = apply_sea_ice_features(col, ctx, ww);
 	vec3 N_water = vec3(0.0, 0.0, 1.0);
 	col = build_water_normal_and_calm(col, ctx, ww, N_water);
 
-	// ── SEA 1.15: 装配 SurfaceParams ──────────────────────────────────
+	// ── Stage 6: 装配 SurfaceParams ───────────────────────────────────
 	return make_water_surface_params(col, N_water, biome, ww.w_ice, ww.w_lake, ww.w_reef, ww.w_kelp);
 }
 
@@ -1232,27 +1474,13 @@ SurfaceParams apply_water_overlay_surface(
 //
 //   day_night_enabled=false 时保留当地正午日照：不再关闭波坡明暗 / 高光等方向性。
 // ─────────────────────────────────────────────────────────────────────
-vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int secondary_biome, float edge_mix, vec2 wp, int quality, float pixel_night, vec3 sun_dir_px) {
+vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int secondary_biome, float edge_mix, vec2 wp, int quality, float pixel_night, vec3 sun_dir_px, float ice_cover, float direct_shadow) {
 	vec3 N = normalize(surface.normal);
 	float day_factor = 1.0 - pixel_night;
+	float ice_free = 1.0 - smoothstep(0.15, 0.65, clamp(ice_cover, 0.0, 1.0));
 
-	// SEA 3.1：水下光斑 caustics（仅 REEF + 白天 + 启用） ──────────────
-#if !defined(PK_MOBILE_ANY)
-	float reef_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_REEF);
-	if (reef_type_w > 0.001 && caustics_enabled && quality >= 1 && pixel_night < 0.5
-			&& (water_detail_override < 0 || water_detail_override >= 2)) {
-#if defined(PK_MOBILE_HIGH_SLIM)
-		int caustics_oct = 1;
-#else
-		int caustics_oct = (quality >= 2) ? 2 : 1;
-#endif
-		float caustics = water_fbm_cyl(wp, 0.35, vec2(world_time * 0.08, -world_time * 0.12), caustics_oct);
-		float caustics_mask = smoothstep(0.55, 0.75, caustics);
-		vec3 caustic_col = mix(tod_sun_color, color_shallow, 0.32) * 1.05;
-		col = mix(col, col + caustic_col * 0.24,
-			caustics_mask * caustics_strength * day_factor * reef_type_w);
-	}
-#endif
+	// SEA 3.1：旧水下光斑 caustics 已迁至海底阶段（compute_seabed_and_caustics_linear），
+	// 在 Beer-Lambert 吸收之前叠加并受 direct_shadow/云影门控，避免浅深同亮或浮在波面之上。
 
 	// SEA 3.15：波浪天光明暗（hillshade，不依赖直射高光）─────────────────────
 	//   问题：顶视 + 低菲涅尔下，只有太阳直射的镜面 glint 处能看出波浪，背光/无直射水域
@@ -1298,7 +1526,9 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 			// 把整片洋面糊上一层天空色 → 偏白。降到 0.16 让深海蓝重新主导。
 			F = 0.16;
 		} else {
-			F = pow(1.0 - clamp(N.z, 0.0, 1.0), 5.0);
+			// Schlick 形式保留水体 0.04 垂直基础反射，并用 3 次幂让顶视波浪陡坡显出细腻天空反光。
+			float ndotv = clamp(N.z, 0.0, 1.0);
+			F = 0.04 + 0.36 * pow(1.0 - ndotv, 3.0);
 		}
 		// [sky-sh-ambient] 天空反射用方向化 L1 球谐天光（按波浪法线 N 取样）：波面朝天顶/朝太阳
 		// 方位会反射不同天色 → 水面浮现随法线变化的光影（这才是球谐补光在水面的体现），
@@ -1312,7 +1542,7 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 			sky_tint = sky_linear_to_srgb(env_reflection) * mix(1.0, 0.70, pixel_night);
 		}
 #endif
-		col = mix(col, sky_tint, F * water_reflection_strength);
+		col = mix(col, sky_tint, F * water_reflection_strength * mix(0.35, 1.0, ice_free));
 	}
 
 	// SEA 3.3：sparkle 高频颗粒高光 ────────────────────────────────────
@@ -1322,42 +1552,38 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 	sparkle_detail = sparkle_detail || (water_detail_override < 0 && quality >= 1);
 #endif
 	if (sparkle_detail && water_sparkle_enabled) {
-#if defined(PK_MOBILE_HIGH_SLIM)
-		int sparkle_oct = 1;
-#else
-		int sparkle_oct = (quality >= 2) ? 2 : 1;
-#endif
-		vec3 L = sun_dir_px;
+		vec3 L = normalize(sun_dir_px);
 		vec3 H = normalize(L + VIEW_DIR_TOP_DOWN);
 		float NdotH = max(dot(N, H), 0.0);
+		float NdotL = max(dot(N, L), 0.0);
 		float rough = clamp(surface.roughness, 0.04, 1.0);
-		float gloss_power = mix(18.0, 86.0, 1.0 - rough);
-		float sun_glint = pow(NdotH, gloss_power);
-		float glint_noise = water_fbm_cyl(wp, 0.055, vec2(world_time * 0.18, -world_time * 0.11), sparkle_oct);
-		float glint_mask = smoothstep(0.58, 0.94, glint_noise);
-		float rough_window = 1.0 - smoothstep(0.18, 0.68, rough);
-		vec3 glint_col = mix(tod_sun_color, vec3(1.0, 1.0, 0.92), 0.22);
-		// [水面反射增强 2026-06-25] 粗糙度整体下调后 GGX/glint 峰值更亮，这里把阳光 glint
-		// 系数 0.42→0.32 并对单像素增量 clamp，避免向阳侧聚成一整片过曝白斑（法线去条纹后
-		// 高光本已散成粼粼波光，glint 只作点缀）。
-		vec3 glint_add = glint_col * sun_glint * glint_mask * rough_window * water_reflection_strength * day_factor * 0.32;
-		col += min(glint_add, vec3(0.45));
+		float rough_window = 1.0 - smoothstep(0.18, 0.72, rough);
+		float sun_vis = day_factor * clamp(direct_shadow, 0.0, 1.0) * smoothstep(0.02, 0.18, L.z);
+
+		// 纯波面法线驱动的双瓣太阳镜面高光（不用低频噪声云斑裁剪，100% 贴合真实海浪法线，无经线拉伸）：
+		//   1) soft_spec ：紧贴波峰迎光面的柔和光晕
+		//   2) sharp_spec：精准命中 N≈H 的锐利波脊高光，随当前海浪法线自然流动闪烁
+		float soft_spec = pow(NdotH, mix(36.0, 88.0, 1.0 - rough)) * 0.22;
+		float sharp_spec = pow(NdotH, mix(180.0, 420.0, 1.0 - rough)) * 1.15;
+		vec3 glint_col = mix(tod_sun_color, vec3(1.0, 0.99, 0.94), 0.35);
+		vec3 glint_add = glint_col * (soft_spec + sharp_spec)
+				* NdotL * rough_window * water_reflection_strength * sun_vis * mix(0.25, 1.0, ice_free);
+		col += min(glint_add, vec3(0.55));
 
 		// Fade the finest noise as it shrinks on screen; retain the broad glint.
 #if !defined(PK_MOBILE_HIGH_SLIM)
 		float sparkle_visibility = 1.0 - smoothstep(0.8, 2.4, pixel_world_size);
 		if (sparkle_visibility > 0.0) {
-			float sparkle_freq = 0.085;
-			float sparkle_speed_day = 0.32;
-			float sparkle = water_fbm_cyl(wp, sparkle_freq, vec2(world_time * sparkle_speed_day, -world_time * 0.20), sparkle_oct);
-			float spark_mask = smoothstep(0.88, 0.985, sparkle);
+			vec2 sp_uv = water_world_noise_uv(wp, 0.12, vec2(world_time * 1.6, -world_time * 1.1));
+			float sparkle = texture(noise_tex, sp_uv).g;
+			float spark_mask = smoothstep(0.86, 0.98, sparkle) * pow(NdotH, 16.0);
 			vec3 day_sparkle_col = vec3(1.03, 1.02, 0.96);
 			vec3 night_sparkle_col = vec3(0.76, 0.86, 1.03);
 			vec3 sparkle_col = mix(day_sparkle_col, night_sparkle_col, pixel_night);
 			float base_intensity = 0.028;
 			float intensity = mix(base_intensity, base_intensity * 0.45, pixel_night);
 			float night_freq_scale = mix(1.0, 0.55, pixel_night);
-			spark_mask *= night_freq_scale;
+			spark_mask *= night_freq_scale * clamp(direct_shadow, 0.0, 1.0);
 			col = mix(col, col * sparkle_col, spark_mask * intensity * sparkle_visibility);
 		}
 #endif
@@ -1371,39 +1597,14 @@ vec3 apply_water_specials(vec3 col, SurfaceParams surface, int biome, int second
 // ═══════════════════════════════════════════════════════════════════════
 // SEA 4: shade_water_surface —— 主光照入口（BRDF + specials）
 // ═══════════════════════════════════════════════════════════════════════
-//   land/water 共用同一份 evaluate_brdf；spec_max/min legacy 仅在
-//   USE_PBR_BRDF=0 时被使用。water 不再自己写 Blinn-Phong/Fresnel/spec 系数。
+//   [water-optical-overhaul 2026-12-01] LightingContext 已在 render_water_pipeline_raw
+//   前置构造一次（供海底粗法线与焦散复用山影/云影），此处直接消费，零重复采样。
 // ─────────────────────────────────────────────────────────────────────
-vec3 shade_water_surface(SurfaceParams surface, int biome, int secondary_biome, float edge_mix, vec2 wp, int quality, vec2 uv, float lat_signed, float w_ice) {
-	// The scalar path has independent debug-elevation scaling.
-	float pixel_night = day_night_enabled ? (1.0 - solar_day_factor(compute_solar_elevation(uv, lat_signed))) : 0.0;
-	vec3 physical_sun = day_night_enabled ? compute_sun_dir_enu(uv, lat_signed) : compute_eternal_visual_sun_dir(lat_signed);
-	vec3 sun_dir_px = (day_night_enabled && !tod_latitude_sun_enabled)
-			? normalize(tod_sun_dir) : physical_sun;
-	LightingContext lc = make_lighting_context_from_daylight(AMBIENT_FLOOR_WATER, uv,
-			eval_earth_daylight_from_sun(physical_sun, day_night_enabled));
-	// 开阔海面底色和环境光更暗，不能直接复用陆地同幅云影；否则云区会
-	// 同时被直射、天光和水面 shadow floor 压暗，读成脏黑块。
-	vec2 cloud_visibility = cloud_shadow_water_visibility(uv, lc.local_day);
-	lc.direct_shadow *= cloud_visibility.x;
-	lc.cloud_ambient = cloud_visibility.y;
-	if (cloud_shadow_debug_mode > 0) {
-		float debug_value = cloud_shadow_debug_value(uv, lc.local_day);
-		return vec3(clamp(debug_value, 0.0, 1.0));
-	}
-	// 海冰沿连续冰量减弱山影，避免冰缘在亮色与阴影之间硬切。
-	float ice_cover = max(
-		water_static_type_mix(biome, secondary_biome, edge_mix, B_SEA_ICE),
-		clamp(w_ice, 0.0, 1.0));
-	lc.direct_shadow = mix(lc.direct_shadow, 1.0, smoothstep(0.22, 0.72, ice_cover));
-	if (terrain_horizon_debug_view == 1) {
-		return vec3(clamp((1.0 - lc.direct_shadow) * lc.local_day, 0.0, 1.0));
-	}
-	if (terrain_horizon_debug_view == 2) {
-		return vec3(lc.direct_shadow);
-	}
+vec3 shade_water_surface(SurfaceParams surface, LightingContext lc, vec2 cloud_visibility,
+		int biome, int secondary_biome, float edge_mix, vec2 wp, int quality,
+		float pixel_night, vec3 sun_dir_px, float ice_cover) {
 	vec3 lit = evaluate_brdf(surface, lc, SPEC_MAX_WATER_LEGACY, SPEC_MIN_WATER_LEGACY);
-	// [terrain-horizon 2026-07-03] 水面阴影先压 BRDF 结果，再叠加 fresnel/caustics/sparkle，
+	// [terrain-horizon 2026-07-03] 水面阴影先压 BRDF 结果，再叠加 fresnel/sparkle，
 	// 让高光与波浪可以覆盖在阴影之上；强度比陆地轻，避免水面变脏。
 	float cast_shadow = clamp((1.0 - lc.direct_shadow) * lc.local_day, 0.0, 1.0);
 	float cloud_cast_shadow = clamp((1.0 - cloud_visibility.x) * lc.local_day, 0.0, 1.0);
@@ -1412,9 +1613,9 @@ vec3 shade_water_surface(SurfaceParams surface, int biome, int secondary_biome, 
 		float water_floor = mix(1.0, terrain_horizon_cast_floor, 0.38);
 		lit *= mix(1.0, water_floor, cast_shadow);
 	}
-	// stylized water specials —— 在阴影之后叠加（caustics / fresnel-sky / sparkle 覆盖阴影）
+	// stylized water specials —— 在阴影之后叠加（fresnel-sky / sparkle / SSS 覆盖阴影）
 	lit = apply_water_specials(lit, surface, biome, secondary_biome, edge_mix,
-		wp, quality, pixel_night, sun_dir_px);
+		wp, quality, pixel_night, sun_dir_px, ice_cover, lc.direct_shadow);
 	return lit;
 }
 
@@ -1422,7 +1623,7 @@ vec3 shade_water_surface(SurfaceParams surface, int biome, int secondary_biome, 
 // ═══════════════════════════════════════════════════════════════════════
 // SEA 5: render_water_pipeline —— 顶层调度
 // ═══════════════════════════════════════════════════════════════════════
-//   base surface (12 helper) → overlay surface → shade。
+//   前置光照/阴影上下文 → base surface（折射/海底/焦散/Beer-Lambert）→ overlay → shade。
 // ─────────────────────────────────────────────────────────────────────
 vec3 render_water_pipeline_raw(
 		int biome,
@@ -1448,9 +1649,36 @@ vec3 render_water_pipeline_raw(
 #endif
 #endif
 		) {
+	// ── 前置日照参数（horizon 阴影在 compute_water_base_surface 的折射阶段之后采样）──
+	float pixel_night = day_night_enabled ? (1.0 - solar_day_factor(compute_solar_elevation(uv, lat_signed))) : 0.0;
+	vec3 physical_sun = day_night_enabled ? compute_sun_dir_enu(uv, lat_signed) : compute_eternal_visual_sun_dir(lat_signed);
+	vec3 sun_dir_px = (day_night_enabled && !tod_latitude_sun_enabled)
+			? normalize(tod_sun_dir) : physical_sun;
+	EarthDaylight ed = eval_earth_daylight_from_sun(physical_sun, day_night_enabled);
+	float ice_cover = max(
+		water_static_type_mix(biome, secondary_biome, edge_mix, B_SEA_ICE),
+		clamp(dyn_ice_frac, 0.0, 1.0));
+	if (cloud_shadow_debug_mode > 0 || terrain_horizon_debug_view == 1 || terrain_horizon_debug_view == 2) {
+		LightingContext dbg_lc = make_lighting_context_from_daylight(AMBIENT_FLOOR_WATER, uv, ed);
+		vec2 dbg_cloud = cloud_shadow_water_visibility(uv, dbg_lc.local_day);
+		dbg_lc.direct_shadow *= dbg_cloud.x;
+		dbg_lc.direct_shadow = mix(dbg_lc.direct_shadow, 1.0, smoothstep(0.22, 0.72, ice_cover));
+		if (cloud_shadow_debug_mode > 0) {
+			float debug_value = cloud_shadow_debug_value(uv, dbg_lc.local_day);
+			return vec3(clamp(debug_value, 0.0, 1.0));
+		}
+		if (terrain_horizon_debug_view == 1) {
+			return vec3(clamp((1.0 - dbg_lc.direct_shadow) * dbg_lc.local_day, 0.0, 1.0));
+		}
+		return vec3(dbg_lc.direct_shadow);
+	}
+
+	LightingContext lc;
+	vec2 cloud_visibility;
 	SurfaceParams surface = compute_water_base_surface(
 		biome, secondary_biome, edge_mix, elev, wp, uv, scals, lat_signed,
-		current_temp, ocean_current_v, wind_v, dyn_ice_frac, pixel_noise
+		current_temp, ocean_current_v, wind_v, dyn_ice_frac, pixel_noise,
+		sun_dir_px, pixel_night, ed, ice_cover, lc, cloud_visibility
 #ifdef PK_CELL_FIELD
 		, field, fcls0, fcls1, fcls2
 #if defined(PK_WATER_ONLY) || defined(PK_QUALITY_LOW)
@@ -1460,9 +1688,6 @@ vec3 render_water_pipeline_raw(
 		);
 	// Underwater resources (oil/gas seeps, fish shoals) are drawn by ResourceVisualLayer's
 	// MultiMesh pass, not here: the terrain shader carries no per-resource cost.
-	// [远洋华 2026-06-25] PELAGIC_BLOOM（浮游生物大量繁殖）：开阔海面叠加淡绿富营养 tint，
-	// 带低频斑驳让"水华羽流"自然分布。此前 cover_overlay 定义了该色但只在陆地路径调用 → 海面从不显示，
-	// 这里在水管线补回。
 	float bloom_cover_w = mix(
 		(cover == CV_PELAGIC_BLOOM) ? 1.0 : 0.0,
 		(secondary_cover == CV_PELAGIC_BLOOM) ? 1.0 : 0.0,
@@ -1487,7 +1712,8 @@ vec3 render_water_pipeline_raw(
 		);
 	int lighting_quality = water_detail_override < 0 ? visual_quality : water_detail_override;
 	return shade_water_surface(
-		surface, biome, secondary_biome, edge_mix, wp, lighting_quality, uv, lat_signed, dyn_ice_frac);
+		surface, lc, cloud_visibility, biome, secondary_biome, edge_mix, wp,
+		lighting_quality, pixel_night, sun_dir_px, ice_cover);
 }
 
 vec3 render_water_pipeline(

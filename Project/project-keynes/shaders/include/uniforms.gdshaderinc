@@ -384,6 +384,16 @@ uniform vec3  water_sss_color : source_color  = vec3(0.10, 0.52, 0.46);
 uniform float river_flow_speed               : hint_range(0.0, 4.0) = 0.75;
 uniform float river_flow_freq                : hint_range(0.02, 1.0) = 0.16;
 uniform float caustics_strength              : hint_range(0.0, 1.0) = 0.32;
+// [water-optical-overhaul 2026-12-01] Heightmap Refraction + Beer-Lambert Absorption + Fake Caustics
+// 零新增 sampler：折射偏移高度图与海底程序化底质，Beer-Lambert 在 Linear 空间计算水体吸收与散射，
+// 焦散叠加于海底并自然接受 Beer-Lambert 深度吸收与山影/云影门控。
+uniform float water_refract_strength         : hint_range(0.0, 100.0) = 4.5;
+uniform float water_optical_depth_scale      : hint_range(0.2, 12.0) = 3.2;
+uniform vec3  water_absorption_rgb           = vec3(3.4, 1.35, 0.82);
+uniform float water_seabed_normal_strength   : hint_range(0.0, 2.0)  = 0.65;
+uniform float water_caustics_scale           : hint_range(0.05, 2.0) = 0.42;
+uniform float water_caustics_speed           : hint_range(0.0, 2.0)  = 0.22;
+uniform float water_caustics_sharpness       : hint_range(1.0, 10.0) = 5.0;
 uniform float deep_ocean_contrast            : hint_range(0.5, 3.0) = 0.96;
 uniform vec3  lake_water_color : source_color = vec3(0.20, 0.48, 0.56);
 uniform float shallow_transparency_factor    : hint_range(0.0, 1.0) = 0.56;
@@ -591,6 +601,12 @@ uniform float terrain_normal_height_scale_hex = 2.60;
 // [起伏增强 2026-09-01] 1.25→1.65：在 1.35-hex 宽半径粗法线上恢复宏观走向，不提高细节法线。
 // [macro-relief 2026-11-06] 放大生成期粗法线的 xy 分量，突出山系/盆地的连续大尺度坡向。
 uniform float hillshade_coarse_strength : hint_range(0.0, 3.0)  = 2.10;  // 烘焙粗法线 xy 强度再缩放（基底明暗）
+// [hillshade-softness 2026-12-01] 粗法线的空间柔化。0 = 单点采样（保持旧输出）；
+// 1 = 4 邻点按中心 0.40 / 邻点各 0.15 加权柔化，采样点距中心 0.6 hex。
+// 强度仍由 hillshade_coarse_strength 控制，
+// 两者分别作用在“过渡宽度”和“明暗幅度”上。桌面中/高、Web 高档和移动高档启用；
+// 其余低/中档在编译期保持单点路径。
+uniform float hillshade_coarse_softness : hint_range(0.0, 1.0) = 0.0;
 uniform bool  hillshade_detail_enabled = true;                          // 细节法线总开关
 // [normal-soften 2026-07-31] 细节法线改走更宽差分 + zoom 门控，全局强度再降到 0.16。
 // [baked-surface 2026-11-01] 细节来源改为烘焙 normal.ba / relief，不走运行期差分。
@@ -611,6 +627,11 @@ uniform float terrain_erosion_world_size : hint_range(8.0, 256.0) = 72.0;
 uniform float coast_smooth_strength  : hint_range(0.0, 1.0) = 0.65;   // 过渡混合强度(0=关)
 uniform float coast_smooth_width     : hint_range(0.2, 4.0) = 1.8;    // 过渡带粗细(越大越粗)
 uniform float coast_shore_land_bias  : hint_range(0.0, 1.0) = 0.5;    // 过渡色偏向:0=全水色 1=全陆色(lowland)
+// [shore-feather 2026-12-01] 陆海交界连续软羽化 + 岸边湿润过渡（双 pass 零硬切）：
+// 下层陆地延展真实材质至浅水底衬，上层水面按精确解析岸距做平滑 alpha 羽化。
+uniform float water_shore_feather_width : hint_range(0.0, 8.0) = 3.6;  // 水面岸线软羽化宽度(世界单位, 0=硬切)
+uniform float water_shore_feather_curve : hint_range(0.4, 3.0) = 1.15; // 羽化曲线幂次(>1靠岸更薄透)
+uniform float water_shore_wet_strength  : hint_range(0.0, 1.0) = 0.42; // 岸边陆地湿润压暗与微光强度
 
 
 // =========================================================================

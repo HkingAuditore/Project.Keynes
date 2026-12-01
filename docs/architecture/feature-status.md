@@ -1,3 +1,53 @@
+## 水面光学重构与陆海交界软羽化（2026-12-01）
+
+在保留现有陆/水双 pass（`TerrainCoverageMesh` 零过绘、零 `SCREEN_TEXTURE` 抓屏、零新增 sampler）的前提下，落地了 Heightmap Refraction + Linear Beer-Lambert Absorption + Fake Caustics + 双 pass 陆海连续软羽化：
+
+- **深度相关高度场折射（`water_pipeline.gdshaderinc`）**：前置波面法线 `N_water`，按随水深单调递增的物理饱和曲线（极浅几乎不偏、稍深渐强、海冰归零）计算折射偏移；桌面端（`PK_WATER_OPTICS_FULL`）重采样 1 次 `height_tex` 并在岸线钳位，贯通深浅海色带、海底沟壑、水下粗法线光照、Fake Caustics 以及山体 `terrain_horizon` 阴影（`0.65×` 折射偏移，零额外采样）。
+- **Linear Beer-Lambert 吸收与 Fake Caustics（`water_pipeline.gdshaderinc`、`world_water_web.gdshader`、`biome_color.gdshaderinc`）**：在 Linear 空间基于 `exp(-sigma * optical_d)` 混合湿润海床与水体散射色，收敛深海蓝紫过饱和；焦散改用各向同性 180° 经线无缝世界空间采样（`water_world_noise_uv`），消除经线斜切拉伸，受深度窗口/`direct_shadow`/`ice_free` 门控；Web 紧凑水面落地纯 ALU Beer-Lambert 吸收。
+- **纯法线驱动太阳镜面波光（`water_pipeline.gdshaderinc`）**：移除经线拉伸的低频噪声云斑遮罩，改为由当前波面法线 `N` 与半角向量 `H` 直接驱动的双瓣镜面高光（接入 `direct_shadow` 与 `ice_free` 门控），并修复顶视 Fresnel 天空反射。
+- **陆海交界双 pass 连续软羽化与岸边湿润带（`world_map.gdshader`、`land_pipeline.gdshaderinc`）**：利用下层 `land_mesh` 保守外扩 `16 wu` 的覆盖边界，下层陆地向水侧安全延展真实邻格底衬（`PK_FIELD_SHORE_UNDERLAY_GAP = 0.64`），上层水面按精确解析岸距连续羽化 `COLOR.a`；新增 `water_shore_feather_width`、`water_shore_feather_curve`、`water_shore_wet_strength` 与 7 项光学参数至 `uniforms.gdshaderinc`、`material_catalog.gd` 与 Material Studio 中文文档。
+
+验证：`terrain_shader_variant_test.gd` 410 checks, 0 failures；`web_water_pass_node_test.gd` 90 checks, 0 failures；桌面端实机目视验收通过（浅海焦散、深海沟壑/山影折射、正午海面高光与陆海软羽化）。
+
+## 普通植被 AO 参数在 PC 中高档生效（2026-12-01）
+
+普通植被的 `ground_ao_strength`、`ground_ao_radius`、`floor_shadow_strength` 之前在
+`vegetation_impostor` 中要求 `veg_shade_quality >= 2`，所以 PC 中档虽然把 uniform 写进
+材质，贴地 AO 和软影分支仍不执行。现将该分支开放到 `>= 1`；PC 中档使用原有的
+`elem_px < 3.0` 近景阈值，高档继续使用 `0.75` 的远视距阈值。移动中档的编译期裁剪不变，
+`contact_ao_strength` 的已有身体光照路径也不变。
+
+`vegetation_pixel_normal_render_test.gd` 新增普通植被四项参数的像素回归，分别在
+`veg_shade_quality = 1` 和 `2` 下比较低值与高值。比较同时计入颜色和透明度，
+因为贴地 AO 主要改变地面覆盖。8 项定向检查全部通过，差异为 0.00431–0.07533。
+整份脚本 125 项、0 失败。`forest_grove` 用例改为用统一中心倾斜验证共享锚点法线，
+不再用逐像素坡面图误判中心法线路径。
+
+## 地形粗法线与实时侵蚀 hillshade 可调柔化（2026-12-01）
+
+新增 `hillshade_coarse_softness`：0 保持原来的单点粗法线，1 使用距中心 0.6 hex 的
+中心加权 4 邻点柔化；`hillshade_coarse_strength` 继续单独控制明暗幅度。参数已接入
+Material Studio、`world_map_material.tres`、MaterialCatalog 和 shader 契约测试。
+
+高档实时侵蚀层的硬边有两个根因。第一，`terrain_erosion_rt` 在权重刚越过零时返回
+`-d - detail`，把整片基础法线翻转；切换 `terrain_erosion_rt_enabled` 因此会整块换相。
+第二，实时法线被直接用于坡向材质分类和海拔/坡度着色，细微法线变化会触发大块岩面
+切换。原 `terrain_erosion_rt_softness` 只改变梯度纹理 mip LOD，随后又被长度钳制和
+归一化抵消，实测对最终画面几乎没有作用。
+
+现在 `terrain_baked_normal()` 通过 `out material_normal` 同时返回实时层之前的静态
+材质法线。坡向贴图、坡度 tint 与 landform 分类只读 `material_normal`；实时层只进入
+BRDF/TOD 着色法线。实时层保持粗法线原始符号，`terrain_erosion_rt_softness` 通过
+放大 `textureGrad` 的采样足迹选择更高、已预过滤的 mip，并在基础法线与增强法线之间
+连续混合；1 时仍保留约 30% 沟壑核心，`strength` 继续控制幅度，`amplitude` /
+`tile_world` 分别控制虚拟高度和特征尺度。每个坡向轴仍只做一次 `textureGrad`，
+实时侵蚀层维持 2 次纹理采样，不增加片元多 tap。
+
+同时移除了未声明的 `terrain_normal_sample_radius_hex` 推送和
+`hillshade_coarse_radius` 死标签，并把材质中的 `terrain_normal_height_scale_hex`
+同步到生产烘焙使用的 2.60。Shader variant 契约测试已更新；本轮按用户要求停止继续跑
+运行时验证，最终雪地/山地画面的参数收益由运行中的客户端复测。
+
 ## Native daily 湿度发布边界（2026-11-30）
 
 native daily 的天气/水文节点会在整轮完成前延迟 `cell_moisture` 的可见发布。整轮游标到达末端后，

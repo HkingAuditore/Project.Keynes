@@ -34,14 +34,14 @@ vec3 water_depth_gradient(float offshore_t, float elev) {
 	float basin_t = smoothstep(0.42, 0.80, depth_t);
 	float abyss_t = smoothstep(0.72, 1.00, depth_t);
 
-	vec3 coast_col = mix(color_shallow, color_coast_water, 0.82) * vec3(1.00, 1.05, 1.03);
-	vec3 shelf_col = mix(color_coast_water, color_mid_ocean, 0.30) * vec3(0.98, 1.04, 1.06);
-	vec3 mid_col = mix(color_mid_ocean, color_deep_ocean, 0.34) * vec3(0.96, 1.02, 1.08);
+	vec3 coast_col = mix(color_shallow, color_coast_water, 0.82) * vec3(1.00, 1.04, 1.02);
+	vec3 shelf_col = mix(color_coast_water, color_mid_ocean, 0.30) * vec3(0.98, 1.03, 1.03);
+	vec3 mid_col = mix(color_mid_ocean, color_deep_ocean, 0.34) * vec3(0.96, 1.02, 1.03);
 	float richness_t = clamp(deep_ocean_color_richness, 0.0, 1.0);
-	vec3 basin_tint = mix(vec3(0.94, 1.00, 1.08), vec3(0.86, 0.96, 1.14), richness_t);
+	vec3 basin_tint = mix(vec3(0.95, 1.00, 1.03), vec3(0.90, 0.98, 1.05), richness_t);
 	vec3 basin_col = mix(color_mid_ocean, color_deep_ocean, 0.68) * basin_tint;
-	vec3 abyss_warm = color_deep_ocean * vec3(0.96, 0.99, 1.08);
-	vec3 abyss_cool = color_deep_ocean * mix(vec3(0.88, 0.93, 1.08), vec3(0.82, 0.88, 1.12), richness_t);
+	vec3 abyss_warm = color_deep_ocean * vec3(0.96, 1.00, 1.03);
+	vec3 abyss_cool = color_deep_ocean * mix(vec3(0.90, 0.96, 1.03), vec3(0.86, 0.94, 1.04), richness_t);
 	vec3 abyss_col = mix(abyss_warm, abyss_cool, contrast_t);
 
 	vec3 ocean_col = coast_col;
@@ -50,11 +50,11 @@ vec3 water_depth_gradient(float offshore_t, float elev) {
 	ocean_col = mix(ocean_col, basin_col, basin_t * 0.70);
 	ocean_col = mix(ocean_col, abyss_col, abyss_t * 0.62);
 
-	// 轻微色温漂移保留大尺度层次，但不把深水推成一整片纯蓝。
-	vec3 blue_shift = mix(vec3(0.99, 1.02, 1.05), vec3(0.88, 0.95, 1.10), basin_t);
-	vec3 violet_shift = mix(vec3(1.0), vec3(0.95, 0.92, 1.12), abyss_t);
-	ocean_col *= mix(vec3(1.0), blue_shift, 0.10 * smoothstep(0.20, 1.0, offshore_s));
-	ocean_col *= mix(vec3(1.0), violet_shift, 0.08 * abyss_t);
+	// 轻微色温漂移保留大尺度层次，收敛蓝/紫通道避免深海高饱和电光蓝。
+	vec3 blue_shift = mix(vec3(0.99, 1.01, 1.02), vec3(0.92, 0.97, 1.03), basin_t);
+	vec3 violet_shift = mix(vec3(1.0), vec3(0.94, 0.97, 1.02), abyss_t);
+	ocean_col *= mix(vec3(1.0), blue_shift, 0.08 * smoothstep(0.20, 1.0, offshore_s));
+	ocean_col *= mix(vec3(1.0), violet_shift, 0.06 * abyss_t);
 
 	vec3 shallow_lift = mix(shelf_col, coast_col, near_surface);
 	vec3 result = mix(ocean_col, shallow_lift, (1.0 - smoothstep(0.10, 0.42, offshore_s)) * near_surface * 0.40);
@@ -128,7 +128,7 @@ vec3 deep_ocean_abyss_tint(float offshore_depth) {
 	// 在与 water_depth_gradient 内的 abyss_col + blue_shift 叠乘后变成"灰蓝压抑"。
 	// 旧值 / 新值 / 视觉影响：vec3(0.82,0.90,1.08)*0.90 → vec3(0.82,0.90,1.08)*0.96
 	// abyss 段相对 basin 仍下降但 ΔV 由 ~22% 收敛到 ~12%，保留冷偏方向不变。
-	vec3 base_abyss_tint = vec3(0.82, 0.90, 1.08) * 0.96;
+	vec3 base_abyss_tint = vec3(0.88, 0.94, 1.01) * 0.96;
 	vec3 tint = mix(vec3(1.0), base_abyss_tint, abyss_w);
 	float contrast_scale = clamp(deep_ocean_contrast / 0.96, 0.6, 1.4);
 	float amp = clamp(deep_ocean_abyss_tint_strength * deep_ocean_color_richness * contrast_scale, 0.0, 1.2);

@@ -1,4 +1,5 @@
 shader_type canvas_item;
+// [erosion-rt-softness 2026-12-01] 实时侵蚀只参与着色，静态材质分类读取 material_normal。
 // [pk-web-texture-budget] 全部光照都是本 shader 自算（太阳向量/horizon shadow/GI），
 // 项目从不使用引擎 Light2D；缺 unshaded 会让 Godot 额外编译"受光"路径，隐式多占
 // 1-2 个 fragment 纹理单元（灯光贴图/阴影图集 sampler），在 Compatibility(GLES3/
@@ -90,6 +91,7 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [slope-aware-mapping 2026-11-29] 陡坡岩石暴露、层理、法线与粗糙度强化（land_pipeline）；touch 触发重编。
 // [mobile-high-slim-land 2026-11-30] 陆地 PK_MOBILE_HIGH_SLIM 编译期精简 + tiled 法线/起伏地址复用 + 水面跳过无用 edge_distance；touch。
 // [night-blackout-fix 2026-11-30] 修复 macro_lit/legacy/web 水面夜间暗部地板缺失与共享光图月光方向取反；touch 触发重编。
+// [water-optical-overhaul 2026-12-01k] 折射位移改为随水深递增的物理饱和曲线；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /
@@ -354,6 +356,9 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // 防出洞的岸带宽度（gap 单位，与 pk_cell_field_edge_gap / edge_distance 同一单位）。
 // 0.02 = 0.01·hex_size ≈ 0.22 wu，远小于 zoom 6 下的 1 像素；用法见 SETUP 的 is_water。
 const float PK_FIELD_SHORE_EPS = 0.02;
+// [shore-feather 2026-12-01] 下层陆地向水侧延展的底衬宽度（gap 单位；0.64 gap ≈ 7.0 wu，
+// 远小于 TerrainCoverageMesh 外扩 16 wu 的保守覆盖边界），确保上层水面 alpha 羽化绝不穿洞。
+const float PK_FIELD_SHORE_UNDERLAY_GAP = 0.64;
 
 // 三格 state（layer1 的四个通道都是连续量）按权重混合。
 // hex_cell_field 的 pk_field_blend_channel 只按 class 的单通道选择，state 需要整
@@ -688,18 +693,36 @@ void fragment() {
 	// **同一个**函数、读同一份数据 ⇒ 海岸线就是 dom 在水 / 陆之间切换的那条弯曲等值线。
 	bool is_water = pk_cell_field_is_water_dom(cell_field, cell_e0, cell_e1, cell_e2);
 #ifdef PK_LAND_ONLY
-	// 防出洞（方案 §3.7）：两个 program 分别编译，同一表达式在恰好落在等值线上的
-	// 像素上可能给出不同结果（一边 discard、另一边也 discard ⇒ 1 px 洞）。规则是
-	// 「画在**下层**的 program 放宽 ε，上层严格」，宁可重叠不许出洞。
-	//
-	// 哪边是下层（绘制顺序证据）：
-	//   renderer_scene_services.gd:91-94 建 _world_quad（陆地 program，z_index=0）；
-	//   renderer_shader_water.gd:687-696 把 _water_quad 的 z_index 也设为 0，再
-	//   move_child 到 _world_quad.get_index() + 1，注释原文「水面盖住陆地」。
-	// ⇒ **陆地是下层、水面是上层**，所以放宽 ε 的是陆地 program：岸带（gap < ε）内
-	//   即使 dom 判成水也照常画陆地色；正常像素仍由上层水面 program 覆盖，只有那个
-	//   1 px 争议带会退化成陆地色而不是一个洞。
 	is_water = is_water && (field_edge_gap >= PK_FIELD_SHORE_EPS);
+#ifndef PK_WEB_WORLD_MIN
+	// [shore-feather 2026-12-01] 陆地在下层、水面（blend_mix）在上层：
+	// 在岸线向水侧延展 PK_FIELD_SHORE_UNDERLAY_GAP 范围内，下层陆地保留绘制并切换为
+	// 最近的陆地邻格，让真实陆地材质（沙滩/草地/雪地/岩石）无缝延伸到浅水底衬中，
+	// 供上层水面按精确岸距做连续 alpha 羽化。
+	float land_shore_gap = shore_gap_from_field(cell_field, cell_e0, cell_e1, cell_e2);
+	bool land_underwater_underlay = is_water && (land_shore_gap < PK_FIELD_SHORE_UNDERLAY_GAP);
+	if (land_underwater_underlay) {
+		float best_g = 1e3;
+		vec4 best_cls = field_cls_dom;
+		if (!terrain_static_biome_is_water(pk_byte_of(cell_e0.r)) && cell_field.gap.x < best_g) {
+			best_g = cell_field.gap.x;
+			best_cls = cell_e0;
+		}
+		if (!terrain_static_biome_is_water(pk_byte_of(cell_e1.r)) && cell_field.gap.y < best_g) {
+			best_g = cell_field.gap.y;
+			best_cls = cell_e1;
+		}
+		if (!terrain_static_biome_is_water(pk_byte_of(cell_e2.r)) && cell_field.gap.z < best_g) {
+			best_g = cell_field.gap.z;
+			best_cls = cell_e2;
+		}
+		biome = pk_byte_of(best_cls.r);
+		veg = pk_byte_of(best_cls.g);
+		cover = pk_byte_of(best_cls.b);
+		landform = pk_byte_of(best_cls.a);
+		is_water = false;
+	}
+#endif
 #endif
 #else
 	bool is_water = (biome == B_OCEAN) || (biome == B_COAST) || (biome == B_LAKE)
@@ -1099,6 +1122,23 @@ void fragment() {
 				visual_surface_cover, is_water ? 0.0 : 1.0,
 				visual_surface_veg == V_NONE ? 0.0 : 1.0);
 #endif // PK_PROBE_NO_GLOBAL_ADJ
+#if defined(PK_WATER_ONLY) && defined(PK_CELL_FIELD) && !defined(PK_WEB_WORLD_MIN)
+			// [shore-feather 2026-12-01] 上层水面按精确解析岸距连续羽化 COLOR.a，
+			// 平滑融向下层真实陆地底衬（羽化宽度钳制在下层底衬安全范围内，绝不穿洞）。
+			if (water_shore_feather_width > 0.001) {
+				float feather_gap = shore_gap_from_field(cell_field, cell_e0, cell_e1, cell_e2);
+				float feather_dist_wu = shore_distance_wu(feather_gap);
+				float max_feather_wu = min(water_shore_feather_width,
+						0.50 * PK_FIELD_SHORE_UNDERLAY_GAP * hex_size);
+				// 叠加极轻微有机噪声打破几何等距感，但在岸线处(dist==0)严格归零。
+				float edge_jitter = (pixel_noise.g - 0.5) * 0.22 * smoothstep(0.0, 0.25, feather_dist_wu / max(max_feather_wu, 0.001));
+				float feather_t = clamp(feather_dist_wu / max(max_feather_wu, 0.001) + edge_jitter, 0.0, 1.0);
+				float shore_alpha = pow(smoothstep(0.0, 1.0, feather_t), water_shore_feather_curve);
+				// 冻结海冰保持不透明，防止冰缘半透明露底。
+				shore_alpha = mix(shore_alpha, 1.0, smoothstep(0.25, 0.70, visual_water_ice_fraction));
+				COLOR.a = shore_alpha;
+			}
+#endif
 		}
 	}
 #endif // static land bake

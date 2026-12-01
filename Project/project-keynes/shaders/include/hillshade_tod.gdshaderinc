@@ -2,7 +2,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 // [baked-surface 2026-11-01 / packed-surface 2026-11-01] 地形法线的唯一真源是生成期烘焙纹理。
 //
-//   terrain_baked_normal(uv, quality, crease) 是本文件对外暴露的唯一法线入口：
+//   terrain_baked_normal(uv, quality, crease, out material_normal) 是唯一法线入口：
 //     normal（非 tiled: terrain_surface_tex.layer0；tiled: visual_terrain_normal_tiles）：
 //       RG = 粗法线 xy（0.5+n*0.5），BA = 近景高度细节坡度（encode_slope）
 //     relief（非 tiled: terrain_surface_tex.layer1；tiled: visual_terrain_relief_tiles）：
@@ -65,13 +65,36 @@ float biome_roughness(int biome) {
 // 只修 micro/材质层而不修这里，移动端放大后仍会显得平。
 #include "res://shaders/include/pixel_scale.gdshaderinc"
 
+// [hillshade-softness 2026-12-01] 粗法线的空间柔化入口。
+// 对中心与四个对角邻点做加权平均，再用原强度缩放。这里不重新烘焙、不增加 sampler；
+// 低档和移动低/中档在编译期退回单点采样，避免把 4 次额外采样带进低预算路径。
+#ifdef VT_USE_TERRAIN_NORMAL
+vec2 terrain_soften_coarse_normal_xy(vec2 uv, vec2 center_xy) {
+#if !defined(PK_QUALITY_LOW) && !defined(PK_MOBILE_ANY)
+	float softness = clamp(hillshade_coarse_softness, 0.0, 1.0);
+	if (softness > 0.001 && hillshade_coarse_strength > 0.0) {
+		vec2 per_hex_uv = vec2(max(hex_size, 1e-4)) / max(world_size, vec2(1e-4));
+		vec2 offset = per_hex_uv * (0.60 * softness * 0.70710678118);
+		vec2 sum_xy = center_xy * 0.40;
+		sum_xy += (visual_sample_terrain_normal(uv + vec2(offset.x, offset.y)).rg * 2.0 - 1.0) * 0.15;
+		sum_xy += (visual_sample_terrain_normal(uv + vec2(-offset.x, offset.y)).rg * 2.0 - 1.0) * 0.15;
+		sum_xy += (visual_sample_terrain_normal(uv + vec2(-offset.x, -offset.y)).rg * 2.0 - 1.0) * 0.15;
+		sum_xy += (visual_sample_terrain_normal(uv + vec2(offset.x, -offset.y)).rg * 2.0 - 1.0) * 0.15;
+		return sum_xy;
+	}
+#endif
+	return center_xy;
+}
+#endif
+
 // ─── 唯一法线入口（桌面 + Web 共用）─────────────────────────────────────
 // 返回 (几何法线, 沟谷折痕)；crease 由调用方从已采样的 edge_distance.g 传入。
 // 细节坡度分粗段（波长 >= 32·scale）与细段两组，各自只在屏幕上够宽时淡入，
 // 代替原先逐倍频的屏幕波长淡出；近景高度细节（normal.ba）保留原来的拉近门控。
 // quality 只影响近景细节倍率（0.55 / 0.35），不再按档位硬砍细节：
 // Web LOW 也必须吃到烘焙 relief（这是本轮用户诉求），代价只是 1-2 次已绑定采样。
-vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
+vec4 terrain_baked_normal(vec2 uv, int quality, float crease, out vec3 material_normal) {
+	material_normal = vec3(0.0, 0.0, 1.0);
 #ifdef PK_TERRAIN_BAKED_NORMALS
 	if (terrain_baked_normals) {
 #ifdef MAP_VISUAL_TILED
@@ -80,7 +103,8 @@ vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
 #else
 		vec4 n = visual_sample_terrain_normal(uv);
 #endif
-		vec2 nxy = (n.rg * 2.0 - 1.0) * hillshade_coarse_strength;
+		vec2 nxy = terrain_soften_coarse_normal_xy(
+				uv, n.rg * 2.0 - 1.0) * hillshade_coarse_strength;
 		float nz = sqrt(max(1e-4, 1.0 - clamp(dot(nxy, nxy), 0.0, 0.998)));
 		vec2 s = nxy / max(nz, 0.2);
 		// 近景高度细节：normal.ba（烘焙的 encode_slope）。
@@ -109,6 +133,7 @@ vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
 			k_relief = fade_coarse;
 		}
 		vec3 base_normal = normalize(vec3(s, 1.0));
+		material_normal = base_normal;
 		// 原型只在桌面高档近景增补法线，宏观法线与烘焙沟谷仍是唯一基底。
 		base_normal = terrain_erosion_rt_enhance_normal(
 				world_origin + uv * world_size, base_normal, k_relief);
@@ -121,11 +146,13 @@ vec4 terrain_baked_normal(vec2 uv, int quality, float crease) {
 	// 的，采样会读出垃圾法线；tiled 静态烘焙在 set_map 前完成，未就绪时直接给平地法线。
 #if defined(VT_USE_TERRAIN_NORMAL) && !defined(MAP_VISUAL_TILED)
 	if (terrain_normal_tex_bound) {
-		vec2 nxy = (visual_sample_terrain_normal(uv).rg * 2.0 - 1.0)
+		vec2 nxy = terrain_soften_coarse_normal_xy(
+				uv, visual_sample_terrain_normal(uv).rg * 2.0 - 1.0)
 				* hillshade_coarse_strength;
 		float nz = sqrt(max(1e-4, 1.0 - clamp(dot(nxy, nxy), 0.0, 0.998)));
-		return vec4(normalize(vec3(nxy / max(nz, 0.2), 1.0)), 0.0);
+		material_normal = normalize(vec3(nxy / max(nz, 0.2), 1.0));
+		return vec4(material_normal, 0.0);
 	}
 #endif // VT_USE_TERRAIN_NORMAL && !MAP_VISUAL_TILED
-	return vec4(0.0, 0.0, 1.0, 0.0);
+	return vec4(material_normal, 0.0);
 }

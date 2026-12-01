@@ -521,12 +521,19 @@ vec4 terrain_baked_normal(vec2 uv, int quality, float crease);
   **绝不采样越界层**）。
 - 粗法线：非 tiled 读 `terrain_surface_tex` **layer0** 的 RG（只开 `VT_USE_TERRAIN_NORMAL` 的
   其它 shader 读 2D `terrain_normal_tex`）；tiled 读 `visual_terrain_normal_tiles`。
-  `(rg*2-1) * hillshade_coarse_strength`，nz 由归一化重建。
+  `(rg*2-1)` 在 `hillshade_coarse_softness > 0` 时做中心加权 4 邻点柔化，再乘
+  `hillshade_coarse_strength`，nz 由归一化重建；低档与移动低/中档编译期退回单点采样。
+  `terrain_baked_normal(..., out material_normal)` 同时返回实时层之前的静态法线；
+  slope-aware 贴图、坡度 tint 和 landform 分类只读 `material_normal`。
+  高档实时侵蚀层使用独立的 `terrain_erosion_rt_softness`：放大 `textureGrad`
+  的采样足迹以选择更高的预过滤 mip，再在基础法线与增强法线之间连续混合，1 时
+  仍保留约 30% 沟壑核心。每个坡向轴仍只有一次 `textureGrad`，实时层总采样数
+  保持 2 次，不要新增片元多 tap。
 - 近景高度细节：`decode_relief_slope(layer0.ba)`（tiled：`visual_terrain_normal_tiles` 的 BA），
-  乘 `smoothstep(1.35, 2.10, camera_zoom)` 与 `hillshade_detail_strength`，`quality>=1` 决定 qf。
+  乘 `smoothstep(29.7, 46.2, pk_hex_px())` 与 `hillshade_detail_strength`，`quality>=1` 决定 qf。
 - 分地形粗/细段：非 tiled 读 `terrain_surface_tex` **layer1** 的 RG / BA
   （tiled：`visual_terrain_relief_tiles`），分别乘
-  `smoothstep(3, 7, 48*scale*camera_zoom)` / `smoothstep(3, 7, 14*scale*camera_zoom)`，
+  `smoothstep(3, 7, 48*scale*px_per_world)` / `smoothstep(3, 7, 14*scale*px_per_world)`，
   `scale = terrain_erosion_world_size/72`，强度乘 `terrain_erosion_strength`。
 - **没有**"移动端/LOW 直接只返回粗法线"的早退；Web LOW 靠 `PK_WEB_HORIZON` 得以编译细节
   路径（用户本轮核心诉求），代价只是已绑定的 1–2 次采样。

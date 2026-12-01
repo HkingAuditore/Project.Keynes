@@ -572,8 +572,9 @@ void fragment() {
 #ifdef PK_MOBILE_ANY
 	bool far = elem_px < 6.0;
 #else
-	// PC 高画质（veg_shade_quality >= 2）在拉远总览视距也保留法线、AO 与树下阴影，
-	// 避免画面变平，同时消除 elem_px ≈ 3.0 附近的逐像素法线/阴影开关闪烁。
+	// PC 中画质（veg_shade_quality == 1）保留近景法线、AO 与树下阴影；高画质
+	// （>= 2）在拉远总览视距也保留，避免画面变平，同时消除 elem_px ≈ 3.0 附近的
+	// 逐像素法线/阴影开关闪烁。移动中档仍由 PK_MOBILE_ANY 在编译期裁掉。
 	float far_cutoff = (veg_shade_quality >= 2) ? 0.75 : 3.0;
 	bool far = elem_px < far_cutoff;
 #endif
@@ -650,7 +651,7 @@ void fragment() {
 	}
 #elif !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
 	float hs = vf_height_scale(form);
-	if (crown_art_bound && !far && veg_shade_quality >= 2 && v_f.w > 0.0) {
+	if (crown_art_bound && !far && veg_shade_quality >= 1 && v_f.w > 0.0) {
 		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;
 		bool canopy = veg_form_is_canopy(form);
 		float ao_radius = canopy && ground_ao_strength > 0.001 ? ground_ao_radius : 0.0;

@@ -158,11 +158,12 @@ SurfaceParams compute_land_base_surface(
 
 	// 提前采样烘焙几何法线与沟谷（macro_normal），供 Slope-aware Texture Mapping 使用，
 	// 再叠加河流/运河/等高线（保证水系与边界线覆盖在岩壁之上）。
-	vec4 erosion = terrain_baked_normal(uv, visual_quality, scals.a);
+	vec3 material_normal;
+	vec4 erosion = terrain_baked_normal(uv, visual_quality, scals.a, material_normal);
 	vec3 macro_normal = erosion.xyz;
 	apply_slope_aware_texture_mapping(
 			col, mat_normal_xy, roughness, mixed_micro_strength,
-			biome, elev, wp, macro_normal, erosion.w);
+			biome, elev, wp, material_normal, erosion.w);
 
 	// [river-render-restore 2026-06-19] 河流 SDF 视觉层重新接回：flow 来自 scals.g
 	//（height*.B：Legacy=height_tex，Tiled=visual_height_tiles）。
@@ -304,11 +305,12 @@ SurfaceParams compute_land_base_surface(
 	// LAND 1.6：[landform 轴可视化] 给 terrain 表达不了的地貌（火山/高原/峡谷/裂谷/高峰）
 	// 叠加专属着色。火山已改为生成期高度场环形山 + hillshade 表现，不再发光（lf_vis.a 恒 0）；
 	// emission 通道保留作为未来地貌发光的通用接口。
-	float slope_mag = clamp(length(macro_normal.xy), 0.0, 1.0);
+	float slope_mag = clamp(length(material_normal.xy), 0.0, 1.0);
 	vec4 lf_vis = landform_visual(landform, wp, col, slope_mag, flow, scals.r);
 	col = lf_vis.rgb;
 	SurfaceParams sp = make_surface_params(col, normal, roughness, metallic, ao);
 	sp.macro_normal = normalize(macro_normal);
+	sp.material_normal = material_normal;
 	sp.emission = vec3(1.30, 0.42, 0.10) * lf_vis.a;
 	return sp;
 }
@@ -386,7 +388,7 @@ SurfaceParams apply_climate_vegetation_tint(SurfaceParams surface, LandModInputs
 // ─── LAND 2.2：海拔 / 坡度 / 风塑形；纯 ALU，无额外纹理采样 ────────────
 SurfaceParams apply_relief_tint(SurfaceParams surface, LandModInputs i) {
 	float land_h = clamp((i.elev - sea_level) / max(1.0 - sea_level, 0.001), 0.0, 1.0);
-	float slope_mag = clamp(length(surface.macro_normal.xy), 0.0, 1.0);
+	float slope_mag = clamp(length(surface.material_normal.xy), 0.0, 1.0);
 	float foothill_w = smoothstep(0.10, 0.38, land_h);
 	float highland_w = smoothstep(0.34, 0.78, land_h);
 	float alpine_w = smoothstep(0.66, 0.96, land_h);
@@ -603,6 +605,13 @@ SurfaceParams apply_land_color_overlays(
 	// [coast-smooth 2026-06-26] 海岸过渡带（陆侧）：在贴水的一圈把陆色混向"水色与陆色的中间色"，柔化
 	// 六边形硬边。粗细 = shore_w(贴水接触度,已 smoothstep)×coast_smooth_width；内陆/远岸 shore_w=0 不染。
 	// 颜色 = mix(color_coast_water, color_lowland, coast_shore_land_bias) → 水色+陆色混合(非灰褐)。
+	// [shore-feather 2026-12-01] 岸边陆地湿润过渡带：按近水接触度自然浸湿压暗并微降粗糙度，
+	// 保留草地/沙滩/岩石/雪地各自原本纹理，避免死板纯色覆盖。
+	if (water_shore_wet_strength > 0.001) {
+		float wet_band = smoothstep(0.08, 0.78, shore_halo_r.shore_w) * (1.0 - clamp(dyn_snow * 0.65, 0.0, 0.65));
+		col *= mix(1.0, 0.78, wet_band * water_shore_wet_strength);
+		surface.roughness = mix(surface.roughness, 0.28, wet_band * water_shore_wet_strength * 0.55);
+	}
 	if (coast_smooth_strength > 0.001) {
 		float band = smoothstep(0.0, 1.0, clamp(shore_halo_r.shore_w * coast_smooth_width, 0.0, 1.0));
 		vec3 shore_mix = mix(color_coast_water, color_lowland, coast_shore_land_bias);
@@ -889,7 +898,6 @@ vec3 render_land_pipeline(
 #ifndef PK_PROBE_NO_MODIF
 	surface = apply_land_material_modifiers(surface, mi);
 #endif // PK_PROBE_NO_MODIF
-
 #ifndef PK_PROBE_NO_COLOR_OVL
 	surface = apply_land_color_overlays(
 		surface, biome, veg, cover, elev, moist, wp, uv, scals, current_temp,

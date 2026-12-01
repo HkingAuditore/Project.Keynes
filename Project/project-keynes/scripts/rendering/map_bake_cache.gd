@@ -381,7 +381,7 @@ const HYPSO_LAYER_A_MIX := 0.0    # [bimodal 2026-06-26] 置 0：双峰地台模
 # [terrain-normal-bake 2026-06-25] 生成期烘焙"总体地形法线"（粗法线）的参数。
 # 半径须小于汇流刻谷的谷宽（约 0.3–0.5 格），否则谷地被低通抹平；格内高频噪声已按奈奎斯特截断。
 const TERRAIN_NORMAL_SAMPLE_RADIUS_HEX := 0.35
-# [terrain-relief 2026-11-18] 2.10 → 4.50。2.10 档下烘焙法线 xy 实测只有 0.02–0.06，
+# [terrain-relief 2026-11-18] 2.10 → 2.60。2.10 档下烘焙法线 xy 实测只有 0.02–0.06，
 # nz ≈ 0.998 —— 光照上地形几乎是一张平面，decal 拿不到任何可依附的坡度，这也是
 # "贴花贴不住 / 地形起伏感弱"的共同根因。半径仍锁 0.35（注释：再大就抹平谷地），
 # 只抬垂直夸张。同步：renderer_material_publish 的 uniform、uniforms.gdshaderinc 默认值。

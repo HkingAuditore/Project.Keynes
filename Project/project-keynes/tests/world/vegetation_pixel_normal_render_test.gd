@@ -111,6 +111,7 @@ func run() -> void:
 	await _check_ground_tod()
 	await _check_canopy_bounce()
 	await _check_bitmap_forms()
+	await _check_ordinary_ao_params()
 	await _check_forest_grove()
 	print("vegetation pixel normals: %d checks, %d failures; %s" % [checks, failures, output])
 	viewport.queue_free()
@@ -192,19 +193,63 @@ func _check_canopy_bounce() -> void:
 		and _difference(neutral, bounce) > 0.002)
 
 
+func _check_ordinary_ao_params() -> void:
+	# The ordinary PC vegetation material keeps its per-pixel AO path in both the
+	# medium and high runtime quality tiers. These four material parameters must
+	# therefore change rendered pixels in each tier.
+	_configure("source")
+	mat.set_shader_parameter("terrain_normal_tex_bound", true)
+	_set_normals(flat_image, "source")
+	mat.set_shader_parameter("shading_enabled", 1.0)
+	_set_form(Profile.FORM_BROADLEAF)
+	subject.multimesh.set_instance_custom_data(0, Color(0.5, 0.5, 0.37, Shrubs.pack_form(2, 9)))
+	var defaults := {
+		"ground_ao_strength": 0.61,
+		"ground_ao_radius": 1.26,
+		"floor_shadow_strength": 0.37,
+		"contact_ao_strength": 0.22,
+	}
+	var probes := {
+		"ground_ao_strength": [0.0, 1.0],
+		"ground_ao_radius": [0.1, 8.0],
+		"floor_shadow_strength": [0.0, 2.0],
+		"contact_ao_strength": [0.0, 1.0],
+	}
+	for quality in [1, 2]:
+		mat.set_shader_parameter("veg_shade_quality", quality)
+		for param in probes:
+			for key in defaults:
+				mat.set_shader_parameter(key, defaults[key])
+			var values: Array = probes[param]
+			mat.set_shader_parameter(param, values[0])
+			var low := await _capture("ao_q%d_%s_low" % [quality, param])
+			mat.set_shader_parameter(param, values[1])
+			var high := await _capture("ao_q%d_%s_high" % [quality, param])
+			var delta := _pixel_difference(low, high)
+			_expect("PC q%d %s changes vegetation pixels (delta %.5f)" % [quality, param, delta],
+				_alpha(low) > 50.0 and delta > 0.0005)
+
+
 func _check_forest_grove() -> void:
 	for variant in ["forest_grove", "forest_grove_lit"]:
 		_configure(variant)
+		_set_form(Profile.FORM_BROADLEAF)
 		mat.set_shader_parameter("terrain_normal_tex_bound", true)
 		mat.set_shader_parameter("veg_shade_quality", 2)
 		_set_normals(flat_image, variant)
 		var flat := await _capture(variant + "_flat")
 		_set_normals(slope_image, variant)
 		var slope := await _capture(variant + "_slope")
-		var follows_normal: bool = variant == "forest_grove_lit"
-		_expect(variant + " keeps its terrain-normal policy",
-			_alpha(flat) > 50.0 and (_difference(flat, slope) > 0.0005 if follows_normal
-				else _difference(flat, slope) < 0.00001))
+		_expect(variant + " samples the shared anchor normal, not per-pixel slopes",
+			_alpha(flat) > 50.0 and _difference(flat, slope) < 0.00001)
+		var tilted := flat_image.duplicate()
+		tilted.fill(Color(0.88, 0.5, 0, 1))
+		_set_normals(tilted, variant)
+		var center_tilt := await _capture(variant + "_center_tilt")
+		var uses_lighting: bool = variant == "forest_grove_lit"
+		_expect(variant + " keeps its anchor-normal lighting policy",
+			_difference(flat, center_tilt) > 0.002 if uses_lighting
+				else _difference(flat, center_tilt) < 0.00001)
 
 
 func _check_bitmap_forms() -> void:
@@ -360,6 +405,17 @@ func _difference(a: Image, b: Image) -> float:
 			var p := a.get_pixel(x, y)
 			var q := b.get_pixel(x, y)
 			sum += (absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b)) * minf(p.a, q.a)
+	return sum / float(a.get_width() * a.get_height())
+
+func _pixel_difference(a: Image, b: Image) -> float:
+	# Include alpha: ground AO and soft shadows change floor coverage, which
+	# _difference() intentionally ignores when one side is transparent.
+	var sum := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			var p := a.get_pixel(x, y)
+			var q := b.get_pixel(x, y)
+			sum += absf(p.r - q.r) + absf(p.g - q.g) + absf(p.b - q.b) + absf(p.a - q.a)
 	return sum / float(a.get_width() * a.get_height())
 
 func _alpha(image: Image) -> float:

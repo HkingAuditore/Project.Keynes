@@ -51,6 +51,11 @@ func _init() -> void:
 		"res://shaders/include/material_constants.gdshaderinc")
 	var hillshade_source := FileAccess.get_file_as_string(
 		"res://shaders/include/hillshade_tod.gdshaderinc")
+	var erosion_rt_source := FileAccess.get_file_as_string(
+		"res://shaders/include/terrain_erosion_rt.gdshaderinc")
+	var erosion_gradient_import := FileAccess.get_file_as_string(
+		"res://assets/textures/terrain_erosion_gradient.png.import")
+	var world_material := load("res://materials/world_map_material.tres") as ShaderMaterial
 	_expect(surface_source.contains("terrain_static_biome_is_water"),
 		"terrain edge blend contains an explicit coast-domain guard")
 	_expect(surface_source.contains("terrain_hybrid_static_weight"),
@@ -82,16 +87,57 @@ func _init() -> void:
 		"river wave normal no longer inherits terrain normal in its core")
 	_expect(land_source.contains("vec3 N = normalize(surface.macro_normal)"),
 		"tod aspect relief reads the macro normal, not material detail")
-	_expect(land_source.contains("length(surface.macro_normal.xy)"),
-		"relief tint slope reads the macro normal")
+	_expect(land_source.contains("length(surface.material_normal.xy)"),
+		"relief tint slope reads the static material normal")
 	_expect(land_source.contains("sp.macro_normal = normalize(macro_normal)"),
 		"land base surface keeps material detail out of macro_normal")
+	_expect(land_source.contains("sp.material_normal = material_normal"),
+		"land base surface keeps runtime shading normal out of albedo classification")
 	_expect(land_source.contains("float facing = dot(Nh, Ln) * tod_terrain_relief_slope_gain")
 		and not land_source.contains("slope_face = Nh / slope"),
 		"tod relief scales with slope instead of a normalized binary aspect")
 	_expect(hillshade_source.contains("vec4 terrain_baked_normal(")
 		and land_source.contains("terrain_baked_normal(uv, visual_quality"),
 		"macro normal carries the baked per-terrain detail")
+	_expect(hillshade_source.contains("hillshade_coarse_softness")
+		and hillshade_source.contains("terrain_soften_coarse_normal_xy")
+		and hillshade_source.contains("#if !defined(PK_QUALITY_LOW) && !defined(PK_MOBILE_ANY)"),
+		"baked coarse normals expose a world-space softness kernel")
+	_expect(erosion_rt_source.contains("terrain_erosion_rt_softness")
+		and erosion_rt_source.contains("terrain_erosion_rt_sample_detail")
+		and erosion_rt_source.contains("lod_scale")
+		and not erosion_rt_source.contains("terrain_erosion_rt_softened_detail")
+		and not erosion_rt_source.contains("sum_detail")
+		and erosion_rt_source.contains("textureGrad")
+		and erosion_rt_source.contains(
+			"normalize(mix(base_normal, enhanced, normal_softness))"),
+		"high-quality erosion detail exposes a prefiltered mip softness source")
+	_expect(erosion_rt_source.contains(
+		"normalize(vec3(d.x - detail.x, 1.0, d.y - detail.y))")
+		and not erosion_rt_source.contains("normalize(vec3(-d.x - detail.x"),
+		"erosion detail preserves the baked normal sign at zero weight")
+	_expect(hillshade_source.contains("out vec3 material_normal")
+		and hillshade_source.contains("material_normal = base_normal;")
+		and land_source.contains("vec3 material_normal;")
+		and land_source.contains("wp, material_normal, erosion.w)")
+		and land_source.contains("clamp(length(material_normal.xy), 0.0, 1.0)"),
+		"runtime erosion normals shade the surface without reclassifying static materials")
+	_expect(erosion_gradient_import.contains("mipmaps/generate=true"),
+		"erosion detail gradient imports mipmaps for softness")
+	_expect(world_material != null
+		and world_material.get_shader_parameter("terrain_erosion_rt_softness") != null,
+		"world map material authors erosion detail softness")
+	_expect(MaterialCatalog.is_authoring_uniform(
+		&"world_map", &"terrain_erosion_rt_softness", TYPE_FLOAT),
+		"material catalog accepts erosion detail softness")
+	_expect(world_material != null
+		and world_material.get_shader_parameter("hillshade_coarse_softness") != null,
+		"world map material authors hillshade coarse softness")
+	_expect(MaterialCatalog.is_authoring_uniform(
+		&"world_map", &"hillshade_coarse_softness", TYPE_FLOAT),
+		"material catalog accepts hillshade coarse softness")
+	_expect(is_equal_approx(float(MapBaker.TERRAIN_NORMAL_HEIGHT_SCALE_HEX), 2.60),
+		"MapBaker normal height scale is accessible to the renderer")
 	_expect(hillshade_source.contains("terrain_baked_normal(")
 		and hillshade_source.contains("visual_terrain_relief_tiles"),
 		"baked relief keeps the wrapped terrain sampling contract")
@@ -175,6 +221,8 @@ func _init() -> void:
 		_expect(names.has("terrain_material_world_size"), "%s exposes terrain material world size" % label)
 		for relief_uniform in TERRAIN_RELIEF_UNIFORMS:
 			_expect(names.has(relief_uniform), "%s exposes %s" % [label, relief_uniform])
+		_expect(names.has("hillshade_coarse_softness"),
+			"%s exposes hillshade coarse softness" % label)
 		_expect(names.has("camera_zoom"), "%s exposes camera zoom" % label)
 	var rt_shader := Shader.new()
 	rt_shader.code = "#define PK_SKY_QUALITY_HIGH\n#define PK_TERRAIN_EROSION_RT\n" + source
@@ -183,6 +231,8 @@ func _init() -> void:
 		rt_names[String(entry.get("name", ""))] = true
 	_expect(rt_names.has("terrain_erosion_rt_gradient"),
 		"desktop high prototype declares the erosion gradient sampler")
+	_expect(rt_names.has("terrain_erosion_rt_softness"),
+		"desktop high prototype exposes erosion detail softness")
 	var web_rt_shader := Shader.new()
 	web_rt_shader.code = "#define PK_WEB_TEXTURE_BUDGET\n" + source
 	var web_rt_names := {}
@@ -209,6 +259,8 @@ func _init() -> void:
 		_expect(names.has("terrain_material_tex"), "%s tiled exposes terrain material array" % label)
 		_expect(names.has("visual_terrain_relief_tiles") and names.has("terrain_static_baked"),
 			"%s tiled exposes baked terrain relief + static-bake gate" % label)
+		_expect(names.has("hillshade_coarse_softness"),
+			"%s tiled exposes hillshade coarse softness" % label)
 	_expect(hillshade_source.contains("vec4 terrain_baked_normal(")
 		and land_source.contains("terrain_baked_normal(uv, visual_quality"),
 		"tiled land reads baked landform detail instead of per-pixel noise")
@@ -253,7 +305,8 @@ func _init() -> void:
 	_expect(cf_wm_off.count("visual_sample_edge_distance(") == 1
 		and cell_field_setup.count("visual_sample_edge_distance(") <= 1
 		and not land_source.contains("visual_sample_edge_distance(")
-		and land_source.contains("terrain_baked_normal(uv, visual_quality, scals.a)"),
+		and land_source.contains(
+			"terrain_baked_normal(uv, visual_quality, scals.a, material_normal)"),
 		"edge_distance fetched once per setup and reused via scals.r/.a"
 			+ " (off=%d pk_setup=%d land=%d)" % [
 				cf_wm_off.count("visual_sample_edge_distance("),
@@ -286,6 +339,8 @@ func _init() -> void:
 		"web budget exposes terrain_material_tex after eco_lut retire")
 	for relief_uniform in TERRAIN_RELIEF_UNIFORMS:
 		_expect(web_names.has(relief_uniform), "web budget exposes %s" % relief_uniform)
+	_expect(web_names.has("hillshade_coarse_softness"),
+		"web budget exposes hillshade coarse softness")
 	_expect(not web_names.has("eco_lut"),
 		"web budget omits eco_lut from main terrain")
 	_expect(not web_names.has("flow_tex"),
