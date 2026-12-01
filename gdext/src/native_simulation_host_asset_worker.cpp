@@ -173,6 +173,7 @@ uint32_t NativeSimulationHost::prepare_economy_origin_country_assets(
                 request.state == RuntimeEconomyAssetState::COUNTRY_PREPARED;
         }
         if (!already_prepared) {
+            const RuntimeEconomyAssetRequest stored_request = request;
             std::string snap_error;
             // Economy-origin requests can arrive while Country is building
             // its dated plan.  The committed snapshot still represents the
@@ -223,22 +224,27 @@ uint32_t NativeSimulationHost::prepare_economy_origin_country_assets(
             }
             if (!prepared_ok) {
                 // Soft-reject this wire id so research/fiscal continuations
-                // observe a terminal instead of a CREATED orphan.
+                // observe a terminal instead of a CREATED orphan. Preserve the
+                // canonical stored request identity (country_slot /
+                // country_generation) because _country_economy_asset_requests
+                // was never transitioned to COUNTRY_PREPARED; using the
+                // locally mutated copy would trigger an identity/generation
+                // mismatch in submit_country_economy_asset_result.
                 RuntimeEconomyAssetResult rejected;
                 rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
                 rejected.state = RuntimeEconomyAssetState::REJECTED;
                 rejected.accepted = 0;
-                rejected.session_epoch = request.session_epoch;
-                rejected.transaction_id = request.transaction_id;
-                rejected.request_id = request.request_id;
-                rejected.operation = request.operation;
-                rejected.continuation_index = request.continuation_index;
-                rejected.day = request.day;
-                rejected.country_generation = request.country_generation;
-                rejected.peer_generation = request.peer_generation;
-                rejected.committed_peer_generation = request.peer_generation;
-                rejected.country_slot = request.country_slot;
-                rejected.target_slot = request.target_slot;
+                rejected.session_epoch = stored_request.session_epoch;
+                rejected.transaction_id = stored_request.transaction_id;
+                rejected.request_id = stored_request.request_id;
+                rejected.operation = stored_request.operation;
+                rejected.continuation_index = stored_request.continuation_index;
+                rejected.day = stored_request.day;
+                rejected.country_generation = stored_request.country_generation;
+                rejected.peer_generation = stored_request.peer_generation;
+                rejected.committed_peer_generation = stored_request.peer_generation;
+                rejected.country_slot = stored_request.country_slot;
+                rejected.target_slot = stored_request.target_slot;
                 const std::string reason = snap_error.empty()
                     ? "country_worker_economy_prepare_failed" : snap_error;
                 const size_t n = std::min(reason.size(),

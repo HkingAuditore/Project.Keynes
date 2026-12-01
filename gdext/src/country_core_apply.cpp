@@ -363,8 +363,6 @@ bool country_core_apply_economy_asset_prepare(
         error = "country_economy_asset_slot_invalid";
         return false;
     }
-    request.country_slot = slot;
-    request.country_generation = state.generation;
     const size_t country = static_cast<size_t>(slot);
     if (country_core_country_pays(request.operation)) {
         if (request.requested_cash > 0 &&
@@ -413,6 +411,8 @@ bool country_core_apply_economy_asset_prepare(
         request.prepared_quantity = request.requested_quantity > 0
             ? request.requested_quantity : request.requested_cash;
     }
+    request.country_slot = slot;
+    request.country_generation = state.generation;
     request.state = RuntimeEconomyAssetState::COUNTRY_PREPARED;
     return true;
 }

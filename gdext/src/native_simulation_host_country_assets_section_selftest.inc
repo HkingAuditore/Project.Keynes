@@ -497,5 +497,114 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
             return false;
         }
     }
+
+    // An Economy-origin CREATED request carries country_slot == -1 and
+    // country_generation == 0 until COUNTRY_PREPARED. If prepare soft-rejects
+    // (either directly inside country_core_apply_economy_asset_prepare or on
+    // the post-prepare in-flight reservation check), the terminal REJECTED
+    // result must preserve the canonical stored identity instead of tripping
+    // country_economy_asset_result_identity_retry_pending / generation_mismatch.
+    {
+        auto reject_probe = std::make_unique<NativeSimulationHost>();
+        reject_probe->_country_worker_session_epoch = 41;
+        reject_probe->_country_authority_owner = CountryAuthorityOwner::WORKER;
+        reject_probe->_country_pod_configured.store(
+            true, std::memory_order_release);
+        reject_probe->_country_pod_plan_active.store(
+            true, std::memory_order_release);
+        RuntimeCountryPodSnapshot &pod =
+            reject_probe->_country_pod_plan.next_state;
+        pod.country_count = 1;
+        pod.good_count = 2;
+        pod.generation = 9;
+        pod.country_active = {1};
+        pod.country_generation = {1};
+        pod.country_cash = {100};
+        pod.country_goods = {0, 0};
+        pod.country_state_version = {0};
+
+        const uint64_t country_handle = (uint64_t(1) << 32u) | uint64_t(0);
+
+        // Case 1: direct prepare failure (requested_cash > country_cash).
+        RuntimeEconomyAssetRequest direct_fail;
+        direct_fail.operation = RuntimeEconomyAssetOperation::RESEARCH_PURCHASE;
+        direct_fail.origin_domain =
+            static_cast<uint32_t>(RuntimeDomainId::ECONOMY);
+        direct_fail.state = RuntimeEconomyAssetState::CREATED;
+        direct_fail.session_epoch = 41;
+        direct_fail.transaction_id = 7301;
+        direct_fail.request_id = 7301;
+        direct_fail.operation_sequence = 7301;
+        direct_fail.day = 14;
+        direct_fail.peer_generation = 5;
+        direct_fail.country_handle = country_handle;
+        direct_fail.country_slot = -1;
+        direct_fail.country_generation = 0;
+        direct_fail.requested_cash = 150;
+        direct_fail.requested_quantity = 150;
+
+        // Case 2: prepare passes (70 <= 100), then in-flight reservation (60)
+        // makes available (40) < reserved_cash (70).
+        RuntimeEconomyAssetRequest in_flight_hold;
+        in_flight_hold.operation =
+            RuntimeEconomyAssetOperation::RESEARCH_PURCHASE;
+        in_flight_hold.origin_domain =
+            static_cast<uint32_t>(RuntimeDomainId::ECONOMY);
+        in_flight_hold.state = RuntimeEconomyAssetState::COUNTRY_PREPARED;
+        in_flight_hold.session_epoch = 41;
+        in_flight_hold.transaction_id = 7300;
+        in_flight_hold.request_id = 7300;
+        in_flight_hold.operation_sequence = 7300;
+        in_flight_hold.day = 14;
+        in_flight_hold.peer_generation = 5;
+        in_flight_hold.country_handle = country_handle;
+        in_flight_hold.country_slot = 0;
+        in_flight_hold.country_generation = 9;
+        in_flight_hold.requested_cash = 60;
+        in_flight_hold.reserved_cash = 60;
+        in_flight_hold.requested_quantity = 60;
+        in_flight_hold.prepared_quantity = 60;
+
+        RuntimeEconomyAssetRequest inflight_fail = direct_fail;
+        inflight_fail.transaction_id = 7302;
+        inflight_fail.request_id = 7302;
+        inflight_fail.operation_sequence = 7302;
+        inflight_fail.requested_cash = 70;
+        inflight_fail.requested_quantity = 70;
+
+        std::string local_error;
+        if (!reject_probe->publish_country_economy_asset_requests(
+                {in_flight_hold}, local_error) ||
+            !reject_probe->enqueue_economy_origin_country_asset(
+                direct_fail, local_error) ||
+            !reject_probe->enqueue_economy_origin_country_asset(
+                inflight_fail, local_error)) {
+            error = local_error.empty()
+                ? "country_economy_asset_self_test_soft_reject_seed_failed"
+                : local_error;
+            return false;
+        }
+        std::string prepare_error;
+        (void)reject_probe->prepare_economy_origin_country_assets(prepare_error);
+        if (!prepare_error.empty()) {
+            error = "country_economy_asset_self_test_soft_reject_prepare_error:" +
+                prepare_error;
+            return false;
+        }
+        RuntimeEconomyAssetResult term1;
+        RuntimeEconomyAssetResult term2;
+        if (!reject_probe->country_economy_asset_terminal_result(
+                direct_fail.request_id, term1) ||
+            term1.code != RuntimeEconomyAssetResultCode::REJECTED ||
+            term1.country_slot != -1 || term1.country_generation != 0 ||
+            !reject_probe->country_economy_asset_terminal_result(
+                inflight_fail.request_id, term2) ||
+            term2.code != RuntimeEconomyAssetResultCode::REJECTED ||
+            term2.country_slot != -1 || term2.country_generation != 0 ||
+            !reject_probe->_economy_origin_asset_queue.empty()) {
+            error = "country_economy_asset_self_test_soft_reject_terminal_invalid";
+            return false;
+        }
+    }
     return true;
 }

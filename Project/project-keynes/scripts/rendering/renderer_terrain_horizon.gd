@@ -750,6 +750,3 @@ static func _push_visual_tile_layout_uniforms(host, material: ShaderMaterial, la
 	material.set_shader_parameter("visual_layer_size", Vector2(layout.layer_size))
 	material.set_shader_parameter("visual_logical_resolution", Vector2(layout.logical_size))
 	material.set_shader_parameter("visual_gutter_px", float(layout.gutter_px))
-
-
-
