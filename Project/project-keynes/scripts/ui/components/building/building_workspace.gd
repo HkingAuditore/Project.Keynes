@@ -295,6 +295,9 @@ func _on_row_hover_ended() -> void:
 
 
 func _empty_text() -> String:
+	# 报价读取中的短暂空档由上层自动重试，不把执行器边界暴露成玩家状态。
+	if bool(_model.get("data_pending", false)):
+		return ""
 	return String(_model.get("message", "")).strip_edges()
 
 
@@ -318,10 +321,6 @@ func _apply_status() -> void:
 		return
 	var text := _feedback
 	var ok := _feedback_ok
-	if text.is_empty() and bool(_model.get("data_pending", false)) \
-			and not _rows_by_id.is_empty():
-		text = "正在刷新营造报价…"
-		ok = true
 	_status_note.visible = not text.is_empty()
 	_status_label.text = text
 	_status_label.add_theme_color_override("font_color",

@@ -8,6 +8,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures := PackedStringArray()
 	_check_view_model_contract(failures)
+	_check_pending_family_detail_contract(failures)
 	await _check_workspace_interaction(failures)
 	if failures.is_empty():
 		print("[family-workspace-ui] PASS")
@@ -246,3 +247,107 @@ func _sample_model() -> Dictionary:
 		},
 		"actions": {"family_handle": 17},
 	}
+
+
+class _PendingFamilyEconomyFacade extends RefCounted:
+	var pending_subqueries := true
+	func family_cell_snapshot(_cell_idx: int, _offset: int = 0, _limit: int = 64) -> Dictionary:
+		return {
+			"ok": true,
+			"cell_idx": 0,
+			"family_handles": PackedInt64Array([17]),
+			"surnames": PackedStringArray(["黄"]),
+			"family_names": PackedStringArray(["塞维利亚黄氏"]),
+			"surname_disambiguators": PackedInt32Array([0]),
+			"populations": PackedInt64Array([39]),
+			"cash_claims": PackedInt64Array([335100]),
+			"attributed_asset_values": PackedInt64Array([0]),
+			"estimated_net_worths": PackedInt64Array([335100]),
+			"owned_buildings": PackedInt64Array([3]),
+			"notable_person_counts": PackedInt32Array([4]),
+			"prestige_levels": PackedInt32Array([0]),
+			"prestige_scores_q16": PackedInt32Array([0]),
+			"founded_days": PackedInt32Array([0]),
+			"decline_review_counts": PackedInt32Array([0]),
+		}
+	func family_snapshot(_family_handle: int) -> Dictionary:
+		if pending_subqueries:
+			return {"ok": false, "read_view_pending": true}
+		return {"ok": true, "family_name": "塞维利亚黄氏", "population": 39}
+	func family_notable_people(_family_handle: int, _offset: int = 0, _limit: int = 16) -> Dictionary:
+		if pending_subqueries:
+			return {"ok": false, "read_view_pending": true}
+		return {"ok": true, "person_handles": PackedInt64Array([8])}
+	func notable_person_snapshot(_person_handle: int) -> Dictionary:
+		if pending_subqueries:
+			return {"ok": false, "read_view_pending": true}
+		return {
+			"ok": true, "full_name": "黄平", "job_kind": 1,
+			"profession_display_name": "工匠", "profession_stable_id": "artisan",
+			"building_type_display_name": "纺织作坊", "cell_idx": 0,
+			"notable_since_day": 0, "cash_claim": 10000, "attributed_asset_value": 0,
+			"estimated_net_worth": 10000, "family_equity_share_q32": 0,
+			"epoch_job_income": 0, "epoch_business_result": 0,
+			"epoch_consumption_expense": 0, "epoch_tax": 0,
+			"needs_satisfaction_q16": 65536,
+		}
+	func get_family_traits(_family_handle: int) -> Dictionary:
+		if pending_subqueries:
+			return {"ok": false, "read_view_pending": true}
+		return {
+			"ok": true,
+			"trait_keys": PackedStringArray(["steady"]),
+			"display_names": PackedStringArray(["稳固"]),
+			"core": PackedByteArray([1]),
+			"strength_q16": PackedInt32Array([65536]),
+			"descriptions": PackedStringArray(["忠诚度提升"]),
+			"effect_display_names": PackedStringArray(["忠诚度提升"]),
+			"behavior_axes": PackedInt32Array([2]),
+			"behavior_selector_stable_ids": PackedStringArray(["food"]),
+			"behavior_selector_display_names": PackedStringArray(["食物"]),
+			"behavior_factors_q16": PackedInt32Array([98304]),
+		}
+	func family_branches(_family_handle: int, _offset: int = 0, _limit: int = 64) -> Dictionary:
+		if pending_subqueries:
+			return {"ok": false, "read_view_pending": true}
+		return {"ok": true, "cell_indices": PackedInt32Array([0])}
+	func get_family_branch_effects(_family_handle: int, _cell_idx: int) -> Dictionary:
+		if pending_subqueries:
+			return {"ok": false, "read_view_pending": true}
+		return {
+			"ok": true, "prestige_level": 1, "prestige_score_q16": 32768,
+			"effect_keys": PackedStringArray(["harvest"]),
+			"effect_display_names": PackedStringArray(["丰收"]),
+			"effect_descriptions": PackedStringArray(["增产"]),
+		}
+
+
+class _PendingFamilyGenerator extends RefCounted:
+	var facade := _PendingFamilyEconomyFacade.new()
+	func get_economy_facade():
+		return facade
+
+
+func _check_pending_family_detail_contract(failures: PackedStringArray) -> void:
+	var map := MapData.new(1, 1)
+	map.visible_arr = PackedByteArray([1])
+	var cell := HexCell.new(0, 0)
+	cell.index = 0
+	var generator := _PendingFamilyGenerator.new()
+	var vm := CellInspectorViewModel.new()
+	vm.set_context(map, generator, null, null, 0.42, 22.0)
+	var request := {"kind": "family", "row_id": "family_17"}
+	var pending_payload: Dictionary = vm.build_family_detail(cell, request)
+	if not bool(pending_payload.get("data_pending", false)):
+		failures.append("pending family subqueries must report data_pending instead of opening an empty dossier")
+	generator.facade.pending_subqueries = false
+	var ready_payload: Dictionary = vm.build_family_detail(cell, request)
+	if bool(ready_payload.get("data_pending", false)):
+		failures.append("ready family subqueries must not remain data_pending")
+	var pages: Dictionary = ready_payload.get("pages", {})
+	if (pages.get("people", []) as Array).is_empty():
+		failures.append("ready family dossier lost notable people: %s" % str(pages))
+	if (pages.get("traits", []) as Array).is_empty():
+		failures.append("ready family dossier lost traits: %s" % str(pages))
+	if (pages.get("preferences", []) as Array).is_empty():
+		failures.append("ready family dossier lost preferences: %s" % str(pages))

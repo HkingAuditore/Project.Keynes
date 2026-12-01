@@ -203,7 +203,7 @@ ShoreHaloResult compute_shore_halo(
 	r.lake_side_w  = smoothstep(0.08, 0.42, s.nearby_lake_cnt  * s.inv_total);
 	r.ocean_side_w = smoothstep(0.08, 0.42, s.nearby_ocean_cnt * s.inv_total);
 
-	float sea_band_thresh = (role == 0) ? 0.040 : 0.065;
+	float sea_band_thresh = (role == 0) ? 0.040 : 0.035;
 	float sea_band = 1.0 - smoothstep(0.0, sea_band_thresh, abs(elev - sea_level));
 
 	r.estuary_flow = 0.0;

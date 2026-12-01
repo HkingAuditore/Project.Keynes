@@ -1798,6 +1798,7 @@ does not reserve owner livelihood a second time, but still protects the uncovere
 commitment. A suspended group keeps its recovery owner only when no active non-service
 owner vacancy exists; otherwise active-first employment releases and rehires that person
 through the existing unemployed pool.
+Suspended survival-food collectors remain owner targets, so an active owner may transfer into the suspended collector and become its owner. That transfer schedules the existing group for restart. The collector owner opportunity quote values physical output at the current local price and does not use historical merchant purchase or sell-through.
 
 Investment V5 derives entry utilization from `demand - offered_supply_ema`, never from
 installed count times recipe output. Hard-required inputs may then cap entry
@@ -1917,6 +1918,7 @@ loss advances the bounded suspension counter. An owner-occupied cycle with no in
 extraction, or generation is a recoverable execution blockage and remains active/idle.
 `SUSPENDED_LOSS` always releases every owner to the unemployment pool while preserving
 installed capacity.
+Survival-food groups can subsequently refill those preserved owner seats through employment takeover, while non-food suspended groups remain outside the owner target pool until their recovery plan is executable.
 
 A suspended producer publishes no production or employment and does not claim
 funded procurement. It still publishes nameplate **desired** input demand (and

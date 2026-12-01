@@ -92,6 +92,7 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [mobile-high-slim-land 2026-11-30] 陆地 PK_MOBILE_HIGH_SLIM 编译期精简 + tiled 法线/起伏地址复用 + 水面跳过无用 edge_distance；touch。
 // [night-blackout-fix 2026-11-30] 修复 macro_lit/legacy/web 水面夜间暗部地板缺失与共享光图月光方向取反；touch 触发重编。
 // [water-optical-overhaul 2026-12-01k] 折射位移改为随水深递增的物理饱和曲线；touch 触发重编。
+// [water-coast-ocean-unify 2026-12-01b] 消除 B_COAST/B_OCEAN 离散门控 + 连续指数焦散衰减 + 低频大陆架水深扰动 + 收敛近岸 sea_band/法线折角；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /

@@ -110,9 +110,18 @@ func _show_main() -> void:
 func _show_save() -> void:
 	_clear_panel()
 	_title("保存游戏")
+	if _frame != null:
+		_frame.custom_minimum_size.x = 540.0
+	var save_service := get_node_or_null("/root/GameSave")
+	var slots_by_id := {}
+	if save_service != null and save_service.has_method("list_slots"):
+		for slot in save_service.list_slots():
+			slots_by_id[String(slot.get("slot_id", ""))] = slot
 	for slot_id in ["manual_1", "manual_2", "manual_3"]:
-		_add_button("手动存档 %s" % slot_id.trim_prefix("manual_"), "confirm",
+		var slot: Dictionary = slots_by_id.get(slot_id, {"slot_id": slot_id, "exists": false})
+		var button := _add_button(format_slot_label(slot), "confirm",
 			func() -> void: _save_slot(slot_id))
+		button.tooltip_text = _save_slot_tooltip(slot)
 	_add_button("返回", "back", _show_main)
 	_status.visible = false
 
@@ -120,6 +129,8 @@ func _show_save() -> void:
 func _show_load() -> void:
 	_clear_panel()
 	_title("加载游戏")
+	if _frame != null:
+		_frame.custom_minimum_size.x = 540.0
 	var save_service := get_node_or_null("/root/GameSave")
 	var flow_service := get_node_or_null("/root/GameFlow")
 	var generation := _panel_generation
@@ -127,8 +138,7 @@ func _show_load() -> void:
 	var buttons := {}
 	for slot in slots:
 		var slot_id := String(slot.slot_id)
-		var label := "自动存档" if slot_id == "autosave" else "手动存档 %s" % slot_id.trim_prefix("manual_")
-		var button := _add_button(label, "history", func() -> void:
+		var button := _add_button(format_slot_label(slot), "history", func() -> void:
 			if flow_service != null:
 				flow_service.begin_load_game(slot_id))
 		buttons[slot_id] = button
@@ -144,10 +154,11 @@ func _show_load() -> void:
 		var button: Button = buttons.get(String(slot.slot_id))
 		if not is_instance_valid(button):
 			continue
+		var label_node := button.get_node_or_null("Row/Label") as Label
+		if label_node != null:
+			label_node.text = format_slot_label(slot)
 		button.disabled = not bool(slot.loadable)
-		button.tooltip_text = String(slot.reason)
-		if bool(slot.loadable) and not bool(slot.get("integrity_checked", false)):
-			button.tooltip_text = "载入时将检查存档完整性。"
+		button.tooltip_text = _load_slot_tooltip(slot)
 
 
 func _show_settings() -> void:
@@ -285,10 +296,51 @@ func _ai_field(form: Control, row: String, value: String) -> LineEdit:
 	return edit
 
 
+static func format_slot_label(slot: Dictionary) -> String:
+	var slot_id := String(slot.get("slot_id", ""))
+	var base_label := "自动存档" if slot_id == "autosave" else "手动存档 %s" % slot_id.trim_prefix("manual_")
+	if not bool(slot.get("exists", false)):
+		return "%s · 空槽位" % base_label
+	var cname := String(slot.get("country_name", "")).strip_edges()
+	var day_num := int(slot.get("day", 0))
+	var saved_at := String(slot.get("saved_at", "")).strip_edges()
+	if cname.is_empty() and day_num == 0 and saved_at.is_empty() and not bool(slot.get("loadable", false)):
+		return "%s · 存档不可用" % base_label
+	if cname.is_empty():
+		cname = "未知国家"
+	return "%s · %s · %s" % [base_label, cname, WorldClock.date_text_for_day(day_num)]
+
+
+static func _save_slot_tooltip(slot: Dictionary) -> String:
+	if not bool(slot.get("exists", false)):
+		return "空槽位，点击保存到此位置。"
+	var saved_at := String(slot.get("saved_at", "")).strip_edges().replace("T", " ")
+	if not saved_at.is_empty():
+		return "保存时间：%s\n点击将覆盖此槽位。" % saved_at
+	return "点击将覆盖此槽位。"
+
+
+static func _load_slot_tooltip(slot: Dictionary) -> String:
+	if not bool(slot.get("loadable", false)):
+		return String(slot.get("reason", "存档不可用"))
+	var lines: PackedStringArray = []
+	var saved_at := String(slot.get("saved_at", "")).strip_edges().replace("T", " ")
+	if not saved_at.is_empty():
+		lines.append("保存时间：%s" % saved_at)
+	if not bool(slot.get("integrity_checked", false)):
+		lines.append("载入时将检查存档完整性。")
+	return "\n".join(lines)
+
+
 func _save_slot(slot_id: String) -> void:
+	var generation := _panel_generation
 	var save_service := get_node_or_null("/root/GameSave")
 	var result: Dictionary = await save_service.request_manual_save(slot_id) \
 		if save_service != null else {"ok": false, "message": "存档服务不可用。"}
+	if generation != _panel_generation or not visible:
+		return
+	if bool(result.ok):
+		_show_save()
 	_status.text = "存档完成。" if bool(result.ok) else "存档未完成，请重试。"
 	_status.visible = true
 

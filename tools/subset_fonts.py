@@ -239,8 +239,9 @@ INVISIBLE_CHARS.update(chr(cp) for cp in range(0xFE00, 0xFE10))  # VS1..VS16
 #   蒄 U+8484              shaders/data_overlay.gdshader:124
 #   嶌 U+5D8C              shaders/data_overlay.gdshader:165
 #   紙 U+7D19              shaders/papercut_relief_map.gdshader:187（"预计算紙张肌理"）
+#   ↺ U+21BA              addons/keynes_material_studio/material_studio_panel.gd:389（仅编辑器插件，导出包不运行）
 #   如果哪天这些字符要进玩家能看到的文案，先把覆盖它们的字体加进来，再把这条删掉。
-KNOWN_UNCOVERED_CHARS = "▴▾▸⌈⌉►✅✗❌↟☼⏳⏸⏹⏺📸∘▬♟δφ∧∫κ蒄嶌紙"
+KNOWN_UNCOVERED_CHARS = "▴▾▸⌈⌉►✅✗❌↟☼⏳⏸⏹⏺📸∘▬♟δφ∧∫κ蒄嶌紙↺"
 
 # 迷你工程里让 Godot 复核子集产物的探针脚本（临时写在缓存目录，不进仓库）。
 GODOT_PROBE_SCRIPT = r"""extends SceneTree

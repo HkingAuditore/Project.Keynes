@@ -4662,3 +4662,9 @@ STORM/MONSOON 补过 `meaningful_precip`、补 `wx->temp_anomaly` 与独立的 `
 - `loading_catalog_v1` 已按当前源文件重新预烘，清单 1012 项全部通过 SHA-256 自检，地图生成不再回退源目录编译器。
 - `mapgen_diagnostics_test.gd` 通过，`check_module_map.py` 和 `check_script_native_access.py --report` 均为 0 违规。
 - `cooperative_world_generation_test.gd` 的历史发布断言通过，剩余失败是既有 456ms 单帧预算断言。
+
+## 2026-12-01 家族开拓预览即时显示完整能力
+
+- 派遣家族时，预览改为读取家族完整行为偏好清单。地块建筑、商品和人口科技快照只用于标注「已解锁」「未解锁」或「状态待确认」，不会再把未解锁能力从决策界面过滤掉。
+- 暂停或快照尚未发布时，家族能力仍由家族档案直接显示；分支效果读取失败时回退到已编译的家族效果清单，避免预览出现空白。
+- 验证：Windows Godot 4.6.2 无头 `colonization_workbench_ui_test.gd` 通过，0 failures；`git diff --check` 通过。

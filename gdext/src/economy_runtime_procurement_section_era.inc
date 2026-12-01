@@ -92,8 +92,17 @@ bool NativeEconomyRuntime::advance_era_procurement(EraProcurementContinuation &c
         }
         if (_simulation_host->domain_is_worker_authoritative(RuntimeDomainId::ECONOMY)) {
             if (!_simulation_host->finish_worker_country_asset(
-                    c.pending_request_id, terminal, error))
+                    c.pending_request_id, terminal, error)) {
+                if (error == "country_economy_asset_cash_insufficient") {
+                    c.last_error = error;
+                    c.pending_request_id = 0;
+                    c.active = false;
+                    c.phase = 6;
+                    error.clear();
+                    return true;
+                }
                 return false;
+            }
         } else if (!_simulation_host->flush_country_economy_asset_commits(
                        error, c.pending_request_id) ||
                    !_simulation_host->publish_country_worker_snapshot(

@@ -280,14 +280,17 @@ int64_t NativeEconomyRuntime::planned_owner_demand(
     // ACTIVE self-employment keeps every physical owner position. Utilization
     // scales work and output per building, not the number of proprietors.
     if (group.operating_state == 0) return full;
-    // A suspended producer is not an employment target. Keeping its owner
-    // demand alive used to pin proprietors to a zero-output lot while its hard
-    // inputs were unavailable. That made upstream food vacancies impossible
-    // to staff and created a starvation loop. Recovery is decided by the
-    // economic plan above; when it becomes viable, pending_operating_state is
-    // flipped to ACTIVE and the next employment pass hires by the normal
-    // income comparison.
     if (group.operating_state == 1) {
+        // Suspended survival-food lots remain takeover targets. A transferred
+        // owner is the recovery trigger, while non-food suspended lots stay
+        // out of employment until their recovery plan makes them executable.
+        for (int32_t i = 0; i < type.output_count; ++i) {
+            const int32_t good = _building_outputs[type.output_begin + i].good_id;
+            if (good >= 0 && good < static_cast<int32_t>(
+                    _survival_food_good_mask.size()) &&
+                _survival_food_good_mask[good] != 0)
+                return full;
+        }
         return 0;
     }
     return 0;

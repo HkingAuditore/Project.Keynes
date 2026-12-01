@@ -323,7 +323,9 @@ func _add_save_slot(slot: Dictionary, save_service) -> void:
 	var label := "自动存档" if slot_id == "autosave" else "手动存档 %s" % slot_id.trim_prefix("manual_")
 	slot_badge.text = label
 	if bool(slot.get("exists", false)):
-		var cname := String(slot.get("country_name", "未知国家"))
+		var cname := String(slot.get("country_name", "")).strip_edges()
+		if cname.is_empty():
+			cname = "未知国家"
 		var day_num := int(slot.get("day", 0))
 		var w_str := str(slot.get("width", 0))
 		var h_str := str(slot.get("height", 0))

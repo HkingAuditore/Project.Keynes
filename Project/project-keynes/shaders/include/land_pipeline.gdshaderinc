@@ -596,7 +596,7 @@ SurfaceParams apply_land_color_overlays(
 
 	// LAND 3.1.a：海岸 / 湖岸 / 河口柔和过渡（shore_common 共享）
 	// 60 FPS 优化：mobile 全档位跳过 shore neighborhood 邻域 sample
-#if defined(PK_MOBILE_ANY)
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
 	// 无 halo
 #else
 	ShoreSamples shore_samp = sample_shore_neighborhood(uv, shore_frac);

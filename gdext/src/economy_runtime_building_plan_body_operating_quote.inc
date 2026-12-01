@@ -478,10 +478,11 @@
             const bool realized_severe_loss = settled_production &&
                 !positive_self_employment &&
                 realized_after_tax_margin <= _building_severe_loss_threshold_q16.get();
-            if (realized_severe_loss || owner_shortfall) {
-                // Count consecutive severe losses or owner-shortfall reviews.
-                // A single observation remains visible to employment and audit
-                // while the configured hysteresis threshold decides suspension.
+            if (realized_severe_loss) {
+                // Count consecutive realized operating losses only. An ACTIVE
+                // owner vacancy is an employment-stage condition. Treating it
+                // as a producer loss suspends the whole aggregate before the
+                // employment pass can refill the missing owner.
                 const int32_t threshold = std::max(1, _building_severe_loss_cycles.get());
                 group.severe_loss_cycles = static_cast<uint16_t>(std::min<int32_t>(
                     threshold, static_cast<int32_t>(group.severe_loss_cycles) + 1));

@@ -46,6 +46,20 @@ var _economy_history := EconomyHistoryBuffer.new()
 var _fiscal_history := EconomyFiscalHistory.new()
 var _gdp_ledger: EconomyGdpLedger = null
 var _strata_table: SocialStrataTable
+var _pending_seen := false
+
+
+static func is_economy_pending(snapshot: Variant) -> bool:
+	if not (snapshot is Dictionary):
+		return false
+	var dict := snapshot as Dictionary
+	return bool(dict.get("busy", false)) or bool(dict.get("read_view_pending", false)) \
+		or String(dict.get("reason", "")) in ["read_view_pending", "economy_read_view_pending"]
+
+
+func _record_economy_pending(snapshot: Variant) -> void:
+	if is_economy_pending(snapshot):
+		_pending_seen = true
 
 ## `map` 是会话的 `MapData`。必须显式传入：`MapGenerator` 没有公开的 map getter，
 ## 而军事/外交章要读领土镜像（`country_slot_arr`）、邻接与视野数组。
@@ -357,6 +371,7 @@ func build(section_id: String = "technology") -> Dictionary:
 		normalized_section = "technology"
 	if _section_cache.has(normalized_section):
 		return _section_cache[normalized_section]
+	_pending_seen = false
 	var context := _country_context()
 	if not bool(context.get("ok", false)):
 		var unavailable := _unavailable_model(String(context.get("reason", "国家数据暂不可用")))
@@ -411,7 +426,10 @@ func build(section_id: String = "technology") -> Dictionary:
 		model["strata_table"] = strata_table()
 	model.merge(section_snapshot, true)
 	if normalized_section in ["technology", "economy"]:
-		model["procurement"] = procurement_model(economy_facade, country_handle)
+		var procurement := procurement_model(economy_facade, country_handle)
+		if bool(procurement.get("data_pending", false)):
+			_pending_seen = true
+		model["procurement"] = procurement
 	if normalized_section == "technology":
 		var research: Dictionary = model.get("research", {})
 		research["country_cash"] = cash
@@ -426,6 +444,11 @@ func build(section_id: String = "technology") -> Dictionary:
 		build_military_model(country_handle, model)
 	if normalized_section == "diplomacy":
 		build_diplomacy_model(country_handle, model, facade)
+	if _pending_seen:
+		model["data_pending"] = true
+		_section_cache.erase(normalized_section)
+		_section_cache_revisions.erase(normalized_section)
+		return model
 	_section_cache[normalized_section] = model
 	_section_cache_revisions[normalized_section] = model.get(
 		"revision_components", {}).duplicate(false)
@@ -511,6 +534,7 @@ func _tax_availability(economy_facade, cell: int) -> Dictionary:
 
 	if economy_facade.has_method("market_cell_snapshot"):
 		var market: Dictionary = economy_facade.market_cell_snapshot(cell)
+		_record_economy_pending(market)
 		var good_ids: PackedStringArray = market.get("good_ids", PackedStringArray())
 		var good_available: PackedByteArray = market.get(
 			"good_technology_available", PackedByteArray())
@@ -523,6 +547,7 @@ func _tax_availability(economy_facade, cell: int) -> Dictionary:
 
 	if economy_facade.has_method("building_cell_snapshot"):
 		var buildings: Dictionary = economy_facade.building_cell_snapshot(cell)
+		_record_economy_pending(buildings)
 		var building_ids: PackedStringArray = buildings.get(
 			"building_type_ids", PackedStringArray())
 		var building_available: PackedByteArray = buildings.get(
@@ -539,6 +564,7 @@ func _tax_availability(economy_facade, cell: int) -> Dictionary:
 	var population_valid := false
 	if economy_facade.has_method("population_cell_snapshot"):
 		var population: Dictionary = economy_facade.population_cell_snapshot(cell)
+		_record_economy_pending(population)
 		var population_profession_ids: PackedInt32Array = population.get(
 			"profession_ids", PackedInt32Array())
 		var populations: PackedInt64Array = population.get("populations", PackedInt64Array())

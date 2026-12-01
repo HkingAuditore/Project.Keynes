@@ -509,29 +509,39 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
                 result.monetary_quote_capped = false;
                 result.monetary_quota_absorption_q16 = sellable > 0 ? Q16_ONE : 0;
             } else {
-                const int32_t signal = output_signal;
-                const int64_t target = merchant_inventory_target(market,
-                    output.good_id, signal, signal >= 0 ?
-                    _market_signals.realized_withdrawal_ema[signal] : 0, 0,
-                    quantity, sat);
-                const int32_t buy_factor = effective_merchant_buy_factor_q16(
-                    market, output.good_id, target,
-                    market_store().stock[output_lane], sat);
-                merchant_unit_price = mul_div_sat(
-                    market_store().price[output_lane], buy_factor, Q16_ONE, sat);
-                const int64_t prior_sellable =
-                    hoisted_prior_sellable[output_slot];
-                const int64_t prior_merchant_sold =
-                    hoisted_prior_merchant_sold[output_slot];
-                if (prior_sellable > 0) {
-                    const int64_t merchant_share_q16 = std::clamp<int64_t>(
-                        mul_div_sat(prior_merchant_sold, Q16_ONE,
-                            prior_sellable, sat), 0, Q16_ONE);
-                    merchant_quantity = mul_div_sat(sellable,
-                        merchant_share_q16, Q16_ONE, sat);
+                // Collector takeover uses the physical output value to rank
+                // a prospective owner. Existing merchant purchases and prior
+                // sell-through describe current retail absorption, not the
+                // owner's ability to restart a suspended resource lot.
+                if (type.kind == 0) {
+                    merchant_quantity = sellable;
+                    merchant_unit_price = market_store().price[output_lane];
+                    support_quantity = 0;
+                } else {
+                    const int32_t signal = output_signal;
+                    const int64_t target = merchant_inventory_target(market,
+                        output.good_id, signal, signal >= 0 ?
+                        _market_signals.realized_withdrawal_ema[signal] : 0, 0,
+                        quantity, sat);
+                    const int32_t buy_factor = effective_merchant_buy_factor_q16(
+                        market, output.good_id, target,
+                        market_store().stock[output_lane], sat);
+                    merchant_unit_price = mul_div_sat(
+                        market_store().price[output_lane], buy_factor, Q16_ONE, sat);
+                    const int64_t prior_sellable =
+                        hoisted_prior_sellable[output_slot];
+                    const int64_t prior_merchant_sold =
+                        hoisted_prior_merchant_sold[output_slot];
+                    if (prior_sellable > 0) {
+                        const int64_t merchant_share_q16 = std::clamp<int64_t>(
+                            mul_div_sat(prior_merchant_sold, Q16_ONE,
+                                prior_sellable, sat), 0, Q16_ONE);
+                        merchant_quantity = mul_div_sat(sellable,
+                            merchant_share_q16, Q16_ONE, sat);
+                    }
+                    support_quantity = std::max<int64_t>(0,
+                        sellable - merchant_quantity);
                 }
-                support_quantity = std::max<int64_t>(0,
-                    sellable - merchant_quantity);
             }
             merchant_cash_receipt = saturating_add(merchant_cash_receipt,
                 mul_div_sat(merchant_quantity, merchant_unit_price,

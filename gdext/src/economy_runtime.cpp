@@ -253,7 +253,8 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error)
                         // an economy fault: failing the command here would pause
                         // the clock for a whole-country treasury because one cell
                         // lost its merchant (physical-maintenance design S5-4).
-                        if (error == "country_treasury_peer_merchant_missing") {
+                        if (error == "country_treasury_peer_merchant_missing" ||
+                            error == "country_economy_asset_cash_insufficient") {
                             error.clear();
                             receipt.i64_0 = 0;
                             receipt.i64_1 = 0;

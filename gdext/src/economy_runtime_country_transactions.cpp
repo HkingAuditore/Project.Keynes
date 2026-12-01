@@ -219,8 +219,19 @@ bool NativeEconomyRuntime::coordinate_country_cohort_cash(
         request.peer_generation = _committed_generation;
         request.requested_cash = amount;
         request.requested_quantity = amount;
-        if (!_simulation_host->prepare_worker_cohort_cash(request, error) ||
-            !service_country_economy_asset_peer(RUNTIME_ECONOMY_ASSET_QUEUE_CAPACITY, error))
+        if (!_simulation_host->prepare_worker_cohort_cash(request, error)) {
+            if (request.operation == RuntimeEconomyAssetOperation::CASH_TO_COHORT &&
+                error == "country_economy_asset_cash_insufficient") {
+                // Treasury cash can be empty mid-epoch (e.g. after FISCAL_RESERVE
+                // moved spendable cash to escrow). Zero-fill without faulting
+                // LEDGER_APPLY; nothing was debited or credited.
+                error.clear();
+                committed = 0;
+                return true;
+            }
+            return false;
+        }
+        if (!service_country_economy_asset_peer(RUNTIME_ECONOMY_ASSET_QUEUE_CAPACITY, error))
             return false;
         RuntimeEconomyAssetResult terminal;
         if (!_simulation_host->finish_worker_country_asset(request.request_id, terminal, error))

@@ -664,10 +664,11 @@ vec3 render_water_pipeline_web_min(
 	// 次生水体（湖泊/内海交界）向主 biome 混合，保留边缘过渡。
 	scatter_col = mix(scatter_col, scatter_col * 0.92 + vec3(0.02, 0.03, 0.02), clamp(edge_mix, 0.0, 0.5));
 	vec4 soft_w = (water_depth_valid > 0.5) ? water_depth_px : vec4(0.0);
-	float w_coast = (biome == B_COAST) ? 1.0 : 0.0;
 	float w_lake = max((biome == B_LAKE) ? 1.0 : 0.0, soft_w.g);
 	float w_reef = max((biome == B_REEF) ? 1.0 : 0.0, soft_w.b);
 	float w_kelp = max((biome == B_KELP) ? 1.0 : 0.0, soft_w.a);
+	// B_OCEAN 与 B_COAST 统一由连续深度驱动浅海提色，消除格界硬切。
+	float w_coast = (1.0 - smoothstep(0.04, 0.32, depth_01)) * (1.0 - clamp(w_lake + w_reef + w_kelp, 0.0, 1.0));
 	vec3 biome_tint =
 		vec3(0.215, 0.455, 0.495) * w_coast +
 		vec3(0.145, 0.320, 0.390) * w_lake +

@@ -96,7 +96,8 @@ func _load_country_section_deferred(host, section_id: String, generation: int) -
 			or host._country_panel.current_section() != section_id:
 		return
 	var started_usec = Time.get_ticks_usec()
-	host._country_panel.refresh_summary(host._country_view_model.build(section_id))
+	var model: Dictionary = host._country_view_model.build(section_id)
+	host._country_panel.refresh_summary(model)
 	host._record_country_ui_perf("panel_open", false,
 		(Time.get_ticks_usec() - started_usec) / 1000.0,
 		host._country_section_mask(section_id))
@@ -106,6 +107,10 @@ func _load_country_section_deferred(host, section_id: String, generation: int) -
 		if open_mask == host.COUNTRY_DIRTY_TECHNOLOGY \
 		else host.COUNTRY_UI_REFRESH_INTERVAL_MSEC
 	host._country_next_refresh_ms = Time.get_ticks_msec() + open_interval
+	if bool(model.get("data_pending", false)) and host.is_inside_tree():
+		host.get_tree().create_timer(0.15).timeout.connect(
+			host._load_country_section_deferred.bind(section_id, generation),
+			CONNECT_ONE_SHOT)
 
 
 
@@ -302,9 +307,17 @@ func _on_construction_page_requested(host, sector: String, search: String,
 	if host._selected_cell == null or host._inspector_view_model == null or host._right_panel == null:
 		return
 	host._last_construction_refresh_ms = Time.get_ticks_msec()
-	host._right_panel.set_construction_model(
-		host._inspector_view_model.build_construction_model(
-			int(host._selected_cell.index), sector, search, sort_id, offset))
+	var model: Dictionary = host._inspector_view_model.build_construction_model(
+		int(host._selected_cell.index), sector, search, sort_id, offset)
+	if bool(model.get("data_pending", false)):
+		# 原生读视图尚未就绪时不要覆盖已显示的目录，更不要把执行器边界
+		# 变成玩家文案。报价只在后台视图可用后提交给窗口。
+		if host._right_panel.building_workspace_open():
+			host.get_tree().create_timer(0.1).timeout.connect(
+				host._on_construction_page_requested.bind(sector, search, sort_id, offset),
+				CONNECT_ONE_SHOT)
+		return
+	host._right_panel.set_construction_model(model)
 
 
 ## 次日结算会改变国库、市场与仓库；只在窗口打开时按墙钟节流重发同一页。

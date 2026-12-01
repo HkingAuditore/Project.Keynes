@@ -128,10 +128,13 @@ bool NativeEconomyRuntime::advance_country_research_procurement(
                             RuntimeDomainId::ECONOMY)) {
                         if (!_simulation_host->finish_worker_country_asset(
                                 continuation.pending_request_id, terminal,
-                                error))
+                                error)) {
+                            if (error == "country_economy_asset_cash_insufficient")
+                                return reject_prepare(error.c_str());
                             return fail_fault(error.empty()
                                 ? "country_research_host_finish_failed"
                                 : error.c_str());
+                        }
                     } else if (!_simulation_host->flush_country_economy_asset_commits(
                                    error,
                                    continuation.pending_request_id) ||

@@ -447,8 +447,8 @@ func _family_behavior_rows(snapshot: Dictionary, cell_idx: int = -1) -> Array:
 	return _Overview_delegate._family_behavior_rows(self, snapshot, cell_idx)
 
 static func family_behavior_rows_for_cell(snapshot: Dictionary, facade,
-		cell_idx: int) -> Array:
-	return _Overview.family_behavior_rows_for_cell(snapshot, facade, cell_idx)
+		cell_idx: int, include_locked: bool = false) -> Array:
+	return _Overview.family_behavior_rows_for_cell(snapshot, facade, cell_idx, include_locked)
 
 static func _family_behavior_icon(axis: int, stable_id: String, name_text: String = "") -> StringName:
 	return _Overview._family_behavior_icon(axis, stable_id, name_text)

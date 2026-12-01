@@ -40,6 +40,70 @@
 
 namespace pk {
 
+namespace {
+
+bool economy_asset_operation_debits_country(
+        RuntimeEconomyAssetOperation operation) noexcept {
+    using Op = RuntimeEconomyAssetOperation;
+    return operation == Op::RESEARCH_PURCHASE ||
+        operation == Op::FISCAL_RESERVE ||
+        operation == Op::CASH_TO_COHORT ||
+        operation == Op::GOOD_TO_MARKET ||
+        operation == Op::GOOD_FROM_MARKET ||
+        operation == Op::TREASURY_SPEND;
+}
+
+int32_t find_country_slot_for_asset(
+        const RuntimeCountryPodSnapshot &state,
+        int32_t hint_slot, uint64_t handle) noexcept {
+    if (hint_slot >= 0 &&
+        hint_slot < static_cast<int32_t>(state.country_count)) {
+        return hint_slot;
+    }
+    if (handle == 0) return -1;
+    const uint32_t raw_slot = static_cast<uint32_t>(handle & 0xffffffffULL);
+    const uint32_t generation = static_cast<uint32_t>(handle >> 32u);
+    if (raw_slot >= state.country_count ||
+        raw_slot >= state.country_active.size() ||
+        raw_slot >= state.country_generation.size() ||
+        state.country_active[raw_slot] == 0 ||
+        state.country_generation[raw_slot] != generation) {
+        return -1;
+    }
+    return static_cast<int32_t>(raw_slot);
+}
+
+int64_t reserved_uncommitted_country_cash_locked(
+        const std::unordered_map<uint64_t, RuntimeEconomyAssetRequest> &requests,
+        const std::unordered_map<uint64_t, RuntimeEconomyAssetResult> &terminals,
+        const std::unordered_set<uint64_t> &committed,
+        int32_t country_slot, uint64_t exclude_request_id) noexcept {
+    if (country_slot < 0) return 0;
+    int64_t total = 0;
+    for (const auto &entry : requests) {
+        if (entry.first == exclude_request_id) continue;
+        const RuntimeEconomyAssetRequest &req = entry.second;
+        if (req.country_slot != country_slot) continue;
+        if (!economy_asset_operation_debits_country(req.operation)) continue;
+        if (req.state != RuntimeEconomyAssetState::COUNTRY_PREPARED) continue;
+        if (committed.find(entry.first) != committed.end()) continue;
+        const auto term = terminals.find(entry.first);
+        if (term != terminals.end() &&
+            (term->second.code == RuntimeEconomyAssetResultCode::REJECTED ||
+             term->second.code == RuntimeEconomyAssetResultCode::FAULTED)) {
+            continue;
+        }
+        const int64_t reserved = std::max<int64_t>(0, req.reserved_cash);
+        if (total > std::numeric_limits<int64_t>::max() - reserved) {
+            return std::numeric_limits<int64_t>::max();
+        }
+        total += reserved;
+    }
+    return total;
+}
+
+} // namespace
+
 uint32_t NativeSimulationHost::prepare_economy_origin_country_assets(
         std::string &error) {
     error.clear();
@@ -110,14 +174,54 @@ uint32_t NativeSimulationHost::prepare_economy_origin_country_assets(
         }
         if (!already_prepared) {
             std::string snap_error;
-            const RuntimeCountryPodSnapshot *borrowed =
+            // Economy-origin requests can arrive while Country is building
+            // its dated plan.  The committed snapshot still represents the
+            // previous boundary, while the plan already contains same-day
+            // cash credits and debits. Prepare against the live plan, while
+            // also respecting authority_state and in-flight uncommitted
+            // reservations so commit cannot later fail with cash insufficiency.
+            const bool plan_active =
+                _country_pod_plan_active.load(std::memory_order_acquire);
+            const RuntimeCountryPodSnapshot *authority_state =
                 _country_pod_authority.borrow_state();
+            const RuntimeCountryPodSnapshot *borrowed =
+                plan_active ? &_country_pod_plan.next_state : authority_state;
             if (borrowed == nullptr) {
                 snap_error = "country_pod_not_bootstrapped";
             }
-            if (borrowed == nullptr ||
-                !country_core_apply_economy_asset_prepare(
-                    *borrowed, _country_pod_catalog, request, snap_error)) {
+            bool prepared_ok = borrowed != nullptr &&
+                country_core_apply_economy_asset_prepare(
+                    *borrowed, _country_pod_catalog, request, snap_error);
+            if (prepared_ok &&
+                economy_asset_operation_debits_country(request.operation) &&
+                request.reserved_cash > 0) {
+                const int32_t slot = request.country_slot;
+                int64_t effective_cash =
+                    borrowed->country_cash[static_cast<size_t>(slot)];
+                if (plan_active && authority_state != nullptr &&
+                    slot >= 0 &&
+                    slot < static_cast<int32_t>(authority_state->country_count)) {
+                    effective_cash = std::min(
+                        effective_cash,
+                        authority_state->country_cash[static_cast<size_t>(slot)]);
+                }
+                int64_t in_flight = 0;
+                {
+                    std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                    in_flight = reserved_uncommitted_country_cash_locked(
+                        _country_economy_asset_requests,
+                        _country_economy_asset_terminal_results,
+                        _country_economy_asset_committed,
+                        slot, request.request_id);
+                }
+                const int64_t available =
+                    std::max<int64_t>(0, effective_cash - in_flight);
+                if (available < request.reserved_cash) {
+                    prepared_ok = false;
+                    snap_error = "country_economy_asset_cash_insufficient";
+                }
+            }
+            if (!prepared_ok) {
                 // Soft-reject this wire id so research/fiscal continuations
                 // observe a terminal instead of a CREATED orphan.
                 RuntimeEconomyAssetResult rejected;
@@ -223,28 +327,86 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
                 entry.first, request->second, entry.second});
         }
     }
-    if (shadow) {
-        // Preserve the synchronous decision order within each dated boundary.
-        // An unordered credit/debit replay can reject a valid spend that was
-        // funded by an earlier credit in the same boundary.
-        std::sort(pending.begin(), pending.end(),
-            [](const PendingCommit &a, const PendingCommit &b) {
-                if (a.request.day != b.request.day)
-                    return a.request.day < b.request.day;
-                if (a.request.operation_sequence != b.request.operation_sequence)
-                    return a.request.operation_sequence < b.request.operation_sequence;
-                return a.request_id < b.request_id;
-            });
-    }
+    // The terminal-result store is keyed by request id and does not preserve
+    // admission order.  Applying it in map order lets a same-boundary spend
+    // run before an earlier credit, so the replay sees temporary cash
+    // insufficiency and escalates a recoverable rejection into a worker fault.
+    // Both ACTIVE and SHADOW must replay the sealed operation order.
+    std::sort(pending.begin(), pending.end(),
+        [](const PendingCommit &a, const PendingCommit &b) {
+            if (a.request.day != b.request.day)
+                return a.request.day < b.request.day;
+            if (a.request.operation_sequence != b.request.operation_sequence)
+                return a.request.operation_sequence < b.request.operation_sequence;
+            if (a.request.continuation_index != b.request.continuation_index)
+                return a.request.continuation_index < b.request.continuation_index;
+            return a.request_id < b.request_id;
+        });
     const bool plan_active = _country_pod_plan_active.load(std::memory_order_acquire);
     uint32_t applied = 0u;
     for (const PendingCommit &item : pending) {
+        const bool research_cash_drift =
+            item.request.operation == RuntimeEconomyAssetOperation::RESEARCH_PURCHASE &&
+            item.result.code == RuntimeEconomyAssetResultCode::COMPLETED;
         if (plan_active) {
+            // Check authority_state cash BEFORE mutating next_state so a
+            // research drift or cash insufficiency cannot leave next_state
+            // debited while authority_state rejects the same commit.
+            const RuntimeCountryPodSnapshot *authority_state =
+                _country_pod_authority.borrow_state();
+            if (economy_asset_operation_debits_country(item.request.operation) &&
+                (item.result.code == RuntimeEconomyAssetResultCode::COMPLETED ||
+                 item.result.code == RuntimeEconomyAssetResultCode::PEER_APPLIED) &&
+                authority_state != nullptr &&
+                item.request.country_slot >= 0 &&
+                item.request.country_slot <
+                    static_cast<int32_t>(authority_state->country_count)) {
+                const int64_t commit_cash = item.result.committed_cash != 0
+                    ? item.result.committed_cash : item.request.reserved_cash;
+                if (commit_cash > 0 &&
+                    authority_state->country_cash[static_cast<size_t>(
+                        item.request.country_slot)] < commit_cash) {
+                    error = "country_economy_asset_cash_insufficient";
+                    if (!research_cash_drift) return false;
+                    RuntimeEconomyAssetResult rejected = item.result;
+                    rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
+                    rejected.state = RuntimeEconomyAssetState::REJECTED;
+                    rejected.accepted = 0;
+                    std::snprintf(rejected.reason.data(), rejected.reason.size(),
+                                  "%s", error.c_str());
+                    error.clear();
+                    if (!country_core_apply_economy_asset_commit(
+                            _country_pod_plan.next_state, _country_pod_catalog,
+                            item.request, rejected, error))
+                        return false;
+                    std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                    _country_economy_asset_terminal_results[item.request_id] = rejected;
+                    _country_economy_asset_committed.insert(item.request_id);
+                    continue;
+                }
+            }
             // Plan next_state must see the debit so commit_day stays consistent.
             if (!country_core_apply_economy_asset_commit(
                     _country_pod_plan.next_state, _country_pod_catalog,
                     item.request, item.result, error)) {
-                return false;
+                if (!research_cash_drift ||
+                    error != "country_economy_asset_cash_insufficient")
+                    return false;
+                RuntimeEconomyAssetResult rejected = item.result;
+                rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
+                rejected.state = RuntimeEconomyAssetState::REJECTED;
+                rejected.accepted = 0;
+                std::snprintf(rejected.reason.data(), rejected.reason.size(),
+                              "%s", error.c_str());
+                error.clear();
+                if (!country_core_apply_economy_asset_commit(
+                        _country_pod_plan.next_state, _country_pod_catalog,
+                        item.request, rejected, error))
+                    return false;
+                std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                _country_economy_asset_terminal_results[item.request_id] = rejected;
+                _country_economy_asset_committed.insert(item.request_id);
+                continue;
             }
             // Also persist onto authority without bumping generation. Otherwise
             // publish_country_worker_snapshot still serves the pre-debit base,
@@ -257,7 +419,23 @@ bool NativeSimulationHost::flush_country_economy_asset_commits(
             _country_pod_plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
         } else if (!_country_pod_authority.apply_economy_asset_result(
                        item.request, item.result, error)) {
-            return false;
+            if (!research_cash_drift ||
+                error != "country_economy_asset_cash_insufficient")
+                return false;
+            RuntimeEconomyAssetResult rejected = item.result;
+            rejected.code = RuntimeEconomyAssetResultCode::REJECTED;
+            rejected.state = RuntimeEconomyAssetState::REJECTED;
+            rejected.accepted = 0;
+            std::snprintf(rejected.reason.data(), rejected.reason.size(),
+                          "%s", error.c_str());
+            error.clear();
+            if (!_country_pod_authority.apply_economy_asset_result(
+                    item.request, rejected, error))
+                return false;
+            std::lock_guard<std::mutex> lock(_country_transport_mutex);
+            _country_economy_asset_terminal_results[item.request_id] = rejected;
+            _country_economy_asset_committed.insert(item.request_id);
+            continue;
         }
         std::lock_guard<std::mutex> lock(_country_transport_mutex);
         _country_economy_asset_committed.insert(item.request_id);
@@ -376,6 +554,41 @@ bool NativeSimulationHost::prepare_worker_cohort_cash(
         error = "country_pod_not_bootstrapped";
         return false;
     }
+    if (economy_asset_operation_debits_country(request.operation) &&
+        request.requested_cash > 0) {
+        const int32_t slot = find_country_slot_for_asset(
+            *borrowed, request.country_slot, request.country_handle);
+        if (slot >= 0) {
+            int64_t in_flight = 0;
+            {
+                std::lock_guard<std::mutex> lock(_country_transport_mutex);
+                in_flight = reserved_uncommitted_country_cash_locked(
+                    _country_economy_asset_requests,
+                    _country_economy_asset_terminal_results,
+                    _country_economy_asset_committed,
+                    slot, 0);
+            }
+            const int64_t available = std::max<int64_t>(
+                0, borrowed->country_cash[static_cast<size_t>(slot)] - in_flight);
+            const bool partial_fill =
+                request.operation == RuntimeEconomyAssetOperation::CASH_TO_COHORT ||
+                (request.operation == RuntimeEconomyAssetOperation::TREASURY_SPEND &&
+                 request.target_handle != 0);
+            if (partial_fill) {
+                if (available <= 0) {
+                    error = "country_economy_asset_cash_insufficient";
+                    return false;
+                }
+                if (request.requested_cash > available) {
+                    request.requested_cash = available;
+                    request.requested_quantity = available;
+                }
+            } else if (available < request.requested_cash) {
+                error = "country_economy_asset_cash_insufficient";
+                return false;
+            }
+        }
+    }
     if (!country_core_apply_economy_asset_prepare(
             *borrowed, _country_pod_catalog, request, error)) return false;
     if (request.operation == RuntimeEconomyAssetOperation::CASH_FROM_COHORT &&
@@ -403,6 +616,19 @@ bool NativeSimulationHost::finish_worker_country_asset(
         return false;
     }
     if (!flush_country_economy_asset_commits(error, request_id, true)) return false;
+    // A research purchase can be downgraded to a terminal rejection when the
+    // Country plan discovers a cash change between prepare and commit. Return
+    // that terminal reason to the Economy continuation instead of leaving the
+    // caller with the stale COMPLETED copy fetched above.
+    RuntimeEconomyAssetResult settled;
+    if (country_economy_asset_terminal_result(request_id, settled) &&
+        settled.code != RuntimeEconomyAssetResultCode::COMPLETED) {
+        result = settled;
+        error = result.reason.data();
+        if (error.empty()) error = "country_worker_economy_asset_rejected";
+        acknowledge_country_economy_asset_consumed(request_id);
+        return false;
+    }
     if (!publish_country_worker_snapshot(RUNTIME_DIRTY_COUNTRY_STATE, error))
         return false;
     acknowledge_country_economy_asset_consumed(request_id);

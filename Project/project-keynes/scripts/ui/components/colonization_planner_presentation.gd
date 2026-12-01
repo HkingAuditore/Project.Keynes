@@ -431,11 +431,34 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 	var traits: Dictionary = preview.get("traits", {})
 	# 只替换预览副本的显示列，原始偏好仍由原生家族运行时持有。
 	traits = traits.duplicate()
+	var behavior_preferences = PackedStringArray()
 	var visible_preferences = PackedStringArray()
 	for behavior: Dictionary in preview.get("behavior_rows", []):
-		visible_preferences.append(String(behavior.get("name", "")))
-	traits["behavior_selector_display_names"] = visible_preferences
-	var effects: Dictionary = preview.get("effects", traits)
+		var preference := String(behavior.get("name", ""))
+		behavior_preferences.append(preference)
+		var availability := String(behavior.get("availability_text", ""))
+		if not availability.is_empty():
+			preference += "（%s）" % availability
+		visible_preferences.append(preference)
+	traits["behavior_selector_display_names"] = behavior_preferences
+	var effects: Dictionary = preview.get("effects", {})
+	# 分支效果是即时读取的优先来源。暂停或发布帧尚未到达时，
+	# 用家族档案中已编译的效果清单保持决策信息完整。
+	var branch_effect_names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
+	if not bool(effects.get("ok", true)) or branch_effect_names.is_empty():
+		effects = effects.duplicate(true)
+		effects["effect_display_names"] = traits.get("effect_display_names", PackedStringArray())
+		effects["effect_descriptions"] = traits.get("bound_effect_descriptions",
+		traits.get("descriptions", PackedStringArray()))
+		effects["effect_current_descriptions"] = effects.get("effect_descriptions", PackedStringArray())
+	else:
+		# 分支侧效果可能只返回当前绑定项，补入家族档案已编译的其余效果名称。
+		effects = effects.duplicate(true)
+		var all_effect_names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
+		for trait_effect_name in traits.get("effect_display_names", PackedStringArray()):
+			if not all_effect_names.has(String(trait_effect_name)):
+				all_effect_names.append(String(trait_effect_name))
+		effects["effect_display_names"] = all_effect_names
 	var row = host._quote_row_refs.get(host._quote_key(quote)) as ColonizationFamilyRow
 	if row != null:
 		row.apply_preview_summary(traits, effects)
@@ -451,7 +474,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 " + "
 
 ".join(lines) if not lines.is_empty() else "特性：无"
-	var preferences: PackedStringArray = traits.get("behavior_selector_display_names", PackedStringArray())
+	var preferences: PackedStringArray = visible_preferences
 	host._preview_preferences.text = "行为偏好
 " + "、".join(preferences) if not preferences.is_empty() else ""
 	var effect_names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())

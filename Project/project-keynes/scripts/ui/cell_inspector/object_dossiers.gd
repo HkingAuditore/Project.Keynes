@@ -206,24 +206,34 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 		var facade = host._generator.get_economy_facade() if host._generator != null \
 			and host._generator.has_method("get_economy_facade") else null
 		var family_handle = int(row.get("family_handle", 0))
+		var pending := false
 		if facade != null and facade.has_method("family_snapshot"):
 			var family_snapshot: Dictionary = facade.family_snapshot(family_handle)
-			if bool(family_snapshot.get("ok", false)):
+			if host._Overview_delegate._snapshot_pending(family_snapshot):
+				pending = true
+			elif bool(family_snapshot.get("ok", false)):
 				row.merge(host._Overview_delegate._family_detail_fields(host, family_snapshot), true)
 				var family_name = String(family_snapshot.get("family_name", "")).strip_edges()
 				if not family_name.is_empty():
 					row["name"] = family_name
-			row["notable_person_rows"] = host._Overview_delegate._family_notable_person_rows(host,
-				facade, family_handle)
+			var notable_state: Dictionary = host._Overview_delegate._family_notable_person_rows_state(
+				host, facade, family_handle)
+			if bool(notable_state.get("data_pending", false)):
+				pending = true
+			row["notable_person_rows"] = notable_state.get("rows", [])
 			if facade.has_method("get_family_traits"):
 				var traits: Dictionary = facade.get_family_traits(family_handle)
-				if bool(traits.get("ok", false)):
+				if host._Overview_delegate._snapshot_pending(traits):
+					pending = true
+				elif bool(traits.get("ok", false)):
 					row["trait_rows"] = host._Overview_delegate._family_trait_rows(host, traits)
 					row["behavior_rows"] = host._family_behavior_rows(traits, idx)
 			if facade.has_method("family_branches"):
 				var branches: Dictionary = facade.family_branches(
 					family_handle, 0, 64)
-				if bool(branches.get("ok", false)):
+				if host._Overview_delegate._snapshot_pending(branches):
+					pending = true
+				elif bool(branches.get("ok", false)):
 					row["branch_rows"] = host._Overview_delegate._family_branch_rows(host, branches)
 					var modifier_rows: Array = []
 					var trigger_rows: Array = []
@@ -235,6 +245,9 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 							break
 						var effects: Dictionary = facade.get_family_branch_effects(
 							family_handle, int(branch_cell))
+						if host._Overview_delegate._snapshot_pending(effects):
+							pending = true
+							continue
 						if not bool(effects.get("ok", false)):
 							continue
 						modifier_rows.append_array(
@@ -253,6 +266,8 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 					row["modifier_rows"] = modifier_rows
 					row["trigger_rows"] = trigger_rows
 					row["effect_rows"] = effect_rows
+		if pending:
+			return {"data_pending": true}
 	var item_id = host.TaxProjection._object_tax_item_id(host, kind, row)
 	var country = host._Overview_delegate._country_summary(host, idx)
 	var off = HexUtils.cube_to_offset(cell.q, cell.r)
@@ -272,13 +287,16 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 	if kind == "good":
 		# 逐单商路页：只在物资详情打开时按需构建；ViewModel 按 generation 缓存，
 		# 日 tick 与 200ms live patch 只会命中模型缓存。
-		payload["trade_orders"] = host.trade_orders_model(
+		var trade_orders: Dictionary = host.trade_orders_model(
 			idx,
 			String(row.get("good_id", "")),
 			int(request.get("orders_offset", 0)),
 			host.TRADE_ORDER_PAGE_SIZE,
 			int(category.get("economy_generation", -1)),
 			int(category.get("sample_day", host._Geography_delegate._current_sample_day(host))))
+		payload["trade_orders"] = trade_orders
+		if bool(trade_orders.get("pending", false)):
+			payload["trade_orders_pending"] = true
 	return payload
 
 

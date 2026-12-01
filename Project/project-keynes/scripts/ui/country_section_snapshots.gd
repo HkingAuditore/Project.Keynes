@@ -77,6 +77,7 @@ static func build_economy_snapshot(owner: CountryViewModel, country_handle: int,
 		if economy_facade != null and economy_facade.has_method(
 			"country_trade_snapshot") else {"ok": false,
 			"reason": "country trade API unavailable"})
+	owner._record_economy_pending(trade_summary)
 	var country_snapshot: Dictionary = ui_snapshot.get("country_snapshot", {}) if compact_ok \
 		else (facade.snapshot(country_handle) \
 		if facade != null and facade.has_method("snapshot") else {})
@@ -156,6 +157,7 @@ static func _present_profession_ids(owner: CountryViewModel, country_handle: int
 	if economy == null or not economy.has_method("country_economy_overview"):
 		return null
 	var page: Dictionary = economy.country_economy_overview(country_handle, "professions")
+	owner._record_economy_pending(page)
 	if not bool(page.get("ok", false)):
 		return null
 	var present := {}

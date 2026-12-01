@@ -44,9 +44,12 @@ class DispatchStub extends RefCounted:
 	func get_family_dispatch_preview(handle: int, source: int) -> Dictionary:
 		preview_calls += 1
 		var i := handle - 11
-		var behavior_rows: Array = [{"name": "采集营地"}, {"name": "早期商栈"}]
-		if modern_unlocked:
-			behavior_rows.append({"name": "自动化农场"})
+		var behavior_rows: Array = [
+			{"name": "采集营地", "availability_text": "已解锁"},
+			{"name": "早期商栈", "availability_text": "未解锁"},
+			{"name": "自动化农场", "availability_text": "已解锁" if modern_unlocked else "未解锁"},
+			{"name": "浆果", "availability_text": "已解锁"},
+		]
 		return {"ok": true, "behavior_rows": behavior_rows,
 			"branch": {"populations": 6 + i if source == 3 else 20 + i,
 			"cash_claims": 1000000 * (i + 1), "owned_buildings": 1 + i % 4, "prestige_levels": i % 6},
@@ -189,10 +192,11 @@ func _run() -> void:
 		and not visible_rows_copy.contains("产业 ")
 		and compact_row.get_node("Margin/Line/Population").text == "6"
 		and compact_row.get_node("Margin/Line/PopulationIcon") is IconBadge)
-	_expect("dispatch preference text and badges hide locked buildings",
+	_expect("dispatch preference text and badges show the complete family catalog",
 		panel._preview_preferences.text.contains("采集营地")
-		and not panel._preview_preferences.text.contains("自动化农场")
-		and panel._pref_badges._labels.size() == 2
+		and panel._preview_preferences.text.contains("自动化农场")
+		and panel._preview_preferences.text.contains("未解锁")
+		and panel._pref_badges._labels.size() == 4
 		and panel._pref_badges._labels[0].text == "采集营地")
 	panel._population.value = 2
 	_expect("invalid map targets preserve the chosen origin and family",
@@ -272,7 +276,7 @@ func _run() -> void:
 	panel.refresh_visible()
 	_expect("technology unlock refreshes both preference presentations",
 		panel._preview_preferences.text.contains("自动化农场")
-		and panel._pref_badges._labels.size() == 3
+		and panel._pref_badges._labels.size() == 4
 		and panel._pref_badges._labels[2].text == "自动化农场")
 	stub.expired = true
 	panel._refresh_selected_kit()
@@ -491,20 +495,23 @@ func _run_controller_guard() -> void:
 	_expect("dispatch readers reject foreign sources before accessing family state",
 		not controller.get_family_dispatch_candidates(8).get("ok", false) and economy.reads == 0)
 	var preview := controller.get_family_dispatch_preview(11, 3)
-	_expect("local dispatch preview filters buildings and goods using source technology",
-		preview.get("ok", false) and preview.behavior_rows.size() == 2
+	_expect("local dispatch preview keeps every family ability and reports source technology",
+		preview.get("ok", false) and preview.behavior_rows.size() == 4
 		and preview.behavior_rows[0].name == "采集营地"
-		and preview.behavior_rows[1].name == "浆果"
+		and preview.behavior_rows[1].name == "自动化农场"
+		and not bool(preview.behavior_rows[1].available)
+		and preview.behavior_rows[2].name == "浆果"
 		and preview.traits.behavior_selector_display_names.size() == 4)
 	economy.modern_unlocked = true
 	preview = controller.get_family_dispatch_preview(11, 3)
-	_expect("completed building technology becomes visible without unlocking goods",
-		preview.behavior_rows.size() == 3 and preview.behavior_rows[1].name == "自动化农场"
-		and preview.behavior_rows[2].name == "浆果")
+	_expect("completed building technology updates the complete ability catalog",
+		preview.behavior_rows.size() == 4 and bool(preview.behavior_rows[1].available)
+		and not bool(preview.behavior_rows[3].available))
 	economy.snapshot_unavailable = true
 	preview = controller.get_family_dispatch_preview(11, 3)
-	_expect("pending technology snapshots do not expose the unfiltered catalog",
-		preview.get("ok", false) and preview.behavior_rows.is_empty())
+	_expect("paused or pending snapshots still expose every family ability",
+		preview.get("ok", false) and preview.behavior_rows.size() == 4
+		and preview.behavior_rows[0].availability_text == "状态待确认")
 	_expect("missing family and foreign source cannot be used as dispatch origins",
 		not controller.can_family_colonize_from(99, 3) and not controller.can_family_colonize_from(11, 8))
 	controller.free()

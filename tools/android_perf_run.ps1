@@ -51,6 +51,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $pkg = "com.projectkeynes.game"
 . (Join-Path $PSScriptRoot 'runtime\Resolve-Adb.ps1')
 $adb = Resolve-Adb
+$ErrorActionPreference = "Continue"
 
 function Resolve-Serial {
     if ($Serial) { return $Serial }
@@ -98,12 +99,12 @@ function Save-Dump {
 Invoke-Shell "input keyevent KEYCODE_WAKEUP" | Out-Null
 Invoke-Shell "wm dismiss-keyguard" | Out-Null
 Invoke-Shell "svc power stayon true" | Out-Null
-Add-Sample ("screen: " + ((Invoke-Shell "dumpsys power | grep -m1 mWakefulness=") -join ""))
+Add-Sample ("screen: " + ((Invoke-Shell "dumpsys power | grep mWakefulness=") -join ""))
 
 # 热保护：连续满负载跑真机会把电池顶到 50°C+。默认超过 43°C 直接拒绝开跑，
 # 让机器先凉下来；真要跑用 -IgnoreThermalGuard 并自己盯温度。
 function Get-BatteryTempC {
-    $raw = (Invoke-Shell "dumpsys battery | grep -m1 temperature") -join ""
+    $raw = (Invoke-Shell "dumpsys battery | grep temperature") -join ""
     $match = [regex]::Match($raw, "temperature:\s*(\d+)")
     if ($match.Success) { return [math]::Round([int]$match.Groups[1].Value / 10.0, 1) }
     return $null
@@ -161,8 +162,13 @@ $cfgLocal = Join-Path $OutDir "pk_debug.cfg"
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($cfgLocal, (($cfgLines -join "`r`n") + "`r`n"), $utf8NoBom)
 & $adb -s $device push $cfgLocal "/data/local/tmp/pk_debug.cfg" 2>&1 | Out-Null
+Invoke-Shell "run-as $pkg mkdir -p files" | Out-Null
 Invoke-Shell "run-as $pkg cp /data/local/tmp/pk_debug.cfg files/pk_debug.cfg" | Out-Null
-Add-Sample ("cfg: " + ((Invoke-Shell "run-as $pkg cat files/pk_debug.cfg") -join " / "))
+$pushedCfg = (Invoke-Shell "run-as $pkg cat files/pk_debug.cfg") -join " / "
+if ($pushedCfg -match "No such file") {
+    throw "Failed to write files/pk_debug.cfg into app sandbox: $pushedCfg"
+}
+Add-Sample ("cfg: " + $pushedCfg)
 
 # 干净起跑线：先清掉旧 CSV，避免把上一轮产物当本轮。
 Invoke-Shell "run-as $pkg rm -rf files/perf" | Out-Null

@@ -54,6 +54,20 @@ func _run() -> void:
 	deferred.queue_free()
 	await process_frame
 
+	# Native quote reads can briefly report a pending committed view. That
+	# executor boundary must stay invisible while the route retries the request.
+	var pending := (load(WORKSPACE_SCENE) as PackedScene).instantiate() as BuildingWorkspace
+	root.add_child(pending)
+	pending.set_model({
+		"cell": 12, "data_pending": true,
+		"message": "正在读取营造报价…", "items": [],
+	})
+	await process_frame
+	_expect("pending quote reads do not become player-facing text",
+		not pending._empty_note.visible and not pending._status_note.visible)
+	pending.queue_free()
+	await process_frame
+
 	workspace.set_model(_model([_row("weaving", "织造工坊", true, 32000, ""),
 		_row("masonry", "石作工坊", true, 0, ""), _row("forge", "锻造工坊", false, 12000, "缺建材")]))
 	await process_frame

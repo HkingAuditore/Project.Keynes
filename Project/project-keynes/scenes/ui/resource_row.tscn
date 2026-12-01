@@ -40,14 +40,12 @@ layout_mode = 2
 horizontal_alignment = 1
 theme_type_variation = &"PKDossierMuted"
 [node name="Value" type="Label" parent="Button/Margin/Line"]
-custom_minimum_size = Vector2(70, 0)
+custom_minimum_size = Vector2(80, 0)
 layout_mode = 2
-text_overrun_behavior = 3
 horizontal_alignment = 2
 theme_type_variation = &"PKDossierValue"
 [node name="Delta" type="Label" parent="Button/Margin/Line"]
 custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
-text_overrun_behavior = 3
 horizontal_alignment = 2
 theme_type_variation = &"PKDossierMuted"

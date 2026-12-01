@@ -26,8 +26,8 @@
 // [water-optical-overhaul 2026-12-01] 编译期光学档位
 //   PK_WATER_OPTICS_FULL : 桌面端（Heightmap Refraction + 烘焙海床法线 +
 //                          双层干涉焦散 + 轻度色散 + Linear Beer-Lambert）
-//   PK_WATER_OPTICS_MID  : 移动 HIGH（轻量海底纹理折射 + 单次采样焦散 +
-//                          Linear Beer-Lambert，不增加 height/normal 采样）
+//   PK_WATER_OPTICS_MID  : 移动 HIGH（轻量海底纹理折射 + Linear Beer-Lambert，
+//                          不增加 height/normal/noise 采样，无焦散/沙纹/珊瑚斑点）
 //   PK_WATER_OPTICS_BASE : 移动 LOW/MID（纯 ALU Beer-Lambert，0 额外采样）
 // ═══════════════════════════════════════════════════════════════════════
 #if defined(PK_QUALITY_DESKTOP)
@@ -414,12 +414,12 @@ vec3 apply_water_depth_gradient(vec3 col, WaterStageCtx ctx) {
 	float lagoon_lift = 1.0 - smoothstep(0.08, 0.56, ctx.refracted_depth);
 	col = mix(col, col * vec3(0.93, 1.04, 1.04), lagoon_lift * 0.10);
 #if defined(PK_WATER_OPTICS_FULL) && defined(VT_USE_TERRAIN_NORMAL)
-	// 用已折射采样的水下烘焙粗法线给中深海沟壑/大陆架坡度叠加柔和立体明暗，
-	// 让海沟、海脊与等深线一起随波面法线自然折射波动（零额外采样）。
-	if (water_seabed_normal_strength > 0.001 && ctx.refracted_depth < 0.60) {
-		float bathy_relief_w = smoothstep(0.06, 0.24, ctx.refracted_depth)
-				* (1.0 - smoothstep(0.32, 0.60, ctx.refracted_depth));
-		col *= mix(1.0, mix(0.93, 1.07, ctx.refracted_bed_ndotl), bathy_relief_w * 0.65);
+	// 用已折射采样的水下烘焙粗法线给中深海沟壑/海脊叠加柔和立体明暗（避开近岸 2 格的
+	// BFS 大陆架折角，避免在海岸/海洋交界处勾出明暗棱线）。
+	if (water_seabed_normal_strength > 0.001 && ctx.refracted_depth < 0.78) {
+		float bathy_relief_w = smoothstep(0.18, 0.42, ctx.refracted_depth)
+				* (1.0 - smoothstep(0.48, 0.78, ctx.refracted_depth));
+		col *= mix(1.0, mix(0.93, 1.07, ctx.refracted_bed_ndotl), bathy_relief_w * 0.40);
 	}
 #endif
 	return col;
@@ -550,14 +550,10 @@ WaterWeights compute_water_biome_weights(WaterStageCtx ctx) {
 	ww.w_kelp /= special_sum;
 	ww.w_ice  /= special_sum;
 
-	// Ocean and coast are both water, but their macro colour fields must still
-	// converge at the same continuous primary/secondary edge. Previously this
-	// weight only used depth, so an ocean patch remained fully active inside a
-	// coast cell until the dominant biome flipped, producing a visible kink.
-	float ocean_type_w = water_ctx_type_mix(ctx, B_OCEAN);
-	float coast_type_w = water_ctx_type_mix(ctx, B_COAST);
-	float open_water_w = (1.0 - ww.w_lake - ww.w_reef * 0.62 - ww.w_kelp * 0.78 - ww.w_ice);
-	open_water_w *= ocean_type_w * (1.0 - coast_type_w * 0.70);
+	// Ocean and coast are optically unified: open_ocean_w is driven purely by
+	// continuous depth and special-water exclusion, avoiding any seam on the
+	// discrete B_OCEAN/B_COAST hex boundary.
+	float open_water_w = clamp(1.0 - ww.w_lake - ww.w_reef * 0.62 - ww.w_kelp * 0.78 - ww.w_ice, 0.0, 1.0);
 	ww.open_ocean_w = clamp(open_water_w * smoothstep(0.26, 0.92, ctx.offshore_depth), 0.0, 1.0);
 	return ww;
 }
@@ -741,7 +737,7 @@ vec3 apply_kelp_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 
 
 // ═══════════════════════════════════════════════════════════════════════
-// SEA 1.10: apply_sea_ice_features —— 冷蓝白冰盖 + 低对比裂纹
+// SEA 1.10: apply_sea_ice_features —— 冷蓝白冰盖
 // ═══════════════════════════════════════════════════════════════════════
 vec3 apply_sea_ice_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	if (!(ww.w_ice > 0.001)) return col;
@@ -758,19 +754,11 @@ vec3 apply_sea_ice_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	// 降低 mix 比例让底层海水蓝透出更多。配合 snow_cover 那侧改暖白 → 海冰冷蓝 vs 雪暖白可区分。
 	vec3 ice_base = mix(water_depth_gradient(ctx.offshore_depth * 0.65, ctx.elev),
 						 vec3(0.66, 0.81, 0.95), 0.84);
-	float crack_factor = 0.55;
-#ifndef PK_WEB_WORLD_MIN
-	if (ctx.quality >= 1) {
-		float crack = voronoi_cell(water_cyl_noise_p(ctx.wpw, 0.34, vec2(0.0)));
-		crack_factor = smoothstep(0.02, 0.16, crack);
-	}
-#endif // PK_WEB_WORLD_MIN
 	float ice_noise = 0.5;
 #if !defined(PK_MOBILE_ANY)
 	ice_noise = water_fbm_cyl(ctx.wpw, 0.12, vec2(-9.0, 31.0), ctx.detail_oct);
 #endif
-	vec3 ice_col = mix(ice_base * 0.76, ice_base * 1.08, crack_factor);
-	ice_col *= mix(0.94, 1.055, ice_noise);
+	vec3 ice_col = ice_base * mix(0.94, 1.055, ice_noise);
 	float ice_edge = smoothstep(0.18, 0.82, ww.w_ice);
 	col = mix(col, ice_col, clamp(ww.w_ice * 1.05 + ice_edge * 0.05, 0.0, 0.94));
 	return col;
@@ -895,6 +883,22 @@ void compute_water_refraction(inout WaterStageCtx ctx, WaterWeights ww) {
 		ctx.refracted_bed_ndotl = clamp(dot(N_bed, ctx.sun_dir_px), 0.30, 1.0);
 	}
 #endif
+#if !defined(PK_MOBILE_ANY)
+	// 对海洋浅中海过渡带叠加柔和的低频世界空间深度起伏，打散 C++ 整数 BFS 圈层形成的
+	// 等距大陆架折线（贴岸与深海自动归零，湖泊不扰动）。
+	float ocean_bathy_w = 1.0 - ww.w_lake;
+	if (ocean_bathy_w > 0.001) {
+		float d_raw = ctx.refracted_depth;
+		float shelf_band = smoothstep(0.03, 0.14, d_raw) * (1.0 - smoothstep(0.45, 0.85, d_raw));
+		if (shelf_band > 0.001) {
+			vec2 bathy_nuv = water_world_noise_uv(ctx.wp_refract, 0.032, vec2(43.0, -29.0));
+			float bathy_n = texture(noise_tex, bathy_nuv).g - 0.5;
+			float d_org = clamp(d_raw + bathy_n * 0.11 * shelf_band * ocean_bathy_w, 0.0, 1.0);
+			ctx.refracted_depth = d_org;
+			ctx.refracted_elev = mix(ctx.refracted_elev, sea_level * (1.0 - d_org), ocean_bathy_w);
+		}
+	}
+#endif
 }
 
 #ifdef PK_CELL_FIELD
@@ -947,17 +951,17 @@ vec3 water_blend_adjacent_land_seabed(vec3 base_bed, WaterStageCtx ctx) {
 
 vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
 	// 1. 湿润海床底质（sRGB → Linear）：湿沙反照率约为干沙的 ~0.48，避免浅滩在 BRDF 下烧白。
-	float coastal_w = water_ctx_type_mix(ctx, B_COAST);
+	// 纯按连续折射水深由近岸湿沙过渡到深水泥沙，不再用 B_COAST 类别门控造成格界断层。
 	vec3 wet_sand = color_beach * vec3(0.50, 0.52, 0.46);
 	vec3 wet_silt = mix(color_lowland * 0.42, color_coast_water * 0.55, 0.45);
-	vec3 bed_srgb = mix(wet_silt, wet_sand,
-			clamp(coastal_w * 0.65 + (1.0 - smoothstep(0.0, 0.30, ctx.refracted_depth)) * 0.40, 0.0, 1.0));
+	float shallow_sand_w = 1.0 - smoothstep(0.02, 0.36, ctx.refracted_depth);
+	vec3 bed_srgb = mix(wet_silt, wet_sand, shallow_sand_w);
 #ifdef PK_CELL_FIELD
 	bed_srgb = water_blend_adjacent_land_seabed(bed_srgb, ctx);
 #endif
 	// 特殊水体底质：湿润珊瑚沙 / 暗绿海藻床 / 湖底泥沙
 	vec3 reef_bed = vec3(0.42, 0.50, 0.46);
-#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+#if defined(PK_WATER_OPTICS_FULL)
 	if (ww.w_reef > 0.001 && ctx.quality >= 1) {
 		float coral_spots = voronoi_cell(water_cyl_noise_p(ctx.wp_refract, 0.24, vec2(0.0)));
 		float coral_mask = smoothstep(0.06, 0.72, coral_spots);
@@ -970,7 +974,7 @@ vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
 	bed_srgb = mix(bed_srgb, lake_bed, ww.w_lake * 0.72);
 
 	// 2. 海底沙纹微纹理（温和色温/明暗调制，不用 raw noise 且不压黑，避免浅海出现灰黑脏斑）
-#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+#if defined(PK_WATER_OPTICS_FULL)
 	if (ctx.refracted_depth < 0.42) {
 		vec2 bed_nuv = water_world_noise_uv(ctx.wp_refract, 0.22, vec2(11.3, -7.7));
 		vec4 bed_n = texture(noise_tex, bed_nuv);
@@ -984,23 +988,25 @@ vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
 	// 3. 水下烘焙粗法线光照（直接复用 compute_water_refraction 的单次采样结果）
 #if defined(PK_WATER_OPTICS_FULL) && defined(VT_USE_TERRAIN_NORMAL)
 	if (water_seabed_normal_strength > 0.001 && ctx.refracted_depth < 0.80) {
-		bed_lin *= mix(0.84, 1.12, ctx.refracted_bed_ndotl);
+		bed_lin *= mix(0.92, 1.06, ctx.refracted_bed_ndotl);
 	}
 #endif
 
 	// 4. Fake Caustics（严格各向同性世界空间采样，避免经线处投影拉伸；调制海床反照率）
-#if defined(PK_WATER_OPTICS_FULL) || defined(PK_WATER_OPTICS_MID)
+#if defined(PK_WATER_OPTICS_FULL)
 	if (caustics_enabled && caustics_strength > 0.001 && ctx.pixel_night < 0.95
 			&& (water_detail_override < 0 || water_detail_override >= 1)) {
 		float d = ctx.refracted_depth;
-		float depth_win = smoothstep(0.015, 0.065, d) * (1.0 - smoothstep(0.13, 0.32, d));
+		// 近岸柔和淡入，随后随水深连续指数衰减并平缓归零，消除浅海平台到深海的焦散截止圈。
+		float shallow_in = smoothstep(0.008, 0.055, d);
+		float deep_fade = exp(-max(d - 0.04, 0.0) * 6.5) * (1.0 - smoothstep(0.24, 0.52, d));
+		float depth_win = shallow_in * deep_fade;
 		float gate = depth_win * (1.0 - ctx.pixel_night) * ctx.direct_shadow
 				* ctx.ice_free * (1.0 - ww.w_kelp * 0.78);
 		if (gate > 0.001) {
 			float c_scale = max(water_caustics_scale, 0.02);
 			float c_t = world_time * water_caustics_speed * 24.0;
 			vec2 c_wp = ctx.wp_refract + ctx.N_water.xy * (water_refract_strength * 1.6);
-#if defined(PK_WATER_OPTICS_FULL)
 			// 双层反向平流世界空间采样（B 层 Y 向翻转 + 不同尺度，保持横向环绕无缝且无拉伸）
 			vec2 uv_a = water_world_noise_uv(c_wp, c_scale, vec2(c_t * 0.42, -c_t * 0.31));
 			vec2 uv_b = water_world_noise_uv(vec2(c_wp.x, -c_wp.y), c_scale * 1.31, vec2(-c_t * 0.34 + 37.0, c_t * 0.46 - 19.0));
@@ -1011,13 +1017,6 @@ vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
 				net * (0.94 + 0.12 * n_a),
 				net * 1.03,
 				net * (0.94 + 0.12 * n_b));
-#else
-			// MID 档：单次世界空间 noise_tex 采样利用 G/B 不同倍频通道干涉
-			vec2 uv_m = water_world_noise_uv(c_wp, c_scale, vec2(c_t * 0.36, -c_t * 0.28));
-			vec4 nm = texture(noise_tex, uv_m);
-			float net = pow(clamp(1.0 - abs(nm.g - nm.b) * 2.4, 0.0, 1.0), max(water_caustics_sharpness * 0.85, 1.5));
-			vec3 caust_rgb = vec3(net);
-#endif
 			float reef_boost = mix(1.0, 1.35, ww.w_reef);
 			vec3 sun_lin = srgb_to_linear(tod_sun_color);
 			// 焦散乘以海床反照率 + 极轻太阳提亮，避免在 BRDF 下二次过曝
@@ -1356,16 +1355,18 @@ SurfaceParams apply_water_overlay_surface(
 			water_static_type_mix(biome, secondary_biome, edge_mix, B_SEA_ICE),
 			dyn_ice_frac), 0.0, 1.0));
 
-	// 用现有 coast_sdf + 水体地形类型做近岸浅水过渡：B_COAST/KELP/REEF 本身就是近岸语义，
-	// 不能只依赖 elev≈sea_level，否则部分岸边水格会完全没有过渡。
+	// 近岸浅水过渡：B_OCEAN 与 B_COAST 统一按连续深度（coast_sdf）平滑衰减，
+	// 不再给 B_COAST 附加按格生效的常量底座，消除海岸/海洋格界上的浅色台阶与粗糙度突变。
+	// REEF/KELP 保留自身浅滩语义。
+	float ocean_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_OCEAN);
 	float coast_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_COAST);
 	float reef_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_REEF);
 	float kelp_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_KELP);
-	float shoal_type_w = clamp(coast_type_w + reef_type_w + kelp_type_w, 0.0, 1.0);
-	if (shoal_type_w > 0.001) {
-		float shore_dist_w = 1.0 - smoothstep(0.010, 0.075, coast_sdf);
-		float coast_kind_w = coast_type_w * 0.46 + reef_type_w * 0.30 + kelp_type_w * 0.22;
-		float shoal_w = clamp(max(shore_dist_w * 0.48, coast_kind_w), 0.0, 1.0);
+	float shoal_domain_w = clamp(ocean_type_w + coast_type_w + reef_type_w + kelp_type_w, 0.0, 1.0);
+	if (shoal_domain_w > 0.001) {
+		float shore_dist_w = 1.0 - smoothstep(0.0, 0.045, coast_sdf);
+		float special_shoal_w = reef_type_w * 0.30 + kelp_type_w * 0.22;
+		float shoal_w = clamp(max(shore_dist_w * 0.42, special_shoal_w), 0.0, 1.0) * shoal_domain_w;
 		vec3 shoal_col = mix(color_coast_water, color_beach * vec3(0.78, 0.93, 1.02), 0.34);
 		col = mix(col, shoal_col, shoal_w * 0.22);
 		surface.roughness = mix(surface.roughness, 0.58, shoal_w * 0.18);
@@ -1373,7 +1374,7 @@ SurfaceParams apply_water_overlay_surface(
 
 	// SEA 2.1：海岸 / 湖岸 halo ───────────────────────────────────────
 	// 60 FPS 优化：mobile 全档位跳过 shore_neighborhood 邻域 sample。
-#if defined(PK_MOBILE_ANY)
+#if defined(PK_MOBILE_ANY) || (defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_CELL_FIELD))
 	// 无 halo —— 海面/陆面边界硬切（视觉上海岸线略硬，但不影响功能）
 #else
 #ifdef PK_CELL_FIELD
@@ -1403,7 +1404,6 @@ SurfaceParams apply_water_overlay_surface(
 	// COAST/OCEAN 会在 reef 水格处出现浪花断裂空隙（用户截图红圈）。reef 浪花用稍弱权重
 	// （礁盘消浪、白沫较碎），与 coast 自然衔接、消除空隙。
 #if !defined(PK_MOBILE_ANY)
-	float ocean_type_w = water_static_type_mix(biome, secondary_biome, edge_mix, B_OCEAN);
 	float foam_domain_w = clamp(coast_type_w + ocean_type_w + reef_type_w + kelp_type_w, 0.0, 1.0)
 			* foam_ice_free;
 	if (foam_domain_w > 0.001 && water_detail_override != 0) {

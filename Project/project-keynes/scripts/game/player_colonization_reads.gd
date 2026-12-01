@@ -64,7 +64,7 @@ static func get_family_dispatch_preview(owner: PlayerController, family_handle: 
 	return {"ok": true, "branch": branch,
 		"traits": traits,
 		"behavior_rows": CellInspectorViewModel.family_behavior_rows_for_cell(
-			traits, owner._economy_facade, source_cell),
+			traits, owner._economy_facade, source_cell, true),
 		"effects": owner._economy_facade.get_family_branch_effects(family_handle, source_cell)}
 
 

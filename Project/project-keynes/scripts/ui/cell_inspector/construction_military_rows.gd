@@ -53,7 +53,10 @@ static func _construction_military_rows(host, cell_idx: int, search: String) -> 
 	var cash = host._country_cash() if can_build else -1
 	# 库存与市场各读一次：17 座建筑共用，避免逐行重复拉国库与市场快照。
 	var treasury_stock = host._Military_delegate._treasury_good_stock(host) if can_build else {}
-	var market_stock = host._Construction_delegate._construction_local_stock(host, host._Overview_delegate._market_snapshot(host, cell_idx)) \
+	var market_snapshot = host._Overview_delegate._market_snapshot(host, cell_idx) if can_build else {}
+	if can_build and host._snapshot_pending(market_snapshot):
+		return [{"_data_pending": true}]
+	var market_stock = host._Construction_delegate._construction_local_stock(host, market_snapshot) \
 		if can_build else {}
 	var occupied = host._Construction_delegate._construction_military_occupied(host, catalog_rows, snapshot)
 	var query = search.strip_edges().to_lower()
@@ -231,6 +234,10 @@ static func _state_building_pending_by_index(host, snapshot: Dictionary, index: 
 static func _construction_military_page(host, model: Dictionary, rows: Array,
 		sort: String, requested_offset: int) -> Dictionary:
 	var h = host
+	if rows.size() == 1 and bool((rows[0] as Dictionary).get("_data_pending", false)):
+		model["data_pending"] = true
+		model["message"] = "正在读取营造报价…"
+		return model
 	var sorted_rows = rows.duplicate()
 	sorted_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return CellInspectorViewModel._Construction._construction_military_before(a, b, sort))

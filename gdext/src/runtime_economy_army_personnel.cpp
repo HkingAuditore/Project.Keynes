@@ -470,6 +470,15 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
                  CountryApi::ECONOMY_ASSET_TREASURY_SPEND))) != 0u) {
             if (!pay_army_lane_from_worker_country(army, country, requested, moved,
                                                    cash_error)) {
+                if (cash_error == "country_economy_asset_cash_insufficient" ||
+                    cash_error == "army_lane_pay_treasury_empty") {
+                    // Empty treasury (e.g. after FISCAL_RESERVE moved spendable
+                    // cash to escrow) is a zero-fill payroll refusal, not an
+                    // economy fatal.
+                    settled = 0;
+                    error.clear();
+                    return true;
+                }
                 error = cash_error.empty() ? "army_lane_pay_worker_route_failed"
                                            : cash_error;
                 return false;

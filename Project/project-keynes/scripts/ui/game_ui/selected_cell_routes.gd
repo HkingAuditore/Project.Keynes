@@ -40,6 +40,9 @@ static func _on_object_details_requested(host, request: Dictionary) -> void:
 		host._right_panel.show_family_workspace(payload)
 	else:
 		host._right_panel.show_object_detail(payload)
+		if bool(payload.get("trade_orders_pending", false)) and host.is_inside_tree():
+			host.get_tree().create_timer(0.15).timeout.connect(
+				host._refresh_object_detail.bind(true), CONNECT_ONE_SHOT)
 	host.call_deferred("_layout_right_panel")
 
 
@@ -78,6 +81,9 @@ static func _refresh_object_detail(host, force: bool = false) -> void:
 		host._right_panel.refresh_family_workspace(payload)
 	else:
 		host._right_panel.refresh_object_detail(payload)
+		if bool(payload.get("trade_orders_pending", false)) and host.is_inside_tree():
+			host.get_tree().create_timer(0.15).timeout.connect(
+				host._refresh_object_detail.bind(true), CONNECT_ONE_SHOT)
 
 
 ## ── 军务档案（右栏部队 / 战线页）──────────────────────────────────────────

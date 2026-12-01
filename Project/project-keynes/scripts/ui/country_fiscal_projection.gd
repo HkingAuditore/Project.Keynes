@@ -15,6 +15,7 @@ static func procurement_model(economy_facade, country_handle: int) -> Dictionary
 static func present_procurement(snapshot: Dictionary) -> Dictionary:
 	if snapshot.is_empty() or (snapshot.has("ok") and not bool(snapshot.get("ok", false))):
 		return {"available": false,
+			"data_pending": CountryViewModel.is_economy_pending(snapshot),
 			"reason": String(snapshot.get("reason", "国家购买数据暂不可用"))}
 	var out := {"available": true}
 	for key in ["policy_enabled", "era_active"]:

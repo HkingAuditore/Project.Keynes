@@ -32,7 +32,7 @@
 //   B_STEPPE   : fbm(0.14, 3) + fbm(0.50, 1)
 //   B_SHRUBLAND: voronoi(0.36) + fbm(0.30, 3)
 //   B_MANGROVE : fbm(0.50, 3) + voronoi(0.55)
-//   B_GLACIER  : fbm(0.18, 3) + voronoi(0.70)                 — 冰起伏 + 冰裂缝
+//   B_GLACIER  : fbm(0.18, 3)                                 — 冰起伏
 //   B_DELTA    : fbm(0.35, 3) + fbm(0.55, 2)
 //   B_OASIS    : voronoi(0.40) + fbm(0.50, 3)                 — 绿洲核心 + 周围沙渐变
 //   B_SALT_FLAT: voronoi(1.10) + voronoi(0.30)                — 晶体 + 大块裂纹
@@ -229,11 +229,9 @@ vec3 procedural_biome_detail_base(int biome, vec2 wp, vec2 uv) {
 		return vec3(root_mod * pool_mod);
 	}
 	if (biome == B_GLACIER) {
-		// 冰川：低频起伏 + 高频裂纹（voronoi 边缘 = 冰裂缝）
+		// 冰川：低频起伏
 		float n = fbm(wp * 0.18, 3);
-		float crack = voronoi_cell(wp * 0.70);
-		float crack_factor = smoothstep(0.0, 0.18, crack);
-		return vec3(mix(0.92, 1.06, n) * mix(0.78, 1.02, crack_factor));
+		return vec3(mix(0.92, 1.06, n));
 	}
 	if (biome == B_DELTA) {
 		float n = fbm(wp * 0.35, 3);

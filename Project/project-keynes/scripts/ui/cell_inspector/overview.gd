@@ -263,15 +263,17 @@ func _append_resources_to_geography(host, category: Dictionary, idx: int,
 	if resource_section.has("resource_rows"):
 		var any_change = false
 		for row in resource_section["resource_rows"]:
-			if String((row as Dictionary).get("delta", "—")) != "—":
+			var delta_text := String((row as Dictionary).get("delta", "")).strip_edges()
+			if not delta_text.is_empty() and delta_text != "—":
 				any_change = true
 				break
-		var columns = [{"text": "丰度", "width": 40.0}, {"text": "储量", "width": 70.0}]
+		var columns = [{"text": "丰度", "width": 40.0}, {"text": "储量", "width": 80.0}]
 		if any_change:
 			columns.append({"text": "日变化", "width": 64.0})
 		else:
 			for row in resource_section["resource_rows"]:
 				(row as Dictionary)["delta"] = ""
+				(row as Dictionary)["show_delta_col"] = false
 		resource_section["list_header"] = {"lead": "资源", "indent": 37.0, "columns": columns}
 	var sections: Array = category.get("sections", [])
 	sections.insert(mini(1, sections.size()), resource_section)
@@ -669,8 +671,8 @@ func _family_behavior_rows(host, snapshot: Dictionary, cell_idx: int = -1) -> Ar
 
 
 static func family_behavior_rows_for_cell(snapshot: Dictionary, facade,
-		cell_idx: int) -> Array:
-	return FamilyCategory.family_behavior_rows_for_cell(snapshot, facade, cell_idx)
+		cell_idx: int, include_locked: bool = false) -> Array:
+	return FamilyCategory.family_behavior_rows_for_cell(snapshot, facade, cell_idx, include_locked)
 
 
 static func _family_behavior_rows_for_visibility(snapshot: Dictionary,
@@ -737,3 +739,7 @@ static func _q16_percent_text(value: int) -> String:
 
 func _family_notable_person_rows(host, facade, family_handle: int) -> Array:
 	return FamilyCategory._family_notable_person_rows(host, facade, family_handle)
+
+
+func _family_notable_person_rows_state(host, facade, family_handle: int) -> Dictionary:
+	return FamilyCategory._family_notable_person_rows_state(host, facade, family_handle)

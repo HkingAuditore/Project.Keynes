@@ -67,10 +67,10 @@ float biome_roughness(int biome) {
 
 // [hillshade-softness 2026-12-01] 粗法线的空间柔化入口。
 // 对中心与四个对角邻点做加权平均，再用原强度缩放。这里不重新烘焙、不增加 sampler；
-// 低档和移动低/中档在编译期退回单点采样，避免把 4 次额外采样带进低预算路径。
+// 低档和移动端全档在编译期退回单点采样，避免把 4 次额外采样带进低预算及移动路径。
 #ifdef VT_USE_TERRAIN_NORMAL
 vec2 terrain_soften_coarse_normal_xy(vec2 uv, vec2 center_xy) {
-#if !defined(PK_QUALITY_LOW) && !defined(PK_MOBILE_ANY)
+#if !defined(PK_QUALITY_LOW) && !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	float softness = clamp(hillshade_coarse_softness, 0.0, 1.0);
 	if (softness > 0.001 && hillshade_coarse_strength > 0.0) {
 		vec2 per_hex_uv = vec2(max(hex_size, 1e-4)) / max(world_size, vec2(1e-4));

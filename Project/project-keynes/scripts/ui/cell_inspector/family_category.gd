@@ -123,9 +123,13 @@ static func _family_behavior_rows(host, snapshot: Dictionary, cell_idx: int = -1
 
 
 static func family_behavior_rows_for_cell(snapshot: Dictionary, facade,
-		cell_idx: int) -> Array:
+		cell_idx: int, include_locked: bool = false) -> Array:
 	var visibility = _family_behavior_visibility_for_cell(facade, cell_idx)
-	# 派遣快照未就绪时不泄露整张目录；只显示已确认可见的选择器。
+	if include_locked:
+		# 派遣决策需要完整家族档案。科技/市场快照只标记当前可用性，
+		# 不能在暂停或快照尚未发布时把家族能力从界面中删掉。
+		return _family_behavior_rows_for_visibility(snapshot, visibility, true)
+	# 地块详情仍只显示当前地块可用的选择器。
 	for axis in ["buildings", "goods", "professions", "needs"]:
 		visibility["enforce_" + axis] = true
 	return _family_behavior_rows_for_visibility(snapshot, visibility)
@@ -133,7 +137,7 @@ static func family_behavior_rows_for_cell(snapshot: Dictionary, facade,
 
 
 static func _family_behavior_rows_for_visibility(snapshot: Dictionary,
-		visibility: Dictionary) -> Array:
+		visibility: Dictionary, include_locked: bool = false) -> Array:
 	var rows: Array = []
 	var axes: PackedInt32Array = snapshot.get("behavior_axes", PackedInt32Array())
 	var stable_ids: PackedStringArray = snapshot.get(
@@ -146,7 +150,12 @@ static func _family_behavior_rows_for_visibility(snapshot: Dictionary,
 	for index in range(axes.size()):
 		var axis = int(axes[index])
 		var stable_id = String(stable_ids[index]) if index < stable_ids.size() else ""
-		if not _family_behavior_selector_visible(axis, stable_id, visibility):
+		var availability_key := _family_behavior_visibility_key(axis)
+		var availability_known := bool(visibility.get("enforce_" + availability_key, false))
+		var available := true
+		if availability_known:
+			available = bool((visibility.get(availability_key, {}) as Dictionary).get(stable_id, false))
+		if not include_locked and not _family_behavior_selector_visible(axis, stable_id, visibility):
 			continue
 		var factor_q16 = int(factors[index]) if index < factors.size() else 65536
 		var factor_percent = float(factor_q16) * 100.0 / 65536.0
@@ -170,8 +179,17 @@ static func _family_behavior_rows_for_visibility(snapshot: Dictionary,
 			"bar_ratio": clampf(factor_percent / 200.0, 0.0, 1.0),
 			"deviation": absf(factor_percent - 100.0),
 			"value": "%s偏好 · %s" % [axis_name, _q16_percent_text(factor_q16)],
+			"availability_known": availability_known,
+			"available": available,
+			"availability_text": "已解锁" if availability_known and available \
+				else ("未解锁" if availability_known else "状态待确认"),
 		})
 	return rows
+
+
+static func _family_behavior_visibility_key(axis: int) -> String:
+	return ["buildings", "professions", "needs", "goods"][axis] \
+		if axis >= 0 and axis < 4 else ""
 
 
 
@@ -202,7 +220,8 @@ static func _family_behavior_visibility_for_cell(facade, cell_idx: int) -> Dicti
 		"building_type_ids", PackedStringArray())
 	var building_available: PackedByteArray = buildings.get(
 		"building_technology_available", PackedByteArray())
-	if building_available.size() == building_ids.size():
+	if bool(buildings.get("ok", false)) and not building_ids.is_empty() \
+			and building_available.size() == building_ids.size():
 		result.enforce_buildings = true
 		for index in range(building_ids.size()):
 			if building_available[index] != 0:
@@ -212,7 +231,8 @@ static func _family_behavior_visibility_for_cell(facade, cell_idx: int) -> Dicti
 	var good_ids: PackedStringArray = market.get("good_ids", PackedStringArray())
 	var good_available: PackedByteArray = market.get(
 		"good_technology_available", PackedByteArray())
-	if good_available.size() == good_ids.size():
+	if bool(market.get("ok", false)) and not good_ids.is_empty() \
+			and good_available.size() == good_ids.size():
 		result.enforce_goods = true
 		for index in range(good_ids.size()):
 			if good_available[index] != 0:
@@ -612,17 +632,27 @@ static func _q16_percent_text(value: int) -> String:
 
 
 static func _family_notable_person_rows(host, facade, family_handle: int) -> Array:
+	return _family_notable_person_rows_state(host, facade, family_handle).get("rows", [])
+
+
+static func _family_notable_person_rows_state(host, facade, family_handle: int) -> Dictionary:
 	var h = host
 	var rows: Array = []
 	if facade == null or not facade.has_method("family_notable_people") \
 			or not facade.has_method("notable_person_snapshot"):
-		return rows
+		return {"rows": rows, "data_pending": false}
 	var page: Dictionary = facade.family_notable_people(family_handle, 0, 16)
+	if host._Overview_delegate._snapshot_pending(page):
+		return {"rows": rows, "data_pending": true}
 	if not bool(page.get("ok", false)):
-		return rows
+		return {"rows": rows, "data_pending": false}
+	var pending := false
 	var handles: PackedInt64Array = page.get("person_handles", PackedInt64Array())
 	for person_handle in handles:
 		var person: Dictionary = facade.notable_person_snapshot(int(person_handle))
+		if host._Overview_delegate._snapshot_pending(person):
+			pending = true
+			continue
 		if not bool(person.get("ok", false)):
 			continue
 		var job_kind = int(person.get("job_kind", 0))
@@ -684,7 +714,7 @@ static func _family_notable_person_rows(host, facade, family_handle: int) -> Arr
 			"satisfaction_text": h._q16_percent_text(sat_q16),
 			"value": " · ".join(detail_parts),
 		})
-	return rows
+	return {"rows": rows, "data_pending": pending}
 
 
 ## 本地年度产值与人均年度产值。数据全在内存账本里，不发起任何原生查询；

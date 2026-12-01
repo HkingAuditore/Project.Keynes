@@ -114,6 +114,7 @@ static func _cell_name_table(owner: CountryViewModel) -> Dictionary:
 		return owner._cell_names
 	var delta = economy.call("settlement_delta", owner._cell_names_revision)
 	if not (delta is Dictionary) or not bool((delta as Dictionary).get("ok", false)):
+		owner._record_economy_pending(delta)
 		return owner._cell_names
 	var rows: Dictionary = delta
 	var revision := int(rows.get("revision", owner._cell_names_revision))

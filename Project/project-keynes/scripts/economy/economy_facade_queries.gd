@@ -298,6 +298,12 @@ static func get_family_traits(host, family_handle: int) -> Dictionary:
 	snapshot["behavior_selector_stable_ids"] = stable_ids
 	snapshot["behavior_selector_display_names"] = display_names
 	var trait_keys: PackedStringArray = snapshot.get("trait_keys", PackedStringArray())
+	var trait_display_names := PackedStringArray()
+	for trait_key in trait_keys:
+		var trait_copy: Dictionary = host._family_trait_copy.get(String(trait_key), {})
+		var display_name := String(trait_copy.get("display_name", "")).strip_edges()
+		trait_display_names.append(display_name if not display_name.is_empty() else String(trait_key))
+	snapshot["display_names"] = trait_display_names
 	snapshot["descriptions"] = EconomyFacadeDisplayScript.family_trait_description_column(host,
 		trait_keys, snapshot.get("strength_q16", PackedInt32Array()))
 	var effect_names := EconomyFacadeDisplayScript.family_trait_effect_display_names(host, trait_keys)
