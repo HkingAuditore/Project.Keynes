@@ -121,86 +121,74 @@ void fragment() {
 func _lattices() -> void:
 	var water = Table.new()
 	water.configure(root, Vector2i(256, 768), preload("res://shaders/water_ripple_lattice.gdshader"))
-	var fog = Table.new()
-	fog.configure(root, Vector2i(256, 1280), preload("res://shaders/fog_gradient_lattice.gdshader"))
 	var oracle_shader := Shader.new()
 	oracle_shader.code = """
 shader_type canvas_item;
 render_mode unshaded, blend_disabled;
 #include "res://shaders/include/water_lattice.gdshaderinc"
-#include "res://shaders/include/cloud_noise.gdshaderinc"
-#include "res://shaders/include/fog_lattice.gdshaderinc"
 uniform vec2 seeds;
-uniform float clock;
 void fragment() {
-	int x = int(FRAGCOORD.x);
 	vec2 p = vec2(25.0, -5.0);
 	vec2 next = p + vec2(0.0, 1.0);
-	vec4 waves = vec4(water_hash32(p + seeds.x).x, water_hash32(p + seeds.y).x,
+	COLOR = vec4(water_hash32(p + seeds.x).x, water_hash32(p + seeds.y).x,
 		water_hash32(next + seeds.x).x, water_hash32(next + seeds.y).x);
-	vec2 band = FOG_BANDS[6];
-	float phase = clock * band.x;
-	vec4 gradients = 0.5 + vec4(fog_evolving_gradient(p, phase, band.y),
-		fog_evolving_gradient(next, phase, band.y)) / 3.0;
-	COLOR = mix(waves, gradients, float(x));
-}"""
+}
+"""
 	var oracle = Table.new()
 	oracle.configure(root, Vector2i(2, 2), oracle_shader)
 	for cycle in [0, 4]:
 		var pair := Vector2(71.0 + cycle * 13.7, 76.0 + (cycle + 1) * 13.7)
-		water.material.set_shader_parameter("cycles", Vector4(cycle, cycle+1, 0, 0))
+		water.material.set_shader_parameter("cycles", Vector4(cycle, cycle + 1, 0, 0))
 		var w: Image = await _read(water)
 		oracle.material.set_shader_parameter("seeds", pair)
-		oracle.material.set_shader_parameter("clock", float(cycle) + 0.125)
 		var ref: Image = await _read(oracle)
 		_expect(_distance(w.get_pixel(25, 27), ref.get_pixel(0, 0)) < 0.002,
 			"water corner seeds and signed rows on cycle %d" % cycle)
-		fog.material.set_shader_parameter("evolution_start", float(cycle))
-		fog.material.set_shader_parameter("evolution_step", 0.25)
-		var f: Image = await _read(fog)
-		var row := 6 * 128 + 27
-		var mid := f.get_pixel(50, row).lerp(f.get_pixel(51, row), 0.5)
-		_expect(_distance(mid, ref.get_pixel(1, 0)) < 0.004,
-			"interpolated fog gradients follow the analytic rotation on cycle %d" % cycle)
-	for table in [water, fog, oracle]:
+	for table in [water, oracle]:
 		table.queue_free()
 
+
 func _fog_quality_changes() -> void:
-	DCFeatureFlags.fog_half_res_enabled()  # Load the process-local overrides.
+	DCFeatureFlags.fog_half_res_enabled()
 	var previous_flags := DCFeatureFlags._debug_render_flags.duplicate()
 	for half_res: bool in [false, true]:
 		DCFeatureFlags._debug_render_flags["fog_half_res"] = int(half_res)
 		var fog := FogOfWarLayer.new()
 		fog.set_visual_quality(0)
 		root.add_child(fog)
-		_expect(fog._gradient_table == null, "low fog starts without a gradient table")
+		_expect("#define PK_FOG_DESKTOP_HIGH
+" not in String(fog._shader_mat.shader.code),
+			"low fog has no desktop-only shadow samples")
 		fog.set_visual_quality(2)
-		var table := fog._gradient_table
-		var consumer: Viewport = fog._sub_viewport if half_res else root
-		_expect(table != null and table.get_parent() == fog._mesh_inst
-			and fog._mesh_inst.get_viewport() == consumer
-			and fog._shader_mat.get_shader_parameter("fog_gradient_lattice") == table.get_texture(),
-			"high fog binds its table under its drawing viewport (half size %s)" % half_res)
-		var reference := await _read(table)
+		var code := String(fog._shader_mat.shader.code)
+		var high_body := code.get_slice("#ifdef PK_FOG_DESKTOP_HIGH", 1).get_slice("#endif", 0)
+		_expect("#define PK_FOG_DESKTOP_HIGH
+" in code
+				and high_body.count("texture(") == 3
+				and not code.contains("fog_sample_shape(")
+				and not code.contains("fog_domain_warp(")
+				and not code.contains("fog_shadow_mass("),
+			"desktop high adds two detail samples and one sun sample, without procedural clouds")
+		var shape: Texture2D = fog._shader_mat.get_shader_parameter("fog_shape_tex")
+		var detail: Texture2D = fog._shader_mat.get_shader_parameter("fog_detail_tex")
+		_expect(shape != null and detail != null, "baked fog textures stay bound")
 		for scale_percent in [100, 75, 50, 100]:
 			fog.set_render_scale(scale_percent)
 			await process_frame
 			await RenderingServer.frame_post_draw
-			consumer = root if scale_percent == 100 else fog._sub_viewport
-			var bound: Texture2D = fog._shader_mat.get_shader_parameter("fog_gradient_lattice")
-			_expect(is_instance_valid(table) and fog._gradient_table == table
-				and table.get_parent() == fog._mesh_inst and fog._mesh_inst.get_viewport() == consumer
-				and bound == table.get_texture() and bound.get_image().get_data() == reference.get_data(),
-				"changing fog to %d%% preserves its bound gradient pixels" % scale_percent)
-		fog.set_visual_quality(0)
-		_expect(table != null and table.is_queued_for_deletion() and fog._gradient_table == null,
-			"lowering fog quality releases the table")
-		fog.set_visual_quality(2)
-		_expect(fog._gradient_table != null and fog._gradient_table != table,
-			"raising fog quality rebuilds the table before the next draw")
+			var consumer: Viewport = root if scale_percent == 100 else fog._sub_viewport
+			_expect(fog._mesh_inst.get_viewport() == consumer
+				and fog._shader_mat.get_shader_parameter("fog_shape_tex") == shape
+				and fog._shader_mat.get_shader_parameter("fog_detail_tex") == detail,
+				"changing fog to %d%% keeps the baked textures" % scale_percent)
+		fog.set_visual_quality(1)
+		_expect("#define PK_FOG_DESKTOP_HIGH
+" not in String(fog._shader_mat.shader.code),
+			"desktop medium drops the extra samples")
 		fog.queue_free()
 		await process_frame
 	DCFeatureFlags._debug_render_flags = previous_flags
+
 
 func _distance(a: Color, b: Color) -> float:
 	return maxf(maxf(absf(a.r-b.r),absf(a.g-b.g)),maxf(absf(a.b-b.b),absf(a.a-b.a)))

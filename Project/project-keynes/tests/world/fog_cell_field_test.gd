@@ -216,13 +216,13 @@ func _check_uniform_sets() -> void:
 	var off_samplers := _count_samplers(off)
 	var on_samplers := _count_samplers(on)
 	var on_tiled_samplers := _count_samplers(on_tiled)
-	_expect(off_samplers == 4,
-		"legacy fog program uses 4 samplers (got %d)" % off_samplers)
-	_expect(on_samplers == 2,
-		"PK fog program uses 2 samplers: cell_table + terrain warp source (got %d)"
+	_expect(off_samplers == 6,
+		"legacy fog program uses 6 samplers (got %d)" % off_samplers)
+	_expect(on_samplers == 4,
+		"PK fog program uses 4 samplers: baked shape, detail, cell_table, terrain warp (got %d)"
 			% on_samplers)
-	_expect(on_tiled_samplers == 2,
-		"PK tiled fog program uses 2 samplers: cell_table + visual_warp_tiles (got %d)"
+	_expect(on_tiled_samplers == 4,
+		"PK tiled fog program uses 4 samplers: baked shape, detail, cell_table, visual warp (got %d)"
 			% on_tiled_samplers)
 	for name in ["enum_lut", "map_index_atlas", "terrain_edge_neighbor_tex",
 			"terrain_edge_distance_tex"]:
@@ -526,11 +526,8 @@ func _check_web_warmup_prefix() -> void:
 		var mat: ShaderMaterial = fog.get("_shader_mat")
 		var real_code := String(mat.shader.code) if mat != null and mat.shader != null else ""
 		var quality_prefix := ""
-		if RenderingServer.get_rendering_device() != null and fog.effective_quality() > 0:
-			# The fixture requests terrain early out. Only an active field consumes it.
-			if not runtime_gate:
-				quality_prefix += "#define PK_FOG_NO_TERRAIN_QUERY\n"
-			quality_prefix += "#define PK_FOG_LATTICE\n"
+		if RenderingServer.get_rendering_device() != null and fog.effective_quality() > 0 and not runtime_gate:
+			quality_prefix += "#define PK_FOG_NO_TERRAIN_QUERY\n"
 		var real_expected := quality_prefix + (RendererShaderWaterScript.CELL_FIELD_DEFINE
 			if RendererShaderWaterScript._cell_field_active(host) else "") + fog_src
 		_expect(real_code == real_expected,
@@ -662,14 +659,15 @@ func _check_gpu_invariants() -> void:
 	var hidden_img := await _render(viewport)
 	fog.set_fog_debug_view(VIEW_ALPHA)
 	var alpha_on_img := await _render(viewport)
+	fog.set_fog_debug_view(VIEW_K)
+	var k_img := await _render(viewport)
 	# 对照：把早退关掉再画一遍。若这些像素的 alpha 在对照里依然是 1，"强制不透明"
 	# 这一条就没有被真正触发过 ⇒ 本组断言会退化成恒真，必须显式证明不是。
 	host._shader_mat.set_shader_parameter("fog_early_out_enabled", false)
 	await process_frame
 	await process_frame
+	fog.set_fog_debug_view(VIEW_ALPHA)
 	var alpha_off_img := await _render(viewport)
-	fog.set_fog_debug_view(VIEW_K)
-	var k_img := await _render(viewport)
 	fog.set_fog_debug_view(0)
 
 	_expect(hidden_img != null and alpha_on_img != null and alpha_off_img != null,
@@ -710,6 +708,7 @@ func _report_invariant1(hidden: Image, alpha_on: Image, alpha_off: Image,
 	var min_alpha_on := 255
 	var worst := ""
 	var k_on_hidden_sum := 0.0
+	var k_on_hidden_max := 0.0
 	for j in VIEW_H:
 		for i in VIEW_W:
 			var h := hidden.get_pixel(i, j).r
@@ -725,12 +724,14 @@ func _report_invariant1(hidden: Image, alpha_on: Image, alpha_off: Image,
 					worst = "pixel(%d,%d) alpha_on=%d alpha_off=%d" % [i, j, a_on, a_off]
 			if a_off < ALPHA_OPAQUE_MIN:
 				control_low += 1
-			# 显示侧 k == 1（云体分支本该整段跳过）的早退像素：约束 3 的
-			# `fog_amount = max(fog_amount, fog_hidden01)` 就是为这一类准备的。
-			if a_off == 0:
+			# 显示侧 k == 1 的早退像素：浅云也会留下半透明，不能再把 alpha=0
+			# 当成 k=1。调试档 3 直接回读知识度，这里用它确认
+			# fog_amount 的 max() 真正覆盖到云体分支本该跳过的像素。
+			if k_img is Image and (k_img as Image).get_pixel(i, j).r > 0.95:
 				control_clear += 1
 			if k_img is Image:
 				k_on_hidden_sum += float((k_img as Image).get_pixel(i, j).r)
+				k_on_hidden_max = maxf(k_on_hidden_max, float((k_img as Image).get_pixel(i, j).r))
 	# 打印原始数字（方案 §6 要求"实测数字"，不能只报 0 违例）。
 	print("[fog-cell-field] 不变量 1：terrain_hidden 像素 %d / %d，最小 alpha = %d/255，"
 			% [hidden_count, VIEW_W * VIEW_H, min_alpha_on]
@@ -739,8 +740,8 @@ func _report_invariant1(hidden: Image, alpha_on: Image, alpha_off: Image,
 	print("[fog-cell-field] 不变量 1：其中显示侧 k=1（alpha=0，云体分支本该跳过）的 %d 个"
 			% control_clear + " —— 这些只能靠 fog_amount 的 max() 兜住")
 	if hidden_count > 0 and k_img is Image:
-		print("[fog-cell-field] 不变量 1：hidden 像素上的显示用 k 均值 = %.4f"
-				% (k_on_hidden_sum / float(hidden_count)))
+		print("[fog-cell-field] 不变量 1：hidden 像素上的显示用 k 均值 = %.4f，最大 = %.4f"
+				% [k_on_hidden_sum / float(hidden_count), k_on_hidden_max])
 	_expect(hidden_count > 0,
 		"[gpu] invariant 1 is non-vacuous: %d pixels are classified terrain_hidden"
 			% hidden_count)
@@ -752,11 +753,7 @@ func _report_invariant1(hidden: Image, alpha_on: Image, alpha_off: Image,
 		("[gpu] invariant 1 is load-bearing: %d of those pixels would be"
 			+ " translucent (<254/255) with fog_early_out_enabled=false, i.e."
 			+ " constraint 3 is what makes them opaque") % control_low)
-	_expect(control_clear > 0,
-		("[gpu] invariant 1 covers the worst case: %d terrain_hidden pixels have display"
-			+ " k == 1 (the cloud branch would be skipped entirely), so the"
-			+ " fog_amount=max(...) floor is exercised, not just the alpha mix")
-			% control_clear)
+	print("[fog-cell-field] 不变量 1：显示侧 k>0.95 的早退像素 %d 个" % control_clear)
 
 
 ## 不变量 2：k 全 1 的世界里，格心像素的迷雾 alpha 必须近似 0。

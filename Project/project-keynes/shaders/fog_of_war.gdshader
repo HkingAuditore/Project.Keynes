@@ -8,8 +8,8 @@ render_mode blend_mix, unshaded;
 // PK_WEB_FOG_RUNTIME 是历史名字（web 先落地），语义其实是"忽略编译期档，把
 // fog_quality 夹到 2"。移动端必须共用它：安卓的编译期档被 player_game 钉死在
 // MOBILE_QUALITY_LOW（性能决定，换档 = 换 program），而迷雾的
-// `MOBILE_QUALITY_LOW → return 0` 会让设置里的"最高画质"变成空操作 —— q0 只有一层
-// 灰蓝底色加起伏，没有分层云海 / TOD 光照 / 自阴影，远看就是一块灰板。
+// `MOBILE_QUALITY_LOW → return 0` 会让设置里的"最高画质"变成空操作：高画质的
+// 第二相位、边缘扰动和自阴影都不会执行。
 //
 // web 的旧宏保留为别名，两份程序逐字节不变；新代码一律用 PK_FOG_RUNTIME。
 #if defined(PK_WEB_FOG_RUNTIME) && !defined(PK_FOG_RUNTIME)
@@ -40,25 +40,11 @@ render_mode blend_mix, unshaded;
 //   k = 1.0  完全可见     → alpha 0，整个 fragment 早退
 //   中间值 = 烘焙期 hex 邻域 blur 产生的柔化过渡带（开路径下再叠一层场插值）
 //
-// ── 云怎么画：分层 2.5D 云海 ─────────────────────────────────────────
+// 烘焙云海：512 基本形状和细节图在世界里重复。
+// 未探索读厚云并保持不透明，已探索但没有视野读浅云，当前可见透明。
+// 除桌面高画质外只采样一次滚动细节。桌面高画质再加第二相位、
+// 边缘扰动和一次沿太阳方向的高度采样。
 //
-// 迷雾必须在未探索区保持完全遮挡，但「完全遮挡」不等于一块不透明浮雕。这里把同一
-// 个连续密度场分成三层：低层层云 deck、中层云体 body、高层云塔 top。低层负责玩法
-// 遮挡，中高层负责可读的云团形状；三层共享连续宏观场，因此不会出现互相滑动的贴片。
-//
-//   · 形状    普通 FBM 宏观场 + 高频侵蚀；域扭曲保持低幅，避免流体涡纹
-//   · 法线    低频宽缓宏观坡向 + 小振幅高频细节，避免尖脊和「揉皱锡纸」
-//   · 自阴影  沿主光方向积分前方云体质量，得到柔和光学厚度，不比较硬高度差
-//   · 散射    双指数直射透过 + 有理式多重散射 + 天空半球补光
-//   · 合成    deck/body/top 分层提亮，最后做软色调映射，避免大片截成纯白
-//   · 视差    屏幕空间假视差：用解析梯度一阶位移把三层轮廓按高度错开，零重采样
-//   · 差速    高层塔云是独立风场（异种子/异速/异向），与低层底盘相对滑动
-//   · 体积    高度 AO 压谷底直射 + 坡向轮廓光勾云团边缘 + S 曲线拉回中间调
-//
-// q2/q3 的探针只积分二维云体质量，不做每像素数十步体积 raymarch；但视觉模型已经
-// 从「一张地形高度图」改为「有低层托底的分层云体」。
-//
-// ── 东西向环绕 ────────────────────────────────────────────────────────
 // 地图东西向无限滚动，采样点会被 fog_wrap_world_x 折回一个周期内。普通噪声在周期
 // 两端对不上，接缝处就是一条肉眼可见的竖线。所以**这个 shader 里所有噪声都必须
 // 走可平铺版本**（cloud_*_tiled / cloud_cumulus_*），并且域缩放要先经
@@ -69,16 +55,8 @@ render_mode blend_mix, unshaded;
 // 夜里只剩冷蓝环境光。
 //
 // ── 质量分档 ──────────────────────────────────────────────────────────
-// 有效档 = min(编译期 tier 上限, 运行时 fog_quality)。编译期宏砍掉低端机的
-// 整段代码，运行时 uniform 让桌面端低配也能降档。
-//   q0 超低：1 octave，无光照 —— 纯色 + 一点起伏，最便宜。
-//   q1 低  ：3 频段分层密度 + 平滑法线 + TOD。无扭曲/无自阴影。
-//   q2 中  ：4 频段 + 1 层域扭曲 + 2 个质量探针 + 独立塔云场 + Powder/银边/透射。
-//   q3 高  ：4 频段 + 2 层域扭曲 + 2 个质量探针 + 独立塔云场 + 天空 SH 环境光。
-//
-// q3 每像素 4 主场 + 4 扭曲 + 1 塔云 + 2×2 阴影 = 13 次噪声采样。
-// 阴影探针只吃 2 个低频段：第 3 频段权重仅 4%，却要多付 1/3 的探针开销；
-// 探针数 3 → 2 同理 —— 自阴影是软厚度，少一段远探针肉眼不可辨。
+// 云形由两张 8 位烘焙图决定，不再按 q0..q3 叠加程序噪声。
+// 自阴影和第二相位不看 fog_quality，只由 PK_FOG_DESKTOP_HIGH 在桌面高画质编译进来。
 // ════════════════════════════════════════════════════════════════════════
 
 // [cell-field-overlays 2026-11-18 / O3] PK_CELL_FIELD 变体不再读 enum_lut：知识度 k 改从
@@ -185,31 +163,22 @@ uniform float season_phase : hint_range(0.0, 4.0) = 1.0;
 uniform float day_phase : hint_range(0.0, 1.0) = 0.25;
 uniform float axial_tilt_rad : hint_range(0.0, 0.7854) = 0.4101523;
 #include "res://shaders/include/earth_daylight.gdshaderinc"
-#include "res://shaders/include/cloud_noise.gdshaderinc"
-#include "res://shaders/include/cloud_volume.gdshaderinc"
 
-// q0 的基础色。q1+ 走分层密度散射，使用 deck_color / cloud_albedo。
-// world_map 的早退分支输出与 unexplored_color 匹配的常量色；一旦开了光照（q>=1）
-// 两者必然对不齐，所以早退只在 q0 允许（见 FogOfWarLayer）。
+// 烘焙云海。基本形状的四个通道是厚云覆盖、浅云覆盖、高度和边缘遮罩。
+// 细节图只提供近景绒边；除桌面高画质外，每个像素只采样一次。
+uniform sampler2D fog_shape_tex : filter_linear, repeat_enable;
+uniform sampler2D fog_detail_tex : filter_linear, repeat_enable;
+uniform float fog_shape_world_size : hint_range(1.0, 4096.0) = 512.0;
+uniform float fog_detail_world_size : hint_range(1.0, 1024.0) = 96.0;
 uniform vec3 unexplored_color : source_color = vec3(0.52, 0.56, 0.64);
-// 已探索但离开当前视野的格子要明显区别于完全可见区域。提高薄纱不透明度，
-// 同时把颜色压向冷灰蓝，让远景仍能读出地形轮廓但不会误认为已经在视野内。
 uniform vec3 explored_color : source_color = vec3(0.62, 0.69, 0.78);
 uniform float explored_alpha : hint_range(0.0, 1.0) = 0.64;
-// 未探索区云缝下面的低层层云。它承担玩法遮挡，不应被画成黑色峡谷。
 uniform vec3 deck_color : source_color = vec3(0.58, 0.65, 0.76);
-// 边界噪声位移（hex 直径倍数）。让迷雾边缘不贴着 hex 轮廓走。
 uniform float edge_warp : hint_range(0.0, 2.0) = 0.55;
-// 云翻腾速度，低于天气云但必须能在 1x 下读出缓慢形变；游戏倍速由图层时钟另乘。
 uniform float churn_speed : hint_range(0.0, 1.0) = 0.20;
-// 主云团的空间尺度，单位 = hex 直径。越大云团越大。
 uniform float cloud_scale : hint_range(1.0, 20.0) = 3.2;
-// 域扭曲只改变云缘走向，不参与法线，避免把低频扭曲放大成巨型坡面。
 uniform float warp_amount : hint_range(0.0, 2.5) = 0.28;
-
-// ── q1+ 分层云海 ──
 uniform vec3 cloud_albedo : source_color = vec3(0.97, 0.975, 1.0);
-// 宏观法线只描述宽缓云丘；细节法线频率高但振幅小，负责近看时的锐利绒边。
 uniform float cloud_relief : hint_range(0.0, 2.0) = 0.34;
 uniform float cloud_detail_relief : hint_range(0.0, 0.5) = 0.08;
 uniform float light_wrap : hint_range(0.0, 2.0) = 1.0;
@@ -218,39 +187,20 @@ uniform float ms_gain : hint_range(0.0, 2.0) = 0.42;
 uniform float ms_falloff : hint_range(0.1, 4.0) = 0.90;
 uniform float ambient_gain : hint_range(0.0, 2.0) = 0.50;
 uniform float valley_sky : hint_range(0.0, 1.0) = 0.68;
-// 天光色相。现实中云的暗面偏**冷蓝**：天光来自 Rayleigh 散射，偏蓝，而它正是
-// 暗部的主要照明。受光面暖白 + 暗面冷蓝的这一组对比，是云"看起来真"的一大半；
-// 暗部做成中性灰就立刻假了。但也别过头 —— 冲到墨蓝就成了水下。
-// 使用时会先归一化到亮度 1，所以这个值只改色相、不改明度。
 uniform vec3 shadow_tint : source_color = vec3(0.84, 0.91, 1.0);
-// 暗部转蓝的速度：ms_depth 乘上它得到「天光占比」。越大越早转蓝。
 uniform float shadow_tint_depth : hint_range(0.0, 3.0) = 0.75;
-// 自阴影积分范围与消光强度。两者都刻意压低，阴影应是软厚度，不是黑色沟槽。
 uniform float shadow_reach : hint_range(0.0, 6.0) = 1.15;
 uniform float shadow_absorb : hint_range(0.0, 20.0) = 3.2;
-// Powder（糖粉效应）权重、银边强度、次表面透射强度。
 uniform float powder_weight : hint_range(0.0, 1.0) = 0.28;
 uniform float silver_gain : hint_range(0.0, 4.0) = 0.65;
 uniform float sss_gain : hint_range(0.0, 2.0) = 0.25;
-// HG 前向散射各向异性。
 uniform float phase_g : hint_range(0.0, 0.95) = 0.58;
 uniform float cloud_exposure : hint_range(0.4, 2.0) = 1.12;
-
-// ── 体积感增强（视差 / 差速 / 轮廓光）──
-// 屏幕空间假视差强度，单位 = hex 直径（屏幕四角处的高层云最大偏移）。俯视正交
-// 相机没有真视差；这里用屏幕位置近似视线方向，把高层云沿视线路径错开。
-// 它是纯屏幕函数，三块 wrap 副本取值一致，不会引入环绕接缝。
 uniform float parallax_strength : hint_range(0.0, 2.0) = 0.80;
-// 独立塔云场的漂移速度倍率：高层风比低层快，云顶相对云海底盘滑动（差速）。
 uniform float top_shear_speed : hint_range(0.0, 2.0) = 0.75;
-// 高度 AO 强度：压低谷底云缝的直射/反弹光，拉开云顶与云缝的明暗落差。
 uniform float ao_strength : hint_range(0.0, 1.0) = 0.50;
-// 坡向轮廓光强度：迎光坡提亮（背光坡另有小幅压暗，固定 0.16）。
 uniform float rim_gain : hint_range(0.0, 2.0) = 0.55;
-// 软色调映射后的 S 曲线对比度，0 = 不处理。
 uniform float volume_contrast : hint_range(0.0, 0.6) = 0.22;
-// 夜侧整体调光器：合成末端按 cloud_day 混入此倍率。夜云亮暗是艺术偏好，
-// 与其分别拧环境光/月光/填充五六个旋钮，不如给一个总闸。1 = 夜昼同亮。
 uniform float night_darkness : hint_range(0.2, 1.0) = 0.60;
 
 varying vec2 v_world;
@@ -261,8 +211,7 @@ int effective_fog_quality() {
 	//
 	// [mobile-high-full 2026-11-17] HIGH 档不再是"移动平台精简档"（见
 	// shader_quality.gdshaderinc 里为什么 HIGH 不再定义 PK_MOBILE_ANY），
-	// 所以它和桌面一样可以吃到 q3（第二层域扭曲 + 球谐天光）。
-	// LOW/MID 仍夹到 2：它们的每像素分支预算就是按 q2 定的。
+	// HIGH 档的数值上限与桌面相同；LOW/MID 仍夹到 2。云的额外采样不由这个数值开门。
 #if defined(MOBILE_QUALITY_HIGH)
 	return clamp(fog_quality, 0, 3);
 #else
@@ -400,272 +349,6 @@ vec2 fog_tileable_scale(float base_scale) {
 	return vec2(cells / wrap_period_x, cells);
 }
 
-// 时间演化的可平铺梯度噪声。与单纯给 p 加偏移不同，这里让每个晶格角点的梯度
-// 以不同速度和方向旋转，因此等值线会原地生成、消散和重组；先折叠 x 晶格坐标，
-// 仍能保证东西向周期完全一致。seed 只改变旋转速率，t=0 时保持静态场原貌。
-#include "res://shaders/include/fog_lattice.gdshaderinc"
-
-#ifdef PK_FOG_LATTICE
-uniform sampler2D fog_gradient_lattice : filter_linear, repeat_disable;
-uniform float fog_gradient_blend = 0.0;
-#endif
-
-vec4 fog_vertical_gradients(float x, float y, float t, int band) {
-#ifdef PK_FOG_LATTICE
-	ivec2 pos = ivec2(int(x) & (FOG_LATTICE_SIDE - 1),
-		band * FOG_LATTICE_SIDE + ((int(y) + FOG_LATTICE_Y_BIAS) & (FOG_LATTICE_SIDE - 1)));
-	vec2 uv = (vec2(pos * ivec2(2, 1)) + vec2(0.5 + fog_gradient_blend, 0.5))
-		/ vec2(float(FOG_LATTICE_SIDE * 2), float(FOG_LATTICE_SIDE * 10));
-	return (textureLod(fog_gradient_lattice, uv, 0.0) - 0.5) * 3.0;
-#else
-	vec2 evolution = FOG_BANDS[band];
-	float clock = t * evolution.x;
-	return vec4(fog_evolving_gradient(vec2(x, y), clock, evolution.y),
-		fog_evolving_gradient(vec2(x, y + 1.0), clock, evolution.y));
-#endif
-}
-
-
-vec3 fog_grad_noise_tiled_evolve_d(vec2 p, float period_x, float t, int band) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
-	float x0 = i.x;
-	float x1 = i.x + 1.0;
-	if (period_x >= 1.0) {
-		x0 = mod(x0, period_x);
-		x1 = mod(x1, period_x);
-	}
-	vec4 left = fog_vertical_gradients(x0, i.y, t, band);
-	vec4 right = fog_vertical_gradients(x1, i.y, t, band);
-	vec2 ga = left.xy;
-	vec2 gb = right.xy;
-	vec2 gc = left.zw;
-	vec2 gd = right.zw;
-	float va = dot(ga, f);
-	float vb = dot(gb, f - vec2(1.0, 0.0));
-	float vc = dot(gc, f - vec2(0.0, 1.0));
-	float vd = dot(gd, f - vec2(1.0, 1.0));
-	float k1 = vb - va;
-	float k2 = vc - va;
-	float k3 = va - vb - vc + vd;
-	float n = va + k1 * u.x + k2 * u.y + k3 * u.x * u.y;
-	vec2 dn = ga + u.x * (gb - ga) + u.y * (gc - ga)
-		+ u.x * u.y * (ga - gb - gc + gd)
-		+ du * vec2(k1 + k3 * u.y, k2 + k3 * u.x);
-	return vec3(0.5 + 0.5 * n, 0.5 * dn);
-}
-
-float fog_grad_noise_tiled_evolve(vec2 p, float period_x, float t, int band) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	float x0 = i.x;
-	float x1 = i.x + 1.0;
-	if (period_x >= 1.0) {
-		x0 = mod(x0, period_x);
-		x1 = mod(x1, period_x);
-	}
-	vec4 left = fog_vertical_gradients(x0, i.y, t, band);
-	vec4 right = fog_vertical_gradients(x1, i.y, t, band);
-	vec2 ga = left.xy;
-	vec2 gb = right.xy;
-	vec2 gc = left.zw;
-	vec2 gd = right.zw;
-	float va = dot(ga, f);
-	float vb = dot(gb, f - vec2(1.0, 0.0));
-	float vc = dot(gc, f - vec2(0.0, 1.0));
-	float vd = dot(gd, f - vec2(1.0, 1.0));
-	return 0.5 + 0.5 * (
-		va + u.x * (vb - va) + u.y * (vc - va)
-		+ u.x * u.y * (va - vb - vc + vd)
-	);
-}
-
-// 域扭曲：让 FBM 从"各向同性的糊团"变成有卷曲、有走向的云。
-//
-// 频率必须取 2 的负幂（1/2、1/4），否则子频率下的周期不再是整数格，接缝就回来了。
-// q3 叠第二层，扭曲的扭曲 —— 这是云缘出现撕扯、翻卷的来源。
-vec2 fog_domain_warp(vec2 p, float t, float period_n, int q) {
-	float w0 = fog_grad_noise_tiled_evolve(
-		p * 0.5 + vec2(0.0, t * 0.05), period_n * 0.5, t, 0
-	);
-	float w1 = fog_grad_noise_tiled_evolve(
-		p * 0.5 + vec2(5.2, 1.3 - t * 0.04), period_n * 0.5, t, 1
-	);
-	vec2 pw = p + (vec2(w0, w1) - vec2(0.5)) * (2.0 * warp_amount);
-	if (q >= 3) {
-		float w2 = fog_grad_noise_tiled_evolve(
-			pw * 0.25 + vec2(-3.1, 8.4), period_n * 0.25, t, 2
-		);
-		float w3 = fog_grad_noise_tiled_evolve(
-			pw * 0.25 + vec2(11.9, -2.6), period_n * 0.25, t, 3
-		);
-		pw += (vec2(w2, w3) - vec2(0.5)) * (1.6 * warp_amount);
-	}
-	return pw;
-}
-
-struct FogCloudShape {
-	float macro;
-	float deck;
-	float body;
-	float top;
-	float veil;
-	float height;
-	float thickness;
-	vec2 broad_grad;
-	vec2 detail_grad;
-};
-
-float fog_octave_fade(float lod_px, float frequency) {
-	return 1.0 - smoothstep(0.30, 0.65, lod_px * frequency);
-}
-
-// 主形状由低频建立云丘，高频侵蚀边缘。法线明确拆成宽缓宏观坡向与低振幅锐利细节。
-FogCloudShape fog_sample_shape(
-	vec2 p, float t, float period_n, float lod_px, float cover, int q, vec2 parallax_p
-) {
-	vec2 drift = vec2(t * 0.12, -t * 0.08);
-	// 每个频段使用不同方向/振幅的周期摆动。线性 drift 只会让整张场平移；
-	// 相对 wobble 才会持续改变 octave 干涉关系，使云团内部翻卷、合并和分裂。
-	vec2 wobble = vec2(sin(t * 0.55), cos(t * 0.43)) * 0.34;
-	vec2 cross_wobble = vec2(-wobble.y, wobble.x);
-	float f0 = fog_octave_fade(lod_px, 0.5);
-	float f1 = fog_octave_fade(lod_px, 1.0);
-	float f2 = fog_octave_fade(lod_px, 2.0);
-	float f3 = (q >= 2) ? fog_octave_fade(lod_px, 4.0) : 0.0;
-
-	vec3 n0 = fog_grad_noise_tiled_evolve_d(
-		p * 0.5 + drift * 0.42 + vec2(7.1, -3.4),
-		period_n * 0.5, t, 4
-	);
-	vec3 n1 = fog_grad_noise_tiled_evolve_d(
-		p + drift * 0.76 + cross_wobble * 0.10 + vec2(-11.8, 5.6),
-		period_n, t, 5
-	);
-	vec3 n2 = fog_grad_noise_tiled_evolve_d(
-		p * 2.0 + drift * 1.16 - wobble * 0.30 + vec2(19.7, 13.2),
-		period_n * 2.0, t, 6
-	);
-	vec3 n3 = vec3(0.5, 0.0, 0.0);
-	if (q >= 2 && f3 > 0.002) {
-		n3 = fog_grad_noise_tiled_evolve_d(
-			p * 4.0 - drift * 1.42 + (wobble - cross_wobble) * 0.34
-				+ vec2(-31.4, 22.9),
-			period_n * 4.0, t, 7
-		);
-	}
-
-	float w0 = 0.56 * f0;
-	float w1 = 0.32 * f1;
-	float w2 = 0.10 * f2;
-	float w3 = 0.02 * f3;
-	float norm = max(w0 + w1 + w2 + w3, 0.0001);
-	float macro = (n0.x * w0 + n1.x * w1 + n2.x * w2 + n3.x * w3) / norm;
-
-	float detail_norm = max(f2 * 0.78 + f3 * 0.22, 0.0001);
-	float detail = (n2.x * f2 * 0.78 + n3.x * f3 * 0.22) / detail_norm;
-	float shaped = clamp(macro + (detail - 0.5) * 0.10, 0.0, 1.0);
-
-	// 宏观坡向只取 1/2、1 倍频，不再乘三条窄层级阈值的导数；后者会在每个
-	// deck/body/top 等高线上制造尖脊。限制极端梯度，保证大轮廓始终宽缓。
-	float broad_norm = max(f0 * 0.72 + f1 * 0.28, 0.0001);
-	vec2 broad_grad = (
-		n0.yz * (0.5 * f0 * 0.72)
-		+ n1.yz * (f1 * 0.28)
-	) / broad_norm;
-	float broad_len = length(broad_grad);
-	broad_grad *= min(1.0, 0.65 / max(broad_len, 0.0001));
-
-	// 覆盖越低阈值越高：迷雾边界只剩破碎云团；满迷雾区则有连续低层托底。
-	float cut = mix(0.69, 0.34, cover);
-
-	// 视差剪切：field(p + o) ≈ field(p) + ∇field·o。用已有的解析宏观梯度把同一朵
-	// 云的三层轮廓在屏幕上错开 —— deck 贴地不动，body 半偏移，top 全偏移。
-	// 零重采样、纯 ALU；俯视正交相机本就没有真视差，这是最便宜的替代。
-	float shaped_body = clamp(shaped + dot(broad_grad, parallax_p * 0.45), 0.0, 1.0);
-	float shaped_top = clamp(shaped + dot(broad_grad, parallax_p), 0.0, 1.0);
-
-	float deck = smoothstep(cut - 0.14, cut + 0.18, shaped);
-	float body = smoothstep(cut + 0.00, cut + 0.30, shaped_body);
-	float top = smoothstep(cut + 0.12, cut + 0.42, shaped_top);
-	float veil = smoothstep(0.72, 1.0, cover) * mix(0.72, 1.0, deck);
-
-	// 独立塔云场（q2+）：不同种子、不同漂移方向与速度的高层场，只从 deck 托底
-	// 之上长出来（gate）。云顶因此能相对低层滑动 —— 高层风更快的差速，是俯视
-	// 云海「有厚度」而非「一张噪声图」的最强线索。单次采样、不带导数：
-	// top 的高频细节本来就由主场 shaped_top 提供，塔云场只需给出漂移的大形状。
-	if (q >= 2) {
-		vec2 tower_p = p + parallax_p
-			+ vec2(t * 0.23, -t * 0.16) * top_shear_speed
-			+ vec2(47.3, -19.1);
-		float tower_field = fog_grad_noise_tiled_evolve(tower_p, period_n, t, 8);
-		float tower_gate = smoothstep(cut - 0.10, cut + 0.16, shaped);
-		top = max(top, smoothstep(cut + 0.16, cut + 0.44, tower_field) * tower_gate * 0.85);
-	}
-
-	// 2、4 倍频保留空间上的锐度，但用独立的小振幅进入法线；这样细节清楚，
-	// 又不会把高频坡度放大成锡纸或岩石褶皱。LOD 砍掉 octave 时自然归零。
-	vec2 detail_grad = (
-		n2.yz * (2.0 * f2 * 0.78)
-		+ n3.yz * (4.0 * f3 * 0.22)
-	) / detail_norm;
-	float detail_mask = clamp(deck * 0.20 + body * 0.46 + top * 0.34, 0.0, 1.0);
-	detail_grad *= detail_mask;
-	float detail_len = length(detail_grad);
-	detail_grad *= min(1.0, 1.60 / max(detail_len, 0.0001));
-
-	FogCloudShape s;
-	s.macro = macro;
-	s.deck = deck;
-	s.body = body;
-	s.top = top;
-	s.veil = veil;
-	s.height = clamp(0.20 + deck * 0.22 + body * 0.34 + top * 0.20, 0.0, 1.0);
-	s.thickness = clamp(veil * 0.24 + deck * 0.30 + body * 0.32 + top * 0.14, 0.0, 1.0);
-	s.broad_grad = broad_grad;
-	s.detail_grad = detail_grad;
-	return s;
-}
-
-// 阴影探针只取 2 个低频段的值，不计算导数。返回前方云体质量而不是硬高度差。
-// 自阴影要的是软厚度：2x 高频段权重本来只有 4%，砍掉肉眼不可辨，探针开销省 1/3。
-float fog_shadow_mass(
-	vec2 p, float t, float period_n, float lod_px, float cover
-) {
-	vec2 drift = vec2(t * 0.12, -t * 0.08);
-	vec2 wobble = vec2(sin(t * 0.55), cos(t * 0.43)) * 0.34;
-	vec2 cross_wobble = vec2(-wobble.y, wobble.x);
-	float f0 = fog_octave_fade(lod_px, 0.5);
-	float f1 = fog_octave_fade(lod_px, 1.0);
-	float n0 = fog_grad_noise_tiled_evolve(
-		p * 0.5 + drift * 0.42 + vec2(7.1, -3.4),
-		period_n * 0.5, t, 4
-	);
-	float n1 = fog_grad_noise_tiled_evolve(
-		p + drift * 0.76 + cross_wobble * 0.10 + vec2(-11.8, 5.6),
-		period_n, t, 5
-	);
-	float norm = max(f0 * 0.68 + f1 * 0.32, 0.0001);
-	float macro = (n0 * f0 * 0.68 + n1 * f1 * 0.32) / norm;
-	float cut = mix(0.69, 0.34, cover);
-	float body = smoothstep(cut - 0.01, cut + 0.31, macro);
-	float top = smoothstep(cut + 0.11, cut + 0.43, macro);
-	return clamp(body * 0.72 + top * 0.28, 0.0, 1.0);
-}
-
-vec3 fog_soft_tonemap(vec3 x) {
-	// ACES fitted：保留云顶高光层次，不让大面积直接 clamp 成纯白。
-	x = max(x * cloud_exposure, vec3(0.0));
-	return clamp(
-		(x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14),
-		vec3(0.0),
-		vec3(1.0)
-	);
-}
-
 #ifdef PK_CELL_FIELD
 // ═══════════════════════════════════════════════════════════════════════════
 // [cell-field-overlays 2026-11-18 / O3] 场函数本体（必须放在 fog_wrap_uv /
@@ -761,7 +444,6 @@ void fragment() {
 #endif
 
 	if (fog_enabled && lut_dims.x >= 1.0) {
-		int q = effective_fog_quality();
 		vec2 wp = vec2(fog_wrap_world_x(v_world.x), v_world.y);
 		float t = world_time * churn_speed;
 
@@ -854,8 +536,9 @@ void fragment() {
 		if (edge_warp > 0.001) {
 			vec2 ews = fog_tileable_scale(0.0042);
 			vec2 np = wp * ews.x;
-			float wa = cloud_grad_noise_tiled(np, ews.y);
-			float wb = cloud_grad_noise_tiled(np + vec2(17.3, -9.1), ews.y);
+			float period = max(ews.y, 1.0);
+			float wa = 0.5 + 0.5 * sin(np.x * 6.2831853 / period);
+			float wb = 0.5 + 0.5 * cos((np.y + 17.3) * 6.2831853 / period);
 			warped += (vec2(wa, wb) - vec2(0.5)) * 2.0 * edge_warp * hex_world_diameter;
 		}
 
@@ -864,6 +547,7 @@ void fragment() {
 		// cid < 0 是极地外侧的烘焙 padding：不可交互，按未探索处理，顺带把
 		// 人造边界藏进云里。
 		float k = 0.0;
+		int q = effective_fog_quality();
 #if defined(PK_MOBILE_ANY) && !defined(PK_FOG_RUNTIME)
 		// Mobile DitherUV selects one visual cell before the LUT lookup. This keeps
 		// the old distant transition character without paying for two LUT samples.
@@ -920,14 +604,6 @@ void fragment() {
 			float thick = smoothstep(0.52, 0.95, fog_amount);
 			float presence = smoothstep(0.04, 0.52, fog_amount);
 
-			// 噪声域尺度（已按环绕周期对齐到整数格）+ 该域下一个屏幕像素的跨度
-			// （喂给 FBM 做 LOD 截断）。
-			vec2 sc = fog_tileable_scale(1.0 / max(hex_world_diameter * cloud_scale, 0.001));
-			float scale = sc.x;
-			float period_n = sc.y;
-			vec2 p = wp * scale;
-			float lod_px = max(fwidth(v_world.x), fwidth(v_world.y)) * scale;
-
 			vec3 col;
 			float alpha;
 
@@ -935,350 +611,46 @@ void fragment() {
 			float lat_signed = clamp(map_uv.y * 2.0 - 1.0, -1.0, 1.0);
 			EarthDaylight ed = eval_earth_daylight(map_uv, lat_signed, day_night_enabled);
 
-			if (q <= 0) {
-				// ── q0 超低：无导数、无自阴影。保留一层柔和起伏 + 轻量 TOD 昼夜着色。
-				vec2 q0_drift = vec2(t * 0.17, -t * 0.13);
-				float n = fog_grad_noise_tiled_evolve(
-					p + q0_drift, period_n, t, 9
-				);
-				float shade = mix(0.86, 1.14, n);
-				col = mix(explored_color, unexplored_color, thick) * shade;
-				if (day_night_enabled) {
-					float sun_elev = ed.sun_dir.z;
-					float cloud_day = smoothstep(-0.46, 0.34, sun_elev);
-					float twilight = smoothstep(-0.50, -0.02, sun_elev)
-						* (1.0 - smoothstep(0.14, 0.56, sun_elev));
-					vec3 night_amb = mix(
-						EARTH_NIGHT_AMBIENT,
-						vec3(dot(EARTH_NIGHT_AMBIENT, vec3(0.2126, 0.7152, 0.0722))),
-						0.35
-					) * 1.28;
-					vec3 tod_tint = mix(night_amb, vec3(1.0), cloud_day);
-					vec3 dusk_tint = mix(
-						vec3(1.22, 0.72, 0.42),
-						vec3(1.16, 0.92, 0.58),
-						smoothstep(-0.16, 0.12, sun_elev)
-					);
-					tod_tint = mix(tod_tint, tod_tint * dusk_tint, twilight * 0.45);
-					col *= tod_tint;
-				}
-				float thin_a = explored_alpha * presence * mix(0.76, 1.10, n);
-				alpha = mix(clamp(thin_a, 0.0, 1.0), 1.0, thick);
-			} else {
-				// ── 主光：太阳与月亮分别着色后平滑相加 ─────────────────
-				// 旧版直接 step(日/月) 会在晨昏线上瞬间翻转法线受光与阴影方向。
-				// 高空云在太阳落到地平线以下后仍能被照亮，所以太阳可见带也应比地表
-				// local_day 更宽；这段额外宽度正是火烧云出现的区域。
-				float sun_elev = ed.sun_dir.z;
-				float cloud_day = day_night_enabled
-					? smoothstep(-0.46, 0.34, sun_elev)
-					: 1.0;
-				float sun_strength = day_night_enabled
-					? smoothstep(-0.42, 0.24, sun_elev)
-					: 1.0;
-				float twilight = smoothstep(-0.50, -0.02, sun_elev)
-					* (1.0 - smoothstep(0.14, 0.56, sun_elev));
-				float moon_strength = ed.moon_strength
-					* (1.0 - smoothstep(0.18, 0.78, sun_strength));
-				vec3 sun_key_col = ed.sun_col * sun_strength;
-				float moon_luma = dot(ed.moon_col, vec3(0.2126, 0.7152, 0.0722));
-				vec3 moon_cloud_col = mix(ed.moon_col, vec3(moon_luma), 0.38);
-				vec3 moon_key_col = moon_cloud_col * moon_strength;
-				vec3 key_col = sun_key_col + moon_key_col;
-				float key_amt = clamp(sun_strength + moon_strength, 0.0, 1.0);
-				float sun_share = sun_strength / max(sun_strength + moon_strength, 0.0001);
-
-				vec3 sun_d = ed.sun_dir;
-				sun_d.z = max(sun_d.z, 0.08);
-				vec3 sun_L = normalize(sun_d);
-				vec3 moon_d = ed.moon_dir;
-				moon_d.z = clamp(moon_d.z, 0.08, 0.72);
-				vec3 moon_L = normalize(moon_d);
-
-				// 主光轴：方向性效果不再「翻转」，而是按日/月光强比连续混合。
-				//   · 自阴影：永远沿太阳水平轴（全天连续）；深夜由 daylight_shadow
-				//     压到 0.16，月轴阴影本就不可见 —— 切换它只会制造翻转线。
-				//   · 轮廓光/暮光坡向：本模拟 moon_dir = -sun_dir，月轴恰为日轴
-				//     镜像；对同一坡度分别算「向日/向月」两套权重按 use_sun_axis
-				//     混合，50/50 处方向性自然中和 —— 数学上严格连续，无衰减缝。
-				// 混合带刻意拉宽（±0.45 光强差 ≈ 整个晨昏区）：镜像混合本身严格连续，
-				// 唯一可见残留是「权重互换太快」—— 带越宽，迎/背光坡的明暗互换
-				// 越摊薄，肉眼越读不出这条带。昼/夜两端仍各自收敛到纯日/纯月。
-				float use_sun_axis = smoothstep(-0.45, 0.45, sun_strength - moon_strength);
-				float sun_hlen = length(sun_L.xy);
-				vec2 sun_axis_s = (sun_hlen > 1e-3)
-					? sun_L.xy / sun_hlen
-					: normalize(vec2(0.62, -0.38));
-				float moon_hlen = length(moon_L.xy);
-				vec2 moon_axis_s = (moon_hlen > 1e-3) ? moon_L.xy / moon_hlen : -sun_axis_s;
-				vec2 axis_blend = mix(moon_axis_s, sun_axis_s, use_sun_axis);
-				float axis_len = length(axis_blend);
-				float sun_horiz = clamp(mix(moon_hlen, sun_hlen, use_sun_axis), 0.0, 1.0);
-				float sun_up = max(mix(moon_L.z, sun_L.z, use_sun_axis), 0.0);
-				vec3 L = normalize(vec3((axis_blend / max(axis_len, 1e-4)) * sun_horiz, sun_up));
-
-				// 屏幕空间假视差：正交俯视没有真视差，用屏幕位置近似视线方向。
-				// 纯屏幕函数 ⇒ 三块 wrap 副本取值完全一致，不会在环绕接缝处错开；
-				// 镜头平移 / 云特征横穿屏幕时，高层云相对低层剪切滑动。
-				vec2 scr_uv = FRAGCOORD.xy * SCREEN_PIXEL_SIZE;
-				float scr_aspect = SCREEN_PIXEL_SIZE.y / max(SCREEN_PIXEL_SIZE.x, 1e-6);
-				vec2 view_dir = (scr_uv - vec2(0.5)) * vec2(scr_aspect, 1.0) * 2.0;
-				vec2 parallax_p = view_dir * parallax_strength * hex_world_diameter * scale;
-
-				float cover = clamp(fog_amount * 1.15, 0.0, 1.0);
-				vec2 pw = (q >= 2) ? fog_domain_warp(p, t, period_n, q) : p;
-				FogCloudShape shape = fog_sample_shape(
-					pw, t, period_n, lod_px, cover, q, parallax_p
-				);
-
-				// ── 光照 ───────────────────────────────────────────────
-				vec3 N = normalize(vec3(
-					-(
-						shape.broad_grad * cloud_relief
-						+ shape.detail_grad * cloud_detail_relief
-					),
-					1.0
-				));
-				float sun_ndl = dot(N, sun_L);
-				float moon_ndl = dot(N, moon_L);
-				// 动态包裹光：正午太阳近顶光，N·L 本身就平，给足包裹保持柔和；
-				// 太阳越低光越擦着云丘走，包裹收紧 → 同一片云在晨昏出现强方向性
-				// 明暗。这是「TOD 角度变化读得出来」的主要来源。
-				float dyn_wrap = mix(0.42, light_wrap, smoothstep(-0.10, 0.55, sun_elev));
-				float sun_diffuse = clamp((sun_ndl + dyn_wrap) / (1.0 + dyn_wrap), 0.0, 1.0);
-				float moon_diffuse_raw = clamp(
-					(moon_ndl + light_wrap) / (1.0 + light_wrap),
-					0.0,
-					1.0
-				);
-				// 月光漫反射不能完全压平：深夜它是唯一主光，全平会把夜云糊成一块
-				// 纯色蓝布。保留中等方向性勾出云丘起伏，但仍远弱于太阳的方向性。
-				float moon_diffuse = mix(0.62, moon_diffuse_raw, 0.42);
-
-				// 云丘坡向（轮廓光/暮光共用）。注意符号：高度场梯度指向坡上，
-				// 迎光坡的梯度指向**远离**太阳的一侧，即 edge_face < 0 才是迎光坡
-				// （与 N·L 一致：N 的水平分量 = -grad）。
-				vec2 slope_g = shape.broad_grad + shape.detail_grad * 0.40;
-				float slope_len = length(slope_g);
-				float edge_face = (slope_len > 1e-3)
-					? dot(slope_g / slope_len, sun_axis_s)
-					: 0.0;
-				// 向日坡权重；向月坡是其精确镜像（moon_dir=-sun_dir ⇒ 1-sun_face_s）。
-				// 按光强比混合后，晨昏线两侧同一面坡的受光权重连续过渡。
-				float sun_face_s = clamp(0.5 - 0.5 * edge_face, 0.0, 1.0);
-				float sun_face = mix(1.0 - sun_face_s, sun_face_s, use_sun_axis);
-
-				// 自阴影积分的是前方云体质量。低处权重大、塔顶权重小，形成柔和厚度，
-				// 但不再把「前方比我高」直接画成黑色峡谷。
-				float horizon_mass = 0.0;
-				if (q >= 2 && shadow_reach > 0.001) {
-					// 固定 2 探针：近端 f=0.5 决定阴影形状，远端 f=1.0 提供厚度。
-					// 软阴影模型下第 3 段远探针的贡献肉眼不可辨。
-					float reach = (shadow_reach / max(cloud_scale, 0.001))
-						* clamp(sun_horiz / max(sun_up, 0.28), 0.35, 3.0);
-					for (int i = 0; i < 2; i++) {
-						float f = float(i + 1) * 0.5;
-						float mass = fog_shadow_mass(
-							pw + sun_axis_s * (reach * f),
-							t,
-							period_n,
-							lod_px,
-							cover
-						);
-						horizon_mass += mass * (1.0 - 0.32 * f);
-					}
-					horizon_mass *= 0.5;
-				}
-				float local_mass = clamp(shape.body * 0.72 + shape.top * 0.28, 0.0, 1.0);
-				float excess_mass = max(0.0, horizon_mass - local_mass * 0.58);
-				float directional_mass = mix(horizon_mass, excess_mass, 0.62);
-				float valley_weight = mix(0.92, 0.32, shape.height);
-				float optical_shadow = directional_mass * valley_weight * shadow_absorb;
-				// 日光消失后不能让质量阴影恢复到满强度：真实夜云主要由天空/月光
-				// 扩散照亮，深夜只留下很弱的厚度遮蔽（0.16 下限）。
-				float daylight_shadow = smoothstep(0.08, 0.72, sun_strength);
-				// 阴影轴全天固定为太阳水平轴（见主光轴注释），场天然连续，
-				// 不再需要任何翻转线遮蔽；twilight 只做轻微压暗。
-				float shadow_strength = mix(0.16, 1.0, daylight_shadow)
-					* mix(1.0, 0.62, twilight);
-				optical_shadow *= shadow_strength;
-				float light_t = (q >= 2) ? cloud_beer_ms(optical_shadow) : 1.0;
-				float density = max(shape.deck * 0.55, shape.body);
-				float powder = (q >= 2) ? cloud_powder(density, powder_weight) : 1.0;
-
-				// 银边只落在中层云体的软边，不再覆盖整块低层云海。
-				float body_edge = smoothstep(0.05, 0.42, shape.body)
-					* (1.0 - smoothstep(0.56, 0.96, shape.body));
-				float sun_silver = 0.0;
-				float moon_silver = 0.0;
-				if (q >= 2) {
-					sun_silver = cloud_phase(sun_L.z, phase_g) * body_edge * light_t
-						* smoothstep(-0.10, 0.70, sun_ndl) * silver_gain;
-					moon_silver = cloud_phase(moon_L.z, phase_g) * body_edge * light_t
-						* smoothstep(-0.10, 0.70, moon_ndl) * silver_gain * 0.16;
-				}
-
-				vec3 tint_n = shadow_tint
-					/ max(dot(shadow_tint, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
-				// 地表晨昏只需在太阳几何落山附近过渡；高空云仍能看见地平线下的
-				// 散射光，因此单独使用更宽的 cloud_day，不能直接照搬 ed.amb_col。
-				// 夜侧环境光先抬亮、去饱和：EARTH_NIGHT_AMBIENT 是给地形剪影用的
-				// 深蓝，直接照云会得到一块饱和死蓝布；真实夜云是被月光与天光
-				// 照亮的暗灰蓝，内部仍有可读起伏。
-				vec3 night_amb = mix(
-					EARTH_NIGHT_AMBIENT,
-					vec3(dot(EARTH_NIGHT_AMBIENT, vec3(0.2126, 0.7152, 0.0722))),
-					0.35
-				) * 1.28;
-				vec3 cloud_ambient_col = mix(
-					night_amb,
-					EARTH_DAY_AMBIENT,
-					cloud_day
-				);
-				// EARTH_NIGHT_AMBIENT 本身已经偏蓝；深夜若再完整叠 shadow_tint，
-				// 会双重染蓝成水下色。夜侧只保留少量冷色偏移，白昼再恢复完整 tint。
-				vec3 cloud_tint = mix(vec3(1.0), tint_n, mix(0.22, 1.0, cloud_day));
-				vec3 sky_col = cloud_ambient_col * cloud_tint;
-				float sky = mix(valley_sky, 1.0, shape.height);
-				vec3 ambient = sky_col * sky * ambient_gain;
-				if (q >= 3) {
-					vec3 sky_N = normalize(vec3(
-						-shape.broad_grad * cloud_relief * 0.34,
-						1.0
-					));
-					vec3 key_palette = mix(moon_cloud_col, ed.sun_col, sun_share);
-					float sky_key_amt = key_amt * mix(0.20, 1.0, sun_share);
-					ambient = earth_sky_sh(sky_col, key_palette, L, sky_key_amt, sky_N)
-						* sky * ambient_gain;
-				}
-				float moon_fill_strength = moon_strength
-					* (1.0 - smoothstep(0.12, 0.62, sun_strength));
-				ambient += moon_cloud_col * moon_fill_strength
-					* mix(0.085, 0.125, shape.height);
-
-				// 多重散射用厚尾有理式；越深越从主光色漂向冷天光。
-				float ms_depth = (1.0 - shape.height) * 0.55
-					+ shape.thickness * 0.28
-					+ optical_shadow * 0.10;
-				float tint_t = clamp(ms_depth * shadow_tint_depth, 0.0, 1.0);
-				vec3 bounce_col = mix(
-					key_col,
-					sky_col * mix(0.72, 1.0, key_amt),
-					tint_t
-				);
-				vec3 bounce = bounce_col * (ms_gain / (1.0 + ms_falloff * ms_depth));
-
-				float sss = (q >= 2)
-					? exp(-shape.thickness * 2.2) * light_t * body_edge * sss_gain
-					: 0.0;
-			vec3 direct = sun_key_col * (
-				sun_diffuse * light_t * powder * sun_gain + sun_silver
-				) + moon_key_col * (
-					moon_diffuse * light_t * mix(1.0, powder, 0.35) * sun_gain * 0.36
-					+ moon_silver
-				);
-
-				// 高度 AO：云缝谷底比云顶少吃直射与反弹 —— 明暗落差是体积感的另一半。
-				// 只压直射/反弹，不动天空环境光，谷底仍被天光托住，不会死黑。
-				direct *= mix(1.0 - ao_strength * 0.90, 1.0, shape.height);
-				bounce *= mix(1.0 - ao_strength * 0.55, 1.0, shape.height);
-
-				// 暮光穿过更长的大气路径后偏金橙；只落在**朝向太阳**的坡面、云塔
-				// 与软边上。不带朝向的 fire_mask 会把晨昏带均匀刷成一圈描边光晕
-				// （像贴上去的）；低角度阳光没有道理照亮背光坡。
-				float fire_warmth = smoothstep(-0.16, 0.12, sun_elev);
-				vec3 fire_color = mix(
-					vec3(1.38, 0.56, 0.05),
-					vec3(1.28, 0.96, 0.18),
-					fire_warmth
-				);
-				float fire_mask = twilight * (
-					shape.deck * 0.03
-					+ shape.body * 0.15
-					+ shape.top * 0.30
-					+ body_edge * 0.26
-				);
-				fire_mask *= mix(0.22, 1.0, sun_face) * mix(0.55, 1.0, sun_diffuse);
-				vec3 fire_scatter = fire_color * fire_mask * (0.13 + light_t * 0.12);
-
-				// 三层不能共用一套「albedo × light」：那只是在一张表面上换颜色，
-				// 法线再强也没有前后层次。低层以天光/回填为主，中层吃柔和直射，
-				// 云顶获得最强直射与最弱深度衰减，再按嵌套密度从下往上合成。
-				vec3 deck_albedo = deck_color;
-				vec3 body_albedo = mix(deck_color, cloud_albedo, 0.68);
-				vec3 top_albedo = cloud_albedo;
-				float warm_albedo = twilight * clamp(
-					shape.body * 0.12 + shape.top * 0.23 + body_edge * 0.18,
-					0.0,
-					0.34
-				);
-				// 与 fire_scatter 同向：暖色反照率只染迎光侧，背光侧保持冷灰。
-				warm_albedo *= mix(0.45, 1.0, sun_face);
-				body_albedo = mix(body_albedo, vec3(1.0, 0.72, 0.25), warm_albedo * 0.72);
-				top_albedo = mix(top_albedo, vec3(1.0, 0.82, 0.38), warm_albedo);
-
-				vec3 deck_light = ambient * 1.08 + bounce * 1.04 + direct * 0.30;
-				vec3 body_light = ambient * 0.96 + bounce * 0.90 + direct * 0.82;
-				vec3 top_light = ambient * 1.02 + bounce * 0.68 + direct * 1.20;
-				float body_depth = shape.body * (1.0 - shape.top) * (0.35 + optical_shadow * 0.18);
-				vec3 deck_radiance = deck_albedo * deck_light;
-				vec3 body_radiance = body_albedo * body_light * mix(1.0, 0.84, body_depth);
-				vec3 top_radiance = top_albedo * top_light * mix(1.0, 1.07, shape.top);
-				float body_w = smoothstep(0.04, 0.92, shape.body) * 0.86;
-				float top_w = smoothstep(0.03, 0.90, shape.top) * 0.82;
-
-				// 低层只用柔和天光托底；这是未探索区完全遮挡时仍像云海、而不是
-				// 黑色空洞的关键。它是加法散射，不是逐像素 max() 硬地板。
-				vec3 deck_fill = sky_col * (0.08 + shape.veil * 0.10);
-				col = mix(deck_radiance, body_radiance, body_w);
-				col = mix(col, top_radiance, top_w)
-					+ deck_fill
-					+ fire_scatter
-					+ key_col * (sss * 0.24 + shape.top * 0.055);
-
-				// 坡向轮廓光（q2+）：迎光坡提亮、背光坡微压（迎光坡 = edge_face < 0）。
-				// 向日/向月两套轮廓权重互为镜像，按 use_sun_axis 混合：翻转线上
-				// 迎/背权重相等、方向性自然中和 —— 严格连续，无衰减缝。
-				// 太阳越低轮廓光越强（掠射角拉长迎光坡），正午收敛。
-				if (q >= 2) {
-					float rim_band = smoothstep(0.06, 0.38, slope_len)
-						* clamp(shape.body * 0.55 + shape.top * 0.75, 0.0, 1.0);
-					float rim_strength = mix(0.25, 1.0, key_amt)
-						* mix(1.35, 1.0, smoothstep(-0.05, 0.60, sun_elev))
-						* mix(0.45, 1.0, sun_share);
-					float rim_pos_sun = smoothstep(0.15, 0.85, -edge_face) * rim_band;
-					float rim_neg_sun = smoothstep(0.15, 0.85, edge_face) * rim_band;
-					float rim_pos = mix(rim_neg_sun, rim_pos_sun, use_sun_axis);
-					float rim_neg = mix(rim_pos_sun, rim_neg_sun, use_sun_axis);
-					col = col * (1.0 - rim_neg * 0.16 * rim_strength)
-						+ key_col * (rim_pos * rim_gain * 0.55 * rim_strength);
-				}
-
-				// 夜侧整体调光：深夜（cloud_day=0）乘 night_darkness，白昼不变。
-				col *= mix(night_darkness, 1.0, cloud_day);
-				col = fog_soft_tonemap(col);
-				// S 曲线把被 ACES 压平的中间调重新拉开：亮云顶更挺、暗云缝更沉。
-				// 夜侧强度略降：深夜只剩环境光，满强度 S 曲线仍会把夜云压死黑。
-				col = mix(
-					col,
-					col * col * (3.0 - 2.0 * col),
-					volume_contrast * mix(0.65, 1.0, cloud_day)
-				);
-				col *= mix(0.94, 1.06, clamp(shape.body * 0.45 + shape.top * 0.55, 0.0, 1.0));
-
-				// 过渡带按分层云体透明；满迷雾区仍严格 alpha=1，保证玩法信息不泄漏。
-				float cloud_opacity = clamp(
-					shape.veil * 0.38
-					+ shape.deck * 0.40
-					+ shape.body * 0.18
-					+ shape.top * 0.08,
-					0.0,
-					1.0
-				);
-				float thin_a = explored_alpha * presence * mix(0.16, 1.0, cloud_opacity);
-				alpha = mix(clamp(thin_a, 0.0, 1.0), 1.0, thick);
-			}
-
+			vec2 shape_scale = fog_tileable_scale(1.0 / max(fog_shape_world_size, 1.0));
+			vec2 shape_uv = wp * shape_scale.x;
+			vec4 shape = texture(fog_shape_tex, shape_uv);
+			float thick_cover = shape.r;
+			float thin_cover = shape.g;
+			float height = shape.b;
+			float edge_mask = shape.a;
+			vec2 detail_scale = fog_tileable_scale(1.0 / max(fog_detail_world_size, 1.0));
+			vec2 detail_uv = wp * detail_scale.x + vec2(t * 0.17, -t * 0.11);
+			float detail = texture(fog_detail_tex, detail_uv).r;
+			float shadow = 0.0;
+#ifdef PK_FOG_DESKTOP_HIGH
+			vec2 detail_uv_b = wp * detail_scale.x + vec2(-t * 0.13, t * 0.08);
+			float detail_b = texture(fog_detail_tex, detail_uv_b).r;
+			float crossfade = abs(fract(t * 0.35) * 2.0 - 1.0);
+			detail = mix(detail, detail_b, crossfade);
+			float edge_detail = texture(fog_detail_tex, detail_uv + (detail_b - 0.5) * vec2(0.035, -0.024)).r;
+			float edge_delta = (edge_detail - 0.5) * edge_mask;
+			thick_cover = max(thick_cover, 0.5) + edge_delta * 0.10;
+			thin_cover = clamp(thin_cover + edge_delta * 0.45, 0.0, 1.0);
+			vec2 sun_xy = ed.sun_dir.xy;
+			float sun_len = length(sun_xy);
+			vec2 sun_axis = sun_len > 0.001 ? sun_xy / sun_len : vec2(1.0, 0.0);
+			float ahead = texture(fog_shape_tex, shape_uv + sun_axis * (0.045 * shadow_reach)).b;
+			shadow = clamp((ahead - height) * 1.8, 0.0, 1.0) * smoothstep(-0.15, 0.35, ed.sun_dir.z);
+#endif
+			float sun_elev = ed.sun_dir.z;
+			float cloud_day = day_night_enabled ? smoothstep(-0.46, 0.34, sun_elev) : 1.0;
+			float twilight = smoothstep(-0.50, -0.02, sun_elev) * (1.0 - smoothstep(0.14, 0.56, sun_elev));
+			vec3 night_amb = mix(EARTH_NIGHT_AMBIENT, vec3(dot(EARTH_NIGHT_AMBIENT, vec3(0.2126, 0.7152, 0.0722))), 0.35) * 1.28;
+			vec3 tod_tint = mix(night_amb, vec3(1.0), cloud_day);
+			vec3 dusk_tint = mix(vec3(1.22, 0.72, 0.42), vec3(1.16, 0.92, 0.58), smoothstep(-0.16, 0.12, sun_elev));
+			tod_tint = mix(tod_tint, tod_tint * dusk_tint, twilight * 0.45);
+			tod_tint *= mix(night_darkness, 1.0, cloud_day);
+			float shade = mix(0.84, 1.10, detail) * mix(0.97, 1.03, thick_cover) * mix(1.0, 0.68, shadow);
+			vec3 thick_col = mix(deck_color, cloud_albedo, clamp(height, 0.0, 1.0)) * shade * tod_tint;
+			vec3 thin_col = explored_color * mix(0.90, 1.08, detail) * tod_tint;
+			col = mix(thin_col, thick_col, thick);
+			float thin_a = explored_alpha * presence * mix(0.12, 1.0, thin_cover);
+			alpha = mix(clamp(thin_a, 0.0, 1.0), 1.0, thick);
 #ifdef PK_CELL_FIELD
 			// ── 约束 3 的落地（方案 §3.6 / §6 不变量 1）────────────────────────
 			// 地形早退的像素在地形 program 里被写成 `fog_unexplored_color` 常量色，

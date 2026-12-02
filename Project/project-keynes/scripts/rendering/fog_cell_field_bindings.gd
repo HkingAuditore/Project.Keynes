@@ -89,6 +89,7 @@ static func prepare(layer, force: bool) -> bool:
 	layer._cell_field_sig = sig
 	# Even at high quality the terrain material is authoritative. Compile the
 	# opacity check back in whenever terrain actually starts skipping pixels.
-	if previous_early != early_on and layer._uses_gradient_table():
+	if previous_early != early_on and RenderingServer.get_rendering_device() != null and layer.effective_quality() > 0:
 		layer._shader_mat.shader = layer._load_shader()
+		layer._shader_mat.set_shader_parameter("fog_debug_view", layer._fog_debug_view)
 	return true
