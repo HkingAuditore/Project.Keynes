@@ -1,3 +1,13 @@
+## 远景建筑宏观层的环绕坐标修复（2026-12-03）
+
+修复 `building_macro.gdshader` 直接用未环绕的 `UV` 读取 `map_index_atlas` 与
+`cell_index_high_atlas` 的问题。横向环绕地图在远景下会因此把当前像素解析成远处的
+cell，导致城市建筑方格出现在与城市所在地相距很远的位置。现在两张索引图统一经过
+`visual_static_wrap_uv()`，与其他静态地图采样器使用同一套坐标契约。
+
+验证：`check_script_native_access.py` 通过（0 problems）；宏观 shader 静态映射检查通过；
+`git diff --check` 通过。当前环境没有可用的 Godot 可执行文件，未运行窗口实机回归。
+
 ## 水面光学重构与陆海交界软羽化（2026-12-01）
 
 在保留现有陆/水双 pass（`TerrainCoverageMesh` 零过绘、零 `SCREEN_TEXTURE` 抓屏、零新增 sampler）的前提下，落地了 Heightmap Refraction + Linear Beer-Lambert Absorption + Fake Caustics + 双 pass 陆海连续软羽化：

@@ -115,10 +115,15 @@ void fragment() {
 	if (macro_fade <= 0.001) {
 		discard;
 	}
-	vec4 index_sample = texture(map_index_atlas, UV);
+	// The macro quad is positioned in world space and can cross the wrapped
+	// horizontal map seam. Keep its cell lookup on the same wrapped UV contract
+	// as every other static-map consumer, otherwise a far-view city can read the
+	// LUT entry belonging to a distant cell.
+	vec2 map_uv = visual_static_wrap_uv(UV);
+	vec4 index_sample = texture(map_index_atlas, map_uv);
 	float cell = floor(index_sample.g * 255.0 + 0.5)
 		+ 256.0 * floor(index_sample.b * 255.0 + 0.5)
-		+ 65536.0 * floor(texture(cell_index_high_atlas, UV).r * 255.0 + 0.5);
+		+ 65536.0 * floor(texture(cell_index_high_atlas, map_uv).r * 255.0 + 0.5);
 	if (cell > 16777214.0) discard;
 	vec2 cell_uv = lut_uv(cell);
 	vec4 data = texture(building_macro_lut, cell_uv);
