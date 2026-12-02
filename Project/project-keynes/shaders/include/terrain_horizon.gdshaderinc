@@ -409,7 +409,7 @@ float terrain_horizon_direct_visibility(vec2 uv, vec3 light_dir) {
 	return terrain_horizon_web_visibility(uv, light_dir);
 #elif defined(MOBILE_QUALITY_LOW) && !defined(PK_WEB_HORIZON)
 	return 1.0;
-#elif defined(MOBILE_QUALITY_MID) && !defined(PK_WEB_HORIZON)
+#elif (defined(MOBILE_QUALITY_MID) || defined(MOBILE_QUALITY_HIGH)) && !defined(PK_WEB_HORIZON)
 	return terrain_horizon_direct_from_packed_nearest(uv, light_dir);
 #else
 	#if defined(PK_WEB_HORIZON)
@@ -450,7 +450,7 @@ TerrainHorizonSample terrain_horizon_evaluate(vec2 uv, vec3 light_dir) {
 	neutral.nearest_packed = vec4(0.0);
 	neutral.has_data = false;
 	return neutral;
-#elif defined(MOBILE_QUALITY_MID) && !defined(PK_WEB_HORIZON)
+#elif (defined(MOBILE_QUALITY_MID) || defined(MOBILE_QUALITY_HIGH)) && !defined(PK_WEB_HORIZON)
 	return terrain_horizon_sample_nearest_packed(uv, light_dir);
 #else
 	#if defined(PK_WEB_HORIZON)

@@ -283,7 +283,7 @@ vec2 vf_soft_shadow(vec2 p, float radius, vec4 crown, vec2 sv) {
 }
 
 #ifdef VF_CROWN_ART
-#if !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_VEG_FAR_ONLY)
 vec3 vf_canopy_shadow_at(vec2 p, VfSlot slot, vec2 axis, float offset_length,
 		float max_len, float ao_radius) {
 	if (!slot.live) {

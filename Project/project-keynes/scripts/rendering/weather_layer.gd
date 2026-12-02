@@ -91,9 +91,8 @@ const _WEATHER_FRONT_MAX_PREDICT_DAYS: float = 2.5
 # "抑制单次 interval 抖动"之间取的折中。
 const _WEATHER_FRONT_BLEND_IIR_ALPHA: float = 0.35
 const WEATHER_LUT_BLEND_DURATION_USEC := 1200000
-const WEATHER_LUT_MIN_BLEND_USEC := 180000.0
+const WEATHER_LUT_MIN_BLEND_USEC := 50000.0
 const WEATHER_LUT_MAX_BLEND_USEC := 4500000.0
-const WEATHER_LUT_INTERVAL_IIR_ALPHA := 0.35
 const WEATHER_WIND_BLEND_DURATION_USEC := 1200000
 const WEATHER_VISUAL_TIME_MAX_SCALE := 2.5
 
@@ -149,6 +148,7 @@ var _valley_fog := ValleyFogRendering.new()
 var _wx_lut_last_usec: int = 0          # 上次检测到的 LUT 更新时刻
 var _wx_lut_t0_usec: int = 0            # 本插值周期起点(检测到 LUT 换帧的时刻)
 var _wx_commit_interval_usec: float = WEATHER_LUT_BLEND_DURATION_USEC
+var _wx_interval_pending := false
 var _weather_lut_dims: Vector2i = Vector2i.ZERO
 var _wx_pushed_lerp: float = -1.0
 
@@ -230,6 +230,18 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	WeatherRenderStep._process(self, delta)
+
+func note_weather_publication(previous_stamp: int, stamp: int,
+		interval_pending: bool, current_interval: float) -> Vector2:
+	var interval := current_interval
+	var pending := false
+	if stamp != previous_stamp:
+		if previous_stamp > 0 and interval_pending:
+			var gap := float(stamp - previous_stamp)
+			if gap >= WEATHER_LUT_MIN_BLEND_USEC and gap <= WEATHER_LUT_MAX_BLEND_USEC:
+				interval = gap
+		pending = true
+	return Vector2(interval, 1.0 if pending else 0.0)
 
 var _clock_running: bool = true
 var _clock_speed_multiplier: float = 1.0

@@ -194,7 +194,7 @@ float rain_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	vec2 noise_domain = vec2(across, along_static);
 	float broad_noise = 1.0;
 	float fine_noise = 0.5;
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	broad_noise = value_noise(noise_domain * 0.72 + seed * 3.1);
 	fine_noise = value_noise(noise_domain * 3.4 + seed * 9.7);
 #endif
@@ -218,7 +218,7 @@ float rain_curtain(vec2 uv, vec2 wp, float seed, float depth, float precip, floa
 	float drop = 1.0 - smoothstep(len * 0.28, len, dy);
 
 	// noise_mask：让雨分布不均匀（自然感）
-#if defined(PK_MOBILE_ANY)
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
 	float noise_mask = 1.0;
 #else
 	float noise_mask = smoothstep(0.22, 0.78, broad_noise) * mix(0.55, 1.20, fine_noise);

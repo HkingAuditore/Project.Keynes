@@ -126,6 +126,7 @@ func run() -> void:
 	field._process(0.1)
 	check(field._viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"quality changes keep the disabled cloud shadow viewport asleep")
+	_check_daily_publication_continuity(field, weather, world)
 	field.clear_inputs()
 	check(weather._wind_lut_tex == null, "session teardown clears the wind source")
 	renderer._configure_cloud_shadow_field()
@@ -172,6 +173,45 @@ func _check_wind_shape_decoupling() -> void:
 		and weather_source.contains("clamp(wind_lerp")
 		and weather_source.contains("vec2 shape_dir = normalize(vec2(1.0, 0.15))"),
 		"weather cloud and valley fog use a separate wind blend with stable morphology")
+
+
+func _check_daily_publication_continuity(field: CloudShadowField, weather: WeatherLayer, world: WorldData) -> void:
+	var base := 10_000_000
+	var cloud_pending := false
+	var weather_pending := false
+	var cloud_interval := 1_200_000.0
+	var weather_interval := 1_200_000.0
+	var first_cloud := field.note_weather_publication(-1, base, false, cloud_interval)
+	var first_weather := weather.note_weather_publication(0, base, false, weather_interval)
+	cloud_interval = first_cloud.x
+	weather_interval = first_weather.x
+	cloud_pending = first_cloud.y > 0.5
+	weather_pending = first_weather.y > 0.5
+	check(is_equal_approx(cloud_interval, 1_200_000.0)
+		and is_equal_approx(weather_interval, 1_200_000.0)
+		and cloud_pending and weather_pending,
+		"the first publication starts tracking without inventing a blend duration")
+	var second_cloud := field.note_weather_publication(base, base + 1_000_000, cloud_pending, cloud_interval)
+	var second_weather := weather.note_weather_publication(base, base + 1_000_000, weather_pending, weather_interval)
+	cloud_interval = second_cloud.x
+	weather_interval = second_weather.x
+	cloud_pending = second_cloud.y > 0.5
+	weather_pending = second_weather.y > 0.5
+	check(is_equal_approx(cloud_interval, 1_000_000.0)
+		and is_equal_approx(weather_interval, 1_000_000.0)
+		and cloud_pending and weather_pending,
+		"one publication gap sets both current blend durations (cloud=%s weather=%s)" % [cloud_interval, weather_interval])
+	var repeated_cloud := field.note_weather_publication(base + 1_000_000, base + 1_000_000, true, cloud_interval)
+	var repeated_weather := weather.note_weather_publication(base + 1_000_000, base + 1_000_000, true, weather_interval)
+	check(is_equal_approx(repeated_cloud.x, 1_000_000.0)
+		and is_equal_approx(repeated_weather.x, 1_000_000.0)
+		and repeated_cloud.y <= 0.5 and repeated_weather.y <= 0.5,
+		"the same publication stamp does not restart either blend")
+	var rejected_cloud := field.note_weather_publication(base + 1_000_000, base + 1_010_000, false, cloud_interval)
+	var rejected_weather := weather.note_weather_publication(base + 1_000_000, base + 7_000_000, false, weather_interval)
+	check(is_equal_approx(rejected_cloud.x, 1_000_000.0)
+		and is_equal_approx(rejected_weather.x, 1_000_000.0),
+		"gaps outside the visual cadence cannot replace the current blend duration")
 
 
 func _check_surface_material_contract() -> void:

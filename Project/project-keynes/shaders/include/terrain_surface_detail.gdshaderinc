@@ -70,7 +70,7 @@ vec2 terrain_periodic_world_uv(vec2 wp, float tile_world_size) {
 // failure can fall back without selecting a different shader resource.
 // visual_quality：0=LOW 程序化；>=1（默认 MID）即可采材质贴图。
 bool terrain_materials_active() {
-#if (defined(PK_QUALITY_LOW) || defined(PK_QUALITY_MID)) && !defined(PK_WEB_WORLD_MIN)
+#if (defined(PK_QUALITY_LOW) || defined(PK_QUALITY_MID) || defined(PK_MOBILE_HIGH_SLIM)) && !defined(PK_WEB_WORLD_MIN)
 	return false;
 #else
 	return terrain_materials_enabled && terrain_material_tex_bound && visual_quality >= 1;
@@ -245,7 +245,7 @@ float terrain_edge_secondary_weight_d(float distance_to_edge, vec2 wp) {
 	if (!has_terrain_edge_data) {
 		return 0.0;
 	}
-#if defined(PK_MOBILE_ANY)
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
 	float mobile_quality_scale = (visual_quality <= 0) ? 0.58
 			: ((visual_quality == 1) ? 0.82 : 0.94);
 	// [surface-array-edge 2026-11-02] 与 Web compact 水面共用同一条无噪声公式

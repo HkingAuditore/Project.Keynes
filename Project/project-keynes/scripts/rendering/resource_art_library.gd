@@ -101,7 +101,9 @@ func _load() -> void:
 		_cover_layer[String(layers[i].id)] = i
 	if not layers.is_empty():
 		cover_albedo = _array(ROOT + String(cover.albedo), layers.size())
-		cover_normal = _array(ROOT + String(cover.normal), layers.size())
+		# 移动端在 resource_ground_cover.gdshader 中已编译期裁掉 cover_normal，跳过加载以节省内存。
+		if not OS.has_feature("mobile"):
+			cover_normal = _array(ROOT + String(cover.normal), layers.size())
 	var fa: Dictionary = parsed.get("fauna", {})
 	var fl: Array = fa.get("layers", [])
 	fauna_count = clampi(int(fa.get("count", FAUNA_COLS * FAUNA_ROWS)), 1, FAUNA_COLS * FAUNA_ROWS)
@@ -163,4 +165,5 @@ func _array(path: String, slices: int) -> TextureLayered:
 		images.append(layer)
 	var tex := Texture2DArray.new()
 	tex.create_from_images(images)
+	images.clear()
 	return tex

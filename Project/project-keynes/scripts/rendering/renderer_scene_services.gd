@@ -239,7 +239,10 @@ static func _process(host, delta: float) -> void:
 	host._push_world_uniform("world_time", host._world_time)
 	if host._cloud_shadow_field != null and is_instance_valid(host._cloud_shadow_field) \
 			and host._cloud_shadow_field.has_method("set_world_time"):
-		host._cloud_shadow_field.set_world_time(host._world_time)
+		var cloud_time: float = host._world_time
+		if host._weather_layer != null and is_instance_valid(host._weather_layer):
+			cloud_time = float(host._weather_layer.get("_world_time"))
+		host._cloud_shadow_field.set_world_time(cloud_time)
 	var wind_boost = host._runtime_state.detail_wind_boost * host.weather_strength
 	if host.detail_scatter_family_renderer_enabled and host._detail_family_layer != null \
 			and is_instance_valid(host._detail_family_layer):

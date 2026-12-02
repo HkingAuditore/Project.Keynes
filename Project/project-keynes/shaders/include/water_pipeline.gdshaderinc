@@ -726,7 +726,7 @@ vec3 apply_kelp_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	}
 #endif // PK_WEB_WORLD_MIN
 	float kelp_patch = 0.5;
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	kelp_patch = water_fbm_cyl(ctx.wpw, 0.018, vec2(5.0, -41.0), ctx.detail_oct);
 #endif
 	vec3 kelp_col = mix(kelp_base, vec3(0.05, 0.28, 0.23), kelp_patch * 0.26);
@@ -755,7 +755,7 @@ vec3 apply_sea_ice_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	vec3 ice_base = mix(water_depth_gradient(ctx.offshore_depth * 0.65, ctx.elev),
 						 vec3(0.66, 0.81, 0.95), 0.84);
 	float ice_noise = 0.5;
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	ice_noise = water_fbm_cyl(ctx.wpw, 0.12, vec2(-9.0, 31.0), ctx.detail_oct);
 #endif
 	vec3 ice_col = ice_base * mix(0.94, 1.055, ice_noise);
@@ -1403,7 +1403,7 @@ SurfaceParams apply_water_overlay_surface(
 	// [reef 浪花修复 2026-06-25] 把 B_REEF 纳入近岸浪花判断：珊瑚礁多贴岸，原来只覆盖
 	// COAST/OCEAN 会在 reef 水格处出现浪花断裂空隙（用户截图红圈）。reef 浪花用稍弱权重
 	// （礁盘消浪、白沫较碎），与 coast 自然衔接、消除空隙。
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	float foam_domain_w = clamp(coast_type_w + ocean_type_w + reef_type_w + kelp_type_w, 0.0, 1.0)
 			* foam_ice_free;
 	if (foam_domain_w > 0.001 && water_detail_override != 0) {
@@ -1444,7 +1444,7 @@ SurfaceParams apply_water_overlay_surface(
 #endif
 
 	// SEA 2.3：BLIZZARD 薄冰 ──────────────────────────────────────────
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if (extreme_weather_ground_effect_enabled && weather_front_count > 0) {
 		float ice_mask = compute_extreme_weather_mask(wp, WT_BLIZZARD);
 		if (ice_mask > 0.001) {
@@ -1694,7 +1694,7 @@ vec3 render_water_pipeline_raw(
 		clamp(edge_mix, 0.0, 0.5));
 	if (bloom_cover_w > 0.001) {
 		float bloom = 0.5;
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		if (visual_quality >= 1) {
 			bloom = water_fbm_cyl(wp, 0.014, vec2(world_time * 0.010, -7.0), 2);
 		}

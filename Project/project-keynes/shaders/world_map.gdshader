@@ -817,7 +817,7 @@ void fragment() {
 			fog_edge = fog_edge && dither < edge_weight;
 		}
 		bool water_edge = false;
-#if !defined(PK_QUALITY_LOW) && !defined(PK_QUALITY_MID)
+#if !defined(PK_QUALITY_LOW) && !defined(PK_QUALITY_MID) && !defined(PK_MOBILE_HIGH_SLIM)
 		water_edge = is_water && edge_weight > 0.0001;
 #endif
 		if (land_material_edge || fog_edge || water_edge) {

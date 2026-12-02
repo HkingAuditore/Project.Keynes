@@ -71,24 +71,8 @@ vec3 apply_snow_cover(
 	// dyn_snow 上屏，用于 A/B 验证 CPU 链路是否健康。
 	// ─────────────────────────────────────────────────────────────────────
 
-	// 仅作 cosmetic 边缘破碎用——基础雪量来自 CPU dyn_snow。
-#ifdef PK_MOBILE_ANY
-	float amount_jitter = 1.0;
-#else
-	// 复用 fragment 入口已采的 pixel_noise.r（与原 fbm(…,1) 同为 raw×0.5 的分布）。
-	float amount_n = pixel_noise.r * 0.5;
-	float amount_jitter = mix(0.90, 1.10, amount_n);  // ±10%
-#endif
-
-	float dyn_signal = dyn_snow * dyn_valid;
-	float raw_snow_signal;
-	if (debug_force_dyn_snow_only) {
-		// 调试模式：跳过抖动，直接拿 dyn_snow 上屏；和 info_panel 数值严格一致。
-		raw_snow_signal = dyn_signal;
-	} else {
-		// 正常路径：±10% cosmetic jitter，无雪处 dyn_signal=0 自然不出雪。
-		raw_snow_signal = clamp(dyn_signal * amount_jitter, 0.0, 1.0);
-	}
+	// 全平台移除程序化噪声抖动，直接使用 CPU dyn_snow 真值。
+	float raw_snow_signal = clamp(dyn_snow * dyn_valid, 0.0, 1.0);
 
 	// 4) 坡度修正（生态 eco_lut 调制已从主地形移除，仅留坡度卸雪）。
 	float snow_slope_mag = 0.0;
@@ -108,58 +92,16 @@ vec3 apply_snow_cover(
 	float cold_freeze = 1.0 - smoothstep(0.24, 0.46, current_temp);
 	float river_freeze_w = river_mask * clamp(max(snow_factor, cold_freeze * dyn_valid * 0.55), 0.0, 1.0);
 
-	// 5) 厚度色阶 + 边缘破碎。
-	// 2026-05-21 调整：阈值从 (0.10, 0.85) → (0.05, 0.60)。
-	// 原阈值在 dynamic_snow_strength=0.85、eco_foliage 扣减、box blur 稀释三档
-	// 软衰减叠加下，会把 cell.snow_cover 真值 ~0.95 的弱雪压成不可见
-	// (smoothstep(0.10, 0.85, ~0.40) ≈ 0.36)。降低高门槛让 0.4~0.6 的弱雪
-	// 也能形成可见的薄雪覆盖；下限维持低水位（0.05）防止无雪格泛白。
-	float thick_low = pixel_noise.g;
-	float thick_hi = pixel_noise.r;
-	float thickness = clamp(smoothstep(0.05, 0.60, snow_factor) + (thick_low - 0.5) * 0.44, 0.0, 1.0);
+	// 5) 厚度色阶（全平台移除 pixel_noise 程序化噪点与 BLIZZARD 逐像素程序化新雪）。
+	float thickness = smoothstep(0.05, 0.60, snow_factor);
 	// [需求5 2026-06-19] 雪盖转暖白(原偏冷蓝白 0.82~0.96，与海冰冰蓝白难分)：
 	// thin 暖灰白、thick 暖白 → 陆地雪暖白 vs 海面冰冷蓝，二者拉开。
 	vec3 thin_snow  = vec3(0.90, 0.89, 0.86);
 	vec3 thick_snow = vec3(0.99, 0.985, 0.96);
 	vec3 snow_color = mix(thin_snow, thick_snow, thickness);
-	snow_color *= mix(0.94, 1.06, thick_hi);
-	float edge_noise = pixel_noise.a;
-	float edge_lo = mix(0.80, 0.66, snowline_visual_strength);
-	float edge_hi = mix(1.18, 1.34, snowline_visual_strength);
-	float snow_mix = clamp(snow_factor * mix(edge_lo, edge_hi, edge_noise), 0.0, 1.0);
+	float snow_mix = clamp(snow_factor, 0.0, 1.0);
 	snow_mix *= 1.0 - river_freeze_w * 0.86;
 	vec3 col = mix(base_col, snow_color, snow_mix);
-
-	// 6) BLIZZARD 新雪增强也收敛在雪函数内，主 shader 不再另起分支。
-#if !defined(PK_MOBILE_ANY)
-	if (extreme_weather_ground_effect_enabled && weather_front_count > 0) {
-		float blizz_mask = compute_extreme_weather_mask(wp, WT_BLIZZARD);
-		if (blizz_mask > 0.001) {
-			if (!slope_ready) {
-				snow_slope_mag = snow_terrain_slope_mag(uv);
-			}
-			float slope_w = 1.0 - smoothstep(0.35, 0.85, snow_slope_mag);
-			float veg_w = 1.0;
-			if (veg == V_TAIGA
-					|| veg == V_TEMPERATE_DECIDUOUS
-					|| veg == V_TEMPERATE_CONIFER
-					|| veg == V_TROPICAL_RAINFOREST
-					|| veg == V_SUBTROPICAL_FOREST) {
-				veg_w = 0.35;
-			} else if (veg == V_BOREAL_SHRUB
-					|| veg == V_MEDITERRANEAN_SHRUB
-					|| veg == V_TROPICAL_DRY_FOREST) {
-				veg_w = 0.65;
-			}
-			float w = blizz_mask * slope_w * veg_w;
-			col = mix(col, vec3(0.97, 0.98, 1.00), clamp(w, 0.0, 0.92));
-		}
-	}
-	if (river_freeze_w > 0.001) {
-		vec3 river_ice = mix(vec3(0.58, 0.76, 0.88), vec3(0.84, 0.93, 0.98), clamp(snow_factor + pixel_noise.r * 0.18, 0.0, 1.0));
-		col = mix(col, river_ice, clamp(river_freeze_w * 0.88, 0.0, 0.92));
-	}
-#endif
 	return col;
 }
 

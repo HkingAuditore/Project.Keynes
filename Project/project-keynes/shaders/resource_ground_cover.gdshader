@@ -28,7 +28,7 @@ render_mode unshaded, blend_mix;
 
 uniform sampler2D cover_lut : filter_nearest, repeat_disable;
 uniform sampler2D cover_edge_lut : filter_nearest, repeat_disable;
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 // [cover-cell-field 2026-11-22] High-quality desktop 3-cell continuous blending:
 // offset-space mirror of cover_lut (1 texel = 1 hex at (col, row)) sampled via
 // pk_hex_tri + pk_hex_sharpen, matching terrain's smooth ecotone transitions.
@@ -159,7 +159,7 @@ uniform float tod_exposure = 1.0;
 #include "res://shaders/include/fog_memory.gdshaderinc"
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 #include "res://shaders/include/hex_cell_core.gdshaderinc"
 #endif
 
@@ -252,7 +252,7 @@ float gc_height_relief(vec2 map_uv) {
 		cover_height_relief_low + 0.0001), relief);
 }
 
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 vec4 gc_cover_grid(ivec2 c, PkHexGrid g) {
 	if (c.y < 0 || c.y >= g.map_h) {
 		return vec4(0.0);
@@ -352,7 +352,7 @@ void fragment() {
 	vec3 field_ls = vec3(0.0);
 	vec3 field_ws = vec3(0.0);
 	vec4 field_climate = vec4(0.0);
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	float field_aa = pk_hex_field_aa(v_world, hex_size, 1.5);
 	use_field = visual_quality >= 2 && cover_grid_bound
 		&& cover_grid_dims.x >= 1.0 && cover_grid_dims.y >= 1.0;
@@ -474,7 +474,7 @@ void fragment() {
 	float out_a = 0.0;
 	float fog_k = (fog_enabled && cell >= 0.0) ? texture(enum_lut, gc_lut_uv(cell)).a : 1.0;
 	if (art_bound && cell >= 0.0 && (ab_p > 0.001 || (trace_kind > 0.5 && trace_k > 0.001))) {
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		if (has_height_tex && (cover_height_blend > 0.001 || trace_height_blend > 0.001)) {
 			terrain_relief = gc_height_relief(terrain_map_uv);
 		}
@@ -507,7 +507,7 @@ void fragment() {
 		// Soft community edge: fraction of nearby taps that share this community
 		// (only used by the legacy single-cell path; high-quality field path blends continuously).
 		float edge = 1.0;
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		if (!use_field && cover_taps > 1 && ab_p > 0.0) {
 			float r = hex_size * 0.22;
 			vec4 c1 = gc_cover(gc_cell(lookup + vec2(r, r * 0.35)));
@@ -533,7 +533,7 @@ void fragment() {
 		vec3 plant_pm = vec3(0.0);
 		float raw_plant_a = 0.0;
 		float abundance = ab_p;
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		if (use_field) {
 			float anti_m = smoothstep(0.35, 0.65, gc_noise(wp, hex_size * 3.7, 9.0));
 			float w_sum = field_ws.x + field_ws.y + field_ws.z;
@@ -703,7 +703,7 @@ void fragment() {
 		float self_shadow = 0.0;
 		// Canopy height 0..1 (normal strip B); coverage is a cheap proxy without the normal map.
 		float hgt = raw_plant_a * 0.6;
-#ifndef PK_MOBILE_ANY
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		if (plant_active && visual_quality >= 1) {
 			vec4 nm = vec4(0.5, 0.5, 0.5, 1.0);
 			if (use_field) {

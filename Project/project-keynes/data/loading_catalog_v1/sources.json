@@ -934,7 +934,7 @@
 	"res://scripts/economy/economy_facade_commands.gd": "cfdb1d8c9712b0db37cc769fd8490ef914d49edfcecf4b1f06ff63607b5e2129",
 	"res://scripts/economy/economy_facade_configuration.gd": "70ea619a23f10dda28d4f2c55d3e5514344825e41bb3d23efb9cd843382f7903",
 	"res://scripts/economy/economy_facade_display.gd": "989c59a7c3d8127cd2e70bacfd3d5ebd218232119d69d68abe68c69dca02e2d3",
-	"res://scripts/economy/economy_facade_queries.gd": "21ef6b4d718091606b158286bf0adbb922ebb9206f6d7cf9bba823f6ad468535",
+	"res://scripts/economy/economy_facade_queries.gd": "8b383483f0510ab9eaa7c6dc824bbf9a53dcec2a6ba32e99cea2abfaba1b13b1",
 	"res://scripts/economy/economy_facade_session.gd": "82b1cac1f21828712f662c91b36587c85894a8faba295683dc2a3cb196078680",
 	"res://scripts/economy/economy_facade_state.gd": "ed6155635a160cf2a154964addade7a4877e85afcd4c957d2bc80bc4c418e752",
 	"res://scripts/economy/economy_status_copy.gd": "498f6d40884251a2f2856cd72e425b6a1c29aa824171c138e75a1e1a69fbf5bd",

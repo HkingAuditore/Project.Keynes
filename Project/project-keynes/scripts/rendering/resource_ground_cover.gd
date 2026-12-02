@@ -167,7 +167,8 @@ func configure(styles: Array[Dictionary], hex_size: float, lut_dims: Vector2i,
 	_material.set_shader_parameter("art_bound", _art.cover_albedo != null)
 	if _art.cover_albedo != null:
 		_material.set_shader_parameter("cover_albedo", _art.cover_albedo)
-		_material.set_shader_parameter("cover_normal", _art.cover_normal)
+		if _art.cover_normal != null:
+			_material.set_shader_parameter("cover_normal", _art.cover_normal)
 	if tiled:
 		_material.set_shader_parameter("visual_map_index_tiles", visual_tiles.map_index)
 	elif map_index_atlas != null:

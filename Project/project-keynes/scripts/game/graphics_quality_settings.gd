@@ -35,7 +35,7 @@ static func resolve(settings: Dictionary, mobile: bool) -> Dictionary:
 		"fog_render_scale": 50 if mobile else fog_scales[detail],
 		"vegetation_detail": detail,
 		"weather_detail": detail,
-		"cloud_shadow": detail >= (2 if mobile else 1),
+		"cloud_shadow": false if mobile else (detail >= 1),
 		"frame_rate_limit": (30 if preset == "low" else 60) if mobile else 0,
 	}
 	if mobile and preset == "auto":

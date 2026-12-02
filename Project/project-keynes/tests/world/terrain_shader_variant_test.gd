@@ -63,8 +63,8 @@ func _init() -> void:
 	_expect(source.contains("water_static_edge_mix = edge_weight")
 		and source.contains("water_edge = is_water && edge_weight > 0.0001;"),
 		"MID/HIGH ocean forwards a continuous distance-field weight")
-	_expect(source.contains("#if !defined(PK_QUALITY_LOW) && !defined(PK_QUALITY_MID)\n\t\twater_edge ="),
-		"LOW/MID compile out secondary water-cell lookup")
+	_expect(source.contains("#if !defined(PK_QUALITY_LOW) && !defined(PK_QUALITY_MID) && !defined(PK_MOBILE_HIGH_SLIM)\n\t\twater_edge ="),
+		"LOW/MID/MOBILE_HIGH compile out secondary water-cell lookup")
 	_expect(source.contains("secondary_water = terrain_static_biome_is_water(secondary_biome)")
 		and source.contains("if (water_edge && secondary_water)"),
 		"continuous ocean blending cannot cross the land/water domain")
@@ -279,9 +279,10 @@ func _init() -> void:
 		"tiled Vulkan horizon fetches its 2x2 footprint with two gathers")
 	var snow_source := FileAccess.get_file_as_string(
 		"res://shaders/include/snow_cover.gdshaderinc")
-	_expect(snow_source.contains("float amount_n = pixel_noise.r * 0.5;")
+	_expect(not snow_source.contains("fbm(")
+		and not snow_source.contains("compute_extreme_weather_mask(")
 		and not water_source.contains("water_fbm_cyl(ctx.wpw, 0.045"),
-		"snow jitter and sea-ice edge reuse pixel_noise")
+		"snow cover omits procedural noise/fbm and sea-ice edge avoids extra fbm")
 	var water_inc_source := FileAccess.get_file_as_string(
 		"res://shaders/include/water.gdshaderinc")
 	_expect(water_inc_source.contains("textureGather(noise_tex, nuv, 1)")

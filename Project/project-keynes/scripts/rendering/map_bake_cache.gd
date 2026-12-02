@@ -296,16 +296,20 @@ const PREBAKED_LOADING_DIR := "res://assets/textures/loading_prebaked_v1/"
 const PrebakedResourceRequest = preload("res://scripts/game/loading_resource_request.gd")
 static var _prebaked_images: Dictionary = {}
 static func prepare_shared_materials_async(frame_gate = null) -> void:
-	var paths := [PREBAKED_LOADING_DIR+"noise_rgba.res"]
+	var paths: Array[String] = []
+	if _shared_noise_tex == null:
+		paths.append(PREBAKED_LOADING_DIR + "noise_rgba.res")
 	var target := _terrain_material_size()
-	for i in TERRAIN_MATERIAL_TEXTURE_PATHS.size():
-		paths.append(PREBAKED_LOADING_DIR+"material_%d_%d.res" % [target,i])
-	if frame_gate != null and frame_gate.canceled:
+	if not _shared_terrain_material_tex_by_size.has(target):
+		for i in TERRAIN_MATERIAL_TEXTURE_PATHS.size():
+			paths.append(PREBAKED_LOADING_DIR + "material_%d_%d.res" % [target, i])
+	if paths.is_empty() or (frame_gate != null and frame_gate.canceled):
 		return
 	var requests := {}
 	for path: String in paths:
 		if not _prebaked_images.has(path) and ResourceLoader.exists(path):
-			requests[path] = PrebakedResourceRequest.new(path)
+			requests[path] = PrebakedResourceRequest.new(
+				path, "Image", ResourceLoader.CACHE_MODE_IGNORE)
 	var tree := Engine.get_main_loop() as SceneTree
 	for path: String in requests:
 		var request: PrebakedResourceRequest = requests[path]
@@ -318,7 +322,14 @@ static func prepare_shared_materials_async(frame_gate = null) -> void:
 
 static func get_or_build_shared_noise_tex() -> ImageTexture:
 	if _shared_noise_tex == null:
-		_shared_noise_tex = ImageTexture.create_from_image(_prebaked_images.get(PREBAKED_LOADING_DIR+"noise_rgba.res", load(PREBAKED_LOADING_DIR+"noise_rgba.res")) as Image)
+		var noise_path := PREBAKED_LOADING_DIR + "noise_rgba.res"
+		var img: Image = _prebaked_images.get(noise_path, null) as Image
+		_prebaked_images.erase(noise_path)
+		if img == null:
+			img = ResourceLoader.load(
+				noise_path, "Image", ResourceLoader.CACHE_MODE_IGNORE) as Image
+		if img != null:
+			_shared_noise_tex = ImageTexture.create_from_image(img)
 	return _shared_noise_tex
 
 static func get_or_build_shared_terrain_material_tex(target_size: int) -> Texture2DArray:
@@ -334,7 +345,7 @@ static func shared_terrain_material_error(target_size: int) -> String:
 	return String(_shared_terrain_material_error_by_size.get(target_size, ""))
 
 static func _build_terrain_material_tex(target_size: int) -> Dictionary:
-	return MapMaterialAssets._build_terrain_material_tex(target_size)
+	return MapMaterialAssets._build_terrain_material_tex(target_size, _prebaked_images)
 
 ## [terrain-web-baked-surface-B 2026-11-01] terrain_material_tex 的第 5 层（micro）源图：
 ## terrain_micro_data.png（RGBA8 256² 平铺）→ convert RGBA8（若导入格式不同）→

@@ -92,7 +92,7 @@ float water_surface_height(vec2 wp, float t, float amp_scale, float freq_scale, 
 	float pA = water_periodic_wave_phase(wp, dA, kA) - t * WATER_WAVE_SPEED_A;
 	float h = sin(pA) * WATER_WAVE_AMP_A;
 	if (quality >= 1) {
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		vec2 dB = normalize(WATER_WAVE_DIR_B);
 		vec2 dC = normalize(WATER_WAVE_DIR_C);
 		float kB = WATER_WAVE_FREQ_B * freq_scale;
@@ -148,7 +148,7 @@ vec2 water_surface_height_grad(vec2 wp, float t, float amp_scale, float freq_sca
 	float pA = water_periodic_wave_phase(wp, dA, kA) - t * WATER_WAVE_SPEED_A;
 	vec2 grad = cos(pA) * WATER_WAVE_AMP_A * water_periodic_wave_phase_grad(dA, kA);
 	if (quality >= 1) {
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		vec2 dB = normalize(WATER_WAVE_DIR_B);
 		vec2 dC = normalize(WATER_WAVE_DIR_C);
 		float kB = WATER_WAVE_FREQ_B * freq_scale;
@@ -195,7 +195,7 @@ vec3 sample_water_normal(vec2 wp, float t, float amp_scale, float freq_scale, in
 	// 控制额外采样），让规则正弦条纹的走向随空间缓慢弯曲，不再是贯穿整屏的平行直线。
 	vec2 wpw = wp;
 	if (quality >= 1) {
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 		float wnx = water_fbm_cyl(wp, 0.0135, vec2(t * 0.034, 0.0), 1) - 0.5;
 		float wny = water_fbm_cyl(wp, 0.0135, vec2(0.0, t * 0.030) + vec2(23.0, -11.0), 1) - 0.5;
 		wpw = wp + vec2(wnx, wny) * 12.0;
@@ -228,7 +228,7 @@ vec3 sample_water_normal(vec2 wp, float t, float amp_scale, float freq_scale, in
 	//   （wave_q = ctx.quality>=1?1:0，因 water_surface_height 无 q>=2 分支），导致 quality>=2 永不成立、
 	//   这块从未执行——这才是"细节法线参数调了没反应"的真因，与玩家选的画质档无关。
 	//   修复：改用全局 visual_quality 判定（脱离被钳的参数），保持高画质(>=2)专属语义不变。
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if (visual_quality >= 2 && water_detail_normal_strength > 0.001) {
 		vec2 e1 = vec2(0.6, -0.8);   // 已是单位向量
 		vec2 e2 = vec2(-0.92, -0.39); // ≈单位向量
@@ -445,7 +445,7 @@ vec3 water_flow_surface(vec2 wp, float t, vec2 flow, float amp_scale,
 
 	// 海况分区：一次 fbm 采样，同时决定涌浪笔触与碎浪笔触的覆盖率（互补）。
 	float zone_n = 0.37;
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	zone_n = fbm(water_cyl_p_cs(cs, wp, 0.0065, vec2(t * 0.008, -t * 0.006)), 2);
 #else
 	zone_n = noise_lf * 0.74;

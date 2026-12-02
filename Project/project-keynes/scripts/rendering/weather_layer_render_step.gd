@@ -94,17 +94,12 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 			# 时间平滑:weather_lerp 按 LUT 的【实际更新节奏】推进 0→1,与 prev/curr 严格对齐(不再复用 front blend)。
 			var _upd: int = int(layer._world_ref.weather_lut_update_usec)
 			if _upd != layer._wx_lut_last_usec:
-				if layer._wx_lut_last_usec > 0 and layer._wx_lut_t0_usec > 0:
-					var gap_us := float(_now_us - layer._wx_lut_t0_usec)
-					if gap_us >= 50000.0 and gap_us <= 6000000.0:
-						var target_us := clampf(
-							gap_us,
-							WeatherLayer.WEATHER_LUT_MIN_BLEND_USEC,
-							WeatherLayer.WEATHER_LUT_MAX_BLEND_USEC)
-						layer._wx_commit_interval_usec = lerpf(
-							layer._wx_commit_interval_usec,
-							target_us,
-							WeatherLayer.WEATHER_LUT_INTERVAL_IIR_ALPHA)
+				var publication := layer.note_weather_publication(
+						layer._wx_lut_last_usec, _upd,
+						layer._wx_interval_pending, layer._wx_commit_interval_usec)
+				# The stamp gap belongs to the blend starting now, not the one that just ended.
+				layer._wx_commit_interval_usec = publication.x
+				layer._wx_interval_pending = publication.y > 0.5
 				layer._wx_lut_last_usec = _upd
 				layer._wx_lut_t0_usec = _now_us
 				# PK_CELL_FIELD 的风层随 weather_table 同帧翻页：必须在此同步重置 wind_lerp，

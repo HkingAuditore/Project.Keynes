@@ -11,14 +11,20 @@ const TERRAIN_MATERIAL_TEXTURE_PATHS := [
 
 const TERRAIN_MICRO_TEXTURE_PATH := "res://assets/textures/terrain_micro_data.png"
 
-static func _build_terrain_material_tex(target_size: int) -> Dictionary:
+static func _build_terrain_material_tex(target_size: int, prebaked_images: Dictionary = {}) -> Dictionary:
 	if target_size <= 0:
 		return {"texture": null, "reason": "invalid_target_size"}
 	var images: Array[Image] = []
 	for i in TERRAIN_MATERIAL_TEXTURE_PATHS.size():
-		var image := load("res://assets/textures/loading_prebaked_v1/material_%d_%d.res" % [target_size,i]) as Image
+		var path := "res://assets/textures/loading_prebaked_v1/material_%d_%d.res" % [target_size, i]
+		var image: Image = prebaked_images.get(path, null) as Image
+		prebaked_images.erase(path)
+		if image == null:
+			image = ResourceLoader.load(
+				path, "Image", ResourceLoader.CACHE_MODE_IGNORE) as Image
 		if image == null or image.is_empty():
-			return {"texture":null,"reason":"prebaked_material_missing"}
+			images.clear()
+			return {"texture": null, "reason": "prebaked_material_missing"}
 		images.append(image)
 	# [web-loading-material-shrink 2026-11-01] 层尺寸以**实际读到的图**为准，而不是
 	# 请求的 target_size：Web 构建期会把 prebaked 材质图临时缩到更小（见
@@ -31,13 +37,16 @@ static func _build_terrain_material_tex(target_size: int) -> Dictionary:
 	# micro 源图（256²）的 mipmap 状态必须一致，否则 create_from_images 会拒绝整张 array。
 	# 所以 micro 也 resize 到 target_size 并 generate_mipmaps()。
 	var micro_image := _load_terrain_micro_layer_image(material_layer_size)
-	if micro_image != null:
+	var has_micro := micro_image != null
+	if has_micro:
 		images.append(micro_image)
 	var texture := Texture2DArray.new()
 	var create_error := texture.create_from_images(images)
+	images.clear()
+	micro_image = null
 	if create_error != OK:
 		return {"texture": null, "reason": "array_create_failed:%s" % create_error}
-	return {"texture": texture, "reason": "" if micro_image != null else "terrain_micro_layer_missing"}
+	return {"texture": texture, "reason": "" if has_micro else "terrain_micro_layer_missing"}
 
 
 static func _load_terrain_micro_layer_image(target_size: int) -> Image:

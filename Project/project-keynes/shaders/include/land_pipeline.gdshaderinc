@@ -172,7 +172,7 @@ SurfaceParams compute_land_base_surface(
 	float river_t = river_t_raw;
 	float outline_t = smoothstep(river_threshold_low * 0.78, river_threshold_low, flow)
 			* (1.0 - smoothstep(river_threshold_high, min(river_threshold_high + 0.22, 1.0), flow));
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if (river_t > 0.001 && river_flow_enabled && river_flow_speed > 0.001 && visual_quality >= 1) {
 		float pulse = 1.0 + 0.055 * sin(dot(wp, vec2(0.35, 0.42)) - world_time * 0.55);
 		river_t = clamp(river_t * pulse, 0.0, 1.0);
@@ -197,7 +197,7 @@ SurfaceParams compute_land_base_surface(
 			* (1.0 - smoothstep(0.30, 0.52, canal_raw));
 	vec3 canal_bank_col = mix(river_outline_color, vec3(0.40, 0.35, 0.28), 0.58);
 	vec3 canal_water_col = mix(river_surface, river_color, 0.45);
-#if !defined(PK_MOBILE_ANY)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if (canal_t > 0.001 && visual_quality >= 1) {
 		float engineered_flow = 0.96 + 0.04 * sin(dot(wp, vec2(0.52, -0.31))
 				- world_time * 0.38);

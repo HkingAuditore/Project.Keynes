@@ -18,7 +18,8 @@ const CLOUD_BASE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_shado
 const FIELD_UPDATE_HZ := 60.0
 const MOBILE_FIELD_UPDATE_HZ := 15.0
 const WIND_BLEND_DURATION_USEC := 1200000
-const WEATHER_BLEND_MIN_DURATION_USEC := 1200000
+const WEATHER_BLEND_MIN_DURATION_USEC := 50000.0
+const WEATHER_BLEND_MAX_DURATION_USEC := 4500000.0
 
 var _world: WorldData
 var _map: MapData
@@ -41,6 +42,7 @@ var _wind_blend_start_usec := 0
 var _last_lut_update_usec := -1
 var _last_lut_change_usec := 0
 var _commit_interval_usec := WEATHER_BLEND_MIN_DURATION_USEC
+var _interval_pending := false
 var _last_pushed_lerp := -1.0
 var _wind_source := preload("res://scripts/rendering/weather_wind_source.gd").new()
 var _last_night_visibility := -1.0
@@ -309,6 +311,18 @@ func _sync_map_visibility(map_renderer: CanvasItem) -> void:
 func get_quality_resolution() -> Vector2i:
 	return _field_size
 
+func note_weather_publication(previous_stamp: int, stamp: int,
+		interval_pending: bool, current_interval: float) -> Vector2:
+	var interval := current_interval
+	var pending := false
+	if stamp != previous_stamp:
+		if previous_stamp >= 0 and interval_pending:
+			var gap := float(stamp - previous_stamp)
+			if gap >= WEATHER_BLEND_MIN_DURATION_USEC and gap <= WEATHER_BLEND_MAX_DURATION_USEC:
+				interval = gap
+		pending = true
+	return Vector2(interval, 1.0 if pending else 0.0)
+
 
 func _process(delta: float) -> void:
 	_sync_wind_lut(false)
@@ -320,12 +334,12 @@ func _process(delta: float) -> void:
 		_world_time = next_time
 	var update_usec := int(_world.weather_lut_update_usec)
 	if update_usec != _last_lut_update_usec:
-		if _last_lut_update_usec >= 0:
-			var gap := float(update_usec - _last_lut_update_usec)
-			if gap > 1000.0 and gap < 5000000.0:
-				_commit_interval_usec = maxf(WEATHER_BLEND_MIN_DURATION_USEC,
-					lerpf(_commit_interval_usec, gap, 0.3))
+		var publication := note_weather_publication(
+				_last_lut_update_usec, update_usec,
+				_interval_pending, _commit_interval_usec)
 		_last_lut_update_usec = update_usec
+		_commit_interval_usec = publication.x
+		_interval_pending = publication.y > 0.5
 		_last_lut_change_usec = Time.get_ticks_usec()
 		_weather_lerp = 0.0
 		_last_pushed_lerp = -1.0
@@ -454,10 +468,12 @@ func _configure_shaders() -> void:
 static func _shared_noise_texture() -> Texture2D:
 	if _noise_texture_cache != null:
 		return _noise_texture_cache
-	var image := load(CLOUD_NOISE_TEXTURE_PATH) as Image
+	var image := ResourceLoader.load(
+		CLOUD_NOISE_TEXTURE_PATH, "Image", ResourceLoader.CACHE_MODE_IGNORE) as Image
 	if image == null:
 		return null
 	# 烘焙时已经 generate_mipmaps()，这里原样上传，filter_linear_mipmap 才有效。
+	# CACHE_MODE_IGNORE 避免把 5.33 MB CPU Image 永久钉在全局 ResourceCache。
 	_noise_texture_cache = ImageTexture.create_from_image(image)
 	return _noise_texture_cache
 
@@ -465,7 +481,8 @@ static func _shared_noise_texture() -> Texture2D:
 static func _shared_base_texture() -> Texture2D:
 	if _base_texture_cache != null:
 		return _base_texture_cache
-	var image := load(CLOUD_BASE_TEXTURE_PATH) as Image
+	var image := ResourceLoader.load(
+		CLOUD_BASE_TEXTURE_PATH, "Image", ResourceLoader.CACHE_MODE_IGNORE) as Image
 	if image == null:
 		return null
 	_base_texture_cache = ImageTexture.create_from_image(image)

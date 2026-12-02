@@ -14,12 +14,15 @@ var progress := 0.0
 var _tree: SceneTree
 var _thread: Thread
 var _type_hint: String
+var _cache_mode: ResourceLoader.CacheMode = ResourceLoader.CACHE_MODE_REUSE
 var _paths: Array[String] = []
 var _expanded: Dictionary = {}
 var _loaded: Dictionary = {}
 
-func _init(path: String, type_hint: String = "Resource") -> void:
+func _init(path: String, type_hint: String = "Resource",
+		cache_mode: ResourceLoader.CacheMode = ResourceLoader.CACHE_MODE_REUSE) -> void:
 	_tree = Engine.get_main_loop() as SceneTree
+	_cache_mode = cache_mode
 	if _tree == null:
 		start_error = ERR_UNAVAILABLE
 	else:
@@ -27,7 +30,7 @@ func _init(path: String, type_hint: String = "Resource") -> void:
 			# Godot's threaded-request token can leak when completion is
 			# claimed while the loader is dropping its final reference.
 			_thread = Thread.new()
-			start_error = _thread.start(ResourceLoader.load.bind(path, type_hint))
+			start_error = _thread.start(ResourceLoader.load.bind(path, type_hint, cache_mode))
 		else:
 			_type_hint = type_hint
 			_paths.push_back(path)
@@ -72,7 +75,7 @@ func _load_dependency_slice() -> void:
 		else:
 			_paths.pop_back()
 			if _paths.is_empty():
-				_finish(ResourceLoader.load(path, _type_hint))
+				_finish(ResourceLoader.load(path, _type_hint, _cache_mode))
 				return
 			# Retain the dependencies so the scene parse can reuse the engine cache.
 			if not _loaded.has(path):

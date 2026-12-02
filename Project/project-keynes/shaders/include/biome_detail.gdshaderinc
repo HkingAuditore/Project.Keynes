@@ -81,229 +81,13 @@ vec3 baked_biome_detail(int biome, vec2 uv) {
 }
 #endif
 
-// 原样保留的低频配方（含 vq<=0 早退）。对外只通过下面的 procedural_biome_detail()
-// 调用，本函数不再直接被片段着色器引用。
+// 对外入口：全平台全档位移除程序化群系细节，直接返回中性调制因子。
 vec3 procedural_biome_detail_base(int biome, vec2 wp, vec2 uv) {
-	if (visual_quality <= 0) {
-		return vec3(1.0);
-	}
-#if defined(PK_MOBILE_ANY)
 	return vec3(1.0);
-#else
-	// [albedo-visibility 2026-07-31] 桌面高画质必须跑完整 per-biome 程序纹理。
-	// 旧逻辑：只要绑了 terrain_detail（tiled 模式永远绑）就早退到单通道 L8，
-	// 导致 visual_quality=2 时下方整段森林/沙丘/岩纹配方变成死代码——这就是
-	// "高画质也看不出纹理"的根因。中画质继续用烘焙 L8 保性能。
-	// [web-high-features 2026-11-01 / 方案 B] 非 tiled（含 Web/Compatibility）的
-	// detail 已迁到 terrain_surface_tex layer2，`terrain_detail_available()` 对
-	// tiled(2D 绑定)/非 tiled(layer_count>=3) 都成立；LOW(vq<=0) 在上方已早退。
-#ifdef VT_USE_TERRAIN_DETAIL
-	if (visual_quality < 2 && terrain_detail_available()) {
-		return baked_biome_detail(biome, uv);
-	}
-#endif
-	if (visual_quality == 1) {
-		float n = fbm(wp * 0.18, 2);
-		float amp = 0.060;
-		if (biome == B_FOREST || biome == B_JUNGLE || biome == B_TAIGA || biome == B_MANGROVE) {
-			amp = 0.095;
-		} else if (biome == B_MOUNTAIN || biome == B_HILL || biome == B_BADLANDS || biome == B_GLACIER) {
-			amp = 0.085;
-		} else if (biome == B_DESERT || biome == B_SALT_FLAT) {
-			float bands = sin(dot(wp, vec2(0.85, 0.30)) * 0.040 + n * 4.0) * 0.5 + 0.5;
-			return vec3(mix(0.94, 1.07, bands));
-		} else if (biome == B_SWAMP || biome == B_DELTA || biome == B_OASIS) {
-			amp = 0.075;
-		}
-		return vec3(mix(1.0 - amp, 1.0 + amp, n));
-	}
-	if (biome == B_FOREST) {
-		float vor = voronoi_cell(wp * 0.30);
-		float n = fbm(wp * 0.40, 3);
-		float modulator = mix(0.78, 1.15, smoothstep(0.05, 0.6, vor));
-		modulator *= mix(0.92, 1.05, n);
-		return vec3(modulator);
-	}
-	if (biome == B_GRASSLAND) {
-		float n = fbm(wp * 0.18, 3);
-		float micro = fbm(wp * 0.45, 1);  // v9.fbm-opt：micro ±0.05，单 octave 足够
-		return vec3(mix(0.85, 1.10, n) * mix(0.95, 1.05, micro));
-	}
-	if (biome == B_DESERT) {
-		vec2 dune_dir = vec2(0.85, 0.30);
-		float t = dot(wp, dune_dir) * 0.040;
-		// v9.fbm-opt：sin 内部的 phase 扰动，单 octave 已经够"沙丘走向有变化"
-		float waves = sin(t + fbm(wp * 0.06, 1) * 5.0) * 0.5 + 0.5;
-		float micro = fbm(wp * 0.30, 1);
-		return vec3(mix(0.88, 1.10, waves) * mix(0.95, 1.05, micro));
-	}
-	if (biome == B_HILL) {
-		float n = fbm(wp * 0.20, 3);
-		float micro = fbm(wp * 0.45, 1);  // v9.fbm-opt
-		// 放大丘陵明暗纹理，让中海拔读起来更像连续坡面而不是一块均匀台面。
-		return vec3(mix(0.82, 1.12, n) * mix(0.93, 1.06, micro));
-	}
-	if (biome == B_MOUNTAIN) {
-		// [山体去点阵 2026-06-25] 降频 + 降对比：用更大尺度的块面与岩体分区取代
-		// 高频细密岩点，避免"点阵噪声"观感，更接近真实连绵山脉的大面块。
-		//   freq 0.32→0.20 / oct 4→3   → 特征更大更柔
-		//   voronoi 0.14→0.095          → 岩体分区更宽
-		//   crag    0.62→0.38 / amp ↓   → 弱化高频岩脊
-		//   亮度对比 0.68~1.16 → 0.86~1.10（约 2.4×→1.28× 收窄）
-		float n = fbm(wp * 0.20, 3);
-		float vor = voronoi_cell(wp * 0.095);
-		float crag = fbm(wp * 0.38 + vec2(13.0, -7.0), 2);
-		return vec3(mix(0.86, 1.10, n) * mix(0.94, 1.05, smoothstep(0.06, 0.55, vor)) * mix(0.975, 1.03, crag));
-	}
-	if (biome == B_PLAIN) {
-		float n = fbm(wp * 0.12, 3);
-		float micro = fbm(wp * 0.40, 1);  // v9.fbm-opt
-		return vec3(mix(0.92, 1.08, n) * mix(0.97, 1.03, micro));
-	}
-	if (biome == B_TUNDRA) {
-		float n = fbm(wp * 0.16, 3);
-		return vec3(mix(0.85, 1.08, n));
-	}
-	if (biome == B_SNOW) {
-		float n = fbm(wp * 0.20, 3);
-		float micro = fbm(wp * 0.50, 1);  // v9.fbm-opt
-		return vec3(mix(0.78, 1.03, n) * mix(0.94, 1.02, micro));
-	}
-	if (biome == B_SWAMP) {
-		float pools = fbm(wp * 0.55, 3);
-		float mud = fbm(wp * 0.18 + vec2(13.0, -7.0), 2);
-		float pool_factor = smoothstep(0.55, 0.45, pools);
-		float base_mod = mix(0.88, 1.08, mud);
-		float pool_mod = mix(1.0, 0.78, pool_factor);
-		return vec3(base_mod * pool_mod);
-	}
-	if (biome == B_JUNGLE) {
-		float canopy = voronoi_cell(wp * 0.45);
-		float n = fbm(wp * 0.55, 3);
-		float micro = fbm(wp * 1.20, 1);  // v9.fbm-opt：micro ±0.05，单 octave 足够
-		float canopy_mod = mix(0.72, 1.08, smoothstep(0.05, 0.55, canopy));
-		float n_mod = mix(0.92, 1.05, n);
-		float micro_mod = mix(0.94, 1.04, micro);
-		return vec3(canopy_mod * n_mod * micro_mod);
-	}
-	if (biome == B_SAVANNA) {
-		// 稀树草原：金黄草低频 fbm + 散点深绿（树丛）voronoi
-		float grass = fbm(wp * 0.16, 3);
-		float trees = voronoi_cell(wp * 0.22);
-		float tree_factor = smoothstep(0.05, 0.45, trees);
-		float grass_mod = mix(0.85, 1.12, grass);
-		float tree_mod = mix(0.62, 1.0, tree_factor);
-		return vec3(grass_mod * tree_mod);
-	}
-	if (biome == B_TAIGA) {
-		// 泰加：FOREST 同款但更暗、加冷调白点（积雪未融）
-		float vor = voronoi_cell(wp * 0.34);
-		float n = fbm(wp * 0.40, 3);
-		float patches = fbm(wp * 0.65 + vec2(11.0, 17.0), 2);
-		float modulator = mix(0.70, 1.05, smoothstep(0.05, 0.6, vor));
-		modulator *= mix(0.90, 1.04, n);
-		float frost = smoothstep(0.78, 0.92, patches);
-		modulator *= mix(1.0, 1.18, frost);
-		return vec3(modulator);
-	}
-	if (biome == B_STEPPE) {
-		float n = fbm(wp * 0.14, 3);
-		float micro = fbm(wp * 0.50, 1);  // v9.fbm-opt
-		return vec3(mix(0.90, 1.06, n) * mix(0.96, 1.04, micro));
-	}
-	if (biome == B_SHRUBLAND) {
-		// 灌丛：中频斑点（灌木簇）+ 微干燥粒
-		float vor = voronoi_cell(wp * 0.36);
-		float n = fbm(wp * 0.30, 3);
-		float bush = mix(0.82, 1.05, smoothstep(0.05, 0.55, vor));
-		float n_mod = mix(0.93, 1.06, n);
-		return vec3(bush * n_mod);
-	}
-	if (biome == B_MANGROVE) {
-		// 红树林：SWAMP 同款水洼但更深、加密集树根 voronoi
-		float pools = fbm(wp * 0.50, 3);
-		float roots = voronoi_cell(wp * 0.55);
-		float pool_factor = smoothstep(0.55, 0.40, pools);
-		float root_mod = mix(0.78, 1.0, smoothstep(0.05, 0.45, roots));
-		float pool_mod = mix(1.0, 0.70, pool_factor);
-		return vec3(root_mod * pool_mod);
-	}
-	if (biome == B_GLACIER) {
-		// 冰川：低频起伏
-		float n = fbm(wp * 0.18, 3);
-		return vec3(mix(0.92, 1.06, n));
-	}
-	if (biome == B_DELTA) {
-		float n = fbm(wp * 0.35, 3);
-		float fans = fbm(wp * 0.55 + vec2(13.0, -7.0), 2);
-		float pools = smoothstep(0.55, 0.40, fans);
-		float n_mod = mix(0.85, 1.10, n);
-		float pool_mod = mix(1.0, 0.78, pools);
-		return vec3(n_mod * pool_mod);
-	}
-	if (biome == B_OASIS) {
-		// 绿洲：中心鲜绿 + 周围淡黄沙渐变（径向 fade 用 voronoi 距离场）
-		float vor = voronoi_cell(wp * 0.40);
-		float n = fbm(wp * 0.50, 3);
-		// vor 越小 = 越靠近某个特征点（绿洲核心） → 鲜绿
-		float core = smoothstep(0.40, 0.05, vor);
-		float n_mod = mix(0.92, 1.10, n);
-		float core_mod = mix(0.85, 1.20, core);
-		return vec3(n_mod * core_mod);
-	}
-	if (biome == B_SALT_FLAT) {
-		float crystals = voronoi_cell(wp * 1.10);
-		float crystal_factor = smoothstep(0.0, 0.15, crystals);
-		float crack = voronoi_cell(wp * 0.30);
-		float crack_factor = smoothstep(0.0, 0.10, crack);
-		return vec3(mix(0.85, 1.10, crystal_factor) * mix(0.95, 1.02, crack_factor));
-	}
-	if (biome == B_BADLANDS) {
-		// 荒原：横向沉积层条纹（用世界 y mod）+ 高频粗砂
-		float bands = sin(wp.y * 0.45 + fbm(wp * 0.12, 2) * 4.0) * 0.5 + 0.5;
-		float sand = fbm(wp * 0.40, 3);
-		return vec3(mix(0.85, 1.18, bands) * mix(0.92, 1.06, sand));
-	}
-	// ── terrain-overhaul 新增地形 detail ──
-	if (biome == B_COLD_DESERT) {
-		// 寒漠：低对比砾漠斑驳 + 微风成纹理（比热沙漠更冷更碎）
-		float n = fbm(wp * 0.22, 3);
-		float grit = fbm(wp * 0.55, 1);
-		return vec3(mix(0.90, 1.08, n) * mix(0.96, 1.04, grit));
-	}
-	if (biome == B_CHAPARRAL) {
-		// 硬叶灌丛：中频灌木簇（voronoi）+ 干草微粒
-		float vor = voronoi_cell(wp * 0.40);
-		float n = fbm(wp * 0.32, 3);
-		return vec3(mix(0.84, 1.05, smoothstep(0.05, 0.55, vor)) * mix(0.94, 1.05, n));
-	}
-	if (biome == B_MOOR) {
-		// 泥炭湿原：低频水洼斑 + 苔藓微纹（偏暗、低对比）
-		float pools = fbm(wp * 0.45, 3);
-		float pool_factor = smoothstep(0.55, 0.40, pools);
-		float n = fbm(wp * 0.28, 2);
-		return vec3(mix(0.88, 1.04, n) * mix(1.0, 0.80, pool_factor));
-	}
-	if (biome == B_FLOODPLAIN) {
-		// 泛滥平原：曲流/牛轭斑（中频 fbm）+ 肥沃斑驳
-		float n = fbm(wp * 0.30, 3);
-		float ribbons = fbm(wp * 0.50 + vec2(9.0, -5.0), 2);
-		float ribbon_mod = mix(1.0, 0.85, smoothstep(0.55, 0.42, ribbons));
-		return vec3(mix(0.90, 1.08, n) * ribbon_mod);
-	}
-	if (biome == B_MESA) {
-		// 方山：平顶 + 陡壁横向岩层条带（比 BADLANDS 更规整、更暖）
-		float bands = sin(wp.y * 0.36 + fbm(wp * 0.10, 2) * 3.0) * 0.5 + 0.5;
-		float rock = fbm(wp * 0.34, 3);
-		return vec3(mix(0.88, 1.14, bands) * mix(0.94, 1.05, rock));
-	}
-	return vec3(1.0);
-#endif
 }
 
-// 对外入口：全平台全档位移除近景 fbm 噪点层，直接返回低频/纯色基底。
 vec3 procedural_biome_detail(int biome, vec2 wp, vec2 uv) {
-	return procedural_biome_detail_base(biome, wp, uv);
+	return vec3(1.0);
 }
 
 // ─── [landform 轴可视化 2026-06-25] 地貌专属着色配方 ─────────────────────────
@@ -332,12 +116,6 @@ vec4 landform_visual(
 		float wall = smoothstep(0.22, 0.60, slope_mag);
 		vec3 basalt = col * vec3(0.62, 0.58, 0.59);
 		vec3 basalt_shaded = mix(basalt, basalt * vec3(0.76, 0.72, 0.70), wall);
-#if !defined(MOBILE_QUALITY_LOW) && !defined(MOBILE_QUALITY_MID) && !defined(MOBILE_QUALITY_HIGH)
-		if (visual_quality >= 1) {
-			float rock = fbm(wp * 0.22, 2);
-			basalt_shaded *= mix(0.95, 1.06, rock);
-		}
-#endif
 		return vec4(mix(col, basalt_shaded, cone_mask), 0.0);
 	}
 	if (landform == LF_PLATEAU) {
@@ -357,12 +135,6 @@ vec4 landform_visual(
 		float rock_mask = clamp(wall * 0.42 + bank * 0.24, 0.0, 0.48) * dry_land;
 		vec3 warm_rock = col * vec3(1.055, 0.985, 0.925);
 		vec3 rgb = mix(col, warm_rock, rock_mask);
-#if !defined(MOBILE_QUALITY_LOW) && !defined(MOBILE_QUALITY_MID) && !defined(MOBILE_QUALITY_HIGH)
-		if (visual_quality >= 1) {
-			float band = fbm(wp * 0.20, 2);
-			rgb *= mix(1.0, mix(0.985, 1.015, band), rock_mask);
-		}
-#endif
 		return vec4(rgb, 0.0);
 	}
 	if (landform == LF_RIFT_VALLEY) {

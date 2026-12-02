@@ -54,7 +54,16 @@
 //
 // 现在 HIGH = 「桌面同款光照路径 + 只为移动 GPU 保留的 SLIM 裁剪」；
 // LOW / MID 行为逐字节不变（默认 auto 档仍然落在 LOW）。
+// [mobile-high-slim-tier 2026-12-02] 为冲刺移动高画质 60 FPS，编译期裁掉低性价比重路径：
+// 陆地像素噪声、水面双波浪/细节法线/域扭曲、河面动态脉冲、天气 fbm/域扭曲/6 邻居采样、
+// 以及地被桌面级 3-cell 多 tap，同时保留山体阴影、单波浪水面光学(SSS/闪点/反射)与地形材质贴图。
 #define PK_MOBILE_HIGH_SLIM
+#define PK_SKIP_DETAIL_NORMALS
+#define PK_SKIP_PIXEL_NOISE
+#define PK_SKIP_PROCEDURAL_DETAIL
+#define PK_SKIP_EXTRA_WATER_NOISE
+#define PK_SKIP_WEATHER_DETAIL
+#define PK_SKIP_VEGETATION_SHADING
 #else
 #define PK_QUALITY_DESKTOP
 #endif

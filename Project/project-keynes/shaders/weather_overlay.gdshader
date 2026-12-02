@@ -897,7 +897,7 @@ FrontField sample_field_weather(vec2 wp) {
 	int secondary_id = (edge_w > 0.0001) ? wx_decode_edge_secondary(uv) : -1;
 	// [web-weather-min] web 变体保留桌面版的「副格连续混合」：每像素只多 1 次 weather_lut
 	// 采样，却能去掉 DitherUV 的硬边；web 的瓶颈是编译期，不是这 1 次采样。
-#if defined(PK_MOBILE_ANY) && !defined(PK_WEB_WEATHER_MIN)
+#if (defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)) && !defined(PK_WEB_WEATHER_MIN)
 	if (secondary_id >= 0 && wx_mobile_dither_uv_threshold(uv, wp) < edge_w) {
 		cid_c = secondary_id;
 	}
@@ -945,7 +945,7 @@ FrontField sample_field_weather(vec2 wp) {
 	// per-cell 标量；只采中心 cell 会让同一片噪声在六边形边界被不同阈值硬切。
 	// 用真实 pointy-top 六邻居的世界偏移做低权重空间混合，只混合连续量，
 	// 天气类型仍由中心 cell 决定。这样跨 cell 的云形不会重新起一套阈值。
-#if !defined(PK_MOBILE_ANY) && !defined(PK_WEB_WEATHER_MIN)
+#if !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_WEB_WEATHER_MIN)
 	if (effective_weather_quality() >= 1) {
 		vec2 hex_east = vec2(hex_world_diameter * 0.8660254, 0.0);
 		vec2 hex_diag = vec2(hex_world_diameter * 0.4330127,

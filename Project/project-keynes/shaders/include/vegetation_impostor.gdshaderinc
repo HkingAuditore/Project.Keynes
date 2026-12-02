@@ -569,7 +569,7 @@ void fragment() {
 	bool far = true;
 #else
 	float elem_px = ctx.radius / px;
-#ifdef PK_MOBILE_ANY
+#if defined(PK_MOBILE_ANY) || defined(PK_MOBILE_HIGH_SLIM)
 	bool far = elem_px < 6.0;
 #else
 	// PC 中画质（veg_shade_quality == 1）保留近景法线、AO 与树下阴影；高画质
@@ -619,7 +619,7 @@ void fragment() {
 	float sun_vis = 1.0;
 	float floor_shadow = 0.0;
 	float ground_ao = 0.0;
-#if defined(PK_VEG_GROVE) && !defined(PK_MOBILE_ANY)
+#if defined(PK_VEG_GROVE) && !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM)
 	if ((form == VF_BROADLEAF || form == VF_CONIFER || form == VF_PALM || form == VF_SNAG)
 			&& veg_shade_quality >= 2 && v_f.w > 0.0) {
 		vec2 ap_ao = abs(p);
@@ -649,7 +649,7 @@ void fragment() {
 			}
 		}
 	}
-#elif !defined(PK_MOBILE_ANY) && !defined(PK_VEG_FAR_ONLY)
+#elif !defined(PK_MOBILE_ANY) && !defined(PK_MOBILE_HIGH_SLIM) && !defined(PK_VEG_FAR_ONLY)
 	float hs = vf_height_scale(form);
 	if (crown_art_bound && !far && veg_shade_quality >= 1 && v_f.w > 0.0) {
 		bool casts_shadow = form != VF_ROCK && local_day > 0.02 && hs > 0.1;

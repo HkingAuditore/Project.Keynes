@@ -154,6 +154,8 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 			"edge_distance_saturate_hex": float(bundle.get("edge_distance_saturate_hex", 0.90)),
 			"hashes": bundle.get("hashes", {}),
 		})
+		# 及时释放本层像素 PackedByteArray，避免跨 await 帧累积驻留 CPU 堆。
+		bundle.clear()
 
 	tiles.static_ready = true
 	# Horizon starts neutral. The renderer's asynchronous tiled horizon module replaces
