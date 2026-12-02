@@ -55,6 +55,11 @@ const PK_WEB_ENABLE_FOG_FULL_SHADER := true
 ## world_map.gdshader 的早退分支输出同一个颜色；只有 q0（无光照）时两者才真的对得齐，
 ## 见 supports_terrain_early_out()。
 const UNEXPLORED_COLOR := Color(0.52, 0.56, 0.64)
+const DENSITY_SHADER_PATH: String = "res://shaders/fog_density_map.gdshader"
+const CLOUD_BASE_TEX_PATH: String = "res://assets/textures/weather/fog_cloud_base.png"
+const CLOUD_EROSION_TEX_PATH: String = "res://assets/textures/weather/fog_cloud_erosion.png"
+const DENSITY_MAP_SIZE := 512
+const DENSITY_STEP := 0.0250  # 10 Hz Pass 1 density refresh (cloud-evolution seconds)
 
 var _mesh_inst: MeshInstance2D
 var _shader_mat: ShaderMaterial
@@ -68,6 +73,8 @@ var _edge_distance_tex: Texture2D = null
 var _edge_transition_width: float = 0.84
 var _enabled: bool = true
 var _world_time: float = 0.0
+var _density_table: SubViewport
+var _density_tick := -INF
 var _visual_tiles = null
 # 与 WeatherLayer 同一表现时钟语义：运行时按游戏倍速推进；暂停时保留 1x 环境运动，
 # 避免整个大气层完全冻结。
@@ -95,8 +102,6 @@ var _built_cell_field: bool = false
 ## renderer_material_publish._sync_cell_lut_textures 同一个取舍：不靠"绑一次"的假设，
 ## 但也不每帧盲推十几个 set_shader_parameter）。
 var _cell_field_sig: Dictionary = {}
-## 调试档不属于场函数签名。早退开关变化会重建 shader，必须在重建后写回。
-var _fog_debug_view: int = 0
 
 # TOD：earth_daylight 的三个相位 uniform 与调试项，与 WeatherLayer 同套。
 var _day_night_enabled: bool = true
@@ -154,6 +159,72 @@ func _process(delta: float) -> void:
 
 func _push_animation_time() -> void:
 	_shader_mat.set_shader_parameter("world_time", _world_time)
+	_sync_density_table()
+
+
+func _uses_density_table() -> bool:
+	return effective_quality() > 0 and DisplayServer.get_name() != "headless"
+
+
+const DENSITY_PARAM_MAP := {
+	&"vol_cloud_softness": "cloud_softness",
+	&"vol_warp_strength": "warp_strength",
+	&"vol_erosion_strength": "erosion_strength",
+	&"vol_density_gain": "density_gain",
+	&"vol_layer_extinction": "layer_extinction",
+}
+
+func _push_density_authoring_params() -> void:
+	if _density_table == null or _shader_mat == null:
+		return
+	for src_name: StringName in DENSITY_PARAM_MAP:
+		var val: Variant = _shader_mat.get_shader_parameter(src_name)
+		if val != null:
+			_density_table.material.set_shader_parameter(String(DENSITY_PARAM_MAP[src_name]), float(val))
+
+
+func _on_material_param_changed(param_name: StringName, value: Variant) -> void:
+	_scaled.dirty = true
+	if _density_table == null or value == null:
+		return
+	if DENSITY_PARAM_MAP.has(param_name):
+		_density_table.material.set_shader_parameter(String(DENSITY_PARAM_MAP[param_name]), float(value))
+		_density_table.refresh()
+	elif param_name == &"vol_morph_speed" or param_name == &"churn_speed":
+		_density_tick = -INF
+		_sync_density_table()
+
+
+func _sync_density_table() -> void:
+	if not _uses_density_table():
+		if _density_table != null:
+			_shader_mat.set_shader_parameter("fog_density_map", null)
+			_shader_mat.set_shader_parameter("fog_cloud_detail", null)
+			_density_table.queue_free()
+			_density_table = null
+			_density_tick = -INF
+		return
+	if _density_table == null:
+		_density_table = preload("res://scripts/rendering/render_data_table.gd").new()
+		# The table follows the fog mesh when the player changes its drawing resolution.
+		# RGBA8 (use_hdr=false) halves VRAM/bandwidth and runs on Vulkan, GLES3 and WebGL2.
+		_density_table.configure(_mesh_inst, Vector2i(DENSITY_MAP_SIZE, DENSITY_MAP_SIZE),
+			ResourceLoader.load(DENSITY_SHADER_PATH) as Shader, false)
+		var base_tex: Texture2D = ResourceLoader.load(CLOUD_BASE_TEX_PATH)
+		var erosion_tex: Texture2D = ResourceLoader.load(CLOUD_EROSION_TEX_PATH)
+		_density_table.material.set_shader_parameter("fog_cloud_base", base_tex)
+		_density_table.material.set_shader_parameter("fog_cloud_erosion", erosion_tex)
+		_push_density_authoring_params()
+		_shader_mat.set_shader_parameter("fog_density_map", _density_table.get_texture())
+		_shader_mat.set_shader_parameter("fog_cloud_detail", erosion_tex)
+	var speed: Variant = _shader_mat.get_shader_parameter("churn_speed")
+	var morph: Variant = _shader_mat.get_shader_parameter("vol_morph_speed")
+	var time := _world_time * (0.25 if speed == null else float(speed)) * (1.0 if morph == null else float(morph))
+	var tick := floorf(time / DENSITY_STEP) * DENSITY_STEP
+	if tick != _density_tick:
+		_density_tick = tick
+		_density_table.material.set_shader_parameter("cloud_time", tick)
+		_density_table.refresh()
 
 
 func _effective_render_scale() -> int:
@@ -192,16 +263,16 @@ func _ensure_nodes() -> void:
 		_has_valid_shader = false
 		return
 	_shader_mat = MaterialSyncHub.create_runtime_material(&"fog_of_war", sh, SHADER_PATH)
+	MaterialSyncHub.register_sync_callback(&"fog_of_war", _on_material_param_changed)
 	var empty := DataOverlayBaker.get_empty_texture()
 	_shader_mat.set_shader_parameter("map_index_atlas", empty)
 	_shader_mat.set_shader_parameter("enum_lut", empty)
 	_shader_mat.set_shader_parameter("lut_dims", Vector2(1.0, 1.0))
 	_shader_mat.set_shader_parameter("fog_enabled", true)
-	_shader_mat.set_shader_parameter("fog_shape_tex", preload("res://assets/textures/weather/fog_cloud_shape.png"))
-	_shader_mat.set_shader_parameter("fog_detail_tex", preload("res://assets/textures/weather/fog_cloud_detail.png"))
 	_shader_mat.set_shader_parameter("unexplored_color",
 		MaterialSyncHub.get_param(&"fog_of_war", &"unexplored_color", UNEXPLORED_COLOR))
 	_mesh_inst.material = _shader_mat
+	_sync_density_table()
 	_has_valid_shader = true
 	_push_quality()
 	_push_tod()
@@ -263,10 +334,10 @@ func _load_shader() -> Shader:
 	# 「地形早退像素必须不透明」判定必须在**地形真的早退**时才成立，所以两边只能同开
 	# 同关；这里绝不自己判平台 / 画质 / 项目设置。
 	# 关 = 一个字节都不加（与今日逐字节相同）。
-	if RenderingServer.get_rendering_device() != null and effective_quality() > 0 and not _cell_field_active():
+	if not _cell_field_sig.get("early", false):
 		prefix += "#define PK_FOG_NO_TERRAIN_QUERY\n"
-	if _desktop_high_detail():
-		prefix += "#define PK_FOG_DESKTOP_HIGH\n"
+	if _uses_density_table():
+		prefix += "#define PK_FOG_VOLUMETRIC\n"
 	_built_cell_field = _cell_field_active()
 	if _built_cell_field:
 		prefix += CELL_FIELD_DEFINE
@@ -369,6 +440,7 @@ func set_mobile_quality_tier(tier_define: String) -> void:
 		var sh := _load_shader()
 		if sh != null:
 			_shader_mat.shader = sh
+			_sync_density_table()
 			_push_quality()
 			_push_tod()
 			_push_edge_transition_data()
@@ -502,9 +574,8 @@ func _sync_cell_field_uniforms(force: bool = false) -> void:
 func set_fog_debug_view(view: int) -> void:
 	if _shader_mat == null:
 		return
-	_fog_debug_view = clampi(view, 0, 3)
 	_scaled.dirty = true
-	_shader_mat.set_shader_parameter("fog_debug_view", _fog_debug_view)
+	_shader_mat.set_shader_parameter("fog_debug_view", clampi(view, 0, 3))
 
 
 func set_bounds(bounds: Rect2) -> void:
@@ -555,22 +626,25 @@ func set_clock_running(running: bool) -> void:
 	_clock_running = running
 
 
-## 运行时质量档保留旧的 0..3 数值，供格边过渡和既有调用使用。
-## 云的额外采样不由这个数值决定，只在 `_desktop_high_detail()` 为真时编译。
+## 运行时质量档。visual_quality 是 0..2，迷雾内部用 0..3：
+## 0 → q0 超低（无光照的纯色云，给低配保底）；1 → q2 中；2 → q3 全效果。
+##
+## 桌面端跳过 q1：q1 是无域扭曲/无质量阴影探针的分层云海，存在的意义是给移动端
+## 中档兜底（编译期 tier 会把上限卡在 q1）。桌面端要么便宜到 q0，要么就该拿到
+## q2/q3 的完整分层密度、散射与柔和自阴影，中间档没有意义。
+##
+## 移动端改走 0/1/2 → q0/q1/q2 的等距映射：编译期档被钉死 LOW，若仍按桌面跳档，
+## "中"会直接落到 q2 的完整散射（移动 GPU 上最贵的一档），而 q1 这个专为移动端
+## 中档准备的分层云海反而永远拿不到。web 保持原映射，避免二次动它的性能基线。
 func set_visual_quality(quality: int) -> void:
-	var used_high_detail := _desktop_high_detail()
+	var used_table := _uses_density_table()
 	_visual_quality = clampi(quality, 0, 2)
 	_fog_quality = _fog_quality_for(_visual_quality)
-	if _shader_mat != null and used_high_detail != _desktop_high_detail():
+	if _shader_mat != null and used_table != _uses_density_table():
 		_shader_mat.shader = _load_shader()
 		_sync_cell_field_uniforms(true)
+		_sync_density_table()
 	_push_quality()
-
-
-## 自阴影和程序化云缘只属于桌面高画质。移动端高档也可能得到较高的 fog_quality，
-## 所以不能用 fog_quality >= 3 作为开关。
-func _desktop_high_detail() -> bool:
-	return _visual_quality >= 2 and not OS.has_feature("mobile") and not OS.has_feature("web")
 
 
 ## visual_quality(0..2) → 迷雾内部档位(0..3)。映射取决于编译档，见两个 helper。
@@ -612,10 +686,11 @@ func effective_quality() -> int:
 
 ## 主地形能否对未探索像素早退。
 ##
-## 早退要求该处输出与位置无关的常量色。烘焙云在所有画质都有空间变化，
-## 所以这里固定拒绝，避免地形常量色从云缝里露出来。
+## 早退的前提是本层在该处输出一个**与地形无关的常量色**，地形怎么画都被盖住。
+## q0 满足（纯色 + 起伏）；q1+ 一旦接入 TOD 光照与高度场着色，颜色随位置和时间
+## 变化，早退分支那块常量色就会露成一块死斑。所以早退只在 q0 放行。
 func supports_terrain_early_out() -> bool:
-	return false
+	return effective_quality() <= 0
 
 
 func set_day_night_enabled(v: bool) -> void:

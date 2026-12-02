@@ -4,8 +4,7 @@ shader_type canvas_item;
 render_mode blend_mix, unshaded;
 
 #include "res://shaders/include/shader_quality.gdshaderinc"
-#if defined(PK_VALLEY_FOG) && !defined(PK_WEATHER_LOW) && !defined(PK_WEATHER_MID) \
-		&& !defined(PK_MOBILE_ANY) && !defined(PK_WEB_WEATHER_MIN)
+#if defined(PK_VALLEY_FOG) && !defined(PK_MOBILE_ANY) && !defined(PK_WEB_WEATHER_MIN)
 #define PK_WEATHER_VALLEY_FOG
 #endif
 // [mobile-high-full 2026-11-17] HIGH 档取消了 PK_MOBILE_ANY（见 shader_quality.gdshaderinc），
@@ -177,6 +176,22 @@ uniform float world_time = 0.0;
 vec3 weather_flow_phases() {
 	float phase = fract(world_time / 24.0);
 	return vec3(phase, fract(phase + 0.5), 1.0 - abs(1.0 - 2.0 * phase));
+}
+
+// 周期序号只在对应相位权重为零时推进。用它改变噪声种子，
+// 相位折返时出现的是另一套不可见形态，而不是同一朵云瞬移。
+vec2 weather_flow_cycles() {
+	float cycle = world_time / 24.0;
+	return vec2(floor(cycle), floor(cycle + 0.5));
+}
+
+// 相位边界才允许采样最新风。周期进行中发布的新风留在权重为零的相位里，
+// 不能改写另一个仍在显示的相位。
+vec2 weather_flow_gate_wind(vec2 previous_wind, vec2 current_wind, float phase) {
+	return phase <= 0.001 ? current_wind : previous_wind;
+}
+float weather_flow_seed(float base_seed, float cycle) {
+	return base_seed + mod(cycle, 997.0) * 13.7;
 }
 // 一个 hex 的“直径”（wp 单位）。邻域采样偏移按它物理换算，避免与 map_index_atlas
 // 的 hex 像素尺度发生频率共振导致六边形晶格。
@@ -405,13 +420,15 @@ float remap_cloud_density(float shape, float coverage, float core_boost) {
 
 // 中云 advection 世界坐标（风向漂移 + 侧向翻卷）。抽出以便云影/光照梯度复用同一坐标系，
 // 避免与 sample_cumulus_layer 内联公式漂移。
-vec2 cumulus_advect(vec2 wp, vec2 axis, float phase) {
+
+vec2 cumulus_advect(vec2 wp, vec2 axis, float phase, float cycle) {
 	// Wind controls transport. Keep the cloud morphology axis stable so a wind
 	// publication cannot rotate the entire cloud pattern in one frame.
 	vec2 shape_dir = normalize(vec2(1.0, 0.15));
 	vec2 side = vec2(-shape_dir.y, shape_dir.x);
-	float t = world_time;
-	return wp - axis * phase * 24.0 * 1.45 + side * sin(t * 0.19 + dot(wp, shape_dir) * 0.0022) * hex_world_diameter * 0.22;
+	float t = cycle * 24.0 + phase * 24.0;
+	return wp - axis * phase * 24.0 * 1.45
+		+ side * sin(t * 0.19 + dot(wp, shape_dir) * 0.0022) * hex_world_diameter * 0.22;
 }
 
 float cloud_density_alpha(float density) {
@@ -488,18 +505,21 @@ float sample_high_cloud_shape(vec2 wp, vec2 axis, float coverage) {
 #endif
 }
 
-float sample_high_cloud_raw(vec2 wp, vec2 axis, float coverage) {
-	vec3 phases = weather_flow_phases();
-	// 固定拉丝方向，局地风只改变平流，避免换风重旋世界坐标。
-	vec2 band_axis = vec2(1.0, 0.15);
-	float a = sample_high_cloud_shape(wp - axis * phases.x * 24.0 * 2.2, band_axis, coverage);
-	float b = sample_high_cloud_shape(wp - axis * phases.y * 24.0 * 2.2, band_axis, coverage);
-	return mix(b, a, phases.z);
-}
-
-float sample_high_cloud(vec2 wp, vec2 axis, float coverage) {
+float sample_high_cloud_pair(vec2 wp, vec2 previous_axis, vec2 current_axis, float coverage) {
 	vec2 primary_wp = wx_wrap_world_pos(wp);
-	float base = sample_high_cloud_raw(primary_wp, axis, coverage);
+	vec3 phases = weather_flow_phases();
+	vec2 cycles = weather_flow_cycles();
+	vec2 phase_previous_axis = weather_flow_gate_wind(previous_axis, current_axis, phases.x);
+	vec2 phase_current_axis = weather_flow_gate_wind(previous_axis, current_axis, phases.y);
+	vec2 band_axis = vec2(1.0, 0.15);
+	float base = mix(
+			sample_high_cloud_shape(primary_wp - phase_current_axis * phases.y * 24.0 * 2.2
+					+ vec2(cycles.y, cycles.y * 0.37),
+				band_axis, coverage),
+			sample_high_cloud_shape(primary_wp - phase_previous_axis * phases.x * 24.0 * 2.2
+					+ vec2(cycles.x, cycles.x * 0.37),
+				band_axis, coverage),
+			phases.z);
 #ifdef PK_WEB_WEATHER_MIN
 	// web-min：接缝伙伴采样会让整份噪声再内联一遍（编译成本 ×2，只换来东西环绕接缝处
 	// 一条几像素宽的过渡）。web 上直接放弃接缝双采样。
@@ -509,7 +529,16 @@ float sample_high_cloud(vec2 wp, vec2 axis, float coverage) {
 	if (seam_w <= 0.001) {
 		return base;
 	}
-	return mix(base, sample_high_cloud_raw(wx_cloud_seam_partner(primary_wp), axis, coverage), seam_w);
+	vec2 seam_wp = wx_cloud_seam_partner(primary_wp);
+	float seam = mix(
+			sample_high_cloud_shape(seam_wp - phase_current_axis * phases.y * 24.0 * 2.2
+					+ vec2(cycles.y, cycles.y * 0.37),
+				band_axis, coverage),
+			sample_high_cloud_shape(seam_wp - phase_previous_axis * phases.x * 24.0 * 2.2
+					+ vec2(cycles.x, cycles.x * 0.37),
+				band_axis, coverage),
+			phases.z);
+	return mix(base, seam, seam_w);
 #endif
 }
 
@@ -527,9 +556,23 @@ float sample_low_fog_raw(vec2 wp, vec2 axis, float intensity, float biome_weight
 	return clamp(fog * intensity * biome_weight, 0.0, 1.0);
 }
 
-float sample_low_fog(vec2 wp, vec2 axis, float intensity, float biome_weight) {
+
+
+float sample_low_fog_pair(vec2 wp, vec2 previous_axis, vec2 current_axis,
+		float intensity, float biome_weight) {
 	vec2 primary_wp = wx_wrap_world_pos(wp);
-	float base = sample_low_fog_raw(primary_wp, axis, intensity, biome_weight);
+	vec3 phases = weather_flow_phases();
+	float coverage = clamp(intensity + 0.12, 0.0, 1.0);
+	vec2 cycles = weather_flow_cycles();
+	vec2 phase_previous_axis = weather_flow_gate_wind(previous_axis, current_axis, phases.x);
+	vec2 phase_current_axis = weather_flow_gate_wind(previous_axis, current_axis, phases.y);
+	float base = mix(
+			cloud_density_soft(primary_wp - phase_current_axis * phases.y * 24.0 * 0.8,
+				coverage, weather_flow_seed(53.0, cycles.y)),
+			cloud_density_soft(primary_wp - phase_previous_axis * phases.x * 24.0 * 0.8,
+				coverage, weather_flow_seed(53.0, cycles.x)),
+			phases.z);
+	base = clamp(base * intensity * biome_weight, 0.0, 1.0);
 #ifdef PK_WEB_WEATHER_MIN
 	// web-min：同 sample_high_cloud，放弃接缝双采样。
 	return base;
@@ -538,24 +581,39 @@ float sample_low_fog(vec2 wp, vec2 axis, float intensity, float biome_weight) {
 	if (seam_w <= 0.001) {
 		return base;
 	}
-	return mix(base, sample_low_fog_raw(wx_cloud_seam_partner(primary_wp), axis, intensity, biome_weight), seam_w);
+	vec2 seam_wp = wx_cloud_seam_partner(primary_wp);
+	float seam = mix(
+			cloud_density_soft(seam_wp - phase_current_axis * phases.y * 24.0 * 0.8,
+				coverage, weather_flow_seed(53.0, cycles.y)),
+			cloud_density_soft(seam_wp - phase_previous_axis * phases.x * 24.0 * 0.8,
+				coverage, weather_flow_seed(53.0, cycles.x)),
+			phases.z);
+	return mix(base, clamp(seam * intensity * biome_weight, 0.0, 1.0), seam_w);
 #endif
 }
 #endif
 
-float cumulus_flow_density(vec2 wp, vec2 axis, float coverage) {
+float cumulus_flow_density(vec2 wp, vec2 previous_axis, vec2 current_axis, float coverage) {
 	vec3 phases = weather_flow_phases();
-	float a = cloud_density_soft(cumulus_advect(wp, axis, phases.x), coverage, 13.0);
-	float b = cloud_density_soft(cumulus_advect(wp, axis, phases.y), coverage, 13.0);
-	return mix(b, a, phases.z);
+	vec2 cycles = weather_flow_cycles();
+	vec2 phase_previous_axis = weather_flow_gate_wind(previous_axis, current_axis, phases.x);
+	vec2 phase_current_axis = weather_flow_gate_wind(previous_axis, current_axis, phases.y);
+	float previous_phase = cloud_density_soft(
+			cumulus_advect(wp, phase_previous_axis, phases.x, cycles.x),
+			coverage, weather_flow_seed(13.0, cycles.x));
+	float current_phase = cloud_density_soft(
+			cumulus_advect(wp, phase_current_axis, phases.y, cycles.y),
+			coverage, weather_flow_seed(13.0, cycles.y));
+	return mix(current_phase, previous_phase, phases.z);
 }
 
-float sample_cumulus_density(vec2 wp, vec2 axis, float coverage) {
+
+float sample_cumulus_density(vec2 wp, vec2 previous_axis, vec2 current_axis, float coverage) {
 	if (coverage <= 0.001) {
 		return 0.0;
 	}
 	vec2 primary_wp = wx_wrap_world_pos(wp);
-	float base = cumulus_flow_density(primary_wp, axis, coverage);
+	float base = cumulus_flow_density(primary_wp, previous_axis, current_axis, coverage);
 #ifdef PK_WEB_WEATHER_MIN
 	// web-min：中云是唯一每像素必算的云密度，接缝双采样等于把它整份再编译一次 → 放弃接缝。
 	return base;
@@ -564,16 +622,19 @@ float sample_cumulus_density(vec2 wp, vec2 axis, float coverage) {
 	if (seam_w <= 0.001) {
 		return base;
 	}
-	return mix(base, cumulus_flow_density(wx_cloud_seam_partner(primary_wp), axis, coverage), seam_w);
+	return mix(base, cumulus_flow_density(wx_cloud_seam_partner(primary_wp),
+			previous_axis, current_axis, coverage), seam_w);
 #endif
 }
 
 // 中云（积云）：视觉主角，跟风漂移、内部持续翻卷。coverage 已是语义云量，单次取密度。
-CloudLayerSample sample_cumulus_layer(vec2 wp, vec2 axis, float coverage) {
+
+CloudLayerSample sample_cumulus_layer(vec2 wp, vec2 previous_axis,
+		vec2 current_axis, float coverage) {
 	if (coverage <= 0.001) {
 		return empty_cloud_layer();
 	}
-	float density = sample_cumulus_density(wp, axis, coverage);
+	float density = sample_cumulus_density(wp, previous_axis, current_axis, coverage);
 	float feather = smoothstep(0.025, 0.30, density) * (1.0 - smoothstep(0.50, 0.86, density));
 	float rim = smoothstep(0.10, 0.46, density) * (1.0 - smoothstep(0.58, 0.98, density));
 	float edge = clamp(feather * 0.72 + rim * 0.42, 0.0, 1.0);
@@ -613,9 +674,11 @@ struct FrontField {
 	float edge;
 	int type;
 	vec2 axis;
+	vec2 previous_axis;
 #ifdef PK_WEATHER_VALLEY_FOG
 	WxValleyFogSample valley_fog;
 	vec2 valley_fog_wind;
+	vec2 valley_fog_wind_previous;
 #else
 	// [cell-field-overlays 2026-11-18 / O2] 低雾用的「山地权重」。旧路径在 fragment 里现算
 	// （4 点 golden-angle 邻域），场函数路径在 sample_field_weather 里用三格 biome 混合，
@@ -636,9 +699,11 @@ FrontField empty_field() {
 	f.edge = 0.0;
 	f.type = WT_CLEAR;
 	f.axis = vec2(1.0, 0.0);
+	f.previous_axis = vec2(1.0, 0.0);
 #ifdef PK_WEATHER_VALLEY_FOG
 	f.valley_fog = wx_empty_valley_fog();
 	f.valley_fog_wind = vec2(0.0);
+	f.valley_fog_wind_previous = vec2(0.0);
 #else
 	f.mountain_w = 0.0;
 #endif
@@ -691,8 +756,13 @@ vec2 wx_sample_wind(int cid) {
 	if (!has_local_wind || cid < 0) return vec2(0.0);
 	vec2 uv = wx_cell_lut_uv(cid);
 	vec2 wind = wx_decode_wind(texture(wind_lut, uv));
-	if (has_wind_prev) wind = mix(wx_decode_wind(texture(wind_lut_prev, uv)), wind, clamp(wind_lerp, 0.0, 1.0));
 	return wind;
+}
+
+vec2 wx_sample_wind_previous(int cid) {
+	if (!has_wind_prev) return wx_sample_wind(cid);
+	if (!has_local_wind || cid < 0) return vec2(0.0);
+	return wx_decode_wind(texture(wind_lut_prev, wx_cell_lut_uv(cid)));
 }
 
 int wx_decode_edge_secondary(vec2 uv) {
@@ -797,6 +867,16 @@ vec2 wx_valley_fog_legacy_wind(ivec2 cell, float weight) {
 	int cid = wx_decode_cell_index((center - world_origin) / world_size);
 	return wx_sample_wind(cid) * weight;
 }
+
+vec2 wx_valley_fog_legacy_wind_previous(ivec2 cell, float weight) {
+	if (weight <= 0.0 || !has_local_wind || lut_dims.x < 1.0) {
+		return vec2(0.0);
+	}
+	vec2 center = hex_size * vec2(PK_HEX_SQRT3 * (float(cell.x) + 0.5 * float(cell.y & 1)),
+			1.5 * float(cell.y));
+	int cid = wx_decode_cell_index((center - world_origin) / world_size);
+	return wx_sample_wind_previous(cid) * weight;
+}
 #endif
 #endif
 
@@ -813,17 +893,20 @@ uniform sampler2D weather_endpoints : filter_linear, repeat_disable;
 
 // Both endpoints carry the current categorical type. The linear sampler
 // interpolates the continuous values of this one cell along the x axis.
-void wx_sample_endpoints(ivec2 c, PkHexGrid grid, out vec4 weather, out vec2 wind) {
+
+void wx_sample_endpoints(ivec2 c, PkHexGrid grid, out vec4 weather,
+		out vec2 previous_wind, out vec2 current_wind) {
 	ivec2 cell = ivec2(pk_posmod(c.x, grid.map_w), clamp(c.y, 0, grid.map_h - 1));
 	float inside = float(c.y == cell.y);
 	float weather_blend = mix(weather_lerp, 1.0, step(0.999, weather_lerp));
-	float wind_blend = mix(wind_lerp, 1.0, step(0.999, wind_lerp));
 	vec2 weather_uv = (vec2(cell * ivec2(2, 1)) + vec2(0.5 + weather_blend, 0.5)) /
 		vec2(ivec2(grid.map_w, grid.map_h) * 2);
 	float endpoint_x_scale = 1.0 / max(2.0 * float(grid.map_w), 1.0);
-	vec2 wind_uv = weather_uv + vec2((wind_blend - weather_blend) * endpoint_x_scale, 0.5);
+	vec2 previous_uv = weather_uv + vec2((0.0 - weather_blend) * endpoint_x_scale, 0.5);
+	vec2 current_uv = weather_uv + vec2((1.0 - weather_blend) * endpoint_x_scale, 0.5);
 	weather = textureLod(weather_endpoints, weather_uv, 0.0) * inside;
-	wind = (textureLod(weather_endpoints, wind_uv, 0.0).rg - 0.5) * (2.5 * inside);
+	previous_wind = (textureLod(weather_endpoints, previous_uv, 0.0).rg - 0.5) * (2.5 * inside);
+	current_wind = (textureLod(weather_endpoints, current_uv, 0.0).rg - 0.5) * (2.5 * inside);
 }
 #endif
 
@@ -1004,7 +1087,12 @@ FrontField sample_field_weather(vec2 wp) {
 	best.edge = vapor_amount * fog_vis;
 	best.type = wt;
 	best.axis = wx_sample_wind(cid_c);
-	if (secondary_id >= 0) best.axis = mix(best.axis, wx_sample_wind(secondary_id), edge_w);
+	best.previous_axis = wx_sample_wind_previous(cid_c);
+	if (secondary_id >= 0) {
+		best.axis = mix(best.axis, wx_sample_wind(secondary_id), edge_w);
+		best.previous_axis = mix(best.previous_axis,
+				wx_sample_wind_previous(secondary_id), edge_w);
+	}
 	return best;
 }
 
@@ -1093,10 +1181,11 @@ vec4 current_prof;
 vec4 previous_prof;
 #ifdef PK_WEATHER_CELL_ENDPOINTS
 	vec4 c0, c1, c2;
+	vec2 previous0, previous1, previous2;
 	vec2 wind0, wind1, wind2;
-	wx_sample_endpoints(t.c0, g, c0, wind0);
-	wx_sample_endpoints(t.c1, g, c1, wind1);
-	wx_sample_endpoints(t.c2, g, c2, wind2);
+	wx_sample_endpoints(t.c0, g, c0, previous0, wind0);
+	wx_sample_endpoints(t.c1, g, c1, previous1, wind1);
+	wx_sample_endpoints(t.c2, g, c2, previous2, wind2);
 	current_prof = w.x * wx_profile_row(c0.r) + w.y * wx_profile_row(c1.r)
 		+ w.z * wx_profile_row(c2.r);
 	previous_prof = current_prof;
@@ -1111,11 +1200,14 @@ vec4 previous_prof;
 	vec2 wind0 = wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + cur, g);
 	vec2 wind1 = wx_fetch_wind(t.c1, PK_WX_LAYER_WIND_BASE + cur, g);
 	vec2 wind2 = wx_fetch_wind(t.c2, PK_WX_LAYER_WIND_BASE + cur, g);
+	vec2 previous0 = wind0;
+	vec2 previous1 = wind1;
+	vec2 previous2 = wind2;
 	current_prof = w.x * wx_profile_row(c0.r) + w.y * wx_profile_row(c1.r) + w.z * wx_profile_row(c2.r);
 	previous_prof = current_prof;
 
-	// 帧间插值（时间平滑）：天气量按 weather_lerp 过渡，风向按 wind_lerp 独立过渡，
-	// 避免 weather_lerp 先到达 1.0 时把未完成的风场插值硬切掉。
+	// 天气量仍按时间插值。风不再插值成一个向量：旧相位固定使用上一发布，
+	// 新相位固定使用当前发布，只通过相位权重交替。
 	// type 通道仍保持离散，用于主导格查询；profile 颜色和 alpha 在下方单独混合。
 	if (weather_lerp < 0.999) {
 		vec4 p0 = wx_fetch_weather(t.c0, prev, g);
@@ -1126,13 +1218,9 @@ vec4 previous_prof;
 		c1.gba = mix(p1.gba, c1.gba, weather_lerp);
 		c2.gba = mix(p2.gba, c2.gba, weather_lerp);
 	}
-	if (wind_lerp < 0.999) {
-		// 风是向量：**先解码再插值**（与旧路径 mix(decode, decode) 同序 —— 在编码域
-		// 插值会把归一化方向算错）。
-		wind0 = mix(wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + prev, g), wind0, wind_lerp);
-		wind1 = mix(wx_fetch_wind(t.c1, PK_WX_LAYER_WIND_BASE + prev, g), wind1, wind_lerp);
-		wind2 = mix(wx_fetch_wind(t.c2, PK_WX_LAYER_WIND_BASE + prev, g), wind2, wind_lerp);
-	}
+	previous0 = wx_fetch_wind(t.c0, PK_WX_LAYER_WIND_BASE + prev, g);
+	previous1 = wx_fetch_wind(t.c1, PK_WX_LAYER_WIND_BASE + prev, g);
+	previous2 = wx_fetch_wind(t.c2, PK_WX_LAYER_WIND_BASE + prev, g);
 
 	// 连续量：原始重心权重 w_raw 的三格线性组合（不锐化，方案 §2 原则表）。
 	// 结果是对偶三角网上的分段线性场 ⇒ 跨格处处连续，所以天气侧不需要 fwidth。
@@ -1172,8 +1260,11 @@ vec4 previous_prof;
 	best.type = wt_dom;
 	// 风：Σ w_i · wind_i（同样 w_raw；prev 已在上面按解码域插值）。
 	best.axis = w.x * wind0 + w.y * wind1 + w.z * wind2;
+	best.previous_axis = w.x * previous0 + w.y * previous1 + w.z * previous2;
 #ifdef PK_WEATHER_VALLEY_FOG
 	best.valley_fog_wind = fog_weights.x * wind0 + fog_weights.y * wind1 + fog_weights.z * wind2;
+	best.valley_fog_wind_previous = fog_weights.x * previous0
+			+ fog_weights.y * previous1 + fog_weights.z * previous2;
 #endif
 
 	// 低雾的「山地权重」：旧路径在 fragment 里做 4 点邻域（桌面）/ 1 点（移动 · Web）；
@@ -1233,10 +1324,13 @@ void fragment() {
 			w.valley_fog_wind = wx_valley_fog_legacy_wind(fog_tri.c0, fog_weights.x)
 					+ wx_valley_fog_legacy_wind(fog_tri.c1, fog_weights.y)
 					+ wx_valley_fog_legacy_wind(fog_tri.c2, fog_weights.z);
+			w.valley_fog_wind_previous = wx_valley_fog_legacy_wind_previous(fog_tri.c0, fog_weights.x)
+					+ wx_valley_fog_legacy_wind_previous(fog_tri.c1, fog_weights.y)
+					+ wx_valley_fog_legacy_wind_previous(fog_tri.c2, fog_weights.z);
 		}
 #endif
 		valley_fog = wx_shade_valley_fog(wp, uv, fog_dx, fog_dy, w.valley_fog,
-				w.valley_fog_wind, ed, valley_fog_probe);
+				w.valley_fog_wind_previous, w.valley_fog_wind, ed, valley_fog_probe);
 	}
 #endif
 
@@ -1293,7 +1387,8 @@ void fragment() {
 #endif
 #endif // PK_CELL_FIELD（旧路径的山地权重邻域采样）
 
-	low_fog = (fog_intensity > 0.001) ? sample_low_fog(wp, w.axis, fog_intensity, mountain_w) : 0.0;
+	low_fog = (fog_intensity > 0.001) ? sample_low_fog_pair(wp,
+			w.previous_axis, w.axis, fog_intensity, mountain_w) : 0.0;
 	fog_layer = make_cloud_layer(
 		remap_cloud_density(low_fog, max(fog_intensity, mountain_w), 0.24),
 		smoothstep(0.04, 0.42, low_fog) * (1.0 - smoothstep(0.54, 0.96, low_fog)),
@@ -1302,14 +1397,12 @@ void fragment() {
 	);
 #endif
 
-	vec2 cumulus_axis = w.axis;
-	vec2 cirrus_axis = w.axis;
-
 	// 高云强度：只随云量出现，不按天气类型开关。
 	float cirrus_intensity = smoothstep(0.10, 0.70, w.cloud) * 0.48;
 	float cirrus = 0.0;
 #ifndef PK_WEATHER_LOW
-	cirrus = (q_weather >= 1) ? sample_high_cloud(wp, cirrus_axis, cirrus_intensity) : 0.0;
+	cirrus = (q_weather >= 1) ? sample_high_cloud_pair(wp,
+			w.previous_axis, w.axis, cirrus_intensity) : 0.0;
 #endif
 	CloudLayerSample cirrus_layer = make_cloud_layer(
 		remap_cloud_density(cirrus, cirrus_intensity, 0.16),
@@ -1320,7 +1413,8 @@ void fragment() {
 
 	// 中云（主云）强度：直接由平滑后的 w.cloud 驱动，避免硬阶跃切出网格边。
 	float cumulus_intensity = w.cloud;
-	CloudLayerSample cumulus_layer = sample_cumulus_layer(wp, cumulus_axis, cumulus_intensity);
+	CloudLayerSample cumulus_layer = sample_cumulus_layer(wp,
+			w.previous_axis, w.axis, cumulus_intensity);
 	float cumulus = cumulus_layer.density;
 
 	// [tod-point-light 2026-06-25] 云响应逐像素点光源 TOD 光照：用 earth_daylight 的 ed.sun_dir

@@ -282,7 +282,7 @@ static func _load_overlay_shader(layer) -> void:
 	var tier_quality := CloudShadowField.quality_for_tier(layer._weather_quality(), shader_tier)
 	var prefix: String = "#define %s\n" % ["PK_WEATHER_LOW", "PK_WEATHER_MID", "PK_WEATHER_HIGH"][tier_quality]
 	layer._valley_fog.compiled = layer.valley_fog_enabled and tier_quality == 2 and not OS.has_feature("web")
-	if layer._valley_fog.compiled:
+	if layer.valley_fog_enabled and not OS.has_feature("web"):
 		prefix += "#define PK_VALLEY_FOG\n"
 	# 平台裁剪宏必须排在质量档宏之前：web 变体要能压过 MOBILE_QUALITY_* 的分支判断。
 	if OS.has_feature("web"):

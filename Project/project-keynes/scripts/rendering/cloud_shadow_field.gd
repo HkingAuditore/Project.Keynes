@@ -17,6 +17,7 @@ const CLOUD_BASE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_shado
 ## 云形位移连续，mask 的取值逻辑保持不变。移动/Web 低分辨率场的成本仍很小。
 const FIELD_UPDATE_HZ := 60.0
 const MOBILE_FIELD_UPDATE_HZ := 15.0
+const WIND_PHASE_CYCLE_SEC := 24.0
 const WIND_BLEND_DURATION_USEC := 1200000
 const WEATHER_BLEND_MIN_DURATION_USEC := 50000.0
 const WEATHER_BLEND_MAX_DURATION_USEC := 4500000.0
@@ -45,6 +46,10 @@ var _commit_interval_usec := WEATHER_BLEND_MIN_DURATION_USEC
 var _interval_pending := false
 var _last_pushed_lerp := -1.0
 var _wind_source := preload("res://scripts/rendering/weather_wind_source.gd").new()
+var _phase0_wind_tex: Texture2D = null
+var _phase1_wind_tex: Texture2D = null
+var _phase0_cycle: int = -1
+var _phase1_cycle: int = -1
 var _last_night_visibility := -1.0
 var _field_update_accum := 1.0
 var _has_weather_source := false
@@ -166,9 +171,11 @@ func configure(bounds: Rect2, world: WorldData, map: MapData, visual_tiles,
 		_last_lut_update_usec = -1
 		_weather_lerp = 1.0
 		_last_pushed_lerp = -1.0
+	if world_changed or map_changed:
+		_reset_phase_wind_luts()
 	_wind_source.bind(world, map)
 	_sync_weather_sources(shader_changed or world_changed)
-	_sync_wind_lut(not _configured or map_changed or shader_changed)
+	_sync_wind_lut(not _configured or map_changed or world_changed or shader_changed)
 	if shader_changed or geometry_changed or world_changed or map_changed:
 		_mark_dirty()
 	_configured = true
@@ -208,6 +215,7 @@ func set_world_time(value: float) -> void:
 	_world_time_external = true
 	if _field_material != null:
 		_field_material.set_shader_parameter("world_time", _world_time)
+	_sync_phase_wind_luts(false)
 
 
 func set_debug_view(enabled: bool) -> void:
@@ -275,11 +283,14 @@ func has_weather_source() -> bool:
 
 
 func configure_wind_inputs(world: WorldData, map: MapData) -> void:
+	if _wind_source.world != world or _wind_source.map != map:
+		_reset_phase_wind_luts()
 	_wind_source.bind(world, map)
 	_sync_wind_lut(true)
 
 
 func clear_inputs() -> void:
+	_reset_phase_wind_luts()
 	_wind_source.bind(null, null)
 	_sync_wind_lut(true)
 	clear_shadow_inputs()
@@ -332,6 +343,7 @@ func _process(delta: float) -> void:
 		# 独立运行 CloudShadowField（没有 HexRenderer host）时保留本地时钟兜底。
 		var next_time := _world_time + maxf(delta, 0.0)
 		_world_time = next_time
+		_sync_phase_wind_luts(false)
 	var update_usec := int(_world.weather_lut_update_usec)
 	if update_usec != _last_lut_update_usec:
 		var publication := note_weather_publication(
@@ -380,7 +392,10 @@ func _process(delta: float) -> void:
 			_field_update_accum = 0.0
 			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	else:
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if _dirty else SubViewport.UPDATE_DISABLED
+		if _dirty:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		else:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		_dirty = false
 
 
@@ -390,6 +405,7 @@ func _ensure_nodes() -> void:
 		_viewport.name = "CloudShadowFieldViewport"
 		_viewport.size = Vector2i(128, 64)
 		_viewport.transparent_bg = true
+		_viewport.use_hdr_2d = true
 		_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 		_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		add_child(_viewport)
@@ -630,13 +646,67 @@ func _sync_wind_lut(force: bool) -> void:
 			_wind_lerp = 1.0
 			_wind_blend_start_usec = 0
 		_mark_dirty()
+	_sync_phase_wind_luts(changed and not _wind_source.has_previous)
 	if _field_material != null:
 		_field_material.set_shader_parameter("wind_lut", _wind_source.current)
 		_field_material.set_shader_parameter("wind_lut_prev", _wind_source.previous)
 		_field_material.set_shader_parameter("has_wind_prev", _wind_source.has_previous)
 		_field_material.set_shader_parameter("has_local_wind", _wind_source.current != null)
 		_field_material.set_shader_parameter("wind_lerp", _wind_lerp)
+		_push_phase_wind_uniforms()
 	wind_lut_changed.emit(_wind_source.current, _wind_source.previous, _wind_source.has_previous)
+
+
+func _reset_phase_wind_luts() -> void:
+	_phase0_wind_tex = null
+	_phase1_wind_tex = null
+	_phase0_cycle = -1
+	_phase1_cycle = -1
+
+
+func _sync_phase_wind_luts(force_reset: bool) -> void:
+	var latest: Texture2D = _wind_source.current
+	if latest == null:
+		if _phase0_wind_tex != null or _phase1_wind_tex != null \
+				or _phase0_cycle != -1 or _phase1_cycle != -1:
+			_reset_phase_wind_luts()
+			_push_phase_wind_uniforms()
+		return
+	var cycle_f := _world_time / WIND_PHASE_CYCLE_SEC
+	var next_cycle0 := int(floor(cycle_f))
+	var next_cycle1 := int(floor(cycle_f + 0.5))
+	var time_rewound := (_phase0_cycle >= 0 and next_cycle0 < _phase0_cycle) \
+		or (_phase1_cycle >= 0 and next_cycle1 < _phase1_cycle)
+	var phase_changed := false
+	if force_reset or time_rewound or _phase0_wind_tex == null or _phase1_wind_tex == null:
+		phase_changed = _phase0_wind_tex != latest or _phase1_wind_tex != latest
+		_phase0_wind_tex = latest
+		_phase1_wind_tex = latest
+		_phase0_cycle = next_cycle0
+		_phase1_cycle = next_cycle1
+	else:
+		if next_cycle0 != _phase0_cycle:
+			_phase0_cycle = next_cycle0
+			if _phase0_wind_tex != latest:
+				_phase0_wind_tex = latest
+				phase_changed = true
+		if next_cycle1 != _phase1_cycle:
+			_phase1_cycle = next_cycle1
+			if _phase1_wind_tex != latest:
+				_phase1_wind_tex = latest
+				phase_changed = true
+	if phase_changed:
+		_push_phase_wind_uniforms()
+		_mark_dirty()
+
+
+func _push_phase_wind_uniforms() -> void:
+	if _field_material == null:
+		return
+	var ready := _phase0_wind_tex != null and _phase1_wind_tex != null
+	_field_material.set_shader_parameter("wind_lut_phase0", _phase0_wind_tex)
+	_field_material.set_shader_parameter("wind_lut_phase1", _phase1_wind_tex)
+	_field_material.set_shader_parameter("has_phase_wind_luts", ready)
 
 
 func _mark_dirty() -> void:

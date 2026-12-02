@@ -5,12 +5,12 @@ extends SubViewport
 var material := ShaderMaterial.new()
 var _quad := ColorRect.new()
 
-func configure(parent: Node, dimensions: Vector2i, program: Shader) -> void:
+func configure(parent: Node, dimensions: Vector2i, program: Shader, use_hdr: bool = true) -> void:
 	disable_3d = true
 	gui_disable_input = true
 	world_2d = World2D.new()
 	transparent_bg = true
-	use_hdr_2d = true
+	use_hdr_2d = use_hdr
 	render_target_update_mode = SubViewport.UPDATE_DISABLED
 	render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
 	size = dimensions

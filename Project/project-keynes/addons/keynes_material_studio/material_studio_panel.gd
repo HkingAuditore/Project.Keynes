@@ -301,15 +301,15 @@ func _populate_material_params(
 		var utype := int(info.get("type", TYPE_NIL))
 		if not MaterialCatalog.is_authoring_uniform(mat_id, uname, utype):
 			continue
-		var zh_desc := ParamZhDocs.get_desc(uname, mat_id)
-		if not query.is_empty() and not uname_str.to_lower().contains(query) and not zh_desc.to_lower().contains(query) \
-				and not ParamZhDocs.get_label(uname, mat_id).to_lower().contains(query):
-			continue
-
 		var effective_group := current_group
 		if effective_group == "General":
 			effective_group = _infer_group_name(uname_str)
 		var display_group := group_prefix + effective_group
+		var zh_desc := ParamZhDocs.get_desc(uname, mat_id)
+		if not query.is_empty() and not uname_str.to_lower().contains(query) and not zh_desc.to_lower().contains(query) \
+				and not ParamZhDocs.get_label(uname, mat_id).to_lower().contains(query) \
+				and not display_group.to_lower().contains(query):
+			continue
 
 		var baseline: Dictionary = _baseline_values.get(mat_id, {})
 		var baseline_val: Variant = baseline.get(uname)
@@ -685,7 +685,7 @@ func _get_inspection_shader(mat_id: StringName, base_shader: Shader) -> Shader:
 		# fails to compile and the edited values cannot be pushed to runtime.
 		return base_shader
 	elif mat_id == &"fog_of_war":
-		prefix = "#define PK_CELL_FIELD\n"
+		prefix = "#define PK_CELL_FIELD\n#define PK_FOG_VOLUMETRIC\n"
 	elif mat_id == &"world_gi_gather":
 		prefix = "#define PK_PTT_SECOND_BOUNCE\n"
 	if prefix.is_empty():
@@ -718,6 +718,8 @@ static func _infer_group_name(uname: String) -> String:
 	if uname.begins_with("river_") or uname.begins_with("contour_") or uname.begins_with("parchment_") \
 			or uname.begins_with("paper_"):
 		return "Rivers, Contours & Paper"
+	if uname.begins_with("vol_"):
+		return "Volumetric Cloud"
 	if uname.begins_with("cloud_"):
 		return "Cloud Shadow"
 	if uname.begins_with("fog_") or uname.begins_with("unexplored_"):

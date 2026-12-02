@@ -203,7 +203,8 @@ WxValleyFogSample wx_sample_valley_fog(PkHexTri tri, PkHexGrid grid,
 }
 
 vec4 wx_shade_valley_fog(vec2 wp, vec2 ground_uv, vec2 world_dx, vec2 world_dy,
-		WxValleyFogSample fog, vec2 fog_wind, EarthDaylight daylight, out float probe) {
+		WxValleyFogSample fog, vec2 previous_fog_wind, vec2 fog_wind,
+		EarthDaylight daylight, out float probe) {
 	probe = 0.0;
 	if (fog.land_weight <= 0.0001) {
 		return vec4(0.0);
@@ -264,13 +265,31 @@ vec4 wx_shade_valley_fog(vec2 wp, vec2 ground_uv, vec2 world_dx, vec2 world_dy,
 				vec2 grad_x = world_dx * noise_scale;
 				vec2 grad_y = world_dy * noise_scale;
 				vec3 phases = weather_flow_phases();
+				vec2 cycles = weather_flow_cycles();
+				vec2 phase_previous_wind = weather_flow_gate_wind(
+						previous_fog_wind, fog_wind, phases.x);
+				vec2 phase_current_wind = weather_flow_gate_wind(
+						previous_fog_wind, fog_wind, phases.y);
 				// 云的风解码有 0.25 的最低速度偏置，谷雾静风时应停在原地。
-				float wind_length = length(fog_wind);
-				float drift = clamp((wind_length - 0.251) * valley_fog_drift, 0.0, hex_size * 0.7);
-				vec2 displacement = fog_wind * (drift / max(wind_length, 0.001));
-				vec4 a = textureGrad(valley_fog_noise, noise_uv - displacement * noise_scale * phases.x, grad_x, grad_y);
-				vec4 b = textureGrad(valley_fog_noise, noise_uv - displacement * noise_scale * phases.y, grad_x, grad_y);
-				vec4 noise_data = mix(b, a, phases.z);
+				float previous_length = length(phase_previous_wind);
+				float current_length = length(phase_current_wind);
+				float previous_drift = clamp((previous_length - 0.251) * valley_fog_drift,
+						0.0, hex_size * 0.7);
+				float current_drift = clamp((current_length - 0.251) * valley_fog_drift,
+						0.0, hex_size * 0.7);
+				vec2 previous_displacement = phase_previous_wind
+						* (previous_drift / max(previous_length, 0.001)) * phases.x;
+				vec2 current_displacement = phase_current_wind
+						* (current_drift / max(current_length, 0.001)) * phases.y;
+				vec2 previous_cycle_shift = vec2(mod(cycles.x, 997.0), mod(cycles.x * 0.37, 997.0));
+				vec2 current_cycle_shift = vec2(mod(cycles.y, 997.0), mod(cycles.y * 0.37, 997.0));
+				vec4 previous_noise = textureGrad(valley_fog_noise,
+						noise_uv + previous_cycle_shift - previous_displacement * noise_scale,
+						grad_x, grad_y);
+				vec4 current_noise = textureGrad(valley_fog_noise,
+						noise_uv + current_cycle_shift - current_displacement * noise_scale,
+						grad_x, grad_y);
+				vec4 noise_data = mix(current_noise, previous_noise, phases.z);
 				float amplitude = valley_fog_noise_height * smoothstep(0.0, 0.38, fog.density);
 				height_noise = amplitude * (noise_data.r - 0.5);
 				// GB 存同一高度的 UV 斜率。缩放同时应用于位移和斜率，保证方向光与雾面一致。
