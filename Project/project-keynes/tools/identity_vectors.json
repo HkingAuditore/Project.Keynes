@@ -1,0 +1,311 @@
+{
+  "identity_version": 1,
+  "aggregate": [
+    {
+      "domain": "ext",
+      "fps": {},
+      "expected": "a3fee2baeadf395a2c80c511823d06ca3e7664d7574cc0c8b24dc65e7546f718"
+    },
+    {
+      "domain": "ext",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef"
+      },
+      "expected": "8ffe4d9a7e1d0852f615df49a6d045327dacdb00d3d4839cfa15a7c9bc09e4f0"
+    },
+    {
+      "domain": "ext",
+      "fps": {
+        "acme.more.silk": "1122334455667788",
+        "acme.more.tea": "fedcba9876543210",
+        "acme.more.coffee": "0123456789abcdef"
+      },
+      "expected": "07ba58af0a6255ab94b7061d05f93691c676412e1a30ca4597fd6de83e262f87"
+    },
+    {
+      "domain": "base",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef",
+        "acme.more.tea": "fedcba9876543210",
+        "acme.more.silk": "1122334455667788"
+      },
+      "expected": "eb170f2ff1634e050200f8ffc1ae5152935428d7d9413253367eb46d29b65c6b"
+    },
+    {
+      "domain": "ext",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef",
+        "acme.more.tea": "fedcba9876543210",
+        "acme.more.silk": "1122334455667788"
+      },
+      "expected": "07ba58af0a6255ab94b7061d05f93691c676412e1a30ca4597fd6de83e262f87"
+    },
+    {
+      "domain": "ext",
+      "fps": {
+        "a.b": "0000000000000000"
+      },
+      "expected": "f12bd32e069dbe05b780e7f7f670cf1d713431fcfb8230877fd29dd33c200d32"
+    }
+  ],
+  "classify": [
+    {
+      "kind": "goods",
+      "level": "L1",
+      "known": true
+    },
+    {
+      "kind": "building",
+      "level": "L1",
+      "known": true
+    },
+    {
+      "kind": "tech",
+      "level": "L1",
+      "known": true
+    },
+    {
+      "kind": "event",
+      "level": "L1",
+      "known": true
+    },
+    {
+      "kind": "ui",
+      "level": "L0",
+      "known": true
+    },
+    {
+      "kind": "loc",
+      "level": "L0",
+      "known": true
+    },
+    {
+      "kind": "state",
+      "level": "L2",
+      "known": true
+    },
+    {
+      "kind": "native",
+      "level": "L2",
+      "known": true
+    },
+    {
+      "kind": "Goods",
+      "level": "L1",
+      "known": true
+    },
+    {
+      "kind": "???",
+      "level": "L2",
+      "known": false
+    },
+    {
+      "kind": "",
+      "level": "L2",
+      "known": false
+    }
+  ],
+  "compat": [
+    {
+      "name": "fresh",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "8ffe4d9a7e1d0852f615df49a6d045327dacdb00d3d4839cfa15a7c9bc09e4f0",
+        "ext_entries": [
+          "acme.more.coffee|0123456789abcdef"
+        ],
+        "mods": {
+          "acme.more": "additive"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef"
+      },
+      "mods": {
+        "acme.more": "additive"
+      },
+      "action": "load",
+      "code": "OK"
+    },
+    {
+      "name": "appended",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "8ffe4d9a7e1d0852f615df49a6d045327dacdb00d3d4839cfa15a7c9bc09e4f0",
+        "ext_entries": [
+          "acme.more.coffee|0123456789abcdef"
+        ],
+        "mods": {
+          "acme.more": "additive"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef",
+        "acme.more.tea": "fedcba9876543210"
+      },
+      "mods": {
+        "acme.more": "additive",
+        "acme.other": "additive"
+      },
+      "action": "rebuild",
+      "code": "REBUILD_EXT"
+    },
+    {
+      "name": "removed",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "ed035a7fe095ef2616333bb15955742c381208841fa7b5db249130028aa302d0",
+        "ext_entries": [
+          "acme.more.coffee|0123456789abcdef",
+          "acme.more.tea|fedcba9876543210"
+        ],
+        "mods": {
+          "acme.more": "additive"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef"
+      },
+      "mods": {
+        "acme.more": "additive"
+      },
+      "action": "reject",
+      "code": "REJECT_EXT_REMOVED"
+    },
+    {
+      "name": "modified",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "8ffe4d9a7e1d0852f615df49a6d045327dacdb00d3d4839cfa15a7c9bc09e4f0",
+        "ext_entries": [
+          "acme.more.coffee|0123456789abcdef"
+        ],
+        "mods": {
+          "acme.more": "additive"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {
+        "acme.more.coffee": "ffffffffffffffff"
+      },
+      "mods": {
+        "acme.more": "additive"
+      },
+      "action": "reject",
+      "code": "REJECT_EXT_MODIFIED"
+    },
+    {
+      "name": "base_changed",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "8ffe4d9a7e1d0852f615df49a6d045327dacdb00d3d4839cfa15a7c9bc09e4f0",
+        "ext_entries": [
+          "acme.more.coffee|0123456789abcdef"
+        ],
+        "mods": {
+          "acme.more": "additive"
+        }
+      },
+      "base_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef"
+      },
+      "mods": {
+        "acme.more": "additive"
+      },
+      "action": "reject",
+      "code": "REJECT_BASE_CHANGED"
+    },
+    {
+      "name": "stale_version",
+      "record": {
+        "identity_version": 0,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "8ffe4d9a7e1d0852f615df49a6d045327dacdb00d3d4839cfa15a7c9bc09e4f0",
+        "ext_entries": [
+          "acme.more.coffee|0123456789abcdef"
+        ],
+        "mods": {
+          "acme.more": "additive"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {
+        "acme.more.coffee": "0123456789abcdef"
+      },
+      "mods": {
+        "acme.more": "additive"
+      },
+      "action": "reject",
+      "code": "REJECT_RECORD_VERSION"
+    },
+    {
+      "name": "stateful_missing",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "a3fee2baeadf395a2c80c511823d06ca3e7664d7574cc0c8b24dc65e7546f718",
+        "ext_entries": [],
+        "mods": {
+          "acme.bank": "state"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {},
+      "mods": {},
+      "action": "reject",
+      "code": "REJECT_MOD_STATEFUL_MISSING"
+    },
+    {
+      "name": "display_missing",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "a3fee2baeadf395a2c80c511823d06ca3e7664d7574cc0c8b24dc65e7546f718",
+        "ext_entries": [],
+        "mods": {
+          "acme.skin": "none"
+        }
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {},
+      "mods": {},
+      "action": "load",
+      "code": "OK"
+    },
+    {
+      "name": "legacy_record",
+      "record": {
+        "identity_version": 1,
+        "build_id": "vectors",
+        "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ext_hash": "a3fee2baeadf395a2c80c511823d06ca3e7664d7574cc0c8b24dc65e7546f718",
+        "ext_entries": [],
+        "mod_set": [
+          "acme.bank"
+        ]
+      },
+      "base_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "fps": {},
+      "mods": {},
+      "action": "reject",
+      "code": "REJECT_MOD_STATEFUL_MISSING"
+    }
+  ]
+}
