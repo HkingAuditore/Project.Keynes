@@ -351,6 +351,8 @@ bool NativeEconomyRuntime::run_person_commit_slice(int64_t &work_done,
             return true;
         const auto index_started = Clock::now();
         rebuild_person_indices();
+        if (retire_excess_persons_for_memberships())
+            rebuild_person_indices();
         _person_commit_index_ms += elapsed_ms(index_started);
         const auto bind_started = Clock::now();
         bind_notable_person_jobs();

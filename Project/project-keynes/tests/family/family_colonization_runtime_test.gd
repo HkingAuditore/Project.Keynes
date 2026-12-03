@@ -36,6 +36,16 @@ func _init() -> void:
 		print("=== family colonization transit person: %d failures ===" % _failures)
 		quit(0 if _failures == 0 else 1)
 		return
+	if OS.get_cmdline_user_args().has("--person-claim-only"):
+		var compiled: Dictionary = EconomyCatalogScript.compile_native_catalog()
+		_expect("economy catalog compiles", bool(compiled.get("ok", false)))
+		if bool(compiled.get("ok", false)):
+			var catalog := compiled.duplicate(true)
+			catalog.erase("ok")
+			_run_person_claim_roundtrip(catalog)
+		print("=== family colonization person claim: %d failures ===" % _failures)
+		quit(0 if _failures == 0 else 1)
+		return
 	if OS.get_cmdline_user_args().has("--soft-tools-only"):
 		var compiled: Dictionary = EconomyCatalogScript.compile_native_catalog()
 		_expect("economy catalog compiles", bool(compiled.get("ok", false)))
@@ -114,6 +124,7 @@ func _run() -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	_run_transit_notable_person_roundtrip(catalog.duplicate(true))
+	_run_person_claim_roundtrip(catalog.duplicate(true))
 	_run_worker_local_market_procurement(catalog.duplicate(true))
 	_run_employed_expedition_departure(catalog.duplicate(true))
 	var fixture := _make_fixture(catalog, 260810)
@@ -2304,6 +2315,140 @@ func _run_transit_notable_person_roundtrip(catalog: Dictionary) -> void:
 		bool(restored_result.get("ok", false))
 		and int(restored_result.get("dropped_transit_persons", -1)) == 0
 		and int(restored.get_economy_state_hash()) == int(ext.get_economy_state_hash()))
+
+
+func _roundtrip_economy_check(catalog: Dictionary, seed: int, ext: Object,
+		label: String) -> Dictionary:
+	var saved_country := _save_country(ext)
+	var saved := _save_economy(ext)
+	var restored_fixture := _make_fixture(catalog.duplicate(true), seed,
+		1000000, {}, PackedStringArray(), 1, 0, {}, false, 0, true)
+	var restored: Object = restored_fixture.get("ext")
+	if restored == null:
+		return {"ok": false, "reason": "restored_fixture_null"}
+	var restored_country := _restore_country(restored,
+		saved_country.get("chunks", []))
+	var restored_result := {}
+	if not bool(restored_country.get("ok", false)):
+		print("%s country_restore_failed=%s saved_country=%s" % [
+			label, str(restored_country), str(saved_country.get("reason", ""))])
+	if bool(restored_country.get("ok", false)):
+		restored_result = restored.configure_economy(
+			catalog.duplicate(true), restored_fixture.profile, 3, seed)
+	if bool(restored_result.get("ok", false)):
+		var topology := _test_topology()
+		restored.capture_economy_trade_topology(topology[0], topology[1],
+			topology[2], topology[3], 1)
+		restored_result = _restore_economy(restored, saved.get("chunks", []))
+	if not bool(restored_result.get("ok", false)):
+		print("%s restore_failed=%s" % [label, str(restored_result)])
+	_expect(label,
+		bool(restored_result.get("ok", false))
+		and int(restored.get_economy_state_hash()) == int(ext.get_economy_state_hash()))
+	return restored_result
+
+
+func _run_person_claim_roundtrip(catalog: Dictionary) -> void:
+	# Reproduces `restore_person_name_or_claim_invalid` (ecp2_restore_failed)
+	# when a family with notable persons extracts an expedition payload,
+	# settles at the destination, or returns to origin before the next
+	# PERSON_COMMIT reconciles person cash_claim against membership cash_claim.
+	# Case 1: departure + immediate save + settlement + immediate save.
+	var fixture := _make_fixture(catalog.duplicate(true), 260900, 1000000, {},
+		PackedStringArray(), 1, 1000000000000)
+	var ext: Object = fixture.get("ext")
+	if ext == null:
+		return
+	var country_handle := int(fixture.country_handle)
+	var families: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	if int(families.get("total", 0)) != 1:
+		_expect("person-claim fixture has one founder family", false)
+		return
+	var family_handle := int((families.family_handles as PackedInt64Array)[0])
+	var family_population := int(ext.get_family_snapshot(family_handle).population)
+	var quotes: Dictionary = ext.get_family_colonization_quotes(
+		country_handle, 2, family_handle, 0, 0, 64)
+	if int(quotes.get("total", 0)) != 1:
+		print("person-claim quotes=", quotes)
+		_expect("person-claim fixture quotes neighbour cell", false)
+		return
+	var token := int((quotes.quote_tokens as PackedInt64Array)[0])
+	var maximum := int((quotes.maximum_populations as PackedInt64Array)[0])
+	var request := mini(maximum, maxi(1, family_population - 1))
+	var started: Dictionary = ext.start_family_colonization(country_handle,
+		family_handle, 0, 2, request, token, 0, 1)
+	_expect("person-claim expedition departs",
+		bool(started.get("ok", false)))
+	if not bool(started.get("ok", false)):
+		return
+	_roundtrip_economy_check(catalog, 260900, ext,
+		"PKEC restores immediately after expedition departure (before PERSON_COMMIT)")
+	# Advance until expedition settles at cell 2, then save immediately.
+	var settled := false
+	for day in range(1, 25):
+		var report := _run_day(ext, day)
+		if not bool(report.get("done", false)) or bool(report.get("fatal", false)):
+			_expect("person-claim transit day %d commits" % day, false)
+			return
+		var adapter: Dictionary = ext.get_effect_native_adapter_report()
+		if bool(adapter.get("colonization_pending", false)):
+			ext.dispatch_effect_native_country()
+			for _cslice in range(32):
+				var crep: Dictionary = ext.run_country_slice({"day_index": day})
+				if bool(crep.get("done", false)):
+					break
+			ext.ack_effect_native_country()
+			ext.dispatch_effect_native_economy()
+			ext.ack_effect_native_economy()
+			ext.ack_effect_native_country()
+			ext.run_effect_daily(day)
+			ext.run_modifier_daily(day)
+		if int(ext.get_population_cell_snapshot(2).population) > 0:
+			settled = true
+			break
+	_expect("person-claim expedition settles at cell 2", settled)
+	if settled:
+		_roundtrip_economy_check(catalog, 260900, ext,
+			"PKEC restores immediately after expedition settlement")
+	# Case 2: cancel outbound expedition and let it return to origin cell 0.
+	var fixture2 := _make_fixture(catalog.duplicate(true), 260900, 1000000, {},
+		PackedStringArray(), 1, 1000000000000)
+	var ext2: Object = fixture2.get("ext")
+	if ext2 == null:
+		return
+	var country2 := int(fixture2.country_handle)
+	var families2: Dictionary = ext2.get_family_cell_snapshot(0, 0, 64)
+	if int(families2.get("total", 0)) != 1:
+		return
+	var family2 := int((families2.family_handles as PackedInt64Array)[0])
+	var pop2 := int(ext2.get_family_snapshot(family2).population)
+	var quotes2: Dictionary = ext2.get_family_colonization_quotes(
+		country2, 2, family2, 0, 0, 64)
+	if int(quotes2.get("total", 0)) != 1:
+		print("person-claim quotes2=", quotes2)
+		_expect("return-case fixture quotes neighbour cell", false)
+		return
+	var token2 := int((quotes2.quote_tokens as PackedInt64Array)[0])
+	var max2 := int((quotes2.maximum_populations as PackedInt64Array)[0])
+	var req2 := mini(max2, maxi(1, pop2 - 1))
+	var started2: Dictionary = ext2.start_family_colonization(country2,
+		family2, 0, 2, req2, token2, 0, 1)
+	if not bool(started2.get("ok", false)):
+		_expect("return-case expedition departs", false)
+		return
+	var exp2 := int(started2.get("expedition_handle", 0))
+	var cancelled: Dictionary = ext2.cancel_family_colonization(country2, exp2, 0, 2)
+	_expect("return-case expedition cancels", bool(cancelled.get("ok", false)))
+	var returned := false
+	for day in range(1, 20):
+		_run_day(ext2, day)
+		if not _has_expedition(ext2, country2, exp2):
+			returned = true
+			break
+	_expect("return-case expedition finishes returning", returned)
+	if returned:
+		_roundtrip_economy_check(catalog, 260900, ext2,
+			"PKEC restores immediately after expedition return to origin")
 
 
 func _make_fixture(catalog: Dictionary, seed: int, stock_fill: int = 1000000,

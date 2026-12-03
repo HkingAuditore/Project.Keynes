@@ -302,14 +302,31 @@
                 std::to_string(persons_store().family_handle[i]) + ":" +
                 std::to_string(persons_store().given_name_id[i]) + ":" +
                 std::to_string(persons_store().name_disambiguator[i]);
-            if (!visible_person_names.insert(family_name_key).second ||
-                (!in_transit &&
+            const bool name_dup =
+                !visible_person_names.insert(family_name_key).second;
+            const bool claim_exceeds = !in_transit &&
                 persons_store().cash_claim[i] >
                     family_memberships()[membership].cash_claim -
-                    claimed_by_membership[membership]) ||
-                (!in_transit &&
+                    claimed_by_membership[membership];
+            const bool people_exceed = !in_transit &&
                 people_by_membership[membership] >=
-                    family_memberships()[membership].people)) {
+                    family_memberships()[membership].people;
+            if (name_dup || claim_exceeds || people_exceed) {
+                pk::log_error(
+                    "[economy-restore] person_name_or_claim_invalid person=%d "
+                    "family=%llu cohort=%llu name_dup=%d claim_exceeds=%d "
+                    "people_exceed=%d person_claim=%lld edge_claim=%lld "
+                    "claimed_so_far=%lld people_so_far=%lld edge_people=%lld",
+                    i,
+                    static_cast<unsigned long long>(persons_store().family_handle[i]),
+                    static_cast<unsigned long long>(persons_store().cohort_handle[i]),
+                    name_dup ? 1 : 0, claim_exceeds ? 1 : 0,
+                    people_exceed ? 1 : 0,
+                    static_cast<long long>(persons_store().cash_claim[i]),
+                    static_cast<long long>(in_transit ? 0 : family_memberships()[membership].cash_claim),
+                    static_cast<long long>(in_transit ? 0 : claimed_by_membership[membership]),
+                    static_cast<long long>(in_transit ? 0 : people_by_membership[membership]),
+                    static_cast<long long>(in_transit ? 0 : family_memberships()[membership].people));
                 out["ok"] = false;
                 out["reason"] = "restore_person_name_or_claim_invalid";
                 return out;

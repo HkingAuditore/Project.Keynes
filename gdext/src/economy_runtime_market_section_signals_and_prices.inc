@@ -109,12 +109,11 @@
                 mul_div_sat(old_withdrawal, Q16_ONE - alpha, Q16_ONE, sat),
                 mul_div_sat(observed_daily, alpha, Q16_ONE, sat), sat), market_mutation_sink());
         }
-        const int64_t desired_total = saturating_add(
-            std::max<int64_t>(0, good_desired_demand[good]), business_desired, sat);
-        const int64_t shortage_demand = desired_total > 0
-            ? desired_total : total_demand;
-        const int64_t shortage = shortage_demand <= 0 ? 0 : std::clamp<int64_t>(
-            mul_div_sat(good_stock_shortfall[good], Q16_ONE, shortage_demand, sat),
+        // Price shortage uses funded effective demand (household funded +
+        // desired business demand) so unaffordable wish demand cannot push
+        // prices up while shelf stock goes unsold.
+        const int64_t shortage = total_demand <= 0 ? 0 : std::clamp<int64_t>(
+            mul_div_sat(good_stock_shortfall[good], Q16_ONE, total_demand, sat),
             0, Q16_ONE);
         market_store().last_shortage_q16.write_scalar(idx, static_cast<uint16_t>(
             std::min<int64_t>(Q16_ONE - 1, shortage)), market_mutation_sink());

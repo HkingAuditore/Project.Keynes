@@ -161,14 +161,25 @@ void NativeEconomyRuntime::attribute_family_funds_delta(
     collect_family_edges_for_cohort(slot, _family_edge_scratch);
     if (_family_edge_scratch.empty()) return;
     const int64_t funds = std::max<int64_t>(0, population_store().funds[slot]);
+    uint64_t clamped_cohort = 0;
+    int64_t clamped_cash = -1;
     for (int32_t edge : _family_edge_scratch) {
         auto edge_write = family_memberships().edit_row(edge, market_mutation_sink());
         FamilyMembershipEdge &row = edge_write[0];
         row.funds_basis = std::max<int64_t>(0, saturating_add(
             row.funds_basis, delta, _saturation_count));
-        if (family_handle != 0 && row.family_handle == family_handle)
+        if (family_handle != 0 && row.family_handle == family_handle) {
             row.cash_claim = std::clamp<int64_t>(saturating_add(
                 row.cash_claim, delta, _saturation_count), 0, funds);
+            if (delta < 0) {
+                clamped_cohort = row.cohort_handle;
+                clamped_cash = row.cash_claim;
+            }
+        }
+    }
+    if (clamped_cash >= 0) {
+        clamp_person_claims_for_membership(
+            family_handle, clamped_cohort, clamped_cash);
     }
 }
 
@@ -441,44 +452,6 @@ void NativeEconomyRuntime::apply_family_death_attribution(
     }
 }
 
-void NativeEconomyRuntime::record_person_deaths_for_family(
-        int32_t cohort_slot, uint64_t family_handle, int64_t people_before,
-        int64_t deaths) {
-    if (_person_runtime_mode.get() != 2 || deaths <= 0 || people_before <= 0 ||
-        cohort_slot < 0 || static_cast<size_t>(cohort_slot) + 1 >=
-            _person_cohort_offsets.size()) return;
-    thread_local std::vector<int32_t> candidates;
-    candidates.clear();
-    for (int32_t p = _person_cohort_offsets[cohort_slot];
-         p < _person_cohort_offsets[cohort_slot + 1]; ++p) {
-        const int32_t person = _person_cohort_indices[p];
-        if (persons_store().active[person] != 0 &&
-            persons_store().family_handle[person] == family_handle)
-            candidates.push_back(person);
-    }
-    if (candidates.empty()) return;
-    std::sort(candidates.begin(), candidates.end(), [&](int32_t a, int32_t b) {
-        return std::tie(persons_store().stable_id[a], a) <
-            std::tie(persons_store().stable_id[b], b);
-    });
-    int64_t remaining_population = people_before;
-    int64_t remaining_deaths = std::min(deaths, people_before);
-    for (int32_t person : candidates) {
-        if (remaining_population <= 0 || remaining_deaths <= 0) break;
-        uint64_t hash = 1469598103934665603ULL;
-        hash = trace_hash_mix(hash, 0x504445415448ULL); // "PDEATH"
-        hash = trace_hash_mix(hash, static_cast<uint64_t>(_seed.get()));
-        hash = trace_hash_mix(hash, static_cast<uint64_t>(_epoch_id.get()));
-        hash = trace_hash_mix(hash, static_cast<uint64_t>(persons_store().stable_id[person]));
-        if (static_cast<int64_t>(hash % static_cast<uint64_t>(remaining_population)) <
-                remaining_deaths) {
-            retire_person(person);
-            --remaining_deaths; ++_persons_died;
-        }
-        --remaining_population;
-    }
-}
-
 void NativeEconomyRuntime::apply_family_birth_attribution(int32_t slot, int64_t births) {
     if (births <= 0 || _family_demography_rows.empty() || slot < 0 ||
         slot >= static_cast<int32_t>(population_store().active.size())) return;
@@ -689,6 +662,7 @@ void NativeEconomyRuntime::move_family_membership(
                                             source.people - source.owner_employed);
         family_memberships().write_record(move.edge, source, market_mutation_sink());
         bool merged = false;
+        int64_t destination_claim = claim;
         for (int32_t edge : destination_edges) {
             if (family_memberships()[edge].family_handle != source.family_handle) continue;
             auto edge_write = family_memberships().edit_row(edge, market_mutation_sink());
@@ -696,6 +670,7 @@ void NativeEconomyRuntime::move_family_membership(
                                                   _saturation_count);
             edge_write[0].cash_claim = saturating_add(edge_write[0].cash_claim, claim,
                                                       _saturation_count);
+            destination_claim = edge_write[0].cash_claim;
             merged = true;
             break;
         }
@@ -709,6 +684,10 @@ void NativeEconomyRuntime::move_family_membership(
             moved.funds_basis = destination_basis;
             family_memberships().push_back(moved);
         }
+        clamp_person_claims_for_membership(
+            source.family_handle, source_handle, source.cash_claim);
+        clamp_person_claims_for_membership(
+            source.family_handle, destination_handle, destination_claim);
     }
     _family_move_plan.clear();
     _family_indices_dirty = true;

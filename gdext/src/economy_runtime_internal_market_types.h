@@ -66,6 +66,9 @@
         int64_t planned_output_quantity = 0;
         int64_t employee_slots = 0;
         int64_t owner_slots = 0;
+        // Actual owners moved per started building (in [1, max(1, owner_slots)]).
+        // Zero means fall back to max(1, type.owner_slots_per_building).
+        int64_t owner_population_per_building = 0;
         int64_t max_batch_count = 0;
         int64_t allocated_count = 0;
         int32_t sponsor = -1;

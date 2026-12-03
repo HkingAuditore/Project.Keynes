@@ -377,14 +377,13 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
         const int64_t population = std::max<int64_t>(0,
             population_store().population[slot]);
         if (population <= 0) return;
-        const bool profession_transition = source_signature != target_signature;
-        // Keep one lane occupant when changing profession so a portfolio can
-        // apply exact capital corrections without a released source handle.
-        const int64_t available_population = profession_transition
+        const bool merchant_source = is_merchant_slot(slot);
+        // Only merchants must retain at least one living person per populated
+        // cell; other cohorts may transition completely to a new occupation.
+        const int64_t available_population = merchant_source
             ? std::max<int64_t>(0, population - 1)
             : population;
-        if (available_population <= 0 ||
-            (is_merchant_slot(slot) && population <= 1)) return;
+        if (available_population <= 0) return;
         const size_t living_key = static_cast<size_t>(source.plan_id) * _ethnicity_ids.size() +
             static_cast<size_t>(source.ethnicity_id);
         const int64_t cached_living_cost = living_cost_cache != nullptr &&
@@ -442,7 +441,7 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
         const int64_t generic_willing = std::min<int64_t>(
             available_population, saturating_add(
                 willing_floor, roll_q16 < willingness_remainder ? 1 : 0, sat));
-        if (generic_willing < owner_slots_per_building) return;
+        if (generic_willing < 1) return;
         const auto consider = [&](uint64_t family_handle,
                                   int64_t family_people,
                                   int64_t family_capital) {
@@ -450,7 +449,7 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
                 std::max<int64_t>(0, family_people));
             const int64_t capital = std::min(transferable,
                 std::max<int64_t>(0, family_capital));
-            if (willing < owner_slots_per_building ||
+            if (willing < 1 ||
                 capital < required_capital) return;
             if (chance_q16 > best_improvement_q16 ||
                 (chance_q16 == best_improvement_q16 &&

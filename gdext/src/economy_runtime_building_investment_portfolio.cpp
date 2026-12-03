@@ -83,13 +83,21 @@ bool NativeEconomyRuntime::investment_portfolio_funds_feasible(
         const int64_t required_capital = saturating_mul(
             plan.allocated_count, plan.funding_capital, sat);
         if (source != owner) {
-            const int64_t people = saturating_mul(plan.allocated_count,
-                std::max<int64_t>(1, _building_types[plan.type_id].owner_slots_per_building), sat);
+            const int64_t owners_per_building = plan.owner_population_per_building > 0
+                ? plan.owner_population_per_building
+                : std::max<int64_t>(1, _building_types[plan.type_id].owner_slots_per_building);
+            const int64_t people = saturating_mul(
+                plan.allocated_count, owners_per_building, sat);
             Account &from = accounts[source];
             Account &to = accounts[owner];
-            // Keep the source slot alive so later plans and the frozen merchant
-            // list still refer to the same cohort.
-            if (people >= from.population || from.funds < required_capital || to.funds < 0)
+            // Only merchants must retain at least one living person per cell;
+            // non-merchant cohorts may drain completely when transitioning.
+            const bool source_is_merchant =
+                _signatures[from.signature].profession_id == _merchant_profession_id;
+            const bool source_underflow = source_is_merchant
+                ? people >= from.population
+                : people > from.population;
+            if (source_underflow || from.funds < required_capital || to.funds < 0)
                 return false;
             load_families(from);
             // The cash carried by the movers is resolved by the same rule the
@@ -221,6 +229,11 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
         credit_exposure - std::min(credit_exposure, outstanding_credit),
         merchant_cash - std::min(merchant_cash, merchant_reserve)));
 
+    auto plan_owners_per_building = [&](const InvestmentCandidatePlan &plan) -> int64_t {
+        return plan.owner_population_per_building > 0
+            ? plan.owner_population_per_building
+            : std::max<int64_t>(1, _building_types[plan.type_id].owner_slots_per_building);
+    };
     auto previously_allocated_owner_population = [&](int32_t sponsor,
                                                       uint64_t family) {
         int64_t used = 0;
@@ -229,8 +242,7 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
                 portfolio[j].plan.sponsor_family_handle != family) continue;
             used = saturating_add(used, saturating_mul(
                 portfolio[j].plan.allocated_count,
-                std::max<int64_t>(1, _building_types[
-                    portfolio[j].plan.type_id].owner_slots_per_building),
+                plan_owners_per_building(portfolio[j].plan),
                 _saturation_count), _saturation_count);
         }
         return used;
@@ -348,8 +360,7 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
                     jobs_per_building);
         }
         if (cap <= 0) return int64_t{0};
-        const int64_t owner_slots = std::max<int64_t>(
-            1, type.owner_slots_per_building);
+        const int64_t owner_slots = plan_owners_per_building(candidate.plan);
         // Hard staffing ceiling: never schedule more owner lots than the
         // live population can fill after existing + pending + already
         // allocated lots. Willing-sponsor math alone still allowed
@@ -380,12 +391,9 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
             }
             for (int32_t j = 0; j < portfolio_size; ++j) {
                 if (portfolio[j].plan.allocated_count <= 0) continue;
-                const BuildingType &allocated_type =
-                    _building_types[portfolio[j].plan.type_id];
                 committed_owner_slots = saturating_add(committed_owner_slots,
                     saturating_mul(portfolio[j].plan.allocated_count,
-                        std::max<int64_t>(1,
-                            allocated_type.owner_slots_per_building),
+                        plan_owners_per_building(portfolio[j].plan),
                         _saturation_count),
                     _saturation_count);
             }
@@ -573,14 +581,11 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
             for (int32_t i = 0; i < portfolio_size; ++i) {
                 total_owner_slots = saturating_add(total_owner_slots,
                     saturating_mul(portfolio[i].plan.allocated_count,
-                        std::max<int64_t>(1, _building_types[
-                            portfolio[i].plan.type_id].owner_slots_per_building),
+                        plan_owners_per_building(portfolio[i].plan),
                         _saturation_count), _saturation_count);
             }
             for (int32_t i = 0; i < portfolio_size; ++i) {
-                const int64_t owner_slots = std::max<int64_t>(
-                    1, _building_types[
-                        portfolio[i].plan.type_id].owner_slots_per_building);
+                const int64_t owner_slots = plan_owners_per_building(portfolio[i].plan);
                 const int64_t own = saturating_mul(
                     portfolio[i].plan.allocated_count, owner_slots,
                     _saturation_count);
@@ -606,14 +611,11 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
             for (int32_t i = 0; i < portfolio_size; ++i) {
                 total_owner_slots = saturating_add(total_owner_slots,
                     saturating_mul(portfolio[i].plan.allocated_count,
-                        std::max<int64_t>(1, _building_types[
-                            portfolio[i].plan.type_id].owner_slots_per_building),
+                        plan_owners_per_building(portfolio[i].plan),
                         _saturation_count), _saturation_count);
             }
             for (int32_t i = 0; i < portfolio_size; ++i) {
-                const int64_t owner_slots = std::max<int64_t>(
-                    1, _building_types[
-                        portfolio[i].plan.type_id].owner_slots_per_building);
+                const int64_t owner_slots = plan_owners_per_building(portfolio[i].plan);
                 const int64_t own = saturating_mul(
                     portfolio[i].plan.allocated_count, owner_slots,
                     _saturation_count);

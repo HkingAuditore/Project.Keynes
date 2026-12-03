@@ -285,15 +285,15 @@ bool NativeEconomyRuntime::process_due_family_expeditions(
             if (!restore_family_expedition_cargo(expedition,
                     source_cell, false, error))
                 return false;
-            if (!repair_cell_merchant_and_rebuild(source_cell, error))
-                return false;
-            note_family_expedition_audit_invalidation();
             append_colonization_receipt(expedition, 0,
                 family_expeditions_store().departure_day[expedition], day, 5, "RETURNED");
             _family_expedition_target_index.erase(family_expedition_target_key(
                 family_expeditions_store().country_handle[expedition],
                 family_expeditions_store().target_cell[expedition]));
             family_expeditions_store().release(expedition);
+            if (!finalize_immediate_family_expedition_settlement(
+                    source_cell, error))
+                return false;
             continue;
         }
         if (family_expeditions_store().state[expedition] == EXPEDITION_OUTBOUND) {

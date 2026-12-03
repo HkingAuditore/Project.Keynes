@@ -244,8 +244,14 @@
                             : 0);
                 }
                 absorption_q16 = std::clamp<int64_t>(absorption_q16, 0, Q16_ONE);
-                daily_after_tax_cash_revenue = mul_div_sat(
+                // Keep the same three-part revenue contract as greenfield:
+                // self-use + merchant cash sales + 1/5 producer-support floor
+                // on the unabsorbed share.
+                const int64_t incumbent_merchant_cash = mul_div_sat(
                     unit_cash, absorption_q16, Q16_ONE, _saturation_count);
+                daily_after_tax_cash_revenue = saturating_add(
+                    incumbent_merchant_cash, daily_producer_support_revenue,
+                    _saturation_count);
                 daily_cash_revenue = daily_after_tax_cash_revenue;
                 daily_in_kind_livelihood = std::min(unit_inkind,
                     owner_livelihood);
@@ -278,7 +284,7 @@
             const bool zero_build_self_employed_unemployed_fallback =
                 entry_zero_build_margin_exempt &&
                 type.employee_count == 0 &&
-                ctx.cell_unemployed >= owner_slots &&
+                ctx.cell_unemployed >= 1 &&
                 daily_net_owner_income > 0;
             const bool sub_livelihood_fallback =
                 daily_economic_revenue < daily_operating_cost &&
@@ -600,8 +606,12 @@
             }
             candidate.plan.request.max_batch_count =
                 candidate.plan.max_batch_count;
-            candidate.jobs_per_building = std::max<int64_t>(
-                1, type.owner_slots_per_building);
+            const int64_t owner_population_per_building = std::clamp<int64_t>(
+                willing_population, 1,
+                std::max<int64_t>(1, type.owner_slots_per_building));
+            candidate.plan.owner_population_per_building =
+                owner_population_per_building;
+            candidate.jobs_per_building = owner_population_per_building;
             // Portfolio ranking is a monetary return decision. Output
             // pressure and utilization have already informed the revenue
             // forecast and capacity; they are not additional preferences.

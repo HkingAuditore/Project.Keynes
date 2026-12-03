@@ -112,8 +112,10 @@ bool NativeEconomyRuntime::restore_family_expedition_payload(
             int32_t person = -1;
             if (persons_store().valid_handle(
                     family_expedition_person_handles()[payload.person_begin + i],
-                    person))
+                    person)) {
                 persons_store().cohort_handle.write_scalar(person, cohort_handle, market_mutation_sink());
+                _person_cohort_migrations[cohort_handle].push_back(person);
+            }
         }
     }
     _family_indices_dirty = true; _person_indices_dirty = true;
@@ -134,6 +136,7 @@ bool NativeEconomyRuntime::finalize_immediate_family_expedition_settlement(
     rebuild_family_behavior_cache();
     rebuild_family_owned_output_csr();
     if (_person_indices_dirty) rebuild_person_indices();
+    reconcile_person_membership_bounds_for_cell(destination_cell);
 
     if (destination_cell >= 0 && destination_cell < _cell_count.get()) {
         const CellSummary summary = build_cell_summary(destination_cell);

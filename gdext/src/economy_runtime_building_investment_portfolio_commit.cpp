@@ -159,10 +159,13 @@ NativeEconomyRuntime::investment_preflight_portfolio(
         total_buildings = saturating_add(
             total_buildings, candidate.plan.allocated_count,
             _saturation_count);
+        const int64_t owners_per_building =
+            candidate.plan.owner_population_per_building > 0
+                ? candidate.plan.owner_population_per_building
+                : std::max<int64_t>(1, _building_types[
+                    candidate.plan.type_id].owner_slots_per_building);
         const int64_t owner_population = saturating_mul(
-            candidate.plan.allocated_count, std::max<int64_t>(
-                1, _building_types[
-                    candidate.plan.type_id].owner_slots_per_building),
+            candidate.plan.allocated_count, owners_per_building,
             _saturation_count);
         total_owner_population = saturating_add(
             total_owner_population, owner_population, _saturation_count);
@@ -260,17 +263,38 @@ bool NativeEconomyRuntime::investment_commit_portfolio(
         const bool gate_type_in_range = candidate.plan.type_id >= 0 &&
             candidate.plan.type_id < static_cast<int32_t>(_building_types.size());
         if (sponsor_in_range && gate_type_in_range) {
+            const bool sponsor_live =
+                population_store().active[candidate.plan.sponsor] != 0;
             const bool planned_transition = static_cast<int32_t>(
                 population_store().signature_id[candidate.plan.sponsor]) !=
                 candidate.plan.owner_signature_id;
             const int64_t planned_capital = saturating_mul(
                 candidate.plan.allocated_count, candidate.plan.funding_capital,
                 _saturation_count);
+            if (!sponsor_live) {
+                candidate.plan.allocated_count = 0;
+                ++_building_investment_capital_limited;
+                continue;
+            }
             if (planned_transition) {
+                const int64_t planned_owners_per_building =
+                    candidate.plan.owner_population_per_building > 0
+                        ? candidate.plan.owner_population_per_building
+                        : std::max<int64_t>(1,
+                            _building_types[candidate.plan.type_id].owner_slots_per_building);
                 const int64_t planned_owner_population = saturating_mul(
-                    candidate.plan.allocated_count, std::max<int64_t>(1,
-                        _building_types[candidate.plan.type_id].owner_slots_per_building),
+                    candidate.plan.allocated_count, planned_owners_per_building,
                     _saturation_count);
+                const int64_t live_sponsor_pop =
+                    population_store().population[candidate.plan.sponsor];
+                const bool sponsor_short = is_merchant_slot(candidate.plan.sponsor)
+                    ? planned_owner_population >= live_sponsor_pop
+                    : planned_owner_population > live_sponsor_pop;
+                if (sponsor_short) {
+                    candidate.plan.allocated_count = 0;
+                    ++_building_investment_owner_population_limited;
+                    continue;
+                }
                 // The dry run keeps _family_owner_seats_guarded exact: it is a
                 // per-epoch diagnostic counter, not a transfer side effect.
                 const int64_t guarded_before = _family_owner_seats_guarded;
@@ -319,10 +343,13 @@ bool NativeEconomyRuntime::investment_commit_portfolio(
             ? population_store().funds[target_before_slot] : 0;
         const int64_t target_population_before = target_before_slot >= 0
             ? population_store().population[target_before_slot] : 0;
+        const int64_t owners_per_building =
+            candidate.plan.owner_population_per_building > 0
+                ? candidate.plan.owner_population_per_building
+                : std::max<int64_t>(1, _building_types[
+                    candidate.plan.type_id].owner_slots_per_building);
         const int64_t owner_population = saturating_mul(
-            candidate.plan.allocated_count, std::max<int64_t>(
-                1, _building_types[
-                    candidate.plan.type_id].owner_slots_per_building),
+            candidate.plan.allocated_count, owners_per_building,
             _saturation_count);
         const int64_t required_capital = saturating_mul(
             candidate.plan.allocated_count, candidate.plan.funding_capital,
@@ -628,9 +655,13 @@ bool NativeEconomyRuntime::investment_commit_portfolio(
         ++active_types;
         total_buildings = saturating_add(total_buildings,
             committed.plan.allocated_count, _saturation_count);
+        const int64_t owners_per_building =
+            committed.plan.owner_population_per_building > 0
+                ? committed.plan.owner_population_per_building
+                : std::max<int64_t>(1,
+                    _building_types[committed.plan.type_id].owner_slots_per_building);
         const int64_t owner_population = saturating_mul(
-            committed.plan.allocated_count, std::max<int64_t>(1,
-                _building_types[committed.plan.type_id].owner_slots_per_building),
+            committed.plan.allocated_count, owners_per_building,
             _saturation_count);
         total_owner_population = saturating_add(
             total_owner_population, owner_population, _saturation_count);

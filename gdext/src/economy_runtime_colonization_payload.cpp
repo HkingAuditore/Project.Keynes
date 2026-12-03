@@ -649,6 +649,17 @@ bool NativeEconomyRuntime::extract_family_expedition_payload(
         unwind_family_expedition_payload_extract(expedition);
         return false;
     }
+    for (uint32_t p = payload_begin; p < payload_end; ++p) {
+        const auto &payload = family_expedition_payloads()[p];
+        if (payload.anonymous != 0) continue;
+        const int32_t membership = family_membership_index(
+            family_handle, payload.source_cohort_handle);
+        if (membership >= 0) {
+            clamp_person_claims_for_membership(
+                family_handle, payload.source_cohort_handle,
+                family_memberships()[membership].cash_claim);
+        }
+    }
     _colonization_payload_split_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - started).count();
     return true;

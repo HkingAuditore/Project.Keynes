@@ -76,6 +76,11 @@
     void normalize_person_needs();
     void bind_notable_person_jobs();
     void reconcile_person_claims();
+    void clamp_person_claims_for_membership(uint64_t family_handle,
+                                            uint64_t cohort_handle,
+                                            int64_t max_cash_claim);
+    bool retire_excess_persons_for_memberships();
+    void reconcile_person_membership_bounds_for_cell(int32_t cell);
     void update_person_equity_shares();
     void review_person_promotions();
     void promote_person_for_family(int32_t family_index);

@@ -193,9 +193,11 @@
                 const int64_t idx = market_store().index(market, good);
                 const int64_t available = std::max<int64_t>(0,
                     market_store().stock[idx] - production_input_floor[good]);
+                // Market price shortage reflects funded effective demand that
+                // shelf stock cannot cover, not unaffordable wish demand.
                 good_stock_shortfall[good] = saturating_add(
                     good_stock_shortfall[good],
-                    saturating_sub(good_desired_demand[good], available, sat), sat);
+                    saturating_sub(pass_demand[good], available, sat), sat);
             }
         }
         bool abundant = true;

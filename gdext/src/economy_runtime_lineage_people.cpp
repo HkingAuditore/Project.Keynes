@@ -287,7 +287,9 @@ void NativeEconomyRuntime::bind_notable_person_jobs() {
 }
 
 void NativeEconomyRuntime::reconcile_person_claims() {
-    if (_person_family_offsets.size() != families_store().active.size() + 1)
+    if (_person_indices_dirty ||
+        _person_family_offsets.size() != families_store().active.size() + 1 ||
+        _person_cohort_offsets.size() != population_store().active.size() + 1)
         rebuild_person_indices();
     for (const FamilyMembershipEdge &membership : family_memberships()) {
         int32_t slot = -1;
@@ -327,6 +329,210 @@ void NativeEconomyRuntime::reconcile_person_claims() {
             persons_store().income_ema.write_scalar(person, (persons_store().income_ema[person] * 7 +
                 daily_income) / 8, market_mutation_sink());
         }
+    }
+}
+
+void NativeEconomyRuntime::clamp_person_claims_for_membership(
+        uint64_t family_handle, uint64_t cohort_handle, int64_t max_cash_claim) {
+    if (persons_store().active_count <= 0 || family_handle == 0 ||
+        cohort_handle == 0)
+        return;
+    const size_t person_slots = persons_store().active.size();
+    if (_person_candidate_stamp.size() < person_slots)
+        _person_candidate_stamp.resize(person_slots, 0);
+    if (++_person_candidate_generation == 0) {
+        std::fill(_person_candidate_stamp.begin(),
+                  _person_candidate_stamp.end(), 0);
+        _person_candidate_generation = 1;
+    }
+    std::vector<int32_t> members;
+    const auto consider = [&](int32_t i) {
+        if (i < 0 || i >= static_cast<int32_t>(person_slots)) return;
+        if (persons_store().active[i] == 0 ||
+            persons_store().family_handle[i] != family_handle ||
+            persons_store().cohort_handle[i] != cohort_handle) return;
+        if (_person_candidate_stamp[static_cast<size_t>(i)] ==
+            _person_candidate_generation) return;
+        _person_candidate_stamp[static_cast<size_t>(i)] =
+            _person_candidate_generation;
+        members.push_back(i);
+    };
+    int32_t slot = -1;
+    if (population_store().valid_handle(cohort_handle, slot)) {
+        const int32_t indexed_slots =
+            static_cast<int32_t>(_person_cohort_offsets.size()) - 1;
+        if (slot < indexed_slots) {
+            for (int32_t p = _person_cohort_offsets[slot];
+                 p < _person_cohort_offsets[slot + 1]; ++p)
+                consider(_person_cohort_indices[p]);
+        }
+        const auto migrated = _person_cohort_migrations.find(cohort_handle);
+        if (migrated != _person_cohort_migrations.end()) {
+            for (const int32_t person : migrated->second) consider(person);
+        }
+    } else {
+        for (int32_t i = 0; i < static_cast<int32_t>(person_slots); ++i)
+            consider(i);
+    }
+    if (members.empty()) return;
+    int64_t raw_total = 0;
+    for (int32_t person : members) {
+        raw_total = saturating_add(
+            raw_total, std::max<int64_t>(0, persons_store().cash_claim[person]),
+            _saturation_count);
+    }
+    const int64_t cap = std::max<int64_t>(0, max_cash_claim);
+    if (raw_total <= cap || raw_total <= 0) return;
+    std::sort(members.begin(), members.end(), [&](int32_t a, int32_t b) {
+        return std::tie(persons_store().stable_id[a], a) <
+            std::tie(persons_store().stable_id[b], b);
+    });
+    int64_t prefix = 0, distributed = 0;
+    for (int32_t person : members) {
+        const int64_t claim = std::max<int64_t>(0, persons_store().cash_claim[person]);
+        prefix = saturating_add(prefix, claim, _saturation_count);
+        const int64_t next = mul_div_sat(cap, prefix, raw_total, _saturation_count);
+        const int64_t share = std::max<int64_t>(0, next - distributed);
+        persons_store().cash_claim.write_scalar(person, share, market_mutation_sink());
+        if (static_cast<size_t>(person) < _person_opening_cash_claim.size()) {
+            _person_opening_cash_claim[person] =
+                std::min(_person_opening_cash_claim[person], share);
+        }
+        distributed = next;
+    }
+}
+
+bool NativeEconomyRuntime::retire_excess_persons_for_memberships() {
+    if (persons_store().active_count <= 0) return false;
+    if (_person_indices_dirty ||
+        _person_cohort_offsets.size() != population_store().active.size() + 1)
+        rebuild_person_indices();
+    bool retired_any = false;
+    std::vector<int32_t> members;
+    for (const auto &membership : family_memberships()) {
+        int32_t slot = -1;
+        if (!population_store().valid_handle(membership.cohort_handle, slot))
+            continue;
+        members.clear();
+        for (int32_t p = _person_cohort_offsets[slot];
+             p < _person_cohort_offsets[slot + 1]; ++p) {
+            const int32_t person = _person_cohort_indices[p];
+            if (persons_store().active[person] != 0 &&
+                persons_store().family_handle[person] == membership.family_handle)
+                members.push_back(person);
+        }
+        const int64_t cap = std::max<int64_t>(0, membership.people);
+        if (static_cast<int64_t>(members.size()) <= cap) continue;
+        for (size_t i = static_cast<size_t>(cap); i < members.size(); ++i) {
+            retire_person(members[i]);
+            retired_any = true;
+        }
+    }
+    return retired_any;
+}
+
+void NativeEconomyRuntime::reconcile_person_membership_bounds_for_cell(
+        int32_t cell) {
+    if (persons_store().active_count <= 0 || cell < 0 ||
+        cell >= _cell_count.get())
+        return;
+    if (_person_indices_dirty ||
+        _person_cohort_offsets.size() != population_store().active.size() + 1)
+        rebuild_person_indices();
+    bool retired_any = false;
+    std::vector<int32_t> members;
+    for (const auto &membership : family_memberships()) {
+        int32_t slot = -1;
+        if (!population_store().valid_handle(membership.cohort_handle, slot) ||
+            population_store().page_cell[slot / COHORT_PAGE_SIZE] != cell)
+            continue;
+        members.clear();
+        for (int32_t p = _person_cohort_offsets[slot];
+             p < _person_cohort_offsets[slot + 1]; ++p) {
+            const int32_t person = _person_cohort_indices[p];
+            if (persons_store().active[person] != 0 &&
+                persons_store().family_handle[person] == membership.family_handle)
+                members.push_back(person);
+        }
+        const int64_t cap = std::max<int64_t>(0, membership.people);
+        if (static_cast<int64_t>(members.size()) > cap) {
+            for (size_t i = static_cast<size_t>(cap); i < members.size(); ++i) {
+                retire_person(members[i]);
+                retired_any = true;
+            }
+        }
+    }
+    if (retired_any) rebuild_person_indices();
+    for (const auto &membership : family_memberships()) {
+        int32_t slot = -1;
+        if (!population_store().valid_handle(membership.cohort_handle, slot) ||
+            population_store().page_cell[slot / COHORT_PAGE_SIZE] != cell)
+            continue;
+        clamp_person_claims_for_membership(
+            membership.family_handle, membership.cohort_handle,
+            membership.cash_claim);
+    }
+}
+
+void NativeEconomyRuntime::record_person_deaths_for_family(
+        int32_t cohort_slot, uint64_t family_handle, int64_t people_before,
+        int64_t deaths) {
+    if (_person_runtime_mode.get() != 2 || deaths <= 0 || people_before <= 0 ||
+        cohort_slot < 0 ||
+        cohort_slot >= static_cast<int32_t>(population_store().active.size()) ||
+        persons_store().active_count <= 0) return;
+    const uint64_t cohort_handle = population_store().handle_for_slot(cohort_slot);
+    const size_t person_slots = persons_store().active.size();
+    if (_person_candidate_stamp.size() < person_slots)
+        _person_candidate_stamp.resize(person_slots, 0);
+    if (++_person_candidate_generation == 0) {
+        std::fill(_person_candidate_stamp.begin(),
+                  _person_candidate_stamp.end(), 0);
+        _person_candidate_generation = 1;
+    }
+    thread_local std::vector<int32_t> candidates;
+    candidates.clear();
+    const auto consider = [&](int32_t person) {
+        if (person < 0 || person >= static_cast<int32_t>(person_slots)) return;
+        if (persons_store().active[person] == 0 ||
+            persons_store().family_handle[person] != family_handle ||
+            persons_store().cohort_handle[person] != cohort_handle) return;
+        if (_person_candidate_stamp[static_cast<size_t>(person)] ==
+            _person_candidate_generation) return;
+        _person_candidate_stamp[static_cast<size_t>(person)] =
+            _person_candidate_generation;
+        candidates.push_back(person);
+    };
+    if (static_cast<size_t>(cohort_slot) + 1 < _person_cohort_offsets.size()) {
+        for (int32_t p = _person_cohort_offsets[cohort_slot];
+             p < _person_cohort_offsets[cohort_slot + 1]; ++p) {
+            consider(_person_cohort_indices[p]);
+        }
+    }
+    const auto migrated = _person_cohort_migrations.find(cohort_handle);
+    if (migrated != _person_cohort_migrations.end()) {
+        for (const int32_t person : migrated->second) consider(person);
+    }
+    if (candidates.empty()) return;
+    std::sort(candidates.begin(), candidates.end(), [&](int32_t a, int32_t b) {
+        return std::tie(persons_store().stable_id[a], a) <
+            std::tie(persons_store().stable_id[b], b);
+    });
+    int64_t remaining_population = people_before;
+    int64_t remaining_deaths = std::min(deaths, people_before);
+    for (int32_t person : candidates) {
+        if (remaining_population <= 0 || remaining_deaths <= 0) break;
+        uint64_t hash = 1469598103934665603ULL;
+        hash = trace_hash_mix(hash, 0x504445415448ULL); // "PDEATH"
+        hash = trace_hash_mix(hash, static_cast<uint64_t>(_seed.get()));
+        hash = trace_hash_mix(hash, static_cast<uint64_t>(_epoch_id.get()));
+        hash = trace_hash_mix(hash, static_cast<uint64_t>(persons_store().stable_id[person]));
+        if (static_cast<int64_t>(hash % static_cast<uint64_t>(remaining_population)) <
+                remaining_deaths) {
+            retire_person(person);
+            --remaining_deaths; ++_persons_died;
+        }
+        --remaining_population;
     }
 }
 
