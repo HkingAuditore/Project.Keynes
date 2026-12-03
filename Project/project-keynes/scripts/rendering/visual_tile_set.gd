@@ -71,17 +71,35 @@ var horizon_dir0: Texture2DArray
 var horizon_dir1: Texture2DArray
 
 
-func initialize_empty(resolved_layout) -> bool:
+func initialize_empty(resolved_layout, allocate_compute_fields: bool = true) -> bool:
 	layout = resolved_layout
 	if layout == null or layout.mode == VisualTileLayoutScript.MODE_LEGACY or layout.layer_count <= 0:
 		fallback_reason = "invalid_layout"
 		return false
 	for field_name in FIELD_FORMATS:
+		if not allocate_compute_fields and field_name in COMPUTE_FIELDS:
+			set(field_name, null)
+			continue
 		var texture := _create_empty_array(_field_texture_format(field_name),
 			field_layer_size(field_name))
 		if texture == null:
 			fallback_reason = "array_create_failed:%s" % field_name
 			clear()
+			return false
+		set(field_name, texture)
+	return true
+
+
+func ensure_compute_fields_allocated() -> bool:
+	if layout == null or layout.mode == VisualTileLayoutScript.MODE_LEGACY or layout.layer_count <= 0:
+		return false
+	for field_name in COMPUTE_FIELDS:
+		if get(field_name) != null:
+			continue
+		var texture := _create_empty_array(_field_texture_format(field_name),
+			field_layer_size(field_name))
+		if texture == null:
+			fallback_reason = "compute_array_create_failed:%s" % field_name
 			return false
 		set(field_name, texture)
 	return true

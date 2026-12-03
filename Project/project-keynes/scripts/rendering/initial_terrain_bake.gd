@@ -99,7 +99,8 @@ static func bake_horizon(baker: MapBaker, world: WorldData, hex_size: float) -> 
 		"wrap_period_x": world.wrap_period_x,
 	}
 	world.terrain_horizon_gpu_params = params
-	if DCFeatureFlags.terrain_horizon_gpu_bake_active() and not OS.has_feature("web"):
+	var mobile_high := (not OS.has_feature("mobile")) or baker._visual_tile_quality_setting() == "high"
+	if DCFeatureFlags.terrain_horizon_gpu_bake_active() and not OS.has_feature("web") and mobile_high:
 		world.terrain_horizon_gpu_pending = true
 		# 不清空 world.terrain_horizon_tex：regenerate 时旧图短暂沿用，GPU 烘完后回填，避免闪烁。
 	elif OS.has_feature("web"):

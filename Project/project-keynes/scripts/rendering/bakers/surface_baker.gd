@@ -7,6 +7,7 @@ const VisualTileLayoutScript = preload("res://scripts/rendering/visual_tile_layo
 const VisualTileSetScript = preload("res://scripts/rendering/visual_tile_set.gd")
 const TerrainIndexBakerScript = preload("res://scripts/rendering/bakers/terrain_index_baker.gd")
 const DCAtlasEncoders = preload("res://scripts/rendering/bakers/atlas_encoders.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 
 
 
@@ -44,6 +45,7 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 		world.world_bounds, world.wrap_period_x, quality, OS.has_feature("mobile"),
 		{"generation_id": generation_id, "hex_size": hex_size}
 	)
+	SessionDiagnosticsScript.record_tile_layout(layout)
 	# [mobile-density 2026-11-03] 真机验收日志：layout 一解析完就打印，**先于** native pass。
 	# 这样即使后面回退 legacy（末行的 bake_report 只在成功时打印），也能在 adb logcat 里
 	# 直接看到手机实际拿到的档位 / 请求密度 / 生效密度 / 层数与稳态显存。
@@ -65,7 +67,8 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 		return false
 
 	var tiles = VisualTileSetScript.new()
-	if not tiles.initialize_empty(layout):
+	var allocate_compute_fields := (not OS.has_feature("mobile")) or quality == "high"
+	if not tiles.initialize_empty(layout, allocate_compute_fields):
 		layout.mode = VisualTileLayoutScript.MODE_LEGACY
 		layout.fallback_reason = tiles.fallback_reason
 		world.visual_tiles = tiles
@@ -172,6 +175,10 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 	}, true)
 	world.visual_tiles = tiles
 	baker._visual_tile_base_knobs_cache = base_knobs
+	SessionDiagnosticsScript.record_breadcrumb("visual_tiles_baked", {
+		"layers": int(layout.layer_count),
+		"allocate_compute_fields": allocate_compute_fields,
+	})
 	print("  visual tiles: %s" % JSON.stringify(tiles.bake_report))
 	return true
 

@@ -1,6 +1,15 @@
 extends RefCounted
 
 const LightingBindings = preload("res://scripts/rendering/renderer_lighting_bindings.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+
+
+static func is_horizon_enabled(host) -> bool:
+	if not OS.has_feature("mobile"):
+		return true
+	if host == null:
+		return false
+	return String(host._mobile_quality_tier_define) == "MOBILE_QUALITY_HIGH"
 
 ## Terrain horizon baking and coverage-mesh state owned by HexRenderer.
 
@@ -54,12 +63,13 @@ static func _push_terrain_horizon_uniforms(host) -> void:
 	var tiled = host._visual_tiles_active()
 	var horizon_tex: Texture2D = null
 	var horizon_bound = false
-	if tiled:
-		horizon_bound = host._world != null and host._world.visual_tiles != null \
-			and bool(host._world.visual_tiles.horizon_ready)
-	elif host._world != null:
-		horizon_tex = host._world.terrain_horizon_tex
-		horizon_bound = horizon_tex != null
+	if is_horizon_enabled(host):
+		if tiled:
+			horizon_bound = host._world != null and host._world.visual_tiles != null \
+				and bool(host._world.visual_tiles.horizon_ready)
+		elif host._world != null:
+			horizon_tex = host._world.terrain_horizon_tex
+			horizon_bound = horizon_tex != null
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		layer.set_terrain_horizon_inputs(horizon_tex, horizon_bound,
 			host.terrain_horizon_strength, host.terrain_horizon_softness, host.terrain_horizon_max_angle,
@@ -110,7 +120,8 @@ static func _push_gi_uniforms(host, sm: ShaderMaterial, tiled: bool, visual_tile
 
 	_push_gi_strength_uniforms(host, sm)
 	if tiled:
-		sm.set_shader_parameter("visual_gi_occluder_tiles", visual_tiles.gi_occluder)
+		if visual_tiles.gi_occluder != null:
+			sm.set_shader_parameter("visual_gi_occluder_tiles", visual_tiles.gi_occluder)
 	else:
 		sm.set_shader_parameter("gi_occluder_tex", host._world.gi_occluder_tex)
 
@@ -127,6 +138,18 @@ const _HORIZON_BAKE_SHADER_PATH := "res://shaders/bake/terrain_horizon_bake.gdsh
 static func _maybe_bake_terrain_horizon_gpu(host) -> void:
 
 	if host._world == null:
+		return
+	if not is_horizon_enabled(host):
+		if host._runtime_state.visual_tile_horizon_baker != null:
+			host._runtime_state.visual_tile_horizon_baker.cancel()
+			host._runtime_state.visual_tile_horizon_baker = null
+		_dispose_horizon_bake_vp(host)
+		host._world.terrain_horizon_gpu_pending = false
+		if host._visual_tiles_active() and host._world.visual_tiles != null:
+			host._world.visual_tiles.bake_report["horizon_path"] = "disabled_mobile_quality"
+		SessionDiagnosticsScript.record_breadcrumb("horizon_skipped_mobile_quality", {
+			"tier": String(host._mobile_quality_tier_define),
+		})
 		return
 	if host._visual_tiles_active() and not bool(host._world.visual_tiles.horizon_ready):
 		_start_visual_tile_horizon_bake(host, host._world)
@@ -150,9 +173,15 @@ static func _start_visual_tile_horizon_bake(host, world: WorldData) -> void:
 
 	if world == null or world.visual_tiles == null or world.visual_tiles.layout == null:
 		return
+	if not is_horizon_enabled(host):
+		return
 	if host._runtime_state.visual_tile_horizon_baker != null:
 		host._runtime_state.visual_tile_horizon_baker.cancel()
 	var tiles = world.visual_tiles
+	if not tiles.ensure_compute_fields_allocated():
+		_record_visual_tile_horizon_failure(host, world,
+			String(tiles.fallback_reason if not String(tiles.fallback_reason).is_empty() else "compute_array_alloc_failed"), {})
+		return
 	var generation_id = int(tiles.layout.generation_id)
 	host._runtime_state.visual_tile_horizon_baker = host.VisualTileHorizonBakerScript.new()
 	host._terrain_horizon_state.visual_tile_horizon_world = world
@@ -164,6 +193,10 @@ static func _start_visual_tile_horizon_bake(host, world: WorldData) -> void:
 	params["max_iterations"] = int(ProjectSettings.get_setting(
 		"project_keynes/rendering/map_tiles/horizon_max_iterations", 2048))
 	world.terrain_horizon_gpu_pending = false
+	SessionDiagnosticsScript.record_breadcrumb("horizon_compute_start", {
+		"generation": generation_id,
+		"layers": int(tiles.layout.layer_count),
+	})
 	print("[visual-tiles/horizon] compute start generation=%d layers=%d" % [
 		generation_id, int(tiles.layout.layer_count)])
 	host._runtime_state.visual_tile_horizon_baker.start(tiles, generation_id, params)
@@ -363,6 +396,9 @@ static func _publish_visual_tile_horizon(host, world: WorldData, report: Diction
 	world.visual_tiles.horizon_dir_ready = bool(report.get("horizon_dir_ok", false))
 	world.visual_tiles.bake_report["horizon_path"] = report.get("path", "unknown")
 	world.visual_tiles.bake_report["horizon"] = report
+	SessionDiagnosticsScript.record_breadcrumb("horizon_compute_done", {
+		"path": String(report.get("path", "unknown")),
+	})
 	if host._world == world:
 		host._apply_uniforms()
 	print("[visual-tiles/horizon] published %s" % JSON.stringify(report))
@@ -383,6 +419,7 @@ static func _record_visual_tile_horizon_failure(host, world: WorldData, reason: 
 			"reason": reason,
 			"compute_failure": compute_report,
 		}
+	SessionDiagnosticsScript.record_breadcrumb("horizon_compute_failed", {"reason": reason})
 	push_warning("[visual-tiles/horizon] fallback failed: %s" % reason)
 
 

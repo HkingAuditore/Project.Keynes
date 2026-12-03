@@ -255,6 +255,8 @@ static func _push_water_params_to(host, sm: ShaderMaterial) -> void:
 	sm.set_shader_parameter("water_effect_enabled", host.water_effect_enabled)
 	sm.set_shader_parameter("ocean_current_enabled", host.ocean_current_enabled)
 	sm.set_shader_parameter("water_detail_override", host._graphics_details.water_detail)
+	if host._mobile_quality_tier_define == "MOBILE_QUALITY_LOW":
+		sm.set_shader_parameter("water_shore_feather_width", 0.0)
 
 
 ## 拆分状态 / 覆盖 mesh 开关翻转后的统一重建入口：重新选 program 变体 + 重铺几何
@@ -530,6 +532,8 @@ static func set_mobile_quality_tier(host, tier_define: String) -> void:
 		# bug fix（log_next.txt 2026-06-15 14:13 shader.dyn_atlas_smooth=<null> 即症状）。
 		if host._map != null and host._world != null and host._shader_mat != null:
 			host._apply_uniforms()
+	if OS.has_feature("mobile") and host._world != null:
+		host._maybe_bake_terrain_horizon_gpu()
 	host._configure_world_lighting_field()
 	host._push_world_lighting_field_inputs()
 	_configure_cloud_shadow_field(host)

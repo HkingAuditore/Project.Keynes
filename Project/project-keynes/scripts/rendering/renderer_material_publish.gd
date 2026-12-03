@@ -1,5 +1,7 @@
 extends RefCounted
 
+const TerrainHorizon = preload("res://scripts/rendering/renderer_terrain_horizon.gd")
+
 ## Material publish collaborator for HexRenderer.
 
 class LutSyncState extends RefCounted:
@@ -212,10 +214,14 @@ static func _apply_uniforms(host) -> void:
 		sm.set_shader_parameter("visual_height_tiles", visual_tiles.height)
 		sm.set_shader_parameter("visual_terrain_normal_tiles", visual_tiles.terrain_normal)
 		sm.set_shader_parameter("visual_terrain_relief_tiles", visual_tiles.terrain_relief)
-		sm.set_shader_parameter("visual_horizon_tiles", visual_tiles.horizon)
-		sm.set_shader_parameter("visual_gi_sky_tiles", visual_tiles.gi_sky)
-		sm.set_shader_parameter("visual_horizon_dir0_tiles", visual_tiles.horizon_dir0)
-		sm.set_shader_parameter("visual_horizon_dir1_tiles", visual_tiles.horizon_dir1)
+		if visual_tiles.horizon != null:
+			sm.set_shader_parameter("visual_horizon_tiles", visual_tiles.horizon)
+		if visual_tiles.gi_sky != null:
+			sm.set_shader_parameter("visual_gi_sky_tiles", visual_tiles.gi_sky)
+		if visual_tiles.horizon_dir0 != null:
+			sm.set_shader_parameter("visual_horizon_dir0_tiles", visual_tiles.horizon_dir0)
+		if visual_tiles.horizon_dir1 != null:
+			sm.set_shader_parameter("visual_horizon_dir1_tiles", visual_tiles.horizon_dir1)
 		sm.set_shader_parameter("visual_map_index_tiles", visual_tiles.map_index)
 		sm.set_shader_parameter("visual_water_depth_tiles", visual_tiles.water_depth)
 		sm.set_shader_parameter("visual_terrain_detail_tiles", visual_tiles.terrain_detail)
@@ -286,16 +292,17 @@ static func _apply_uniforms(host) -> void:
 		or (not tiled and surface_layers >= 6))
 	# [terrain-horizon 2026-07-03] 8 方向 horizon angle：运行期只遮蔽直射光；未绑定/低档自动回退。
 	# [terrain-gi 2026-07-31] 同一张图还派生天空可见度(AO)/bent normal/弹射；见 _push_gi_uniforms。
+	var horizon_enabled := TerrainHorizon.is_horizon_enabled(host)
 	if not tiled:
 		sm.set_shader_parameter("terrain_horizon_tex", host._world.terrain_horizon_tex)
 	sm.set_shader_parameter("terrain_horizon_tex_bound",
-		bool(visual_tiles.horizon_ready) if tiled else host._world.terrain_horizon_tex != null)
+		horizon_enabled and (bool(visual_tiles.horizon_ready) if tiled else host._world.terrain_horizon_tex != null))
 	sm.set_shader_parameter("gi_sky_tex_bound",
-		bool(visual_tiles.gi_sky_ready) if tiled \
-		else host._world.terrain_gi_sky_layer_bound and surface_layers >= 8)
+		horizon_enabled and (bool(visual_tiles.gi_sky_ready) if tiled \
+		else host._world.terrain_gi_sky_layer_bound and surface_layers >= 8))
 	sm.set_shader_parameter("horizon_dir_tex_bound",
-		bool(visual_tiles.horizon_dir_ready) if tiled \
-		else host._world.terrain_horizon_dir_layers_bound and surface_layers >= 10)
+		horizon_enabled and (bool(visual_tiles.horizon_dir_ready) if tiled \
+		else host._world.terrain_horizon_dir_layers_bound and surface_layers >= 10))
 	host._push_gi_uniforms(sm, tiled, visual_tiles)
 	if not tiled:
 		sm.set_shader_parameter("map_index_atlas", host._world.enum_atlas_tex)
