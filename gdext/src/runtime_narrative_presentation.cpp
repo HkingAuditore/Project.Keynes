@@ -284,7 +284,9 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
         int32_t cell, const std::string &chain, bool bypass, const Dictionary &meta,
         int64_t chain_salt, const Array &odds) {
     if (!bypass && (paced(input.day) || cell_capped(cell, input.day))) return false;
-    const bool rebellion = !meta.is_empty() && String(meta.get("kind", "")) == "rebellion";
+    const String meta_kind = meta.get("kind", "");
+    const bool rebellion = !meta.is_empty() &&
+        (meta_kind == "rebellion" || meta_kind == "rebellion_soft");
     const auto sampled = input.sample(cell, !rebellion);
     Dictionary ctx;
     if (rebellion) {
@@ -548,7 +550,8 @@ Dictionary RuntimeNarrative::begin_choice(const NarrativeDay &input, const Dicti
     result["context"] = _choice_context.duplicate(true);
     result["offer_id"] = offer_id;
     const Dictionary meta = _choice_record.get("meta", Dictionary());
-    if (String(meta.get("kind", "")) == "rebellion") {
+    const String meta_kind = meta.get("kind", "");
+    if (meta_kind == "rebellion" || meta_kind == "rebellion_soft") {
         const Array actions = meta.get("actions", Array());
         const Array costs = meta.get("cost_bps", Array());
         const int32_t action = option < actions.size() ? int32_t(actions[option]) : -1;
@@ -597,6 +600,14 @@ Dictionary RuntimeNarrative::complete_choice(Dictionary result, bool apply_local
     }
     if (result.has("pending_economy_effects"))
         _choice_record["pending_economy_effects"] = result["pending_economy_effects"];
+    if (result.has("crisis_results"))
+        _choice_record["crisis_results"] = result["crisis_results"];
+    if (result.has("crisis_policy"))
+        _choice_record["crisis_policy"] = result["crisis_policy"];
+    if (result.has("crisis_outcome_title"))
+        _choice_record["outcome_title"] = result["crisis_outcome_title"];
+    if (result.has("crisis_outcome_narrative"))
+        _choice_record["outcome_narrative"] = result["crisis_outcome_narrative"];
     _choice_record["applied_effects_summary"] = summaries;
     PackedStringArray displayed;
     for (int64_t index = 0; index < summaries.size(); ++index) displayed.push_back(summaries[index]);

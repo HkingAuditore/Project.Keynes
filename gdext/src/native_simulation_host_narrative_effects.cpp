@@ -69,6 +69,35 @@ Dictionary NativeSimulationHost::resolve_narrative_choice(int64_t day, const Dic
     const int64_t effect_day = result["effective_day"];
     const Array effects = outcome.get("effects", Array());
     const auto &record = narrative.choice_record();
+    const Dictionary narrative_meta = record.get("meta", Dictionary());
+    if (String(narrative_meta.get("kind", "")) == "rebellion_crisis") {
+        const Array policy_actions = narrative_meta.get("policy_actions", Array());
+        const int32_t option = record.get("chosen_option_index", -1);
+        if (option < 0 || option >= policy_actions.size() || !_economy_production_runtime) {
+            PackedStringArray failures;
+            failures.push_back(String("rebellion_crisis_policy_invalid"));
+            result["effect_failures"] = failures;
+            return narrative.complete_choice(std::move(result), false);
+        }
+        const int32_t policy = policy_actions[option];
+        const Array crisis_items = narrative_meta.get("crisis_items", Array());
+        const Dictionary batch = economy_api::settle_narrative_unrest_batch(
+            *_economy_production_runtime, crisis_items, policy);
+        if (!bool(batch.get("ok", false))) {
+            PackedStringArray failures;
+            failures.push_back(String("rebellion_crisis_batch_rejected:") +
+                String(batch.get("code", "unknown")));
+            result["effect_failures"] = failures;
+            return narrative.complete_choice(std::move(result), false);
+        }
+        result["crisis_policy"] = policy;
+        result["crisis_results"] = batch.get("results", Array());
+        result["crisis_outcome_title"] = String::utf8("危机批次已结算");
+        result["crisis_outcome_narrative"] = String::utf8(
+            "整批国家政策已经逐城执行，各城市的成功、失败和独立结果已写入危机史册。");
+        narrative.finish_unrest_batch_choice(result["crisis_results"], effect_day);
+        return narrative.complete_choice(std::move(result));
+    }
     const int32_t cell = record.get("cell_idx", -1);
     const int64_t record_id = record.get("record_id", 0);
     const uint64_t player = narrative.player();
@@ -260,7 +289,9 @@ Dictionary NativeSimulationHost::resolve_narrative_choice(int64_t day, const Dic
         result["pending_economy_effects"] = pending;
     }
     const Dictionary meta = record.get("meta", Dictionary());
-    if (_economy_production_runtime && String(meta.get("kind", "")) == "rebellion") {
+    const String meta_kind = meta.get("kind", "");
+    if (_economy_production_runtime &&
+            (meta_kind == "rebellion" || meta_kind == "rebellion_soft")) {
         const Array actions = meta.get("actions", Array());
         const int32_t option = record.get("chosen_option_index", -1);
         if (option >= 0 && option < actions.size()) {

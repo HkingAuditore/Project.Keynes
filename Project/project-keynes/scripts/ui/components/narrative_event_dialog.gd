@@ -668,6 +668,33 @@ func show_outcome(resolution: Dictionary) -> void:
 		chip.add_theme_color_override("font_color", UITokensScript.DOSSIER_VERDIGRIS)
 		_outcome_effects_vbox.add_child(chip)
 
+	var crisis_results: Array = record.get("crisis_results", [])
+	if not crisis_results.is_empty():
+		var crisis_header := UIControlParts.label()
+		crisis_header.text = "危机逐城结算"
+		crisis_header.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
+		crisis_header.add_theme_font_size_override("font_size", 14)
+		crisis_header.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
+		_outcome_effects_vbox.add_child(crisis_header)
+		var action_names := {2: "平叛", 4: "招安", 5: "弃城"}
+		for crisis_result in crisis_results:
+			if not (crisis_result is Dictionary):
+				continue
+			var item := crisis_result as Dictionary
+			var settlement_name := String(item.get("settlement_name", "边地"))
+			var action_name := String(action_names.get(int(item.get("action", -1)), "政策"))
+			var crisis_outcome_text := "成功" if bool(item.get("success", false)) else "失败"
+			if bool(item.get("independence_pending", false)):
+				crisis_outcome_text += "，独立安排已提交"
+			var stage := int(item.get("resulting_stage", 0))
+			var result_line := UIControlParts.label()
+			result_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			result_line.text = "· %s · %s：%s（阶段 %d）" % [settlement_name, action_name, crisis_outcome_text, stage]
+			result_line.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
+			result_line.add_theme_font_size_override("font_size", 13)
+			result_line.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK_SOFT)
+			_outcome_effects_vbox.add_child(result_line)
+
 	_layout_sheet.call_deferred()
 
 

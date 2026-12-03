@@ -14,6 +14,7 @@ using namespace godot;
 namespace {
 constexpr int64_t ONE = 65536;
 constexpr int64_t POPUP_GAP = 60;
+constexpr int64_t SOFT_UNREST_POPUP_GAP = 180;
 constexpr int64_t PROBE_INTERVAL = 7;
 constexpr int64_t PULSE_INTERVAL = 20;
 constexpr int32_t SAMPLE_CELLS = 8;
@@ -57,6 +58,11 @@ bool RuntimeNarrative::configure(const Dictionary &packet, const Dictionary &arc
 
 bool RuntimeNarrative::paced(int64_t day) const {
     return _last_popup > NEVER && day - _last_popup < POPUP_GAP;
+}
+
+bool RuntimeNarrative::soft_unrest_paced(int64_t day) const {
+    return _last_soft_unrest_popup > NEVER &&
+        day - _last_soft_unrest_popup < SOFT_UNREST_POPUP_GAP;
 }
 
 bool RuntimeNarrative::cell_capped(int32_t cell, int64_t day) const {
@@ -170,7 +176,15 @@ void RuntimeNarrative::promote(int64_t day) {
     if (!_active.is_empty()) return;
     for (auto it = _queue.begin(); it != _queue.end();) {
         const bool bypass = it->get("bypass_pacing", false);
+        const Dictionary offer_meta = it->get("meta", Dictionary());
+        const String kind = offer_meta.get("kind", "");
+        const bool soft_unrest = bool(it->get("soft_unrest_offer", false)) ||
+            kind == "rebellion_soft";
         const int32_t cell = it->get("cell_idx", -1);
+        if (soft_unrest && soft_unrest_paced(day)) {
+            ++it;
+            continue;
+        }
         if (!bypass && cell_capped(cell, day)) {
             it = _queue.erase(it);
             continue;
@@ -182,6 +196,7 @@ void RuntimeNarrative::promote(int64_t day) {
         _active = *it;
         _queue.erase(it);
         if (!bool(_active.get("notice_only", false))) _last_popup = day;
+        if (soft_unrest) _last_soft_unrest_popup = day;
         if (cell >= 0 && !bypass) {
             const int64_t year = day / _days_per_year;
             ++_year_counts[annual_cell_key(year, cell)];

@@ -29,6 +29,19 @@ std::vector<NarrativeIndependenceAction> RuntimeNarrative::take_independence_act
     return std::exchange(_independence_actions, {});
 }
 
+void RuntimeNarrative::finish_unrest_batch_choice(const Array &results, int64_t day) {
+    for (int64_t index = 0; index < results.size(); ++index) {
+        const Dictionary result = results[index];
+        if (!bool(result.get("independence_pending", false))) continue;
+        const int32_t cell = result.get("cell", -1);
+        const uint64_t owner = uint64_t(int64_t(result.get("owner_handle", 0)));
+        if (cell >= 0 && owner != 0) {
+            _last_unrest_day = day;
+            queue_independence(cell, owner);
+        }
+    }
+}
+
 std::vector<int32_t> RuntimeNarrative::take_independence_clears() {
     return std::exchange(_independence_clears, {});
 }
@@ -138,6 +151,16 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
     }
 
     advance_independence(input);
+    std::vector<UnrestPending> crises;
+    std::vector<UnrestPending> soft_interventions;
+    const auto soft_chance = [](int32_t stage) -> int64_t {
+        switch (stage) {
+            case 1: return 3277;   // 5%
+            case 2: return 9830;   // 15%
+            case 3: return 16384;  // 25%
+            default: return 0;
+        }
+    };
     for (const auto &item : stages) {
         const std::string chain = "rebellion:" + std::to_string(item.cell) + ":" +
             std::to_string(item.profession);
@@ -147,6 +170,124 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
                 int32_t(meta.get("stage", 0)) == item.stage;
         };
         if (same(_active) || std::any_of(_queue.begin(), _queue.end(), same)) continue;
+        if (item.stage >= 4) {
+            crises.push_back(item);
+            continue;
+        }
+        if (soft_unrest_paced(input.day)) continue;
+        const int64_t chance = soft_chance(item.stage);
+        if (chance <= 0 || roll(input.day, item.cell,
+                item.profession * 31 + item.stage * 131 + 0x534f4654) >= chance)
+            continue;
+        soft_interventions.push_back(item);
+    }
+
+    if (!crises.empty()) {
+        Array crisis_items;
+        String body = String::utf8("今日有 ") + String::num_int64(crises.size()) +
+            String::utf8(" 座城市同时爆发武装叛乱。请选择一项国家政策，政策会对本批城市逐项结算。\n\n");
+        int32_t first_cell = crises.front().cell;
+        for (const auto &item : crises) {
+            const auto sampled = input.sample(item.cell, false);
+            const std::string profession = size_t(item.profession) < input.professions.size()
+                ? input.professions[item.profession] : std::string();
+            body += String::utf8("· ") + text(sampled.settlement.empty() ? "边地" : sampled.settlement) +
+                String::utf8(" · ") + text(profession.empty() ? "本地阶层" : profession) +
+                String::utf8(" · 阶段 4\n");
+            Dictionary item_meta;
+            item_meta["cell"] = item.cell;
+            item_meta["profession"] = item.profession;
+            item_meta["stage"] = item.stage;
+            item_meta["owner_handle"] = static_cast<int64_t>(item.owner);
+            item_meta["settlement_name"] = sampled.settlement.empty()
+                ? String::utf8("边地") : text(sampled.settlement);
+            crisis_items.push_back(item_meta);
+        }
+        Dictionary meta;
+        meta["kind"] = "rebellion_crisis";
+        meta["crisis_day"] = input.day;
+        meta["owner_handle"] = static_cast<int64_t>(_country);
+        meta["crisis_items"] = crisis_items;
+        Array policy_actions;
+        policy_actions.push_back(4); // amnesty
+        policy_actions.push_back(2); // repress
+        policy_actions.push_back(5); // abandon
+        meta["policy_actions"] = policy_actions;
+
+        bool has_capital = false;
+        for (const auto &item : crises) {
+            std::vector<NarrativeUnrestRow> current_rows;
+            if (input.unrest_rows(item.cell, current_rows)) {
+                for (const auto &row : current_rows) {
+                    if (row.profession == item.profession && (row.flags & CAPITAL) != 0)
+                        has_capital = true;
+                }
+            }
+        }
+        const auto policy = [&](int32_t index, int32_t action, const char *id,
+                                const char *label, bool eligible, const String &reason,
+                                const String &hint) {
+            Dictionary option;
+            option["index"] = index;
+            option["option_id"] = id;
+            option["text"] = String::utf8(label);
+            option["eligible"] = eligible;
+            option["ineligible_reason"] = reason;
+            option["tooltip_hint"] = hint;
+            Array outcomes;
+            Dictionary outcome;
+            outcome["probability_q16"] = 65536;
+            outcome["probability_percent"] = 100;
+            outcome["outcome_title"] = String::utf8("危机已处理");
+            outcome["outcome_narrative"] = String::utf8(
+                "国家政策已对本批叛乱城市逐项结算，各城市结果记录在危机史册中。");
+            outcome["effects"] = Array();
+            outcomes.push_back(outcome);
+            option["outcomes"] = outcomes;
+            option["action"] = action;
+            return option;
+        };
+        Array options;
+        options.push_back(policy(0, 4, "rebellion_crisis_amnesty", "全面招安", true,
+            String(), String::utf8("逐城判定；整批政策不额外扣除现金。")));
+        options.push_back(policy(1, 2, "rebellion_crisis_repress", "全面平叛", true,
+            String(), String::utf8("逐城判定；整批政策不额外扣除现金。")));
+        const bool abandon_ok = !has_capital;
+        options.push_back(policy(2, 5, "rebellion_crisis_abandon", "有序弃城", abandon_ok,
+            abandon_ok ? String() : String::utf8("本批包含首都，不能整批弃城。"),
+            String::utf8("不掷骰；所有符合条件的城市同时失守")));
+
+        Dictionary offer;
+        offer["offer_id"] = _next_offer++;
+        offer["offer_generation"] = _next_generation++;
+        offer["event_id"] = String::utf8("evt.rebellion.crisis");
+        offer["day"] = input.day;
+        offer["date_text"] = date_text(input.day);
+        offer["cell_idx"] = first_cell;
+        offer["settlement_name"] = String::utf8("多地");
+        offer["title"] = String::utf8("多地·叛乱危机");
+        offer["body_text"] = body;
+        Array tags;
+        tags.push_back(StringName("unrest"));
+        tags.push_back(StringName("rebellion"));
+        tags.push_back(StringName("crisis"));
+        offer["tags"] = tags;
+        offer["chain_id"] = String::utf8("rebellion:crisis:") + String::num_int64(input.day);
+        offer["chain_salt"] = narrative_hash(_seed, input.day, _country, first_cell, 0x43524953);
+        offer["meta"] = meta;
+        offer["event_category"] = 0;
+        offer["event_notification"] = false;
+        offer["bypass_pacing"] = true;
+        offer["rebellion_offer"] = true;
+        offer["one_shot"] = false;
+        offer["options"] = options;
+        _queue.push_back(offer);
+        promote(input.day);
+    }
+
+    for (const auto &item : soft_interventions) {
+        const std::string chain = "rebellion:" + std::to_string(item.cell) + ":" +
+            std::to_string(item.profession);
         const int32_t stage_index = std::clamp(item.stage, 1, 4) - 1;
         const auto &actions = _catalog.unrest_actions[stage_index];
         Array probabilities, costs, action_list;
@@ -164,7 +305,7 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
             ? input.professions[item.profession] : std::string();
         const int32_t variant = profession == "soldier" ? 1 : profession == "merchant" ? 2 : 0;
         Dictionary meta;
-        meta["kind"] = "rebellion";
+        meta["kind"] = "rebellion_soft";
         meta["cell"] = item.cell;
         meta["profession"] = item.profession;
         meta["stage"] = item.stage;
@@ -173,6 +314,7 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
         meta["cost_bps"] = costs;
         meta["profession_name"] = _catalog.unrest_profession_names.get(text(profession),
             profession.empty() ? String::utf8("本地阶层") : text(profession));
+        meta["soft_intervention"] = true;
         const uint64_t salt = narrative_hash(_seed, input.day, _country, item.cell,
             item.profession * 31 + item.stage) & 0x7fffffff;
         enqueue(_catalog.unrest[variant][stage_index], input, item.cell, chain, true,
@@ -182,7 +324,8 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
 
 void RuntimeNarrative::finish_unrest_choice(bool applied, bool independence_pending, int64_t day) {
     const Dictionary meta = _choice_record.get("meta", Dictionary());
-    if (!applied || String(meta.get("kind", "")) != "rebellion") return;
+    const String kind = meta.get("kind", "");
+    if (!applied || (kind != "rebellion" && kind != "rebellion_soft")) return;
     const int32_t cell = meta.get("cell", -1);
     const int32_t profession = meta.get("profession", -1);
     const int32_t stage = meta.get("stage", 1);

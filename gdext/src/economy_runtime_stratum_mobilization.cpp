@@ -628,6 +628,147 @@ Dictionary NativeEconomyRuntime::resolve_player_mobilization(
     return out;
 }
 
+Dictionary NativeEconomyRuntime::resolve_narrative_unrest_batch(
+        const Array &items, int32_t policy) {
+    Dictionary out;
+    auto reject = [&](const char *code) {
+        out["ok"] = false;
+        out["code"] = code;
+        return out;
+    };
+    if (!_bootstrapped || _fatal || _save.active || _restore.active || epoch_active())
+        return reject("economy_busy_retry");
+    if (items.is_empty() || (policy != 2 && policy != 4 && policy != 5))
+        return reject("mobilization_batch_invalid");
+    if (_country_runtime == nullptr) return reject("country_runtime_unavailable");
+
+    struct Plan {
+        int32_t cell = -1;
+        int32_t profession = -1;
+        int32_t action = -1;
+        int32_t slot = -1;
+        int64_t amount = 0;
+        bool success = false;
+        String settlement_name;
+        NarrativeUnrestOdds odds{};
+    };
+    std::vector<Plan> plans;
+    plans.reserve(static_cast<size_t>(items.size()));
+    uint64_t owner = 0;
+    const int64_t day = _current_day.get();
+    const int32_t action = policy;
+    for (int64_t index = 0; index < items.size(); ++index) {
+        const Dictionary item = items[index];
+        const int32_t cell = item.get("cell", -1);
+        const int32_t profession = item.get("profession", -1);
+        const int32_t stage = item.get("stage", 0);
+        const uint64_t item_owner = uint64_t(int64_t(item.get("owner_handle", 0)));
+        if (cell < 0 || profession < 0 || stage != 4 || item_owner == 0)
+            return reject("mobilization_batch_item_invalid");
+        if (owner == 0) owner = item_owner;
+        if (owner != item_owner || country_reads().country_handle_for_cell(cell) != item_owner)
+            return reject("mobilization_batch_owner_stale");
+        const int32_t row_index = _stratum_mobilization.find(cell, profession);
+        if (row_index < 0 || row_index >= static_cast<int32_t>(_stratum_mobilization.rows.size()))
+            return reject("mobilization_batch_row_missing");
+        const auto &row = _stratum_mobilization.rows[static_cast<size_t>(row_index)];
+        if (row.stage != 4 || (row.flags & 8) != 0)
+            return reject("mobilization_batch_row_stale");
+        if (action == 5 && (row.flags & kMobCapitalFlag) != 0)
+            return reject("mobilization_batch_capital_abandon");
+        for (const auto &prior : plans)
+            if (prior.cell == cell && prior.profession == profession)
+                return reject("mobilization_batch_duplicate");
+
+        Plan plan;
+        plan.cell = cell;
+        plan.profession = profession;
+        plan.action = action;
+        plan.settlement_name = item.get("settlement_name", String());
+        plan.odds = calculate_mobilization_odds(cell, profession, action, 0, nullptr);
+        plan.success = action == 5 ||
+            static_cast<int64_t>(mob_hash64(day, cell, profession, 4,
+                0x4352495342415443ULL ^ static_cast<uint64_t>(action)) % kMobQ16) <
+                plan.odds.probability;
+        if (action == 0 || action == 1) {
+            int64_t largest = 0;
+            population_store().for_each_in_cell(cell, [&](int32_t candidate) {
+                if (population_store().population[static_cast<size_t>(candidate)] > largest) {
+                    largest = population_store().population[static_cast<size_t>(candidate)];
+                    plan.slot = candidate;
+                }
+            });
+            if (plan.slot < 0 || largest <= 0)
+                return reject("mobilization_batch_cohort_missing");
+        }
+        plans.push_back(plan);
+    }
+
+    const Dictionary treasury_snapshot = country_api::treasury_snapshot(
+        *_country_runtime, static_cast<int64_t>(owner));
+    if (!bool(treasury_snapshot.get("ok", false)))
+        return reject("mobilization_batch_treasury_unavailable");
+    const int64_t treasury = std::max<int64_t>(0, treasury_snapshot.get("cash", 0));
+    int64_t total_cash = 0;
+    for (auto &plan : plans) {
+        if (plan.action != 0 && plan.action != 1) continue;
+        const int64_t bp = std::max<int64_t>(0, plan.odds.cost_bp);
+        const int64_t amount = bp > 0 && treasury > std::numeric_limits<int64_t>::max() / bp
+            ? std::numeric_limits<int64_t>::max()
+            : treasury * bp / 10000;
+        if (amount > std::numeric_limits<int64_t>::max() - total_cash)
+            return reject("mobilization_batch_cost_overflow");
+        plan.amount = amount;
+        total_cash += amount;
+    }
+    if (total_cash > treasury) return reject("mobilization_batch_cash_insufficient");
+
+    for (const auto &plan : plans) {
+        if (!apply_mobilization_result(plan.cell, plan.profession, plan.action, plan.success))
+            return reject("mobilization_batch_apply_failed");
+    }
+    for (const auto &plan : plans) {
+        if (plan.amount <= 0) continue;
+        Command payment;
+        payment.opcode = COMMAND_TRANSFER_TO_COHORT;
+        payment.effective_day = day;
+        payment.submit_order = _next_submit_order++;
+        payment.sequence = static_cast<int64_t>(payment.submit_order);
+        payment.target_handle = population_store().handle_for_slot(plan.slot);
+        payment.i64_0 = plan.amount;
+        payment.i64_1 = static_cast<int64_t>(owner);
+        _pending_commands.push_back(payment);
+    }
+
+    Array results;
+    for (const auto &plan : plans) {
+        Dictionary result;
+        result["cell"] = plan.cell;
+        result["profession"] = plan.profession;
+        result["action"] = plan.action;
+        result["owner_handle"] = static_cast<int64_t>(owner);
+        result["success"] = plan.success;
+        result["cash"] = plan.amount;
+        result["independence_pending"] = false;
+        result["settlement_name"] = plan.settlement_name;
+        std::vector<NarrativeUnrestRow> rows;
+        if (narrative_unrest_rows(plan.cell, rows)) {
+            for (const auto &row : rows) {
+                if (row.profession != plan.profession) continue;
+                result["resulting_stage"] = row.stage;
+                result["independence_pending"] = (row.flags & 8) != 0;
+                break;
+            }
+        }
+        results.push_back(result);
+    }
+    out["ok"] = true;
+    out["policy"] = policy;
+    out["total_cash"] = total_cash;
+    out["results"] = results;
+    return out;
+}
+
 bool NativeEconomyRuntime::apply_mobilization_result(
         int32_t cell, int32_t profession, int32_t action, bool success) {
     const int32_t row_index = _stratum_mobilization.find(cell, profession);

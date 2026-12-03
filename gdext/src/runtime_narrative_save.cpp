@@ -173,10 +173,11 @@ Dictionary RuntimeNarrative::capture() const {
 
     Dictionary unrest;
     unrest["schema"] = "PKStratumUnrest";
-    unrest["version"] = 1;
+    unrest["version"] = 2;
     unrest["last_fact_id"] = _last_unrest_fact;
     unrest["last_day"] = _last_unrest_day;
     unrest["sequence"] = _unrest_sequence;
+    unrest["last_soft_popup_day"] = _last_soft_unrest_popup;
     unrest["needs_player_recovery"] = _recover_unrest;
     Array independence;
     for (const auto &item : _independence) {
@@ -297,6 +298,7 @@ void RuntimeNarrative::decode_checkpoint(const Dictionary &state) {
     _last_unrest_day = unrest.get("last_day", -1);
     _day = _last_unrest_day;
     _unrest_sequence = std::max<int64_t>(1, unrest.get("sequence", 1));
+    _last_soft_unrest_popup = unrest.get("last_soft_popup_day", NEVER);
     _recover_unrest = unrest.get("needs_player_recovery", true);
     decode_records(unrest.get("pending_independence", Array()), [&](const Dictionary &row) {
         _independence.push_back({row.get("cell", -1), uint64_t(int64_t(row.get("owner_handle", 0))),

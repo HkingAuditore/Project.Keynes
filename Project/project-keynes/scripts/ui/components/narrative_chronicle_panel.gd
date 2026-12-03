@@ -322,6 +322,27 @@ func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
 		eff_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_VERDIGRIS)
 		vbox.add_child(eff_lbl)
 
+	var crisis_results: Array = rec.get("crisis_results", [])
+	if not crisis_results.is_empty():
+		var success_count := 0
+		var independence_count := 0
+		for crisis_result in crisis_results:
+			if not (crisis_result is Dictionary):
+				continue
+			if bool(crisis_result.get("success", false)):
+				success_count += 1
+			if bool(crisis_result.get("independence_pending", false)):
+				independence_count += 1
+		var crisis_lbl := UIControlParts.label()
+		crisis_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		crisis_lbl.text = "危机摘要：%d 座城市，%d 项政策成功" % [crisis_results.size(), success_count]
+		if independence_count > 0:
+			crisis_lbl.text += "，%d 项独立安排已提交" % independence_count
+		crisis_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
+		crisis_lbl.add_theme_font_size_override("font_size", 13)
+		crisis_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
+		vbox.add_child(crisis_lbl)
+
 	var cell_idx := int(rec.get("cell_idx", -1))
 	if cell_idx >= 0:
 		var loc_btn := _make_cut_tag_button("定位")

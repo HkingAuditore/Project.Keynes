@@ -656,6 +656,8 @@ std::vector<NarrativeEconomyNotice> narrative_economy_notices(
 bool narrative_unrest_rows(const NativeEconomyRuntime &, int32_t cell, std::vector<NarrativeUnrestRow> &);
 NarrativeUnrestOdds narrative_unrest_odds(const NativeEconomyRuntime &, int32_t cell, int32_t profession, int32_t action);
 bool settle_narrative_unrest(NativeEconomyRuntime &, int32_t cell, int32_t profession, int32_t action, bool success);
+godot::Dictionary settle_narrative_unrest_batch(NativeEconomyRuntime &, const godot::Array &items,
+                                                int32_t policy);
 int32_t clear_cell_independence(NativeEconomyRuntime &, int32_t cell);
 const std::vector<std::string> &narrative_professions(const NativeEconomyRuntime &);
 godot::Dictionary era_advancement_economy_summary(const NativeEconomyRuntime &economy, int64_t country);

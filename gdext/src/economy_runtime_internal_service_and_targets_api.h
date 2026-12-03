@@ -28,6 +28,8 @@
     // whose independence bit was cleared. Call at the day's prepare boundary.
     int32_t clear_cell_mobilization_independence(int32_t cell);
     godot::Dictionary resolve_player_mobilization(const godot::Dictionary &choice);
+    godot::Dictionary resolve_narrative_unrest_batch(const godot::Array &items,
+                                                     int32_t policy);
     // Convenience read used by the ration path and by diagnostics.
     int32_t military_ration_satisfaction_q16(int32_t cell) const {
         return cell >= 0 &&

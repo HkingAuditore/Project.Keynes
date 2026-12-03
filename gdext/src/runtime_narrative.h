@@ -74,6 +74,7 @@ public:
     godot::Dictionary complete_choice(godot::Dictionary result, bool apply_local = true);
     void settle_economy_effects(const std::function<bool(int64_t, std::string &)> &receipt);
     std::vector<NarrativeIndependenceAction> take_independence_actions();
+    void finish_unrest_batch_choice(const godot::Array &results, int64_t day);
     // Transient requests: cancel a pending independence on the cell because the
     // owner has only one territory left. The host applies them at the next day's
     // prepare boundary. Not saved: a reload re-derives the request from the row.
@@ -141,6 +142,7 @@ private:
     int64_t _last_pulse = 0, _last_popup = NEVER, _last_fact = -1, _last_probe = NEVER;
     int64_t _last_ai = NEVER, _next_ai = 1;
     int64_t _last_unrest_fact = -1, _last_unrest_day = -1, _unrest_sequence = 1;
+    int64_t _last_soft_unrest_popup = NEVER;
     bool _recover_unrest = true;
     std::unordered_map<std::string, int64_t> _cooldowns, _completed, _last_seed, _year_counts;
     std::unordered_map<std::string, Flag> _flags;
@@ -200,6 +202,7 @@ private:
     static int ai_pressure(const NarrativeCountryView &, const NarrativeCellView &);
     std::vector<int32_t> sampled_cells(const NarrativeDay &) const;
     bool paced(int64_t day) const;
+    bool soft_unrest_paced(int64_t day) const;
     bool cell_capped(int32_t cell, int64_t day) const;
     int64_t roll(int64_t day, int32_t cell, int64_t salt) const;
     int64_t pick(const std::vector<int64_t> &weights, int64_t day, int32_t cell, int64_t salt) const;

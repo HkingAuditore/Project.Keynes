@@ -209,6 +209,10 @@ bool settle_narrative_unrest(NativeEconomyRuntime &economy, int32_t cell,
         int32_t profession, int32_t action, bool success) {
     return economy.apply_mobilization_result(cell, profession, action, success);
 }
+godot::Dictionary settle_narrative_unrest_batch(NativeEconomyRuntime &economy,
+        const godot::Array &items, int32_t policy) {
+    return economy.resolve_narrative_unrest_batch(items, policy);
+}
 int32_t clear_cell_independence(NativeEconomyRuntime &economy, int32_t cell) {
     return economy.clear_cell_mobilization_independence(cell);
 }

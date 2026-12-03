@@ -189,7 +189,8 @@ String RuntimeNarrative::checkpoint_error(const Dictionary &archive) {
         return "next_ai_request_seq";
 
     const Dictionary unrest = archive.get("stratum_unrest", Dictionary());
-    error = fields(unrest, "stratum_unrest.", Variant::INT, {"last_fact_id", "last_day", "sequence"});
+    error = fields(unrest, "stratum_unrest.", Variant::INT,
+        {"last_fact_id", "last_day", "sequence", "last_soft_popup_day"});
     if (!error.is_empty()) return error;
     error = fields(unrest, "stratum_unrest.", Variant::BOOL, {"needs_player_recovery"});
     if (!error.is_empty()) return error;
