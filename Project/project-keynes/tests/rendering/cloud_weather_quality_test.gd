@@ -103,9 +103,10 @@ func run() -> void:
 	DCFeatureFlags._debug_render_flags_loaded = true
 	DCFeatureFlags._debug_render_flags = {"cloud_shadow": 0}
 	renderer._configure_cloud_shadow_field()
+	var step_count_before := field.get_step_count()
 	check(weather._wind_lut_tex != null, "disabled cloud shadows retain local weather wind")
-	check(field._viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-		"wind-only mode never renders the cloud shadow viewport")
+	check(field.get_step_count() == step_count_before,
+		"wind-only mode never steps the cloud shadow field")
 	var first_wind := weather._wind_lut_tex
 	field._process(0.1)
 	check(weather._wind_lut_tex == first_wind, "unchanged weather does not upload wind again")
@@ -121,12 +122,12 @@ func run() -> void:
 	if weather._wind_lut_tex != null:
 		check(weather._wind_lut_tex.get_image().get_pixel(0, 0).r < 0.01,
 			"published wind contains the new westward direction")
-	check(field._viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-		"weather publication does not reactivate cloud shadow rendering")
+	check(field.get_step_count() == step_count_before,
+		"weather publication does not reactivate cloud shadow stepping")
 	field.set_quality(1, "MOBILE_QUALITY_MID", false)
 	field._process(0.1)
-	check(field._viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-		"quality changes keep the disabled cloud shadow viewport asleep")
+	check(field.get_step_count() == step_count_before,
+		"quality changes keep the disabled cloud shadow field asleep")
 	_check_daily_publication_continuity(field, weather, world)
 	field.clear_inputs()
 	check(weather._wind_lut_tex == null, "session teardown clears the wind source")
@@ -165,24 +166,14 @@ func run() -> void:
 func _check_wind_shape_decoupling() -> void:
 	var source := FileAccess.get_file_as_string("res://shaders/cloud_shadow_field.gdshader")
 	var script := FileAccess.get_file_as_string("res://scripts/rendering/cloud_shadow_field.gd")
-	check(source.contains("float cycle = world_time / 24.0")
-		and source.contains("float phase0 = fract(cycle)")
-		and source.contains("floor(cycle)")
-		and source.contains("floor(cycle + 0.5)")
-		and source.contains("cycle_shift")
-		and source.contains("wind_lut_phase0")
-		and source.contains("wind_lut_phase1")
-		and source.contains("-phase0_wind * phase0 * drift_scale")
-		and source.contains("-phase1_wind * phase1 * drift_scale")
-		and source.contains("mix(shape1, shape0, phase_weight)")
+	check(script.contains("NativeCloudShadowField")
+		and script.contains("Image.FORMAT_R8")
+		and not script.contains("SubViewport.new()")
 		and not source.contains("phase0 <= 0.001")
 		and not source.contains("phase1 <= 0.001")
-		and not source.contains("flow_feedback")
-		and not source.contains("flow_dt")
-		and not script.contains("_history_viewport")
 		and not source.contains("wind_flow_warp")
 		and not source.contains("flow_ortho"),
-		"cloud shadows use CPU-latched bounded phase wind textures without a history render target")
+		"cloud shadows use zero-RT native semi-Lagrangian advection without SubViewports")
 	var weather_source := FileAccess.get_file_as_string("res://shaders/weather_overlay.gdshader")
 	var fog_source := FileAccess.get_file_as_string("res://shaders/include/valley_fog.gdshaderinc")
 	check(weather_source.contains("cumulus_advect(wp, phase_previous_axis, phases.x, cycles.x)")
@@ -212,7 +203,7 @@ func _check_wind_shape_decoupling() -> void:
 		and publish.contains("if layer.valley_fog_enabled and not OS.has_feature(\"web\"):")
 		and fog_source.contains("valley_fog_noise_height")
 		and fog_source.contains("valley_fog_noise_period_hex")
-		and source.contains("cloud_shadow_noise_warp * 0.05")
+		and source.contains("clamp(cloud_shadow_noise_warp, 0.0, 1.0) * 0.014")
 		and not source.contains("#ifdef CLOUD_SHADOW_DETAIL_HIGH\n\tfloat warp_x"),
 		"authored cloud and valley fog noise controls remain active below high quality")
 
@@ -222,8 +213,8 @@ func _check_cloud_shadow_phase_wind_latching() -> void:
 	world.world_bounds = Rect2(0, 0, 1000, 500)
 	world.lut_dims = Vector2i.ONE
 	world.enum_atlas_tex = texture(Color(0, 0, 0, 1))
-	world.weather_lut_tex = texture(Color(0, 1, 0.5, 0))
-	world.weather_lut_prev_tex = texture(Color(0, 1, 0.4, 0))
+	world.weather_lut_tex = texture(Color(0, 1, 0.8, 0.2))
+	world.weather_lut_prev_tex = texture(Color(0, 1, 0.7, 0.2))
 	world.weather_lut_update_usec = 1000
 	var map := MapData.new(1, 1)
 	var cell := HexCell.new(0, 0)
@@ -236,44 +227,19 @@ func _check_cloud_shadow_phase_wind_latching() -> void:
 	root.add_child(field)
 	field.set_process(false)
 	field.configure(world.world_bounds, world, map, null, 1000.0, 2, "", true)
-	field.set_world_time(6.0)
-	var mat: ShaderMaterial = field.get("_field_material")
-	var initial_wind: Texture2D = mat.get_shader_parameter("wind_lut")
-	check(initial_wind != null
-		and mat.get_shader_parameter("has_phase_wind_luts") == true
-		and mat.get_shader_parameter("wind_lut_phase0") == initial_wind
-		and mat.get_shader_parameter("wind_lut_phase1") == initial_wind,
-		"initial cloud shadow wind latches both phases to the first wind texture")
-	map.wind_x_arr[0] = -1.0
-	world.weather_lut_update_usec = 2000
-	field._sync_wind_lut(false)
-	var updated_wind: Texture2D = mat.get_shader_parameter("wind_lut")
-	check(updated_wind != null and updated_wind != initial_wind
-		and mat.get_shader_parameter("wind_lut_phase0") == initial_wind
-		and mat.get_shader_parameter("wind_lut_phase1") == initial_wind,
-		"mid-cycle wind publication keeps both active phase textures unchanged")
-	field.set_world_time(12.0)
-	check(mat.get_shader_parameter("wind_lut_phase0") == initial_wind
-		and mat.get_shader_parameter("wind_lut_phase1") == updated_wind,
-		"crossing phase1 zero-weight boundary updates only phase1 wind")
-	field.set_quality(1, "", true)
-	mat = field.get("_field_material")
-	check(mat.get_shader_parameter("wind_lut_phase0") == initial_wind
-		and mat.get_shader_parameter("wind_lut_phase1") == updated_wind,
-		"quality rebuild preserves per-phase latched wind textures")
-	field.set_world_time(24.0)
-	check(mat.get_shader_parameter("wind_lut_phase0") == updated_wind
-		and mat.get_shader_parameter("wind_lut_phase1") == updated_wind,
-		"crossing phase0 zero-weight boundary updates phase0 wind")
-	map.wind_y_arr[0] = 1.0
-	world.weather_lut_update_usec = 3000
-	field._sync_wind_lut(false)
-	var third_wind: Texture2D = mat.get_shader_parameter("wind_lut")
-	field.set_world_time(2.0)
-	check(third_wind != null and third_wind != updated_wind
-		and mat.get_shader_parameter("wind_lut_phase0") == third_wind
-		and mat.get_shader_parameter("wind_lut_phase1") == third_wind,
-		"rewinding world_time resets both phase wind latches to the latest wind")
+	var has_subviewport := false
+	for child in field.get_children():
+		if child is SubViewport:
+			has_subviewport = true
+	check(not has_subviewport and field.get_field_texture() is ImageTexture,
+		"cloud shadow field uses zero SubViewport RTs and outputs an ImageTexture")
+	field.set_world_time(1.0)
+	field._process(0.016)
+	field.set_world_time(1.05)
+	field._process(0.016)
+	check(field.get_field_texture() != null
+		and field.get_field_texture().get_size() == Vector2(field.get_quality_resolution()),
+		"zero-RT cloud shadow field texture matches quality resolution")
 	field.queue_free()
 
 

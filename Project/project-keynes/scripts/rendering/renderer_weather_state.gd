@@ -88,6 +88,9 @@ static func apply_tod(host, profile: TODProfile) -> void:
 		host._building_visual_layer.set_tod(
 			host._tod_sun_color, host._tod_ambient_color, host._tod_night_factor, host._tod_exposure)
 		host._building_visual_layer.set_tod_sun_dir(host._tod_sun_dir)
+	if host._fog_layer != null:
+		host._fog_layer.set_tod_sun_dir(host._tod_sun_dir)
+		host._fog_layer.set_tod_exposure(host._tod_exposure)
 	host._for_each_vegetation_layer(func(layer: ShrubLayer) -> void:
 		layer.set_tod(host._tod_sun_color, host._tod_ambient_color, host._tod_night_factor, host._tod_exposure)
 		if layer.has_method("set_tod_sun_dir"):

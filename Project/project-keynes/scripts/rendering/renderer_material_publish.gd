@@ -517,6 +517,8 @@ static func _apply_uniforms(host) -> void:
 		host._fog_layer.set_day_night_enabled(host.day_night_enabled)
 		host._fog_layer.set_tod_debug_sun_position(host._tod_debug_sun_position_enabled, host._tod_debug_sun_uv)
 		host._fog_layer.set_tod_debug_sun_height_scale(host._tod_debug_sun_height_scale)
+		host._fog_layer.set_tod_sun_dir(host._tod_sun_dir)
+		host._fog_layer.set_tod_exposure(host._tod_exposure)
 		host._fog_layer.set_visual_quality(host.visual_quality)
 		host._fog_layer.set_enabled(host._fog_enabled)
 		host._apply_fog_early_out()

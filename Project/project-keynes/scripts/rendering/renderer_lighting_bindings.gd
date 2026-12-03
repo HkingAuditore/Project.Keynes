@@ -244,6 +244,8 @@ static func push_world_lighting_profile(host) -> void:
 		host._global_sky_day_weight,
 		host._push_world_uniform,
 		host._shader_declares_uniform)
+	if host._fog_layer != null and host._shader_mat != null:
+		host._fog_layer.set_world_sky_lighting(host._shader_mat)
 
 
 ## Cloud shadows share the same material and visual-layer binding boundary.

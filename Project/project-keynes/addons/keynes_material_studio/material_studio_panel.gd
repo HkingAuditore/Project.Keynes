@@ -718,6 +718,8 @@ static func _infer_group_name(uname: String) -> String:
 	if uname.begins_with("river_") or uname.begins_with("contour_") or uname.begins_with("parchment_") \
 			or uname.begins_with("paper_"):
 		return "Rivers, Contours & Paper"
+	if uname.begins_with("vol_lit_"):
+		return "Volumetric Lighting"
 	if uname.begins_with("vol_"):
 		return "Volumetric Cloud"
 	if uname.begins_with("cloud_"):

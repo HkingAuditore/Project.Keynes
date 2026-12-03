@@ -760,8 +760,8 @@ void fragment() {
 			// 天空遮蔽，与脚下地形比永远"浮"一层。
 			sky_vis = mix(1.0, sky_vis, gi_lut_bound ? gi_ao_strength : 0.6);
 		}
-		float cloud_visibility = cloud_shadow_direct_visibility(map_uv, day);
-		float direct = day * horizon.direct_visibility * cloud_visibility;
+		vec2 cloud_vis = cloud_shadow_land_visibility(map_uv, day);
+		float direct = day * horizon.direct_visibility * cloud_vis.x;
 		// Shadowed valleys of the terrain dim the meadow like the rest of the ground.
 		float horizon_cast = clamp((1.0 - horizon.direct_visibility) * day, 0.0, 1.0);
 		float horizon_cast_factor = macro_lit
@@ -775,12 +775,12 @@ void fragment() {
 			float transmit = day * pow(clamp(hgt, 0.0, 1.0), 2.0) * (1.0 - sun.z * 0.6) * 0.22;
 			// [ground-cover-contrast 2026-10-18] 天光与直射分开增益：天光 0.62、直射 1.00。
 			vec3 plant_base = macro_lit
-				? macro_light
-				: (sky * cover_sky_gain + wl_bounce
+				? (macro_light * cloud_vis.y)
+				: (sky * cloud_vis.y * cover_sky_gain + wl_bounce
 					+ sun_c * direct * max(dot(n, sun), 0.0) * cover_sun_gain
 					+ EARTH_MOONLIGHT * moon * max(n.z, 0.0) * 0.30);
 			vec3 plant_light = (plant_base
-				+ sun_c * transmit * horizon.direct_visibility * cloud_visibility)
+				+ sun_c * transmit * horizon.direct_visibility * cloud_vis.x)
 				* tod_exposure * light_gain;
 			light = plant_light * horizon_cast_factor;
 		}
@@ -803,7 +803,7 @@ void fragment() {
 			vec3 ground_sky = earth_sky_sh(amb_c, sun_c, sun, day, ground_amb_n);
 			ground_sky = mix(ground_sky, vec3(dot(ground_sky, vec3(0.333))),
 				light_neutralize * day) * ground_sky_vis;
-			ground_light = (macro_lit ? macro_light : (ground_sky * cover_sky_gain
+			ground_light = (macro_lit ? (macro_light * cloud_vis.y) : (ground_sky * cloud_vis.y * cover_sky_gain
 				+ wl_bounce
 				+ sun_c * direct * max(dot(ground_n, sun), 0.0) * cover_sun_gain
 				+ EARTH_MOONLIGHT * moon * max(ground_n.z, 0.0) * 0.30))

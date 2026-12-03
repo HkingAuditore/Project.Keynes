@@ -111,6 +111,8 @@ func _push_cloud_shadow_uniforms() -> void:
 	_material.set_shader_parameter("cloud_shadow_field_bound",
 		_cloud_shadow_direct and _cloud_shadow_texture != null)
 	_material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
+	_material.set_shader_parameter("cloud_shadow_ambient_weight",
+		float(MaterialSyncHub.get_param(&"cloud_shadow_composite", &"cloud_shadow_ambient_weight", 0.97)))
 	_material.set_shader_parameter("cloud_shadow_wrap_origin_uv", _cloud_shadow_wrap_origin_uv)
 	_material.set_shader_parameter("cloud_shadow_wrap_period_uv", _cloud_shadow_wrap_period_uv)
 

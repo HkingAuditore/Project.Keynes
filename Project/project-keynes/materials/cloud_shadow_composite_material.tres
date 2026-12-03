@@ -4,9 +4,9 @@
 
 [resource]
 shader = ExtResource("1_shader")
-shader_parameter/cloud_shadow_strength = 2.5
-shader_parameter/cloud_shadow_ambient_weight = 0.75999998301248
-shader_parameter/cloud_shadow_water_scale = 0.57999998703584
+shader_parameter/cloud_shadow_strength = 8.0
+shader_parameter/cloud_shadow_ambient_weight = 0.67999998480064
+shader_parameter/cloud_shadow_water_scale = 0.50999998860048
 shader_parameter/night_visibility = 1.0
 shader_parameter/drift_uv = Vector2(0, 0)
 shader_parameter/wrap_x_enabled = false

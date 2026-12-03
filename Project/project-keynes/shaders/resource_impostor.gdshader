@@ -604,11 +604,12 @@ void fragment() {
 		terrain_normal = rv_terrain_normal_at(surface_uv);
 	}
 	vec2 cloud_map_uv = surface_uv;
-	float cloud_visibility = cloud_shadow_direct_visibility(cloud_map_uv, day_state.x);
-	vec3 direct_light = direct_color * day_state.x * horizon_visibility * cloud_visibility;
+	vec2 cloud_vis = cloud_shadow_land_visibility(cloud_map_uv, day_state.x);
+	vec3 direct_light = direct_color * day_state.x * horizon_visibility * cloud_vis.x;
 	bool macro_lit = sky_state.w < 0.0;
 	if (macro_lit) {
 		direct_light = vec3(0.0);
+		bounce_light *= cloud_vis.y;
 	}
 	vec3 ambient_color = rv_ambient_palette(day_state.x);
 	// Flat-ground lighting shared by decals and submerged cues.

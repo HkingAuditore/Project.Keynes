@@ -332,6 +332,8 @@ const RUNTIME_EXACT_UNIFORMS: Dictionary = {
 	&"night_visibility": true,
 	&"drift_uv": true,
 	&"weather_lerp": true,
+	&"history_dt": true,
+	&"advect_dt": true,
 	&"weather_cur_layer": true,
 	&"weather_prev_layer": true,
 	&"weather_table_size": true,

@@ -13,30 +13,67 @@ uniform sampler2D fog_cloud_base : filter_linear_mipmap, repeat_enable;
 uniform sampler2D fog_cloud_erosion : filter_linear_mipmap, repeat_enable;
 
 uniform float cloud_time = 0.0;
+uniform float phase_offset = 0.0;
+uniform float macro_tiling = 1.0;
+uniform float mid_tiling = 2.0;
+uniform float mid_blend = 0.24;
+uniform float warp_tiling = 1.0;
 uniform float warp_strength = 0.048;
+uniform float warp_speed = 1.0;
+uniform float shape_speed = 1.0;
+uniform float erosion_tiling = 2.0;
 uniform float erosion_strength = 0.24;
+uniform float erosion_speed = 1.0;
+uniform float coverage_bias = 0.0;
 uniform float density_gain = 1.25;
 uniform float layer_extinction = 2.50;
 uniform float cloud_softness = 0.55;
 
+// Seamless fractional tiling on a [0,1]^2 periodic render target:
+// - Integer scales >= 1 take a single tap (already periodic).
+// - Fractional or sub-1.0 scales (e.g. 0.1..12.0) crossfade 4 half-period shifted
+//   windows with C1-continuous sin^2/cos^2 weights, guaranteeing zero edge seams.
+// - Uses textureGrad with continuous pre-fract derivatives so mipmap selection
+//   never spikes to 1x1 mip along the fract(uv + 0.5) wrap lines.
+vec4 sample_seamless(sampler2D tex, vec2 uv, float scale, vec2 phase) {
+	float s = max(scale, 0.05);
+	vec2 dx = dFdx(uv) * s;
+	vec2 dy = dFdy(uv) * s;
+	if (s >= 0.999 && abs(s - round(s)) < 0.002) {
+		return textureGrad(tex, uv * round(s) + phase, dx, dy);
+	}
+	vec2 u0 = fract(uv);
+	vec2 u1 = fract(uv + vec2(0.5));
+	vec2 w = sin(u0 * PI);
+	w *= w; // sin^2(pi*u): 0 at edges 0 & 1, 1 at center 0.5, C1 smooth.
+	vec4 c00 = textureGrad(tex, u0 * s + phase, dx, dy);
+	vec4 c10 = textureGrad(tex, vec2(u1.x, u0.y) * s + phase + vec2(0.37, 0.0), dx, dy);
+	vec4 c01 = textureGrad(tex, vec2(u0.x, u1.y) * s + phase + vec2(0.0, 0.61), dx, dy);
+	vec4 c11 = textureGrad(tex, u1 * s + phase + vec2(0.37, 0.61), dx, dy);
+	vec4 cx0 = mix(c10, c00, w.x);
+	vec4 cx1 = mix(c11, c01, w.x);
+	return mix(cx1, cx0, w.y);
+}
+
 void fragment() {
 	vec2 uv = UV;
+	float t = cloud_time + phase_offset;
 
 	// Internal evolution only (bulk wind translation is applied per-frame in Pass 2).
-	vec2 warp_phase = vec2(cloud_time * 0.032, -cloud_time * 0.025);
-	vec2 shape_phase = vec2(cloud_time * 0.018, cloud_time * 0.014);
-	vec2 detail_phase = vec2(-cloud_time * 0.042, cloud_time * 0.034);
-	vec2 erosion_phase = vec2(cloud_time * 0.055, -cloud_time * 0.040);
+	vec2 warp_phase = vec2(t * 0.032, -t * 0.025) * warp_speed;
+	vec2 shape_phase = vec2(t * 0.018, t * 0.014) * shape_speed;
+	vec2 detail_phase = vec2(-t * 0.042, t * 0.034) * shape_speed;
+	vec2 erosion_phase = vec2(t * 0.055, -t * 0.040) * erosion_speed;
 
-	vec2 warp = texture(fog_cloud_base, uv + warp_phase).ba * 2.0 - vec2(1.0);
+	vec2 warp = sample_seamless(fog_cloud_base, uv, warp_tiling, warp_phase).ba * 2.0 - vec2(1.0);
 	vec2 p = uv + warp * warp_strength;
 
-	float macro_shape = texture(fog_cloud_base, p + shape_phase).r;
-	float mid_billow = texture(fog_cloud_base, p * 2.0 + detail_phase).g;
-	float combined_shape = mix(macro_shape, mid_billow, 0.24);
+	float macro_shape = sample_seamless(fog_cloud_base, p, macro_tiling, shape_phase).r;
+	float mid_billow = sample_seamless(fog_cloud_base, p, mid_tiling, detail_phase).g;
+	float combined_shape = mix(macro_shape, mid_billow, clamp(mid_blend, 0.0, 1.0)) + coverage_bias;
 
 	// 4 vertically correlated 3D Worley erosion slices (R=L0 top .. A=L3 bottom).
-	vec4 erosion = texture(fog_cloud_erosion, p * 2.0 + erosion_phase);
+	vec4 erosion = sample_seamless(fog_cloud_erosion, p, erosion_tiling, erosion_phase);
 
 	// Top layers have higher thresholds to carve puffy towering cumulus tops;
 	// bottom layer stays broader and gently undulating to avoid flat clipped holes.

@@ -181,6 +181,7 @@ uniform vec2 tod_debug_sun_uv = vec2(0.25, 0.5);
 uniform float tod_debug_sun_height_scale : hint_range(0.2, 1.5) = 1.0;
 // 只在调试永昼覆盖时被 earth_daylight 读到；正式模式走逐像素太阳方向。
 uniform vec3 tod_sun_dir = vec3(0.4, -0.7, 0.6);
+uniform float tod_exposure : hint_range(0.2, 2.5) = 1.0;
 uniform float season_phase : hint_range(0.0, 4.0) = 1.0;
 uniform float day_phase : hint_range(0.0, 1.0) = 0.25;
 uniform float axial_tilt_rad : hint_range(0.0, 0.7854) = 0.4101523;
@@ -203,7 +204,7 @@ uniform float edge_warp : hint_range(0.0, 2.0) = 0.55;
 // 云翻腾总时间倍率；体积云下另有独立的漂移/细节/变形速度倍率可分别细调。
 uniform float churn_speed : hint_range(0.0, 5.0) = 0.25;
 // 主云团的空间尺度，单位 = hex 直径。越大云团越大。
-uniform float cloud_scale : hint_range(0.5, 40.0) = 3.2;
+uniform float cloud_scale : hint_range(0.1, 40.0) = 3.2;
 // 域扭曲只改变云缘走向，不参与法线，避免把低频扭曲放大成巨型坡面。
 uniform float warp_amount : hint_range(0.0, 2.5) = 0.28;
 
@@ -254,13 +255,27 @@ uniform float volume_contrast : hint_range(0.0, 0.6) = 0.22;
 uniform float night_darkness : hint_range(0.2, 1.0) = 0.60;
 
 // ── 分层体积云调参（Material Studio 实时同步到 Pass 1 密度图 & Pass 2 合成）──
-uniform float vol_tile_mult : hint_range(0.25, 24.0) = 2.8;
+uniform float vol_tile_mult : hint_range(0.1, 64.0) = 2.8;
+uniform float vol_macro_warp : hint_range(0.0, 0.60) = 0.14;
+uniform float vol_macro_breakup : hint_range(0.0, 0.60) = 0.22;
 uniform float vol_cloud_softness : hint_range(0.0, 1.0) = 0.55;
-uniform float vol_warp_strength : hint_range(0.0, 0.15) = 0.048;
-uniform float vol_erosion_strength : hint_range(0.0, 0.80) = 0.24;
+uniform float vol_coverage_bias : hint_range(-0.5, 0.5) = 0.0;
+uniform float vol_phase_offset : hint_range(0.0, 100.0) = 0.0;
+uniform float vol_macro_tiling : hint_range(0.1, 8.0) = 1.0;
+uniform float vol_mid_tiling : hint_range(0.1, 12.0) = 2.0;
+uniform float vol_mid_blend : hint_range(0.0, 1.0) = 0.24;
+uniform float vol_warp_tiling : hint_range(0.1, 8.0) = 1.0;
+uniform float vol_warp_strength : hint_range(0.0, 0.30) = 0.048;
+uniform float vol_warp_speed : hint_range(0.0, 10.0) = 1.0;
+uniform float vol_shape_speed : hint_range(0.0, 10.0) = 1.0;
+uniform float vol_erosion_tiling : hint_range(0.1, 12.0) = 2.0;
+uniform float vol_erosion_strength : hint_range(0.0, 1.0) = 0.24;
+uniform float vol_erosion_speed : hint_range(0.0, 10.0) = 1.0;
 uniform float vol_density_gain : hint_range(0.4, 4.0) = 1.25;
 uniform float vol_layer_extinction : hint_range(0.4, 8.0) = 2.50;
-uniform float vol_detail_scale : hint_range(0.5, 24.0) = 3.5;
+uniform float vol_detail_scale : hint_range(0.1, 24.0) = 3.5;
+uniform float vol_detail_warp : hint_range(0.0, 0.25) = 0.0;
+uniform float vol_detail_phase : hint_range(0.0, 1.0) = 0.0;
 uniform float vol_detail_carve : hint_range(0.0, 2.5) = 0.55;
 uniform float vol_detail_lighting : hint_range(0.0, 1.0) = 0.14;
 uniform float vol_translucency : hint_range(0.0, 1.5) = 0.48;
@@ -268,8 +283,26 @@ uniform float vol_shadow_softness : hint_range(0.0, 1.0) = 0.42;
 uniform float vol_edge_sculpt : hint_range(0.0, 0.80) = 0.36;
 uniform float vol_deck_floor : hint_range(0.0, 1.50) = 0.52;
 uniform float vol_drift_speed : hint_range(0.0, 10.0) = 1.0;
+uniform float vol_drift_angle : hint_range(0.0, 360.0) = 0.0;
 uniform float vol_detail_speed : hint_range(0.0, 10.0) = 1.0;
+uniform float vol_detail_angle : hint_range(0.0, 360.0) = 0.0;
 uniform float vol_morph_speed : hint_range(0.0, 10.0) = 1.0;
+
+// ── 体积云光照与 TOD 精调（Material Studio: Volumetric Lighting）──
+uniform vec3 vol_lit_sun_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform float vol_lit_min_sun_elev : hint_range(0.08, 0.70) = 0.26;
+uniform float vol_lit_slope_strength : hint_range(0.0, 2.5) = 1.0;
+uniform float vol_lit_back_darken : hint_range(0.0, 0.50) = 0.06;
+uniform float vol_lit_soft_scatter_decay : hint_range(0.05, 0.80) = 0.22;
+uniform float vol_lit_shadow_floor : hint_range(0.0, 1.0) = 0.0;
+uniform float vol_lit_deck_lift : hint_range(0.5, 2.5) = 1.12;
+uniform float vol_lit_twilight_gain : hint_range(0.0, 3.0) = 1.0;
+uniform vec3 vol_lit_twilight_low_col : source_color = vec3(1.0, 0.42, 0.08);
+uniform vec3 vol_lit_twilight_high_col : source_color = vec3(1.0, 0.76, 0.22);
+uniform float vol_lit_moon_gain : hint_range(0.0, 3.0) = 1.0;
+uniform vec3 vol_lit_night_tint : source_color = vec3(0.88, 0.94, 1.0);
+uniform float vol_lit_ibl_weight : hint_range(0.0, 1.5) = 1.0;
+uniform float vol_lit_saturation : hint_range(0.0, 2.0) = 1.0;
 
 varying vec2 v_world;
 
@@ -416,6 +449,16 @@ vec2 fog_tileable_scale(float base_scale) {
 	}
 	float cells = max(8.0, round(wrap_period_x * base_scale * 0.25) * 4.0);
 	return vec2(cells / wrap_period_x, cells);
+}
+
+// 体积云密度图本身是 [0,1] 无缝平铺纹理，东西向只需整数次平铺即可无缝环绕，
+// 最低允许 1 次（横跨整张世界地图），不再被旧格网噪声的 max(8.0, 4*n) 强行锁死重复次数。
+vec2 fog_vol_tileable_scale(float base_scale) {
+	if (wrap_period_x <= 0.0001) {
+		return vec2(base_scale, 0.0);
+	}
+	float tiles = max(1.0, round(wrap_period_x * base_scale));
+	return vec2(tiles / wrap_period_x, tiles);
 }
 
 #ifdef PK_FOG_VOLUMETRIC
@@ -784,12 +827,32 @@ void fragment() {
 			// ═════════════════════════════════════════════════════════════════
 			// Pass 2: Packed Layered Volumetric Cloud + High-Freq Detail & Translucency
 			// ═════════════════════════════════════════════════════════════════
-			// 周期平铺 UV：对齐 wrap_period_x 整数倍保证东西向无缝环绕；
-			// 整体风平移每帧平滑推进，不触发 Pass 1 密度图重算。
-			vec2 sc = fog_tileable_scale(
+			// 周期平铺 UV：东西向按整数次平铺（最低可低至 1 次覆盖整张世界地图），
+			// 再叠加零采样的世界级低频无周期破重复扭曲与疏密调制，彻底消除图块重复感。
+			vec2 sc = fog_vol_tileable_scale(
 				1.0 / max(hex_world_diameter * cloud_scale * vol_tile_mult, 0.001)
 			);
-			vec2 cloud_uv = wp * sc.x + vec2(t * 0.055, -t * 0.036) * vol_drift_speed;
+			float drift_rad = radians(vol_drift_angle);
+			vec2 base_drift = vec2(0.055, -0.036);
+			vec2 drift_vec = vec2(
+				base_drift.x * cos(drift_rad) - base_drift.y * sin(drift_rad),
+				base_drift.x * sin(drift_rad) + base_drift.y * cos(drift_rad)
+			);
+			// 世界级东西无缝低频坐标（1x / 2x / 3x 全球谐波），绝不引入经度接缝。
+			float lon_ang = (wrap_period_x > 0.0001)
+				? ((wp.x - wrap_origin_x) / wrap_period_x) * 6.2831853
+				: wp.x * sc.x * 1.13;
+			float lat_ang = wp.y * sc.x * 1.37;
+			vec2 world_anti_warp = vec2(
+				sin(lon_ang * 2.0 + lat_ang * 1.7 + 0.4) * 0.55 + cos(lon_ang * 3.0 - lat_ang * 2.3) * 0.45,
+				cos(lon_ang * 2.0 - lat_ang * 1.9 + 1.1) * 0.55 + sin(lon_ang * 1.0 + lat_ang * 2.7) * 0.45
+			) * vol_macro_warp;
+			float world_breakup = 1.0 + (
+				sin(lon_ang * 1.0 + lat_ang * 1.3 + 0.7) * 0.50
+				+ cos(lon_ang * 2.0 - lat_ang * 2.1 + 1.9) * 0.35
+				+ sin(lon_ang * 3.0 + lat_ang * 0.9 - 0.5) * 0.15
+			) * vol_macro_breakup;
+			vec2 cloud_uv = wp * sc.x + world_anti_warp + drift_vec * (t * vol_drift_speed);
 
 			if (q <= 0) {
 				vec4 d_q0 = fog_sample_density(cloud_uv);
@@ -797,33 +860,26 @@ void fragment() {
 				float shade = mix(0.84, 1.16, n);
 				col = mix(explored_color, unexplored_color, thick) * shade;
 				if (day_night_enabled) {
-					float sun_elev = ed.sun_dir.z;
-					float cloud_day = smoothstep(-0.46, 0.34, sun_elev);
-					vec3 night_amb = mix(
-						EARTH_NIGHT_AMBIENT,
-						vec3(dot(EARTH_NIGHT_AMBIENT, vec3(0.2126, 0.7152, 0.0722))),
-						0.35
-					) * 1.28;
-					col *= mix(night_amb, vec3(1.0), cloud_day);
+					vec3 tod_tint = mix(ed.amb_col * 1.45, ed.sun_col, ed.local_day);
+					col *= tod_tint;
 				}
+				col *= tod_exposure;
 				float thin_a = explored_alpha * presence * mix(0.72, 1.08, n);
 				alpha = mix(clamp(thin_a, 0.0, 1.0), 1.0, thick);
 			} else {
-				// ── 逐像素太阳/月亮光照参数（保留完整地球晨昏线）──────────
+				// ── 严格对齐当前 TOD（earth_daylight + Sky IBL + tod_exposure）──
+				// 使用与地形/水面/天气云完全同源的 ed.local_day、ed.sun_col、ed.amb_col、
+				// ed.sun_dir、ed.moon_col、ed.moon_strength，彻底消除昼夜晨昏线错位。
 				float sun_elev = ed.sun_dir.z;
-				float cloud_day = day_night_enabled
-					? smoothstep(-0.46, 0.34, sun_elev)
-					: 1.0;
-				float sun_strength = day_night_enabled
-					? smoothstep(-0.42, 0.24, sun_elev)
-					: 1.0;
-				float twilight = smoothstep(-0.50, -0.02, sun_elev)
-					* (1.0 - smoothstep(0.14, 0.56, sun_elev));
-				float moon_strength = ed.moon_strength
-					* (1.0 - smoothstep(0.18, 0.78, sun_strength));
-				vec3 sun_key_col = ed.sun_col * sun_strength;
+				float cloud_day = ed.local_day;
+				float sun_strength = ed.local_day;
+				float twilight = smoothstep(-0.22, 0.02, sun_elev)
+					* (1.0 - smoothstep(0.08, 0.36, sun_elev))
+					* (day_night_enabled ? 1.0 : 0.0);
+				float moon_strength = ed.moon_strength * vol_lit_moon_gain;
+				vec3 sun_key_col = ed.sun_col * vol_lit_sun_tint * sun_strength;
 				float moon_luma = dot(ed.moon_col, vec3(0.2126, 0.7152, 0.0722));
-				vec3 moon_cloud_col = mix(ed.moon_col, vec3(moon_luma), 0.38);
+				vec3 moon_cloud_col = mix(ed.moon_col, vec3(moon_luma), 0.32) * vol_lit_night_tint;
 				vec3 moon_key_col = moon_cloud_col * moon_strength;
 				vec3 key_col = sun_key_col + moon_key_col;
 				float key_amt = clamp(sun_strength + moon_strength, 0.0, 1.0);
@@ -835,12 +891,13 @@ void fragment() {
 				vec3 moon_d = ed.moon_dir;
 				moon_d.z = clamp(moon_d.z, 0.08, 0.72);
 				vec3 moon_L = normalize(moon_d);
+				vec3 active_L = mix(moon_L, sun_L, step(moon_strength, sun_strength));
 
-				// 安全限制低太阳高度角（~15° 下限），防止光程倍率发散导致暗块发死。
-				float sy = max(sun_L.z, 0.26);
+				// 安全限制低太阳高度角，防止光程倍率发散导致暗块发死；可调下限控制晨昏长影感。
+				float sy = max(active_L.z, vol_lit_min_sun_elev);
 				float inv_sy = 1.0 / sy;
-				// 每层水平偏移（UV 空间），由 shadow_reach 控制自阴影拉长幅度。
-				vec2 sun_offset = sun_L.xy * (0.013 * shadow_reach * inv_sy);
+				// 每层水平偏移（UV 空间），由 shadow_reach 控制自阴影拉长幅度（夜侧跟随月光方向）。
+				vec2 sun_offset = active_L.xy * (0.013 * shadow_reach * inv_sy);
 
 				// 三态视野调制：边界处高层云塔先收拢，底层云缘带高频侵蚀自然消散。
 				float cover = clamp(fog_amount * 1.08, 0.0, 1.0);
@@ -851,22 +908,34 @@ void fragment() {
 				);
 
 				// ── 4 次固定偏移采样重建四层太阳光路径（q1 仅 2 次采样）───
-				vec4 D0 = fog_sample_density(cloud_uv) * layer_gate;
-				vec4 D1 = fog_sample_density(cloud_uv + sun_offset * 0.5) * layer_gate;
+				vec4 break_gate = layer_gate * clamp(world_breakup, 0.35, 1.65);
+				vec4 D0 = fog_sample_density(cloud_uv) * break_gate;
+				vec4 D1 = fog_sample_density(cloud_uv + sun_offset * 0.5) * break_gate;
 				vec4 D2 = D1;
 				vec4 D3 = D1;
 				if (q >= 2) {
-					D2 = fog_sample_density(cloud_uv + sun_offset * 1.5) * layer_gate;
-					D3 = fog_sample_density(cloud_uv + sun_offset * 2.5) * layer_gate;
+					D2 = fog_sample_density(cloud_uv + sun_offset * 1.5) * break_gate;
+					D3 = fog_sample_density(cloud_uv + sun_offset * 2.5) * break_gate;
 				}
 
 				// ── 屏幕级高频 Worley 菜花细节（独立于 512² 密度图分辨率）──
-				// q1/q2 仅 1 次高频采样（省 1 次纹理读），q3 追加 1 次沿太阳极小步长采样提取高频微坡度。
-				vec2 detail_uv = cloud_uv * vol_detail_scale + vec2(-t * 0.075, t * 0.056) * vol_detail_speed;
+				// q1/q2 仅 1 次高频采样（省 1 次纹理读），q3 追加 1 次沿主光极小步长采样提取高频微坡度。
+				float detail_rad = radians(vol_detail_angle);
+				vec2 base_detail_v = vec2(-0.075, 0.056);
+				vec2 detail_vel = vec2(
+					base_detail_v.x * cos(detail_rad) - base_detail_v.y * sin(detail_rad),
+					base_detail_v.x * sin(detail_rad) + base_detail_v.y * cos(detail_rad)
+				);
+				// 零额外采样高频 UV 扰动：复用已采样的四层密度差生成有机卷曲位移。
+				vec2 hf_warp = vec2(D0.r - D0.b, D0.g - D0.a) * (0.12 * vol_detail_warp);
+				vec2 detail_uv = cloud_uv * vol_detail_scale
+					+ detail_vel * (t * vol_detail_speed)
+					+ vec2(vol_detail_phase, vol_detail_phase * 0.73)
+					+ hf_warp;
 				vec4 hf0 = texture(fog_cloud_detail, detail_uv);
 				vec4 hf1 = hf0;
 				if (q >= 3) {
-					hf1 = texture(fog_cloud_detail, detail_uv + sun_L.xy * 0.022);
+					hf1 = texture(fog_cloud_detail, detail_uv + active_L.xy * 0.022);
 				}
 				// 柔和侵蚀：按云体厚度渐进雕琢边缘，避免把厚云内部挖出硬坑或锯齿折线。
 				vec4 edge_carve_mask = mix(vec4(1.0), clamp(vec4(1.0) - D0 * 0.22, vec4(0.35), vec4(1.0)), vol_cloud_softness);
@@ -899,10 +968,11 @@ void fragment() {
 					D1.b + D2.g + D3.r
 				) * (inv_sy * absorb_scale * shadow_strength);
 
-				float m_soft = 0.22;
+				float m_soft = vol_lit_soft_scatter_decay;
 				vec4 sun_exp_fast = vec4(1.0, exp(-sun_depth_gba));
 				vec4 sun_exp_soft = vec4(1.0, exp(-sun_depth_gba * m_soft));
 				vec4 sun_trans = mix(sun_exp_fast, sun_exp_soft, vol_shadow_softness);
+				sun_trans = mix(sun_trans, vec4(1.0), vol_lit_shadow_floor);
 
 				// ── 层内单次散射 & 柔和多次散射（零新增 exp，复用 T）───────
 				// 闭式边界精确近似：(1 - T^k)/k ≈ (1 - T) / (1 + (k - 1)*(1 - T))
@@ -921,7 +991,7 @@ void fragment() {
 				// ── 宏观 + 高频菜花微坡度（同时塑造大云丘与小云球立体感）───
 				float top_mass0 = D0.r * 0.55 + D0.g * 0.35 + D0.b * 0.10;
 				float top_mass1 = D1.r * 0.55 + D1.g * 0.35 + D1.b * 0.10;
-				float macro_slope = clamp((top_mass0 - top_mass1) * 0.42, -1.0, 1.0);
+				float macro_slope = clamp((top_mass0 - top_mass1) * 0.42 * vol_lit_slope_strength, -1.0, 1.0);
 				float puff_h0 = 1.0 - dot(hf0, vec4(0.42, 0.34, 0.18, 0.06));
 				float detail_slope = 0.0;
 				if (q >= 3) {
@@ -948,32 +1018,42 @@ void fragment() {
 				// Beer-Powder（零新增 exp，直接复用 total_T = exp(-total_tau)）。
 				float powder = (q >= 2) ? mix(1.0, 1.0 - total_T, powder_weight * 0.78) : 1.0;
 
-				// ── 干净通透的天光环境光（受光暖白 ↔ 背光浅蔚蓝）──────────
+				// ── 接入当前 TOD + Sky IBL 环境光（与地形/水面/天气同源）────
 				vec3 tint_n = shadow_tint
 					/ max(dot(shadow_tint, vec3(0.2126, 0.7152, 0.0722)), 1e-3);
-				vec3 night_amb = mix(
-					EARTH_NIGHT_AMBIENT,
-					vec3(dot(EARTH_NIGHT_AMBIENT, vec3(0.2126, 0.7152, 0.0722))),
-					0.35
-				) * 1.28;
-				vec3 cloud_ambient_col = mix(night_amb, EARTH_DAY_AMBIENT, cloud_day);
 				vec3 cloud_tint = mix(vec3(1.0), tint_n, mix(0.22, 0.85, cloud_day));
-				vec3 sky_col = cloud_ambient_col * cloud_tint;
+				vec3 sky_col = ed.amb_col * cloud_tint;
+				vec3 approx_N = normalize(vec3(-active_L.xy * sun_slope * 0.55, 1.0));
+				vec3 key_palette = mix(moon_cloud_col, ed.sun_col, sun_share);
+				float sky_key_amt = key_amt * mix(0.20, 1.0, sun_share);
 
 				float sky_h = mix(valley_sky, 1.0, cloud_height);
-				vec3 ambient = sky_col * sky_h * ambient_gain * 0.82;
-				if (q >= 3) {
-					vec3 approx_N = normalize(vec3(-sun_L.xy * sun_slope * 0.55, 1.0));
-					vec3 key_palette = mix(moon_cloud_col, ed.sun_col, sun_share);
-					float sky_key_amt = key_amt * mix(0.20, 1.0, sun_share);
-					ambient = earth_sky_sh(sky_col, key_palette, sun_L, sky_key_amt, approx_N)
-						* sky_h * ambient_gain * 0.82;
+				vec3 fallback_amb = (q >= 3)
+					? earth_sky_sh(sky_col, key_palette, active_L, sky_key_amt, approx_N)
+					: sky_col;
+				vec3 base_sky_amb = fallback_amb;
+				if (sky_ibl_bound) {
+					vec3 ibl_amb = sky_ambient_srgb(cloud_day, approx_N, sky_col, key_palette, active_L)
+						* cloud_tint;
+					base_sky_amb = mix(fallback_amb, ibl_amb, clamp(vol_lit_ibl_weight, 0.0, 1.0))
+						* max(vol_lit_ibl_weight, 1.0);
 				}
+				vec3 night_filter = mix(vol_lit_night_tint, vec3(1.0), cloud_day);
+				vec3 ambient = base_sky_amb * night_filter * sky_h * ambient_gain * 0.88;
+				// 晨昏暮光天光托底：填补太阳落下与月光亮起之间的照度低谷，
+				// 保证照度严格单调过渡（白昼 > 晨昏 > 夜晚），绝不出现比夜晚还黑的暗带。
 				float moon_fill = moon_strength * (1.0 - smoothstep(0.12, 0.62, sun_strength));
-				ambient += moon_cloud_col * moon_fill * mix(0.10, 0.16, cloud_height);
+				float dusk_bridge = (1.0 - cloud_day) * (1.0 - smoothstep(0.05, 0.55, ed.moon_strength));
+				vec3 dusk_sky_col = mix(
+					moon_cloud_col,
+					mix(ed.amb_col * 1.35, vol_lit_twilight_high_col * 0.85, 0.35),
+					0.55
+				);
+				ambient += moon_cloud_col * moon_fill * mix(0.10, 0.16, cloud_height)
+					+ dusk_sky_col * (dusk_bridge * mix(0.24, 0.34, cloud_height) * ambient_gain);
 
 				// ── 透光散射（Silver Lining + 薄云前向透射 + 高频菜花微高光）──
-				float phase_boost = mix(1.0, cloud_phase(sun_L.z, phase_g) * 6.5, 0.42);
+				float phase_boost = mix(1.0, cloud_phase(active_L.z, phase_g) * 6.5, 0.42);
 				float edge_band = smoothstep(0.03, 0.42, vol_alpha)
 					* (1.0 - smoothstep(0.55, 0.97, vol_alpha));
 				// 复用 sqrt(total_T) = exp(-0.5 * total_tau)，零 exp 算出薄云透光系数。
@@ -1005,19 +1085,18 @@ void fragment() {
 				// 晨昏火烧云：只染朝向太阳的云顶与透光软边。
 				float fire_warmth = smoothstep(-0.16, 0.12, sun_elev);
 				vec3 fire_color = mix(
-					vec3(1.38, 0.56, 0.05),
-					vec3(1.28, 0.96, 0.18),
+					vol_lit_twilight_low_col * 1.35,
+					vol_lit_twilight_high_col * 1.28,
 					fire_warmth
 				);
-				float fire_mask = twilight * (cloud_height * 0.45 + edge_band * 0.35 + thin_trans * 0.25)
+				float fire_mask = twilight * vol_lit_twilight_gain
+					* (cloud_height * 0.45 + edge_band * 0.35 + thin_trans * 0.25)
 					* mix(0.20, 1.0, sun_face);
 				vec3 fire_scatter = fire_color * fire_mask * (0.24 + direct_e * 0.38);
 
-				// 云体反照率：受光面更洁白通透，低层柔化到 deck_color。
+				// 云体反照率保持洁净（云水滴本身不发黄；晨昏暖色由入射光与 fire_scatter 提供，
+				// 避免冷蓝天光乘暖黄反照率把蓝色通道砍掉而产生焦黑/脏褐暗带）。
 				vec3 vol_albedo = mix(deck_color, cloud_albedo, clamp(0.45 + cloud_height * 0.55, 0.0, 1.0));
-				float warm_albedo = twilight * clamp(cloud_height * 0.32 + edge_band * 0.20, 0.0, 0.35)
-					* mix(0.45, 1.0, sun_face);
-				vol_albedo = mix(vol_albedo, vec3(1.0, 0.78, 0.32), warm_albedo);
 
 				vec3 cloud_rad = vol_albedo * (ambient + soft_lit + direct_lit + moon_lit)
 					+ fire_scatter
@@ -1032,26 +1111,29 @@ void fragment() {
 						* clamp(cloud_height * 0.85 + edge_band * 0.65, 0.0, 1.0);
 					float rim_neg = smoothstep(0.15, 0.85, -sun_slope)
 						* clamp(cloud_height * 0.55 + 0.15, 0.0, 1.0);
-					cloud_rad = cloud_rad * (1.0 - rim_neg * 0.06 * rim_strength)
+					cloud_rad = cloud_rad * (1.0 - rim_neg * vol_lit_back_darken * rim_strength)
 						+ key_col * (rim_pos * rim_gain * 0.42 * rim_strength);
 				}
 
 				// 满未探索区云缝托底：仅在浓雾深谷（thick > 0）柔和托住，绝不污染过渡带薄云边。
-				vec3 deck_base = mix(deck_color, cloud_albedo, 0.24) * (ambient * 1.12 + soft_lit * 0.82);
+				vec3 deck_base = mix(deck_color, cloud_albedo, 0.24) * (ambient * vol_lit_deck_lift + soft_lit * 0.82);
 				col = mix(cloud_rad, mix(deck_base, cloud_rad, clamp(vol_alpha * 1.05, 0.0, 1.0)), thick);
 
 				// 薄云与视野过渡带前向透光提亮：阳光穿透薄云泛出通透银白光晕。
 				float border_thin = presence * (1.0 - thick);
 				col += key_col * (vol_translucency * 0.50 * thin_trans * (0.4 + 0.6 * border_thin));
 
-				// 夜侧整体调光 + ACES 软色调映射 + S 曲线拉开立体中间调。
-				col *= mix(night_darkness, 1.0, cloud_day);
+				// 夜侧整体调光（进入真正黑夜才压暗，保护晨昏暮光带通透度）+ TOD 曝光 + 色调映射。
+				float night_dim_t = day_night_enabled ? smoothstep(-0.28, 0.08, sun_elev) : 1.0;
+				col *= mix(night_darkness, 1.0, night_dim_t) * tod_exposure;
 				col = fog_soft_tonemap(col);
 				col = mix(
 					col,
 					col * col * (3.0 - 2.0 * col),
 					volume_contrast * mix(0.65, 1.0, cloud_day)
 				);
+				float col_luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+				col = max(mix(vec3(col_luma), col, vol_lit_saturation), vec3(0.0));
 
 				// ── 云团雕塑视野边缘（消除高斯模糊灰圈）───────────────────
 				float cloud_sculpt = clamp(

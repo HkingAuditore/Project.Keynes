@@ -12,14 +12,16 @@ uniform float wrap_origin_x = 0.0;
 uniform float wrap_period_x = 0.0;
 uniform float world_time = 0.0;
 uniform float cloud_shadow_coverage_gain : hint_range(0.25, 3.0, 0.01) = 1.0;
-uniform float cloud_shadow_motion_speed : hint_range(0.0, 0.2, 0.001) = 0.15;
+uniform float cloud_shadow_motion_speed : hint_range(0.0, 2.0, 0.005) = 0.15;
 // UV 平流增益。motion_speed 保留为世界尺度调参，单独的增益避免
 // 小地图/大地图在归一化 UV 后看起来像完全不动。
-uniform float cloud_shadow_uv_scroll_gain : hint_range(0.0, 32.0, 0.1) = 8.0;
+uniform float cloud_shadow_uv_scroll_gain : hint_range(0.0, 128.0, 0.5) = 8.0;
+// 低频云形随时间翻涌变形的速度（0 = 静止不变形，只随风平移）。
+uniform float cloud_shadow_morph_speed : hint_range(0.0, 8.0, 0.05) = 1.0;
 uniform float cloud_shadow_shape_contrast : hint_range(0.0, 1.0, 0.01) = 1.0;
 uniform float cloud_shadow_noise_warp : hint_range(0.0, 1.0, 0.01) = 0.36;
 uniform float cloud_shadow_dynamic_detail_gain : hint_range(0.0, 1.0, 0.01) = 0.32;
-uniform float cloud_shadow_dynamic_warp_gain : hint_range(0.0, 2.0, 0.01) = 0.8;
+uniform float cloud_shadow_dynamic_warp_gain : hint_range(0.0, 6.0, 0.05) = 0.8;
 uniform float cloud_shadow_edge_softness : hint_range(0.0, 2.0, 0.01) = 1.1;
 // Retained for material ABI compatibility. Wind no longer reshapes cloud
 // morphology, so this legacy authoring value is intentionally inert.
@@ -60,6 +62,10 @@ uniform bool has_wind_prev = false;
 uniform sampler2D wind_lut_phase0 : filter_nearest, repeat_disable;
 uniform sampler2D wind_lut_phase1 : filter_nearest, repeat_disable;
 uniform bool has_phase_wind_luts = false;
+uniform sampler2D prev_field_tex : filter_linear, repeat_disable;
+uniform bool has_history = false;
+uniform float history_dt = 0.0;
+uniform float advect_dt = 0.0;
 // Wind is a visual transport input. It needs its own transition because the
 // weather LUT can commit independently of the wind field.
 uniform float wind_lerp = 1.0;
@@ -180,26 +186,28 @@ vec2 decode_wind(vec4 encoded) {
 
 
 // 两个相位分别读取由 CPU 在各自周期零权重边界锁存的风场纹理，
-// 因此周期中途的新风发布不会改写当前活跃相位的位移。
-void sample_wind_cell_pair(int cell_id, out vec2 phase0_wind, out vec2 phase1_wind) {
+// 同时输出最新实时风场供 RT 历史帧做增量平流与时间平滑。
+void sample_wind_cell_triple(int cell_id, out vec2 phase0_wind, out vec2 phase1_wind, out vec2 latest_wind) {
 	phase0_wind = vec2(0.0);
 	phase1_wind = vec2(0.0);
+	latest_wind = vec2(0.0);
 	if (has_local_wind && cell_id >= 0) {
 		vec2 uv = cell_lut_uv(cell_id);
+		latest_wind = decode_wind(texture(wind_lut, uv));
 		if (has_phase_wind_luts) {
 			phase0_wind = decode_wind(texture(wind_lut_phase0, uv));
 			phase1_wind = decode_wind(texture(wind_lut_phase1, uv));
 		} else {
-			vec2 wind = decode_wind(texture(wind_lut, uv));
-			phase0_wind = wind;
-			phase1_wind = wind;
+			phase0_wind = latest_wind;
+			phase1_wind = latest_wind;
 		}
 	}
 }
 
-void sample_wind_pair(vec2 uv, out vec2 phase0_wind, out vec2 phase1_wind) {
+void sample_wind_triple(vec2 uv, out vec2 phase0_wind, out vec2 phase1_wind, out vec2 latest_wind) {
 	phase0_wind = vec2(0.0);
 	phase1_wind = vec2(0.0);
+	latest_wind = vec2(0.0);
 	if (has_local_wind) {
 		vec2 world_pos = world_origin + uv * world_size;
 		float radius = max(cloud_shadow_hex_world_diameter * 0.5, 1.0);
@@ -220,25 +228,30 @@ void sample_wind_pair(vec2 uv, out vec2 phase0_wind, out vec2 phase1_wind) {
 		);
 		vec2 phase0_sum = vec2(0.0);
 		vec2 phase1_sum = vec2(0.0);
+		vec2 latest_sum = vec2(0.0);
 		float weight_sum = 0.0;
 		float support = 1.55 * radius;
 		for (int i = 0; i < 7; i++) {
 			int candidate_id = decode_cell_id(weather_world_to_uv(candidates[i]));
 			vec2 cell_phase0;
 			vec2 cell_phase1;
-			sample_wind_cell_pair(candidate_id, cell_phase0, cell_phase1);
+			vec2 cell_latest;
+			sample_wind_cell_triple(candidate_id, cell_phase0, cell_phase1, cell_latest);
 			float distance_to_sample = length(candidates[i] - world_pos);
 			float weight = 1.0 - smoothstep(0.0, support, distance_to_sample);
 			if (weight > 0.0001 && (dot(cell_phase0, cell_phase0) > 0.0001
-					|| dot(cell_phase1, cell_phase1) > 0.0001)) {
+					|| dot(cell_phase1, cell_phase1) > 0.0001
+					|| dot(cell_latest, cell_latest) > 0.0001)) {
 				phase0_sum += cell_phase0 * weight;
 				phase1_sum += cell_phase1 * weight;
+				latest_sum += cell_latest * weight;
 				weight_sum += weight;
 			}
 		}
 		if (weight_sum > 0.0001) {
 			phase0_wind = phase0_sum / weight_sum;
 			phase1_wind = phase1_sum / weight_sum;
+			latest_wind = latest_sum / weight_sum;
 			return;
 		}
 	}
@@ -267,54 +280,42 @@ float cloud_band_lod(float footprint_world, float freq) {
 
 float cloud_flow_shape(vec2 base_uv, vec2 drift,
 		float footprint_world, float cycle_seed, out float puff) {
-	float lod_base = cloud_band_lod(footprint_world, 1.0);
+	// 云影是高空云层投射到地面的柔和半影，不需要高频碎纹：
+	// 采样 footprint 至少柔化到 18 世界单位，天然滤掉贴图里的细碎高频噪点。
+	float soft_footprint = max(footprint_world, 18.0);
+	float lod_base = cloud_band_lod(soft_footprint, 1.0);
+	float lod_macro = lod_base + 1.0;
 	vec2 cycle_shift = vec2(cycle_seed * 0.173, cycle_seed * 0.317);
-	// 底图和动态噪声使用同一套 world-space UV，但速度略慢，形成宏观云团
-	// 带着中高频结构一起平流、内部细节又有相对变化的效果。
+	// 宏观云团底图：严格按世界空间 base_uv 展开，保证全图云团密度与尺度均匀。
 	vec4 base_layer = textureLod(cloud_shadow_base_tex,
-		base_uv + cycle_shift + drift * 0.65, lod_base);
-	float macro_density = smoothstep(0.20, 0.82, base_layer.r);
-	float macro_edge = smoothstep(0.24, 0.78, base_layer.g);
+		base_uv + cycle_shift + drift * 0.75, lod_macro);
+	float macro_density = smoothstep(0.18, 0.84, base_layer.r);
+	float macro_edge = smoothstep(0.22, 0.80, base_layer.g);
 	// Wind only transports the cloud field through drift. Keep morphology in
 	// stable world-space noise so a wind publication cannot reshape a cloud.
 	vec2 uv_shaped = base_uv + cycle_shift + drift;
-	float dynamic_detail = 0.5;
 #ifndef CLOUD_SHADOW_DETAIL_LOW
-	// [cloud-tiling 2026-11-18] 倍频必须是**整数**。噪声纹理一个周期正好等于世界
-	// wrap 周期，采样频率 f 意味着纹理周期变成 1/f 个世界周期；f 不是整数时，
-	// 跨过东西 wrap（base_uv 从 1 跳到 0）采样相位会跳 (f - floor(f)) 个纹理周期
-	// ——1.35 就是跳 0.35 周期（约 1067 世界单位），detail 的 1.75 跳 0.75。
-	// 表现就是接缝两侧云纹错位、并多出一条硬边。实测：把 base_uv.x 换成原始 UV
-	// 接缝立刻消失（最大列梯度 0.027，中位 0.017）；tile_repeat=2 时接缝仍只在
-	// 世界 wrap 出现、不在噪声自己的 wrap 出现 —— 都指向倍频相位，不是贴图或 LOD。
-	vec4 dynamic_warp_n = textureLod(cloud_noise_tex,
-		(base_uv + cycle_shift) * 2.0 + drift * 0.85 + vec2(0.217, 0.613),
-		cloud_band_lod(footprint_world, 2.0));
-	uv_shaped += (dynamic_warp_n.ra - vec2(0.5)) * 2.0
-		* cloud_shadow_dynamic_warp_gain * 0.035;
-	vec4 detail_n = textureLod(cloud_noise_tex,
-		uv_shaped * 2.0 + cycle_shift + drift * 0.45 + vec2(0.173, 0.391),
-		cloud_band_lod(footprint_world, 2.0));
-	dynamic_detail = detail_n.g * 0.65 + detail_n.b * 0.35;
-	// 静态噪声扭曲是 Material Studio 的可调参数；低画质由外层宏裁掉。
+	// 只保留一层低频、大尺度的柔和域扭曲（mip + 2.0），并用 cloud_shadow_morph_speed
+	// 独立驱动低频扭曲场的随时间缓慢演进，避免高频细碎褶皱。
+	float lod_warp = lod_base + 2.0;
+	vec2 morph_shift = vec2(world_time * 0.0065, -world_time * 0.0042)
+		* max(cloud_shadow_morph_speed, 0.0);
 	float warp_x = textureLod(cloud_noise_tex,
-		base_uv + cycle_shift + drift * 0.75 + vec2(0.317, 0.113), lod_base).a;
+		base_uv + cycle_shift + drift * 0.5 + morph_shift + vec2(0.317, 0.113), lod_warp).a;
 	float warp_y = textureLod(cloud_noise_tex,
-		base_uv + cycle_shift + drift * 0.75 + vec2(0.731, 0.427), lod_base).a;
-	uv_shaped += (vec2(warp_x, warp_y) - vec2(0.5)) * 2.0 * cloud_shadow_noise_warp * 0.05;
+		base_uv + cycle_shift + drift * 0.5 - morph_shift * 0.85 + vec2(0.731, 0.427), lod_warp).a;
+	float warp_amp = clamp(cloud_shadow_noise_warp, 0.0, 1.0) * 0.014
+		+ clamp(cloud_shadow_dynamic_warp_gain, 0.0, 6.0) * 0.012;
+	uv_shaped += (vec2(warp_x, warp_y) - vec2(0.5)) * 2.0 * warp_amp;
 #endif
 	vec4 n = textureLod(cloud_noise_tex, uv_shaped, lod_base);
-	// puff：云胞内部高、胞界低。它不是云形，而是"这块云有多厚"—— 乘在最终
-	// 密度上，给云心做出起伏。以前 n.g 只以 erosion 的身份参与 shape，云心
-	// 一旦越过阈值就被抹成常数，所以单块云影内部是一块铁板。
+	// 云影只需低频主体(n.r)与温和中频起伏(n.g)，去掉高频 Worley(n.b) 与 2x detail_n。
 	puff = clamp(n.g, 0.0, 1.0);
 	float shape = n.r
-		- (n.g - 0.5) * cloud_shadow_erosion
-		- (n.b - 0.5) * cloud_shadow_erosion * 0.30;
-	// 底图和细节在同一平流相位中合成，然后由两相位交替混合。
-	shape = shape * mix(0.62, 1.18, macro_density)
-		+ (macro_edge - 0.5) * 0.12
-		+ (dynamic_detail - 0.5) * cloud_shadow_dynamic_detail_gain;
+		- (n.g - 0.5) * cloud_shadow_erosion * 0.45;
+	shape = shape * mix(0.72, 1.12, macro_density)
+		+ (macro_edge - 0.5) * 0.10
+		+ (n.g - 0.5) * cloud_shadow_dynamic_detail_gain * 0.12;
 	return shape;
 }
 
@@ -326,7 +327,28 @@ void fragment() {
 	vec4 weather = weather_at(mask_uv);
 	// 与 weather_overlay.gdshader 同口径：保留平滑水汽缓冲并抬高起影门槛。
 	float coverage = clamp(weather.b + 0.45 * weather.a, 0.0, 1.0);
-	float cloud_shadow = 0.0;
+	float world_wrap = max(wrap_period_x, 1.0);
+	// [cloud-tiling 2026-11-18] 平铺次数取整后除周期：只有整数除，fold 两侧
+	// 才会落在同一 texel 上（非整数除 = 接缝错半格）。
+	float tile_repeat = max(1.0, floor(cloud_shadow_tile_repeat + 0.5));
+	float tile_period = world_wrap / tile_repeat;
+	vec2 phase0_wind;
+	vec2 phase1_wind;
+	vec2 latest_wind;
+	sample_wind_triple(mask_uv, phase0_wind, phase1_wind, latest_wind);
+	// 历史 RT 的 GB 通道保存时间平滑后的风场向量，用真实墙钟步长阻尼风向突变。
+	float wind_alpha = has_history
+		? (1.0 - exp(-max(history_dt, 0.0) / 0.45))
+		: 1.0;
+	vec2 smooth_wind = has_history
+		? mix(texture(prev_field_tex, mask_uv).gb, latest_wind, wind_alpha)
+		: latest_wind;
+	float target_shadow = 0.0;
+	// 统一目标场与历史 RT 平流的速度口径，避免高速下两者的位移速度打架。
+	float raw_drift_rate_tile = cloud_shadow_motion_speed * cloud_shadow_uv_scroll_gain
+		* 0.50 / max(world_wrap * cloud_shadow_world_scale, 1.0);
+	float drift_scale = min(raw_drift_rate_tile * 24.0, 0.60);
+	float effective_drift_rate_tile = drift_scale / 24.0;
 	if (coverage > 0.001) {
 		// LUT 云量只定义云影可以出现的范围；形状和运动来自独立噪声场。
 		float masked_coverage = clamp(coverage * cloud_shadow_coverage_gain, 0.0, 1.0);
@@ -335,17 +357,6 @@ void fragment() {
 		float mask_lo = max(cloud_shadow_mask_bias - 0.06 * mask_softness, 0.0);
 		float mask_hi = min(cloud_shadow_mask_bias + 0.80 + 0.16 * mask_softness, 1.0);
 		float mask = smoothstep(mask_lo, mask_hi, masked_coverage);
-		// 反向追踪采样点：纹理中的云团沿风向前进，而不是反向漂移。
-		// [cloud-tex 2026-11-07] 不再逐像素算 value noise —— 它在格点取极值、插值
-		// 丢失方向性，阈值化后必然露出格子/枕头伪影（之前那条"接缝"和方块感都是
-		// 它）。改为采样离线烘焙的 Perlin-Worley 纹理，四个通道一次拿到完整多尺度
-		// 结构；纹理本身无缝，且一个周期正好等于世界 wrap 周期，所以 UV 线性映射
-		// 天然连续，连整数周期 floor 对齐都不需要了。
-		float world_wrap = max(wrap_period_x, 1.0);
-		// [cloud-tiling 2026-11-18] 平铺次数取整后除周期：只有整数除，fold 两侧
-		// 才会落在同一 texel 上（非整数除 = 接缝错半格）。
-		float tile_repeat = max(1.0, floor(cloud_shadow_tile_repeat + 0.5));
-		float tile_period = world_wrap / tile_repeat;
 		// X 使用圆柱 wrap 原点；Y 不应使用绝对世界坐标。地图赤道附近
 		// world_pos.y 会穿过 0，直接除以世界周期会让 repeat 纹理在赤道
 		// 发生一次 UV 折返，形成整条横向断裂。改用相对 world_origin.y 的
@@ -360,17 +371,14 @@ void fragment() {
 			fwidth(UV.x) * world_size.x,
 			fwidth(UV.y) * world_size.y);
 		footprint_world = max(footprint_world, cloud_shadow_detail_texel_world);
-		vec2 phase0_wind;
-		vec2 phase1_wind;
-		sample_wind_pair(mask_uv, phase0_wind, phase1_wind);
 		float cycle = world_time / 24.0;
 		float phase0 = fract(cycle);
 		float phase1 = fract(phase0 + 0.5);
-		float phase_weight = 1.0 - abs(1.0 - 2.0 * phase0);
+		// 余弦平滑窗 + 保方差混合（同海面洋流 water_hash_ripple_flow）：
+		// 既保证相位切换点一阶导数为 0，又避免两相 50/50 叠合时对比度骤降造成的“一阵一阵”脉动。
+		float phase_weight = 0.5 - 0.5 * cos(phase0 * 6.2831853);
 		float cycle0 = floor(cycle);
 		float cycle1 = floor(cycle + 0.5);
-		float drift_scale = cloud_shadow_motion_speed * cloud_shadow_uv_scroll_gain
-			* 24.0 / max(max(wrap_period_x, 1.0) * cloud_shadow_world_scale, 1.0);
 		// 每个相位的位移都限制在一个 24 秒周期内。phase0_wind / phase1_wind 由 CPU
 		// 在各自相位归零（权重为 0）时锁存，周期中途的新风发布不会改写活跃相位的位移。
 		float puff0 = 0.5;
@@ -379,33 +387,32 @@ void fragment() {
 			-phase0_wind * phase0 * drift_scale, footprint_world, cycle0, puff0);
 		float shape1 = cloud_flow_shape(base_uv,
 			-phase1_wind * phase1 * drift_scale, footprint_world, cycle1, puff1);
-		float shape = mix(shape1, shape0, phase_weight);
-		float puff = mix(puff1, puff0, phase_weight);
-		// [cloud-shape 2026-11-07] 原来是 edge/core 两级 smoothstep 相加，云内部会
-		// 叠出两三档"台阶"，放大后就是一块块灰斑。改成单条连续密度曲线：shape
-		// 从 0.30 升到 0.78 的过程本身就是云的厚薄，边缘自然羽化、中心连续加深。
-		// 阈值区间按烘焙纹理的实际分布标定：Perlin-Worley 的均值约 0.55，
-		// 取 0.52~0.88 才能让"云体中部"落在曲线上升段，否则整屏都是云。
-		// 区间从 0.44~0.72 拉到 0.28~0.82：过渡带完全展开，云影从中心到边缘
-		// 是一条长坡而不是一道台阶。同时不再乘 1.55（原来是把曲线抬陡，正好
-		// 与"要软"相反）。
+		float var_norm = inversesqrt(
+			phase_weight * phase_weight + (1.0 - phase_weight) * (1.0 - phase_weight));
+		float shape = 0.5 + (mix(shape1, shape0, phase_weight) - 0.5) * var_norm;
+		float puff = clamp(0.5 + (mix(puff1, puff0, phase_weight) - 0.5) * var_norm, 0.0, 1.0);
 		float cloud_floor = mix(0.24, 0.02, cloud_shadow_shape_contrast);
 		float edge_lo = max(0.05, 0.28 - 0.13 * edge_softness);
 		float edge_hi = min(1.04, 0.82 + 0.13 * edge_softness);
-		// [cloud-tiling 2026-11-18] 不再乘 core_gain：原来 1.70 把云心直接顶到
-		// 1.0 并截断，于是 field 里有 6~8% 的 texel 恰好等于 1.0 —— 那就是
-		// "单块云影像一块脏污"的数值来源（一整片像素完全同色，边界还是硬的）。
-		// 现在云心的浓淡由 shape 本身决定，上限交给合成侧的软压缩。
 		float density = smoothstep(edge_lo, edge_hi, shape);
-		// 云体内部厚薄：胞内厚、胞界薄。乘在密度上而不是加进 shape，
-		// 才不会被阈值和后续压缩抹平。
 		density = clamp(density * mix(1.0, 0.42 + 0.66 * puff,
 			clamp(cloud_shadow_interior_detail, 0.0, 1.0)), 0.0, 1.0);
-		cloud_shadow = mask * (cloud_floor
+		target_shadow = mask * (cloud_floor
 			+ (1.0 - cloud_floor) * density);
 #ifdef CLOUD_SHADOW_DETAIL_LOW
-		cloud_shadow *= 0.92;
+		target_shadow *= 0.92;
 #endif
 	}
-	COLOR = vec4(clamp(cloud_shadow, 0.0, 1.0), 0.0, 0.0, 1.0);
+	float cloud_shadow = target_shadow;
+	if (has_history) {
+		// 按本帧风场增量对上一帧云影 RT 做半拉格朗日平流，再以真实墙钟时间常数
+		// 指数平滑融合：消除高速推进下天气 LUT 高频刷新与风场变化引起的闪烁。
+		vec2 flow_step_uv = smooth_wind * (effective_drift_rate_tile * tile_period * max(advect_dt, 0.0))
+			/ max(world_size, vec2(1.0));
+		vec2 advected_uv = wrap_field_uv(mask_uv - flow_step_uv);
+		float prev_shadow = texture(prev_field_tex, advected_uv).r;
+		float shadow_alpha = 1.0 - exp(-max(history_dt, 0.0) / 0.22);
+		cloud_shadow = mix(prev_shadow, target_shadow, shadow_alpha);
+	}
+	COLOR = vec4(clamp(cloud_shadow, 0.0, 1.0), smooth_wind.x, smooth_wind.y, 1.0);
 }
