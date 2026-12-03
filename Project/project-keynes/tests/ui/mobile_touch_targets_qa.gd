@@ -205,6 +205,7 @@ func _run_case(case_name: String, case: Dictionary) -> void:
 		_measure(case_name, panel, String(spec[0]), String(spec[1]), String(spec[2]),
 			must_visible)
 	_measure_scrollbars(case_name, panel)
+	_check_scroll_touch_passthrough(case_name, panel)
 	if _debug and case_name == "pause":
 		_debug_layout(case_name, panel)
 	if panel.get_node_or_null("Column/Tabs") != null:
@@ -432,6 +433,33 @@ func _measure_scrollbars(case_name: String, panel: Control) -> void:
 			if _is_touch() and dp_w + 0.01 < 32.0:
 				_failures.append("%s/滚动条 %s: %.1fdp < 32dp" % [
 					case_name, String(scroll.name), dp_w])
+		for child in node.get_children():
+			stack.append(child)
+
+
+## ScrollContainer 原生触摸拖动要求内容控件把按下事件传给容器。
+## 这条检查覆盖 Button/OptionButton 等默认 STOP 的回归，避免移动端只能拖细滚动条。
+func _check_scroll_touch_passthrough(case_name: String, panel: Control) -> void:
+	if not _is_touch():
+		return
+	var stack: Array[Node] = [panel]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is ScrollContainer:
+			var scroll := node as ScrollContainer
+			if scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED \
+					or scroll.horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+				var content: Array[Node] = scroll.get_children()
+				while not content.is_empty():
+					var child: Node = content.pop_back()
+					if child is ScrollContainer or child is ScrollBar:
+						continue
+					if child is Control \
+							and (child as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+						_failures.append("%s/%s: 可滚动内容仍拦截触摸事件" % [
+							case_name, String(child.get_path())])
+					for nested in child.get_children():
+						content.append(nested)
 		for child in node.get_children():
 			stack.append(child)
 

@@ -1,6 +1,7 @@
 extends "res://scripts/ui/main_menu_world_setup.gd"
 
 const MenuLayout = preload("res://scripts/ui/main_menu_layout.gd")
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const SavePreviewCodecScript = preload("res://scripts/game/save_preview_codec.gd")
 const ButtonContentScene := preload("res://scenes/ui/main_menu_button_content.tscn")
 const MenuButtonScene := preload("res://scenes/ui/main_menu_button.tscn")
@@ -55,6 +56,7 @@ func _start_hall_music() -> void:
 
 
 func _ready() -> void:
+	TouchUI.watch(self)
 	var brand_crest := find_child("Crest", true, false) as TextureRect
 	if brand_crest != null:
 		brand_crest.texture = IconCatalog.texture_for_key(&"family.workspace.crest")

@@ -4679,3 +4679,15 @@ STORM/MONSOON 补过 `meaningful_precip`、补 `wx->temp_anomaly` 与独立的 `
 - 派遣家族时，预览改为读取家族完整行为偏好清单。地块建筑、商品和人口科技快照只用于标注「已解锁」「未解锁」或「状态待确认」，不会再把未解锁能力从决策界面过滤掉。
 - 暂停或快照尚未发布时，家族能力仍由家族档案直接显示；分支效果读取失败时回退到已编译的家族效果清单，避免预览出现空白。
 - 验证：Windows Godot 4.6.2 无头 `colonization_workbench_ui_test.gd` 通过，0 failures；`git diff --check` 通过。
+
+## 移动端滚动窗口触摸拖动（2026-12-03）
+
+移动端的 ScrollContainer 之前只适合拖动右侧滚动条。滚动内容里的按钮和其他 Control
+默认拦截了按下事件，Godot 原生触摸拖动无法收到完整手势。现在 `TouchUI.watch()` 在
+触摸档统一把可滚动内容的事件过滤改为 `MOUSE_FILTER_PASS`，保留控件点击，同时让手指
+在内容区直接上下或左右滑动。嵌套 ScrollContainer 不会被外层改写，主菜单、世界设置和
+游戏内动态列表也通过同一监听覆盖。
+
+验证：`tests/ui/mobile_touch_targets_qa.gd` 新增滚动内容事件过滤检查；已完成源码审查和
+`git diff --check`。当前环境没有可用的 Godot 可执行文件，未运行窗口级触摸回归和手机真机
+验证。

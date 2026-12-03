@@ -404,6 +404,18 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
   分辨率不是同一件事。验证：`tests/rendering/mobile_msaa_policy_test.gd` 和
   `tests/ui/visual_tile_layout_test.gd`。
 
+## 移动端滚动窗口
+
+- 所有触摸档 UI 的滚动容器由 `scripts/ui/touch_ui.gd` 的 `TouchUI.watch()` 统一接入。
+  Godot `ScrollContainer` 原生处理触摸拖动，但内容里的 Button、OptionButton、滑条和
+  其他 Control 默认会用 `MOUSE_FILTER_STOP` 截断按下事件。`TouchUI` 在可滚动内容内将
+  这些控件改为 `MOUSE_FILTER_PASS`，控件仍可点击，拖动会继续交给最近一层
+  `ScrollContainer`。嵌套滚动容器保留各自的事件边界，运行期新增列表项由
+  `child_entered_tree` 继续套用同一策略。桌面档不执行这条改动。
+- 主菜单、世界设置和游戏内面板都必须在根节点调用 `TouchUI.watch()`。新增可滚动窗口时
+  复用这个入口，不要逐个控件自行实现触摸拖动。`tests/ui/mobile_touch_targets_qa.gd`
+  在移动档检查滚动内容没有留下会拦截拖动的 `MOUSE_FILTER_STOP` 控件。
+
 ## 地图自然点缀
 
 - `world_decoration_manifest.tres` 的散布、实例布局、气候和画质由既有植被层管理。主体轮廓取

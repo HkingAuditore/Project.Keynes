@@ -1,5 +1,6 @@
 extends Control
 
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const SectionTitleScene := preload("res://scenes/ui/setup_section_title.tscn")
 const SetupOptionScene := preload("res://scenes/ui/setup_option.tscn")
 const SetupBoolScene := preload("res://scenes/ui/setup_bool.tscn")
@@ -144,6 +145,7 @@ const RENDER_FIELDS := [
 
 
 func _ready() -> void:
+	TouchUI.watch(self)
 	_build_ui()
 	_apply_default_values()
 	_load_settings()

@@ -45,6 +45,8 @@ const FORM_PHONE_LANDSCAPE := "phone_landscape"
 const SHORT_LOGICAL_HEIGHT := 860.0
 ## 记在节点上的元数据键：已经挂过 child_entered_tree 监听。
 const META_WATCH := &"pk_touch_watch"
+## 记在 ScrollContainer 上：已经把它的内容控件改成触摸事件可向上交给滚动容器。
+const META_SCROLL_TOUCH_PREPARED := &"pk_touch_scroll_touch_prepared"
 ## 记在控件上的元数据键：原始 custom_minimum_size（before/after 报告用）。
 const META_BASE_MIN := &"pk_touch_base_min"
 
@@ -236,6 +238,9 @@ static func raise_popup_items(popup, target: float) -> void:
 static func widen_scrollbars(scroll: ScrollContainer, options: Dictionary = {}) -> void:
 	if scroll == null:
 		return
+	if scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED \
+			and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
+		return
 	# 禁止触摸档常显滚动条：SHOW_ALWAYS 在内容未溢出时会把 100% 宽度的滑块画成一条横贯面板的棕色粗带。
 	if scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_ALWAYS:
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -256,6 +261,30 @@ static func widen_scrollbars(scroll: ScrollContainer, options: Dictionary = {}) 
 		h_bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
 	if scroll.scroll_deadzone > 4.0:
 		scroll.scroll_deadzone = 4.0
+	_prepare_scroll_touch(scroll)
+
+
+## ScrollContainer 的原生触摸拖动要求按下事件先到达容器。
+## Button、OptionButton 等交互控件默认使用 MOUSE_FILTER_STOP，会在内容区把事件截断，
+## 结果只能拖滚动条。触摸档让内容控件使用 PASS，控件仍然处理自己的点击，拖动则继续
+## 向上传给 ScrollContainer。嵌套 ScrollContainer 保留自己的边界，避免一根手指同时滚动
+## 内外两层。
+static func _prepare_scroll_touch(scroll: ScrollContainer) -> void:
+	if scroll == null:
+		return
+	if not scroll.has_meta(META_SCROLL_TOUCH_PREPARED):
+		scroll.set_meta(META_SCROLL_TOUCH_PREPARED, true)
+	var stack: Array[Node] = [scroll]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		for child in node.get_children():
+			if child is ScrollContainer or child is ScrollBar:
+				continue
+			if child is Control:
+				var control := child as Control
+				if control.mouse_filter == Control.MOUSE_FILTER_STOP:
+					control.mouse_filter = Control.MOUSE_FILTER_PASS
+			stack.append(child)
 
 
 ## 让一个面板「滚得动」：把内容塞进 ScrollContainer 是不动场景结构的做法，
@@ -343,9 +372,21 @@ static func _watch_subtree(node: Node, options: Dictionary) -> void:
 	# 只在 _ready 遍历一次会漏掉它们；这里对「新加入的子树」再套一遍。
 	node.child_entered_tree.connect(func(child: Node) -> void:
 		apply_tree(child, options)
+		_prepare_scroll_ancestor(child)
 		_watch_subtree(child, options))
 	for child in node.get_children():
 		_watch_subtree(child, options)
+
+
+static func _prepare_scroll_ancestor(node: Node) -> void:
+	if node == null:
+		return
+	var ancestor := node.get_parent()
+	while ancestor != null:
+		if ancestor is ScrollContainer:
+			_prepare_scroll_touch(ancestor as ScrollContainer)
+			return
+		ancestor = ancestor.get_parent()
 
 
 static func _looks_icon_only(button: Button) -> bool:
