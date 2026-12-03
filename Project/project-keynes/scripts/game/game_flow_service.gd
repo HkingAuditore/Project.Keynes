@@ -8,6 +8,7 @@ const PLAYER_GAME_SCENE := "res://scenes/player_game.tscn"
 const TransitionFrames = preload("res://scripts/geography/loading_frame_gate.gd")
 const NativeWorld = preload("res://scripts/data_core/native_world.gd")
 const ResourceRequest = preload("res://scripts/game/loading_resource_request.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 
 var _pending_request: Dictionary = {}
 var _session: Dictionary = {}
@@ -20,6 +21,7 @@ var _transition_frames = TransitionFrames.new()
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	SessionDiagnosticsScript.begin_session()
 	# 最早能跑到的应用代码（autoload 先于主场景）。用它把「引擎/wasm 启动」与
 	# 「菜单构建」分开：`boot` → `menu_ready` → `ready`（进世界）。
 	WebTelemetry.emit("boot", {"engine_msec": Time.get_ticks_msec()})
@@ -79,6 +81,13 @@ func begin_new_game(config: NewGameConfig) -> Dictionary:
 		"kind": "new_game",
 		"config": config.to_dictionary(),
 	}
+	var cfg_dict: Dictionary = _pending_request["config"]
+	var base_cfg: Dictionary = cfg_dict.get("base", {})
+	SessionDiagnosticsScript.mark_creating_map("new_game", {
+		"width": int(base_cfg.get("width", cfg_dict.get("width", 0))),
+		"height": int(base_cfg.get("height", cfg_dict.get("height", 0))),
+		"seed": int(base_cfg.get("seed", cfg_dict.get("seed", 0))),
+	})
 	request_changed.emit("new_game")
 	var error := _queue_player_scene()
 	if error != OK:
@@ -93,6 +102,7 @@ func begin_load_game(slot_id: String) -> Dictionary:
 	if slot_id not in ["manual_1", "manual_2", "manual_3", "autosave"]:
 		return _result(false, "slot_invalid", "存档槽位无效。")
 	_pending_request = {"kind": "load_game", "slot_id": slot_id}
+	SessionDiagnosticsScript.mark_creating_map("load_game", {"slot_id": slot_id})
 	request_changed.emit("load_game")
 	var error := _queue_player_scene()
 	if error != OK:
@@ -142,6 +152,7 @@ func return_to_main_menu() -> Dictionary:
 		_transition_layer.queue_free()
 	_pending_request.clear()
 	_session.clear()
+	SessionDiagnosticsScript.mark_menu("return_to_menu")
 	_finish_menu_transition.call_deferred(_transition_id)
 	return {"ok": true, "code": "transition_accepted", "pending": true, "message": ""}
 
@@ -273,6 +284,7 @@ func quit_game() -> void:
 		_transition_active = false
 		push_error("[game-flow] world close failed: %s" % str(closed))
 		return
+	SessionDiagnosticsScript.mark_exited_cleanly("quit_game")
 	var save_service := get_node_or_null(^"/root/GameSave")
 	if save_service != null:
 		await save_service.wait_for_pending_io()

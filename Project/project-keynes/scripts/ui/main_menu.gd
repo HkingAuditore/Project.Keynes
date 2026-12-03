@@ -1,6 +1,7 @@
 extends "res://scripts/ui/main_menu_world_setup.gd"
 
 const MenuLayout = preload("res://scripts/ui/main_menu_layout.gd")
+const DiagnosticsPanel = preload("res://scripts/ui/main_menu_diagnostics_panel.gd")
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const SavePreviewCodecScript = preload("res://scripts/game/save_preview_codec.gd")
 const ButtonContentScene := preload("res://scenes/ui/main_menu_button_content.tscn")
@@ -36,6 +37,7 @@ var _waiting_for_warmup := false
 
 ## Web 预热进度条。**桌面上永远是 null**（不创建任何节点）。
 var _shader_progress: Control = null
+var _diagnostics_panel = null
 
 
 ## 主菜单背景音乐。GameAudio 是 autoload，bank 可能还没加载完，
@@ -76,6 +78,8 @@ func _ready() -> void:
 	_configure_new_game_form()
 	_bind_settings_controls()
 	_connect_static_actions()
+	_diagnostics_panel = DiagnosticsPanel.new()
+	_diagnostics_panel.attach(self)
 	resized.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 	_show_home(false)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const GenerationDiagnostics = preload("res://scripts/game/world_runtime_generation_diagnostics.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 
 ## Passive generation/worker preparation adapter.
 
@@ -90,8 +91,9 @@ func _prepare_world_data(host) -> Dictionary:
 			str(preflight.get("extension_loaded", false)), int(preflight.get("native_mode", -1)),
 			str(preflight.get("world_ext_bound", false)),
 		])
-
+	SessionDiagnosticsScript.record_breadcrumb("map_generate_start", {"width": int(cfg.width), "height": int(cfg.height), "seed": int(cfg.seed)})
 	var result: Dictionary = await host._generator.generate(cfg, host.hex_size)
+	SessionDiagnosticsScript.record_breadcrumb("map_generate_done", {"has_map": result.has("map"), "has_world": result.has("world_data")})
 	if not host._session_preparation_active():
 		return host._session_preparation_failure()
 	if result.is_empty() or not result.has("map") or not result.has("world_data"):

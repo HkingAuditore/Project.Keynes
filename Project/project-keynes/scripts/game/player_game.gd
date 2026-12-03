@@ -5,6 +5,7 @@ const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 # Web 自动测试跟车节点（URL autotest=1 才启用）。preload 避免依赖 class_name 缓存。
 const WebAutotestScript = preload("res://scripts/game/web_autotest.gd")
 const GraphicsQualitySettings = preload("res://scripts/game/graphics_quality_settings.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 const DEFAULT_DAY_NIGHT_ENABLED := true
 
 # 桌面玩家场景默认高画质；mobile/web 由 GameSettings.render_quality 驱动
@@ -245,6 +246,19 @@ func _on_world_ready(
 		save.apply_pending_view(map)
 
 	_ui_manager.hide_loading()
+	SessionDiagnosticsScript.record_breadcrumb("world_ready", {
+		"cells": map.cell_count() if map != null else 0,
+	})
+	_mark_first_frame_ok()
+
+
+func _mark_first_frame_ok() -> void:
+	for _frame in range(3):
+		if not is_inside_tree():
+			return
+		await get_tree().process_frame
+	if is_inside_tree():
+		SessionDiagnosticsScript.mark_running("first_frame_ok")
 
 
 func _on_world_generation_failed(reason: String) -> void:
@@ -252,6 +266,10 @@ func _on_world_generation_failed(reason: String) -> void:
 	# 结构化的 stage/reason 由 host 挂在 last_world_generation_error 上，一并上报。
 	var host_error: Dictionary = _runtime_host.last_world_generation_error \
 		if _runtime_host != null else {}
+	SessionDiagnosticsScript.mark_menu("world_generation_failed", {
+		"stage": String(host_error.get("stage", "")),
+		"reason": String(host_error.get("reason", "")),
+	})
 	WebAutotestScript.report_failure("world_generation_failed", {
 		"message": reason,
 		"stage": String(host_error.get("stage", "")),

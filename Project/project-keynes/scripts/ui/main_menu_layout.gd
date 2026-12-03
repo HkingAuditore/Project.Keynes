@@ -37,6 +37,8 @@ static func _apply_responsive_layout(host) -> void:
 		var strip_w := minf(host.WEB_PROGRESS_MAX_WIDTH, maxf(host.WEB_PROGRESS_MIN_WIDTH, avail_w))
 		host._shader_progress.offset_left = float(side_margin)
 		host._shader_progress.offset_right = float(side_margin) + strip_w
+	if host._diagnostics_panel != null:
+		host._diagnostics_panel.apply_layout(float(side_margin), safe_right, safe_bottom, touch)
 	var short_h := avail_h < 450.0
 	if host._home_tome_shell != null:
 		var shell_w := minf(host.HOME_PANEL_WIDTH, avail_w)

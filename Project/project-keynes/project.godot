@@ -26,7 +26,7 @@ GameFlow="*res://scripts/game/game_flow_service.gd"
 
 file_logging/enable_file_logging=true
 file_logging/max_log_files=10
-file_logging/enable_file_logging.template=false
+file_logging/enable_file_logging.template=true
 
 [display]
 
