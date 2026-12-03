@@ -207,7 +207,9 @@ func _run() -> void:
 		is_equal_approx(float(layer._macro_material.get_shader_parameter("day_phase")), 0.73))
 	var macro_shader_source := FileAccess.get_file_as_string("res://shaders/building_macro.gdshader")
 	_expect("macro cell lookup uses the shared wrapped map UV",
-		macro_shader_source.contains("vec2 map_uv = visual_static_wrap_uv(UV);")
+		macro_shader_source.contains("varying vec2 v_world_map_uv;")
+		and macro_shader_source.contains("v_world_map_uv = (world_pos - world_origin)")
+		and macro_shader_source.contains("vec2 map_uv = visual_static_wrap_uv(v_world_map_uv);")
 		and macro_shader_source.contains("texture(map_index_atlas, map_uv)")
 		and macro_shader_source.contains("texture(cell_index_high_atlas, map_uv)"))
 	_expect("cast shadow receives shared astronomical phase",

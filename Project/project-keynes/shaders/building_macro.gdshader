@@ -73,6 +73,17 @@ uniform float gi_normal_floor = 0.85;
 vec2 wrap_map_uv(vec2 uv) { return visual_static_wrap_uv(uv); }
 #include "res://shaders/include/terrain_horizon.gdshaderinc"
 
+// The macro pass is a world-sized QuadMesh. Derive its lookup coordinate from
+// the transformed vertex position instead of trusting the mesh UV orientation.
+// This keeps the cell index atlas aligned with the terrain when the scene or
+// renderer applies a non-zero world origin or a vertically flipped canvas.
+varying vec2 v_world_map_uv;
+
+void vertex() {
+	vec2 world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
+	v_world_map_uv = (world_pos - world_origin) / max(world_size, vec2(0.0001));
+}
+
 vec2 lut_uv(float cell) {
 	float x = mod(cell, max(lut_dims.x, 1.0));
 	float y = floor(cell / max(lut_dims.x, 1.0));
@@ -119,7 +130,7 @@ void fragment() {
 	// horizontal map seam. Keep its cell lookup on the same wrapped UV contract
 	// as every other static-map consumer, otherwise a far-view city can read the
 	// LUT entry belonging to a distant cell.
-	vec2 map_uv = visual_static_wrap_uv(UV);
+	vec2 map_uv = visual_static_wrap_uv(v_world_map_uv);
 	vec4 index_sample = texture(map_index_atlas, map_uv);
 	float cell = floor(index_sample.g * 255.0 + 0.5)
 		+ 256.0 * floor(index_sample.b * 255.0 + 0.5)
@@ -152,7 +163,7 @@ void fragment() {
 	// The macro mark is a tiny house glyph rather than a flat occupancy blob:
 	// dark foundation, warm wall band, pitched roof and a cast shadow that follows
 	// the sun instead of a fixed southeast smudge.
-	vec2 p = fract(UV * world_size / max(hex_size * 0.92, 1.0));
+	vec2 p = fract(v_world_map_uv * world_size / max(hex_size * 0.92, 1.0));
 	vec2 q = p - vec2(0.5, 0.53);
 	float body = (1.0 - smoothstep(0.31 + density * 0.08,
 		0.34 + density * 0.08, abs(q.x)))
