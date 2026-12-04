@@ -571,6 +571,8 @@ func _start_new_game() -> void:
 	config.base.map_width = int(_width_box.value)
 	config.base.map_height = int(_height_box.value)
 	config.base.initial_seed = int(_seed_box.value)
+	# 世界难度：居民需求倍数与 AI 档位都由它决定（见 WorldDifficulty）。
+	config.base.difficulty = _selected_difficulty()
 	config.base.land_layout = String(_layout_option.get_item_metadata(_layout_option.selected))
 	config.base.num_continents = int((_advanced_controls.num_continents as SpinBox).value)
 	config.base.continent_size = float((_advanced_controls.continent_size as SpinBox).value)

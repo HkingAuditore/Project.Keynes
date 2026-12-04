@@ -27,6 +27,8 @@ const MAP_PRESETS := [
 @onready var _layout_cards_row: Container = %LayoutCardsRow
 @onready var _layout_hint: Label = %LayoutHint
 @onready var _advanced_grid: GridContainer = %AdvancedGrid
+@onready var _difficulty_option: OptionButton = %DifficultyOption
+@onready var _difficulty_hint: Label = %DifficultyHint
 @onready var _map_preview: PanelContainer = %MapPreview
 @onready var _map_source_option: OptionButton = %MapSourceOption
 @onready var _pkmap_field: Control = %PkmapField
@@ -55,6 +57,8 @@ func _configure_new_game_form() -> void:
 	_foreign_slider.value = NewGameConfig.DEFAULT_FOREIGN_COUNT
 	_foreign_slider.value_changed.connect(_on_foreign_slider_changed)
 	_foreign_count_box.value_changed.connect(_on_foreign_box_changed)
+
+	_configure_difficulty_options()
 
 	_seed_box.value = NewGameConfig.random_seed()
 	for preset in MAP_PRESETS:
@@ -119,6 +123,35 @@ func _on_foreign_box_changed(value: float) -> void:
 	_foreign_slider.value = round(value)
 	_foreign_syncing = false
 	_sync_map_preview(false)
+
+
+## 世界难度：开局定死，之后不允许改；读档沿用存档里的配置。
+## 选项文案与顺序来自 WorldDifficulty，不在场景里各写一份。
+func _configure_difficulty_options() -> void:
+	_difficulty_option.clear()
+	for item in WorldDifficulty.option_items():
+		var index := _difficulty_option.item_count
+		_difficulty_option.add_item(String(item.get("label", "")))
+		_difficulty_option.set_item_metadata(index, int(item.get("value", 0)))
+		_difficulty_option.set_item_tooltip(index, String(item.get("hint", "")))
+	_difficulty_option.select(WorldDifficulty.DEFAULT)
+	_difficulty_option.item_selected.connect(func(_index: int) -> void:
+		_update_difficulty_hint()
+		_sync_map_preview(false)
+	)
+	_update_difficulty_hint()
+
+
+func _update_difficulty_hint() -> void:
+	if _difficulty_hint != null:
+		_difficulty_hint.text = WorldDifficulty.hint_of(_selected_difficulty())
+
+
+## 当前选择的档位 id（WorldDifficulty.EASY..EXTREME）。
+func _selected_difficulty() -> int:
+	if _difficulty_option == null or _difficulty_option.selected < 0:
+		return WorldDifficulty.DEFAULT
+	return int(_difficulty_option.get_item_metadata(_difficulty_option.selected))
 
 
 func _configure_dimension_box(box: SpinBox, minimum: int, maximum: int, value: int) -> void:

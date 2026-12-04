@@ -99,6 +99,12 @@ extends Resource
 @export_range(1, 1048576, 1) var tech_consumption_basic_max_q16: int = 157286
 @export_range(1, 1048576, 1) var tech_consumption_comfort_min_q16: int = 32768
 @export_range(1, 1048576, 1) var tech_consumption_comfort_max_q16: int = 229376
+## 世界难度对居民需求的缩放，按 `data/economy/needs/*.tres` 的 `satisfaction_tier` 分三档：
+## 索引 0 = tier 1 基本/生存，1 = tier 2 舒适，2 = tier 3 奢侈。Q16，必须 > 0
+## （原生把 `base_qty_per_person <= 0` 当作"该需求不适用"）。
+## 三档全 65536 等于旧行为；档位数值由 `scripts/game/world_difficulty.gd` 定义，不要在这里手改。
+@export var need_scale_by_tier_q16: PackedInt32Array = PackedInt32Array([
+	65536, 65536, 65536])
 @export var living_cost_base_plan_id: StringName = &"survival_household"
 ## Survival satisfaction reaches full workforce capacity at this caloric/cold-exposure ratio.
 @export_range(1, 65536, 1) var starvation_satisfaction_threshold_q16: int = 49152
@@ -434,6 +440,7 @@ func to_native_profile() -> Dictionary:
 		"tech_consumption_basic_max_q16": tech_consumption_basic_max_q16,
 		"tech_consumption_comfort_min_q16": tech_consumption_comfort_min_q16,
 		"tech_consumption_comfort_max_q16": tech_consumption_comfort_max_q16,
+		"need_scale_by_tier_q16": need_scale_by_tier_q16,
 		"living_cost_base_plan_id": String(living_cost_base_plan_id),
 		"starvation_satisfaction_threshold_q16": starvation_satisfaction_threshold_q16,
 		"survival_production_target_q16": survival_production_target_q16,

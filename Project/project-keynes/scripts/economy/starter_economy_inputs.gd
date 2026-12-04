@@ -109,7 +109,9 @@ static func _clothing_demand(map: MapData, cell_idx: int) -> int:
 		var fraction := scaled - lower
 		factor_q16 = roundi(lerpf(float(curve.values_q16[lower]),
 			float(curve.values_q16[upper]), fraction))
-	return maxi(1, STARTER_POPULATION * _clothing_need_base_qty_per_person() * factor_q16 / Q16_ONE)
+	return maxi(1, STARTER_POPULATION * WorldDifficulty.scale_need_quantity(
+		WorldDifficulty.active_generation(), 1, _clothing_need_base_qty_per_person())
+		* factor_q16 / Q16_ONE)
 
 static func _technology_available(profile, completed: Dictionary) -> bool:
 	var direct_present := false
@@ -180,7 +182,11 @@ static func _useful_count_limit(profile, starter_route: Dictionary, map: MapData
 	if output_per_building > 0:
 		# Leave two buildings above the nominal survival target available to the
 		# integer solver; the objective penalizes unused surplus deterministically.
-		var largest_food_demand := STARTER_POPULATION * 440
+		# 这是食物建筑的配额上限，必须和运行时需求同口径：难度抬高需求后
+		# 上限不放大，求解器就没有足够的建筑额度，聚落会被钉在 2/3 产能上。
+		var largest_food_demand := (
+			STARTER_POPULATION * 440 * WorldDifficulty.active_subsistence_scale_q16()
+			) / WorldDifficulty.Q16_ONE
 		var food_limit := (largest_food_demand * 2 + output_per_building - 1) / output_per_building + 2
 		return mini(maximum, maxi(1 if selected else 0, maxi(food_limit, fur_limit)))
 	if fur_limit > 0:

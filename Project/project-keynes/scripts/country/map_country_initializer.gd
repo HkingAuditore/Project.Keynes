@@ -166,7 +166,7 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 			country_starts.append((start as Dictionary).duplicate(true))
 		_generator._loading_profile_step("starter_settlements")
 		starter_bootstrap_report = StarterSettlementBootstrapScript.build_many(
-			map, _generator._economy_facade, country_starts)
+			map, _generator._economy_facade, country_starts, _world_difficulty())
 		if not bool(starter_bootstrap_report.get("ok", false)):
 			_generator._gameplay_start_report = starter_bootstrap_report.duplicate(true)
 			_generator._economy_facade = null
@@ -316,12 +316,44 @@ static func _ideology_catalog_request_failure(start_error: int, finished: bool,
 	return ""
 
 
+## 当前世界的难度。唯一来源是这次世界的新游戏配置（`map_generator` 在生成期
+## 保存的那一份，读档时来自存档里的 `new_game_config`），缺失或越界都按"简单"处理：
+## 那是旧档被创建时的行为，落回默认档会等于"读档改变了结果"。
+func _world_difficulty() -> int:
+	var context: Dictionary = _generator._gameplay_start_context
+	if context.is_empty():
+		return WorldDifficulty.BASELINE
+	var config = context.get("config", {})
+	if not (config is Dictionary):
+		return WorldDifficulty.BASELINE
+	var base = (config as Dictionary).get("base", {})
+	if not (base is Dictionary):
+		return WorldDifficulty.BASELINE
+	var value := int((base as Dictionary).get("difficulty", WorldDifficulty.BASELINE))
+	if value < 0 or value >= WorldDifficulty.COUNT:
+		return WorldDifficulty.BASELINE
+	return value
+
+
+## 难度对应的经济 profile。简单档返回 null，让门面照旧加载默认资源，
+## 保证"简单 = 当前行为"这条基线连对象构造都完全一致。
+func _difficulty_economy_profile():
+	var difficulty := _world_difficulty()
+	if difficulty == WorldDifficulty.BASELINE:
+		return null
+	var profile = load(EconomyFacadeScript.DEFAULT_PROFILE_PATH)
+	if profile == null:
+		return null
+	return WorldDifficulty.apply_to_profile(profile, difficulty)
+
+
 func _configure_economy_runtime(map: MapData, seed_value: int) -> Dictionary:
 	if map == null or _generator._data_core_world_ext == null:
 		return {"ok": false, "reason": "economy_world_unavailable"}
 	_generator._economy_facade = EconomyFacadeScript.new()
 	var configured: Dictionary = _generator._economy_facade.configure(
-		_generator._data_core_world_ext, map.cell_count(), seed_value)
+		_generator._data_core_world_ext, map.cell_count(), seed_value,
+		_difficulty_economy_profile())
 	if not bool(configured.get("ok", false)):
 		_generator._economy_facade = null
 		return configured
@@ -490,7 +522,8 @@ func _configure_country_ai(map, seed_value: int, player_handles: PackedInt64Arra
 	if _generator._data_core_world_ext == null:
 		return
 	var facade := CountryAiFacadeScript.new()
-	var configured: Dictionary = facade.configure(_generator._data_core_world_ext, seed_value, map, player_handles)
+	var configured: Dictionary = facade.configure(_generator._data_core_world_ext, seed_value,
+		map, player_handles, null, WorldDifficulty.ai_difficulty(_world_difficulty()))
 	if not bool(configured.get("ok", false)):
 		push_error("[country_ai] configure failed: %s" % String(configured.get("reason", "unknown")))
 		_generator._data_core_world_ext.set_country_ai_mode("OFF")
@@ -664,7 +697,8 @@ func _configure_economy_runtime_cooperative(map: MapData, seed_value: int) -> Di
 		return {"ok": false, "reason": "loading_canceled"}
 	_generator._loading_profile_step("economy_native_configure")
 	var configured: Dictionary = await _generator._economy_facade.configure_cooperative(
-		catalog_context, _generator._data_core_world_ext, map.cell_count(), seed_value, null, compiled)
+		catalog_context, _generator._data_core_world_ext, map.cell_count(), seed_value,
+		_difficulty_economy_profile(), compiled)
 	if not bool(configured.get("ok", false)):
 		_generator._economy_facade = null
 		return configured

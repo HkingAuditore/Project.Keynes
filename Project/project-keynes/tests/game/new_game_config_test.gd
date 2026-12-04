@@ -19,6 +19,26 @@ func _init() -> void:
 	var encoded := config.to_dictionary()
 	var decoded := NewGameConfig.from_dictionary(encoded)
 	_expect("round trip", bool(decoded.ok) and (decoded.config as NewGameConfig).to_dictionary() == encoded)
+	_expect("difficulty defaults to normal",
+		int(config.base.get("difficulty", -1)) == WorldDifficulty.DEFAULT
+		and WorldDifficulty.DEFAULT == WorldDifficulty.NORMAL)
+	_expect("easy difficulty is the behaviour baseline",
+		WorldDifficulty.BASELINE == WorldDifficulty.EASY
+		and WorldDifficulty.need_scale_for_tier(WorldDifficulty.BASELINE, 1) == WorldDifficulty.Q16_ONE)
+	# 旧档没有 difficulty 字段：必须落回简单（它们被创建时的行为），不能落回默认档。
+	var legacy_difficulty: Dictionary = (encoded as Dictionary).duplicate(true)
+	(legacy_difficulty["base"] as Dictionary).erase("difficulty")
+	var legacy_difficulty_loaded := NewGameConfig.from_dictionary(legacy_difficulty)
+	_expect("legacy config without difficulty falls back to easy",
+		bool(legacy_difficulty_loaded.ok)
+		and int((legacy_difficulty_loaded.config as NewGameConfig).base.difficulty)
+			== WorldDifficulty.BASELINE)
+	var bad_difficulty := NewGameConfig.new()
+	bad_difficulty.country.name = "ok"
+	bad_difficulty.base.initial_seed = 1
+	bad_difficulty.base.difficulty = WorldDifficulty.COUNT
+	_expect("unknown difficulty rejected",
+		String(bad_difficulty.validate().code) == "difficulty_out_of_range")
 	var legacy := encoded.duplicate(true)
 	legacy.version = 2
 	(legacy.country as Dictionary).erase("foreign_count")

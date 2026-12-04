@@ -52,6 +52,10 @@ const BASE_FIELDS := [
 		],
 	},
 	{"name": "pkmap_path", "label": "地图文件", "hint": "填地图文件路径。留空则程序生成。加载失败将中止开局。", "type": "string", "default": ""},
+	{"name": "difficulty", "label": "世界难度",
+		"hint": "同时决定居民需求倍数与对手 AI 强度；开局选定后不能更改。",
+		"type": "option", "default": WorldDifficulty.DEFAULT,
+		"options": []},
 ]
 
 const CLIMATE_GROUPS := [
@@ -328,6 +332,9 @@ func _create_field_control(field: Dictionary) -> Control:
 		var selected_id := int(field.get("default", 0))
 		var selected_index := 0
 		var opts: Array = field.get("options", [])
+		# 难度档位由 WorldDifficulty 单一维护，这里不重复写文案。
+		if opts.is_empty() and String(field.get("name", "")) == "difficulty":
+			opts = WorldDifficulty.option_items()
 		for i in range(opts.size()):
 			var opt := opts[i] as Dictionary
 			var id := int(opt.get("value", i))

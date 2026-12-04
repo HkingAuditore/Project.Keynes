@@ -192,8 +192,21 @@ static func _setup_sus(context, map: MapData, world: WorldData, cfg: MapConfig, 
 		context._generator._loading_profile_step("seed_bio_occupancy")
 		context._generator._seed_bio_occupancy(map)
 	context._generator._loading_profile_step("facade_bootstrap_tail_done")
+	# 出生地求解链是纯静态函数，难度通过显式的生成期状态传递（见 WorldDifficulty）。
+	# 每次生成先复位：没有新游戏配置（工具/探针直接跑生成）时保持简单档，
+	# 不允许继承上一次世界的难度。
+	WorldDifficulty.set_active_generation(WorldDifficulty.BASELINE)
 	if not context._generator._gameplay_start_context.is_empty():
 		var gameplay_config: Dictionary = context._generator._gameplay_start_context.get("config", {})
+		var difficulty_base = gameplay_config.get("base", {})
+		if difficulty_base is Dictionary:
+			# 越界按简单档处理，和 map_country_initializer._world_difficulty 的语义保持一致。
+			var requested_difficulty := int((difficulty_base as Dictionary).get(
+				"difficulty", WorldDifficulty.BASELINE))
+			WorldDifficulty.set_active_generation(
+				requested_difficulty if requested_difficulty >= 0 \
+					and requested_difficulty < WorldDifficulty.COUNT \
+				else WorldDifficulty.BASELINE)
 		var country_config: Dictionary = gameplay_config.get("country", {})
 		context._generator._gameplay_start_report = await context._generator.StartLocationPolicyScript.select_and_prepare_cooperative(
 			map,

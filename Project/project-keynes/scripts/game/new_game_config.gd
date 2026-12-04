@@ -86,6 +86,9 @@ var base: Dictionary = {
 	"num_continents": 2,
 	"continent_size": 0.50,
 	"river_count": 8,
+	# 世界难度：同时决定居民需求缩放与 AI 档位，取值见 WorldDifficulty。
+	# 放在 base 里而不是顶层，旧档缺失时不会丢，也不需要新游戏配置版本号。
+	"difficulty": WorldDifficulty.DEFAULT,
 }
 var world_controls: Dictionary = {}
 var climate: Dictionary = {}
@@ -188,6 +191,14 @@ func validate() -> Dictionary:
 	if layout_id.is_empty() or land_layout_by_id(layout_id).is_empty():
 		layout_id = CUSTOM_LAND_LAYOUT
 	base.land_layout = layout_id
+	# 难度缺失意味着这是旧档（v2/v3 没有这个键），必须落回"简单"——那正是它
+	# 被创建时的行为。落回 DEFAULT 会把老档悄悄提到 1.5 倍需求，属于"读档改变了结果"。
+	# 但取值越界不是旧档问题，明确拒绝而不是静默钳制。
+	var difficulty := int(base.get("difficulty", WorldDifficulty.BASELINE))
+	if difficulty < 0 or difficulty >= WorldDifficulty.COUNT:
+		return _error("difficulty_out_of_range",
+			"难度不在 0..%d 范围内。" % (WorldDifficulty.COUNT - 1))
+	base.difficulty = difficulty
 	var starting_cash := int(research.get("starting_country_cash", -1))
 	var weights: PackedInt32Array = research.get("domain_weights_bp", PackedInt32Array())
 	if starting_cash < 0 or weights.size() != 4:

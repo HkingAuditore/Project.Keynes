@@ -27,7 +27,8 @@ static func build(map: MapData, facade: EconomyFacade, start_cell: int,
 
 
 static func build_many(map: MapData, facade: EconomyFacade,
-		starts: Array[Dictionary]) -> Dictionary:
+		starts: Array[Dictionary],
+		difficulty: int = WorldDifficulty.BASELINE) -> Dictionary:
 	if map == null or facade == null or starts.is_empty():
 		return _error("starter_context_invalid", "初始聚落上下文无效。")
 	var goods := facade.good_ids()
@@ -140,7 +141,7 @@ static func build_many(map: MapData, facade: EconomyFacade,
 
 		var food_goods: PackedStringArray = start.get(
 			"starter_food_good_ids", PackedStringArray())
-		var food_bridge := _food_bridge_quantities(food_goods)
+		var food_bridge := _food_bridge_quantities(food_goods, difficulty)
 		if food_goods.is_empty() or food_bridge.size() != food_goods.size():
 			return _error("starter_food_contract_invalid",
 				"开局食物必须全部映射到 survival_household 的食品子篮子。")
@@ -305,7 +306,8 @@ static func _is_opening_food_building(building_id: String) -> bool:
 	return building_id == "gathering_ground" or building_id == "stone_age_hunting_camp"
 
 
-static func _food_bridge_quantities(food_goods: PackedStringArray) -> Dictionary:
+static func _food_bridge_quantities(food_goods: PackedStringArray,
+		difficulty: int = WorldDifficulty.BASELINE) -> Dictionary:
 	var plan = load(SURVIVAL_PLAN_PATH)
 	if plan == null:
 		return {}
@@ -329,6 +331,11 @@ static func _food_bridge_quantities(food_goods: PackedStringArray) -> Dictionary
 		if choices.is_empty():
 			continue
 		var base_quantity := int(plan.base_qty_per_person[need_index])
+		# 食品子篮子都是 satisfaction_tier 1（基本/生存），必须按当前难度的同一
+		# 系数同比放大：开局仓库存的是 `人口 × 天数 × 每人需求`，不放大就会在
+		# 储备耗尽时立刻断粮（需求早已按高难度计算）。
+		base_quantity = WorldDifficulty.scale_need_quantity(
+			difficulty, 1, base_quantity)
 		for choice_index in range(choices.size()):
 			# Split a need's bridge evenly between multiple discovered substitutes
 			# so fish/game_meat do not duplicate the protein allowance.

@@ -280,7 +280,11 @@ static func _compile_food_categories(starter_route: Dictionary) -> Array:
 					goods.append(good_id)
 		if goods.is_empty():
 			continue
-		var demand := STARTER_POPULATION * int(plan.base_qty_per_person[need_index])
+		# 开局建筑配比必须和运行时的需求同口径：难度抬高需求后，同样的地块需要
+		# 更多食物产能；否则聚落按 1.0 倍配产能、按 N 倍消耗，储备耗尽就断粮。
+		var base_quantity := WorldDifficulty.scale_need_quantity(
+			WorldDifficulty.active_generation(), 1, int(plan.base_qty_per_person[need_index]))
+		var demand := STARTER_POPULATION * base_quantity
 		categories.append({"need_id": need_id, "goods": goods, "demand": demand})
 	return categories
 

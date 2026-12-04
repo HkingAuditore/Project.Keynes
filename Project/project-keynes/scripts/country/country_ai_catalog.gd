@@ -24,9 +24,11 @@ const FAMILY_PREF_IDS := ["margin", "revenue", "founders", "jitter"]
 const Q16 := 65536
 
 @export_enum("OFF", "PROBE", "ACTIVE") var mode: String = "ACTIVE"
-## easy: more noise, slower cadence, conservative budgets.  hard: the reverse.
+## easy: more noise, slower cadence, conservative budgets.  hard/extreme: the reverse.
 ## The AI never receives extra resources at any difficulty.
-@export_enum("easy", "normal", "hard") var difficulty: String = "normal"
+## 世界开局后这一项由世界难度决定（见 `scripts/game/world_difficulty.gd`），
+## 资源里的值只是 `compile_native_catalog()` 的缺省。
+@export_enum("easy", "normal", "hard", "extreme") var difficulty: String = "normal"
 
 @export_group("Cadence")
 @export_range(1, 90, 1) var think_days: int = 5
@@ -124,16 +126,22 @@ static func load_default() -> CountryAiCatalog:
 
 
 ## Returns {ok, reason?, catalog?}.  `seed` makes personality assignment and
-## decision noise reproducible per world; env overrides are for headless A/B.
-func compile_native_catalog(seed: int) -> Dictionary:
+## decision noise reproducible per world; `difficulty_override` 由世界难度传入，
+## 优先级高于资源字段与环境变量——环境变量只是 headless A/B 的临时覆盖，
+## 而且它不进存档，读档时一个不同的 AI 档位会让 `pkai` 报 catalog_hash_mismatch。
+func compile_native_catalog(seed: int, difficulty_override: String = "") -> Dictionary:
 	var resolved_mode := mode
 	var env_mode := OS.get_environment(MODE_ENV).strip_edges().to_upper()
 	if env_mode in ["OFF", "PROBE", "ACTIVE"]:
 		resolved_mode = env_mode
 	var resolved_difficulty := difficulty
-	var env_difficulty := OS.get_environment(DIFFICULTY_ENV).strip_edges().to_lower()
-	if env_difficulty in ["easy", "normal", "hard"]:
-		resolved_difficulty = env_difficulty
+	var requested_difficulty := difficulty_override.strip_edges().to_lower()
+	if requested_difficulty in ["easy", "normal", "hard", "extreme"]:
+		resolved_difficulty = requested_difficulty
+	else:
+		var env_difficulty := OS.get_environment(DIFFICULTY_ENV).strip_edges().to_lower()
+		if env_difficulty in ["easy", "normal", "hard", "extreme"]:
+			resolved_difficulty = env_difficulty
 	var noise_scale := 1.0
 	var cadence_scale := 1.0
 	var reserve_scale := 1.0
@@ -146,6 +154,11 @@ func compile_native_catalog(seed: int) -> Dictionary:
 			noise_scale = 0.4
 			cadence_scale = 0.75
 			reserve_scale = 0.75
+		"extreme":
+			# 从 hard 外推：判定更少噪声、节奏更快、储备更薄，但仍不给额外资源。
+			noise_scale = 0.25
+			cadence_scale = 0.6
+			reserve_scale = 0.6
 	var out := {
 		"schema": 1,
 		"mode": resolved_mode,

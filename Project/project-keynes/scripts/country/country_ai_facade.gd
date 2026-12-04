@@ -17,9 +17,11 @@ var _configure_result: Dictionary = {}
 
 ## `excluded_handles` are the player country handles.  The native runtime stays
 ## unarmed (never plans) until they are set here or restored from `pkai`.
+## `catalog_difficulty` 由世界难度传入（easy/normal/hard/extreme）；留空时退回
+## 目录资源字段或环境变量。
 func configure(world_ext: DCWorldExt, seed: int, map = null,
 		excluded_handles: PackedInt64Array = PackedInt64Array(),
-		catalog_resource = null) -> Dictionary:
+		catalog_resource = null, catalog_difficulty: String = "") -> Dictionary:
 	_world_ext = world_ext
 	_configured = false
 	_last_decision_id = 0
@@ -32,7 +34,7 @@ func configure(world_ext: DCWorldExt, seed: int, map = null,
 	if resource == null:
 		_configure_result = {"ok": false, "reason": "country_ai_catalog_unavailable"}
 		return _configure_result
-	var compiled: Dictionary = resource.compile_native_catalog(seed)
+	var compiled: Dictionary = resource.compile_native_catalog(seed, catalog_difficulty)
 	if not bool(compiled.get("ok", false)):
 		_configure_result = compiled
 		return _configure_result

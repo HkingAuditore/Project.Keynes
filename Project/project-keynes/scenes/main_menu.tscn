@@ -920,3 +920,20 @@ file_mode = 0
 access = 2
 filters = PackedStringArray("*.pkmap ; 作者地图")
 use_native_dialog = true
+
+[node name="DifficultyField" type="VBoxContainer" parent="PageMargin/PageStack/NewGamePage/Workbench/DualSpread/NewLeftScroll/Body/PolityCard/PolityCol"]
+layout_mode = 2
+
+[node name="DifficultyLabel" type="Label" parent="PageMargin/PageStack/NewGamePage/Workbench/DualSpread/NewLeftScroll/Body/PolityCard/PolityCol/DifficultyField"]
+layout_mode = 2
+text = "世界难度"
+
+[node name="DifficultyOption" type="OptionButton" parent="PageMargin/PageStack/NewGamePage/Workbench/DualSpread/NewLeftScroll/Body/PolityCard/PolityCol/DifficultyField" unique_id=1743218841]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="DifficultyHint" type="Label" parent="PageMargin/PageStack/NewGamePage/Workbench/DualSpread/NewLeftScroll/Body/PolityCard/PolityCol/DifficultyField" unique_id=1743218842]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
