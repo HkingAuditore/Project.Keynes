@@ -151,72 +151,310 @@ static func _pulse_identity_card(host, hovering: bool) -> void:
 	host._state.identity_pulse_tween.tween_property(host._state.identity_card, "modulate", Color.WHITE, 0.16)
 
 
+## 偏好只回答「这门风最在乎什么」：未解锁的目标不进榜，其余按偏离中性值
+## 的大小取前几项。整本建筑目录铺成纸签时玩家读不出任何决策信息。
+const PREFERENCE_LIMIT := 5
+
+
 static func _paint_trait_card(host, traits: Dictionary) -> void:
+	var rows := _trait_rows(traits)
+	if host._state.trait_rows != null:
+		host._state.trait_rows.set_rows(rows)
+	if host._state.traits_block != null:
+		host._state.traits_block.visible = not rows.is_empty()
+	if host._state.traits_head != null:
+		host._state.traits_head.visible = not rows.is_empty()
+	var preferences := _preference_rows(traits)
+	if host._state.pref_rows != null:
+		host._state.pref_rows.set_rows(preferences.get("rows", []))
+	var pref_kicker = host.get_node_or_null("%PrefKicker") as Label
+	if pref_kicker != null:
+		var shown: Array = preferences.get("rows", [])
+		pref_kicker.visible = not shown.is_empty()
+		pref_kicker.text = _preference_caption(preferences) if not shown.is_empty() else ""
+
+
+static func _trait_rows(traits: Dictionary) -> Array:
 	var names: PackedStringArray = traits.get("display_names", PackedStringArray())
 	var descriptions: PackedStringArray = traits.get("descriptions", PackedStringArray())
 	var core: PackedByteArray = traits.get("core", PackedByteArray())
-	var show = not names.is_empty()
-	if host._state.traits_block != null:
-		host._state.traits_block.visible = show
-	if not show:
-		return
-	var meters: Array = []
+	var rows: Array = []
 	for index in range(names.size()):
-		var description = descriptions[index] if index < descriptions.size() else ""
-		var is_core = index < core.size() and core[index] != 0
+		var label := String(names[index]).strip_edges()
+		if label.is_empty():
+			continue
+		var description := String(descriptions[index]).strip_edges() \
+			if index < descriptions.size() else ""
 		var factor = FamilyBuffCopy.trait_factor_percent(description)
 		var badges: Array[Dictionary] = FamilyBuffCopy.extract_trait_badges(description)
-		var readout = str(badges[0].get("text", "")) if not badges.is_empty() else ""
-		meters.append({
+		var readout = str(badges[0].get("text", "")).strip_edges() if not badges.is_empty() else ""
+		if readout.is_empty() and factor > 100.0:
+			readout = "+%.0f%%" % (factor - 100.0)
+		rows.append({
 			"id": "trait-%d" % index,
-			"label": String(names[index]),
-			"value": clampf(factor / 200.0, 0.0, 1.0),
-			"value_text": readout,
-			"status_label": "",
-			"tooltip": description,
-			"accent": UITokens.RISK if is_core else UITokens.WARN,
+			"title": "核心 · %s" % label if index < core.size() and core[index] != 0 else label,
+			"value": readout,
+			"detail": description,
+			"bar_ratio": clampf(factor / 200.0, 0.0, 1.0),
+			"accent": UITokens.RISK if index < core.size() and core[index] != 0 \
+				else UITokens.WARN,
 		})
-	if host._state.trait_meters != null:
-		host._state.trait_meters.set_meters(meters)
-	var preferences: PackedStringArray = traits.get("behavior_selector_display_names", PackedStringArray())
-	var pref_kicker = host.get_node_or_null("%PrefKicker") as Label
-	if pref_kicker != null:
-		pref_kicker.visible = not preferences.is_empty()
-	if host._pref_badges != null:
-		host._pref_badges.visible = not preferences.is_empty()
-		var badges: Array = []
-		for preference in preferences:
-			badges.append({"text": String(preference), "accent": UITokens.DOSSIER_BRASS})
-		host._pref_badges.set_badges(badges)
+	if not rows.is_empty():
+		return rows
+	if _is_read_pending(traits):
+		return [{"id": "trait-pending", "title": "家风读取中…", "value": "",
+			"detail": "", "bar_ratio": -1.0, "accent": UITokens.DOSSIER_INK_MUTED}]
+	if traits.is_empty():
+		return []
+	# 家族确实存在但还没有成形门风：给一行说明，而不是留一个空标题。
+	return [{"id": "trait-none", "title": "尚未形成家风", "value": "",
+		"detail": "这支家族还没有可记录的家风特性。", "bar_ratio": -1.0,
+		"accent": UITokens.DOSSIER_INK_MUTED}]
+
+
+static func _preference_rows(traits: Dictionary) -> Dictionary:
+	var source: Array = traits.get("behavior_rows", [])
+	var seen := {}
+	var visible: Array = []
+	var locked := 0
+	for raw in source:
+		var row: Dictionary = raw
+		var row_id := String(row.get("id", ""))
+		if row_id.is_empty():
+			row_id = "%d:%s" % [int(row.get("axis", 0)), String(row.get("name", ""))]
+		# 同一目标可能被两条门风各登记一次（例如都写了「全部建筑」）：
+		# 榜上只留一次，否则前十项会被同一种建筑占满。
+		if seen.has(row_id):
+			continue
+		seen[row_id] = true
+		if bool(row.get("availability_known", false)) and not bool(row.get("available", true)):
+			locked += 1
+			continue
+		visible.append(row)
+	visible.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var left := float(a.get("deviation", 0.0))
+		var right := float(b.get("deviation", 0.0))
+		# 同权重的目标很多（通配门风会把整本目录展开成同一个权重），
+		# 用稳定 id 兜底，日刷新时榜上不会来回换人。
+		if is_equal_approx(left, right):
+			return String(a.get("id", "")) < String(b.get("id", ""))
+		return left > right)
+	var rows: Array = []
+	for index in range(mini(PREFERENCE_LIMIT, visible.size())):
+		rows.append(_preference_row(visible[index], index))
+	var names: PackedStringArray = traits.get(
+		"behavior_selector_display_names", PackedStringArray())
+	if rows.is_empty() and source.is_empty():
+		# 旧快照只有名称列：仍然只列前几项，不编造权重与可用性。
+		for index in range(mini(PREFERENCE_LIMIT, names.size())):
+			rows.append({"id": "pref-name-%d" % index, "title": String(names[index]),
+				"value": "", "detail": "", "bar_ratio": -1.0,
+				"accent": UITokens.DOSSIER_BRASS})
+	var total := seen.size() if not source.is_empty() else names.size()
+	return {"rows": rows, "shown": rows.size(), "locked": locked,
+		"hidden": maxi(0, total - rows.size())}
+
+
+static func _preference_row(row: Dictionary, index: int) -> Dictionary:
+	var percent := float(row.get("factor_percent", 100.0))
+	var delta := String(row.get("delta_text", "")).strip_edges()
+	if delta.is_empty():
+		var signed := percent - 100.0
+		delta = "%s%.0f%%" % ["+" if signed >= 0.0 else "−", absf(signed)]
+	var axis := int(row.get("axis", 0))
+	return {
+		"id": String(row.get("id", "pref-%d" % index)),
+		"title": "%s · %s" % [FamilyBuffCopy.axis_short_label(axis),
+			String(row.get("name", "偏好"))],
+		"value": delta,
+		"detail": "",
+		"bar_ratio": clampf(percent / 200.0, 0.0, 1.0),
+		"accent": UITokens.DOSSIER_VERDIGRIS if percent >= 100.0 else UITokens.RISK,
+	}
+
+
+static func _preference_caption(preferences: Dictionary) -> String:
+	var shown := int(preferences.get("shown", 0))
+	var hidden := int(preferences.get("hidden", 0))
+	var locked := int(preferences.get("locked", 0))
+	if hidden <= 0:
+		return "行为偏好 · %d 项" % shown
+	if locked > 0:
+		return "行为偏好 · 最显著的 %d 项（另有 %d 项未显示，其中 %d 项未解锁）" % [
+			shown, hidden, mini(locked, hidden)]
+	return "行为偏好 · 最显著的 %d 项（另有 %d 项未显示）" % [shown, hidden]
 
 
 static func _paint_effect_card(host, effects: Dictionary) -> void:
-	var names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
-	var copy: PackedStringArray = effects.get("effect_current_descriptions",
-		effects.get("effect_descriptions", PackedStringArray()))
-	var show = true
+	var rows := _effect_rows(effects)
+	if host._state.effect_rows != null:
+		host._state.effect_rows.set_rows(rows)
 	if host._state.effects_block != null:
-		host._state.effects_block.visible = show
-	if host._state.effect_notes == null:
-		return
-	var notes: Array = []
-	if names.is_empty():
-		notes.append({
-			"id": "effect-none",
-			"text": "独特效果：读取中…" if _is_read_pending(effects) else "独特效果：无",
-			"accent": UITokens.DOSSIER_INK_MUTED,
-		})
-	for index in range(mini(names.size(), 4)):
-		var description = String(copy[index]) if index < copy.size() else ""
-		var text = String(names[index])
-		if not description.is_empty():
-			text += " · " + description
-		notes.append({
-			"id": "effect-%d" % index,
-			"text": text,
-			"accent": UITokens.DOSSIER_VERDIGRIS if index == 0 else UITokens.DOSSIER_UMBER,
-		})
-	host._state.effect_notes.set_notes(notes)
+		host._state.effects_block.visible = not rows.is_empty()
+	if host._state.effects_head != null:
+		host._state.effects_head.visible = not rows.is_empty()
+
+
+static func _effect_rows(effects: Dictionary) -> Array:
+	var names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
+	var tiers: Array = effects.get("effect_prestige_descriptions", [])
+	var branch_names: PackedStringArray = effects.get("branch_effect_names", names)
+	var current_by_name: Dictionary = effects.get("effect_current_by_name", {})
+	var prestige := int(effects.get("branch_prestige_level",
+		effects.get("prestige_level", 0)))
+	var branch_known := bool(effects.get("branch_read_ok", true))
+	var active_rows: Array = []
+	var locked_rows: Array = []
+	for index in range(names.size()):
+		var label := String(names[index]).strip_edges()
+		if label.is_empty():
+			continue
+		var row := _effect_row(label, _tier_statements(tiers, index),
+			branch_names.has(label), branch_known, prestige,
+			String(current_by_name.get(label, "")))
+		if String(row.get("state", "")) == "active":
+			active_rows.append(row)
+		else:
+			locked_rows.append(row)
+	var rows: Array = active_rows + locked_rows
+	if not rows.is_empty():
+		return rows
+	if _is_read_pending(effects):
+		return [{"id": "effect-pending", "title": "效果读取中…", "value": "",
+			"detail": "", "bar_ratio": -1.0, "accent": UITokens.DOSSIER_INK_MUTED}]
+	if not effects.has("effect_display_names") and not effects.has("owned_effect_display_names"):
+		# 无家族移民没有效果档案：整段不显示，而不是写一行「暂无」。
+		return []
+	# 有家族但没有效果：写清楚是「没有」，不要只留一个标题。
+	return [{"id": "effect-none", "title": "暂无独特效果", "value": "",
+		"detail": "这支家族当前没有已生效的独特效果。", "bar_ratio": -1.0,
+		"accent": UITokens.DOSSIER_INK_MUTED}]
+
+
+## 一条效果：生效的标「已生效」，家族拥有但没到解锁威望或没绑在当地分支的标出档位。
+static func _effect_row(label: String, statements: PackedStringArray, bound: bool,
+		branch_known: bool, prestige: int, current: String) -> Dictionary:
+	var first_tier := _tier_sentence(statements, 1)
+	var active_sentence := _tier_sentence(statements, maxi(1, prestige))
+	if active_sentence.is_empty():
+		active_sentence = _clean_effect_copy(current)
+	var active := false
+	var status := ""
+	var detail := ""
+	if not branch_known:
+		status = "状态待确认"
+		detail = active_sentence if not active_sentence.is_empty() else first_tier
+	elif not bound:
+		status = "当地未生效"
+		detail = _tier_with_prefix(first_tier)
+	elif prestige <= 0:
+		status = "未达威望Ⅰ"
+		detail = _tier_with_prefix(first_tier)
+	else:
+		status = "已生效"
+		detail = active_sentence
+		active = true
+	if detail.is_empty():
+		detail = active_sentence
+	return {
+		"id": "effect-%s" % label,
+		"title": label,
+		"value": status,
+		"detail": detail,
+		"bar_ratio": -1.0,
+		"state": "active" if active else "locked",
+		"accent": UITokens.DOSSIER_VERDIGRIS if active else UITokens.DOSSIER_BRASS,
+	}
+
+
+static func _tier_statements(tiers: Array, index: int) -> PackedStringArray:
+	if index < 0 or index >= tiers.size():
+		return PackedStringArray()
+	var value: Variant = tiers[index]
+	if value is PackedStringArray:
+		return value
+	if value is Array:
+		return PackedStringArray(value)
+	return PackedStringArray()
+
+
+## 档位说明本身带「威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：…」。
+## 列表已经有状态列，这里把「威望Ⅹ：」和每条重复的上下文一起省掉，只留效果本身。
+static func _tier_sentence(statements: PackedStringArray, level: int) -> String:
+	if statements.is_empty():
+		return ""
+	var index := clampi(level, 1, statements.size()) - 1
+	var text := String(statements[index]).strip_edges()
+	# 同一句传两份：共享上下文一致时 founding_effect_rows 会把它从正文里剥掉。
+	var parsed := FamilyBuffCopy.founding_effect_rows(PackedStringArray([text, text]))
+	var parsed_rows: Array = parsed.get("rows", [])
+	var body := String(parsed_rows[0].get("body", "")).strip_edges() \
+		if not parsed_rows.is_empty() else ""
+	return body if not body.is_empty() else text
+
+
+static func _tier_with_prefix(sentence: String) -> String:
+	return "威望Ⅰ：%s" % sentence if not sentence.is_empty() else ""
+
+
+static func _clean_effect_copy(value: String) -> String:
+	var clean := value.strip_edges()
+	if clean.is_empty() or clean.begins_with("当前未达威望"):
+		return ""
+	return clean
+
+
+## 家族拥有、但可能还没到解锁威望的效果也要列出来：把「家族拥有」的名单
+## 与当地分支的绑定、每一档说明合并成效果区要的形状。
+static func _merge_effect_ownership(effects: Dictionary, traits: Dictionary,
+		branch: Dictionary, branch_names: PackedStringArray) -> Dictionary:
+	var branch_current: PackedStringArray = effects.get("effect_current_descriptions",
+		effects.get("effect_descriptions", PackedStringArray()))
+	var current_by_name := {}
+	for index in range(mini(branch_names.size(), branch_current.size())):
+		current_by_name[String(branch_names[index])] = String(branch_current[index])
+	var owned_names: PackedStringArray = traits.get(
+		"owned_effect_display_names", PackedStringArray())
+	var owned_tiers: Array = traits.get("owned_effect_prestige_descriptions", [])
+	var branch_tiers: Array = effects.get("effect_prestige_descriptions", [])
+	var tier_by_name := {}
+	for index in range(branch_names.size()):
+		if index < branch_tiers.size():
+			tier_by_name[String(branch_names[index])] = branch_tiers[index]
+	for index in range(owned_names.size()):
+		var owned_label := String(owned_names[index])
+		var existing_tiers: PackedStringArray = tier_by_name.get(
+			owned_label, PackedStringArray())
+		if not existing_tiers.is_empty() or index >= owned_tiers.size():
+			continue
+		tier_by_name[owned_label] = owned_tiers[index]
+	var merged_names := PackedStringArray()
+	var merged_tiers: Array = []
+	for index in range(owned_names.size()):
+		var owned_label := String(owned_names[index])
+		if merged_names.has(owned_label):
+			continue
+		merged_names.append(owned_label)
+		merged_tiers.append(tier_by_name.get(owned_label, PackedStringArray()))
+	for index in range(branch_names.size()):
+		var branch_label := String(branch_names[index])
+		if merged_names.has(branch_label):
+			continue
+		merged_names.append(branch_label)
+		merged_tiers.append(tier_by_name.get(branch_label, PackedStringArray()))
+	if not merged_names.is_empty():
+		effects["effect_display_names"] = merged_names
+		effects["effect_prestige_descriptions"] = merged_tiers
+		var merged_current := PackedStringArray()
+		for merged_label in merged_names:
+			merged_current.append(String(current_by_name.get(merged_label, "")))
+		effects["effect_current_descriptions"] = merged_current
+	effects["effect_current_by_name"] = current_by_name
+	effects["branch_effect_names"] = branch_names
+	effects["branch_read_ok"] = bool(effects.get("ok", true))
+	effects["branch_prestige_level"] = int(branch.get("prestige_levels",
+		effects.get("prestige_level", 0)))
+	return effects
 
 
 static func _preview_party_count(host, quote: Dictionary) -> float:

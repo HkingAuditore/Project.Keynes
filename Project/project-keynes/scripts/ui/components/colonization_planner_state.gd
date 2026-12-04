@@ -37,11 +37,14 @@ var route_facts: InspectorFactGrid
 var kit_badges: BadgeRow
 var route_notes: InspectorNoteList
 var traits_block: Control
+var traits_head: Control
 var traits_box: VBoxContainer
-var trait_meters: InspectorMeterList
+var trait_rows: ColonizationDetailRows
+var pref_rows: ColonizationDetailRows
 var effects_block: Control
+var effects_head: Control
 var effects_box: VBoxContainer
-var effect_notes: InspectorNoteList
+var effect_rows: ColonizationDetailRows
 var max_population_button: Button
 var preview_hovering := false
 var preview_retry_scheduled := false

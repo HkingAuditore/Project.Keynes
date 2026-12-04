@@ -17,8 +17,7 @@ const PlannerLabels = preload("res://scripts/ui/components/colonization_planner_
 
 const PlannerPresentation = preload("res://scripts/ui/components/colonization_planner_presentation.gd")
 const FamilyRowScene := preload("res://scenes/ui/colonization_family_row.tscn")
-const TraitMeterScene := preload("res://scenes/ui/inspector_meter_list.tscn")
-const EffectNoteScene := preload("res://scenes/ui/inspector_note_list.tscn")
+const DetailRowsScript := preload("res://scripts/ui/components/colonization_detail_rows.gd")
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 
 # 路线失败时玩家看到的说明。原生只回 `colonization_route_*` 错误码（或把它塞进
@@ -90,7 +89,6 @@ var _header_icon: IconBadge
 var _city_picker: Control
 var _source_picking := false
 var _preview_meters: InspectorMeterList
-var _pref_badges: BadgeRow
 var _planning_identity := ""
 
 func _ready() -> void:

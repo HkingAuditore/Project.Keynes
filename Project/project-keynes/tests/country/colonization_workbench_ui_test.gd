@@ -54,19 +54,38 @@ class DispatchStub extends RefCounted:
 				"traits": {"ok": false, "read_view_pending": true, "busy": true, "reason": "economy_read_view_pending"},
 				"effects": {"ok": false, "read_view_pending": true, "busy": true, "reason": "economy_read_view_pending"}}
 		var behavior_rows: Array = [
-			{"name": "采集营地", "availability_text": "已解锁"},
-			{"name": "早期商栈", "availability_text": "未解锁"},
-			{"name": "自动化农场", "availability_text": "已解锁" if modern_unlocked else "未解锁"},
-			{"name": "浆果", "availability_text": "已解锁"},
+			{"id": "0:gathering_ground", "axis": 0, "axis_name": "投资", "name": "采集营地",
+				"factor_percent": 132.0, "delta_text": "+32%", "deviation": 32.0,
+				"available": true, "availability_known": true, "availability_text": "已解锁"},
+			{"id": "0:early_trading_post", "axis": 0, "axis_name": "投资", "name": "早期商栈",
+				"factor_percent": 105.0, "delta_text": "+5%", "deviation": 5.0,
+				"available": false, "availability_known": true, "availability_text": "未解锁"},
+			{"id": "0:automated_farm", "axis": 0, "axis_name": "投资", "name": "自动化农场",
+				"factor_percent": 145.0, "delta_text": "+45%", "deviation": 45.0,
+				"available": modern_unlocked, "availability_known": true,
+				"availability_text": "已解锁" if modern_unlocked else "未解锁"},
+			{"id": "3:berries", "axis": 3, "axis_name": "商品消费", "name": "浆果",
+				"factor_percent": 120.0, "delta_text": "+20%", "deviation": 20.0,
+				"available": true, "availability_known": true, "availability_text": "已解锁"},
 		]
+		var effect_tiers := PackedStringArray([
+			"威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高6%。",
+			"威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高12%。"])
+		var frontier_tiers := PackedStringArray([
+			"威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：初始人口增加20。",
+			"威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：初始人口增加30。"])
 		return {"ok": true, "behavior_rows": behavior_rows,
 			"branch": branch,
 			"traits": {"display_names": PackedStringArray(["采集传统", "勤劳持家"]),
 				"core": PackedByteArray([1, 1]),
 				"descriptions": PackedStringArray(["更倾向投资采集建筑，并优先选择相关职业。", "更倾向积累生活储备。"]),
-				"behavior_selector_display_names": PackedStringArray(["采集营地", "早期商栈", "自动化农场"])},
-			"effects": {"effect_display_names": PackedStringArray(["本城总体产出加成"]),
-				"effect_current_descriptions": PackedStringArray(["当地当前威望档：本城总体产出提高2%。"])} }
+				"behavior_selector_display_names": PackedStringArray(["采集营地", "早期商栈", "自动化农场"]),
+				"owned_effect_display_names": PackedStringArray(["多子多福", "边疆开拓"]),
+				"owned_effect_prestige_descriptions": [effect_tiers, frontier_tiers]},
+			"effects": {"ok": true, "prestige_level": 0,
+				"effect_display_names": PackedStringArray(["多子多福"]),
+				"effect_current_descriptions": PackedStringArray(["当前未达威望Ⅰ。"]),
+				"effect_prestige_descriptions": [effect_tiers]} }
 
 	func get_family_colonization_quotes(target: int, family: int, source: int,
 			offset: int, limit: int) -> Dictionary:
@@ -215,12 +234,23 @@ func _run() -> void:
 		and not visible_rows_copy.contains("产业 ")
 		and compact_row.get_node("Margin/Line/Population").text == "6"
 		and compact_row.get_node("Margin/Line/PopulationIcon") is IconBadge)
-	_expect("dispatch preference text and badges show the complete family catalog",
+	_expect("dispatch preferences hide locked targets and keep the strongest few",
 		panel._preview_preferences.text.contains("采集营地")
-		and panel._preview_preferences.text.contains("自动化农场")
-		and panel._preview_preferences.text.contains("未解锁")
-		and panel._pref_badges._labels.size() == 4
-		and panel._pref_badges._labels[0].text == "采集营地")
+		and panel._state.pref_rows.row_count() == 2
+		and panel._state.pref_rows.row_titles()[0].contains("采集营地")
+		and panel._state.pref_rows.row_titles()[0].contains("产业投资")
+		and panel._state.pref_rows.row_titles()[1].contains("浆果")
+		and (panel.find_child("PrefKicker", true, false) as Label).text.contains("2 项未解锁"))
+	_expect("family traits and effects show their copy instead of a bare heading",
+		panel._state.trait_rows.row_count() == 2
+		and panel._state.trait_rows.row_details()[0].contains("更倾向投资采集建筑"))
+	_expect("owned effects that are not active yet stay listed with their unlock tier",
+		panel._state.effect_rows.row_count() == 2
+		and panel._state.effect_rows.row_titles()[0] == "多子多福"
+		and panel._state.effect_rows.row_values()[0] == "未达威望Ⅰ"
+		and panel._state.effect_rows.row_details()[0].contains("人口增长率提高6%")
+		and panel._state.effect_rows.row_titles()[1] == "边疆开拓"
+		and panel._state.effect_rows.row_values()[1] == "当地未生效")
 	panel._population.value = 2
 	_expect("invalid map targets preserve the chosen origin and family",
 		not panel.try_target_cell(999) and not panel.try_target_cell(55)
@@ -297,10 +327,11 @@ func _run() -> void:
 		and panel._display_order == order and int(panel._population.value) == 2)
 	stub.modern_unlocked = true
 	panel.refresh_visible()
-	_expect("technology unlock refreshes both preference presentations",
+	_expect("technology unlock promotes the newly unlocked preference",
 		panel._preview_preferences.text.contains("自动化农场")
-		and panel._pref_badges._labels.size() == 4
-		and panel._pref_badges._labels[2].text == "自动化农场")
+		and panel._state.pref_rows.row_count() == 3
+		and panel._state.pref_rows.row_titles()[0].contains("自动化农场")
+		and (panel.find_child("PrefKicker", true, false) as Label).text.contains("1 项未解锁"))
 	stub.expired = true
 	panel._refresh_selected_kit()
 	_expect("expired quote detail disables dispatch", panel._start.disabled)
@@ -313,6 +344,24 @@ func _run() -> void:
 	stub.busy = false
 	panel.refresh_visible()
 	_expect("disappearing local branch clears the selection and route", panel._selected_quote.is_empty() and panel._start.disabled)
+	var effect_tiers := PackedStringArray([
+		"威望Ⅰ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高6%。",
+		"威望Ⅱ：该家族分支所在的本地块会持续获得以下效果：人口增长率提高12%。"])
+	panel._paint_effect_card({"effect_display_names": PackedStringArray(["多子多福"]),
+		"effect_prestige_descriptions": [effect_tiers],
+		"branch_effect_names": PackedStringArray(["多子多福"]),
+		"branch_read_ok": true, "branch_prestige_level": 2})
+	_expect("an active effect reads its current prestige tier",
+		panel._state.effect_rows.row_values()[0] == "已生效"
+		and panel._state.effect_rows.row_details()[0].contains("人口增长率提高12%"))
+	panel._paint_effect_card({"effect_display_names": PackedStringArray(["多子多福"]),
+		"effect_prestige_descriptions": [effect_tiers],
+		"branch_effect_names": PackedStringArray(["多子多福"]),
+		"branch_read_ok": true, "branch_prestige_level": 0})
+	_expect("an effect below its first prestige tier names the tier it needs",
+		panel._state.effect_rows.row_values()[0] == "未达威望Ⅰ"
+		and panel._state.effect_rows.row_details()[0].contains("威望Ⅰ")
+		and panel._state.effect_rows.row_details()[0].contains("人口增长率提高6%"))
 	panel.queue_free()
 	await process_frame
 	await _run_density_and_layout()
@@ -576,7 +625,7 @@ func _run_pending_preview_retry() -> void:
 		not panel._preview_cache.is_empty()
 		and not panel._pending_quote_reads.has(&"preview")
 		and panel._state.preview_trait_summary.get_parsed_text().contains("采集传统")
-		and panel._state.preview_effect_summary.get_parsed_text().contains("本城总体产出加成"))
+		and panel._state.preview_effect_summary.get_parsed_text().contains("多子多福"))
 	panel.queue_free()
 	await process_frame
 

@@ -450,6 +450,8 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 			preference += "（%s）" % availability
 		visible_preferences.append(preference)
 	traits["behavior_selector_display_names"] = behavior_preferences
+	# 面板只展示最显著的几项偏好，需要可用性、轴与权重，不能只有名字。
+	traits["behavior_rows"] = preview.get("behavior_rows", [])
 	var effects: Dictionary = preview.get("effects", {})
 	# 分支效果是即时读取的优先来源。暂停或发布帧尚未到达时，
 	# 用家族档案中已编译的效果清单保持决策信息完整。
@@ -470,6 +472,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 			if not all_effect_names.has(String(trait_effect_name)):
 				all_effect_names.append(String(trait_effect_name))
 		effects["effect_display_names"] = all_effect_names
+	effects = PreviewCards._merge_effect_ownership(effects, traits, branch, branch_effect_names)
 	var row = host._quote_row_refs.get(host._quote_key(quote)) as ColonizationFamilyRow
 	if row != null and not preview_pending:
 		row.apply_preview_summary(traits, effects)
@@ -570,10 +573,14 @@ static func _bind_atlas_shell(host) -> void:
 	host._state.kit_badges = host.get_node_or_null("%KitBadges") as BadgeRow
 	host._state.route_notes = host.get_node_or_null("%RouteNotes") as InspectorNoteList
 	host._state.traits_block = host.get_node_or_null("%TraitsBlock") as Control
+	host._state.traits_head = host.get_node_or_null("%TraitsHead") as Control
 	host._state.traits_box = host.get_node_or_null("%TraitsVisualBox") as VBoxContainer
-	host._pref_badges = host.get_node_or_null("%PrefBadges") as BadgeRow
+	host._state.trait_rows = host.get_node_or_null("%TraitRows") as ColonizationDetailRows
+	host._state.pref_rows = host.get_node_or_null("%PrefRows") as ColonizationDetailRows
 	host._state.effects_block = host.get_node_or_null("%EffectsBlock") as Control
+	host._state.effects_head = host.get_node_or_null("%EffectsHead") as Control
 	host._state.effects_box = host.get_node_or_null("%EffectsVisualBox") as VBoxContainer
+	host._state.effect_rows = host.get_node_or_null("%EffectRows") as ColonizationDetailRows
 	host._set_shell_icon(host._header_icon, &"family.house", UITokens.DOSSIER_OXBLOOD)
 	host._set_shell_icon(host.get_node_or_null("%SearchIcon") as IconBadge, &"summary.overview", UITokens.DOSSIER_UMBER)
 	host._set_shell_icon(host.get_node_or_null("%SortIcon") as IconBadge, &"trend.flat", UITokens.DOSSIER_UMBER)
@@ -594,12 +601,12 @@ static func _bind_atlas_shell(host) -> void:
 		host._state.population_slider.value_changed.connect(host._on_population_slider_changed)
 	if host._state.max_population_button != null and not host._state.max_population_button.pressed.is_connected(host._on_max_population_pressed):
 		host._state.max_population_button.pressed.connect(host._on_max_population_pressed)
-	if host._state.traits_box != null and host._state.trait_meters == null:
-		host._state.trait_meters = host.TraitMeterScene.instantiate() as InspectorMeterList
-		host._state.traits_box.add_child(host._state.trait_meters)
-	if host._state.effects_box != null and host._state.effect_notes == null:
-		host._state.effect_notes = host.EffectNoteScene.instantiate() as InspectorNoteList
-		host._state.effects_box.add_child(host._state.effect_notes)
+	if host._state.traits_box != null and host._state.trait_rows == null:
+		host._state.trait_rows = host.DetailRowsScript.new()
+		host._state.traits_box.add_child(host._state.trait_rows)
+	if host._state.effects_box != null and host._state.effect_rows == null:
+		host._state.effect_rows = host.DetailRowsScript.new()
+		host._state.effects_box.add_child(host._state.effect_rows)
 	host._paint_waiting_guide()
 
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/colonization_planner_panel.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/category_tabs.tscn" id="2_tabs"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/inspector_meter_list.tscn" id="5_meters"]
 [ext_resource type="PackedScene" path="res://scenes/ui/inspector_note_list.tscn" id="6_notes"]
 [ext_resource type="PackedScene" path="res://scenes/ui/badge_row.tscn" id="7_badges"]
+[ext_resource type="Script" path="res://scripts/ui/components/colonization_detail_rows.gd" id="8_rows"]
 
 [node name="ColonizationPlannerPanel" type="PanelContainer"]
 visible = false
@@ -418,8 +419,8 @@ bbcode_enabled = true
 fit_content = true
 scroll_active = false
 theme_override_colors/default_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_font_sizes/normal_font_size = 15
-theme_override_font_sizes/bold_font_size = 15
+theme_override_font_sizes/normal_font_size = 18
+theme_override_font_sizes/bold_font_size = 18
 
 [node name="EffectRow" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body/PreviewQuickRead/Margin/Body"]
 layout_mode = 2
@@ -440,8 +441,8 @@ bbcode_enabled = true
 fit_content = true
 scroll_active = false
 theme_override_colors/default_color = Color(0.27, 0.19, 0.12, 1)
-theme_override_font_sizes/normal_font_size = 15
-theme_override_font_sizes/bold_font_size = 15
+theme_override_font_sizes/normal_font_size = 18
+theme_override_font_sizes/bold_font_size = 18
 
 [node name="PreviewFactGrid" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body" instance=ExtResource("4_facts")]
 unique_name_in_owner = true
@@ -485,7 +486,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "路线与家风"
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 24
 
 [node name="RouteReadyPill" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteHead"]
 unique_name_in_owner = true
@@ -517,6 +518,7 @@ unique_name_in_owner = true
 layout_mode = 2
 
 [node name="TraitsHead" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
@@ -529,31 +531,40 @@ size_flags_vertical = 4
 [node name="TraitsCardTitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsHead"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "家风与具体加成"
+text = "家风特性"
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 24
 
 [node name="TraitsBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 12
 
 [node name="TraitsVisualBox" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
+[node name="TraitRows" type="Control" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock/TraitsVisualBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("8_rows")
+
 [node name="PrefKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock"]
 unique_name_in_owner = true
 layout_mode = 2
 text = ""
 theme_type_variation = &"PKDossierCaption"
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
 
-[node name="PrefBadges" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock" instance=ExtResource("7_badges")]
+[node name="PrefRows" type="Control" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock"]
 unique_name_in_owner = true
 layout_mode = 2
+script = ExtResource("8_rows")
 
 [node name="EffectsHead" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
@@ -566,9 +577,9 @@ size_flags_vertical = 4
 [node name="EffectsCardTitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/EffectsHead"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "当前家族效果"
+text = "家族效果"
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 24
 
 [node name="EffectsBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
@@ -579,6 +590,11 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
+
+[node name="EffectRows" type="Control" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/EffectsBlock/EffectsVisualBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("8_rows")
 [node name="PreviewMetrics" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview"]
 unique_name_in_owner = true
 visible = false
