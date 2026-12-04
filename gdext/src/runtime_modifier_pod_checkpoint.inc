@@ -231,7 +231,7 @@ bool RuntimeModifierPodAuthority::restore(const uint8_t *data, size_t size,
     build_snapshot(_current, _snapshot);
     _report.generation = _current.generation;
     _report.state_hash = _snapshot.state_hash;
-    _plan_ready = false; _view_cursor = {};
+    _plan_ready = false; _plan_unchanged = false; _view_cursor = {};
     return true;
 }
 
@@ -298,6 +298,6 @@ bool RuntimeModifierPodAuthority::restore_legacy_entries(
     build_snapshot(_current, _snapshot);
     _report.generation = _current.generation;
     _report.state_hash = _snapshot.state_hash;
-    _plan_ready = false; _view_cursor = {};
+    _plan_ready = false; _plan_unchanged = false; _view_cursor = {};
     return true;
 }

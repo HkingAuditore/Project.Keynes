@@ -15,9 +15,9 @@
     // Resource capacity is part of the opportunity, even when the installed
     // group is currently empty. This keeps a quote executable rather than a
     // nameplate-only accounting value.
-    const auto setup_res_started = Clock::now();
+    const auto setup_res_started = now_if_trace();
     const int64_t building_days = saturating_mul(
-        group.count, std::max<int64_t>(1, _epoch_days.get()), sat);
+        group.count, static_cast<int64_t>(cell_elapsed_days(group.cell)), sat);
     for (int32_t i = 0; i < type.resource_count; ++i) {
         const ResourceAmount &resource = _building_resources[type.resource_begin + i];
         const int64_t base = resource.mode == 1
@@ -63,7 +63,7 @@
     int64_t owner_slots = saturating_mul(group.count,
         type.owner_slots_per_building, sat);
     owner_slots = std::max<int64_t>(1, owner_slots);
-    const auto setup_living_started = Clock::now();
+    const auto setup_living_started = now_if_trace();
     uint64_t living_hits_before = 0;
     uint64_t living_misses_before = 0;
     if (quote_trace) {
@@ -83,7 +83,7 @@
     }
     if (quote_trace)
         add_quote_section(quote_sections.setup_living_ms, setup_living_started);
-    const auto setup_wages_started = Clock::now();
+    const auto setup_wages_started = now_if_trace();
     int64_t wages_at_full_scale = 0;
     for (int32_t r = 0; r < type.employee_count; ++r) {
         const JobRole &role = _building_employee_roles[type.employee_begin + r];
@@ -105,7 +105,7 @@
     }
     if (quote_trace)
         add_quote_section(quote_sections.setup_wages_ms, setup_wages_started);
-    const auto setup_maint_started = Clock::now();
+    const auto setup_maint_started = now_if_trace();
     int64_t maintenance_at_full_scale = daily_maintenance_cost_for_type(
         group.cell, type, sat);
     if (maintenance_at_full_scale == std::numeric_limits<int64_t>::max())
@@ -115,7 +115,7 @@
 
     if (quote_trace)
         add_quote_section(quote_sections.setup_maint_ms, setup_maint_started);
-    const auto setup_env_started = Clock::now();
+    const auto setup_env_started = now_if_trace();
     const int32_t owner_plan_id = group.owner_signature_id >= 0 &&
             group.owner_signature_id < static_cast<int32_t>(_signatures.size())
         ? _signatures[group.owner_signature_id].plan_id : -1;

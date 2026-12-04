@@ -386,6 +386,7 @@ void RuntimeEconomyPodAuthority::reset() noexcept {
     _commands.clear();
     _receipts.clear();
     _terminal_receipts.clear();
+    _terminal_receipt_index.clear();
     _commands.reserve(RUNTIME_ECONOMY_COMMAND_CAPACITY);
     _receipts.reserve(RUNTIME_ECONOMY_RECEIPT_CAPACITY);
     _terminal_receipts.reserve(RUNTIME_ECONOMY_RECEIPT_CAPACITY);
@@ -506,7 +507,7 @@ bool RuntimeEconomyPodAuthority::queue_command(
         error = "economy_pod_command_identity_invalid";
         return false;
     }
-    if (const auto *receipt = resolve_find_receipt(_terminal_receipts, command.request_id)) {
+    if (const auto *receipt = terminal_receipt(command.request_id)) {
         const auto copy = *receipt; _receipts.push_back(copy); return true;
     }
     if (const auto *receipt = resolve_find_receipt(_receipts, command.request_id)) {
@@ -522,6 +523,7 @@ bool RuntimeEconomyPodAuthority::queue_command(
         rejected.code = RuntimeEconomyCommandReceiptCode::RejectedAtAdmission;
         copy_reason(rejected.reason, sizeof(rejected.reason), reason);
         _receipts.push_back(rejected);
+        _terminal_receipt_index[rejected.request_id] = _terminal_receipts.size();
         _terminal_receipts.push_back(rejected);
         return true;
     };
@@ -580,14 +582,7 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
     committed_now.reserve(_commands.size());
     uint32_t mutated = 0;
     for (const RuntimeEconomyPodCommand &command : _commands) {
-        RuntimeEconomyPodReceipt *existing = nullptr;
-        for (RuntimeEconomyPodReceipt &terminal : _terminal_receipts) {
-            if (terminal.request_id == command.request_id) {
-                existing = &terminal;
-                break;
-            }
-        }
-        if (existing != nullptr) {
+        if (const auto *existing = terminal_receipt(command.request_id)) {
             committed_now.push_back(*existing);
             continue;
         }
@@ -627,6 +622,7 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
             receipt.code = RuntimeEconomyCommandReceiptCode::Committed;
             copy_reason(receipt.reason, sizeof(receipt.reason), "committed");
         }
+        _terminal_receipt_index[receipt.request_id] = _terminal_receipts.size();
         _terminal_receipts.push_back(receipt);
         committed_now.push_back(receipt);
     }
@@ -637,9 +633,10 @@ uint32_t RuntimeEconomyPodAuthority::commit_pending_commands() noexcept {
 }
 
 const RuntimeEconomyPodReceipt *RuntimeEconomyPodAuthority::terminal_receipt(uint64_t request) const {
-    const auto result = std::find_if(_terminal_receipts.rbegin(), _terminal_receipts.rend(),
-        [request](const auto &row) { return row.request_id == request; });
-    return result != _terminal_receipts.rend() ? &*result : nullptr;
+    const auto it = _terminal_receipt_index.find(request);
+    if (it == _terminal_receipt_index.end() || it->second >= _terminal_receipts.size())
+        return nullptr;
+    return &_terminal_receipts[it->second];
 }
 
 bool RuntimeEconomyPodAuthority::poll_receipt(

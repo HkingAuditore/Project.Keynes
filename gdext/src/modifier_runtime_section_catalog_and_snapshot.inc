@@ -282,6 +282,7 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
         error = "modifier_pod_snapshot_generation_regression";
         return false;
     }
+    std::array<uint64_t, DOMAIN_COUNT> incoming_active_by_domain{};
     for (const RuntimeModifierPodEntry &entry : snapshot.entries) {
         if (entry.domain >= DOMAIN_COUNT) {
             error = "modifier_pod_snapshot_domain_invalid";
@@ -296,6 +297,7 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
             error = "modifier_pod_snapshot_definition_invalid";
             return false;
         }
+        if (entry.modifier_handle != 0) ++incoming_active_by_domain[entry.domain];
     }
     for (const RuntimeModifierPodBucket &bucket : snapshot.buckets) {
         if (bucket.domain >= DOMAIN_COUNT || bucket.scope > ENTITY) {
@@ -304,13 +306,47 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
         }
     }
 
-    // Build into temporaries so a mid-apply failure cannot leave a half state.
-    std::array<Store, DOMAIN_COUNT> next_stores{};
+    std::array<bool, DOMAIN_COUNT> domain_unchanged{};
+    bool all_domains_unchanged =
+        _pod_snapshot_generation != 0 &&
+        snapshot.catalog_hash == _pod_snapshot_catalog_hash;
     for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
+        const bool unchanged =
+            _pod_snapshot_generation != 0 &&
+            snapshot.catalog_hash == _pod_snapshot_catalog_hash &&
+            domain < static_cast<int32_t>(snapshot.domain_versions.size()) &&
+            snapshot.domain_versions[domain] == _pod_domain_versions[domain] &&
+            _stores[domain].snapshot_version == _pod_applied_store_versions[domain] &&
+            _stores[domain].active_instances == incoming_active_by_domain[domain];
+        domain_unchanged[domain] = unchanged;
+        if (!unchanged) all_domains_unchanged = false;
+    }
+    if (all_domains_unchanged) {
+        _pending_commands.clear();
+        if (snapshot.committed_day >= 0)
+            _current_day = snapshot.committed_day;
+        _pod_snapshot_generation = snapshot.generation;
+        return true;
+    }
+
+    // Build into temporaries so a mid-apply failure cannot leave a half state.
+    // Domains whose snapshot version and active count are unchanged keep their
+    // existing Store in place so unrelated domain churn does not bump their
+    // structure_epoch and invalidate downstream caches (e.g. building factors).
+    std::array<Store, DOMAIN_COUNT> next_stores{};
+    std::array<bool, DOMAIN_COUNT> domain_can_diff_stats{};
+    for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
+        if (domain_unchanged[domain]) continue;
         next_stores[domain].snapshot_version =
             _stores[domain].snapshot_version + 1;
-        next_stores[domain].structure_epoch =
-            _stores[domain].structure_epoch + 1;
+        const bool can_diff =
+            _pod_snapshot_generation != 0 &&
+            snapshot.catalog_hash == _pod_snapshot_catalog_hash &&
+            _stores[domain].snapshot_version == _pod_applied_store_versions[domain];
+        domain_can_diff_stats[domain] = can_diff;
+        next_stores[domain].structure_epoch = can_diff
+            ? _stores[domain].structure_epoch
+            : (_stores[domain].structure_epoch + 1);
         if (domain < static_cast<int32_t>(snapshot.domain_versions.size()) &&
             snapshot.domain_versions[domain] != 0) {
             next_stores[domain].snapshot_version = std::max(
@@ -320,7 +356,7 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
     }
 
     for (const RuntimeModifierPodEntry &entry : snapshot.entries) {
-        if (entry.modifier_handle == 0) continue;
+        if (entry.modifier_handle == 0 || domain_unchanged[entry.domain]) continue;
         Store &store = next_stores[entry.domain];
         const uint32_t index =
             static_cast<uint32_t>(entry.modifier_handle & 0xffffffffULL);
@@ -384,7 +420,11 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
 
     // Install aggregated buckets from the snapshot so evaluate_* matches the
     // worker commit even when contribution rebuild would diverge on ordering.
+    auto mix_u64 = [](uint64_t h, uint64_t v) -> uint64_t {
+        return (h ^ v) * 1099511628211ULL;
+    };
     for (const RuntimeModifierPodBucket &pod_bucket : snapshot.buckets) {
+        if (domain_unchanged[pod_bucket.domain]) continue;
         Store &store = next_stores[pod_bucket.domain];
         BucketKey key{static_cast<int32_t>(pod_bucket.stat_id),
                       static_cast<int32_t>(pod_bucket.scope),
@@ -399,15 +439,60 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
             bucket.product_nonzero = pod_bucket.product_factor;
         }
         store.buckets[key] = bucket;
-        bump_stat_version(store, key.stat_id);
+        const size_t sid = static_cast<size_t>(key.stat_id);
+        if (sid >= store.stat_digests.size())
+            store.stat_digests.resize(sid + 1, 0);
+        uint64_t h = store.stat_digests[sid];
+        if (h == 0) h = 1469598103934665603ULL;
+        uint64_t add_bits = 0;
+        uint64_t prod_bits = 0;
+        std::memcpy(&add_bits, &pod_bucket.sum_add, sizeof(add_bits));
+        std::memcpy(&prod_bits, &pod_bucket.product_factor, sizeof(prod_bits));
+        h = mix_u64(h, static_cast<uint64_t>(pod_bucket.scope));
+        h = mix_u64(h, pod_bucket.scope_id);
+        h = mix_u64(h, add_bits);
+        h = mix_u64(h, prod_bits);
+        store.stat_digests[sid] = h == 0 ? 1ULL : h;
+    }
+
+    for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
+        if (domain_unchanged[domain]) continue;
+        Store &next = next_stores[domain];
+        const Store &prev = _stores[domain];
+        const size_t n = std::max(
+            std::max(prev.stat_versions.size(), prev.stat_digests.size()),
+            next.stat_digests.size());
+        next.stat_versions.assign(n, 0);
+        if (domain_can_diff_stats[domain]) {
+            for (size_t sid = 0; sid < n; ++sid) {
+                const uint64_t pv = sid < prev.stat_versions.size() ? prev.stat_versions[sid] : 0;
+                const uint64_t pd = sid < prev.stat_digests.size() ? prev.stat_digests[sid] : 0;
+                const uint64_t nd = sid < next.stat_digests.size() ? next.stat_digests[sid] : 0;
+                next.stat_versions[sid] = (pd == nd) ? pv : (pv + 1);
+            }
+        } else {
+            for (size_t sid = 0; sid < n; ++sid) {
+                const uint64_t pv = sid < prev.stat_versions.size() ? prev.stat_versions[sid] : 0;
+                const uint64_t nd = sid < next.stat_digests.size() ? next.stat_digests[sid] : 0;
+                next.stat_versions[sid] = (nd != 0) ? (pv + 1) : pv;
+            }
+        }
     }
 
     // Swap in only after the full rebuild succeeded.
-    _stores = std::move(next_stores);
+    for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
+        if (!domain_unchanged[domain]) {
+            _stores[domain] = std::move(next_stores[domain]);
+        }
+    }
     _pending_commands.clear();
     if (snapshot.committed_day >= 0)
         _current_day = snapshot.committed_day;
     _pod_snapshot_generation = snapshot.generation;
+    _pod_snapshot_catalog_hash = snapshot.catalog_hash;
     _pod_domain_versions = snapshot.domain_versions;
+    for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
+        _pod_applied_store_versions[domain] = _stores[domain].snapshot_version;
+    }
     return true;
 }

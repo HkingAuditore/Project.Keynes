@@ -66,6 +66,7 @@
         "_command_executor",
         "_commands",
         "_receipts",
+        "_terminal_receipt_index",
         "_terminal_receipts"
       ],
       "forbidden_peer_mutations": [

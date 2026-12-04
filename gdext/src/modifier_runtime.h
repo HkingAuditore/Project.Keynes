@@ -145,6 +145,8 @@ public:
     float climate_radiative_target(int32_t cell, float base_value) const;
     void climate_radiative_terms(int32_t cell, double &add,
                                  double &factor) const;
+    void climate_radiative_terms_fill(uint32_t cell_count, float *out_add,
+                                      float *out_factor) const;
     double country_economy_output_factor(uint64_t country_handle) const;
     double country_sector_output_factor(uint64_t country_handle,
                                         int32_t economic_sector) const;
@@ -242,7 +244,11 @@ public:
         return _pod_snapshot_generation;
     }
     // A copy that follows a new worker lifetime restarts its generation count.
-    void reset_pod_snapshot_generation() { _pod_snapshot_generation = 0; }
+    void reset_pod_snapshot_generation() {
+        _pod_snapshot_generation = 0;
+        _pod_snapshot_catalog_hash = 0;
+        _pod_applied_store_versions.fill(0);
+    }
     // Bumps on every apply/remove/expire/set-stacks mutation of the domain
     // store. Callers may use it as an exact invalidation token for caches keyed
     // on that domain's effective values.
@@ -360,6 +366,7 @@ private:
         // cannot express, so a stat with no buckets before and after still
         // invalidates caches.
         std::vector<uint64_t> stat_versions;
+        std::vector<uint64_t> stat_digests;
         uint64_t structure_epoch = 0;
         uint64_t snapshot_version = 0;
         uint64_t peak_instances = 0;
@@ -477,7 +484,9 @@ private:
     // E8 ACTIVE write-back：最近一次 apply_pod_snapshot 的代次。apply 侧用它做
     // 单调性检查，host 侧用 pod_snapshot_generation() 做失效令牌。
     uint64_t _pod_snapshot_generation = 0;
+    uint64_t _pod_snapshot_catalog_hash = 0;
     std::array<uint64_t, DOMAIN_COUNT> _pod_domain_versions{};
+    std::array<uint64_t, DOMAIN_COUNT> _pod_applied_store_versions{};
     uint64_t _submit_order = 0;
     uint64_t _journal_overflow = 0;
     uint64_t _commands_applied = 0;
@@ -506,6 +515,9 @@ private:
     // Read-only after install: readers take a reference for the duration of one
     // frozen compute segment (plan §8.4) and never see a half-built front.
     DerivedCellFront _derived_cell_front;
+    std::vector<uint64_t> _derived_stat_monotonic_versions;
+    void bump_derived_stat_monotonic_versions(const DerivedCellFront &prev,
+                                              const DerivedCellFront &next);
     // Counters for plan §12.4. Task-local accumulation happens in the caller;
     // these are the published totals.
     uint64_t _derived_layer_installs = 0;

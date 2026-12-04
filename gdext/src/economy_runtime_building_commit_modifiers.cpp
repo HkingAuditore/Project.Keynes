@@ -15,6 +15,8 @@ double elapsed_ms(const Clock::time_point &start) {
 } // namespace
 
 namespace {
+constexpr int32_t kEconomyDomain = ModifierApi::ECONOMY;
+constexpr int32_t kCountryDomain = ModifierApi::COUNTRY;
 int32_t modifier_factor_q16(double factor) {
     if (!std::isfinite(factor) || factor <= 0.0) return 0;
     const double scaled = std::round(factor *
@@ -58,7 +60,7 @@ bool NativeEconomyRuntime::refresh_city_modifier_factors() {
         _city_good_consumption_stat_ids.begin(),
         _city_good_consumption_stat_ids.end());
     const uint64_t version = modifier_api::stat_bucket_version(*_modifier_runtime,
-        ModifierApi::ECONOMY, _city_factor_stat_ids_scratch.data(),
+        kEconomyDomain, _city_factor_stat_ids_scratch.data(),
         _city_factor_stat_ids_scratch.size());
     // A shard in flight must keep resuming even when the version has not moved:
     // otherwise the second entry short-circuits on `_epoch_city_factor_valid`,
@@ -249,7 +251,7 @@ bool NativeEconomyRuntime::refresh_city_output_modifier_factors() {
     }
 
     const uint64_t version = modifier_api::stat_bucket_version(*_modifier_runtime,
-        ModifierApi::ECONOMY, _city_good_output_stat_ids.data(),
+        kEconomyDomain, _city_good_output_stat_ids.data(),
         _city_good_output_stat_ids.size());
     // Same rule as the city reader: a shard in flight must keep resuming, so the
     // version gate only short-circuits when no shard is pending.
@@ -382,6 +384,30 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
     const uint64_t mod_version = _modifier_runtime != nullptr
         ? modifier_api::building_output_stat_version(*_modifier_runtime)
         : 0;
+    const uint64_t country_mod_version = _modifier_runtime != nullptr
+        ? modifier_api::domain_snapshot_version(*_modifier_runtime, kCountryDomain)
+        : 0;
+    const uint64_t economy_mod_version = _modifier_runtime != nullptr
+        ? modifier_api::domain_snapshot_version(*_modifier_runtime, kEconomyDomain)
+        : 0;
+    if (_modifier_runtime == nullptr) {
+        _epoch_family_scoped_output_factor_q16.clear();
+        _epoch_family_scoped_output_mod_version = 0;
+    } else {
+        const size_t family_count = families_store().active.size();
+        if (_epoch_family_scoped_output_mod_version != economy_mod_version ||
+            _epoch_family_scoped_output_factor_q16.size() != family_count) {
+            _epoch_family_scoped_output_factor_q16.resize(family_count, Q16_ONE);
+            for (size_t fi = 0; fi < family_count; ++fi) {
+                _epoch_family_scoped_output_factor_q16[fi] =
+                    family_scoped_output_factor_q16(
+                        families_store().handle_for_index(static_cast<int32_t>(fi)));
+            }
+            _epoch_family_scoped_output_mod_version = economy_mod_version;
+        }
+    }
+    const bool has_family_csr =
+        _family_building_offsets.size() == building_count() + 1;
     // exact_building_mod_version 只由 type_id 决定，原来每个 group 各查一次 bucket
     // 版本。组数随存档单调增长，类型数不变，故按类型算一遍复用。-1 表示尚未解析。
     thread_local std::vector<uint64_t> exact_building_mod_version_by_type;
@@ -404,7 +430,7 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
                 static_cast<size_t>(group.type_id)];
             if (memo == std::numeric_limits<uint64_t>::max())
                 memo = modifier_api::stat_bucket_version(*_modifier_runtime,
-                    ModifierApi::ECONOMY, &exact_building_stat_id, 1);
+                    kEconomyDomain, &exact_building_stat_id, 1);
             exact_building_mod_version = memo;
         }
         // 空组无产出，其唯一非平凡输入（family-owned 混合）也已早退成 Q16_ONE。
@@ -427,6 +453,36 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
         const uint64_t country_handle = country_slot >= 0 &&
                 country_slot < static_cast<int32_t>(_epoch_country_handles.size())
             ? _epoch_country_handles[static_cast<size_t>(country_slot)] : 0;
+        const uint8_t has_family_edges = (count_positive != 0 && has_family_csr &&
+                _family_building_offsets[group_index] <
+                    _family_building_offsets[group_index + 1])
+            ? uint8_t{1} : uint8_t{0};
+        // 非空且无家族持股边的组：当国家归属与 COUNTRY/ECONOMY modifier 版本
+        // 均未变化时，所有 10 个 epoch 因子必与缓存逐位一致，直接命中跳过。
+        if (cache.country_mod_version == country_mod_version &&
+            cache.economy_mod_version == economy_mod_version &&
+            cache.country_handle == country_handle &&
+            cache.cell == group.cell && cache.type_id == group.type_id &&
+            cache.owner_signature_id == group.owner_signature_id &&
+            cache.count_positive == count_positive &&
+            cache.mod_version == mod_version &&
+            cache.exact_building_mod_version == exact_building_mod_version) {
+            if (has_family_edges == 0 && cache.has_family_edges == 0) {
+                ++_building_factor_cache_hits;
+                ++_building_factor_cache_hits_epoch;
+                continue;
+            }
+            if (has_family_edges != 0) {
+                const int32_t fam_q16 =
+                    family_group_owned_output_factor_q16(static_cast<int32_t>(group_index));
+                if (cache.family_owned_factor_q16 == fam_q16) {
+                    cache.has_family_edges = 1;
+                    ++_building_factor_cache_hits;
+                    ++_building_factor_cache_hits_epoch;
+                    continue;
+                }
+            }
+        }
         const int64_t country_factor_q16 = country_slot >= 0 &&
                 country_slot < static_cast<int32_t>(
                     _epoch_country_output_factor_q16.size())
@@ -597,12 +653,15 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
         cache.country_handle = country_handle;
         cache.mod_version = mod_version;
         cache.exact_building_mod_version = exact_building_mod_version;
+        cache.country_mod_version = country_mod_version;
+        cache.economy_mod_version = economy_mod_version;
         cache.output_key = BuildingOutputFactorKey{
             country_slot, group.type_id, terrain, landform, sector};
         cache.cell = group.cell;
         cache.type_id = group.type_id;
         cache.owner_signature_id = group.owner_signature_id;
         cache.count_positive = count_positive;
+        cache.has_family_edges = has_family_edges;
         _building_handle_index_clean = false;
     }
 }

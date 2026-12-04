@@ -343,14 +343,47 @@ bool RuntimeEffectPodAuthority::restore(const uint8_t *data, size_t size,
             latest_acked[transaction.source_instance_id] = &transaction;
         }
     }
-    for (const auto &transaction : restored.transactions) {
-        const int32_t index = [&]() {
+    bool rehash_after_legacy_rebind = false;
+    for (auto &transaction : restored.transactions) {
+        int32_t index = [&]() {
             for (size_t i = 0; i < restored.instances.size(); ++i)
                 if (restored.instances[i].instance_id == transaction.source_instance_id &&
                     restored.instances[i].generation == transaction.source_generation)
                     return static_cast<int32_t>(i);
             return -1;
         }();
+        if (index < 0) {
+            // Legacy saves created before managed_replacement rewrote in-flight
+            // transaction generations can leave a managed instance's carried
+            // transaction pointing at its pre-replacement generation.
+            for (size_t i = 0; i < restored.instances.size(); ++i) {
+                const auto &candidate = restored.instances[i];
+                if (candidate.instance_id != transaction.source_instance_id) continue;
+                const auto &def = _catalog.definitions[static_cast<size_t>(candidate.program_id)];
+                if (def.managed != 0 &&
+                    candidate.generation > transaction.source_generation &&
+                    (candidate.pending_transaction_id == transaction.transaction_id ||
+                     transaction.status == RuntimeEffectPodTransactionStatus::ACKED)) {
+                    index = static_cast<int32_t>(i);
+                    transaction.source_generation = candidate.generation;
+                    const size_t begin = transaction.command_begin;
+                    const size_t end = std::min(
+                        restored.command_arena.size(),
+                        begin + static_cast<size_t>(transaction.command_count));
+                    for (size_t cmd_i = begin; cmd_i < end; ++cmd_i) {
+                        restored.command_arena[cmd_i].source_generation = candidate.generation;
+                    }
+                    const std::vector<RuntimeEffectPodCommand> cmds(
+                        restored.command_arena.begin() + static_cast<ptrdiff_t>(begin),
+                        restored.command_arena.begin() + static_cast<ptrdiff_t>(end));
+                    transaction.plan_hash = calculate_plan_hash(
+                        transaction.source_instance_id, transaction.source_generation,
+                        transaction.effective_day, transaction.fire_sequence, cmds);
+                    rehash_after_legacy_rebind = true;
+                    break;
+                }
+            }
+        }
         if (index < 0) { error = "effect_pod_transaction_instance_missing"; return false; }
         const auto &instance = restored.instances[static_cast<size_t>(index)];
         const auto latest = latest_acked.find(instance.instance_id);
@@ -371,11 +404,25 @@ bool RuntimeEffectPodAuthority::restore(const uint8_t *data, size_t size,
             return false;
         }
     }
+    if (rehash_after_legacy_rebind) {
+        restored.deterministic_state_hash = state_hash(restored);
+    }
     // Install only after the complete candidate has passed every check.
     _catalog_revision = catalog_revision;
     _next_transaction_id = next_transaction_id;
     _current = std::move(restored);
-    _next = _current;
+    ++_metrics_version;
+    ++_content_version;
+    _nonzero_metrics_cache_version = 0;
+    _plan_content_changed = false;
+    rebuild_instance_id_index();
+    _next = State{};
+    _next.generation = _current.generation;
+    _next.committed_day = _current.committed_day;
+    _next.deterministic_state_hash = _current.deterministic_state_hash;
+    _next.instances = _current.instances;
+    _next.command_arena = _current.command_arena;
+    _next.transactions = _current.transactions;
     build_snapshot(_current, _snapshot);
     _plan_ready = false; _view_cursor = {};
     _active_plan = nullptr;

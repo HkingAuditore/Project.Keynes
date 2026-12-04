@@ -150,8 +150,20 @@
             error = "market_v2_need_entry_invalid";
             return false;
         }
+        // 世界难度：按需求档位把强度折进"每人基础数量"。所有消费点
+        // （下单、生存线、满意度分母、生活成本、承载力、殖民/军队口粮）
+        // 都读 `_needs[]`，所以只在装表时乘一次，热路径不增加乘法。
+        const int32_t need_tier = need_satisfaction_tiers[need_stable[n]];
+        const size_t scale_index = static_cast<size_t>(std::clamp(
+            need_tier - SAT_DIM_BASIC, 0,
+            static_cast<int32_t>(_need_scale_by_tier_q16.size()) - 1));
+        const int32_t tier_scale_q16 = _need_scale_by_tier_q16[scale_index];
+        const int64_t scaled_base_qty = tier_scale_q16 == Q16_ONE
+            ? need_base[n]
+            : std::max<int64_t>(1, mul_div_sat(need_base[n], tier_scale_q16,
+                                               Q16_ONE, _saturation_count));
         _needs[n] = {need_stable[n], need_priority[n], variants_begin, variants_count,
-                     need_base[n], need_wealth_elasticity[n], need_wealth_min[n],
+                     scaled_base_qty, need_wealth_elasticity[n], need_wealth_min[n],
                      need_wealth_max[n], need_price_quantity_elasticity[n],
                      need_price_quantity_floor[n], need_env[n],
                      need_living_weights[need_stable[n]],

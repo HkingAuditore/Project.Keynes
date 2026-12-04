@@ -150,7 +150,17 @@
                 }
                 continue;
             }
-            if (item.mode != 0 || _resource_safe_harvest_q16.get() <= 0) continue;
+            if (item.mode != 0) continue;
+            if (_resource_safe_harvest_q16.get() <= 0) {
+                const int64_t available =
+                    available_resource_amount(item, cell);
+                if (available <= 0 || committed > available ||
+                    effective_quantity > available - committed) {
+                    resource_budget_ready = false;
+                    break;
+                }
+                continue;
+            }
             int64_t daily_budget = 0;
             if (resource_is_renewable(item.resource_id)) {
                 daily_budget = renewable_safe_harvest(
@@ -271,10 +281,10 @@
                     ? _market_signals.offered_supply_ema[input_signal] : 0;
                 const int64_t effective_period_supply = saturating_add(
                     free_stock, saturating_mul(offered,
-                        std::max(1, _epoch_days.get()), _saturation_count),
+                        cell_elapsed_days(cell), _saturation_count),
                     _saturation_count);
                 const int64_t required_period = saturating_mul(
-                    physical_daily, std::max(1, _epoch_days.get()), _saturation_count);
+                    physical_daily, cell_elapsed_days(cell), _saturation_count);
                 const int64_t coverage_q16 = required_period > 0
                     ? std::min<int64_t>(Q16_ONE, mul_div_sat(
                         effective_period_supply, Q16_ONE, required_period,

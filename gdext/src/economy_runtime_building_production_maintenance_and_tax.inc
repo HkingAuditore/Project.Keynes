@@ -28,11 +28,11 @@
             group.last_maintenance_due = saturating_mul(
                 saturating_mul(std::max<int64_t>(0, maintenance_daily),
                     group.count, _saturation_count),
-                std::max(1, _epoch_days.get()), _saturation_count);
+                cell_days, _saturation_count);
         const int32_t owner_slot = find_cohort_slot(cell, group.owner_signature_id);
         if (owner_slot < 0) continue;
         const int64_t building_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
+            group.count, cell_days, _saturation_count);
         int64_t paid = 0;
         GoodsBill maintenance_bill;
         const bool merchants_present = local_merchants_can_receive(cell);
@@ -160,7 +160,7 @@
                         living_cost_for_signature(
                             cell, group.owner_signature_id, -1, _saturation_count),
                         group.filled_owner, _saturation_count),
-                    std::max<int64_t>(1, _epoch_days.get()), _saturation_count);
+                    static_cast<int64_t>(cell_days), _saturation_count);
                 eligible_cost = std::max(eligible_cost, owner_livelihood_floor);
             }
             const int64_t transfer = apply_fiscal_tax(
@@ -231,11 +231,28 @@
                     _income_taxable_base_by_slot[owner_slot],
                     net_operating_income, _saturation_count);
             }
-        } else {
-            income_tax = apply_fiscal_tax(
-                cell, CountryApi::TAX_INCOME, net_operating_income,
-                income_rate, income_mode, _saturation_count);
-            record_cohort_fiscal(owner_slot, income_tax);
+        } else if (net_operating_income > 0 && income_rate > 0) {
+            const int64_t assessed = mul_div_sat(
+                net_operating_income, static_cast<int64_t>(income_rate),
+                10000, _saturation_count);
+            const int64_t available =
+                std::max<int64_t>(0, population_store().funds[owner_slot]);
+            const int64_t collected = std::min(assessed, available);
+            const size_t lane = static_cast<size_t>(cell) *
+                ACTIVE_TAX_KIND_COUNT + CountryApi::TAX_INCOME;
+            if (lane < _fiscal_epoch_assessed.size()) {
+                _fiscal_epoch_bases[lane] = saturating_add(
+                    _fiscal_epoch_bases[lane], net_operating_income,
+                    _saturation_count);
+                _fiscal_epoch_assessed[lane] = saturating_add(
+                    _fiscal_epoch_assessed[lane], assessed,
+                    _saturation_count);
+                _fiscal_epoch_collected[lane] = saturating_add(
+                    _fiscal_epoch_collected[lane], collected,
+                    _saturation_count);
+            }
+            income_tax = collected;
+            if (income_tax > 0) record_cohort_fiscal(owner_slot, income_tax);
         }
         if (income_tax == 0) continue;
         touch_accounting_slot(owner_slot);
@@ -248,8 +265,9 @@
             trace_record_cashflow(cell, population_store().handle_for_slot(owner_slot),
                                   CASHFLOW_INCOME_SUBSIDY, -income_tax, 0);
     }
-    {
-    // Prices are not written until the signal pass below.
+    // Prices are not written until the signal pass below; keep margin_memo
+    // alive through market_signals.inc so its living_cost_for_signature calls
+    // reuse the exact cache warmed here.
     LivingCostMemoScope margin_memo(*this);
     for (int32_t g = begin; g < end; ++g) {
         const auto group = building_view(static_cast<size_t>(g));
@@ -257,7 +275,7 @@
             living_cost_for_signature(cell, group.owner_signature_id, -1,
                                       _saturation_count),
             std::max<int64_t>(0, group.filled_owner), _saturation_count),
-            std::max(1, _epoch_days.get()), _saturation_count);
+            cell_days, _saturation_count);
         const int64_t realized_cost = saturating_add(saturating_add(
             saturating_add(group.last_input_cost, group.last_base_wages_due,
                 _saturation_count),
@@ -279,5 +297,4 @@
         buildings_store().realized_profit_margin_q16.write_scalar(g,
             static_cast<int32_t>(std::clamp<int64_t>(margin, -Q16_ONE, Q16_ONE)),
             market_mutation_sink());
-    }
     }

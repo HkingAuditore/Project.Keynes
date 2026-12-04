@@ -218,7 +218,7 @@
             // cannot contradict already-settled same-type camps.
             if (existing != nullptr && existing->active_count > 0 &&
                 existing->sum_last_output > 0 && revealed_util_q16 > 0) {
-                const int64_t days = std::max<int64_t>(1, _epoch_days.get());
+                const int64_t days = static_cast<int64_t>(cell_elapsed_days(cell));
                 const int64_t buildings = existing->active_count;
                 const int64_t unit_cash = existing->sum_last_revenue /
                     buildings / days;
@@ -249,13 +249,25 @@
                 // on the unabsorbed share.
                 const int64_t incumbent_merchant_cash = mul_div_sat(
                     unit_cash, absorption_q16, Q16_ONE, _saturation_count);
-                daily_after_tax_cash_revenue = saturating_add(
+                daily_cash_revenue = saturating_add(
                     incumbent_merchant_cash, daily_producer_support_revenue,
                     _saturation_count);
-                daily_cash_revenue = daily_after_tax_cash_revenue;
+                daily_variable_cost = unit_var;
+                if ((_epoch_active_tax_mask & investment_tax_mask) != 0) {
+                    const BuildingTaxQuote incumbent_tax_quote =
+                        expected_building_tax_quote(
+                            cell, type_id, type.owner_profession_id,
+                            incumbent_merchant_cash,
+                            daily_producer_support_revenue,
+                            unit_var, daily_variable_cost,
+                            owner_livelihood, 1, 1, _saturation_count);
+                    daily_after_tax_cash_revenue =
+                        incumbent_tax_quote.after_tax_cash;
+                } else {
+                    daily_after_tax_cash_revenue = daily_cash_revenue;
+                }
                 daily_in_kind_livelihood = std::min(unit_inkind,
                     owner_livelihood);
-                daily_variable_cost = unit_var;
                 monetary_expected_revenue_per_day =
                     daily_after_tax_cash_revenue;
             }
@@ -327,9 +339,9 @@
                 zero_build_self_employed_unemployed_fallback ? 0 : owner_startup_days;
             const int64_t required_capital = saturating_add(construction_cost,
                 saturating_add(saturating_mul(daily_input_cost,
-                    _investment_operating_cycles.get() * std::max(1, _epoch_days.get()),
+                    _investment_operating_cycles.get() * cell_elapsed_days(cell),
                     _saturation_count), saturating_add(saturating_mul(
-                        daily_wages, std::max(1, _epoch_days.get()), _saturation_count),
+                        daily_wages, cell_elapsed_days(cell), _saturation_count),
                         saturating_add(saturating_mul(owner_livelihood,
                             effective_owner_startup_days, _saturation_count),
                             saturating_mul(daily_maintenance, owner_startup_days,

@@ -487,6 +487,60 @@ bool RuntimeEffectPodAuthority::self_test(std::string &error) {
                 !pending_remove_authority.snapshot().command_arena.empty()) {
             return fail("effect_managed_pending_remove_compaction_failed");
         }
+        // Replacing a managed instance's generation while its APPLY transaction
+        // is still in-flight must rebind the transaction's source_generation so
+        // serialize->restore succeeds and the arriving ACK clears pending_tx.
+        RuntimeEffectPodAuthority replace_authority;
+        if (!replace_authority.configure(managed_catalog, error))
+            return fail("effect_managed_replace_configure_failed");
+        RuntimeEffectPodInstanceInput replace_input;
+        replace_input.instance_id = 302;
+        replace_input.generation = 1;
+        replace_input.program_id = 0;
+        replace_input.source_handle = 12;
+        replace_input.target_handle = 42;
+        replace_input.target_generation = 1;
+        replace_input.level = 1;
+        replace_input.next_due_day = 0;
+        if (!replace_authority.upsert_instance(replace_input, error) ||
+            !replace_authority.set_metric(302, 1, 0, 1, 2 * Q16_ONE, error)) {
+            return fail("effect_managed_replace_setup_failed");
+        }
+        RuntimeEffectPodPlan replace_plan;
+        if (!replace_authority.plan_day(0, 1, replace_plan, error) ||
+            replace_plan.intents.size() != 1 ||
+            !replace_authority.commit_day(replace_plan, error)) {
+            return fail("effect_managed_replace_apply_failed");
+        }
+        replace_input.generation = 2;
+        replace_input.level = 2;
+        if (!replace_authority.upsert_instance(replace_input, error)) {
+            return fail("effect_managed_replace_upsert_failed");
+        }
+        std::vector<uint8_t> replace_bytes;
+        replace_authority.serialize(replace_bytes);
+        RuntimeEffectPodAuthority replace_restored;
+        if (!replace_restored.configure(managed_catalog, error) ||
+            !replace_restored.restore(replace_bytes.data(), replace_bytes.size(), error)) {
+            return fail("effect_managed_replace_restore_failed");
+        }
+        RuntimeDomainAck replace_ack;
+        replace_ack.domain = static_cast<uint16_t>(RuntimeDomainId::MODIFIER);
+        replace_ack.code = RuntimeDomainAckCode::OK;
+        replace_ack.transaction_id = static_cast<uint64_t>(
+            replace_restored.snapshot().instances[0].pending_transaction_id);
+        replace_ack.target_handle = 42;
+        replace_ack.target_generation = 1;
+        replace_ack.effective_day = 0;
+        if (!replace_restored.apply_ack(replace_ack, error)) {
+            return fail("effect_managed_replace_ack_failed");
+        }
+        if (replace_restored.snapshot().instances.size() != 1 ||
+            replace_restored.snapshot().instances[0].generation != 2 ||
+            replace_restored.snapshot().instances[0].pending_transaction_id != 0 ||
+            replace_restored.snapshot().instances[0].effect_applied != 1) {
+            return fail("effect_managed_replace_ack_state_invalid");
+        }
     }
     error.clear(); if (!committed_view_self_test(error)) return false;
     RuntimeEffectPodCatalog catalog;

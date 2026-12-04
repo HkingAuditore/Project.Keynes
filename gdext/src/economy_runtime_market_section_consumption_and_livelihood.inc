@@ -143,13 +143,13 @@
                         ? _person_opening_cash_claim[person]
                         : persons_store().cash_claim[person];
                     int64_t desired = desired_need_units_for_actor(
-                        slot, state.need_index, _epoch_days.get(),
+                        slot, state.need_index, market_days,
                         need_environment_cache[state.need_index],
                         need_composite_cache[state.need_index], 1, funds, sat);
                     const int64_t cohort_population = std::max<int64_t>(
                         1, population_store().population[slot]);
                     const int64_t survival_share = std::max<int64_t>(0,
-                        survival_required_units(slot, stable_need, _epoch_days.get(),
+                        survival_required_units(slot, stable_need, market_days,
                             market_environment, sat) / cohort_population);
                     desired = std::max(desired, survival_share);
                     person_weights[pi] = desired;
@@ -237,15 +237,15 @@
         population_store().worst_need_id.write_scalar(slot, cohort_worst_need[local], market_mutation_sink());
         const int64_t net_income = saturating_sub(population_store().epoch_income[slot],
                                                   population_store().epoch_expense[slot], sat);
-        const int64_t daily_net_income = net_income / std::max(1, _epoch_days.get());
+        const int64_t daily_net_income = net_income / market_days;
         const int64_t income_alpha_q16 = std::min<int64_t>(
-            Q16_ONE, static_cast<int64_t>(_epoch_days.get()) * (Q16_ONE / 8));
+            Q16_ONE, static_cast<int64_t>(market_days) * (Q16_ONE / 8));
         population_store().income_ema.write_scalar(slot, saturating_add(
             mul_div_sat(population_store().income_ema[slot], Q16_ONE - income_alpha_q16,
                         Q16_ONE, sat),
             mul_div_sat(daily_net_income, income_alpha_q16, Q16_ONE, sat), sat), market_mutation_sink());
         const int64_t baseline_alpha_q16 = std::min<int64_t>(
-            Q16_ONE, static_cast<int64_t>(_epoch_days.get()) *
+            Q16_ONE, static_cast<int64_t>(market_days) *
                 _satisfaction_income_baseline_alpha_q16);
         population_store().income_baseline_ema.write_scalar(slot, saturating_add(
             mul_div_sat(population_store().income_baseline_ema[slot],
@@ -437,7 +437,7 @@
             const int64_t expected_births_q32 = saturating_mul(
                 saturating_mul(std::max<int64_t>(0, population_store().population[slot]),
                                effective_birth_rate_q32, sat),
-                std::max(1, _epoch_days.get()), sat);
+                market_days, sat);
             expected_births_q32_by_ethnicity[signature.ethnicity_id] = saturating_add(
                 expected_births_q32_by_ethnicity[signature.ethnicity_id],
                 expected_births_q32, sat);
@@ -456,7 +456,7 @@
             population_store().demography_residual[slot], saturating_mul(
                 saturating_mul(std::max<int64_t>(0, population_store().population[slot]),
                                effective_death_rate_q32, sat),
-                std::max(1, _epoch_days.get()), sat), sat);
+                market_days, sat), sat);
         int64_t deaths = death_numerator_q32 / Q32_ONE;
         const int64_t population_before = std::max<int64_t>(0, population_store().population[slot]);
         const int64_t market_survivor_floor = remaining_market_population <= population_before ? 1 : 0;

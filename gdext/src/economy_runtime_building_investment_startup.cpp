@@ -92,10 +92,10 @@ int64_t NativeEconomyRuntime::startup_producer_hard_input_cover_q16(
         const int64_t supply = signal >= 0
             ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
         const int64_t required_period = saturating_mul(
-            physical, std::max(1, _epoch_days.get()), sat);
+            physical, cell_elapsed_days(cell), sat);
         const int64_t edge_cover = required_period > 0
             ? std::min<int64_t>(Q16_ONE, mul_div_sat(saturating_add(
-                stock, saturating_mul(supply, std::max(1, _epoch_days.get()), sat),
+                stock, saturating_mul(supply, cell_elapsed_days(cell), sat),
                 sat), Q16_ONE, required_period, sat))
             : Q16_ONE;
         cover = std::min(cover, edge_cover);
@@ -181,10 +181,10 @@ int32_t NativeEconomyRuntime::select_startup_input_candidate(
         const int64_t supply = signal >= 0
             ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
         const int64_t required_period = saturating_mul(
-            physical, std::max(1, _epoch_days.get()), sat);
+            physical, cell_elapsed_days(cell), sat);
         const int64_t coverage = required_period > 0
             ? std::min<int64_t>(Q16_ONE, mul_div_sat(saturating_add(
-                stock, saturating_mul(supply, std::max(1, _epoch_days.get()), sat),
+                stock, saturating_mul(supply, cell_elapsed_days(cell), sat),
                 sat), Q16_ONE, required_period, sat)) : Q16_ONE;
         // When every substitute is empty, ghost ceiling prices are not a
         // discovery signal. Prefer the good whose preferred producer can
@@ -354,11 +354,13 @@ int32_t NativeEconomyRuntime::select_startup_producer(
         cur_depth >= 0 && cur_depth < 4;
     const size_t slot_idx =
         static_cast<size_t>(good_id) * 4u + static_cast<size_t>(cur_depth & 3);
+    const bool need_plan = selected_plan != nullptr;
     if (memo_active) {
         memo.ensure_cell(cell, _good_ids.size(),
                          _building_construction_goods.size(),
                          _building_inputs.size(), _building_types.size());
-        if (memo.producer_stamp[slot_idx] == memo.fast_gen) {
+        if (memo.producer_stamp[slot_idx] == memo.fast_gen &&
+            (!need_plan || memo.producer_has_plan[slot_idx] != 0)) {
             static const bool verify_startup_memo = [] {
                 const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
                 return value && std::strcmp(value, "1") == 0;
@@ -368,11 +370,11 @@ int32_t NativeEconomyRuntime::select_startup_producer(
                 memo.owner = nullptr;
                 InvestmentCandidatePlan reference_plan;
                 const int32_t reference = select_startup_producer(
-                    cell, good_id, &reference_plan);
+                    cell, good_id, need_plan ? &reference_plan : nullptr);
                 memo.owner = previous_owner;
                 if (reference != memo.producer_type[slot_idx] ||
-                    !same_startup_plan(reference_plan,
-                                       memo.producer_plan[slot_idx])) {
+                    (need_plan && !same_startup_plan(reference_plan,
+                                       memo.producer_plan[slot_idx]))) {
                     std::fprintf(stderr,
                         "[startup-producer-memo-mismatch] day=%lld cell=%d good=%d\n",
                         static_cast<long long>(_current_day.get()), cell, good_id);
@@ -399,7 +401,6 @@ int32_t NativeEconomyRuntime::select_startup_producer(
     // Most callers only need the selected type id (cover/construction probes).
     // Skip the plan vectors and the best-plan copy for them: the copies were
     // allocating per call inside the derived-refresh hot loop.
-    const bool need_plan = selected_plan != nullptr;
     int32_t best_type = -1;
     int64_t best_return = std::numeric_limits<int64_t>::min();
     int64_t best_unit_cost = std::numeric_limits<int64_t>::max();
@@ -623,7 +624,7 @@ int32_t NativeEconomyRuntime::select_startup_producer(
             GOODS_SCALE, sat);
         const int64_t profit = saturating_sub(revenue, operating_cost, sat);
         const int64_t capital = saturating_add(construction_cost,
-            saturating_mul(operating_cost, std::max(1, _epoch_days.get()), sat), sat);
+            saturating_mul(operating_cost, cell_elapsed_days(cell), sat), sat);
         const int64_t return_q16 = capital > 0
             ? mul_div_sat(profit, Q16_ONE, capital, sat)
             : (profit > 0 ? Q16_ONE : 0);
@@ -645,12 +646,17 @@ int32_t NativeEconomyRuntime::select_startup_producer(
             candidate_plan.employee_slots, candidate_quote);
         candidate_plan.planned_output_quantity = output_quantity;
         if (startup_trace) trace_tail_ms += elapsed_ms(trace_tail_started);
-        if (best_type < 0 || return_q16 > best_return ||
-            (candidate_plan.target_return_on_capital_q16 == best_return && unit_cost < best_unit_cost) ||
-            (candidate_plan.target_return_on_capital_q16 == best_return && unit_cost == best_unit_cost &&
-             output_quantity > best_output) ||
-            (candidate_plan.target_return_on_capital_q16 == best_return && unit_cost == best_unit_cost &&
-             output_quantity == best_output && type_id < best_type)) {
+        auto ranks_better = [](int64_t a_ret, int64_t a_cost, int64_t a_out, int32_t a_type,
+                               int64_t b_ret, int64_t b_cost, int64_t b_out, int32_t b_type) {
+            if (b_type < 0) return true;
+            if (a_ret != b_ret) return a_ret > b_ret;
+            if (a_cost != b_cost) return a_cost < b_cost;
+            if (a_out != b_out) return a_out > b_out;
+            return a_type < b_type;
+        };
+        if (ranks_better(candidate_plan.target_return_on_capital_q16, unit_cost,
+                         output_quantity, type_id,
+                         best_return, best_unit_cost, best_output, best_type)) {
             best_type = type_id;
             best_return = candidate_plan.target_return_on_capital_q16;
             best_unit_cost = unit_cost;
@@ -671,10 +677,15 @@ int32_t NativeEconomyRuntime::select_startup_producer(
     if (selected_plan != nullptr && best_type < 0) {
         *selected_plan = InvestmentCandidatePlan{};
     }
-    if (memo_active && memo.fast_cell == cell && need_plan) {
+    if (memo_active && memo.fast_cell == cell) {
         memo.producer_stamp[slot_idx] = memo.fast_gen;
         memo.producer_type[slot_idx] = best_type;
-        memo.producer_plan[slot_idx] = *selected_plan;
+        if (need_plan) {
+            memo.producer_plan[slot_idx] = *selected_plan;
+            memo.producer_has_plan[slot_idx] = 1;
+        } else {
+            memo.producer_has_plan[slot_idx] = 0;
+        }
     }
     return best_type;
 }

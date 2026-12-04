@@ -136,8 +136,8 @@ bool RuntimeEffectPodAuthority::schedule_application(
     return true;
 }
 
-void RuntimeEffectPodAuthority::compact_acked_transactions(State &state) const {
-    if (state.transactions.empty()) return;
+bool RuntimeEffectPodAuthority::compact_acked_transactions(State &state) const {
+    if (state.transactions.empty()) return false;
     std::vector<RuntimeEffectPodTransaction> retained;
     retained.reserve(state.transactions.size());
     std::vector<RuntimeEffectPodCommand> compacted_commands;
@@ -159,9 +159,10 @@ void RuntimeEffectPodAuthority::compact_acked_transactions(State &state) const {
             compacted_commands.size()) - begin;
         retained.push_back(std::move(transaction));
     }
-    if (retained.size() == state.transactions.size()) return;
+    if (retained.size() == state.transactions.size()) return false;
     state.transactions.swap(retained);
     state.command_arena.swap(compacted_commands);
+    return true;
 }
 
 uint64_t RuntimeEffectPodAuthority::command_hash(
@@ -220,11 +221,92 @@ uint64_t RuntimeEffectPodAuthority::transaction_hash(
 }
 
 uint64_t RuntimeEffectPodAuthority::state_hash(const State &state) noexcept {
+    return state_hash(state, state.metric_values, state.metric_revisions);
+}
+
+uint64_t RuntimeEffectPodAuthority::state_hash(
+        const State &state,
+        const std::vector<int64_t> &metric_values,
+        const std::vector<int64_t> &metric_revisions) noexcept {
     uint64_t hash = FNV_OFFSET;
     hash = mix_value(hash, state.generation);
     hash = mix_value(hash, state.committed_day);
-    for (const int64_t value : state.metric_values) hash = mix_value(hash, value);
-    for (const int64_t value : state.metric_revisions) hash = mix_value(hash, value);
+    if (!metric_values.empty()) {
+        hash = mix_int64_slice(hash, metric_values.data(), metric_values.size());
+    }
+    if (!metric_revisions.empty()) {
+        hash = mix_int64_slice(hash, metric_revisions.data(), metric_revisions.size());
+    }
+    for (const auto &instance : state.instances) {
+        hash = mix_value(hash, instance.instance_id);
+        hash = mix_value(hash, instance.generation);
+        hash = mix_value(hash, instance.program_id);
+        hash = mix_value(hash, instance.source_type);
+        hash = mix_value(hash, instance.source_id);
+        hash = mix_value(hash, instance.source_handle);
+        hash = mix_value(hash, instance.target_handle);
+        hash = mix_value(hash, instance.target_generation);
+        hash = mix_value(hash, instance.level);
+        hash = mix_value(hash, instance.magnitude_scale_q16);
+        hash = mix_value(hash, instance.latched);
+        hash = mix_value(hash, instance.metric_base);
+        hash = mix_value(hash, instance.input_revision);
+        hash = mix_value(hash, instance.last_evaluated_input_revision);
+        hash = mix_value(hash, instance.next_due_day);
+        hash = mix_value(hash, instance.cadence_days);
+        hash = mix_value(hash, instance.lifecycle);
+        hash = mix_value(hash, instance.stack_policy);
+        hash = mix_value(hash, instance.stack_count);
+        hash = mix_value(hash, instance.applied_stack_count);
+        hash = mix_value(hash, instance.effect_applied);
+        hash = mix_value(hash, instance.applied_input_revision);
+        hash = mix_value(hash, instance.max_stacks);
+        hash = mix_value(hash, instance.expires_day);
+        hash = mix_value(hash, instance.stack_key_hash);
+        hash = mix_value(hash, instance.fire_sequence);
+        hash = mix_value(hash, instance.pending_transaction_id);
+        hash = mix_value(hash, instance.pending_idempotency_key);
+        hash = mix_value(hash, instance.last_acked_fire_sequence);
+        hash = mix_value(hash, instance.active);
+        hash = mix_value(hash, instance.retire_requested);
+        hash = mix_value(hash, instance.needs_resync);
+    }
+    for (const auto &command : state.command_arena) hash = command_hash(hash, command);
+    for (const auto &transaction : state.transactions)
+        hash = transaction_hash(hash, transaction);
+    return hash;
+}
+
+void RuntimeEffectPodAuthority::ensure_nonzero_metric_indices() const {
+    if (_nonzero_metrics_cache_version == _metrics_version) return;
+    _nonzero_metric_value_indices.clear();
+    const auto &mv = _current.metric_values;
+    for (size_t i = 0; i < mv.size(); ++i) {
+        if (mv[i] != 0) _nonzero_metric_value_indices.push_back(static_cast<uint32_t>(i));
+    }
+    _nonzero_metric_revision_indices.clear();
+    const auto &mr = _current.metric_revisions;
+    for (size_t i = 0; i < mr.size(); ++i) {
+        if (mr[i] != 0) _nonzero_metric_revision_indices.push_back(static_cast<uint32_t>(i));
+    }
+    _nonzero_metrics_cache_version = _metrics_version;
+}
+
+uint64_t RuntimeEffectPodAuthority::compute_state_hash(const State &state) const noexcept {
+    ensure_nonzero_metric_indices();
+    uint64_t hash = FNV_OFFSET;
+    hash = mix_value(hash, state.generation);
+    hash = mix_value(hash, state.committed_day);
+    if (!_current.metric_values.empty()) {
+        hash = mix_int64_slice_sparse(
+            hash, _current.metric_values.data(), _current.metric_values.size(),
+            _nonzero_metric_value_indices);
+    }
+    if (!_current.metric_revisions.empty()) {
+        hash = mix_int64_slice_sparse(
+            hash, _current.metric_revisions.data(), _current.metric_revisions.size(),
+            _nonzero_metric_revision_indices);
+    }
     for (const auto &instance : state.instances) {
         hash = mix_value(hash, instance.instance_id);
         hash = mix_value(hash, instance.generation);
@@ -295,9 +377,14 @@ bool RuntimeEffectPodAuthority::finite_or_zero(int64_t) noexcept {
     return true;
 }
 
-void RuntimeEffectPodAuthority::build_snapshot(const State &state,
-                                               RuntimeEffectPodSnapshot &out) const {
-    out = RuntimeEffectPodSnapshot{};
+void RuntimeEffectPodAuthority::build_snapshot(
+        const State &state, RuntimeEffectPodSnapshot &out,
+        const std::vector<int64_t> *metric_values_override,
+        const std::vector<int64_t> *metric_revisions_override) const {
+    const auto &mv = metric_values_override != nullptr
+        ? *metric_values_override : state.metric_values;
+    const auto &mr = metric_revisions_override != nullptr
+        ? *metric_revisions_override : state.metric_revisions;
     out.abi_version = RUNTIME_EFFECT_POD_ABI_VERSION;
     out.catalog_version = RUNTIME_EFFECT_POD_CATALOG_VERSION;
     out.catalog_hash = _catalog.catalog_hash;
@@ -305,11 +392,25 @@ void RuntimeEffectPodAuthority::build_snapshot(const State &state,
     out.generation = state.generation;
     out.deterministic_state_hash = state.deterministic_state_hash;
     out.committed_day = state.committed_day;
-    out.metric_values = state.metric_values;
-    out.metric_revisions = state.metric_revisions;
-    out.instances = state.instances;
-    out.command_arena = state.command_arena;
-    out.transactions = state.transactions;
+    if (out.metrics_version != _metrics_version ||
+        out.metric_values.size() != mv.size() ||
+        out.metric_revisions.size() != mr.size()) {
+        out.metric_values = mv;
+        out.metric_revisions = mr;
+        out.metrics_version = _metrics_version;
+    }
+    const bool same_content =
+        out.content_version == _content_version &&
+        out.catalog_hash == _catalog.catalog_hash &&
+        out.instances.size() == state.instances.size() &&
+        out.command_arena.size() == state.command_arena.size() &&
+        out.transactions.size() == state.transactions.size();
+    if (!same_content) {
+        out.instances = state.instances;
+        out.command_arena = state.command_arena;
+        out.transactions = state.transactions;
+        out.content_version = _content_version;
+    }
 }
 
 void RuntimeEffectPodAuthority::rebuild_report(const RuntimeEffectPodPlan *plan) {

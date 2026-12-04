@@ -200,7 +200,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
                 return lhs.cell_good_key < rhs;
             });
         return it != _startup_inbound_lanes.end() && it->cell_good_key == key
-            ? it->quantity / std::max(1, _epoch_days.get()) : int64_t{0};
+            ? it->quantity / cell_elapsed_days(cell) : int64_t{0};
     };
     auto actual_deficit = [&](int32_t cell, int32_t good) {
         const int32_t market = market_store().cell_to_market[cell];
@@ -318,7 +318,7 @@ void NativeEconomyRuntime::prepare_startup_demand() {
                     const int64_t floor = trade_export_floor(cell, good,
                         _saturation_count);
                     cell_available[i] = std::max<int64_t>(0, stock - floor) /
-                        std::max(1, _epoch_days.get());
+                        cell_elapsed_days(cell);
                 }
             }
             // Pending construction lanes, once per cell.
@@ -648,10 +648,10 @@ void NativeEconomyRuntime::propagate_startup_demand_for_cell(int32_t cell) {
                 ? std::max<int64_t>(0,
                     _market_signals.offered_supply_ema[signal]) : 0;
             const int64_t available = saturating_add(stock,
-                saturating_mul(supply, std::max(1, _epoch_days.get()),
+                saturating_mul(supply, cell_elapsed_days(cell),
                     _saturation_count), _saturation_count);
             const int64_t required = saturating_mul(
-                derived, std::max(1, _epoch_days.get()), _saturation_count);
+                derived, cell_elapsed_days(cell), _saturation_count);
             if (available >= required) continue;
             if (_investment_good_stamp[input_good] == visit) {
                 ++_startup_demand_cycle_skips;
@@ -676,8 +676,8 @@ void NativeEconomyRuntime::propagate_startup_demand_for_cell(int32_t cell) {
                 continue;
             }
             const int64_t daily = std::max<int64_t>(1,
-                (physical + std::max(1, _epoch_days.get()) - 1) /
-                    std::max(1, _epoch_days.get()));
+                (physical + cell_elapsed_days(cell) - 1) /
+                    cell_elapsed_days(cell));
             record_startup_demand(cell, material, daily);
             queue_good(material);
         }

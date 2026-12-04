@@ -210,6 +210,7 @@ static func _load_family_effect_displays(context, host) -> void:
 	host._family_trait_descriptions.clear()
 	host._family_trait_copy.clear()
 	host._family_trait_effect_keys.clear()
+	host._family_trait_program_effects.clear()
 	host._family_effect_displays.clear()
 	host._family_modifier_displays.clear()
 	host._family_trigger_displays.clear()
@@ -271,6 +272,15 @@ static func _load_family_effect_displays(context, host) -> void:
 					seen[trigger_key] = true
 					effect_keys.append(trigger_key)
 			host._family_trait_effect_keys[trait_key] = effect_keys
+			# 门风实际授予的效果程序。它们在威望档未达到时不会绑定到分支，
+			# 但家族已经拥有，面板要能连同解锁档位一起列出来。
+			var program_effects := PackedStringArray()
+			for raw_program_key in definition.effect_keys:
+				var program_key := String(raw_program_key).strip_edges()
+				if program_key.is_empty() or program_effects.has(program_key):
+					continue
+				program_effects.append(program_key)
+			host._family_trait_program_effects[trait_key] = program_effects
 	var effect_catalog = FamilyEffectCatalogScript.load_default()
 	if effect_catalog != null:
 		for definition in effect_catalog.effects:
@@ -364,6 +374,21 @@ static func family_trait_effect_display_names(host, trait_keys: PackedStringArra
 			seen[display] = true
 			names.append(display)
 	return names
+
+
+## 门风授予、但可能尚未绑定到分支的效果程序键（威望档未到时不会生效）。
+static func family_trait_program_effect_keys(host, trait_keys: PackedStringArray) -> PackedStringArray:
+	var keys := PackedStringArray()
+	var seen := {}
+	for trait_key in trait_keys:
+		for raw_key in host._family_trait_program_effects.get(
+				String(trait_key), PackedStringArray()):
+			var effect_key := String(raw_key).strip_edges()
+			if effect_key.is_empty() or seen.has(effect_key):
+				continue
+			seen[effect_key] = true
+			keys.append(effect_key)
+	return keys
 
 static func effect_display_name(host, effect_key: String) -> String:
 	var family_effect: Dictionary = host._family_effect_displays.get(effect_key, {})

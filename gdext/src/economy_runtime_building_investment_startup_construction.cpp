@@ -141,10 +141,10 @@ void NativeEconomyRuntime::record_investment_material_demand(
         const int64_t previous = _epoch_desired_business_demand[signal];
         const int64_t increase = std::max<int64_t>(0, demand - previous);
         _epoch_desired_business_demand[signal] = std::max(previous, demand);
-        const int64_t daily = increase / std::max(1, _epoch_days.get());
+        const int64_t daily = increase / cell_elapsed_days(cell);
         const int64_t alpha = std::min<int64_t>(Q16_ONE,
             static_cast<int64_t>(_good_business_demand_ema_alpha_q16[good]) *
-                std::max(1, _epoch_days.get()));
+                cell_elapsed_days(cell));
         _market_signals.business_demand_ema.write_scalar(signal, saturating_add(
             _market_signals.business_demand_ema[signal],
             mul_div_sat(daily, alpha, Q16_ONE, _saturation_count), _saturation_count), market_mutation_sink());
@@ -182,10 +182,10 @@ void NativeEconomyRuntime::record_investment_material_demand(
         const int64_t increase = std::max<int64_t>(0, demand - previous);
         _epoch_desired_business_demand[signal] = std::max(previous, demand);
         if (increase <= 0) continue;
-        const int64_t daily = increase / std::max(1, _epoch_days.get());
+        const int64_t daily = increase / cell_elapsed_days(cell);
         const int64_t alpha = std::min<int64_t>(Q16_ONE,
             static_cast<int64_t>(_good_business_demand_ema_alpha_q16[good]) *
-                std::max(1, _epoch_days.get()));
+                cell_elapsed_days(cell));
         _market_signals.business_demand_ema.write_scalar(signal, saturating_add(
             _market_signals.business_demand_ema[signal],
             mul_div_sat(daily, alpha, Q16_ONE, _saturation_count),

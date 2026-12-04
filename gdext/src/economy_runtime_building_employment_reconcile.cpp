@@ -77,6 +77,12 @@ bool NativeEconomyRuntime::reconcile_building_employment_cells_range(
     owner_population_by_profession.assign(static_cast<size_t>(professions), 0);
     owner_prefix_by_profession.assign(static_cast<size_t>(professions), 0);
     owner_distributed_by_profession.assign(static_cast<size_t>(professions), 0);
+    thread_local std::vector<int64_t> non_merchant_pop_by_profession;
+    thread_local std::vector<int64_t> raw_owner_filled_by_profession;
+    thread_local std::vector<int64_t> raw_emp_filled_by_profession;
+    non_merchant_pop_by_profession.assign(static_cast<size_t>(professions), 0);
+    raw_owner_filled_by_profession.assign(static_cast<size_t>(professions), 0);
+    raw_emp_filled_by_profession.assign(static_cast<size_t>(professions), 0);
 
     for (int32_t ordinal = begin; ordinal < end; ++ordinal) {
         const int32_t cell = stable_cells[ordinal];
@@ -96,6 +102,12 @@ bool NativeEconomyRuntime::reconcile_building_employment_cells_range(
                   owner_prefix_by_profession.end(), 0);
         std::fill(owner_distributed_by_profession.begin(),
                   owner_distributed_by_profession.end(), 0);
+        std::fill(non_merchant_pop_by_profession.begin(),
+                  non_merchant_pop_by_profession.end(), 0);
+        std::fill(raw_owner_filled_by_profession.begin(),
+                  raw_owner_filled_by_profession.end(), 0);
+        std::fill(raw_emp_filled_by_profession.begin(),
+                  raw_emp_filled_by_profession.end(), 0);
         touched_signatures.clear();
         idle_source_slots.clear();
         idle_destination_signatures.clear();
@@ -129,6 +141,8 @@ bool NativeEconomyRuntime::reconcile_building_employment_cells_range(
                     const int32_t profession = _signatures[sig].profession_id;
                     if (profession >= 0 && profession < professions) {
                         const int64_t pop = std::max<int64_t>(0, population_store().population[slot]);
+                        non_merchant_pop_by_profession[profession] = saturating_add(
+                            non_merchant_pop_by_profession[profession], pop, _saturation_count);
                         const int64_t attached = saturating_add(
                             std::max<int64_t>(0, population_store().owner_employed[slot]),
                             std::max<int64_t>(0, population_store().employee_employed[slot]),
@@ -144,112 +158,6 @@ bool NativeEconomyRuntime::reconcile_building_employment_cells_range(
             }
         });
 
-        priority.clear();
-        thread_local std::vector<int64_t> priority_income;
-        thread_local std::vector<uint8_t> priority_survival;
-        priority_income.assign(static_cast<size_t>(last - first), 0);
-        priority_survival.assign(static_cast<size_t>(last - first), 0);
-        for (int32_t g = first; g < last; ++g) {
-            {
-                // Groups that will be skipped must still be zeroed, but when
-                // they are already empty the mutable column borrow is pure
-                // waste; check the read-only view first.
-                const auto view = building_view(static_cast<size_t>(g));
-                if (view.cell != cell || view.count <= 0 ||
-                    !building_available(cell, view.type_id, true)) {
-                    bool already_zero = view.filled_owner == 0;
-                    if (already_zero && view.type_id >= 0 &&
-                        view.type_id < static_cast<int32_t>(
-                            _building_types.size())) {
-                        const BuildingType &type = _building_types[view.type_id];
-                        for (int32_t r = 0; r < type.employee_count; ++r) {
-                            const int32_t role_index =
-                                view.employee_fill_begin + r;
-                            if (role_index >= 0 &&
-                                role_index < static_cast<int32_t>(
-                                    _building_employee_filled.size()) &&
-                                _building_employee_filled[role_index] != 0) {
-                                already_zero = false;
-                                break;
-                            }
-                        }
-                    }
-                    if (!already_zero) {
-                        auto group = building_at(static_cast<size_t>(g));
-                        group.filled_owner = 0;
-                        if (group.type_id >= 0 && group.type_id <
-                                static_cast<int32_t>(_building_types.size())) {
-                            const BuildingType &type =
-                                _building_types[group.type_id];
-                            for (int32_t r = 0; r < type.employee_count; ++r)
-                                _building_employee_filled.write_scalar(
-                                    group.employee_fill_begin + r, 0,
-                                    market_mutation_sink());
-                        }
-                    }
-                    continue;
-                }
-            }
-            auto group = building_at(static_cast<size_t>(g));
-            int64_t priority_sat = 0;
-            const BuildingType &type = _building_types[group.type_id];
-            const int32_t owner_profession = group.owner_signature_id >= 0 &&
-                    group.owner_signature_id < static_cast<int32_t>(_signatures.size())
-                ? _signatures[group.owner_signature_id].profession_id : -1;
-            // A mobile unemployed cohort can enter a different profession;
-            // do not use its current (usually unemployed) profession as a
-            // hard fillability gate for the target role.
-            // Vacancy is an outcome, not a reason to lower the building's
-            // counterfactual income signal. Current staffing remains an
-            // execution constraint in production, but never suppresses demand.
-            const int64_t owner_fillability = Q16_ONE;
-            int64_t employee_fillability = Q16_ONE;
-            for (int32_t r = 0; r < type.employee_count; ++r) {
-                const JobRole &role = _building_employee_roles[type.employee_begin + r];
-                const int64_t slots = saturating_mul(group.count,
-                    role.slots_per_building, priority_sat);
-                const int32_t fill_index = group.employee_fill_begin + r;
-                const int64_t filled = fill_index >= 0 && fill_index <
-                        static_cast<int32_t>(_building_employee_filled.size())
-                    ? std::max<int64_t>(0, _building_employee_filled[fill_index]) : 0;
-                const int64_t available = mobile_population_total;
-                employee_fillability = std::min(employee_fillability,
-                    slots > 0 ? std::clamp<int64_t>(mul_div_sat(
-                        saturating_add(filled, available, priority_sat), Q16_ONE,
-                        slots, priority_sat), 0, Q16_ONE) : Q16_ONE);
-            }
-            EconomyCostProbe::record("owner_quote.call.emp_priority",
-                                      _current_day.get(), 0.0, 1);
-            const OwnerOpportunityQuote quote = owner_opportunity_quote(
-                group, owner_fillability, employee_fillability, priority_sat);
-            priority_income[static_cast<size_t>(g - first)] =
-                quote.disposable_survival_power_per_day;
-            priority_survival[static_cast<size_t>(g - first)] =
-                quote.survival_priority ? 1 : 0;
-            if (quote.survival_priority) ++_building_survival_priority_candidates;
-            ++_building_owner_opportunity_quotes;
-            if (!quote.feasible) ++_building_owner_opportunity_zero_feasible;
-            _saturation_count = saturating_add(
-                _saturation_count, priority_sat, _saturation_count);
-            priority.push_back(g);
-        }
-        std::stable_sort(priority.begin(), priority.end(), [&](int32_t a, int32_t b) {
-            const uint8_t survival_a = priority_survival[static_cast<size_t>(a - first)];
-            const uint8_t survival_b = priority_survival[static_cast<size_t>(b - first)];
-            if (survival_a != survival_b) return survival_a > survival_b;
-            const int64_t income_a = priority_income[static_cast<size_t>(a - first)];
-            const int64_t income_b = priority_income[static_cast<size_t>(b - first)];
-            if (income_a != income_b) return income_a > income_b;
-            return a < b;
-        });
-
-        // Clamp owner fills by profession rather than canonical signature. The
-        // latter would silently evict owners whose ethnicity differs from the
-        // building profile during this reconciliation pass.
-        //
-        // 涓嬮潰涓夊鎽婃淳寰幆鍘熸潵鍚勬壂涓€閬嶆暣寮?_signatures 琛紙闅忓瓨妗ｅ崟璋冨闀夸笖姘镐笉
-        // 鏀剁缉锛夛紝鍙负鎸戝嚭鏈牸瀹為檯鍑虹幇鐨勯偅鍑犱釜 signature銆傛敼鎴愰亶鍘?touched 鍒楄〃锛?
-        // 鎺掑簭涓€娆″嵆鍙繚鎸佸悓涓€涓?signature id 鍗囧簭锛屽墠缂€鍜屾憡娲鹃€愪綅涓嶅彉銆?
         std::sort(touched_signatures.begin(), touched_signatures.end());
         for (const int32_t sig : touched_signatures) {
             if (sig_population[sig] <= 0) continue;
@@ -260,9 +168,150 @@ bool NativeEconomyRuntime::reconcile_building_employment_cells_range(
                 owner_population_by_profession[profession], sig_population[sig],
                 _saturation_count);
         }
+
+        priority.clear();
+        for (int32_t g = first; g < last; ++g) {
+            const auto view = building_view(static_cast<size_t>(g));
+            if (view.cell != cell || view.count <= 0 ||
+                !building_available(cell, view.type_id, true)) {
+                bool already_zero = view.filled_owner == 0;
+                if (already_zero && view.type_id >= 0 &&
+                    view.type_id < static_cast<int32_t>(
+                        _building_types.size())) {
+                    const BuildingType &type = _building_types[view.type_id];
+                    for (int32_t r = 0; r < type.employee_count; ++r) {
+                        const int32_t role_index =
+                            view.employee_fill_begin + r;
+                        if (role_index >= 0 &&
+                            role_index < static_cast<int32_t>(
+                                _building_employee_filled.size()) &&
+                            _building_employee_filled[role_index] != 0) {
+                            already_zero = false;
+                            break;
+                        }
+                    }
+                }
+                if (!already_zero) {
+                    auto group = building_at(static_cast<size_t>(g));
+                    group.filled_owner = 0;
+                    if (group.type_id >= 0 && group.type_id <
+                            static_cast<int32_t>(_building_types.size())) {
+                        const BuildingType &type =
+                            _building_types[group.type_id];
+                        for (int32_t r = 0; r < type.employee_count; ++r)
+                            _building_employee_filled.write_scalar(
+                                group.employee_fill_begin + r, 0,
+                                market_mutation_sink());
+                    }
+                }
+                continue;
+            }
+            priority.push_back(g);
+            if (view.owner_signature_id >= 0 &&
+                view.owner_signature_id < static_cast<int32_t>(_signatures.size())) {
+                const int32_t owner_prof = _signatures[view.owner_signature_id].profession_id;
+                if (owner_prof >= 0 && owner_prof < professions &&
+                    owner_prof != _unemployed_profession_id) {
+                    raw_owner_filled_by_profession[owner_prof] = saturating_add(
+                        raw_owner_filled_by_profession[owner_prof],
+                        std::max<int64_t>(0, view.filled_owner), _saturation_count);
+                }
+            }
+            const BuildingType &type = _building_types[view.type_id];
+            for (int32_t r = 0; r < type.employee_count; ++r) {
+                const JobRole &role = _building_employee_roles[type.employee_begin + r];
+                if (role.profession_id < 0 || role.profession_id >= professions) continue;
+                const int32_t fill_index = view.employee_fill_begin + r;
+                if (fill_index >= 0 && fill_index <
+                        static_cast<int32_t>(_building_employee_filled.size())) {
+                    raw_emp_filled_by_profession[role.profession_id] = saturating_add(
+                        raw_emp_filled_by_profession[role.profession_id],
+                        std::max<int64_t>(0, _building_employee_filled[fill_index]),
+                        _saturation_count);
+                }
+            }
+        }
+
+        // Priority order only affects clamping when at least one profession's
+        // existing filled seats exceed available local capacity. When no
+        // profession overflows, every clamp below is a no-op regardless of
+        // order, so we can skip all counterfactual owner quotes and sorting.
+        bool needs_priority_sort = false;
+        if (priority.size() > 1) {
+            for (int32_t p = 0; p < professions; ++p) {
+                if (p == _unemployed_profession_id) continue;
+                if (raw_owner_filled_by_profession[p] >
+                    owner_population_by_profession[p]) {
+                    needs_priority_sort = true;
+                    break;
+                }
+                if (raw_emp_filled_by_profession[p] > 0) {
+                    const int64_t min_emp_cap = std::max<int64_t>(
+                        0, non_merchant_pop_by_profession[p] -
+                           raw_owner_filled_by_profession[p]);
+                    if (raw_emp_filled_by_profession[p] > min_emp_cap) {
+                        needs_priority_sort = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (needs_priority_sort) {
+            thread_local std::vector<int64_t> priority_income;
+            thread_local std::vector<uint8_t> priority_survival;
+            priority_income.assign(static_cast<size_t>(last - first), 0);
+            priority_survival.assign(static_cast<size_t>(last - first), 0);
+            for (int32_t g : priority) {
+                const auto group = building_view(static_cast<size_t>(g));
+                int64_t priority_sat = 0;
+                const BuildingType &type = _building_types[group.type_id];
+                const int64_t owner_fillability = Q16_ONE;
+                int64_t employee_fillability = Q16_ONE;
+                for (int32_t r = 0; r < type.employee_count; ++r) {
+                    const JobRole &role = _building_employee_roles[type.employee_begin + r];
+                    const int64_t slots = saturating_mul(group.count,
+                        role.slots_per_building, priority_sat);
+                    const int32_t fill_index = group.employee_fill_begin + r;
+                    const int64_t filled = fill_index >= 0 && fill_index <
+                            static_cast<int32_t>(_building_employee_filled.size())
+                        ? std::max<int64_t>(0, _building_employee_filled[fill_index]) : 0;
+                    const int64_t available = mobile_population_total;
+                    employee_fillability = std::min(employee_fillability,
+                        slots > 0 ? std::clamp<int64_t>(mul_div_sat(
+                            saturating_add(filled, available, priority_sat), Q16_ONE,
+                            slots, priority_sat), 0, Q16_ONE) : Q16_ONE);
+                }
+                EconomyCostProbe::record("owner_quote.call.emp_priority",
+                                          _current_day.get(), 0.0, 1);
+                const OwnerOpportunityQuote quote = owner_opportunity_quote(
+                    group, owner_fillability, employee_fillability, priority_sat);
+                priority_income[static_cast<size_t>(g - first)] =
+                    quote.disposable_survival_power_per_day;
+                priority_survival[static_cast<size_t>(g - first)] =
+                    quote.survival_priority ? 1 : 0;
+                if (quote.survival_priority) ++_building_survival_priority_candidates;
+                ++_building_owner_opportunity_quotes;
+                if (!quote.feasible) ++_building_owner_opportunity_zero_feasible;
+                _saturation_count = saturating_add(
+                    _saturation_count, priority_sat, _saturation_count);
+            }
+            std::stable_sort(priority.begin(), priority.end(), [&](int32_t a, int32_t b) {
+                const uint8_t survival_a = priority_survival[static_cast<size_t>(a - first)];
+                const uint8_t survival_b = priority_survival[static_cast<size_t>(b - first)];
+                if (survival_a != survival_b) return survival_a > survival_b;
+                const int64_t income_a = priority_income[static_cast<size_t>(a - first)];
+                const int64_t income_b = priority_income[static_cast<size_t>(b - first)];
+                if (income_a != income_b) return income_a > income_b;
+                return a < b;
+            });
+        }
+
+        // Clamp owner fills by profession rather than canonical signature. The
+        // latter would silently evict owners whose ethnicity differs from the
+        // building profile during this reconciliation pass.
         for (int32_t g : priority) {
-            auto group = building_at(static_cast<size_t>(g));
-            const int32_t sig = group.owner_signature_id;
+            const auto view = building_view(static_cast<size_t>(g));
+            const int32_t sig = view.owner_signature_id;
             if (sig < 0 || sig >= static_cast<int32_t>(sig_population.size())) {
                 error = "building_owner_signature_invalid_after_population_change";
                 return false;
@@ -270,15 +319,17 @@ bool NativeEconomyRuntime::reconcile_building_employment_cells_range(
             const int32_t profession = _signatures[sig].profession_id;
             if (profession < 0 || profession >= professions ||
                 profession == _unemployed_profession_id) {
-                group.filled_owner = 0;
+                if (view.filled_owner != 0) building_at(static_cast<size_t>(g)).filled_owner = 0;
                 continue;
             }
             int64_t &remaining = owner_population_by_profession[profession];
-            group.filled_owner = std::min(
-                std::max<int64_t>(0, group.filled_owner), remaining);
-            remaining -= group.filled_owner;
+            const int64_t clamped = std::min(
+                std::max<int64_t>(0, view.filled_owner), remaining);
+            if (clamped != view.filled_owner)
+                building_at(static_cast<size_t>(g)).filled_owner = clamped;
+            remaining -= clamped;
             owner_filled_by_profession[profession] = saturating_add(
-                owner_filled_by_profession[profession], group.filled_owner,
+                owner_filled_by_profession[profession], clamped,
                 _saturation_count);
         }
 

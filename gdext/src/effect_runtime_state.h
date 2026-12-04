@@ -537,3 +537,5 @@
     int32_t _last_era_reward_expanded_commands = 0;
     // F8: last applied worker snapshot generation (0 = never applied).
     uint64_t _pod_snapshot_generation = 0;
+    uint64_t _pod_snapshot_content_version = 0;
+    uint64_t _pod_snapshot_catalog_revision = 0;

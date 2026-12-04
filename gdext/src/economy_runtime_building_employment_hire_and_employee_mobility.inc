@@ -9,8 +9,12 @@
                 group.owner_signature_id < static_cast<int32_t>(_signatures.size())) {
                 const int32_t owner_profession =
                     _signatures[group.owner_signature_id].profession_id;
-                for (int32_t source_eth = 0; source_eth < n_eth && owner_need > 0;
-                     ++source_eth) {
+                const int32_t owner_eth_count = capture_employment_diagnostics
+                    ? n_eth : static_cast<int32_t>(active_pool_eths.size());
+                for (int32_t eth_i = 0; eth_i < owner_eth_count && owner_need > 0;
+                     ++eth_i) {
+                    const int32_t source_eth = capture_employment_diagnostics
+                        ? eth_i : active_pool_eths[static_cast<size_t>(eth_i)];
                     const int32_t pool = pool_slot_for_eth(source_eth);
                     const int32_t target_sig = signature_for_profession_ethnicity(
                         owner_profession, source_eth);
@@ -141,7 +145,11 @@
                     role_target - std::max<int64_t>(0, _building_employee_filled[fi]));
                 if (need <= 0) continue;
                 // 鐩爣 slot 鎸夊叿浣?eth 瀹氾紙璺?eth 鎷涘嫙锛屾寜 eth 鍗囧簭绋冲畾鍙栨睜锛夈€?
-                for (int32_t eth = 0; eth < n_eth && need > 0; ++eth) {
+                const int32_t emp_eth_count = capture_employment_diagnostics
+                    ? n_eth : static_cast<int32_t>(active_pool_eths.size());
+                for (int32_t eth_i = 0; eth_i < emp_eth_count && need > 0; ++eth_i) {
+                    const int32_t eth = capture_employment_diagnostics
+                        ? eth_i : active_pool_eths[static_cast<size_t>(eth_i)];
                     const int32_t pool = pool_slot_for_eth(eth);
                     const int32_t target_sig = signature_for_profession_ethnicity(p, eth);
                     EmploymentDiagnostic *slot = slot_diagnostic(

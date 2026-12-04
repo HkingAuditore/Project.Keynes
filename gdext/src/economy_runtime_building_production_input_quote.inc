@@ -59,10 +59,74 @@
         return std::max<int64_t>(1, saturating_add(
             numerator, Q16_ONE - 1, _saturation_count) / Q16_ONE);
     };
+    // Per-cell read-only availability cache: technology and good availability
+    // never change during run_cell_production(cell).
+    thread_local std::vector<uint8_t> cell_good_avail_val;
+    thread_local std::vector<uint32_t> cell_good_avail_stamp;
+    thread_local uint32_t cell_good_avail_gen = 0;
+    if (++cell_good_avail_gen == 0) {
+        std::fill(cell_good_avail_stamp.begin(), cell_good_avail_stamp.end(), 0);
+        cell_good_avail_gen = 1;
+    }
+    if (cell_good_avail_stamp.size() < _good_ids.size()) {
+        cell_good_avail_stamp.resize(_good_ids.size(), 0);
+        cell_good_avail_val.resize(_good_ids.size(), 0);
+    }
+    auto cell_good_available = [&](int32_t good_id) -> bool {
+        if (good_id >= 0 && good_id < static_cast<int32_t>(cell_good_avail_stamp.size())) {
+            const size_t slot = static_cast<size_t>(good_id);
+            if (cell_good_avail_stamp[slot] == cell_good_avail_gen)
+                return cell_good_avail_val[slot] != 0;
+            const bool ok = good_input_candidate_available(cell, good_id, true);
+            cell_good_avail_stamp[slot] = cell_good_avail_gen;
+            cell_good_avail_val[slot] = ok ? 1 : 0;
+            return ok;
+        }
+        return good_input_candidate_available(cell, good_id, true);
+    };
+    // Shared per-cell substitute-group selection cache for require_stock==false
+    // phases (working_capital and market_signals, where stock/prices/labor are
+    // frozen within each phase). Disabled across stock-mutating phases.
+    thread_local std::vector<uint32_t> cell_input_best_stamp;
+    thread_local std::vector<int32_t> cell_input_best_factor;
+    thread_local std::vector<int32_t> cell_input_best_candidate;
+    thread_local std::vector<int64_t> cell_input_best_sat_delta;
+    thread_local uint32_t cell_input_select_gen = 0;
+    auto bump_cell_input_select_gen = [&]() {
+        if (++cell_input_select_gen == 0) {
+            std::fill(cell_input_best_stamp.begin(), cell_input_best_stamp.end(), 0);
+            cell_input_select_gen = 1;
+        }
+        if (cell_input_best_stamp.size() < _building_inputs.size()) {
+            cell_input_best_stamp.resize(_building_inputs.size(), 0);
+            cell_input_best_factor.resize(_building_inputs.size(), 0);
+            cell_input_best_candidate.resize(_building_inputs.size(), -1);
+            cell_input_best_sat_delta.resize(_building_inputs.size(), 0);
+        }
+    };
+    bool cell_input_select_cache_active = true;
+    bump_cell_input_select_gen();
     auto select_input_candidate = [&](const ProductionInput &input,
                                       bool require_stock,
                                       int64_t effective_required,
                                       int32_t output_factor_q16 = Q16_ONE) -> int32_t {
+        size_t input_slot = _building_inputs.size();
+        if (cell_input_select_cache_active && !require_stock &&
+            !_building_inputs.empty()) {
+            const ptrdiff_t offset = &input - _building_inputs.data();
+            if (offset >= 0 &&
+                static_cast<size_t>(offset) < cell_input_best_stamp.size()) {
+                input_slot = static_cast<size_t>(offset);
+                if (cell_input_best_stamp[input_slot] == cell_input_select_gen &&
+                    cell_input_best_factor[input_slot] == output_factor_q16) {
+                    _saturation_count = saturating_add(
+                        _saturation_count, cell_input_best_sat_delta[input_slot],
+                        _saturation_count);
+                    return cell_input_best_candidate[input_slot];
+                }
+            }
+        }
+        const int64_t sat_before = _saturation_count;
         int32_t best = -1;
         int64_t best_capacity_q16 = -1;
         int64_t best_cold_cover = -1;
@@ -72,7 +136,7 @@
             const InputCandidate &candidate = _building_input_candidates[c];
             // Empty-shelf discovery must not admit trade-only locked SKUs
             // (metal tools while iron is locked). Stocked goods remain usable.
-            if (!good_input_candidate_available(cell, candidate.good_id, true))
+            if (!cell_good_available(candidate.good_id))
                 continue;
             const int64_t stock = market_store().stock[
                 market_store().index(market, candidate.good_id)];
@@ -95,10 +159,22 @@
             // Empty-shelf substitutes must not rank by ghost ceiling prices
             // alone. Prefer the good whose preferred producer can already
             // cover hard inputs locally (knapping when flint is stocked).
-            const int64_t cold_cover = (!require_stock && stock <= 0)
-                ? startup_producer_hard_input_cover_q16(
-                    cell, candidate.good_id, _saturation_count)
-                : Q16_ONE;
+            // Prune the cold-cover query when a stocked/full-cover candidate
+            // already beats this candidate on price & tie-breaker: cold_cover
+            // is bounded by Q16_ONE, so this candidate can never win.
+            int64_t cold_cover = Q16_ONE;
+            if (!require_stock && stock <= 0) {
+                if (best >= 0 && best_capacity_q16 == Q16_ONE &&
+                    best_cold_cover == Q16_ONE &&
+                    (effective_price > best_effective_price ||
+                     (effective_price == best_effective_price &&
+                      candidate.good_id >=
+                          _building_input_candidates[best].good_id))) {
+                    continue;
+                }
+                cold_cover = startup_producer_hard_input_cover_q16(
+                    cell, candidate.good_id, _saturation_count);
+            }
             if (capacity_q16 > best_capacity_q16 ||
                 (capacity_q16 == best_capacity_q16 &&
                  cold_cover > best_cold_cover) ||
@@ -113,6 +189,13 @@
                 best_cold_cover = cold_cover;
                 best_effective_price = effective_price;
             }
+        }
+        if (input_slot < cell_input_best_stamp.size()) {
+            cell_input_best_stamp[input_slot] = cell_input_select_gen;
+            cell_input_best_factor[input_slot] = output_factor_q16;
+            cell_input_best_candidate[input_slot] = best;
+            cell_input_best_sat_delta[input_slot] =
+                std::max<int64_t>(0, _saturation_count - sat_before);
         }
         return best;
     };
@@ -134,7 +217,7 @@
             return true;
         }
         const int64_t building_days = saturating_mul(
-            std::max<int64_t>(1, group.count), std::max(1, _epoch_days.get()),
+            std::max<int64_t>(1, group.count), cell_days,
             _saturation_count);
         const int64_t effective = saturating_mul(
             building_days, std::max<int64_t>(0, input.quantity),
@@ -276,15 +359,26 @@
             ? _building_planned_capacity_before_climate_q16[group_index]
             : group.planned_utilization_q16;
         scale = std::min<int64_t>(scale, planned_capacity_q16);
-        const int64_t building_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
         for (int32_t i = 0; i < type.input_count; ++i) {
             const ProductionInput &item = _building_inputs[type.input_begin + i];
-            if (select_input_candidate(item, false, saturating_mul(
-                    building_days, item.quantity, _saturation_count)) < 0) {
-                // Soft shortage does not cut objective activity; hard does.
-                if (std::clamp<int64_t>(item.required_q16, 0, Q16_ONE) >= Q16_ONE)
-                    scale = 0;
+            // Soft shortage does not cut objective activity; hard does.
+            if (std::clamp<int64_t>(item.required_q16, 0, Q16_ONE) < Q16_ONE)
+                continue;
+            // With require_stock=false, select_input_candidate returns >= 0 iff
+            // at least one substitute is available in this cell. Checking
+            // availability directly avoids invoking startup_producer_select on
+            // unstocked substitutes when only existence matters.
+            bool any_available = false;
+            for (int32_t c = item.candidate_begin;
+                 c < item.candidate_begin + item.candidate_count; ++c) {
+                if (cell_good_available(_building_input_candidates[c].good_id)) {
+                    any_available = true;
+                    break;
+                }
+            }
+            if (!any_available) {
+                scale = 0;
+                break;
             }
         }
         if (apply_climate) {
@@ -322,7 +416,7 @@
         int64_t total_cost = 0;
         input_policy_count = 0;
         const int64_t building_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
+            group.count, cell_days, _saturation_count);
         output_scale_q16 = std::clamp<int64_t>(output_scale_q16, 0, Q16_ONE);
         quoted_good_totals.clear();
         if (selected_out != nullptr) selected_out->assign(type.input_count, -1);

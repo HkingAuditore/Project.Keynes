@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace pk {
@@ -511,6 +512,7 @@ private:
     std::vector<RuntimeEconomyPodCommand> _commands;
     std::vector<RuntimeEconomyPodReceipt> _receipts;
     std::vector<RuntimeEconomyPodReceipt> _terminal_receipts;
+    std::unordered_map<uint64_t, size_t> _terminal_receipt_index;
     uint32_t _outbox_count = 0;
     uint32_t _inbox_count = 0;
     uint32_t _completed_stage_mask = 0;

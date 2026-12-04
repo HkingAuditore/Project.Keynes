@@ -100,10 +100,9 @@ void RuntimeModifierPodAuthority::reset(size_t entry_capacity) {
         domain.expiry_queue.reserve(entry_capacity);
     }
     _snapshot = RuntimeModifierPodSnapshot{};
-    _planned_snapshot = RuntimeModifierPodSnapshot{};
     _report = RuntimeModifierPodReport{};
     _configured = false;
-    _plan_ready = false; _view_cursor = {};
+    _plan_ready = false; _plan_unchanged = false; _view_cursor = {};
 }
 
 uint64_t RuntimeModifierPodAuthority::hash_mix(uint64_t value, uint64_t input) noexcept {
@@ -195,6 +194,7 @@ bool RuntimeModifierPodAuthority::configure(const RuntimeModifierPodCatalog &cat
     _catalog.catalog_hash = expected_hash;
     _configured = true;
     _plan_ready = false;
+    _plan_unchanged = false;
     _current = State{};
     _current.state_hash = state_hash(_current);
     _next = State{};

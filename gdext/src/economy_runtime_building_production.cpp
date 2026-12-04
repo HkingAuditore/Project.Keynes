@@ -542,9 +542,14 @@ bool NativeEconomyRuntime::run_building_production_cell(
         }
         return false;
     };
+    const int32_t cell_days = cell_elapsed_days(cell);
 #include "economy_runtime_building_production_owner_retention_plan.inc"
 #include "economy_runtime_building_production_input_quote.inc"
+    {
+        StartupProducerMemoScope working_capital_startup_memo(*this);
 #include "economy_runtime_building_production_working_capital.inc"
+    }
+    cell_input_select_cache_active = false;
     const auto production_phases_started = Clock::now();
     auto process_phase = [&](bool cycle_flow_phase) -> bool {
 #include "economy_runtime_building_production_process_output.inc"

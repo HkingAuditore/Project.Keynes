@@ -507,6 +507,8 @@ bool NativeSimulationHost::drain_effect_transport_queues(std::string &error) {
     // Replay retires and upserts strictly in arrival order. Draining either
     // deque wholesale reorders "submit then retire" into "retire then submit",
     // and the retired instance comes back on the next plan.
+    RuntimeEffectPodAuthority::MutationBatchGuard effect_batch(
+        _effect_pod_authority);
     while (!removes.empty() || !instances.empty()) {
         const bool take_remove =
             !removes.empty() &&
@@ -525,12 +527,9 @@ bool NativeSimulationHost::drain_effect_transport_queues(std::string &error) {
             // "generation superseded" through the same token, and both are
             // benign here -- the queued retire simply has nothing to retire.
             if (error == "effect_pod_instance_stale_generation") {
-                const auto &known = _effect_pod_authority.snapshot().instances;
-                const bool id_present = std::any_of(
-                    known.begin(), known.end(),
-                    [&item](const RuntimeEffectPodInstance &instance) {
-                        return instance.instance_id == item.instance_id;
-                    });
+                const bool id_present =
+                    _effect_pod_authority.instance_index_for_id(
+                        item.instance_id) >= 0;
                 if (id_present)
                     _effect_retire_stale_count.fetch_add(
                         1, std::memory_order_release);
@@ -642,7 +641,8 @@ bool NativeSimulationHost::execute_effect_worker_stage(
 
     const auto plan_started = std::chrono::steady_clock::now();
     RuntimeEffectPodPlan plan;
-    if (!_effect_pod_authority.plan_day(day, input_generation, plan, error)) {
+    if (!_effect_pod_authority.plan_day(day, input_generation, plan, error,
+                                        /*populate_snapshot=*/false)) {
         _effect_pod_authority.discard_plan();
         return false;
     }
@@ -755,9 +755,34 @@ bool NativeSimulationHost::execute_effect_worker_stage(
     // ACKs are applied at the top of this stage via drain_effect_transport_queues.
     _effect_pod_ack_count.store(0u, std::memory_order_release);
     // F8: publish immutable snapshot for main-thread EffectRuntime write-back.
+    // Skip re-copying the multi-megabyte metric_values/metric_revisions vectors
+    // when this ring slot already holds the exact same metrics_version.
     uint32_t effect_slot = 0;
     if (_effect_snapshots.try_begin_write(effect_slot)) {
-        _effect_snapshots.write_buffer(effect_slot) = snapshot;
+        RuntimeEffectPodSnapshot &dst = _effect_snapshots.write_buffer(effect_slot);
+        dst.abi_version = snapshot.abi_version;
+        dst.catalog_version = snapshot.catalog_version;
+        dst.catalog_hash = snapshot.catalog_hash;
+        dst.catalog_revision = snapshot.catalog_revision;
+        dst.generation = snapshot.generation;
+        dst.deterministic_state_hash = snapshot.deterministic_state_hash;
+        dst.committed_day = snapshot.committed_day;
+        if (dst.metrics_version != snapshot.metrics_version ||
+            dst.metric_values.size() != snapshot.metric_values.size() ||
+            dst.metric_revisions.size() != snapshot.metric_revisions.size()) {
+            dst.metric_values = snapshot.metric_values;
+            dst.metric_revisions = snapshot.metric_revisions;
+            dst.metrics_version = snapshot.metrics_version;
+        }
+        if (dst.content_version != snapshot.content_version ||
+            dst.instances.size() != snapshot.instances.size() ||
+            dst.command_arena.size() != snapshot.command_arena.size() ||
+            dst.transactions.size() != snapshot.transactions.size()) {
+            dst.instances = snapshot.instances;
+            dst.command_arena = snapshot.command_arena;
+            dst.transactions = snapshot.transactions;
+            dst.content_version = snapshot.content_version;
+        }
         _effect_snapshots.publish(effect_slot);
     }
     _effect_day_stage_ok = true;

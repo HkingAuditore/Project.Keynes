@@ -132,15 +132,15 @@ uint64_t ModifierRuntime::stat_bucket_version(int32_t domain, const int32_t *sta
     //
     // Only the ECONOMY domain can carry a derived cell layer, and only for
     // GROUP-scoped stats, so other domains keep their historical hash exactly.
-    if (domain == ECONOMY && !_derived_cell_front.rows.empty()) {
-        hash = (hash ^ _derived_cell_front.generation) * 1099511628211ULL;
+    if (domain == ECONOMY && !_derived_stat_monotonic_versions.empty()) {
         for (size_t i = 0; i < stat_count; ++i) {
             const int32_t sid = stat_ids[i];
-            const uint64_t layer_version = sid >= 0 &&
-                    static_cast<size_t>(sid) <
-                        _derived_cell_front.stat_versions.size()
-                ? _derived_cell_front.stat_versions[static_cast<size_t>(sid)] : 0;
-            hash = (hash ^ layer_version) * 1099511628211ULL;
+            const uint64_t mono_version = sid >= 0 &&
+                    static_cast<size_t>(sid) < _derived_stat_monotonic_versions.size()
+                ? _derived_stat_monotonic_versions[static_cast<size_t>(sid)] : 0;
+            if (mono_version != 0) {
+                hash = (hash ^ mono_version) * 1099511628211ULL;
+            }
         }
     }
     return hash;

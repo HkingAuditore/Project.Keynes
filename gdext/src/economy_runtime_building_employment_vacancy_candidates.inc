@@ -60,8 +60,10 @@
             int64_t transferable_funds = 0;
         };
         thread_local std::vector<EmploymentSourcePool> employment_source_pools;
+        thread_local std::vector<int32_t> active_pool_eths;
         unemployed_budget_by_eth.assign(static_cast<size_t>(n_eth), 0);
         employment_source_pools.clear();
+        active_pool_eths.clear();
         for (int32_t eth = 0; eth < n_eth; ++eth) {
             const int32_t pool = pool_slot_for_eth(eth);
             if (pool < 0) continue;
@@ -71,6 +73,7 @@
                 cell, source_signature, -1, _saturation_count);
             const int64_t available = std::max<int64_t>(0,
                 population_store().population[pool]);
+            if (available > 0) active_pool_eths.push_back(eth);
             const int64_t current_disposable = available > 0
                 ? unemployed_disposable_income(pool) : 0;
             employment_source_pools.push_back({
@@ -236,7 +239,11 @@
                 group.owner_signature_id < static_cast<int32_t>(_signatures.size())) {
                 const int32_t owner_profession =
                     _signatures[group.owner_signature_id].profession_id;
-                for (int32_t eth = 0; eth < n_eth; ++eth) {
+                const int32_t eth_count = capture_employment_diagnostics
+                    ? n_eth : static_cast<int32_t>(active_pool_eths.size());
+                for (int32_t eth_i = 0; eth_i < eth_count; ++eth_i) {
+                    const int32_t eth = capture_employment_diagnostics
+                        ? eth_i : active_pool_eths[static_cast<size_t>(eth_i)];
                     const int32_t target_sig = signature_for_profession_ethnicity(
                         owner_profession, eth);
                     if (target_sig < 0) continue;
@@ -258,7 +265,11 @@
                 const int64_t gross = expected_employee_hiring_gross(role, fi);
                 const int64_t wage = expected_after_tax_income(
                     cell, role.profession_id, gross, _saturation_count);
-                for (int32_t eth = 0; eth < n_eth; ++eth) {
+                const int32_t eth_count = capture_employment_diagnostics
+                    ? n_eth : static_cast<int32_t>(active_pool_eths.size());
+                for (int32_t eth_i = 0; eth_i < eth_count; ++eth_i) {
+                    const int32_t eth = capture_employment_diagnostics
+                        ? eth_i : active_pool_eths[static_cast<size_t>(eth_i)];
                     const int32_t target_sig = signature_for_profession_ethnicity(
                         role.profession_id, eth);
                     if (target_sig < 0) continue;
@@ -312,7 +323,9 @@
                 diagnostic->hurdle_q16 = hurdle;
             }
             if (candidate.role < 0) {
-                if (candidate.target_disposable < 0)
+                if (candidate.target_disposable < 0 ||
+                    (candidate.target_disposable <= 0 &&
+                     candidate.utilization_q16 <= 0))
                     return deny(EMPLOYMENT_REJECTION_TARGET_DISPOSABLE);
                 // A funded unemployment transfer is reservation income. An
                 // owner vacancy may not consume that pool when its projected
@@ -351,10 +364,14 @@
         thread_local std::vector<int32_t> candidate_eth_offsets;
         thread_local std::vector<int32_t> candidate_eth_indices;
         candidate_eth_offsets.assign(static_cast<size_t>(n_eth) + 1, 0);
-        for (const EmploymentJobOption &candidate : employment_candidates) {
+        thread_local std::vector<uint8_t> candidate_eligible_flags;
+        candidate_eligible_flags.assign(employment_candidates.size(), 0);
+        for (size_t ci = 0; ci < employment_candidates.size(); ++ci) {
+            const EmploymentJobOption &candidate = employment_candidates[ci];
             if (candidate.source_ethnicity >= 0 && candidate.source_ethnicity < n_eth &&
                 candidate_eligible_for_pool(candidate, candidate.source_ethnicity,
                     diagnostic_for(candidate))) {
+                candidate_eligible_flags[ci] = 1;
                 ++candidate_eth_offsets[static_cast<size_t>(candidate.source_ethnicity) + 1];
             }
         }
@@ -368,17 +385,15 @@
         candidate_eth_write = candidate_eth_offsets;
         for (int32_t index = 0; index < static_cast<int32_t>(
                 employment_candidates.size()); ++index) {
+            if (candidate_eligible_flags[static_cast<size_t>(index)] == 0) continue;
             const EmploymentJobOption &candidate = employment_candidates[
                 static_cast<size_t>(index)];
-            if (candidate.source_ethnicity < 0 || candidate.source_ethnicity >= n_eth ||
-                !candidate_eligible_for_pool(candidate, candidate.source_ethnicity,
-                    nullptr)) continue;
             candidate_eth_indices[static_cast<size_t>(candidate_eth_write[
                 static_cast<size_t>(candidate.source_ethnicity)]++)] = index;
         }
         // Deterministic largest-remainder allocation over the complete
         // cell-local candidate set.
-        for (int32_t eth = 0; eth < n_eth; ++eth) {
+        for (const int32_t eth : active_pool_eths) {
             int64_t total_weight = 0;
             int64_t allocated = 0;
             const int32_t begin = candidate_eth_offsets[static_cast<size_t>(eth)];

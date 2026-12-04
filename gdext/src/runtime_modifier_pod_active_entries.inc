@@ -218,9 +218,14 @@ void RuntimeModifierPodAuthority::rebuild_buckets(
 }
 
 uint64_t RuntimeModifierPodAuthority::state_hash(const State &state) const {
+    return state_hash_with(state, state.generation, state.committed_day);
+}
+
+uint64_t RuntimeModifierPodAuthority::state_hash_with(
+        const State &state, uint64_t generation, int64_t committed_day) const {
     uint64_t hash = FNV_OFFSET;
-    hash = hash_value(hash, state.generation);
-    hash = hash_value(hash, state.committed_day);
+    hash = hash_value(hash, generation);
+    hash = hash_value(hash, committed_day);
     for (size_t d = 0; d < state.domains.size(); ++d) {
         const DomainState &domain = state.domains[d];
         hash = hash_value(hash, static_cast<uint16_t>(d));
@@ -257,13 +262,16 @@ uint64_t RuntimeModifierPodAuthority::state_hash(const State &state) const {
 }
 
 void RuntimeModifierPodAuthority::build_snapshot(
-        const State &state, RuntimeModifierPodSnapshot &out) const {
-    out = RuntimeModifierPodSnapshot{};
+        const State &state, RuntimeModifierPodSnapshot &out,
+        bool use_cached_hash) const {
     out.abi_version = RUNTIME_MODIFIER_POD_ABI_VERSION;
     out.catalog_hash = _catalog.catalog_hash;
     out.generation = state.generation;
     out.committed_day = state.committed_day;
-    out.state_hash = state_hash(state);
+    out.state_hash = use_cached_hash ? state.state_hash : state_hash(state);
+    out.entries.clear();
+    out.buckets.clear();
+    out.acks.clear();
     for (size_t i = 0; i < state.domains.size(); ++i) {
         out.domain_versions[i] = state.domains[i].version;
         for (const auto &entry : state.domains[i].entries) {

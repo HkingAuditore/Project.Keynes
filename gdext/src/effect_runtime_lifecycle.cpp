@@ -10,6 +10,8 @@ void EffectRuntime::advance_committed_generation() {
 
 void EffectRuntime::reset_runtime_state() {
     _pod_snapshot_generation = 0;
+    _pod_snapshot_content_version = 0;
+    _pod_snapshot_catalog_revision = 0;
     advance_committed_generation();
     _current_day = -1;
     _last_completed_day = -1;

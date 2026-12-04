@@ -15,7 +15,7 @@
             ++_recovery_candidates;
             const int64_t restart_input_cost = mul_div_sat(saturating_mul(
                 saturating_mul(input_cost, group.count, _saturation_count),
-                std::max(1, _epoch_days.get()), _saturation_count),
+                cell_elapsed_days(cell), _saturation_count),
                 recovery_probe_floor_q16, Q16_ONE, _saturation_count);
             const int64_t owner_cash = owner_slot >= 0
                 ? std::max<int64_t>(0, population_store().funds[owner_slot]) : 0;
@@ -28,7 +28,7 @@
             bool physical_inputs_available = inputs_available;
             recovery_probe_goods.clear();
             const int64_t building_days = saturating_mul(
-                group.count, std::max(1, _epoch_days.get()), _saturation_count);
+                group.count, cell_elapsed_days(cell), _saturation_count);
             for (int32_t i = 0; physical_inputs_available && i < type.input_count; ++i) {
                 const ProductionInput &item = _building_inputs[type.input_begin + i];
                 const int64_t required_q16 = std::clamp<int64_t>(
@@ -301,7 +301,7 @@
             std::clamp<int64_t>(group.planned_utilization_q16, 0, Q16_ONE));
         group.purchase_intent_capacity_q16 = 0;
         const int64_t group_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
+            group.count, cell_elapsed_days(cell), _saturation_count);
         group.last_expected_revenue = mul_div_sat(
             saturating_mul(group_days, full_capacity_revenue, _saturation_count),
             effective_execution_q16, Q16_ONE, _saturation_count);

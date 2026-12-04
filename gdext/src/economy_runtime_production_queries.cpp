@@ -356,20 +356,19 @@ NativeEconomyRuntime::owner_opportunity_quote(
             int64_t reference_sat = sat;
             const auto reference = owner_opportunity_quote_uncached(group, owner_fillability_q16, employee_fillability_q16, reference_sat);
             memo.owner = previous_owner;
-            if (!(reference == *found->second.first) || reference_sat - sat != found->second.second) {
+            if (!(reference == found->second.first) || reference_sat - sat != found->second.second) {
                 std::fprintf(stderr, "[owner-quote-memo-mismatch] day=%lld cell=%d type=%d\n", static_cast<long long>(_current_day.get()), group.cell, group.type_id);
                 std::abort();
             }
         }
         sat += found->second.second;
-        return *found->second.first;
+        return found->second.first;
     }
     const int64_t before = sat;
     EconomyCostProbe::record("owner_quote.memo_miss", _current_day.get(), 0.0, 1);
     auto result = owner_opportunity_quote_uncached(group, owner_fillability_q16, employee_fillability_q16, sat);
     memo.quotes.emplace(std::vector<int64_t>(key),
-        std::make_pair(std::make_shared<const OwnerOpportunityQuote>(result),
-                       sat - before));
+        std::make_pair(result, sat - before));
     return result;
 }
 

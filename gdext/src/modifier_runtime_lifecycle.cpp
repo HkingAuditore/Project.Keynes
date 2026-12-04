@@ -99,7 +99,23 @@ double ModifierRuntime::effective_value(int32_t domain, const char *key,
     return effective_value(domain, stat_id(key), entity_handle, group_handle, base_value);
 }
 
+void ModifierRuntime::bump_derived_stat_monotonic_versions(
+        const DerivedCellFront &prev, const DerivedCellFront &next) {
+    const size_t n = std::max(prev.stat_versions.size(), next.stat_versions.size());
+    if (_derived_stat_monotonic_versions.size() < n) {
+        _derived_stat_monotonic_versions.resize(n, 0);
+    }
+    for (size_t sid = 0; sid < n; ++sid) {
+        const uint64_t pv = sid < prev.stat_versions.size() ? prev.stat_versions[sid] : 0;
+        const uint64_t nv = sid < next.stat_versions.size() ? next.stat_versions[sid] : 0;
+        if (pv != 0 || nv != 0) {
+            ++_derived_stat_monotonic_versions[sid];
+        }
+    }
+}
+
 void ModifierRuntime::restore_derived_cell_layer(DerivedCellFront front) {
+    bump_derived_stat_monotonic_versions(_derived_cell_front, front);
     _derived_layer_generation = front.generation;
     _derived_cell_front = std::move(front);
 }
@@ -111,6 +127,7 @@ void ModifierRuntime::copy_derived_cell_layer_from(const ModifierRuntime &source
         _derived_cell_front.map_generation == front.map_generation) return;
     // Copy an empty front as well: removing the last contribution must reach
     // the consumer with the same generation as an ordinary replacement.
+    bump_derived_stat_monotonic_versions(_derived_cell_front, front);
     _derived_cell_front = front;
     _derived_layer_generation = source._derived_layer_generation;
 }
@@ -119,6 +136,8 @@ void ModifierRuntime::reset_runtime_state(int32_t cell_count) {
     _cell_count = cell_count;
     _current_day = -1;
     _pod_snapshot_generation = 0;
+    _pod_snapshot_catalog_hash = 0;
+    _pod_applied_store_versions.fill(0);
     _pending_commands.clear();
     _results.clear();
     _events.clear();
@@ -138,6 +157,7 @@ void ModifierRuntime::reset_runtime_state(int32_t cell_count) {
     _bucket_rebuild_ms_total = 0.0;
     _error_counts.clear();
     _derived_cell_front = DerivedCellFront{};
+    _derived_stat_monotonic_versions.clear();
     _derived_layer_generation = 0;
     _derived_layer_installs = 0;
     _derived_layer_install_skips = 0;

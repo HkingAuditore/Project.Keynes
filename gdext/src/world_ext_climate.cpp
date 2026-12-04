@@ -422,13 +422,8 @@ double DCWorldExt::run_climate_pass_a(const Dictionary &cp_struct, double phase,
     if (_modifier_runtime != nullptr) {
         const ModifierRuntime *modifier =
             static_cast<const ModifierRuntime *>(_modifier_runtime);
-        for (int i = 0; i < n; ++i) {
-            double add = 0.0;
-            double factor = 1.0;
-            modifier->climate_radiative_terms(i, add, factor);
-            kin.radiative_modifier_add[size_t(i)] = float(add);
-            kin.radiative_modifier_factor[size_t(i)] = float(factor);
-        }
+        modifier->climate_radiative_terms_fill(static_cast<uint32_t>(n),
+            kin.radiative_modifier_add.data(), kin.radiative_modifier_factor.data());
     }
 
     kin.scalars.season_phase = season_phase;

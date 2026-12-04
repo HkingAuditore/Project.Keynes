@@ -61,9 +61,13 @@ bool EconomyAuthorityTransfer::restore_owner_mobility_continuation(
     std::vector<Cooldown> rows;
     if (!decode(state, rows, error)) return false;
     runtime._owner_mobility_cooldowns.clear();
+    runtime._owner_mobility_cooldowns.reserve(rows.size());
     for (const auto &row : rows)
         runtime._owner_mobility_cooldowns.push_back(
             {row.cell, row.source_group, row.target_group, row.until_day});
+    runtime._owner_mobility_cooldown_index.clear();
+    runtime._owner_mobility_cooldown_index_dirty = true;
+    runtime._owner_mobility_cooldowns_pruned_day = -1;
     return true;
 }
 } // namespace pk

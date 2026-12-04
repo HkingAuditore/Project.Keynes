@@ -18,6 +18,12 @@
     std::vector<EnvironmentCurve> _environment_curves;
     std::vector<std::string> _need_ids;
     std::vector<int32_t> _ethnicity_need_factor_q16;
+    // 世界难度对居民需求的缩放，按 Need::satisfaction_tier 分三档：
+    // 索引 0 = SAT_DIM_BASIC（基本/生存），1 = 舒适，2 = 奢侈。Q16。
+    // 在装表时折进 `_needs[].base_qty_per_person`，所以需求下单、生存线、
+    // 满意度分母、生活成本、承载力、殖民与军队口粮都自动同比例。
+    // 默认全 1.0，等于旧行为；由 `configure_profile` 从 profile 覆盖。
+    std::array<int32_t, 3> _need_scale_by_tier_q16{{65536, 65536, 65536}};
     std::vector<Rule> _rules;
     std::vector<int64_t> _rule_params;
     EconomyKeyedVariableRecords<std::string> _profession_ids{{{26, 9}, "catalog_ids.profession_ids", EconomyFieldEncoding::CanonicalRecord, 1}};

@@ -216,7 +216,7 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
                         effective_building_output_quantity(
                             group, output.good_id, output.quantity, Q16_ONE,
                             saturating_mul(group.count,
-                                std::max(1, _epoch_days.get()), _saturation_count),
+                                cell_elapsed_days(cell), _saturation_count),
                             _saturation_count);
                     if (relevant) group_relevant_output = saturating_add(
                         group_relevant_output, full_output, _saturation_count);
@@ -247,7 +247,7 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
                 for (int32_t stable_need : _survival_food_need_stable_ids) {
                     required_food = saturating_add(required_food,
                         survival_required_units(owner_slot, stable_need,
-                            _epoch_days.get(), environment, _saturation_count),
+                            cell_elapsed_days(cell), environment, _saturation_count),
                         _saturation_count);
                 }
                 const int64_t protected_food = saturating_add(saturating_mul(
@@ -263,7 +263,7 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
                 if ((owner_output_flags[owner] & 4) != 0 && full_clothing_output > 0) {
                     const int64_t required_clothing = survival_required_units(
                         owner_slot, _survival_clothing_need_stable_id,
-                        _epoch_days.get(), environment, _saturation_count);
+                        cell_elapsed_days(cell), environment, _saturation_count);
                     owner_clothing_floor_q16[owner] = std::clamp<int64_t>(
                         saturating_add(saturating_mul(required_clothing, Q16_ONE,
                             _saturation_count), full_clothing_output - 1,
@@ -403,7 +403,7 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
                 int64_t probe_cost = saturating_mul(
                     saturating_mul(candidate.sample_unit_input_cost,
                         candidate.count, _saturation_count),
-                    std::max(1, _epoch_days.get()), _saturation_count);
+                    cell_elapsed_days(cell), _saturation_count);
                 probe_cost /= 32;
                 const int32_t owner_slot = find_cohort_slot(
                     cell, candidate.owner_signature_id);

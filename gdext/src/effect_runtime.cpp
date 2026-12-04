@@ -169,6 +169,19 @@ bool EffectRuntime::apply_pod_snapshot(const RuntimeEffectPodSnapshot &snapshot,
         error = "effect_pod_snapshot_generation_regression";
         return false;
     }
+    if (_pod_snapshot_generation != 0 &&
+        snapshot.content_version != 0 &&
+        snapshot.content_version == _pod_snapshot_content_version &&
+        snapshot.catalog_revision == _pod_snapshot_catalog_revision) {
+        _current_day = snapshot.committed_day;
+        _last_completed_day = snapshot.committed_day;
+        _run_day = -1;
+        _run_cursor = 0;
+        _committed_generation = std::max<uint64_t>(_committed_generation,
+            snapshot.generation);
+        _pod_snapshot_generation = snapshot.generation;
+        return true;
+    }
 
     // Economy enqueues family colonization (and canal) builtins onto this
     // main-thread EffectRuntime with program_id == -1. The worker POD snapshot
@@ -616,6 +629,8 @@ bool EffectRuntime::apply_pod_snapshot(const RuntimeEffectPodSnapshot &snapshot,
     _committed_generation = std::max<uint64_t>(_committed_generation,
         snapshot.generation);
     _pod_snapshot_generation = snapshot.generation;
+    _pod_snapshot_content_version = snapshot.content_version;
+    _pod_snapshot_catalog_revision = snapshot.catalog_revision;
     return true;
 }
 

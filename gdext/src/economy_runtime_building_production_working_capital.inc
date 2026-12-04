@@ -62,7 +62,7 @@
                         effective_building_output_quantity(
                             group, output.good_id, output.quantity, desired_scale,
                             saturating_mul(group.count,
-                                std::max(1, _epoch_days.get()), _saturation_count),
+                                cell_days, _saturation_count),
                             _saturation_count);
                     const int32_t signal = market_signal_index(cell, good);
                     const int64_t realized = signal >= 0
@@ -71,7 +71,7 @@
                     const int64_t exports = flow >= 0 ? _trade_flows.export_ema[flow] : 0;
                     const int64_t target = merchant_inventory_target(
                         market, good, signal, realized, exports,
-                        offered / std::max(1, _epoch_days.get()), _saturation_count);
+                        offered / cell_days, _saturation_count);
                     const int64_t quota = merchant_procurement_quota(
                         market, good, signal, offered, target,
                         market_store().stock[idx], realized, exports, _saturation_count);
@@ -121,7 +121,7 @@
                     survival_absorption_q16, Q16_ONE, _saturation_count);
                 if (type.behavior_id == 1 || type.behavior_id == 2) {
                     const int64_t building_days = saturating_mul(
-                        group.count, std::max(1, _epoch_days.get()), _saturation_count);
+                        group.count, cell_days, _saturation_count);
                     for (int32_t edge = 0; edge < type.resource_count; ++edge) {
                         const ResourceAmount &item = _building_resources[
                             type.resource_begin + edge];

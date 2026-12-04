@@ -100,6 +100,73 @@ uint64_t mix_bytes(uint64_t hash, const void *data, size_t size) noexcept {
     return hash;
 }
 
+// Bit-exact FNV-1a over an int64_t array, collapsing runs of zero entries via
+// FNV_PRIME^(8 * run_len) mod 2^64. Since (h ^ 0) * P == h * P, skipping a
+// contiguous run of k zero int64_t values with one modular power multiply is
+// mathematically identical to byte-by-byte FNV-1a while avoiding serial
+// per-byte multiply latency on sparse metric slabs.
+constexpr std::array<uint64_t, 32> build_fnv_pow8_table() noexcept {
+    std::array<uint64_t, 32> table{};
+    uint64_t p = FNV_PRIME;
+    uint64_t p2 = p * p;
+    uint64_t p4 = p2 * p2;
+    uint64_t cur = p4 * p4; // FNV_PRIME^8
+    for (size_t i = 0; i < table.size(); ++i) {
+        table[i] = cur;
+        cur *= cur;
+    }
+    return table;
+}
+
+constexpr std::array<uint64_t, 32> FNV_POW8_2K = build_fnv_pow8_table();
+
+inline uint64_t mix_zero_int64_run(uint64_t hash, size_t zero_count) noexcept {
+    size_t bit = 0;
+    while (zero_count != 0) {
+        if ((zero_count & size_t{1}) != 0) {
+            hash *= FNV_POW8_2K[bit];
+        }
+        zero_count >>= 1;
+        ++bit;
+    }
+    return hash;
+}
+
+uint64_t mix_int64_slice(uint64_t hash, const int64_t *data, size_t count) noexcept {
+    size_t zero_run = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const int64_t v = data[i];
+        if (v == 0) {
+            ++zero_run;
+            continue;
+        }
+        if (zero_run != 0) {
+            hash = mix_zero_int64_run(hash, zero_run);
+            zero_run = 0;
+        }
+        hash = mix_bytes(hash, &v, sizeof(v));
+    }
+    if (zero_run != 0) {
+        hash = mix_zero_int64_run(hash, zero_run);
+    }
+    return hash;
+}
+
+uint64_t mix_int64_slice_sparse(uint64_t hash, const int64_t *data, size_t count,
+                                const std::vector<uint32_t> &nonzero_indices) noexcept {
+    size_t prev = 0;
+    for (uint32_t idx : nonzero_indices) {
+        const size_t pos = static_cast<size_t>(idx);
+        if (pos >= count) break;
+        if (pos > prev) hash = mix_zero_int64_run(hash, pos - prev);
+        const int64_t v = data[pos];
+        hash = mix_bytes(hash, &v, sizeof(v));
+        prev = pos + 1;
+    }
+    if (count > prev) hash = mix_zero_int64_run(hash, count - prev);
+    return hash;
+}
+
 template <typename T>
 uint64_t mix_value(uint64_t hash, const T &value) noexcept {
     return mix_bytes(hash, &value, sizeof(value));
@@ -152,6 +219,13 @@ void RuntimeEffectPodAuthority::reset(uint32_t instance_capacity,
         RUNTIME_EFFECT_POD_MAX_COMMAND_ARENA));
     _current = State{};
     _next = State{};
+    _instance_id_index.clear();
+    _mutation_batch_depth = 0;
+    _mutation_batch_dirty = false;
+    ++_metrics_version;
+    ++_content_version;
+    _nonzero_metrics_cache_version = 0;
+    _plan_content_changed = false;
     _current.instances.reserve(std::min<uint32_t>(_instance_capacity, 4096u));
     _next.instances.reserve(std::min<uint32_t>(_instance_capacity, 4096u));
     _current.transactions.reserve(std::min<uint32_t>(_transaction_capacity, 1024u));
@@ -503,14 +577,44 @@ bool RuntimeEffectPodAuthority::validate_instance(
     return true;
 }
 
+void RuntimeEffectPodAuthority::publish_current_state_or_defer() {
+    if (_mutation_batch_depth > 0) {
+        _mutation_batch_dirty = true;
+        return;
+    }
+    ++_content_version;
+    _current.deterministic_state_hash = compute_state_hash(_current);
+    build_snapshot(_current, _snapshot);
+    rebuild_report();
+}
+
+void RuntimeEffectPodAuthority::end_mutation_batch() {
+    if (_mutation_batch_depth == 0) return;
+    --_mutation_batch_depth;
+    if (_mutation_batch_depth == 0 && _mutation_batch_dirty) {
+        _mutation_batch_dirty = false;
+        ++_content_version;
+        _current.deterministic_state_hash = compute_state_hash(_current);
+        build_snapshot(_current, _snapshot);
+        rebuild_report();
+    }
+}
+
+void RuntimeEffectPodAuthority::rebuild_instance_id_index() {
+    _instance_id_index.clear();
+    _instance_id_index.reserve(_current.instances.size());
+    for (size_t i = 0; i < _current.instances.size(); ++i) {
+        _instance_id_index.emplace(
+            _current.instances[i].instance_id, static_cast<int32_t>(i));
+    }
+}
+
 int32_t RuntimeEffectPodAuthority::instance_index(
         int64_t instance_id, uint32_t generation) const {
-    for (size_t i = 0; i < _current.instances.size(); ++i) {
-        const auto &instance = _current.instances[i];
-        if (instance.instance_id == instance_id && instance.generation == generation)
-            return static_cast<int32_t>(i);
-    }
-    return -1;
+    const int32_t index = instance_index_for_id(instance_id);
+    if (index < 0) return -1;
+    return _current.instances[static_cast<size_t>(index)].generation == generation
+        ? index : -1;
 }
 
 int32_t RuntimeEffectPodAuthority::transaction_index(int64_t transaction_id) const {
@@ -535,23 +639,16 @@ bool RuntimeEffectPodAuthority::definition_is_managed(
 
 int32_t RuntimeEffectPodAuthority::program_id_for_instance(
         int64_t instance_id, uint32_t generation) const noexcept {
-    for (const RuntimeEffectPodInstance &instance : _current.instances) {
-        if (instance.instance_id == instance_id &&
-            instance.generation == generation) {
-            return instance.program_id;
-        }
-    }
-    return -1;
+    const int32_t index = instance_index_for_id(instance_id);
+    if (index < 0) return -1;
+    const auto &instance = _current.instances[static_cast<size_t>(index)];
+    return instance.generation == generation ? instance.program_id : -1;
 }
 
 int32_t RuntimeEffectPodAuthority::instance_index_for_id(
         int64_t instance_id) const noexcept {
-    for (size_t i = 0; i < _current.instances.size(); ++i) {
-        if (_current.instances[i].instance_id == instance_id) {
-            return static_cast<int32_t>(i);
-        }
-    }
-    return -1;
+    const auto it = _instance_id_index.find(instance_id);
+    return it == _instance_id_index.end() ? -1 : it->second;
 }
 
 #include "runtime_effect_pod_selftest.inc"

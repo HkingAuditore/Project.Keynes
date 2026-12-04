@@ -78,6 +78,11 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
     _commands = std::move(commands);
     _receipts = std::move(receipts);
     _terminal_receipts = std::move(terminals);
+    _terminal_receipt_index.clear();
+    _terminal_receipt_index.reserve(_terminal_receipts.size());
+    for (size_t i = 0; i < _terminal_receipts.size(); ++i) {
+        _terminal_receipt_index[_terminal_receipts[i].request_id] = i;
+    }
     return true;
 }
 } // namespace pk

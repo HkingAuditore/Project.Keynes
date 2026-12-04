@@ -171,10 +171,12 @@ public:
                   RuntimeModifierPodReport &report,
                   std::string &error,
                   const std::vector<std::vector<RuntimeModifierPodCommand>> *atomic_batches = nullptr,
-                  std::vector<uint8_t> *atomic_batch_ok = nullptr);
+                  std::vector<uint8_t> *atomic_batch_ok = nullptr,
+                  bool populate_snapshot_payload = true);
     bool commit_day(RuntimeModifierPodSnapshot &planned_snapshot,
                     std::string &error);
     void discard_plan();
+    bool plan_unchanged() const { return _plan_unchanged; }
 
     const RuntimeModifierPodSnapshot &snapshot() const { return _snapshot; }
     RuntimeModifierCommittedView copy_committed_view() const;
@@ -236,19 +238,25 @@ private:
     void rebuild_buckets(const State &state,
                          std::vector<RuntimeModifierPodBucket> &out) const;
     void rebuild_expiry_queue(DomainState &domain) const;
-    void build_snapshot(const State &state, RuntimeModifierPodSnapshot &out) const;
+    void build_snapshot(const State &state, RuntimeModifierPodSnapshot &out,
+                        bool use_cached_hash = false) const;
     uint64_t state_hash(const State &state) const;
+    uint64_t state_hash_with(const State &state, uint64_t generation,
+                             int64_t committed_day) const;
     void set_error(RuntimeModifierPodReport &report, const char *reason) const;
 
     RuntimeModifierPodCatalog _catalog;
     State _current;
     State _next;
     RuntimeModifierPodSnapshot _snapshot;
-    RuntimeModifierPodSnapshot _planned_snapshot;
     RuntimeModifierPodReport _report{};
     std::vector<RuntimeModifierPodCommand> _pending_identities;
     bool _configured = false;
     bool _plan_ready = false;
+    bool _plan_unchanged = false;
+    uint64_t _planned_generation = 0;
+    int64_t _planned_day = -1;
+    uint64_t _planned_state_hash = 0;
     mutable RuntimeCommittedViewVersion _view_cursor;
 };
 

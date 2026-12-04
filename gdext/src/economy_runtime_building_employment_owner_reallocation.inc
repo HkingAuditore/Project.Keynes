@@ -26,9 +26,44 @@
         employee_owner_sources.clear();
         owner_job_group_used.assign(static_cast<size_t>(last - first), uint8_t{0});
         int64_t local_merchant_population = 0;
+        thread_local std::vector<int32_t> cell_present_eths;
+        thread_local std::vector<int32_t> owner_slot_by_profession;
+        thread_local std::vector<int32_t> owner_eth_by_profession;
+        cell_present_eths.clear();
+        owner_slot_by_profession.assign(static_cast<size_t>(professions), -1);
+        owner_eth_by_profession.assign(static_cast<size_t>(professions),
+                                       std::numeric_limits<int32_t>::max());
+        population_store().for_each_in_cell(cell, [&](int32_t slot) {
+            if (is_merchant_slot(slot)) {
+                local_merchant_population = saturating_add(
+                    local_merchant_population,
+                    std::max<int64_t>(0, population_store().population[slot]),
+                    _saturation_count);
+            }
+            const uint32_t sig = population_store().signature_id[slot];
+            if (sig < _signatures.size()) {
+                const int32_t eth = _signatures[sig].ethnicity_id;
+                const int32_t prof = _signatures[sig].profession_id;
+                if (population_store().population[slot] > 0 &&
+                    eth >= 0 && eth < n_eth) {
+                    cell_present_eths.push_back(eth);
+                }
+                if (population_store().owner_employed[slot] > 0 &&
+                    prof >= 0 && prof < professions &&
+                    eth >= 0 && eth < n_eth &&
+                    eth < owner_eth_by_profession[static_cast<size_t>(prof)]) {
+                    owner_eth_by_profession[static_cast<size_t>(prof)] = eth;
+                    owner_slot_by_profession[static_cast<size_t>(prof)] = slot;
+                }
+            }
+        });
+        std::sort(cell_present_eths.begin(), cell_present_eths.end());
+        cell_present_eths.erase(
+            std::unique(cell_present_eths.begin(), cell_present_eths.end()),
+            cell_present_eths.end());
         auto owner_slot_for_profession = [&](int32_t profession) -> int32_t {
             if (profession < 0) return -1;
-            for (int32_t eth = 0; eth < n_eth; ++eth) {
+            for (const int32_t eth : cell_present_eths) {
                 const int32_t signature = signature_for_profession_ethnicity(
                     profession, eth);
                 if (signature < 0) continue;
@@ -39,14 +74,6 @@
             }
             return -1;
         };
-        population_store().for_each_in_cell(cell, [&](int32_t slot) {
-            if (is_merchant_slot(slot)) {
-                local_merchant_population = saturating_add(
-                    local_merchant_population,
-                    std::max<int64_t>(0, population_store().population[slot]),
-                    _saturation_count);
-            }
-        });
         for (int32_t g = first; g < last; ++g) {
             const auto group = building_view(static_cast<size_t>(g));
             if (group.cell != cell || group.count <= 0 ||
@@ -72,8 +99,12 @@
             // A restart reservation is only worth protecting while its owners
             // can wait for it; starving owners of a lot that produced nothing
             // (e.g. a hunted-out camp) must be free to take another job.
-            const int32_t incumbent_owner_slot = owner_slot_for_profession(
-                _signatures[group.owner_signature_id].profession_id);
+            const int32_t group_owner_prof =
+                _signatures[group.owner_signature_id].profession_id;
+            const int32_t incumbent_owner_slot =
+                (group_owner_prof >= 0 && group_owner_prof < professions)
+                    ? owner_slot_by_profession[static_cast<size_t>(group_owner_prof)]
+                    : -1;
             static const bool diag_no_starving_release = pk::runtime_switch_value(pk::RuntimeSwitch::PK_DIAG_NO_STARVING_RELEASE) != nullptr;
             const bool incumbent_owners_starving = !diag_no_starving_release && incumbent_owner_slot >= 0 &&
                 population_store().needs_satisfaction[incumbent_owner_slot] <
@@ -96,21 +127,15 @@
                 if (protected_restart_source) {
                     // Preserve the owner, but still collect employee sources
                     // below; only the owner mobility lane is protected.
-                } else if (profession_is_state_service_only(
-                        _signatures[group.owner_signature_id].profession_id)) {
+                } else if (profession_is_state_service_only(group_owner_prof)) {
                     // Military v1: state-service owners never move (state
                     // buildings are owned by the reserved sentinel).
-                } else {
-                    const int32_t source_slot = owner_slot_for_profession(
-                        _signatures[group.owner_signature_id].profession_id);
-                    if (source_slot >= 0 && population_store().owner_employed[
-                            source_slot] > 0) {
-                        const bool source_understaffed =
-                            group.filled_owner < owner_target;
-                        owner_job_sources.push_back(g);
-                        owner_job_source_understaffed.push_back(
-                            source_understaffed ? uint8_t{1} : uint8_t{0});
-                    }
+                } else if (incumbent_owner_slot >= 0) {
+                    const bool source_understaffed =
+                        group.filled_owner < owner_target;
+                    owner_job_sources.push_back(g);
+                    owner_job_source_understaffed.push_back(
+                        source_understaffed ? uint8_t{1} : uint8_t{0});
                 }
             }
             for (int32_t r = 0; r < type.employee_count; ++r) {
@@ -236,8 +261,7 @@
                         projected_owner_income[candidate - first];
                     int32_t candidate_target_signature = -1;
                     int32_t candidate_source_slot = -1;
-                    for (int32_t source_eth = 0; source_eth < n_eth;
-                         ++source_eth) {
+                    for (const int32_t source_eth : cell_present_eths) {
                         const int32_t source_signature =
                             signature_for_profession_ethnicity(
                                 source_profession, source_eth);
@@ -514,7 +538,7 @@
                 // the target owner profession. Search all local ethnicities;
                 // the first eligible slot is deterministic and no ethnicity
                 // equality with the building profile is required.
-                for (int32_t source_eth = 0; source_eth < n_eth; ++source_eth) {
+                for (const int32_t source_eth : cell_present_eths) {
                     // Military v1: a soldier never leaves the service for an
                     // owner seat, so a state-service profession is not a source.
                     if (profession_is_state_service_only(candidate.profession))

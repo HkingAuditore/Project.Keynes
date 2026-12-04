@@ -92,6 +92,7 @@
         int32_t fast_cell = -1;
         uint32_t fast_gen = 1;
         std::vector<uint32_t> producer_stamp;
+        std::vector<uint8_t> producer_has_plan;
         std::vector<int32_t> producer_type;
         std::vector<InvestmentCandidatePlan> producer_plan;
         std::vector<uint32_t> cover_stamp;
@@ -122,6 +123,7 @@
             const size_t bom_slots = bom_count * 4u;
             if (producer_stamp.size() < prod_slots) {
                 producer_stamp.assign(prod_slots, 0);
+                producer_has_plan.assign(prod_slots, 0);
                 producer_type.resize(prod_slots, -1);
                 producer_plan.resize(prod_slots);
                 cover_stamp.assign(prod_slots, 0);
@@ -421,6 +423,27 @@
         int32_t source_group = -1;
         int32_t target_group = -1;
         int64_t until_day = -1;
+    };
+
+    struct OwnerMobilityCooldownKey {
+        int32_t cell = -1;
+        int32_t lo_group = -1;
+        int32_t hi_group = -1;
+        bool operator==(const OwnerMobilityCooldownKey &other) const noexcept {
+            return cell == other.cell && lo_group == other.lo_group &&
+                hi_group == other.hi_group;
+        }
+    };
+
+    struct OwnerMobilityCooldownKeyHash {
+        size_t operator()(const OwnerMobilityCooldownKey &key) const noexcept {
+            uint64_t h = static_cast<uint64_t>(static_cast<uint32_t>(key.cell));
+            h = (h * 11400714819323198485ULL) ^
+                static_cast<uint64_t>(static_cast<uint32_t>(key.lo_group));
+            h = (h * 11400714819323198485ULL) ^
+                static_cast<uint64_t>(static_cast<uint32_t>(key.hi_group));
+            return static_cast<size_t>(h ^ (h >> 32));
+        }
     };
 
     struct StartupRemoteLane {

@@ -47,7 +47,7 @@ int64_t NativeEconomyRuntime::projected_owner_income_per_day(
         group.type_id >= static_cast<int32_t>(_building_types.size()) ||
         group.count <= 0) return 0;
     const BuildingType &type = _building_types[group.type_id];
-    const int64_t days = std::max<int64_t>(1, _epoch_days.get());
+    const int64_t days = cell_elapsed_days(group.cell);
     // Owner mobility is based on people actually attached to this lot. The
     // former max(planned, filled) fallback made an empty lot look profitable
     // at full nameplate capacity and pulled population into phantom income.

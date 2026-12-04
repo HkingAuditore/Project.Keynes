@@ -309,12 +309,8 @@ std::shared_ptr<const RuntimeEnvironmentSnapshot> RuntimeWorldEnvironment::prepa
             state.ice_melt - 0.10 * calendar.anomaly, 0.0, 1.0));
     }
     if (modifiers) {
-        for (uint32_t cell = 0; cell < next.cell_count; ++cell) {
-            double add = 0.0, factor = 1.0;
-            modifier_api::climate_radiative_terms(*modifiers, cell, add, factor);
-            round.radiative_modifier_add[cell] = static_cast<float>(add);
-            round.radiative_modifier_factor[cell] = static_cast<float>(factor);
-        }
+        modifier_api::climate_radiative_terms_fill(*modifiers, next.cell_count,
+            round.radiative_modifier_add.data(), round.radiative_modifier_factor.data());
     }
 
     if (next.climate_weather) {

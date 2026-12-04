@@ -231,7 +231,7 @@
                     if (ethnicity_factor > 0) {
                         ration_target = saturating_mul(saturating_mul(
                             population, need.base_qty_per_person, sat),
-                            std::max(1, _epoch_days.get()), sat);
+                            market_days, sat);
                         ration_target = mul_div_sat(ration_target,
                             need_environment_cache[need_index],
                             Q16_ONE, sat);
@@ -249,7 +249,7 @@
             // Frozen-sample approximation: calculate the whole market cycle
             // from the cohort/price/environment state captured at sample_day.
             const int64_t survival_required = survival_required_units(
-                slot, need.stable_id, _epoch_days.get(), market_environment, sat);
+                slot, need.stable_id, market_days, market_environment, sat);
             const bool survival_food = is_survival_food_need(need);
             if (survival_food) {
                 cohort_food_required[local] = saturating_add(
@@ -309,7 +309,7 @@
                     static_cast<size_t>(signature.ethnicity_id) * _need_ids.size() + need.stable_id];
                 if (ethnicity_factor > 0) {
                     living_target = saturating_mul(saturating_mul(
-                        population, need.base_qty_per_person, sat), std::max(1, _epoch_days.get()), sat);
+                        population, need.base_qty_per_person, sat), market_days, sat);
                     living_target = mul_div_sat(living_target,
                         need_environment_cache[need_index], Q16_ONE, sat);
                     living_target = std::max<int64_t>(1, mul_div_sat(
@@ -328,7 +328,7 @@
                 continue;
             }
             int64_t ordinary_desired = desired_need_units(
-                slot, need_index, _epoch_days.get(), need_environment_cache[need_index],
+                slot, need_index, market_days, need_environment_cache[need_index],
                 need_composite_cache[need_index], sat);
             if (base_score_sum > 0) {
                 ordinary_desired = mul_div_sat(

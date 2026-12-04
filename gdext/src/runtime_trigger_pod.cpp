@@ -358,7 +358,10 @@ bool validate_command_shape(const RuntimeTriggerCommand &command,
             break;
         case RuntimeTriggerCommandOpcode::RESYNC_SOURCE:
             if (command.source_id < 0 || command.source_id >= catalog.source_count ||
-                command.cursor < 0 || command.resync_count > RUNTIME_TRIGGER_RESYNC_CAPACITY) {
+                command.cursor < 0 || command.resync_count > RUNTIME_TRIGGER_RESYNC_CAPACITY ||
+                command.resync_trigger_ids.size() < command.resync_count ||
+                command.resync_target_handles.size() < command.resync_count ||
+                command.resync_values.size() < command.resync_count) {
                 error = "trigger_resync_source_invalid";
                 return false;
             }
@@ -379,7 +382,8 @@ bool validate_command_shape(const RuntimeTriggerCommand &command,
             }
             break;
         case RuntimeTriggerCommandOpcode::ACK_EFFECT_IDS:
-            if (command.resync_count == 0 || command.resync_count > RUNTIME_TRIGGER_RESYNC_CAPACITY) {
+            if (command.resync_count == 0 || command.resync_count > RUNTIME_TRIGGER_RESYNC_CAPACITY ||
+                command.resync_values.size() < command.resync_count) {
                 error = "trigger_ack_ids_invalid"; return false;
             }
             for (uint32_t i = 0; i < command.resync_count; ++i)
@@ -571,11 +575,11 @@ void append_command(std::vector<uint8_t> &payload,
     append_le<int64_t>(payload, command.ack_up_to_effect_id);
     append_le<uint32_t>(payload, command.resync_count);
     for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i)
-        append_le<int32_t>(payload, command.resync_trigger_ids[i]);
+        append_le<int32_t>(payload, i < command.resync_trigger_ids.size() ? command.resync_trigger_ids[i] : 0);
     for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i)
-        append_le<uint64_t>(payload, command.resync_target_handles[i]);
+        append_le<uint64_t>(payload, i < command.resync_target_handles.size() ? command.resync_target_handles[i] : 0u);
     for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i)
-        append_le<int64_t>(payload, command.resync_values[i]);
+        append_le<int64_t>(payload, i < command.resync_values.size() ? command.resync_values[i] : 0);
 }
 
 bool read_command(const uint8_t *data, size_t size, size_t &cursor,
@@ -596,12 +600,30 @@ bool read_command(const uint8_t *data, size_t size, size_t &cursor,
          !read_le(data, size, cursor, command.cursor) ||
          !read_le(data, size, cursor, command.ack_up_to_effect_id) ||
          !read_le(data, size, cursor, command.resync_count)) return false;
-    for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i)
-        if (!read_le(data, size, cursor, command.resync_trigger_ids[i])) return false;
-    for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i)
-        if (!read_le(data, size, cursor, command.resync_target_handles[i])) return false;
-    for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i)
-        if (!read_le(data, size, cursor, command.resync_values[i])) return false;
+    const uint32_t keep = std::min(command.resync_count, RUNTIME_TRIGGER_RESYNC_CAPACITY);
+    command.resync_trigger_ids.clear();
+    command.resync_target_handles.clear();
+    command.resync_values.clear();
+    if (keep > 0) {
+        command.resync_trigger_ids.resize(keep);
+        command.resync_target_handles.resize(keep);
+        command.resync_values.resize(keep);
+    }
+    for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i) {
+        int32_t v = 0;
+        if (!read_le(data, size, cursor, v)) return false;
+        if (i < keep) command.resync_trigger_ids[i] = v;
+    }
+    for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i) {
+        uint64_t v = 0;
+        if (!read_le(data, size, cursor, v)) return false;
+        if (i < keep) command.resync_target_handles[i] = v;
+    }
+    for (uint32_t i = 0; i < RUNTIME_TRIGGER_RESYNC_CAPACITY; ++i) {
+        int64_t v = 0;
+        if (!read_le(data, size, cursor, v)) return false;
+        if (i < keep) command.resync_values[i] = v;
+    }
     command.opcode = static_cast<RuntimeTriggerCommandOpcode>(opcode);
     return true;
 }
@@ -634,7 +656,7 @@ bool RuntimeTriggerPodAuthority::queue_command(const RuntimeTriggerCommand &comm
                 ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
                 if (ids.size() > RUNTIME_TRIGGER_RESYNC_CAPACITY) continue;
                 pending.resync_count = static_cast<uint32_t>(ids.size());
-                std::copy(ids.begin(), ids.end(), pending.resync_values.begin());
+                pending.resync_values.assign(ids.begin(), ids.end());
                 return true;
             }
             pending.ack_up_to_effect_id = std::max(pending.ack_up_to_effect_id,

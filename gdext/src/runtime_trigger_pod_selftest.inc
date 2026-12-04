@@ -123,7 +123,7 @@ bool RuntimeTriggerPodAuthority::self_test(std::string &error) {
             command.requested_day = 0;
             command.opcode = RuntimeTriggerCommandOpcode::ACK_EFFECT_IDS;
             command.resync_count = 1;
-            command.resync_values[0] = id;
+            command.resync_values.assign(1, id);
             return ack_authority.queue_command(command, error);
         };
         // Two same-day ACKs merge into one bounded id union.

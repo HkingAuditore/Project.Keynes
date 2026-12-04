@@ -198,7 +198,7 @@
             const int32_t flow = trade_flow_index(cell, good, false);
             const int64_t exports = flow >= 0 ? _trade_flows.export_ema[flow] : 0;
             const int64_t cold_start_supply = sellable_by_good[good] /
-                std::max(1, _epoch_days.get());
+                cell_days;
             const int64_t target = merchant_inventory_target(
                 market, good, signal, realized, exports, cold_start_supply,
                 _saturation_count);

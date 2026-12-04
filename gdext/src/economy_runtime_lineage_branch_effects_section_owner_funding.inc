@@ -91,7 +91,7 @@
     thread_local std::vector<int64_t> quoted_output_quantities;
     quoted_output_quantities.assign(
         static_cast<size_t>(std::max(0, type.output_count)), 0);
-    const auto quote_input_scan_started = Clock::now();
+    const auto quote_input_scan_started = now_if_trace();
     // Soft inputs are capped productivity bonuses on top of 100% bare output.
     // Track bare (1.0x) and tooled (1.0x + capped bonus) multipliers.
     int64_t soft_efficiency_bare_q16 = Q16_ONE;
@@ -222,7 +222,7 @@
             eval_scale, buy_soft);
         if (purchase_bill <= 0) return eval_scale;
         if (owner_slot < 0) return eval_scale;
-        const auto clamp_headroom_started = Clock::now();
+        const auto clamp_headroom_started = now_if_trace();
         const int64_t available = owner_available_cash();
         if (quote_trace)
             add_quote_section(quote_sections.clamp_headroom_ms,

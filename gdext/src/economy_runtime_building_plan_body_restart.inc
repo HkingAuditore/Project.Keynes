@@ -2,7 +2,7 @@
             group.recovery_cooldown_cycles == 0) {
             ++_recovery_candidates;
             const int64_t building_days = saturating_mul(
-                group.count, std::max(1, _epoch_days.get()), _saturation_count);
+                group.count, cell_elapsed_days(cell), _saturation_count);
             // Soft inputs (required_q16 < 1) are optional productivity, not an
             // entry gate. Match production/investment: missing soft stock only
             // lowers executable throughput via (1-required)+required*coverage,
@@ -92,7 +92,7 @@
                     const ResourceAmount &item = _building_resources[type.resource_begin + i];
                     const int64_t raw_base = item.mode == 1
                         ? item.quantity
-                        : saturating_mul(std::max(1, _epoch_days.get()),
+                        : saturating_mul(cell_elapsed_days(cell),
                             item.quantity, _saturation_count);
                     const int64_t base = effective_resource_use_quantity(
                         group.cell, item.resource_id, raw_base, _saturation_count);
@@ -267,8 +267,11 @@
                 const bool labor_unavailable = group.count > 0 &&
                     !owner_available &&
                     group.severe_loss_cycles >= _building_severe_loss_cycles.get();
+                const bool resource_unavailable = group.count > 0 &&
+                    !physical_resources_available &&
+                    group.severe_loss_cycles >= _building_severe_loss_cycles.get();
                 _building_recovery_liquidation_eligible[group_index] =
-                    labor_unavailable || (executable &&
+                    labor_unavailable || resource_unavailable || (executable &&
                         recovery_profit_margin < _building_restart_margin_q16.get());
             }
             // Recovery must be able to bootstrap an empty owner roster. The

@@ -311,6 +311,8 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
             DerivedCellWork &out = cell_work[relative];
             const int32_t cell = _economy_live_cells[relative];
             if (cell < 0 || cell >= _cell_count.get()) continue;
+            if (per_cell_tiering_active() &&
+                !cell_in_market_workset(cell, _current_day.get())) continue;
             const int32_t market = market_store().cell_to_market[cell];
             if (market < 0) continue;
             bool has_seed = _market_signals.cell_offsets.size() ==

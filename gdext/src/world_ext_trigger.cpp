@@ -68,6 +68,7 @@ bool publish_trigger_ack_ids(DCWorldExt *world, const PackedInt64Array &effect_i
         const int64_t end = std::min<int64_t>(effect_ids.size(),
             offset + static_cast<int64_t>(RUNTIME_TRIGGER_RESYNC_CAPACITY));
         command.resync_count = static_cast<uint32_t>(end - offset);
+        command.resync_values.resize(command.resync_count);
         for (uint32_t i = 0; i < command.resync_count; ++i)
             command.resync_values[i] = effect_ids[offset + static_cast<int64_t>(i)];
         if (!publish_trigger_command(world, command, result)) return false;
@@ -545,6 +546,9 @@ Dictionary DCWorldExt::resync_trigger_source(const Dictionary &snapshot) {
         command.source_id = int32_t(snapshot.get("source_id", -1));
         command.cursor = int64_t(snapshot.get("cursor", 0));
         command.resync_count = static_cast<uint32_t>(trigger_ids.size());
+        command.resync_trigger_ids.resize(command.resync_count);
+        command.resync_target_handles.resize(command.resync_count);
+        command.resync_values.resize(command.resync_count);
         for (uint32_t i = 0; i < command.resync_count; ++i) {
             command.resync_trigger_ids[i] = trigger_ids[i];
             command.resync_target_handles[i] = static_cast<uint64_t>(targets[i]);

@@ -3,13 +3,7 @@ bool RuntimeEffectPodAuthority::upsert_instance(
     error.clear();
     if (!validate_instance(input, error)) return false;
     const auto &definition = _catalog.definitions[static_cast<size_t>(input.program_id)];
-    int32_t index = -1;
-    for (size_t i = 0; i < _current.instances.size(); ++i) {
-        if (_current.instances[i].instance_id == input.instance_id) {
-            index = static_cast<int32_t>(i);
-            break;
-        }
-    }
+    int32_t index = instance_index_for_id(input.instance_id);
     if (index < 0) {
         if (_current.instances.size() >= _instance_capacity) {
             error = "effect_pod_instance_capacity_exhausted";
@@ -17,10 +11,12 @@ bool RuntimeEffectPodAuthority::upsert_instance(
         }
         index = static_cast<int32_t>(_current.instances.size());
         _current.instances.emplace_back();
+        _instance_id_index.emplace(input.instance_id, index);
         _current.metric_values.resize(
             (static_cast<size_t>(index) + 1u) * _catalog.metric_key_hashes.size());
         _current.metric_revisions.resize(
             (static_cast<size_t>(index) + 1u) * _catalog.metric_key_hashes.size());
+        ++_metrics_version;
     }
     RuntimeEffectPodInstance &instance = _current.instances[static_cast<size_t>(index)];
     const uint32_t metric_base = static_cast<uint32_t>(
@@ -118,9 +114,26 @@ bool RuntimeEffectPodAuthority::upsert_instance(
     instance.pending_transaction_id = keep_pending_tx;
     instance.pending_idempotency_key = keep_pending_key;
     instance.retire_requested = keep_retire_requested;
-    _current.deterministic_state_hash = state_hash(_current);
-    build_snapshot(_current, _snapshot);
-    rebuild_report();
+    if (managed_replacement) {
+        for (auto &transaction : _current.transactions) {
+            if (transaction.source_instance_id != input.instance_id) continue;
+            transaction.source_generation = input.generation;
+            const size_t begin = transaction.command_begin;
+            const size_t end = std::min(
+                _current.command_arena.size(),
+                begin + static_cast<size_t>(transaction.command_count));
+            for (size_t cmd_i = begin; cmd_i < end; ++cmd_i) {
+                _current.command_arena[cmd_i].source_generation = input.generation;
+            }
+            const std::vector<RuntimeEffectPodCommand> cmds(
+                _current.command_arena.begin() + static_cast<ptrdiff_t>(begin),
+                _current.command_arena.begin() + static_cast<ptrdiff_t>(end));
+            transaction.plan_hash = calculate_plan_hash(
+                transaction.source_instance_id, transaction.source_generation,
+                transaction.effective_day, transaction.fire_sequence, cmds);
+        }
+    }
+    publish_current_state_or_defer();
     return true;
 }
 
@@ -141,16 +154,12 @@ bool RuntimeEffectPodAuthority::remove_instance(int64_t instance_id,
         (instance.effect_applied != 0 ||
          instance.pending_transaction_id != 0)) {
         instance.retire_requested = 1;
-        _current.deterministic_state_hash = state_hash(_current);
-        build_snapshot(_current, _snapshot);
-        rebuild_report();
+        publish_current_state_or_defer();
         return true;
     }
     instance.active = 0;
     instance.retire_requested = 1;
-    _current.deterministic_state_hash = state_hash(_current);
-    build_snapshot(_current, _snapshot);
-    rebuild_report();
+    publish_current_state_or_defer();
     return true;
 }
 
@@ -181,12 +190,30 @@ bool RuntimeEffectPodAuthority::set_metric(int64_t instance_id, uint32_t generat
     if (_current.metric_revisions[offset] != 0 &&
             _current.metric_values[offset] == value)
         return true;
+    const int64_t prev_revision = _current.metric_revisions[offset];
+    const int64_t prev_value = _current.metric_values[offset];
     _current.metric_revisions[offset] = revision;
     _current.metric_values[offset] = value;
+    const bool cache_synced = (_nonzero_metrics_cache_version == _metrics_version);
+    ++_metrics_version;
+    if (cache_synced) {
+        auto update_nonzero = [](std::vector<uint32_t> &indices, uint32_t pos,
+                                 int64_t before, int64_t after) {
+            if ((before == 0) == (after == 0)) return;
+            auto it = std::lower_bound(indices.begin(), indices.end(), pos);
+            if (after != 0) {
+                if (it == indices.end() || *it != pos) indices.insert(it, pos);
+            } else {
+                if (it != indices.end() && *it == pos) indices.erase(it);
+            }
+        };
+        const uint32_t pos = static_cast<uint32_t>(offset);
+        update_nonzero(_nonzero_metric_revision_indices, pos, prev_revision, revision);
+        update_nonzero(_nonzero_metric_value_indices, pos, prev_value, value);
+        _nonzero_metrics_cache_version = _metrics_version;
+    }
     instance.input_revision = std::max(instance.input_revision, revision);
-    _current.deterministic_state_hash = state_hash(_current);
-    build_snapshot(_current, _snapshot);
-    rebuild_report();
+    publish_current_state_or_defer();
     return true;
 }
 
@@ -207,7 +234,8 @@ uint32_t RuntimeEffectPodAuthority::reschedule_unfired_due_instances(
         ++nudged;
     }
     if (nudged == 0) return 0;
-    _current.deterministic_state_hash = state_hash(_current);
+    ++_content_version;
+    _current.deterministic_state_hash = compute_state_hash(_current);
     build_snapshot(_current, _snapshot);
     rebuild_report();
     return nudged;
@@ -324,7 +352,8 @@ uint32_t RuntimeEffectPodAuthority::catchup_fire_never_fired_instances(
     }
     if (fired == 0) return 0;
     _current.generation += 1u;
-    _current.deterministic_state_hash = state_hash(_current);
+    ++_content_version;
+    _current.deterministic_state_hash = compute_state_hash(_current);
     build_snapshot(_current, _snapshot);
     rebuild_report();
     return fired;

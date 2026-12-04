@@ -25,9 +25,25 @@ bool NativeSimulationHost::stage_trigger_input(DayExecution &day, RuntimeDomainP
         const uint32_t dirty_before = commit.dirty_families;
         const uint64_t work_before = commit.work_units;
         std::string trigger_error;
-        const bool trigger_ok = execute_trigger_worker_stage(
+        bool trigger_ok = execute_trigger_worker_stage(
             plan.context.day, plan.context.input_generation, commit,
             trigger_error);
+        // Under a joint TRIGGER_INPUT|EFFECT grant, the in-worker ACK bridge
+        // is owned by this same executor. Complete the ACK barrier on the same
+        // day instead of deferring to the next day: otherwise consecutive
+        // firing days each add new unacked intents to the replayed plan,
+        // starving TriggerPod commit while _pending_commands piles up toward
+        // RUNTIME_COMMAND_QUEUE_CAPACITY.
+        if (!trigger_ok && trigger_error == "ack_barrier_incomplete" &&
+            _effect_pod_configured &&
+            (_requested_authority_mask.load(std::memory_order_acquire) &
+             runtime_domain_mask(RuntimeDomainId::EFFECT)) != 0u) {
+            if (ack_trigger_intents_in_worker(plan.context.day) > 0u) {
+                trigger_ok = execute_trigger_worker_stage(
+                    plan.context.day, plan.context.input_generation, commit,
+                    trigger_error);
+            }
+        }
         _trigger_pod_ready.store(trigger_ok, std::memory_order_release);
         const char *trigger_reason = trigger_ok ? "" :
             (trigger_error.empty() ? "trigger_pod_plan_failed"

@@ -33,14 +33,14 @@
                 group.last_observed_capacity_days_q16 = std::max<int64_t>(
                     1, saturating_mul(workforce_capacity_q16,
                         saturating_mul(std::max<int64_t>(1, group.count),
-                            std::max<int64_t>(1, _epoch_days.get()), _saturation_count),
+                            static_cast<int64_t>(cell_days), _saturation_count),
                         _saturation_count));
             }
             const int64_t intent_scale_without_climate = desired_scale_for_group(
                 group, type, false);
             int64_t intent_scale_q16 = intent_scale_without_climate;
             const int64_t building_days = saturating_mul(
-                group.count, std::max(1, _epoch_days.get()), _saturation_count);
+                group.count, cell_days, _saturation_count);
             const int64_t group_budget = g < static_cast<int32_t>(
                 _building_working_capital_allocated.size())
                 ? _building_working_capital_allocated[g] : 0;

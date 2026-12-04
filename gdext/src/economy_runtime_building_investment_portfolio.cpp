@@ -505,6 +505,13 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
                     daily_budget - committed -
                     previously_allocated_resource(item.resource_id)) /
                     effective_quantity;
+            } else if (item.mode == 0) {
+                const int64_t available =
+                    available_resource_amount(item, cell);
+                resource_cap = std::max<int64_t>(0,
+                    available - committed -
+                    previously_allocated_resource(item.resource_id)) /
+                    effective_quantity;
             } else {
                 continue;
             }

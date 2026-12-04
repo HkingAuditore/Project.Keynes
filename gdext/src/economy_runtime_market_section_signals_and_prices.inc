@@ -87,10 +87,10 @@
             ? std::max<int64_t>(0, _epoch_desired_business_demand[signal_index]) : 0;
         const int64_t total_demand = saturating_add(
             std::max<int64_t>(0, good_demand[good]), business_desired, sat);
-        const int64_t daily_demand = total_demand / std::max(1, _epoch_days.get());
+        const int64_t daily_demand = total_demand / market_days;
         const int64_t alpha = std::min<int64_t>(Q16_ONE,
             static_cast<int64_t>(std::clamp<int32_t>(
-                _good_demand_ema_alpha_q16[good], 0, Q16_ONE)) * _epoch_days.get());
+                _good_demand_ema_alpha_q16[good], 0, Q16_ONE)) * market_days);
         const int64_t ema = saturating_add(
             mul_div_sat(old_ema, Q16_ONE - alpha, Q16_ONE, sat),
             mul_div_sat(daily_demand, alpha, Q16_ONE, sat), sat);
@@ -102,7 +102,7 @@
             const int64_t observed_daily = saturating_add(
                 saturating_add(good_sales[good], nonhousehold, sat),
                 result.retained_consumed_by_good[good], sat) /
-                std::max(1, _epoch_days.get());
+                market_days;
             const int64_t old_withdrawal =
                 _market_signals.realized_withdrawal_ema[signal_index];
             _market_signals.realized_withdrawal_ema.write_scalar(signal_index, saturating_add(
@@ -127,7 +127,7 @@
         bool minimum_tick = false, headroom_tick = false;
         const int64_t current_price = market_store().price[idx];
         const int64_t next_price = next_price_v6(good, current_price, pressure,
-            _epoch_days.get(), sat, rate_clamped, rise_damped, &minimum_tick);
+            market_days, sat, rate_clamped, rise_damped, &minimum_tick);
         bool headroom_damped = false;
         bool catalog_bound = false;
         const int32_t base_ceiling = base_price_ceiling(_good_reference_max_price[good],
@@ -146,7 +146,7 @@
                 unfilled = saturating_add(unfilled, _epoch_ceiling_business_unfilled[signal_index], sat);
             }
             result.price_ceiling_observations.push_back({market, good, static_cast<int32_t>(current_price),
-                base_ceiling, static_cast<int32_t>(std::min<int64_t>(_epoch_days.get(), _sample_day + 1)),
+                base_ceiling, static_cast<int32_t>(std::min<int64_t>(market_days, _sample_day + 1)),
                 requested, unfilled});
         }
         if (next_price > PRICE_NUMERIC_GUARD_MAX)

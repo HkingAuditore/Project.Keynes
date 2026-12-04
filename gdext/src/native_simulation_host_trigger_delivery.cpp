@@ -159,6 +159,7 @@ const char *NativeSimulationHost::stage_trigger_delivery(DayExecution &day) {
         ack.effective_day = ack.requested_day = committed_day + 1;
         ack.resync_count = static_cast<uint32_t>(std::min<int64_t>(
             RUNTIME_TRIGGER_RESYNC_CAPACITY, ids.size() - offset));
+        ack.resync_values.resize(ack.resync_count);
         for (uint32_t i = 0; i < ack.resync_count; ++i) ack.resync_values[i] = ids[offset + i];
         if (!_domain_authority_runner.queue_trigger_command(ack, error))
             return "trigger_executor_ack_failed";

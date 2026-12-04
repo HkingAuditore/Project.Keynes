@@ -56,6 +56,8 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     // END army personnel lane
     clear_building_groups();
     _building_factor_cache.clear();
+    _epoch_family_scoped_output_factor_q16.clear();
+    _epoch_family_scoped_output_mod_version = 0;
     _pending_building_topology_rebuild = false;
     _building_handle_index_clean = false;
     _building_group_order_scratch.clear();

@@ -513,7 +513,8 @@ bool NativeSimulationHost::execute_modifier_worker_stage(
         modifier_snapshot, modifier_acks, modifier_report, modifier_error,
         ideology_bridge && !_ideology_day_modifier_batches.empty()
             ? &_ideology_day_modifier_batches : nullptr,
-        &ideology_batch_ok);
+        &ideology_batch_ok,
+        /*populate_snapshot_payload=*/false);
     modifier_plan_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - plan_started).count();
     if (!modifier_ok) {
@@ -559,7 +560,28 @@ bool NativeSimulationHost::execute_modifier_worker_stage(
             modifier_ok = false;
             modifier_error = "modifier_snapshot_ring_full";
         } else {
-            _modifier_snapshots.write_buffer(modifier_slot) = modifier_snapshot;
+            RuntimeModifierPodSnapshot &dst =
+                _modifier_snapshots.write_buffer(modifier_slot);
+            const RuntimeModifierPodSnapshot &payload_src =
+                _modifier_pod_authority.plan_unchanged()
+                    ? _modifier_pod_authority.snapshot()
+                    : modifier_snapshot;
+            const bool payload_matches =
+                dst.catalog_hash == modifier_snapshot.catalog_hash &&
+                dst.domain_versions == modifier_snapshot.domain_versions &&
+                dst.entries.size() == payload_src.entries.size() &&
+                dst.buckets.size() == payload_src.buckets.size();
+            dst.abi_version = modifier_snapshot.abi_version;
+            dst.catalog_hash = modifier_snapshot.catalog_hash;
+            dst.generation = modifier_snapshot.generation;
+            dst.committed_day = modifier_snapshot.committed_day;
+            dst.state_hash = modifier_snapshot.state_hash;
+            dst.domain_versions = modifier_snapshot.domain_versions;
+            dst.acks = modifier_snapshot.acks;
+            if (!payload_matches) {
+                dst.entries = payload_src.entries;
+                dst.buckets = payload_src.buckets;
+            }
             modifier_slot_reserved = true;
         }
     }

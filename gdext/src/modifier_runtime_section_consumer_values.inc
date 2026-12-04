@@ -27,7 +27,9 @@ bool ModifierRuntime::install_derived_cell_layer(DerivedCellFront front,
         // An explicitly empty candidate CLEARS the layer. This is the plan §17
         // "legal empty result" path: a card whose conditions are all false must
         // retire its previous contribution, not silently keep it.
-        _derived_cell_front = DerivedCellFront{};
+        DerivedCellFront cleared{};
+        bump_derived_stat_monotonic_versions(_derived_cell_front, cleared);
+        _derived_cell_front = std::move(cleared);
         _derived_cell_front.generation = ++_derived_layer_generation;
         ++_derived_layer_installs;
         return true;
@@ -53,6 +55,7 @@ bool ModifierRuntime::install_derived_cell_layer(DerivedCellFront front,
         return true;
     }
     front.generation = ++_derived_layer_generation;
+    bump_derived_stat_monotonic_versions(_derived_cell_front, front);
     _derived_cell_front = std::move(front);
     ++_derived_layer_installs;
     return true;
@@ -101,6 +104,38 @@ void ModifierRuntime::climate_radiative_terms(int32_t cell, double &add,
         if (it == store.buckets.end()) continue;
         add += it->second.sum_add;
         factor *= bucket_factor(it->second);
+    }
+}
+
+void ModifierRuntime::climate_radiative_terms_fill(uint32_t cell_count,
+                                                   float *out_add,
+                                                   float *out_factor) const {
+    if (cell_count == 0u || out_add == nullptr || out_factor == nullptr) return;
+    double global_add = 0.0;
+    double global_factor = 1.0;
+    const int32_t sid = _configured ? stat_id("climate.cell.radiative_target") : -1;
+    if (sid < 0) {
+        std::fill_n(out_add, cell_count, 0.0f);
+        std::fill_n(out_factor, cell_count, 1.0f);
+        return;
+    }
+    const Store &store = _stores[CLIMATE];
+    size_t non_global_buckets = store.buckets.size();
+    const auto global_it = store.buckets.find(BucketKey{sid, GLOBAL, 0});
+    if (global_it != store.buckets.end()) {
+        global_add += global_it->second.sum_add;
+        global_factor *= bucket_factor(global_it->second);
+        --non_global_buckets;
+    }
+    std::fill_n(out_add, cell_count, static_cast<float>(global_add));
+    std::fill_n(out_factor, cell_count, static_cast<float>(global_factor));
+    if (non_global_buckets == 0u) return;
+    for (const auto &entry : store.buckets) {
+        const BucketKey &key = entry.first;
+        if (key.stat_id != sid || key.scope != ENTITY || key.scope_id >= cell_count)
+            continue;
+        out_add[key.scope_id] = static_cast<float>(global_add + entry.second.sum_add);
+        out_factor[key.scope_id] = static_cast<float>(global_factor * bucket_factor(entry.second));
     }
 }
 

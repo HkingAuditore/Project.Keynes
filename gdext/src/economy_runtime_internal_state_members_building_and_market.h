@@ -39,6 +39,8 @@
         uint64_t country_handle = 0;
         uint64_t mod_version = 0;
         uint64_t exact_building_mod_version = 0;
+        uint64_t country_mod_version = std::numeric_limits<uint64_t>::max();
+        uint64_t economy_mod_version = std::numeric_limits<uint64_t>::max();
         int32_t cell = -1;
         int32_t type_id = -1;
         int32_t owner_signature_id = -1;
@@ -48,9 +50,12 @@
         // Q16_ONE，与家族持股无关。把「当时是否为空」纳入身份判据后，空组可以
         // 完全跳过重算而不会在 count 变正时错误命中旧值。
         uint8_t count_positive = 0;
+        uint8_t has_family_edges = 2;
     };
     std::vector<BuildingFactorCacheEntry> _building_factor_cache;
     std::vector<BuildingFactorCacheEntry> _building_factor_cache_rebuild_scratch;
+    std::vector<int32_t> _epoch_family_scoped_output_factor_q16;
+    uint64_t _epoch_family_scoped_output_mod_version = 0;
     // Persons whose cohort changed since the last CSR rebuild, keyed by the
     // cohort they landed in. Lets move_notable_people read the cohort CSR
     // instead of the whole person table without losing candidates the stale
@@ -107,6 +112,11 @@
     // Updated only after a successful aggregate publish.
     std::vector<InvestmentIncumbentRecord> _investment_incumbent_records;
     std::vector<OwnerMobilityCooldown> _owner_mobility_cooldowns;
+    std::unordered_map<OwnerMobilityCooldownKey, size_t,
+                       OwnerMobilityCooldownKeyHash>
+        _owner_mobility_cooldown_index;
+    int64_t _owner_mobility_cooldowns_pruned_day = -1;
+    bool _owner_mobility_cooldown_index_dirty = true;
     std::vector<int32_t> _investment_employment_cells;
     std::vector<int32_t> _investment_review_cell_indices;
     // Catalog-derived output-good -> building-type CSR plus the current review

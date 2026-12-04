@@ -153,7 +153,7 @@
                         saturating_mul(std::max<int64_t>(0, input_cost),
                             std::max<int64_t>(1, group.count),
                             _saturation_count),
-                        std::max(1, _epoch_days.get()), _saturation_count);
+                        cell_elapsed_days(cell), _saturation_count);
                     int64_t available_cash = std::max<int64_t>(0,
                         population_store().funds[owner_slot]);
                     for (int32_t k = _merchant_offsets[group.cell];
@@ -292,7 +292,7 @@
                 1, group.last_observed_capacity_days_q16);
             const int64_t observed_workforce_q16 = std::clamp<int64_t>(
                 observed_days / std::max<int64_t>(1, saturating_mul(
-                    group.count, std::max(1, _epoch_days.get()),
+                    group.count, cell_elapsed_days(cell),
                     _saturation_count)), 0, Q16_ONE);
             const int64_t previous_plan_q16 = group_index >= 0 &&
                     group_index < static_cast<int32_t>(
@@ -424,13 +424,13 @@
                                 group.cell, group.owner_signature_id, -1,
                                 _saturation_count),
                             group.filled_owner, _saturation_count),
-                        std::max<int64_t>(1, _epoch_days.get()),
+                        static_cast<int64_t>(cell_elapsed_days(cell)),
                         _saturation_count)
                     : 0;
             const int64_t realized_business_eligible_cost = std::max(
                 realized_taxable_cost, realized_owner_livelihood_floor);
             const int64_t absolute_building_days = saturating_mul(
-                group.count, std::max<int64_t>(1, _epoch_days.get()),
+                group.count, static_cast<int64_t>(cell_elapsed_days(cell)),
                 _saturation_count);
             const int64_t realized_business_transfer = realized_business_rate < 0
                 ? expected_resolved_fiscal_transfer(
@@ -453,7 +453,7 @@
                     _saturation_count));
             const int64_t absolute_owner_days = saturating_mul(
                 std::max<int64_t>(1, group.count),
-                std::max<int64_t>(1, _epoch_days.get()), _saturation_count);
+                static_cast<int64_t>(cell_elapsed_days(cell)), _saturation_count);
             const int64_t realized_income_transfer =
                 expected_resolved_fiscal_transfer(
                     group.cell, CountryApi::TAX_INCOME,
@@ -475,9 +475,23 @@
                 realized_after_tax_profit, Q16_ONE,
                 std::max<int64_t>(MONEY_SCALE, owner_business_cost),
                 _saturation_count);
-            const bool realized_severe_loss = settled_production &&
-                !positive_self_employment &&
-                realized_after_tax_margin <= _building_severe_loss_threshold_q16.get();
+            bool resource_depleted = false;
+            if (!settled_production && group.last_output <= 0 &&
+                (type.behavior_id == 1 || type.behavior_id == 2)) {
+                for (int32_t i = 0; i < type.resource_count; ++i) {
+                    const ResourceAmount &item =
+                        _building_resources[type.resource_begin + i];
+                    if (item.quantity <= 0) continue;
+                    if (available_resource_amount(item, group.cell) <= 0) {
+                        resource_depleted = true;
+                        break;
+                    }
+                }
+            }
+            const bool realized_severe_loss =
+                (settled_production && !positive_self_employment &&
+                 realized_after_tax_margin <= _building_severe_loss_threshold_q16.get()) ||
+                resource_depleted;
             if (realized_severe_loss) {
                 // Count consecutive realized operating losses only. An ACTIVE
                 // owner vacancy is an employment-stage condition. Treating it

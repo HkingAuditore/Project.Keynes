@@ -56,9 +56,9 @@ void NativeEconomyRuntime::commit_food_flow_snapshot() {
             }
         }
     }
-    const int32_t days = std::max(1, _epoch_days.get());
     for (const int32_t cell : _epoch_settlement_cells) {
         if (cell < 0 || static_cast<size_t>(cell) >= cells) continue;
+        const int32_t days = cell_elapsed_days(cell);
         _cell_food_output_eq_previous.write_scalar(cell,
             _cell_food_output_eq_period[cell] / days, market_mutation_sink());
         _cell_food_input_eq_previous.write_scalar(cell,
@@ -70,11 +70,12 @@ void NativeEconomyRuntime::commit_food_flow_snapshot() {
     // Trade settles globally, including arrivals outside today's market bucket.
     // Keep its existing epoch observation cadence and account for each event
     // once, independently of the retained household/production observations.
+    const int32_t trade_days = std::max(1, _epoch_days.get());
     for (size_t cell = 0; cell < cells; ++cell) {
         _cell_food_import_eq_previous.write_scalar(cell,
-            _cell_food_import_eq_period[cell] / days, market_mutation_sink());
+            _cell_food_import_eq_period[cell] / trade_days, market_mutation_sink());
         _cell_food_export_eq_previous.write_scalar(cell,
-            _cell_food_export_eq_period[cell] / days, market_mutation_sink());
+            _cell_food_export_eq_period[cell] / trade_days, market_mutation_sink());
     }
     _food_flow_previous_period_days = 1;
     static const bool serial_cells = [] {

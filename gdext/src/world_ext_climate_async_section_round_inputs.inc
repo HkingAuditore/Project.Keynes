@@ -165,15 +165,8 @@ void DCWorldExt::fill_climate_round_input(const Dictionary &input, int n_cells,
     if (_modifier_runtime != nullptr) {
         const ModifierRuntime *modifier =
             static_cast<const ModifierRuntime *>(_modifier_runtime);
-        for (int cell = 0; cell < n_cells; ++cell) {
-            double add = 0.0;
-            double factor = 1.0;
-            modifier->climate_radiative_terms(cell, add, factor);
-            buf.radiative_modifier_add[static_cast<size_t>(cell)] =
-                static_cast<float>(add);
-            buf.radiative_modifier_factor[static_cast<size_t>(cell)] =
-                static_cast<float>(factor);
-        }
+        modifier->climate_radiative_terms_fill(static_cast<uint32_t>(n_cells),
+            buf.radiative_modifier_add.data(), buf.radiative_modifier_factor.data());
     }
 
     // Stage 2 字段（pass_b 读）。snow_cover/moisture 与 pass_a 共享。

@@ -1,5 +1,6 @@
 #include "economy_cost_probe.h"
 #include "economy_runtime.h"
+#include "modifier_api.h"
 #include "runtime_switch_registry.h"
 #include <algorithm>
 #include <chrono>
@@ -160,6 +161,9 @@ bool NativeEconomyRuntime::start_epoch(int64_t day_index, std::string &error) {
     // during the epoch, but must not change this period's demographic input.
     capture_epoch_country_population();
     maybe_lock_cadence_cycles(day_index);
+    // Refresh per-cell cold/hot activity tiers BEFORE building the epoch's
+    // settlement workset so cell_in_market_workset sees today's tier.
+    refresh_cell_activity_tiers(day_index);
     _rolling_phase = cycle_phase(day_index, _market_cycle_start_day.get(),
                                  locked_market_cycle_days());
     _epoch_market_ids.clear();
@@ -283,7 +287,6 @@ bool NativeEconomyRuntime::start_epoch(int64_t day_index, std::string &error) {
     }
     _epoch_days = workset_elapsed_days(day_index);
     capture_cell_elapsed_days(day_index);
-    refresh_cell_activity_tiers(day_index);
     _commit_lag_budget_days = std::max(0, locked_market_cycle_days() - 1);
     _epoch_begin_workset_ms = elapsed_ms(workset_started);
     // National procurement policy / era targets become visible only at this

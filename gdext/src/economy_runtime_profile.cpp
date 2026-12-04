@@ -210,6 +210,21 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     _tech_consumption_comfort_max_q16 = std::clamp(
         dict_num<int32_t>(profile, "tech_consumption_comfort_max_q16", 229376),
         _tech_consumption_comfort_min_q16, static_cast<int32_t>(Q16_ONE * 16));
+    // 世界难度的居民需求缩放。缺省全 1.0，等于旧行为；缺项、越界都在这里收敛，
+    // 下限必须大于 0：`satisfaction_need_available` 把 base_qty_per_person <= 0
+    // 当作"该需求不适用"，系数为 0 会让整档满意度维度消失。
+    {
+        const std::vector<int32_t> need_scale =
+            packed_i32(profile, "need_scale_by_tier_q16");
+        const int32_t floor_q16 = static_cast<int32_t>(Q16_ONE / 8);
+        const int32_t ceiling_q16 = static_cast<int32_t>(Q16_ONE * 16);
+        for (size_t tier = 0; tier < _need_scale_by_tier_q16.size(); ++tier) {
+            const int32_t value = tier < need_scale.size()
+                ? need_scale[tier] : static_cast<int32_t>(Q16_ONE);
+            _need_scale_by_tier_q16[tier] = std::clamp(value, floor_q16,
+                                                       ceiling_q16);
+        }
+    }
     _living_cost_base_plan_stable_id =
         dict_string(profile, "living_cost_base_plan_id", "survival_household");
     _starvation_satisfaction_threshold_q16 = std::clamp(

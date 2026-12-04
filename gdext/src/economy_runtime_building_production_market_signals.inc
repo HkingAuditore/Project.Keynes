@@ -1,4 +1,7 @@
     update_cell_labor_signals(cell);
+    bump_cell_input_select_gen();
+    cell_input_select_cache_active = true;
+    StartupProducerMemoScope market_signal_startup_memo(*this);
     const auto signal_started = Clock::now();
     thread_local std::vector<int64_t> business_observed;
     thread_local std::vector<int64_t> supply_observed;
@@ -17,7 +20,7 @@
             !building_available(cell, group.type_id, true)) continue;
         const BuildingType &type = _building_types[group.type_id];
         const int64_t building_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
+            group.count, cell_days, _saturation_count);
         // Suspended groups do not purchase, but they still publish nameplate
         // desired input demand (and business EMA observations) so upstream
         // producers can discover the latent restart buyer. Funded demand
@@ -115,7 +118,7 @@
             living_cost_for_signature(cell, sale_group.owner_signature_id, -1,
                                       _saturation_count),
             std::max<int64_t>(0, sale_group.filled_owner), _saturation_count),
-            std::max(1, _epoch_days.get()), _saturation_count);
+            cell_days, _saturation_count);
         const int64_t viability_operating_cost = saturating_add(
             std::max<int64_t>(0, sale_group.last_operating_cost),
             owner_livelihood, _saturation_count);
@@ -134,7 +137,7 @@
             output_signal >= 0 ? _market_signals.realized_withdrawal_ema[
                 output_signal] : 0,
             output_flow >= 0 ? _trade_flows.export_ema[output_flow] : 0,
-            sale.qty / std::max(1, _epoch_days.get()), _saturation_count);
+            sale.qty / cell_days, _saturation_count);
         const int32_t buy_factor = effective_merchant_buy_factor_q16(
             market, sale.good, output_target,
             market_store().stock[market_store().index(market, sale.good)],
@@ -160,7 +163,7 @@
             !building_available(cell, group.type_id, true)) continue;
         const BuildingType &type = _building_types[group.type_id];
         const int64_t building_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
+            group.count, cell_days, _saturation_count);
         for (int32_t i = 0; i < type.output_count; ++i) {
             const GoodAmount &item = _building_outputs[type.output_begin + i];
             const int32_t output_signal = market_signal_index(cell, item.good_id);
@@ -177,7 +180,7 @@
                 living_cost_for_signature(cell, group.owner_signature_id, -1,
                                           _saturation_count),
                 std::max<int64_t>(0, group.filled_owner), _saturation_count),
-                std::max(1, _epoch_days.get()), _saturation_count);
+                cell_days, _saturation_count);
             const int64_t viability_operating_cost = saturating_add(
                 std::max<int64_t>(0, group.last_operating_cost),
                 owner_livelihood, _saturation_count);
@@ -194,7 +197,7 @@
                 output_signal >= 0 ? _market_signals.realized_withdrawal_ema[
                     output_signal] : 0,
                 output_flow >= 0 ? _trade_flows.export_ema[output_flow] : 0,
-                qty / std::max(1, _epoch_days.get()), _saturation_count);
+                qty / cell_days, _saturation_count);
             const int32_t buy_factor = effective_merchant_buy_factor_q16(
                 market, item.good_id, output_target,
                 market_store().stock[market_store().index(market, item.good_id)],
@@ -221,16 +224,16 @@
             const int64_t desired_daily = signal < static_cast<int32_t>(
                     _epoch_desired_business_demand.size())
                 ? _epoch_desired_business_demand[signal] /
-                    std::max(1, _epoch_days.get()) : 0;
+                    cell_days : 0;
             const int64_t business_daily = std::max<int64_t>(
-                business_observed[local_signal] / std::max(1, _epoch_days.get()),
+                business_observed[local_signal] / cell_days,
                 desired_daily);
             const int64_t supply_daily =
-                supply_observed[local_signal] / std::max(1, _epoch_days.get());
+                supply_observed[local_signal] / cell_days;
             const int64_t business_alpha = std::min<int64_t>(Q16_ONE,
-                static_cast<int64_t>(_good_business_demand_ema_alpha_q16[good]) * _epoch_days.get());
+                static_cast<int64_t>(_good_business_demand_ema_alpha_q16[good]) * cell_days);
             const int64_t supply_alpha = std::min<int64_t>(Q16_ONE,
-                static_cast<int64_t>(_good_supply_ema_alpha_q16[good]) * _epoch_days.get());
+                static_cast<int64_t>(_good_supply_ema_alpha_q16[good]) * cell_days);
             _market_signals.business_demand_ema.write_scalar(signal, saturating_add(
                 mul_div_sat(_market_signals.business_demand_ema[signal],
                             Q16_ONE - business_alpha, Q16_ONE, _saturation_count),
@@ -252,7 +255,7 @@
                 const int64_t observed =
                     anchor_weighted[local_signal] / anchor_quantity[local_signal];
                 const int64_t cost_alpha = std::min<int64_t>(Q16_ONE,
-                    static_cast<int64_t>(_good_cost_ema_alpha_q16[good]) * _epoch_days.get());
+                    static_cast<int64_t>(_good_cost_ema_alpha_q16[good]) * cell_days);
                 const int64_t old_anchor = _market_signals.cost_anchor_price[signal] > 0
                     ? _market_signals.cost_anchor_price[signal] : observed;
                 const int64_t next_anchor = saturating_add(
@@ -267,6 +270,7 @@
         }
     }
     _market_signal_ms += elapsed_ms(signal_started);
+    if (_trace_mode != TRACE_OFF) {
     for (int32_t g = begin; g < end; ++g) {
         const auto group = building_view(static_cast<size_t>(g));
         if (group.cell != cell || group.count <= 0) continue;
@@ -317,6 +321,7 @@
                      group.type_id, -1, group.last_output, group.last_sold,
                      group.last_revenue, group.last_wages_paid,
                      legs.empty() ? nullptr : &legs);
+    }
     }
     if (trace_detail) {
         std::vector<EventLeg> cell_legs;

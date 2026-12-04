@@ -407,7 +407,7 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
         const int64_t recent_expense_per_day = std::max<int64_t>(0,
             population_store().epoch_expense[slot]) /
             std::max<int64_t>(1, saturating_mul(
-                population, std::max<int64_t>(1, _epoch_days.get()), sat));
+                population, static_cast<int64_t>(cell_elapsed_days(cell)), sat));
         const int64_t current_disposable = saturating_sub(
             income_per_capita,
             std::max(source_living_cost, recent_expense_per_day), sat);

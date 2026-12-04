@@ -1,6 +1,7 @@
 bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
                                          RuntimeEffectPodPlan &plan,
-                                         std::string &error) {
+                                         std::string &error,
+                                         bool populate_snapshot) {
     error.clear();
     plan = RuntimeEffectPodPlan{};
     if (!_configured) { error = "effect_pod_not_configured"; set_blocker(error.c_str()); return false; }
@@ -12,7 +13,14 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
         return false;
     }
     if (_plan_ready) { error = "effect_pod_plan_already_pending"; set_blocker(error.c_str()); return false; }
-    _next = _current;
+    // plan_day never mutates metric_values/metric_revisions; copy only the
+    // lightweight working fields so we avoid a multi-megabyte memcpy every day.
+    _next.generation = _current.generation;
+    _next.committed_day = _current.committed_day;
+    _next.deterministic_state_hash = _current.deterministic_state_hash;
+    _next.instances = _current.instances;
+    _next.command_arena = _current.command_arena;
+    _next.transactions = _current.transactions;
     std::vector<RuntimeEffectPodCommand> emitted;
     emitted.reserve(std::min<uint32_t>(_command_capacity, 4096u));
     plan.base_generation = _current.generation;
@@ -21,6 +29,7 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
     plan_hash = mix_value(plan_hash, day);
     plan_hash = mix_value(plan_hash, input_generation);
     plan_hash = mix_value(plan_hash, _current.generation);
+    bool content_changed = false;
 
     for (size_t instance_index_value = 0;
          instance_index_value < _next.instances.size(); ++instance_index_value) {
@@ -48,6 +57,7 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
                     RuntimeEffectPodTransactionStatus::PLANNED) {
                 auto &transaction = _next.transactions[static_cast<size_t>(tx_index)];
                 transaction.status = RuntimeEffectPodTransactionStatus::PREFLIGHTED;
+                content_changed = true;
                 ++plan.retried_transaction_count;
                 plan.required_ack_mask |= transaction.required_ack_mask;
                 append_transaction_intents(_next, definition, instance, transaction,
@@ -56,6 +66,7 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
             continue;
         }
         if (instance.expires_day >= 0 && instance.expires_day <= day) {
+            content_changed = true;
             if (definition.managed != 0 && instance.effect_applied != 0) {
                 RuntimeEffectPodTransaction transaction;
                 if (!append_retirement_transaction(
@@ -79,6 +90,7 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
             (instance.next_due_day < 0 || instance.next_due_day > day)) {
             continue;
         }
+        content_changed = true;
         if (instance.retire_requested != 0) {
             if (definition.managed == 0 || instance.effect_applied == 0) {
                 instance.active = 0;
@@ -160,10 +172,23 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
     }
     _next.generation = _current.generation + 1u;
     _next.committed_day = day;
-    _next.deterministic_state_hash = state_hash(_next);
+    _next.deterministic_state_hash = compute_state_hash(_next);
     plan.deterministic_plan_hash = plan_hash;
-    plan.next_snapshot = RuntimeEffectPodSnapshot{};
-    build_snapshot(_next, plan.next_snapshot);
+    _plan_populate_snapshot = populate_snapshot;
+    _plan_content_changed = content_changed;
+    if (populate_snapshot) {
+        build_snapshot(_next, plan.next_snapshot,
+                       &_current.metric_values, &_current.metric_revisions);
+    } else {
+        plan.next_snapshot = RuntimeEffectPodSnapshot{};
+        plan.next_snapshot.abi_version = RUNTIME_EFFECT_POD_ABI_VERSION;
+        plan.next_snapshot.catalog_version = RUNTIME_EFFECT_POD_CATALOG_VERSION;
+        plan.next_snapshot.catalog_hash = _catalog.catalog_hash;
+        plan.next_snapshot.catalog_revision = _catalog_revision;
+        plan.next_snapshot.generation = _next.generation;
+        plan.next_snapshot.deterministic_state_hash = _next.deterministic_state_hash;
+        plan.next_snapshot.committed_day = _next.committed_day;
+    }
     plan.emitted_command_count = static_cast<uint32_t>(plan.intents.size());
     plan.preflight_ok = 1;
     _active_plan = &plan;
@@ -187,16 +212,35 @@ bool RuntimeEffectPodAuthority::commit_day(RuntimeEffectPodPlan &plan,
         _active_plan = nullptr;
         return false;
     }
+    bool mutated = false;
     for (auto &transaction : _next.transactions) {
-        if (transaction.status == RuntimeEffectPodTransactionStatus::PREFLIGHTED)
+        if (transaction.status == RuntimeEffectPodTransactionStatus::PREFLIGHTED) {
             transaction.status = RuntimeEffectPodTransactionStatus::COMMITTED;
+            mutated = true;
+        }
     }
-    compact_acked_transactions(_next);
-    _next.deterministic_state_hash = state_hash(_next);
-    _current = std::move(_next);
-    _next = State{};
+    if (compact_acked_transactions(_next)) mutated = true;
+    if (mutated) {
+        _next.deterministic_state_hash = compute_state_hash(_next);
+    }
+    if (_plan_content_changed || mutated) {
+        ++_content_version;
+    }
+    _plan_content_changed = false;
+    // Keep _current.metric_values/_current.metric_revisions in place; only swap
+    // the lightweight fields modified by plan_day/commit_day.
+    std::swap(_current.generation, _next.generation);
+    std::swap(_current.committed_day, _next.committed_day);
+    std::swap(_current.deterministic_state_hash, _next.deterministic_state_hash);
+    _current.instances.swap(_next.instances);
+    _current.command_arena.swap(_next.command_arena);
+    _current.transactions.swap(_next.transactions);
     build_snapshot(_current, _snapshot);
-    plan.next_snapshot = _snapshot;
+    if (_plan_populate_snapshot) {
+        plan.next_snapshot = _snapshot;
+    } else {
+        plan.next_snapshot.deterministic_state_hash = _snapshot.deterministic_state_hash;
+    }
     plan.committed = 1;
     _plan_ready = false;
     _active_plan = nullptr;
@@ -207,7 +251,12 @@ bool RuntimeEffectPodAuthority::commit_day(RuntimeEffectPodPlan &plan,
 void RuntimeEffectPodAuthority::discard_plan() {
     _active_plan = nullptr;
     _plan_ready = false;
-    _next = _current;
+    _next.generation = _current.generation;
+    _next.committed_day = _current.committed_day;
+    _next.deterministic_state_hash = _current.deterministic_state_hash;
+    _next.instances = _current.instances;
+    _next.command_arena = _current.command_arena;
+    _next.transactions = _current.transactions;
     rebuild_report();
 }
 
@@ -234,9 +283,7 @@ bool RuntimeEffectPodAuthority::apply_ack(const RuntimeDomainAck &ack,
     if (ack.code == RuntimeDomainAckCode::OK) {
         if ((transaction.received_ack_mask & matched_bit) != 0u) {
             ++transaction.duplicate_ack_count;
-            _current.deterministic_state_hash = state_hash(_current);
-            build_snapshot(_current, _snapshot);
-            rebuild_report();
+            publish_current_state_or_defer();
             return true;
         }
         transaction.received_ack_mask |= matched_bit;
@@ -292,14 +339,13 @@ bool RuntimeEffectPodAuthority::apply_ack(const RuntimeDomainAck &ack,
         if (instance_index_value >= 0)
             _current.instances[static_cast<size_t>(instance_index_value)].needs_resync = 1;
     }
-    _current.deterministic_state_hash = state_hash(_current);
-    build_snapshot(_current, _snapshot);
-    rebuild_report();
+    publish_current_state_or_defer();
     return true;
 }
 
 bool RuntimeEffectPodAuthority::apply_acks(
         const std::vector<RuntimeDomainAck> &acks, std::string &error) {
+    MutationBatchGuard batch(*this);
     for (const auto &ack : acks) {
         if (!apply_ack(ack, error)) return false;
     }

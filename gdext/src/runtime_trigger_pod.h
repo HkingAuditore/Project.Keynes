@@ -241,9 +241,9 @@ struct RuntimeTriggerCommand {
     int64_t cursor = 0;
     int64_t ack_up_to_effect_id = 0;
     uint32_t resync_count = 0;
-    std::array<int32_t, RUNTIME_TRIGGER_RESYNC_CAPACITY> resync_trigger_ids{};
-    std::array<uint64_t, RUNTIME_TRIGGER_RESYNC_CAPACITY> resync_target_handles{};
-    std::array<int64_t, RUNTIME_TRIGGER_RESYNC_CAPACITY> resync_values{};
+    std::vector<int32_t> resync_trigger_ids;
+    std::vector<uint64_t> resync_target_handles;
+    std::vector<int64_t> resync_values;
 };
 
 struct RuntimeTriggerPodPlan {

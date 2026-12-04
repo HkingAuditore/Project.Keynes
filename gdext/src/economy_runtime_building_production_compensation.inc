@@ -32,10 +32,11 @@
             const BuildingType &type = _building_types[group.type_id];
             for (int32_t r = 0; r < type.employee_count; ++r) {
                 const int32_t role_index = group.employee_fill_begin + r;
-                const JobRole &role = _building_employee_roles[type.employee_begin + r];
                 const int64_t due = std::max<int64_t>(
                     0, _building_role_base_wage_due[role_index] -
                        _building_role_base_wage_paid[role_index]);
+                if (due <= 0) continue;
+                const JobRole &role = _building_employee_roles[type.employee_begin + r];
                 prefix = saturating_add(prefix, due, _saturation_count);
                 const int64_t next = total_due > 0 ? mul_div_sat(
                     available, prefix, total_due, _saturation_count) : 0;
@@ -51,6 +52,11 @@
                     group.last_base_wages_paid, paid, _saturation_count);
                 owner_paid = saturating_add(owner_paid, paid, _saturation_count);
             }
+            group.last_wages_paid = group.last_base_wages_paid;
+            group.last_operating_cost = saturating_add(
+                group.last_input_cost, group.last_base_wages_due, _saturation_count);
+            group.wage_suspended = group.last_base_wages_paid < group.last_base_wages_due ? 1 : 0;
+            if (group.wage_suspended != 0) ++_wage_suspended_building_groups;
         }
         _building_base_wages_paid = saturating_add(
             _building_base_wages_paid, owner_paid, _saturation_count);
@@ -60,20 +66,6 @@
             _building_wages_paid, owner_paid, _saturation_count);
         _building_wages_unpaid = saturating_add(
             _building_wages_unpaid, total_due - owner_paid, _saturation_count);
-        for (int32_t gi = owner_groups_begin; gi < owner_groups_end; ++gi) {
-            const int32_t g = owner_groups[static_cast<size_t>(gi)];
-            {
-                const auto group_view = building_view(static_cast<size_t>(g));
-                if (group_view.owner_signature_id != owner_signature ||
-                    !building_available(cell, group_view.type_id, true)) continue;
-            }
-            auto group = building_at(static_cast<size_t>(g));
-            group.last_wages_paid = group.last_base_wages_paid;
-            group.last_operating_cost = saturating_add(
-                group.last_input_cost, group.last_base_wages_due, _saturation_count);
-            group.wage_suspended = group.last_base_wages_paid < group.last_base_wages_due ? 1 : 0;
-            if (group.wage_suspended != 0) ++_wage_suspended_building_groups;
-        }
     }
 
     // Merchant debt is serviced after base wages and before discretionary

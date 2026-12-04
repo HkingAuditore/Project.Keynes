@@ -323,6 +323,18 @@ static func get_family_traits(host, family_handle: int) -> Dictionary:
 		seen[label] = true
 		effect_names.append(label)
 	snapshot["effect_display_names"] = effect_names
+	# 家族拥有的完整效果名单：门风授予的（可能还没到解锁威望）加上已绑定到分支的。
+	# 面板按这份名单列出「未生效但拥有」的效果；只读展示，不进入存档或哈希。
+	var owned_keys := EconomyFacadeDisplayScript.family_trait_program_effect_keys(host, trait_keys)
+	for raw_key in bound_keys:
+		var bound_key := String(raw_key).strip_edges()
+		if not bound_key.is_empty() and not owned_keys.has(bound_key):
+			owned_keys.append(bound_key)
+	snapshot["owned_effect_keys"] = owned_keys
+	snapshot["owned_effect_display_names"] = EconomyFacadeDisplayScript.mapped_effect_names(
+		owned_keys, host._family_effect_displays)
+	snapshot["owned_effect_prestige_descriptions"] = \
+		EconomyFacadeDisplayScript.mapped_effect_prestige_descriptions(host, owned_keys)
 	return snapshot
 
 

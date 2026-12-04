@@ -75,7 +75,7 @@
                 saturating_mul(_building_employee_filled[role_index],
                                _building_role_contract_wage[role_index],
                                _saturation_count),
-                std::max(1, _epoch_days.get()), _saturation_count);
+                cell_days, _saturation_count);
             _building_role_base_wage_due.write_scalar(role_index, wage_due, market_mutation_sink());
             _building_role_base_wage_paid.write_scalar(role_index, 0, market_mutation_sink());
             _building_role_bonus_due.write_scalar(role_index, 0, market_mutation_sink());
@@ -265,7 +265,7 @@
                 _survival_food_need_mask[stable_need] != 0;
             if (survival_food) {
                 const int64_t food_desired = survival_required_units(
-                    owner_slot, stable_need, _epoch_days.get(),
+                    owner_slot, stable_need, cell_days,
                     retention_environment, _saturation_count);
                 survival_food_desired = saturating_add(
                     survival_food_desired, food_desired,
@@ -275,11 +275,11 @@
                 stable_need == _survival_clothing_need_stable_id &&
                 population > 0 && clothing_retention_q16 > 0;
             int64_t desired = survival_food
-                ? survival_required_units(owner_slot, stable_need, _epoch_days.get(),
+                ? survival_required_units(owner_slot, stable_need, cell_days,
                     retention_environment, _saturation_count)
                 : (survival_clothing
                     ? 0
-                    : desired_need_units(owner_slot, need_index, _epoch_days.get(),
+                    : desired_need_units(owner_slot, need_index, cell_days,
                         need_index < static_cast<int32_t>(
                             retention_need_environment.size())
                             ? retention_need_environment[need_index] : Q16_ONE,
@@ -289,7 +289,7 @@
                         _saturation_count));
             if (survival_clothing) {
                 const int64_t full_desired = survival_required_units(
-                    owner_slot, stable_need, _epoch_days.get(),
+                    owner_slot, stable_need, cell_days,
                     retention_environment, _saturation_count);
                 desired = std::max<int64_t>(desired, mul_div_sat(
                     full_desired, clothing_retention_q16, Q16_ONE,

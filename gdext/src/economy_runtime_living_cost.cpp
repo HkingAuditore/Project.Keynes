@@ -400,6 +400,10 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
     thread_local std::vector<int64_t> cache;
     thread_local std::vector<int32_t> cached_prices;
     thread_local int64_t cached_catalog_hash = 0;
+    // 世界难度系数乘的是 `_needs` 而不是目录，所以它不进 `_catalog_hash`。
+    // 这里显式参与缓存键：否则同一进程里换难度开新局会复用上一局的生活成本，
+    // 首日工资底线（以及由它派生的工资）会串味。
+    thread_local std::array<int32_t, 3> cached_need_scale{{0, 0, 0}};
     thread_local int32_t cached_temperature = std::numeric_limits<int32_t>::min();
     thread_local int32_t cached_moisture = std::numeric_limits<int32_t>::min();
     thread_local int32_t cached_snow = std::numeric_limits<int32_t>::min();
@@ -452,6 +456,7 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
     const bool same_basis =
         cached_prices.size() == static_cast<size_t>(market_store().good_count.get()) &&
         cached_catalog_hash == _catalog_hash.get() &&
+        cached_need_scale == _need_scale_by_tier_q16 &&
         cached_temperature == _environment_temperature_q16[cell] &&
         cached_moisture == _environment_moisture_q16[cell] &&
         cached_snow == _environment_snow_q16[cell] &&
@@ -461,6 +466,7 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
     if (!same_basis) {
         cached_prices.assign(price_begin, price_begin + market_store().good_count.get());
         cached_catalog_hash = _catalog_hash.get();
+        cached_need_scale = _need_scale_by_tier_q16;
         cached_temperature = _environment_temperature_q16[cell];
         cached_moisture = _environment_moisture_q16[cell];
         cached_snow = _environment_snow_q16[cell];

@@ -79,36 +79,72 @@
             group.recovery_cooldown_cycles = 0;
         };
 
-        auto owner_mobility_cooldown_active = [&](int32_t source_group,
-                                                  int32_t target_group) -> bool {
-            for (const OwnerMobilityCooldown &entry : _owner_mobility_cooldowns) {
-                if (entry.cell != cell) continue;
-                if (entry.until_day < _current_day.get()) continue;
-                if ((entry.source_group == source_group &&
-                     entry.target_group == target_group) ||
-                    (entry.source_group == target_group &&
-                     entry.target_group == source_group)) {
-                    return true;
+        const int64_t cooldown_today = _current_day.get();
+        if (_owner_mobility_cooldowns_pruned_day != cooldown_today) {
+            auto new_end = std::remove_if(
+                _owner_mobility_cooldowns.begin(),
+                _owner_mobility_cooldowns.end(),
+                [cooldown_today](const OwnerMobilityCooldown &entry) {
+                    return entry.until_day < cooldown_today;
+                });
+            if (new_end != _owner_mobility_cooldowns.end()) {
+                _owner_mobility_cooldowns.erase(
+                    new_end, _owner_mobility_cooldowns.end());
+                _owner_mobility_cooldown_index_dirty = true;
+            }
+            _owner_mobility_cooldowns_pruned_day = cooldown_today;
+        }
+        if (_owner_mobility_cooldown_index_dirty) {
+            _owner_mobility_cooldown_index.clear();
+            _owner_mobility_cooldown_index.reserve(
+                _owner_mobility_cooldowns.size());
+            for (size_t i = 0; i < _owner_mobility_cooldowns.size(); ++i) {
+                const OwnerMobilityCooldown &entry = _owner_mobility_cooldowns[i];
+                const OwnerMobilityCooldownKey key{
+                    entry.cell,
+                    std::min(entry.source_group, entry.target_group),
+                    std::max(entry.source_group, entry.target_group),
+                };
+                auto [it, inserted] = _owner_mobility_cooldown_index.emplace(key, i);
+                if (!inserted &&
+                    entry.until_day > _owner_mobility_cooldowns[it->second].until_day) {
+                    it->second = i;
                 }
             }
-            return false;
+            _owner_mobility_cooldown_index_dirty = false;
+        }
+
+        auto owner_mobility_cooldown_active = [&](int32_t source_group,
+                                                  int32_t target_group) -> bool {
+            const OwnerMobilityCooldownKey key{
+                cell,
+                std::min(source_group, target_group),
+                std::max(source_group, target_group),
+            };
+            const auto it = _owner_mobility_cooldown_index.find(key);
+            return it != _owner_mobility_cooldown_index.end() &&
+                _owner_mobility_cooldowns[it->second].until_day >= cooldown_today;
         };
         auto record_owner_mobility_cooldown = [&](int32_t source_group,
                                                   int32_t target_group) {
-            const int64_t until = _current_day.get() + std::max<int32_t>(
+            const int64_t until = cooldown_today + std::max<int32_t>(
                 1, _employment_understaffed_mobility_cooldown_days);
-            for (OwnerMobilityCooldown &entry : _owner_mobility_cooldowns) {
-                if (entry.cell == cell &&
-                    ((entry.source_group == source_group &&
-                      entry.target_group == target_group) ||
-                     (entry.source_group == target_group &&
-                      entry.target_group == source_group))) {
-                    entry.until_day = std::max(entry.until_day, until);
-                    entry.source_group = source_group;
-                    entry.target_group = target_group;
-                    return;
-                }
+            const OwnerMobilityCooldownKey key{
+                cell,
+                std::min(source_group, target_group),
+                std::max(source_group, target_group),
+            };
+            const auto it = _owner_mobility_cooldown_index.find(key);
+            if (it != _owner_mobility_cooldown_index.end()) {
+                OwnerMobilityCooldown &entry =
+                    _owner_mobility_cooldowns[it->second];
+                entry.until_day = std::max(entry.until_day, until);
+                entry.source_group = source_group;
+                entry.target_group = target_group;
+                return;
             }
+            _owner_mobility_cooldown_index.emplace(
+                key, _owner_mobility_cooldowns.size());
             _owner_mobility_cooldowns.push_back(
                 {cell, source_group, target_group, until});
         };
@@ -289,7 +325,7 @@
             const int64_t full_period_cost = saturating_mul(
                 saturating_mul(group.sample_unit_input_cost, group.count,
                                _saturation_count),
-                std::max<int64_t>(1, _epoch_days.get()), _saturation_count);
+                static_cast<int64_t>(cell_elapsed_days(cell)), _saturation_count);
             // Match the household-market reserve: one entrant carries its
             // proportional share of the period's physical input bill.
             const int64_t operation_scale = employment_utilization_q16(group);
@@ -301,7 +337,7 @@
                 return 0;
             const int64_t people = std::max<int64_t>(1,
                 population_store().population[slot]);
-            const int64_t days = std::max<int64_t>(1, _epoch_days.get());
+            const int64_t days = static_cast<int64_t>(cell_elapsed_days(cell));
             return std::max<int64_t>(0, population_store().epoch_expense[slot]) /
                 people / days;
         };
@@ -337,7 +373,7 @@
                     ACTIVE_TAX_KIND_COUNT + CountryApi::TAX_INCOME],
                 0, Q16_ONE));
             const int64_t funded_period_floor = mul_div_sat(
-                saturating_mul(daily_floor, std::max<int64_t>(1, _epoch_days.get()),
+                saturating_mul(daily_floor, static_cast<int64_t>(cell_elapsed_days(cell)),
                     _saturation_count),
                 fulfillment, Q16_ONE, _saturation_count);
             return std::max<int64_t>(funded_transfer, funded_period_floor);

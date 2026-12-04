@@ -45,6 +45,7 @@ var _good_display_names: Dictionary = {}
 var _family_trait_descriptions: Dictionary = {}
 var _family_trait_copy: Dictionary = {}
 var _family_trait_effect_keys: Dictionary = {}
+var _family_trait_program_effects: Dictionary = {}
 var _family_effect_displays: Dictionary = {}
 var _family_modifier_displays: Dictionary = {}
 var _family_trigger_displays: Dictionary = {}

@@ -32,8 +32,12 @@ int32_t NativeEconomyRuntime::family_owned_output_factor_q16(
         factor = factor * it->factor_q16 / Q16_ONE;
         factor = std::clamp<int64_t>(factor, 0, 4 * Q16_ONE);
     }
-    const int32_t family_scoped = family_scoped_output_factor_q16(
-        families_store().handle_for_index(family_index));
+    const int32_t family_scoped =
+        (family_index >= 0 &&
+         static_cast<size_t>(family_index) < _epoch_family_scoped_output_factor_q16.size())
+            ? _epoch_family_scoped_output_factor_q16[static_cast<size_t>(family_index)]
+            : family_scoped_output_factor_q16(
+                  families_store().handle_for_index(family_index));
     factor = factor * family_scoped / Q16_ONE;
     factor = std::clamp<int64_t>(factor, 0, 4 * Q16_ONE);
     return static_cast<int32_t>(factor);

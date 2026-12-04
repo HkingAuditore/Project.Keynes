@@ -568,6 +568,10 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _fiscal_epoch_paid.clear();
     _fiscal_escrow_by_country.clear();
     _asset_peer_journal.clear();
+    _owner_mobility_cooldowns.clear();
+    _owner_mobility_cooldown_index.clear();
+    _owner_mobility_cooldown_index_dirty = true;
+    _owner_mobility_cooldowns_pruned_day = -1;
     _fiscal_digest_rebuild = true;
     _fiscal_words_dirty = true;
     _fiscal_hash_dirty_from_word = 0;

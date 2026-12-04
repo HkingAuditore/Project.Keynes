@@ -226,15 +226,21 @@ NativeEconomyRuntime::AuditTotals NativeEconomyRuntime::audit_totals() const {
     }
     totals.country_cash = country_cash_for_audit(
         _country_runtime == nullptr ? 0 : country_reads().total_cash());
-    for (int32_t market = 0; market < market_store().market_count.get(); ++market) {
-        for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
-            const int64_t index = market_store().index(market, good);
-            totals.goods_stock += market_store().stock[index];
+    const int32_t market_count = market_store().market_count.get();
+    const int32_t good_count = market_store().good_count.get();
+    const auto &stock_col = market_store().stock;
+    const auto &price_col = market_store().price;
+    for (int32_t market = 0; market < market_count; ++market) {
+        const size_t row_base = static_cast<size_t>(market) *
+                                static_cast<size_t>(good_count);
+        for (int32_t good = 0; good < good_count; ++good) {
+            const int64_t stock = stock_col[row_base + static_cast<size_t>(good)];
+            totals.goods_stock += stock;
             // 零/负库存估值恒为零；库存总量仍逐项纳入守恒审计。
-            if (market_store().stock[index] <= 0) continue;
+            if (stock <= 0) continue;
             const int64_t retail_value = mul_div_sat(
-                std::max<int64_t>(0, market_store().stock[index]),
-                std::max<int64_t>(0, market_store().price[index]),
+                stock,
+                std::max<int64_t>(0, price_col[row_base + static_cast<size_t>(good)]),
                 GOODS_SCALE, valuation_sat);
             totals.merchant_inventory_retail_value = saturating_add(
                 totals.merchant_inventory_retail_value, retail_value,

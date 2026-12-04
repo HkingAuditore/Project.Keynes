@@ -254,7 +254,7 @@ private:
         bool frozen_country_preview = false;
         bool frozen_price_overrides = false;
         std::unordered_map<std::vector<int64_t>,
-            std::pair<std::shared_ptr<const OwnerOpportunityQuote>, int64_t>,
+            std::pair<OwnerOpportunityQuote, int64_t>,
             LivingCostVectorKeyHash> quotes;
     };
     static LivingCostMemoState &living_cost_memo_state() {

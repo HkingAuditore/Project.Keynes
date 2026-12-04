@@ -7,28 +7,94 @@ bool RuntimeModifierPodAuthority::plan_day(
         RuntimeModifierPodReport &report,
         std::string &error,
         const std::vector<std::vector<RuntimeModifierPodCommand>> *atomic_batches,
-        std::vector<uint8_t> *atomic_batch_ok) {
+        std::vector<uint8_t> *atomic_batch_ok,
+        bool populate_snapshot_payload) {
     clear_error(error);
     report = RuntimeModifierPodReport{};
     report.generation = _current.generation;
+    _plan_unchanged = false;
     if (!_configured) { error = "modifier_pod_not_configured"; set_error(report, error.c_str()); return false; }
     if (day < _current.committed_day) { error = "modifier_pod_day_regression"; set_error(report, error.c_str()); return false; }
-    _next = _current;
     acks.clear();
-    // Expiry is part of the plan lane. It is intentionally applied before
-    // commands, matching the legacy daily boundary semantics.
-    for (DomainState &domain : _next.domains) {
-        for (size_t i = 0; i < domain.entries.size(); ++i) {
-            auto &entry = domain.entries[i];
-            if (entry.modifier_handle != 0 && entry.expires_day >= 0 &&
-                entry.expires_day <= day) {
-                entry.modifier_handle = 0;
-                domain.free_indices.push_back(static_cast<uint32_t>(i));
-                ++domain.version;
-                ++report.expired_entries;
+    if (atomic_batch_ok != nullptr) atomic_batch_ok->clear();
+
+    // Fast path for idle days: O(1) expiry_queue head check + due command scan.
+    // When nothing expires and no command/intent/atomic batch is due on `day`,
+    // skip the full _next = _current deep copy and snapshot vector copies.
+    bool any_expiring = false;
+    for (size_t d = 0; d < _current.domains.size(); ++d) {
+        const DomainState &domain = _current.domains[d];
+        if (!domain.expiry_queue.empty()) {
+            const uint32_t front = domain.expiry_queue.front();
+            if (front < domain.entries.size() &&
+                domain.entries[front].modifier_handle != 0 &&
+                domain.entries[front].expires_day >= 0 &&
+                domain.entries[front].expires_day <= day) {
+                any_expiring = true;
+                break;
             }
         }
-        rebuild_expiry_queue(domain);
+    }
+    bool any_due_commands = !intents.empty() ||
+        (atomic_batches != nullptr && !atomic_batches->empty());
+    if (!any_due_commands) {
+        for (const auto &command : commands) {
+            if (command.effective_day <= day) {
+                any_due_commands = true;
+                break;
+            }
+        }
+    }
+    if (!any_expiring && !any_due_commands &&
+        _snapshot.catalog_hash == _catalog.catalog_hash) {
+        _plan_unchanged = true;
+        _planned_generation = _current.generation + 1;
+        _planned_day = day;
+        _planned_state_hash = state_hash_with(_current, _planned_generation, _planned_day);
+        planned_snapshot.abi_version = RUNTIME_MODIFIER_POD_ABI_VERSION;
+        planned_snapshot.catalog_hash = _catalog.catalog_hash;
+        planned_snapshot.generation = _planned_generation;
+        planned_snapshot.committed_day = _planned_day;
+        planned_snapshot.state_hash = _planned_state_hash;
+        for (size_t i = 0; i < _current.domains.size(); ++i)
+            planned_snapshot.domain_versions[i] = _current.domains[i].version;
+        planned_snapshot.acks.clear();
+        if (populate_snapshot_payload) {
+            planned_snapshot.entries = _snapshot.entries;
+            planned_snapshot.buckets = _snapshot.buckets;
+        } else {
+            planned_snapshot.entries.clear();
+            planned_snapshot.buckets.clear();
+        }
+        report.generation = _planned_generation;
+        report.state_hash = _planned_state_hash;
+        report.ack_count = 0;
+        report.completed = 1;
+        report.preflight_ok = 1;
+        _report = report;
+        _plan_ready = true;
+        return true;
+    }
+
+    _next = _current;
+    std::array<bool, 4> domain_dirty{false, false, false, false};
+    // Expiry is part of the plan lane. It is intentionally applied before
+    // commands, matching the legacy daily boundary semantics.
+    if (any_expiring) {
+        for (size_t d = 0; d < _next.domains.size(); ++d) {
+            DomainState &domain = _next.domains[d];
+            for (size_t i = 0; i < domain.entries.size(); ++i) {
+                auto &entry = domain.entries[i];
+                if (entry.modifier_handle != 0 && entry.expires_day >= 0 &&
+                    entry.expires_day <= day) {
+                    entry.modifier_handle = 0;
+                    domain.free_indices.push_back(static_cast<uint32_t>(i));
+                    ++domain.version;
+                    ++report.expired_entries;
+                    domain_dirty[d] = true;
+                }
+            }
+        }
     }
     struct OrderedCommand {
         RuntimeModifierPodCommand command;
@@ -144,7 +210,11 @@ bool RuntimeModifierPodAuthority::plan_day(
             }
             acks.push_back(ack);
         }
-        if (changed) ++report.work_units;
+        if (changed) {
+            ++report.work_units;
+            if (command.domain < domain_dirty.size())
+                domain_dirty[command.domain] = true;
+        }
         if (is_intent && !ok) {
             error = command_error.empty() ? "modifier_pod_intent_rejected" : command_error;
             set_error(report, error.c_str());
@@ -186,16 +256,37 @@ bool RuntimeModifierPodAuthority::plan_day(
             } else {
                 report.applied_commands += applied;
                 report.work_units += changed_units;
+                if (changed_units > 0) {
+                    for (const auto &source : batch) {
+                        if (source.domain < domain_dirty.size())
+                            domain_dirty[source.domain] = true;
+                    }
+                }
             }
             if (atomic_batch_ok != nullptr)
                 atomic_batch_ok->push_back(batch_ok ? 1u : 0u);
         }
     }
-    for (DomainState &domain : _next.domains) rebuild_expiry_queue(domain);
+    for (size_t d = 0; d < _next.domains.size(); ++d) {
+        if (domain_dirty[d]) rebuild_expiry_queue(_next.domains[d]);
+    }
     _next.generation = _current.generation + 1;
     _next.committed_day = day;
     _next.state_hash = state_hash(_next);
-    build_snapshot(_next, planned_snapshot);
+    if (report.work_units == 0 && report.expired_entries == 0 &&
+        _snapshot.catalog_hash == _catalog.catalog_hash) {
+        planned_snapshot.abi_version = RUNTIME_MODIFIER_POD_ABI_VERSION;
+        planned_snapshot.catalog_hash = _catalog.catalog_hash;
+        planned_snapshot.generation = _next.generation;
+        planned_snapshot.committed_day = _next.committed_day;
+        planned_snapshot.state_hash = _next.state_hash;
+        for (size_t i = 0; i < _next.domains.size(); ++i)
+            planned_snapshot.domain_versions[i] = _next.domains[i].version;
+        planned_snapshot.entries = _snapshot.entries;
+        planned_snapshot.buckets = _snapshot.buckets;
+    } else {
+        build_snapshot(_next, planned_snapshot, /*use_cached_hash=*/true);
+    }
     planned_snapshot.acks = acks;
     report.generation = _next.generation;
     report.state_hash = planned_snapshot.state_hash;
@@ -203,7 +294,6 @@ bool RuntimeModifierPodAuthority::plan_day(
     report.work_units += report.expired_entries;
     report.completed = 1;
     report.preflight_ok = 1;
-    _planned_snapshot = planned_snapshot;
     _report = report;
     _plan_ready = true;
     return true;
@@ -213,22 +303,41 @@ bool RuntimeModifierPodAuthority::commit_day(RuntimeModifierPodSnapshot &planned
                                              std::string &error) {
     clear_error(error);
     if (!_plan_ready) { error = "modifier_pod_plan_missing"; return false; }
+    if (_plan_unchanged) {
+        if (planned_snapshot.catalog_hash != _catalog.catalog_hash ||
+            planned_snapshot.generation != _planned_generation ||
+            planned_snapshot.state_hash != _planned_state_hash) {
+            error = "modifier_pod_snapshot_invalid";
+            _plan_ready = false;
+            _plan_unchanged = false;
+            return false;
+        }
+        _current.generation = _planned_generation;
+        _current.committed_day = _planned_day;
+        _current.state_hash = _planned_state_hash;
+        _snapshot.generation = _planned_generation;
+        _snapshot.committed_day = _planned_day;
+        _snapshot.state_hash = _planned_state_hash;
+        _snapshot.acks.clear();
+        _plan_ready = false;
+        _plan_unchanged = false;
+        return true;
+    }
     if (planned_snapshot.catalog_hash != _catalog.catalog_hash ||
         planned_snapshot.generation != _next.generation ||
-        planned_snapshot.state_hash != state_hash(_next)) {
+        planned_snapshot.state_hash != _next.state_hash) {
         error = "modifier_pod_snapshot_invalid";
         _plan_ready = false;
         return false;
     }
     _current = std::move(_next);
     _snapshot = std::move(planned_snapshot);
-    _planned_snapshot = RuntimeModifierPodSnapshot{};
     _plan_ready = false;
     return true;
 }
 
 void RuntimeModifierPodAuthority::discard_plan() {
-    _next = _current;
-    _planned_snapshot = RuntimeModifierPodSnapshot{};
+    if (!_plan_unchanged) _next = _current;
+    _plan_unchanged = false;
     _plan_ready = false;
 }

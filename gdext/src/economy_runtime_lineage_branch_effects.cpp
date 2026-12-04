@@ -315,7 +315,10 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         }
         reset_quote_sections(_current_day.get());
     }
-    const auto quote_setup_started = Clock::now();
+    const auto now_if_trace = [&]() -> Clock::time_point {
+        return quote_trace ? Clock::now() : Clock::time_point{};
+    };
+    const auto quote_setup_started = now_if_trace();
     const int64_t owner_scale_q16 = std::clamp<int64_t>(
         owner_fillability_q16, 0, Q16_ONE);
     const int64_t employee_scale_q16 = type.employee_count > 0
@@ -400,7 +403,7 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
     }
     auto finalize_at_scale = [&](int64_t activity_scale,
                                   bool buy_soft) -> OwnerOpportunityQuote {
-        const auto fin_pre_started = Clock::now();
+        const auto fin_pre_started = now_if_trace();
         OwnerOpportunityQuote result = quote;
         result.cell = group.cell;
         result.type_id = group.type_id;
@@ -430,7 +433,7 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         result.resource_factor_q16 = quote.resource_factor_q16;
         result.natural_max_output = 0;
         if (quote_trace) add_quote_section(quote_sections.fin_pre_ms, fin_pre_started);
-        const auto fin_natural_started = Clock::now();
+        const auto fin_natural_started = now_if_trace();
         for (int32_t ni = 0; ni < type.output_count; ++ni) {
             const GoodAmount &natural_output = _building_outputs[
                 type.output_begin + ni];
@@ -446,7 +449,7 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         result.wages = mul_div_sat(wages_at_full_scale, activity_scale, Q16_ONE, sat);
         result.maintenance = mul_div_sat(
             maintenance_at_full_scale, activity_scale, Q16_ONE, sat);
-        const auto fin_input_cost_started = Clock::now();
+        const auto fin_input_cost_started = now_if_trace();
         result.input_cost = purchase_input_cost_at_scale(activity_scale, buy_soft);
         if (quote_trace) add_quote_section(quote_sections.fin_input_cost_ms, fin_input_cost_started);
         result.cash_receipt = 0;
@@ -461,7 +464,7 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         result.disposable_survival_power_per_day = 0;
         result.feasible = false;
         result.survival_priority = false;
-        const auto fin_outputs_started = Clock::now();
+        const auto fin_outputs_started = now_if_trace();
         for (int32_t i = 0; i < type.output_count; ++i) {
             const GoodAmount &output = _building_outputs[type.output_begin + i];
             // Group-level daily quote: per-building recipe × installed count × soft bonus.
@@ -561,17 +564,17 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         result.cash_receipt = saturating_add(merchant_cash_receipt,
             producer_support_cash_receipt, sat);
         if (quote_trace) add_quote_section(quote_sections.fin_outputs_ms, fin_outputs_started);
-        const auto fin_income_started = Clock::now();
+        const auto fin_income_started = now_if_trace();
         const int64_t operating_cost = saturating_add(
             saturating_add(result.input_cost, result.wages, sat),
             result.maintenance, sat);
         const int64_t absolute_building_days = saturating_mul(
-            group.count, std::max<int64_t>(1, _epoch_days.get()), sat);
+            group.count, static_cast<int64_t>(cell_elapsed_days(group.cell)), sat);
         const int32_t profession = group.owner_signature_id >= 0 &&
                 group.owner_signature_id < static_cast<int32_t>(_signatures.size())
             ? _signatures[group.owner_signature_id].profession_id : -1;
         const int64_t absolute_owner_days = saturating_mul(
-            std::max<int64_t>(1, group.count), std::max<int64_t>(1, _epoch_days.get()), sat);
+            std::max<int64_t>(1, group.count), static_cast<int64_t>(cell_elapsed_days(group.cell)), sat);
         const BuildingTaxQuote tax_quote = expected_building_tax_quote(
             group.cell, group.type_id, profession, merchant_cash_receipt,
             producer_support_cash_receipt, operating_cost, operating_cost,
@@ -605,7 +608,7 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         // the same quote used by employment; investment and diagnostics must
         // consume this result instead of recomputing a second receipt path.
         if (quote_trace) add_quote_section(quote_sections.fin_income_ms, fin_income_started);
-        const auto fin_proj_started = Clock::now();
+        const auto fin_proj_started = now_if_trace();
         result.utilization_q16 = result.executable_capacity_q16;
         result.owner_use_value_per_day = result.in_kind_retail_value;
         result.merchant_revenue_per_day = merchant_cash_receipt;
@@ -644,8 +647,8 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
     };
 
     const int64_t activity_scale = scale;
-    const auto quote_finalize_started = Clock::now();
-    const auto quote_clamp_tooled_started = Clock::now();
+    const auto quote_finalize_started = now_if_trace();
+    const auto quote_clamp_tooled_started = now_if_trace();
     const int64_t tooled_scale =
         clamp_scale_to_owner_funds(activity_scale, true);
     if (quote_trace)
@@ -672,22 +675,28 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
             EconomyCostProbe::record("owner_quote.de_tooled_lt1",
                                      _current_day.get(), 0.0, 1);
         }
-        const auto quote_bare_started = Clock::now();
-        const auto quote_clamp_bare_started = Clock::now();
+        const auto quote_bare_started = now_if_trace();
+        const auto quote_clamp_bare_started = now_if_trace();
         const int64_t bare_scale =
             clamp_scale_to_owner_funds(activity_scale, false);
         if (quote_trace)
             add_quote_section(quote_sections.funds_clamp_bare_ms,
                               quote_clamp_bare_started);
-        OwnerOpportunityQuote bare = finalize_at_scale(bare_scale, false);
-        if (quote_trace)
-            add_quote_section(quote_sections.finalize_bare_ms,
-                              quote_bare_started);
-        // Prefer the scale production would choose: higher disposable first.
-        if (bare.owner_income_per_day > best.owner_income_per_day ||
-            (bare.owner_income_per_day == best.owner_income_per_day &&
-             bare.executable_capacity_q16 > best.executable_capacity_q16)) {
-            best = bare;
+        const bool bare_identical_to_tooled =
+            bare_scale == tooled_scale &&
+            soft_efficiency_bare_q16 == soft_efficiency_tooled_q16 &&
+            purchase_input_cost_at_scale(bare_scale, false) == tooled.input_cost;
+        if (!bare_identical_to_tooled) {
+            OwnerOpportunityQuote bare = finalize_at_scale(bare_scale, false);
+            if (quote_trace)
+                add_quote_section(quote_sections.finalize_bare_ms,
+                                  quote_bare_started);
+            // Prefer the scale production would choose: higher disposable first.
+            if (bare.owner_income_per_day > best.owner_income_per_day ||
+                (bare.owner_income_per_day == best.owner_income_per_day &&
+                 bare.executable_capacity_q16 > best.executable_capacity_q16)) {
+                best = bare;
+            }
         }
     }
     if (quote_trace) ++quote_sections.calls;

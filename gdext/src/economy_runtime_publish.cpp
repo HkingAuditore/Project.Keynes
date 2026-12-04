@@ -480,25 +480,30 @@ bool NativeEconomyRuntime::publish_epoch_slice(
         const size_t start = _publish_cursor;
         const size_t end = std::min(_trade_flows.cells.size(), start + budget);
         for (; _publish_cursor < end; ++_publish_cursor) {
+            const int32_t flow_cell = _trade_flows.cells[_publish_cursor];
+            const int32_t flow_days = cell_elapsed_days(flow_cell);
+            const int64_t flow_alpha = std::min<int64_t>(Q16_ONE, saturating_mul(
+                _trade_flow_ema_alpha_q16.get(), flow_days,
+                _publish_valuation_sat));
             accumulate_trade_food_flow(
-                _trade_flows.cells[_publish_cursor],
+                flow_cell,
                 _trade_flows.goods[_publish_cursor],
                 _trade_flows.period_import[_publish_cursor],
                 _trade_flows.period_export[_publish_cursor],
                 _publish_valuation_sat);
             const int64_t observed_import = _trade_flows.period_import[_publish_cursor] /
-                std::max(1, _epoch_days.get());
+                flow_days;
             const int64_t observed_export = _trade_flows.period_export[_publish_cursor] /
-                std::max(1, _epoch_days.get());
+                flow_days;
             _trade_flows.import_ema.write_scalar(_publish_cursor, saturating_add(
                 _trade_flows.import_ema[_publish_cursor], mul_div_sat(
                     observed_import - _trade_flows.import_ema[_publish_cursor],
-                    _publish_trade_alpha, Q16_ONE, _publish_valuation_sat),
+                    flow_alpha, Q16_ONE, _publish_valuation_sat),
                 _publish_valuation_sat), market_mutation_sink());
             _trade_flows.export_ema.write_scalar(_publish_cursor, saturating_add(
                 _trade_flows.export_ema[_publish_cursor], mul_div_sat(
                     observed_export - _trade_flows.export_ema[_publish_cursor],
-                    _publish_trade_alpha, Q16_ONE, _publish_valuation_sat),
+                    flow_alpha, Q16_ONE, _publish_valuation_sat),
                 _publish_valuation_sat), market_mutation_sink());
             _trade_flows.period_import.write_scalar(_publish_cursor, 0, market_mutation_sink());
             _trade_flows.period_export.write_scalar(_publish_cursor, 0, market_mutation_sink());

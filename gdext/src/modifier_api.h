@@ -71,6 +71,7 @@ double effective_value(const ModifierRuntime &modifier, int32_t domain, const ch
 int32_t stat_id_for_key(const ModifierRuntime &modifier, const std::string &key);
 const DerivedCellFront *derived_cell_front(const ModifierRuntime &modifier);
 void climate_radiative_terms(const ModifierRuntime &modifier, int32_t cell, double &add, double &factor);
+void climate_radiative_terms_fill(const ModifierRuntime &modifier, uint32_t cell_count, float *out_add, float *out_factor);
 
 // ---- Economy/Effect/Ideology shared (economy_runtime_building_commit.cpp, effect_runtime.cpp, ideology_runtime.cpp)
 bool configured(const ModifierRuntime &modifier);

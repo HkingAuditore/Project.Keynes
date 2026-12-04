@@ -100,7 +100,7 @@ int64_t NativeEconomyRuntime::epoch_research_demand_daily(
     const int64_t quantity = _epoch_research_demand_by_cell[
         static_cast<size_t>(cell)];
     if (quantity <= 0) return 0;
-    const int64_t days = std::max<int64_t>(1, _epoch_days.get());
+    const int64_t days = cell_elapsed_days(cell);
     return quantity / days + (quantity % days != 0 ? 1 : 0);
 }
 
@@ -112,7 +112,13 @@ int64_t NativeEconomyRuntime::epoch_research_demand_daily_for_market(
     const int64_t quantity = _epoch_research_demand_by_market[
         static_cast<size_t>(market)];
     if (quantity <= 0) return 0;
-    const int64_t days = std::max<int64_t>(1, _epoch_days.get());
+    const int32_t anchor_cell =
+        (static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
+         _market_cell_offsets[static_cast<size_t>(market)] <
+             _market_cell_offsets[static_cast<size_t>(market) + 1])
+            ? _market_cells[_market_cell_offsets[static_cast<size_t>(market)]]
+            : market;
+    const int64_t days = cell_elapsed_days(anchor_cell);
     return quantity / days + (quantity % days != 0 ? 1 : 0);
 }
 
@@ -530,21 +536,21 @@ void NativeEconomyRuntime::refresh_epoch_development() {
     for (size_t cell = 0; cell < cells; ++cell) {
         const int64_t tier = cell < _settlements.tier.size()
             ? std::min<int64_t>(_settlements.tier[cell], tier_max) : 0;
+        const int32_t country = cell < _epoch_cell_country.size()
+            ? _epoch_cell_country[cell] : -1;
+        const int32_t begin = building_csr_valid ? _building_cell_offsets[cell] : 0;
+        const int32_t end = building_csr_valid ? _building_cell_offsets[cell + 1] : 0;
+        if (tier <= 0 && country < 0 && begin >= end) continue;
         const int64_t tier_q16 = mul_div_sat(tier, Q16_ONE, tier_max,
                                              _saturation_count);
         int64_t technology_q16 = 0;
-        if (cell < _epoch_cell_country.size()) {
-            const int32_t country = _epoch_cell_country[cell];
-            if (country >= 0 && country < country_count)
-                technology_q16 = _epoch_country_technology_progress_q16[
-                    static_cast<size_t>(country)];
-        }
+        if (country >= 0 && country < country_count)
+            technology_q16 = _epoch_country_technology_progress_q16[
+                static_cast<size_t>(country)];
         int64_t variety = 0;
         if (building_csr_valid) {
             // Groups are stored in stable (cell, type, owner) order, so distinct
             // building types are the number of type transitions in the span.
-            const int32_t begin = _building_cell_offsets[cell];
-            const int32_t end = _building_cell_offsets[cell + 1];
             int32_t previous_type = -1;
             for (int32_t group = begin; group < end; ++group) {
                 const int32_t type_id = buildings_store().type_id[group];

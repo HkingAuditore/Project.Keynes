@@ -1,6 +1,13 @@
                                               std::string &error) {
     MarketResult *previous_market_sink = _market_result_sink;
     _market_result_sink = &result;
+    const int32_t market_anchor_cell =
+        (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
+         _market_cell_offsets[static_cast<size_t>(market)] <
+             _market_cell_offsets[static_cast<size_t>(market) + 1])
+            ? _market_cells[_market_cell_offsets[static_cast<size_t>(market)]]
+            : market;
+    const int32_t market_days = cell_elapsed_days(market_anchor_cell);
     struct MarketSinkRestore {
         MarketResult *&sink;
         MarketResult *previous = nullptr;
@@ -263,7 +270,7 @@
                     group.planned_utilization_q16, 0, Q16_ONE));
             const int64_t full_period_cost = saturating_mul(
                 saturating_mul(group.sample_unit_input_cost, group.count, sat),
-                std::max(1, _epoch_days.get()), sat);
+                market_days, sat);
             const int64_t reserve = mul_div_sat(
                 full_period_cost, operation_scale_q16, Q16_ONE, sat);
             cohort_working_capital_reserve[local] = saturating_add(

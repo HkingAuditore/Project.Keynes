@@ -25,6 +25,9 @@ const DerivedCellFront *derived_cell_front(const ModifierRuntime &modifier) { re
 void climate_radiative_terms(const ModifierRuntime &modifier, int32_t cell, double &add, double &factor) {
     modifier.climate_radiative_terms(cell, add, factor);
 }
+void climate_radiative_terms_fill(const ModifierRuntime &modifier, uint32_t cell_count, float *out_add, float *out_factor) {
+    modifier.climate_radiative_terms_fill(cell_count, out_add, out_factor);
+}
 
 // ---- Economy/Effect/Ideology shared (economy_runtime_building_commit.cpp, effect_runtime.cpp, ideology_runtime.cpp)
 bool configured(const ModifierRuntime &modifier) { return modifier.configured(); }

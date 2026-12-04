@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace pk {
@@ -393,6 +394,8 @@ struct RuntimeEffectPodSnapshot {
     uint64_t catalog_revision = 0;
     uint64_t generation = 0;
     uint64_t deterministic_state_hash = 0;
+    uint64_t metrics_version = 0;
+    uint64_t content_version = 0;
     int64_t committed_day = -1;
     std::vector<int64_t> metric_values;
     std::vector<int64_t> metric_revisions;
@@ -482,7 +485,8 @@ public:
             std::string &error);
 
     bool plan_day(int64_t day, uint64_t input_generation,
-                  RuntimeEffectPodPlan &plan, std::string &error);
+                  RuntimeEffectPodPlan &plan, std::string &error,
+                  bool populate_snapshot = true);
     bool commit_day(RuntimeEffectPodPlan &plan, std::string &error);
     void discard_plan();
 
@@ -550,6 +554,19 @@ public:
                                          int32_t stack_count,
                                          int32_t max_stacks) noexcept;
 
+    void begin_mutation_batch() noexcept { ++_mutation_batch_depth; }
+    void end_mutation_batch();
+    struct MutationBatchGuard {
+        RuntimeEffectPodAuthority &authority;
+        explicit MutationBatchGuard(RuntimeEffectPodAuthority &a) noexcept
+            : authority(a) {
+            authority.begin_mutation_batch();
+        }
+        ~MutationBatchGuard() { authority.end_mutation_batch(); }
+        MutationBatchGuard(const MutationBatchGuard &) = delete;
+        MutationBatchGuard &operator=(const MutationBatchGuard &) = delete;
+    };
+
 private:
     enum class ManagedLifecycleDecision {
         FIRE,
@@ -575,6 +592,9 @@ private:
     }
     static uint64_t catalog_hash(const RuntimeEffectPodCatalog &catalog) noexcept;
     static uint64_t state_hash(const State &state) noexcept;
+    static uint64_t state_hash(const State &state,
+                               const std::vector<int64_t> &metric_values,
+                               const std::vector<int64_t> &metric_revisions) noexcept;
     static uint64_t command_hash(uint64_t hash,
                                  const RuntimeEffectPodCommand &command) noexcept;
     static uint64_t transaction_hash(uint64_t hash,
@@ -641,9 +661,15 @@ private:
         RuntimeEffectPodInstance &instance, int64_t day,
         std::vector<RuntimeEffectPodCommand> &commands,
         RuntimeEffectPodTransaction &transaction, std::string &error);
-    void compact_acked_transactions(State &state) const;
-    void build_snapshot(const State &state, RuntimeEffectPodSnapshot &out) const;
+    bool compact_acked_transactions(State &state) const;
+    void build_snapshot(const State &state, RuntimeEffectPodSnapshot &out,
+                        const std::vector<int64_t> *metric_values_override = nullptr,
+                        const std::vector<int64_t> *metric_revisions_override = nullptr) const;
     void rebuild_report(const RuntimeEffectPodPlan *plan = nullptr);
+    void publish_current_state_or_defer();
+    void rebuild_instance_id_index();
+    void ensure_nonzero_metric_indices() const;
+    uint64_t compute_state_hash(const State &state) const noexcept;
 
     RuntimeEffectPodCatalog _catalog;
     uint64_t _catalog_revision = 0;
@@ -653,11 +679,21 @@ private:
     int64_t _next_transaction_id = 1;
     State _current;
     State _next;
+    std::unordered_map<int64_t, int32_t> _instance_id_index;
     RuntimeEffectPodSnapshot _snapshot;
     RuntimeEffectPodPlan *_active_plan = nullptr;
     RuntimeEffectPodReport _report{};
+    uint32_t _mutation_batch_depth = 0;
+    bool _mutation_batch_dirty = false;
+    uint64_t _metrics_version = 1;
+    uint64_t _content_version = 1;
+    mutable uint64_t _nonzero_metrics_cache_version = 0;
+    mutable std::vector<uint32_t> _nonzero_metric_value_indices;
+    mutable std::vector<uint32_t> _nonzero_metric_revision_indices;
     bool _configured = false;
     bool _plan_ready = false;
+    bool _plan_populate_snapshot = true;
+    bool _plan_content_changed = false;
     mutable RuntimeCommittedViewVersion _view_cursor;
 };
 

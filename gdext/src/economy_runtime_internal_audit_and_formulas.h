@@ -55,6 +55,8 @@
     void refresh_cell_activity_tiers(int64_t day_index);
     void request_cell_wake(int32_t cell);
     int32_t tier_review_period_days(uint8_t tier) const;
+    bool per_cell_tiering_active() const;
+    int32_t cell_settlement_period_days(int32_t cell) const;
     void collect_economy_live_cells(std::vector<int32_t> &cells,
                                     std::vector<int64_t> *population_totals) const;
     void rebuild_economy_live_cells();

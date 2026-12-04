@@ -72,7 +72,33 @@ int32_t NativeEconomyRuntime::cycle_phase(int64_t day, int64_t start,
     return static_cast<int32_t>(mod);
 }
 
+bool NativeEconomyRuntime::per_cell_tiering_active() const {
+    if (_forced_market_cycle_days > 0) return false;
+    if (locked_market_cycle_days() != 1) return false;
+    if (_epoch_player_country_slot < 0) return false;
+    if (static_cast<int32_t>(_economy_live_cells.size()) <= 16) return false;
+    return true;
+}
+
+int32_t NativeEconomyRuntime::cell_settlement_period_days(int32_t cell) const {
+    if (!per_cell_tiering_active()) return locked_market_cycle_days();
+    if (cell < 0 || static_cast<size_t>(cell) >= _cell_tier.size()) return 1;
+    return tier_review_period_days(_cell_tier[static_cast<size_t>(cell)]);
+}
+
 bool NativeEconomyRuntime::market_in_workset(int32_t market, int64_t day) const {
+    if (per_cell_tiering_active()) {
+        if (market >= 0 &&
+            static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+            for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+                 k < _market_cell_offsets[static_cast<size_t>(market) + 1]; ++k) {
+                if (cell_in_market_workset(_market_cells[static_cast<size_t>(k)], day))
+                    return true;
+            }
+            return false;
+        }
+        return cell_in_market_workset(market, day);
+    }
     const int32_t n = locked_market_cycle_days();
     const int32_t bucket = ((market % n) + n) % n;
     return bucket == cycle_phase(day, _market_cycle_start_day.get(), n);
@@ -80,6 +106,16 @@ bool NativeEconomyRuntime::market_in_workset(int32_t market, int64_t day) const 
 
 bool NativeEconomyRuntime::cell_in_market_workset(int32_t cell,
                                                   int64_t day) const {
+    if (per_cell_tiering_active()) {
+        const int32_t p = cell_settlement_period_days(cell);
+        if (p <= 1) return true;
+        const int64_t last = (cell >= 0 &&
+                              static_cast<size_t>(cell) < _cell_last_settlement_day.size())
+            ? _cell_last_settlement_day[static_cast<size_t>(cell)] : -1;
+        if (last < 0 || (day - last) >= static_cast<int64_t>(p)) return true;
+        const int32_t bucket = ((cell % p) + p) % p;
+        return bucket == cycle_phase(day, _market_cycle_start_day.get(), p);
+    }
     const int32_t n = locked_market_cycle_days();
     const int32_t bucket = ((cell % n) + n) % n;
     return bucket == cycle_phase(day, _market_cycle_start_day.get(), n);
@@ -223,11 +259,10 @@ int32_t NativeEconomyRuntime::workset_elapsed_days(int64_t day_index) const {
 }
 
 void NativeEconomyRuntime::capture_cell_elapsed_days(int64_t day_index) {
-    // Production is daily, including the first settlement and newly live cells.
-    // Keep elapsed-day diagnostics for explicitly forced historical fixtures.
     if (static_cast<int32_t>(_cell_elapsed_days.size()) != _cell_count.get())
         _cell_elapsed_days.assign(static_cast<size_t>(std::max(0, _cell_count.get())), 1);
-    const int32_t cap = MARKET_CYCLE_MAX_DAYS;
+    const bool tiered = per_cell_tiering_active();
+    const int32_t cap = std::max(MARKET_CYCLE_MAX_DAYS, 10);
     _epoch_elapsed_days_max = 0;
     _epoch_elapsed_days_spread_cells = 0;
     _epoch_elapsed_days_lost = 0;
@@ -236,8 +271,8 @@ void NativeEconomyRuntime::capture_cell_elapsed_days(int64_t day_index) {
         const int64_t last = cell < static_cast<int32_t>(
             _cell_last_settlement_day.size())
             ? _cell_last_settlement_day[cell] : day_index - 1;
-        const int32_t cell_elapsed = locked_market_cycle_days() == 1
-            ? 1 : clamp_i32(day_index - last, 1, cap);
+        const int32_t cell_elapsed = (!tiered && locked_market_cycle_days() == 1)
+            ? 1 : (last < 0 ? 1 : clamp_i32(day_index - last, 1, cap));
         _cell_elapsed_days[static_cast<size_t>(cell)] = cell_elapsed;
         if (cell_elapsed > _epoch_elapsed_days_max)
             _epoch_elapsed_days_max = cell_elapsed;
@@ -259,18 +294,21 @@ int32_t NativeEconomyRuntime::cell_elapsed_days(int32_t cell) const {
 }
 
 int32_t NativeEconomyRuntime::tier_review_period_days(uint8_t tier) const {
+    // All periods divide plan_days (10) and investment_days (30) so slow
+    // review buckets always land on a due market-settlement day.
     switch (tier) {
         case 0: return 1;
-        case 1: return std::max(1, locked_market_cycle_days());
-        case 2: return 15;
-        default: return 30;
+        case 1: return 2;
+        case 2: return 5;
+        default: return 10;
     }
 }
 
 uint8_t NativeEconomyRuntime::classify_cell_activity_tier(
     int32_t cell, int64_t day_index, int32_t *reason_out) const {
-    // 分级只用 O(1) 信号，绝不用人口数量做判据：刚开辟的边区、单一产地、贸易
-    // 枢纽都可能人少而战略重要。任一「有事发生」的证据出现就上抬 tier。
+    // Deterministic O(1) cold/hot tiering: player territory, visible cells,
+    // forced wakes, construction, and acute shortages settle daily (T0=1d);
+    // foreign cells scale by activity & size (T1=2d, T2=5d, T3=10d).
     auto hit = [&](int32_t reason, uint8_t tier) {
         if (reason_out != nullptr) *reason_out = reason;
         return tier;
@@ -278,15 +316,26 @@ uint8_t NativeEconomyRuntime::classify_cell_activity_tier(
     if (cell < 0 || cell >= _cell_count.get()) return hit(TIER_REASON_OUT_OF_RANGE, 3);
     const size_t idx = static_cast<size_t>(cell);
 
-    // 可见性只有在开启视野门控时才有区分度：未门控时这张表整体为 1，含义是
-    // 「不做门控」而不是「玩家正在看」。
-    if (_epoch_trade_vision_gated && _epoch_player_country_slot >= 0 &&
-        idx < _epoch_cell_visible.size() && _epoch_cell_visible[idx] != 0)
-        return hit(TIER_REASON_VISIBLE, 0);
+    const bool player_owned = _epoch_player_country_slot >= 0 &&
+                              idx < _epoch_cell_country.size() &&
+                              _epoch_cell_country[idx] == _epoch_player_country_slot;
+    if (player_owned) return hit(TIER_REASON_PLAYER_TERRITORY, 0);
     if (idx < _cell_force_wake.size() && _cell_force_wake[idx] != 0)
         return hit(TIER_REASON_FORCED_WAKE, 0);
-    // 短缺分急性与慢性。刚出现的短缺是事件，值得每日跟；长期缺某种货的格是稳态，
-    // 把它按每日跑不会让它更快脱困，只会让分级完全失去节省。
+    if (idx < _military_ration_sat_present.size() &&
+        _military_ration_sat_present[idx] != 0)
+        return hit(TIER_REASON_FORCED_WAKE, 0);
+
+    // Foreign / unowned cells settle on multi-day cadences (T1=2d, T2=5d, T3=10d)
+    // scaled by exact cell_elapsed_days(cell) so player territory stays daily
+    // while world simulation cost scales sub-linearly with foreign empire size.
+    if (_epoch_trade_vision_gated && _epoch_player_country_slot >= 0 &&
+        idx < _epoch_cell_visible.size() && _epoch_cell_visible[idx] != 0)
+        return hit(TIER_REASON_VISIBLE, 1);
+    if (cell + 1 < static_cast<int32_t>(_pending_construction_cell_offsets.size()) &&
+        _pending_construction_cell_offsets[idx + 1] >
+            _pending_construction_cell_offsets[idx])
+        return hit(TIER_REASON_CONSTRUCTION, 1);
     const bool shortage_now =
         (idx < _cell_effect_shortage_q16.size() &&
          _cell_effect_shortage_q16[idx] > 0) ||
@@ -297,34 +346,20 @@ uint8_t NativeEconomyRuntime::classify_cell_activity_tier(
                                   ? _cell_shortage_since_day[idx] : day_index;
         if (since >= 0 &&
             day_index - since <= static_cast<int64_t>(SHORTAGE_ACUTE_DAYS))
-            return hit(TIER_REASON_EFFECT_SHORTAGE, 0);
-        return hit(TIER_REASON_ESSENTIALS_SHORTAGE, 1);
+            return hit(TIER_REASON_EFFECT_SHORTAGE, 1);
+        return hit(TIER_REASON_ESSENTIALS_SHORTAGE, 2);
     }
-    if (cell + 1 < static_cast<int32_t>(_pending_construction_cell_offsets.size()) &&
-        _pending_construction_cell_offsets[idx + 1] >
-            _pending_construction_cell_offsets[idx])
-        return hit(TIER_REASON_CONSTRUCTION, 0);
 
-    const int64_t change_day = idx < _cell_tier_change_day.size()
-                                   ? _cell_tier_change_day[idx]
-                                   : day_index;
-    const int64_t quiet_days = day_index - change_day;
-    if (quiet_days <= 2) return hit(TIER_REASON_RECENT_CHANGE, 0);
-
-    // 玩家领土只把下限抬到 T1（= 现有 market cycle 节奏），不抬到每日。抬到每日
-    // 会让成本重新和帝国规模挂钩，而封顶正是分级要解决的问题；抬到 T1 则保证
-    // 玩家领土的节奏永远不差于分级前的现状。
-    const bool player_owned = _epoch_player_country_slot >= 0 &&
-                              idx < _epoch_cell_country.size() &&
-                              _epoch_cell_country[idx] == _epoch_player_country_slot;
-    if (player_owned) return hit(TIER_REASON_PLAYER_TERRITORY, 1);
-
-    const bool has_buildings =
-        cell + 1 < static_cast<int32_t>(_building_cell_offsets.size()) &&
-        _building_cell_offsets[idx + 1] > _building_cell_offsets[idx];
-    if (quiet_days <= static_cast<int64_t>(tier_review_period_days(2)))
+    const int32_t building_groups =
+        (cell + 1 < static_cast<int32_t>(_building_cell_offsets.size()))
+            ? (_building_cell_offsets[idx + 1] - _building_cell_offsets[idx])
+            : 0;
+    const int64_t population = idx < _cell_population_total.size()
+                                   ? _cell_population_total[idx] : 0;
+    if (building_groups >= 16 || population >= 600)
         return hit(TIER_REASON_QUIET_SHORT, 1);
-    if (has_buildings) return hit(TIER_REASON_QUIET_WITH_BUILDINGS, 2);
+    if (building_groups >= 4 || population >= 150)
+        return hit(TIER_REASON_QUIET_WITH_BUILDINGS, 2);
     return hit(TIER_REASON_DORMANT, 3);
 }
 
