@@ -314,6 +314,12 @@
                         need_environment_cache[need_index], Q16_ONE, sat);
                     living_target = std::max<int64_t>(1, mul_div_sat(
                         living_target, ethnicity_factor, Q16_ONE, sat));
+                    const int64_t tech_factor = tech_consumption_factor_q16(
+                        cohort_cell(slot), need, sat);
+                    if (tech_factor < Q16_ONE) {
+                        living_target = std::max<int64_t>(1, mul_div_sat(
+                            living_target, tech_factor, Q16_ONE, sat));
+                    }
                 }
             }
             if (score_sum <= 0) {

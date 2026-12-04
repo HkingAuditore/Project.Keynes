@@ -51,7 +51,7 @@ bool test_army_pay(const MilitaryTerrainInput &t, std::string &report) {
         c.cell = B;
         ST_CHECK(sim.submit(MCMD_ARMY_MOVE, 0, c), "army pay: army.move to B");
     }
-    for (int32_t k = 0; k < 8; ++k) ST_STEP(sim, sim.day + 1);
+    for (int32_t k = 0; k < 24; ++k) ST_STEP(sim, sim.day + 1);
     ST_CHECK(sim.core.armies().cell[(size_t)army] == B, "army pay: formation arrived at B");
     garrison_heads = garrison_at(sim.core, A);
     army_heads = sim.core.armies().cached_headcount[(size_t)army];

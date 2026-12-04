@@ -347,10 +347,13 @@
                     if (survival_food) {
                         produced_food_desired = saturating_add(
                             produced_food_desired, quantity, _saturation_count);
-                    } else {
-                        retention_targets[lane] = saturating_add(
-                            retention_targets[lane], quantity, _saturation_count);
                     }
+                    // Always record the price-weighted variant share in
+                    // retention_targets[lane] so sales_allocation can fall back
+                    // to it whenever cheaper in-stock substitutes exist on the
+                    // local market (rational trade instead of hoarding).
+                    retention_targets[lane] = saturating_add(
+                        retention_targets[lane], quantity, _saturation_count);
                 }
             }
         }

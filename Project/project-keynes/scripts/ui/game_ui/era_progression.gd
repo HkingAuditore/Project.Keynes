@@ -137,6 +137,7 @@ func _refresh_era_indicator(host) -> void:
 	if facade == null or handle == 0:
 		if host._top_bar != null:
 			host._top_bar.set_country_status(0.0, false, 0, false)
+			host._top_bar.set_dispatch_status(0, 0, 0)
 		return
 	host._refresh_player_country_status(facade, host._player_controller.get_economy_facade(), handle)
 	if host._era_indicator_view_model == null:
@@ -169,6 +170,9 @@ func _refresh_player_country_status(host, country_facade, economy_facade, handle
 	host._top_bar.set_country_status(
 		float(treasury.get("cash", 0)), cash_valid,
 		int(economy.get("population", 0)), population_valid)
+	host._refresh_dispatch_status()
+	if host._colonization_panel != null:
+		host._colonization_panel.refresh_expeditions_if_visible()
 	host._refresh_status_card()
 
 

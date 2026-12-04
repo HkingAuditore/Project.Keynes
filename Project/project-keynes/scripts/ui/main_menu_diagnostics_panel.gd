@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+const LogExportServiceScript = preload("res://scripts/diagnostics/log_export_service.gd")
 
 var _host: Control = null
 var _copy_button: Button = null
@@ -36,8 +37,9 @@ func _create_corner_button() -> void:
 		return
 	var btn := Button.new()
 	btn.name = "CopyDiagnosticsButton"
-	btn.text = "复制诊断信息"
-	btn.tooltip_text = "复制设备画像、最近建图阶段与日志片段到剪贴板"
+	var is_android := LogExportServiceScript.is_android_platform()
+	btn.text = "分享日志文件" if is_android else "打开日志文件夹"
+	btn.tooltip_text = "导出完整日志并调用系统分享" if is_android else "导出完整日志并打开日志所在文件夹"
 	btn.set_meta(&"ui_sound", &"confirm")
 	btn.anchor_left = 1.0
 	btn.anchor_top = 1.0
@@ -51,11 +53,16 @@ func _create_corner_button() -> void:
 
 
 func _on_copy_button_pressed() -> void:
-	_copy_diagnostics_to_clipboard()
+	var res := _export_and_present_logs()
+	var ok := bool(res.get("ok", false))
+	var action := String(res.get("action", ""))
 	if is_instance_valid(_copy_button):
-		_copy_button.text = "已复制诊断信息"
+		if ok:
+			_copy_button.text = "已调起分享" if action == "android_share" else "已打开日志目录"
+		else:
+			_copy_button.text = "导出失败"
 	if _host != null and _host.get("_status_label") is Label:
-		(_host.get("_status_label") as Label).text = "诊断信息已复制到剪贴板，可直接粘贴反馈。"
+		(_host.get("_status_label") as Label).text = _format_export_feedback(res)
 
 
 func _show_abnormal_exit_modal() -> void:
@@ -95,8 +102,11 @@ func _show_abnormal_exit_modal() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	col.add_child(title)
 
+	var is_android := LogExportServiceScript.is_android_platform()
 	var hint := Label.new()
-	hint.text = "应用上次在创建或进入地图过程中中断。请点击下方按钮复制诊断信息并发送给开发者，以便快速排查机型兼容问题。"
+	hint.text = "应用上次在创建或进入地图过程中中断。请点击下方按钮%s，将完整日志文件发送给开发者，以便快速排查机型兼容问题。" % (
+		"分享日志文件" if is_android else "打开日志文件夹"
+	)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_color_override("font_color", Color(0.18, 0.12, 0.08, 1.0))
 	col.add_child(hint)
@@ -130,7 +140,7 @@ func _show_abnormal_exit_modal() -> void:
 	actions.add_child(close_btn)
 
 	var copy_btn := Button.new()
-	copy_btn.text = "一键复制诊断信息"
+	copy_btn.text = "一键分享日志文件" if is_android else "打开日志文件夹"
 	copy_btn.custom_minimum_size = Vector2(168.0, 42.0)
 	copy_btn.set_meta(&"ui_sound", &"confirm")
 	copy_btn.pressed.connect(_on_modal_copy_pressed)
@@ -142,11 +152,16 @@ func _show_abnormal_exit_modal() -> void:
 
 
 func _on_modal_copy_pressed() -> void:
-	_copy_diagnostics_to_clipboard()
+	var res := _export_and_present_logs()
+	var ok := bool(res.get("ok", false))
+	var action := String(res.get("action", ""))
 	if is_instance_valid(_modal_copy_button):
-		_modal_copy_button.text = "已复制诊断信息"
+		if ok:
+			_modal_copy_button.text = "已调起系统分享" if action == "android_share" else "已打开日志文件夹"
+		else:
+			_modal_copy_button.text = "导出日志失败"
 	if is_instance_valid(_modal_status_label):
-		_modal_status_label.text = "已复制到剪贴板，可直接粘贴发送给开发者。"
+		_modal_status_label.text = _format_export_feedback(res)
 
 
 func _dismiss_modal() -> void:
@@ -157,6 +172,16 @@ func _dismiss_modal() -> void:
 	_modal_copy_button = null
 
 
-func _copy_diagnostics_to_clipboard() -> void:
-	var report := SessionDiagnosticsScript.build_clipboard_report()
-	DisplayServer.clipboard_set(report)
+func _export_and_present_logs() -> Dictionary:
+	return LogExportServiceScript.export_and_present_logs()
+
+
+func _format_export_feedback(res: Dictionary) -> String:
+	if not bool(res.get("ok", false)):
+		return String(res.get("error", "导出日志失败。"))
+	var action := String(res.get("action", ""))
+	if action == "android_share":
+		return "已生成完整日志文件并调起系统分享：%s" % String(res.get("bundle_path", ""))
+	if action == "open_dir":
+		return "已导出完整日志并打开文件夹：%s" % String(res.get("log_dir", ""))
+	return "诊断日志已复制到剪贴板。"

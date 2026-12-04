@@ -617,7 +617,8 @@ godot::Dictionary named_settlement_snapshot(const NativeEconomyRuntime &economy)
 bool capture_trade_topology(NativeEconomyRuntime &economy, const int32_t *neighbors,
     const uint8_t *terrain, const uint8_t *canal_mask, const float *canal_water,
     const uint8_t *passable, const int32_t *move_cost, int32_t count,
-    uint64_t generation, std::string &error, const uint8_t *landform, const uint8_t *river);
+    uint64_t generation, std::string &error, const uint8_t *landform, const uint8_t *river,
+    const uint8_t *vegetation = nullptr, const uint8_t *cover = nullptr);
 bool capture_trade_visibility(NativeEconomyRuntime &economy, const uint8_t *visible,
     int32_t count, bool solved, bool from_map, std::string &error);
 godot::Dictionary poll_events(const NativeEconomyRuntime &economy, const godot::Dictionary &opts);

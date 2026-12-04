@@ -20,6 +20,7 @@
 
 #include "military_core.h"
 #include "military_core_internal.h"
+#include "terrain_movement_cost.h"
 #include "water_tier.h"
 
 #include <algorithm>
@@ -35,6 +36,11 @@ using namespace mil;
 constexpr int32_t kOne = MILITARY_Q16;
 constexpr int32_t kMaxPathNodes = 4096;
 constexpr int32_t kDijExpansionsDefault = 512;
+constexpr int32_t kSupplyPathMaxExpansions = 64;
+// Realistic long-cycle military pace: 10 terrain cost points (1 plain hex)
+// costs 3.0 Q16 move points (~3 days for infantry speed 1.0, ~1.5 days for
+// cavalry speed 2.0, ~6.6 days on hills/forests, ~13.5+ days on mountains).
+constexpr int32_t kMilitaryPaceNumer = 3;
 
 // ---- naval transport (contract §2.1)
 constexpr int32_t kSeaCostNumer = 3;          // sea step = 1.5x the land step
@@ -42,9 +48,6 @@ constexpr int32_t kSeaCostDenom = 2;
 constexpr int32_t kSeaAttritionBp = 20;       // 0.2% per day while at sea
 constexpr int64_t kBp100PerBp = 100;          // bp100 unit = 1e-6 (100 == 0.01%)
 constexpr int64_t kBp100Scale = 1000000;
-// Preview days are half-days per step: land 1 day, sea 1.5 days (contract §2.2).
-constexpr int32_t kLandStepHalves = 2;
-constexpr int32_t kSeaStepHalves = 3;
 constexpr uint64_t kSeaAttritionKey = 0x53454141ull;   // 'SEAA'
 
 int32_t abs_i32(int32_t v) {
@@ -193,30 +196,22 @@ inline bool water_passable(const MilitaryCatalog &catalog, const MilitaryWorldDi
     return (int32_t)tier <= water_crossing_level(catalog, digest, country_slot);
 }
 
-// Preview duration in days: one day per land cell, 1.5 days per water cell,
-// divided by the naval-transport capacity the same way the A* step cost is.
-inline int32_t preview_days(const MilitaryTerrainInput &terrain,
-                            const std::vector<int32_t> &cells,
-                            int32_t sea_scale_q16) {
-    if (sea_scale_q16 < 65536 / 8) sea_scale_q16 = 65536 / 8;
-    if (sea_scale_q16 > 65536 * 8) sea_scale_q16 = 65536 * 8;
-    // Halves in q16 so a scaled sea step keeps sub-day precision.
-    int64_t halves_q16 = 0;
+// Estimate marching days along `cells` starting from `start_cell` using actual
+// terrain step costs and the army's daily move budget.
+inline int32_t preview_route_days(const MilitaryCore &core, int32_t start_cell,
+                                  const std::vector<int32_t> &cells,
+                                  int32_t owner, int32_t daily_mp_q16,
+                                  const MilitaryWorldDigest &view) {
+    if (cells.empty()) return 0;
+    const int64_t speed = std::max<int64_t>(1, daily_mp_q16);
+    int64_t total_cost = 0;
+    int32_t prev = start_cell;
     for (const int32_t cell : cells) {
-        if (!cell_is_water(terrain, cell)) {
-            halves_q16 += (int64_t)kLandStepHalves * 65536;
-            continue;
-        }
-        int64_t sea_q16 = (int64_t)kSeaStepHalves * 65536;
-        sea_q16 = sea_q16 * 65536 / sea_scale_q16;
-        const int64_t floor_q16 = (int64_t)kLandStepHalves * 65536;
-        if (sea_q16 < floor_q16) sea_q16 = floor_q16;   // never cheaper than land
-        halves_q16 += sea_q16;
+        const int32_t step = core.step_cost_q16(prev, cell, owner, view);
+        total_cost += step > 0 ? step : (kOne * kMilitaryPaceNumer);
+        prev = cell;
     }
-    // Round the q16 half-days up to whole halves first, then to days: 11 halves
-    // must read as 6 days, not 5.
-    const int64_t halves = (halves_q16 + 65535) / 65536;
-    return (int32_t)((halves + 1) / 2);
+    return (int32_t)std::max<int64_t>(1, (total_cost + speed - 1) / speed);
 }
 
 // Stance an army had before it was forced to EMBARKED. Derived only: it mirrors
@@ -320,21 +315,22 @@ int32_t MilitaryCore::step_cost_q16(int32_t from, int32_t to, int32_t country_sl
     const uint8_t veg = _terrain.vegetation[(size_t)to];
     const uint8_t cv = _terrain.cover[(size_t)to];
     int32_t cost = 0;
-    cost += lf < _catalog.landform_flat.size() ? _catalog.landform_flat[(size_t)lf] : 1;
+    cost += lf < _catalog.landform_flat.size() ? _catalog.landform_flat[(size_t)lf] : kTerrainCostScale;
     cost += lf < _catalog.landform_rough.size() ? _catalog.landform_rough[(size_t)lf] : 0;
     cost += veg < _catalog.vegetation_rough.size() ? _catalog.vegetation_rough[(size_t)veg] : 0;
     cost += cv < _catalog.cover_flat.size() ? _catalog.cover_flat[(size_t)cv] : 0;
     // River crossing into a dry cell from a dry land cell.
     if (_terrain.has_river[(size_t)to] && !_terrain.has_river[(size_t)from] &&
         !_terrain.is_water[(size_t)from] && !_terrain.is_water[(size_t)to]) {
-        cost += 1;
+        cost += kTerrainRiverCrossingCost;
     }
-    if (cost < 1) cost = 1;
-    int32_t out = (int32_t)std::min<int64_t>((int64_t)cost * kOne, 0x07FFFFFF);
+    if (cost < kTerrainCostScale) cost = kTerrainCostScale;
+    int32_t out = (int32_t)std::min<int64_t>(
+        mul_div((int64_t)cost * kOne, kMilitaryPaceNumer, kTerrainCostScale), 0x07FFFFFF);
     if (to_water) {
-        // Sea steps cost 1.5x a land step, divided by the naval-transport stat
+        // Sea steps cost 1.5x a plain land step, divided by the naval-transport stat
         // ("海运运力", registered 0..8 with 1.0 neutral): more capacity buys a
-        // cheaper crossing, never a free one and never cheaper than land.
+        // cheaper crossing, never a free one and never cheaper than plain land.
         int64_t sea = mul_div(out, kSeaCostNumer, kSeaCostDenom);
         if (country_slot >= 0) {
             int32_t transport = stat_q16(digest, country_slot, MSTAT_NAVAL_TRANSPORT);
@@ -352,10 +348,82 @@ int32_t MilitaryCore::step_cost_q16(int32_t from, int32_t to, int32_t country_sl
         const int32_t effective = ctrl >= 0 ? ctrl : owner;
         if (effective == country_slot) {
             const int64_t stat = stat_q16(digest, country_slot, MSTAT_LOGISTICS_MOVE);
-            out = (int32_t)std::max<int64_t>(kOne / 4, mul_div(out, MILITARY_Q16, stat));
+            out = (int32_t)std::max<int64_t>(kOne, mul_div(out, MILITARY_Q16, stat));
         }
     }
     return out;
+}
+
+int32_t MilitaryCore::supply_route_cost_q16(int32_t from, int32_t to, int32_t country_slot,
+                                            const MilitaryWorldDigest &digest) const {
+    if (from < 0 || to < 0 || from >= _terrain.cell_count || to >= _terrain.cell_count) {
+        return kOne * kMilitaryPaceNumer;
+    }
+    if (from == to) return kOne;
+    // Per-holder bounded reverse Dijkstra cache: procurement and maintenance
+    // query many markets for the same destination cell in a row, so one small
+    // 64-node search from `to` answers every market in the supply ring in O(1).
+    struct SupplyRouteCache {
+        const MilitaryCore *owner_core = nullptr;
+        int64_t day = -1;
+        int32_t dest = -1;
+        int32_t country = -2;
+        int32_t cell_count = 0;
+        std::vector<int32_t> dist;
+        std::vector<uint32_t> stamp;
+        std::vector<uint8_t> closed;
+        std::vector<HeapEntry> heap;
+        uint32_t gen = 1;
+    };
+    static thread_local SupplyRouteCache sc;
+    const bool hit = sc.owner_core == this && sc.day == _last_day &&
+                     sc.dest == to && sc.country == country_slot &&
+                     sc.cell_count == _terrain.cell_count;
+    if (!hit) {
+        if ((int32_t)sc.dist.size() < _terrain.cell_count) {
+            sc.dist.resize((size_t)_terrain.cell_count, 0);
+            sc.stamp.assign((size_t)_terrain.cell_count, 0);
+            sc.closed.assign((size_t)_terrain.cell_count, 0);
+        }
+        if (++sc.gen == 0) {
+            std::fill(sc.stamp.begin(), sc.stamp.end(), 0u);
+            sc.gen = 1;
+        }
+        sc.heap.clear();
+        sc.owner_core = this;
+        sc.day = _last_day;
+        sc.dest = to;
+        sc.country = country_slot;
+        sc.cell_count = _terrain.cell_count;
+        sc.dist[(size_t)to] = 0;
+        sc.stamp[(size_t)to] = sc.gen;
+        sc.closed[(size_t)to] = 0;
+        heap_push(sc.heap, HeapEntry{0, to});
+        int32_t expansions = 0;
+        while (!sc.heap.empty() && expansions < kSupplyPathMaxExpansions) {
+            const HeapEntry e = heap_pop(sc.heap);
+            if (sc.closed[(size_t)e.node]) continue;
+            sc.closed[(size_t)e.node] = 1;
+            ++expansions;
+            const int32_t base = e.node * 6;
+            for (int32_t d = 0; d < 6; ++d) {
+                const int32_t nb = _terrain.neighbors[(size_t)(base + d)];
+                if (nb < 0) continue;
+                const int32_t cost = step_cost_q16(nb, e.node, country_slot, digest);
+                if (cost < 0) continue;
+                if (sc.stamp[(size_t)nb] == sc.gen && sc.closed[(size_t)nb]) continue;
+                const int32_t cand = sc.dist[(size_t)e.node] + cost;
+                if (sc.stamp[(size_t)nb] == sc.gen && sc.dist[(size_t)nb] <= cand) continue;
+                if (sc.stamp[(size_t)nb] != sc.gen) sc.closed[(size_t)nb] = 0;
+                sc.stamp[(size_t)nb] = sc.gen;
+                sc.dist[(size_t)nb] = cand;
+                heap_push(sc.heap, HeapEntry{cand, nb});
+            }
+        }
+    }
+    if (sc.stamp[(size_t)from] == sc.gen) return std::max(kOne, sc.dist[(size_t)from]);
+    const int32_t fallback_dist = std::max(1, cell_distance(from, to));
+    return (int32_t)std::min<int64_t>((int64_t)fallback_dist * kMilitaryPaceNumer * 2 * kOne, 0x07FFFFFF);
 }
 
 // ============================================================== Dijkstra
@@ -611,64 +679,75 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
     // always matches what the army will actually walk.
     // Naval transport capacity (海运运力) scales the sea leg of the day count the
     // same way it scales the A* step cost.
-    const int32_t naval_transport_q16 = owner >= 0
-        ? stat_q16(_last_digest, owner, MSTAT_NAVAL_TRANSPORT) : MILITARY_Q16;
+    const int64_t speed_stat = owner >= 0 ? stat_q16(_last_digest, owner, MSTAT_SPEED) : MILITARY_Q16;
+    int64_t daily_mp = mul_div((int64_t)a.cached_speed_q16[(size_t)slot], speed_stat, MILITARY_Q16);
+    if (daily_mp <= 0) daily_mp = MILITARY_Q16;
     const int32_t off = a.path_offset[(size_t)slot];
     const int32_t len = a.path_len[(size_t)slot];
     const int32_t cursor = a.path_cursor[(size_t)slot];
     if (cursor < len && off >= 0 && (size_t)(off + len - 1) < _path_cells.size() &&
         _path_cells[(size_t)(off + len - 1)] == target_cell) {
         for (int32_t k = cursor; k < len; ++k) out_cells.push_back(_path_cells[(size_t)(off + k)]);
-        // Contract §2.2: the sea part must show up in the day count.
-        out_days = preview_days(_terrain, out_cells, naval_transport_q16);
+        out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, _last_digest);
         return true;
     }
-    // Otherwise BFS over the walkable graph (control-agnostic variant): only the
-    // unlock bits of the last committed day are carried over, never ownership.
+    // Terrain-weighted A* over the walkable graph using last committed unlocks/stats.
     MilitaryWorldDigest view;
     if (has_unlock_view(_last_digest)) {
         view.country_capacity = _last_digest.country_capacity;
         view.unlock_words = _last_digest.unlock_words;
         view.country_unlock_bits = _last_digest.country_unlock_bits;
+        view.country_stat_q16 = _last_digest.country_stat_q16;
     }
     const int32_t n = _terrain.cell_count;
     PathScratch &s = scratch();
     s.ensure((size_t)n);
     if (!passable_for(src, owner, view)) return false;
     if (!passable_for(target_cell, owner, view)) return false;
-    const int32_t src_state = src;
-    s.stamp[(size_t)src_state] = s.gen;
-    s.parent[(size_t)src_state] = -1;
-    s.queue.push_back(src_state);
+    auto heuristic = [this, target_cell](int32_t cell) -> int32_t {
+        const int32_t dist = cell_distance(cell, target_cell);
+        return dist > kMaxPathNodes ? 0x07FFFFF0 : dist * kOne;
+    };
+    s.dist[(size_t)src] = 0;
+    s.parent[(size_t)src] = -1;
+    s.stamp[(size_t)src] = s.gen;
+    s.closed[(size_t)src] = 0;
+    heap_push(s.heap, HeapEntry{heuristic(src), src});
     bool found = false;
-    for (size_t head = 0; head < s.queue.size() && !found; ++head) {
-        const int32_t state = s.queue[head];
-        const int32_t cell = state;
-        const int32_t base = cell * 6;
+    int32_t expansions = 0;
+    while (!s.heap.empty() && expansions < kMaxPathNodes) {
+        const HeapEntry e = heap_pop(s.heap);
+        if (s.closed[(size_t)e.node]) continue;
+        s.closed[(size_t)e.node] = 1;
+        ++expansions;
+        if (e.node == target_cell) {
+            found = true;
+            break;
+        }
+        const int32_t base = e.node * 6;
         for (int32_t d = 0; d < 6; ++d) {
             const int32_t nb = _terrain.neighbors[(size_t)(base + d)];
             if (nb < 0) continue;
-            if (!passable_for(nb, owner, view)) continue;
-            const int32_t nb_state = nb;
-            if (s.stamp[(size_t)nb_state] == s.gen) continue;
-            s.stamp[(size_t)nb_state] = s.gen;
-            s.parent[(size_t)nb_state] = state;
-            if (nb == target_cell) {
-                found = true;
-                s.queue.push_back(nb_state);
-                break;
-            }
-            s.queue.push_back(nb_state);
+            const int32_t cost = step_cost_q16(e.node, nb, owner, view);
+            if (cost < 0) continue;
+            if (s.stamp[(size_t)nb] == s.gen && s.closed[(size_t)nb]) continue;
+            const int32_t cand = s.dist[(size_t)e.node] + cost;
+            if (s.stamp[(size_t)nb] == s.gen && s.dist[(size_t)nb] <= cand) continue;
+            if (s.stamp[(size_t)nb] != s.gen) s.closed[(size_t)nb] = 0;
+            s.stamp[(size_t)nb] = s.gen;
+            s.dist[(size_t)nb] = cand;
+            s.parent[(size_t)nb] = e.node;
+            heap_push(s.heap, HeapEntry{cand + heuristic(nb), nb});
         }
     }
     if (!found) return false;
-    int32_t cursor2 = s.queue.back();
-    while (cursor2 >= 0 && cursor2 != src_state) {
+    int32_t cursor2 = target_cell;
+    while (cursor2 >= 0 && cursor2 != src) {
         out_cells.push_back(cursor2);
         cursor2 = s.parent[(size_t)cursor2];
     }
     std::reverse(out_cells.begin(), out_cells.end());
-    out_days = preview_days(_terrain, out_cells, naval_transport_q16);
+    out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, view);
     return true;
 }
 

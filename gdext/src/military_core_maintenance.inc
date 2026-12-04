@@ -458,8 +458,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
             order.real_good = mat.good;
             order.category = -1;
             order.quality = 0;
-            const int32_t distance = std::max(1, cell_distance(buy.cell, row.cell));
-            order.route_cost_q16 = distance * MILITARY_Q16;
+            order.route_cost_q16 = supply_route_cost_q16(buy.cell, row.cell, row.country_slot, digest);
             const int32_t speed_q16 = stat_or(digest, row.country_slot, MSTAT_SUPPLY_TRANSPORT);
             int32_t days = (order.route_cost_q16 + speed_q16 - 1) / speed_q16;
             if (days < 1) days = 1;

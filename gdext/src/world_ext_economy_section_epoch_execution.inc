@@ -87,6 +87,8 @@ Dictionary DCWorldExt::begin_or_reuse_economy_input_epoch(
         const int terrain_sid = component_id(StringName("cell_base_terrain"));
         const int landform_sid = component_id(StringName("cell_base_landform"));
         const int river_sid = component_id(StringName("cell_has_river"));
+        const int veg_sid = component_id(StringName("cell_base_vegetation"));
+        const int cover_sid = component_id(StringName("cell_cover"));
         const int canal_mask_sid = component_id(StringName("cell_canal_edge_mask"));
         const int canal_water_sid = component_id(StringName("cell_canal_water"));
         const Variant neighbor_variant = _map_data->call(
@@ -110,6 +112,8 @@ Dictionary DCWorldExt::begin_or_reuse_economy_input_epoch(
             const int32_t count = _slots[terrain_sid].arr_u8.size();
             const uint8_t *landform_ptr = nullptr;
             const uint8_t *has_river_ptr = nullptr;
+            const uint8_t *vegetation_ptr = nullptr;
+            const uint8_t *cover_ptr = nullptr;
             if (landform_sid >= 0 && landform_sid < _slots.size() &&
                 _slots[landform_sid].dtype == SlotDType::U8 &&
                 _slots[landform_sid].arr_u8.size() == count)
@@ -118,6 +122,14 @@ Dictionary DCWorldExt::begin_or_reuse_economy_input_epoch(
                 _slots[river_sid].dtype == SlotDType::U8 &&
                 _slots[river_sid].arr_u8.size() == count)
                 has_river_ptr = _slots[river_sid].arr_u8.ptr();
+            if (veg_sid >= 0 && veg_sid < _slots.size() &&
+                _slots[veg_sid].dtype == SlotDType::U8 &&
+                _slots[veg_sid].arr_u8.size() == count)
+                vegetation_ptr = _slots[veg_sid].arr_u8.ptr();
+            if (cover_sid >= 0 && cover_sid < _slots.size() &&
+                _slots[cover_sid].dtype == SlotDType::U8 &&
+                _slots[cover_sid].arr_u8.size() == count)
+                cover_ptr = _slots[cover_sid].arr_u8.ptr();
             if (neighbors.size() == count * 6 && passable.size() == 256 &&
                 costs.size() == 256) {
                 std::string topology_error;
@@ -126,7 +138,8 @@ Dictionary DCWorldExt::begin_or_reuse_economy_input_epoch(
                         _slots[canal_mask_sid].arr_u8.ptr(),
                         _slots[canal_water_sid].arr_f32.ptr(),
                         passable.ptr(), costs.ptr(),
-                        count, 0, topology_error, landform_ptr, has_river_ptr)) {
+                        count, 0, topology_error, landform_ptr, has_river_ptr,
+                        vegetation_ptr, cover_ptr)) {
                     out["fatal"] = true;
                     out["path"] = "ECONOMY_GRAPH";
                     out["stage"] = "trade_topology_snapshot";

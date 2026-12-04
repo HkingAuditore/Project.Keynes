@@ -58,27 +58,43 @@ static func _open_colonization_target(host, target_cell: int, family_handle: int
 
 
 
+const DISPATCH_STATUS_RETRY_INTERVAL_SEC := 0.10
+const DISPATCH_STATUS_RETRY_MAX := 20
+
+
 static func _open_dispatch_progress(host) -> void:
 	if host._colonization_panel == null:
 		return
 	host._close_object_detail_dialog()
 	host._suppress_ui_for_dispatch()
 	host._colonization_panel.open_expeditions()
+	host._refresh_dispatch_status()
 
 
 
-static func _refresh_dispatch_status(host) -> void:
+static func _refresh_dispatch_status(host, from_retry: bool = false) -> void:
+	if not from_retry:
+		host._dispatch_status_retry_count = 0
 	if host._top_bar == null:
 		return
 	if host._player_controller == null:
 		host._top_bar.set_dispatch_status(0, 0, 0)
+		host._dispatch_status_retry_count = 0
 		return
+	var committed_day := int(host._world_clock.day_index()) if host._world_clock != null else -1
 	var counts = [0, 0, 0]
 	var offset = 0
+	var stale_read_view := false
 	while true:
 		var page: Dictionary = host._player_controller.get_family_expeditions(offset, 128)
 		if not bool(page.get("ok", false)):
+			if bool(page.get("read_view_pending", false)) or bool(page.get("busy", false)) \
+					or String(page.get("code", "")) == "economy_busy_retry":
+				_schedule_dispatch_status_retry(host)
 			return
+		if page.has("read_view_day") and committed_day >= 0 \
+				and int(page.get("read_view_day", -1)) < committed_day:
+			stale_read_view = true
 		var states: PackedInt32Array = page.get("states", PackedInt32Array())
 		for state in states:
 			if state == 4:
@@ -91,6 +107,24 @@ static func _refresh_dispatch_status(host) -> void:
 			break
 		offset += states.size()
 	host._top_bar.set_dispatch_status(counts[0], counts[1], counts[2])
+	if stale_read_view:
+		_schedule_dispatch_status_retry(host)
+	else:
+		host._dispatch_status_retry_count = 0
+
+
+static func _schedule_dispatch_status_retry(host) -> void:
+	if host._dispatch_status_retry_queued or host._dispatch_status_retry_count >= DISPATCH_STATUS_RETRY_MAX:
+		return
+	if not host.is_inside_tree():
+		return
+	host._dispatch_status_retry_queued = true
+	host._dispatch_status_retry_count += 1
+	host.get_tree().create_timer(DISPATCH_STATUS_RETRY_INTERVAL_SEC).timeout.connect(func() -> void:
+		if not is_instance_valid(host):
+			return
+		host._dispatch_status_retry_queued = false
+		_refresh_dispatch_status(host, true), CONNECT_ONE_SHOT)
 
 
 

@@ -103,6 +103,8 @@
                              int64_t moved_family_people);
     int32_t family_membership_index(uint64_t family_handle,
                                     uint64_t cohort_handle) const;
+    int64_t tech_consumption_factor_q16(
+        int32_t cell, const Need &need, int64_t &saturation_count) const;
     int64_t desired_need_units_for_actor(
         int32_t slot, int32_t need_index, int32_t dt_days,
         int64_t environment_factor_q16, int64_t composite_factor_q16,

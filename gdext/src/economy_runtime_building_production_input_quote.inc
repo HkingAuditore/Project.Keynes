@@ -15,26 +15,13 @@
         int64_t scale = std::clamp<int64_t>(mul_div_sat(
             available, Q16_ONE, base, _saturation_count), 0, Q16_ONE);
         if (item.mode == 0 && resource_is_renewable(item.resource_id)) {
-            int64_t density_q16 = resource_stock_density_q16(
+            // Use the climate-adjusted local carrying capacity from
+            // resource_stock_density_q16 rather than the biome-wide peak
+            // ecology_capacity; a cell at 100% of its local carrying capacity
+            // must not suffer a 50% density penalty just because its climate
+            // fit is below 1.0.
+            const int64_t density_q16 = resource_stock_density_q16(
                 item.resource_id, resource_cell);
-            if (_resource_safe_harvest_q16.get() <= 0 &&
-                item.resource_id >= 0 && item.resource_id <
-                    static_cast<int32_t>(_resource_ecology_capacity.size())) {
-                const int64_t capacity = _resource_ecology_capacity[
-                    static_cast<size_t>(item.resource_id)];
-                if (capacity > 0) {
-                    int64_t sat = 0;
-                    // 目录已将生态容量转换为 GOODS_SCALE 单位，不能重复缩放。
-                    const int64_t fixed_capacity = capacity;
-                    if (fixed_capacity > 0) {
-                        const int64_t remaining = std::max<int64_t>(0,
-                            available_resource_amount(item, resource_cell));
-                        density_q16 = static_cast<int64_t>(std::clamp<int64_t>(
-                            mul_div_sat(remaining, Q16_ONE, fixed_capacity, sat),
-                            0, Q16_ONE));
-                    }
-                }
-            }
             // Availability and ecological density are independent natural
             // factors. Multiplying them preserves both losses; taking the
             // minimum would discard one of the constraints whenever the other

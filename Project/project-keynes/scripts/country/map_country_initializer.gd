@@ -346,7 +346,9 @@ func _capture_economy_trade_topology(map: MapData) -> Dictionary:
 		map.economy_trade_move_cost_lut(),
 		1,
 		map.base_landform_arr,
-		map.has_river_arr)
+		map.has_river_arr,
+		map.base_vegetation_arr,
+		map.cover_arr)
 	return trade_topology
 
 

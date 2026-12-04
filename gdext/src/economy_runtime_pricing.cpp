@@ -163,8 +163,15 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
     }
     out.adjustment_anchor_price = std::max<int64_t>(1, adjustment_anchor);
     if (signal_index >= 0 && _good_monetary_issue_values[good] == 0 && anchor > 0) {
-        const int64_t confidence = std::min<int64_t>(Q16_ONE, mul_div_sat(
+        const int64_t supply_confidence = std::min<int64_t>(Q16_ONE, mul_div_sat(
             out.supply, Q16_ONE, std::max<int64_t>(GOODS_SCALE, demand), sat));
+        // Upward cost anchoring requires active market supply so a stale anchor
+        // cannot inflate an unsupplied lane. Downward anchoring keeps a floor
+        // even when offered_supply_ema == 0 (e.g. all output is owner-retained)
+        // so ghost high prices still feel gravity toward the known cost anchor.
+        const int64_t confidence = anchor < price
+            ? std::max<int64_t>(supply_confidence, Q16_ONE / 2)
+            : supply_confidence;
         out.cost_q16 = mul_div_sat(std::clamp<int64_t>(mul_div_sat(
             anchor - price, Q16_ONE, std::max<int64_t>(anchor, price), sat),
             -Q16_ONE, Q16_ONE), confidence, Q16_ONE, sat);
@@ -176,15 +183,20 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
             out.cost_q16, out.inventory_q16, sat);
         out.glut_cost_damped = true;
     }
-    // Idle reversion is for truly quiet lanes. A one-hop Leontief shadow from
-    // a scarce downstream good is still a price signal: suppressing idle here
-    // lets intermediate prices rise without folding derived into procurement
-    // targets or owner opportunity (those stay on real business demand only).
-    if (demand == 0 && out.supply == 0 && stock == 0 &&
-        shadow_derived_quantity <= 0) {
+    // Idle reversion is for truly quiet lanes, plus residual-EMA no-supply
+    // lanes with zero current shortage whose price sits above their anchor
+    // (otherwise a decaying demand_ema < 0.1/day keeps idle_q16 off for weeks).
+    const bool residual_unsupplied_overprice =
+        demand > 0 && demand < GOODS_SCALE / 10 &&
+        out.shortage_q16 == 0 && price > out.adjustment_anchor_price;
+    if ((demand == 0 || residual_unsupplied_overprice) &&
+        out.supply == 0 && stock == 0 && shadow_derived_quantity <= 0) {
+        const int64_t reversion_target = demand == 0
+            ? static_cast<int64_t>(_good_default_price[good])
+            : out.adjustment_anchor_price;
         out.idle_q16 = std::clamp<int64_t>(mul_div_sat(
-            static_cast<int64_t>(_good_default_price[good]) - price, Q16_ONE,
-            std::max<int64_t>(1, std::max<int64_t>(_good_default_price[good], price)), sat),
+            reversion_target - price, Q16_ONE,
+            std::max<int64_t>(1, std::max<int64_t>(reversion_target, price)), sat),
             -Q16_ONE, Q16_ONE);
     }
     out.total_q16 = 0;
@@ -301,8 +313,12 @@ int64_t NativeEconomyRuntime::next_price_v6(
     if (pressure.idle_q16 != 0 && pressure.inactive_reversion_alpha_q16 > 0) {
         const int64_t alpha_q16 = std::min<int64_t>(Q16_ONE, saturating_mul(
             pressure.inactive_reversion_alpha_q16, std::max(1, days), sat));
+        const int64_t reversion_target =
+            (pressure.household_demand == 0 && pressure.business_demand == 0)
+                ? static_cast<int64_t>(_good_default_price[good])
+                : pressure.adjustment_anchor_price;
         next = saturating_add(next, mul_div_sat(
-            static_cast<int64_t>(_good_default_price[good]) - next,
+            reversion_target - next,
             alpha_q16, Q16_ONE, sat), sat);
     }
     return next;

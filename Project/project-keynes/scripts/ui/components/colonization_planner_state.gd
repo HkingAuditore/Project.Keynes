@@ -44,4 +44,5 @@ var effects_box: VBoxContainer
 var effect_notes: InspectorNoteList
 var max_population_button: Button
 var preview_hovering := false
+var preview_retry_scheduled := false
 var identity_pulse_tween: Tween

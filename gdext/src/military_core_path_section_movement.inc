@@ -98,11 +98,15 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         if (a.stance[s] == (uint8_t)MILITARY_STANCE_RETREAT) continue;
         ++moving;
         // ---- daily move budget (design 7.3)
+        // Supply/org penalties scale today's gained move points, not previously
+        // banked progress (decaying the accumulator would asymptotically trap
+        // low-supply armies below multi-day terrain step costs).
         const int64_t speed_stat = stat_q16(digest, owner, MSTAT_SPEED);
-        int64_t mp = a.move_points_q16[s] + mul_div((int64_t)a.cached_speed_q16[s], speed_stat, MILITARY_Q16);
-        if (a.supply_ratio_q16[s] < (MILITARY_Q16 / 2)) mp = mul_div(mp, 4, 5);           // supply x0.8
-        if (a.organization_q16[s] < (MILITARY_Q16 * 3 / 10)) mp = mul_div(mp, 7, 10);     // org x0.7
-        const int64_t mp_cap = (int64_t)MILITARY_Q16 * 8;
+        int64_t daily_mp = mul_div((int64_t)a.cached_speed_q16[s], speed_stat, MILITARY_Q16);
+        if (a.supply_ratio_q16[s] < (MILITARY_Q16 / 2)) daily_mp = mul_div(daily_mp, 4, 5);           // supply x0.8
+        if (a.organization_q16[s] < (MILITARY_Q16 * 3 / 10)) daily_mp = mul_div(daily_mp, 7, 10);     // org x0.7
+        int64_t mp = a.move_points_q16[s] + daily_mp;
+        const int64_t mp_cap = (int64_t)MILITARY_Q16 * 32;
         if (mp > mp_cap) mp = mp_cap;
         const bool engaged = a.engagement[s] >= 0;
         const bool exploring = exploration_is_live_for_army(slot);

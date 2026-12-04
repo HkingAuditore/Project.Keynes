@@ -11,6 +11,7 @@ extends SceneTree
 ##    while staple food stays bounded (<= 1.30x) and ledgers stay strictly conserved.
 
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
+const StartPolicy = preload("res://scripts/economy/bootstrap/test_start_policy.gd")
 const CountryTestHelper = preload("res://tests/country/country_test_helper.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
@@ -39,6 +40,7 @@ func _init() -> void:
 	_test_soft_input_bonus_cap_multi_soft(compiled, profile)
 	_test_additive_tech_and_input_coupling(compiled, profile)
 	_test_wealth_scaled_consumption_beyond_16x(compiled, profile)
+	_test_tech_progress_consumption_scaling(compiled, profile)
 
 	print("[economy-rebalance-contract] checks=%d failures=%d" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
@@ -381,6 +383,94 @@ func _test_wealth_scaled_consumption_beyond_16x(source_catalog: Dictionary,
 		luxury_consumed[3] > luxury_consumed[0] * 15 and luxury_consumed[3] > luxury_consumed[1] * 2)
 	_expect("staple food stays bounded <= 1.35x even at 1024x wealth (no grain over-eating)",
 		float(staple_consumed[3]) <= float(maxi(1, staple_consumed[0])) * 1.35)
+
+
+func _test_tech_progress_consumption_scaling(source_catalog: Dictionary,
+		source_profile: Dictionary) -> void:
+	# Compare an owned cell with 0% technologies vs 100% technologies for the same
+	# working-class cohort (industrial_worker|default):
+	# - Non-food spending rises substantially in the late-tech country (both via
+	#   tech-progress multiplier and unlocked modern needs like durable_goods).
+	# - Early-tech survival cohort (forager|default) keeps high basic satisfaction
+	#   despite lower early-game consumption expectations.
+	var early_worker := _run_tech_cohort_case(
+		source_catalog, source_profile, "industrial_worker|default", false, 8101)
+	var late_worker := _run_tech_cohort_case(
+		source_catalog, source_profile, "industrial_worker|default", true, 8102)
+	var early_forager := _run_tech_cohort_case(
+		source_catalog, source_profile, "forager|default", false, 8103)
+	print("  tech-consumption scaling: early_worker_spend=", early_worker.expense,
+		" late_worker_spend=", late_worker.expense,
+		" late_worker_modern_qty=", late_worker.modern_qty,
+		" early_forager_spend=", early_forager.expense,
+		" early_forager_sat=", early_forager.satisfaction_q16)
+	_expect("tech-consumption early/late runs conserve ledgers",
+		bool(early_worker.ledgers_ok) and bool(late_worker.ledgers_ok) and
+		bool(early_forager.ledgers_ok))
+	_expect("late-tech industrial_worker spends >= 2.5x as much as early-tech industrial_worker",
+		float(late_worker.expense) >= float(maxi(1, early_worker.expense)) * 2.5)
+	_expect("late-tech industrial_worker activates modern consumer goods (durable/telecom/luxury)",
+		int(late_worker.modern_qty) > 0)
+	_expect("early-tech forager keeps healthy satisfaction (>= 0.85) with scaled living_target",
+		int(early_forager.satisfaction_q16) >= 55705)
+
+
+func _run_tech_cohort_case(source_catalog: Dictionary, source_profile: Dictionary,
+		signature_key: String, all_tech: bool, seed: int) -> Dictionary:
+	var catalog := source_catalog.duplicate(true)
+	var goods: PackedStringArray = catalog.good_ids
+	var ext := _new_ext(catalog)
+	var water := PackedByteArray([0])
+	var starting := PackedStringArray()
+	if all_tech:
+		for id in catalog.get("technology_ids", PackedStringArray()):
+			starting.append(id)
+	else:
+		starting = PackedStringArray(StartPolicy.TECHNOLOGY_IDS)
+	var country_profile := {
+		"country_runtime_mode": "ACTIVE",
+		"starting_technology_ids": starting,
+	}
+	ext.configure_country(catalog, country_profile, 1, seed)
+	var boot: Dictionary = ext.bootstrap_country({}, water)
+	_expect("tech-consumption test country bootstraps (%s)" % signature_key,
+		bool(boot.get("ok", false)))
+	ext.configure_economy(catalog, source_profile, 1, seed)
+	var sigs: PackedStringArray = catalog.signature_keys
+	var sig_idx := sigs.find(signature_key)
+	var pop := 100
+	var funds := pop * 100000 * 4
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	stock.fill(1000000000)
+	ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]),
+		"signature_ids": PackedInt32Array([sig_idx]),
+		"population": PackedInt64Array([pop]),
+		"funds": PackedInt64Array([funds]),
+	}, {
+		"stock": stock,
+	})
+	var report := _run_day(ext, 0)
+	var pop_snap: Dictionary = ext.get_population_cell_snapshot(0)
+	var mkt_snap: Dictionary = ext.get_market_cell_snapshot(0)
+	var mkt_stock: PackedInt64Array = mkt_snap.stock
+	var modern_qty := 0
+	for mg in ["household_appliances", "autonomous_systems", "radio_equipment",
+			"telecom_equipment", "computers", "jewelry", "fine_clothing", "fine_furniture"]:
+		var gi := goods.find(mg)
+		if gi >= 0:
+			modern_qty += 1000000000 - int(mkt_stock[gi])
+	var after_funds := int((pop_snap.funds_by_cohort as PackedInt64Array)[0])
+	var sat_arr: PackedInt32Array = pop_snap.get("satisfaction_by_cohort_q16", PackedInt32Array())
+	return {
+		"expense": funds - after_funds,
+		"modern_qty": modern_qty,
+		"satisfaction_q16": int(sat_arr[0]) if sat_arr.size() > 0 else 0,
+		"ledgers_ok": int(report.get("population_error", 1)) == 0 and
+			int(report.get("money_error", 1)) == 0 and
+			int(report.get("goods_error", 1)) == 0,
+	}
 
 
 func _run_wealth_cohort_case(source_catalog: Dictionary, source_profile: Dictionary,

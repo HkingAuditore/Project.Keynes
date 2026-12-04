@@ -37,6 +37,43 @@
         weight_by_good.resize(good_count);
         procurement_outlay_price_by_good.resize(good_count);
         buy_factor_by_good.resize(good_count);
+        // Find the cheapest in-stock survival food and clothing on this local
+        // market so owners of high-value substitutes (e.g. expensive game_meat
+        // or fur when cheap gathered_plants or cloth is stocked) sell their
+        // output and buy the cheaper substitute instead of hoarding their
+        // entire calorie/clothing pool in-kind.
+        int64_t cheapest_food_price = 0;
+        int64_t cheapest_food_stock = 0;
+        int64_t cheapest_clothing_price = 0;
+        int64_t cheapest_clothing_stock = 0;
+        for (int32_t g = 0; g < static_cast<int32_t>(good_count); ++g) {
+            const int64_t idx = market_store().index(market, g);
+            const int64_t stk = std::max<int64_t>(0, market_store().stock[idx]);
+            if (stk <= 0) continue;
+            const int64_t p = std::max<int64_t>(1, market_store().price[idx]);
+            if (g < static_cast<int32_t>(_survival_food_good_mask.size()) &&
+                _survival_food_good_mask[g] != 0) {
+                if (cheapest_food_price == 0 || p < cheapest_food_price) {
+                    cheapest_food_price = p;
+                    cheapest_food_stock = stk;
+                } else if (p == cheapest_food_price) {
+                    cheapest_food_stock = saturating_add(
+                        cheapest_food_stock, stk, _saturation_count);
+                }
+            }
+            if (g < static_cast<int32_t>(_survival_clothing_good_mask.size()) &&
+                _survival_clothing_good_mask[g] != 0) {
+                if (cheapest_clothing_price == 0 || p < cheapest_clothing_price) {
+                    cheapest_clothing_price = p;
+                    cheapest_clothing_stock = stk;
+                } else if (p == cheapest_clothing_price) {
+                    cheapest_clothing_stock = saturating_add(
+                        cheapest_clothing_stock, stk, _saturation_count);
+                }
+            }
+        }
+        int64_t remaining_cheap_food_cover = cheapest_food_stock;
+        int64_t remaining_cheap_clothing_cover = cheapest_clothing_stock;
         touched_goods.clear();
         int32_t last_touched = -1;
         for (Offer &offer : offers) {
@@ -45,32 +82,68 @@
                 retention_slot_stamp[offer.owner_slot] == retention_generation) {
                 const size_t owner = static_cast<size_t>(
                     retention_owner_by_slot[offer.owner_slot]);
-            if (_survival_food_good_mask[offer.good] != 0) {
-                    // All survival-food outputs feed the same aggregate calorie
-                    // pool. A staple output must not suppress retention of fish,
-                    // game, protein, or produce from the same owner.
-                    offer.retained = std::min<int64_t>(offer.qty, std::max<int64_t>(
-                        0, retention_food_targets[owner] - retention_food_used[owner]));
+                const int64_t offer_sale_price = mul_div_sat(
+                    std::max<int64_t>(0, market_store().price[
+                        market_store().index(market, offer.good)]),
+                    std::max<int32_t>(1, _good_merchant_buy_factor_q16[offer.good]),
+                    Q16_ONE, _saturation_count);
+                const int32_t lane = retention_lane(owner, offer.good);
+                const int64_t plan_remaining = lane >= 0
+                    ? std::max<int64_t>(0, retention_targets[lane] - retention_used[lane])
+                    : 0;
+                if (_survival_food_good_mask[offer.good] != 0) {
+                    int64_t emergency_need = std::max<int64_t>(
+                        0, retention_food_targets[owner] - retention_food_used[owner]);
+                    if (cheapest_food_price > 0 && remaining_cheap_food_cover > 0 &&
+                        offer_sale_price > cheapest_food_price && emergency_need > 0) {
+                        const int64_t market_cover = std::min<int64_t>(
+                            emergency_need, remaining_cheap_food_cover);
+                        remaining_cheap_food_cover -= market_cover;
+                        emergency_need -= market_cover;
+                    }
+                    const int64_t target_retain = std::max<int64_t>(
+                        emergency_need, std::min<int64_t>(plan_remaining,
+                            std::max<int64_t>(0, retention_food_targets[owner] -
+                                retention_food_used[owner])));
+                    offer.retained = std::min<int64_t>(offer.qty, target_retain);
                     retention_food_used[owner] = saturating_add(
                         retention_food_used[owner], offer.retained, _saturation_count);
+                    if (lane >= 0) {
+                        retention_used[lane] = saturating_add(
+                            retention_used[lane], offer.retained, _saturation_count);
+                    }
                 } else if (_survival_clothing_good_mask[offer.good] != 0) {
-                    offer.retained = std::min<int64_t>(offer.qty, std::max<int64_t>(
+                    int64_t emergency_need = std::max<int64_t>(
                         0, retention_clothing_targets[owner] -
-                            retention_clothing_used[owner]));
+                            retention_clothing_used[owner]);
+                    if (cheapest_clothing_price > 0 && remaining_cheap_clothing_cover > 0 &&
+                        offer_sale_price > cheapest_clothing_price && emergency_need > 0) {
+                        const int64_t market_cover = std::min<int64_t>(
+                            emergency_need, remaining_cheap_clothing_cover);
+                        remaining_cheap_clothing_cover -= market_cover;
+                        emergency_need -= market_cover;
+                    }
+                    const int64_t target_retain = std::max<int64_t>(
+                        emergency_need, std::min<int64_t>(plan_remaining,
+                            std::max<int64_t>(0, retention_clothing_targets[owner] -
+                                retention_clothing_used[owner])));
+                    offer.retained = std::min<int64_t>(offer.qty, target_retain);
                     retention_clothing_used[owner] = saturating_add(
                         retention_clothing_used[owner], offer.retained,
                         _saturation_count);
-            } else {
-                // All other goods use the same owner consumption plan that
-                // was compiled above.  Do not silently bypass it merely
-                // because the output is not classified as food or clothing.
-                const int32_t lane = retention_lane(owner, offer.good);
-                if (lane >= 0) {
-                    offer.retained = std::min<int64_t>(offer.qty, std::max<int64_t>(
-                        0, retention_targets[lane] - retention_used[lane]));
-                    retention_used[lane] = saturating_add(
-                        retention_used[lane], offer.retained, _saturation_count);
-                }
+                    if (lane >= 0) {
+                        retention_used[lane] = saturating_add(
+                            retention_used[lane], offer.retained, _saturation_count);
+                    }
+                } else {
+                    // All other goods use the same owner consumption plan that
+                    // was compiled above.  Do not silently bypass it merely
+                    // because the output is not classified as food or clothing.
+                    if (lane >= 0) {
+                        offer.retained = std::min<int64_t>(offer.qty, plan_remaining);
+                        retention_used[lane] = saturating_add(
+                            retention_used[lane], offer.retained, _saturation_count);
+                    }
                 }
             }
             offer.sellable = offer.qty - offer.retained;

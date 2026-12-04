@@ -584,10 +584,9 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 order.real_good = real_good;
                 order.category = e.cls < 0 ? e.category : -1;
                 order.quality = static_cast<int8_t>(delivered_quality);
-                // Convoy route = ring distance (design 9.3 / 9.4), fixed now so a
+                // Convoy route = terrain-weighted path cost, fixed now so a
                 // later market move cannot rewrite the distance already paid for.
-                const int32_t distance = std::max(1, cell_distance(market_cell, h.cell));
-                order.route_cost_q16 = distance * MILITARY_Q16;
+                order.route_cost_q16 = supply_route_cost_q16(market_cell, h.cell, h.country, digest);
                 const int32_t speed_q16 = stat_or(digest, h.country, MSTAT_SUPPLY_TRANSPORT);
                 int32_t days = (order.route_cost_q16 + speed_q16 - 1) / speed_q16;
                 if (days < 1) days = 1;

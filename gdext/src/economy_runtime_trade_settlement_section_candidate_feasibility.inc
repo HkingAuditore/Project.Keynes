@@ -92,7 +92,7 @@
         int64_t sat = 0;
         const int64_t unit_work = saturating_mul(
             _good_transport_load_per_unit_q16[candidate.good],
-            candidate.route_cost, sat);
+            trade_capacity_route_cost(candidate.route_cost), sat);
         if (clipped.quantity <= 0) {
             if (source_it->second <= 0 || destination_it->second <= 0) {
                 ++_trade_candidates_arbitrated_out;

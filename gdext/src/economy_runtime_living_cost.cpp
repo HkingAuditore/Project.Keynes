@@ -242,6 +242,14 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
         ? _epoch_cell_country[static_cast<size_t>(cell)] : -1;
     const bool has_survival_essentials =
         !_survival_food_need_stable_ids.empty() || _survival_clothing_need_stable_id >= 0;
+    const auto stock_begin = market_store().stock.begin() +
+        static_cast<int64_t>(market) * market_store().good_count.get();
+    int64_t cell_population = 0;
+    population_store().for_each_in_cell(cell, [&](int32_t slot) {
+        cell_population = saturating_add(cell_population,
+            std::max<int64_t>(0, population_store().population[slot]), sat);
+    });
+    constexpr int64_t COVERAGE_STEP_Q16 = Q16_ONE / 16;
     const Plan &plan = _plans[plan_id];
     int64_t total = 0;
     for (int32_t n = 0; n < plan.need_count; ++n) {
@@ -256,8 +264,15 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
                 need.stable_id == _survival_clothing_need_stable_id;
             if (!is_survival_food && !is_survival_clothing) continue;
         }
-        int64_t score_sum = 0;
-        int64_t weighted_price = 0;
+        const int64_t daily_need = saturating_mul(
+            std::max<int64_t>(1, cell_population),
+            std::max<int64_t>(1, need.base_qty_per_person), sat);
+        int64_t avail_num = 0;
+        int64_t avail_score = 0;
+        int64_t avail_ref_num = 0;
+        int64_t min_avail_price = 0;
+        int64_t avail_coverage = 0;
+        int64_t min_tech_ref_price = 0;
         for (int32_t v = 0; v < need.variant_count; ++v) {
             const int32_t variant_id = need.variant_begin + v;
             const VariantChoice &variant = _variants[variant_id];
@@ -277,6 +292,25 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
                     return true;
                 }();
             if (!technology_available) continue;
+            if (variant.reference_unit_price > 0 &&
+                (min_tech_ref_price == 0 || variant.reference_unit_price < min_tech_ref_price)) {
+                min_tech_ref_price = variant.reference_unit_price;
+            }
+            int64_t purchasable = variant.component_count > 0
+                ? std::numeric_limits<int64_t>::max() : 0;
+            for (int32_t c = 0; c < variant.component_count; ++c) {
+                const NeedComponent &comp = _components[variant.component_begin + c];
+                purchasable = std::min(purchasable, mul_div_sat(
+                    std::max<int64_t>(0, *(stock_begin + comp.good_id)),
+                    GOODS_SCALE, std::max<int64_t>(1, comp.qty_per_need), sat));
+            }
+            const int64_t coverage = purchasable <= 0 ? 0 :
+                std::min<int64_t>(Q16_ONE, mul_div_sat(
+                    purchasable, 4 * Q16_ONE, daily_need, sat)) /
+                    COVERAGE_STEP_Q16 * COVERAGE_STEP_Q16;
+            if (coverage <= 0) continue;
+            avail_coverage = std::min<int64_t>(Q16_ONE,
+                saturating_add(avail_coverage, coverage, sat));
             const int64_t unit_price = variant_unit_price(market, variant_id, sat);
             const int64_t price_ratio = mul_div_sat(
                 variant.reference_unit_price, Q16_ONE, unit_price, sat);
@@ -288,9 +322,46 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
                 sample_environment_curve(variant.preference_env_curve, cell),
                 Q16_ONE, sat);
             score = std::max<int64_t>(0, score);
-            score_sum = saturating_add(score_sum, score, sat);
-            weighted_price = saturating_add(weighted_price,
-                saturating_mul(unit_price, score, sat), sat);
+            const int64_t vs = mul_div_sat(score, coverage, Q16_ONE, sat);
+            avail_num = saturating_add(avail_num,
+                saturating_mul(unit_price, vs, sat), sat);
+            avail_score = saturating_add(avail_score, vs, sat);
+            avail_ref_num = saturating_add(avail_ref_num,
+                saturating_mul(variant.reference_unit_price, vs, sat), sat);
+            if (min_avail_price == 0 || unit_price < min_avail_price) {
+                min_avail_price = unit_price;
+            }
+        }
+        int64_t weighted_price = 0;
+        int64_t coverage_scale = Q16_ONE;
+        if (avail_score > 0) {
+            weighted_price = avail_num / avail_score;
+            const int64_t price_cap = saturating_mul(
+                min_avail_price, 98304 /* 1.5 in Q16 */, sat) >> 16;
+            if (price_cap > 0 && weighted_price > price_cap) {
+                weighted_price = price_cap;
+            }
+            const int64_t ref_price = avail_ref_num / avail_score;
+            const int64_t buffer_threshold =
+                saturating_mul(ref_price, 98304 /* 1.5 in Q16 */, sat) >> 16;
+            if (weighted_price > buffer_threshold && buffer_threshold > 0) {
+                int64_t essential_q16 = saturating_mul(
+                    need.price_quantity_floor_q16, 2, sat);
+                if (essential_q16 > Q16_ONE) essential_q16 = Q16_ONE;
+                if (essential_q16 < 0) essential_q16 = 0;
+                const int64_t excess = weighted_price - buffer_threshold;
+                const int64_t allowed_excess =
+                    saturating_mul(excess, essential_q16, sat) >> 16;
+                weighted_price = saturating_add(buffer_threshold, allowed_excess, sat);
+            }
+            coverage_scale = avail_coverage;
+        } else if (need.price_quantity_floor_q16 > 0 && min_tech_ref_price > 0) {
+            // Essential needs (staple_food/clothing) still require a baseline
+            // livelihood floor even on empty shelves; use catalog reference
+            // price so ghost/ceiling market prices never pollute living cost.
+            weighted_price = min_tech_ref_price;
+        } else {
+            continue;
         }
         int64_t quantity = saturating_mul(
             need.base_qty_per_person, need.living_cost_weight_q16, sat) >> 16;
@@ -300,8 +371,8 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
             static_cast<int32_t>(_need_ids.size()) + need.stable_id;
         quantity = saturating_mul(quantity,
             _ethnicity_need_factor_q16[factor_index], sat) >> 16;
-        if (quantity <= 0 || score_sum <= 0) continue;
-        weighted_price /= score_sum;
+        quantity = mul_div_sat(quantity, coverage_scale, Q16_ONE, sat);
+        if (quantity <= 0) continue;
         total = saturating_add(total, mul_div_sat(
             quantity, weighted_price, GOODS_SCALE, sat), sat);
     }

@@ -1,4 +1,5 @@
 #include "economy_runtime_trade_includes.inc"
+#include "terrain_movement_cost.h"
 
 namespace pk {
 
@@ -102,7 +103,8 @@ bool NativeEconomyRuntime::capture_trade_topology(
         const uint8_t *canal_edge_mask, const float *canal_water,
         const uint8_t *trade_passable_lut, const int32_t *trade_move_cost_lut,
         int32_t count, uint64_t generation, std::string &error,
-        const uint8_t *landform, const uint8_t *has_river) {
+        const uint8_t *landform, const uint8_t *has_river,
+        const uint8_t *vegetation, const uint8_t *cover) {
     if (!_configured || count != _cell_count.get() || neighbor_indices == nullptr ||
         terrain == nullptr || canal_edge_mask == nullptr || canal_water == nullptr ||
         trade_passable_lut == nullptr ||
@@ -110,6 +112,9 @@ bool NativeEconomyRuntime::capture_trade_topology(
         error = "trade_topology_snapshot_invalid";
         return false;
     }
+    const bool multi_layer = landform != nullptr &&
+        (vegetation != nullptr || cover != nullptr);
+    const int32_t cost_scale = multi_layer ? kTerrainCostScale : 1;
     uint64_t hash = 1469598103934665603ULL;
     auto mix_u32 = [&](uint32_t value) {
         for (int32_t b = 0; b < 4; ++b) {
@@ -117,6 +122,7 @@ bool NativeEconomyRuntime::capture_trade_topology(
             hash *= 1099511628211ULL;
         }
     };
+    mix_u32(static_cast<uint32_t>(cost_scale));
     std::vector<int32_t> neighbors(static_cast<size_t>(count) * 6, -1);
     std::vector<uint8_t> passable(static_cast<size_t>(count), 0);
     std::vector<int32_t> enter_cost(static_cast<size_t>(count), 0);
@@ -130,7 +136,18 @@ bool NativeEconomyRuntime::capture_trade_topology(
         const uint8_t terrain_id = terrain[cell];
         const bool navigable_water = water_class[static_cast<size_t>(cell)] != WATER_CLASS_NONE;
         passable[cell] = (!navigable_water && trade_passable_lut[terrain_id] != 0) ? 1 : 0;
-        enter_cost[cell] = passable[cell] != 0 ? trade_move_cost_lut[terrain_id] : 0;
+        if (passable[cell] != 0) {
+            if (multi_layer) {
+                const uint8_t lf = landform[cell];
+                const uint8_t veg = vegetation != nullptr ? vegetation[cell] : 0;
+                const uint8_t cv = cover != nullptr ? cover[cell] : 0;
+                enter_cost[cell] = terrain_land_enter_cost(lf, veg, cv);
+            } else {
+                enter_cost[cell] = trade_move_cost_lut[terrain_id];
+            }
+        } else {
+            enter_cost[cell] = 0;
+        }
         if (passable[cell] != 0 && enter_cost[cell] <= 0) {
             error = "trade_passable_cell_has_nonpositive_cost";
             return false;
@@ -150,14 +167,21 @@ bool NativeEconomyRuntime::capture_trade_topology(
             mix_u32(static_cast<uint32_t>(valid));
         }
     }
+    const int32_t min_corridor = multi_layer ? kTerrainMinCorridorStepCost : 1;
     for (int32_t cell = 0; cell < count; ++cell) {
         for (int32_t direction = 0; direction < 6; ++direction) {
             const int32_t neighbor = neighbors[static_cast<size_t>(cell) * 6 + direction];
             if (neighbor < 0 || passable[cell] == 0 || passable[neighbor] == 0) continue;
+            int32_t step = enter_cost[neighbor];
+            if (multi_layer &&
+                river[static_cast<size_t>(neighbor)] != 0 &&
+                river[static_cast<size_t>(cell)] == 0) {
+                step += kTerrainRiverCrossingCost;
+            }
             const bool canal = (canal_mask[cell] & (1U << direction)) != 0 &&
                 (canal_mask[neighbor] & (1U << ((direction + 3) % 6))) != 0;
             edge_cost[static_cast<size_t>(cell) * 6 + direction] = canal
-                ? std::max(1, enter_cost[neighbor] / 2) : enter_cost[neighbor];
+                ? std::max(min_corridor, step / 2) : step;
             mix_u32(static_cast<uint32_t>(edge_cost[static_cast<size_t>(cell) * 6 + direction]));
         }
     }
@@ -191,6 +215,7 @@ bool NativeEconomyRuntime::capture_trade_topology(
     _trade_topology.topology_hash = normalized_hash;
     _trade_topology.topology_generation = resolved_generation;
     _trade_topology.component_country_hash = 0;
+    _trade_topology.cost_scale = cost_scale;
     _trade_topology.ready = true;
     build_water_transport_graphs();
     if (!resumes_saved_plan) _trade_plan.clear_transient();
@@ -252,6 +277,10 @@ bool NativeEconomyRuntime::refresh_canal_topology(
             hash *= 1099511628211ULL;
         }
     };
+    const int32_t cost_scale = trade_cost_scale();
+    const bool multi_layer = cost_scale > 1;
+    const int32_t min_corridor = multi_layer ? kTerrainMinCorridorStepCost : 1;
+    mix_u32(static_cast<uint32_t>(cost_scale));
     std::vector<uint8_t> mask(static_cast<size_t>(count));
     std::vector<float> water(static_cast<size_t>(count));
     std::vector<int32_t> costs(static_cast<size_t>(count) * 6, 0);
@@ -275,11 +304,18 @@ bool NativeEconomyRuntime::refresh_canal_topology(
             const int32_t neighbor = _trade_topology.neighbors[cell * 6 + direction];
             if (neighbor < 0 || _trade_topology.passable[cell] == 0 ||
                 _trade_topology.passable[neighbor] == 0) continue;
+            int32_t step = _trade_topology.enter_cost[neighbor];
+            if (multi_layer &&
+                _trade_topology.has_river.size() == static_cast<size_t>(count) &&
+                _trade_topology.has_river[static_cast<size_t>(neighbor)] != 0 &&
+                _trade_topology.has_river[static_cast<size_t>(cell)] == 0) {
+                step += kTerrainRiverCrossingCost;
+            }
             const bool canal = (mask[cell] & (1U << direction)) != 0 &&
                 (mask[neighbor] & (1U << ((direction + 3) % 6))) != 0;
             costs[cell * 6 + direction] = canal
-                ? std::max(1, _trade_topology.enter_cost[neighbor] / 2)
-                : _trade_topology.enter_cost[neighbor];
+                ? std::max(min_corridor, step / 2)
+                : step;
             mix_u32(static_cast<uint32_t>(costs[cell * 6 + direction]));
         }
     }

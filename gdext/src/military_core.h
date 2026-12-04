@@ -291,6 +291,8 @@ public:
     // military_core_path.cpp
     int32_t step_cost_q16(int32_t from, int32_t to, int32_t country_slot,
                           const MilitaryWorldDigest &digest) const;   // <0 impassable
+    int32_t supply_route_cost_q16(int32_t from, int32_t to, int32_t country_slot,
+                                  const MilitaryWorldDigest &digest) const;
     bool passable_for(int32_t cell, int32_t country_slot, const MilitaryWorldDigest &digest) const;
     int32_t path_cell_at(int32_t army_slot, int32_t cursor) const;
     MilitaryArmyStore &armies_mutable() { return _armies; }

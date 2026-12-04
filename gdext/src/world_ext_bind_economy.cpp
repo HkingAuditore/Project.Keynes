@@ -160,8 +160,9 @@ void DCWorldExt::_bind_economy_methods() {
     ClassDB::bind_method(D_METHOD("capture_economy_trade_topology", "neighbor_indices",
                                   "terrain", "trade_passable_lut",
                                   "trade_move_cost_lut", "generation",
-                                  "landform", "has_river"),
+                                  "landform", "has_river", "vegetation", "cover"),
                          &DCWorldExt::capture_economy_trade_topology, DEFVAL(0),
+                         DEFVAL(PackedByteArray()), DEFVAL(PackedByteArray()),
                          DEFVAL(PackedByteArray()), DEFVAL(PackedByteArray()));
     ClassDB::bind_method(D_METHOD("capture_economy_trade_visibility",
                                   "visible", "fog_solved"),

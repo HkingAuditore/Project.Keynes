@@ -139,15 +139,15 @@ bool test_naval_transport(const MilitaryTerrainInput &, std::string &report) {
         int32_t sea_days = 0;
         ST_CHECK(core.preview_path(core.army_handle(army), cell_at(5, kBandRow + 3), sea_cells, sea_days),
                  "naval: preview_path reaches the far shore with the shallow tier");
-        ST_CHECK((int32_t)sea_cells.size() == 4 && sea_days == 6,
-                 std::string("naval: 3 sea cells + 1 landing preview as 3*1.5+1 = 6 days | got cells=") +
+        ST_CHECK((int32_t)sea_cells.size() == 4 && sea_days == 17,
+                 std::string("naval: 3 sea cells + 1 landing preview as ceil(3*4.5+3) = 17 days | got cells=") +
                      std::to_string((int)sea_cells.size()) + " days=" + std::to_string(sea_days));
         std::vector<int32_t> land_cells;
         int32_t land_days = 0;
         ST_CHECK(core.preview_path(core.army_handle(army), cell_at(8, kNorthShore), land_cells, land_days),
                  "naval: preview_path plans a same-shore land route");
-        ST_CHECK(land_days == (int32_t)land_cells.size() && land_days > 0,
-                 "naval: land steps still preview as one day each");
+        ST_CHECK(land_days == (int32_t)land_cells.size() * 3 && land_days > 0,
+                 "naval: plain land steps preview as three days each");
         ST_CHECK(sea_days > land_days, "naval: a sea move costs more days than the land equivalent");
     }
     // ---- 7. crossing: forced EMBARKED, stance restored on landing, sea

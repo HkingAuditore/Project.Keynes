@@ -117,6 +117,9 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
                  "exploration: mission survives path installation");
         ST_CHECK(sim.core.has_exploration_work(),
                  "exploration: active task reports work");
+        // At 3.0 MP per plain hex (0.8/day when unsupplied), stepping four more
+        // days completes the first hex entry.
+        ST_STEP(sim, sim.day + 4);
         const std::vector<int32_t> &trail = sim.core.exploration_trail(0);
         ST_CHECK(!trail.empty(),
                  "exploration: movement records every entered cell");
@@ -130,7 +133,7 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
         sim.core.set_exploration_view(0, explored.data(), explored.size(),
                                       sim.day, 2);
         bool completed = false;
-        for (int32_t day = 0; day < 12 && !completed; ++day) {
+        for (int32_t day = 0; day < 36 && !completed; ++day) {
             ST_STEP(sim, sim.day + 1);
             task = sim.core.exploration_task_for_army(army);
             completed = task != nullptr &&
@@ -492,7 +495,7 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
                                       sim.day, 1);
         ST_CHECK(seed_exploration_task(sim.core, army, sim.day, B, {B}),
                  "exploration trail: task seeded");
-        ST_STEP(sim, sim.day + 3);
+        ST_STEP(sim, sim.day + 10);
         std::vector<int32_t> trail = sim.core.exploration_trail(0);
         std::vector<int32_t> sorted = trail;
         std::sort(sorted.begin(), sorted.end());

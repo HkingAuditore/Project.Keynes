@@ -76,6 +76,25 @@
     static constexpr int32_t WATER_PORTAL_GRAPH_COUNT = 4;
     static constexpr int32_t WATER_TRANSFER_PENALTY = 2;
     static constexpr int32_t WATER_ENTER_COST = 1;
+    static constexpr int32_t COLONIZATION_SPEED_MULTILAYER = 3;
+
+    int32_t trade_cost_scale() const {
+        return std::max(1, _trade_topology.cost_scale);
+    }
+    int32_t trade_water_enter_cost() const {
+        return WATER_ENTER_COST * trade_cost_scale();
+    }
+    int32_t trade_water_transfer_penalty() const {
+        return WATER_TRANSFER_PENALTY * trade_cost_scale();
+    }
+    int32_t trade_capacity_route_cost(int32_t route_cost) const {
+        const int32_t scale = trade_cost_scale();
+        if (scale <= 1) return route_cost;
+        return std::max(1, (route_cost + scale / 2) / scale);
+    }
+    int32_t colonization_speed_per_day() const {
+        return trade_cost_scale() > 1 ? COLONIZATION_SPEED_MULTILAYER : 1;
+    }
 
     static int32_t water_maritime_level(uint8_t cap) {
         if ((cap & WATER_CAP_DEEP_SEA) != 0) return 3;
@@ -112,7 +131,9 @@
                                 int32_t count, uint64_t generation,
                                 std::string &error,
                                 const uint8_t *landform = nullptr,
-                                const uint8_t *has_river = nullptr);
+                                const uint8_t *has_river = nullptr,
+                                const uint8_t *vegetation = nullptr,
+                                const uint8_t *cover = nullptr);
     bool capture_trade_visibility(const uint8_t *visible, int32_t count,
                                   bool fog_solved, bool from_map,
                                   std::string &error);

@@ -218,8 +218,8 @@ void TradeVisualCache::step(NativeEconomyRuntime &runtime) {
                 } else if (topology.passable[next] == 0) continue;
                 int32_t cost;
                 if (!from_water && !to_water) cost = runtime.trade_land_step_cost(cell, next, r.capability);
-                else cost = to_water ? NativeEconomyRuntime::WATER_ENTER_COST
-                    : NativeEconomyRuntime::WATER_TRANSFER_PENALTY;
+                else cost = to_water ? runtime.trade_water_enter_cost()
+                    : runtime.trade_water_transfer_penalty();
                 if (cost <= 0) continue;
                 const int64_t distance = node.first + cost;
                 if (_search.visited[next] == _search.stamp && _search.distance[next] <= distance) continue;

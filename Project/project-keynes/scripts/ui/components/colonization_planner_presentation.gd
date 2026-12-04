@@ -402,8 +402,17 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 			preview = {"ok": true, "traits": {}}
 			if host._controller != null and host._controller.has_method("get_family_traits"):
 				preview["traits"] = host._controller.get_family_traits(host._preview_family)
-		if bool(preview.get("ok", false)):
-			host._preview_cache[key] = preview
+	var preview_pending := PreviewCards._is_preview_pending(preview)
+	if bool(preview.get("ok", false)) and not preview_pending:
+		host._preview_cache[key] = preview
+		host._clear_pending_quote_reads(&"preview")
+	elif preview_pending:
+		host._schedule_preview_retry()
+		if not bool(preview.get("ok", false)):
+			preview = {"ok": true, "branch": {},
+				"traits": {"read_view_pending": true},
+				"effects": {"read_view_pending": true},
+				"read_view_pending": true}
 	if not bool(preview.get("ok", false)):
 		host._preview_metrics.text = String(preview.get("message", "当地分支详情暂不可用。"))
 		host._preview_traits.text = ""
@@ -447,6 +456,8 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 	var branch_effect_names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
 	if not bool(effects.get("ok", true)) or branch_effect_names.is_empty():
 		effects = effects.duplicate(true)
+		if PreviewCards._is_read_pending(traits):
+			effects["read_view_pending"] = true
 		effects["effect_display_names"] = traits.get("effect_display_names", PackedStringArray())
 		effects["effect_descriptions"] = traits.get("bound_effect_descriptions",
 		traits.get("descriptions", PackedStringArray()))
@@ -460,7 +471,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 				all_effect_names.append(String(trait_effect_name))
 		effects["effect_display_names"] = all_effect_names
 	var row = host._quote_row_refs.get(host._quote_key(quote)) as ColonizationFamilyRow
-	if row != null:
+	if row != null and not preview_pending:
 		row.apply_preview_summary(traits, effects)
 	var names: PackedStringArray = traits.get("display_names", PackedStringArray())
 	var descriptions: PackedStringArray = traits.get("descriptions", PackedStringArray())

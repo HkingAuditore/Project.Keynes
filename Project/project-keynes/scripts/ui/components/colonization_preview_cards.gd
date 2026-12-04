@@ -70,9 +70,32 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 		host._preview_meters.set_meters([])
 
 
+static func _is_read_pending(snapshot: Dictionary) -> bool:
+	if bool(snapshot.get("ok", false)):
+		return false
+	return bool(snapshot.get("read_view_pending", false)) \
+		or bool(snapshot.get("pending", false)) \
+		or bool(snapshot.get("busy", false)) \
+		or String(snapshot.get("reason", "")) in ["read_view_pending", "economy_read_view_pending"]
+
+
+static func _is_preview_pending(preview: Dictionary) -> bool:
+	if bool(preview.get("read_view_pending", false)) or _is_read_pending(preview):
+		return true
+	var traits: Variant = preview.get("traits", {})
+	if traits is Dictionary and _is_read_pending(traits as Dictionary):
+		return true
+	var effects: Variant = preview.get("effects", {})
+	if effects is Dictionary and _is_read_pending(effects as Dictionary):
+		return true
+	return false
+
+
 static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> void:
 	if host._state.preview_trait_summary == null or host._state.preview_effect_summary == null:
 		return
+	var traits_pending := _is_read_pending(traits)
+	var effects_pending := _is_read_pending(effects) or traits_pending
 	var trait_names: PackedStringArray = traits.get("display_names", PackedStringArray())
 	var trait_descriptions: PackedStringArray = traits.get("descriptions", PackedStringArray())
 	var trait_parts = PackedStringArray()
@@ -83,8 +106,9 @@ static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> 
 	if trait_names.size() > 2:
 		trait_parts.append("[color=#%s]另 %d 项[/color]" % [
 			UITokens.DOSSIER_INK_MUTED.to_html(false), trait_names.size() - 2])
+	var empty_trait_label := "家风：读取中…" if traits_pending else "家风：无"
 	host._state.preview_trait_summary.text = "  ·  ".join(trait_parts) if not trait_parts.is_empty() \
-		else "[color=#%s]家风：无[/color]" % UITokens.DOSSIER_INK_MUTED.to_html(false)
+		else "[color=#%s]%s[/color]" % [UITokens.DOSSIER_INK_MUTED.to_html(false), empty_trait_label]
 	var trait_tooltip = PackedStringArray()
 	for index in trait_names.size():
 		var description = String(trait_descriptions[index]).strip_edges() \
@@ -105,8 +129,9 @@ static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> 
 		if effect_names.size() > 1:
 			effect_parts.append("[color=#%s]另 %d 项[/color]" % [
 				UITokens.DOSSIER_INK_MUTED.to_html(false), effect_names.size() - 1])
+	var empty_effect_label := "效果：读取中…" if effects_pending else "效果：无"
 	host._state.preview_effect_summary.text = "  ·  ".join(effect_parts) if not effect_parts.is_empty() \
-		else "[color=#%s]效果：无[/color]" % UITokens.DOSSIER_INK_MUTED.to_html(false)
+		else "[color=#%s]%s[/color]" % [UITokens.DOSSIER_INK_MUTED.to_html(false), empty_effect_label]
 	var effect_tooltip = PackedStringArray()
 	for index in effect_names.size():
 		var description = String(effect_copy[index]).strip_edges() \
@@ -178,7 +203,7 @@ static func _paint_effect_card(host, effects: Dictionary) -> void:
 	if names.is_empty():
 		notes.append({
 			"id": "effect-none",
-			"text": "独特效果：无",
+			"text": "独特效果：读取中…" if _is_read_pending(effects) else "独特效果：无",
 			"accent": UITokens.DOSSIER_INK_MUTED,
 		})
 	for index in range(mini(names.size(), 4)):

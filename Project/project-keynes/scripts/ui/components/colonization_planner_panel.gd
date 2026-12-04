@@ -140,6 +140,28 @@ func _on_colonization_quotes_ready() -> void:
 			(callback as Callable).call()
 
 
+func _schedule_preview_retry() -> void:
+	_pending_quote_reads[&"preview"] = _retry_family_preview
+	if _state.preview_retry_scheduled or not is_inside_tree():
+		return
+	_state.preview_retry_scheduled = true
+	get_tree().create_timer(0.15).timeout.connect(_on_preview_retry_timeout, CONNECT_ONE_SHOT)
+
+
+func _on_preview_retry_timeout() -> void:
+	_state.preview_retry_scheduled = false
+	_retry_family_preview()
+
+
+func _retry_family_preview() -> void:
+	if not visible or _current_tab != "quotes":
+		return
+	if not _hover_family.is_empty():
+		_show_hover_preview()
+	elif not _selected_quote.is_empty():
+		_show_family_preview(_selected_quote)
+
+
 func open_target(target_cell: int, family_filter: int = 0,
 		source_filter: int = -1) -> void:
 	if _list == null:

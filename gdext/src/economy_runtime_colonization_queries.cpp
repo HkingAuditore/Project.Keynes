@@ -237,8 +237,9 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
         entry.target_cell = target_cell;
         entry.maximum_population = maximum_population;
         entry.route_cost = static_cast<int32_t>(running);
+        const int32_t col_speed = colonization_speed_per_day();
         entry.travel_days = std::max(1, (entry.route_cost +
-            COLONIZATION_SPEED - 1) / COLONIZATION_SPEED);
+            col_speed - 1) / col_speed);
         entry.topology_generation = _trade_topology.topology_generation;
         entry.country_generation = country_snapshot.generation;
         entry.vision_hash = vision_hash; entry.route_hash = route_hash;

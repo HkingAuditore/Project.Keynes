@@ -143,7 +143,9 @@
         const godot::PackedInt32Array &trade_move_cost_lut,
         int64_t generation = 0,
         const godot::PackedByteArray &landform = godot::PackedByteArray(),
-        const godot::PackedByteArray &has_river = godot::PackedByteArray());
+        const godot::PackedByteArray &has_river = godot::PackedByteArray(),
+        const godot::PackedByteArray &vegetation = godot::PackedByteArray(),
+        const godot::PackedByteArray &cover = godot::PackedByteArray());
     godot::Dictionary get_trade_visual_snapshot(
         const godot::PackedInt32Array &cells,
         const godot::PackedByteArray &visible, int64_t vision_revision,

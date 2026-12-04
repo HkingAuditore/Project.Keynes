@@ -4,6 +4,7 @@ extends PanelContainer
 
 const RecordingPage = preload("res://scripts/ui/debug_console_recording_page.gd")
 const DebugPerformanceSnapshot = preload("res://scripts/ui/debug_performance_snapshot.gd")
+const LogExportServiceScript = preload("res://scripts/diagnostics/log_export_service.gd")
 
 enum ConsoleMode {
 	LEGACY_DEBUG_LAB,
@@ -113,15 +114,7 @@ func _on_gm_atlas_river_probe_record_pressed() -> void:
 
 
 static func _resolve_log_output_dir() -> String:
-	var log_path := String(
-		ProjectSettings.get_setting("debug/file_logging/log_path", "user://logs/godot.log")
-	).strip_edges()
-	if log_path.is_empty():
-		log_path = "user://logs/godot.log"
-	var log_dir := log_path.get_base_dir()
-	if log_dir.is_empty():
-		log_dir = "user://logs"
-	return ProjectSettings.globalize_path(log_dir).simplify_path()
+	return LogExportServiceScript.resolve_log_dir()
 
 
 func _on_gm_open_log_dir_pressed() -> void:
@@ -130,11 +123,16 @@ func _on_gm_open_log_dir_pressed() -> void:
 	var err: Error = OK
 	if _log_dir_opener.is_valid():
 		err = int(_log_dir_opener.call(log_dir)) as Error
-	elif OS.has_feature("mobile"):
-		DisplayServer.clipboard_set(log_dir)
-		if _open_log_dir_label != null:
-			_open_log_dir_label.text = "打开日志文件夹 · 路径已复制"
-		_append_gm_output("日志文件夹路径已复制：%s" % log_dir, false)
+	elif LogExportServiceScript.is_android_platform() or OS.has_feature("mobile"):
+		var res := LogExportServiceScript.export_and_present_logs()
+		if bool(res.get("ok", false)):
+			if _open_log_dir_label != null:
+				_open_log_dir_label.text = "分享日志文件 · 已调起分享"
+			_append_gm_output("已导出完整日志并调起分享：%s" % String(res.get("bundle_path", "")), false)
+		else:
+			if _open_log_dir_label != null:
+				_open_log_dir_label.text = "分享日志文件 · 失败"
+			_append_gm_output(String(res.get("error", "分享日志文件失败")), true)
 		return
 	else:
 		err = OS.shell_open(log_dir)

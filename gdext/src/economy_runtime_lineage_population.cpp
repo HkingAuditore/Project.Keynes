@@ -337,7 +337,8 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
         bool &had_eligible_sponsor, int64_t &willing_population,
         int64_t &transferable_capital,
         int64_t &income_improvement_q16,
-        uint64_t &sponsor_family_handle, const std::vector<int64_t> *living_cost_cache) const {
+        uint64_t &sponsor_family_handle, const std::vector<int64_t> *living_cost_cache,
+        bool require_owner_reallocation) const {
     had_eligible_sponsor = false;
     willing_population = 0;
     transferable_capital = 0;
@@ -374,6 +375,11 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
                 static_cast<int32_t>(_signatures.size())) return;
         const Signature &source = _signatures[source_signature];
         if (source.ethnicity_id != target.ethnicity_id) return;
+        if (require_owner_reallocation &&
+            (source_signature == target_signature ||
+             population_store().owner_employed[slot] <= 0)) {
+            return;
+        }
         const int64_t population = std::max<int64_t>(0,
             population_store().population[slot]);
         if (population <= 0) return;

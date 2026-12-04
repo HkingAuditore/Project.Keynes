@@ -27,6 +27,7 @@
 
 #include "military_core.h"
 #include "military_core_internal.h"
+#include "terrain_movement_cost.h"
 
 #include <algorithm>
 #include <atomic>
@@ -149,8 +150,9 @@ void military_fill_terrain_defaults(MilitaryCatalog &c, size_t lf_n, size_t veg_
         c.landform_passable.assign(lf_n, 0);
         for (size_t i = 0; i < lf_n; ++i) {
             const LFDef &d = kLand[i < 16 ? i : 0];
-            c.landform_flat[i] = d.flat;
-            c.landform_rough[i] = d.rough;
+            const TerrainLandformCost lc = terrain_landform_cost(static_cast<uint8_t>(i));
+            c.landform_flat[i] = lc.flat;
+            c.landform_rough[i] = lc.rough;
             c.landform_def_q8[i] = d.def_q8;
             c.landform_width_q8[i] = d.width_q8;
             c.landform_supply_q8[i] = d.supply_q8;
@@ -174,17 +176,17 @@ void military_fill_terrain_defaults(MilitaryCatalog &c, size_t lf_n, size_t veg_
         c.vegetation_supply_q8.assign(veg_n, 256);
         c.vegetation_attrition_bp100.assign(veg_n, 0);
         for (size_t i = 0; i < veg_n; ++i) {
-            int16_t rough = 0, def = 256, supply = 256, attr = 0;
+            int16_t def = 256, supply = 256, attr = 0;
             switch (i) {
                 case 5: case 7: case 8: case 12: case 15: case 24: case 25:
-                    rough = 1; def = 307; break;                    // forests
+                    def = 307; break;                               // forests
                 case 14: case 19: case 20: case 21: case 27:
-                    rough = 2; def = 307; supply = 282; break;      // rainforest / wetlands
+                    def = 307; supply = 282; break;                 // rainforest / wetlands
                 case 1: case 17:
                     supply = 358; attr = 10; break;                 // polar / xeric desert
-                default: break;                                     // grass / shrub / tundra stack +0
+                default: break;
             }
-            c.vegetation_rough[i] = rough;
+            c.vegetation_rough[i] = terrain_vegetation_cost(static_cast<uint8_t>(i));
             c.vegetation_def_q8[i] = def;
             c.vegetation_supply_q8[i] = supply;
             c.vegetation_attrition_bp100[i] = attr;
@@ -202,14 +204,14 @@ void military_fill_terrain_defaults(MilitaryCatalog &c, size_t lf_n, size_t veg_
         c.cover_supply_q8.assign(cv_n, 256);
         c.cover_attrition_bp100.assign(cv_n, 0);
         for (size_t i = 0; i < cv_n; ++i) {
-            int16_t flat = 0, supply = 256, attr = 0;
+            int16_t supply = 256, attr = 0;
             switch (i) {
-                case 1: flat = 1; supply = 333; attr = 10; break;   // SNOW
-                case 2: flat = 3; supply = 410; attr = 30; break;   // GLACIER
-                case 5: flat = 2; supply = 282; break;              // FLOODING
+                case 1: supply = 333; attr = 10; break;             // SNOW
+                case 2: supply = 410; attr = 30; break;             // GLACIER
+                case 5: supply = 282; break;                        // FLOODING
                 default: break;                                     // SEA_ICE / PERMAFROST / BLOOM
             }
-            c.cover_flat[i] = flat;
+            c.cover_flat[i] = terrain_cover_cost(static_cast<uint8_t>(i));
             c.cover_supply_q8[i] = supply;
             c.cover_attrition_bp100[i] = attr;
         }

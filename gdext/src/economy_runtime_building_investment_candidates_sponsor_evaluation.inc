@@ -485,6 +485,54 @@
                     }
                 }
             }
+            if (sponsor >= 0 &&
+                sponsor < static_cast<int32_t>(
+                    population_store().signature_id.size()) &&
+                (static_cast<int32_t>(
+                    population_store().signature_id[sponsor]) ==
+                    target_signature ||
+                 population_store().owner_employed[sponsor] <= 0)) {
+                int64_t committed_owner_slots = 0;
+                for (const auto &entry : _investment_existing_by_cell_type) {
+                    if (static_cast<int32_t>(entry.first >> 32) != cell) continue;
+                    committed_owner_slots = saturating_add(committed_owner_slots,
+                        std::max<int64_t>(0, entry.second.owner_required),
+                        _saturation_count);
+                }
+                for (const auto &entry : _investment_pending_by_cell_type) {
+                    if (static_cast<int32_t>(entry.first >> 32) != cell) continue;
+                    const int32_t pending_type = static_cast<int32_t>(
+                        entry.first & 0xffffffffu);
+                    if (pending_type < 0 || pending_type >= static_cast<int32_t>(
+                            _building_types.size())) continue;
+                    committed_owner_slots = saturating_add(committed_owner_slots,
+                        saturating_mul(std::max<int64_t>(0, entry.second),
+                            std::max<int64_t>(1, _building_types[pending_type]
+                                .owner_slots_per_building),
+                            _saturation_count),
+                        _saturation_count);
+                }
+                if (cell_population - committed_owner_slots < owner_slots) {
+                    bool realloc_eligible = false;
+                    int64_t realloc_willing = 0;
+                    int64_t realloc_capital = 0;
+                    int64_t realloc_improvement = 0;
+                    uint64_t realloc_family = 0;
+                    const int32_t realloc_sponsor = find_entrepreneur_source(
+                        cell, target_signature, sponsor_capital,
+                        sponsor_target_income, living_cost, owner_slots,
+                        type_id, realloc_eligible, realloc_willing,
+                        realloc_capital, realloc_improvement, realloc_family,
+                        &investment_living_cost_cache, true);
+                    if (realloc_sponsor >= 0) {
+                        sponsor = realloc_sponsor;
+                        willing_population = realloc_willing;
+                        transferable_capital = realloc_capital;
+                        income_improvement_q16 = realloc_improvement;
+                        sponsor_family_handle = realloc_family;
+                    }
+                }
+            }
             if (sponsor < 0) {
                 if (had_eligible_sponsor) {
                     ++_building_investment_probability_skips;

@@ -231,6 +231,35 @@ int64_t NativeEconomyRuntime::desired_need_units_for_funds(
         composite_factor_q16, population, funds, sat);
 }
 
+int64_t NativeEconomyRuntime::tech_consumption_factor_q16(
+        int32_t cell, const Need &need, int64_t &sat) const {
+    if (need.stable_id >= 0 &&
+        need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+        _survival_food_need_mask[need.stable_id] != 0) {
+        return Q16_ONE;
+    }
+    const int32_t country = cell >= 0 &&
+            cell < static_cast<int32_t>(_epoch_cell_country.size())
+        ? _epoch_cell_country[cell] : -1;
+    if (country < 0 ||
+        country >= static_cast<int32_t>(_epoch_country_technology_progress_q16.size())) {
+        return Q16_ONE;
+    }
+    const int64_t p_q16 = std::clamp<int64_t>(
+        _epoch_country_technology_progress_q16[static_cast<size_t>(country)],
+        0, Q16_ONE);
+    const int64_t p_sq_q16 = mul_div_sat(p_q16, p_q16, Q16_ONE, sat);
+    const int64_t curve_q16 = (p_q16 + p_sq_q16) / 2;
+    const bool high_tier = need.satisfaction_tier >= SAT_DIM_COMFORT;
+    const int64_t min_q16 = high_tier
+        ? _tech_consumption_comfort_min_q16 : _tech_consumption_basic_min_q16;
+    const int64_t max_q16 = high_tier
+        ? _tech_consumption_comfort_max_q16 : _tech_consumption_basic_max_q16;
+    const int64_t factor = saturating_add(
+        min_q16, mul_div_sat(max_q16 - min_q16, curve_q16, Q16_ONE, sat), sat);
+    return std::clamp<int64_t>(factor, 1, Q16_ONE * 16);
+}
+
 int64_t NativeEconomyRuntime::desired_need_units_for_actor(
         int32_t slot, int32_t need_index, int32_t dt_days,
         int64_t environment_factor_q16, int64_t composite_factor_q16,
@@ -254,6 +283,12 @@ int64_t NativeEconomyRuntime::desired_need_units_for_actor(
     int64_t desired = saturating_mul(population, need.base_qty_per_person, sat);
     desired = saturating_mul(desired, std::max(1, dt_days), sat);
     desired = mul_div_sat(desired, wealth_factor, Q16_ONE, sat);
+    const int32_t page = slot / COHORT_PAGE_SIZE;
+    const int32_t cell = page >= 0 &&
+            page < static_cast<int32_t>(population_store().page_cell.size())
+        ? population_store().page_cell[page] : -1;
+    desired = mul_div_sat(
+        desired, tech_consumption_factor_q16(cell, need, sat), Q16_ONE, sat);
     desired = mul_div_sat(desired, environment_factor_q16, Q16_ONE, sat);
     const int64_t ethnicity_factor = _ethnicity_need_factor_q16[
         static_cast<size_t>(signature.ethnicity_id) * _need_ids.size() + need.stable_id];

@@ -109,6 +109,7 @@ func _run() -> void:
 	await _run_city_dispatch()
 	await _run_preparing_refresh()
 	await _run_topbar()
+	await _run_topbar_stale_refresh()
 	quit(0 if _failures == 0 else 1)
 
 
@@ -280,5 +281,97 @@ func _run_topbar() -> void:
 		opened.size() == 1 and button.focus_mode == Control.FOCUS_ALL)
 	bar.set_dispatch_status(0, 0, 0)
 	_expect("top bar removes the entry after all expeditions finish", not button.visible)
+	bar.queue_free()
+	await process_frame
+
+
+class DispatchStatusClockStub:
+	var day := 10
+	func day_index() -> int:
+		return day
+
+
+class DispatchStatusControllerStub:
+	var pages: Array = []
+	var index := 0
+	func get_family_expeditions(_offset: int, _limit: int) -> Dictionary:
+		if pages.is_empty():
+			return {"ok": true, "states": PackedInt32Array(), "has_more": false}
+		var page: Dictionary = pages[mini(index, pages.size() - 1)]
+		index += 1
+		return page
+
+
+class DispatchStatusPanelStub:
+	var opened := 0
+	func open_expeditions() -> void:
+		opened += 1
+
+
+class DispatchStatusHostStub extends Node:
+	const ColonizationRoutes = preload("res://scripts/ui/game_ui/colonization_routes.gd")
+	var _top_bar: PlayerTopBar
+	var _player_controller
+	var _world_clock
+	var _colonization_panel
+	var _dispatch_status_retry_queued := false
+	var _dispatch_status_retry_count := 0
+	func _close_object_detail_dialog() -> void:
+		pass
+	func _suppress_ui_for_dispatch() -> void:
+		pass
+	func _refresh_dispatch_status() -> void:
+		ColonizationRoutes._refresh_dispatch_status(self)
+
+
+func _run_topbar_stale_refresh() -> void:
+	const ColonizationRoutes = preload("res://scripts/ui/game_ui/colonization_routes.gd")
+	var bar: PlayerTopBar = load("res://scenes/ui/player_top_bar.tscn").instantiate()
+	var host := DispatchStatusHostStub.new()
+	var clock := DispatchStatusClockStub.new()
+	var controller := DispatchStatusControllerStub.new()
+	var panel := DispatchStatusPanelStub.new()
+	host._top_bar = bar
+	host._world_clock = clock
+	host._player_controller = controller
+	host._colonization_panel = panel
+	root.add_child(bar)
+	root.add_child(host)
+	await process_frame
+	var button: Button = bar.get_node("%DispatchButton")
+	# 1. Stale read_view (day 9 < committed day 10) still reports 1 expedition, then day 10 reports 0.
+	controller.pages = [
+		{"ok": true, "states": PackedInt32Array([1]), "has_more": false, "read_view_day": 9},
+		{"ok": true, "states": PackedInt32Array(), "has_more": false, "read_view_day": 10},
+	]
+	ColonizationRoutes._refresh_dispatch_status(host)
+	_expect("stale read_view keeps temporary badge and queues retry",
+		button.visible and host._dispatch_status_retry_queued)
+	await create_timer(0.18).timeout
+	_expect("stale read_view retry clears dispatch badge once day catches up",
+		not button.visible and not host._dispatch_status_retry_queued)
+	# 2. Pending read_view (ok=false, read_view_pending=true) preserves count then clears once ready.
+	bar.set_dispatch_status(0, 1, 0)
+	controller.index = 0
+	controller.pages = [
+		{"ok": false, "code": "economy_busy_retry", "read_view_pending": true, "busy": true},
+		{"ok": true, "states": PackedInt32Array(), "has_more": false, "read_view_day": 10},
+	]
+	ColonizationRoutes._refresh_dispatch_status(host)
+	_expect("pending read_view queues retry without dropping badge prematurely",
+		button.visible and host._dispatch_status_retry_queued)
+	await create_timer(0.18).timeout
+	_expect("pending read_view retry clears dispatch badge once ready",
+		not button.visible and not host._dispatch_status_retry_queued)
+	# 3. Opening dispatch progress explicitly refreshes the top bar badge.
+	bar.set_dispatch_status(0, 1, 0)
+	controller.index = 0
+	controller.pages = [
+		{"ok": true, "states": PackedInt32Array(), "has_more": false, "read_view_day": 10},
+	]
+	ColonizationRoutes._open_dispatch_progress(host)
+	_expect("opening dispatch progress syncs top bar badge to empty state",
+		panel.opened == 1 and not button.visible)
+	host.queue_free()
 	bar.queue_free()
 	await process_frame

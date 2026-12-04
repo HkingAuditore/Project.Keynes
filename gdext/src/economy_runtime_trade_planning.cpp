@@ -106,7 +106,8 @@ bool NativeEconomyRuntime::route_trade_source(
         if (quantity < requested_quantity) ++_trade_quantity_profit_clips;
         const int64_t load = mul_div_sat(quantity,
             _good_transport_load_per_unit_q16[source.good], GOODS_SCALE, sat);
-        const int64_t capacity = saturating_mul(load, route_cost, sat);
+        const int64_t capacity = saturating_mul(
+            load, trade_capacity_route_cost(route_cost), sat);
         if (capacity <= 0) {
             ++_trade_rejected_profit;
             return false;

@@ -106,6 +106,10 @@ visible = false
 layout_mode = 2
 alignment = 2
 
+[node name="ExportLog" type="Button" parent="Center/Card/Content/FailureActions"]
+layout_mode = 2
+text = "打开日志文件夹"
+
 [node name="CopyDetail" type="Button" parent="Center/Card/Content/FailureActions"]
 layout_mode = 2
 text = "复制详情"

@@ -111,6 +111,7 @@
         // components. Country cash/treasury generations must not invalidate
         // routing when borders did not change.
         uint64_t component_country_hash = 0;
+        int32_t cost_scale = 1;
         bool ready = false;
 
         void clear() {
@@ -128,6 +129,7 @@
             topology_generation = 0;
             topology_hash = 0;
             component_country_hash = 0;
+            cost_scale = 1;
             ready = false;
         }
     };

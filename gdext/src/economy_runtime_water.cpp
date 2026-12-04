@@ -122,7 +122,8 @@ int32_t NativeEconomyRuntime::trade_land_step_cost(
     if (_trade_topology.has_river[static_cast<size_t>(from_cell)] == 0 ||
         _trade_topology.has_river[static_cast<size_t>(to_cell)] == 0)
         return cost;
-    return std::max(1, cost / 2);
+    const int32_t min_step = trade_cost_scale() > 1 ? 5 : 1;
+    return std::max(min_step, cost / 2);
 }
 
 void NativeEconomyRuntime::collect_transport_successors(
@@ -209,6 +210,8 @@ void NativeEconomyRuntime::build_water_portal_graph(int32_t graph_index) {
     std::vector<int32_t> queue;
     queue.reserve(static_cast<size_t>(std::min(count, 256)));
 
+    const int32_t water_enter = trade_water_enter_cost();
+    const int32_t water_transfer = trade_water_transfer_penalty();
     for (int32_t portal = 0; portal < portal_count; ++portal) {
         if (++generation == 0) {
             std::fill(stamp.begin(), stamp.end(), 0);
@@ -221,7 +224,7 @@ void NativeEconomyRuntime::build_water_portal_graph(int32_t graph_index) {
                 static_cast<size_t>(origin) * 6 + direction];
             if (neighbor < 0 || !water_ok(neighbor)) continue;
             stamp[static_cast<size_t>(neighbor)] = generation;
-            dist[static_cast<size_t>(neighbor)] = WATER_ENTER_COST;
+            dist[static_cast<size_t>(neighbor)] = water_enter;
             queue.push_back(neighbor);
         }
         size_t cursor = 0;
@@ -234,7 +237,7 @@ void NativeEconomyRuntime::build_water_portal_graph(int32_t graph_index) {
                 if (neighbor < 0 || !water_ok(neighbor)) continue;
                 if (stamp[static_cast<size_t>(neighbor)] == generation) continue;
                 stamp[static_cast<size_t>(neighbor)] = generation;
-                dist[static_cast<size_t>(neighbor)] = here + WATER_ENTER_COST;
+                dist[static_cast<size_t>(neighbor)] = here + water_enter;
                 queue.push_back(neighbor);
             }
         }
@@ -250,7 +253,7 @@ void NativeEconomyRuntime::build_water_portal_graph(int32_t graph_index) {
                 best = std::min(best, dist[static_cast<size_t>(neighbor)]);
             }
             if (best == std::numeric_limits<int32_t>::max()) continue;
-            const int32_t jump = best + WATER_TRANSFER_PENALTY;
+            const int32_t jump = best + water_transfer;
             if (jump <= 0) continue;
             forward[static_cast<size_t>(portal)].push_back({dest, jump});
         }

@@ -2,6 +2,7 @@ extends ColorRect
 class_name WorldLoadingOverlay
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const LogExportServiceScript = preload("res://scripts/diagnostics/log_export_service.gd")
 
 signal retry_requested
 signal return_requested
@@ -16,6 +17,7 @@ var _restoring := false
 var _failure_detail_edit: TextEdit
 var _failure_detail_box: Control
 var _failure_log_path_label: Label
+var _export_log_button: Button
 var _copy_button: Button
 var _last_failure_summary: String = ""
 var _last_failure_detail: String = ""
@@ -86,6 +88,10 @@ func _ready() -> void:
 	_failure_detail_box = get_node_or_null("Center/Card/Content/FailureDetail")
 	_failure_detail_edit = get_node_or_null("Center/Card/Content/FailureDetail/DetailText") as TextEdit
 	_failure_log_path_label = get_node_or_null("Center/Card/Content/FailureDetail/LogPath") as Label
+	_export_log_button = get_node_or_null("Center/Card/Content/FailureActions/ExportLog") as Button
+	if _export_log_button != null:
+		_export_log_button.text = _export_button_default_text()
+		_export_log_button.pressed.connect(_on_export_log_pressed)
 	_copy_button = get_node_or_null("Center/Card/Content/FailureActions/CopyDetail") as Button
 	if _copy_button != null:
 		_copy_button.pressed.connect(_on_copy_detail_pressed)
@@ -314,6 +320,37 @@ func _set_failure_card_expanded(expanded: bool) -> void:
 	if center == null:
 		return
 	center.offset_top = -minf(maxf(size.y - 48.0, 240.0), 620.0) if expanded else -244.0
+
+
+func _export_button_default_text() -> String:
+	return "分享日志文件" if LogExportServiceScript.is_android_platform() else "打开日志文件夹"
+
+
+func _on_export_log_pressed() -> void:
+	var payload := _last_failure_detail if not _last_failure_detail.is_empty() else _last_failure_summary
+	var res := LogExportServiceScript.export_and_present_logs({
+		"extra_title": "map_generation_failure",
+		"extra_body": payload,
+	})
+	var ok := bool(res.get("ok", false))
+	var action := String(res.get("action", ""))
+	if _failure_log_path_label != null:
+		if ok and action == "android_share":
+			_failure_log_path_label.text = "已导出完整日志并调起分享：%s" % String(res.get("bundle_path", ""))
+		elif ok and action == "open_dir":
+			_failure_log_path_label.text = "已导出完整日志并打开目录：%s" % String(res.get("log_dir", ""))
+		elif not ok:
+			_failure_log_path_label.text = String(res.get("error", "导出日志失败"))
+	if _export_log_button != null:
+		if ok:
+			_export_log_button.text = "已调起分享 ✓" if action == "android_share" else "已打开 ✓"
+		else:
+			_export_log_button.text = "导出失败"
+		var timer := get_tree().create_timer(1.5)
+		timer.timeout.connect(func() -> void:
+			if is_instance_valid(_export_log_button):
+				_export_log_button.text = _export_button_default_text()
+		)
 
 
 func _on_copy_detail_pressed() -> void:

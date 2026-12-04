@@ -378,7 +378,8 @@ bool NativeEconomyRuntime::apply_start_family_expedition(
     }
     const int64_t family_people = caravan ? 0 : party_people;
     const int64_t anonymous_people = caravan ? party_people : 0;
-    const int32_t travel_days = std::max(1, (route_cost + COLONIZATION_SPEED - 1) / COLONIZATION_SPEED);
+    const int32_t col_speed = colonization_speed_per_day();
+    const int32_t travel_days = std::max(1, (route_cost + col_speed - 1) / col_speed);
     ColonizationKitPlan kit;
     plan_colonization_kit(source, target, party_people,
         travel_days, _epoch_active, kit);
@@ -393,7 +394,7 @@ bool NativeEconomyRuntime::apply_start_family_expedition(
     family_expeditions_store().target_cell.write_scalar(expedition, target, market_mutation_sink());
     family_expeditions_store().departure_day.write_scalar(expedition, cmd.effective_day, market_mutation_sink());
     family_expeditions_store().route_cost.write_scalar(expedition, route_cost, market_mutation_sink());
-    family_expeditions_store().speed.write_scalar(expedition, COLONIZATION_SPEED, market_mutation_sink());
+    family_expeditions_store().speed.write_scalar(expedition, col_speed, market_mutation_sink());
     family_expeditions_store().due_day.write_scalar(expedition, cmd.effective_day +
         std::max(1, travel_days), market_mutation_sink());
     family_expeditions_store().state.write_scalar(expedition, EXPEDITION_OUTBOUND, market_mutation_sink());

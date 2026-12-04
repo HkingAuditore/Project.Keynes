@@ -50,9 +50,10 @@ godot::Dictionary named_settlement_snapshot(const NativeEconomyRuntime &economy)
 bool capture_trade_topology(NativeEconomyRuntime &economy, const int32_t *neighbors,
     const uint8_t *terrain, const uint8_t *canal_mask, const float *canal_water,
     const uint8_t *passable, const int32_t *move_cost, int32_t count,
-    uint64_t generation, std::string &error, const uint8_t *landform, const uint8_t *river) {
+    uint64_t generation, std::string &error, const uint8_t *landform, const uint8_t *river,
+    const uint8_t *vegetation, const uint8_t *cover) {
     return economy.capture_trade_topology(neighbors, terrain, canal_mask, canal_water,
-        passable, move_cost, count, generation, error, landform, river);
+        passable, move_cost, count, generation, error, landform, river, vegetation, cover);
 }
 bool capture_trade_visibility(NativeEconomyRuntime &economy, const uint8_t *visible,
     int32_t count, bool solved, bool from_map, std::string &error) {

@@ -200,7 +200,8 @@
                                      int64_t &transferable_capital,
                                      int64_t &income_improvement_q16,
                                      uint64_t &sponsor_family_handle,
-                                     const std::vector<int64_t> *living_cost_cache = nullptr) const;
+                                     const std::vector<int64_t> *living_cost_cache = nullptr,
+                                     bool require_owner_reallocation = false) const;
     int64_t projected_owner_income_per_day(BuildingGroupConstRef group,
                                            int64_t &sat) const;
     // Owner cash a merchant post can claim from its market's settled household

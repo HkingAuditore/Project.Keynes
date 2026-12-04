@@ -84,6 +84,10 @@
     int32_t _commit_lag_budget_days = 0;
     int32_t _max_rules_per_plan = MAX_RULES_PER_PLAN;
     int64_t _wealth_reference_per_capita = MONEY_SCALE * 10;
+    int32_t _tech_consumption_basic_min_q16 = 39322;    // 0.60x at 0% tech
+    int32_t _tech_consumption_basic_max_q16 = 157286;   // 2.40x at 100% tech
+    int32_t _tech_consumption_comfort_min_q16 = 32768;  // 0.50x at 0% tech
+    int32_t _tech_consumption_comfort_max_q16 = 229376; // 3.50x at 100% tech
     int32_t _living_cost_base_plan_id = -1;
     std::string _living_cost_base_plan_stable_id = "survival_household";
     std::vector<int32_t> _survival_food_need_stable_ids;

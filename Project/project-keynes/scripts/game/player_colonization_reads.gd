@@ -42,6 +42,15 @@ static func get_family_dispatch_candidates(owner: PlayerController, source_cell:
 
 
 
+static func _is_read_pending(snapshot: Dictionary) -> bool:
+	if bool(snapshot.get("ok", false)):
+		return false
+	return bool(snapshot.get("read_view_pending", false)) \
+		or bool(snapshot.get("pending", false)) \
+		or bool(snapshot.get("busy", false)) \
+		or String(snapshot.get("reason", "")) in ["read_view_pending", "economy_read_view_pending"]
+
+
 static func get_family_dispatch_preview(owner: PlayerController, family_handle: int, source_cell: int) -> Dictionary:
 	var offset := 0
 	var branch := {}
@@ -61,11 +70,20 @@ static func get_family_dispatch_preview(owner: PlayerController, family_handle: 
 			return PlayerController._result(false, "colonization_population_insufficient", "该城已没有此家族的分支。")
 		offset += handles.size()
 	var traits: Dictionary = owner._economy_facade.get_family_traits(family_handle)
-	return {"ok": true, "branch": branch,
+	var effects: Dictionary = owner._economy_facade.get_family_branch_effects(family_handle, source_cell)
+	var traits_pending := _is_read_pending(traits)
+	var effects_pending := _is_read_pending(effects)
+	var behavior_rows: Array = [] if traits_pending else CellInspectorViewModel.family_behavior_rows_for_cell(
+		traits, owner._economy_facade, source_cell, true)
+	var result := {"ok": true, "branch": branch,
 		"traits": traits,
-		"behavior_rows": CellInspectorViewModel.family_behavior_rows_for_cell(
-			traits, owner._economy_facade, source_cell, true),
-		"effects": owner._economy_facade.get_family_branch_effects(family_handle, source_cell)}
+		"behavior_rows": behavior_rows,
+		"effects": effects}
+	if traits_pending or effects_pending:
+		result["read_view_pending"] = true
+		result["traits_pending"] = traits_pending
+		result["effects_pending"] = effects_pending
+	return result
 
 
 

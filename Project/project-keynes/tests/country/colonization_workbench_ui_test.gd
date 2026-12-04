@@ -13,6 +13,7 @@ class DispatchStub extends RefCounted:
 	var single_source := false
 	var expedition_count := 0
 	var pending_target := -1
+	var preview_pending := false
 
 	func dispatch_cell_display_name(cell: int) -> String:
 		return {3: "长安", 8: "洛阳", 22: "临海新城", 24: "北方谷地"}.get(cell, "目的地")
@@ -44,6 +45,14 @@ class DispatchStub extends RefCounted:
 	func get_family_dispatch_preview(handle: int, source: int) -> Dictionary:
 		preview_calls += 1
 		var i := handle - 11
+		var branch := {"populations": 6 + i if source == 3 else 20 + i,
+			"cash_claims": 1000000 * (i + 1), "owned_buildings": 1 + i % 4, "prestige_levels": i % 6}
+		if preview_pending:
+			return {"ok": true, "branch": branch, "read_view_pending": true,
+				"traits_pending": true, "effects_pending": true,
+				"behavior_rows": [],
+				"traits": {"ok": false, "read_view_pending": true, "busy": true, "reason": "economy_read_view_pending"},
+				"effects": {"ok": false, "read_view_pending": true, "busy": true, "reason": "economy_read_view_pending"}}
 		var behavior_rows: Array = [
 			{"name": "采集营地", "availability_text": "已解锁"},
 			{"name": "早期商栈", "availability_text": "未解锁"},
@@ -51,8 +60,7 @@ class DispatchStub extends RefCounted:
 			{"name": "浆果", "availability_text": "已解锁"},
 		]
 		return {"ok": true, "behavior_rows": behavior_rows,
-			"branch": {"populations": 6 + i if source == 3 else 20 + i,
-			"cash_claims": 1000000 * (i + 1), "owned_buildings": 1 + i % 4, "prestige_levels": i % 6},
+			"branch": branch,
 			"traits": {"display_names": PackedStringArray(["采集传统", "勤劳持家"]),
 				"core": PackedByteArray([1, 1]),
 				"descriptions": PackedStringArray(["更倾向投资采集建筑，并优先选择相关职业。", "更倾向积累生活储备。"]),
@@ -116,12 +124,22 @@ class CountryStub extends RefCounted:
 
 class EconomyStub extends RefCounted:
 	var reads := 0
+	var traits_reads := 0
+	var effects_reads := 0
 	var modern_unlocked := false
 	var snapshot_unavailable := false
+	var traits_pending := false
+	var effects_pending := false
+	var permanent_error := false
 	func family_cell_snapshot(_cell: int, _offset: int, _limit: int) -> Dictionary:
 		reads += 1
 		return {"ok": true, "family_handles": PackedInt64Array([11]), "populations": PackedInt64Array([6])}
 	func get_family_traits(_handle: int) -> Dictionary:
+		traits_reads += 1
+		if traits_pending:
+			return {"ok": false, "read_view_pending": true, "busy": true, "reason": "economy_read_view_pending"}
+		if permanent_error:
+			return {"ok": false, "reason": "family_handle_invalid"}
 		return {"ok": true, "behavior_axes": PackedInt32Array([0, 0, 3, 3]),
 			"behavior_selector_stable_ids": PackedStringArray([
 				"gathering_ground", "automated_farm", "berries", "computer"]),
@@ -139,6 +157,11 @@ class EconomyStub extends RefCounted:
 		return {"ok": true, "good_ids": PackedStringArray(["berries", "computer"]),
 			"good_technology_available": PackedByteArray([1, 0])}
 	func get_family_branch_effects(_handle: int, _cell: int) -> Dictionary:
+		effects_reads += 1
+		if effects_pending:
+			return {"ok": false, "read_view_pending": true, "busy": true, "reason": "economy_read_view_pending"}
+		if permanent_error:
+			return {"ok": false, "reason": "family_branch_missing"}
 		return {"ok": true}
 
 class ControllerGuard extends PlayerController:
@@ -296,6 +319,7 @@ func _run() -> void:
 	await _run_manager_entrypoints()
 	_run_roster_entrypoint()
 	_run_controller_guard()
+	await _run_pending_preview_retry()
 	await _run_live_map_picking()
 	print("=== colonization workbench: %d failures ===" % _failures)
 	quit(0 if _failures == 0 else 1)
@@ -512,9 +536,49 @@ func _run_controller_guard() -> void:
 	_expect("paused or pending snapshots still expose every family ability",
 		preview.get("ok", false) and preview.behavior_rows.size() == 4
 		and preview.behavior_rows[0].availability_text == "状态待确认")
+	economy.snapshot_unavailable = false
+	economy.traits_pending = true
+	economy.effects_pending = true
+	economy.traits_reads = 0
+	economy.effects_reads = 0
+	preview = controller.get_family_dispatch_preview(11, 3)
+	_expect("pending traits and effects mark read_view_pending while subscribing both queries",
+		bool(preview.get("ok", false)) and bool(preview.get("read_view_pending", false))
+		and bool(preview.get("traits_pending", false)) and bool(preview.get("effects_pending", false))
+		and economy.traits_reads == 1 and economy.effects_reads == 1)
+	economy.traits_pending = false
+	economy.effects_pending = false
+	economy.permanent_error = true
+	preview = controller.get_family_dispatch_preview(11, 3)
+	_expect("permanent trait and effect errors do not trigger read_view_pending retry loops",
+		bool(preview.get("ok", false)) and not bool(preview.get("read_view_pending", false)))
+	economy.permanent_error = false
 	_expect("missing family and foreign source cannot be used as dispatch origins",
 		not controller.can_family_colonize_from(99, 3) and not controller.can_family_colonize_from(11, 8))
 	controller.free()
+
+
+func _run_pending_preview_retry() -> void:
+	var stub := DispatchStub.new()
+	stub.preview_pending = true
+	var panel := _make_panel(stub)
+	panel.open_source(3, 11)
+	_expect("pending family preview is not cached and shows loading instead of none",
+		panel._preview_cache.is_empty()
+		and panel._pending_quote_reads.has(&"preview")
+		and panel._state.preview_trait_summary.get_parsed_text().contains("读取中")
+		and panel._state.preview_effect_summary.get_parsed_text().contains("读取中")
+		and not panel._state.preview_trait_summary.get_parsed_text().contains("家风：无")
+		and not panel._state.preview_effect_summary.get_parsed_text().contains("效果：无"))
+	stub.preview_pending = false
+	await create_timer(0.22).timeout
+	_expect("published read view retries automatically, populates traits and effects, and caches the complete preview",
+		not panel._preview_cache.is_empty()
+		and not panel._pending_quote_reads.has(&"preview")
+		and panel._state.preview_trait_summary.get_parsed_text().contains("采集传统")
+		and panel._state.preview_effect_summary.get_parsed_text().contains("本城总体产出加成"))
+	panel.queue_free()
+	await process_frame
 
 
 func _visible_text(node: Node) -> String:

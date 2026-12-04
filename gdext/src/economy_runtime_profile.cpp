@@ -198,6 +198,18 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     _approximation_low_prune_epochs = 0;
     _wealth_reference_per_capita = std::max<int64_t>(1, dict_num<int64_t>(
         profile, "wealth_reference_per_capita", MONEY_SCALE * 10));
+    _tech_consumption_basic_min_q16 = std::clamp(
+        dict_num<int32_t>(profile, "tech_consumption_basic_min_q16", 39322),
+        1, static_cast<int32_t>(Q16_ONE * 16));
+    _tech_consumption_basic_max_q16 = std::clamp(
+        dict_num<int32_t>(profile, "tech_consumption_basic_max_q16", 157286),
+        _tech_consumption_basic_min_q16, static_cast<int32_t>(Q16_ONE * 16));
+    _tech_consumption_comfort_min_q16 = std::clamp(
+        dict_num<int32_t>(profile, "tech_consumption_comfort_min_q16", 32768),
+        1, static_cast<int32_t>(Q16_ONE * 16));
+    _tech_consumption_comfort_max_q16 = std::clamp(
+        dict_num<int32_t>(profile, "tech_consumption_comfort_max_q16", 229376),
+        _tech_consumption_comfort_min_q16, static_cast<int32_t>(Q16_ONE * 16));
     _living_cost_base_plan_stable_id =
         dict_string(profile, "living_cost_base_plan_id", "survival_household");
     _starvation_satisfaction_threshold_q16 = std::clamp(
