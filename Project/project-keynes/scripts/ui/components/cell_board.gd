@@ -13,9 +13,12 @@ const HEADER_HEIGHT := 26.0
 const FULL_HEIGHT := 650.0
 const COMPACT_HEIGHT := 510.0
 const MARKET_HEIGHT := 320.0
-const DWELL_SEC := 0.10
-const RETRY_SEC := 0.05
-const SLIDE_IN_SEC := 0.11
+const DWELL_SEC := 0.03
+const RETRY_SEC := 0.02
+const SLIDE_IN_SEC := 0.09
+## 入场起始透明度：纸面第一帧就可读，只留位移与轻微提亮在动。
+## 从 0 淡入会让「展板要开了」变成「等它慢慢显影」，实测那一段占感知延迟的一半。
+const SLIDE_IN_ALPHA := 0.6
 const SLIDE_OUT_SEC := 0.13
 const SLIDE_OFFSET := Vector2(-20.0, 0.0)
 
@@ -124,10 +127,20 @@ func on_hover_cell_changed(cell_index: int) -> void:
 		return
 	_pending_cell = cell_index
 	_retry_timer.stop()
+	# 版面放不下两张表时不值得开原生订阅；pending 留着，窗口变高后 apply_available_height 会补出表。
+	if not _show_market and not _show_cohorts:
+		return
+	# 先预约原生 read-view：一次往返跑在停留门槛之内，门槛到期时通常已经就绪。
+	_view_model.prefetch(cell_index)
+	# 当日常已缓存（同一格回访、刚看过的邻居格）：直接出表，不再等停留门槛。
+	if _view_model.cached(cell_index):
+		_dwell_timer.stop()
+		_resolve(cell_index)
+		return
 	_dwell_timer.start(DWELL_SEC)
 
 
-## 悬停卡同格跨日或归属变化重建后触发：不重走 300ms 停稳等待，直接按当日快照刷新。
+## 悬停卡同格跨日或归属变化重建后触发：不重走停稳等待，直接按当日快照刷新。
 func on_hover_cell_refreshed(cell_index: int) -> void:
 	if _dwell_timer == null or _suppressed or _view_model == null or _map == null:
 		return
@@ -283,11 +296,16 @@ func show_board(animate: bool) -> void:
 	if visible:
 		return
 	visible = true
+	# 两张纸同时落定：不再逐张淡入，读起来才是「已经在那儿」而不是「正在出现」。
+	for child in _column.get_children():
+		var block := child as CanvasItem
+		if block != null:
+			block.modulate.a = 1.0
 	if animate and not UIAnimation.reduced_motion():
-		UIAnimation.fade_slide_in(_slide, SLIDE_OFFSET, SLIDE_IN_SEC)
-		UIAnimation.stagger_children_in(_column, 0.03, 2, SLIDE_IN_SEC)
+		UIAnimation.fade_slide_in(_slide, SLIDE_OFFSET, SLIDE_IN_SEC, SLIDE_IN_ALPHA)
 	else:
 		_slide.position = Vector2.ZERO
+		_slide.modulate.a = 1.0
 
 
 func hide_board(immediate: bool) -> void:

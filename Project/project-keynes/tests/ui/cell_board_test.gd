@@ -15,13 +15,20 @@ class BoardEconomyWithoutMobilization extends RefCounted:
 	var market_payloads: Dictionary = {}
 	var population_payloads: Dictionary = {}
 	var busy := false
+	## 原生查询次数：预取与出表各查几次，是「展板响应多快」的可观测口径。
+	var calls := 0
+
+	func reset_calls() -> void:
+		calls = 0
 
 	func market_cell_snapshot(cell_idx: int) -> Dictionary:
+		calls += 1
 		if busy:
 			return {"ok": false, "busy": true}
 		return market_payloads.get(cell_idx, {"ok": false, "reason": "absent"})
 
 	func population_cell_snapshot(cell_idx: int, _include_details: bool = true) -> Dictionary:
+		calls += 1
 		if busy:
 			return {"ok": false, "busy": true}
 		return population_payloads.get(cell_idx, {"ok": false, "reason": "absent"})
@@ -31,6 +38,7 @@ class BoardEconomyFacade extends BoardEconomyWithoutMobilization:
 	var mobilization_payloads: Dictionary = {}
 
 	func cell_mobilization_snapshot(cell_idx: int) -> Dictionary:
+		calls += 1
 		return mobilization_payloads.get(cell_idx, {"ok": false})
 
 
@@ -64,6 +72,7 @@ func _run() -> void:
 	_test_pending()
 	_test_same_published_day()
 	_test_board_widget()
+	_test_prefetch_and_cached_revisit()
 	_test_narrow_board_layout()
 	_test_same_cell_daily_refresh()
 	_test_retry_while_map_frame_behind()
@@ -350,6 +359,42 @@ func _test_board_widget() -> void:
 	_expect("更窄时只剩行情表", board.desired_height() < 260.0)
 	board.hide_board(true)
 	_expect("hide_board 立即隐藏", not board.visible)
+	root.remove_child(board)
+	board.free()
+
+
+## 展板响应速度的两条硬口径：
+##   1. 悬停格一确定（停稳信号到达）就预约三份原生视图，不等停留门槛到期才查。
+##   2. 当日常已在缓存里（同一格回访）就直接出表，不再空等停留门槛。
+func _test_prefetch_and_cached_revisit() -> void:
+	_economy.busy = false
+	_clock.current_day = 1.0
+	_economy.market_payloads = {0: _market_payload()}
+	_economy.population_payloads = {0: _population_payload()}
+	var board := (load(BOARD_SCENE) as PackedScene).instantiate() as CellBoard
+	if board == null:
+		_failures.append("cell_board.tscn 根节点不是 CellBoard")
+		return
+	root.add_child(board)
+	board.configure(_map, func() -> Object: return _economy, _inspector, _clock)
+	board.apply_available_height(CellBoard.FULL_HEIGHT)
+	_economy.reset_calls()
+	board.on_hover_cell_changed(0)
+	_expect("停稳即预约人口/市场/组织度三份视图", _economy.calls == 3)
+	_expect("冷格仍走停留门槛", not board.visible and not board._dwell_timer.is_stopped())
+	board._dwell_timer.stop()
+	board._on_resolve_timer_elapsed()
+	_expect("门槛到期后出表", board.visible and board.current_cell_index() == 0)
+	_expect("入场第一帧就可读（不从全透明淡入）",
+		board._slide.modulate.a >= CellBoard.SLIDE_IN_ALPHA - 0.001)
+	# 指针离开再回到同一格：缓存按 cell:day 命中，不再等停留门槛。
+	board.on_hover_cell_changed(-1)
+	board.hide_board(true)
+	_economy.reset_calls()
+	board.on_hover_cell_changed(0)
+	_expect("回访命中缓存立即出表", board.visible and board.current_cell_index() == 0)
+	_expect("回访不再发原生查询", _economy.calls == 0)
+	board.hide_board(true)
 	root.remove_child(board)
 	board.free()
 

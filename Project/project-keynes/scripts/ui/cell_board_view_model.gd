@@ -83,7 +83,7 @@ func build(cell_index: int) -> Dictionary:
 	if _economy == null:
 		return {"ok": false, "reason": "no_context"}
 	var day := _day()
-	var key := "%d:%d" % [cell_index, day]
+	var key := _cache_key(cell_index, day)
 	var cached: Dictionary = _cache.get(key, {})
 	if not cached.is_empty():
 		_stats["hits"] = int(_stats["hits"]) + 1
@@ -97,15 +97,9 @@ func build(cell_index: int) -> Dictionary:
 	if not population_ready:
 		# 已知有人定居的格子在首次订阅人口时一并订阅市场与组织度，
 		# 让后台在同一次 read-view 刷新里把三份快照备齐，省掉一轮串行重试。
-		if _is_settled_hint(cell_index):
-			_economy.market_cell_snapshot(cell_index)
-			if _economy.has_method("cell_mobilization_snapshot"):
-				_economy.cell_mobilization_snapshot(cell_index)
+		_subscribe_settled_views(cell_index, _is_settled_hint(cell_index))
 		return _pending_payload(population, not day_ready)
-	var population_total := int(population.get("population", 0))
-	if population_total <= 0:
-		for raw in population.get("populations", PackedInt64Array()):
-			population_total += maxi(int(raw), 0)
+	var population_total := _population_total(population)
 	# 无人区没有市场：不把一张全零的表摆给玩家看，也不白白占一个 read-view 订阅。
 	var settled := population_total > 0
 	var market: Dictionary = {}
@@ -142,6 +136,60 @@ func _pending_payload(snapshot: Dictionary, stale: bool) -> Dictionary:
 	if pending:
 		_stats["pending"] = int(_stats["pending"]) + 1
 	return {"ok": false, "pending": pending}
+
+
+## 悬停格一确定（悬停卡停稳）就预约原生 read-view，让「请求 → 后台组好 → 本次读回」
+## 这一趟跑在展板自己的停留门槛之内，而不是等门槛到期才发出第一次查询。
+##
+## 只订阅、不产出读数：payload 仍由 build() 在门槛到期时按「三份视图同一发布日」
+## 的规则组装，未就绪就继续按 pending 重试——这里不缓存任何东西，也不拿旧值顶替。
+## 订阅集合与 build() 完全一致（人口；已定居时再加市场与组织度），命中缓存就直接返回。
+func prefetch(cell_index: int) -> void:
+	if _map == null or cell_index < 0 or _map.cell_at(cell_index) == null:
+		return
+	if _cache.has(_cache_key(cell_index, _day())):
+		return
+	_economy = _economy_provider.call() if _economy_provider.is_valid() else null
+	if _economy == null:
+		return
+	var population: Dictionary = _economy.population_cell_snapshot(cell_index, false)
+	var settled := false
+	if bool(population.get("ok", false)) and population.has("populations"):
+		settled = _population_total(population) > 0
+	else:
+		settled = _is_settled_hint(cell_index)
+	_subscribe_settled_views(cell_index, settled)
+
+
+## 该格当日的展板数据是否已经在缓存里。命中时调用方可以直接出表，不必再等停留门槛：
+## 缓存键就是 `cell:day`，命中的仍是被发布的那一天，不存在把旧值当当日。
+func cached(cell_index: int) -> bool:
+	if cell_index < 0:
+		return false
+	return _cache.has(_cache_key(cell_index, _day()))
+
+
+func _cache_key(cell_index: int, day: int) -> String:
+	return "%d:%d" % [cell_index, day]
+
+
+## build() 与 prefetch() 共用的订阅集合：已定居格才值得开市场与组织度两张表。
+func _subscribe_settled_views(cell_index: int, settled: bool) -> void:
+	if not settled or _economy == null:
+		return
+	_economy.market_cell_snapshot(cell_index)
+	if _economy.has_method("cell_mobilization_snapshot"):
+		_economy.cell_mobilization_snapshot(cell_index)
+
+
+## 展板口径的人口总数：原生摘要给了总数就用它，否则累加逐阶层人口。
+func _population_total(snapshot: Dictionary) -> int:
+	var total := int(snapshot.get("population", 0))
+	if total > 0:
+		return total
+	for raw in snapshot.get("populations", PackedInt64Array()):
+		total += maxi(int(raw), 0)
+	return total
 
 
 func _snapshot_pending(snapshot: Dictionary) -> bool:

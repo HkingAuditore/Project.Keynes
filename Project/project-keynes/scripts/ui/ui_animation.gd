@@ -82,13 +82,16 @@ static func reveal_vertical(wrapper: Control, content: Control, expanded: bool,
 		wrapper.remove_meta("_ui_active_tween"))
 
 
-static func fade_slide_in(control: Control, offset: Vector2 = Vector2(28.0, 0.0), duration: float = UITokens.ANIM_MED) -> void:
+## from_alpha 是入场起始透明度：默认 0（整块从无到有）。要「已经在那儿、只是落定」
+## 的观感时传一个接近 1 的值，控件第一帧就可读，只留位移与轻微提亮在动。
+static func fade_slide_in(control: Control, offset: Vector2 = Vector2(28.0, 0.0),
+		duration: float = UITokens.ANIM_MED, from_alpha: float = 0.0) -> void:
 	if control == null:
 		return
 	_kill_active(control)
 	var rest := _rest_position(control)
 	control.visible = true
-	control.modulate.a = 0.0
+	control.modulate.a = clampf(from_alpha, 0.0, 1.0)
 	control.position = rest + offset
 	var tween := control.create_tween()
 	control.set_meta("_ui_active_tween", tween)

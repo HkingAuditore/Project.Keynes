@@ -662,8 +662,12 @@ func _process(delta: float) -> void:
 		return
 	var fps := float(_sentinel_frames) * 1000.0 / maxf(float(elapsed), 1.0)
 	var eco := _economy_probe()
-	print("[heartbeat] day=%s speed=%.2f fps=%.1f stalls=%d scale=%.3f eco_day=%s graph=%s window=%dx%d" % [
-		str(_current_day()), _current_speed(), fps, _sentinel_stall_count,
+	var clock_paused := _world_clock.paused if _world_clock != null else true
+	var confirm_reason := ""
+	if _runtime_host != null and _runtime_host.has_method("player_confirmation_view"):
+		confirm_reason = String(_runtime_host.player_confirmation_view().get("reason", ""))
+	print("[heartbeat] day=%s speed=%.2f paused=%s confirm=%s fps=%.1f stalls=%d scale=%.3f eco_day=%s graph=%s window=%dx%d" % [
+		str(_current_day()), _current_speed(), str(clock_paused), confirm_reason, fps, _sentinel_stall_count,
 		_ui_scale(), str(eco["eco_day"]), str(eco["graph"]),
 		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
 	# 主线程在跑、日期在涨、经济日结却停住 → 这是"经济不动"的唯一可判定信号。

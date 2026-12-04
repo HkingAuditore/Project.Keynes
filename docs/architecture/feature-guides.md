@@ -1198,13 +1198,21 @@ Country `preserve_effective_days` 表示逐条保留提供的日期，并不让�
   的悬停格广播源。它已经处理了指针静止、速度抑制、指针是否落在 UI 上、相机平移/缩放、
   暂停、触摸、安全区与迷雾可见性。新增消费者只许订阅这条信号，不许自己再读
   `get_mouse_position()` 或复判这六件事——两套判定一定会互相打脸（卡片退场、纸签还在）。
-- **停稳门槛分两级**：地名纸签跟着卡片走（130ms 静止）；左侧展板自己再加 300ms 停留，
-  因为展板要开两个原生 per-cell 快照。`CellHoverCard.SETTLE_MSEC` 与
-  `CellBoard.DWELL_MSEC` 的差值就是这两级。
+- **停稳门槛分两级，第二级只负责压住一次往返**：地名纸签跟着卡片走（130ms 静止）；
+  左侧展板在收到同一条悬停信号时就用 `CellBoardViewModel.prefetch()` 预约三份原生
+  per-cell 快照（人口 / 市场 / 组织度），再等 `CellBoard.DWELL_SEC`（30ms）让这趟往返落地——
+  不是等门槛到点才发第一次查询，那会把一次往返整段叠在延迟上。展板缓存键是 `cell:day`，
+  命中时（同一格回访、刚看过的邻居格）直接出表，不再等 dwell。改这两个数之前先跑
+  `tests/probes/hover_board_latency_probe.gd` 量一遍，并同步 `tests/ui/cell_board_test.gd`
+  的「停稳即预约」「回访命中缓存」两条用例。
 - **原生 read-view 是有限资源**：每个 `(query, cell)` 订阅占一条，上限 128 条、TTL 5s。
   逐格 hover 都去查会把它打满，进而拖慢经济线程。所以：只对已定居格查、按 `cell:day`
-  缓存、未就绪时按 `pending` 重试而不是拿旧值冒充当日、展板只在停稳后查一次。
+  缓存、未就绪时按 `pending` 重试而不是拿旧值冒充当日，订阅只发生在悬停卡停稳之后
+  （`prefetch` 与 `build` 用的是同一组 key），扫图不会开表。
   新增 per-cell 读数接入展板前先确认它在 read-view 里、并且能容忍 `ok=false / busy=true`。
+- **入场第一帧就要可读**：`UIAnimation.fade_slide_in()` 的 `from_alpha` 让纸面从
+  `CellBoard.SLIDE_IN_ALPHA`(0.6) 落定到 1，两张表不再逐张淡入；从 0 淡入的那一段会被
+  读成「展板还没出来」，即使渲染管线本身没慢。
 - **地名 LOD 的口径**：繁荣等级就是人口档（2 乡村 / 3 小镇 / 4 县城 / 5 城市 / 6 都市），
   所以「远看只显示少数几个」与「远看只显示大城」是同一件事。缩放阈值四档被
   `tests/country/settlement_label_layer_test.gd` 锁住；要改档位就同时改测试与本节。

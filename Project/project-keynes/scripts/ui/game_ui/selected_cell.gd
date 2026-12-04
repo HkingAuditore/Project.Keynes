@@ -38,7 +38,7 @@ func show_cell_panel(host, cell: HexCell) -> void:
 		return
 	# 只有当前可见的格子才值得开经济追踪：未探索与已探索但看不见的格子都拿不到
 	# 经济页签，追踪它只会让 recorder 白算一份。
-	_waiting_for_drawn_cell = not VisionSolver.displayed_fields_current(host._map)
+	_waiting_for_drawn_cell = not VisionSolver.displayed_fields_available(host._map)
 	if _waiting_for_drawn_cell:
 		host._set_inspector_trace_cell(-1)
 		host._right_panel.set_model_for_selection(host._inspector_view_model.drawn_cell_summary(cell))
@@ -89,7 +89,9 @@ func hide_cell_panel(host) -> void:
 
 
 func refresh_selected_daily_lines(host, force: bool = false, day_idx: int = -1) -> Dictionary:
-	if not VisionSolver.displayed_fields_current(host._map):
+	# 高倍速下已绘制贴图被节流，不能要求它与最新提交同日才刷新；只要有一张
+	# 已发布的绘制帧（或 headless 下没有帧），就按既有 750ms 合并窗口继续读。
+	if not VisionSolver.displayed_fields_available(host._map):
 		return {}
 	if _waiting_for_drawn_cell and host._selected_cell != null:
 		_install_panel(host, host._selected_cell)

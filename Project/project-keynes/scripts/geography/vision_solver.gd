@@ -329,6 +329,19 @@ static func displayed_fields_current(map: MapData) -> bool:
 	return frame == null or frame.fields_current(map.vision_revision)
 
 
+## There is a published drawn frame (or none yet, e.g. headless / pre-bind) whose
+## fog arrays the inspector may read.  Unlike displayed_fields_current() this
+## does NOT require the drawn texture to be at the newest commit: at >=4x the
+## worker map texture is throttled to ~5 publications per second while commits
+## arrive every frame, so the drawn day / vision_revision intentionally lags.
+## Reads of committed simulation state and player requests must not be blocked
+## by that rendering lag; only rendering-adjacent overlays that must match the
+## drawn pixels keep using displayed_fields_current().
+static func displayed_fields_available(map: MapData) -> bool:
+	var frame := MapDrawnFrame.for_map(map)
+	return frame == null or frame.valid
+
+
 ## Hover and economy boards require a positive visibility sample even before a world has solved fog.
 static func displayed_cell_visible(map: MapData, cell: int) -> bool:
 	if map == null or cell < 0:

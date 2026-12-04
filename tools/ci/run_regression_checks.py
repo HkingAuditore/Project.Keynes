@@ -27,6 +27,7 @@ TESTS = (
     "tests/game/player_controller_contract_test.gd",
     "tests/game/player_command_authority_test.gd",
     "tests/ui/inspector_live_patch_test.gd",
+    "tests/ui/inspector_high_speed_detail_test.gd",
     "tests/building/building_visual_catalog_test.gd",
     "tests/world/vegetation_family_layer_test.gd",
     "tests/rendering/veg_variant_parity_probe.gd",

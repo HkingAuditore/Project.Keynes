@@ -412,7 +412,7 @@ func refresh_selected_daily_lines(force: bool = false, day_idx: int = -1) -> Dic
 
 
 func refresh_selected_panel() -> void:
-	if VisionSolver.displayed_fields_current(_map):
+	if VisionSolver.displayed_fields_available(_map):
 		_country_component.refresh_selected_panel(self)
 
 
@@ -581,9 +581,11 @@ func consume_country_ui_perf_summary() -> Dictionary:
 
 
 func _on_inspector_tab_data_requested(tab_id: String) -> void:
-	if not VisionSolver.displayed_fields_current(_map):
+	if not VisionSolver.displayed_fields_available(_map):
 		_pending_inspector_tab = tab_id
 		_pending_object_request.clear()
+		# 没有可发布的绘制帧时也要排 150ms 重试，否则页签会永远停在等待态。
+		_schedule_inspector_retry()
 		return
 	_country_component._on_inspector_tab_data_requested(self, tab_id)
 
@@ -601,8 +603,14 @@ func _schedule_inspector_retry() -> void:
 
 
 func _retry_inspector_reads(generation: int) -> void:
-	if generation == _inspector_retry_generation and not VisionSolver.displayed_fields_current(_map):
+	if generation != _inspector_retry_generation:
+		return
+	# 旧逻辑在「已绘制帧没追上最新提交」时直接丢弃重试；>=4x 的贴图节流让这个
+	# 条件长期成立，待答的页签 / 对象详情请求会被饿死。只要有一张已发布的绘制帧
+	# 就继续重试；快照是否就绪由下游 data_pending 决定。
+	if not VisionSolver.displayed_fields_available(_map):
 		_inspector_retry_queued = false
+		_schedule_inspector_retry()
 		return
 	_country_component._retry_inspector_reads(self, generation)
 
@@ -719,8 +727,15 @@ func _invalidate_live_revision() -> void:
 
 
 func _on_object_details_requested(request: Dictionary) -> void:
-	if not VisionSolver.displayed_fields_current(_map):
+	# 玩家点选是一次离散请求，必须用「已发布的提交状态」立刻应答。
+	# >=4x 时 worker 贴图按 200ms 节流（world_runtime_adapters.gd），已绘制帧的
+	# day / vision_revision 长期落后于 received_day / map.vision_revision，
+	# displayed_fields_current() 会长时间为假。旧逻辑只把点击存进
+	# _pending_object_request 又不排重试，于是高倍速下建筑 / 人口等详情打不开。
+	# 真正的数据未就绪由 build_object_detail 的 data_pending 走 150ms 重试。
+	if not VisionSolver.displayed_fields_available(_map):
 		_pending_object_request = request.duplicate(true)
+		_schedule_inspector_retry()
 		return
 	_country_component._on_object_details_requested(self, request)
 
@@ -730,5 +745,5 @@ func _close_object_detail_dialog() -> void:
 
 
 func _refresh_object_detail(force: bool = false) -> void:
-	if VisionSolver.displayed_fields_current(_map):
+	if VisionSolver.displayed_fields_available(_map):
 		_country_component._refresh_object_detail(self, force)

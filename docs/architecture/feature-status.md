@@ -4703,3 +4703,97 @@ STORM/MONSOON 补过 `meaningful_precip`、补 `wx->temp_anomaly` 与独立的 `
 验证：`tests/ui/mobile_touch_targets_qa.gd` 新增滚动内容事件过滤检查；已完成源码审查和
 `git diff --check`。当前环境没有可用的 Godot 可执行文件，未运行窗口级触摸回归和手机真机
 验证。
+
+## 高倍速地块详情点击（2026-12-04）
+
+根因：真实窗口下 `PlayerMapViewport.bind_map()` 会挂上 `MapDrawnFrame`，
+`VisionSolver.displayed_fields_current()` 要求已绘制帧的 `day` / `vision_revision`
+与最新提交完全相等。但 `>=4x` 时 worker 贴图按 200ms 节流
+（`world_runtime_adapters.gd`），提交每帧都可能到达，已绘制帧长期落后，
+门控长时间为假。`GameUIManager._on_object_details_requested()` 在这种状态下只把
+点击存进 `_pending_object_request` 又没排 150ms 重试，另外两个重试入口也被同一个
+门控挡住，于是高倍速下点建筑、人口等行打不开详情。headless 的 `bind_map()` 不挂
+`MapDrawnFrame`，所以既有 50× 点击回归看不到这个门控。
+
+修复：新增 `VisionSolver.displayed_fields_available()`（只要有一张已发布的绘制帧，
+或 headless 下没有帧，即可读），用于地块检查器的点击、页签请求、重试与刷新路径；
+延后分支补上 `_schedule_inspector_retry()`，重试不再因绘制帧落后而饿死。需要逐像素
+贴合已绘制地图的悬停卡、地块看板、军事图层和 situation layer 仍用严格门控。
+`refresh_selected_daily_lines()` 也改走新门控，高倍速下按既有 750ms 合并窗口刷新，
+不再整体停住。
+
+验证证据：新增 `tests/ui/inspector_high_speed_detail_test.gd`，手动挂一张
+`day=12 / received_day=24 / vision_revision=6` 的落后帧复现真实窗口状态。改回旧门控时
+测试对 cohort 与 building 两类点击共报 6 条 FAIL（请求被延后、详情没打开、刷新停滞）；
+修复后 PASS，并已注册进 `tools/ci/run_regression_checks.py`。Windows Godot 4.6.2 无头下
+`inspector_high_speed_detail_test.gd`、`inspector_refresh_lifecycle_test.gd`、
+`inspector_live_patch_test.gd`、`vision_solver_test.gd` 全部通过；
+`check_script_native_access.py` 为 0 违规。真实窗口的高倍速点击仍需真机复核：本机
+`inspector_fast_forward_runtime_test.gd` 与 `player_country_ui_smoke_test.gd` 的既有
+无头收尾崩溃（`Lambda capture at index 0 was freed`，退出码 -1073741819）和后者
+`economy dossier KPI strip` 的 1 条既有失败，均在与修复前相同的 HEAD 上复现，与本次
+改动无关。
+
+## 开拓面板的偏好榜与家风说明（2026-12-04）
+
+根因：门风偏好可以用通配 `"*"` 授权（`i025_pioneer` 拓荒者、`i027_tax` 听床师 都这样写），
+编目时按设计展开成建筑目录的每一条；开拓面板把展开后的每一条都做成纸签，既不过滤未解锁
+目标，也不截断、不去重，于是整本建筑目录铺满右栏，家族效果被挤到视野之外。同时特性和效果
+只有 17px 的量表与批注、没有说明正文，段落标题之下几乎只剩标题。
+
+修复：新增 `ColonizationDetailRows`（标题 + 读数 + 强度条 + 自动换行说明）替换原量表与批注。
+行为偏好只显示「已解锁且偏离中性权重最大」的前 5 项，按 axis/stable_id 去重，标题下注明折叠
+数量；特性逐条显示强度、核心／附加标记与完整说明；效果逐条显示名称与当前档位说明，没有效果
+时写明「暂无独特效果」而不是留空标题。段落标题 19→24px，身份卡快读 15→18px。
+
+验证：`colonization_workbench_ui_test.gd` 改为断言未解锁偏好被隐藏、按偏离排序取前 5、
+解锁后新偏好进入榜首、特性与效果带说明，0 failures；`colonization_planner_context_test.gd`、
+`colonization_multi_dispatch_ui_test.gd`、`player_controller_contract_test.gd` 均通过。
+新增 `tests/qa/colonization_panel_screenshot_qa.gd`：用 450 条通配偏好复现玩家截图，在面板
+自身排版出的 720 / 576 两档宽度下断言榜上只剩 5 项且三段都有正文（PASS，产物
+`res://tmp/colonization_panel_qa_{1600,1280}.png`）。
+`check_script_native_access.py`、`check_module_map.py`、`check_module_api.py`、
+`check_committed_views.py`、`check_save_contracts.py`、`check_cross_domain_inventory.py`
+均 0 违规；`check_size_ratchet.py` 的 8 条超限都是本次未触碰的既有文件。
+
+## 开拓面板列出未生效的家族效果（2026-12-04）
+
+根因：家族效果按威望档位缩放。威望为 0 时 `FamilyBuffCopy.statement_for_prestige` 只回
+「当前未达威望Ⅰ。」，分支效果快照的 `effect_current_descriptions` 就是这句占位；只绑在
+家族其他城市分支上的效果又不在当地快照里。于是「当前家族效果」要么剩一句没有信息量的
+占位，要么完全看不到家族已经拥有的效果。
+
+修复：`get_family_traits` 增加家族级 `owned_effect_keys`、`owned_effect_display_names` 与
+`owned_effect_prestige_descriptions`（门风授予的效果程序加上家族所有分支的绑定，只读展示，
+不进存档或哈希）。开拓面板按「家族拥有」的名单逐条列出：已生效的标「已生效」并显示当前
+档位说明，未到档位的标「未达威望Ⅰ」并显示即将生效的Ⅰ档说明，只绑在其他分支的标
+「当地未生效」。段落标题改为「家族效果」。
+
+验证：`colonization_workbench_ui_test.gd` 覆盖未生效效果仍列出、已生效效果读当前档位、
+未达档位标出所需档位且档位说明去掉「威望Ⅹ：…」前缀，0 failures；
+`colonization_planner_context_test.gd`、`player_controller_contract_test.gd`、
+`family_workspace_ui_test.gd` 通过。截图夹具在 720 / 576 两档增加一条只由门风授予、
+尚未绑定当地的效果，PASS。
+
+## 悬停展板响应提速（2026-12-04）
+
+根因：展板的感知延迟是四段相加，而不是某一次查询慢。①悬停卡停稳 130ms；②展板自己再等
+`DWELL_SEC` 100ms；③门槛到期才发出第一次原生 read-view 查询，`RETRY_SEC` 50ms 一轮把它等到；
+④入场用 `fade_slide_in` 从 alpha 0 淡入 110ms，两张表还各错开 30ms。`cell:day` 命中缓存的
+回访也照走②③④。逐段量出来的 UI 侧延迟（`tests/probes/hover_board_latency_probe.gd`，
+从悬停信号到达起算）：冷启且原生首帧就绪 104ms 可见 / 207ms 完全不透明；原生晚一拍
+207ms / 317ms；同格回访 103ms / 214ms——回访明明一次原生查询都没发。
+
+修复：悬停信号一到就 `CellBoardViewModel.prefetch()` 预约与 `build()` 同一组三份视图
+（人口；已定居再加市场与组织度），把一次往返藏进 `DWELL_SEC` 30ms 里；`RETRY_SEC` 降到
+20ms，未就绪仍按 pending 重试、不拿旧值冒充当日。`cell:day` 命中缓存时直接出表，不再等门槛。
+入场改为 `fade_slide_in(..., from_alpha = CellBoard.SLIDE_IN_ALPHA 0.6)` 且取消两张表的错峰淡入，
+纸面第一帧就可读。模拟、存档、read-view 契约均未改动，只动显示层的时间安排。
+
+验证证据：同一探针在 Windows Godot 4.6.2 无头环境下复测，冷启就绪 41ms / 131ms，
+原生晚一拍 48ms / 138ms，同格回访 7ms / 97ms（新增原生调用 0 次）。`cell_board_test.gd` 新增「停稳即预约三份视图」
+「冷格仍走停留门槛」「门槛到期后出表」「入场第一帧就可读」「回访命中缓存立即出表且不发查询」
+五条断言，PASS；`cell_board_toolbar_transition_test.gd`、`cell_hover_card_test.gd` PASS；
+`check_script_native_access.py`、`check_module_map.py`、`check_committed_views.py` 0 违规；
+`check_size_ratchet.py` 的 8 条超限都是本次未触碰的既有文件。真实窗口下的手感仍需人工复核，
+无头环境只能证明排程与可见时刻。
