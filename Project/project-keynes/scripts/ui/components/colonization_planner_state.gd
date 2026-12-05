@@ -46,6 +46,26 @@ var effects_head: Control
 var effects_box: VBoxContainer
 var effect_rows: ColonizationDetailRows
 var max_population_button: Button
+var min_population_button: Button
+var half_population_button: Button
+var resource_lens_button: Button
+var view_expeditions_button: Button
+var family_detail_toggle: Button
+var family_details_expanded := true
+var prospect_card: Control
+var prospect_icon: IconBadge
+var prospect_title: Label
+var prospect_subtitle: Label
+var prospect_locate_button: Button
+var prospect_facts: InspectorFactGrid
+var prospect_resource_kicker: Label
+var prospect_resource_badges: BadgeRow
+var prospect_resource_note: Label
+var prospect_species_kicker: Label
+var prospect_species_badges: BadgeRow
+var prospect_map: MapData
+var prospect_inspector: CellInspectorViewModel
+var source_travel_days: Dictionary = {}
 var preview_hovering := false
 var preview_retry_scheduled := false
 var identity_pulse_tween: Tween

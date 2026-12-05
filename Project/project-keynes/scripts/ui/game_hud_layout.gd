@@ -62,6 +62,8 @@ func map_safe_area() -> Rect2:
 		safe.size.x -= peace_inset
 	if _colonization_panel != null and _colonization_panel.visible:
 		var edge := _colonization_panel.get_global_rect().end.x + UITokens.SPACE_MD
+		if _map_overlay_toolbar != null and _map_overlay_toolbar.visible:
+			edge += _map_overlay_toolbar.primary_safe_width()
 		var inset := clampf(edge - safe.position.x, 0.0, maxf(safe.size.x - 1.0, 0.0))
 		safe.position.x += inset
 		safe.size.x -= inset
@@ -248,8 +250,14 @@ func _layout_map_overlay_toolbar() -> void:
 	var top_bar_height := PlayerTopBar.BAR_HEIGHT
 	if _top_bar != null and _top_bar.size.y > 0.0:
 		top_bar_height = maxf(_top_bar.size.y, PlayerTopBar.BAR_HEIGHT)
+	var left_edge := UITokens.ARCHIVE_EDGE_INSET
+	# 派遣面板停靠在左侧时，把地图图层工具条顺移到派遣面板右侧，避免遮挡也无需隐藏。
+	if _colonization_panel != null and _colonization_panel.visible:
+		var panel_rect := _colonization_panel.get_global_rect()
+		if panel_rect.size.x > 0.0:
+			left_edge = panel_rect.end.x + UITokens.SPACE_SM
 	_map_overlay_toolbar.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_map_overlay_toolbar.offset_left = UITokens.ARCHIVE_EDGE_INSET
+	_map_overlay_toolbar.offset_left = left_edge
 	_map_overlay_toolbar.offset_top = top_bar_height + OVERLAY_TOOLBAR_TOP_GAP
 	_map_overlay_toolbar.offset_right = -UITokens.ARCHIVE_EDGE_INSET
 	_map_overlay_toolbar.offset_bottom = -UITokens.ARCHIVE_EDGE_INSET

@@ -52,7 +52,10 @@ static func _open_colonization_target(host, target_cell: int, family_handle: int
 		return
 	host._close_object_detail_dialog()
 	host._suppress_ui_for_dispatch()
+	if host._colonization_panel.has_method("set_prospect_context"):
+		host._colonization_panel.set_prospect_context(host._map, host._inspector_view_model)
 	host._colonization_panel.open_target(target_cell, family_handle, source_cell)
+	_sync_dispatch_overlay_layout(host)
 	if host._player_controller != null and host._player_controller.has_method("ensure_selected_visible"):
 		host._player_controller.ensure_selected_visible()
 
@@ -67,7 +70,10 @@ static func _open_dispatch_progress(host) -> void:
 		return
 	host._close_object_detail_dialog()
 	host._suppress_ui_for_dispatch()
+	if host._colonization_panel.has_method("set_prospect_context"):
+		host._colonization_panel.set_prospect_context(host._map, host._inspector_view_model)
 	host._colonization_panel.open_expeditions()
+	_sync_dispatch_overlay_layout(host)
 	host._refresh_dispatch_status()
 
 
@@ -139,7 +145,10 @@ static func _on_family_colonization_requested(host, family_handle: int,
 		return
 	host._close_object_detail_dialog()
 	host._suppress_ui_for_dispatch()
+	if host._colonization_panel.has_method("set_prospect_context"):
+		host._colonization_panel.set_prospect_context(host._map, host._inspector_view_model)
 	host._colonization_panel.open_source(source_cell, family_handle)
+	_sync_dispatch_overlay_layout(host)
 	if host._player_controller != null and host._player_controller.has_method("ensure_selected_visible"):
 		host._player_controller.ensure_selected_visible()
 
@@ -153,20 +162,41 @@ static func _suppress_ui_for_dispatch(host) -> void:
 	host._dispatch_previous_toolbar_visible = host._map_overlay_toolbar != null and host._map_overlay_toolbar.visible
 	if host._right_panel != null:
 		host._right_panel.hide()
-	if host._map_overlay_toolbar != null:
-		host._map_overlay_toolbar.hide()
+	# 保留左侧地图图层工具栏（资源/生物/地理热力图）供玩家选点勘察；
+	# 由 _sync_dispatch_overlay_layout 将它排在派遣面板右缘。
+	if host._hud_layout_component != null and host._hud_layout_component._cell_board != null:
+		host._hud_layout_component._cell_board.on_hover_cell_changed(-1)
+	if host._cell_hover_card != null:
+		host._cell_hover_card.set_dispatch_mode(true)
+
+
+static func _sync_dispatch_overlay_layout(host) -> void:
+	if host.has_method("_layout_map_overlay_toolbar"):
+		host._layout_map_overlay_toolbar()
+		host.call_deferred("_layout_map_overlay_toolbar")
+	if host._colonization_panel != null and host._colonization_panel.has_method("sync_resource_lens_state"):
+		var renderer = host._diagnostics_source.get_renderer() \
+			if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
+		if renderer != null and renderer.has_method("resource_visual_lens_enabled"):
+			host._colonization_panel.sync_resource_lens_state(bool(renderer.resource_visual_lens_enabled()))
 
 
 
 static func _on_dispatch_closed(host) -> void:
 	host._colonization_targeting.clear()
+	if host._cell_hover_card != null:
+		host._cell_hover_card.set_dispatch_mode(false)
 	if not host._dispatch_ui_suppressed:
+		if host.has_method("_layout_map_overlay_toolbar"):
+			host._layout_map_overlay_toolbar()
 		return
 	host._dispatch_ui_suppressed = false
 	if host._right_panel != null:
 		host._right_panel.visible = host._dispatch_previous_inspector_visible
 	if host._map_overlay_toolbar != null:
 		host._map_overlay_toolbar.visible = host._dispatch_previous_toolbar_visible
+	if host.has_method("_layout_map_overlay_toolbar"):
+		host._layout_map_overlay_toolbar()
 	if host._dispatch_previous_inspector_visible and host._player_controller != null \
 			and host._player_controller.has_method("selected_cell"):
 		var cell = host._player_controller.selected_cell()
@@ -198,6 +228,24 @@ static func _on_colonization_cancel_requested(host, expedition_handle: int) -> v
 	if bool(result.get("ok", false)):
 		host._on_expedition_selected(expedition_handle)
 
+
+
+static func _on_resource_lens_toggled(host, enabled: bool) -> void:
+	var renderer = host._diagnostics_source.get_renderer() \
+		if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
+	if renderer != null and renderer.has_method("set_resource_visual_lens"):
+		renderer.set_resource_visual_lens(enabled)
+		if host._colonization_panel != null and host._colonization_panel.has_method("sync_resource_lens_state"):
+			host._colonization_panel.sync_resource_lens_state(bool(renderer.resource_visual_lens_enabled()))
+
+
+static func _on_locate_cell_requested(host, cell: int) -> void:
+	if cell < 0 or host._player_controller == null:
+		return
+	if host._player_controller.has_method("focus_map_cell"):
+		host._player_controller.focus_map_cell(cell)
+	elif host._player_controller.has_method("focus_cell"):
+		host._player_controller.focus_cell(cell)
 
 
 static func _on_expedition_selected(host, expedition_handle: int) -> void:

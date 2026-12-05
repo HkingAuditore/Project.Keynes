@@ -58,11 +58,18 @@ static func _on_source_city_selected(owner: ColonizationPlannerPanel, index: int
 	owner._pending_quote_reads.erase(&"target")
 	owner._source_filter = source
 	if owner._directory_mode:
+		owner._source_city.select(index)
+		for child in owner._list.get_children():
+			if child is Button and not (child as Button).disabled:
+				var q: Dictionary = (child as Button).get_meta("quote", {})
+				if int(q.get("source_cell", -1)) == source:
+					owner._on_quote_row_pressed(q, child as Button)
+					owner._update_start_enabled()
+					return
 		owner._selected_quote.clear()
 		owner._detail_valid = false
 		for row in owner._quote_row_refs.values():
 			row.set_pressed_no_signal(false)
-		owner._source_city.select(index)
 		owner._show_family_preview({})
 		owner._update_start_enabled()
 		return
@@ -157,7 +164,8 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 	owner._apply_kind(String(page.get("kind", "colonize")))
 	owner._set_busy_status(owner._economy_busy)
 	var quotes := owner._quotes_for_source(page)
-	var keep_population := int(owner._population.value) if not owner._selected_quote.is_empty() else 0
+	var had_selection := not owner._selected_quote.is_empty()
+	var keep_population := int(owner._population.value) if had_selection else 0
 	var restored := owner._sync_quote_rows(quotes, keep_population)
 	if not restored:
 		owner._selected_quote.clear()
@@ -174,10 +182,26 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 			owner._add_note(ColonizationPlannerPanel.ROUTE_UNREACHABLE_NOTE, UITokens.WARN)
 		else:
 			owner._add_note("可派遣家族：无", UITokens.WARN)
+	elif not restored and not had_selection:
+		# 首次打开或切到新目的地时，自动预选第一条可达推荐项（已按行程最短/可派人数排好），
+		# 立刻展示地图路线与开工包，让玩家 1~2 步即可确认派遣。
+		var recommended := _first_selectable_quote_row(owner)
+		if recommended != null:
+			owner._on_reusable_quote_pressed(recommended)
+			restored = true
 	if restored:
 		owner._refresh_selected_kit()
 	else:
 		owner._update_start_enabled()
+
+
+static func _first_selectable_quote_row(owner: ColonizationPlannerPanel) -> Button:
+	for child in owner._list.get_children():
+		if child is Button and child.visible and not (child as Button).disabled:
+			var q: Dictionary = (child as Button).get_meta("quote", {})
+			if not q.is_empty() and int(q.get("quote_token", 0)) > 0:
+				return child as Button
+	return null
 
 
 
@@ -290,7 +314,13 @@ static func _on_reusable_expedition_pressed(owner: ColonizationPlannerPanel, row
 
 static func open_expeditions(owner: ColonizationPlannerPanel) -> void:
 	owner.open_target(-1)
-	owner._show_expeditions()
+	if owner._controller != null:
+		var page := owner._expedition_page()
+		if bool(page.get("ok", false)) and int(page.get("total", 0)) > 0:
+			owner._show_expeditions()
+			return
+	# 全国没有活动开拓队时，不要把玩家困在空列表里，直接落在可派遣引导页，点地图即可开拓。
+	owner._show_quotes()
 
 
 

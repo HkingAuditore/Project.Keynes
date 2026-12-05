@@ -233,6 +233,7 @@ var _next_research_toast_poll_ms := 0
 var _next_tech_panel_progress_ms := 0
 var _last_discovery_tech_ids := PackedStringArray()
 var _discovery_tech_ids_ready := false
+var _family_prestige_levels: Dictionary = {}
 
 
 func set_world_context(

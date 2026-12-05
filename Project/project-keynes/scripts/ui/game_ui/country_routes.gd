@@ -719,10 +719,6 @@ func _hover_blocked(host) -> bool:
 		return true
 	if host.is_era_panel_open() or host.is_era_ceremony_playing():
 		return true
-	if host._colonization_panel != null and host._colonization_panel.visible:
-		return true
-	if bool(host._colonization_targeting.get("active", false)):
-		return true
 	if host.is_peace_window_open():
 		return true
 	if host._gm_console != null and host._gm_console.is_panel_open():

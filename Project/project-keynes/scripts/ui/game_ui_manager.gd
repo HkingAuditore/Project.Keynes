@@ -1,6 +1,8 @@
 class_name GameUIManager
 extends "res://scripts/ui/game_ui/hud_presentation.gd"
 
+const ColonizationRoutesScript = preload("res://scripts/ui/game_ui/colonization_routes.gd")
+
 ## Connects the game HUD scene and player session to the presentation routes.
 
 
@@ -214,6 +216,13 @@ func _bind_ui() -> void:
 	_colonization_panel.start_requested.connect(_on_colonization_start_requested)
 	_colonization_panel.cancel_requested.connect(_on_colonization_cancel_requested)
 	_colonization_panel.expedition_selected.connect(_on_expedition_selected)
+	if _colonization_panel.has_signal("resource_lens_toggled"):
+		_colonization_panel.resource_lens_toggled.connect(func(enabled: bool) -> void:
+			ColonizationRoutesScript._on_resource_lens_toggled(self, enabled))
+	if _colonization_panel.has_signal("locate_cell_requested"):
+		_colonization_panel.locate_cell_requested.connect(func(cell: int) -> void:
+			ColonizationRoutesScript._on_locate_cell_requested(self, cell))
+	_colonization_panel.resized.connect(_layout_map_overlay_toolbar)
 	_refresh_dispatch_status()
 	# 议和窗口：与开拓面板同一条「地图作业面」通道，但它的草案是交割地块。
 	_peace_window = get_node_or_null("UIRoot/ModalLayer/MilitaryPeaceWindow")

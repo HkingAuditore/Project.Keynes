@@ -33,11 +33,14 @@ static func _layout_left_panel(host) -> void:
 	host.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	var top_y := 8.0 if touch else (PlayerTopBar.BAR_HEIGHT + 4.0)
 	host.position = Vector2(UITokens.ARCHIVE_EDGE_INSET, top_y)
-	var ratio = 0.48 if touch else 0.45
+	var ratio = 0.48 if touch else 0.38
 	var target_w = roundf(viewport_size.x * ratio)
 	var compact_viewport = viewport_size.x < UITokens.ARCHIVE_BREAKPOINT_COMPACT
-	if compact_viewport:
-		target_w = minf(maxf(target_w, 560.0), viewport_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0)
+	if not touch:
+		if compact_viewport:
+			target_w = minf(maxf(target_w, 540.0), viewport_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0)
+		else:
+			target_w = clampf(target_w, 540.0, 680.0)
 	if touch:
 		target_w = clampf(target_w, 480.0, maxf(320.0, viewport_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0))
 	var picking_map := touch and bool(host._target_picking or host._source_picking)
@@ -51,7 +54,7 @@ static func _layout_left_panel(host) -> void:
 	var full_h := maxf(0.0, viewport_size.y - host.position.y - bottom_reserve)
 	host.size = Vector2(minf(target_w, 520.0) if picking_map else target_w,
 		118.0 if picking_map else full_h)
-	var narrow = host.size.x < 560.0
+	var narrow = host.size.x < 520.0
 	body.vertical = narrow
 	host._state.population_label.visible = false
 	host._population_row.add_theme_constant_override("separation", 4 if narrow else 6)
@@ -62,8 +65,8 @@ static func _layout_left_panel(host) -> void:
 			tools.visible = false
 	var list_pane = host.get_node("%ListPane") as Control
 	var preview_scroll = host.get_node("%PreviewScroll") as Control
-	list_pane.size_flags_stretch_ratio = 0.36 if narrow else 0.44
-	preview_scroll.size_flags_stretch_ratio = 0.64 if narrow else 0.56
+	list_pane.size_flags_stretch_ratio = 0.36 if narrow else 0.41
+	preview_scroll.size_flags_stretch_ratio = 0.64 if narrow else 0.59
 
 
 static func _apply_narrow_density(host, narrow: bool) -> void:
@@ -122,15 +125,17 @@ static func _sync_quote_rows(host, quotes: Array, keep_population: int) -> bool:
 		var local_people = int(quote.get("population", maximum + 1))
 		var prestige_level = int(quote.get("prestige_level", 0))
 		var caravan := int(quote.get("family_handle", 0)) == 0
-		var dispatch_text := ("可移 %s 人" if caravan else "可派 %s 人") % \
+		var dispatch_text := ("平民移民 · 可移 %s 人" if caravan else "可派 %s 人") % \
 			UITokens.format_compact_number_cn(float(maximum), 0)
+		if bool(quote.get("has_travel_days", false)) and int(quote.get("travel_days", 0)) > 0:
+			dispatch_text += " · %d 日" % int(quote.get("travel_days", 0))
 		row.set_compact_summary({
 			"name": String(quote.get("display_name", "家族")),
 			"population": local_people,
 			"population_tooltip": "",
 			"prestige_level": prestige_level,
-			"icon": "family.workspace.crest" if prestige_level >= 1 else "family.house",
-			"accent": UITokens.DOSSIER_OXBLOOD if prestige_level >= 3 else UITokens.DOSSIER_BRASS,
+			"icon": "population.crowd" if caravan else ("family.workspace.crest" if prestige_level >= 1 else "family.house"),
+			"accent": UITokens.DOSSIER_VERDIGRIS if caravan else (UITokens.DOSSIER_OXBLOOD if prestige_level >= 3 else UITokens.DOSSIER_BRASS),
 			"bar_ratio": clampf(float(maximum) / float(maxi(local_people, 1)), 0.0, 1.0),
 			"bar_color": UITokens.DOSSIER_VERDIGRIS if maximum > 0 else UITokens.DOSSIER_OXBLOOD,
 			"effect": dispatch_text,
@@ -163,6 +168,7 @@ static func _show_expeditions(host) -> void:
 	host._title.text = "派遣进展"
 	if host._tabs != null:
 		host._tabs.select_tab("expeditions")
+	host.TargetProspect.paint(host)
 	host._hover_timer.stop()
 	host._hover_family = ""
 	host._discard_quote_rows()
@@ -364,7 +370,7 @@ static func _refresh_expedition_detail(host) -> void:
 static func _show_family_preview(host, quote: Dictionary, hovering: bool = false) -> void:
 	if host._preview_title == null:
 		return
-	(host.get_node("%RouteCardTitle") as Label).text = "路线与家风"
+	(host.get_node("%RouteCardTitle") as Label).text = "路线与开工包"
 	(host.get_node("%PreviewQuickRead") as Control).visible = true
 	host._state.route_facts.visible = true
 	host._state.preview_facts.visible = true
@@ -607,6 +613,7 @@ static func _bind_atlas_shell(host) -> void:
 	if host._state.effects_box != null and host._state.effect_rows == null:
 		host._state.effect_rows = host.DetailRowsScript.new()
 		host._state.effects_box.add_child(host._state.effect_rows)
+	host.TargetProspect.bind_controls(host)
 	host._paint_waiting_guide()
 
 
@@ -709,6 +716,7 @@ static func _refresh_city_cards(host) -> void:
 
 static func _show_preview_cards(host, guide: bool, identity: bool, route: bool,
 		traits: bool, effects: bool) -> void:
+	host.TargetProspect.paint(host)
 	if host._state.guide_card != null:
 		host._state.guide_card.visible = guide
 	if host._state.identity_card != null:
@@ -718,14 +726,28 @@ static func _show_preview_cards(host, guide: bool, identity: bool, route: bool,
 	if host._state.route_block != null:
 		host._state.route_block.visible = route
 	if host._state.traits_block != null:
-		host._state.traits_block.visible = traits
+		host._state.traits_block.visible = traits and host._state.family_details_expanded
 	if host._state.effects_block != null:
-		host._state.effects_block.visible = effects
+		host._state.effects_block.visible = effects and host._state.family_details_expanded
 	if host._state.route_block != null:
 		var body = host._state.route_block.get_parent()
 		(body.get_node("RouteHead") as Control).visible = route
-		(body.get_node("TraitsHead") as Control).visible = traits
-		(body.get_node("EffectsHead") as Control).visible = effects
+		(body.get_node("TraitsHead") as Control).visible = traits or effects
+		(body.get_node("EffectsHead") as Control).visible = effects and host._state.family_details_expanded
+	_sync_family_detail_fold(host)
+
+
+static func _sync_family_detail_fold(host) -> void:
+	var expanded: bool = host._state.family_details_expanded
+	if host._state.family_detail_toggle != null:
+		host._state.family_detail_toggle.text = "收起详情" if expanded else "展开家风与效果"
+	if host._state.traits_block != null and host._state.traits_head != null:
+		var has_traits: bool = host._state.trait_rows != null and host._state.trait_rows.row_count() > 0
+		host._state.traits_block.visible = expanded and has_traits
+	if host._state.effects_block != null and host._state.effects_head != null:
+		var has_effects: bool = host._state.effect_rows != null and host._state.effect_rows.row_count() > 0
+		host._state.effects_head.visible = expanded and has_effects
+		host._state.effects_block.visible = expanded and has_effects
 
 
 static func _paint_waiting_guide(host) -> void:

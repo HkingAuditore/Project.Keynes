@@ -518,13 +518,17 @@ func _on_hover_cell_changed(host, cell_index: int) -> void:
 		layer.set_hover_cell(cell_index)
 	var layout = host._hud_layout_component
 	if layout != null and layout._cell_board != null:
-		layout._cell_board.on_hover_cell_changed(cell_index)
+		# 派遣面板停靠在左侧时抑制左侧悬停展板，避免两块面板重叠；悬停卡本身继续贴鼠标显示。
+		var dispatch_open: bool = host._colonization_panel != null and host._colonization_panel.visible
+		layout._cell_board.on_hover_cell_changed(-1 if dispatch_open else cell_index)
 
 
 func _on_hover_payload_applied(host, cell_index: int) -> void:
 	var layout = host._hud_layout_component
 	if layout != null and layout._cell_board != null:
-		layout._cell_board.on_hover_cell_refreshed(cell_index)
+		var dispatch_open: bool = host._colonization_panel != null and host._colonization_panel.visible
+		if not dispatch_open:
+			layout._cell_board.on_hover_cell_refreshed(cell_index)
 
 
 ## 地名层由世界运行期持有；UI 只借用它的悬停纸签入口。

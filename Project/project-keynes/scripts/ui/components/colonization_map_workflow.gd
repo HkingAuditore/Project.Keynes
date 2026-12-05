@@ -126,15 +126,33 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 		return false
 	if family > 0 and int(page.get("total", 0)) <= 0:
 		owner._update_start_enabled()
-		if not quiet:
-			# total 为 0 有两种完全不同的原因：全国无路可达（水域或不可通行
-			# 地形隔断），或这条路线不收这个家族。补一条「不限城市、不限家族」
-			# 的报价就能分开；只有失败路径才会多发这一次查询。
-			var probe: Dictionary = owner._controller.get_family_colonization_quotes(cell, 0, -1, 0, 1)
-			if owner._await_quote_read(&"target", probe, next):
+		var probe: Dictionary = owner._controller.get_family_colonization_quotes(cell, 0, -1, 0, 1)
+		if owner._await_quote_read(&"target", probe, next):
+			owner._update_start_enabled()
+			return true
+		if bool(probe.get("ok", false)) and int(probe.get("total", 0)) > 0:
+			# 非锁定单城家族模式时，如果原选家族到不了新地块，但本国有其他城市/家族可达，
+			# 自动切过去并重选推荐方案，不再把玩家卡在红字报错上。
+			if not owner._source_first:
+				owner._target_cell = cell
+				owner._target_picking = false
+				owner._source_filter = -1
+				owner._directory_mode = true
+				owner._selected_quote.clear()
+				owner._detail_valid = false
+				owner._sources_loaded = false
+				owner._quotes_identity = ""
+				owner._show_quotes()
 				owner._update_start_enabled()
+				if not quiet:
+					owner._set_feedback_line("原选家族无法到达此地，已切换至可达方案。", UITokens.ARCHIVE_INK_MUTED)
 				return true
-			if not bool(probe.get("ok", false)) or int(probe.get("total", 0)) > 0:
+			if not quiet:
+				owner._set_feedback_line("该家族当前无法从此城前往此地，请选择其他目的地。",
+					UITokens.RISK)
+			return false
+		if not quiet:
+			if not bool(probe.get("ok", false)):
 				owner._set_feedback_line("该家族当前无法从此城前往此地，请选择其他目的地。",
 					UITokens.RISK)
 			else:
@@ -143,9 +161,15 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 		return false
 	owner._target_cell = cell
 	owner._target_picking = false
+	# 从顶栏（无源城、无目标）点地图进入目的地时，切入目录模式并展示所有可达城市与家族。
+	if owner._source_first and owner._source_filter < 0:
+		owner._source_first = false
+		owner._directory_mode = true
 	owner._sources_loaded = false
 	owner._quotes_identity = ""
 	owner._feedback.text = ""
+	if owner._state.view_expeditions_button != null:
+		owner._state.view_expeditions_button.visible = false
 	owner._show_quotes()
 	owner._update_start_enabled()
 	return true
@@ -185,6 +209,7 @@ static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
 		if owner._target_picking else "点地图上的任意地块即可改目的地"
 	owner._refresh_route_stepper(source, family)
 	owner._refresh_city_cards()
+	owner.TargetProspect.paint(owner)
 	owner._publish_planning_context()
 
 
@@ -269,6 +294,15 @@ static func _get_source_quotes(owner: ColonizationPlannerPanel) -> Dictionary:
 
 static func _show_source_families(owner: ColonizationPlannerPanel) -> void:
 	owner._title.text = "家族派遣"
+	if owner._source_filter < 0:
+		# 顶栏入口在尚未选定目的地和出发城时切到「可派遣」，不伪造 -1 出发城，
+		# 直接引导玩家点地图选目的地（左键直接消费，无需再点按钮）。
+		owner._selected_quote.clear()
+		owner._clear_list()
+		owner._show_family_preview({})
+		owner._add_note("请直接在地图上点击可见或已探索的陆地作为目的地；可开启上方「资源透镜」或右侧图层查看各地资源与物种。", UITokens.ARCHIVE_INK_MUTED)
+		owner._update_start_enabled()
+		return
 	if owner._source_city.item_count == 1:
 		owner._source_city.add_item(owner._cell_name(owner._source_filter), owner._source_filter)
 		owner._source_city.select(1)
@@ -302,9 +336,18 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 	added.sort_custom(func(a, b) -> bool:
 		var left: Dictionary = owner._quote_row_refs[a].get_meta("quote", {})
 		var right: Dictionary = owner._quote_row_refs[b].get_meta("quote", {})
-		var field := "prestige_level" if owner._sort.selected == 1 else "maximum_population"
-		if owner._sort.selected < 2 and int(left.get(field, 0)) != int(right.get(field, 0)):
-			return int(left.get(field, 0)) > int(right.get(field, 0))
+		var sort_mode := owner._sort.selected
+		if sort_mode == 0:
+			var left_days := int(left.get("travel_days", 9999))
+			var right_days := int(right.get("travel_days", 9999))
+			if left_days != right_days:
+				return left_days < right_days
+			if int(left.get("maximum_population", 0)) != int(right.get("maximum_population", 0)):
+				return int(left.get("maximum_population", 0)) > int(right.get("maximum_population", 0))
+		elif sort_mode == 1 or sort_mode == 2:
+			var field := "prestige_level" if sort_mode == 2 else "maximum_population"
+			if int(left.get(field, 0)) != int(right.get(field, 0)):
+				return int(left.get(field, 0)) > int(right.get(field, 0))
 		return String(left.get("display_name", "")) < String(right.get("display_name", "")))
 	owner._display_order.append_array(added)
 	var query := owner._search.text.strip_edges().to_lower()
@@ -315,7 +358,12 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			var source := int(quote.get("source_cell", -1))
 			if not sources.has(source):
 				sources.append(source)
-	sources.sort()
+	sources.sort_custom(func(a, b) -> bool:
+		var da := int(owner._state.source_travel_days.get(int(a), 999999))
+		var db := int(owner._state.source_travel_days.get(int(b), 999999))
+		if da != db:
+			return da < db
+		return int(a) < int(b))
 	var child_index := 0
 	for header in owner._source_headers.values():
 		header.visible = false
@@ -331,7 +379,8 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			header.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			owner._list.add_child(header)
 			owner._source_headers[source] = header
-		header.text = city
+		var source_days := int(owner._state.source_travel_days.get(int(source), 0))
+		header.text = "%s · %d 日" % [city, source_days] if source_days > 0 else city
 		owner._list.move_child(header, child_index)
 		child_index += 1
 		for key in owner._display_order:

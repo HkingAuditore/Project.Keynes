@@ -58,6 +58,7 @@ var _blocked: Callable
 var _safe_area: Callable
 
 var _suppressed := false
+var _dispatch_mode := false
 var _saw_touch := false
 ## 触摸长按态。_saw_touch 只回答"刚才那次是触摸还是真鼠标"，用来压制悬停路径；
 ## 下面这组变量承担长按本身的状态机，只由真实 InputEventScreenTouch 驱动。
@@ -161,6 +162,13 @@ func set_suppressed(suppressed: bool) -> void:
 	if suppressed:
 		_abort_touch(false)
 		dismiss(true)
+
+
+func set_dispatch_mode(enabled: bool) -> void:
+	if _dispatch_mode == enabled: return
+	_dispatch_mode = enabled
+	_dirty = true
+	if visible and not _payload.is_empty(): apply_payload(_payload, false)
 
 
 ## 由左侧展板在显隐时推送：空矩形表示当前没有需要避让的浮层。
@@ -470,9 +478,9 @@ func _is_ui_hit(control: Control) -> bool:
 	return false
 
 
-## 只有当前可见的格子才配一张卡：未探索与"记得但看不见"都会泄露情报。
 func is_cell_available(idx: int) -> bool:
-	return VisionSolver.displayed_cell_visible(_map, idx)
+	return VisionSolver.displayed_cell_visible(_map, idx) \
+		or (_dispatch_mode and VisionSolver.displayed_fog_state(_map, idx) == VisionSolver.FOG_EXPLORED)
 
 
 func _safe_rect() -> Rect2:
@@ -602,20 +610,17 @@ func _apply_tags(tags: Array) -> void:
 
 
 func _apply_population(new_payload: Dictionary) -> void:
-	var settled := bool(new_payload.get("settled", false))
-	_pop_value.text = String(new_payload.get("population_text", ""))
-	# 「无人定居」这类文案用 20px 竖排数字会喧宾夺主，退到与标签同级的小字。
-	_pop_value.add_theme_font_size_override("font_size", 20 if settled else 13)
-	_pop_value.add_theme_color_override("font_color",
-		UITokens.DOSSIER_INK if settled else UITokens.DOSSIER_INK_MUTED)
-	_pop_unit.visible = settled
-	_pop_unit.text = "人" if settled else ""
-	var tier := String(new_payload.get("settlement_tier", ""))
+	var row := CellHoverViewModel.format_population_row(new_payload, _dispatch_mode)
+	_pop_label.text = String(row["label"])
+	_pop_value.text = String(row["value"])
+	_pop_value.add_theme_font_size_override("font_size", int(row["size"]))
+	_pop_value.add_theme_color_override("font_color", row["color"])
+	_pop_unit.visible = bool(row["unit_visible"])
+	_pop_unit.text = String(row["unit"])
+	var tier := String(row["tier"])
 	_tier_badge.visible = not tier.is_empty()
 	_tier_text.text = tier
-	# 原生进度未提交时拿到的是上一份好值：徽记降饱和，避免读者把它当成当日确数。
-	var muted := bool(new_payload.get("tier_pending", false))
-	_tier_text.modulate.a = 0.62 if muted else 1.0
+	_tier_text.modulate.a = float(row["tier_alpha"])
 
 
 func _apply_resources(new_payload: Dictionary) -> void:

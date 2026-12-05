@@ -167,10 +167,10 @@ func _run_city_dispatch() -> void:
 	root.add_child(panel)
 	panel.set_player_controller(stub)
 	panel.open_target(22)
-	_expect("all quote pages immediately display branches grouped by source",
+	_expect("all quote pages immediately display branches grouped by source and preselect recommended",
 		panel._source_city.item_count == 3 and panel._quote_row_refs.size() == 2
-		and panel._source_headers[3].text == "长安" and panel._source_headers[8].text == "洛阳"
-		and panel._start.disabled and stub.calls == [[-1, 0], [-1, 1]])
+		and panel._source_headers[3].text.begins_with("长安") and panel._source_headers[8].text.begins_with("洛阳")
+		and not panel._start.disabled and stub.calls == [[-1, 0], [-1, 1]])
 	_expect("migration intent and both named origins are available",
 		panel._title.text == "迁徙" and not panel._city_picker.visible)
 	if OS.get_environment("PK_COLONIZATION_UI_CAPTURE") == "1" and DisplayServer.get_name() != "headless":

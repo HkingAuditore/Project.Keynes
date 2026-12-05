@@ -103,15 +103,15 @@ func display_name() -> String:
 
 func set_compact_summary(data: Dictionary) -> void:
 	set_row(data)
-	custom_minimum_size.y = 48.0
+	custom_minimum_size.y = 42.0
 	focus_mode = Control.FOCUS_ALL
 	_icon.visible = true
-	_icon.custom_minimum_size = Vector2(24.0, 24.0)
+	_icon.custom_minimum_size = Vector2(22.0, 22.0)
 	_badges.visible = false
 	_name.add_theme_font_size_override("font_size", 14)
 	_population.add_theme_font_size_override("font_size", 14)
 	_population.add_theme_color_override("font_color", UITokens.ARCHIVE_INK)
-	_population.custom_minimum_size.x = 56.0
+	_population.custom_minimum_size.x = 36.0
 	if _population_icon != null:
 		_population_icon.custom_minimum_size = Vector2(16.0, 16.0)
 		_population_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,9 +121,9 @@ func set_compact_summary(data: Dictionary) -> void:
 	_effect.max_lines_visible = 1
 	var margin := get_node("Margin") as MarginContainer
 	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_top", 2)
 	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_bottom", 5)
+	margin.add_theme_constant_override("margin_bottom", 3)
 	# The compact directory reserves its second line for family identity, not a
 	# floating prestige chip that can collide with long names.
 	_tag_text = ""

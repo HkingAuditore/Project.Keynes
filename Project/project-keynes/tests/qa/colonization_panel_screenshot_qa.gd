@@ -77,7 +77,23 @@ class Stub extends RefCounted:
 			"kit_building_ids": PackedInt32Array([1, 2, 3]),
 			"kit_building_counts": PackedInt64Array([1, 1, 10]),
 			"kit_building_display_names": PackedStringArray(["枯枝采集营地", "早期商栈", "采集营地"]),
+			"kit_supported_population": 80, "kit_food_coverage_q16": 65536,
 			"kit_partial": false}
+	func get_colonization_target_prospect(cell_idx: int) -> Dictionary:
+		return {
+			"ok": true, "cell_index": cell_idx, "title": "冲积平原 · 温带草原",
+			"region": "区域 14, 9", "ownership": "无主之地", "owned": false,
+			"geo_summary": "平原 · 温带草原 · 临河", "climate_text": "温带 · 温和湿润",
+			"has_river": true, "habitability": 0.84, "habitability_caption": "优良",
+			"carrying_k_eff": 480, "population": 0,
+			"resources": [
+				{"id": "fertile_soil", "name": "肥沃土壤", "density_level": 5, "density_name": "丰饶", "reserve": 420000.0},
+				{"id": "timber", "name": "木材", "density_level": 4, "density_name": "富集", "reserve": 180000.0},
+				{"id": "copper_ore", "name": "铜矿", "density_level": 3, "density_name": "可采", "reserve": 65000.0},
+			],
+			"resource_gated": false,
+			"species": [{"text": "野麦"}, {"text": "鹿群"}],
+		}
 
 
 func _init() -> void:

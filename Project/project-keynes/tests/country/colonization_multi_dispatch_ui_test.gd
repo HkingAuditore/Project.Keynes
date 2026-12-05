@@ -169,8 +169,8 @@ func _inline_mode_case() -> void:
 		and panel._current_tab == "quotes")
 	var row: Button = panel._quote_row_refs.get("3:11")
 	_expect("the first family row is selectable", row != null)
-	_expect("no family is pre-selected before the player picks one",
-		panel._selected_quote.is_empty() and panel._start.disabled)
+	_expect("opening a destination auto-selects the first recommended branch",
+		not panel._selected_quote.is_empty() and not panel._start.disabled)
 	if row == null:
 		panel.queue_free()
 		return
@@ -186,8 +186,8 @@ func _inline_mode_case() -> void:
 		"expedition_handle": 900, "message": "Family expedition started"})
 	print("[multi-ui/inline] tab_after_start=", panel._current_tab,
 		" target=", panel._target_cell)
-	_expect("after a start the panel shows the running expeditions",
-		panel._current_tab == "expeditions")
+	_expect("after a start the panel stays on quotes for continuous dispatch and offers expedition shortcut",
+		panel._current_tab == "quotes" and panel._state.view_expeditions_button.visible)
 	# 玩家要点第二块空地：地图左键必须先到派发界面（game_ui_manager 的约定）。
 	var consumed: bool = panel.handle_map_cell(24)
 	print("[multi-ui/inline] map_click_24 consumed=", consumed,
@@ -243,8 +243,8 @@ func _worker_mode_case() -> void:
 		"family": 11, "population": 2, "state": 1})
 	panel.set_command_result({"ok": true, "code": "colonization_started",
 		"expedition_handle": 902, "message": "Family expedition started"})
-	_expect("the settled receipt moves the panel to the running list",
-		panel._current_tab == "expeditions")
+	_expect("the settled receipt keeps quotes open with a shortcut to running expeditions",
+		panel._current_tab == "quotes" and panel._state.view_expeditions_button.visible)
 	var consumed: bool = panel.handle_map_cell(24)
 	print("[multi-ui/worker] map_click_24 consumed=", consumed,
 		" target=", panel._target_cell, " feedback=", panel._feedback.text)
@@ -281,8 +281,8 @@ func _roster_mode_case() -> void:
 		" target=", panel._target_cell, " tab=", panel._current_tab)
 	_expect("a map click from the roster picks a destination",
 		consumed and panel._target_cell == 26 and panel._current_tab == "quotes")
-	_expect("the roster flow then asks for a source city",
-		panel._source_filter < 0 and panel._start.disabled)
+	_expect("the roster flow enters directory mode and auto-selects a reachable source",
+		panel._directory_mode and panel._source_filter >= 0 and not panel._start.disabled)
 	panel._select_source_cell(3)
 	var row: Button = panel._quote_row_refs.get("3:11")
 	_expect("picking the source city lists its dispatchable families", row != null)

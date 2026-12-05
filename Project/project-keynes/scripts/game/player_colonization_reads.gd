@@ -109,10 +109,31 @@ static func can_family_colonize_from(owner: PlayerController, family_handle: int
 static func dispatch_cell_display_name(owner: PlayerController, cell: int) -> String:
 	if owner._economy_facade == null or cell < 0:
 		return "待选择"
+	var map: MapData = owner._runtime_host.current_map() if owner._runtime_host != null else null
 	if not owner.is_player_owned_cell(cell):
-		if owner._runtime_host == null or owner._runtime_host.current_map() == null \
-				or VisionSolver.fog_state(owner._runtime_host.current_map(), cell) != VisionSolver.FOG_VISIBLE:
+		if map == null:
 			return "待选择"
+		# 开拓允许前往已探索但当前不在视野内的地块（feature-guides.md）；
+		# 只对真正未探索的格子隐藏地名。
+		var fog := VisionSolver.fog_state(map, cell)
+		if fog != VisionSolver.FOG_VISIBLE and fog != VisionSolver.FOG_EXPLORED:
+			return "待选择"
+	var settlement_name := ""
+	if owner._economy_facade.has_method("settlement_name"):
+		settlement_name = String(owner._economy_facade.settlement_name(cell)).strip_edges()
+	if not settlement_name.is_empty():
+		return settlement_name
+	if map != null:
+		var hex: HexCell = map.cell_at(cell)
+		if hex != null:
+			var landform_v := int(map.landform_arr[cell]) if cell < map.landform_arr.size() else int(hex.landform)
+			var terrain_v := int(map.terrain_arr[cell]) if cell < map.terrain_arr.size() else int(hex.terrain)
+			var lf_name := LandformType.name_cn(landform_v)
+			var tr_name := TerrainType.terrain_name_cn(terrain_v)
+			if not lf_name.is_empty() and not tr_name.is_empty() and lf_name != tr_name:
+				return "%s · %s" % [lf_name, tr_name]
+			if not lf_name.is_empty():
+				return lf_name
 	return owner._economy_facade.settlement_display_name(cell)
 
 

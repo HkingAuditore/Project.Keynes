@@ -91,6 +91,10 @@ static func fade_slide_in(control: Control, offset: Vector2 = Vector2(28.0, 0.0)
 	_kill_active(control)
 	var rest := _rest_position(control)
 	control.visible = true
+	if reduced_motion() or duration <= 0.0:
+		control.position = rest
+		control.modulate.a = 1.0
+		return
 	control.modulate.a = clampf(from_alpha, 0.0, 1.0)
 	control.position = rest + offset
 	var tween := control.create_tween()
@@ -106,6 +110,11 @@ static func fade_slide_out(control: Control, offset: Vector2 = Vector2(28.0, 0.0
 		return
 	_kill_active(control)
 	var rest := _rest_position(control)
+	if reduced_motion() or duration <= 0.0:
+		control.visible = false
+		control.position = rest
+		control.modulate.a = 1.0
+		return
 	var tween := control.create_tween()
 	control.set_meta("_ui_active_tween", tween)
 	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
@@ -263,6 +272,13 @@ static func stagger_children_in(
 		duration: float = UITokens.ANIM_FAST
 ) -> void:
 	if container == null or not container.is_inside_tree():
+		return
+	if reduced_motion() or duration <= 0.0:
+		for child in container.get_children():
+			var block := child as Control
+			if block != null and block.visible:
+				_kill_active(block)
+				block.modulate.a = 1.0
 		return
 	var index := 0
 	for child in container.get_children():

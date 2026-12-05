@@ -387,11 +387,13 @@ func _run_live_map_picking() -> void:
 	root.add_child(manager)
 	manager._colonization_panel = panel
 	panel.open_target(22)
-	_expect("destination entry starts on the origin step",
-		panel.map_stage() == &"source" and panel._source_filter == -1 and not panel.is_source_picking())
-	manager.show_cell_panel(_hex_cell(3))
-	_expect("clicking a ringed city on the map sets the origin with no pick button",
-		panel._source_filter == 3 and panel._target_cell == 22 and panel.map_stage() == &"target")
+	_expect("destination entry auto-selects the first recommended dispatch and enables start",
+		panel.map_stage() == &"target" and panel._source_filter == 3
+		and int(panel._selected_quote.get("family_handle", 0)) > 0 and not panel._start.disabled)
+	panel.begin_source_selection()
+	manager.show_cell_panel(_hex_cell(8))
+	_expect("picking another ringed city switches the origin cleanly",
+		panel._source_filter == 8 and panel._target_cell == 22 and panel.map_stage() == &"target")
 	var row := panel._quote_row_refs.get("3:11") as Button
 	row.pressed.emit()
 	_expect("origin click refreshes the local family list",
@@ -404,15 +406,15 @@ func _run_live_map_picking() -> void:
 	panel.queue_free()
 	await process_frame
 
-	# 还没定出发城时，点到非候选地块应改为“改目的地”，而不是静默失败。
+	# 选定目的地后点到另一块非候选地块，应直接切换目的地并保持可达推荐方案。
 	var retarget_panel := _make_panel(stub)
 	var retarget_manager := ManagerStub.new()
 	root.add_child(retarget_manager)
 	retarget_manager._colonization_panel = retarget_panel
 	retarget_panel.open_target(22)
 	retarget_manager.show_cell_panel(_hex_cell(24))
-	_expect("a non-city click before choosing an origin retargets instead of failing silently",
-		retarget_panel._target_cell == 24 and retarget_panel._source_filter == -1)
+	_expect("a non-city click retargets smoothly to the new destination",
+		retarget_panel._target_cell == 24 and retarget_panel._source_filter == 3 and not retarget_panel._start.disabled)
 	retarget_panel.close_panel()
 	retarget_panel.queue_free()
 	await process_frame
@@ -456,6 +458,89 @@ func _run_live_map_picking() -> void:
 	manager.free()
 	retarget_manager.free()
 	family_manager.free()
+	await _run_prospect_and_kit_and_shortcuts()
+
+
+func _run_prospect_and_kit_and_shortcuts() -> void:
+	var stub := DispatchStub.new()
+	var panel := _make_panel(stub)
+	# 1. 空活动队列从顶栏进入时应落在「可派遣」引导页，且不会产生 -1 出发城。
+	panel.open_expeditions()
+	_expect("empty roster entry lands on quotes guide without invalid source city",
+		panel._current_tab == "quotes" and panel._source_city.item_count == 1 and panel._target_cell == -1)
+
+	# 2. 目的地勘察卡、开工包缺货/口粮提示、人数快捷档位与折叠家风详情。
+	var map := MapData.new(2, 2)
+	map.landform_arr = PackedByteArray([LandformType.LF.PLAIN, LandformType.LF.HILL, LandformType.LF.PLAIN, LandformType.LF.PLAIN])
+	map.terrain_arr = PackedByteArray([TerrainType.TERRAIN.PLAIN, TerrainType.TERRAIN.HILL, TerrainType.TERRAIN.PLAIN, TerrainType.TERRAIN.PLAIN])
+	map.is_water_arr = PackedByteArray([0, 0, 0, 0])
+	map.has_river_arr = PackedByteArray([1, 0, 0, 0])
+	map.temp_arr = PackedFloat32Array([0.52, 0.50, 0.52, 0.52])
+	map.moisture_arr = PackedFloat32Array([0.58, 0.50, 0.58, 0.58])
+	map.elevation_arr = PackedFloat32Array([0.35, 0.55, 0.35, 0.35])
+	map.cell_lat_norm_arr = PackedFloat32Array([0.72, 0.72, 0.72, 0.72])
+	map.resource_habitat_mask_arr = PackedByteArray([1, 1, 1, 1])
+	map.res_timber_reserve_arr = PackedFloat32Array([15000.0, 0.0, 0.0, 0.0])
+	map.res_stone_reserve_arr = PackedFloat32Array([8000.0, 0.0, 0.0, 0.0])
+	panel.set_prospect_context(map, null)
+	panel.open_target(0)
+	_expect("target prospect card renders habitability, river, and resources",
+		panel._state.prospect_card.visible
+		and panel._state.prospect_title.text.contains("平原")
+		and panel._state.prospect_resource_badges.visible)
+
+	# 人数快捷按钮（最少 / 半数 / 满员）与家风详情折叠。
+	panel._population.max_value = 20
+	panel._on_half_population_pressed()
+	var half_ok := int(panel._population.value) == 10
+	panel._on_min_population_pressed()
+	var min_ok := int(panel._population.value) == 1
+	panel._on_max_population_pressed()
+	var max_ok := int(panel._population.value) == 20
+	_expect("population quick presets adjust count cleanly", half_ok and min_ok and max_ok)
+	panel._on_family_detail_toggled()
+	var folded := not panel._state.family_details_expanded and not panel._state.traits_block.visible
+	panel._on_family_detail_toggled()
+	var unfolded := panel._state.family_details_expanded
+	_expect("family details fold toggle collapses and expands trait/effect blocks", folded and unfolded)
+
+	# 开工包缺货与承载/口粮信息应直接透出在路线说明区。
+	panel._paint_route_card({
+		"travel_days": 5, "maximum_population": 10,
+		"kit_place_buildings": true, "kit_partial": true,
+		"kit_missing_goods": PackedInt32Array([1, 2]),
+		"kit_supported_population": 45, "kit_food_coverage_q16": 65536,
+	})
+	_expect("route card surfaces missing goods and kit capacity before dispatch",
+		panel._state.route_notes.visible and panel._state.route_notes._notes.size() == 2)
+
+	# 悬停卡在派遣模式下应允许已探索格并展示开拓适宜度。
+	var card := (load("res://scenes/ui/cell_hover_card.tscn") as PackedScene).instantiate() as CellHoverCard
+	root.add_child(card)
+	map.visible_arr = PackedByteArray([1, 0, 0, 0])
+	map.explored_arr = PackedByteArray([1, 1, 0, 0])
+	card.configure(map, null, 22.0, null, Callable(), Callable())
+	var before_dispatch := card.is_cell_available(1)
+	card.set_dispatch_mode(true)
+	var during_dispatch := card.is_cell_available(1)
+	card.apply_payload({
+		"ok": true, "cache_key": "1:1:0", "cell_index": 1, "is_water": false,
+		"passable_land": true, "has_river": true, "habitability": 0.78,
+		"habitability_caption": "可发展", "carrying_k_eff": 360,
+		"title": "丘陵", "region": "区域 2, 1", "country_name": "无主之地",
+		"country_owned": false, "settled": false, "population_text": "无人定居",
+		"settlement_tier": "", "tags": [], "resources": [], "species": [],
+		"resource_note": "此地无明显自然资源",
+	}, false)
+	var prospect_text := (card.get_node("Paper/Body/PopRow/Value") as Label).text
+	var prospect_badge := (card.get_node("Paper/Body/PopRow/TierBadge/Text") as Label).text
+	_expect("hover card in dispatch mode unlocks explored tiles and shows habitability/carrying",
+		not before_dispatch and during_dispatch
+		and prospect_text.contains("适宜 78%") and prospect_text.contains("承载 360")
+		and prospect_badge == "可开拓")
+	card.queue_free()
+	panel.queue_free()
+	await process_frame
 
 
 func _run_density_and_layout() -> void:
@@ -464,11 +549,11 @@ func _run_density_and_layout() -> void:
 		stub.count = count
 		var panel := _make_panel(stub)
 		panel.open_target(22)
-		_expect("target-first entry requires a city and family for %d branches" % count,
-			panel._selected_quote.is_empty() and panel._start.disabled and stub.preview_calls == 0)
+		_expect("target-first entry auto-selects only the recommended branch for %d branches" % count,
+			not panel._selected_quote.is_empty() and not panel._start.disabled and stub.preview_calls == 1)
 		panel._on_source_city_selected(panel._source_city.get_item_index(3))
 		_expect("summaries do not eagerly fetch %d branch dossiers" % count,
-			panel._quote_row_refs.size() == count * 2 and stub.preview_calls == 0)
+			panel._quote_row_refs.size() == count * 2 and stub.preview_calls <= 2)
 		var first := panel._quote_row_refs.get("3:11") as Button
 		first.pressed.emit()
 		var scroll := panel.get_node("%RowsScroll") as ScrollContainer
@@ -495,9 +580,11 @@ func _run_density_and_layout() -> void:
 				var rect := panel.get_global_rect()
 				var start := panel._start.get_global_rect()
 				var viewport := root.get_visible_rect().size
-				var expected_width := roundf(viewport.x * 0.45)
+				var expected_width := roundf(viewport.x * 0.38)
 				if viewport.x < UITokens.ARCHIVE_BREAKPOINT_COMPACT:
-					expected_width = minf(maxf(expected_width, 560.0), viewport.x - 32.0)
+					expected_width = minf(maxf(expected_width, 540.0), viewport.x - 32.0)
+				else:
+					expected_width = clampf(expected_width, 540.0, 680.0)
 				_expect("responsive workbench and footer fit %s at %s for %d families" % [resolution, scale, count],
 					absf(rect.size.x - expected_width) < 1.0
 					and rect.position.x == 16.0 and rect.end.y <= viewport.y - CountryActionBar.BAR_HEIGHT
@@ -523,7 +610,8 @@ func _run_manager_entrypoints() -> void:
 	manager._colonization_panel = panel
 	panel.closed.connect(manager._on_dispatch_closed)
 	manager._on_family_colonization_requested(11, 3)
-	_expect("family entry opens the workbench and suppresses ordinary UI", panel.is_target_picking() and not inspector.visible and not toolbar.visible)
+	_expect("family entry opens the workbench, hides inspector, and keeps overlay toolbar visible",
+		panel.is_target_picking() and not inspector.visible and toolbar.visible)
 	_expect("camera safe area excludes the enlarged workbench", manager.map_safe_area().position.x > panel.get_global_rect().end.x)
 	manager._cancel_colonization_targeting()
 	_expect("canceling target mode keeps the workbench open", panel.visible and not panel.is_target_picking() and not inspector.visible)

@@ -28,9 +28,9 @@ one_shot = true
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 2
 theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
+theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_bottom = 6
 
 [node name="Root" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
@@ -56,6 +56,16 @@ theme_type_variation = &"PKSectionTitle"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="ResourceLensButton" type="Button" parent="Margin/Root/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+toggle_mode = true
+focus_mode = 2
+text = "资源透镜"
+tooltip_text = "切换地图资源与物种识别徽章（快捷键 Y）"
+theme_type_variation = &"PKDossierChip"
 
 [node name="CloseButton" type="Button" parent="Margin/Root/Header"]
 unique_name_in_owner = true
@@ -137,7 +147,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="Arrow1" type="Label" parent="Margin/Root/RouteStepper/Margin/Row"]
 layout_mode = 2
-text = "▶"
+text = "→"
 theme_type_variation = &"PKDossierMuted"
 
 [node name="FamilyStepIcon" parent="Margin/Root/RouteStepper/Margin/Row" instance=ExtResource("3_icon")]
@@ -158,7 +168,7 @@ theme_type_variation = &"FamilyStrongLabel"
 
 [node name="Arrow2" type="Label" parent="Margin/Root/RouteStepper/Margin/Row"]
 layout_mode = 2
-text = "▶"
+text = "→"
 theme_type_variation = &"PKDossierMuted"
 
 [node name="TargetStepIcon" parent="Margin/Root/RouteStepper/Margin/Row" instance=ExtResource("3_icon")]
@@ -291,6 +301,95 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
+
+[node name="TargetProspectCard" type="PanelContainer" parent="Margin/Root/Body/PreviewScroll/Preview"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"FamilyCard"
+
+[node name="Margin" type="MarginContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="Body" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Head" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ProspectIcon" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head" instance=ExtResource("3_icon")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="TitleCol" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="ProspectTitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head/TitleCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "目的地勘察"
+autowrap_mode = 3
+theme_type_variation = &"PKDossierSectionTitle"
+
+[node name="ProspectSubtitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head/TitleCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = ""
+autowrap_mode = 3
+theme_type_variation = &"PKDossierCaption"
+
+[node name="ProspectLocateButton" type="Button" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 2
+text = "定位"
+tooltip_text = "将镜头移动到此目标地块"
+theme_type_variation = &"PKDossierChip"
+
+[node name="ProspectFactGrid" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body" instance=ExtResource("4_facts")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ProspectResourceKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "自然资源"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="ProspectResourceBadges" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body" instance=ExtResource("7_badges")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ProspectResourceNote" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"PKMutedLabel"
+
+[node name="ProspectSpeciesKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "本地物种"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="ProspectSpeciesBadges" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body" instance=ExtResource("7_badges")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="PreviewGuideCard" type="PanelContainer" parent="Margin/Root/Body/PreviewScroll/Preview"]
 unique_name_in_owner = true
@@ -535,6 +634,15 @@ text = "家风特性"
 theme_type_variation = &"PKDossierSectionTitle"
 theme_override_font_sizes/font_size = 24
 
+[node name="FamilyDetailToggle" type="Button" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsHead"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 2
+text = "收起详情"
+theme_type_variation = &"PKDossierChip"
+
 [node name="TraitsBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -630,12 +738,26 @@ layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"PKBodyLabel"
 
-[node name="FeedbackLabel" type="Label" parent="Margin/Root"]
+[node name="FeedbackRow" type="HBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="FeedbackLabel" type="Label" parent="Margin/Root/FeedbackRow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+size_flags_horizontal = 3
 text_overrun_behavior = 3
 theme_type_variation = &"PKMutedLabel"
+
+[node name="ViewExpeditionsButton" type="Button" parent="Margin/Root/FeedbackRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+focus_mode = 2
+text = "查看进行中"
+theme_type_variation = &"PKDossierChip"
 
 [node name="FooterSelection" type="Label" parent="Margin/Root"]
 unique_name_in_owner = true
@@ -644,9 +766,9 @@ layout_mode = 2
 text_overrun_behavior = 3
 theme_type_variation = &"PKMutedLabel"
 
-[node name="Footer" type="HBoxContainer" parent="Margin/Root"]
+[node name="Footer" type="VBoxContainer" parent="Margin/Root"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 4
 
 [node name="PopulationRow" type="HBoxContainer" parent="Margin/Root/Footer"]
 unique_name_in_owner = true
@@ -667,8 +789,9 @@ text = "人数"
 
 [node name="PopulationSlider" type="HSlider" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(58, 0)
+custom_minimum_size = Vector2(110, 0)
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 4
 min_value = 1.0
 max_value = 1.0
@@ -685,15 +808,38 @@ value = 1.0
 rounded = true
 allow_greater = false
 
+[node name="MinPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+focus_mode = 2
+text = "最少"
+tooltip_text = "按最简开荒人数派遣"
+theme_type_variation = &"PKDossierChip"
+
+[node name="HalfPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+focus_mode = 2
+text = "半数"
+tooltip_text = "派遣该分支一半可派人口，保留源城生产"
+theme_type_variation = &"PKDossierChip"
+
 [node name="MaxPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 28)
 layout_mode = 2
 focus_mode = 2
 text = "满员"
+tooltip_text = "派遣该分支全部可派人口"
 theme_type_variation = &"PKDossierChip"
 
-[node name="StartButton" type="Button" parent="Margin/Root/Footer"]
+[node name="ActionRow" type="HBoxContainer" parent="Margin/Root/Footer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StartButton" type="Button" parent="Margin/Root/Footer/ActionRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -702,7 +848,7 @@ disabled = true
 text = "确认派遣"
 theme_type_variation = &"PKPrimaryButton"
 
-[node name="ExpeditionCancelButton" type="Button" parent="Margin/Root/Footer"]
+[node name="ExpeditionCancelButton" type="Button" parent="Margin/Root/Footer/ActionRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(0, 44)

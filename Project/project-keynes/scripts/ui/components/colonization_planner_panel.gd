@@ -14,6 +14,7 @@ const PlannerControls = preload("res://scripts/ui/components/colonization_planne
 const ColonizationKitStatusText = preload("res://scripts/ui/components/colonization_kit_status_text.gd")
 
 const PlannerLabels = preload("res://scripts/ui/components/colonization_planner_labels.gd")
+const TargetProspect = preload("res://scripts/ui/components/colonization_target_prospect.gd")
 
 const PlannerPresentation = preload("res://scripts/ui/components/colonization_planner_presentation.gd")
 const FamilyRowScene := preload("res://scenes/ui/colonization_family_row.tscn")
@@ -38,6 +39,8 @@ signal route_cleared()
 signal start_requested(args: Dictionary)
 signal cancel_requested(expedition_handle: int)
 signal expedition_selected(expedition_handle: int)
+signal resource_lens_toggled(enabled: bool)
+signal locate_cell_requested(cell: int)
 
 var _search: LineEdit
 var _sort: OptionButton
@@ -109,6 +112,16 @@ func set_player_controller(controller) -> void:
 			and _controller.has_signal("colonization_quotes_ready") \
 			and not _controller.colonization_quotes_ready.is_connected(ready):
 		_controller.colonization_quotes_ready.connect(ready)
+
+
+func set_prospect_context(map: MapData, inspector: CellInspectorViewModel) -> void:
+	_state.prospect_map = map
+	_state.prospect_inspector = inspector
+
+
+func sync_resource_lens_state(enabled: bool) -> void:
+	if _state.resource_lens_button != null:
+		_state.resource_lens_button.set_pressed_no_signal(enabled)
 
 
 func _await_quote_read(key: StringName, response: Dictionary, retry: Callable) -> bool:
@@ -197,10 +210,13 @@ func open_target(target_cell: int, family_filter: int = 0,
 	_title.text = "开拓"
 	_subtitle.text = "按出发地选择当地家族"
 	_feedback.text = ""
+	if _state.view_expeditions_button != null:
+		_state.view_expeditions_button.visible = false
 	visible = true
 	if is_inside_tree():
 		_layout_left_panel()
 		UIAnimation.crossfade(self)
+	_refresh_expedition_tab_badge()
 	# 从家族档案进来时已经锁定了出发城与家族，玩家的意图就是派遣：
 	# 不能因为本国还有在途队伍就先把「在途」页签顶上来，否则被锁的家族行还不存在，
 	# 面板会停在选不了任何东西的状态。
@@ -215,6 +231,14 @@ func open_target(target_cell: int, family_filter: int = 0,
 		_search.grab_focus()
 	elif is_inside_tree():
 		(get_node("%CloseButton") as Button).grab_focus()
+
+
+func _refresh_expedition_tab_badge() -> void:
+	if _tabs == null or _controller == null:
+		return
+	var page := _expedition_page()
+	var total := int(page.get("total", 0)) if bool(page.get("ok", false)) else 0
+	_tabs.set_tab_label("expeditions", "进行中 (%d)" % total if total > 0 else "进行中")
 
 
 func _layout_left_panel() -> void:
@@ -252,11 +276,22 @@ func set_command_result(result: Dictionary) -> void:
 	_feedback.text = message
 	_feedback.visible = not message.is_empty()
 	_feedback.tooltip_text = message
+	if _state.view_expeditions_button != null:
+		_state.view_expeditions_button.visible = false
 	if ok:
 		_feedback.add_theme_color_override("font_color", UITokens.GOOD)
+		_refresh_expedition_tab_badge()
 		if code == "colonization_queued" or code == "colonization_cancel_queued":
 			return
-		_show_expeditions()
+		# 取消筹备/召回时本来就在「进行中」页签，原地刷新即可；
+		# 发起派遣成功后留在当前派发页并给出「查看进行中」快捷按钮，支持连续点地图连派多支队。
+		if code == "colonization_cancelled" or _current_tab == "expeditions":
+			_show_expeditions()
+			return
+		if _state.view_expeditions_button != null:
+			_state.view_expeditions_button.visible = true
+		_feedback.text = (message + " · 点地图可继续开拓下一处") if not message.is_empty() else "已派出 · 点地图可继续开拓下一处"
+		_feedback.visible = true
 		return
 	if _transient_query_failure(code, result):
 		_economy_busy = true
@@ -307,84 +342,26 @@ func _on_tab_selected(tab_id: String) -> void:
 		_show_quotes()
 
 
-func _load_source_cities() -> Dictionary:
-	return PlannerLists._load_source_cities(self)
-
-
-func _on_source_city_selected(index: int) -> void:
-	PlannerLists._on_source_city_selected(self, index)
-
-
-func _show_quotes() -> void:
-	PlannerLists._show_quotes(self)
-
-
-func _sync_quote_rows(quotes: Array, keep_population: int) -> bool:
-	return PlannerLists._sync_quote_rows(self, quotes, keep_population)
-
-
-func _on_reusable_quote_pressed(row: Button) -> void:
-	PlannerLists._on_reusable_quote_pressed(self, row)
-
-
-func _on_quote_row_pressed(quote: Dictionary, row: Button) -> void:
-	PlannerLists._on_quote_row_pressed(self, quote, row)
-
-
-func _select_quote(quote: Dictionary) -> void:
-	PlannerLists._select_quote(self, quote)
-
-
-func _submit_selected() -> void:
-	PlannerLists._submit_selected(self)
-
-
-func _show_expeditions() -> void:
-	PlannerLists._show_expeditions(self)
-
-
-func _filter_expedition_page(page: Dictionary) -> Dictionary:
-	return PlannerLists._filter_expedition_page(self, page)
-
-
-func _sync_expedition_rows(page: Dictionary) -> void:
-	PlannerLists._sync_expedition_rows(self, page)
-
-
-func _on_reusable_expedition_pressed(row: Button) -> void:
-	PlannerLists._on_reusable_expedition_pressed(self, row)
-
-
-func open_expeditions() -> void:
-	PlannerLists.open_expeditions(self)
-
-
-func _expedition_page() -> Dictionary:
-	return PlannerLists._expedition_page(self)
-
-
-func _refresh_expedition_detail() -> void:
-	PlannerLists._refresh_expedition_detail(self)
-
-
-func _clear_list() -> void:
-	PlannerLists._clear_list(self)
-
-
-func _discard_quote_rows() -> void:
-	PlannerLists._discard_quote_rows(self)
-
-
-func _discard_expedition_rows() -> void:
-	PlannerLists._discard_expedition_rows(self)
-
-
-func _remove_note_children() -> void:
-	PlannerLists._remove_note_children(self)
-
-
-func _add_note(text: String, color: Color) -> void:
-	PlannerLists._add_note(self, text, color)
+func _load_source_cities() -> Dictionary: return PlannerLists._load_source_cities(self)
+func _on_source_city_selected(index: int) -> void: PlannerLists._on_source_city_selected(self, index)
+func _show_quotes() -> void: PlannerLists._show_quotes(self)
+func _sync_quote_rows(quotes: Array, keep_population: int) -> bool: return PlannerLists._sync_quote_rows(self, quotes, keep_population)
+func _on_reusable_quote_pressed(row: Button) -> void: PlannerLists._on_reusable_quote_pressed(self, row)
+func _on_quote_row_pressed(quote: Dictionary, row: Button) -> void: PlannerLists._on_quote_row_pressed(self, quote, row)
+func _select_quote(quote: Dictionary) -> void: PlannerLists._select_quote(self, quote)
+func _submit_selected() -> void: PlannerLists._submit_selected(self)
+func _show_expeditions() -> void: PlannerLists._show_expeditions(self)
+func _filter_expedition_page(page: Dictionary) -> Dictionary: return PlannerLists._filter_expedition_page(self, page)
+func _sync_expedition_rows(page: Dictionary) -> void: PlannerLists._sync_expedition_rows(self, page)
+func _on_reusable_expedition_pressed(row: Button) -> void: PlannerLists._on_reusable_expedition_pressed(self, row)
+func open_expeditions() -> void: PlannerLists.open_expeditions(self)
+func _expedition_page() -> Dictionary: return PlannerLists._expedition_page(self)
+func _refresh_expedition_detail() -> void: PlannerLists._refresh_expedition_detail(self)
+func _clear_list() -> void: PlannerLists._clear_list(self)
+func _discard_quote_rows() -> void: PlannerLists._discard_quote_rows(self)
+func _discard_expedition_rows() -> void: PlannerLists._discard_expedition_rows(self)
+func _remove_note_children() -> void: PlannerLists._remove_note_children(self)
+func _add_note(text: String, color: Color) -> void: PlannerLists._add_note(self, text, color)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -649,6 +626,38 @@ func _on_max_population_pressed() -> void:
 	_population.value = _population.max_value
 
 
+func _on_half_population_pressed() -> void:
+	if _population == null:
+		return
+	_population.value = maxf(_population.min_value, roundf(_population.max_value * 0.5))
+
+
+func _on_min_population_pressed() -> void:
+	if _population == null:
+		return
+	_population.value = _population.min_value
+
+
+func _on_resource_lens_toggled(enabled: bool) -> void:
+	resource_lens_toggled.emit(enabled)
+
+
+func _on_prospect_locate_pressed() -> void:
+	if _target_cell >= 0:
+		locate_cell_requested.emit(_target_cell)
+
+
+func _on_view_expeditions_pressed() -> void:
+	if _state.view_expeditions_button != null:
+		_state.view_expeditions_button.visible = false
+	_show_expeditions()
+
+
+func _on_family_detail_toggled() -> void:
+	_state.family_details_expanded = not _state.family_details_expanded
+	PlannerPresentation._sync_family_detail_fold(self)
+
+
 func _sync_population_slider() -> void:
 	PlannerPresentation._sync_population_slider(self)
 
@@ -708,68 +717,33 @@ func _show_preview_cards(guide: bool, identity: bool, route: bool,
 		traits: bool, effects: bool) -> void:
 	PlannerPresentation._show_preview_cards(self, guide, identity, route, traits, effects)
 
-
 func _paint_waiting_guide() -> void:
 	PlannerPresentation._paint_waiting_guide(self)
-
 
 func _paint_identity_card(quote: Dictionary, branch: Dictionary, hovering: bool,
 		traits: Dictionary, effects: Dictionary) -> void:
 	PlannerPresentation._paint_identity_card(self, quote, branch, hovering, traits, effects)
 
-
 func _paint_quick_read(traits: Dictionary, effects: Dictionary) -> void:
 	PlannerPresentation._paint_quick_read(self, traits, effects)
-
-
-static func _compact_effect_text(value: String) -> String:
-	var clean := value.strip_edges()
-	for prefix in ["当地当前威望档：", "当前威望档："]:
-		if clean.begins_with(prefix):
-			return clean.trim_prefix(prefix).strip_edges()
-	return clean
-
-
-static func _bbcode_escape(value: String) -> String:
-	return value.replace("[", "[lb]")
-
-
-static func _highlight_effect_metrics(value: String) -> String:
-	var safe := _bbcode_escape(value)
-	var regex := RegEx.new()
-	regex.compile("[+-]?[0-9]+(?:\\.[0-9]+)?%?")
-	var matches := regex.search_all(safe)
-	for index in range(matches.size() - 1, -1, -1):
-		var found := matches[index]
-		var highlighted := "[b][color=#%s]%s[/color][/b]" % [
-			UITokens.DOSSIER_OXBLOOD.to_html(false), found.get_string()]
-		safe = safe.substr(0, found.get_start()) + highlighted + safe.substr(found.get_end())
-	return safe
-
 
 func _pulse_identity_card(hovering: bool) -> void:
 	PlannerPresentation._pulse_identity_card(self, hovering)
 
-
 func _paint_trait_card(traits: Dictionary) -> void:
 	PlannerPresentation._paint_trait_card(self, traits)
-
 
 func _paint_effect_card(effects: Dictionary) -> void:
 	PlannerPresentation._paint_effect_card(self, effects)
 
-
 func _preview_party_count(quote: Dictionary) -> float:
 	return PlannerPresentation._preview_party_count(self, quote)
-
 
 func _paint_route_card(quote: Dictionary) -> void:
 	PlannerPresentation._paint_route_card(self, quote)
 
-
 func _kit_badge_items(quote: Dictionary) -> Array:
 	return PlannerPresentation._kit_badge_items(self, quote)
-
 
 func _paint_expedition_card(title: String, metrics: String, effects: String, route: String) -> void:
 	PlannerPresentation._paint_expedition_card(self, title, metrics, effects, route)

@@ -187,20 +187,30 @@ static func _quotes_for_source(owner: ColonizationPlannerPanel, page: Dictionary
 	var disambiguators: PackedInt32Array = page.get(
 		"surname_disambiguators", PackedInt32Array())
 	var quotes: Array = []
+	owner._state.source_travel_days.clear()
 	for index in range(families.size()):
 		if index >= sources.size() or (not owner._directory_mode and int(sources[index]) != owner._source_filter):
 			continue
 		var handle := int(families[index])
+		var src_cell := int(sources[index])
 		var surname := String(surnames[index]) if index < surnames.size() else "家族"
 		var disambiguator := int(disambiguators[index]) if index < disambiguators.size() else 0
+		var has_days := index < days.size()
+		var t_days := int(days[index]) if has_days else 0
+		if has_days and t_days > 0:
+			var existing := int(owner._state.source_travel_days.get(src_cell, 0))
+			if existing <= 0 or t_days < existing:
+				owner._state.source_travel_days[src_cell] = t_days
 		var candidate := {
 			"family_handle": handle,
-			"source_cell": int(sources[index]) if index < sources.size() else 0,
+			"source_cell": src_cell,
 			"target_cell": owner._target_cell,
 			"maximum_population": int(maximums[index]) if index < maximums.size() else 0,
+			"population": int(caravan_populations[index]) if handle == 0 and index < caravan_populations.size() else 0,
 			"anonymous_population": int(caravan_populations[index]) if index < caravan_populations.size() else 0,
 			"route_cost": int(costs[index]) if index < costs.size() else 0,
-			"travel_days": int(days[index]) if index < days.size() else 1,
+			"travel_days": t_days if has_days else 1,
+			"has_travel_days": has_days,
 			"quote_token": int(tokens[index]) if index < tokens.size() else 0,
 			"surname": surname,
 			"display_name": "无家族移民" if handle == 0 \
@@ -208,6 +218,10 @@ static func _quotes_for_source(owner: ColonizationPlannerPanel, page: Dictionary
 		}
 		quotes.append(candidate)
 	quotes.sort_custom(func(a, b) -> bool:
+		var da := int(a.get("travel_days", 9999))
+		var db := int(b.get("travel_days", 9999))
+		if da != db:
+			return da < db
 		return String(a.get("display_name", "")) < String(b.get("display_name", "")))
 	return quotes
 

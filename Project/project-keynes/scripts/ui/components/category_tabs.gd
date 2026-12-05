@@ -91,6 +91,12 @@ func select_tab(tab_id: String) -> void:
 	_refresh_tab_accents()
 
 
+func set_tab_label(tab_id: String, label: String) -> void:
+	var button := _buttons.get(tab_id) as Button
+	if button != null:
+		button.text = label
+
+
 func clear_tabs() -> void:
 	# queue_free 要到帧末才离树。同一帧里再 set_tabs 会让旧按钮继续参与
 	# HBox 最小宽度，页签叠几份后把右侧档案面板撑歪。

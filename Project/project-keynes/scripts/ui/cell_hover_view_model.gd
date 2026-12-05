@@ -132,11 +132,24 @@ func _compose(cell: HexCell, idx: int, day: int, slot: int) -> Dictionary:
 	if resource_rows.is_empty():
 		resource_note = "当前科技尚未识别此地资源" if resource_gated else "此地无明显自然资源"
 
+	var moist := _float_at(_map.moisture_arr, idx, float(cell.moisture))
+	var elev := _float_at(_map.elevation_arr, idx, float(cell.elevation))
+	var vitality := 0.0 if is_water else float(cell.vegetation_vitality)
+	var passable_land := not is_water and bool(cell.passable_land)
+	var has_river := _bool_at(_map.has_river_arr, idx, bool(cell.has_river))
+	var habitability := _habitability_score(temp, moist, vitality, elev, passable_land, is_water)
+	var carrying := int(population.get("carrying_k_eff", 0))
+
 	return {
 		"ok": true,
 		"cell_index": idx,
 		"day": day,
 		"is_water": is_water,
+		"passable_land": passable_land,
+		"has_river": has_river,
+		"habitability": habitability,
+		"habitability_caption": _habitability_caption(habitability),
+		"carrying_k_eff": carrying,
 		"title": title,
 		"title_kind": title_kind,
 		"region": _region_text(cell),
@@ -204,10 +217,63 @@ func _population(idx: int) -> Dictionary:
 		"population": population,
 		"text": text,
 		"pending": pending,
+		"carrying_k_eff": int(summary.get("carrying_k_eff", 0)),
 		"settlement_name": String(summary.get("settlement_name", "")),
 		"settlement_name_active": bool(summary.get("settlement_name_active", false)),
 		"tier": String(summary.get("prosperity_name", "")),
 	}
+
+
+static func _habitability_score(temp: float, moist: float, vitality: float, elev: float,
+		passable_land: bool, is_water: bool) -> float:
+	if is_water:
+		return clampf((1.0 - absf(temp - 0.48) / 0.52) * 0.35 + moist * 0.20 + 0.20, 0.0, 1.0)
+	var temp_score := clampf(1.0 - absf(temp - 0.52) / 0.52, 0.0, 1.0)
+	var moist_score := clampf(1.0 - absf(moist - 0.58) / 0.58, 0.0, 1.0)
+	var elev_score := clampf(1.0 - maxf(elev - 0.78, 0.0) / 0.22, 0.0, 1.0)
+	var pass_score := 1.0 if passable_land else 0.25
+	return clampf(temp_score * 0.28 + moist_score * 0.24 + vitality * 0.24 + elev_score * 0.14 + pass_score * 0.10, 0.0, 1.0)
+
+
+static func format_population_row(new_payload: Dictionary, dispatch_mode: bool) -> Dictionary:
+	var settled := bool(new_payload.get("settled", false))
+	if dispatch_mode and not settled and not bool(new_payload.get("is_water", false)) and new_payload.has("habitability"):
+		var prospect := dispatch_prospect_summary(new_payload)
+		return {"label": "开拓", "value": String(prospect["text"]), "size": 12,
+			"color": prospect["color"], "unit_visible": false, "unit": "",
+			"tier": String(prospect["badge"]), "tier_alpha": 1.0}
+	return {"label": "人口", "value": String(new_payload.get("population_text", "")),
+		"size": 20 if settled else 13,
+		"color": UITokens.DOSSIER_INK if settled else UITokens.DOSSIER_INK_MUTED,
+		"unit_visible": settled, "unit": "人" if settled else "",
+		"tier": String(new_payload.get("settlement_tier", "")),
+		"tier_alpha": 0.62 if bool(new_payload.get("tier_pending", false)) else 1.0}
+
+
+static func dispatch_prospect_summary(p: Dictionary) -> Dictionary:
+	var hab := float(p.get("habitability", 0.0))
+	var carrying := int(p.get("carrying_k_eff", 0))
+	var parts := PackedStringArray(["适宜 %d%%（%s）" % [
+		int(round(hab * 100.0)), String(p.get("habitability_caption", ""))]])
+	if carrying > 0:
+		parts.append("承载 %s" % UITokens.format_compact_number_cn(float(carrying), 0))
+	if bool(p.get("has_river", false)):
+		parts.append("临河")
+	var passable := bool(p.get("passable_land", true))
+	var badge := "不可通行" if not passable else (
+		"可开拓" if String(p.get("country_name", "")) == "无主之地" else (
+			"本国迁徙" if bool(p.get("country_owned", false)) else "他国领土"))
+	var color := UITokens.DOSSIER_VERDIGRIS if hab >= 0.62 else (
+		UITokens.DOSSIER_BRASS if hab >= 0.42 else UITokens.DOSSIER_OXBLOOD)
+	return {"text": " · ".join(parts), "color": color, "badge": badge}
+
+
+static func _habitability_caption(v: float) -> String:
+	if v >= 0.80: return "优良"
+	if v >= 0.62: return "可发展"
+	if v >= 0.42: return "有约束"
+	if v >= 0.24: return "困难"
+	return "严峻"
 
 
 func _resources(idx: int, is_water: bool, tech_ids: PackedStringArray) -> Dictionary:

@@ -42,30 +42,46 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 	var cash = float(branch.get("cash_claims", quote.get("cash_claim", 0))) / 10000.0
 	var city_index = host._source_city.get_item_index(int(quote.get("source_cell", host._source_filter)))
 	var city_name = host._source_city.get_item_text(city_index) if city_index >= 0 else host._cell_name(int(quote.get("source_cell", -1)))
+	var caravan := int(quote.get("family_handle", 0)) == 0
 	if host._state.preview_crest != null:
 		host._state.preview_crest.set_semantic(
-			&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house",
-			UITokens.DOSSIER_OXBLOOD if prestige_number >= 3.0 else UITokens.DOSSIER_BRASS)
+			&"population.crowd" if caravan else (&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house"),
+			UITokens.DOSSIER_VERDIGRIS if caravan else (UITokens.DOSSIER_OXBLOOD if prestige_number >= 3.0 else UITokens.DOSSIER_BRASS))
 	if host._state.preview_origin != null:
-		host._state.preview_origin.text = city_name
+		host._state.preview_origin.text = ("%s · 无家族平民移民" % city_name) if caravan else city_name
 	if host._state.preview_state_pill != null:
 		host._state.preview_state_pill.text = ""
 		host._state.preview_state_pill.visible = false
 	host._paint_quick_read(traits, effects if not effects.is_empty() else traits)
 	if host._state.preview_facts != null:
-		host._state.preview_facts.set_facts([
-			{"id": "people", "title": "",
-				"value": UITokens.format_compact_number_cn(people, 0),
-				"subtitle": "", "icon": "family.metric.population",
-				"accent": UITokens.DOSSIER_OXBLOOD},
-			{"id": "works", "title": "",
-				"value": buildings, "subtitle": "", "icon": "economy.building",
-				"accent": UITokens.DOSSIER_UMBER},
-			{"id": "cash", "title": "",
-				"value": UITokens.format_compact_number_cn(cash, 2),
-				"subtitle": "", "icon": "metric.treasury",
-				"accent": UITokens.DOSSIER_BRASS},
-		])
+		if caravan:
+			host._state.preview_facts.set_facts([
+				{"id": "people", "title": "本地平民",
+					"value": UITokens.format_compact_number_cn(people, 0),
+					"subtitle": "", "icon": "family.metric.population",
+					"accent": UITokens.DOSSIER_VERDIGRIS},
+				{"id": "dispatchable", "title": "可移人数",
+					"value": UITokens.format_compact_number_cn(maximum, 0),
+					"subtitle": "", "icon": "population.crowd",
+					"accent": UITokens.DOSSIER_BRASS},
+				{"id": "slot", "title": "家族名额",
+					"value": "不占用", "subtitle": "", "icon": "family.house",
+					"accent": UITokens.DOSSIER_UMBER},
+			])
+		else:
+			host._state.preview_facts.set_facts([
+				{"id": "people", "title": "当地族人",
+					"value": UITokens.format_compact_number_cn(people, 0),
+					"subtitle": "", "icon": "family.metric.population",
+					"accent": UITokens.DOSSIER_OXBLOOD},
+				{"id": "works", "title": "名下建筑",
+					"value": buildings, "subtitle": "", "icon": "economy.building",
+					"accent": UITokens.DOSSIER_UMBER},
+				{"id": "cash", "title": "资金归属",
+					"value": UITokens.format_compact_number_cn(cash, 2),
+					"subtitle": "", "icon": "metric.treasury",
+					"accent": UITokens.DOSSIER_BRASS},
+			])
 	if host._preview_meters != null:
 		host._preview_meters.set_meters([])
 
@@ -102,7 +118,7 @@ static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> 
 	for index in mini(trait_names.size(), 2):
 		var trait_name = String(trait_names[index]).strip_edges()
 		if not trait_name.is_empty():
-			trait_parts.append("[b]%s[/b]" % host._bbcode_escape(trait_name))
+			trait_parts.append("[b]%s[/b]" % _bbcode_escape(trait_name))
 	if trait_names.size() > 2:
 		trait_parts.append("[color=#%s]另 %d 项[/color]" % [
 			UITokens.DOSSIER_INK_MUTED.to_html(false), trait_names.size() - 2])
@@ -121,11 +137,11 @@ static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> 
 		effects.get("effect_descriptions", PackedStringArray()))
 	var effect_parts = PackedStringArray()
 	if not effect_names.is_empty():
-		effect_parts.append("[b]%s[/b]" % host._bbcode_escape(String(effect_names[0])))
+		effect_parts.append("[b]%s[/b]" % _bbcode_escape(String(effect_names[0])))
 		if not effect_copy.is_empty():
-			var current = host._compact_effect_text(String(effect_copy[0]))
+			var current = _compact_effect_text(String(effect_copy[0]))
 			if not current.is_empty():
-				effect_parts.append(host._highlight_effect_metrics(current))
+				effect_parts.append(_highlight_effect_metrics(current))
 		if effect_names.size() > 1:
 			effect_parts.append("[color=#%s]另 %d 项[/color]" % [
 				UITokens.DOSSIER_INK_MUTED.to_html(false), effect_names.size() - 1])
@@ -161,7 +177,7 @@ static func _paint_trait_card(host, traits: Dictionary) -> void:
 	if host._state.trait_rows != null:
 		host._state.trait_rows.set_rows(rows)
 	if host._state.traits_block != null:
-		host._state.traits_block.visible = not rows.is_empty()
+		host._state.traits_block.visible = not rows.is_empty() and host._state.family_details_expanded
 	if host._state.traits_head != null:
 		host._state.traits_head.visible = not rows.is_empty()
 	var preferences := _preference_rows(traits)
@@ -290,9 +306,11 @@ static func _paint_effect_card(host, effects: Dictionary) -> void:
 	if host._state.effect_rows != null:
 		host._state.effect_rows.set_rows(rows)
 	if host._state.effects_block != null:
-		host._state.effects_block.visible = not rows.is_empty()
+		host._state.effects_block.visible = not rows.is_empty() and host._state.family_details_expanded
 	if host._state.effects_head != null:
-		host._state.effects_head.visible = not rows.is_empty()
+		host._state.effects_head.visible = not rows.is_empty() and host._state.family_details_expanded
+	if host._state.traits_head != null and not rows.is_empty():
+		host._state.traits_head.visible = true
 
 
 static func _effect_rows(effects: Dictionary) -> Array:
@@ -469,6 +487,9 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 	if host._preview_family <= 0 and host._selected_quote.is_empty():
 		return
 	host._state.route_block.visible = true
+	var route_head := host._state.route_block.get_parent().get_node_or_null("RouteHead") as Control
+	if route_head != null:
+		route_head.visible = true
 	var waiting = host._target_cell < 0
 	if host._state.route_ready_pill != null:
 		if waiting:
@@ -501,9 +522,63 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 	if kicker != null:
 		kicker.visible = not badges.is_empty()
 	if host._state.route_notes != null:
-		# 路线状态由 pill / facts / kit badges 表达，不再附修饰性引导批注。
-		host._state.route_notes.set_notes([])
-		host._state.route_notes.visible = false
+		var notes := _build_kit_readiness_notes(host, quote, waiting)
+		host._state.route_notes.set_notes(notes)
+		host._state.route_notes.visible = not notes.is_empty()
+
+
+static func _build_kit_readiness_notes(host, quote: Dictionary, waiting: bool) -> Array:
+	if waiting:
+		return []
+	var notes: Array = []
+	var missing_ids: PackedInt32Array = quote.get("kit_missing_goods", PackedInt32Array())
+	if not missing_ids.is_empty():
+		var names := PackedStringArray()
+		for good_id in missing_ids:
+			var label := "物资#%d" % int(good_id)
+			if host._controller != null and host._controller.has_method("good_display_name"):
+				label = String(host._controller.good_display_name(int(good_id)))
+			if not names.has(label):
+				names.append(label)
+		var lead := "源地当前缺货（将先在源地筹备）：" if bool(quote.get("kit_place_buildings", false)) \
+			else "源地部分物资紧缺："
+		notes.append({"id": "kit_missing", "text": lead + "、".join(names), "accent": UITokens.WARN})
+	var supported := int(quote.get("kit_supported_population", 0))
+	var food_q16 := int(quote.get("kit_food_coverage_q16", 0))
+	if supported > 0 or food_q16 > 0:
+		var parts := PackedStringArray()
+		if supported > 0:
+			parts.append("开工建筑可承载约 %s 人" % UITokens.format_compact_number_cn(float(supported), 0))
+		if food_q16 > 0:
+			var pct := mini(999, int(round(float(food_q16) * 100.0 / 65536.0)))
+			parts.append("口粮覆盖 %d%%" % pct)
+		notes.append({"id": "kit_capacity", "text": " · ".join(parts), "accent": UITokens.DOSSIER_VERDIGRIS})
+	return notes
+
+
+static func _compact_effect_text(value: String) -> String:
+	var clean := value.strip_edges()
+	for prefix in ["当地当前威望档：", "当前威望档："]:
+		if clean.begins_with(prefix):
+			return clean.trim_prefix(prefix).strip_edges()
+	return clean
+
+
+static func _bbcode_escape(value: String) -> String:
+	return value.replace("[", "[lb]")
+
+
+static func _highlight_effect_metrics(value: String) -> String:
+	var safe := _bbcode_escape(value)
+	var regex := RegEx.new()
+	regex.compile("[+-]?[0-9]+(?:\\.[0-9]+)?%?")
+	var matches := regex.search_all(safe)
+	for index in range(matches.size() - 1, -1, -1):
+		var found := matches[index]
+		var highlighted := "[b][color=#%s]%s[/color][/b]" % [
+			UITokens.DOSSIER_OXBLOOD.to_html(false), found.get_string()]
+		safe = safe.substr(0, found.get_start()) + highlighted + safe.substr(found.get_end())
+	return safe
 
 
 static func _kit_badge_items(host, quote: Dictionary) -> Array:
