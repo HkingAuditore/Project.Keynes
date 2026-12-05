@@ -42,7 +42,9 @@ float sd_round_box(vec2 p, vec2 h, float r) {
 
 void vertex() {
 	v_style = INSTANCE_CUSTOM;
-	v_local = VERTEX / max(vehicle_world_size * 0.5, 0.001);
+	// QuadMesh size is 1x1 (VERTEX in [-0.5, +0.5]); Transform2D already applies
+	// vehicle_world_size scaling, so signed local coords [-1, +1] are VERTEX * 2.0.
+	v_local = VERTEX * 2.0;
 }
 
 void fragment() {

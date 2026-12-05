@@ -427,11 +427,14 @@ func _fill_readout(data: Dictionary) -> void:
 	var estimated := bool(terms.get("estimated", false))
 	_terms_price.text = "条款总价 %s 分%s" % [_compact(price), "（估算）" if estimated else ""]
 	if estimated:
-		_footer_readout.text = "对方意愿暂不可读，仍可递交，由对方裁断"
+		_footer_readout.text = "对方意愿暂不可读（本地估算），仍可递交由对方裁断"
 	elif float(terms.get("willing", -1.0)) >= 0.0:
-		_footer_readout.text = "意愿 %s · 分差 %s" % [
-			_compact(float(terms.get("willing", 0.0))),
-			_compact(float(terms.get("gap", 0.0)))]
+		var willing_v := float(terms.get("willing", 0.0))
+		var margin := willing_v - price
+		var verdict := "可接受（余 +%s）" % _compact(margin) if margin >= 0.0 \
+			else "尚差 %s 分" % _compact(-margin)
+		_footer_readout.text = "对方意愿 %s vs 条款 %s · %s" % [
+			_compact(willing_v), _compact(price), verdict]
 	else:
 		_footer_readout.text = ""
 	_footer_band.visible = band >= 0

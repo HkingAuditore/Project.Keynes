@@ -71,25 +71,25 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="Kpi0" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 78)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi1" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 78)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi2" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 78)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi3" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 78)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")

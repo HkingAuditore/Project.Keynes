@@ -18,9 +18,12 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	var player_slot = int(host._snapshot.get("country_slot", -1))
 	var heads = maxi(0, int(detail.get("headcount", 0)))
 	var morale = host._ratio(detail.get("morale_q16", host.Q16))
+	var organization = host._ratio(detail.get("organization_q16", host.Q16))
 	var pay = host._ratio(detail.get("pay_ratio_q16", host.Q16))
 	var supply = host._ratio(detail.get("supply_ratio_q16", host.Q16))
 	var ration = host._ratio(detail.get("ration_ratio_q16", host.Q16))
+	var supply_radius = int(detail.get("supply_radius", 3))
+	var nearby_markets = int(detail.get("supply_nearby_markets", -1))
 	var attack = host._raw_q16(detail.get("attack_q16", 0))
 	var defense = host._raw_q16(detail.get("defense_q16", 0))
 	var speed = host._raw_q16(detail.get("speed_q16", host.Q16))
@@ -100,15 +103,30 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 			"reason": explore_reason},
 		{"id": "stop", "label": "停止任务",
 			"enabled": own and (int(detail.get("mission", 0)) != 0 or explore_live)},
+		{"id": "station", "label": "驻防回营", "enabled": own and not engaged},
+		{"id": "disband", "label": "解散部队", "enabled": own and not engaged},
 	]
 	var remaining = 0
 	var path = detail.get("path", null)
 	if path is PackedInt32Array or path is Array:
 		remaining = path.size()
-	var note = ""
+	var note_parts := PackedStringArray()
 	if remaining > 0 and int(detail.get("mission", 0)) != 3:
-		note = "%s · 剩 %d 格" % [
-			String(host.MISSION_LABELS.get(int(detail.get("mission", 0)), "行军")), remaining]
+		note_parts.append("%s · 剩 %d 格" % [
+			String(host.MISSION_LABELS.get(int(detail.get("mission", 0)), "行军")), remaining])
+	if nearby_markets == 0:
+		note_parts.append("补给受阻：%d 格半径内无本国控制市场" % supply_radius)
+	elif nearby_markets > 0 and supply < 0.8:
+		note_parts.append("补给圈 %d 格内有 %d 个本国市场（缺口来自国库预算/市场存货或车队在途）" % [
+			supply_radius, nearby_markets])
+	if engaged:
+		note_parts.append("交战中：实战战力 = 基础攻防 × 凝聚力（士气×组织度×补给×军饷）")
+	var note = " · ".join(note_parts)
+	var supply_caption = "口粮 %s" % host._percent(ration)
+	if nearby_markets == 0:
+		supply_caption = "无近邻市场（半径%d格）" % supply_radius
+	elif nearby_markets > 0:
+		supply_caption = "口粮 %s · %d 市场" % [host._percent(ration), nearby_markets]
 	var dominant_unit = -1
 	if not host._as_array(detail.get("composition", null)).is_empty():
 		dominant_unit = int(host._as_dict(host._as_array(detail.get("composition", null))[0]).get("unit", -1))
@@ -125,13 +143,13 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 			{"id": "heads", "title": "兵力", "value": float(heads), "kind": "count",
 				"icon": &"military.unit.line", "caption": "%d 类兵种" % segments.size()},
 			{"id": "morale", "title": "士气", "value": morale, "kind": "percent",
-				"icon": &"military.army.morale", "caption": "",
-				"tone": "risk" if morale < 0.4 else ("warn" if morale < 0.6 else "")},
+				"icon": &"military.army.morale", "caption": "组织度 %s" % host._percent(organization),
+				"tone": "risk" if (morale < 0.4 or organization < 0.3) else ("warn" if morale < 0.6 else "")},
 			{"id": "supply", "title": "补给", "value": supply, "kind": "percent",
-				"icon": &"military.army.supply", "caption": "口粮 %s" % host._percent(ration),
+				"icon": &"military.army.supply", "caption": supply_caption,
 				"tone": "risk" if supply < 0.5 else ("warn" if supply < 0.8 else "")},
 			{"id": "pay", "title": "军饷", "value": pay, "kind": "percent",
-				"icon": &"military.army.pay", "caption": "",
+				"icon": &"military.army.pay", "caption": "组织度 %s" % host._percent(organization) if pay >= 0.85 else "欠饷影响凝聚力",
 				"tone": "risk" if pay < 0.6 else ("warn" if pay < 0.85 else "")},
 		],
 		"focus_cell": int(detail.get("cell", -1)),
@@ -205,9 +223,10 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	]
 	var footnote_parts = PackedStringArray()
 	if advance >= 0.0:
-		footnote_parts.append("推进 %s" % host._percent(advance))
+		footnote_parts.append("推进 %s（满 100%% 占领目标格）" % host._percent(advance))
 	footnote_parts.append("交战 %d 段" % active_count)
 	footnote_parts.append("接触 %d 边" % edge_count)
+	footnote_parts.append("交战机制：受战场宽度、地形城防、跨河(+15%%守防)与凝聚力影响")
 	var army_rows: Array = []
 	host._append_side_army_rows(army_rows, side_rows, own_slot)
 	host._append_side_army_rows(army_rows, side_rows, enemy_slot)

@@ -147,6 +147,18 @@ static func _on_declare_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	if not bool(row.can_declare):
 		workspace._flash("%s 目前无法宣战：%s" % [String(row.name), String(row.reason)], true)
 		return
+	var now := Time.get_ticks_msec()
+	var armed_id := int(workspace.get_meta("_declare_confirm_id", -1))
+	var armed_until := int(workspace.get_meta("_declare_confirm_until", 0))
+	if armed_id != int(row_id) or now > armed_until:
+		workspace.set_meta("_declare_confirm_id", int(row_id))
+		workspace.set_meta("_declare_confirm_until", now + 6000)
+		workspace._flash(
+			"确认向 %s 宣战？再次点击「宣战」即递交（次日生效，将立刻开放边界战线并进入交战状态）。" % String(row.name),
+			true)
+		return
+	workspace.set_meta("_declare_confirm_id", -1)
+	workspace.set_meta("_declare_confirm_until", 0)
 	workspace._request(PlayerControllerScript.COMMAND_MILITARY_WAR_DECLARE,
 		{"target": int(row.handle)})
 
@@ -189,7 +201,8 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 static func _on_front_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	for row in workspace._war_data.get("fronts", []):
 		if String(row.id) == String(row_id):
-			workspace.dossier_requested.emit("front", int(row.cell), int(row.cell))
+			var edge_key := int(row.get("edge_key", int(row.cell) * 6))
+			workspace.dossier_requested.emit("front", edge_key, int(row.cell))
 			return
 
 # ── commands ────────────────────────────────────────────────────────────

@@ -158,11 +158,11 @@ func _test_token_layer_backend() -> void:
 
 	layer.set_player_slot(0)
 	await process_frame
-	var player_only: Dictionary = layer.debug_snapshot()
-	_expect(int(player_only.get("formation_instances", 0)) == 1,
-		"M2 player-only rollout emits only the player's formation")
-	_expect(int(player_only.get("paper_instances", 0)) == 5,
-		"visible foreign armies stay on paper fallback in M2")
+	var unified_all: Dictionary = layer.debug_snapshot()
+	_expect(int(unified_all.get("formation_instances", 0)) == 15,
+		"unified formation rendering emits formation sprites for both player and AI armies")
+	_expect(int(unified_all.get("paper_instances", 0)) == 1,
+		"only unmapped armies fall back to paper tokens")
 	layer.set_player_slot(-1)
 	await process_frame
 
@@ -227,16 +227,16 @@ func _test_token_layer_backend() -> void:
 	cue_feed.apply_fog(fog_map, true)
 	layer.set_armies(cue_feed)
 	var fogged: Dictionary = layer.debug_snapshot()
-	_expect(int(fogged.get("formation_instances", 0)) == 1,
-		"fog leaves the player's formation visible")
-	_expect(int(fogged.get("paper_instances", 0)) == 4,
-		"fog removes the hidden foreign paper fallback")
+	_expect(int(fogged.get("formation_instances", 0)) == 13,
+		"fog hides the 2-member foreign formation on cell 11 while keeping visible formations")
+	_expect(int(fogged.get("paper_instances", 0)) == 1,
+		"unmapped foreign army stays on paper fallback when visible")
 	_expect(bool(fogged.get("visible_layer", false)),
 		"formation-only armies keep the layer visible")
 	cue_feed.apply_fog(fog_map, false)
 	layer.set_armies(cue_feed)
-	_expect(int(layer.debug_snapshot().get("paper_instances", 0)) == 5,
-		"restoring fog visibility restores the hidden foreign fallback")
+	_expect(int(layer.debug_snapshot().get("formation_instances", 0)) == 15,
+		"restoring fog visibility restores the hidden foreign formation")
 
 	var unbound_layer = _token_script.new()
 	get_root().add_child(unbound_layer)

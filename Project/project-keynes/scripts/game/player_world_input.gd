@@ -134,6 +134,59 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 		owner.select_cell(cell)
 
 
+## 右键短按快捷指令：当前打开己方部队档案时，直接右键地图目标格发起行军/进攻。
+static func _on_tile_right_tapped(owner: PlayerController, world_pos: Vector2) -> void:
+	if owner._runtime_host == null or owner._runtime_host.current_map() == null:
+		return
+	if owner.WorldInput._peace_window_open(owner):
+		return
+	if not owner._state.military_order_mode.is_empty():
+		return
+	if owner._ui_manager == null or not owner._ui_manager.has_method("military_dossier_open") \
+			or not bool(owner._ui_manager.call("military_dossier_open")):
+		return
+	var ctx: Dictionary = owner._ui_manager.get("_military_dossier_context") \
+		if "_military_dossier_context" in owner._ui_manager else {}
+	if String(ctx.get("kind", "")) != "army":
+		return
+	var handle := int(ctx.get("id", 0))
+	if handle <= 0:
+		return
+	var cell: Variant = HexUtils.world_to_wrapped_cell(owner._runtime_host.current_map(), world_pos,
+		owner._runtime_host.hex_size)
+	if cell == null:
+		return
+	var target_cell := int(cell.index)
+	var facade = owner._military_facade()
+	if facade == null or not owner._military_component._is_own_army(owner, facade, handle):
+		return
+	if facade.has_method("preview_path"):
+		var preview: Dictionary = facade.preview_path(handle, target_cell)
+		if not bool(preview.get("ok", false)):
+			var reason := String(preview.get("reason", "military_path_unreachable"))
+			var msg := owner._military_component.command_rejection_message(reason)
+			if owner._ui_manager.has_method("set_military_dossier_feedback"):
+				owner._ui_manager.call("set_military_dossier_feedback", msg, false)
+			elif "_right_panel" in owner._ui_manager and owner._ui_manager._right_panel != null \
+					and owner._ui_manager._right_panel.has_method("set_military_dossier_feedback"):
+				owner._ui_manager._right_panel.set_military_dossier_feedback(msg, false)
+			return
+		var cells_arr: PackedInt32Array = preview.get("cells", PackedInt32Array())
+		var days := int(preview.get("days", 0))
+		var layers = owner._military_layers()
+		if layers != null and layers.has_method("show_military_path_preview"):
+			layers.show_military_path_preview(cells_arr, days)
+		var sent: Dictionary = owner.request_command(&"military.army.move", {
+			"army": handle, "cell": target_cell,
+		})
+		var ok := bool(sent.get("ok", false))
+		var feedback := "右键行军已下达（预计 %d 日，次日启程）。" % days if ok \
+			else String(sent.get("message", "无法行军至此格。"))
+		if "_right_panel" in owner._ui_manager and owner._ui_manager._right_panel != null \
+				and owner._ui_manager._right_panel.has_method("set_military_dossier_feedback"):
+			owner._ui_manager._right_panel.set_military_dossier_feedback(feedback, ok)
+
+
 ## True while the peace window owns map clicks (see select_cell / _on_tile_tapped).
 static func _peace_window_open(owner: PlayerController) -> bool:
 	return owner._ui_manager != null and owner._ui_manager.has_method("is_peace_window_open") \

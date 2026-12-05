@@ -479,6 +479,33 @@ layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("6_table")
 
+[node name="LifecycleRow" type="HBoxContainer" parent="Sheet/Margin/Body/Scroll/Content/ArmyGroup"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="StationButton" parent="Sheet/Margin/Body/Scroll/Content/ArmyGroup/LifecycleRow" instance=ExtResource("8_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+clip_text = false
+text_overrun_behavior = 0
+layout_mode = 2
+size_flags_horizontal = 3
+text = "驻防回营"
+tooltip_text = "将部队整编回所在格本国驻军（交战中不可用）"
+theme_type_variation = &"PKMilitaryCommandButton"
+
+[node name="DisbandButton" parent="Sheet/Margin/Body/Scroll/Content/ArmyGroup/LifecycleRow" instance=ExtResource("8_action")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+clip_text = false
+text_overrun_behavior = 0
+layout_mode = 2
+size_flags_horizontal = 3
+text = "解散部队"
+tooltip_text = "解散部队并复员士兵（连续点击两次确认）"
+theme_type_variation = &"PKMilitaryCommandButton"
+
 [node name="FrontGroup" type="VBoxContainer" parent="Sheet/Margin/Body/Scroll/Content"]
 unique_name_in_owner = true
 visible = false

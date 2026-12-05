@@ -167,18 +167,14 @@ func _frame_visible(i: int) -> bool:
 	var b := _cell_b[i]
 	var a_ok := a >= 0 and a < _visible_cells.size() and _visible_cells[a] != 0
 	var b_ok := b >= 0 and b < _visible_cells.size() and _visible_cells[b] != 0
-	# 交战段横跨两边：参战方那一侧可见才画。only_attacker_side 为真时要求
-	# 进攻方所在格可见（玩家只能看见自己在攻/被攻的那一场），否则任一端可见即可。
+	# 交战段横跨两边：任一参战格在迷雾视野内即显示（避免敌军从迷雾格进攻
+	# 本土时玩家看不到自家挨打的交战环）。
 	if _attacker_visible_required:
-		var attacker_cell := a
-		if i < _attacker_cell.size() and _attacker_cell[i] >= 0:
-			attacker_cell = _attacker_cell[i]
-		return attacker_cell >= 0 and attacker_cell < _visible_cells.size() \
-			and _visible_cells[attacker_cell] != 0
+		return a_ok or b_ok
 	return a_ok or b_ok
 
 
-var _attacker_visible_required := true
+var _attacker_visible_required := false
 var _attacker_cell := PackedInt32Array()
 
 
@@ -217,6 +213,7 @@ func _refresh_instances() -> void:
 		mm.set_instance_custom_data(emitted, Color(p, _pulse[i], _seed(i), 0.0))
 		emitted += 1
 	mm.visible_instance_count = emitted
+	_batch.visible = emitted > 0
 	_stats["engagements"] = _count
 	_stats["visible"] = emitted
 	_update_visibility()

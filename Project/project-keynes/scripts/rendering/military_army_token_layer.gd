@@ -200,11 +200,12 @@ func set_player_slot(slot: int) -> void:
 	if slot == _player_slot:
 		return
 	_player_slot = slot
-	# Formation rollout is player-gated. Re-evaluate now instead of waiting for
-	# an unrelated army/LOD signature change.
+	if _material != null:
+		_material.set_shader_parameter("player_slot", float(_player_slot))
 	_last_signature = -1
 	_last_formation_signature = -1
 	_dirty = true
+	queue_redraw()
 
 
 func set_enabled(enabled: bool) -> void:
@@ -541,8 +542,10 @@ func _process(delta: float) -> void:
 			_update_row_instance_transforms(i, paper_size)
 	if _dirty:
 		_write_instances()
+		queue_redraw()
 	elif moving > 0 and _lod_mode != LOD_AGGREGATE:
 		_update_selection_ring()
+		queue_redraw()
 	_stats["moving"] = moving
 	_material.set_shader_parameter("wall_seconds", _wall_time)
 	_material.set_shader_parameter("visual_day", _visual_day)
@@ -620,6 +623,77 @@ func clear() -> void:
 	_stats["paper_fallback"] = 0
 	_stats["moving"] = 0
 	_update_visibility()
+	queue_redraw()
+
+
+## Unified battlefield HUD nameplate rendered under every visible army in
+## representative/formation LOD: faction accent bar + crisp headcount + status
+## warning pips (low supply / starving / low pay / low morale / in combat).
+func _draw() -> void:
+	if not _enabled or _lod_mode == LOD_AGGREGATE or _army_count <= 0:
+		return
+	var font := ThemeDB.fallback_font
+	if font == null:
+		return
+	var inv_z := 1.0 / maxf(_camera_zoom, 0.35)
+	var font_px := clampi(int(round(11.0 * inv_z)), 8, 22)
+	var pill_h := float(font_px) + 5.0 * inv_z
+	var y_off := _hex_size * 0.56
+	var bg_col := Color(0.11, 0.09, 0.07, 0.84)
+	var border_col := Color(0.84, 0.74, 0.54, 0.65)
+	var text_col := Color(0.97, 0.94, 0.87, 0.98)
+	var drawn := 0
+	for row in _army_count:
+		if drawn >= 192:
+			break
+		if _vis[row] == 0 or _formed_count[row] <= 0 or is_nan(_ax[row]):
+			continue
+		var heads := int(_heads[row])
+		if heads <= 0:
+			continue
+		var label := _format_heads(heads)
+		var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x
+		var flags := int(_flags[row])
+		var pips: Array[Color] = []
+		if (flags & (1 << 4)) != 0:
+			pips.append(Color(0.92, 0.26, 0.20, 1.0)) # in combat
+		if (flags & (1 << 1)) != 0:
+			pips.append(Color(0.86, 0.18, 0.16, 1.0)) # starving
+		elif (flags & (1 << 0)) != 0:
+			pips.append(Color(0.92, 0.54, 0.16, 1.0)) # low supply
+		if (flags & (1 << 2)) != 0:
+			pips.append(Color(0.94, 0.76, 0.18, 1.0)) # low pay
+		if (flags & (1 << 3)) != 0:
+			pips.append(Color(0.66, 0.42, 0.86, 1.0)) # low morale
+		var pip_r := 2.4 * inv_z
+		var pips_w := float(pips.size()) * (pip_r * 2.5) + (2.0 * inv_z if not pips.is_empty() else 0.0)
+		var pad_x := 4.5 * inv_z
+		var stripe_w := 3.2 * inv_z
+		var pill_w := stripe_w + pad_x + text_w + pips_w + pad_x
+		var center := Vector2(_ax[row], _ay[row] + y_off)
+		var rect := Rect2(center - Vector2(pill_w * 0.5, pill_h * 0.5), Vector2(pill_w, pill_h))
+		var faction_col := CountryBorderLayer.country_color(int(_slot[row]), _player_slot, Color(0.84, 0.68, 0.34))
+		var is_sel := int(_cell[row]) == _selected_cell
+		draw_rect(rect, bg_col, true)
+		draw_rect(Rect2(rect.position, Vector2(stripe_w, rect.size.y)), faction_col, true)
+		draw_rect(rect, Color(0.96, 0.80, 0.36, 0.95) if is_sel else border_col, false, 1.1 * inv_z)
+		var baseline := Vector2(rect.position.x + stripe_w + pad_x,
+			rect.position.y + rect.size.y * 0.5 + float(font_px) * 0.34)
+		draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, text_col)
+		var px := baseline.x + text_w + 3.5 * inv_z
+		var py := rect.position.y + rect.size.y * 0.5
+		for pip in pips:
+			draw_circle(Vector2(px, py), pip_r, pip)
+			px += pip_r * 2.5
+		drawn += 1
+
+
+static func _format_heads(heads: int) -> String:
+	if heads >= 10000:
+		return "%dK" % int(round(float(heads) / 1000.0))
+	if heads >= 1000:
+		return "%.1fK" % (float(heads) / 1000.0)
+	return "%d" % heads
 
 
 func debug_snapshot() -> Dictionary:

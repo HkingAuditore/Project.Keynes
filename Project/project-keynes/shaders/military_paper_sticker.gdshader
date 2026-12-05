@@ -44,8 +44,10 @@ uniform vec4 tear_color : source_color = vec4(1.0, 0.988, 0.945, 1.0);
 uniform vec4 select_color : source_color = vec4(0.72, 0.19, 0.13, 1.0);
 uniform float grain_strength : hint_range(0.0, 1.0) = 0.45;
 uniform float outline_strength : hint_range(0.0, 1.0) = 0.85;
+uniform float player_slot = -1.0;
+uniform vec4 player_color : source_color = vec4(0.90, 0.73, 0.38, 1.0);
 uniform sampler2D paper_decal : filter_linear, repeat_disable;
-uniform float paper_decal_strength : hint_range(0.0, 1.0) = 0.58;
+uniform float paper_decal_strength : hint_range(0.0, 1.0) = 0.28;
 
 varying flat vec4 v_style;   // x=owner slot, y=unit class, z=headcount, w=flags
 varying vec2 v_world;
@@ -79,6 +81,9 @@ float tear_offset(vec2 p, float seed) {
 }
 
 vec3 owner_ink(float slot) {
+	if (player_slot >= 0.0 && abs(slot - player_slot) < 0.5) {
+		return player_color.rgb;
+	}
 	float h = fract(slot * 0.61803398875 + 0.137);
 	float s = 0.60;
 	float v = 0.80;
@@ -123,21 +128,36 @@ float seg_digit(vec2 uv, int digit, float aa) {
 }
 
 float headcount_glyphs(vec2 p, float heads, float aa) {
-	float value = clamp(heads, 0.0, 9999.0);
-	int digits = 3;
-	if (value >= 1000.0) { value = floor(value / 100.0); digits = 2; }
+	bool in_thousands = heads >= 1000.0;
+	float value = in_thousands ? clamp(floor(heads / 1000.0), 1.0, 99.0) : clamp(heads, 0.0, 999.0);
+	int digits = in_thousands ? (value >= 10.0 ? 2 : 1) : (value >= 100.0 ? 3 : (value >= 10.0 ? 2 : 1));
 	int v = int(value);
-	float adv = 0.30;
-	float x0 = -float(digits) * adv * 0.5 + adv * 0.5;
+	float adv = 0.28;
+	int slots = digits + (in_thousands ? 1 : 0);
+	float x0 = -float(slots) * adv * 0.5 + adv * 0.5;
 	float acc = 0.0;
 	for (int i = 0; i < 3; i++) {
 		if (i >= digits) { break; }
 		int place = digits - 1 - i;
 		int scale = (place == 2) ? 100 : ((place == 1) ? 10 : 1);
 		int dv = (v / scale) % 10;
-		vec2 duv = (p - vec2(x0 + adv * float(i), 0.0)) / vec2(0.30, 0.30);
+		vec2 duv = (p - vec2(x0 + adv * float(i), 0.0)) / vec2(0.28, 0.28);
 		if (abs(duv.x) < 0.5 && abs(duv.y) < 1.0) {
-			acc = max(acc, seg_digit(duv, dv, aa / 0.30));
+			acc = max(acc, seg_digit(duv, dv, aa / 0.28));
+		}
+	}
+	if (in_thousands) {
+		// Draw a crisp 'K' glyph at the trailing slot so 1500 reads "1K", never "15".
+		vec2 kp = (p - vec2(x0 + adv * float(digits), 0.0)) / vec2(0.28, 0.28);
+		if (abs(kp.x) < 0.5 && abs(kp.y) < 1.0) {
+			float stem = sd_rounded_box(kp - vec2(-0.22, 0.0), vec2(0.06, 0.44), 0.02);
+			vec2 u_p = kp - vec2(0.04, 0.20);
+			float upper = abs(u_p.x - u_p.y) * 0.7071 - 0.055;
+			upper = max(upper, max(abs(u_p.x) - 0.24, abs(u_p.y) - 0.24));
+			vec2 l_p = kp - vec2(0.04, -0.20);
+			float lower = abs(l_p.x + l_p.y) * 0.7071 - 0.055;
+			lower = max(lower, max(abs(l_p.x) - 0.24, abs(l_p.y) - 0.24));
+			acc = max(acc, smoothstep(aa / 0.28, -aa / 0.28, min(stem, min(upper, lower))));
 		}
 	}
 	return acc;

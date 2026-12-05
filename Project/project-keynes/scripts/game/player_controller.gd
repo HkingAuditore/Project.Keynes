@@ -339,6 +339,10 @@ func _on_tile_tapped(world_pos: Vector2) -> void:
 	WorldInput._on_tile_tapped(self, world_pos)
 
 
+func _on_tile_right_tapped(world_pos: Vector2) -> void:
+	WorldInput._on_tile_right_tapped(self, world_pos)
+
+
 ## 军务档案拾取入口：命中部队/战线时打开右栏档案并返回 true（本次点击不再选格）。
 ## 拾取本身在图层里完成（token / front 各自拥有几何），这里只转发与接线。
 func get_country_facade():

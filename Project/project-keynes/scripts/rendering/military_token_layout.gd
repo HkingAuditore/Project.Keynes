@@ -274,21 +274,17 @@ static func _heading_radians(layer: MilitaryArmyTokenLayer, row: int) -> float:
 
 
 static func _owner_tint(layer: MilitaryArmyTokenLayer, slot: int) -> Color:
-	var hue := fposmod(float(slot) * 0.61803398875 + 0.04, 1.0)
-	return Color.from_hsv(hue, 0.46, 0.82)
+	return CountryBorderLayer.country_color(slot, layer._player_slot, Color(0.84, 0.68, 0.34))
 
 
 static func _composition_prototypes(layer: MilitaryArmyTokenLayer, feed, row: int) -> PackedByteArray:
 	var out := PackedByteArray()
 	if not layer._has_formation_backend or feed == null:
 		return out
-	# M2 rollout is player-only. During late binding the production player slot
-	# is -1; fail closed to paper rather than treating every country as the player.
-	# Explicit harness/debug fixtures may opt into all-row rendering.
-	if layer._player_slot >= 0:
-		if layer._slot[row] != layer._player_slot:
-			return out
-	elif not layer._formation_allow_all_for_tests:
+	# Unify visual style across player AND AI armies once the player slot is bound
+	# (during late binding with player_slot == -1, fail closed to paper unless a
+	# test fixture explicitly opts into all-row rendering).
+	if layer._player_slot < 0 and not layer._formation_allow_all_for_tests:
 		return out
 	var composition: Array[Dictionary] = feed.get_army_top3_composition(row)
 	if composition.is_empty():

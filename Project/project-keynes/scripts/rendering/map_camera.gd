@@ -31,6 +31,8 @@ var drawn_frame: DrawnFrame
 
 # 当用户"点按"（而非拖拽/捏合）地图时发出，参数为世界坐标。由 main.gd 连接做选格。
 signal tile_tapped(world_pos: Vector2)
+# 右键短按（未拖拽平移）时发出，用于部队快捷行军/攻击。
+signal tile_right_tapped(world_pos: Vector2)
 signal zoom_changed(value: float)
 signal view_changed(world_rect: Rect2, center: Vector2, zoom_value: float)
 
@@ -86,6 +88,10 @@ var _press_active: bool = false        # 左键/单指是否按下（用于 tap 
 var _press_screen: Vector2 = Vector2.ZERO
 var _press_time_ms: int = 0
 var _press_moved: float = 0.0          # 按下后累计移动像素
+var _right_press_active: bool = false
+var _right_press_screen: Vector2 = Vector2.ZERO
+var _right_press_time_ms: int = 0
+var _right_press_moved: float = 0.0
 # ── 惯性 ──
 var _pan_velocity: Vector2 = Vector2.ZERO   # 世界单位/秒
 var _prev_position: Vector2 = Vector2.ZERO
@@ -371,12 +377,23 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 				_end_pan()
 				_end_press(mb.position)
 		_:
-			# 右键/中键（pan_button 及中键）：纯平移，不参与 tap 选格
+			# 右键/中键（pan_button 及中键）：拖拽平移；右键短按（移动 < 6px）发出 tile_right_tapped
 			if mb.button_index == pan_button or mb.button_index == MOUSE_BUTTON_MIDDLE:
 				if mb.pressed:
 					_begin_pan()
+					if mb.button_index == MOUSE_BUTTON_RIGHT:
+						_right_press_active = true
+						_right_press_screen = mb.position
+						_right_press_time_ms = Time.get_ticks_msec()
+						_right_press_moved = 0.0
 				else:
 					_end_pan()
+					if mb.button_index == MOUSE_BUTTON_RIGHT and _right_press_active:
+						_right_press_active = false
+						var dt_ms := Time.get_ticks_msec() - _right_press_time_ms
+						var moved := maxf(_right_press_moved, mb.position.distance_to(_right_press_screen))
+						if moved <= 6.0 and dt_ms <= int(tap_max_time * 1000.0):
+							tile_right_tapped.emit(safe_screen_to_world(mb.position))
 
 func _handle_mouse_motion(mm: InputEventMouseMotion) -> void:
 	if _pinching or _multitouch_guard:
@@ -387,6 +404,8 @@ func _handle_mouse_motion(mm: InputEventMouseMotion) -> void:
 	_clamp_position()
 	if _press_active:
 		_press_moved += mm.relative.length()
+	if _right_press_active:
+		_right_press_moved += mm.relative.length()
 
 # ── 触摸：仅用于多指捏合 + 守卫，单指交给模拟鼠标 ──
 

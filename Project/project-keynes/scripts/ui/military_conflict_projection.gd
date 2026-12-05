@@ -42,7 +42,9 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 		attacker = bool(war.get("attacker", true))
 	var enemy_slot := int(war.get("defender_slot" if attacker else "attacker_slot",
 		war.get("enemy_slot", -1)))
-	var score := float(war.get("score_q16", 0)) / MilitaryViewModel.Q16 * 100.0
+	# `score_q16` from C++ is already points * 65536 (e.g. +6 pts = 6 * 65536),
+	# NOT a 0..1 ratio; do not multiply by 100 again.
+	var score := float(war.get("score_q16", 0)) / MilitaryViewModel.Q16
 	var parts: Array = []
 	var raw_parts := MilitaryViewModel._as_dict(war.get("score_parts", null))
 	if not raw_parts.is_empty():
@@ -50,7 +52,8 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 				["occupation", "占领", &"military.plan.target"],
 				["annihilation", "歼灭", &"military.army.attack"],
 				["attrition", "损耗", &"military.army.defense"]]:
-			var value := float(raw_parts.get(String(spec[0]), 0.0))
+			var raw_v := float(raw_parts.get(String(spec[0]), 0.0))
+			var value := raw_v / MilitaryViewModel.Q16 if absf(raw_v) > 200.0 else raw_v
 			parts.append({"id": String(spec[0]), "label": String(spec[1]), "icon": spec[2],
 				"value": clampf(value / 40.0, -1.0, 1.0), "text": "%+.0f" % value})
 	var days := maxi(0, owner._day - int(war.get("start_day", owner._day)))
@@ -137,11 +140,13 @@ static func front_rows(owner: MilitaryViewModel) -> Array:
 	var counts := {}
 	var progress = owner._snapshot.get("front_edge_progress", PackedByteArray())
 	for i in range(keys.size()):
-		var cell := int(keys[i]) / 6
-		var entry: Dictionary = counts.get(cell, {"count": 0, "progress": -1})
+		var edge_key := int(keys[i])
+		var cell := edge_key / 6
+		var entry: Dictionary = counts.get(cell, {"count": 0, "progress": -1, "edge_key": edge_key})
 		entry["count"] = int(entry["count"]) + 1
 		if progress is PackedByteArray and i < progress.size() and int(progress[i]) != 255:
 			entry["progress"] = int(progress[i])
+			entry["edge_key"] = edge_key
 		counts[cell] = entry
 	var rows: Array = []
 	for cell in counts.keys():
@@ -153,19 +158,25 @@ static func front_rows(owner: MilitaryViewModel) -> Array:
 				zone_row = row
 				break
 		if zone_row.is_empty():
-			zone_row = {"zone": zone, "cell": int(cell), "edges": [], "count": 0,
-				"progress": -1}
+			zone_row = {"zone": zone, "cell": int(cell), "edge_key": int(entry.get("edge_key", int(cell) * 6)),
+				"edges": [], "count": 0, "progress": -1}
 			rows.append(zone_row)
 		(zone_row.edges as Array).append(int(cell))
 	var out: Array = []
 	for row in rows:
 		var best := -1
+		var best_edge := int(row.get("edge_key", int(row.cell) * 6))
 		for cell in row.edges:
-			best = maxi(best, int((counts[cell] as Dictionary).get("progress", -1)))
+			var cell_entry: Dictionary = counts[cell]
+			var cell_prog := int(cell_entry.get("progress", -1))
+			if cell_prog > best:
+				best = cell_prog
+				best_edge = int(cell_entry.get("edge_key", int(cell) * 6))
 		out.append({
 			"id": String(row.zone),
 			"zone": String(row.zone),
 			"cell": int(row.cell),
+			"edge_key": best_edge,
 			"edges": (row.edges as Array).size(),
 			"progress": maxf(0.0, float(best) / 254.0),
 			"progress_text": "交战中" if best >= 0 else "—",
@@ -281,6 +292,9 @@ static func declare_candidates(owner: MilitaryViewModel) -> Array:
 		var handle := owner._handle_for_slot(int(slot))
 		var status := owner._war_status(int(slot))
 		var reason := String(status.reason)
+		# Native core refuses MCMD_WAR_DECLARE when the attacker has zero soldiers.
+		if reason.is_empty() and int(owner._snapshot.get("soldiers", 0)) <= 0:
+			reason = "尚无常备兵力（需先建兵营并征募士兵）"
 		# A country without a Country handle cannot be addressed by war.declare;
 		# saying so beats sending a command that the runtime rejects.
 		if handle == 0 and reason.is_empty():
@@ -384,6 +398,12 @@ static func _war_status(owner: MilitaryViewModel, slot: int) -> Dictionary:
 		if int(row.get("attacker_slot", -1)) == slot \
 				or int(row.get("defender_slot", -1)) == slot:
 			return {"war": true, "truce_until": -1, "reason": "正在交战"}
+	var truces := MilitaryViewModel._as_dict(owner._snapshot.get("truces", null))
+	if not truces.is_empty():
+		var until_snap := int(truces.get(slot, truces.get(str(slot), -1)))
+		if until_snap > owner._day:
+			return {"war": false, "truce_until": until_snap,
+				"reason": "停战至%s" % WorldClock.date_text_for_day(until_snap)}
 	if owner._player_controller != null and owner._player_controller.has_method("military_truce_until"):
 		var until := int(owner._player_controller.call("military_truce_until", slot))
 		if until > owner._day:

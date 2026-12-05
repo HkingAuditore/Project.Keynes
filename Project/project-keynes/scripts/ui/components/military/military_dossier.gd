@@ -59,6 +59,8 @@ const FRONT_ARMY_COLUMNS := [
 @onready var _area_button: Button = %AreaButton
 @onready var _explore_button: Button = %ExploreButton
 @onready var _stop_button: Button = %StopButton
+@onready var _station_button: Button = %StationButton
+@onready var _disband_button: Button = %DisbandButton
 @onready var _stance: OptionButton = %Stance
 @onready var _radius: SpinBox = %Radius
 @onready var _radius_label: Label = %Label
@@ -83,6 +85,7 @@ var _badge_signature := ""
 var _entered := false
 var _order_state: Dictionary = {}
 var _own := false
+var _disband_armed_until_ms := 0
 
 
 func _ready() -> void:
@@ -105,6 +108,10 @@ func _ready() -> void:
 		"选择探查范围，部队自动探索后返回出发点", true)
 	IconButton.apply_with_text(_stop_button, &"action.pause", "停止", IconButton.SMALL,
 		"停止行军、区域控制或探路")
+	IconButton.apply_with_text(_station_button, &"military.plan.barracks", "驻防回营", IconButton.SMALL,
+		"将部队整编回所在格本国驻军（交战中不可用）")
+	IconButton.apply_with_text(_disband_button, &"action.close", "解散部队", IconButton.SMALL,
+		"解散部队并复员士兵（连续点两次确认）")
 	IconButton.apply_with_text(%ConfirmOrder, &"action.confirm", "执行", IconButton.SMALL,
 		"提交当前地图指令")
 	IconButton.apply_with_text(%CancelOrder, &"action.back", "返回", IconButton.SMALL,
@@ -112,12 +119,13 @@ func _ready() -> void:
 	IconButton.apply_with_text(_front_locate_button, &"action.pin", "定位战线", IconButton.SMALL,
 		"把镜头移到这段战线")
 	for button in [_close_button, _locate_button, _move_button, _area_button,
-			_explore_button, _stop_button,
+			_explore_button, _stop_button, _station_button, _disband_button,
 			%ConfirmOrder, %CancelOrder, _front_locate_button]:
 		button.focus_mode = Control.FOCUS_ALL
 		if button != _close_button:
 			_apply_command_button_style(button, button == %ConfirmOrder)
-		var min_h := 38.0 if button in [_locate_button, _stop_button] else 44.0
+		var min_h := 34.0 if button in [_station_button, _disband_button] else (
+			38.0 if button in [_locate_button, _stop_button] else 44.0)
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
 			maxf(button.custom_minimum_size.y, min_h))
 		UIAnimation.bind_tactile_button(button)
@@ -128,6 +136,8 @@ func _ready() -> void:
 	_area_button.pressed.connect(func() -> void: _emit_action(&"area", {}))
 	_explore_button.pressed.connect(func() -> void: _emit_action(&"explore", {}))
 	_stop_button.pressed.connect(func() -> void: _emit_action(&"stop", {}))
+	_station_button.pressed.connect(func() -> void: _emit_action(&"station", {}))
+	_disband_button.pressed.connect(_on_disband_pressed)
 	for label in ["固守", "推进", "强攻", "撤退", "海运中"]:
 		_stance.add_item(label)
 	_stance.set_item_disabled(4, true)
@@ -357,9 +367,28 @@ func _apply_actions(actions: Array, selected: int) -> void:
 		_explore_button.tooltip_text = "选择探查范围，部队自动探索后返回出发点（E）"
 	_stop_button.visible = _own and by_id.has("stop")
 	_stop_button.disabled = not bool(by_id.get("stop", false))
+	_station_button.visible = _own and by_id.has("station")
+	_station_button.disabled = selected <= 0 or not bool(by_id.get("station", false))
+	_disband_button.visible = _own and by_id.has("disband")
+	_disband_button.disabled = selected <= 0 or not bool(by_id.get("disband", false))
+	if Time.get_ticks_msec() > _disband_armed_until_ms:
+		_disband_button.text = "解散部队"
+	%LifecycleRow.visible = _station_button.visible or _disband_button.visible
 	%ArmyActions.visible = _move_button.visible or _area_button.visible \
 		or _explore_button.visible
 	%UtilityRow.visible = _locate_button.visible or _stop_button.visible or %StanceRow.visible
+
+
+func _on_disband_pressed() -> void:
+	var now := Time.get_ticks_msec()
+	if now > _disband_armed_until_ms:
+		_disband_armed_until_ms = now + 5000
+		_disband_button.text = "确认解散？"
+		show_feedback("再点一次「确认解散」复员该部队（次日生效）。", false)
+		return
+	_disband_armed_until_ms = 0
+	_disband_button.text = "解散部队"
+	_emit_action(&"disband", {})
 
 
 ## 选点草稿是会话输入状态，和每日军事快照分开写；刷新不会清掉路线或焦点。
@@ -398,7 +427,7 @@ func set_order_state(state: Dictionary) -> void:
 			%OrderSummary.text = "预计行军 %d 日" % int(state.get("days", 0))
 	%CommandHint.theme_type_variation = &"PKDossierCaption"
 	%CommandHint.text = String(state.get("message", "")) if active else (
-		"地图点选目的地；Esc 返回。" if _own else "可查看战备与编成。")
+		"左键选任务或直接右键地图目标格快速行军；Esc 返回。" if _own else "可查看战备与编成。")
 	%CommandHint.visible = true
 	if not active and was_active and _kind == "army" and is_visible_in_tree():
 		(_move_button if _own else _locate_button).grab_focus()

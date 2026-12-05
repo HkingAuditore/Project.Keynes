@@ -93,7 +93,10 @@ void fragment() {
 	if (has_lut) {
 		vec4 lut = sample_lut(v_uv);
 		if (lut.a >= 0.5) {
-			vec3 ink = hatcher_ink(lut.r * 255.0, 1.0);
+			float raw_slot = floor(lut.r * 255.0 + 0.5);
+			// MilitaryOccupationLayer encodes country slot 0 as 255 to distinguish from empty 0.
+			float decoded_slot = raw_slot > 254.5 ? 0.0 : raw_slot;
+			vec3 ink = hatcher_ink(decoded_slot, 1.0);
 			vec2 world = v_uv * world_size + world_origin;
 			float lod = fwidth(world.x) * 0.6 + fwidth(world.y) * 0.6;
 			// 45° 斜纹：对角坐标 + 铅笔抖动，条纹边界不是直线。

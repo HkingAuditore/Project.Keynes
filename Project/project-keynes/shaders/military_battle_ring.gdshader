@@ -42,9 +42,11 @@ varying vec4 v_style;
 #include "res://shaders/include/military_paper_common.gdshaderinc"
 
 void vertex() {
-	v_local = VERTEX / max(battle_radius, 0.001);
+	// QuadMesh size is 1x1 (VERTEX in [-0.5, +0.5]); transform already scales
+	// to battle_radius * 2 in world space, so v_local is simply VERTEX * 2.0.
+	v_local = VERTEX * 2.0;
 	v_world = MODEL_MATRIX[3].xy;
-	v_style = COLOR;
+	v_style = INSTANCE_CUSTOM;
 }
 
 void fragment() {
@@ -88,8 +90,8 @@ void fragment() {
 	float tick = (1.0 - smoothstep(0.0, aa * 6.0, min(tick_phase, 1.0 - tick_phase))) * ring_band;
 	col = mix(col, pencil_color.rgb, tick * 0.5);
 
-	// 环内交叉短剑，按 LOD 淡出。
-	float sword_fade = 1.0 - smoothstep(0.06, 0.22, aa);
+	// 环内交叉短剑：若已有蜡印贴图且显影，避免与程序化短剑重影；仅在贴图弱时补画。
+	float sword_fade = (1.0 - smoothstep(0.06, 0.22, aa)) * (1.0 - smoothstep(0.15, 0.35, battle_decal_strength));
 	vec2 sp = p * 2.0;
 	vec2 rp = vec2(sp.x * 0.7071 + sp.y * 0.7071, -sp.x * 0.7071 + sp.y * 0.7071);
 	float blade_a = (1.0 - smoothstep(0.05, 0.09, abs(sp.x))) * step(abs(sp.y), 0.80);

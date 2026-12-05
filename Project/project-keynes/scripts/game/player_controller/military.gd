@@ -468,11 +468,23 @@ static func battle_log_probe(host) -> Dictionary:
 	return {"available": false, "reason": "military_battle_log_api_missing"}
 
 
-## Truce end day with a country slot, -1 when none. The bridge has no truce
-## query; the war chapter shows "正在交战" without this and must not guess a date.
-
-static func military_truce_until(host, _slot: int) -> int:
-	return -1
+## Truce end day with a country slot, -1 when none.
+static func military_truce_until(host, slot: int) -> int:
+	if slot < 0 or host == null:
+		return -1
+	var facade = host._military_facade()
+	if facade == null or not facade.has_method("country_snapshot"):
+		return -1
+	var handle := int(host.country_handle()) if host.has_method("country_handle") else 0
+	if handle == 0:
+		return -1
+	var snap = facade.call("country_snapshot", handle)
+	if not (snap is Dictionary):
+		return -1
+	var truces = (snap as Dictionary).get("truces", null)
+	if not (truces is Dictionary):
+		return -1
+	return int((truces as Dictionary).get(slot, (truces as Dictionary).get(str(slot), -1)))
 
 
 

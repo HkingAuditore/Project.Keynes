@@ -36,6 +36,9 @@ static func configure(owner: PlayerController,
 static func _connect_runtime(owner: PlayerController) -> void:
 	if owner._camera != null and not owner._camera.tile_tapped.is_connected(owner._on_tile_tapped):
 		owner._camera.tile_tapped.connect(owner._on_tile_tapped)
+	if owner._camera != null and owner._camera.has_signal("tile_right_tapped") \
+			and not owner._camera.tile_right_tapped.is_connected(owner._on_tile_right_tapped):
+		owner._camera.tile_right_tapped.connect(owner._on_tile_right_tapped)
 	if owner._camera != null and owner._camera.has_signal("zoom_changed") \
 			and not owner._camera.zoom_changed.is_connected(owner._on_camera_zoom_changed):
 		owner._camera.zoom_changed.connect(owner._on_camera_zoom_changed)

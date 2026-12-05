@@ -457,12 +457,52 @@ func pick_at_world(world: Vector2) -> Dictionary:
 		if handle != 0:
 			return {"kind": "army", "handle": handle,
 				"cell": int(army.get("cell", -1)), "row": int(army.get("row", -1))}
+	# 交战环拾取：直接点击地图交战进度环即可打开该战线/战斗详情。
+	if battle_layer != null and int(_feed.engagement_count) > 0:
+		var battle_edge := _pick_battle_ring_edge(world)
+		if battle_edge >= 0:
+			return {"kind": "front", "edge": battle_edge, "cell": int(battle_edge) / 6}
 	if front_layer != null and int(_feed.front_edge_count) > 0:
 		var edge: int = front_layer.pick_edge_at(
 			world, _hex_size * PICK_EDGE_TOLERANCE_RATIO)
 		if edge >= 0:
 			return {"kind": "front", "edge": edge, "cell": int(edge) / 6}
 	return {}
+
+
+func _pick_battle_ring_edge(world: Vector2) -> int:
+	if _map == null or _feed == null or int(_feed.engagement_count) <= 0:
+		return -1
+	var neighbors: PackedInt32Array = _map.neighbor_indices_packed()
+	if neighbors.is_empty():
+		return -1
+	var max_dist := _hex_size * 0.66
+	var best_dist := max_dist
+	var best_edge := -1
+	for i in int(_feed.engagement_count):
+		var a := int(_feed.engagement_cell_a[i])
+		var b := int(_feed.engagement_cell_b[i])
+		var ca = _map.cell_at(a)
+		var cb = _map.cell_at(b)
+		if ca == null or cb == null:
+			continue
+		var wa := HexUtils.cube_to_world(ca.q, ca.r, _hex_size)
+		var wb := HexUtils.cube_to_world(cb.q, cb.r, _hex_size)
+		if _wrap > 0.0001:
+			wb = HexUtils.nearest_display_world(wb, wa.x, _wrap)
+			wa = HexUtils.nearest_display_world(wa, world.x, _wrap)
+			wb = HexUtils.nearest_display_world(wb, wa.x, _wrap)
+		var mid := (wa + wb) * 0.5
+		var d := mid.distance_to(world)
+		if d > best_dist:
+			continue
+		var lo := mini(a, b)
+		var hi := maxi(a, b)
+		var key := _edge_key_between(neighbors, lo, hi)
+		if key >= 0:
+			best_dist = d
+			best_edge = key
+	return best_edge
 
 
 func army_anchor_world(handle: int) -> Vector2:

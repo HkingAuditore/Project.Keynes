@@ -128,11 +128,11 @@ void fragment() {
 			discard;
 		}
 
-		// Preserve the model-generated painting. Instance color only gives the
-		// formation a faint owner/prototype wash, never a flat vector recolor.
+		// Preserve the model-generated painting while giving a readable faction
+		// color wash so player vs enemy formations are distinct at a glance.
 		float paint_luma = dot(paint.rgb, vec3(0.2126, 0.7152, 0.0722));
-		vec3 team_wash = mix(vec3(paint_luma), v_tint, 0.28);
-		paint.rgb = mix(paint.rgb, team_wash, 0.10);
+		vec3 team_wash = mix(vec3(paint_luma), v_tint, 0.52);
+		paint.rgb = mix(paint.rgb, team_wash, 0.26);
 
 		float variant = fract((v_custom.w + 1.0) * 0.61803398875) - 0.5;
 		paint.rgb += vec3(variant * 0.018, -variant * 0.009, variant * 0.006);

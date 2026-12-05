@@ -91,16 +91,20 @@ static func army_detail(owner: MilitaryViewModel, army: Dictionary, prefetched: 
 	var days = detail.get("supply_days", null)
 	if days is PackedInt64Array or days is Array:
 		for index in range(mini(days.size(), MilitaryViewModel.SUPPLY_CLASSES.size())):
-			var value := float(days[index])
+			var raw_days := int(days[index])
+			# -1 means this formation has zero daily consumption for this supply class.
+			if raw_days < 0:
+				continue
+			var value := float(raw_days)
 			var label := String(MilitaryViewModel.SUPPLY_CLASSES[index].label)
 			if index == 3 and value <= 0.0:
 				continue
 			supply.append({"id": index, "label": label, "icon": MilitaryViewModel.SUPPLY_CLASSES[index].icon,
 				"value": clampf(value / MilitaryViewModel.SUPPLY_HORIZON_DAYS, 0.0, 1.0),
-				"text": "%d 日" % int(value), "marker": 7.0 / MilitaryViewModel.SUPPLY_HORIZON_DAYS,
+				"text": "%d 日" % raw_days, "marker": 7.0 / MilitaryViewModel.SUPPLY_HORIZON_DAYS,
 				"color": UITokens.DOSSIER_OXBLOOD if value < 3.0 else (UITokens.DOSSIER_BRASS
 					if value < 7.0 else UITokens.DOSSIER_VERDIGRIS),
-				"tooltip": "%s 可支撑 %d 日" % [label, int(value)]})
+				"tooltip": "%s 可支撑 %d 日" % [label, raw_days]})
 	return {
 		"handle": int(army.get("handle", 0)),
 		"name": owner.army_name(army),

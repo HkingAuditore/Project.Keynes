@@ -75,9 +75,15 @@ static func _on_military_dossier_action_requested(host, action: StringName, payl
 		&"radius":
 			host._player_controller.set_military_arm_order_radius(int(payload.get("radius", 1)))
 			return
-		&"stop", &"stance":
+		&"stop", &"stance", &"station", &"disband":
 			host._player_controller.cancel_military_arm_order()
-			var command := &"military.army.stop" if action == &"stop" else &"military.army.stance"
+			var command := &"military.army.stop"
+			if action == &"stance":
+				command = &"military.army.stance"
+			elif action == &"station":
+				command = &"military.army.station"
+			elif action == &"disband":
+				command = &"military.army.disband"
 			result = host._player_controller.request_command(command,
 				{"army": handle, "stance": int(payload.get("stance", 0))})
 		_:

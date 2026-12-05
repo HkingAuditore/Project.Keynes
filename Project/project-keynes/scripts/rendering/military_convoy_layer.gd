@@ -74,7 +74,7 @@ func _ensure_nodes() -> void:
 	_batch.texture = CountryBorderLayer.get_white_texture()
 	_batch.material = _material
 	add_child(_batch)
-	# 路线虚线：车队 -> 目的地的一条短虚线，复用 Line2D 的轻量绘制。
+	# 路线虚线：每支车队独立画一条 [pos, dst] 线段（避免单 Line2D 把车队 1 终点连到车队 2 起点）。
 	_routes = Line2D.new()
 	_routes.name = "ConvoyRoutes"
 	_routes.width = 1.6
@@ -82,6 +82,7 @@ func _ensure_nodes() -> void:
 	_routes.antialiased = true
 	_routes.z_index = -1
 	_routes.points = PackedVector2Array()
+	_routes.visible = false
 	add_child(_routes)
 	_has_shader = true
 
@@ -170,22 +171,33 @@ func _refresh_instances() -> void:
 		var slot := _country[i] if i < _country.size() else -1
 		var seed := float((cur * 2654435761 + i) & 0xFFFF) / 65535.0
 		var tx := Transform2D(0.0, Vector2(size, size), 0.0, pos)
+		if i < _dest.size() and _dest[i] >= 0 and _visible(_dest[i]):
+			var dst := _cell_world(_dest[i], pos.x)
+			if not is_nan(dst.x):
+				var dir_vec := dst - pos
+				if dir_vec.length_squared() > 0.01:
+					tx = Transform2D(dir_vec.angle(), Vector2(size, size), 0.0, pos)
+				if emitted < ROUTE_POINTS_CAP / 2:
+					_route_points.append(pos)
+					_route_points.append(dst)
 		mm.set_instance_transform_2d(emitted, tx)
 		mm.set_instance_custom_data(emitted, Color(float(slot), risk, 0.0, seed))
 		emitted += 1
-		# 目的地虚线：车队 -> 目的地（只有两段，够读出行进方向）。
-		if emitted <= ROUTE_POINTS_CAP / 2 and i < _dest.size() and _dest[i] >= 0 \
-				and _visible(_dest[i]):
-			var dst := _cell_world(_dest[i], pos.x)
-			if not is_nan(dst.x):
-				_route_points.append(pos)
-				_route_points.append(dst)
 	mm.visible_instance_count = emitted
-	_routes.points = _route_points
-	_routes.visible = not _route_points.is_empty()
+	_routes.visible = false
+	queue_redraw()
 	_stats["convoys"] = _count
 	_stats["visible"] = emitted
 	_update_visibility()
+
+
+func _draw() -> void:
+	if not _enabled or _camera_zoom < _aggregate_zoom or _route_points.size() < 2:
+		return
+	var line_col := Color(0.84, 0.70, 0.36, 0.58 * smoothstep(_aggregate_zoom, 0.55, _camera_zoom))
+	var w := clampf(1.8 / maxf(0.35, _camera_zoom), 1.0, 3.0)
+	for k in range(0, _route_points.size() - 1, 2):
+		draw_dashed_line(_route_points[k], _route_points[k + 1], line_col, w, 6.0, true, true)
 
 
 func _update_visibility() -> void:
@@ -202,10 +214,12 @@ func _process(delta: float) -> void:
 	if _camera_zoom < _aggregate_zoom:
 		_batch.visible = false
 		_routes.visible = false
+		queue_redraw()
 		_update_visibility()
 		return
 	_batch.visible = _enabled
-	_routes.visible = _enabled and not _route_points.is_empty()
+	_routes.visible = false
+	queue_redraw()
 	_material.set_shader_parameter("wall_seconds", _wall_time)
 	_material.set_shader_parameter("reduced_motion", UIAnimation.reduced_motion())
 	_material.set_shader_parameter("vehicle_world_size",
