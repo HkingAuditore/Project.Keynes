@@ -102,6 +102,8 @@ template<class C> void visit(C &c,AnnualDevelopmentReport &v){
     c(v.complete);c(v.reward_settled);c(v.presented);c(v.country_name);c(v.opening);c(v.closing);
     c(v.totals);c(v.quality_average);c(v.score_parts);c(v.monthly_gdp);c(v.monthly_population);
     c(v.new_technologies);c(v.industry_totals);c(v.resource_totals);c(v.first_gdp);c(v.last_gdp);c(v.first_people_days);c(v.last_people_days);c(v.first_days);c(v.last_days);
+    // [memory 2026-12-05] 追加字段，存档 version 随之升到 2。
+    c(v.detail_trimmed);
 }
 }
 const char *annual_metric_key(size_t n){return n<ANNUAL_METRIC_COUNT?KEYS[n]:"";}
@@ -227,6 +229,31 @@ void AnnualDevelopmentLedger::advance_report_cursors() {
         ++_reward_cursor;
     while (_ready_cursor < _reports.size() && _reports[_ready_cursor].presented)
         ++_ready_cursor;
+    trim_retained_details();
+}
+
+// [memory 2026-12-05] `_reports` 原本只增不减，单行 71 KB（449 建筑类型 ×32 B
+// 的 industries 在 opening/closing/industry_totals 各存一份），1000 年约 71 MB；
+// 而 publish_annual_view_locked() 还会在每次结算/呈现时整份深拷贝一遍。
+// 这里对「已结算 + 已呈现 + 超出保留窗口」的行裁掉明细 vector，只留标量
+// （分数/评级/奖励/年度汇总），单行降到约 2.4 KB。
+//
+// 不可逆，所以三个条件缺一不可：
+//   1. reward_settled —— 奖励已发，不会再从明细里取数；
+//   2. presented      —— 玩家已看过，不会再第一次翻开；
+//   3. 在保留窗口外   —— 最近的 DETAIL_RETENTION_YEARS 年始终完整，
+//                        玩家回看近期年报时明细还在。
+size_t AnnualDevelopmentLedger::trim_retained_details() {
+    if (DETAIL_RETENTION_YEARS == 0 || _reports.size() <= DETAIL_RETENTION_YEARS) return 0;
+    const size_t cutoff = _reports.size() - DETAIL_RETENTION_YEARS;
+    size_t trimmed = 0;
+    for (size_t i = 0; i < cutoff; ++i) {
+        auto &r = _reports[i];
+        if (r.detail_trimmed || !r.reward_settled || !r.presented) continue;
+        r.trim_details();
+        ++trimmed;
+    }
+    return trimmed;
 }
 bool AnnualDevelopmentLedger::has_pending_reward() const { return _reward_cursor < _reports.size(); }
 uint64_t AnnualDevelopmentLedger::ready_report_id() const {
@@ -260,7 +287,7 @@ bool AnnualDevelopmentLedger::mark_presented(uint64_t id) {
     return false;
 }
 void AnnualDevelopmentLedger::encode(std::vector<uint8_t> &bytes) const {
-    bytes.clear();auto copy=*this;Writer c{bytes};uint32_t magic=0x52414b50,version=1;c(magic);c(version);
+    bytes.clear();auto copy=*this;Writer c{bytes};uint32_t magic=0x52414b50,version=2;c(magic);c(version);
     c(copy._handle);c(copy._revision);c(copy._economy_revision);c(copy._length);c(copy._last_day);c(copy._tracked_since);
     c(copy._profile);c(copy._latest);c(copy._country);c(copy._current);c(copy._quality_sum);c(copy._population_days);c(copy._days);c(copy._dimension_sum);c(copy._dimension_days);c(copy._reports);
     auto hash=checksum(bytes.data(),bytes.size());c(hash);
@@ -270,9 +297,13 @@ bool AnnualDevelopmentLedger::restore(const uint8_t *bytes,size_t size,std::stri
     Reader tail{bytes+size-8,8};uint64_t expected=0;tail(expected);
     if(checksum(bytes,size-8)!=expected){error="annual_save_checksum_mismatch";return false;}
     AnnualDevelopmentLedger next;Reader c{bytes,size-8};uint32_t magic=0,version=0;c(magic);c(version);
-    if(magic!=0x52414b50||version!=1){error="annual_save_version_invalid";return false;}
+    if(magic!=0x52414b50||(version!=1&&version!=2)){error="annual_save_version_invalid";return false;}
     c(next._handle);c(next._revision);c(next._economy_revision);c(next._length);c(next._last_day);c(next._tracked_since);
     c(next._profile);c(next._latest);c(next._country);c(next._current);c(next._quality_sum);c(next._population_days);c(next._days);c(next._dimension_sum);c(next._dimension_days);c(next._reports);
+    // version 1 的存档没有 detail_trimmed 字段（[memory 2026-12-05] 之前），
+    // Reader 读到末尾会置 ok=false；这里按 version 放过，并把手上的行全部
+    // 视为「明细完整」——它们本来就是完整写进去的。
+    if(version==1&&!c.ok&&c.at==c.size){c.ok=true;for(auto &r:next._reports)r.detail_trimmed=0;}
     if(!c.ok||c.at!=c.size||!next._profile.valid()||next._handle==0||next._length<1||next._length>3660||next._days<0||next._days>next._length||next._last_day<next._tracked_since-1||next._current.year!=((next._last_day+1)/next._length)||next._current.country_handle!=next._handle){error="annual_save_payload_invalid";return false;}
     for(size_t i=0;i<next._reports.size();++i){const auto &r=next._reports[i];if(r.country_handle!=next._handle||r.id!=static_cast<uint64_t>(r.year)+1||r.grade<0||r.grade>6||r.score_bp<0||r.score_bp>10000||r.reward_q16<0||r.reward_sequence!=r.id||r.start_day!=r.year*next._length||r.end_day!=r.start_day+next._length-1||(i&&r.year<=next._reports[i-1].year)){error="annual_save_report_invalid";return false;}}
     if(configured()){
@@ -349,6 +380,74 @@ bool annual_development_self_test(std::string &error){
     if(!continuation.restore(checkpoint.data(),checkpoint.size(),error))return false;
     f.revision=11;f.day=3;continuation.observe_economy(f);continuation.commit_day(3,country,0);
     if(continuation.reports().size()!=1||continuation.reports()[0].complete||continuation.reports()[0].reward_q16!=0||!continuation.reports()[0].reward_settled){error="annual_partial_checkpoint_failed";return false;}
+
+    // [memory 2026-12-05] 明细裁剪：窗口外 + 已结算 + 已呈现才裁，
+    // 三个条件缺一不可；裁后标量必须原样保留。
+    {
+        AnnualDevelopmentLedger trim;
+        if(!trim.configure(7,4,0,p,error))return false;
+        // 造带明细的 facts：industries/goods/resources 各塞几行。
+        AnnualEconomyFacts tf;tf.country_handle=7;
+        for(int32_t i=0;i<8;++i)tf.industries.push_back(AnnualBreakdown{i,i*10,i*100,i});
+        for(int32_t i=0;i<4;++i)tf.goods.push_back(AnnualBreakdown{i,i,i,i});
+        tf.resources.push_back(AnnualBreakdown{0,1,1,1});
+        tf.settlements.push_back(AnnualSettlement{3,2,100,5,50});
+        AnnualCountryFacts tc;tc.handle=7;tc.name="Trim";
+        trim.seed(tf,tc);
+        // 跑 12 年（每年 4 天），远超 DETAIL_RETENTION_YEARS=8。
+        int64_t day=0;
+        for(int64_t y=0;y<12;++y){
+            for(int64_t d=0;d<4;++d,++day){
+                tf.day=day;tf.revision=static_cast<uint64_t>(day)+1;
+                trim.observe_economy(tf);trim.commit_day(day,tc,0);
+            }
+        }
+        if(trim.reports().size()!=12){error="annual_trim_setup_failed";return false;}
+        // 全部结算 + 呈现，触发裁剪。
+        for(auto &r:trim.mutable_reports_for_test()){
+            r.reward_settled=1;r.presented=1;
+        }
+        // 手动推进一次游标（advance_report_cursors 会连带裁剪）。
+        // 直接调 trim_retained_details() 走同一路径。
+        trim.trim_retained_details();
+        const auto &rs=trim.reports();
+        // 最近 8 年明细必须完整。
+        for(size_t i=4;i<12;++i){
+            if(rs[i].detail_trimmed||rs[i].closing.industries.size()!=8||rs[i].closing.goods.size()!=4){
+                error="annual_trim_window_violated";return false;
+            }
+        }
+        // 更早的 4 年必须已裁，且标量仍在。
+        for(size_t i=0;i<4;++i){
+            if(!rs[i].detail_trimmed||!rs[i].closing.industries.empty()||!rs[i].closing.goods.empty()
+               ||!rs[i].industry_totals.empty()){error="annual_trim_not_applied";return false;}
+            if(rs[i].year!=static_cast<int64_t>(i)||rs[i].grade<0||rs[i].grade>6){
+                error="annual_trim_lost_scalars";return false;}
+        }
+        // 未呈现的行不能被裁。
+        AnnualDevelopmentLedger guard;
+        if(!guard.configure(7,4,0,p,error))return false;
+        guard.seed(tf,tc);
+        day=0;
+        for(int64_t y=0;y<12;++y){
+            for(int64_t d=0;d<4;++d,++day){
+                tf.day=day;tf.revision=static_cast<uint64_t>(day)+1;
+                guard.observe_economy(tf);guard.commit_day(day,tc,0);
+            }
+        }
+        for(auto &r:guard.mutable_reports_for_test())r.reward_settled=1;
+        guard.trim_retained_details();
+        for(const auto &r:guard.reports()){
+            if(r.detail_trimmed){error="annual_trim_unpresented_violated";return false;}
+        }
+        // 裁剪状态要能过存档往返。
+        std::vector<uint8_t> tbytes;trim.encode(tbytes);
+        AnnualDevelopmentLedger trestored;
+        if(!trestored.restore(tbytes.data(),tbytes.size(),error)){error="annual_trim_roundtrip_restore_failed";return false;}
+        const auto &rr=trestored.reports();
+        if(rr.size()!=12||!rr[0].detail_trimmed||rr[11].detail_trimmed
+           ||rr[11].closing.industries.size()!=8){error="annual_trim_roundtrip_state_mismatch";return false;}
+    }
     error.clear();return true;
 }
 } // namespace pk

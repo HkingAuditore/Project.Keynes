@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dxy4qkhymp34g"
-path="res://.godot/imported/steam.png-e50c6a7ebd27b3b41b545ca2e35cd04f.ctex"
+path.bptc="res://.godot/imported/steam.png-e50c6a7ebd27b3b41b545ca2e35cd04f.bptc.ctex"
+path.astc="res://.godot/imported/steam.png-e50c6a7ebd27b3b41b545ca2e35cd04f.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/steam.png"
-dest_files=["res://.godot/imported/steam.png-e50c6a7ebd27b3b41b545ca2e35cd04f.ctex"]
+dest_files=["res://.godot/imported/steam.png-e50c6a7ebd27b3b41b545ca2e35cd04f.bptc.ctex", "res://.godot/imported/steam.png-e50c6a7ebd27b3b41b545ca2e35cd04f.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

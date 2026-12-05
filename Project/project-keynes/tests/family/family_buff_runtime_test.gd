@@ -228,7 +228,7 @@ func _test_catalog_foundation() -> void:
 	var trigger_effect_values: PackedInt64Array = trigger_compiled.get(
 		"effect_values", PackedInt64Array())
 	var expected_trigger_thresholds := {
-		"family.buff.trade_population": PackedInt64Array([5, 4, 3, 2, 1]),
+		"family.buff.trade_population": PackedInt64Array([500, 400, 300, 200, 100]),
 		"family.buff.market_window": PackedInt64Array([20, 20, 20, 20, 20]),
 		"family.buff.construction_gift": PackedInt64Array([10, 8, 6, 3, 1]),
 		"family.buff.drought_store": PackedInt64Array([45, 60, 90, 120, 180]),

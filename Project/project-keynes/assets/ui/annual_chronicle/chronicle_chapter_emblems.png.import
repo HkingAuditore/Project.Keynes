@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c3b076gxjx2st"
-path="res://.godot/imported/chronicle_chapter_emblems.png-9f92c8c0836d5231ab386e5d85851b0e.ctex"
+path.bptc="res://.godot/imported/chronicle_chapter_emblems.png-9f92c8c0836d5231ab386e5d85851b0e.bptc.ctex"
+path.astc="res://.godot/imported/chronicle_chapter_emblems.png-9f92c8c0836d5231ab386e5d85851b0e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/chronicle_chapter_emblems.png"
-dest_files=["res://.godot/imported/chronicle_chapter_emblems.png-9f92c8c0836d5231ab386e5d85851b0e.ctex"]
+dest_files=["res://.godot/imported/chronicle_chapter_emblems.png-9f92c8c0836d5231ab386e5d85851b0e.bptc.ctex", "res://.godot/imported/chronicle_chapter_emblems.png-9f92c8c0836d5231ab386e5d85851b0e.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

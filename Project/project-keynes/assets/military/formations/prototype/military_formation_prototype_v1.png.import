@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cv8esam47vvqq"
-path="res://.godot/imported/military_formation_prototype_v1.png-9c605e80c6d79ccc5d0c537a6e2998a2.ctex"
+path.bptc="res://.godot/imported/military_formation_prototype_v1.png-9c605e80c6d79ccc5d0c537a6e2998a2.bptc.ctex"
+path.astc="res://.godot/imported/military_formation_prototype_v1.png-9c605e80c6d79ccc5d0c537a6e2998a2.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/military/formations/prototype/military_formation_prototype_v1.png"
-dest_files=["res://.godot/imported/military_formation_prototype_v1.png-9c605e80c6d79ccc5d0c537a6e2998a2.ctex"]
+dest_files=["res://.godot/imported/military_formation_prototype_v1.png-9c605e80c6d79ccc5d0c537a6e2998a2.bptc.ctex", "res://.godot/imported/military_formation_prototype_v1.png-9c605e80c6d79ccc5d0c537a6e2998a2.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

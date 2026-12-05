@@ -477,7 +477,9 @@ void NativeEconomyRuntime::notify_era_milestone_activated(uint64_t country_handl
 
 #include "economy_runtime_family_buff_targeting.inc"
 void NativeEconomyRuntime::fire_family_event_once_effect(int32_t family_index,
-                                                         const std::string &program_key) {
+                                                         const std::string &program_key,
+                                                         int32_t required_cell,
+                                                         uint64_t required_branch) {
     if (family_index < 0 || family_index >= static_cast<int32_t>(
             families_store().active.size()) || families_store().active[family_index] == 0 ||
         _effect_runtime == nullptr || program_key.empty())
@@ -491,6 +493,14 @@ void NativeEconomyRuntime::fire_family_event_once_effect(int32_t family_index,
         int32_t branch = -1;
         if (!family_influences().valid_handle(binding.branch_handle, branch) ||
             family_influences().family_handle[branch] != family_handle)
+            continue;
+        // The reward text names one cell ("等级提升的本地块") or one branch
+        // ("威望提升的家族分支"). Paying every branch of the family instead
+        // multiplied one trigger by the branch count and dropped the people in
+        // cells that had nothing to do with the trigger, so both callers now
+        // pass the scope they actually mean.
+        if (required_branch != 0 && binding.branch_handle != required_branch) continue;
+        if (required_cell >= 0 && family_influences().cell[branch] != required_cell)
             continue;
         EffectRuntime::FamilyEffectMetadataPod metadata;
         if (!_effect_runtime->family_effect_metadata_pod(program_key, metadata) ||

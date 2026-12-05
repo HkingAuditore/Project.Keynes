@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://beq8nh0clhiic"
-path="res://.godot/imported/enlightenment.png-0d55dc4141ebd475c431649f9324bc51.ctex"
+path.bptc="res://.godot/imported/enlightenment.png-0d55dc4141ebd475c431649f9324bc51.bptc.ctex"
+path.astc="res://.godot/imported/enlightenment.png-0d55dc4141ebd475c431649f9324bc51.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/enlightenment.png"
-dest_files=["res://.godot/imported/enlightenment.png-0d55dc4141ebd475c431649f9324bc51.ctex"]
+dest_files=["res://.godot/imported/enlightenment.png-0d55dc4141ebd475c431649f9324bc51.bptc.ctex", "res://.godot/imported/enlightenment.png-0d55dc4141ebd475c431649f9324bc51.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

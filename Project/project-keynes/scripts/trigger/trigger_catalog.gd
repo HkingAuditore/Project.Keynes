@@ -310,7 +310,7 @@ static func _family_buff_definitions() -> Array[Resource]:
 		"family.buff.trade_population", "商路招佃",
 		"累计跨格贸易到达后，为家族分支奖励人口。威望越高，所需累计贸易次数越低。",
 		SOURCE_NATIVE, EVENT_TRADE_ARRIVED, PAYLOAD_TRADE_ARRIVED_V1,
-		AGG_COUNT, 0, PackedInt32Array([5, 5, 4, 3, 2, 1]),
+		AGG_COUNT, 0, PackedInt32Array([500, 500, 400, 300, 200, 100]),
 		ACTION_ECONOMY_COMMAND, 2, &"family.population_reward", &"", -1, 0,
 		-1, 0, VALUE_ONE, 0, 1))
 	out.append_array(_tiered_family_buff_triggers(

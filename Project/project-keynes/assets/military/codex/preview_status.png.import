@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://be3x485duuhrb"
-path="res://.godot/imported/preview_status.png-e8024810bcf8c12949b11e72450953d5.ctex"
+path.bptc="res://.godot/imported/preview_status.png-e8024810bcf8c12949b11e72450953d5.bptc.ctex"
+path.astc="res://.godot/imported/preview_status.png-e8024810bcf8c12949b11e72450953d5.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/military/codex/preview_status.png"
-dest_files=["res://.godot/imported/preview_status.png-e8024810bcf8c12949b11e72450953d5.ctex"]
+dest_files=["res://.godot/imported/preview_status.png-e8024810bcf8c12949b11e72450953d5.bptc.ctex", "res://.godot/imported/preview_status.png-e8024810bcf8c12949b11e72450953d5.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6wkb0vcu1trc"
-path="res://.godot/imported/exploration.png-0613488fdcea553067add9b15317dde4.ctex"
+path.bptc="res://.godot/imported/exploration.png-0613488fdcea553067add9b15317dde4.bptc.ctex"
+path.astc="res://.godot/imported/exploration.png-0613488fdcea553067add9b15317dde4.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/exploration.png"
-dest_files=["res://.godot/imported/exploration.png-0613488fdcea553067add9b15317dde4.ctex"]
+dest_files=["res://.godot/imported/exploration.png-0613488fdcea553067add9b15317dde4.bptc.ctex", "res://.godot/imported/exploration.png-0613488fdcea553067add9b15317dde4.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

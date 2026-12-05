@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dc4i02d55lq4c"
-path="res://.godot/imported/military_codex_atlas_v1.png-659153685898b0bb661d9f73fcb66875.ctex"
+path.bptc="res://.godot/imported/military_codex_atlas_v1.png-659153685898b0bb661d9f73fcb66875.bptc.ctex"
+path.astc="res://.godot/imported/military_codex_atlas_v1.png-659153685898b0bb661d9f73fcb66875.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/military/codex/military_codex_atlas_v1.png"
-dest_files=["res://.godot/imported/military_codex_atlas_v1.png-659153685898b0bb661d9f73fcb66875.ctex"]
+dest_files=["res://.godot/imported/military_codex_atlas_v1.png-659153685898b0bb661d9f73fcb66875.bptc.ctex", "res://.godot/imported/military_codex_atlas_v1.png-659153685898b0bb661d9f73fcb66875.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

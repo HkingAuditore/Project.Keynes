@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drjw8pob8w505"
-path="res://.godot/imported/ideology_frames_v2.png-d550b43647de583c25906db2dd569068.ctex"
+path.bptc="res://.godot/imported/ideology_frames_v2.png-d550b43647de583c25906db2dd569068.bptc.ctex"
+path.astc="res://.godot/imported/ideology_frames_v2.png-d550b43647de583c25906db2dd569068.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/ideology_v2/ideology_frames_v2.png"
-dest_files=["res://.godot/imported/ideology_frames_v2.png-d550b43647de583c25906db2dd569068.ctex"]
+dest_files=["res://.godot/imported/ideology_frames_v2.png-d550b43647de583c25906db2dd569068.bptc.ctex", "res://.godot/imported/ideology_frames_v2.png-d550b43647de583c25906db2dd569068.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

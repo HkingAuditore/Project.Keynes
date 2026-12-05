@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2obgksry2sup"
-path="res://.godot/imported/land_paper_v1.png-7107e7f72ddd2e35d9197a3f1db95ddf.ctex"
+path.bptc="res://.godot/imported/land_paper_v1.png-7107e7f72ddd2e35d9197a3f1db95ddf.bptc.ctex"
+path.astc="res://.godot/imported/land_paper_v1.png-7107e7f72ddd2e35d9197a3f1db95ddf.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/menu_atlas_v1/land_paper_v1.png"
-dest_files=["res://.godot/imported/land_paper_v1.png-7107e7f72ddd2e35d9197a3f1db95ddf.ctex"]
+dest_files=["res://.godot/imported/land_paper_v1.png-7107e7f72ddd2e35d9197a3f1db95ddf.bptc.ctex", "res://.godot/imported/land_paper_v1.png-7107e7f72ddd2e35d9197a3f1db95ddf.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

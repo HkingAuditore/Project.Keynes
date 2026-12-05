@@ -3,19 +3,21 @@
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://bi41o2j0uhenq"
-path="res://.godot/imported/resource_material.png-c6b0ae5dcd58abe9c6f3ae7d2a6b8f6e.ctexarray"
+path.s3tc="res://.godot/imported/resource_material.png-c6b0ae5dcd58abe9c6f3ae7d2a6b8f6e.s3tc.ctexarray"
+path.etc2="res://.godot/imported/resource_material.png-c6b0ae5dcd58abe9c6f3ae7d2a6b8f6e.etc2.ctexarray"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/resource_art/resource_material.png"
-dest_files=["res://.godot/imported/resource_material.png-c6b0ae5dcd58abe9c6f3ae7d2a6b8f6e.ctexarray"]
+dest_files=["res://.godot/imported/resource_material.png-c6b0ae5dcd58abe9c6f3ae7d2a6b8f6e.s3tc.ctexarray", "res://.godot/imported/resource_material.png-c6b0ae5dcd58abe9c6f3ae7d2a6b8f6e.etc2.ctexarray"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ir4a7fnn0o0w"
-path="res://.godot/imported/agrarian.png-33faa3293cd84d006ca76d2bf71f2ecd.ctex"
+path.bptc="res://.godot/imported/agrarian.png-33faa3293cd84d006ca76d2bf71f2ecd.bptc.ctex"
+path.astc="res://.godot/imported/agrarian.png-33faa3293cd84d006ca76d2bf71f2ecd.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/agrarian.png"
-dest_files=["res://.godot/imported/agrarian.png-33faa3293cd84d006ca76d2bf71f2ecd.ctex"]
+dest_files=["res://.godot/imported/agrarian.png-33faa3293cd84d006ca76d2bf71f2ecd.bptc.ctex", "res://.godot/imported/agrarian.png-33faa3293cd84d006ca76d2bf71f2ecd.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

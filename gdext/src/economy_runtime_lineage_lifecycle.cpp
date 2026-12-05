@@ -249,8 +249,14 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
                     if (target > current) {
                         int32_t family_index = -1;
                         if (families_store().valid_handle(key.family, family_index))
+                            // new_nobility pays "威望提升的家族分支": exactly the
+                            // branch whose level just rose, at its own new tier.
+                            // The family-wide scan used to pay every sibling
+                            // branch at *their* prestige, so one branch rising
+                            // 0->1 handed a prestige-5 sibling its full +120.
                             fire_family_event_once_effect(family_index,
-                                "family.effect.new_nobility");
+                                "family.effect.new_nobility", -1,
+                                family_influences().handle_for_index(branch));
                     }
                 }
             }

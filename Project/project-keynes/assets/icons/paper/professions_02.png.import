@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ckngy653xlnan"
-path="res://.godot/imported/professions_02.png-a3ea38112027ad51dbe0c6d7b9850d99.ctex"
+path.bptc="res://.godot/imported/professions_02.png-a3ea38112027ad51dbe0c6d7b9850d99.bptc.ctex"
+path.astc="res://.godot/imported/professions_02.png-a3ea38112027ad51dbe0c6d7b9850d99.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/paper/professions_02.png"
-dest_files=["res://.godot/imported/professions_02.png-a3ea38112027ad51dbe0c6d7b9850d99.ctex"]
+dest_files=["res://.godot/imported/professions_02.png-a3ea38112027ad51dbe0c6d7b9850d99.bptc.ctex", "res://.godot/imported/professions_02.png-a3ea38112027ad51dbe0c6d7b9850d99.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

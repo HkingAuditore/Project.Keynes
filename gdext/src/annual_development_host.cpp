@@ -177,6 +177,13 @@ void NativeSimulationHost::publish_annual_view_locked() {
     view->ready = _annual_ledger.ready_report_id();
     view->reward_pending = _annual_ledger.has_pending_reward();
     const auto &reports = _annual_ledger.reports();
+    // [memory 2026-12-05] 这里每次 settle/mark_presented 都整份深拷贝 `_reports`，
+    // 代价完全取决于单行体积 —— 原来 1000 年 = 71 MB 的瞬时峰值 + 常驻翻倍。
+    // 现在 ledger 侧 trim_retained_details() 把窗口外的行裁成 2.4 KB 的标量行，
+    // 同一份拷贝降到约 2.6 MB（8 年明细 + 全部标量行），可以照旧整份拷。
+    //
+    // 不要为了「少拷几次」去复用 previous->history：settled / presented 翻转后
+    // annual_report() 取到的是旧标志，玩家会看到「已领过」又变回未领。
     view->history = !previous || _annual_history_changed || previous->history->size() != reports.size()
         ? std::make_shared<const std::vector<AnnualDevelopmentReport>>(reports)
         : previous->history;

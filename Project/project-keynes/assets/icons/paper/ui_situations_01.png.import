@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://da1261ar83xu"
-path="res://.godot/imported/ui_situations_01.png-fff500ebcfb044098587ddeda53da94a.ctex"
+path.bptc="res://.godot/imported/ui_situations_01.png-fff500ebcfb044098587ddeda53da94a.bptc.ctex"
+path.astc="res://.godot/imported/ui_situations_01.png-fff500ebcfb044098587ddeda53da94a.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/paper/ui_situations_01.png"
-dest_files=["res://.godot/imported/ui_situations_01.png-fff500ebcfb044098587ddeda53da94a.ctex"]
+dest_files=["res://.godot/imported/ui_situations_01.png-fff500ebcfb044098587ddeda53da94a.bptc.ctex", "res://.godot/imported/ui_situations_01.png-fff500ebcfb044098587ddeda53da94a.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

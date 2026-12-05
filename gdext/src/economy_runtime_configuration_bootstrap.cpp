@@ -623,6 +623,8 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     out["employment_mobility_daily_q16"] = _employment_mobility_daily_q16.get();
     out["employment_understaffed_reallocation_hurdle_mult_q16"] =
         _employment_understaffed_reallocation_hurdle_mult_q16.get();
+    out["employment_understaffed_mobility_cooldown_days"] =
+        _employment_understaffed_mobility_cooldown_days;
     out["employment_choice_temperature_q16"] =
         _employment_choice_temperature_q16.get();
     out["merchant_count"] = static_cast<int64_t>(_merchant_slots.size());

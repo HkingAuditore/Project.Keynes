@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnrlj7ndl3jwx"
-path="res://.godot/imported/empire.png-8973cd3a626ac337d3e8725c66fdf47b.ctex"
+path.bptc="res://.godot/imported/empire.png-8973cd3a626ac337d3e8725c66fdf47b.bptc.ctex"
+path.astc="res://.godot/imported/empire.png-8973cd3a626ac337d3e8725c66fdf47b.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/empire.png"
-dest_files=["res://.godot/imported/empire.png-8973cd3a626ac337d3e8725c66fdf47b.ctex"]
+dest_files=["res://.godot/imported/empire.png-8973cd3a626ac337d3e8725c66fdf47b.bptc.ctex", "res://.godot/imported/empire.png-8973cd3a626ac337d3e8725c66fdf47b.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

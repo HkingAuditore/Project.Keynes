@@ -8,8 +8,15 @@
     // call. Transient: never saved, never hashed.
     mutable std::vector<int32_t> _military_signature_profession;
     mutable bool _military_cell_view_published = false;
+    // EVENT_ONCE payout, scoped to what actually triggered it. The family-wide
+    // scan below is only a candidate filter: `required_cell` keeps the fire on
+    // branches that live in the triggering cell, `required_branch` narrows it to
+    // one exact branch. Both default to "unconstrained" so legacy callers keep
+    // the old family-wide behaviour until they opt in.
     void fire_family_event_once_effect(int32_t family_index,
-                                       const std::string &program_key);
+                                       const std::string &program_key,
+                                       int32_t required_cell = -1,
+                                       uint64_t required_branch = 0);
     void apply_pending_family_split_gifts();
     void ensure_family_policy_factors();
     bool sync_owned_columns_to_production(const RuntimeEconomyOwnedState &owned,

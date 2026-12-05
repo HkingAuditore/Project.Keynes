@@ -80,11 +80,24 @@ var _system := 0
 var _master := 0
 var _banks: Array[int] = []
 
-## era -> StudioBank 句柄。加载后不卸载：切时代时旧 bank 里可能还有正在收尾的
-## 事件，卸早了 FMOD 会报 invalid handle；四个加起来约 38 MB，wasm 堆吃得下。
+## era -> StudioBank 句柄。
+##
+## [memory 2026-12-05] 原来是「加载后不卸载」，注释写「四个加起来约 38 MB」——
+## 那是 Mobile bank 的量（实测 24.8 MB）；Desktop bank 实测 89.9 MB
+## （Music_kingdom 25.0 + Music_empire 23.9 + Music_stone 21.2 + Music_agrarian 19.8），
+## 四个时代全驻就是 90 MB 常驻，且只在退出时 _release_banks() 才卸。
+##
+## 现在按时代换出：只保留「当前时代 + 上一个时代」。上一个不能立刻卸——
+## 切时代时有 9.6s 时代升级礼乐过渡曲在播，且旧 bank 里可能有正在收尾的事件，
+## 卸早了 FMOD 报 invalid handle。所以留一个时代的余量，等下一次切时代再卸更早的。
+## 实测常驻从 90 MB 降到约 45~50 MB。
+const ERA_BANK_KEEP := 2
+
 var _era_banks: Dictionary = {}
 var _era_bank_pending: Dictionary = {}
 var _era_bank_failed: Dictionary = {}
+## era -> 最近一次确认「还在用」的时间戳（ms）。换出时按它挑最久未用的。
+var _era_bank_last_used_ms: Dictionary = {}
 var _web_bank_stream: RefCounted = null
 var _ui_descriptions: Dictionary = {}
 var _ui_next_ms: Dictionary = {}
@@ -452,6 +465,7 @@ func _ensure_era_bank(era: int) -> bool:
 	if era < 0 or era >= ERA_BANK_NAMES.size():
 		return false
 	if _era_banks.has(era):
+		_era_bank_last_used_ms[era] = Time.get_ticks_msec()
 		return true
 	if OS.has_feature("web"):
 		_request_web_era_bank(era)
@@ -464,8 +478,39 @@ func _ensure_era_bank(era: int) -> bool:
 		push_warning("[audio] era bank load failed: %s" % name)
 		return false
 	_era_banks[era] = bank
+	_era_bank_last_used_ms[era] = Time.get_ticks_msec()
 	print("[audio] era bank loaded: %s" % name)
+	_evict_stale_era_banks(era)
 	return true
+
+
+## [memory 2026-12-05] 卸掉最久未用、且超出 ERA_BANK_KEEP 的 era bank。
+##
+## 只在成功加载一个新 bank 之后调用——那一刻新时代的音乐已经能播了，
+## 卸旧的不会造成静音。keep_era 是刚加载的那个，永远不卸。
+##
+## 为什么不按「非当前时代就卸」：切时代时有 9.6s 礼乐过渡曲，且旧 bank 里
+## 可能有正在收尾的事件；留 ERA_BANK_KEEP=2 个时代正好覆盖这个窗口。
+func _evict_stale_era_banks(keep_era: int) -> void:
+	if _era_banks.size() <= ERA_BANK_KEEP:
+		return
+	var candidates: Array = []
+	for era in _era_banks.keys():
+		if int(era) == keep_era:
+			continue
+		candidates.append(era)
+	# 最久未用的先卸。
+	candidates.sort_custom(func(a, b) -> bool:
+		return int(_era_bank_last_used_ms.get(a, 0)) < int(_era_bank_last_used_ms.get(b, 0)))
+	while _era_banks.size() > ERA_BANK_KEEP and not candidates.is_empty():
+		var victim: int = int(candidates.pop_front())
+		var bank := int(_era_banks[victim])
+		ClassDB.class_call_static("StudioBank", "unload", bank)
+		_era_banks.erase(victim)
+		_era_bank_last_used_ms.erase(victim)
+		# 卸过的时代下次要重新加载，不能留着 failed 标记——那会让它永远不再试。
+		_era_bank_failed.erase(victim)
+		print("[audio] era bank evicted: %s" % ERA_BANK_NAMES[victim])
 
 
 func _request_web_era_bank(era: int) -> void:
@@ -496,7 +541,9 @@ func _on_web_era_bank_ready(era: int, fs_path: String) -> void:
 		push_warning("[audio] era bank load failed (web): %s" % name)
 		return
 	_era_banks[era] = bank
+	_era_bank_last_used_ms[era] = Time.get_ticks_msec()
 	print("[audio] era bank ready(web): %s" % name)
+	_evict_stale_era_banks(era)
 
 
 func _music_description(event_path: String) -> int:
@@ -516,6 +563,7 @@ func _release_banks() -> void:
 		ClassDB.class_call_static("StudioBank", "unload", _era_banks[era])
 	_era_banks.clear()
 	_era_bank_pending.clear()
+	_era_bank_last_used_ms.clear()
 	for index in range(_banks.size() - 1, -1, -1):
 		ClassDB.class_call_static("StudioBank", "unload", _banks[index])
 	_banks.clear()

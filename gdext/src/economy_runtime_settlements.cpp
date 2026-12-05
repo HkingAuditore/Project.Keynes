@@ -242,8 +242,12 @@ void NativeEconomyRuntime::update_settlements_for_changed_cells() {
                      cursor < _family_cell_offsets[cell + 1]; ++cursor) {
                     const int32_t family = _family_cell_indices[
                         static_cast<size_t>(cursor)];
+                    // city_founder pays "等级提升的本地块": only the branches
+                    // that actually live in this cell may collect, otherwise one
+                    // promotion pays the family's whole branch network and the
+                    // people land in cells whose tier never moved.
                     fire_family_event_once_effect(family,
-                        "family.effect.city_founder");
+                        "family.effect.city_founder", cell);
                 }
             }
         }

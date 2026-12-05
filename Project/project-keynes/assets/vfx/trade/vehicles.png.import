@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fowpd3i5f6sr"
-path="res://.godot/imported/vehicles.png-01ba2145a124e077417ce48539dc52da.ctex"
+path.bptc="res://.godot/imported/vehicles.png-01ba2145a124e077417ce48539dc52da.bptc.ctex"
+path.astc="res://.godot/imported/vehicles.png-01ba2145a124e077417ce48539dc52da.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/vfx/trade/vehicles.png"
-dest_files=["res://.godot/imported/vehicles.png-01ba2145a124e077417ce48539dc52da.ctex"]
+dest_files=["res://.godot/imported/vehicles.png-01ba2145a124e077417ce48539dc52da.bptc.ctex", "res://.godot/imported/vehicles.png-01ba2145a124e077417ce48539dc52da.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

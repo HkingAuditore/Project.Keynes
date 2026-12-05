@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://j78jke4u1hki"
-path="res://.godot/imported/collection_card_frame_legendary_v2.png-f817534722140fa6625b480fab7d24ee.ctex"
+path.bptc="res://.godot/imported/collection_card_frame_legendary_v2.png-f817534722140fa6625b480fab7d24ee.bptc.ctex"
+path.astc="res://.godot/imported/collection_card_frame_legendary_v2.png-f817534722140fa6625b480fab7d24ee.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/ideology_v2/collection_card_frame_legendary_v2.png"
-dest_files=["res://.godot/imported/collection_card_frame_legendary_v2.png-f817534722140fa6625b480fab7d24ee.ctex"]
+dest_files=["res://.godot/imported/collection_card_frame_legendary_v2.png-f817534722140fa6625b480fab7d24ee.bptc.ctex", "res://.godot/imported/collection_card_frame_legendary_v2.png-f817534722140fa6625b480fab7d24ee.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

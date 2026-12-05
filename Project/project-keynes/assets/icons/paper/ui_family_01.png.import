@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3yy5h4n21sa3"
-path="res://.godot/imported/ui_family_01.png-bc7578f55ba32db0f5120165934aad14.ctex"
+path.bptc="res://.godot/imported/ui_family_01.png-bc7578f55ba32db0f5120165934aad14.bptc.ctex"
+path.astc="res://.godot/imported/ui_family_01.png-bc7578f55ba32db0f5120165934aad14.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/paper/ui_family_01.png"
-dest_files=["res://.godot/imported/ui_family_01.png-bc7578f55ba32db0f5120165934aad14.ctex"]
+dest_files=["res://.godot/imported/ui_family_01.png-bc7578f55ba32db0f5120165934aad14.bptc.ctex", "res://.godot/imported/ui_family_01.png-bc7578f55ba32db0f5120165934aad14.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

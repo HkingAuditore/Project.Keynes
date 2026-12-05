@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtsnlm6idipaf"
-path="res://.godot/imported/hud_current.png-43c143ab90d7e24587ad9ef5bfef8590.ctex"
+path.bptc="res://.godot/imported/hud_current.png-43c143ab90d7e24587ad9ef5bfef8590.bptc.ctex"
+path.astc="res://.godot/imported/hud_current.png-43c143ab90d7e24587ad9ef5bfef8590.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/paper/hud_current.png"
-dest_files=["res://.godot/imported/hud_current.png-43c143ab90d7e24587ad9ef5bfef8590.ctex"]
+dest_files=["res://.godot/imported/hud_current.png-43c143ab90d7e24587ad9ef5bfef8590.bptc.ctex", "res://.godot/imported/hud_current.png-43c143ab90d7e24587ad9ef5bfef8590.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

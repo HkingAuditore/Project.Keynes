@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bj64twplqyy3s"
-path="res://.godot/imported/preview_buildings.png-12b5ebee923068efda2b8af67fa15dcc.ctex"
+path.bptc="res://.godot/imported/preview_buildings.png-12b5ebee923068efda2b8af67fa15dcc.bptc.ctex"
+path.astc="res://.godot/imported/preview_buildings.png-12b5ebee923068efda2b8af67fa15dcc.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/military/codex/preview_buildings.png"
-dest_files=["res://.godot/imported/preview_buildings.png-12b5ebee923068efda2b8af67fa15dcc.ctex"]
+dest_files=["res://.godot/imported/preview_buildings.png-12b5ebee923068efda2b8af67fa15dcc.bptc.ctex", "res://.godot/imported/preview_buildings.png-12b5ebee923068efda2b8af67fa15dcc.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bgsx8hdjb33qh"
-path="res://.godot/imported/frontier_grain.png-857a2247d2f0ac18f7e9c29aedb8f725.ctex"
+path.bptc="res://.godot/imported/frontier_grain.png-857a2247d2f0ac18f7e9c29aedb8f725.bptc.ctex"
+path.astc="res://.godot/imported/frontier_grain.png-857a2247d2f0ac18f7e9c29aedb8f725.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/vfx/frontier_grain.png"
-dest_files=["res://.godot/imported/frontier_grain.png-857a2247d2f0ac18f7e9c29aedb8f725.ctex"]
+dest_files=["res://.godot/imported/frontier_grain.png-857a2247d2f0ac18f7e9c29aedb8f725.bptc.ctex", "res://.godot/imported/frontier_grain.png-857a2247d2f0ac18f7e9c29aedb8f725.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

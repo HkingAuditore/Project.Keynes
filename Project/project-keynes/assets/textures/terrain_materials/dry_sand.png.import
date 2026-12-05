@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dybkmt6naj87a"
-path="res://.godot/imported/dry_sand.png-b95be720936baacedd9c782a17b7e24b.ctex"
+path.bptc="res://.godot/imported/dry_sand.png-b95be720936baacedd9c782a17b7e24b.bptc.ctex"
+path.astc="res://.godot/imported/dry_sand.png-b95be720936baacedd9c782a17b7e24b.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/terrain_materials/dry_sand.png"
-dest_files=["res://.godot/imported/dry_sand.png-b95be720936baacedd9c782a17b7e24b.ctex"]
+dest_files=["res://.godot/imported/dry_sand.png-b95be720936baacedd9c782a17b7e24b.bptc.ctex", "res://.godot/imported/dry_sand.png-b95be720936baacedd9c782a17b7e24b.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

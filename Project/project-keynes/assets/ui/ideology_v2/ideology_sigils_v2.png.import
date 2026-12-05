@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bo0vtb6sbdmt5"
-path="res://.godot/imported/ideology_sigils_v2.png-a28fd401a14bf63bc276cc5fe0c7e1f0.ctex"
+path.bptc="res://.godot/imported/ideology_sigils_v2.png-a28fd401a14bf63bc276cc5fe0c7e1f0.bptc.ctex"
+path.astc="res://.godot/imported/ideology_sigils_v2.png-a28fd401a14bf63bc276cc5fe0c7e1f0.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/ideology_v2/ideology_sigils_v2.png"
-dest_files=["res://.godot/imported/ideology_sigils_v2.png-a28fd401a14bf63bc276cc5fe0c7e1f0.ctex"]
+dest_files=["res://.godot/imported/ideology_sigils_v2.png-a28fd401a14bf63bc276cc5fe0c7e1f0.bptc.ctex", "res://.godot/imported/ideology_sigils_v2.png-a28fd401a14bf63bc276cc5fe0c7e1f0.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

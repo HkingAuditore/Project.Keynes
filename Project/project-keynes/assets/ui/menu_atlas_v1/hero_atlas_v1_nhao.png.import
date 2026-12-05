@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gk0gvv1o7jbm"
-path="res://.godot/imported/hero_atlas_v1_nhao.png-123122d58bf188ac771ec509537f408e.ctex"
+path.bptc="res://.godot/imported/hero_atlas_v1_nhao.png-123122d58bf188ac771ec509537f408e.bptc.ctex"
+path.astc="res://.godot/imported/hero_atlas_v1_nhao.png-123122d58bf188ac771ec509537f408e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/menu_atlas_v1/hero_atlas_v1_nhao.png"
-dest_files=["res://.godot/imported/hero_atlas_v1_nhao.png-123122d58bf188ac771ec509537f408e.ctex"]
+dest_files=["res://.godot/imported/hero_atlas_v1_nhao.png-123122d58bf188ac771ec509537f408e.bptc.ctex", "res://.godot/imported/hero_atlas_v1_nhao.png-123122d58bf188ac771ec509537f408e.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

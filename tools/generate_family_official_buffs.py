@@ -1009,7 +1009,7 @@ def build_effects() -> list[dict]:
     rows.append(effect("trade_zealot", "商业狂热者", "累计贸易后奖励人口；威望分档阈值。",
         domain=DOM_FAMILY, selector=SEL_OWNER, operation=OP_EVENT, lifecycle=LIFE_ONCE,
         commands=[econ_cmd(15, "family.population_reward", 1)],
-        mags=mag_q16_tiers([5, 4, 3, 2, 1]),
+        mags=mag_q16_tiers([500, 400, 300, 200, 100]),
         triggers=e011, reward=1, techs=TRADE_POOL_TECHS))
     rows.append(effect("rain_farming", "雨水利用", "成雨当日提高农业产出。",
         lifecycle=LIFE_DUR, duration=1, stack=STACK_REFRESH,

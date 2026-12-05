@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cvbyr10ffj0ir"
-path="res://.godot/imported/ideology_fx_v2.png-b037e992cddcef02646f9f099825db2f.ctex"
+path.bptc="res://.godot/imported/ideology_fx_v2.png-b037e992cddcef02646f9f099825db2f.bptc.ctex"
+path.astc="res://.godot/imported/ideology_fx_v2.png-b037e992cddcef02646f9f099825db2f.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/ideology_v2/ideology_fx_v2.png"
-dest_files=["res://.godot/imported/ideology_fx_v2.png-b037e992cddcef02646f9f099825db2f.ctex"]
+dest_files=["res://.godot/imported/ideology_fx_v2.png-b037e992cddcef02646f9f099825db2f.bptc.ctex", "res://.godot/imported/ideology_fx_v2.png-b037e992cddcef02646f9f099825db2f.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

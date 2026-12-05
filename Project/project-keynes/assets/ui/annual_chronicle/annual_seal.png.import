@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6djbvbvmevi0"
-path="res://.godot/imported/annual_seal.png-735fc15c8237ea7ecb799a053581d209.ctex"
+path.bptc="res://.godot/imported/annual_seal.png-735fc15c8237ea7ecb799a053581d209.bptc.ctex"
+path.astc="res://.godot/imported/annual_seal.png-735fc15c8237ea7ecb799a053581d209.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/ui/annual_chronicle/annual_seal.png"
-dest_files=["res://.godot/imported/annual_seal.png-735fc15c8237ea7ecb799a053581d209.ctex"]
+dest_files=["res://.godot/imported/annual_seal.png-735fc15c8237ea7ecb799a053581d209.bptc.ctex", "res://.godot/imported/annual_seal.png-735fc15c8237ea7ecb799a053581d209.astc.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0

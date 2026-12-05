@@ -89,6 +89,34 @@ struct AnnualDevelopmentReport {
     std::vector<AnnualBreakdown> industry_totals, resource_totals;
     int64_t first_gdp = 0, last_gdp = 0, first_people_days = 0,
         last_people_days = 0, first_days = 0, last_days = 0;
+
+    // [memory 2026-12-05] 明细是否已被裁掉。裁剪只发生在「已结算 + 已呈现 +
+    // 超出保留窗口」的行上，此时玩家已经看过、奖励也发过了，历史列表只需要
+    // 分数/评级/奖励这些标量。裁掉的是 opening/closing 的 industries(449)、
+    // professions、goods(171)、resources、settlements 以及 industry_totals /
+    // resource_totals —— 单行约 68.9 KB，保留标量后约 2.4 KB。
+    // 一旦为 true 就不可逆（不重新生成），所以只对窗口外的老行置位。
+    // 用 uint8_t 而非 bool：序列化走 std::make_unsigned_t<bool>，那在 MSVC 上不合法。
+    uint8_t detail_trimmed = 0;
+
+    // 把明细 vector 全部 swap 掉并标记。调用方必须保证这一行已经
+    // reward_settled && presented，否则玩家会看到空章节。
+    void trim_details() {
+        if (detail_trimmed) return;
+        detail_trimmed = 1;
+        std::vector<AnnualBreakdown>().swap(opening.industries);
+        std::vector<AnnualBreakdown>().swap(opening.professions);
+        std::vector<AnnualBreakdown>().swap(opening.goods);
+        std::vector<AnnualBreakdown>().swap(opening.resources);
+        std::vector<AnnualSettlement>().swap(opening.settlements);
+        std::vector<AnnualBreakdown>().swap(closing.industries);
+        std::vector<AnnualBreakdown>().swap(closing.professions);
+        std::vector<AnnualBreakdown>().swap(closing.goods);
+        std::vector<AnnualBreakdown>().swap(closing.resources);
+        std::vector<AnnualSettlement>().swap(closing.settlements);
+        std::vector<AnnualBreakdown>().swap(industry_totals);
+        std::vector<AnnualBreakdown>().swap(resource_totals);
+    }
 };
 
 struct AnnualReportPublication {
@@ -103,6 +131,11 @@ struct AnnualReportPublication {
 // by Economy while invoking callbacks. No Godot, clock timers or UI sampling.
 class AnnualDevelopmentLedger {
 public:
+    // [memory 2026-12-05] 保留最近这么多年的**完整**明细（含 opening/closing 的
+    // industries/goods/settlements）。窗口外的行在「已结算 + 已呈现」后被
+    // trim_details()，只留标量。0 = 不裁剪（保留旧行为，供测试与对照用）。
+    static constexpr size_t DETAIL_RETENTION_YEARS = 8;
+
     bool configure(uint64_t handle, int64_t days_per_year, int64_t initial_day,
                    const AnnualDevelopmentProfile &profile, std::string &error);
     bool update_profile(const AnnualDevelopmentProfile &profile, std::string &error);
@@ -118,10 +151,16 @@ public:
     void commit_day(int64_t day, const AnnualCountryFacts &country,
                     uint64_t draw_sequence);
     const std::vector<AnnualDevelopmentReport> &reports() const { return _reports; }
+    // 测试用：直接改标志位以驱动裁剪路径。业务代码走 settle_reward / mark_presented。
+    std::vector<AnnualDevelopmentReport> &mutable_reports_for_test() { return _reports; }
     const AnnualDevelopmentReport &current() const { return _current; }
     AnnualDevelopmentReport *pending_reward();
     bool settle_reward(uint64_t sequence);
     bool mark_presented(uint64_t id);
+    // [memory 2026-12-05] 把窗口外、已结算且已呈现的行裁成标量。
+    // advance_report_cursors() 会自动调；public 是为了让 annual_development_self_test
+    // 能直接驱动这条路径（自测函数在类外，够不到 private）。
+    size_t trim_retained_details();
     void encode(std::vector<uint8_t> &bytes) const;
     bool restore(const uint8_t *bytes, size_t size, std::string &error);
     static void evaluate(AnnualDevelopmentReport &report,

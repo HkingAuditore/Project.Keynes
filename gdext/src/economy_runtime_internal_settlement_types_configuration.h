@@ -158,7 +158,12 @@
     // while suppressing small-gap understaffed↔understaffed thrashing.
     EconomyTrackedScalar<int32_t> _employment_understaffed_reallocation_hurdle_mult_q16{_metadata_changes, {{15, 9}, "metadata.employment_understaffed_reallocation_hurdle_mult_q16", EconomyFieldEncoding::I32, 4}, Q16_ONE * 2};
     // Authoritative understaffed↔understaffed reverse-move cooldown (simulation days).
-    int32_t _employment_understaffed_mobility_cooldown_days = 30;
+    // Neutralized to 1 day: the hurdle multiplier above already provides the
+    // asymmetric damping, and mobility income now prefers the previous settled
+    // cashflow, so the historical shadow-demand thrash pair no longer needs a
+    // separate multi-week reverse-move lock. Profile-overridable so the lock can
+    // be restored without a rebuild if a regression reappears.
+    int32_t _employment_understaffed_mobility_cooldown_days = 1;
     EconomyTrackedScalar<int32_t> _employment_choice_temperature_q16{_metadata_changes, {{15, 7}, "metadata.employment_choice_temperature_q16", EconomyFieldEncoding::I32, 4}, 6554};
     int32_t _wage_max_rise_q16_per_day = 1311;
     int32_t _wage_max_fall_q16_per_day = 1311;
