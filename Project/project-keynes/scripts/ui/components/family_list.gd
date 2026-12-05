@@ -80,6 +80,7 @@ func _apply_row(refs: Dictionary, data: Dictionary) -> void:
 	var dispatch := refs.get("dispatch") as Button
 	dispatch.set_meta("dispatch", data)
 	dispatch.disabled = not bool(data.get("can_dispatch", false))
+	dispatch.modulate = Color.WHITE if not dispatch.disabled else Color(0.75, 0.72, 0.68, 0.65)
 	dispatch.tooltip_text = "从此城派遣该家族，再选择目的地" if not dispatch.disabled \
 		else "仅本国城市且当地家族至少两人时可以派遣"
 	(refs.get("icon") as IconBadge).set_semantic(&"family.workspace.crest", UITokens.DOSSIER_BRASS)

@@ -4,7 +4,9 @@ class_name FamilyFoundingCard
 const DossierContent = preload("res://scripts/ui/components/family_founding_dossier_content.gd")
 
 const CardSummary = preload("res://scripts/ui/components/family_founding_card_summary.gd")
+const CardStage = preload("res://scripts/ui/components/family_founding_card_stage.gd")
 
+const FoundingFx = preload("res://scripts/ui/components/family_founding_fx.gd")
 const FamilyBuffCopyScript = preload("res://scripts/family/family_buff_copy.gd")
 const TextRowScene = preload("res://scenes/ui/family/family_founding_text_row.tscn")
 const IconScene = preload("res://scenes/ui/icon_badge.tscn")
@@ -19,6 +21,7 @@ const HOVER_POLL_EPSILON_PX := 0.75
 
 signal selected()
 signal details_requested()
+signal hover_state_changed(hovered: bool)
 
 @onready var _icon: IconBadge = %Icon
 @onready var _title: Label = %Title
@@ -28,7 +31,9 @@ signal details_requested()
 @onready var _trait_icon: IconBadge = %TraitIcon
 @onready var _effect_kicker_icon: IconBadge = %EffectKickerIcon
 @onready var _trait_summary: Label = %TraitSummary
+@onready var _trait_badges: BadgeRow = get_node_or_null("%TraitBadges") as BadgeRow
 @onready var _effect_preview: RichTextLabel = %EffectPreview
+@onready var _tier_strip: Label = get_node_or_null("%TierStrip") as Label
 @onready var _meta: Label = %Meta
 @onready var _badges: BadgeRow = %Badges
 @onready var _traits_list: VBoxContainer = %TraitsList
@@ -42,25 +47,37 @@ signal details_requested()
 
 var _candidate := {}
 var _candidate_empty := true
+var _card_index := 0
+var _lineage_accent := UITokens.DOSSIER_OXBLOOD
 var _details_expanded := false
 var _details_revision := 0
 var _details_preparing := false
-var _normal_style: StyleBox
-var _hover_style: StyleBox
 var _bold_font: FontVariation
 var _dossier_popup: PanelContainer
 var _dossier_popup_revision := 0
 var _dossier_hide_timer: Timer
 var _hover_poll_armed := false
 var _poll_mouse := Vector2(-1, -1)
+var _accent_backdrop: FoundingFx.CardAccentBackdrop
+var _sheen_clip: Control
+var _sheen: FoundingFx.SheenSweep
+var _card_back: PanelContainer
+var _confirm_seal: FoundingFx.ConfirmationSeal
+var _stage_tween: Tween
+var _hover_tween: Tween
+var _sheen_tween: Tween
+var _stage_locked := false
+var _is_hovered := false
 
 
 func _ready() -> void:
+	set_process(false)
 	_bold_font = UITokens.font_with_weight(760)
 	_bold_font.variation_embolden = 0.6
+	_install_card_chrome()
 	_style_copy(_effect_preview)
 	_style_copy(_effect_context)
-	%Population.tooltip_text = ""
+	%Population.tooltip_text = "初始家族人口"
 	%TraitSummary.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	%EffectPreview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	%Meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -68,26 +85,16 @@ func _ready() -> void:
 	_trait_icon.set_semantic(&"family.workspace.preferences", UITokens.DOSSIER_OXBLOOD)
 	_effect_kicker_icon.set_semantic(&"family.workspace.effects", UITokens.DOSSIER_VERDIGRIS)
 	(%EffectIcon as IconBadge).set_semantic(&"family.workspace.effects", UITokens.DOSSIER_OXBLOOD)
-	_normal_style = get_theme_stylebox("panel", &"PKDossierNote").duplicate()
-	_hover_style = _normal_style.duplicate()
-	if _hover_style is StyleBoxTexture:
-		(_hover_style as StyleBoxTexture).modulate_color = UITokens.ARCHIVE_BUTTON_HOVER
-	elif _hover_style is StyleBoxFlat:
-		(_hover_style as StyleBoxFlat).border_color = UITokens.ARCHIVE_BRASS
-	add_theme_stylebox_override("panel", _normal_style)
 	_choose.pressed.connect(func() -> void: selected.emit())
 	_details_toggle.pressed.connect(func() -> void: details_requested.emit())
-	_details_toggle.text = "▼"
-	_details_toggle.add_theme_font_size_override("font_size", 18)
-	_details_toggle.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
-	_details_toggle.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
+	_apply_details_toggle_icon(false)
 	for button in [_details_toggle, _choose]:
-		button.focus_entered.connect(func() -> void: _update_highlight(true))
-		button.focus_exited.connect(func() -> void: _update_highlight(false))
+		button.focus_entered.connect(func() -> void: _on_card_focus_changed(true))
+		button.focus_exited.connect(func() -> void: _on_card_focus_changed(false))
 		UIAnimation.bind_hover_glow(button)
 		button.mouse_entered.connect(func() -> void: _cancel_dossier_hide())
-	mouse_entered.connect(func() -> void: _update_highlight(true))
-	mouse_exited.connect(func() -> void: _update_highlight(false))
+	mouse_entered.connect(func() -> void: _on_card_hover_changed(true))
+	mouse_exited.connect(func() -> void: _on_card_hover_changed(false))
 	mouse_entered.connect(_show_dossier_popup)
 	mouse_exited.connect(_schedule_dossier_hide)
 	_dossier_hide_timer = Timer.new()
@@ -96,10 +103,29 @@ func _ready() -> void:
 	_dossier_hide_timer.timeout.connect(_hide_dossier_popup)
 	add_child(_dossier_hide_timer)
 	_details_content.minimum_size_changed.connect(_schedule_detail_fit)
-	resized.connect(_schedule_detail_fit)
+	resized.connect(_on_card_resized)
 	_details_toggle.add_theme_color_override("font_focus_color", UITokens.ARCHIVE_INK)
 	_apply_readability_overrides()
 	tree_exiting.connect(_hide_dossier_popup)
+
+
+func _install_card_chrome() -> void:
+	CardStage.install_chrome(self)
+
+
+func _on_card_resized() -> void:
+	CardStage.layout_chrome(self)
+	_schedule_detail_fit()
+
+
+func _apply_details_toggle_icon(expanded: bool) -> void:
+	_details_toggle.text = ""
+	var icon_key := &"action.chevron_down" if not expanded else &"action.close"
+	var tex := IconCatalog.texture_for_key(icon_key)
+	_details_toggle.icon = tex
+	_details_toggle.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_details_toggle.expand_icon = true
+	_details_toggle.tooltip_text = "收起完整档案" if expanded else "展开完整档案"
 
 
 func _apply_readability_overrides() -> void:
@@ -109,28 +135,74 @@ func _apply_readability_overrides() -> void:
 	_trait_summary.add_theme_color_override("font_color", UITokens.ARCHIVE_INK)
 	_effect_preview.add_theme_color_override("default_color", UITokens.ARCHIVE_INK_MUTED)
 	_meta.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
+	if _tier_strip != null:
+		_tier_strip.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+
+
+func _on_card_hover_changed(hovered: bool) -> void:
+	_is_hovered = hovered
+	_update_highlight(hovered)
+	if not _candidate_empty:
+		hover_state_changed.emit(hovered)
+
+
+func _on_card_focus_changed(focused: bool) -> void:
+	_update_highlight(focused or _is_hovered)
 
 
 func _update_highlight(hovered: bool) -> void:
-	var active := not _candidate_empty and (hovered or _details_expanded
-		or _choose.has_focus() or _details_toggle.has_focus())
-	add_theme_stylebox_override("panel", _hover_style if active else _normal_style)
+	CardStage.update_highlight(self, hovered)
 
 
-func set_candidate(candidate: Dictionary) -> void:
+func set_stage_dimmed(dimmed: bool) -> void:
+	CardStage.set_stage_dimmed(self, dimmed)
+
+
+func play_deal_reveal(delay: float, index: int) -> void:
+	CardStage.play_deal_reveal(self, delay, index)
+
+
+func play_sheen() -> void:
+	CardStage.play_sheen(self)
+
+
+func play_confirm_stamp(stamp_text: String = "立族") -> void:
+	CardStage.play_confirm_stamp(self, stamp_text)
+
+
+func play_fold_away() -> void:
+	CardStage.play_fold_away(self)
+
+
+func reset_stage_motion() -> void:
+	CardStage.reset_motion(self)
+
+
+func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
+	_card_index = card_index
 	_candidate = candidate.duplicate(true)
 	_candidate_empty = candidate.is_empty()
+	reset_stage_motion()
 	if _candidate_empty:
 		_hide_dossier_popup()
 	set_details_expanded(false, false)
-	_icon.set_semantic(&"family.workspace.crest" if not _candidate_empty else &"family.house",
-		UITokens.DOSSIER_OXBLOOD)
+	_lineage_accent = FoundingFx.lineage_accent(candidate, card_index) \
+		if not _candidate_empty else UITokens.DOSSIER_UMBER
+	if _accent_backdrop != null:
+		_accent_backdrop.visible = not _candidate_empty
+		_accent_backdrop.configure(_lineage_accent, card_index)
+	_icon.set_semantic(FoundingFx.lineage_crest_icon(candidate) if not _candidate_empty else &"family.house",
+		_lineage_accent if not _candidate_empty else UITokens.DOSSIER_INK_MUTED)
 	if _candidate_empty:
 		_title.text = "无候选"
 		_origin.text = "可扶持家族：无"
 		_population.text = ""
 		_trait_summary.text = ""
+		if _trait_badges != null:
+			_trait_badges.visible = false
 		_effect_preview.text = ""
+		if _tier_strip != null:
+			_tier_strip.visible = false
 		_meta.text = ""
 		_badges.visible = false
 		_clear_rows(_traits_list)
@@ -144,11 +216,23 @@ func set_candidate(candidate: Dictionary) -> void:
 
 	_title.text = String(candidate.get("family_name", "未命名家族"))
 	_origin.text = _origin_text(candidate)
+	_origin.tooltip_text = _origin.text
 	_population.text = UITokens.format_compact_number_cn(
 		float(candidate.get("founders", 0)), 0)
-	_population.tooltip_text = ""
+	_population.tooltip_text = "初始家族人口"
 	_trait_summary.text = _trait_names_text(candidate)
+	if _trait_badges != null:
+		var t_badges := CardSummary._trait_badges(self, candidate)
+		_trait_badges.visible = not t_badges.is_empty()
+		if _trait_badges.visible:
+			_trait_badges.set_badges(t_badges)
+		# Avoid rendering the same trait names twice when directional badges are present.
+		_trait_summary.visible = not _trait_badges.visible
 	_effect_preview.text = _effect_summary_bbcode(candidate, true)
+	if _tier_strip != null:
+		var tier_text := CardSummary._effect_tier_strip(self, candidate)
+		_tier_strip.text = tier_text
+		_tier_strip.visible = not tier_text.is_empty()
 	_meta.text = _meta_text(candidate)
 	var meta_badges := _meta_badges(candidate)
 	_badges.visible = not meta_badges.is_empty()
@@ -407,8 +491,7 @@ func set_details_expanded(expanded: bool, animate: bool = true) -> void:
 	if _details_expanded:
 		hide_dossier_popup()
 	_details_toggle.set_pressed_no_signal(_details_expanded)
-	_details_toggle.text = "▲" if _details_expanded else "▼"
-	_details_toggle.tooltip_text = "收起详情" if _details_expanded else "展开详情"
+	_apply_details_toggle_icon(_details_expanded)
 	_details_toggle.add_theme_color_override("font_focus_color",
 		UITokens.ARCHIVE_PAPER_LIGHT if _details_expanded else UITokens.ARCHIVE_INK)
 	UIAnimation.cancel(_details_clip)
@@ -458,8 +541,19 @@ func _fit_details() -> void:
 		_details_clip.custom_minimum_size.y = _details_content.get_combined_minimum_size().y
 
 
+func set_stage_stretch(stretch: bool) -> void:
+	size_flags_vertical = Control.SIZE_EXPAND_FILL if stretch else Control.SIZE_SHRINK_BEGIN
+	var spacer := get_node_or_null("Margin/Column/CardFooterSpacer") as Control
+	if spacer != null:
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL if stretch else Control.SIZE_SHRINK_BEGIN
+
+
 func candidate_empty() -> bool:
 	return _candidate_empty
+
+
+func lineage_accent() -> Color:
+	return _lineage_accent
 
 
 func choose_button() -> Button:
@@ -558,6 +652,7 @@ func _show_dossier_popup() -> void:
 	_dossier_popup.mouse_exited.connect(_schedule_dossier_hide)
 	var overlay_host := _overlay_host()
 	overlay_host.add_child(_dossier_popup)
+	set_process(true)
 	_layout_dossier_popup()
 	await get_tree().process_frame
 	if not is_instance_valid(_dossier_popup) or revision != _dossier_popup_revision:
@@ -594,6 +689,7 @@ func hide_dossier_popup() -> void:
 
 func _hide_dossier_popup() -> void:
 	_dossier_popup_revision += 1
+	set_process(false)
 	if _dossier_popup == null:
 		return
 	if is_instance_valid(_dossier_popup):
@@ -673,101 +769,24 @@ static func _screen_rect(control: Control) -> Rect2:
 
 
 func _layout_dossier_popup() -> void:
-	if _dossier_popup == null or not is_instance_valid(_dossier_popup) \
-			or not _dossier_popup.is_inside_tree():
-		return
-	# 悬浮窗挂在 ModalLayer，坐标必须按 UI 画布计算。Viewport 的 canvas
-	# transform 属于地图画布并包含 MapCamera 缩放，直接取其逆矩阵会让固定在
-	# UI 层的悬浮窗随地图缩放漂移。
-	var popup_parent := _dossier_popup.get_parent() as CanvasItem
-	if popup_parent == null:
-		return
-	var parent_transform := popup_parent.get_global_transform_with_canvas()
-	var parent_inverse := parent_transform.affine_inverse()
-	var viewport_rect := get_viewport().get_visible_rect()
-	var viewport_min := parent_inverse * viewport_rect.position
-	var viewport_max := parent_inverse * (viewport_rect.position + viewport_rect.size)
-	var screen_origin := Vector2(minf(viewport_min.x, viewport_max.x),
-		minf(viewport_min.y, viewport_max.y))
-	var screen_end := Vector2(maxf(viewport_min.x, viewport_max.x),
-		maxf(viewport_min.y, viewport_max.y))
-	var parent_scale := maxf(0.001, parent_transform.get_scale().x)
-	var margin := DOSSIER_SCREEN_MARGIN / parent_scale
-	var safe_top := DOSSIER_SAFE_TOP / parent_scale
-	var gap := 12.0 / parent_scale
-	var min_y := screen_origin.y + safe_top
-	var available_height := maxf(240.0, screen_end.y - min_y - margin)
-	var popup_height := minf(DOSSIER_MAX_HEIGHT, available_height)
-	var popup_size := Vector2(DOSSIER_WIDTH, popup_height)
-	_dossier_popup.size = popup_size
-	var anchor_global := get_global_transform_with_canvas()
-	var anchor_min := parent_inverse * (anchor_global * Vector2.ZERO)
-	var anchor_max := parent_inverse * (anchor_global * size)
-	var anchor := Rect2(
-		Vector2(minf(anchor_min.x, anchor_max.x), minf(anchor_min.y, anchor_max.y)),
-		Vector2(absf(anchor_max.x - anchor_min.x), absf(anchor_max.y - anchor_min.y)))
-	var x := anchor.end.x + gap
-	if x + popup_size.x > screen_end.x - margin:
-		x = anchor.position.x - popup_size.x - gap
-	if x < screen_origin.x + margin:
-		x = clampf(anchor.position.x, screen_origin.x + margin,
-			maxf(screen_origin.x + margin, screen_end.x - popup_size.x - margin))
-	var max_y := maxf(min_y, screen_end.y - popup_size.y - margin)
-	var desired_y := anchor.position.y
-	if desired_y > max_y:
-		desired_y = maxf(min_y, anchor.end.y - popup_size.y)
-	var y := clampf(desired_y, min_y, max_y)
-	_dossier_popup.position = Vector2(roundf(x), roundf(y))
+	DossierContent.layout_popup(self)
 
 
 func _overlay_host() -> Node:
-	# Stay inside the current UI CanvasLayer so the dossier follows UI scaling
-	# and shares the existing modal/tooltip ordering.
 	var modal_layer := get_tree().root.find_child("ModalLayer", true, false)
 	if modal_layer != null:
 		return modal_layer
 	return get_tree().current_scene if get_tree().current_scene != null else get_tree().root
 
 
-func _tooltip_style() -> StyleBox:
-	return DossierContent._tooltip_style(self)
-
-
-func _add_tooltip_header(column: VBoxContainer) -> void:
-	DossierContent._add_tooltip_header(self, column)
-
-
-func _add_tooltip_rule(column: VBoxContainer) -> void:
-	DossierContent._add_tooltip_rule(self, column)
-
-
-func _add_tooltip_metrics(column: VBoxContainer) -> void:
-	DossierContent._add_tooltip_metrics(self, column)
-
-
-func _add_tooltip_section(column: VBoxContainer, text: String) -> void:
-	DossierContent._add_tooltip_section(self, column, text)
-
-
-func _add_tooltip_traits(column: VBoxContainer) -> void:
-	DossierContent._add_tooltip_traits(self, column)
-
-
-func _add_tooltip_effects(column: VBoxContainer) -> void:
-	DossierContent._add_tooltip_effects(self, column)
-
-
-func _add_tooltip_prestige_ladder(column: VBoxContainer) -> void:
-	DossierContent._add_tooltip_prestige_ladder(self, column)
-
-
-func _rich_tooltip_copy() -> RichTextLabel:
-	return DossierContent._rich_tooltip_copy(self)
-
-
-func _add_tooltip_muted(column: VBoxContainer, text: String) -> void:
-	DossierContent._add_tooltip_muted(self, column, text)
-
-
-func _prestige_roman(level: int) -> String:
-	return DossierContent._prestige_roman(self, level)
+func _tooltip_style() -> StyleBox: return DossierContent._tooltip_style(self)
+func _add_tooltip_header(column: VBoxContainer) -> void: DossierContent._add_tooltip_header(self, column)
+func _add_tooltip_rule(column: VBoxContainer) -> void: DossierContent._add_tooltip_rule(self, column)
+func _add_tooltip_metrics(column: VBoxContainer) -> void: DossierContent._add_tooltip_metrics(self, column)
+func _add_tooltip_section(column: VBoxContainer, text: String) -> void: DossierContent._add_tooltip_section(self, column, text)
+func _add_tooltip_traits(column: VBoxContainer) -> void: DossierContent._add_tooltip_traits(self, column)
+func _add_tooltip_effects(column: VBoxContainer) -> void: DossierContent._add_tooltip_effects(self, column)
+func _add_tooltip_prestige_ladder(column: VBoxContainer) -> void: DossierContent._add_tooltip_prestige_ladder(self, column)
+func _rich_tooltip_copy() -> RichTextLabel: return DossierContent._rich_tooltip_copy(self)
+func _add_tooltip_muted(column: VBoxContainer, text: String) -> void: DossierContent._add_tooltip_muted(self, column, text)
+func _prestige_roman(level: int) -> String: return DossierContent._prestige_roman(self, level)

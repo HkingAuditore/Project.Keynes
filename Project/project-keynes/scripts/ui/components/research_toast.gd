@@ -75,6 +75,27 @@ func show_era_promoted(era_id: String, era_name: String,
 	queue_redraw()
 
 
+## 家族威望晋升纸贴：轻量化提示某家族晋级威望档位并解锁新阶段效果。
+func show_family_promoted(family_name: String, prestige_label: String,
+		detail: String = "") -> void:
+	var title := family_name.strip_edges()
+	if title.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	while _live_count(now) >= MAX_VISIBLE:
+		_dismiss_oldest(now)
+	_entries.append({
+		"kind": "family_prestige",
+		"text": "%s · 晋升威望 %s" % [title, prestige_label],
+		"hint": detail.strip_edges(),
+		"start": now,
+		"until": now + PROMOTE_DISPLAY_MSEC,
+	})
+	visible = true
+	set_process(true)
+	queue_redraw()
+
+
 func visible_texts() -> PackedStringArray:
 	var out := PackedStringArray()
 	var now := Time.get_ticks_msec()
@@ -120,7 +141,8 @@ func _draw() -> void:
 	var now := Time.get_ticks_msec()
 	var y := 0.0
 	for entry in _entries:
-		var promoting := String(entry.get("kind", "")) == "era"
+		var kind := String(entry.get("kind", ""))
+		var promoting := kind == "era" or kind == "family_prestige"
 		var note_width := PROMOTE_WIDTH if promoting else NOTE_WIDTH
 		var note_height := PROMOTE_HEIGHT if promoting else NOTE_HEIGHT
 		var width := minf(note_width, size.x)
@@ -134,8 +156,10 @@ func _draw() -> void:
 			alpha = 1.0 - leaving
 			offset = -leaving * SLIDE_OUT
 		var rect := Rect2(left, y + offset, width, note_height)
-		if promoting:
+		if kind == "era":
 			_draw_promotion(rect, entry, alpha)
+		elif kind == "family_prestige":
+			_draw_family_promotion(rect, entry, alpha)
 		else:
 			_draw_note(rect, String(entry.text), alpha)
 		y += note_height + NOTE_GAP
@@ -164,6 +188,29 @@ func _draw_promotion(rect: Rect2, entry: Dictionary, alpha: float) -> void:
 		_text(Vector2(text_left, title_baseline + 20.0),
 			_fit_text(hint, 13, text_width), 13,
 			_fade(gold.darkened(0.28), alpha))
+
+
+## 家族威望晋升纸贴：朱砂侧线 + 家徽 + 标题与效果提示。
+func _draw_family_promotion(rect: Rect2, entry: Dictionary, alpha: float) -> void:
+	_note_style.modulate_color = _fade(Color.WHITE, alpha)
+	draw_style_box(_note_style, rect)
+	var oxblood := UITokens.DOSSIER_OXBLOOD
+	draw_rect(Rect2(rect.position + Vector2(8.0, 9.0), Vector2(3.0, rect.size.y - 18.0)),
+		_fade(oxblood, alpha))
+	var icon_rect := Rect2(rect.position + Vector2(16.0, 12.0),
+		Vector2(PROMOTE_ICON, PROMOTE_ICON))
+	_icon(&"family.workspace.crest", icon_rect, _fade(Color.WHITE, alpha))
+	var text_left := icon_rect.end.x + 12.0
+	var text_width := rect.end.x - 16.0 - text_left
+	var hint := String(entry.get("hint", ""))
+	var title_baseline := rect.position.y + (34.0 if hint.is_empty() else 26.0)
+	_text(Vector2(text_left, title_baseline),
+		_fit_text(String(entry.text), 17, text_width, "sans_strong"),
+		17, _fade(UITokens.DOSSIER_INK, alpha), "sans_strong")
+	if not hint.is_empty():
+		_text(Vector2(text_left, title_baseline + 20.0),
+			_fit_text(hint, 13, text_width), 13,
+			_fade(oxblood, alpha))
 
 
 func _era_texture(era_id: String) -> Texture2D:

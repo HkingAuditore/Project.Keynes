@@ -7,28 +7,29 @@
 [node name="FamilyFoundingCard" type="PanelContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 0
 theme_type_variation = &"PKDossierNote"
 script = ExtResource("1_script")
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 12
+theme_override_constants/margin_left = 11
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 11
 theme_override_constants/margin_bottom = 10
 
 [node name="Column" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="Top" type="HBoxContainer" parent="Margin/Column"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Icon" parent="Margin/Column/Top" instance=ExtResource("2_icon")]
 layout_mode = 2
 unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 34)
+custom_minimum_size = Vector2(30, 30)
 size_flags_vertical = 4
 
 [node name="TitleGroup" type="VBoxContainer" parent="Margin/Column/Top"]
@@ -41,12 +42,13 @@ unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"FamilyTitle"
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 
 [node name="Origin" type="Label" parent="Margin/Column/Top/TitleGroup"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
 theme_type_variation = &"PKDossierCaption"
 theme_override_font_sizes/font_size = 13
 
@@ -57,7 +59,7 @@ theme_override_constants/separation = 0
 
 [node name="PopulationIcon" parent="Margin/Column/Top/PopulationBlock" instance=ExtResource("2_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 size_flags_horizontal = 8
 mouse_filter = 2
@@ -68,7 +70,7 @@ unique_name_in_owner = true
 text = "0"
 horizontal_alignment = 2
 theme_type_variation = &"FamilyPrestigeValue"
-theme_override_font_sizes/font_size = 25
+theme_override_font_sizes/font_size = 22
 
 [node name="SummaryRule" type="HSeparator" parent="Margin/Column"]
 layout_mode = 2
@@ -86,13 +88,24 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 
-[node name="TraitSummary" type="Label" parent="Margin/Column/Summary"]
+[node name="TraitColumn" type="VBoxContainer" parent="Margin/Column/Summary"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="TraitSummary" type="Label" parent="Margin/Column/Summary/TraitColumn"]
 layout_mode = 2
 unique_name_in_owner = true
 size_flags_horizontal = 3
 autowrap_mode = 3
 theme_type_variation = &"FamilyStrongLabel"
 theme_override_font_sizes/font_size = 15
+
+[node name="TraitBadges" parent="Margin/Column/Summary/TraitColumn" instance=ExtResource("3_badges")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_badge_width = 180.0
 
 [node name="EffectKickerIcon" parent="Margin/Column/Summary" instance=ExtResource("2_icon")]
 unique_name_in_owner = true
@@ -101,7 +114,12 @@ layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 
-[node name="EffectPreview" type="RichTextLabel" parent="Margin/Column/Summary"]
+[node name="EffectColumn" type="VBoxContainer" parent="Margin/Column/Summary"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="EffectPreview" type="RichTextLabel" parent="Margin/Column/Summary/EffectColumn"]
 layout_mode = 2
 unique_name_in_owner = true
 size_flags_horizontal = 3
@@ -112,6 +130,15 @@ scroll_active = false
 theme_override_colors/default_color = Color(0.27, 0.19, 0.12, 1)
 theme_override_font_sizes/normal_font_size = 15
 theme_override_font_sizes/bold_font_size = 15
+
+[node name="TierStrip" type="Label" parent="Margin/Column/Summary/EffectColumn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_type_variation = &"PKDossierCaption"
+theme_override_font_sizes/font_size = 13
 
 [node name="MetaRow" type="HBoxContainer" parent="Margin/Column"]
 unique_name_in_owner = true
@@ -131,28 +158,30 @@ layout_mode = 2
 size_flags_vertical = 4
 max_badge_width = 112.0
 
+[node name="CardFooterSpacer" type="Control" parent="Margin/Column"]
+layout_mode = 2
+size_flags_vertical = 0
+custom_minimum_size = Vector2(0, 4)
+mouse_filter = 2
+
 [node name="Actions" type="HBoxContainer" parent="Margin/Column"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="ActionsSpacer" type="Control" parent="Margin/Column/Actions"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
 [node name="DetailsToggle" type="Button" parent="Margin/Column/Actions"]
 layout_mode = 2
 unique_name_in_owner = true
-custom_minimum_size = Vector2(30, 30)
+custom_minimum_size = Vector2(36, 36)
 size_flags_horizontal = 0
 toggle_mode = true
-text = "▼"
+text = ""
 theme_type_variation = &"PKDossierChip"
 
 [node name="Choose" type="Button" parent="Margin/Column/Actions"]
 layout_mode = 2
 unique_name_in_owner = true
-custom_minimum_size = Vector2(126, 30)
+custom_minimum_size = Vector2(126, 38)
+size_flags_horizontal = 3
 text = "扶持此家族"
 theme_type_variation = &"PKPrimaryButton"
 

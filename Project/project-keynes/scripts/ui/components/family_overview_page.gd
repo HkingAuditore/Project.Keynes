@@ -1,5 +1,7 @@
 extends RefCounted
 
+const PrestigeLadderScript = preload("res://scripts/ui/components/family_prestige_ladder.gd")
+
 ## Builds and refreshes the family overview.
 
 
@@ -39,7 +41,12 @@ static func _add_overview_branches_card(owner: FamilyWorkspace, host: Control, b
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.add_child(card)
 	var body := owner._card_body(card)
-	owner._add_overview_heading(body, "branches", "据点威望")
+	owner._add_overview_heading(body, "branches", "威望晋升与据点份额")
+
+	var ladder := PrestigeLadderScript.new()
+	ladder.name = "OverviewPrestigeLadder"
+	body.add_child(ladder)
+	_refresh_prestige_ladder(owner, ladder, branches)
 
 	var ring_grid := FamilyWorkspace.FamilyGridScene.instantiate() as GridContainer
 	ring_grid.name = "OverviewRingGrid"
@@ -67,6 +74,42 @@ static func _add_overview_branches_card(owner: FamilyWorkspace, host: Control, b
 	meta_label.theme_type_variation = &"PKDossierCaption"
 	meta_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(meta_label)
+
+
+static func _refresh_prestige_ladder(owner: FamilyWorkspace, ladder: Control, branches: Array) -> void:
+	if ladder == null:
+		return
+	var header: Dictionary = owner._model.get("header", {})
+	var all_branches: Array = branches if not branches.is_empty() \
+		else (owner._model.get("pages", {}).get("branches", []) as Array)
+	var level := int(header.get("prestige_level", 0))
+	var score_pct := float(header.get("prestige_percent", 0.0))
+	if score_pct <= 0.0:
+		score_pct = float(String(header.get("prestige_progress_text", "0")).trim_suffix("%"))
+	var target := mini(5, level + 1)
+	var streak := 0
+	var req := 2
+	if not all_branches.is_empty():
+		var primary: Dictionary = all_branches[0]
+		if primary.has("prestige_level"):
+			level = int(primary.get("prestige_level", level))
+		score_pct = float(primary.get("prestige_percent", score_pct))
+		var target_str := String(primary.get("target_label", ""))
+		var roman_idx := ["0", "I", "II", "III", "IV", "V"].find(target_str)
+		if roman_idx < 0:
+			roman_idx = ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(target_str)
+		if roman_idx > 0:
+			target = roman_idx
+		streak = int(primary.get("review_streak", 0))
+		req = int(primary.get("review_required", 2))
+	if level <= 0:
+		var h_label := String(header.get("prestige_label", ""))
+		var h_idx := ["0", "I", "II", "III", "IV", "V"].find(h_label)
+		if h_idx < 0:
+			h_idx = ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(h_label)
+		if h_idx > 0:
+			level = h_idx
+	ladder.set_progress(level, score_pct, target, streak, req)
 
 
 
@@ -155,17 +198,14 @@ static func _build_overview_branch_meters(owner: FamilyWorkspace, branches: Arra
 			{"id": "ov_br_score", "label": "威望总分",
 				"value": clampf(score_pct / 100.0, 0.0, 1.0),
 				"value_text": String(primary.get("prestige_text", "%.1f%%" % score_pct)),
-				"status_label": "目标 %s（%d/%d）" % [
-					String(primary.get("target_label", "0")),
-					int(primary.get("review_streak", 0)),
-					int(primary.get("review_required", 2))],
+				"status_label": "",
 				"accent": UITokens.WARN},
 			# 分支满意度是成员 cohort 的「综合」口径；没有读数时留空并说明，
 			# 不要用 85% 之类的常量把它填满（编出来的数会被当成真实民生）。
 			{"id": "ov_br_sat", "label": "分支生计",
 				"value": clampf(sat_pct / 100.0, 0.0, 1.0),
-				"value_text": "%.1f%%" % sat_pct if sat_known else "—",
-				"status_label": "族人综合满足" if sat_known else "暂无满意度读数",
+				"value_text": "%.1f%%" % sat_pct if sat_known else "待采样",
+				"status_label": "",
 				"accent": UITokens.ECO if sat_known else UITokens.TEXT_MUTED},
 		]
 	var prestige_pct := float(header.get("prestige_percent", 0.0))
@@ -209,14 +249,15 @@ static func _add_overview_preferences_card(owner: FamilyWorkspace, host: Control
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.add_child(card)
 	var body := owner._card_body(card)
-	owner._add_overview_heading(body, "preferences", "显著行为偏好")
+	owner._add_overview_heading(body, "preferences", "显著行为偏好（基准 100%）")
 	if items.is_empty():
+		owner._add_empty_label(body, "该家族各项行为接近常规基准。")
 		return
 	var bar_list := DossierBarList.new()
 	bar_list.name = "OverviewPrefBars"
 	bar_list.row_height = 34.0
-	bar_list.label_width = 84.0
-	bar_list.value_width = 92.0
+	bar_list.label_width = 112.0
+	bar_list.value_width = 96.0
 	bar_list.selectable = true
 	bar_list.set_rows(owner._build_preference_bar_rows(items))
 	bar_list.row_selected.connect(func(_row_id: Variant) -> void:
@@ -277,6 +318,9 @@ static func _add_overview_list_card(owner: FamilyWorkspace, host: Control, page_
 	host.add_child(card)
 	var body := owner._card_body(card)
 	owner._add_overview_heading(body, page_id, title_text)
+	if items.is_empty():
+		owner._add_empty_label(body, "尚未形成可记录的%s。" % String(FamilyWorkspace.PAGE_META[page_id].title))
+		return
 	var item_host: Control = body
 	if two_columns:
 		var grid := FamilyWorkspace.FamilyGridScene.instantiate() as GridContainer
@@ -408,6 +452,9 @@ static func _add_overview_people_card(owner: FamilyWorkspace, host: Control, ite
 	host.add_child(card)
 	var body := owner._card_body(card)
 	owner._add_overview_heading(body, "people", "主要人物")
+	if items.is_empty():
+		owner._add_empty_label(body, "本家族暂未涌现记名人物。")
+		return
 	var people_grid := FamilyWorkspace.FamilyGridScene.instantiate() as GridContainer
 	people_grid.name = "OverviewPeopleGrid"
 	people_grid.columns = owner._overview_people_columns(items.size(), owner.size.x)
@@ -465,12 +512,12 @@ static func _add_overview_people_card(owner: FamilyWorkspace, host: Control, ite
 
 static func _people_ledger_columns(owner: FamilyWorkspace) -> Array:
 	return [
-		{"id": "name", "label": "姓名", "min_width": 96.0, "expand": true, "kind": "text", "sortable": true},
-		{"id": "role", "label": "职务 / 身份", "width": 116.0, "kind": "text", "sortable": true},
-		{"id": "building", "label": "执掌产业", "width": 98.0, "kind": "text", "optional": true, "sortable": true},
-		{"id": "worth", "label": "个人净资产", "width": 92.0, "kind": "money", "align": "right", "sortable": true},
-		{"id": "flow", "label": "周期净收支", "width": 90.0, "kind": "money", "align": "right", "sortable": true},
-		{"id": "sat", "label": "生存", "width": 88.0, "kind": "bar", "optional": true, "sortable": true},
+		{"id": "name", "label": "姓名", "min_width": 90.0, "expand": true, "kind": "text", "sortable": true},
+		{"id": "role", "label": "身份", "width": 108.0, "kind": "text", "sortable": true},
+		{"id": "building", "label": "产业", "width": 94.0, "kind": "text", "optional": true, "sortable": true},
+		{"id": "worth", "label": "净资产", "width": 84.0, "kind": "money", "align": "right", "sortable": true},
+		{"id": "flow", "label": "净收支", "width": 84.0, "kind": "money", "align": "right", "sortable": true},
+		{"id": "sat", "label": "生存", "width": 96.0, "kind": "bar", "optional": true, "sortable": true},
 	]
 
 
@@ -496,10 +543,13 @@ static func _people_ledger_rows(owner: FamilyWorkspace, items: Array) -> Array:
 			CellInspectorViewModel._parse_leading_float(flow_str, 0.0)))
 		# 名人只有「生存」读数（成员 cohort 的 survival），没有综合满意度列；
 		# 读不到就写「—」，绝不拿常量顶上。
-		var sat_known := person.has("satisfaction_percent") \
-			and String(person.get("satisfaction_text", "—")) != "—"
-		var sat_pct := float(person.get("satisfaction_percent", -1.0))
-		var sat_str := String(person.get("satisfaction_text", "—")) if sat_known else "—"
+		var sat_str_raw := String(person.get("satisfaction_text", "")).strip_edges()
+		var sat_known := (person.has("satisfaction_percent") or not sat_str_raw.is_empty()) \
+			and sat_str_raw != "—"
+		var sat_pct := float(person.get("satisfaction_percent",
+			CellInspectorViewModel._parse_leading_float(sat_str_raw, -1.0)))
+		var sat_str := sat_str_raw if not sat_str_raw.is_empty() \
+			else ("%.0f%%" % sat_pct if sat_known and sat_pct >= 0.0 else "—")
 		rows.append({
 			"id": person.get("id", "person_%d" % index),
 			"tooltip": "%s（%s）\n执掌产业：%s" % [
@@ -565,7 +615,10 @@ static func _add_overview_heading(owner: FamilyWorkspace, host: VBoxContainer, p
 	heading.name = "Heading"
 	heading.flat = true
 	heading.focus_mode = Control.FOCUS_NONE
-	heading.text = "%s ›" % String(FamilyWorkspace.PAGE_META[page_id].title)
+	heading.text = "查看%s" % String(FamilyWorkspace.PAGE_META[page_id].title)
+	heading.icon = IconCatalog.texture_for_key(&"action.chevron_right")
+	heading.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	heading.add_theme_constant_override("icon_max_width", 14)
 	heading.theme_type_variation = &"PKDossierLink"
 	heading.pressed.connect(owner._select_page.bind(page_id, true))
 	header_row.add_child(heading)

@@ -16,6 +16,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme = ExtResource("5_sdbwg")
 script = ExtResource("1_7l11o")
 
 [node name="ArchiveSurface" type="Control" parent="." unique_id=567745160]
@@ -51,14 +52,14 @@ theme_type_variation = &"PKArchivePanel"
 
 [node name="Margin" type="MarginContainer" parent="ArchiveSurface/Frame" unique_id=1134392666]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="Column" type="VBoxContainer" parent="ArchiveSurface/Frame/Margin" unique_id=2031906718]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="Header" type="HBoxContainer" parent="ArchiveSurface/Frame/Margin/Column" unique_id=1948373850]
 layout_mode = 2
@@ -91,38 +92,38 @@ layout_mode = 2
 theme_type_variation = &"PKMutedLabel"
 autowrap_mode = 3
 
-[node name="HeaderActions" type="HBoxContainer" parent="ArchiveSurface/Frame/Margin/Column" unique_id=816521989]
+[node name="HeaderActions" type="HBoxContainer" parent="ArchiveSurface/Frame/Margin/Column/Header" unique_id=816521989]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_constants/separation = 8
 
-[node name="QueueBadge" type="PanelContainer" parent="ArchiveSurface/Frame/Margin/Column/HeaderActions" unique_id=1116847902]
+[node name="QueueBadge" type="PanelContainer" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderActions" unique_id=1116847902]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKMetricCard"
 
-[node name="QueueLabel" type="Label" parent="ArchiveSurface/Frame/Margin/Column/HeaderActions/QueueBadge" unique_id=569557336]
+[node name="QueueLabel" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderActions/QueueBadge" unique_id=569557336]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 text = "待决 1 处"
 
-[node name="LocateButton" type="Button" parent="ArchiveSurface/Frame/Margin/Column/HeaderActions" unique_id=995888912]
+[node name="LocateButton" type="Button" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderActions" unique_id=995888912]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
-text = "定位地块"
+text = "定位城市"
 
-[node name="CollapseButton" type="Button" parent="ArchiveSurface/Frame/Margin/Column/HeaderActions" unique_id=186994698]
+[node name="CollapseButton" type="Button" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderActions" unique_id=186994698]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
-text = "收起看图 ▲"
+text = "收起看图"
 
 [node name="Rule" type="HSeparator" parent="ArchiveSurface/Frame/Margin/Column" unique_id=93344393]
 layout_mode = 2
@@ -131,7 +132,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="Prompt" type="PanelContainer" parent="ArchiveSurface/Frame/Margin/Column/Body" unique_id=886886115]
 layout_mode = 2
@@ -140,9 +141,9 @@ theme_type_variation = &"PKDossierNote"
 [node name="Margin" type="MarginContainer" parent="ArchiveSurface/Frame/Margin/Column/Body/Prompt" unique_id=264463869]
 layout_mode = 2
 theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="Text" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Body/Prompt/Margin" unique_id=728786592]
 unique_name_in_owner = true
@@ -162,8 +163,8 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 12
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
 
 [node name="Card0" type="PanelContainer" parent="ArchiveSurface/Frame/Margin/Column/Body/CardsScroll/CardGrid" unique_id=2122601732 instance=ExtResource("3_ubn00")]
 layout_mode = 2

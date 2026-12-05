@@ -64,31 +64,58 @@ static func _apply_card_live(owner: FamilyWorkspace, page_id: String, card: Pane
 		"people":
 			labels[0].text = String(row.get("name", "未命名人物"))
 			if labels.size() > 1: labels[1].text = String(row.get("role", "家族成员"))
-			if labels.size() > 2: labels[2].text = String(row.get("profession", "身份未详"))
-			if labels.size() > 3:
-				var building := String(row.get("building", ""))
-				labels[3].text = "所属产业：%s" % building if not building.is_empty() else "所属产业：无"
+			if labels.size() > 2:
+				var prof := String(row.get("profession", "")).strip_edges()
+				var building := String(row.get("building", "")).strip_edges()
+				var sub_parts := PackedStringArray()
+				if not prof.is_empty():
+					sub_parts.append(prof)
+				if not building.is_empty():
+					sub_parts.append("执掌 %s" % building)
+				labels[2].text = " · ".join(sub_parts) if not sub_parts.is_empty() else "家族本宅"
 			var person_facts := card.find_child("PersonFacts", true, false) as InspectorFactGrid
 			if person_facts != null:
-				person_facts.set_facts(owner._person_fact_cells(row))
+				var fact_cells := owner._person_fact_cells(row)
+				person_facts.visible = not fact_cells.is_empty()
+				if person_facts.visible:
+					person_facts.set_facts(fact_cells)
 			var cashflow_bar := card.find_child("PersonCashflowBar", true, false) as DossierDivergingBar
 			if cashflow_bar != null:
 				owner._update_person_cashflow_bar(cashflow_bar, row)
 		"branches":
-			labels[0].text = "地块 %d" % int(row.get("cell", -1))
+			var cell_idx := int(row.get("cell", -1))
+			var loc := String(row.get("location_label", "")).strip_edges()
+			labels[0].text = loc if not loc.is_empty() else "地块 %d" % cell_idx
 			if labels.size() > 1: labels[1].text = "威望 %s · %s" % [String(row.get("prestige_label", "0")), String(row.get("prestige_text", "0%"))]
-			if labels.size() > 2: labels[2].text = "人口 %s · 现金 %s · 建筑 %s" % [String(row.get("population_share_text", "0%")), String(row.get("cash_share_text", "0%")), String(row.get("building_share_text", "0%"))]
-			if labels.size() > 3: labels[3].text = "晋级目标 %s · 复核 %d/%d" % [String(row.get("target_label", "0")), int(row.get("review_streak", 0)), int(row.get("review_required", 2))]
+			var branch_ladder := card.find_child("BranchPrestigeLadder", true, false) as Control
+			if branch_ladder != null and branch_ladder.has_method("set_progress"):
+				var p_level := int(row.get("prestige_level", 0))
+				if p_level <= 0:
+					var p_str := String(row.get("prestige_label", ""))
+					p_level = maxi(0, ["0", "I", "II", "III", "IV", "V"].find(p_str))
+					if p_level == 0:
+						p_level = maxi(0, ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(p_str))
+				var t_str := String(row.get("target_label", ""))
+				var t_level := ["0", "I", "II", "III", "IV", "V"].find(t_str)
+				if t_level <= 0:
+					t_level = ["0", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"].find(t_str)
+				var score_pct := float(row.get("prestige_percent",
+					float(int(row.get("prestige_score_q16", 0))) * 100.0 / 65536.0))
+				branch_ladder.call("set_progress", p_level, score_pct, t_level,
+					int(row.get("review_streak", 0)), int(row.get("review_required", 2)))
 			var branch_meters := card.find_child("BranchMeters", true, false) as InspectorMeterList
 			if branch_meters != null:
 				branch_meters.set_meters(owner._branch_meter_dicts(row))
 			var buttons := owner._find_buttons(card)
-			if not buttons.is_empty(): buttons[0].disabled = not owner._colonization_available(int(row.get("cell", -1)))
+			if not buttons.is_empty(): buttons[0].disabled = not owner._colonization_available(cell_idx)
 
 
 
 static func _refresh_overview_page(owner: FamilyWorkspace, page: Control) -> void:
 	var overview: Dictionary = owner._model.get("pages", {}).get("overview", {})
+	var ladder := page.find_child("OverviewPrestigeLadder", true, false) as Control
+	if ladder != null:
+		FamilyWorkspace.OverviewPage._refresh_prestige_ladder(owner, ladder, overview.get("branches", []))
 	var pref_bars := page.find_child("OverviewPrefBars", true, false) as DossierBarList
 	if pref_bars != null:
 		pref_bars.set_rows(owner._build_preference_bar_rows(overview.get("preferences", [])))
@@ -176,12 +203,9 @@ static func _update_summary(owner: FamilyWorkspace, live_patch: bool = false) ->
 		var caption_str := String(item.get("caption", ""))
 		var tone_str := ""
 		if index == 3:
-			var p_label := String(header.get("prestige_label", "0"))
-			var p_prog := String(header.get("prestige_progress_text", "0%"))
-			if caption_str.is_empty():
-				caption_str = "威望 %s · 得分 %s" % [p_label, p_prog]
-			if p_label != "0":
-				tone_str = "warn"
+			var origin_name := String(header.get("origin_settlement_name", "")).strip_edges()
+			if caption_str.is_empty() and not origin_name.is_empty():
+				caption_str = "起源 · %s" % origin_name
 		var sig := "%s|%s|%s|%s" % [title_str, value_str, caption_str, tone_str]
 		var slot := "kpi_%d" % index
 		if live_patch and String(owner._kpi_signatures.get(slot, "")) == sig:

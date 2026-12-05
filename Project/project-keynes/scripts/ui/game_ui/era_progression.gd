@@ -380,7 +380,6 @@ func show_family_founding_offer(host, offer: Dictionary) -> void:
 	if host._family_founding_dialog != null:
 		host._layout_family_founding_dialog()
 		host._family_founding_dialog.present_offer(offer)
-		host._layout_family_founding_dialog()
 		if host._player_controller != null:
 			host._player_controller.ensure_selected_visible()
 

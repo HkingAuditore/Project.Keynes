@@ -71,9 +71,12 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 	var branch_count := maxi(1, branches.size())
 	var cash_text := String(row.get("cash_claim", ""))
 	var asset_text := String(row.get("productive_asset_value", ""))
-	var wealth_caption := "现金 %s · 产业 %s" % [cash_text, asset_text] \
+	var wealth_caption := "现 %s · 产 %s" % [cash_text, asset_text] \
 		if not cash_text.is_empty() and not asset_text.is_empty() \
-		else ("现金 %s" % cash_text if not cash_text.is_empty() else "家族名下净值")
+		else ("现银 %s" % cash_text if not cash_text.is_empty() else "家族名下净值")
+	var origin_name := String(row.get("origin_settlement_name", "")).strip_edges()
+	var founded_caption := "起源 · %s" % origin_name if not origin_name.is_empty() \
+		else "分布 %d 处据点" % branch_count
 	return {
 		"kind": "family_workspace",
 		"row_id": String(detail.get("row_id", "")),
@@ -86,13 +89,13 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 			"prestige_score_q16": prestige_q16,
 			"prestige_percent": prestige_percent,
 			"prestige_progress_text": _q16_percent_text(prestige_q16),
-			"origin_settlement_name": String(row.get("origin_settlement_name", "")),
+			"origin_settlement_name": origin_name,
 			"decline_reviews": int(row.get("decline_reviews", 0)),
 		},
 		"summary": [
 			{"id": "population", "label": "本家族人口",
 				"value": String(row.get("population", "0")),
-				"caption": "分支 %d 处 · 名人 %d 人" % [branch_count, notable_count],
+				"caption": "%d 分支 · %d 名人" % [branch_count, notable_count],
 				"icon": "family.metric.population"},
 			{"id": "net_worth", "label": "净资产",
 				"value": String(row.get("net_worth", row.get("cash_claim", "0"))),
@@ -100,11 +103,11 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 				"icon": "family.metric.wealth"},
 			{"id": "owned_buildings", "label": "产业数",
 				"value": String(row.get("owned_buildings", "0")),
-				"caption": "名下控股建筑规模",
+				"caption": "名下控股建筑",
 				"icon": "family.metric.buildings"},
 			{"id": "founded_day", "label": "创立时间",
 				"value": WorldClock.date_text_for_day(int(row.get("founded_day", 0))),
-				"caption": "威望 %s · 得分 %s" % [_prestige_text(level), _q16_percent_text(prestige_q16)],
+				"caption": founded_caption,
 				"icon": "family.metric.time"},
 		],
 		"pages": {

@@ -37,6 +37,9 @@ static func _on_object_details_requested(host, request: Dictionary) -> void:
 	}
 	host._object_detail_context["request"] = request.duplicate(true)
 	if is_family:
+		var handle := int(payload.get("actions", {}).get("family_handle", 0))
+		if handle > 0 and not host._family_prestige_levels.has(handle):
+			host._family_prestige_levels[handle] = int(payload.get("header", {}).get("prestige_level", 0))
 		host._right_panel.show_family_workspace(payload)
 	else:
 		host._right_panel.show_object_detail(payload)
@@ -78,12 +81,32 @@ static func _refresh_object_detail(host, force: bool = false) -> void:
 		host._close_object_detail_dialog()
 		return
 	if is_family:
+		_observe_family_prestige_promotion(host, payload)
 		host._right_panel.refresh_family_workspace(payload)
 	else:
 		host._right_panel.refresh_object_detail(payload)
 		if bool(payload.get("trade_orders_pending", false)) and host.is_inside_tree():
 			host.get_tree().create_timer(0.15).timeout.connect(
 				host._refresh_object_detail.bind(true), CONNECT_ONE_SHOT)
+
+
+static func _observe_family_prestige_promotion(host, payload: Dictionary) -> void:
+	var handle := int(payload.get("actions", {}).get("family_handle", 0))
+	if handle <= 0:
+		return
+	var header: Dictionary = payload.get("header", {})
+	var level := int(header.get("prestige_level", 0))
+	if not host._family_prestige_levels.has(handle):
+		host._family_prestige_levels[handle] = level
+		return
+	var prev := int(host._family_prestige_levels[handle])
+	host._family_prestige_levels[handle] = level
+	if level > prev and level > 0:
+		host._ensure_research_toast()
+		if host._research_toast != null:
+			var label := String(header.get("prestige_label", str(level)))
+			var name := String(header.get("name", "显赫家族"))
+			host._research_toast.show_family_promoted(name, label, "威望升阶 · 地域独特效果增强")
 
 
 ## ── 军务档案（右栏部队 / 战线页）──────────────────────────────────────────
@@ -104,6 +127,7 @@ static func set_world_context(host, map: MapData,
 	host._cancel_inspector_retry()
 	host._map = map
 	host._world_clock = world_clock
+	host._family_prestige_levels.clear()
 	host._gdp_ledger.configure(generator, world_clock, map)
 	if host._colonization_route != null:
 		var wrap_period := float(host._diagnostics_source.map_wrap_period_x()) \

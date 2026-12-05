@@ -64,49 +64,58 @@ static func _add_tooltip_rule(owner: FamilyFoundingCard, column: VBoxContainer) 
 
 
 static func _add_tooltip_metrics(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
+	var has_cash := owner._candidate_cash(owner._candidate) >= 0.0
+	var cash := owner._candidate_cash(owner._candidate)
+	var buildings := int(owner._candidate.get("owned_buildings", 0))
+	var prestige := int(owner._candidate.get("prestige_level", 0))
+	var metrics: Array = [
+		[&"family.metric.population", "初始族人", UITokens.format_compact_number_cn(
+			float(owner._candidate.get("founders", 0)), 0), "", UITokens.DOSSIER_OXBLOOD],
+	]
+	if has_cash:
+		metrics.append([&"metric.treasury", "现银",
+			UITokens.format_compact_number_cn(cash, 2), "万", UITokens.DOSSIER_BRASS])
+	if buildings > 0:
+		metrics.append([&"economy.building", "产业", "%d" % buildings, "栋", UITokens.DOSSIER_UMBER])
+	if prestige > 0:
+		metrics.append([&"family.workspace.prestige", "威望", owner._prestige_roman(prestige), "",
+			UITokens.DOSSIER_OXBLOOD if prestige >= 3 else UITokens.DOSSIER_BRASS])
 	var grid := UIControlParts.grid_container()
-	grid.columns = 4
+	grid.columns = mini(4, maxi(1, metrics.size()))
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 2)
 	column.add_child(grid)
-	var has_cash := owner._candidate_cash(owner._candidate) >= 0.0
-	var cash := owner._candidate_cash(owner._candidate)
-	var metrics := [
-		[&"family.metric.population", UITokens.format_compact_number_cn(
-			float(owner._candidate.get("founders", 0)), 0), "", UITokens.DOSSIER_OXBLOOD],
-		[&"metric.treasury", "—" if not has_cash
-			else UITokens.format_compact_number_cn(cash, 2),
-			"" if not has_cash else "万", UITokens.DOSSIER_BRASS],
-		[&"economy.building", "%d" % int(owner._candidate.get("owned_buildings", 0)),
-			"", UITokens.DOSSIER_UMBER],
-		[&"family.workspace.prestige", owner._prestige_roman(int(owner._candidate.get("prestige_level", 0))),
-			"", UITokens.DOSSIER_OXBLOOD if int(owner._candidate.get("prestige_level", 0)) >= 3
-				else UITokens.DOSSIER_BRASS],
-	]
 	for metric in metrics:
 		var cell := UIControlParts.v_box_container()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 0)
+		cell.add_theme_constant_override("separation", 1)
 		grid.add_child(cell)
 		var heading := UIControlParts.h_box_container()
-		heading.add_theme_constant_override("separation", 3)
+		heading.add_theme_constant_override("separation", 4)
 		cell.add_child(heading)
-		owner._add_icon(heading, StringName(metric[0]), metric[3] as Color, 16.0)
+		owner._add_icon(heading, StringName(metric[0]), metric[4] as Color, 15.0)
+		var caption := UIControlParts.label()
+		caption.text = String(metric[1])
+		caption.add_theme_font_size_override("font_size", 12)
+		caption.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		heading.add_child(caption)
 		var value_row := UIControlParts.h_box_container()
 		value_row.add_theme_constant_override("separation", 2)
 		cell.add_child(value_row)
 		var value := UIControlParts.label()
-		value.text = String(metric[1])
+		value.text = String(metric[2])
 		value.add_theme_font_override("font", owner._bold_font)
 		value.add_theme_font_size_override("font_size", 20)
-		value.add_theme_color_override("font_color", metric[3] as Color)
+		value.add_theme_color_override("font_color", metric[4] as Color)
 		value_row.add_child(value)
-		var unit := UIControlParts.label()
-		unit.text = String(metric[2])
-		unit.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-		unit.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-		unit.size_flags_vertical = Control.SIZE_SHRINK_END
-		value_row.add_child(unit)
+		var unit_str := String(metric[3])
+		if not unit_str.is_empty():
+			var unit := UIControlParts.label()
+			unit.text = unit_str
+			unit.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
+			unit.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+			unit.size_flags_vertical = Control.SIZE_SHRINK_END
+			value_row.add_child(unit)
 
 
 
@@ -298,3 +307,48 @@ static func _add_tooltip_muted(owner: FamilyFoundingCard, column: VBoxContainer,
 
 static func _prestige_roman(owner: FamilyFoundingCard, level: int) -> String:
 	return ["—", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"][clampi(level, 0, 5)]
+
+
+static func layout_popup(owner: FamilyFoundingCard) -> void:
+	var popup := owner._dossier_popup
+	if popup == null or not is_instance_valid(popup) or not popup.is_inside_tree():
+		return
+	var popup_parent := popup.get_parent() as CanvasItem
+	if popup_parent == null:
+		return
+	var parent_transform := popup_parent.get_global_transform_with_canvas()
+	var parent_inverse := parent_transform.affine_inverse()
+	var viewport_rect := owner.get_viewport().get_visible_rect()
+	var viewport_min := parent_inverse * viewport_rect.position
+	var viewport_max := parent_inverse * (viewport_rect.position + viewport_rect.size)
+	var screen_origin := Vector2(minf(viewport_min.x, viewport_max.x),
+		minf(viewport_min.y, viewport_max.y))
+	var screen_end := Vector2(maxf(viewport_min.x, viewport_max.x),
+		maxf(viewport_min.y, viewport_max.y))
+	var parent_scale := maxf(0.001, parent_transform.get_scale().x)
+	var margin := FamilyFoundingCard.DOSSIER_SCREEN_MARGIN / parent_scale
+	var safe_top := FamilyFoundingCard.DOSSIER_SAFE_TOP / parent_scale
+	var gap := 12.0 / parent_scale
+	var min_y := screen_origin.y + safe_top
+	var available_height := maxf(240.0, screen_end.y - min_y - margin)
+	var popup_height := minf(FamilyFoundingCard.DOSSIER_MAX_HEIGHT, available_height)
+	var popup_size := Vector2(FamilyFoundingCard.DOSSIER_WIDTH, popup_height)
+	popup.size = popup_size
+	var anchor_global := owner.get_global_transform_with_canvas()
+	var anchor_min := parent_inverse * (anchor_global * Vector2.ZERO)
+	var anchor_max := parent_inverse * (anchor_global * owner.size)
+	var anchor := Rect2(
+		Vector2(minf(anchor_min.x, anchor_max.x), minf(anchor_min.y, anchor_max.y)),
+		Vector2(absf(anchor_max.x - anchor_min.x), absf(anchor_max.y - anchor_min.y)))
+	var x := anchor.end.x + gap
+	if x + popup_size.x > screen_end.x - margin:
+		x = anchor.position.x - popup_size.x - gap
+	if x < screen_origin.x + margin:
+		x = clampf(anchor.position.x, screen_origin.x + margin,
+			maxf(screen_origin.x + margin, screen_end.x - popup_size.x - margin))
+	var max_y := maxf(min_y, screen_end.y - popup_size.y - margin)
+	var desired_y := anchor.position.y
+	if desired_y > max_y:
+		desired_y = maxf(min_y, anchor.end.y - popup_size.y)
+	var y := clampf(desired_y, min_y, max_y)
+	popup.position = Vector2(roundf(x), roundf(y))

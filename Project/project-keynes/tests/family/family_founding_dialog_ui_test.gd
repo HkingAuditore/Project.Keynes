@@ -145,11 +145,11 @@ func _run() -> void:
 		and not first_card_copy.contains("创始族人")
 		and not first_card_copy.contains("族人")
 		and not first_card_copy.contains(" 人"))
-	_expect("all details start collapsed, all three summaries remain in one column",
+	_expect("all details start collapsed, wide desktop shows three cards side by side",
 		not first.is_details_expanded() and not third.is_details_expanded()
-		and (cards as GridContainer).columns == 1
-		and first.details_button().size.x <= 34.0
-		and first.choose_button().size.x > first.details_button().size.x * 2.5)
+		and (cards as GridContainer).columns == 3
+		and first.details_button().size.x <= 44.0
+		and first.choose_button().size.x > first.details_button().size.x * 1.5)
 	_expect("buff copy has no progress bars or duplicate numeric pills",
 		first.find_children("*", "ProgressBar", true, false).is_empty()
 		and (first.get_node("%TraitsList") as VBoxContainer).get_child_count() == 2)
@@ -254,7 +254,7 @@ func _run() -> void:
 		var surface := dialog.get_node("ArchiveSurface") as Control
 		_expect("floating dossier avoids right 460px inspector at %dx%d" % [int(res.x), int(res.y)],
 			absf(surface.position.x - safe.position.x - UITokens.SPACE_SM) <= 1.0
-			and surface.size.x <= UITokens.FAMILY_FOUNDING_WIDE_WIDTH
+			and surface.size.x <= UITokens.FAMILY_FOUNDING_STAGE_WIDTH + 1.0
 			and surface.position.x + surface.size.x <= res.x - 460.0 + 1.0)
 	_expect("missing third candidate disables only its button",
 		not first.choose_button().disabled and third.choose_button().disabled)
@@ -558,7 +558,7 @@ func _capture_visual_qa() -> void:
 		var safe := Rect2(Vector2(52.0, 56.0), Vector2(viewport_size.x - 52.0 - 460.0, viewport_size.y - 104.0))
 		dlg.set_safe_area(safe)
 		dlg.present_offer(sample_offer)
-		await create_timer(0.3).timeout
+		await create_timer(0.65).timeout
 		await RenderingServer.frame_post_draw
 		var img := vp.get_texture().get_image()
 		var out_path := "%s/founding_%dx%d.png" % [out_dir, viewport_size.x, viewport_size.y]

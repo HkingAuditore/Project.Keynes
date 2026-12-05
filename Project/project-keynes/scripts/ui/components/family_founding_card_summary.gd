@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Formats the visible candidate identity, origin, resources, and effects.
+## Formats the visible candidate identity, origin, resources, traits, and effects.
 
 
 static func _origin_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
@@ -14,7 +14,6 @@ static func _origin_text(owner: FamilyFoundingCard, candidate: Dictionary) -> St
 	return " · ".join(parts) if not parts.is_empty() else "待立新族"
 
 
-
 static func _trait_names_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
 	var names: PackedStringArray = candidate.get("trait_display_names", PackedStringArray())
 	var items: Array = candidate.get("trait_items", [])
@@ -26,6 +25,61 @@ static func _trait_names_text(owner: FamilyFoundingCard, candidate: Dictionary) 
 					names.append(name)
 	return " · ".join(names) if not names.is_empty() else ""
 
+
+## Compact positive/negative trait badges shown directly on the founding card face
+## so players can compare directional bonuses across all three houses without hovering.
+static func _trait_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> Array:
+	var out: Array = []
+	var items: Array = candidate.get("trait_items", [])
+	if not items.is_empty():
+		for raw in items:
+			if not raw is Dictionary:
+				continue
+			var item: Dictionary = raw
+			var name := String(item.get("name", "")).strip_edges()
+			var badges: Array = item.get("badges", [])
+			if badges.is_empty():
+				badges = FamilyFoundingCard.FamilyBuffCopyScript.extract_trait_badges(
+					String(item.get("description", "")))
+			if badges.is_empty():
+				if not name.is_empty():
+					out.append({
+						"text": name,
+						"accent": UITokens.DOSSIER_BRASS,
+						"tooltip": String(item.get("description", name)),
+					})
+			else:
+				var first: Dictionary = badges[0]
+				var positive := bool(first.get("positive", true))
+				var delta_text := String(first.get("text", ""))
+				out.append({
+					"text": "%s %s" % [name, delta_text] if not name.is_empty() else delta_text,
+					"accent": UITokens.DOSSIER_VERDIGRIS if positive else UITokens.DOSSIER_OXBLOOD,
+					"tooltip": String(item.get("description", "")),
+				})
+			if out.size() >= 3:
+				break
+		return out
+	var names: PackedStringArray = candidate.get("trait_display_names", PackedStringArray())
+	var descriptions: PackedStringArray = candidate.get("trait_descriptions", PackedStringArray())
+	for index in mini(names.size(), 3):
+		var desc := String(descriptions[index]) if index < descriptions.size() else ""
+		var badges := FamilyFoundingCard.FamilyBuffCopyScript.extract_trait_badges(desc)
+		if badges.is_empty():
+			out.append({
+				"text": String(names[index]),
+				"accent": UITokens.DOSSIER_BRASS,
+				"tooltip": desc,
+			})
+		else:
+			var first: Dictionary = badges[0]
+			var positive := bool(first.get("positive", true))
+			out.append({
+				"text": "%s %s" % [String(names[index]), String(first.get("text", ""))],
+				"accent": UITokens.DOSSIER_VERDIGRIS if positive else UITokens.DOSSIER_OXBLOOD,
+				"tooltip": desc,
+			})
+	return out
 
 
 static func _effect_short_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
@@ -41,6 +95,30 @@ static func _effect_short_text(owner: FamilyFoundingCard, candidate: Dictionary)
 	return description
 
 
+## Compact 5-tier growth preview (e.g., "Ⅰ 2% → Ⅱ 4% → Ⅲ 6% → Ⅳ 8% → Ⅴ 10%")
+## extracted from prestige descriptions so scaling payoff is immediately visible.
+static func _effect_tier_strip(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
+	var tiers: PackedStringArray = candidate.get("effect_prestige_descriptions", PackedStringArray())
+	if tiers.size() < 2:
+		return ""
+	var presentation := FamilyFoundingCard.FamilyBuffCopyScript.founding_effect_rows(tiers)
+	var rows: Array = presentation.get("rows", [])
+	if rows.size() < 2:
+		return ""
+	var regex := RegEx.new()
+	regex.compile("[+-]?[0-9]+(?:\\.[0-9]+)?%?")
+	var values := PackedStringArray()
+	for raw in rows:
+		var row: Dictionary = raw
+		var body := String(row.get("body", ""))
+		var found := regex.search(body)
+		if found == null:
+			return ""
+		values.append(found.get_string())
+	if values.size() < 2:
+		return ""
+	return "威望Ⅰ→Ⅴ：%s" % " / ".join(values)
+
 
 static func _current_effect_body(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
 	var tiers: PackedStringArray = candidate.get("effect_prestige_descriptions", PackedStringArray())
@@ -55,7 +133,6 @@ static func _current_effect_body(owner: FamilyFoundingCard, candidate: Dictionar
 	return ""
 
 
-
 static func _meta_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
 	var parts := PackedStringArray()
 	var cash := owner._candidate_cash(candidate)
@@ -63,13 +140,12 @@ static func _meta_text(owner: FamilyFoundingCard, candidate: Dictionary) -> Stri
 		parts.append("现银 %s 万" % UITokens.format_compact_number_cn(cash, 2))
 	var buildings := int(candidate.get("owned_buildings", 0))
 	if buildings > 0:
-		parts.append("产业 %d" % buildings)
+		parts.append("产业 %d 栋" % buildings)
 	var assignable := int(candidate.get("assignable_population",
 		candidate.get("available_population", -1)))
 	if assignable >= 0:
-		parts.append("可派 %s 人" % UITokens.format_compact_number_cn(float(assignable), 0))
+		parts.append("可派 %s" % UITokens.format_compact_number_cn(float(assignable), 0))
 	return " · ".join(parts)
-
 
 
 static func _meta_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> Array:
@@ -82,7 +158,6 @@ static func _meta_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> Ar
 			"tooltip": "当前家族威望档位",
 		})
 	return badges
-
 
 
 static func _candidate_cash(owner: FamilyFoundingCard, candidate: Dictionary) -> float:

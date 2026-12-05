@@ -30,36 +30,42 @@ const PAGE_ORDER: Array[String] = [
 const PAGE_META := {
 	"overview": {
 		"title": "概览",
+		"short": "概览",
 		"icon": "family.workspace.overview",
 		"nav_icon": &"summary.overview",
 		"question": "",
 	},
 	"traits": {
 		"title": "家族特性",
+		"short": "特性",
 		"icon": "family.workspace.traits",
 		"nav_icon": &"family.house",
 		"question": "",
 	},
 	"preferences": {
 		"title": "行为偏好",
+		"short": "偏好",
 		"icon": "family.workspace.preferences",
 		"nav_icon": &"ecology.growth",
 		"question": "",
 	},
 	"effects": {
 		"title": "家族效果",
+		"short": "效果",
 		"icon": "family.workspace.effects",
 		"nav_icon": &"technology.milestone",
 		"question": "",
 	},
 	"people": {
 		"title": "主要人物",
+		"short": "人物",
 		"icon": "family.workspace.people",
 		"nav_icon": &"population.profession.owner",
 		"question": "",
 	},
 	"branches": {
 		"title": "领地与分支",
+		"short": "分支",
 		"icon": "family.workspace.branches",
 		"nav_icon": &"metric.territory",
 		"question": "",
@@ -127,12 +133,14 @@ func _ready() -> void:
 		_nav_buttons[page_id] = button
 		var mobile := FamilyButtonScene.instantiate() as Button
 		mobile.name = "Mobile%s" % page_id.capitalize()
-		mobile.custom_minimum_size = Vector2(96.0, 38.0)
+		mobile.custom_minimum_size = Vector2(78.0, 38.0)
+		mobile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mobile.toggle_mode = true
 		mobile.focus_mode = Control.FOCUS_ALL
-		mobile.text = String(PAGE_META[page_id].title)
+		mobile.text = String(PAGE_META[page_id].get("short", PAGE_META[page_id].title))
+		mobile.tooltip_text = String(PAGE_META[page_id].title)
 		mobile.icon = IconCatalog.texture_for_key(StringName(PAGE_META[page_id].icon))
-		mobile.add_theme_constant_override("icon_max_width", 20)
+		mobile.add_theme_constant_override("icon_max_width", 18)
 		mobile.theme_type_variation = &"PKChapterTab"
 		mobile.pressed.connect(_select_page.bind(page_id, true))
 		_mobile_buttons_host.add_child(mobile)
@@ -575,6 +583,11 @@ func _apply_responsive_layout() -> void:
 		if ring_grid != null:
 			var ring_width := content_width / float(top_grid.columns if top_grid != null else 1) - 24.0
 			ring_grid.columns = 4 if ring_width >= 280.0 else 2
+		var pref_bars := overview.find_child("OverviewPrefBars", true, false) as DossierBarList
+		if pref_bars != null:
+			var pref_width := content_width / float(top_grid.columns if top_grid != null else 1) - 28.0
+			pref_bars.label_width = clampf(pref_width * 0.34, 96.0, 128.0)
+			pref_bars.queue_redraw()
 		var people_grid := overview.find_child("OverviewPeopleGrid", true, false) as GridContainer
 		if people_grid != null:
 			people_grid.columns = _overview_people_columns(
