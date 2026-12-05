@@ -42,6 +42,7 @@ constexpr int32_t MILITARY_MAX_REPAIR_MATERIALS = 4;
 constexpr int32_t MILITARY_MAINT_HOLDER_STRIDE = 64;
 constexpr int32_t MILITARY_MAINT_TARGET_DAYS = 10;
 constexpr int32_t MILITARY_MAINT_REORDER_DAYS = 5;
+constexpr int32_t MILITARY_SUPPLY_RADIUS = 3;
 constexpr int32_t MILITARY_MAX_EXPLORATION_TASKS = 256;
 constexpr int32_t MILITARY_MAX_EXPLORATION_CELLS = 256;
 constexpr int32_t MILITARY_EXPLORATION_PLANS_PER_DAY = 8;
@@ -119,6 +120,8 @@ enum MilitaryExplorationPathResult : uint8_t {
 enum MilitaryLocationKind : uint8_t {
     MILITARY_LOT_GARRISON = 0,
     MILITARY_LOT_ARMY = 1,
+    MILITARY_LOT_TRAINING = 2,
+    MILITARY_LOT_MAINTENANCE = 3,
 };
 
 enum MilitaryStateRole : uint8_t {

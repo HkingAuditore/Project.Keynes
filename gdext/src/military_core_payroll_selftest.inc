@@ -145,13 +145,19 @@ MilitaryWar reference_war_totals(const MilitaryCore &core, const MilitaryWorldDi
         return war;
     }
     int64_t value[2] = {}, lost[2] = {};
-    bool occupied[2] = {};
+    int32_t owned[2] = {}, lost_cnt[2] = {};
     for (int32_t cell = 0; cell < core._terrain.cell_count; ++cell) {
         const int32_t owner = (size_t)cell < d.cell_owner_slot.size()
                                   ? d.cell_owner_slot[(size_t)cell] : -1;
         const int32_t control = core.controller_of(cell) >= 0 ? core.controller_of(cell) : owner;
-        if (owner == war.attacker_slot && control != owner) occupied[0] = true;
-        if (owner == war.defender_slot && control != owner) occupied[1] = true;
+        if (owner == war.attacker_slot) {
+            ++owned[0];
+            if (control != owner) ++lost_cnt[0];
+        }
+        if (owner == war.defender_slot) {
+            ++owned[1];
+            if (control != owner) ++lost_cnt[1];
+        }
         if (owner != war.attacker_slot && owner != war.defender_slot) continue;
         const size_t side = owner == war.attacker_slot ? 0 : 1;
         const int64_t cell_value = core.cell_value_q16(cell) +
@@ -159,8 +165,10 @@ MilitaryWar reference_war_totals(const MilitaryCore &core, const MilitaryWorldDi
         value[side] += cell_value;
         if (control != owner) lost[side] += cell_value;
     }
-    war.fully_occupied_since_a = occupied[0] ? d.day : -1;
-    war.fully_occupied_since_b = occupied[1] ? d.day : -1;
+    const bool full_a = owned[0] > 0 && lost_cnt[0] >= owned[0];
+    const bool full_b = owned[1] > 0 && lost_cnt[1] >= owned[1];
+    war.fully_occupied_since_a = full_a ? (war.fully_occupied_since_a >= 0 ? war.fully_occupied_since_a : d.day) : -1;
+    war.fully_occupied_since_b = full_b ? (war.fully_occupied_since_b >= 0 ? war.fully_occupied_since_b : d.day) : -1;
     const int64_t occupation = mul_div(lost[1] - lost[0], 60 * MILITARY_Q16,
                                        std::max<int64_t>(value[0] + value[1], 1));
     war.score_annihilation_q16 = (int32_t)clamp64(
@@ -231,10 +239,11 @@ bool test_sparse_war_totals(std::string &report) {
                      "sparse wars: exact old arithmetic after ownership/population/control changes");
         }
         if (pass == 0) {
-            ST_CHECK(core._wars[0].fully_occupied_since_a == 17 &&
-                         core._wars[0].fully_occupied_since_b == 17 &&
+            // Countries 0 and 1 each own 2 cells and only lost 1 cell -> NOT fully occupied.
+            ST_CHECK(core._wars[0].fully_occupied_since_a == -1 &&
+                         core._wars[0].fully_occupied_since_b == -1 &&
                          core._wars[4].fully_occupied_since_b == -1,
-                     "sparse wars: any lost cell sets today; no territory remains -1");
+                     "sparse wars: partial occupation does not mark fully occupied");
             ST_CHECK(!core._wars[5].active && !core._wars[6].active && !core._wars[7].active,
                      "sparse wars: negative, out-of-range and retired participant slots close");
         }

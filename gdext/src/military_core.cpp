@@ -130,7 +130,7 @@ void military_fill_terrain_defaults(MilitaryCatalog &c, size_t lf_n, size_t veg_
         /*4 PLAIN      */ {1, 0, 256, 256, 256, 0, 1},
         /*5 LOWLAND    */ {1, 0, 256, 256, 256, 0, 1},
         /*6 HILL       */ {1, 1, 333, 230, 281, 0, 1},
-        /*7 MOUNTAIN   */ {2, 2, 461, 154, 358, 5, 1},
+        /*7 MOUNTAIN   */ {2, 2, 461, 154, 358, 5, 0},
         /*8 PEAK       */ {0, 0, 256, 256, 256, 0, 0},
         /*9 DELTA      */ {1, 1, 282, 205, 281, 0, 1},
         /*10 BADLANDS  */ {2, 1, 333, 205, 333, 5, 1},

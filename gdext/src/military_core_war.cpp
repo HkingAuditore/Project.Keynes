@@ -310,15 +310,11 @@ int32_t support_armies_near(const MilitaryCore &core, int32_t cell, int32_t slot
 
 // Evaluates the closed rule set for one army.
 RuleFactor evaluate_rules(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t army,
-                          int32_t cell, int32_t slot, bool defending, bool cell_attacked,
-                          bool connected, int64_t engagement_start_day, int64_t day) {
+                          int32_t cell, int32_t target_cell, int32_t slot, bool defending,
+                          bool cell_attacked, bool connected, int64_t engagement_start_day,
+                          int64_t day) {
     RuleFactor factor;
     if (slot < 0) return factor;
-    const int64_t attack_owner_cell =
-        core._armies.cell[(size_t)army] < (int32_t)core.cell_controller().size()
-            ? (int32_t)core.cell_controller()[(size_t)core._armies.cell[(size_t)army]]
-            : -1;
-    (void)attack_owner_cell;
     // mutual_support: 3% per supporting army (max 3), defence.
     const int32_t support = rule_param_q16(digest, slot, MSTAT_RULE_MUTUAL_SUPPORT);
     if (support > 0) {
@@ -346,9 +342,8 @@ RuleFactor evaluate_rules(const MilitaryCore &core, const MilitaryWorldDigest &d
     }
     // encirclement: the attacked enemy cell has >= 4 friendly neighbours, attack.
     const int32_t encircle = rule_param_q16(digest, slot, MSTAT_RULE_ENCIRCLEMENT);
-    if (encircle > 0 && !defending) {
-        const int32_t target = core._armies.cell[(size_t)army];
-        if (friendly_neighbours(core, digest, target, slot) >= 4) {
+    if (encircle > 0 && !defending && target_cell >= 0) {
+        if (friendly_neighbours(core, digest, target_cell, slot) >= 4) {
             factor.attack_q16 += encircle;
         }
     }
@@ -426,6 +421,18 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             war.start_day = day;
             war.active = 1;
             _wars.push_back(war);
+            // Populate all border front edges between the new belligerents immediately
+            // so front lines appear on the map and in the UI as soon as war begins.
+            if (_terrain.cell_count > 0 && !_last_digest.cell_owner_slot.empty()) {
+                std::vector<int32_t> border_cells;
+                for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+                    const int32_t eff = effective_controller(*this, _last_digest, cell);
+                    if (eff == attacker || eff == defender) {
+                        border_cells.push_back(cell);
+                    }
+                }
+                if (!border_cells.empty()) update_front_cells(border_cells);
+            }
             MilitaryEvent event;
             event.day = day;
             event.type = MILITARY_EVENT_WAR_DECLARED;
@@ -452,6 +459,19 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             if (cmd.op == MCMD_PEACE_PROPOSE) {
                 const std::vector<int32_t> ints = cmd.ints;
                 const std::vector<int64_t> longs = cmd.longs;
+                const int32_t receiver =
+                    proposer == war->attacker_slot ? war->defender_slot : war->attacker_slot;
+                // Never let an AI unilaterally force-sign/annex a human player
+                // country without explicit consent. AI proposals aimed at a
+                // non-AI country are skipped (must wait for player negotiation).
+                const bool proposer_is_ai =
+                    (size_t)proposer < _ai_country.size() && _ai_country[(size_t)proposer] != 0;
+                const bool receiver_is_human =
+                    receiver >= 0 &&
+                    ((size_t)receiver >= _ai_country.size() || _ai_country[(size_t)receiver] == 0);
+                if (proposer_is_ai && receiver_is_human) {
+                    return;
+                }
                 evaluation = evaluate_peace(war->id, cmd.country, ints, longs);
                 if (!evaluation.valid) return;
                 if (evaluation.price_q16 > evaluation.willing_q16) {
@@ -576,6 +596,7 @@ int64_t MilitaryCore::country_power(int32_t slot) const {
 
 int64_t MilitaryCore::annex_price_q16(int32_t receiver, const MilitaryWar &war) const {
     int64_t total = 0;
+    // `receiver` is the annexing country receiving the territory; sum the opponent's cells.
     const int32_t victim =
         receiver == war.attacker_slot ? war.defender_slot : war.attacker_slot;
     const int32_t cells = _terrain.cell_count;

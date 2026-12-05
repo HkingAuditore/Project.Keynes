@@ -50,12 +50,23 @@ void MilitaryCore::run_requisition(const MilitaryWorldDigest &digest,
             const MilitaryUnitType &type = _catalog.units[static_cast<size_t>(unit)];
             for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 if (cls == STOCK_CLASS_EQUIPMENT) continue;
-                int64_t per_100 = type.idle_per_100_day[static_cast<size_t>(cls)];
-                if (combat) per_100 += type.combat_per_100_day[static_cast<size_t>(cls)];
-                if (per_100 <= 0) continue;
-                int64_t demand = (unit_heads[unit] * per_100) / (100 * MILITARY_GOODS_SCALE);
-                if (demand <= 0) demand = 1;
-                demand = mul_q16(demand, scale);
+                if (_catalog.supply_goods[static_cast<size_t>(cls)].empty()) continue;
+                int64_t demand = 0;
+                if (cls == MILITARY_SUPPLY_RATION) {
+                    const int32_t ration_per_head =
+                        _catalog.ration_need_per_head_q16 > 0 ? _catalog.ration_need_per_head_q16
+                                                              : MILITARY_Q16;
+                    int64_t per_head = combat ? ((int64_t)ration_per_head * 5) >> 2 : ration_per_head;
+                    demand = mul_q16(mul_q16(unit_heads[unit], static_cast<int32_t>(per_head)), scale);
+                } else {
+                    int64_t per_100 = type.idle_per_100_day[static_cast<size_t>(cls)];
+                    if (combat) per_100 += type.combat_per_100_day[static_cast<size_t>(cls)];
+                    if (per_100 <= 0) continue;
+                    demand = (unit_heads[unit] * per_100) / 100;
+                    if (demand <= 0) demand = 1;
+                    demand = mul_q16(demand, scale);
+                }
+                if (demand <= 0) continue;
                 int64_t remaining = demand;
                 const std::vector<int32_t> &goods = _catalog.supply_goods[static_cast<size_t>(cls)];
                 for (size_t g = 0; g < goods.size() && remaining > 0; ++g) {

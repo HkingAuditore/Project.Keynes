@@ -126,7 +126,11 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
             transfer_garrison_owner(target, previous, attacker);
         }
     }
-    with_war_score(e.war_id, 6 * MILITARY_Q16);
+    int32_t capture_score = 6 * MILITARY_Q16;
+    if (const MilitaryWar *w = find_war_const(e.war_id)) {
+        capture_score = (attacker == w->attacker_slot) ? (6 * MILITARY_Q16) : (-6 * MILITARY_Q16);
+    }
+    with_war_score(e.war_id, capture_score);
     close_engagement(index);
     update_front_cells({target, from_cell});
     (void)out;

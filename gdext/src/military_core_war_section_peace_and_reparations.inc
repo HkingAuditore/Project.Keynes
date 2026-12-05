@@ -85,7 +85,7 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
                 price_q16 += std::max<int64_t>(2 * MILITARY_Q16, cell_value_q16(a));
                 break;
             case MPEACE_ANNEX:
-                price_q16 += annex_price_q16(receiver, *war);
+                price_q16 += annex_price_q16(proposer_slot, *war);
                 break;
             case MPEACE_LUMP_SUM:
                 price_q16 += revenue > 0 ? mul_div(25 * MILITARY_Q16, amount, revenue) : 0;
@@ -93,7 +93,7 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
             case MPEACE_INSTALLMENTS: {
                 const int64_t n = std::max<int64_t>(1, a);
                 const int64_t per = revenue > 0 ? mul_div(25 * MILITARY_Q16, amount, revenue) : 0;
-                price_q16 += mul_q(mul_div(per, n, 1), 78643);   // x0.75 deferred discount
+                price_q16 += mul_q(mul_div(per, n, 1), 49152);   // x0.75 deferred discount (0.75 * 65536)
                 break;
             }
             case MPEACE_GOODS:
@@ -108,10 +108,11 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
     }
     if (price_q16 < 0) price_q16 = 0;
     // Willingness of the receiver (sec 12.3).
+    // `gap` is already Q16 (points * 65536); do not multiply by MILITARY_Q16 again!
     int64_t willing = std::max<int64_t>(0, gap / 2);
     const int64_t war_days = std::max<int64_t>(0, _last_day - war->start_day);
     const int64_t fatigue_q16 = clamp64(mul_div(32768, war_days - kTruceDays, 730), 0, 32768);
-    willing = mul_div(willing * MILITARY_Q16, MILITARY_Q16 + fatigue_q16 / 2, MILITARY_Q16);
+    willing = mul_div(willing, MILITARY_Q16 + fatigue_q16 / 2, MILITARY_Q16);
     const int64_t proposer_power = country_power(proposer_slot);
     const int64_t receiver_power = country_power(receiver);
     if (receiver_power > 0 && receiver_power * 2 < proposer_power) willing += 10 * MILITARY_Q16;
@@ -122,12 +123,17 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
         willing += ((_last_day - occupied_since) / 30) * 10 * MILITARY_Q16;
     }
     evaluation.valid = true;
-    evaluation.price_q16 = (int32_t)clamp64(price_q16, 0, 100 * MILITARY_Q16);
+    evaluation.price_q16 = (int32_t)clamp64(price_q16, 0, 400 * MILITARY_Q16);
     evaluation.willing_q16 = (int32_t)clamp64(willing, 0, 400 * MILITARY_Q16);
     evaluation.gap_q16 = (int32_t)clamp64(gap, -200 * MILITARY_Q16, 200 * MILITARY_Q16);
-    if (evaluation.willing_q16 >= 100 * MILITARY_Q16) {
+    // Acceptance band compares receiver willingness against the demanded term price:
+    //   2 (high) = willing >= price (will accept)
+    //   1 (mid)  = within 15 points of accepting
+    //   0 (low)  = far short of term price
+    const int64_t margin_q16 = (int64_t)evaluation.willing_q16 - (int64_t)evaluation.price_q16;
+    if (margin_q16 >= 0) {
         evaluation.acceptance_band = 2;
-    } else if (evaluation.willing_q16 >= 40 * MILITARY_Q16) {
+    } else if (margin_q16 >= -15 * MILITARY_Q16) {
         evaluation.acceptance_band = 1;
     } else {
         evaluation.acceptance_band = 0;

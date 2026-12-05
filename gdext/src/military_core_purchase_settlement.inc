@@ -76,7 +76,10 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
     const int32_t market_cell = order.intent.cell;
     if (order.dest_kind == MILITARY_LOT_ARMY) {
         int32_t army = -1;
-        if (!resolve_army(order.dest, army)) {
+        const uint64_t handle = order.dest_handle != 0
+                                    ? order.dest_handle
+                                    : army_handle(order.dest);
+        if (!resolve_army(handle, army)) {
             // The formation died while the purchase was in flight. The goods were
             // really bought (the market lost them and the treasury paid), so they
             // enter custody and leave it again in the same step: booking ONLY the

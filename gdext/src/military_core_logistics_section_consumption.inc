@@ -116,16 +116,16 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
             use.need[MILITARY_SUPPLY_RATION] += ration;
             for (int32_t cls = MILITARY_SUPPLY_FODDER; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 if (cls == STOCK_CLASS_EQUIPMENT) continue;
+                if (_catalog.supply_goods[static_cast<size_t>(cls)].empty()) continue;
                 int64_t per_100 = type.idle_per_100_day[static_cast<size_t>(cls)];
                 if (use.in_combat != 0) {
                     per_100 += type.combat_per_100_day[static_cast<size_t>(cls)];
                 }
                 if (per_100 <= 0) continue;
-                int64_t goods = (heads * per_100) / (100 * MILITARY_GOODS_SCALE);
-                if (goods <= 0) goods = 0;
-                goods = mul_q16(goods, scale);
-                // Same quantity, expressed in need units for the ration ratio.
-                use.need[static_cast<size_t>(cls)] += goods * MILITARY_GOODS_SCALE;
+                int64_t milli_goods = (heads * per_100) / 100;
+                if (milli_goods <= 0) milli_goods = 1;
+                milli_goods = mul_q16(milli_goods, scale);
+                use.need[static_cast<size_t>(cls)] += milli_goods;
             }
         }
     }

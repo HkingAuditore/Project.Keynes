@@ -350,15 +350,28 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         if (!war.active) continue;
         if (war.attacker_slot != slot && war.defender_slot != slot) continue;
         const bool attacker = war.attacker_slot == slot;
-        int32_t score = war.score_battle_q16 + war.score_annihilation_q16 +
-            war.score_attrition_q16;
-        if (!attacker) score = -score;
+        const int32_t sign = attacker ? 1 : -1;
+        const int64_t our_losses = attacker ? war.attacker_losses : war.defender_losses;
+        const int64_t their_losses = attacker ? war.defender_losses : war.attacker_losses;
+        int32_t casualty_part = 0;
+        if (our_losses + their_losses > 0) {
+            casualty_part = static_cast<int32_t>(
+                ((their_losses - our_losses) * 10 * static_cast<int64_t>(MILITARY_Q)) /
+                (our_losses + their_losses));
+        }
+        const int32_t score = static_cast<int32_t>(core->war_score(war.id, slot));
+        Dictionary score_parts;
+        score_parts["battle"] = static_cast<int64_t>(war.score_battle_q16 * sign);
+        score_parts["occupation"] = static_cast<int64_t>(war.score_annihilation_q16 * sign);
+        score_parts["annihilation"] = static_cast<int64_t>(casualty_part);
+        score_parts["attrition"] = static_cast<int64_t>(war.score_attrition_q16 * sign);
         Dictionary row;
         row["war_id"] = static_cast<int64_t>(war.id);
         row["attacker_slot"] = static_cast<int64_t>(war.attacker_slot);
         row["defender_slot"] = static_cast<int64_t>(war.defender_slot);
         row["start_day"] = war.start_day;
         row["score_q16"] = static_cast<int64_t>(score);
+        row["score_parts"] = score_parts;
         row["attacker_losses"] = war.attacker_losses;
         row["defender_losses"] = war.defender_losses;
         row["fully_occupied"] = (attacker ? war.fully_occupied_since_b
@@ -367,5 +380,15 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     out["wars"] = wars;
     out["wars_active"] = static_cast<int64_t>(wars.size());
+    // ---- active truces for this country (slot -> until_day) ----
+    Dictionary truces;
+    for (const MilitaryTruce &tr : core->truces()) {
+        if (tr.slot_a == slot) {
+            truces[static_cast<int64_t>(tr.slot_b)] = tr.until_day;
+        } else if (tr.slot_b == slot) {
+            truces[static_cast<int64_t>(tr.slot_a)] = tr.until_day;
+        }
+    }
+    out["truces"] = truces;
     return out;
 }

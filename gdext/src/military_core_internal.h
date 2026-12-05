@@ -334,18 +334,9 @@ inline void military_for_each_lot(const MilitaryCore &core, uint8_t kind, int32_
 // capture-only in the bridge header).
 constexpr int32_t MIL_KIND_GOOD = 0;
 constexpr int32_t MIL_KIND_EQUIP_CATEGORY = 1;
-// Internal holder kind of a training order's equipment delivery.
-constexpr uint8_t MILITARY_LOT_TRAINING = 2;
-// Internal holder kind of a state building group's repair inventory (physical
-// maintenance design D2). Buildings keep their own stock so two building types
-// on one cell can be judged separately; `holder` encodes (cell, catalog index).
-constexpr uint8_t MILITARY_LOT_MAINTENANCE = 3;
-
-// ------------------------------------------------------------ supply access
-// Design decision (user, overrides §9.3 fields): a demander sources only from
-// markets in cells OWNED and CONTROLLED by its country within hex distance
-// <= 3 of its cell. Market rows are indexed per cell once per day.
-constexpr int32_t MILITARY_SUPPLY_RADIUS = 3;
+// MILITARY_LOT_TRAINING (2), MILITARY_LOT_MAINTENANCE (3), and
+// MILITARY_SUPPLY_RADIUS (3) live in military_core_catalog.h so the bridge
+// and core share the same constants.
 constexpr int32_t MILITARY_SUPPLY_RING_CELLS = 19;    // general procurement's existing row limit
 // Stack lifetime is one step_day over its private, immutable normalized view.
 // Only structural market columns are reused. Between passes the public scratch

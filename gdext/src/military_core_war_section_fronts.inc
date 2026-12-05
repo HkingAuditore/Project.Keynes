@@ -1,17 +1,27 @@
 namespace {
 struct WarOccupationTotals {
     bool participant = false;
-    bool occupied = false;
+    int32_t owned_cells = 0;
+    int32_t lost_cells = 0;
     int64_t value = 0;
     int64_t lost = 0;
+    bool fully_occupied() const { return owned_cells > 0 && lost_cells >= owned_cells; }
 };
 
 void track_full_occupation(MilitaryWar &war, int64_t day,
                            const WarOccupationTotals &a, const WarOccupationTotals &b) {
-    // Preserve the existing rule despite the field name: any lost owned cell
-    // sets today's date; no lost cells (including no territory) sets -1.
-    war.fully_occupied_since_a = a.occupied ? day : -1;
-    war.fully_occupied_since_b = b.occupied ? day : -1;
+    // True full occupation: every owned cell is held by another controller.
+    // Preserve the first day full occupation started so duration bonus accrues.
+    if (a.fully_occupied()) {
+        if (war.fully_occupied_since_a < 0) war.fully_occupied_since_a = day;
+    } else {
+        war.fully_occupied_since_a = -1;
+    }
+    if (b.fully_occupied()) {
+        if (war.fully_occupied_since_b < 0) war.fully_occupied_since_b = day;
+    } else {
+        war.fully_occupied_since_b = -1;
+    }
 }
 
 void update_war_score(MilitaryWar &war,
@@ -204,11 +214,12 @@ void MilitaryCore::run_wars_prepared(const MilitaryWorldDigest &digest, std::vec
             if (owner < 0 || (size_t)owner >= totals.size()) continue;
             WarOccupationTotals &sum = totals[(size_t)owner];
             if (!sum.participant) continue;
+            sum.owned_cells += 1;
             int64_t value = cell_value_q16(cell);
             if ((size_t)cell < digest.cell_population.size()) value += digest.cell_population[(size_t)cell];
             sum.value += value;
             if (effective_controller(*this, digest, cell) != owner) {
-                sum.occupied = true;
+                sum.lost_cells += 1;
                 sum.lost += value;
             }
         }

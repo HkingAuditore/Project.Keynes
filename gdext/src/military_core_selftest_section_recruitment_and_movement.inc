@@ -111,7 +111,7 @@ bool test_recruit_and_move(const MilitaryTerrainInput &t, std::string &report, u
         const int32_t mountain_cost = rugged_sim.core.step_cost_q16(c1, c2, -1, rugged_sim.dg);
         ST_CHECK(plain_cost == 3 * MILITARY_Q16, "terrain cost: plain step is 3.0 Q16 MP");
         ST_CHECK(rough_cost > plain_cost * 4, "terrain cost: hill+forest+snow+river is >4x plain");
-        ST_CHECK(mountain_cost > plain_cost * 4, "terrain cost: mountain is >4x plain");
+        ST_CHECK(mountain_cost < 0, "terrain cost: mountain is impassable on land");
         const int32_t plain_supply = rugged_sim.core.supply_route_cost_q16(cell_at(9, 10), c0, -1, rugged_sim.dg);
         const int32_t rough_supply = rugged_sim.core.supply_route_cost_q16(c0, c1, -1, rugged_sim.dg);
         ST_CHECK(rough_supply > plain_supply * 3, "supply convoy: rough terrain costs >3x plain for equal hex distance");

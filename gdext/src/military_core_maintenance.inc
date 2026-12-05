@@ -453,7 +453,9 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
             order.destination_cell = row.cell;
             order.dest_kind = row.holder_kind;
             order.dest = row.holder;
-            order.dest_handle = static_cast<uint64_t>(row.holder);
+            order.dest_handle = row.holder_kind == MILITARY_LOT_ARMY
+                                    ? army_handle(row.holder)
+                                    : static_cast<uint64_t>(row.holder);
             order.stock_good = mat.good;
             order.real_good = mat.good;
             order.category = -1;

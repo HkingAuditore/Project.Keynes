@@ -121,16 +121,68 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
         composition.push_back(row);
     }
     out["composition"] = composition;
-    // ---- supply days by class ----
+    // ---- supply days by class (true daily need divisor) ----
     PackedInt64Array supply_days;
     supply_days.resize(MILITARY_SUPPLY_CLASSES);
+    const MilitaryCatalog &cat = core->catalog();
+    const int32_t army_cell = armies.cell[s];
+    int64_t terrain_mult_q16 = MILITARY_Q;
+    if (army_cell >= 0 && static_cast<size_t>(army_cell) < core->terrain().landform.size()) {
+        const uint8_t lf = core->terrain().landform[static_cast<size_t>(army_cell)];
+        if (static_cast<size_t>(lf) < cat.landform_supply_q8.size() && cat.landform_supply_q8[lf] > 0) {
+            terrain_mult_q16 = static_cast<int64_t>(cat.landform_supply_q8[lf]) << 8;
+        }
+    }
+    const bool army_in_combat = armies.engagement[s] >= 0;
+    const int32_t ration_per_head_q16 =
+        cat.ration_need_per_head_q16 > 0 ? cat.ration_need_per_head_q16 : MILITARY_Q;
+    std::array<int64_t, MILITARY_SUPPLY_CLASSES> daily_need{};
+    for (size_t i = 0; i < lots.active.size(); ++i) {
+        if (!lots.active[i] || lots.count[i] <= 0) continue;
+        if (lots.location_kind[i] != MILITARY_LOT_ARMY || lots.location[i] != slot) continue;
+        const int32_t u = lots.unit_type[i];
+        if (u < 0 || static_cast<size_t>(u) >= cat.units.size()) continue;
+        const int64_t heads = lots.count[i];
+        int64_t per_head = army_in_combat ? ((int64_t)ration_per_head_q16 * 5) >> 2 : ration_per_head_q16;
+        int64_t r = (heads * per_head) >> 16;
+        daily_need[MILITARY_SUPPLY_RATION] += (r * terrain_mult_q16) >> 16;
+        const MilitaryUnitType &ut = cat.units[static_cast<size_t>(u)];
+        for (int32_t cls = MILITARY_SUPPLY_FODDER; cls < MILITARY_SUPPLY_CLASSES; ++cls) {
+            if (cls == 5) continue;
+            if (cat.supply_goods[static_cast<size_t>(cls)].empty()) continue;
+            int64_t per_100 = ut.idle_per_100_day[static_cast<size_t>(cls)];
+            if (army_in_combat) per_100 += ut.combat_per_100_day[static_cast<size_t>(cls)];
+            if (per_100 <= 0) continue;
+            int64_t need = std::max<int64_t>(1, (heads * per_100) / 100);
+            daily_need[static_cast<size_t>(cls)] += std::max<int64_t>(1, (need * terrain_mult_q16) >> 16);
+        }
+    }
     for (int32_t cls = 0; cls < MILITARY_SUPPLY_CLASSES; ++cls) {
         const int64_t units = core->stock_units(armies.owner_slot[s],
             MILITARY_LOT_ARMY, slot, cls);
-        supply_days[cls] = armies.cached_headcount[s] > 0
-            ? units * 100 / std::max<int64_t>(1, armies.cached_headcount[s]) : 0;
+        const int64_t need = daily_need[static_cast<size_t>(cls)];
+        supply_days[cls] = need > 0 ? units / need : -1;
     }
     out["supply_days"] = supply_days;
+    // Supply diagnostic info so UI can explain why supply is low or missing.
+    out["supply_radius"] = static_cast<int64_t>(MILITARY_SUPPLY_RADIUS);
+    int32_t nearby_markets = 0;
+    if (army_cell >= 0 && army_cell < core->terrain().cell_count) {
+        const int32_t owner_slot = armies.owner_slot[s];
+        const auto &owner_vec = core->last_digest().cell_owner_slot;
+        const auto &has_merchant = core->last_digest().cell_has_merchant;
+        std::vector<int32_t> ring = core->ring_cells(army_cell, MILITARY_SUPPLY_RADIUS);
+        for (int32_t rc : ring) {
+            if (rc < 0 || static_cast<size_t>(rc) >= owner_vec.size()) continue;
+            const int32_t ctrl = core->controller_of(rc);
+            const int32_t eff = ctrl >= 0 ? ctrl : owner_vec[static_cast<size_t>(rc)];
+            if (owner_vec[static_cast<size_t>(rc)] != owner_slot || eff != owner_slot) continue;
+            if (static_cast<size_t>(rc) < has_merchant.size() && has_merchant[static_cast<size_t>(rc)] != 0) {
+                ++nearby_markets;
+            }
+        }
+    }
+    out["supply_nearby_markets"] = static_cast<int64_t>(nearby_markets);
     // ---- convoys bound for this army ----
     Array convoys;
     for (const MilitaryShipment &shipment : core->shipments()) {

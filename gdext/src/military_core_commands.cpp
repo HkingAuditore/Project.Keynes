@@ -584,9 +584,8 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             if (!player_map_order)
                 cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
             const int32_t owner = _armies.owner_slot[(size_t)army_slot];
-            MilitaryWorldDigest empty;
             std::vector<int32_t> path;
-            if (!find_path(army_slot, cmd.cell, empty, path)) {
+            if (!find_path(army_slot, cmd.cell, _last_digest, path)) {
                 if (player_map_order)
                     _player_command_rejections.push_back(
                         {map_order, cmd.value, "military_path_unreachable"});

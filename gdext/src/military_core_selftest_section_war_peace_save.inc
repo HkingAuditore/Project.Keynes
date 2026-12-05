@@ -36,7 +36,9 @@ bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uin
     bool engaged = false;
     for (int32_t k = 0; k < 90 && sim.core.controller_of(kEnclave) != 0; ++k) {
         ST_STEP(sim, sim.day + 1);
-        for (const MilitaryEngagement &e : sim.core.engagements()) engaged = engaged || e.active;
+        for (const MilitaryEngagement &e : sim.core.engagements()) {
+            if (e.active || e.cell_a == kEnclave || e.cell_b == kEnclave) engaged = true;
+        }
     }
     ST_CHECK(engaged, "movement into enemy cell opened an engagement");
     ST_CHECK(sim.core.controller_of(kEnclave) == 0, "capture: controller of enclave is the attacker");

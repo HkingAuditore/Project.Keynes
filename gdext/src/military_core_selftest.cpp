@@ -652,6 +652,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_front_selftest.inc"
 #include "military_core_market_reuse_selftest.inc"
 #include "military_core_payroll_selftest.inc"
+#include "military_core_review_fixes_selftest.inc"
 } // namespace
 bool MilitaryCore::self_test(std::string &report) {
     report.clear();
@@ -731,6 +732,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_cross_channel_conservation(t, report)) return false;
     if (!test_naval_transport(t, report)) return false;
     if (!test_exploration(t, report)) return false;
+    if (!test_military_review_p0_fixes(t, report)) return false;
     if (!test_ai(t, report, a1, stats)) return false;
     report += stats;
     std::string ignored;

@@ -110,6 +110,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
         if (mp > mp_cap) mp = mp_cap;
         const bool engaged = a.engagement[s] >= 0;
         const bool exploring = exploration_is_live_for_army(slot);
+        bool repathed_today = false;
         while (a.path_cursor[s] < a.path_len[s]) {
             const int32_t idx = a.path_offset[s] + a.path_cursor[s];
             if (idx < 0 || (size_t)idx >= _path_cells.size()) break;
@@ -127,7 +128,30 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 break;
             }
             const int32_t cost = step_cost_q16(cur, next, owner, digest);
-            if (cost < 0) break;                        // lost access: wait
+            if (cost < 0) {
+                // Route became blocked (border change, truce, seasonal flood/glacier).
+                // Attempt one deterministic repath around the obstacle; if unreachable,
+                // clear the stale march order instead of freezing in place.
+                if (!repathed_today && a.target_cell[s] >= 0 && a.target_cell[s] != cur) {
+                    repathed_today = true;
+                    std::vector<int32_t> replanned;
+                    if (find_path(slot, a.target_cell[s], digest, replanned) && !replanned.empty()) {
+                        const int32_t off = (int32_t)_path_cells.size();
+                        _path_cells.insert(_path_cells.end(), replanned.begin(), replanned.end());
+                        a.path_offset[s] = off;
+                        a.path_len[s] = (int32_t)replanned.size();
+                        a.path_cursor[s] = 0;
+                        continue;
+                    }
+                }
+                a.path_len[s] = 0;
+                a.path_cursor[s] = 0;
+                a.target_cell[s] = -1;
+                if (a.mission[s] == (uint8_t)MILITARY_MISSION_MOVE) {
+                    a.mission[s] = (uint8_t)MILITARY_MISSION_NONE;
+                }
+                break;
+            }
             if (mp < cost) break;                       // out of move points
             // ZOC: an army already in a fight cannot slip past into another
             // cell that is adjacent to a hostile formation (design 7.3).

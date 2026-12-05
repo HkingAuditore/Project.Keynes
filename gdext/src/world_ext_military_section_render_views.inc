@@ -61,6 +61,26 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     std::vector<int32_t> dominant_lot_unit(army_count, -1);
     std::vector<int64_t> dominant_lot_count(army_count, 0);
     int32_t lane = 0;
+    const std::vector<MilitaryEngagement> &all_engagements = core->engagements();
+    const MilitaryTerrainInput &terrain = core->terrain();
+    const int64_t current_day = core->last_day();
+    // Map hex direction index (0..5) to q16 heading angle (0 = East, 65536 = 2*PI).
+    // HexUtils.CUBE_DIRECTIONS: (1,0)=0°, (1,-1)=-60°, (0,-1)=-120°, (-1,0)=180°, (-1,1)=120°, (0,1)=60°
+    static constexpr int32_t kDirHeadingQ16[6] = {
+        0, 54613, 43691, 32768, 21845, 10923
+    };
+    auto heading_between_cells = [&](int32_t from_c, int32_t to_c) -> int32_t {
+        if (from_c < 0 || to_c < 0 || from_c == to_c) return 0;
+        const size_t base = static_cast<size_t>(from_c) * 6;
+        if (base + 5 < terrain.neighbors.size()) {
+            for (int32_t d = 0; d < 6; ++d) {
+                if (terrain.neighbors[base + static_cast<size_t>(d)] == to_c) {
+                    return kDirHeadingQ16[d];
+                }
+            }
+        }
+        return 0;
+    };
     for (int32_t i = 0; i < static_cast<int32_t>(armies.active.size()); ++i) {
         if (!armies.active[static_cast<size_t>(i)]) continue;
         army_lane[static_cast<size_t>(i)] = lane;
@@ -77,12 +97,40 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
         if (armies.ration_ratio_q16[static_cast<size_t>(i)] < MILITARY_Q / 4) bits |= 1 << 1;
         if (armies.pay_ratio_q16[static_cast<size_t>(i)] < (MILITARY_Q * 6) / 10) bits |= 1 << 2;
         if (armies.morale_q16[static_cast<size_t>(i)] < (MILITARY_Q * 4) / 10) bits |= 1 << 3;
-        if (armies.engagement[static_cast<size_t>(i)] >= 0) bits |= 1 << 4;
+        const int32_t eng_idx = armies.engagement[static_cast<size_t>(i)];
+        if (eng_idx >= 0) bits |= 1 << 4;
         if (armies.stance[static_cast<size_t>(i)] == MILITARY_STANCE_RETREAT) bits |= 1 << 5;
         flags[lane] = bits;
-        heading_q16[lane] = 0;  // East; runtime quad rotation supplies other headings.
-        attack_seq[lane] = 0;
-        hit_seq[lane] = 0;
+        // Derive real heading + combat attack/hit cues so formations face their
+        // march direction or opponent and play attack/hit animations in combat.
+        int32_t h_q16 = 0;
+        int32_t atk_seq = 0;
+        int32_t hit_s = 0;
+        if (eng_idx >= 0 && static_cast<size_t>(eng_idx) < all_engagements.size() &&
+            all_engagements[static_cast<size_t>(eng_idx)].active) {
+            const MilitaryEngagement &eng = all_engagements[static_cast<size_t>(eng_idx)];
+            const int32_t my_cell = armies.cell[static_cast<size_t>(i)];
+            const int32_t opp_cell = (my_cell == eng.cell_a) ? eng.cell_b : eng.cell_a;
+            h_q16 = heading_between_cells(my_cell, opp_cell);
+            const int32_t combat_day = static_cast<int32_t>(
+                std::max<int64_t>(1, current_day - eng.start_day + 1));
+            atk_seq = combat_day;
+            hit_s = combat_day + (eng.days_since_battle == 0 ? 1 : 0);
+        } else if (armies.path_cursor[static_cast<size_t>(i)] < armies.path_len[static_cast<size_t>(i)]) {
+            const int32_t next_off = armies.path_offset[static_cast<size_t>(i)] +
+                                     armies.path_cursor[static_cast<size_t>(i)];
+            if (next_off >= 0 && static_cast<size_t>(next_off) < core->_path_cells.size()) {
+                h_q16 = heading_between_cells(armies.cell[static_cast<size_t>(i)],
+                                              core->_path_cells[static_cast<size_t>(next_off)]);
+            }
+        } else if (armies.prev_cell[static_cast<size_t>(i)] >= 0 &&
+                   armies.prev_cell[static_cast<size_t>(i)] != armies.cell[static_cast<size_t>(i)]) {
+            h_q16 = heading_between_cells(armies.prev_cell[static_cast<size_t>(i)],
+                                          armies.cell[static_cast<size_t>(i)]);
+        }
+        heading_q16[lane] = h_q16;
+        attack_seq[lane] = atk_seq;
+        hit_seq[lane] = hit_s;
         ++lane;
     }
 
@@ -170,12 +218,13 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     int32_t engagement_count = 0;
     for (const MilitaryEngagement &e : engagements)
         if (e.active) ++engagement_count;
-    PackedInt32Array e_a, e_b, e_progress, e_attacker;
+    PackedInt32Array e_a, e_b, e_progress, e_attacker, e_attacker_cell;
     PackedByteArray e_battle;
     e_a.resize(engagement_count);
     e_b.resize(engagement_count);
     e_progress.resize(engagement_count);
     e_attacker.resize(engagement_count);
+    e_attacker_cell.resize(engagement_count);
     e_battle.resize(engagement_count);
     int32_t e_lane = 0;
     for (const MilitaryEngagement &e : engagements) {
@@ -184,6 +233,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
         e_b[e_lane] = e.cell_b;
         e_progress[e_lane] = e.progress_q16;
         e_attacker[e_lane] = e.attacker_slot;
+        e_attacker_cell[e_lane] = e.attacker_side_cell >= 0 ? e.attacker_side_cell : e.cell_a;
         e_battle[e_lane] = e.days_since_battle == 0 ? 1 : 0;
         ++e_lane;
     }
@@ -192,6 +242,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     engagement_rows["cell_b"] = e_b;
     engagement_rows["progress_q16"] = e_progress;
     engagement_rows["attacker_slot"] = e_attacker;
+    engagement_rows["attacker_cell"] = e_attacker_cell;
     engagement_rows["battle"] = e_battle;
     out["engagements"] = engagement_rows;
     out["engagement_count"] = static_cast<int64_t>(engagement_count);
@@ -209,7 +260,22 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     for (const MilitaryShipment &s : shipments) {
         if (s.qty <= 0) continue;
         c_current[c_lane] = s.current_cell;
-        c_dest[c_lane] = s.dest_kind == 0 ? s.dest : -1;
+        int32_t dest_cell = -1;
+        if (s.dest_kind == MILITARY_LOT_GARRISON) {
+            dest_cell = s.dest;
+        } else if (s.dest_kind == MILITARY_LOT_ARMY) {
+            int32_t a_slot = -1;
+            if (core->resolve_army(s.dest_handle, a_slot)) {
+                dest_cell = armies.cell[static_cast<size_t>(a_slot)];
+            } else if (s.dest >= 0 && static_cast<size_t>(s.dest) < armies.active.size() &&
+                       armies.active[static_cast<size_t>(s.dest)] != 0) {
+                dest_cell = armies.cell[static_cast<size_t>(s.dest)];
+            }
+        } else if (s.dest_kind == MILITARY_LOT_MAINTENANCE && s.dest >= 0) {
+            const int32_t cid = s.dest / MILITARY_MAINT_HOLDER_STRIDE;
+            if (cid < core->terrain().cell_count) dest_cell = cid;
+        }
+        c_dest[c_lane] = dest_cell;
         c_country[c_lane] = s.country_slot;
         // Risk proxy: stretch of contested route already covered.
         c_risk[c_lane] = std::clamp<int32_t>(s.route_cost_q16, 0, MILITARY_Q * 4);

@@ -81,25 +81,90 @@ int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shi
     }
     return shipment.dest;
 }
-// Neighbour of <from> that reduces the hex distance to <target>; ties keep the
-// lowest neighbour id so replays are deterministic.
-int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &core, int32_t from,
-                    int32_t target) {
+// Bounded deterministic BFS over friendly-controlled passable cells so convoys
+// route around lakes, mountains, glaciers, and concave foreign borders.
+int32_t convoy_step(const MilitaryTerrainInput &terrain, const MilitaryCore &core,
+                    const MilitaryWorldDigest &digest, int32_t country_slot,
+                    int32_t from, int32_t target) {
+    const int32_t cells = terrain.cell_count;
     const int32_t neighbor_total = static_cast<int32_t>(terrain.neighbors.size());
-    if (from < 0 || from * 6 + 5 >= neighbor_total) return -1;
-    int32_t best = -1;
-    int32_t best_distance = 0;
+    if (from < 0 || from >= cells || target < 0 || target >= cells) return -1;
+    if (from == target) return target;
+    if (from * 6 + 5 >= neighbor_total) return -1;
+    // Fast direct-neighbor check first.
     for (int32_t dir = 0; dir < 6; ++dir) {
-        const int32_t next = terrain.neighbors[from * 6 + dir];
-        if (next < 0) continue;
-        const int32_t distance = core.cell_distance(next, target);
-        if (best < 0 || distance < best_distance ||
-            (distance == best_distance && next < best)) {
-            best = next;
-            best_distance = distance;
+        if (terrain.neighbors[from * 6 + dir] == target) return target;
+    }
+    static thread_local std::vector<uint32_t> stamp;
+    static thread_local std::vector<int32_t> first_hop;
+    static thread_local uint32_t gen = 0;
+    if (static_cast<int32_t>(stamp.size()) < cells) {
+        stamp.assign(static_cast<size_t>(cells), 0);
+        first_hop.assign(static_cast<size_t>(cells), -1);
+    }
+    if (++gen == 0) {
+        std::fill(stamp.begin(), stamp.end(), 0);
+        gen = 1;
+    }
+    constexpr int32_t kMaxConvoyBfsNodes = 192;
+    int32_t queue[kMaxConvoyBfsNodes];
+    int32_t q_head = 0, q_tail = 0;
+    stamp[static_cast<size_t>(from)] = gen;
+    first_hop[static_cast<size_t>(from)] = -1;
+    // Seed immediate neighbors sorted ascending by (distance_to_target, cell_id) for determinism.
+    int32_t init_nbs[6];
+    int32_t init_cnt = 0;
+    for (int32_t dir = 0; dir < 6; ++dir) {
+        const int32_t nb = terrain.neighbors[from * 6 + dir];
+        if (nb < 0 || nb >= cells) continue;
+        if (controller_of_cell(core, digest, nb) != country_slot) continue;
+        if (!core.passable_for(nb, country_slot, digest)) continue;
+        init_nbs[init_cnt++] = nb;
+    }
+    for (int32_t i = 1; i < init_cnt; ++i) {
+        const int32_t key = init_nbs[i];
+        const int32_t kd = core.cell_distance(key, target);
+        int32_t j = i - 1;
+        while (j >= 0) {
+            const int32_t pd = core.cell_distance(init_nbs[j], target);
+            if (pd < kd || (pd == kd && init_nbs[j] < key)) break;
+            init_nbs[j + 1] = init_nbs[j];
+            --j;
+        }
+        init_nbs[j + 1] = key;
+    }
+    for (int32_t i = 0; i < init_cnt && q_tail < kMaxConvoyBfsNodes; ++i) {
+        const int32_t nb = init_nbs[i];
+        if (stamp[static_cast<size_t>(nb)] == gen) continue;
+        stamp[static_cast<size_t>(nb)] = gen;
+        first_hop[static_cast<size_t>(nb)] = nb;
+        queue[q_tail++] = nb;
+    }
+    int32_t best_fallback = init_cnt > 0 ? init_nbs[0] : -1;
+    int32_t best_fallback_dist = best_fallback >= 0 ? core.cell_distance(best_fallback, target) : 0x7fffffff;
+    while (q_head < q_tail) {
+        const int32_t cur = queue[q_head++];
+        const int32_t hop = first_hop[static_cast<size_t>(cur)];
+        const int32_t dcur = core.cell_distance(cur, target);
+        if (dcur < best_fallback_dist || (dcur == best_fallback_dist && hop < best_fallback)) {
+            best_fallback = hop;
+            best_fallback_dist = dcur;
+        }
+        if (cur * 6 + 5 >= neighbor_total) continue;
+        for (int32_t dir = 0; dir < 6; ++dir) {
+            const int32_t next = terrain.neighbors[cur * 6 + dir];
+            if (next < 0 || next >= cells) continue;
+            if (next == target) return hop;
+            if (stamp[static_cast<size_t>(next)] == gen) continue;
+            if (controller_of_cell(core, digest, next) != country_slot) continue;
+            if (!core.passable_for(next, country_slot, digest)) continue;
+            if (q_tail >= kMaxConvoyBfsNodes) continue;
+            stamp[static_cast<size_t>(next)] = gen;
+            first_hop[static_cast<size_t>(next)] = hop;
+            queue[q_tail++] = next;
         }
     }
-    return best;
+    return best_fallback;
 }
 void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                                std::vector<MilitaryIntent> &out) {
@@ -149,7 +214,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             continue;
         }
         ++_report.convoys_due;
-        const int32_t next = convoy_step(_terrain, *this, shipment.current_cell, dest_cell);
+        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell, dest_cell);
         const int32_t dest_controller = controller_of_cell(*this, digest, dest_cell);
         bool blocked = next < 0;
         if (!blocked) {

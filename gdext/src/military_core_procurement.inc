@@ -143,10 +143,11 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             h.want[MILITARY_SUPPLY_RATION] += mul_q16(mul_q16(heads[unit], (int32_t)per_head), scale);
             for (int32_t cls = MILITARY_SUPPLY_FODDER; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 if (cls == STOCK_CLASS_EQUIPMENT) continue;
+                if (_catalog.supply_goods[(size_t)cls].empty()) continue;
                 int64_t per_100 = type.idle_per_100_day[(size_t)cls];
                 if (in_combat) per_100 += type.combat_per_100_day[(size_t)cls];
                 if (per_100 <= 0) continue;
-                int64_t units = (heads[unit] * per_100) / (100 * MILITARY_GOODS_SCALE);
+                int64_t units = (heads[unit] * per_100) / 100;
                 if (units <= 0) units = 1;
                 h.want[(size_t)cls] += mul_q16(units, scale);
             }

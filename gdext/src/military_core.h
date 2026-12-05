@@ -104,6 +104,7 @@ public:
     bool configured() const { return _configured; }
     const MilitaryCatalog &catalog() const { return _catalog; }
     const MilitaryTerrainInput &terrain() const { return _terrain; }
+    const MilitaryWorldDigest &last_digest() const { return _last_digest; }
 
     // ---- commands (military_core.cpp); validated on submit, applied at
     // the start of step_day(effective_day).
@@ -143,6 +144,7 @@ public:
     const MilitaryLotStore &lots() const { return _lots; }
     const std::vector<MilitaryEngagement> &engagements() const { return _engagements; }
     const std::vector<MilitaryWar> &wars() const { return _wars; }
+    const std::vector<MilitaryTruce> &truces() const { return _truces; }
     const std::vector<MilitaryShipment> &shipments() const { return _shipments; }
     const std::vector<MilitaryTrainingOrder> &training() const { return _training; }
     const std::vector<MilitaryCountryPolicy> &policies() const { return _policies; }

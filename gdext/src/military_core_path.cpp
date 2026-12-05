@@ -274,8 +274,13 @@ bool MilitaryCore::passable_for(int32_t cell, int32_t country_slot, const Milita
     const uint8_t lf = _terrain.landform[(size_t)cell];
     const uint8_t passable = (size_t)lf < _catalog.landform_passable.size()
                                  ? _catalog.landform_passable[(size_t)lf]
-                                 : (uint8_t)((lf == 8 || lf == 12 || lf <= 3) ? 0 : 1);
+                                 : (uint8_t)((lf == 7 || lf == 8 || lf == 12 || lf <= 3) ? 0 : 1);
     if (!passable) return false;
+    if ((size_t)cell < _terrain.cover.size()) {
+        const uint8_t cv = _terrain.cover[(size_t)cell];
+        // CoverType.CV: GLACIER (2) and FLOODING (5) are impassable on land.
+        if (cv == 2 || cv == 5) return false;
+    }
     if (country_slot < 0) return true;
     const int32_t owner = (size_t)cell < digest.cell_owner_slot.size() ? digest.cell_owner_slot[(size_t)cell] : -1;
     const int32_t ctrl = controller_of(cell);
@@ -295,8 +300,12 @@ bool MilitaryCore::exploration_passable_for(int32_t cell, int32_t country_slot,
     const uint8_t lf = _terrain.landform[(size_t)cell];
     const uint8_t passable = (size_t)lf < _catalog.landform_passable.size()
                                  ? _catalog.landform_passable[(size_t)lf]
-                                 : (uint8_t)((lf == 8 || lf == 12 || lf <= 3) ? 0 : 1);
+                                 : (uint8_t)((lf == 7 || lf == 8 || lf == 12 || lf <= 3) ? 0 : 1);
     if (!passable) return false;
+    if ((size_t)cell < _terrain.cover.size()) {
+        const uint8_t cv = _terrain.cover[(size_t)cell];
+        if (cv == 2 || cv == 5) return false;
+    }
     if (country_slot < 0) return true;
     const int32_t owner = (size_t)cell < digest.cell_owner_slot.size()
                               ? digest.cell_owner_slot[(size_t)cell]
@@ -691,14 +700,9 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
         out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, _last_digest);
         return true;
     }
-    // Terrain-weighted A* over the walkable graph using last committed unlocks/stats.
-    MilitaryWorldDigest view;
-    if (has_unlock_view(_last_digest)) {
-        view.country_capacity = _last_digest.country_capacity;
-        view.unlock_words = _last_digest.unlock_words;
-        view.country_unlock_bits = _last_digest.country_unlock_bits;
-        view.country_stat_q16 = _last_digest.country_stat_q16;
-    }
+    // Terrain-weighted A* over the walkable graph using the full last committed
+    // world view (including borders, controllers, unlocks, and stats).
+    const MilitaryWorldDigest &view = _last_digest;
     const int32_t n = _terrain.cell_count;
     PathScratch &s = scratch();
     s.ensure((size_t)n);
