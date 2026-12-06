@@ -7,7 +7,7 @@ theme_type_variation = &"PKDossierRow"
 layout_mode = 2
 theme_override_constants/separation = 0
 [node name="Button" type="Button" parent="Body"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
@@ -35,7 +35,7 @@ size_flags_vertical = 4
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = -2
+theme_override_constants/separation = 0
 [node name="Name" type="Label" parent="Body/Button/Header/Identity"]
 layout_mode = 2
 text_overrun_behavior = 3
@@ -48,7 +48,7 @@ theme_type_variation = &"PKDossierMuted"
 custom_minimum_size = Vector2(84, 0)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = -2
+theme_override_constants/separation = 0
 [node name="Price" type="Label" parent="Body/Button/Header/PriceBox"]
 layout_mode = 2
 horizontal_alignment = 2
@@ -63,4 +63,4 @@ layout_mode = 2
 size_flags_vertical = 4
 horizontal_alignment = 1
 theme_type_variation = &"PKDangerText"
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 14

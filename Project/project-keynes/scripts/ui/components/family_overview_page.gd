@@ -58,7 +58,7 @@ static func _add_overview_branches_card(owner: FamilyWorkspace, host: Control, b
 	for i in range(4):
 		var ring := DossierRingGauge.new()
 		ring.name = "Ring%d" % i
-		ring.custom_minimum_size = Vector2(64.0, 86.0)
+		ring.custom_minimum_size = Vector2(72.0, 112.0)
 		ring.pressed.connect(func(_id: int) -> void: owner._select_page("branches", true))
 		ring_grid.add_child(ring)
 	owner._refresh_overview_rings(ring_grid, branches)
@@ -231,7 +231,7 @@ static func _overview_branch_meta_text(owner: FamilyWorkspace, branches: Array) 
 		else (owner._model.get("pages", {}).get("branches", []) as Array)
 	if all_branches.is_empty():
 		var header: Dictionary = owner._model.get("header", {})
-		return "当前威望等级 %s（得分 %s）· 提升人口/资金/产业份额可晋级" % [
+		return "威望 %s · 得分 %s" % [
 			String(header.get("prestige_label", "0")),
 			String(header.get("prestige_progress_text", "0%"))]
 	var primary: Dictionary = all_branches[0]
@@ -415,7 +415,7 @@ static func _overview_item_detail_text(owner: FamilyWorkspace, page_id: String, 
 			var tiers: Array = item.get("tier_statements", [])
 			if not tiers.is_empty() and not String(tiers[0]).is_empty():
 				return "未达威望Ⅰ · 解锁预览：%s" % String(tiers[0])
-			return "当前未达威望Ⅰ · 提升本地威望至Ⅰ级后激活此项地域加成"
+			return "未达威望Ⅰ"
 	elif page_id == "traits" and detail.is_empty():
 		return ""
 	return detail

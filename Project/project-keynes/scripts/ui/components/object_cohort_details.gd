@@ -73,7 +73,7 @@ static func _sync_cohort_radar_split(owner: ObjectDetailDialog) -> void:
 	if radar_split == null or not is_instance_valid(radar_split):
 		return
 	var w := owner._content_width()
-	radar_split.columns = 1 if (w > 1.0 and w < 360.0) else 2
+	radar_split.columns = 1 if (w > 1.0 and w < 460.0) else 2
 
 
 

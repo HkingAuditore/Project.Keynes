@@ -388,8 +388,6 @@
         group.sample_unit_input_cost = input_cost;
         group.sample_unit_maintenance_cost = maintenance_cost;
         group.last_margin_gap_q16 = static_cast<int32_t>(margin_gap);
-        const bool owner_shortfall = group.count > 0 &&
-            group.filled_owner < group.count;
         bool suspended_now = false;
         if (type.kind != 2 && group.operating_state == 0) {
             // 停业沿用实际经营收支；业主生活成本属于岗位机会评价。
@@ -432,16 +430,14 @@
             const int64_t absolute_building_days = saturating_mul(
                 group.count, static_cast<int64_t>(cell_elapsed_days(cell)),
                 _saturation_count);
-            const int64_t realized_business_transfer = realized_business_rate < 0
-                ? expected_resolved_fiscal_transfer(
+            const int64_t realized_business_base = realized_business_rate < 0
+                ? realized_business_eligible_cost
+                : std::max<int64_t>(0, group.last_revenue);
+            const int64_t realized_business_transfer =
+                expected_resolved_fiscal_transfer(
                     group.cell, CountryApi::TAX_BUSINESS,
-                    group.type_id, realized_business_eligible_cost,
-                    absolute_building_days, _saturation_count)
-                : 0;
-            const bool positive_self_employment = type.employee_count == 0 &&
-                saturating_add(owner_business_income,
-                    std::max<int64_t>(0, -realized_business_transfer),
-                    _saturation_count) > owner_business_cost;
+                    group.type_id, realized_business_base,
+                    absolute_building_days, _saturation_count);
             const int32_t realized_profession = group.owner_signature_id >= 0 &&
                     group.owner_signature_id < static_cast<int32_t>(_signatures.size())
                 ? _signatures[group.owner_signature_id].profession_id : -1;
@@ -449,7 +445,10 @@
                 group.cell, CountryApi::TAX_INCOME,
                 realized_profession);
             const int64_t realized_income_base = std::max<int64_t>(0,
-                saturating_sub(group.last_revenue, realized_taxable_cost,
+                saturating_sub(
+                    saturating_sub(group.last_revenue, realized_taxable_cost,
+                        _saturation_count),
+                    std::max<int64_t>(0, realized_business_transfer),
                     _saturation_count));
             const int64_t absolute_owner_days = saturating_mul(
                 std::max<int64_t>(1, group.count),
@@ -471,9 +470,19 @@
                         _saturation_count), realized_business_transfer,
                     _saturation_count),
                 realized_income_transfer, _saturation_count);
+            // Positive business and income taxes are real operating burdens;
+            // self-employment only exempts a producer from loss suspension
+            // while after-tax net income (including in-kind livelihood) stays
+            // positive.
+            const bool positive_self_employment = type.employee_count == 0 &&
+                realized_after_tax_profit > 0;
+            const int64_t realized_margin_cost = saturating_add(
+                owner_business_cost,
+                std::max<int64_t>(0, realized_business_transfer),
+                _saturation_count);
             const int64_t realized_after_tax_margin = mul_div_sat(
                 realized_after_tax_profit, Q16_ONE,
-                std::max<int64_t>(MONEY_SCALE, owner_business_cost),
+                std::max<int64_t>(MONEY_SCALE, realized_margin_cost),
                 _saturation_count);
             bool resource_depleted = false;
             if (!settled_production && group.last_output <= 0 &&
@@ -521,25 +530,34 @@
                 invalidate_cell_monetary_units(group.cell);
             }
         }
-        // Service buildings do not participate in producer profit/loss
-        // classification, but an owner-shortfall service group still has a
-        // finite lifecycle and must be eligible for the same liquidation path.
-        if (type.kind == 2 && group.operating_state == 0 && owner_shortfall) {
+        // Active non-state buildings (producers and service posts alike) track
+        // consecutive owner-vacancy cycles independently of profit/loss
+        // suspension. Vacant units pay no maintenance and are retired once
+        // vacancy persists for `_building_severe_loss_cycles`, while staffed
+        // units keep operating; service buildings (kind 2) keep at least 1 unit.
+        if (type.kind != 3) {
             const int32_t threshold = std::max(1, _building_severe_loss_cycles.get());
-            group.severe_loss_cycles = static_cast<uint16_t>(std::min<int32_t>(
-                threshold, static_cast<int32_t>(group.severe_loss_cycles) + 1));
-            if (group.severe_loss_cycles >= threshold) {
-                group.operating_state = 1;
-                group.recovery_cycles = 0;
-                group.pending_operating_state = 255;
-                suspended_now = true;
-                invalidate_cell_monetary_units(group.cell);
+            if (group.operating_state == 0 && type.owner_slots_per_building > 0) {
+                const int64_t owner_slots = type.owner_slots_per_building;
+                const int64_t occupied_buildings = std::min<int64_t>(
+                    group.count,
+                    saturating_add(std::max<int64_t>(0, group.filled_owner),
+                        owner_slots - 1, _saturation_count) / owner_slots);
+                const int64_t owner_shortfall_buildings = std::max<int64_t>(
+                    0, group.count - occupied_buildings);
+                const int64_t min_keep_buildings = type.kind == 2 ? 1 : 0;
+                const int64_t retirable_shortfall = std::max<int64_t>(
+                    0, std::min<int64_t>(owner_shortfall_buildings,
+                        std::max<int64_t>(0, group.count - min_keep_buildings)));
+                if (retirable_shortfall > 0) {
+                    group.owner_vacancy_cycles = static_cast<uint16_t>(
+                        std::min<int32_t>(
+                            threshold,
+                            static_cast<int32_t>(group.owner_vacancy_cycles) + 1));
+                } else {
+                    group.owner_vacancy_cycles = 0;
+                }
+            } else {
+                group.owner_vacancy_cycles = 0;
             }
-        }
-        if (type.kind == 2 && group.operating_state == 1 &&
-            group.filled_owner < group.count &&
-            group.severe_loss_cycles >= _building_severe_loss_cycles.get() &&
-            group_index < static_cast<int32_t>(
-                _building_recovery_liquidation_eligible.size())) {
-            _building_recovery_liquidation_eligible[group_index] = 1;
         }

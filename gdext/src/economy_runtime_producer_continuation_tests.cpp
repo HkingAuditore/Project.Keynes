@@ -50,6 +50,84 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         error = "producer_sales_history_warm_restore_leaked";
         return false;
     }
+
+    // P0/P1/P2 pricing & producer support invariants.
+    auto rt = std::make_unique<NativeEconomyRuntime>();
+    rt->_cell_count = 1;
+    rt->market_store().market_count = 1;
+    rt->market_store().good_count = 1;
+    rt->market_store().cell_to_market = {0};
+    rt->market_store().price = {41557};
+    rt->market_store().stock = {0};
+    rt->_good_storage_modes = {0};
+    rt->_good_default_price = {4000};
+    rt->_good_monetary_issue_values = {0};
+    rt->_good_target_inventory_days_q16 = {NativeEconomyRuntime::Q16_ONE * 10};
+    rt->_good_excess_demand_weight_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt->_good_inventory_weight_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt->_good_shortage_weight_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt->_good_cost_anchor_weight_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt->_good_inactive_reversion_weight_q16 = {0};
+    rt->_good_demand_price_elasticity_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt->_good_price_adjust_q16 = {NativeEconomyRuntime::Q16_ONE / 16};
+    rt->_derived_business_demand_weight_q16 = NativeEconomyRuntime::Q16_ONE / 2;
+    rt->_market_signals.clear(1);
+    rt->_market_signals.cell_offsets = {0, 1};
+    rt->_market_signals.good_ids = {0};
+    rt->_market_signals.business_demand_ema = {0};
+    rt->_market_signals.offered_supply_ema = {0};
+    rt->_market_signals.realized_withdrawal_ema = {0};
+    rt->_market_signals.cost_anchor_price = {2822};
+    rt->_epoch_business_demand_ema = {0};
+    rt->_epoch_offered_supply_ema = {0};
+    rt->_epoch_cost_anchor_price = {2822};
+    rt->_epoch_derived_business_demand = {20000};
+    rt->_epoch_derived_anchor_price = {700000};
+    int64_t sat = 0;
+
+    // P0: stale positive cost_anchor_price must not block derived shadow anchor
+    // when active supply and stock are both zero.
+    const auto p0_unsupplied = rt->price_pressure(0, 0, 0, 0, 0, 0, sat);
+    if (p0_unsupplied.adjustment_anchor_price != 700000 - 41557) {
+        error = "p0_stale_cost_anchor_blocked_derived_shadow_anchor";
+        return false;
+    }
+    // Control: when stock > 0, positive cost anchor keeps shadow anchor gated.
+    const auto p0_stocked = rt->price_pressure(0, 0, 0, 1000, 0, 0, sat);
+    if (p0_stocked.adjustment_anchor_price != 4000) {
+        error = "p0_stocked_good_should_not_use_derived_shadow_anchor";
+        return false;
+    }
+
+    // P1: non-monetary producer support valuation is capped at
+    // default_price / PRODUCER_SUPPORT_PRICE_DENOMINATOR (5%)
+    // even when market price has inflated far above default_price.
+    rt->market_store().price.write_scalar(0, 500000);
+    const int64_t p1_inflated = rt->producer_support_receipt_value(
+        0, 0, NativeEconomyRuntime::GOODS_SCALE, sat);
+    if (p1_inflated != 4000 / NativeEconomyRuntime::PRODUCER_SUPPORT_PRICE_DENOMINATOR) {
+        error = "p1_producer_support_valuation_not_capped_at_default_price";
+        return false;
+    }
+    rt->market_store().price.write_scalar(0, 2000);
+    const int64_t p1_deflated = rt->producer_support_receipt_value(
+        0, 0, NativeEconomyRuntime::GOODS_SCALE, sat);
+    if (p1_deflated != 2000 / NativeEconomyRuntime::PRODUCER_SUPPORT_PRICE_DENOMINATOR) {
+        error = "p1_producer_support_valuation_below_default_price_wrong";
+        return false;
+    }
+
+    // P2: inflated cost_anchor_price is bounded at 4x default_price in
+    // adjustment_anchor so upward price steps cannot compound exponentially.
+    rt->market_store().price.write_scalar(0, 41557);
+    rt->_epoch_cost_anchor_price = {500000};
+    rt->_epoch_derived_business_demand = {0};
+    rt->_epoch_derived_anchor_price = {0};
+    const auto p2_bounded = rt->price_pressure(0, 0, 0, 1000, 0, 0, sat);
+    if (p2_bounded.adjustment_anchor_price != 4000 * 4) {
+        error = "p2_cost_anchor_adjustment_step_not_bounded";
+        return false;
+    }
     return true;
 }
 

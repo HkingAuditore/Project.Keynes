@@ -10,6 +10,7 @@ const HEIGHT := 48.0
 const ICON := 28.0
 const FONT_SIZE := UITokens.FONT_SMALL
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuardScript := preload("res://scripts/ui/components/touch_tap_guard.gd")
 
 var chapters: Array = []
 var current := ""
@@ -18,6 +19,11 @@ var icon_only := false
 var _height := HEIGHT
 var _rects: Array = []
 var _hover := -1
+var _scroll_x := 0.0
+var _content_width := 0.0
+var _dragging := false
+var _drag_last_x := 0.0
+var _tap_guard = TouchTapGuardScript.new()
 # The indicator slides between tab indices, not pixels, so a relayout during the
 # slide (e.g. a sibling appearing) cannot leave it stretched over the wrong tab.
 var _from_index := -1
@@ -31,6 +37,7 @@ func _init() -> void:
 	_height = maxf(HEIGHT, TouchUI.min_units())
 	custom_minimum_size = Vector2(240.0, _height)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
@@ -43,6 +50,7 @@ func select(chapter_id: String, animate: bool = true) -> void:
 	current = chapter_id
 	_relayout()
 	var target := _index_of(chapter_id)
+	_ensure_index_visible(target)
 	if _indicator_tween != null and _indicator_tween.is_valid():
 		_indicator_tween.kill()
 	if not animate or not is_inside_tree() or _to_index < 0 or target < 0 \
@@ -107,19 +115,41 @@ func _relayout() -> void:
 	icon_only = full_width > size.x and not TouchUI.is_touch()
 	var x := 0.0
 	var tab_width := (size.x / float(chapters.size())) if icon_only else 0.0
+	var extra_per_tab := maxf(0.0, (size.x - full_width) / float(chapters.size())) if not icon_only else 0.0
 	for chapter in chapters:
 		var width := tab_width if icon_only \
-			else _text_width(String(chapter.label), FONT_SIZE, "sans_strong") + ICON + 22.0
-		if not icon_only:
-			width += (size.x - full_width) / float(chapters.size())
+			else (_text_width(String(chapter.label), FONT_SIZE, "sans_strong") + ICON + 22.0 + extra_per_tab)
 		_rects.append(Rect2(Vector2(x, 0.0), Vector2(width, _height)))
 		x += width
+	_content_width = x
+	_scroll_x = clampf(_scroll_x, 0.0, maxf(0.0, _content_width - size.x))
+	_ensure_index_visible(_index_of(current))
 	queue_redraw()
 
 
+func _ensure_index_visible(idx: int) -> void:
+	if idx < 0 or idx >= _rects.size() or _content_width <= size.x + 0.5:
+		_scroll_x = 0.0
+		return
+	var r: Rect2 = _rects[idx]
+	if r.position.x < _scroll_x:
+		_scroll_x = r.position.x
+	elif r.end.x > _scroll_x + size.x:
+		_scroll_x = r.end.x - size.x
+	_scroll_x = clampf(_scroll_x, 0.0, maxf(0.0, _content_width - size.x))
+
+
 func _gui_input(event: InputEvent) -> void:
+	var scrollable := _content_width > size.x + 1.0
 	if event is InputEventMouseMotion:
-		var hit := _hit((event as InputEventMouseMotion).position)
+		var mm := event as InputEventMouseMotion
+		if _dragging and scrollable:
+			_scroll_x = clampf(_scroll_x - (mm.position.x - _drag_last_x), 0.0, maxf(0.0, _content_width - size.x))
+			_drag_last_x = mm.position.x
+			queue_redraw()
+			accept_event()
+			return
+		var hit := _hit(mm.position)
 		if hit != _hover:
 			_hover = hit
 			if hit >= 0:
@@ -134,21 +164,53 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		# 触摸档没有 hover 预热：必须按事件位置命中，否则手指点下去整排页签都不响应
-		# （这是经济卷宗章节签「点不中」的实际原因，不只是尺寸小）。
-		if button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
-			var hit := _hit(button.position)
-			if hit >= 0:
-				_hover = hit
-				var chapter_id := String(chapters[hit].id)
-				if chapter_id != current:
-					chapter_selected.emit(chapter_id)
+		if scrollable and button.pressed and (button.button_index == MOUSE_BUTTON_WHEEL_LEFT \
+				or button.button_index == MOUSE_BUTTON_WHEEL_UP):
+			_scroll_x = clampf(_scroll_x - 48.0, 0.0, maxf(0.0, _content_width - size.x))
+			queue_redraw()
+			accept_event()
+			return
+		if scrollable and button.pressed and (button.button_index == MOUSE_BUTTON_WHEEL_RIGHT \
+				or button.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			_scroll_x = clampf(_scroll_x + 48.0, 0.0, maxf(0.0, _content_width - size.x))
+			queue_redraw()
+			accept_event()
+			return
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			if scrollable and TouchUI.is_touch():
+				if button.pressed:
+					_dragging = true
+					_drag_last_x = button.position.x
+				else:
+					_dragging = false
+				if _tap_guard.process_tap(event):
+					var tap_hit := _hit(button.position)
+					if tap_hit >= 0:
+						_hover = tap_hit
+						var chapter_id := String(chapters[tap_hit].id)
+						if chapter_id != current:
+							chapter_selected.emit(chapter_id)
 				accept_event()
+				return
+			if button.pressed:
+				var hit := _hit(button.position)
+				if hit >= 0:
+					_hover = hit
+					var chapter_id := String(chapters[hit].id)
+					if chapter_id != current:
+						chapter_selected.emit(chapter_id)
+					accept_event()
+	elif event is InputEventScreenDrag and scrollable:
+		var sd := event as InputEventScreenDrag
+		_scroll_x = clampf(_scroll_x - sd.relative.x, 0.0, maxf(0.0, _content_width - size.x))
+		queue_redraw()
+		accept_event()
 
 
 func _hit(point: Vector2) -> int:
+	var shifted := point + Vector2(_scroll_x, 0.0)
 	for i in range(_rects.size()):
-		if (_rects[i] as Rect2).has_point(point):
+		if (_rects[i] as Rect2).has_point(shifted):
 			return i
 	return -1
 
@@ -156,16 +218,19 @@ func _hit(point: Vector2) -> int:
 func _draw() -> void:
 	var baseline_y := _height - 1.0
 	draw_line(Vector2(0.0, baseline_y), Vector2(size.x, baseline_y), UITokens.DOSSIER_RULE_STRONG, 2.0)
+	var scroll_offset := Vector2(-_scroll_x, 0.0)
 	var indicator := _indicator_rect()
 	if indicator.size.x > 0.0:
-		var tab := Rect2(Vector2(indicator.position.x + 2.0, 3.0),
+		var tab := Rect2(Vector2(indicator.position.x + scroll_offset.x + 2.0, 3.0),
 			Vector2(indicator.size.x - 4.0, _height - 4.0))
 		draw_style_box(get_theme_stylebox("pressed", "PKChapterTab"), tab)
 	for i in range(chapters.size()):
 		if i >= _rects.size():
 			break
 		var chapter: Dictionary = chapters[i]
-		var rect: Rect2 = _rects[i]
+		var rect: Rect2 = Rect2((_rects[i] as Rect2).position + scroll_offset, (_rects[i] as Rect2).size)
+		if rect.end.x < 0.0 or rect.position.x > size.x:
+			continue
 		var active := String(chapter.id) == current
 		if i == _hover and not active:
 			draw_style_box(get_theme_stylebox("hover", "PKChapterTab"),

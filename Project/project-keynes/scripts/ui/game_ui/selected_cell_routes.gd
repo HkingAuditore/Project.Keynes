@@ -191,12 +191,12 @@ static func set_world_context(host, map: MapData,
 		host._country_action_bar.set_active("")
 
 static func _sync_military_map_toolbar(host) -> void:
+	var layers = host._diagnostics_source.get("military_map_layers") \
+		if host._diagnostics_source != null else null
+	if host._cell_hover_view_model != null and host._cell_hover_view_model.has_method("set_military_layers"):
+		host._cell_hover_view_model.set_military_layers(layers)
 	if host._military_map_toolbar == null:
 		return
-	if host._diagnostics_source == null:
-		host._military_map_toolbar.set_available(false)
-		return
-	var layers = host._diagnostics_source.get("military_map_layers")
 	if layers == null or not layers.has_method("layer_visibility"):
 		host._military_map_toolbar.set_available(false)
 		return

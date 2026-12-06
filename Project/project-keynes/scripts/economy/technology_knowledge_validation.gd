@@ -2,21 +2,7 @@ extends RefCounted
 
 
 const KNOWLEDGE_EXEMPTION_IDS := [
-	"tech.dryland_cropland",
 	"tech.early_knowledge_institution",
-	"tech.highland_crop_archive",
-	"tech.highland_plot_yield",
-	"tech.hill_stone_quarrying",
-	"tech.oasis_craft_guilds",
-	"tech.oasis_well_digging",
-	"tech.plateau_quarry_commons",
-	"tech.polar_crop_acclimatization",
-	"tech.reef_fishery",
-	"tech.savanna_mixed_farming",
-	"tech.slope_terrace_agriculture",
-	"tech.taiga_timber_processing",
-	"tech.tundra_harvest_economy",
-	"tech.xeric_crop_archive",
 ]
 
 
@@ -77,7 +63,8 @@ static func _validate_knowledge_basis(row: Dictionary, row_by_id: Dictionary) ->
 		var exemption_allowed := bool(row.get("is_starter_eligible", false)) \
 			or bool(row.get("is_milestone", false)) \
 			or String(row.get("node_role", "")) == "identification" \
-			or (not has_hard_prerequisite and has_reveal_gate)
+			or (not has_hard_prerequisite and has_reveal_gate) \
+			or (not has_hard_prerequisite and technology_id == "tech.early_knowledge_institution")
 		if not exemption_allowed:
 			return {"ok": false, "reason": "technology_knowledge_exemption_not_allowed",
 				"id": technology_id}

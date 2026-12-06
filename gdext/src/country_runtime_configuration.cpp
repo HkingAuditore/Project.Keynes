@@ -155,6 +155,12 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
         packed_i32(catalog, "technology_reveal_signal_offsets");
     _technology_reveal_signal_technologies =
         packed_i32(catalog, "technology_reveal_signal_technologies");
+    _technology_practice_bonus_offsets =
+        packed_i32(catalog, "technology_practice_bonus_offsets");
+    _technology_practice_bonus_signal_indices =
+        packed_i32(catalog, "technology_practice_bonus_signal_indices");
+    _technology_practice_bonus_bp =
+        packed_i32(catalog, "technology_practice_bonus_bp");
     const size_t tech_count = _technology_ids.size();
     if (catalog.has("technology_era_reward_pool_ids")) {
         std::unordered_set<std::string> reward_pool_ids;
@@ -200,6 +206,31 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
         _technology_reveal_signal_offsets.back() !=
             static_cast<int32_t>(_technology_reveal_signal_technologies.size()))
         return fail("country_reveal_condition_metadata_invalid");
+    if (_technology_practice_bonus_offsets.empty() &&
+        _technology_practice_bonus_signal_indices.empty() &&
+        _technology_practice_bonus_bp.empty()) {
+        _technology_practice_bonus_offsets.assign(tech_count + 1, 0);
+    } else {
+        if (_technology_practice_bonus_offsets.size() != tech_count + 1 ||
+            _technology_practice_bonus_offsets.front() != 0 ||
+            _technology_practice_bonus_offsets.back() !=
+                static_cast<int32_t>(_technology_practice_bonus_signal_indices.size()) ||
+            _technology_practice_bonus_signal_indices.size() !=
+                _technology_practice_bonus_bp.size())
+            return fail("country_technology_practice_bonus_invalid");
+        for (size_t i = 0; i < tech_count; ++i) {
+            if (_technology_practice_bonus_offsets[i] >
+                _technology_practice_bonus_offsets[i + 1])
+                return fail("country_technology_practice_bonus_invalid");
+        }
+        for (size_t i = 0; i < _technology_practice_bonus_signal_indices.size(); ++i) {
+            const int32_t sig = _technology_practice_bonus_signal_indices[i];
+            const int32_t bp = _technology_practice_bonus_bp[i];
+            if (sig < 0 || sig >= static_cast<int32_t>(_research_signal_ids.size()) ||
+                bp <= 0 || bp > 6000)
+                return fail("country_technology_practice_bonus_invalid");
+        }
+    }
     for (size_t tech = 0; tech < tech_count; ++tech) {
         if (_technology_domains[tech] < 0 || _technology_domains[tech] >= 4 ||
             _technology_costs[tech] < 0 ||

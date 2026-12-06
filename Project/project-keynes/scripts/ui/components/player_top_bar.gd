@@ -14,6 +14,9 @@ signal status_pressed(kind: String)
 
 const TREASURY_ICON := preload("res://assets/ui/country_status/Gold.png")
 const POPULATION_ICON := preload("res://assets/ui/country_status/Population.png")
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+const MobileDirectoryDrawerScene := preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
 const BAR_HEIGHT := 80.0
 const SPEED_PRESETS: Array[float] = [1.0, 2.0, 5.0, 10.0]
 const HUD_ICON_SIZE := 36
@@ -42,6 +45,7 @@ const DATE_TEXT_FALLBACK := "1年1月1日"
 # 而可用只有 61px，读数直接顶出纸边，人口数被纸框切掉半个字。数字统一按最宽
 # 字形 8 预留，位数不变时纸签宽度不随读数抖动。
 const STATUS_FONT_SIZE := 23
+const STATUS_DELTA_FONT_SIZE := 15
 const STATUS_TEXT_SLACK := 5.0
 const TREASURY_PLATE_MIN_WIDTH := 108.0
 const POPULATION_PLATE_MIN_WIDTH := 94.0
@@ -53,10 +57,12 @@ var _date_row: HBoxContainer
 var _treasury_button: Button
 var _treasury_icon: TextureRect
 var _treasury_value: Label
+var _treasury_delta: Label
 var _population_button: Button
 var _population_icon: TextureRect
 var _population_value: Label
 var _unrest_button: Button
+var _last_net_sign := 0
 var _pause_button: Button
 var _speed_button: Button
 var _day_night_button: Button
@@ -73,7 +79,11 @@ var _applied_date_font_size := DATE_FONT_SIZE
 var _applied_era_font_size := ERA_FONT_SIZE
 var _applied_block_width := -1.0
 var _compact_dispatch_hud := false
+var _compact_narrow_hud := false
 var _dispatch_count := 0
+var _speed_hold_timer: Timer
+var _speed_long_pressed := false
+var _speed_drawer: Control
 
 
 func _ready() -> void:
@@ -97,6 +107,7 @@ func _ready() -> void:
 	_treasury_button = %TreasuryButton
 	_treasury_icon = $Margin/Row/CountryStatus/TreasuryButton/Row/Icon
 	_treasury_value = %TreasuryValue
+	_treasury_delta = get_node_or_null("%TreasuryDelta") as Label
 	_population_button = %PopulationButton
 	_population_icon = $Margin/Row/CountryStatus/PopulationButton/Row/Icon
 	_population_value = %PopulationValue
@@ -134,6 +145,11 @@ func _ready() -> void:
 		status_value.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 		status_value.add_theme_font_size_override("font_size", STATUS_FONT_SIZE)
 		status_value.add_theme_color_override("font_color", UITokens.HUD_INK)
+	if _treasury_delta != null:
+		_treasury_delta.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+		_treasury_delta.add_theme_font_size_override("font_size", STATUS_DELTA_FONT_SIZE)
+		_treasury_delta.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
+		_treasury_delta.visible = false
 	for status_button in [_treasury_button, _population_button]:
 		status_button.focus_mode = Control.FOCUS_NONE
 		status_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -188,8 +204,13 @@ func _ready() -> void:
 	_gm_button.pressed.connect(func() -> void: gm_requested.emit())
 	_day_night_button.toggled.connect(func(enabled: bool) -> void: day_night_toggled.emit(enabled))
 	_pause_button.toggled.connect(func(pressed: bool) -> void: pause_toggled.emit(pressed))
-	_speed_button.pressed.connect(cycle_speed_forward)
+	_speed_button.pressed.connect(_on_speed_button_pressed)
 	_speed_button.gui_input.connect(_on_speed_button_gui_input)
+	_speed_hold_timer = Timer.new()
+	_speed_hold_timer.one_shot = true
+	_speed_hold_timer.wait_time = 0.35
+	_speed_hold_timer.timeout.connect(_open_speed_picker)
+	add_child(_speed_hold_timer)
 	set_gm_available(false)
 
 
@@ -233,6 +254,44 @@ func set_country_status(cash: float, cash_valid: bool,
 		if population_valid else "—"
 	_set_status_value(_treasury_value, cash_text)
 	_set_status_value(_population_value, population_text)
+	if not cash_valid and _treasury_delta != null:
+		_treasury_delta.visible = false
+		_last_net_sign = 0
+	if not population_valid and _population_value != null:
+		_population_value.add_theme_color_override("font_color", UITokens.HUD_INK)
+	_update_status_plates()
+	_update_date_block_width()
+
+
+## 顶栏方向感：国库旁直接显示近期日均净收支，人口读数在民生承压时自动变色。
+func set_country_status_direction(net_daily: float, net_valid: bool,
+		satisfaction: float = NAN) -> void:
+	if _treasury_delta != null:
+		var show_delta := net_valid and not is_nan(net_daily) \
+			and not _compact_dispatch_hud and not _compact_narrow_hud
+		_treasury_delta.visible = show_delta
+		if show_delta:
+			var abs_val := absf(net_daily)
+			var sign_prefix := "+" if net_daily >= 0.0 else "-"
+			var decimals := 1 if abs_val < 10.0 else 0
+			_treasury_delta.text = "%s%s" % [sign_prefix,
+				UITokens.format_compact_number_cn(abs_val, decimals)]
+			var color := UITokens.DOSSIER_VERDIGRIS if net_daily >= 0.0 else UITokens.DOSSIER_OXBLOOD
+			_treasury_delta.add_theme_color_override("font_color", color)
+			var cur_sign := 1 if net_daily >= 0.0 else -1
+			if _last_net_sign != 0 and cur_sign != _last_net_sign:
+				UIAnimation.pulse(_treasury_delta)
+			_last_net_sign = cur_sign
+		else:
+			_last_net_sign = 0
+	if _population_value != null:
+		var pop_color := UITokens.HUD_INK
+		if not is_nan(satisfaction):
+			if satisfaction < 0.60:
+				pop_color = UITokens.DOSSIER_OXBLOOD
+			elif satisfaction < 0.75:
+				pop_color = UITokens.DOSSIER_BRASS
+		_population_value.add_theme_color_override("font_color", pop_color)
 	_update_status_plates()
 	_update_date_block_width()
 
@@ -241,13 +300,13 @@ func set_country_status(cash: float, cash_valid: bool,
 ## 数据变长（12.35万 → 888.88万、6789 → 1234 万）时纸签跟着长大，绝不裁字。
 func _update_status_plates() -> void:
 	_fit_status_plate(_treasury_button, _treasury_value, _treasury_icon,
-		TREASURY_PLATE_MIN_WIDTH)
+		TREASURY_PLATE_MIN_WIDTH, _treasury_delta)
 	_fit_status_plate(_population_button, _population_value, _population_icon,
 		POPULATION_PLATE_MIN_WIDTH)
 
 
 func _fit_status_plate(button: Button, value: Label, icon: TextureRect,
-		min_width: float) -> void:
+		min_width: float, delta: Label = null) -> void:
 	if button == null or value == null:
 		return
 	var text_width := ceilf(_text_width(value,
@@ -255,11 +314,21 @@ func _fit_status_plate(button: Button, value: Label, icon: TextureRect,
 		value.get_theme_font_size(&"font_size"))) + STATUS_TEXT_SLACK
 	value.custom_minimum_size.x = text_width
 	var inner := text_width
+	var visible_items := 1
 	if icon != null:
 		inner += icon.custom_minimum_size.x
+		visible_items += 1
+	if delta != null and delta.visible:
+		var delta_width := ceilf(_text_width(delta,
+			_reserved_status_text(delta.text),
+			delta.get_theme_font_size(&"font_size"))) + STATUS_TEXT_SLACK
+		delta.custom_minimum_size.x = delta_width
+		inner += delta_width
+		visible_items += 1
 	var row := button.get_node_or_null("Row") as HBoxContainer
 	if row != null:
-		inner += maxf(float(row.get_theme_constant(&"separation")), 0.0) \
+		var sep := maxf(float(row.get_theme_constant(&"separation")), 0.0)
+		inner += sep * float(maxi(visible_items - 1, 0)) \
 			+ row.offset_left - row.offset_right
 	button.custom_minimum_size.x = maxf(min_width, ceilf(inner))
 
@@ -367,19 +436,25 @@ func _update_date_block_width() -> void:
 	if _fitting_calendar:
 		return
 	_fitting_calendar = true
-	var compact := _dispatch_button != null and _dispatch_button.visible \
-		and get_viewport_rect().size.x < UITokens.DETAIL_BREAKPOINT_COMPACT * 0.8
-	if compact != _compact_dispatch_hud:
-		_compact_dispatch_hud = compact
-		_era_name.visible = not compact
+	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
+	var compact_dispatch := _dispatch_button != null and _dispatch_button.visible \
+		and host_w < UITokens.DETAIL_BREAKPOINT_COMPACT * 0.8
+	var compact_narrow := host_w < 860.0
+	if compact_dispatch != _compact_dispatch_hud or compact_narrow != _compact_narrow_hud:
+		_compact_dispatch_hud = compact_dispatch
+		_compact_narrow_hud = compact_narrow
+		var tight := compact_dispatch or compact_narrow
+		_era_name.visible = not compact_dispatch and host_w >= 680.0
 		var margin := get_node("Margin") as MarginContainer
-		margin.add_theme_constant_override("margin_left", 8 if compact else 16)
-		margin.add_theme_constant_override("margin_right", 8 if compact else 16)
-		(get_node("Margin/Row") as HBoxContainer).add_theme_constant_override("separation", 4 if compact else 8)
+		margin.add_theme_constant_override("margin_left", 8 if tight else 16)
+		margin.add_theme_constant_override("margin_right", 8 if tight else 16)
+		(get_node("Margin/Row") as HBoxContainer).add_theme_constant_override("separation", 4 if tight else 8)
 		for value in [_treasury_value, _population_value]:
 			if value != null:
-				value.add_theme_font_size_override("font_size", 18 if compact else STATUS_FONT_SIZE)
-		if compact:
+				value.add_theme_font_size_override("font_size", 18 if tight else STATUS_FONT_SIZE)
+		if _treasury_delta != null and tight:
+			_treasury_delta.visible = false
+		if compact_dispatch:
 			_dispatch_button.add_theme_font_size_override("font_size", 18)
 		else:
 			_dispatch_button.remove_theme_font_size_override("font_size")
@@ -450,7 +525,8 @@ func _calendar_block_free_width() -> float:
 				reserved += control.get_combined_minimum_size().x
 		reserved += float(maxi(visible_count - 1, 0)) \
 			* maxf(float(box.get_theme_constant(&"separation")), 0.0)
-	return maxf(available - reserved - DATE_BLOCK_TAIL_GUTTER, 0.0)
+	var era_reserve := UITokens.ERA_BADGE_SIZE if available < 1180.0 else 0.0
+	return maxf(available - reserved - era_reserve - DATE_BLOCK_TAIL_GUTTER, 0.0)
 
 
 func _text_width(label: Label, text: String, font_size: int) -> float:
@@ -502,12 +578,62 @@ func _apply_clock_controls(paused: bool, speed: float) -> void:
 	)
 	var next_speed := int(round(_adjacent_speed(_current_speed, 1)))
 	var prev_speed := int(round(_adjacent_speed(_current_speed, -1)))
-	var speed_tooltip := "当前 %d 倍速\n左键切换至 %d× · 右键回退至 %d×" % [
-		speed_int, next_speed, prev_speed
-	]
+	var speed_tooltip := "当前 %d 倍速\n轻点切换倍速 · 长按直接选择" % speed_int \
+		if TouchUI.is_touch() else "当前 %d 倍速\n左键切换至 %d× · 右键回退至 %d×" % [
+			speed_int, next_speed, prev_speed
+		]
 	_speed_button.icon = null
 	_speed_button.text = "%d×" % speed_int
 	_speed_button.tooltip_text = speed_tooltip
+
+
+func _on_speed_button_pressed() -> void:
+	if _speed_long_pressed:
+		_speed_long_pressed = false
+		return
+	cycle_speed_forward()
+
+
+func _open_speed_picker() -> void:
+	_speed_long_pressed = true
+	var host := ViewportProfileScript.modal_host_for(self)
+	if host == null:
+		return
+	if not is_instance_valid(_speed_drawer):
+		_speed_drawer = MobileDirectoryDrawerScene.instantiate() as Control
+		_speed_drawer.name = "MobileDirectoryDrawer"
+		_speed_drawer.item_selected.connect(_on_speed_picker_selected)
+		host.add_child(_speed_drawer)
+	var items: Array = [
+		{"id": &"pause", "label": "继续演化" if _is_paused else "暂停演化",
+			"badge": "已暂停" if _is_paused else "", "icon_key": &"hud.clock.play" if _is_paused else &"hud.clock.pause"},
+	]
+	for preset in SPEED_PRESETS:
+		var spd := int(round(preset))
+		items.append({
+			"id": StringName("speed_%d" % spd),
+			"label": "%d× 倍速" % spd,
+			"badge": "当前" if not _is_paused and is_equal_approx(_current_speed, preset) else "",
+			"speed": preset,
+			"icon_key": &"hud.clock.calendar",
+		})
+	var active_id := &"pause" if _is_paused else StringName("speed_%d" % int(round(_current_speed)))
+	_speed_drawer.call("open_items", "时间流速", items, active_id, "right")
+
+
+func _on_speed_picker_selected(item_id: StringName, item: Dictionary) -> void:
+	if item_id == &"pause":
+		var next_paused := not _is_paused
+		_apply_clock_controls(next_paused, _current_speed)
+		pause_toggled.emit(next_paused)
+		return
+	var target := float(item.get("speed", 1.0))
+	_current_speed = target
+	if _is_paused:
+		_is_paused = false
+		pause_toggled.emit(false)
+	_apply_clock_controls(_is_paused, _current_speed)
+	speed_selected.emit(target)
 
 
 func cycle_speed_forward() -> void:
@@ -534,6 +660,21 @@ func _on_speed_button_gui_input(event: InputEvent) -> void:
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 			cycle_speed_backward()
 			_speed_button.accept_event()
+		elif mb.button_index == MOUSE_BUTTON_LEFT and TouchUI.is_touch():
+			if mb.pressed:
+				_speed_long_pressed = false
+				if _speed_hold_timer != null:
+					_speed_hold_timer.start()
+			elif _speed_hold_timer != null:
+				_speed_hold_timer.stop()
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_speed_long_pressed = false
+			if _speed_hold_timer != null:
+				_speed_hold_timer.start()
+		elif _speed_hold_timer != null:
+			_speed_hold_timer.stop()
 
 
 func _snap_speed(speed: float) -> float:
@@ -577,9 +718,7 @@ func _raise_touch_targets(node: Node, min_height: float) -> void:
 func set_day_night_enabled(enabled: bool) -> void:
 	if _day_night_button == null:
 		_ready()
-	var tooltip := "昼夜循环：%s" % (
-		"开启（动态永昼）" if enabled else "关闭（动态永昼，光向随直射点移动）"
-	)
+	var tooltip := "昼夜循环：开" if enabled else "昼夜循环：关"
 	IconButton.apply(
 		_day_night_button,
 		&"hud.system.day_night_on" if enabled else &"hud.system.day_night_off",

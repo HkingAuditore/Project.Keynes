@@ -39,7 +39,7 @@ static func _on_military_army_create_requested(host, request: Dictionary) -> voi
 	var ok := bool(result.get("ok", false))
 	var message := String(result.get("message", ""))
 	if message.is_empty():
-		message = "编成命令已排队，将在下一游戏日生效。" if ok else "部队编成未能排队。"
+		message = "部队已编成" if ok else "部队编成失败"
 	if not ok and host._right_panel != null \
 			and host._right_panel.has_method("release_military_ledger_busy"):
 		host._right_panel.release_military_ledger_busy()

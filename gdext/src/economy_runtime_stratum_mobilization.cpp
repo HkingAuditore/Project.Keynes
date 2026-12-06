@@ -358,6 +358,68 @@ void NativeEconomyRuntime::advance_cell_mobilization(
             _stratum_mobilization.erase_at(row_index, cell_count);
         }
     }
+    // Orphan row cleanup: if a profession no longer has any population in this
+    // cell, remove its mobilization row so vanished strata cannot keep map or
+    // HUD alerts alive. Rows with pending independence (flags & 8) stay until
+    // the independence service clears them.
+    if (_stratum_mobilization.cell_offsets.size() ==
+        static_cast<size_t>(cell_count) + 1u) {
+        const int32_t begin =
+            _stratum_mobilization.cell_offsets[static_cast<size_t>(cell)];
+        const int32_t end =
+            _stratum_mobilization.cell_offsets[static_cast<size_t>(cell) + 1u];
+        for (int32_t i = end - 1; i >= begin; --i) {
+            const StratumMobilizationRow &row =
+                _stratum_mobilization.rows[static_cast<size_t>(i)];
+            if ((row.flags & 8) != 0) continue;
+            const int32_t profession = static_cast<int32_t>(row.profession);
+            bool present = false;
+            for (const int32_t touched_prof : touched) {
+                if (touched_prof != profession) continue;
+                if (profession >= 0 &&
+                    profession < static_cast<int32_t>(profession_population.size()) &&
+                    profession_population[static_cast<size_t>(profession)] > 0 &&
+                    profession_population[static_cast<size_t>(profession)] <= cell_population) {
+                    present = true;
+                }
+                break;
+            }
+            if (!present) _stratum_mobilization.erase_at(i, cell_count);
+        }
+    }
+}
+
+void NativeEconomyRuntime::prune_inactive_cell_mobilization() {
+    const int32_t cell_count = _cell_count.get();
+    if (cell_count <= 0 || _stratum_mobilization.rows.empty()) return;
+    const bool has_committed =
+        _committed_cells.size() == static_cast<size_t>(cell_count);
+    bool erased = false;
+    auto &rows = _stratum_mobilization.rows;
+    for (size_t i = rows.size(); i > 0; --i) {
+        const StratumMobilizationRow &row = rows[i - 1u];
+        if ((row.flags & 8) != 0) continue;
+        const int32_t cell = row.cell;
+        bool active = cell >= 0 && cell < cell_count &&
+            cell < static_cast<int32_t>(_epoch_cell_country.size());
+        if (active && has_committed &&
+            _committed_cells[static_cast<size_t>(cell)].population <= 0) {
+            active = false;
+        }
+        if (active) {
+            const int32_t country =
+                _epoch_cell_country[static_cast<size_t>(cell)];
+            if (country < 0 || country >= _epoch_country_count ||
+                _epoch_country_handles[static_cast<size_t>(country)] == 0) {
+                active = false;
+            }
+        }
+        if (!active) {
+            rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(i - 1u));
+            erased = true;
+        }
+    }
+    if (erased) _stratum_mobilization.rebuild_offsets(cell_count);
 }
 
 Dictionary NativeEconomyRuntime::cell_mobilization_snapshot(int32_t cell) const {

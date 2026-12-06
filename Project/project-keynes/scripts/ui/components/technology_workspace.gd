@@ -288,10 +288,25 @@ func _notification(what: int) -> void:
 		_update_effective_compact()
 
 
+func has_mobile_subview() -> bool:
+	return _compact and (_policy_open or _detail_open)
+
+
+func pop_mobile_subview() -> bool:
+	if not has_mobile_subview():
+		return false
+	_policy_open = false
+	_detail_open = false
+	_apply_column_layout()
+	return true
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
-	# Hidden workspaces stay in the tree; swallowing Esc there blocks the pause menu.
-	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
-		accept_event()
+	# Only consume Esc when closing a compact drawer; let Esc bubble to close CountryPanel otherwise.
+	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel"):
+		return
+	if pop_mobile_subview():
+		get_viewport().set_input_as_handled()
 
 
 func tree_view() -> Control:
@@ -408,8 +423,10 @@ func _set_detail_open(open: bool) -> void:
 func _apply_column_layout() -> void:
 	if _main == null or _policy_panel == null or _detail_host == null:
 		return
-	var left := _column_policy_width()
-	var right := _column_detail_width()
+	var main_w := _main.size.x if _main.size.x > 1.0 else size.x
+	var max_drawer_w := maxf(240.0, main_w - COMPACT_RAIL_WIDTH - 8.0) if main_w > 1.0 else COMPACT_DETAIL_WIDTH
+	var left := minf(_column_policy_width(), max_drawer_w) if _compact else _column_policy_width()
+	var right := minf(_column_detail_width(), max_drawer_w) if _compact else _column_detail_width()
 	_policy_panel.visible = _policy_open
 	_detail_host.visible = _detail_open
 	_policy_rail.visible = _compact and not _policy_open
@@ -423,8 +440,14 @@ func _apply_column_layout() -> void:
 	_detail_host.offset_left = -right
 	_detail_host.offset_right = 0.0
 	_detail_host.clip_contents = true
-	var canvas_left := left if _policy_open else (COMPACT_RAIL_WIDTH if _compact else 0.0)
-	var canvas_right := -right if _detail_open else (-COMPACT_RAIL_WIDTH if _compact else 0.0)
+	if _compact:
+		if _policy_open:
+			_policy_panel.move_to_front()
+		if _detail_open:
+			_detail_host.move_to_front()
+	# 紧凑/移动端：政策与详情以覆盖抽屉浮于画布之上，绝不再把中间科技画布压成 7px 细缝。
+	var canvas_left := COMPACT_RAIL_WIDTH if _compact else (left if _policy_open else 0.0)
+	var canvas_right := -COMPACT_RAIL_WIDTH if _compact else (-right if _detail_open else 0.0)
 	for canvas in [_available, _tree, _overview]:
 		if canvas == null:
 			continue

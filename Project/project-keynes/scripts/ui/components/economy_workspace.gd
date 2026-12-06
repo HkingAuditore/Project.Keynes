@@ -153,7 +153,7 @@ func set_compact(compact: bool) -> void:
 	_compact = compact or TouchUI.is_short_viewport()
 	_apply_summary_visibility()
 	if _insights != null:
-		_insights.visible = not compact
+		_insights.visible = not _compact
 	var card_size := SUMMARY_CARD_SIZE_COMPACT if _compact else SUMMARY_CARD_SIZE
 	for card in [_cash_card, _tax_card, _subsidy_card, _fulfillment_card]:
 		if card != null:
@@ -462,8 +462,8 @@ func _refresh_treasury_insights() -> void:
 	if gap > 0:
 		items.append({
 			"id": "subsidy_gap",
-			"text": ("补贴申请已记账 %s；本次结算未预留，后续按国库可用预算兑现。" % _money(gap)
-				if reserved <= 0 else "补贴缺口 %s，当前预留不足。" % _money(gap)),
+			"text": ("待兑现补贴 %s" % _money(gap)
+				if reserved <= 0 else "补贴缺口 %s" % _money(gap)),
 			"accent": UITokens.RISK,
 			"icon": "tax.income",
 		})

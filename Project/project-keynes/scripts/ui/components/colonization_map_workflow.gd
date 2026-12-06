@@ -1,6 +1,74 @@
 extends RefCounted
 
 ## Handles choosing source and target cells and getting their offers.
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
+
+
+static func sync_map_pick_pill(owner: ColonizationPlannerPanel) -> void:
+	if owner == null or not owner.is_inside_tree():
+		return
+	var want_pill: bool = owner.visible and (owner._target_picking or owner._source_picking) \
+		and ViewportProfile.is_mobile_hierarchical(owner)
+	var margin := owner.get_node_or_null("Margin") as Control
+	if not want_pill:
+		if owner._state.map_pick_collapsed:
+			owner._state.map_pick_collapsed = false
+			owner.self_modulate = Color.WHITE
+			owner.mouse_filter = Control.MOUSE_FILTER_STOP
+			if margin != null:
+				margin.visible = true
+		if owner._state.map_pick_pill != null and is_instance_valid(owner._state.map_pick_pill):
+			owner._state.map_pick_pill.call("dismiss", &"colonization_pick")
+		return
+	owner._state.map_pick_collapsed = true
+	owner.self_modulate = Color(1.0, 1.0, 1.0, 0.0)
+	owner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	owner.size = Vector2.ZERO
+	if margin != null:
+		margin.visible = false
+	var pill: Control = owner._state.map_pick_pill
+	if pill == null or not is_instance_valid(pill):
+		var host: Node = ViewportProfile.modal_host_for(owner)
+		if host == null:
+			host = owner.get_parent()
+		if host == null:
+			return
+		pill = MapWorkModePillScene.instantiate() as Control
+		pill.name = "ColonizationMapPickPill"
+		host.add_child(pill)
+		owner._state.map_pick_pill = pill
+	var prompt := "点击地图选择出发城市" if owner._source_picking else "点击地图选择开拓目的地"
+	pill.call("present", {
+		"id": &"colonization_pick",
+		"icon_key": &"system.target",
+		"prompt": prompt,
+		"return_label": "回到派遣",
+		"show_cancel": true,
+		"on_return": func() -> void:
+			if owner._source_picking:
+				owner.cancel_source_selection()
+			else:
+				owner.cancel_target_selection(),
+		"on_cancel": func() -> void:
+			if owner._source_picking:
+				owner.cancel_source_selection()
+			else:
+				owner.cancel_target_selection(),
+	})
+
+
+static func dismiss_map_pick_pill(owner: ColonizationPlannerPanel) -> void:
+	if owner == null:
+		return
+	owner._state.map_pick_collapsed = false
+	owner.self_modulate = Color.WHITE
+	owner.mouse_filter = Control.MOUSE_FILTER_STOP
+	var margin := owner.get_node_or_null("Margin") as Control
+	if margin != null:
+		margin.visible = true
+	if owner._state.map_pick_pill != null and is_instance_valid(owner._state.map_pick_pill):
+		owner._state.map_pick_pill.call("dismiss", &"colonization_pick")
 
 
 static func open_source(owner: ColonizationPlannerPanel, source_cell: int, family_handle: int) -> void:
@@ -20,6 +88,7 @@ static func begin_target_selection(owner: ColonizationPlannerPanel) -> void:
 	owner._source_picking = false
 	owner._target_picking = true
 	owner._update_start_enabled()
+	owner._layout_left_panel()
 	owner.target_selection_requested.emit()
 
 
@@ -28,6 +97,7 @@ static func cancel_target_selection(owner: ColonizationPlannerPanel) -> void:
 	owner._target_picking = false
 	owner._clear_pending_quote_reads(&"target")
 	owner._update_start_enabled()
+	owner._layout_left_panel()
 
 
 
@@ -43,6 +113,7 @@ static func begin_source_selection(owner: ColonizationPlannerPanel) -> void:
 	owner._pending_quote_reads.erase(&"target")
 	owner._source_picking = true
 	owner._update_start_enabled()
+	owner._layout_left_panel()
 	owner.source_selection_requested.emit()
 
 
@@ -50,6 +121,7 @@ static func begin_source_selection(owner: ColonizationPlannerPanel) -> void:
 static func cancel_source_selection(owner: ColonizationPlannerPanel) -> void:
 	owner._source_picking = false
 	owner._update_start_enabled()
+	owner._layout_left_panel()
 
 
 
@@ -75,6 +147,8 @@ static func handle_map_cell(owner: ColonizationPlannerPanel, cell: int) -> bool:
 	if not owner.visible or cell < 0:
 		return false
 	if owner._current_tab != "quotes":
+		if not owner._target_picking and not owner._source_picking:
+			return false
 		owner._show_quotes()
 	if owner.map_stage() == &"source":
 		if owner._select_source_cell(cell):
@@ -103,6 +177,7 @@ static func _select_source_cell(owner: ColonizationPlannerPanel, cell: int) -> b
 	owner._source_city.select(index)
 	owner._on_source_city_selected(index)
 	owner._update_start_enabled()
+	owner._layout_left_panel()
 	return true
 
 
@@ -144,6 +219,7 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 				owner._quotes_identity = ""
 				owner._show_quotes()
 				owner._update_start_enabled()
+				owner._layout_left_panel()
 				if not quiet:
 					owner._set_feedback_line("原选家族无法到达此地，已切换至可达方案。", UITokens.ARCHIVE_INK_MUTED)
 				return true
@@ -172,6 +248,7 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 		owner._state.view_expeditions_button.visible = false
 	owner._show_quotes()
 	owner._update_start_enabled()
+	owner._layout_left_panel()
 	return true
 
 
@@ -218,17 +295,17 @@ static func _stage_hint(owner: ColonizationPlannerPanel) -> String:
 	if owner._current_tab != "quotes":
 		return ""
 	if owner._source_picking:
-		return "点地图上的青绿环换出发城 · Esc 退出选点"
+		return "点青绿环换出发城 · Esc 退出"
 	if owner._target_picking:
-		return "点地图上任意地块选目的地 · Esc 退出选点"
+		return "点地图选目的地 · Esc 退出"
 	if owner._source_first:
-		return "直接点地图上任意地块选目的地"
+		return "点地图选目的地"
 	if owner._directory_mode and owner._selected_quote.is_empty():
-		return "从左侧按出发地选择家族，再确定派遣人数"
+		return "从左侧选家族并设人数"
 	if owner._source_filter < 0:
-		return "点地图上的青绿环选出发城"
+		return "点青绿环选出发城"
 	if owner._selected_quote.is_empty():
-		return "直接点地图上任意地块改目的地，再从左侧挑选家族"
+		return "点地图改目的地或左侧选家族"
 	return ""
 
 
@@ -300,7 +377,7 @@ static func _show_source_families(owner: ColonizationPlannerPanel) -> void:
 		owner._selected_quote.clear()
 		owner._clear_list()
 		owner._show_family_preview({})
-		owner._add_note("请直接在地图上点击可见或已探索的陆地作为目的地；可开启上方「资源透镜」或右侧图层查看各地资源与物种。", UITokens.ARCHIVE_INK_MUTED)
+		owner._add_note("点击地图可见陆地选择目的地", UITokens.ARCHIVE_INK_MUTED)
 		owner._update_start_enabled()
 		return
 	if owner._source_city.item_count == 1:
@@ -364,10 +441,15 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 		if da != db:
 			return da < db
 		return int(a) < int(b))
+	if owner._state.source_filter_cell >= 0 and not sources.has(owner._state.source_filter_cell):
+		owner._state.source_filter_cell = -1
+	_refresh_source_filter_bar(owner, sources)
+	var active_source_filter := owner._state.source_filter_cell
 	var child_index := 0
 	for header in owner._source_headers.values():
 		header.visible = false
 	for source in sources:
+		var source_allowed := active_source_filter < 0 or int(source) == active_source_filter
 		var source_index := owner._source_city.get_item_index(source)
 		var city := owner._source_city.get_item_text(source_index) if source_index >= 0 else owner._cell_name(source)
 		var header := owner._source_headers.get(source) as Label
@@ -390,7 +472,7 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			var quote: Dictionary = row.get_meta("quote", {})
 			if int(quote.get("source_cell", -1)) != source:
 				continue
-			row.visible = query.is_empty() or (city + String(quote.get("display_name", ""))).to_lower().contains(query)
+			row.visible = source_allowed and (query.is_empty() or (city + String(quote.get("display_name", ""))).to_lower().contains(query))
 			header.visible = header.visible or row.visible
 			owner._list.move_child(row, child_index)
 			child_index += 1
@@ -405,3 +487,46 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			owner._hover_family = ""
 			owner._hover_timer.stop()
 			owner._show_family_preview(owner._selected_quote)
+
+
+static func _refresh_source_filter_bar(owner: ColonizationPlannerPanel, sources: Array) -> void:
+	var bar := owner._state.source_filter_bar
+	if bar == null:
+		return
+	var show_bar := owner._current_tab == "quotes" and owner._directory_mode and sources.size() > 1
+	bar.visible = show_bar
+	if not show_bar:
+		return
+	var id_parts := PackedStringArray()
+	for source in sources:
+		id_parts.append("%d:%d" % [int(source), int(owner._state.source_travel_days.get(int(source), 0))])
+	var identity := "|".join(id_parts)
+	if identity != owner._state.source_filter_identity:
+		owner._state.source_filter_identity = identity
+		for child in bar.get_children():
+			bar.remove_child(child)
+			child.queue_free()
+		_add_source_filter_chip(owner, bar, "全部", -1)
+		for source in sources:
+			var src_cell := int(source)
+			var src_index := owner._source_city.get_item_index(src_cell)
+			var city := owner._source_city.get_item_text(src_index) if src_index >= 0 else owner._cell_name(src_cell)
+			var days := int(owner._state.source_travel_days.get(src_cell, 0))
+			var label := "%s %d日" % [city, days] if days > 0 else city
+			_add_source_filter_chip(owner, bar, label, src_cell)
+	for child in bar.get_children():
+		if child is Button:
+			(child as Button).set_pressed_no_signal(int(child.get_meta("source_cell", -1)) == owner._state.source_filter_cell)
+
+
+static func _add_source_filter_chip(owner: ColonizationPlannerPanel, bar: HFlowContainer,
+		label: String, source_cell: int) -> void:
+	var chip := UIControlParts.button()
+	chip.toggle_mode = true
+	chip.focus_mode = Control.FOCUS_ALL
+	chip.custom_minimum_size = Vector2(0.0, 24.0)
+	chip.theme_type_variation = &"PKDossierChip"
+	chip.text = label
+	chip.set_meta("source_cell", source_cell)
+	chip.pressed.connect(owner._on_source_filter_chip_pressed.bind(source_cell))
+	bar.add_child(chip)

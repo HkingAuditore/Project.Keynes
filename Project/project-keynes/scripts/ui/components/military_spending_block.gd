@@ -231,7 +231,7 @@ func _build_maintenance_detail(channel: VBoxContainer) -> void:
 	_maintenance_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_maintenance_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_maintenance_note.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	_maintenance_note.add_theme_font_size_override("font_size", 12)
+	_maintenance_note.add_theme_font_size_override("font_size", 14)
 	_maintenance_note.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	_maintenance_box.add_child(_maintenance_note)
 
@@ -251,7 +251,7 @@ func _make_maintenance_row(header: bool) -> HBoxContainer:
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.add_theme_font_override("font", UITokens.dossier_font(
 		"sans_strong" if header else "sans"))
-	name_label.add_theme_font_size_override("font_size", 11)
+	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.add_theme_color_override("font_color",
 		UITokens.DOSSIER_INK_MUTED if header else UITokens.DOSSIER_INK_SOFT)
 	row.add_child(name_label)
@@ -266,7 +266,7 @@ func _make_maintenance_row(header: bool) -> HBoxContainer:
 		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		value.add_theme_font_override("font", UITokens.dossier_font(
 			"sans" if header else "numeral"))
-		value.add_theme_font_size_override("font_size", 11 if header else 12)
+		value.add_theme_font_size_override("font_size", 14)
 		value.add_theme_color_override("font_color",
 			UITokens.DOSSIER_INK_MUTED if header else UITokens.DOSSIER_INK)
 		row.add_child(value)
@@ -408,7 +408,7 @@ func _build() -> void:
 		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note.add_theme_font_override("font", UITokens.dossier_font("sans"))
-		note.add_theme_font_size_override("font_size", 12)
+		note.add_theme_font_size_override("font_size", 14)
 		note.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 		note.visible = false
 		channel.add_child(note)
@@ -446,7 +446,9 @@ func _build() -> void:
 
 	var train := _make_row("招募集训")
 	_train_value = train.value as Label
-	_train_value.text = "在训 0 人 · 待装备 0 件"
+	_train_value.custom_minimum_size = Vector2.ZERO
+	_train_value.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_train_value.text = "在训 0 人"
 	_content.add_child(train.row as Control)
 
 	_envelope_row.visible = false
@@ -547,7 +549,8 @@ func _refresh_rows() -> void:
 		label.add_theme_color_override("font_color", colour)
 	var training := maxi(0, int(_model.get("soldiers_training", 0)))
 	var waiting := maxi(0, int(_model.get("waiting_equipment", 0)))
-	_train_value.text = "在训 %d 人 · 待装备 %d 件" % [training, waiting]
+	_train_value.text = ("在训 %d 人 · 待装备 %d 件" % [training, waiting]) if waiting > 0 \
+		else ("在训 %d 人" % training)
 	_train_value.add_theme_color_override("font_color",
 		UITokens.DOSSIER_OXBLOOD if waiting > 0 else UITokens.DOSSIER_INK_SOFT)
 
@@ -586,7 +589,7 @@ func _make_caption(text: String) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_size_override("font_size", 14)
 	label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	return label
 

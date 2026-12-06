@@ -87,6 +87,8 @@ static func _push_terrain_horizon_uniforms(host) -> void:
 		host._trade_visual_layer.refresh_terrain_lighting(host._shader_mat)
 	if is_instance_valid(host._runtime_state.military_visual_layer):
 		host._runtime_state.military_visual_layer.set_terrain_lighting(host._world, host._shader_mat)
+	if is_instance_valid(host._runtime_state.military_convoy_layer):
+		host._runtime_state.military_convoy_layer.set_terrain_lighting(host._world, host._shader_mat)
 	if host._world_lighting_field != null:
 		host._world_lighting_field.set_horizon_params(
 			host.terrain_horizon_strength,

@@ -114,11 +114,21 @@
         if (output_signal < cell_signal_begin || output_signal >= cell_signal_end)
             continue;
         const BuildingType &sale_type = _building_types[sale.type_id];
-        const int64_t owner_livelihood = saturating_mul(saturating_mul(
-            living_cost_for_signature(cell, sale_group.owner_signature_id, -1,
-                                      _saturation_count),
-            std::max<int64_t>(0, sale_group.filled_owner), _saturation_count),
-            cell_days, _saturation_count);
+        const int64_t owner_required = std::max<int64_t>(0, saturating_mul(
+            sale_group.count, sale_type.owner_slots_per_building,
+            _saturation_count));
+        const int64_t active_owners_q16 = std::min<int64_t>(
+            saturating_mul(std::max<int64_t>(0, sale_group.filled_owner),
+                Q16_ONE, _saturation_count),
+            saturating_mul(owner_required,
+                std::clamp<int64_t>(sale_group.last_capacity_q16, 0, Q16_ONE),
+                _saturation_count));
+        const int64_t owner_livelihood = mul_div_sat(
+            saturating_mul(
+                living_cost_for_signature(cell, sale_group.owner_signature_id, -1,
+                                          _saturation_count),
+                cell_days, _saturation_count),
+            active_owners_q16, Q16_ONE, _saturation_count);
         const int64_t viability_operating_cost = saturating_add(
             std::max<int64_t>(0, sale_group.last_operating_cost),
             owner_livelihood, _saturation_count);
@@ -176,11 +186,20 @@
                 building_days, item.quantity, _saturation_count),
                 group.last_capacity_q16, Q16_ONE, _saturation_count);
             if (qty <= 0) continue;
-            const int64_t owner_livelihood = saturating_mul(saturating_mul(
-                living_cost_for_signature(cell, group.owner_signature_id, -1,
-                                          _saturation_count),
-                std::max<int64_t>(0, group.filled_owner), _saturation_count),
-                cell_days, _saturation_count);
+            const int64_t owner_required = std::max<int64_t>(0, saturating_mul(
+                group.count, type.owner_slots_per_building, _saturation_count));
+            const int64_t active_owners_q16 = std::min<int64_t>(
+                saturating_mul(std::max<int64_t>(0, group.filled_owner),
+                    Q16_ONE, _saturation_count),
+                saturating_mul(owner_required,
+                    std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE),
+                    _saturation_count));
+            const int64_t owner_livelihood = mul_div_sat(
+                saturating_mul(
+                    living_cost_for_signature(cell, group.owner_signature_id, -1,
+                                              _saturation_count),
+                    cell_days, _saturation_count),
+                active_owners_q16, Q16_ONE, _saturation_count);
             const int64_t viability_operating_cost = saturating_add(
                 std::max<int64_t>(0, group.last_operating_cost),
                 owner_livelihood, _saturation_count);

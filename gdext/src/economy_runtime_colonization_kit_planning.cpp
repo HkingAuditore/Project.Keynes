@@ -407,7 +407,7 @@ bool NativeEconomyRuntime::plan_colonization_kit(
                                     _building_construction_candidates.size())) {
                                 const int32_t missing_good =
                                     _building_construction_candidates[candidate].good_id;
-                                if (good_market_available(
+                                if (good_input_candidate_available(
                                         source_cell, missing_good, false)) {
                                     reachable = true;
                                     if (missing != nullptr)

@@ -62,6 +62,12 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 
+[node name="BackButton" type="Button" parent="Margin/Root/Header/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 34)
+layout_mode = 2
+text = "返回主菜单"
+
 [node name="ResetButton" type="Button" parent="Margin/Root/Header/Actions"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 34)
@@ -74,6 +80,27 @@ custom_minimum_size = Vector2(120, 34)
 layout_mode = 2
 text = "生成世界"
 
+[node name="MobileTabBar" type="HBoxContainer" parent="Margin/Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BaseTabButton" type="Button" parent="Margin/Root/MobileTabBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+button_pressed = true
+text = "基础参数"
+
+[node name="StyleTabButton" type="Button" parent="Margin/Root/MobileTabBar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+toggle_mode = true
+text = "世界风格"
+
 [node name="ResponsiveBody" type="BoxContainer" parent="Margin/Root"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -81,7 +108,8 @@ size_flags_vertical = 3
 theme_override_constants/separation = 12
 
 [node name="BaseSettingsScroll" type="ScrollContainer" parent="Margin/Root/ResponsiveBody"]
-custom_minimum_size = Vector2(380, 0)
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -94,6 +122,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
 [node name="ClimateSettingsScroll" type="ScrollContainer" parent="Margin/Root/ResponsiveBody"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3

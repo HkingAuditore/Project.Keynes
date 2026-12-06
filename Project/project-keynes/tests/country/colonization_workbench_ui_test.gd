@@ -225,24 +225,28 @@ func _run() -> void:
 		panel._preview_traits.text.contains("采集传统") and panel._preview_metrics.text.contains("当地族人 6"))
 	var compact_row: ColonizationFamilyRow = panel._quote_row_refs["3:11"]
 	var visible_rows_copy := _visible_text(panel)
-	_expect("opening screen omits hover instructions and repeated people labels",
+	_expect("opening screen omits hover instructions, repeated labels, and cash claim noise",
 		not visible_rows_copy.contains("悬停")
 		and not visible_rows_copy.contains("至少留")
 		and not visible_rows_copy.contains("家族所有")
+		and not visible_rows_copy.contains("资金归属")
 		and visible_rows_copy.contains("可派 ")
-		and not visible_rows_copy.contains("威望 ")
-		and not visible_rows_copy.contains("产业 ")
 		and compact_row.get_node("Margin/Line/Population").text == "6"
 		and compact_row.get_node("Margin/Line/PopulationIcon") is IconBadge)
-	_expect("dispatch preferences hide locked targets and keep the strongest few",
-		panel._preview_preferences.text.contains("采集营地")
-		and panel._state.pref_rows.row_count() == 2
-		and panel._state.pref_rows.row_titles()[0].contains("采集营地")
-		and panel._state.pref_rows.row_titles()[0].contains("产业投资")
-		and panel._state.pref_rows.row_titles()[1].contains("浆果")
-		and (panel.find_child("PrefKicker", true, false) as Label).text.contains("2 项未解锁"))
-	_expect("family traits and effects show their copy instead of a bare heading",
-		panel._state.trait_rows.row_count() == 2
+	_expect("colonization planner omits raw per-building behavior preference spam and keeps fail-closed filter",
+		panel._state.pref_rows.row_count() == 0
+		and not (panel.find_child("PrefKicker", true, false) as Label).visible
+		and ColonizationPlannerPanel.PlannerPresentation.PreviewCards._preference_rows({
+			"behavior_rows": [
+				{"id": "0:chip_fab", "axis": 0, "name": "高端芯片厂", "factor_percent": 219.0,
+					"deviation": 119.0, "available": true, "availability_known": false},
+				{"id": "0:gathering_ground", "axis": 0, "name": "采集营地", "factor_percent": 132.0,
+					"deviation": 32.0, "available": true, "availability_known": true},
+			]}).get("rows", []).size() == 1)
+	_expect("family traits and effects are folded by default and keep full copy when expanded",
+		not panel._state.family_details_expanded
+		and not panel._state.traits_block.visible
+		and panel._state.trait_rows.row_count() == 2
 		and panel._state.trait_rows.row_details()[0].contains("更倾向投资采集建筑"))
 	_expect("owned effects that are not active yet stay listed with their unlock tier",
 		panel._state.effect_rows.row_count() == 2
@@ -251,6 +255,15 @@ func _run() -> void:
 		and panel._state.effect_rows.row_details()[0].contains("人口增长率提高6%")
 		and panel._state.effect_rows.row_titles()[1] == "边疆开拓"
 		and panel._state.effect_rows.row_values()[1] == "当地未生效")
+	# 禁用行即使处于 pressed 态，也不能使用浅色反白字（避免浅字配浅底隐身）。
+	compact_row.disabled = true
+	compact_row.set_pressed_no_signal(true)
+	compact_row._sync_visual_state()
+	var disabled_name_color: Color = (compact_row.get_node("Margin/Line/Info/Name") as Label).get_theme_color("font_color")
+	_expect("disabled pressed family row keeps dark muted ink instead of light active ink",
+		disabled_name_color != UITokens.ARCHIVE_PAPER_LIGHT)
+	compact_row.disabled = false
+	compact_row._sync_visual_state()
 	panel._population.value = 2
 	_expect("invalid map targets preserve the chosen origin and family",
 		not panel.try_target_cell(999) and not panel.try_target_cell(55)
@@ -278,14 +291,11 @@ func _run() -> void:
 	var row: Button = panel._quote_row_refs.get("3:12")
 	panel._on_row_preview_entered(row)
 	await create_timer(0.2).timeout
-	_expect("delayed hover previews another family without changing the dispatch",
-		panel._preview_family == 12 and panel._selected_quote == before and int(panel._population.value) == 2)
-	var reads := stub.preview_calls
+	_expect("passive hover over another row no longer hijacks the active dispatch pane",
+		panel._preview_family == 11 and panel._selected_quote == before and int(panel._population.value) == 2)
 	panel._on_row_preview_exited(row)
-	_expect("leaving hover restores the pinned family and reuses its cache",
-		panel._preview_family == 11 and stub.preview_calls == reads)
 	panel._submit_selected()
-	_expect("confirmation submits the pinned branch rather than the hover branch",
+	_expect("confirmation submits the pinned branch",
 		sent.size() == 1 and sent[0].source_cell == 3 and sent[0].family_handle == 11
 		and sent[0].target_cell == 22 and sent[0].population == 2)
 	panel.begin_target_selection()
@@ -327,11 +337,9 @@ func _run() -> void:
 		and panel._display_order == order and int(panel._population.value) == 2)
 	stub.modern_unlocked = true
 	panel.refresh_visible()
-	_expect("technology unlock promotes the newly unlocked preference",
+	_expect("technology unlock keeps mirror updated while planner stays free of preference spam",
 		panel._preview_preferences.text.contains("自动化农场")
-		and panel._state.pref_rows.row_count() == 3
-		and panel._state.pref_rows.row_titles()[0].contains("自动化农场")
-		and (panel.find_child("PrefKicker", true, false) as Label).text.contains("1 项未解锁"))
+		and panel._state.pref_rows.row_count() == 0)
 	stub.expired = true
 	panel._refresh_selected_kit()
 	_expect("expired quote detail disables dispatch", panel._start.disabled)
@@ -499,20 +507,36 @@ func _run_prospect_and_kit_and_shortcuts() -> void:
 	var max_ok := int(panel._population.value) == 20
 	_expect("population quick presets adjust count cleanly", half_ok and min_ok and max_ok)
 	panel._on_family_detail_toggled()
-	var folded := not panel._state.family_details_expanded and not panel._state.traits_block.visible
+	var unfolded := panel._state.family_details_expanded and panel._state.traits_block.visible
 	panel._on_family_detail_toggled()
-	var unfolded := panel._state.family_details_expanded
-	_expect("family details fold toggle collapses and expands trait/effect blocks", folded and unfolded)
+	var folded := not panel._state.family_details_expanded and not panel._state.traits_block.visible
+	_expect("family details fold toggle expands and collapses trait/effect blocks", unfolded and folded)
 
-	# 开工包缺货与承载/口粮信息应直接透出在路线说明区。
+	# 开工包缺货与承载/口粮信息应直接透出在路线说明区，且建筑与职业分离。
 	panel._paint_route_card({
-		"travel_days": 5, "maximum_population": 10,
+		"source_cell": 3, "travel_days": 5, "maximum_population": 10,
 		"kit_place_buildings": true, "kit_partial": true,
+		"kit_building_display_names": PackedStringArray(["采集营地"]),
+		"kit_building_counts": PackedInt64Array([1]),
+		"profession_display_names": PackedStringArray(["采集者"]),
+		"profession_populations": PackedInt64Array([10]),
 		"kit_missing_goods": PackedInt32Array([1, 2]),
 		"kit_supported_population": 45, "kit_food_coverage_q16": 65536,
 	})
-	_expect("route card surfaces missing goods and kit capacity before dispatch",
-		panel._state.route_notes.visible and panel._state.route_notes._notes.size() == 2)
+	_expect("route card surfaces missing goods, kit capacity, and separated building/profession badges",
+		panel._state.route_notes.visible and panel._state.route_notes._notes.size() == 2
+		and panel._state.kit_badges.visible and panel._state.kit_prof_badges.visible)
+
+	# 多出发城时应显示出发城筛选芯片并支持按城筛选。
+	panel.open_target(22)
+	var filter_bar := panel._state.source_filter_bar
+	var filter_visible := filter_bar != null and filter_bar.visible and filter_bar.get_child_count() >= 3
+	panel._on_source_filter_chip_pressed(8)
+	var filtered_ok: bool = not (panel._quote_row_refs["3:11"] as Control).visible and (panel._quote_row_refs["8:11"] as Control).visible
+	panel._on_source_filter_chip_pressed(-1)
+	var reset_ok: bool = (panel._quote_row_refs["3:11"] as Control).visible and (panel._quote_row_refs["8:11"] as Control).visible
+	_expect("source filter chips filter and reset multi-city directory cleanly",
+		filter_visible and filtered_ok and reset_ok)
 
 	# 悬停卡在派遣模式下应允许已探索格并展示开拓适宜度。
 	var card := (load("res://scenes/ui/cell_hover_card.tscn") as PackedScene).instantiate() as CellHoverCard
@@ -670,9 +694,11 @@ func _run_controller_guard() -> void:
 		and not bool(preview.behavior_rows[3].available))
 	economy.snapshot_unavailable = true
 	preview = controller.get_family_dispatch_preview(11, 3)
-	_expect("paused or pending snapshots still expose every family ability",
+	_expect("paused or pending snapshots mark availability_pending and read_view_pending to prevent unverified caching",
 		preview.get("ok", false) and preview.behavior_rows.size() == 4
-		and preview.behavior_rows[0].availability_text == "状态待确认")
+		and preview.behavior_rows[0].availability_text == "状态待确认"
+		and bool(preview.get("availability_pending", false))
+		and bool(preview.get("read_view_pending", false)))
 	economy.snapshot_unavailable = false
 	economy.traits_pending = true
 	economy.effects_pending = true

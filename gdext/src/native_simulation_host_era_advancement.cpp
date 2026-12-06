@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace pk {
 using namespace godot;
@@ -73,6 +74,25 @@ Array procurement_goods(const RuntimeEraAdvancement &state, int32_t target) {
 int64_t requirement(const Dictionary &good, int32_t territory) {
     return int64_t(good.get("floor", 0)) +
            int64_t(good.get("per_cell", 0)) * std::max(1, territory);
+}
+
+PackedInt32Array slot_candidates(const Dictionary &good) {
+    const PackedInt32Array cands = good.get("candidate_indices", PackedInt32Array());
+    if (!cands.is_empty()) return cands;
+    PackedInt32Array single;
+    single.push_back(int32_t(good.get("index", -1)));
+    return single;
+}
+
+int64_t slot_stock(const EraInputs &input, const Dictionary &good) {
+    int64_t total = 0;
+    const PackedInt32Array cands = slot_candidates(good);
+    for (int64_t i = 0; i < cands.size(); ++i) {
+        const int64_t s = input.stock(cands[i]);
+        total = total > std::numeric_limits<int64_t>::max() - s
+            ? std::numeric_limits<int64_t>::max() : total + s;
+    }
+    return total;
 }
 
 bool prelude_complete(const RuntimeEraAdvancement &state, const EraInputs &input, int32_t target) {
@@ -143,7 +163,7 @@ std::shared_ptr<const RuntimeEraAdvancementView> make_view(
         const Dictionary good = basket[i];
         const int64_t need = state.phase == Phase::IDLE
             ? requirement(good, territory) : state.required[i];
-        const int64_t have = input.stock(good.get("index", -1));
+        const int64_t have = slot_stock(input, good);
         const double ratio = std::clamp(double(have) / std::max<int64_t>(1, need), 0.0, 1.0);
         Dictionary row;
         row["good_id"] = good.get("good_id", "");
@@ -210,17 +230,22 @@ Dictionary submit_policy(NativeEconomyRuntime &economy, RuntimeEraAdvancement &s
 
 bool submit_target(NativeEconomyRuntime &economy, RuntimeEraAdvancement &state,
         bool active, int64_t day, int64_t sequence) {
-    PackedInt32Array good_ids;
+    PackedInt32Array good_ids, candidate_offsets, candidate_goods;
     if (active) {
         const Array basket = procurement_goods(state, state.target);
+        candidate_offsets.push_back(0);
         for (int64_t i = 0; i < basket.size(); ++i) {
             const Dictionary row = basket[i];
             good_ids.push_back(int32_t(row.get("index", -1)));
+            const PackedInt32Array cands = slot_candidates(row);
+            for (int64_t j = 0; j < cands.size(); ++j)
+                candidate_goods.push_back(cands[j]);
+            candidate_offsets.push_back(static_cast<int32_t>(candidate_goods.size()));
         }
     }
     const Dictionary out = economy_api::set_era_procurement_target(economy,
         state.country, active, good_ids, active ? state.required : PackedInt64Array(),
-        day, sequence);
+        day, sequence, candidate_offsets, candidate_goods);
     const bool queued = out.get("ok", false);
     if (queued) state.last_target_day = day;
     return queued;
@@ -339,11 +364,27 @@ bool NativeSimulationHost::submit_era_milestone(RuntimeEraAdvancement &state,
         packets.push_back(encode_country_packet(row));
     };
     if (consume_goods) {
+        const auto *country = _country_pod_authority.borrow_state();
+        const int32_t c_slot = country_slot(country, state.country);
         const Array basket = procurement_goods(state, era);
         for (int64_t i = 0; i < basket.size(); ++i) {
             const Dictionary row = basket[i];
-            if (state.required[i] > 0)
-                command(CountryApi::COMMAND_CONSUME_TREASURY_GOODS, row["index"], state.required[i]);
+            int64_t rem = state.required[i];
+            if (rem <= 0) continue;
+            const PackedInt32Array cands = slot_candidates(row);
+            for (int64_t j = 0; j < cands.size() && rem > 0; ++j) {
+                const int32_t idx = cands[j];
+                const int64_t avail = (country && c_slot >= 0 && idx >= 0 &&
+                    static_cast<uint32_t>(idx) < country->good_count)
+                    ? country->country_goods[size_t(c_slot) * country->good_count + idx] : 0;
+                const int64_t take = std::min<int64_t>(rem, std::max<int64_t>(0, avail));
+                if (take > 0) {
+                    command(CountryApi::COMMAND_CONSUME_TREASURY_GOODS, idx, take);
+                    rem -= take;
+                }
+            }
+            if (rem > 0)
+                command(CountryApi::COMMAND_CONSUME_TREASURY_GOODS, row["index"], rem);
         }
     }
     command(CountryApi::COMMAND_GRANT_TECHNOLOGY, era_at(state, era).get("milestone", -1), 0);
@@ -581,7 +622,7 @@ const char *NativeSimulationHost::stage_era_advancement(DayExecution &day) {
         const Array basket = procurement_goods(state, state.target);
         for (int64_t i = 0; i < basket.size() && stocked; ++i) {
             const Dictionary row = basket[i];
-            stocked = input.stock(row["index"]) >= state.required[i];
+            stocked = slot_stock(input, row) >= state.required[i];
         }
         if (stocked && !input.reward_pending && prelude_complete(state, input, state.target) &&
             submit_era_milestone(state, state.target, now + 1, now + 2,

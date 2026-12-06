@@ -282,8 +282,11 @@ godot::Dictionary era_advancement_economy_summary(const NativeEconomyRuntime &ec
 }
 godot::Dictionary set_era_procurement_target(NativeEconomyRuntime &economy,
         int64_t country, bool active, const godot::PackedInt32Array &goods,
-        const godot::PackedInt64Array &quantities, int64_t day, int64_t sequence) {
-    return economy.set_era_procurement_target(country, active, goods, quantities, day, sequence);
+        const godot::PackedInt64Array &quantities, int64_t day, int64_t sequence,
+        const godot::PackedInt32Array &candidate_offsets,
+        const godot::PackedInt32Array &candidate_goods) {
+    return economy.set_era_procurement_target(country, active, goods, quantities, day, sequence,
+        candidate_offsets, candidate_goods);
 }
 godot::Dictionary set_country_procurement_policy(NativeEconomyRuntime &economy, int64_t country_handle, bool enabled, int32_t treasury_share_bp, int32_t research_share_bp, int64_t effective_day, int64_t sequence, int32_t era_share_bp, int32_t colonization_share_bp) { return economy.set_country_procurement_policy(country_handle, enabled, treasury_share_bp, research_share_bp, effective_day, sequence, era_share_bp, colonization_share_bp); }
 bool trade_topology_ready_for_test(const NativeEconomyRuntime &economy) { return economy.trade_topology_ready_for_test(); }

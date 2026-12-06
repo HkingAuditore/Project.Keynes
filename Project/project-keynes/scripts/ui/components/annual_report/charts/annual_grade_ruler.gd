@@ -42,10 +42,12 @@ func _draw() -> void:
 		draw_line(Vector2(left, axis_y - 6.0), Vector2(left, axis_y + 6.0), ink, 2.0, true)
 		# 段名居中在段内；E 段太窄就把字放到右侧。
 		var label: String = String(band.grade)
-		var label_size := 13
+		var label_size := 15
 		var width: float = _text_width(label, label_size, "label")
 		var center: float = (left + right) * 0.5 - width * 0.5
-		_text(Vector2(clampf(center, left + 2.0, right - width - 2.0), axis_y + 20.0), label, label_size, Color(_muted.r, _muted.g, _muted.b, alpha), "label")
+		var lo_x := left + 2.0
+		var hi_x := maxf(lo_x, right - width - 2.0)
+		_text(Vector2(clampf(center, lo_x, hi_x), axis_y + 20.0), label, label_size, Color(_muted.r, _muted.g, _muted.b, alpha), "label")
 		# 被封顶的区段打斜线
 		if _cap >= 0 and float(band.min) >= _cap_threshold():
 			var x: float = left
@@ -66,9 +68,13 @@ func _draw() -> void:
 	]), _accent)
 	var text := "%.2f" % _score
 	var width: float = _text_width(text, 19, "numeral")
-	_text(Vector2(clampf(cursor - width * 0.5, 0.0, w - width), axis_y - 20.0), text, 19, _accent, "numeral")
+	var score_max_x := maxf(0.0, w - width)
 	if _cap >= 0:
-		_right_text(w, axis_y - 20.0, "评级上限 " + ("D" if _cap == 5 else "B"), 13, Color(_muted.r, _muted.g, _muted.b, 0.9), "label")
+		var cap_text := "评级上限 " + ("D" if _cap == 5 else "B")
+		var cap_w := _text_width(cap_text, 15, "label")
+		_right_text(w, axis_y - 20.0, cap_text, 15, Color(_muted.r, _muted.g, _muted.b, 0.9), "label")
+		score_max_x = maxf(0.0, w - cap_w - width - 10.0)
+	_text(Vector2(clampf(cursor - width * 0.5, 0.0, score_max_x), axis_y - 20.0), text, 19, _accent, "numeral")
 
 
 ## 封顶后不可达的那一段从哪儿开始：封顶档之上那一段的顶点。

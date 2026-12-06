@@ -2,6 +2,7 @@ extends Control
 class_name EraIndicator
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 
 signal pressed()
 signal era_advanced(model: Dictionary)
@@ -29,13 +30,37 @@ var _fx := 0.0:
 		queue_redraw()
 
 func _ready() -> void:
-	_hit.mouse_entered.connect(func() -> void: _hovered = true; _update_reveal())
+	_hit.mouse_entered.connect(func() -> void:
+		if not TouchUI.is_touch():
+			_hovered = true
+			_update_reveal())
 	_hit.mouse_exited.connect(func() -> void: _hovered = false; _update_reveal())
 	_hit.focus_entered.connect(_update_reveal)
 	_hit.focus_exited.connect(_update_reveal)
 	_hit.pressed.connect(func() -> void: pressed.emit())
 	_badge.position.y = UITokens.ERA_BADGE_REST_Y
 	_badge.pivot_offset = Vector2.ONE * UITokens.ERA_BADGE_SIZE * 0.5
+	resized.connect(_update_reveal)
+	if is_inside_tree():
+		get_viewport().size_changed.connect(_update_reveal)
+	_update_reveal()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _hovered:
+		_hovered = false
+		_update_reveal()
+
+
+func _base_rest_scale() -> float:
+	if not is_inside_tree():
+		return 1.0
+	var prof := ViewportProfileScript.from_control(self)
+	if bool(prof.get("cramped_height", false)):
+		return 0.72
+	if TouchUI.is_touch() and float(prof.get("height", 960.0)) < 680.0:
+		return 0.84
+	return 1.0
 
 func reset_for_world() -> void:
 	if _slide != null and _slide.is_valid():
@@ -158,12 +183,17 @@ func _update_tooltip() -> void:
 	_hit.tooltip_text = "\n".join(lines)
 
 func _update_reveal() -> void:
-	var hovering := _hovered or _hit.has_focus()
+	if _badge == null or _hit == null or _icon == null:
+		return
+	var base_scale := _base_rest_scale()
+	var hovering := (_hovered and not TouchUI.is_touch()) or _hit.has_focus()
 	var target_y := UITokens.ERA_BADGE_OPEN_Y if _pinned else (UITokens.ERA_BADGE_HOVER_Y if hovering else UITokens.ERA_BADGE_REST_Y)
-	var target_scale := UITokens.ERA_BADGE_HOVER_SCALE if hovering and not _pinned else 1.0
+	if base_scale < 1.0 and not _pinned:
+		target_y = lerpf(UITokens.ERA_BADGE_REST_Y - 10.0, target_y, base_scale)
+	var target_scale := base_scale * (UITokens.ERA_BADGE_HOVER_SCALE if hovering and not _pinned else 1.0)
 	# 热区固定贴住屏幕顶沿，避免纸徽下滑后离开鼠标、反复展开/收起。
-	_hit.size.y = target_y + UITokens.ERA_BADGE_SIZE + (target_scale - 1.0) * UITokens.ERA_BADGE_SIZE * 0.5
-	(_icon.material as ShaderMaterial).set_shader_parameter("highlighted", _hovered or _hit.has_focus())
+	_hit.size.y = maxf(44.0, target_y + UITokens.ERA_BADGE_SIZE * target_scale + (target_scale - 1.0) * UITokens.ERA_BADGE_SIZE * 0.5)
+	(_icon.material as ShaderMaterial).set_shader_parameter("highlighted", hovering)
 	# 同一展开状态不重启 Tween，悬停、焦点和晋升通知可平滑共存。
 	if is_equal_approx(_reveal_target_y, target_y) and is_equal_approx(_reveal_target_scale, target_scale):
 		return
@@ -171,6 +201,10 @@ func _update_reveal() -> void:
 	_reveal_target_scale = target_scale
 	if _slide != null and _slide.is_valid():
 		_slide.kill()
+	if UIAnimation.reduced_motion():
+		_badge.position.y = target_y
+		_badge.scale = Vector2.ONE * target_scale
+		return
 	var duration := UITokens.ERA_BADGE_SLIDE_SECONDS if _pinned else UITokens.ERA_BADGE_HOVER_SECONDS
 	_slide = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_slide.tween_property(_badge, "position:y", target_y, duration)
@@ -179,6 +213,11 @@ func _update_reveal() -> void:
 func play_era_advance_fx() -> void:
 	if _ceremony != null and _ceremony.is_valid():
 		_ceremony.kill()
+	if UIAnimation.reduced_motion():
+		_celebrating = false
+		_fx = 0.0
+		_update_reveal()
+		return
 	_celebrating = true
 	_update_reveal()
 	_fx = 0.0

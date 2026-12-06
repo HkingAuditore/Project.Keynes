@@ -1,92 +1,114 @@
 shader_type canvas_item;
 render_mode blend_mix, unshaded;
 
-#include "res://shaders/include/shader_quality.gdshaderinc"
-
 // ════════════════════════════════════════════════════════════════════════
-// military_convoy.gdshader — 军需车队（z=9）
+// military_convoy.gdshader — 军需补给车队（z=9）
 //
-// 复用 TradeActivityLayer 的做法：一个 MultiMesh，每辆车一条实例，
-// 位置由 CPU 按「当日走过的车队」写进实例矩阵，路径与进度写在实例自定义
-// 数据里；本地推进（轮子/扬尘）由 wall_seconds 推进，不做每帧 CPU 动画。
+// 直接沿用贸易商队（TradeActivityLayer / vehicles_topdown_v2.png）的俯视
+// 精绘载具与共享地图光照（terrain_instance_lighting.gdshaderinc）+ 太阳投影，
+// 消除无光照程序化粉块与城心重叠问题。
 //
-//   INSTANCE_CUSTOM = (country slot, risk_q16/65535, kind, seed)
-//   quad 局部坐标 = -1..1 符号空间
-//
-// 画法：一辆盖着帆布的马车（俯视），帆布线用铅笔横纹；被截风险越高，
-// 车顶的路线色越偏橙红，并在车后拉出一道扬尘。缩小时收敛成一个小四方形
-// （aggregate 由足迹 LOD 自动决定，不需要额外 uniform）。
+//   INSTANCE_CUSTOM = (sprite_row 0..11, risk 0..1, travel_span, phase_seed)
+//   MODEL_MATRIX    = 路线中点位置 + 航向旋转（单位缩放，由 vehicle_world_size 控尺）
 // ════════════════════════════════════════════════════════════════════════
 
-uniform float vehicle_world_size = 15.0;
-uniform float wrap_period_x = 0.0;
+uniform sampler2DArray vehicle_sprites : source_color, filter_linear_mipmap, repeat_disable;
+uniform float vehicle_world_size = 18.0;
 uniform float wall_seconds = 0.0;
 uniform bool reduced_motion = false;
 uniform float layer_alpha : hint_range(0.0, 1.0) = 1.0;
-uniform vec4 canvas_color : source_color = vec4(0.93, 0.90, 0.82, 1.0);
-uniform vec4 wood_color : source_color = vec4(0.44, 0.31, 0.19, 1.0);
-uniform vec4 pencil_color : source_color = vec4(0.16, 0.13, 0.10, 1.0);
-uniform vec4 supply_color : source_color = vec4(0.42, 0.55, 0.28, 1.0);
-uniform vec4 risk_color : source_color = vec4(0.82, 0.30, 0.14, 1.0);
-uniform float travel_speed = 0.9;
+uniform float travel_speed = 9.0;
+uniform vec4 risk_tint : source_color = vec4(0.84, 0.34, 0.18, 1.0);
 
-varying flat vec4 v_style;
-varying vec2 v_local;
+uniform bool shadow_pass = false;
+uniform float shadow_strength = 0.32;
+uniform float shadow_height_ratio = 0.12;
+uniform vec4 shadow_shapes[12];
+uniform float shadow_heights[12];
+uniform float shadow_max_length_ratio = 0.60;
+uniform vec2 shadow_footprint = vec2(0.95, 0.90);
+uniform float shadow_edge_softness = 0.35;
+uniform vec4 shadow_color : source_color = vec4(0.11, 0.13, 0.17, 1.0);
 
-#include "res://shaders/include/military_paper_common.gdshaderinc"
+#include "res://shaders/include/terrain_instance_lighting.gdshaderinc"
 
-float sd_round_box(vec2 p, vec2 h, float r) {
-	vec2 q = abs(p) - h + r;
-	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-}
+varying flat float v_sprite_row;
+varying flat float v_risk;
+varying flat float v_alpha;
+varying flat vec3 v_light;
+varying vec2 v_sprite_uv;
 
 void vertex() {
-	v_style = INSTANCE_CUSTOM;
-	// QuadMesh size is 1x1 (VERTEX in [-0.5, +0.5]); Transform2D already applies
-	// vehicle_world_size scaling, so signed local coords [-1, +1] are VERTEX * 2.0.
-	v_local = VERTEX * 2.0;
+	v_sprite_row = clamp(INSTANCE_CUSTOM.x, 0.0, 11.0);
+	v_risk = clamp(INSTANCE_CUSTOM.y, 0.0, 1.0);
+	float span = max(INSTANCE_CUSTOM.z, 0.0);
+	float phase = INSTANCE_CUSTOM.w;
+
+	float t = 0.5;
+	float end_fade = 1.0;
+	float along_offset = 0.0;
+	if (span > 1.0) {
+		t = reduced_motion ? 0.5 : fract(phase + wall_seconds * travel_speed / max(span, 24.0));
+		along_offset = (t - 0.5) * span;
+		end_fade = smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t));
+	}
+
+	vec2 basis_x = MODEL_MATRIX[0].xy;
+	vec2 basis_y = MODEL_MATRIX[1].xy;
+	float len_x = max(length(basis_x), 0.0001);
+	float len_y = max(length(basis_y), 0.0001);
+	vec2 dir = basis_x / len_x;
+	vec2 across = basis_y / len_y;
+	vec2 world_center = MODEL_MATRIX[3].xy + dir * along_offset;
+
+	TerrainInstanceLight lighting = eval_terrain_instance_lighting(world_center);
+	v_light = lighting.color;
+	v_alpha = layer_alpha * end_fade;
+	v_sprite_uv = VERTEX + vec2(0.5);
+
+	vec2 scale = vec2(vehicle_world_size, vehicle_world_size * 0.5);
+	if (shadow_pass) {
+		int style = clamp(int(floor(v_sprite_row + 0.5)), 0, 11);
+		vec4 shape = shadow_shapes[style];
+		vec2 foot_offset = (shape.xy - vec2(0.5)) * scale;
+		vec2 shadow_scale = scale * max(shape.zw * shadow_footprint, vec2(0.01));
+		float relative_height = shadow_heights[style];
+		float height = vehicle_world_size * shadow_height_ratio * relative_height;
+		vec2 world_shift = -lighting.sun_dir.xy / max(lighting.sun_dir.z, 0.15) * height;
+		float max_shift = vehicle_world_size * shadow_max_length_ratio * relative_height;
+		world_shift *= min(1.0, max_shift / max(length(world_shift), 0.001));
+		vec2 local_shift = vec2(dot(world_shift, dir), dot(world_shift, across));
+		vec2 expanded = vec2(1.0) + abs(local_shift) / max(shadow_scale, vec2(0.001));
+		VERTEX = VERTEX * expanded * shadow_scale + foot_offset + local_shift * 0.5 + vec2(along_offset, 0.0);
+		v_alpha *= shadow_strength * lighting.local_day
+			* lighting.direct_visibility
+			* smoothstep(0.0, 0.15, lighting.sun_dir.z)
+			* (visual_quality >= 2 ? 1.0 : 0.0);
+	} else {
+		VERTEX = VERTEX * scale + vec2(along_offset, 0.0);
+	}
 }
 
 void fragment() {
-	float aa = max(max(fwidth(v_local.x), fwidth(v_local.y)), 0.0008);
-	float lod = 1.0 - smoothstep(0.05, 0.18, aa);
-	vec2 p = v_local;
-
-	float risk = clamp(v_style.y, 0.0, 1.0);
-	vec3 route = mix(supply_color.rgb, risk_color.rgb, risk);
-
-	// 车身：横向短圆角矩形（行驶方向为 +x，与路径纹理约定一致）。
-	float body = sd_round_box(p, vec2(0.82, 0.46), 0.18);
-	float body_alpha = 1.0 - smoothstep(-aa, aa, body);
-	// 帆布篷：车身中段两条圆弧。
-	float cover = 1.0 - smoothstep(-aa, aa,
-		abs(length(vec2((p.x + 0.06) * 0.9, p.y * 1.6)) - 0.72) - 0.06);
-	cover *= step(abs(p.y), 0.48) * step(abs(p.x + 0.06), 0.62);
-	// 车轮：两个深色小圆（俯视只露一点）。
-	float wheel = max(1.0 - smoothstep(0.10 - aa, 0.10 + aa, length(p - vec2(-0.22, 0.44))),
-		1.0 - smoothstep(0.10 - aa, 0.10 + aa, length(p - vec2(-0.22, -0.44))));
-
-	vec3 col = mix(canvas_color.rgb, route, 0.22);
-	col = mix(col, wood_color.rgb, cover * 0.55);
-	// 帆布横纹：铅笔线，按足迹淡出。
-	float rib_phase = fract((p.x + 1.0) * 7.0 + (reduced_motion ? 0.0 : wall_seconds * 0.0));
-	float rib = (1.0 - smoothstep(0.0, 0.16, abs(rib_phase - 0.5))) * cover * lod;
-	col = mix(col, pencil_color.rgb, rib * 0.28);
-	col = mix(col, pencil_color.rgb * 0.7, wheel * 0.65);
-	// 阵营色条：车尾一道细色带（谁的补给）。
-	float band = step(0.52, p.x) * step(p.x, 0.62) * step(abs(p.y), 0.42);
-	col = mix(col, route, band * 0.7);
-
-	// 铅笔轮廓
-	float outline = 1.0 - smoothstep(-aa, aa, abs(body) - 0.05);
-	col = mix(col, pencil_color.rgb, outline * 0.75);
-
-	// 扬尘：车后（-x）逐渐淡出的淡黄色拖尾。
-	float dust_len = 1.6 + (reduced_motion ? 0.0 : sin(wall_seconds * 3.0 + v_style.w * 7.0) * 0.2);
-	float dust = step(p.x, -0.5) * (1.0 - smoothstep(0.0, dust_len, -0.5 - p.x))
-		* (1.0 - smoothstep(0.05, 0.55, abs(p.y))) * 0.30 * lod;
-	col = mix(col, canvas_color.rgb, dust);
-
-	float alpha = clamp(body_alpha * 0.96 + dust * 0.6, 0.0, 1.0) * layer_alpha;
-	COLOR = vec4(clamp(col, vec3(0.0), vec3(1.0)), alpha);
+	if (v_alpha <= 0.002) {
+		discard;
+	}
+	if (shadow_pass) {
+		float radius = length((v_sprite_uv - vec2(0.5)) * 2.0);
+		float coverage = 1.0 - smoothstep(1.0 - shadow_edge_softness, 1.0, radius);
+		if (coverage * v_alpha < 0.003) {
+			discard;
+		}
+		COLOR = vec4(shadow_color.rgb, coverage * v_alpha * shadow_color.a);
+	} else {
+		vec4 paint = texture(vehicle_sprites, vec3(v_sprite_uv, v_sprite_row));
+		if (paint.a < 0.025) {
+			discard;
+		}
+		if (v_risk > 0.35) {
+			float wash = clamp((v_risk - 0.35) / 0.65, 0.0, 1.0) * 0.28;
+			paint.rgb = mix(paint.rgb, risk_tint.rgb, wash);
+		}
+		COLOR = vec4(paint.rgb * v_light, paint.a * v_alpha);
+	}
 }

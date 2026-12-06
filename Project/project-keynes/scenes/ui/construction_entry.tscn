@@ -37,7 +37,7 @@ text = "按部门浏览，国库物资优先"
 theme_type_variation = &"PKDossierCaption"
 
 [node name="OpenButton" type="Button" parent="Row"]
-custom_minimum_size = Vector2(84, 30)
+custom_minimum_size = Vector2(92, 36)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2

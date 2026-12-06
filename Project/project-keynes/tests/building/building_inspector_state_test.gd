@@ -36,6 +36,7 @@ func _initialize() -> void:
 			_fail("building dossier omitted the catalog material and its per-building amount")
 			return
 		_test_loss_breakdown_model()
+		_test_subsidy_profit_accounting(view_model)
 		print("[building-inspector-state] PASS")
 		quit(0)
 
@@ -72,6 +73,47 @@ func _test_loss_breakdown_model() -> void:
 			or not labels.has("维护支出") or not labels.has("营业税费") \
 			or absf(segment_total - 10.0) > 0.001:
 		_fail("loss breakdown omitted a cost category or its total did not reconcile")
+
+
+func _test_subsidy_profit_accounting(view_model: CellInspectorViewModel) -> void:
+	var snapshot := _suspended_silver_mine_snapshot()
+	snapshot["operating_state"] = PackedByteArray([0])
+	snapshot["severe_loss_cycles"] = PackedInt32Array([0])
+	snapshot["group_counts"] = PackedInt64Array([9])
+	snapshot["owner_capacity"] = PackedInt64Array([9])
+	snapshot["owner_required"] = PackedInt64Array([9])
+	snapshot["filled_owner"] = PackedInt64Array([1])
+	snapshot["capacity_q16"] = PackedInt64Array([7282])
+	snapshot["last_revenue"] = PackedInt64Array([0])
+	snapshot["last_in_kind_livelihood_value"] = PackedInt64Array([34400])
+	snapshot["last_input_cost"] = PackedInt64Array([500])
+	snapshot["last_maintenance_cost"] = PackedInt64Array([3400])
+	snapshot["last_operating_cost"] = PackedInt64Array([3900])
+	snapshot["last_business_subsidy_received"] = PackedInt64Array([1002600])
+	var category: Dictionary = view_model._building_category(snapshot)
+	var rows: Array = category.get("building_rows", [])
+	if rows.size() != 1:
+		_fail("subsidized building row missing")
+		return
+	var row: Dictionary = rows[0]
+	var finance: Dictionary = row.get("finance", {})
+	if absf(float(row.get("profit_float", 0.0)) - 103.31) > 0.001:
+		_fail("building profit did not include business_subsidy")
+		return
+	if absf(float(finance.get("gross_revenue_float", 0.0)) - 103.70) > 0.001:
+		_fail("building gross revenue did not include business_subsidy")
+		return
+	var dossier := CellInspectorViewModel.building_dossier_model(row)
+	if bool(dossier.get("loss_visible", true)):
+		_fail("heavily subsidized building was still marked as loss-making")
+		return
+	# Subsidy-only revenue (zero cash sales and zero in-kind) must not fabricate a cash segment.
+	snapshot["last_in_kind_livelihood_value"] = PackedInt64Array([0])
+	var subsidy_only_rows: Array = view_model._building_category(snapshot).get("building_rows", [])
+	var subsidy_only_dossier := CellInspectorViewModel.building_dossier_model(subsidy_only_rows[0])
+	var rev_segments: Array = subsidy_only_dossier.get("revenue_segments", [])
+	if rev_segments.size() != 1 or String(rev_segments[0].get("label", "")) != "经营补贴":
+		_fail("subsidy-only building fabricated non-subsidy revenue segments")
 
 
 func _suspended_silver_mine_snapshot() -> Dictionary:

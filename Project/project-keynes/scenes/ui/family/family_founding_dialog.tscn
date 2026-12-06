@@ -47,7 +47,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
-grow_vertical = 2
+grow_vertical = 1
 theme_type_variation = &"PKArchivePanel"
 
 [node name="Margin" type="MarginContainer" parent="ArchiveSurface/Frame" unique_id=1134392666]
@@ -61,36 +61,44 @@ theme_override_constants/margin_bottom = 8
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Header" type="HBoxContainer" parent="ArchiveSurface/Frame/Margin/Column" unique_id=1948373850]
+[node name="Header" type="BoxContainer" parent="ArchiveSurface/Frame/Margin/Column" unique_id=1948373850]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Icon" type="TextureRect" parent="ArchiveSurface/Frame/Margin/Column/Header" unique_id=909244811]
+[node name="HeaderTitleRow" type="HBoxContainer" parent="ArchiveSurface/Frame/Margin/Column/Header" unique_id=1948373851]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Icon" type="TextureRect" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderTitleRow" unique_id=909244811]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Titles" type="VBoxContainer" parent="ArchiveSurface/Frame/Margin/Column/Header" unique_id=1929347399]
+[node name="Titles" type="VBoxContainer" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderTitleRow" unique_id=1929347399]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 1
 
-[node name="Title" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Header/Titles" unique_id=1747517557]
+[node name="Title" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderTitleRow/Titles" unique_id=1747517557]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_type_variation = &"PKArchiveTitle"
 text = "详情"
-autowrap_mode = 3
+autowrap_mode = 2
 
-[node name="Subtitle" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Header/Titles" unique_id=1670148185]
+[node name="Subtitle" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Header/HeaderTitleRow/Titles" unique_id=1670148185]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(120, 0)
 layout_mode = 2
 theme_type_variation = &"PKMutedLabel"
-autowrap_mode = 3
+autowrap_mode = 2
 
 [node name="HeaderActions" type="HBoxContainer" parent="ArchiveSurface/Frame/Margin/Column/Header" unique_id=816521989]
 unique_name_in_owner = true
@@ -134,26 +142,30 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 6
 
-[node name="Prompt" type="PanelContainer" parent="ArchiveSurface/Frame/Margin/Column/Body" unique_id=886886115]
+[node name="Prompt" type="MarginContainer" parent="ArchiveSurface/Frame/Margin/Column/Body" unique_id=886886115]
 layout_mode = 2
-theme_type_variation = &"PKDossierNote"
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 2
 
 [node name="Margin" type="MarginContainer" parent="ArchiveSurface/Frame/Margin/Column/Body/Prompt" unique_id=264463869]
 layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 4
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
 
 [node name="Text" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Body/Prompt/Margin" unique_id=728786592]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"PKDossierBody"
+theme_type_variation = &"PKDossierCaption"
 text = "三户人家都有意立族。选择一户扶持，其余两户将不再出现。"
 autowrap_mode = 2
 
 [node name="CardsScroll" type="ScrollContainer" parent="ArchiveSurface/Frame/Margin/Column/Body" unique_id=602481462]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
@@ -162,7 +174,7 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 0
+size_flags_vertical = 3
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 10
 
@@ -183,6 +195,34 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"PKDossierNote"
 script = ExtResource("4_moxbf")
+
+[node name="SharedDetailsPanel" type="PanelContainer" parent="ArchiveSurface/Frame/Margin/Column/Body" unique_id=1498210345]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+theme_type_variation = &"PKDossierNote"
+
+[node name="DetailsMargin" type="MarginContainer" parent="ArchiveSurface/Frame/Margin/Column/Body/SharedDetailsPanel" unique_id=1498210346]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="SharedDetailsScroll" type="ScrollContainer" parent="ArchiveSurface/Frame/Margin/Column/Body/SharedDetailsPanel/DetailsMargin" unique_id=1498210347]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SharedDetailsContent" type="VBoxContainer" parent="ArchiveSurface/Frame/Margin/Column/Body/SharedDetailsPanel/DetailsMargin/SharedDetailsScroll" unique_id=1498210348]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
 
 [node name="Status" type="Label" parent="ArchiveSurface/Frame/Margin/Column/Body" unique_id=759044002]
 unique_name_in_owner = true

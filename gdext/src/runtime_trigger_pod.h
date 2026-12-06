@@ -30,6 +30,7 @@ enum class RuntimeTriggerAggregator : int32_t {
     DISTINCT_COUNT = 8,
     SNAPSHOT_DIFF = 9,
     CONSECUTIVE_DURATION = 10,
+    CUMULATIVE_DURATION = 11,
 };
 
 enum class RuntimeTriggerTargetResolver : int32_t {

@@ -10,6 +10,8 @@ signal locate_cell_requested(cell_idx: int)
 
 const UITokensScript = preload("res://scripts/ui/ui_tokens.gd")
 const UIAnimationScript = preload("res://scripts/ui/ui_animation.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
 const PlayerSessionTheme: Theme = preload("res://assets/themes/player_session_theme.tres")
 const EraNoteStyle: StyleBoxTexture = preload("res://assets/ui/era/era_note_style.tres")
@@ -185,8 +187,9 @@ func _make_cut_tag_button(label_text: String) -> Button:
 	var btn := UIControlParts.button()
 	btn.text = label_text
 	btn.focus_mode = Control.FOCUS_ALL
+	btn.custom_minimum_size = Vector2(0.0, 36.0)
 	btn.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
-	btn.add_theme_font_size_override("font_size", 13)
+	btn.add_theme_font_size_override("font_size", 15)
 	btn.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK)
 	btn.add_theme_color_override("font_hover_color", UITokensScript.DOSSIER_OXBLOOD)
 	btn.add_theme_color_override("font_pressed_color", UITokensScript.DOSSIER_OXBLOOD)
@@ -221,12 +224,21 @@ func set_records(records: Array) -> void:
 	_records = records.duplicate(true)
 	for child in _list_vbox.get_children():
 		child.queue_free()
-	_card.custom_minimum_size.y = 0.0 if _records.is_empty() else 520.0
+	if _records.is_empty():
+		var empty_lbl := UIControlParts.label()
+		empty_lbl.text = "暂无历史事件记录。"
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
+		empty_lbl.add_theme_font_size_override("font_size", 15)
+		empty_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK_MUTED)
+		_list_vbox.add_child(empty_lbl)
 	for i in range(_records.size()):
 		if not (_records[i] is Dictionary):
 			continue
 		var entry_card := _build_record_card(_records[i] as Dictionary, i)
 		_list_vbox.add_child(entry_card)
+	_layout_sheet()
 
 
 func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
@@ -279,13 +291,16 @@ func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
 		date_parts.append(settlement)
 	var date_tag := UIControlParts.label()
 	date_tag.text = "  ·  ".join(date_parts)
+	date_tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	date_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	date_tag.add_theme_font_override("font", UITokensScript.annual_font("label"))
-	date_tag.add_theme_font_size_override("font_size", 13)
+	date_tag.add_theme_font_size_override("font_size", 14)
 	date_tag.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
 	top_hbox.add_child(date_tag)
 
 	var title_lbl := UIControlParts.label()
 	title_lbl.text = title_text
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.add_theme_font_override("font", UITokensScript.annual_font("display_soft"))
 	title_lbl.add_theme_font_size_override("font_size", 20)
@@ -318,7 +333,7 @@ func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
 		eff_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		eff_lbl.text = "  ·  ".join(effects)
 		eff_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
-		eff_lbl.add_theme_font_size_override("font_size", 13)
+		eff_lbl.add_theme_font_size_override("font_size", 14)
 		eff_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_VERDIGRIS)
 		vbox.add_child(eff_lbl)
 
@@ -337,9 +352,9 @@ func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
 		crisis_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		crisis_lbl.text = "危机摘要：%d 座城市，%d 项政策成功" % [crisis_results.size(), success_count]
 		if independence_count > 0:
-			crisis_lbl.text += "，%d 项独立安排已提交" % independence_count
+			crisis_lbl.text += "，%d 处即将独立" % independence_count
 		crisis_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
-		crisis_lbl.add_theme_font_size_override("font_size", 13)
+		crisis_lbl.add_theme_font_size_override("font_size", 14)
 		crisis_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
 		vbox.add_child(crisis_lbl)
 
@@ -358,7 +373,16 @@ func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
 func _layout_sheet() -> void:
 	if _card == null:
 		return
+	var view := ViewportProfile.safe_size_for(self)
+	if size.x > 1.0 and size.y > 1.0:
+		view = Vector2(minf(view.x, size.x), minf(view.y, size.y))
+	if view.x <= 1.0 or view.y <= 1.0:
+		view = Vector2(1280.0, 720.0)
+	var card_w := minf(740.0, maxf(300.0, view.x - 24.0))
+	var card_h := 180.0 if _records.is_empty() else minf(520.0, maxf(240.0, view.y - 24.0))
+	_card.custom_minimum_size = Vector2(card_w, minf(card_h, maxf(160.0, view.y - 24.0)))
 	_card.pivot_offset = _card.size * 0.5
+	TouchUI.widen_scrollbars(self)
 
 
 func _play_entrance() -> void:

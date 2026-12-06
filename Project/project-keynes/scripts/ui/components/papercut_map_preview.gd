@@ -48,7 +48,7 @@ func _ready() -> void:
 	_climate_val = get_node_or_null("Margin/Column/SummaryGrid/ClimateBox/Value") as Label
 	_polity_val = get_node_or_null("Margin/Column/SummaryGrid/PolityBox/Value") as Label
 	if _canvas != null:
-		var sheet := TextureRect.new()
+		var sheet := UIControlParts.texture_rect()
 		sheet.texture = CHART
 		sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sheet.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED

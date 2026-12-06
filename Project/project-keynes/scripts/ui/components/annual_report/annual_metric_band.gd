@@ -82,11 +82,13 @@ func _draw_item(figure: Dictionary, rect: Rect2, compact: bool = false) -> void:
 	var unit: String = String(figure.get("unit", ""))
 	var label: String = String(figure.get("label", ""))
 
-	_text(Vector2(rect.position.x, rect.position.y + 16.0), label, 13, _muted, "label")
+	_text(Vector2(rect.position.x, rect.position.y + 16.0), label, UITokens.CHRONICLE_LABEL, _muted, "label")
 
-	# 数字自适应：宁可缩小也不换行，因为换行会破坏整条基线。
+	# 数字自适应：预留单位宽度，宁可缩小也不换行或溢出右缘。
 	var desired := 56 if compact else 96
-	var size_px := _fit_size(text, desired, rect.size.x - 4.0, "numeral")
+	var unit_reserve: float = (_text_width(unit, 15, "label") + 8.0) if not unit.is_empty() else 0.0
+	var num_budget: float = maxf(48.0, rect.size.x - 4.0 - unit_reserve)
+	var size_px := _fit_size(text, desired, num_budget, "numeral")
 	var baseline: float = rect.position.y + 18.0 + float(size_px) * 0.94
 	# Hand-cut colored-paper swatches sit behind the large numerals. Their pale
 	# offsets preserve the paper-cut silhouette without obscuring the values.
@@ -113,7 +115,9 @@ func _draw_item(figure: Dictionary, rect: Rect2, compact: bool = false) -> void:
 
 	if not unit.is_empty():
 		var width: float = _text_width(text, size_px, "numeral")
-		_text(Vector2(rect.position.x + width + 6.0, baseline - float(size_px) * 0.08), unit, 15, _muted, "label")
+		var unit_w: float = _text_width(unit, 15, "label")
+		var unit_x: float = minf(rect.position.x + width + 6.0, maxf(rect.position.x, rect.end.x - unit_w))
+		_text(Vector2(unit_x, baseline - float(size_px) * 0.08), unit, 15, _muted, "label")
 
 	var delta: String = String(figure.get("delta", "—"))
 	if delta != "—" and not delta.is_empty():

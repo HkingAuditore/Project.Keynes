@@ -87,7 +87,7 @@ theme_override_font_sizes/font_size = 22
 
 [node name="Close" type="Button" parent="Popup/Overview/Margin/Column/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(58, 32)
+custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierLink"
 text = "收起"

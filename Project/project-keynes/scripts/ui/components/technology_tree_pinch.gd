@@ -1,6 +1,6 @@
 extends RefCounted
 
-## 科技树画布双指捏合缩放与滚轮缩放协作者：保持宿主行数与单指交互逻辑干净。
+## 科技树画布双指捏合缩放与 Ctrl+滚轮缩放协作者：保持宿主行数与单指交互逻辑干净。
 
 const ZOOM_MIN := 0.60
 const ZOOM_MAX := 1.60
@@ -55,7 +55,8 @@ func handle_input(host: Control, event: InputEvent, offset: Vector2) -> Dictiona
 			return {"handled": true, "offset": new_offset, "cancel_pan": true}
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP
+		if mb.pressed and (mb.ctrl_pressed or mb.meta_pressed) and (
+				mb.button_index == MOUSE_BUTTON_WHEEL_UP
 				or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			var factor := WHEEL_STEP if mb.button_index == MOUSE_BUTTON_WHEEL_UP else (1.0 / WHEEL_STEP)
 			var next_offset := _apply_zoom_at(mb.position, offset, zoom * factor)

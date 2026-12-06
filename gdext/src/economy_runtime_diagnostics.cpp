@@ -652,6 +652,7 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
     cap(_building_maintenance_author_offsets);
     cap(_building_maintenance_author_goods);
     cap(_building_maintenance_goods);
+    cap(_building_maintenance_construction_groups);
 	cap(_building_upgrade_family_ids); cap(_building_upgrade_family_indices);
 	cap(_building_upgrade_tiers); cap(_building_upgrade_required_tiers);
     cap(_building_inputs); cap(_building_input_candidates);

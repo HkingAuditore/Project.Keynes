@@ -150,12 +150,13 @@ theme_type_variation = &"PKMutedLabel"
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Tools" type="HBoxContainer" parent="Viewport/Column/Ledger/LedgerColumn"]
+[node name="Tools" type="HFlowContainer" parent="Viewport/Column/Ledger/LedgerColumn"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
 [node name="Search" type="LineEdit" parent="Viewport/Column/Ledger/LedgerColumn/Tools"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 34)
+custom_minimum_size = Vector2(180, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "搜索职业、物资或建筑"

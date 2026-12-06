@@ -664,7 +664,9 @@ const std::vector<std::string> &narrative_professions(const NativeEconomyRuntime
 godot::Dictionary era_advancement_economy_summary(const NativeEconomyRuntime &economy, int64_t country);
 godot::Dictionary set_era_procurement_target(NativeEconomyRuntime &economy,
     int64_t country, bool active, const godot::PackedInt32Array &goods,
-    const godot::PackedInt64Array &quantities, int64_t day, int64_t sequence);
+    const godot::PackedInt64Array &quantities, int64_t day, int64_t sequence,
+    const godot::PackedInt32Array &candidate_offsets,
+    const godot::PackedInt32Array &candidate_goods);
 godot::Dictionary set_country_procurement_policy(NativeEconomyRuntime &economy, int64_t country_handle, bool enabled, int32_t treasury_share_bp, int32_t research_share_bp, int64_t effective_day, int64_t sequence, int32_t era_share_bp, int32_t colonization_share_bp);
 bool trade_topology_ready_for_test(const NativeEconomyRuntime &economy);
 bool trade_passable_for_test(const NativeEconomyRuntime &economy, int32_t cell);

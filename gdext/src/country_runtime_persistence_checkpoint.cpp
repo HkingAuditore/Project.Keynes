@@ -198,6 +198,14 @@ uint64_t NativeCountryRuntime::catalog_hash() const {
     if (!_technology_research_condition_ops.empty())
         hash_bytes(hash, _technology_research_condition_ops.data(),
                    _technology_research_condition_ops.size() * sizeof(int32_t));
+    if (!_technology_practice_bonus_signal_indices.empty()) {
+        hash_bytes(hash, _technology_practice_bonus_offsets.data(),
+                   _technology_practice_bonus_offsets.size() * sizeof(int32_t));
+        hash_bytes(hash, _technology_practice_bonus_signal_indices.data(),
+                   _technology_practice_bonus_signal_indices.size() * sizeof(int32_t));
+        hash_bytes(hash, _technology_practice_bonus_bp.data(),
+                   _technology_practice_bonus_bp.size() * sizeof(int32_t));
+    }
     if (!_technology_research_condition_refs.empty())
         hash_bytes(hash, _technology_research_condition_refs.data(),
                    _technology_research_condition_refs.size() * sizeof(int32_t));

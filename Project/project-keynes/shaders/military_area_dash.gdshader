@@ -62,7 +62,7 @@ void fragment() {
 	float dash_aa = max(fwidth(v_data.x), 0.0003);
 	float dash = 1.0 - smoothstep(dash_length - dash_aa, dash_length + dash_aa, phase);
 	// 缩到虚线周期小于 ~3 像素时退为实线，避免闪烁。
-	float dash_lod = 1.0 - smoothstep(2.2, 4.0, period / max(dash_aa, 0.0001));
+	float dash_lod = smoothstep(2.2, 4.0, period / max(dash_aa, 0.0001));
 	dash = mix(1.0, dash, dash_lod);
 
 	float outer = smoothstep(-aa, aa, dn);

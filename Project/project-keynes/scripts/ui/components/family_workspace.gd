@@ -170,6 +170,8 @@ func _ready() -> void:
 	_close_button.focus_mode = Control.FOCUS_ALL
 	_close_button.pressed.connect(request_close)
 	resized.connect(_apply_responsive_layout)
+	TouchUI.widen_scrollbars(_mobile_nav)
+	TouchUI.widen_scrollbars(_page_scroll)
 	_apply_responsive_layout()
 	_update_nav_state()
 
@@ -575,10 +577,10 @@ func _apply_responsive_layout() -> void:
 	if overview != null:
 		var top_grid := overview.find_child("OverviewTopGrid", true, false) as GridContainer
 		if top_grid != null:
-			top_grid.columns = 1 if compact or content_width < 560.0 else 2
+			top_grid.columns = 1 if compact or content_width < 720.0 else 2
 		var mid_grid := overview.find_child("OverviewMidGrid", true, false) as GridContainer
 		if mid_grid != null:
-			mid_grid.columns = 1 if compact or content_width < 560.0 else 2
+			mid_grid.columns = 1 if compact or content_width < 720.0 else 2
 		var ring_grid := overview.find_child("OverviewRingGrid", true, false) as GridContainer
 		if ring_grid != null:
 			var ring_width := content_width / float(top_grid.columns if top_grid != null else 1) - 24.0

@@ -26,6 +26,11 @@ func play(source: Control, target: Control) -> void:
 	cancel()
 	_source = source
 	_target = target
+	if UIAnimation.reduced_motion():
+		_active = false
+		_landed = true
+		call_deferred("emit_signal", "landed")
+		return
 	_active = true
 	_travel = 0.0
 	_tween = create_tween()

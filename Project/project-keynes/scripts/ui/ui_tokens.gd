@@ -33,7 +33,7 @@ const CHRONICLE_PENCIL_GREEN := Color(0.31, 0.47, 0.25)
 const CHRONICLE_PENCIL_GOLD := Color(0.78, 0.55, 0.16)
 const CHRONICLE_PENCIL_RED := Color(0.72, 0.19, 0.16)
 const CHRONICLE_BODY_SIZE := 18
-const CHRONICLE_NOTE_SIZE := 14
+const CHRONICLE_NOTE_SIZE := 15
 const CHRONICLE_CHAPTER_SECONDS := 0.15
 const CHRONICLE_OPEN_SECONDS := 0.40
 
@@ -41,15 +41,15 @@ const CHRONICLE_OPEN_SECONDS := 0.40
 # 旧版最大字号 36px，与 14px 注释只差 2.6 倍；纸本编辑风需要 8–12 倍的尺度对比，
 # 否则封面永远没有气势。display 级一律走真正的 SemiBold 字重，不再用伪粗。
 const CHRONICLE_DISPLAY_MAX := 168
-const CHRONICLE_DISPLAY_COVER := 132
+const CHRONICLE_DISPLAY_COVER := 138
 const CHRONICLE_DISPLAY_COVER_WIDE := 156
-const CHRONICLE_DISPLAY_COVER_SMALL := 88
+const CHRONICLE_DISPLAY_COVER_SMALL := 92
 const CHRONICLE_NUMERAL_XL := 96
 const CHRONICLE_NUMERAL_LG := 56
 const CHRONICLE_NUMERAL_MD := 40
 const CHRONICLE_H1 := 48
 const CHRONICLE_LEAD := 19
-const CHRONICLE_LABEL := 13
+const CHRONICLE_LABEL := 15
 const CHRONICLE_LEADING_BODY := 8
 const CHRONICLE_LEADING_LEAD := 14
 
@@ -74,6 +74,8 @@ static var _annual_fonts: Dictionary = {}
 
 
 ## 年度报告字体族。kind ∈ display / display_soft / numeral / label / body / body_soft。
+## 手写体 Muyao 仅保留给大号展示标题（display / display_soft）；正文、标签、账簿与图表
+## 统一使用高清晰度正文字体 Swei，根治小屏手写小字发糊难读问题。
 static func annual_font(kind: String) -> Font:
 	if _annual_fonts.has(kind):
 		return _annual_fonts[kind]
@@ -87,29 +89,15 @@ static func annual_font(kind: String) -> Font:
 			soft.variation_embolden = 0.08
 			font = soft
 		"numeral":
-			var numeral := FontVariation.new()
-			numeral.base_font = ANNUAL_PENCIL_DISPLAY
-			numeral.spacing_glyph = 0
-			font = numeral
+			font = UI_FONT_BOLD
 		"label":
-			var label := FontVariation.new()
-			label.base_font = ANNUAL_PENCIL_BODY
-			label.variation_embolden = 0.12
-			label.spacing_glyph = 0.6
-			font = label
+			font = UI_FONT_BOLD
 		"body_soft":
-			var body_soft := FontVariation.new()
-			body_soft.base_font = ANNUAL_PENCIL_BODY
-			body_soft.variation_embolden = 0.02
-			font = body_soft
+			font = UI_FONT
 		_:
-			var body := FontVariation.new()
-			body.base_font = ANNUAL_PENCIL_BODY
-			body.variation_embolden = 0.06
-			font = body
-	# 手写体字库只收了少量字形（Muyao 6890），缺字在 web 上会变 tofu：
-	# 浏览器没有系统字体兜底，这里统一挂随包 fallback 链（只在缺字时生效）。
-	font.fallbacks = [UI_FONT, CHRONICLE_SERIF]
+			font = UI_FONT
+	if font == ANNUAL_PENCIL_DISPLAY or font is FontVariation:
+		font.fallbacks = [UI_FONT, CHRONICLE_SERIF]
 	_annual_fonts[kind] = font
 	return font
 

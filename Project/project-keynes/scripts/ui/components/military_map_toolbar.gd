@@ -7,13 +7,13 @@ class_name MilitaryMapToolbar
 const BUTTON_SCENE := preload("res://scenes/ui/map_overlay_icon_button.tscn")
 const BUTTON_SIZE := Vector2(48.0, 48.0)
 const ITEMS := [
-	{"id": &"armies", "icon": &"military.banner", "title": "部队"},
-	{"id": &"front", "icon": &"military.war.front", "title": "战线"},
-	{"id": &"battle", "icon": &"military.war.battle", "title": "交战"},
-	{"id": &"occupation", "icon": &"military.war.score", "title": "占领"},
-	{"id": &"area", "icon": &"military.plan.barracks", "title": "区域任务"},
-	{"id": &"convoy", "icon": &"military.ledger.convoy", "title": "军需路线"},
-	{"id": &"route", "icon": &"action.pin", "title": "行军路线"},
+	{"id": &"armies", "icon": &"military.banner", "title": "部队与旗牌", "default": true},
+	{"id": &"front", "icon": &"military.war.front", "title": "战线", "default": true},
+	{"id": &"battle", "icon": &"military.war.battle", "title": "交战", "default": true},
+	{"id": &"occupation", "icon": &"military.army.defense", "title": "占领区域", "default": true},
+	{"id": &"area", "icon": &"military.plan.target", "title": "控制区域", "default": true},
+	{"id": &"convoy", "icon": &"military.ledger.convoy", "title": "军需补给（默认仅显示所选部队）", "default": false},
+	{"id": &"route", "icon": &"map.expedition", "title": "行军路线", "default": true},
 ]
 
 signal layer_toggled(layer_id: StringName, enabled: bool)
@@ -31,11 +31,12 @@ func _ready() -> void:
 		button.custom_minimum_size = BUTTON_SIZE
 		button.focus_mode = Control.FOCUS_NONE # map gesture overlay boundary
 		button.tooltip_text = String(item.title)
-		IconButton.apply(button, item.icon, 32, button.tooltip_text, true, true)
+		var default_on := bool(item.get("default", true))
+		IconButton.apply(button, item.icon, 32, button.tooltip_text, true, default_on)
 		button.pressed.connect(_on_pressed.bind(StringName(item.id), button))
 		$Panel/Margin/Column.add_child(button)
 		_buttons[item.id] = button
-		_enabled[item.id] = true
+		_enabled[item.id] = default_on
 
 
 func set_available(available: bool) -> void:

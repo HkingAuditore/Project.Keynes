@@ -5,7 +5,7 @@ class_name InspectorFactGrid
 ## 数据形状沿用视图模型的 metrics（id/title/value/subtitle/icon/accent）。
 ## 每日补丁只改值：同 id 数值变化时该格短暂泛黄，不重建节点。
 
-const ROW_HEIGHT := 78.0
+const ROW_HEIGHT := 86.0
 const TWO_COLUMN_MIN_WIDTH := 300.0
 const ICON_SIZE := 24.0
 const FLASH_SECONDS := 0.9
@@ -139,7 +139,7 @@ func _draw() -> void:
 			UITokens.FONT_SMALL, Color(UITokens.DOSSIER_INK_MUTED, appear))
 		var value := String(fact.get("value", ""))
 		var value_color := tone_color(fact.get("accent", UITokens.ACCENT))
-		var baseline := rect.position.y + 53.0 + lift
+		var baseline := rect.position.y + 52.0 + lift
 		if bool(fact.get("money", false)):
 			# 金额事实：数字前画金币，单位不写成字（见 MoneyDisplay）。
 			var shown := _fit_text(value, 21,
@@ -151,7 +151,7 @@ func _draw() -> void:
 			_text(Vector2(x, baseline), value_text, 21, Color(value_color, appear), "sans_strong")
 		var subtitle := String(fact.get("subtitle", ""))
 		if subtitle != "":
-			_text(Vector2(x, rect.position.y + 66.0 + lift),
+			_text(Vector2(x, rect.position.y + 72.0 + lift),
 				_fit_text(subtitle, UITokens.FONT_SMALL, inner_right - x),
 				UITokens.FONT_SMALL, Color(UITokens.DOSSIER_INK_MUTED, appear))
 		var row_count := int(ceil(float(count) / float(columns)))

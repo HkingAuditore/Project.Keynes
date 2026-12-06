@@ -130,9 +130,26 @@ bool NativeEconomyRuntime::good_production_available(
         // authority, but do not turn a locally valid, already unlocked good
         // into a permanent false solely because its frozen bit is stale.
     }
-    return good_id >= 0 && good_id + 1 < static_cast<int32_t>(_good_technology_offsets.size()) &&
+    const bool tag_available =
+        good_id >= 0 && good_id + 1 < static_cast<int32_t>(_good_technology_offsets.size()) &&
         cell_has_requirements(cell, _good_technology_offsets[good_id],
             _good_technology_offsets[good_id + 1], _good_required_technologies, frozen);
+    if (!tag_available) return false;
+    if (_investment_good_type_offsets.size() == _good_ids.size() + 1) {
+        const int32_t p_begin =
+            _investment_good_type_offsets[static_cast<size_t>(good_id)];
+        const int32_t p_end =
+            _investment_good_type_offsets[static_cast<size_t>(good_id) + 1];
+        if (p_begin < p_end) {
+            for (int32_t edge = p_begin; edge < p_end; ++edge) {
+                const int32_t type_id =
+                    _investment_good_type_indices[static_cast<size_t>(edge)];
+                if (building_available(cell, type_id, frozen)) return true;
+            }
+            return false;
+        }
+    }
+    return true;
 }
 
 bool NativeEconomyRuntime::good_market_available(
@@ -182,6 +199,239 @@ bool NativeEconomyRuntime::good_input_candidate_available(
 bool NativeEconomyRuntime::good_available(
         int32_t cell, int32_t good_id, bool frozen) const {
     return good_production_available(cell, good_id, frozen);
+}
+
+bool NativeEconomyRuntime::good_has_local_feasible_producer(
+        int32_t market, int32_t good_id, bool frozen,
+        int64_t &saturation_count) const {
+    if (market < 0 || market >= market_store().market_count.get() ||
+        good_id < 0 || good_id >= static_cast<int32_t>(_good_ids.size())) {
+        return false;
+    }
+    if (_investment_good_type_offsets.size() != _good_ids.size() + 1 ||
+        _market_cell_offsets.size() !=
+            static_cast<size_t>(market_store().market_count.get() + 1)) {
+        return true;
+    }
+    const int32_t type_begin = _investment_good_type_offsets[static_cast<size_t>(good_id)];
+    const int32_t type_end = _investment_good_type_offsets[static_cast<size_t>(good_id) + 1];
+    if (type_begin >= type_end) return false;
+    const int32_t cell_begin = _market_cell_offsets[static_cast<size_t>(market)];
+    const int32_t cell_end = _market_cell_offsets[static_cast<size_t>(market) + 1];
+    const auto &stock_lanes = resource_stock_lanes();
+    bool has_resource_lanes = false;
+    for (const int64_t stock_value : stock_lanes) {
+        if (stock_value > 0) {
+            has_resource_lanes = true;
+            break;
+        }
+    }
+    for (int32_t edge = type_begin; edge < type_end; ++edge) {
+        const int32_t type_id = _investment_good_type_indices[static_cast<size_t>(edge)];
+        if (type_id < 0 || type_id >= static_cast<int32_t>(_building_types.size()))
+            continue;
+        const BuildingType &type = _building_types[static_cast<size_t>(type_id)];
+        for (int32_t k = cell_begin; k < cell_end; ++k) {
+            const int32_t cell = _market_cells[static_cast<size_t>(k)];
+            if (cell < 0 || cell >= _cell_count.get()) continue;
+            if (!building_available(cell, type_id, frozen)) continue;
+            if (!evaluate_building_conditions(type_id, cell)) continue;
+            if (production_climate_capacity_q16(
+                    type, cell, nullptr, nullptr, saturation_count) <= 0) {
+                continue;
+            }
+            bool resources_ok = true;
+            if (has_resource_lanes && type.resource_count > 0) {
+                for (int32_t r = 0; r < type.resource_count; ++r) {
+                    const ResourceAmount &item = _building_resources[
+                        static_cast<size_t>(type.resource_begin + r)];
+                    if (item.quantity <= 0) continue;
+                    if (available_resource_amount(item, cell) <= 0) {
+                        resources_ok = false;
+                        break;
+                    }
+                }
+            }
+            if (resources_ok) return true;
+        }
+    }
+    return false;
+}
+
+void NativeEconomyRuntime::prune_substituted_variant_scores(
+        int32_t market, const std::vector<int64_t> *stock_floor,
+        const std::vector<int32_t> *price_override, bool frozen,
+        std::vector<int64_t> &variant_scores,
+        const std::vector<int64_t> *variant_prices,
+        std::vector<int64_t> &need_score_sums,
+        int64_t &saturation_count) const {
+    if (market < 0 || market >= market_store().market_count.get()) return;
+    const int32_t good_count = market_store().good_count.get();
+    if (good_count <= 0) return;
+
+    constexpr int64_t IN_STOCK_SUBSTITUTE_RATIO_Q16 = 4 * Q16_ONE;
+    constexpr int64_t UNSTOCKED_VARIANT_SUBSTITUTE_RATIO_Q16 = 2 * Q16_ONE;
+    constexpr int64_t UNSTOCKED_COMPONENT_PRICE_RATIO_Q16 = 4 * Q16_ONE;
+
+    thread_local std::vector<int8_t> local_feasible_cache;
+    local_feasible_cache.assign(static_cast<size_t>(good_count), int8_t{-1});
+
+    const auto good_floor = [&](int32_t good_id) -> int64_t {
+        if (stock_floor != nullptr && good_id >= 0 &&
+            good_id < static_cast<int32_t>(stock_floor->size())) {
+            return std::max<int64_t>(0, (*stock_floor)[static_cast<size_t>(good_id)]);
+        }
+        return 0;
+    };
+    const auto good_in_stock = [&](int32_t good_id) -> bool {
+        if (good_id < 0 || good_id >= good_count) return false;
+        if (market_store().stock[market_store().index(market, good_id)] >
+            good_floor(good_id)) {
+            return true;
+        }
+        // Cycle-flow services (storage_mode == 1, e.g. electricity) clear their
+        // shelf at the end of every market settlement, so opening/query stock is
+        // zero even when active producers supply them each cycle.
+        if (good_id < static_cast<int32_t>(_good_storage_modes.size()) &&
+            _good_storage_modes[static_cast<size_t>(good_id)] == 1) {
+            return stock_floor == nullptr;
+        }
+        return false;
+    };
+    const auto good_price = [&](int32_t good_id) -> int64_t {
+        if (price_override != nullptr && good_id >= 0 &&
+            good_id < static_cast<int32_t>(price_override->size())) {
+            return std::max<int64_t>(1, (*price_override)[static_cast<size_t>(good_id)]);
+        }
+        return std::max<int64_t>(
+            1, market_store().price[market_store().index(market, good_id)]);
+    };
+    const auto good_has_supply = [&](int32_t good_id) -> bool {
+        const int32_t signal = market_signal_index(market, good_id);
+        if (signal < 0) return false;
+        const bool use_frozen = frozen && _epoch_active &&
+            _epoch_offered_supply_ema.size() == _market_signals.offered_supply_ema.size();
+        const int64_t offered = use_frozen
+            ? _epoch_offered_supply_ema[static_cast<size_t>(signal)]
+            : (signal < static_cast<int32_t>(_market_signals.offered_supply_ema.size())
+                ? _market_signals.offered_supply_ema[static_cast<size_t>(signal)] : 0);
+        return offered > 0;
+    };
+    const auto good_locally_producible = [&](int32_t good_id) -> bool {
+        if (good_id < 0 || good_id >= good_count) return false;
+        int8_t &cached = local_feasible_cache[static_cast<size_t>(good_id)];
+        if (cached < 0) {
+            cached = good_has_local_feasible_producer(
+                market, good_id, frozen, saturation_count) ? 1 : 0;
+        }
+        return cached != 0;
+    };
+    const auto compute_variant_price = [&](int32_t variant_id) -> int64_t {
+        if (variant_prices != nullptr && variant_id >= 0 &&
+            variant_id < static_cast<int32_t>(variant_prices->size())) {
+            return std::max<int64_t>(1, (*variant_prices)[static_cast<size_t>(variant_id)]);
+        }
+        const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
+        GoodsBill bill;
+        for (int32_t c = 0; c < variant.component_count; ++c) {
+            const NeedComponent &component =
+                _components[static_cast<size_t>(variant.component_begin + c)];
+            bill.add(effective_household_good_quantity(
+                         market, component.good_id, component.qty_per_need,
+                         saturation_count),
+                     good_price(component.good_id), saturation_count);
+        }
+        return std::max<int64_t>(1, bill.total(saturation_count));
+    };
+
+    std::array<uint8_t, MAX_VARIANTS_PER_NEED> variant_in_stock{};
+    std::array<int64_t, MAX_VARIANTS_PER_NEED> variant_index_q16{};
+    for (int32_t need_index = 0;
+         need_index < static_cast<int32_t>(_needs.size()); ++need_index) {
+        const Need &need = _needs[static_cast<size_t>(need_index)];
+        if (need.variant_count <= 1 ||
+            need_index >= static_cast<int32_t>(need_score_sums.size()) ||
+            need_score_sums[static_cast<size_t>(need_index)] <= 0) {
+            continue;
+        }
+        const int32_t v_count = std::min<int32_t>(
+            need.variant_count, MAX_VARIANTS_PER_NEED);
+        int64_t cheapest_in_stock_index_q16 = 0;
+        for (int32_t v = 0; v < v_count; ++v) {
+            const int32_t variant_id = need.variant_begin + v;
+            variant_in_stock[static_cast<size_t>(v)] = 0;
+            variant_index_q16[static_cast<size_t>(v)] = 0;
+            if (variant_scores[static_cast<size_t>(variant_id)] <= 0) continue;
+            const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
+            bool in_stock = variant.component_count > 0;
+            for (int32_t c = 0; c < variant.component_count && in_stock; ++c) {
+                const int32_t good_id =
+                    _components[static_cast<size_t>(variant.component_begin + c)].good_id;
+                in_stock = good_in_stock(good_id);
+            }
+            const int64_t unit_price = compute_variant_price(variant_id);
+            const int64_t price_index_q16 = std::max<int64_t>(1, mul_div_sat(
+                unit_price, Q16_ONE,
+                std::max<int64_t>(1, variant.reference_unit_price),
+                saturation_count));
+            variant_in_stock[static_cast<size_t>(v)] = in_stock ? 1 : 0;
+            variant_index_q16[static_cast<size_t>(v)] = price_index_q16;
+            if (in_stock && (cheapest_in_stock_index_q16 == 0 ||
+                             price_index_q16 < cheapest_in_stock_index_q16)) {
+                cheapest_in_stock_index_q16 = price_index_q16;
+            }
+        }
+        if (cheapest_in_stock_index_q16 <= 0) continue;
+
+        const int64_t in_stock_cap_q16 = mul_div_sat(
+            cheapest_in_stock_index_q16, IN_STOCK_SUBSTITUTE_RATIO_Q16,
+            Q16_ONE, saturation_count);
+        const int64_t unstocked_cap_q16 = mul_div_sat(
+            cheapest_in_stock_index_q16, UNSTOCKED_VARIANT_SUBSTITUTE_RATIO_Q16,
+            Q16_ONE, saturation_count);
+        const int64_t component_price_cap_q16 = mul_div_sat(
+            std::max<int64_t>(cheapest_in_stock_index_q16, Q16_ONE),
+            UNSTOCKED_COMPONENT_PRICE_RATIO_Q16, Q16_ONE, saturation_count);
+
+        int64_t pruned_sum = 0;
+        for (int32_t v = 0; v < v_count; ++v) {
+            const int32_t variant_id = need.variant_begin + v;
+            const int64_t score = variant_scores[static_cast<size_t>(variant_id)];
+            if (score <= 0) continue;
+            bool prune = false;
+            if (variant_in_stock[static_cast<size_t>(v)] != 0) {
+                prune = variant_index_q16[static_cast<size_t>(v)] > in_stock_cap_q16;
+            } else {
+                if (variant_index_q16[static_cast<size_t>(v)] > unstocked_cap_q16) {
+                    prune = true;
+                } else {
+                    const VariantChoice &variant = _variants[static_cast<size_t>(variant_id)];
+                    for (int32_t c = 0; c < variant.component_count; ++c) {
+                        const int32_t good_id = _components[
+                            static_cast<size_t>(variant.component_begin + c)].good_id;
+                        if (good_in_stock(good_id)) continue;
+                        const int64_t default_price = std::max<int64_t>(
+                            1, good_id >= 0 && good_id < static_cast<int32_t>(_good_default_price.size())
+                                ? static_cast<int64_t>(_good_default_price[static_cast<size_t>(good_id)])
+                                : 1);
+                        const int64_t good_index_q16 = std::max<int64_t>(1, mul_div_sat(
+                            good_price(good_id), Q16_ONE, default_price, saturation_count));
+                        if (good_index_q16 > component_price_cap_q16 ||
+                            (!good_has_supply(good_id) && !good_locally_producible(good_id))) {
+                            prune = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (prune) {
+                variant_scores[static_cast<size_t>(variant_id)] = 0;
+            } else {
+                pruned_sum = saturating_add(pruned_sum, score, saturation_count);
+            }
+        }
+        need_score_sums[static_cast<size_t>(need_index)] = pruned_sum;
+    }
 }
 
 bool NativeEconomyRuntime::profession_available(int32_t cell, int32_t profession_id,

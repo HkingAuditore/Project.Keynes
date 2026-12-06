@@ -2,6 +2,7 @@ extends SceneTree
 
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
+const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
 var _failures := 0
 var _compiled: Dictionary
 
@@ -18,19 +19,14 @@ func _init() -> void:
 	var signals := PackedStringArray(["resource.iron_ore", "resource.coal", "resource.timber",
 		"development.trade.goods_2", "development.buildings.active_4_180d"])
 	var blocked := _fixture(base, signals)
-	_expect("early knowledge institution is already a starter technology",
-		_state(blocked, "tech.early_knowledge_institution") == 5)
-	for id in ["tech.iron_ore_identification", "tech.coal_outcrop_identification"]:
-		_expect("resource sighting only reveals: %s" % id, _state(blocked, id) == 1)
+	_expect("early knowledge institution starts eligible as the opening research item",
+		_state(blocked, "tech.early_knowledge_institution") == 2)
+	for id in ["tech.iron_ore_identification", "tech.coal_outcrop_identification", "tech.market_institutions"]:
+		_expect("sighting or trade evidence only reveals without institution: %s" % id,
+			_state(blocked, id) == 1)
 		_attempt_enqueue(blocked, id, int(blocked.day), false)
 		blocked.day = int(blocked.day) + 1
 		_expect("missing institution prevents enqueue: %s" % id, _state(blocked, id) == 1)
-	_expect("trade evidence reveals market institutions", _state(blocked,
-		"tech.market_institutions") == 2)
-	_attempt_enqueue(blocked, "tech.market_institutions", int(blocked.day))
-	blocked.day = int(blocked.day) + 1
-	_expect("trade evidence admits market institutions", _state(blocked,
-		"tech.market_institutions") == 3)
 	var completed := base.duplicate()
 	completed.append("tech.early_knowledge_institution")
 	completed.append("tech.stone_knapping")
@@ -51,9 +47,12 @@ func _init() -> void:
 func _fixture(completed_ids: PackedStringArray, signal_ids: PackedStringArray) -> Dictionary:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
+	var modifiers := ModifierFacadeScript.new()
+	modifiers.configure(ext, 4)
 	var facade = CountryFacadeScript.new()
 	var configured: Dictionary = facade.configure(ext, 1, 777,
-		load("res://data/country/default_country.tres"), _compiled)
+		load("res://data/country/default_country.tres"), _compiled, null,
+		modifiers.compiled_catalog())
 	_expect("fixture configures", bool(configured.get("ok", false)))
 	var technology_indices := PackedInt32Array()
 	var technology_ids: PackedStringArray = _compiled.technology_ids

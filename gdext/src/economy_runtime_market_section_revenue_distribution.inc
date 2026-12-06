@@ -1,5 +1,67 @@
         budget_orders(fallback_orders, true);
         clear_orders(fallback_orders, false);
+        // Demand satisfied by fallback stock substitution has already been
+        // booked onto the substitute goods in clear_orders(fallback_orders).
+        // Deduct the substituted share from the unfilled primary goods so
+        // satisfied households do not keep double-counting demand and shortage
+        // on unavailable goods.
+        thread_local std::vector<int64_t> fallback_filled_by_need;
+        thread_local std::vector<int64_t> primary_unfilled_by_need;
+        fallback_filled_by_need.assign(need_states.size(), 0);
+        primary_unfilled_by_need.assign(need_states.size(), 0);
+        for (const BundleOrder &order : fallback_orders) {
+            if (order.filled_units <= 0 || order.need_index < 0 ||
+                order.need_index >= static_cast<int32_t>(fallback_filled_by_need.size())) {
+                continue;
+            }
+            fallback_filled_by_need[static_cast<size_t>(order.need_index)] =
+                saturating_add(
+                    fallback_filled_by_need[static_cast<size_t>(order.need_index)],
+                    order.filled_units, sat);
+        }
+        for (const BundleOrder &order : primary_orders) {
+            const int64_t unfilled =
+                std::max<int64_t>(0, order.funded_units - order.filled_units);
+            if (unfilled <= 0 || order.need_index < 0 ||
+                order.need_index >= static_cast<int32_t>(primary_unfilled_by_need.size())) {
+                continue;
+            }
+            primary_unfilled_by_need[static_cast<size_t>(order.need_index)] =
+                saturating_add(
+                    primary_unfilled_by_need[static_cast<size_t>(order.need_index)],
+                    unfilled, sat);
+        }
+        for (const BundleOrder &order : primary_orders) {
+            const int64_t unfilled =
+                std::max<int64_t>(0, order.funded_units - order.filled_units);
+            if (unfilled <= 0 || order.need_index < 0 ||
+                order.need_index >= static_cast<int32_t>(fallback_filled_by_need.size())) {
+                continue;
+            }
+            const int64_t fallback_filled =
+                fallback_filled_by_need[static_cast<size_t>(order.need_index)];
+            const int64_t primary_unfilled =
+                primary_unfilled_by_need[static_cast<size_t>(order.need_index)];
+            if (fallback_filled <= 0 || primary_unfilled <= 0) continue;
+            const int64_t substituted_total =
+                std::min(fallback_filled, primary_unfilled);
+            const int64_t substituted_units = std::min(
+                unfilled,
+                mul_div_sat(substituted_total, unfilled, primary_unfilled, sat));
+            if (substituted_units <= 0) continue;
+            const VariantChoice &variant = _variants[order.variant_index];
+            for (int32_t c = 0; c < variant.component_count; ++c) {
+                const NeedComponent &component =
+                    _components[variant.component_begin + c];
+                const int64_t substituted_qty = mul_div_sat(
+                    substituted_units, component_quantity(order.slot, component),
+                    GOODS_SCALE, sat);
+                good_demand[component.good_id] = saturating_sub(
+                    good_demand[component.good_id], substituted_qty, sat);
+                good_stock_shortfall[component.good_id] = saturating_sub(
+                    good_stock_shortfall[component.good_id], substituted_qty, sat);
+            }
+        }
     }
 
     for (int32_t slot : slots) {
@@ -28,11 +90,19 @@
                             const int64_t market_price = market_store().price[
                                 market_store().index(market, entry->good_id)];
                             // Market prices are native currency-per-GOODS_SCALE
-                            // units.  Apply the documented one-fifth support
-                            // price without introducing a Q16 scale factor.
+                            // units. Cap non-monetary support valuation at the
+                            // good's default price so inflation cannot amplify
+                            // support minting.
+                            const int64_t support_base_price = std::min<int64_t>(
+                                market_price,
+                                std::max<int64_t>(PRICE_NUMERIC_GUARD_MIN,
+                                    static_cast<int64_t>(
+                                        _good_default_price[entry->good_id])));
                             const int64_t support_unit_value = issue_value > 0
                                 ? issue_value
-                                : mul_div_sat(market_price, 1, 5, sat);
+                                : mul_div_sat(support_base_price,
+                                    PRODUCER_SUPPORT_PRICE_NUMERATOR,
+                                    PRODUCER_SUPPORT_PRICE_DENOMINATOR, sat);
                             const int64_t support_paid = mul_div_sat(
                                 entry->quantity, support_unit_value, GOODS_SCALE, sat);
                             const int64_t stock_index = market_store().index(

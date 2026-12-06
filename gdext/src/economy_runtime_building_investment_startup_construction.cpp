@@ -168,14 +168,15 @@ void NativeEconomyRuntime::record_investment_material_demand(
         const ProductionInput &input = _building_inputs[
             type.input_begin + input_index];
         if (input.quantity <= 0) continue;
-        int32_t good = input.preferred_good_id;
-        if (good < 0 && input.candidate_count > 0)
-            good = _building_input_candidates[input.candidate_begin].good_id;
-        if (good < 0 || good >= market_store().good_count.get()) continue;
+        int64_t physical_daily = 0;
+        const int32_t good = select_startup_input_candidate(
+            cell, input, physical_daily);
+        if (good < 0 || good >= market_store().good_count.get() ||
+            physical_daily <= 0) continue;
         const int32_t signal = ensure_market_signal_index(cell, good);
         if (signal < 0) continue;
         const int64_t demand = saturating_mul(
-            saturating_mul(input.quantity, std::max<int64_t>(1, count),
+            saturating_mul(physical_daily, std::max<int64_t>(1, count),
                 _saturation_count),
             std::max<int64_t>(1, _epoch_days.get()), _saturation_count);
         const int64_t previous = _epoch_desired_business_demand[signal];

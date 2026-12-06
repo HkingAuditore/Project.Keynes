@@ -12,12 +12,27 @@
 class_name OverlayLegend
 extends PanelContainer
 
-const LegendRowScene := preload("res://scenes/ui/overlay_legend_row.tscn")
+signal close_requested()
 
-# Ramp 纹理宽度；高度固定 12px
-const RAMP_WIDTH: int = 168
-const RAMP_HEIGHT: int = 12
-const VECTOR_WHEEL_SIZE: int = 72
+const LegendRowScene := preload("res://scenes/ui/overlay_legend_row.tscn")
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+
+# Ramp 纹理宽度；高度固定 14px
+const RAMP_WIDTH: int = 204
+const RAMP_HEIGHT: int = 14
+const VECTOR_WHEEL_SIZE: int = 76
+
+const SEMANTIC_RANGE_LABELS := {
+	OverlayMode.MODE.ELEVATION: ["深海", "海平面", "高山"],
+	OverlayMode.MODE.TEMPERATURE: ["严寒", "温和", "酷热"],
+	OverlayMode.MODE.HUMIDITY: ["干旱", "湿润", "丰沛"],
+	OverlayMode.MODE.PRECIPITATION: ["少雨", "适中", "多雨"],
+	OverlayMode.MODE.VEGETATION_VITALITY: ["枯萎", "稳态", "茂盛"],
+	OverlayMode.MODE.RESOURCE_RESERVE: ["稀少", "中等", "富集"],
+	OverlayMode.MODE.WIND_SPEED: ["微风", "中等", "强风"],
+	OverlayMode.MODE.OCEAN_CURRENT: ["缓流", "中等", "急流"],
+}
 
 # 色带定义（与 data_overlay.gdshader 保持同步；新增色带时两边都改）
 const DISCRETE_CLIMATE_COLORS: Array = [
@@ -64,14 +79,18 @@ const DISCRETE_LANDFORM_COLORS: Array = [
 
 var _title_label: Label
 var _icon_label: Label
+var _close_button: Button
 var _hint_label: Label
 var _ramp_rect: TextureRect
 
 var _low_label: Label
+var _mid_label: Label
 var _high_label: Label
 var _pointer: ColorRect         # 当前选中数值对应的色带位置指针（连续通道）
-var _discrete_list: VBoxContainer   # 离散通道的色块列表
+var _discrete_list: GridContainer   # 离散通道的色块列表
 var _discrete_scroll: ScrollContainer
+var _discrete_rows: Array[HBoxContainer] = []
+var _highlighted_bucket: int = -1
 var _continuous_box: VBoxContainer  # 连续通道的整体容器（便于整体显隐）
 # 方向型通道（WIND_DIR / OCEAN_CURRENT_DIR）专用容器：
 #   ┌────────────┐  色环（hue wheel）：东=0°/红、南=90°/绿、西=180°/青、北=270°/紫
@@ -79,7 +98,9 @@ var _continuous_box: VBoxContainer  # 连续通道的整体容器（便于整体
 #   └────────────┘
 #   弱 ──── 强    亮度图例（同时强度也会编码到色环内圈）
 var _vector_box: VBoxContainer
+var _vector_north: Label
 var _vector_wheel: TextureRect
+var _vector_south: Label
 var _vector_arrow: ColorRect
 var _vector_intensity_ramp: TextureRect
 var _vector_low_label: Label
@@ -87,20 +108,28 @@ var _vector_high_label: Label
 var _current_mode: int = 0
 var _last_pointer_value: float = -1.0   # NaN/未选中时隐藏指针
 var _legend_bucket: int = -1
+var _collapsed: bool = false
+var _title_row: HBoxContainer
+var _base_title: String = ""
 
 func _ready() -> void:
 	_icon_label = get_node_or_null("Margin/Root/TitleRow/Icon") as Label
+	_title_row = get_node_or_null("Margin/Root/TitleRow") as HBoxContainer
 	_title_label = get_node_or_null("Margin/Root/TitleRow/Title") as Label
+	_close_button = get_node_or_null("%CloseButton") as Button
 	_hint_label = get_node_or_null("Margin/Root/Hint") as Label
 	_continuous_box = get_node_or_null("Margin/Root/Continuous") as VBoxContainer
 	_ramp_rect = get_node_or_null("Margin/Root/Continuous/Ramp") as TextureRect
 	_pointer = get_node_or_null("Margin/Root/Continuous/Ramp/Pointer") as ColorRect
 	_low_label = get_node_or_null("Margin/Root/Continuous/Range/Low") as Label
+	_mid_label = get_node_or_null("Margin/Root/Continuous/Range/Mid") as Label
 	_high_label = get_node_or_null("Margin/Root/Continuous/Range/High") as Label
 	_discrete_scroll = get_node_or_null("Margin/Root/DiscreteScroll") as ScrollContainer
-	_discrete_list = get_node_or_null("Margin/Root/DiscreteScroll/DiscreteList") as VBoxContainer
+	_discrete_list = get_node_or_null("Margin/Root/DiscreteScroll/DiscreteList") as GridContainer
 	_vector_box = get_node_or_null("Margin/Root/Vector") as VBoxContainer
+	_vector_north = get_node_or_null("Margin/Root/Vector/North") as Label
 	_vector_wheel = get_node_or_null("Margin/Root/Vector/Wheel") as TextureRect
+	_vector_south = get_node_or_null("Margin/Root/Vector/South") as Label
 	_vector_arrow = get_node_or_null("Margin/Root/Vector/Wheel/Arrow") as ColorRect
 	_vector_intensity_ramp = get_node_or_null("Margin/Root/Vector/IntensityRamp") as TextureRect
 	_vector_low_label = get_node_or_null("Margin/Root/Vector/Range/Low") as Label
@@ -113,10 +142,19 @@ func _ready() -> void:
 			or _vector_low_label == null or _vector_high_label == null:
 		push_error("OverlayLegend 必须通过 map_overlay_legend.tscn 实例化。")
 		return
-	_icon_label.add_theme_font_size_override("font_size", 15)
+	_icon_label.add_theme_font_size_override("font_size", 16)
 	_icon_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
-	_title_label.add_theme_font_override("font", UITokens.dossier_font("serif"))
-	_title_label.add_theme_font_size_override("font_size", 15)
+	_title_label.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	_title_label.add_theme_font_size_override("font_size", 16)
+	if _close_button != null:
+		IconButton.apply(_close_button, &"action.close", 16, "关闭图层（Esc）", false, false)
+		_close_button.focus_mode = Control.FOCUS_NONE
+		UIAnimation.bind_tactile_button(_close_button)
+		_close_button.pressed.connect(func() -> void: close_requested.emit())
+	if _title_row != null:
+		_title_row.mouse_filter = Control.MOUSE_FILTER_STOP
+		_title_row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_title_row.gui_input.connect(_on_title_row_input)
 
 # 主入口：切换通道（含 NONE 隐藏）。
 func update_for_mode(
@@ -132,7 +170,10 @@ func update_for_mode(
 		visible = false
 		return
 	visible = true
-	_title_label.text = title_override if title_override != "" else OverlayMode.display_name(mode)
+	_base_title = title_override if title_override != "" else OverlayMode.display_name(mode)
+	_title_label.text = _base_title
+	var prof := ViewportProfileScript.from_control(self)
+	_collapsed = OverlayMode.is_discrete(mode) and (bool(prof.get("cramped_height", false)) or TouchUI.is_touch())
 	var icon_key := icon_override if icon_override != "" else _icon_for_mode(mode)
 	IconButton.apply_to_label(_icon_label, StringName(icon_key), 14)
 	var hint := hint_override if hint_override != "" else OverlayMode.domain_hint(mode)
@@ -146,12 +187,17 @@ func update_for_mode(
 		_discrete_scroll.visible = false
 		_vector_box.visible = true
 		_vector_arrow.visible = false
-		if _vector_wheel.texture == null:
-			_vector_wheel.texture = _build_hue_wheel_texture(VECTOR_WHEEL_SIZE)
-		_vector_intensity_ramp.texture = _build_intensity_ramp_texture()
-		var labels_v: Array = OverlayMode.RANGE_LABEL.get(mode, ["弱", "强"])
-		_vector_low_label.text = str(labels_v[0])
-		_vector_high_label.text = str(labels_v[1])
+		# 地图已改为动态箭头显示，不再展示抽象色轮（保留场景节点以维持结构契约）。
+		if _vector_north != null:
+			_vector_north.visible = false
+		if _vector_wheel != null:
+			_vector_wheel.visible = false
+		if _vector_south != null:
+			_vector_south.visible = false
+		_vector_intensity_ramp.custom_minimum_size = Vector2(RAMP_WIDTH, 24)
+		_vector_intensity_ramp.texture = _build_vector_arrow_ramp_texture(mode)
+		_vector_low_label.text = "微弱"
+		_vector_high_label.text = "强劲"
 	elif OverlayMode.is_discrete(mode):
 		_continuous_box.visible = false
 		_discrete_scroll.visible = true
@@ -162,9 +208,46 @@ func update_for_mode(
 		_discrete_scroll.visible = false
 		_vector_box.visible = false
 		_ramp_rect.texture = _build_ramp_texture(mode)
-		var labels: Array = OverlayMode.RANGE_LABEL.get(mode, ["0.00", "1.00"])
-		_low_label.text = str(labels[0])
-		_high_label.text = str(labels[1])
+		if SEMANTIC_RANGE_LABELS.has(mode):
+			var trio: Array = SEMANTIC_RANGE_LABELS[mode]
+			_low_label.text = String(trio[0])
+			if _mid_label != null:
+				_mid_label.text = String(trio[1])
+				_mid_label.visible = true
+			_high_label.text = String(trio[2])
+		else:
+			var labels: Array = OverlayMode.RANGE_LABEL.get(mode, ["低", "高"])
+			_low_label.text = str(labels[0])
+			if _mid_label != null:
+				_mid_label.text = ""
+				_mid_label.visible = false
+			_high_label.text = str(labels[1])
+	_apply_collapsed_state()
+
+
+func _on_title_row_input(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		_collapsed = not _collapsed
+		_apply_collapsed_state()
+		accept_event()
+
+
+func _apply_collapsed_state() -> void:
+	if _title_label == null:
+		return
+	var show_body := not _collapsed
+	if _hint_label != null:
+		_hint_label.visible = show_body and not _hint_label.text.is_empty()
+	if _continuous_box != null and not OverlayMode.is_vector(_current_mode) and not OverlayMode.is_discrete(_current_mode):
+		_continuous_box.visible = show_body
+	if _discrete_scroll != null and OverlayMode.is_discrete(_current_mode):
+		_discrete_scroll.visible = show_body
+	if _vector_box != null and OverlayMode.is_vector(_current_mode):
+		_vector_box.visible = show_body
+	var prof := ViewportProfileScript.from_control(self)
+	var show_chevron := _collapsed or TouchUI.is_touch() or bool(prof.get("compact_header", false))
+	_title_label.text = ("%s %s" % [_base_title, "▾" if _collapsed else "▴"]) if show_chevron else _base_title
 
 
 func _icon_for_mode(mode: int) -> String:
@@ -387,6 +470,86 @@ func _build_hue_wheel_texture(side: int) -> ImageTexture:
 			img.set_pixel(x, y, _hsv_dir_color(hue, intensity))
 	return ImageTexture.create_from_image(img)
 
+# 动态箭头强度图例：深色柔和衬底上绘制 4 枚由小到大、由淡到亮的流向箭头，
+# 颜色与 data_overlay_vector_arrow.gdshader 严格同步。
+func _build_vector_arrow_ramp_texture(mode: int) -> ImageTexture:
+	var h: int = 24
+	var is_ocean: bool = (mode == OverlayMode.MODE.OCEAN_CURRENT_DIR)
+	var bg := Color(0.08, 0.16, 0.25, 0.85) if is_ocean else Color(0.18, 0.17, 0.15, 0.78)
+	var outline := Color(0.04, 0.13, 0.24, 1.0) if is_ocean else Color(0.10, 0.12, 0.16, 1.0)
+	var img := Image.create(RAMP_WIDTH, h, false, Image.FORMAT_RGBA8)
+	img.fill(bg)
+	# 底部细渐变条（3px）辅助读取连续强弱色带
+	for x in range(RAMP_WIDTH):
+		var v: float = float(x) / float(RAMP_WIDTH - 1)
+		var bar_c: Color = _vector_arrow_color(is_ocean, v)
+		for y in range(h - 3, h):
+			img.set_pixel(x, y, bar_c)
+	# 在衬底上绘制 4 枚由弱到强的示例箭头
+	var centers: Array[float] = [26.0, 76.0, 128.0, 178.0]
+	var strengths: Array[float] = [0.12, 0.42, 0.72, 1.0]
+	for i in range(centers.size()):
+		var cx: float = centers[i]
+		var cy: float = 10.5
+		var intensity: float = strengths[i]
+		var fill_c: Color = _vector_arrow_color(is_ocean, intensity)
+		var half_len: float = lerpf(7.0, 13.5, intensity)
+		var wing: float = lerpf(3.2, 5.2, intensity)
+		_draw_legend_arrow(img, Vector2(cx, cy), half_len, wing, fill_c, outline)
+	return ImageTexture.create_from_image(img)
+
+
+func _vector_arrow_color(is_ocean: bool, v: float) -> Color:
+	v = clampf(v, 0.0, 1.0)
+	if is_ocean:
+		var o0 := Color(0.45, 0.78, 0.98)
+		var o1 := Color(0.24, 0.94, 0.88)
+		var o2 := Color(0.94, 0.99, 0.82)
+		return o0.lerp(o1, v * 2.0) if v < 0.5 else o1.lerp(o2, (v - 0.5) * 2.0)
+	var w0 := Color(0.86, 0.94, 0.99)
+	var w1 := Color(0.99, 0.87, 0.40)
+	var w2 := Color(0.98, 0.46, 0.16)
+	return w0.lerp(w1, v * 2.0) if v < 0.5 else w1.lerp(w2, (v - 0.5) * 2.0)
+
+
+func _draw_legend_arrow(
+	img: Image,
+	center: Vector2,
+	half_len: float,
+	wing: float,
+	fill_c: Color,
+	outline_c: Color
+) -> void:
+	var tip := Vector2(center.x + half_len, center.y)
+	var tail := Vector2(center.x - half_len, center.y)
+	var wing_top := Vector2(tip.x - wing * 1.25, center.y - wing)
+	var wing_bot := Vector2(tip.x - wing * 1.25, center.y + wing)
+	var min_x: int = maxi(0, int(floor(tail.x - 3.0)))
+	var max_x: int = mini(img.get_width() - 1, int(ceil(tip.x + 3.0)))
+	var min_y: int = maxi(0, int(floor(center.y - wing - 3.0)))
+	var max_y: int = mini(img.get_height() - 4, int(ceil(center.y + wing + 3.0)))
+	for y in range(min_y, max_y + 1):
+		for x in range(min_x, max_x + 1):
+			var p := Vector2(float(x) + 0.5, float(y) + 0.5)
+			var d_shaft := _seg_dist(p, tail, Vector2(tip.x - 1.5, center.y)) - 1.05
+			var d_top := _seg_dist(p, tip, wing_top) - 1.0
+			var d_bot := _seg_dist(p, tip, wing_bot) - 1.0
+			var d: float = minf(d_shaft, minf(d_top, d_bot))
+			if d <= 1.2:
+				var dst: Color = img.get_pixel(x, y)
+				var fill_a: float = clampf(0.8 - d, 0.0, 1.0)
+				var out_a: float = clampf(1.2 - d, 0.0, 1.0)
+				var src: Color = outline_c.lerp(fill_c, fill_a)
+				img.set_pixel(x, y, dst.lerp(src, out_a))
+
+
+func _seg_dist(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var pa := p - a
+	var ba := b - a
+	var h: float = clampf(pa.dot(ba) / maxf(ba.dot(ba), 1e-6), 0.0, 1.0)
+	return (pa - ba * h).length()
+
+
 # 强度 ramp：左暗右亮，hue 固定在 60°（黄），仅展示亮度变化。
 func _build_intensity_ramp_texture() -> ImageTexture:
 	var img := Image.create(RAMP_WIDTH, RAMP_HEIGHT, false, Image.FORMAT_RGBA8)
@@ -407,6 +570,8 @@ func _hsv_dir_color(h: float, v: float) -> Color:
 func _rebuild_discrete_list(mode: int) -> void:
 	for child in _discrete_list.get_children():
 		child.queue_free()
+	_discrete_rows.clear()
+	_highlighted_bucket = -1
 	var colors: Array = []
 	var names: Array = []
 	if mode == OverlayMode.MODE.CLIMATE_ZONE:
@@ -429,14 +594,55 @@ func _rebuild_discrete_list(mode: int) -> void:
 	elif mode == OverlayMode.MODE.BIO_OCCUPANCY:
 		names.append("有分布")
 		colors.append(_categorical_color(maxi(_legend_bucket, 0), 0.22))
-	_discrete_scroll.custom_minimum_size.y = minf(220.0, float(names.size()) * 22.0)
+	_discrete_list.columns = 1 if names.size() <= 4 else 2
+	var rows_count := ceili(float(names.size()) / float(_discrete_list.columns))
+	_discrete_scroll.custom_minimum_size.y = minf(210.0, float(rows_count) * 28.0)
 	for i in range(names.size()):
 		var row := LegendRowScene.instantiate() as HBoxContainer
 		var swatch := row.get_node("Swatch") as ColorRect
 		swatch.color = colors[i] if i < colors.size() else Color(0.5, 0.5, 0.5)
 		var lb := row.get_node("Label") as Label
 		lb.text = str(names[i])
+		lb.add_theme_font_size_override("font_size", 14)
 		_discrete_list.add_child(row)
+		_discrete_rows.append(row)
+
+
+## 鼠标悬停地图地块时自动高亮图例中对应的那一档，方便色块与名称实时对照。
+func highlight_cell(map: MapData, cell_index: int) -> void:
+	if not visible or not OverlayMode.is_discrete(_current_mode):
+		return
+	var bucket := -1
+	if map != null and cell_index >= 0:
+		match _current_mode:
+			OverlayMode.MODE.LANDFORM:
+				if cell_index < map.landform_arr.size():
+					bucket = int(map.landform_arr[cell_index])
+			OverlayMode.MODE.VEGETATION_TYPE:
+				if cell_index < map.vegetation_arr.size():
+					bucket = int(map.vegetation_arr[cell_index])
+			OverlayMode.MODE.CLIMATE_ZONE:
+				if cell_index < map.cell_lat_norm_arr.size():
+					var d := absf(clampf(float(map.cell_lat_norm_arr[cell_index]), 0.0, 1.0) - 0.5)
+					bucket = 0 if d < 0.10 else (1 if d < 0.20 else (2 if d < 0.32 else (3 if d < 0.42 else 4)))
+			OverlayMode.MODE.BIO_OCCUPANCY:
+				if _legend_bucket >= 0 and cell_index < map.bio_occupancy_bits_arr.size():
+					bucket = 0 if (int(map.bio_occupancy_bits_arr[cell_index]) & (1 << _legend_bucket)) != 0 else -1
+	if bucket == _highlighted_bucket:
+		return
+	_highlighted_bucket = bucket
+	for i in range(_discrete_rows.size()):
+		var row := _discrete_rows[i]
+		if not is_instance_valid(row):
+			continue
+		var lb := row.get_node_or_null("Label") as Label
+		if lb == null:
+			continue
+		var active := i == bucket
+		lb.add_theme_color_override("font_color",
+			UITokens.DOSSIER_OXBLOOD if active else UITokens.DOSSIER_INK_MUTED)
+		lb.add_theme_font_override("font",
+			UITokens.dossier_font("sans_strong" if active else "sans"))
 
 
 func _categorical_color(bucket: int, offset: float) -> Color:

@@ -5,7 +5,14 @@ extends RefCounted
 ## 纯前端只读投影，绝不修改任何模拟或地图状态。
 
 const RESOURCE_EPSILON := 0.000001
-const MAX_RESOURCE_BADGES := 8
+const MAX_RESOURCE_BADGES := 6
+
+
+static func _compact_resource_name(raw_name: String) -> String:
+	var clean := raw_name.strip_edges()
+	if clean.ends_with("承载力"):
+		clean = clean.substr(0, clean.length() - 3)
+	return clean
 
 
 static func build_target_prospect(map: MapData, inspector: CellInspectorViewModel,
@@ -181,6 +188,7 @@ static func bind_controls(host) -> void:
 	host._state.prospect_title = host.get_node_or_null("%ProspectTitle") as Label
 	host._state.prospect_subtitle = host.get_node_or_null("%ProspectSubtitle") as Label
 	host._state.prospect_locate_button = host.get_node_or_null("%ProspectLocateButton") as Button
+	host._state.prospect_retarget_button = host.get_node_or_null("%ProspectRetargetButton") as Button
 	host._state.prospect_facts = host.get_node_or_null("%ProspectFactGrid") as InspectorFactGrid
 	host._state.prospect_resource_kicker = host.get_node_or_null("%ProspectResourceKicker") as Label
 	host._state.prospect_resource_badges = host.get_node_or_null("%ProspectResourceBadges") as BadgeRow
@@ -195,6 +203,9 @@ static func bind_controls(host) -> void:
 	if host._state.prospect_locate_button != null \
 			and not host._state.prospect_locate_button.pressed.is_connected(host._on_prospect_locate_pressed):
 		host._state.prospect_locate_button.pressed.connect(host._on_prospect_locate_pressed)
+	if host._state.prospect_retarget_button != null \
+			and not host._state.prospect_retarget_button.pressed.is_connected(host.begin_target_selection):
+		host._state.prospect_retarget_button.pressed.connect(host.begin_target_selection)
 	if host._state.view_expeditions_button != null \
 			and not host._state.view_expeditions_button.pressed.is_connected(host._on_view_expeditions_pressed):
 		host._state.view_expeditions_button.pressed.connect(host._on_view_expeditions_pressed)
@@ -223,49 +234,32 @@ static func paint(host) -> void:
 	host._state.prospect_card.visible = true
 	if host._state.prospect_title != null:
 		host._state.prospect_title.text = String(prospect.get("title", host._cell_name(host._target_cell)))
+		host._state.prospect_title.tooltip_text = "%s · %s" % [
+			String(prospect.get("region", "")), String(prospect.get("ownership", ""))]
+	if host._state.prospect_retarget_button != null:
+		host._state.prospect_retarget_button.text = "选点中…" if host._target_picking else "换目标"
+	var hab := float(prospect.get("habitability", 0.0))
+	var hab_caption := String(prospect.get("habitability_caption", ""))
+	var carrying := int(prospect.get("carrying_k_eff", 0))
+	var population := int(prospect.get("population", 0))
 	if host._state.prospect_subtitle != null:
 		var sub_parts := PackedStringArray()
-		for part in [String(prospect.get("region", "")), String(prospect.get("ownership", "")),
-				String(prospect.get("climate_text", ""))]:
-			if not part.is_empty():
-				sub_parts.append(part)
-		host._state.prospect_subtitle.text = " · ".join(sub_parts)
-	if host._state.prospect_facts != null:
-		var hab := float(prospect.get("habitability", 0.0))
-		var hab_caption := String(prospect.get("habitability_caption", ""))
-		var carrying := int(prospect.get("carrying_k_eff", 0))
-		var population := int(prospect.get("population", 0))
-		var facts: Array = [
-			{
-				"id": "prospect_hab",
-				"title": "定居适宜度",
-				"value": "%d%% · %s" % [int(round(hab * 100.0)), hab_caption],
-				"subtitle": String(prospect.get("geo_summary", "")),
-				"icon": "summary.overview",
-				"accent": UITokens.DOSSIER_VERDIGRIS if hab >= 0.62 else (UITokens.DOSSIER_BRASS if hab >= 0.42 else UITokens.DOSSIER_OXBLOOD),
-			},
-		]
+		sub_parts.append("适宜 %d%%（%s）" % [int(round(hab * 100.0)), hab_caption])
 		if population > 0:
-			facts.append({
-				"id": "prospect_pop",
-				"title": "现有 / 承载",
-				"value": "%s / %s" % [
-					UITokens.format_compact_number_cn(float(population), 0),
-					UITokens.format_compact_number_cn(float(carrying), 0) if carrying > 0 else "—"],
-				"subtitle": "本国已定居地块",
-				"icon": "family.metric.population",
-				"accent": UITokens.DOSSIER_OXBLOOD,
-			})
-		else:
-			facts.append({
-				"id": "prospect_carrying",
-				"title": "潜在承载",
-				"value": ("%s 人" % UITokens.format_compact_number_cn(float(carrying), 0)) if carrying > 0 else "待勘测",
-				"subtitle": "临河加成" if bool(prospect.get("has_river", false)) else "按本地粮食产能估算",
-				"icon": "ecology.growth",
-				"accent": UITokens.DOSSIER_VERDIGRIS,
-			})
-		host._state.prospect_facts.set_facts(facts)
+			var carry_text := UITokens.format_compact_number_cn(float(carrying), 0) if carrying > 0 else "—"
+			sub_parts.append("人口 %s / %s" % [
+				UITokens.format_compact_number_cn(float(population), 0), carry_text])
+		elif carrying > 0:
+			sub_parts.append("潜在承载 %s" % UITokens.format_compact_number_cn(float(carrying), 0))
+		var climate_text := String(prospect.get("climate_text", "")).strip_edges()
+		if not climate_text.is_empty():
+			sub_parts.append(climate_text)
+		host._state.prospect_subtitle.text = " · ".join(sub_parts)
+		host._state.prospect_subtitle.tooltip_text = "%s · %s · %s" % [
+			String(prospect.get("region", "")), String(prospect.get("ownership", "")),
+			host._state.prospect_subtitle.text]
+	if host._state.prospect_facts != null:
+		host._state.prospect_facts.visible = false
 
 	var resources: Array = prospect.get("resources", [])
 	var res_badges: Array = []
@@ -275,21 +269,13 @@ static func paint(host) -> void:
 		var accent := UITokens.DOSSIER_VERDIGRIS if level >= 4 else (
 			UITokens.DOSSIER_BRASS if level >= 3 else UITokens.DOSSIER_UMBER)
 		var reserve := float(item.get("reserve", 0.0))
-		var text := "%s · %s" % [String(item.get("name", "")), String(item.get("density_name", ""))]
+		var short_name := _compact_resource_name(String(item.get("name", "")))
+		var density_name := String(item.get("density_name", ""))
+		var text := "%s·%s" % [short_name, density_name] if not density_name.is_empty() else short_name
 		var tip := "%s：%s（储量 %s）" % [
-			String(item.get("name", "")), String(item.get("density_name", "")),
+			String(item.get("name", "")), density_name,
 			UITokens.format_compact_number_cn(reserve, 1)] if reserve > 0.0 else text
 		res_badges.append({"text": text, "tooltip": tip, "accent": accent})
-	if host._state.prospect_resource_badges != null:
-		host._state.prospect_resource_badges.visible = not res_badges.is_empty()
-		host._state.prospect_resource_badges.set_badges(res_badges)
-	if host._state.prospect_resource_note != null:
-		var gated := bool(prospect.get("resource_gated", false))
-		host._state.prospect_resource_note.visible = res_badges.is_empty()
-		host._state.prospect_resource_note.text = "当前科技尚未识别此地资源" if gated else "此地无明显自然资源"
-	if host._state.prospect_resource_kicker != null:
-		host._state.prospect_resource_kicker.text = "自然资源 · %d 种" % res_badges.size() if not res_badges.is_empty() else "自然资源"
-
 	var species: Array = prospect.get("species", [])
 	var sp_badges: Array = []
 	for raw in species:
@@ -297,8 +283,17 @@ static func paint(host) -> void:
 		var label := String(item.get("text", item.get("name", ""))).strip_edges()
 		if not label.is_empty():
 			sp_badges.append({"text": label, "accent": UITokens.ECO})
+	if host._state.prospect_resource_badges != null:
+		var merged_badges: Array = res_badges + sp_badges
+		host._state.prospect_resource_badges.visible = not merged_badges.is_empty()
+		host._state.prospect_resource_badges.set_badges(merged_badges)
+	if host._state.prospect_resource_note != null:
+		var gated := bool(prospect.get("resource_gated", false))
+		host._state.prospect_resource_note.visible = res_badges.is_empty() and sp_badges.is_empty()
+		host._state.prospect_resource_note.text = "当前科技尚未识别此地资源" if gated else "此地无明显自然资源"
+	if host._state.prospect_resource_kicker != null:
+		host._state.prospect_resource_kicker.visible = false
 	if host._state.prospect_species_kicker != null:
-		host._state.prospect_species_kicker.visible = not sp_badges.is_empty()
+		host._state.prospect_species_kicker.visible = false
 	if host._state.prospect_species_badges != null:
-		host._state.prospect_species_badges.visible = not sp_badges.is_empty()
-		host._state.prospect_species_badges.set_badges(sp_badges)
+		host._state.prospect_species_badges.visible = false

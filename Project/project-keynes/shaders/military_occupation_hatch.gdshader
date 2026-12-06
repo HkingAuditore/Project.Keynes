@@ -109,7 +109,7 @@ void fragment() {
 			float fine = 1.0 - smoothstep(0.20, 0.55, aa);
 			float blotch = pk_paper_blotch(world, lod);
 			vec3 stamp = texture(frontier_grain, fract(world * 0.018)).rgb;
-			float strength = float(lut.g) / 255.0;
+			float strength = clamp(lut.g, 0.0, 1.0);
 			vec3 base = mix(paper_tint.rgb, ink, 0.25 + strength * 0.35);
 			vec3 col = mix(base, ink, band * fine);
 			col *= 0.93 + stamp * 0.12;

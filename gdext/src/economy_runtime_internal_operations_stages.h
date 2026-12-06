@@ -71,6 +71,9 @@
     int64_t rebuild_production_input_reserves_for_cell(int32_t cell);
     void recount_production_input_reserve_totals();
     void resolve_building_maintenance_csr();
+    bool resolve_construction_group_material(
+        int32_t cell, int32_t group, int64_t base_quantity, bool frozen,
+        int32_t &out_good, int64_t &out_physical) const;
     bool is_storable_nonmonetary_good(int32_t good) const;
     int32_t resolved_maintenance_horizon_days(const BuildingType &type) const;
     int64_t merchant_protected_reserve(int32_t signal) const;

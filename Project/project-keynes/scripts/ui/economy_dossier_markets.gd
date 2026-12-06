@@ -181,34 +181,25 @@ static func market_model(owner: EconomyDossierViewModel, group_filter: String) -
 			"market_cells": int(EconomyDossierViewModel._at(page.get("market_cell_count", []), row))})
 		groups[group] = int(groups.get(group, 0)) + 1
 	var group_rows: Array = []
-	for group in EconomyDossierViewModel.GOOD_GROUPS:
-		if groups.has(group.id):
-			group_rows.append({"id": group.id, "name": group.name, "count": groups[group.id]})
+	var categories := EconomyDossierViewModel.good_categories()
+	if categories != null:
+		for index in range(categories.category_count()):
+			var cat_id := categories.category_id(index)
+			if groups.has(cat_id):
+				group_rows.append({
+					"id": cat_id,
+					"name": categories.category_name(index),
+					"count": groups[cat_id],
+				})
 	return {"ok": true, "cells": cells, "groups": group_rows}
 
 
 
 static func good_group(stable_id: String) -> String:
-	if EconomyDossierViewModel._good_group_cache.has(stable_id):
-		return EconomyDossierViewModel._good_group_cache[stable_id]
-	var group := "consumer"
-	var profile = GoodProfileRegistry.profile_by_id(stable_id)
-	if profile != null:
-		for tag in profile.technology_tags:
-			var matched := EconomyDossierViewModel._group_for_tag(String(tag))
-			if not matched.is_empty():
-				group = matched
-				break
-	EconomyDossierViewModel._good_group_cache[stable_id] = group
-	return group
-
-
-
-static func _group_for_tag(tag: String) -> String:
-	for entry in EconomyDossierViewModel.GOOD_GROUPS:
-		if (entry.tags as Array).has(tag):
-			return String(entry.id)
-	return ""
+	var categories := EconomyDossierViewModel.good_categories()
+	if categories == null:
+		return "consumer"
+	return categories.category_id_for(stable_id)
 
 
 # ── 贸易 ────────────────────────────────────────────────────────────────

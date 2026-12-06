@@ -102,10 +102,27 @@ func _ready() -> void:
 	set_process(is_visible_in_tree())
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible and _failed:
+		return_requested.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and _failed and event.is_action_pressed("ui_cancel"):
+		return_requested.emit()
+		get_viewport().set_input_as_handled()
+
+
 func _size_card() -> void:
-	_card.custom_minimum_size.x = minf(640.0, maxf(240.0, size.x - 64.0))
+	var insets := TouchUI.safe_insets()
+	var safe_x := float(insets.get("left", 0.0)) + float(insets.get("right", 0.0))
+	var safe_top := float(insets.get("top", 0.0))
+	var safe_bottom := float(insets.get("bottom", 0.0))
+	var avail_w := maxf(240.0, size.x - safe_x - 32.0)
+	var avail_h := maxf(200.0, size.y - safe_top - safe_bottom - 24.0)
+	_card.custom_minimum_size.x = minf(640.0, avail_w)
 	if _failure_detail_edit != null:
-		_failure_detail_edit.custom_minimum_size.y = clampf(size.y * 0.25, 60.0, 160.0)
+		_failure_detail_edit.custom_minimum_size.y = clampf(avail_h * 0.24, 56.0, 160.0)
 	_set_failure_card_expanded(_failed)
 
 
@@ -319,7 +336,17 @@ func _set_failure_card_expanded(expanded: bool) -> void:
 	var center := get_node_or_null("Center") as Control
 	if center == null:
 		return
-	center.offset_top = -minf(maxf(size.y - 48.0, 240.0), 620.0) if expanded else -244.0
+	var insets := TouchUI.safe_insets()
+	var safe_left := float(insets.get("left", 0.0))
+	var safe_right := float(insets.get("right", 0.0))
+	var safe_top := float(insets.get("top", 0.0))
+	var safe_bottom := float(insets.get("bottom", 0.0))
+	center.offset_left = safe_left + 12.0
+	center.offset_right = -(safe_right + 12.0)
+	var bottom_pad := maxf(16.0, safe_bottom + 12.0)
+	center.offset_bottom = -bottom_pad
+	var max_span := maxf(160.0, size.y - safe_top - bottom_pad - 12.0)
+	center.offset_top = -(minf(max_span, 620.0) if expanded else minf(max_span, 220.0)) - bottom_pad
 
 
 func _export_button_default_text() -> String:

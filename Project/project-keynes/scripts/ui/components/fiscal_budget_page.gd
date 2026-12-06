@@ -44,18 +44,17 @@ const POOL_SECTIONS := [SECTION_NATIONAL, SECTION_TECHNOLOGY,
 
 const SECTION_META := {
 	"national": {"title": "国家购买总额", "icon": &"metric.treasury",
-		"tone": UITokens.DOSSIER_BRASS,
-		"note": "每日从国库现金拨出，供科技、时代晋升与派遣共同使用"},
+		"tone": UITokens.DOSSIER_BRASS, "note": ""},
 	"technology": {"title": "科技", "icon": &"metric.technology",
-		"tone": UITokens.DOSSIER_SLATE, "note": "共同额度中投向科技值采购的份额"},
+		"tone": UITokens.DOSSIER_SLATE, "note": ""},
 	"era": {"title": "时代收购", "icon": &"system.clock",
-		"tone": UITokens.DOSSIER_UMBER, "note": "升级时代所需物资的收购份额"},
+		"tone": UITokens.DOSSIER_UMBER, "note": ""},
 	"colonization": {"title": "开拓", "icon": &"metric.territory",
-		"tone": UITokens.DOSSIER_VERDIGRIS, "note": "派遣储备，供新地块开拓使用"},
+		"tone": UITokens.DOSSIER_VERDIGRIS, "note": ""},
 	"military": {"title": "军事", "icon": &"military.banner",
 		"tone": UITokens.DOSSIER_OXBLOOD, "note": ""},
 }
-const POOL_TAG_TEXT := "共同额度 · 科技 / 时代收购 / 开拓 合计 100%"
+const POOL_TAG_TEXT := "共同额度"
 ## 军事栏不挂组标签：标题与读数在卡片头上，「独立信封 · 军饷 / 维护 / 装备给养」
 ## 这类说明只是复述下面三条通道的名字。空串让 `_make_group` 只占等高位置。
 const MILITARY_TAG_TEXT := ""
@@ -68,7 +67,7 @@ const COLUMN_SEPARATION := 12.0
 var _root: VBoxContainer = null
 var _ribbon: Control = null
 var _scroll: ScrollContainer = null
-var _columns: HBoxContainer = null
+var _columns: BoxContainer = null
 var _pool_group: VBoxContainer = null
 ## 共同额度四块撕纸排成 2×2：桌面一屏能同时看到四条滑条，窄屏退回单列。
 var _pool_grid: GridContainer = null
@@ -129,11 +128,13 @@ func _build() -> void:
 	pad.add_theme_constant_override("margin_right", int(PAD_X))
 	pad.add_theme_constant_override("margin_bottom", int(PAD_BOTTOM))
 	_scroll.add_child(pad)
-	_columns = UIControlParts.h_box_container()
+	_columns = UIControlParts.box_container()
 	_columns.name = "Columns"
+	_columns.vertical = false
 	_columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_columns.add_theme_constant_override("separation", int(COLUMN_SEPARATION))
 	pad.add_child(_columns)
+	resized.connect(_apply_columns_layout)
 
 
 ## 注入玩家会话：财政页自身不提交命令，只把滑条意图转成信号交给工作区。
@@ -332,11 +333,17 @@ func _group_for(section_id: String) -> Control:
 func _apply_columns_layout() -> void:
 	if _pool_group == null or _military_group == null:
 		return
-	# 宽屏左栏更宽：四条滑条要能一眼扫完；窄屏收敛成接近等比，避免右栏被挤爆。
-	_pool_group.size_flags_stretch_ratio = 3.0 if not _compact else 1.5
-	_military_group.size_flags_stretch_ratio = 2.0 if not _compact else 1.0
+	var stack_vertical := _compact or (size.x > 1.0 and size.x < 860.0)
+	if _columns != null:
+		_columns.vertical = stack_vertical
+	if _scroll != null:
+		# 紧凑或竖排模式下交由外层 EconomyWorkspace/Viewport 统一滚，避免三层嵌套滚轮打架。
+		_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED \
+			if stack_vertical else ScrollContainer.SCROLL_MODE_AUTO
+	_pool_group.size_flags_stretch_ratio = 3.0 if not stack_vertical else 1.0
+	_military_group.size_flags_stretch_ratio = 2.0 if not stack_vertical else 1.0
 	if _pool_grid != null:
-		_pool_grid.columns = 2 if not _compact else 1
+		_pool_grid.columns = 2 if (not stack_vertical and (size.x <= 1.0 or size.x >= 960.0)) else 1
 
 
 ## 键盘 / 手柄：四条滑条串成一条纵向链，Tab 与方向键都沿版面顺序走。
@@ -425,7 +432,7 @@ func _add_detail_label(body: VBoxContainer, entry: Dictionary) -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	line.add_theme_font_size_override("font_size", 12)
+	line.add_theme_font_size_override("font_size", 14)
 	line.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	body.add_child(line)
 	entry["detail_label"] = line
@@ -743,36 +750,20 @@ func _share_value_text(section_id: String) -> String:
 	return _percent(int(policy.colonization))
 
 func _technology_detail_text() -> String:
-	if not bool(_model.get("available", false)):
-		return "科技采购预算随国库账目一起待命。"
-	if not _procurement_enabled():
-		return "国家购买已关闭，科技值暂不采购。"
 	return ""
 
 func _era_detail_text() -> String:
-	if not bool(_model.get("available", false)):
-		return "时代收购预算随国库账目一起待命。"
-	if not _procurement_enabled():
-		return "国家购买已关闭，时代收购暂停。"
-	var policy := _channel_policy()
-	if bool(policy.all_paused):
-		return "科技、时代收购与开拓份额均为 0，三条通道全部暂停采购。"
-	if not bool((_model.get("procurement", {}) as Dictionary).get("era_active", false)):
-		return "当前没有待收购的时代物资，份额先记在这里，有待收购项目时生效。"
-	if int(policy.era) <= 0:
-		return "时代收购份额为 0，即使有需求也不采购。"
+	if not bool(_model.get("available", false)) or not _procurement_enabled():
+		return ""
+	if bool(_channel_policy().all_paused):
+		return "三条通道全部暂停采购"
 	return ""
 
 func _colonization_detail_text() -> String:
-	if not bool(_model.get("available", false)):
-		return "开拓储备随国库账目一起待命。"
-	if not _procurement_enabled():
-		return "国家购买已关闭，开拓派遣暂停。"
-	var policy := _channel_policy()
-	if bool(policy.all_paused):
-		return "科技、时代收购与开拓份额均为 0，三条通道全部暂停采购。"
-	if int(policy.colonization) <= 0:
-		return "开拓份额为 0，派遣储备不再补充。"
+	if not bool(_model.get("available", false)) or not _procurement_enabled():
+		return ""
+	if bool(_channel_policy().all_paused):
+		return "三条通道全部暂停采购"
 	return ""
 
 func _military_value_text() -> String:

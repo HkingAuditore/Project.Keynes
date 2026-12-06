@@ -344,6 +344,11 @@
                 error = "save_building_fact_quote_payload_truncated";
                 return false;
             }
+            if (_restore.schema_version >= 66 &&
+                !read_le(bytes, cursor, group.owner_vacancy_cycles)) {
+                error = "save_building_vacancy_payload_truncated";
+                return false;
+            }
             // A collapsed lot stays in the store as count == 0 until the prune
             // pass drops its identity; the row itself still carries the cell,
             // type and owner key, so rejecting zero here made a legally written

@@ -31,8 +31,8 @@ const COUNT_UP_SECONDS := 0.45
 const GAP_BLOCK := 44.0
 const GAP_CHAPTER := 160.0
 const GAP_CHAPTER_COMPACT := 108.0
-const RUNNING_HEAD_HEIGHT := 44.0
-const FOOTER_HEIGHT := 40.0
+const RUNNING_HEAD_HEIGHT := 46.0
+const FOOTER_HEIGHT := 46.0
 const RAIL_WIDTH := 116.0
 const PENCIL_STROKE := Color(0.17, 0.19, 0.20)
 const PENCIL_SHADOW := Color(0.29, 0.28, 0.25)
@@ -86,9 +86,9 @@ static func unit(viewport: Vector2) -> float:
 	return clampf(viewport.y / 1080.0, 0.66, 1.5)
 
 
-## 正文栏宽。30–37 个汉字是舒适阅读的区间；旧版 50 字必须收掉。
+## 正文栏宽：小屏适度放宽占比，避免 1280/930 视口左右空出过多桌布而把账簿与图表挤小。
 static func measure(viewport: Vector2) -> float:
-	return clampf(viewport.x * 0.36, 300.0, 660.0)
+	return clampf(viewport.x * 0.44, 360.0, 680.0)
 
 
 ## 纸内边距：纸缘到正文栏。随栏宽走，保证纸的"留白比例"恒定。
@@ -206,7 +206,7 @@ static func chart_width(viewport: Vector2) -> float:
 
 ## 封面主标题字号：由纸宽决定，纸越窄标题越小，但永远占纸宽的 55–62%。
 static func cover_title_size(paper_width_value: float) -> int:
-	return int(clampf(paper_width_value * 0.132, 80.0, 124.0))
+	return int(clampf(paper_width_value * 0.138, 92.0, 128.0))
 
 
 static func cover_seal_size(paper_width_value: float) -> float:

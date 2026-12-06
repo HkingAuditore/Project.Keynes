@@ -605,6 +605,59 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
             error = "country_economy_asset_self_test_soft_reject_terminal_invalid";
             return false;
         }
+
+        // Case 3: FISCAL_RESERVE with partial available cash (100 - 60 = 40 < 70)
+        // must clamp to available (40) instead of rejecting, matching the sync
+        // path's all_or_nothing=false contract.
+        RuntimeEconomyAssetRequest fiscal_partial = direct_fail;
+        fiscal_partial.operation = RuntimeEconomyAssetOperation::FISCAL_RESERVE;
+        fiscal_partial.transaction_id = 7303;
+        fiscal_partial.request_id = 7303;
+        fiscal_partial.operation_sequence = 7303;
+        fiscal_partial.requested_cash = 70;
+        fiscal_partial.requested_quantity = 70;
+        fiscal_partial.requested_goods_total = 70;
+
+        // Case 4: FISCAL_RESERVE when available cash is 0 (in-flight consumes
+        // all 100) must soft-reject with country_economy_asset_cash_insufficient.
+        RuntimeEconomyAssetRequest fiscal_zero = fiscal_partial;
+        fiscal_zero.transaction_id = 7304;
+        fiscal_zero.request_id = 7304;
+        fiscal_zero.operation_sequence = 7304;
+
+        if (!reject_probe->enqueue_economy_origin_country_asset(
+                fiscal_partial, local_error) ||
+            !reject_probe->enqueue_economy_origin_country_asset(
+                fiscal_zero, local_error)) {
+            error = local_error.empty()
+                ? "country_economy_asset_self_test_fiscal_reserve_seed_failed"
+                : local_error;
+            return false;
+        }
+        prepare_error.clear();
+        (void)reject_probe->prepare_economy_origin_country_assets(prepare_error);
+        if (!prepare_error.empty()) {
+            error = "country_economy_asset_self_test_fiscal_reserve_prepare_error:" +
+                prepare_error;
+            return false;
+        }
+        const auto partial_it =
+            reject_probe->_country_economy_asset_requests.find(
+                fiscal_partial.request_id);
+        RuntimeEconomyAssetResult zero_term;
+        if (partial_it == reject_probe->_country_economy_asset_requests.end() ||
+            partial_it->second.state != RuntimeEconomyAssetState::COUNTRY_PREPARED ||
+            partial_it->second.prepared_quantity != 40 ||
+            partial_it->second.reserved_cash != 40 ||
+            !reject_probe->country_economy_asset_terminal_result(
+                fiscal_zero.request_id, zero_term) ||
+            zero_term.code != RuntimeEconomyAssetResultCode::REJECTED ||
+            std::strcmp(zero_term.reason.data(),
+                        "country_economy_asset_cash_insufficient") != 0 ||
+            zero_term.country_slot != -1 || zero_term.country_generation != 0) {
+            error = "country_economy_asset_self_test_fiscal_reserve_partial_invalid";
+            return false;
+        }
     }
     return true;
 }

@@ -70,6 +70,9 @@ static func _on_dialog_resized(owner: ObjectDetailDialog) -> void:
 	owner._sync_kpi_density()
 	owner._sync_cohort_radar_split()
 	owner._fit_fact_grids()
+	var dialog := owner.get_node_or_null("Center/Dialog") as Control
+	if dialog != null:
+		UIAnimation.refresh_rest_position(dialog)
 
 
 

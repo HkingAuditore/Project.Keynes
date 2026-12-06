@@ -130,13 +130,16 @@ func item_rect(index: int) -> Rect2:
 
 
 func action_rect(card: Rect2) -> Rect2:
-	return Rect2(card.end.x - ACTION_WIDTH - TREE_BUTTON - 16.0,
-		card.position.y + 10.0, ACTION_WIDTH, ACTION_HEIGHT)
+	var gap := 22.0 if TouchUI.is_touch() else 16.0
+	var aw := 42.0 if TouchUI.is_touch() else ACTION_WIDTH
+	var ah := 42.0 if TouchUI.is_touch() else ACTION_HEIGHT
+	var tw := 38.0 if TouchUI.is_touch() else TREE_BUTTON
+	return Rect2(card.end.x - aw - tw - gap, card.position.y + 8.0, aw, ah)
 
 
 func tree_rect(card: Rect2) -> Rect2:
-	return Rect2(card.end.x - TREE_BUTTON - 8.0, card.position.y + 11.0,
-		TREE_BUTTON, TREE_BUTTON)
+	var tw := 38.0 if TouchUI.is_touch() else TREE_BUTTON
+	return Rect2(card.end.x - tw - 8.0, card.position.y + 10.0, tw, tw)
 
 
 func _rebuild_if_needed() -> void:
@@ -191,7 +194,7 @@ func _rebuild_if_needed() -> void:
 		_sections.append({"title": "可立即研究", "caption": "加入队列后按研究投入比例推进",
 			"groups": groups})
 	if not pending.is_empty():
-		_sections.append({"title": "待生效", "caption": "",
+		_sections.append({"title": "即将完成", "caption": "",
 			"groups": [{"domain": -1, "members": pending}]})
 	_relayout()
 

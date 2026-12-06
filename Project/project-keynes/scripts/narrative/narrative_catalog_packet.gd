@@ -27,11 +27,17 @@ const UNREST_PROFESSIONS := {
 
 static func build(catalog: NarrativeEventCatalog, generator, clock: WorldClock,
 		player: int, seed: int, enable_ai: bool, pause_mask: int) -> Dictionary:
-	var economy = generator.get_economy_facade()
-	var country = generator.get_country_facade().native_catalog()
+	var economy = generator.get_economy_facade() \
+		if generator != null and generator.has_method("get_economy_facade") else null
+	var country_facade = generator.get_country_facade() \
+		if generator != null and generator.has_method("get_country_facade") else null
+	var country: Dictionary = country_facade.native_catalog() \
+		if country_facade != null and country_facade.has_method("native_catalog") else {}
 	var professions := {}
-	for id: String in economy.profession_ids():
-		professions[id] = economy.profession_display_name(StringName(id))
+	if economy != null and economy.has_method("profession_ids"):
+		for id: String in economy.profession_ids():
+			professions[id] = economy.profession_display_name(StringName(id)) \
+				if economy.has_method("profession_display_name") else id
 	var good_names := {}
 	var good_ids_raw: PackedStringArray = country.get("good_ids", PackedStringArray())
 	for gid: String in good_ids_raw:

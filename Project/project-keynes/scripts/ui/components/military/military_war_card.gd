@@ -69,12 +69,13 @@ func _style_action_button() -> void:
 func set_type_scale(value_px: int) -> void:
 	var size := maxi(UITokens.FONT_SMALL, value_px)
 	_score.add_theme_font_size_override("font_size", size)
+	_title.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 	_title.add_theme_font_size_override("font_size", size + 2)
 
 
 func set_data(data: Dictionary) -> void:
 	war_id = int(data.get("id", 0))
-	_title.text = "对%s" % String(data.get("enemy_name", "敌国"))
+	_title.text = "对 %s" % String(data.get("enemy_name", "敌国"))
 	_role.text = String(data.get("role", ""))
 	_days.text = "已战 %d 日" % int(data.get("days", 0))
 	var score := float(data.get("score", 0.0))

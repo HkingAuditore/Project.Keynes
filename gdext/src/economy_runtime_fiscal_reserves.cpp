@@ -498,13 +498,20 @@ bool NativeEconomyRuntime::advance_fiscal_reservation(std::string &error) {
                 &continuation.pending_request_id)) {
             if (fiscal_transaction_error == "country_economy_asset_host_pending")
                 return true;
-            return fail(fiscal_transaction_error.empty()
-                ? "fiscal_reserve_transaction_failed"
-                : fiscal_transaction_error.c_str());
+            if (fiscal_transaction_error == "country_economy_asset_cash_insufficient" ||
+                fiscal_transaction_error == "country_fiscal_async_reserve_cash_insufficient") {
+                continuation.pending_request_id = 0;
+                reserved = 0;
+            } else {
+                return fail(fiscal_transaction_error.empty()
+                    ? "fiscal_reserve_transaction_failed"
+                    : fiscal_transaction_error.c_str());
+            }
+        } else {
+            continuation.pending_request_id = 0;
+            if (reserved <= 0 || reserved > reserve_request)
+                return fail("fiscal_reserve_quantity_invalid");
         }
-        continuation.pending_request_id = 0;
-        if (reserved <= 0 || reserved > reserve_request)
-            return fail("fiscal_reserve_quantity_invalid");
     }
     _fiscal_escrow_by_country.write_scalar(static_cast<size_t>(country), reserved, market_mutation_sink());
     continuation.last_reserved = reserved;

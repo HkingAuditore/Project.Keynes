@@ -1,5 +1,8 @@
 extends RefCounted
 
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+
 static func _apply_responsive_layout(host) -> void:
 	# 移动端：设计像素经 content_scale 换算成 dp（见 scripts/ui/mobile_ui_scaling.gd），
 	# 所以这里的 size 已经是**设计像素**，断点阈值可以照旧理解成 1600×960 坐标系。
@@ -22,23 +25,32 @@ static func _apply_responsive_layout(host) -> void:
 	var side_margin := 12 if narrow else (24 if compact_spread else 48)
 	var top_margin := 12 if narrow else 28
 	var bottom_margin := 38 if narrow else 34
-	host._page_margin.add_theme_constant_override("margin_left", side_margin + int(round(safe_left)))
-	host._page_margin.add_theme_constant_override("margin_right", side_margin + int(round(safe_right)))
+	var raw_inner_w := maxf(280.0, host.size.x - safe_left - safe_right)
+	var extra_ultra := 0
+	if raw_inner_w > ViewportProfile.ULTRAWIDE_CONTENT_MAX + float(side_margin * 2):
+		extra_ultra = int(floor((raw_inner_w - ViewportProfile.ULTRAWIDE_CONTENT_MAX) * 0.5)) - side_margin
+		extra_ultra = maxi(0, extra_ultra)
+	host._page_margin.add_theme_constant_override("margin_left", side_margin + extra_ultra + int(round(safe_left)))
+	host._page_margin.add_theme_constant_override("margin_right", side_margin + extra_ultra + int(round(safe_right)))
 	host._page_margin.add_theme_constant_override("margin_top", top_margin + int(round(safe_top)))
 	host._page_margin.add_theme_constant_override("margin_bottom", bottom_margin + int(round(safe_bottom)))
 	host._status_label.offset_left = side_margin + safe_left
 	host._status_label.offset_right = -(side_margin + safe_right)
+	host._status_label.offset_bottom = -(8.0 + safe_bottom)
+	host._status_label.offset_top = -(34.0 + safe_bottom)
 
-	var avail_w := maxf(280.0, host.size.x - float(side_margin * 2) - safe_left - safe_right)
-	var avail_h := maxf(320.0, host.size.y - float(top_margin + bottom_margin) - safe_top - safe_bottom)
+	var avail_w := maxf(280.0, host.size.x - float((side_margin + extra_ultra) * 2) - safe_left - safe_right)
+	var avail_h := maxf(260.0, host.size.y - float(top_margin + bottom_margin) - safe_top - safe_bottom)
 	if is_instance_valid(host._shader_progress):
-		# 左边缘跟页面边距对齐（窄窗口时不会出框）；纵向固定在左下角，
-		# 底边比 StatusLabel 的顶边再高一点（-44 vs -34），两行文字不叠。
+		# 左边缘跟页面边距对齐（含刘海安全区）；纵向贴在 StatusLabel 上方。
 		var strip_w := minf(host.WEB_PROGRESS_MAX_WIDTH, maxf(host.WEB_PROGRESS_MIN_WIDTH, avail_w))
-		host._shader_progress.offset_left = float(side_margin)
-		host._shader_progress.offset_right = float(side_margin) + strip_w
+		var strip_h := maxf(28.0, host._shader_progress.offset_bottom - host._shader_progress.offset_top)
+		host._shader_progress.offset_left = float(side_margin) + safe_left
+		host._shader_progress.offset_right = float(side_margin) + safe_left + strip_w
+		host._shader_progress.offset_bottom = -(44.0 + safe_bottom)
+		host._shader_progress.offset_top = host._shader_progress.offset_bottom - strip_h
 	if host._diagnostics_panel != null:
-		host._diagnostics_panel.apply_layout(float(side_margin), safe_right, safe_bottom, touch)
+		host._diagnostics_panel.apply_layout(float(side_margin), safe_right, safe_bottom, touch, safe_top, String(host._current_page_key))
 	var short_h := avail_h < 450.0
 	if host._home_tome_shell != null:
 		var shell_w := minf(host.HOME_PANEL_WIDTH, avail_w)
@@ -80,13 +92,14 @@ static func _apply_responsive_layout(host) -> void:
 		var right_ratio := 0.34 if (touch and host.size.x < 1400.0) else 0.48
 		host._right_column.custom_minimum_size.x = 0.0 if compact_spread else avail_w * right_ratio
 	if host._settings_spread != null:
-		host._settings_spread.vertical = compact_spread
+		host._settings_spread.vertical = compact_spread or narrow
 	# 大缩放档（125%/150%/200%）把逻辑画布压到 640/480 高，设置页的 ScrollContainer
 	# 会被挤到接近 0，表单整块不可见（实测 200% 只剩标题和按钮）。给一个最低高度兜底：
 	# 宁可让 Column 溢出到页面外由外层裁切，也不能让玩家看不到选项。
 	var settings_scroll := host.get_node_or_null("%SettingsScroll") as ScrollContainer
 	if settings_scroll != null:
-		settings_scroll.custom_minimum_size.y = 0.0 if compact_spread else 220.0
+		settings_scroll.custom_minimum_size.y = 0.0 if (compact_spread or short_h) else 220.0
+	TouchUI.widen_scrollbars(host)
 
 	var slip_widths: Array[float] = [282.0, 270.0, 260.0, 250.0]
 	var slip_heights := PackedFloat32Array([44.0, 42.0, 42.0, 42.0]) if short_h else PackedFloat32Array([52.0, 48.0, 48.0, 48.0])

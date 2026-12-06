@@ -3,6 +3,7 @@ extends "res://scripts/ui/main_menu_world_setup.gd"
 const MenuLayout = preload("res://scripts/ui/main_menu_layout.gd")
 const DiagnosticsPanel = preload("res://scripts/ui/main_menu_diagnostics_panel.gd")
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const TouchInspectable := preload("res://scripts/ui/components/touch_inspectable.gd")
 const SavePreviewCodecScript = preload("res://scripts/game/save_preview_codec.gd")
 const ButtonContentScene := preload("res://scenes/ui/main_menu_button_content.tscn")
 const MenuButtonScene := preload("res://scenes/ui/main_menu_button.tscn")
@@ -137,14 +138,21 @@ func _start_web_autotest() -> bool:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _current_page_key != "home":
-		_show_home()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _diagnostics_panel != null and _diagnostics_panel.dismiss_modal():
+			return
+		if _current_page_key != "home":
+			_show_home()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and _current_page_key != "home":
-		_show_home()
-		get_viewport().set_input_as_handled()
+	if event.is_action_pressed("ui_cancel"):
+		if _diagnostics_panel != null and _diagnostics_panel.dismiss_modal():
+			get_viewport().set_input_as_handled()
+			return
+		if _current_page_key != "home":
+			_show_home()
+			get_viewport().set_input_as_handled()
 
 
 func _bind_settings_controls() -> void:
@@ -153,8 +161,10 @@ func _bind_settings_controls() -> void:
 		"resolution": %Resolution,
 		"vsync": %Vsync,
 		"graphics": %GraphicsQualityOptions,
+		"event_pause": get_node_or_null("%EventPauseOptions"),
 		"ui_scale": %UIScale,
 		"ui_layout": %UILayout,
+		"ui_shell": get_node_or_null("%UIShell"),
 		"volume": %Volume,
 		"muted": %Muted,
 		"reduce_motion": %ReduceMotion,
@@ -288,8 +298,11 @@ func _focus_default_for_page(page_key: String) -> void:
 			if %LoadBackButton != null and %LoadBackButton.is_visible_in_tree():
 				%LoadBackButton.grab_focus()
 		"settings":
-			if %ApplySettingsButton != null and %ApplySettingsButton.is_visible_in_tree():
-				_settings_controls.graphics.focus_preset()
+			var settings_scroll := get_node_or_null("%SettingsScroll") as ScrollContainer
+			if not TouchUI.is_touch() and %ApplySettingsButton != null and %ApplySettingsButton.is_visible_in_tree():
+				%ApplySettingsButton.grab_focus()
+			if settings_scroll != null:
+				settings_scroll.scroll_vertical = 0
 
 
 func _show_home(animate: bool = true) -> void:
@@ -359,6 +372,7 @@ func _add_save_slot(slot: Dictionary, save_service) -> void:
 	if bool(slot.get("exists", false)) and load_button.disabled:
 		var reason := String(slot.get("reason", "版本不兼容"))
 		load_button.tooltip_text = reason
+		TouchInspectable.bind_disabled_reason(load_button, label, func() -> String: return reason)
 		description.text += " · 不可用"
 	_load_slots.add_child(row)
 
@@ -414,12 +428,21 @@ func _show_settings() -> void:
 		_settings_controls.ui_layout.visible = false
 		_configure_option(_settings_controls.ui_scale,
 			["80%", "100%", "125%", "150%"], [80, 100, 125, 150], current.ui_scale_percent)
+	var ui_shell_opt := _settings_controls.get("ui_shell") as OptionButton
+	if ui_shell_opt != null:
+		_configure_option(ui_shell_opt,
+			["自动（小屏分级）", "分级目录", "桌面分栏"],
+			["auto", "hierarchical", "split"],
+			String(current.get("ui_shell_preference", "auto")))
 	_settings_controls.vsync.button_pressed = bool(current.vsync)
 	_settings_controls.volume.value = float(current.master_volume)
 	if _volume_value_label != null:
 		_volume_value_label.text = "%d%%" % int(round(float(current.master_volume) * 100.0))
 	_settings_controls.muted.button_pressed = bool(current.master_muted)
 	_settings_controls.reduce_motion.button_pressed = bool(current.get("reduce_motion",false))
+	var event_pause = _settings_controls.get("event_pause")
+	if event_pause != null and event_pause.has_method("configure"):
+		event_pause.configure(int(current.get("event_pause_mask", 255)))
 
 
 func _configure_option(option: OptionButton, labels: Array, values: Array, selected) -> void:
@@ -524,6 +547,7 @@ func _decorate_text_button(button: Button, text_value: String, icon: String, fon
 	IconButton.apply_to_label(icon_label, StringName(icon), font_size)
 	var text_label := content.get_node("Row/Label") as Label
 	text_label.text = text_value
+	text_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text_label.add_theme_font_size_override("font_size", font_size)
 	if button.theme_type_variation == &"PKSealPrimaryButton":
 		icon_label.add_theme_color_override("font_color", UITokens.PAPERCUT_SEAL_GOLD)
@@ -624,6 +648,12 @@ func _apply_settings() -> void:
 		payload["ui_layout_mode"] = _settings_controls.ui_layout.get_selected_metadata()
 	else:
 		payload["ui_scale_percent"] = picked_scale
+	var ui_shell_opt := _settings_controls.get("ui_shell") as OptionButton
+	if ui_shell_opt != null and ui_shell_opt.selected >= 0:
+		payload["ui_shell_preference"] = String(ui_shell_opt.get_selected_metadata())
+	var event_pause = _settings_controls.get("event_pause")
+	if event_pause != null and event_pause.has_method("value"):
+		payload["event_pause_mask"] = int(event_pause.value())
 	var result := GameSettings.update(payload.merged(_settings_controls.graphics.settings_payload()))
 	_status_label.text = "设置已应用。" if bool(result.get("ok", false)) else String(result.message)
 

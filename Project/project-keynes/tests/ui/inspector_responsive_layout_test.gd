@@ -32,6 +32,7 @@ func _run() -> void:
 	await _check_scene_geometry(failures)
 	await _check_detail_close_width_restore(failures)
 	await _check_list_wing_scene(failures)
+	await _check_mobile_drill_scene(failures)
 	await _check_military_row_cost(failures)
 	if failures.is_empty():
 		print("[inspector-responsive-layout] PASS")
@@ -429,5 +430,48 @@ func _check_list_wing_scene(failures: PackedStringArray) -> void:
 	await process_frame
 	if panel.has_list_wing() or panel.list_wing_open():
 		failures.append("military tab should not open ListShell")
+	root.queue_free()
+	await process_frame
+
+
+func _check_mobile_drill_scene(failures: PackedStringArray) -> void:
+	var root := Control.new()
+	root.name = "UIRoot"
+	root.size = Vector2(640.0, 360.0)
+	root.theme = load("res://assets/themes/player_ui_theme.tres") as Theme
+	get_root().add_child(root)
+	var panel := (load("res://scenes/ui/inspector_panel.tscn") as PackedScene) \
+		.instantiate() as InspectorPanel
+	root.add_child(panel)
+	panel.visible = true
+	panel.size = Vector2(580.0, 340.0)
+	panel.set_model_for_selection({
+		"cell_index": 7,
+		"header": {"kicker": "区域 1, 1", "title": "沃野城", "subtitle": "测试国"},
+		"kpis": [],
+		"tabs": [
+			{"id": "geography", "label": "地理", "icon": "geo"},
+			{"id": "population", "label": "人口", "icon": "population.crowd"},
+		],
+		"categories": {
+			"geography": {"sections": [{"id": "s1", "title": "地貌", "metrics": [{"id": "m1", "title": "地形", "value": "平原"}]}]},
+			"population": {"metrics": [{"id": "p1", "title": "人口", "value": "100"}]},
+		},
+	})
+	await process_frame
+	if not panel.is_mobile_hierarchical():
+		failures.append("640x360 inspector did not enter mobile hierarchical drill mode")
+	panel.select_tab("population")
+	await process_frame
+	if not panel.can_go_back_mobile_step():
+		failures.append("selecting a tab on mobile did not drill into L2 subview")
+	panel.show_object_detail(_family_detail_payload())
+	await process_frame
+	if not panel.detail_open():
+		failures.append("opening object detail on mobile did not enter L3")
+	if not panel.go_back_mobile_step() or panel.detail_open():
+		failures.append("first mobile back did not pop L3 object detail")
+	if not panel.go_back_mobile_step() or panel.can_go_back_mobile_step():
+		failures.append("second mobile back did not return from L2 to L1 overview")
 	root.queue_free()
 	await process_frame

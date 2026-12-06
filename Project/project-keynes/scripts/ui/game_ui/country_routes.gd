@@ -31,7 +31,19 @@ func _ensure_research_toast(host) -> void:
 		return
 	host._research_toast = host.ResearchToastScene.instantiate() as ResearchToast
 	host._research_toast.name = "ResearchToast"
-	host._research_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host._research_toast.mouse_filter = Control.MOUSE_FILTER_PASS
+	if host._research_toast.has_signal("toast_activated"):
+		var host_ref: WeakRef = weakref(host)
+		host._research_toast.toast_activated.connect(func(kind: String, _entry: Dictionary) -> void:
+			var target = host_ref.get_ref()
+			if target == null or not is_instance_valid(target):
+				return
+			if kind == "research":
+				target.open_country_section("technology")
+			elif kind == "era" and target.has_method("_on_era_indicator_pressed"):
+				target._on_era_indicator_pressed()
+			elif kind == "family_prestige":
+				target.open_country_section("politics"))
 	hud.add_child(host._research_toast)
 	host._layout_research_toast()
 

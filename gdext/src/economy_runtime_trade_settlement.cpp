@@ -308,6 +308,20 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
                 else if (good_id == "oceanic_vessels") contact_rule = 9;
                 else if (good_id == "bast_fiber") contact_rule = 10;
                 else if (good_id == "medicinal_herbs") contact_rule = 11;
+                else if (good_id == "copper_ore" || good_id == "copper" ||
+                         good_id == "copper_tools" || good_id == "bronze_tools")
+                    contact_rule = 12;
+                else if (good_id == "iron_ore" || good_id == "wrought_iron" ||
+                         good_id == "steel" || good_id == "tools")
+                    contact_rule = 13;
+                else if (good_id == "coal" || good_id == "coke") contact_rule = 14;
+                else if (good_id == "horses") contact_rule = 15;
+                else if (good_id == "clay" || good_id == "adobe_brick" ||
+                         good_id == "pottery" || good_id == "bricks")
+                    contact_rule = 16;
+                else if (good_id == "brine" || good_id == "salt") contact_rule = 17;
+                else if (good_id == "crude_oil" || good_id == "refined_fuel")
+                    contact_rule = 18;
                 if (contact_rule >= 0 && source_country >= 0 &&
                     destination_country >= 0 && source_country != destination_country &&
                     destination_country < static_cast<int32_t>(_epoch_country_handles.size())) {

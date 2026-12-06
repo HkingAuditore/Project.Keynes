@@ -420,11 +420,11 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		# receipts. A host-consuming producer must not be shown as loss-making# receipts. A self-consuming producer must not be shown as loss-making
 		# merely because it has no merchant sale.
 		var in_kind_income = int(last_in_kind[i]) if i < last_in_kind.size() else 0
-		var profit = revenue + in_kind_income - operating_cost
 		var business_tax = int(last_business_tax[i]) \
 			if i < last_business_tax.size() else 0
 		var business_subsidy = int(last_business_subsidy[i]) \
 			if i < last_business_subsidy.size() else 0
+		var profit = revenue + in_kind_income + business_subsidy - operating_cost
 		var owner_physical_capacity = int(owner_capacity[i]) if i < owner_capacity.size() else \
 			(count * int(owner_slots[type_idx]) if type_idx >= 0 and type_idx < owner_slots.size() else count)
 		var owner_required = int(owner_required_by_group[i]) if i < owner_required_by_group.size() else 0
@@ -517,10 +517,10 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		if business_subsidy > 0:
 			finance_breakdown += " · 经营补贴 %s" % h._money_text(business_subsidy)
 		var finance = {
-			"revenue": h._money_text(revenue + in_kind_income),
-			"revenue_float": float(revenue + in_kind_income) / 10000.0,
-			"gross_revenue_text": h._money_text(revenue + in_kind_income + maxi(0, business_tax)),
-			"gross_revenue_float": float(revenue + in_kind_income + maxi(0, business_tax)) / 10000.0,
+			"revenue": h._money_text(revenue + in_kind_income + business_subsidy),
+			"revenue_float": float(revenue + in_kind_income + business_subsidy) / 10000.0,
+			"gross_revenue_text": h._money_text(revenue + in_kind_income + business_subsidy + maxi(0, business_tax)),
+			"gross_revenue_float": float(revenue + in_kind_income + business_subsidy + maxi(0, business_tax)) / 10000.0,
 			"cash_revenue_float": float(revenue) / 10000.0,
 			"cash_revenue_text": h._money_text(revenue),
 			"gross_cash_revenue_text": h._money_text(revenue + maxi(0, business_tax)),

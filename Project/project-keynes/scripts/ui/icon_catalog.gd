@@ -136,7 +136,7 @@ const MILITARY_PAPER_TEXTURES := {
 	&"military.unit.artillery": preload("res://assets/military/codex/military_unit_field_artillery.tres"),
 	&"military.unit.armored": preload("res://assets/military/codex/military_unit_tank.tres"),
 	&"military.unit.air": preload("res://assets/military/codex/military_unit_drone.tres"),
-	&"military.banner": preload("res://assets/military/codex/military_army_morale.tres"),
+	&"military.banner": preload("res://assets/military/map/military_army_banner_token_v1.png"),
 	&"military.good.armor": preload("res://assets/military/codex/military_good_body_armor.tres"),
 	&"military.good.bows": preload("res://assets/military/codex/military_good_missile_arms.tres"),
 	&"military.good.military_electronics": preload("res://assets/military/codex/military_good_electronics.tres"),

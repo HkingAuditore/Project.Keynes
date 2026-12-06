@@ -2,8 +2,8 @@ class_name NarrativeEventDialog
 extends Control
 
 const OptionCard = preload("res://scripts/ui/components/narrative_option_card.gd")
-
 const ChapterStyle = preload("res://scripts/ui/components/narrative_chapter_style.gd")
+const DialogLayout = preload("res://scripts/ui/components/narrative_dialog_layout.gd")
 
 ## Hand-drawn / papercut / torn-paper archival narrative event folio.
 ## Uses the project's authentic torn_note_v1 / cut_tag_v1 / chronicle_pencil_*
@@ -116,6 +116,13 @@ var _ack_row: HBoxContainer
 var _ack_button: Button
 var _error_label: Label
 var _open_tween: Tween
+var _locate_pill: Control = null
+
+
+func _exit_tree() -> void:
+	if _locate_pill != null and is_instance_valid(_locate_pill):
+		_locate_pill.queue_free()
+		_locate_pill = null
 
 
 func _ready() -> void:
@@ -215,6 +222,7 @@ func _build_ui() -> void:
 
 	_kicker_label = UIControlParts.label()
 	_kicker_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kicker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_kicker_label.add_theme_font_override("font", UITokensScript.annual_font("label"))
 	_kicker_label.add_theme_font_size_override("font_size", 15)
 	_kicker_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
@@ -228,6 +236,7 @@ func _build_ui() -> void:
 	_locate_button.pressed.connect(func() -> void:
 		if _cell_idx >= 0:
 			locate_cell_requested.emit(_cell_idx)
+			DialogLayout.enter_locate_mode(self)
 	)
 	top_bar.add_child(_locate_button)
 
@@ -256,6 +265,7 @@ func _build_ui() -> void:
 
 	_title_label = UIControlParts.label()
 	_title_label.name = "TitleLabel"
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.add_theme_font_override("font", UITokensScript.annual_font("display"))
 	_title_label.add_theme_font_size_override("font_size", 34)
 	_title_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK)
@@ -268,7 +278,8 @@ func _build_ui() -> void:
 
 	# Colored-Pencil Papercut Illustration Stage (no rectangular dark box! Blends into paper)
 	_art_clip = UIControlParts.control()
-	_art_clip.custom_minimum_size = Vector2(640.0, 134.0)
+	_art_clip.custom_minimum_size = Vector2(0.0, 134.0)
+	_art_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_art_clip.clip_contents = true
 	_art_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(_art_clip)
@@ -352,7 +363,7 @@ func _build_ui() -> void:
 
 	_quote_speaker_label = UIControlParts.label()
 	_quote_speaker_label.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
-	_quote_speaker_label.add_theme_font_size_override("font_size", 12)
+	_quote_speaker_label.add_theme_font_size_override("font_size", 14)
 	_quote_speaker_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
 	quote_col.add_child(_quote_speaker_label)
 
@@ -373,7 +384,7 @@ func _build_ui() -> void:
 	_trigger_notes_label = UIControlParts.label()
 	_trigger_notes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_trigger_notes_label.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
-	_trigger_notes_label.add_theme_font_size_override("font_size", 13)
+	_trigger_notes_label.add_theme_font_size_override("font_size", 14)
 	_trigger_notes_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
 	_trigger_slip.add_child(_trigger_notes_label)
 
@@ -419,7 +430,7 @@ func _build_ui() -> void:
 
 	_outcome_kicker_label = UIControlParts.label()
 	_outcome_kicker_label.add_theme_font_override("font", UITokensScript.annual_font("label"))
-	_outcome_kicker_label.add_theme_font_size_override("font_size", 13)
+	_outcome_kicker_label.add_theme_font_size_override("font_size", 14)
 	_outcome_kicker_label.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)
 	out_vbox.add_child(_outcome_kicker_label)
 
@@ -477,8 +488,9 @@ func _make_cut_tag_button(label_text: String) -> Button:
 	var btn := UIControlParts.button()
 	btn.text = label_text
 	btn.focus_mode = Control.FOCUS_ALL
+	btn.custom_minimum_size = Vector2(0.0, 36.0)
 	btn.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
-	btn.add_theme_font_size_override("font_size", 13)
+	btn.add_theme_font_size_override("font_size", 15)
 	btn.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK)
 	btn.add_theme_color_override("font_hover_color", UITokensScript.DOSSIER_OXBLOOD)
 	btn.add_theme_color_override("font_pressed_color", UITokensScript.DOSSIER_OXBLOOD)
@@ -494,7 +506,7 @@ func _make_tag_pill(tag_raw: String) -> Label:
 	var cn := String(TAG_CN_LABELS.get(tag_raw.to_lower(), tag_raw))
 	lbl.text = cn
 	lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
-	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_font_size_override("font_size", 14)
 	lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK_SOFT)
 	var st := _make_cut_tag_style(Color(0.95, 0.89, 0.76, 0.92))
 	st.content_margin_left = 9.0
@@ -572,6 +584,9 @@ func present_offer(offer: Dictionary) -> void:
 		_options_vbox.add_child(opt_card)
 
 	visible = true
+	DialogLayout.exit_locate_mode(self)
+	if _content_scroll != null:
+		_content_scroll.scroll_vertical = 0
 	_layout_sheet.call_deferred()
 	_play_sheet_entrance()
 
@@ -584,8 +599,8 @@ func _build_option_card(opt_dict: Dictionary, index: int) -> PanelContainer:
 	var normal_paper: StyleBoxTexture = prepared["normal_paper"]
 	var hover_paper: StyleBoxTexture = prepared["hover_paper"]
 	choose_btn.pressed.connect(func() -> void:
-		option_selected.emit(_offer_id, _offer_generation, index)
-	)
+		UIAnimationScript.stamp_confirm(card); preload("res://scripts/ui/ui_audio_feedback.gd").play_for(choose_btn, &"confirm")
+		option_selected.emit(_offer_id, _offer_generation, index))
 	choose_btn.mouse_entered.connect(func() -> void:
 		card.add_theme_stylebox_override("panel", hover_paper)
 	)
@@ -593,7 +608,7 @@ func _build_option_card(opt_dict: Dictionary, index: int) -> PanelContainer:
 		card.add_theme_stylebox_override("panel", normal_paper)
 	)
 	row.add_child(choose_btn)
-
+	DialogLayout.bind_whole_card_tap(card, choose_btn, normal_paper, hover_paper)
 	return card
 
 
@@ -646,6 +661,7 @@ func show_outcome(resolution: Dictionary) -> void:
 	# 概率分支才需要标出命中比例；确定结果没有额外信息。
 	_outcome_kicker_label.visible = prob_pct < 100
 	_outcome_kicker_label.text = "概率 %d%%" % prob_pct
+	_outcome_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_outcome_title_label.text = out_title
 
 	var outcome_text := String(outcome.get("outcome_narrative", record.get(
@@ -685,30 +701,30 @@ func show_outcome(resolution: Dictionary) -> void:
 			var action_name := String(action_names.get(int(item.get("action", -1)), "政策"))
 			var crisis_outcome_text := "成功" if bool(item.get("success", false)) else "失败"
 			if bool(item.get("independence_pending", false)):
-				crisis_outcome_text += "，独立安排已提交"
+				crisis_outcome_text += "，即将独立"
 			var stage := int(item.get("resulting_stage", 0))
 			var result_line := UIControlParts.label()
 			result_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			result_line.text = "· %s · %s：%s（阶段 %d）" % [settlement_name, action_name, crisis_outcome_text, stage]
 			result_line.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
-			result_line.add_theme_font_size_override("font_size", 13)
+			result_line.add_theme_font_size_override("font_size", 14)
 			result_line.add_theme_color_override("font_color", UITokensScript.DOSSIER_INK_SOFT)
 			_outcome_effects_vbox.add_child(result_line)
 
+	if _content_scroll != null:
+		_content_scroll.scroll_vertical = 0
+	if _ack_button != null and not preload("res://scripts/ui/touch_ui.gd").is_touch():
+		_ack_button.call_deferred("grab_focus")
 	_layout_sheet.call_deferred()
 
 
 func _layout_sheet() -> void:
 	if _main_sheet == null:
 		return
-	_main_sheet.pivot_offset = _main_sheet.size * 0.5
+	DialogLayout.apply_sheet_bounds(self)
 	_fit_after_layout()
 
 
-## 等布局稳定再量：自动换行的 Label 只有在拿到实际宽度后才报出真实最小高度，
-## 入队当帧就量会把长正文当成一行，结果「看起来放得下」而实际溢出。
-## 用 SceneTree 计时器而不是协程：call_deferred 调起的协程没人持有会被回收，
-## 计时器的 timeout 连接由树保活，回调一定能跑到。
 func _fit_after_layout() -> void:
 	if not is_inside_tree():
 		return
@@ -716,46 +732,8 @@ func _fit_after_layout() -> void:
 	timer.timeout.connect(_fit_content_scroll, CONNECT_ONE_SHOT)
 
 
-## 纸面高度自适应：内容放得下就保持「一张便笺」的短小；放不下时先让插图让位，
-## 再放不下才把正文区压到视口以内并出现滚动条（P 社式长文本在矮窗口下不能把选项顶出纸外）。
 func _fit_content_scroll() -> void:
-	if _content_scroll == null or _content_col == null or _art_clip == null:
-		return
-	if not is_inside_tree():
-		return
-	var view_h := get_viewport_rect().size.y
-	if view_h <= 1.0:
-		return
-	_art_clip.custom_minimum_size.y = 134.0
-	_content_scroll.custom_minimum_size.y = 0.0
-	if _content_fits(view_h):
-		# 放得下就把滚动区撑到内容高度：否则纸面的 500 下限会把正文压进一个更矮的滚动区，
-		# 明明放得下也挤出滚动条。
-		_content_scroll.custom_minimum_size.y = _content_col.get_combined_minimum_size().y
-		return
-	_art_clip.custom_minimum_size.y = 84.0
-	_content_scroll.custom_minimum_size.y = 0.0
-	if _content_fits(view_h):
-		_content_scroll.custom_minimum_size.y = _content_col.get_combined_minimum_size().y
-		return
-	var natural := _content_col.get_combined_minimum_size().y
-	var chrome := _chrome_height()
-	_content_scroll.custom_minimum_size.y = maxf(180.0, view_h - 48.0 - chrome)
-
-
-func _content_fits(view_h: float) -> bool:
-	var natural := _content_col.get_combined_minimum_size().y
-	return natural <= view_h - 48.0 - _chrome_height()
-
-
-## 纸面在「滚动区下限为 0」时的最小高度，就是页眉 + 插图 + 页边 + 间距的总和。
-## 纸面的 custom_minimum_size 会把内容不足 500 高的情况抬到 500，量之前先摘掉 y 下限。
-func _chrome_height() -> float:
-	var saved := _main_sheet.custom_minimum_size
-	_main_sheet.custom_minimum_size = Vector2(saved.x, 0.0)
-	var sheet_min := _main_sheet.get_combined_minimum_size().y
-	_main_sheet.custom_minimum_size = saved
-	return maxf(0.0, sheet_min)
+	DialogLayout.fit_content_scroll(self)
 
 
 func _play_sheet_entrance() -> void:
@@ -784,6 +762,7 @@ func show_error(message: String) -> void:
 
 
 func close_offer() -> void:
+	DialogLayout.exit_locate_mode(self)
 	_offer_open = false
 	_showing_outcome = false
 	_offer.clear()

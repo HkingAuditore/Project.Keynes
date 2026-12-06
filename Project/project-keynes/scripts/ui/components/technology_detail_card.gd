@@ -8,7 +8,8 @@ const TechnologyEffectTextScript := preload(
 signal enqueue_requested(index: int)
 signal remove_requested(index: int)
 
-const STATE_NAMES := ["未知", "已知但未就绪", "可研究", "研究队列中", "待生效", "已掌握"]
+const STATE_NAMES := ["未知", "已知但未就绪", "可研究", "研究队列中", "即将完成", "已掌握"]
+const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
 
 var _index := -1
 var _state := 0
@@ -209,7 +210,7 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 		_action.visible = false
 	else:
 		_apply_action(state)
-	_restore_scroll.call_deferred(saved_scroll)
+	_restore_scroll.call_deferred(Vector2i.ZERO if selection_changed else saved_scroll)
 	if selection_changed and not UIAnimation.reduced_motion():
 		UIAnimation.crossfade(_detail_block, UITokens.ANIM_MED)
 
@@ -397,7 +398,10 @@ func mark_submitted() -> void:
 		return
 	_submitted = true
 	_action.disabled = true
-	_action.text = "已提交"
+	_action.text = "已入队" if _state == 2 else "已移出"
+	if is_inside_tree():
+		UIAnimation.stamp_confirm(_action)
+		UIAudioFeedback.play_for(_action, &"confirm")
 
 
 func mark_rejected(message: String) -> void:
@@ -407,8 +411,11 @@ func mark_rejected(message: String) -> void:
 	_action.disabled = _state != 2 and _state != 3
 	_action.visible = true
 	var trimmed := message.strip_edges()
-	_action.text = trimmed if not trimmed.is_empty() else "提交失败"
+	_action.text = trimmed if not trimmed.is_empty() else "无法操作"
 	_action.tooltip_text = trimmed
+	if is_inside_tree():
+		UIAnimation.reject_shake(_action)
+		UIAudioFeedback.play_for(_action, &"close")
 
 
 func _on_action_pressed() -> void:

@@ -11,8 +11,8 @@ const ROW_HEIGHT := 36.0
 const COHORT_ROW_HEIGHT := 64.0
 const HEADER_HEIGHT := 26.0
 const FULL_HEIGHT := 650.0
-const COMPACT_HEIGHT := 510.0
-const MARKET_HEIGHT := 320.0
+const COMPACT_HEIGHT := 460.0
+const MARKET_HEIGHT := 200.0
 const DWELL_SEC := 0.03
 const RETRY_SEC := 0.02
 const SLIDE_IN_SEC := 0.09
@@ -27,6 +27,7 @@ var _view_model: CellBoardViewModel
 var _pending_cell := -1
 var _shown_cell := -1
 var _shown_day := -1
+var _market_capacity := SLOT_COUNT
 var _cohort_capacity := SLOT_COUNT
 var _show_market := true
 var _show_cohorts := true
@@ -78,7 +79,19 @@ func _ready() -> void:
 
 
 func _set_ratio(fill: ColorRect, ratio: float) -> void:
+	fill.anchor_left = 0.0
 	fill.anchor_right = clampf(ratio, 0.0, 1.0)
+
+
+func _set_diverging_ratio(fill: ColorRect, ratio: float, accent: Color) -> void:
+	var clamped := clampf(ratio, -1.0, 1.0)
+	if clamped >= 0.0:
+		fill.anchor_left = 0.5
+		fill.anchor_right = 0.5 + clamped * 0.5
+	else:
+		fill.anchor_left = 0.5 + clamped * 0.5
+		fill.anchor_right = 0.5
+	fill.color = accent
 
 
 ## 展板自己持有数据层：宿主只在世界绑定时调一次，此后每格取数都走内部缓存。
@@ -163,13 +176,18 @@ func _on_resolve_timer_elapsed() -> void:
 func _resolve(cell_index: int) -> void:
 	if not _show_market and not _show_cohorts:
 		return
-	if _map.cell_at(cell_index) == null or not VisionSolver.displayed_cell_visible(_map, cell_index):
+	if _map.cell_at(cell_index) == null:
 		hide_board(false)
 		return
-	if not VisionSolver.displayed_fields_current(_map):
+	# 与悬停卡、地块详情一致：只要有已发布的有效绘制帧即可读迷雾并出表，
+	# 不因高倍速贴图节流落后于最新提交而反复隐藏重试。
+	if not VisionSolver.displayed_fields_available(_map):
 		_retry_timer.start(RETRY_SEC)
 		if _shown_cell != cell_index:
 			hide_board(false)
+		return
+	if not VisionSolver.displayed_cell_visible(_map, cell_index):
+		hide_board(false)
 		return
 	var payload: Dictionary = _view_model.build(cell_index)
 	if not bool(payload.get("ok", false)):
@@ -214,7 +232,7 @@ func _apply_rows(market: Dictionary, cohort_rows: Array) -> void:
 func _apply_market_rows(market: Dictionary) -> void:
 	var rows: Array = market.get("rows", [])
 	_stock_scale.text = String(market.get("stock_scale", ""))
-	var visible_count := mini(rows.size(), _market_slots.size())
+	var visible_count := mini(rows.size(), mini(_market_capacity, _market_slots.size()))
 	for index in _market_slots.size():
 		var slot: Dictionary = _market_slots[index]
 		var root := slot["root"] as Control
@@ -224,12 +242,15 @@ func _apply_market_rows(market: Dictionary) -> void:
 		var row: Dictionary = rows[index]
 		(slot["badge"] as IconBadge).set_semantic(StringName(row.get("icon", "")))
 		(slot["name"] as Label).text = String(row.get("name", ""))
-		(slot["stock"] as Label).text = String(row.get("stock_text", ""))
+		var balance_label := slot["stock"] as Label
+		balance_label.text = String(row.get("balance_text", ""))
+		var balance_accent: Color = row.get("balance_accent", UITokens.DOSSIER_INK_SOFT)
+		balance_label.add_theme_color_override("font_color", balance_accent)
 		var price_label := slot["price"] as Label
 		price_label.text = String(row.get("price_text", ""))
 		var accent: Color = row.get("price_accent", UITokens.DOSSIER_INK)
 		price_label.add_theme_color_override("font_color", accent)
-		_set_ratio(slot["bar"], float(row.get("stock_ratio", 0.0)))
+		_set_diverging_ratio(slot["bar"], float(row.get("balance_ratio", 0.0)), balance_accent)
 	_market_header.visible = visible_count > 0
 	_market_card.visible = _show_market and visible_count > 0
 
@@ -335,12 +356,15 @@ func _finish_hide() -> void:
 
 func apply_available_height(available: float) -> void:
 	var capacity := 3 if available < FULL_HEIGHT else SLOT_COUNT
+	var market_cap := 3 if available < 320.0 else SLOT_COUNT
 	var show_cohorts := available >= COMPACT_HEIGHT
 	var show_market := available >= MARKET_HEIGHT
-	if capacity == _cohort_capacity and show_cohorts == _show_cohorts and show_market == _show_market:
+	if capacity == _cohort_capacity and market_cap == _market_capacity \
+			and show_cohorts == _show_cohorts and show_market == _show_market:
 		return
 	var restored := show_market and not _show_market
 	_cohort_capacity = capacity
+	_market_capacity = market_cap
 	_show_cohorts = show_cohorts
 	_show_market = show_market
 	_apply_rows(_market_data, _cohort_data)
@@ -352,7 +376,7 @@ func apply_available_height(available: float) -> void:
 
 
 func desired_height() -> float:
-	var market := HEADER_HEIGHT + float(SLOT_COUNT) * ROW_HEIGHT + 37.0
+	var market := HEADER_HEIGHT + float(_market_capacity) * ROW_HEIGHT + 37.0
 	if not _show_cohorts:
 		return market if _show_market else 0.0
 	var cohorts := HEADER_HEIGHT + float(_cohort_capacity) * COHORT_ROW_HEIGHT + 37.0

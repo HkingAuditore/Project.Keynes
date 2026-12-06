@@ -225,7 +225,9 @@ public:
     // observations drive the next input purchase and owner opportunity quotes.
     // 65: colonization parties carry unaffiliated colonists (anonymous lanes)
     // next to the family headcount, so the party size is family + anonymous.
-    static constexpr int32_t SCHEMA_VERSION = 65;
+    // 66: building groups persist consecutive owner_vacancy_cycles for active
+    // owner-vacancy liquidation across producers and service buildings.
+    static constexpr int32_t SCHEMA_VERSION = 66;
     // Dense order of the compiled `building_economic_sectors` column. It mirrors
     // `BUILDING_SECTOR_IDS` in economy_catalog.gd: agriculture, extractive,
     // manufacturing, energy, knowledge, then the appended `military` sector. The
@@ -284,7 +286,7 @@ public:
     };
     static constexpr uint8_t BUILDING_VISUAL_UNKNOWN = 255;
     static constexpr int64_t PRODUCER_SUPPORT_PRICE_NUMERATOR = 1;
-    static constexpr int64_t PRODUCER_SUPPORT_PRICE_DENOMINATOR = 5;
+    static constexpr int64_t PRODUCER_SUPPORT_PRICE_DENOMINATOR = 20;
     static constexpr int32_t PRICE_NUMERIC_GUARD_MIN = 1;
     static constexpr int32_t PRICE_NUMERIC_GUARD_MAX =
         std::numeric_limits<int32_t>::max();

@@ -55,16 +55,20 @@ func _draw() -> void:
 			if count > 0:
 				_caption(Vector2(slot_left + 9.0, y - 9.0), "%d" % int(count))
 		else:
-			draw_line(Vector2(slot_left + 9.0, y), Vector2(slot_left + 9.0 + 26.0, y), Color(_ink.r, _ink.g, _ink.b, 0.14), 1.0, true)
+			var stub_w := minf(26.0, maxf(6.0, slot - 18.0))
+			draw_line(Vector2(slot_left + 9.0, y), Vector2(slot_left + 9.0 + stub_w, y), Color(_ink.r, _ink.g, _ink.b, 0.14), 1.0, true)
 		# 上一年的数量用绿色短标线挂在同一踏面下方
 		if i < _previous.size() and _previous[i] > 0.0:
-			var prior: float = (slot - 18.0) * clampf(_previous[i] / max_count, 0.0, 1.0)
+			var prior: float = maxf(0.0, slot - 18.0) * clampf(_previous[i] / max_count, 0.0, 1.0)
 			draw_line(Vector2(slot_left + 9.0 + prior, y + 6.0), Vector2(slot_left + 9.0 + prior, y + 12.0),
 				UITokens.CHRONICLE_PENCIL_GREEN, 2.4, true)
 		# 竖直踏板把台阶连起来
 		if i > 1:
 			draw_line(Vector2(slot_left + 9.0, prev_point.y), Vector2(slot_left + 9.0, y), Color(_ink.r, _ink.g, _ink.b, 0.22), 1.0, true)
 		prev_point = Vector2(slot_left + 9.0, y)
-		var name: String = _names[i] if i < _names.size() else "L%d" % i
-		var width: float = _text_width(name, 13, "label")
-		_text(Vector2(slot_left + 9.0 + (slot - 18.0) * 0.5 - width * 0.5, base_y + 20.0), name, 13, _muted, "label")
+		var lbl_px := 13 if slot < 56.0 else 14
+		var raw_name: String = _names[i] if i < _names.size() else "L%d" % i
+		var name: String = _fit_text(raw_name, lbl_px, maxf(24.0, slot - 4.0), "label")
+		var width: float = _text_width(name, lbl_px, "label")
+		var tx := clampf(slot_left + slot * 0.5 - width * 0.5, 0.0, maxf(0.0, w - width))
+		_text(Vector2(tx, base_y + 22.0), name, lbl_px, _muted, "label")

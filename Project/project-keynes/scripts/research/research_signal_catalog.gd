@@ -197,6 +197,13 @@ const NETWORK_SIGNAL_ROWS := [
 	["contact.tin", "锡矿贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact"], [], [], true],
 	["contact.maritime_vessel", "外国舰船或远洋船体接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.maritime"], [], [], true],
 	["contact.bast_fiber", "韧皮纤维实物接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.fiber_crop"], [], [], true],
+	["contact.copper", "铜矿与铜器贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.metallurgy"], [], [], true],
+	["contact.iron", "铁矿与铁器贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.metallurgy"], [], [], true],
+	["contact.coal", "煤炭与焦炭贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.fuel"], [], [], true],
+	["contact.horse", "马匹贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.livestock"], [], [], true],
+	["contact.clay", "陶土与砖瓦贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.ceramics"], [], [], true],
+	["contact.salt", "食盐与卤水贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.food"], [], [], true],
+	["contact.oil", "原油与燃料贸易接触", ResearchSignalDefinitionScript.Kind.CONTACT, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.contact", "category.fuel"], [], [], true],
 
 	["breakthrough.seed_saving", "留种实践突破", ResearchSignalDefinitionScript.Kind.TECH_BREAKTHROUGH, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.breakthrough"], [], [], true],
 	["breakthrough.rainfed_adaptation", "雨养适应突破", ResearchSignalDefinitionScript.Kind.TECH_BREAKTHROUGH, ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.breakthrough"], [], [], true],

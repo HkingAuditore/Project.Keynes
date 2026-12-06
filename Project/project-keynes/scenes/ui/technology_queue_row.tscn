@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/components/technology_queue_row.gd" id="1_script"]
 
 [node name="TechnologyQueueRow" type="Control"]
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 3
 anchors_preset = 0
 size_flags_horizontal = 3

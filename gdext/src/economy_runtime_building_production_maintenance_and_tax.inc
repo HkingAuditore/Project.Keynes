@@ -22,27 +22,53 @@
         }
         auto group = building_at(static_cast<size_t>(g));
         const BuildingType &type = _building_types[group.type_id];
+        const int64_t owner_slots = type.owner_slots_per_building;
+        const int64_t maintained_buildings = owner_slots > 0
+            ? std::min<int64_t>(group.count,
+                saturating_add(std::max<int64_t>(0, group.filled_owner),
+                    owner_slots - 1, _saturation_count) / owner_slots)
+            : group.count;
+        if (maintained_buildings <= 0) {
+            group.last_maintenance_due = 0;
+            group.last_maintenance_cost = 0;
+            continue;
+        }
         const int64_t maintenance_daily = daily_maintenance_cost_for_type(
             cell, type, _saturation_count);
         if (maintenance_daily != std::numeric_limits<int64_t>::max())
             group.last_maintenance_due = saturating_mul(
                 saturating_mul(std::max<int64_t>(0, maintenance_daily),
-                    group.count, _saturation_count),
+                    maintained_buildings, _saturation_count),
                 cell_days, _saturation_count);
         const int32_t owner_slot = find_cohort_slot(cell, group.owner_signature_id);
         if (owner_slot < 0) continue;
         const int64_t building_days = saturating_mul(
-            group.count, cell_days, _saturation_count);
+            maintained_buildings, cell_days, _saturation_count);
         int64_t paid = 0;
         GoodsBill maintenance_bill;
         const bool merchants_present = local_merchants_can_receive(cell);
         for (int32_t i = 0; i < type.maintenance_count; ++i) {
+            const int32_t maint_idx = type.maintenance_begin + i;
             const GoodAmount &item =
-                _building_maintenance_goods[type.maintenance_begin + i];
-            if (!is_storable_nonmonetary_good(item.good_id)) continue;
+                _building_maintenance_goods[maint_idx];
+            const int32_t bom_group =
+                maint_idx >= 0 && maint_idx < static_cast<int32_t>(
+                        _building_maintenance_construction_groups.size())
+                    ? _building_maintenance_construction_groups[maint_idx] : -1;
+            int32_t resolved_good = item.good_id;
+            int64_t resolved_daily = item.quantity;
+            if (bom_group >= 0) {
+                if (!resolve_construction_group_material(
+                        cell, bom_group, item.quantity, true,
+                        resolved_good, resolved_daily)) continue;
+            } else {
+                if (!is_storable_nonmonetary_good(resolved_good) ||
+                    !good_input_candidate_available(cell, resolved_good, true))
+                    continue;
+            }
             const int64_t desired = saturating_mul(
-                building_days, item.quantity, _saturation_count);
-            const int32_t signal = market_signal_index(cell, item.good_id);
+                building_days, resolved_daily, _saturation_count);
+            const int32_t signal = market_signal_index(cell, resolved_good);
             if (signal >= 0 && signal < static_cast<int32_t>(
                     _epoch_desired_business_demand.size())) {
                 _epoch_desired_business_demand[signal] = saturating_add(
@@ -50,8 +76,8 @@
                     _saturation_count);
             }
             const int64_t price = maintenance_settlement_price(
-                cell, item.good_id, _saturation_count);
-            const int64_t stock_index = market_store().index(market, item.good_id);
+                cell, resolved_good, _saturation_count);
+            const int64_t stock_index = market_store().index(market, resolved_good);
             const int64_t stock = merchants_present
                 ? std::max<int64_t>(0, market_store().stock[stock_index]) : 0;
             const int64_t affordable = price > 0

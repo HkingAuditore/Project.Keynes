@@ -15,9 +15,11 @@ constexpr auto structural_fields = [](auto &io, auto &entry) {
         io.field(entry.sequence);
 };
 
+constexpr uint32_t PROCUREMENT_CONTINUATION_VERSION = 2u;
+
 constexpr auto procurement_line_fields = [](auto &io, auto &line) {
-    return io.field(line.good) && io.field(line.required) &&
-        io.field(line.purchased_total);
+    return io.field(line.good) && io.rows(line.candidates, checkpoint_scalar) &&
+        io.field(line.required) && io.field(line.purchased_total);
 };
 
 constexpr auto procurement_state_fields = [](auto &io, auto &state) {
@@ -38,7 +40,10 @@ constexpr auto procurement_update_fields = [](auto &io, auto &update) {
     return io.field(update.kind) && io.field(update.country_handle) && io.field(update.flag) &&
         io.field(update.treasury_share_bp) && io.field(update.research_share_bp) &&
         io.field(update.era_share_bp) && io.field(update.colonization_share_bp) &&
-        io.rows(update.goods, checkpoint_scalar) && io.rows(update.quantities, checkpoint_scalar) &&
+        io.rows(update.goods, checkpoint_scalar) &&
+        io.rows(update.candidate_offsets, checkpoint_scalar) &&
+        io.rows(update.candidate_goods, checkpoint_scalar) &&
+        io.rows(update.quantities, checkpoint_scalar) &&
         update.goods.size() == update.quantities.size() &&
         io.field(update.effective_day) && io.field(update.sequence) && io.field(update.order);
 };
@@ -83,6 +88,8 @@ void EconomyAuthorityTransfer::append_continuations(
         auto &inbox = *runtime._procurement_inbox;
         std::lock_guard<std::mutex> lock(inbox.mutex);
         CheckpointWriter out;
+        uint32_t version = PROCUREMENT_CONTINUATION_VERSION;
+        out.field(version);
         out.field(inbox.next_order);
         out.rows(runtime._country_procurement, [](auto &io, const auto &entry) {
             return procurement_state_fields(io, entry.second);
@@ -114,11 +121,36 @@ void EconomyAuthorityTransfer::append_continuations(
 bool EconomyAuthorityTransfer::validate_continuations(
         const NativeEconomyRuntime &runtime, const RuntimeEconomyEcp2State &state,
         std::string &error) {
-    return validate_resource_continuation(runtime, state, error) &&
-           validate_owner_mobility_continuation(runtime, state, error) &&
-           validate_cadence_continuation(runtime, state, error) &&
-           validate_population_continuation(runtime, state, error) &&
-           validate_climate_continuation(runtime, state, error);
+    if (!validate_resource_continuation(runtime, state, error) ||
+        !validate_owner_mobility_continuation(runtime, state, error) ||
+        !validate_cadence_continuation(runtime, state, error) ||
+        !validate_population_continuation(runtime, state, error) ||
+        !validate_climate_continuation(runtime, state, error)) return false;
+    bool procurement_present = false;
+    const auto procurement = persistence_codec::publication_block(
+        state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),
+        persistence_codec::OWNED_PROCUREMENT_BLOCK, &procurement_present);
+    if (procurement_present) {
+        CheckpointReader in{procurement.data(), procurement.size()};
+        uint32_t version = 0;
+        uint64_t next_order = 1;
+        std::vector<decltype(runtime._country_procurement)::mapped_type> rows;
+        std::vector<NativeEconomyRuntime::PendingProcurementUpdate> updates;
+        std::vector<std::pair<uint64_t, int64_t>> trades;
+        std::vector<int64_t> research;
+        if (!in.field(version) || version != PROCUREMENT_CONTINUATION_VERSION) {
+            error = "economy_procurement_checkpoint_version_mismatch";
+            return false;
+        }
+        if (!in.field(next_order) || !in.rows(rows, procurement_state_fields) ||
+            !in.rows(updates, procurement_update_fields) ||
+            !in.rows(trades, pair_fields) ||
+            !in.rows(research, checkpoint_scalar) || in.cursor != in.size) {
+            error = "economy_procurement_checkpoint_corrupt";
+            return false;
+        }
+    }
+    return true;
 }
 bool EconomyAuthorityTransfer::restore_continuations(
         NativeEconomyRuntime &runtime, const RuntimeEconomyEcp2State &state,
@@ -147,30 +179,38 @@ bool EconomyAuthorityTransfer::restore_continuations(
     if (!population_in.rows(cells, checkpoint_scalar) || population_in.cursor != population_in.size)
         cells.clear();
     runtime._deferred_population_reconcile_cells.swap(cells);
+    bool procurement_present = false;
     const auto procurement = persistence_codec::publication_block(
         state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),
-        persistence_codec::OWNED_PROCUREMENT_BLOCK);
-    if (!procurement.empty()) {
+        persistence_codec::OWNED_PROCUREMENT_BLOCK, &procurement_present);
+    if (procurement_present) {
         CheckpointReader procurement_in{procurement.data(), procurement.size()};
+        uint32_t version = 0;
         uint64_t next_order = 1;
         std::vector<decltype(runtime._country_procurement)::mapped_type> rows;
         std::vector<NativeEconomyRuntime::PendingProcurementUpdate> updates;
         std::vector<std::pair<uint64_t, int64_t>> trades;
         std::vector<int64_t> research;
-        if (procurement_in.field(next_order) && procurement_in.rows(rows, procurement_state_fields) &&
-            procurement_in.rows(updates, procurement_update_fields) &&
-            procurement_in.rows(trades, pair_fields) &&
-            procurement_in.rows(research, checkpoint_scalar) &&
-            procurement_in.cursor == procurement_in.size) {
-            for (auto &row : rows)
-                runtime._country_procurement.emplace(row.country_handle, std::move(row));
-            runtime._country_trade_orders_by_slot = std::move(trades);
-            runtime._epoch_research_daily = std::move(research);
-            auto &inbox = *runtime._procurement_inbox;
-            std::lock_guard<std::mutex> lock(inbox.mutex);
-            inbox.updates = std::move(updates);
-            inbox.next_order = next_order;
+        if (!procurement_in.field(version) || version != PROCUREMENT_CONTINUATION_VERSION ||
+            !procurement_in.field(next_order) ||
+            !procurement_in.rows(rows, procurement_state_fields) ||
+            !procurement_in.rows(updates, procurement_update_fields) ||
+            !procurement_in.rows(trades, pair_fields) ||
+            !procurement_in.rows(research, checkpoint_scalar) ||
+            procurement_in.cursor != procurement_in.size) {
+            error = "economy_procurement_checkpoint_corrupt";
+            return false;
         }
+        std::map<uint64_t, NativeEconomyRuntime::EconomyProcurementState> next_map;
+        for (auto &row : rows)
+            next_map.emplace(row.country_handle, std::move(row));
+        runtime._country_procurement.swap(next_map);
+        runtime._country_trade_orders_by_slot = std::move(trades);
+        runtime._epoch_research_daily = std::move(research);
+        auto &inbox = *runtime._procurement_inbox;
+        std::lock_guard<std::mutex> lock(inbox.mutex);
+        inbox.updates = std::move(updates);
+        inbox.next_order = next_order;
     }
     restore_trade_continuation(runtime, persistence_codec::publication_block(
         state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),

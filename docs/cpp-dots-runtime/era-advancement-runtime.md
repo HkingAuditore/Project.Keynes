@@ -111,18 +111,18 @@ effective_day, sequence) -> Dictionary`
   时代收购和派遣储备不设上限。外国 AI 自己下发政策（见 `country-ai-runtime.md` §2）。
   Country 已没有绝对研究预算，任何路径都不再读 `1000 × MONEY_SCALE` 兜底值。
 
-### 2.3 经济命令：时代收购目标
+### 2.3 经济命令：时代收购目标（支持按功能大类多候选替代收购）
 
 `EconomyFacade.set_era_procurement_target(country_handle, active: bool,
-good_indices: PackedInt32Array, required_quantities: PackedInt64Array, effective_day, sequence)`
+good_indices: PackedInt32Array, required_quantities: PackedInt64Array, effective_day, sequence,
+candidate_offsets: PackedInt32Array = PackedInt32Array(),
+candidate_goods: PackedInt32Array = PackedInt32Array())`
 
+- 支持按功能大类配置多候选可替代商品池（`candidate_offsets` + `candidate_goods` CSR；未传或为空时自动退化为单商品槽位 `[good_indices[i]]`）。输入网关拒绝越界/非单调偏移、缺失代表商品、非法物资下标以及跨槽位重复候选物资。
 - `active=false` 清空该国目标（暂停）。已买入国库的物资不退回。
-- 每个周期：`remaining[g] = max(0, required[g] - 国库现有[g])`；按 `(country, good 顺序, price, cell)`
-  稳定顺序扫描本国属地市场剩余库存（在私人购买之后、研究采购之后），只向有活商人的市场付款，
-  走 `GOOD_FROM_MARKET`（现金付当地商人，市场库存 → 国库物资），受时代收购份额与国库现金约束。
-- 计入需求 EMA/价格形成（与研究采购相同口径），以及非税支出新槽 `era_procurement`
-  （`NON_TAX_ERA_PROCUREMENT`）。现金/货物守恒必须保持。
-- 目标表为 transient（不进 PKEC）；读档后由玩家会话重推。
+- 每个周期：槽位 `s` 的国库合并库存 `pooled_stock[s] = Σ_{g ∈ candidates[s]} treasury_stock[g]`，`remaining[s] = max(0, required[s] - pooled_stock[s])`；需求信号优先打向槽位候选池中有货或报价最低的商品市场；采购阶段按 `(country, 槽位顺序, 候选市场最低价, cell, good)` 稳定顺序扫描本国属地市场剩余库存（在私人购买之后、研究采购之后），只向有活商人的市场付款，走 `GOOD_FROM_MARKET`（现金付当地商人，市场库存 → 国库物资），受时代收购份额与国库现金约束。
+- 达标提交里程碑时（`NativeSimulationHost` / `EraAdvancementService`），按候选列表确定性顺序分段扣减国库各候选物资直至凑满槽位需求量，并与 `GRANT_TECHNOLOGY` 同批原子提交。
+- 计入需求 EMA/价格形成（与研究采购相同口径），以及非税支出槽 `era_procurement`（`NON_TAX_ERA_PROCUREMENT`）。现金/货物守恒保持；延续检查点 `PROCUREMENT_CONTINUATION_VERSION = 2`（PKEC schema 65）整包校验并原子恢复候选池。
 
 ### 2.4 查询
 

@@ -52,7 +52,9 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 	owner._search.get_parent().visible = on_quotes
 	owner._state.target_button.visible = on_quotes
 	if owner._state.route_stepper != null:
-		owner._state.route_stepper.visible = on_quotes
+		owner._state.route_stepper.visible = on_quotes and owner._target_cell < 0
+	if owner._state.source_filter_bar != null and not on_quotes:
+		owner._state.source_filter_bar.visible = false
 	owner._sync_population_slider()
 	owner._update_workflow()
 	var has_selection := not owner._selected_quote.is_empty()
@@ -73,19 +75,21 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 		"kit_building_ids", PackedInt32Array())
 	var complete_kit := place_buildings and not kit_partial and not kit_ids.is_empty()
 	var preparing_kit := place_buildings and (kit_partial or kit_ids.is_empty())
+	var days := int(owner._selected_quote.get("travel_days", 0))
+	var days_suffix := "（%d日）" % days if has_selection and days > 0 else ""
 	if owner._target_cell < 0 or owner._target_picking:
 		owner._start.text = "请先选择目的地"
 	elif owner._economy_busy:
-		owner._start.text = ("排队%s %s 人" % [verb, count_text]) if has_selection else "排队%s" % verb
+		owner._start.text = ("排队%s %s 人%s" % [verb, count_text, days_suffix]) if has_selection else "排队%s" % verb
 		owner._start.tooltip_text = EconomyStatusCopy.BUSY
 	elif complete_kit:
-		owner._start.text = ("%s %s 人并%s" % [verb, count_text, "建村" if caravan else "安家"]) if has_selection else "确认%s" % verb
+		owner._start.text = ("%s %s 人并%s%s" % [verb, count_text, "建村" if caravan else "安家", days_suffix]) if has_selection else "确认%s" % verb
 		owner._start.tooltip_text = ColonizationPlannerPanel._kit_summary_text(owner._selected_quote)
 	elif preparing_kit:
-		owner._start.text = ("开始筹备%s %s 人" % [verb, count_text]) if has_selection else "开始筹备"
+		owner._start.text = ("开始筹备 · %s %s 人%s" % [verb, count_text, days_suffix]) if has_selection else "开始筹备"
 		owner._start.tooltip_text = "占用目标；人留在源地继续生产，每日把源地可用现货收进队伍库存，凑齐后自动出发。"
 	else:
-		owner._start.text = ("%s %s 人" % [verb, count_text]) if has_selection else "确认%s" % verb
+		owner._start.text = ("%s %s 人%s" % [verb, count_text, days_suffix]) if has_selection else "确认%s" % verb
 		owner._start.tooltip_text = "基础物资不足，只携带当前可用物资" if kit_partial \
 			else ColonizationPlannerPanel._kit_summary_text(owner._selected_quote)
 	if has_selection and kit_partial and not preparing_kit \

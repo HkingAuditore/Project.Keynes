@@ -1,37 +1,24 @@
 extends Control
 class_name DiplomacyWorkspace
 
-## 国家事务 · 外交章（三个章节：总览 / 国家 / 战事）。
-##
-## 这一页是「账簿 + 档案」，不是命令台：一行说明世界上有谁、在打谁，选中之后右侧
-## 一张撕纸档案补全细节，动作只有三件——定位、宣战、议和。议和不在这里编辑条款，
-## 它把战争交给停靠的 `MilitaryPeaceWindow`（同一个出口，和军事章的「议和」一致）。
-##
-## 所有数值来自 `DiplomacyViewModel`；命令一律经 `PlayerController.request_command`。
-## 日推进只改写既有节点的值，节点树在 `_ready` 之后不再增删（同军务面板的硬约束）。
-##
-## 材料沿用军务一脉：`MilitaryFramePanel` 象牙纸 + 九宫撕边、`PKPaperNote` 撕纸便笺、
-## `PKPaperTag` 剪纸标签、`MilitaryPaperRule` 手绘分隔。地图点击由此页发出的
-## `locate_cell_requested` 转交给外壳。
+## 国家事务 · 外交章（总览 / 国家 / 战事）；数据来自 DiplomacyViewModel，命令走 PlayerController。
 
-## 把镜头落到某个格（本国领土 / 该国首格 / 战线所在格）。
 signal locate_cell_requested(cell: int)
-## 为某场战争开议和窗口。外壳直接转给 GameUIManager.open_military_peace()。
 signal peace_negotiation_requested(war_id: int)
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const MobileDrill = preload("res://scripts/ui/components/diplomacy_mobile_drill.gd")
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
 const VIEW_MODEL_SCRIPT = preload("res://scripts/ui/diplomacy_view_model.gd")
 
 const LIVE_REFRESH_INTERVAL_MSEC := 200
 const NARROW_WIDTH := 820.0
-## 低于这个工作区高度，KPI 纸带切成单行密排。
 const SHORT_HEIGHT := 520.0
-## 章节页签是按标签宽度量出来的（DossierChapterNav 在放不下时退成纯图标）。
 const CHAPTER_NAV_PAD := 22.0
 const CHAPTER_NAV_MIN_WIDTH := 300.0
 
 var _vm = VIEW_MODEL_SCRIPT.new()
+var _drill := MobileDrill.DrillState.new()
 var _model: Dictionary = {}
 var _chapter := "overview"
 var _compact := false
@@ -49,15 +36,16 @@ var _overview: Dictionary = {}
 var _countries: Dictionary = {}
 var _wars: Dictionary = {}
 var _flash_text := ""
-## 刚递交过宣战的国家槽位：命令次日生效，这一天里按钮保持禁用，避免连点。
 var _declare_pending_slot := -1
 var _declare_pending_day := -1
+var _declare_armed_handle := 0
+var _declare_armed_until_ms := 0
 
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
 @onready var _status_label: Label = %StatusLabel
 @onready var _viewport: ScrollContainer = %PageViewport
 @onready var _kpi_strip: PanelContainer = %KpiStrip
-@onready var _kpi_row: HBoxContainer = %KpiRow
+@onready var _kpi_row: GridContainer = %KpiRow
 @onready var _pages := {
 	"overview": %OverviewPage,
 	"countries": %CountriesPage,
@@ -112,13 +100,13 @@ func _ready() -> void:
 	_refresh_timer.timeout.connect(_flush_pending_refresh)
 	_bind_countries()
 	_bind_wars()
+	MobileDrill.setup(self, _drill)
 	for card in _kpi_row.get_children():
 		(card as DossierKpiCard).show_divider = card.get_index() < _kpi_row.get_child_count() - 1
 	_apply_chapter_visibility()
 	if TouchUI.is_short_viewport():
 		set_compact(true)
 	_apply_kpi_density()
-	# 主题与容器尺寸晚一帧才稳定：不补这一遍，先挂载的工作区会一直停在纯图标页签。
 	call_deferred("_refresh_layout")
 
 
@@ -216,17 +204,12 @@ func set_player_controller(controller) -> void:
 	_player_controller = controller
 	_vm.set_player_controller(controller)
 
-
-func player_controller():
-	return _player_controller
-
-
-func current_chapter() -> String:
-	return _chapter
-
-
-func view_model():
-	return _vm
+func player_controller(): return _player_controller
+func current_chapter() -> String: return _chapter
+func view_model(): return _vm
+func selected_country() -> int: return _selected_country
+func selected_war() -> int: return _selected_war
+func session_bound() -> bool: return _vm.available()
 
 
 func chapter_ids() -> PackedStringArray:
@@ -245,10 +228,14 @@ func select_chapter(chapter_id: String) -> void:
 	_scroll_by_chapter[_chapter] = _viewport.scroll_vertical
 	_chapter = chapter_id
 	_chapter_nav.select(chapter_id)
+	MobileDrill.on_chapter_changed(self, _drill)
 	_apply_chapter_visibility()
 	_refresh_now()
 	UIAnimation.crossfade(_viewport, UITokens.ANIM_FAST)
 	_viewport.scroll_vertical = int(_scroll_by_chapter.get(chapter_id, 0))
+
+func has_mobile_subview() -> bool: return MobileDrill.has_subview(self, _drill)
+func pop_mobile_subview() -> bool: return MobileDrill.pop_subview(self, _drill)
 
 
 ## 选中某个国家（名录行 id）。测试与「从战事跳回该国」共用这一个入口。
@@ -266,14 +253,6 @@ func select_war(war_id: int) -> void:
 		select_chapter("wars")
 	else:
 		_refresh_wars()
-
-
-func selected_country() -> int:
-	return _selected_country
-
-
-func selected_war() -> int:
-	return _selected_war
 
 
 func debug_snapshot() -> Dictionary:
@@ -333,10 +312,10 @@ func _refresh_layout() -> void:
 
 func _apply_layout() -> void:
 	var narrow := _compact or size.x < NARROW_WIDTH
+	var kpi_cols := 2 if (size.x > 1.0 and size.x < 640.0) else 4
 	var themed := _chapter_nav.has_theme_stylebox("pressed", "PKChapterTab")
 	_size_chapter_nav()
-	# 主题标记进 latch：先挂载、后拿到主题的工作区要再跑一遍，否则停在纯图标页签。
-	var stamp := "%s|%s|%s" % [narrow, themed, _short]
+	var stamp := "%s|%s|%s|%d" % [narrow, themed, _short, kpi_cols]
 	if stamp == String(_signatures.get("__layout_stamp__", "")):
 		return
 	_signatures["__layout_stamp__"] = stamp
@@ -344,11 +323,13 @@ func _apply_layout() -> void:
 	var columns := 1 if narrow else 2
 	for grid in [%OverviewGrid, %CountriesGrid, %WarsGrid]:
 		(grid as GridContainer).columns = columns
+	if _kpi_row != null:
+		_kpi_row.columns = kpi_cols
+		for card in _kpi_row.get_children():
+			var idx := card.get_index()
+			(card as DossierKpiCard).show_divider = (idx % kpi_cols) < kpi_cols - 1
 	_apply_kpi_density()
-
-
-func session_bound() -> bool:
-	return _vm.available()
+	MobileDrill.apply(self, _drill)
 
 
 func _apply_kpi_density() -> void:
@@ -563,8 +544,8 @@ func _apply_sheet_actions(sheet: Dictionary) -> void:
 	var pending := _declare_pending_for(sheet)
 	var enabled := bool(gate.get("enabled", false)) and not pending
 	_declare_button.disabled = not enabled
-	_declare_button.tooltip_text = "向%s递交宣战" % String(sheet.name) if enabled \
-		else ("已递交，次日生效" if pending else String(gate.get("reason", "")))
+	_declare_button.tooltip_text = "向%s宣战" % String(sheet.name) if enabled \
+		else ("宣战指令次日生效" if pending else String(gate.get("reason", "")))
 	_declare_button.set_meta(&"handle", handle)
 
 
@@ -685,10 +666,11 @@ func _apply_war_sheet(sheet_value) -> void:
 # ── 交互 ────────────────────────────────────────────────────────────────
 
 func _on_roster_selected(row_id) -> void:
-	if int(row_id) == _selected_country:
-		return
+	var changed := int(row_id) != _selected_country
 	_selected_country = int(row_id)
-	_refresh_countries()
+	if changed:
+		_refresh_countries()
+	MobileDrill.open_country_detail(self, _drill)
 
 
 func _on_roster_action(row_id, action_id: String) -> void:
@@ -714,14 +696,27 @@ func _on_declare_pressed() -> void:
 	if _player_controller == null or not _player_controller.has_method("request_command"):
 		_flash("外交命令需要在正式对局中下达。", true)
 		return
+	var now := Time.get_ticks_msec()
+	if _declare_armed_handle != handle or now > _declare_armed_until_ms:
+		_declare_armed_handle = handle
+		_declare_armed_until_ms = now + 6000
+		_declare_button.text = "确认宣战"
+		_flash("再次点击「确认宣战」以对 %s 开战。" % String(sheet.get("name", "该国")), true)
+		return
+	_declare_armed_handle = 0
+	_declare_armed_until_ms = 0
 	var result: Dictionary = _player_controller.request_command(
 		PlayerControllerScript.COMMAND_MILITARY_WAR_DECLARE, {"target": handle})
 	if bool(result.get("ok", false)):
 		_declare_pending_slot = int(sheet.get("slot", -1))
 		_declare_pending_day = _vm.day()
 		_flash("已递交宣战", false)
+		UIAnimation.stamp_confirm(_declare_button)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(_declare_button, &"confirm")
 	else:
 		_flash(String(result.get("message", "命令被拒绝。")), true)
+		UIAnimation.reject_shake(_declare_button)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(_declare_button, &"close")
 	_refresh_countries()
 
 
@@ -737,20 +732,18 @@ func _on_peace_pressed() -> void:
 
 
 func _on_war_selected(row_id) -> void:
-	if int(row_id) == _selected_war:
-		return
+	var changed := int(row_id) != _selected_war
 	_selected_war = int(row_id)
 	if _chapter == "wars":
-		_refresh_wars()
+		if changed:
+			_refresh_wars()
+		MobileDrill.open_war_detail(self, _drill)
 	else:
 		select_war(_selected_war)
+		MobileDrill.open_war_detail(self, _drill)
 
-
-## 行上的议和：直接开窗口，不经过档案页（窄屏下档案在折叠线以下）。
 func _on_war_action(row_id, action_id: String) -> void:
-	if String(action_id) != "peace":
-		return
-	if int(row_id) <= 0:
+	if String(action_id) != "peace" or int(row_id) <= 0:
 		return
 	_selected_war = int(row_id)
 	peace_negotiation_requested.emit(int(row_id))
@@ -783,16 +776,10 @@ func _flash(text: String, danger: bool) -> void:
 			_flash_text = ""
 			_status_label.visible = false)
 
-
 func _show_status(text: String, danger: bool) -> void:
 	_status_label.text = text
 	_status_label.visible = not text.is_empty()
 	_status_label.theme_type_variation = &"PKDangerText" if danger else &"PKDossierCaption"
 
-
-static func _as_dict(value) -> Dictionary:
-	return value if value is Dictionary else {}
-
-
-static func _as_array(value) -> Array:
-	return value if value is Array else []
+static func _as_dict(value) -> Dictionary: return value if value is Dictionary else {}
+static func _as_array(value) -> Array: return value if value is Array else []

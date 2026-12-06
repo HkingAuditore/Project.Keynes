@@ -121,14 +121,20 @@ func _on_worker_view(_from: int, _to: int, _generation: int) -> void:
     queue_redraw()
 
 
+var _touch_active := false
+
+
 func _input(event: InputEvent) -> void:
     if event is InputEventMouseMotion:
         _mouse_position = event.position
     elif event is InputEventScreenTouch:
         var touch := event as InputEventScreenTouch
+        _touch_active = touch.pressed
         if touch.pressed:
             _mouse_position = touch.position
             _update_tooltip()
+        else:
+            _hide_tooltip()
     elif event is InputEventMouseButton:
         var button := event as InputEventMouseButton
         if button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
@@ -492,7 +498,8 @@ func _update_tooltip() -> void:
     _tooltip_label.text = tooltip_for(int(hit.cell), int(hit.kind))
     _tooltip.reset_size()
     var local := get_global_transform_with_canvas().affine_inverse() * _mouse_position
-    _tooltip.position = (local + Vector2(16, 16)).clamp(
+    var offset := Vector2(-_tooltip.size.x * 0.5, -_tooltip.size.y - 44.0) if _touch_active else Vector2(16, 16)
+    _tooltip.position = (local + offset).clamp(
         Vector2(4, 4), (size - _tooltip.size - Vector2(4, 4)).max(Vector2(4, 4)))
     _tooltip.show()
 

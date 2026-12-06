@@ -34,16 +34,21 @@ const MAX_TEXT_LEN := 14
 var _suffix := ""
 var _hint := ""
 var _allow_negative := true
+var _allow_decimal := false
 var _show_modes := false
 var _mode := MODE_PERCENT
 var _text := ""
 var _open := false
+@onready var _paper: PanelContainer = get_node_or_null("Center/Paper") as PanelContainer
+@onready var _scroll: ScrollContainer = get_node_or_null("%PadScroll") as ScrollContainer
 @onready var _value_label: Label = %Value
 @onready var _unit_label: Label = %Unit
 @onready var _hint_label: Label = %Hint
 @onready var _mode_row: Control = %Modes
 @onready var _money_icon: TextureRect = %MoneyIcon
 @onready var _mode_keys: Dictionary = {int(MODE_PERCENT): %Percent, int(MODE_ABSOLUTE): %Absolute}
+@onready var _subsidy_key: Button = get_node_or_null("%Subsidy") as Button
+@onready var _decimal_key: Button = get_node_or_null("%Decimal") as Button
 @onready var _confirm_key: Button = %Confirm
 
 
@@ -52,11 +57,13 @@ func _ready() -> void:
 	_value_label.add_theme_font_override("font", numeral)
 	_unit_label.add_theme_font_override("font", numeral)
 	MoneyDisplay.apply_icon(_money_icon, 26)
+	resized.connect(_fit_viewport)
+	_fit_viewport()
 
 
 ## ---------------------------------------------------------------- 对外
 
-## config: title / suffix / value / hint / mode / show_modes / allow_negative
+## config: title / suffix / value / hint / mode / show_modes / allow_negative / allow_decimal
 func open(config: Dictionary) -> void:
 	%Title.text = String(config.get("title", "调整数值"))
 	_suffix = String(config.get("suffix", ""))
@@ -64,10 +71,15 @@ func open(config: Dictionary) -> void:
 	_mode = int(config.get("mode", MODE_PERCENT))
 	_show_modes = bool(config.get("show_modes", _mode != MODE_PERCENT))
 	_allow_negative = bool(config.get("allow_negative", true))
+	_allow_decimal = bool(config.get("allow_decimal", false))
 	_text = String(config.get("value", "")).strip_edges()
 	_refresh()
 	_open = true
 	visible = true
+	move_to_front()
+	_fit_viewport()
+	if _scroll != null:
+		_scroll.scroll_vertical = 0
 	if is_inside_tree():
 		grab_focus()
 	if UIAnimation.reduced_motion():
@@ -75,6 +87,15 @@ func open(config: Dictionary) -> void:
 	else:
 		modulate = Color(1.0, 1.0, 1.0, 0.0)
 		UIAnimation.tween_modulate(self, Color.WHITE, UITokens.ANIM_FAST)
+
+
+func _fit_viewport() -> void:
+	if _paper == null or _scroll == null:
+		return
+	var host_size := size if size.x > 1.0 and size.y > 1.0 else get_viewport_rect().size
+	var max_w := maxf(300.0, minf(520.0, host_size.x - 24.0))
+	var max_h := maxf(240.0, host_size.y - 24.0)
+	_scroll.custom_minimum_size = Vector2(minf(476.0, max_w - 36.0), minf(520.0, max_h - 28.0))
 
 
 ## 宿主切换口径之后回读：量纲变了，值会归零、单位会换（% ↔ 金币）。
@@ -124,6 +145,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _open:
+		var stack_script := preload("res://scripts/ui/ui_screen_stack.gd")
+		if stack_script.consume_go_back():
+			_dismiss()
+
+
 func _handle_key(key: InputEventKey) -> bool:
 	if not key.pressed or key.echo:
 		return false
@@ -137,6 +165,11 @@ func _handle_key(key: InputEventKey) -> bool:
 			_backspace()
 		KEY_MINUS, KEY_KP_SUBTRACT:
 			_toggle_sign()
+		KEY_PERIOD, KEY_KP_PERIOD:
+			if _allow_decimal:
+				_push_decimal()
+			else:
+				return false
 		_:
 			var typed := String.chr(key.unicode)
 			if typed.length() != 1 or typed < "0" or typed > "9":
@@ -173,6 +206,16 @@ func _push_digit(digit: String) -> void:
 		_text = "-" + digit
 	else:
 		_text += digit
+	_refresh()
+
+
+func _push_decimal() -> void:
+	if not _allow_decimal or _text.length() >= MAX_TEXT_LEN or _text.contains("."):
+		return
+	if _text.is_empty() or _text == "-":
+		_text += "0."
+	else:
+		_text += "."
 	_refresh()
 
 
@@ -226,12 +269,16 @@ func _refresh() -> void:
 		return
 	var absolute := _mode == MODE_ABSOLUTE
 	_value_label.text = _text if not _text.is_empty() else "0"
-	# 百分比档的单位是 "%" 本身，不依赖宿主传进来的 suffix：
-	# 从定额档切回百分比时，宿主当初传的 suffix 是空的（定额没有单位后缀）。
-	_unit_label.text = "" if absolute else (_suffix if not _suffix.is_empty() else "%")
-	_unit_label.visible = not absolute
+	# 仅在百分比/定额切换模式下缺省显示 "%"；纯数量输入（人口/兵力/赔款）按传入 suffix 显示。
+	var resolved_unit := "" if absolute else (_suffix if not _suffix.is_empty() else ("%" if _show_modes else ""))
+	_unit_label.text = resolved_unit
+	_unit_label.visible = not absolute and not resolved_unit.is_empty()
 	_money_icon.visible = absolute
 	_mode_row.visible = _show_modes
+	if _subsidy_key != null:
+		_subsidy_key.visible = _allow_negative
+	if _decimal_key != null:
+		_decimal_key.visible = _allow_decimal
 	# 定额档不显示「国家默认 10%」：那是百分比口径的参照，和金币数量同屏会被读成一个量纲。
 	_hint_label.text = "" if absolute else _hint
 	_hint_label.visible = not absolute and not _hint.is_empty()

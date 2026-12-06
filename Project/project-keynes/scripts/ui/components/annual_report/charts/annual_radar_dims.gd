@@ -28,14 +28,18 @@ func _draw() -> void:
 	if count < 3:
 		return
 	var center := size * 0.5
-	var radius: float = maxf(40.0, minf(size.x * 0.5 - 92.0, size.y * 0.5 - 34.0))
+	var max_lbl_w := 68.0
+	for i in count:
+		max_lbl_w = maxf(max_lbl_w, _text_width(_names[i], 14 if size.x < 400.0 else 15, "body"))
+	var pad_x := minf(max_lbl_w + 22.0, size.x * 0.36)
+	var radius: float = maxf(28.0, minf(size.x * 0.5 - pad_x, size.y * 0.5 - 38.0))
 	for ring in range(1, 5):
 		var points := _polygon(center, radius * float(ring) / 4.0, PackedFloat64Array(), count, 1.0)
 		points.append(points[0])
 		draw_polyline(points, Color(_ink.r, _ink.g, _ink.b, 0.13 if ring < 4 else 0.34),
 			1.0 if ring < 4 else 2.0, true)
 		if ring == 4:
-			_text(Vector2(center.x + 6.0, center.y - radius + 14.0), "100%", 11, _muted, "label")
+			_text(Vector2(center.x + 6.0, center.y - radius + 16.0), "100%", 14, _muted, "label")
 	for i in count:
 		var angle := -PI * 0.5 + TAU * float(i) / float(count)
 		draw_line(center, center + Vector2(cos(angle), sin(angle)) * radius,
@@ -62,19 +66,21 @@ func _draw() -> void:
 		draw_circle(poly[i], 5.1, Color(_ink.r, _ink.g, _ink.b, 0.88))
 		draw_circle(poly[i], 3.1, UITokens.CHRONICLE_PENCIL_RED)
 
+	var lbl_px := 13 if size.x < 380.0 else 15
 	for i in count:
 		var angle := -PI * 0.5 + TAU * float(i) / float(count)
-		var at := center + Vector2(cos(angle), sin(angle)) * (radius + 20.0)
+		var at := center + Vector2(cos(angle), sin(angle)) * (radius + (14.0 if size.x < 380.0 else 20.0))
 		var label: String = _names[i]
-		var width: float = _text_width(label, 15, "body")
+		var width: float = _text_width(label, lbl_px, "body")
 		var x: float = at.x - width * 0.5
 		if cos(angle) > 0.35:
 			x = at.x
 		elif cos(angle) < -0.35:
 			x = at.x - width
+		x = clampf(x, 0.0, maxf(0.0, size.x - width))
 		var value_text := "" if _values[i] < 0.0 else "%.0f%%" % _values[i]
-		_text(Vector2(x, at.y + 4.0), label, 15, _ink, "body")
-		var value_width: float = _text_width(value_text, 13, "label")
+		_text(Vector2(x, at.y + 4.0), label, lbl_px, _ink, "body")
+		var value_width: float = _text_width(value_text, 14, "label")
 		var value_x: float = x
 		if cos(angle) > 0.35:
 			value_x = x
@@ -82,7 +88,8 @@ func _draw() -> void:
 			value_x = x + width - value_width
 		else:
 			value_x = x + width * 0.5 - value_width * 0.5
-		_text(Vector2(value_x, at.y + 22.0), value_text, 13, _muted, "label")
+		value_x = clampf(value_x, 0.0, maxf(0.0, size.x - value_width))
+		_text(Vector2(value_x, at.y + 22.0), value_text, 14, _muted, "label")
 
 
 func _polygon(center: Vector2, radius: float, values: PackedFloat64Array, count: int, scale: float) -> PackedVector2Array:

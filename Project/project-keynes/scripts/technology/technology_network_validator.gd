@@ -448,6 +448,18 @@ static func validate(payload: Dictionary) -> Dictionary:
 		if not routes.is_empty():
 			stats.research_route_nodes = int(stats.research_route_nodes) + 1
 			stats.research_route_count = int(stats.research_route_count) + routes.size()
+		for bonus_value in node.get("practice_bonuses", []):
+			if not bonus_value is Dictionary:
+				findings.append(finding("technology_practice_bonus_invalid:%s" % id,
+					"节点 %s 的 practice_bonuses 条目不是字典。" % id, id, "practice_bonuses"))
+				continue
+			var bonus: Dictionary = bonus_value
+			var bonus_signal := String(bonus.get("signal_id", "")).strip_edges()
+			var bonus_bp := int(bonus.get("efficiency_bp", 0))
+			if bonus_signal.is_empty() or bonus_bp <= 0 or bonus_bp > 6000:
+				findings.append(finding("technology_practice_bonus_invalid:%s:%s" % [id, bonus_signal],
+					"节点 %s 的实践加速 %s 非法：信号不可为空且 efficiency_bp 需在 1..6000。" % [id, bonus_signal],
+					id, "practice_bonuses"))
 		var modifier_terms: Array = node.get("modifier_terms", [])
 		var is_formal := not bool(node.get("is_milestone", false)) \
 			and not bool(node.get("is_starting", false)) \

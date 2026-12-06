@@ -8,6 +8,8 @@ signal change_requested(regime_id: StringName)
 signal armed(regime_id: StringName)
 
 const IconBadgeScene := preload("res://scenes/ui/icon_badge.tscn")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const TouchInspectable = preload("res://scripts/ui/components/touch_inspectable.gd")
 const PERSON_ICON := Vector2(24, 24)
 
 var regime_id := ""
@@ -34,7 +36,9 @@ var _signature := ""
 
 func _ready() -> void:
 	_action.pressed.connect(_on_action_pressed)
-	_action.focus_exited.connect(disarm)
+	_action.focus_exited.connect(func() -> void:
+		if not TouchUI.is_touch():
+			disarm())
 	for label in [_status, _name]:
 		(label as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 
@@ -83,7 +87,7 @@ func _apply_state() -> void:
 			_status.text = "现行体制"
 			_status.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
 		"pending":
-			_status.text = "改行待生效"
+			_status.text = "已选定"
 			_status.add_theme_color_override("font_color", UITokens.DOSSIER_BRASS)
 		_:
 			_status.text = "可改行"
@@ -91,10 +95,8 @@ func _apply_state() -> void:
 	_action.visible = _state != "current"
 	_action.disabled = _state != "available"
 	_action.text = "确认改行" if _armed else (
-		"待生效" if _state == "pending" else "改行此制")
-	_action.tooltip_text = "" if _state == "available" else (
-		"已排队。" if _state == "pending"
-		else "另一项体制改行尚未生效。")
+		"已选定" if _state == "pending" else "改行此制")
+	_action.tooltip_text = "" if _state != "locked" else "已选定其他体制"
 	($Margin/Column/Footer as Control).visible = _state != "current"
 	if _armed:
 		_hint.text = _switch_summary
@@ -114,6 +116,8 @@ func _on_action_pressed() -> void:
 		armed.emit(StringName(regime_id))
 		return
 	_armed = false
+	UIAnimation.stamp_confirm(self)
+	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	change_requested.emit(StringName(regime_id))
 
 
@@ -129,7 +133,10 @@ func _fill_powers(powers: Array) -> void:
 		chip.text = String(power.get("label", ""))
 		chip.autowrap_mode = TextServer.AUTOWRAP_OFF
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.tooltip_text = String(power.get("tooltip", ""))
+		var tip := String(power.get("tooltip", ""))
+		chip.tooltip_text = tip
+		if not tip.is_empty():
+			TouchInspectable.bind_tooltip(chip, chip.text, tip)
 		chip.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
 		_powers.add_child(chip)
 
@@ -144,7 +151,10 @@ func _fill_charter(charter: Array) -> void:
 			String(entry.get("value_text", ""))]
 		chip.autowrap_mode = TextServer.AUTOWRAP_OFF
 		chip.mouse_filter = Control.MOUSE_FILTER_PASS
-		chip.tooltip_text = String(entry.get("tooltip", ""))
+		var tip := String(entry.get("tooltip", ""))
+		chip.tooltip_text = tip
+		if not tip.is_empty():
+			TouchInspectable.bind_tooltip(chip, chip.text, tip)
 		chip.add_theme_color_override("font_color",
 			UITokens.DOSSIER_VERDIGRIS if bool(entry.get("beneficial", true))
 			else UITokens.DOSSIER_OXBLOOD)
@@ -158,7 +168,12 @@ func _fill_people(host: HFlowContainer, people: Array, ink: Color) -> void:
 		var item := UIControlParts.h_box_container()
 		item.add_theme_constant_override("separation", 3)
 		item.mouse_filter = Control.MOUSE_FILTER_PASS
-		item.tooltip_text = String(person.get("tooltip", ""))
+		var tip := String(person.get("tooltip", ""))
+		item.tooltip_text = tip
+		if not tip.is_empty():
+			var person_title := "%s %s" % [String(person.get("name", "")),
+				String(person.get("value_text", ""))]
+			TouchInspectable.bind_tooltip(item, person_title.strip_edges(), tip)
 		var icon := IconBadgeScene.instantiate() as IconBadge
 		icon.custom_minimum_size = PERSON_ICON
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER

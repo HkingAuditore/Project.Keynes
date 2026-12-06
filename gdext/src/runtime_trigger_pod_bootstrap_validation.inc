@@ -27,7 +27,7 @@ bool RuntimeTriggerPodAuthority::validate_catalog(
             definition.effect_begin > catalog.effects.size() ||
             definition.effect_count > catalog.effects.size() - definition.effect_begin ||
             definition.aggregator < static_cast<int32_t>(RuntimeTriggerAggregator::COUNT) ||
-            definition.aggregator > static_cast<int32_t>(RuntimeTriggerAggregator::CONSECUTIVE_DURATION) ||
+            definition.aggregator > static_cast<int32_t>(RuntimeTriggerAggregator::CUMULATIVE_DURATION) ||
             definition.value_field < 0 || definition.value_field > 7 ||
             definition.distinct_field < 0 || definition.distinct_field > 7 ||
             definition.scope < 0 || definition.scope > 2 ||
@@ -39,7 +39,8 @@ bool RuntimeTriggerPodAuthority::validate_catalog(
             ((definition.aggregator == static_cast<int32_t>(RuntimeTriggerAggregator::WINDOW_COUNT) ||
               definition.aggregator == static_cast<int32_t>(RuntimeTriggerAggregator::WINDOW_SUM)) &&
              definition.window_days <= 0) ||
-            (definition.aggregator == static_cast<int32_t>(RuntimeTriggerAggregator::CONSECUTIVE_DURATION) &&
+            ((definition.aggregator == static_cast<int32_t>(RuntimeTriggerAggregator::CONSECUTIVE_DURATION) ||
+              definition.aggregator == static_cast<int32_t>(RuntimeTriggerAggregator::CUMULATIVE_DURATION)) &&
              (definition.duration_field < 0 || definition.duration_field > 7));
         if (invalid) {
             error = "trigger_definition_invalid";

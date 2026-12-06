@@ -218,7 +218,7 @@ func refresh_info_panel() -> void:
 	# passable_sea 与 is_passable_in_season 无 SoA 对位仍直读 cell。
 	var terrain_v: int = ad.get_terrain(idx) if ad != null else int(cell.terrain)
 	var passable_land_v: bool = TerrainType.is_passable_land(terrain_v)
-	_mobility_label.text = "通行：陆 %s / 海 %s   move_cost=%d   当季可通行：%s" % [
+	_mobility_label.text = "通行：陆 %s / 海 %s   移动消耗 %d   当季可通行：%s" % [
 		"是" if passable_land_v else "否",
 		"是" if cell.passable_sea else "否",
 		TerrainType.get_move_cost(terrain_v),
@@ -506,7 +506,7 @@ func refresh_emergent_lines() -> void:
 		else:
 			var t_eff: float = em_ad.get_temp(em_idx) if em_ad != null else float(cell.temperature)
 			var t_base: float = em_ad.get_temp_baseline(em_idx) if em_ad != null else float(cell.temp_baseline)
-			_emergent_temp_label.text = "温度分解：基线 %.2f  叠加 %+.2f（含反照率/岸泄/地形）" % [t_base, t_eff - t_base]
+			_emergent_temp_label.text = "温度分解：基线 %.2f  修正 %+.2f（地形与海陆调节）" % [t_base, t_eff - t_base]
 
 	# 行 2：土壤湿度反馈 / 植被生长压力（可能为 0）
 	if _emergent_feedback_label != null:

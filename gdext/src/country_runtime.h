@@ -93,6 +93,7 @@ public:
     godot::Dictionary submit_observation_batch(
         int64_t handle, const godot::PackedInt32Array &cells,
         const godot::PackedInt32Array &signals, int64_t effective_day);
+    int32_t practice_efficiency_bonus_bp(int32_t slot, int32_t technology) const;
     bool submit_effect_commands_pod(const EffectCommand *commands, size_t count,
                                     std::vector<int64_t> &request_ids,
                                     std::string &error);

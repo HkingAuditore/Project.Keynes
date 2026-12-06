@@ -17,6 +17,9 @@ signal action_requested(action: StringName, payload: Dictionary)
 signal army_selected(handle: int)
 
 const TABLE_ROW_HEIGHT := 24.0
+const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
 const ENTER_SECONDS := 0.26
 const ENTER_STAGGER := 0.05
 const ENTER_ROTATION := -0.012
@@ -86,6 +89,8 @@ var _entered := false
 var _order_state: Dictionary = {}
 var _own := false
 var _disband_armed_until_ms := 0
+var _command_in_scroll := false
+var _order_pill: Control
 
 
 func _ready() -> void:
@@ -102,7 +107,7 @@ func _ready() -> void:
 		"把镜头移到部队所在格")
 	IconButton.apply_with_text(_move_button, &"military.plan.target", "行军", IconButton.SMALL,
 		"在地图上点选目的地并预览路线", true)
-	IconButton.apply_with_text(_area_button, &"military.plan.barracks", "控区", IconButton.SMALL,
+	IconButton.apply_with_text(_area_button, &"military.plan.share", "控区", IconButton.SMALL,
 		"在地图上点选控制中心", true)
 	IconButton.apply_with_text(_explore_button, &"map.expedition", "探路", IconButton.SMALL,
 		"选择探查范围，部队自动探索后返回出发点", true)
@@ -124,7 +129,7 @@ func _ready() -> void:
 		button.focus_mode = Control.FOCUS_ALL
 		if button != _close_button:
 			_apply_command_button_style(button, button == %ConfirmOrder)
-		var min_h := 34.0 if button in [_station_button, _disband_button] else (
+		var min_h := 36.0 if button in [_station_button, _disband_button] else (
 			38.0 if button in [_locate_button, _stop_button] else 44.0)
 		button.custom_minimum_size = Vector2(button.custom_minimum_size.x,
 			maxf(button.custom_minimum_size.y, min_h))
@@ -179,6 +184,41 @@ func _ready() -> void:
 	%CancelOrder.focus_neighbor_left = %CancelOrder.get_path_to(%ConfirmOrder)
 	_front_locate_button.pressed.connect(func() -> void: _emit_action(&"locate", {}))
 	_configure_tables()
+	resized.connect(_sync_compact_scroll_layout)
+	call_deferred("_sync_compact_scroll_layout")
+
+
+func _sync_compact_scroll_layout() -> void:
+	if _scroll == null or not is_inside_tree():
+		return
+	var body := _scroll.get_parent() as VBoxContainer
+	var content := _scroll.get_node_or_null("Content") as VBoxContainer
+	var deck := get_node_or_null("%CommandDeck") as Control
+	var top_rule := get_node_or_null("%TopRule") as Control
+	if body == null or content == null or deck == null:
+		return
+	# 矮屏（如 1024×600 / 800×480）下固定指挥区会裁掉确认键并把正文压成 0px，
+	# 此时自动迁入滚动区；常规高度（>= 480px）保持顶部固定以利快速下令。
+	var want_in_scroll := size.y > 1.0 and size.y < 480.0
+	if want_in_scroll == _command_in_scroll:
+		return
+	_command_in_scroll = want_in_scroll
+	if want_in_scroll:
+		body.remove_child(deck)
+		content.add_child(deck)
+		content.move_child(deck, 0)
+		if top_rule != null and top_rule.get_parent() == body:
+			body.remove_child(top_rule)
+			content.add_child(top_rule)
+			content.move_child(top_rule, 1)
+	else:
+		content.remove_child(deck)
+		body.add_child(deck)
+		body.move_child(deck, 1)
+		if top_rule != null and top_rule.get_parent() == content:
+			content.remove_child(top_rule)
+			body.add_child(top_rule)
+			body.move_child(top_rule, 2)
 
 
 func _guard_scene() -> void:
@@ -239,6 +279,7 @@ func set_model(payload: Dictionary) -> void:
 
 
 func clear() -> void:
+	_dismiss_order_pill()
 	_order_state.clear()
 	_identity = ""
 	_kind = ""
@@ -384,7 +425,7 @@ func _on_disband_pressed() -> void:
 	if now > _disband_armed_until_ms:
 		_disband_armed_until_ms = now + 5000
 		_disband_button.text = "确认解散？"
-		show_feedback("再点一次「确认解散」复员该部队（次日生效）。", false)
+		show_feedback("再点一次「确认解散」复员该部队。", false)
 		return
 	_disband_armed_until_ms = 0
 	_disband_button.text = "解散部队"
@@ -414,21 +455,22 @@ func set_order_state(state: Dictionary) -> void:
 	%ConfirmOrder.disabled = not active or not bool(state.get("ready", false))
 	%ConfirmOrder.text = "确认探查范围" if mode == "explore" else (
 		"确认控制区域" if mode == "area" else "确认行军")
-	%OrderSummary.text = "请在地图上点选探查中心（可随时切换下方半径）" if mode == "explore" else (
-		"请在地图上点选控制中心（可随时切换下方半径）" if mode == "area" else "请在地图上点选目的地预览路线")
+	%OrderSummary.text = "点选探查中心" if mode == "explore" else (
+		"点选控制中心" if mode == "area" else "点选目标格预览路线")
 	if active and bool(state.get("ready", false)):
 		if mode == "explore":
-			%OrderSummary.text = "半径 %d 格 · 共 %d 格 · 探查后自动返回出发点\n不会主动进入他国控制格" % [
+			%OrderSummary.text = "半径 %d 格（%d 格）· 探查后自动返程" % [
 				radius_value, int(state.get("cell_count", 0))]
 		elif mode == "area":
-			%OrderSummary.text = "半径 %d 格 · 控制 %d 格 · 抵达中心约 %d 日" % [
+			%OrderSummary.text = "半径 %d 格 · 控制 %d 格 · 约 %d 日抵达" % [
 				radius_value, int(state.get("cell_count", 0)), int(state.get("days", 0))]
 		else:
-			%OrderSummary.text = "预计行军 %d 日" % int(state.get("days", 0))
+			%OrderSummary.text = "预计 %d 日抵达" % int(state.get("days", 0))
 	%CommandHint.theme_type_variation = &"PKDossierCaption"
-	%CommandHint.text = String(state.get("message", "")) if active else (
-		"左键选任务或直接右键地图目标格快速行军；Esc 返回。" if _own else "可查看战备与编成。")
-	%CommandHint.visible = true
+	var hint_text := String(state.get("message", "")) if active else (
+		"选任务或右键地图行军" if _own else "")
+	%CommandHint.text = hint_text
+	%CommandHint.visible = not hint_text.is_empty()
 	if not active and was_active and _kind == "army" and is_visible_in_tree():
 		(_move_button if _own else _locate_button).grab_focus()
 	if active:
@@ -440,12 +482,56 @@ func set_order_state(state: Dictionary) -> void:
 			var focus := get_viewport().gui_get_focus_owner()
 			if focus != null and is_ancestor_of(focus):
 				focus.release_focus()
+	_sync_order_pill(active, mode, state)
+
+
+func _exit_tree() -> void:
+	if _order_pill != null and is_instance_valid(_order_pill):
+		_order_pill.queue_free()
+		_order_pill = null
+
+
+func _dismiss_order_pill() -> void:
+	if _order_pill != null and is_instance_valid(_order_pill):
+		_order_pill.call("dismiss", &"military_arm_order")
+
+
+func _sync_order_pill(active: bool, mode: String, state: Dictionary) -> void:
+	if not active or not is_inside_tree() or not ViewportProfile.is_mobile_hierarchical(self):
+		_dismiss_order_pill()
+		return
+	var pill := _order_pill
+	if pill == null or not is_instance_valid(pill):
+		var host: Node = ViewportProfile.modal_host_for(self)
+		if host == null:
+			return
+		pill = MapWorkModePillScene.instantiate() as Control
+		pill.name = "MilitaryOrderMapPill"
+		host.add_child(pill)
+		_order_pill = pill
+	var ready := bool(state.get("ready", false))
+	var prompt := "点击地图选择探查中心" if mode == "explore" else (
+		"点击地图选择控制中心" if mode == "area" else "点击地图选择行军目的地")
+	if ready:
+		prompt = String(%OrderSummary.text)
+	pill.call("present", {
+		"id": &"military_arm_order",
+		"icon_key": &"military.plan.target",
+		"prompt": prompt,
+		"return_label": "执行" if ready else "",
+		"show_cancel": true,
+		"on_return": func() -> void: _emit_action(&"confirm_order", {}),
+		"on_cancel": func() -> void: _emit_action(&"cancel_order", {}),
+	})
 
 
 func show_feedback(message: String, ok: bool) -> void:
 	%CommandHint.text = message
 	%CommandHint.theme_type_variation = &"PKDossierCaption" if ok else &"PKDangerText"
 	%CommandHint.visible = not message.is_empty()
+	if not ok and not message.is_empty() and is_inside_tree():
+		UIAnimation.reject_shake(_command_card)
+		UIAudioFeedback.play_for(self, &"close")
 
 
 func handle_order_key(event: InputEvent) -> bool:
@@ -676,7 +762,7 @@ func _apply_radius_chip_style(button: Button) -> void:
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("focus", hover)
 	button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", 14)
 	button.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
 	button.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
 	button.add_theme_color_override("font_pressed_color", UITokens.DOSSIER_PAPER)

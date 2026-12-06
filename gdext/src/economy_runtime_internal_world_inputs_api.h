@@ -85,7 +85,9 @@
         int64_t country_handle, bool active,
         const godot::PackedInt32Array &good_indices,
         const godot::PackedInt64Array &required_quantities,
-        int64_t effective_day, int64_t sequence);
+        int64_t effective_day, int64_t sequence,
+        const godot::PackedInt32Array &candidate_offsets = godot::PackedInt32Array(),
+        const godot::PackedInt32Array &candidate_goods = godot::PackedInt32Array());
     godot::Dictionary country_procurement_snapshot(int64_t country_handle) const;
     godot::Dictionary family_expeditions(int64_t country_handle,
                                          int32_t offset,

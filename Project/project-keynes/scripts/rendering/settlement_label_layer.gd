@@ -23,6 +23,7 @@ const TAG_PAD_X := 10.0
 const TAG_PAD_Y := 4.0
 const LABEL_LIFT := 16.0
 const LABEL_GAP := 2.0
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
 ## 屏幕占用预算：远看只放得下十几枚，放大后才有空间铺开，也才有意义铺开。
 const BUDGET_FAR := 14
@@ -342,14 +343,15 @@ func _style_for(tier: int, capital: bool) -> String:
 
 
 func _label_metrics(text: String, style: String) -> Dictionary:
-	var font_size := MINOR_FONT_SIZE
+	var bump := 2 if TouchUI.is_touch() else 0
+	var font_size := MINOR_FONT_SIZE + bump
 	var pad := Vector2(MINOR_PAD_X, MINOR_PAD_Y)
 	match style:
 		"major":
-			font_size = MAJOR_FONT_SIZE
+			font_size = MAJOR_FONT_SIZE + bump
 			pad = Vector2(TAG_PAD_X, TAG_PAD_Y)
 		"capital":
-			font_size = CAPITAL_FONT_SIZE
+			font_size = CAPITAL_FONT_SIZE + bump
 			pad = Vector2(TAG_PAD_X + 2.0, TAG_PAD_Y)
 	var font := UITokens.UI_FONT_BOLD if style != "minor" else UITokens.UI_FONT
 	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)

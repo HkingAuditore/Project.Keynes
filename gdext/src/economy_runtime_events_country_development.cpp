@@ -115,6 +115,11 @@ void NativeEconomyRuntime::publish_country_development_facts() {
     constexpr int32_t METRIC_TRADE_GOOD_VARIETY = 12;
     constexpr int32_t METRIC_TRADE_PARTNER_COUNT = 13;
     constexpr int32_t METRIC_PRODUCED_GOOD_VARIETY = 14;
+    constexpr int32_t METRIC_EMPLOYMENT_SHARE_Q16 = 15;
+    constexpr int32_t METRIC_OUTPUT_SHARE_Q16 = 16;
+    constexpr int32_t METRIC_MARITIME_TRADE_VALUE = 17;
+    constexpr int32_t METRIC_MARITIME_TRADE_SHARE_Q16 = 18;
+    constexpr int64_t MIN_SHARE_EMPLOYMENT = 20;
 
     struct MetricValue {
         int64_t value = 0;
@@ -124,6 +129,11 @@ void NativeEconomyRuntime::publish_country_development_facts() {
     std::vector<MetricValue> values(country_count * metric_count);
     std::vector<int64_t> satisfaction_weighted(country_count, 0);
     std::vector<int64_t> satisfaction_population(country_count, 0);
+    std::vector<int64_t> total_employment(country_count, 0);
+    std::vector<int64_t> total_output_value(country_count, 0);
+    std::vector<int64_t> order_total_trade_value(country_count, 0);
+    std::vector<int64_t> order_water_trade_value(country_count, 0);
+    std::vector<int64_t> order_maritime_trade_value(country_count, 0);
     std::vector<std::vector<int32_t>> produced_goods(country_count);
     std::vector<std::vector<int32_t>> traded_goods(country_count);
     std::vector<std::vector<int32_t>> traded_partners(country_count);
@@ -389,6 +399,7 @@ void NativeEconomyRuntime::publish_country_development_facts() {
             }
         }
     }
+    prune_inactive_cell_mobilization();
     // Ideology development lanes: installed buildings and the period's
     // import+export base value. Sparse building groups and trade rows only.
     for (size_t pk_row = 0; pk_row < building_count(); ++pk_row) {
@@ -506,6 +517,39 @@ void NativeEconomyRuntime::publish_country_development_facts() {
         const BuildingType &type = _building_types[static_cast<size_t>(group.type_id)];
         const bool active = group.count > 0 && group.last_output > 0 &&
             group.last_capacity_q16 > 0;
+        int64_t group_employment = std::max<int64_t>(0, group.filled_owner);
+        for (int32_t role = 0; group.employee_fill_begin >= 0 &&
+             role < type.employee_count; ++role) {
+            const int32_t index = group.employee_fill_begin + role;
+            if (index >= 0 && index < static_cast<int32_t>(
+                    _building_employee_filled.size()))
+                group_employment = saturating_add(group_employment,
+                    std::max<int64_t>(0, _building_employee_filled[
+                        static_cast<size_t>(index)]), _saturation_count);
+        }
+        total_employment[static_cast<size_t>(country)] = saturating_add(
+            total_employment[static_cast<size_t>(country)], group_employment,
+            _saturation_count);
+        const int64_t daily_output = std::max<int64_t>(0, group.last_output) / period_days;
+        int64_t daily_output_value = 0;
+        if (daily_output > 0) {
+            int64_t unit_price = 1;
+            if (type.output_count > 0 && type.output_begin >= 0 &&
+                type.output_begin < static_cast<int32_t>(_building_outputs.size())) {
+                const int32_t primary_good =
+                    _building_outputs[static_cast<size_t>(type.output_begin)].good_id;
+                if (primary_good >= 0 && primary_good < market_store().good_count.get()) {
+                    const int64_t m_idx = market_store().index(group.cell, primary_good);
+                    if (m_idx >= 0 && static_cast<size_t>(m_idx) < market_store().price.size())
+                        unit_price = std::max<int64_t>(1, market_store().price[m_idx]);
+                }
+            }
+            daily_output_value = std::max<int64_t>(
+                1, goods_cost(daily_output, unit_price, _saturation_count));
+            total_output_value[static_cast<size_t>(country)] = saturating_add(
+                total_output_value[static_cast<size_t>(country)], daily_output_value,
+                _saturation_count);
+        }
         const uint64_t *metric_mask = metric_words > 0U
             ? &type_metric_mask[static_cast<size_t>(group.type_id) * metric_words]
             : nullptr;
@@ -518,7 +562,6 @@ void NativeEconomyRuntime::publish_country_development_facts() {
             }
         }
         if (metric_mask_empty) continue;
-        int64_t employment = -1;
         for (size_t metric = 0; metric < metric_count; ++metric) {
             if ((metric_mask[metric / 64] & (uint64_t{1} << (metric % 64))) == 0U) continue;
             const int32_t metric_type = _development_metric_types[metric];
@@ -528,30 +571,16 @@ void NativeEconomyRuntime::publish_country_development_facts() {
             } else if (metric_type == METRIC_BUILDING_ACTIVE && active) {
                 metric_at(country, metric).value = saturating_add(
                     metric_at(country, metric).value, group.count, _saturation_count);
-            } else if (metric_type == METRIC_INDUSTRY_EMPLOYMENT) {
-                if (employment < 0) {
-                    employment = std::max<int64_t>(0, group.filled_owner);
-                    if (group.employee_fill_begin < 0)
-                        metric_at(country, metric).value = saturating_add(
-                            metric_at(country, metric).value, employment,
-                            _saturation_count);
-                    for (int32_t role = 0; group.employee_fill_begin >= 0 &&
-                         role < type.employee_count; ++role) {
-                        const int32_t index = group.employee_fill_begin + role;
-                        if (index >= 0 && index < static_cast<int32_t>(
-                                _building_employee_filled.size()))
-                            employment = saturating_add(employment,
-                                std::max<int64_t>(0, _building_employee_filled[
-                                    static_cast<size_t>(index)]), _saturation_count);
-                    }
-                }
+            } else if (metric_type == METRIC_INDUSTRY_EMPLOYMENT ||
+                       metric_type == METRIC_EMPLOYMENT_SHARE_Q16) {
                 metric_at(country, metric).value = saturating_add(
-                    metric_at(country, metric).value, employment, _saturation_count);
+                    metric_at(country, metric).value, group_employment, _saturation_count);
             } else if (metric_type == METRIC_INDUSTRY_OUTPUT) {
                 metric_at(country, metric).value = saturating_add(
-                    metric_at(country, metric).value,
-                    std::max<int64_t>(0, group.last_output) / period_days,
-                    _saturation_count);
+                    metric_at(country, metric).value, daily_output, _saturation_count);
+            } else if (metric_type == METRIC_OUTPUT_SHARE_Q16) {
+                metric_at(country, metric).value = saturating_add(
+                    metric_at(country, metric).value, daily_output_value, _saturation_count);
             }
         }
         if (active && type.output_count > 0) {
@@ -610,6 +639,38 @@ void NativeEconomyRuntime::publish_country_development_facts() {
                     metric_at(country, metric).value, orders, _saturation_count);
         }
     }
+    const int32_t active_order_count = trade_orders_store().size();
+    for (int32_t order = 0; order < active_order_count; ++order) {
+        const int32_t src_country = trade_orders_store().source_country_slots[order];
+        const int32_t dst_country = trade_orders_store().destination_country_slots[order];
+        const int32_t line_begin = trade_orders_store().line_offsets[order];
+        const int32_t line_end = trade_orders_store().line_offsets[order + 1];
+        for (int32_t line = line_begin; line < line_end; ++line) {
+            const int64_t base = line < static_cast<int32_t>(
+                    trade_orders_store().line_base_values.size())
+                ? std::max<int64_t>(0, trade_orders_store().line_base_values[line]) : 0;
+            if (base <= 0) continue;
+            const uint8_t flags = line < static_cast<int32_t>(
+                    trade_orders_store().line_flags.size())
+                ? trade_orders_store().line_flags[line] : 0;
+            const bool is_water = (flags & TRADE_LINE_WATER_ROUTE) != 0;
+            const bool is_maritime = (flags & TRADE_LINE_MARITIME_ROUTE) != 0;
+            auto credit = [&](int32_t c) {
+                if (c < 0 || c >= _epoch_country_count) return;
+                const size_t ci = static_cast<size_t>(c);
+                order_total_trade_value[ci] = saturating_add(
+                    order_total_trade_value[ci], base, _saturation_count);
+                if (is_water)
+                    order_water_trade_value[ci] = saturating_add(
+                        order_water_trade_value[ci], base, _saturation_count);
+                if (is_maritime)
+                    order_maritime_trade_value[ci] = saturating_add(
+                        order_maritime_trade_value[ci], base, _saturation_count);
+            };
+            credit(src_country);
+            if (dst_country != src_country) credit(dst_country);
+        }
+    }
 
     constexpr int64_t NEVER_PUBLISHED = std::numeric_limits<int64_t>::min();
     if (_development_fact_country_handles.size() != country_count ||
@@ -655,6 +716,33 @@ void NativeEconomyRuntime::publish_country_development_facts() {
                 for (const int32_t good : produced_goods[country_index])
                     if (metric_matches_good(metric, good)) ++count;
                 value.value = count;
+            } else if (type == METRIC_EMPLOYMENT_SHARE_Q16) {
+                const int64_t denom = total_employment[country_index];
+                value.value = denom >= MIN_SHARE_EMPLOYMENT
+                    ? std::clamp<int64_t>(mul_div_sat(
+                          value.value, Q16_ONE, denom, _saturation_count), 0, Q16_ONE)
+                    : 0;
+            } else if (type == METRIC_OUTPUT_SHARE_Q16) {
+                const int64_t denom = total_output_value[country_index];
+                value.value = (denom > 0 && total_employment[country_index] >= MIN_SHARE_EMPLOYMENT)
+                    ? std::clamp<int64_t>(mul_div_sat(
+                          value.value, Q16_ONE, denom, _saturation_count), 0, Q16_ONE)
+                    : 0;
+            } else if (type == METRIC_MARITIME_TRADE_VALUE) {
+                const bool maritime_only = _development_metric_subject_kinds[metric] == 5;
+                value.value = maritime_only
+                    ? order_maritime_trade_value[country_index]
+                    : order_water_trade_value[country_index];
+            } else if (type == METRIC_MARITIME_TRADE_SHARE_Q16) {
+                const int64_t denom = order_total_trade_value[country_index];
+                const bool maritime_only = _development_metric_subject_kinds[metric] == 5;
+                const int64_t num = maritime_only
+                    ? order_maritime_trade_value[country_index]
+                    : order_water_trade_value[country_index];
+                value.value = denom > 0
+                    ? std::clamp<int64_t>(mul_div_sat(
+                          num, Q16_ONE, denom, _saturation_count), 0, Q16_ONE)
+                    : 0;
             }
             const int32_t signal = _development_metric_signal_indices[metric];
             if (signal < 0 || country_reads().has_research_signal(country, signal))

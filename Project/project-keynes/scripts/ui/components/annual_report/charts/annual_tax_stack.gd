@@ -40,6 +40,8 @@ func _draw() -> void:
 	]
 	var cursor: float = 0.0
 	var label_index := 0
+	var claimed_above: Array[Vector2] = []
+	var claimed_below: Array[Vector2] = []
 	for i in _parts.size():
 		var part: Dictionary = _parts[i]
 		var share: float = float(part.get("value", 0.0)) / _total
@@ -57,14 +59,30 @@ func _draw() -> void:
 			draw_rect(segment, Color(_ink.r, _ink.g, _ink.b, 0.68), false, 1.7)
 		if share >= 0.02 and _grow > 0.75:
 			var center: float = cursor + length * 0.5
-			var above: bool = label_index % 2 == 0
-			var label_y: float = y - 12.0 if above else y + SEGMENT_HEIGHT + 24.0
-			draw_line(Vector2(center, y + (0.0 if above else SEGMENT_HEIGHT)), Vector2(center, label_y + (6.0 if above else -12.0)), Color(_ink.r, _ink.g, _ink.b, 0.22), 1.0, true)
 			var name: String = String(part.get("label", ""))
 			var percent := "%.0f%%" % (share * 100.0)
 			var text := name + " " + percent
-			var width: float = _text_width(text, 13, "label")
-			_text(Vector2(clampf(center - width * 0.5, 0.0, maxf(0.0, w - width)), label_y), text, 13, _muted, "label")
-			label_index += 1
+			var width: float = _text_width(text, 14, "label")
+			var tx := clampf(center - width * 0.5, 0.0, maxf(0.0, w - width))
+			var span := Vector2(tx - 4.0, tx + width + 4.0)
+			var prefer_above: bool = label_index % 2 == 0
+			var chosen := -1
+			for candidate in ([0, 1] if prefer_above else [1, 0]):
+				var list := claimed_above if candidate == 0 else claimed_below
+				var collides := false
+				for used in list:
+					if span.y > used.x and span.x < used.y:
+						collides = true
+						break
+				if not collides:
+					chosen = candidate
+					list.append(span)
+					break
+			if chosen >= 0:
+				var above: bool = chosen == 0
+				var label_y: float = y - 12.0 if above else y + SEGMENT_HEIGHT + 24.0
+				draw_line(Vector2(center, y + (0.0 if above else SEGMENT_HEIGHT)), Vector2(center, label_y + (6.0 if above else -12.0)), Color(_ink.r, _ink.g, _ink.b, 0.22), 1.0, true)
+				_text(Vector2(tx, label_y), text, 14, _muted, "label")
+				label_index += 1
 		cursor += length
 	_caption(Vector2(0.0, 14.0), "税收合计 %s" % UITokens.format_compact_number_cn(_total))

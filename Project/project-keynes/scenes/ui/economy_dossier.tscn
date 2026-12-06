@@ -45,7 +45,7 @@ theme_type_variation = &"PKDossierKicker"
 
 [node name="ScopeOption" type="OptionButton" parent="TopBar/ScopeBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 30)
+custom_minimum_size = Vector2(150, 36)
 layout_mode = 2
 tooltip_text = "全国，或单独查看一个城市"
 fit_to_longest_item = false
@@ -70,54 +70,55 @@ layout_mode = 2
 text = "筛选"
 theme_type_variation = &"PKDossierKicker"
 
-[node name="FilterChips" type="HBoxContainer" parent="FilterBar"]
+[node name="FilterChips" type="HFlowContainer" parent="FilterBar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 5
+theme_override_constants/h_separation = 5
+theme_override_constants/v_separation = 5
 
 [node name="Chip0" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip1" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip2" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip3" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip4" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip5" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip6" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip7" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
 [node name="Chip8" type="Button" parent="FilterBar/FilterChips"]
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 theme_type_variation = &"PKDossierChip"
 
@@ -146,7 +147,7 @@ theme_type_variation = &"PKDossierBand"
 
 [node name="GdpCanvas" type="Control" parent="PageViewport/PageColumn/GdpBand"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 82)
+custom_minimum_size = Vector2(0, 92)
 layout_mode = 2
 script = ExtResource("12_gdp")
 
@@ -155,37 +156,39 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierBand"
 
-[node name="KpiRow" type="HBoxContainer" parent="PageViewport/PageColumn/KpiStrip"]
+[node name="KpiRow" type="GridContainer" parent="PageViewport/PageColumn/KpiStrip"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 0
+theme_override_constants/h_separation = 0
+theme_override_constants/v_separation = 4
+columns = 5
 
 [node name="Kpi0" type="Control" parent="PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi1" type="Control" parent="PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi2" type="Control" parent="PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi3" type="Control" parent="PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi4" type="Control" parent="PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")

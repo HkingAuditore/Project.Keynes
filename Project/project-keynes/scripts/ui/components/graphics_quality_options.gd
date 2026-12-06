@@ -109,9 +109,10 @@ func _add_option(node_name: String, title: String, labels: Array, values: Array)
 		option.set_item_metadata(index, values[index])
 	add_child(option)
 	option.add_theme_color_override("font_focus_color", option.get_theme_color("font_color"))
-	var touch_height := TouchUI.units(44.0)
-	TouchUI.raise_min_size(option, touch_height)
-	TouchUI.raise_popup_items(option.get_popup(), touch_height)
+	var row_height := 44.0 if TouchUI.is_touch() else 0.0
+	if row_height > 0.0:
+		TouchUI.raise_min_size(option, row_height)
+		TouchUI.raise_popup_items(option.get_popup(), row_height)
 	return option
 
 

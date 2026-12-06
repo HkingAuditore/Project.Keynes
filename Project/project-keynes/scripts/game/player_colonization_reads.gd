@@ -75,14 +75,20 @@ static func get_family_dispatch_preview(owner: PlayerController, family_handle: 
 	var effects_pending := _is_read_pending(effects)
 	var behavior_rows: Array = [] if traits_pending else CellInspectorViewModel.family_behavior_rows_for_cell(
 		traits, owner._economy_facade, source_cell, true)
+	var availability_pending := false
+	for raw_row in behavior_rows:
+		if raw_row is Dictionary and not bool((raw_row as Dictionary).get("availability_known", false)):
+			availability_pending = true
+			break
 	var result := {"ok": true, "branch": branch,
 		"traits": traits,
 		"behavior_rows": behavior_rows,
 		"effects": effects}
-	if traits_pending or effects_pending:
+	if traits_pending or effects_pending or availability_pending:
 		result["read_view_pending"] = true
 		result["traits_pending"] = traits_pending
 		result["effects_pending"] = effects_pending
+		result["availability_pending"] = availability_pending
 	return result
 
 

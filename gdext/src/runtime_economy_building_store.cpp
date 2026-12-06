@@ -42,6 +42,7 @@ RuntimeEconomyBuildingStore::RuntimeEconomyBuildingStore()
       purchase_intent_capacity_q16(changes, {{4, 35}, "building.purchase_intent_capacity_q16", EconomyFieldEncoding::I64, 8}),
       realized_profit_margin_q16(changes, {{4, 36}, "building.realized_profit_margin_q16", EconomyFieldEncoding::I32, 4}),
       severe_loss_cycles(changes, {{4, 37}, "building.severe_loss_cycles", EconomyFieldEncoding::U16, 2}),
+      owner_vacancy_cycles(changes, {{4, 80}, "building.owner_vacancy_cycles", EconomyFieldEncoding::U16, 2}),
       recovery_cycles(changes, {{4, 38}, "building.recovery_cycles", EconomyFieldEncoding::U16, 2}),
       operating_state(changes, {{4, 39}, "building.operating_state", EconomyFieldEncoding::U8, 1}),
       pending_operating_state(changes, {{4, 40}, "building.pending_operating_state", EconomyFieldEncoding::U8, 1}),
@@ -125,6 +126,7 @@ RuntimeEconomyBuildingStore &RuntimeEconomyBuildingStore::operator=(const Runtim
     purchase_intent_capacity_q16.assign(other.purchase_intent_capacity_q16.values());
     realized_profit_margin_q16.assign(other.realized_profit_margin_q16.values());
     severe_loss_cycles.assign(other.severe_loss_cycles.values());
+    owner_vacancy_cycles.assign(other.owner_vacancy_cycles.values());
     recovery_cycles.assign(other.recovery_cycles.values());
     operating_state.assign(other.operating_state.values());
     pending_operating_state.assign(other.pending_operating_state.values());
@@ -210,6 +212,7 @@ RuntimeEconomyBuildingStore &RuntimeEconomyBuildingStore::operator=(RuntimeEcono
     purchase_intent_capacity_q16.move_from(other.purchase_intent_capacity_q16);
     realized_profit_margin_q16.move_from(other.realized_profit_margin_q16);
     severe_loss_cycles.move_from(other.severe_loss_cycles);
+    owner_vacancy_cycles.move_from(other.owner_vacancy_cycles);
     recovery_cycles.move_from(other.recovery_cycles);
     operating_state.move_from(other.operating_state);
     pending_operating_state.move_from(other.pending_operating_state);
@@ -318,6 +321,7 @@ void RuntimeEconomyBuildingStore::clear() noexcept {
     purchase_intent_capacity_q16.clear();
     realized_profit_margin_q16.clear();
     severe_loss_cycles.clear();
+    owner_vacancy_cycles.clear();
     recovery_cycles.clear();
     operating_state.clear();
     pending_operating_state.clear();
@@ -401,6 +405,7 @@ bool RuntimeEconomyBuildingStore::shape_valid(
           column_size(purchase_intent_capacity_q16, groups) &&
           column_size(realized_profit_margin_q16, groups) &&
           column_size(severe_loss_cycles, groups) &&
+          column_size(owner_vacancy_cycles, groups) &&
           column_size(recovery_cycles, groups) &&
           column_size(operating_state, groups) &&
           column_size(pending_operating_state, groups) &&
@@ -493,6 +498,7 @@ void RuntimeEconomyBuildingStore::visit_wire(Sink &out) const {
         append_pod(out, purchase_intent_capacity_q16[g]);
         append_pod(out, realized_profit_margin_q16[g]);
         append_pod(out, severe_loss_cycles[g]);
+        append_pod(out, owner_vacancy_cycles[g]);
         append_pod(out, recovery_cycles[g]);
         append_pod(out, operating_state[g]);
         append_pod(out, pending_operating_state[g]);
@@ -597,7 +603,8 @@ bool RuntimeEconomyBuildingStore::load_wire(
             !push_u8(wage_suspended) ||
             !push_i64(purchase_intent_capacity_q16) ||
             !push_i32(realized_profit_margin_q16) ||
-            !push_u16(severe_loss_cycles) || !push_u16(recovery_cycles) ||
+            !push_u16(severe_loss_cycles) || !push_u16(owner_vacancy_cycles) ||
+            !push_u16(recovery_cycles) ||
             !push_u8(operating_state) || !push_u8(pending_operating_state) ||
             !push_u16(recovery_cooldown_cycles) ||
             !push_u16(recovery_failed_reviews) ||

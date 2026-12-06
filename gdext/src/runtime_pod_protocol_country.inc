@@ -218,6 +218,9 @@ struct RuntimeCountryPodCatalog {
     std::vector<int32_t> research_condition_ops;
     std::vector<int32_t> research_condition_refs;
     std::vector<int64_t> research_condition_values;
+    std::vector<int32_t> practice_bonus_offsets;
+    std::vector<int32_t> practice_bonus_signal_indices;
+    std::vector<int32_t> practice_bonus_bp;
     // Discovery/reveal conditions are distinct from queue eligibility. They
     // must cross the worker boundary because DISCOVER_COUNTRY_SIGNAL can make
     // technologies visible before they are researchable.

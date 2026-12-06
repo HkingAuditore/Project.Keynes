@@ -542,11 +542,14 @@ static func set_country_procurement_policy(host, country_handle: int, enabled: b
 
 static func set_era_procurement_target(host, country_handle: int, active: bool,
 		good_indices: PackedInt32Array, required_quantities: PackedInt64Array,
-		effective_day: int, sequence: int) -> Dictionary:
+		effective_day: int, sequence: int,
+		candidate_offsets: PackedInt32Array = PackedInt32Array(),
+		candidate_goods: PackedInt32Array = PackedInt32Array()) -> Dictionary:
 	if not host._configured:
 		return {"ok": false, "code": "era_procurement_unavailable"}
 	return host._world_ext.set_era_procurement_target(country_handle, active,
-		good_indices, required_quantities, effective_day, sequence)
+		good_indices, required_quantities, effective_day, sequence,
+		candidate_offsets, candidate_goods)
 
 
 ## §2.4 快照：policy/预算分配/时代收购进度/trade_orders_total。

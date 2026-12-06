@@ -9,7 +9,7 @@ class_name DossierGdpBand
 ##
 ## 数据来自 EconomyGdpLedger，纯内存读取：横幅每日刷新不触发任何原生查询。
 
-const HEIGHT := 82.0
+const HEIGHT := 92.0
 const COMPACT_WIDTH := 430.0
 const NARROW_WIDTH := 320.0
 ## 宽版面下主数字放大，否则 1500px 宽的纸带里 30px 数字读起来像正文。
@@ -38,6 +38,11 @@ func _init() -> void:
 	super()
 	custom_minimum_size = Vector2(0.0, HEIGHT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _ready() -> void:
+	if custom_minimum_size.y < HEIGHT:
+		custom_minimum_size.y = HEIGHT
 
 
 ## data 来自 EconomyDossierViewModel.gdp_headline()；金额已是货币单位（按 MONEY_SCALE 折算）。
@@ -88,8 +93,8 @@ func _draw() -> void:
 	var text_width := maxf(48.0, w - PAD_LEFT - PAD_RIGHT - right_reserve)
 
 	# 小标
-	_text(Vector2(PAD_LEFT, 19.0), _fit_text(title, 11, text_width, "sans_strong"),
-		11, UITokens.DOSSIER_OXBLOOD, "sans_strong")
+	_text(Vector2(PAD_LEFT, 21.0), _fit_text(title, 14, text_width, "sans_strong"),
+		14, UITokens.DOSSIER_OXBLOOD, "sans_strong")
 
 	# 主数字
 	var value_size := 26
@@ -108,12 +113,12 @@ func _draw() -> void:
 	# 人均 / 日均：整句混排，金额处插金币，读起来和主数字同单位。
 	var detail := _detail_runs()
 	if not detail.is_empty():
-		if _mixed_width(detail, 12) > text_width:
+		if _mixed_width(detail, 14) > text_width:
 			# 窄版面放不下图标时退回纯数字，宁可少一枚金币也不裁字。
-			_text(Vector2(PAD_LEFT, h - 9.0), _fit_text(_detail_text(), 12, text_width),
-				12, UITokens.DOSSIER_INK_SOFT)
+			_text(Vector2(PAD_LEFT, h - 9.0), _fit_text(_detail_text(), 14, text_width),
+				14, UITokens.DOSSIER_INK_SOFT)
 		else:
-			_mixed_line(Vector2(PAD_LEFT, h - 9.0), detail, 12, UITokens.DOSSIER_INK_SOFT)
+			_mixed_line(Vector2(PAD_LEFT, h - 9.0), detail, 14, UITokens.DOSSIER_INK_SOFT)
 
 	if show_progress and _has_data:
 		_draw_progress(w, h, progress_width)
@@ -128,8 +133,8 @@ func _draw_progress(w: float, h: float, progress_width: float) -> void:
 		draw_rect(Rect2(track.position, Vector2(progress_width * ratio, 3.0)),
 			UITokens.DOSSIER_BRASS, true)
 	var caption := "%d / %d 天" % [_days_counted, _days_per_year]
-	_text(Vector2(x, h * 0.76), _fit_text(caption, 11, progress_width),
-		11, UITokens.DOSSIER_INK_MUTED)
+	_text(Vector2(x, h * 0.78), _fit_text(caption, 14, progress_width),
+		14, UITokens.DOSSIER_INK_MUTED)
 
 	# 与左侧数字区之间的细分隔线，沿用 KPI 条的竖线语言。
 	var divider_x := x - 13.0

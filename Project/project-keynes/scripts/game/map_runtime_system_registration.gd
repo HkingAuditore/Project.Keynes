@@ -249,6 +249,20 @@ static func _setup_sus(context, map: MapData, world: WorldData, cfg: MapConfig, 
 	context._generator._get_map_rules_initializer()._release_loading_catalog_context()
 	if context._generator._loading_frames.canceled:
 		return
+	# Economy setup is part of the formal new-game bootstrap. If it failed,
+	# stop before publishing a world whose narrative/UI bindings would observe
+	# a missing facade and turn the original setup error into a nil call.
+	if not context._generator._gameplay_start_context.is_empty():
+		var economy_start_report: Dictionary = context._generator.gameplay_start_report()
+		if context._generator.get_economy_facade() == null and bool(economy_start_report.get("ok", true)):
+			context._generator._gameplay_start_report = {
+				"ok": false,
+				"code": "economy_runtime_unavailable",
+				"message": "经济系统未完成初始化，无法创建该世界。",
+			}
+			economy_start_report = context._generator.gameplay_start_report()
+		if not bool(economy_start_report.get("ok", true)):
+			return
 	context._generator._season_refresh_job = context._generator.SeasonRefreshSystemScript.new(context._generator, map, world)
 	context._generator._sus.configure_job_from_profile(context._generator._season_refresh_job, cp_sched)
 	context._generator._runtime_register_system(context._generator._season_refresh_job)

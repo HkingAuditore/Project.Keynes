@@ -16,13 +16,18 @@ static func configure_trade_visuals(host, layer: TradeActivityLayer, world: Worl
 ## the renderer so they consume the same daylight/horizon state as terrain and
 ## trade convoys instead of maintaining a second lighting authority.
 
-static func configure_military_visuals(host, layer: MilitaryArmyTokenLayer) -> void:
+static func configure_military_visuals(host, layer: MilitaryArmyTokenLayer,
+		convoy: MilitaryConvoyLayer = null) -> void:
 
 	host._runtime_state.military_visual_layer = layer
+	host._runtime_state.military_convoy_layer = convoy
 	if is_instance_valid(layer):
 		layer.set_visual_quality(host.visual_quality)
 		layer.set_terrain_lighting(host._world, host._shader_mat)
-		_sync_military_daylight(host)
+	if is_instance_valid(convoy):
+		convoy.set_visual_quality(host.visual_quality)
+		convoy.set_terrain_lighting(host._world, host._shader_mat)
+	_sync_military_daylight(host)
 
 
 
@@ -55,10 +60,11 @@ static func _sync_trade_daylight(host) -> void:
 
 static func _sync_military_daylight(host) -> void:
 
-	if not is_instance_valid(host._runtime_state.military_visual_layer):
-		return
-	host._runtime_state.military_visual_layer.set_daylight_parameters(
-		_instance_daylight_parameters(host))
+	var params := _instance_daylight_parameters(host)
+	if is_instance_valid(host._runtime_state.military_visual_layer):
+		host._runtime_state.military_visual_layer.set_daylight_parameters(params)
+	if is_instance_valid(host._runtime_state.military_convoy_layer):
+		host._runtime_state.military_convoy_layer.set_daylight_parameters(params)
 
 
 
@@ -68,6 +74,8 @@ static func _sync_detail_and_activity_materials(host) -> void:
 	_sync_military_daylight(host)
 	if is_instance_valid(host._runtime_state.military_visual_layer):
 		host._runtime_state.military_visual_layer.set_visual_quality(host.visual_quality)
+	if is_instance_valid(host._runtime_state.military_convoy_layer):
+		host._runtime_state.military_convoy_layer.set_visual_quality(host.visual_quality)
 	if host.detail_scatter_family_renderer_enabled and host._detail_family_layer != null \
 			and is_instance_valid(host._detail_family_layer):
 		host._detail_family_layer.sync_dynamic_materials()

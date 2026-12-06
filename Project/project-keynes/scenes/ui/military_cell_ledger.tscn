@@ -86,7 +86,7 @@ layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="HoverLayer" type="CanvasLayer" parent="."]
-layer = 4
+layer = 25
 
 [node name="BuildingHover" parent="HoverLayer" instance=ExtResource("6_hover")]
 unique_name_in_owner = true

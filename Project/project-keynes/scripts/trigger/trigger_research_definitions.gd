@@ -15,6 +15,8 @@ const AGG_SUM := 2
 
 const AGG_CONSECUTIVE_DURATION := 10
 
+const AGG_CUMULATIVE_DURATION := 11
+
 const TARGET_EVENT_ENTITY := 2
 
 const MODE_ONE_SHOT := 2
@@ -98,6 +100,13 @@ const CONTACT_RULES := [
 	[9, "maritime_vessel", "contact.maritime_vessel"],
 	[10, "bast_fiber", "contact.bast_fiber"],
 	[11, "medicinal_herb", "contact.medicinal_herb"],
+	[12, "copper", "contact.copper"],
+	[13, "iron", "contact.iron"],
+	[14, "coal", "contact.coal"],
+	[15, "horse", "contact.horse"],
+	[16, "clay", "contact.clay"],
+	[17, "salt", "contact.salt"],
+	[18, "oil", "contact.oil"],
 ]
 
 const WEATHER_RULES := [
@@ -176,9 +185,12 @@ static func _development_definitions() -> Array[Resource]:
 	var out: Array[Resource] = []
 	if not bool(signal_catalog.get("ok", false)) or not bool(compiled.get("ok", false)):
 		return out
+	var cumulative_flags: PackedByteArray = compiled.get(
+		"development_metric_cumulative", PackedByteArray())
 	for metric in range((compiled.development_metric_ids as PackedStringArray).size()):
 		var signal_index := int(compiled.development_metric_signal_indices[metric])
 		var signal_id := String(compiled.development_metric_ids[metric])
+		var is_cumulative := metric < cumulative_flags.size() and cumulative_flags[metric] != 0
 		var definition := TriggerDefinitionScript.new()
 		definition.key = StringName("development.achievement.%s" % signal_id.trim_prefix(
 			"development."))
@@ -186,7 +198,7 @@ static func _development_definitions() -> Array[Resource]:
 		definition.source_id = SOURCE_NATIVE
 		definition.event_type = EVENT_COUNTRY_DEVELOPMENT_METRIC
 		definition.payload_schema = PAYLOAD_COUNTRY_DEVELOPMENT_V1
-		definition.aggregator = AGG_CONSECUTIVE_DURATION
+		definition.aggregator = AGG_CUMULATIVE_DURATION if is_cumulative else AGG_CONSECUTIVE_DURATION
 		definition.value_field = VALUE_I64
 		definition.duration_field = PAYLOAD_I1
 		definition.qualifier_threshold = int(

@@ -620,6 +620,10 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
     build_demand_basis(market, sample, variant_scores, variant_prices,
                        need_score_sums, need_composites, need_environment,
                        preview_saturation_count);
+    prune_substituted_variant_scores(
+        market, nullptr, nullptr, false,
+        variant_scores, &variant_prices, need_score_sums,
+        preview_saturation_count);
     for (int32_t slot : slots) {
         std::fill(good_quantities.begin(), good_quantities.end(), int64_t{0});
         const int64_t population = std::max<int64_t>(1, population_store().population[slot]);

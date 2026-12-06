@@ -28,7 +28,7 @@ func _draw() -> void:
 	draw_line(Vector2(0.0, line_y), Vector2(w, line_y), Color(_ink.r, _ink.g, _ink.b, 0.54 * _grow), 3.0, true)
 	draw_line(Vector2(0.0, line_y + 2.2), Vector2(w, line_y + 2.2), Color(_ink.r, _ink.g, _ink.b, 0.12 * _grow), 1.0, true)
 	var font := _font("label")
-	var size_px := 13
+	var size_px := 15
 	var current_name: String = _names[_index]
 	var current_width: float = font.get_string_size(current_name, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size_px).x
 	var current_center: float = clampf(pitch * float(_index), current_width * 0.5 + 4.0,
@@ -83,9 +83,13 @@ func _draw() -> void:
 	if _index < _names.size() and _grow > 0.6:
 		var x: float = pitch * float(_index)
 		var caption := "本年"
-		var width: float = _text_width(caption, 13, "label")
-		_text(Vector2(clampf(x - width * 0.5, 0.0, maxf(0.0, w - width)), line_y - 20.0), caption, 13, _accent, "label")
+		var width: float = _text_width(caption, 15, "label")
+		var cap_x := clampf(x - width * 0.5, 0.0, maxf(0.0, w - width))
+		_text(Vector2(cap_x, line_y - 20.0), caption, 15, _accent, "label")
 		var position_text := "%d / %d" % [_index + 1, count]
-		var position_width: float = _text_width(position_text, 12, "label")
-		_text(Vector2(w - position_width, 15.0), position_text, 12,
-			Color(_ink.r, _ink.g, _ink.b, 0.58), "label")
+		var position_width: float = _text_width(position_text, 14, "label")
+		var pos_x := w - position_width
+		if cap_x + width + 8.0 > pos_x:
+			pos_x = 0.0
+		_text(Vector2(pos_x, 16.0), position_text, 14,
+			Color(_ink.r, _ink.g, _ink.b, 0.65), "label")

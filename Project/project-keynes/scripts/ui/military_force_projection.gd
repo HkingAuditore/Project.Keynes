@@ -123,24 +123,24 @@ static func _overview_insights(owner: MilitaryViewModel, soldiers: int, deficit:
 		readiness: Dictionary) -> Array:
 	var insights: Array = []
 	if soldiers <= 0:
-		insights.append(MilitaryViewModel._insight("no_soldiers", "尚无兵员：先在领土上建兵营，再设定目标兵力。",
+		insights.append(MilitaryViewModel._insight("no_soldiers", "尚无常备兵员",
 			"military.building.barracks", UITokens.DOSSIER_OXBLOOD))
 	elif deficit > 0:
 		insights.append(MilitaryViewModel._insight("deficit",
-			"距目标还缺 %s 人，兵营会在每次经济结算后继续征召。" % MilitaryViewModel._count(deficit),
+			"缺编 %s 人 · 征募中" % MilitaryViewModel._count(deficit),
 			"military.plan.target", UITokens.DOSSIER_BRASS))
 	if pay_ratio > 0.0 and pay_ratio < 0.8:
-		insights.append(MilitaryViewModel._insight("low_pay", "近 30 日军饷只实付 %s，士气会持续下滑。" % MilitaryViewModel._percent(pay_ratio),
+		insights.append(MilitaryViewModel._insight("low_pay", "近 30 日军饷实付 %s" % MilitaryViewModel._percent(pay_ratio),
 			"military.army.pay", UITokens.DOSSIER_OXBLOOD))
 	if int(readiness.count) > 0 and float(readiness.worst_supply) < 0.5:
-		insights.append(MilitaryViewModel._insight("supply", "%s。补给不足的部队会掉组织度。" % String(readiness.supply_caption),
+		insights.append(MilitaryViewModel._insight("supply", "%s · 补给不足" % String(readiness.supply_caption),
 			"military.army.supply", UITokens.DOSSIER_OXBLOOD))
 	var waiting := 0
 	for raw in MilitaryViewModel._as_array(owner._snapshot.get("training", null)):
 		if not bool(MilitaryViewModel._as_dict(raw).get("equipment_ready", false)):
 			waiting += 1
 	if waiting > 0:
-		insights.append(MilitaryViewModel._insight("equipment", "%d 笔训练订单在等装备到货。" % waiting,
+		insights.append(MilitaryViewModel._insight("equipment", "%d 笔训练待装备" % waiting,
 			"military.plan.training", UITokens.DOSSIER_BRASS))
 	return insights.slice(0, 4)
 

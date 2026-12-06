@@ -12,6 +12,7 @@ const PinchScript = preload("res://scripts/ui/components/technology_tree_pinch.g
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const VIEW_PADDING := 34.0
 const DRAG_THRESHOLD := 8.0
+const WHEEL_SCROLL_STEP := 64.0
 const NAME_FONT_SIZE := 20
 const NAME_FONT_MIN_SIZE := 17
 const NARROW_CARD_WIDTH := 150.0
@@ -30,7 +31,7 @@ const SEAL_DIAMETER := 20.0
 const ERA_SCROLL_HEIGHT := 28.0
 const LANE_RIBBON_HEIGHT := 19.0
 const THREAD_UNDERLAY := Color(0.99, 0.96, 0.88, 0.70)
-const STATE_NAMES := ["未知", "已揭示", "可研究", "研究队列", "待生效", "已掌握"]
+const STATE_NAMES := ["未知", "已揭示", "可研究", "研究队列", "即将完成", "已掌握"]
 const PRESENTED_MIN_STATE := 2
 
 static func presents_state(state: int) -> bool:
@@ -325,8 +326,9 @@ func _center_content() -> void:
 	var bounds: Rect2 = _focus_layout.get("content_rect", Rect2())
 	if bounds.size.x <= 0.0 or size.x <= 0.0:
 		return
-	_offset.x = size.x * 0.5 - (bounds.position.x + bounds.size.x * 0.5)
-	_offset.y = VIEW_PADDING - bounds.position.y
+	var z := maxf(_pinch.zoom, 0.01)
+	_offset.x = size.x * 0.5 - (bounds.position.x + bounds.size.x * 0.5) * z
+	_offset.y = VIEW_PADDING - bounds.position.y * z
 	_clamp_offset()
 
 
@@ -375,6 +377,8 @@ func _gui_input(event: InputEvent) -> void:
 	if bool(pinch_res.get("handled", false)):
 		_offset = pinch_res.get("offset", _offset)
 		_clamp_offset()
+		if event is InputEventMouse:
+			_update_hover((event as InputEventMouse).position)
 		accept_event()
 		return
 	if event is InputEventMouseButton:
@@ -396,6 +400,28 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _handle_button(event: InputEventMouseButton) -> void:
+	if event.pressed and (event.button_index == MOUSE_BUTTON_WHEEL_UP
+			or event.button_index == MOUSE_BUTTON_WHEEL_DOWN
+			or event.button_index == MOUSE_BUTTON_WHEEL_LEFT
+			or event.button_index == MOUSE_BUTTON_WHEEL_RIGHT):
+		var factor := event.factor if event.factor > 0.0 else 1.0
+		var step := WHEEL_SCROLL_STEP * factor
+		var delta := Vector2.ZERO
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				delta = Vector2(step, 0.0) if event.shift_pressed else Vector2(0.0, step)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				delta = Vector2(-step, 0.0) if event.shift_pressed else Vector2(0.0, -step)
+			MOUSE_BUTTON_WHEEL_LEFT:
+				delta = Vector2(step, 0.0)
+			MOUSE_BUTTON_WHEEL_RIGHT:
+				delta = Vector2(-step, 0.0)
+		_offset += delta
+		_clamp_offset()
+		_update_hover(event.position)
+		queue_redraw()
+		accept_event()
+		return
 	if event.button_index == MOUSE_BUTTON_MIDDLE:
 		_panning = event.pressed
 		accept_event()
@@ -530,10 +556,8 @@ func _notification(what: int) -> void:
 			return
 		var key := Vector2i(int(size.x), int(size.y))
 		if key != _canvas_key and size.x >= 1.0 and size.y >= 1.0:
-			_rebuild_focus(not _panning and not _press_active)
-		elif not _panning and not _press_active:
-			_center_content()
-			queue_redraw()
+			# 视口或抽屉变化时保留用户当前缩放倍率与视线偏移，绝不重置 _pinch.zoom。
+			_rebuild_focus(false)
 		else:
 			_clamp_offset()
 			queue_redraw()
@@ -578,8 +602,10 @@ func _sync_effects() -> void:
 			"fraction": float(_progress[index]) / cost if index < _progress.size() else 0.0,
 			"track": Rect2(rect.position + Vector2(12.0, rect.size.y - 9.0),
 				Vector2(rect.size.x - 24.0, 3.0))})
+	var z := maxf(_pinch.zoom, 0.01)
 	_effects.content_offset = _offset
-	_effects.view_rect = Rect2(-_offset, size)
+	_effects.content_zoom = z
+	_effects.view_rect = Rect2(-_offset / z, size / z)
 	_effects.set_items(items)
 	_effects.patch_states(_states)
 	_effects.set_interaction(_selected, _hovered)

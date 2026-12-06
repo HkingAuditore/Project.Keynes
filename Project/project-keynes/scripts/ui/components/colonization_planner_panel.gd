@@ -192,6 +192,9 @@ func open_target(target_cell: int, family_filter: int = 0,
 	_display_order.clear()
 	_hover_family = ""
 	_hover_timer.stop()
+	_state.source_filter_cell = -1
+	_state.source_filter_identity = ""
+	_state.family_details_expanded = false
 	_search.clear()
 	_show_family_preview({})
 	_family_filter = family_filter
@@ -256,6 +259,7 @@ func close_panel() -> void:
 	_pending_quote_reads.clear()
 	_target_picking = false
 	_source_picking = false
+	MapWorkflow.dismiss_map_pick_pill(self)
 	_hover_timer.stop()
 	_clear_pending_quote_reads()
 	_selected_quote.clear()
@@ -564,11 +568,15 @@ func _wire_row_focus(rows: Array[Button]) -> void:
 		close.focus_neighbor_bottom = close.get_path_to(rows[0])
 
 
-func _on_row_preview_entered(row: Button) -> void:
-	if TouchUI.is_touch():
-		return
-	_hover_family = _quote_key(row.get_meta("quote", {}))
-	_hover_timer.start()
+func _on_source_filter_chip_pressed(source_cell: int) -> void:
+	_state.source_filter_cell = source_cell
+	_apply_list_filter_sort()
+
+
+func _on_row_preview_entered(_row: Button) -> void:
+	# Clicking a row updates the right-hand decision pane; passive mouse-over
+	# no longer hijacks or flickers the active dispatch view.
+	return
 
 
 func _on_row_preview_exited(row: Button) -> void:

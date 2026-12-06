@@ -107,7 +107,7 @@ theme_type_variation = &"PKMutedLabel"
 
 [node name="SourceCity" type="OptionButton" parent="Margin/Root/SourceRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 fit_to_longest_item = false
@@ -116,6 +116,7 @@ theme_type_variation = &"PKTabButton"
 
 [node name="RouteStepper" type="PanelContainer" parent="Margin/Root"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Margin/Root/RouteStepper"]
@@ -137,7 +138,7 @@ size_flags_vertical = 4
 
 [node name="SourcePickButton" type="Button" parent="Margin/Root/RouteStepper/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 24)
+custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "地图点选出发城"
@@ -179,13 +180,117 @@ size_flags_vertical = 4
 
 [node name="TargetButton" type="Button" parent="Margin/Root/RouteStepper/Margin/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 24)
+custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "选择目的地"
 clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierChip"
+
+[node name="TargetProspectCard" type="PanelContainer" parent="Margin/Root"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"FamilyCard"
+
+[node name="Margin" type="MarginContainer" parent="Margin/Root/TargetProspectCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Body" type="VBoxContainer" parent="Margin/Root/TargetProspectCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Head" type="HBoxContainer" parent="Margin/Root/TargetProspectCard/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ProspectIcon" parent="Margin/Root/TargetProspectCard/Margin/Body/Head" instance=ExtResource("3_icon")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="TitleCol" type="VBoxContainer" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+
+[node name="ProspectTitle" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body/Head/TitleCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "目的地勘察"
+text_overrun_behavior = 3
+theme_type_variation = &"PKDossierSectionTitle"
+theme_override_font_sizes/font_size = 16
+
+[node name="ProspectSubtitle" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body/Head/TitleCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = ""
+text_overrun_behavior = 3
+theme_type_variation = &"PKDossierCaption"
+theme_override_font_sizes/font_size = 14
+
+[node name="ProspectLocateButton" type="Button" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 2
+text = "定位"
+tooltip_text = "将镜头移动到此目标地块"
+theme_type_variation = &"PKDossierChip"
+
+[node name="ProspectRetargetButton" type="Button" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 2
+text = "换目标"
+tooltip_text = "点地图上的任意可见或已探索地块更换目的地"
+theme_type_variation = &"PKDossierChip"
+
+[node name="ProspectFactGrid" parent="Margin/Root/TargetProspectCard/Margin/Body" instance=ExtResource("4_facts")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ProspectResourceKicker" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "自然资源"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="ProspectResourceBadges" parent="Margin/Root/TargetProspectCard/Margin/Body" instance=ExtResource("7_badges")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ProspectResourceNote" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"PKMutedLabel"
+theme_override_font_sizes/font_size = 14
+
+[node name="ProspectSpeciesKicker" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "本地物种"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="ProspectSpeciesBadges" parent="Margin/Root/TargetProspectCard/Margin/Body" instance=ExtResource("7_badges")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="Tools" type="HBoxContainer" parent="Margin/Root"]
 unique_name_in_owner = true
@@ -230,6 +335,13 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 size_flags_stretch_ratio = 0.44
 theme_override_constants/separation = 4
+
+[node name="SourceFilterBar" type="HFlowContainer" parent="Margin/Root/Body/ListPane"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
 
 [node name="CityPickerPane" type="PanelContainer" parent="Margin/Root/Body/ListPane"]
 unique_name_in_owner = true
@@ -301,95 +413,6 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
-
-[node name="TargetProspectCard" type="PanelContainer" parent="Margin/Root/Body/PreviewScroll/Preview"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_type_variation = &"FamilyCard"
-
-[node name="Margin" type="MarginContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard"]
-layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 8
-
-[node name="Body" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="Head" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ProspectIcon" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head" instance=ExtResource("3_icon")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
-size_flags_vertical = 4
-
-[node name="TitleCol" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 0
-
-[node name="ProspectTitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head/TitleCol"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "目的地勘察"
-autowrap_mode = 3
-theme_type_variation = &"PKDossierSectionTitle"
-
-[node name="ProspectSubtitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head/TitleCol"]
-unique_name_in_owner = true
-layout_mode = 2
-text = ""
-autowrap_mode = 3
-theme_type_variation = &"PKDossierCaption"
-
-[node name="ProspectLocateButton" type="Button" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body/Head"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
-size_flags_vertical = 4
-focus_mode = 2
-text = "定位"
-tooltip_text = "将镜头移动到此目标地块"
-theme_type_variation = &"PKDossierChip"
-
-[node name="ProspectFactGrid" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body" instance=ExtResource("4_facts")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="ProspectResourceKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "自然资源"
-theme_type_variation = &"PKDossierCaption"
-
-[node name="ProspectResourceBadges" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body" instance=ExtResource("7_badges")]
-unique_name_in_owner = true
-layout_mode = 2
-
-[node name="ProspectResourceNote" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-autowrap_mode = 3
-theme_type_variation = &"PKMutedLabel"
-
-[node name="ProspectSpeciesKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-text = "本地物种"
-theme_type_variation = &"PKDossierCaption"
-
-[node name="ProspectSpeciesBadges" parent="Margin/Root/Body/PreviewScroll/Preview/TargetProspectCard/Margin/Body" instance=ExtResource("7_badges")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
 
 [node name="PreviewGuideCard" type="PanelContainer" parent="Margin/Root/Body/PreviewScroll/Preview"]
 unique_name_in_owner = true
@@ -466,9 +489,9 @@ theme_override_constants/separation = 0
 [node name="PreviewTitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body/Head/TitleCol"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 3
+text_overrun_behavior = 3
 theme_type_variation = &"FamilyTitle"
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 18
 
 [node name="PreviewOriginSub" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body/Head/TitleCol"]
 unique_name_in_owner = true
@@ -518,8 +541,8 @@ bbcode_enabled = true
 fit_content = true
 scroll_active = false
 theme_override_colors/default_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_font_sizes/normal_font_size = 18
-theme_override_font_sizes/bold_font_size = 18
+theme_override_font_sizes/normal_font_size = 14
+theme_override_font_sizes/bold_font_size = 14
 
 [node name="EffectRow" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body/PreviewQuickRead/Margin/Body"]
 layout_mode = 2
@@ -527,7 +550,7 @@ theme_override_constants/separation = 6
 
 [node name="EffectIcon" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body/PreviewQuickRead/Margin/Body/EffectRow" instance=ExtResource("3_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 size_flags_vertical = 4
 
@@ -540,8 +563,8 @@ bbcode_enabled = true
 fit_content = true
 scroll_active = false
 theme_override_colors/default_color = Color(0.27, 0.19, 0.12, 1)
-theme_override_font_sizes/normal_font_size = 18
-theme_override_font_sizes/bold_font_size = 18
+theme_override_font_sizes/normal_font_size = 14
+theme_override_font_sizes/bold_font_size = 14
 
 [node name="PreviewFactGrid" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body" instance=ExtResource("4_facts")]
 unique_name_in_owner = true
@@ -583,9 +606,9 @@ size_flags_vertical = 4
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "路线与家风"
+text = "行程与开工包"
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 16
 
 [node name="RouteReadyPill" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteHead"]
 unique_name_in_owner = true
@@ -596,7 +619,7 @@ theme_type_variation = &"FamilyTraitBadgePos"
 [node name="RouteBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="RouteFactGrid" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteBlock" instance=ExtResource("4_facts")]
 unique_name_in_owner = true
@@ -605,11 +628,23 @@ layout_mode = 2
 [node name="KitKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteBlock"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "开工包"
+text = "随行开工建筑"
 theme_type_variation = &"PKDossierCaption"
 
 [node name="KitBadges" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteBlock" instance=ExtResource("7_badges")]
 unique_name_in_owner = true
+layout_mode = 2
+
+[node name="KitProfKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteBlock"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "随行人口构成"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="KitProfBadges" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteBlock" instance=ExtResource("7_badges")]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 
 [node name="RouteNotes" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/RouteBlock" instance=ExtResource("6_notes")]
@@ -623,35 +658,36 @@ theme_override_constants/separation = 6
 
 [node name="TraitsCardIcon" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsHead" instance=ExtResource("3_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
 [node name="TraitsCardTitle" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsHead"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "家风特性"
+text = "家风与效果"
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 16
 
 [node name="FamilyDetailToggle" type="Button" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsHead"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2
-text = "收起详情"
+text = "展开家风与效果"
 theme_type_variation = &"PKDossierChip"
 
 [node name="TraitsBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="TraitsVisualBox" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="TraitRows" type="Control" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock/TraitsVisualBox"]
 unique_name_in_owner = true
@@ -660,25 +696,28 @@ script = ExtResource("8_rows")
 
 [node name="PrefKicker" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 text = ""
 theme_type_variation = &"PKDossierCaption"
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 14
 autowrap_mode = 3
 
 [node name="PrefRows" type="Control" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/TraitsBlock"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 script = ExtResource("8_rows")
 
 [node name="EffectsHead" type="HBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="EffectsCardIcon" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/EffectsHead" instance=ExtResource("3_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
@@ -687,12 +726,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "家族效果"
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 16
 
 [node name="EffectsBlock" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="EffectsVisualBox" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewDetailSection/Margin/Body/EffectsBlock"]
 unique_name_in_owner = true
@@ -753,7 +793,7 @@ theme_type_variation = &"PKMutedLabel"
 [node name="ViewExpeditionsButton" type="Button" parent="Margin/Root/FeedbackRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 26)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 focus_mode = 2
 text = "查看进行中"
@@ -810,7 +850,7 @@ allow_greater = false
 
 [node name="MinPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 focus_mode = 2
 text = "最少"
@@ -819,7 +859,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="HalfPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 focus_mode = 2
 text = "半数"
@@ -828,7 +868,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="MaxPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 focus_mode = 2
 text = "满员"

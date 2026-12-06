@@ -490,9 +490,16 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
         basis = &memo.previews.emplace(memo_key, std::move(local_basis)).first->second;
     } else basis = &local_basis;
     }
-    const auto &variant_scores = basis->scores;
+    thread_local std::vector<int64_t> preview_pruned_scores;
+    thread_local std::vector<int64_t> preview_pruned_sums;
+    preview_pruned_scores = basis->scores;
+    preview_pruned_sums = basis->sums;
+    prune_substituted_variant_scores(
+        market, nullptr, price_override, country_snapshot_ready,
+        preview_pruned_scores, nullptr, preview_pruned_sums, sat);
+    const auto &variant_scores = preview_pruned_scores;
     EconomyCostProbe actor_cost("demand_preview.actor", _current_day.get(), 1);
-    const auto &need_score_sums = basis->sums;
+    const auto &need_score_sums = preview_pruned_sums;
     const auto &need_composites = basis->composites;
     const auto &need_environment = basis->environment;
     const Plan &plan = _plans[_signatures[signature_id].plan_id];

@@ -8,6 +8,9 @@ class_name ResearchToast
 # its z_index), because a promotion is normally watched from inside the
 # technology archive — the era badge itself sits under that scrim.
 
+signal toast_activated(kind: String, entry: Dictionary)
+
+const TouchTapGuardScript := preload("res://scripts/ui/components/touch_tap_guard.gd")
 const DISPLAY_MSEC := 3200
 const FADE_MSEC := 180
 const MAX_VISIBLE := 2
@@ -24,14 +27,38 @@ const PROMOTE_DISPLAY_MSEC := 4800
 const PROMOTE_ICON := 30.0
 
 var _entries: Array = []
+var _entry_rects: Array[Dictionary] = []
+var _tap_guard = TouchTapGuardScript.new()
 var _note_style: StyleBoxTexture
 var _era_textures := {}
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	set_process(false)
 	visible = false
+
+
+func _has_point(point: Vector2) -> bool:
+	if not visible or _entry_rects.is_empty():
+		return false
+	for item in _entry_rects:
+		if (item.get("rect", Rect2()) as Rect2).has_point(point):
+			return true
+	return false
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _tap_guard.process_tap(event):
+		var pos: Vector2 = event.position if event is InputEventMouseButton \
+			else ((event as InputEventScreenTouch).position if event is InputEventScreenTouch else Vector2(-1.0, -1.0))
+		for item in _entry_rects:
+			if (item.get("rect", Rect2()) as Rect2).has_point(pos):
+				var entry: Dictionary = item.get("entry", {})
+				toast_activated.emit(String(entry.get("kind", "")), entry.duplicate(true))
+				entry["until"] = Time.get_ticks_msec()
+				accept_event()
+				return
 
 
 func show_research_completed(display_name: String) -> void:
@@ -134,6 +161,7 @@ func _dismiss_oldest(now: int) -> void:
 
 
 func _draw() -> void:
+	_entry_rects.clear()
 	if _entries.is_empty():
 		return
 	if _note_style == null:
@@ -156,6 +184,7 @@ func _draw() -> void:
 			alpha = 1.0 - leaving
 			offset = -leaving * SLIDE_OUT
 		var rect := Rect2(left, y + offset, width, note_height)
+		_entry_rects.append({"rect": rect, "entry": entry})
 		if kind == "era":
 			_draw_promotion(rect, entry, alpha)
 		elif kind == "family_prestige":

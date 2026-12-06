@@ -15,9 +15,11 @@ class_name DataOverlayLayer
 extends Node2D
 
 const SHADER_PATH: String = "res://shaders/data_overlay.gdshader"
+const VectorFieldScript = preload("res://scripts/rendering/data_overlay_vector_field.gd")
 
 var cell_lut_layout_revision: int = 0
 var _mesh_inst: MeshInstance2D
+var _vector_field: VectorFieldScript
 var _shader_mat: ShaderMaterial
 var _bounds: Rect2 = Rect2()
 var _wrap_period_x: float = 0.0
@@ -26,6 +28,7 @@ var _alpha: float = 0.7
 var _has_valid_shader: bool = false
 var _has_valid_texture: bool = false
 var _use_cell_lut: bool = false
+var _vector_mode_uses_arrows: bool = false
 var _transition: Tween
 var _visual_tiles = null
 
@@ -70,6 +73,11 @@ func _ensure_nodes() -> void:
 	_mesh_inst.material = _shader_mat
 	_has_valid_shader = true
 
+	_vector_field = VectorFieldScript.new()
+	_vector_field.name = "VectorArrowField"
+	_vector_field.set_horizontal_wrap(_wrap_period_x)
+	add_child(_vector_field)
+
 # 设置世界坐标下的可见矩形（= HexRenderer.get_world_bounds()）。
 # 调用方通常在首次生成地图与 regenerate 后调用一次。
 func set_bounds(bounds: Rect2) -> void:
@@ -94,12 +102,37 @@ func set_horizontal_wrap(period_x: float) -> void:
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("wrap_origin_x", 0.0)
 		_shader_mat.set_shader_parameter("wrap_period_x", _wrap_period_x)
+	if _vector_field != null:
+		_vector_field.set_horizontal_wrap(_wrap_period_x)
 
 func set_mode(mode: int) -> void:
 	_mode = mode
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("overlay_mode", mode)
+	if not OverlayMode.is_vector(mode):
+		_vector_mode_uses_arrows = false
+		if _vector_field != null:
+			_vector_field.clear()
 	_update_visibility()
+
+func set_vector_field(map: MapData, mode: int, hex_size: float = 22.0) -> void:
+	_ensure_nodes()
+	if _vector_field == null:
+		_vector_mode_uses_arrows = false
+		return
+	if OverlayMode.is_vector(mode) and map != null:
+		_vector_mode_uses_arrows = true
+		_vector_field.update_from_map(map, mode, hex_size)
+	else:
+		_vector_mode_uses_arrows = false
+		_vector_field.clear()
+	_update_visibility()
+
+func has_vector_arrows() -> bool:
+	return _vector_field != null and _vector_field.has_arrows()
+
+func active_vector_arrow_count() -> int:
+	return _vector_field.active_arrow_count() if _vector_field != null else 0
 
 func set_alpha(v: float) -> void:
 	_alpha = clampf(v, 0.0, 1.0)
@@ -218,8 +251,11 @@ func get_alpha() -> float:
 # 让 main.gd 统计 overlay 帧开销时可以一键关掉。shader 错误回退也走这里。
 func force_disable() -> void:
 	_mode = 0
+	_vector_mode_uses_arrows = false
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("overlay_mode", 0)
+	if _vector_field != null:
+		_vector_field.clear()
 	modulate.a = 1.0
 	_update_visibility()
 
@@ -227,12 +263,17 @@ func force_disable() -> void:
 
 func _update_visibility() -> void:
 	# NONE 或纹理无效 / shader 无效时，直接隐藏以省掉 fragment 计算。
-	var should_show: bool = _has_valid_shader \
+	var use_vector_arrows: bool = OverlayMode.is_vector(_mode) and _vector_mode_uses_arrows
+	var quad_ready: bool = _has_valid_shader \
 		and _mode != 0 \
 		and _has_valid_texture \
 		and _bounds.size.x > 0.0 \
 		and _bounds.size.y > 0.0
-	visible = should_show
+	if _mesh_inst != null:
+		_mesh_inst.visible = quad_ready and not use_vector_arrows
+	if _vector_field != null:
+		_vector_field.visible = use_vector_arrows and has_vector_arrows()
+	visible = (use_vector_arrows and has_vector_arrows()) or (quad_ready and not use_vector_arrows)
 
 func _build_quad_mesh(bounds: Rect2, wrap_period_x: float = 0.0) -> Mesh:
 	# 与 HexRenderer._build_world_quad_mesh 尺寸一致，但额外带 UV，

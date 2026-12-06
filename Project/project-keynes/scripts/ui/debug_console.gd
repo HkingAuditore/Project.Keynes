@@ -52,9 +52,12 @@ var _gm_local_toggle_getter: Callable
 var _gm_local_toggle_setter: Callable
 
 const GmTodSunPadScript = preload("res://scripts/ui/gm_tod_sun_pad.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
 var _gm_tod_sun_pad
 var _telemetry_timer: Timer
+var _legacy_scroll: ScrollContainer
 
 # --- 布局常量 -------------------------------------------------------------
 const PANEL_WIDTH: float = 360.0
@@ -70,6 +73,9 @@ func _ready() -> void:
 	if console_mode == ConsoleMode.LEGACY_DEBUG_LAB:
 		position = Vector2(8, 44)
 	_build_ui()
+	_clamp_console_bounds()
+	get_viewport().size_changed.connect(_clamp_console_bounds)
+	TouchUI.widen_scrollbars(self)
 	# Telemetry 低频定时器：Debug 面板只读缓存状态，避免打开面板后每秒制造 UI/字典开销。
 	_telemetry_timer = Timer.new()
 	_telemetry_timer.wait_time = GM_REFRESH_SECONDS if console_mode == ConsoleMode.PLAYER_GM else 2.0
@@ -135,9 +141,18 @@ func refresh_gm_capabilities() -> void:
 func open_panel() -> void:
 	if visible:
 		return
+	_clamp_console_bounds()
 	refresh_gm_capabilities()
 	UIAnimation.fade_slide_in(self, Vector2(-28.0, 0.0))
 	_gm_refresh_current_page()
+
+
+func _clamp_console_bounds() -> void:
+	var view := ViewportProfile.safe_size_for(self)
+	if console_mode == ConsoleMode.LEGACY_DEBUG_LAB:
+		custom_minimum_size.x = minf(PANEL_WIDTH, maxf(240.0, view.x - 24.0))
+		if _legacy_scroll != null:
+			_legacy_scroll.custom_minimum_size.y = clampf(view.y - 84.0, 160.0, 520.0)
 
 
 func close_panel() -> void:
@@ -162,6 +177,7 @@ func _build_ui() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.ScrollMode.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2(0, 520)
+	_legacy_scroll = scroll
 	margin.add_child(scroll)
 
 	var vbox := VBoxContainer.new()

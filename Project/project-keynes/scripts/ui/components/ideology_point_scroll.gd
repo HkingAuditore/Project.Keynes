@@ -26,7 +26,7 @@ var _last_points_q16 := -1
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(420, 64)
+	custom_minimum_size = Vector2(180, 48)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_scroll_tex = ArtScript.texture(ArtScript.SCROLL_BAR)
 	var row := HBoxContainer.new()

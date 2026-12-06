@@ -21,7 +21,7 @@ var _vm := EconomyDossierViewModel.new()
 var _model: Dictionary = {}
 var _chapter := "overview"
 var _compact := false
-var _filters := {"sector": -1, "group": "", "mode": "stratum"}
+var _filters := {"sector": -1, "group": "", "mode": "group"}
 var _scroll_by_chapter: Dictionary = {}
 var _viewport_was_visible := false
 ## 合并篇章后的页内锚点（如「利润」卡点落在产业章的「投资风向」一段）。
@@ -37,7 +37,7 @@ var _player_controller = null
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
 @onready var _scope_option: OptionButton = %ScopeOption
 @onready var _scope_reset: Button = %ScopeReset
-@onready var _kpi_row: HBoxContainer = %KpiRow
+@onready var _kpi_row: GridContainer = %KpiRow
 @onready var _kpi_strip: PanelContainer = %KpiStrip
 @onready var _gdp_band: DossierGdpBand = %GdpCanvas
 @onready var _gdp_band_panel: PanelContainer = %GdpBand
@@ -105,8 +105,9 @@ func refresh_model(model: Dictionary) -> void:
 	_model = model
 	if _is_finance_chapter(_chapter) and _workspace != null and _workspace.has_method("refresh_model"):
 		_workspace.refresh_model(model)
+	var became_available := not _vm.available() and bool(model.get("available", false))
 	var now := Time.get_ticks_msec()
-	if now - _last_refresh_ms < LIVE_REFRESH_INTERVAL_MSEC:
+	if not became_available and now - _last_refresh_ms < LIVE_REFRESH_INTERVAL_MSEC:
 		if not _refresh_pending:
 			_refresh_pending = true
 			_refresh_timer.start(float(LIVE_REFRESH_INTERVAL_MSEC - (now - _last_refresh_ms)) / 1000.0)
@@ -471,11 +472,13 @@ func _apply_pending_section() -> void:
 
 func _update_layout_mode() -> void:
 	var width := size.x
-	var narrow := width > 0.0 and width < COMPACT_WIDTH
+	var narrow := _compact or (width > 0.0 and width < COMPACT_WIDTH)
 	for chapter_id in _pages:
 		var target = _pages[chapter_id]
 		if target.has_method("set_narrow"):
 			target.set_narrow(narrow, width)
+	if _kpi_row != null:
+		_kpi_row.columns = 2 if (width > 1.0 and width < 580.0) else (3 if narrow else 5)
 	for card in _kpi_row.get_children():
 		if card is DossierKpiCard:
-			(card as Control).custom_minimum_size.x = 104.0 if (narrow or _compact) else 150.0
+			(card as Control).custom_minimum_size.x = 120.0 if narrow else 150.0

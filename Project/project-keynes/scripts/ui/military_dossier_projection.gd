@@ -115,12 +115,12 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 		note_parts.append("%s · 剩 %d 格" % [
 			String(host.MISSION_LABELS.get(int(detail.get("mission", 0)), "行军")), remaining])
 	if nearby_markets == 0:
-		note_parts.append("补给受阻：%d 格半径内无本国控制市场" % supply_radius)
+		note_parts.append("%d 格内无本国市场" % supply_radius)
 	elif nearby_markets > 0 and supply < 0.8:
-		note_parts.append("补给圈 %d 格内有 %d 个本国市场（缺口来自国库预算/市场存货或车队在途）" % [
+		note_parts.append("补给缺口（%d 格内 %d 市场）" % [
 			supply_radius, nearby_markets])
 	if engaged:
-		note_parts.append("交战中：实战战力 = 基础攻防 × 凝聚力（士气×组织度×补给×军饷）")
+		note_parts.append("交战中")
 	var note = " · ".join(note_parts)
 	var supply_caption = "口粮 %s" % host._percent(ration)
 	if nearby_markets == 0:
@@ -223,10 +223,9 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	]
 	var footnote_parts = PackedStringArray()
 	if advance >= 0.0:
-		footnote_parts.append("推进 %s（满 100%% 占领目标格）" % host._percent(advance))
+		footnote_parts.append("推进 %s" % host._percent(advance))
 	footnote_parts.append("交战 %d 段" % active_count)
 	footnote_parts.append("接触 %d 边" % edge_count)
-	footnote_parts.append("交战机制：受战场宽度、地形城防、跨河(+15%%守防)与凝聚力影响")
 	var army_rows: Array = []
 	host._append_side_army_rows(army_rows, side_rows, own_slot)
 	host._append_side_army_rows(army_rows, side_rows, enemy_slot)

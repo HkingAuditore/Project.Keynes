@@ -17,6 +17,7 @@ const InspectorTaxDrafts = preload("res://scripts/ui/components/inspector_tax_dr
 
 const InspectorStructure = preload("res://scripts/ui/components/inspector_structure.gd")
 const InspectorCategoryPatch = preload("res://scripts/ui/components/inspector_category_patch.gd")
+const InspectorMobileStack = preload("res://scripts/ui/components/inspector_mobile_stack.gd")
 
 
 const ResourceListScene := preload("res://scenes/ui/resource_list.tscn")
@@ -125,6 +126,7 @@ var _page_tax_section: Control = null
 var _pending_tax: Dictionary = {}
 var _draft_tax: Dictionary = {}
 var _section_collapsed: Dictionary = {}
+var _mobile_stack = InspectorMobileStack.new()
 
 
 func _ready() -> void:
@@ -557,8 +559,21 @@ func _chapter_spec(tabs: Array) -> Array:
 	return chapters
 
 
+func can_go_back_mobile_step() -> bool:
+	return _mobile_stack.can_go_back(self)
+
+
+func go_back_mobile_step() -> bool:
+	return _mobile_stack.go_back(self)
+
+
+func is_mobile_hierarchical() -> bool:
+	return _mobile_stack.is_active(self)
+
+
 func _on_inspector_resized() -> void:
 	_sync_split_layout()
+	_mobile_stack.sync(self)
 
 
 func _animate_content_in() -> void:

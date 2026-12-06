@@ -91,10 +91,10 @@ func _draw() -> void:
 	var left_edge: float = _inset
 	var right_edge: float = w - _inset
 	if not _left.is_empty():
-		draw_string(font, Vector2(left_edge, h - 14.0), _left, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, muted)
+		draw_string(font, Vector2(left_edge, h - 14.0), _left, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UITokens.CHRONICLE_LABEL, muted)
 	if not _right.is_empty():
-		var width: float = font.get_string_size(_right, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13).x
-		draw_string(font, Vector2(right_edge - width, h - 14.0), _right, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13,
+		var width: float = font.get_string_size(_right, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UITokens.CHRONICLE_LABEL).x
+		draw_string(font, Vector2(right_edge - width, h - 14.0), _right, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UITokens.CHRONICLE_LABEL,
 			UITokens.CHRONICLE_PENCIL_RED)
 	# A doubled graphite mark echoes the visible pencil pressure in the icon set.
 	draw_line(Vector2(left_edge, h - 5.0), Vector2(left_edge + minf(44.0, w - _inset * 2.0), h - 5.0),

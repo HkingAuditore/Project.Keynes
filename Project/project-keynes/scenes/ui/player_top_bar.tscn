@@ -80,6 +80,16 @@ horizontal_alignment = 1
 vertical_alignment = 1
 theme_type_variation = &"PKHUDLabel"
 
+[node name="TreasuryDelta" type="Label" parent="Margin/Row/CountryStatus/TreasuryButton/Row"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_type_variation = &"PKHUDLabel"
+
 [node name="PopulationButton" type="Button" parent="Margin/Row/CountryStatus"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(94, 50)

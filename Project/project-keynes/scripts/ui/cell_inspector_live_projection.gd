@@ -46,8 +46,16 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 		wf, snow, vitality, passable_land, is_water)
 	if intel_visible:
 		owner._Overview_delegate._append_resources_to_geography(owner, geography_category, idx, is_water)
+	var is_settled := intel_visible and int(population_summary.get("population", 0)) > 0
+	var default_tab := "population" if is_settled else "geography"
+	var categories := {
+		"geography": geography_category,
+	}
+	if default_tab != "geography":
+		categories[default_tab] = owner._build_tab_category(cell, default_tab)
 	return {
 		"cell_index": idx,
+		"default_tab": default_tab,
 		"header": owner._build_header(off, terrain_v, landform_v, country_summary,
 			population_summary, intel_visible, owner._has_river(cell, idx)),
 		"kpis": owner._kpis(intel_visible, temp, moist, habitability, is_water,
@@ -55,9 +63,7 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 		"colonization_action": owner._colonization_action(
 			idx, intel_visible, passable_land, is_water, country_summary),
 		"tabs": tabs,
-		"categories": {
-			"geography": geography_category,
-		},
+		"categories": categories,
 	}
 
 

@@ -71,6 +71,58 @@ bool EconomyTargetSelectorTests::run_building_chain_metrics(std::string &error) 
         error = "building_chain_new_catalog_replaces_old_tiers";
         return false;
     }
+
+    // Regression: projected_owner_income_per_day with observed_capacity == true
+    // must add last_business_subsidy_received and subtract last_business_tax_paid.
+    auto fiscal_rt = std::make_unique<NativeEconomyRuntime>();
+    auto &fr = *fiscal_rt;
+    fr._cell_count = 1;
+    fr._epoch_days = 1;
+    // Bit 2 corresponds to TAX_BUSINESS in _epoch_active_tax_mask.
+    fr._epoch_active_tax_mask = static_cast<uint8_t>(1U << 2);
+    NativeEconomyRuntime::BuildingType workshop;
+    workshop.owner_slots_per_building = 1;
+    workshop.employee_count = 0;
+    workshop.output_count = 0;
+    fr._building_types = {workshop};
+
+    NativeEconomyRuntime::BuildingGroup subsidized;
+    subsidized.cell = 0;
+    subsidized.type_id = 0;
+    subsidized.count = 1;
+    subsidized.filled_owner = 1;
+    subsidized.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+    subsidized.last_input_cost = 500;
+    subsidized.last_maintenance_cost = 3400;
+    subsidized.last_business_subsidy_received = 1002600;
+    subsidized.last_business_tax_paid = 0;
+    fr.append_building_group(subsidized);
+
+    NativeEconomyRuntime::BuildingGroup taxed;
+    taxed.cell = 0;
+    taxed.type_id = 0;
+    taxed.count = 1;
+    taxed.filled_owner = 1;
+    taxed.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+    taxed.last_market_receipt = 50000;
+    taxed.last_input_cost = 10000;
+    taxed.last_business_tax_paid = 15000;
+    taxed.last_business_subsidy_received = 0;
+    fr.append_building_group(taxed);
+
+    int64_t sat = 0;
+    const int64_t subsidized_income =
+        fr.projected_owner_income_per_day(fr.building_view(0), sat);
+    const int64_t taxed_income =
+        fr.projected_owner_income_per_day(fr.building_view(1), sat);
+    if (subsidized_income != 998700) {
+        error = "owner_income_observed_business_subsidy_sign_wrong";
+        return false;
+    }
+    if (taxed_income != 25000) {
+        error = "owner_income_observed_business_tax_sign_wrong";
+        return false;
+    }
     return true;
 }
 

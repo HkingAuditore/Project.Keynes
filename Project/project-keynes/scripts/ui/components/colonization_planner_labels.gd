@@ -19,45 +19,45 @@ static func _diagnostic_message(code: String, raw_message: String) -> String:
 
 static func _reason_text(code: String) -> String:
 	return {
-		"colonization_target_invalid": "目标必须是当前可见、可通行的无主或本国陆地。",
+		"colonization_target_invalid": "需选择可见的无主或本国陆地。",
 		"colonization_route_unreachable": ROUTE_BLOCKED_SHORT + ROUTE_WATER_HINT,
-		"colonization_route_not_passable": "目标或途经地块不可通行：" + ROUTE_WATER_HINT,
-		"colonization_route_not_visible": "路线经过尚未探索的地块，请先扩大视野。",
-		"colonization_route_territory_invalid": "路线会经过他国领土，无法通行。",
-		"colonization_route_water_invalid": "水域航道无法还原，请重新选择目的地。",
-		"colonization_route_expansion_limit": "目标过远，路线搜索超出预算，请选择更近的目的地。",
-		"colonization_population_insufficient": "源分支人口不足，必须至少留下一人。",
-		"colonization_duplicate_target": "本国已有一支开拓队前往该目标。",
-		"colonization_requote_required": "地图、视野或领土已经变化，请重新确认报价。",
-		"colonization_kit_requote_required": "目标资源或科技已经变化，请重新确认开工包。",
-		"colonization_kit_materials_short": "源地市场库存不足，无法抽出开工包物资。",
-		"colonization_preparing": "开拓队已开始筹备，人仍留在源地生产缺货物资。",
-		"colonization_cancelled": "开拓筹备已取消，目标占用已释放。",
-		"PREPARING_UNBUILDABLE": "源地无法获得开工包所需建材，筹备已中止，托管物资已退回。",
-		"PREPARING_ABORTED": "源分支人口已不足，开拓筹备中止。",
-		"colonization_quote_expired": "报价已过期，请重新选择要派遣的家族。",
-		"colonization_quote_corrupt": "报价数据已失效，请重新打开开拓面板。",
-		"colonization_quote_forbidden": "报价不属于玩家国家。",
-		"colonization_command_invalid": "开拓命令参数不完整。",
-		"colonization_country_snapshot_unavailable": "国家数据尚未就绪，请稍后再试。",
-		"colonization_country_invalid": "国家数据无效，请重新打开开拓面板。",
-		"family_colonization_unavailable": "开拓报价尚未就绪。",
-		"colonization_family_cell_capacity": "目标地块的家族数量已达上限。",
+		"colonization_route_not_passable": "路线不可通行：" + ROUTE_WATER_HINT,
+		"colonization_route_not_visible": "途经未探索地块。",
+		"colonization_route_territory_invalid": "途经他国领土。",
+		"colonization_route_water_invalid": "航道无效，请重选目的地。",
+		"colonization_route_expansion_limit": "目标过远，无法到达。",
+		"colonization_population_insufficient": "源分支人口不足（至少留 1 人）。",
+		"colonization_duplicate_target": "已有开拓队前往此地。",
+		"colonization_requote_required": "地图状态变化，请重新确认。",
+		"colonization_kit_requote_required": "条件变化，请重新确认开工包。",
+		"colonization_kit_materials_short": "源地建材库存不足。",
+		"colonization_preparing": "筹备中（源地备料）",
+		"colonization_cancelled": "筹备已取消",
+		"PREPARING_UNBUILDABLE": "源地缺建材，筹备中止并退料。",
+		"PREPARING_ABORTED": "源分支人口不足，筹备中止。",
+		"colonization_quote_expired": "报价已过期，请重选家族。",
+		"colonization_quote_corrupt": "报价失效，请重开面板。",
+		"colonization_quote_forbidden": "非本国报价。",
+		"colonization_command_invalid": "派遣参数不完整。",
+		"colonization_country_snapshot_unavailable": "国家数据未就绪。",
+		"colonization_country_invalid": "国家数据无效。",
+		"family_colonization_unavailable": "报价未就绪。",
+		"colonization_family_cell_capacity": "目标家族数已达上限。",
 		"economy_busy_retry": EconomyStatusCopy.BUSY,
-		"colonization_queued": "派遣已排队。",
-		"colonization_cancel_queued": "取消已排队。",
-		"colonization_started": "开拓队已经出发。",
-		"economy_paused": "经济模拟已暂停，无法派遣。",
-		"economy_not_available": "经济尚未开始结算。",
-		"colonization_topology_not_ready": "地图通行数据尚未就绪。",
-		"colonization_visibility_unavailable": "当前视野数据不可用。",
-		"colonization_expedition_invalid": "开拓队已结束或已过期。",
-	}.get(code, "当前无法执行开拓。")
+		"colonization_queued": "派遣已启动",
+		"colonization_cancel_queued": "已取消派遣",
+		"colonization_started": "开拓队已出发",
+		"economy_paused": "经济暂停，无法派遣。",
+		"economy_not_available": "经济未结算。",
+		"colonization_topology_not_ready": "通行数据未就绪。",
+		"colonization_visibility_unavailable": "视野数据不可用。",
+		"colonization_expedition_invalid": "开拓队已结束。",
+	}.get(code, "无法执行开拓。")
 
 
 static func _procurement_reason_text(reason: String) -> String:
 	if reason.find("procurement_budget_exhausted") >= 0:
-		return "派遣储备额度今日已用尽，明天按新额度继续补买"
+		return "今日派遣额度已满"
 	if reason.find("cash_insufficient") >= 0:
 		return "国库现金不足"
 	if reason.find("stock_insufficient") >= 0 or reason.find("goods_insufficient") >= 0 \

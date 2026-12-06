@@ -122,6 +122,7 @@ func _init() -> void:
 	await _audit_fit(workspace, tree)
 	_audit_refresh(workspace, tree, definitions, eras, domains)
 	_audit_navigation(workspace, tree, definitions)
+	await _audit_wheel_and_effects_alignment(workspace, tree)
 	_audit_application_card(definitions, eras, domains)
 	_audit_retired_milestones(definitions, eras, domains)
 	_finish()
@@ -943,6 +944,60 @@ func _audit_navigation(workspace: Control, tree: Control, definitions: Array) ->
 		recounted += int((cell.counts as Dictionary).owned)
 	_expect("overview recounts mastery when a technology completes",
 		recounted == int(expected.owned) + 1)
+	workspace._set_mode(0)
+
+
+func _audit_wheel_and_effects_alignment(workspace: Control, tree: Control) -> void:
+	workspace._set_mode(1)
+	await process_frame
+	var pinch = tree.get("_pinch")
+	var effects: Control = tree.get_node_or_null("ResearchEffects")
+	_expect("tree exposes pinch helper and effects layer", pinch != null and effects != null)
+	if pinch == null or effects == null:
+		return
+	var saved_size := tree.size
+	var bounds: Rect2 = tree.focus_report().get("content_rect", Rect2())
+	# Ensure vertical overflow so wheel scroll must visibly advance _offset.y.
+	if bounds.size.y > 120.0 and tree.size.y >= bounds.size.y:
+		tree.size = Vector2(maxf(tree.size.x, 480.0), maxf(120.0, bounds.size.y * 0.5))
+		await process_frame
+	tree.frame_frontier()
+	var initial_zoom := float(pinch.get("zoom"))
+	var before_scroll: Vector2 = tree.get("_offset")
+	var wheel_down := InputEventMouseButton.new()
+	wheel_down.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel_down.pressed = true
+	wheel_down.position = tree.size * 0.5
+	tree._gui_input(wheel_down)
+	var after_scroll: Vector2 = tree.get("_offset")
+	_expect("plain mouse wheel does not zoom the technology tree",
+		is_equal_approx(float(pinch.get("zoom")), initial_zoom))
+	_expect("plain mouse wheel scrolls the technology tree vertically",
+		after_scroll.y < before_scroll.y)
+	var wheel_up := InputEventMouseButton.new()
+	wheel_up.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel_up.pressed = true
+	wheel_up.position = tree.size * 0.5
+	tree._gui_input(wheel_up)
+	_expect("plain mouse wheel up scrolls back toward the top",
+		(tree.get("_offset") as Vector2).y > after_scroll.y)
+	var ctrl_wheel := InputEventMouseButton.new()
+	ctrl_wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	ctrl_wheel.pressed = true
+	ctrl_wheel.ctrl_pressed = true
+	ctrl_wheel.position = tree.size * 0.5
+	tree._gui_input(ctrl_wheel)
+	var zoomed := float(pinch.get("zoom"))
+	_expect("ctrl+wheel zooms the technology tree", zoomed < initial_zoom)
+	tree._sync_effects()
+	var expected_offset: Vector2 = tree.get("_offset")
+	var expected_view := Rect2(-expected_offset / zoomed, tree.size / zoomed)
+	_expect("effects layer transform stays aligned with zoomed tree",
+		is_equal_approx(float(effects.get("content_zoom")), zoomed)
+		and (effects.get("content_offset") as Vector2).is_equal_approx(expected_offset)
+		and (effects.get("view_rect") as Rect2).is_equal_approx(expected_view))
+	pinch.reset()
+	tree.size = saved_size
 	workspace._set_mode(0)
 
 

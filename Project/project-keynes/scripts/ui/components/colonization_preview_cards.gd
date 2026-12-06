@@ -33,13 +33,12 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 		traits: Dictionary, effects: Dictionary) -> void:
 	host._show_preview_cards(false, true, host._state.route_block.visible if host._state.route_block != null else false, true, true)
 	host._pulse_identity_card(hovering)
-	var people = float(branch.get("populations", quote.get("population",
-		int(quote.get("maximum_population", 0)) + 1)))
 	var maximum = float(quote.get("maximum_population", 0))
+	var people = maxf(maximum, float(branch.get("populations", quote.get("population",
+		int(quote.get("maximum_population", 0)) + 1))))
 	var prestige_value: Variant = branch.get("prestige_levels", quote.get("prestige_level", 0))
 	var prestige_number = float(prestige_value) if typeof(prestige_value) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	var buildings = str(branch.get("owned_buildings", quote.get("owned_buildings", "—")))
-	var cash = float(branch.get("cash_claims", quote.get("cash_claim", 0))) / 10000.0
 	var city_index = host._source_city.get_item_index(int(quote.get("source_cell", host._source_filter)))
 	var city_name = host._source_city.get_item_text(city_index) if city_index >= 0 else host._cell_name(int(quote.get("source_cell", -1)))
 	var caravan := int(quote.get("family_handle", 0)) == 0
@@ -48,7 +47,7 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 			&"population.crowd" if caravan else (&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house"),
 			UITokens.DOSSIER_VERDIGRIS if caravan else (UITokens.DOSSIER_OXBLOOD if prestige_number >= 3.0 else UITokens.DOSSIER_BRASS))
 	if host._state.preview_origin != null:
-		host._state.preview_origin.text = ("%s · 无家族平民移民" % city_name) if caravan else city_name
+		host._state.preview_origin.text = ("%s · 平民移民（不占家族名额）" % city_name) if caravan else ("%s · 威望 %d" % [city_name, int(prestige_number)] if prestige_number > 0.0 else city_name)
 	if host._state.preview_state_pill != null:
 		host._state.preview_state_pill.text = ""
 		host._state.preview_state_pill.visible = false
@@ -56,31 +55,26 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 	if host._state.preview_facts != null:
 		if caravan:
 			host._state.preview_facts.set_facts([
-				{"id": "people", "title": "本地平民",
-					"value": UITokens.format_compact_number_cn(people, 0),
-					"subtitle": "", "icon": "family.metric.population",
-					"accent": UITokens.DOSSIER_VERDIGRIS},
 				{"id": "dispatchable", "title": "可移人数",
 					"value": UITokens.format_compact_number_cn(maximum, 0),
 					"subtitle": "", "icon": "population.crowd",
-					"accent": UITokens.DOSSIER_BRASS},
-				{"id": "slot", "title": "家族名额",
-					"value": "不占用", "subtitle": "", "icon": "family.house",
+					"accent": UITokens.DOSSIER_VERDIGRIS},
+				{"id": "people", "title": "本地平民",
+					"value": UITokens.format_compact_number_cn(people, 0),
+					"subtitle": "", "icon": "family.metric.population",
 					"accent": UITokens.DOSSIER_UMBER},
 			])
 		else:
 			host._state.preview_facts.set_facts([
-				{"id": "people", "title": "当地族人",
-					"value": UITokens.format_compact_number_cn(people, 0),
+				{"id": "dispatchable", "title": "可派族人",
+					"value": "%s / %s" % [
+						UITokens.format_compact_number_cn(maximum, 0),
+						UITokens.format_compact_number_cn(people, 0)],
 					"subtitle": "", "icon": "family.metric.population",
 					"accent": UITokens.DOSSIER_OXBLOOD},
-				{"id": "works", "title": "名下建筑",
-					"value": buildings, "subtitle": "", "icon": "economy.building",
+				{"id": "works", "title": "当地产业",
+					"value": "%s 处" % buildings if buildings != "—" else "—", "subtitle": "", "icon": "economy.building",
 					"accent": UITokens.DOSSIER_UMBER},
-				{"id": "cash", "title": "资金归属",
-					"value": UITokens.format_compact_number_cn(cash, 2),
-					"subtitle": "", "icon": "metric.treasury",
-					"accent": UITokens.DOSSIER_BRASS},
 			])
 	if host._preview_meters != null:
 		host._preview_meters.set_meters([])
@@ -96,7 +90,7 @@ static func _is_read_pending(snapshot: Dictionary) -> bool:
 
 
 static func _is_preview_pending(preview: Dictionary) -> bool:
-	if bool(preview.get("read_view_pending", false)) or _is_read_pending(preview):
+	if bool(preview.get("read_view_pending", false)) or bool(preview.get("availability_pending", false)) or _is_read_pending(preview):
 		return true
 	var traits: Variant = preview.get("traits", {})
 	if traits is Dictionary and _is_read_pending(traits as Dictionary):
@@ -180,14 +174,14 @@ static func _paint_trait_card(host, traits: Dictionary) -> void:
 		host._state.traits_block.visible = not rows.is_empty() and host._state.family_details_expanded
 	if host._state.traits_head != null:
 		host._state.traits_head.visible = not rows.is_empty()
-	var preferences := _preference_rows(traits)
+	# 开拓面板不展开单建筑行为偏好榜（避免通配家风刷屏与目录噪音），完整偏好归家族档案页。
 	if host._state.pref_rows != null:
-		host._state.pref_rows.set_rows(preferences.get("rows", []))
+		host._state.pref_rows.set_rows([])
+		host._state.pref_rows.visible = false
 	var pref_kicker = host.get_node_or_null("%PrefKicker") as Label
 	if pref_kicker != null:
-		var shown: Array = preferences.get("rows", [])
-		pref_kicker.visible = not shown.is_empty()
-		pref_kicker.text = _preference_caption(preferences) if not shown.is_empty() else ""
+		pref_kicker.visible = false
+		pref_kicker.text = ""
 
 
 static func _trait_rows(traits: Dictionary) -> Array:
@@ -243,7 +237,8 @@ static func _preference_rows(traits: Dictionary) -> Dictionary:
 		if seen.has(row_id):
 			continue
 		seen[row_id] = true
-		if bool(row.get("availability_known", false)) and not bool(row.get("available", true)):
+		# Fail-closed：科技可用性尚未确认或明确未解锁时，一律不放行显示。
+		if not bool(row.get("availability_known", false)) or not bool(row.get("available", false)):
 			locked += 1
 			continue
 		visible.append(row)
@@ -501,26 +496,35 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 		else:
 			host._state.route_ready_pill.text = "可安家"
 	if host._state.route_facts != null:
+		var src_cell: int = int(quote.get("source_cell", host._source_filter))
+		var src_index: int = int(host._source_city.get_item_index(src_cell)) if host._source_city != null else -1
+		var src_name: String = String(host._source_city.get_item_text(src_index)) if src_index >= 0 else String(host._cell_name(src_cell))
 		host._state.route_facts.set_facts([
-			{"id": "target", "title": "目的地", "value": host._cell_name(host._target_cell),
-				"subtitle": "", "icon": "system.target",
-				"accent": UITokens.DOSSIER_BRASS},
-			{"id": "days", "title": "行程",
+			{"id": "source", "title": "出发地", "value": src_name,
+				"subtitle": "", "icon": "metric.territory",
+				"accent": UITokens.DOSSIER_VERDIGRIS},
+			{"id": "days", "title": "预计行程",
 				"value": "待计算" if waiting else "%d 日" % int(quote.get("travel_days", 1)),
 				"subtitle": "", "icon": "family.metric.time",
 				"accent": UITokens.DOSSIER_UMBER},
-			{"id": "party", "title": "随行",
-				"value": UITokens.format_compact_number_cn(host._preview_party_count(quote), 0),
+			{"id": "party", "title": "随行人数",
+				"value": "%s 人" % UITokens.format_compact_number_cn(host._preview_party_count(quote), 0),
 				"subtitle": "", "icon": "family.metric.population",
 				"accent": UITokens.DOSSIER_OXBLOOD},
 		])
-	var badges = host._kit_badge_items(quote)
+	var building_badges := _kit_building_badges(quote)
+	var profession_badges := _kit_profession_badges(quote)
 	if host._state.kit_badges != null:
-		host._state.kit_badges.visible = not badges.is_empty()
-		host._state.kit_badges.set_badges(badges)
+		host._state.kit_badges.visible = not building_badges.is_empty()
+		host._state.kit_badges.set_badges(building_badges)
 	var kicker = host.get_node_or_null("%KitKicker") as Label
 	if kicker != null:
-		kicker.visible = not badges.is_empty()
+		kicker.visible = not building_badges.is_empty()
+	if host._state.kit_prof_badges != null:
+		host._state.kit_prof_badges.visible = not profession_badges.is_empty()
+		host._state.kit_prof_badges.set_badges(profession_badges)
+	if host._state.kit_prof_kicker != null:
+		host._state.kit_prof_kicker.visible = not profession_badges.is_empty()
 	if host._state.route_notes != null:
 		var notes := _build_kit_readiness_notes(host, quote, waiting)
 		host._state.route_notes.set_notes(notes)
@@ -540,9 +544,13 @@ static func _build_kit_readiness_notes(host, quote: Dictionary, waiting: bool) -
 				label = String(host._controller.good_display_name(int(good_id)))
 			if not names.has(label):
 				names.append(label)
-		var lead := "源地当前缺货（将先在源地筹备）：" if bool(quote.get("kit_place_buildings", false)) \
-			else "源地部分物资紧缺："
-		notes.append({"id": "kit_missing", "text": lead + "、".join(names), "accent": UITokens.WARN})
+		var summary := "、".join(names.slice(0, 3))
+		if names.size() > 3:
+			summary += "等 %d 项物资" % names.size()
+		var lead := "源地缺 %s，将先在源地筹备，凑齐后自动出发。" if bool(quote.get("kit_place_buildings", false)) \
+			else "源地部分物资紧缺（%s），仅携带当前可用物资。"
+		notes.append({"id": "kit_missing", "text": lead % summary,
+			"tooltip": "紧缺清单：" + "、".join(names), "accent": UITokens.WARN})
 	var supported := int(quote.get("kit_supported_population", 0))
 	var food_q16 := int(quote.get("kit_food_coverage_q16", 0))
 	if supported > 0 or food_q16 > 0:
@@ -581,7 +589,7 @@ static func _highlight_effect_metrics(value: String) -> String:
 	return safe
 
 
-static func _kit_badge_items(host, quote: Dictionary) -> Array:
+static func _kit_building_badges(quote: Dictionary) -> Array:
 	var badges: Array = []
 	var names: PackedStringArray = quote.get("kit_building_display_names", PackedStringArray())
 	var counts: PackedInt64Array = quote.get("kit_building_counts", PackedInt64Array())
@@ -591,6 +599,11 @@ static func _kit_badge_items(host, quote: Dictionary) -> Array:
 			continue
 		var count = int(counts[index]) if index < counts.size() else 1
 		badges.append({"text": "%s ×%d" % [label, count], "accent": UITokens.DOSSIER_VERDIGRIS})
+	return badges
+
+
+static func _kit_profession_badges(quote: Dictionary) -> Array:
+	var badges: Array = []
 	var professions: PackedStringArray = quote.get("profession_display_names", PackedStringArray())
 	var populations: PackedInt64Array = quote.get("profession_populations", PackedInt64Array())
 	for index in range(professions.size()):
@@ -601,6 +614,10 @@ static func _kit_badge_items(host, quote: Dictionary) -> Array:
 		var text = label if count <= 0 else "%s %s人" % [label, UITokens.format_compact_number_cn(float(count), 0)]
 		badges.append({"text": text, "accent": UITokens.DOSSIER_BRASS})
 	return badges
+
+
+static func _kit_badge_items(_host, quote: Dictionary) -> Array:
+	return _kit_building_badges(quote) + _kit_profession_badges(quote)
 
 
 static func _paint_expedition_card(host, title: String, metrics: String, effects: String, route: String) -> void:
@@ -630,6 +647,10 @@ static func _paint_expedition_card(host, title: String, metrics: String, effects
 			}])
 	if host._state.kit_badges != null:
 		host._state.kit_badges.visible = false
+	if host._state.kit_prof_badges != null:
+		host._state.kit_prof_badges.visible = false
+	if host._state.kit_prof_kicker != null:
+		host._state.kit_prof_kicker.visible = false
 	var kicker = host.get_node_or_null("%KitKicker") as Label
 	if kicker != null:
 		kicker.visible = false

@@ -6,8 +6,8 @@ class_name RegimeWorkspace
 signal regime_change_requested(regime_id: StringName)
 
 const CardScene := preload("res://scenes/ui/regime_charter_card.tscn")
-## 低于此宽度改为单列。
-const TWO_COLUMN_WIDTH := 720.0
+## 低于此宽度改为单列，避免两张章程卡在窄屏/移动横屏下挤压正文与芯片。
+const TWO_COLUMN_WIDTH := 920.0
 
 var _model: Dictionary = {}
 var _player_controller = null
@@ -26,6 +26,10 @@ var _status_error := false
 
 func _ready() -> void:
 	resized.connect(_update_columns)
+	visibility_changed.connect(func() -> void:
+		if not is_visible_in_tree():
+			for card in _cards.values():
+				(card as RegimeCharterCard).disarm())
 	if not _model.is_empty():
 		_apply_model()
 	call_deferred("_focus_initial_action")

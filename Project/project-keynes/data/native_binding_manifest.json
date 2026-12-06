@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 680,
+  "count": 684,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -376,6 +376,9 @@
     "native_ocean_physical_begin",
     "native_ocean_physical_finish",
     "native_ocean_physical_step",
+    "pack_cell_table_layers",
+    "pack_ptt_albedo_from_bounce",
+    "pack_wind_lut_bytes",
     "patch_enum_atlas_axes",
     "phys_field_nan_guard",
     "poll_country_ai_decisions",
@@ -441,6 +444,7 @@
     "refresh_slots_from_map_keys",
     "register_component",
     "register_gameplay_modifier_object",
+    "reorder_rgba8_to_offset",
     "replay_completed_research_signal",
     "replay_gameplay_events",
     "request_runtime_calendar_day",

@@ -4,6 +4,7 @@ extends RefCounted
 
 var sky_background: Node
 var military_visual_layer: MilitaryArmyTokenLayer = null
+var military_convoy_layer: MilitaryConvoyLayer = null
 var visual_tile_horizon_baker = null
 var resource_visual_cpu_ms: float = 0.0
 var camera_world_center: Vector2 = Vector2.ZERO

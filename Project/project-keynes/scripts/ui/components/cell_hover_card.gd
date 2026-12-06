@@ -49,6 +49,7 @@ const SETTLE_SCALE := 0.965
 const FADE_OUT_SCALE := 0.985
 
 const SHADOW_COLOR := Color(0.10, 0.07, 0.04, 0.18)
+const MilitaryRowHelper = preload("res://scripts/ui/components/cell_hover_military_row.gd")
 
 var _map: MapData
 var _camera: MapCamera
@@ -321,16 +322,12 @@ func _process_touch(now: int) -> void:
 		_show_touch_card(now)
 		return
 	if _touch_down_index >= 0:
-		# 手指还按着（长按刚出卡）：这一段相机的 _pan_active 恒为真，不能拿它判"视野在动"，
-		# 手有没有走开已经由 _on_touch_moved 的 TOUCH_SLOP_PX 容差盯着了。
+		# 手指按住出卡期间由 _on_touch_moved 的 TOUCH_SLOP_PX 盯住位移。
 		return
-	# 手指已抬、卡钉在原处：只认缩放动画；其余（下一次触摸/拖拽/捏合/切世界/暂停）各有入口。
 	if _camera.is_zooming() or _camera.zoom.x < MIN_ZOOM:
 		_abort_touch(true)
 
 
-## 长按出卡：把"按下点"喂进桌面同一条解析链
-## （safe_screen_to_world → world_to_wrapped_cell → is_cell_available → build）。
 func _show_touch_card(now: int) -> void:
 	var anchor := _touch_down_at
 	var safe := _safe_rect()
@@ -343,7 +340,6 @@ func _show_touch_card(now: int) -> void:
 	if not bool(built.get("ok", false)):
 		_abort_touch(true)
 		return
-	# 一次按压只解析这一帧：手指不动、格子不变，后面几帧保持原样。
 	_touch_press = false
 	_touch_hold = true
 	_dirty = false
@@ -354,13 +350,11 @@ func _show_touch_card(now: int) -> void:
 		_abort_touch(true)
 		return
 	rect.position = avoid_overlap(rect.position, size, _avoid_rect, safe)
-	position = rect.position
+	_set_screen_position(rect.position)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		# 失焦时可能永远收不到那根手指的松手事件，触点表必须一起清，否则 _touch_ids
-		# 残留会让下一次单指按下被误判成多指手势、长按从此失效。
 		_touch_ids.clear()
 		_abort_touch(false)
 		dismiss(true)
@@ -421,16 +415,23 @@ func _process(_delta: float) -> void:
 
 	var world := _camera.safe_screen_to_world(screen)
 	var cell: HexCell = HexUtils.world_to_wrapped_cell(_map, world, _hex_size)
-	if cell == null or int(cell.index) < 0 or not is_cell_available(int(cell.index)):
+	if cell == null or int(cell.index) < 0:
 		dismiss(false)
 		_sleep_if_idle(now)
 		return
 
-	if not VisionSolver.displayed_fields_current(_map):
+	# 高倍速（>=4x）下地图贴图节流到 ~5Hz，displayed_fields_current() 会长期为假；
+	# 悬停卡只需已发布的有效绘制帧（迷雾数组可读），不必等贴图追上最新提交，否则
+	# 会连带阻塞 hover_cell_changed 与左上角展板的预取和弹出。
+	if not VisionSolver.displayed_fields_available(_map):
 		if _shown_cell == cell.index and visible:
 			_move_to(screen, safe)
 		else:
 			dismiss(false)
+		return
+	if not is_cell_available(int(cell.index)):
+		dismiss(false)
+		_sleep_if_idle(now)
 		return
 	if not _dirty and now - _last_resolve_ms < REVALIDATE_MSEC:
 		_move_to(screen, safe)
@@ -497,7 +498,12 @@ func _move_to(screen: Vector2, safe: Rect2) -> void:
 		dismiss(true)
 		return
 	rect.position = avoid_overlap(rect.position, size, _avoid_rect, safe)
-	position = rect.position
+	_set_screen_position(rect.position)
+
+
+func _set_screen_position(global_pos: Vector2) -> void:
+	var parent := get_parent() as Control
+	position = global_pos - parent.global_position if parent != null else global_pos
 
 
 ## 与避让矩形相交时，把卡片推到它右侧；右边放不下再退到左侧；两边都放不下就
@@ -539,26 +545,24 @@ static func placement_rect(pointer: Vector2, viewport: Vector2, safe: Rect2, car
 	return Rect2(pos, card_size)
 
 
-## 触摸长按专用摆位：水平居中于按下点，并整体抬到按下点上方 TOUCH_LIFT_PX，
-## 让卡面不压住手指（口径 5）。上方放不下就翻到按下点下方；安全区塞不进卡片 = 不出卡。
-## 桌面悬停仍走 placement_rect，本函数只被 _show_touch_card 调用。
+## 触摸长按摆位：水平居中并抬至按下点上方 TOUCH_LIFT_PX；安全区较矮时回退视口纵界。
 static func placement_rect_for_touch(pointer: Vector2, viewport: Vector2, safe: Rect2,
 		card_size: Vector2 = CARD_SIZE) -> Rect2:
-	if viewport.x <= 0.0 or viewport.y <= 0.0:
+	if viewport.x <= 0.0 or viewport.y <= 0.0 or safe.size.x < card_size.x + EDGE_MARGIN * 2.0:
 		return Rect2()
-	if safe.size.x < card_size.x + EDGE_MARGIN * 2.0 \
-			or safe.size.y < card_size.y + EDGE_MARGIN * 2.0:
-		return Rect2()
+	var y_min := safe.position.y + EDGE_MARGIN
+	var y_max := safe.end.y - card_size.y - EDGE_MARGIN
+	if y_max < y_min:
+		if viewport.y < card_size.y + EDGE_MARGIN * 2.0:
+			return Rect2()
+		y_min = EDGE_MARGIN
+		y_max = viewport.y - card_size.y - EDGE_MARGIN
 	var above := pointer.y - TOUCH_LIFT_PX - card_size.y
 	var below := pointer.y + TOUCH_LIFT_PX
-	var fits_above := above >= safe.position.y + EDGE_MARGIN
-	var fits_below := below + card_size.y <= safe.end.y - EDGE_MARGIN
-	var y := above
-	if not fits_above and fits_below:
-		y = below
-	var pos := Vector2(pointer.x - card_size.x * 0.5, y)
-	pos.x = clampf(pos.x, safe.position.x + EDGE_MARGIN, safe.end.x - card_size.x - EDGE_MARGIN)
-	pos.y = clampf(pos.y, safe.position.y + EDGE_MARGIN, safe.end.y - card_size.y - EDGE_MARGIN)
+	var y := below if above < y_min and below <= y_max else above
+	var pos := Vector2(
+		clampf(pointer.x - card_size.x * 0.5, safe.position.x + EDGE_MARGIN, safe.end.x - card_size.x - EDGE_MARGIN),
+		clampf(y, y_min, y_max))
 	return Rect2(pos, card_size)
 
 
@@ -584,7 +588,7 @@ func apply_payload(new_payload: Dictionary, animate: bool = true) -> void:
 	_apply_tags(new_payload.get("tags", []))
 	_apply_population(new_payload)
 	_apply_resources(new_payload)
-	_apply_species(new_payload.get("species", []))
+	_apply_species_and_military(new_payload.get("species", []), new_payload.get("military", {}))
 
 	_sync_hover_cell_signal()
 	payload_applied.emit(_shown_cell)
@@ -637,7 +641,7 @@ func _apply_resources(new_payload: Dictionary) -> void:
 
 
 ## 保留图标槽；跨日刷新只改内容，避免快进时销毁节点。
-func _apply_species(rows: Array) -> void:
+func _apply_species_and_military(rows: Array, military: Dictionary) -> void:
 	while _species_row.get_child_count() < rows.size():
 		var entry := UIControlParts.h_box_container()
 		entry.custom_minimum_size = Vector2(0, 20)
@@ -648,7 +652,7 @@ func _apply_species(rows: Array) -> void:
 		entry.add_child(icon)
 		var label := UIControlParts.label()
 		label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		label.add_theme_font_size_override("font_size", 10)
+		label.add_theme_font_size_override("font_size", 14)
 		label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		entry.add_child(label)
@@ -677,6 +681,7 @@ func _apply_species(rows: Array) -> void:
 		else:
 			line_width += gap + width
 	var extra_height := float(line_count * 20 + maxi(0, line_count - 1) * _species_row.get_theme_constant("v_separation"))
+	extra_height += MilitaryRowHelper.apply($Paper/Body as VBoxContainer, military)
 	custom_minimum_size = CARD_SIZE + Vector2(0, extra_height)
 	size = custom_minimum_size
 	_paper.offset_bottom = CARD_SIZE.y - 10.0 + extra_height
@@ -764,17 +769,12 @@ func _finish_dismiss() -> void:
 	modulate.a = 1.0
 	scale = Vector2.ONE
 
-
 func _kill_tween() -> void:
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = null
 
-
-# ───────────────────────────── 测试入口 ─────────────────────────────
-
 ## 截图 QA / 单测专用：绕过指针状态机，直接在指定屏幕位置显示某格。
-## 正式流程不会调用它。
 func debug_show_cell(cell_index: int, screen_pos: Vector2) -> bool:
 	if _map == null or _view_model == null:
 		return false
@@ -791,5 +791,5 @@ func debug_show_cell(cell_index: int, screen_pos: Vector2) -> bool:
 	if rect.size == Vector2.ZERO:
 		dismiss(true)
 		return false
-	position = rect.position
+	_set_screen_position(rect.position)
 	return visible

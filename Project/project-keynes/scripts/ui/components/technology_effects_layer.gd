@@ -7,6 +7,7 @@ const MAX_BURSTS := 12
 const MAX_STREAMS := 18
 
 var content_offset := Vector2.ZERO
+var content_zoom := 1.0
 var view_rect := Rect2()
 var _items: Dictionary = {}
 var _states := PackedInt32Array()
@@ -174,7 +175,8 @@ func _on_screen(rect: Rect2) -> bool:
 
 
 func _draw() -> void:
-	draw_set_transform(content_offset)
+	var z := maxf(content_zoom, 0.01)
+	draw_set_transform(content_offset, 0.0, Vector2.ONE * z)
 	if _items.has(_hovered) and _hovered != _selected:
 		var hover: Rect2 = _items[_hovered].rect
 		if _on_screen(hover):
@@ -189,6 +191,7 @@ func _draw() -> void:
 			if t < 1.0:
 				_outline(rect.grow(3.0 + 14.0 * t), UITokens.TECH_EFFECT_BRASS, (1.0 - t) * 0.65)
 	if _reduced:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	for cursor in range(_streams.size()):
 		var curve := _streams[cursor]
@@ -216,7 +219,7 @@ func _draw() -> void:
 	for burst in _bursts:
 		if _on_screen(burst.rect):
 			_draw_burst(burst)
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_research(item: Dictionary, index: int) -> void:

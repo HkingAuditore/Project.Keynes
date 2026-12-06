@@ -1,6 +1,8 @@
 extends Control
 
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfile := preload("res://scripts/ui/viewport_profile.gd")
+const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const SectionTitleScene := preload("res://scenes/ui/setup_section_title.tscn")
 const SetupOptionScene := preload("res://scenes/ui/setup_option.tscn")
 const SetupBoolScene := preload("res://scenes/ui/setup_bool.tscn")
@@ -123,12 +125,16 @@ var _mobile_layout := false
 ## 标签与控件上下排（视口放不下并排时），与 _mobile_layout 是两件事：
 ## 1366×768@125% 这类「桌面但窄」的视口要上下排，却不需要触屏那套大字号/高按钮。
 var _rows_stacked := false
+var _mobile_tab := "base"
+var _reset_armed := false
+var _foldout_headers: Array[Button] = []
+var _section_titles: Array[Label] = []
 
 const RENDER_FIELDS := [
 	{
 		"name": "render_quality_mode",
 		"label": "渲染质量",
-		"hint": "自动：桌面偏高、mobile/web 偏低；低/中/高会指定 visual quality，mobile/web 同步编译期 shader quality tier。",
+		"hint": "自动按设备性能选择画质；也可手动指定低、中、高三档画面精度。",
 		"type": "option",
 		"default": -1,
 		"options": [
@@ -141,7 +147,7 @@ const RENDER_FIELDS := [
 	{
 		"name": "mobile_terrain_horizon_enabled",
 		"label": "移动端地形阴影",
-		"hint": "移动端默认关闭；开启后会启用 terrain horizon 烘焙和高质量 shader，画面更有地形投影但更耗 GPU。",
+		"hint": "移动端默认关闭；开启后增强山川起伏与地形投影细节，但会增加耗电与发热。",
 		"type": "bool",
 		"default": false,
 	},
@@ -158,8 +164,23 @@ func _ready() -> void:
 	_apply_responsive_layout()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_return_to_main_menu()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_return_to_main_menu()
+		get_viewport().set_input_as_handled()
+
+
+func _return_to_main_menu() -> void:
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
+
+
 func _is_mobile_layout() -> bool:
-	return OS.has_feature("mobile") or get_viewport_rect().size.x <= MOBILE_LAYOUT_MAX_WIDTH
+	return TouchUI.is_touch() or get_viewport_rect().size.x <= MOBILE_LAYOUT_MAX_WIDTH
 
 
 ## 双栏并排是否还放得下。宽度不够时必须把每行的「标签列 + 控件」改成上下排，
@@ -215,6 +236,11 @@ func _build_ui() -> void:
 	var actions := %Actions as HBoxContainer
 	actions.add_theme_constant_override("separation", 10)
 	%HeaderSpacer.visible = not _mobile_layout
+	var back_btn := get_node_or_null("%BackButton") as Button
+	if back_btn != null:
+		back_btn.custom_minimum_size = _button_min_size(96.0)
+		back_btn.size_flags_horizontal = _button_h_size_flags()
+		back_btn.pressed.connect(_return_to_main_menu)
 	var reset_btn := %ResetButton as Button
 	reset_btn.custom_minimum_size = _button_min_size(96.0)
 	reset_btn.size_flags_horizontal = _button_h_size_flags()
@@ -223,36 +249,95 @@ func _build_ui() -> void:
 	start_btn.custom_minimum_size = _button_min_size(120.0)
 	start_btn.size_flags_horizontal = _button_h_size_flags()
 	start_btn.pressed.connect(_on_start_pressed)
+	var base_tab := get_node_or_null("%BaseTabButton") as Button
+	var style_tab := get_node_or_null("%StyleTabButton") as Button
+	if base_tab != null:
+		base_tab.pressed.connect(func() -> void: _set_mobile_tab("base"))
+	if style_tab != null:
+		style_tab.pressed.connect(func() -> void: _set_mobile_tab("style"))
 	var body := %ResponsiveBody as BoxContainer
 	body.vertical = _mobile_layout
 	_build_base_panel(%BaseSettings)
 	_build_render_panel(%BaseSettings)
 	_build_climate_panel(%ClimateSettings)
+	TouchUI.widen_scrollbars(self)
+
+
+func _set_mobile_tab(tab: String) -> void:
+	_mobile_tab = "style" if tab == "style" else "base"
+	_sync_mobile_tabs()
+
+
+func _sync_mobile_tabs() -> void:
+	var tab_bar := get_node_or_null("%MobileTabBar") as Control
+	var base_scroll := get_node_or_null("%BaseSettingsScroll") as Control
+	var climate_scroll := get_node_or_null("%ClimateSettingsScroll") as Control
+	var use_tabs := _mobile_layout and size.y < 600.0
+	if tab_bar != null:
+		tab_bar.visible = use_tabs
+	if base_scroll != null:
+		base_scroll.visible = (not use_tabs) or (_mobile_tab == "base")
+	if climate_scroll != null:
+		climate_scroll.visible = (not use_tabs) or (_mobile_tab == "style")
+	var base_tab := get_node_or_null("%BaseTabButton") as Button
+	var style_tab := get_node_or_null("%StyleTabButton") as Button
+	if base_tab != null:
+		base_tab.set_pressed_no_signal(_mobile_tab == "base")
+	if style_tab != null:
+		style_tab.set_pressed_no_signal(_mobile_tab == "style")
 
 
 func _apply_responsive_layout() -> void:
 	var mobile := _is_mobile_layout()
 	_mobile_layout = mobile
 	_rows_stacked = _rows_need_stacking()
-	(%Header as BoxContainer).vertical = mobile
-	(%ResponsiveBody as BoxContainer).vertical = mobile
-	%HeaderSpacer.visible = not mobile
+	(%Header as BoxContainer).vertical = mobile and size.x < 680.0
+	(%ResponsiveBody as BoxContainer).vertical = mobile and size.y >= 600.0
+	%HeaderSpacer.visible = not (mobile and size.x < 680.0)
 	var outer_margin := int(_outer_margin())
-	for side in ["left", "top", "right", "bottom"]:
-		(%Margin as MarginContainer).add_theme_constant_override(
-			"margin_%s" % side, outer_margin)
-	for button in [%ResetButton, %StartButton]:
-		button.custom_minimum_size.y = TOUCH_BUTTON_HEIGHT if mobile else DESKTOP_CONTROL_HEIGHT
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if mobile else Control.SIZE_SHRINK_CENTER
+	var insets := TouchUI.safe_insets()
+	var safe_l := int(round(float(insets.get("left", 0.0))))
+	var safe_r := int(round(float(insets.get("right", 0.0))))
+	var safe_t := int(round(float(insets.get("top", 0.0))))
+	var safe_b := int(round(float(insets.get("bottom", 0.0))))
+	var inner_w := maxf(280.0, size.x - float(safe_l + safe_r))
+	var extra_ultra := maxi(0, int(floor((inner_w - ViewportProfile.ULTRAWIDE_CONTENT_MAX) * 0.5)) - outer_margin) \
+		if inner_w > ViewportProfile.ULTRAWIDE_CONTENT_MAX + float(outer_margin * 2) else 0
+	var margin := %Margin as MarginContainer
+	margin.add_theme_constant_override("margin_left", outer_margin + extra_ultra + safe_l)
+	margin.add_theme_constant_override("margin_right", outer_margin + extra_ultra + safe_r)
+	margin.add_theme_constant_override("margin_top", outer_margin + safe_t)
+	margin.add_theme_constant_override("margin_bottom", outer_margin + safe_b)
+	var btn_h := maxf(TouchUI.min_units(), 42.0) if mobile else DESKTOP_CONTROL_HEIGHT
+	for btn_name in ["%BackButton", "%ResetButton", "%StartButton"]:
+		var button := get_node_or_null(btn_name) as Button
+		if button == null:
+			continue
+		button.custom_minimum_size.y = btn_h
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL if (mobile and size.x < 680.0) else Control.SIZE_SHRINK_CENTER
+	var tab_h := maxf(TouchUI.min_units(), 40.0)
+	for tab_name in ["%BaseTabButton", "%StyleTabButton"]:
+		var tb := get_node_or_null(tab_name) as Button
+		if tb != null:
+			tb.custom_minimum_size.y = tab_h
+	for header_btn in _foldout_headers:
+		if is_instance_valid(header_btn):
+			header_btn.custom_minimum_size.y = btn_h
+	for title_lbl in _section_titles:
+		if is_instance_valid(title_lbl):
+			title_lbl.add_theme_font_size_override("font_size", 22 if mobile else 20)
 	for row in get_tree().get_nodes_in_group("world_setup_field_rows"):
 		if row is SetupFieldRow and is_ancestor_of(row):
 			row.set_mobile_layout(mobile, _rows_stacked)
+	_sync_mobile_tabs()
+	TouchUI.widen_scrollbars(self)
 
 
 func _build_base_panel(parent: VBoxContainer) -> void:
 	var base_title := SectionTitleScene.instantiate() as Label
 	base_title.text = "基础参数"
 	base_title.add_theme_font_size_override("font_size", 24 if _mobile_layout else 20)
+	_section_titles.append(base_title)
 	parent.add_child(base_title)
 
 	_preset_option = SetupOptionScene.instantiate() as OptionButton
@@ -282,6 +367,7 @@ func _build_render_panel(parent: VBoxContainer) -> void:
 	var render_title := SectionTitleScene.instantiate() as Label
 	render_title.text = "渲染选项"
 	render_title.add_theme_font_size_override("font_size", 24 if _mobile_layout else 20)
+	_section_titles.append(render_title)
 	parent.add_child(render_title)
 
 	for field in RENDER_FIELDS:
@@ -294,6 +380,7 @@ func _build_climate_panel(parent: VBoxContainer) -> void:
 	var advanced_title := SectionTitleScene.instantiate() as Label
 	advanced_title.text = "世界风格"
 	advanced_title.add_theme_font_size_override("font_size", 24 if _mobile_layout else 20)
+	_section_titles.append(advanced_title)
 	parent.add_child(advanced_title)
 
 	for group in CLIMATE_GROUPS:
@@ -309,11 +396,13 @@ func _build_climate_panel(parent: VBoxContainer) -> void:
 func _create_foldout(title: String) -> Dictionary:
 	var root := SetupFoldoutScene.instantiate() as VBoxContainer
 	var header := root.get_node("Header") as Button
-	header.text = title
-	header.custom_minimum_size = _button_min_size(0.0)
 	var body := root.get_node("Body") as VBoxContainer
+	header.text = ("▾ " if body.visible else "▸ ") + title
+	header.custom_minimum_size = _button_min_size(0.0)
+	_foldout_headers.append(header)
 	header.toggled.connect(func(pressed: bool) -> void:
 		body.visible = pressed
+		header.text = ("▾ " if pressed else "▸ ") + title
 	)
 	return {"root": root, "body": body}
 
@@ -553,6 +642,15 @@ func _on_random_seed_pressed() -> void:
 
 
 func _on_reset_pressed() -> void:
+	var reset_btn := %ResetButton as Button
+	if not _reset_armed:
+		_reset_armed = true
+		if reset_btn != null:
+			reset_btn.text = "确认重置？"
+		return
+	_reset_armed = false
+	if reset_btn != null:
+		reset_btn.text = "恢复默认"
 	_apply_default_values()
 	_update_cell_count()
 	_save_settings()

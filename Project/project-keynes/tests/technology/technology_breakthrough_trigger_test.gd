@@ -4,6 +4,7 @@ const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EffectDomainCatalogScript = preload("res://scripts/effect/effect_domain_catalog.gd")
 const TriggerCatalogScript = preload("res://scripts/trigger/trigger_catalog.gd")
+const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
 
 var _failures := 0
 
@@ -82,15 +83,25 @@ func _init() -> void:
 			"technology.practice.chemical_process_control",
 			"technology.practice.energy_control",
 			"technology.practice.hide_working",
-			"technology.contact.bast_fiber"]:
+			"technology.contact.bast_fiber",
+			"technology.contact.copper",
+			"technology.contact.iron",
+			"technology.contact.coal",
+			"technology.contact.horse",
+			"technology.contact.clay",
+			"technology.contact.salt",
+			"technology.contact.oil"]:
 		_require((trigger_ir.trigger_keys as PackedStringArray).has(trigger_key),
 			"new practice trigger compiles: %s" % trigger_key)
 	_require(bool(ext.configure_triggers(trigger_ir).get("ok", false)),
 		"trigger runtime configures")
 
+	var modifiers := ModifierFacadeScript.new()
+	modifiers.configure(ext, 4)
 	var facade := CountryFacadeScript.new()
 	var profile: Resource = load("res://data/country/default_country.tres")
-	_require(bool(facade.configure(ext, 1, 17, profile, compiled).get("ok", false)),
+	_require(bool(facade.configure(ext, 1, 17, profile, compiled, null,
+		modifiers.compiled_catalog()).get("ok", false)),
 		"country runtime configures")
 	_require(bool(facade.bootstrap(PackedByteArray([0]), {
 		"country_ids": PackedStringArray(["country.practice"]),

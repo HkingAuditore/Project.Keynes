@@ -44,6 +44,12 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+func _ready() -> void:
+	var target_h := DENSE_HEIGHT if dense else HEIGHT
+	if custom_minimum_size.y < target_h:
+		custom_minimum_size.y = target_h
+
+
 func set_metric(data: Dictionary) -> void:
 	metric_id = String(data.get("id", metric_id))
 	title = String(data.get("title", ""))

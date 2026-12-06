@@ -277,8 +277,10 @@ func set_country_procurement_policy(country_handle: int, enabled: bool,
 
 func set_era_procurement_target(country_handle: int, active: bool,
 		good_indices: PackedInt32Array, required_quantities: PackedInt64Array,
-		effective_day: int, sequence: int) -> Dictionary:
-	return EconomyCommands.set_era_procurement_target(self, country_handle, active, good_indices, required_quantities, effective_day, sequence)
+		effective_day: int, sequence: int,
+		candidate_offsets: PackedInt32Array = PackedInt32Array(),
+		candidate_goods: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+	return EconomyCommands.set_era_procurement_target(self, country_handle, active, good_indices, required_quantities, effective_day, sequence, candidate_offsets, candidate_goods)
 
 func country_procurement_snapshot(country_handle: int) -> Dictionary:
 	return EconomyCommands.country_procurement_snapshot(self, country_handle)

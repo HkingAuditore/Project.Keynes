@@ -6,6 +6,7 @@ const SettingsFormScene := preload("res://scenes/ui/pause_settings_form.tscn")
 const AiSettingsFormScene := preload("res://scenes/ui/pause_ai_settings_form.tscn")
 const EventPauseOptions := preload("res://scripts/ui/components/event_pause_options.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
 const NarrativeAiClientScript = preload("res://scripts/narrative/ai/narrative_ai_client.gd")
 
 signal continue_requested()
@@ -20,6 +21,9 @@ var _status: Label
 var _frame: PanelContainer
 var _center: CenterContainer
 var _rows_scroll: ScrollContainer
+var _footer: HBoxContainer
+var _desired_width := 390.0
+var _current_page := "main"
 var _pending_destructive_action: String = ""
 var _panel_generation := 0
 var event_pause_reader: Callable
@@ -34,11 +38,10 @@ func _ready() -> void:
 	_center = get_node_or_null("Center") as CenterContainer
 	if _panel == null or _title_label == null or _rows == null or _status == null:
 		push_error("PauseMenu 必须通过 pause_menu.tscn 实例化。")
-	if TouchUI.is_touch():
-		_ensure_rows_scroll.call_deferred()
+	_ensure_rows_scroll.call_deferred()
 
 
-## 存档列表和画质设置共用面板中的滚动区，标题和状态留在视口内。
+## 存档列表、设置与主菜单共用滚动区，页眉、状态和吸底操作栏始终留在视口内。
 func _ensure_rows_scroll() -> void:
 	if _rows_scroll != null or _frame == null or _center == null or _panel == null:
 		return
@@ -53,25 +56,62 @@ func _ensure_rows_scroll() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_panel.add_child(_rows_scroll)
 	_panel.move_child(_rows_scroll, 2)
+	_footer = UIControlParts.h_box_container()
+	_footer.name = "StickyFooter"
+	_footer.visible = false
+	_footer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_footer.add_theme_constant_override("separation", 8)
+	_panel.add_child(_footer)
 	TouchUI.widen_scrollbars(_rows_scroll)
 	resized.connect(_fit_scrolled_panel)
 	_fit_scrolled_panel()
 
 
 func _fit_scrolled_panel() -> void:
-	if size.y > 0.0:
-		_frame.custom_minimum_size.y = minf(540.0, maxf(0.0, size.y - 24.0))
+	if _frame == null:
+		return
+	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
+	var host_h := size.y if size.y > 1.0 else get_viewport_rect().size.y
+	if host_w > 0.0:
+		_frame.custom_minimum_size.x = minf(_desired_width, maxf(280.0, host_w - 24.0))
+	if host_h > 0.0:
+		_frame.custom_minimum_size.y = minf(540.0, maxf(220.0, host_h - 24.0))
+
+
+func go_back() -> bool:
+	if not visible:
+		return false
+	match _current_page:
+		"ai":
+			_show_settings()
+			return true
+		"confirm_overwrite":
+			_show_save()
+			return true
+		"save", "load", "settings":
+			_show_main()
+			return true
+		_:
+			close()
+			return true
 
 
 func open() -> void:
 	visible = true
 	_show_main()
+	_fit_scrolled_panel()
+	if _frame != null and is_inside_tree():
+		# _frame 由 CenterContainer 托管位置，只做透明度渐入避免覆盖居中排布。
+		UIAnimation.crossfade(_frame, UITokens.ANIM_FAST)
+		UIAudioFeedback.play_for(self, &"open")
 	call_deferred("_grab_first_focus")
 	visibility_requested.emit(true)
 
 
 func close() -> void:
 	_panel_generation += 1
+	if visible and is_inside_tree():
+		UIAudioFeedback.play_for(self, &"close")
 	visible = false
 	_pending_destructive_action = ""
 	visibility_requested.emit(false)
@@ -96,6 +136,7 @@ func show_save_failure(action: String, result: Dictionary) -> void:
 
 func _show_main() -> void:
 	_pending_destructive_action = ""
+	_current_page = "main"
 	_clear_panel()
 	_title("游戏已暂停")
 	_add_button("继续", "play", close)
@@ -108,10 +149,11 @@ func _show_main() -> void:
 
 
 func _show_save() -> void:
+	_ensure_rows_scroll()
+	_current_page = "save"
 	_clear_panel()
 	_title("保存游戏")
-	if _frame != null:
-		_frame.custom_minimum_size.x = 540.0
+	_set_desired_width(540.0)
 	var save_service := get_node_or_null("/root/GameSave")
 	var slots_by_id := {}
 	if save_service != null and save_service.has_method("list_slots"):
@@ -119,18 +161,36 @@ func _show_save() -> void:
 			slots_by_id[String(slot.get("slot_id", ""))] = slot
 	for slot_id in ["manual_1", "manual_2", "manual_3"]:
 		var slot: Dictionary = slots_by_id.get(slot_id, {"slot_id": slot_id, "exists": false})
+		var occupied := bool(slot.get("exists", false))
 		var button := _add_button(format_slot_label(slot), "confirm",
-			func() -> void: _save_slot(slot_id))
+			func() -> void:
+				if occupied:
+					_show_overwrite_confirm(slot_id, slot)
+				else:
+					_save_slot(slot_id))
 		button.tooltip_text = _save_slot_tooltip(slot)
-	_add_button("返回", "back", _show_main)
+	_add_footer_button("返回", "back", _show_main)
 	_status.visible = false
 
 
+func _show_overwrite_confirm(slot_id: String, slot: Dictionary) -> void:
+	_ensure_rows_scroll()
+	_current_page = "confirm_overwrite"
+	_clear_panel()
+	_title("确认覆盖存档")
+	_set_desired_width(480.0)
+	_status.text = "即将覆盖：%s\n%s" % [format_slot_label(slot), _save_slot_tooltip(slot)]
+	_status.visible = true
+	_add_footer_button("取消", "back", _show_save)
+	_add_footer_button("确认覆盖", "confirm", func() -> void: _save_slot(slot_id))
+
+
 func _show_load() -> void:
+	_ensure_rows_scroll()
+	_current_page = "load"
 	_clear_panel()
 	_title("加载游戏")
-	if _frame != null:
-		_frame.custom_minimum_size.x = 540.0
+	_set_desired_width(540.0)
 	var save_service := get_node_or_null("/root/GameSave")
 	var flow_service := get_node_or_null("/root/GameFlow")
 	var generation := _panel_generation
@@ -144,7 +204,7 @@ func _show_load() -> void:
 		buttons[slot_id] = button
 		button.disabled = true
 		button.tooltip_text = "正在检查存档…" if bool(slot.loadable) else String(slot.reason)
-	_add_button("返回", "back", _show_main)
+	_add_footer_button("返回", "back", _show_main)
 	if save_service == null:
 		return
 	var verified: Array = await save_service.list_slots_verified()
@@ -163,8 +223,10 @@ func _show_load() -> void:
 
 func _show_settings() -> void:
 	_ensure_rows_scroll()
+	_current_page = "settings"
 	_clear_panel()
 	_title("设置")
+	_set_desired_width(540.0)
 	var settings_service := get_node_or_null("/root/GameSettings")
 	var current: Dictionary = settings_service.values() if settings_service != null else {
 		"render_quality": "auto", "ui_scale_percent": 100,
@@ -219,7 +281,8 @@ func _show_settings() -> void:
 	reduce_motion.button_pressed = bool(current.get("reduce_motion",false))
 	# AI 生成配置从这里进入：它是玩法设置，必须能在没有任何事件时打开。
 	_add_button("AI 生成设置", "settings", _show_ai_settings)
-	_add_button("应用", "confirm", func() -> void:
+	_add_footer_button("返回", "back", _show_main)
+	_add_footer_button("应用", "confirm", func() -> void:
 		if settings_service != null:
 			var picked = scale.get_selected_metadata()
 			var payload: Dictionary = graphics.settings_payload()
@@ -240,21 +303,24 @@ func _show_settings() -> void:
 				_status.show()
 				return
 		_show_main())
-	_add_button("返回", "back", _show_main)
 
 
 ## AI 生成设置：文本与插画两段，密钥与接口都存本机，不依赖任何事件入口。
 func _show_ai_settings() -> void:
+	_ensure_rows_scroll()
+	_current_page = "ai"
 	_clear_panel()
 	_title("AI 生成")
-	if _frame != null:
-		_frame.custom_minimum_size.x = 540.0
+	_set_desired_width(540.0)
 	var settings_service := get_node_or_null("/root/GameSettings")
 	var current: Dictionary = settings_service.values() \
 		if settings_service != null and settings_service.has_method("values") else {}
 	var keys := NarrativeAiClientScript.load_api_keys()
 
 	var form := AiSettingsFormScene.instantiate() as ScrollContainer
+	form.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	form.custom_minimum_size = Vector2.ZERO
+	form.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_rows.add_child(form)
 	var enabled := form.get_node("Column/Enabled") as CheckButton
 	enabled.button_pressed = bool(current.get("ai_narrative_enabled", false))
@@ -268,7 +334,8 @@ func _show_ai_settings() -> void:
 	var img_key := _ai_field(form, "ImageKey", String(keys.get("image_api_key", "")))
 	var status := form.get_node("Column/Status") as Label
 
-	_add_button("保存", "confirm", func() -> void:
+	_add_footer_button("返回", "back", _show_settings)
+	_add_footer_button("保存", "confirm", func() -> void:
 		var payload := {
 			"ai_narrative_enabled": enabled.button_pressed,
 			"ai_llm_base_url": llm_url.text.strip_edges(),
@@ -286,7 +353,6 @@ func _show_ai_settings() -> void:
 		status.text = "已保存。" if saved_ok else "保存失败，请检查设置文件权限。"
 		status.visible = true
 	)
-	_add_button("返回", "back", _show_settings)
 
 
 ## 字段行在 pause_ai_settings_form.tscn 里，一行一个「标签 + 输入框」。
@@ -358,17 +424,26 @@ func _finish_pending_action() -> void:
 	elif _pending_destructive_action == "exit": flow_service.quit_game()
 
 
+func _set_desired_width(width: float) -> void:
+	_desired_width = width
+	_fit_scrolled_panel()
+
+
 func _clear_panel() -> void:
 	_panel_generation += 1
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
+	if _footer != null:
+		for child in _footer.get_children():
+			_footer.remove_child(child)
+			child.queue_free()
+		_footer.visible = false
 	if _rows_scroll != null:
 		_rows_scroll.scroll_vertical = 0
 	_status.visible = false
-	# AI 设置页需要更宽的字段区；回到其他页面时恢复原宽度。
-	if _frame != null:
-		_frame.custom_minimum_size.x = 390.0
+	# 回到主页面时恢复原宽度并按视口安全夹紧。
+	_set_desired_width(390.0)
 
 
 func _title(text_value: String) -> void:
@@ -376,6 +451,22 @@ func _title(text_value: String) -> void:
 
 
 func _add_button(text_value: String, icon: String, callback: Callable) -> Button:
+	var button := _make_menu_button(text_value, icon, callback)
+	_rows.add_child(button)
+	return button
+
+
+func _add_footer_button(text_value: String, icon: String, callback: Callable) -> Button:
+	if _footer == null:
+		return _add_button(text_value, icon, callback)
+	var button := _make_menu_button(text_value, icon, callback)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_footer.add_child(button)
+	_footer.visible = true
+	return button
+
+
+func _make_menu_button(text_value: String, icon: String, callback: Callable) -> Button:
 	var button := MenuButtonScene.instantiate() as Button
 	preload("res://scripts/ui/ui_audio_feedback.gd").tag_icon(button, StringName(icon))
 	var icon_label := button.get_node("Row/Icon") as Label
@@ -383,7 +474,6 @@ func _add_button(text_value: String, icon: String, callback: Callable) -> Button
 	var text_label := button.get_node("Row/Label") as Label
 	text_label.text = text_value
 	button.pressed.connect(callback)
-	_rows.add_child(button)
 	return button
 
 

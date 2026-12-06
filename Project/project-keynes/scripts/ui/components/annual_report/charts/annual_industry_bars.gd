@@ -26,10 +26,10 @@ func _draw() -> void:
 	if _rows.is_empty():
 		return
 	var w: float = size.x
-	var label_width: float = clampf(w * 0.26, 132.0, 220.0)
-	var value_width: float = 110.0
-	var track_left: float = label_width + 14.0
-	var track_right: float = maxf(track_left + 40.0, w - value_width - 12.0)
+	var label_width: float = clampf(w * 0.28, 84.0, 220.0)
+	var value_width: float = clampf(w * 0.20, 68.0, 110.0)
+	var track_left: float = label_width + 10.0
+	var track_right: float = maxf(track_left + 32.0, w - value_width - 10.0)
 	var track_len: float = track_right - track_left
 	var top: float = 26.0
 
@@ -84,5 +84,6 @@ func _draw() -> void:
 		_right_text(w, y + 2.0, UITokens.format_compact_number_cn(value), 19, _ink)
 
 	if _rows.size() > _cap:
-		_caption(Vector2(track_left, top + 34.0 * float(shown) + 8.0), "另有 %d 项未列入图内，见本章明细表" % (_rows.size() - _cap))
-	_caption(Vector2(0.0, 14.0), "彩条为增加值，绿线为实付工资，同一比例尺")
+		_caption(Vector2(0.0, top + 34.0 * float(shown) + 8.0),
+			_fit_text("另有 %d 项未列入图内，见本章明细表" % (_rows.size() - _cap), 14, w, "label"))
+	_caption(Vector2(0.0, 14.0), _fit_text("彩条为增加值，绿线为实付工资，同一比例尺", 14, w, "label"))

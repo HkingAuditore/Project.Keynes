@@ -714,6 +714,10 @@
     std::vector<int32_t> _building_maintenance_author_offsets;
     std::vector<GoodAmount> _building_maintenance_author_goods;
     std::vector<GoodAmount> _building_maintenance_goods;
+    // Parallel to _building_maintenance_goods: index into
+    // _building_construction_goods when derived from a construction BOM slot,
+    // or -1 for authored maintenance rows.
+    std::vector<int32_t> _building_maintenance_construction_groups;
     std::vector<ProductionInput> _building_inputs;
     // Catalogue-static physical quantity for each input candidate row
     // (input quantity / candidate efficiency, rounded up). Recomputed by the

@@ -215,9 +215,32 @@ bool RuntimeCountryPodAuthority::run_research_day(
                 const double cost_factor = state.research_cost_factor[static_cast<size_t>(slot)];
                 const double efficiency = state.research_efficiency[
                     static_cast<size_t>(slot) * 4u + domain];
+                int32_t practice_bp = 0;
+                if (technology >= 0 &&
+                    static_cast<size_t>(technology + 1) < _catalog.practice_bonus_offsets.size()) {
+                    const int32_t pb_begin = _catalog.practice_bonus_offsets[static_cast<size_t>(technology)];
+                    const int32_t pb_end = _catalog.practice_bonus_offsets[static_cast<size_t>(technology + 1)];
+                    const size_t sig_base = static_cast<size_t>(slot) * state.research_signal_words;
+                    for (int32_t pb = pb_begin; pb < pb_end; ++pb) {
+                        if (pb < 0 ||
+                            static_cast<size_t>(pb) >= _catalog.practice_bonus_signal_indices.size() ||
+                            static_cast<size_t>(pb) >= _catalog.practice_bonus_bp.size())
+                            continue;
+                        const int32_t sig_idx = _catalog.practice_bonus_signal_indices[static_cast<size_t>(pb)];
+                        const size_t sig_word = sig_base + static_cast<size_t>(sig_idx / 64);
+                        if (sig_idx >= 0 && sig_word < state.country_research_signals.size() &&
+                            (state.country_research_signals[sig_word] &
+                             (uint64_t{1} << (sig_idx % 64))) != 0) {
+                            practice_bp += _catalog.practice_bonus_bp[static_cast<size_t>(pb)];
+                        }
+                    }
+                    practice_bp = std::clamp(practice_bp, 0, 6000);
+                }
+                const double effective_efficiency =
+                    efficiency * (1.0 + static_cast<double>(practice_bp) / 10000.0);
                 const CountryResearchProgress step = country_advance_research_progress(
                     progress, _catalog.technology_costs[static_cast<size_t>(technology)],
-                    cost_factor, efficiency, domain_points);
+                    cost_factor, effective_efficiency, domain_points);
                 if (!step.valid || step.spend <= 0) break;
                 state.research_progress[static_cast<size_t>(slot) * state.technology_count +
                                         static_cast<size_t>(technology)] =

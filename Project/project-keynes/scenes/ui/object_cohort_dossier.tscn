@@ -60,7 +60,7 @@ theme_type_variation = &"PKDossierSectionTitle"
 
 [node name="Hint" type="Label" parent="OverviewPage/LivingCard/Box/Header"]
 layout_mode = 2
-text = "-"
+text = "各维度满意度"
 theme_type_variation = &"PKDossierMuted"
 
 [node name="RadarSplit" type="GridContainer" parent="OverviewPage/LivingCard/Box"]

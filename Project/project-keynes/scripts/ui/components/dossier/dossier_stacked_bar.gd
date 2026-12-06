@@ -69,9 +69,13 @@ func segment_count() -> int:
 	return _segments.size()
 
 
+func _header_offset() -> float:
+	return 0.0 if title.is_empty() and total_text.is_empty() else 20.0
+
+
 ## 堆叠条的实际可点区域（自绘控件，没有子节点可量）。
 func _bar_rect() -> Rect2:
-	return Rect2(Vector2(0.0, 20.0), Vector2(size.x, BAR_HEIGHT))
+	return Rect2(Vector2(0.0, _header_offset()), Vector2(size.x, BAR_HEIGHT))
 
 
 ## 命中某段：返回 {id, ratio}，ratio 是落在该段内的相对位置（0..1）。
@@ -139,7 +143,7 @@ func _update_min_height() -> void:
 		rows = 0
 	if rows != _legend_rows or custom_minimum_size.y < 1.0:
 		_legend_rows = rows
-	var wanted := 20.0 + BAR_HEIGHT + 6.0 + LEGEND_ROW * float(_legend_rows)
+	var wanted := _header_offset() + BAR_HEIGHT + 4.0 + LEGEND_ROW * float(_legend_rows)
 	if absf(custom_minimum_size.y - wanted) > 0.5:
 		custom_minimum_size.y = wanted
 
@@ -158,14 +162,16 @@ func _legend_text_width(segment: Dictionary) -> float:
 
 func _draw() -> void:
 	var w := size.x
-	_text(Vector2(0.0, 13.0), title, 12, UITokens.DOSSIER_INK_SOFT, "sans_strong")
-	if not total_text.is_empty():
-		if money_icon:
-			_money_text_right(w, 13.0, total_text, 12, UITokens.DOSSIER_INK, "sans_strong")
-		else:
-			_text(Vector2(0.0, 13.0), total_text, 12, UITokens.DOSSIER_INK, "sans_strong",
-				HORIZONTAL_ALIGNMENT_RIGHT, w)
-	var bar := Rect2(Vector2(0.0, 20.0), Vector2(w, BAR_HEIGHT))
+	var top_y := _header_offset()
+	if top_y > 0.0:
+		_text(Vector2(0.0, 13.0), title, 12, UITokens.DOSSIER_INK_SOFT, "sans_strong")
+		if not total_text.is_empty():
+			if money_icon:
+				_money_text_right(w, 13.0, total_text, 12, UITokens.DOSSIER_INK, "sans_strong")
+			else:
+				_text(Vector2(0.0, 13.0), total_text, 12, UITokens.DOSSIER_INK, "sans_strong",
+					HORIZONTAL_ALIGNMENT_RIGHT, w)
+	var bar := Rect2(Vector2(0.0, top_y), Vector2(w, BAR_HEIGHT))
 	_rounded_bar(bar, UITokens.DOSSIER_TRACK, 3.0)
 	var values := _current_values()
 	var total := 0.0

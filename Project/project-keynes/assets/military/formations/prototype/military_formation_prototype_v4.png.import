@@ -3,21 +3,19 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gnqkvs1rur7v"
-path.bptc="res://.godot/imported/military_formation_prototype_v4.png-d6ad72c4ed11450b613c8d4b6144911a.bptc.ctex"
-path.astc="res://.godot/imported/military_formation_prototype_v4.png-d6ad72c4ed11450b613c8d4b6144911a.astc.ctex"
+path="res://.godot/imported/military_formation_prototype_v4.png-d6ad72c4ed11450b613c8d4b6144911a.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/military/formations/prototype/military_formation_prototype_v4.png"
-dest_files=["res://.godot/imported/military_formation_prototype_v4.png-d6ad72c4ed11450b613c8d4b6144911a.bptc.ctex", "res://.godot/imported/military_formation_prototype_v4.png-d6ad72c4ed11450b613c8d4b6144911a.astc.ctex"]
+dest_files=["res://.godot/imported/military_formation_prototype_v4.png-d6ad72c4ed11450b613c8d4b6144911a.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=true
 compress/lossy_quality=0.75
 compress/uastc_level=0
@@ -38,5 +36,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=1432
+process/size_limit=0
 detect_3d/compress_to=1

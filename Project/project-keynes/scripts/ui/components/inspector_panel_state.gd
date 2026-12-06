@@ -20,3 +20,5 @@ var detail_change_notify := true
 var family_chrome_active := false
 var empty_panel_style := StyleBoxEmpty.new()
 var content_structure := ""
+var last_settled_tab := ""
+var last_wild_tab := ""

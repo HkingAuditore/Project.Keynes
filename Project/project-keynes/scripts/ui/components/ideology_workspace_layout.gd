@@ -1,6 +1,8 @@
 extends RefCounted
 
 ## Builds the archive layout, offer stage, and detail overlays.
+const IdeologyMobileShell = preload("res://scripts/ui/components/ideology_mobile_shell.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 
 
 
@@ -14,7 +16,9 @@ static func _build_promotion_overlay(host) -> void:
 	host._promotion_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	host._promotion_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	host._promotion_layer.visible = false
-	host.add_child(host._promotion_layer)
+	host._promotion_layer.theme = preload("res://assets/themes/player_session_theme.tres")
+	var promo_host: Node = host._state.modal_canvas if host._state.modal_canvas != null else host
+	promo_host.add_child(host._promotion_layer)
 	var veil = ColorRect.new()
 	veil.name = "PromotionVeil"
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -158,14 +162,15 @@ static func _present_detail_dictionary(host, data: Dictionary) -> void:
 		host._state.detail_body_host.remove_child(child)
 		child.queue_free()
 	host._apply_offer_layer_insets()
-	var view_h = host.get_viewport_rect().size.y if host.is_inside_tree() else 720.0
-	var insets = host._safe_insets()
-	var safe_v = float(insets.get("top", 0.0)) + float(insets.get("bottom", 0.0))
+	var safe_size := ViewportProfile.safe_size_for(host)
 	var close_h = maxf(38.0, host.TouchUI.min_units())
 	if host._detail_close != null:
 		host._detail_close.custom_minimum_size.y = close_h
-	var max_scroll_h = maxf(160.0, view_h - safe_v - close_h - 110.0)
+	var max_scroll_h = maxf(140.0, safe_size.y - close_h - 84.0)
 	var tooltip = host.ArtScript.interactive_detail_tooltip(data, max_scroll_h)
+	if safe_size.x > 0.0 and tooltip is Control:
+		(tooltip as Control).custom_minimum_size.x = minf((tooltip as Control).custom_minimum_size.x,
+			maxf(260.0, safe_size.x - 28.0))
 	host._state.detail_body_host.add_child(tooltip)
 	host._detail_layer.visible = true
 	if host._detail_close != null and host.is_visible_in_tree():
@@ -614,6 +619,7 @@ static func _apply_archive_metrics(host) -> void:
 	if host._sort != null:
 		host._sort.add_theme_font_override("font", UITokens.dossier_font("sans"))
 		host._sort.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
+	IdeologyMobileShell.apply_layout(host)
 
 
 ## One-shot, session-scoped entrance. Daily refresh and tab changes never replay
@@ -681,6 +687,19 @@ static func _build_stage_footer(host) -> void:
 			host._state.offer_column.remove_child(host._state.offer_actions)
 			host._state.offer_actions.owner = null
 			footer.add_child(host._state.offer_actions)
+			var confirm_btn := UIControlParts.button()
+			confirm_btn.name = "ConfirmOffer"
+			confirm_btn.text = "确认选择"
+			confirm_btn.theme_type_variation = &"PKSealPrimaryButton"
+			confirm_btn.custom_minimum_size = Vector2(150.0, maxf(36.0, host.TouchUI.min_units()))
+			confirm_btn.visible = false
+			confirm_btn.pressed.connect(func() -> void:
+				var idx: int = int(host._state.armed_offer_index)
+				if idx >= 0 and idx < 3:
+					host._choose_offer(idx))
+			host._state.offer_actions.add_child(confirm_btn)
+			host._state.offer_actions.move_child(confirm_btn, 0)
+			host._state.confirm_offer_button = confirm_btn
 			host._state.offer_hint = host.ArtScript.label("悬停查看详情 · 单击选定 · Esc 收起",
 				14, host.ArtScript.INK_MUTED)
 			footer.add_child(host._state.offer_hint)

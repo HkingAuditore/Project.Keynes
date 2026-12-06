@@ -131,7 +131,7 @@ size_flags_horizontal = 8
 size_flags_vertical = 0
 theme_type_variation = &"PKDossierKicker"
 theme_override_colors/font_color = Color(0.55, 0.4, 0.2, 0.95)
-theme_override_font_sizes/font_size = 9
+theme_override_font_sizes/font_size = 14
 text = "区域 1, 1"
 vertical_alignment = 0
 
@@ -165,7 +165,7 @@ theme_override_constants/separation = 6
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKPaperTag"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "平原"
 vertical_alignment = 1
 
@@ -182,7 +182,7 @@ color = Color(0.47, 0.37, 0.27, 1)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKPaperTag"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "温带草原"
 vertical_alignment = 1
 
@@ -199,7 +199,7 @@ color = Color(0.37, 0.56, 0.34, 1)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKPaperTag"
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "温带"
 vertical_alignment = 1
 
@@ -238,7 +238,7 @@ layout_mode = 2
 size_flags_vertical = 8
 theme_type_variation = &"PKDossierMuted"
 theme_override_colors/font_color = Color(0.34, 0.25, 0.16, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "人"
 vertical_alignment = 2
 
@@ -255,7 +255,7 @@ theme_override_styles/panel = SubResource("TierBadge")
 [node name="Text" type="Label" parent="Paper/Body/PopRow/TierBadge"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.55, 0.19, 0.13, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "乡村"
 vertical_alignment = 1
 
@@ -307,7 +307,7 @@ theme_override_constants/separation = 0
 [node name="Name" type="Label" parent="Paper/Body/ResourceRow/Chip1/Line/Info"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "木材"
 clip_text = true
 text_overrun_behavior = 3
@@ -320,7 +320,7 @@ theme_override_constants/separation = 4
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.32, 0.23, 0.15, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_font_sizes/font_size = 14
 text = "贫乏"
 
 [node name="Pips" type="HBoxContainer" parent="Paper/Body/ResourceRow/Chip1/Line/Info/DensityRow"]
@@ -375,7 +375,7 @@ theme_override_constants/separation = 0
 [node name="Name" type="Label" parent="Paper/Body/ResourceRow/Chip2/Line/Info"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "铁矿"
 clip_text = true
 text_overrun_behavior = 3
@@ -388,7 +388,7 @@ theme_override_constants/separation = 4
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.32, 0.23, 0.15, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_font_sizes/font_size = 14
 text = "贫乏"
 
 [node name="Pips" type="HBoxContainer" parent="Paper/Body/ResourceRow/Chip2/Line/Info/DensityRow"]
@@ -443,7 +443,7 @@ theme_override_constants/separation = 0
 [node name="Name" type="Label" parent="Paper/Body/ResourceRow/Chip3/Line/Info"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 14
 text = "石料"
 clip_text = true
 text_overrun_behavior = 3
@@ -456,7 +456,7 @@ theme_override_constants/separation = 4
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.32, 0.23, 0.15, 1)
-theme_override_font_sizes/font_size = 9
+theme_override_font_sizes/font_size = 14
 text = "贫乏"
 
 [node name="Pips" type="HBoxContainer" parent="Paper/Body/ResourceRow/Chip3/Line/Info/DensityRow"]
@@ -494,7 +494,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.32, 0.23, 0.15, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "此地无明显自然资源"
 vertical_alignment = 1
 

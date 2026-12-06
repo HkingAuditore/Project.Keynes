@@ -9,7 +9,7 @@ class_name ResearchBudgetNotice
 
 signal open_budget_requested()
 
-const NOTICE_HEIGHT := 96.0
+const NOTICE_HEIGHT := 100.0
 const CASH_SCALE := 10000.0
 const TORN_DEPTH := 3.0
 
@@ -40,9 +40,10 @@ func _ready() -> void:
 func _layout_button() -> void:
 	if _button == null:
 		return
-	_button.position = Vector2(10.0, maxf(4.0, size.y - 32.0))
-	_button.size = Vector2(clampf(size.x - 20.0, 96.0, 168.0), 26.0)
-	_button.tooltip_text = "打开 国民经济 · 国库，在预算卷宗里调整科技、时代收购、开拓与军事份额"
+	_button.position = Vector2(10.0, maxf(4.0, size.y - 42.0))
+	_button.size = Vector2(clampf(size.x - 20.0, 120.0, 180.0), 36.0)
+	_button.add_theme_font_size_override("font_size", 15)
+	_button.tooltip_text = "打开国库预算卷宗调整各项份额"
 
 
 func set_state(research_share_bp: int, national_daily: int,
@@ -69,7 +70,7 @@ func value_text() -> String:
 
 func preview_text() -> String:
 	if not _national_enabled:
-		return "国家购买预算已关闭，科技值暂不采购"
+		return "国家购买已关闭"
 	return "占国家购买 %s · 每日 %s" % [value_text(),
 		UITokens.format_compact_number_cn(
 			float(daily_research_budget()) / CASH_SCALE, 2)]
@@ -84,20 +85,17 @@ func _draw() -> void:
 	var numeral := UITokens.dossier_font("numeral")
 	var ink := Color(UITokens.DOSSIER_INK, 1.0)
 	var muted := Color(UITokens.DOSSIER_INK_MUTED, 1.0)
-	var value := value_text()
+	var value := value_text() if _national_enabled else "已关闭"
 	var value_width := numeral.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT,
 		-1.0, 17).x
-	draw_string(strong, Vector2(12.0, 20.0), "科技投入份额",
-		HORIZONTAL_ALIGNMENT_LEFT, maxf(40.0, size.x - value_width - 30.0), 14, ink)
-	draw_string(numeral, Vector2(maxf(12.0, size.x - value_width - 12.0), 20.0),
+	draw_string(strong, Vector2(12.0, 22.0), "科技投入份额",
+		HORIZONTAL_ALIGNMENT_LEFT, maxf(40.0, size.x - value_width - 30.0), 15, ink)
+	draw_string(numeral, Vector2(maxf(12.0, size.x - value_width - 12.0), 22.0),
 		value, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 17,
-		Color(UITokens.DOSSIER_OXBLOOD, 1.0) if _share_bp > 0 else muted)
-	draw_string(sans, Vector2(12.0, 40.0), preview_text(),
-		HORIZONTAL_ALIGNMENT_LEFT, maxf(40.0, size.x - 24.0), 13,
+		Color(UITokens.DOSSIER_OXBLOOD, 1.0) if (_national_enabled and _share_bp > 0) else muted)
+	draw_string(sans, Vector2(12.0, 44.0), preview_text(),
+		HORIZONTAL_ALIGNMENT_LEFT, maxf(40.0, size.x - 24.0), 14,
 		Color(UITokens.DOSSIER_INK_SOFT, 1.0))
-	draw_string(sans, Vector2(12.0, 58.0),
-		"与时代收购、开拓、军事预算同在 国民经济 · 国库的预算卷宗里调整",
-		HORIZONTAL_ALIGNMENT_LEFT, maxf(40.0, size.x - 24.0), 12, muted)
 
 
 func _draw_paper() -> void:

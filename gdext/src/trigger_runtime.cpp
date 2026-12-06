@@ -272,7 +272,7 @@ Dictionary TriggerRuntime::configure(const Dictionary &catalog) {
         if (definition.key.empty() || definition.source_id < 0 ||
             definition.source_id >= _source_count || definition.event_type < 0 ||
             definition.event_type >= _event_type_span || definition.threshold <= 0 ||
-            definition.aggregator < COUNT || definition.aggregator > CONSECUTIVE_DURATION ||
+            definition.aggregator < COUNT || definition.aggregator > CUMULATIVE_DURATION ||
             definition.value_field < VALUE_ONE || definition.value_field > GROUP_HANDLE ||
             definition.distinct_field < VALUE_ONE || definition.distinct_field > GROUP_HANDLE ||
             definition.scope < GLOBAL || definition.scope > ENTITY ||
@@ -281,7 +281,8 @@ Dictionary TriggerRuntime::configure(const Dictionary &catalog) {
             (definition.mode != REPEAT && definition.mode != ONE_SHOT) ||
             ((definition.aggregator == WINDOW_COUNT ||
               definition.aggregator == WINDOW_SUM) && definition.window_days <= 0) ||
-            (definition.aggregator == CONSECUTIVE_DURATION &&
+            ((definition.aggregator == CONSECUTIVE_DURATION ||
+              definition.aggregator == CUMULATIVE_DURATION) &&
              (definition.duration_field < VALUE_ONE ||
               definition.duration_field > GROUP_HANDLE)) ||
             definition.condition_begin < 0 || definition.condition_count < 0 ||

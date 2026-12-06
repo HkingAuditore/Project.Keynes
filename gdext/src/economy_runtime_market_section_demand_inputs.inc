@@ -292,6 +292,9 @@
     compute_cell_living_costs_from_basis(
         market, variant_score_cache, variant_price_cache,
         need_score_sum_cache, need_environment_cache, sat);
+    prune_substituted_variant_scores(
+        market, &production_input_floor, nullptr, true,
+        variant_score_cache, &variant_price_cache, need_score_sum_cache, sat);
     // These two actor-level values are shared by every Need/variant. Keeping
     // them out of the inner loop is the key cost bound for class/good wealth
     // choice; the remaining per-variant work is integer interpolation/multiply.

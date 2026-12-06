@@ -12,9 +12,9 @@ const AGGREGATE_EXIT_ZOOM := 0.37
 
 const AGGREGATE_REENTER_ZOOM := 0.33
 
-const FORMATION_ENTER_EXIT_ZOOM := 0.72
+const FORMATION_ENTER_EXIT_ZOOM := 1.48
 
-const FORMATION_EXIT_ZOOM := 0.68
+const FORMATION_EXIT_ZOOM := 1.38
 
 static func lod_for_zoom_with_hysteresis(zoom: float, current: int) -> int:
 	match current:

@@ -1,27 +1,27 @@
 # Technology Network v4 Audit
 
 - Research nodes: 467
-- Application intersections: 293 (static, zero-cost)
+- Application intersections: 301 (static, zero-cost)
 - Nodes: 467
 - Branch families: 24
-- Hard prerequisite edges: 787 (no indegree cap)
-- Alternative evidence edges: 545
+- Hard prerequisite edges: 789 (no indegree cap)
+- Alternative evidence edges: 617
 - Milestone candidate edges: 141 (8–18 per era, require 4–7)
-- Nodes with research routes: 346
-- Research routes: 789
+- Nodes with research routes: 403
+- Research routes: 910
 - Authored branch successor edges: 367
-- Unlock-only/no-Modifier nodes: 59
+- Unlock-only/no-Modifier nodes: 46
 
 ## Explicit effect semantics
 
-- Societal/sector terms: 438
-- Exact-good output terms: 43
-- Exact-good input terms: 17
-- Household good-consumption terms: 9
-- Natural-resource terms: 50
-- Geography × sector terms: 92
-- Country climate-adaptation terms: 22
-- Production-profile climate-adaptation terms: 47
+- Societal/sector terms: 536
+- Exact-good output terms: 55
+- Exact-good input terms: 8
+- Household good-consumption terms: 0
+- Natural-resource terms: 53
+- Geography × sector terms: 73
+- Country climate-adaptation terms: 27
+- Production-profile climate-adaptation terms: 46
 - Missing runtime consumers: 0
 
 ## Branch families

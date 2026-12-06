@@ -65,6 +65,7 @@ func _ready() -> void:
 		push_error("BuildingWorkspace 必须通过 building_workspace.tscn 实例化。")
 		return
 	_hover_card = HoverCardScene.instantiate() as BuildingHoverCard
+	_hover_card.top_level = true
 	add_child(_hover_card)
 	_hover_card.z_index = 40
 	_hover_card.hide_card()
@@ -110,6 +111,9 @@ func set_feedback(message: String, ok: bool) -> void:
 	_feedback_ok = ok
 	if not ok:
 		_clear_pending()
+		if not _feedback.is_empty() and is_inside_tree():
+			UIAnimation.reject_shake(_status_note)
+			preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"close")
 	_apply_status()
 
 
@@ -129,6 +133,11 @@ func clear() -> void:
 	_clear_rows()
 	_status_note.visible = false
 	_empty_note.visible = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible and _hover_card != null:
+		_on_row_hover_ended()
 
 
 ## 查询身份：地块 + 部门 + 搜索词 + 排序档 + 偏移。身份不变 = 同一张目录页。
@@ -341,11 +350,12 @@ func _focus_first_buildable() -> void:
 		var item: Dictionary = raw
 		if not bool(item.get("eligible", false)):
 			continue
-		var row := _rows_by_id.get(String(item.get("building_id", ""))) \
-			as BuildingOptionRow
+		var row := _rows_by_id.get(_row_key_of(item)) as BuildingOptionRow
 		if row == null:
 			continue
-		var button := row.get_node_or_null("Row/BuildButton") as Button
+		var button := row.get_node_or_null("%BuildButton") as Button
+		if button == null:
+			button = row.get_node_or_null("Row/BuildButton") as Button
 		if button != null and not button.disabled:
 			button.grab_focus()
 			return
@@ -409,14 +419,26 @@ func _on_row_build_requested(building_id: StringName) -> void:
 			request["military_index"] = int(item.get("military_index", -1))
 			request["op"] = "state.build"
 		break
+	if is_inside_tree():
+		var row := _rows_by_id.get(building_id) as Control
+		if row != null:
+			UIAnimation.stamp_confirm(row)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	build_requested.emit(request)
 
 
 func _release_pending(building_id: String) -> void:
 	_pending_ids.erase(building_id)
-	var row := _rows_by_id.get(building_id) as BuildingOptionRow
-	if row != null:
-		row.set_pending(false)
+	var direct := _rows_by_id.get(building_id) as BuildingOptionRow
+	if direct != null:
+		direct.set_pending(false)
+		return
+	for raw in _model.get("items", []):
+		var item: Dictionary = raw
+		if String(item.get("building_id", "")) == building_id:
+			var row := _rows_by_id.get(_row_key_of(item)) as BuildingOptionRow
+			if row != null:
+				row.set_pending(false)
 
 
 func _clear_pending() -> void:

@@ -152,9 +152,9 @@ func _build() -> void:
 	_detail_button.text = "详情"
 	_detail_button.tooltip_text = "查看下一境效果与关联条件"
 	_detail_button.theme_type_variation = &"PKDossierRowButton"
-	_detail_button.custom_minimum_size = Vector2(46, 22)
+	_detail_button.custom_minimum_size = Vector2(54, 36)
 	_detail_button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	_detail_button.add_theme_font_size_override("font_size", 13)
+	_detail_button.add_theme_font_size_override("font_size", 15)
 	_detail_button.focus_mode = Control.FOCUS_NONE
 	_detail_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_detail_button.call("set_touch_padding", Vector2(8.0, 12.0))
@@ -187,7 +187,7 @@ func _build() -> void:
 	_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_column.add_child(_name)
 
-	_subtitle = ArtScript.label("", 9, ArtScript.INK_MUTED)
+	_subtitle = ArtScript.label("", 14, ArtScript.INK_MUTED)
 	_subtitle.add_theme_font_override("font", BODY_FONT)
 	_subtitle.clip_text = true
 	_subtitle.max_lines_visible = 1
@@ -198,14 +198,14 @@ func _build() -> void:
 	_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.add_child(_rule)
 
-	_effects_caption = ArtScript.label("", 8, ArtScript.INK_MUTED,
+	_effects_caption = ArtScript.label("", 14, ArtScript.INK_MUTED,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	_effects_caption.add_theme_font_override("font", UI_FONT)
 	_effects_caption.clip_text = true
 	_effects_caption.max_lines_visible = 1
 	_column.add_child(_effects_caption)
 
-	_effects_primary = ArtScript.label("", 11, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
+	_effects_primary = ArtScript.label("", 15, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
 	_effects_primary.add_theme_font_override("font", BODY_FONT)
 	_effects_primary.add_theme_constant_override("outline_size", 0)
 	_effects_primary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -224,7 +224,7 @@ func _build() -> void:
 	_effect_scroll.add_child(_effect_column)
 	_effect_column.add_child(_effects_primary)
 
-	_effects_more = ArtScript.label("", 9, ArtScript.INK,
+	_effects_more = ArtScript.label("", 14, ArtScript.INK,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	_effects_more.add_theme_font_override("font", BODY_FONT)
 	_effects_more.add_theme_constant_override("outline_size", 0)
@@ -240,7 +240,7 @@ func _build() -> void:
 	_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_footer.custom_minimum_size = Vector2(0, 13)
 	_column.add_child(_footer)
-	_level_label = ArtScript.label("", 9, ArtScript.INK_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
+	_level_label = ArtScript.label("", 14, ArtScript.INK_MUTED, HORIZONTAL_ALIGNMENT_LEFT)
 	_level_label.add_theme_font_override("font", BODY_FONT)
 	_level_label.clip_text = true
 	_level_label.max_lines_visible = 1
@@ -277,7 +277,7 @@ func _build() -> void:
 	_stamp_seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stamp_seal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stamp_root.add_child(_stamp_seal)
-	_stamp = ArtScript.label("", 10, Color(1.0, 0.91, 0.67),
+	_stamp = ArtScript.label("", 14, Color(1.0, 0.91, 0.67),
 		HORIZONTAL_ALIGNMENT_CENTER)
 	_stamp.add_theme_font_override("font", BODY_FONT)
 	_stamp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -613,7 +613,7 @@ func _place_stamp() -> void:
 	_stamp.position = Vector2(seal_width * 0.20, seal_height * 0.14)
 	_stamp.size = Vector2(seal_width * 0.60, seal_height * 0.46)
 	_stamp.add_theme_font_size_override("font_size",
-		clampi(int(round(seal_width * 0.19)), 8, 15))
+		clampi(int(round(seal_width * 0.22)), 14, 16))
 
 
 func _set_hover(on: bool) -> void:
@@ -702,7 +702,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	var label := Label.new()
 	label.text = "拖至槽位"
 	label.add_theme_font_override("font", BODY_FONT)
-	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_font_size_override("font_size", 14)
 	label.add_theme_color_override("font_color", ArtScript.VERMILION)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.position = Vector2(-preview_size.x * 0.5, preview_size.y * 0.5 + 6.0)

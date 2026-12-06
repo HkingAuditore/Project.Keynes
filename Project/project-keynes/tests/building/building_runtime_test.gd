@@ -82,6 +82,10 @@ func _run() -> void:
 		_test_soft_input_missing_does_not_block_suspended_restart(catalog, profile)
 		print("soft-restart failures=%d" % failures)
 		return
+	if OS.get_cmdline_user_args().has("--owner-vacancy-only"):
+		_test_active_owner_vacancy_liquidation_and_maintenance(catalog, profile)
+		print("owner-vacancy failures=%d" % failures)
+		return
 	_test_construction_rebuild_preserves_employee_fill(compiled, profile)
 	_test_zero_resource_releases_building_labor(compiled, profile)
 	_test_owner_positions_are_independent_of_utilization(compiled, profile)
@@ -106,6 +110,7 @@ func _run() -> void:
 	_test_production_input_hard_reserve(catalog, profile)
 	_test_production_input_soft_shortage(catalog, profile)
 	_test_producer_support_issuance(catalog, profile)
+	_test_producer_support_caps_valuation_at_default_price(catalog, profile)
 	_test_cycle_flow_output_clears_before_discard(catalog, profile)
 	_test_construction_shortage_does_not_pollute_demand_ema(catalog, profile)
 	_test_owner_fill_reconciles_after_population_loss(catalog, profile)
@@ -142,6 +147,7 @@ func _run() -> void:
 	_test_recovery_failure_commits_next_cycle(catalog, profile)
 	_test_soft_input_missing_does_not_block_suspended_restart(catalog, profile)
 	_test_service_building_excluded_from_producer_lifecycle(catalog, profile)
+	_test_active_owner_vacancy_liquidation_and_maintenance(catalog, profile)
 	_test_endogenous_investment_repairs_dead_merchant(catalog, profile)
 	_test_building_plan_continuation(catalog, profile)
 	_test_production_worker_scalar_equivalence(catalog, profile)
@@ -4038,6 +4044,178 @@ func _test_service_building_excluded_from_producer_lifecycle(
 		int(report.get("goods_error", 1)) == 0)
 
 
+func _test_active_owner_vacancy_liquidation_and_maintenance(
+		source_catalog: Dictionary, source_profile: Dictionary) -> void:
+	var catalog := source_catalog.duplicate(true)
+	catalog.erase("ok")
+	var profile := source_profile.duplicate(true)
+	profile.starvation_death_rate_q32 = 0
+	profile.building_severe_loss_cycles = 2
+	profile.investment_max_growth_share_q16 = 0
+	var signatures: PackedStringArray = catalog.signature_keys
+	var artisan_sig := signatures.find("artisan|default")
+	var merchant_sig := signatures.find("merchant|default")
+	var building_ids: PackedStringArray = catalog.building_type_ids
+	var loom_id := building_ids.find("household_loom")
+	var merchant_post_id := building_ids.find("merchant_post")
+	var state_building_id := -1
+	var building_kinds: PackedByteArray = catalog.building_kinds
+	for type_idx in range(building_kinds.size()):
+		if int(building_kinds[type_idx]) == 3:
+			state_building_id = type_idx
+			break
+	_zero_building_input_quantities(catalog, loom_id)
+	_strip_building_resources(catalog, loom_id)
+	_clear_building_climate(catalog, loom_id)
+	var goods: PackedStringArray = catalog.good_ids
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	stock.fill(10000000)
+
+	# 1. Partial owner vacancy (1/5 active loom) pays maintenance only for 1
+	#    occupied building and retires vacant excess down to 1 while staying ACTIVE.
+	var ext_partial := _new_ext(catalog)
+	_expect("vacancy-partial country bootstraps",
+		CountryTestHelper.configure_all_technologies(ext_partial, catalog, 1, 293))
+	_expect("vacancy-partial runtime configures",
+		bool(ext_partial.configure_economy(catalog, profile, 1, 293).get("ok", false)))
+	var boot_partial: Dictionary = ext_partial.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0]),
+		"signature_ids": PackedInt32Array([artisan_sig, merchant_sig]),
+		"population": PackedInt64Array([1, 1]),
+		"funds": PackedInt64Array([100000000, 100000000]),
+	}, {
+		"stock": stock,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([loom_id]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
+		"building_counts": PackedInt64Array([5]),
+	})
+	_expect("vacancy-partial fixture bootstraps", bool(boot_partial.get("ok", false)))
+	var report_partial := {}
+	var saw_vacancy_cycles := false
+	for day in range(45):
+		report_partial = _run_day(ext_partial, day)
+		var snap: Dictionary = ext_partial.get_building_cell_snapshot(0)
+		var g := (snap.group_type_ids as PackedInt32Array).find(loom_id)
+		if g >= 0 and int((snap.owner_vacancy_cycles as PackedInt32Array)[g]) > 0:
+			saw_vacancy_cycles = true
+	var final_partial: Dictionary = ext_partial.get_building_cell_snapshot(0)
+	var g_partial := (final_partial.group_type_ids as PackedInt32Array).find(loom_id)
+	_expect("partial vacant producer tracks vacancy cycles and retires excess down to staffed count",
+		saw_vacancy_cycles and g_partial >= 0 and
+		int((final_partial.group_counts as PackedInt64Array)[g_partial]) == 1 and
+		int((final_partial.filled_owner as PackedInt64Array)[g_partial]) == 1 and
+		int((final_partial.operating_state as PackedByteArray)[g_partial]) == 0 and
+		int((final_partial.owner_vacancy_cycles as PackedInt32Array)[g_partial]) == 0 and
+		int(report_partial.get("population_error", 1)) == 0 and
+		int(report_partial.get("money_error", 1)) == 0 and
+		int(report_partial.get("goods_error", 1)) == 0)
+
+	# 2. Completely vacant producer (0/3) pays zero maintenance and retires to 0.
+	var ext_empty := _new_ext(catalog)
+	_expect("vacancy-empty country bootstraps",
+		CountryTestHelper.configure_all_technologies(ext_empty, catalog, 1, 294))
+	_expect("vacancy-empty runtime configures",
+		bool(ext_empty.configure_economy(catalog, profile, 1, 294).get("ok", false)))
+	var boot_empty: Dictionary = ext_empty.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]),
+		"signature_ids": PackedInt32Array([merchant_sig]),
+		"population": PackedInt64Array([1]),
+		"funds": PackedInt64Array([100000000]),
+	}, {
+		"stock": stock,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([loom_id]),
+		"building_owner_signature_ids": PackedInt32Array([artisan_sig]),
+		"building_counts": PackedInt64Array([3]),
+	})
+	_expect("vacancy-empty fixture bootstraps", bool(boot_empty.get("ok", false)))
+	var report_empty := _run_day(ext_empty, 0)
+	var day0_empty: Dictionary = ext_empty.get_building_cell_snapshot(0)
+	var g_empty0 := (day0_empty.group_type_ids as PackedInt32Array).find(loom_id)
+	_expect("completely vacant producer owes and pays zero maintenance",
+		g_empty0 >= 0 and
+		int((day0_empty.last_maintenance_due as PackedInt64Array)[g_empty0]) == 0 and
+		int((day0_empty.last_maintenance_cost as PackedInt64Array)[g_empty0]) == 0)
+	for day in range(1, 45):
+		report_empty = _run_day(ext_empty, day)
+	var final_empty: Dictionary = ext_empty.get_building_cell_snapshot(0)
+	var g_empty := (final_empty.group_type_ids as PackedInt32Array).find(loom_id)
+	var final_empty_count := 0 if g_empty < 0 else int((final_empty.group_counts as PackedInt64Array)[g_empty])
+	_expect("completely vacant producer retires all the way to zero",
+		final_empty_count == 0 and
+		int(report_empty.get("population_error", 1)) == 0 and
+		int(report_empty.get("money_error", 1)) == 0 and
+		int(report_empty.get("goods_error", 1)) == 0)
+
+	# 3. Vacant service building (merchant_post 0/3) retires down to 1 and keeps the last unit.
+	var ext_service := _new_ext(catalog)
+	_expect("vacancy-service country bootstraps",
+		CountryTestHelper.configure_all_technologies(ext_service, catalog, 1, 295))
+	_expect("vacancy-service runtime configures",
+		bool(ext_service.configure_economy(catalog, profile, 1, 295).get("ok", false)))
+	var boot_service: Dictionary = ext_service.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]),
+		"signature_ids": PackedInt32Array([artisan_sig]),
+		"population": PackedInt64Array([1]),
+		"funds": PackedInt64Array([100000000]),
+	}, {
+		"stock": stock,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([merchant_post_id]),
+		"building_owner_signature_ids": PackedInt32Array([merchant_sig]),
+		"building_counts": PackedInt64Array([3]),
+	})
+	_expect("vacancy-service fixture bootstraps", bool(boot_service.get("ok", false)))
+	var report_service := {}
+	for day in range(45):
+		report_service = _run_day(ext_service, day)
+	var final_service: Dictionary = ext_service.get_building_cell_snapshot(0)
+	var g_service := (final_service.group_type_ids as PackedInt32Array).find(merchant_post_id)
+	_expect("vacant merchant post retires excess but preserves at least 1 building",
+		g_service >= 0 and
+		int((final_service.group_counts as PackedInt64Array)[g_service]) == 1 and
+		int((final_service.operating_state as PackedByteArray)[g_service]) == 0 and
+		int((final_service.owner_vacancy_cycles as PackedInt32Array)[g_service]) == 0 and
+		int(report_service.get("population_error", 1)) == 0 and
+		int(report_service.get("money_error", 1)) == 0 and
+		int(report_service.get("goods_error", 1)) == 0)
+
+	# 4. State building (kind 3) is immune to owner-vacancy liquidation.
+	if state_building_id >= 0:
+		var ext_state := _new_ext(catalog)
+		_expect("vacancy-state country bootstraps",
+			CountryTestHelper.configure_all_technologies(ext_state, catalog, 1, 296))
+		_expect("vacancy-state runtime configures",
+			bool(ext_state.configure_economy(catalog, profile, 1, 296).get("ok", false)))
+		var boot_state: Dictionary = ext_state.bootstrap_economy({
+			"cell_indices": PackedInt32Array([0]),
+			"signature_ids": PackedInt32Array([merchant_sig]),
+			"population": PackedInt64Array([1]),
+			"funds": PackedInt64Array([100000000]),
+		}, {
+			"stock": stock,
+			"building_cells": PackedInt32Array([0]),
+			"building_type_ids": PackedInt32Array([state_building_id]),
+			"building_owner_signature_ids": PackedInt32Array([merchant_sig]),
+			"building_counts": PackedInt64Array([3]),
+		})
+		_expect("vacancy-state fixture bootstraps", bool(boot_state.get("ok", false)))
+		var report_state := {}
+		for day in range(30):
+			report_state = _run_day(ext_state, day)
+		var final_state: Dictionary = ext_state.get_building_cell_snapshot(0)
+		var g_state := (final_state.group_type_ids as PackedInt32Array).find(state_building_id)
+		_expect("state building is never liquidated by owner vacancy",
+			g_state >= 0 and
+			int((final_state.group_counts as PackedInt64Array)[g_state]) == 3 and
+			int((final_state.owner_vacancy_cycles as PackedInt32Array)[g_state]) == 0 and
+			int(report_state.get("population_error", 1)) == 0 and
+			int(report_state.get("money_error", 1)) == 0 and
+			int(report_state.get("goods_error", 1)) == 0)
+
+
 func _test_endogenous_investment_repairs_dead_merchant(source_catalog: Dictionary,
 		source_profile: Dictionary) -> void:
 	var catalog := source_catalog.duplicate(true)
@@ -5390,17 +5568,18 @@ func _test_producer_support_issuance(source_catalog: Dictionary,
 	_expect("zero-cash merchant spends nothing on producer output",
 		int(report.get("merchant_procurement_spent", -1)) == 0)
 	var leftover := retained - int(report.get("owner_output_consumed", 0))
-	var expected_issued := maxi(1, int((accepted * opening_price) / 5000))
+	var support_unit_value := int(opening_price / 20)
+	var expected_issued := maxi(1, int((accepted * support_unit_value) / 1000))
 	if leftover > 0:
-		expected_issued += maxi(1, int((leftover * opening_price) / 5000))
+		expected_issued += int((leftover * support_unit_value) / 1000)
 	_expect("support buys unsold output and unused owner retention within issuance budget",
 		supported > 0 and accepted + leftover == supported and
 		output == retained + accepted +
 			int(report.get("production_output_discarded", -1)))
-	_expect("support issuance uses exactly twenty percent of frozen retail value",
+	_expect("support issuance uses exactly five percent of frozen retail value",
 		issued == expected_issued and
 		int(report.get("producer_support_price_numerator", 0)) == 1 and
-		int(report.get("producer_support_price_denominator", 0)) == 5)
+		int(report.get("producer_support_price_denominator", 0)) == 20)
 	var pop: Dictionary = ext.get_population_cell_snapshot(0)
 	var owner_row := _row_for_signature(pop, owner_sig)
 	_expect("support issuance is a distinct producer cashflow",
@@ -5409,6 +5588,55 @@ func _test_producer_support_issuance(source_catalog: Dictionary,
 		int(report.get("approximation_version", 0)) == 19 and
 		str(report.get("approximation_model", "")) ==
 			"rolling_cell_settlement_v19_class_good_elasticity" and
+		int(report.get("population_error", 1)) == 0 and
+		int(report.get("money_error", 1)) == 0 and
+		int(report.get("goods_error", 1)) == 0)
+
+func _test_producer_support_caps_valuation_at_default_price(source_catalog: Dictionary,
+		source_profile: Dictionary) -> void:
+	var catalog := source_catalog.duplicate(true)
+	var profile := source_profile.duplicate(true)
+	profile.starvation_death_rate_q32 = 0
+	var ext := _new_ext(catalog)
+	_expect("capped-support country bootstraps",
+		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 182))
+	_expect("capped-support runtime configures",
+		bool(ext.configure_economy(catalog, profile, 1, 182).get("ok", false)))
+	var signatures: PackedStringArray = catalog.signature_keys
+	var owner_sig := signatures.find("industrialist|default")
+	var worker_sig := signatures.find("industrial_worker|default")
+	var manager_sig := signatures.find("manager|default")
+	var merchant_sig := signatures.find("merchant|default")
+	var plant_id := (catalog.building_type_ids as PackedStringArray).find("staple_food_plant")
+	var output_good := (catalog.good_ids as PackedStringArray).find("prepared_staples")
+	var default_price := int((catalog.good_default_price as PackedInt32Array)[output_good])
+	var prices := (catalog.good_default_price as PackedInt32Array).duplicate()
+	prices[output_good] = default_price * 100
+	var stock := PackedInt64Array()
+	stock.resize((catalog.good_ids as PackedStringArray).size())
+	stock.fill(1000000)
+	stock[output_good] = 0
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"signature_ids": PackedInt32Array([
+			owner_sig, worker_sig, manager_sig, merchant_sig]),
+		"population": PackedInt64Array([5, 100, 10, 10]),
+		"funds": PackedInt64Array([100000000, 0, 0, 0]),
+	}, {
+		"stock": stock,
+		"price": prices,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([plant_id]),
+		"building_owner_signature_ids": PackedInt32Array([owner_sig]),
+		"building_counts": PackedInt64Array([1]),
+	})
+	_expect("capped-support settlement bootstraps", bool(boot.get("ok", false)))
+	var report := _run_day(ext, 0)
+	var supported := int(report.get("production_output_supported", 0))
+	var issued := int(report.get("producer_support_money_issued", 0))
+	var max_default_issued := maxi(2, int((supported * int(default_price / 20)) / 1000) + 2)
+	_expect("inflated market price does not amplify producer support minting above default price",
+		supported > 0 and issued > 0 and issued <= max_default_issued and
 		int(report.get("population_error", 1)) == 0 and
 		int(report.get("money_error", 1)) == 0 and
 		int(report.get("goods_error", 1)) == 0)

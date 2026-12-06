@@ -52,6 +52,7 @@ struct RuntimeEconomyBuildingStore {
     EconomyTrackedColumn<int64_t> purchase_intent_capacity_q16;
     EconomyTrackedColumn<int32_t> realized_profit_margin_q16;
     EconomyTrackedColumn<uint16_t> severe_loss_cycles;
+    EconomyTrackedColumn<uint16_t> owner_vacancy_cycles;
     EconomyTrackedColumn<uint16_t> recovery_cycles;
     EconomyTrackedColumn<uint8_t> operating_state;
     EconomyTrackedColumn<uint8_t> pending_operating_state;
@@ -164,6 +165,7 @@ private:
         visit(purchase_intent_capacity_q16);
         visit(realized_profit_margin_q16);
         visit(severe_loss_cycles);
+        visit(owner_vacancy_cycles);
         visit(recovery_cycles);
         visit(operating_state);
         visit(pending_operating_state);

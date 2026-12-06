@@ -133,6 +133,13 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 	if not bool(economy_configured.get("ok", false)):
 		push_error("[economy] configure failed: %s" % String(
 			economy_configured.get("reason", "unknown")))
+		if not _generator._gameplay_start_context.is_empty():
+			_generator._gameplay_start_report = {
+				"ok": false,
+				"code": "economy_configure_failed",
+				"message": "经济系统初始化失败，无法创建该难度的世界。",
+				"reason": String(economy_configured.get("reason", "unknown")),
+			}
 		return
 	var ideology_facade := IdeologyFacadeScript.new()
 	await _generator._yield_generation_frame()
@@ -198,6 +205,13 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 	if not bool(bootstrapped.get("ok", false)):
 		push_error("[economy] bootstrap failed: %s" % String(bootstrapped.get("reason", "unknown")))
 		_generator._economy_facade = null
+		if not _generator._gameplay_start_context.is_empty():
+			_generator._gameplay_start_report = {
+				"ok": false,
+				"code": "economy_bootstrap_failed",
+				"message": "经济系统开局数据初始化失败。",
+				"reason": String(bootstrapped.get("reason", "unknown")),
+			}
 		return
 
 

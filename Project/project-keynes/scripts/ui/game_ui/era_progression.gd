@@ -1,6 +1,7 @@
 extends RefCounted
 
 const EraAscensionCeremonyScene = preload("res://scenes/ui/era_ascension_ceremony.tscn")
+const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip.gd")
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
@@ -137,12 +138,16 @@ func _refresh_era_indicator(host) -> void:
 	if facade == null or handle == 0:
 		if host._top_bar != null:
 			host._top_bar.set_country_status(0.0, false, 0, false)
+			host._top_bar.set_country_status_direction(NAN, false, NAN)
 			host._top_bar.set_dispatch_status(0, 0, 0)
+		if host._alert_strip != null:
+			host._alert_strip.set_alerts([])
 		return
-	host._refresh_player_country_status(facade, host._player_controller.get_economy_facade(), handle)
+	var research: Dictionary = facade.research_snapshot(handle)
+	host._refresh_player_country_status(facade, host._player_controller.get_economy_facade(), handle, research)
 	if host._era_indicator_view_model == null:
 		host._era_indicator_view_model = EraIndicatorViewModel.new()
-	var model = host._era_indicator_view_model.build(facade.research_snapshot(handle))
+	var model = host._era_indicator_view_model.build(research)
 	if not model.is_empty() and host._era_celebrated_index < 0:
 		# 读档/新世界后的第一份模型只建立基线，任何时候都不重播旧的晋升。
 		host._era_celebrated_index = int(model.era_index)
@@ -158,22 +163,77 @@ func _refresh_era_indicator(host) -> void:
 
 
 
-func _refresh_player_country_status(host, country_facade, economy_facade, handle: int) -> void:
+func _refresh_player_country_status(host, country_facade, economy_facade, handle: int,
+		research: Dictionary = {}) -> void:
 	if host._top_bar == null:
 		return
 	var treasury: Dictionary = country_facade.treasury_snapshot(handle) \
 		if country_facade != null and country_facade.has_method("treasury_snapshot") else {}
+	var fiscal: Dictionary = country_facade.fiscal_snapshot(handle) \
+		if country_facade != null and country_facade.has_method("fiscal_snapshot") else {}
 	var economy: Dictionary = economy_facade.country_economy_overview(handle, "summary") \
 		if economy_facade != null and economy_facade.has_method("country_economy_overview") else {}
+	var cash_raw := float(treasury.get("cash", 0))
 	var cash_valid = bool(treasury.get("ok", false)) and treasury.has("cash")
 	var population_valid = bool(economy.get("ok", false)) and economy.has("population")
-	host._top_bar.set_country_status(
-		float(treasury.get("cash", 0)), cash_valid,
-		int(economy.get("population", 0)), population_valid)
+	var population := int(economy.get("population", 0))
+	host._top_bar.set_country_status(cash_raw, cash_valid, population, population_valid)
+	var history = host._country_view_model.fiscal_history() if host._country_view_model != null else null
+	var flow: Dictionary = EconomyDossierViewModel.cashflow_from_history(history, fiscal) \
+		if history is EconomyFiscalHistory else EconomyDossierViewModel.build_cashflow(fiscal)
+	var net_valid := bool(flow.get("ok", false))
+	var net_daily := float(flow.get("net", NAN)) if net_valid else NAN
+	var satisfaction := float(economy.get("satisfaction_q16", 0)) / 65536.0 \
+		if population_valid and population > 0 else NAN
+	host._top_bar.set_country_status_direction(net_daily, net_valid, satisfaction)
+	_refresh_hud_alerts_and_badges(host, economy, cash_valid, cash_raw / 10000.0,
+		net_daily, net_valid, research)
 	host._refresh_dispatch_status()
 	if host._colonization_panel != null:
 		host._colonization_panel.refresh_expeditions_if_visible()
 	host._refresh_status_card()
+
+
+func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
+		cash_coins: float, net_daily: float, net_valid: bool, research: Dictionary) -> void:
+	var unrest_count := 0
+	if host._top_bar != null:
+		var unrest_btn := host._top_bar.get_node_or_null("%UnrestButton") as Button
+		if unrest_btn != null and unrest_btn.visible:
+			unrest_count = maxi(1, int(unrest_btn.text.to_int()))
+	var alerts := HudAlertStripScript.build_alerts(
+		economy, cash_valid, cash_coins, net_daily, net_valid, unrest_count,
+		research, host._era_advancement_snapshot, host._era_offer)
+	if host._alert_strip != null:
+		var avail_w: float = float(host._alert_strip.offset_right) - float(host._alert_strip.offset_left)
+		var max_flags := 4 if avail_w >= 460.0 else (3 if avail_w >= 340.0 else 2)
+		host._alert_strip.set_alerts(alerts, max_flags)
+	if host._country_action_bar != null:
+		var econ_tone := ""
+		var tech_tone := ""
+		for item in alerts:
+			var route := String(item.get("route", ""))
+			var tone := String(item.get("tone", ""))
+			if route == "economy":
+				if tone == "risk" or econ_tone.is_empty():
+					econ_tone = tone
+			elif route == "technology":
+				tech_tone = "action"
+		host._country_action_bar.set_badge("economy", econ_tone)
+		host._country_action_bar.set_badge("technology", tech_tone)
+
+
+func on_hud_alert_activated(host, _alert_key: String, payload: Dictionary) -> void:
+	var route := String(payload.get("route", ""))
+	match route:
+		"economy":
+			host.open_country_section("economy", String(payload.get("chapter", "overview")))
+		"technology":
+			host.open_country_section("technology")
+		"era_reward":
+			host.era_reward_open_requested.emit()
+		"era_panel":
+			_on_era_indicator_pressed(host)
 
 
 # ── 顶栏纸签悬浮卡：国库看近期日均收支，人口看阶层构成 ────────────────────
@@ -222,6 +282,24 @@ func _build_status_card_model(host, kind: String) -> Dictionary:
 		return {}
 	var country_facade = host._player_controller.get_country_facade()
 	var economy_facade = host._player_controller.get_economy_facade()
+	if kind == "unrest":
+		var count := 0
+		if host._top_bar != null:
+			var btn := host._top_bar.get_node_or_null("%UnrestButton") as Button
+			if btn != null and btn.visible:
+				count = maxi(1, int(btn.text.to_int()))
+		return {
+			"kind": "unrest",
+			"title": "离心领土",
+			"icon": "population.heart",
+			"value": "%d 处" % count,
+			"value_money": false,
+			"meta": "示威或叛乱预警",
+			"note": "已有 %d 处本国领土进入示威或叛乱阶段，建议优先检查阶层满意度与粮食供应。" % count,
+			"segments": [],
+			"rows": [],
+			"footer": "点击进入经济 · 阶层民生",
+		}
 	if kind == "treasury":
 		var treasury: Dictionary = country_facade.treasury_snapshot(handle) \
 			if country_facade != null and country_facade.has_method("treasury_snapshot") else {}

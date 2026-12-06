@@ -7,7 +7,7 @@ const PrestigeLadderScript = preload("res://scripts/ui/components/family_prestig
 
 static func _build_trait_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
 	if rows.is_empty():
-		owner._add_empty_label(page, "这个家族尚未形成可记录的特性。")
+		owner._add_empty_label(page, "暂无特性")
 		return
 	owner._add_section_label(page, "家风特性")
 	for raw in rows:
@@ -29,7 +29,7 @@ static func _build_trait_page(owner: FamilyWorkspace, page: VBoxContainer, rows:
 
 static func _build_preference_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
 	if rows.is_empty():
-		owner._add_empty_label(page, "这个家族各项行为接近常规基准，暂无显著偏好。")
+		owner._add_empty_label(page, "暂无显著偏好")
 		return
 	var current_axis := ""
 	for raw in rows:
@@ -96,7 +96,7 @@ static func _preference_meter_dict(owner: FamilyWorkspace, row: Dictionary) -> D
 
 static func _build_effect_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
 	if rows.is_empty():
-		owner._add_empty_label(page, "这个家族尚未绑定或激活独特效果。提升据点威望可解锁高阶地域加成。")
+		owner._add_empty_label(page, "暂无独特效果")
 		return
 	var current_cell := -999999
 	for raw in rows:
@@ -157,7 +157,7 @@ static func _build_effect_page(owner: FamilyWorkspace, page: VBoxContainer, rows
 
 static func _build_people_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
 	if rows.is_empty():
-		owner._add_empty_label(page, "本家族尚未涌现记名人物。随着产业与威望增长，家族核心人物将在此记录。")
+		owner._add_empty_label(page, "尚无记名人物")
 		return
 	var table := DossierLedgerTable.new()
 	table.name = "PeoplePageLedger"
@@ -256,7 +256,7 @@ static func _update_person_cashflow_bar(owner: FamilyWorkspace, bar: DossierDive
 
 static func _build_branch_page(owner: FamilyWorkspace, page: VBoxContainer, rows: Array) -> void:
 	if rows.is_empty():
-		owner._add_empty_label(page, "这个家族尚未在已知城市建立据点分支。")
+		owner._add_empty_label(page, "尚无城市分支")
 		return
 	owner._add_section_label(page, "家族据点与威望晋升")
 	for raw in rows:

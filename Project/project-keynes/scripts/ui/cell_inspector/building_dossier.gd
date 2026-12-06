@@ -233,7 +233,7 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 	var cash_rev = float(finance.get("cash_revenue_float", 0.0))
 	var in_kind_rev = float(finance.get("in_kind_float", 0.0))
 	var subsidy_rev = float(finance.get("subsidy_float", 0.0))
-	var total_rev = float(finance.get("revenue_float", FamilyWorkspaceProjection._parse_leading_float(rev_text, cash_rev + in_kind_rev)))
+	var total_rev = float(finance.get("revenue_float", FamilyWorkspaceProjection._parse_leading_float(rev_text, cash_rev + in_kind_rev + subsidy_rev)))
 	var input_cost_val = float(finance.get("input_cost_float", 0.0))
 	var wages_val = float(finance.get("wages_cost_float", finance.get("wages_paid_float", 0.0)))
 	var maintenance_val = float(finance.get("maintenance_float", 0.0))
@@ -246,7 +246,7 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 	var total_cost = operating_cost + tax_val
 
 	# 兼容未携带细分浮点字段的旧字典（按 breakdown 解析）
-	if cash_rev <= 0.0 and in_kind_rev <= 0.0 and total_rev > 0.0:
+	if cash_rev <= 0.0 and in_kind_rev <= 0.0 and subsidy_rev <= 0.0 and total_rev > 0.0:
 		cash_rev = total_rev
 	var revenue_segments = []
 	if cash_rev > 0.0001:

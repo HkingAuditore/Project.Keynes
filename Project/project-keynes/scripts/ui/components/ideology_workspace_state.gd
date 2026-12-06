@@ -56,3 +56,9 @@ var detail_sheet: VBoxContainer
 var detail_body_host: VBoxContainer
 var detail_ideology_id := -1
 var detail_is_offer := false
+var mobile_segment_bar: HBoxContainer
+var mobile_slots_button: Button
+var mobile_collection_button: Button
+var mobile_pane := "slots"
+var armed_offer_index := -1
+var confirm_offer_button: Button

@@ -168,7 +168,7 @@ theme_override_constants/separation = 6
 
 [node name="TradeOrdersPrev" type="Button" parent="OperationsPage/OrdersCard/Box/TradeOrdersFooter" unique_id=1500000008]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 26)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 
 [node name="TradeOrdersPage" type="Label" parent="OperationsPage/OrdersCard/Box/TradeOrdersFooter" unique_id=1500000009]
@@ -180,5 +180,5 @@ horizontal_alignment = 1
 
 [node name="TradeOrdersNext" type="Button" parent="OperationsPage/OrdersCard/Box/TradeOrdersFooter" unique_id=1500000010]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 26)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2

@@ -641,11 +641,12 @@ Dictionary DCWorldExt::set_country_procurement_policy(
 Dictionary DCWorldExt::set_era_procurement_target(
         int64_t country_handle, bool active, const PackedInt32Array &good_indices,
         const PackedInt64Array &required_quantities, int64_t effective_day,
-        int64_t sequence) {
+        int64_t sequence, const PackedInt32Array &candidate_offsets,
+        const PackedInt32Array &candidate_goods) {
     if (_economy_runtime == nullptr) return unavailable();
     return runtime_from(_economy_runtime)->set_era_procurement_target(
         country_handle, active, good_indices, required_quantities,
-        effective_day, sequence);
+        effective_day, sequence, candidate_offsets, candidate_goods);
 }
 
 Dictionary DCWorldExt::country_procurement_snapshot(int64_t country_handle) const {

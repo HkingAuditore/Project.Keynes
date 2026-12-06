@@ -34,7 +34,11 @@ theme_override_constants/separation = 6
 layout_mode = 2
 theme_type_variation = &"PKArchivePage"
 
-[node name="ChapterNav" type="Control" parent="Root/HeaderPlate"]
+[node name="HeaderRow" type="HBoxContainer" parent="Root/HeaderPlate"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ChapterNav" type="Control" parent="Root/HeaderPlate/HeaderRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(392, 38)
 layout_mode = 2
@@ -42,11 +46,14 @@ size_flags_horizontal = 0
 mouse_filter = 0
 script = ExtResource("2_nav")
 
-[node name="StatusLabel" type="Label" parent="Root"]
+[node name="StatusLabel" type="Label" parent="Root/HeaderPlate/HeaderRow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
 theme_type_variation = &"PKDossierCaption"
+horizontal_alignment = 2
 autowrap_mode = 3
 
 [node name="PageViewport" type="ScrollContainer" parent="Root"]
@@ -65,31 +72,33 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierBand"
 
-[node name="KpiRow" type="HBoxContainer" parent="Root/PageViewport/PageColumn/KpiStrip"]
+[node name="KpiRow" type="GridContainer" parent="Root/PageViewport/PageColumn/KpiStrip"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 0
+theme_override_constants/h_separation = 0
+theme_override_constants/v_separation = 4
+columns = 4
 
 [node name="Kpi0" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 78)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi1" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 78)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi2" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 78)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
 
 [node name="Kpi3" type="Control" parent="Root/PageViewport/PageColumn/KpiStrip/KpiRow"]
-custom_minimum_size = Vector2(150, 78)
+custom_minimum_size = Vector2(120, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("3_kpi")
@@ -146,7 +155,7 @@ script = ExtResource("4_stacked")
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
-theme_type_variation = &"PKDossierNote"
+script = ExtResource("7_frame")
 
 [node name="InsightBox" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/InsightNote"]
 layout_mode = 2
@@ -155,7 +164,7 @@ theme_override_constants/separation = 6
 [node name="InsightKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/InsightNote/InsightBox"]
 layout_mode = 2
 theme_type_variation = &"PKDossierKicker"
-text = "军队总览"
+text = "战备态势"
 
 [node name="OverviewInsights" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/OverviewGrid/InsightNote/InsightBox" instance=ExtResource("10_insights")]
 unique_name_in_owner = true
@@ -165,10 +174,11 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("7_frame")
+edge = "cinnabar"
 
 [node name="WarHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/WarBannerCard"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="WarKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/WarBannerCard/WarHeader"]
 unique_name_in_owner = true
@@ -180,10 +190,11 @@ text = "进行中的战争"
 
 [node name="WarLink" type="Button" parent="Root/PageViewport/PageColumn/PageStack/OverviewPage/WarBannerCard/WarHeader"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 34)
 layout_mode = 2
 size_flags_vertical = 4
-theme_type_variation = &"PKDossierLink"
-text = "战争详情 ›"
+theme_type_variation = &"PKDossierChip"
+text = "查看战事"
 
 [node name="ForcesPage" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack"]
 unique_name_in_owner = true
@@ -213,7 +224,7 @@ text = "招募目标"
 
 [node name="ModeHeadcount" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetHeader"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKChapterTab"
@@ -222,7 +233,7 @@ text = "按人数"
 
 [node name="ModeBudget" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetHeader"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKChapterTab"
@@ -231,16 +242,44 @@ text = "按预算"
 
 [node name="TargetRow" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
+
+[node name="TargetMinus" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+text = "−"
+tooltip_text = "降低招募目标"
 
 [node name="TargetSlider" type="HSlider" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 24)
+custom_minimum_size = Vector2(180, 26)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-max_value = 20000.0
-step = 100.0
+max_value = 1000.0
+step = 10.0
+
+[node name="TargetPlus" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+text = "+"
+tooltip_text = "提高招募目标"
+
+[node name="TargetFillBarracks" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(56, 34)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+text = "满编"
+tooltip_text = "设为当前兵营总兵额"
 
 [node name="Readout" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/TargetRow"]
 custom_minimum_size = Vector2(170, 0)
@@ -301,7 +340,7 @@ text = "装备采购"
 
 [node name="QualityBest" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKChapterTab"
@@ -311,7 +350,7 @@ tooltip_text = "优先采购高品质装备"
 
 [node name="QualityCheap" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKChapterTab"
@@ -323,36 +362,33 @@ tooltip_text = "优先采购价格最低的合格装备"
 custom_minimum_size = Vector2(12, 0)
 layout_mode = 2
 
-[node name="ToggleAutoRetrain" type="CheckButton" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="ToggleAutoRetrain" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-flat = true
-theme_override_colors/font_color = Color(0.27, 0.19, 0.12, 1)
-theme_override_colors/font_pressed_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
-theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
 text = "自动换装"
 tooltip_text = "装备过时的兵员自动改训为当前配置兵种"
 
-[node name="ToggleLevy" type="CheckButton" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="ToggleLevy" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-flat = true
-theme_override_colors/font_color = Color(0.27, 0.19, 0.12, 1)
-theme_override_colors/font_pressed_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
-theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
 text = "缺员征召"
 tooltip_text = "兵营空额无人应募时强制征召"
 
-[node name="ToggleAutoDischarge" type="CheckButton" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
+[node name="ToggleAutoDischarge" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/TargetCard/TargetBox/PolicyRow"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
-flat = true
-theme_override_colors/font_color = Color(0.27, 0.19, 0.12, 1)
-theme_override_colors/font_pressed_color = Color(0.12, 0.075, 0.04, 1)
-theme_override_colors/font_hover_color = Color(0.48, 0.19, 0.12, 1)
-theme_override_colors/font_hover_pressed_color = Color(0.48, 0.19, 0.12, 1)
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+toggle_mode = true
 text = "超编退伍"
 tooltip_text = "兵力超过目标时自动退伍"
 
@@ -362,7 +398,35 @@ script = ExtResource("7_frame")
 
 [node name="ShareBox" type="VBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ShareHeader" type="HBoxContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox"]
+layout_mode = 2
 theme_override_constants/separation = 10
+
+[node name="ShareKicker" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox/ShareHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierKicker"
+text = "兵种编制"
+
+[node name="ShareSummary" type="Label" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox/ShareHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierCaption"
+text = "已配 0% · 民兵 100%"
+
+[node name="ClearSharesButton" type="Button" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox/ShareHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(56, 34)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierChip"
+text = "重置"
+tooltip_text = "清空兵种份额，全部恢复为民兵"
 
 [node name="ShareBar" type="Control" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ShareCard/ShareBox"]
 unique_name_in_owner = true
@@ -412,6 +476,7 @@ layout_mode = 2
 script = ExtResource("6_ledger")
 
 [node name="TrainingCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ForcesPage/ForcesGrid"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
@@ -495,7 +560,7 @@ theme_type_variation = &"PKDossierNote"
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
-text = "在有驻军的兵营格上，从地块面板编成部队。"
+text = "暂无编成部队"
 
 [node name="LogisticsGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage"]
 unique_name_in_owner = true
@@ -505,6 +570,7 @@ theme_override_constants/v_separation = 14
 columns = 1
 
 [node name="ConvoyCard" type="PanelContainer" parent="Root/PageViewport/PageColumn/PageStack/ArmiesPage/LogisticsGrid"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
@@ -583,7 +649,7 @@ theme_type_variation = &"PKDossierNote"
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
-text = "战争结束后的停战期内无法再次宣战。"
+text = "暂无战事"
 
 [node name="WarLowerGrid" type="GridContainer" parent="Root/PageViewport/PageColumn/PageStack/WarPage"]
 unique_name_in_owner = true

@@ -60,7 +60,7 @@ static func build_treasury(cash_valid: bool, cash: int, fiscal: Dictionary,
 		"footer": "经济总览",
 	}
 	if not bool(flow.get("ok", false)):
-		model["note"] = "本日结算尚未发布，收支明细稍后可见。"
+		model["note"] = "尚未完成首次结算"
 		return model
 	model["ok"] = true
 	var rolling := bool(flow.get("rolling", false))

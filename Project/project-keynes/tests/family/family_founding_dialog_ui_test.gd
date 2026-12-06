@@ -147,12 +147,15 @@ func _run() -> void:
 		and not first_card_copy.contains(" 人"))
 	_expect("all details start collapsed, wide desktop shows three cards side by side",
 		not first.is_details_expanded() and not third.is_details_expanded()
+		and not dialog.shared_details_panel().visible
 		and (cards as GridContainer).columns == 3
-		and first.details_button().size.x <= 44.0
-		and first.choose_button().size.x > first.details_button().size.x * 1.5)
-	_expect("buff copy has no progress bars or duplicate numeric pills",
-		first.find_children("*", "ProgressBar", true, false).is_empty()
-		and (first.get_node("%TraitsList") as VBoxContainer).get_child_count() == 2)
+		and first.details_button().size.x >= 56.0
+		and first.choose_button().size.x > first.details_button().size.x)
+	_expect("effects overlay lives under a plain Control so PanelContainer cannot stretch the seal",
+		first.get_node_or_null("EffectsLayer") != null
+		and first.get_node_or_null("EffectsLayer/ConfirmationSeal") != null)
+	_expect("buff copy has no progress bars",
+		first.find_children("*", "ProgressBar", true, false).is_empty())
 	var effect_preview := String((first.get_node("%EffectPreview") as RichTextLabel).get_parsed_text())
 	_expect("effect preview shows the current effect without a prestige prefix",
 		effect_preview.contains("本地块产出提高 2%")
@@ -160,27 +163,30 @@ func _run() -> void:
 		and not effect_preview.contains("当前未达威望"))
 	first.mouse_entered.emit()
 	await process_frame
-	var dossier := root.find_child("FamilyDossierPopup", true, false) as PanelContainer
-	_expect("hover dossier lists the active prestige copy once",
-		dossier != null
-		and _count_text(_visible_text(dossier), "本地块产出提高 2%。") == 1)
+	_expect("hovering a card does not spawn an obscuring floating popup over sibling cards",
+		_live_dossier(root) == null)
 	first.mouse_exited.emit()
-	await create_timer(0.12).timeout
 	first.details_button().emit_signal("pressed")
-	await create_timer(0.22).timeout
-	_expect("details show complete trait copy and five prestige tiers without submitting",
+	await process_frame
+	await process_frame
+	var shared_panel := dialog.shared_details_panel()
+	var shared_tiers := shared_panel.find_child("EffectTiersBox", true, false) as Control
+	var shared_traits := shared_panel.find_child("TraitsList", true, false) as Control
+	_expect("details open in the unified bottom shared drawer with complete traits and five prestige tiers",
 		first.is_details_expanded()
-		and (first.get_node("%DetailsClip") as Control).visible
-		and (first.get_node("%EffectTiersBox") as Control).get_child_count() == 5
+		and shared_panel.visible
+		and shared_traits != null and shared_traits.get_child_count() == 2
+		and shared_tiers != null and shared_tiers.get_child_count() == 5
+		and _count_text(_visible_text(shared_panel), "本地块产出提高 2%。") == 1
 		and _choice == [-1, -1, -1])
-	_expect("expanded text uses the full card width",
-		absf((first.get_node("%DetailsContent") as Control).size.x
-			- (first.get_node("%DetailsClip") as Control).size.x) <= 1.0)
 	var second := cards.get_child(1) as FamilyFoundingCard
 	second.details_button().emit_signal("pressed")
-	await create_timer(0.22).timeout
-	_expect("opening another house collapses its predecessor and preserves three summaries",
+	await process_frame
+	await process_frame
+	_expect("opening another house switches the bottom shared drawer and preserves three summaries",
 		not first.is_details_expanded() and second.is_details_expanded()
+		and shared_panel.visible
+		and _visible_text(shared_panel).contains("长安李氏")
 		and cards.get_child_count() == 3)
 	var existing_card_id := first.get_instance_id()
 	var old_scroll := (dialog.get_node("%CardsScroll") as ScrollContainer).scroll_vertical
@@ -201,44 +207,11 @@ func _run() -> void:
 		and (dialog.get_node("%CollapsedEntry") as Control).visible
 		and (dialog.get_node("%CollapsedEntry") as Control).size.y <= 50.0)
 	dialog.toggle_collapsed()
-	_expect("expanding restores body and card grid",
+	_expect("expanding restores body, card grid, and shared details selection",
 		not dialog.is_collapsed()
 		and second.is_details_expanded()
+		and shared_panel.visible
 		and (dialog.get_node("ArchiveSurface/Frame/Margin/Column/Body") as Control).visible)
-	first.mouse_entered.emit()
-	await process_frame
-	_expect("hover dossier opens before the founding panel collapses",
-		_live_dossier(root) != null)
-	# 命中盒必须只变换一次：重复套用全局变换会把矩形推出屏幕，浮窗一出现就自收。
-	var card_origin := first.get_global_transform_with_canvas() * Vector2.ZERO
-	_expect("hover hit box covers the card's own top-left area",
-		first.hover_point_hits(card_origin + Vector2(2.0, 2.0)))
-	var card_center := first.get_global_transform_with_canvas() * (first.size * 0.5)
-	_expect("hover hit box keeps a pointer on the card itself",
-		first.hover_point_hits(card_center))
-	_expect("hover hit box rejects a pointer far from card and dossier",
-		not first.hover_point_hits(card_center - Vector2(4000.0, 4000.0)))
-	# 正式场景里浮窗挂在独立 CanvasLayer 上，命中盒必须跟着那一层自己的变换走。
-	var layer := CanvasLayer.new()
-	layer.offset = Vector2(37.0, 19.0)
-	root.add_child(layer)
-	var probe := PanelContainer.new()
-	probe.position = Vector2(200.0, 150.0)
-	probe.size = Vector2(120.0, 80.0)
-	layer.add_child(probe)
-	await process_frame
-	var probe_rect := FamilyFoundingCard._screen_rect(probe)
-	_expect("hover hit box follows the popup's own CanvasLayer transform",
-		probe_rect.position.distance_to(Vector2(237.0, 169.0)) <= 1.0
-		and probe_rect.size.distance_to(Vector2(120.0, 80.0)) <= 1.0)
-	layer.queue_free()
-	await process_frame
-	dialog.set_collapsed(true, false)
-	await process_frame
-	_expect("collapsing the founding panel retires the hover dossier",
-		_live_dossier(root) == null)
-	dialog.set_collapsed(false, false)
-	await process_frame
 	dialog.set_inspector_obscures(true)
 	_expect("large inspector temporarily collapses founding panel", dialog.is_collapsed())
 	dialog.set_inspector_obscures(false)
@@ -251,11 +224,13 @@ func _run() -> void:
 	for res in [Vector2(1280.0, 720.0), Vector2(1366.0, 768.0), Vector2(1920.0, 1080.0), Vector2(2560.0, 1440.0)]:
 		var safe := Rect2(Vector2(52.0, 52.0), Vector2(res.x - 52.0 - 460.0, res.y - 104.0))
 		dialog.set_safe_area(safe)
+		await process_frame
 		var surface := dialog.get_node("ArchiveSurface") as Control
-		_expect("floating dossier avoids right 460px inspector at %dx%d" % [int(res.x), int(res.y)],
+		_expect("left-docked dossier avoids right 460px inspector at %dx%d" % [int(res.x), int(res.y)],
 			absf(surface.position.x - safe.position.x - UITokens.SPACE_SM) <= 1.0
 			and surface.size.x <= UITokens.FAMILY_FOUNDING_STAGE_WIDTH + 1.0
-			and surface.position.x + surface.size.x <= res.x - 460.0 + 1.0)
+			and surface.position.x + surface.size.x <= res.x - 460.0 + 1.0
+			and (cards as GridContainer).columns == 3)
 	_expect("missing third candidate disables only its button",
 		not first.choose_button().disabled and third.choose_button().disabled)
 	_expect("first available choice takes keyboard focus",
@@ -272,16 +247,8 @@ func _run() -> void:
 		not first.choose_button().disabled and third.choose_button().disabled
 		and String(dialog.get_node(
 			"ArchiveSurface/Frame/Margin/Column/Body/Status").text).find("候选已过期") >= 0)
-	first.mouse_entered.emit()
-	await process_frame
-	_expect("hover dossier opens before the founding panel closes",
-		_live_dossier(root) != null)
 	dialog.close_offer()
-	_expect("closing the founding panel retires the hover dossier at once",
-		_live_dossier(root) == null)
 	await create_timer(0.2).timeout
-	_expect("hover dossier stays retired after the close fade",
-		_live_dossier(root) == null)
 	_expect("close hides the dialog", not dialog.is_offer_open())
 	dialog.present_offer({"offer_id": 10, "generation": 1,
 		"candidates": [_card("新城王氏", "伐木场", "多子多福")]})
@@ -321,8 +288,9 @@ func _run() -> void:
 	_expect("long city, house and industry names wrap within panel width",
 		frame.get_global_rect().end.x <= surface.get_global_rect().end.x + 1.0
 		and first.get_global_rect().end.x <= surface.get_global_rect().end.x + 1.0)
-	_expect("four full traits remain accessible in expanded details",
-		(first.get_node("%TraitsList") as VBoxContainer).get_child_count() == 4)
+	var long_traits := dialog.shared_details_panel().find_child("TraitsList", true, false) as VBoxContainer
+	_expect("four full traits remain accessible in shared bottom details",
+		long_traits != null and long_traits.get_child_count() == 4)
 	dialog.close_offer()
 	await create_timer(0.2).timeout
 	if OS.get_environment("PK_CAPTURE_FOUNDING_QA") == "1":
@@ -569,76 +537,22 @@ func _capture_visual_qa() -> void:
 			print("[founding-qa] %s" % ProjectSettings.globalize_path(out_path))
 		var card0 := dlg.get_node("ArchiveSurface/Frame/Margin/Column/Body/CardsScroll/CardGrid/Card0") as FamilyFoundingCard
 		if card0 != null:
-			card0.mouse_entered.emit()
-			var dossier := modal_dossier(vp)
-			for _wait in 30:
-				if dossier != null and dossier.modulate.a >= 0.99:
-					break
-				await create_timer(0.05).timeout
-				dossier = modal_dossier(vp)
-			await RenderingServer.frame_post_draw
-			_expect("hover dossier opens at %dx%d" % [viewport_size.x, viewport_size.y],
-				dossier != null and dossier.visible and dossier.modulate.a >= 0.95)
-			if dossier != null:
-				var body_scroll := dossier.find_child("DossierBodyScroll", true, false)
-				_expect("hover dossier exposes a readable scroll body at %dx%d" % [
-					viewport_size.x, viewport_size.y],
-					body_scroll is ScrollContainer
-					and (body_scroll as ScrollContainer).size.y > 200.0)
-				var dossier_rect := dossier.get_global_rect()
-				_expect("hover dossier uses a bounded paper layer at %dx%d" % [
-					viewport_size.x, viewport_size.y],
-					dossier_rect.position.x >= 0.0
-					and dossier_rect.end.x <= viewport_size.x + 1.0
-					and dossier_rect.position.y >= 0.0
-					and dossier_rect.end.y <= viewport_size.y + 1.0
-					and dossier.size.y <= viewport_size.y
-					and dossier.z_index > (dlg.get_node("ArchiveSurface") as CanvasItem).z_index)
-				var content_bottom := _visible_content_bottom(dossier)
-				_expect("hover dossier body is clipped inside the paper at %dx%d" % [
-					viewport_size.x, viewport_size.y],
-					content_bottom <= dossier_rect.end.y + 1.0)
-				var dossier_copy := _visible_text(dossier)
-				_expect("hover dossier removes redundant labels at %dx%d" % [
-					viewport_size.x, viewport_size.y],
-					not dossier_copy.contains("家族卷宗")
-					and not dossier_copy.contains("悬停")
-					and not dossier_copy.contains("创始族人"))
-				_expect("hover dossier presents each trait and effect name once at %dx%d" % [
-					viewport_size.x, viewport_size.y],
-					_count_text(dossier_copy, "暴食") == 1
-					and _count_text(dossier_copy, "菜食门风") == 1
-					and _count_text(dossier_copy, "扩张主义") == 1)
-				var dossier_path := "%s/founding_%dx%d_dossier_hover.png" % [
-					out_dir, viewport_size.x, viewport_size.y]
-				var hover_img := vp.get_texture().get_image()
-				if hover_img != null and not hover_img.is_empty():
-					hover_img.save_png(dossier_path)
-					print("[founding-qa] %s" % ProjectSettings.globalize_path(dossier_path))
-			card0.mouse_exited.emit()
-			await create_timer(0.12).timeout
-			var closed_dossier := modal_dossier(vp)
-			_expect("hover dossier closes after pointer leaves at %dx%d" % [
-				viewport_size.x, viewport_size.y],
-				closed_dossier == null or closed_dossier.is_queued_for_deletion())
 			card0.details_button().emit_signal("pressed")
-			await create_timer(0.25).timeout
-			var tiers := card0.get_node("%EffectTiersBox") as Control
-			var cards_scroll := dlg.get_node("%CardsScroll") as ScrollContainer
-			cards_scroll.ensure_control_visible(tiers.get_child(-1) as Control)
-			await process_frame
+			await create_timer(0.20).timeout
 			await RenderingServer.frame_post_draw
+			var shared := dlg.shared_details_panel()
+			var tiers := shared.find_child("EffectTiersBox", true, false) as Control
+			_expect("shared bottom details open at %dx%d" % [viewport_size.x, viewport_size.y],
+				shared.visible and tiers != null and tiers.get_child_count() == 5)
 			var img_tiers := vp.get_texture().get_image()
 			var tiers_path := "%s/founding_%dx%d_tiers_open.png" % [out_dir, viewport_size.x, viewport_size.y]
 			if img_tiers != null and not img_tiers.is_empty():
 				img_tiers.save_png(tiers_path)
 				print("[founding-qa] %s" % ProjectSettings.globalize_path(tiers_path))
-			_expect("last prestige tier is reachable above bottom frame at %dx%d" % [viewport_size.x, viewport_size.y],
-				(tiers.get_child(-1) as Control).get_global_rect().end.y <= cards_scroll.get_global_rect().end.y + 1.0)
-			for band in tiers.get_children():
-				for copy in band.find_children("*", "RichTextLabel", true, false):
-					_expect("effect column stays within paper at %dx%d" % [viewport_size.x, viewport_size.y],
-						(copy as Control).get_global_rect().end.x <= card0.get_global_rect().end.x)
+			var surface_rect := (dlg.get_node("ArchiveSurface") as Control).get_global_rect()
+			_expect("shared details stay within left-docked surface at %dx%d" % [viewport_size.x, viewport_size.y],
+				shared.get_global_rect().end.x <= surface_rect.end.x + 1.0
+				and shared.get_global_rect().end.y <= surface_rect.end.y + 1.0)
 		if viewport_size == Vector2i(1920, 1080):
 			dlg.set_collapsed(true, false)
 			for _i in 4:

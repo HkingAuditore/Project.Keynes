@@ -5,6 +5,7 @@
 [node name="CountryActionBar" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 86)
 anchors_preset = 12
+anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 64.0
@@ -54,6 +55,20 @@ horizontal_alignment = 1
 text = "科技"
 theme_type_variation = &"PKHUDLabel"
 
+[node name="Badge" type="ColorRect" parent="Sections/Technology"]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = 16.0
+grow_horizontal = 0
+mouse_filter = 2
+color = Color(1, 0.79, 0.3, 1)
+
 [node name="Politics" type="Button" parent="Sections"]
 custom_minimum_size = Vector2(72, 66)
 layout_mode = 2
@@ -86,6 +101,20 @@ layout_mode = 2
 horizontal_alignment = 1
 text = "政治"
 theme_type_variation = &"PKHUDLabel"
+
+[node name="Badge" type="ColorRect" parent="Sections/Politics"]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = 16.0
+grow_horizontal = 0
+mouse_filter = 2
+color = Color(1, 0.79, 0.3, 1)
 
 [node name="Economy" type="Button" parent="Sections"]
 custom_minimum_size = Vector2(72, 66)
@@ -120,6 +149,20 @@ horizontal_alignment = 1
 text = "经济"
 theme_type_variation = &"PKHUDLabel"
 
+[node name="Badge" type="ColorRect" parent="Sections/Economy"]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = 16.0
+grow_horizontal = 0
+mouse_filter = 2
+color = Color(0.55, 0.19, 0.13, 1)
+
 [node name="Military" type="Button" parent="Sections"]
 custom_minimum_size = Vector2(72, 66)
 layout_mode = 2
@@ -153,6 +196,20 @@ horizontal_alignment = 1
 text = "军事"
 theme_type_variation = &"PKHUDLabel"
 
+[node name="Badge" type="ColorRect" parent="Sections/Military"]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = 16.0
+grow_horizontal = 0
+mouse_filter = 2
+color = Color(0.55, 0.19, 0.13, 1)
+
 [node name="Diplomacy" type="Button" parent="Sections"]
 custom_minimum_size = Vector2(72, 66)
 layout_mode = 2
@@ -185,3 +242,17 @@ layout_mode = 2
 horizontal_alignment = 1
 text = "外交"
 theme_type_variation = &"PKHUDLabel"
+
+[node name="Badge" type="ColorRect" parent="Sections/Diplomacy"]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 6.0
+offset_right = -6.0
+offset_bottom = 16.0
+grow_horizontal = 0
+mouse_filter = 2
+color = Color(1, 0.79, 0.3, 1)

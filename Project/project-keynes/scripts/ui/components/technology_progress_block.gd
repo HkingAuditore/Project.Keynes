@@ -21,6 +21,11 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _ready() -> void:
+	if custom_minimum_size.y < HEIGHT:
+		custom_minimum_size.y = HEIGHT
+
+
 func set_progress(fraction: float, remaining_text: String, accent: Color, state: int) -> void:
 	var clamped := clampf(fraction, 0.0, 1.0)
 	if is_equal_approx(clamped, _fraction) and remaining_text == _remaining \

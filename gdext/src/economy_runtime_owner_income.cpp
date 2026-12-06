@@ -220,9 +220,11 @@ int64_t NativeEconomyRuntime::projected_owner_income_per_day(
         : std::max<int64_t>(0, quoted_revenue);
     const int64_t absolute_building_days = saturating_mul(
         group.count, std::max<int64_t>(1, days), sat);
+    // business_transfer uses the fiscal convention (positive = tax paid,
+    // negative = subsidy received) because owner_pool subtracts it below.
     const int64_t business_transfer = observed_capacity
-        ? saturating_sub(scale_fact(group.last_business_subsidy_received),
-                         scale_fact(group.last_business_tax_paid), sat)
+        ? saturating_sub(scale_fact(group.last_business_tax_paid),
+                         scale_fact(group.last_business_subsidy_received), sat)
         : expected_resolved_fiscal_transfer(
             group.cell, CountryApi::TAX_BUSINESS, group.type_id,
             business_base, absolute_building_days, sat);

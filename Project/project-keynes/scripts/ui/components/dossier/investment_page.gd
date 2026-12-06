@@ -52,6 +52,12 @@ func focus_item(item) -> void:
 func refresh(vm: EconomyDossierViewModel, _filter = null) -> void:
 	var model := vm.investment_model()
 	if not bool(model.get("ok", false)):
+		_flow_bar.set_segments("在建项目 · 按部门", [], "0 座")
+		_flow_note.visible = false
+		_flow_note.text = ""
+		_refresh_pressure([])
+		_refresh_categories([])
+		_pending.set_rows([])
 		return
 	var pending_total := int(model.pending_total)
 	_flow_bar.set_segments("在建项目 · 按部门", model.flow, "%d 座" % pending_total)
@@ -103,8 +109,7 @@ func _refresh_categories(categories: Array) -> void:
 		_selected_category = String(selected.id)
 	_categories.selected_id = _selected_category
 	_categories.set_rows(rows)
-	_show_empty(_category_empty, _categories,
-		"" if not rows.is_empty() else "没有扩产受阻的记录")
+	_show_empty(_category_empty, _categories, "")
 	_refresh_reason(selected)
 
 

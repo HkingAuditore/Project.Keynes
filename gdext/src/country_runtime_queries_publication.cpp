@@ -281,6 +281,9 @@ bool NativeCountryRuntime::export_pod_catalog(
     out.research_condition_ops = _technology_research_condition_ops;
     out.research_condition_refs = _technology_research_condition_refs;
     out.research_condition_values = _technology_research_condition_values;
+    out.practice_bonus_offsets = _technology_practice_bonus_offsets;
+    out.practice_bonus_signal_indices = _technology_practice_bonus_signal_indices;
+    out.practice_bonus_bp = _technology_practice_bonus_bp;
     out.reveal_condition_offsets = _technology_reveal_condition_offsets;
     out.reveal_condition_ops = _technology_reveal_condition_ops;
     out.reveal_condition_refs = _technology_reveal_condition_refs;

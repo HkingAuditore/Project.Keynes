@@ -5,7 +5,7 @@ class_name DossierDeviationAxis
 ## 以 100 为中心的横轴上。指针之间的距离就是消费端与出厂端的价格裂口，
 ## 单个指数偏离多少、谁高谁低，一眼就能读出来。
 
-const HEIGHT := 72.0
+const HEIGHT := 82.0
 const EDGE_PAD := 8.0
 const NEEDLE_RADIUS := 4.0
 const NEEDLE_HEIGHT := 7.0
@@ -56,15 +56,15 @@ func _draw() -> void:
 	# 轴随数据自动张开，中心基准 100 与两端量程必须写出数字，
 	# 否则只看到三根刻度线，读不出指针落在哪个量级。
 	var window_pct := int(round(_window * 100.0))
-	var tick_font := get_theme_default_font()
+	var tick_font := UITokens.dossier_font("sans")
 	var tick_color := UITokens.DOSSIER_INK_MUTED
 	var tick_y := axis_y + 15.0
 	draw_string(tick_font, Vector2(EDGE_PAD, tick_y), "-%d%%" % window_pct,
-		HORIZONTAL_ALIGNMENT_LEFT, -1.0, 9, tick_color)
+		HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, tick_color)
 	draw_string(tick_font, Vector2(0.0, tick_y), "100",
-		HORIZONTAL_ALIGNMENT_CENTER, w, 9, tick_color)
+		HORIZONTAL_ALIGNMENT_CENTER, w, 11, tick_color)
 	draw_string(tick_font, Vector2(0.0, tick_y), "+%d%%" % window_pct,
-		HORIZONTAL_ALIGNMENT_RIGHT, w - EDGE_PAD, 9, tick_color)
+		HORIZONTAL_ALIGNMENT_RIGHT, w - EDGE_PAD, 11, tick_color)
 	var positions := PackedFloat32Array()
 	for index in range(_rows.size()):
 		var row: Dictionary = _rows[index]
@@ -87,13 +87,13 @@ func _draw() -> void:
 		var label_x := EDGE_PAD
 		if not is_nan(positions[index]):
 			var needle_x := positions[index]
-			var direction := 1.0 if above else -1.0
+			var direction := -1.0 if above else 1.0
 			draw_circle(Vector2(needle_x, axis_y), NEEDLE_RADIUS, color)
 			draw_line(Vector2(needle_x, axis_y),
 				Vector2(needle_x, axis_y + direction * NEEDLE_HEIGHT), color, 1.5)
 			label_x = clampf(needle_x - label_width * 0.5, EDGE_PAD,
 				maxf(EDGE_PAD, w - EDGE_PAD - label_width))
-		var baseline := axis_y - 14.0 if above else axis_y + 26.0
+		var baseline := axis_y - 14.0 if above else axis_y + 30.0
 		_text(Vector2(label_x, baseline), label, 12,
 			color if not is_nan(positions[index]) else UITokens.DOSSIER_INK_MUTED,
 			"sans_strong")

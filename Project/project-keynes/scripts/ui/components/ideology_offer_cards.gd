@@ -12,6 +12,7 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 	var chosen := active and generation == owner._state.chosen_generation
 	var dismissed := active and generation == owner._state.dismissed_generation and not waiting
 	if (not active and not waiting) or chosen or dismissed:
+		_clear_armed_offer(owner)
 		owner._set_stage_visible(false)
 		owner._set_draw_stack(false)
 		for index in 3:
@@ -31,6 +32,7 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 		owner._render_draw_waiting()
 		return
 	owner._set_draw_stack(false)
+	_clear_armed_offer(owner)
 	owner._state.offer_title.text = "选择国策"
 	for index in 3:
 		var card := owner._choice(index)
@@ -94,7 +96,8 @@ static func _set_draw_stack(owner: IdeologyWorkspace, show: bool) -> void:
 	owner._state.offer_cards.visible = not show
 	owner._state.offer_actions.visible = not show
 	if not show and owner._state.offer_hint != null:
-		owner._state.offer_hint.text = "悬停查看详情 · 单击选定 · Esc 收起"
+		owner._state.offer_hint.text = "轻点预览 · 再点或按确认选定" if IdeologyWorkspace.TouchUI.is_touch() \
+			else "悬停查看详情 · 单击选定 · Esc 收起"
 	if show:
 		owner._draw_stack.set_card_size(owner._stage_card_size())
 		if not owner._draw_stack.visible:
@@ -173,7 +176,41 @@ static func _on_choice_input(owner: IdeologyWorkspace, event: InputEvent, index:
 
 
 static func _on_choice_activated(owner: IdeologyWorkspace, _ideology_id: int, index: int) -> void:
+	if IdeologyWorkspace.TouchUI.is_touch() and owner._state.armed_offer_index != index:
+		_arm_offer(owner, index)
+		return
+	_clear_armed_offer(owner)
 	owner._choose_offer(index)
+
+
+static func _arm_offer(owner: IdeologyWorkspace, index: int) -> void:
+	owner._state.armed_offer_index = index
+	for i in 3:
+		var card := owner._choice(i)
+		if card == null:
+			continue
+		card.modulate = Color(1.04, 1.02, 0.96, 1.0) if i == index else Color(0.88, 0.86, 0.82, 0.92)
+	var chosen_card := owner._choice(index)
+	var card_name := ""
+	if chosen_card != null and chosen_card.has_method("card_data"):
+		card_name = String((chosen_card.call("card_data") as Dictionary).get("display_name", ""))
+	if owner._state.confirm_offer_button != null:
+		owner._state.confirm_offer_button.text = "确认选择「%s」" % card_name \
+			if not card_name.is_empty() else "确认选择"
+		owner._state.confirm_offer_button.visible = true
+	if owner._state.offer_hint != null:
+		owner._state.offer_hint.text = "已选中「%s」· 再次轻点或点击确认即可生效" % card_name \
+			if not card_name.is_empty() else "再次轻点或点击确认即可生效"
+
+
+static func _clear_armed_offer(owner: IdeologyWorkspace) -> void:
+	owner._state.armed_offer_index = -1
+	for i in 3:
+		var card := owner._choice(i)
+		if card != null:
+			card.modulate = Color.WHITE
+	if owner._state.confirm_offer_button != null:
+		owner._state.confirm_offer_button.visible = false
 
 
 

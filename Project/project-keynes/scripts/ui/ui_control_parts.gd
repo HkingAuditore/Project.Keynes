@@ -4,6 +4,7 @@ class_name UIControlParts
 ## Shared scene-backed UI primitives. Callers configure data and arrange instances;
 ## the editor-readable scenes own the default node types and properties.
 
+const BOX_CONTAINER = preload("res://scenes/ui/parts/box_container.tscn")
 const BUTTON = preload("res://scenes/ui/parts/button.tscn")
 const CENTER_CONTAINER = preload("res://scenes/ui/parts/center_container.tscn")
 const CHECK_BUTTON = preload("res://scenes/ui/parts/check_button.tscn")
@@ -23,6 +24,10 @@ const RICH_TEXT_LABEL = preload("res://scenes/ui/parts/rich_text_label.tscn")
 const SCROLL_CONTAINER = preload("res://scenes/ui/parts/scroll_container.tscn")
 const TEXTURE_RECT = preload("res://scenes/ui/parts/texture_rect.tscn")
 const V_BOX_CONTAINER = preload("res://scenes/ui/parts/v_box_container.tscn")
+
+
+static func box_container() -> BoxContainer:
+	return BOX_CONTAINER.instantiate() as BoxContainer
 
 
 static func button() -> Button:

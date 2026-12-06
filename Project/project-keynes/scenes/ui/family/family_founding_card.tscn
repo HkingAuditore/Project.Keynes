@@ -50,7 +50,7 @@ layout_mode = 2
 clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierCaption"
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 
 [node name="PopulationBlock" type="VBoxContainer" parent="Margin/Column/Top"]
 layout_mode = 2
@@ -138,7 +138,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 autowrap_mode = 3
 theme_type_variation = &"PKDossierCaption"
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 
 [node name="MetaRow" type="HBoxContainer" parent="Margin/Column"]
 unique_name_in_owner = true
@@ -171,74 +171,16 @@ theme_override_constants/separation = 8
 [node name="DetailsToggle" type="Button" parent="Margin/Column/Actions"]
 layout_mode = 2
 unique_name_in_owner = true
-custom_minimum_size = Vector2(36, 36)
+custom_minimum_size = Vector2(64, 36)
 size_flags_horizontal = 0
 toggle_mode = true
-text = ""
+text = "详情"
 theme_type_variation = &"PKDossierChip"
 
 [node name="Choose" type="Button" parent="Margin/Column/Actions"]
 layout_mode = 2
 unique_name_in_owner = true
-custom_minimum_size = Vector2(126, 38)
+custom_minimum_size = Vector2(116, 36)
 size_flags_horizontal = 3
 text = "扶持此家族"
 theme_type_variation = &"PKPrimaryButton"
-
-[node name="DetailsClip" type="Control" parent="Margin/Column"]
-layout_mode = 2
-unique_name_in_owner = true
-visible = false
-clip_contents = true
-mouse_filter = 2
-
-[node name="DetailsContent" type="VBoxContainer" parent="Margin/Column/DetailsClip"]
-layout_mode = 1
-unique_name_in_owner = true
-anchor_right = 1.0
-grow_horizontal = 2
-theme_override_constants/separation = 8
-
-[node name="Rule" type="HSeparator" parent="Margin/Column/DetailsClip/DetailsContent"]
-layout_mode = 2
-
-
-[node name="TraitsHeading" type="Label" parent="Margin/Column/DetailsClip/DetailsContent"]
-layout_mode = 2
-text = "家风与行为偏好"
-theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 20
-
-[node name="TraitsList" type="VBoxContainer" parent="Margin/Column/DetailsClip/DetailsContent"]
-layout_mode = 2
-unique_name_in_owner = true
-theme_override_constants/separation = 8
-
-[node name="EffectHeader" type="HBoxContainer" parent="Margin/Column/DetailsClip/DetailsContent"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EffectIcon" parent="Margin/Column/DetailsClip/DetailsContent/EffectHeader" instance=ExtResource("2_icon")]
-layout_mode = 2
-unique_name_in_owner = true
-custom_minimum_size = Vector2(28, 28)
-
-[node name="EffectTitle" type="Label" parent="Margin/Column/DetailsClip/DetailsContent/EffectHeader"]
-layout_mode = 2
-unique_name_in_owner = true
-size_flags_horizontal = 3
-autowrap_mode = 3
-theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 20
-
-[node name="EffectContext" type="RichTextLabel" parent="Margin/Column/DetailsClip/DetailsContent"]
-layout_mode = 2
-unique_name_in_owner = true
-bbcode_enabled = true
-fit_content = true
-scroll_active = false
-
-[node name="EffectTiersBox" type="VBoxContainer" parent="Margin/Column/DetailsClip/DetailsContent"]
-layout_mode = 2
-unique_name_in_owner = true
-theme_override_constants/separation = 6

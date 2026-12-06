@@ -5,6 +5,8 @@ extends Control
 ## 桌面档（is_touch() == false）全程零介入。
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard.gd")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const SHEET_SCENE_PATH := "res://scenes/ui/touch_tax_sheet.tscn"
 
 const TOUCH_CARD_SIZE := Vector2(310.0, 72.0)
@@ -19,8 +21,7 @@ const KIND_NAMES := {
 
 var _workspace_ref: WeakRef
 var _card_key := ""
-var _pressing := false
-var _press_pos := Vector2.ZERO
+var _tap_guard := TouchTapGuardScript.new(DRAG_TOLERANCE)
 var _press_touch_index := -1
 
 
@@ -106,7 +107,7 @@ static func bind_group(controller: RefCounted, group_key: String, entry: Diction
 
 
 func _exit_tree() -> void:
-	_pressing = false
+	_tap_guard.cancel()
 	_press_touch_index = -1
 
 
@@ -145,16 +146,26 @@ static func sync_card(_workspace: Control, card: Dictionary) -> void:
 			parts.append(shown if (has_ovr or is_default) else ("默认 %s" % shown))
 	var summary := "  ·  ".join(parts)
 	if any_pending:
-		summary += "（待生效）"
+		summary = "%s  ·  待生效" % summary if not summary.is_empty() else "待生效"
 	sub.text = summary
 	sub.visible = true
 	sub.add_theme_color_override("font_color",
-		UITokens.DOSSIER_OXBLOOD if any_override else UITokens.DOSSIER_INK_SOFT)
+		UITokens.DOSSIER_OXBLOOD if (any_override or any_pending) else UITokens.DOSSIER_INK_SOFT)
 
 
 func _gui_input(event: InputEvent) -> void:
 	var ws: Control = _workspace_ref.get_ref() as Control if _workspace_ref != null else null
 	if not TouchUI.is_touch() or ws == null or not is_instance_valid(ws):
+		return
+	if event is InputEventMouseMotion:
+		if _tap_guard.is_active() and _press_touch_index < 0:
+			var gpos := get_global_transform_with_canvas() * (event as InputEventMouseMotion).position
+			_tap_guard.move(gpos, -1)
+		return
+	if event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if _tap_guard.is_active() and _press_touch_index == drag.index:
+			_tap_guard.move(drag.position, drag.index)
 		return
 	var mb := event as InputEventMouseButton
 	if mb != null:
@@ -162,18 +173,15 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		var global_pos := get_global_transform_with_canvas() * mb.position
 		if mb.pressed:
-			# Android/Web 可能同时派发原始触摸和兼容鼠标事件，只保留原始触摸状态。
+			# 不在按下时 accept_event()，确保外层 ScrollContainer 可顺畅接管触摸拖拽滚动。
 			if _press_touch_index >= 0:
 				return
-			_pressing = true
 			_press_touch_index = -1
-			_press_pos = global_pos
-			accept_event()
+			_tap_guard.begin(global_pos, -1)
 			return
-		if not _pressing or _press_touch_index >= 0:
+		if _press_touch_index >= 0:
 			return
-		_pressing = false
-		if global_pos.distance_to(_press_pos) <= DRAG_TOLERANCE:
+		if _tap_guard.end_tap(global_pos, -1):
 			_open_sheet(ws)
 			accept_event()
 		return
@@ -181,16 +189,13 @@ func _gui_input(event: InputEvent) -> void:
 	if touch == null:
 		return
 	if touch.pressed:
-		_pressing = true
 		_press_touch_index = touch.index
-		_press_pos = touch.position
-		accept_event()
+		_tap_guard.begin(touch.position, touch.index)
 		return
-	if not _pressing or _press_touch_index != touch.index:
+	if _press_touch_index != touch.index:
 		return
-	_pressing = false
 	_press_touch_index = -1
-	if touch.position.distance_to(_press_pos) <= DRAG_TOLERANCE:
+	if _tap_guard.end_tap(touch.position, touch.index):
 		_open_sheet(ws)
 		accept_event()
 
@@ -246,11 +251,7 @@ func _ensure_sheet() -> Control:
 
 
 static func _ensure_sheet_for_node(origin: Node) -> Control:
-	var layer: Node = origin
-	while layer != null and not (layer is CanvasLayer):
-		layer = layer.get_parent()
-	if layer == null and origin != null and origin.is_inside_tree():
-		layer = origin.get_tree().root
+	var layer: Node = ViewportProfileScript.modal_host_for(origin)
 	if layer == null:
 		return null
 	var existing := layer.get_node_or_null("TouchTaxSheet") as Control

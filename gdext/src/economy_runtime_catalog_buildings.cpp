@@ -190,6 +190,7 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
         _building_maintenance_author_offsets.clear();
         _building_maintenance_author_goods.clear();
         _building_maintenance_goods.clear();
+        _building_maintenance_construction_groups.clear();
         _building_inputs.clear();
         _building_input_candidates.clear();
         _building_outputs.clear();
@@ -453,11 +454,45 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
             target_margins[i], supply_elasticities[i], output_cost_share_offsets[i],
             output_cost_share_offsets[i + 1] - output_cost_share_offsets[i]};
     }
+    _building_construction_candidate_offsets = construction_candidate_offsets;
+    _building_construction_candidates.resize(construction_candidate_goods.size());
+    for (size_t i = 0; i < construction_candidate_goods.size(); ++i) {
+        if (construction_candidate_goods[i] < 0 ||
+            construction_candidate_goods[i] >= static_cast<int32_t>(_good_ids.size()) ||
+            construction_candidate_efficiencies[i] <= 0 ||
+            construction_candidate_efficiencies[i] > Q16_ONE * 4) {
+            error = "building_construction_candidate_invalid";
+            return false;
+        }
+        _building_construction_candidates[i] = {
+            construction_candidate_goods[i], construction_candidate_efficiencies[i]};
+    }
+    for (size_t group = 0; group < _building_construction_goods.size(); ++group) {
+        const int32_t begin = _building_construction_candidate_offsets[group];
+        const int32_t end = _building_construction_candidate_offsets[group + 1];
+        if (begin >= end) {
+            error = "building_construction_candidate_group_empty";
+            return false;
+        }
+        bool preferred_seen = false;
+        for (int32_t candidate = begin; candidate < end; ++candidate) {
+            if (_building_construction_candidates[candidate].good_id ==
+                    _building_construction_goods[group].good_id) {
+                preferred_seen = true;
+                break;
+            }
+        }
+        if (!preferred_seen) {
+            error = "building_construction_preferred_candidate_missing";
+            return false;
+        }
+    }
     resolve_building_maintenance_csr();
     _building_type_market_signal_goods.clear();
     _building_type_labor_signal_professions.clear();
     _building_type_market_signal_goods.reserve(
-        _building_input_candidates.size() + _building_outputs.size());
+        _building_input_candidates.size() + _building_outputs.size() +
+        _building_construction_candidates.size());
     _building_type_labor_signal_professions.reserve(
         _building_employee_roles.size());
     std::vector<int32_t> baked_keys;
@@ -480,6 +515,17 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
         for (int32_t item = type.construction_begin;
              item < type.construction_begin + type.construction_count; ++item) {
             baked_keys.push_back(_building_construction_goods[item].good_id);
+            if (item >= 0 && item + 1 < static_cast<int32_t>(
+                    _building_construction_candidate_offsets.size())) {
+                for (int32_t candidate =
+                         _building_construction_candidate_offsets[item];
+                     candidate <
+                         _building_construction_candidate_offsets[item + 1];
+                     ++candidate) {
+                    baked_keys.push_back(
+                        _building_construction_candidates[candidate].good_id);
+                }
+            }
         }
         for (int32_t item = type.maintenance_begin;
              item < type.maintenance_begin + type.maintenance_count; ++item) {
@@ -613,39 +659,6 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
     if (std::adjacent_find(upgrade_pairs.begin(), upgrade_pairs.end()) != upgrade_pairs.end()) {
         error = "building_upgrade_family_tier_duplicate";
         return false;
-    }
-    _building_construction_candidate_offsets = construction_candidate_offsets;
-    _building_construction_candidates.resize(construction_candidate_goods.size());
-    for (size_t i = 0; i < construction_candidate_goods.size(); ++i) {
-        if (construction_candidate_goods[i] < 0 ||
-            construction_candidate_goods[i] >= static_cast<int32_t>(_good_ids.size()) ||
-            construction_candidate_efficiencies[i] <= 0 ||
-            construction_candidate_efficiencies[i] > Q16_ONE * 4) {
-            error = "building_construction_candidate_invalid";
-            return false;
-        }
-        _building_construction_candidates[i] = {
-            construction_candidate_goods[i], construction_candidate_efficiencies[i]};
-    }
-    for (size_t group = 0; group < _building_construction_goods.size(); ++group) {
-        const int32_t begin = _building_construction_candidate_offsets[group];
-        const int32_t end = _building_construction_candidate_offsets[group + 1];
-        if (begin >= end) {
-            error = "building_construction_candidate_group_empty";
-            return false;
-        }
-        bool preferred_seen = false;
-        for (int32_t candidate = begin; candidate < end; ++candidate) {
-            if (_building_construction_candidates[candidate].good_id ==
-                    _building_construction_goods[group].good_id) {
-                preferred_seen = true;
-                break;
-            }
-        }
-        if (!preferred_seen) {
-            error = "building_construction_preferred_candidate_missing";
-            return false;
-        }
     }
     return true;
 }

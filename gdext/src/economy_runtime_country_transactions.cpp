@@ -29,11 +29,18 @@ bool NativeEconomyRuntime::coordinate_country_fiscal_transaction(
         RuntimeEconomyAssetResult terminal;
         if (_simulation_host->country_economy_asset_terminal_result(
                 *transport_request_id, terminal)) {
-            if (terminal.code != RuntimeEconomyAssetResultCode::COMPLETED ||
-                terminal.operation != static_cast<RuntimeEconomyAssetOperation>(operation)) {
+            if (terminal.operation != static_cast<RuntimeEconomyAssetOperation>(operation)) {
                 _simulation_host->acknowledge_country_economy_asset_consumed(
                     *transport_request_id);
                 error = "country_economy_asset_host_terminal_rejected";
+                return false;
+            }
+            if (terminal.code != RuntimeEconomyAssetResultCode::COMPLETED) {
+                _simulation_host->acknowledge_country_economy_asset_consumed(
+                    *transport_request_id);
+                error = terminal.reason[0] != '\0'
+                    ? std::string(terminal.reason.data())
+                    : "country_economy_asset_host_terminal_rejected";
                 return false;
             }
             // Peer completion has debited Economy escrow, but Country's

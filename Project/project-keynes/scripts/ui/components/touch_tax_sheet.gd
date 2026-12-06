@@ -3,12 +3,15 @@ extends Control
 ## 触摸端侧滑调税抽屉：将一张税卡上的 1~3 条税道（交易/进口/出口或单一税种）收进宽敞面板集中编辑。
 
 const TouchNumberPad = preload("res://scenes/ui/touch_number_pad.tscn")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const MODE_PERCENT := 0
 const MODE_ABSOLUTE := 1
 const PERCENT_PRESETS := [0, 5, 10, 15, 20]
 const ABSOLUTE_PRESETS := [0, 1, 5, 10, 50]
 
 @onready var _shade: Control = %Shade
+@onready var _drawer: PanelContainer = %Drawer
+@onready var _body_scroll: ScrollContainer = get_node_or_null("%BodyScroll") as ScrollContainer
 @onready var _title: Label = %Title
 @onready var _close: Button = %CloseButton
 @onready var _lane_row: Control = %LaneRow
@@ -57,6 +60,8 @@ func _ready() -> void:
 	_keypad_btn.pressed.connect(_open_keypad)
 	_reset_btn.pressed.connect(_on_reset_pressed)
 	_confirm_btn.pressed.connect(_on_confirm_pressed)
+	resized.connect(_layout_drawer)
+	_layout_drawer()
 
 
 func open_for_card(title_text: String, lanes: Array, initial_index: int = 0) -> void:
@@ -68,8 +73,21 @@ func open_for_card(title_text: String, lanes: Array, initial_index: int = 0) -> 
 	_load_active_lane()
 	visible = true
 	move_to_front()
+	_layout_drawer()
+	if _body_scroll != null:
+		_body_scroll.scroll_vertical = 0
 	if is_inside_tree():
 		grab_focus()
+
+
+func _layout_drawer() -> void:
+	if _drawer == null:
+		return
+	var host_w := size.x if size.x > 1.0 else get_viewport_rect().size.x
+	var w := clampf(minf(480.0, host_w - 24.0), 280.0, 480.0)
+	_drawer.custom_minimum_size.x = w
+	_drawer.offset_right = -12.0
+	_drawer.offset_left = -(12.0 + w)
 
 
 func close_sheet() -> void:
@@ -228,7 +246,7 @@ func _release_pad() -> void:
 
 
 func _ensure_pad() -> Control:
-	var layer := get_parent()
+	var layer := ViewportProfileScript.modal_host_for(self)
 	if layer == null:
 		return null
 	var existing := layer.get_node_or_null("TouchNumberPad") as Control
@@ -242,6 +260,15 @@ func _ensure_pad() -> Control:
 	return inst
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible:
+		if is_instance_valid(_pad) and _pad.has_method("is_open") and bool(_pad.call("is_open")):
+			return
+		var stack_script := preload("res://scripts/ui/ui_screen_stack.gd")
+		if stack_script.consume_go_back():
+			close_sheet()
+
+
 func _on_shade_input(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -250,7 +277,13 @@ func _on_shade_input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if not visible:
+		return
+	if is_instance_valid(_pad) and _pad.has_method("is_open") and bool(_pad.call("is_open")):
+		return
+	if event.is_action_pressed("ui_cancel") \
+			or (InputMap.has_action(&"player_cancel") \
+				and event.is_action_pressed(&"player_cancel")):
 		close_sheet()
 		get_viewport().set_input_as_handled()
 

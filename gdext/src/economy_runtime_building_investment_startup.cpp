@@ -254,7 +254,7 @@ int32_t NativeEconomyRuntime::select_startup_construction_candidate(
         // A zero-stock good is still a valid candidate when a locally available
         // producer can be started for it; otherwise the selector drops the
         // material before demand is recorded and upstream pressure never forms.
-        if (!good_market_available(cell, candidate.good_id, true) &&
+        if (!good_input_candidate_available(cell, candidate.good_id, _epoch_active) &&
             select_startup_producer(cell, candidate.good_id) < 0) continue;
         int64_t physical = mul_div_sat(preferred.quantity, Q16_ONE,
             std::max<int32_t>(1, candidate.efficiency_q16), sat);

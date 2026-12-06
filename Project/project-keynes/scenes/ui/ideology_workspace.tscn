@@ -165,11 +165,11 @@ size_flags_horizontal = 3
 
 [node name="SortMode" type="OptionButton" parent="Root/Body/CollectionColumn/CollectionHeading/HeadingTop"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(116, 0)
+custom_minimum_size = Vector2(116, 36)
 layout_mode = 2
 
 [node name="TabsScroll" type="ScrollContainer" parent="Root/Body/CollectionColumn/CollectionHeading"]
-custom_minimum_size = Vector2(0, 28)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 vertical_scroll_mode = 0
 
@@ -333,14 +333,14 @@ theme_override_constants/separation = 12
 
 [node name="Reroll" type="Button" parent="OfferLayer/TrayCenter/Offer/OfferBody/Column/OfferActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(170, 32)
+custom_minimum_size = Vector2(170, 36)
 layout_mode = 2
 text = "重抽"
 theme_type_variation = &"PKPrimaryButton"
 
 [node name="Dismiss" type="Button" parent="OfferLayer/TrayCenter/Offer/OfferBody/Column/OfferActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(120, 32)
+custom_minimum_size = Vector2(120, 36)
 layout_mode = 2
 text = "收起"
 

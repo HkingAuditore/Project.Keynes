@@ -133,7 +133,10 @@ bool update_aggregate(RuntimeTriggerPodSnapshotState &state,
         new_value = state.accumulator;
         return true;
     }
-    if (aggregator == RuntimeTriggerAggregator::CONSECUTIVE_DURATION) {
+    if (aggregator == RuntimeTriggerAggregator::CONSECUTIVE_DURATION ||
+        aggregator == RuntimeTriggerAggregator::CUMULATIVE_DURATION) {
+        const bool cumulative =
+            aggregator == RuntimeTriggerAggregator::CUMULATIVE_DURATION;
         const int64_t coverage = std::max<int64_t>(1,
             event_field(event, definition.duration_field));
         state.last_observed = event_value;
@@ -141,11 +144,13 @@ bool update_aggregate(RuntimeTriggerPodSnapshotState &state,
             new_value = state.accumulator;
             return true;
         }
-        const bool gap = state.last_sample_day >= 0 &&
+        const bool gap = !cumulative && state.last_sample_day >= 0 &&
             event.day > saturating_add(state.last_sample_day, coverage);
         state.last_sample_day = event.day;
         if (event_value < definition.qualifier_threshold) {
-            state.accumulator = 0;
+            if (!cumulative) {
+                state.accumulator = 0;
+            }
         } else if (gap || state.initialized == 0) {
             state.accumulator = coverage;
         } else {

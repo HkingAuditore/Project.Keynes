@@ -237,7 +237,7 @@ theme_override_constants/separation = 4
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 toggle_mode = true
 text = "1"
 
@@ -245,7 +245,7 @@ text = "1"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 toggle_mode = true
 text = "2"
 
@@ -253,7 +253,7 @@ text = "2"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 toggle_mode = true
 text = "3"
 
@@ -261,7 +261,7 @@ text = "3"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 toggle_mode = true
 text = "4"
 
@@ -269,7 +269,7 @@ text = "4"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 toggle_mode = true
 text = "5"
 
@@ -277,7 +277,7 @@ text = "5"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 toggle_mode = true
 text = "6"
 

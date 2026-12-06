@@ -302,6 +302,7 @@
         int64_t cell_satisfaction, const std::vector<int32_t> &touched,
         const std::vector<int64_t> &profession_population,
         const std::vector<int64_t> &profession_satisfaction);
+    void prune_inactive_cell_mobilization();
     // Military-owned per-cell garrison input for suppression odds. Public in
     // economy_runtime.h because Military pushes it through economy_api.
     void reset_stratum_mobilization();

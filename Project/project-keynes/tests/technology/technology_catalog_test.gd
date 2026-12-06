@@ -32,12 +32,14 @@ func _init() -> void:
 	assert((catalog.starting_technology_ids as PackedStringArray).is_empty())
 	assert(starter_count > 0)
 	assert((catalog.starter_eligible_technology_ids as PackedStringArray).has("tech.early_trade"))
-	for starter_id in ["tech.early_knowledge_institution", "tech.gathering", "tech.hunting", "tech.early_trade",
+	assert(not (catalog.starter_eligible_technology_ids as PackedStringArray).has(
+		"tech.early_knowledge_institution"))
+	for starter_id in ["tech.gathering", "tech.hunting", "tech.early_trade",
 			"tech.gold_panning", "tech.surface_silver_collection",
 			"tech.hide_scraping", "tech.deadwood_collection"]:
 		assert((catalog.starter_eligible_technology_ids as PackedStringArray).has(starter_id),
 			starter_id)
-	for leftover_id in ["tech.stone_knapping",
+	for leftover_id in ["tech.early_knowledge_institution", "tech.stone_knapping",
 			"tech.freshwater_fishing", "tech.wild_flax_collection",
 			"tech.oral_memory_practice", "tech.turf_cutting"]:
 		var leftover_index := (catalog.technology_ids as PackedStringArray).find(leftover_id)

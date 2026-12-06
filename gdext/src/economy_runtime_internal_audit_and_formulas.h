@@ -121,6 +121,16 @@
                                                 int64_t &saturation_count);
     int64_t variant_unit_price(int32_t market, int32_t variant_id,
                                int64_t &saturation_count) const;
+    bool good_has_local_feasible_producer(int32_t market, int32_t good_id,
+                                          bool frozen,
+                                          int64_t &saturation_count) const;
+    void prune_substituted_variant_scores(
+        int32_t market, const std::vector<int64_t> *stock_floor,
+        const std::vector<int32_t> *price_override, bool frozen,
+        std::vector<int64_t> &variant_scores,
+        const std::vector<int64_t> *variant_prices,
+        std::vector<int64_t> &need_score_sums,
+        int64_t &saturation_count) const;
     void build_demand_basis(int32_t market, const EnvironmentSample &sample,
                             std::vector<int64_t> &variant_scores,
                             std::vector<int64_t> &variant_prices,

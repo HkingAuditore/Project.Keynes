@@ -44,7 +44,7 @@ var _head: HBoxContainer
 var _name: Label
 var _badge: Label
 var _effects: Label
-var _actions: HBoxContainer
+var _actions: HFlowContainer
 var _detail: Button
 var _locate: Button
 var _unequip: Button
@@ -118,7 +118,7 @@ func _init() -> void:
 	title_block.add_theme_constant_override("separation", -3)
 	title_block.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_head.add_child(title_block)
-	_slot_label = ArtScript.label("", 10, ArtScript.INK_MUTED,
+	_slot_label = ArtScript.label("", 14, ArtScript.INK_MUTED,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	_slot_label.name = "SlotClass"
 	_slot_label.add_theme_font_override("font", BODY_FONT)
@@ -130,14 +130,16 @@ func _init() -> void:
 	_name.clip_text = true
 	_name.max_lines_visible = 1
 	title_block.add_child(_name)
-	_badge = ArtScript.label("", 9, ArtScript.VERMILION,
+	_badge = ArtScript.label("", 14, ArtScript.VERMILION,
 		HORIZONTAL_ALIGNMENT_RIGHT)
 	_badge.visible = false
 	_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_head.add_child(_badge)
-	_actions = HBoxContainer.new()
-	_actions.add_theme_constant_override("separation", 8)
-	_actions.alignment = BoxContainer.ALIGNMENT_END
+	_actions = HFlowContainer.new()
+	_actions.add_theme_constant_override("h_separation", 8)
+	_actions.add_theme_constant_override("v_separation", 4)
+	_actions.alignment = FlowContainer.ALIGNMENT_END
+	_actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_actions.mouse_filter = Control.MOUSE_FILTER_PASS
 	_info.add_child(_actions)
@@ -161,7 +163,7 @@ func _init() -> void:
 	_promote = _action_button("晋")
 	_promote.pressed.connect(func() -> void: promote_requested.emit(occupied_id))
 	_actions.add_child(_promote)
-	_effects = ArtScript.label("", 10, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
+	_effects = ArtScript.label("", 15, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
 	_effects.add_theme_font_override("font", UITokens.dossier_font("sans"))
 	_effects.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_effects.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -194,7 +196,7 @@ func _init() -> void:
 	_empty_label.max_lines_visible = 1
 	_empty_label.visible = false
 	empty_copy.add_child(_empty_label)
-	_empty_hint = ArtScript.label("", 9, ArtScript.INK_MUTED,
+	_empty_hint = ArtScript.label("", 14, ArtScript.INK_MUTED,
 		HORIZONTAL_ALIGNMENT_LEFT)
 	_empty_hint.add_theme_font_override("font", BODY_FONT)
 	_empty_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -287,10 +289,12 @@ func set_row(data: Dictionary) -> void:
 	_slot_label.text = "民族精神" if spirit else "国家理念"
 	_slot_label.add_theme_color_override("font_color",
 		ArtScript.GOLD_LEAF if spirit else ArtScript.INK_MUTED)
-	# The section band and the ceremonial alcove already identify a spirit.
-	# Keep the badge for temporary command state only, never as a repeated class.
-	_badge.visible = pending
-	_badge.text = "待生效"
+	# Do not surface "待生效" text badges; settled slot + tactile stamp carry feedback.
+	var was_pending := bool(_data.get("pending", false))
+	_badge.visible = false
+	_badge.text = ""
+	if pending and not was_pending and is_inside_tree():
+		UIAnimation.stamp_confirm(self)
 	_actions.visible = true
 	_detail.visible = true
 	var has_cells := bool(data.get("has_target_cells", false))
@@ -341,7 +345,7 @@ func level_meter() -> Control:
 	return _level_meter
 
 
-func actions() -> HBoxContainer:
+func actions() -> Container:
 	return _actions
 
 
@@ -350,7 +354,7 @@ func _action_button(text: String) -> Button:
 	button.text = text
 	button.text = "晋升" if text == "晋" else text
 	button.theme_type_variation = &"PKDossierRowButton"
-	button.custom_minimum_size = Vector2(62, 34)
+	button.custom_minimum_size = Vector2(62, 36)
 	button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 	button.add_theme_font_size_override("font_size", 17)
 	button.focus_mode = Control.FOCUS_ALL
@@ -373,7 +377,8 @@ func _apply_metrics() -> void:
 		_content.add_theme_constant_override("margin_bottom", 3)
 	_row.add_theme_constant_override("separation", 7 if _compact else 10)
 	if _actions != null:
-		_actions.add_theme_constant_override("separation", 5 if _compact else 8)
+		_actions.add_theme_constant_override("h_separation", 5 if _compact else 8)
+		_actions.add_theme_constant_override("v_separation", 4 if _compact else 6)
 		var btn_w := 50.0 if _compact else 62.0
 		for btn in [_detail, _locate, _unequip, _promote]:
 			if btn != null:
@@ -387,7 +392,7 @@ func _apply_metrics() -> void:
 			if kind == 1 else Vector2(42, 42)
 	_name.add_theme_font_size_override("font_size",
 		(18 if _compact else 20) if kind == 1 else (21 if _compact else 24))
-	_slot_label.add_theme_font_size_override("font_size", 10 if kind == 1 else 11)
+	_slot_label.add_theme_font_size_override("font_size", 14)
 	_effects.add_theme_font_size_override("font_size", 17)
 	_badge.add_theme_font_size_override("font_size", 15)
 	_empty_label.add_theme_font_size_override("font_size",

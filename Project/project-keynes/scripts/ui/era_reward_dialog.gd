@@ -63,7 +63,7 @@ func _ready() -> void:
 		metric_margin.add_theme_constant_override("margin_top", 2)
 		metric_margin.add_theme_constant_override("margin_bottom", 2)
 		(metric.get_node("Margin/Row/IconBadge") as Control).custom_minimum_size = Vector2(22, 24)
-		metric.get_node("%TitleLabel").add_theme_font_size_override("font_size", 13)
+		metric.get_node("%TitleLabel").add_theme_font_size_override("font_size", 14)
 		metric.get_node("%ValueLabel").add_theme_font_size_override("font_size", 22)
 	# 指标与问题之间只留一条压淡的笺线，不再单独包一层卡片。
 	(%ProblemRule as ColorRect).color = Color(UITokens.DOSSIER_RULE, 0.30)
@@ -226,6 +226,8 @@ func _on_choice_pressed(index: int) -> void:
 	show_pending()
 	for choice in _choices.size():
 		_choices[choice].mark_selected(choice == index)
+	UIAnimation.stamp_confirm(_choices[index])
+	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	choice_requested.emit(_offer_generation, index)
 
 func _setup_focus_neighbors() -> void:
@@ -238,8 +240,9 @@ func _setup_focus_neighbors() -> void:
 func _layout_popup() -> void:
 	if not is_node_ready():
 		return
-	var viewport_size := get_viewport_rect().size
-	var width := minf(UITokens.ERA_POPUP_WIDTH, maxf(280.0, viewport_size.x - 32.0))
+	var parent_ctrl := get_parent() as Control
+	var host_size := parent_ctrl.size if parent_ctrl != null and parent_ctrl.size.x > 1.0 and parent_ctrl.size.y > 1.0 else get_viewport_rect().size
+	var width := minf(UITokens.ERA_POPUP_WIDTH, maxf(280.0, host_size.x - 32.0))
 	_metrics.columns = 3 if width >= 480.0 else 2
 	_alert_icons.columns = _metrics.columns
 	# 指标与问题共用同一套等分列宽：问题行才会和上面的三列严格对齐。
@@ -259,6 +262,19 @@ func _layout_popup() -> void:
 		var chip := _alert_icons.get_node(String(_alert_key_to_node[key])) as Control
 		chip.custom_minimum_size.x = cell_width
 	(%Clear as Control).custom_minimum_size.x = cell_width
+	var compact_height := host_size.y < 680.0
+	if _offer_open and compact_height:
+		_metrics.visible = false
+		_alert_icons.visible = false
+		var rule := get_node_or_null("%ProblemRule") as CanvasItem
+		if rule != null:
+			rule.visible = false
+	else:
+		_metrics.visible = true
+		_alert_icons.visible = true
+		var rule := get_node_or_null("%ProblemRule") as CanvasItem
+		if rule != null:
+			rule.visible = true
 	var top := UITokens.ERA_BADGE_OPEN_Y + UITokens.ERA_BADGE_SIZE + UITokens.ERA_POPUP_GAP
 	var overview_height := (_popup.get_node("Overview") as Control).get_combined_minimum_size().y
 	var desired_height := overview_height
@@ -267,25 +283,28 @@ func _layout_popup() -> void:
 		if _status.visible:
 			reward_height += _status.get_combined_minimum_size().y + 6.0
 		desired_height = overview_height + 12.0 + reward_height
-	if TouchUI.is_touch() or viewport_size.y < 820.0:
-		if top + desired_height > viewport_size.y - 16.0:
-			top = clampf(viewport_size.y - desired_height - 16.0, 16.0, top)
-	var available := maxf(150.0, viewport_size.y - top - 16.0)
+	if TouchUI.is_touch() or host_size.y < 820.0:
+		if top + desired_height > host_size.y - 16.0:
+			var min_top := 68.0 if host_size.y >= 540.0 else 16.0
+			top = clampf(host_size.y - desired_height - 16.0, min_top, top)
+	var available := maxf(150.0, host_size.y - top - 16.0)
 	var height := minf(available, desired_height) if _offer_open else overview_height
 	# 无论有没有奖励卡，弹窗都不许越过视口下沿：触摸档按钮抬到 88 后，概览页也比
 	# 桌面高出一截，手机上「稍后」若被推出屏幕就等于关不掉。
 	height = clampf(height, 120.0, available)
-	_popup.position = Vector2((viewport_size.x - width) * 0.5, top)
+	_popup.position = Vector2((host_size.x - width) * 0.5, top)
 	_popup.size = Vector2(width, height)
 
 func show_error(message: String) -> void:
 	_pending = false
 	_close.disabled = false
 	for choice in _choices:
-		choice.set_pending(true)
-	_status.text = "奖励提交未完成：%s" % message
+		choice.set_pending(false)
+	_status.text = "未能领取：%s" % message
 	_status.modulate = UITokens.RISK
 	_status.visible = true
+	UIAnimation.reject_shake(_popup)
+	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"close")
 	_layout_popup.call_deferred()
 
 func show_pending() -> void:
@@ -293,9 +312,8 @@ func show_pending() -> void:
 	_close.disabled = true
 	for choice in _choices:
 		choice.set_pending(true)
-	_status.text = "正在确认奖励……"
-	_status.modulate = UITokens.ARCHIVE_INK_MUTED
-	_status.visible = true
+	_status.text = ""
+	_status.visible = false
 	_layout_popup.call_deferred()
 
 func close_offer() -> void:

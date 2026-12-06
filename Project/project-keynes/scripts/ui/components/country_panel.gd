@@ -2,6 +2,8 @@ extends Control
 class_name CountryPanel
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
+const CountryMobileShell = preload("res://scripts/ui/components/country_mobile_shell.gd")
 
 # Each country affair is a standalone full-bleed screen. The shell owns nothing
 # but framing, so no screen inherits another domain's dossier chrome or tabs.
@@ -62,6 +64,7 @@ var _section_id := ""
 var _compact := false
 var _docked := false
 var _player_controller = null
+var _mobile_shell = CountryMobileShell.new()
 
 
 func _ready() -> void:
@@ -182,10 +185,26 @@ func close_from_player() -> void:
 
 
 func close_panel() -> void:
+	_mobile_shell.on_panel_closed()
 	if not visible:
 		return
 	UIAnimation.fade_slide_out(self, Vector2.ZERO, UITokens.ANIM_FAST)
 	close_requested.emit()
+
+
+func has_mobile_subview() -> bool:
+	return _mobile_shell.has_mobile_subview(self)
+
+
+func pop_mobile_subview() -> bool:
+	return _mobile_shell.pop_mobile_subview(self)
+
+
+func reset_for_world() -> void:
+	_docked = false
+	_mobile_shell.on_panel_closed()
+	if _technology_workspace != null and _technology_workspace.has_method("reset_navigation"):
+		_technology_workspace.reset_navigation()
 
 
 func is_panel_open() -> bool:
@@ -290,7 +309,9 @@ func layout_diagnostics() -> Dictionary:
 func navigation_report() -> Dictionary:
 	return {
 		"desktop_visible": _nav_rail != null and _nav_rail.visible,
-		"mobile_visible": _mobile_nav != null and _mobile_nav.visible,
+		"mobile_visible": (_mobile_nav != null and _mobile_nav.visible) \
+			or _mobile_shell.is_header_visible(),
+		"hierarchical_header": _mobile_shell.is_header_visible(),
 		"active": _section_id,
 		"desktop_count": _nav_buttons.size(),
 		"mobile_count": _mobile_nav_buttons.size(),
@@ -327,14 +348,14 @@ func _apply_section() -> void:
 		# 实现），这里统一按能力调用，避免 "Nonexistent function 'set_compact'" 刷屏。
 		if _technology_workspace.has_method("set_compact"):
 			_technology_workspace.set_compact(_compact)
-		if _technology_workspace.has_method("reset_navigation"):
-			_technology_workspace.reset_navigation()
+		_mobile_shell.update_header(self)
 		return
 	if economy_open:
 		_economy_dossier.set_player_controller(_player_controller)
 		if _economy_dossier.has_method("set_compact"):
 			_economy_dossier.set_compact(_compact)
 		_economy_dossier.set_model(_model)
+		_mobile_shell.update_header(self)
 		return
 	if politics_open:
 		if _politics_workspace.has_method("set_player_controller"):
@@ -342,6 +363,7 @@ func _apply_section() -> void:
 		_politics_workspace.set_model(_model)
 		if _politics_workspace.has_method("set_compact"):
 			_politics_workspace.set_compact(_compact)
+		_mobile_shell.update_header(self)
 		return
 	if military_open:
 		if _military_workspace.has_method("set_player_controller"):
@@ -349,6 +371,7 @@ func _apply_section() -> void:
 		_military_workspace.set_model(_model)
 		if _military_workspace.has_method("set_compact"):
 			_military_workspace.set_compact(_compact)
+		_mobile_shell.update_header(self)
 		return
 	if diplomacy_open:
 		if _diplomacy_workspace.has_method("set_player_controller"):
@@ -356,6 +379,7 @@ func _apply_section() -> void:
 		_diplomacy_workspace.set_model(_model)
 		if _diplomacy_workspace.has_method("set_compact"):
 			_diplomacy_workspace.set_compact(_compact)
+		_mobile_shell.update_header(self)
 		return
 
 
@@ -540,6 +564,7 @@ func _update_responsive_layout() -> void:
 		_military_workspace.set_compact(_compact)
 	if _diplomacy_workspace != null and _diplomacy_workspace.has_method("set_compact"):
 		_diplomacy_workspace.set_compact(_compact)
+	_mobile_shell.sync(self)
 	_place_hinges()
 
 

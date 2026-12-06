@@ -115,7 +115,7 @@ func set_compact_summary(data: Dictionary) -> void:
 	if _population_icon != null:
 		_population_icon.custom_minimum_size = Vector2(16.0, 16.0)
 		_population_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_effect.add_theme_font_size_override("font_size", 12)
+	_effect.add_theme_font_size_override("font_size", 14)
 	_effect.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_effect.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_effect.max_lines_visible = 1
@@ -132,27 +132,13 @@ func set_compact_summary(data: Dictionary) -> void:
 	queue_redraw()
 
 
-func apply_preview_summary(traits: Dictionary, effects: Dictionary) -> void:
+func apply_preview_summary(_traits: Dictionary, _effects: Dictionary) -> void:
 	if _name == null:
 		_ready()
 	_preview_loaded = true
-	var trait_names: PackedStringArray = traits.get("display_names", PackedStringArray())
-	var effect_names: PackedStringArray = effects.get("effect_display_names", PackedStringArray())
-	var current_copy: PackedStringArray = effects.get("effect_current_descriptions",
-		effects.get("effect_descriptions", PackedStringArray()))
-	var parts := PackedStringArray()
-	if not trait_names.is_empty():
-		parts.append(_join_head(trait_names, 2))
-	if not effect_names.is_empty():
-		var effect_text := String(effect_names[0])
-		if not current_copy.is_empty():
-			effect_text += " · " + _short_effect_copy(String(current_copy[0]))
-		parts.append(effect_text)
-	if not parts.is_empty():
-		_effect.text = _metric_copy(" · ".join(parts))
-		_effect.visible = true
-	# The right-hand dossier is the single detailed reading surface. Avoid a
-	# second native tooltip that can cover it and repeat the same family facts.
+	# Keep left-hand directory rows visually consistent: never overwrite the
+	# dispatchable count / summary line on hover or selection. Detailed traits
+	# and effects belong exclusively in the right-hand decision pane.
 	tooltip_text = ""
 	_sync_visual_state()
 	queue_redraw()
@@ -184,18 +170,25 @@ static func _short_effect_copy(value: String) -> String:
 func _sync_visual_state() -> void:
 	if _name == null or _effect == null or _population == null:
 		return
-	var active := button_pressed and toggle_mode
+	var active := button_pressed and toggle_mode and not disabled
 	_effect.visible = true
-	_name.add_theme_color_override("font_color",
-		UITokens.ARCHIVE_PAPER_LIGHT if active else UITokens.ARCHIVE_INK)
-	_effect.add_theme_color_override("font_color",
-		Color(UITokens.ARCHIVE_PAPER_LIGHT, 0.86) if active else UITokens.ARCHIVE_INK_MUTED)
-	_population.add_theme_color_override("font_color",
-		UITokens.ARCHIVE_PAPER_LIGHT if active else UITokens.DOSSIER_OXBLOOD)
-	if _population_icon != null:
-		_population_icon.modulate = Color.WHITE if active else Color(1.0, 1.0, 1.0, 0.88)
-	if not _preview_loaded:
-		_effect.text = _metric_copy(_default_compact_effect())
+	if disabled:
+		var muted := Color(UITokens.ARCHIVE_INK_MUTED, 0.72)
+		_name.add_theme_color_override("font_color", muted)
+		_effect.add_theme_color_override("font_color", Color(UITokens.ARCHIVE_INK_MUTED, 0.62))
+		_population.add_theme_color_override("font_color", muted)
+		if _population_icon != null:
+			_population_icon.modulate = Color(1.0, 1.0, 1.0, 0.45)
+	else:
+		_name.add_theme_color_override("font_color",
+			UITokens.ARCHIVE_PAPER_LIGHT if active else UITokens.ARCHIVE_INK)
+		_effect.add_theme_color_override("font_color",
+			Color(UITokens.ARCHIVE_PAPER_LIGHT, 0.86) if active else UITokens.ARCHIVE_INK_MUTED)
+		_population.add_theme_color_override("font_color",
+			UITokens.ARCHIVE_PAPER_LIGHT if active else UITokens.DOSSIER_OXBLOOD)
+		if _population_icon != null:
+			_population_icon.modulate = Color.WHITE if active else Color(1.0, 1.0, 1.0, 0.88)
+	_effect.text = _metric_copy(_default_compact_effect())
 	_sync_tooltip()
 
 
@@ -212,7 +205,7 @@ func _sync_tooltip() -> void:
 
 func _draw() -> void:
 	var rect := Rect2(Vector2(1.0, 1.0), Vector2(maxf(2.0, size.x - 2.0), maxf(2.0, size.y - 2.0)))
-	var active := button_pressed and toggle_mode
+	var active := button_pressed and toggle_mode and not disabled
 	var bg := Color(UITokens.DOSSIER_PAPER, 0.86)
 	var border := Color(UITokens.DOSSIER_RULE, 0.52)
 	var border_w := 1.0

@@ -7,7 +7,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="Header" type="Button" parent="."]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 toggle_mode = true
@@ -40,17 +40,21 @@ size_flags_vertical = 4
 mouse_filter = 2
 
 [node name="Label" type="Label" parent="Header/Row"]
+custom_minimum_size = Vector2(88, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 vertical_alignment = 1
+clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
 
 [node name="Summary" type="Label" parent="Header/Row"]
 visible = false
+custom_minimum_size = Vector2(44, 0)
 layout_mode = 2
 vertical_alignment = 1
 horizontal_alignment = 2
+clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierMuted"
 

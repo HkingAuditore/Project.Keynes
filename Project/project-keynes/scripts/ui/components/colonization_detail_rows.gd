@@ -4,13 +4,13 @@ class_name ColonizationDetailRows
 ## 开拓面板右侧的家风/偏好/效果读数：一条一行「标题 —— 读数」，下面跟一句自动换行的说明，
 ## 需要时再补一条强度条。只画后台已发布的内容，排序与折叠都在调用方算好。
 
-const TITLE_SIZE := 20
-const VALUE_SIZE := 18
-const DETAIL_SIZE := 17
-const HEAD_HEIGHT := 26.0
-const BAR_HEIGHT := 6.0
-const BAR_GAP := 8.0
-const ROW_GAP := 14.0
+const TITLE_SIZE := 15
+const VALUE_SIZE := 14
+const DETAIL_SIZE := 13
+const HEAD_HEIGHT := 21.0
+const BAR_HEIGHT := 5.0
+const BAR_GAP := 6.0
+const ROW_GAP := 10.0
 const PAD_X := 2.0
 
 var _rows: Array = []
@@ -102,11 +102,11 @@ func _draw() -> void:
 		var value_width := 0.0 if value.is_empty() \
 			else _text_width(value, VALUE_SIZE, "sans_strong")
 		var title_room := maxf(40.0, size.x - PAD_X * 2.0 - value_width - 12.0)
-		_text(Vector2(PAD_X + (1.0 - appear) * 6.0, y + 19.0),
+		_text(Vector2(PAD_X + (1.0 - appear) * 6.0, y + 15.0),
 			_fit_text(String(row.get("title", "")), TITLE_SIZE, title_room, "sans_strong"),
 			TITLE_SIZE, Color(UITokens.DOSSIER_INK, appear), "sans_strong")
 		if not value.is_empty():
-			_text(Vector2(size.x - PAD_X - value_width, y + 19.0), value, VALUE_SIZE,
+			_text(Vector2(size.x - PAD_X - value_width, y + 15.0), value, VALUE_SIZE,
 				Color(accent, appear), "sans_strong", HORIZONTAL_ALIGNMENT_RIGHT,
 				value_width)
 		y += HEAD_HEIGHT

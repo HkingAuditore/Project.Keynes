@@ -35,7 +35,12 @@ var route_card_icon: IconBadge
 var route_ready_pill: Label
 var route_facts: InspectorFactGrid
 var kit_badges: BadgeRow
+var kit_prof_kicker: Label
+var kit_prof_badges: BadgeRow
 var route_notes: InspectorNoteList
+var source_filter_bar: HFlowContainer
+var source_filter_cell := -1
+var source_filter_identity := ""
 var traits_block: Control
 var traits_head: Control
 var traits_box: VBoxContainer
@@ -51,12 +56,13 @@ var half_population_button: Button
 var resource_lens_button: Button
 var view_expeditions_button: Button
 var family_detail_toggle: Button
-var family_details_expanded := true
+var family_details_expanded := false
 var prospect_card: Control
 var prospect_icon: IconBadge
 var prospect_title: Label
 var prospect_subtitle: Label
 var prospect_locate_button: Button
+var prospect_retarget_button: Button
 var prospect_facts: InspectorFactGrid
 var prospect_resource_kicker: Label
 var prospect_resource_badges: BadgeRow
@@ -69,3 +75,5 @@ var source_travel_days: Dictionary = {}
 var preview_hovering := false
 var preview_retry_scheduled := false
 var identity_pulse_tween: Tween
+var map_pick_pill: Control
+var map_pick_collapsed := false

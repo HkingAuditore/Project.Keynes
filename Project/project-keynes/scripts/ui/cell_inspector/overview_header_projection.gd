@@ -175,7 +175,7 @@ static func _gdp_kpi(host, cell_idx: int) -> Dictionary:
 		"id": "kpi_gdp", "title": "GDP", "icon": &"metric.treasury",
 		"kind": "money", "value": ytd, "decimals": 0,
 		"caption": "日均 %s" % per_day_text,
-		"tooltip": "本地年内累计产值（已计 %d/%d 天）。收入法：建筑营收 − 中间投入 − 维护 = 工资 + 营业盈余，不含营业税。日均 %s。" % [days, days_per_year, per_day_text],
+		"tooltip": "本地年内累计产值（已计 %d/%d 天）· 日均 %s" % [days, days_per_year, per_day_text],
 	}
 
 

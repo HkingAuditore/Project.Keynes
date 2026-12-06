@@ -262,6 +262,9 @@ const TOUCH_GM_DOUBLE_WINDOW_MS := 800
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		var stack_script := preload("res://scripts/ui/ui_screen_stack.gd")
+		if not stack_script.consume_go_back():
+			return
 		if _annual_report_flow.is_open():
 			if _ui_manager != null:
 				_ui_manager.dismiss_overlay_menu()

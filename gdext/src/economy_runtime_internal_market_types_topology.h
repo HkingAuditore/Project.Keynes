@@ -183,7 +183,35 @@
         TRADE_LINE_EXPORT_SUBSIDY = 1U << 3,
         TRADE_LINE_IMPORT_TAX = 1U << 4,
         TRADE_LINE_EXPORT_TAX = 1U << 5,
+        TRADE_LINE_WATER_ROUTE = 1U << 6,
+        TRADE_LINE_MARITIME_ROUTE = 1U << 7,
     };
+
+    static constexpr int32_t ROUTE_CACHE_COST_MASK = 0x1FFFFFFF;
+    static constexpr int32_t ROUTE_CACHE_WATER_BIT = 1 << 29;
+    static constexpr int32_t ROUTE_CACHE_MARITIME_BIT = 1 << 30;
+
+    static int32_t encode_route_cache_entry(int32_t cost, uint8_t route_flags) {
+        if (cost <= 0) return cost;
+        int32_t encoded = std::min(cost, ROUTE_CACHE_COST_MASK);
+        if ((route_flags & TRADE_LINE_WATER_ROUTE) != 0)
+            encoded |= ROUTE_CACHE_WATER_BIT;
+        if ((route_flags & TRADE_LINE_MARITIME_ROUTE) != 0)
+            encoded |= ROUTE_CACHE_MARITIME_BIT;
+        return encoded;
+    }
+
+    static int32_t decode_route_cache_cost(int32_t entry) {
+        return entry > 0 ? (entry & ROUTE_CACHE_COST_MASK) : entry;
+    }
+
+    static uint8_t decode_route_cache_flags(int32_t entry) {
+        if (entry <= 0) return 0;
+        uint8_t flags = 0;
+        if ((entry & ROUTE_CACHE_WATER_BIT) != 0) flags |= TRADE_LINE_WATER_ROUTE;
+        if ((entry & ROUTE_CACHE_MARITIME_BIT) != 0) flags |= TRADE_LINE_MARITIME_ROUTE;
+        return flags;
+    }
 
     struct TradeQuote {
         int64_t base = 0;
@@ -223,6 +251,7 @@
         std::vector<TradeCandidate> deferred_subsidy_candidates;
         std::vector<int64_t> distance;
         std::vector<uint32_t> distance_stamp;
+        std::vector<uint8_t> distance_route_flags;
         std::vector<int32_t> target_signal;
         std::vector<uint32_t> target_stamp;
         std::vector<std::pair<int64_t, int32_t>> heap;
@@ -253,6 +282,7 @@
             deferred_subsidy_candidates.clear();
             distance.clear();
             distance_stamp.clear();
+            distance_route_flags.clear();
             target_signal.clear();
             target_stamp.clear();
             heap.clear();

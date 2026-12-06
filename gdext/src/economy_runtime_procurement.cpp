@@ -105,7 +105,8 @@ Dictionary NativeEconomyRuntime::set_country_procurement_policy(
 Dictionary NativeEconomyRuntime::set_era_procurement_target(
         int64_t country_handle, bool active, const PackedInt32Array &good_indices,
         const PackedInt64Array &required_quantities, int64_t effective_day,
-        int64_t sequence) {
+        int64_t sequence, const PackedInt32Array &candidate_offsets,
+        const PackedInt32Array &candidate_goods) {
     Dictionary out;
     if (_country_runtime == nullptr || !country_reads().valid_handle(country_handle)) {
         out["ok"] = false;
@@ -117,31 +118,95 @@ Dictionary NativeEconomyRuntime::set_era_procurement_target(
         out["code"] = "era_procurement_target_shape_invalid";
         return out;
     }
+    const bool has_candidates = !candidate_offsets.is_empty() || !candidate_goods.is_empty();
+    if (active && has_candidates &&
+        (candidate_offsets.size() != good_indices.size() + 1 ||
+         candidate_offsets[0] != 0 ||
+         candidate_offsets[good_indices.size()] != candidate_goods.size())) {
+        out["ok"] = false;
+        out["code"] = "era_procurement_target_shape_invalid";
+        return out;
+    }
     const int32_t good_count = static_cast<int32_t>(_good_ids.size());
     PendingProcurementUpdate update;
     update.kind = 2;
     update.country_handle = static_cast<uint64_t>(country_handle);
     update.flag = active;
     if (active) {
-        for (int64_t i = 0; i < good_indices.size(); ++i) {
-            const int32_t good = good_indices[i];
-            const int64_t quantity = required_quantities[i];
-            if (good < 0 || good >= good_count || quantity < 0) {
-                out["ok"] = false;
-                out["code"] = "era_procurement_target_good_invalid";
-                return out;
+        update.candidate_offsets.push_back(0);
+        if (has_candidates) {
+            std::vector<uint8_t> claimed(static_cast<size_t>(std::max(0, good_count)), 0);
+            for (int64_t i = 0; i < good_indices.size(); ++i) {
+                const int32_t good = good_indices[i];
+                const int64_t quantity = required_quantities[i];
+                const int32_t start = candidate_offsets[i];
+                const int32_t end = candidate_offsets[i + 1];
+                if (good < 0 || good >= good_count || quantity < 0) {
+                    out["ok"] = false;
+                    out["code"] = "era_procurement_target_good_invalid";
+                    return out;
+                }
+                if (end <= start || start < 0 || end > candidate_goods.size()) {
+                    out["ok"] = false;
+                    out["code"] = "era_procurement_target_shape_invalid";
+                    return out;
+                }
+                bool primary_present = false;
+                std::vector<int32_t> line_cands;
+                for (int32_t edge = start; edge < end; ++edge) {
+                    const int32_t cand = candidate_goods[edge];
+                    if (cand < 0 || cand >= good_count) {
+                        out["ok"] = false;
+                        out["code"] = "era_procurement_target_good_invalid";
+                        return out;
+                    }
+                    if (std::find(line_cands.begin(), line_cands.end(), cand) != line_cands.end())
+                        continue;
+                    if (claimed[static_cast<size_t>(cand)] != 0) {
+                        out["ok"] = false;
+                        out["code"] = "era_procurement_target_shape_invalid";
+                        return out;
+                    }
+                    if (cand == good) primary_present = true;
+                    line_cands.push_back(cand);
+                }
+                if (!primary_present) {
+                    out["ok"] = false;
+                    out["code"] = "era_procurement_target_shape_invalid";
+                    return out;
+                }
+                for (const int32_t cand : line_cands) {
+                    claimed[static_cast<size_t>(cand)] = 1;
+                    update.candidate_goods.push_back(cand);
+                }
+                update.goods.push_back(good);
+                update.quantities.push_back(quantity);
+                update.candidate_offsets.push_back(
+                    static_cast<int32_t>(update.candidate_goods.size()));
             }
-            // Merge duplicate goods so the deterministic line order is unique.
-            const auto found = std::find(update.goods.begin(), update.goods.end(), good);
-            if (found != update.goods.end()) {
-                int64_t sat = 0;
-                int64_t &total = update.quantities[static_cast<size_t>(
-                    found - update.goods.begin())];
-                total = saturating_add(total, quantity, sat);
-                continue;
+        } else {
+            for (int64_t i = 0; i < good_indices.size(); ++i) {
+                const int32_t good = good_indices[i];
+                const int64_t quantity = required_quantities[i];
+                if (good < 0 || good >= good_count || quantity < 0) {
+                    out["ok"] = false;
+                    out["code"] = "era_procurement_target_good_invalid";
+                    return out;
+                }
+                const auto found = std::find(update.goods.begin(), update.goods.end(), good);
+                if (found != update.goods.end()) {
+                    int64_t sat = 0;
+                    int64_t &total = update.quantities[static_cast<size_t>(
+                        found - update.goods.begin())];
+                    total = saturating_add(total, quantity, sat);
+                    continue;
+                }
+                update.goods.push_back(good);
+                update.quantities.push_back(quantity);
+                update.candidate_goods.push_back(good);
+                update.candidate_offsets.push_back(
+                    static_cast<int32_t>(update.candidate_goods.size()));
             }
-            update.goods.push_back(good);
-            update.quantities.push_back(quantity);
         }
     }
     update.effective_day = std::max<int64_t>(0, effective_day);
@@ -228,13 +293,22 @@ void NativeEconomyRuntime::apply_pending_procurement_updates(int64_t day_index) 
             }
             std::vector<EraProcurementLine> lines;
             lines.reserve(update.goods.size());
+            const bool offsets_ok = update.candidate_offsets.size() == update.goods.size() + 1;
             for (size_t i = 0; i < update.goods.size(); ++i) {
                 EraProcurementLine line;
                 line.good = update.goods[i];
                 line.required = update.quantities[i];
+                if (offsets_ok) {
+                    const int32_t s = update.candidate_offsets[i];
+                    const int32_t e = update.candidate_offsets[i + 1];
+                    for (int32_t edge = s; edge < e &&
+                         static_cast<size_t>(edge) < update.candidate_goods.size(); ++edge)
+                        line.candidates.push_back(update.candidate_goods[static_cast<size_t>(edge)]);
+                }
+                if (line.candidates.empty()) line.candidates.push_back(line.good);
                 for (const EraProcurementLine &old : state.era_goods)
                     if (old.good == line.good) line.purchased_total = old.purchased_total;
-                lines.push_back(line);
+                lines.push_back(std::move(line));
             }
             state.era_active = true;
             state.era_goods.swap(lines);
@@ -258,6 +332,15 @@ NativeEconomyRuntime::procurement_state_for_slot(int32_t country) const {
     const auto found = _country_procurement.find(
         _epoch_country_handles[static_cast<size_t>(country)]);
     return found == _country_procurement.end() ? nullptr : &found->second;
+}
+
+int64_t NativeEconomyRuntime::era_line_stock_for_slot(
+        int32_t country, const EraProcurementLine &line) const {
+    if (line.candidates.empty()) return country_reads().good_for_slot(country, line.good);
+    int64_t total = 0, sat = 0;
+    for (const int32_t cand : line.candidates)
+        total = saturating_add(total, country_reads().good_for_slot(country, cand), sat);
+    return total;
 }
 
 bool NativeEconomyRuntime::research_procurement_policy_for(
@@ -335,7 +418,7 @@ void NativeEconomyRuntime::freeze_epoch_procurement_budgets() {
         bool era_demand = false;
         if (state->era_active) {
             for (const EraProcurementLine &line : state->era_goods) {
-                if (line.required > country_reads().good_for_slot(country, line.good)) {
+                if (line.required > era_line_stock_for_slot(country, line)) {
                     era_demand = true;
                     break;
                 }
@@ -522,13 +605,24 @@ Dictionary NativeEconomyRuntime::country_procurement_snapshot(int64_t country_ha
                 era_active = update.flag;
                 std::vector<EraProcurementLine> next;
                 if (update.flag) {
+                    const bool offsets_ok =
+                        update.candidate_offsets.size() == update.goods.size() + 1;
                     for (size_t i = 0; i < update.goods.size(); ++i) {
                         EraProcurementLine line;
                         line.good = update.goods[i];
                         line.required = update.quantities[i];
+                        if (offsets_ok) {
+                            const int32_t s = update.candidate_offsets[i];
+                            const int32_t e = update.candidate_offsets[i + 1];
+                            for (int32_t edge = s; edge < e &&
+                                 static_cast<size_t>(edge) < update.candidate_goods.size(); ++edge)
+                                line.candidates.push_back(
+                                    update.candidate_goods[static_cast<size_t>(edge)]);
+                        }
+                        if (line.candidates.empty()) line.candidates.push_back(line.good);
                         for (const EraProcurementLine &old : lines)
                             if (old.good == line.good) line.purchased_total = old.purchased_total;
-                        next.push_back(line);
+                        next.push_back(std::move(line));
                     }
                 }
                 lines.swap(next);
@@ -593,7 +687,7 @@ Dictionary NativeEconomyRuntime::country_procurement_snapshot(int64_t country_ha
     Array goods;
     for (const EraProcurementLine &line : lines) {
         Dictionary row;
-        const int64_t stock = country_reads().good_for_slot(slot, line.good);
+        const int64_t stock = era_line_stock_for_slot(slot, line);
         row["good_index"] = line.good;
         row["required"] = line.required;
         row["treasury_stock"] = stock;

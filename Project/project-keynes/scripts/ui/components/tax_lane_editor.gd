@@ -6,6 +6,7 @@ signal reset_requested(scope: String, kind: String, item_id: String)
 signal editing_finished()
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
 const TouchValueFieldScript = preload("res://scripts/ui/components/touch_value_field.gd")
 const COMMIT_DELAY_SEC := 0.18
 const TAX_RATE_MIN_BP := -100000
@@ -161,6 +162,9 @@ func mark_pending(rate: int, mode: int = TAX_MODE_PERCENT_BP) -> void:
 	_reset.visible = false
 	_clock.visible = true
 	_refresh_note()
+	if is_inside_tree():
+		UIAnimation.stamp_confirm(self)
+		UIAudioFeedback.play_for(self, &"tick")
 	# 排在 SpinBox 自身的 DEFERRED text_submitted / editing_toggled 之后。
 	call_deferred("_restore_pending_spin")
 
@@ -297,6 +301,9 @@ func _restore_pending_spin() -> void:
 func show_rejection(message: String) -> void:
 	_rejection = message
 	_refresh_note()
+	if not message.is_empty() and is_inside_tree():
+		UIAnimation.reject_shake(self)
+		UIAudioFeedback.play_for(self, &"close")
 
 
 func _refresh_note() -> void:
@@ -311,9 +318,7 @@ func _refresh_note() -> void:
 	var effective_mode := int(_data.get("effective_mode", mode))
 	var prefix := "国家默认" if String(_data.get("scope", "item")) == "default" else "此地默认"
 	if _pending:
-		_note.text = "当前有效 %s · 待生效 %s" % [
-			_format_value(effective, effective_mode),
-			_format_value(_pending_rate, _pending_mode)]
+		_note.text = "%s %s" % [prefix, _format_value(inherited, inherited_mode)]
 		return
 	var parts := PackedStringArray(["%s %s" % [
 		prefix, _format_value(inherited, inherited_mode)]])

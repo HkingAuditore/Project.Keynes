@@ -288,7 +288,10 @@ func _check_commands() -> void:
 	await process_frame
 	var declare_button := workspace.get_node("%DeclareButton") as Button
 	declare_button.pressed.emit()
-	_expect("宣战 goes through the player command gateway",
+	_expect("first tap arms war declaration without immediately firing command",
+		controller.commands.is_empty() and declare_button.text == "确认宣战")
+	declare_button.pressed.emit()
+	_expect("confirmed 宣战 goes through the player command gateway",
 		controller.commands.size() == 1
 		and String(controller.commands[0].id) == "military.war.declare"
 		and int(controller.commands[0].args.get("target", 0)) == NEIGHBOUR_HANDLE)

@@ -30,17 +30,13 @@ func _ready() -> void:
 	_partners.label_width = 96.0
 	_partners.value_width = 132.0
 	_goods.set_columns(GOODS_COLUMNS, "import")
-	_goods.empty_text = "上一结算日没有成交的外贸订单"
+	_goods.empty_text = "暂无外贸成交"
 
 
 func refresh(vm: EconomyDossierViewModel, _filter = null) -> void:
 	var model := vm.trade_model()
 	if not bool(model.get("ok", false)):
-		var reason := String(model.get("reason", "")).strip_edges()
-		var hint := "对外贸易尚未开展"
-		if not reason.is_empty():
-			hint = "对外贸易尚未开展：%s" % reason
-		_show_empty(_empty, _content, hint)
+		_show_empty(_empty, _content, "对外贸易尚未开展")
 		return
 	_show_empty(_empty, _content, "")
 	var imports := float(model.imports)

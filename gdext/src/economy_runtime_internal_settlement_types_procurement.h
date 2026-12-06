@@ -29,6 +29,7 @@
     // National procurement budgets and era purchases continue through ECP2.
     struct EraProcurementLine {
         int32_t good = -1;
+        std::vector<int32_t> candidates;
         int64_t required = 0;
         int64_t purchased_total = 0;
     };
@@ -69,6 +70,8 @@
         int32_t era_share_bp = -1;
         int32_t colonization_share_bp = -1;
         std::vector<int32_t> goods;
+        std::vector<int32_t> candidate_offsets;
+        std::vector<int32_t> candidate_goods;
         std::vector<int64_t> quantities;
         int64_t effective_day = 0;
         int64_t sequence = 0;
@@ -140,6 +143,7 @@
     void clear_procurement_runtime_state(bool clear_pending);
     EconomyProcurementState *procurement_state_for_slot(int32_t country);
     const EconomyProcurementState *procurement_state_for_slot(int32_t country) const;
+    int64_t era_line_stock_for_slot(int32_t country, const EraProcurementLine &line) const;
     // Country research demand plus the frozen per-day research budget.
     bool research_procurement_policy_for(int32_t country, bool &enabled,
                                          int64_t &daily_budget,

@@ -72,12 +72,12 @@ static func _tooltip(stage: int, org: float) -> String:
 		ladder.append("【%s】" % STAGE_LABELS[i] if i == stage else STAGE_LABELS[i])
 	var lines := PackedStringArray([
 		"组织阶段：%s" % "、".join(ladder),
-		"组织度 %d%%：越高越容易升级到下一阶段。" % int(round(org * 100.0)),
+		"组织度 %d%%" % int(round(org * 100.0)),
 	])
 	if stage >= 3:
-		lines.append("若继续恶化，此地可能脱离本国。")
+		lines.append("存在脱离风险")
 	elif stage >= 1:
-		lines.append("改善这一阶层的生活水平与满意度可让组织逐渐平息。")
+		lines.append("提升生活水平与满意度可平息")
 	return "\n".join(lines)
 
 

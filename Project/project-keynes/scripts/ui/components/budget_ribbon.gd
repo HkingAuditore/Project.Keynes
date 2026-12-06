@@ -10,6 +10,10 @@ class_name BudgetRibbon
 ##
 ## 撕边纸、铅笔抖线、剪纸标签沿用卷宗语汇；全部自绘，尺寸随容器宽度变化。
 
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuardScript := preload("res://scripts/ui/components/touch_tap_guard.gd")
+const TouchInfoBubbleScene := preload("res://scenes/ui/touch_info_bubble.tscn")
+const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
 const RIBBON_HEIGHT := 74.0
 const PAD_X := 12.0
 const LEFT_WIDTH := 186.0
@@ -29,11 +33,39 @@ var _colonization_bp := 0
 var _envelope_daily := 0
 var _envelope_enabled := false
 var _available := true
+var _tap_guard = TouchTapGuardScript.new()
 
 
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	custom_minimum_size = Vector2(0.0, RIBBON_HEIGHT)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not TouchUI.is_touch() and size.x >= COMPACT_WIDTH:
+		return
+	if _tap_guard.process_tap(event):
+		_open_breakdown_bubble()
+		accept_event()
+
+
+func _open_breakdown_bubble() -> void:
+	var host := ViewportProfileScript.modal_host_for(self)
+	if host == null:
+		return
+	var bubble := host.get_node_or_null("TouchInfoBubble") as Control
+	if bubble == null:
+		bubble = TouchInfoBubbleScene.instantiate() as Control
+		bubble.name = "TouchInfoBubble"
+		host.add_child(bubble)
+	var free_bp := maxi(0, 10000 - _research_bp - _era_bp - _colonization_bp)
+	var body := "国家购买总额：%s/日（占国库 %.1f%%）\n共同额度：科技 %s · 时代 %s · 开拓 %s · 未分配 %s\n军事独立信封：%s" % [
+		_amount(_national_daily) if _available else "暂不可用",
+		float(_treasury_share_bp) / 100.0,
+		_percent(_research_bp), _percent(_era_bp), _percent(_colonization_bp), _percent(free_bp),
+		("%s/日" % _amount(_envelope_daily)) if _envelope_enabled else "未启用",
+	]
+	bubble.call("open_near", get_global_rect(), {"title": "财政预算额度明细", "body": body})
 
 
 func set_state(national_daily: int, treasury_share_bp: int, research_bp: int,

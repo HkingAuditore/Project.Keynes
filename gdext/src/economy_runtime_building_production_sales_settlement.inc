@@ -72,11 +72,16 @@
             const int64_t support_total = remaining_sellable;
             const int64_t monetary_issue_value = _good_monetary_issue_values[good];
             // Market prices are native currency-per-GOODS_SCALE units, not
-            // Q16 values.  Producer support is one-fifth of that price;
-            // applying Q16_ONE here would over-issue by 65536x.
+            // Q16 values. Cap non-monetary support valuation at the good's
+            // default price so inflation cannot feed back into ever-larger
+            // support minting.
+            const int64_t support_base_price = std::min<int64_t>(
+                market_store().price[market_store().index(market, good)],
+                std::max<int64_t>(PRICE_NUMERIC_GUARD_MIN,
+                    static_cast<int64_t>(_good_default_price[good])));
             const int64_t support_unit_value = monetary_issue_value > 0
                 ? monetary_issue_value
-                : mul_div_sat(market_store().price[market_store().index(market, good)],
+                : mul_div_sat(support_base_price,
                     1, PRODUCER_SUPPORT_PRICE_DENOMINATOR,
                     _saturation_count);
             const int64_t total_support_paid = support_total > 0

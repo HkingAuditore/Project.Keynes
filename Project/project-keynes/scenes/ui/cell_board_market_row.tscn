@@ -45,8 +45,20 @@ color = Color(0.4, 0.29, 0.17, 0.15)
 [node name="Fill" type="ColorRect" parent="Line/StockBar"]
 layout_mode = 1
 mouse_filter = 2
+anchor_left = 0.5
+anchor_right = 0.5
 anchor_bottom = 1.0
 color = Color(0.69, 0.49, 0.24, 1)
+
+[node name="CenterAxis" type="ColorRect" parent="Line/StockBar"]
+layout_mode = 1
+mouse_filter = 2
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -0.5
+offset_right = 0.5
+color = Color(0.42, 0.29, 0.16, 0.45)
 
 [node name="Stock" type="Label" parent="Line"]
 layout_mode = 2

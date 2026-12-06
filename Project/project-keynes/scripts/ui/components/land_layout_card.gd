@@ -13,7 +13,7 @@ func _ready() -> void:
 	_emblem = get_node_or_null("Margin/VBox/Emblem") as Control
 	_caption = get_node_or_null("Margin/VBox/Caption") as Label
 	if _emblem != null:
-		var sheet := TextureRect.new()
+		var sheet := UIControlParts.texture_rect()
 		sheet.texture = CHART
 		sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sheet.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED

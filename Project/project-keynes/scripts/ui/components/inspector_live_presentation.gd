@@ -129,8 +129,15 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	panel._apply_colonization_action(panel._model.get("colonization_action", {}))
 	panel._apply_kpis(panel._model.get("kpis", []), not cell_changed)
 	var tabs: Array = panel._model.get("tabs", [])
-	if not panel._has_tab(tabs, panel._current_tab):
-		panel._current_tab = "geography"
+	var preferred_tab := String(panel._model.get("default_tab", ""))
+	if cell_changed and not preferred_tab.is_empty():
+		var remembered: String = panel._state.last_settled_tab if preferred_tab == "population" else panel._state.last_wild_tab
+		if not remembered.is_empty() and panel._has_tab(tabs, remembered):
+			panel._current_tab = remembered
+		elif panel._has_tab(tabs, preferred_tab):
+			panel._current_tab = preferred_tab
+	elif not panel._has_tab(tabs, panel._current_tab):
+		panel._current_tab = preferred_tab if not preferred_tab.is_empty() and panel._has_tab(tabs, preferred_tab) else "geography"
 	# 页签集合会随视野状态变化（未探索 0 个 / 已探索 1 个 / 可见 5 个），
 	# 所以按签名判断是否需要重设章节索引。
 	var signature: String = panel._tabs_signature(tabs)
@@ -143,6 +150,7 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	if not tabs.is_empty():
 		panel._request_tab_data_if_missing(panel._current_tab)
 	panel._render_content(false)
+	panel._mobile_stack.on_model_applied(panel, cell_changed)
 	if cell_changed:
 		panel._animate_content_in()
 
@@ -233,10 +241,16 @@ static func _on_tab_selected(panel, tab_id: String) -> void:
 		panel._state.list_scroll_by_tab[panel._current_tab] = panel._list_scroll.scroll_vertical
 	panel.close_detail()
 	panel._current_tab = tab_id
+	var default_tab := String(panel._model.get("default_tab", ""))
+	if default_tab == "population":
+		panel._state.last_settled_tab = tab_id
+	elif default_tab == "geography":
+		panel._state.last_wild_tab = tab_id
 	if panel._chapter_nav != null:
 		panel._chapter_nav.select(tab_id)
 	panel.tab_data_requested.emit(tab_id)
 	panel._render_content(false)
+	panel._mobile_stack.on_tab_selected(panel, tab_id)
 	panel.call_deferred("_restore_tab_scroll", tab_id)
 	panel._animate_content_in()
 
@@ -258,6 +272,8 @@ static func reset_for_world(panel) -> void:
 	panel._publish_population_discontent({})
 	panel._state.scroll_by_tab.clear()
 	panel._state.list_scroll_by_tab.clear()
+	panel._state.last_settled_tab = ""
+	panel._state.last_wild_tab = ""
 	panel._pending_tax.clear()
 	panel._draft_tax.clear()
 	panel.close_detail(false)

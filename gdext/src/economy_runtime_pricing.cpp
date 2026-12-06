@@ -151,9 +151,14 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
         _epoch_cost_anchor_price.size() == _market_signals.cost_anchor_price.size()
             ? _epoch_cost_anchor_price[signal_index]
             : (signal_index >= 0 ? _market_signals.cost_anchor_price[signal_index] : 0);
+    const int64_t default_price = std::max<int64_t>(
+        1, static_cast<int64_t>(_good_default_price[good]));
+    const int64_t bounded_cost_anchor = std::min<int64_t>(
+        anchor, saturating_mul(default_price, 4, sat));
     int64_t adjustment_anchor = std::max<int64_t>(
-        _good_default_price[good], anchor);
-    if (derived_price_conduction_enabled() && anchor <= 0 &&
+        default_price, bounded_cost_anchor);
+    const bool no_active_supply = out.supply <= 0 && stock <= 0;
+    if (derived_price_conduction_enabled() && (anchor <= 0 || no_active_supply) &&
         signal_index >= 0 &&
         signal_index < static_cast<int32_t>(_epoch_derived_anchor_price.size()) &&
         _epoch_derived_anchor_price[signal_index] > 0) {

@@ -3,20 +3,27 @@ class_name FamilyFoundingDialog
 
 ## Forced 1-of-3 pick shown when a player-owned cell reaches a population
 ## milestone. Only the chosen house is founded; the other two never appear.
-## Floating dossier layout leaves the right-hand InspectorPanel and map camera
-## interactive so the player can inspect geography, resources, and economy
-## before choosing.
+## Left-docked dossier layout keeps the right-hand InspectorPanel and map camera
+## visible side by side, with a unified bottom details drawer for full traits
+## and prestige ladders.
 
 signal choice_requested(offer_id: int, generation: int, choice_index: int)
 signal locate_cell_requested(cell_index: int)
 signal collapsed_changed(collapsed: bool)
 signal inspector_close_requested()
 
-## 导出包（.scn 二进制场景）里，落在 editable_children 实例（ArchiveSurface）
-## 内部的 unique_name_in_owner 节点可能查不到 `%Name`，导出后这些 @onready 会
-## 变成 null；release 模板下调 null 的 get_children() 会直接打崩引擎
-## （0xC0000005，读 [NULL+0x130]）。这里先走 `%`，失败再退回确切节点路径，
-## 让源码运行与导出包行为一致。
+const FoundingFx = preload("res://scripts/ui/components/family_founding_fx.gd")
+const DossierContent = preload("res://scripts/ui/components/family_founding_dossier_content.gd")
+const UIAudioFeedbackScript = preload("res://scripts/ui/ui_audio_feedback.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+
+const _PATH_COLUMN := "ArchiveSurface/Frame/Margin/Column"
+const _PATH_BODY := _PATH_COLUMN + "/Body"
+const _PATH_HEADER_ACTIONS := _PATH_COLUMN + "/Header/HeaderActions"
+const _THREE_COLUMN_MIN_WIDTH := 700.0
+const _COMPACT_STAGE_BREAKPOINT := 860.0
+const _CONFIRM_FX_MIN_MS := 460
+
 func _resolve_ui(unique_name: String, fallback_path: String) -> Node:
 	var node := get_node_or_null(NodePath("%" + unique_name))
 	if node != null:
@@ -24,26 +31,22 @@ func _resolve_ui(unique_name: String, fallback_path: String) -> Node:
 	node = get_node_or_null(NodePath(fallback_path))
 	if node == null:
 		push_warning("[FamilyFoundingDialog] missing UI node '%s' (fallback '%s')" % [unique_name, fallback_path])
-	else:
-		print("[FamilyFoundingDialog] unique name '%%%s' unresolved; using path '%s'" % [unique_name, fallback_path])
 	return node
-
-const FoundingFx = preload("res://scripts/ui/components/family_founding_fx.gd")
-const UIAudioFeedbackScript = preload("res://scripts/ui/ui_audio_feedback.gd")
-const _PATH_COLUMN := "ArchiveSurface/Frame/Margin/Column"
-const _PATH_BODY := _PATH_COLUMN + "/Body"
-const _PATH_HEADER_ACTIONS := _PATH_COLUMN + "/Header/HeaderActions"
 
 @onready var _collapsed_entry: Button = _resolve_ui("CollapsedEntry", "CollapsedEntry") as Button
 @onready var _grid: GridContainer = _resolve_ui("CardGrid", _PATH_BODY + "/CardsScroll/CardGrid") as GridContainer
 @onready var _cards_scroll: ScrollContainer = _resolve_ui("CardsScroll", _PATH_BODY + "/CardsScroll") as ScrollContainer
+@onready var _shared_details_panel: PanelContainer = _resolve_ui("SharedDetailsPanel", _PATH_BODY + "/SharedDetailsPanel") as PanelContainer
+@onready var _shared_details_scroll: ScrollContainer = _resolve_ui("SharedDetailsScroll", _PATH_BODY + "/SharedDetailsPanel/DetailsMargin/SharedDetailsScroll") as ScrollContainer
+@onready var _shared_details_content: VBoxContainer = _resolve_ui("SharedDetailsContent", _PATH_BODY + "/SharedDetailsPanel/DetailsMargin/SharedDetailsScroll/SharedDetailsContent") as VBoxContainer
 @onready var _status: Label = _resolve_ui("Status", _PATH_BODY + "/Status") as Label
 @onready var _archive_surface: ArchivalSurface = get_node_or_null("ArchiveSurface") as ArchivalSurface
 @onready var _frame: PanelContainer = get_node_or_null("ArchiveSurface/Frame") as PanelContainer
-@onready var _rule: CanvasItem = get_node_or_null("ArchiveSurface/Frame/Margin/Column/Rule") as CanvasItem
-@onready var _body: Control = get_node_or_null("ArchiveSurface/Frame/Margin/Column/Body") as Control
-@onready var _prompt: Label = get_node_or_null(
-		"ArchiveSurface/Frame/Margin/Column/Body/Prompt/Margin/Text") as Label
+@onready var _header: Control = get_node_or_null(_PATH_COLUMN + "/Header") as Control
+@onready var _rule: CanvasItem = get_node_or_null(_PATH_COLUMN + "/Rule") as CanvasItem
+@onready var _body: Control = get_node_or_null(_PATH_BODY) as Control
+@onready var _prompt_box: Control = get_node_or_null(_PATH_BODY + "/Prompt") as Control
+@onready var _prompt: Label = get_node_or_null(_PATH_BODY + "/Prompt/Margin/Text") as Label
 @onready var _queue_badge: PanelContainer = _resolve_ui("QueueBadge", _PATH_HEADER_ACTIONS + "/QueueBadge") as PanelContainer
 @onready var _queue_label: Label = _resolve_ui("QueueLabel", _PATH_HEADER_ACTIONS + "/QueueBadge/QueueLabel") as Label
 @onready var _locate_button: Button = _resolve_ui("LocateButton", _PATH_HEADER_ACTIONS + "/LocateButton") as Button
@@ -58,13 +61,15 @@ var _collapsed := false
 var _manual_collapsed := false
 var _inspector_obscures := false
 var _expanded_index := -1
-var _details_view_revision := 0
 var _pending := false
 var _offer_open := false
 var _close_revision := 0
+var _layout_revision := 0
+var _confirm_fx_until_msec := 0
 var _layout_rect := Rect2()
 var _has_custom_safe_area := false
 var _safe_area := Rect2()
+var _stage_columns := 3
 var _cards: Array[FamilyFoundingCard] = []
 var _paper_burst: FoundingFx.PaperBurstOverlay
 
@@ -85,7 +90,6 @@ func _ready() -> void:
 	for index in _cards.size():
 		_cards[index].selected.connect(_on_card_pressed.bind(index))
 		_cards[index].details_requested.connect(_on_details_requested.bind(index))
-		_cards[index].mouse_entered.connect(_retire_parked_dossiers.bind(index))
 		_cards[index].hover_state_changed.connect(_on_card_hover_changed.bind(index))
 	if _locate_button != null:
 		_locate_button.icon = IconCatalog.texture_for_key(&"action.pin")
@@ -121,11 +125,10 @@ func present_offer(offer: Dictionary) -> void:
 	if _offer_open and _offer_id == int(offer.get("offer_id", 0)) and _generation == int(offer.get("generation", 0)):
 		return
 	_close_revision += 1
+	_confirm_fx_until_msec = 0
 	_offer_open = true
 	_pending = false
 	_expanded_index = -1
-	_details_view_revision += 1
-	_hide_all_dossiers()
 	if _paper_burst != null:
 		_paper_burst.clear()
 	UIAnimation.cancel(_archive_surface)
@@ -153,7 +156,7 @@ func present_offer(offer: Dictionary) -> void:
 		_locate_button.tooltip_text = "定位%s并查看详情" % settlement
 	if _prompt != null:
 		if split:
-			_prompt.text = "%s在%s的分支已可独立立族：保留原姓氏，选定家风与效果。\n本地整支族人、产业与名人一并转入；原家族在其他城市继续存在。" % [
+			_prompt.text = "%s在%s的本地整支可独立立族，保留原姓氏并择定新家风，原家族仍在其他城市继续存在。" % [
 				String(offer.get("source_family_name", "原家族")), settlement]
 		else:
 			_prompt.text = "%s人口已达 %s。择一户扶持，其余两户将不再出现。" % [
@@ -166,6 +169,7 @@ func present_offer(offer: Dictionary) -> void:
 	for index in _cards.size():
 		var candidate: Dictionary = candidates[index] if index < candidates.size() else {}
 		_cards[index].set_candidate(candidate, index)
+	_refresh_shared_details()
 	_manual_collapsed = false
 	_collapsed = _inspector_obscures
 	_cards_scroll.scroll_vertical = 0
@@ -173,22 +177,36 @@ func present_offer(offer: Dictionary) -> void:
 	_update_columns()
 	visible = true
 	move_to_front()
-	if _archive_surface != null:
-		UIAnimation.refresh_rest_position(_archive_surface)
-		if not _collapsed:
-			UIAnimation.fade_slide_in(_archive_surface, Vector2(0.0, -18.0), UITokens.ANIM_MED)
+	if not _collapsed:
+		for card in _cards:
+			card.prepare_deal_reveal()
+		if _archive_surface != null:
+			UIAnimation.refresh_rest_position(_archive_surface)
+			UIAnimation.fade_slide_in(_archive_surface, Vector2(-14.0, 0.0), UITokens.ANIM_MED)
 			UIAudioFeedbackScript.play_for(self, &"open")
-	_animate_cards_staggered()
+		call_deferred("_begin_deal_reveal", _close_revision)
+	else:
+		for card in _cards:
+			card.reset_stage_motion()
 	_grab_first_card_focus()
 
 
-func _animate_cards_staggered() -> void:
+func _begin_deal_reveal(revision: int) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_inside_tree() or revision != _close_revision or not _offer_open:
+		return
+	_fit_dialog_height()
+	await get_tree().process_frame
+	if not is_inside_tree() or revision != _close_revision or not _offer_open:
+		return
+	if _collapsed:
+		for card in _cards:
+			card.reset_stage_motion()
+		return
 	for index in _cards.size():
-		UIAnimation.cancel(_cards[index])
-		if _collapsed:
-			_cards[index].reset_stage_motion()
-		else:
-			_cards[index].play_deal_reveal(0.03 + float(index) * 0.06, index)
+		_cards[index].play_deal_reveal(0.02 + float(index) * 0.055, index)
 
 
 func _on_card_hover_changed(hovered: bool, hovered_index: int) -> void:
@@ -197,38 +215,52 @@ func _on_card_hover_changed(hovered: bool, hovered_index: int) -> void:
 	for index in _cards.size():
 		if _cards[index].candidate_empty():
 			continue
-		_cards[index].set_stage_dimmed(hovered and index != hovered_index)
-
-
-## 悬停换到另一户时，先前那户的卷宗收不到 mouse_exited（候选列表会在指针
-## 下滚走），所以按"同一时刻只留一张卷宗"的规则统一收回。
-func _retire_parked_dossiers(hovered: int) -> void:
-	for index in _cards.size():
-		if index != hovered:
-			_cards[index].hide_dossier_popup()
-
-
-func _hide_all_dossiers() -> void:
-	for card in _cards:
-		card.hide_dossier_popup()
+		var keep_bright := (index == hovered_index) or (index == _expanded_index)
+		_cards[index].set_stage_dimmed(hovered and not keep_bright)
 
 
 func _on_details_requested(index: int) -> void:
 	if not _offer_open or index < 0 or index >= _cards.size() or _cards[index].candidate_empty():
 		return
 	_expanded_index = -1 if _expanded_index == index else index
-	_details_view_revision += 1
-	_update_columns()
 	for card_index in _cards.size():
 		_cards[card_index].set_details_expanded(card_index == _expanded_index)
-	# Replacing an expanded predecessor shifts this card upward; keep its summary visible.
-	call_deferred("_reveal_card", index, _details_view_revision)
+		_cards[card_index].set_stage_dimmed(false)
+	_refresh_shared_details()
+	_update_columns()
 
 
-func _reveal_card(index: int, revision: int) -> void:
-	await get_tree().create_timer(UITokens.ANIM_DISCLOSURE).timeout
-	if _offer_open and not _collapsed and revision == _details_view_revision:
-		_cards_scroll.ensure_control_visible(_cards[index].details_button())
+func _close_shared_details() -> void:
+	if _expanded_index < 0:
+		return
+	_expanded_index = -1
+	for card in _cards:
+		card.set_details_expanded(false)
+		card.set_stage_dimmed(false)
+	_refresh_shared_details()
+	_update_columns()
+
+
+func _refresh_shared_details() -> void:
+	if _shared_details_panel == null or _shared_details_content == null:
+		return
+	if _expanded_index < 0 or _expanded_index >= _cards.size() or _cards[_expanded_index].candidate_empty():
+		_shared_details_panel.visible = false
+		for child in _shared_details_content.get_children():
+			_shared_details_content.remove_child(child)
+			child.queue_free()
+		return
+	var card := _cards[_expanded_index]
+	var two_col := _stage_columns == 3 and _layout_rect.size.x >= 680.0
+	DossierContent.populate_shared_drawer(
+		_shared_details_content,
+		card.candidate_data(),
+		card.lineage_accent(),
+		two_col,
+		_close_shared_details)
+	_shared_details_panel.visible = true
+	if _shared_details_scroll != null:
+		_shared_details_scroll.scroll_vertical = 0
 
 
 func _grab_first_card_focus() -> void:
@@ -278,9 +310,6 @@ func is_collapsed() -> bool:
 
 func _apply_collapsed_visuals(animate: bool) -> void:
 	_archive_surface.visible = not _collapsed
-	if _collapsed:
-		# 卡片收起后不再可见，悬停详情不能继续压在放大的地图上。
-		_hide_all_dossiers()
 	_collapsed_entry.visible = _collapsed
 	if _body != null:
 		_body.visible = not _collapsed
@@ -298,7 +327,6 @@ func _on_locate_pressed() -> void:
 func _on_card_pressed(index: int) -> void:
 	if not _offer_open or _pending or index < 0 or index >= _cards.size() or _cards[index].candidate_empty():
 		return
-	_hide_all_dossiers()
 	_set_pending("已盖印确认，正在册封立族……")
 	var stamp_text := "立风" if _is_split else "立族"
 	for card_index in _cards.size():
@@ -311,12 +339,14 @@ func _on_card_pressed(index: int) -> void:
 	if _paper_burst != null:
 		var origin := _cards[index].get_global_rect().get_center() - global_position
 		_paper_burst.burst(origin, _cards[index].lineage_accent(), 26)
+	_confirm_fx_until_msec = 0 if UIAnimation.reduced_motion() else (Time.get_ticks_msec() + _CONFIRM_FX_MIN_MS)
 	UIAudioFeedbackScript.play_for(self, &"confirm")
 	choice_requested.emit(_offer_id, _generation, index)
 
 
 func _resolved_safe_area() -> Rect2:
-	var viewport_size := get_viewport_rect().size
+	var parent_ctrl := get_parent() as Control
+	var host_size := parent_ctrl.size if parent_ctrl != null and parent_ctrl.size.x > 1.0 and parent_ctrl.size.y > 1.0 else get_viewport_rect().size
 	if _has_custom_safe_area and _safe_area.size.x > 0.0 and _safe_area.size.y > 0.0:
 		return _safe_area
 	var left := 24.0
@@ -326,8 +356,8 @@ func _resolved_safe_area() -> Rect2:
 	return Rect2(
 		Vector2(left, top),
 		Vector2(
-			maxf(viewport_size.x - left - right, 320.0),
-			maxf(viewport_size.y - top - bottom, 320.0)
+			maxf(host_size.x - left - right, 320.0),
+			maxf(host_size.y - top - bottom, 260.0)
 		)
 	)
 
@@ -337,9 +367,11 @@ func _update_columns() -> void:
 		return
 	var safe := _resolved_safe_area()
 	var available := maxf(safe.size.x - UITokens.SPACE_LG, 1.0)
-	var stage_columns := 3 if available >= 690.0 else 1
+	var stage_columns := 3 if available >= _THREE_COLUMN_MIN_WIDTH else (2 if available >= 520.0 else 1)
 	var width: float
 	if stage_columns == 3:
+		width = minf(UITokens.FAMILY_FOUNDING_STAGE_WIDTH, available)
+	elif stage_columns == 2:
 		width = minf(UITokens.FAMILY_FOUNDING_STAGE_WIDTH, available)
 	else:
 		var wide := get_viewport_rect().size.x >= 1440.0
@@ -347,30 +379,118 @@ func _update_columns() -> void:
 		width = minf(preferred_width, available)
 		if available >= 400.0 + UITokens.FAMILY_FOUNDING_MAP_GAP:
 			width = minf(width, available - UITokens.FAMILY_FOUNDING_MAP_GAP)
-	var max_height := maxf(safe.size.y - UITokens.SPACE_LG, 320.0)
-	var desired_stage_h := 480.0 if _expanded_index < 0 else 660.0
-	var height := minf(max_height, desired_stage_h) if stage_columns == 3 else max_height
-	var top_offset := UITokens.SPACE_SM
-	if stage_columns == 3 and max_height > height + 16.0:
-		top_offset = roundf((safe.size.y - height) * 0.36)
+		width = clampf(width, minf(available, 320.0), available)
+
+	if _header is BoxContainer:
+		var stack_header := width < 560.0
+		(_header as BoxContainer).vertical = stack_header
+		var actions := _header.get_node_or_null("HeaderActions") as Control
+		if actions != null:
+			actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL if stack_header else Control.SIZE_SHRINK_END
+
+	var prev_cols := _stage_columns
+	_stage_columns = stage_columns
+	var compact_stage := stage_columns < 3 or width < _COMPACT_STAGE_BREAKPOINT or TouchUI.is_short_viewport()
+	_grid.columns = stage_columns
+	_grid.add_theme_constant_override("h_separation", 8 if compact_stage else 10)
+	_grid.add_theme_constant_override("v_separation", 8 if compact_stage else 10)
+	for card in _cards:
+		card.set_compact(compact_stage)
+		card.set_stage_stretch(stage_columns == 3)
+	_archive_surface.set_compact(compact_stage)
+	if prev_cols != stage_columns and _expanded_index >= 0:
+		_refresh_shared_details()
+
+	_collapsed_entry.position = (safe.position + Vector2(UITokens.SPACE_SM, UITokens.SPACE_SM)).round()
+	_collapsed_entry.size = Vector2(minf(UITokens.FAMILY_FOUNDING_COLLAPSED_WIDTH, available), 44.0)
+
+	# Apply width immediately, then refine height from measured content on next frame.
+	var max_height := maxf(safe.size.y - UITokens.SPACE_MD, 220.0)
+	if _cards_scroll != null:
+		_cards_scroll.custom_minimum_size.y = clampf(max_height * 0.40, 120.0, 180.0)
+	var initial_height := _estimate_dialog_height(max_height)
+	_apply_surface_rect(safe, width, initial_height, max_height)
+	_setup_focus_neighbors()
+	_layout_revision += 1
+	call_deferred("_deferred_fit_height", _layout_revision)
+
+
+func _deferred_fit_height(revision: int) -> void:
+	if not is_inside_tree() or revision != _layout_revision:
+		return
+	await get_tree().process_frame
+	if not is_inside_tree() or revision != _layout_revision:
+		return
+	_fit_dialog_height()
+
+
+func _fit_dialog_height() -> void:
+	if _archive_surface == null or _grid == null:
+		return
+	var safe := _resolved_safe_area()
+	var max_height := maxf(safe.size.y - UITokens.SPACE_MD, 220.0)
+	var width := _layout_rect.size.x
+	if width <= 1.0:
+		return
+	var height := _estimate_dialog_height(max_height)
+	_apply_surface_rect(safe, width, height, max_height)
+
+
+func _estimate_dialog_height(max_height: float) -> float:
+	if _stage_columns < 3:
+		if _shared_details_panel != null and _shared_details_panel.visible and _shared_details_scroll != null:
+			_shared_details_scroll.custom_minimum_size.y = minf(220.0, max_height * 0.36)
+		return max_height
+
+	var chrome_h := 56.0 # Frame 9-slice content margins + MarginContainer vertical padding
+	if _header != null:
+		chrome_h += maxf(_header.get_combined_minimum_size().y, _header.size.y) + 8.0
+	if _rule != null and _rule.visible:
+		chrome_h += 8.0
+	if _prompt_box != null and _prompt_box.visible:
+		chrome_h += maxf(_prompt_box.get_combined_minimum_size().y, _prompt_box.size.y) + 8.0
+	if _status != null and _status.visible:
+		chrome_h += maxf(_status.get_combined_minimum_size().y, 26.0) + 6.0
+
+	var cards_h := 0.0
+	for card in _cards:
+		if not card.candidate_empty():
+			cards_h = maxf(cards_h, card.get_combined_minimum_size().y)
+	cards_h = maxf(cards_h, 210.0) + 14.0
+
+	var details_h := 0.0
+	if _shared_details_panel != null and _shared_details_panel.visible and _shared_details_content != null:
+		var raw_details := _shared_details_content.get_combined_minimum_size().y + 10.0
+		# Always keep all three candidate cards & action buttons completely visible first;
+		# the bottom shared drawer uses the remaining height and scrolls if needed.
+		var budget_for_details := maxf(120.0, max_height - chrome_h - cards_h - 32.0)
+		var scroll_h := clampf(raw_details, 110.0, minf(280.0, budget_for_details))
+		if _shared_details_scroll != null:
+			_shared_details_scroll.custom_minimum_size.y = scroll_h
+		details_h = scroll_h + 26.0 + 8.0
+	elif _shared_details_scroll != null:
+		_shared_details_scroll.custom_minimum_size.y = 0.0
+
+	return clampf(chrome_h + cards_h + details_h, 280.0, max_height)
+
+
+func _apply_surface_rect(safe: Rect2, width: float, height: float, max_height: float) -> void:
+	var clamped_height := clampf(height, minf(220.0, safe.size.y), safe.size.y)
+	var max_top := maxf(0.0, safe.size.y - clamped_height)
+	var top_offset := minf(float(UITokens.SPACE_SM), max_top)
+	if _stage_columns == 3 and max_height > clamped_height + 16.0:
+		top_offset = clampf(roundf((safe.size.y - clamped_height) * 0.28),
+			minf(float(UITokens.SPACE_SM), max_top), max_top)
+	var clamped_width := clampf(width, 1.0, maxf(safe.size.x - UITokens.SPACE_SM, 1.0))
 	var rect := Rect2(
 		safe.position + Vector2(UITokens.SPACE_SM, top_offset),
-		Vector2(width, height))
+		Vector2(clamped_width, clamped_height))
 	if rect != _layout_rect:
 		UIAnimation.cancel(_archive_surface)
 		_archive_surface.position = rect.position.round()
 		_archive_surface.size = rect.size.round()
 		_layout_rect = rect
 		UIAnimation.refresh_rest_position(_archive_surface)
-	_collapsed_entry.position = (safe.position + Vector2(UITokens.SPACE_SM, UITokens.SPACE_SM)).round()
-	_collapsed_entry.size = Vector2(UITokens.FAMILY_FOUNDING_COLLAPSED_WIDTH, 44.0)
-	_cards_scroll.custom_minimum_size.y = 0.0
-	_grid.columns = stage_columns
-	var uniform_row := stage_columns == 3 and _expanded_index < 0
-	for card in _cards:
-		card.set_stage_stretch(uniform_row)
-	_archive_surface.set_compact(stage_columns == 1)
-	_setup_focus_neighbors()
 
 
 func _setup_focus_neighbors() -> void:
@@ -403,6 +523,7 @@ func _set_pending(message: String) -> void:
 
 func show_error(message: String) -> void:
 	_pending = false
+	_confirm_fx_until_msec = 0
 	if _paper_burst != null:
 		_paper_burst.clear()
 	for card in _cards:
@@ -420,27 +541,36 @@ func close_offer() -> void:
 	_offer_open = false
 	_pending = false
 	_close_revision += 1
-	# 面板淡出与隐藏都不会给卡片补发 mouse_exited；先收回详情再开始收场。
-	_hide_all_dossiers()
-	if _paper_burst != null:
-		_paper_burst.clear()
 	var revision := _close_revision
 	_offer_id = 0
 	_generation = 0
 	_cell_index = -1
+	var wait_ms := maxi(0, _confirm_fx_until_msec - Time.get_ticks_msec())
+	_confirm_fx_until_msec = 0
+	if _collapsed:
+		if _paper_burst != null:
+			_paper_burst.clear()
+		_status.text = ""
+		_status.visible = false
+		for card in _cards:
+			card.reset_stage_motion()
+		UIAnimation.cancel(_collapsed_entry)
+		visible = false
+		return
+	if wait_ms > 0 and is_inside_tree():
+		await get_tree().create_timer(float(wait_ms) / 1000.0).timeout
+		if not is_inside_tree() or revision != _close_revision or _offer_open:
+			return
+	if _paper_burst != null:
+		_paper_burst.clear()
 	_status.text = ""
 	_status.visible = false
 	for card in _cards:
-		UIAnimation.cancel(card)
 		card.reset_stage_motion()
-	if _collapsed:
-		UIAnimation.cancel(_collapsed_entry)
+	UIAnimation.fade_slide_out(_archive_surface, Vector2(-14.0, 0.0), UITokens.ANIM_FAST)
+	await get_tree().create_timer(UITokens.ANIM_FAST).timeout
+	if revision == _close_revision and not _offer_open:
 		visible = false
-	else:
-		UIAnimation.fade_slide_out(_archive_surface, Vector2(0.0, -16.0), UITokens.ANIM_FAST)
-		await get_tree().create_timer(UITokens.ANIM_FAST).timeout
-		if revision == _close_revision and not _offer_open:
-			visible = false
 
 
 func is_offer_open() -> bool:
@@ -453,6 +583,10 @@ func current_offer_id() -> int:
 
 func current_cell_index() -> int:
 	return _cell_index
+
+
+func shared_details_panel() -> PanelContainer:
+	return _shared_details_panel
 
 
 func map_reserved_right_edge() -> float:

@@ -56,13 +56,13 @@ layout_mode = 2
 theme_override_constants/separation = 2
 
 [node name="PrevEra" type="Button" parent="Root/Toolbar/Row/EraPlate/EraRow"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
 [node name="EraLabel" type="Label" parent="Root/Toolbar/Row/EraPlate/EraRow"]
-custom_minimum_size = Vector2(96, 28)
+custom_minimum_size = Vector2(96, 36)
 layout_mode = 2
 text = "—"
 horizontal_alignment = 1
@@ -70,7 +70,7 @@ vertical_alignment = 1
 theme_type_variation = &"PKDossierHeading"
 
 [node name="NextEra" type="Button" parent="Root/Toolbar/Row/EraPlate/EraRow"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
@@ -81,14 +81,14 @@ size_flags_horizontal = 3
 mouse_filter = 2
 
 [node name="Search" type="LineEdit" parent="Root/Toolbar/Row"]
-custom_minimum_size = Vector2(200, 30)
+custom_minimum_size = Vector2(200, 36)
 layout_mode = 2
 size_flags_vertical = 4
 placeholder_text = "搜索已知科技…"
 clear_button_enabled = true
 
 [node name="Relocate" type="Button" parent="Root/Toolbar/Row"]
-custom_minimum_size = Vector2(30, 30)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 0
@@ -103,31 +103,31 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="Era" type="Control" parent="Root/KpiBand/Row"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("11_kpi")
 
 [node name="Stock" type="Control" parent="Root/KpiBand/Row"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("11_kpi")
 
 [node name="Output" type="Control" parent="Root/KpiBand/Row"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("11_kpi")
 
 [node name="Queue" type="Control" parent="Root/KpiBand/Row"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("11_kpi")
 
 [node name="Treasury" type="Control" parent="Root/KpiBand/Row"]
-custom_minimum_size = Vector2(150, 66)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("11_kpi")
@@ -240,7 +240,7 @@ theme_type_variation = &"PKDossierHeading"
 
 [node name="Pin" type="Button" parent="Root/Main/PolicyPanel/Scroll/Body/Header"]
 visible = false
-custom_minimum_size = Vector2(28, 24)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 text = ""
 toggle_mode = true
@@ -248,7 +248,7 @@ focus_mode = 0
 
 [node name="Close" type="Button" parent="Root/Main/PolicyPanel/Scroll/Body/Header"]
 visible = false
-custom_minimum_size = Vector2(28, 24)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
@@ -388,14 +388,14 @@ theme_type_variation = &"PKDossierKicker"
 
 [node name="Pin" type="Button" parent="Root/Main/DetailHost/Body/Header"]
 visible = false
-custom_minimum_size = Vector2(28, 24)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 text = ""
 toggle_mode = true
 focus_mode = 0
 
 [node name="Close" type="Button" parent="Root/Main/DetailHost/Body/Header"]
-custom_minimum_size = Vector2(28, 24)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"PKIconButton"

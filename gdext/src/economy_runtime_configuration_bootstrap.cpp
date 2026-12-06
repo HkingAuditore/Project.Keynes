@@ -161,22 +161,6 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
         }
     }
 
-    int64_t merchant_repairs = 0;
-    std::string merchant_error;
-    for (int32_t cell = 0; cell < _cell_count.get(); ++cell) {
-        if (!ensure_merchant_invariant(cell, merchant_repairs, merchant_error)) {
-            out["ok"] = false;
-            out["reason"] = String(merchant_error.c_str());
-            population_store().clear(_cell_count.get());
-            return out;
-        }
-    }
-    if (!rebuild_merchant_ranges(merchant_error)) {
-        out["ok"] = false;
-        out["reason"] = String(merchant_error.c_str());
-        return out;
-    }
-
     int32_t market_count = dict_num<int32_t>(market_packet, "market_count", _cell_count.get());
     if (market_count != _cell_count.get()) {
         out["ok"] = false;
@@ -389,6 +373,48 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
             if (reserved[slot] > 0)
                 population_store().owner_employed.write_scalar(slot, reserved[slot], market_mutation_sink());
         }
+    }
+
+    // Repair missing merchants after explicit building_owner_fill is recorded
+    // so ensure_merchant_invariant converts an unreserved head rather than
+    // stealing an operator reserved for an opening food building.
+    int64_t merchant_repairs = 0;
+    std::string merchant_error;
+    for (int32_t cell = 0; cell < _cell_count.get(); ++cell) {
+        if (has_owner_fill) {
+            bool has_living_merchant = false;
+            bool has_any_pop = false;
+            bool has_unreserved_head = false;
+            population_store().for_each_in_cell(cell, [&](int32_t slot) {
+                const int64_t pop = population_store().population[slot];
+                if (pop <= 0) return;
+                has_any_pop = true;
+                if (slot_has_merchant_profession(slot)) {
+                    has_living_merchant = true;
+                    return;
+                }
+                if (pop > population_store().owner_employed[slot]) {
+                    has_unreserved_head = true;
+                }
+            });
+            if (has_any_pop && !has_living_merchant && !has_unreserved_head) {
+                out["ok"] = false;
+                out["reason"] = "building_bootstrap_owner_fill_invalid";
+                population_store().clear(_cell_count.get());
+                return out;
+            }
+        }
+        if (!ensure_merchant_invariant(cell, merchant_repairs, merchant_error)) {
+            out["ok"] = false;
+            out["reason"] = String(merchant_error.c_str());
+            population_store().clear(_cell_count.get());
+            return out;
+        }
+    }
+    if (!rebuild_merchant_ranges(merchant_error)) {
+        out["ok"] = false;
+        out["reason"] = String(merchant_error.c_str());
+        return out;
     }
 
     int32_t founder_family_count = 0;

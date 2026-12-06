@@ -48,10 +48,17 @@ layout_mode = 2
 theme_type_variation = &"PKSectionTitle"
 autowrap_mode = 3
 
-[node name="Body" type="Label" parent="Card/Margin/Column"]
+[node name="BodyScroll" type="ScrollContainer" parent="Card/Margin/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+
+[node name="Body" type="Label" parent="Card/Margin/Column/BodyScroll"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"PKMutedLabel"
 autowrap_mode = 3
 

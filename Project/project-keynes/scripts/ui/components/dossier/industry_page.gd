@@ -127,7 +127,7 @@ func _refresh_industry(vm: EconomyDossierViewModel, filter = null) -> void:
 	_has_built_rows = not built.is_empty()
 	_empty.visible = not _has_built_rows
 	if not _has_built_rows:
-		_empty.text = "当前范围内尚无已建成或在建的建筑"
+		_empty.text = "暂无建筑"
 	_count_label.text = "%d 类建筑 · 共 %s 座" % [built.size(),
 		count(built.reduce(func(acc, r): return acc + float(r.units), 0.0))]
 	var selected: Dictionary = {}

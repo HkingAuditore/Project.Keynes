@@ -33,6 +33,7 @@ const DEFAULTS := {
 	## >100 会把逻辑画布压到 1600×960 以下（200% ⇒ 800×480），`is_short_viewport()` 变 true，
 	## 各工作台自动切 compact 版式（收摘要卡/科技侧栏）—— 这是放大档的既定代价，不是 bug。
 	"ui_layout_scale": 100,
+	"ui_shell_preference": "auto",
 	"reduce_motion": false,
 	"master_volume": 0.8,
 	"master_muted": false,
@@ -289,6 +290,8 @@ func _validate() -> void:
 		_settings.ui_layout_mode = "fill"
 	if int(_settings.get("ui_layout_scale", 100)) not in [50, 75, 100, 125, 150, 200]:
 		_settings.ui_layout_scale = 100
+	if String(_settings.get("ui_shell_preference", "auto")) not in ["auto", "hierarchical", "split"]:
+		_settings.ui_shell_preference = "auto"
 	_settings.master_volume = clampf(float(_settings.master_volume), 0.0, 1.0)
 	_settings.autosave_enabled = bool(_settings.autosave_enabled)
 	_settings.reduce_motion = bool(_settings.reduce_motion)

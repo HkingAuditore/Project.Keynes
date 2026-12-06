@@ -11,6 +11,9 @@ signal selected()
 var _option_empty := true
 var _paper_motion: Tween
 var _entering := false
+var _press_active := false
+var _press_pos := Vector2.ZERO
+var _press_dragged := false
 
 func _ready() -> void:
 	_choose.pressed.connect(func() -> void: selected.emit())
@@ -19,6 +22,30 @@ func _ready() -> void:
 	_choose.focus_entered.connect(_hover_paper.bind(true))
 	_choose.focus_exited.connect(_hover_paper.bind(false))
 	resized.connect(func() -> void: pivot_offset = size * 0.5)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _option_empty or _choose.disabled:
+		return
+	if event is InputEventMouseMotion:
+		if _press_active and (event as InputEventMouseMotion).position.distance_to(_press_pos) > 10.0:
+			_press_dragged = true
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if button.pressed:
+			_press_active = true
+			_press_pos = button.position
+			_press_dragged = false
+		else:
+			var fire := _press_active and not _press_dragged \
+				and button.position.distance_to(_press_pos) <= 10.0 \
+				and Rect2(Vector2.ZERO, size).has_point(button.position)
+			_press_active = false
+			_press_dragged = false
+			if fire:
+				selected.emit()
 
 func play_reveal(delay: float) -> void:
 	if _paper_motion != null and _paper_motion.is_valid():

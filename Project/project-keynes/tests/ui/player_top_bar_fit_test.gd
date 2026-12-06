@@ -123,6 +123,20 @@ func _check_status_plates() -> void:
 		_check("%s 更长的读数让纸签变宽而不是压字" % dimensions,
 			_status_width(bar, "TreasuryButton") > short_width + 0.5
 			and _status_text_fits(bar))
+		var width_without_delta := _status_width(bar, "TreasuryButton")
+		bar.set_country_status_direction(5.5, true)
+		await process_frame
+		var delta := bar.get_node("%TreasuryDelta") as Label
+		var treasury := bar.get_node("%TreasuryButton") as Button
+		_check("%s 国库净收支浮动数字框在国库纸签内部" % dimensions,
+			delta != null and delta.visible
+			and delta.get_parent() == treasury.get_node("Row")
+			and _status_width(bar, "TreasuryButton") > width_without_delta + 0.5
+			and _status_text_fits(bar) and _status_keeps_margins(bar))
+		bar.set_country_status_direction(-1234.0, true)
+		await process_frame
+		_check("%s 大额负净收支同样完整落在国库纸签内" % dimensions,
+			_status_text_fits(bar) and _status_keeps_margins(bar))
 		_free_mount(bar)
 
 
@@ -163,8 +177,24 @@ func _status_text_fits(bar: PlayerTopBar) -> bool:
 		var row := entry.row as HBoxContainer
 		var plaque := entry.plaque as Control
 		var separation := float(row.get_theme_constant(&"separation"))
-		var required: float = entry.pad_left + entry.pad_right + entry.icon.size.x \
-			+ separation * float(row.get_child_count() - 1) + value.size.x
+		var visible_count := 0
+		var content_width := 0.0
+		for child in row.get_children():
+			var control := child as Control
+			if control == null or not control.visible:
+				continue
+			visible_count += 1
+			content_width += control.size.x
+			if control is Label:
+				var lbl := control as Label
+				var font := lbl.get_theme_font(&"font") as Font
+				if font != null:
+					var w := font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT,
+						-1.0, lbl.get_theme_font_size(&"font_size")).x
+					if lbl.size.x + 0.5 < w:
+						return false
+		var required: float = entry.pad_left + entry.pad_right \
+			+ separation * float(maxi(visible_count - 1, 0)) + content_width
 		if value.size.x + 0.5 < entry.text_width:
 			return false
 		if plaque.size.x + 0.5 < required:
@@ -172,16 +202,22 @@ func _status_text_fits(bar: PlayerTopBar) -> bool:
 	return true
 
 
-## 图标不贴左纸边、读数不贴右纸边：至少留出 Row 声明的 offset。
+## 图标不贴左纸边、最右侧内容不贴右纸边：至少留出 Row 声明的 offset。
 func _status_keeps_margins(bar: PlayerTopBar) -> bool:
 	for button_name in ["TreasuryButton", "PopulationButton"]:
 		var entry := _status_entry(bar, button_name)
 		var plaque_rect := (entry.plaque as Control).get_global_rect()
 		var icon_rect := (entry.icon as Control).get_global_rect()
-		var value_rect := (entry.value as Control).get_global_rect()
+		var row := entry.row as HBoxContainer
+		var last_visible: Control = entry.value as Control
+		for child in row.get_children():
+			var control := child as Control
+			if control != null and control.visible:
+				last_visible = control
+		var tail_rect := last_visible.get_global_rect()
 		if icon_rect.position.x + 0.5 < plaque_rect.position.x + entry.pad_left:
 			return false
-		if value_rect.end.x - 0.5 > plaque_rect.end.x - entry.pad_right:
+		if tail_rect.end.x - 0.5 > plaque_rect.end.x - entry.pad_right:
 			return false
 	return true
 

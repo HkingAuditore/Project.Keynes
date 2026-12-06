@@ -82,7 +82,7 @@ func _draw() -> void:
 		if show_label:
 			var text := "%02d  %s" % [i + 1, _titles[i]]
 			var alpha: float = 1.0 if active else (0.7 if hovered else 0.56)
-			draw_string(font, Vector2(line_x + length + 8.0, y + 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13,
+			draw_string(font, Vector2(line_x + length + 8.0, y + 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, UITokens.CHRONICLE_LABEL,
 				_accent(alpha) if active else _soft(alpha))
 
 

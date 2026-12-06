@@ -155,7 +155,7 @@ theme_type_variation = &"PKDossierCaption"
 [node name="ColonizationButton" type="Button" parent="Margin/Split/InspectorRoot/Header/Row"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(56, 32)
+custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 size_flags_vertical = 0
 text = "开拓"
@@ -163,7 +163,7 @@ theme_type_variation = &"PKPrimaryButton"
 
 [node name="CloseButton" type="Button" parent="Margin/Split/InspectorRoot/Header/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 32)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 size_flags_vertical = 0
 focus_mode = 0

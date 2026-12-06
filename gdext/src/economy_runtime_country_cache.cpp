@@ -147,6 +147,40 @@ void NativeEconomyRuntime::refresh_country_availability_cache() {
         }
         return false;
     };
+    _epoch_country_building_available.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) *
+            _building_types.size(), 0);
+    _epoch_country_building_type_offsets.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) + 1, 0);
+    _epoch_country_building_type_indices.clear();
+    _epoch_country_building_type_indices.reserve(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) *
+            _building_types.size());
+    for (int32_t country = 0; country < _epoch_country_count; ++country) {
+        for (int32_t type_id = 0;
+             type_id < static_cast<int32_t>(_building_types.size()); ++type_id) {
+            const bool available = type_id + 1 < static_cast<int32_t>(
+                    _building_technology_offsets.size()) &&
+                requirements_available(country,
+                    _building_technology_offsets[type_id],
+                    _building_technology_offsets[type_id + 1],
+                    _building_required_technologies) &&
+                type_id + 1 < static_cast<int32_t>(
+                    _building_all_technology_offsets.size()) &&
+                all_requirements_available(country,
+                    _building_all_technology_offsets[type_id],
+                    _building_all_technology_offsets[type_id + 1],
+                    _building_all_required_technologies) &&
+                dependency_requirements_available(country, type_id);
+            const size_t cache_index = static_cast<size_t>(country) *
+                _building_types.size() + static_cast<size_t>(type_id);
+            _epoch_country_building_available[cache_index] = available ? 1 : 0;
+            if (available)
+                _epoch_country_building_type_indices.push_back(type_id);
+        }
+        _epoch_country_building_type_offsets[country + 1] =
+            static_cast<int32_t>(_epoch_country_building_type_indices.size());
+    }
     _epoch_country_good_available.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _good_ids.size(), 0);
@@ -159,16 +193,46 @@ void NativeEconomyRuntime::refresh_country_availability_cache() {
     _epoch_country_variant_available.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _variants.size(), 0);
+    const bool producer_gate_ready =
+        _investment_good_type_offsets.size() == _good_ids.size() + 1;
     for (int32_t country = 0; country < _epoch_country_count; ++country) {
         for (int32_t good = 0;
              good < static_cast<int32_t>(_good_ids.size()); ++good) {
-            const bool available =
+            bool available =
                 good + 1 < static_cast<int32_t>(
                     _good_technology_offsets.size()) &&
                 requirements_available(country,
                     _good_technology_offsets[good],
                     _good_technology_offsets[good + 1],
                     _good_required_technologies);
+            // A good with catalog producers cannot be unlocked for production
+            // by a generic technology tag alone unless at least one producer
+            // building satisfies both its OR and AND technology gates.
+            if (available && producer_gate_ready) {
+                const int32_t p_begin =
+                    _investment_good_type_offsets[static_cast<size_t>(good)];
+                const int32_t p_end =
+                    _investment_good_type_offsets[static_cast<size_t>(good) + 1];
+                if (p_begin < p_end) {
+                    bool has_unlocked_producer = false;
+                    for (int32_t edge = p_begin; edge < p_end; ++edge) {
+                        const int32_t type_id =
+                            _investment_good_type_indices[static_cast<size_t>(edge)];
+                        if (type_id < 0 ||
+                            type_id >= static_cast<int32_t>(_building_types.size())) {
+                            continue;
+                        }
+                        const size_t b_index = static_cast<size_t>(country) *
+                            _building_types.size() + static_cast<size_t>(type_id);
+                        if (b_index < _epoch_country_building_available.size() &&
+                            _epoch_country_building_available[b_index] != 0) {
+                            has_unlocked_producer = true;
+                            break;
+                        }
+                    }
+                    available = has_unlocked_producer;
+                }
+            }
             _epoch_country_good_available[
                 static_cast<size_t>(country) * _good_ids.size() + good] =
                     available ? 1 : 0;
@@ -217,40 +281,6 @@ void NativeEconomyRuntime::refresh_country_availability_cache() {
                 static_cast<size_t>(country) * _variants.size() + variant] =
                     available ? 1 : 0;
         }
-    }
-    _epoch_country_building_available.assign(
-        static_cast<size_t>(std::max(0, _epoch_country_count)) *
-            _building_types.size(), 0);
-    _epoch_country_building_type_offsets.assign(
-        static_cast<size_t>(std::max(0, _epoch_country_count)) + 1, 0);
-    _epoch_country_building_type_indices.clear();
-    _epoch_country_building_type_indices.reserve(
-        static_cast<size_t>(std::max(0, _epoch_country_count)) *
-            _building_types.size());
-    for (int32_t country = 0; country < _epoch_country_count; ++country) {
-        for (int32_t type_id = 0;
-             type_id < static_cast<int32_t>(_building_types.size()); ++type_id) {
-            const bool available = type_id + 1 < static_cast<int32_t>(
-                    _building_technology_offsets.size()) &&
-                requirements_available(country,
-                    _building_technology_offsets[type_id],
-                    _building_technology_offsets[type_id + 1],
-                    _building_required_technologies) &&
-                type_id + 1 < static_cast<int32_t>(
-                    _building_all_technology_offsets.size()) &&
-                all_requirements_available(country,
-                    _building_all_technology_offsets[type_id],
-                    _building_all_technology_offsets[type_id + 1],
-                    _building_all_required_technologies) &&
-                dependency_requirements_available(country, type_id);
-            const size_t cache_index = static_cast<size_t>(country) *
-                _building_types.size() + static_cast<size_t>(type_id);
-            _epoch_country_building_available[cache_index] = available ? 1 : 0;
-            if (available)
-                _epoch_country_building_type_indices.push_back(type_id);
-        }
-        _epoch_country_building_type_offsets[country + 1] =
-            static_cast<int32_t>(_epoch_country_building_type_indices.size());
     }
     cache.countries = countries;
     cache.stride = _epoch_country_technology_words;

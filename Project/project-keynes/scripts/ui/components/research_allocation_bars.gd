@@ -30,6 +30,8 @@ var _drag_origin_x := 0.0
 var _drag_origin_y := 0.0
 var _drag_start := PackedFloat32Array()
 var _drag_moved := false
+var _reset_pressed := false
+var _reset_press_pos := Vector2.ZERO
 var _hover := -1
 var _reset_hover := false
 
@@ -41,6 +43,12 @@ func _init() -> void:
 	ROW_HEIGHT = maxf(ROW_HEIGHT, dense)
 	FOOTER_HEIGHT = maxf(FOOTER_HEIGHT, dense)
 	custom_minimum_size = Vector2(0.0, ROW_HEIGHT * DOMAIN_COUNT + FOOTER_HEIGHT)
+
+
+func _ready() -> void:
+	var required_h := ROW_HEIGHT * DOMAIN_COUNT + FOOTER_HEIGHT
+	if custom_minimum_size.y < required_h:
+		custom_minimum_size.y = required_h
 
 
 func configure(domains: Array) -> void:
@@ -127,8 +135,12 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		if button.pressed:
 			if reset_rect().has_point(button.position):
-				_reset()
-				accept_event()
+				if TouchUI.is_touch():
+					_reset_pressed = true
+					_reset_press_pos = button.position
+				else:
+					_reset()
+					accept_event()
 				return
 			var row := _row_at(button.position)
 			if row < 0:
@@ -141,6 +153,14 @@ func _gui_input(event: InputEvent) -> void:
 			if not TouchUI.is_touch():
 				accept_event()
 			queue_redraw()
+			return
+		if _reset_pressed:
+			var valid_reset := reset_rect().has_point(button.position) \
+				and button.position.distance_to(_reset_press_pos) <= (12.0 if TouchUI.is_touch() else 8.0)
+			_reset_pressed = false
+			if valid_reset:
+				_reset()
+				accept_event()
 			return
 		if _dragging >= 0:
 			var moved := _drag_moved
@@ -163,12 +183,13 @@ func _gui_input(event: InputEvent) -> void:
 		if _dragging >= 0:
 			var dx := motion.position.x - _drag_origin_x
 			var dy := motion.position.y - _drag_origin_y
+			var threshold := 8.0 if TouchUI.is_touch() else DRAG_THRESHOLD
 			if not _drag_moved:
-				if absf(dy) > DRAG_THRESHOLD and absf(dy) > absf(dx) * 1.5:
+				if absf(dy) > threshold and absf(dy) > absf(dx) * 1.25:
 					_dragging = -1
 					queue_redraw()
 					return
-				if absf(dx) < DRAG_THRESHOLD:
+				if absf(dx) < threshold:
 					return
 			_drag_moved = true
 			_apply_drag(dx)
@@ -287,10 +308,10 @@ func _draw() -> void:
 	draw_line(Vector2(0.0, footer_y + 0.5), Vector2(size.x, footer_y + 0.5),
 		UITokens.DOSSIER_RULE, 1.0)
 	var reset := reset_rect()
-	var hint := "空队列的份额并入其他领域" if _has_empty_weighted_domain() \
-		else "拖动横条调整投入比例"
-	_text(Vector2(2.0, footer_y + 24.0), _fit_text(hint, 15, reset.position.x - 8.0), 15,
-		UITokens.DOSSIER_INK_MUTED)
+	if _has_empty_weighted_domain():
+		_text(Vector2(2.0, footer_y + 24.0),
+			_fit_text("空队列份额并入其他领域", 15, reset.position.x - 8.0), 15,
+			UITokens.DOSSIER_INK_MUTED)
 	if _reset_hover:
 		draw_rect(reset, UITokens.DOSSIER_HOVER)
 	_icon(&"action.reset", reset.grow(-3.0), UITokens.DOSSIER_OXBLOOD)

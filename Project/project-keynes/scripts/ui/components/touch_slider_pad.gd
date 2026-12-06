@@ -3,13 +3,14 @@ extends Control
 ## 触摸端大量程滑条 + 数字键盘联动挂件：点击滑条数值读数即可弹出 TouchNumberPad 精确输入。
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard.gd")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const PAD_SCENE_PATH := "res://scenes/ui/touch_number_pad.tscn"
 const DRAG_TOLERANCE := 12.0
 
 var _slider_ref: WeakRef
 var _config: Dictionary = {}
-var _pressing := false
-var _press_pos := Vector2.ZERO
+var _tap_guard := TouchTapGuardScript.new(DRAG_TOLERANCE)
 var _pad_ref: WeakRef
 
 
@@ -24,7 +25,7 @@ static func attach_to(readout: Control, slider: Range, config: Dictionary = {}) 
 	var helper := script.new() as Control
 	helper.configure(slider, config)
 	helper.name = "TouchSliderPad"
-	helper.mouse_filter = Control.MOUSE_FILTER_STOP
+	helper.mouse_filter = Control.MOUSE_FILTER_PASS
 	helper.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	readout.mouse_filter = Control.MOUSE_FILTER_PASS
 	readout.add_child(helper)
@@ -52,20 +53,20 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if slider is HSlider and not (slider as HSlider).editable:
 		return
+	if event is InputEventMouseMotion:
+		if _tap_guard.is_active():
+			_tap_guard.move(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
+		return
 	var mb := event as InputEventMouseButton
 	if mb == null or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
+	var gpos := get_global_transform_with_canvas() * mb.position
 	if mb.pressed:
-		_pressing = true
-		_press_pos = mb.position
-		accept_event()
+		_tap_guard.begin(gpos)
 		return
-	if not _pressing:
-		return
-	_pressing = false
-	if mb.position.distance_to(_press_pos) <= DRAG_TOLERANCE:
+	if _tap_guard.end_tap(gpos):
 		_open_pad(slider)
-	accept_event()
+		accept_event()
 
 
 func _open_pad(slider: Range) -> void:
@@ -141,12 +142,7 @@ func _find_pad() -> Control:
 
 
 func _find_layer() -> Node:
-	var node: Node = self
-	while node != null and not (node is CanvasLayer):
-		node = node.get_parent()
-	if node != null:
-		return node
-	return get_tree().root if is_inside_tree() else null
+	return ViewportProfileScript.modal_host_for(self)
 
 
 static func _resolve_str(v: Variant) -> String:

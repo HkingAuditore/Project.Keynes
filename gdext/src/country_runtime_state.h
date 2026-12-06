@@ -62,6 +62,9 @@
     std::vector<int32_t> _technology_milestone_offsets;
     std::vector<int32_t> _technology_milestone_candidates;
     std::vector<int32_t> _technology_milestone_required_counts;
+    std::vector<int32_t> _technology_practice_bonus_offsets;
+    std::vector<int32_t> _technology_practice_bonus_signal_indices;
+    std::vector<int32_t> _technology_practice_bonus_bp;
     // Dense per-technology era gate. -1 denotes the first era. This is kept
     // separate from the authored prerequisite CSR so the graph contains only
     // real knowledge dependencies.

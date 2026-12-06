@@ -14,6 +14,7 @@ class_name BudgetShareSlider
 signal share_previewed(bp: int)
 signal share_committed(bp: int)
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard.gd")
 
 const TRACK_HEIGHT := 8.0
 const MAX_TRACK_WIDTH := 820.0
@@ -31,6 +32,8 @@ var _bp := 0
 var _interactive := true
 var _dragging := false
 var _hovered := false
+var _touch_guard = TouchTapGuardScript.new()
+var _touch_arm_active := false
 var _condensed := false
 var _title := ""
 var _icon: StringName = &""
@@ -203,16 +206,46 @@ func _gui_input(event: InputEvent) -> void:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return
+		var is_touch_input := TouchUI.is_touch() or event.device == -1
 		if button.pressed:
 			if absf(button.position.y - mid_y) > hit_band \
 					or button.position.x > _track_rect().end.x + GRABBER_RADIUS + hit_band:
 				return
 			if is_inside_tree():
 				grab_focus()
+			if is_touch_input:
+				_touch_arm_active = true
+				_touch_guard.process_axis_slider(event)
+				_hovered = true
+				queue_redraw()
+				return
 			_dragging = true
 			_hovered = true
 			_apply_position(button.position.x)
 			accept_event()
+			return
+		if is_touch_input and _touch_arm_active:
+			var prev_axis: int = _touch_guard.axis_state()
+			_touch_guard.process_axis_slider(event)
+			_touch_arm_active = false
+			if _dragging:
+				_dragging = false
+				_hovered = false
+				_on_share_changed(false)
+				share_committed.emit(_bp)
+				queue_redraw()
+				accept_event()
+			elif prev_axis == TouchTapGuardScript.AXIS_NONE:
+				# 纯点击滑轨：跳至点击处并提交，不锁死竖向滚动。
+				_hovered = false
+				_apply_position(button.position.x)
+				_on_share_changed(false)
+				share_committed.emit(_bp)
+				queue_redraw()
+				accept_event()
+			else:
+				_hovered = false
+				queue_redraw()
 			return
 		if _dragging:
 			_dragging = false
@@ -228,6 +261,18 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
+		if _touch_arm_active:
+			var axis: int = _touch_guard.process_axis_slider(event)
+			if axis == TouchTapGuardScript.AXIS_HORIZONTAL:
+				_dragging = true
+				_apply_position(motion.position.x)
+				accept_event()
+			elif axis == TouchTapGuardScript.AXIS_VERTICAL:
+				_touch_arm_active = false
+				_dragging = false
+				_hovered = false
+				queue_redraw()
+			return
 		if _dragging:
 			_apply_position(motion.position.x)
 			accept_event()

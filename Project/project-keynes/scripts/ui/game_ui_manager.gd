@@ -161,6 +161,10 @@ func _bind_ui() -> void:
 	if _status_card != null:
 		_top_bar.status_hovered.connect(_on_top_bar_status_hovered)
 		_top_bar.status_pressed.connect(_on_top_bar_status_pressed)
+	_alert_strip = get_node_or_null("UIRoot/HUDLayer/HudAlertStrip") as Control
+	if _alert_strip != null and _alert_strip.has_signal("alert_activated"):
+		_alert_strip.alert_activated.connect(func(alert_key: String, payload: Dictionary) -> void:
+			_era_component.on_hud_alert_activated(self, alert_key, payload))
 
 	_right_panel = get_node("UIRoot/PanelLayer/RightPanel") as InspectorPanel
 	_right_panel.set_player_controller(_player_controller)
@@ -253,10 +257,15 @@ func _bind_ui() -> void:
 	_map_overlay_toolbar = get_node("UIRoot/HUDLayer/MapOverlayToolbar") as MapOverlayToolbar
 	_map_overlay_toolbar.overlay_requested.connect(_on_map_overlay_requested)
 	_map_overlay_toolbar.overlay_cleared.connect(_on_map_overlay_cleared)
+	_map_overlay_toolbar.submenu_visibility_changed.connect(func(_opened: bool) -> void:
+		if _hud_layout_component != null:
+			_hud_layout_component._layout_alert_strip())
 	_layout_map_overlay_toolbar()
 	_military_map_toolbar = get_node_or_null("UIRoot/HUDLayer/MilitaryMapToolbar") as MilitaryMapToolbar
 	if _military_map_toolbar != null:
 		_military_map_toolbar.layer_toggled.connect(_on_military_layer_toggled)
+		if _map_overlay_toolbar != null and _map_overlay_toolbar.has_method("set_military_toolbar"):
+			_map_overlay_toolbar.call("set_military_toolbar", _military_map_toolbar)
 
 	_country_action_bar = get_node("UIRoot/HUDLayer/CountryActionBar") as CountryActionBar
 	_country_action_bar.section_selected.connect(open_country_section)
@@ -264,6 +273,10 @@ func _bind_ui() -> void:
 	_ensure_research_toast()
 
 	_map_overlay_legend = get_node("UIRoot/HUDLayer/MapOverlayLegend") as OverlayLegend
+	if _map_overlay_legend.has_signal("close_requested"):
+		_map_overlay_legend.close_requested.connect(func() -> void:
+			if _map_overlay_toolbar != null:
+				_map_overlay_toolbar.clear_active_overlay())
 	# Bottom-right is outside the map's main reading line and the left tool
 	# palette. The layout helper shifts it left whenever Inspector is visible.
 	_map_overlay_legend.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -354,10 +367,10 @@ func _bind_ui() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# 议和窗口没有独立的「选点模式」——窗口开着时任何左键都算交割，所以 Esc 直接关窗。
+	# 议和窗口没有独立的「选点模式」——窗口开着时任何左键都算交割，Esc 通过统一返回栈关窗。
 	if is_peace_window_open() and event is InputEventKey and event.pressed \
 			and not event.echo and event.keycode == KEY_ESCAPE:
-		close_military_peace()
+		dismiss_overlay_menu()
 		get_viewport().set_input_as_handled()
 		return
 	if _status_card != null and _status_card.is_open() and TouchUI.is_touch():
@@ -365,6 +378,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_status_card_generation += 1
 			_status_card_kind = ""
 			_status_card.hide_card(true)
+			get_viewport().set_input_as_handled()
+			return
 	if _colonization_panel == null or not (_colonization_panel.is_source_picking() \
 			or _colonization_panel.is_target_picking()):
 		return
@@ -444,8 +459,9 @@ func _refresh_era_indicator() -> void:
 	_era_component._refresh_era_indicator(self)
 
 
-func _refresh_player_country_status(country_facade, economy_facade, handle: int) -> void:
-	_era_component._refresh_player_country_status(self, country_facade, economy_facade, handle)
+func _refresh_player_country_status(country_facade, economy_facade, handle: int,
+		research: Dictionary = {}) -> void:
+	_era_component._refresh_player_country_status(self, country_facade, economy_facade, handle, research)
 
 
 func _on_top_bar_status_hovered(kind: String, entered: bool) -> void:

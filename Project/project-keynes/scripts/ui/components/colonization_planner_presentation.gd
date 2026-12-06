@@ -4,6 +4,7 @@ const KitStatusText = preload("res://scripts/ui/components/colonization_kit_stat
 const PreviewCards = preload("res://scripts/ui/components/colonization_preview_cards.gd")
 const TouchValueFieldScript = preload("res://scripts/ui/components/touch_value_field.gd")
 const TouchInspectable = preload("res://scripts/ui/components/touch_inspectable.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 
 
 static func _ensure_touch_bindings(host) -> void:
@@ -29,7 +30,10 @@ static func _layout_left_panel(host) -> void:
 		return
 	_ensure_touch_bindings(host)
 	var touch: bool = host.TouchUI.is_touch()
-	var viewport_size = host.get_viewport().get_visible_rect().size
+	var viewport_size := ViewportProfile.safe_size_for(host)
+	host.MapWorkflow.sync_map_pick_pill(host)
+	if host._state.map_pick_collapsed:
+		return
 	host.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	var top_y := 8.0 if touch else (PlayerTopBar.BAR_HEIGHT + 4.0)
 	host.position = Vector2(UITokens.ARCHIVE_EDGE_INSET, top_y)
@@ -122,13 +126,11 @@ static func _sync_quote_rows(host, quotes: Array, keep_population: int) -> bool:
 			host._list.add_child(row)
 			host._quote_row_refs[key] = row
 		row.set_meta("quote", quote)
-		var local_people = int(quote.get("population", maximum + 1))
+		var local_people = maxi(maximum, int(quote.get("population", maximum + 1)))
 		var prestige_level = int(quote.get("prestige_level", 0))
 		var caravan := int(quote.get("family_handle", 0)) == 0
 		var dispatch_text := ("平民移民 · 可移 %s 人" if caravan else "可派 %s 人") % \
 			UITokens.format_compact_number_cn(float(maximum), 0)
-		if bool(quote.get("has_travel_days", false)) and int(quote.get("travel_days", 0)) > 0:
-			dispatch_text += " · %d 日" % int(quote.get("travel_days", 0))
 		row.set_compact_summary({
 			"name": String(quote.get("display_name", "家族")),
 			"population": local_people,
@@ -370,7 +372,7 @@ static func _refresh_expedition_detail(host) -> void:
 static func _show_family_preview(host, quote: Dictionary, hovering: bool = false) -> void:
 	if host._preview_title == null:
 		return
-	(host.get_node("%RouteCardTitle") as Label).text = "路线与开工包"
+	(host.get_node("%RouteCardTitle") as Label).text = "行程与开工包"
 	(host.get_node("%PreviewQuickRead") as Control).visible = true
 	host._state.route_facts.visible = true
 	host._state.preview_facts.visible = true
@@ -577,7 +579,10 @@ static func _bind_atlas_shell(host) -> void:
 	host._state.route_ready_pill = host.get_node_or_null("%RouteReadyPill") as Label
 	host._state.route_facts = host.get_node_or_null("%RouteFactGrid") as InspectorFactGrid
 	host._state.kit_badges = host.get_node_or_null("%KitBadges") as BadgeRow
+	host._state.kit_prof_kicker = host.get_node_or_null("%KitProfKicker") as Label
+	host._state.kit_prof_badges = host.get_node_or_null("%KitProfBadges") as BadgeRow
 	host._state.route_notes = host.get_node_or_null("%RouteNotes") as InspectorNoteList
+	host._state.source_filter_bar = host.get_node_or_null("%SourceFilterBar") as HFlowContainer
 	host._state.traits_block = host.get_node_or_null("%TraitsBlock") as Control
 	host._state.traits_head = host.get_node_or_null("%TraitsHead") as Control
 	host._state.traits_box = host.get_node_or_null("%TraitsVisualBox") as VBoxContainer

@@ -18,11 +18,15 @@ void NativeEconomyRuntime::refresh_epoch_era_demand() {
         for (const EraProcurementLine &line : state->era_goods) {
             if (budget <= 0) break;
             const int64_t remaining = std::max<int64_t>(0,
-                line.required - country_reads().good_for_slot(country, line.good));
+                line.required - era_line_stock_for_slot(country, line));
             if (remaining <= 0) continue;
-            // Signal the cheapest in-territory market with a living merchant.
-            int32_t best_cell = -1, best_market = -1;
+            // Signal the cheapest stocked (else cheapest available) candidate market.
+            int32_t best_cell = -1, best_market = -1, best_good = line.good;
+            bool best_stocked = false;
             int64_t best_price = std::numeric_limits<int64_t>::max();
+            const int32_t single[1] = {line.good};
+            const int32_t *cands = line.candidates.empty() ? single : line.candidates.data();
+            const size_t cand_count = line.candidates.empty() ? 1 : line.candidates.size();
             for (const int32_t cell : _economy_live_cells) {
                 if (cell < 0 || cell >= static_cast<int32_t>(_epoch_cell_country.size()) ||
                     _epoch_cell_country[static_cast<size_t>(cell)] != country) continue;
@@ -30,10 +34,21 @@ void NativeEconomyRuntime::refresh_epoch_era_demand() {
                     ? market_store().cell_to_market[static_cast<size_t>(cell)] : cell;
                 if (market < 0 || market >= market_store().market_count.get() ||
                     !market_has_living_merchant(market)) continue;
-                const int64_t price = std::max<int64_t>(1,
-                    market_store().price[market_store().index(market, line.good)]);
-                if (price < best_price) {
-                    best_price = price; best_cell = cell; best_market = market;
+                for (size_t ci = 0; ci < cand_count; ++ci) {
+                    const int32_t cand = cands[ci];
+                    const size_t lane = market_store().index(market, cand);
+                    if (lane >= market_store().price.size()) continue;
+                    const bool stocked = lane < market_store().stock.size() &&
+                        market_store().stock[lane] > 0;
+                    const int64_t price = std::max<int64_t>(1, market_store().price[lane]);
+                    if ((stocked && !best_stocked) ||
+                        (stocked == best_stocked && price < best_price)) {
+                        best_stocked = stocked;
+                        best_price = price;
+                        best_cell = cell;
+                        best_market = market;
+                        best_good = cand;
+                    }
                 }
             }
             if (best_market < 0) continue;
@@ -42,10 +57,10 @@ void NativeEconomyRuntime::refresh_epoch_era_demand() {
             if (affordable <= 0) continue;
             budget -= goods_cost(affordable, best_price, _saturation_count);
             _epoch_era_demand_by_cell.push_back(
-                {era_procurement_key(best_cell, line.good), affordable});
+                {era_procurement_key(best_cell, best_good), affordable});
             _epoch_era_demand_by_market.push_back(
-                {era_procurement_key(best_market, line.good), affordable});
-            ensure_market_signal_index(best_cell, line.good);
+                {era_procurement_key(best_market, best_good), affordable});
+            ensure_market_signal_index(best_cell, best_good);
         }
     }
     auto merge = [&](auto &rows) {
@@ -213,7 +228,7 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
                 saturating_mul(state->era_daily, days, _saturation_count));
             for (const EraProcurementLine &line : state->era_goods) {
                 const int64_t remaining = std::max<int64_t>(0,
-                    line.required - country_reads().good_for_slot(country, line.good));
+                    line.required - era_line_stock_for_slot(country, line));
                 _era_procurement_remaining.push_back(remaining);
                 if (remaining > 0) any = true;
             }
@@ -241,18 +256,24 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
             const int32_t base = _era_procurement_line_offsets[static_cast<size_t>(country)];
             for (int32_t line = 0; line < static_cast<int32_t>(state->era_goods.size()); ++line) {
                 if (_era_procurement_remaining[static_cast<size_t>(base + line)] <= 0) continue;
-                const int32_t good = state->era_goods[static_cast<size_t>(line)].good;
-                const size_t index = market_store().index(market, good);
-                if (index >= market_store().stock.size() || market_store().stock[index] <= 0)
-                    continue;
-                _era_procurement_candidates.push_back({country, line, good, market,
-                    market_store().price[index]});
+                const EraProcurementLine &spec = state->era_goods[static_cast<size_t>(line)];
+                const int32_t single[1] = {spec.good};
+                const int32_t *cands = spec.candidates.empty() ? single : spec.candidates.data();
+                const size_t cand_count = spec.candidates.empty() ? 1 : spec.candidates.size();
+                for (size_t ci = 0; ci < cand_count; ++ci) {
+                    const int32_t good = cands[ci];
+                    const size_t index = market_store().index(market, good);
+                    if (index >= market_store().stock.size() || market_store().stock[index] <= 0)
+                        continue;
+                    _era_procurement_candidates.push_back({country, line, good, market,
+                        market_store().price[index]});
+                }
             }
         }
         std::stable_sort(_era_procurement_candidates.begin(), _era_procurement_candidates.end(),
             [](const EraProcurementCandidate &a, const EraProcurementCandidate &b) {
-                return std::tie(a.country, a.line, a.price, a.market) <
-                    std::tie(b.country, b.line, b.price, b.market);
+                return std::tie(a.country, a.line, a.price, a.market, a.good) <
+                    std::tie(b.country, b.line, b.price, b.market, b.good);
             });
     }
 
@@ -267,11 +288,11 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
                 std::max<int64_t>(0, _era_procurement_budgets[country] - c.cash);
             const uint64_t handle = _era_procurement_handles[country];
             auto found = _country_procurement.find(handle);
-            if (found != _country_procurement.end()) {
-                for (EraProcurementLine &line : found->second.era_goods)
-                    if (line.good == c.good)
-                        line.purchased_total = saturating_add(line.purchased_total,
-                            c.quantity, _saturation_count);
+            if (found != _country_procurement.end() && c.line >= 0 &&
+                static_cast<size_t>(c.line) < found->second.era_goods.size()) {
+                EraProcurementLine &line = found->second.era_goods[static_cast<size_t>(c.line)];
+                line.purchased_total = saturating_add(line.purchased_total,
+                    c.quantity, _saturation_count);
             }
             note_procurement_cash(handle, PROCUREMENT_CASH_ERA, c.cash);
             note_non_tax_outflow(handle, NON_TAX_ERA_PROCUREMENT, c.cash);

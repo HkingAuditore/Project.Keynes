@@ -61,6 +61,16 @@ static func is_touch() -> bool:
 	return bool(scaling.call("is_touch_profile"))
 
 
+## 安全区边距（逻辑设计像素）：优先取 MobileUIScaling.safe_insets()，桌面回退全 0。
+static func safe_insets() -> Dictionary:
+	var scaling := _scaling()
+	if scaling != null and scaling.has_method("safe_insets"):
+		var raw = scaling.call("safe_insets")
+		if raw is Dictionary:
+			return raw
+	return {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+
+
 ## 空间形态枚举：区分桌面、平板（>= 560dp 短边）与手机横屏（< 560dp 短边或矮逻辑视口）。
 static func form_factor(height: float = -1.0) -> String:
 	if not is_touch():
@@ -122,10 +132,10 @@ static func gap_units(_options: Dictionary = {}) -> float:
 
 
 ## 手机横屏或矮逻辑视口判定：激活各工作区的紧凑头部与响应式收折。
+## 解耦桌面小窗与手机横屏：任意形态有效逻辑高 ∈ (100, 620)（如 600p/480p/360p）或显式 PK_UI_FORCE_COMPACT=1 皆进入矮视口紧凑态；
+## 20:9 宽屏手机（1600×720）与桌面 720p 不再被一刀切隐藏经济 KPI 与双栏明细。
 static func is_short_viewport(height: float = -1.0) -> bool:
-	if not is_touch():
-		return false
-	if is_phone_landscape(height):
+	if OS.get_environment("PK_UI_FORCE_COMPACT") == "1":
 		return true
 	var h := height
 	if h < 0.0:
@@ -133,18 +143,19 @@ static func is_short_viewport(height: float = -1.0) -> bool:
 		if tree == null or tree.root == null:
 			return false
 		h = tree.root.get_visible_rect().size.y
-	return h < 960.0
+	return h > 100.0 and h < 620.0
 
 
-## 面板版面是否该走紧凑档：触摸档 + 纵向吃紧。以前只有宽度断点
-## （family_workspace 的 COMPACT_WIDTH=720），而手机的**逻辑宽度有 1942**，
-## 于是永远判成「宽屏」，跑的是桌面板面 —— 这是「手机上排版是 PC 的」根因之一。
+## 面板版面是否该走紧凑档：解耦横宽与纵高，桌面小窗与移动端统一生效。
 static func wants_compact(width: float, height: float = -1.0) -> bool:
-	if not is_touch():
-		return false
 	if is_short_viewport(height):
 		return true
-	return width > 0.0 and width < 1280.0
+	return width > 0.0 and width < 900.0
+
+
+## 返回触摸命中区最小设计像素目标（默认 44dp）；桌面档返回 0。
+static func hit_target_units(dp: float = 44.0) -> float:
+	return units(dp)
 
 
 ## ---------------------------------------------------------------- 应用入口
@@ -234,10 +245,20 @@ static func raise_popup_items(popup, target: float) -> void:
 		menu.add_theme_constant_override("v_separation", separation)
 
 
-## 滚动条加宽 + 触摸拖动。手机上「细纸边」既看不见也捏不住。
-static func widen_scrollbars(scroll: ScrollContainer, options: Dictionary = {}) -> void:
-	if scroll == null:
+## 滚动条加宽 + 触摸拖动。既可传单个 ScrollContainer，也可传任意容器自动遍历内部滚动区。
+static func widen_scrollbars(target: Node, options: Dictionary = {}) -> void:
+	if target == null:
 		return
+	if not (target is ScrollContainer):
+		var stack: Array[Node] = [target]
+		while not stack.is_empty():
+			var node: Node = stack.pop_back()
+			if node is ScrollContainer:
+				widen_scrollbars(node as ScrollContainer, options)
+			for child in node.get_children():
+				stack.append(child)
+		return
+	var scroll := target as ScrollContainer
 	if scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED \
 			and scroll.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED:
 		return

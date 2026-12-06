@@ -269,6 +269,7 @@ static func _open_building_workspace(panel) -> void:
 
 static func _show_detail_shell(panel) -> void:
 	panel._detail_shell.visible = true
+	panel._mobile_stack.on_detail_opened(panel)
 	panel._sync_split_layout()
 	panel._state.list_wing_notified = has_list_wing(panel)
 	panel.detail_visibility_changed.emit(true)
@@ -287,6 +288,7 @@ static func _on_detail_closed(panel) -> void:
 	panel._construction_workspace.visible = false
 	panel._detail_shell.visible = false
 	panel._set_family_chrome(false)
+	panel._mobile_stack.on_detail_closed(panel)
 	panel._sync_split_layout()
 	panel._state.list_wing_notified = has_list_wing(panel)
 	panel._inspector_root.visible = true
@@ -324,7 +326,9 @@ static func _sync_split_layout(panel) -> void:
 		split.clip_contents = not panel._state.family_chrome_active
 	var inspecting: bool = panel._detail_shell.visible
 	panel._detail_shell.clip_contents = not panel._state.family_chrome_active
-	var wing_visible: bool = panel._state.list_shell != null and panel._state.has_list_wing \
+	var mobile_hier: bool = panel.is_mobile_hierarchical()
+	var wing_visible: bool = not mobile_hier and panel._state.list_shell != null \
+		and panel._state.has_list_wing \
 		and panel._state.list_wing_enabled and not inspecting \
 		and panel._directory_available
 	if panel._state.list_shell != null:
@@ -332,12 +336,13 @@ static func _sync_split_layout(panel) -> void:
 		panel._state.list_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		panel._state.list_shell.size_flags_stretch_ratio = 1.0
 	var has_left: bool = inspecting or wing_visible
-	# 家族栏始终保留右侧目录；普通对象详情仍沿用窄窗独占策略。
+	# 桌面家族栏保留右侧目录；移动端/极窄窗全宽单页钻取，避免分栏挤压。
 	var family_open: bool = panel._family_workspace != null and panel._family_workspace.visible
-	var can_split: bool = family_open or (not panel._state.compact_detail \
-		and (panel.size.x >= panel.SPLIT_DETAIL_MIN_WIDTH or wing_visible))
+	var can_split: bool = not mobile_hier and (family_open or (not panel._state.compact_detail \
+		and (panel.size.x >= panel.SPLIT_DETAIL_MIN_WIDTH or wing_visible)))
 	var show_dossier: bool = (not inspecting or can_split) and panel._directory_available
 	panel._inspector_root.visible = show_dossier
+	panel._mobile_stack.sync(panel)
 	panel._inspector_root.size_flags_horizontal = Control.SIZE_FILL if has_left \
 		else Control.SIZE_EXPAND_FILL
 	panel._inspector_root.size_flags_stretch_ratio = 0.0 if has_left else 1.0

@@ -44,6 +44,12 @@ static func _ensure_nodes(layer: MilitaryArmyTokenLayer) -> void:
 		layer._selection.z_index = 1
 		layer._selection.points = PackedVector2Array()
 		layer.add_child(layer._selection)
+	if layer._nameplates == null:
+		layer._nameplates = Node2D.new()
+		layer._nameplates.name = "ArmyNameplates"
+		layer._nameplates.z_index = 2
+		layer._nameplates.draw.connect(layer._draw_nameplates)
+		layer.add_child(layer._nameplates)
 	layer._has_shader = true
 
 

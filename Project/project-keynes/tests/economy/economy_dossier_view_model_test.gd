@@ -63,6 +63,49 @@ func _check_strata_table() -> void:
 	if table == null:
 		return
 	_expect("nine display strata (owners … military … unemployed)", table.stratum_count() == 9)
+	_expect("seven strict parent macro groups", table.group_count() == 7)
+	var orphan_strata := table.unmapped_strata()
+	_expect("every stratum maps to a declared parent group (%s)" % ", ".join(orphan_strata),
+		orphan_strata.is_empty())
+	# 校验门禁反例：缺失或非法父组的阶层必须被 unmapped_strata() 拒绝并报出。
+	var bad_strata := SocialStrataTable.new()
+	bad_strata.groups = [{"id": "capital", "name": "大业主"}]
+	bad_strata.strata = [{"id": "owners", "group": "capital"}, {"id": "rogue", "group": "missing_parent"}]
+	_expect("unmapped_strata refuses orphan stratum",
+		bad_strata.unmapped_strata() == PackedStringArray(["rogue"]))
+	for g_idx in range(table.group_count()):
+		var g_icon := StringName(table.group(g_idx).get("icon", ""))
+		_expect("macro group %s icon resolves" % table.group_id(g_idx),
+			IconCatalog.has_icon(g_icon))
+	var good_table := GoodCategoryTable.load_default()
+	_expect("good category table loads", good_table != null)
+	if good_table != null:
+		var good_ids := PackedStringArray()
+		for path in ResourceLoader.list_directory("res://data/goods"):
+			if path.get_extension() != "tres":
+				continue
+			var res = load("res://data/goods/%s" % path)
+			if res != null and String(res.get("id")) != "":
+				good_ids.append(String(res.id))
+		_expect("goods catalog non-empty", good_ids.size() >= 150)
+		var missing_goods := good_table.unmapped(good_ids)
+		_expect("every good maps to a category (unmapped: %s)" % ", ".join(missing_goods),
+			missing_goods.is_empty())
+		var dup_goods := good_table.duplicate_goods()
+		_expect("no good listed in two categories (%s)" % ", ".join(dup_goods),
+			dup_goods.is_empty())
+		_expect("unmapped good gate refuses unknown good id",
+			good_table.unmapped(PackedStringArray(["___unknown_good___"]))
+				== PackedStringArray(["___unknown_good___"]))
+		_expect("unknown good falls back to fallback_category",
+			good_table.category_id_for("___unknown_good___") == String(good_table.fallback_category))
+		var knowledge_idx := good_table.index_of("knowledge")
+		_expect("knowledge category hidden in hover board",
+			knowledge_idx >= 0 and not good_table.is_shown_in_board(knowledge_idx))
+		for c_idx in range(good_table.category_count()):
+			var c_icon := StringName(good_table.category(c_idx).get("icon", ""))
+			_expect("good category %s icon resolves" % good_table.category_id(c_idx),
+				IconCatalog.has_icon(c_icon))
 	var ids := PackedStringArray()
 	for path in ResourceLoader.list_directory(EconomyCatalogScript.PROFESSION_DIR):
 		if path.get_extension() != "tres":
@@ -95,10 +138,11 @@ func _check_strata_table() -> void:
 			icon_misses.append(profession_id)
 	_expect("every profession icon resolves (%s)" % ", ".join(icon_misses),
 		icon_misses.is_empty())
-	_expect("two population views (stratum / profession)",
-		EconomyDossierViewModel.POPULATION_MODES.size() == 2
-			and String(EconomyDossierViewModel.POPULATION_MODES[0].id) == "stratum"
-			and String(EconomyDossierViewModel.POPULATION_MODES[1].id) == "profession")
+	_expect("three population views (group / stratum / profession)",
+		EconomyDossierViewModel.POPULATION_MODES.size() == 3
+			and String(EconomyDossierViewModel.POPULATION_MODES[0].id) == "group"
+			and String(EconomyDossierViewModel.POPULATION_MODES[1].id) == "stratum"
+			and String(EconomyDossierViewModel.POPULATION_MODES[2].id) == "profession")
 	for chapter in EconomyDossierViewModel.CHAPTERS:
 		_expect("chapter %s icon resolves" % chapter.id, IconCatalog.has_icon(chapter.icon))
 
@@ -425,7 +469,15 @@ func _check_dossier_scene(model: Dictionary, city_cell: int) -> void:
 		and workspace.tax_row_instance_id("consumption", "__default__") == tax_row)
 	dossier.select_chapter("strata")
 	var strata_table := dossier.page("strata").get_node("%StrataTable") as DossierLedgerTable
-	_expect("strata ledger has 9 rows", strata_table != null and strata_table.row_count() == 9)
+	_expect("strata ledger opens on 7 macro groups", strata_table != null and strata_table.row_count() == 7)
+	var strata_page := dossier.page("strata")
+	_expect("group view labels its columns and detail list",
+		String(strata_page.get_node("%ListKicker").text) == "生产关系大类"
+			and String(strata_page.get_node("%ProfessionKicker").text) == "包含阶层")
+	# 下钻到阶层视角：9 个细阶层行
+	dossier.page("strata").navigate_requested.emit("strata", {"mode": "stratum"})
+	await process_frame
+	_expect("stratum ledger has 9 rows", strata_table != null and strata_table.row_count() == 9)
 	# 职业视角：账簿从 9 个阶层行换成逐职业行，且选中项落在人口最多的职业上。
 	dossier.page("strata").navigate_requested.emit("strata", {"mode": "profession"})
 	await process_frame
@@ -437,11 +489,10 @@ func _check_dossier_scene(model: Dictionary, city_cell: int) -> void:
 		strata_table.selected_id is String and not String(strata_table.selected_id).is_empty())
 	_expect("population view mode is carried by the shell filter",
 		String((dossier.get("_filters") as Dictionary).get("mode", "")) == "profession")
-	var profession_page := dossier.page("strata")
 	_expect("profession view labels its columns and detail list",
-		String(profession_page.get_node("%ListKicker").text) == "职业与所属阶层"
-			and String(profession_page.get_node("%ProfessionKicker").text) == "同阶层职业")
-	# 点职业构成里的一个职业＝下钻到该职业；回到阶层视角仍保留原选中阶层。
+		String(strata_page.get_node("%ListKicker").text) == "职业与所属阶层"
+			and String(strata_page.get_node("%ProfessionKicker").text) == "同阶层职业")
+	# 点职业构成里的一个职业＝下钻到该职业；切回阶层与大类视角均恢复对应行数。
 	dossier.page("strata").navigate_requested.emit("strata",
 		{"mode": "profession", "focus": String(profession_rows[0].id)})
 	await process_frame
@@ -449,9 +500,14 @@ func _check_dossier_scene(model: Dictionary, city_cell: int) -> void:
 		String(strata_table.selected_id) == String(profession_rows[0].id))
 	dossier.page("strata").navigate_requested.emit("strata", {"mode": "stratum"})
 	await process_frame
-	_expect("stratum mode restores the aggregate ledger",
+	_expect("stratum mode restores the 9-stratum ledger",
 		strata_table.row_count() == 9
 			and String((dossier.get("_filters") as Dictionary).get("mode", "")) == "stratum")
+	dossier.page("strata").navigate_requested.emit("strata", {"mode": "group"})
+	await process_frame
+	_expect("group mode restores the 7-group ledger",
+		strata_table.row_count() == 7
+			and String((dossier.get("_filters") as Dictionary).get("mode", "")) == "group")
 	dossier.select_chapter("industry")
 	# 位置要等容器重排完才有意义（页面刚从隐藏转为可见）。
 	await process_frame
@@ -578,12 +634,18 @@ func _check_runtime_models() -> void:
 	_expect("overview no longer duplicates the strata chapters",
 		not overview.has("strata") and not overview.has("bottlenecks")
 			and not overview.has("income_segments"))
-	var strata_model := vm.strata_model(-1)
+	var strata_model := vm.strata_model(-1, "stratum")
 	_expect("strata model selects a populated stratum",
 		bool(strata_model.get("ok", false)) and not (strata_model.get("selected", {}) as Dictionary).is_empty())
+	var group_model := vm.strata_model(-1, "group")
+	_expect("group model selects a populated macro group",
+		bool(group_model.get("ok", false)) and not (group_model.get("selected", {}) as Dictionary).is_empty())
+	var group_total := 0.0
+	for row in group_model.get("groups", []):
+		group_total += float(row.population)
 	_expect("national radar has 8 dims",
 		(strata_model.get("national_dims", PackedFloat32Array()) as PackedFloat32Array).size() == 8)
-	# 职业视角与阶层视角读同一份快照：人口合计必须相等，否则「精确到职业」就换了口径。
+	# 大类、阶层与职业三个视角读同一份快照：人口合计必须严格相等。
 	var profession_model := vm.strata_model(-1, "profession", "")
 	var profession_rows: Array = profession_model.get("professions", [])
 	var profession_total := 0.0
@@ -592,8 +654,12 @@ func _check_runtime_models() -> void:
 	var stratum_total := 0.0
 	for row in strata_model.get("rows", []):
 		stratum_total += float(row.population)
-	_expect("profession view partitions the population the strata view aggregates",
-		profession_rows.size() > 0 and is_equal_approx(profession_total, stratum_total))
+	_expect("group, stratum, and profession views conserve population",
+		profession_rows.size() > 0
+			and is_equal_approx(group_total, stratum_total)
+			and is_equal_approx(profession_total, stratum_total))
+	_expect("history records macro group series aligned with days",
+		history.macro_group_series(0, "satisfaction").size() == history.size())
 	# 粒度不变量：每个职业只归一个阶层，所以职业行数不会少于「有人口的阶层」数。
 	var populated_strata := 0
 	for row in strata_model.get("rows", []):

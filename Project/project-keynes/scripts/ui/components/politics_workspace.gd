@@ -86,6 +86,18 @@ func active_tab() -> String:
 	return _active_tab
 
 
+func has_mobile_subview() -> bool:
+	if _ideology != null and _ideology.has_method("has_mobile_subview"):
+		return bool(_ideology.call("has_mobile_subview"))
+	return false
+
+
+func pop_mobile_subview() -> bool:
+	if _ideology != null and _ideology.has_method("pop_mobile_subview"):
+		return bool(_ideology.call("pop_mobile_subview"))
+	return false
+
+
 func select_tab(tab_id: String) -> void:
 	if tab_id != "regime" and tab_id != "ideology":
 		return
@@ -151,7 +163,8 @@ func _update_summary() -> void:
 	var regime: Dictionary = politics.get("regime", {})
 	var name := String(regime.get("current_name", ""))
 	_summary.text = "现行体制 · %s" % name if not name.is_empty() else ""
-	_summary.visible = _active_tab == "ideology" and not _summary.text.is_empty()
+	_summary.visible = _active_tab == "ideology" and not _summary.text.is_empty() \
+		and (size.x <= 0.0 or size.x >= 560.0)
 
 
 func _apply_tab_state() -> void:

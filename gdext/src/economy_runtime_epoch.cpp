@@ -396,6 +396,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
                 group.pending_operating_state = 255;
                 if (group.operating_state == 0) {
                     group.severe_loss_cycles = 0;
+                    group.owner_vacancy_cycles = 0;
                     group.recovery_failed_reviews = 0;
                 }
             }

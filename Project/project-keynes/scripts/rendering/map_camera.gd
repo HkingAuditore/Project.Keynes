@@ -112,6 +112,17 @@ var _pinch_last_dist: float = 0.0
 var _pinch_last_mid: Vector2 = Vector2.ZERO
 # 多指手势守卫：本次按压周期内出现过多指时置位，松手 tap 时据此屏蔽误选格
 var _multitouch_guard: bool = false
+var _two_tap_ms := 0
+var _two_tap_dist := 0.0
+var _two_tap_mid := Vector2.ZERO
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		clear_touch_state()
+
+func clear_touch_state() -> void:
+	_touches.clear(); _pinching = false; _multitouch_guard = false
+	_two_tap_ms = 0; _press_active = false; _end_pan()
 
 func _ready() -> void:
 	make_current()
@@ -396,14 +407,14 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 							tile_right_tapped.emit(safe_screen_to_world(mb.position))
 
 func _handle_mouse_motion(mm: InputEventMouseMotion) -> void:
-	if _pinching or _multitouch_guard:
+	if _pinching or _multitouch_guard or not _pan_active:
 		return
-	if not _pan_active:
-		return
-	position -= mm.relative / zoom
-	_clamp_position()
 	if _press_active:
 		_press_moved += mm.relative.length()
+		if _press_moved < tap_max_move_px * 0.55:
+			return
+	position -= mm.relative / zoom
+	_clamp_position()
 	if _right_press_active:
 		_right_press_moved += mm.relative.length()
 
@@ -416,6 +427,10 @@ func _handle_screen_touch(t: InputEventScreenTouch) -> void:
 		_touches.erase(t.index)
 	var count := _touches.size()
 	if count >= 2:
+		if not _pinching and count == 2:
+			_two_tap_ms = Time.get_ticks_msec(); _two_tap_dist = _touch_distance(); _two_tap_mid = _touch_midpoint()
+		elif count > 2:
+			_two_tap_ms = 0
 		_pinching = true
 		_multitouch_guard = true
 		_end_pan()
@@ -425,6 +440,12 @@ func _handle_screen_touch(t: InputEventScreenTouch) -> void:
 		_pinch_last_dist = _touch_distance()
 		_pinch_last_mid = _touch_midpoint()
 	else:
+		if count == 0 and _two_tap_ms > 0:
+			var dt := Time.get_ticks_msec() - _two_tap_ms
+			var ok := dt <= 280 and absf(_pinch_last_dist - _two_tap_dist) <= 20.0 and _pinch_last_mid.distance_to(_two_tap_mid) <= 24.0
+			_two_tap_ms = 0
+			if ok:
+				_set_target_zoom(_target_zoom.x / double_tap_zoom_factor, _two_tap_mid)
 		_pinching = false
 		_prev_position = position
 		_pan_velocity = Vector2.ZERO

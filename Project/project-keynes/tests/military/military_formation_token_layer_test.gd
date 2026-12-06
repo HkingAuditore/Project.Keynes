@@ -109,12 +109,12 @@ func _test_lod_hysteresis() -> void:
 		"aggregate exits to representative above 0.37")
 	_expect(_token_script.lod_for_zoom_with_hysteresis(0.32, 1) == 0,
 		"representative re-enters aggregate below 0.33")
-	_expect(_token_script.lod_for_zoom_with_hysteresis(0.71, 1) == 1,
-		"representative waits before formation at 0.72")
-	_expect(_token_script.lod_for_zoom_with_hysteresis(0.73, 1) == 2,
-		"representative enters formation above 0.72")
-	_expect(_token_script.lod_for_zoom_with_hysteresis(0.67, 2) == 1,
-		"formation exits below 0.68")
+	_expect(_token_script.lod_for_zoom_with_hysteresis(1.47, 1) == 1,
+		"representative waits before formation at 1.48")
+	_expect(_token_script.lod_for_zoom_with_hysteresis(1.49, 1) == 2,
+		"representative enters formation above 1.48")
+	_expect(_token_script.lod_for_zoom_with_hysteresis(1.37, 2) == 1,
+		"formation exits below 1.38")
 	_expect(is_equal_approx(_token_script.one_shot_member_start(10.0, 0), 10.0),
 		"first formation member begins a one-shot action immediately")
 	_expect(_token_script.one_shot_member_start(10.0, 4) > 10.0,
@@ -169,10 +169,10 @@ func _test_token_layer_backend() -> void:
 	layer.set_lod_override_for_tests(1)
 	await process_frame
 	var representative: Dictionary = layer.debug_snapshot()
-	_expect(int(representative.get("formation_instances", 0)) == 5,
-		"representative LOD emits one sprite per mapped army")
-	_expect(int(representative.get("paper_instances", 0)) == 1,
-		"representative LOD preserves missing-data fallback")
+	_expect(int(representative.get("formation_instances", 0)) == 0,
+		"representative LOD uses paper war-banner emblems instead of tiny formation sprites")
+	_expect(int(representative.get("paper_instances", 0)) == 6,
+		"representative LOD renders one crisp paper war-banner token per visible army")
 
 	layer.set_lod_override_for_tests(0)
 	await process_frame

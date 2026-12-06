@@ -20,6 +20,8 @@ const MilitaryViewModelScript = preload("res://scripts/ui/military_view_model.gd
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const TouchValueFieldScript = preload("res://scripts/ui/components/touch_value_field.gd")
 const TouchInspectable = preload("res://scripts/ui/components/touch_inspectable.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
 
 signal closed()
 ## The player stamped the deal. GameUIManager turns this into the command.
@@ -32,8 +34,8 @@ signal locate_cell_requested(cell: int)
 const REFRESH_INTERVAL_MSEC := 200
 const PANEL_MIN_WIDTH := 560.0
 const PANEL_MAX_WIDTH := 760.0
-## Below this the KPI band stacks 2×2 instead of 1×4.
-const NARROW_WIDTH := 640.0
+## Below this panel width (~620px content width), the 4×150px KPI band stacks 2×2.
+const NARROW_WIDTH := 720.0
 const CEDE_ROW_HEIGHT := 22.0
 const CEDE_LIST_MIN := 48.0
 ## Keep the scroll viewport a little taller than the rows it shows: the last row's
@@ -64,6 +66,9 @@ var _status_danger := false
 var _narrow := false
 var _kpis: Array = []
 var _logs: Array = []
+var _map_pick_mode := false
+var _map_pick_button: Button
+var _map_pick_pill: Control
 
 @onready var _peace_icon: IconBadge = %PeaceIcon
 @onready var _title: Label = %PeaceTitle
@@ -159,6 +164,7 @@ func _ready() -> void:
 			func() -> String: return _blocked_reason())
 	_close.pressed.connect(close_panel)
 	_submit.pressed.connect(_on_submit)
+	_ensure_map_pick_button()
 	_refresh_timer = Timer.new()
 	_refresh_timer.one_shot = true
 	add_child(_refresh_timer)
@@ -192,6 +198,7 @@ func open(war_id: int, model: Dictionary) -> void:
 	_status_text = ""
 	_status_danger = false
 	_auto_block_text = ""
+	_set_map_pick_mode(false)
 	visible = true
 	_layout()
 	_refresh_now()
@@ -219,12 +226,89 @@ func refresh_model(model: Dictionary) -> void:
 func close_panel() -> void:
 	if not visible:
 		return
+	_set_map_pick_mode(false)
 	visible = false
 	if _refresh_timer != null:
 		_refresh_timer.stop()
 	_refresh_pending = false
 	_clear_highlights()
 	closed.emit()
+
+
+func is_map_pick_mode() -> bool:
+	return visible and _map_pick_mode
+
+
+func exit_map_pick_mode() -> void:
+	_set_map_pick_mode(false)
+
+
+func _exit_tree() -> void:
+	if _map_pick_pill != null and is_instance_valid(_map_pick_pill):
+		_map_pick_pill.queue_free()
+		_map_pick_pill = null
+
+
+func _ensure_map_pick_button() -> void:
+	if _map_pick_button != null or _cede_count == null:
+		return
+	var row := _cede_count.get_parent()
+	if row == null:
+		return
+	_map_pick_button = UIControlParts.button()
+	_map_pick_button.name = "MapPickCedeButton"
+	_map_pick_button.text = "地图选割地"
+	_map_pick_button.theme_type_variation = &"PKHUDButton"
+	_map_pick_button.custom_minimum_size = Vector2(96.0, maxf(32.0, TouchUI.dense_units()))
+	_map_pick_button.visible = false
+	_map_pick_button.pressed.connect(func() -> void:
+		_set_map_pick_mode(true))
+	row.add_child(_map_pick_button)
+
+
+func _set_map_pick_mode(active: bool) -> void:
+	_map_pick_mode = active
+	for child in get_children():
+		if child is CanvasItem:
+			(child as CanvasItem).visible = not active
+	self_modulate = Color(1.0, 1.0, 1.0, 0.0) if active else Color.WHITE
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if active else Control.MOUSE_FILTER_STOP
+	if active:
+		size = Vector2.ZERO
+		var pill := _ensure_map_pick_pill()
+		if pill != null:
+			pill.call("present", {
+				"id": &"peace_cede_pick",
+				"icon_key": &"military.war.peace",
+				"prompt": _map_pick_prompt(),
+				"return_label": "回到议和",
+				"show_cancel": false,
+				"on_return": func() -> void: _set_map_pick_mode(false),
+			})
+	else:
+		if _map_pick_pill != null and is_instance_valid(_map_pick_pill):
+			_map_pick_pill.call("dismiss", &"peace_cede_pick")
+		if visible and _ready_done:
+			_layout()
+
+
+func _ensure_map_pick_pill() -> Control:
+	if _map_pick_pill != null and is_instance_valid(_map_pick_pill):
+		return _map_pick_pill
+	var host: Node = ViewportProfile.modal_host_for(self)
+	if host == null:
+		host = get_parent()
+	if host == null:
+		return null
+	_map_pick_pill = MapWorkModePillScene.instantiate() as Control
+	_map_pick_pill.name = "PeaceMapPickPill"
+	host.add_child(_map_pick_pill)
+	return _map_pick_pill
+
+
+func _map_pick_prompt() -> String:
+	var count := draft_cells().size()
+	return "点击地图勾选/取消割地（已选 %d 格）" % count
 
 
 func set_command_result(result: Dictionary) -> void:
@@ -289,21 +373,25 @@ func debug_snapshot() -> Dictionary:
 func _layout() -> void:
 	if not is_inside_tree() or not _ready_done:
 		return
-	var viewport_size := get_viewport().get_visible_rect().size
+	if _map_pick_mode:
+		if _map_pick_pill != null and is_instance_valid(_map_pick_pill):
+			_map_pick_pill.call("layout_in_host", ViewportProfile.safe_size_for(self))
+		return
+	var parent_ctrl := get_parent() as Control
+	var host_size := parent_ctrl.size if parent_ctrl != null and parent_ctrl.size.x > 1.0 and parent_ctrl.size.y > 1.0 else get_viewport().get_visible_rect().size
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	# While the open tween runs it owns `position`; writing the resting offset here
 	# would cancel the slide halfway (same guard the inspector uses).
 	var touch := TouchUI.is_touch()
-	var top_y := 8.0 if touch else (PlayerTopBar.BAR_HEIGHT + 4.0)
+	var top_y := (PlayerTopBar.BAR_HEIGHT + 4.0) if host_size.y >= 540.0 else 8.0
 	if not has_meta("_ui_active_tween"):
 		position = Vector2(UITokens.ARCHIVE_EDGE_INSET, top_y)
-	var width := roundf(viewport_size.x * (0.46 if touch else 0.42))
+	var width := roundf(host_size.x * (0.46 if touch else 0.42))
 	width = clampf(width, 460.0 if touch else PANEL_MIN_WIDTH, PANEL_MAX_WIDTH)
-	if touch:
-		width = minf(width, maxf(320.0, viewport_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0))
+	width = minf(width, maxf(300.0, host_size.x - UITokens.ARCHIVE_EDGE_INSET * 2.0))
 	var bottom_reserve := UITokens.ARCHIVE_EDGE_INSET if touch \
 		else (CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
-	size = Vector2(width, maxf(0.0, viewport_size.y - top_y - bottom_reserve))
+	size = Vector2(width, maxf(200.0, host_size.y - top_y - bottom_reserve))
 	# 720p docking only leaves ~380 px for the scroll; two KPIs in one row keep the
 	# whole terms block above the fold, the other two numbers move into the
 	# 战况 header line.
@@ -311,6 +399,11 @@ func _layout() -> void:
 	var columns := 2 if _narrow else 4
 	if _kpi_grid.columns != columns:
 		_kpi_grid.columns = columns
+	if _map_pick_button != null:
+		var has_candidates := not candidate_cells().is_empty()
+		var mobile_pick: bool = ViewportProfile.is_mobile_hierarchical(self) \
+			or width >= host_size.x * 0.62
+		_map_pick_button.visible = has_candidates and mobile_pick
 
 
 # ── refresh ──────────────────────────────────────────────────────────────
@@ -413,10 +506,10 @@ func _fill_terms(data: Dictionary) -> void:
 func _cede_caption_text(cession: Dictionary) -> String:
 	var total := int(cession.get("total", 0))
 	if total <= 0:
-		return "我方尚未占领敌国领土；白和平与赔款仍可递交。"
-	var text := "点地图上的斜纹占领格增删；未勾选的格会随和约自动交还。"
+		return "无占领格"
+	var text := "点地图斜纹格增删割地"
 	if bool(cession.get("capped", false)):
-		text += " 清单只列前 %d 格，其余请在地图上点选。" % int(cession.get("rows", []).size())
+		text += "（清单列前 %d 格）" % int(cession.get("rows", []).size())
 	return text
 
 
@@ -427,7 +520,7 @@ func _fill_readout(data: Dictionary) -> void:
 	var estimated := bool(terms.get("estimated", false))
 	_terms_price.text = "条款总价 %s 分%s" % [_compact(price), "（估算）" if estimated else ""]
 	if estimated:
-		_footer_readout.text = "对方意愿暂不可读（本地估算），仍可递交由对方裁断"
+		_footer_readout.text = "意愿为本地估算"
 	elif float(terms.get("willing", -1.0)) >= 0.0:
 		var willing_v := float(terms.get("willing", 0.0))
 		var margin := willing_v - price
@@ -562,6 +655,8 @@ func _toggle_cell(cell: int) -> void:
 func _draft_touched() -> void:
 	_refresh_now()
 	_paint_draft_highlights()
+	if _map_pick_mode and _map_pick_pill != null and is_instance_valid(_map_pick_pill):
+		_map_pick_pill.call("update_prompt", _map_pick_prompt())
 	draft_changed.emit(draft_cells())
 
 
@@ -588,11 +683,15 @@ func _on_submit() -> void:
 	var blocked := _blocked_reason()
 	if not blocked.is_empty():
 		_set_status(blocked, true)
+		UIAnimation.reject_shake(self)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"close")
 		return
 	var terms := draft_terms()
 	if terms.is_empty():
 		return
-	_set_status("递交中…", false)
+	_set_status("", false)
+	UIAnimation.stamp_confirm(self)
+	preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"confirm")
 	submit_requested.emit({"war_id": _war_id, "terms": terms})
 
 

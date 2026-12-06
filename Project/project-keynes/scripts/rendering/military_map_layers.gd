@@ -83,7 +83,7 @@ var _layer_visibility := {
 	"area": true,
 	"front": true,
 	"battle": true,
-	"convoy": true,
+	"convoy": false,
 	"armies": true,
 	"route": true,
 }
@@ -191,6 +191,8 @@ func _apply_visibility() -> void:
 		var layer = layers[index]
 		if layer != null and layer.has_method("set_enabled"):
 			layer.set_enabled(on and bool(_layer_visibility.get(ids[index], true)))
+	if not on and convoy_layer != null:
+		convoy_layer.set_focus_cell(-1)
 
 
 func _all_layers() -> Array:
@@ -393,6 +395,8 @@ func _push_layers(fog: bool) -> void:
 			_feed.engagement_progress, _feed.engagement_side, _feed.engagement_battle,
 			_feed.map_visible_hint, fog, _attacker_cells())
 	if convoy_layer != null:
+		if _host != null and _host.has_method("current_era_index"):
+			convoy_layer.set_era_index(int(_host.current_era_index()))
 		convoy_layer.set_convoys(_feed.convoy_current, _feed.convoy_dest,
 			_feed.convoy_country, _feed.convoy_risk, _feed.map_visible_hint, fog)
 	if token_layer != null:
@@ -440,6 +444,47 @@ func clear_route() -> void:
 func set_selected_cell(cell: int) -> void:
 	if token_layer != null:
 		token_layer.set_selected_cell(cell)
+	if convoy_layer != null:
+		convoy_layer.set_focus_cell(cell)
+
+
+## Read-only hover summary from the already-published feed (zero native calls).
+func hover_summary_for_cell(cell: int) -> Dictionary:
+	if not _configured or not _enabled or _feed == null or not bool(_feed.ok) or cell < 0:
+		return {}
+	var army_count := 0
+	var heads := 0
+	var own_armies := 0
+	var flags := 0
+	for row in _feed.army_count:
+		if int(_feed.army_cell[row]) != cell or int(_feed.army_visible[row]) == 0:
+			continue
+		army_count += 1
+		heads += int(_feed.army_headcount[row])
+		flags |= int(_feed.army_flags[row])
+		if _player_slot >= 0 and int(_feed.army_owner[row]) == _player_slot:
+			own_armies += 1
+	var in_battle := false
+	for i in int(_feed.engagement_count):
+		if int(_feed.engagement_cell_a[i]) == cell or int(_feed.engagement_cell_b[i]) == cell:
+			in_battle = true
+			break
+	var convoys := 0
+	for i in int(_feed.convoy_count):
+		if int(_feed.convoy_current[i]) == cell or int(_feed.convoy_dest[i]) == cell:
+			if _feed.cell_visible(int(_feed.convoy_current[i])):
+				convoys += 1
+	if army_count == 0 and not in_battle and convoys == 0:
+		return {}
+	return {
+		"revision": int(_feed.revision),
+		"army_count": army_count,
+		"heads": heads,
+		"own_armies": own_armies,
+		"flags": flags,
+		"in_battle": in_battle,
+		"convoys": convoys,
+	}
 
 
 ## ── 点击拾取（军务档案入口）──────────────────────────────────────────────

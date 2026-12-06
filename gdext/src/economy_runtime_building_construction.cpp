@@ -55,7 +55,7 @@ bool NativeEconomyRuntime::plan_construction_materials(
             return false;
         if ((*virtual_stock)[static_cast<size_t>(good_id)] > 0)
             return true;
-        return good_market_available(cell, good_id, true);
+        return good_input_candidate_available(cell, good_id, _epoch_active);
     };
     auto add_selection = [&](int32_t good, int64_t quantity) {
         for (size_t index = 0; index < plan.good_ids.size(); ++index) {
@@ -272,21 +272,31 @@ bool NativeEconomyRuntime::apply_build_command(const Command &cmd, int32_t owner
                                      construction_cost_factor, material_plan)) {
         if (material_plan.failed_group >= 0 &&
             material_plan.failed_group < type.construction_count) {
-            const GoodAmount &preferred = _building_construction_goods[
-                type.construction_begin + material_plan.failed_group];
-            const int32_t signal = ensure_market_signal_index(cell,
-                preferred.good_id);
-            if (signal >= 0 && signal < static_cast<int32_t>(
-                    _epoch_desired_business_demand.size())) {
-                _epoch_desired_business_demand[signal] = saturating_add(
-                    _epoch_desired_business_demand[signal],
-                    preferred.quantity * count, _saturation_count);
-            }
-            if (signal >= 0 && signal < static_cast<int32_t>(
-                    _construction_material_reserve.size())) {
-                _construction_material_reserve[signal] = std::max(
-                    _construction_material_reserve[signal],
-                    preferred.quantity * count);
+            const int32_t bom = type.construction_begin + material_plan.failed_group;
+            const GoodAmount &preferred = _building_construction_goods[bom];
+            const int64_t required = std::max<int64_t>(1, mul_div_sat(
+                preferred.quantity, std::max<int32_t>(1, construction_cost_factor),
+                Q16_ONE, _saturation_count));
+            int32_t resolved_good = -1;
+            int64_t resolved_qty = 0;
+            if (resolve_construction_group_material(
+                    cell, bom, required, true, resolved_good, resolved_qty)) {
+                const int64_t total_qty = saturating_mul(
+                    resolved_qty, count, _saturation_count);
+                const int32_t signal = ensure_market_signal_index(
+                    cell, resolved_good);
+                if (signal >= 0 && signal < static_cast<int32_t>(
+                        _epoch_desired_business_demand.size())) {
+                    _epoch_desired_business_demand[signal] = saturating_add(
+                        _epoch_desired_business_demand[signal],
+                        total_qty, _saturation_count);
+                }
+                if (signal >= 0 && signal < static_cast<int32_t>(
+                        _construction_material_reserve.size())) {
+                    _construction_material_reserve[signal] = std::max(
+                        _construction_material_reserve[signal],
+                        total_qty);
+                }
             }
         }
         _last_building_rejection_reason = "building_construction_stock_insufficient";

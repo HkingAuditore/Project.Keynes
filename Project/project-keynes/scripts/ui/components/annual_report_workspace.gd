@@ -81,7 +81,7 @@ func _ready() -> void:
 
 func _style_toast() -> void:
 	_toast.add_theme_font_override("font", UITokens.annual_font("label"))
-	_toast.add_theme_font_size_override("font_size", 13)
+	_toast.add_theme_font_size_override("font_size", UITokens.CHRONICLE_LABEL)
 	_toast.add_theme_color_override("font_color", UITokens.CHRONICLE_INK)
 	_toast.add_theme_color_override("font_outline_color", UITokens.CHRONICLE_SHEET_LIGHT)
 	_toast.add_theme_constant_override("outline_size", 8)
@@ -125,10 +125,17 @@ func _bind_mask() -> void:
 ## 关键的一点：纸层**不是**铺满视口的背景板，它是会动的那一件实物。
 ## 这里只算与滚动无关的量（宽度、撕口预算、着色器常量），位移交给 _move_sheet()，
 ## 每帧按当前滚动重设 —— 卷首看得见纸的上沿，卷末看得见纸的下沿。
+func _view_size() -> Vector2:
+	if size.x >= 8.0 and size.y >= 8.0:
+		return size
+	var vp := get_viewport_rect().size
+	return vp if vp.x >= 8.0 and vp.y >= 8.0 else Vector2(1920.0, 1080.0)
+
+
 func _layout_paper() -> void:
 	if _paper_layer == null:
 		return
-	var viewport: Vector2 = get_viewport_rect().size
+	var viewport: Vector2 = _view_size()
 	_sheet_height = _reader.sheet_height() if _reader != null else 0.0
 	# 正文还没排版时（present 刚进来、size 仍是 0）先按一屏算，
 	# 免得第一帧闪出一张只有几十像素高的纸片；下一帧就会被真实高度替换。
@@ -186,7 +193,7 @@ func _layout_paper() -> void:
 func _move_sheet() -> void:
 	if _paper_layer == null or _reader == null:
 		return
-	var viewport: Vector2 = get_viewport_rect().size
+	var viewport: Vector2 = _view_size()
 	var top: float = _reader.sheet_top() - AnnualReportTokens.cap_pad(viewport)
 	_paper_layer.position.y = top
 	_shadow.position.y = top - AnnualReportTokens.shadow_spread(viewport)
@@ -201,7 +208,7 @@ func _sync_sheet() -> void:
 	if absf(height - _sheet_height) > 0.5:
 		_layout_paper()
 		return
-	var viewport: Vector2 = get_viewport_rect().size
+	var viewport: Vector2 = _view_size()
 	var top: float = _reader.sheet_top() - AnnualReportTokens.cap_pad(viewport)
 	if absf(top - _paper_layer.position.y) < 0.01:
 		return
@@ -251,7 +258,7 @@ func present(model: Dictionary, ceremonial: bool = true) -> void:
 		_open_tween = create_tween()
 		_open_tween.tween_property(_reader.cover(), "modulate:a", 1.0, 0.18)
 	var history: OptionButton = _reader.history_control()
-	if history != null and not history.disabled:
+	if history != null and not history.disabled and not preload("res://scripts/ui/touch_ui.gd").is_touch():
 		history.grab_focus()
 
 
@@ -349,7 +356,7 @@ func _step_chapter(delta: int) -> void:
 func _update_layout() -> void:
 	if _book == null:
 		return
-	_compact = get_viewport_rect().size.x < 1100.0
+	_compact = _view_size().x < 1100.0
 	_layout_paper()
 	if _reader != null and not _model.is_empty():
 		var chapter: int = _reader.current_chapter()

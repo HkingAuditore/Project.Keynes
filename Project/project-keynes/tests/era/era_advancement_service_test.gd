@@ -42,6 +42,16 @@ func _check_authored_catalog(technology: Dictionary, economy_catalog: Dictionary
 			and CatalogScript.building_threshold(target) > CatalogScript.building_threshold(target - 1)
 			and CatalogScript.trade_order_threshold(target) > CatalogScript.trade_order_threshold(target - 1)
 			and not CatalogScript.procurement_goods(target).is_empty())
+		var seen_candidates := {}
+		for row in CatalogScript.procurement_goods(target):
+			var primary := String(row.good_id)
+			var cands := CatalogScript.candidate_good_ids_for(target, primary)
+			_expect("era %d slot %s includes primary good in candidates" % [target, primary],
+				not cands.is_empty() and cands.has(primary))
+			for cand in cands:
+				_expect("era %d candidate %s is unique across slots" % [target, cand],
+					not seen_candidates.has(String(cand)))
+				seen_candidates[String(cand)] = true
 	var ids: PackedStringArray = technology.technology_ids
 	var offsets: PackedInt32Array = technology.technology_modifier_term_offsets
 	for era_index in range(11):

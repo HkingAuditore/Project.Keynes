@@ -174,8 +174,8 @@ static func _on_tile_right_tapped(owner: PlayerController, world_pos: Vector2) -
 		var cells_arr: PackedInt32Array = preview.get("cells", PackedInt32Array())
 		var days := int(preview.get("days", 0))
 		var layers = owner._military_layers()
-		if layers != null and layers.has_method("show_military_path_preview"):
-			layers.show_military_path_preview(cells_arr, days)
+		if layers != null and layers.has_method("show_path_preview"):
+			layers.show_path_preview(cells_arr, PackedInt32Array(), days)
 		var sent: Dictionary = owner.request_command(&"military.army.move", {
 			"army": handle, "cell": target_cell,
 		})

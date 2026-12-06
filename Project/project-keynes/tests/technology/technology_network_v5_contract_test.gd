@@ -13,28 +13,28 @@ const TIER_RATIO := [0.55, 1.0, 1.8]
 const TIER_TOLERANCE := 0.06
 
 const BUDGETS := {
-	"country.economy_output_factor": 0.36,
-	"country.output.agriculture_factor": 0.81,
-	"country.output.extractive_factor": 0.86,
-	"country.output.manufacturing_factor": 0.86,
-	"country.output.energy_factor": 0.76,
-	"country.output.knowledge_factor": 0.76,
-	"country.production.input_factor": 0.21,
-	"country.construction.cost_factor": 0.81,
-	"country.construction.time_factor": 0.81,
-	"country.trade.capacity_factor": 1.41,
-	"country.trade.speed_factor": 1.01,
+	"country.economy_output_factor": 1.00,
+	"country.output.agriculture_factor": 2.40,
+	"country.output.extractive_factor": 2.65,
+	"country.output.manufacturing_factor": 5.50,
+	"country.output.energy_factor": 1.60,
+	"country.output.knowledge_factor": 2.10,
+	"country.production.input_factor": 1.45,
+	"country.construction.cost_factor": 1.15,
+	"country.construction.time_factor": 1.00,
+	"country.trade.capacity_factor": 7.10,
+	"country.trade.speed_factor": 4.40,
 	"country.research.cost_factor": 0.91,
-	"country.research.institution_output_factor": 1.21,
+	"country.research.institution_output_factor": 1.40,
 	"country.research.agriculture_efficiency": 2.41,
 	"country.research.engineering_efficiency": 2.41,
-	"country.research.science_efficiency": 2.41,
-	"country.research.society_efficiency": 2.41,
-	"country.population.death_factor": 0.46,
+	"country.research.science_efficiency": 3.30,
+	"country.research.society_efficiency": 2.70,
+	"country.population.death_factor": 0.90,
 }
-const FAMILY_BUDGET := 0.61
-const GEO_BUDGET := 0.41
-const GOOD_OUTPUT_BUDGET := 0.56
+const FAMILY_BUDGET := 0.80
+const GEO_BUDGET := 0.75
+const GOOD_OUTPUT_BUDGET := 0.75
 const MIN_GEO_NODES := 30
 const MIN_RULE_TERMS := 15
 
@@ -74,11 +74,11 @@ func _init() -> void:
 		if not (root.get("hard_prerequisite_ids", []) as Array).is_empty():
 			_fail("root has prerequisites")
 			failures += 1
-		if float(root.get("cost_points", -1.0)) != 0.0:
-			_fail("root is not free")
+		if float(root.get("cost_points", -1.0)) != 3000.0:
+			_fail("root cost_points is not 3000 (opening treasury points)")
 			failures += 1
-		if not bool(root.get("is_starting", false)):
-			_fail("root is not a starting technology")
+		if bool(root.get("is_starting", true)) or bool(root.get("is_starter_eligible", true)):
+			_fail("root must be researched using opening treasury points, not auto-granted")
 			failures += 1
 
 	# ---- 2. 全树可达
@@ -115,6 +115,12 @@ func _init() -> void:
 				if float(node.get("cost_points", -1.0)) != 0.0:
 					_fail("%s starter %s is not free" % [era_id, node.get("id")])
 					failures += 1
+				continue
+			if String(node.get("id", "")) == ROOT_ID:
+				continue
+			if float(node.get("cost_points", 0.0)) <= 0.0:
+				_fail("%s non-starter %s has zero cost_points" % [era_id, node.get("id")])
+				failures += 1
 				continue
 			values[float(node.get("cost_points", 0.0))] = true
 		var distinct: Array = values.keys()

@@ -157,7 +157,7 @@ layout_mode = 2
 size_flags_vertical = 4
 text = "净收"
 theme_override_colors/font_color = Color(0.4, 0.31, 0.22, 0.92)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 14
 
 [node name="Spacer" type="Control" parent="Paper/Margin/Body/TreasuryBody/NetRow"]
 layout_mode = 2

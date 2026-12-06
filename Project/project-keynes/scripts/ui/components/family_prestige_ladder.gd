@@ -88,9 +88,11 @@ func _draw() -> void:
 	var status_y := h - 5.0
 	var left_text := "当前：威望 %s（%.0f%%）" % [
 		"未定" if _level <= 0 else ROMAN[_level - 1], _score_pct]
-	_text(Vector2(4.0, status_y), left_text, 12, UITokens.DOSSIER_INK_SOFT, "sans_strong")
+	var left_budget := maxf(48.0, w * 0.46 - 6.0)
+	_text(Vector2(4.0, status_y), _fit_text(left_text, 12, left_budget, "sans_strong"),
+		12, UITokens.DOSSIER_INK_SOFT, "sans_strong")
 	var right_text := "已达最高威望" if _level >= 5 else \
 		"晋级 %s · 复核 %d/%d" % [ROMAN[_target - 1], _review_streak, _review_required]
 	var right_col := UITokens.DOSSIER_VERDIGRIS if _level >= 5 else UITokens.DOSSIER_OXBLOOD
-	_text(Vector2(w * 0.45, status_y), _fit_text(right_text, 12, w * 0.55 - 4.0, "sans_strong"),
-		12, right_col, "sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, w * 0.55 - 4.0)
+	_text(Vector2(w * 0.47, status_y), _fit_text(right_text, 12, w * 0.53 - 4.0, "sans_strong"),
+		12, right_col, "sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, w * 0.53 - 4.0)

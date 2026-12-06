@@ -1,354 +1,347 @@
 extends RefCounted
 
-## Builds the detailed metrics, traits, effects, and prestige rows in the founding dossier.
+## Builds the unified bottom shared details drawer for the currently inspected
+## FamilyFoundingCard candidate: header + metrics + two-column traits & prestige ladder.
+
+const FamilyBuffCopyScript = preload("res://scripts/family/family_buff_copy.gd")
+const IconScene = preload("res://scenes/ui/icon_badge.tscn")
 
 
-static func _tooltip_style(owner: FamilyFoundingCard) -> StyleBox:
-	# Reuse the game's hand-drawn family card frame instead of introducing a
-	# flat tooltip island that reads as a different UI material.
-	var source := owner.get_theme_stylebox("panel", &"MenuChapterNormal")
-	if source is StyleBoxTexture:
-		var style := (source as StyleBoxTexture).duplicate() as StyleBoxTexture
-		style.modulate_color = Color(1.0, 0.99, 0.96, 1.0)
-		style.shadow_color = Color(0.08, 0.045, 0.02, 0.38)
-		style.shadow_size = 10
-		style.shadow_offset = Vector2(4.0, 6.0)
-		return style
-	var fallback := StyleBoxFlat.new()
-	fallback.bg_color = Color(0.965, 0.925, 0.835, 0.985)
-	fallback.border_color = Color(UITokens.DOSSIER_BRASS, 0.82)
-	fallback.border_width_left = 1
-	fallback.border_width_top = 1
-	fallback.border_width_right = 1
-	fallback.border_width_bottom = 2
-	fallback.shadow_color = Color(0.10, 0.06, 0.025, 0.24)
-	fallback.shadow_size = 8
-	fallback.shadow_offset = Vector2(0.0, 4.0)
-	return fallback
+static func populate_shared_drawer(container: VBoxContainer, candidate: Dictionary,
+		accent: Color, two_column: bool, on_close: Callable) -> void:
+	for child in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+	if candidate.is_empty():
+		return
+	var bold_font := UITokens.font_with_weight(760)
+	bold_font.variation_embolden = 0.6
+
+	_add_header(container, candidate, accent, bold_font, on_close)
+	var rule := HSeparator.new()
+	container.add_child(rule)
+
+	var columns := UIControlParts.grid_container()
+	columns.name = "DetailsColumns"
+	columns.columns = 2 if two_column else 1
+	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("h_separation", 14)
+	columns.add_theme_constant_override("v_separation", 8)
+	container.add_child(columns)
+
+	var traits_col := UIControlParts.v_box_container()
+	traits_col.name = "TraitsColumn"
+	traits_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	traits_col.add_theme_constant_override("separation", 5)
+	columns.add_child(traits_col)
+	_add_traits_section(traits_col, candidate, bold_font)
+
+	var effect_col := UIControlParts.v_box_container()
+	effect_col.name = "EffectColumn"
+	effect_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	effect_col.add_theme_constant_override("separation", 5)
+	columns.add_child(effect_col)
+	_add_effect_section(effect_col, candidate, bold_font)
 
 
-
-static func _add_tooltip_header(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
+static func _add_header(container: VBoxContainer, candidate: Dictionary,
+		accent: Color, bold_font: FontVariation, on_close: Callable) -> void:
 	var header := UIControlParts.h_box_container()
-	header.add_theme_constant_override("separation", 8)
-	column.add_child(header)
-	var icon := FamilyFoundingCard.IconScene.instantiate() as IconBadge
-	icon.custom_minimum_size = Vector2(34, 34)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	header.add_theme_constant_override("separation", 10)
+	container.add_child(header)
+
+	var icon := IconScene.instantiate() as IconBadge
+	icon.custom_minimum_size = Vector2(26.0, 26.0)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(icon)
-	icon.set_semantic(&"family.workspace.crest", UITokens.DOSSIER_OXBLOOD)
-	var title_column := UIControlParts.v_box_container()
-	title_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_column.add_theme_constant_override("separation", 0)
-	header.add_child(title_column)
+	icon.set_semantic(&"family.workspace.crest", accent)
+
+	var title_box := UIControlParts.v_box_container()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.add_theme_constant_override("separation", 0)
+	header.add_child(title_box)
+
 	var title := UIControlParts.label()
-	title.text = String(owner._candidate.get("family_name", "家族"))
+	title.name = "DetailsTitle"
+	title.text = String(candidate.get("family_name", "家族档案"))
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_override("font", UITokens.dossier_font("display"))
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", 19)
 	title.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
-	title_column.add_child(title)
+	title_box.add_child(title)
+
 	var origin := UIControlParts.label()
-	origin.text = owner._origin_text(owner._candidate)
+	origin.text = _origin_text(candidate)
 	origin.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	origin.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
+	origin.add_theme_font_size_override("font_size", 14)
 	origin.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-	title_column.add_child(origin)
+	title_box.add_child(origin)
+
+	var metrics := _build_metrics_row(candidate, bold_font)
+	if metrics != null:
+		header.add_child(metrics)
+
+	var close_btn := UIControlParts.button()
+	close_btn.name = "DetailsCloseButton"
+	close_btn.text = "收起"
+	close_btn.theme_type_variation = &"PKDossierChip"
+	close_btn.custom_minimum_size = Vector2(64.0, 36.0)
+	close_btn.add_theme_font_size_override("font_size", 15)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if on_close.is_valid():
+		close_btn.pressed.connect(on_close)
+	header.add_child(close_btn)
 
 
-
-static func _add_tooltip_rule(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
-	var rule := HSeparator.new()
-	column.add_child(rule)
-
-
-
-static func _add_tooltip_metrics(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
-	var has_cash := owner._candidate_cash(owner._candidate) >= 0.0
-	var cash := owner._candidate_cash(owner._candidate)
-	var buildings := int(owner._candidate.get("owned_buildings", 0))
-	var prestige := int(owner._candidate.get("prestige_level", 0))
-	var metrics: Array = [
-		[&"family.metric.population", "初始族人", UITokens.format_compact_number_cn(
-			float(owner._candidate.get("founders", 0)), 0), "", UITokens.DOSSIER_OXBLOOD],
-	]
-	if has_cash:
-		metrics.append([&"metric.treasury", "现银",
-			UITokens.format_compact_number_cn(cash, 2), "万", UITokens.DOSSIER_BRASS])
+static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) -> HBoxContainer:
+	var items: Array = []
+	var founders := float(candidate.get("founders", 0))
+	items.append(["初始", UITokens.format_compact_number_cn(founders, 0), UITokens.DOSSIER_OXBLOOD])
+	var cash := _candidate_cash(candidate)
+	if cash >= 0.0:
+		items.append(["现银", "%s万" % UITokens.format_compact_number_cn(cash, 2), UITokens.DOSSIER_BRASS])
+	var buildings := int(candidate.get("owned_buildings", 0))
 	if buildings > 0:
-		metrics.append([&"economy.building", "产业", "%d" % buildings, "栋", UITokens.DOSSIER_UMBER])
+		items.append(["产业", "%d栋" % buildings, UITokens.DOSSIER_UMBER])
+	var prestige := int(candidate.get("prestige_level", 0))
 	if prestige > 0:
-		metrics.append([&"family.workspace.prestige", "威望", owner._prestige_roman(prestige), "",
+		items.append(["威望", _prestige_roman(prestige),
 			UITokens.DOSSIER_OXBLOOD if prestige >= 3 else UITokens.DOSSIER_BRASS])
-	var grid := UIControlParts.grid_container()
-	grid.columns = mini(4, maxi(1, metrics.size()))
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 2)
-	column.add_child(grid)
-	for metric in metrics:
-		var cell := UIControlParts.v_box_container()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.add_theme_constant_override("separation", 1)
-		grid.add_child(cell)
-		var heading := UIControlParts.h_box_container()
-		heading.add_theme_constant_override("separation", 4)
-		cell.add_child(heading)
-		owner._add_icon(heading, StringName(metric[0]), metric[4] as Color, 15.0)
-		var caption := UIControlParts.label()
-		caption.text = String(metric[1])
-		caption.add_theme_font_size_override("font_size", 12)
-		caption.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-		heading.add_child(caption)
-		var value_row := UIControlParts.h_box_container()
-		value_row.add_theme_constant_override("separation", 2)
-		cell.add_child(value_row)
-		var value := UIControlParts.label()
-		value.text = String(metric[2])
-		value.add_theme_font_override("font", owner._bold_font)
-		value.add_theme_font_size_override("font_size", 20)
-		value.add_theme_color_override("font_color", metric[4] as Color)
-		value_row.add_child(value)
-		var unit_str := String(metric[3])
-		if not unit_str.is_empty():
-			var unit := UIControlParts.label()
-			unit.text = unit_str
-			unit.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-			unit.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-			unit.size_flags_vertical = Control.SIZE_SHRINK_END
-			value_row.add_child(unit)
-
-
-
-static func _add_tooltip_section(owner: FamilyFoundingCard, column: VBoxContainer, text: String) -> void:
 	var row := UIControlParts.h_box_container()
-	row.add_theme_constant_override("separation", 5)
-	column.add_child(row)
-	var key := &"family.workspace.effects" if text.contains("效果") else &"family.workspace.prestige"
-	owner._add_icon(row, key, UITokens.DOSSIER_OXBLOOD, 18.0)
-	var label := UIControlParts.label()
-	label.text = text
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.add_theme_font_override("font", owner._bold_font)
-	label.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-	label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
-	row.add_child(label)
+	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for item in items:
+		var cell := UIControlParts.h_box_container()
+		cell.add_theme_constant_override("separation", 3)
+		row.add_child(cell)
+		var cap := UIControlParts.label()
+		cap.text = String(item[0])
+		cap.add_theme_font_size_override("font_size", 14)
+		cap.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		cell.add_child(cap)
+		var val := UIControlParts.label()
+		val.text = String(item[1])
+		val.add_theme_font_override("font", bold_font)
+		val.add_theme_font_size_override("font_size", 14)
+		val.add_theme_color_override("font_color", item[2] as Color)
+		cell.add_child(val)
+	return row
 
 
+static func _add_traits_section(column: VBoxContainer, candidate: Dictionary,
+		bold_font: FontVariation) -> void:
+	var heading_row := UIControlParts.h_box_container()
+	heading_row.add_theme_constant_override("separation", 5)
+	column.add_child(heading_row)
+	_add_icon(heading_row, &"family.workspace.preferences", UITokens.DOSSIER_OXBLOOD, 16.0)
+	var heading := UIControlParts.label()
+	heading.text = "家风与行为偏好"
+	heading.add_theme_font_override("font", bold_font)
+	heading.add_theme_font_size_override("font_size", 14)
+	heading.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+	heading_row.add_child(heading)
 
-static func _add_tooltip_traits(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
-	var items: Array = owner._candidate.get("trait_items", [])
-	var names: PackedStringArray = owner._candidate.get("trait_display_names", PackedStringArray())
-	var descriptions: PackedStringArray = owner._candidate.get("trait_descriptions", PackedStringArray())
-	if items.is_empty():
+	var traits_list := UIControlParts.v_box_container()
+	traits_list.name = "TraitsList"
+	traits_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	traits_list.add_theme_constant_override("separation", 5)
+	column.add_child(traits_list)
+
+	var items: Array = candidate.get("trait_items", [])
+	var names: PackedStringArray = candidate.get("trait_display_names", PackedStringArray())
+	var descriptions: PackedStringArray = candidate.get("trait_descriptions", PackedStringArray())
+	var resolved: Array = []
+	if not items.is_empty():
+		for raw in items:
+			if raw is Dictionary:
+				resolved.append(raw)
+	else:
 		for index in names.size():
-			items.append({"name": names[index],
-				"description": descriptions[index] if index < descriptions.size() else ""})
-	if items.is_empty():
-		return
-	for raw in items:
-		var item: Dictionary = raw
+			resolved.append({
+				"name": names[index],
+				"description": descriptions[index] if index < descriptions.size() else "",
+			})
+	for item in resolved:
 		var row := UIControlParts.v_box_container()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_theme_constant_override("separation", 1)
-		column.add_child(row)
-		var heading := UIControlParts.h_box_container()
-		heading.add_theme_constant_override("separation", 4)
-		row.add_child(heading)
-		owner._add_icon(heading, &"family.workspace.preferences", UITokens.DOSSIER_OXBLOOD, 16.0)
-		var name := UIControlParts.label()
-		name.text = String(item.get("name", "家风"))
-		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name.add_theme_font_override("font", owner._bold_font)
-		name.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-		name.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
-		heading.add_child(name)
-		var description := UIControlParts.rich_text_label()
-		description.bbcode_enabled = true
-		description.fit_content = true
-		description.scroll_active = false
-		description.custom_minimum_size.x = FamilyFoundingCard.DOSSIER_BODY_WIDTH - 20.0
-		description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		description.add_theme_font_override("normal_font", UITokens.dossier_font("sans"))
-		description.add_theme_font_override("bold_font", owner._bold_font)
-		description.add_theme_font_size_override("normal_font_size", UITokens.FONT_SMALL)
-		description.add_theme_font_size_override("bold_font_size", UITokens.FONT_SMALL)
-		description.add_theme_color_override("default_color", UITokens.DOSSIER_INK_SOFT)
-		description.text = owner._emphasize(String(item.get("description", "")))
-		row.add_child(description)
+		traits_list.add_child(row)
+		var title_line := UIControlParts.h_box_container()
+		title_line.add_theme_constant_override("separation", 6)
+		row.add_child(title_line)
+		var name_label := UIControlParts.label()
+		name_label.text = String(item.get("name", "家风"))
+		name_label.add_theme_font_override("font", bold_font)
+		name_label.add_theme_font_size_override("font_size", 15)
+		name_label.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+		title_line.add_child(name_label)
+		var factor := float(item.get("factor_percent", 0.0))
+		if factor > 0.0:
+			var factor_label := UIControlParts.label()
+			factor_label.text = "倾向 %d%%" % int(round(factor))
+			factor_label.add_theme_font_override("font", bold_font)
+			factor_label.add_theme_font_size_override("font_size", 14)
+			factor_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+			title_line.add_child(factor_label)
+		var axis_label := String(item.get("axis_label", "")).strip_edges()
+		if not axis_label.is_empty():
+			var axis := UIControlParts.label()
+			axis.text = axis_label
+			axis.add_theme_font_size_override("font_size", 14)
+			axis.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+			title_line.add_child(axis)
+		var desc := String(item.get("description", "")).strip_edges()
+		if not desc.is_empty():
+			var copy := _rich_copy(bold_font)
+			copy.text = _emphasize(desc)
+			row.add_child(copy)
 
 
-
-static func _add_tooltip_effects(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
-	var effect_title := String(owner._candidate.get("effect_display_name", "")).strip_edges()
-	if effect_title.is_empty():
-		effect_title = "独特效果"
-	var tiers: PackedStringArray = owner._candidate.get("effect_prestige_descriptions", PackedStringArray())
-	var presentation := FamilyFoundingCard.FamilyBuffCopyScript.founding_effect_rows(tiers)
+static func _add_effect_section(column: VBoxContainer, candidate: Dictionary,
+		bold_font: FontVariation) -> void:
+	var effect_name := String(candidate.get("effect_display_name", "")).strip_edges()
+	var raw_desc := String(candidate.get("effect_description", "")).strip_edges()
+	var tiers: PackedStringArray = candidate.get("effect_prestige_descriptions", PackedStringArray())
+	if tiers.is_empty() and not raw_desc.is_empty():
+		tiers = FamilyBuffCopyScript.prestige_statements(raw_desc)
+	var presentation := FamilyBuffCopyScript.founding_effect_rows(tiers)
 	var ladder_rows: Array = presentation.get("rows", [])
 	var context := String(presentation.get("context", "")).strip_edges()
-	var current_level := maxi(0, int(owner._candidate.get("prestige_level", 0)))
-	var title_text := effect_title
+	var current_level := maxi(0, int(candidate.get("prestige_level", 0)))
+
+	var heading_row := UIControlParts.h_box_container()
+	heading_row.add_theme_constant_override("separation", 5)
+	column.add_child(heading_row)
+	_add_icon(heading_row, &"family.workspace.effects", UITokens.DOSSIER_VERDIGRIS, 16.0)
+	var heading := UIControlParts.label()
+	heading.text = "独特效果 · %s" % (effect_name if not effect_name.is_empty() else "无")
 	if current_level > 0:
-		title_text += "  ·  %s" % owner._prestige_roman(current_level)
-	var effect_header := UIControlParts.h_box_container()
-	effect_header.add_theme_constant_override("separation", 6)
-	column.add_child(effect_header)
-	owner._add_icon(effect_header, &"family.workspace.effects", UITokens.DOSSIER_VERDIGRIS, 20.0)
-	var name := UIControlParts.label()
-	name.text = title_text
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name.add_theme_font_override("font", UITokens.dossier_font("display"))
-	name.add_theme_font_size_override("font_size", 19)
-	name.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
-	effect_header.add_child(name)
+		heading.text += " (%s)" % _prestige_roman(current_level)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.add_theme_font_override("font", bold_font)
+	heading.add_theme_font_size_override("font_size", 14)
+	heading.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
+	heading_row.add_child(heading)
+
 	if not context.is_empty():
-		var context_label := UIControlParts.label()
-		context_label.text = context
-		context_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		context_label.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-		context_label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-		column.add_child(context_label)
-	# The ladder below already contains the active tier copy once, highlighted
-	# in oxblood. Repeating that paragraph above the ladder makes the dossier
-	# read like two different effects.
+		var ctx := UIControlParts.label()
+		ctx.text = "生效条件：%s" % context
+		ctx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ctx.add_theme_font_size_override("font_size", 14)
+		ctx.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		column.add_child(ctx)
+
+	var tiers_box := UIControlParts.v_box_container()
+	tiers_box.name = "EffectTiersBox"
+	tiers_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tiers_box.add_theme_constant_override("separation", 3)
+	column.add_child(tiers_box)
+
 	if not ladder_rows.is_empty():
-		return
-	var current_text := owner._current_effect_body(owner._candidate)
-	if not current_text.is_empty():
-		var current := owner._rich_tooltip_copy()
-		current.text = "[color=#%s][b]%s[/b][/color]" % [
-			UITokens.DOSSIER_OXBLOOD.to_html(false), owner._emphasize(current_text)]
-		column.add_child(current)
-	else:
-		var fallback := String(owner._candidate.get("effect_description", "")).strip_edges()
-		if not fallback.is_empty():
-			owner._add_tooltip_muted(column, fallback)
+		for raw in ladder_rows:
+			var row_data: Dictionary = raw
+			var body_str := String(row_data.get("body", "")).strip_edges()
+			if body_str.is_empty():
+				continue
+			var level := int(row_data.get("level", 1))
+			var is_current := level == current_level
+			var line := UIControlParts.h_box_container()
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_theme_constant_override("separation", 6)
+			tiers_box.add_child(line)
+
+			var rank := UIControlParts.panel_container()
+			rank.custom_minimum_size = Vector2(30.0, 20.0)
+			rank.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var rank_style := StyleBoxFlat.new()
+			rank_style.bg_color = UITokens.DOSSIER_OXBLOOD if is_current \
+				else Color(UITokens.DOSSIER_OXBLOOD, 0.09)
+			rank_style.border_color = UITokens.DOSSIER_OXBLOOD if is_current \
+				else Color(UITokens.DOSSIER_OXBLOOD, 0.45)
+			rank_style.set_border_width_all(1)
+			rank_style.set_corner_radius_all(2)
+			rank_style.content_margin_left = 4.0
+			rank_style.content_margin_right = 4.0
+			rank.add_theme_stylebox_override("panel", rank_style)
+			line.add_child(rank)
+
+			var rank_label := UIControlParts.label()
+			rank_label.text = _prestige_roman(level)
+			rank_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rank_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			rank_label.add_theme_font_override("font", bold_font)
+			rank_label.add_theme_font_size_override("font_size", 14)
+			rank_label.add_theme_color_override("font_color",
+				UITokens.DOSSIER_PAPER if is_current else UITokens.DOSSIER_OXBLOOD)
+			rank.add_child(rank_label)
+
+			var copy := _rich_copy(bold_font)
+			var highlighted := _emphasize(body_str)
+			copy.text = highlighted if not is_current else "[color=#%s][b]%s[/b][/color]" % [
+				UITokens.DOSSIER_OXBLOOD.to_html(false), highlighted]
+			line.add_child(copy)
+	elif not raw_desc.is_empty():
+		var fallback := _rich_copy(bold_font)
+		fallback.text = _emphasize(raw_desc)
+		tiers_box.add_child(fallback)
 
 
-
-static func _add_tooltip_prestige_ladder(owner: FamilyFoundingCard, column: VBoxContainer) -> void:
-	var tiers: PackedStringArray = owner._candidate.get("effect_prestige_descriptions", PackedStringArray())
-	if tiers.is_empty():
-		return
-	var presentation := FamilyFoundingCard.FamilyBuffCopyScript.founding_effect_rows(tiers)
-	var current_level := maxi(0, int(owner._candidate.get("prestige_level", 0)))
-	var rows := UIControlParts.v_box_container()
-	rows.add_theme_constant_override("separation", 3)
-	column.add_child(rows)
-	for raw in presentation.get("rows", []):
-		var row: Dictionary = raw
-		var line := UIControlParts.h_box_container()
-		line.add_theme_constant_override("separation", 6)
-		rows.add_child(line)
-		var rank := UIControlParts.panel_container()
-		rank.custom_minimum_size = Vector2(34.0, 24.0)
-		rank.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var is_current := int(row.get("level", 0)) == current_level
-		var rank_paper := StyleBoxFlat.new()
-		rank_paper.bg_color = (UITokens.DOSSIER_OXBLOOD if is_current
-			else Color(UITokens.DOSSIER_OXBLOOD, 0.09))
-		rank_paper.border_color = UITokens.DOSSIER_OXBLOOD if is_current \
-			else Color(UITokens.DOSSIER_OXBLOOD, 0.5)
-		rank_paper.border_width_left = 1
-		rank_paper.border_width_top = 1
-		rank_paper.border_width_right = 1
-		rank_paper.border_width_bottom = 1
-		rank_paper.corner_radius_top_left = 2
-		rank_paper.corner_radius_top_right = 2
-		rank_paper.corner_radius_bottom_left = 2
-		rank_paper.corner_radius_bottom_right = 2
-		rank_paper.content_margin_left = 4.0
-		rank_paper.content_margin_right = 4.0
-		rank_paper.content_margin_top = 1.0
-		rank_paper.content_margin_bottom = 1.0
-		rank.add_theme_stylebox_override("panel", rank_paper)
-		line.add_child(rank)
-		var level := UIControlParts.label()
-		level.text = owner._prestige_roman(int(row.get("level", 1)))
-		level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		level.add_theme_font_override("font", owner._bold_font)
-		level.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-		level.add_theme_color_override("font_color",
-			UITokens.DOSSIER_PAPER if is_current else UITokens.DOSSIER_OXBLOOD)
-		rank.add_child(level)
-		var copy := owner._rich_tooltip_copy()
-		var body := owner._emphasize(String(row.get("body", "")))
-		copy.text = body if not is_current else "[color=#%s][b]%s[/b][/color]" % [
-			UITokens.DOSSIER_OXBLOOD.to_html(false), body]
-		line.add_child(copy)
+static func _add_icon(parent: Node, key: StringName, color: Color, icon_size: float) -> void:
+	var icon := IconScene.instantiate() as IconBadge
+	icon.custom_minimum_size = Vector2(icon_size, icon_size)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(icon)
+	icon.set_semantic(key, color)
 
 
-
-static func _rich_tooltip_copy(owner: FamilyFoundingCard) -> RichTextLabel:
+static func _rich_copy(bold_font: FontVariation) -> RichTextLabel:
 	var copy := UIControlParts.rich_text_label()
 	copy.bbcode_enabled = true
 	copy.fit_content = true
 	copy.scroll_active = false
+	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_theme_font_override("normal_font", UITokens.dossier_font("sans"))
-	copy.add_theme_font_override("bold_font", owner._bold_font)
-	copy.add_theme_font_size_override("normal_font_size", UITokens.FONT_SMALL)
-	copy.add_theme_font_size_override("bold_font_size", UITokens.FONT_SMALL)
+	copy.add_theme_font_override("bold_font", bold_font)
+	copy.add_theme_font_size_override("normal_font_size", 14)
+	copy.add_theme_font_size_override("bold_font_size", 14)
 	copy.add_theme_color_override("default_color", UITokens.DOSSIER_INK_SOFT)
 	return copy
 
 
+static func _origin_text(candidate: Dictionary) -> String:
+	var parts := PackedStringArray()
+	var building := String(candidate.get("building_display_name", "")).strip_edges()
+	var profession := String(candidate.get("owner_profession_display_name", "")).strip_edges()
+	if not building.is_empty():
+		parts.append(building)
+	if not profession.is_empty():
+		parts.append(profession)
+	return " · ".join(parts) if not parts.is_empty() else "待立新族"
 
-static func _add_tooltip_muted(owner: FamilyFoundingCard, column: VBoxContainer, text: String) -> void:
-	var label := UIControlParts.label()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
-	label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
-	column.add_child(label)
+
+static func _candidate_cash(candidate: Dictionary) -> float:
+	if candidate.has("cash_claim"):
+		return maxf(0.0, float(candidate.get("cash_claim", 0)) / 10000.0)
+	if candidate.has("cash"):
+		return maxf(0.0, float(candidate.get("cash", 0)) / 10000.0)
+	return -1.0
 
 
+static func _emphasize(value: String) -> String:
+	var safe := value.replace("[", "[lb]")
+	var regex := RegEx.new()
+	regex.compile("[+-]?[0-9]+(?:\\.[0-9]+)?%?")
+	var matches := regex.search_all(safe)
+	for index in range(matches.size() - 1, -1, -1):
+		var found := matches[index]
+		var highlighted := "[b][color=#%s]%s[/color][/b]" % [
+			UITokens.DOSSIER_OXBLOOD.to_html(false), found.get_string()]
+		safe = safe.substr(0, found.get_start()) + highlighted + safe.substr(found.get_end())
+	return safe
 
-static func _prestige_roman(owner: FamilyFoundingCard, level: int) -> String:
+
+static func _prestige_roman(level: int) -> String:
 	return ["—", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"][clampi(level, 0, 5)]
-
-
-static func layout_popup(owner: FamilyFoundingCard) -> void:
-	var popup := owner._dossier_popup
-	if popup == null or not is_instance_valid(popup) or not popup.is_inside_tree():
-		return
-	var popup_parent := popup.get_parent() as CanvasItem
-	if popup_parent == null:
-		return
-	var parent_transform := popup_parent.get_global_transform_with_canvas()
-	var parent_inverse := parent_transform.affine_inverse()
-	var viewport_rect := owner.get_viewport().get_visible_rect()
-	var viewport_min := parent_inverse * viewport_rect.position
-	var viewport_max := parent_inverse * (viewport_rect.position + viewport_rect.size)
-	var screen_origin := Vector2(minf(viewport_min.x, viewport_max.x),
-		minf(viewport_min.y, viewport_max.y))
-	var screen_end := Vector2(maxf(viewport_min.x, viewport_max.x),
-		maxf(viewport_min.y, viewport_max.y))
-	var parent_scale := maxf(0.001, parent_transform.get_scale().x)
-	var margin := FamilyFoundingCard.DOSSIER_SCREEN_MARGIN / parent_scale
-	var safe_top := FamilyFoundingCard.DOSSIER_SAFE_TOP / parent_scale
-	var gap := 12.0 / parent_scale
-	var min_y := screen_origin.y + safe_top
-	var available_height := maxf(240.0, screen_end.y - min_y - margin)
-	var popup_height := minf(FamilyFoundingCard.DOSSIER_MAX_HEIGHT, available_height)
-	var popup_size := Vector2(FamilyFoundingCard.DOSSIER_WIDTH, popup_height)
-	popup.size = popup_size
-	var anchor_global := owner.get_global_transform_with_canvas()
-	var anchor_min := parent_inverse * (anchor_global * Vector2.ZERO)
-	var anchor_max := parent_inverse * (anchor_global * owner.size)
-	var anchor := Rect2(
-		Vector2(minf(anchor_min.x, anchor_max.x), minf(anchor_min.y, anchor_max.y)),
-		Vector2(absf(anchor_max.x - anchor_min.x), absf(anchor_max.y - anchor_min.y)))
-	var x := anchor.end.x + gap
-	if x + popup_size.x > screen_end.x - margin:
-		x = anchor.position.x - popup_size.x - gap
-	if x < screen_origin.x + margin:
-		x = clampf(anchor.position.x, screen_origin.x + margin,
-			maxf(screen_origin.x + margin, screen_end.x - popup_size.x - margin))
-	var max_y := maxf(min_y, screen_end.y - popup_size.y - margin)
-	var desired_y := anchor.position.y
-	if desired_y > max_y:
-		desired_y = maxf(min_y, anchor.end.y - popup_size.y)
-	var y := clampf(desired_y, min_y, max_y)
-	popup.position = Vector2(roundf(x), roundf(y))

@@ -13,6 +13,7 @@ const TaxLaneScene := preload("res://scenes/ui/economy_tax_lane.tscn")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const TouchValueFieldScript := preload("res://scripts/ui/components/touch_value_field.gd")
 const TaxGrouping := preload("res://scripts/ui/components/economy_tax_grouping.gd")
+const UIAudioFeedback := preload("res://scripts/ui/ui_audio_feedback.gd")
 
 const TAX_GROUP_BATCH_LIMIT := 256
 const TAX_MODE_PERCENT_BP := 0
@@ -651,13 +652,13 @@ func submit_group_rate(key: String, kind: String, rate_bp: int,
 		for item_id in chunk:
 			_apply_optimistic_item(kind, String(item_id), rate_bp, mode, true)
 	_workspace._refresh_page()
-	var formatted := TaxLaneEditor._format_value(rate_bp, mode)
+	var header_ctrl := entry.get("header") as Control
 	if chunks_failed == 0:
-		_workspace._set_status("「%s」整组已设为 %s · 共 %d 项（分 %d 批）" % [
-			String(entry.label), formatted, submitted, chunks_total])
+		_workspace._set_status("")
+		UIAnimation.stamp_confirm(header_ctrl); UIAudioFeedback.play_for(header_ctrl, &"confirm")
 		return {"ok": true, "submitted": submitted, "chunks": chunks_total}
-	_workspace._set_status("「%s」整组设值部分失败：%d/%d 批被拒（%s），已提交 %d 项。" % [
-		String(entry.label), chunks_failed, chunks_total, first_reason, submitted], true)
+	_workspace._set_status("「%s」整组设值部分失败（%s）" % [String(entry.label), first_reason], true)
+	UIAnimation.reject_shake(header_ctrl); UIAudioFeedback.play_for(header_ctrl, &"close")
 	return {"ok": false, "submitted": submitted, "chunks": chunks_total,
 		"failed_chunks": chunks_failed, "reason": first_reason}
 
@@ -695,12 +696,13 @@ func submit_group_clear(key: String, kind: String) -> Dictionary:
 		for item_id in chunk:
 			_apply_optimistic_item(kind, String(item_id), default_rate, default_mode, false)
 	_workspace._refresh_page()
+	var header_ctrl := entry.get("header") as Control
 	if chunks_failed == 0:
-		_workspace._set_status("「%s」整组已重置为国家默认 · 共 %d 项（分 %d 批）" % [
-			String(entry.label), submitted, chunks_total])
+		_workspace._set_status("")
+		UIAnimation.stamp_confirm(header_ctrl); UIAudioFeedback.play_for(header_ctrl, &"confirm")
 		return {"ok": true, "submitted": submitted, "chunks": chunks_total}
-	_workspace._set_status("「%s」整组重置部分失败：%d/%d 批被拒（%s），已提交 %d 项。" % [
-		String(entry.label), chunks_failed, chunks_total, first_reason, submitted], true)
+	_workspace._set_status("「%s」整组重置部分失败（%s）" % [String(entry.label), first_reason], true)
+	UIAnimation.reject_shake(header_ctrl); UIAudioFeedback.play_for(header_ctrl, &"close")
 	return {"ok": false, "submitted": submitted, "chunks": chunks_total,
 		"failed_chunks": chunks_failed, "reason": first_reason}
 
@@ -775,13 +777,9 @@ func _building_columns() -> Dictionary:
 
 
 static func _reparent_card(control: Control, target_parent: Node) -> void:
-	if control == null or target_parent == null or control.get_parent() == target_parent:
-		return
-	var current_parent := control.get_parent()
-	if current_parent != null:
-		current_parent.remove_child(control)
+	if control == null or target_parent == null or control.get_parent() == target_parent: return
+	if control.get_parent() != null: control.get_parent().remove_child(control)
 	target_parent.add_child(control)
-
 
 static func _chunk_ids(ids: PackedStringArray) -> Array:
 	var out: Array = []
@@ -789,8 +787,7 @@ static func _chunk_ids(ids: PackedStringArray) -> Array:
 	while index < ids.size():
 		var end := mini(index + TAX_GROUP_BATCH_LIMIT, ids.size())
 		var chunk := PackedStringArray()
-		for cursor in range(index, end):
-			chunk.append(ids[cursor])
+		for cursor in range(index, end): chunk.append(ids[cursor])
 		out.append(chunk)
 		index = end
 	return out

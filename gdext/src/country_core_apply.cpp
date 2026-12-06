@@ -335,17 +335,18 @@ int32_t country_core_slot_from_handle(const RuntimeCountryPodSnapshot &state,
     return static_cast<int32_t>(raw_slot);
 }
 
-bool country_core_country_pays(RuntimeEconomyAssetOperation operation) {
-    using Op = RuntimeEconomyAssetOperation;
-    return operation == Op::RESEARCH_PURCHASE ||
-        operation == Op::FISCAL_RESERVE ||
-        operation == Op::CASH_TO_COHORT ||
-        operation == Op::GOOD_TO_MARKET ||
+using AssetOp = RuntimeEconomyAssetOperation;
+
+bool country_core_country_pays(AssetOp operation) {
+    return operation == AssetOp::RESEARCH_PURCHASE ||
+        operation == AssetOp::FISCAL_RESERVE ||
+        operation == AssetOp::CASH_TO_COHORT ||
+        operation == AssetOp::GOOD_TO_MARKET ||
         // A market purchase may also carry a cash price.  Treat it as a
         // treasury payer when requested_cash is non-zero; zero-cost transfers
         // retain the existing no-cash behavior.
-        operation == Op::GOOD_FROM_MARKET ||
-        operation == Op::TREASURY_SPEND;
+        operation == AssetOp::GOOD_FROM_MARKET ||
+        operation == AssetOp::TREASURY_SPEND;
 }
 
 } // namespace
@@ -365,48 +366,60 @@ bool country_core_apply_economy_asset_prepare(
     }
     const size_t country = static_cast<size_t>(slot);
     if (country_core_country_pays(request.operation)) {
-        if (request.requested_cash > 0 &&
-            state.country_cash[country] < request.requested_cash) {
-            error = "country_economy_asset_cash_insufficient";
-            return false;
-        }
-        // RESEARCH_PURCHASE credits technology_points into the treasury; the
-        // good payload is the purchase quantity, not a debit from stock.
-        if (request.operation != RuntimeEconomyAssetOperation::RESEARCH_PURCHASE &&
-            request.operation != RuntimeEconomyAssetOperation::GOOD_FROM_MARKET) {
-            for (uint32_t i = 0; i < request.good_count &&
-                 i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {
-                const int32_t good = request.good_ids[i];
-                const int64_t qty = request.good_quantities[i];
-                if (good < 0 || good >= static_cast<int32_t>(state.good_count) ||
-                    qty < 0) {
-                    error = "country_economy_asset_good_invalid";
-                    return false;
-                }
-                const int64_t stock = state.country_goods[
-                    country * state.good_count + static_cast<size_t>(good)];
-                if (stock < qty) {
-                    error = "country_economy_asset_goods_insufficient";
-                    return false;
-                }
-            }
-        } else if (catalog.technology_points_good_id >= 0 &&
-                   catalog.technology_points_good_id <
-                       static_cast<int32_t>(state.good_count)) {
-            const int64_t qty = request.requested_quantity > 0
-                ? request.requested_quantity : request.requested_cash;
-            const int64_t stock = state.country_goods[
-                country * state.good_count +
-                static_cast<size_t>(catalog.technology_points_good_id)];
-            if (qty < 0 || stock > std::numeric_limits<int64_t>::max() - qty) {
-                error = "country_economy_asset_research_points_overflow";
+        if (request.operation == AssetOp::FISCAL_RESERVE) {
+            const int64_t cash_available = std::max<int64_t>(0, state.country_cash[country]);
+            if (request.requested_cash > 0 && cash_available <= 0) {
+                error = "country_economy_asset_cash_insufficient";
                 return false;
             }
+            const int64_t prepared = std::min(request.requested_cash, cash_available);
+            request.reserved_cash = prepared;
+            request.reserved_goods_total = prepared;
+            request.prepared_quantity = prepared;
+        } else {
+            if (request.requested_cash > 0 &&
+                state.country_cash[country] < request.requested_cash) {
+                error = "country_economy_asset_cash_insufficient";
+                return false;
+            }
+            // RESEARCH_PURCHASE credits technology_points into the treasury; the
+            // good payload is the purchase quantity, not a debit from stock.
+            if (request.operation != RuntimeEconomyAssetOperation::RESEARCH_PURCHASE &&
+                request.operation != RuntimeEconomyAssetOperation::GOOD_FROM_MARKET) {
+                for (uint32_t i = 0; i < request.good_count &&
+                     i < RUNTIME_ECONOMY_ASSET_GOOD_CAPACITY; ++i) {
+                    const int32_t good = request.good_ids[i];
+                    const int64_t qty = request.good_quantities[i];
+                    if (good < 0 || good >= static_cast<int32_t>(state.good_count) ||
+                        qty < 0) {
+                        error = "country_economy_asset_good_invalid";
+                        return false;
+                    }
+                    const int64_t stock = state.country_goods[
+                        country * state.good_count + static_cast<size_t>(good)];
+                    if (stock < qty) {
+                        error = "country_economy_asset_goods_insufficient";
+                        return false;
+                    }
+                }
+            } else if (catalog.technology_points_good_id >= 0 &&
+                       catalog.technology_points_good_id <
+                           static_cast<int32_t>(state.good_count)) {
+                const int64_t qty = request.requested_quantity > 0
+                    ? request.requested_quantity : request.requested_cash;
+                const int64_t stock = state.country_goods[
+                    country * state.good_count +
+                    static_cast<size_t>(catalog.technology_points_good_id)];
+                if (qty < 0 || stock > std::numeric_limits<int64_t>::max() - qty) {
+                    error = "country_economy_asset_research_points_overflow";
+                    return false;
+                }
+            }
+            request.reserved_cash = request.requested_cash;
+            request.reserved_goods_total = request.requested_goods_total;
+            request.prepared_quantity = request.requested_quantity > 0
+                ? request.requested_quantity : request.requested_cash;
         }
-        request.reserved_cash = request.requested_cash;
-        request.reserved_goods_total = request.requested_goods_total;
-        request.prepared_quantity = request.requested_quantity > 0
-            ? request.requested_quantity : request.requested_cash;
     } else {
         request.prepared_quantity = request.requested_quantity > 0
             ? request.requested_quantity : request.requested_cash;

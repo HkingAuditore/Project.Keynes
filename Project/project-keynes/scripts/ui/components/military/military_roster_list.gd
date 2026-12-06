@@ -6,6 +6,7 @@ extends DossierChart
 signal army_selected(handle: int)
 
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuard := preload("res://scripts/ui/components/touch_tap_guard.gd")
 const ROW_HEIGHT := 27.0
 const NAME_SIZE := 14
 const HEADS_SIZE := 14
@@ -13,11 +14,14 @@ const TAG_SIZE := 11
 
 var _rows: Array = []
 var _hover := -1
+var _press_index := -1
+var _press_pos := Vector2.ZERO
+var _press_moved := false
 
 
 func _init() -> void:
 	super()
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
@@ -54,6 +58,8 @@ func _gui_input(event: InputEvent) -> void:
 	if index < 0 or index >= _rows.size():
 		index = -1
 	if event is InputEventMouseMotion:
+		if _press_index >= 0 and point.distance_to(_press_pos) > TouchTapGuard.drag_threshold_px():
+			_press_moved = true
 		if index != _hover:
 			_hover = index
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if index >= 0 \
@@ -61,7 +67,26 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 		return
 	var button := event as InputEventMouseButton
-	if button.button_index != MOUSE_BUTTON_LEFT or not button.pressed or index < 0:
+	if button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if TouchUI.is_touch():
+		if button.pressed:
+			_press_index = index
+			_press_pos = point
+			_press_moved = false
+			return
+		var hit := _press_index
+		var moved := _press_moved
+		_press_index = -1
+		_press_moved = false
+		if moved or hit < 0 or hit >= _rows.size():
+			return
+		accept_event()
+		var touch_handle := int((_rows[hit] as Dictionary).get("handle", 0))
+		if touch_handle != 0:
+			army_selected.emit(touch_handle)
+		return
+	if not button.pressed or index < 0:
 		return
 	accept_event()
 	var handle := int((_rows[index] as Dictionary).get("handle", 0))

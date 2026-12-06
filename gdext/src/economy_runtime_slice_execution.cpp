@@ -210,97 +210,132 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
     // Read-only prefilter: most reviewed groups are live, non-liquidatable or
     // debt-free and only need a conditional diagnostic reset. Borrowing every
     // mutable column for them dominated this phase.
+    uint8_t state = 0;
+    const int32_t vacancy_threshold = std::max(1, _building_severe_loss_cycles.get());
     {
         const auto view = building_view(static_cast<size_t>(g));
-        if (view.count <= 0 || view.operating_state != 1 ||
+        if (view.count <= 0 ||
+            (view.operating_state != 0 && view.operating_state != 1) ||
             view.cell < 0 || view.cell >= _cell_count.get() ||
             view.type_id < 0 ||
             view.type_id >= static_cast<int32_t>(_building_types.size())) return;
+        const BuildingType &view_type =
+            _building_types[static_cast<size_t>(view.type_id)];
         // Military v1: state-owned lots are never reviewed for liquidation.
-        if (_building_types[static_cast<size_t>(view.type_id)].kind == 3) return;
+        if (view_type.kind == 3) return;
+        state = view.operating_state;
+        if (state == 0) {
+            if (view_type.owner_slots_per_building <= 0 ||
+                view.owner_vacancy_cycles < vacancy_threshold) return;
+            const int64_t min_keep = view_type.kind == 2 ? 1 : 0;
+            if (view.count <= min_keep) return;
+        }
     }
-    const bool liquidation_eligible = g < static_cast<int32_t>(
-            _building_recovery_liquidation_eligible.size()) &&
-        _building_recovery_liquidation_eligible[g] != 0;
-    if (!liquidation_eligible) {
-        if (building_view(static_cast<size_t>(g)).recovery_failed_reviews != 0)
-            building_at(static_cast<size_t>(g)).recovery_failed_reviews = 0;
-        return;
-    }
-    // Collapse v1 (2026-11-26): a suspended lot no longer has to carry merchant
-    // debt to be retired. Bad debt is proportional to the retired share, so a
-    // debt-free group writes off nothing but still loses capacity.
-    // Per-cell throttle: only the lowest-index suspended+liquidatable group of
-    // a cell may retire this period. Stateless on purpose — no new persisted
-    // state, so the save format and state hash are untouched.
-    const int32_t collapse_cell = building_view(static_cast<size_t>(g)).cell;
-    // Fail closed (2026-11-26 review). This throttle is the only guarantee that
-    // one cell retires at most one group per period, so an unreadable cell range
-    // must refuse the retirement instead of skipping the check. Reading "no
-    // earlier occupant" out of an empty or inconsistent offset table is exactly
-    // the fail-open this guard exists to prevent.
-    if (collapse_cell < 0 || collapse_cell + 1 >= static_cast<int32_t>(
-            _building_cell_offsets.size())) {
-        return;
-    }
-    const int32_t collapse_begin = _building_cell_offsets[collapse_cell];
-    if (collapse_begin < 0 || collapse_begin > g) {
-        return;
-    }
-    for (int32_t prev = collapse_begin; prev < g; ++prev) {
-        const auto prev_view = building_view(static_cast<size_t>(prev));
-        if (prev_view.count <= 0 || prev_view.operating_state != 1) continue;
-        if (prev >= static_cast<int32_t>(
-                _building_recovery_liquidation_eligible.size()) ||
-            _building_recovery_liquidation_eligible[prev] == 0) continue;
-        return;  // an earlier group in this cell already owns the slot
+    if (state == 1) {
+        const bool liquidation_eligible = g < static_cast<int32_t>(
+                _building_recovery_liquidation_eligible.size()) &&
+            _building_recovery_liquidation_eligible[g] != 0;
+        if (!liquidation_eligible) {
+            if (building_view(static_cast<size_t>(g)).recovery_failed_reviews != 0)
+                building_at(static_cast<size_t>(g)).recovery_failed_reviews = 0;
+            return;
+        }
+        // Collapse v1 (2026-11-26): a suspended lot no longer has to carry merchant
+        // debt to be retired. Bad debt is proportional to the retired share, so a
+        // debt-free group writes off nothing but still loses capacity.
+        // Per-cell throttle: only the lowest-index suspended+liquidatable group of
+        // a cell may retire this period. Stateless on purpose — no new persisted
+        // state, so the save format and state hash are untouched.
+        const int32_t collapse_cell = building_view(static_cast<size_t>(g)).cell;
+        // Fail closed (2026-11-26 review). This throttle is the only guarantee that
+        // one cell retires at most one group per period, so an unreadable cell range
+        // must refuse the retirement instead of skipping the check. Reading "no
+        // earlier occupant" out of an empty or inconsistent offset table is exactly
+        // the fail-open this guard exists to prevent.
+        if (collapse_cell < 0 || collapse_cell + 1 >= static_cast<int32_t>(
+                _building_cell_offsets.size())) {
+            return;
+        }
+        const int32_t collapse_begin = _building_cell_offsets[collapse_cell];
+        if (collapse_begin < 0 || collapse_begin > g) {
+            return;
+        }
+        for (int32_t prev = collapse_begin; prev < g; ++prev) {
+            const auto prev_view = building_view(static_cast<size_t>(prev));
+            if (prev_view.count <= 0 || prev_view.operating_state != 1) continue;
+            if (prev >= static_cast<int32_t>(
+                    _building_recovery_liquidation_eligible.size()) ||
+                _building_recovery_liquidation_eligible[prev] == 0) continue;
+            return;  // an earlier suspended group in this cell already owns the slot
+        }
     }
     auto group = building_at(static_cast<size_t>(g));
     const BuildingType &type = _building_types[group.type_id];
-    // The lifecycle decision is already expressed in monetary terms by the
-    // restart-cost and expected-profit gate. Keep one diagnostic marker for
-    // compatibility, but do not delay liquidation behind an arbitrary review
-    // count once a restart is executable and still unprofitable.
-    group.recovery_failed_reviews = 1;
-    if (type.owner_profession_id == _merchant_profession_id) return;
-    int64_t unit_period_output = 0;
-    for (int32_t output_index = 0; output_index < type.output_count; ++output_index) {
-        const GoodAmount &output = _building_outputs[type.output_begin + output_index];
-        unit_period_output = saturating_add(
-            unit_period_output, effective_building_output_quantity(
-                group, output.good_id, output.quantity, Q16_ONE,
-                std::max<int64_t>(1, _epoch_days.get()), _saturation_count),
-            _saturation_count);
-    }
-    const int64_t liquidation_capacity_q16 = std::max<int64_t>(
-        group.planned_utilization_q16,
-        g < static_cast<int32_t>(_building_recovery_probe_capacity_q16.size())
-            ? _building_recovery_probe_capacity_q16[g] : 0);
-    unit_period_output = mul_div_sat(
-        unit_period_output, std::max<int64_t>(1, liquidation_capacity_q16),
-        Q16_ONE, _saturation_count);
-    const int64_t supported_count = unit_period_output > 0
+    const int64_t owner_slots = type.owner_slots_per_building;
+    const int64_t occupied_buildings = owner_slots > 0
         ? std::min<int64_t>(group.count,
-            saturating_add(std::max<int64_t>(0, group.last_sold),
-                unit_period_output - 1, _saturation_count) / unit_period_output)
-        : 0;
+            saturating_add(std::max<int64_t>(0, group.filled_owner),
+                owner_slots - 1, _saturation_count) / owner_slots)
+        : group.count;
     const int64_t owner_shortfall = std::max<int64_t>(
-        0, group.count - std::max<int64_t>(0, group.filled_owner));
-    const int64_t confirmed_excess = std::max<int64_t>(
-        std::max<int64_t>(0, group.count - supported_count), owner_shortfall);
-    if (confirmed_excess <= 0) {
-        group.recovery_failed_reviews = 0;
-        return;
+        0, group.count - occupied_buildings);
+    const int64_t min_keep_buildings = type.kind == 2 ? 1 : 0;
+    const int64_t max_retirable_by_floor = std::max<int64_t>(
+        0, group.count - min_keep_buildings);
+    int64_t confirmed_excess = 0;
+    if (group.operating_state == 0) {
+        if (owner_slots <= 0 || group.owner_vacancy_cycles < vacancy_threshold) return;
+        confirmed_excess = std::min(owner_shortfall, max_retirable_by_floor);
+        if (confirmed_excess <= 0) {
+            group.owner_vacancy_cycles = 0;
+            return;
+        }
+    } else {
+        // The lifecycle decision is already expressed in monetary terms by the
+        // restart-cost and expected-profit gate. Keep one diagnostic marker for
+        // compatibility, but do not delay liquidation behind an arbitrary review
+        // count once a restart is executable and still unprofitable.
+        group.recovery_failed_reviews = 1;
+        int64_t unit_period_output = 0;
+        for (int32_t output_index = 0; output_index < type.output_count; ++output_index) {
+            const GoodAmount &output = _building_outputs[type.output_begin + output_index];
+            unit_period_output = saturating_add(
+                unit_period_output, effective_building_output_quantity(
+                    group, output.good_id, output.quantity, Q16_ONE,
+                    std::max<int64_t>(1, _epoch_days.get()), _saturation_count),
+                _saturation_count);
+        }
+        const int64_t liquidation_capacity_q16 = std::max<int64_t>(
+            group.planned_utilization_q16,
+            g < static_cast<int32_t>(_building_recovery_probe_capacity_q16.size())
+                ? _building_recovery_probe_capacity_q16[g] : 0);
+        unit_period_output = mul_div_sat(
+            unit_period_output, std::max<int64_t>(1, liquidation_capacity_q16),
+            Q16_ONE, _saturation_count);
+        const int64_t supported_count = unit_period_output > 0
+            ? std::min<int64_t>(group.count,
+                saturating_add(std::max<int64_t>(0, group.last_sold),
+                    unit_period_output - 1, _saturation_count) / unit_period_output)
+            : 0;
+        confirmed_excess = std::min(
+            std::max<int64_t>(
+                std::max<int64_t>(0, group.count - supported_count),
+                owner_shortfall),
+            max_retirable_by_floor);
+        if (confirmed_excess <= 0) {
+            group.recovery_failed_reviews = 0;
+            return;
+        }
     }
     const int64_t max_retire = std::max<int64_t>(1,
         saturating_add(saturating_mul(group.count,
             _recovery_liquidation_max_share_q16.get(), _saturation_count),
             Q16_ONE - 1, _saturation_count) / Q16_ONE);
     const int64_t count_before = group.count;
-    // Collapse v2 (2026-11-26): the last building may collapse as well. A
-    // zero-count row stays in the store, the seats are released below and the
-    // prune pass retires its modifier identity, so no consumer ever sees a live
-    // lot of size zero.
+    // Collapse v2 (2026-11-26): the last building may collapse as well (except
+    // service buildings which keep at least one unit). A zero-count row stays
+    // in the store, the seats are released below and the prune pass retires its
+    // modifier identity, so no consumer ever sees a live lot of size zero.
     const int64_t retire_count = std::min(confirmed_excess, max_retire);
     if (retire_count <= 0) return;
     const int64_t principal_bad = retire_count == count_before
@@ -326,6 +361,7 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
     _building_handle_index_clean = false;
     if (group.count <= 0) {
         group.count = 0;
+        group.owner_vacancy_cycles = 0;
         group.merchant_debt_principal = 0;
         group.merchant_debt_premium = 0;
         group.merchant_debt_term_cycles_left = 0;
@@ -343,6 +379,32 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
                 group.employee_fill_begin + role, 0, market_mutation_sink());
         ++_recovery_fully_liquidated_groups;
     } else {
+        if (owner_slots > 0) {
+            const int64_t max_owner = saturating_mul(
+                group.count, owner_slots, _saturation_count);
+            if (group.filled_owner > max_owner) group.filled_owner = max_owner;
+            const int64_t occupied_after = std::min<int64_t>(
+                group.count,
+                saturating_add(std::max<int64_t>(0, group.filled_owner),
+                    owner_slots - 1, _saturation_count) / owner_slots);
+            const int64_t remaining_retirable = std::min<int64_t>(
+                std::max<int64_t>(0, group.count - occupied_after),
+                std::max<int64_t>(0, group.count - min_keep_buildings));
+            if (remaining_retirable <= 0) group.owner_vacancy_cycles = 0;
+        }
+        for (int32_t role = 0; role < type.employee_count; ++role) {
+            const int64_t max_emp = saturating_mul(
+                group.count,
+                std::max<int64_t>(0,
+                    _building_employee_roles[type.employee_begin + role].slots_per_building),
+                _saturation_count);
+            const int32_t lane = group.employee_fill_begin + role;
+            if (lane >= 0 && lane < static_cast<int32_t>(_building_employee_filled.size()) &&
+                _building_employee_filled[lane] > max_emp) {
+                _building_employee_filled.write_scalar(
+                    lane, max_emp, market_mutation_sink());
+            }
+        }
         _recovery_partially_liquidated_buildings = saturating_add(
             _recovery_partially_liquidated_buildings,
             retire_count, _saturation_count);

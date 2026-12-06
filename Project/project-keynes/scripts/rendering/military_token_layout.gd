@@ -52,13 +52,12 @@ static func _write_instances(layer: MilitaryArmyTokenLayer) -> void:
 					formation_armies += 1
 					paper_fallback += 1
 					continue
-			elif layer._lod_mode == MilitaryArmyTokenLayer.LOD_REPRESENTATIVE \
-					and layer._has_formation_backend and not prototypes.is_empty():
-				if paper_emitted + formation_emitted + 1 <= MilitaryArmyTokenLayer.INSTANCE_CAP:
-					formation_emitted += layer._write_representative(
-						row, pos, int(prototypes[0]))
-					formation_armies += 1
-					continue
+			elif layer._lod_mode == MilitaryArmyTokenLayer.LOD_REPRESENTATIVE:
+				if paper_emitted >= MilitaryArmyTokenLayer.INSTANCE_CAP - formation_emitted:
+					break
+				layer._write_paper_individual(mm, row, size, paper_emitted)
+				paper_emitted += 1
+				continue
 			if paper_emitted >= MilitaryArmyTokenLayer.INSTANCE_CAP - formation_emitted:
 				break
 			layer._write_paper_individual(mm, row, size, paper_emitted)

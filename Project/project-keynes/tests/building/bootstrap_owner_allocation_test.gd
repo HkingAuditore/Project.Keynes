@@ -30,6 +30,69 @@ func _init() -> void:
 		_expect("bad length, negative, over-capacity and over-population allocations fail",
 			not bool(result.get("ok", false)) and String(result.get("reason", "")) in
 			["building_bootstrap_column_size_mismatch", "building_bootstrap_owner_fill_invalid"])
+	# Regression: when no merchant cohort is pre-populated and the food-owner
+	# cohort is >= unemployed (e.g. higher difficulty / more food lots),
+	# ensure_merchant_invariant must convert from the unreserved unemployed
+	# cohort rather than stealing a head reserved by building_owner_fill.
+	for unemployed_pop: int in [1, 10, 20]:
+		var ext := _configured(catalog)
+		var signatures: PackedStringArray = catalog.signature_keys
+		var forager := signatures.find("forager|default")
+		var unemployed := signatures.find("unemployed|default")
+		var ids: PackedStringArray = catalog.building_type_ids
+		var gathering := ids.find("gathering_ground")
+		var merchant_post := ids.find("early_merchant_post")
+		var merchant := signatures.find("merchant|default")
+		var forager_pop := 40 - unemployed_pop
+		var pop_packet := {
+			"cell_indices": PackedInt32Array([0, 0]),
+			"signature_ids": PackedInt32Array([forager, unemployed]),
+			"population": PackedInt64Array([forager_pop, unemployed_pop]),
+			"funds": PackedInt64Array([forager_pop * 1000, unemployed_pop * 1000]),
+		}
+		var bld_packet := {
+			"building_cells": PackedInt32Array([0, 0]),
+			"building_type_ids": PackedInt32Array([gathering, merchant_post]),
+			"building_owner_signature_ids": PackedInt32Array([forager, merchant]),
+			"building_counts": PackedInt64Array([forager_pop, 1]),
+			"building_owner_fill": PackedInt64Array([forager_pop, 0]),
+		}
+		var result: Dictionary = ext.bootstrap_economy(pop_packet, bld_packet)
+		_expect("merchant repair spares building_owner_fill when unemployed=%d" % unemployed_pop,
+			bool(result.get("ok", false)))
+		if bool(result.get("ok", false)):
+			var snap: Dictionary = ext.get_building_cell_snapshot(0)
+			var types: PackedInt32Array = snap.group_type_ids
+			var filled: PackedInt64Array = snap.filled_owner
+			_expect("food building retains full owner fill when unemployed=%d" % unemployed_pop,
+				filled[types.find(gathering)] == forager_pop)
+			_expect("merchant post is staffed by repaired merchant when unemployed=%d" % unemployed_pop,
+				filled[types.find(merchant_post)] == 1)
+			var pop: Dictionary = ext.get_population_cell_snapshot(0)
+			_expect("population conserved after merchant repair when unemployed=%d" % unemployed_pop,
+				int(pop.population) == 40)
+	# Refused case: no merchant cohort AND building_owner_fill reserves 100% of
+	# civilian population, leaving 0 unreserved heads for the mandatory merchant.
+	var overbooked := _configured(catalog)
+	var signatures: PackedStringArray = catalog.signature_keys
+	var forager := signatures.find("forager|default")
+	var ids: PackedStringArray = catalog.building_type_ids
+	var gathering := ids.find("gathering_ground")
+	var refused: Dictionary = overbooked.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]),
+		"signature_ids": PackedInt32Array([forager]),
+		"population": PackedInt64Array([2]),
+		"funds": PackedInt64Array([2000]),
+	}, {
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([gathering]),
+		"building_owner_signature_ids": PackedInt32Array([forager]),
+		"building_counts": PackedInt64Array([2]),
+		"building_owner_fill": PackedInt64Array([2]),
+	})
+	_expect("overbooked owner fill leaving no head for missing merchant fails",
+		not bool(refused.get("ok", false))
+		and String(refused.get("reason", "")) == "building_bootstrap_owner_fill_invalid")
 	print("bootstrap owner allocation: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 

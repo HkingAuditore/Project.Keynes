@@ -7,6 +7,8 @@ const Collection = preload("res://scripts/ui/components/ideology_workspace_colle
 const ArchiveLayout = preload("res://scripts/ui/components/ideology_workspace_layout.gd")
 
 const IdeologySupport = preload("res://scripts/ui/components/ideology_workspace_support.gd")
+const IdeologyMobileShell = preload("res://scripts/ui/components/ideology_mobile_shell.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
@@ -160,17 +162,27 @@ func _apply_offer_layer_insets(host) -> void:
 	var safe_top = float(insets.get("top", 0.0))
 	var safe_right = float(insets.get("right", 0.0))
 	var safe_bottom = float(insets.get("bottom", 0.0))
-	var v_margin = 24.0 if host._compact else 48.0
+	var safe_size := ViewportProfile.safe_size_for(host)
+	var very_short := safe_size.y > 0.0 and safe_size.y < 520.0
+	var h_margin = 10.0 if very_short or host._compact else 24.0
+	var v_margin = 8.0 if very_short else (18.0 if host._compact else 44.0)
 	if host._offer_layer != null:
-		host._offer_layer.offset_left = 24.0 + safe_left
+		host._offer_layer.offset_left = h_margin + safe_left
 		host._offer_layer.offset_top = v_margin + safe_top
-		host._offer_layer.offset_right = -24.0 - safe_right
+		host._offer_layer.offset_right = -h_margin - safe_right
 		host._offer_layer.offset_bottom = -v_margin - safe_bottom
 	if host._detail_layer != null:
 		host._detail_layer.offset_left = safe_left
 		host._detail_layer.offset_top = safe_top
 		host._detail_layer.offset_right = -safe_right
 		host._detail_layer.offset_bottom = -safe_bottom
+	if host._promotion_layer != null:
+		host._promotion_layer.offset_left = safe_left
+		host._promotion_layer.offset_top = safe_top
+		host._promotion_layer.offset_right = -safe_right
+		host._promotion_layer.offset_bottom = -safe_bottom
+		if host._state.promotion_sheet != null and safe_size.x > 0.0:
+			host._state.promotion_sheet.custom_minimum_size.x = minf(460.0, maxf(260.0, safe_size.x - 32.0))
 
 
 
@@ -272,8 +284,7 @@ func _on_workspace_resized(host) -> void:
 	if host._choice_0 == null:
 		return
 	host._apply_offer_layer_insets()
-	if host._compact:
-		host._apply_archive_metrics()
+	host._apply_archive_metrics()
 	var target = host._stage_card_size()
 	if absf(target.y - host._state.stage_card_applied.y) < 4.0 \
 			and absf(target.x - host._state.stage_card_applied.x) < 4.0:
@@ -519,6 +530,16 @@ func _refresh_live_explain(host, known: PackedInt32Array) -> void:
 
 func _rebuild_board(host) -> void:
 	Collection._rebuild_board(host)
+	var known: PackedInt32Array = host._snapshot.get("known_ids", PackedInt32Array())
+	var equipped := 0
+	for idea_id in known:
+		var loc := int((host._states.get(int(idea_id), {}) as Dictionary).get("location", 0))
+		if loc == 1 or loc == 2:
+			equipped += 1
+	IdeologyMobileShell.update_counts(host, equipped,
+		int(host._presentation.get("slots_capacity", 0)) + int(host._presentation.get("spirits_capacity", 0)),
+		known.size())
+	IdeologyMobileShell.apply_layout(host)
 
 
 func _board_signature(host, known: PackedInt32Array) -> Array:

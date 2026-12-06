@@ -60,10 +60,12 @@ func sample(economy_facade, country_handle_value: int, treasury_cash: int,
 		country_handle_value, "professions")
 	var strata: Array = EconomyDossierViewModel.aggregate_strata(professions, strata_table) \
 		if bool(professions.get("ok", false)) and strata_table != null else []
+	var macro_groups: Array = EconomyDossierViewModel.aggregate_groups(strata, strata_table) \
+		if not strata.is_empty() and strata_table != null else []
 	var profession_rows: Array = EconomyDossierViewModel.profession_rows(
 		professions, strata_table) if bool(professions.get("ok", false)) \
 		and strata_table != null else []
-	record(day, kpi_values(summary, treasury_cash), strata, profession_rows)
+	record(day, kpi_values(summary, treasury_cash), strata, profession_rows, macro_groups)
 	return true
 
 
@@ -91,8 +93,9 @@ static func kpi_values(summary: Dictionary, treasury_cash: int) -> Dictionary:
 
 ## strata：aggregate_strata() 的结果数组，按阶层下标对齐。
 ## professions：profession_rows() 的结果数组，按职业稳定 id 对齐（可缺省）。
+## macro_groups：aggregate_groups() 的结果数组，按父级大类下标对齐（可缺省）。
 func record(day: int, kpis: Dictionary, strata: Array = [],
-		professions: Array = []) -> void:
+		professions: Array = [], macro_groups: Array = []) -> void:
 	if not _days.is_empty() and day <= latest_day():
 		return
 	_days.append(day)
@@ -102,6 +105,8 @@ func record(day: int, kpis: Dictionary, strata: Array = [],
 		_series[key] = values
 	for index in range(strata.size()):
 		_record_group("s:%d" % index, strata[index])
+	for index in range(macro_groups.size()):
+		_record_group("g:%d" % index, macro_groups[index])
 	for row in professions:
 		_record_group("p:%s" % String((row as Dictionary).get("id", "")), row)
 	_trim()
@@ -126,6 +131,10 @@ func days() -> PackedInt32Array:
 
 func series(key: String) -> PackedFloat32Array:
 	return _series.get(key, PackedFloat32Array())
+
+
+func macro_group_series(group_index: int, key: String) -> PackedFloat32Array:
+	return group_series("g:%d" % group_index, key)
 
 
 func stratum_series(stratum_index: int, key: String) -> PackedFloat32Array:

@@ -99,8 +99,8 @@ func _build_chrome() -> void:
 	_footer.add_theme_constant_override("separation", 14)
 	add_child(_footer)
 
-	_page_label = _label("", 13, UITokens.CHRONICLE_MUTED)
-	_page_label.custom_minimum_size.x = 68.0
+	_page_label = _label("", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED)
+	_page_label.custom_minimum_size.x = 76.0
 	_page_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_footer.add_child(_page_label)
 
@@ -138,7 +138,12 @@ func _build_chrome() -> void:
 	var copy := _link_button("复制全文", func() -> void: copy_requested.emit(), &"confirm")
 	copy.tooltip_text = "把完整报告复制到剪贴板（Ctrl+Shift+C）"
 	var close := _link_button("关闭", func() -> void: close_requested.emit(), &"close")
+	_links.erase(close)
 	close.tooltip_text = "关闭报告并恢复此前的时间状态"
+	close.custom_minimum_size = Vector2(maxf(close.custom_minimum_size.x, 78.0),
+		maxf(close.custom_minimum_size.y, 36.0))
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		close.add_theme_stylebox_override(state, UITokens.chronicle_button_style(state))
 
 
 func _link_button(text: String, callback: Callable, cue: StringName = &"page") -> Button:
@@ -146,7 +151,7 @@ func _link_button(text: String, callback: Callable, cue: StringName = &"page") -
 	button.set_meta(&"ui_sound", cue)
 	button.text = text
 	button.focus_mode = Control.FOCUS_ALL
-	button.custom_minimum_size.y = 26.0
+	button.custom_minimum_size.y = 36.0
 	# [year-fence-deadlock 2026-11-17] 年报页脚这三条文字链是**关掉报告的唯一触摸入口**。
 	# 桌面 26 设计像素够用；440dpi 手机上它只有约 12dp 高、十几 dp 宽，手指压不中。
 	# 关不掉 = AnnualReportFlow 永远等不到 _on_closed → _restore_clock()，
@@ -178,7 +183,7 @@ func _label(text: String, size_px: int, color: Color) -> Label:
 ## 记进 _links：卷末纸走完之后它们会落到桌面上，那时墨色必须反过来。
 func _link_style(button: Button) -> void:
 	button.add_theme_font_override("font", UITokens.annual_font("label"))
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", UITokens.CHRONICLE_LABEL)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		button.add_theme_stylebox_override(state, UITokens.chronicle_link_style(state))
 	for state in ["font_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
@@ -249,7 +254,7 @@ func _desk_gap(node_name: String, height: float) -> Control:
 
 
 func _compute_layout() -> Dictionary:
-	var viewport: Vector2 = get_viewport_rect().size
+	var viewport: Vector2 = size if size.x >= 8.0 and size.y >= 8.0 else get_viewport_rect().size
 	if viewport.y < 8.0:
 		viewport = Vector2(1920.0, 1080.0)
 	var head_gap: float = AnnualReportTokens.sheet_head_gap(viewport)
@@ -312,26 +317,41 @@ func _apply_paper_rects() -> void:
 	_head.set_inset(pad)
 	_foot_veil.offset_left = column.position.x
 	_foot_veil.offset_right = column.end.x - viewport.x
-	set_paper_mask_mapping(column)
 
+	var footer_available: float = maxf(240.0, column.size.x - pad * 2.0)
+	var compact_footer: bool = footer_available < 540.0
+	if _progress_track != null:
+		_progress_track.visible = not compact_footer
+	if _page_label != null:
+		_page_label.custom_minimum_size.x = 42.0 if footer_available < 420.0 else (52.0 if compact_footer else 76.0)
+	if _history != null:
+		_history.custom_minimum_size.x = 44.0 if footer_available < 420.0 else (52.0 if compact_footer else 92.0)
+	_footer.add_theme_constant_override("separation", 6 if footer_available < 420.0 else (8 if compact_footer else 14))
 	_footer.offset_left = column.position.x + pad
 	_footer.offset_right = column.end.x - pad - viewport.x
 	# 页脚高度不能按令牌写死：触摸档把「关闭/复制全文/更早」都抬到了 44dp（88 设计像素），
 	# 仍按 FOOTER_HEIGHT 预留就会让按钮下半截掉到屏幕下方（实测超出 48px，关闭键点不到）。
-	var footer_height: float = maxf(AnnualReportTokens.FOOTER_HEIGHT,
-		_footer.get_combined_minimum_size().y)
+	var footer_height: float = _effective_footer_height()
 	_footer.offset_top = -footer_height
 	_footer.offset_bottom = 0.0
 	_foot_veil.offset_top = -footer_height
 	_foot_veil.offset_bottom = 0.0
+	set_paper_mask_mapping(column)
 
 	# 刻度轨浮在长纸右侧的桌面上 —— 它不属于纸，属于你翻纸的手。
 	var desk_space: float = viewport.x - column.end.x
 	_rail.visible = desk_space >= 150.0
 	_rail.offset_left = column.end.x + 24.0
 	_rail.offset_top = 0.0
-	_rail.offset_right = AnnualReportTokens.RAIL_WIDTH
+	_rail.offset_right = column.end.x + 24.0 + AnnualReportTokens.RAIL_WIDTH
 	_rail.offset_bottom = viewport.y
+	TouchUI.widen_scrollbars(self)
+
+
+func _effective_footer_height() -> float:
+	if _footer == null:
+		return AnnualReportTokens.FOOTER_HEIGHT
+	return maxf(AnnualReportTokens.FOOTER_HEIGHT, _footer.get_combined_minimum_size().y)
 
 
 ## 撕口蒙版：页眉与页脚遮罩的渐变末端要跟着纸缘收边，否则整纸宽的纸色
@@ -353,7 +373,7 @@ func set_paper_mask_mapping(column: Rect2) -> void:
 	var viewport: Vector2 = _layout.get("viewport", Vector2(1920.0, 1080.0))
 	var mask: Rect2 = AnnualReportTokens.mask_rect(viewport)
 	var head_height: float = AnnualReportTokens.RUNNING_HEAD_HEIGHT
-	var foot_height: float = AnnualReportTokens.FOOTER_HEIGHT
+	var foot_height: float = _effective_footer_height()
 	_head.set_mask(AnnualReportTokens.mask_mapping(
 		Rect2(Vector2(column.position.x, 0.0), Vector2(column.size.x, head_height)), mask))
 	_foot_veil.set_mask(AnnualReportTokens.mask_mapping(
@@ -577,7 +597,7 @@ func _sync_chrome() -> void:
 	var top: float = sheet_top()
 	var bottom: float = top + sheet_height()
 	var head_height: float = AnnualReportTokens.RUNNING_HEAD_HEIGHT
-	var foot_height: float = AnnualReportTokens.FOOTER_HEIGHT
+	var foot_height: float = _effective_footer_height()
 	# 只在纸真的盖住这条带时才浮现。纸的上沿一旦进到带里，带子的上半段就是桌面，
 	# 这时还铺一层纸色渐变，会在屏幕顶部两角留下一片纸上才有的暖雾 ——
 	# 所以衰减窗口只给半个带高：纸缘一进来，渐变就退。
@@ -619,7 +639,7 @@ func _apply_footer_ink(t: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	# 纸外（桌面上）滚轮也要能滚 —— 否则玩家会以为报告卡住了。
+	# 纸外（桌面上）滚轮与触摸拖动也要能滚 —— 否则玩家会以为报告卡住了。
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			scroll_by(48.0)
@@ -627,6 +647,13 @@ func _gui_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			scroll_by(-48.0)
 			accept_event()
+	elif event is InputEventScreenDrag:
+		scroll_by(-(event as InputEventScreenDrag).relative.y)
+		accept_event()
+	elif event is InputEventMouseMotion and TouchUI.is_touch() \
+			and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		scroll_by(-(event as InputEventMouseMotion).relative.y)
+		accept_event()
 
 
 # ── 历史 ────────────────────────────────────────────────────────────────────

@@ -40,10 +40,11 @@ const SATISFACTION_DIMENSIONS: Array[String] = [
 ## 前四维是实际生活消费，后四维是财务与社会感受。-1 表示不适用。
 const CONSUMPTION_TIER_COUNT := 4
 
-## 人口视角。阶层是聚合口径（九个展示阶层），职业是原生 professions 视图的原始口径；
-## 两者读同一份快照，所以同名职业在两边的数字必然一致，只是分组粗细不同。
+## 人口视角。大类（生产关系父组，与地图悬停展板同口径）→ 阶层（九个展示阶层）→ 职业（原生逐职业）；
+## 三者读同一份快照，人口与 8 维基线严格守恒，切视角只换分组粗细，不换口径。
 const POPULATION_MODES: Array[Dictionary] = [
-	{"id": "stratum", "label": "阶层", "tooltip": "按九个社会阶层合并看"},
+	{"id": "group", "label": "大类", "tooltip": "按生产关系大类合并看，与地图悬停展板同口径"},
+	{"id": "stratum", "label": "阶层", "tooltip": "按九个社会阶层细分看"},
 	{"id": "profession", "label": "职业", "tooltip": "逐职业看，精确到具体职业"},
 ]
 
@@ -121,19 +122,17 @@ const LIVING_STANDARD_NAMES: Array[String] = [
 	"赤贫", "挣扎", "贫困", "温饱", "小康", "富裕", "奢华",
 ]
 
-## 物资分组按 GoodProfile.technology_tags 中的 industry.* 标签。
-const GOOD_GROUPS: Array[Dictionary] = [
-	{"id": "primary", "name": "原料", "tags": ["industry.primary"]},
-	{"id": "food", "name": "食品", "tags": ["industry.food"]},
-	{"id": "textile", "name": "纺织", "tags": ["industry.textile"]},
-	{"id": "construction", "name": "建材", "tags": ["industry.construction", "industry.forestry"]},
-	{"id": "metals", "name": "金属", "tags": ["industry.metals", "industry.tools"]},
-	{"id": "chemicals", "name": "化工能源", "tags": ["industry.chemicals", "industry.energy"]},
-	{"id": "machinery", "name": "机械电子", "tags": ["industry.machinery"]},
-	{"id": "consumer", "name": "消费与其他", "tags": ["industry.consumer"]},
-]
+## 物资大类统一由 GoodCategoryTable（data/ui/good_categories.tres）管理。
+static func good_categories() -> GoodCategoryTable:
+	return GoodCategoryTable.load_default()
 
-static var _good_group_cache: Dictionary = {}
+
+static func good_group_name(group_id: String) -> String:
+	var table := good_categories()
+	if table == null:
+		return group_id
+	var idx := table.index_of(group_id)
+	return table.category_name(idx) if idx >= 0 else group_id
 
 var scope_cell := -1
 var _model: Dictionary = {}
@@ -609,6 +608,10 @@ static func aggregate_strata(professions: Dictionary, table: SocialStrataTable) 
 	return DossierStrata.aggregate_strata(professions, table)
 
 
+static func aggregate_groups(strata: Array, table: SocialStrataTable) -> Array:
+	return DossierStrata.aggregate_groups(strata, table)
+
+
 static func living_name(level: float) -> String:
 	return DossierStrata.living_name(level)
 
@@ -630,8 +633,8 @@ static func _pick_profession(rows: Array, wanted: String) -> Dictionary:
 	return DossierStrata._pick_profession(rows, wanted)
 
 
-func _cities_for(stratum_index: int, profession_id: String) -> Array:
-	return DossierStrata._cities_for(self, stratum_index, profession_id)
+func _cities_for(stratum_index: int, profession_id: String, group_index: int = -1) -> Array:
+	return DossierStrata._cities_for(self, stratum_index, profession_id, group_index)
 
 
 # ── 产业建筑 ────────────────────────────────────────────────────────────
@@ -654,10 +657,6 @@ func market_model(group_filter: String) -> Dictionary:
 
 static func good_group(stable_id: String) -> String:
 	return DossierMarkets.good_group(stable_id)
-
-
-static func _group_for_tag(tag: String) -> String:
-	return DossierMarkets._group_for_tag(tag)
 
 
 func trade_model() -> Dictionary:

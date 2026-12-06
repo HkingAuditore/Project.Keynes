@@ -73,12 +73,24 @@ text = "×"
 theme_type_variation = &"PKIconButton"
 theme_override_font_sizes/font_size = 22
 
-[node name="LaneRow" type="HBoxContainer" parent="Drawer/Margin/Column"]
+[node name="BodyScroll" type="ScrollContainer" parent="Drawer/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BodyColumn" type="VBoxContainer" parent="Drawer/Margin/Column/BodyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="LaneRow" type="HBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Lane0" type="Button" parent="Drawer/Margin/Column/LaneRow"]
+[node name="Lane0" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/LaneRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -86,7 +98,7 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="Lane1" type="Button" parent="Drawer/Margin/Column/LaneRow"]
+[node name="Lane1" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/LaneRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -94,7 +106,7 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="Lane2" type="Button" parent="Drawer/Margin/Column/LaneRow"]
+[node name="Lane2" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/LaneRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -102,26 +114,26 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="ReadingBox" type="PanelContainer" parent="Drawer/Margin/Column"]
+[node name="ReadingBox" type="PanelContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 layout_mode = 2
 theme_type_variation = &"PKPaperCard"
 
-[node name="ReadingMargin" type="MarginContainer" parent="Drawer/Margin/Column/ReadingBox"]
+[node name="ReadingMargin" type="MarginContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox"]
 layout_mode = 2
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_top = 12
 theme_override_constants/margin_right = 16
 theme_override_constants/margin_bottom = 12
 
-[node name="ReadingCol" type="VBoxContainer" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin"]
+[node name="ReadingCol" type="VBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="ValueRow" type="HBoxContainer" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin/ReadingCol"]
+[node name="ValueRow" type="HBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin/ReadingCol"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="KindCaption" type="Label" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
+[node name="KindCaption" type="Label" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -129,7 +141,7 @@ vertical_alignment = 1
 theme_type_variation = &"PKMutedLabel"
 theme_override_font_sizes/font_size = 18
 
-[node name="MoneyIcon" type="TextureRect" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
+[node name="MoneyIcon" type="TextureRect" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(24, 24)
@@ -138,30 +150,30 @@ size_flags_vertical = 4
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ValueLabel" type="Label" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
+[node name="ValueLabel" type="Label" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 36
 theme_override_colors/font_color = Color(0.14, 0.09, 0.04, 1)
 
-[node name="UnitLabel" type="Label" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
+[node name="UnitLabel" type="Label" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin/ReadingCol/ValueRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 8
 theme_override_font_sizes/font_size = 20
 theme_override_colors/font_color = Color(0.4, 0.31, 0.22, 0.92)
 
-[node name="HintLabel" type="Label" parent="Drawer/Margin/Column/ReadingBox/ReadingMargin/ReadingCol"]
+[node name="HintLabel" type="Label" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ReadingBox/ReadingMargin/ReadingCol"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKMutedLabel"
 autowrap_mode = 3
 
-[node name="ModeRow" type="HBoxContainer" parent="Drawer/Margin/Column"]
+[node name="ModeRow" type="HBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="ModePercent" type="Button" parent="Drawer/Margin/Column/ModeRow"]
+[node name="ModePercent" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ModeRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -170,7 +182,7 @@ focus_mode = 0
 text = "按百分比 (%)"
 theme_type_variation = &"PKPrimaryButton"
 
-[node name="ModeAbsolute" type="Button" parent="Drawer/Margin/Column/ModeRow"]
+[node name="ModeAbsolute" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ModeRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
@@ -179,16 +191,16 @@ focus_mode = 0
 text = "按定额 (金币)"
 theme_type_variation = &"PKIconButton"
 
-[node name="PresetLabel" type="Label" parent="Drawer/Margin/Column"]
+[node name="PresetLabel" type="Label" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 layout_mode = 2
 text = "常用档位"
 theme_type_variation = &"PKMutedLabel"
 
-[node name="PresetRow" type="HBoxContainer" parent="Drawer/Margin/Column"]
+[node name="PresetRow" type="HBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Preset0" type="Button" parent="Drawer/Margin/Column/PresetRow"]
+[node name="Preset0" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
@@ -196,7 +208,7 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="Preset1" type="Button" parent="Drawer/Margin/Column/PresetRow"]
+[node name="Preset1" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
@@ -204,7 +216,7 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="Preset2" type="Button" parent="Drawer/Margin/Column/PresetRow"]
+[node name="Preset2" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
@@ -212,7 +224,7 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="Preset3" type="Button" parent="Drawer/Margin/Column/PresetRow"]
+[node name="Preset3" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
@@ -220,7 +232,7 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="Preset4" type="Button" parent="Drawer/Margin/Column/PresetRow"]
+[node name="Preset4" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/PresetRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
@@ -228,11 +240,11 @@ size_flags_horizontal = 3
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
 
-[node name="StepRow" type="HBoxContainer" parent="Drawer/Margin/Column"]
+[node name="StepRow" type="HBoxContainer" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Minus5" type="Button" parent="Drawer/Margin/Column/StepRow"]
+[node name="Minus5" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/StepRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
@@ -241,7 +253,7 @@ focus_mode = 0
 text = "-5"
 theme_type_variation = &"PKIconButton"
 
-[node name="Minus1" type="Button" parent="Drawer/Margin/Column/StepRow"]
+[node name="Minus1" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/StepRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
@@ -250,7 +262,7 @@ focus_mode = 0
 text = "-1"
 theme_type_variation = &"PKIconButton"
 
-[node name="Plus1" type="Button" parent="Drawer/Margin/Column/StepRow"]
+[node name="Plus1" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/StepRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
@@ -259,7 +271,7 @@ focus_mode = 0
 text = "+1"
 theme_type_variation = &"PKIconButton"
 
-[node name="Plus5" type="Button" parent="Drawer/Margin/Column/StepRow"]
+[node name="Plus5" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/StepRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
@@ -268,17 +280,13 @@ focus_mode = 0
 text = "+5"
 theme_type_variation = &"PKIconButton"
 
-[node name="KeypadButton" type="Button" parent="Drawer/Margin/Column/StepRow"]
+[node name="KeypadButton" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/StepRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 48)
+custom_minimum_size = Vector2(88, 48)
 layout_mode = 2
 focus_mode = 0
 text = "键盘…"
 theme_type_variation = &"PKIconButton"
-
-[node name="Spacer" type="Control" parent="Drawer/Margin/Column"]
-layout_mode = 2
-size_flags_vertical = 3
 
 [node name="Footer" type="HBoxContainer" parent="Drawer/Margin/Column"]
 layout_mode = 2

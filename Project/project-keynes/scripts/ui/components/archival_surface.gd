@@ -58,5 +58,5 @@ func _apply_compact() -> void:
 	_frame.add_theme_constant_override("separation", 6 if _compact else 10)
 	_body.add_theme_constant_override("separation", 6 if _compact else 10)
 	_title.add_theme_font_size_override("font_size", 22 if _compact else 28)
-	_subtitle.add_theme_font_size_override("font_size", 13 if _compact else 15)
+	_subtitle.add_theme_font_size_override("font_size", 14 if _compact else 15)
 	_icon.custom_minimum_size = Vector2(24, 24) if _compact else Vector2(32, 32)

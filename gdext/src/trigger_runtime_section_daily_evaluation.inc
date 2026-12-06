@@ -17,7 +17,9 @@ bool TriggerRuntime::update_aggregate(int32_t state_index,
         new_value = _state.accumulator[state_index];
         return true;
     }
-    if (definition.aggregator == CONSECUTIVE_DURATION) {
+    if (definition.aggregator == CONSECUTIVE_DURATION ||
+        definition.aggregator == CUMULATIVE_DURATION) {
+        const bool cumulative = definition.aggregator == CUMULATIVE_DURATION;
         const int64_t metric_value = event_value;
         const int64_t coverage = std::max<int64_t>(
             1, event_field(event, definition.duration_field));
@@ -27,11 +29,13 @@ bool TriggerRuntime::update_aggregate(int32_t state_index,
             new_value = _state.accumulator[state_index];
             return true;
         }
-        const bool gap = last_sample_day >= 0 &&
+        const bool gap = !cumulative && last_sample_day >= 0 &&
             event.day > saturating_add(last_sample_day, coverage);
         last_sample_day = event.day;
         if (metric_value < definition.qualifier_threshold) {
-            _state.accumulator[state_index] = 0;
+            if (!cumulative) {
+                _state.accumulator[state_index] = 0;
+            }
         } else if (gap || _state.initialized[state_index] == 0) {
             _state.accumulator[state_index] = coverage;
         } else {

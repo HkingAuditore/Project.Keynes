@@ -25,6 +25,7 @@ var _viewport := Vector2(1920.0, 1080.0)
 var _revealed := false
 
 const CHAPTER_EMBLEMS := preload("res://assets/ui/annual_chronicle/chronicle_chapter_emblems.png")
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const AnnualGradeRulerScript = preload("res://scripts/ui/components/annual_report/charts/annual_grade_ruler.gd")
 func build(p_index: int, chapter: Dictionary, model: Dictionary, layout: Dictionary) -> void:
 	index = p_index
@@ -117,7 +118,7 @@ func _build_header() -> void:
 	mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_header.add_child(mark)
 
-	var kicker := _text_label("第 %02d 章" % int(_chapter.get("number", index + 1)), 13, UITokens.CHRONICLE_RED, true)
+	var kicker := _text_label("第 %02d 章" % int(_chapter.get("number", index + 1)), UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_RED, true)
 	kicker.add_theme_color_override("font_color", UITokens.CHRONICLE_PENCIL_RED)
 	_place(kicker, Vector2(0.0, 0.0), Vector2(title_width, kicker_height))
 	_header.add_child(kicker)
@@ -208,7 +209,7 @@ func _build_visuals() -> void:
 				_add_chart("评级位置", _ruler_chart(visual))
 	var notes: Array = _chapter.get("margin_notes", [])
 	for note in notes:
-		var label := _text_label("— " + String(note), 13, UITokens.CHRONICLE_MUTED, true)
+		var label := _text_label("— " + String(note), UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED, true)
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(_measure, 0.0)
 		label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -220,7 +221,7 @@ func _build_visuals() -> void:
 func _add_chart(title: String, node: Control) -> void:
 	if node == null:
 		return
-	var caption := _text_label(title, 14, UITokens.CHRONICLE_MUTED, true)
+	var caption := _text_label(title, UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED, true)
 	caption.custom_minimum_size = Vector2(_chart_width, 0.0)
 	_column.add_child(caption)
 	_spacer(9.0)
@@ -256,7 +257,7 @@ func _month_chart(visual: Dictionary) -> Control:
 		var row := UIControlParts.v_box_container()
 		row.add_theme_constant_override("separation", 6)
 		row.add_child(area)
-		var caption := _text_label("各月末人口", 13, UITokens.CHRONICLE_MUTED, true)
+		var caption := _text_label("各月末人口", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED, true)
 		row.add_child(caption)
 		row.add_child(strip)
 		return row
@@ -341,7 +342,7 @@ func _score_chart(visual: Dictionary) -> Control:
 		return null
 	var chart := AnnualScoreParts.new()
 	chart.set_reveal_enabled(not UIAnimation.reduced_motion())
-	chart.custom_minimum_size = Vector2(_chart_width, 30.0 * float(parts.size()) + 54.0)
+	chart.custom_minimum_size = Vector2(_chart_width, 30.0 * float(parts.size()) + 68.0)
 	var labels: PackedStringArray = visual.get("labels", PackedStringArray())
 	var weights: PackedFloat32Array = visual.get("weights", PackedFloat32Array())
 	_binds.append(func() -> void:
@@ -390,7 +391,7 @@ func _build_tail() -> void:
 		label.bbcode_enabled = false
 		label.fit_content = true
 		label.scroll_active = false
-		label.selection_enabled = true
+		label.selection_enabled = not TouchUI.is_touch()
 		label.mouse_filter = Control.MOUSE_FILTER_PASS
 		label.custom_minimum_size = Vector2(_measure, 0.0)
 		label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

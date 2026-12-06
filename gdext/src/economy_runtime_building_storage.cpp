@@ -591,13 +591,15 @@ void NativeEconomyRuntime::rebuild_building_review_buckets() {
             group.type_id < 0 ||
             group.type_id >= static_cast<int32_t>(_building_types.size())) continue;
         // Kind 2 (service) and kind 3 (state) share the no-output shape and are
-        // reset to ACTIVE by the "special" lane below. State lots must never be
-        // left suspended, because the treasury, not a private owner, pays them.
+        // reset to ACTIVE by the "special" lane below if ever suspended. State
+        // lots are excluded from liquidation review entirely, while service
+        // lots still enter review_recovery_building_group for persistent owner
+        // vacancy liquidation (keeping at least one unit).
         const int32_t kind = _building_types[group.type_id].kind;
         if (kind == 2 || kind == 3) {
             _building_special_reset_group_indices.push_back(group_index);
-            continue;
         }
+        if (kind == 3) continue;
         ++_building_review_phase_offsets[1];
     }
     _building_review_phase_offsets[1] += _building_review_phase_offsets[0];
@@ -611,10 +613,10 @@ void NativeEconomyRuntime::rebuild_building_review_buckets() {
         if (group.count <= 0 || group.cell < 0 || group.cell >= _cell_count.get() ||
             group.type_id < 0 ||
             group.type_id >= static_cast<int32_t>(_building_types.size())) continue;
-        // Must skip exactly the kinds the counting pass skipped (2 and 3), or
-        // state lots are written past the end of the sized index list.
+        // Must skip exactly the kind the counting pass skipped (state lots),
+        // or indices would be written past the end of the sized list.
         const int32_t kind = _building_types[group.type_id].kind;
-        if (kind == 2 || kind == 3) continue;
+        if (kind == 3) continue;
         _building_review_group_indices[cursor++] = group_index;
     }
 }

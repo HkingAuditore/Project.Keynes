@@ -59,55 +59,133 @@ const PROCUREMENT_MULTIPLIERS := [0, 50, 60, 75, 90, 110, 135, 160, 190, 225, 26
 ## opening economy, whose local market only trades clothing / game_meat /
 ## gathered_plants / logs (verified in a real session). A good that nobody
 ## produces yet stalls the purchase forever at partial progress — flint did.
+## Each procurement row defines a functional category (`category_id`, `category_name`)
+## backed by pairwise-disjoint substitutable `candidate_good_ids` (all producible in
+## the era the country is leaving or earlier). `good_id` remains the canonical primary
+## good so legacy callers, icons, and save migrations continue to work seamlessly.
 const PROCUREMENT := [
 	[],
 	# stone -> agrarian
-	[{"good_id": "logs", "per_cell": 20 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
-		{"good_id": "gathered_plants", "per_cell": 30 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"good_id": "game_meat", "per_cell": 15 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
+	[{"category_id": "stone_building_material", "category_name": "营建原材", "good_id": "logs",
+			"candidate_good_ids": ["logs", "raw_stone", "turf_block", "reed_bundle"],
+			"per_cell": 20 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
+		{"category_id": "stone_staple_food", "category_name": "基础口粮", "good_id": "gathered_plants",
+			"candidate_good_ids": ["gathered_plants", "fish", "prepared_staples", "wheat_grain", "rice_grain", "corn_grain", "potatoes"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "stone_protein_raiment", "category_name": "狩猎衣被", "good_id": "game_meat",
+			"candidate_good_ids": ["game_meat", "clothing", "raw_hide", "fur"],
+			"per_cell": 15 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
 	# agrarian -> kingdom
-	[{"good_id": "adobe_brick", "per_cell": 25 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"good_id": "pottery", "per_cell": 15 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
-		{"good_id": "copper_tools", "per_cell": 5 * GOODS_SCALE, "floor": 12 * GOODS_SCALE}],
+	[{"category_id": "agrarian_masonry", "category_name": "营造砌材", "good_id": "adobe_brick",
+			"candidate_good_ids": ["adobe_brick", "bricks", "raw_stone", "lumber"],
+			"per_cell": 25 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "agrarian_vessels_cloth", "category_name": "盛储织物", "good_id": "pottery",
+			"candidate_good_ids": ["pottery", "cloth", "clothing", "reed_bundle"],
+			"per_cell": 15 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
+		{"category_id": "agrarian_early_tools", "category_name": "早期工具", "good_id": "copper_tools",
+			"candidate_good_ids": ["copper_tools", "bronze_tools", "chipped_stone_tools", "flint"],
+			"per_cell": 5 * GOODS_SCALE, "floor": 12 * GOODS_SCALE}],
 	# kingdom -> empire
-	[{"good_id": "bricks", "per_cell": 25 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
-		{"good_id": "wrought_iron", "per_cell": 8 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
-		{"good_id": "manuscripts", "per_cell": 4 * GOODS_SCALE, "floor": 12 * GOODS_SCALE},
-		{"good_id": "raw_stone", "per_cell": 30 * GOODS_SCALE, "floor": 90 * GOODS_SCALE}],
+	[{"category_id": "kingdom_masonry_binder", "category_name": "砖石灰浆", "good_id": "bricks",
+			"candidate_good_ids": ["bricks", "adobe_brick", "lime", "limestone"],
+			"per_cell": 25 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
+		{"category_id": "kingdom_metallurgy", "category_name": "冶铸金属", "good_id": "wrought_iron",
+			"candidate_good_ids": ["wrought_iron", "tools", "bronze_tools", "copper_tools", "copper"],
+			"per_cell": 8 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
+		{"category_id": "kingdom_records_wares", "category_name": "典籍器皿", "good_id": "manuscripts",
+			"candidate_good_ids": ["manuscripts", "paper", "glassware", "pottery"],
+			"per_cell": 4 * GOODS_SCALE, "floor": 12 * GOODS_SCALE},
+		{"category_id": "kingdom_heavy_timber_stone", "category_name": "大宗石木", "good_id": "raw_stone",
+			"candidate_good_ids": ["raw_stone", "lumber", "construction_components"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 90 * GOODS_SCALE}],
 	# empire -> exploration
-	[{"good_id": "tools", "per_cell": 8 * GOODS_SCALE, "floor": 30 * GOODS_SCALE},
-		{"good_id": "lumber", "per_cell": 30 * GOODS_SCALE, "floor": 100 * GOODS_SCALE},
-		{"good_id": "cloth", "per_cell": 20 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"good_id": "furniture", "per_cell": 10 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
+	[{"category_id": "empire_craft_tools", "category_name": "工匠器械", "good_id": "tools",
+			"candidate_good_ids": ["tools", "steel_blades", "wrought_iron", "bronze_tools"],
+			"per_cell": 8 * GOODS_SCALE, "floor": 30 * GOODS_SCALE},
+		{"category_id": "empire_ship_timber", "category_name": "舟车木作", "good_id": "lumber",
+			"candidate_good_ids": ["lumber", "construction_components", "logs"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 100 * GOODS_SCALE},
+		{"category_id": "empire_textiles_leather", "category_name": "衣被织革", "good_id": "cloth",
+			"candidate_good_ids": ["cloth", "clothing", "fine_clothing", "leather", "leather_goods", "footwear"],
+			"per_cell": 20 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "empire_furnishings", "category_name": "日用器物", "good_id": "furniture",
+			"candidate_good_ids": ["furniture", "fine_furniture", "metal_housewares", "glassware", "soap"],
+			"per_cell": 10 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
 	# exploration -> enlightenment
-	[{"good_id": "paper", "per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
-		{"good_id": "lime", "per_cell": 15 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"good_id": "printed_materials", "per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
-		{"good_id": "tools", "per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
+	[{"category_id": "exploration_paper_media", "category_name": "纸张卷册", "good_id": "paper",
+			"candidate_good_ids": ["paper", "manuscripts", "packaging"],
+			"per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
+		{"category_id": "exploration_mineral_binder", "category_name": "硅酸盐材", "good_id": "lime",
+			"candidate_good_ids": ["lime", "glass", "bricks", "raw_stone"],
+			"per_cell": 15 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "exploration_print_maritime", "category_name": "印本远航", "good_id": "printed_materials",
+			"candidate_good_ids": ["printed_materials", "oceanic_vessels", "glassware"],
+			"per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
+		{"category_id": "exploration_precision_metal", "category_name": "精工器物", "good_id": "tools",
+			"candidate_good_ids": ["tools", "steel_blades", "metal_housewares", "explosives"],
+			"per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
 	# enlightenment -> steam
-	[{"good_id": "coal", "per_cell": 60 * GOODS_SCALE, "floor": 250 * GOODS_SCALE},
-		{"good_id": "wrought_iron", "per_cell": 25 * GOODS_SCALE, "floor": 100 * GOODS_SCALE},
-		{"good_id": "cement", "per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
-		{"good_id": "steam_engines", "per_cell": 2 * GOODS_SCALE, "floor": 8 * GOODS_SCALE}],
+	[{"category_id": "enlightenment_industrial_fuel", "category_name": "工业燃料", "good_id": "coal",
+			"candidate_good_ids": ["coal", "charcoal"],
+			"per_cell": 60 * GOODS_SCALE, "floor": 250 * GOODS_SCALE},
+		{"category_id": "enlightenment_structural_metal", "category_name": "结构金属", "good_id": "wrought_iron",
+			"candidate_good_ids": ["wrought_iron", "copper", "bronze_tools"],
+			"per_cell": 25 * GOODS_SCALE, "floor": 100 * GOODS_SCALE},
+		{"category_id": "enlightenment_modern_masonry", "category_name": "近代建材", "good_id": "cement",
+			"candidate_good_ids": ["cement", "bricks", "lime", "construction_components"],
+			"per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
+		{"category_id": "enlightenment_prime_movers", "category_name": "动力与精密", "good_id": "steam_engines",
+			"candidate_good_ids": ["steam_engines", "precision_tools", "scientific_instruments", "tools"],
+			"per_cell": 2 * GOODS_SCALE, "floor": 8 * GOODS_SCALE}],
 	# steam -> electrical
-	[{"good_id": "steel", "per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"good_id": "railway_equipment", "per_cell": 4 * GOODS_SCALE, "floor": 20 * GOODS_SCALE},
-		{"good_id": "concrete", "per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"good_id": "industrial_chemicals", "per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
+	[{"category_id": "steam_structural_steel", "category_name": "工业钢铁", "good_id": "steel",
+			"candidate_good_ids": ["steel", "wrought_iron"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
+		{"category_id": "steam_heavy_machinery", "category_name": "重型装备", "good_id": "railway_equipment",
+			"candidate_good_ids": ["railway_equipment", "steam_engines", "industrial_machinery", "agricultural_machinery", "machine_parts"],
+			"per_cell": 4 * GOODS_SCALE, "floor": 20 * GOODS_SCALE},
+		{"category_id": "steam_modern_concrete", "category_name": "现代建材", "good_id": "concrete",
+			"candidate_good_ids": ["concrete", "cement", "glass", "construction_components"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
+		{"category_id": "steam_chemical_inputs", "category_name": "近代化工", "good_id": "industrial_chemicals",
+			"candidate_good_ids": ["industrial_chemicals", "coke", "fertilizer", "dyestuff", "explosives"],
+			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
 	# electrical -> atomic
-	[{"good_id": "electrical_equipment", "per_cell": 8 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
-		{"good_id": "electric_motor", "per_cell": 5 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
-		{"good_id": "refined_fuel", "per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"good_id": "machine_parts", "per_cell": 8 * GOODS_SCALE, "floor": 40 * GOODS_SCALE}],
+	[{"category_id": "electrical_power_gear", "category_name": "电力器材", "good_id": "electrical_equipment",
+			"candidate_good_ids": ["electrical_equipment", "electricity", "batteries", "wire"],
+			"per_cell": 8 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
+		{"category_id": "electrical_drive_systems", "category_name": "动力总成", "good_id": "electric_motor",
+			"candidate_good_ids": ["electric_motor", "engines", "automobiles", "industrial_machinery"],
+			"per_cell": 5 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
+		{"category_id": "electrical_modern_energy", "category_name": "现代燃料", "good_id": "refined_fuel",
+			"candidate_good_ids": ["refined_fuel", "crude_oil", "coke", "coal"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
+		{"category_id": "electrical_precision_parts", "category_name": "精密机件", "good_id": "machine_parts",
+			"candidate_good_ids": ["machine_parts", "precision_tools", "scientific_instruments", "steel"],
+			"per_cell": 8 * GOODS_SCALE, "floor": 40 * GOODS_SCALE}],
 	# atomic -> information
-	[{"good_id": "plastics", "per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"good_id": "electronic_components", "per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
-		{"good_id": "pharmaceuticals", "per_cell": 15 * GOODS_SCALE, "floor": 75 * GOODS_SCALE},
-		{"good_id": "industrial_machinery", "per_cell": 6 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
+	[{"category_id": "atomic_polymers", "category_name": "高分子材", "good_id": "plastics",
+			"candidate_good_ids": ["plastics", "petrochemicals", "synthetic_fiber", "synthetic_rubber", "industrial_chemicals"],
+			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
+		{"category_id": "atomic_electronics", "category_name": "电子电工", "good_id": "electronic_components",
+			"candidate_good_ids": ["electronic_components", "radio_equipment", "insulated_cable", "household_appliances", "electrical_equipment"],
+			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
+		{"category_id": "atomic_biomed_chemicals", "category_name": "现代医药", "good_id": "pharmaceuticals",
+			"candidate_good_ids": ["pharmaceuticals", "antibiotics", "detergent", "processed_food"],
+			"per_cell": 15 * GOODS_SCALE, "floor": 75 * GOODS_SCALE},
+		{"category_id": "atomic_advanced_machinery", "category_name": "先进装备", "good_id": "industrial_machinery",
+			"candidate_good_ids": ["industrial_machinery", "aluminum", "stainless_steel", "automobiles"],
+			"per_cell": 6 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
 	# information -> intelligent
-	[{"good_id": "computers", "per_cell": 10 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"good_id": "semiconductors", "per_cell": 10 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"good_id": "telecom_equipment", "per_cell": 6 * GOODS_SCALE, "floor": 40 * GOODS_SCALE}],
+	[{"category_id": "info_computing_systems", "category_name": "计算终端", "good_id": "computers",
+			"candidate_good_ids": ["computers", "industrial_machinery", "scientific_instruments"],
+			"per_cell": 10 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "info_integrated_circuits", "category_name": "集成电路", "good_id": "semiconductors",
+			"candidate_good_ids": ["semiconductors", "electronic_components"],
+			"per_cell": 10 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "info_telecom_networks", "category_name": "现代通信", "good_id": "telecom_equipment",
+			"candidate_good_ids": ["telecom_equipment", "radio_equipment", "insulated_cable"],
+			"per_cell": 6 * GOODS_SCALE, "floor": 40 * GOODS_SCALE}],
 ]
 
 static var _eras_cache: Array[Dictionary] = []
@@ -242,8 +320,27 @@ static func buff_lines(target_era: int, include_prelude: bool = false) -> Packed
 static func all_good_ids() -> PackedStringArray:
 	var out := PackedStringArray()
 	for rows in PROCUREMENT:
-		for row in rows:
-			var good := String((row as Dictionary).get("good_id", ""))
-			if not out.has(good):
-				out.append(good)
+		for row_value in rows:
+			var row: Dictionary = row_value
+			var primary := String(row.get("good_id", ""))
+			if not primary.is_empty() and not out.has(primary):
+				out.append(primary)
+			for cand in row.get("candidate_good_ids", []):
+				var gid := String(cand)
+				if not gid.is_empty() and not out.has(gid):
+					out.append(gid)
+	return out
+
+
+## Candidate good ids for `(target_era, primary_good_id)`.
+static func candidate_good_ids_for(target_era: int, good_id: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	if not is_valid_target(target_era):
+		return out
+	for row_value in PROCUREMENT[target_era]:
+		var row: Dictionary = row_value
+		if String(row.get("good_id", "")) == good_id:
+			for cand in row.get("candidate_good_ids", [good_id]):
+				out.append(String(cand))
+			return out
 	return out

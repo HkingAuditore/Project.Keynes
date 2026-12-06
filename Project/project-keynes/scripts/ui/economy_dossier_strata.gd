@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Builds the social strata and profession projections.
+## Builds the macro-group, social-strata, and profession projections.
 
 
 static func aggregate_strata(professions: Dictionary, table: SocialStrataTable) -> Array:
@@ -12,13 +12,19 @@ static func aggregate_strata(professions: Dictionary, table: SocialStrataTable) 
 	var rows: Array = []
 	for index in range(count):
 		var entry := table.stratum(index)
+		var group_idx := table.group_index_for_stratum(index)
+		var group_entry := table.group(group_idx)
 		var dims := PackedFloat32Array()
 		dims.resize(dim_count)
 		var dims_population := PackedFloat32Array()
 		dims_population.resize(dim_count)
 		rows.append({"index": index, "id": String(entry.get("id", "")),
 			"name": String(entry.get("name", "")), "icon": StringName(entry.get("icon", "")),
-			"color": entry.get("color", UITokens.FAMILY_BRASS), "population": 0.0,
+			"color": entry.get("color", UITokens.FAMILY_BRASS),
+			"group_index": group_idx,
+			"group_id": String(group_entry.get("id", "")),
+			"group_name": String(group_entry.get("name", "")),
+			"population": 0.0,
 			"cohort_count": 0, "funds": 0.0, "income_per_day": 0.0, "expense_per_day": 0.0,
 			"tax_per_day": 0.0, "subsidy_per_day": 0.0, "in_kind_per_day": 0.0,
 			"employed": 0.0, "unemployed": 0.0, "satisfaction": 0.0, "survival": 0.0,
@@ -91,8 +97,6 @@ static func aggregate_strata(professions: Dictionary, table: SocialStrataTable) 
 		bucket.funds_per_capita = EconomyDossierViewModel._per_capita(float(bucket.funds), people) / EconomyDossierViewModel.MONEY_SCALE
 		bucket.living = float(bucket.living) / people / EconomyDossierViewModel.Q16 if people > 0.0 else 0.0
 		bucket.living_name = EconomyDossierViewModel.living_name(float(bucket.living)) if people > 0.0 else ""
-		# 详情里的职业条按「本阶层内占比」画：分母是阶层人口而不是全国人口，
-		# 这一列要回答的是「这个阶层里谁占大头」。
 		for profession in bucket.professions:
 			profession["share"] = float(profession.population) / people if people > 0.0 else 0.0
 		(bucket.professions as Array).sort_custom(
@@ -110,6 +114,127 @@ static func aggregate_strata(professions: Dictionary, table: SocialStrataTable) 
 	return rows
 
 
+## 父级大类聚合：严格汇总各子阶层（每个 9 阶层唯一归属 1 个父组），
+## 天然保证「大类人口合计 == 阶层人口合计 == 职业人口合计」。
+static func aggregate_groups(strata_rows: Array, table: SocialStrataTable) -> Array:
+	if table == null or table.group_count() <= 0:
+		return []
+	var dim_count := EconomyDossierViewModel.SATISFACTION_DIMENSIONS.size()
+	if not strata_rows.is_empty():
+		dim_count = (strata_rows[0].get("dims", PackedFloat32Array()) as PackedFloat32Array).size()
+	var groups: Array = []
+	for g_idx in range(table.group_count()):
+		var meta := table.group(g_idx)
+		var dims := PackedFloat32Array()
+		dims.resize(dim_count)
+		var dims_population := PackedFloat32Array()
+		dims_population.resize(dim_count)
+		groups.append({
+			"index": g_idx,
+			"id": String(meta.get("id", "")),
+			"name": String(meta.get("name", "")),
+			"icon": StringName(meta.get("icon", "")),
+			"color": meta.get("color", UITokens.FAMILY_BRASS),
+			"population": 0.0,
+			"cohort_count": 0,
+			"funds": 0.0,
+			"income_per_day": 0.0,
+			"expense_per_day": 0.0,
+			"tax_per_day": 0.0,
+			"subsidy_per_day": 0.0,
+			"in_kind_per_day": 0.0,
+			"employed": 0.0,
+			"unemployed": 0.0,
+			"satisfaction": 0.0,
+			"survival": 0.0,
+			"living": 0.0,
+			"living_name": "",
+			"dims": dims,
+			"dims_population": dims_population,
+			"strata": [],
+			"professions": [],
+			"need_map": {},
+		})
+	var total_population := 0.0
+	for stratum_row in strata_rows:
+		var s_idx := int(stratum_row.get("index", -1))
+		var g_idx := table.group_index_for_stratum(s_idx)
+		if g_idx < 0 or g_idx >= groups.size():
+			continue
+		var bucket: Dictionary = groups[g_idx]
+		var people := float(stratum_row.get("population", 0.0))
+		total_population += people
+		bucket.population += people
+		bucket.cohort_count += int(stratum_row.get("cohort_count", 0))
+		bucket.funds += float(stratum_row.get("funds", 0.0))
+		bucket.income_per_day += float(stratum_row.get("income_per_day", 0.0))
+		bucket.expense_per_day += float(stratum_row.get("expense_per_day", 0.0))
+		bucket.tax_per_day += float(stratum_row.get("tax_per_day", 0.0))
+		bucket.subsidy_per_day += float(stratum_row.get("subsidy_per_day", 0.0))
+		bucket.in_kind_per_day += float(stratum_row.get("in_kind_per_day", 0.0))
+		bucket.employed += float(stratum_row.get("employed", 0.0))
+		bucket.unemployed += float(stratum_row.get("unemployed", 0.0))
+		bucket.satisfaction += float(stratum_row.get("satisfaction", 0.0)) * people
+		bucket.survival += float(stratum_row.get("survival", 0.0)) * people
+		bucket.living += float(stratum_row.get("living", 0.0)) * people
+		var s_dims: PackedFloat32Array = stratum_row.get("dims", PackedFloat32Array())
+		var s_dims_pop: PackedFloat32Array = stratum_row.get("dims_population", PackedFloat32Array())
+		var dims: PackedFloat32Array = bucket.dims
+		for d in range(mini(dim_count, s_dims.size())):
+			if float(s_dims[d]) >= 0.0:
+				var applicable := float(s_dims_pop[d]) if d < s_dims_pop.size() else people
+				dims[d] += float(s_dims[d]) * applicable
+				bucket.dims_population[d] += applicable
+		bucket.dims = dims
+		var need_map: Dictionary = bucket.need_map
+		for need in stratum_row.get("worst_needs", []):
+			var n_idx := int(need.get("index", -1))
+			if n_idx < 0:
+				continue
+			var entry: Dictionary = need_map.get(n_idx, {
+				"index": n_idx, "name": String(need.get("name", "")), "population": 0.0})
+			entry["population"] = float(entry["population"]) + float(need.get("population", 0.0))
+			need_map[n_idx] = entry
+		(bucket.strata as Array).append({
+			"index": s_idx,
+			"id": String(stratum_row.get("id", "")),
+			"name": String(stratum_row.get("name", "")),
+			"color": stratum_row.get("color", bucket.color),
+			"population": people,
+			"satisfaction": float(stratum_row.get("satisfaction", 0.0)),
+			"income_per_capita": float(stratum_row.get("income_per_capita", 0.0)),
+		})
+	for bucket in groups:
+		var people := float(bucket.population)
+		bucket.share = people / total_population if total_population > 0.0 else 0.0
+		if people > 0.0:
+			bucket.satisfaction = float(bucket.satisfaction) / people
+			bucket.survival = float(bucket.survival) / people
+			bucket.living = float(bucket.living) / people
+			var dims: PackedFloat32Array = bucket.dims
+			for d in range(dims.size()):
+				dims[d] = dims[d] / float(bucket.dims_population[d]) if bucket.dims_population[d] > 0.0 else -1.0
+			bucket.dims = dims
+		bucket.income_per_capita = EconomyDossierViewModel._per_capita(float(bucket.income_per_day), people) / EconomyDossierViewModel.MONEY_SCALE
+		bucket.expense_per_capita = EconomyDossierViewModel._per_capita(float(bucket.expense_per_day), people) / EconomyDossierViewModel.MONEY_SCALE
+		bucket.funds_per_capita = EconomyDossierViewModel._per_capita(float(bucket.funds), people) / EconomyDossierViewModel.MONEY_SCALE
+		bucket.living_name = EconomyDossierViewModel.living_name(float(bucket.living)) if people > 0.0 else ""
+		for child in bucket.strata:
+			child["share"] = float(child.population) / people if people > 0.0 else 0.0
+		(bucket.strata as Array).sort_custom(
+			func(a, b): return float(a.population) > float(b.population))
+		var needs: Array = []
+		var need_map: Dictionary = bucket.need_map
+		for n_idx in need_map:
+			var entry: Dictionary = need_map[n_idx]
+			entry["share"] = float(entry.population) / people if people > 0.0 else 0.0
+			needs.append(entry)
+		needs.sort_custom(func(a, b): return float(a.population) > float(b.population))
+		bucket.worst_needs = needs.slice(0, 4)
+		bucket.erase("need_map")
+	return groups
+
+
 ## 生活档名称：原生给的是 Q16 的 0..6 连续档位，这里只做台阶命名。
 static func living_name(level: float) -> String:
 	if is_nan(level) or level < 0.0:
@@ -118,9 +243,6 @@ static func living_name(level: float) -> String:
 
 
 ## 职业视角：原生 professions 视图逐职业一行，不做任何阶层合并。
-## 原生只发布「有 cohort 的职业」，所以这里天然没有零人口行；按人口降序排，
-## 与阶层表的默认「人口占比」排序同向，切视角时第一行还是同一批人。
-## 每个职业行仍带着它所属的阶层 id / 名称 / 颜色，用来回答「这个职业算什么阶层」。
 static func profession_rows(professions: Dictionary, table: SocialStrataTable) -> Array:
 	if table == null or not bool(professions.get("ok", false)):
 		return []
@@ -147,6 +269,7 @@ static func profession_rows(professions: Dictionary, table: SocialStrataTable) -
 		var stable_id := String(stable_ids[row])
 		var index := table.stratum_index_for(stable_id)
 		var entry := table.stratum(index)
+		var group_entry := table.group_for_stratum(index)
 		var dims := PackedFloat32Array()
 		dims.resize(dim_count)
 		var dims_population := PackedFloat32Array()
@@ -172,6 +295,8 @@ static func profession_rows(professions: Dictionary, table: SocialStrataTable) -
 			"color": entry.get("color", UITokens.FAMILY_BRASS),
 			"stratum_id": String(entry.get("id", "")),
 			"stratum_name": String(entry.get("name", "")),
+			"group_id": String(group_entry.get("id", "")),
+			"group_name": String(group_entry.get("name", "")),
 			"population": people,
 			"cohort_count": int(EconomyDossierViewModel._at(professions.get("cohort_count", []), row)),
 			"cell_count": int(EconomyDossierViewModel._at(professions.get("cell_count", []), row)),
@@ -217,16 +342,18 @@ static func national_dims(rows: Array) -> PackedFloat32Array:
 	return national
 
 
-## 阶层 / 职业两个视角共用一次查询与一份 8 维基线，页面上切视角不会换口径。
+## 大类 / 阶层 / 职业三个视角共用一次查询与一份 8 维基线，切视角不会换口径。
 static func strata_model(owner: EconomyDossierViewModel, selected_index: int = -1, mode: String = "stratum",
 		selected_profession: String = "") -> Dictionary:
 	var professions := owner.query("professions")
 	if not bool(professions.get("ok", false)):
 		return {"ok": false, "reason": EconomyDossierViewModel._reason(professions)}
 	var rows := EconomyDossierViewModel.aggregate_strata(professions, owner._strata)
+	var groups := EconomyDossierViewModel.aggregate_groups(rows, owner._strata)
 	var profession_list := EconomyDossierViewModel.profession_rows(professions, owner._strata)
 	var national := EconomyDossierViewModel.national_dims(rows)
-	var model := {"ok": true, "mode": mode, "rows": rows, "professions": profession_list,
+	var model := {"ok": true, "mode": mode, "rows": rows, "groups": groups,
+		"professions": profession_list,
 		"selected": {}, "selected_index": -1, "selected_id": "",
 		"national_dims": national}
 	if mode == "profession":
@@ -235,7 +362,6 @@ static func strata_model(owner: EconomyDossierViewModel, selected_index: int = -
 			return model
 		var detail: Dictionary = (picked as Dictionary).duplicate(true)
 		detail["cities"] = owner._cities_for(-1, String(detail.id))
-		# 同阶层职业：职业视角里的「同业对照」，选中的那一行由页面高亮。
 		var stratum_index := int(detail.index)
 		detail["professions"] = rows[stratum_index].professions \
 			if stratum_index >= 0 and stratum_index < rows.size() else []
@@ -247,6 +373,24 @@ static func strata_model(owner: EconomyDossierViewModel, selected_index: int = -
 		model["selected"] = detail
 		model["selected_id"] = String(detail.id)
 		model["selected_index"] = stratum_index
+		return model
+	if mode == "group":
+		var populated_groups: Array = groups.filter(func(g): return float(g.population) > 0.0)
+		if populated_groups.is_empty():
+			return model
+		var g_index := selected_index
+		if g_index < 0 or g_index >= groups.size() or float(groups[g_index].population) <= 0.0:
+			g_index = int(populated_groups[0].index)
+		var selected_group: Dictionary = groups[g_index]
+		selected_group["cities"] = owner._cities_for(-1, "", g_index)
+		if owner._history != null and owner.scope_cell < 0:
+			selected_group["satisfaction_trend"] = owner._history.macro_group_series(
+				g_index, "satisfaction")
+			selected_group["income_trend"] = owner._history.macro_group_series(
+				g_index, "income_per_capita")
+		model["selected"] = selected_group
+		model["selected_index"] = g_index
+		model["selected_id"] = String(selected_group.id)
 		return model
 	var populated: Array = rows.filter(func(r): return float(r.population) > 0.0)
 	if populated.is_empty():
@@ -265,7 +409,6 @@ static func strata_model(owner: EconomyDossierViewModel, selected_index: int = -
 	return model
 
 
-
 static func _pick_profession(rows: Array, wanted: String) -> Dictionary:
 	if rows.is_empty():
 		return {}
@@ -276,9 +419,9 @@ static func _pick_profession(rows: Array, wanted: String) -> Dictionary:
 	return rows[0]
 
 
-## 地域分布：stratum_index >= 0 时按阶层归并，否则只看 profession_id 这一个职业。
-## 两者读同一份按格职业 CSR（settlements 视图），所以阶层分布加起来就是职业分布。
-static func _cities_for(owner: EconomyDossierViewModel, stratum_index: int, profession_id: String) -> Array:
+## 地域分布：支持按父级大类（group_index >= 0）、按阶层（stratum_index >= 0）或单职业归并。
+static func _cities_for(owner: EconomyDossierViewModel, stratum_index: int,
+		profession_id: String, group_index: int = -1) -> Array:
 	var page := owner.query("settlements")
 	if not bool(page.get("ok", false)) or owner._strata == null:
 		return []
@@ -306,6 +449,10 @@ static func _cities_for(owner: EconomyDossierViewModel, stratum_index: int, prof
 			var p := int(profession_index[k])
 			if profession_match >= 0:
 				if p != profession_match:
+					continue
+			elif group_index >= 0:
+				if p < 0 or p >= professions.size() \
+						or owner._strata.group_index_for_profession(String(professions[p])) != group_index:
 					continue
 			elif p < 0 or p >= professions.size() \
 					or owner._strata.stratum_index_for(String(professions[p])) != stratum_index:

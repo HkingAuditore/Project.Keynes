@@ -686,8 +686,9 @@ static func configure_trade_visuals(host, layer: TradeActivityLayer, world: Worl
 	ActivityLighting.configure_trade_visuals(host, layer, world)
 
 
-static func configure_military_visuals(host, layer: MilitaryArmyTokenLayer) -> void:
-	ActivityLighting.configure_military_visuals(host, layer)
+static func configure_military_visuals(host, layer: MilitaryArmyTokenLayer,
+		convoy: MilitaryConvoyLayer = null) -> void:
+	ActivityLighting.configure_military_visuals(host, layer, convoy)
 
 
 static func _instance_daylight_parameters(host) -> Dictionary:

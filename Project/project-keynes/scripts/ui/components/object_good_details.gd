@@ -1,5 +1,7 @@
 extends RefCounted
 
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+
 ## Builds and refreshes goods and trade-order detail.
 
 
@@ -35,7 +37,7 @@ static func _build_good_details(owner: ObjectDetailDialog, row: Dictionary, tax_
 	trade_bars.label_width = 96.0
 	trade_bars.value_width = 76.0
 	orders_table.set_columns(owner._trade_order_columns(), "", true)
-	orders_table.row_height = 28.0
+	orders_table.row_height = maxf(28.0, TouchUI.dense_units())
 	orders_table.focus_mode = Control.FOCUS_NONE
 	orders_table.row_selected.connect(owner._on_trade_order_row_selected)
 	IconButton.apply(orders_prev, &"action.back", IconButton.MEDIUM, "上一页")

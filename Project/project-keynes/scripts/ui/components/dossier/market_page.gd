@@ -171,10 +171,7 @@ func _refresh_detail(cell: Dictionary) -> void:
 		_detail_meta.text = ""
 		return
 	_detail_title.text = String(cell.name)
-	var group_name := ""
-	for group in EconomyDossierViewModel.GOOD_GROUPS:
-		if String(group.id) == String(cell.group):
-			group_name = String(group.name)
+	var group_name := EconomyDossierViewModel.good_group_name(String(cell.group))
 	_detail_meta.text = "%s · %d 个市场，其中 %d 个短缺" % [group_name, int(cell.market_cells),
 		int(cell.shortage_cells)]
 	_supply_bar.set_values("需求", float(cell.demand), count(float(cell.demand)),

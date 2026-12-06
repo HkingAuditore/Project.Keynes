@@ -13,11 +13,11 @@ signal row_selected(row_id: Variant)
 signal row_action(row_id: Variant, action_id: String)
 
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
-const HEADER_HEIGHT := 28.0
-const ACTION_SIZE := 22.0
+const HEADER_HEIGHT := 32.0
+const ACTION_SIZE := 24.0
 const TOUCH_DRAG_THRESHOLD := 10.0
 
-var row_height := 30.0
+var row_height := 34.0
 var selected_id: Variant = null
 var sort_column := ""
 var sort_descending := true
@@ -122,7 +122,7 @@ func _on_scrolled(_value: float) -> void:
 
 func _layout_columns() -> void:
 	var available := maxf(160.0, size.x)
-	var density_factor := 1.68 if TouchUI.is_phone_landscape() else 1.0
+	var density_factor := 1.25 if (TouchUI.is_touch() and available < 900.0) else 1.0
 	var keep: Array = _columns.duplicate()
 	while true:
 		if _column_span(keep) * density_factor <= available:
@@ -363,7 +363,7 @@ func _draw() -> void:
 	var hh := _header_height()
 	var visible := _visible_range()
 	if _rows.is_empty() and not empty_text.is_empty():
-		_text(Vector2(0.0, hh + 20.0), empty_text, 13, UITokens.DOSSIER_INK_MUTED,
+		_text(Vector2(0.0, hh + 20.0), empty_text, 14, UITokens.DOSSIER_INK_MUTED,
 			"sans", HORIZONTAL_ALIGNMENT_CENTER, w)
 	var first := maxi(0, int(floor((visible.x - hh) / row_height)))
 	var last := mini(_order.size(), int(ceil((visible.y - hh) / row_height)) + 1)
@@ -411,13 +411,13 @@ func _draw_header(y: float, w: float) -> void:
 		# 否则表头会被截成「人均…」，玩家分不清这一列到底在算什么。
 		var short_label := String(column.get("short_label", ""))
 		if not short_label.is_empty() and not label.is_empty() \
-				and _text_width(label, 12, "sans_strong") > text_width - 10.0:
+				and _text_width(label, 14, "sans_strong") > text_width - 10.0:
 			label = short_label
-		_text(Vector2(x + 8.0, text_y), _fit_text(label, 12, text_width - 10.0, "sans_strong"),
-			12, color, "sans_strong", align, text_width - (10.0 if active and align == HORIZONTAL_ALIGNMENT_RIGHT else 0.0))
+		_text(Vector2(x + 8.0, text_y), _fit_text(label, 14, text_width - 10.0, "sans_strong"),
+			14, color, "sans_strong", align, text_width - (10.0 if active and align == HORIZONTAL_ALIGNMENT_RIGHT else 0.0))
 		if active:
 			var ax := x + width - 10.0 if align == HORIZONTAL_ALIGNMENT_RIGHT \
-				else x + 12.0 + _text_width(label, 12, "sans_strong")
+				else x + 12.0 + _text_width(label, 14, "sans_strong")
 			var ay := tri_y
 			var tri := PackedVector2Array([Vector2(ax - 4.0, ay - 2.0), Vector2(ax + 4.0, ay - 2.0),
 				Vector2(ax, ay + 3.0)]) if sort_descending else PackedVector2Array([
@@ -493,7 +493,7 @@ func _draw_cell(entry: Dictionary, cell, row: Dictionary, top: float, muted: boo
 						draw_rect(Rect2(Vector2(sx, bar_rect.position.y), Vector2(sw, 8.0)),
 							segment.get("color", UITokens.DOSSIER_BRASS))
 						sx += sw
-			_text(Vector2(x + bar_w + 6.0, baseline), _fit_text(text, 12, text_w), 12, color,
+			_text(Vector2(x + bar_w + 6.0, baseline), _fit_text(text, 14, text_w), 14, color,
 				"sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, text_w)
 		_:
 			var tx := x
@@ -512,19 +512,19 @@ func _draw_cell(entry: Dictionary, cell, row: Dictionary, top: float, muted: boo
 			if kind == "money":
 				# 金额列：数字前画一枚金币，单位不再写成字（见 MoneyDisplay）。
 				var room := x + width - tx
-				var shown := _fit_text(text, 13, room - MoneyDisplay.slot_width(13), font_kind)
+				var shown := _fit_text(text, 14, room - MoneyDisplay.slot_width(14), font_kind)
 				if align == HORIZONTAL_ALIGNMENT_RIGHT:
-					_money_text_right(x + width, baseline, shown, 13, color, font_kind)
+					_money_text_right(x + width, baseline, shown, 14, color, font_kind)
 				else:
-					_money_text(Vector2(tx, baseline), shown, 13, color, font_kind)
+					_money_text(Vector2(tx, baseline), shown, 14, color, font_kind)
 				return
 			if sub.is_empty():
-				_text(Vector2(tx, baseline), _fit_text(text, 13, x + width - tx, font_kind), 13, color,
+				_text(Vector2(tx, baseline), _fit_text(text, 14, x + width - tx, font_kind), 14, color,
 					font_kind, align, x + width - tx)
 			else:
-				var main_width := _text_width(text, 13, font_kind)
-				var fitted := _fit_text(text, 13, x + width - tx, font_kind)
-				_text(Vector2(tx, baseline), fitted, 13, color, font_kind, align, x + width - tx)
+				var main_width := _text_width(text, 14, font_kind)
+				var fitted := _fit_text(text, 14, x + width - tx, font_kind)
+				_text(Vector2(tx, baseline), fitted, 14, color, font_kind, align, x + width - tx)
 				if align == HORIZONTAL_ALIGNMENT_LEFT and main_width + 10.0 < x + width - tx:
-					_text(Vector2(tx + main_width + 6.0, baseline), _fit_text(sub, 11,
-						x + width - tx - main_width - 6.0), 11, UITokens.DOSSIER_INK_MUTED)
+					_text(Vector2(tx + main_width + 6.0, baseline), _fit_text(sub, 14,
+						x + width - tx - main_width - 6.0), 14, UITokens.DOSSIER_INK_MUTED)

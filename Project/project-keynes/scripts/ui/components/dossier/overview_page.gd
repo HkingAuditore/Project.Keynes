@@ -136,7 +136,7 @@ func _toggle_detail() -> void:
 
 func _apply_detail_visibility() -> void:
 	_detail.visible = _detail_open and not _detail_rows.is_empty()
-	_toggle.text = "明细 ▲" if _detail_open else "明细 ▼"
+	_toggle.text = "收起明细" if _detail_open else "展开明细"
 
 
 # ── 人均 ────────────────────────────────────────────────────────────────
@@ -154,7 +154,7 @@ func _refresh_per_capita(per_capita: Dictionary) -> void:
 func _refresh_living(living: Dictionary) -> void:
 	_living.set_level(float(living.get("level", NAN)), int(living.get("max", 6)),
 		String(living.get("name", "")))
-	_living.tooltip_text = "0 赤贫 … 6 奢华"
+	_living.tooltip_text = String(living.get("name", ""))
 
 
 # ── 物价 ────────────────────────────────────────────────────────────────
@@ -209,12 +209,10 @@ func _refresh_shortages(shortages: Array) -> void:
 ## 收支块自己再收一档：太窄时折线落到堆叠条下面，而不是被挤成一条缝。
 func _apply_narrow() -> void:
 	var wanted := 3
-	if _layout_width > 0.0 and _layout_width < 620.0:
+	if _narrow or (_layout_width > 0.0 and _layout_width < 620.0):
 		wanted = 1
 	elif _layout_width > 0.0 and _layout_width < 900.0:
 		wanted = 2
-	elif _narrow:
-		wanted = 1
 	_columns.columns = wanted
 	_lower.columns = 1 if wanted == 1 else 2
 	var stacked := _layout_width > 0.0 and _layout_width < CASHFLOW_STACK_WIDTH

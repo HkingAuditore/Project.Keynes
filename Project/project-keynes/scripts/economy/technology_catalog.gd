@@ -426,6 +426,9 @@ static func compile_native_catalog() -> Dictionary:
 	var modifier_ir := _compile_explicit_modifier_term_ir(technology_rows)
 	if not bool(modifier_ir.get("ok", false)):
 		return modifier_ir
+	var practice_bonus_ir := RuleCompiler._compile_practice_bonus_ir(technology_rows, signal_ids)
+	if not bool(practice_bonus_ir.get("ok", false)):
+		return practice_bonus_ir
 	var recipe_ids := PackedStringArray()
 	var recipe_versions := PackedInt32Array()
 	var starter_eligible_ids := PackedStringArray()
@@ -468,6 +471,9 @@ static func compile_native_catalog() -> Dictionary:
 		"technology_knowledge_basis_json": knowledge_basis_json,
 		"technology_modifier_definition_keys": _modifier_definition_keys(
 			ids, modifier_ir.technology_modifier_term_offsets),
+		"technology_practice_bonus_offsets": practice_bonus_ir.technology_practice_bonus_offsets,
+		"technology_practice_bonus_signal_indices": practice_bonus_ir.technology_practice_bonus_signal_indices,
+		"technology_practice_bonus_bp": practice_bonus_ir.technology_practice_bonus_bp,
 		"technology_domain_ids": PackedStringArray(DOMAIN_IDS),
 		"technology_domain_display_names": PackedStringArray(DOMAIN_NAMES),
 		"technology_domain_default_weights_bp": PackedInt32Array([2500, 2500, 2500, 2500]),

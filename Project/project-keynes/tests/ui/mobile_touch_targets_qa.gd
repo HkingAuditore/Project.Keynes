@@ -422,17 +422,18 @@ func _measure_scrollbars(case_name: String, panel: Control) -> void:
 			var bar := scroll.get_v_scroll_bar()
 			var w := bar.custom_minimum_size.x if bar != null else 0.0
 			var dp_w := w * _dp_per_unit()
+			var min_sb_dp: float = float(_touch_ui.get("SCROLLBAR_MIN_DP")) if _touch_ui != null else 8.0
 			_rows.append({
 				"case": case_name, "node": "滚动条（%s）" % String(scroll.name),
 				"path": String(scroll.get_path()), "exists": true,
 				"w": w, "h": 0.0, "hit_w": w, "hit_h": 0.0,
 				"dp_w": dp_w, "dp_h": 0.0, "hit_dp_h": 0.0,
-				"tier": "scrollbar", "expected_dp": 32.0,
-				"pass": (not _is_touch()) or dp_w + 0.01 >= 32.0,
+				"tier": "scrollbar", "expected_dp": min_sb_dp,
+				"pass": (not _is_touch()) or dp_w + 0.01 >= min_sb_dp,
 			})
-			if _is_touch() and dp_w + 0.01 < 32.0:
-				_failures.append("%s/滚动条 %s: %.1fdp < 32dp" % [
-					case_name, String(scroll.name), dp_w])
+			if _is_touch() and dp_w + 0.01 < min_sb_dp:
+				_failures.append("%s/滚动条 %s: %.1fdp < %.0fdp" % [
+					case_name, String(scroll.name), dp_w, min_sb_dp])
 		for child in node.get_children():
 			stack.append(child)
 

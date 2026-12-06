@@ -614,8 +614,12 @@ int64_t NativeEconomyRuntime::producer_support_receipt_value(
     const int32_t lane = market_store().index(market, good);
     if (lane < 0 || lane >= static_cast<int32_t>(market_store().price.size()))
         return 0;
+    const int64_t support_base_price = std::min<int64_t>(
+        market_store().price[lane],
+        std::max<int64_t>(PRICE_NUMERIC_GUARD_MIN,
+            static_cast<int64_t>(_good_default_price[good])));
     const int64_t unit_value = issue_value > 0 ? issue_value :
-        mul_div_sat(market_store().price[lane],
+        mul_div_sat(support_base_price,
             PRODUCER_SUPPORT_PRICE_NUMERATOR,
             PRODUCER_SUPPORT_PRICE_DENOMINATOR, saturation_count);
     return mul_div_sat(quantity, unit_value, GOODS_SCALE, saturation_count);

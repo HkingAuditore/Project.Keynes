@@ -21,6 +21,7 @@ var _map: MapData
 var _generator = null
 var _inspector: CellInspectorViewModel
 var _world_clock: WorldClock
+var _military_layers = null
 
 ## cache_key = "cell_idx:day:country_slot"。聚落命名/人口/归属都按日提交，
 ## 所以日是最小失效单位；科技发现同样按日推进。
@@ -44,6 +45,14 @@ func set_context(map: MapData, generator, inspector: CellInspectorViewModel,
 	_stats = {"population_calls": 0, "country_calls": 0, "builds": 0, "hits": 0}
 	ResourceProfileRegistry.ensure_loaded()
 	TerrainProfileRegistry.ensure_loaded()
+
+
+func set_military_layers(layers) -> void:
+	if _military_layers == layers:
+		return
+	_military_layers = layers
+	_payloads.clear()
+	_payload_order.clear()
 
 
 func debug_stats() -> Dictionary:
@@ -79,13 +88,16 @@ func build(cell: HexCell) -> Dictionary:
 
 	var day := _day()
 	var slot := _country_slot(idx)
+	var military := _military_summary(idx)
 	var key := "%d:%d:%d" % [idx, day, slot]
+	if not military.is_empty():
+		key += ":m%d" % int(military.get("revision", 0))
 	var cached: Dictionary = _payloads.get(key, {})
 	if not cached.is_empty():
 		_stats["hits"] = int(_stats["hits"]) + 1
 		return cached
 
-	var payload := _compose(cell, idx, day, slot)
+	var payload := _compose(cell, idx, day, slot, military)
 	payload["cache_key"] = key
 	_stats["builds"] = int(_stats["builds"]) + 1
 	_store_payload(key, payload)
@@ -94,7 +106,8 @@ func build(cell: HexCell) -> Dictionary:
 
 # ───────────────────────────── 组装 ─────────────────────────────
 
-func _compose(cell: HexCell, idx: int, day: int, slot: int) -> Dictionary:
+func _compose(cell: HexCell, idx: int, day: int, slot: int,
+		military: Dictionary = {}) -> Dictionary:
 	var terrain_v := _int_at(_map.terrain_arr, idx, int(cell.terrain))
 	var landform_v := _int_at(_map.landform_arr, idx, int(cell.landform))
 	var is_water := _bool_at(_map.is_water_arr, idx, LandformType.is_water(landform_v))
@@ -171,6 +184,49 @@ func _compose(cell: HexCell, idx: int, day: int, slot: int) -> Dictionary:
 		"species": _inspector.local_species_badges(idx, tech_ids) if _inspector != null else [],
 		"resource_note": resource_note,
 		"resource_gated": resource_gated,
+		"military": military,
+	}
+
+
+func _military_summary(idx: int) -> Dictionary:
+	if _military_layers == null or not _military_layers.has_method("hover_summary_for_cell"):
+		return {}
+	var raw: Variant = _military_layers.call("hover_summary_for_cell", idx)
+	if not (raw is Dictionary) or (raw as Dictionary).is_empty():
+		return {}
+	var info := raw as Dictionary
+	var parts := PackedStringArray()
+	var army_count := int(info.get("army_count", 0))
+	var heads := int(info.get("heads", 0))
+	var in_battle := bool(info.get("in_battle", false))
+	var convoys := int(info.get("convoys", 0))
+	var flags := int(info.get("flags", 0))
+	if in_battle or (flags & (1 << 4)) != 0:
+		parts.append("交战中")
+	if army_count > 0:
+		var heads_text := UITokens.format_compact_number_cn(float(heads), 1) \
+			if heads >= 10000 else "%d" % heads
+		parts.append("%d 支部队 · %s 人" % [army_count, heads_text])
+	if (flags & (1 << 1)) != 0:
+		parts.append("缺粮")
+	elif (flags & (1 << 0)) != 0:
+		parts.append("低补给")
+	if (flags & (1 << 2)) != 0:
+		parts.append("欠饷")
+	if (flags & (1 << 3)) != 0:
+		parts.append("低士气")
+	if convoys > 0 and army_count == 0:
+		parts.append("军需补给 %d 支" % convoys)
+	if parts.is_empty():
+		return {}
+	var is_risk := in_battle or (flags & ((1 << 1) | (1 << 4))) != 0
+	var is_warn := (flags & ((1 << 0) | (1 << 2) | (1 << 3))) != 0
+	return {
+		"revision": int(info.get("revision", 0)),
+		"text": " · ".join(parts),
+		"icon": &"military.war.battle" if in_battle else (
+			&"military.banner" if army_count > 0 else &"military.ledger.convoy"),
+		"tone": "risk" if is_risk else ("warn" if is_warn else "normal"),
 	}
 
 

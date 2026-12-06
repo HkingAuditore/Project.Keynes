@@ -140,7 +140,7 @@ static func _schedule_text(owner: TechnologyWorkspace, index: int, state: int) -
 				return eta
 			return "队列第 %d 位%s" % [position + 1, (" · %s" % eta) if not eta.is_empty() else ""]
 		4:
-			return "待生效"
+			return "即将完成"
 		2:
 			return "未在队列中"
 	return ""
@@ -208,7 +208,7 @@ static func _update_kpis(owner: TechnologyWorkspace, states: PackedInt32Array) -
 		(owner._kpi_cards.Queue as DossierKpiCard).set_metric({
 			"id": "queue", "title": "在研项目", "kind": "text",
 			"text": "%d 项" % queued,
-			"caption": ("待生效 %d 项" % pending) if pending > 0 \
+			"caption": ("即将完成 %d 项" % pending) if pending > 0 \
 				else "每个领域最多 %d 项" % TechnologyWorkspace.QUEUE_CAPACITY,
 			"icon": &"technology.state.queued",
 		})
@@ -357,5 +357,7 @@ static func _rebuild_queue_rows(owner: TechnologyWorkspace, offsets: PackedInt32
 			row.selected_requested.connect(owner._focus_technology)
 			owner._queue_rows[domain].append(row)
 			visible_count += 1
+		for row_item in owner._queue_rows[domain]:
+			row_item.set_queue_length(visible_count)
 		zone.append_position = visible_count
 		zone.set_empty_hint(visible_count == 0)

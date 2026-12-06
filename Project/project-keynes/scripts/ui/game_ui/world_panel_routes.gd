@@ -157,6 +157,7 @@ var _map_overlay_legend: OverlayLegend
 var _pause_menu
 var _era_reward_dialog: EraRewardDialog
 var _status_card: HudStatusCard
+var _alert_strip: Control
 var _status_card_kind := ""
 var _status_card_generation := 0
 var _status_card_next_refresh_ms := 0

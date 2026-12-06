@@ -20,7 +20,9 @@ constexpr uint32_t RUNTIME_ECONOMY_ECP2_MARKER = 0x32504345u; // "ECP2"
 constexpr uint32_t RUNTIME_ECONOMY_ECP2_ABI_VERSION = 4u;
 // 63: PKEC64 market signals include producer sales history needed by the next
 // day's input purchases and opportunity quotes. The publication is unchanged.
-constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 63;
+// 64: building store wire format adds owner_vacancy_cycles (PKEC66).
+// 65: OWNED_PROCUREMENT_BLOCK v2 persists multi-good era procurement candidates.
+constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 65;
 
 enum EconomyEcp2Domain : uint32_t {
     ECP2_DOMAIN_ENVELOPE = 1u << 0,

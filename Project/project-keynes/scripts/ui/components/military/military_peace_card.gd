@@ -40,10 +40,11 @@ func set_data(data: Dictionary) -> void:
 	var cooldown := int(data.get("cooldown_until", -1))
 	var day := int(data.get("day", -1))
 	if cooldown > day and day >= 0:
-		_hint.text = "对方上次拒绝和议：%s之后可再次提出。" % WorldClock.date_text_for_day(cooldown)
+		_hint.text = "冷却至 %s" % WorldClock.date_text_for_day(cooldown)
 	elif int(data.get("candidates", 0)) > 0:
-		_hint.text = "打开窗口勾选条款，并在地图上点选要交割的占领格。"
+		_hint.text = ""
 	else:
-		_hint.text = "打开窗口提出和议；我方尚未占领对方领土，只能白和平或赔款。"
+		_hint.text = "无占领格 · 仅可白和平或赔款"
+	_hint.visible = not _hint.text.is_empty()
 	_action.disabled = war_id <= 0
 	_action.tooltip_text = _hint.text if _action.disabled else "打开议和窗口"

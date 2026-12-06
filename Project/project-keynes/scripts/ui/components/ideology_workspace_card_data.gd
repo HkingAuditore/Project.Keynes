@@ -15,9 +15,7 @@ static func _card_data(host, ideology_id: int, in_collection: bool) -> Dictionar
 	var view = CountryViewModel.present_ideology_card(meta, level,
 		host.IdeologyEffectReportScript.card_row(host._effect_summary, ideology_id))
 	var stamp = ""
-	if pending:
-		stamp = "待生效"
-	elif in_collection and location == 1:
+	if pending or (in_collection and location == 1):
 		stamp = "推行中"
 	elif in_collection and location == 2:
 		stamp = "精神"
@@ -80,7 +78,7 @@ static func _detail_data(host, ideology_id: int, offer := false) -> Dictionary:
 	var labels: PackedStringArray = meta.get("level_labels", PackedStringArray())
 	return {"name": host._display_name(meta, ideology_id),
 		"school_id": String(meta.get("school_id", "")), "rarity": int(meta.get("rarity", 1)),
-		"status": "候选理念" if offer else "待生效" if bool(state.get("pending", false)) else "推行中" if location == 1 else "民族精神" if location == 2 else "尚未推行",
+		"status": "候选理念" if offer else "推行中" if (bool(state.get("pending", false)) or location == 1) else "民族精神" if location == 2 else "尚未推行",
 		"progress": {} if offer else host.LevelProgressScript.build(meta, state, String(view.get("level_label", ""))),
 		"effects": view.get("effect_lines", PackedStringArray()),
 		"next_effects": view.get("next_level_lines", PackedStringArray()),

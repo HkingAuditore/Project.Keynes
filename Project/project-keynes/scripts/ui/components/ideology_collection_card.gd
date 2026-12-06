@@ -144,11 +144,11 @@ class CollectionEntry:
 		return _footer
 
 	func refresh_status(pending: bool, location: int) -> void:
-		_status.text = "待生效" if pending else "推行中" if location == 1 else "民族精神" if location == 2 else ""
+		_status.text = "推行中" if (pending or location == 1) else "民族精神" if location == 2 else ""
 		_status.visible = not _status.text.is_empty()
 		if not _detail_model.is_empty():
-			_detail_model["status"] = "待生效" if pending else "推行中" \
-				if location == 1 else "民族精神" if location == 2 else "尚未推行"
+			_detail_model["status"] = "推行中" if (pending or location == 1) \
+				else "民族精神" if location == 2 else "尚未推行"
 
 	func refresh_support_details(supports: Array[Dictionary]) -> void:
 		if not _detail_model.is_empty():

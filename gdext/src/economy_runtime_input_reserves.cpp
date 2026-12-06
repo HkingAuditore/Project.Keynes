@@ -111,27 +111,40 @@ int64_t NativeEconomyRuntime::rebuild_production_input_reserves_for_cell(
         ++groups_rebuilt;
         const BuildingType &type = _building_types[group.type_id];
         const int32_t market = market_store().cell_to_market[group.cell];
+        const int64_t owner_slots = type.owner_slots_per_building;
+        const int64_t maintained_buildings = owner_slots > 0
+            ? std::min<int64_t>(group.count,
+                saturating_add(std::max<int64_t>(0, group.filled_owner),
+                    owner_slots - 1, _saturation_count) / owner_slots)
+            : group.count;
         const int64_t building_days = saturating_mul(
-            group.count, std::max(1, _epoch_days.get()), _saturation_count);
-        for (int32_t i = 0; i < type.maintenance_count; ++i) {
-            const GoodAmount &item =
-                _building_maintenance_goods[type.maintenance_begin + i];
-            if (!is_storable_nonmonetary_good(item.good_id)) continue;
-            const int32_t signal = market_signal_index(group.cell, item.good_id);
+            maintained_buildings, std::max(1, _epoch_days.get()), _saturation_count);
+        for (int32_t i = 0; i < type.maintenance_count && building_days > 0; ++i) {
+            const int32_t maint_idx = type.maintenance_begin + i;
+            const GoodAmount &item = _building_maintenance_goods[maint_idx];
+            const int32_t bom_group =
+                maint_idx >= 0 && maint_idx < static_cast<int32_t>(
+                        _building_maintenance_construction_groups.size())
+                    ? _building_maintenance_construction_groups[maint_idx] : -1;
+            int32_t resolved_good = item.good_id;
+            int64_t resolved_daily = item.quantity;
+            if (bom_group >= 0) {
+                if (!resolve_construction_group_material(
+                        group.cell, bom_group, item.quantity, frozen,
+                        resolved_good, resolved_daily)) continue;
+            } else {
+                if (!is_storable_nonmonetary_good(resolved_good) ||
+                    !good_input_candidate_available(group.cell, resolved_good, frozen))
+                    continue;
+            }
+            const int32_t signal = market_signal_index(group.cell, resolved_good);
             if (signal < 0 || signal >= static_cast<int32_t>(
                     _construction_material_reserve.size())) continue;
             const int64_t period_need = saturating_mul(
-                building_days, item.quantity, _saturation_count);
+                building_days, resolved_daily, _saturation_count);
             int64_t one_shot = mul_div_sat(
-                item.quantity, _good_target_inventory_days_q16[item.good_id],
+                resolved_daily, _good_target_inventory_days_q16[resolved_good],
                 Q16_ONE, _saturation_count);
-            for (int32_t bom = type.construction_begin;
-                 bom < type.construction_begin + type.construction_count; ++bom) {
-                const GoodAmount &construction =
-                    _building_construction_goods[bom];
-                if (construction.good_id == item.good_id)
-                    one_shot = std::max(one_shot, construction.quantity);
-            }
             _construction_material_reserve[signal] = saturating_add(
                 _construction_material_reserve[signal], period_need,
                 _saturation_count);
@@ -143,13 +156,17 @@ int64_t NativeEconomyRuntime::rebuild_production_input_reserves_for_cell(
         for (int32_t bom = type.construction_begin;
              bom < type.construction_begin + type.construction_count; ++bom) {
             const GoodAmount &construction = _building_construction_goods[bom];
-            if (!is_storable_nonmonetary_good(construction.good_id)) continue;
+            int32_t resolved_good = -1;
+            int64_t resolved_qty = 0;
+            if (!resolve_construction_group_material(
+                    group.cell, bom, construction.quantity, frozen,
+                    resolved_good, resolved_qty)) continue;
             const int32_t signal = market_signal_index(
-                group.cell, construction.good_id);
+                group.cell, resolved_good);
             if (signal < 0 || signal >= static_cast<int32_t>(
                     _construction_material_reserve.size())) continue;
             _construction_material_reserve[signal] = std::max(
-                _construction_material_reserve[signal], construction.quantity);
+                _construction_material_reserve[signal], resolved_qty);
         }
         const int64_t utilization_q16 = std::clamp<int64_t>(
             group.planned_utilization_q16, 0, Q16_ONE);
@@ -321,6 +338,79 @@ int64_t NativeEconomyRuntime::rebuild_production_input_reserves_for_cell(
     return groups_rebuilt;
 }
 
+bool NativeEconomyRuntime::resolve_construction_group_material(
+        int32_t cell, int32_t group, int64_t base_quantity, bool frozen,
+        int32_t &out_good, int64_t &out_physical) const {
+    out_good = -1;
+    out_physical = 0;
+    if (cell < 0 || cell >= _cell_count.get() || group < 0 ||
+        group >= static_cast<int32_t>(_building_construction_goods.size()) ||
+        base_quantity <= 0) {
+        return false;
+    }
+    const int32_t market = market_store().cell_to_market[cell];
+    if (market < 0 || market >= market_store().market_count.get()) return false;
+    const GoodAmount &preferred = _building_construction_goods[group];
+    int64_t sat = 0;
+    if (_building_construction_candidate_offsets.size() ==
+            _building_construction_goods.size() + 1) {
+        int32_t best_good = -1;
+        int64_t best_coverage = -1;
+        int64_t best_price = std::numeric_limits<int64_t>::max();
+        int64_t best_physical = 0;
+        const int32_t begin = _building_construction_candidate_offsets[group];
+        const int32_t end = _building_construction_candidate_offsets[group + 1];
+        for (int32_t cursor = begin; cursor < end; ++cursor) {
+            const ConstructionCandidate &candidate =
+                _building_construction_candidates[cursor];
+            if (!is_storable_nonmonetary_good(candidate.good_id) ||
+                !good_input_candidate_available(cell, candidate.good_id, frozen)) {
+                continue;
+            }
+            const int32_t efficiency = std::max<int32_t>(1, candidate.efficiency_q16);
+            int64_t physical = mul_div_sat(base_quantity, Q16_ONE, efficiency, sat);
+            if (mul_div_sat(physical, efficiency, Q16_ONE, sat) < base_quantity) {
+                physical = saturating_add(physical, 1, sat);
+            }
+            const int64_t stock = std::max<int64_t>(0,
+                market_store().stock[market_store().index(market, candidate.good_id)]);
+            const int64_t coverage = physical > 0
+                ? std::min<int64_t>(Q16_ONE,
+                    mul_div_sat(stock, Q16_ONE, physical, sat)) : Q16_ONE;
+            const int64_t effective_price = mul_div_sat(
+                market_store().price[market_store().index(market, candidate.good_id)],
+                Q16_ONE, efficiency, sat);
+            const bool preferred_candidate = candidate.good_id == preferred.good_id;
+            const bool best_preferred = best_good == preferred.good_id;
+            const bool better = best_good < 0 ||
+                coverage > best_coverage ||
+                (coverage == best_coverage &&
+                 (preferred_candidate != best_preferred
+                      ? preferred_candidate
+                      : (effective_price < best_price ||
+                         (effective_price == best_price &&
+                          candidate.good_id < best_good))));
+            if (better) {
+                best_good = candidate.good_id;
+                best_coverage = coverage;
+                best_price = effective_price;
+                best_physical = physical;
+            }
+        }
+        if (best_good < 0) return false;
+        out_good = best_good;
+        out_physical = best_physical;
+        return out_physical > 0;
+    }
+    if (!is_storable_nonmonetary_good(preferred.good_id) ||
+        !good_input_candidate_available(cell, preferred.good_id, frozen)) {
+        return false;
+    }
+    out_good = preferred.good_id;
+    out_physical = base_quantity;
+    return out_physical > 0;
+}
+
 bool NativeEconomyRuntime::is_storable_nonmonetary_good(int32_t good) const {
     return good >= 0 &&
         good < static_cast<int32_t>(_good_storage_modes.size()) &&
@@ -372,17 +462,35 @@ int64_t NativeEconomyRuntime::daily_maintenance_cost_for_type(
         int32_t cell, const BuildingType &type, int64_t &sat) const {
     int64_t cost = 0;
     for (int32_t i = 0; i < type.maintenance_count; ++i) {
-        const GoodAmount &item = _building_maintenance_goods[type.maintenance_begin + i];
-        const int64_t price = maintenance_settlement_price(cell, item.good_id, sat);
+        const int32_t maint_idx = type.maintenance_begin + i;
+        const GoodAmount &item = _building_maintenance_goods[maint_idx];
+        int32_t resolved_good = item.good_id;
+        int64_t resolved_daily = item.quantity;
+        const int32_t bom_group =
+            maint_idx >= 0 && maint_idx < static_cast<int32_t>(
+                    _building_maintenance_construction_groups.size())
+                ? _building_maintenance_construction_groups[maint_idx] : -1;
+        if (bom_group >= 0) {
+            int32_t cand_good = -1;
+            int64_t cand_daily = 0;
+            if (resolve_construction_group_material(
+                    cell, bom_group, item.quantity, _epoch_active,
+                    cand_good, cand_daily)) {
+                resolved_good = cand_good;
+                resolved_daily = cand_daily;
+            }
+        }
+        const int64_t price = maintenance_settlement_price(cell, resolved_good, sat);
         if (price <= 0) return std::numeric_limits<int64_t>::max();
         cost = saturating_add(cost, mul_div_sat(
-            item.quantity, price, GOODS_SCALE, sat), sat);
+            resolved_daily, price, GOODS_SCALE, sat), sat);
     }
     return cost;
 }
 
 void NativeEconomyRuntime::resolve_building_maintenance_csr() {
     _building_maintenance_goods.clear();
+    _building_maintenance_construction_groups.clear();
     if (_building_types.empty()) {
         _building_maintenance_author_offsets.clear();
         _building_maintenance_author_goods.clear();
@@ -405,6 +513,7 @@ void NativeEconomyRuntime::resolve_building_maintenance_csr() {
             if (!is_storable_nonmonetary_good(row.good_id) || row.quantity <= 0)
                 continue;
             _building_maintenance_goods.push_back(row);
+            _building_maintenance_construction_groups.push_back(-1);
             authored = true;
         }
         // Service buildings have no goods maintenance, and state buildings
@@ -424,6 +533,7 @@ void NativeEconomyRuntime::resolve_building_maintenance_csr() {
                                     Q16_ONE, _saturation_count);
                 if (daily <= 0) daily = 1;
                 _building_maintenance_goods.push_back({bom.good_id, daily});
+                _building_maintenance_construction_groups.push_back(item);
             }
         }
         type.maintenance_count = static_cast<int32_t>(

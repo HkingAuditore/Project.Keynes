@@ -49,6 +49,7 @@ func _run() -> void:
 	_final_stage_amnesty_failure_loses_the_city(catalog, profile, country, original, schema, profession)
 	_success_starts_cooldown(catalog, profile, country, original, schema, profession)
 	_last_city_clear_is_explicit(catalog, profile, country, original, schema, profession)
+	_vanished_profession_row_is_pruned(catalog, profile, country, original, schema, profession)
 	_offer_tooltips_match_the_rules()
 	_instances.clear()
 	print("=== stratum chain pacing: %d checks, %d failures ===" % [_checks, _failures])
@@ -200,6 +201,53 @@ func _last_city_clear_is_explicit(catalog: Dictionary, profile: Dictionary,
 		(int(before.get("flags", 0)) & 8) != 0 and
 		(int(after.get("flags", 0)) & 8) == 0)
 	_check("last-city clear keeps the chain stage", int(after.get("stage", -1)) == 4)
+
+
+func _vanished_profession_row_is_pruned(catalog: Dictionary, profile: Dictionary,
+		country: Array[PackedByteArray], original: Array[PackedByteArray],
+		schema: int, active_profession: int) -> void:
+	var ids: PackedStringArray = catalog.profession_ids
+	var vanished_profession := -1
+	for idx in ids.size():
+		if idx != active_profession:
+			vanished_profession = idx
+			break
+	if not _check("alternate profession exists for orphan-row test", vanished_profession >= 0):
+		return
+	var ext := _seeded(catalog, profile, country, original, schema, vanished_profession, 1, 25000)
+	if ext == null:
+		return
+	var before_sit: Dictionary = ext.get_cell_situation_snapshot(PackedInt32Array([CELL]))
+	var before_stages: PackedInt32Array = before_sit.get("mobilization_stage", PackedInt32Array())
+	_check("seeded vanished-profession row initially shows stage 1 on map situation",
+		before_stages.size() == 1 and int(before_stages[0]) == 1)
+	var report := _run_day(ext, 1)
+	_check("orphan-row cleanup day commits", bool(report.get("done", false)))
+	var after_rows: Array = ext.get_cell_mobilization_snapshot(CELL).get("rows", [])
+	var vanished_remaining := false
+	for raw in after_rows:
+		if int((raw as Dictionary).get("profession", -1)) == vanished_profession:
+			vanished_remaining = true
+	_check("vanished profession mobilization row is erased on day commit", not vanished_remaining)
+	var after_sit: Dictionary = ext.get_cell_situation_snapshot(PackedInt32Array([CELL]))
+	var after_stages: PackedInt32Array = after_sit.get("mobilization_stage", PackedInt32Array())
+	_check("map situation mobilization stage clears after orphan row is erased",
+		after_stages.size() == 1 and int(after_stages[0]) == 0)
+
+	# A row already marked pending independence (flags & 8) must stay until cleared.
+	var pending_ext := _seeded(catalog, profile, country, original, schema,
+		vanished_profession, 4, 60000, 9)
+	if pending_ext == null:
+		return
+	var pending_report := _run_day(pending_ext, 1)
+	_check("pending-independence preservation day commits", bool(pending_report.get("done", false)))
+	var pending_rows: Array = pending_ext.get_cell_mobilization_snapshot(CELL).get("rows", [])
+	var pending_found := false
+	for raw in pending_rows:
+		var row: Dictionary = raw
+		if int(row.get("profession", -1)) == vanished_profession and (int(row.get("flags", 0)) & 8) != 0:
+			pending_found = true
+	_check("pending-independence row is not pruned before explicit clear", pending_found)
 
 
 func _offer_tooltips_match_the_rules() -> void:

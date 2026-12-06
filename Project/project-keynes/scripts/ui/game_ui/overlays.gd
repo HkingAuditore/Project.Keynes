@@ -3,6 +3,10 @@ extends RefCounted
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
 const CellBoardScene = preload("res://scenes/ui/cell_board.tscn")
+const UIScreenStackScript = preload("res://scripts/ui/ui_screen_stack.gd")
+
+var _screen_stack = null
+var _screen_stack_host = null
 
 func _ensure_cell_hover_card(host) -> void:
 	if host._cell_hover_card != null:
@@ -347,66 +351,197 @@ func notify_workspace_closed(host) -> void:
 	host._player_controller.call_deferred("recheck_narrative_popup")
 
 
+func _ensure_screen_stack(host):
+	if _screen_stack != null and _screen_stack_host == host:
+		return _screen_stack
+	_screen_stack_host = host
+	var stack = UIScreenStackScript.new()
+	var L_TRANSIENT: int = UIScreenStackScript.LAYER_TRANSIENT
+	var L_MODAL: int = UIScreenStackScript.LAYER_MODAL
+	var L_SUBVIEW: int = UIScreenStackScript.LAYER_SUBVIEW
+	var L_WORKSPACE: int = UIScreenStackScript.LAYER_WORKSPACE
+	var L_INSPECTOR: int = UIScreenStackScript.LAYER_INSPECTOR
+
+	stack.register(&"touch_transient", L_TRANSIENT + 40,
+		func() -> bool: return _find_top_touch_transient(host) != null,
+		func() -> bool: return _dismiss_top_touch_transient(host))
+	stack.register(&"military_arm_order", L_TRANSIENT + 30,
+		func() -> bool:
+			return host._player_controller != null and not String(
+				host._player_controller.military_arm_order().get("mode", "")).is_empty(),
+		func() -> bool:
+			host._player_controller.cancel_military_arm_order()
+			return true)
+	stack.register(&"status_card", L_TRANSIENT + 20,
+		func() -> bool: return host._status_card != null and host._status_card.is_open(),
+		func() -> bool:
+			host._status_card_generation += 1
+			host._status_card_kind = ""
+			host._status_card.hide_card(true)
+			return true)
+
+	stack.register(&"pause_menu", L_MODAL + 60,
+		func() -> bool: return host._pause_menu != null and host._pause_menu.visible,
+		func() -> bool: return host._pause_menu.go_back())
+	stack.register(&"era_ceremony", L_MODAL + 50,
+		func() -> bool: return host.is_era_ceremony_playing(),
+		func() -> bool:
+			host._era_ceremony.skip()
+			return true)
+	stack.register(&"narrative_chronicle", L_MODAL + 45,
+		func() -> bool: return host.is_narrative_chronicle_open(),
+		func() -> bool:
+			host.close_narrative_chronicle()
+			return true)
+	stack.register(&"annual_report", L_MODAL + 35,
+		func() -> bool: return host.is_annual_report_open(),
+		func() -> bool:
+			host._annual_report_workspace.call("_close")
+			return true)
+	stack.register(&"era_reward", L_MODAL + 30,
+		func() -> bool: return host._era_reward_dialog != null and host._era_reward_dialog.visible,
+		func() -> bool:
+			host._on_era_popup_dismissed()
+			return true)
+	stack.register(&"era_panel", L_MODAL + 25,
+		func() -> bool: return host._era_panel != null and host._era_panel.is_open(),
+		func() -> bool:
+			host._close_era_panel()
+			return true)
+	stack.register(&"peace_window", L_MODAL + 20,
+		func() -> bool: return host.is_peace_window_open(),
+		func() -> bool:
+			if host._peace_window != null and host._peace_window.has_method("is_map_pick_mode") \
+					and bool(host._peace_window.call("is_map_pick_mode")):
+				host._peace_window.call("exit_map_pick_mode")
+				return true
+			host.close_military_peace()
+			return true)
+	stack.register(&"family_founding", L_MODAL + 15,
+		func() -> bool: return host.is_family_founding_modal_open(),
+		func() -> bool:
+			if host._right_panel != null and host._right_panel.detail_open():
+				host._right_panel.close_detail()
+				return true
+			if host._family_founding_dialog != null:
+				host._family_founding_dialog.toggle_collapsed()
+			return true)
+
+	stack.register(&"colonization_targeting", L_SUBVIEW + 20,
+		func() -> bool:
+			return host._colonization_panel != null and (host._colonization_panel.is_source_picking() \
+				or host._colonization_panel.is_target_picking()),
+		func() -> bool:
+			host._cancel_colonization_targeting()
+			return true)
+	stack.register(&"country_mobile_subview", L_SUBVIEW + 10,
+		func() -> bool:
+			return host._country_panel != null and host._country_panel.is_panel_open() \
+				and host._country_panel.has_method("has_mobile_subview") \
+				and bool(host._country_panel.call("has_mobile_subview")),
+		func() -> bool:
+			return bool(host._country_panel.call("pop_mobile_subview")))
+	stack.register(&"gm_console", L_SUBVIEW + 5,
+		func() -> bool: return host._gm_console != null and host._gm_console.is_panel_open(),
+		func() -> bool:
+			host._gm_console.close_panel()
+			return true)
+
+	stack.register(&"colonization_panel", L_WORKSPACE + 20,
+		func() -> bool: return host._colonization_panel != null and host._colonization_panel.visible,
+		func() -> bool:
+			host._colonization_panel.close_panel()
+			return true)
+	stack.register(&"country_panel", L_WORKSPACE + 10,
+		func() -> bool: return host._country_panel != null and host._country_panel.is_panel_open(),
+		func() -> bool:
+			if host._country_panel.current_section() == "politics" and host._player_controller != null:
+				host._player_controller.dismiss_displayed_ideology_offer()
+			host.close_country_panel()
+			return true)
+
+	stack.register(&"map_overlay_submenu", L_INSPECTOR + 50,
+		func() -> bool:
+			return host._map_overlay_toolbar != null and host._map_overlay_toolbar.is_submenu_open(),
+		func() -> bool:
+			return host._map_overlay_toolbar.dismiss_submenu())
+	stack.register(&"inspector_mobile_step", L_INSPECTOR + 30,
+		func() -> bool:
+			return host._right_panel != null and host._right_panel.visible \
+				and host._right_panel.has_method("can_go_back_mobile_step") \
+				and bool(host._right_panel.call("can_go_back_mobile_step")),
+		func() -> bool:
+			return bool(host._right_panel.call("go_back_mobile_step")))
+	stack.register(&"inspector_detail", L_INSPECTOR + 20,
+		func() -> bool:
+			return host._right_panel != null and host._right_panel.visible \
+				and host._right_panel.detail_open(),
+		func() -> bool:
+			host._right_panel.close_detail()
+			return true)
+	stack.register(&"inspector_root", L_INSPECTOR + 10,
+		func() -> bool: return host._right_panel != null and host._right_panel.visible,
+		func() -> bool:
+			host.clear_selection_requested.emit()
+			return true)
+
+	_screen_stack = stack
+	return _screen_stack
+
+
+func _find_top_touch_transient(host) -> Control:
+	var containers: Array[Node] = []
+	var modal_layer: Node = host.get_node_or_null("UIRoot/ModalLayer")
+	if modal_layer != null:
+		containers.append(modal_layer)
+	var tree: SceneTree = host.get_tree() if host != null and host.is_inside_tree() else null
+	if tree != null and tree.root != null:
+		containers.append(tree.root)
+	for container in containers:
+		var count := container.get_child_count()
+		for i in range(count - 1, -1, -1):
+			var child := container.get_child(i) as Control
+			if child == null or not child.visible:
+				continue
+			if child.name == &"TouchNumberPad" and child.has_method("is_open") and bool(child.call("is_open")):
+				return child
+			if child.name == &"TouchTaxSheet" or child.name == &"TouchInfoBubble" \
+					or child.name == &"MobileDirectoryDrawer":
+				return child
+	return null
+
+
+func _dismiss_top_touch_transient(host) -> bool:
+	var target := _find_top_touch_transient(host)
+	if target == null:
+		return false
+	if target.has_method("close_drawer"):
+		target.call("close_drawer")
+		return true
+	if target.has_method("close"):
+		target.call("close")
+		return true
+	if target.has_method("close_sheet"):
+		target.call("close_sheet")
+		return true
+	if target.has_method("dismiss"):
+		target.call("dismiss")
+		return true
+	target.visible = false
+	return true
+
+
 func dismiss_overlay_menu(host) -> bool:
-	if host._player_controller != null and not String(
-			host._player_controller.military_arm_order().get("mode", "")).is_empty():
-		host._player_controller.cancel_military_arm_order()
-		return true
-	if host._status_card != null and host._status_card.is_open():
-		host._status_card_generation += 1
-		host._status_card_kind = ""
-		host._status_card.hide_card(true)
-		return true
-	if host.is_era_ceremony_playing():
-		host._era_ceremony.skip()
-		return true
-	if host.is_annual_report_open():
-		host._annual_report_workspace.call("_close")
-		return true
-	if host._era_reward_dialog != null and host._era_reward_dialog.visible:
-		host._on_era_popup_dismissed()
-		return true
-	if host._era_panel != null and host._era_panel.is_open():
-		host._close_era_panel()
-		return true
-	if host.is_family_founding_modal_open():
-		if host._right_panel != null and host._right_panel.detail_open():
-			host._right_panel.close_detail()
-			return true
-		if host._family_founding_dialog != null:
-			host._family_founding_dialog.toggle_collapsed()
-		return true
-	if host._colonization_panel != null and (host._colonization_panel.is_source_picking() \
-			or host._colonization_panel.is_target_picking()):
-		host._cancel_colonization_targeting()
-		return true
-	if host._colonization_panel != null and host._colonization_panel.visible:
-		host._colonization_panel.close_panel()
-		return true
-	if host._country_panel != null and host._country_panel.is_panel_open():
-		if host._country_panel.current_section() == "politics" and host._player_controller != null:
-			host._player_controller.dismiss_displayed_ideology_offer()
-		host.close_country_panel()
-		return true
-	if host._gm_console != null and host._gm_console.is_panel_open():
-		host._gm_console.close_panel()
-		return true
-	if host._map_overlay_toolbar != null and host._map_overlay_toolbar.dismiss_submenu():
-		return true
-	if host._right_panel != null and host._right_panel.visible:
-		if host._right_panel.detail_open():
-			host._right_panel.close_detail()
-			return true
-		host.clear_selection_requested.emit()
-		return true
-	return false
+	var stack = _ensure_screen_stack(host)
+	return bool(stack.dismiss_top())
 
 func toggle_pause_menu(host) -> void:
 	if host._player_controller != null:
 		host._player_controller.cancel_military_arm_order()
-	if host._pause_menu != null and not host.is_era_reward_modal_open() \
-			and not host.is_family_founding_modal_open():
+	if host._pause_menu != null and not host.is_era_reward_modal_open():
 		host._pause_menu.toggle()
+		if host._pause_menu.visible:
+			host._pause_menu.move_to_front()
 
 
 func set_all_ui_suppressed(host, enabled: bool) -> void:
@@ -454,9 +589,12 @@ func _hud_layout(host):
 	host._hud_layout_component._gm_console = host._gm_console
 	host._hud_layout_component._map_overlay_legend = host._map_overlay_legend
 	host._hud_layout_component._map_overlay_toolbar = host._map_overlay_toolbar
+	host._hud_layout_component._military_map_toolbar = host._military_map_toolbar
+	host._hud_layout_component._perf_hud = host._perf_hud
 	host._hud_layout_component._military_dossier_context = host._military_dossier_context
 	host._hud_layout_component._peace_window = host._peace_window
 	host._hud_layout_component._research_toast = host._research_toast
+	host._hud_layout_component._alert_strip = host._alert_strip
 	host._hud_layout_component._right_panel = host._right_panel
 	host._hud_layout_component._top_bar = host._top_bar
 	host._hud_layout_component._viewport = host.get_viewport()
@@ -516,6 +654,9 @@ func _on_hover_cell_changed(host, cell_index: int) -> void:
 	var layer = _settlement_label_layer(host)
 	if layer != null:
 		layer.set_hover_cell(cell_index)
+	if host._map_overlay_legend != null and host._map_overlay_legend.visible \
+			and host._map_overlay_legend.has_method("highlight_cell"):
+		host._map_overlay_legend.highlight_cell(host._map, cell_index)
 	var layout = host._hud_layout_component
 	if layout != null and layout._cell_board != null:
 		# 派遣面板停靠在左侧时抑制左侧悬停展板，避免两块面板重叠；悬停卡本身继续贴鼠标显示。

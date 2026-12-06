@@ -117,7 +117,10 @@ func _on_viewport_size_changed() -> void:
 
 func _refit_after_viewport_resize() -> void:
 	_viewport_refit_pending = false
-	_runtime_host.fit_camera(_ui_manager.map_safe_area())
+	if _camera != null and _camera.has_method("clamp_to_bounds"):
+		_camera.call("clamp_to_bounds")
+	elif _camera != null and _camera.has_method("set_viewport_safe_area"):
+		_camera.call("set_viewport_safe_area", _ui_manager.map_safe_area())
 
 
 func _configure_runtime() -> void:
@@ -200,7 +203,8 @@ func _on_world_ready(
 	if _runtime_host.military_map_layers != null \
 			and _runtime_host.military_map_layers.token_layer != null:
 		_renderer.configure_military_visuals(
-			_runtime_host.military_map_layers.token_layer)
+			_runtime_host.military_map_layers.token_layer,
+			_runtime_host.military_map_layers.convoy_layer)
 	_ui_manager.set_world_context(
 		map,
 		generator,

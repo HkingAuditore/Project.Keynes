@@ -179,7 +179,20 @@ func _compile(economy) -> Dictionary:
 		for row in goods:
 			var index := good_ids.find(String(row.good_id))
 			row["index"] = index
-			row["name"] = economy.good_display_name(index) if index >= 0 else row.good_id
+			var cand_indices := PackedInt32Array()
+			var cand_ids: Array = row.get("candidate_good_ids", [row.good_id])
+			for cand_id in cand_ids:
+				var cidx := good_ids.find(String(cand_id))
+				if cidx >= 0 and not cand_indices.has(cidx):
+					cand_indices.append(cidx)
+			if cand_indices.is_empty() and index >= 0:
+				cand_indices.append(index)
+			row["candidate_indices"] = cand_indices
+			var category_name := String(row.get("category_name", "")).strip_edges()
+			if not category_name.is_empty():
+				row["name"] = category_name
+			else:
+				row["name"] = economy.good_display_name(index) if index >= 0 else row.good_id
 		eras.append({
 			"name": CatalogScript.era_name(era),
 			"milestone": technology_ids.find(String(CatalogScript.milestone_id(era))),

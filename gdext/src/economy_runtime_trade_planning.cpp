@@ -24,7 +24,8 @@ bool NativeEconomyRuntime::route_trade_source(
         return false;
     }
     const TradeSignal &source = _trade_plan.sources[source_index];
-    auto append_candidate = [&](const TradeSignal &destination, int32_t route_cost) {
+    auto append_candidate = [&](const TradeSignal &destination, int32_t route_cost,
+                                uint8_t route_flags) {
         if (!trade_vision_allows_pair(source.cell, destination.cell)) {
             ++_trade_rejected_vision;
             record_trade_signal_attempt(
@@ -166,6 +167,8 @@ bool NativeEconomyRuntime::route_trade_source(
             candidate.flags |= TRADE_LINE_EXPORT_SUBSIDY;
         else if (line_quote.export_transfer > 0)
             candidate.flags |= TRADE_LINE_EXPORT_TAX;
+        candidate.flags |= static_cast<uint8_t>(
+            route_flags & (TRADE_LINE_WATER_ROUTE | TRADE_LINE_MARITIME_ROUTE));
         if (static_cast<int32_t>(_trade_plan.working_candidates.size()) <
             _trade_max_candidates.get()) {
             _trade_plan.working_candidates.push_back(candidate);
@@ -240,11 +243,13 @@ bool NativeEconomyRuntime::route_trade_source(
             }
             if (found) {
                 ++_trade_route_cache_hits;
-                if (cached_cost > 0 &&
+                const int32_t decoded_cost = decode_route_cache_cost(cached_cost);
+                const uint8_t decoded_flags = decode_route_cache_flags(cached_cost);
+                if (decoded_cost > 0 &&
                     _trade_plan.route_search_accepted < _trade_target_count.get() &&
-                    append_candidate(destination, cached_cost)) {
+                    append_candidate(destination, decoded_cost, decoded_flags)) {
                     ++_trade_plan.route_search_accepted;
-                } else if (cached_cost <= 0) {
+                } else if (decoded_cost <= 0) {
                     record_trade_signal_attempt(
                         destination.cell, source.good, TRADE_SIGNAL_DIAG_ROUTE);
                 }
@@ -265,8 +270,11 @@ bool NativeEconomyRuntime::route_trade_source(
             return true;
         }
         _trade_plan.heap.clear();
+        if (_trade_plan.distance_route_flags.size() != _trade_plan.distance.size())
+            _trade_plan.distance_route_flags.assign(_trade_plan.distance.size(), 0);
         _trade_plan.distance[source.cell] = 0;
         _trade_plan.distance_stamp[source.cell] = stamp;
+        _trade_plan.distance_route_flags[source.cell] = 0;
         _trade_plan.heap.push_back({0, source.cell});
         std::push_heap(_trade_plan.heap.begin(), _trade_plan.heap.end(), greater_node);
         _trade_plan_route_prepare_ms += elapsed_ms(prepare_started);
@@ -308,22 +316,48 @@ bool NativeEconomyRuntime::route_trade_source(
                             std::numeric_limits<uint64_t>::max() ||
                         _trade_plan.route_cache_keys[slot] == key) break;
                 }
+                const uint8_t route_flags =
+                    static_cast<size_t>(cell) < _trade_plan.distance_route_flags.size()
+                    ? _trade_plan.distance_route_flags[static_cast<size_t>(cell)] : 0;
                 _trade_plan.route_cache_keys[insert_slot] = key;
-                _trade_plan.route_cache_costs[insert_slot] = route_cost;
+                _trade_plan.route_cache_costs[insert_slot] =
+                    encode_route_cache_entry(route_cost, route_flags);
                 if (destination_index >= 0 && destination_index <
                         static_cast<int32_t>(_trade_plan.destinations.size()) &&
-                    append_candidate(_trade_plan.destinations[destination_index], route_cost))
+                    append_candidate(_trade_plan.destinations[destination_index],
+                                     route_cost, route_flags))
                     ++_trade_plan.route_search_accepted;
             }
         }
+        if (_trade_plan.distance_route_flags.size() != _trade_plan.distance.size())
+            _trade_plan.distance_route_flags.assign(_trade_plan.distance.size(), 0);
+        const uint8_t cell_route_flags =
+            _trade_plan.distance_route_flags[static_cast<size_t>(cell)];
+        const bool cell_has_river = static_cast<size_t>(cell) < _trade_topology.has_river.size() &&
+            _trade_topology.has_river[static_cast<size_t>(cell)] != 0;
         collect_transport_successors(cell, cap, false);
         for (size_t i = 0; i < _transport_succ_cells.size(); ++i) {
             const int32_t neighbor = _transport_succ_cells[i];
             const int64_t next = current.first + std::max(1, _transport_succ_costs[i]);
             if (_trade_plan.distance_stamp[neighbor] == stamp &&
                 _trade_plan.distance[neighbor] <= next) continue;
+            uint8_t next_flags = cell_route_flags;
+            if (static_cast<size_t>(neighbor) < _trade_topology.water_class.size()) {
+                const uint8_t wc = _trade_topology.water_class[static_cast<size_t>(neighbor)];
+                if (wc != WATER_CLASS_NONE) {
+                    next_flags |= TRADE_LINE_WATER_ROUTE;
+                    if (wc >= WATER_CLASS_SHALLOW)
+                        next_flags |= TRADE_LINE_MARITIME_ROUTE;
+                }
+            }
+            if ((cap & WATER_CAP_RIVER) != 0 && cell_has_river &&
+                static_cast<size_t>(neighbor) < _trade_topology.has_river.size() &&
+                _trade_topology.has_river[static_cast<size_t>(neighbor)] != 0) {
+                next_flags |= TRADE_LINE_WATER_ROUTE;
+            }
             _trade_plan.distance_stamp[neighbor] = stamp;
             _trade_plan.distance[neighbor] = next;
+            _trade_plan.distance_route_flags[static_cast<size_t>(neighbor)] = next_flags;
             _trade_plan.heap.push_back({next, neighbor});
             std::push_heap(_trade_plan.heap.begin(), _trade_plan.heap.end(), greater_node);
         }

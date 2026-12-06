@@ -84,7 +84,7 @@ layout_mode = 2
 
 [node name="NavOverview" type="Button" parent="SafeMargin/Main/NavColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 48)
+custom_minimum_size = Vector2(148, 42)
 layout_mode = 2
 toggle_mode = true
 button_pressed = true
@@ -94,7 +94,7 @@ theme_type_variation = &"PKCountryNavButton"
 
 [node name="NavTraits" type="Button" parent="SafeMargin/Main/NavColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 48)
+custom_minimum_size = Vector2(148, 42)
 layout_mode = 2
 toggle_mode = true
 text = "家族特性"
@@ -103,7 +103,7 @@ theme_type_variation = &"PKCountryNavButton"
 
 [node name="NavPreferences" type="Button" parent="SafeMargin/Main/NavColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 48)
+custom_minimum_size = Vector2(148, 42)
 layout_mode = 2
 toggle_mode = true
 text = "行为偏好"
@@ -112,7 +112,7 @@ theme_type_variation = &"PKCountryNavButton"
 
 [node name="NavEffects" type="Button" parent="SafeMargin/Main/NavColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 48)
+custom_minimum_size = Vector2(148, 42)
 layout_mode = 2
 toggle_mode = true
 text = "家族效果"
@@ -121,7 +121,7 @@ theme_type_variation = &"PKCountryNavButton"
 
 [node name="NavPeople" type="Button" parent="SafeMargin/Main/NavColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 48)
+custom_minimum_size = Vector2(148, 42)
 layout_mode = 2
 toggle_mode = true
 text = "主要人物"
@@ -130,7 +130,7 @@ theme_type_variation = &"PKCountryNavButton"
 
 [node name="NavBranches" type="Button" parent="SafeMargin/Main/NavColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 48)
+custom_minimum_size = Vector2(148, 42)
 layout_mode = 2
 toggle_mode = true
 text = "领地与分支"
@@ -151,7 +151,7 @@ theme_override_constants/separation = 8
 [node name="MobileNav" type="ScrollContainer" parent="SafeMargin/Main/PageArea"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 horizontal_scroll_mode = 1
 vertical_scroll_mode = 0
@@ -163,9 +163,9 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
 [node name="Header" type="HBoxContainer" parent="SafeMargin/Main/PageArea"]
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-clip_contents = true
+clip_contents = false
 theme_override_constants/separation = 10
 
 [node name="HeaderContent" type="VBoxContainer" parent="SafeMargin/Main/PageArea/Header"]
@@ -237,7 +237,7 @@ theme_type_variation = &"PKDossierHeading"
 
 [node name="PrestigePlate" type="TextureRect" parent="SafeMargin/Main/PageArea/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 72)
+custom_minimum_size = Vector2(64, 64)
 layout_mode = 2
 size_flags_vertical = 4
 expand_mode = 1
@@ -263,7 +263,7 @@ horizontal_alignment = 1
 theme_override_colors/font_color = Color(1, 0.92, 0.66, 1)
 theme_override_colors/font_outline_color = Color(0.08, 0.03, 0.01, 0.9)
 theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 
 [node name="PrestigeCaption" type="Label" parent="SafeMargin/Main/PageArea/Header/PrestigePlate/PrestigeText"]
 unique_name_in_owner = true
@@ -273,7 +273,7 @@ horizontal_alignment = 1
 theme_override_colors/font_color = Color(1, 0.88, 0.58, 1)
 theme_override_colors/font_outline_color = Color(0.08, 0.03, 0.01, 0.9)
 theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 
 [node name="CloseButton" type="Button" parent="SafeMargin/Main/PageArea/Header"]
 unique_name_in_owner = true

@@ -36,6 +36,7 @@ public:
         DISTINCT_COUNT = 8,
         SNAPSHOT_DIFF = 9,
         CONSECUTIVE_DURATION = 10,
+        CUMULATIVE_DURATION = 11,
     };
     enum ValueField : int32_t {
         VALUE_ONE = 0,

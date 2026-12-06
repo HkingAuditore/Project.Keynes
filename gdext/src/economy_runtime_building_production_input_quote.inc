@@ -327,8 +327,12 @@
                     _saturation_count);
                 const int64_t supported_quantity = std::max<int64_t>(0,
                     market_increment - merchant_quantity);
+                const int64_t support_base_price = std::min<int64_t>(
+                    output_price,
+                    std::max<int64_t>(PRICE_NUMERIC_GUARD_MIN,
+                        static_cast<int64_t>(_good_default_price[output.good_id])));
                 const int64_t support_unit_price = mul_div_sat(
-                    output_price, 1, PRODUCER_SUPPORT_PRICE_DENOMINATOR,
+                    support_base_price, 1, PRODUCER_SUPPORT_PRICE_DENOMINATOR,
                     _saturation_count);
                 expected_revenue = saturating_add(expected_revenue,
                     saturating_add(

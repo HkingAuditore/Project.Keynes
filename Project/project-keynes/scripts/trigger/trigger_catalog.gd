@@ -20,6 +20,7 @@ const AGG_WINDOW_SUM := 7
 const AGG_DISTINCT_COUNT := 8
 const AGG_SNAPSHOT_DIFF := 9
 const AGG_CONSECUTIVE_DURATION = ResearchDefinitions.AGG_CONSECUTIVE_DURATION
+const AGG_CUMULATIVE_DURATION = ResearchDefinitions.AGG_CUMULATIVE_DURATION
 const TARGET_STATIC := 0
 const TARGET_SOURCE_ENTITY := 1
 const TARGET_EVENT_ENTITY = ResearchDefinitions.TARGET_EVENT_ENTITY
@@ -147,7 +148,7 @@ const WEATHER_RULES = ResearchDefinitions.WEATHER_RULES
 ## 97 metrics at ~40 countries is already ~3900, and weather/contact/breakthrough
 ## rules share the same array. 4096 left no headroom; overflow shows up as
 ## trigger_state_capacity_exhausted and a frozen calendar day.
-@export var max_state_instances: int = 8192
+@export var max_state_instances: int = 12288
 @export var max_pending_events: int = 8192
 @export var distinct_capacity: int = 64
 @export var source_count: int = 64

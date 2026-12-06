@@ -21,6 +21,7 @@ const CollectionEntry = IdeologyCollectionCard.CollectionEntry
 const CardSurface = IdeologyCollectionCard.CardSurface
 
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 const IdeologySupport = preload("res://scripts/ui/components/ideology_workspace_support.gd")
 const IdeologyWorkspacePresentationScript = preload("res://scripts/ui/components/ideology_workspace_presentation.gd")
 var _presentation_component = IdeologyWorkspacePresentationScript.new()
@@ -169,21 +170,39 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _detail_layer != null and _detail_layer.visible \
-			and event.is_action_pressed(&"ui_cancel"):
+	if not event.is_action_pressed(&"ui_cancel"):
+		return
+	if pop_mobile_subview():
+		get_viewport().set_input_as_handled()
+
+
+func has_mobile_subview() -> bool:
+	if _detail_layer != null and _detail_layer.visible:
+		return true
+	if _promotion_layer != null and _promotion_layer.visible:
+		return true
+	if _ledger_popup != null and _ledger_popup.visible:
+		return true
+	if _offer_layer != null and _offer_layer.is_visible_in_tree():
+		return true
+	return false
+
+
+func pop_mobile_subview() -> bool:
+	if _detail_layer != null and _detail_layer.visible:
 		_close_detail_modal()
-		get_viewport().set_input_as_handled()
-		return
-	if _promotion_layer != null and _promotion_layer.visible \
-			and event.is_action_pressed(&"ui_cancel"):
+		return true
+	if _promotion_layer != null and _promotion_layer.visible:
 		_close_promotion_overlay()
-		get_viewport().set_input_as_handled()
-		return
-	if _offer_layer != null and _offer_layer.is_visible_in_tree() \
-			and event.is_action_pressed(&"ui_cancel"):
+		return true
+	if _ledger_popup != null and _ledger_popup.visible:
+		_ledger_popup.hide()
+		return true
+	if _offer_layer != null and _offer_layer.is_visible_in_tree():
 		if not _draw_waiting() and not _offer_anim_busy:
 			_dismiss_offer()
-		get_viewport().set_input_as_handled()
+		return true
+	return false
 
 
 func _input(event: InputEvent) -> void:
@@ -372,8 +391,19 @@ func _open_ledger() -> void:
 	for child in _ledger_popup.get_children():
 		_ledger_popup.remove_child(child)
 		child.queue_free()
-	_ledger_popup.add_child(PointScrollScript.build_ledger(_snapshot))
-	_ledger_popup.popup_centered(Vector2i(420, 320))
+	var scroll := UIControlParts.scroll_container()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var content := PointScrollScript.build_ledger(_snapshot)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	TouchUI.widen_scrollbars(scroll)
+	_ledger_popup.add_child(scroll)
+	var safe := ViewportProfile.safe_size_for(self)
+	var pop_w := mini(420, maxi(260, int(floorf(safe.x - 24.0))))
+	var pop_h := mini(360, maxi(220, int(floorf(safe.y - 24.0))))
+	_ledger_popup.popup_centered(Vector2i(pop_w, pop_h))
 
 
 # --- text helpers ---------------------------------------------------------

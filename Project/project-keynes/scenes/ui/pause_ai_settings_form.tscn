@@ -97,7 +97,7 @@ placeholder_text = "sk-..."
 secret = true
 [node name="Note" type="Label" parent="Column"]
 layout_mode = 2
-text = "密钥只保存在本机 user://ai_credentials.cfg，不会写进存档。"
+text = "密钥仅保存在本机，不会写入存档。"
 theme_type_variation = &"PKMutedLabel"
 autowrap_mode = 3
 [node name="Status" type="Label" parent="Column"]

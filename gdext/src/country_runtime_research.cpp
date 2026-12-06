@@ -28,6 +28,25 @@ namespace pk {
 
 using namespace godot;
 
+int32_t NativeCountryRuntime::practice_efficiency_bonus_bp(
+        int32_t slot, int32_t technology) const {
+    if (slot < 0 || technology < 0 ||
+        static_cast<size_t>(technology + 1) >= _technology_practice_bonus_offsets.size())
+        return 0;
+    const int32_t begin = _technology_practice_bonus_offsets[static_cast<size_t>(technology)];
+    const int32_t end = _technology_practice_bonus_offsets[static_cast<size_t>(technology + 1)];
+    int32_t total_bp = 0;
+    for (int32_t i = begin; i < end; ++i) {
+        if (i < 0 || static_cast<size_t>(i) >= _technology_practice_bonus_signal_indices.size() ||
+            static_cast<size_t>(i) >= _technology_practice_bonus_bp.size())
+            continue;
+        if (has_research_signal(slot, _technology_practice_bonus_signal_indices[static_cast<size_t>(i)])) {
+            total_bp += _technology_practice_bonus_bp[static_cast<size_t>(i)];
+        }
+    }
+    return std::clamp(total_bp, 0, 6000);
+}
+
 void NativeCountryRuntime::initialize_country_research(int32_t slot) {
     const size_t countries = static_cast<size_t>(slot + 1);
     _country_discovered.resize(countries * _technology_words, 0);
@@ -637,13 +656,17 @@ int32_t NativeCountryRuntime::run_research_day(
                 const double efficiency =
                     _research_modifier_cache[static_cast<size_t>(slot)]
                         .efficiency[static_cast<size_t>(domain)];
+                const int32_t practice_bp =
+                    practice_efficiency_bonus_bp(slot, technology);
+                const double effective_efficiency =
+                    efficiency * (1.0 + static_cast<double>(practice_bp) / 10000.0);
                 const double cost_factor = _research_modifier_cache[
                     static_cast<size_t>(slot)].cost_factor;
                 const CountryResearchProgress step =
                     country_advance_research_progress(
                         progress,
                         _technology_costs[static_cast<size_t>(technology)],
-                        cost_factor, efficiency, domain_points);
+                        cost_factor, effective_efficiency, domain_points);
                 if (!step.valid || step.spend <= 0) break;
                 set_progress(slot, technology, progress + step.progress_gain);
                 domain_points -= step.spend;

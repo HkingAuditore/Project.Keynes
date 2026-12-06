@@ -117,9 +117,14 @@ func _ready() -> void:
 func show_details(payload: Dictionary) -> void:
 	if _content == null:
 		_ready()
+	var was_hidden := not visible
 	visible = true
 	if _embedded:
 		_apply_embedded_chrome(true)
+	elif was_hidden and is_inside_tree():
+		var dialog := get_node_or_null("Center/Dialog") as Control
+		if dialog != null:
+			UIAnimation.fade_slide_in(dialog, Vector2(0.0, 10.0), UITokens.ANIM_FAST)
 	var next_identity := _detail_identity_of(payload)
 	if next_identity != _detail_identity:
 		_current_chapter = "overview"

@@ -29,7 +29,7 @@ func _ready() -> void:
 		return
 	# 金额卡片的单位是金币图标，不写字（见 MoneyDisplay）。
 	MoneyDisplay.apply_icon(_value_icon, 16)
-	_trend_label.add_theme_font_size_override("font_size", 11)
+	_trend_label.add_theme_font_size_override("font_size", 14)
 	_value_label.add_theme_font_override("font", UITokens.font_with_weight(650))
 
 

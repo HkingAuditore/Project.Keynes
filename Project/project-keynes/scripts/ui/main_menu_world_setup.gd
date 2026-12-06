@@ -299,6 +299,12 @@ func _is_pkmap_source() -> bool:
 func _refresh_map_source_ui() -> void:
 	var pkmap := _is_pkmap_source()
 	_pkmap_field.visible = pkmap
+	var browse_btn := get_node_or_null("%BrowsePkmapButton") as Button
+	var mobile_fs_blocked := OS.has_feature("android") or OS.has_feature("ios")
+	if browse_btn != null:
+		browse_btn.visible = not mobile_fs_blocked
+	if pkmap and mobile_fs_blocked and _pkmap_path.is_empty() and _pkmap_pick.item_count == 0:
+		_pkmap_path_label.text = "请将 .pkmap 放入存档目录 maps/ 后从上方下拉选择"
 	_size_option.disabled = pkmap
 	_layout_option.disabled = pkmap
 	for id_key in _layout_cards:

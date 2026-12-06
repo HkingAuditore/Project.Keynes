@@ -246,6 +246,8 @@ static func push_world_lighting_profile(host) -> void:
 		host._shader_declares_uniform)
 	if host._fog_layer != null and host._shader_mat != null:
 		host._fog_layer.set_world_sky_lighting(host._shader_mat)
+	if is_instance_valid(host._runtime_state.military_convoy_layer):
+		host._runtime_state.military_convoy_layer.set_terrain_lighting(host._world, host._shader_mat)
 
 
 ## Cloud shadows share the same material and visual-layer binding boundary.

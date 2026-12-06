@@ -8,6 +8,8 @@ const DragPreviewScene := preload("res://scenes/ui/technology_drag_preview.tscn"
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const ROW_HEIGHT := 62.0
 const REMOVE_SIZE := 28.0
+const ACTION_GAP := 12.0
+const TAP_DRAG_CANCEL_PX := 10.0
 
 signal move_requested(technology: int, domain: int, position: int)
 signal remove_requested(technology: int)
@@ -16,6 +18,7 @@ signal selected_requested(technology: int)
 var technology_index := -1
 var domain_index := -1
 var queue_position := -1
+var queue_length := 0
 var display_name := ""
 
 var _accent: Color = UITokens.DOSSIER_UMBER
@@ -25,7 +28,11 @@ var _eta := ""
 var _hover := false
 var _remove_hover := false
 var _up_hover := false
+var _down_hover := false
 var _retired := false
+var _press_active := false
+var _press_pos := Vector2.ZERO
+var _press_cancelled := false
 
 
 func _init() -> void:
@@ -35,14 +42,28 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+func _ready() -> void:
+	if custom_minimum_size.y < ROW_HEIGHT:
+		custom_minimum_size.y = ROW_HEIGHT
+
+
 func setup(technology: int, domain: int, position: int, title: String,
-		accent: Color) -> void:
+		accent: Color, total_in_domain: int = 0) -> void:
 	technology_index = technology
 	domain_index = domain
 	queue_position = position
+	queue_length = total_in_domain
 	display_name = title
 	_accent = accent
-	tooltip_text = "%s\n点击查看详情 · 拖动调整顺序或改换领域" % title
+	tooltip_text = "%s\n%s" % [title,
+		"点击查看详情 · 使用按钮调整顺序或移出" if TouchUI.is_touch() else "点击查看详情 · 拖动调整队列顺序"]
+	queue_redraw()
+
+
+func set_queue_length(total_in_domain: int) -> void:
+	if queue_length == total_in_domain:
+		return
+	queue_length = total_in_domain
 	queue_redraw()
 
 
@@ -86,59 +107,92 @@ func _can_move_up() -> bool:
 	return TouchUI.is_touch() and not _retired and queue_position > 0
 
 
-func _up_rect() -> Rect2:
-	return Rect2(size.x - REMOVE_SIZE * 2.0 - 8.0, (ROW_HEIGHT - REMOVE_SIZE) * 0.5 - 2.0,
-		REMOVE_SIZE, REMOVE_SIZE)
-
-
-func _up_hit_rect() -> Rect2:
-	return _up_rect().grow(6.0)
+func _can_move_down() -> bool:
+	return TouchUI.is_touch() and not _retired and queue_length > 1 and queue_position < queue_length - 1
 
 
 func _remove_rect() -> Rect2:
-	return Rect2(size.x - REMOVE_SIZE - 2.0, (ROW_HEIGHT - REMOVE_SIZE) * 0.5 - 2.0,
+	return Rect2(size.x - REMOVE_SIZE - 4.0, (ROW_HEIGHT - REMOVE_SIZE) * 0.5 - 2.0,
 		REMOVE_SIZE, REMOVE_SIZE)
 
 
+func _down_rect() -> Rect2:
+	return Rect2(_remove_rect().position.x - REMOVE_SIZE - ACTION_GAP,
+		(ROW_HEIGHT - REMOVE_SIZE) * 0.5 - 2.0, REMOVE_SIZE, REMOVE_SIZE)
+
+
+func _up_rect() -> Rect2:
+	var anchor_x := _down_rect().position.x if _can_move_down() else _remove_rect().position.x
+	return Rect2(anchor_x - REMOVE_SIZE - ACTION_GAP,
+		(ROW_HEIGHT - REMOVE_SIZE) * 0.5 - 2.0, REMOVE_SIZE, REMOVE_SIZE)
+
+
+func _up_hit_rect() -> Rect2:
+	return _up_rect().grow(4.0)
+
+
+func _down_hit_rect() -> Rect2:
+	return _down_rect().grow(4.0)
+
+
 func _remove_hit_rect() -> Rect2:
-	return _remove_rect().grow(6.0) if TouchUI.is_touch() else _remove_rect()
+	return _remove_rect().grow(4.0) if TouchUI.is_touch() else _remove_rect()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		var position := (event as InputEventMouseMotion).position
+		if _press_active and position.distance_to(_press_pos) > TAP_DRAG_CANCEL_PX:
+			_press_cancelled = true
+		if TouchUI.is_touch():
+			return
 		var remove_hover := _remove_hit_rect().has_point(position)
 		var up_hover := _can_move_up() and _up_hit_rect().has_point(position)
-		if not _hover or remove_hover != _remove_hover or up_hover != _up_hover:
+		var down_hover := _can_move_down() and _down_hit_rect().has_point(position)
+		if not _hover or remove_hover != _remove_hover or up_hover != _up_hover or down_hover != _down_hover:
 			_hover = true
 			_remove_hover = remove_hover
 			_up_hover = up_hover
+			_down_hover = down_hover
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return
-		if not button.pressed:
-			if TouchUI.is_touch() and (_hover or _remove_hover or _up_hover):
-				_hover = false
-				_remove_hover = false
-				_up_hover = false
-				queue_redraw()
+		if button.pressed:
+			_press_active = true
+			_press_pos = button.position
+			_press_cancelled = false
 			return
-		if _remove_hit_rect().has_point(button.position):
-			remove_requested.emit(technology_index)
-		elif _can_move_up() and _up_hit_rect().has_point(button.position):
+		var should_fire := _press_active and not _press_cancelled \
+			and button.position.distance_to(_press_pos) <= TAP_DRAG_CANCEL_PX
+		_press_active = false
+		_press_cancelled = false
+		if TouchUI.is_touch() and (_hover or _remove_hover or _up_hover or _down_hover):
+			_hover = false
+			_remove_hover = false
+			_up_hover = false
+			_down_hover = false
+			queue_redraw()
+		if not should_fire:
+			return
+		if _can_move_up() and _up_hit_rect().has_point(button.position):
 			move_requested.emit(technology_index, domain_index, queue_position - 1)
+		elif _can_move_down() and _down_hit_rect().has_point(button.position):
+			move_requested.emit(technology_index, domain_index, queue_position + 1)
+		elif _remove_hit_rect().has_point(button.position):
+			remove_requested.emit(technology_index)
 		else:
 			selected_requested.emit(technology_index)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT and (_hover or _remove_hover or _up_hover):
+	if what == NOTIFICATION_MOUSE_EXIT and (_hover or _remove_hover or _up_hover or _down_hover):
 		_hover = false
 		_remove_hover = false
 		_up_hover = false
+		_down_hover = false
 		queue_redraw()
 
 
@@ -172,7 +226,8 @@ func _draw() -> void:
 		draw_rect(Rect2(0.0, 3.0, 2.0, ROW_HEIGHT - 8.0), _accent.lerp(UITokens.DOSSIER_INK, 0.2))
 	_text(Vector2(6.0, 25.0), "%d" % (queue_position + 1), 17,
 		UITokens.DOSSIER_INK_MUTED, "numeral")
-	var right_reserve := (REMOVE_SIZE * 2.0 + 14.0) if _can_move_up() else (REMOVE_SIZE + 8.0)
+	var action_count := 1 + (1 if _can_move_up() else 0) + (1 if _can_move_down() else 0)
+	var right_reserve := action_count * REMOVE_SIZE + float(action_count) * ACTION_GAP + 4.0
 	var name_right := w - right_reserve
 	_text(Vector2(30.0, 25.0), _fit_text(display_name, 18, name_right - 30.0,
 		"sans_strong" if head else "sans"), 18, UITokens.DOSSIER_INK,
@@ -191,6 +246,12 @@ func _draw() -> void:
 			draw_rect(up, UITokens.DOSSIER_SELECTED)
 		_text(Vector2(up.position.x + 8.0, up.position.y + 20.0), "↑", 18,
 			UITokens.DOSSIER_OXBLOOD if _up_hover else UITokens.DOSSIER_INK, "sans_strong")
+	if _can_move_down():
+		var down := _down_rect()
+		if _down_hover:
+			draw_rect(down, UITokens.DOSSIER_SELECTED)
+		_text(Vector2(down.position.x + 8.0, down.position.y + 20.0), "↓", 18,
+			UITokens.DOSSIER_OXBLOOD if _down_hover else UITokens.DOSSIER_INK, "sans_strong")
 	var remove := _remove_rect()
 	if _remove_hover:
 		draw_rect(remove, UITokens.DOSSIER_SELECTED)

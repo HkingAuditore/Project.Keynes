@@ -14,7 +14,8 @@ namespace pk {
 namespace {
 using Clock = std::chrono::steady_clock;
 
-constexpr int64_t PRODUCER_SUPPORT_PRICE_DENOMINATOR = 5;
+constexpr int64_t PRODUCER_SUPPORT_PRICE_DENOMINATOR =
+    NativeEconomyRuntime::PRODUCER_SUPPORT_PRICE_DENOMINATOR;
 constexpr int32_t PRICE_NUMERIC_GUARD_MIN = 1;
 constexpr int32_t PRICE_NUMERIC_GUARD_MAX = std::numeric_limits<int32_t>::max();
 

@@ -14,6 +14,8 @@ extends Control
 ## 不写 class_name，由宿主 preload。
 
 const TouchNumberPad = preload("res://scenes/ui/touch_number_pad.tscn")
+const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard.gd")
+const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 
 ## 手指移动超过这个距离（设计像素）就认为是在滑动列表，不弹键盘。
 const DRAG_TOLERANCE := 12.0
@@ -23,10 +25,10 @@ const DRAG_TOLERANCE := 12.0
 ## 宿主不必先落一次「归零」命令再落真正的税率。
 var _config: Dictionary = {}
 var _spin: SpinBox
+var _line: LineEdit
 ## 共享键盘的引用：卡片重建/面板关掉时，别指望还能从树上按名字找回来。
 var _pad: Control
-var _press_position := Vector2.ZERO
-var _pressed := false
+var _tap_guard := TouchTapGuardScript.new(DRAG_TOLERANCE)
 
 
 ## 挂在 spin 身上并接管它的点击。config.commit(text) 必须是宿主原有的提交入口，
@@ -35,43 +37,63 @@ func attach(spin: SpinBox, config: Dictionary) -> void:
 	_spin = spin
 	_config = config.duplicate(true)
 	name = "TouchValueField"
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var line := spin.get_line_edit()
 	var host: Control = line if line != null else spin
 	if get_parent() == null:
 		host.add_child(self)
 	if line != null:
+		_line = line
 		# 兜底：万一有别的路径把焦点给了输入框，也不要弹系统键盘盖住整屏。
 		line.virtual_keyboard_enabled = false
-		line.gui_input.connect(_on_line_gui_input)
+		if not line.gui_input.is_connected(_on_line_gui_input):
+			line.gui_input.connect(_on_line_gui_input)
+
+
+func _exit_tree() -> void:
+	_tap_guard.cancel()
+	_release_pad()
+	if is_instance_valid(_line) and _line.gui_input.is_connected(_on_line_gui_input):
+		_line.gui_input.disconnect(_on_line_gui_input)
+	_line = null
+	_spin = null
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		if _tap_guard.is_active():
+			_tap_guard.move(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
+		return
 	var button := event as InputEventMouseButton
 	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
 		return
+	var gpos := get_global_transform_with_canvas() * button.position
 	if button.pressed:
-		_press_position = button.position
-		_pressed = true
-		accept_event()
+		_tap_guard.begin(gpos)
 		return
-	if not _pressed:
-		return
-	_pressed = false
 	# 手指从这一格起手滑列表时不要顺手弹出键盘：位移超过容差就只当滚动。
-	if button.position.distance_to(_press_position) <= DRAG_TOLERANCE:
+	if _tap_guard.end_tap(gpos):
 		_open_pad()
-	accept_event()
+		accept_event()
 
 
 func _on_line_gui_input(event: InputEvent) -> void:
-	# 桌面档不会挂这一层；这里只在触摸档存在，用来吃掉漏到 LineEdit 的点击。
-	var button := event as InputEventMouseButton
-	if button == null or not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+	# 桌面档不会挂这一层；这里只在触摸档存在，同样经拖拽容差判定避免误弹键盘。
+	if event is InputEventMouseMotion:
+		if _tap_guard.is_active():
+			_tap_guard.move(get_global_transform_with_canvas() * (event as InputEventMouseMotion).position)
 		return
-	_open_pad()
-	accept_event()
+	var button := event as InputEventMouseButton
+	if button == null or button.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var gpos := get_global_transform_with_canvas() * button.position
+	if button.pressed:
+		_tap_guard.begin(gpos)
+		return
+	if _tap_guard.end_tap(gpos):
+		_open_pad()
+		accept_event()
 
 
 func _open_pad() -> void:
@@ -138,14 +160,7 @@ func _existing_pad() -> Control:
 
 
 func _layer() -> Node:
-	var node: Node = self
-	while node != null:
-		if node is CanvasLayer:
-			return node
-		node = node.get_parent()
-	if not is_inside_tree():
-		return null
-	return get_tree().root
+	return ViewportProfileScript.modal_host_for(self)
 
 
 ## 口径：宿主给 Callable 就现取（下拉框被改过），否则按输入框有没有 "%" 后缀猜。

@@ -11,13 +11,13 @@ func build_overview(country_facade, economy_facade, handle: int, ledger: Economy
 		"country_name": "国家概况",
 		"gdp": "—", "per_capita_gdp": "—", "territory": "—", "cpi": "—", "ppi": "—",
 		"satisfaction": "—", "living_standard": "—", "alerts": [],
-		"gdp_tooltip": "本年累计",
+		"gdp_tooltip": "本年累计产值",
 		"per_capita_gdp_tooltip": "",
 		"territory_tooltip": "",
-		"cpi_tooltip": "消费物价 · 1.00× = 成本",
-		"ppi_tooltip": "生产物价 · 1.00× = 成本",
+		"cpi_tooltip": "消费物价",
+		"ppi_tooltip": "生产物价",
 		"satisfaction_tooltip": "",
-		"living_standard_tooltip": "0 赤贫 … 6 奢华",
+		"living_standard_tooltip": "",
 	}
 	if country_facade == null or handle == 0:
 		return model
@@ -58,39 +58,42 @@ static func build_alerts(economy: Dictionary) -> Array[Dictionary]:
 	if population > 0 and unemployed * 10 >= population:
 		alerts.append(_alert("unemployment", "situation.unemployment", "失业率偏高",
 			float(unemployed) / float(population), 0.10,
-			"警戒线 10%。"))
+			""))
 	if population > 0 and int(economy.get("survival_satisfaction_q16", -1)) >= 0 \
 			and int(economy.get("survival_satisfaction_q16", -1)) <= 49152:
 		alerts.append(_alert("survival", "situation.food_shortage", "生存满意度不足",
 			float(economy.get("survival_satisfaction_q16", 0)) / 65536.0, 0.75,
-			"警戒线 75%。"))
+			""))
 	if bool(economy.get("consumer_shortage_valid", false)):
 		var shortage := int(economy.get("consumer_shortage_q16", 0))
 		if shortage >= 16384:
 			alerts.append(_alert("consumer_shortage", "situation.consumer_shortage",
 				"纺织与消费品短缺", float(shortage) / 65536.0, 0.25,
-				"警戒线 25%。"))
+				""))
 	if bool(economy.get("industrial_shortage_valid", false)):
 		var shortage := int(economy.get("industrial_shortage_q16", 0))
 		if shortage >= 16384:
 			alerts.append(_alert("industrial_shortage", "situation.industry_shortage",
 				"工业物资短缺", float(shortage) / 65536.0, 0.25,
-				"警戒线 25%。"))
+				""))
 	var job_capacity := int(economy.get("job_capacity", 0))
 	var job_openings := int(economy.get("job_openings", 0))
 	if job_capacity > 0 and job_openings * 10 >= job_capacity:
 		alerts.append(_alert("vacancies", "situation.vacant_jobs", "岗位空缺严重",
 			float(job_openings) / float(job_capacity), 0.10,
-			"空缺岗位 ÷ 岗位容量；触发线 10%。"))
+			""))
 	return alerts
 
 
 static func _alert(key: String, icon: String, label: String, ratio: float,
 		threshold: float, method: String) -> Dictionary:
+	var tip := "%s：%s" % [label, _format_percent(ratio, 1)]
+	if not method.is_empty():
+		tip += "\n" + method
 	return {
 		"key": key, "icon": icon, "label": label,
 		"value": _format_percent(ratio, 1),
-		"tooltip": "%s：%s\n%s" % [label, _format_percent(ratio, 2), method],
+		"tooltip": tip,
 		"threshold": _format_percent(threshold, 0),
 	}
 
@@ -218,9 +221,15 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 		var have := float(row.get("in_treasury", 0)) / GOODS_SCALE
 		var ratio := float(row.get("ratio", have / need if need > 0.0 else 1.0))
 		var good_id := String(row.get("good_id", ""))
+		var resolved_name := _good_name(good_id, String(row.get("name", "")))
+		var cand_names := PackedStringArray()
+		for cand_id in AdvancementCatalog.candidate_good_ids_for(next_index, good_id):
+			cand_names.append(_good_name(cand_id, ""))
+		var candidates_tip := "可计入：%s" % "、".join(cand_names) if cand_names.size() > 1 else ""
 		costs.append({
 			"good_id": good_id, "icon": IconCatalog.good_semantic(good_id),
-			"name": _good_name(good_id, String(row.get("name", ""))),
+			"name": resolved_name,
+			"candidates_tip": candidates_tip,
 			"required_text": UITokens.format_compact_number_cn(need, 1),
 			"stock_text": UITokens.format_compact_number_cn(minf(have, need), 1),
 			"value_text": "%s / %s" % [UITokens.format_compact_number_cn(minf(have, need), 1),

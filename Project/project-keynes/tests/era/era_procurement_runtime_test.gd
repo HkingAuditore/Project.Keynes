@@ -12,6 +12,7 @@ extends SceneTree
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EconomyFacadeScript = preload("res://scripts/economy/economy_facade.gd")
+const ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
 
 var _failures := 0
 
@@ -25,6 +26,7 @@ func _init() -> void:
 	_good_ids = compiled.good_ids
 	_test_consume_atomicity(compiled)
 	_test_era_procurement(compiled)
+	_test_substitutable_category_procurement(compiled)
 	print("era procurement runtime: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 
@@ -34,9 +36,11 @@ func _test_consume_atomicity(compiled: Dictionary) -> void:
 	var grain := goods.find("grain")
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
+	var mod_catalog: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
 	var country = CountryFacadeScript.new()
 	_expect("A: country configures", bool(country.configure(ext, 1, 7101,
-		load("res://data/country/default_country.tres"), compiled).get("ok", false)))
+		load("res://data/country/default_country.tres"), compiled, null,
+		mod_catalog).get("ok", false)))
 	_expect("A: country bootstraps", bool(country.bootstrap(PackedByteArray([0]), {
 		"country_ids": PackedStringArray(["country.era"]),
 		"country_names": PackedStringArray(["Era"]),
@@ -104,9 +108,11 @@ func _test_era_procurement(compiled: Dictionary) -> void:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
 	_register_environment(ext)
+	var mod_catalog: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
 	var country = CountryFacadeScript.new()
 	_expect("B: country configures", bool(country.configure(ext, 1, 7102,
-		load("res://data/country/default_country.tres"), compiled).get("ok", false)))
+		load("res://data/country/default_country.tres"), compiled, null,
+		mod_catalog).get("ok", false)))
 	_expect("B: country bootstraps", bool(country.bootstrap(PackedByteArray([0]), {
 		"country_ids": PackedStringArray(["country.era_buyer"]),
 		"country_names": PackedStringArray(["EraBuyer"]),
@@ -211,6 +217,92 @@ func _test_era_procurement(compiled: Dictionary) -> void:
 		bool(paused.get("done", false))
 		and _treasury_quantity(ext.get_country_treasury_snapshot(handle), grain) == stock_before_pause
 		and not bool(economy.country_procurement_snapshot(handle).get("era_active", true)))
+
+
+func _test_substitutable_category_procurement(compiled: Dictionary) -> void:
+	var goods: PackedStringArray = compiled.good_ids
+	var adobe := goods.find("adobe_brick")
+	var raw_stone := goods.find("raw_stone")
+	var pottery := goods.find("pottery")
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	ext.create_entities(1)
+	_register_environment(ext)
+	var mod_catalog: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
+	var country = CountryFacadeScript.new()
+	_expect("D: country configures", bool(country.configure(ext, 1, 7103,
+		load("res://data/country/default_country.tres"), compiled, null,
+		mod_catalog).get("ok", false)))
+	_expect("D: country bootstraps", bool(country.bootstrap(PackedByteArray([0]), {
+		"country_ids": PackedStringArray(["country.era_sub"]),
+		"country_names": PackedStringArray(["EraSub"]),
+		"country_cash": PackedInt64Array([100000000]),
+		"territory_offsets": PackedInt32Array([0, 1]),
+		"territory_cells": PackedInt32Array([0]),
+		"technology_offsets": PackedInt32Array([0, 0]),
+		"technology_indices": PackedInt32Array(),
+	}).get("ok", false)))
+	var handle := int(country.cell_summary(0).country_handle)
+	var native_catalog := compiled.duplicate(false)
+	native_catalog.erase("ok")
+	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_cycle_days = 1
+	profile.market_runtime_mode = "ACTIVE"
+	_expect("D: economy configures", bool(ext.configure_economy(
+		native_catalog, profile, 1, 7103).get("ok", false)))
+	var economy = EconomyFacadeScript.new()
+	economy._world_ext = ext
+	economy._configured = true
+	var merchant := (compiled.signature_keys as PackedStringArray).find("merchant|default")
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	stock.fill(0)
+	stock[raw_stone] = 20000
+	stock[pottery] = 20000
+	_expect("D: merchant market bootstraps with raw_stone substitute only (no adobe_brick)",
+		bool(ext.bootstrap_economy({
+			"cell_indices": PackedInt32Array([0]),
+			"signature_ids": PackedInt32Array([merchant]),
+			"population": PackedInt64Array([10]),
+			"funds": PackedInt64Array([0]),
+		}, {"stock": stock}).get("ok", false)))
+	# Gate refusal checks: malformed offsets, missing primary, overlapping candidates, bad good index.
+	_expect("D: refuses mismatched candidate_offsets length",
+		String(economy.set_era_procurement_target(handle, true,
+			PackedInt32Array([adobe]), PackedInt64Array([3000]), 0, 1,
+			PackedInt32Array([0]), PackedInt32Array([adobe])).get("code", "")) == "era_procurement_target_shape_invalid")
+	_expect("D: refuses candidate list omitting primary good",
+		String(economy.set_era_procurement_target(handle, true,
+			PackedInt32Array([adobe]), PackedInt64Array([3000]), 0, 2,
+			PackedInt32Array([0, 1]), PackedInt32Array([raw_stone])).get("code", "")) == "era_procurement_target_shape_invalid")
+	_expect("D: refuses overlapping candidates across category slots",
+		String(economy.set_era_procurement_target(handle, true,
+			PackedInt32Array([adobe, pottery]), PackedInt64Array([3000, 2000]), 0, 3,
+			PackedInt32Array([0, 2, 4]), PackedInt32Array([adobe, raw_stone, pottery, raw_stone])).get("code", "")) == "era_procurement_target_shape_invalid")
+	_expect("D: refuses out-of-range candidate good index",
+		String(economy.set_era_procurement_target(handle, true,
+			PackedInt32Array([adobe]), PackedInt64Array([3000]), 0, 4,
+			PackedInt32Array([0, 2]), PackedInt32Array([adobe, goods.size() + 3])).get("code", "")) == "era_procurement_target_good_invalid")
+	# Valid pooled category target: slot 0 wants 3000 of [adobe_brick, raw_stone].
+	_expect("D: policy queues", bool(economy.set_country_procurement_policy(
+		handle, true, 5000, 0, 0, 5).get("ok", false)))
+	_expect("D: valid substitutable category target queues",
+		bool(economy.set_era_procurement_target(handle, true,
+			PackedInt32Array([adobe, pottery]), PackedInt64Array([3000, 2000]), 0, 6,
+			PackedInt32Array([0, 2, 3]), PackedInt32Array([adobe, raw_stone, pottery])).get("ok", false)))
+	var report := _run_day(ext, 0)
+	_expect("D: day settles cleanly", bool(report.get("done", false)) and not bool(report.get("fatal", false)))
+	var treasury: Dictionary = ext.get_country_treasury_snapshot(handle)
+	var bought_stone := _treasury_quantity(treasury, raw_stone)
+	var bought_adobe := _treasury_quantity(treasury, adobe)
+	var bought_pottery := _treasury_quantity(treasury, pottery)
+	var snap: Dictionary = economy.country_procurement_snapshot(handle)
+	var lines: Array = snap.get("era_goods", [])
+	_expect("D: substitute raw_stone fulfills the adobe_brick masonry category",
+		bought_adobe == 0 and bought_stone == 3000 and bought_pottery == 2000
+		and lines.size() == 2
+		and int((lines[0] as Dictionary).get("treasury_stock", -1)) == 3000
+		and int((lines[0] as Dictionary).get("remaining", -1)) == 0
+		and int((lines[0] as Dictionary).get("purchased_total", -1)) == 3000)
 
 
 var _good_ids := PackedStringArray()

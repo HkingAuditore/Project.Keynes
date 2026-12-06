@@ -69,7 +69,7 @@ theme_type_variation = &"PKDossierCaption"
 
 [node name="CloseButton" type="Button" parent="Margin/Body/TitleRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 34)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 size_flags_vertical = 0
 focus_mode = 0
@@ -180,7 +180,7 @@ theme_override_constants/separation = 8
 
 [node name="PrevButton" type="Button" parent="Margin/Body/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 30)
+custom_minimum_size = Vector2(76, 36)
 layout_mode = 2
 focus_mode = 2
 mouse_default_cursor_shape = 2
@@ -198,7 +198,7 @@ theme_type_variation = &"PKDossierMuted"
 
 [node name="NextButton" type="Button" parent="Margin/Body/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 30)
+custom_minimum_size = Vector2(76, 36)
 layout_mode = 2
 focus_mode = 2
 mouse_default_cursor_shape = 2

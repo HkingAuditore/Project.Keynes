@@ -5,7 +5,7 @@ class_name DossierSparkValue
 ## 左侧是当日读数与日变化，右侧是最近若干日的走势。
 ## 不画坐标轴也不画柱——单日的量已经被数字说完了，能补充信息的只有时间方向。
 
-const HEIGHT := 70.0
+const HEIGHT := 76.0
 const SPARK_RATIO := 0.52
 const SPARK_MAX_WIDTH := 220.0
 
@@ -76,12 +76,12 @@ func _draw() -> void:
 		draw_colored_polygon(arrow, color)
 		var delta_text := EconomyDossierViewModel.format_value(absf(_delta), kind)
 		if kind == "money":
-			_money_text(Vector2(12.0, 42.0), _fit_text(delta_text, 13,
-				text_width - 12.0 - MoneyDisplay.slot_width(13)), 13, color)
+			_money_text(Vector2(12.0, 44.0), _fit_text(delta_text, 14,
+				text_width - 12.0 - MoneyDisplay.slot_width(14)), 14, color)
 		else:
-			_text(Vector2(12.0, 42.0), _fit_text(delta_text, 13, text_width - 12.0), 13, color)
+			_text(Vector2(12.0, 44.0), _fit_text(delta_text, 14, text_width - 12.0), 14, color)
 	if not caption.is_empty():
-		_text(Vector2(0.0, size.y - 3.0), _fit_text(caption, 11, w), 11,
+		_text(Vector2(0.0, size.y - 4.0), _fit_text(caption, 14, w), 14,
 			UITokens.DOSSIER_INK_MUTED)
 	if spark_width > 0.0:
 		_draw_spark(Rect2(Vector2(w - spark_width, 8.0),

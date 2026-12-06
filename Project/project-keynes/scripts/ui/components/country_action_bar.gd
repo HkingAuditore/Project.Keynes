@@ -6,8 +6,8 @@ signal section_selected(section_id: String)
 
 const BAR_HEIGHT := 86.0
 const BUTTON_SIZE := Vector2(72.0, 66.0)
-const COMPACT_BUTTON_WIDTH := 64.0
-const ICON_SIZE := 56
+const COMPACT_BUTTON_WIDTH := 62.0
+const ICON_SIZE := 42
 const SECTIONS := [
 	{"id": "technology", "label": "科技", "icon": &"hud.country.technology", "available": true},
 	{"id": "politics", "label": "政治", "icon": &"hud.country.ideology", "available": true},
@@ -50,7 +50,10 @@ func _ready() -> void:
 		icon.modulate = Color.WHITE if available else Color(0.76, 0.72, 0.64, 0.42)
 		var caption := button.get_node("Column/Caption") as Label
 		caption.text = String(definition.label)
-		caption.visible = false
+		caption.visible = true
+		caption.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+		caption.add_theme_font_size_override("font_size", 12)
+		caption.add_theme_color_override("font_color", UITokens.HUD_INK)
 		if available:
 			UIAnimation.bind_tactile_button(button)
 			button.pressed.connect(func() -> void: section_selected.emit(section_id))
@@ -67,6 +70,27 @@ func set_active(section_id: String) -> void:
 			var is_active := String(id) == section_id
 			IconButton.set_active(button, is_active)
 			_sync_button_visual(String(id), false)
+
+
+## 极简状态角标（不挂汉字）：tone = "" 隐藏、"risk" 赭红、"warn" 琥珀、"action" 金色。
+func set_badge(section_id: String, tone: String) -> void:
+	var button := _buttons.get(section_id) as Button
+	if button == null:
+		return
+	var badge := button.get_node_or_null("Badge") as ColorRect
+	if badge == null:
+		return
+	var show_badge := not tone.is_empty()
+	badge.visible = show_badge
+	if not show_badge:
+		return
+	match tone:
+		"risk":
+			badge.color = UITokens.DOSSIER_OXBLOOD
+		"warn":
+			badge.color = UITokens.DOSSIER_BRASS
+		_:
+			badge.color = UITokens.ERA_BADGE_GOLD
 
 
 func _sync_button_visual(section_id: String, hovered: bool) -> void:

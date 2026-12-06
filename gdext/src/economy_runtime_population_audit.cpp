@@ -485,35 +485,51 @@ bool NativeEconomyRuntime::ensure_merchant_invariant(int32_t cell, int64_t &repa
     int64_t source_population = -1;
     int32_t civilian_source = -1;
     int64_t civilian_population = -1;
+    int32_t free_civilian_source = -1;
+    int64_t free_civilian_population = -1;
     int64_t total_population = 0;
     bool has_living_merchant = false;
     int32_t zombie_merchant = -1;
     population_store().for_each_in_cell(cell, [&](int32_t slot) {
-        total_population = saturating_add(total_population, population_store().population[slot],
-                                          _saturation_count);
+        const int64_t pop = population_store().population[slot];
+        total_population = saturating_add(total_population, pop, _saturation_count);
         if (slot_has_merchant_profession(slot)) {
-            if (population_store().population[slot] > 0) has_living_merchant = true;
+            if (pop > 0) has_living_merchant = true;
             else if (zombie_merchant < 0 || slot < zombie_merchant)
                 zombie_merchant = slot;
             return;
         }
-        if (population_store().population[slot] > source_population ||
-            (population_store().population[slot] == source_population && slot < source)) {
+        if (pop > source_population ||
+            (pop == source_population && slot < source)) {
             source = slot;
-            source_population = population_store().population[slot];
+            source_population = pop;
         }
         // State-service heads (the soldier) belong to another domain: Military
         // books a formation 1:1 against this cohort, so turning one of them into
         // a merchant here silently breaks that alignment (military 12 vs economy
         // 11 soldiers). Prefer a civilian source; see the solo-garrison rule
-        // below for the case where the cell has none.
+        // below for the case where the cell has none. Among civilians, prefer a
+        // cohort with unreserved/unemployed heads so explicit bootstrap owner
+        // allocations and active jobs are not robbed when free heads exist.
         if (!signature_is_state_service_only(
-                static_cast<int32_t>(population_store().signature_id[slot])) &&
-            (population_store().population[slot] > civilian_population ||
-             (population_store().population[slot] == civilian_population &&
-              slot < civilian_source))) {
-            civilian_source = slot;
-            civilian_population = population_store().population[slot];
+                static_cast<int32_t>(population_store().signature_id[slot]))) {
+            if (pop > civilian_population ||
+                (pop == civilian_population && slot < civilian_source)) {
+                civilian_source = slot;
+                civilian_population = pop;
+            }
+            const int64_t employed = saturating_add(
+                std::max<int64_t>(0, population_store().owner_employed[slot]),
+                std::max<int64_t>(0, population_store().employee_employed[slot]),
+                _saturation_count);
+            const int64_t free_pop = pop - employed;
+            if (free_pop > 0 &&
+                (free_pop > free_civilian_population ||
+                 (free_pop == free_civilian_population &&
+                  slot < free_civilian_source))) {
+                free_civilian_source = slot;
+                free_civilian_population = free_pop;
+            }
         }
     });
     if (total_population <= 0 || has_living_merchant) return true;
@@ -521,7 +537,10 @@ bool NativeEconomyRuntime::ensure_merchant_invariant(int32_t cell, int64_t &repa
         error = "merchant_invariant_source_missing";
         return false;
     }
-    if (civilian_source < 0 || civilian_population <= 0) {
+    if (free_civilian_source >= 0) {
+        source = free_civilian_source;
+        source_population = population_store().population[free_civilian_source];
+    } else if (civilian_source < 0 || civilian_population <= 0) {
         // The cell holds nothing but state-service people (a formation that
         // disbanded in the field). One of them still has to become the market
         // maker: with no living merchant the household revenue of this cell has

@@ -11,7 +11,7 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="Button" type="Button" parent="Body"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
@@ -42,7 +42,7 @@ size_flags_vertical = 4
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
-theme_override_constants/separation = -2
+theme_override_constants/separation = 0
 
 [node name="NameRow" type="HBoxContainer" parent="Body/Button/Header/Identity"]
 layout_mode = 2
@@ -76,7 +76,7 @@ theme_type_variation = &"PKDossierValue"
 custom_minimum_size = Vector2(78, 0)
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = -2
+theme_override_constants/separation = 0
 
 [node name="Label" type="Label" parent="Body/Button/Header/ProfitBox"]
 layout_mode = 2

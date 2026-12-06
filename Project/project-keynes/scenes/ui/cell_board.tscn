@@ -80,7 +80,7 @@ autowrap_mode = 0
 horizontal_alignment = 2
 vertical_alignment = 1
 theme_override_colors/font_color = Color(0.4, 0.31, 0.22, 0.92)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 14
 theme_type_variation = &"PKDossierKicker"
 
 [node name="Stock" type="Label" parent="Slide/Column/MarketCard/Margin/Body/Header"]
@@ -93,7 +93,7 @@ vertical_alignment = 1
 theme_override_colors/font_color = Color(0.4, 0.31, 0.22, 0.92)
 theme_override_font_sizes/font_size = 16
 theme_type_variation = &"PKDossierKicker"
-text = "储量"
+text = "供需"
 
 [node name="Price" type="Label" parent="Slide/Column/MarketCard/Margin/Body/Header"]
 layout_mode = 2
@@ -105,7 +105,7 @@ vertical_alignment = 1
 theme_override_colors/font_color = Color(0.4, 0.31, 0.22, 0.92)
 theme_override_font_sizes/font_size = 16
 theme_type_variation = &"PKDossierKicker"
-text = "价格"
+text = "物价"
 
 [node name="Rule" type="Control" parent="Slide/Column/MarketCard/Margin/Body"]
 layout_mode = 2

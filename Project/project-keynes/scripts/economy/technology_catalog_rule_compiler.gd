@@ -43,6 +43,36 @@ static func _compile_explicit_modifier_term_ir(nodes: Array) -> Dictionary:
 	}
 
 
+static func _compile_practice_bonus_ir(nodes: Array, signal_ids: PackedStringArray) -> Dictionary:
+	var offsets := PackedInt32Array([0])
+	var signal_indices := PackedInt32Array()
+	var bonus_bp := PackedInt32Array()
+	var signal_index := {}
+	for i in range(signal_ids.size()):
+		signal_index[String(signal_ids[i])] = i
+	for node_value in nodes:
+		var node: Dictionary = node_value
+		var node_id := String(node.get("id", ""))
+		var bonuses: Array = node.get("practice_bonuses", [])
+		for bonus_value in bonuses:
+			if not bonus_value is Dictionary:
+				return {"ok": false, "reason": "technology_practice_bonus_invalid", "id": node_id}
+			var bonus: Dictionary = bonus_value
+			var sig_id := String(bonus.get("signal_id", "")).strip_edges()
+			var bp := int(bonus.get("efficiency_bp", 0))
+			if sig_id.is_empty() or not signal_index.has(sig_id) or bp <= 0 or bp > 6000:
+				return {"ok": false, "reason": "technology_practice_bonus_invalid", "id": node_id}
+			signal_indices.append(int(signal_index[sig_id]))
+			bonus_bp.append(bp)
+		offsets.append(signal_indices.size())
+	return {
+		"ok": true,
+		"technology_practice_bonus_offsets": offsets,
+		"technology_practice_bonus_signal_indices": signal_indices,
+		"technology_practice_bonus_bp": bonus_bp,
+	}
+
+
 static func _compile_research_conditions(nodes: Array, technology_ids: PackedStringArray,
 		signal_ids: PackedStringArray, era_index: Dictionary,
 		prerequisite_offsets: PackedInt32Array, prerequisites: PackedInt32Array,

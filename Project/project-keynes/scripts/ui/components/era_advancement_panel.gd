@@ -12,6 +12,7 @@ signal treasury_requested()
 signal reward_requested()
 
 const VM = preload("res://scripts/ui/era_indicator_view_model.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const MAX_WIDTH := 920.0
 const MIN_WIDTH := 760.0
 const PAD := 34.0
@@ -23,8 +24,8 @@ const TOP_COMPACT := UITokens.ERA_BADGE_REST_Y + UITokens.ERA_BADGE_SIZE + UITok
 const MAX_ALERT_CHIPS := 2
 const MAX_COST_CHIPS := 4
 const SIZE_TITLE := 22
-const SIZE_BODY := 14
-const SIZE_MINOR := 13
+const SIZE_BODY := 15
+const SIZE_MINOR := 14
 
 # 行位：纸笺本地坐标，*_Y 为文字基线，*_TOP 为块上沿。纸笺高度由加成行数决定（_rows）。
 const KICKER_Y := 36.0
@@ -125,6 +126,7 @@ func _ready() -> void:
 	_treasury_link.tooltip_text = ""
 	_reward_link.tooltip_text = ""
 	_style_action_button()
+	TouchUI.watch(self)
 	resized.connect(_layout)
 	get_viewport().size_changed.connect(_layout)
 	_model = _vm.present_advancement({})
@@ -319,7 +321,7 @@ func _layout() -> void:
 	if not is_node_ready():
 		return
 	var view := _view_size()
-	var width := clampf(view.x - 32.0, MIN_WIDTH, MAX_WIDTH)
+	var width := clampf(view.x - 32.0, minf(MIN_WIDTH, maxf(540.0, view.x - 16.0)), MAX_WIDTH)
 	_rows = _compute_rows()
 	var height: float = _rows.height
 	var top := TOP_OPEN
@@ -329,7 +331,7 @@ func _layout() -> void:
 		_badge_expanded = false
 		top = TOP_COMPACT
 		fit = (view.y - top - EDGE) / height
-	fit = clampf(minf(fit, (view.x - 2.0 * EDGE) / width), 0.35, 1.0)
+	fit = clampf(minf(fit, (view.x - 2.0 * EDGE) / width), 0.50, 1.0)
 	_fit_scale = fit
 	_sheet.size = Vector2(width, height)
 	_sheet.scale = Vector2.ONE * fit
@@ -439,9 +441,10 @@ func _place_buttons(width: float) -> void:
 	var button_w := clampf(text_w + ACTION_TEXT_PAD, ACTION_W, rw)
 	_action.position = Vector2(rx + rw - button_w, action_top)
 	_action.size = Vector2(button_w, ACTION_H)
-	# 奖励按钮跟主操作同一行，贴在它左侧。
-	var reward_w := clampf(reward_w_raw, 118.0, rw * 0.5)
-	_reward_link.position = Vector2(_action.position.x - 10.0 - reward_w, action_top)
+	# 奖励按钮跟主操作同一行，贴在它左侧；窄屏下不超过纸面左内边距。
+	var max_reward_w := maxf(88.0, minf(rw * 0.55, _action.position.x - lx - 10.0))
+	var reward_w := clampf(reward_w_raw, minf(118.0, max_reward_w), max_reward_w)
+	_reward_link.position = Vector2(maxf(lx, _action.position.x - 10.0 - reward_w), action_top)
 	_reward_link.size = Vector2(reward_w, ACTION_H)
 
 

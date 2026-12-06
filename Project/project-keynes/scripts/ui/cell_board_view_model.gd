@@ -1,11 +1,12 @@
 extends RefCounted
 class_name CellBoardViewModel
 
-## 悬停地块时左侧展板的唯一数据来源：物资行情 + 阶层人口。
+## 悬停地块时左侧展板的唯一数据来源：物资大类供需与物价 + 阶层大类人口与动向。
 ##
 ## 只读已发布快照，不写模拟、不碰检查器的历史缓存。
-## 两张表都不描述「这一行为什么被选中」——展板只列出当地市场与当地人口里
-## 最有代表性的几项，排名依据留在代码里，不往玩家脸上写说明文字。
+## 物资按 GoodCategoryTable 聚合为 5+1 大类（供需净差 % + 物价偏离 %），
+## 人口按 SocialStrataTable 的严格父级大类聚合；两张表均按「当地体量 + 异常度」
+## 动态排序，让玩家扫图 1 秒内看清当地的经济支柱、社会结构与紧迫风险。
 ##
 ## 成本约束（原生 read-view）：每次新键要等一个提交边界，未就绪时返回
 ## ok=false / busy=true。调用方按 pending 处理并稍后重试，绝不拿旧值冒充当日。
@@ -33,6 +34,8 @@ var _economy_provider: Callable
 var _economy = null
 var _inspector: CellInspectorViewModel
 var _world_clock: WorldClock
+var _good_categories: GoodCategoryTable
+var _strata: SocialStrataTable
 var _owner_weight := DEFAULT_OWNER_INFLUENCE_WEIGHT
 var _funds_per_influence := DEFAULT_FUNDS_PER_INFLUENCE
 
@@ -50,11 +53,25 @@ func set_context(map: MapData, economy_provider: Callable,
 	_economy = null
 	_inspector = inspector
 	_world_clock = world_clock
+	if _good_categories == null:
+		_good_categories = GoodCategoryTable.load_default()
+	if _strata == null:
+		_strata = SocialStrataTable.load_default()
 	_cache.clear()
 	_cache_order.clear()
 	_stats = {"builds": 0, "hits": 0, "pending": 0}
 	ResourceProfileRegistry.ensure_loaded()
 	GoodProfileRegistry.ensure_loaded()
+
+
+func set_taxonomy_tables(good_categories: GoodCategoryTable,
+		strata_table: SocialStrataTable) -> void:
+	if good_categories != null:
+		_good_categories = good_categories
+	if strata_table != null:
+		_strata = strata_table
+	_cache.clear()
+	_cache_order.clear()
 
 
 ## 理念配置里的影响力权重是这份排名口径的上游；取不到时沿用默认值。
@@ -202,15 +219,21 @@ func _is_settled_hint(cell_index: int) -> bool:
 	return int(_inspector.population_summary(cell_index).get("population", 0)) > 0
 
 
-# ───────────────────────────── 物资行情 ─────────────────────────────
+# ───────────────────────────── 物资大类 ─────────────────────────────
 
-## 五类代表物资：需求最大、本地供给最大、价格最高、价格最低、缺口最大。
-## 每个角色都在「还没被选走的物资」里挑，所以同一物资只出现一次；某个角色
-## 挑不出来（例如本地没有供给）就少一行，不拿次优物资凑数冒充。
+## 按 GoodCategoryTable 聚合为 5+1 大类：
+## - 供需净差 % = (有效供给价值 - 总需求价值) / 总需求价值（有效供给含本地产出 + 贸易进口）；
+## - 物价偏离 % = 流量/存货加权价格相对成本锚的涨跌幅；
+## - 动态排序：当地经济体量占比主导，缺口与价格剧烈波动上浮，忽略空类。
 func _market_block(snapshot: Dictionary) -> Dictionary:
 	var good_ids: PackedStringArray = snapshot.get("good_ids", PackedStringArray())
 	if good_ids.is_empty():
 		return {"rows": [], "count": 0, "stock_scale": ""}
+	if _good_categories == null:
+		_good_categories = GoodCategoryTable.load_default()
+	if _good_categories == null or _good_categories.category_count() <= 0:
+		return {"rows": [], "count": 0, "stock_scale": ""}
+
 	var stock: PackedInt64Array = snapshot.get("stock", PackedInt64Array())
 	var price: PackedInt32Array = snapshot.get("price", PackedInt32Array())
 	var demand_ema: PackedInt64Array = snapshot.get("demand_ema", PackedInt64Array())
@@ -218,107 +241,176 @@ func _market_block(snapshot: Dictionary) -> Dictionary:
 		"business_demand_ema", PackedInt64Array())
 	var supply_ema: PackedInt64Array = snapshot.get(
 		"offered_supply_ema", PackedInt64Array())
+	var import_ema: PackedInt64Array = snapshot.get(
+		"trade_import_ema", PackedInt64Array())
 	var anchor_price: PackedInt32Array = snapshot.get(
 		"cost_anchor_price", PackedInt32Array())
+	var shortage_q16: PackedInt32Array = snapshot.get(
+		"shortage_q16", PackedInt32Array())
 	var technology: PackedByteArray = snapshot.get(
 		"good_technology_available", PackedByteArray())
 	var count := good_ids.size()
 	var enforce_technology := technology.size() == count
 
-	# 一次扫描把需要的列换成展示量纲；之后每个角色各扫一遍（172 个物资本身就很便宜）。
-	var stock_units := PackedFloat64Array()
-	var demand_units := PackedFloat64Array()
-	var supply_units := PackedFloat64Array()
-	var price_value := PackedFloat64Array()
-	stock_units.resize(count)
-	demand_units.resize(count)
-	supply_units.resize(count)
-	price_value.resize(count)
+	var buckets: Array[Dictionary] = []
+	for cat_idx in range(_good_categories.category_count()):
+		var meta := _good_categories.category(cat_idx)
+		buckets.append({
+			"cat_idx": cat_idx,
+			"id": String(meta.get("id", "")),
+			"name": String(meta.get("name", "")),
+			"icon": String(meta.get("icon", "metric.goods")),
+			"color": meta.get("color", UITokens.DOSSIER_BRASS),
+			"show_in_board": _good_categories.is_shown_in_board(cat_idx),
+			"demand_value": 0.0,
+			"supply_value": 0.0,
+			"stock_value": 0.0,
+			"shortage_weighted": 0.0,
+			"max_shortage": 0.0,
+			"price_num": 0.0,
+			"price_den": 0.0,
+			"active_goods": 0,
+		})
+
 	for i in range(count):
 		var raw_price := int(price[i]) if i < price.size() else 0
-		var eligible := raw_price > 0 and (not enforce_technology or technology[i] != 0)
-		stock_units[i] = float(stock[i]) / GOODS_SCALE if i < stock.size() else 0.0
-		demand_units[i] = (float(demand_ema[i]) / GOODS_SCALE
+		if raw_price <= 0 or (enforce_technology and technology[i] == 0):
+			continue
+		var stable_id := String(good_ids[i])
+		var cat_idx := _good_categories.category_index_for(stable_id)
+		if cat_idx < 0 or cat_idx >= buckets.size():
+			continue
+		var bucket: Dictionary = buckets[cat_idx]
+		if not bool(bucket["show_in_board"]):
+			continue
+
+		var stock_u := float(stock[i]) / GOODS_SCALE if i < stock.size() else 0.0
+		var demand_u := (float(demand_ema[i]) / GOODS_SCALE
 			if i < demand_ema.size() else 0.0) \
 			+ (float(business_ema[i]) / GOODS_SCALE if i < business_ema.size() else 0.0)
-		supply_units[i] = float(supply_ema[i]) / GOODS_SCALE \
+		var local_supply_u := float(supply_ema[i]) / GOODS_SCALE \
 			if i < supply_ema.size() else 0.0
-		# 价格非正的物资在本地还没有价格，任何角色都不该选中它。
-		price_value[i] = float(raw_price) / MONEY_SCALE if eligible else 0.0
+		var import_u := float(import_ema[i]) / GOODS_SCALE \
+			if i < import_ema.size() else 0.0
+		var eff_supply_u := local_supply_u + import_u
+		if stock_u <= EPSILON and demand_u <= EPSILON and eff_supply_u <= EPSILON:
+			continue
 
-	var picked: Array[int] = []
-	var roles: Array[String] = []
-	for role in ["demand", "supply", "price_high", "price_low", "gap"]:
-		var best := -1
-		var best_value := 0.0
-		for i in range(count):
-			if price_value[i] <= 0.0 or picked.has(i):
-				continue
-			var value := 0.0
-			var valid := true
-			match role:
-				"demand":
-					value = demand_units[i]
-					valid = value > EPSILON
-				"supply":
-					value = supply_units[i]
-					valid = value > EPSILON
-				"price_high":
-					value = price_value[i]
-				"price_low":
-					# 最低价只在该物资确实在本地流通过时才有意义。
-					value = price_value[i]
-					valid = stock_units[i] > EPSILON or demand_units[i] > EPSILON
-				"gap":
-					value = demand_units[i] - supply_units[i]
-					valid = value > EPSILON and demand_units[i] > EPSILON
-			if not valid:
-				continue
-			var better := best < 0 \
-				or (value < best_value if role == "price_low" else value > best_value)
-			if better:
-				best = i
-				best_value = value
-		if best >= 0:
-			picked.append(best)
-			roles.append(String(role))
-		if picked.size() >= MARKET_TOP_N:
-			break
-	if picked.is_empty():
-		return {"rows": [], "count": 0, "stock_scale": ""}
+		var price_v := float(raw_price) / MONEY_SCALE
+		var anchor_raw := int(anchor_price[i]) if i < anchor_price.size() else 0
+		var anchor_v := float(anchor_raw) / MONEY_SCALE if anchor_raw > 0 else price_v
+		var shortage_v := clampf(float(shortage_q16[i]) / Q16, 0.0, 1.0) \
+			if i < shortage_q16.size() else 0.0
 
-	var max_stock := 0.0
-	for index in picked:
-		max_stock = maxf(max_stock, stock_units[index])
+		var demand_val := demand_u * anchor_v
+		var supply_val := eff_supply_u * anchor_v
+		var stock_val := stock_u * anchor_v
+		bucket["demand_value"] = float(bucket["demand_value"]) + demand_val
+		bucket["supply_value"] = float(bucket["supply_value"]) + supply_val
+		bucket["stock_value"] = float(bucket["stock_value"]) + stock_val
+		if demand_val > EPSILON:
+			bucket["shortage_weighted"] = float(bucket["shortage_weighted"]) + demand_val * shortage_v
+			bucket["max_shortage"] = maxf(float(bucket["max_shortage"]), shortage_v)
+		var weight := maxf(maxf(demand_u, eff_supply_u), stock_u * 0.05) * anchor_v
+		if weight > EPSILON:
+			bucket["price_num"] = float(bucket["price_num"]) + weight * price_v
+			bucket["price_den"] = float(bucket["price_den"]) + weight * anchor_v
+		bucket["active_goods"] = int(bucket["active_goods"]) + 1
+
+	var total_flow := 0.0
+	var total_stock := 0.0
+	for bucket in buckets:
+		if int(bucket["active_goods"]) <= 0:
+			continue
+		total_flow += float(bucket["demand_value"]) + float(bucket["supply_value"])
+		total_stock += float(bucket["stock_value"])
+
 	var rows: Array = []
-	for cursor in range(picked.size()):
-		var index := picked[cursor]
-		var stable_id := String(good_ids[index])
-		var raw_price := int(price[index]) if index < price.size() else 0
-		var anchor_raw := int(anchor_price[index]) if index < anchor_price.size() else 0
-		var profile = GoodProfileRegistry.profile_by_id(stable_id)
-		var display_name := String(profile.display_name) if profile != null \
-			and String(profile.display_name) != "" else stable_id
-		var price_index := float(raw_price) / float(anchor_raw) if anchor_raw > 0 else 1.0
+	for bucket in buckets:
+		if int(bucket["active_goods"]) <= 0:
+			continue
+		var demand_val := float(bucket["demand_value"])
+		var supply_val := float(bucket["supply_value"])
+		var stock_val := float(bucket["stock_value"])
+		var flow_val := demand_val + supply_val
+		var volume_share := flow_val / total_flow if total_flow > EPSILON \
+			else (stock_val / total_stock if total_stock > EPSILON else 0.0)
+		var avg_shortage := float(bucket["shortage_weighted"]) / demand_val \
+			if demand_val > EPSILON else 0.0
+		var max_shortage := float(bucket["max_shortage"])
+
+		var balance := 0.0
+		var balance_text := "0%"
+		var balance_ratio := 0.0
+		if demand_val > EPSILON:
+			balance = (supply_val - demand_val) / demand_val
+			var clamped_balance := clampf(balance, -1.0, 9.99)
+			balance_text = _signed_percent_text(clamped_balance)
+			balance_ratio = clampf(balance, -1.0, 1.0)
+		elif supply_val > EPSILON:
+			balance = 1.0
+			balance_text = "+100%"
+			balance_ratio = 1.0
+
+		var price_den := float(bucket["price_den"])
+		var price_index := float(bucket["price_num"]) / price_den \
+			if price_den > EPSILON else 1.0
+		var price_delta := clampf(price_index - 1.0, -0.99, 9.99)
+		var price_text := _signed_percent_text(price_delta)
+
+		var shortage_sig := clampf(maxf(avg_shortage, maxf(-balance, 0.0)), 0.0, 1.0)
+		var price_sig := clampf((absf(price_delta) - 0.15) / 0.85, 0.0, 1.0)
+		var anomaly := maxf(shortage_sig, 0.7 * price_sig)
+		var priority_score := volume_share + 0.65 * anomaly * (0.25 + 0.75 * volume_share)
+
 		rows.append({
-			"role": roles[cursor],
-			"id": stable_id,
-			"name": display_name,
-			"icon": String(GoodProfileRegistry.icon_key(stable_id)),
-			"stock_units": stock_units[index],
-			"stock_text": UITokens.format_compact_number_cn(stock_units[index], 2),
-			# 五行同屏共享一条量程：本轮最大储备做满格。
-			"stock_ratio": clampf(stock_units[index] / max_stock, 0.0, 1.0) \
-				if max_stock > EPSILON else 0.0,
-			"price": price_value[index],
-			"price_text": _money_text(raw_price),
+			"cat_idx": int(bucket["cat_idx"]),
+			"id": String(bucket["id"]),
+			"name": String(bucket["name"]),
+			"icon": String(bucket["icon"]),
+			"color": bucket["color"],
+			"active_goods": int(bucket["active_goods"]),
+			"demand_value": demand_val,
+			"supply_value": supply_val,
+			"stock_value": stock_val,
+			"volume_share": clampf(volume_share, 0.0, 1.0),
+			"balance": balance,
+			"balance_ratio": balance_ratio,
+			"balance_text": balance_text,
+			"balance_accent": _balance_accent(balance, avg_shortage, max_shortage),
+			"avg_shortage": avg_shortage,
+			"max_shortage": max_shortage,
 			"price_index": price_index,
+			"price_delta": price_delta,
+			"price_text": price_text,
 			"price_accent": _price_accent(price_index),
-			"demand_units": demand_units[index],
-			"supply_units": supply_units[index],
+			"priority_score": priority_score,
 		})
-	var scale := "0–%s" % UITokens.format_compact_number_cn(max_stock, 3) if max_stock > EPSILON else ""
-	return {"rows": rows, "count": rows.size(), "stock_scale": scale}
+
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa := float(a["priority_score"])
+		var sb := float(b["priority_score"])
+		if not is_equal_approx(sa, sb):
+			return sa > sb
+		var va := float(a["volume_share"])
+		var vb := float(b["volume_share"])
+		if not is_equal_approx(va, vb):
+			return va > vb
+		return int(a["cat_idx"]) < int(b["cat_idx"]))
+	if rows.size() > MARKET_TOP_N:
+		rows = rows.slice(0, MARKET_TOP_N)
+	return {"rows": rows, "count": rows.size(), "stock_scale": ""}
+
+
+## 供需净差与单品短缺冷暖色：缺口或内部严重短缺 = 朱红/琥珀，净盈余 = 铜绿。
+func _balance_accent(balance: float, avg_shortage: float, max_shortage: float) -> Color:
+	if balance <= -0.25 or avg_shortage >= 0.25 or max_shortage >= 0.50:
+		return UITokens.DOSSIER_OXBLOOD
+	if balance <= -0.10 or avg_shortage >= 0.10 or max_shortage >= 0.35:
+		return UITokens.DOSSIER_BRASS
+	if balance >= 0.10:
+		return UITokens.DOSSIER_VERDIGRIS
+	return UITokens.DOSSIER_INK_MUTED
 
 
 ## 价格相对成本锚的冷暖：贵 = 朱红，便宜 = 铜绿。颜色代替「偏高/偏低」的文字。
@@ -332,15 +424,21 @@ func _price_accent(price_index: float) -> Color:
 	return UITokens.DOSSIER_INK_MUTED
 
 
-# ───────────────────────────── 阶层人口 ─────────────────────────────
+# ───────────────────────────── 阶层大类 ─────────────────────────────
 
-## 按当地影响力取前五：人口 + 有产就业 × 权重 + 存款 / 影响力价。
-## 组织度按职业读取（原生只对职业聚合），同一职业的多个 cohort 共用一个值。
+## 按 SocialStrataTable 的严格父级大类聚合，并按「当地体量 + 异常度」动态排序：
+## - 人均存款 / 收入 = 总额 / 总人口；
+## - 生活水平 / 满意度 = 人口加权平均；
+## - 组织度 = 组内最高 stage（同 stage 取最高组织度），绝不做人口平均以防稀释风潮预警。
 func _cohort_rows(snapshot: Dictionary, mobilization: Dictionary) -> Array:
 	var populations: PackedInt64Array = snapshot.get("populations", PackedInt64Array())
 	if populations.is_empty():
 		return []
-	var handles: PackedInt64Array = snapshot.get("handles", PackedInt64Array())
+	if _strata == null:
+		_strata = SocialStrataTable.load_default()
+	if _strata == null or _strata.group_count() <= 0:
+		return []
+
 	var funds: PackedInt64Array = snapshot.get("funds_by_cohort", PackedInt64Array())
 	var income: PackedInt64Array = snapshot.get("epoch_income_by_cohort", PackedInt64Array())
 	var owner_employed: PackedInt64Array = snapshot.get(
@@ -355,73 +453,131 @@ func _cohort_rows(snapshot: Dictionary, mobilization: Dictionary) -> Array:
 		"profession_ids", PackedInt32Array())
 	var profession_ids: PackedStringArray = snapshot.get(
 		"profession_stable_ids", PackedStringArray())
-	var profession_names: PackedStringArray = snapshot.get(
-		"profession_display_names", PackedStringArray())
 	var ethnicity_indices: PackedInt32Array = snapshot.get("ethnicity_ids", PackedInt32Array())
 	var organization := _organization_by_profession(mobilization)
 
-	var influences := PackedFloat64Array()
-	influences.resize(populations.size())
+	var buckets: Array[Dictionary] = []
+	for g_idx in range(_strata.group_count()):
+		var meta := _strata.group(g_idx)
+		buckets.append({
+			"group_index": g_idx,
+			"id": String(meta.get("id", "")),
+			"name": String(meta.get("name", "阶层")),
+			"icon": String(meta.get("icon", "population.crowd")),
+			"color": meta.get("color", UITokens.DOSSIER_BRASS),
+			"population": 0,
+			"funds": 0,
+			"income": 0,
+			"influence": 0.0,
+			"sat_weighted": 0.0,
+			"sat_people": 0,
+			"living_weighted": 0.0,
+			"living_people": 0,
+			"org_known": false,
+			"org_stage": 0,
+			"org_value": -1.0,
+			"org_text": "",
+			"org_accent": UITokens.ACCENT,
+		})
+
+	var total_population := 0
 	var total_influence := 0.0
 	for i in range(populations.size()):
 		var people := maxi(int(populations[i]), 0)
+		if people <= 0:
+			continue
+		var profession_index := int(profession_indices[i]) \
+			if i < profession_indices.size() else -1
+		var stable_id := String(profession_ids[profession_index]) \
+			if profession_index >= 0 and profession_index < profession_ids.size() else ""
+		var group_idx := _strata.group_index_for_profession(stable_id)
+		if group_idx < 0 or group_idx >= buckets.size():
+			continue
+		var bucket: Dictionary = buckets[group_idx]
+
 		var owners := int(owner_employed[i]) if i < owner_employed.size() else 0
 		var cash := int(funds[i]) if i < funds.size() else 0
+		var income_raw := int(income[i]) if i < income.size() else 0
 		var influence := float(people) \
 			+ float(maxi(owners, 0) * _owner_weight) \
 			+ float(maxi(cash, 0)) / float(_funds_per_influence)
-		influences[i] = influence
-		total_influence += influence
-	# 当地影响力为零（空表 / 全部无人口）时不出表，避免摆一排 0%。
-	if total_influence <= EPSILON:
-		return []
 
-	var order: Array[int] = []
-	for i in range(populations.size()):
-		order.append(i)
-	order.sort_custom(func(a: int, b: int) -> bool:
-		if not is_equal_approx(influences[a], influences[b]):
-			return influences[a] > influences[b]
-		if int(populations[a]) != int(populations[b]):
-			return int(populations[a]) > int(populations[b])
-		return a < b)
-	if order.size() > COHORT_TOP_N:
-		order = order.slice(0, COHORT_TOP_N)
+		bucket["population"] = int(bucket["population"]) + people
+		bucket["funds"] = int(bucket["funds"]) + cash
+		bucket["income"] = int(bucket["income"]) + income_raw
+		bucket["influence"] = float(bucket["influence"]) + influence
+		total_population += people
+		total_influence += influence
+
+		if i < satisfaction.size() and satisfaction[i] >= 0:
+			var sat := clampf(float(satisfaction[i]) / Q16, 0.0, 1.0)
+			bucket["sat_weighted"] = float(bucket["sat_weighted"]) + sat * float(people)
+			bucket["sat_people"] = int(bucket["sat_people"]) + people
+		if i < living_levels.size() and living_levels[i] >= 0:
+			bucket["living_weighted"] = float(bucket["living_weighted"]) \
+				+ float(living_levels[i]) * float(people)
+			bucket["living_people"] = int(bucket["living_people"]) + people
+
+		var org = organization.get(profession_index, null)
+		if org != null:
+			var org_dict: Dictionary = org
+			var org_stage := int(org_dict.get("stage", 0))
+			var org_val := float(org_dict.get("organization", 0.0))
+			var take := not bool(bucket["org_known"]) \
+				or org_stage > int(bucket["org_stage"]) \
+				or (org_stage == int(bucket["org_stage"]) \
+					and org_val > float(bucket["org_value"]))
+			if take:
+				bucket["org_known"] = true
+				bucket["org_stage"] = org_stage
+				bucket["org_value"] = org_val
+				bucket["org_text"] = String(org_dict.get("organization_text", ""))
+				bucket["org_accent"] = org_dict.get("accent", UITokens.ACCENT)
+
+	if total_population <= 0 or total_influence <= EPSILON:
+		return []
 
 	var ethnicity_count := 0
 	for i in range(ethnicity_indices.size()):
 		if int(ethnicity_indices[i]) >= ethnicity_count:
 			ethnicity_count = int(ethnicity_indices[i]) + 1
+
 	var rows: Array = []
-	for i in order:
-		var profession_index := int(profession_indices[i]) \
-			if i < profession_indices.size() else -1
-		var stable_id := String(profession_ids[profession_index]) \
-			if profession_index >= 0 and profession_index < profession_ids.size() else ""
-		var display_name := String(profession_names[profession_index]) \
-			if profession_index >= 0 and profession_index < profession_names.size() else ""
-		if display_name.is_empty():
-			display_name = stable_id if not stable_id.is_empty() else "阶层"
-		var people := maxi(int(populations[i]), 0)
-		var sat := 0.0
-		if i < satisfaction.size() and satisfaction[i] >= 0:
-			sat = clampf(float(satisfaction[i]) / Q16, 0.0, 1.0)
-		var living_level := int(living_levels[i]) if i < living_levels.size() else -1
-		var org = organization.get(profession_index, null)
-		var income_raw := int(income[i]) if i < income.size() else 0
-		# 展板按阶层人口展示可比较的人均口径，避免大阶层仅因人数多而
-		# 看起来存款和收入更高。金额仍以原生子单位保存，先在人均后格式化。
-		var funds_per_capita := int(funds[i]) / people if i < funds.size() and people > 0 else 0
-		var income_per_capita := income_raw / people if people > 0 else 0
-		var share := influences[i] / total_influence
+	for bucket in buckets:
+		var people := int(bucket["population"])
+		if people <= 0:
+			continue
+		var pop_share := float(people) / float(total_population)
+		var influence_share := float(bucket["influence"]) / total_influence
+		var sat_people := int(bucket["sat_people"])
+		var sat := float(bucket["sat_weighted"]) / float(sat_people) if sat_people > 0 else 0.0
+		var living_people := int(bucket["living_people"])
+		var living_level := roundi(float(bucket["living_weighted"]) / float(living_people)) \
+			if living_people > 0 else -1
+		var funds_per_capita := int(bucket["funds"]) / people
+		var income_per_capita := int(bucket["income"]) / people
+		var org_known := bool(bucket["org_known"])
+		var org_stage := int(bucket["org_stage"])
+		var group_id := String(bucket["id"])
+
+		var base_share := 0.6 * pop_share + 0.4 * influence_share
+		var org_sig := float(org_stage) / 4.0 if org_known else 0.0
+		var unrest_sig := clampf((0.45 - sat) / 0.45, 0.0, 1.0)
+		var unemployed_sig := clampf((pop_share - 0.05) / 0.25, 0.0, 1.0) \
+			if group_id == "unemployed" and pop_share >= 0.05 else 0.0
+		var anomaly := maxf(maxf(org_sig, 0.7 * unrest_sig), 0.8 * unemployed_sig)
+		var priority_score := base_share + 0.60 * anomaly * (0.30 + 0.70 * base_share)
+
 		rows.append({
-			"id": int(handles[i]) if i < handles.size() else i,
-			"name": display_name,
-			"icon": String(IconCatalog.profession_semantic(stable_id)) \
-				if not stable_id.is_empty() else "population.crowd",
+			"id": group_id,
+			"group_index": int(bucket["group_index"]),
+			"name": String(bucket["name"]),
+			"icon": String(bucket["icon"]),
+			"color": bucket["color"],
 			"population": people,
 			"population_text": UITokens.format_compact_number_cn(float(people), 1),
-			"share": clampf(share, 0.0, 1.0),
+			"share": clampf(pop_share, 0.0, 1.0),
+			"influence_share": clampf(influence_share, 0.0, 1.0),
 			"funds_text": _money_text(funds_per_capita),
 			"income_text": _signed_money_text(income_per_capita),
 			"income_positive": income_per_capita >= 0,
@@ -437,13 +593,26 @@ func _cohort_rows(snapshot: Dictionary, mobilization: Dictionary) -> Array:
 			"satisfaction": sat,
 			"satisfaction_text": "%d%%" % int(round(sat * 100.0)),
 			"satisfaction_accent": _satisfaction_accent(sat),
-			"organization": float(org.get("organization", -1.0)) if org != null else -1.0,
-			"organization_text": String(org.get("organization_text", "")) if org != null else "",
-			"organization_stage": int(org.get("stage", 0)) if org != null else 0,
-			"organization_accent": org.get("accent", UITokens.ACCENT) if org != null \
-				else UITokens.ACCENT,
+			"organization": float(bucket["org_value"]) if org_known else -1.0,
+			"organization_text": String(bucket["org_text"]) if org_known else "",
+			"organization_stage": org_stage if org_known else 0,
+			"organization_accent": bucket["org_accent"] if org_known else UITokens.ACCENT,
 			"ethnicity_pending": ethnicity_count > 1,
+			"priority_score": priority_score,
 		})
+
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa := float(a["priority_score"])
+		var sb := float(b["priority_score"])
+		if not is_equal_approx(sa, sb):
+			return sa > sb
+		var pa := int(a["population"])
+		var pb := int(b["population"])
+		if pa != pb:
+			return pa > pb
+		return int(a["group_index"]) < int(b["group_index"]))
+	if rows.size() > COHORT_TOP_N:
+		rows = rows.slice(0, COHORT_TOP_N)
 	return rows
 
 
@@ -478,6 +647,15 @@ func _cohort_block(rows: Array) -> Dictionary:
 
 
 # ───────────────────────────── 展示换算 ─────────────────────────────
+
+func _signed_percent_text(ratio: float) -> String:
+	var pct := int(round(ratio * 100.0))
+	if pct > 0:
+		return "+%d%%" % pct
+	if pct < 0:
+		return "%d%%" % pct
+	return "0%"
+
 
 func _money_text(subunits: int) -> String:
 	if subunits != 0 and absi(subunits) < 100:

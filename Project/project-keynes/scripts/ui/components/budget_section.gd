@@ -79,7 +79,7 @@ func _build() -> void:
 	_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_note.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	_note.add_theme_font_size_override("font_size", 13)
+	_note.add_theme_font_size_override("font_size", 14)
 	_note.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	head.add_child(_note)
 	var spacer := UIControlParts.control()

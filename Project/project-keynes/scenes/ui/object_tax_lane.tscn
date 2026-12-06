@@ -8,13 +8,15 @@ layout_mode = 2
 theme_override_constants/separation = 3
 [node name="Row" type="HBoxContainer" parent="Box"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 [node name="Label" type="Label" parent="Box/Row"]
-custom_minimum_size = Vector2(64, 0)
+custom_minimum_size = Vector2(56, 0)
 layout_mode = 2
 vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
 [node name="Mode" type="OptionButton" parent="Box/Row"]
-custom_minimum_size = Vector2(64, 30)
+custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 focus_mode = 0
 tooltip_text = "百分比或绝对值计税"
@@ -36,7 +38,7 @@ expand_mode = 1
 stretch_mode = 5
 tooltip_text = "定额税以金币计"
 [node name="Reset" type="Button" parent="Box/Row"]
-custom_minimum_size = Vector2(24, 26)
+custom_minimum_size = Vector2(32, 36)
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"PKIconButton"

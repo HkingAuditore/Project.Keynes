@@ -1,6 +1,7 @@
 extends RefCounted
 
 ## Applies government procurement and military budget commands.
+const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
 
 
 static func _on_procurement_committed(owner: EconomyWorkspace, treasury_share_bp: int, research_share_bp := -1,
@@ -17,12 +18,18 @@ static func _on_procurement_committed(owner: EconomyWorkspace, treasury_share_bp
 		treasury_share_bp, research_share, era_share_bp, colonization_share_bp)
 	var ok := bool(result.get("ok", false))
 	if ok:
-		owner._set_status("预算份额已提交")
+		owner._set_status("")
+		UIAudioFeedback.play_for(owner, &"confirm")
+		if owner._fiscal_page != null:
+			UIAnimation.stamp_confirm(owner._fiscal_page)
 	else:
 		var message := String(result.get("message", result.get("reason", ""))).strip_edges()
 		if EconomyWorkspace.NationalProcurementSliderScript.is_unsupported(result):
 			message = "预算调配将在国库建制后启用。"
-		owner._set_status(message if not message.is_empty() else "预算份额提交失败", true)
+		owner._set_status(message if not message.is_empty() else "预算调配失败", true)
+		UIAudioFeedback.play_for(owner, &"close")
+		if owner._fiscal_page != null:
+			UIAnimation.reject_shake(owner._fiscal_page)
 	if owner._fiscal_page != null:
 		if ok:
 			owner._fiscal_page.set_local_policy(treasury_share_bp, research_share,
@@ -51,24 +58,26 @@ static func _on_military_budget_committed(owner: EconomyWorkspace, total_bp: int
 	var result: Dictionary = owner._player_controller.request_command(
 		EconomyWorkspace.PlayerControllerScript.COMMAND_MILITARY_BUDGET, args)
 	if bool(result.get("ok", false)):
+		owner._set_status("")
+		UIAudioFeedback.play_for(owner, &"confirm")
 		if owner._fiscal_page != null:
 			owner._fiscal_page.set_local_military_budget(
 				int(total_bp), wage_bp, upkeep_bp, procurement_bp)
 			owner._fiscal_page.refresh_live(owner._model)
-		if wage_bp >= 0 or upkeep_bp >= 0 or procurement_bp >= 0:
-			owner._set_status("军事预算与通道份额已提交")
-		else:
-			owner._set_status("军事预算已提交")
+			UIAnimation.stamp_confirm(owner._fiscal_page)
 		return
 	var message := String(result.get("message", result.get("reason", ""))).strip_edges()
 	var code := String(result.get("code", ""))
 	if code == "unsupported_command":
-		message = "军费统筹尚未设立：先在军事页建立统辖机构，方可调配军费"
+		message = "请先在军事页建立军务机构"
 	elif code == "command_budget_channels_exceed_10000":
 		message = "三项通道份额之和超过 100%，请下调任一项"
 	elif code.is_empty() and message.is_empty():
-		message = "军事预算提交失败"
+		message = "军事预算调整失败"
 	owner._set_status(message, true)
+	UIAudioFeedback.play_for(owner, &"close")
+	if owner._fiscal_page != null:
+		UIAnimation.reject_shake(owner._fiscal_page)
 	# 失败不留覆盖：下一次刷新把滑条退回原生真实政策，玩家看到的就是真相。
 	if owner._fiscal_page != null:
 		owner._fiscal_page.refresh_live(owner._model)

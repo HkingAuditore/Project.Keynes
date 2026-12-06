@@ -13,10 +13,15 @@ extends Button
 ## 由 CategoryTabs / TouchUI 在触摸档下设置 pad；桌面档恒为 0，_has_point 退化成
 ## 默认的「点在本体矩形内」——与改动前完全一致。
 
-## 向上/下扩展多少设计像素。
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+
+## 向上/下扩展多少设计像素（手动保底值）。
 var touch_pad_vertical := 0.0
 ## 向左/右扩展多少设计像素（默认 0：并排控件不扩横向，避免互相盖住）。
 var touch_pad_horizontal := 0.0
+## 触摸档自动把有效命中区补足到 44dp（不改变按钮自身布局/视觉尺寸）。
+@export var auto_expand_touch_target := true
+@export var allow_horizontal_expand := false
 
 
 func set_touch_padding(pad: Vector2) -> void:
@@ -26,11 +31,23 @@ func set_touch_padding(pad: Vector2) -> void:
 
 ## TouchUI.hit_rect() / QA 报告读取的当前扩展量。
 func touch_hit_padding() -> Vector2:
-	return Vector2(touch_pad_horizontal, touch_pad_vertical)
+	var pad_x := touch_pad_horizontal
+	var pad_y := touch_pad_vertical
+	if auto_expand_touch_target and TouchUI.is_touch():
+		var target := TouchUI.hit_target_units(44.0)
+		if target > 0.0 and size.y > 0.0:
+			pad_y = maxf(pad_y, maxf(0.0, (target - size.y) * 0.5))
+		if target > 0.0 and size.x > 0.0:
+			var want_x := maxf(0.0, (target - size.x) * 0.5)
+			if allow_horizontal_expand:
+				pad_x = maxf(pad_x, want_x)
+			elif size.x < target * 0.85:
+				pad_x = maxf(pad_x, minf(want_x, 10.0))
+	return Vector2(pad_x, pad_y)
 
 
 func _has_point(point: Vector2) -> bool:
-	if touch_pad_vertical <= 0.0 and touch_pad_horizontal <= 0.0:
+	var pad := touch_hit_padding()
+	if pad.x <= 0.0 and pad.y <= 0.0:
 		return Rect2(Vector2.ZERO, size).has_point(point)
-	var pad := Vector2(touch_pad_horizontal, touch_pad_vertical)
 	return Rect2(-pad, size + pad * 2.0).has_point(point)

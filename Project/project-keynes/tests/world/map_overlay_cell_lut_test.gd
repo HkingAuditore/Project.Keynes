@@ -170,6 +170,9 @@ func _check_runtime_refresh(map: MapData, world: WorldData) -> void:
 	_expect("switch to wind builds into the shared texture",
 		overlay._map_overlay_refresh_count == previous_count + 1
 		and overlay._map_overlay_tex == shared_texture)
+	_expect("wind overlay uses animated vector arrows instead of color quad",
+		layer.has_vector_arrows() and layer.active_vector_arrow_count() == 3
+		and not layer._mesh_inst.visible)
 	_expect_current_bake("first wind", overlay, map, world, OverlayMode.MODE.WIND_DIR)
 	for i in range(3):
 		_refresh(overlay, 0, "unchanged wind %d" % i)
@@ -252,7 +255,33 @@ func _check_runtime_refresh(map: MapData, world: WorldData) -> void:
 	previous_count = overlay._map_overlay_refresh_count
 	overlay.set_map_overlay({"mode": OverlayMode.MODE.ELEVATION})
 	_expect("switching back rebuilds elevation", overlay._map_overlay_refresh_count == previous_count + 1)
+	_expect("switching to elevation clears vector arrows",
+		not layer.has_vector_arrows() and layer.active_vector_arrow_count() == 0)
 	_expect_current_bake("replacement elevation", overlay, replacement, world, OverlayMode.MODE.ELEVATION)
+
+	replacement.is_water_arr = PackedByteArray([1, 0, 1])
+	replacement.ocean_current_x_arr = PackedFloat32Array([0.2, 0.25, 0.0])
+	replacement.ocean_current_y_arr = PackedFloat32Array([0.1, 0.0, 0.0])
+	overlay.set_map_overlay({"mode": OverlayMode.MODE.OCEAN_CURRENT_DIR})
+	_expect("ocean current overlay renders arrows only on active water cells",
+		layer.has_vector_arrows() and layer.active_vector_arrow_count() == 1
+		and not layer._mesh_inst.visible)
+	var legend_scene := load("res://scenes/ui/map_overlay_legend.tscn") as PackedScene
+	if legend_scene != null:
+		var legend_ui := legend_scene.instantiate() as OverlayLegend
+		root.add_child(legend_ui)
+		legend_ui.update_for_mode(OverlayMode.MODE.WIND_DIR)
+		_expect("wind legend hides hue wheel and shows arrow ramp",
+			legend_ui._vector_wheel != null and not legend_ui._vector_wheel.visible
+			and legend_ui._vector_intensity_ramp.texture != null
+			and int(legend_ui._vector_intensity_ramp.texture.get_size().y) == 24)
+		legend_ui.update_for_mode(OverlayMode.MODE.OCEAN_CURRENT_DIR)
+		_expect("ocean current legend hides hue wheel and shows arrow ramp",
+			legend_ui._vector_wheel != null and not legend_ui._vector_wheel.visible
+			and legend_ui._vector_intensity_ramp.texture != null
+			and int(legend_ui._vector_intensity_ramp.texture.get_size().y) == 24)
+		legend_ui.free()
+	overlay.set_map_overlay({"mode": OverlayMode.MODE.ELEVATION})
 	replacement.remove_meta(RuntimeOverlay.OVERLAY_INPUT_READER)
 	_refresh(overlay, 1, "missing change information falls back to a full refresh")
 	_expect("missing input snapshot is reported", overlay._input_check == &"inputs_unavailable")

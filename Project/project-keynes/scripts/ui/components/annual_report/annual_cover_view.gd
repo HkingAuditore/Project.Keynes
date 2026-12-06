@@ -47,6 +47,9 @@ var _title_material: ShaderMaterial
 var _seal_material: ShaderMaterial
 var _wash_material: ShaderMaterial
 var _opening: Tween
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuardScript := preload("res://scripts/ui/components/touch_tap_guard.gd")
+var _tap_guard := TouchTapGuardScript.new()
 var _page_height := 0.0
 var _page_cap := 0.0
 
@@ -54,7 +57,7 @@ var _page_cap := 0.0
 func _ready() -> void:
 	if _art != null:
 		return
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_PASS
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_build()
@@ -102,7 +105,7 @@ func _build() -> void:
 	_wash.material = _wash_material
 	add_child(_wash)
 
-	_kicker = _label("", 13, UITokens.CHRONICLE_BRASS, "label")
+	_kicker = _label("", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_BRASS, "label")
 	add_child(_kicker)
 
 	_title = _label("国家年度\n发展报告", UITokens.CHRONICLE_DISPLAY_COVER, UITokens.CHRONICLE_INK, "display")
@@ -162,7 +165,7 @@ func _build() -> void:
 
 	_score = _label("", 48, UITokens.CHRONICLE_INK, "numeral")
 	add_child(_score)
-	_score_unit = _label("综合得分 / 100", 13, UITokens.CHRONICLE_MUTED, "label")
+	_score_unit = _label("综合得分 / 100", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED, "label")
 	add_child(_score_unit)
 	_reward = _label("", 15, UITokens.CHRONICLE_RED, "display_soft")
 	add_child(_reward)
@@ -175,14 +178,14 @@ func _build() -> void:
 		var numeral := _label("", UITokens.CHRONICLE_NUMERAL_XL, UITokens.CHRONICLE_INK, "numeral")
 		add_child(numeral)
 		_numerals.append(numeral)
-		var caption := _label("", 13, UITokens.CHRONICLE_MUTED, "label")
+		var caption := _label("", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED, "label")
 		add_child(caption)
 		_captions.append(caption)
-		var delta := _label("", 13, UITokens.CHRONICLE_BRASS, "label")
+		var delta := _label("", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_BRASS, "label")
 		add_child(delta)
 		_deltas.append(delta)
 
-	_cue = _label("↓ 展开正文", 13, UITokens.CHRONICLE_MUTED, "label")
+	_cue = _label("↓ 展开正文", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_MUTED, "label")
 	_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cue)
 
@@ -328,7 +331,7 @@ func _relayout() -> void:
 	# 主脉本身就放不下时：先把版画收到底，再动报头。
 	# 报头是这一页唯一的焦点，它能不动就不动 —— 缺的几十像素从插画上扣，
 	# 读者不会去数插画有多高，但一眼就能看出标题小了一档。
-	var art_floor: float = maxf(112.0, viewport.y * 0.185)
+	var art_floor: float = maxf(104.0, viewport.y * 0.155)
 	var stage := 0
 	while required > cap and stage <= 1:
 		var acted := false
@@ -339,8 +342,8 @@ func _relayout() -> void:
 			else:
 				stage = 1
 		else:
-			if title_size > 72:
-				title_size -= 6
+			if title_size > 90:
+				title_size = maxi(90, title_size - 6)
 				title_height = _measure_title(title_size)
 				acted = true
 			else:
@@ -664,6 +667,12 @@ func _gather_reward_motes() -> void:
 # ── 输入：点击 / 手柄 A 交棒给正文 ─────────────────────────────────────────
 
 func _gui_input(event: InputEvent) -> void:
+	if TouchUI.is_touch():
+		if _tap_guard.process_tap(event):
+			preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"page")
+			begin_requested.emit()
+			accept_event()
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(self, &"page")
 		begin_requested.emit()

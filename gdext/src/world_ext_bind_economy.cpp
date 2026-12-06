@@ -228,8 +228,11 @@ void DCWorldExt::_bind_economy_methods() {
     ClassDB::bind_method(D_METHOD("set_era_procurement_target",
                                   "country_handle", "active", "good_indices",
                                   "required_quantities", "effective_day",
-                                  "sequence"),
-                         &DCWorldExt::set_era_procurement_target);
+                                  "sequence", "candidate_offsets",
+                                  "candidate_goods"),
+                         &DCWorldExt::set_era_procurement_target,
+                         DEFVAL(PackedInt32Array()),
+                         DEFVAL(PackedInt32Array()));
     ClassDB::bind_method(D_METHOD("country_procurement_snapshot",
                                   "country_handle"),
                          &DCWorldExt::country_procurement_snapshot);

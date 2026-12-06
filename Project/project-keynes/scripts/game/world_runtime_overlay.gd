@@ -222,6 +222,12 @@ func _refresh_map_overlay(force: bool) -> void:
 	_map_overlay_image = result.get("image") as Image
 	_map_overlay_buf = result.get("buf", PackedByteArray())
 	_map_overlay_layer.set_cell_lut_texture(_map_overlay_tex)
+	if OverlayMode.is_vector(mode):
+		var hex_sz: float = float(_renderer.hex_size) \
+			if _renderer != null and "hex_size" in _renderer else 22.0
+		_map_overlay_layer.set_vector_field(_current_map, mode, hex_sz)
+	else:
+		_map_overlay_layer.set_vector_field(null, OverlayMode.MODE.NONE)
 	_map_overlay_layer.show_mode_animated(mode)
 	_refresh_processed(now)
 	_map_overlay_refresh_count += 1

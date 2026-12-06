@@ -17,7 +17,7 @@ var _hover := false
 
 func _init() -> void:
 	super()
-	custom_minimum_size = Vector2(84.0, 104.0)
+	custom_minimum_size = Vector2(92.0, 116.0)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
@@ -65,8 +65,8 @@ func _draw() -> void:
 	var text := "%d%%" % int(round(value * 100.0))
 	var width := _text_width(text, 15, "serif")
 	_text(Vector2(center.x - width * 0.5, center.y + 6.0), text, 15, UITokens.DOSSIER_INK, "serif")
-	var label_y := center.y + radius + 18.0
-	_text(Vector2(0.0, label_y), _fit_text(label, 12, size.x - 4.0), 12, UITokens.DOSSIER_INK,
+	var label_y := center.y + radius + 20.0
+	_text(Vector2(0.0, label_y), _fit_text(label, 14, size.x - 4.0), 14, UITokens.DOSSIER_INK,
 		"sans_strong", HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_text(Vector2(0.0, label_y + 15.0), _fit_text(caption, 11, size.x - 4.0), 11,
+	_text(Vector2(0.0, label_y + 18.0), _fit_text(caption, 14, size.x - 4.0), 14,
 		UITokens.DOSSIER_INK_MUTED, "sans", HORIZONTAL_ALIGNMENT_CENTER, size.x)

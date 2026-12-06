@@ -27,7 +27,7 @@ ECP2/schema60、N/P/I 节奏和正式内容参数均不变。
 建筑产出统一按“业主自用 -> 商人收购 -> producer support -> 真实 discard”的顺序结算。
 普通物资的 support 目前也没有执行月度发行上限：`producer_support_monthly_cap_q16`
 只保留配置和存档校验，不参与可卖余量的接受量或付款量计算。普通产出按冻结本地零售价
-的 20% 结算；金银按法定面值结算，两者都记入显式货币发行。只调旧 cap 参数不会改变发行。
+的 5%（受默认基准价封顶）结算；金银按法定面值结算，两者都记入显式货币发行。只调旧 cap 参数不会改变发行。
 
 本轮正式内容把 `building_output_efficiency_q16` 设为 `98304`（1.5x），只放大商品产出，
 不放大投入、资源用量和工资；黄金 `monetary_issue_value=80000`（每完整商品单位8货币），
@@ -215,13 +215,13 @@ good_budget_share = min(procurement_budget, sum(gap * buy_price))
 
 预算余数按稳定 good ID 和 building group 顺序落位；金银铸币结算不受普通采购预算限制。
 
-普通商人采购完成后，对未售出的可卖余量按冻结本地零售价的20%托底应收尽收，
+普通商人采购完成后，对未售出的可卖余量按冻结本地零售价（受默认基准价封顶）的 5% 托底应收尽收，
 不再按目标库存缺口截断，也没有当前生效的 support 月度发行预算。`cycle_flow` 余货
 同样在周期内先清算，但不会跨周期留存在市场库存：
 
 ```text
 supported_qty = max(0, offer_sellable - normal_merchant_purchase)
-support_unit_value = floor(frozen_retail_price / 5)
+support_unit_value = floor(min(frozen_retail_price, default_price) / 20)
 support_money = max(1, floor(supported_qty * support_unit_value / GOODS_SCALE))
                 if supported_qty > 0 else 0
 if storage_mode != cycle_flow:

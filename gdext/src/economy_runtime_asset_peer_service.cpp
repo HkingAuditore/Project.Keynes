@@ -274,9 +274,16 @@ bool NativeEconomyRuntime::service_country_economy_asset_peer(
                 _fiscal_escrow_by_country.size());
         const int64_t amount = request.prepared_quantity > 0
             ? request.prepared_quantity : request.requested_quantity;
-        if (!request_ready || amount <= 0 ||
-            request.requested_cash != amount ||
-            request.requested_quantity != amount) {
+        const bool fiscal_reserve_partial =
+            request.operation == RuntimeEconomyAssetOperation::FISCAL_RESERVE &&
+            request.requested_cash == request.requested_quantity &&
+            amount > 0 && amount <= request.requested_cash &&
+            request.reserved_cash == amount;
+        const bool fiscal_amount_ok = fiscal_reserve_partial ||
+            (amount > 0 &&
+             request.requested_cash == amount &&
+             request.requested_quantity == amount);
+        if (!request_ready || !fiscal_amount_ok) {
             record_fiscal_peer_terminal(
                 request, RuntimeEconomyAssetResultCode::REJECTED,
                 RuntimeEconomyAssetState::REJECTED, 0, 0,

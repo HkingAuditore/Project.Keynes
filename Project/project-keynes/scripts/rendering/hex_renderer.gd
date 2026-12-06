@@ -300,7 +300,7 @@ func _mobile_quality_tier_from_define(tier_define: String) -> int: return Render
 func _shader_quality_define_prefix(tier_define: String) -> String: return RendererShaderWater._shader_quality_define_prefix(self, tier_define)
 func _for_each_vegetation_layer(callable: Callable) -> void: return RendererShaderWater._for_each_vegetation_layer(self, callable)
 func configure_trade_visuals(layer: TradeActivityLayer, world: WorldData) -> void: return RendererShaderWater.configure_trade_visuals(self, layer, world)
-func configure_military_visuals(layer: MilitaryArmyTokenLayer) -> void: return RendererShaderWater.configure_military_visuals(self, layer)
+func configure_military_visuals(layer: MilitaryArmyTokenLayer, convoy: MilitaryConvoyLayer = null) -> void: return RendererShaderWater.configure_military_visuals(self, layer, convoy)
 func _sync_detail_and_activity_materials() -> void: return RendererShaderWater._sync_detail_and_activity_materials(self)
 func set_simulation_speed_multiplier(multiplier: float) -> void: return RendererShaderWater.set_simulation_speed_multiplier(self, multiplier)
 func set_clock_running(running: bool) -> void: return RendererShaderWater.set_clock_running(self, running)

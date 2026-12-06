@@ -32,7 +32,7 @@ func _init() -> void:
 	super()
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_tile_height = maxf(TILE_HEIGHT, TouchUI.units(TOUCH_TILE_DP))
+	_tile_height = maxf(TILE_HEIGHT, TouchUI.dense_units() + 12.0) if TouchUI.is_touch() else TILE_HEIGHT
 
 
 ## groups: [{id, name}]；cells: [{id, name, group, heat(-1..1), price_index, tooltip}]
@@ -58,7 +58,7 @@ func _notification(what: int) -> void:
 
 
 func _relayout() -> void:
-	_tile_height = maxf(TILE_HEIGHT, TouchUI.units(TOUCH_TILE_DP))
+	_tile_height = maxf(TILE_HEIGHT, TouchUI.dense_units() + 12.0) if TouchUI.is_touch() else TILE_HEIGHT
 	_layout.clear()
 	var width := maxf(TILE_MIN_WIDTH, size.x)
 	var columns := maxi(1, int(floor((width + GAP) / (TILE_MIN_WIDTH + GAP))))
@@ -164,16 +164,18 @@ func _draw() -> void:
 		var ink := UITokens.DOSSIER_PAPER if strong else UITokens.DOSSIER_INK
 		var muted := Color(UITokens.DOSSIER_PAPER, 0.85) if strong else UITokens.DOSSIER_INK_MUTED
 		var icon_key := IconCatalog.good_semantic(String(cell.get("id", "")))
-		var icon_rect := Rect2(rect.position + Vector2(5.0, 5.0), Vector2(18.0, 18.0))
+		var top_pad := maxf(5.0, (rect.size.y - 36.0) * 0.5)
+		var icon_rect := Rect2(rect.position + Vector2(5.0, top_pad), Vector2(18.0, 18.0))
 		if icon_key != &"system.unknown":
 			IconCatalog.draw_icon(self, icon_key, icon_rect)
 		var name_left := 28.0 if icon_key != &"system.unknown" else 6.0
-		_text(rect.position + Vector2(name_left, 17.0), _fit_text(String(cell.get("name", "")), 12,
-			rect.size.x - name_left - 4.0), 12, ink, "sans_strong")
-		var status := String(cell.get("status", ""))
-		_text(rect.position + Vector2(6.0, 34.0), _fit_text(status, 11, rect.size.x - 10.0), 11, muted)
 		var price_index := float(cell.get("price_index", 1.0))
 		var deviation := clampf(price_index - 1.0, -1.0, 1.0)
+		var right_pad := 16.0 if absf(deviation) >= 0.05 else 4.0
+		_text(rect.position + Vector2(name_left, top_pad + 13.0), _fit_text(String(cell.get("name", "")), 12,
+			rect.size.x - name_left - right_pad), 12, ink, "sans_strong")
+		var status := String(cell.get("status", ""))
+		_text(rect.position + Vector2(6.0, top_pad + 30.0), _fit_text(status, 11, rect.size.x - 10.0), 11, muted)
 		if absf(deviation) >= 0.05:
 			var corner := rect.position + Vector2(rect.size.x - 6.0, 6.0)
 			var tri := PackedVector2Array([corner, corner + Vector2(-8.0, 0.0), corner + Vector2(0.0, 8.0)]) \

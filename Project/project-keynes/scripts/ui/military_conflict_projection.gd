@@ -294,7 +294,7 @@ static func declare_candidates(owner: MilitaryViewModel) -> Array:
 		var reason := String(status.reason)
 		# Native core refuses MCMD_WAR_DECLARE when the attacker has zero soldiers.
 		if reason.is_empty() and int(owner._snapshot.get("soldiers", 0)) <= 0:
-			reason = "尚无常备兵力（需先建兵营并征募士兵）"
+			reason = "尚无常备兵力"
 		# A country without a Country handle cannot be addressed by war.declare;
 		# saying so beats sending a command that the runtime rejects.
 		if handle == 0 and reason.is_empty():

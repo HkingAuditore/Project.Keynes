@@ -7,6 +7,8 @@ class_name MilitaryToggleList
 
 signal row_toggled(row_id: Variant, checked: bool)
 
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuard := preload("res://scripts/ui/components/touch_tap_guard.gd")
 const ROW_HEIGHT := 22.0
 const ICON := 18.0
 const BOX := 14.0
@@ -15,6 +17,13 @@ var checked_rows: Dictionary = {}
 
 var _rows: Array = []
 var _hover := -1
+var _press_index := -1
+var _press_pos := Vector2.ZERO
+var _press_moved := false
+
+
+func _row_height() -> float:
+	return maxf(ROW_HEIGHT, TouchUI.dense_units())
 
 
 func _init() -> void:
@@ -27,7 +36,7 @@ func _init() -> void:
 func set_rows(rows: Array, checked: Dictionary) -> void:
 	_rows = rows
 	checked_rows = checked
-	custom_minimum_size.y = ROW_HEIGHT * float(rows.size())
+	custom_minimum_size.y = _row_height() * float(rows.size())
 	visible = not rows.is_empty()
 	if _hover >= rows.size():
 		_hover = -1
@@ -51,7 +60,10 @@ func _notification(what: int) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		var index := _row_at((event as InputEventMouseMotion).position)
+		var pos := (event as InputEventMouseMotion).position
+		if _press_index >= 0 and pos.distance_to(_press_pos) > TouchTapGuard.drag_threshold_px():
+			_press_moved = true
+		var index := _row_at(pos)
 		if index != _hover:
 			_hover = index
 			tooltip_text = String(_rows[index].get("tooltip", "")) if index >= 0 else ""
@@ -61,10 +73,23 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		if not button.pressed or button.button_index != MOUSE_BUTTON_LEFT:
+		if button.button_index != MOUSE_BUTTON_LEFT:
 			return
 		var index := _row_at(button.position)
-		if index < 0:
+		if TouchUI.is_touch():
+			if button.pressed:
+				_press_index = index
+				_press_pos = button.position
+				_press_moved = false
+				return
+			var hit := _press_index
+			var moved := _press_moved
+			_press_index = -1
+			_press_moved = false
+			if moved or hit < 0 or hit >= _rows.size():
+				return
+			index = hit
+		elif not button.pressed or index < 0:
 			return
 		var row: Dictionary = _rows[index]
 		var row_id = row.get("id")
@@ -76,19 +101,20 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _row_at(point: Vector2) -> int:
-	var index := int(floor(point.y / ROW_HEIGHT))
+	var index := int(floor(point.y / _row_height()))
 	return index if index >= 0 and index < _rows.size() else -1
 
 
 func _draw() -> void:
 	var width := size.x
+	var row_height := _row_height()
 	for i in range(_rows.size()):
 		var row: Dictionary = _rows[i]
-		var top := ROW_HEIGHT * float(i)
+		var top := row_height * float(i)
 		var checked := bool(checked_rows.get(row.get("id"), false))
 		if i == _hover:
-			draw_rect(Rect2(Vector2(0.0, top), Vector2(width, ROW_HEIGHT)), UITokens.DOSSIER_HOVER)
-		var mid := top + ROW_HEIGHT * 0.5
+			draw_rect(Rect2(Vector2(0.0, top), Vector2(width, row_height)), UITokens.DOSSIER_HOVER)
+		var mid := top + row_height * 0.5
 		var box := Rect2(Vector2(2.0, mid - BOX * 0.5), Vector2(BOX, BOX))
 		draw_rect(box, UITokens.DOSSIER_PAPER)
 		draw_rect(box, UITokens.DOSSIER_INK_SOFT if checked else UITokens.DOSSIER_RULE,

@@ -48,26 +48,28 @@ var _signature := ""
 
 func _ready() -> void:
 	# 提示卡不参与命中测试：指针永远算在纸签上，地图点击也不会被它挡住。
+	# 抬高 z_index（低于 ResearchToast=40），确保打开国家面板或右侧详情时悬停顶栏也不被遮挡。
+	z_index = 30
 	for node in find_children("*", "Control", true, false):
 		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	_title.add_theme_font_size_override("font_size", 13)
+	_title.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
 	_title.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	# 金额只写数字，货币单位由纸贴金币承担（项目统一口径，见 MoneyDisplay）。
 	MoneyDisplay.apply_icon(_value_icon, 24)
-	MoneyDisplay.apply_icon(_net_icon, 14)
+	MoneyDisplay.apply_icon(_net_icon, 15)
 	_value.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	_value.add_theme_font_size_override("font_size", 24)
+	_value.add_theme_font_size_override("font_size", UITokens.FONT_VALUE)
 	_value.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
 	_meta.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	_meta.add_theme_font_size_override("font_size", 11)
+	_meta.add_theme_font_size_override("font_size", 14)
 	_meta.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	_net_value.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	_net_value.add_theme_font_size_override("font_size", 14)
+	_net_value.add_theme_font_size_override("font_size", UITokens.FONT_SMALL)
 	for label: Label in [_treasury_note, _population_note, _footer]:
 		label.add_theme_font_override("font", UITokens.dossier_font("sans"))
-		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_font_size_override("font_size", 14)
 		label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	visible = false
 	if _shadow != null:
@@ -102,6 +104,7 @@ func show_card(model: Dictionary, anchor: Rect2) -> void:
 	_fit_size()
 	_position_against(anchor)
 	visible = true
+	move_to_front()
 	_settle_layout()
 	if was_open:
 		return
@@ -227,13 +230,22 @@ func _settle_layout() -> void:
 
 
 func _position_against(anchor: Rect2) -> void:
-	var viewport_size := get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
-	var x := clampf(anchor.position.x, EDGE_MARGIN,
-		maxf(EDGE_MARGIN, viewport_size.x - WIDTH - EDGE_MARGIN))
-	var y := anchor.end.y + ANCHOR_GAP
-	if y + size.y > viewport_size.y - EDGE_MARGIN:
-		y = anchor.position.y - size.y - ANCHOR_GAP
-	position = Vector2(x, maxf(y, EDGE_MARGIN))
+	var parent_ctrl := get_parent() as Control
+	var host_size := parent_ctrl.size if parent_ctrl != null and parent_ctrl.size.x > 1.0 and parent_ctrl.size.y > 1.0 \
+		else (get_viewport_rect().size if is_inside_tree() else Vector2(1280.0, 720.0))
+	var local_anchor := anchor
+	if parent_ctrl != null and is_inside_tree():
+		var inv := parent_ctrl.get_global_transform_with_canvas().affine_inverse()
+		local_anchor.position = inv * anchor.position
+	var card_w := minf(WIDTH, maxf(240.0, host_size.x - EDGE_MARGIN * 2.0))
+	if absf(size.x - card_w) > 0.5:
+		size.x = card_w
+	var x := clampf(local_anchor.position.x, EDGE_MARGIN,
+		maxf(EDGE_MARGIN, host_size.x - card_w - EDGE_MARGIN))
+	var y := local_anchor.end.y + ANCHOR_GAP
+	if y + size.y > host_size.y - EDGE_MARGIN:
+		y = local_anchor.position.y - size.y - ANCHOR_GAP
+	position = Vector2(x, clampf(y, EDGE_MARGIN, maxf(EDGE_MARGIN, host_size.y - size.y - EDGE_MARGIN)))
 
 
 func _data_signature(model: Dictionary) -> String:

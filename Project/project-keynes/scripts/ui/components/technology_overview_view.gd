@@ -8,6 +8,7 @@ signal cell_activated(domain_id: String, era_index: int, technology_index: int)
 
 const Art = preload("res://scripts/ui/components/technology_tree_art.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const TouchTapGuard = preload("res://scripts/ui/components/touch_tap_guard.gd")
 const HEADER_HEIGHT := 36.0
 const MIN_ROW_HEIGHT := 44.0
 const MAX_ROW_HEIGHT := 64.0
@@ -29,6 +30,12 @@ var _hovered := -1
 var _reveal_signature := 0
 var _state_signature := 0
 var _cell_style: StyleBoxFlat
+var _scroll_x := 0.0
+var _pressing := false
+var _press_pos := Vector2.ZERO
+var _press_scroll_x := 0.0
+var _dragged := false
+var _press_hit := -1
 
 
 func _ready() -> void:
@@ -62,6 +69,7 @@ func patch_states(states: PackedInt32Array) -> void:
 		_rebuild_cells()
 	else:
 		_recount()
+	_scroll_x = clampf(_scroll_x, 0.0, _max_scroll_x())
 	queue_redraw()
 
 
@@ -99,6 +107,19 @@ func _row_height() -> float:
 func _cell_width() -> float:
 	return maxf(MIN_CELL_WIDTH,
 		(size.x - _label_width()) / maxf(1.0, float(_visible_eras.size())))
+
+
+func _max_scroll_x() -> float:
+	var content_width := float(_visible_eras.size()) * _cell_width()
+	var viewport_width := maxf(1.0, size.x - _label_width())
+	return maxf(0.0, content_width - viewport_width)
+
+
+func _set_scroll_x(value: float) -> void:
+	var clamped := clampf(value, 0.0, _max_scroll_x())
+	if absf(clamped - _scroll_x) > 0.25:
+		_scroll_x = clamped
+		queue_redraw()
 
 
 func _rebuild_cells() -> void:
@@ -150,6 +171,7 @@ func _rebuild_cells() -> void:
 					Vector2(cell_width - CELL_GAP, row_height - CELL_GAP)),
 			})
 	_recount()
+	_scroll_x = clampf(_scroll_x, 0.0, _max_scroll_x())
 
 
 func _recount() -> void:
@@ -197,7 +219,15 @@ func _state_of(index: int) -> int:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		var hit := _cell_at((event as InputEventMouseMotion).position)
+		var motion := event as InputEventMouseMotion
+		if _pressing and _max_scroll_x() > 0.5:
+			var delta_x := motion.position.x - _press_pos.x
+			if absf(delta_x) >= TouchTapGuard.drag_threshold_px() or _dragged:
+				_dragged = true
+				_set_scroll_x(_press_scroll_x - delta_x)
+				accept_event()
+				return
+		var hit := _cell_at(motion.position)
 		if hit != _hovered:
 			_hovered = hit
 			tooltip_text = _tooltip_for(hit)
@@ -207,24 +237,56 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
+		if button.pressed and _max_scroll_x() > 0.5:
+			if button.button_index == MOUSE_BUTTON_WHEEL_RIGHT or button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_set_scroll_x(_scroll_x + _cell_width() * 0.75)
+				accept_event()
+				return
+			if button.button_index == MOUSE_BUTTON_WHEEL_LEFT or button.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_set_scroll_x(_scroll_x - _cell_width() * 0.75)
+				accept_event()
+				return
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return
-		if not button.pressed:
-			if TouchUI.is_touch() and _hovered >= 0:
-				_hovered = -1
+		var use_release_tap := TouchUI.is_touch() or _max_scroll_x() > 0.5
+		if button.pressed:
+			var hit := _cell_at(button.position)
+			if not use_release_tap:
+				if hit < 0:
+					return
+				var cell: Dictionary = _cells[hit]
+				cell_activated.emit(String(cell.domain_id), int(cell.era_index), int(cell.technology))
+				accept_event()
+				return
+			_pressing = true
+			_press_pos = button.position
+			_press_scroll_x = _scroll_x
+			_dragged = false
+			_press_hit = hit
+			if hit >= 0:
+				_hovered = hit
 				queue_redraw()
 			return
-		var hit := _cell_at(button.position)
-		if hit < 0:
-			return
-		var cell: Dictionary = _cells[hit]
-		cell_activated.emit(String(cell.domain_id), int(cell.era_index), int(cell.technology))
-		accept_event()
+		var was_tap := _pressing and not _dragged
+		var target_hit := _press_hit
+		_pressing = false
+		_dragged = false
+		_press_hit = -1
+		if TouchUI.is_touch() and _hovered >= 0:
+			_hovered = -1
+			queue_redraw()
+		if use_release_tap and was_tap and target_hit >= 0 and target_hit < _cells.size():
+			var cell: Dictionary = _cells[target_hit]
+			cell_activated.emit(String(cell.domain_id), int(cell.era_index), int(cell.technology))
+			accept_event()
 
 
 func _cell_at(position: Vector2) -> int:
+	if position.x < _label_width():
+		return -1
+	var content_pos := position + Vector2(_scroll_x, 0.0)
 	for index in range(_cells.size() - 1, -1, -1):
-		if (_cells[index].rect as Rect2).has_point(position):
+		if (_cells[index].rect as Rect2).has_point(content_pos):
 			return index
 	return -1
 
@@ -269,10 +331,12 @@ func _draw() -> void:
 	var frontier_column := _visible_eras.size() - 1
 	for era_column in range(_visible_eras.size()):
 		var era_index := _visible_eras[era_column]
-		var x := label_width + era_column * cell_width
+		var x := label_width + era_column * cell_width - _scroll_x
+		if x + cell_width < label_width or x > size.x:
+			continue
 		var frontier := era_column == frontier_column
 		var title := _fit_text(String((_eras[era_index] as Dictionary).get(
-			"display_name", "")), 13, cell_width - 48.0, "sans_strong")
+			"display_name", "")), 13, cell_width - 24.0, "sans_strong")
 		var scroll := Rect2(Vector2(x, 3.0), Vector2(cell_width - CELL_GAP, 26.0))
 		var scrolled := Art.draw_plate(self, Art.ERA_SCROLL, scroll,
 			Color.WHITE if frontier else Color(0.93, 0.90, 0.83, 0.85), false)
@@ -280,11 +344,24 @@ func _draw() -> void:
 		_text(Vector2(scroll.position.x + scroll.size.x * 0.5 - title_w * 0.5, 21.0)
 			if scrolled else Vector2(x + 6.0, 20.0), title, 13,
 			UITokens.DOSSIER_INK if frontier else UITokens.DOSSIER_INK_SOFT, "sans_strong")
-		if era_column > 0:
+		if era_column > 0 and x - CELL_GAP * 0.5 >= label_width:
 			draw_line(Vector2(x - CELL_GAP * 0.5, HEADER_HEIGHT - 2.0),
 				Vector2(x - CELL_GAP * 0.5, grid_bottom), UITokens.DOSSIER_RULE, 1.0)
+	for index in range(_cells.size()):
+		_draw_cell(index, label_width)
+	# Paint sticky left domain column over any horizontally scrolled era cells.
+	Art.draw_backdrop(self, Rect2(Vector2.ZERO, Vector2(label_width, size.y)), Vector2.ZERO)
+	draw_line(Vector2(label_width - 1.0, 0.0), Vector2(label_width - 1.0, grid_bottom),
+		UITokens.DOSSIER_RULE_STRONG if _scroll_x > 1.0 else UITokens.DOSSIER_RULE, 1.0)
 	draw_line(Vector2(0.0, HEADER_HEIGHT - 4.0), Vector2(size.x, HEADER_HEIGHT - 4.0),
 		UITokens.DOSSIER_RULE_STRONG, 1.0)
+	if _max_scroll_x() > 1.0:
+		var track_w := maxf(24.0, size.x - label_width - 12.0)
+		var thumb_ratio := clampf((size.x - label_width) / maxf(1.0, float(_visible_eras.size()) * cell_width), 0.12, 1.0)
+		var thumb_w := track_w * thumb_ratio
+		var thumb_x := label_width + 6.0 + (track_w - thumb_w) * (_scroll_x / _max_scroll_x())
+		draw_rect(Rect2(label_width + 6.0, size.y - 6.0, track_w, 3.0), UITokens.DOSSIER_TRACK, true)
+		draw_rect(Rect2(thumb_x, size.y - 6.0, thumb_w, 3.0), UITokens.DOSSIER_BRASS, true)
 	for row in range(_domains.size()):
 		var domain: Dictionary = _domains[row]
 		var accent: Color = domain.get("accent", UITokens.DOSSIER_INK_SOFT)
@@ -314,13 +391,14 @@ func _draw() -> void:
 				Color(accent.lerp(UITokens.DOSSIER_INK, 0.25), 0.9), true)
 		draw_line(Vector2(0.0, y + row_height - CELL_GAP * 0.5),
 			Vector2(size.x, y + row_height - CELL_GAP * 0.5), UITokens.DOSSIER_RULE, 1.0)
-	for index in range(_cells.size()):
-		_draw_cell(index)
 
 
-func _draw_cell(index: int) -> void:
+func _draw_cell(index: int, label_width: float) -> void:
 	var cell: Dictionary = _cells[index]
 	var rect: Rect2 = cell.rect
+	rect.position.x -= _scroll_x
+	if rect.end.x <= label_width or rect.position.x >= size.x:
+		return
 	var counts: Dictionary = cell.counts
 	var hover := index == _hovered
 	var domain: Dictionary = _domains[int(cell.domain_row)]

@@ -3,6 +3,12 @@
 本文记录完整科技树的当前权威边界、数据契约、日结算顺序与存档版本。实现不包含独立
 `TechnologyRuntime`。
 
+## 多路线替代前置、贸易接触信号、思考启动项与科技/建筑数值重标定（2026-12-06）
+
+- **开局首研项恢复**：`tech.early_knowledge_institution`（「思考」）恢复为全树唯一根节点的非赠送首研项（`cost_points = 3000`、`is_starting = false`、`is_starter_eligible = false`），精确消耗开局国库预存 `STARTER_TREASURY_TECHNOLOGY_POINTS`（`3000 × GOODS_SCALE`），研究完成后即解锁早期知识机构并在后续研究入队时拉动科研物资储备与建设；全树 467 个节点均自「思考」可达，非开局零成本科技全部补齐三档时代成本。
+- **主干多路线替代与跨国贸易接触信号**：放宽纺纱织造/造纸印刷（棉、麻、芦苇、毛皮多路替代）、永久聚落/砌筑（黏土、石材、木材多路替代）、机械计时/矿井排水/高炉（风力、畜力、水力多路替代）、现代精准/自动农牧与冷链罐藏的单一地域硬前置；`ResearchSignalCatalog`、`TriggerResearchDefinitions` 与 `economy_runtime_trade_settlement.cpp` 新增 `contact.copper`、`contact.iron`、`contact.coal`、`contact.horse`、`contact.clay`、`contact.salt`、`contact.oil`（规则 `12..18`），跨国进口对应矿产、燃料或马匹即可触发揭示与路线证据。
+- **科技增幅重标定与现代科研/建筑产出跃迁**：修正 23 项正负号写反的投入/建造成本惩罚及名实倒挂词条（下调石器早期追踪/辨识的超模产出增幅，大幅提升道路工程、运河工程、地图学、远洋导航、铁路物流、蒸汽动力、电网、半导体、自动物流与机器学习等文明基础设施和通用目的技术增幅）；`research_institution` 升级链拉升至指数阶梯（最高级人工智能研究院单座日产 `90,300` 点），并重配全时代倒挂与停滞建筑产出，保证各时代人均净增加值与单位面积粮食承载力严格单调递增。
+
 ## 早期知识机构的研究基础（2026-11-10）
 
 铁矿辨识、露头煤辨识、市场制度以 `tech.early_knowledge_institution` 为硬前置；铁矿另需

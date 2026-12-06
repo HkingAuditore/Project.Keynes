@@ -217,7 +217,16 @@ uint32_t NativeSimulationHost::prepare_economy_origin_country_assets(
                 }
                 const int64_t available =
                     std::max<int64_t>(0, effective_cash - in_flight);
-                if (available < request.reserved_cash) {
+                if (request.operation == RuntimeEconomyAssetOperation::FISCAL_RESERVE) {
+                    if (available <= 0) {
+                        prepared_ok = false;
+                        snap_error = "country_economy_asset_cash_insufficient";
+                    } else if (available < request.reserved_cash) {
+                        request.reserved_cash = available;
+                        request.reserved_goods_total = available;
+                        request.prepared_quantity = available;
+                    }
+                } else if (available < request.reserved_cash) {
                     prepared_ok = false;
                     snap_error = "country_economy_asset_cash_insufficient";
                 }

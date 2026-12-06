@@ -25,8 +25,9 @@ const COLUMNS := [
 ]
 
 var _selected := -1
+var _selected_group := -1
 var _selected_profession := ""
-var _mode := "stratum"
+var _mode := "group"
 var _applied_mode := ""
 ## 最近一次渲染用的模型：版面跨过窄/宽断点时只用它重排行，不再查原生。
 var _last_model: Dictionary = {}
@@ -71,8 +72,17 @@ func _ready() -> void:
 	_income_trend.show_divider = false
 
 
-## 章节页面的 focus 载荷：int = 阶层下标，String = 职业稳定 id。
+## 章节页面的 focus 载荷：int = 阶层下标，Dictionary = {"group": idx} / {"stratum": idx}，
+## String = 职业稳定 id。
 func focus_item(item) -> void:
+	if item is Dictionary:
+		if item.has("group"):
+			_selected_group = int(item.group)
+		if item.has("stratum"):
+			_selected = int(item.stratum)
+		if item.has("profession"):
+			_selected_profession = String(item.profession)
+		return
 	if item is String:
 		if not String(item).is_empty():
 			_selected_profession = String(item)
@@ -82,11 +92,22 @@ func focus_item(item) -> void:
 
 
 func refresh(vm: EconomyDossierViewModel, filter = null) -> void:
-	_mode = String(filter) if filter is String and not String(filter).is_empty() else "stratum"
+	_mode = String(filter) if filter is String and not String(filter).is_empty() else "group"
 	if _mode != _applied_mode:
 		_apply_mode()
-	var model := vm.strata_model(_selected, _mode, _selected_profession)
+	var active_index := _selected_group if _mode == "group" else _selected
+	var model := vm.strata_model(active_index, _mode, _selected_profession)
 	if not bool(model.get("ok", false)):
+		_last_model.clear()
+		_table.set_rows([])
+		_detail_title.text = "暂无人口"
+		_detail_meta.text = ""
+		_tiers.set_rows([])
+		_needs.set_rows([])
+		_show_empty(_needs_empty, _needs, "")
+		_professions.set_rows([])
+		_cities.set_rows([])
+		_show_empty(_cities_empty, _cities, "")
 		return
 	_last_model = model
 	_refresh_ledger(model)
@@ -95,13 +116,20 @@ func refresh(vm: EconomyDossierViewModel, filter = null) -> void:
 
 func _apply_mode() -> void:
 	_applied_mode = _mode
-	var profession_mode := _mode == "profession"
-	# 表头第一列的名字要跟着分组口径走，否则职业行会顶着「阶层」表头。
 	var columns: Array = COLUMNS.duplicate(true)
-	columns[0].label = "职业" if profession_mode else "阶层"
+	if _mode == "profession":
+		columns[0].label = "职业"
+		_list_kicker.text = "职业与所属阶层"
+		_prof_kicker.text = "同阶层职业"
+	elif _mode == "group":
+		columns[0].label = "大类"
+		_list_kicker.text = "生产关系大类"
+		_prof_kicker.text = "包含阶层"
+	else:
+		columns[0].label = "阶层"
+		_list_kicker.text = "阶层"
+		_prof_kicker.text = "职业构成"
 	_table.set_columns(columns, "share")
-	_list_kicker.text = "职业与所属阶层" if profession_mode else "阶层"
-	_prof_kicker.text = "同阶层职业" if profession_mode else "职业构成"
 
 
 func _refresh_ledger(model: Dictionary) -> void:
@@ -111,32 +139,46 @@ func _refresh_ledger(model: Dictionary) -> void:
 		for row in model.professions:
 			var people := float(row.population)
 			rows.append({"id": String(row.id), "muted": people <= 0.0,
-				"tooltip": "%s · %s · %d 个聚落 · %s 人" % [String(row.name),
-					String(row.stratum_name), int(row.cell_count), count(people)],
+				"tooltip": "%s · %s（%s） · %d 个聚落 · %s 人" % [String(row.name),
+					String(row.stratum_name), String(row.get("group_name", "")),
+					int(row.cell_count), count(people)],
 				"cells": _ledger_cells(row)})
 		_table.selected_id = _selected_profession
+	elif _mode == "group":
+		_selected_group = int(model.get("selected_index", _selected_group))
+		for row in model.get("groups", []):
+			var people := float(row.population)
+			rows.append({"id": int(row.index), "muted": people <= 0.0,
+				"tooltip": "%s · %d 个阶层 · %s 人" % [String(row.name),
+					(row.get("strata", []) as Array).size(), count(people)],
+				"cells": _ledger_cells(row)})
+		_table.selected_id = _selected_group
 	else:
 		_selected = int(model.get("selected_index", _selected))
 		for row in model.rows:
 			var people := float(row.population)
 			rows.append({"id": int(row.index), "muted": people <= 0.0,
-				"tooltip": "%s · %d 种职业 · %s 人" % [String(row.name),
+				"tooltip": "%s（%s） · %d 种职业 · %s 人" % [String(row.name),
+					String(row.get("group_name", "")),
 					(row.professions as Array).size(), count(people)],
 				"cells": _ledger_cells(row)})
 		_table.selected_id = _selected
 	_table.set_rows(rows)
 
 
-## 阶层行与职业行共用同一套列：两边字段名一致，所以表格列不必分两套。
-## 职业行在单列（窄）版面下额外用副标题写出所属阶层；双列版面里名字列只有
-## 100px 出头，硬塞阶层名会被截成半个字（"自…"），不如交给图标配色与悬停提示。
+## 大类、阶层与职业行共用同一套列：三边字段名一致，所以表格列不必分三套。
+## 在单列（窄）版面下额外用副标题写出上级归属。
 func _ledger_cells(row: Dictionary) -> Dictionary:
 	var people := float(row.get("population", 0.0))
 	var alive := people > 0.0
-	var stratum_name := String(row.get("stratum_name", ""))
+	var parent_name := ""
+	if _mode == "profession":
+		parent_name = String(row.get("stratum_name", ""))
+	elif _mode == "stratum":
+		parent_name = String(row.get("group_name", ""))
 	return {
 		"name": {"text": String(row.name),
-			"sub": stratum_name if _body.columns == 1 else "",
+			"sub": parent_name if _body.columns == 1 else "",
 			"icon": row.icon, "icon_color": row.color,
 			"sort": String(row.get("name", "")) if _mode == "profession" \
 				else int(row.get("index", 0))},
@@ -163,8 +205,11 @@ func _refresh_detail(selected: Dictionary, national: PackedFloat32Array) -> void
 		return
 	var people := float(selected.population)
 	var meta := PackedStringArray()
+	var group_name := String(selected.get("group_name", ""))
 	var stratum_name := String(selected.get("stratum_name", ""))
-	if not stratum_name.is_empty():
+	if _mode == "stratum" and not group_name.is_empty():
+		meta.append(group_name)
+	elif not stratum_name.is_empty():
 		meta.append(stratum_name)
 	meta.append("%s 人" % count(people))
 	meta.append("就业 %s" % count(float(selected.get("employed", 0.0))))
@@ -205,7 +250,7 @@ func _refresh_detail(selected: Dictionary, national: PackedFloat32Array) -> void
 			"color": UITokens.DOSSIER_OXBLOOD,
 			"tooltip": "%s 人最缺的是%s" % [count(float(need.population)), need.name]})
 	_needs.set_rows(need_rows)
-	_show_empty(_needs_empty, _needs, "" if not need_rows.is_empty() else "没有明显的短缺需求")
+	_show_empty(_needs_empty, _needs, "")
 	_refresh_professions(selected)
 	var city_rows: Array = []
 	for city in selected.get("cities", []):
@@ -217,22 +262,36 @@ func _refresh_detail(selected: Dictionary, national: PackedFloat32Array) -> void
 	_show_empty(_cities_empty, _cities, "")
 
 
-## 职业构成：阶层视角下列出该阶层的全部职业（不再截断到前 6），
-## 职业视角下列出同阶层的其他职业作为对照；两处都可点。
+## 构成列表：大类视角下展示包含的子阶层（点击下钻到阶层视角），
+## 阶层视角下展示该阶层的全部职业，职业视角下展示同阶层其他职业对照；三处都可点。
 func _refresh_professions(selected: Dictionary) -> void:
-	var profession_rows: Array = []
+	var sub_rows: Array = []
+	if _mode == "group":
+		for child in selected.get("strata", []):
+			var people := float(child.population)
+			if people <= 0.0:
+				continue
+			sub_rows.append({"id": int(child.index), "label": String(child.name),
+				"value": float(child.get("share", 0.0)),
+				"text": "%s · 满意 %s" % [count(people), percent(float(child.satisfaction))],
+				"color": child.get("color", selected.color),
+				"tooltip": "%s 人 · 人均 %s / 日 · 点击下钻到该阶层" % [count(people),
+					money(float(child.get("income_per_capita", 0.0)))]})
+		_professions.selected_id = null
+		_professions.set_rows(sub_rows)
+		return
 	for profession in selected.get("professions", []):
 		var people := float(profession.population)
 		if people <= 0.0:
 			continue
-		profession_rows.append({"id": String(profession.id), "label": String(profession.name),
+		sub_rows.append({"id": String(profession.id), "label": String(profession.name),
 			"value": float(profession.get("share", 0.0)),
 			"text": "%s · 满意 %s" % [count(people), percent(float(profession.satisfaction))],
 			"color": selected.color,
 			"tooltip": "%s 人 · 人均 %s / 日 · 点击只看该职业" % [count(people),
 				money(float(profession.get("income_per_capita", 0.0)))]})
 	_professions.selected_id = _selected_profession if _mode == "profession" else null
-	_professions.set_rows(profession_rows)
+	_professions.set_rows(sub_rows)
 
 
 func _on_row_selected(id) -> void:
@@ -240,12 +299,20 @@ func _on_row_selected(id) -> void:
 		_selected_profession = String(id)
 		navigate_requested.emit(chapter_id, {"mode": "profession", "focus": _selected_profession})
 		return
+	if _mode == "group":
+		_selected_group = int(id)
+		navigate_requested.emit(chapter_id, {"mode": "group", "focus": {"group": _selected_group}})
+		return
 	_selected = int(id)
 	navigate_requested.emit(chapter_id, {})
 
 
-## 点职业 = 下钻。章节外壳负责把视角切到「职业」并把选中项带回来。
+## 点下级构成 = 下钻：大类 → 阶层，阶层 → 职业。
 func _on_profession_selected(id) -> void:
+	if _mode == "group":
+		_selected = int(id)
+		navigate_requested.emit(chapter_id, {"mode": "stratum", "focus": _selected})
+		return
 	_selected_profession = String(id)
 	navigate_requested.emit(chapter_id, {"mode": "profession", "focus": _selected_profession})
 

@@ -80,6 +80,7 @@ static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 			var f := layer._cell_world(prev, to.x if not is_nan(to.x) else ref_x)
 			if not is_nan(f.x):
 				from = f
+		var prev_known_cell := layer._cell[i]
 		layer._cell[i] = cell
 		layer._slot[i] = feed.army_owner[i]
 		layer._state.klass[i] = feed.army_class[i]
@@ -88,8 +89,9 @@ static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 		layer._vis[i] = feed.army_visible[i]
 		layer._state.heading[i] = feed.army_heading_for_row(i)
 		var is_new := layer._position_initialized[i] == 0
-		if is_new or prev == cell:
-			# 新棋子 / 没换格：直接落在目标位置。
+		var moved_now := (not is_new) and prev_known_cell != cell and prev != cell
+		if is_new or not moved_now:
+			# 新棋子 / 本次未换格：直接落在目标位置，避免改人数/旗标时误播行军动画。
 			layer._ax[i] = to.x
 			layer._ay[i] = to.y
 			layer._fx[i] = to.x

@@ -19,7 +19,7 @@ func set_data(parts: PackedInt64Array, labels: PackedStringArray, weights: Packe
 	_parts = parts
 	_labels = labels
 	_weights = weights
-	custom_minimum_size.y = ROW_HEIGHT * maxf(1.0, mini(parts.size(), labels.size())) + 54.0
+	custom_minimum_size.y = ROW_HEIGHT * maxf(1.0, mini(parts.size(), labels.size())) + 68.0
 	_start_reveal()
 	return true
 
@@ -28,16 +28,16 @@ func _draw() -> void:
 	if _parts.is_empty():
 		return
 	var w: float = size.x
-	var label_width: float = clampf(w * 0.24, 108.0, 168.0)
+	var label_width: float = clampf(w * 0.26, 84.0, 168.0)
 	var value_width: float = 96.0
-	var track_left: float = label_width + 12.0
-	var track_right: float = maxf(track_left + 40.0, w - value_width - 12.0)
+	var track_left: float = label_width + 10.0
+	var track_right: float = maxf(track_left + 32.0, w - value_width - 10.0)
 	var track_len: float = track_right - track_left
 
 	# 只画有指标名的分项；没有名字的分项不拿「第 N 项」占位名冒充真实指标。
 	var count: int = mini(_parts.size(), _labels.size())
 	# 口径说明：每行右侧是「得分 / 满分」，条长按本页最大权重统一缩放。
-	_caption(Vector2(0.0, 2.0), "得分 / 满分")
+	_caption(Vector2(0.0, 14.0), "得分 / 满分")
 
 	var max_weight: float = 1.0
 	for weight in _weights:
@@ -48,8 +48,8 @@ func _draw() -> void:
 		var weight: float = _weights[i] if i < _weights.size() else 0.0
 		var score: float = float(_parts[i]) / 100.0
 		total += score
-		var y: float = ROW_HEIGHT * i + 20.0
-		var label: String = _labels[i]
+		var y: float = ROW_HEIGHT * i + 36.0
+		var label: String = _fit_text(_labels[i], 14, label_width, "label")
 		_caption(Vector2(0.0, y), label)
 		# 轨道只有一条极淡的底线，不是"进度条底槽"。
 		draw_line(Vector2(track_left, y - 3.0), Vector2(track_right, y - 3.0), Color(_ink.r, _ink.g, _ink.b, 0.09), 1.0, true)
@@ -68,9 +68,11 @@ func _draw() -> void:
 		var full: float = track_len * clampf(weight / max_weight, 0.0, 1.0)
 		draw_line(Vector2(track_left + full, y - 8.0), Vector2(track_left + full, y + 2.0), Color(_brass.r, _brass.g, _brass.b, 0.85), 1.0, true)
 		var text := "%.1f" % score
-		_right_text(w, y, text, 19, _ink)
-		_right_text(w - 52.0, y, "/ %.0f" % weight, 13, Color(_muted.r, _muted.g, _muted.b, 0.85), "label")
+		var max_text := "/ %.0f" % weight
+		var max_w := _text_width(max_text, 15, "label")
+		_right_text(w, y, max_text, 15, Color(_muted.r, _muted.g, _muted.b, 0.85), "label")
+		_right_text(w - max_w - 6.0, y, text, 18, _ink)
 
-	_baseline(ROW_HEIGHT * count + 30.0, 0.0, w)
-	_caption(Vector2(0.0, ROW_HEIGHT * count + 50.0), "综合得分")
-	_right_text(w, ROW_HEIGHT * count + 50.0, "%.2f / 100" % total, 24, _accent)
+	_baseline(ROW_HEIGHT * count + 42.0, 0.0, w)
+	_caption(Vector2(0.0, ROW_HEIGHT * count + 62.0), "综合得分")
+	_right_text(w, ROW_HEIGHT * count + 62.0, "%.2f / 100" % total, 24, _accent)

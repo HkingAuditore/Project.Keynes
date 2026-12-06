@@ -37,6 +37,9 @@ static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	var procurement_text := String(data.get("procurement_text", ""))
 	workspace._procurement_label.visible = not procurement_text.is_empty()
 	workspace._procurement_label.text = procurement_text
+	var convoy_card := workspace.get_node_or_null("%ConvoyCard") as Control
+	if convoy_card != null:
+		convoy_card.visible = not convoys.is_empty() or not procurement_text.is_empty()
 
 static func _apply_army_rows(workspace: MilitaryWorkspace, rows: Array) -> void:
 	MilitaryTableRows._apply_army_rows( workspace._army_table, rows)
@@ -82,6 +85,8 @@ static func _on_convoy_selected(workspace: MilitaryWorkspace, convoy_id) -> void
 # 这一页只回答「在打谁、打到什么程度、要不要谈」。条款编辑器在议和面板里
 # （每张战争卡的「议和」按钮打开它），战报属于战争细节，也不在这里堆。
 
+const WarCardScene := preload("res://scenes/ui/military_war_card.tscn")
+
 static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	var data: Dictionary = workspace._vm.build("war", {"war": workspace._selected_war})
 	workspace._war_data = data
@@ -89,6 +94,19 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	workspace._selected_war = int(data.get("selected", 0))
 	workspace._war_empty.visible = wars.is_empty()
 	workspace.get_node("%WarGrid").visible = not wars.is_empty()
+	if not workspace._war_cards.is_empty():
+		var war_list := (workspace._war_cards[0] as Node).get_parent()
+		while workspace._war_cards.size() < wars.size() and war_list != null:
+			var extra := WarCardScene.instantiate() as Control
+			war_list.add_child(extra)
+			extra.call("set_action", "议和")
+			extra.connect("action_requested", func(war_id: int) -> void:
+				workspace.peace_negotiation_requested.emit(war_id))
+			extra.gui_input.connect(workspace._on_war_card_input.bind(extra))
+			extra.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			if extra.has_method("set_type_scale"):
+				extra.call("set_type_scale", UITokens.FONT_VALUE)
+			workspace._war_cards.append(extra)
 	for index in range(workspace._war_cards.size()):
 		var card: Control = workspace._war_cards[index]
 		card.visible = index < wars.size()
@@ -154,7 +172,7 @@ static func _on_declare_selected(workspace: MilitaryWorkspace, row_id) -> void:
 		workspace.set_meta("_declare_confirm_id", int(row_id))
 		workspace.set_meta("_declare_confirm_until", now + 6000)
 		workspace._flash(
-			"确认向 %s 宣战？再次点击「宣战」即递交（次日生效，将立刻开放边界战线并进入交战状态）。" % String(row.name),
+			"再次点击「宣战」以确认对 %s 开战" % String(row.name),
 			true)
 		return
 	workspace.set_meta("_declare_confirm_id", -1)
@@ -213,9 +231,17 @@ static func _request(workspace: MilitaryWorkspace, id: StringName, args: Diction
 		return {}
 	var result: Dictionary = workspace._player_controller.request_command(id, args)
 	if bool(result.get("ok", false)):
-		workspace._flash(String(result.get("message", "已下达。")), false)
+		var msg := String(result.get("message", "")).strip_edges()
+		# 过滤「已排队 / 第 X 日结算」这类冗余回执，避免顶栏噪点与整页抖动；
+		# 短回执（如测试契约中的「命令已下达」）在页头右侧静默展示，不推挤下方内容。
+		if not msg.is_empty() and not ("排队" in msg or "结算" in msg):
+			workspace._flash(msg, false)
+		else:
+			workspace._flash("", false)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(workspace, &"confirm")
 	else:
-		workspace._flash(String(result.get("message", "命令未生效，请重试或查看军情。")), true)
+		workspace._flash(String(result.get("message", "无法执行该指令")), true)
+		preload("res://scripts/ui/ui_audio_feedback.gd").play_for(workspace, &"close")
 	return result
 
 static func _show_status(workspace: MilitaryWorkspace, text: String, danger: bool) -> void:

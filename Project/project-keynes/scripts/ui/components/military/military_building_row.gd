@@ -25,7 +25,8 @@ const COST_SIZE := 11
 ## 两个键共用同一套纸片尺寸：尺寸一致、只在墨色与层级上区分，才算同一套键体系。
 const ACTION_WIDTH := 56.0
 const ACTION_HEIGHT := 26.0
-const DEMOLISH_WIDTH := 40.0
+const DEMOLISH_WIDTH := 56.0
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 ## 动作回执在效果行停留的秒数：够看清一句话，又不会把效果数字长期顶掉。
 const NOTICE_SECONDS := 3.5
 ## 拆除待确认态存活时间：超时就自动取消，避免「我以为已经取消了」的误确认。
@@ -277,12 +278,12 @@ func _sync_action() -> void:
 		_primary.focus_mode = Control.FOCUS_ALL
 	else:
 		_primary.focus_mode = Control.FOCUS_NONE
-	# 次级键：只在「有建筑可拆 + 玩家已经指着这一行 + 不在建」时出现。
+	# 次级键：桌面端在「有建筑可拆 + 悬停/焦点」时出现；触控端常显以便手指拆除。
 	var demo_ok := bool(_entry.get("can_demolish", false)) \
 		and not _busy and not blocked
-	_demolish.visible = demo_ok and (_hovered or _confirm_until_msec > 0)
+	_demolish.visible = demo_ok and (_hovered or _confirm_until_msec > 0 or TouchUI.is_touch())
 	_demolish.disabled = _busy
-	_demolish.text = "确认拆除" if _confirm_until_msec > 0 else "拆除"
+	_demolish.text = "确认拆" if _confirm_until_msec > 0 else "拆除"
 	_demolish.focus_mode = Control.FOCUS_ALL if _demolish.visible \
 		else Control.FOCUS_NONE
 	if not demo_ok:
@@ -420,30 +421,37 @@ func _draw_status_line(origin: Vector2, text_x: float, text_width: float) -> voi
 			else UITokens.DOSSIER_VERDIGRIS, "sans_strong")
 		return
 	var effect := String(_entry.get("effect", ""))
-	var effect_width := 0.0
-	if not effect.is_empty():
-		var fitted := _fit_text(effect, EFFECT_SIZE, text_width)
-		_text(origin + Vector2(text_x, 36.0), fitted, EFFECT_SIZE,
-			UITokens.DOSSIER_VERDIGRIS, "sans_strong")
-		effect_width = _text_width(fitted, EFFECT_SIZE, "sans_strong")
 	var maintenance := _maintenance_line(text_width)
 	var maintenance_width := 0.0
 	if not maintenance.is_empty():
 		maintenance_width = _text_width(maintenance, COST_SIZE, "sans_strong") + 8.0
 	var cost_text := _cost_line()
+	var effect_width := 0.0
 	if cost_text.is_empty():
+		if not effect.is_empty():
+			var fitted := _fit_text(effect, EFFECT_SIZE, maxf(0.0, text_width - maintenance_width))
+			_text(origin + Vector2(text_x, 36.0), fitted, EFFECT_SIZE,
+				UITokens.DOSSIER_VERDIGRIS, "sans_strong")
+			effect_width = _text_width(fitted, EFFECT_SIZE, "sans_strong")
 		_draw_maintenance(origin, text_x, text_width, maintenance, maintenance_width)
 		_draw_value_ink(origin, text_x, effect_width)
 		return
-	var gap := 8.0 if effect_width > 0.0 else 0.0
-	var cost_x := text_x + effect_width + gap
-	var room := text_width - effect_width - gap - maintenance_width
-	if room < 24.0:
-		# 太窄就把效果行让给成本：成本是玩家下单前必须看到的，效果可以靠提示卡补。
+	var fitted_effect := _fit_text(effect, EFFECT_SIZE, text_width) if not effect.is_empty() else ""
+	var raw_effect_w := _text_width(fitted_effect, EFFECT_SIZE, "sans_strong") if not fitted_effect.is_empty() else 0.0
+	var gap := 8.0 if raw_effect_w > 0.0 else 0.0
+	var cost_room := text_width - raw_effect_w - gap - maintenance_width
+	var cost_x := text_x + raw_effect_w + gap
+	if cost_room >= 24.0:
+		if not fitted_effect.is_empty():
+			_text(origin + Vector2(text_x, 36.0), fitted_effect, EFFECT_SIZE,
+				UITokens.DOSSIER_VERDIGRIS, "sans_strong")
+			effect_width = raw_effect_w
+	else:
+		# 太窄时把效果行完整让给成本，不再把两者叠画在同一坐标。
 		cost_x = text_x
-		room = maxf(24.0, text_width - maintenance_width)
+		cost_room = maxf(24.0, text_width - maintenance_width)
 	var reason := String(_entry.get("cost_reason", ""))
-	_text(origin + Vector2(cost_x, 36.0), _fit_text(cost_text, COST_SIZE, room),
+	_text(origin + Vector2(cost_x, 36.0), _fit_text(cost_text, COST_SIZE, cost_room),
 		COST_SIZE, UITokens.DOSSIER_OXBLOOD if not reason.is_empty()
 		else UITokens.DOSSIER_BRASS, "sans_strong")
 	_draw_maintenance(origin, text_x, text_width, maintenance, maintenance_width)

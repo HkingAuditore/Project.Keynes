@@ -242,15 +242,24 @@ func _finish() -> void:
 	queue_free()
 
 
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+var _last_touch_skip_msec := -1000
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not _playing:
 		return
 	var press := false
-	if event is InputEventMouseButton:
-		var button := event as InputEventMouseButton
-		press = button.pressed and button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]
-	elif event is InputEventScreenTouch:
+	if event is InputEventScreenTouch:
 		press = (event as InputEventScreenTouch).pressed
+		if press:
+			_last_touch_skip_msec = Time.get_ticks_msec()
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.pressed and button.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			# 移动端单指轻点会同时产生 ScreenTouch 与模拟 MouseButton，去重防止一次轻点直接双倍快进。
+			if Time.get_ticks_msec() - _last_touch_skip_msec > 160:
+				press = true
 	if press:
 		skip()
 	# 演出是模态的：指针事件一律消费，避免误选地图。
@@ -316,14 +325,19 @@ func _layout() -> void:
 			(child as ColorRect).custom_minimum_size = Vector2(72.0 * _scale, 1.0)
 	for i in range(_buff_rows.get_child_count()):
 		var row := _buff_rows.get_child(i)
-		(row.get_node("Text") as Label).add_theme_font_size_override(
-			"font_size", roundi(21.0 * _scale))
+		var lbl := row.get_node("Text") as Label
+		lbl.add_theme_font_size_override("font_size", roundi(21.0 * _scale))
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size.x = minf(maxf(200.0, view.x - 96.0), 560.0)
 		(row.get_node("Icon") as Control).custom_minimum_size = Vector2.ONE * roundf(24.0 * _scale)
 	_skip_hint.add_theme_font_size_override("font_size", roundi(15.0 * _scale))
-	# 文字块落在刻度环（0.76×徽记）之外，避免压住光环。
-	_text.position = Vector2(0.0, _center.y + _emblem * 0.78 + 6.0 * _scale)
-	_text.size = Vector2(view.x, 0.0)
-	_text.custom_minimum_size = Vector2(view.x, 0.0)
+	if TouchUI.is_touch():
+		_skip_hint.text = "轻点屏幕加速 / 跳过"
+	# 文字块落在刻度环（0.76×徽记）之外，左右留安全边距避免宽文案贴边。
+	var pad_x := 20.0
+	_text.position = Vector2(pad_x, _center.y + _emblem * 0.78 + 6.0 * _scale)
+	_text.size = Vector2(maxf(200.0, view.x - pad_x * 2.0), 0.0)
+	_text.custom_minimum_size = Vector2(maxf(200.0, view.x - pad_x * 2.0), 0.0)
 	# 运笔揭示的横向范围 = 标题字形实际宽度（标签水平居中）。
 	var font := _title.get_theme_font("font")
 	var font_size := _title.get_theme_font_size("font_size")

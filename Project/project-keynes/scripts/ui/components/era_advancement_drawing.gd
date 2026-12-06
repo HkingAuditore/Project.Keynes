@@ -190,18 +190,20 @@ static func _draw_costs(panel, x: float, w: float) -> void:
 		var value := String(row.get("value_text", ""))
 		var tx := rect.position.x + 31.0
 		var inner := rect.end.x - 6.0 - tx
+		var tip := "%s：国库 %s / 需求 %s" % [good_name, String(row.get("stock_text", "0")),
+			String(row.get("required_text", "0"))]
+		var cand_tip := String(row.get("candidates_tip", ""))
+		if not cand_tip.is_empty():
+			tip += "\n" + cand_tip
 		panel._text(Vector2(tx, rect.position.y + 17.0), good_name, sans, panel.SIZE_MINOR, UITokens.DOSSIER_INK,
-			inner, HORIZONTAL_ALIGNMENT_LEFT,
-			"%s：国库 %s / 需求 %s" % [good_name, String(row.get("stock_text", "0")),
-				String(row.get("required_text", "0"))])
+			inner, HORIZONTAL_ALIGNMENT_LEFT, tip)
 		panel._text(Vector2(tx, rect.position.y + 30.0), value, numeral, panel.SIZE_MINOR,
 			UITokens.DOSSIER_VERDIGRIS if done else UITokens.DOSSIER_INK, inner, HORIZONTAL_ALIGNMENT_RIGHT)
 		var bar := Rect2(rect.position.x + 5.0, rect.end.y - 4.0, chip_w - 10.0, 2.0)
 		panel._canvas.draw_rect(bar, UITokens.DOSSIER_TRACK)
 		panel._canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(row.get("ratio", 0.0)), bar.size.y)),
 			UITokens.DOSSIER_VERDIGRIS if done else UITokens.DOSSIER_BRASS)
-		panel._region(rect, "%s：国库 %s / 需求 %s" % [good_name, String(row.get("stock_text", "0")),
-			String(row.get("required_text", "0"))])
+		panel._region(rect, tip)
 	if overflow:
 		var rect := Rect2(x + float(shown) * (chip_w + 6.0), panel.COST_TOP, chip_w, panel.COST_H)
 		panel._chip_style.bg_color = UITokens.DOSSIER_PAPER_SHADE
