@@ -77,7 +77,11 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 	var debug_hotkeys_enabled := OS.is_debug_build()
 	if key.is_action_pressed(&"player_pause"):
 		if owner._world_clock != null:
-			owner._world_clock.toggle_pause()
+			if owner.ClockPresentation.reopen_dismissed_era_reward(owner):
+				if owner._world_clock.paused:
+					owner._world_clock.pause(false)
+			else:
+				owner._world_clock.toggle_pause()
 			owner.sync_ui()
 			owner.get_viewport().set_input_as_handled()
 	elif key.is_action_pressed(&"player_cancel"):

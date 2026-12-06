@@ -80,6 +80,15 @@ static func _on_speed_changed(owner: PlayerController, speed: float) -> void:
 
 
 
+static func reopen_dismissed_era_reward(owner: PlayerController) -> bool:
+	if owner == null or owner._ui_manager == null or not owner.era_reward_locked():
+		return false
+	if owner._ui_manager.is_era_ceremony_playing() or owner._ui_manager.is_era_reward_modal_open():
+		return false
+	owner.open_era_reward_offer()
+	return true
+
+
 static func _on_pause_toggled(owner: PlayerController, paused: bool) -> void:
 	if owner._world_clock == null:
 		return
@@ -88,6 +97,8 @@ static func _on_pause_toggled(owner: PlayerController, paused: bool) -> void:
 		owner.sync_ui()
 		return
 	owner._world_clock.pause(paused)
+	if not paused:
+		reopen_dismissed_era_reward(owner)
 	owner.sync_ui()
 
 
@@ -101,6 +112,7 @@ static func _on_speed_selected(owner: PlayerController, speed: float) -> void:
 		return
 	owner._world_clock.set_speed(clampf(speed, 1.0, 10.0))
 	owner._world_clock.pause(false)
+	reopen_dismissed_era_reward(owner)
 	owner.sync_ui()
 
 

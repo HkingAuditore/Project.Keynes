@@ -22,6 +22,7 @@ func _init() -> void:
 	Planner._ensure_profiles_loaded()
 	_test_configured_multiplier()
 	_test_minimum_capacity_without_soft_inputs()
+	_test_multi_food_coverage_and_job_target()
 	_test_hard_input_closure()
 	_test_soft_inputs_do_not_discount_extraction()
 	_test_opening_cash_preserves_food_bridge()
@@ -44,9 +45,10 @@ func _test_configured_multiplier() -> void:
 
 
 func _test_minimum_capacity_without_soft_inputs() -> void:
-	# Forty people's staple target is 17,600 units/day; the 130% safety floor
-	# requires >22,880. A 4,000-unit producer needs exactly 6/4/3 buildings at
-	# 1x/1.5x/2x. Missing optional tools must neither halve nor bonus its output.
+	# Forty people's staple target is 15,880 units/day; the 130% safety floor
+	# requires >20,644. A 4,000-unit producer needs at least 6/4/3 buildings at
+	# 1x/1.5x/2x, while search now targets TARGET_STARTER_JOB_CAPACITY (28) jobs
+	# when capacity allows so founders do not open mostly unemployed.
 	var profile = _food_profile()
 	var map := _map()
 	for scenario in [[65536, 6], [98304, 4], [131072, 3]]:
@@ -59,14 +61,48 @@ func _test_minimum_capacity_without_soft_inputs() -> void:
 		var best: Dictionary = search.best
 		_expect("soft tools are not a mandatory opening input",
 			(candidates[0].inputs as Dictionary).is_empty())
-		_expect("minimum opening capacity tracks the configured multiplier %d" % scenario[0],
-			not best.is_empty() and int(best.get("starter_building_total", 0)) == int(scenario[1]))
+		_expect("minimum food floor still passes at %d buildings for multiplier %d" % [
+				int(scenario[1]), int(scenario[0])],
+			not Planner._evaluate_counts(candidates,
+				PackedInt32Array([int(scenario[1])]), context).is_empty())
+		_expect("opening search targets configured job capacity for multiplier %d" % scenario[0],
+			not best.is_empty() and int(best.get("starter_job_capacity", 0)) == Planner.TARGET_STARTER_JOB_CAPACITY)
 		_expect("the 40-person/130%% safety contract survives %d" % scenario[0],
 			int(best.get("starter_job_capacity", 41)) <= 40 and
 			int(best.get("food_coverage_q16", 0)) >= 85197)
 		_expect("one fewer producer cannot pass the safety floor",
 			Planner._evaluate_counts(candidates,
 				PackedInt32Array([int(scenario[1]) - 1]), context).is_empty())
+	map = null
+
+
+func _test_multi_food_coverage_and_job_target() -> void:
+	var staple = _food_profile()
+	staple.id = &"synthetic_staple"
+	staple.output_quantities_per_day = PackedInt64Array([5424])
+	var hunter = Building.new()
+	hunter.id = &"synthetic_hunter"
+	hunter.output_good_ids = PackedStringArray(["game_meat"])
+	hunter.output_quantities_per_day = PackedInt64Array([2355])
+	var candidates: Array[Dictionary] = [_candidate(staple), _candidate(hunter)]
+	candidates[0].max_count = 12
+	candidates[1].max_count = 20
+	var route := {"starter_food_good_ids": PackedStringArray(["gathered_plants", "game_meat"])}
+	var map := _map()
+	var context: Dictionary = Planner._compile_search_context(candidates, map, 0, route, Q16)
+	var search := {"best": {}, "evaluated": 0}
+	Planner._search_counts(candidates, 0, PackedInt32Array(), 0,
+		PackedInt32Array([2, 1, 0]), PackedInt32Array([32, 20, 0]), context, search)
+	var best: Dictionary = search.best
+	_expect("multi-food search closes both staple and protein categories",
+		not best.is_empty() and int(best.get("covered_food_categories", 0)) == 2)
+	_expect("multi-food search fills opening job capacity to target",
+		int(best.get("starter_job_capacity", 0)) == Planner.TARGET_STARTER_JOB_CAPACITY)
+	var counts: PackedInt64Array = best.get("starter_building_counts", PackedInt64Array())
+	var ids: PackedStringArray = best.get("starter_building_ids", PackedStringArray())
+	var staple_idx := ids.find("synthetic_staple")
+	_expect("staple producer is no longer starved to 1 building when protein is available",
+		staple_idx >= 0 and int(counts[staple_idx]) >= 3)
 	map = null
 
 

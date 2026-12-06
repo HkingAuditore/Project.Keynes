@@ -8,17 +8,51 @@ layout_mode = 2
 layout_mode = 2
 [node name="Layout" type="OptionButton" parent="."]
 layout_mode = 2
-[node name="VolumeLabel" type="Label" parent="."]
+[node name="VolumeHeader" type="HBoxContainer" parent="."]
 layout_mode = 2
+[node name="VolumeLabel" type="Label" parent="VolumeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
 text = "主音量"
 theme_type_variation = &"PKMutedLabel"
+[node name="VolumeValueLabel" type="Label" parent="VolumeHeader"]
+layout_mode = 2
+text = "80%"
+theme_type_variation = &"PKDossierValue"
 [node name="Volume" type="HSlider" parent="."]
 layout_mode = 2
 max_value = 1.0
 step = 0.01
-[node name="Mute" type="CheckBox" parent="."]
+[node name="MusicVolumeHeader" type="HBoxContainer" parent="."]
 layout_mode = 2
-text = "静音"
+[node name="MusicVolumeLabel" type="Label" parent="MusicVolumeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "音乐音量"
+theme_type_variation = &"PKMutedLabel"
+[node name="MusicVolumeValueLabel" type="Label" parent="MusicVolumeHeader"]
+layout_mode = 2
+text = "100%"
+theme_type_variation = &"PKDossierValue"
+[node name="MusicVolume" type="HSlider" parent="."]
+layout_mode = 2
+max_value = 1.0
+step = 0.01
+[node name="SfxVolumeHeader" type="HBoxContainer" parent="."]
+layout_mode = 2
+[node name="SfxVolumeLabel" type="Label" parent="SfxVolumeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "音效音量"
+theme_type_variation = &"PKMutedLabel"
+[node name="SfxVolumeValueLabel" type="Label" parent="SfxVolumeHeader"]
+layout_mode = 2
+text = "100%"
+theme_type_variation = &"PKDossierValue"
+[node name="SfxVolume" type="HSlider" parent="."]
+layout_mode = 2
+max_value = 1.0
+step = 0.01
 
 [node name="ReduceMotion" type="CheckBox" parent="."]
 layout_mode = 2

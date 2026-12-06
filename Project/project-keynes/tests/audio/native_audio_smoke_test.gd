@@ -108,17 +108,22 @@ func _run() -> void:
 		"GameAudio.play_transition(trans_stone_to_agrarian)")
 	_check(int(native.diagnostics().get("ui_voices", 0)) > 0, "a transition/one-shot voice is playing")
 
-	# Master-bus settings: linear -> dB, same formula as GameSettings.
+	# Master-bus + independent music/sfx settings: linear -> dB, same formula as GameSettings.
 	var master := AudioServer.get_bus_index("Master")
 	var settings := get_node_or_null("/root/GameSettings")
-	var original := {"master_volume": 0.8, "master_muted": false}
+	var original := {"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0}
 	if settings != null:
 		original = settings.values()
-	audio.apply_settings({"master_volume": 0.5, "master_muted": false})
+	audio.apply_settings({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.3})
 	var applied := db_to_linear(AudioServer.get_bus_volume_db(master))
-	_check(absf(applied - 0.5) <= 0.02, "master volume 0.5 -> %.3f linear" % applied)
-	audio.apply_settings({"master_volume": 0.8, "master_muted": true})
-	_check(AudioServer.is_bus_mute(master), "master mute applies")
+	_check(absf(applied - 0.5) <= 0.02 and not AudioServer.is_bus_mute(master),
+		"master volume 0.5 -> %.3f linear" % applied)
+	var applied_music := db_to_linear(native.music.volume_db)
+	_check(absf(applied_music - 0.4) <= 0.02, "music volume 0.4 -> %.3f linear" % applied_music)
+	_check(absf(float(native.diagnostics().get("sfx_volume", -1.0)) - 0.3) <= 0.01,
+		"sfx volume reported in diagnostics")
+	audio.apply_settings({"master_volume": 0.0, "music_volume": 0.4, "sfx_volume": 0.3})
+	_check(AudioServer.is_bus_mute(master), "zero master volume mutes Master bus")
 	audio.apply_settings(original)
 
 	# Android lifecycle: background pauses in place, foreground resumes the same spot.

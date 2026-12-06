@@ -22,11 +22,11 @@ const RENEWABLE_GROWTH_DIVISOR := 8
 const MIN_FOOD_COVERAGE_Q16 := 85197 # 130%; climate and population-growth buffer
 const TARGET_SUPPLY_MAX_Q16 := 91750 # 140%
 const TARGET_FOOD_MAX_Q16 := 98304 # 150%
+const TARGET_STARTER_JOB_CAPACITY := 28 # 70% of STARTER_POPULATION; leaves room for early expansion
 
 const FIXED_BUILDING_IDS := {
 	"early_merchant_post": true,
 	"placer_gold_working": true,
-	"deadwood_gathering_camp": true,
 }
 const PRECIOUS_STARTER_BUILDING_IDS := {
 	"placer_gold_working": true,

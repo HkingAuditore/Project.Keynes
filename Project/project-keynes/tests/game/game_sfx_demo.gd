@@ -46,13 +46,14 @@ func _ready() -> void:
 		b.pressed.connect(_on_press.bind(cue))
 		box.add_child(b)
 
-	var mute := CheckButton.new()
-	mute.text = "静音主总线（当前会影响所有声音）"
-	mute.button_pressed = bool(GameSettings.values().master_muted)
-	mute.toggled.connect(func(value: bool) -> void:
-		GameSettings.update({"master_muted": value}, false)
+	var sfx_vol := HSlider.new()
+	sfx_vol.max_value = 1.0
+	sfx_vol.step = 0.01
+	sfx_vol.value = float(GameSettings.values().get("sfx_volume", 1.0))
+	sfx_vol.value_changed.connect(func(value: float) -> void:
+		GameSettings.update({"sfx_volume": value}, false)
 		_refresh())
-	box.add_child(mute)
+	box.add_child(sfx_vol)
 
 	await get_tree().process_frame
 	_refresh()

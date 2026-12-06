@@ -82,14 +82,6 @@ func _ready() -> void:
 		_refresh())
 	box.add_child(vol)
 
-	var mute := CheckButton.new()
-	mute.text = "静音主总线（当前会影响所有声音）"
-	mute.button_pressed = bool(GameSettings.values().master_muted)
-	mute.toggled.connect(func(value: bool) -> void:
-		GameSettings.update({"master_muted": value}, false)
-		_refresh())
-	box.add_child(mute)
-
 	var param_mode := CheckButton.new()
 	param_mode.text = "用参数化事件（单事件 + Era 参数，音频完全复用）"
 	param_mode.toggled.connect(func(value: bool) -> void:

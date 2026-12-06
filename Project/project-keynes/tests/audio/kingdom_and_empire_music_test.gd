@@ -30,7 +30,7 @@ func _run() -> void:
 	var settings := get_tree().root.get_node_or_null("GameSettings")
 	var before: Dictionary = settings.values() if settings != null else {}
 	if settings != null:
-		settings.update({"master_volume": 0.2, "master_muted": true}, false)
+		settings.update({"master_volume": 0.0}, false)
 
 	# ==========================================================================
 	# PART 1: KINGDOM AGE (王国时代) + Agrarian->Kingdom Transition

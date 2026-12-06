@@ -20,6 +20,10 @@ var _last_ceremony := 0.0
 var _timeline_jump_seq := 0
 
 
+func _on_audio_volumes_updated() -> void:
+	_apply_music_volume(_music)
+
+
 func play_prototype(tension: float = 0.0) -> bool:
 	if _native != null:
 		return _play_native_suite(0, true, 0)
@@ -30,6 +34,7 @@ func play_prototype(tension: float = 0.0) -> bool:
 		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 		if _music == 0:
 			return false
+		_apply_music_volume(_music)
 		if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 			stop_music()
 			return false
@@ -70,6 +75,7 @@ func play_music(key: StringName) -> bool:
 	_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 	if _music == 0:
 		return false
+	_apply_music_volume(_music)
 	if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 		stop_music()
 		return false
@@ -97,6 +103,7 @@ func play_explore_parameterized(era_index: int) -> bool:
 	_music_parameterized = true
 	_music_key = &"__param_explore"
 	var applied := set_era_parameter(clamped)
+	_apply_music_volume(_music)
 	if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 		stop_music()
 		return false

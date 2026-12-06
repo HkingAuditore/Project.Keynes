@@ -55,7 +55,7 @@ func _run() -> void:
 		return
 	var settings := get_node("/root/GameSettings")
 	_before = settings.values()
-	settings.update({"master_muted": true, "reduce_motion": true}, false)
+	settings.update({"master_volume": 0.0, "reduce_motion": true}, false)
 	_audio.ui_sound_played.connect(func(cue: StringName) -> void: _heard.append(cue))
 	for cue in _audio.UI_EVENTS:
 		await get_tree().create_timer(.14).timeout

@@ -30,7 +30,7 @@ func _run() -> void:
 	var settings := get_tree().root.get_node_or_null("GameSettings")
 	var before: Dictionary = settings.values() if settings != null else {}
 	if settings != null:
-		settings.update({"master_volume": 0.2, "master_muted": true}, false)
+		settings.update({"master_volume": 0.0}, false)
 
 	# 1. Start Stone Age Suite from Intro (0.0s)
 	_check(audio.play_stone_age_suite(true, 0.0, 0.5, 0), "start Stone Age suite from Intro (0.0s)")

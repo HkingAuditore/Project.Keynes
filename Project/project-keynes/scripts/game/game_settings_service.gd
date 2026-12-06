@@ -36,7 +36,8 @@ const DEFAULTS := {
 	"ui_shell_preference": "auto",
 	"reduce_motion": false,
 	"master_volume": 0.8,
-	"master_muted": false,
+	"music_volume": 1.0,
+	"sfx_volume": 1.0,
 	"autosave_enabled": true,
 	"ai_narrative_enabled": false,
 	"event_pause_mask": 255,
@@ -128,6 +129,10 @@ func load_settings() -> Dictionary:
 			if String(_settings.get("ui_layout_mode", "fit")) == "fit":
 				_settings.ui_layout_mode = "fill"
 			_settings.ui_layout_version = int(DEFAULTS.ui_layout_version)
+		if cfg.has_section_key("settings", "master_muted") \
+				and bool(cfg.get_value("settings", "master_muted", false)) \
+				and not cfg.has_section_key("settings", "music_volume"):
+			_settings.master_volume = 0.0
 	_validate()
 	return {"ok": true, "code": "ok", "message": ""}
 
@@ -267,8 +272,8 @@ func apply() -> void:
 		get_tree().root.content_scale_factor = float(_settings.ui_scale_percent) / 100.0
 	var bus := AudioServer.get_bus_index("Master")
 	if bus >= 0:
-		AudioServer.set_bus_mute(bus, bool(_settings.master_muted))
 		var linear := clampf(float(_settings.master_volume), 0.0, 1.0)
+		AudioServer.set_bus_mute(bus, linear <= 0.0)
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(linear, 0.0001)))
 
 
@@ -293,6 +298,8 @@ func _validate() -> void:
 	if String(_settings.get("ui_shell_preference", "auto")) not in ["auto", "hierarchical", "split"]:
 		_settings.ui_shell_preference = "auto"
 	_settings.master_volume = clampf(float(_settings.master_volume), 0.0, 1.0)
+	_settings.music_volume = clampf(float(_settings.music_volume), 0.0, 1.0)
+	_settings.sfx_volume = clampf(float(_settings.sfx_volume), 0.0, 1.0)
 	_settings.autosave_enabled = bool(_settings.autosave_enabled)
 	_settings.reduce_motion = bool(_settings.reduce_motion)
 	_settings.event_pause_mask = clampi(int(_settings.event_pause_mask), 0, 65535)

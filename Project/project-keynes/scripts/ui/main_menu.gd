@@ -31,6 +31,8 @@ const WEB_PROGRESS_MIN_WIDTH := 280.0
 @onready var _settings_spread: BoxContainer = %SettingsSpread
 @onready var _load_slots: VBoxContainer = %LoadSlots
 @onready var _volume_value_label: Label = %VolumeValueLabel
+@onready var _music_volume_value_label: Label = %MusicVolumeValueLabel
+@onready var _sfx_volume_value_label: Label = %SfxVolumeValueLabel
 var _settings_controls: Dictionary = {}
 var _current_page_key := "home"
 var _page_revision := 0
@@ -166,13 +168,22 @@ func _bind_settings_controls() -> void:
 		"ui_layout": %UILayout,
 		"ui_shell": get_node_or_null("%UIShell"),
 		"volume": %Volume,
-		"muted": %Muted,
+		"music_volume": %MusicVolume,
+		"sfx_volume": %SfxVolume,
 		"reduce_motion": %ReduceMotion,
 	}
 	%Vsync.toggled.connect(_settings_controls.graphics.set_vsync_enabled)
 	(%Volume as HSlider).value_changed.connect(func(val: float) -> void:
 		if _volume_value_label != null:
 			_volume_value_label.text = "%d%%" % int(round(val * 100.0))
+	)
+	(%MusicVolume as HSlider).value_changed.connect(func(val: float) -> void:
+		if _music_volume_value_label != null:
+			_music_volume_value_label.text = "%d%%" % int(round(val * 100.0))
+	)
+	(%SfxVolume as HSlider).value_changed.connect(func(val: float) -> void:
+		if _sfx_volume_value_label != null:
+			_sfx_volume_value_label.text = "%d%%" % int(round(val * 100.0))
 	)
 
 
@@ -438,7 +449,14 @@ func _show_settings() -> void:
 	_settings_controls.volume.value = float(current.master_volume)
 	if _volume_value_label != null:
 		_volume_value_label.text = "%d%%" % int(round(float(current.master_volume) * 100.0))
-	_settings_controls.muted.button_pressed = bool(current.master_muted)
+	var music_vol := float(current.get("music_volume", 1.0))
+	_settings_controls.music_volume.value = music_vol
+	if _music_volume_value_label != null:
+		_music_volume_value_label.text = "%d%%" % int(round(music_vol * 100.0))
+	var sfx_vol := float(current.get("sfx_volume", 1.0))
+	_settings_controls.sfx_volume.value = sfx_vol
+	if _sfx_volume_value_label != null:
+		_sfx_volume_value_label.text = "%d%%" % int(round(sfx_vol * 100.0))
 	_settings_controls.reduce_motion.button_pressed = bool(current.get("reduce_motion",false))
 	var event_pause = _settings_controls.get("event_pause")
 	if event_pause != null and event_pause.has_method("configure"):
@@ -638,7 +656,8 @@ func _apply_settings() -> void:
 		"resolution_height": resolution.y,
 		"vsync": _settings_controls.vsync.button_pressed,
 		"master_volume": _settings_controls.volume.value,
-		"master_muted": _settings_controls.muted.button_pressed,
+		"music_volume": _settings_controls.music_volume.value,
+		"sfx_volume": _settings_controls.sfx_volume.value,
 		"reduce_motion": _settings_controls.reduce_motion.button_pressed,
 	}
 	# 触摸档：UIScale 装缩放百分比（int）、UILayout 装布局档位（String）。

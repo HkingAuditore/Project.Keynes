@@ -13,6 +13,7 @@ const RENEWABLE_SAFE_HARVEST_Q16 := 0
 const MIN_FOOD_COVERAGE_Q16 := 85197 # 130%; climate and population-growth buffer
 const TARGET_SUPPLY_MAX_Q16 := 91750 # 140%
 const TARGET_FOOD_MAX_Q16 := 98304 # 150%
+const TARGET_STARTER_JOB_CAPACITY := 28 # 70% of STARTER_POPULATION; prevents opening mass unemployment
 
 
 static func _search_counts(candidates: Array[Dictionary], index: int,
@@ -238,6 +239,8 @@ static func _evaluate_counts(candidates: Array[Dictionary], counts: PackedInt32A
 		"input_demand_by_good": inputs,
 		"food_need_id": String(food.need_id),
 		"food_coverage_q16": int(food.coverage_q16),
+		"covered_food_categories": int(food.covered_categories),
+		"min_food_coverage_q16": int(food.min_coverage_q16),
 		"clothing_demand_per_day": clothing_demand,
 		"clothing_coverage_q16": clothing_coverage_q16,
 		"cold_exposure_q16": cold_exposure_q16,
@@ -248,13 +251,36 @@ static func _evaluate_counts(candidates: Array[Dictionary], counts: PackedInt32A
 	}
 
 static func _plan_better(candidate: Dictionary, current: Dictionary) -> bool:
-	# Prefer the smallest core satisfying the 130% food floor.
+	# 1. Cover as many discovered food sub-baskets as possible so staple food
+	#    does not spike in price while only protein meets the 130% floor.
+	var candidate_food_cats := int(candidate.get("covered_food_categories", 0))
+	var current_food_cats := int(current.get("covered_food_categories", 0))
+	if candidate_food_cats != current_food_cats:
+		return candidate_food_cats > current_food_cats
+	var candidate_min_food := mini(
+		int(candidate.get("min_food_coverage_q16", 0)), MIN_FOOD_COVERAGE_Q16)
+	var current_min_food := mini(
+		int(current.get("min_food_coverage_q16", 0)), MIN_FOOD_COVERAGE_Q16)
+	if candidate_min_food != current_min_food:
+		return candidate_min_food > current_min_food
+	# 2. Fill opening self-employment up to TARGET_STARTER_JOB_CAPACITY so the
+	#    majority of founders start employed instead of burning through cash.
+	var candidate_effective_jobs := mini(
+		int(candidate.get("starter_job_capacity", 0)), TARGET_STARTER_JOB_CAPACITY)
+	var current_effective_jobs := mini(
+		int(current.get("starter_job_capacity", 0)), TARGET_STARTER_JOB_CAPACITY)
+	if candidate_effective_jobs != current_effective_jobs:
+		return candidate_effective_jobs > current_effective_jobs
+	# 3. Once the job target is reached (or capped), avoid unnecessary bloat and
+	#    prefer lower resource extraction pressure and less single-good excess.
+	if int(candidate.get("starter_job_capacity", 0)) != int(current.get("starter_job_capacity", 0)):
+		return int(candidate.get("starter_job_capacity", 0)) < int(current.get("starter_job_capacity", 0))
 	if int(candidate.starter_building_total) != int(current.starter_building_total):
 		return int(candidate.starter_building_total) < int(current.starter_building_total)
-	if int(candidate.overproduction_quantity) != int(current.overproduction_quantity):
-		return int(candidate.overproduction_quantity) < int(current.overproduction_quantity)
 	if int(candidate.resource_pressure_q16) != int(current.resource_pressure_q16):
 		return int(candidate.resource_pressure_q16) < int(current.resource_pressure_q16)
+	if int(candidate.overproduction_quantity) != int(current.overproduction_quantity):
+		return int(candidate.overproduction_quantity) < int(current.overproduction_quantity)
 	if int(candidate.weakest_supply_coverage_q16) != int(current.weakest_supply_coverage_q16):
 		return int(candidate.weakest_supply_coverage_q16) > int(current.weakest_supply_coverage_q16)
 	return String(candidate.plan_fingerprint) < String(current.plan_fingerprint)
@@ -291,12 +317,17 @@ static func _compile_food_categories(starter_route: Dictionary) -> Array:
 static func _food_coverage_compiled(supply: Dictionary,
 		categories: Array) -> Dictionary:
 	var best := {}
+	var covered_categories := 0
+	var min_coverage_q16 := Q16_ONE * 16
 	for category in categories:
 		var category_supply := 0
 		for good_id in category.goods:
 			category_supply += int(supply.get(String(good_id), 0))
 		var demand := int(category.demand)
 		var coverage_q16 := category_supply * Q16_ONE / maxi(1, demand)
+		min_coverage_q16 = mini(min_coverage_q16, coverage_q16)
+		if coverage_q16 >= Q16_ONE:
+			covered_categories += 1
 		if coverage_q16 < MIN_FOOD_COVERAGE_Q16:
 			continue
 		var excess := maxi(0, category_supply - demand * TARGET_FOOD_MAX_Q16 / Q16_ONE)
@@ -305,6 +336,9 @@ static func _food_coverage_compiled(supply: Dictionary,
 		if best.is_empty() or abs(coverage_q16 - MIN_FOOD_COVERAGE_Q16) < \
 				abs(int(best.coverage_q16) - MIN_FOOD_COVERAGE_Q16):
 			best = result
+	if not best.is_empty():
+		best["covered_categories"] = covered_categories
+		best["min_coverage_q16"] = min_coverage_q16
 	return best
 
 static func _candidate_ids(candidates: Array[Dictionary]) -> PackedStringArray:

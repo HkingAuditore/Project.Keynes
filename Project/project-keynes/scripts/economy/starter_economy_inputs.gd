@@ -193,6 +193,8 @@ static func _useful_count_limit(profile, starter_route: Dictionary, map: MapData
 		return mini(maximum, maxi(1 if selected else 0, fur_limit))
 	if _profile_outputs(profile, "clothing"):
 		return mini(maximum, 6)
+	if String(profile.id) == "deadwood_gathering_camp":
+		return mini(maximum, 3)
 	for good_id in profile.output_good_ids:
 		if String(good_id) == "bast_fiber":
 			return mini(maximum, 4)

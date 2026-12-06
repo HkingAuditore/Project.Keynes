@@ -189,6 +189,7 @@ func play_stone_age_suite(from_intro: bool = true, population_ratio: float = 0.0
 		set_stone_age_population(population_ratio, true)
 		set_stone_age_camera_zoom(camera_zoom_ratio, true)
 		set_stone_age_loop_section(loop_section, false)
+		_apply_music_volume(_music)
 		if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 			stop_music()
 			return false
@@ -309,6 +310,7 @@ func play_agrarian_age_suite(from_intro: bool = true, population_ratio: float = 
 		set_agrarian_age_population(population_ratio, true)
 		set_agrarian_age_camera_zoom(camera_zoom_ratio, true)
 		set_agrarian_age_loop_section(loop_section, false)
+		_apply_music_volume(_music)
 		if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 			stop_music()
 			return false
@@ -443,6 +445,7 @@ func play_kingdom_age_suite(from_intro: bool = true, population_ratio: float = 0
 		set_kingdom_age_population(population_ratio, true)
 		set_kingdom_age_camera_zoom(camera_zoom_ratio, true)
 		set_kingdom_age_loop_section(loop_section, false)
+		_apply_music_volume(_music)
 		if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 			stop_music()
 			return false
@@ -565,6 +568,7 @@ func play_empire_age_suite(from_intro: bool = true, population_ratio: float = 0.
 		set_empire_age_population(population_ratio, true)
 		set_empire_age_camera_zoom(camera_zoom_ratio, true)
 		set_empire_age_loop_section(loop_section, false)
+		_apply_music_volume(_music)
 		if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
 			stop_music()
 			return false
@@ -687,6 +691,8 @@ func diagnostics() -> Dictionary:
 		"spatial": _spatial_enabled,
 		"master_volume": ClassDB.class_call_static("StudioBus", "get_volume", _master),
 		"master_muted": ClassDB.class_call_static("StudioBus", "get_mute", _master),
+		"music_volume": ClassDB.class_call_static("StudioEventInstance", "get_volume", _music) if _music != 0 else _music_volume,
+		"sfx_volume": _sfx_volume,
 		"tension": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Tension") if _music != 0 else 0.0,
 		"war": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "War") if _music != 0 else 0.0,
 		"ceremony": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Ceremony") if _music != 0 else 0.0,

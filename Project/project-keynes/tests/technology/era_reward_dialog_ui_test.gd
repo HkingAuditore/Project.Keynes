@@ -55,6 +55,25 @@ func _run() -> void:
 	dialog.show_error("效果未完成")
 	_expect("error state keeps a readable status line",
 		String(dialog.get_node("%Status").text).find("效果未完成") >= 0)
+	var dismiss_count := 0
+	dialog.dismiss_requested.connect(func() -> void: dismiss_count += 1)
+	dialog.present_offer({
+		"offer_generation": 18,
+		"era_title": "农耕时代",
+		"alternatives": [
+			{"icon_id": "wheat", "title": "农耕时代·粮仓"},
+		],
+	})
+	await process_frame
+	var outside_click := InputEventMouseButton.new()
+	outside_click.button_index = MOUSE_BUTTON_LEFT
+	outside_click.pressed = true
+	outside_click.position = Vector2(4.0, 4.0)
+	dialog._input(outside_click)
+	_expect("immediate outside click during guard does not dismiss offer", dismiss_count == 0)
+	dialog.set("_offer_presented_msec", Time.get_ticks_msec() - EraRewardDialog.OFFER_DISMISS_GUARD_MSEC - 10)
+	dialog._input(outside_click)
+	_expect("outside click after guard window emits dismiss", dismiss_count == 1)
 	dialog.queue_free()
 	print("era reward dialog ui: %d failures" % _failures.size())
 	quit(0 if _failures.is_empty() else 1)

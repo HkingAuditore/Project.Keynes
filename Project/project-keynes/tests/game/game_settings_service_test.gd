@@ -30,7 +30,8 @@ func _run() -> void:
 		"render_quality": "medium",
 		"ui_scale_percent": 125,
 		"master_volume": 0.35,
-		"master_muted": true,
+		"music_volume": 0.6,
+		"sfx_volume": 0.45,
 	}, true)
 	_expect("settings persist", bool(updated.get("ok", false)) \
 		and FileAccess.file_exists("user://settings.cfg"))
@@ -44,7 +45,9 @@ func _run() -> void:
 		and String(cfg.get_value("settings", "render_quality", "")) == "medium" \
 		and int(cfg.get_value("settings", "ui_scale_percent", 0)) == 125 \
 		and is_equal_approx(float(cfg.get_value("settings", "master_volume", 0.0)), 0.35) \
-		and bool(cfg.get_value("settings", "master_muted", false)))
+		and is_equal_approx(float(cfg.get_value("settings", "music_volume", 0.0)), 0.6) \
+		and is_equal_approx(float(cfg.get_value("settings", "sfx_volume", 0.0)), 0.45) \
+		and not cfg.has_section_key("settings", "master_muted"))
 
 	var original := FileAccess.get_file_as_bytes("user://settings.cfg")
 	var benchmark := BenchmarkSettings.new()
@@ -58,7 +61,9 @@ func _run() -> void:
 	_expect("saved settings reload", bool(service.load_settings().get("ok", false)) \
 		and service.values().window_mode == "windowed" \
 		and service.values().render_quality == "medium" \
-		and int(service.values().ui_scale_percent) == 125)
+		and int(service.values().ui_scale_percent) == 125 \
+		and is_equal_approx(float(service.values().music_volume), 0.6) \
+		and is_equal_approx(float(service.values().sfx_volume), 0.45))
 	service.update({
 		"window_mode": "invalid",
 		"resolution_width": 100,
@@ -66,17 +71,47 @@ func _run() -> void:
 		"render_quality": "ultra",
 		"ui_scale_percent": 90,
 		"master_volume": 4.0,
+		"music_volume": -0.5,
+		"sfx_volume": 2.5,
 	}, false)
 	var validated: Dictionary = service.values()
 	_expect("invalid enums fall back", validated.window_mode == "borderless" \
 		and validated.render_quality == "auto" and int(validated.ui_scale_percent) == 100)
 	_expect("numeric settings clamp", int(validated.resolution_width) == 800 \
 		and int(validated.resolution_height) == 4320 \
-		and is_equal_approx(float(validated.master_volume), 1.0))
+		and is_equal_approx(float(validated.master_volume), 1.0) \
+		and is_equal_approx(float(validated.music_volume), 0.0) \
+		and is_equal_approx(float(validated.sfx_volume), 1.0))
+	_check_audio_migration_and_form(service)
 	_check_graphics_options(service)
 	_check_map_frame_limit(service)
 	_check_global_ai_preference(service)
 	_finish()
+
+
+func _check_audio_migration_and_form(service: Node) -> void:
+	var legacy_cfg := ConfigFile.new()
+	legacy_cfg.set_value("settings", "master_volume", 0.8)
+	legacy_cfg.set_value("settings", "master_muted", true)
+	_expect("legacy muted fixture is written", legacy_cfg.save("user://settings.cfg") == OK)
+	service._settings = service.DEFAULTS.duplicate(true)
+	_expect("legacy muted settings migrate master_volume to 0",
+		bool(service.load_settings().get("ok", false))
+		and is_equal_approx(float(service.values().master_volume), 0.0)
+		and is_equal_approx(float(service.values().music_volume), 1.0)
+		and is_equal_approx(float(service.values().sfx_volume), 1.0))
+	service.apply()
+	var master := AudioServer.get_bus_index("Master")
+	_expect("zero master volume mutes Master bus", master < 0 or AudioServer.is_bus_mute(master))
+	service.update({"master_volume": 0.5, "music_volume": 0.4, "sfx_volume": 0.7}, false)
+	_expect("non-zero master volume unmutes Master bus", master < 0 or not AudioServer.is_bus_mute(master))
+	var form := preload("res://scenes/ui/pause_settings_form.tscn").instantiate() as VBoxContainer
+	_expect("pause settings form exposes master/music/sfx sliders without mute checkbox",
+		form.get_node_or_null("Volume") is HSlider
+		and form.get_node_or_null("MusicVolume") is HSlider
+		and form.get_node_or_null("SfxVolume") is HSlider
+		and form.get_node_or_null("Mute") == null)
+	form.free()
 
 
 func _check_global_ai_preference(service: Node) -> void:

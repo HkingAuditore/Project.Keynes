@@ -26,13 +26,20 @@ func _run() -> void:
 	var settings := get_tree().root.get_node_or_null("GameSettings")
 	var before: Dictionary = settings.values() if settings != null else {}
 	if settings != null:
-		settings.update({"master_volume":0.25,"master_muted":true},false)
+		settings.update({"master_volume": 0.25, "music_volume": 0.6, "sfx_volume": 0.4}, false)
 	else:
-		audio.apply_settings({"master_volume":0.25,"master_muted":true})
+		audio.apply_settings({"master_volume": 0.25, "music_volume": 0.6, "sfx_volume": 0.4})
 	var snapshot: Dictionary = audio.diagnostics()
 	_check(snapshot.banks == 4, "four banks loaded")
 	_check(absf(snapshot.tension - 0.8) < 0.001, "parameter readback")
-	_check(absf(snapshot.master_volume - 0.25) < 0.001 and snapshot.master_muted, "settings reach FMOD Master")
+	_check(absf(snapshot.master_volume - 0.25) < 0.001 and not snapshot.master_muted, "settings reach FMOD Master")
+	_check(absf(snapshot.music_volume - 0.6) < 0.001 and absf(snapshot.sfx_volume - 0.4) < 0.001,
+		"music and sfx volumes reach FMOD")
+	if settings != null:
+		settings.update({"master_volume": 0.0}, false)
+	else:
+		audio.apply_settings({"master_volume": 0.0})
+	_check(audio.diagnostics().master_muted, "zero master volume mutes FMOD Master")
 	_check(audio.set_tension(9.0), "clamp tension input")
 	_check(absf(audio.diagnostics().tension - 1.0) < 0.001, "clamp readback")
 	await get_tree().create_timer(8.4).timeout

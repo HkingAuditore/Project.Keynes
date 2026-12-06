@@ -17,6 +17,9 @@ const MAX_VOICES := 12
 var music: AudioStreamPlayer
 var music_key := &""
 var _voices: Array[AudioStreamPlayer] = []
+var _voice_is_music: Array[bool] = []
+var _music_volume := 1.0
+var _sfx_volume := 1.0
 var _streams: Dictionary = {}
 ## 已经报过「缺失」的路径。只用来把重复的警告压成一条，**不缓存失败结果**：
 ## 音乐包异步挂载后仍会重新 load，语义不变。
@@ -37,8 +40,12 @@ var _lifecycle_paused := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	music = _player("Music")
+	music.volume_db = _linear_to_volume_db(_music_volume)
 	for index in MAX_VOICES:
-		_voices.append(_player("Effect%d" % index))
+		var voice := _player("Effect%d" % index)
+		voice.volume_db = _linear_to_volume_db(_sfx_volume)
+		_voices.append(voice)
+		_voice_is_music.append(false)
 	if OS.has_feature("web"):
 		var script: Variant = load("res://scripts/audio/web_music_stream.gd")
 		if script != null:
@@ -62,7 +69,7 @@ func _on_transitions_pack_ready() -> void:
 	_pending_cue_path = ""
 	if path.is_empty():
 		return
-	_one_shot(path)
+	_one_shot(path, true)
 
 
 func _request_suite_pack(era: int) -> void:
@@ -124,6 +131,7 @@ func play_suite(era: int, from_intro: bool = true, section: int = 0) -> bool:
 	var start: float = 0.0 if from_intro else INTRO_SECONDS[index]
 	if section > 0:
 		start = INTRO_SECONDS[index] + (clampi(section, 1, 3) - 1) * SECTION_SECONDS[index]
+	music.volume_db = _linear_to_volume_db(_music_volume)
 	music.play(start)
 	# If a suite is requested while the app is in the background, remember it but
 	# do not leak audio until the next foreground resume.
@@ -144,7 +152,7 @@ func play_music(key: StringName) -> bool:
 
 
 func play_cue(category: String, cue: StringName) -> bool:
-	return _one_shot(ROOT + category + "/" + String(cue) + ".ogg")
+	return _one_shot(ROOT + category + "/" + String(cue) + ".ogg", false)
 
 
 func play_transition(event_path: String) -> bool:
@@ -156,43 +164,57 @@ func play_transition(event_path: String) -> bool:
 	if not aliases.has(cue):
 		return false
 	var path := ROOT + "music/trans_" + String(aliases[cue]) + ".ogg"
-	var played := _one_shot(path)
+	var played := _one_shot(path, true)
 	if not played:
 		# Web：过场音效在 music_trans.pck 里，异步拉取后重放。
 		_request_transitions_pack(path)
 	return played
 
 
-func _one_shot(path: String) -> bool:
+func _one_shot(path: String, is_music: bool = false) -> bool:
 	if _lifecycle_paused:
 		return false
 	var stream := _stream(path)
 	if stream == null:
 		return false
 	# Reuse idle voices first; bound the mixer even when events arrive in a burst.
-	var voice := _voices[_next_voice]
-	for candidate in _voices:
-		if not candidate.playing:
-			voice = candidate
+	var voice_index := _next_voice
+	for index in _voices.size():
+		if not _voices[index].playing:
+			voice_index = index
 			break
-	_next_voice = (_next_voice + 1) % MAX_VOICES
+	var voice := _voices[voice_index]
+	_next_voice = (voice_index + 1) % MAX_VOICES
+	_voice_is_music[voice_index] = is_music
 	voice.stop()
 	voice.stream_paused = false
+	voice.volume_db = _linear_to_volume_db(_music_volume if is_music else _sfx_volume)
 	voice.stream = stream
 	voice.play()
 	return true
+
+
+static func _linear_to_volume_db(linear: float) -> float:
+	return linear_to_db(maxf(clampf(linear, 0.0, 1.0), 0.0001))
 
 
 ## Settings own the Godot Master bus on native platforms. GameSettings applies the
 ## same linear -> dB conversion, so both writers are absolute and idempotent; never
 ## use linear values here or the two would multiply.
 func apply_settings(values: Dictionary) -> void:
+	_music_volume = clampf(float(values.get("music_volume", 1.0)), 0.0, 1.0)
+	_sfx_volume = clampf(float(values.get("sfx_volume", 1.0)), 0.0, 1.0)
+	if music != null:
+		music.volume_db = _linear_to_volume_db(_music_volume)
+	for index in _voices.size():
+		var is_music := index < _voice_is_music.size() and _voice_is_music[index]
+		_voices[index].volume_db = _linear_to_volume_db(_music_volume if is_music else _sfx_volume)
 	var master := AudioServer.get_bus_index("Master")
 	if master < 0:
 		return
 	var linear := clampf(float(values.get("master_volume", 0.8)), 0.0, 1.0)
 	AudioServer.set_bus_volume_db(master, linear_to_db(maxf(linear, 0.0001)))
-	AudioServer.set_bus_mute(master, bool(values.get("master_muted", false)))
+	AudioServer.set_bus_mute(master, linear <= 0.0 or bool(values.get("master_muted", false)))
 
 
 func stop_music() -> void:
@@ -268,4 +290,6 @@ func diagnostics() -> Dictionary:
 		"lifecycle_paused": _lifecycle_paused, "music_stream_paused": music.stream_paused,
 		"master_volume": db_to_linear(AudioServer.get_bus_volume_db(master)),
 		"master_muted": AudioServer.is_bus_mute(master),
+		"music_volume": _music_volume,
+		"sfx_volume": _sfx_volume,
 		"timeline_ms": roundi(music.get_playback_position() * 1000.0)}

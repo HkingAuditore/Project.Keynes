@@ -52,11 +52,6 @@ func _ready() -> void:
 	volume.tooltip_text = "Master volume (this preview does not save settings)"
 	volume.value_changed.connect(func(value: float) -> void: GameSettings.update({"master_volume":value},false))
 	box.add_child(volume)
-	var mute := CheckButton.new()
-	mute.text = "Mute Master"
-	mute.button_pressed = bool(GameSettings.values().master_muted)
-	mute.toggled.connect(func(value: bool) -> void: GameSettings.update({"master_muted":value},false))
-	box.add_child(mute)
 	audio.play_prototype()
 	slider.grab_focus()
 	if OS.get_environment("PK_FMOD_CAPTURE") != "":

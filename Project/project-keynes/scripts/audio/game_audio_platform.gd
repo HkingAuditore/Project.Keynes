@@ -78,6 +78,8 @@ var status := "not_initialized"
 var backend := "not_initialized"
 var _system := 0
 var _master := 0
+var _music_volume := 1.0
+var _sfx_volume := 1.0
 var _banks: Array[int] = []
 
 ## era -> StudioBank 句柄。
@@ -310,14 +312,34 @@ func _connect_settings_and_feedback() -> void:
 
 
 func apply_settings(values: Dictionary) -> void:
+	_music_volume = clampf(float(values.get("music_volume", 1.0)), 0.0, 1.0)
+	_sfx_volume = clampf(float(values.get("sfx_volume", 1.0)), 0.0, 1.0)
 	if _native != null:
 		_native.apply_settings(values)
 		return
 	if status != "ready" or _master == 0:
 		return
-	ClassDB.class_call_static("StudioBus", "set_volume", _master,
-		clampf(float(values.get("master_volume", 0.8)), 0.0, 1.0))
-	ClassDB.class_call_static("StudioBus", "set_mute", _master, bool(values.get("master_muted", false)))
+	var master_volume := clampf(float(values.get("master_volume", 0.8)), 0.0, 1.0)
+	ClassDB.class_call_static("StudioBus", "set_volume", _master, master_volume)
+	ClassDB.class_call_static("StudioBus", "set_mute", _master,
+		master_volume <= 0.0 or bool(values.get("master_muted", false)))
+	_on_audio_volumes_updated()
+
+
+func _apply_music_volume(instance: int) -> void:
+	if instance == 0:
+		return
+	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _music_volume)
+
+
+func _apply_sfx_volume(instance: int) -> void:
+	if instance == 0:
+		return
+	ClassDB.class_call_static("StudioEventInstance", "set_volume", instance, _sfx_volume)
+
+
+func _on_audio_volumes_updated() -> void:
+	pass
 
 
 ## 启用 3D 监听（相机位置驱动）。调用前请确认事件已在 Studio 里加了 Spatialiser，
@@ -381,6 +403,7 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 	if _spatial_enabled and world_pos != Vector2.INF:
 		ClassDB.class_call_static("StudioEventInstance", "set_3d_attributes", instance,
 			Transform3D(Basis(), Vector3(world_pos.x, world_pos.y, 0.0)), Vector3.ZERO)
+	_apply_sfx_volume(instance)
 	var result := int(ClassDB.class_call_static("StudioEventInstance", "start", instance))
 	ClassDB.class_call_static("StudioEventInstance", "release", instance)
 	if result == 0:
@@ -416,6 +439,7 @@ func play_ui(cue: StringName = &"click") -> bool:
 	var instance := int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 	if instance == 0:
 		return false
+	_apply_sfx_volume(instance)
 	var result := int(ClassDB.class_call_static("StudioEventInstance", "start", instance))
 	ClassDB.class_call_static("StudioEventInstance", "release", instance)
 	if result == 0:
@@ -445,6 +469,7 @@ func _play_one_shot(event_path: String) -> bool:
 	var instance := int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 	if instance == 0:
 		return false
+	_apply_music_volume(instance)
 	var result := int(ClassDB.class_call_static("StudioEventInstance", "start", instance))
 	ClassDB.class_call_static("StudioEventInstance", "release", instance)
 	return result == 0

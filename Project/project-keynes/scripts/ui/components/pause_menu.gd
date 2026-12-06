@@ -230,7 +230,7 @@ func _show_settings() -> void:
 	var settings_service := get_node_or_null("/root/GameSettings")
 	var current: Dictionary = settings_service.values() if settings_service != null else {
 		"render_quality": "auto", "ui_scale_percent": 100,
-		"master_volume": 1.0, "master_muted": false}
+		"master_volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0}
 	var form := SettingsFormScene.instantiate() as VBoxContainer
 	_ensure_rows_scroll()
 	_rows.add_child(form)
@@ -274,9 +274,29 @@ func _show_settings() -> void:
 			scale.set_item_metadata(scale.item_count - 1, value)
 			if value == int(current.ui_scale_percent): scale.select(scale.item_count - 1)
 	var volume := form.get_node("Volume") as HSlider
-	volume.value = float(current.master_volume)
-	var mute := form.get_node("Mute") as CheckBox
-	mute.button_pressed = bool(current.master_muted)
+	var volume_value := form.get_node_or_null("VolumeHeader/VolumeValueLabel") as Label
+	var master_vol := float(current.get("master_volume", 0.8))
+	volume.value = master_vol
+	if volume_value != null:
+		volume_value.text = "%d%%" % int(round(master_vol * 100.0))
+		volume.value_changed.connect(func(val: float) -> void:
+			volume_value.text = "%d%%" % int(round(val * 100.0)))
+	var music_volume := form.get_node("MusicVolume") as HSlider
+	var music_value := form.get_node_or_null("MusicVolumeHeader/MusicVolumeValueLabel") as Label
+	var music_vol := float(current.get("music_volume", 1.0))
+	music_volume.value = music_vol
+	if music_value != null:
+		music_value.text = "%d%%" % int(round(music_vol * 100.0))
+		music_volume.value_changed.connect(func(val: float) -> void:
+			music_value.text = "%d%%" % int(round(val * 100.0)))
+	var sfx_volume := form.get_node("SfxVolume") as HSlider
+	var sfx_value := form.get_node_or_null("SfxVolumeHeader/SfxVolumeValueLabel") as Label
+	var sfx_vol := float(current.get("sfx_volume", 1.0))
+	sfx_volume.value = sfx_vol
+	if sfx_value != null:
+		sfx_value.text = "%d%%" % int(round(sfx_vol * 100.0))
+		sfx_volume.value_changed.connect(func(val: float) -> void:
+			sfx_value.text = "%d%%" % int(round(val * 100.0)))
 	var reduce_motion := form.get_node("ReduceMotion") as CheckBox
 	reduce_motion.button_pressed = bool(current.get("reduce_motion",false))
 	# AI 生成配置从这里进入：它是玩法设置，必须能在没有任何事件时打开。
@@ -288,7 +308,8 @@ func _show_settings() -> void:
 			var payload: Dictionary = graphics.settings_payload()
 			if event_options.value() != initial_event_mask:
 				payload["event_pause_mask"] = event_options.value()
-			payload.merge({"master_volume": volume.value, "master_muted": mute.button_pressed,
+			payload.merge({"master_volume": volume.value,
+				"music_volume": music_volume.value, "sfx_volume": sfx_volume.value,
 				"reduce_motion": reduce_motion.button_pressed})
 			# 触摸档：Scale 装缩放百分比，Layout 装布局档位。桌面档：只有百分比。
 			if layout_active:

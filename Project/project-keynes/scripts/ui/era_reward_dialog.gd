@@ -31,7 +31,10 @@ const CATEGORY_MAP := {
 @onready var _metrics: GridContainer = %Metrics
 @onready var _alert_icons: GridContainer = %AlertIcons
 
+const OFFER_DISMISS_GUARD_MSEC := 350
+
 var _offer_generation := 0
+var _offer_presented_msec := -1
 var _choices: Array[EraRewardChoice] = []
 var _alert_key_to_node := {
 	"unemployment": "Unemployment",
@@ -192,6 +195,7 @@ func _show_popup() -> void:
 func present_offer(offer: Dictionary) -> void:
 	_offer_generation = int(offer.get("offer_generation", 0))
 	_offer_open = true
+	_offer_presented_msec = Time.get_ticks_msec()
 	_pending = false
 	_close.disabled = false
 	_status.text = ""
@@ -320,6 +324,7 @@ func close_offer() -> void:
 	_offer_open = false
 	_pending = false
 	_offer_generation = 0
+	_offer_presented_msec = -1
 	_rewards.visible = false
 	_status.visible = false
 	_close.disabled = false
@@ -352,17 +357,22 @@ func close_overview(immediate: bool = false) -> void:
 func is_offer_open() -> bool:
 	return visible and _offer_open
 
+func _in_offer_dismiss_guard() -> bool:
+	return _offer_open and _offer_presented_msec >= 0 \
+		and (Time.get_ticks_msec() - _offer_presented_msec) < OFFER_DISMISS_GUARD_MSEC
+
+
 func _input(event: InputEvent) -> void:
 	if not visible or _closing:
 		return
 	if event.is_action_pressed("player_cancel") or event.is_action_pressed("ui_cancel"):
-		if not _pending:
+		if not _pending and not _in_offer_dismiss_guard():
 			dismiss_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		# 纸徽本身保留点击开关；其余空白点击收起并消费，避免误选地图。
 		var badge_rect := Rect2(Vector2(get_viewport_rect().size.x * 0.5 - UITokens.ERA_BADGE_SIZE * 0.5, 0), Vector2(UITokens.ERA_BADGE_SIZE, UITokens.ERA_BADGE_SIZE + UITokens.ERA_BADGE_OPEN_Y))
 		if not _popup.get_global_rect().has_point(event.position) and not badge_rect.has_point(event.position):
-			if not _pending:
+			if not _pending and not _in_offer_dismiss_guard():
 				dismiss_requested.emit()
 			get_viewport().set_input_as_handled()

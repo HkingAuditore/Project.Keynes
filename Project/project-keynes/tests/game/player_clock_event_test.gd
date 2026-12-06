@@ -10,6 +10,24 @@ class AudioSituation extends RefCounted:
 		deltas.append(delta)
 		return {"tension_write_due": false}
 
+class EraLockController extends PlayerController:
+	var locked := true
+	var reopen_calls := 0
+	func sync_ui() -> void: pass
+	func _configure_narrative_runtime() -> void: pass
+	func era_reward_locked() -> bool:
+		return locked
+	func open_era_reward_offer() -> void:
+		reopen_calls += 1
+
+class EraLockUI extends RefCounted:
+	var ceremony := false
+	var modal_open := false
+	func is_era_ceremony_playing() -> bool:
+		return ceremony
+	func is_era_reward_modal_open() -> bool:
+		return modal_open
+
 class CeremonySurface extends RefCounted:
 	var _era_indicator: EraIndicator
 	var _era_ceremony: EraAscensionCeremony
@@ -84,6 +102,7 @@ func _run() -> void:
 	_expect("ending a ceremony does not release a manual pause", second.paused)
 	_expect("ending a ceremony clears the displayed era", ceremony._era_ceremony_index == -1)
 	_expect("ending a ceremony rechecks deferred story presentation", ceremony.workspace_rechecks == 1)
+	_check_dismissed_era_reward_reopens_on_resume()
 	controller.free()
 	first.free()
 	second.free()
@@ -121,6 +140,39 @@ func _pause_clock(clock: WorldClock) -> void:
 	clock.pause(true)
 func _save_clock(clock: WorldClock) -> void:
 	clock.pause(true)
+
+func _check_dismissed_era_reward_reopens_on_resume() -> void:
+	var clock := WorldClock.new()
+	clock.auto_start = false
+	root.add_child(clock)
+	clock.set_process(false)
+	clock.pause(false)
+	var ui := EraLockUI.new()
+	var ctrl := EraLockController.new()
+	ctrl.set("_world_clock", clock)
+	ctrl.set("_ui_manager", ui)
+	# Refusal cases: ceremony playing, modal already open, or not locked.
+	ui.ceremony = true
+	PlayerController.ClockPresentation._on_pause_toggled(ctrl, false)
+	_expect("resume does not reopen era reward while ceremony plays", ctrl.reopen_calls == 0)
+	ui.ceremony = false
+	ui.modal_open = true
+	PlayerController.ClockPresentation._on_pause_toggled(ctrl, false)
+	_expect("resume does not reopen era reward when modal is already open", ctrl.reopen_calls == 0)
+	ui.modal_open = false
+	ctrl.locked = false
+	PlayerController.ClockPresentation._on_pause_toggled(ctrl, false)
+	_expect("resume does not reopen era reward when unlocked", ctrl.reopen_calls == 0)
+	# Active dismissed lock: pause_toggled(false) and speed selection both reopen.
+	ctrl.locked = true
+	PlayerController.ClockPresentation._on_pause_toggled(ctrl, true)
+	_expect("explicit pause does not reopen dismissed era reward", ctrl.reopen_calls == 0 and clock.paused)
+	PlayerController.ClockPresentation._on_pause_toggled(ctrl, false)
+	_expect("clicking play reopens dismissed era reward and unpauses", ctrl.reopen_calls == 1 and not clock.paused)
+	PlayerController.ClockPresentation._on_speed_selected(ctrl, 10.0)
+	_expect("selecting speed reopens dismissed era reward", ctrl.reopen_calls == 2 and clock.speed_multiplier == 10.0)
+	ctrl.free()
+	clock.free()
 func _expect(label: String, value: bool) -> void:
 	if not value:
 		failures += 1
