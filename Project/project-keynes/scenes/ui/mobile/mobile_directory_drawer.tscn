@@ -1,0 +1,84 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/mobile/mobile_directory_drawer.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/components/touch_hit_button.gd" id="2_hit"]
+[ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="3_theme"]
+
+[node name="MobileDirectoryDrawer" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+script = ExtResource("1_script")
+
+[node name="Scrim" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.02, 0.015, 0.48)
+
+[node name="Drawer" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 310.0
+offset_bottom = -10.0
+grow_vertical = 2
+theme_type_variation = &"PKArchivePanel"
+
+[node name="Margin" type="MarginContainer" parent="Drawer"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="Column" type="VBoxContainer" parent="Drawer/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="Drawer/Margin/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Drawer/Margin/Column/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKSectionTitle"
+theme_override_font_sizes/font_size = 20
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="CloseButton" type="Button" parent="Drawer/Margin/Column/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(42, 42)
+layout_mode = 2
+theme_type_variation = &"PKIconButton"
+theme_override_font_sizes/font_size = 20
+text = "×"
+script = ExtResource("2_hit")
+
+[node name="ListScroll" type="ScrollContainer" parent="Drawer/Margin/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Items" type="VBoxContainer" parent="Drawer/Margin/Column/ListScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

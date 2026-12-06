@@ -1,0 +1,209 @@
+extends RefCounted
+
+## 移动端与极窄窗的国家事务外壳：
+##   - 顶部单行 MobileDrillHeader（「☰ 目录」+「国家 · 章节」+「×」），彻底省掉 132px 窄竖轨与挤爆的横排导航；
+##   - 点击「☰ 目录」弹出 MobileDirectoryDrawer 侧滑全高目录；
+##   - 停靠看图（set_docked(true)）在移动端折叠为顶部 MapWorkModePill，把 95% 地图还给玩家，
+##     在桌面端同步隐藏 Scrim 并放行鼠标，修复停靠后地图仍被遮罩锁死的问题；
+##   - 接入 UIScreenStack 的 has_mobile_subview / pop_mobile_subview 逐级返回。
+
+const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+const DrillHeaderScene := preload("res://scenes/ui/mobile/mobile_drill_header.tscn")
+const DirectoryDrawerScene := preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
+const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
+
+var _header: Control = null
+var _drawer: Control = null
+var _dock_pill: Control = null
+var _active_shell: bool = false
+
+
+func is_active(panel: Control) -> bool:
+	if panel == null or not panel.is_inside_tree():
+		return false
+	var prof := ViewportProfileScript.from_control(panel)
+	return bool(prof.get("hierarchical", false))
+
+
+func is_header_visible() -> bool:
+	return _header != null and _header.visible
+
+
+func sync(panel) -> void:
+	if panel == null or panel._dialog == null or panel._center == null:
+		return
+	var scrim := panel.get_node_or_null("Scrim") as Control
+	var active := is_active(panel)
+	_active_shell = active
+
+	# 无论桌面或移动端：停靠看图时必须撤掉全屏遮罩并放行地图输入。
+	if scrim != null:
+		scrim.visible = not panel._docked
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if panel._docked else Control.MOUSE_FILTER_STOP
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE if panel._docked else Control.MOUSE_FILTER_STOP
+
+	if not active:
+		_dismiss_dock_pill()
+		if is_instance_valid(_drawer):
+			_drawer.call("close_drawer")
+		if _header != null:
+			_header.visible = false
+		panel._center.visible = true
+		return
+
+	_ensure_header(panel)
+	if panel._docked and panel.visible:
+		panel._center.visible = false
+		_show_dock_pill(panel)
+		return
+	_dismiss_dock_pill()
+	panel._center.visible = true
+
+	# 移动端与极窄窗：单行页眉 + 侧滑目录，释放左右与顶部有效内容面积。
+	panel._nav_rail.visible = false
+	panel._header_panel.visible = false
+	panel._mobile_nav.visible = false
+	var mobile_bar := panel._mobile_nav.get_parent() as Control
+	if mobile_bar != null:
+		mobile_bar.visible = false
+	var compact_close := panel.get_node_or_null("%CompactClose") as Control
+	if compact_close != null:
+		compact_close.visible = false
+	if _header != null:
+		_header.visible = true
+		update_header(panel)
+
+
+func update_header(panel) -> void:
+	if _header == null or panel == null:
+		return
+	var country_name := String(panel._model.get("country_name", "国家事务")).strip_edges()
+	var def: Dictionary = panel._definition_for(panel._section_id)
+	var section_title := String(def.get("title", def.get("label", "事务"))).strip_edges()
+	var label := "%s · %s" % [country_name, section_title] if not country_name.is_empty() else section_title
+	_header.call("set_root", StringName(panel._section_id if not String(panel._section_id).is_empty() else "country"), label)
+
+
+func on_panel_closed() -> void:
+	_dismiss_dock_pill()
+	if is_instance_valid(_drawer):
+		_drawer.call("close_drawer")
+
+
+func has_mobile_subview(panel) -> bool:
+	if panel == null:
+		return false
+	if is_instance_valid(_drawer) and bool(_drawer.call("is_open")):
+		return true
+	if _active_shell and panel._docked:
+		return true
+	var ws := _active_workspace(panel)
+	if ws != null and ws.has_method("has_mobile_subview") and bool(ws.call("has_mobile_subview")):
+		return true
+	return false
+
+
+func pop_mobile_subview(panel) -> bool:
+	if panel == null:
+		return false
+	if is_instance_valid(_drawer) and bool(_drawer.call("is_open")):
+		_drawer.call("close_drawer")
+		return true
+	if _active_shell and panel._docked:
+		panel.set_docked(false)
+		return true
+	var ws := _active_workspace(panel)
+	if ws != null and ws.has_method("pop_mobile_subview") and bool(ws.call("pop_mobile_subview")):
+		return true
+	return false
+
+
+func open_section_drawer(panel) -> void:
+	var host := ViewportProfileScript.modal_host_for(panel)
+	if host == null:
+		return
+	if not is_instance_valid(_drawer):
+		_drawer = DirectoryDrawerScene.instantiate() as Control
+		_drawer.name = "MobileDirectoryDrawer"
+		_drawer.item_selected.connect(func(item_id: StringName, _item: Dictionary) -> void:
+			var target := String(item_id)
+			if not target.is_empty():
+				panel._request_section(target))
+		host.add_child(_drawer)
+	var items: Array = []
+	for raw in panel.SECTION_DEFINITIONS:
+		var def := raw as Dictionary
+		var sid := String(def.get("id", ""))
+		var title := String(def.get("title", def.get("label", sid)))
+		var sub := String(def.get("subtitle", ""))
+		items.append({
+			"id": StringName(sid),
+			"label": title,
+			"badge": "当前" if sid == String(panel._section_id) else sub,
+			"icon_key": def.get("icon", &"country.affairs"),
+			"disabled": not bool(def.get("available", true)),
+			"active": sid == String(panel._section_id),
+		})
+	var country_name := String(panel._model.get("country_name", "国家事务")).strip_edges()
+	_drawer.call("open_items", country_name if not country_name.is_empty() else "国家事务",
+		items, StringName(panel._section_id), "left")
+
+
+func _ensure_header(panel) -> void:
+	if _header != null:
+		return
+	var page_area := panel.get_node_or_null("Center/Dialog/Main/PageSurface/PageArea") as VBoxContainer
+	if page_area == null:
+		return
+	_header = DrillHeaderScene.instantiate() as Control
+	_header.name = "CountryMobileHeader"
+	_header.call("configure_actions", "", true, "☰ 目录")
+	_header.back_requested.connect(func(_popped: Dictionary, _cur: Dictionary) -> void:
+		open_section_drawer(panel))
+	_header.close_pressed.connect(func() -> void: panel.close_from_player())
+	page_area.add_child(_header)
+	page_area.move_child(_header, 0)
+
+
+func _show_dock_pill(panel) -> void:
+	var host := ViewportProfileScript.modal_host_for(panel)
+	if host == null:
+		return
+	if not is_instance_valid(_dock_pill):
+		_dock_pill = MapWorkModePillScene.instantiate() as Control
+		_dock_pill.name = "CountryDockPill"
+		host.add_child(_dock_pill)
+	var def: Dictionary = panel._definition_for(panel._section_id)
+	var sec_label := String(def.get("title", def.get("label", "国家事务")))
+	_dock_pill.call("present", {
+		"id": &"country_dock",
+		"prompt": "地图定位预览 · %s" % sec_label,
+		"icon_key": def.get("icon", &"country.affairs"),
+		"return_label": "回到卷宗",
+		"show_cancel": true,
+		"top_offset": 84.0,
+		"on_return": func() -> void: panel.set_docked(false),
+		"on_cancel": func() -> void:
+			panel.set_docked(false)
+			panel.close_from_player(),
+	})
+
+
+func _dismiss_dock_pill() -> void:
+	if is_instance_valid(_dock_pill):
+		_dock_pill.call("dismiss", &"country_dock")
+
+
+func _active_workspace(panel) -> Control:
+	match String(panel._section_id):
+		"technology":
+			return panel._technology_workspace
+		"economy":
+			return panel._economy_dossier
+		"politics":
+			return panel._politics_workspace
+		"military":
+			return panel._military_workspace
+		"diplomacy":
+			return panel._diplomacy_workspace
+	return null

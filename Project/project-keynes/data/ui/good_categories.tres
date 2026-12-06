@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="GoodCategoryTable" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/good_category_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+categories = Array[Dictionary]([{
+"color": Color(0.34, 0.48, 0.31, 1),
+"goods": PackedStringArray("wheat_grain", "rice_grain", "corn_grain", "grain", "potatoes", "vegetables", "gathered_plants", "fish", "meat", "game_meat", "livestock_products", "bread", "prepared_staples", "processed_food", "frozen_food", "canned_fish", "dairy_products", "edible_oil", "beverages", "salt", "spices"),
+"icon": "economy.crop",
+"id": "food",
+"name": "食物",
+"show_in_board": true
+}, {
+"color": Color(0.62, 0.36, 0.19, 1),
+"goods": PackedStringArray("clothing", "fine_clothing", "footwear", "cloth", "leather", "leather_goods", "fur"),
+"icon": "good.clothing",
+"id": "clothing",
+"name": "衣着",
+"show_in_board": true
+}, {
+"color": Color(0.69, 0.49, 0.24, 1),
+"goods": PackedStringArray("pottery", "glassware", "metal_housewares", "furniture", "fine_furniture", "soap", "detergent", "household_appliances", "jewelry", "medicinal_herbs", "pharmaceuticals", "antibiotics", "manuscripts", "paper", "printed_materials", "radio_equipment", "computers", "automobiles"),
+"icon": "metric.goods",
+"id": "consumer",
+"name": "消费品",
+"show_in_board": true
+}, {
+"color": Color(0.45, 0.36, 0.27, 1),
+"goods": PackedStringArray("iron_ore", "copper_ore", "tin_ore", "lead_ore", "zinc_ore", "bauxite", "manganese_ore", "rare_earth_ore", "phosphate_rock", "sulfur", "saltpeter", "limestone", "silica_sand", "clay", "raw_stone", "flint", "brine", "gold", "silver", "coal", "crude_oil", "natural_gas", "charcoal", "coke", "refined_fuel", "electricity", "nuclear_fuel", "logs", "reed_bundle", "turf_block", "seed_cotton", "cotton_fiber", "flax_fiber", "bast_fiber", "wool", "raw_hide", "latex", "natural_rubber", "horses", "ammonia", "nitric_acid", "industrial_chemicals", "petrochemicals", "plastics", "synthetic_rubber", "synthetic_fiber", "dyestuff", "fertilizer", "lubricants", "explosives"),
+"icon": "economy.resource",
+"id": "raw_energy",
+"name": "原料能源",
+"show_in_board": true
+}, {
+"color": Color(0.27, 0.42, 0.4, 1),
+"goods": PackedStringArray("adobe_brick", "bricks", "lime", "cement", "concrete", "glass", "lumber", "construction_components", "packaging", "wrought_iron", "steel", "stainless_steel", "copper", "tin", "lead", "zinc", "aluminum", "rare_earth_metals", "wire", "insulated_cable", "chipped_stone_tools", "copper_tools", "bronze_tools", "tools", "precision_tools", "machine_parts", "steam_engines", "engines", "electric_motor", "agricultural_machinery", "industrial_machinery", "electrical_equipment", "batteries", "railway_equipment", "oceanic_vessels", "telecom_equipment", "electronic_components", "semiconductors", "advanced_chips", "scientific_instruments", "reactor_components", "autonomous_systems"),
+"icon": "economy.building.factory",
+"id": "industry",
+"name": "工业建材",
+"show_in_board": true
+}, {
+"color": Color(0.48, 0.16, 0.1, 1),
+"goods": PackedStringArray("stone_spears", "bronze_weapons", "iron_weapons", "steel_blades", "bows", "war_chariots", "siege_engines", "hide_armor", "iron_armor", "plate_armor", "ballistic_armor", "armor_plate", "matchlocks", "flintlocks", "rifles", "automatic_rifles", "smart_rifles", "bronze_cannon", "steel_artillery", "howitzers", "missile_launchers", "black_powder", "smokeless_powder", "modern_propellant", "powder_shot", "cartridges", "modern_munitions", "guided_munitions", "early_tanks", "modern_tanks", "combat_drones", "military_electronics"),
+"icon": "military.good.melee_arms",
+"id": "military",
+"name": "军备",
+"show_in_board": true
+}, {
+"color": Color(0.31, 0.43, 0.53, 1),
+"goods": PackedStringArray("technology_points"),
+"icon": "metric.technology",
+"id": "knowledge",
+"name": "知识产出",
+"show_in_board": false
+}])
+fallback_category = &"consumer"

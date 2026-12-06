@@ -1,0 +1,33 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/hud_alert_strip.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud_alert_flag.tscn" id="2_flag"]
+
+[node name="HudAlertStrip" type="HBoxContainer"]
+visible = false
+mouse_filter = 2
+theme_override_constants/separation = 6
+script = ExtResource("1_script")
+
+[node name="Flag0" parent="." instance=ExtResource("2_flag")]
+layout_mode = 2
+
+[node name="Flag1" parent="." instance=ExtResource("2_flag")]
+layout_mode = 2
+
+[node name="Flag2" parent="." instance=ExtResource("2_flag")]
+layout_mode = 2
+
+[node name="Flag3" parent="." instance=ExtResource("2_flag")]
+layout_mode = 2
+
+[node name="Overflow" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(44, 38)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"PKHUDButton"
+text = "+1"
+metadata/ui_sound = &"open"

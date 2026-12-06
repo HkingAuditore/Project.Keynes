@@ -1,0 +1,59 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/mobile/mobile_drill_stack.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/ui/components/touch_hit_button.gd" id="2_hit"]
+[ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="3_theme"]
+
+[node name="MobileDrillHeader" type="PanelContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme = ExtResource("3_theme")
+theme_type_variation = &"PKArchiveBand"
+script = ExtResource("1_script")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="Row" type="HBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BackButton" type="Button" parent="Margin/Row"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(78, 40)
+layout_mode = 2
+theme_type_variation = &"PKHUDButton"
+text = "← 返回"
+script = ExtResource("2_hit")
+
+[node name="Breadcrumb" type="Label" parent="Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKSectionTitle"
+theme_override_font_sizes/font_size = 18
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="SecondaryButton" type="Button" parent="Margin/Row"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_type_variation = &"PKHUDButton"
+script = ExtResource("2_hit")
+
+[node name="CloseButton" type="Button" parent="Margin/Row"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+theme_type_variation = &"PKIconButton"
+theme_override_font_sizes/font_size = 20
+text = "×"
+script = ExtResource("2_hit")

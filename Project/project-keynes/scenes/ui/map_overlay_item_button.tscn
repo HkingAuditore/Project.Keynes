@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[node name="MapOverlayItemButton" type="Button"]
+custom_minimum_size = Vector2(142, 38)
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+theme_type_variation = &"PKDossierChip"
+alignment = 0
+text_overrun_behavior = 3
+clip_text = true
+theme_override_constants/icon_max_width = 22
+theme_override_constants/h_separation = 6
+metadata/ui_sound = &"page"
