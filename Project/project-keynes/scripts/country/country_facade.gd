@@ -4,6 +4,7 @@ extends RefCounted
 const CommitSignals = preload("res://scripts/country/country_commit_signals.gd")
 
 const TaxOverrideBatch = preload("res://scripts/country/country_tax_override_batch.gd")
+const DistrictFacade = preload("res://scripts/country/country_district_facade.gd")
 
 signal country_committed(report: Dictionary)
 
@@ -59,6 +60,12 @@ enum Opcode {
 	ANNEX_COUNTRY = 27,
 	## stable_id carries the political regime stable id for this opcode.
 	SET_POLITICAL_REGIME = 28,
+	ADD_ADMIN_DISTRICT = 29,
+	REMOVE_ADMIN_DISTRICT = 30,
+	SET_DISTRICT_TAX_DEFAULT = 31,
+	SET_DISTRICT_TAX_OVERRIDE = 32,
+	CLEAR_DISTRICT_TAX_OVERRIDE = 33,
+	CLEAR_DISTRICT_TAX_POLICY = 34,
 }
 
 enum TaxKind {
@@ -422,39 +429,23 @@ func set_cell_tax_default_basis_points(handle: int, cell: int, kind: int,
 		return {"ok": false, "reason": "invalid tax assessment mode"}
 	if not _tax_value_valid(assessment_mode, rate_basis_points):
 		return {"ok": false, "reason": "tax value out of range for assessment mode"}
-	return submit([{
-		"opcode": Opcode.SET_CELL_TAX_DEFAULT,
-		"target_handle": handle,
-		"cell": cell,
-		"tax_kind": kind,
-		"tax_rate_basis_points": rate_basis_points,
-		"tax_assessment_mode": assessment_mode,
-		"effective_day": effective_day,
-		"sequence": sequence,
-	}])
-
+	return submit([{"opcode": Opcode.SET_CELL_TAX_DEFAULT, "target_handle": handle,
+		"cell": cell, "tax_kind": kind, "tax_rate_basis_points": rate_basis_points,
+		"tax_assessment_mode": assessment_mode, "effective_day": effective_day,
+		"sequence": sequence}])
 
 func clear_cell_tax_default(handle: int, cell: int, kind: int,
 		effective_day: int, sequence: int) -> Dictionary:
 	if kind < TaxKind.INCOME or kind > TaxKind.EXPORT:
 		return {"ok": false, "reason": "invalid tax kind"}
-	return submit([{
-		"opcode": Opcode.CLEAR_CELL_TAX_DEFAULT,
-		"target_handle": handle,
-		"cell": cell,
-		"tax_kind": kind,
-		"effective_day": effective_day,
-		"sequence": sequence,
-	}])
-
+	return submit([{"opcode": Opcode.CLEAR_CELL_TAX_DEFAULT, "target_handle": handle,
+		"cell": cell, "tax_kind": kind, "effective_day": effective_day, "sequence": sequence}])
 
 func set_cell_tax_override(handle: int, cell: int, kind: int,
 		item_id: StringName, rate_percent: int, effective_day: int,
 		sequence: int) -> Dictionary:
 	return set_cell_tax_override_basis_points(
-		handle, cell, kind, item_id, rate_percent * 100,
-		effective_day, sequence)
-
+		handle, cell, kind, item_id, rate_percent * 100, effective_day, sequence)
 
 func set_cell_tax_override_basis_points(handle: int, cell: int, kind: int,
 		item_id: StringName, rate_basis_points: int, effective_day: int,
@@ -466,51 +457,89 @@ func set_cell_tax_override_basis_points(handle: int, cell: int, kind: int,
 		return {"ok": false, "reason": "invalid tax assessment mode"}
 	if not _tax_value_valid(assessment_mode, rate_basis_points):
 		return {"ok": false, "reason": "tax value out of range for assessment mode"}
-	return submit([{
-		"opcode": Opcode.SET_CELL_TAX_OVERRIDE,
-		"target_handle": handle,
-		"cell": cell,
-		"tax_kind": kind,
-		"tax_item": item,
-		"stable_id": String(item_id),
-		"tax_rate_basis_points": rate_basis_points,
-		"tax_assessment_mode": assessment_mode,
-		"effective_day": effective_day,
-		"sequence": sequence,
-	}])
-
+	return submit([{"opcode": Opcode.SET_CELL_TAX_OVERRIDE, "target_handle": handle,
+		"cell": cell, "tax_kind": kind, "tax_item": item, "stable_id": String(item_id),
+		"tax_rate_basis_points": rate_basis_points, "tax_assessment_mode": assessment_mode,
+		"effective_day": effective_day, "sequence": sequence}])
 
 func clear_cell_tax_override(handle: int, cell: int, kind: int,
 		item_id: StringName, effective_day: int, sequence: int) -> Dictionary:
 	var item := _tax_item_index(kind, item_id)
 	if item < 0:
 		return {"ok": false, "reason": "unknown tax item: %s" % String(item_id)}
-	return submit([{
-		"opcode": Opcode.CLEAR_CELL_TAX_OVERRIDE,
-		"target_handle": handle,
-		"cell": cell,
-		"tax_kind": kind,
-		"tax_item": item,
-		"stable_id": String(item_id),
-		"effective_day": effective_day,
-		"sequence": sequence,
-	}])
-
+	return submit([{"opcode": Opcode.CLEAR_CELL_TAX_OVERRIDE, "target_handle": handle,
+		"cell": cell, "tax_kind": kind, "tax_item": item, "stable_id": String(item_id),
+		"effective_day": effective_day, "sequence": sequence}])
 
 func clear_cell_tax_policy(handle: int, cell: int, effective_day: int,
 		sequence: int) -> Dictionary:
-	return submit([{
-		"opcode": Opcode.CLEAR_CELL_TAX_POLICY,
-		"target_handle": handle,
-		"cell": cell,
-		"effective_day": effective_day,
-		"sequence": sequence,
-	}])
-
+	return submit([{"opcode": Opcode.CLEAR_CELL_TAX_POLICY, "target_handle": handle,
+		"cell": cell, "effective_day": effective_day, "sequence": sequence}])
 
 func cell_tax_policy_snapshot(cell: int) -> Dictionary:
-	return _world_ext.get_country_cell_tax_policy_snapshot(cell) \
-		if _configured else {}
+	return _world_ext.get_country_cell_tax_policy_snapshot(cell) if _configured else {}
+
+func districts_snapshot(handle: int) -> Dictionary:
+	return _world_ext.get_country_districts_snapshot(handle) if _configured else {}
+
+func preview_admin_district(handle: int, center_cell: int) -> Dictionary:
+	return _world_ext.preview_country_admin_district(handle, center_cell) if _configured else {}
+
+func cell_district_info(cell: int) -> Dictionary:
+	return _world_ext.get_country_cell_district_info(cell) if _configured else {}
+
+func world_district_overlay_snapshot() -> Dictionary:
+	return _world_ext.get_world_district_overlay_snapshot() if _configured else {}
+
+func capture_district_topology(neighbors: PackedInt32Array, base_landform: PackedByteArray,
+		base_vegetation: PackedByteArray, has_river: PackedByteArray,
+		canal_edge_mask: PackedByteArray = PackedByteArray()) -> Dictionary:
+	if not _configured:
+		return {"ok": false, "reason": "country_not_configured"}
+	return _world_ext.capture_country_district_topology(
+		neighbors, base_landform, base_vegetation, has_river, canal_edge_mask)
+
+func refresh_district_canals(canal_edge_mask: PackedByteArray) -> Dictionary:
+	if not _configured:
+		return {"ok": false, "reason": "country_not_configured"}
+	return _world_ext.refresh_country_district_canals(canal_edge_mask)
+
+func submit_add_admin_district(handle: int, center_cell: int, effective_day: int,
+		display_name: String = "", sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.add_command(
+		Opcode.ADD_ADMIN_DISTRICT, handle, center_cell, effective_day, display_name, sequence)])
+
+func submit_remove_admin_district(handle: int, district_id: int, effective_day: int,
+		center_cell: int = -1, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.remove_command(
+		Opcode.REMOVE_ADMIN_DISTRICT, handle, district_id, effective_day, center_cell, sequence)])
+
+func submit_set_district_tax_default(handle: int, district_id: int, kind: int, rate_bp: int,
+		effective_day: int, assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.tax_default_command(
+		Opcode.SET_DISTRICT_TAX_DEFAULT, handle, district_id, kind, rate_bp, effective_day, assessment_mode, sequence)])
+
+func submit_set_district_tax_override(handle: int, district_id: int, kind: int,
+		item_id: StringName, rate_bp: int, effective_day: int,
+		assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
+	var item := _tax_item_index(kind, item_id)
+	if item < 0:
+		return {"ok": false, "reason": "country_district_tax_item_unknown"}
+	return submit([DistrictFacade.tax_override_command(
+		Opcode.SET_DISTRICT_TAX_OVERRIDE, handle, district_id, kind, item, rate_bp, effective_day, assessment_mode, sequence)])
+
+func submit_clear_district_tax_override(handle: int, district_id: int, kind: int,
+		item_id: StringName, effective_day: int, sequence: int = 0) -> Dictionary:
+	var item := _tax_item_index(kind, item_id)
+	if item < 0:
+		return {"ok": false, "reason": "country_district_tax_item_unknown"}
+	return submit([DistrictFacade.tax_clear_override_command(
+		Opcode.CLEAR_DISTRICT_TAX_OVERRIDE, handle, district_id, kind, item, effective_day, sequence)])
+
+func submit_clear_district_tax_policy(handle: int, district_id: int,
+		effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.tax_clear_policy_command(
+		Opcode.CLEAR_DISTRICT_TAX_POLICY, handle, district_id, effective_day, sequence)])
 
 
 func fiscal_snapshot(handle: int) -> Dictionary:
@@ -681,66 +710,53 @@ func worker_read_view(after_generation: int = 0) -> Dictionary:
 		if _world_ext != null else {"ok": false, "code": "country_worker_read_view_api_missing"}
 
 
-func service_worker_peer_adapter(max_intents: int = 64,
-		shadow_replay: bool = true) -> Dictionary:
+func service_worker_peer_adapter(max_intents: int = 64, shadow_replay: bool = true) -> Dictionary:
 	return _world_ext.service_country_worker_peer_adapter(
 		clampi(max_intents, 1, 4096), shadow_replay) if _world_ext != null else {
 		"ok": false, "code": "country_worker_adapter_api_missing"}
-
 
 func economy_asset_protocol_status() -> Dictionary:
 	return _world_ext.get_country_economy_asset_protocol_status() if _world_ext != null else {
 		"ok": false, "code": "country_economy_asset_protocol_api_missing"}
 
-
 func poll_economy_asset_request() -> Dictionary:
 	return _world_ext.poll_country_economy_asset_request() if _world_ext != null else {
 		"ok": false, "code": "country_economy_asset_protocol_api_missing"}
-
 
 func submit_economy_asset_result(result: Dictionary) -> Dictionary:
 	return _world_ext.submit_country_economy_asset_result(result) if _world_ext != null else {
 		"ok": false, "code": "country_economy_asset_protocol_api_missing"}
 
-
 func capture_annual_state() -> PackedByteArray:
 	return _world_ext.capture_annual_report_state() if _world_ext != null else PackedByteArray()
 
-
 func annual_status() -> Dictionary:
 	return _world_ext.get_annual_report_status() if _world_ext != null else {"ok": false}
-
 
 func restore_annual_state(bytes: PackedByteArray) -> Dictionary:
 	return _world_ext.restore_annual_report_state(bytes) if _world_ext != null else {
 		"ok": false, "reason": "annual_provider_missing"}
 
-
 func begin_forensics_save(chunk_bytes: int) -> Dictionary:
 	return _world_ext.begin_country_forensics_save(chunk_bytes) if _world_ext != null else {
 		"ok": false, "reason": "country_provider_missing"}
 
-
 func read_forensics_save_chunk(chunk_bytes: int) -> PackedByteArray:
 	return _world_ext.read_country_save_chunk(chunk_bytes) if _world_ext != null else PackedByteArray()
-
 
 func end_forensics_save() -> Dictionary:
 	return _world_ext.end_country_save() if _world_ext != null else {
 		"ok": false, "reason": "country_provider_missing"}
 
-
 func ui_snapshot(handle: int, section_mask: int) -> Dictionary:
-	return _world_ext.get_country_ui_snapshot(handle, section_mask) if _configured  else {
+	return _world_ext.get_country_ui_snapshot(handle, section_mask) if _configured else {
 			"ok": false, "reason": "country_ui_snapshot_unavailable"}
 
 func dispatch_committed_events(result: Dictionary) -> void:
 	CommitSignals.dispatch_committed_events(self, result, Opcode)
 
-
 func dispatch_worker_committed_view(view: Dictionary) -> void:
 	CommitSignals.dispatch_worker_committed_view(self, view)
-
 
 func is_configured() -> bool:
 	return _configured

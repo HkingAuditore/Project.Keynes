@@ -1,0 +1,150 @@
+        } else if (command.opcode == COMMAND_ADD_ADMIN_DISTRICT) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            if (command.cell < 0 || command.cell >= _cell_count ||
+                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                owner_of(command.cell) != slot) {
+                error = "country_admin_district_center_invalid";
+                break;
+            }
+            int32_t existing_count = 0;
+            bool duplicate_center = false;
+            for (const AdminDistrict &d : batch.admin_districts) {
+                if (d.country_slot != slot) continue;
+                ++existing_count;
+                if (d.center_cell == command.cell) duplicate_center = true;
+            }
+            if (duplicate_center) {
+                error = "country_admin_district_center_exists";
+                break;
+            }
+            const int32_t limit = country_district_limit(slot);
+            if (existing_count >= limit) {
+                error = "country_admin_district_limit_reached";
+                break;
+            }
+            AdminDistrict created;
+            created.district_id = batch.next_admin_district_id++;
+            created.country_slot = slot;
+            created.center_cell = command.cell;
+            created.tax_policy_id = 0u;
+            created.name_override = command.display_name;
+            batch.admin_districts.push_back(std::move(created));
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
+        } else if (command.opcode == COMMAND_REMOVE_ADMIN_DISTRICT) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            auto it = batch.admin_districts.end();
+            for (auto cur = batch.admin_districts.begin();
+                 cur != batch.admin_districts.end(); ++cur) {
+                if (cur->country_slot != slot) continue;
+                if ((command.aux > 0 && cur->district_id == command.aux) ||
+                    (command.aux <= 0 && cur->center_cell == command.cell)) {
+                    it = cur;
+                    break;
+                }
+            }
+            if (it == batch.admin_districts.end()) {
+                error = "country_admin_district_not_found";
+                break;
+            }
+            const int32_t capital = slot < static_cast<int32_t>(batch.countries.capital_cell.size())
+                ? batch.countries.capital_cell[static_cast<size_t>(slot)] : -1;
+            if (capital >= 0 && it->center_cell == capital) {
+                error = "country_admin_district_capital_protected";
+                break;
+            }
+            batch.district_tax_updates.erase(it->district_id);
+            batch.admin_districts.erase(it);
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
+        } else if (command.opcode >= COMMAND_SET_DISTRICT_TAX_DEFAULT &&
+                   command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            const AdminDistrict *found_dist = nullptr;
+            for (const AdminDistrict &d : batch.admin_districts) {
+                if (d.country_slot == slot && d.district_id == command.aux) {
+                    found_dist = &d;
+                    break;
+                }
+            }
+            if (found_dist == nullptr) {
+                error = "country_admin_district_not_found";
+                break;
+            }
+            auto [it, inserted] = batch.district_tax_updates.try_emplace(found_dist->district_id);
+            if (inserted) {
+                it->second = cell_tax_policy(found_dist->tax_policy_id);
+            }
+            CellTaxPolicy &policy = it->second;
+            if (command.opcode == COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+                policy = CellTaxPolicy{};
+            } else if (command.tax_kind < 0 || command.tax_kind >= TAX_KIND_COUNT) {
+                error = "country_district_tax_kind_invalid";
+                break;
+            } else if (command.opcode == COMMAND_SET_DISTRICT_TAX_DEFAULT) {
+                if (!tax_assessment_mode_valid(command.tax_assessment_mode) ||
+                    !tax_value_valid(command.tax_assessment_mode,
+                                     command.tax_rate_basis_points)) {
+                    error = "country_district_tax_rate_invalid";
+                    break;
+                }
+                policy.defaults[static_cast<size_t>(command.tax_kind)] =
+                    command.tax_rate_basis_points;
+                policy.default_modes[static_cast<size_t>(command.tax_kind)] =
+                    command.tax_assessment_mode;
+            } else {
+                if (command.tax_item < 0 ||
+                    command.tax_item >= tax_item_count(command.tax_kind)) {
+                    error = "country_district_tax_item_invalid";
+                    break;
+                }
+                const auto key_less = [](const CellTaxOverride &entry,
+                                         const std::pair<int32_t, int32_t> &key) {
+                    return entry.kind < key.first ||
+                        (entry.kind == key.first && entry.item < key.second);
+                };
+                const std::pair<int32_t, int32_t> key{
+                    command.tax_kind, command.tax_item};
+                auto entry = std::lower_bound(policy.overrides.begin(),
+                                              policy.overrides.end(), key,
+                                              key_less);
+                const bool exists = entry != policy.overrides.end() &&
+                    entry->kind == command.tax_kind &&
+                    entry->item == command.tax_item;
+                if (command.opcode == COMMAND_CLEAR_DISTRICT_TAX_OVERRIDE) {
+                    if (exists) policy.overrides.erase(entry);
+                } else {
+                    if (!tax_assessment_mode_valid(command.tax_assessment_mode) ||
+                        !tax_value_valid(command.tax_assessment_mode,
+                                         command.tax_rate_basis_points)) {
+                        error = "country_district_tax_rate_invalid";
+                        break;
+                    }
+                    const CellTaxOverride replacement{
+                        command.tax_kind, command.tax_item,
+                        command.tax_rate_basis_points,
+                        command.tax_assessment_mode};
+                    if (exists) *entry = replacement;
+                    else policy.overrides.insert(entry, replacement);
+                }
+            }
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;

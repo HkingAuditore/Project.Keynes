@@ -182,6 +182,10 @@
         out["reason"] = String(market_range_error.c_str());
         return out;
     }
+    {
+        std::string ignored_topo_error;
+        sync_district_topology_from_country(false, ignored_topo_error);
+    }
     for (const Command &cmd : _pending_commands) {
         int32_t slot = -1;
         const bool market_target = cmd.opcode == COMMAND_ADD_STOCK ||

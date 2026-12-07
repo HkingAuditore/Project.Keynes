@@ -104,6 +104,14 @@
             if (batch.cell_delta.set(command.cell, new_slot))
                 batch.cell_delta_order.push_back(command.cell);
             staged_cell_policy(command.cell) = CellTaxPolicy{};
+            if (batch.stage_admin_districts) {
+                AdminDistrict cap_dist;
+                cap_dist.district_id = batch.next_admin_district_id++;
+                cap_dist.country_slot = new_slot;
+                cap_dist.center_cell = command.cell;
+                cap_dist.tax_policy_id = 0u;
+                batch.admin_districts.push_back(std::move(cap_dist));
+            }
             mark_country(new_slot);
             event_country_handle = (1ULL << 32U) | static_cast<uint32_t>(new_slot);
             event_old_country_slot = old_owner;
@@ -718,6 +726,7 @@
             mark_country(slot);
             event_country_handle = command.target_handle;
             event_new_country_slot = slot;
+#include "country_runtime_slice_commands_preflight_districts.inc"
         }
         // The public event ring retains at most 2048 records. Avoid staging
         // tens of thousands of events that would be discarded immediately by

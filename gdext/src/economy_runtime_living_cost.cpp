@@ -287,7 +287,7 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
                     for (int32_t c = 0; c < variant.component_count; ++c) {
                         const NeedComponent &component =
                             _components[variant.component_begin + c];
-                        if (!good_available(market, component.good_id, true)) return false;
+                        if (!good_available(cell, component.good_id, true)) return false;
                     }
                     return true;
                 }();

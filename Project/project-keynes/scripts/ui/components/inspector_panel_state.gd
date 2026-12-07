@@ -22,3 +22,4 @@ var empty_panel_style := StyleBoxEmpty.new()
 var content_structure := ""
 var last_settled_tab := ""
 var last_wild_tab := ""
+var tax_hub: Control = null

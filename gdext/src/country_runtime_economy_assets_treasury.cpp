@@ -316,6 +316,32 @@ bool NativeCountryRuntime::copy_economy_snapshot(EconomySnapshot &out) const {
             ? (uint64_t{generations[slot]} << 32u) | static_cast<uint32_t>(slot) : 0;
     out.country_political_regime_ids = regime_ids;
     out.country_political_regime_capabilities = regime_caps;
+    out.country_capital_cells = worker ? worker->capital_cell : _countries.capital_cell;
+    out.cell_district_id = worker ? worker->cell_district_id : _cell_district_id;
+    out.district_ids.clear();
+    out.district_center_cells.clear();
+    out.district_country_slots.clear();
+    if (worker) {
+        out.district_ids.reserve(worker->admin_districts.size());
+        out.district_center_cells.reserve(worker->admin_districts.size());
+        out.district_country_slots.reserve(worker->admin_districts.size());
+        for (const auto &d : worker->admin_districts) {
+            out.district_ids.push_back(d.district_id);
+            out.district_center_cells.push_back(d.center_cell);
+            out.district_country_slots.push_back(d.country_slot);
+        }
+        out.district_topology_hash = worker->district_topology_hash;
+    } else {
+        out.district_ids.reserve(_admin_districts.size());
+        out.district_center_cells.reserve(_admin_districts.size());
+        out.district_country_slots.reserve(_admin_districts.size());
+        for (const AdminDistrict &d : _admin_districts) {
+            out.district_ids.push_back(d.district_id);
+            out.district_center_cells.push_back(d.center_cell);
+            out.district_country_slots.push_back(d.country_slot);
+        }
+        out.district_topology_hash = _district_topology_hash;
+    }
     out.country_technologies = _country_technologies;
     out.country_research_signals = _country_research_signals;
     out.country_count = static_cast<int32_t>(active.size());

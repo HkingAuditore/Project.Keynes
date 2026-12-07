@@ -29,15 +29,16 @@ const TreasuryGoodScene := preload("res://scenes/ui/treasury_good_card.tscn")
 const TradeRowScene := preload("res://scenes/ui/economy_trade_row.tscn")
 
 # 预算调配不再单独占一个页签：它直接挂在「国库」页上半部，下面是国库物资。
-const PAGE_IDS := ["treasury", "income", "consumption", "business", "trade"]
+const PAGE_IDS := ["treasury", "income", "consumption", "business", "local_zones", "trade"]
 const TOP_PAGE_IDS := ["treasury", "tax", "trade"]
-const TAX_PAGE_IDS := ["income", "consumption", "business"]
+const TAX_PAGE_IDS := ["income", "consumption", "business", "local_zones"]
 const PAGE_DEFINITIONS := {
 	"treasury": {"label": "国库", "icon": &"metric.treasury", "accent": UITokens.RESOURCE},
 	"tax": {"label": "税制", "icon": &"tax.section", "accent": UITokens.BRASS_HIGHLIGHT},
 	"income": {"label": "所得税", "icon": &"tax.income", "accent": UITokens.ACCENT},
 	"consumption": {"label": "物资税", "icon": &"tax.consumption", "accent": UITokens.GOOD},
 	"business": {"label": "营业税", "icon": &"tax.business", "accent": UITokens.CLIMATE},
+	"local_zones": {"label": "区划税率", "icon": &"tax.section", "accent": UITokens.BRASS_HIGHLIGHT},
 	"trade": {"label": "贸易", "icon": &"metric.trade", "accent": UITokens.ACCENT},
 }
 const TAX_KIND := {"income": 0, "consumption": 1, "business": 2, "import": 3, "export": 4}
@@ -53,6 +54,11 @@ const LIVE_REFRESH_INTERVAL_MSEC := 200
 const DRAFT_COMMIT_DELAY_SEC := 0.18
 const SUMMARY_CARD_SIZE := Vector2(180.0, 78.0)
 const SUMMARY_CARD_SIZE_COMPACT := Vector2(112.0, 60.0)
+
+signal locate_cell_requested(cell_idx: int)
+signal tax_paint_requested(profile: Dictionary)
+signal open_district_tax_requested(district_id: int)
+signal inspect_district_requested(district_id: int)
 
 var _cash_card: MetricCard
 var _tax_card: MetricCard
@@ -145,6 +151,22 @@ func select_embedded_chapter(chapter_id: String) -> void:
 		_select_page(_last_tax_page)
 	elif chapter_id == "treasury":
 		_select_page("treasury")
+
+
+func selected_district_id() -> int:
+	return _state.selected_district_id
+
+
+func set_tax_district_scope(district_id: int) -> void:
+	WorkspaceNavigation.set_tax_district_scope(self, district_id)
+
+
+func focus_district_tax(district_id: int, tax_page: String = "income") -> void:
+	WorkspaceNavigation.focus_district_tax(self, district_id, tax_page)
+
+
+func reset_selected_district_tax() -> void:
+	WorkspaceNavigation.reset_selected_district_tax(self)
 
 
 func set_compact(compact: bool) -> void:
@@ -627,6 +649,11 @@ func _make_good_card(stable_id: String, icon_key: String) -> Dictionary:
 
 
 func _apply_filter() -> void:
+	if _page == "local_zones":
+		if is_instance_valid(_state.local_tax_view):
+			_state.local_tax_view.call("set_zones",
+				_model.get("local_tax_zones", []), _search.text if _search != null else "")
+		return
 	if _tax_groups == null:
 		return
 	var raw_search := _search.text.strip_edges()

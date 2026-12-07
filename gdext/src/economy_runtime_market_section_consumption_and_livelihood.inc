@@ -311,9 +311,7 @@
         sat_cell_den = saturating_add(sat_cell_den,
             saturating_mul(pop, class_weight, sat), sat);
     }
-    const int32_t birth_cell = _market_cell_offsets[market] <
-            _market_cell_offsets[market + 1]
-        ? _market_cells[_market_cell_offsets[market]] : market;
+    const int32_t birth_cell = anchor_cell >= 0 ? anchor_cell : market;
     const int64_t sat_cell_q16 = sat_cell_den > 0
         ? std::clamp<int64_t>(mul_div_sat(sat_cell_num, 1, sat_cell_den, sat),
                               _carrying_sat_floor_q16, _carrying_sat_cap_q16)

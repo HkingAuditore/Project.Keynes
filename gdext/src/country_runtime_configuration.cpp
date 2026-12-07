@@ -279,6 +279,14 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     const auto points_it = _good_index.find("technology_points");
     if (points_it == _good_index.end()) return fail("country_technology_points_good_missing");
     _technology_points_good_id = points_it->second;
+    const auto resolve_optional_tech = [&](const char *key) -> int32_t {
+        const auto it = _technology_index.find(key);
+        return it == _technology_index.end() ? -1 : it->second;
+    };
+    _water_tech_river = resolve_optional_tech("tech.river_transport");
+    _water_tech_shallow = resolve_optional_tech("tech.military.coastal_transport");
+    _water_tech_far = resolve_optional_tech("tech.celestial_navigation");
+    _water_tech_deep = resolve_optional_tech("tech.oceanic_ship_design");
     _starting_technologies.clear();
     for (const std::string &id : packed_strings(profile, "starting_technology_ids")) {
         const auto it = _technology_index.find(id);
@@ -360,6 +368,11 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     _cell_tax_policy_refcounts.assign(1, 0);
     _cell_tax_policy_free_ids.clear();
     _cell_tax_policy_intern.clear();
+    _district_topology.clear();
+    _next_admin_district_id = 1;
+    _admin_districts.clear();
+    _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
+    _district_topology_hash = 0;
     _last_research_day = -1;
     _pending_commands.clear();
     _effect_command_results.clear();

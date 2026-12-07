@@ -8,6 +8,8 @@ const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 ## 税收与国库章复用 EconomyWorkspace，外壳负责一级导航。
 
 signal locate_cell_requested(cell: int)
+signal open_district_tax_requested(district_id: int)
+signal inspect_district_requested(district_id: int)
 
 const LIVE_REFRESH_INTERVAL_MSEC := 200
 const PENDING_RETRY_SECONDS := 0.25
@@ -62,6 +64,11 @@ func _ready() -> void:
 			page.navigate_requested.connect(_on_page_navigate)
 		if page.has_signal("scope_requested"):
 			page.scope_requested.connect(set_scope)
+		if page.has_signal("district_scope_requested"):
+			page.district_scope_requested.connect(set_district_scope)
+		if page.has_signal("open_district_tax_requested"):
+			page.open_district_tax_requested.connect(func(did: int) -> void:
+				open_district_tax_editor(did))
 		if page.has_signal("locate_requested"):
 			page.locate_requested.connect(_on_locate_requested)
 	for chip in %FilterChips.get_children():
@@ -79,6 +86,12 @@ func _ready() -> void:
 	_refresh_timer.timeout.connect(_flush_pending_refresh)
 	if _workspace.has_method("set_embedded"):
 		_workspace.set_embedded(true)
+	if _workspace.has_signal("open_district_tax_requested"):
+		_workspace.open_district_tax_requested.connect(func(did: int) -> void:
+			open_district_tax_editor(did))
+	if _workspace.has_signal("inspect_district_requested"):
+		_workspace.inspect_district_requested.connect(func(did: int) -> void:
+			inspect_district_requested.emit(did))
 	_apply_chapter_visibility()
 	_viewport_was_visible = _viewport.is_visible_in_tree()
 	_viewport.visibility_changed.connect(_on_viewport_visibility_changed)
@@ -193,12 +206,44 @@ func select_chapter(chapter_id: String) -> void:
 
 
 func set_scope(cell: int) -> void:
-	if cell == _vm.scope_cell:
+	if cell == _vm.scope_cell and _vm.scope_district <= 0:
 		return
 	_vm.scope_cell = cell
+	_vm.scope_district = -1
 	_scroll_by_chapter.clear()
 	if _chapter == "cities" and cell >= 0:
 		select_chapter("overview")
+	_refresh_now()
+
+
+func set_district_scope(district_id: int, center_cell: int) -> void:
+	if district_id == _vm.scope_district and center_cell == _vm.scope_cell:
+		return
+	_vm.scope_district = district_id
+	_vm.scope_cell = center_cell if district_id > 0 else -1
+	_scroll_by_chapter.clear()
+	if _chapter == "cities" and district_id > 0:
+		select_chapter("overview")
+	_refresh_now()
+
+
+func open_district_tax_editor(district_id: int, tax_page: String = "income") -> void:
+	select_chapter("tax")
+	if _workspace != null and _workspace.has_method("focus_district_tax"):
+		_workspace.focus_district_tax(district_id, tax_page)
+
+
+func open_district_overview(district_id: int, center_cell: int,
+		chapter: String = "overview") -> void:
+	if district_id > 0:
+		_vm.scope_district = district_id
+		_vm.scope_cell = center_cell
+	elif center_cell >= 0:
+		_vm.scope_district = -1
+		_vm.scope_cell = center_cell
+	_scroll_by_chapter.clear()
+	var target_chapter := chapter if _is_known_chapter(chapter) else "overview"
+	select_chapter(target_chapter)
 	_refresh_now()
 
 
@@ -293,23 +338,38 @@ func _refresh_kpis() -> void:
 
 
 func _refresh_scope_options() -> void:
-	var options := _vm.scope_options() if _vm.available() else [{"cell": -1, "label": "全国"}]
+	var options := _vm.scope_options() if _vm.available() else [
+		{"kind": "national", "cell": -1, "district_id": -1, "label": "全国"}]
 	var parts := PackedStringArray()
 	for option in options:
-		parts.append("%d:%s" % [int(option.cell), String(option.label)])
+		parts.append("%s:%d:%d:%s" % [
+			String(option.get("kind", "cell")), int(option.get("district_id", -1)),
+			int(option.cell), String(option.label)])
 	var signature := "|".join(parts)
 	if signature != _scope_signature:
 		_scope_signature = signature
 		_scope_option.clear()
 		for option in options:
 			_scope_option.add_item(String(option.label))
-			_scope_option.set_item_metadata(_scope_option.item_count - 1, int(option.cell))
+			_scope_option.set_item_metadata(_scope_option.item_count - 1, {
+				"kind": String(option.get("kind", "cell")),
+				"cell": int(option.cell),
+				"district_id": int(option.get("district_id", -1)),
+			})
 	for i in range(_scope_option.item_count):
-		if int(_scope_option.get_item_metadata(i)) == _vm.scope_cell:
+		var meta: Dictionary = _scope_option.get_item_metadata(i)
+		var matched := false
+		if _vm.scope_district > 0:
+			matched = String(meta.get("kind", "")) == "district" and int(meta.get("district_id", -1)) == _vm.scope_district
+		elif _vm.scope_cell >= 0:
+			matched = String(meta.get("kind", "")) == "cell" and int(meta.get("cell", -1)) == _vm.scope_cell
+		else:
+			matched = String(meta.get("kind", "")) == "national"
+		if matched:
 			if _scope_option.selected != i:
 				_scope_option.select(i)
 			break
-	_scope_reset.visible = _vm.scope_cell >= 0
+	_scope_reset.visible = _vm.scope_cell >= 0 or _vm.scope_district > 0
 
 
 func _refresh_filters() -> void:
@@ -354,7 +414,15 @@ func _on_chip_pressed(index: int) -> void:
 
 
 func _on_scope_selected(index: int) -> void:
-	set_scope(int(_scope_option.get_item_metadata(index)))
+	var raw = _scope_option.get_item_metadata(index)
+	if raw is Dictionary:
+		var meta: Dictionary = raw
+		if String(meta.get("kind", "")) == "district":
+			set_district_scope(int(meta.get("district_id", -1)), int(meta.get("cell", -1)))
+			return
+		set_scope(int(meta.get("cell", -1)))
+		return
+	set_scope(int(raw))
 
 
 func _on_page_navigate(chapter_id: String, payload: Dictionary) -> void:

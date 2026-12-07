@@ -189,6 +189,18 @@ double ModifierRuntime::country_construction_time_factor(
                            country_handle, 0, 1.0);
 }
 
+double ModifierRuntime::country_admin_district_limit_bonus(
+        uint64_t country_handle) const {
+    return effective_value(COUNTRY, "country.admin.district_limit_bonus",
+                           country_handle, 0, 0.0);
+}
+
+double ModifierRuntime::country_admin_district_radius_bonus(
+        uint64_t country_handle) const {
+    return effective_value(COUNTRY, "country.admin.district_radius_bonus",
+                           country_handle, 0, 0.0);
+}
+
 bool ModifierRuntime::apply_technology_effect(uint64_t country_handle,
                                               const std::string &definition_key,
                                               int32_t technology_id,

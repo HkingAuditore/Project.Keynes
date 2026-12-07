@@ -9,7 +9,16 @@
         _household_post_saturation_scratch.assign(count, 0);
         _household_post_restarted_scratch.assign(count, 0);
         _household_post_failed_scratch.assign(count, 0);
-        const int32_t tasks = _worker_enabled && count >= 2 &&
+        bool post_disjoint_markets = true;
+        for (int32_t relative = 0; relative < count; ++relative) {
+            const int32_t c = _epoch_building_cells[begin + relative];
+            if (static_cast<size_t>(c) < market_store().cell_to_market.size() &&
+                market_store().cell_to_market[static_cast<size_t>(c)] != c) {
+                post_disjoint_markets = false;
+                break;
+            }
+        }
+        const int32_t tasks = _worker_enabled && post_disjoint_markets && count >= 2 &&
                 parallel_has_real_worker_threads()
             ? std::min(count, _worker_task_cap) : 1;
         auto finalize_cells = [&](int32_t relative_begin,

@@ -122,14 +122,23 @@ func _run() -> void:
 
 	_expect("move opening treasury away for the unfunded case",
 		_transfer_cash(_ours, _theirs, 1, 490))
+	var retired_cell_tax: Dictionary = _player.request_command(&"country.tax.cell.set_default",
+		{"cell": _capital, "kind": 0, "rate_basis_points": 711})
+	_expect("retired per-cell tax command is rejected as unsupported",
+		not bool(retired_cell_tax.get("ok", true))
+		and String(retired_cell_tax.get("code", "")) == "unsupported_command")
+	var our_district_id := int(_country.cell_district_info(_capital).get("district_id", 0))
+	var foreign_district_id := int(_country.cell_district_info(_foreign_cell).get("district_id", 0))
+	_expect("fixture resolves player and foreign administrative districts",
+		our_district_id > 0 and foreign_district_id > 0 and foreign_district_id != our_district_id)
+	var foreign_district_add := _issue(&"country.admin.district.add", {"cell": _foreign_cell})
 	var foreign_tax: Array[Dictionary] = []
 	var item := StringName(_country.native_catalog().profession_ids[0])
-	for op: StringName in [&"set_default", &"clear_default", &"set_override",
-			&"clear_override", &"clear_all"]:
-		foreign_tax.append(_issue(StringName("country.tax.cell." + op),
-			{"cell": _foreign_cell, "kind": 0, "rate_basis_points": 711, "item_id": item}))
-	var own_tax := _issue(&"country.tax.cell.set_default",
-		{"cell": _capital, "kind": 0, "rate_basis_points": 711})
+	for op: StringName in [&"set_default", &"set_override", &"clear_override", &"clear_policy"]:
+		foreign_tax.append(_issue(StringName("country.admin.district.tax." + op),
+			{"district_id": foreign_district_id, "kind": 0, "rate_basis_points": 711, "item_id": item}))
+	var own_tax := _issue(&"country.admin.district.tax.set_default",
+		{"district_id": our_district_id, "kind": 0, "rate_basis_points": 711})
 	var foreign_build := _issue(&"construction.build", {"cell_idx": _foreign_cell,
 		"building_id": building, "ownership_policy": &"treasury_sponsored_private"})
 	var foreign_army := _issue(&"military.army.create",
@@ -146,9 +155,10 @@ func _run() -> void:
 	_expect("a stale draft is forwarded as a dated request",
 		vanished.get("admitted") == true and vanished.get("effective_day") == own_tax.get("effective_day"))
 	await _advance(int(own_tax.get("effective_day", 1)))
+	_rejected(foreign_district_add, "country_admin_district_center_invalid")
 	for ticket in foreign_tax:
-		_rejected(ticket, "country_cell_tax_territory_invalid")
-	_expect("valid same-day tax still committed",
+		_rejected(ticket, "country_admin_district_not_found")
+	_expect("valid same-day district tax still committed and synced to capital cell",
 		int(_country.cell_tax_policy_snapshot(_capital).local_default_rates_basis_points[0]) == 711)
 	_rejected(foreign_build, "construction_cell_not_owned")
 	_rejected(foreign_army, "not_own_territory")
@@ -308,9 +318,9 @@ func _check_edit_and_identity() -> void:
 	_expect("fixture transfers the founding cell", bool(transfer.get("ok", false)))
 	await _advance(int(transfer.effective_day))
 	_expect("the founding cell changed owner", int(_country.cell_summary(_capital).country_handle) == _theirs)
-	var tax := _issue(&"country.tax.cell.set_default", {"cell": _capital, "kind": 0, "rate_basis_points": 777})
-	await _advance(int(tax.effective_day))
-	_rejected(tax, "country_cell_tax_territory_invalid")
+	var post_cede_add := _issue(&"country.admin.district.add", {"cell": _capital})
+	await _advance(int(post_cede_add.effective_day))
+	_rejected(post_cede_add, "country_admin_district_center_invalid")
 	_expect("commands retain the bound player country after the founding cell is ceded",
 		_player.get_player_country_handle() == _ours)
 
@@ -352,20 +362,11 @@ func _rejected(ticket: Dictionary, code: String) -> Dictionary:
 
 
 func _check_tax_feedback(ticket: Dictionary) -> void:
-	var panel := Inspector.instantiate() as InspectorPanel
-	var editor := TaxEditor.instantiate() as TaxLaneEditor
-	root.add_child(editor)
-	panel._cell_index = _foreign_cell
-	var key := "foreign-tax"
-	panel._pending_tax[key] = {"sequence": int(ticket.sequence)}
-	panel._tax_editors[key] = [editor]
 	var result: Dictionary = _receipts.get(int(ticket.sequence), {}).get("result", {})
-	var routes := Routes.new()
-	routes._on_player_command_settled({"_right_panel": panel}, &"country.tax.cell.set_default", result)
-	_expect("inspector displays the backend tax rejection and releases the editor",
-		editor._note.text == "只能修改本国领土的地块税率。" and panel._pending_tax.is_empty())
-	panel.free()
-	editor.free()
+	_expect("district tax rejection carries authoritative code and message",
+		not bool(result.get("ok", true))
+		and String(result.get("code", "")) == "country_admin_district_not_found"
+		and not String(result.get("message", "")).is_empty())
 
 
 func _check_construction_feedback(ticket: Dictionary, cell: int, message: String) -> void:

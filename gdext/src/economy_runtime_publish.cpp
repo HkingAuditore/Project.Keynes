@@ -67,6 +67,20 @@ bool NativeEconomyRuntime::publish_epoch_slice(
             stage_cell_summary(cell, summary);
             if (summary.population != 0) continue;
             const int32_t market = market_store().cell_to_market[cell];
+            bool market_populated = false;
+            if (market >= 0 &&
+                static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+                for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+                     k < _market_cell_offsets[static_cast<size_t>(market) + 1U]; ++k) {
+                    const int32_t member = _market_cells[static_cast<size_t>(k)];
+                    if (member == cell) continue;
+                    population_store().for_each_in_cell(member, [&](int32_t slot) {
+                        if (population_store().population[slot] > 0) market_populated = true;
+                    });
+                    if (market_populated) break;
+                }
+            }
+            if (market_populated) continue;
             for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
                 if (market_store().stock[market_store().index(market, good)] > 0) {
                     error = "empty_cell_cannot_retain_owned_stock";

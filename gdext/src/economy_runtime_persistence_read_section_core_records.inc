@@ -73,6 +73,23 @@
                 error = "save_market_record_invalid";
                 return false;
             }
+            if (schema >= 67) {
+                int32_t saved_district_id = 0;
+                int32_t saved_anchor_cell = -1;
+                if (!read_le(bytes, cursor, saved_district_id) ||
+                    !read_le(bytes, cursor, saved_anchor_cell) ||
+                    saved_district_id < 0 ||
+                    saved_anchor_cell < -1 || saved_anchor_cell >= _cell_count.get()) {
+                    error = "save_market_district_meta_invalid";
+                    return false;
+                }
+                if (static_cast<size_t>(market) < _market_district_ids.size()) {
+                    _market_district_ids[static_cast<size_t>(market)] = saved_district_id;
+                }
+                if (static_cast<size_t>(market) < _market_anchor_cells.size()) {
+                    _market_anchor_cells[static_cast<size_t>(market)] = saved_anchor_cell;
+                }
+            }
             for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
                 const int64_t idx = market_store().index(market, good);
                 int64_t stock = 0, demand = 0;

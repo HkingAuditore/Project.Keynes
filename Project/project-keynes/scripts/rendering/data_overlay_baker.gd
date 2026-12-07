@@ -415,7 +415,8 @@ static func bake_cell_lut(
 	existing_tex: ImageTexture = null,
 	existing_buf: PackedByteArray = PackedByteArray(),
 	existing_image: Image = null,
-	occupancy_bit: int = -1
+	occupancy_bit: int = -1,
+	civic_overlay_data: Dictionary = {}
 ) -> Dictionary:
 	var dims: Vector2i = world.lut_dims if world != null else Vector2i.ZERO
 	if map == null or world == null or mode == OverlayMode.MODE.NONE \
@@ -447,6 +448,8 @@ static func bake_cell_lut(
 		reference = ResourceProfileRegistry.reference_reserve(resource_profile)
 	elif mode == OverlayMode.MODE.BIO_OCCUPANCY:
 		occupancy_bits = map.bio_occupancy_bits_arr
+	var civic_valid: PackedByteArray = civic_overlay_data.get("valid", PackedByteArray())
+	var civic_values: PackedFloat32Array = civic_overlay_data.get("values", PackedFloat32Array())
 
 	var valid_count := 0
 	var invalid_count := 0
@@ -518,6 +521,28 @@ static func bake_cell_lut(
 					and idx < occupancy_bits.size() \
 					and (int(occupancy_bits[idx]) & (1 << occupancy_bit)) != 0
 				bucket = occupancy_bit
+			OverlayMode.MODE.TAX_OVERRIDE:
+				var tax_v: PackedByteArray = civic_overlay_data.get("valid", PackedByteArray())
+				var tax_t: PackedByteArray = civic_overlay_data.get("override_tiers", PackedByteArray())
+				valid = idx < tax_v.size() and tax_v[idx] != 0
+				bucket = int(tax_t[idx]) if idx < tax_t.size() else 0
+			OverlayMode.MODE.TAX_RATE:
+				var tax_v2: PackedByteArray = civic_overlay_data.get("valid", PackedByteArray())
+				var tax_r: PackedFloat32Array = civic_overlay_data.get("rate_norms", PackedFloat32Array())
+				valid = idx < tax_v2.size() and tax_v2[idx] != 0
+				value = float(tax_r[idx]) if idx < tax_r.size() else 0.5
+			OverlayMode.MODE.CELL_GDP, OverlayMode.MODE.POPULATION_DENSITY, \
+					OverlayMode.MODE.SATISFACTION, OverlayMode.MODE.AGRICULTURE_OUTPUT, \
+					OverlayMode.MODE.INDUSTRY_OUTPUT:
+				valid = idx < civic_valid.size() and civic_valid[idx] != 0
+				value = float(civic_values[idx]) if idx < civic_values.size() else 0.0
+			OverlayMode.MODE.ADMIN_DISTRICTS:
+				var d_valid: PackedByteArray = civic_overlay_data.get("district_valid", PackedByteArray())
+				var d_buckets: PackedByteArray = civic_overlay_data.get("district_buckets", PackedByteArray())
+				var d_centers: PackedByteArray = civic_overlay_data.get("district_is_center", PackedByteArray())
+				valid = idx < d_valid.size() and d_valid[idx] != 0
+				bucket = int(d_buckets[idx]) if idx < d_buckets.size() else 0
+				intensity = 1.0 if (idx < d_centers.size() and d_centers[idx] != 0) else 0.0
 			_:
 				CellSampler._sample_cell(
 					map.cell_at(idx), adapter, mode, climate, season_phase,

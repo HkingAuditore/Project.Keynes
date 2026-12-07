@@ -204,6 +204,17 @@
     void refresh_investment_active_goods_for_cell(int32_t cell,
                                                   int64_t &saturation_count);
     bool rebuild_market_cell_ranges(std::string &error);
+    bool reconcile_market_topology(
+        const std::vector<int32_t> &cell_district_id,
+        const std::vector<int32_t> &district_ids,
+        const std::vector<int32_t> &district_center_cells,
+        uint64_t district_topology_hash,
+        std::string &error);
+    bool sync_district_topology_from_country(bool reconcile_markets,
+                                             std::string &error);
+    void rebuild_market_merchant_ranges();
+    int32_t market_anchor_cell(int32_t market) const;
+    int32_t market_district_id(int32_t market) const;
     bool ensure_merchant_invariant(int32_t cell, int64_t &repair_count,
                                    std::string &error);
     bool rebuild_merchant_ranges(std::string &error);

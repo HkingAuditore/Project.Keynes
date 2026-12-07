@@ -306,16 +306,27 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
         return std::max<int64_t>(
             1, market_store().price[market_store().index(market, good_id)]);
     };
+    const int32_t anchor_cell = market_anchor_cell(market);
     const auto good_has_supply = [&](int32_t good_id) -> bool {
-        const int32_t signal = market_signal_index(market, good_id);
-        if (signal < 0) return false;
         const bool use_frozen = frozen && _epoch_active &&
             _epoch_offered_supply_ema.size() == _market_signals.offered_supply_ema.size();
-        const int64_t offered = use_frozen
-            ? _epoch_offered_supply_ema[static_cast<size_t>(signal)]
-            : (signal < static_cast<int32_t>(_market_signals.offered_supply_ema.size())
-                ? _market_signals.offered_supply_ema[static_cast<size_t>(signal)] : 0);
-        return offered > 0;
+        const auto cell_offered = [&](int32_t cell) -> int64_t {
+            const int32_t signal = market_signal_index(cell, good_id);
+            if (signal < 0) return 0;
+            return use_frozen
+                ? _epoch_offered_supply_ema[static_cast<size_t>(signal)]
+                : (signal < static_cast<int32_t>(_market_signals.offered_supply_ema.size())
+                    ? _market_signals.offered_supply_ema[static_cast<size_t>(signal)] : 0);
+        };
+        if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+            const int32_t c_begin = _market_cell_offsets[static_cast<size_t>(market)];
+            const int32_t c_end = _market_cell_offsets[static_cast<size_t>(market) + 1];
+            for (int32_t k = c_begin; k < c_end; ++k) {
+                if (cell_offered(_market_cells[static_cast<size_t>(k)]) > 0) return true;
+            }
+            return false;
+        }
+        return cell_offered(anchor_cell) > 0;
     };
     const auto good_locally_producible = [&](int32_t good_id) -> bool {
         if (good_id < 0 || good_id >= good_count) return false;
@@ -337,7 +348,7 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
             const NeedComponent &component =
                 _components[static_cast<size_t>(variant.component_begin + c)];
             bill.add(effective_household_good_quantity(
-                         market, component.good_id, component.qty_per_need,
+                         anchor_cell, component.good_id, component.qty_per_need,
                          saturation_count),
                      good_price(component.good_id), saturation_count);
         }

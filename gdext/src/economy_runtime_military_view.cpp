@@ -105,11 +105,14 @@ void NativeEconomyRuntime::military_read_cell_view(
     // merchant cohort is currently resident (the merchant may be a lane on the
     // market rather than a cell cohort).
     const MarketStore &market = market_store();
-    for (size_t m = 0; m < _merchant_primary_slot.size(); ++m) {
-        if (_merchant_primary_slot[m] < 0) continue;
-        if (m >= market.cell_to_market.size()) break;
-        const int32_t cell = market.cell_to_market[m];
-        if (cell >= 0 && cell < cells) out.has_merchant[static_cast<size_t>(cell)] = 1;
+    for (size_t cell = 0; cell < _merchant_primary_slot.size() && cell < want; ++cell) {
+        if (_merchant_primary_slot[cell] >= 0) out.has_merchant[cell] = 1;
+    }
+    const int32_t mcount = market.market_count.get();
+    for (int32_t m = 0; m < mcount; ++m) {
+        if (!market_has_living_merchant(m)) continue;
+        const int32_t anchor = market_anchor_cell(m);
+        if (anchor >= 0 && anchor < cells) out.has_merchant[static_cast<size_t>(anchor)] = 1;
     }
     (void)good_count;
 }
@@ -161,8 +164,7 @@ void NativeEconomyRuntime::military_read_market(
     out_stocked.clear();
     const MarketStore &market = market_store();
     if (good < 0 || good >= market.good_count.get()) return;
-    const int32_t markets = std::min(market.market_count.get(),
-        static_cast<int32_t>(_merchant_primary_slot.size()));
+    const int32_t markets = market.market_count.get();
     if (markets <= 0) return;
     out_cells.reserve(static_cast<size_t>(markets));
     out_sellable.reserve(static_cast<size_t>(markets));
@@ -170,10 +172,9 @@ void NativeEconomyRuntime::military_read_market(
     out_stocked.reserve(static_cast<size_t>(markets));
     for (int32_t m = 0; m < markets; ++m) {
         // A market without a live merchant cannot sell to the army.
-        if (_merchant_primary_slot[static_cast<size_t>(m)] < 0) continue;
-        if (static_cast<size_t>(m) >= market.cell_to_market.size()) break;
-        const int32_t cell = market.cell_to_market[static_cast<size_t>(m)];
-        if (cell < 0) continue;
+        if (!market_has_living_merchant(m)) continue;
+        const int32_t cell = market_anchor_cell(m);
+        if (cell < 0 || cell >= cell_count()) continue;
         const size_t index = static_cast<size_t>(market.index(m, good));
         if (index >= market.stock.size() || index >= market.price.size()) continue;
         const int64_t stock = std::max<int64_t>(0, market.stock[index]);

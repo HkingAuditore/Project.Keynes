@@ -508,7 +508,20 @@ bool NativeEconomyRuntime::coordinate_country_treasury_spend(
     }
     if (cash == 0 && goods_total == 0) return true;
     std::vector<int32_t> living_merchants;
-    if (_merchant_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
+    const bool use_market_merchants =
+        market >= 0 &&
+        market + 1 < static_cast<int32_t>(_market_merchant_offsets.size()) &&
+        _market_merchant_offsets[market + 1] > _market_merchant_offsets[market];
+    if (use_market_merchants) {
+        for (int32_t edge = _market_merchant_offsets[market];
+             edge < _market_merchant_offsets[market + 1]; ++edge) {
+            const int32_t slot = _market_merchant_slots[edge];
+            if (is_merchant_slot(slot) && slot >= 0 &&
+                slot < static_cast<int32_t>(population_store().population.size()) &&
+                population_store().population[slot] > 0)
+                living_merchants.push_back(slot);
+        }
+    } else if (_merchant_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
         for (int32_t edge = _merchant_offsets[merchant_cell];
              edge < _merchant_offsets[merchant_cell + 1]; ++edge) {
             const int32_t slot = _merchant_slots[edge];

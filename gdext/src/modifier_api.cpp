@@ -49,6 +49,8 @@ double country_trade_capacity_factor(const ModifierRuntime &modifier, uint64_t c
 double country_trade_speed_factor(const ModifierRuntime &modifier, uint64_t country_handle) { return modifier.country_trade_speed_factor(country_handle); }
 double country_construction_cost_factor(const ModifierRuntime &modifier, uint64_t country_handle) { return modifier.country_construction_cost_factor(country_handle); }
 double country_construction_time_factor(const ModifierRuntime &modifier, uint64_t country_handle) { return modifier.country_construction_time_factor(country_handle); }
+double country_admin_district_limit_bonus(const ModifierRuntime &modifier, uint64_t country_handle) { return modifier.country_admin_district_limit_bonus(country_handle); }
+double country_admin_district_radius_bonus(const ModifierRuntime &modifier, uint64_t country_handle) { return modifier.country_admin_district_radius_bonus(country_handle); }
 double economy_building_output_factor(const ModifierRuntime &modifier, uint64_t building_handle, uint64_t settlement_cell, int32_t economic_sector) { return modifier.economy_building_output_factor(building_handle, settlement_cell, economic_sector); }
 uint64_t building_output_stat_version(const ModifierRuntime &modifier) { return modifier.building_output_stat_version(); }
 uint64_t ensure_building_identity(ModifierRuntime &modifier, int32_t cell, int32_t type_id, int32_t owner_signature_id) { return modifier.ensure_building_identity(cell, type_id, owner_signature_id); }

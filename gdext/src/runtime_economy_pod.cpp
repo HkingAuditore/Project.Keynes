@@ -237,25 +237,12 @@ void assign_market_from_ledger(const RuntimeEconomyLedgerState &ledger,
         market.last_shortage_q16 = ledger.market_last_shortage_q16;
     if (!ledger.market_cell_to_market.empty()) {
         market.cell_to_market = ledger.market_cell_to_market;
-    } else if (market.cell_to_market.size() !=
-            static_cast<size_t>(std::max(0, ledger.market_count))) {
-        // The ledger did not carry the cell→market column, so rebuild it from the
-        // identity mapping `RuntimeEconomyMarketStore::clear()` uses.
-        //
-        // Leaving it empty is not benign: `NativeEconomyRuntime::begin_save` gates on
-        // `market_store().cell_to_market.size() != cells` and answers
-        // `economy_save_state_shape_invalid`. That gate runs when
-        // `apply_ecp2_authority` takes its pre-apply ROLLBACK BACKUP, so a restored POD
-        // state could not be restarted at all -- `start_runtime_worker` died with
-        // `ecp2_atomic_backup_failed`, and production hits that on every load
-        // (`world_runtime_host.gd:804` restores the bundle and then starts the worker).
-        //
-        // Measured before this: `[save-shape] market_cell_to_market actual=0
-        // expected=192`.
-        const size_t markets = static_cast<size_t>(std::max(0, ledger.market_count));
+    } else if (market.cell_to_market.empty() && ledger.market_count > 0) {
+        const size_t markets = static_cast<size_t>(ledger.market_count);
         market.cell_to_market.resize(markets);
-        for (size_t cell = 0; cell < markets; ++cell)
+        for (size_t cell = 0; cell < markets; ++cell) {
             market.cell_to_market.write_scalar(cell, static_cast<int32_t>(cell));
+        }
     }
 }
 
@@ -276,10 +263,10 @@ bool overwrite_market_from_ledger(const RuntimeEconomyLedgerState &ledger,
         ledger.market_stock.size() != lanes || ledger.market_price.size() != lanes ||
         ledger.market_demand_ema.size() != lanes ||
         ledger.market_last_shortage_q16.size() != lanes ||
-        ledger.market_cell_to_market.size() != markets ||
+        ledger.market_cell_to_market.empty() ||
         market.stock.size() != lanes || market.price.size() != lanes ||
         market.demand_ema.size() != lanes || market.last_shortage_q16.size() != lanes ||
-        market.cell_to_market.size() != markets) {
+        market.cell_to_market.size() != ledger.market_cell_to_market.size()) {
         return false;
     }
     overwrite_lanes(market.stock, ledger.market_stock);

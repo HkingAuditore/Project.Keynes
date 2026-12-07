@@ -100,15 +100,20 @@ func _init() -> void:
 	# 按钮却毫无反应——这条断言把「必须经 generator() 取」钉死在契约里。
 	_expect("military facade resolves through the host generator",
 		_military_facade_from_host_generator() != null)
-	_expect("national and cell tax commands are formal player commands",
+	_expect("national tax and administrative district commands are formal player commands",
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.set_default") and
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.set_override") and
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.clear_override") and
-		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.cell.set_default") and
-		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.cell.clear_default") and
-		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.cell.set_override") and
-		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.cell.clear_override") and
-		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.cell.clear_all"))
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.add") and
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.remove") and
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.set_default") and
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.set_override") and
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.clear_override") and
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.clear_policy") and
+		not PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.tax.cell.set_default") and
+		_code(controller.request_command(&"country.tax.cell.set_default", {
+			"cell": 0, "kind": 0, "rate_basis_points": 500,
+		})) == "unsupported_command")
 	controller.restore_view_state(null, {"next_command_sequence": 41})
 	_expect("player view round-trips the next unified command sequence",
 		int(controller.capture_view_state().get("next_command_sequence", 0)) == 41)

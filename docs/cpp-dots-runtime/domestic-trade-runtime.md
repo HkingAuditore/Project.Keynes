@@ -12,7 +12,11 @@
 
 实现入口为 `gdext/src/economy_runtime.{h,cpp}`、`gdext/src/world_ext_economy.cpp`、
 `scripts/data/{economy,good,terrain}_profile.gd` 与 `scripts/economy/economy_facade.gd`。
-该机制扩展现有“一地块一市场”，但不创建第二套市场或 GDScript 经济状态；库存、商人资金、
+该机制已演进为由 `NativeCountryRuntime` 行政区划驱动的 **N:1 共同市场（Shared Market）跨市场贸易**：
+同一行政区下属地块共享单一 `MarketStore` 槽位（不产生区内贸易信号），陆路锚点取区划治所（单格市场为其自身），
+水路允许以共同市场内任意沿海/沿河成员地块作为多源/多目标门户（零内陆换装成本）。在途订单保留物理起止门户格
+以兼容 `TradeVisualCache` 载具动画，到货与结款按当前 `cell_to_market` 绑定至最新共同市场，跨拆合严格守恒。
+详述见 [行政区划与共同市场运行时](admin-districts-runtime.md)。库存、商人资金、
 贸易规划、在途订单和结算仍由 `NativeEconomyRuntime` 单一写入。
 
 ## v16 缺口事件与派单仲裁（当前）

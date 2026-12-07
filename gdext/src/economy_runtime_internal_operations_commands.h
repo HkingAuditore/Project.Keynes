@@ -19,6 +19,8 @@
                                           int32_t layer);
     int32_t estimate_trade_price(int32_t market, int32_t good,
                                  int64_t stock_after, int64_t &sat) const;
+    void collect_market_water_portals(int32_t market, uint8_t cap,
+                                      std::vector<int32_t> &out) const;
     int64_t trade_relief_pressure_q16(int32_t market, int32_t good,
                                       int64_t &sat) const;
     int64_t trade_local_stock_target(int32_t market, int32_t good,

@@ -170,10 +170,18 @@ static func _confirm_spin(owner: EconomyWorkspace, key: String, kind: String) ->
 
 
 static func _default_mode(owner: EconomyWorkspace, kind: String) -> int:
+	var kind_id := int(EconomyWorkspace.TAX_KIND.get(kind, -1))
+	if owner._state.selected_district_id > 0 and kind_id >= 0:
+		var entry := EconomyWorkspace.WorkspacePage.selected_district_entry(owner)
+		var tp: Dictionary = entry.get("tax_policy", {})
+		var d_defaults: PackedInt32Array = tp.get("defaults", PackedInt32Array())
+		var d_modes: PackedInt32Array = tp.get("default_modes", PackedInt32Array())
+		if kind_id < d_defaults.size() and int(d_defaults[kind_id]) != EconomyWorkspace.WorkspacePage.TAX_INHERIT \
+				and kind_id < d_modes.size() and int(d_modes[kind_id]) != EconomyWorkspace.WorkspacePage.TAX_MODE_INHERIT:
+			return int(d_modes[kind_id])
 	var policy: Dictionary = owner._model.get("tax_policy", {})
 	var modes: PackedInt32Array = policy.get(
 		"default_assessment_modes", PackedInt32Array())
-	var kind_id := int(EconomyWorkspace.TAX_KIND.get(kind, -1))
 	if kind_id < 0 or kind_id >= modes.size():
 		return EconomyWorkspace.TAX_MODE_PERCENT_BP
 	return int(modes[kind_id])
@@ -186,10 +194,16 @@ static func _default_rate(owner: EconomyWorkspace, kind: String) -> int:
 	var pending_default: Dictionary = owner._pending.get("%s:__default__" % kind, {})
 	if pending_default.has("rate"):
 		return int(pending_default.rate)
+	var kind_id := int(EconomyWorkspace.TAX_KIND[kind])
+	if owner._state.selected_district_id > 0:
+		var entry := EconomyWorkspace.WorkspacePage.selected_district_entry(owner)
+		var tp: Dictionary = entry.get("tax_policy", {})
+		var d_defaults: PackedInt32Array = tp.get("defaults", PackedInt32Array())
+		if kind_id < d_defaults.size() and int(d_defaults[kind_id]) != EconomyWorkspace.WorkspacePage.TAX_INHERIT:
+			return int(d_defaults[kind_id])
 	var policy: Dictionary = owner._model.get("tax_policy", {})
 	var defaults := owner._basis_points_array(policy.get("default_rates_basis_points", PackedInt32Array()),
 		policy.get("default_rates", PackedInt32Array()))
-	var kind_id := int(EconomyWorkspace.TAX_KIND[kind])
 	return int(defaults[kind_id]) if kind_id < defaults.size() else 0
 
 
@@ -206,9 +220,19 @@ static func _clear_override(owner: EconomyWorkspace, kind: String, item_id: Stri
 	if owner._player_controller == null:
 		return
 	owner._draft_overrides.erase(owner._item_draft_key(kind, item_id))
-	var result: Dictionary = owner._player_controller.request_command(
-		&"country.tax.clear_override", {
-			"kind": int(EconomyWorkspace.TAX_KIND[kind]), "item_id": StringName(item_id)})
+	var district_id := owner._state.selected_district_id
+	var result: Dictionary
+	if district_id > 0:
+		result = owner._player_controller.request_command(
+			&"country.admin.district.tax.clear_override", {
+				"district_id": district_id,
+				"kind": int(EconomyWorkspace.TAX_KIND[kind]),
+				"item_id": StringName(item_id),
+			})
+	else:
+		result = owner._player_controller.request_command(
+			&"country.tax.clear_override", {
+				"kind": int(EconomyWorkspace.TAX_KIND[kind]), "item_id": StringName(item_id)})
 	if bool(result.get("ok", false)):
 		owner._mark_pending(kind, item_id, owner._default_rate(kind), "clear")
 		owner._submitted_tax["%s:%s" % [kind, item_id]] = {
@@ -237,8 +261,27 @@ static func _submit_rate(owner: EconomyWorkspace, kind: String, item_id: String,
 		mode: int = EconomyWorkspace.TAX_MODE_PERCENT_BP) -> void:
 	if owner._player_controller == null:
 		return
+	var district_id := owner._state.selected_district_id
 	var result: Dictionary
-	if is_default:
+	if district_id > 0:
+		if is_default:
+			result = owner._player_controller.request_command(
+				&"country.admin.district.tax.set_default", {
+					"district_id": district_id,
+					"kind": int(EconomyWorkspace.TAX_KIND[kind]),
+					"rate_basis_points": rate,
+					"tax_assessment_mode": mode,
+				})
+		else:
+			result = owner._player_controller.request_command(
+				&"country.admin.district.tax.set_override", {
+					"district_id": district_id,
+					"kind": int(EconomyWorkspace.TAX_KIND[kind]),
+					"item_id": StringName(item_id),
+					"rate_basis_points": rate,
+					"tax_assessment_mode": mode,
+				})
+	elif is_default:
 		result = owner._player_controller.request_command(&"country.tax.set_default", {
 			"kind": int(EconomyWorkspace.TAX_KIND[kind]), "rate_basis_points": rate,
 			"tax_assessment_mode": mode})
@@ -305,6 +348,7 @@ static func _mark_pending(owner: EconomyWorkspace, kind: String, item_id: String
 	owner._pending[key] = {
 		"effective_day": owner._effective_day(),
 		"policy_version": int(policy.get("policy_version", -1)),
+		"district_id": owner._state.selected_district_id,
 		"rate": optimistic_rate,
 		"mode": mode,
 		"op": op,
@@ -330,7 +374,11 @@ static func _resolve_pending_commands(owner: EconomyWorkspace) -> void:
 	for key_value in owner._pending:
 		var key := String(key_value)
 		var pending: Dictionary = owner._pending[key]
-		if current_day < int(pending.get("effective_day", current_day + 1)) \
+		var pending_did := int(pending.get("district_id", 0))
+		if pending_did > 0:
+			if current_day < int(pending.get("effective_day", current_day + 1)):
+				continue
+		elif current_day < int(pending.get("effective_day", current_day + 1)) \
 				or current_version <= int(pending.get("policy_version", current_version)):
 			continue
 		if not owner._policy_reflects_pending(key, pending):
@@ -347,11 +395,32 @@ static func _resolve_pending_commands(owner: EconomyWorkspace) -> void:
 
 
 static func _policy_reflects_pending(owner: EconomyWorkspace, key: String, pending: Dictionary) -> bool:
-	var policy: Dictionary = owner._model.get("tax_policy", {})
 	var kind := key.get_slice(":", 0)
 	var item_id := key.substr(kind.length() + 1)
 	var op := String(pending.get("op", "set"))
 	var kind_id := int(EconomyWorkspace.TAX_KIND.get(kind, -1))
+	var pending_did := int(pending.get("district_id", 0))
+	if pending_did > 0:
+		var entry := EconomyWorkspace.WorkspacePage.selected_district_entry(owner)
+		if entry.is_empty() or int(entry.get("district_id", 0)) != pending_did:
+			return true
+		var tp: Dictionary = entry.get("tax_policy", {})
+		if item_id == "__default__":
+			var d_defaults: PackedInt32Array = tp.get("defaults", PackedInt32Array())
+			return kind_id >= 0 and kind_id < d_defaults.size() and pending.has("rate") \
+				and int(d_defaults[kind_id]) == int(pending.rate)
+		var found_ov := false
+		var ov_rate := 0
+		for raw_ov in tp.get("overrides", []):
+			if raw_ov is Dictionary and int((raw_ov as Dictionary).get("kind", -1)) == kind_id \
+					and String((raw_ov as Dictionary).get("item_id", "")) == item_id:
+				found_ov = true
+				ov_rate = int((raw_ov as Dictionary).get("rate", 0))
+				break
+		if op == "clear":
+			return not found_ov
+		return found_ov and ov_rate == int(pending.get("rate", -1))
+	var policy: Dictionary = owner._model.get("tax_policy", {})
 	if item_id == "__default__":
 		var defaults := owner._basis_points_array(policy.get("default_rates_basis_points", PackedInt32Array()),
 			policy.get("default_rates", PackedInt32Array()))
@@ -379,3 +448,35 @@ static func _policy_reflects_pending(owner: EconomyWorkspace, key: String, pendi
 
 static func _effective_day(owner: EconomyWorkspace) -> int:
 	return int(owner._model.get("current_day", -1)) + 1
+
+
+static func submit_district_group_command(owner: EconomyWorkspace, district_id: int,
+		kind: String, target_ids: PackedStringArray, is_set: bool,
+		rate_bp: int, mode: int, on_applied: Callable) -> Dictionary:
+	var controller = owner._player_controller
+	var cmd := &"country.admin.district.tax.set_override" if is_set \
+		else &"country.admin.district.tax.clear_override"
+	var chunks_total := 0
+	var chunks_failed := 0
+	var submitted := 0
+	var first_reason := ""
+	for raw_id in target_ids:
+		chunks_total += 1
+		var payload := {
+			"district_id": district_id,
+			"kind": int(EconomyWorkspace.TAX_KIND[kind]),
+			"item_id": StringName(raw_id),
+		}
+		if is_set:
+			payload["rate_basis_points"] = rate_bp
+			payload["tax_assessment_mode"] = mode
+		var res: Dictionary = controller.request_command(cmd, payload)
+		if not bool(res.get("ok", false)):
+			chunks_failed += 1
+			if first_reason.is_empty():
+				first_reason = String(res.get("reason", "被拒"))
+			continue
+		submitted += 1
+		on_applied.call(String(raw_id))
+	return {"total": chunks_total, "failed": chunks_failed,
+		"submitted": submitted, "reason": first_reason}

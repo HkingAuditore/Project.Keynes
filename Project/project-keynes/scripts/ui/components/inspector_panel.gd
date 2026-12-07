@@ -18,6 +18,7 @@ const InspectorTaxDrafts = preload("res://scripts/ui/components/inspector_tax_dr
 const InspectorStructure = preload("res://scripts/ui/components/inspector_structure.gd")
 const InspectorCategoryPatch = preload("res://scripts/ui/components/inspector_category_patch.gd")
 const InspectorMobileStack = preload("res://scripts/ui/components/inspector_mobile_stack.gd")
+const InspectorDistrictCard = preload("res://scripts/ui/components/inspector_district_card.gd")
 
 
 const ResourceListScene := preload("res://scenes/ui/resource_list.tscn")
@@ -69,6 +70,11 @@ signal military_army_selected(handle: int)
 ## 军务档案（部队 / 战线页）的动作与换页请求。接收方是 GameUIManager。
 signal military_dossier_action_requested(action: StringName, payload: Dictionary)
 signal military_dossier_army_selected(handle: int)
+signal tax_paint_mode_requested(profile: Dictionary)
+signal admin_district_add_requested(center_cell: int)
+signal admin_district_remove_requested(district_id: int, center_cell: int)
+signal admin_district_preview_requested(center_cell: int, active: bool)
+signal open_country_district_tax_requested(district_id: int)
 
 var _model: Dictionary = {}
 var _current_tab := "geography"
@@ -260,6 +266,7 @@ func _clear_block_controls() -> void:
 	_chart_controls.clear()
 	_badge_row = null
 	_military_ledger = null
+	_state.tax_hub = null
 	_resource_list = null
 	_cohort_list = null
 	_building_list = null
@@ -760,3 +767,7 @@ func _count_nodes(node: Node) -> int:
 	for child in node.get_children():
 		count += _count_nodes(child)
 	return count
+
+
+func _build_admin_district_section(host: Control, info: Dictionary) -> void:
+	InspectorDistrictCard.build(self, host, info)

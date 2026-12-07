@@ -219,6 +219,26 @@ bool NativeCountryRuntime::export_pod_snapshot(
         }
     }
     out.is_water = _is_water;
+    out.next_admin_district_id = _next_admin_district_id;
+    out.admin_districts.clear();
+    out.admin_districts.reserve(_admin_districts.size());
+    for (const AdminDistrict &d : _admin_districts) {
+        RuntimeCountryPodSnapshot::AdminDistrict copy;
+        copy.district_id = d.district_id;
+        copy.country_slot = d.country_slot;
+        copy.center_cell = d.center_cell;
+        copy.tax_policy_id = d.tax_policy_id;
+        copy.name_override = d.name_override;
+        out.admin_districts.push_back(std::move(copy));
+    }
+    out.cell_district_id = _cell_district_id;
+    out.district_topology_hash = _district_topology_hash;
+    out.country_district_limits.resize(out.country_count, 1);
+    out.country_district_radii.resize(out.country_count, 15);
+    for (uint32_t slot = 0; slot < out.country_count; ++slot) {
+        out.country_district_limits[slot] = country_district_limit(static_cast<int32_t>(slot));
+        out.country_district_radii[slot] = country_district_radius_cost(static_cast<int32_t>(slot));
+    }
     if (out.cell_count != out.cell_country_slot.size() ||
         out.country_count != out.country_generation.size() ||
         out.country_count != out.country_active.size() ||
@@ -292,6 +312,18 @@ bool NativeCountryRuntime::export_pod_catalog(
     out.political_regime_ids = _political_regime_ids;
     out.political_regime_capability_bits = _political_regime_capability_bits;
     out.political_regime_catalog_hash = _political_regime_catalog_hash;
+    out.water_tech_river = _water_tech_river;
+    out.water_tech_shallow = _water_tech_shallow;
+    out.water_tech_far = _water_tech_far;
+    out.water_tech_deep = _water_tech_deep;
+    out.technology_era_milestone_indices = _technology_era_milestone_indices;
+    out.district_topology_cell_count = _district_topology.cell_count;
+    out.district_topology_neighbors = _district_topology.neighbors;
+    out.district_topology_is_land = _district_topology.is_land;
+    out.district_topology_land_cost = _district_topology.static_land_enter_cost;
+    out.district_topology_has_river = _district_topology.has_river;
+    out.district_topology_water_class = _district_topology.water_class;
+    out.district_topology_canal_mask = _district_topology.canal_edge_mask;
     out.research_conditions_complete =
         out.research_condition_offsets.size() ==
             static_cast<size_t>(out.technology_count) + 1u &&
@@ -562,6 +594,24 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
             out.overrides.push_back({v.kind, v.item, v.rate, v.mode});
         _cell_tax_policies.push_back(std::move(out));
     }
+    rebuild_cell_tax_policy_intern();
+    _next_admin_district_id = std::max<int32_t>(1, repaired.next_admin_district_id);
+    _admin_districts.clear();
+    _admin_districts.reserve(repaired.admin_districts.size());
+    for (const auto &d : repaired.admin_districts) {
+        AdminDistrict copy;
+        copy.district_id = d.district_id;
+        copy.country_slot = d.country_slot;
+        copy.center_cell = d.center_cell;
+        copy.tax_policy_id = d.tax_policy_id < _cell_tax_policies.size() ? d.tax_policy_id : 0u;
+        copy.name_override = d.name_override;
+        _admin_districts.push_back(std::move(copy));
+    }
+    _cell_district_id = repaired.cell_district_id;
+    if (_cell_district_id.size() != static_cast<size_t>(_cell_count)) {
+        _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
+    }
+    _district_topology_hash = repaired.district_topology_hash;
     _report = _report.duplicate();
     _report["last_committed_day"] = repaired.committed_day;
     _report["generation"] = static_cast<int64_t>(repaired.generation);

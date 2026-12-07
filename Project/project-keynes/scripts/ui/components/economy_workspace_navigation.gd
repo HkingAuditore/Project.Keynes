@@ -45,6 +45,19 @@ static func _refresh_tax_tabs(owner: EconomyWorkspace) -> void:
 	var tabs: Array = []
 	for page in EconomyWorkspace.TAX_PAGE_IDS:
 		var definition: Dictionary = EconomyWorkspace.PAGE_DEFINITIONS[page]
+		if page == "local_zones":
+			var dist_snap: Dictionary = owner._model.get("districts", {})
+			var drows: Array = dist_snap.get("districts", []) if bool(dist_snap.get("ok", false)) else []
+			var custom_count := 0
+			for raw in drows:
+				if raw is Dictionary and bool((raw as Dictionary).get("has_custom_tax", false)):
+					custom_count += 1
+			signature_parts.append("local_zones:%d:%d" % [drows.size(), custom_count])
+			tabs.append({"id": page,
+				"label": "%s (%d)" % [String(definition.label), custom_count] if custom_count > 0 else String(definition.label),
+				"icon": definition.icon,
+				"tooltip": "已设特化区划税率的行政区（%d / %d 个）" % [custom_count, drows.size()]})
+			continue
 		var page_pres: Dictionary = presentation.get(page, {})
 		var unlocked_count := (page_pres.get("unlocked", []) as Array).size()
 		var total := int(page_pres.get("total_count", 0))
@@ -75,11 +88,13 @@ static func _select_page(owner: EconomyWorkspace, page: String) -> void:
 		owner._tax_tabs.visible = owner._is_tax_page(page)
 		if owner._tax_tabs.visible:
 			owner._tax_tabs.select_tab(page)
+	var is_local_zones := page == "local_zones"
 	if owner._search != null:
 		owner._search.visible = owner._is_tax_page(page)
-		owner._overrides_only.visible = owner._is_tax_page(page)
+		owner._overrides_only.visible = owner._is_tax_page(page) and not is_local_zones
 	if owner._tax_groups != null:
-		owner._tax_groups.sync_toolbar_visibility(owner._is_tax_page(page), owner._group_axis_picker, owner._expand_all_button)
+		owner._tax_groups.sync_toolbar_visibility(owner._is_tax_page(page) and not is_local_zones,
+			owner._group_axis_picker, owner._expand_all_button)
 	if owner._state.trade_views != null:
 		owner._state.trade_views.visible = page == "trade"
 		owner._state.trade_prev.visible = page == "trade"
@@ -92,11 +107,139 @@ static func _select_page(owner: EconomyWorkspace, page: String) -> void:
 		owner._state.ledger_title.text = String(definition.get("label", "财政"))
 		owner._state.ledger_subtitle.text = owner._page_description(page)
 		owner._state.ledger_subtitle.visible = not owner._state.ledger_subtitle.text.is_empty()
+	sync_district_scope_bar(owner)
 	owner._apply_budget_visibility(page)
 	owner._refresh_page()
 	owner._refresh_treasury_insights()
 	owner._refresh_budget()
 	owner._animate_cards_in()
+
+
+static func sync_district_scope_bar(owner: EconomyWorkspace) -> void:
+	var bar := owner._state.tax_scope_bar
+	if bar == null:
+		return
+	var show_bar := owner._is_tax_page(owner._page) and owner._page != "local_zones"
+	bar.visible = show_bar
+	if not show_bar:
+		return
+	var dist_snap: Dictionary = owner._model.get("districts", {})
+	if not bool(dist_snap.get("ok", false)) and owner._player_controller != null \
+			and owner._player_controller.has_method("get_country_districts_snapshot"):
+		dist_snap = owner._player_controller.get_country_districts_snapshot()
+	var districts: Array = dist_snap.get("districts", []) if bool(dist_snap.get("ok", false)) else []
+	var option := owner._state.tax_scope_option
+	var selected_did := owner._state.selected_district_id
+	var found_selected := selected_did == 0
+	var sig_parts := PackedStringArray(["0"])
+	var entries: Array[Dictionary] = []
+	for raw in districts:
+		if not (raw is Dictionary):
+			continue
+		var d: Dictionary = raw
+		var did := int(d.get("district_id", 0))
+		if did <= 0:
+			continue
+		var is_cap := bool(d.get("is_capital", false))
+		var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
+		if nm.is_empty():
+			nm = "首都行政区" if is_cap else "行政区 #%d" % did
+		var has_custom := bool(d.get("has_custom_tax", false))
+		var count := int(d.get("cell_count", 0))
+		var tp: Dictionary = d.get("tax_policy", {})
+		var ov_count := (tp.get("overrides", []) as Array).size()
+		entries.append({
+			"did": did, "name": nm, "is_cap": is_cap,
+			"has_custom": has_custom, "count": count, "ov_count": ov_count,
+		})
+		sig_parts.append("%d:%s:%d:%d:%d" % [did, nm, int(has_custom), count, ov_count])
+		if did == selected_did:
+			found_selected = true
+	if not found_selected:
+		owner._state.selected_district_id = 0
+		selected_did = 0
+	var signature := "|".join(sig_parts)
+	if option != null and (signature != owner._state.district_scope_signature or option.item_count == 0):
+		owner._state.district_scope_signature = signature
+		option.clear()
+		option.add_item("全国默认税制（基准）", 0)
+		for e in entries:
+			var tag := "特化" if bool(e.has_custom) else "继承"
+			var cap := " [首都]" if bool(e.is_cap) else ""
+			option.add_item("%s%s · %d格 (%s)" % [String(e.name), cap, int(e.count), tag], int(e.did))
+	if option != null:
+		var target_idx := 0
+		for i in range(option.item_count):
+			if option.get_item_id(i) == selected_did:
+				target_idx = i
+				break
+		if option.selected != target_idx:
+			option.select(target_idx)
+	var active_entry := {}
+	for e in entries:
+		if int(e.did) == selected_did:
+			active_entry = e
+			break
+	if owner._state.tax_scope_badge != null:
+		if selected_did <= 0:
+			owner._state.tax_scope_badge.text = "当前编辑全国默认税制 · 未设特化的行政区将自动继承"
+		else:
+			var has_custom := bool(active_entry.get("has_custom", false))
+			var ov_count := int(active_entry.get("ov_count", 0))
+			owner._state.tax_scope_badge.text = (
+				"正在特化「%s」（含 %d 项细目覆写 · 未特化项继承全国默认）" % [
+					String(active_entry.get("name", "行政区 #%d" % selected_did)), ov_count]
+				if has_custom else
+				"正在编辑「%s」· 当前全部沿用全国默认，修改任意税率即启用本区特化" % String(
+					active_entry.get("name", "行政区 #%d" % selected_did)))
+	if owner._state.tax_scope_reset != null:
+		owner._state.tax_scope_reset.visible = selected_did > 0
+		owner._state.tax_scope_reset.disabled = not bool(active_entry.get("has_custom", false))
+	if owner._state.tax_scope_inspect != null:
+		owner._state.tax_scope_inspect.visible = selected_did > 0
+
+
+static func set_tax_district_scope(owner: EconomyWorkspace, district_id: int) -> void:
+	var target := maxi(0, district_id)
+	if owner._state.selected_district_id == target:
+		sync_district_scope_bar(owner)
+		return
+	owner._state.selected_district_id = target
+	owner._preview_defaults.clear()
+	owner._draft_overrides.clear()
+	owner._submitted_tax.clear()
+	owner._pending.clear()
+	owner._stop_draft_timer()
+	for row_value in owner._rows.values():
+		if row_value is Dictionary:
+			(row_value as Dictionary)["signature"] = ""
+	if owner._state.ledger_subtitle != null:
+		owner._state.ledger_subtitle.text = owner._page_description(owner._page)
+	sync_district_scope_bar(owner)
+	owner._refresh_page()
+
+
+static func focus_district_tax(owner: EconomyWorkspace, district_id: int,
+		tax_page: String = "income") -> void:
+	var page := tax_page if tax_page in ["income", "consumption", "business"] else "income"
+	set_tax_district_scope(owner, district_id)
+	owner._select_page(page)
+
+
+static func reset_selected_district_tax(owner: EconomyWorkspace) -> void:
+	var did := owner._state.selected_district_id
+	if did <= 0 or owner._player_controller == null:
+		return
+	var res: Dictionary = owner._player_controller.request_command(
+		&"country.admin.district.tax.clear_policy", {"district_id": did})
+	if bool(res.get("ok", false)):
+		owner._preview_defaults.clear()
+		owner._draft_overrides.clear()
+		owner._submitted_tax.clear()
+		owner._pending.clear()
+		owner._set_status("已提交重置区划税率命令，次日起沿用全国默认税制")
+	else:
+		owner._set_status(String(res.get("reason", "重置区划税率失败")))
 
 
 
@@ -162,4 +305,12 @@ static func _is_tax_page(owner: EconomyWorkspace, page: String) -> bool:
 
 
 static func _page_description(owner: EconomyWorkspace, page: String) -> String:
-	return "预算调配 · 国库物资" if page == "treasury" else ""
+	if page == "treasury":
+		return "预算调配 · 国库物资"
+	if page == "local_zones":
+		return "汇总各行政区划税制状态，一键切入单区精细调税"
+	if owner._is_tax_page(page):
+		if owner._state.selected_district_id > 0:
+			return "行政区划精细调税 · 支持改写本区默认税率及逐项覆写"
+		return "全国默认税制 · 支持按职业、物资、建筑设定覆写或切换至指定行政区调税"
+	return ""

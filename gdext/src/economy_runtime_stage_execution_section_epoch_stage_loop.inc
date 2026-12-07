@@ -249,13 +249,45 @@
                 : static_cast<int32_t>(std::clamp<int64_t>(
                     (estimated_work + 1023) / 1024, 2,
                     _worker_task_cap));
-            _production_worker_tasks = _worker_enabled && disjoint_markets &&
-                    cell_count >= 2 &&
+            // When cells share N:1 markets, group slice cells by market_id so
+            // cells sharing the same MarketStore execute serially inside one
+            // worker task while distinct markets still run in parallel.
+            std::vector<std::vector<int32_t>> market_group_relatives;
+            std::vector<int64_t> market_group_weights;
+            if (!disjoint_markets && cell_count >= 2) {
+                std::unordered_map<int32_t, size_t> market_to_group;
+                market_to_group.reserve(static_cast<size_t>(cell_count) * 2U + 1U);
+                for (int32_t relative = 0; relative < cell_count; ++relative) {
+                    const int32_t cell = _epoch_building_cells[
+                        _building_cell_cursor + relative];
+                    const int32_t m =
+                        static_cast<size_t>(cell) < market_store().cell_to_market.size()
+                            ? market_store().cell_to_market[static_cast<size_t>(cell)]
+                            : cell;
+                    auto it = market_to_group.find(m);
+                    if (it == market_to_group.end()) {
+                        const size_t gid = market_group_relatives.size();
+                        market_to_group.emplace(m, gid);
+                        market_group_relatives.push_back({relative});
+                        market_group_weights.push_back(
+                            _production_cell_weights_scratch[relative]);
+                    } else {
+                        market_group_relatives[it->second].push_back(relative);
+                        market_group_weights[it->second] +=
+                            _production_cell_weights_scratch[relative];
+                    }
+                }
+            }
+            const int32_t parallel_units = disjoint_markets
+                ? cell_count
+                : static_cast<int32_t>(market_group_relatives.size());
+            _production_worker_tasks = _worker_enabled &&
+                    parallel_units >= 2 &&
                     estimated_work >= 256 &&
                     parallel_has_real_worker_threads()
                 ? (production_tasks_env > 0
-                    ? std::min(cell_count, production_tasks_env)
-                    : std::min({cell_count, _worker_task_cap,
+                    ? std::min(parallel_units, production_tasks_env)
+                    : std::min({parallel_units, _worker_task_cap,
                         _worker_tasks_hint > 0
                         ? _worker_tasks_hint : production_default_tasks}))
                 : 1;
@@ -266,28 +298,31 @@
             _production_worker_weight_total += estimated_work;
             if (_production_worker_tasks > 1)
                 ++_production_worker_parallel_dispatches;
+            auto run_one_relative = [&](int32_t relative) {
+                ProductionResult &result =
+                    _production_results_scratch[relative];
+                result.cell = _epoch_building_cells[
+                    _building_cell_cursor + relative];
+                const int64_t capacity_before = result.capacity_bytes();
+                std::string production_error;
+                result.ok = run_building_production_cell(
+                    _epoch_building_cells[_building_cell_cursor + relative],
+                    result, production_error);
+                result.error = std::move(production_error);
+                const int64_t capacity_after = result.capacity_bytes();
+                if (capacity_after > capacity_before) {
+                    result.allocation_growth_count = 1;
+                    result.allocation_growth_bytes =
+                        capacity_after - capacity_before;
+                }
+            };
             auto run_cells = [&](int32_t range_begin, int32_t range_end) {
                 for (int32_t relative = range_begin; relative < range_end; ++relative) {
-                    ProductionResult &result =
-                        _production_results_scratch[relative];
-                    result.cell = _epoch_building_cells[
-                        _building_cell_cursor + relative];
-                    const int64_t capacity_before = result.capacity_bytes();
-                    std::string production_error;
-                    result.ok = run_building_production_cell(
-                        _epoch_building_cells[_building_cell_cursor + relative],
-                        result, production_error);
-                    result.error = std::move(production_error);
-                    const int64_t capacity_after = result.capacity_bytes();
-                    if (capacity_after > capacity_before) {
-                        result.allocation_growth_count = 1;
-                        result.allocation_growth_bytes =
-                            capacity_after - capacity_before;
-                    }
+                    run_one_relative(relative);
                 }
             };
             const auto worker_started = Clock::now();
-            if (_production_worker_tasks > 1) {
+            if (_production_worker_tasks > 1 && disjoint_markets) {
                 const int32_t task_count = _production_worker_tasks;
                 _production_task_offsets_scratch.assign(
                     static_cast<size_t>(task_count + 1), 0);
@@ -361,6 +396,36 @@
                         _production_worker_imbalance_q16_max,
                         task_weight_max * Q16_ONE / ideal_weight);
                 }
+                _production_worker_cpu_ms += std::accumulate(
+                    _production_task_ms_scratch.begin(),
+                    _production_task_ms_scratch.end(), 0.0);
+            } else if (_production_worker_tasks > 1 && !disjoint_markets) {
+                const int32_t group_count =
+                    static_cast<int32_t>(market_group_relatives.size());
+                const int32_t task_count =
+                    std::min(_production_worker_tasks, group_count);
+                _production_task_ms_scratch.assign(
+                    static_cast<size_t>(task_count), 0.0);
+                auto run_group_tasks = [&](int32_t task_begin, int32_t task_end) {
+                    for (int32_t task = task_begin; task < task_end; ++task) {
+                        const auto task_started = Clock::now();
+                        const int32_t g_begin =
+                            static_cast<int32_t>(
+                                (static_cast<int64_t>(group_count) * task) / task_count);
+                        const int32_t g_end =
+                            static_cast<int32_t>(
+                                (static_cast<int64_t>(group_count) * (task + 1)) / task_count);
+                        for (int32_t g = g_begin; g < g_end; ++g) {
+                            for (int32_t relative : market_group_relatives[static_cast<size_t>(g)]) {
+                                run_one_relative(relative);
+                            }
+                        }
+                        _production_task_ms_scratch[task] =
+                            elapsed_ms(task_started);
+                    }
+                };
+                parallel_for_range("pk_economy_building_production_market_grouped",
+                                   task_count, task_count, 1, run_group_tasks);
                 _production_worker_cpu_ms += std::accumulate(
                     _production_task_ms_scratch.begin(),
                     _production_task_ms_scratch.end(), 0.0);

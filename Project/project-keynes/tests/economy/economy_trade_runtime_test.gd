@@ -1,4 +1,4 @@
-extends SceneTree
+﻿extends SceneTree
 
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryTestHelper = preload("res://tests/country/country_test_helper.gd")
@@ -351,6 +351,8 @@ func _run() -> void:
 	_test_route_expansion_continuation(compiled, catalog)
 	_test_publish_slice_contract(compiled, catalog)
 	_test_v10_migration(compiled, catalog)
+	_test_multilayer_trade_eta_scaling(compiled, catalog)
+	_test_inflight_escrow_not_double_deducted(compiled, catalog)
 
 func _test_probe_is_read_only(compiled: Dictionary, catalog: Dictionary) -> void:
 	var ext := _new_ext(compiled, 2)
@@ -1825,3 +1827,163 @@ func _exercise_accuracy_frontier(
 		int(report.get("population_error", 1)) == 0 and
 		int(report.get("money_error", 1)) == 0 and
 		int(report.get("goods_error", 1)) == 0)
+
+func _test_multilayer_trade_eta_scaling(
+		compiled: Dictionary, catalog: Dictionary) -> void:
+	var cells := 6
+	var ext := _new_ext(compiled, cells)
+	var profile: Dictionary = load(
+		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_cycle_days = 2
+	profile.market_runtime_mode = "ACTIVE"
+	profile.trade_runtime_mode = "ACTIVE"
+	profile.trade_signal_pairs_per_slice = 1048576
+	profile.trade_route_searches_per_slice = 64
+	profile.trade_max_route_expansions = 1024
+	profile.trade_capacity_per_merchant_q16 = 67108864
+	profile.trade_speed_cost_per_day = 4
+	profile.trade_min_margin_q16 = 0
+	CountryTestHelper.configure_all_technologies(ext, catalog, cells, 4421)
+	ext.configure_economy(catalog, profile, cells, 4421)
+	# Multi-layer topology (PLAIN landform=4, no vegetation/cover) => cost_scale=10,
+	# enter_cost=10 per hex, so 5 hops from cell 0 to cell 5 have route_cost=50.
+	# With trade_speed_cost_per_day=4 scaled by cost_scale=10 (40/day), ETA is ceil(50/40)=2 days.
+	var neighbors := PackedInt32Array()
+	neighbors.resize(cells * 6)
+	neighbors.fill(-1)
+	for cell in range(cells - 1):
+		neighbors[cell * 6] = cell + 1
+		neighbors[(cell + 1) * 6 + 3] = cell
+	var terrain := PackedByteArray()
+	terrain.resize(cells)
+	terrain.fill(2)
+	var passable := PackedByteArray()
+	var costs := PackedInt32Array()
+	passable.resize(256)
+	costs.resize(256)
+	passable[2] = 1
+	costs[2] = 1
+	var landform := PackedByteArray()
+	landform.resize(cells)
+	landform.fill(4) # LF.PLAIN
+	var has_river := PackedByteArray()
+	has_river.resize(cells)
+	var vegetation := PackedByteArray()
+	vegetation.resize(cells)
+	var cover := PackedByteArray()
+	cover.resize(cells)
+	var topo_ok := bool(ext.capture_economy_trade_topology(
+		neighbors, terrain, passable, costs, 1,
+		landform, has_river, vegetation, cover).get("ok", false))
+	_expect("multilayer trade topology captures", topo_ok)
+	var goods: PackedStringArray = compiled.good_ids
+	var good := goods.find("gathered_plants")
+	var stock := PackedInt64Array()
+	stock.resize(goods.size() * cells)
+	stock[good] = 100000000
+	var prices := PackedInt32Array()
+	prices.resize(goods.size() * cells)
+	for cell in range(cells):
+		for g in range(goods.size()):
+			prices[cell * goods.size() + g] = int(
+				(compiled.good_default_price as PackedInt32Array)[g])
+	prices[good] = maxi(1, int((compiled.good_default_price as PackedInt32Array)[good]) / 10)
+	var merchant := (compiled.signature_keys as PackedStringArray).find("merchant|default")
+	ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, cells - 1]),
+		"signature_ids": PackedInt32Array([merchant, merchant]),
+		"population": PackedInt64Array([100, 100]),
+		"funds": PackedInt64Array([1000000000, 1000000000]),
+	}, {"stock": stock, "price": prices})
+	var report := {}
+	for day in range(6):
+		report = _advance_day(ext, day)
+		var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64)
+		if int(orders.get("total", 0)) > 0:
+			var dep := int((orders.departure_days as PackedInt64Array)[0])
+			var arr := int((orders.arrival_days as PackedInt64Array)[0])
+			_expect("multilayer trade ETA scales speed by kTerrainCostScale (5 plain hops => 2 days)",
+				arr - dep == 2 and int(report.get("goods_error", 1)) == 0 and
+				int(report.get("money_error", 1)) == 0)
+			return
+	_expect("multilayer trade ETA scales speed by kTerrainCostScale (5 plain hops => 2 days)", false)
+
+func _test_inflight_escrow_not_double_deducted(
+		compiled: Dictionary, catalog: Dictionary) -> void:
+	var ext := _new_ext(compiled, 2)
+	var profile: Dictionary = load(
+		"res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_cycle_days = 2
+	profile.market_runtime_mode = "ACTIVE"
+	profile.trade_runtime_mode = "ACTIVE"
+	profile.trade_signal_pairs_per_slice = 1048576
+	profile.trade_route_searches_per_slice = 64
+	profile.trade_capacity_per_merchant_q16 = 67108864
+	profile.trade_speed_cost_per_day = 1
+	profile.trade_min_margin_q16 = 0
+	CountryTestHelper.configure_all_technologies(ext, catalog, 2, 4422)
+	ext.configure_economy(catalog, profile, 2, 4422)
+	_capture_line_topology(ext, 2, 10) # 10-day transit so order 1 stays in flight
+	var goods: PackedStringArray = compiled.good_ids
+	var gathered := goods.find("gathered_plants")
+	var stock := PackedInt64Array()
+	stock.resize(goods.size() * 2)
+	# Seed enough gathered_plants in cell 0 for a partial first order so cell 1 still
+	# has an open deficit while order 1 is in flight.
+	stock[gathered] = 10000000
+	var prices := PackedInt32Array()
+	prices.resize(goods.size() * 2)
+	for cell in range(2):
+		for g in range(goods.size()):
+			prices[cell * goods.size() + g] = int(
+				(compiled.good_default_price as PackedInt32Array)[g])
+	prices[gathered] = maxi(1, int((compiled.good_default_price as PackedInt32Array)[gathered]) / 10)
+	var merchant := (compiled.signature_keys as PackedStringArray).find("merchant|default")
+	ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1]),
+		"signature_ids": PackedInt32Array([merchant, merchant]),
+		"population": PackedInt64Array([100, 2000]),
+		"funds": PackedInt64Array([1000000000, 1000000000]),
+	}, {"stock": stock, "price": prices})
+	# Advance until order 1 (gathered_plants) dispatches and is in flight.
+	var first_dispatch_day := -1
+	for day in range(6):
+		_advance_day(ext, day)
+		var orders: Dictionary = ext.get_trade_orders_for_cell(1, 0, 64)
+		if int(orders.get("total", 0)) > 0:
+			first_dispatch_day = day
+			break
+	if first_dispatch_day < 0:
+		_expect("first in-flight order dispatches before second-order cash check", false)
+		return
+	var orders_after_first: Dictionary = ext.get_trade_orders_for_cell(1, 0, 64)
+	var first_escrow := int((orders_after_first.cash_escrow as PackedInt64Array)[0])
+	# Now trim destination merchant funds so remaining cash is LESS than first_escrow
+	# (which under the old double-deduction bug caused available_cash = 0), while still
+	# holding ample real cash to buy a second shipment while order 1 is still in flight.
+	var pop_snap: Dictionary = ext.get_population_cell_snapshot(1)
+	var market_snap: Dictionary = ext.get_market_cell_snapshot(1)
+	var dest_merchant_handle := int((pop_snap.handles as PackedInt64Array)[0])
+	var dest_merchant_funds := int(market_snap.get("merchant_cash", 0))
+	var target_remaining_cash := maxi(100000, first_escrow / 2)
+	if dest_merchant_funds > target_remaining_cash:
+		var burn_cmd := _single_command(
+			3, first_dispatch_day + 1, dest_merchant_handle,
+			0, 0, dest_merchant_funds - target_remaining_cash, 0)
+		_expect("merchant cash trim command queues",
+			bool(ext.submit_economy_commands(burn_cmd).get("ok", false)))
+	var refill_source_cmd := _single_command(
+		4, first_dispatch_day + 1, 0, 0, gathered, 100000000, 0)
+	_expect("source refill command queues",
+		bool(ext.submit_economy_commands(refill_source_cmd).get("ok", false)))
+	var second_dispatched := false
+	var last_report := {}
+	for day in range(first_dispatch_day + 1, first_dispatch_day + 8):
+		last_report = _advance_day(ext, day)
+		var gathered_orders: Dictionary = ext.get_trade_orders_for_cell(1, 0, 64, gathered)
+		if int(gathered_orders.get("total", 0)) >= 2:
+			second_dispatched = true
+			break
+	_expect("in-flight order escrow is not double-deducted from remaining merchant cash",
+		second_dispatched and int(last_report.get("goods_error", 1)) == 0 and
+		int(last_report.get("money_error", 1)) == 0)

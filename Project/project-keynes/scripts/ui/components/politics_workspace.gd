@@ -1,16 +1,22 @@
 extends Control
 class_name PoliticsWorkspace
 
-## 政治栏：体制 / 理念两章，用与科技、军事栏同一套卷宗索引签切换。
+## 政务栏：体制 / 理念 / 行政区划三章，用与科技、军事栏同一套卷宗索引签切换。
 ## 页头右侧在理念章给出现行体制（体制章里已有整张章程卡，不重复）。
 
 signal target_cells_requested(cells: PackedInt32Array)
+signal locate_cell_requested(cell: int)
+signal undock_requested()
+signal open_district_tax_requested(district_id: int, tax_page: String)
+signal open_district_economy_requested(district_id: int, center_cell: int, chapter: String)
 
 const CHAPTERS := [
 	{"id": "regime", "label": "体制", "icon": &"country.politics",
 		"question": "由谁议事、国库能做什么、哪些阶层拥护"},
 	{"id": "ideology", "label": "理念", "icon": &"hud.country.ideology",
 		"question": "推行哪些国家理念与民族精神"},
+	{"id": "districts", "label": "行政区划", "icon": &"country.economy",
+		"question": "设立治所、划定共同市场范围与分区税率"},
 ]
 ## 与 DossierChapterNav 的绘制留白一致（图标 + 文字 + 两侧内边距）。
 const CHAPTER_NAV_PAD := 22.0
@@ -26,9 +32,24 @@ var _active_tab := "regime"
 @onready var _regime: Control = $Root/Pages/Regime
 @onready var _ideology: Control = $Root/Pages/IdeologyScroll/Ideology
 @onready var _ideology_scroll: ScrollContainer = $Root/Pages/IdeologyScroll
+@onready var _districts: Control = $Root/Pages/Districts
 
 
 func _ready() -> void:
+	if _districts != null:
+		_districts.visible = false
+		_districts.locate_cell_requested.connect(func(cell: int): locate_cell_requested.emit(cell))
+		_districts.target_cells_requested.connect(
+			func(cells: PackedInt32Array): target_cells_requested.emit(cells))
+		if _districts.has_signal("undock_requested"):
+			_districts.undock_requested.connect(func(): undock_requested.emit())
+		if _districts.has_signal("open_district_tax_requested"):
+			_districts.open_district_tax_requested.connect(
+				func(did: int, page: String): open_district_tax_requested.emit(did, page))
+		if _districts.has_signal("open_district_economy_requested"):
+			_districts.open_district_economy_requested.connect(
+				func(did: int, center: int, chapter: String):
+					open_district_economy_requested.emit(did, center, chapter))
 	_nav.set_chapters(_chapter_definitions(), _active_tab)
 	_size_nav()
 	_nav.chapter_selected.connect(select_tab)
@@ -59,6 +80,8 @@ func set_player_controller(controller) -> void:
 		_regime.set_player_controller(controller)
 	if _ideology.has_method("set_player_controller"):
 		_ideology.set_player_controller(controller)
+	if _districts != null and _districts.has_method("set_player_controller"):
+		_districts.set_player_controller(controller)
 
 
 func set_model(model: Dictionary) -> void:
@@ -79,7 +102,14 @@ func set_compact(compact: bool) -> void:
 		_regime.set_compact(compact)
 	if _ideology.has_method("set_compact"):
 		_ideology.set_compact(compact)
+	if _districts != null and _districts.has_method("set_compact"):
+		_districts.set_compact(compact)
 	_size_nav()
+
+
+func set_docked_state(docked: bool) -> void:
+	if _districts != null and _districts.has_method("set_docked_state"):
+		_districts.set_docked_state(docked)
 
 
 func active_tab() -> String:
@@ -99,7 +129,7 @@ func pop_mobile_subview() -> bool:
 
 
 func select_tab(tab_id: String) -> void:
-	if tab_id != "regime" and tab_id != "ideology":
+	if tab_id != "regime" and tab_id != "ideology" and tab_id != "districts":
 		return
 	var changed := tab_id != _active_tab
 	_active_tab = tab_id
@@ -110,6 +140,12 @@ func select_tab(tab_id: String) -> void:
 	_apply_tab_state()
 	if changed and tab_id == "regime" and _regime.has_method("focus_initial_action"):
 		_regime.call_deferred("focus_initial_action")
+
+
+func focus_district(district_id: int) -> void:
+	select_tab("districts")
+	if _districts != null and _districts.has_method("select_district"):
+		_districts.select_district(district_id)
 
 
 func _sync_ideology_height() -> void:
@@ -155,6 +191,9 @@ func _apply_model() -> void:
 			ideology_model[key] = _model[key]
 	_ideology.set_model(ideology_model)
 	_ideology.set_compact(_compact)
+	if _districts != null and _districts.has_method("set_model"):
+		_districts.set_model(politics)
+		_districts.set_compact(_compact)
 	_update_summary()
 
 
@@ -170,4 +209,6 @@ func _update_summary() -> void:
 func _apply_tab_state() -> void:
 	_regime.visible = _active_tab == "regime"
 	_ideology_scroll.visible = _active_tab == "ideology"
+	if _districts != null:
+		_districts.visible = _active_tab == "districts"
 	_update_summary()

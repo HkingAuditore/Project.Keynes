@@ -53,6 +53,9 @@ static func _toggle_gm_from_gesture(owner: PlayerController) -> void:
 
 
 static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -> void:
+	if _handle_tax_paint_input(owner, event):
+		owner.get_viewport().set_input_as_handled()
+		return
 	if not owner._state.military_order_mode.is_empty():
 		var cancel_key := event is InputEventKey and event.is_pressed() \
 			and not event.is_echo() and (event.is_action_pressed(&"player_cancel") \
@@ -123,7 +126,7 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 		owner._runtime_host.hex_size)
 	# 议和窗口开着时地图就是「交割选格」：部队/战线拾取必须让路，否则停在候选格上的
 	# 部队棋子会先抢走这次点击。
-	if owner.WorldInput._peace_window_open(owner):
+	if owner.WorldInput._peace_window_open(owner) or _tax_paint_open(owner):
 		if cell != null:
 			owner.select_cell(cell)
 		return
@@ -136,6 +139,53 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 			cell = owner._runtime_host.current_map().cell_at(alert_cell)
 	if cell != null:
 		owner.select_cell(cell)
+
+
+static func _tax_paint_open(owner: PlayerController) -> bool:
+	return owner._ui_manager != null \
+		and owner._ui_manager.has_method("is_tax_paint_open") \
+		and bool(owner._ui_manager.call("is_tax_paint_open"))
+
+
+static func _handle_tax_paint_input(owner: PlayerController, event: InputEvent) -> bool:
+	if not _tax_paint_open(owner):
+		return false
+	var cancel_key := event is InputEventKey and event.is_pressed() and not event.is_echo() \
+		and (event.is_action_pressed(&"player_cancel") or event.is_action_pressed(&"ui_cancel"))
+	var cancel_mouse := event is InputEventMouseButton and event.is_pressed() \
+		and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT
+	if cancel_key or cancel_mouse:
+		owner._ui_manager.call("close_tax_paint")
+		return true
+	var continuous: bool = owner._ui_manager.has_method("is_tax_paint_continuous") \
+		and bool(owner._ui_manager.call("is_tax_paint_continuous"))
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and (continuous or mb.shift_pressed):
+			if mb.pressed:
+				_paint_screen_pos(owner, mb.position, true)
+			return true
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and (continuous or mm.shift_pressed):
+			_paint_screen_pos(owner, mm.position, true)
+			return true
+	elif event is InputEventScreenDrag and continuous:
+		var drag := event as InputEventScreenDrag
+		if owner._state.touch_gm_active.size() <= 1:
+			_paint_screen_pos(owner, drag.position, true)
+			return true
+	return false
+
+
+static func _paint_screen_pos(owner: PlayerController, screen_pos: Vector2, add_only: bool) -> void:
+	if owner._camera == null or owner._runtime_host == null or owner._runtime_host.current_map() == null:
+		return
+	var world_pos: Vector2 = owner._camera.safe_screen_to_world(screen_pos)
+	var cell: Variant = HexUtils.world_to_wrapped_cell(
+		owner._runtime_host.current_map(), world_pos, owner._runtime_host.hex_size)
+	if cell != null and owner._ui_manager != null:
+		owner._ui_manager.call("handle_tax_paint_map_cell", int(cell.index), add_only)
 
 
 ## 右键短按快捷指令：当前打开己方部队档案时，直接右键地图目标格发起行军/进攻。

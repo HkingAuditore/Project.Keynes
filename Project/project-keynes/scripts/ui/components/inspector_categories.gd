@@ -29,7 +29,6 @@ static func _build_category_content(panel, data: Dictionary) -> void:
 			var section: Dictionary = raw_section
 			var body: VBoxContainer = panel._add_collapsible_section(section, panel._list_content)
 			panel._build_category_block(body, section)
-	panel._build_page_tax_section(panel._tax_context)
 
 
 ## 一个块（页根或折叠节）的固定阅读顺序：
@@ -93,6 +92,12 @@ static func _build_category_block(panel, host: Control, data: Dictionary) -> voi
 	if data.has("military_cell"):
 		panel._build_military_ledger(host, data.get("military_cell", {}))
 
+	if data.has("admin_district"):
+		panel._build_admin_district_section(host, data.get("admin_district", {}))
+
+	if data.has("cell_tax_hub"):
+		panel.TaxPanel._build_tax_hub(panel, host, data.get("cell_tax_hub", {}))
+
 	for row_key in panel.ROW_LIST_KEYS:
 		if data.has(row_key):
 			panel._build_row_list(host, data, String(row_key), block_id)
@@ -116,6 +121,8 @@ static func _apply_category_patch(panel, data: Dictionary) -> void:
 		if not tax_refs.is_empty():
 			(tax_refs.summary as Label).text = panel._tax_summary(
 				panel._tax_context.get("default_lanes", []))
+	if data.has("cell_tax_hub"):
+		panel.TaxPanel._apply_tax_hub_patch(panel, data.get("cell_tax_hub", {}))
 	var root_data := data.duplicate(false)
 	root_data.erase("sections")
 	panel._apply_category_block_patch(root_data)

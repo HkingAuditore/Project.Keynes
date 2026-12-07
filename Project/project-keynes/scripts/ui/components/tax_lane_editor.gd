@@ -8,6 +8,7 @@ signal editing_finished()
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
 const TouchValueFieldScript = preload("res://scripts/ui/components/touch_value_field.gd")
+const TouchTaxSheetScript = preload("res://scripts/ui/components/touch_tax_sheet.gd")
 const COMMIT_DELAY_SEC := 0.18
 const TAX_RATE_MIN_BP := -100000
 const TAX_RATE_MAX_BP := 10000
@@ -35,6 +36,7 @@ var _note: Label
 var _label: Label
 var _commit_timer: Timer
 var _touch_field: Control
+var _touch_sheet_opener: Callable = Callable()
 
 
 func _ready() -> void:
@@ -69,20 +71,11 @@ func _ready() -> void:
 		_touch_field = TouchValueFieldScript.new()
 		_touch_field.attach(_spin, {
 			"title": func() -> String: return _label.text,
-			"hint": func() -> String:
-				var prefix := "国家默认" if String(_data.get("scope", "item")) == "default" \
-					else "此地默认"
-				return "%s %s" % [prefix, _format_value(
-					int(_data.get("default_rate", 0)),
-					int(_data.get("default_mode", TAX_MODE_PERCENT_BP)))],
-			# 口径随「确定」一起交回来：先对齐下拉与量程，再走既有的提交入口。
+			"hint": func() -> String: return _touch_hint_text(),
 			"mode": func() -> int: return _current_mode(),
+			"open_override": func() -> void: _open_touch_sheet(),
 			"commit": func(text: String, mode: int) -> void:
-				if mode != _current_mode() and _mode_button != null:
-					_mode_button.select(mode)
-					_set_spin_value(0, mode)
-				_on_text_submitted(text)
-				editing_finished.emit(),
+				_commit_from_touch(text, mode),
 		})
 	IconButton.apply(_reset, &"action.reset", IconButton.SMALL, "恢复继承税率")
 	_commit_timer = Timer.new()
@@ -536,6 +529,57 @@ func _on_reset_pressed() -> void:
 		String(_data.get("scope", "item")),
 		String(_data.get("kind", "")),
 		String(_data.get("item_id", "")))
+
+
+func set_touch_sheet_opener(opener: Callable) -> void:
+	_touch_sheet_opener = opener
+
+
+func to_touch_sheet_lane() -> Dictionary:
+	var line := _spin.get_line_edit() if _spin != null else null
+	var raw := line.text if line != null else ""
+	var cleaned := MoneyDisplay.strip_unit(raw).replace("%", "").replace(" ", "").strip_edges()
+	var self_weak: WeakRef = weakref(self)
+	return {
+		"kind": String(_data.get("kind", "")),
+		"label": _label.text if _label != null else String(_data.get("kind_label", "税率")),
+		"value_text": cleaned if not cleaned.is_empty() else "0",
+		"mode": _current_mode(),
+		"hint": _touch_hint_text(),
+		"can_reset": bool(_data.get("editable", false)) and bool(_data.get("has_override", false)),
+		"commit": func(text: String, mode: int) -> void:
+			var target := self_weak.get_ref() as TaxLaneEditor
+			if target != null and is_instance_valid(target):
+				target._commit_from_touch(text, mode),
+		"reset": func() -> void:
+			var target := self_weak.get_ref() as TaxLaneEditor
+			if target != null and is_instance_valid(target):
+				target._on_reset_pressed(),
+	}
+
+
+func _touch_hint_text() -> String:
+	var prefix := "国家默认" if String(_data.get("scope", "item")) == "default" else "此地默认"
+	return "%s %s" % [prefix, _format_value(
+		int(_data.get("default_rate", 0)),
+		int(_data.get("default_mode", TAX_MODE_PERCENT_BP)))]
+
+
+func _commit_from_touch(text: String, mode: int) -> void:
+	if mode != _current_mode() and _mode_button != null:
+		_mode_button.select(mode)
+		_set_spin_value(0, mode)
+	_on_text_submitted(text)
+	editing_finished.emit()
+
+
+func _open_touch_sheet() -> void:
+	if not bool(_data.get("editable", false)):
+		return
+	if _touch_sheet_opener.is_valid():
+		_touch_sheet_opener.call(self)
+		return
+	TouchTaxSheetScript.open_for_node(self, _label.text, [to_touch_sheet_lane()], 0)
 
 
 func _stop_commit_timer() -> void:

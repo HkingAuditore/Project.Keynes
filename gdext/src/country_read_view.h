@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <string>
 #include <vector>
 
 namespace pk {
@@ -53,11 +54,34 @@ public:
         }
     };
 
+    struct AdminDistrict {
+        int32_t district_id = 0;      // 1-based monotonic id
+        int32_t country_slot = -1;
+        int32_t center_cell = -1;
+        uint32_t tax_policy_id = 0;   // index into cell_tax_policies (0 = inherit country default)
+        std::string name_override;
+
+        bool operator==(const AdminDistrict &other) const {
+            return district_id == other.district_id &&
+                   country_slot == other.country_slot &&
+                   center_cell == other.center_cell &&
+                   tax_policy_id == other.tax_policy_id &&
+                   name_override == other.name_override;
+        }
+    };
+
     struct Snapshot {
         std::vector<int32_t> cell_country_slot;
         std::vector<uint64_t> country_handles;
         // Country capital cells (PKCN v16). Consumers must treat -1 as "unset".
         std::vector<int32_t> country_capital_cells;
+        // Administrative districts (PKCN v17): per-cell district id (-1 = uncovered single-cell market)
+        // plus district authority summary vectors and deterministic topology hash.
+        std::vector<int32_t> cell_district_id;
+        std::vector<int32_t> district_ids;
+        std::vector<int32_t> district_center_cells;
+        std::vector<int32_t> district_country_slots;
+        uint64_t district_topology_hash = 0;
         std::vector<int32_t> country_political_regime_ids;
         std::vector<uint32_t> country_political_regime_capabilities;
         std::vector<uint64_t> country_technologies;

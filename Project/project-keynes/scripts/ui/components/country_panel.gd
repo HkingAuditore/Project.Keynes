@@ -14,16 +14,18 @@ signal locate_cell_requested(cell: int)
 ## a card with a per-cell selector resolves to. Kept separate because the two
 ## receivers differ: one selects a hex, the other paints a set.
 signal target_cells_requested(cells: PackedInt32Array)
+signal undock_requested()
 ## 议和不再是卷宗里的内联卡：战争页只发「为这场战争开窗口」，条款与地图交割在
 ## MilitaryPeaceWindow 里。转发一层，和 localization / target_cells 同一个出口。
 signal peace_negotiation_requested(war_id: int)
 ## 军事卷宗里的「档案 / 定位」：部队与战线的详情面板在右侧 InspectorPanel，
 ## 由 GameUIManager.open_military_dossier(kind, id, cell) 打开。
 signal military_dossier_requested(kind: String, id: int, cell: int)
+signal tax_paint_requested(profile: Dictionary)
 
 const SECTION_DEFINITIONS := [
 	{"id": "technology", "label": "科技", "title": "科技研究", "subtitle": "", "icon": &"country.technology", "hud_icon": &"hud.country.technology", "accent": UITokens.CLIMATE, "available": true},
-	{"id": "politics", "label": "政治", "title": "国家政治", "subtitle": "体制与理念", "icon": &"country.politics", "hud_icon": &"hud.country.ideology", "accent": UITokens.ACCENT, "available": true},
+	{"id": "politics", "label": "政务", "title": "国家政务", "subtitle": "体制、理念与行政区划", "icon": &"country.politics", "hud_icon": &"hud.country.ideology", "accent": UITokens.ACCENT, "available": true},
 	{"id": "economy", "label": "经济", "title": "国民经济", "subtitle": "", "icon": &"country.economy", "hud_icon": &"hud.country.economy", "accent": UITokens.RESOURCE, "available": true},
 	{"id": "military", "label": "军事", "subtitle": "", "icon": &"country.military", "hud_icon": &"hud.country.military", "accent": UITokens.RISK, "available": true},
 	{"id": "diplomacy", "label": "外交", "title": "外交档案", "subtitle": "", "icon": &"country.diplomacy", "hud_icon": &"hud.country.diplomacy", "accent": UITokens.WATER, "available": true},
@@ -88,6 +90,13 @@ func _ready() -> void:
 	_technology_workspace = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost/TechnologyWorkspace") as Control
 	_economy_dossier = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost/EconomyDossier") as EconomyDossier
 	_economy_workspace = _economy_dossier.economy_workspace() if _economy_dossier != null else null
+	if _economy_workspace != null:
+		if _economy_workspace.has_signal("locate_cell_requested"):
+			_economy_workspace.locate_cell_requested.connect(func(cell: int) -> void:
+				locate_cell_requested.emit(cell))
+		if _economy_workspace.has_signal("tax_paint_requested"):
+			_economy_workspace.tax_paint_requested.connect(func(profile: Dictionary) -> void:
+				tax_paint_requested.emit(profile))
 	_politics_workspace = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost/PoliticsWorkspace") as Control
 	_military_workspace = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost/MilitaryWorkspace") as Control
 	_diplomacy_workspace = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/SectionHost/DiplomacyWorkspace") as Control
@@ -114,6 +123,11 @@ func _ready() -> void:
 	IconButton.apply(compact_close, &"action.close", IconButton.SMALL, "关闭国家事务")
 	compact_close.pressed.connect(close_from_player)
 	UIAnimation.bind_tactile_button(compact_close)
+	for restore_path in ["%RestoreFullButton", "%DesktopRestoreFullButton"]:
+		var restore_btn := get_node_or_null(restore_path) as Button
+		if restore_btn != null:
+			restore_btn.pressed.connect(undock_from_player)
+			UIAnimation.bind_tactile_button(restore_btn)
 	var rail_close := get_node_or_null("%RailClose") as Button
 	if rail_close != null:
 		IconButton.apply_with_text(rail_close, &"action.close", "返回", IconButton.SMALL, "返回地图")
@@ -125,9 +139,30 @@ func _ready() -> void:
 	if not _mobile_nav.resized.is_connected(_sync_mobile_nav_width):
 		_mobile_nav.resized.connect(_sync_mobile_nav_width)
 	_economy_dossier.locate_cell_requested.connect(func(cell): locate_cell_requested.emit(cell))
+	if _economy_dossier.has_signal("open_district_tax_requested"):
+		_economy_dossier.open_district_tax_requested.connect(func(did: int) -> void:
+			focus_economy_district_tax(did))
+	if _economy_dossier.has_signal("inspect_district_requested"):
+		_economy_dossier.inspect_district_requested.connect(func(did: int) -> void:
+			section_selected.emit("politics")
+			focus_politics_chapter("districts", did))
 	if _politics_workspace.has_signal("target_cells_requested"):
 		_politics_workspace.target_cells_requested.connect(
 			func(cells: PackedInt32Array): target_cells_requested.emit(cells))
+	if _politics_workspace.has_signal("locate_cell_requested"):
+		_politics_workspace.locate_cell_requested.connect(
+			func(cell: int): locate_cell_requested.emit(cell))
+	if _politics_workspace.has_signal("undock_requested"):
+		_politics_workspace.undock_requested.connect(undock_from_player)
+	if _politics_workspace.has_signal("open_district_tax_requested"):
+		_politics_workspace.open_district_tax_requested.connect(func(did: int, page: String) -> void:
+			section_selected.emit("economy")
+			focus_economy_district_tax(did, page))
+	if _politics_workspace.has_signal("open_district_economy_requested"):
+		_politics_workspace.open_district_economy_requested.connect(
+			func(did: int, center_cell: int, chapter: String) -> void:
+				section_selected.emit("economy")
+				focus_economy_district_overview(did, center_cell, chapter))
 	# 军事面板与家族/理念同一条「作用在这些格」语义：地图侧只认信号，不认面板。
 	if _military_workspace != null:
 		if _military_workspace.has_signal("target_cells_requested"):
@@ -186,6 +221,12 @@ func close_from_player() -> void:
 
 func close_panel() -> void:
 	_mobile_shell.on_panel_closed()
+	if _docked:
+		_docked = false
+		_sync_docked_chrome()
+		if is_inside_tree():
+			call_deferred("_update_responsive_layout")
+		undock_requested.emit()
 	if not visible:
 		return
 	UIAnimation.fade_slide_out(self, Vector2.ZERO, UITokens.ANIM_FAST)
@@ -237,6 +278,43 @@ func focus_economy_chapter(chapter_id: String) -> void:
 	_economy_dossier.select_chapter(chapter_id)
 
 
+func focus_economy_district_tax(district_id: int, tax_page: String = "income") -> void:
+	if _economy_dossier == null:
+		return
+	if _economy_dossier.has_method("open_district_tax_editor"):
+		_economy_dossier.open_district_tax_editor(district_id, tax_page)
+	else:
+		_economy_dossier.select_chapter("tax")
+
+
+func focus_economy_district_overview(district_id: int, center_cell: int,
+		chapter: String = "overview") -> void:
+	if _economy_dossier == null:
+		return
+	if _economy_dossier.has_method("open_district_overview"):
+		_economy_dossier.open_district_overview(district_id, center_cell, chapter)
+	else:
+		_economy_dossier.set_district_scope(district_id, center_cell)
+		_economy_dossier.select_chapter(chapter)
+
+
+func focus_politics_chapter(chapter_id: String, district_id: int = 0) -> void:
+	if _politics_workspace == null or chapter_id.is_empty():
+		return
+	if chapter_id == "districts" and district_id > 0 \
+			and _politics_workspace.has_method("focus_district"):
+		_politics_workspace.focus_district(district_id)
+	elif _politics_workspace.has_method("select_tab"):
+		_politics_workspace.select_tab(chapter_id)
+
+
+func undock_from_player() -> void:
+	var was_docked := _docked
+	set_docked(false)
+	if was_docked:
+		undock_requested.emit()
+
+
 ## Dock the shell beside the map instead of over it.
 ##
 ## Only 「定位」 turns this on, and it exists for exactly one reason: a card's
@@ -253,10 +331,22 @@ func set_docked(enabled: bool) -> void:
 	if _docked == enabled:
 		return
 	_docked = enabled
+	_sync_docked_chrome()
 	if is_inside_tree():
 		call_deferred("_update_responsive_layout")
 	else:
 		_update_responsive_layout()
+
+
+func _sync_docked_chrome() -> void:
+	var restore_btn := get_node_or_null("%RestoreFullButton") as Control
+	if restore_btn != null:
+		restore_btn.visible = _docked
+	var desktop_restore_btn := get_node_or_null("%DesktopRestoreFullButton") as Control
+	if desktop_restore_btn != null:
+		desktop_restore_btn.visible = _docked
+	if _politics_workspace != null and _politics_workspace.has_method("set_docked_state"):
+		_politics_workspace.set_docked_state(_docked)
 
 
 func is_docked() -> bool:
@@ -547,6 +637,7 @@ func _update_responsive_layout() -> void:
 	var compact_close := get_node_or_null("%CompactClose") as Control
 	if compact_close != null:
 		compact_close.visible = mobile_nav_mode
+	_sync_docked_chrome()
 	_sync_mobile_nav_width.call_deferred()
 	_header_panel.visible = not _compact and not use_touch_rail
 	_country_title.add_theme_font_size_override("font_size", 22 if _compact else 30)

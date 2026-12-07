@@ -1,5 +1,8 @@
 extends RefCounted
 
+const TaxOverlaySampler = preload("res://scripts/rendering/tax_overlay_sampler.gd")
+const CivicOverlaySampler = preload("res://scripts/rendering/civic_overlay_sampler.gd")
+
 # No process callback of its own; the host schedules and releases this cache.
 const MAP_OVERLAY_REFRESH_INTERVAL_MSEC: int = 100
 const MAP_OVERLAY_MAX_REFRESH_INTERVAL_MSEC: int = 750
@@ -104,6 +107,7 @@ func set_map_overlay(request: Dictionary) -> void:
 		"resource_id": StringName(request.get("resource_id", &"")),
 		"signal_id": signal_id,
 		"occupancy_bit": occupancy_bit,
+		"tax_kind": String(request.get("tax_kind", "consumption")),
 	}
 	_input_check = &""
 	_track_wind(mode == OverlayMode.MODE.WIND_DIR)
@@ -212,11 +216,52 @@ func _refresh_map_overlay(force: bool) -> void:
 		return
 	var climate = _generator._c() if _generator != null and _generator.has_method("_c") else null
 	var phase := _world_clock.season_phase() if _world_clock != null else 0.0
+	var tax_overlay_data: Dictionary = {}
+	if mode == OverlayMode.MODE.TAX_OVERRIDE or mode == OverlayMode.MODE.TAX_RATE:
+		var country_facade = _generator.get_country_facade() \
+			if _generator != null and _generator.has_method("get_country_facade") else null
+		tax_overlay_data = TaxOverlaySampler.sample_tax_overlay(
+			_current_map, country_facade, mode,
+			String(_map_overlay_request.get("tax_kind", "consumption")))
+	elif mode == OverlayMode.MODE.ADMIN_DISTRICTS:
+		var country_facade = _generator.get_country_facade() \
+			if _generator != null and _generator.has_method("get_country_facade") else null
+		if country_facade != null and country_facade.has_method("world_district_overlay_snapshot"):
+			var snap: Dictionary = country_facade.world_district_overlay_snapshot()
+			if bool(snap.get("ok", false)):
+				var n_cells := _current_map.cell_count()
+				var d_valid := PackedByteArray()
+				var d_buckets := PackedByteArray()
+				var d_centers := PackedByteArray()
+				d_valid.resize(n_cells)
+				d_buckets.resize(n_cells)
+				d_centers.resize(n_cells)
+				var cell_dids: PackedInt32Array = snap.get("cell_district_id", PackedInt32Array())
+				var cell_owners: PackedInt32Array = snap.get("cell_owner_slot", PackedInt32Array())
+				var centers: PackedInt32Array = snap.get("district_center_cells", PackedInt32Array())
+				var is_water_arr: PackedByteArray = _current_map.is_water_arr
+				for i in range(n_cells):
+					var is_land := i >= is_water_arr.size() or is_water_arr[i] == 0
+					var owner_slot := int(cell_owners[i]) if i < cell_owners.size() else -1
+					if is_land and owner_slot >= 0:
+						d_valid[i] = 1
+						var did := int(cell_dids[i]) if i < cell_dids.size() else -1
+						d_buckets[i] = 0 if did <= 0 else (1 + ((did * 7 + owner_slot * 3) % 24))
+				for c in centers:
+					if c >= 0 and c < n_cells:
+						d_centers[c] = 1
+				tax_overlay_data = {
+					"district_valid": d_valid,
+					"district_buckets": d_buckets,
+					"district_is_center": d_centers,
+				}
+	elif CivicOverlaySampler.is_civic_overlay_mode(mode):
+		tax_overlay_data = CivicOverlaySampler.sample(_current_map, _generator, mode)
 	var started := Time.get_ticks_usec()
 	var result := DataOverlayBaker.bake_cell_lut(
 		_current_map, _world_data, mode, climate, phase, _view_adapter,
 		resource_profile, _map_overlay_tex, _map_overlay_buf, _map_overlay_image,
-		occupancy_bit
+		occupancy_bit, tax_overlay_data
 	)
 	_map_overlay_tex = result.get("texture") as ImageTexture
 	_map_overlay_image = result.get("image") as Image

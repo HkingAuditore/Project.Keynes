@@ -46,6 +46,13 @@ bool RuntimeCountryPodAuthority::plan_day(
             return false;
         }
         if (!apply_command(plan.next_state, command, plan, error)) {
+            if (command.opcode >= CountryApi::COMMAND_ADD_ADMIN_DISTRICT &&
+                command.opcode <= CountryApi::COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+                plan.rejected_admin_districts.push_back({command, error});
+                it = plan.commands.erase(it);
+                error.clear();
+                continue;
+            }
             auto *rejected = error == "country_cell_tax_territory_invalid"
                 ? &plan.rejected_cell_taxes : nullptr;
             // Direct transfers are independent; military peace batches are atomic.

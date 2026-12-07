@@ -259,6 +259,46 @@ Dictionary DCWorldExt::get_country_cell_tax_policy_snapshot(int cell_idx) const 
         : country_query_runtime()->cell_tax_policy_snapshot(cell_idx);
 }
 
+Dictionary DCWorldExt::capture_country_district_topology(
+        const PackedInt32Array &neighbors,
+        const PackedByteArray &base_landform,
+        const PackedByteArray &base_vegetation,
+        const PackedByteArray &has_river,
+        const PackedByteArray &canal_edge_mask) {
+    return _country_runtime == nullptr ? country_unavailable()
+        : static_cast<NativeCountryRuntime *>(_country_runtime)
+            ->capture_district_topology(neighbors, base_landform, base_vegetation,
+                                        has_river, canal_edge_mask);
+}
+
+Dictionary DCWorldExt::refresh_country_district_canals(
+        const PackedByteArray &canal_edge_mask) {
+    return _country_runtime == nullptr ? country_unavailable()
+        : static_cast<NativeCountryRuntime *>(_country_runtime)
+            ->refresh_district_canals(canal_edge_mask);
+}
+
+Dictionary DCWorldExt::get_country_districts_snapshot(int64_t handle) const {
+    return _country_runtime == nullptr ? country_unavailable()
+        : country_query_runtime()->get_country_districts_snapshot(handle);
+}
+
+Dictionary DCWorldExt::preview_country_admin_district(int64_t handle,
+                                                      int cell_idx) const {
+    return _country_runtime == nullptr ? country_unavailable()
+        : country_query_runtime()->preview_admin_district(handle, cell_idx);
+}
+
+Dictionary DCWorldExt::get_country_cell_district_info(int cell_idx) const {
+    return _country_runtime == nullptr ? country_unavailable()
+        : country_query_runtime()->get_cell_district_info(cell_idx);
+}
+
+Dictionary DCWorldExt::get_world_district_overlay_snapshot() const {
+    return _country_runtime == nullptr ? country_unavailable()
+        : country_query_runtime()->get_world_district_overlay_snapshot();
+}
+
 Dictionary DCWorldExt::get_country_ui_snapshot(int64_t handle,
                                                 int section_mask) const {
     if (_country_runtime == nullptr) return country_unavailable();
@@ -333,10 +373,14 @@ Dictionary DCWorldExt::get_country_ui_snapshot(int64_t handle,
     if ((section_mask & 8) != 0) {
         Dictionary politics = runtime->political_regime_snapshot(handle);
         out["politics"] = politics;
+        Dictionary districts = runtime->get_country_districts_snapshot(handle);
+        out["districts"] = districts;
         revisions["politics_state_version"] = politics.get(
             "state_version", int64_t{0});
         revisions["politics_catalog_hash"] = politics.get(
             "catalog_hash", int64_t{0});
+        revisions["district_topology_hash"] = districts.get(
+            "district_topology_hash", int64_t{0});
     }
     out["revision_components"] = revisions;
     return out;

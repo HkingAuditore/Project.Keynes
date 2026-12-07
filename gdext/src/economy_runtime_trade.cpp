@@ -516,15 +516,18 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
     source_price = destination_price = 0;
     profit = margin_q16 = 0;
     if (max_quantity <= 0) return 0;
-    const int64_t source_stock = market_store().stock[market_store().index(source, good)];
-    const int64_t destination_stock = market_store().stock[market_store().index(destination, good)];
+    const auto to_mkt = [&](int32_t c) { return c >= 0 && static_cast<size_t>(c) < market_store().cell_to_market.size() ? market_store().cell_to_market[static_cast<size_t>(c)] : c; };
+    const int32_t source_market = to_mkt(source), destination_market = to_mkt(destination);
+    if (source_market < 0 || source_market >= market_store().market_count.get() || destination_market < 0 || destination_market >= market_store().market_count.get()) return 0;
+    const int64_t source_stock = market_store().stock[market_store().index(source_market, good)];
+    const int64_t destination_stock = market_store().stock[market_store().index(destination_market, good)];
     auto quote = [&](int64_t quantity, int32_t &quoted_source,
                      int32_t &quoted_destination, int64_t &quoted_profit,
                      int64_t &quoted_margin) {
         quoted_source = estimate_trade_price(
-            source, good, source_stock - quantity, sat);
+            source_market, good, source_stock - quantity, sat);
         quoted_destination = estimate_trade_price(
-            destination, good, destination_stock + quantity, sat);
+            destination_market, good, destination_stock + quantity, sat);
         const TradeQuote trade_quote = make_trade_quote(
             source, destination, good, quantity, quoted_source,
             quoted_destination, relief_route, sat);

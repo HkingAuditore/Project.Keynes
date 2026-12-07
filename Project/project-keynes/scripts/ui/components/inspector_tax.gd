@@ -3,6 +3,88 @@ extends RefCounted
 ## Coordinates the inspector tax rows and their pending receipts.
 
 
+const InspectorTaxHubScript = preload("res://scripts/ui/components/inspector_tax_hub.gd")
+
+
+static func _build_tax_hub(panel, host: Control, hub_data: Dictionary) -> void:
+	var hub := InspectorTaxHubScript.new()
+	host.add_child(hub)
+	hub.set_hub_data(hub_data)
+	hub.override_requested.connect(panel._on_tax_override_requested)
+	hub.reset_requested.connect(panel._on_tax_reset_requested)
+	hub.group_override_requested.connect(func(kind: String, item_ids: PackedStringArray, rate: int, mode: int) -> void:
+		_on_tax_group_override_requested(panel, kind, item_ids, rate, mode))
+	hub.group_reset_requested.connect(func(kind: String, item_ids: PackedStringArray) -> void:
+		_on_tax_group_reset_requested(panel, kind, item_ids))
+	hub.apply_profile_requested.connect(func(profile: Dictionary) -> void:
+		_on_tax_apply_profile_requested(panel, profile))
+	hub.clear_all_requested.connect(func() -> void:
+		_on_tax_clear_all_requested(panel))
+	hub.paint_mode_requested.connect(func(profile: Dictionary) -> void:
+		panel.tax_paint_mode_requested.emit(profile))
+	panel._state.tax_hub = hub
+	panel._page_tax_editors = hub.tax_editors()
+	panel._rebuild_tax_editor_registry()
+
+
+static func _apply_tax_hub_patch(panel, hub_data: Dictionary) -> void:
+	var hub := panel._state.tax_hub as Control
+	if hub == null or not is_instance_valid(hub):
+		return
+	for editor in hub.call("tax_editors"):
+		if is_instance_valid(editor) and editor.is_editing():
+			return
+	hub.call("set_hub_data", hub_data)
+	panel._page_tax_editors = hub.call("tax_editors")
+	panel._rebuild_tax_editor_registry()
+
+
+static func _on_tax_group_override_requested(panel, kind: String, item_ids: PackedStringArray,
+		rate: int, mode: int) -> void:
+	if panel._player_controller == null or panel._cell_index < 0 or item_ids.is_empty():
+		return
+	var kind_id := int(panel.TAX_KIND_IDS.get(kind, -1))
+	if kind_id < 0:
+		return
+	panel._player_controller.request_command(&"country.tax.cell.set_override_group", {
+		"cell": panel._cell_index,
+		"kind": kind_id,
+		"item_ids": item_ids,
+		"rate_basis_points": rate,
+		"tax_assessment_mode": mode,
+	})
+
+
+static func _on_tax_group_reset_requested(panel, kind: String, item_ids: PackedStringArray) -> void:
+	if panel._player_controller == null or panel._cell_index < 0 or item_ids.is_empty():
+		return
+	var kind_id := int(panel.TAX_KIND_IDS.get(kind, -1))
+	if kind_id < 0:
+		return
+	panel._player_controller.request_command(&"country.tax.cell.clear_override_group", {
+		"cell": panel._cell_index,
+		"kind": kind_id,
+		"item_ids": item_ids,
+	})
+
+
+static func _on_tax_apply_profile_requested(panel, profile: Dictionary) -> void:
+	if panel._player_controller == null or panel._cell_index < 0 or profile.is_empty():
+		return
+	panel._player_controller.request_command(&"country.tax.cells.apply_profile", {
+		"cells": PackedInt32Array([panel._cell_index]),
+		"profile": profile,
+	})
+
+
+static func _on_tax_clear_all_requested(panel) -> void:
+	if panel._player_controller == null or panel._cell_index < 0:
+		return
+	panel._player_controller.request_command(&"country.tax.cell.clear_all", {
+		"cell": panel._cell_index,
+	})
+
+
 ## 税率编辑收进页尾的折叠「税务」节：默认收起，节头直接给出当前税率，
 ## 展开后才是可编辑的税档。_page_tax_section 指向整个折叠节，
 ## 打开对象详情时整节隐藏（对象详情自带对象级税档）。

@@ -76,15 +76,33 @@
     for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
         const int64_t idx = market_store().index(market, good);
         const int64_t old_ema = market_store().demand_ema[idx];
-        const int32_t signal_index = market_signal_index(market, good);
+        int32_t signal_index = market_signal_index(anchor_cell, good);
         // Price is formed from one total-demand stream.  Household demand is
         // already in good_demand; desired business demand includes operating
         // inputs and prospective investment inputs recorded this epoch.  Keep
         // it in the same units before applying the EMA so upstream demand is
         // not lost when the household component is small or zero.
-        const int64_t business_desired = signal_index >= 0 &&
-                signal_index < static_cast<int32_t>(_epoch_desired_business_demand.size())
-            ? std::max<int64_t>(0, _epoch_desired_business_demand[signal_index]) : 0;
+        int64_t business_desired = 0;
+        int64_t total_nonhousehold = 0;
+        const int32_t m_cell_begin = _market_cell_offsets[market];
+        const int32_t m_cell_end = _market_cell_offsets[market + 1];
+        for (int32_t k = m_cell_begin; k < m_cell_end; ++k) {
+            const int32_t member_sig = market_signal_index(_market_cells[k], good);
+            if (member_sig < 0) continue;
+            if (signal_index < 0) signal_index = member_sig;
+            if (member_sig < static_cast<int32_t>(_epoch_desired_business_demand.size())) {
+                business_desired = saturating_add(
+                    business_desired,
+                    std::max<int64_t>(0, _epoch_desired_business_demand[member_sig]),
+                    sat);
+            }
+            if (member_sig < static_cast<int32_t>(_epoch_nonhousehold_withdrawals.size())) {
+                total_nonhousehold = saturating_add(
+                    total_nonhousehold,
+                    std::max<int64_t>(0, _epoch_nonhousehold_withdrawals[member_sig]),
+                    sat);
+            }
+        }
         const int64_t total_demand = saturating_add(
             std::max<int64_t>(0, good_demand[good]), business_desired, sat);
         const int64_t daily_demand = total_demand / market_days;
@@ -96,18 +114,19 @@
             mul_div_sat(daily_demand, alpha, Q16_ONE, sat), sat);
         market_store().demand_ema.write_scalar(idx, ema, market_mutation_sink());
         if (signal_index >= 0) {
-            const int64_t nonhousehold = signal_index < static_cast<int32_t>(
-                    _epoch_nonhousehold_withdrawals.size())
-                ? _epoch_nonhousehold_withdrawals[signal_index] : 0;
             const int64_t observed_daily = saturating_add(
-                saturating_add(good_sales[good], nonhousehold, sat),
+                saturating_add(good_sales[good], total_nonhousehold, sat),
                 result.retained_consumed_by_good[good], sat) /
                 market_days;
-            const int64_t old_withdrawal =
-                _market_signals.realized_withdrawal_ema[signal_index];
-            _market_signals.realized_withdrawal_ema.write_scalar(signal_index, saturating_add(
-                mul_div_sat(old_withdrawal, Q16_ONE - alpha, Q16_ONE, sat),
-                mul_div_sat(observed_daily, alpha, Q16_ONE, sat), sat), market_mutation_sink());
+            for (int32_t k = m_cell_begin; k < m_cell_end; ++k) {
+                const int32_t member_sig = market_signal_index(_market_cells[k], good);
+                if (member_sig < 0) continue;
+                const int64_t old_withdrawal =
+                    _market_signals.realized_withdrawal_ema[member_sig];
+                _market_signals.realized_withdrawal_ema.write_scalar(member_sig, saturating_add(
+                    mul_div_sat(old_withdrawal, Q16_ONE - alpha, Q16_ONE, sat),
+                    mul_div_sat(observed_daily, alpha, Q16_ONE, sat), sat), market_mutation_sink());
+            }
         }
         // Price shortage uses funded effective demand (household funded +
         // desired business demand) so unaffordable wish demand cannot push
@@ -193,7 +212,7 @@
         // 价格更新已结束；旧价格向量与当前市场价在整个归因范围内都不再修改。
         // 资金变化仍由各 actor 单独计算，两个价格基础分别只计算一次。
         LivingCostMemoScope attribution_memo(*this, false, false, true);
-        const EnvironmentSample attribution_environment = environment_sample_for_cell(market);
+        const EnvironmentSample attribution_environment = environment_sample_for_cell(anchor_cell);
         for (int32_t local = 0; local < cohort_count; ++local) {
             const int32_t slot = slots[local];
             CohortWelfareEntry &entry = result.welfare_entries[local];

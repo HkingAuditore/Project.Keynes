@@ -168,7 +168,7 @@ Ideology 的 invalid/shape invalid 与任意 opinion 前缀已不再软完成。
 | country | PKCN v16 | country | environment |
 | military | PKMI v6 | country | country |
 | effect | PKEF v14 | rules | military |
-| economy | ECP2 schema 62 | economy | country、effect |
+| economy | ECP2 schema 66 / PKEC v67 | economy | country、effect |
 | family | 在 ECP2 内 | economy | economy |
 | technology | 在 PKCN 内 | country | country |
 | modifier | PKMD v3 | rules | effect |
@@ -246,3 +246,10 @@ fused 返回 fallback 时回退 legacy per-pass 编排（terrain-index 或 GDScr
 绑定与清单：`native_binding_manifest.json` 计数 661 → 662（只多 `run_bake_erosion_spl_pass`），
 `check_world_ext_bindings.py` 0 problems。改动摘要、验证证据与未覆盖范围见
 [feature-status.md](feature-status.md)。
+
+## 行政区划与共同市场（2026-12-07）
+
+- **Country（PKCN v17）**：新增 `AdminDistrict` 权威表、`country_admin_district_solver.{h,cpp}` 静态地形+运河+水廊多源有界 Dijkstra 求解器、区划税率同步到 `_cell_tax_policy_ids`、时代与 Modifier 驱动的区划上限/半径成长，以及 AI 贪心划区。兼容读 v16 旧档（自动建立首都行政区）。
+- **Economy（PKEC v67 / ECP2 v66）**：市场拓扑演进为 `N:1` 共同市场（`economy_runtime_market_topology.cpp`），随 `district_topology_hash` 原子调和合/拆且严格保持 `goods_error == 0`、`money_error == 0`；市场级商人 CSR 按权重分摊收支；建筑生产与家庭预处理按 market 分组并行。
+- **Trade**：跨市场多门户水陆寻路（陆路治所锚点，水路全区沿海/沿河成员门户），区内无贸易信号，在途订单跨拆合重绑定。
+- **UI 与叠加层**：政治扩为「政务」（含 `AdminDistrictsWorkspace`）、地块详情支持设治所与实时覆盖预览及跳转区划税、新增 `OverlayMode.MODE.ADMIN_DISTRICTS`、经济卷宗支持「全国 / 行政区划 / 单一地块」与一级区划/二级地块展开、原地方特区页升级为区划税率总览。详述见 [admin-districts-runtime.md](../cpp-dots-runtime/admin-districts-runtime.md)。

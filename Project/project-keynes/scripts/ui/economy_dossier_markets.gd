@@ -328,6 +328,176 @@ static func cities_model(owner: EconomyDossierViewModel) -> Dictionary:
 	return {"ok": true, "rows": rows, "total": int(page.get("total", cells.size()))}
 
 
+## 按行政区划（含未归区独立散地分组）汇总国民经济指标，并挂载每个区划的下属地块列表
+## 供「行政区划与定居点」页一级汇总与二级下属地块展开使用。
+static func districts_model(owner: EconomyDossierViewModel) -> Dictionary:
+	var page := owner.query("settlements", -1, 0, 0, -1)
+	if not bool(page.get("ok", false)):
+		return {"ok": false, "reason": EconomyDossierViewModel._reason(page)}
+	var dist_snap := owner.districts_snapshot()
+	var has_districts := bool(dist_snap.get("ok", false)) and not (dist_snap.get("districts", []) as Array).is_empty()
+	if not has_districts:
+		return {"ok": false, "fallback_to_cities": true, "reason": "no_districts"}
+
+	var cells = page.get("cell_indices", PackedInt32Array())
+	var names = page.get("settlement_names", PackedStringArray())
+	var named = page.get("name_active", PackedByteArray())
+	var good_names: PackedStringArray = page.get("good_ids", PackedStringArray())
+	var tiers: PackedStringArray = page.get("prosperity_names", PackedStringArray())
+
+	var cell_to_district := {}
+	var groups := {}
+	var ordered_ids: Array[int] = []
+	for raw in dist_snap.get("districts", []):
+		if not (raw is Dictionary):
+			continue
+		var d: Dictionary = raw
+		var did := int(d.get("district_id", 0))
+		if did <= 0:
+			continue
+		var is_cap := bool(d.get("is_capital", false))
+		var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
+		if nm.is_empty():
+			nm = "首都行政区" if is_cap else "行政区 #%d" % did
+		var center := int(d.get("center_cell", -1))
+		var cell_list: PackedInt32Array = d.get("cells", PackedInt32Array())
+		for c in cell_list:
+			cell_to_district[int(c)] = did
+		ordered_ids.append(did)
+		groups[did] = {
+			"id": did,
+			"district_id": did,
+			"center_cell": center,
+			"is_capital": is_cap,
+			"is_uncovered": false,
+			"name": nm,
+			"has_custom_tax": bool(d.get("has_custom_tax", false)),
+			"cell_count": int(d.get("cell_count", cell_list.size())),
+			"populated_count": 0,
+			"population": 0.0,
+			"income": 0.0,
+			"satisfaction_weight": 0.0,
+			"survival_weight": 0.0,
+			"jobs_required": 0.0,
+			"jobs_filled": 0.0,
+			"units": 0.0,
+			"suspended": 0.0,
+			"profit": 0.0,
+			"unemployed": 0.0,
+			"shortage": 0.0,
+			"shortage_good": "",
+			"members": [],
+		}
+
+	var uncovered := {
+		"id": -100,
+		"district_id": -1,
+		"center_cell": -1,
+		"is_capital": false,
+		"is_uncovered": true,
+		"name": "独立散地（单格本地市场）",
+		"has_custom_tax": false,
+		"cell_count": int(dist_snap.get("uncovered_cell_count", dist_snap.get("uncovered_land_cells", 0))),
+		"populated_count": 0,
+		"population": 0.0,
+		"income": 0.0,
+		"satisfaction_weight": 0.0,
+		"survival_weight": 0.0,
+		"jobs_required": 0.0,
+		"jobs_filled": 0.0,
+		"units": 0.0,
+		"suspended": 0.0,
+		"profit": 0.0,
+		"unemployed": 0.0,
+		"shortage": 0.0,
+		"shortage_good": "",
+		"members": [],
+	}
+
+	for row in range(cells.size()):
+		var cell_idx := int(cells[row])
+		var people := EconomyDossierViewModel._at(page.get("population", []), row)
+		var satisfaction := EconomyDossierViewModel._at(page.get("satisfaction_q16", []), row) / EconomyDossierViewModel.Q16
+		var survival := EconomyDossierViewModel._at(page.get("survival_satisfaction_q16", []), row) / EconomyDossierViewModel.Q16
+		var required := EconomyDossierViewModel._at(page.get("jobs_required", []), row)
+		var filled := EconomyDossierViewModel._at(page.get("jobs_filled", []), row)
+		var income := EconomyDossierViewModel._at(page.get("income_per_day", []), row) / EconomyDossierViewModel.MONEY_SCALE
+		var profit := EconomyDossierViewModel._at(page.get("profit_per_day", []), row) / EconomyDossierViewModel.MONEY_SCALE
+		var units := EconomyDossierViewModel._at(page.get("building_units", []), row)
+		var suspended := EconomyDossierViewModel._at(page.get("building_suspended_units", []), row)
+		var unemp := EconomyDossierViewModel._at(page.get("unemployed", []), row)
+		var shortage := EconomyDossierViewModel._at(page.get("worst_shortage_q16", []), row) / EconomyDossierViewModel.Q16
+		var worst_good := int(EconomyDossierViewModel._at(page.get("worst_shortage_good", []), row))
+		var shortage_name := owner._good_name_from(good_names, worst_good)
+		var is_named: bool = row < named.size() and int(named[row]) != 0
+		var cell_name := String(names[row]) if is_named and row < names.size() else "聚落 #%d" % cell_idx
+		var did := int(cell_to_district.get(cell_idx, -1))
+		var bucket: Dictionary = groups[did] if groups.has(did) else uncovered
+		bucket["populated_count"] = int(bucket["populated_count"]) + 1
+		bucket["population"] = float(bucket["population"]) + people
+		bucket["income"] = float(bucket["income"]) + income
+		bucket["satisfaction_weight"] = float(bucket["satisfaction_weight"]) + satisfaction * people
+		bucket["survival_weight"] = float(bucket["survival_weight"]) + survival * people
+		bucket["jobs_required"] = float(bucket["jobs_required"]) + required
+		bucket["jobs_filled"] = float(bucket["jobs_filled"]) + filled
+		bucket["units"] = float(bucket["units"]) + units
+		bucket["suspended"] = float(bucket["suspended"]) + suspended
+		bucket["profit"] = float(bucket["profit"]) + profit
+		bucket["unemployed"] = float(bucket["unemployed"]) + unemp
+		if shortage > float(bucket["shortage"]):
+			bucket["shortage"] = shortage
+			bucket["shortage_good"] = shortage_name
+		(bucket["members"] as Array).append({
+			"cell": cell_idx,
+			"name": cell_name,
+			"is_center": cell_idx == int(bucket["center_cell"]),
+			"tier": tiers[row] if row < tiers.size() else "",
+			"population": people,
+			"income": income,
+			"income_per_capita": income / people if people > 0.0 else 0.0,
+			"satisfaction": satisfaction,
+			"fill_rate": filled / required if required > 0.0 else 1.0,
+			"unemployment": unemp / people if people > 0.0 else 0.0,
+			"units": units,
+			"suspended": suspended,
+			"profit": profit,
+			"shortage": shortage,
+			"shortage_good": shortage_name,
+		})
+
+	var rows: Array = []
+	for did in ordered_ids:
+		rows.append(_finalize_district_bucket(groups[did]))
+	if int(uncovered["populated_count"]) > 0 or int(uncovered["cell_count"]) > 0:
+		rows.append(_finalize_district_bucket(uncovered))
+
+	return {
+		"ok": true,
+		"rows": rows,
+		"district_count": int(dist_snap.get("district_count", ordered_ids.size())),
+		"district_limit": int(dist_snap.get("district_limit", 1)),
+		"district_radius_cost": int(dist_snap.get("district_radius_cost", 15)),
+		"uncovered_cells": int(dist_snap.get("uncovered_land_cells", 0)),
+	}
+
+
+static func _finalize_district_bucket(bucket: Dictionary) -> Dictionary:
+	var people := float(bucket.get("population", 0.0))
+	var required := float(bucket.get("jobs_required", 0.0))
+	bucket["income_per_capita"] = float(bucket.get("income", 0.0)) / people if people > 0.0 else 0.0
+	bucket["satisfaction"] = float(bucket.get("satisfaction_weight", 0.0)) / people if people > 0.0 else 0.0
+	bucket["survival"] = float(bucket.get("survival_weight", 0.0)) / people if people > 0.0 else 0.0
+	bucket["fill_rate"] = float(bucket.get("jobs_filled", 0.0)) / required if required > 0.0 else 1.0
+	bucket["unemployment"] = float(bucket.get("unemployed", 0.0)) / people if people > 0.0 else 0.0
+	var members: Array = bucket.get("members", [])
+	members.sort_custom(func(a, b):
+		if bool(a.get("is_center", false)) != bool(b.get("is_center", false)):
+			return bool(a.get("is_center", false))
+		return float(a.get("population", 0.0)) > float(b.get("population", 0.0)))
+	bucket["members"] = members
+	return bucket
+
+
 
 static func _good_name_from(owner: EconomyDossierViewModel, stable_ids: PackedStringArray, index: int) -> String:
 	if owner._facade != null and index >= 0:

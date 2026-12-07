@@ -198,6 +198,34 @@ func _bind_ui() -> void:
 		_on_military_dossier_action_requested)
 	_right_panel.military_dossier_army_selected.connect(
 		_on_military_dossier_army_selected)
+	_right_panel.tax_paint_mode_requested.connect(open_tax_paint)
+	if _right_panel.has_signal("admin_district_add_requested"):
+		_right_panel.admin_district_add_requested.connect(func(center_cell: int) -> void:
+			if _player_controller != null:
+				_player_controller.request_command(
+					PlayerController.COMMAND_ADMIN_DISTRICT_ADD,
+					{"center_cell": center_cell})
+		)
+	if _right_panel.has_signal("admin_district_remove_requested"):
+		_right_panel.admin_district_remove_requested.connect(func(district_id: int, center_cell: int) -> void:
+			if _player_controller != null:
+				_player_controller.request_command(
+					PlayerController.COMMAND_ADMIN_DISTRICT_REMOVE,
+					{"district_id": district_id, "center_cell": center_cell})
+		)
+	if _right_panel.has_signal("admin_district_preview_requested"):
+		_right_panel.admin_district_preview_requested.connect(func(center_cell: int, active: bool) -> void:
+			if not active:
+				_on_target_cells_from_country_panel(PackedInt32Array())
+				return
+			if _player_controller != null and _player_controller.has_method("preview_admin_district"):
+				var preview: Dictionary = _player_controller.preview_admin_district(center_cell)
+				if bool(preview.get("ok", false)):
+					var covered: PackedInt32Array = preview.get("covered_cells", PackedInt32Array())
+					_on_target_cells_from_country_panel(covered)
+		)
+	if _right_panel.has_signal("open_country_district_tax_requested"):
+		_right_panel.open_country_district_tax_requested.connect(open_country_district_tax)
 	_layout_right_panel()
 
 	_colonization_panel = get_node(
@@ -307,10 +335,14 @@ func _bind_ui() -> void:
 	_country_panel.section_selected.connect(open_country_section)
 	_country_panel.locate_cell_requested.connect(_locate_cell_from_country_panel)
 	_country_panel.target_cells_requested.connect(_on_target_cells_from_country_panel)
+	if _country_panel.has_signal("undock_requested"):
+		_country_panel.undock_requested.connect(_on_undock_from_country_panel)
 	if _country_panel.has_signal("peace_negotiation_requested"):
 		_country_panel.peace_negotiation_requested.connect(open_military_peace)
 	if _country_panel.has_signal("military_dossier_requested"):
 		_country_panel.military_dossier_requested.connect(open_military_dossier)
+	if _country_panel.has_signal("tax_paint_requested"):
+		_country_panel.tax_paint_requested.connect(open_tax_paint)
 
 	_loading_overlay = get_node("UIRoot/ModalLayer/WorldLoadingOverlay") as WorldLoadingOverlay
 

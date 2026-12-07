@@ -320,6 +320,12 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _structural_funds_to_treasury = 0;
     _market_cell_offsets.clear();
     _market_cells.clear();
+    _market_district_ids.clear();
+    _market_anchor_cells.clear();
+    _last_district_topology_hash = 0;
+    _epoch_cell_district_id.clear();
+    _market_merchant_offsets.clear();
+    _market_merchant_slots.clear();
     _profession_political_class_index.clear();
     _political_class_ids.clear();
     _political_class_hash = 0;

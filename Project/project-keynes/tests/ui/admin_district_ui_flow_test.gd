@@ -1,0 +1,302 @@
+extends SceneTree
+
+const CountryPanelScene := preload("res://scenes/ui/country_panel.tscn")
+const AdminDistrictViewModelScript := preload("res://scripts/ui/admin_district_view_model.gd")
+const TAX_INHERIT := -2147483648
+const TAX_MODE_INHERIT := -1
+
+var _failures := PackedStringArray()
+
+
+class MockController:
+	var commands: Array[Dictionary] = []
+	var districts_snapshot: Dictionary = {}
+
+	func request_command(command_type: StringName, payload: Dictionary = {}) -> Dictionary:
+		commands.append({"type": command_type, "payload": payload.duplicate(true)})
+		return {"ok": true}
+
+	func get_country_districts_snapshot() -> Dictionary:
+		return districts_snapshot
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _check(cond: bool, msg: String) -> void:
+	if cond:
+		print("  [PASS] %s" % msg)
+	else:
+		push_error("  [FAIL] %s" % msg)
+		_failures.append(msg)
+
+
+func _sample_model() -> Dictionary:
+	var d1_defaults := PackedInt32Array([1500, TAX_INHERIT, TAX_INHERIT, TAX_INHERIT, TAX_INHERIT])
+	var d1_modes := PackedInt32Array([0, TAX_MODE_INHERIT, TAX_MODE_INHERIT, TAX_MODE_INHERIT, TAX_MODE_INHERIT])
+	var d2_defaults := PackedInt32Array([TAX_INHERIT, TAX_INHERIT, 1800, TAX_INHERIT, TAX_INHERIT])
+	var d2_modes := PackedInt32Array([TAX_MODE_INHERIT, TAX_MODE_INHERIT, 0, TAX_MODE_INHERIT, TAX_MODE_INHERIT])
+	var districts_snap := {
+		"ok": true,
+		"country_handle": 1,
+		"district_limit": 3,
+		"district_count": 2,
+		"district_radius_cost": 20,
+		"water_capability": 1,
+		"total_owned_land_cells": 6,
+		"uncovered_cells": PackedInt32Array([99]),
+		"uncovered_cell_count": 1,
+		"districts": [
+			{
+				"district_id": 1,
+				"center_cell": 10,
+				"is_capital": true,
+				"name_override": "",
+				"cells": PackedInt32Array([10, 11, 12]),
+				"cell_count": 3,
+				"has_custom_tax": true,
+				"tax_policy": {
+					"defaults": d1_defaults,
+					"default_modes": d1_modes,
+					"overrides": [
+						{"kind": 0, "item": 0, "item_id": "farmer", "rate": 500, "mode": 0},
+					],
+					"empty": false,
+				},
+			},
+			{
+				"district_id": 2,
+				"center_cell": 20,
+				"is_capital": false,
+				"name_override": "江南行省",
+				"cells": PackedInt32Array([20, 21]),
+				"cell_count": 2,
+				"has_custom_tax": true,
+				"tax_policy": {
+					"defaults": d2_defaults,
+					"default_modes": d2_modes,
+					"overrides": [],
+					"empty": false,
+				},
+			},
+		],
+	}
+	var tax_policy := {
+		"ok": true,
+		"policy_version": 1,
+		"default_rates_basis_points": PackedInt32Array([1000, 800, 1200, 500, 500]),
+		"default_assessment_modes": PackedInt32Array([0, 0, 0, 0, 0]),
+		"profession_ids": PackedStringArray(["farmer", "artisan"]),
+		"good_ids": PackedStringArray(["grain"]),
+		"building_type_ids": PackedStringArray(["farm", "kiln"]),
+		"income": {
+			"rates_basis_points": PackedInt32Array([1000, 1000]),
+			"effective_rates_basis_points": PackedInt32Array([1000, 1000]),
+			"has_override": PackedByteArray([0, 0]),
+			"assessment_modes": PackedInt32Array([0, 0]),
+		},
+		"consumption": {
+			"rates_basis_points": PackedInt32Array([800]),
+			"effective_rates_basis_points": PackedInt32Array([800]),
+			"has_override": PackedByteArray([0]),
+			"assessment_modes": PackedInt32Array([0]),
+		},
+		"import": {
+			"rates_basis_points": PackedInt32Array([500]),
+			"effective_rates_basis_points": PackedInt32Array([500]),
+			"has_override": PackedByteArray([0]),
+			"assessment_modes": PackedInt32Array([0]),
+		},
+		"export": {
+			"rates_basis_points": PackedInt32Array([500]),
+			"effective_rates_basis_points": PackedInt32Array([500]),
+			"has_override": PackedByteArray([0]),
+			"assessment_modes": PackedInt32Array([0]),
+		},
+		"business": {
+			"rates_basis_points": PackedInt32Array([1200, 1200]),
+			"effective_rates_basis_points": PackedInt32Array([1200, 1200]),
+			"has_override": PackedByteArray([0, 0]),
+			"assessment_modes": PackedInt32Array([0, 0]),
+		},
+	}
+	var tax_presentation := {
+		"income": {
+			"total_count": 2,
+			"unlocked": [
+				{"id": "farmer", "display_name": "农夫", "icon_key": "population.profession.farmer"},
+				{"id": "artisan", "display_name": "工匠", "icon_key": "population.profession.artisan"},
+			],
+		},
+		"consumption": {
+			"total_count": 1,
+			"unlocked": [{"id": "grain", "display_name": "谷物", "icon_key": "metric.goods"}],
+		},
+		"import": {"total_count": 1, "unlocked": [{"id": "grain", "display_name": "谷物"}]},
+		"business": {
+			"total_count": 2,
+			"unlocked": [
+				{"id": "farm", "display_name": "农田", "icon_key": "economy.building.farm"},
+				{"id": "kiln", "display_name": "窑厂", "icon_key": "economy.building.factory"},
+			],
+		},
+	}
+	var fiscal := {
+		"collected": PackedInt64Array([500000, 200000, 300000, 0, 0]),
+		"subsidy_paid": PackedInt64Array([0, 0, 0, 0, 0]),
+		"subsidy_requested": PackedInt64Array([0, 0, 0, 0, 0]),
+		"subsidy_reserved": PackedInt64Array([0, 0, 0, 0, 0]),
+		"cumulative_subsidy_paid": PackedInt64Array([0, 0, 0, 0, 0]),
+	}
+	var dossier := AdminDistrictViewModelScript.build(
+		1, null, null, null, districts_snap, tax_policy, fiscal, PackedStringArray())
+	return {
+		"available": true,
+		"country_handle": 1,
+		"country_name": "测试王国",
+		"territory_count": 6,
+		"technology_count": 3,
+		"current_day": 50,
+		"treasury": {"cash_text": "1000", "nonzero_good_count": 0, "goods": []},
+		"tax_policy": tax_policy,
+		"tax_presentation": tax_presentation,
+		"fiscal": fiscal,
+		"districts": districts_snap,
+		"districts_dossier": dossier,
+		"politics": {"available": true, "regime": {}, "ideology": {}, "districts": districts_snap, "districts_dossier": dossier},
+	}
+
+
+func _run() -> void:
+	var model := _sample_model()
+	var dossier: Dictionary = model.districts_dossier
+	_check(bool(dossier.get("ok", false)), "AdminDistrictViewModel builds valid dossier")
+	_check(int(dossier.get("district_count", 0)) == 2, "dossier reports 2 districts")
+	_check(int(dossier.get("uncovered_cell_count", 0)) == 1, "dossier reports 1 uncovered cell")
+	var d1: Dictionary = (dossier.get("districts", []) as Array)[0]
+	var d1_tax: Dictionary = d1.get("tax_summary", {})
+	_check(int(d1_tax.get("custom_default_count", 0)) == 1, "district 1 has 1 custom default tax")
+	_check(int(d1_tax.get("override_count", 0)) == 1, "district 1 has 1 item override")
+	var d1_kinds: Array = d1_tax.get("kinds", [])
+	_check(String((d1_kinds[0] as Dictionary).get("rate_text", "")) == "15%", "district 1 income default formatted as 15%")
+	_check(String((d1_kinds[2] as Dictionary).get("rate_text", "")) == "12%", "district 1 business inherits national 12%")
+
+	var panel: CountryPanel = CountryPanelScene.instantiate()
+	root.add_child(panel)
+	await process_frame
+	var ctrl := MockController.new()
+	ctrl.districts_snapshot = model.districts
+	panel.set_player_controller(ctrl)
+
+	var undock_count := [0]
+	var section_requests: Array[String] = []
+	panel.undock_requested.connect(func() -> void: undock_count[0] += 1)
+	panel.section_selected.connect(func(sec: String) -> void: section_requests.append(sec))
+
+	# 1. Dock / Restore Fullscreen lifecycle
+	panel.show_section("politics", model)
+	panel.focus_politics_chapter("districts", 1)
+	await process_frame
+	panel.set_docked(true)
+	await process_frame
+	_check(panel.is_docked(), "CountryPanel enters docked state")
+	var restore_btn := panel.get_node("%RestoreFullButton") as Button
+	var desktop_restore_btn := panel.get_node("%DesktopRestoreFullButton") as Button
+	_check(restore_btn != null and restore_btn.visible, "MobileHeader RestoreFullButton visible when docked")
+	_check(desktop_restore_btn != null and desktop_restore_btn.visible, "DesktopHeader RestoreFullButton visible when docked")
+
+	var districts_ws: AdminDistrictsWorkspace = panel.get_node("Center/Dialog/Main/PageSurface/PageArea/SectionHost/PoliticsWorkspace/Root/Pages/Districts")
+	var highlight_btn := districts_ws.get_node("%BtnHighlight") as Button
+	_check(highlight_btn.text == "恢复全屏视图", "AdminDistrictsWorkspace highlight button switches to restore fullscreen when docked")
+
+	# Pressing highlight button while docked restores fullscreen cleanly
+	highlight_btn.pressed.emit()
+	await process_frame
+	_check(not panel.is_docked(), "Clicking highlight button while docked restores fullscreen")
+	_check(undock_count[0] == 1, "undock_requested emitted on restore")
+	_check(not restore_btn.visible and not desktop_restore_btn.visible, "RestoreFullButtons hide after undocking")
+	_check(highlight_btn.text == "地图高亮辖区", "Highlight button text reverts after undocking")
+
+	# Re-dock then close_panel() must never leave panel stuck docked
+	panel.set_docked(true)
+	await process_frame
+	panel.close_panel()
+	await process_frame
+	_check(not panel.is_docked(), "close_panel resets docked state so reopening is fullscreen")
+
+	# 2. Cross-panel jump Politics -> Economy Tax (district-scoped detailed editing)
+	panel.show_section("economy", model)
+	panel.focus_economy_district_tax(1, "income")
+	await process_frame
+	var eco_dossier: EconomyDossier = panel.get_node("%EconomyDossier")
+	var eco_ws: EconomyWorkspace = eco_dossier.economy_workspace()
+	_check(eco_dossier.current_chapter() == "tax", "focus_economy_district_tax opens Economy tax chapter")
+	_check(eco_ws.selected_district_id() == 1, "EconomyWorkspace locks tax scope to district 1")
+	_check((eco_ws.get_node("%DistrictTaxScopeBar") as Control).visible, "DistrictTaxScopeBar is visible on tax page")
+	_check(eco_ws.tax_row_rate("income", "__default__", "income") == 15, "district 1 default income displays 15%")
+	_check(eco_ws.tax_row_rate("income", "farmer", "income") == 5, "district 1 farmer override displays 5%")
+	_check(eco_ws.tax_row_rate("income", "artisan", "income") == 15, "district 1 artisan inherits district 15%")
+
+	# Submit district default tax change
+	ctrl.commands.clear()
+	eco_ws.preview_default_rate_for_test("income", "income", 22)
+	eco_ws.confirm_default_rate_for_test("income", "income")
+	_check(ctrl.commands.size() == 1, "district default edit submits 1 command")
+	if ctrl.commands.size() >= 1:
+		_check(ctrl.commands[0].type == &"country.admin.district.tax.set_default", "uses country.admin.district.tax.set_default")
+		_check(int(ctrl.commands[0].payload.get("district_id", 0)) == 1, "payload carries district_id=1")
+		_check(int(ctrl.commands[0].payload.get("rate_basis_points", 0)) == 2200, "payload carries 2200 bp")
+
+	# Submit district item override
+	ctrl.commands.clear()
+	var artisan_card: Dictionary = (eco_ws.get("_rows") as Dictionary).get("income:artisan", {})
+	eco_ws.preview_item_rate_for_test("income", "artisan", "income", 18)
+	(artisan_card.spins["income"] as SpinBox).get_line_edit().text = "18"
+	eco_ws.confirm_item_rate_for_test("income", "artisan", "income")
+	_check(ctrl.commands.size() == 1, "district item override submits 1 command")
+	if ctrl.commands.size() >= 1:
+		_check(ctrl.commands[0].type == &"country.admin.district.tax.set_override", "uses country.admin.district.tax.set_override")
+		_check(int(ctrl.commands[0].payload.get("district_id", 0)) == 1, "override payload carries district_id=1")
+		_check(StringName(ctrl.commands[0].payload.get("item_id", &"")) == &"artisan", "override payload carries item_id=artisan")
+		_check(int(ctrl.commands[0].payload.get("rate_basis_points", 0)) == 1800, "override payload carries 1800 bp")
+
+	# Clear district item override
+	ctrl.commands.clear()
+	eco_ws.call("_on_reset_pressed", "income:farmer", "income")
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.tax.clear_override" \
+		and int(ctrl.commands[0].payload.get("district_id", 0)) == 1 \
+		and StringName(ctrl.commands[0].payload.get("item_id", &"")) == &"farmer",
+		"district item reset submits country.admin.district.tax.clear_override")
+
+	# Reset district policy button
+	ctrl.commands.clear()
+	eco_ws.reset_selected_district_tax()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.tax.clear_policy",
+		"reset_selected_district_tax submits country.admin.district.tax.clear_policy")
+
+	# Switch back to national scope (0) -> commands revert to national tax
+	ctrl.commands.clear()
+	eco_ws.set_tax_district_scope(0)
+	await process_frame
+	_check(eco_ws.selected_district_id() == 0, "switches back to national tax scope")
+	_check(eco_ws.tax_row_rate("income", "__default__", "income") == 10, "national default income displays 10%")
+	eco_ws.preview_default_rate_for_test("income", "income", 14)
+	eco_ws.confirm_default_rate_for_test("income", "income")
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.tax.set_default",
+		"national scope still submits country.tax.set_default")
+
+	# 3. Cross-panel jump Politics -> Economy Dossier District Overview
+	panel.focus_economy_district_overview(2, 20, "industry")
+	await process_frame
+	_check(eco_dossier.current_chapter() == "industry", "focus_economy_district_overview opens target chapter")
+	_check(eco_dossier.view_model().scope_district == 2 and eco_dossier.scope_cell() == 20,
+		"focus_economy_district_overview locks EconomyDossier scope to district 2 / cell 20")
+
+	panel.queue_free()
+	if _failures.is_empty():
+		print("PASS admin_district_ui_flow_test")
+		quit(0)
+	else:
+		print("FAIL admin_district_ui_flow_test (%d failures)" % _failures.size())
+		quit(1)

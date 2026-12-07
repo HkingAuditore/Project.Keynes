@@ -272,6 +272,7 @@ bool NativeCountryRuntime::encode_save(std::vector<uint8_t> &out, std::string &e
     }
     append_le<uint64_t>(out, static_cast<uint64_t>(modifier_bytes.size()));
     out.insert(out.end(), modifier_bytes.begin(), modifier_bytes.end());
+#include "country_runtime_persistence_districts_save.inc"
     append_le<uint32_t>(out, SAVE_END);
     return true;
 }
@@ -312,7 +313,8 @@ bool NativeCountryRuntime::decode_save_in_place(
     int32_t tech_count = 0, tech_words = 0, signal_count = 0, signal_words = 0;
     if (!read_le(bytes, cursor, magic) || !read_le(bytes, cursor, version)) { error = "country_save_truncated"; return false; }
     if (magic != SAVE_MAGIC) { error = "country_save_magic_invalid"; return false; }
-    if (version != SCHEMA_VERSION && version != 14 && version != 13 && version != 12 && version != 11) {
+    if (version != SCHEMA_VERSION && version != 16 && version != 15 &&
+        version != 14 && version != 13 && version != 12 && version != 11) {
         error = "catalog_hash_mismatch";
         return false;
     }
@@ -542,6 +544,7 @@ bool NativeCountryRuntime::decode_save_in_place(
                               bytes.begin() + static_cast<ptrdiff_t>(cursor + modifier_size));
         cursor += static_cast<size_t>(modifier_size);
     }
+#include "country_runtime_persistence_districts_load.inc"
     if (!read_le(bytes, cursor, end) || end != SAVE_END || cursor != bytes.size()) { error = "country_save_end_invalid"; return false; }
 
     if (!modifier_bytes.empty()) {
@@ -654,8 +657,27 @@ bool NativeCountryRuntime::decode_save_in_place(
     _economy_asset_reserved_research_points.assign(
         _countries.active.size(), 0);
     rebuild_research_active_index();
+    _admin_districts.clear();
+    _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
+    if (version >= 17) {
+        _next_admin_district_id = saved_next_district_id;
+        _admin_districts.reserve(saved_districts.size());
+        for (size_t di = 0; di < saved_districts.size(); ++di) {
+            AdminDistrict d = std::move(saved_districts[di]);
+            const CellTaxPolicy &dp = saved_district_policies[di];
+            d.tax_policy_id = dp.empty() ? 0u : intern_cell_tax_policy(dp);
+            _admin_districts.push_back(std::move(d));
+        }
+        std::sort(_admin_districts.begin(), _admin_districts.end(),
+                  [](const AdminDistrict &a, const AdminDistrict &b) {
+                      return a.district_id < b.district_id;
+                  });
+    } else {
+        _next_admin_district_id = 1;
+    }
     _state_hash_cache_valid = false;
     rebuild_cell_csr();
+    recompute_all_districts();
     publish_report("aggregate_publish", committed_day, 0, 0, 0, _cell_count, country_count, _mode == MODE_ACTIVE);
     return true;
 }

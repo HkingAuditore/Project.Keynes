@@ -1,6 +1,7 @@
 class_name CountryViewModel
 extends RefCounted
 
+const TaxOverlaySamplerScript = preload("res://scripts/rendering/tax_overlay_sampler.gd")
 const FiscalProjection = preload("res://scripts/ui/country_fiscal_projection.gd")
 
 const MilitaryProjection = preload("res://scripts/ui/country_military_projection.gd")
@@ -293,6 +294,10 @@ func _build_full_legacy(section_id: String = "technology") -> Dictionary:
 		# 国库页的军费板块读 `model["military"]`；经济章以前不装配这一段，
 		# 于是板块永远「暂不可用」。只装它要的那两项读数（见函数注释）。
 		build_military_spending_model(country_handle, model)
+		var map_ref: MapData = _generator.current_map() \
+			if _generator != null and _generator.has_method("current_map") else null
+		model["local_tax_zones"] = TaxOverlaySamplerScript.collect_country_local_tax_zones(
+			map_ref, facade, country_handle)
 	if normalized_section in ["military", "diplomacy"]:
 		model["good_ids"] = _good_stable_ids()
 		build_military_model(country_handle, model)

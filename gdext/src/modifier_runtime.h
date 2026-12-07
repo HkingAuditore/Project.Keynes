@@ -155,6 +155,8 @@ public:
     double country_trade_speed_factor(uint64_t country_handle) const;
     double country_construction_cost_factor(uint64_t country_handle) const;
     double country_construction_time_factor(uint64_t country_handle) const;
+    double country_admin_district_limit_bonus(uint64_t country_handle) const;
+    double country_admin_district_radius_bonus(uint64_t country_handle) const;
     double economy_building_output_factor(uint64_t building_handle,
                                            uint64_t settlement_cell,
                                            int32_t economic_sector) const;

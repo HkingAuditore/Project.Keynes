@@ -235,6 +235,15 @@ Dictionary NativeEconomyRuntime::compact_report() const {
             _publish_commit_prepare_slice_ms;
         breakdown_ms["aggregate_publish.commit_finalize"] =
             _publish_commit_finalize_slice_ms;
+        {
+            const double commit_sub_ms = _publish_commit_cells_slice_ms +
+                _publish_commit_prepare_slice_ms + _publish_commit_finalize_slice_ms;
+            if (commit_sub_ms > 0.0) {
+                const size_t commit_phase = static_cast<size_t>(PublishPhase::COMMIT);
+                breakdown_ms["aggregate_publish.commit"] =
+                    std::max(0.0, _publish_slice_phase_ms[commit_phase] - commit_sub_ms);
+            }
+        }
         breakdown_work["aggregate_publish.commit_cells"] =
             _publish_slice_phase_work[static_cast<size_t>(PublishPhase::COMMIT)];
         breakdown_work["aggregate_publish.commit_prepare"] =

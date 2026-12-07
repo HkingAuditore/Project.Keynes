@@ -2,11 +2,89 @@ extends RefCounted
 
 ## Builds and refreshes the economy workspace's active page.
 
+const EconomyLocalTaxViewScript = preload("res://scripts/ui/components/economy_local_tax_view.gd")
+const TAX_INHERIT := -2147483648
+const TAX_MODE_INHERIT := -1
+
+
+static func selected_district_entry(owner: EconomyWorkspace) -> Dictionary:
+	var did := owner._state.selected_district_id
+	if did <= 0:
+		return {}
+	var dist_snap: Dictionary = owner._model.get("districts", {})
+	if not bool(dist_snap.get("ok", false)) and owner._player_controller != null \
+			and owner._player_controller.has_method("get_country_districts_snapshot"):
+		dist_snap = owner._player_controller.get_country_districts_snapshot()
+	if not bool(dist_snap.get("ok", false)):
+		return {}
+	for raw in dist_snap.get("districts", []):
+		if raw is Dictionary and int((raw as Dictionary).get("district_id", 0)) == did:
+			return raw as Dictionary
+	return {}
+
+
+static func _district_tax_overlay(owner: EconomyWorkspace, national_defaults: PackedInt32Array,
+		national_modes: PackedInt32Array) -> Dictionary:
+	var entry := selected_district_entry(owner)
+	if entry.is_empty():
+		return {"active": false}
+	var tp: Dictionary = entry.get("tax_policy", {})
+	var d_defaults: PackedInt32Array = tp.get("defaults", PackedInt32Array())
+	var d_modes: PackedInt32Array = tp.get("default_modes", PackedInt32Array())
+	var eff_defaults := PackedInt32Array()
+	var eff_modes := PackedInt32Array()
+	var has_default := PackedByteArray()
+	eff_defaults.resize(5)
+	eff_modes.resize(5)
+	has_default.resize(5)
+	for k in range(5):
+		var nat_r := int(national_defaults[k]) if k < national_defaults.size() else 0
+		var nat_m := int(national_modes[k]) if k < national_modes.size() else EconomyWorkspace.TAX_MODE_PERCENT_BP
+		var dr := int(d_defaults[k]) if k < d_defaults.size() else TAX_INHERIT
+		var dm := int(d_modes[k]) if k < d_modes.size() else TAX_MODE_INHERIT
+		if dr != TAX_INHERIT:
+			eff_defaults.set(k, dr)
+			eff_modes.set(k, dm if dm != TAX_MODE_INHERIT else nat_m)
+			has_default.set(k, 1)
+		else:
+			eff_defaults.set(k, nat_r)
+			eff_modes.set(k, nat_m)
+			has_default.set(k, 0)
+	var overrides_by_key := {}
+	for raw_ov in tp.get("overrides", []):
+		if not (raw_ov is Dictionary):
+			continue
+		var ov: Dictionary = raw_ov
+		var k_id := int(ov.get("kind", -1))
+		var iid := String(ov.get("item_id", ""))
+		if k_id >= 0 and not iid.is_empty():
+			overrides_by_key["%d:%s" % [k_id, iid]] = {
+				"rate": int(ov.get("rate", 0)),
+				"mode": int(ov.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP)),
+			}
+	return {
+		"active": true,
+		"district_id": int(entry.get("district_id", 0)),
+		"defaults": eff_defaults,
+		"modes": eff_modes,
+		"has_default": has_default,
+		"overrides": overrides_by_key,
+	}
+
 
 static func _refresh_page(owner: EconomyWorkspace) -> void:
 	if owner._flow == null or owner._model.is_empty():
 		return
+	EconomyWorkspace.WorkspaceNavigation.sync_district_scope_bar(owner)
 	var wanted := {}
+	if owner._page == "local_zones":
+		if owner._tax_groups != null:
+			owner._tax_groups.hide_all_groups(owner._state.default_tax_host, owner._state.tax_group_list, owner._flow, owner._rows)
+		owner._sync_visibility(wanted)
+		_show_local_zones(owner)
+		owner._set_status("")
+		return
+	_hide_local_zones(owner)
 	if owner._page == "trade":
 		if owner._tax_groups != null:
 			owner._tax_groups.hide_all_groups(owner._state.default_tax_host, owner._state.tax_group_list, owner._flow, owner._rows)
@@ -35,15 +113,27 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 		policy.get("default_rates", PackedInt32Array()))
 	var default_modes: PackedInt32Array = policy.get(
 		"default_assessment_modes", PackedInt32Array())
+	var district_ctx := _district_tax_overlay(owner, defaults, default_modes)
+	var is_district_scope := bool(district_ctx.get("active", false))
+	var eff_defaults: PackedInt32Array = district_ctx.get("defaults", defaults) if is_district_scope else defaults
+	var eff_modes: PackedInt32Array = district_ctx.get("modes", default_modes) if is_district_scope else default_modes
+	var d_has_default: PackedByteArray = district_ctx.get("has_default", PackedByteArray())
+	var d_overrides: Dictionary = district_ctx.get("overrides", {})
 	var default_card := owner._ensure_card(owner._page, "__default__", owner._default_title(),
 		String(&"tax.default"), true)
+	if default_card.has("name") and default_card.name is Label:
+		(default_card.name as Label).text = owner._default_title()
 	var default_data := {}
 	for kind in owner._page_kinds(owner._page):
 		var kind_id := int(EconomyWorkspace.TAX_KIND[kind])
-		default_data[kind] = {"base": int(defaults[kind_id]),
-			"effective": int(defaults[kind_id]), "has_override": false,
-			"mode": int(default_modes[kind_id]) if kind_id < default_modes.size() \
-				else EconomyWorkspace.TAX_MODE_PERCENT_BP}
+		var has_d_def := is_district_scope and kind_id < d_has_default.size() and d_has_default[kind_id] != 0
+		default_data[kind] = {
+			"base": int(eff_defaults[kind_id]) if kind_id < eff_defaults.size() else 0,
+			"effective": int(eff_defaults[kind_id]) if kind_id < eff_defaults.size() else 0,
+			"has_override": has_d_def,
+			"mode": int(eff_modes[kind_id]) if kind_id < eff_modes.size() \
+				else EconomyWorkspace.TAX_MODE_PERCENT_BP,
+		}
 	owner._update_card(default_card, default_data)
 	wanted["%s:__default__" % owner._page] = true
 	var index_by_id := {}
@@ -77,14 +167,40 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 			var flags: PackedByteArray = group.get("has_override", PackedByteArray())
 			var modes: PackedInt32Array = group.get(
 				"assessment_modes", PackedInt32Array())
-			kind_data[kind] = {
-				"base": int(rates[index]),
-				"effective": int(effective[index]) if index < effective.size() \
-					else int(rates[index]),
-				"has_override": index < flags.size() and flags[index] != 0,
-				"mode": int(modes[index]) if index < modes.size() \
-					else EconomyWorkspace.TAX_MODE_PERCENT_BP,
-			}
+			if is_district_scope:
+				var kind_id := int(EconomyWorkspace.TAX_KIND[kind])
+				var ov_key := "%d:%s" % [kind_id, stable_id]
+				if d_overrides.has(ov_key):
+					var ov: Dictionary = d_overrides[ov_key]
+					kind_data[kind] = {
+						"base": int(ov.get("rate", 0)),
+						"effective": int(ov.get("rate", 0)),
+						"has_override": true,
+						"mode": int(ov.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP)),
+					}
+				else:
+					# Inherit district default if set, otherwise inherit national effective rate for this item.
+					var inherited_rate := int(eff_defaults[kind_id]) \
+						if (kind_id < d_has_default.size() and d_has_default[kind_id] != 0) \
+						else (int(effective[index]) if index < effective.size() else int(rates[index]))
+					var inherited_mode := int(eff_modes[kind_id]) \
+						if (kind_id < d_has_default.size() and d_has_default[kind_id] != 0) \
+						else (int(modes[index]) if index < modes.size() else EconomyWorkspace.TAX_MODE_PERCENT_BP)
+					kind_data[kind] = {
+						"base": inherited_rate,
+						"effective": inherited_rate,
+						"has_override": false,
+						"mode": inherited_mode,
+					}
+			else:
+				kind_data[kind] = {
+					"base": int(rates[index]),
+					"effective": int(effective[index]) if index < effective.size() \
+						else int(rates[index]),
+					"has_override": index < flags.size() and flags[index] != 0,
+					"mode": int(modes[index]) if index < modes.size() \
+						else EconomyWorkspace.TAX_MODE_PERCENT_BP,
+				}
 		if not complete:
 			continue
 		var card := owner._ensure_card(owner._page, stable_id,
@@ -99,6 +215,44 @@ static func _refresh_page(owner: EconomyWorkspace) -> void:
 	owner._set_status("")
 	owner._apply_filter()
 
+
+
+static func _show_local_zones(owner: EconomyWorkspace) -> void:
+	var view := owner._state.local_tax_view as Control
+	if view == null or not is_instance_valid(view):
+		view = EconomyLocalTaxViewScript.new()
+		owner._flow.add_child(view)
+		view.locate_cell_requested.connect(func(cell_idx: int) -> void:
+			owner.locate_cell_requested.emit(cell_idx))
+		view.edit_district_tax_requested.connect(func(district_id: int) -> void:
+			if district_id > 0:
+				owner.focus_district_tax(district_id, "income")
+			else:
+				owner.inspect_district_requested.emit(0))
+		if view.has_signal("inspect_district_requested"):
+			view.inspect_district_requested.connect(func(district_id: int) -> void:
+				owner.inspect_district_requested.emit(district_id))
+		view.clear_district_tax_requested.connect(func(district_id: int) -> void:
+			if owner._player_controller != null and district_id > 0:
+				owner._player_controller.request_command(&"country.admin.district.tax.clear_policy", {
+					"district_id": district_id,
+				}))
+		owner._state.local_tax_view = view
+	view.visible = true
+	var needle := owner._search.text if owner._search != null else ""
+	var dist_snap: Dictionary = owner._model.get("districts", {})
+	if not bool(dist_snap.get("ok", false)) and owner._player_controller != null \
+			and owner._player_controller.has_method("get_country_districts_snapshot"):
+		dist_snap = owner._player_controller.get_country_districts_snapshot()
+	view.set_districts(dist_snap, needle)
+	if owner._empty_label != null:
+		owner._empty_label.visible = false
+
+
+static func _hide_local_zones(owner: EconomyWorkspace) -> void:
+	var view := owner._state.local_tax_view as Control
+	if view != null and is_instance_valid(view):
+		view.visible = false
 
 
 static func _select_trade_view(owner: EconomyWorkspace, view: String) -> void:
@@ -214,6 +368,8 @@ static func _kind_page(owner: EconomyWorkspace, kind: String) -> String:
 
 
 static func _default_title(owner: EconomyWorkspace) -> String:
+	if owner._state.selected_district_id > 0:
+		return "本区默认物资税率" if owner._page == "consumption" else "本区默认税率"
 	return "默认物资税率" if owner._page == "consumption" else "默认税率"
 
 

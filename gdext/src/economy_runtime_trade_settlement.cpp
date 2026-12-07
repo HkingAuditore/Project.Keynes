@@ -25,11 +25,22 @@ int64_t NativeEconomyRuntime::credit_trade_sellers(
     int64_t total_weight = 0;
     std::vector<std::pair<int32_t, int64_t>> valid;
     valid.reserve(static_cast<size_t>(std::max(0, end - begin)));
+    const int32_t source_cell = trade_orders_store().sources[order_index];
+    const int32_t source_market =
+        source_cell >= 0 && static_cast<size_t>(source_cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(source_cell)]
+            : source_cell;
     for (int32_t i = begin; i < end; ++i) {
         int32_t slot = -1;
         if (!population_store().valid_handle(trade_orders_store().seller_handles[i], slot) ||
-            !is_merchant_slot(slot) ||
-            population_store().page_cell[slot / COHORT_PAGE_SIZE] != trade_orders_store().sources[order_index])
+            !is_merchant_slot(slot))
+            continue;
+        const int32_t seller_cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+        const int32_t seller_market =
+            seller_cell >= 0 && static_cast<size_t>(seller_cell) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(seller_cell)]
+                : seller_cell;
+        if (seller_market != source_market)
             continue;
         const int64_t weight = std::max<int64_t>(1, trade_orders_store().seller_weights[i]);
         valid.push_back({slot, weight});
@@ -91,12 +102,21 @@ int64_t NativeEconomyRuntime::debit_trade_sellers(
     std::vector<std::pair<int32_t, int64_t>> valid;
     valid.reserve(static_cast<size_t>(std::max(0, end - begin)));
     int64_t total_funds = 0;
+    const int32_t source_cell = trade_orders_store().sources[order_index];
+    const int32_t source_market =
+        source_cell >= 0 && static_cast<size_t>(source_cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(source_cell)]
+            : source_cell;
     for (int32_t i = begin; i < end; ++i) {
         int32_t slot = -1;
         if (!population_store().valid_handle(trade_orders_store().seller_handles[i], slot) ||
-            !is_merchant_slot(slot) ||
-            population_store().page_cell[slot / COHORT_PAGE_SIZE] !=
-                trade_orders_store().sources[order_index]) continue;
+            !is_merchant_slot(slot)) continue;
+        const int32_t seller_cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+        const int32_t seller_market =
+            seller_cell >= 0 && static_cast<size_t>(seller_cell) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(seller_cell)]
+                : seller_cell;
+        if (seller_market != source_market) continue;
         const int64_t funds = std::max<int64_t>(0, population_store().funds[slot]);
         if (funds <= 0) continue;
         valid.push_back({slot, funds});
@@ -243,8 +263,16 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
         }
         if (trade_orders_store().cargo_delivered[order] == 0) {
             const int32_t destination = trade_orders_store().destinations[order];
-            if (destination < 0 || destination >= market_store().market_count.get()) {
+            if (destination < 0 || destination >= _cell_count.get()) {
                 error = "trade_order_destination_invalid";
+                return false;
+            }
+            const int32_t destination_market =
+                static_cast<size_t>(destination) < market_store().cell_to_market.size()
+                    ? market_store().cell_to_market[static_cast<size_t>(destination)]
+                    : destination;
+            if (destination_market < 0 || destination_market >= market_store().market_count.get()) {
+                error = "trade_order_destination_market_invalid";
                 return false;
             }
             int64_t delivered = 0;
@@ -261,7 +289,7 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
                     error = "trade_order_line_invalid";
                     return false;
                 }
-                const int64_t index = market_store().index(destination, good);
+                const int64_t index = market_store().index(destination_market, good);
                 audit_touch_market_lane(static_cast<size_t>(index));
                 market_store().stock.write_scalar(index, saturating_add(
                     market_store().stock[index], quantity, _saturation_count), market_mutation_sink());

@@ -395,6 +395,13 @@ func _capture_economy_trade_topology(map: MapData) -> Dictionary:
 		map.has_river_arr,
 		map.base_vegetation_arr,
 		map.cover_arr)
+	if _generator._data_core_world_ext.has_method("capture_country_district_topology"):
+		_generator._data_core_world_ext.capture_country_district_topology(
+			map.neighbor_indices_packed(),
+			map.base_landform_arr,
+			map.base_vegetation_arr,
+			map.has_river_arr,
+			map.canal_edge_mask_arr)
 	return trade_topology
 
 

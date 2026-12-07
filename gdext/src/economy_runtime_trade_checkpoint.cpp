@@ -126,11 +126,19 @@ void EconomyAuthorityTransfer::restore_trade_continuation(
     for (size_t i = 0; i < plan.scan_cells.size(); ++i) {
         if (!valid_pair(plan.scan_cells[i], plan.scan_goods[i])) return;
     }
-    for (const auto *signals : {&plan.sources, &plan.destinations}) {
-        for (const auto &signal : *signals) {
-            if (!valid_pair(signal.cell, signal.good)) return;
+    for (auto *signals : {&plan.sources, &plan.destinations}) {
+        for (auto &signal : *signals) {
+            if (signal.cell < 0 || static_cast<size_t>(signal.cell) >= cells ||
+                signal.good < 0 || signal.good >= market.good_count.get()) return;
+            signal.market = static_cast<size_t>(signal.cell) < market.cell_to_market.size()
+                ? market.cell_to_market[static_cast<size_t>(signal.cell)]
+                : signal.cell;
         }
     }
+    plan.route_cache_src_cells.assign(plan.route_cache_keys.size(), -1);
+    plan.route_cache_dst_cells.assign(plan.route_cache_keys.size(), -1);
+    plan.route_origin_cell.assign(cells, -1);
+    plan.dest_hit_stamp.assign(plan.destinations.size(), 0);
     if (plan.route_search_active) {
         if (plan.route_search_source != plan.route_cursor || plan.route_cache_keys.empty() ||
             plan.distance.size() != cells || plan.distance_stamp.size() != cells ||

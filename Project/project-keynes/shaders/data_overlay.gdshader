@@ -329,6 +329,62 @@ void fragment() {
 				alpha_mul = 1.28;
 			} else if (overlay_mode == 22) { // BIO_OCCUPANCY
 				rgb = categorical_color(bucket, 0.22);
+			} else if (overlay_mode == 23) { // TAX_OVERRIDE
+				if (bucket == 2) {
+					rgb = vec3(0.86, 0.28, 0.20);
+					alpha_mul = 1.32;
+				} else if (bucket == 1) {
+					rgb = vec3(0.92, 0.72, 0.24);
+					alpha_mul = 1.24;
+				} else {
+					rgb = vec3(0.55, 0.54, 0.50);
+					alpha_mul = 0.22;
+				}
+			} else if (overlay_mode == 24) { // TAX_RATE
+				rgb = ramp_diverging(value);
+				alpha_mul = 1.18;
+			} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (0=散地, >=1=区划色, G>0.5=治所高亮)
+				if (bucket == 0) {
+					rgb = vec3(0.58, 0.56, 0.52);
+					alpha_mul = 0.36;
+				} else {
+					rgb = categorical_color(bucket - 1, 0.14);
+					alpha_mul = 1.12;
+					if (intensity > 0.5) {
+						rgb = mix(rgb, vec3(1.0, 0.94, 0.72), 0.52);
+						alpha_mul = 1.45;
+					}
+				}
+			} else if (overlay_mode == 26) { // CELL_GDP (浅金 → 琥珀金 → 深金棕)
+				vec3 g0 = vec3(0.96, 0.92, 0.72);
+				vec3 g1 = vec3(0.90, 0.66, 0.18);
+				vec3 g2 = vec3(0.58, 0.30, 0.06);
+				rgb = value < 0.5 ? mix(g0, g1, value * 2.0) : mix(g1, g2, (value - 0.5) * 2.0);
+				alpha_mul = mix(0.65, 1.32, value);
+			} else if (overlay_mode == 27) { // POPULATION_DENSITY (单一暖橙色系由浅到深表示人口量)
+				vec3 p0 = vec3(0.98, 0.90, 0.76);
+				vec3 p1 = vec3(0.92, 0.48, 0.16);
+				vec3 p2 = vec3(0.56, 0.12, 0.08);
+				rgb = value < 0.5 ? mix(p0, p1, value * 2.0) : mix(p1, p2, (value - 0.5) * 2.0);
+				alpha_mul = mix(0.55, 1.38, value);
+			} else if (overlay_mode == 28) { // SATISFACTION (红 → 琥珀 → 翠绿)
+				vec3 s0 = vec3(0.84, 0.22, 0.18);
+				vec3 s1 = vec3(0.92, 0.76, 0.24);
+				vec3 s2 = vec3(0.24, 0.72, 0.38);
+				rgb = value < 0.6 ? mix(s0, s1, value / 0.6) : mix(s1, s2, (value - 0.6) / 0.4);
+				alpha_mul = 1.22;
+			} else if (overlay_mode == 29) { // AGRICULTURE_OUTPUT (单一绿色系由浅到深)
+				vec3 a0 = vec3(0.86, 0.94, 0.74);
+				vec3 a1 = vec3(0.42, 0.76, 0.34);
+				vec3 a2 = vec3(0.10, 0.44, 0.20);
+				rgb = value < 0.5 ? mix(a0, a1, value * 2.0) : mix(a1, a2, (value - 0.5) * 2.0);
+				alpha_mul = mix(0.60, 1.32, value);
+			} else if (overlay_mode == 30) { // INDUSTRY_OUTPUT (单一钢蓝色系由浅到深)
+				vec3 i0 = vec3(0.80, 0.88, 0.96);
+				vec3 i1 = vec3(0.32, 0.54, 0.84);
+				vec3 i2 = vec3(0.12, 0.22, 0.54);
+				rgb = value < 0.5 ? mix(i0, i1, value * 2.0) : mix(i1, i2, (value - 0.5) * 2.0);
+				alpha_mul = mix(0.60, 1.32, value);
 			}
 
 			out_color = vec4(rgb, clamp(base_alpha * alpha_mul, 0.0, 1.0));

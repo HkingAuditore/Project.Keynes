@@ -4,10 +4,13 @@ extends Control
 
 const TouchNumberPad = preload("res://scenes/ui/touch_number_pad.tscn")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
+const SHEET_SCENE_PATH := "res://scenes/ui/touch_tax_sheet.tscn"
 const MODE_PERCENT := 0
 const MODE_ABSOLUTE := 1
 const PERCENT_PRESETS := [0, 5, 10, 15, 20]
+const PERCENT_SUBSIDY_PRESETS := [-50, -30, -20, -10, -5]
 const ABSOLUTE_PRESETS := [0, 1, 5, 10, 50]
+const ABSOLUTE_SUBSIDY_PRESETS := [-50, -20, -10, -5, -1]
 
 @onready var _shade: Control = %Shade
 @onready var _drawer: PanelContainer = %Drawer
@@ -23,6 +26,7 @@ const ABSOLUTE_PRESETS := [0, 1, 5, 10, 50]
 @onready var _hint_label: Label = %HintLabel
 @onready var _mode_percent: Button = %ModePercent
 @onready var _mode_absolute: Button = %ModeAbsolute
+@onready var _sign_toggle: Button = get_node_or_null("%SignToggle") as Button
 @onready var _preset_buttons: Array[Button] = [%Preset0, %Preset1, %Preset2, %Preset3, %Preset4]
 @onready var _minus_5: Button = %Minus5
 @onready var _minus_1: Button = %Minus1
@@ -37,6 +41,7 @@ var _lanes: Array = []
 var _active_index := 0
 var _draft_value := 0.0
 var _draft_mode := MODE_PERCENT
+var _subsidy_mode := false
 var _pad: Control
 
 
@@ -51,6 +56,8 @@ func _ready() -> void:
 		_lane_buttons[i].pressed.connect(_select_lane.bind(i))
 	_mode_percent.pressed.connect(_set_mode.bind(MODE_PERCENT))
 	_mode_absolute.pressed.connect(_set_mode.bind(MODE_ABSOLUTE))
+	if _sign_toggle != null:
+		_sign_toggle.pressed.connect(_on_sign_toggled)
 	for i in range(_preset_buttons.size()):
 		_preset_buttons[i].pressed.connect(_on_preset_pressed.bind(i))
 	_minus_5.pressed.connect(_step.bind(-5))
@@ -107,6 +114,7 @@ func _load_active_lane() -> void:
 	_draft_mode = int(lane.get("mode", MODE_PERCENT))
 	var raw := String(lane.get("value_text", "0")).strip_edges()
 	_draft_value = raw.to_float() if (raw.is_valid_int() or raw.is_valid_float()) else 0.0
+	_subsidy_mode = _draft_value < 0.0
 	_refresh_ui()
 
 
@@ -118,10 +126,27 @@ func _set_mode(mode: int) -> void:
 	_refresh_ui()
 
 
+func _on_sign_toggled() -> void:
+	_subsidy_mode = not _subsidy_mode
+	if not is_zero_approx(_draft_value):
+		var magnitude := absf(_draft_value)
+		var min_v := -100000.0 if _draft_mode == MODE_ABSOLUTE else -1000.0
+		var max_v := 100000.0 if _draft_mode == MODE_ABSOLUTE else 100.0
+		_draft_value = clampf(-magnitude if _subsidy_mode else magnitude, min_v, max_v)
+	_refresh_ui()
+
+
+func _active_presets() -> Array:
+	if _draft_mode == MODE_ABSOLUTE:
+		return ABSOLUTE_SUBSIDY_PRESETS if _subsidy_mode else ABSOLUTE_PRESETS
+	return PERCENT_SUBSIDY_PRESETS if _subsidy_mode else PERCENT_PRESETS
+
+
 func _on_preset_pressed(index: int) -> void:
-	var presets := ABSOLUTE_PRESETS if _draft_mode == MODE_ABSOLUTE else PERCENT_PRESETS
+	var presets := _active_presets()
 	if index >= 0 and index < presets.size():
 		_draft_value = float(presets[index])
+		_subsidy_mode = _draft_value < 0.0
 		_refresh_ui()
 
 
@@ -129,6 +154,10 @@ func _step(delta: int) -> void:
 	var min_v := -100000.0 if _draft_mode == MODE_ABSOLUTE else -1000.0
 	var max_v := 100000.0 if _draft_mode == MODE_ABSOLUTE else 100.0
 	_draft_value = clampf(_draft_value + float(delta), min_v, max_v)
+	if _draft_value < 0.0:
+		_subsidy_mode = true
+	elif _draft_value > 0.0:
+		_subsidy_mode = false
 	_refresh_ui()
 
 
@@ -156,10 +185,13 @@ func _refresh_ui() -> void:
 	_unit_label.visible = not absolute
 	_money_icon.visible = absolute
 	_hint_label.text = String(lane.get("hint", ""))
-	_hint_label.visible = not _hint_label.text.is_empty() and not absolute
+	_hint_label.visible = not _hint_label.text.is_empty()
 	_mode_percent.theme_type_variation = &"PKPrimaryButton" if not absolute else &"PKIconButton"
 	_mode_absolute.theme_type_variation = &"PKPrimaryButton" if absolute else &"PKIconButton"
-	var presets := ABSOLUTE_PRESETS if absolute else PERCENT_PRESETS
+	if _sign_toggle != null:
+		_sign_toggle.text = "补贴 (-)" if _subsidy_mode else "征税 (+)"
+		_sign_toggle.theme_type_variation = &"PKPrimaryButton" if _subsidy_mode else &"PKIconButton"
+	var presets := _active_presets()
 	for i in range(_preset_buttons.size()):
 		var pbtn := _preset_buttons[i]
 		var val: int = presets[i]
@@ -234,7 +266,30 @@ func _on_pad_submitted(text: String, mode: int) -> void:
 	_draft_mode = mode
 	if text.is_valid_int() or text.is_valid_float():
 		_draft_value = text.to_float()
+		if _draft_value < 0.0:
+			_subsidy_mode = true
+		elif _draft_value > 0.0:
+			_subsidy_mode = false
 	_refresh_ui()
+
+
+static func open_for_node(anchor: Node, title_text: String, lanes: Array,
+		initial_index: int = 0) -> Control:
+	if anchor == null or lanes.is_empty():
+		return null
+	var layer := ViewportProfileScript.modal_host_for(anchor)
+	if layer == null:
+		return null
+	var sheet := layer.get_node_or_null("TouchTaxSheet") as Control
+	if sheet == null:
+		var scene := load(SHEET_SCENE_PATH) as PackedScene
+		if scene == null:
+			return null
+		sheet = scene.instantiate() as Control
+		sheet.name = "TouchTaxSheet"
+		layer.add_child(sheet)
+	sheet.call("open_for_card", title_text, lanes, initial_index)
+	return sheet
 
 
 func _release_pad() -> void:

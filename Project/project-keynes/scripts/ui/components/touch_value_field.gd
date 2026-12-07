@@ -99,6 +99,10 @@ func _on_line_gui_input(event: InputEvent) -> void:
 func _open_pad() -> void:
 	if _spin == null or not is_instance_valid(_spin) or not _spin.editable:
 		return
+	var custom_opener: Variant = _config.get("open_override", Callable())
+	if custom_opener is Callable and (custom_opener as Callable).is_valid():
+		(custom_opener as Callable).call()
+		return
 	var pad := _ensure_pad()
 	if pad == null or pad.is_open():
 		return

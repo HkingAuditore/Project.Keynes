@@ -323,6 +323,7 @@ RuntimeCountryCommand CountryAiRuntime::to_runtime_command(const CountryAiComman
     command.effective_day = day;
     command.opcode = c.opcode;
     command.target_handle = c.target_handle;
+    command.cell = c.cell;
     command.aux = c.aux;
     command.domain = c.domain;
     command.position = c.position;

@@ -112,6 +112,46 @@ int32_t NativeEconomyRuntime::trade_component_for(int32_t cell, uint8_t cap) con
     return -1;
 }
 
+void NativeEconomyRuntime::collect_market_water_portals(
+        int32_t market, uint8_t cap, std::vector<int32_t> &out) const {
+    out.clear();
+    if (cap == 0 || market < 0 ||
+        static_cast<size_t>(market + 1) >= _market_cell_offsets.size()) {
+        return;
+    }
+    const bool river_ok = (cap & WATER_CAP_RIVER) != 0;
+    const bool has_neighbors =
+        _trade_topology.neighbors.size() == static_cast<size_t>(_cell_count.get()) * 6U;
+    const bool has_water_class =
+        _trade_topology.water_class.size() == static_cast<size_t>(_cell_count.get());
+    const bool has_river_arr =
+        _trade_topology.has_river.size() == static_cast<size_t>(_cell_count.get());
+    const bool has_passable =
+        _trade_topology.passable.size() == static_cast<size_t>(_cell_count.get());
+    const int32_t begin = _market_cell_offsets[static_cast<size_t>(market)];
+    const int32_t end = _market_cell_offsets[static_cast<size_t>(market) + 1U];
+    for (int32_t k = begin; k < end; ++k) {
+        const int32_t c = _market_cells[static_cast<size_t>(k)];
+        if (c < 0 || c >= _cell_count.get()) continue;
+        if (has_passable && _trade_topology.passable[static_cast<size_t>(c)] == 0) continue;
+        bool is_portal = false;
+        if (river_ok && has_river_arr && _trade_topology.has_river[static_cast<size_t>(c)] != 0) {
+            is_portal = true;
+        }
+        if (!is_portal && has_neighbors && has_water_class) {
+            for (int32_t dir = 0; dir < 6; ++dir) {
+                const int32_t nb = _trade_topology.neighbors[static_cast<size_t>(c) * 6U + dir];
+                if (nb < 0 || nb >= _cell_count.get()) continue;
+                if (water_class_navigable(_trade_topology.water_class[static_cast<size_t>(nb)], cap)) {
+                    is_portal = true;
+                    break;
+                }
+            }
+        }
+        if (is_portal) out.push_back(c);
+    }
+}
+
 int32_t NativeEconomyRuntime::trade_land_step_cost(
         int32_t from_cell, int32_t to_cell, uint8_t cap) const {
     const int32_t cost = trade_edge_cost(from_cell, to_cell);

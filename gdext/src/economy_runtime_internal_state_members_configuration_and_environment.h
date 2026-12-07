@@ -338,5 +338,11 @@
     EconomyTrackedScalar<int64_t> _environment_hash{_metadata_changes, {{15, 11}, "metadata.environment_hash", EconomyFieldEncoding::I64, 8}, 0};
     std::vector<int32_t> _market_cell_offsets;
     std::vector<int32_t> _market_cells;
+    std::vector<int32_t> _market_district_ids;
+    std::vector<int32_t> _market_anchor_cells;
+    uint64_t _last_district_topology_hash = 0;
+    std::vector<int32_t> _epoch_cell_district_id;
+    std::vector<int32_t> _market_merchant_offsets;
+    std::vector<int32_t> _market_merchant_slots;
     EconomyTrackedRecords<Command> _pending_commands{{{14, 1}, "commands.pending_commands", EconomyFieldEncoding::CanonicalRecord, 1}};
     EconomyTrackedRecords<Command> _epoch_commands{{{14, 2}, "commands.epoch_commands", EconomyFieldEncoding::CanonicalRecord, 1}};

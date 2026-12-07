@@ -122,7 +122,7 @@ Dictionary NativeEconomyRuntime::submit_commands(const Dictionary &batch) {
             return out;
         }
         if ((opcodes[i] == COMMAND_ADD_STOCK || opcodes[i] == COMMAND_COUNTRY_GOOD_TO_MARKET) &&
-            _merchant_primary_slot[i32_0[i]] < 0) {
+            !market_has_living_merchant(i32_0[i])) {
             out["ok"] = false;
             out["reason"] = "cannot_add_stock_without_local_merchant";
             out["index"] = static_cast<int64_t>(i);
@@ -296,9 +296,7 @@ bool NativeEconomyRuntime::validate_command_pod(const Command &cmd,
     }
     if ((cmd.opcode == COMMAND_ADD_STOCK ||
          cmd.opcode == COMMAND_COUNTRY_GOOD_TO_MARKET) &&
-        (cmd.i32_0 < 0 || cmd.i32_0 >= static_cast<int32_t>(
-            _merchant_primary_slot.size()) ||
-         _merchant_primary_slot[cmd.i32_0] < 0)) {
+        !market_has_living_merchant(cmd.i32_0)) {
         error = "cannot_add_stock_without_local_merchant";
         return false;
     }

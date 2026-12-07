@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Admits player commands and dispatches them to the relevant simulation facade.
 
+const CountryCellTaxBatch = preload("res://scripts/country/country_cell_tax_batch.gd")
+
 
 static func request_command(owner: PlayerController, id: StringName, args: Dictionary = {}) -> Dictionary:
 	if not PlayerController.SUPPORTED_COMMANDS.has(id):
@@ -78,6 +80,71 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 		PlayerController.COMMAND_CELL_TAX_CLEAR_ALL:
 			result = facade.clear_cell_tax_policy(owner._player_country_handle,
 				int(args.cell), effective_day, sequence)
+		PlayerController.COMMAND_CELL_TAX_SET_OVERRIDE_GROUP:
+			result = CountryCellTaxBatch.set_cell_tax_override_group_basis_points(
+				facade, owner._player_country_handle, int(args.cell), int(args.kind),
+				args.get("item_ids", PackedStringArray()),
+				owner._tax_rate_basis_points(args), effective_day, sequence,
+				owner._tax_assessment_mode(args))
+		PlayerController.COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP:
+			result = CountryCellTaxBatch.clear_cell_tax_override_group(
+				facade, owner._player_country_handle, int(args.cell), int(args.kind),
+				args.get("item_ids", PackedStringArray()), effective_day, sequence)
+		PlayerController.COMMAND_CELLS_TAX_APPLY_PROFILE:
+			result = CountryCellTaxBatch.apply_cells_tax_profile(
+				facade, owner._player_country_handle, args.get("cells", PackedInt32Array()),
+				args.get("profile", {}), effective_day, sequence)
+		PlayerController.COMMAND_CELLS_TAX_CLEAR_ALL:
+			result = CountryCellTaxBatch.clear_cells_tax_policy(
+				facade, owner._player_country_handle, args.get("cells", PackedInt32Array()),
+				effective_day, sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_ADD:
+			result = facade.submit_add_admin_district(
+				owner._player_country_handle,
+				int(args.get("center_cell", args.get("cell", -1))),
+				effective_day,
+				String(args.get("display_name", "")),
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_REMOVE:
+			result = facade.submit_remove_admin_district(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				effective_day,
+				int(args.get("center_cell", args.get("cell", -1))),
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT:
+			result = facade.submit_set_district_tax_default(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				int(args.get("kind", args.get("tax_kind", -1))),
+				owner._tax_rate_basis_points(args),
+				effective_day,
+				owner._tax_assessment_mode(args),
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE:
+			result = facade.submit_set_district_tax_override(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				int(args.get("kind", args.get("tax_kind", -1))),
+				StringName(args.get("item_id", &"")),
+				owner._tax_rate_basis_points(args),
+				effective_day,
+				owner._tax_assessment_mode(args),
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE:
+			result = facade.submit_clear_district_tax_override(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				int(args.get("kind", args.get("tax_kind", -1))),
+				StringName(args.get("item_id", &"")),
+				effective_day,
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY:
+			result = facade.submit_clear_district_tax_policy(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				effective_day,
+				sequence)
 		PlayerController.COMMAND_CONSTRUCTION_BUILD:
 			if owner._economy_facade == null or not owner._economy_facade.has_method(
 					"treasury_sponsored_build"):

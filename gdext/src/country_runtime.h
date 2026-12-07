@@ -19,6 +19,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include "runtime_pod_protocol.h"
+#include "country_admin_district_solver.h"
 #include "country_core.h"
 #include "country_api.h"
 #include "country_fiscal_return_intent.h"
@@ -59,6 +60,7 @@ public:
 
     using CellTaxOverride = CountryReadView::CellTaxOverride;
     using CellTaxPolicy = CountryReadView::CellTaxPolicy;
+    using AdminDistrict = CountryReadView::AdminDistrict;
 
     struct ResolvedTaxPolicy {
         int32_t mode = TAX_MODE_PERCENT_BP;
@@ -74,6 +76,21 @@ public:
                                 int32_t cell_count, int64_t seed);
     godot::Dictionary bootstrap(const godot::Dictionary &packet,
                                 const godot::PackedByteArray &is_water);
+    // Static baseline topology for deterministic administrative district solving
+    // (excludes seasonal snow/flooding; canals can be refreshed independently).
+    godot::Dictionary capture_district_topology(
+        const godot::PackedInt32Array &neighbors,
+        const godot::PackedByteArray &base_landform,
+        const godot::PackedByteArray &base_vegetation,
+        const godot::PackedByteArray &has_river,
+        const godot::PackedByteArray &canal_edge_mask);
+    godot::Dictionary refresh_district_canals(
+        const godot::PackedByteArray &canal_edge_mask);
+    godot::Dictionary get_country_districts_snapshot(int64_t country_handle) const;
+    godot::Dictionary preview_admin_district(int64_t country_handle,
+                                             int32_t candidate_center_cell) const;
+    godot::Dictionary get_cell_district_info(int32_t cell) const;
+    godot::Dictionary get_world_district_overlay_snapshot() const;
     godot::Dictionary submit_commands(const godot::Dictionary &batch);
     bool submit_typed_commands(const CountryTypedCommand *commands, size_t count,
                                std::vector<CountryCommandReceipt> &receipts,

@@ -142,6 +142,46 @@ bool NativeCountryRuntime::validate_admission_command(
         error = "country_treasury_goods_command_invalid";
         return false;
     }
+    if (command.opcode == COMMAND_ADD_ADMIN_DISTRICT) {
+        if (command.target_handle == 0 || command.cell < 0 ||
+            command.cell >= _cell_count ||
+            _is_water[static_cast<size_t>(command.cell)] != 0) {
+            error = "country_admin_district_command_invalid";
+            return false;
+        }
+    }
+    if (command.opcode == COMMAND_REMOVE_ADMIN_DISTRICT) {
+        if (command.target_handle == 0 ||
+            (command.aux <= 0 &&
+             (command.cell < 0 || command.cell >= _cell_count))) {
+            error = "country_admin_district_command_invalid";
+            return false;
+        }
+    }
+    if (command.opcode >= COMMAND_SET_DISTRICT_TAX_DEFAULT &&
+        command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+        const bool has_kind =
+            command.opcode != COMMAND_CLEAR_DISTRICT_TAX_POLICY;
+        const bool has_item =
+            command.opcode == COMMAND_SET_DISTRICT_TAX_OVERRIDE ||
+            command.opcode == COMMAND_CLEAR_DISTRICT_TAX_OVERRIDE;
+        const bool has_rate =
+            command.opcode == COMMAND_SET_DISTRICT_TAX_DEFAULT ||
+            command.opcode == COMMAND_SET_DISTRICT_TAX_OVERRIDE;
+        if (command.target_handle == 0 || command.aux <= 0 ||
+            (has_kind && (command.tax_kind < 0 ||
+                          command.tax_kind >= TAX_KIND_COUNT)) ||
+            (has_item && (command.tax_item < 0 ||
+                          command.tax_item >=
+                              tax_item_count(command.tax_kind))) ||
+            (has_rate &&
+             (!tax_assessment_mode_valid(command.tax_assessment_mode) ||
+              !tax_value_valid(command.tax_assessment_mode,
+                               command.tax_rate_basis_points)))) {
+            error = "country_district_tax_command_invalid";
+            return false;
+        }
+    }
     return true;
 }
 bool NativeCountryRuntime::submit_typed_commands(

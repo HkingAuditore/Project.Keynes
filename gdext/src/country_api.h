@@ -76,8 +76,8 @@ struct CountryEffectCommand {
     bool trigger_delivery = false;
 };
 struct CountryApi {
-    // v15: inactive records plus persistent political regime state.
-    static constexpr int32_t SCHEMA_VERSION = 16;
+    // v17: persistent Administrative Districts (center cells + district tax policies).
+    static constexpr int32_t SCHEMA_VERSION = 17;
     static constexpr uint32_t CAP_TREASURY_CONSTRUCTION = 1u << 0u;
     static constexpr int64_t MONEY_SCALE = 10000;
     static constexpr int64_t GOODS_SCALE = 1000;
@@ -158,7 +158,14 @@ struct CountryApi {
         // rejected as country_handle_invalid.
         COMMAND_ANNEX_COUNTRY = 27,
         COMMAND_SET_POLITICAL_REGIME = 28,
-        COMMAND_OPCODE_MAX = COMMAND_SET_POLITICAL_REGIME,
+        // Administrative districts (PKCN v17).
+        COMMAND_ADD_ADMIN_DISTRICT = 29,
+        COMMAND_REMOVE_ADMIN_DISTRICT = 30,
+        COMMAND_SET_DISTRICT_TAX_DEFAULT = 31,
+        COMMAND_SET_DISTRICT_TAX_OVERRIDE = 32,
+        COMMAND_CLEAR_DISTRICT_TAX_OVERRIDE = 33,
+        COMMAND_CLEAR_DISTRICT_TAX_POLICY = 34,
+        COMMAND_OPCODE_MAX = COMMAND_CLEAR_DISTRICT_TAX_POLICY,
     };
 
     static constexpr bool command_opcode_reserved(int32_t opcode) {

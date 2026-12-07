@@ -22,3 +22,11 @@ var trade_cache: Dictionary = {}
 var draft_timer: Timer
 var draft_commit_key := ""
 var draft_commit_kind := ""
+var local_tax_view: Control = null
+var selected_district_id := 0
+var district_scope_signature := ""
+var tax_scope_bar: Control = null
+var tax_scope_option: OptionButton = null
+var tax_scope_badge: Label = null
+var tax_scope_reset: Button = null
+var tax_scope_inspect: Button = null

@@ -102,7 +102,7 @@ func _prepare_world_data(host) -> Dictionary:
 		host._view_adapter = null
 		host._report_world_generation_failure()
 		return host._session_preparation_failure()
-	if not host._new_game_config.is_empty():
+	if not host._new_game_config.is_empty() and host._pending_load_bundle.is_empty():
 		var start_report: Dictionary = host._generator.gameplay_start_report()
 		if not bool(start_report.get("ok", false)):
 			host._current_map = null

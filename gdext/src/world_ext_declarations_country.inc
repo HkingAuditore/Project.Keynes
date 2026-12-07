@@ -132,6 +132,19 @@
                                           int32_t technology_id) const;
     godot::Dictionary get_country_tax_policy_snapshot(int64_t handle) const;
     godot::Dictionary get_country_cell_tax_policy_snapshot(int cell_idx) const;
+    godot::Dictionary capture_country_district_topology(
+        const godot::PackedInt32Array &neighbors,
+        const godot::PackedByteArray &base_landform,
+        const godot::PackedByteArray &base_vegetation,
+        const godot::PackedByteArray &has_river,
+        const godot::PackedByteArray &canal_edge_mask);
+    godot::Dictionary refresh_country_district_canals(
+        const godot::PackedByteArray &canal_edge_mask);
+    godot::Dictionary get_country_districts_snapshot(int64_t handle) const;
+    godot::Dictionary preview_country_admin_district(int64_t handle,
+                                                     int cell_idx) const;
+    godot::Dictionary get_country_cell_district_info(int cell_idx) const;
+    godot::Dictionary get_world_district_overlay_snapshot() const;
     godot::Dictionary get_country_ui_snapshot(int64_t handle,
                                               int section_mask) const;
     godot::Dictionary poll_country_events(int64_t after_event_id, int limit = 128) const;

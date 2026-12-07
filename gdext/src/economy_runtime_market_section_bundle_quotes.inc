@@ -222,7 +222,7 @@
                     signature.profession_id, need.stable_id)) {
                 int8_t &ration_available = satisfaction_need_available_cache[need_index];
                 if (ration_available < 0)
-                    ration_available = satisfaction_need_available(need, market) ? 1 : 0;
+                    ration_available = satisfaction_need_available(need, anchor_cell) ? 1 : 0;
                 int64_t ration_target = 0;
                 if (ration_available != 0 && need_environment_cache[need_index] > 0) {
                     const int64_t ethnicity_factor = _ethnicity_need_factor_q16[
@@ -303,7 +303,7 @@
             int64_t living_target = 0;
             int8_t &living_available = satisfaction_need_available_cache[need_index];
             if (living_available < 0)
-                living_available = satisfaction_need_available(need, market) ? 1 : 0;
+                living_available = satisfaction_need_available(need, anchor_cell) ? 1 : 0;
             if (living_available != 0 && need_environment_cache[need_index] > 0) {
                 const int64_t ethnicity_factor = _ethnicity_need_factor_q16[
                     static_cast<size_t>(signature.ethnicity_id) * _need_ids.size() + need.stable_id];

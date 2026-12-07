@@ -252,7 +252,8 @@ static func _setup_sus(context, map: MapData, world: WorldData, cfg: MapConfig, 
 	# Economy setup is part of the formal new-game bootstrap. If it failed,
 	# stop before publishing a world whose narrative/UI bindings would observe
 	# a missing facade and turn the original setup error into a nil call.
-	if not context._generator._gameplay_start_context.is_empty():
+	if not context._generator._gameplay_start_context.is_empty() \
+			and not context._generator._save_restore_preparation_enabled:
 		var economy_start_report: Dictionary = context._generator.gameplay_start_report()
 		if context._generator.get_economy_facade() == null and bool(economy_start_report.get("ok", true)):
 			context._generator._gameplay_start_report = {

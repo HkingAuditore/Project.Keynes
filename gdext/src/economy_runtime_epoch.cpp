@@ -1,6 +1,5 @@
 #include "economy_cost_probe.h"
 #include "economy_runtime.h"
-#include "modifier_api.h"
 #include "runtime_switch_registry.h"
 #include <algorithm>
 #include <chrono>
@@ -644,7 +643,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
             return reject_epoch_command(cmd);
         }
         if ((cmd.opcode == COMMAND_ADD_STOCK || cmd.opcode == COMMAND_COUNTRY_GOOD_TO_MARKET) &&
-            _merchant_primary_slot[cmd.i32_0] < 0) {
+            !market_has_living_merchant(cmd.i32_0)) {
             return reject_epoch_command(cmd);
         }
         if ((cmd.opcode == COMMAND_MOVE_POPULATION &&

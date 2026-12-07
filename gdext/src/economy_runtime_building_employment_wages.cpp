@@ -39,20 +39,28 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
     compute_cell_living_costs_from_basis(cell, variant_scores, variant_prices,
         need_scores, need_environment, _saturation_count);
     int64_t merchant_cash = 0;
-    if (market >= 0 && market + 1 < static_cast<int32_t>(
-            _merchant_offsets.size())) {
-        for (int32_t i = _merchant_offsets[market];
-                i < _merchant_offsets[market + 1]; ++i) {
-            const int32_t slot = _merchant_slots[i];
-            if (slot < 0 || slot >= static_cast<int32_t>(
-                    population_store().active.size()) ||
-                !population_store().active[slot] ||
-                population_store().page_cell[slot / COHORT_PAGE_SIZE] != cell ||
-                !is_merchant_slot(slot)) continue;
-            merchant_cash = saturating_add(
-                merchant_cash, std::max<int64_t>(
-                    0, population_store().funds[slot]), _saturation_count);
-        }
+    const bool use_market_merchants =
+        market >= 0 &&
+        market + 1 < static_cast<int32_t>(_market_merchant_offsets.size()) &&
+        _market_merchant_offsets[market + 1] > _market_merchant_offsets[market];
+    const int32_t m_begin = use_market_merchants
+        ? _market_merchant_offsets[market]
+        : (cell >= 0 && cell + 1 < static_cast<int32_t>(_merchant_offsets.size())
+            ? _merchant_offsets[cell] : 0);
+    const int32_t m_end = use_market_merchants
+        ? _market_merchant_offsets[market + 1]
+        : (cell >= 0 && cell + 1 < static_cast<int32_t>(_merchant_offsets.size())
+            ? _merchant_offsets[cell + 1] : 0);
+    const auto &m_slots = use_market_merchants ? _market_merchant_slots : _merchant_slots;
+    for (int32_t i = m_begin; i < m_end; ++i) {
+        const int32_t slot = m_slots[i];
+        if (slot < 0 || slot >= static_cast<int32_t>(
+                population_store().active.size()) ||
+            !population_store().active[slot] ||
+            !is_merchant_slot(slot)) continue;
+        merchant_cash = saturating_add(
+            merchant_cash, std::max<int64_t>(
+                0, population_store().funds[slot]), _saturation_count);
     }
     const int64_t daily_merchant_cash =
         merchant_cash / std::max(1, _epoch_days.get());
@@ -368,6 +376,8 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                         role_slots - role_filled, Q16_ONE, role_slots,
                         _saturation_count);
                     const int64_t profit_q16 = profit_signal_q16;
+                    const bool cold_start_vacancy =
+                        role_filled == 0 || group.last_observed_capacity_days_q16 <= 0;
                     if (affordable_ceiling > 0 && vacancy_q16 > 0 && profit_q16 > 0) {
                         const int64_t shortage_bid = mul_div_sat(
                             affordable_ceiling, vacancy_q16, Q16_ONE,
@@ -375,9 +385,11 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                         const int64_t profit_bid = mul_div_sat(
                             shortage_bid, profit_q16, Q16_ONE,
                             _saturation_count);
+                        const int64_t bid_add = cold_start_vacancy
+                            ? (profit_bid * 3) / 4
+                            : profit_bid / 2;
                         desired = std::max(desired,
-                            saturating_add(floor,
-                                profit_bid / 2, _saturation_count));
+                            saturating_add(floor, bid_add, _saturation_count));
                     }
                     // Damping also caps the target the wage chases toward, so an
                     // inflated local-average signal cannot drag wages past the
@@ -387,11 +399,16 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                             floor, affordable_ceiling);
                         desired = std::min(desired, desired_cap);
                     }
+                    const bool cold_start_fast_ramp =
+                        cold_start_vacancy && profit_q16 >= Q16_ONE / 4;
                     if (desired > current) {
+                        const int64_t rise_mult = cold_start_fast_ramp ? 3 : 1;
                         const int64_t cap = std::max<int64_t>(1, mul_div_sat(
-                            current, saturating_mul(_wage_max_rise_q16_per_day,
-                                                    std::max(1, _epoch_days.get()),
-                                                    _saturation_count),
+                            current, saturating_mul(
+                                saturating_mul(_wage_max_rise_q16_per_day,
+                                               rise_mult, _saturation_count),
+                                std::max(1, _epoch_days.get()),
+                                _saturation_count),
                             Q16_ONE, _saturation_count));
                         next = std::min(desired, saturating_add(
                             current, cap, _saturation_count));

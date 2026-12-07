@@ -37,6 +37,21 @@ const RUNTIME_CONTROL_LIMITS := {
 		"MarginContainer": 4, "Button": 2, "TextureRect": 1, "ColorRect": 1,
 		"CenterContainer": 1,
 	},
+	"res://scripts/ui/components/admin_districts_workspace.gd": {
+		"HBoxContainer": 3, "Label": 9, "Button": 3,
+	},
+	"res://scripts/ui/components/dossier/cities_page.gd": {
+		"PanelContainer": 1, "VBoxContainer": 2, "HBoxContainer": 2,
+		"MarginContainer": 1, "Label": 3, "Button": 4,
+	},
+	"res://scripts/ui/components/economy_local_tax_view.gd": {
+		"PanelContainer": 1, "VBoxContainer": 2, "MarginContainer": 1,
+		"Label": 4, "Button": 1,
+	},
+	"res://scripts/ui/components/inspector_district_card.gd": {
+		"PanelContainer": 1, "VBoxContainer": 1, "HBoxContainer": 1,
+		"Label": 2, "Button": 3,
+	},
 }
 
 var _failures := PackedStringArray()

@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/politics_workspace.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/regime_workspace.tscn" id="2_regime"]
 [ext_resource type="PackedScene" path="res://scenes/ui/ideology_workspace.tscn" id="3_ideology"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_chapter_nav.gd" id="4_nav"]
+[ext_resource type="PackedScene" path="res://scenes/ui/admin_districts_workspace.tscn" id="5_districts"]
 
 [node name="PoliticsWorkspace" type="Control"]
 layout_mode = 3
@@ -73,3 +74,7 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+
+[node name="Districts" parent="Root/Pages" instance=ExtResource("5_districts")]
+visible = false
+layout_mode = 1

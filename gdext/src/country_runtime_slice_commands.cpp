@@ -334,6 +334,10 @@ bool NativeCountryRuntime::commit_country_slice(
     std::vector<int32_t> staged_export_tax_modes =
         std::move(batch.export_tax_mode_overrides);
     auto staged_cell_tax_updates = std::move(batch.cell_tax_updates);
+    auto staged_admin_districts = std::move(batch.admin_districts);
+    const int32_t staged_next_admin_district_id = batch.next_admin_district_id;
+    auto staged_district_tax_updates = std::move(batch.district_tax_updates);
+    auto staged_changed_countries = std::move(batch.changed_countries);
     auto staged_treasury_consumed = std::move(batch.treasury_consumed);
     const bool stage_technologies = batch.stage_technologies;
     const bool stage_goods = batch.stage_goods;
@@ -341,6 +345,7 @@ bool NativeCountryRuntime::commit_country_slice(
     const bool stage_signals = batch.stage_signals;
     const bool stage_tax = batch.stage_tax;
     const bool stage_cell_tax = batch.stage_cell_tax;
+    const bool stage_admin_districts = batch.stage_admin_districts;
     const int64_t observation_batch_input = batch.observation_batch_input;
     const int64_t observation_batch_added = batch.observation_batch_added;
     std::vector<std::pair<int32_t, int32_t>> signal_refreshes;
@@ -457,6 +462,45 @@ bool NativeCountryRuntime::commit_country_slice(
     const double apply_ms = elapsed_ms(apply_start);
     const Clock::time_point publish_start = Clock::now();
     if (!cell_delta_order.empty()) rebuild_cell_csr();
+    if (stage_admin_districts) {
+        // Release old district tax policies that are no longer referenced or replaced.
+        std::unordered_map<int32_t, uint32_t> old_policy_by_id;
+        for (const AdminDistrict &old_d : _admin_districts) {
+            old_policy_by_id[old_d.district_id] = old_d.tax_policy_id;
+        }
+        std::unordered_set<int32_t> surviving_ids;
+        for (AdminDistrict &d : staged_admin_districts) {
+            surviving_ids.insert(d.district_id);
+            auto upd = staged_district_tax_updates.find(d.district_id);
+            if (upd != staged_district_tax_updates.end()) {
+                const uint32_t old_pid = d.tax_policy_id;
+                const uint32_t new_pid = intern_cell_tax_policy(upd->second);
+                d.tax_policy_id = new_pid;
+                release_cell_tax_policy(old_pid);
+            }
+        }
+        for (const auto &kv : old_policy_by_id) {
+            if (surviving_ids.find(kv.first) == surviving_ids.end() && kv.second != 0u) {
+                release_cell_tax_policy(kv.second);
+            }
+        }
+        std::sort(staged_admin_districts.begin(), staged_admin_districts.end(),
+                  [](const AdminDistrict &a, const AdminDistrict &b) {
+                      return a.district_id < b.district_id;
+                  });
+        _admin_districts = std::move(staged_admin_districts);
+        _next_admin_district_id = staged_next_admin_district_id;
+        for (size_t s = 0; s < staged_changed_countries.size(); ++s) {
+            if (staged_changed_countries[s] != 0) {
+                recompute_country_districts(static_cast<int32_t>(s));
+            }
+        }
+        // Always keep district hash and cell sync fresh when district taxes updated.
+        if (!staged_district_tax_updates.empty()) {
+            ++_tax_policy_version;
+        }
+        refresh_district_topology_hash();
+    }
     ++_generation;
     for (const Command &command : committed_typed_commands)
         push_typed_receipt(command, CountryCommandReceiptCode::COMMITTED);
@@ -478,6 +522,9 @@ bool NativeCountryRuntime::commit_country_slice(
     }
     const int32_t research_changed = run_research_day(
         day, &peer_context, &peer_context);
+    if (research_changed > 0) {
+        recompute_all_districts();
+    }
     if (!_peer_protocol_fault_reason.empty()) {
         result.status = CountryCoreStepStatus::FAULTED;
         result.ok = false;

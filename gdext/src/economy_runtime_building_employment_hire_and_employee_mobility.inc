@@ -314,8 +314,27 @@
                 });
             size_t source_cursor = 0;
             for (const EmployeeRoleOpportunity &target : employee_targets) {
+                const auto target_group = building_view(static_cast<size_t>(target.group));
+                const BuildingType &target_type = _building_types[target_group.type_id];
+                const int32_t target_role_offset = target.fill_index -
+                    target_group.employee_fill_begin;
+                if (target_role_offset < 0 ||
+                    target_role_offset >= target_type.employee_count) continue;
+                const JobRole &target_role = _building_employee_roles[
+                    target_type.employee_begin + target_role_offset];
+                const int64_t target_demand = planned_role_demand(
+                    target_group, target_role, target.fill_index);
+                const int64_t target_need = std::max<int64_t>(
+                    0, target_demand - _building_employee_filled[target.fill_index]);
+                if (target_need <= 0) continue;
+                const int64_t target_slots = std::max<int64_t>(1,
+                    saturating_mul(target_group.count,
+                        target_role.slots_per_building, _saturation_count));
+                const int64_t target_vacancy_q16 = mul_div_sat(
+                    std::max<int64_t>(0, target_slots - _building_employee_filled[target.fill_index]),
+                    Q16_ONE, target_slots, _saturation_count);
                 while (source_cursor < employee_sources.size()) {
-                    const EmployeeRoleOpportunity &source =
+                    EmployeeRoleOpportunity &source =
                         employee_sources[source_cursor++];
                     if (source.fill_index == target.fill_index ||
                         source.mobile <= 0 ||
@@ -323,13 +342,24 @@
                         continue;
                     const int64_t improvement = improvement_q16(
                         source.disposable_income, target.disposable_income);
-                    if (improvement < vacancy_adjusted_hurdle_q16(
-                            transition_hurdle_q16(source.profession,
-                                target.profession), target.group,
-                            target.fill_index)) {
+                    const int64_t effective_hurdle = vacancy_adjusted_hurdle_q16(
+                        transition_hurdle_q16(source.profession,
+                            target.profession), target.group,
+                        target.fill_index);
+                    if (improvement < effective_hurdle) {
                         ++_building_employee_job_hurdle_rejections;
                         continue;
                     }
+                    const int64_t max_batch =
+                        (target_vacancy_q16 >= Q16_ONE / 2 &&
+                         improvement >= saturating_mul(effective_hurdle, 2, _saturation_count))
+                        ? 4 : 1;
+                    int64_t move_count = std::min({
+                        source.mobile,
+                        _building_employee_filled[source.fill_index],
+                        target_need,
+                        max_batch});
+                    if (move_count <= 0) continue;
                     if (source.profession != target.profession) {
                         int32_t source_slot = -1;
                         int32_t target_signature = -1;
@@ -358,17 +388,21 @@
                             break;
                         }
                         if (source_slot < 0) continue;
+                        move_count = std::min(move_count,
+                            std::max<int64_t>(0,
+                                population_store().employee_employed[source_slot]));
+                        if (move_count <= 0) continue;
                         bool source_drained = false;
                         const uint64_t preferred_family =
                             preferred_family_for_cohort(
-                                source_slot, 1, 0, target.profession);
+                                source_slot, move_count, 0, target.profession);
                         if (!move_cohort_population(source_slot, cell,
-                                target_signature, 1, error, &source_drained,
+                                target_signature, move_count, error, &source_drained,
                                 preferred_family)) return false;
                         if (!source_drained) {
                             population_store().employee_employed.write_scalar(source_slot, std::max<int64_t>(0,
                                     population_store().employee_employed[
-                                        source_slot] - 1), market_mutation_sink());
+                                        source_slot] - move_count), market_mutation_sink());
                         }
                         const int32_t destination =
                             population_store().find_signature(
@@ -380,15 +414,20 @@
                         }
                         population_store().employee_employed.write_scalar(destination, saturating_add(
                                 population_store().employee_employed[destination],
-                                1, _saturation_count), market_mutation_sink());
-                        ++_building_employee_job_profession_changes;
+                                move_count, _saturation_count), market_mutation_sink());
+                        _building_employee_job_profession_changes = saturating_add(
+                            _building_employee_job_profession_changes,
+                            move_count, _saturation_count);
                     }
+                    source.mobile = std::max<int64_t>(0, source.mobile - move_count);
                     _building_employee_filled.write_scalar(source.fill_index,
-                        _building_employee_filled[source.fill_index] - 1, market_mutation_sink());
+                        _building_employee_filled[source.fill_index] - move_count, market_mutation_sink());
                     _building_employee_filled.write_scalar(target.fill_index, saturating_add(
-                            _building_employee_filled[target.fill_index], 1,
+                            _building_employee_filled[target.fill_index], move_count,
                             _saturation_count), market_mutation_sink());
-                    ++_building_employee_job_reallocations;
+                    _building_employee_job_reallocations = saturating_add(
+                        _building_employee_job_reallocations,
+                        move_count, _saturation_count);
                     break;
                 }
                 if (source_cursor >= employee_sources.size()) break;

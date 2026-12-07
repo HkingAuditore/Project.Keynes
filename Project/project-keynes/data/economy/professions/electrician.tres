@@ -7,4 +7,4 @@ profession_class_id = &"worker"
 display_name = "电工"
 default_consumption_plan_id = &"technical_household"
 technology_tags = PackedStringArray()
-entry_savings_days = 30
+entry_savings_days = 10

@@ -1,13 +1,8 @@
                                               std::string &error) {
     MarketResult *previous_market_sink = _market_result_sink;
     _market_result_sink = &result;
-    const int32_t market_anchor_cell =
-        (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
-         _market_cell_offsets[static_cast<size_t>(market)] <
-             _market_cell_offsets[static_cast<size_t>(market) + 1])
-            ? _market_cells[_market_cell_offsets[static_cast<size_t>(market)]]
-            : market;
-    const int32_t market_days = cell_elapsed_days(market_anchor_cell);
+    const int32_t anchor_cell = market_anchor_cell(market);
+    const int32_t market_days = cell_elapsed_days(anchor_cell);
     struct MarketSinkRestore {
         MarketResult *&sink;
         MarketResult *previous = nullptr;
@@ -142,7 +137,11 @@
         local_by_slot[slot] = local;
         local_by_slot_stamp[slot] = local_lookup_generation;
     }
-    const bool trace_detail = trace_detail_for_cell(market);
+    bool trace_detail = trace_detail_for_cell(anchor_cell);
+    for (int32_t k = _market_cell_offsets[market];
+         !trace_detail && k < _market_cell_offsets[market + 1]; ++k) {
+        trace_detail = trace_detail_for_cell(_market_cells[k]);
+    }
     result.cashflows.clear();
     result.welfare_entries.clear();
     need_states.clear();
@@ -283,15 +282,18 @@
     const auto formula_start = Clock::now();
     // Price and environment are frozen for the whole market tick. Compile the
     // variant side once per market instead of repeating it for every cohort.
-    const EnvironmentSample market_environment = environment_sample_for_cell(market);
+    const EnvironmentSample market_environment = environment_sample_for_cell(anchor_cell);
     satisfaction_need_available_cache.assign(_needs.size(), -1);
-    build_demand_basis_cached(market, market, market_environment,
+    build_demand_basis_cached(anchor_cell, market, market_environment,
                        variant_score_cache, variant_price_cache,
                        need_score_sum_cache, need_composite_cache,
                        need_environment_cache, sat);
-    compute_cell_living_costs_from_basis(
-        market, variant_score_cache, variant_price_cache,
-        need_score_sum_cache, need_environment_cache, sat);
+    for (int32_t k = _market_cell_offsets[market];
+         k < _market_cell_offsets[market + 1]; ++k) {
+        compute_cell_living_costs_from_basis(
+            _market_cells[k], variant_score_cache, variant_price_cache,
+            need_score_sum_cache, need_environment_cache, sat);
+    }
     prune_substituted_variant_scores(
         market, &production_input_floor, nullptr, true,
         variant_score_cache, &variant_price_cache, need_score_sum_cache, sat);

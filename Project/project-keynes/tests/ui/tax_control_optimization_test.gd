@@ -1,0 +1,422 @@
+extends SceneTree
+
+## 验证 P0/P1/P2 地块级与双端税收控制优化（含拒绝非法输入的反例校验）。
+
+const CountryCellTaxBatch = preload("res://scripts/country/country_cell_tax_batch.gd")
+const PlayerCommandValidation = preload("res://scripts/game/player_command_validation.gd")
+const TaxOverlaySampler = preload("res://scripts/rendering/tax_overlay_sampler.gd")
+const CivicOverlaySampler = preload("res://scripts/rendering/civic_overlay_sampler.gd")
+const TaxProfileStoreScript = preload("res://scripts/ui/tax_profile_store.gd")
+const TouchTaxSheetScene := preload("res://scenes/ui/touch_tax_sheet.tscn")
+const TaxPaintBarScript = preload("res://scripts/ui/components/tax_paint_bar.gd")
+const EconomyLocalTaxViewScript = preload("res://scripts/ui/components/economy_local_tax_view.gd")
+
+
+class FakeFacade:
+	extends RefCounted
+
+	enum TaxKind { INCOME = 0, CONSUMPTION = 1, BUSINESS = 2, IMPORT = 3, EXPORT = 4 }
+	enum Opcode {
+		SET_CELL_TAX_DEFAULT = 15,
+		CLEAR_CELL_TAX_DEFAULT = 16,
+		SET_CELL_TAX_OVERRIDE = 17,
+		CLEAR_CELL_TAX_OVERRIDE = 18,
+		CLEAR_CELL_TAX_POLICY = 19,
+	}
+	const TAX_MODE_PERCENT_BP := 0
+	const TAX_MODE_ABSOLUTE := 1
+
+	var submitted_batches: Array = []
+	var policies_by_cell: Dictionary = {}
+	var valid_items := {
+		0: ["farmer", "worker"],
+		1: ["grain", "iron"],
+		2: ["farm", "mine"],
+		3: ["grain", "iron"],
+		4: ["grain", "iron"],
+	}
+
+	func is_configured() -> bool:
+		return true
+
+	func _tax_value_valid(mode: int, rate: int) -> bool:
+		if mode == TAX_MODE_ABSOLUTE:
+			return rate >= -1000000000 and rate <= 1000000000
+		return rate >= -100000 and rate <= 10000
+
+	func _tax_item_index(kind: int, item_id: StringName) -> int:
+		var list: Array = valid_items.get(kind, [])
+		return list.find(String(item_id))
+
+	func tax_item_exists(kind: int, item_id: StringName) -> bool:
+		return _tax_item_index(kind, item_id) >= 0
+
+	func submit(commands: Array[Dictionary]) -> Dictionary:
+		submitted_batches.append(commands.duplicate(true))
+		return {"ok": true, "accepted": commands.size()}
+
+	func cell_tax_policy_snapshot(cell: int) -> Dictionary:
+		return policies_by_cell.get(cell, {"ok": false})
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	await process_frame
+	var failures: Array[String] = []
+	_test_tax_profile_store(failures)
+	_test_cell_tax_batch_validation_and_refusals(failures)
+	_test_command_validation_refusals(failures)
+	_test_tax_overlay_and_local_zones(failures)
+	_test_civic_overlay_sampler(failures)
+	await _test_touch_tax_sheet_subsidy_toggle(failures)
+	_test_tax_paint_bar_and_local_view(failures)
+	_test_admin_district_ui_and_validation(failures)
+	if failures.is_empty():
+		print("PASS tax_control_optimization_test")
+		quit(0)
+	else:
+		for msg in failures:
+			push_error("FAIL: %s" % msg)
+		quit(1)
+
+
+func _check(failures: Array[String], cond: bool, msg: String) -> void:
+	if not cond:
+		failures.append(msg)
+
+
+func _test_tax_profile_store(failures: Array[String]) -> void:
+	TaxProfileStoreScript.reset_for_test()
+	var policy := {
+		"ok": true,
+		"country_handle": 1,
+		"has_local_default": PackedByteArray([1, 0, 1, 0, 0]),
+		"local_default_rates_basis_points": PackedInt32Array([-1500, 0, 500, 0, 0]),
+		"local_default_assessment_modes": PackedInt32Array([0, 0, 0, 0, 0]),
+		"income": {"item_ids": PackedStringArray(["farmer"]), "has_local_item": PackedByteArray([0])},
+		"consumption": {
+			"item_ids": PackedStringArray(["grain", "iron"]),
+			"has_local_item": PackedByteArray([1, 0]),
+			"local_item_rates_basis_points": PackedInt32Array([-2000, 0]),
+			"local_item_assessment_modes": PackedInt32Array([0, 0]),
+		},
+		"business": {"item_ids": PackedStringArray(), "has_local_item": PackedByteArray()},
+		"import": {"item_ids": PackedStringArray(), "has_local_item": PackedByteArray()},
+		"export": {"item_ids": PackedStringArray(), "has_local_item": PackedByteArray()},
+	}
+	var extracted: Dictionary = TaxProfileStoreScript.extract_from_policy(policy, "农业特区")
+	_check(failures, (extracted.get("defaults", []) as Array).size() == 2,
+		"extract_from_policy should keep only overridden defaults")
+	_check(failures, (extracted.get("overrides", []) as Array).size() == 1,
+		"extract_from_policy should keep only overridden items")
+	TaxProfileStoreScript.set_clipboard(extracted)
+	_check(failures, TaxProfileStoreScript.has_clipboard(), "clipboard should be populated")
+	var saved: Dictionary = TaxProfileStoreScript.save_profile(extracted, false)
+	_check(failures, not saved.is_empty(), "save_profile should succeed")
+	_check(failures, TaxProfileStoreScript.delete_profile(String(saved.get("id", "")), false),
+		"delete_profile should remove saved profile")
+
+
+func _test_cell_tax_batch_validation_and_refusals(failures: Array[String]) -> void:
+	var facade := FakeFacade.new()
+	# 必须拒绝的非法输入
+	_check(failures, not bool(CountryCellTaxBatch.set_cell_tax_override_group_basis_points(
+		facade, 1, -1, 1, PackedStringArray(["grain"]), 500, 1, 1).get("ok", false)),
+		"must refuse negative cell index")
+	_check(failures, not bool(CountryCellTaxBatch.set_cell_tax_override_group_basis_points(
+		facade, 1, 3, 1, PackedStringArray(), 500, 1, 1).get("ok", false)),
+		"must refuse empty item_ids")
+	_check(failures, not bool(CountryCellTaxBatch.set_cell_tax_override_group_basis_points(
+		facade, 1, 3, 1, PackedStringArray(["nonexistent_good"]), 500, 1, 1).get("ok", false)),
+		"must refuse unknown item_id")
+	_check(failures, not bool(CountryCellTaxBatch.set_cell_tax_override_group_basis_points(
+		facade, 1, 3, 1, PackedStringArray(["grain"]), 20000, 1, 1, 0).get("ok", false)),
+		"must refuse out-of-range percent rate")
+	_check(failures, not bool(CountryCellTaxBatch.set_cell_tax_override_group_basis_points(
+		facade, 1, 3, 1, PackedStringArray(["grain"]), 500, 1, 1, 9).get("ok", false)),
+		"must refuse invalid assessment mode")
+	_check(failures, not bool(CountryCellTaxBatch.apply_cells_tax_profile(
+		facade, 1, PackedInt32Array(), {"clear_existing": true}, 1, 1).get("ok", false)),
+		"must refuse empty cells batch")
+	_check(failures, not bool(CountryCellTaxBatch.apply_cells_tax_profile(
+		facade, 1, PackedInt32Array([2, -5]), {"clear_existing": true}, 1, 1).get("ok", false)),
+		"must refuse negative cell inside batch")
+	_check(failures, not bool(CountryCellTaxBatch.apply_cells_tax_profile(
+		facade, 1, PackedInt32Array([2]), {"clear_existing": false, "defaults": [], "overrides": []}, 1, 1).get("ok", false)),
+		"must refuse no-op profile")
+	_check(failures, facade.submitted_batches.is_empty(),
+		"refused batches must submit zero native commands")
+
+	# 合法批量 + 去重
+	var profile := {
+		"clear_existing": true,
+		"defaults": [{"kind": "consumption", "rate": -1000, "mode": 0}],
+		"overrides": [{"kind": "business", "item_id": "farm", "rate": 0, "mode": 0}],
+	}
+	var ok_res := CountryCellTaxBatch.apply_cells_tax_profile(
+		facade, 1, PackedInt32Array([10, 12, 10]), profile, 5, 99)
+	_check(failures, bool(ok_res.get("ok", false)), "valid profile batch should succeed")
+	_check(failures, int(ok_res.get("cell_count", 0)) == 2, "duplicate cells should be deduplicated")
+	_check(failures, int(ok_res.get("group_size", 0)) == 6, "2 cells x (clear + default + override) = 6 commands")
+
+
+func _test_command_validation_refusals(failures: Array[String]) -> void:
+	var facade := FakeFacade.new()
+	var never_milestone := func(_id) -> bool: return false
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_CELLS_TAX_APPLY_PROFILE,
+		{"cells": PackedInt32Array(), "profile": {"clear_existing": true}}, facade).get("ok", false)),
+		"validator must refuse empty cells for apply_profile")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_CELLS_TAX_CLEAR_ALL,
+		{"cells": PackedInt32Array([-1])}, facade).get("ok", false)),
+		"validator must refuse negative cell for cells.clear_all")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_CELL_TAX_SET_OVERRIDE_GROUP,
+		{"cell": -1, "kind": 1, "item_ids": PackedStringArray(["grain"]), "rate_basis_points": 500},
+		facade).get("ok", false)),
+		"validator must refuse negative cell for cell.set_override_group")
+
+
+func _test_tax_overlay_and_local_zones(failures: Array[String]) -> void:
+	var map := MapData.new(3, 1)
+	for i in range(3):
+		var c := HexCell.new(i, 0)
+		map.set_cell(c)
+	map.is_water_arr = PackedByteArray([0, 0, 0])
+	var facade := FakeFacade.new()
+	facade.policies_by_cell[0] = {
+		"ok": true, "country_handle": 1,
+		"has_local_default": PackedByteArray([0, 0, 0, 0, 0]),
+		"country_default_rates_basis_points": PackedInt32Array([0, 0, 0, 0, 0]),
+		"local_default_rates_basis_points": PackedInt32Array([0, 0, 0, 0, 0]),
+	}
+	facade.policies_by_cell[1] = {
+		"ok": true, "country_handle": 1,
+		"has_local_default": PackedByteArray([0, 1, 0, 0, 0]),
+		"country_default_rates_basis_points": PackedInt32Array([0, 0, 0, 0, 0]),
+		"local_default_rates_basis_points": PackedInt32Array([0, -2500, 0, 0, 0]),
+	}
+	facade.policies_by_cell[2] = {
+		"ok": true, "country_handle": 1,
+		"has_local_default": PackedByteArray([0, 1, 0, 0, 0]),
+		"country_default_rates_basis_points": PackedInt32Array([0, 0, 0, 0, 0]),
+		"local_default_rates_basis_points": PackedInt32Array([0, 3000, 0, 0, 0]),
+		"consumption": {
+			"item_ids": PackedStringArray(["grain"]),
+			"has_local_item": PackedByteArray([1]),
+			"local_item_rates_basis_points": PackedInt32Array([4000]),
+			"local_item_assessment_modes": PackedInt32Array([0]),
+		},
+	}
+	var ov := TaxOverlaySampler.sample_tax_overlay(map, facade, OverlayMode.MODE.TAX_OVERRIDE, "consumption", 1)
+	_check(failures, bool(ov.get("ok", false)), "TAX_OVERRIDE sample should succeed")
+	var tiers: PackedByteArray = ov.get("override_tiers", PackedByteArray())
+	_check(failures, tiers[0] == 0 and tiers[1] == 1 and tiers[2] == 2,
+		"override tiers should be [0, 1, 2], got %s" % str(tiers))
+	var rate_ov := TaxOverlaySampler.sample_tax_overlay(map, facade, OverlayMode.MODE.TAX_RATE, "consumption", 1)
+	var norms: PackedFloat32Array = rate_ov.get("rate_norms", PackedFloat32Array())
+	_check(failures, is_equal_approx(norms[0], 0.5) and norms[1] < 0.5 and norms[2] > 0.5,
+		"rate norms should map 0 -> 0.5, subsidy < 0.5, tax > 0.5")
+	var zones := TaxOverlaySampler.collect_country_local_tax_zones(map, facade, 1)
+	_check(failures, zones.size() == 2, "should collect exactly 2 overridden local tax zones")
+
+
+class FakeEconomyForOverlay:
+	extends RefCounted
+
+	func country_economy_overview(_handle: int, view: String, _a: int, _b: int,
+			offset: int, _limit: int) -> Dictionary:
+		if view != "settlements" or offset > 0:
+			return {"ok": true, "cell_indices": PackedInt32Array(), "has_more": false}
+		return {
+			"ok": true,
+			"has_more": false,
+			"cell_indices": PackedInt32Array([0, 1, 2]),
+			"population": PackedInt64Array([100, 1000, 10000]),
+			"satisfaction_q16": PackedInt32Array([13107, 39322, 62259]),
+			"profit_per_day": PackedInt64Array([50, 500, 5000]),
+			"wages_paid_per_day": PackedInt64Array([50, 500, 5000]),
+		}
+
+	func display_catalog() -> Dictionary:
+		return {
+			"construction_type_columns": {
+				"building_ids": PackedStringArray(["wheat_farm", "steel_mill", "coal_mine"]),
+				"building_sectors": PackedInt32Array([0, 2, 1]),
+			}
+		}
+
+	func building_cell_snapshot(cell: int) -> Dictionary:
+		if cell == 0:
+			return {
+				"ok": true,
+				"building_type_ids": PackedStringArray(["wheat_farm", "steel_mill"]),
+				"group_type_ids": PackedInt32Array([0, 1]),
+				"last_output": PackedInt64Array([800, 10]),
+			}
+		if cell == 1:
+			return {
+				"ok": true,
+				"building_type_ids": PackedStringArray(["wheat_farm", "steel_mill", "coal_mine"]),
+				"group_type_ids": PackedInt32Array([0, 1, 2]),
+				"last_output": PackedInt64Array([50, 600, 400]),
+			}
+		return {"ok": false}
+
+
+class FakeGeneratorForOverlay:
+	extends RefCounted
+
+	var eco := FakeEconomyForOverlay.new()
+
+	func get_country_facade():
+		return null
+
+	func get_economy_facade():
+		return eco
+
+
+func _test_civic_overlay_sampler(failures: Array[String]) -> void:
+	var map := MapData.new(3, 1)
+	for i in range(3):
+		map.set_cell(HexCell.new(i, 0))
+	map.is_water_arr = PackedByteArray([0, 0, 0])
+	var gen := FakeGeneratorForOverlay.new()
+
+	# 1. GDP 单调递增
+	var gdp := CivicOverlaySampler.sample(map, gen, OverlayMode.MODE.CELL_GDP, 1)
+	_check(failures, bool(gdp.get("ok", false)), "CELL_GDP sample should succeed")
+	var gdp_v: PackedFloat32Array = gdp.get("values", PackedFloat32Array())
+	_check(failures, gdp_v[0] < gdp_v[1] and gdp_v[1] < gdp_v[2] and is_equal_approx(gdp_v[2], 1.0),
+		"CELL_GDP values should strictly increase with log normalization")
+
+	# 2. 人口密度（单色深浅表示人口量）单调递增
+	var pop := CivicOverlaySampler.sample(map, gen, OverlayMode.MODE.POPULATION_DENSITY, 1)
+	_check(failures, bool(pop.get("ok", false)), "POPULATION_DENSITY sample should succeed")
+	var pop_v: PackedFloat32Array = pop.get("values", PackedFloat32Array())
+	_check(failures, pop_v[0] < pop_v[1] and pop_v[1] < pop_v[2] and is_equal_approx(pop_v[2], 1.0),
+		"POPULATION_DENSITY values should strictly increase with population")
+
+	# 3. 满意度绝对比例 0..1
+	var sat := CivicOverlaySampler.sample(map, gen, OverlayMode.MODE.SATISFACTION, 1)
+	_check(failures, bool(sat.get("ok", false)), "SATISFACTION sample should succeed")
+	var sat_v: PackedFloat32Array = sat.get("values", PackedFloat32Array())
+	_check(failures, sat_v[0] < 0.25 and sat_v[1] > 0.55 and sat_v[1] < 0.65 and sat_v[2] > 0.90,
+		"SATISFACTION should map q16 to absolute 0..1 range")
+
+	# 4. 农业产量（cell 0 > cell 1）与工业产量（cell 1 > cell 0）
+	var agri := CivicOverlaySampler.sample(map, gen, OverlayMode.MODE.AGRICULTURE_OUTPUT, 1)
+	_check(failures, bool(agri.get("ok", false)), "AGRICULTURE_OUTPUT sample should succeed")
+	var agri_v: PackedFloat32Array = agri.get("values", PackedFloat32Array())
+	_check(failures, agri_v[0] > agri_v[1] and is_equal_approx(agri_v[0], 1.0),
+		"AGRICULTURE_OUTPUT should rank farm-heavy cell 0 above cell 1")
+
+	var ind := CivicOverlaySampler.sample(map, gen, OverlayMode.MODE.INDUSTRY_OUTPUT, 1)
+	_check(failures, bool(ind.get("ok", false)), "INDUSTRY_OUTPUT sample should succeed")
+	var ind_v: PackedFloat32Array = ind.get("values", PackedFloat32Array())
+	_check(failures, ind_v[1] > ind_v[0] and is_equal_approx(ind_v[1], 1.0),
+		"INDUSTRY_OUTPUT should rank industry-heavy cell 1 above cell 0")
+
+	# 5. 无效输入拒绝
+	_check(failures, not bool(CivicOverlaySampler.sample(null, gen, OverlayMode.MODE.CELL_GDP, 1).get("ok", false)),
+		"CivicOverlaySampler must refuse null map")
+
+
+func _test_touch_tax_sheet_subsidy_toggle(failures: Array[String]) -> void:
+	var sheet := TouchTaxSheetScene.instantiate()
+	root.add_child(sheet)
+	await process_frame
+	var committed := {"text": "", "mode": -1}
+	sheet.call("open_for_card", "测试税卡", [{
+		"kind": "consumption",
+		"label": "交易税",
+		"value_text": "10",
+		"mode": 0,
+		"hint": "国家默认 0%",
+		"can_reset": false,
+		"commit": func(text: String, mode: int) -> void:
+			committed["text"] = text
+			committed["mode"] = mode,
+	}], 0)
+	sheet.call("_on_sign_toggled")
+	sheet.call("_on_confirm_pressed")
+	_check(failures, String(committed.text) == "-10" and int(committed.mode) == 0,
+		"sign toggle should flip +10%% to -10%% subsidy, got %s" % str(committed))
+	sheet.queue_free()
+
+
+func _test_tax_paint_bar_and_local_view(failures: Array[String]) -> void:
+	var bar := TaxPaintBarScript.new()
+	root.add_child(bar)
+	bar.open_with_profile()
+	_check(failures, bar.is_open(), "TaxPaintBar should open")
+	bar.set_selected_count(3)
+	bar.call("_on_stroke_toggled")
+	_check(failures, bar.is_continuous_stroke(), "stroke toggle should switch to continuous mode")
+	bar.call("_set_brush_mode", TaxPaintBarScript.BRUSH_ERASER)
+	_check(failures, String(bar.current_brush().get("mode", "")) == TaxPaintBarScript.BRUSH_ERASER,
+		"brush mode should switch to eraser")
+	bar.queue_free()
+
+	var view := EconomyLocalTaxViewScript.new()
+	root.add_child(view)
+	view.set_zones([{"cell": 5, "coord": "区域 2, 3", "total_count": 2, "summary": "交易税 -10%"}], "区域")
+	view.queue_free()
+
+
+func _test_admin_district_ui_and_validation(failures: Array[String]) -> void:
+	# 1. Admin district overlay mode is registered
+	_check(failures, OverlayMode.MODE.ADMIN_DISTRICTS == 25,
+		"OverlayMode.MODE.ADMIN_DISTRICTS should be registered as 25")
+
+	# 2. Admin district command validation refuses invalid inputs
+	var facade := FakeFacade.new()
+	var never_milestone := func(_id) -> bool: return false
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ADD,
+		{"cell": -1}, facade).get("ok", false)),
+		"validator must refuse negative cell for admin.district.add")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_REMOVE,
+		{"district_id": 0}, facade).get("ok", false)),
+		"validator must refuse non-positive district_id for admin.district.remove")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT,
+		{"district_id": 1, "kind": 1, "rate_basis_points": 999999, "assessment_mode": 0},
+		facade).get("ok", false)),
+		"validator must refuse out-of-range tax rate for admin.district.tax.set_default")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY,
+		{"district_id": -2}, facade).get("ok", false)),
+		"validator must refuse negative district_id for admin.district.tax.clear_policy")
+
+	# 3. EconomyLocalTaxView displays district tax overview and emits edit/clear signals
+	var view := EconomyLocalTaxViewScript.new()
+	root.add_child(view)
+	var emitted := {"edit": -1, "clear": -1}
+	view.edit_district_tax_requested.connect(func(did: int) -> void: emitted["edit"] = did)
+	view.clear_district_tax_requested.connect(func(did: int) -> void: emitted["clear"] = did)
+	view.set_districts({
+		"ok": true,
+		"districts": [
+			{"district_id": 1, "name": "首都行政区", "center_cell": 0, "is_capital": true, "cell_count": 4, "has_custom_tax": false},
+			{"district_id": 2, "name": "沿海特区", "center_cell": 8, "is_capital": false, "cell_count": 3, "has_custom_tax": true},
+		],
+	}, "")
+	view.edit_district_tax_requested.emit(2)
+	view.clear_district_tax_requested.emit(2)
+	_check(failures, int(emitted.edit) == 2 and int(emitted.clear) == 2,
+		"EconomyLocalTaxView district signals should fire cleanly")
+	view.queue_free()
+
+	# 4. EconomyDossierViewModel chapter label & districts_model hierarchy
+	var has_district_chapter := false
+	for ch in EconomyDossierViewModel.CHAPTERS:
+		if String(ch.get("id", "")) == "cities" and String(ch.get("label", "")) == "行政区划":
+			has_district_chapter = true
+	_check(failures, has_district_chapter,
+		"EconomyDossierViewModel cities chapter should be labeled '行政区划'")

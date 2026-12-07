@@ -36,6 +36,11 @@ static func _ready(owner: EconomyWorkspace) -> void:
 	owner._state.trade_page_label = owner.get_node_or_null(ledger_root + "/Tools/TradePage") as Label
 	owner._state.ledger_title = owner.get_node_or_null(ledger_root + "/LedgerHeading/Title") as Label
 	owner._state.ledger_subtitle = owner.get_node_or_null(ledger_root + "/LedgerHeading/Subtitle") as Label
+	owner._state.tax_scope_bar = owner.get_node_or_null("%DistrictTaxScopeBar") as Control
+	owner._state.tax_scope_option = owner.get_node_or_null("%TaxScopeOption") as OptionButton
+	owner._state.tax_scope_badge = owner.get_node_or_null("%TaxScopeBadge") as Label
+	owner._state.tax_scope_reset = owner.get_node_or_null("%TaxScopeReset") as Button
+	owner._state.tax_scope_inspect = owner.get_node_or_null("%TaxScopeInspect") as Button
 	owner._summary_heading = owner.get_node_or_null("Viewport/Column/SummaryHeading") as Control
 	owner._summary_cards = owner.get_node_or_null("Viewport/Column/Cards") as Control
 	owner._fiscal_page = owner.get_node_or_null(ledger_root + "/FiscalPage") as Control
@@ -54,6 +59,16 @@ static func _ready(owner: EconomyWorkspace) -> void:
 		owner._tax_tabs.tab_selected.connect(owner._select_page)
 	owner._search.text_changed.connect(owner._apply_filter.unbind(1))
 	owner._overrides_only.toggled.connect(owner._apply_filter.unbind(1))
+	if owner._state.tax_scope_option != null:
+		owner._state.tax_scope_option.item_selected.connect(func(index: int) -> void:
+			var did := int(owner._state.tax_scope_option.get_item_id(index))
+			owner.set_tax_district_scope(did))
+	if owner._state.tax_scope_reset != null:
+		owner._state.tax_scope_reset.pressed.connect(func() -> void:
+			owner.reset_selected_district_tax())
+	if owner._state.tax_scope_inspect != null:
+		owner._state.tax_scope_inspect.pressed.connect(func() -> void:
+			owner.inspect_district_requested.emit(owner._state.selected_district_id))
 	owner._tax_groups = EconomyWorkspace.TaxGroupControllerScript.new(owner)
 	owner._tax_groups.bind_toolbar(owner._group_axis_picker, owner._expand_all_button)
 	if owner._state.trade_goods_button != null:

@@ -16287,6 +16287,18 @@
 					"subject_id": "country.research.society_efficiency",
 					"subject_kind": "研究族",
 					"value": 0.073
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划辐射半径。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_radius_bonus",
+					"subject_display_name": "district_radius_bonus",
+					"subject_id": "country.admin.district_radius_bonus",
+					"subject_kind": "v0_verified",
+					"value": 5.0
 				}
 			],
 			"network_role": "backbone",
@@ -27709,6 +27721,18 @@
 					"subject_id": "country.construction.time_factor",
 					"subject_kind": "exact",
 					"value": -0.06
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划辐射半径。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_radius_bonus",
+					"subject_display_name": "district_radius_bonus",
+					"subject_id": "country.admin.district_radius_bonus",
+					"subject_kind": "v0_verified",
+					"value": 10.0
 				}
 			],
 			"network_role": "backbone",
@@ -28924,6 +28948,18 @@
 					"subject_id": "country.construction.time_factor",
 					"subject_kind": "exact",
 					"value": -0.04
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划数量上限。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_limit_bonus",
+					"subject_display_name": "district_limit_bonus",
+					"subject_id": "country.admin.district_limit_bonus",
+					"subject_kind": "v0_verified",
+					"value": 1.0
 				}
 			],
 			"network_role": "backbone",
@@ -30886,6 +30922,30 @@
 					"subject_id": "country.output.building.scribal_school_factor",
 					"subject_kind": "建筑族",
 					"value": 0.125
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划数量上限。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_limit_bonus",
+					"subject_display_name": "district_limit_bonus",
+					"subject_id": "country.admin.district_limit_bonus",
+					"subject_kind": "v0_verified",
+					"value": 1.0
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划辐射半径。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_radius_bonus",
+					"subject_display_name": "district_radius_bonus",
+					"subject_id": "country.admin.district_radius_bonus",
+					"subject_kind": "v0_verified",
+					"value": 10.0
 				}
 			],
 			"network_role": "backbone",
@@ -39516,6 +39576,30 @@
 					"subject_id": "country.military.logistics_move_factor",
 					"subject_kind": "military",
 					"value": 0.3375
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划数量上限。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_limit_bonus",
+					"subject_display_name": "district_limit_bonus",
+					"subject_id": "country.admin.district_limit_bonus",
+					"subject_kind": "v0_verified",
+					"value": 2.0
+				},
+				{
+					"effect_class": "v0_verified",
+					"effect_rationale": "该科技提升行政区划辐射半径。",
+					"implementation_status": "runtime_consumed",
+					"operation": 0.0,
+					"runtime_consumer": "NativeCountryRuntime::recompute_country_districts",
+					"stat": "country.admin.district_radius_bonus",
+					"subject_display_name": "district_radius_bonus",
+					"subject_id": "country.admin.district_radius_bonus",
+					"subject_kind": "v0_verified",
+					"value": 20.0
 				}
 			],
 			"network_role": "backbone",

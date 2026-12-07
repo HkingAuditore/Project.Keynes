@@ -239,16 +239,13 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
             _era_procurement_done = true;
             return true;
         }
-        const bool cell_market_shape = market_store().cell_to_market.size() ==
-            static_cast<size_t>(_cell_count.get());
         for (const int32_t market : _epoch_market_ids) {
-            if (market < 0 || market >= _cell_count.get() ||
-                market >= static_cast<int32_t>(_epoch_cell_country.size()) ||
+            if (market < 0 || market >= market_store().market_count.get() ||
                 !market_has_living_merchant(market)) continue;
-            // One cell is one local market; the market id is its cell.
-            if (cell_market_shape &&
-                market_store().cell_to_market[static_cast<size_t>(market)] != market) continue;
-            const int32_t country = _epoch_cell_country[static_cast<size_t>(market)];
+            const int32_t anchor = market_anchor_cell(market);
+            if (anchor < 0 || anchor >= static_cast<int32_t>(_epoch_cell_country.size()))
+                continue;
+            const int32_t country = _epoch_cell_country[static_cast<size_t>(anchor)];
             if (country < 0 || country >= _epoch_country_count ||
                 _era_procurement_budgets[static_cast<size_t>(country)] <= 0) continue;
             const EconomyProcurementState *state = procurement_state_for_slot(country);
@@ -359,10 +356,11 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
         c.good = candidate.good;
         c.quantity = quantity;
         c.cash = cash;
-        if (_merchant_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
-            for (int32_t edge = _merchant_offsets[candidate.market];
-                 edge < _merchant_offsets[candidate.market + 1]; ++edge) {
-                const int32_t slot = _merchant_slots[edge];
+        if (candidate.market >= 0 &&
+            candidate.market + 1 < static_cast<int32_t>(_market_merchant_offsets.size())) {
+            for (int32_t edge = _market_merchant_offsets[candidate.market];
+                 edge < _market_merchant_offsets[candidate.market + 1]; ++edge) {
+                const int32_t slot = _market_merchant_slots[edge];
                 if (is_merchant_slot(slot) && slot >= 0 &&
                     slot < static_cast<int32_t>(population_store().population.size()) &&
                     population_store().population[slot] > 0)

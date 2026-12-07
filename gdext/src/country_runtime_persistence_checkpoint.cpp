@@ -352,6 +352,34 @@ uint64_t NativeCountryRuntime::compute_state_hash() const {
                sizeof(_era_reward_reference.milestone_technology));
     hash_bytes(hash, &_era_reward_reference.status,
                sizeof(_era_reward_reference.status));
+    hash_bytes(hash, &_next_admin_district_id, sizeof(_next_admin_district_id));
+    const uint64_t dist_count = _admin_districts.size();
+    hash_bytes(hash, &dist_count, sizeof(dist_count));
+    for (const AdminDistrict &d : _admin_districts) {
+        hash_bytes(hash, &d.district_id, sizeof(d.district_id));
+        hash_bytes(hash, &d.country_slot, sizeof(d.country_slot));
+        hash_bytes(hash, &d.center_cell, sizeof(d.center_cell));
+        hash_string(hash, d.name_override);
+        const CellTaxPolicy &dp = cell_tax_policy(d.tax_policy_id);
+        const uint8_t has_dp = dp.empty() ? 0u : 1u;
+        hash_bytes(hash, &has_dp, sizeof(has_dp));
+        if (has_dp != 0u) {
+            hash_bytes(hash, dp.defaults.data(), dp.defaults.size() * sizeof(int32_t));
+            hash_bytes(hash, dp.default_modes.data(), dp.default_modes.size() * sizeof(int32_t));
+            const uint64_t dp_ov = dp.overrides.size();
+            hash_bytes(hash, &dp_ov, sizeof(dp_ov));
+            for (const CellTaxOverride &ov : dp.overrides) {
+                hash_bytes(hash, &ov.kind, sizeof(ov.kind));
+                hash_string(hash, tax_item_ids(ov.kind)[static_cast<size_t>(ov.item)]);
+                hash_bytes(hash, &ov.rate, sizeof(ov.rate));
+                hash_bytes(hash, &ov.mode, sizeof(ov.mode));
+            }
+        }
+    }
+    if (!_cell_district_id.empty()) {
+        hash_bytes(hash, _cell_district_id.data(),
+                   _cell_district_id.size() * sizeof(int32_t));
+    }
     return hash;
 }
 uint64_t NativeCountryRuntime::catalog_hash_v3() const {

@@ -65,12 +65,16 @@ int64_t NativeEconomyRuntime::living_merchant_population(int32_t cell) const {
 }
 
 bool NativeEconomyRuntime::market_has_living_merchant(int32_t market) const {
-    if (_merchant_offsets.size() == static_cast<size_t>(_cell_count.get() + 1) &&
-        market >= 0 && market < _cell_count.get()) {
-        for (int32_t k = _merchant_offsets[market];
-             k < _merchant_offsets[market + 1]; ++k) {
-            if (is_merchant_slot(_merchant_slots[k])) return true;
+    if (market >= 0 &&
+        _market_merchant_offsets.size() ==
+            static_cast<size_t>(market_store().market_count.get() + 1) &&
+        market < market_store().market_count.get()) {
+        for (int32_t k = _market_merchant_offsets[static_cast<size_t>(market)];
+             k < _market_merchant_offsets[static_cast<size_t>(market) + 1U]; ++k) {
+            if (is_merchant_slot(_market_merchant_slots[static_cast<size_t>(k)]))
+                return true;
         }
+        return false;
     }
     if (_market_cell_offsets.size() != static_cast<size_t>(market_store().market_count.get() + 1) ||
         market < 0 || market >= market_store().market_count.get()) {
@@ -679,6 +683,7 @@ bool NativeEconomyRuntime::rebuild_merchant_ranges(std::string &error) {
     }
     _merchant_nonempty_cells_valid = true;
     _merchant_ranges_dirty = false;
+    rebuild_market_merchant_ranges();
     return true;
 }
 

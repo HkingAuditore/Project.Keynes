@@ -360,9 +360,13 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
                 continue;
             }
             const int32_t line = _trade_plan_init.line_cursor++;
+            const int32_t dest_cell = trade_orders_store().destinations[order];
+            const int32_t dest_market =
+                dest_cell >= 0 && static_cast<size_t>(dest_cell) < market_store().cell_to_market.size()
+                    ? market_store().cell_to_market[static_cast<size_t>(dest_cell)]
+                    : dest_cell;
             const uint64_t key =
-                (static_cast<uint64_t>(static_cast<uint32_t>(
-                    trade_orders_store().destinations[order])) << 32) |
+                (static_cast<uint64_t>(static_cast<uint32_t>(dest_market)) << 32) |
                 static_cast<uint32_t>(trade_orders_store().line_goods[line]);
             const auto it = std::lower_bound(_trade_active_keys.begin(),
                                              _trade_active_keys.end(), key);
@@ -438,6 +442,8 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
         const bool route_cache_invalid =
             _trade_plan.route_cache_keys.size() != cache_size ||
             _trade_plan.route_cache_costs.size() != cache_size ||
+            _trade_plan.route_cache_src_cells.size() != cache_size ||
+            _trade_plan.route_cache_dst_cells.size() != cache_size ||
             _trade_plan.route_cache_country_topology_hash !=
                 _trade_topology.topology_hash ||
             _trade_plan.route_cache_topology_generation !=
@@ -446,6 +452,8 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
             _trade_plan.route_cache_keys.assign(
                 cache_size, std::numeric_limits<uint64_t>::max());
             _trade_plan.route_cache_costs.assign(cache_size, -1);
+            _trade_plan.route_cache_src_cells.assign(cache_size, -1);
+            _trade_plan.route_cache_dst_cells.assign(cache_size, -1);
             _trade_plan.route_cache_country_topology_hash =
                 _trade_topology.topology_hash;
             _trade_plan.route_cache_topology_generation =

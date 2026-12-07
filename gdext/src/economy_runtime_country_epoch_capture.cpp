@@ -140,6 +140,17 @@ bool NativeEconomyRuntime::capture_country_epoch(
         return false;
     }
     record_phase("country_capture.snapshot");
+    _epoch_cell_district_id = snapshot.cell_district_id;
+    if (_bootstrapped && !_epoch_active && !snapshot.cell_district_id.empty() &&
+        snapshot.district_topology_hash != _last_district_topology_hash) {
+        if (!reconcile_market_topology(snapshot.cell_district_id,
+                                       snapshot.district_ids,
+                                       snapshot.district_center_cells,
+                                       snapshot.district_topology_hash,
+                                       error)) {
+            return false;
+        }
+    }
     _epoch_cell_country = std::move(snapshot.cell_country_slot);
     _epoch_country_handles = std::move(snapshot.country_handles);
     _epoch_country_political_regime_capabilities = std::move(
@@ -571,6 +582,37 @@ bool NativeEconomyRuntime::capture_country_epoch(
     refresh_epoch_development();
     record_phase("country_capture.building_factors_and_development");
     return true;
+}
+
+bool NativeEconomyRuntime::sync_district_topology_from_country(
+        bool reconcile_markets, std::string &error) {
+    if (_country_runtime == nullptr || !country_reads().economy_available()) {
+        return true;
+    }
+    CountryReadView::Snapshot district_snapshot;
+    if (!country_reads().copy_economy_snapshot(district_snapshot)) {
+        return true;
+    }
+    if (!reconcile_markets || district_snapshot.cell_district_id.empty()) {
+        _last_district_topology_hash = district_snapshot.district_topology_hash;
+        return true;
+    }
+    bool has_district = false;
+    for (int32_t did : district_snapshot.cell_district_id) {
+        if (did > 0) {
+            has_district = true;
+            break;
+        }
+    }
+    if (!has_district) {
+        _last_district_topology_hash = district_snapshot.district_topology_hash;
+        return true;
+    }
+    return reconcile_market_topology(district_snapshot.cell_district_id,
+                                     district_snapshot.district_ids,
+                                     district_snapshot.district_center_cells,
+                                     district_snapshot.district_topology_hash,
+                                     error);
 }
 
 } // namespace pk

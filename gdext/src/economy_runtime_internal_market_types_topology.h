@@ -142,11 +142,14 @@
         int64_t quantity = 0;
         int32_t age_days = 0;
         int32_t response_priority = 0;
+        int32_t market = -1;
     };
 
     struct TradeCandidate {
         int32_t source = -1;
         int32_t destination = -1;
+        int32_t source_market = -1;
+        int32_t destination_market = -1;
         int32_t good = -1;
         int32_t country = -1;
         // `country` is retained as the source-country compatibility field.
@@ -252,12 +255,16 @@
         std::vector<int64_t> distance;
         std::vector<uint32_t> distance_stamp;
         std::vector<uint8_t> distance_route_flags;
+        std::vector<int32_t> route_origin_cell;
         std::vector<int32_t> target_signal;
         std::vector<uint32_t> target_stamp;
+        std::vector<uint32_t> dest_hit_stamp;
         std::vector<std::pair<int64_t, int32_t>> heap;
         uint32_t search_stamp = 0;
         std::vector<uint64_t> route_cache_keys;
         std::vector<int32_t> route_cache_costs;
+        std::vector<int32_t> route_cache_src_cells;
+        std::vector<int32_t> route_cache_dst_cells;
         uint64_t route_cache_country_topology_hash = 0;
         uint64_t route_cache_topology_generation = 0;
         bool route_search_active = false;
@@ -283,10 +290,15 @@
             distance.clear();
             distance_stamp.clear();
             distance_route_flags.clear();
+            route_origin_cell.clear();
             target_signal.clear();
             target_stamp.clear();
+            dest_hit_stamp.clear();
             heap.clear();
             route_cache_keys.clear();
+            route_cache_costs.clear();
+            route_cache_src_cells.clear();
+            route_cache_dst_cells.clear();
             route_cache_costs.clear();
             route_cache_country_topology_hash = 0;
             route_cache_topology_generation = 0;

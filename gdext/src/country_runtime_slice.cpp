@@ -546,6 +546,10 @@ bool NativeCountryRuntime::prepare_country_slice(
             }
             const int32_t research_changed = run_research_day(
                 requested_day, &peer_context, &peer_context);
+            if (research_changed > 0) {
+                recompute_all_districts();
+                _state_hash_cache_valid = false;
+            }
             if (!_peer_protocol_fault_reason.empty()) {
                 result.status = CountryCoreStepStatus::FAULTED;
                 result.ok = false;
@@ -602,9 +606,11 @@ bool NativeCountryRuntime::prepare_country_slice(
                 _command_batch.stage_research = true;
                 _command_batch.stage_signals = true;
                 _command_batch.stage_tax = true;
+                _command_batch.stage_admin_districts = true;
             } else if (command.opcode == COMMAND_GRANT_TECHNOLOGY) {
                 _command_batch.stage_technologies = true;
                 _command_batch.stage_research = true;
+                _command_batch.stage_admin_districts = true;
             } else if (command.opcode == COMMAND_CONSUME_TREASURY_GOODS ||
                        command.opcode == COMMAND_TRANSFER_GOODS_BETWEEN_COUNTRIES) {
                 _command_batch.stage_goods = true;
@@ -613,6 +619,7 @@ bool NativeCountryRuntime::prepare_country_slice(
                 _command_batch.stage_research = true;
                 _command_batch.stage_technologies = true;
                 _command_batch.stage_cell_tax = true;
+                _command_batch.stage_admin_districts = true;
             } else if (command.opcode >= COMMAND_SET_RESEARCH_WEIGHTS &&
                        command.opcode <= COMMAND_REVEAL_ALL_TECHNOLOGIES) {
                 _command_batch.stage_research = true;
@@ -627,8 +634,13 @@ bool NativeCountryRuntime::prepare_country_slice(
             } else if (command.opcode == COMMAND_TRANSFER_TERRITORY ||
                        command.opcode == COMMAND_CLAIM_UNOWNED_TERRITORY) {
                 _command_batch.stage_cell_tax = true;
+                _command_batch.stage_admin_districts = true;
             } else if (command.opcode >= COMMAND_SET_CELL_TAX_DEFAULT &&
                        command.opcode <= COMMAND_CLEAR_CELL_TAX_POLICY) {
+                _command_batch.stage_cell_tax = true;
+            } else if (command.opcode >= COMMAND_ADD_ADMIN_DISTRICT &&
+                       command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+                _command_batch.stage_admin_districts = true;
                 _command_batch.stage_cell_tax = true;
             }
             if ((command.opcode != COMMAND_TRANSFER_TERRITORY &&
@@ -687,6 +699,12 @@ bool NativeCountryRuntime::prepare_country_slice(
             _command_batch.cell_tax_updates.reserve(
                 std::min(_command_batch.commands.size(),
                          static_cast<size_t>(_cell_count)));
+        if (_command_batch.stage_admin_districts) {
+            _command_batch.admin_districts = _admin_districts;
+            _command_batch.next_admin_district_id = _next_admin_district_id;
+            _command_batch.district_tax_updates.clear();
+            _command_batch.district_dirty_countries.assign(_countries.active.size(), 0);
+        }
         if (!_command_batch.direct_unique_territory) {
             // ANNEX can move every cell of a (possibly chained) victim, so an
             // annex batch reserves for the full map: distinct delta keys are

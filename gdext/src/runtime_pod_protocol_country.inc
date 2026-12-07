@@ -158,6 +158,21 @@ struct RuntimeCountryPodSnapshot {
     };
     std::vector<uint32_t> cell_tax_policy_ids;
     std::vector<CellTaxPolicy> cell_tax_policies;
+    struct AdminDistrict {
+        int32_t district_id = 0;
+        int32_t country_slot = -1;
+        int32_t center_cell = -1;
+        uint32_t tax_policy_id = 0;
+        std::string name_override;
+    };
+    int32_t next_admin_district_id = 1;
+    std::vector<AdminDistrict> admin_districts;
+    std::vector<int32_t> cell_district_id;
+    uint64_t district_topology_hash = 0;
+    // Per-country effective administrative district limits and movement-cost radius,
+    // captured at the main-thread boundary (era baseline + Modifier bonuses).
+    std::vector<int32_t> country_district_limits;
+    std::vector<int32_t> country_district_radii;
     std::vector<uint8_t> is_water;
 };
 
@@ -232,6 +247,20 @@ struct RuntimeCountryPodCatalog {
     std::vector<std::string> political_regime_ids;
     std::vector<uint32_t> political_regime_capability_bits;
     uint64_t political_regime_catalog_hash = 0;
+    // Administrative district solver metadata (water tech indices + era milestones
+    // + static terrain topology mirrored for deterministic worker/sync parity).
+    int32_t water_tech_river = -1;
+    int32_t water_tech_shallow = -1;
+    int32_t water_tech_far = -1;
+    int32_t water_tech_deep = -1;
+    std::vector<int32_t> technology_era_milestone_indices;
+    int32_t district_topology_cell_count = 0;
+    std::vector<int32_t> district_topology_neighbors;
+    std::vector<uint8_t> district_topology_is_land;
+    std::vector<int32_t> district_topology_land_cost;
+    std::vector<uint8_t> district_topology_has_river;
+    std::vector<uint8_t> district_topology_water_class;
+    std::vector<uint8_t> district_topology_canal_mask;
 };
 
 struct RuntimeCountryPodDiagnostics {

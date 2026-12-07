@@ -81,8 +81,18 @@ const COMMAND_CELL_TAX_CLEAR_DEFAULT = PlayerCommandValidation.COMMAND_CELL_TAX_
 const COMMAND_CELL_TAX_SET_OVERRIDE = PlayerCommandValidation.COMMAND_CELL_TAX_SET_OVERRIDE
 const COMMAND_CELL_TAX_CLEAR_OVERRIDE = PlayerCommandValidation.COMMAND_CELL_TAX_CLEAR_OVERRIDE
 const COMMAND_CELL_TAX_CLEAR_ALL = PlayerCommandValidation.COMMAND_CELL_TAX_CLEAR_ALL
+const COMMAND_CELL_TAX_SET_OVERRIDE_GROUP = PlayerCommandValidation.COMMAND_CELL_TAX_SET_OVERRIDE_GROUP
+const COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP = PlayerCommandValidation.COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP
+const COMMAND_CELLS_TAX_APPLY_PROFILE = PlayerCommandValidation.COMMAND_CELLS_TAX_APPLY_PROFILE
+const COMMAND_CELLS_TAX_CLEAR_ALL = PlayerCommandValidation.COMMAND_CELLS_TAX_CLEAR_ALL
 const COMMAND_CONSTRUCTION_BUILD = PlayerCommandValidation.COMMAND_CONSTRUCTION_BUILD
 const COMMAND_POLITICAL_REGIME_SET = PlayerCommandValidation.COMMAND_POLITICAL_REGIME_SET
+const COMMAND_ADMIN_DISTRICT_ADD = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ADD
+const COMMAND_ADMIN_DISTRICT_REMOVE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_REMOVE
+const COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT
+const COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE
+const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE
+const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY
 const COMMAND_FAMILY_COLONIZATION_START = PlayerCommandValidation.COMMAND_FAMILY_COLONIZATION_START
 const COMMAND_FAMILY_COLONIZATION_CANCEL = PlayerCommandValidation.COMMAND_FAMILY_COLONIZATION_CANCEL
 const COMMAND_ERA_REWARD_CHOOSE = PlayerCommandValidation.COMMAND_ERA_REWARD_CHOOSE
@@ -745,3 +755,33 @@ func _on_narrative_ai_generation_requested(request_spec: Dictionary) -> void:
 	if _narrative_ai_client == null or _narrative_service == null:
 		return
 	_narrative_ai_client.request_event_generation(request_spec, _narrative_service.ai_reply_handler(request_spec))
+
+
+func get_country_districts_snapshot() -> Dictionary:
+	var ready := _resolve_player_country()
+	if not bool(ready.get("ok", false)) or ready.facade == null:
+		return {"ok": false}
+	if not ready.facade.has_method("districts_snapshot"):
+		return {"ok": false}
+	return ready.facade.districts_snapshot(_player_country_handle)
+
+
+func preview_admin_district(center_cell: int) -> Dictionary:
+	var ready := _resolve_player_country()
+	if not bool(ready.get("ok", false)) or ready.facade == null:
+		return {"ok": false}
+	if not ready.facade.has_method("preview_admin_district"):
+		return {"ok": false}
+	return ready.facade.preview_admin_district(_player_country_handle, center_cell)
+
+
+func get_cell_district_info(cell: int) -> Dictionary:
+	if _country_facade == null or not _country_facade.has_method("cell_district_info"):
+		return {"ok": false}
+	return _country_facade.cell_district_info(cell)
+
+
+func get_world_district_overlay_snapshot() -> Dictionary:
+	if _country_facade == null or not _country_facade.has_method("world_district_overlay_snapshot"):
+		return {"ok": false}
+	return _country_facade.world_district_overlay_snapshot()

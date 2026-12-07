@@ -139,6 +139,11 @@
         bool stage_signals = false;
         bool stage_tax = false;
         bool stage_cell_tax = false;
+        bool stage_admin_districts = false;
+        std::vector<AdminDistrict> admin_districts;
+        int32_t next_admin_district_id = 1;
+        std::unordered_map<int32_t, CellTaxPolicy> district_tax_updates;
+        std::vector<uint8_t> district_dirty_countries;
         std::vector<int32_t> tax_defaults;
         std::vector<int32_t> tax_default_modes;
         std::vector<int32_t> income_tax_overrides;

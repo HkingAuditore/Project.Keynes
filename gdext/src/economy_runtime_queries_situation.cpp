@@ -55,7 +55,7 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
         }
     }
     PackedByteArray flags;
-    PackedInt32Array severity, causes, worst_classes;
+    PackedInt32Array severity, causes, worst_classes, market_ids, district_ids;
     PackedInt64Array state_days;
     // Per-cell class headcount, row-major (requested cell x political class). The
     // ideology panel turns this into cell-level support: the same
@@ -70,6 +70,10 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
     causes.fill(-1);
     worst_classes.resize(count);
     worst_classes.fill(-1);
+    market_ids.resize(count);
+    market_ids.fill(-1);
+    district_ids.resize(count);
+    district_ids.fill(-1);
     state_days.resize(count);
     EconomyCellClassSatisfaction class_satisfaction(_political_class_ids.size());
     int64_t scanned_cohorts = 0, scanned_goods = 0, scanned_groups = 0;
@@ -117,6 +121,8 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
         worst_classes[row] = worst.class_index;
         severity[base + 3] = worst.severity_q16;
         const int32_t market = market_store().cell_to_market[cell];
+        market_ids[row] = market;
+        district_ids[row] = market_district_id(market);
         if (people > 0) {
             severity[base + 6] = static_cast<int32_t>(std::clamp<int64_t>(
                 mul_div_sat(unemployed, Q16_ONE, people, sat), 0, Q16_ONE - 1));
@@ -193,6 +199,8 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
     out["scanned_cohorts"] = scanned_cohorts;
     out["scanned_goods"] = scanned_goods;
     out["scanned_groups"] = scanned_groups;
+    out["market_ids"] = market_ids;
+    out["district_ids"] = district_ids;
     return out;
 }
 } // namespace pk

@@ -64,6 +64,18 @@
     const std::vector<std::string> &tax_item_ids(int32_t kind) const;
     int32_t tax_item_index(int32_t kind, const std::string &stable_id) const;
     void rebuild_cell_csr();
+    int32_t country_district_limit(int32_t slot) const;
+    int32_t country_district_radius_cost(int32_t slot) const;
+    uint8_t country_water_capability(int32_t slot) const;
+    void ensure_capital_district_for_slot(int32_t slot);
+    void prune_invalid_districts_for_slot(int32_t slot);
+    void recompute_country_districts(int32_t slot);
+    void recompute_all_districts();
+    void sync_district_tax_policies_to_cells(int32_t slot);
+    void refresh_district_topology_hash();
+    int32_t find_admin_district_index(int32_t district_id) const;
+    int32_t find_admin_district_index_by_center(int32_t country_slot,
+                                                int32_t center_cell) const;
     void publish_report(const char *stage, int64_t day, double preflight_ms,
                         double apply_ms, double publish_ms, int32_t changed_cells,
                         int32_t changed_countries, bool published, const std::string &reason = {});

@@ -299,6 +299,16 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
             mix_u64(static_cast<uint64_t>(entry.mode));
         }
     }
+    mix_u64(static_cast<uint64_t>(state.next_admin_district_id));
+    mix_u64(static_cast<uint64_t>(state.admin_districts.size()));
+    for (const auto &d : state.admin_districts) {
+        mix_u64(static_cast<uint64_t>(d.district_id));
+        mix_u64(static_cast<uint64_t>(d.country_slot));
+        mix_u64(static_cast<uint64_t>(d.center_cell));
+        mix_u64(static_cast<uint64_t>(d.tax_policy_id));
+        hash_string(d.name_override);
+    }
+    hash_vector(state.cell_district_id);
     return hash;
 }
 

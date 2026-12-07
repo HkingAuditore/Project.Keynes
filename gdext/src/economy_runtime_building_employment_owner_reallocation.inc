@@ -240,8 +240,8 @@
                 // This lane is reserved for a real labor shortage with a
                 // material opportunity. Ordinary vacancies continue through
                 // unemployed hiring and employee↔employee mobility.
-                if (target_vacancy_q16 < Q16_ONE / 2 ||
-                    vacancy_profit_signal_q16(target_group) < Q16_ONE / 4)
+                if (target_vacancy_q16 < Q16_ONE / 4 ||
+                    vacancy_profit_signal_q16(target_group) < Q16_ONE / 8)
                     continue;
 
                 int32_t source_group_index = -1;

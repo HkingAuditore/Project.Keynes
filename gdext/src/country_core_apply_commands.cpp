@@ -1,5 +1,6 @@
 #include "country_core_apply.h"
 
+#include "country_admin_district_solver.h"
 #include "country_core.h"
 #include "fnv1a_bytes.h"
 
@@ -8,10 +9,56 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace {
 constexpr uint32_t COUNTRY_QUEUE_SLOTS = 8u;
+
+uint8_t pod_country_water_capability(const pk::RuntimeCountryPodSnapshot &state,
+                                     const pk::RuntimeCountryPodCatalog &catalog,
+                                     int32_t slot) {
+    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count) ||
+        state.technology_words == 0) {
+        return pk::ADMIN_WATER_NONE;
+    }
+    const size_t base = static_cast<size_t>(slot) * state.technology_words;
+    const auto has_tech = [&](int32_t tid) -> bool {
+        if (tid < 0 || tid >= static_cast<int32_t>(state.technology_count)) return false;
+        const size_t word = base + static_cast<size_t>(tid / 64);
+        if (word >= state.country_technologies.size()) return false;
+        return (state.country_technologies[word] & (uint64_t{1} << (tid % 64))) != 0ULL;
+    };
+    uint8_t cap = pk::ADMIN_WATER_NONE;
+    if (has_tech(catalog.water_tech_river)) cap |= pk::ADMIN_WATER_RIVER_INLAND;
+    if (has_tech(catalog.water_tech_shallow)) cap |= pk::ADMIN_WATER_COASTAL;
+    if (has_tech(catalog.water_tech_far)) cap |= pk::ADMIN_WATER_FAR_SEA;
+    if (has_tech(catalog.water_tech_deep)) cap |= pk::ADMIN_WATER_DEEP_SEA;
+    return cap;
+}
+
+int32_t pod_country_era_index(const pk::RuntimeCountryPodSnapshot &state,
+                              const pk::RuntimeCountryPodCatalog &catalog,
+                              int32_t slot) {
+    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count) ||
+        state.technology_words == 0) {
+        return 0;
+    }
+    int32_t era = 0;
+    const size_t base = static_cast<size_t>(slot) * state.technology_words;
+    for (int32_t i = 0; i < static_cast<int32_t>(catalog.technology_era_milestone_indices.size()); ++i) {
+        const int32_t tid = catalog.technology_era_milestone_indices[static_cast<size_t>(i)];
+        if (tid < 0 || tid >= static_cast<int32_t>(state.technology_count)) continue;
+        const size_t word = base + static_cast<size_t>(tid / 64);
+        if (word < state.country_technologies.size() &&
+            (state.country_technologies[word] & (uint64_t{1} << (tid % 64))) != 0ULL) {
+            era = i;
+        }
+    }
+    return era;
+}
+
+#include "country_core_apply_districts_helpers.inc"
 }
 
 namespace pk {
@@ -185,6 +232,12 @@ bool country_core_apply_command(
             }
         }
         state.cell_country_slot[static_cast<size_t>(command.cell)] = new_slot;
+        if (state.country_district_limits.size() < static_cast<size_t>(new_slot + 1)) {
+            state.country_district_limits.resize(static_cast<size_t>(new_slot + 1), 1);
+            state.country_district_radii.resize(static_cast<size_t>(new_slot + 1), 15);
+        }
+        pod_recompute_country_districts(state, catalog, new_slot);
+        if (old_owner >= 0) pod_recompute_country_districts(state, catalog, old_owner);
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_TERRITORY |
                                       RUNTIME_DIRTY_COUNTRY_STATE;
         return true;
@@ -229,6 +282,8 @@ bool country_core_apply_command(
         ++state.territory_count[static_cast<size_t>(target)];
         ++state.country_state_version[static_cast<size_t>(target)];
         state.cell_country_slot[static_cast<size_t>(command.cell)] = target;
+        if (old_owner >= 0) pod_recompute_country_districts(state, catalog, old_owner);
+        if (target >= 0) pod_recompute_country_districts(state, catalog, target);
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_TERRITORY |
                                       RUNTIME_DIRTY_COUNTRY_STATE;
         return true;
@@ -697,6 +752,8 @@ bool country_core_apply_command(
         ++state.country_generation[v];
         ++state.country_state_version[v];
         ++state.country_state_version[a];
+        pod_recompute_country_districts(state, catalog, victim);
+        pod_recompute_country_districts(state, catalog, static_cast<int32_t>(a));
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_TERRITORY |
                                       RUNTIME_DIRTY_COUNTRY_STATE;
         return true;
@@ -722,6 +779,7 @@ bool country_core_apply_command(
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
         return true;
     }
+#include "country_core_apply_districts_cases.inc"
     default:
         error = "country_command_capture_contract_missing";
         return false;

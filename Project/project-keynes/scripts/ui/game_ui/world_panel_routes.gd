@@ -537,6 +537,18 @@ func open_country_section(section_id: String, economy_chapter: String = "") -> v
 	_country_component.open_country_section(self, section_id, economy_chapter)
 
 
+func open_country_district_tax(district_id: int = 0, tax_page: String = "income") -> void:
+	open_country_section("economy", "tax")
+	if _country_panel != null and _country_panel.has_method("focus_economy_district_tax"):
+		_country_panel.focus_economy_district_tax(district_id, tax_page)
+
+
+func open_country_district_politics(district_id: int = 0) -> void:
+	open_country_section("politics")
+	if _country_panel != null and _country_panel.has_method("focus_politics_chapter"):
+		_country_panel.focus_politics_chapter("districts", district_id)
+
+
 func _load_country_section_deferred(section_id: String, generation: int) -> void:
 	_country_component._load_country_section_deferred(self, section_id, generation)
 
@@ -547,6 +559,10 @@ func _locate_cell_from_country_panel(cell_index: int) -> void:
 
 func _on_target_cells_from_country_panel(cells: PackedInt32Array) -> void:
 	_country_component._on_target_cells_from_country_panel(self, cells)
+
+
+func _on_undock_from_country_panel() -> void:
+	_country_component._on_undock_from_country_panel(self)
 
 
 func _on_trade_orders_page_requested(offset: int) -> void:
@@ -664,6 +680,9 @@ func _on_dispatch_closed() -> void:
 	_country_component._on_dispatch_closed(self)
 
 
+const TaxPaintRoutesScript = preload("res://scripts/ui/game_ui/tax_paint_routes.gd")
+
+
 func open_military_peace(war_id: int) -> void:
 	_country_component.open_military_peace(self, war_id)
 
@@ -678,6 +697,27 @@ func is_peace_window_open() -> bool:
 
 func handle_peace_map_cell(cell: int) -> bool:
 	return _country_component.handle_peace_map_cell(self, cell)
+
+
+func open_tax_paint(_initial_profile: Dictionary = {}) -> void:
+	# 逐地块刷涂已由「政务 -> 行政区划」分区税率取代，此处跳转到行政区划面板。
+	open_country_district_tax(0)
+
+
+func close_tax_paint() -> void:
+	TaxPaintRoutesScript.close_tax_paint(self)
+
+
+func is_tax_paint_open() -> bool:
+	return TaxPaintRoutesScript.is_tax_paint_open(self)
+
+
+func is_tax_paint_continuous() -> bool:
+	return TaxPaintRoutesScript.is_continuous_stroke(self)
+
+
+func handle_tax_paint_map_cell(cell: int, add_only: bool = false) -> bool:
+	return TaxPaintRoutesScript.handle_tax_paint_map_cell(self, cell, add_only)
 
 
 func _peace_focus_cell() -> int:

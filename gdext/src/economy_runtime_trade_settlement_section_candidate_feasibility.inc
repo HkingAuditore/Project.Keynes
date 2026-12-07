@@ -45,14 +45,28 @@
             continue;
         }
         TradeCandidate clipped = candidate;
-        const int64_t market_index = market_store().index(candidate.source, candidate.good);
+        const int32_t source_market =
+            static_cast<size_t>(candidate.source) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(candidate.source)]
+                : candidate.source;
+        const int32_t destination_market =
+            static_cast<size_t>(candidate.destination) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(candidate.destination)]
+                : candidate.destination;
+        if (source_market < 0 || source_market >= market_store().market_count.get() ||
+            destination_market < 0 || destination_market >= market_store().market_count.get() ||
+            source_market == destination_market) {
+            ++_trade_candidates_stale_generation;
+            continue;
+        }
+        const int64_t market_index = market_store().index(source_market, candidate.good);
         int64_t target_sat = 0;
         const int64_t local_stock_target = trade_export_floor(
-            candidate.source, candidate.good, target_sat);
+            source_market, candidate.good, target_sat);
         _saturation_count = saturating_add(
             _saturation_count, target_sat, _saturation_count);
         const uint64_t source_key = (static_cast<uint64_t>(
-            static_cast<uint32_t>(candidate.source)) << 32) |
+            static_cast<uint32_t>(source_market)) << 32) |
             static_cast<uint32_t>(candidate.good);
         auto source_it = source_remaining.find(source_key);
         if (source_it == source_remaining.end()) {
@@ -63,16 +77,20 @@
         clipped.quantity = std::min(clipped.quantity,
             std::max<int64_t>(0, source_it->second));
         const uint64_t destination_key = (static_cast<uint64_t>(
-            static_cast<uint32_t>(candidate.destination)) << 32) |
+            static_cast<uint32_t>(destination_market)) << 32) |
             static_cast<uint32_t>(candidate.good);
         auto destination_it = destination_remaining.find(destination_key);
         if (destination_it == destination_remaining.end()) {
             int64_t destination_sat = 0;
             const int64_t target = trade_local_stock_target(
-                candidate.destination, candidate.good, destination_sat);
+                destination_market, candidate.good, destination_sat);
             int64_t inbound = 0;
             for (int32_t order = 0; order < trade_orders_store().size(); ++order) {
-                if (trade_orders_store().destinations[order] != candidate.destination) continue;
+                const int32_t odest = trade_orders_store().destinations[order];
+                const int32_t odest_m =
+                    odest >= 0 && static_cast<size_t>(odest) < market_store().cell_to_market.size()
+                        ? market_store().cell_to_market[static_cast<size_t>(odest)] : odest;
+                if (odest_m != destination_market) continue;
                 for (int32_t line = trade_orders_store().line_offsets[order];
                      line < trade_orders_store().line_offsets[order + 1]; ++line) {
                     if (trade_orders_store().line_goods[line] == candidate.good)
@@ -81,7 +99,7 @@
                 }
             }
             const int64_t destination_stock = market_store().stock[market_store().index(
-                candidate.destination, candidate.good)];
+                destination_market, candidate.good)];
             destination_it = destination_remaining.emplace(destination_key,
                 std::max<int64_t>(0, target - destination_stock - inbound)).first;
             _saturation_count = saturating_add(
@@ -106,45 +124,48 @@
             continue;
         }
         const int64_t destination_index = market_store().index(
-            candidate.destination, candidate.good);
-        clipped.source_price = estimate_trade_price(candidate.source, candidate.good,
+            destination_market, candidate.good);
+        clipped.source_price = estimate_trade_price(source_market, candidate.good,
             market_store().stock[market_index] - clipped.quantity, sat);
         clipped.destination_price = estimate_trade_price(
-            candidate.destination, candidate.good,
+            destination_market, candidate.good,
             market_store().stock[destination_index] + clipped.quantity, sat);
         auto destination_cash_it = destination_trade_cash_remaining.find(
-            candidate.destination);
+            destination_market);
         if (destination_cash_it == destination_trade_cash_remaining.end()) {
             int64_t merchant_cash = 0;
-            for (int32_t k = _merchant_offsets[candidate.destination];
-                 k < _merchant_offsets[candidate.destination + 1]; ++k) {
+            const bool use_market_pool =
+                static_cast<size_t>(destination_market + 1) < _market_merchant_offsets.size() &&
+                _market_merchant_offsets[static_cast<size_t>(destination_market + 1)] >
+                    _market_merchant_offsets[static_cast<size_t>(destination_market)];
+            const std::vector<int32_t> &mslots =
+                use_market_pool ? _market_merchant_slots : _merchant_slots;
+            const int32_t mbegin = use_market_pool
+                ? _market_merchant_offsets[static_cast<size_t>(destination_market)]
+                : _merchant_offsets[candidate.destination];
+            const int32_t mend = use_market_pool
+                ? _market_merchant_offsets[static_cast<size_t>(destination_market + 1)]
+                : _merchant_offsets[candidate.destination + 1];
+            for (int32_t k = mbegin; k < mend; ++k) {
                 merchant_cash = saturating_add(merchant_cash,
                     std::max<int64_t>(0,
-                        population_store().funds[_merchant_slots[k]]), sat);
+                        population_store().funds[mslots[k]]), sat);
             }
-            int64_t existing_order_reserved_cash = 0;
-            for (int32_t order = 0; order < trade_orders_store().size(); ++order) {
-                if (trade_orders_store().destinations[order] ==
-                        candidate.destination) {
-                    existing_order_reserved_cash = saturating_add(
-                        existing_order_reserved_cash,
-                        std::max<int64_t>(0,
-                            trade_orders_store().cash_escrow[order]), sat);
-                }
-            }
+            // In-flight order escrow was already debited from merchant funds on
+            // dispatch (and same-batch orders decrement destination_cash_it->second
+            // immediately), so merchant_cash already excludes escrowed funds.
             const int64_t operating_floor = mul_div_sat(
                 merchant_cash, _merchant_procurement_cash_reserve_q16.get(),
                 Q16_ONE, sat);
             destination_cash_it = destination_trade_cash_remaining.emplace(
-                candidate.destination, std::max<int64_t>(0,
+                destination_market, std::max<int64_t>(0,
                     merchant_cash -
-                    std::min(merchant_cash, existing_order_reserved_cash) -
                     std::min(merchant_cash, operating_floor))).first;
         }
         const int64_t available_cash = std::max<int64_t>(
             0, destination_cash_it->second);
         const int64_t relief_q16 = trade_relief_pressure_q16(
-            candidate.destination, candidate.good, sat);
+            destination_market, candidate.good, sat);
         const bool relief_route = relief_q16 >= Q16_ONE / 8;
         const auto quote_is_viable = [&](const TradeQuote &quote) {
             const bool merchant_cash_safe = quote.importer_outlay >= 0 &&
@@ -175,10 +196,10 @@
                                       int64_t &source_work,
                                       int64_t &destination_work) {
             const int32_t quoted_source = estimate_trade_price(
-                candidate.source, candidate.good,
+                source_market, candidate.good,
                 market_store().stock[market_index] - quantity, sat);
             const int32_t quoted_destination = estimate_trade_price(
-                candidate.destination, candidate.good,
+                destination_market, candidate.good,
                 market_store().stock[destination_index] + quantity, sat);
             quote = make_trade_quote(candidate.source, candidate.destination,
                 candidate.good, quantity, quoted_source, quoted_destination,
@@ -259,26 +280,26 @@
                 // change stock, merchant cash, actual tariff events, or the
                 // current fiscal base. Its resource arbitration is shadow-only
                 // and follows the same stable candidate order as real dispatch.
-                const uint64_t source_key = (static_cast<uint64_t>(
-                    static_cast<uint32_t>(candidate.source)) << 32) |
+                const uint64_t intent_source_key = (static_cast<uint64_t>(
+                    static_cast<uint32_t>(source_market)) << 32) |
                     static_cast<uint32_t>(candidate.good);
-                const uint64_t destination_key = (static_cast<uint64_t>(
-                    static_cast<uint32_t>(candidate.destination)) << 32) |
+                const uint64_t intent_destination_key = (static_cast<uint64_t>(
+                    static_cast<uint32_t>(destination_market)) << 32) |
                     static_cast<uint32_t>(candidate.good);
-                auto intent_source_it = intent_source_remaining.find(source_key);
+                auto intent_source_it = intent_source_remaining.find(intent_source_key);
                 if (intent_source_it == intent_source_remaining.end())
                     intent_source_it = intent_source_remaining.emplace(
-                        source_key, source_it->second).first;
+                        intent_source_key, source_it->second).first;
                 auto intent_destination_it = intent_destination_remaining.find(
-                    destination_key);
+                    intent_destination_key);
                 if (intent_destination_it == intent_destination_remaining.end())
                     intent_destination_it = intent_destination_remaining.emplace(
-                        destination_key, destination_it->second).first;
+                        intent_destination_key, destination_it->second).first;
                 auto intent_cash_it = intent_destination_cash_remaining.find(
-                    candidate.destination);
+                    destination_market);
                 if (intent_cash_it == intent_destination_cash_remaining.end())
                     intent_cash_it = intent_destination_cash_remaining.emplace(
-                        candidate.destination, available_cash).first;
+                        destination_market, available_cash).first;
                 int64_t intent_quantity = 0;
                 TradeQuote intent_quote;
                 int64_t intent_source_work = 0;

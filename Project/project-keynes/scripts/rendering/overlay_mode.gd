@@ -47,6 +47,14 @@ enum MODE {
 	VEGETATION_TYPE = 20,        # 玩家地图：当前植被类型
 	RESOURCE_RESERVE = 21,       # 玩家地图：所选自然资源储量
 	BIO_OCCUPANCY = 22,          # 玩家地图：所选物种当前占领（离散有/无）
+	TAX_OVERRIDE = 23,           # 玩家地图：本地税收覆写分布（0=沿用国家，1=默认覆写，2=含单项精调）
+	TAX_RATE = 24,               # 玩家地图：所选税种有效税率（双向：补贴冷色 / 0%中性 / 征税暖色）
+	ADMIN_DISTRICTS = 25,        # 玩家地图：行政区划与共同市场分布（0=未覆盖散地，>=1=区划着色，G>0.5=治所）
+	CELL_GDP = 26,               # 玩家地图：本地日产值 GDP（对数连续）
+	POPULATION_DENSITY = 27,     # 玩家地图：各地块人口量（单色深浅对数连续）
+	SATISFACTION = 28,           # 玩家地图：综合满意度（红→黄→绿绝对刻度）
+	AGRICULTURE_OUTPUT = 29,     # 玩家地图：农业产量（对数连续）
+	INDUSTRY_OUTPUT = 30,        # 玩家地图：工业产量（对数连续）
 }
 
 # VECTOR 类通道：方向用色相、强度用亮度。它们既不是离散调色板（DISCRETE）
@@ -87,6 +95,14 @@ const DISPLAY_NAME: Dictionary = {
 	MODE.VEGETATION_TYPE: "当前植被",
 	MODE.RESOURCE_RESERVE: "自然资源",
 	MODE.BIO_OCCUPANCY: "生物分布",
+	MODE.TAX_OVERRIDE: "本地税区分布",
+	MODE.TAX_RATE: "税率热力图",
+	MODE.ADMIN_DISTRICTS: "行政区划",
+	MODE.CELL_GDP: "GDP",
+	MODE.POPULATION_DENSITY: "人口密度",
+	MODE.SATISFACTION: "满意度",
+	MODE.AGRICULTURE_OUTPUT: "农业产量",
+	MODE.INDUSTRY_OUTPUT: "工业产量",
 }
 
 # 连续通道的数值两端标签（Legend 显示用）。离散通道留空。
@@ -107,6 +123,12 @@ const RANGE_LABEL: Dictionary = {
 	MODE.DEMO_THERMAL_GRADIENT: ["0.00", "1.00"],
 	MODE.ELEVATION: ["深海", "高峰"],
 	MODE.RESOURCE_RESERVE: ["稀少", "丰富"],
+	MODE.TAX_RATE: ["补贴 -50%", "征税 +50%"],
+	MODE.CELL_GDP: ["低", "高"],
+	MODE.POPULATION_DENSITY: ["少", "多"],
+	MODE.SATISFACTION: ["0% 危急", "100% 满意"],
+	MODE.AGRICULTURE_OUTPUT: ["低产", "高产"],
+	MODE.INDUSTRY_OUTPUT: ["低产", "高产"],
 }
 
 # 通道适用域 / 无效区域提示。DebugConsole 与 OverlayLegend 用它区分
@@ -123,6 +145,14 @@ const DOMAIN_HINT: Dictionary = {
 	MODE.DEMO_THERMAL_GRADIENT: "仅 demo 数据存在时有效；数组为空会透明。",
 	MODE.RESOURCE_RESERVE: "透明：无可用储量",
 	MODE.BIO_OCCUPANCY: "透明：未目击",
+	MODE.TAX_OVERRIDE: "淡灰=沿用国家 · 金=默认覆写 · 红=含单项覆写",
+	MODE.TAX_RATE: "冷蓝=补贴 · 中性=0% · 暖红=征税",
+	MODE.ADMIN_DISTRICTS: "按行政区稳定着色 · 金亮=治所 · 淡灰=未覆盖独立散地",
+	MODE.CELL_GDP: "按日产值对数着色；透明为无产出",
+	MODE.POPULATION_DENSITY: "按各地块人口量单色由浅到深着色；透明为无人之地",
+	MODE.SATISFACTION: "红=生计困难 · 黄=勉强维持 · 绿=安居乐业",
+	MODE.AGRICULTURE_OUTPUT: "按农业建筑日产量对数着色",
+	MODE.INDUSTRY_OUTPUT: "按制造/采掘/能源建筑日产量对数着色",
 }
 
 
@@ -153,6 +183,14 @@ const CATEGORY: Dictionary = {
 	MODE.VEGETATION_TYPE: CATEGORY_KIND.DISCRETE,
 	MODE.RESOURCE_RESERVE: CATEGORY_KIND.CONTINUOUS,
 	MODE.BIO_OCCUPANCY: CATEGORY_KIND.DISCRETE,
+	MODE.TAX_OVERRIDE: CATEGORY_KIND.DISCRETE,
+	MODE.TAX_RATE: CATEGORY_KIND.CONTINUOUS,
+	MODE.ADMIN_DISTRICTS: CATEGORY_KIND.DISCRETE,
+	MODE.CELL_GDP: CATEGORY_KIND.CONTINUOUS,
+	MODE.POPULATION_DENSITY: CATEGORY_KIND.CONTINUOUS,
+	MODE.SATISFACTION: CATEGORY_KIND.CONTINUOUS,
+	MODE.AGRICULTURE_OUTPUT: CATEGORY_KIND.CONTINUOUS,
+	MODE.INDUSTRY_OUTPUT: CATEGORY_KIND.CONTINUOUS,
 }
 
 # 纬度气候带离散档位（与 InfoPanelController 的 _climate_zone_name 同口径：按 |ny-0.5| 分 5 档）。

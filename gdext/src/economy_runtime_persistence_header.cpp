@@ -570,6 +570,12 @@ bool NativeEconomyRuntime::decode_restore_header(
     market_store().price.assign(static_cast<size_t>(markets) * goods, 0);
     market_store().demand_ema.assign(static_cast<size_t>(markets) * goods, 0);
     market_store().last_shortage_q16.assign(static_cast<size_t>(markets) * goods, 0);
+    _market_district_ids.assign(static_cast<size_t>(markets), 0);
+    _market_anchor_cells.assign(static_cast<size_t>(markets), -1);
+    for (int32_t m = 0; m < markets; ++m) {
+        _market_anchor_cells[static_cast<size_t>(m)] = m < _cell_count.get() ? m : 0;
+    }
+    _last_district_topology_hash = 0;
     _investment_active_good_words.assign(
         (static_cast<size_t>(goods) + 63U) / 64U, 0);
     _investment_active_goods_scratch.clear();

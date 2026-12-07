@@ -48,19 +48,32 @@ int64_t NativeEconomyRuntime::credit_local_merchants(int32_t cell, int64_t amoun
         ? *saturation_override : this->_saturation_count;
     amount = std::max<int64_t>(0, amount);
     if (amount == 0 || cell < 0 || cell >= _cell_count.get()) return 0;
-    const int32_t begin = _merchant_offsets[cell];
-    const int32_t end = _merchant_offsets[cell + 1];
+    const int32_t market =
+        static_cast<size_t>(cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(cell)] : -1;
+    const bool use_market_pool =
+        market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_merchant_offsets.size() &&
+        _market_merchant_offsets[static_cast<size_t>(market + 1)] >
+            _market_merchant_offsets[static_cast<size_t>(market)];
+    const std::vector<int32_t> &slots = use_market_pool ? _market_merchant_slots : _merchant_slots;
+    const int32_t begin = use_market_pool
+        ? _market_merchant_offsets[static_cast<size_t>(market)]
+        : _merchant_offsets[cell];
+    const int32_t end = use_market_pool
+        ? _market_merchant_offsets[static_cast<size_t>(market + 1)]
+        : _merchant_offsets[cell + 1];
     int64_t total_population = 0;
     for (int32_t k = begin; k < end; ++k) {
-        if (!is_merchant_slot(_merchant_slots[k])) continue;
+        if (!is_merchant_slot(slots[k])) continue;
         total_population = saturating_add(total_population,
-            population_store().population[_merchant_slots[k]], _saturation_count);
+            population_store().population[slots[k]], _saturation_count);
     }
     if (total_population <= 0) return 0;
     int64_t prefix = 0;
     int64_t distributed = 0;
     for (int32_t k = begin; k < end; ++k) {
-        const int32_t slot = _merchant_slots[k];
+        const int32_t slot = slots[k];
         if (!is_merchant_slot(slot)) continue;
         touch_accounting_slot(slot);
         prefix = saturating_add(prefix, population_store().population[slot], _saturation_count);
@@ -77,8 +90,20 @@ int64_t NativeEconomyRuntime::credit_local_merchants(int32_t cell, int64_t amoun
 }
 
 bool NativeEconomyRuntime::local_merchants_can_receive(int32_t cell) const {
-    if (cell < 0 || cell >= _cell_count.get() ||
-        _merchant_offsets.size() != static_cast<size_t>(_cell_count.get() + 1))
+    if (cell < 0 || cell >= _cell_count.get()) return false;
+    const int32_t market =
+        static_cast<size_t>(cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(cell)] : -1;
+    if (market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_merchant_offsets.size()) {
+        for (int32_t k = _market_merchant_offsets[static_cast<size_t>(market)];
+             k < _market_merchant_offsets[static_cast<size_t>(market + 1)]; ++k) {
+            if (is_merchant_slot(_market_merchant_slots[static_cast<size_t>(k)]))
+                return true;
+        }
+        return false;
+    }
+    if (_merchant_offsets.size() != static_cast<size_t>(_cell_count.get() + 1))
         return false;
     for (int32_t k = _merchant_offsets[cell]; k < _merchant_offsets[cell + 1]; ++k) {
         if (is_merchant_slot(_merchant_slots[k])) return true;
@@ -93,19 +118,32 @@ int64_t NativeEconomyRuntime::debit_local_merchants(int32_t cell, int64_t amount
         ? *saturation_override : this->_saturation_count;
     amount = std::max<int64_t>(0, amount);
     if (amount == 0 || cell < 0 || cell >= _cell_count.get()) return 0;
-    const int32_t begin = _merchant_offsets[cell];
-    const int32_t end = _merchant_offsets[cell + 1];
+    const int32_t market =
+        static_cast<size_t>(cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(cell)] : -1;
+    const bool use_market_pool =
+        market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_merchant_offsets.size() &&
+        _market_merchant_offsets[static_cast<size_t>(market + 1)] >
+            _market_merchant_offsets[static_cast<size_t>(market)];
+    const std::vector<int32_t> &slots = use_market_pool ? _market_merchant_slots : _merchant_slots;
+    const int32_t begin = use_market_pool
+        ? _market_merchant_offsets[static_cast<size_t>(market)]
+        : _merchant_offsets[cell];
+    const int32_t end = use_market_pool
+        ? _market_merchant_offsets[static_cast<size_t>(market + 1)]
+        : _merchant_offsets[cell + 1];
     int64_t total_funds = 0;
     for (int32_t k = begin; k < end; ++k) {
         total_funds = saturating_add(total_funds,
-            std::max<int64_t>(0, population_store().funds[_merchant_slots[k]]), _saturation_count);
+            std::max<int64_t>(0, population_store().funds[slots[k]]), _saturation_count);
     }
     const int64_t target = std::min(amount, total_funds);
     if (target <= 0) return 0;
     int64_t prefix = 0;
     int64_t distributed = 0;
     for (int32_t k = begin; k < end; ++k) {
-        const int32_t slot = _merchant_slots[k];
+        const int32_t slot = slots[k];
         touch_accounting_slot(slot);
         prefix = saturating_add(prefix, std::max<int64_t>(0, population_store().funds[slot]),
                                 _saturation_count);
@@ -335,9 +373,10 @@ NativeEconomyRuntime::owner_opportunity_quote(
             ? _building_role_contract_wage[index] : 0);
     }
     const int32_t market = market_store().cell_to_market[group.cell];
-    if (market >= 0 && market + 1 < static_cast<int32_t>(_merchant_offsets.size())) {
-        for (int32_t i = _merchant_offsets[market]; i < _merchant_offsets[market + 1]; ++i) {
-            const int32_t slot = _merchant_slots[i];
+    if (market >= 0 && market + 1 < static_cast<int32_t>(_market_merchant_offsets.size())) {
+        for (int32_t i = _market_merchant_offsets[market];
+             i < _market_merchant_offsets[market + 1]; ++i) {
+            const int32_t slot = _market_merchant_slots[i];
             if (slot < 0 || slot >= static_cast<int32_t>(population_store().active.size())) continue;
             key.push_back(slot); key.push_back(population_store().active[slot]);
             key.push_back(population_store().funds[slot]); key.push_back(population_store().population[slot]);

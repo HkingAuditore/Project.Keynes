@@ -53,12 +53,13 @@ int64_t NativeEconomyRuntime::variant_unit_price(int32_t market, int32_t variant
                                                   int64_t &sat) const {
     if (market < 0 || market >= market_store().market_count.get() || variant_id < 0 ||
         variant_id >= static_cast<int32_t>(_variants.size())) return 1;
+    const int32_t anchor_cell = market_anchor_cell(market);
     const VariantChoice &variant = _variants[variant_id];
     GoodsBill bill;
     for (int32_t c = 0; c < variant.component_count; ++c) {
         const NeedComponent &component = _components[variant.component_begin + c];
         bill.add(effective_household_good_quantity(
-                     market, component.good_id, component.qty_per_need, sat),
+                     anchor_cell, component.good_id, component.qty_per_need, sat),
                  market_store().price[market_store().index(market, component.good_id)], sat);
     }
     return std::max<int64_t>(1, bill.total(sat));
@@ -97,9 +98,10 @@ void NativeEconomyRuntime::build_demand_basis(
     need_score_sums.assign(_needs.size(), 0);
     need_composites.assign(_needs.size(), 0);
     need_environment.assign(_needs.size(), Q16_ONE);
-    const int32_t country = _epoch_active && market >= 0 &&
-            market < static_cast<int32_t>(_epoch_cell_country.size())
-        ? _epoch_cell_country[market] : -1;
+    const int32_t anchor_cell = market_anchor_cell(market);
+    const int32_t country = _epoch_active && anchor_cell >= 0 &&
+            anchor_cell < static_cast<int32_t>(_epoch_cell_country.size())
+        ? _epoch_cell_country[anchor_cell] : -1;
     for (int32_t need_index = 0; need_index < static_cast<int32_t>(_needs.size()); ++need_index) {
         const Need &need = _needs[need_index];
         const int32_t source = reuse ? _preview_need_basis_source[need_index] : need_index;
@@ -137,7 +139,7 @@ void NativeEconomyRuntime::build_demand_basis(
                         const NeedComponent &component =
                             _components[variant.component_begin + c];
                         if (!good_available(
-                                market, component.good_id, true)) return false;
+                                anchor_cell, component.good_id, true)) return false;
                     }
                     return true;
                 }();
@@ -317,11 +319,17 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
     LivingCostMemoState::PreviewBasis local_basis;
     const LivingCostMemoState::PreviewBasis *basis = nullptr;
     auto &memo = living_cost_memo_state();
+    const int32_t slot_page = slot / COHORT_PAGE_SIZE;
+    const int32_t slot_cell = slot_page >= 0 &&
+            slot_page < static_cast<int32_t>(population_store().page_cell.size())
+        ? population_store().page_cell[slot_page] : -1;
+    const int32_t anchor_cell = slot_cell >= 0 && slot_cell < _cell_count.get()
+        ? slot_cell : market_anchor_cell(market);
     const bool country_snapshot_ready = _epoch_active ||
         (memo.owner == this && memo.frozen_country_preview);
-    const int32_t country = country_snapshot_ready && market >= 0 &&
-            market < static_cast<int32_t>(_epoch_cell_country.size())
-        ? _epoch_cell_country[market] : -1;
+    const int32_t country = country_snapshot_ready && anchor_cell >= 0 &&
+            anchor_cell < static_cast<int32_t>(_epoch_cell_country.size())
+        ? _epoch_cell_country[anchor_cell] : -1;
     const bool memo_active = memo.depth > 0 && memo.owner == this &&
         (price_override == nullptr || memo.frozen_price_overrides);
     // 非空价格只在显式冻结的归因范围复用；指针区分旧价格与本轮最终价格。
@@ -409,7 +417,7 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
                 // 原路径的科技查询，只把它前移，不能让过滤只在周期中途生效。
                 if (needs_availability_lookup) {
                     for (int32_t c = 0; c < variant.component_count; ++c)
-                        available &= good_available(market,
+                        available &= good_available(anchor_cell,
                             _components[variant.component_begin + c].good_id, true);
                     availability_checked = true;
                 }
@@ -435,7 +443,7 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
                 const NeedComponent &component = _components[variant.component_begin + c];
                 if (!availability_checked && needs_availability_lookup) {
                     available &=
-                        good_available(market, component.good_id, true);
+                        good_available(anchor_cell, component.good_id, true);
                 }
                 const int32_t price = price_override != nullptr &&
                         component.good_id < static_cast<int32_t>(price_override->size())
@@ -443,7 +451,7 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
                     : market_store().price[market_store().index(market, component.good_id)];
                 unit_price = saturating_add(unit_price, mul_div_sat(
                     effective_household_good_quantity(
-                        market, component.good_id, component.qty_per_need, sat),
+                        anchor_cell, component.good_id, component.qty_per_need, sat),
                     price, GOODS_SCALE, sat), sat);
             }
             if (available) {
@@ -579,7 +587,7 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
                 good_per_capita_daily[component.good_id] = saturating_add(
                     good_per_capita_daily[component.good_id],
                     mul_div_sat(units, effective_household_good_quantity(
-                        market, component.good_id, component.qty_per_need, sat),
+                        anchor_cell, component.good_id, component.qty_per_need, sat),
                         GOODS_SCALE, sat), sat);
             }
         }

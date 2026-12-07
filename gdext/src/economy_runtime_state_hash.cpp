@@ -203,7 +203,15 @@ NativeEconomyRuntime::advance_household_market_chunk(
         _market_results_scratch[relative].reset();
         const int32_t market = _epoch_market_ids[begin + relative];
         _market_results_scratch[relative].market = market;
-        register_demand_basis_cell(market);
+        if (market >= 0 &&
+            static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+            for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+                 k < _market_cell_offsets[static_cast<size_t>(market) + 1U]; ++k) {
+                register_demand_basis_cell(_market_cells[static_cast<size_t>(k)]);
+            }
+        } else {
+            register_demand_basis_cell(market);
+        }
         if (_accuracy_preset != 0 &&
             _approximation_runtime_mode != 0 &&
             _approximation_cooldown_epochs_left == 0) {

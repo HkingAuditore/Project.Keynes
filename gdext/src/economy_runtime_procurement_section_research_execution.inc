@@ -471,18 +471,20 @@ bool NativeEconomyRuntime::run_government_research_procurement(std::string &erro
             continuation.quantity = quantity;
             continuation.cash = cash;
             continuation.living_merchants.reserve(16);
-            if (_merchant_offsets.size() == static_cast<size_t>(_cell_count.get() + 1) &&
-                candidate.market >= 0 && candidate.market < _cell_count.get()) {
-                for (int32_t edge = _merchant_offsets[candidate.market];
-                     edge < _merchant_offsets[candidate.market + 1]; ++edge) {
-                    const int32_t slot = _merchant_slots[edge];
+            if (candidate.market >= 0 &&
+                candidate.market + 1 < static_cast<int32_t>(_market_merchant_offsets.size())) {
+                for (int32_t edge = _market_merchant_offsets[candidate.market];
+                     edge < _market_merchant_offsets[candidate.market + 1]; ++edge) {
+                    const int32_t slot = _market_merchant_slots[edge];
                     if (is_merchant_slot(slot))
                         continuation.living_merchants.push_back(slot);
                 }
             }
-            if (continuation.living_merchants.empty())
-                collect_living_merchant_slots(candidate.market,
-                                              continuation.living_merchants);
+            if (continuation.living_merchants.empty()) {
+                const int32_t anchor = market_anchor_cell(candidate.market);
+                if (anchor >= 0)
+                    collect_living_merchant_slots(anchor, continuation.living_merchants);
+            }
             int64_t merchant_population = 0;
             for (const int32_t slot : continuation.living_merchants)
                 merchant_population = saturating_add(

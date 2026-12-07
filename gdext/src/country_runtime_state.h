@@ -178,6 +178,16 @@
     std::vector<uint32_t> _cell_tax_policy_free_ids;
     std::unordered_map<uint64_t, std::vector<uint32_t>> _cell_tax_policy_intern;
     uint64_t _tax_policy_version = 0;
+    // Administrative districts (PKCN v17).
+    AdminDistrictTopology _district_topology;
+    int32_t _water_tech_river = -1;
+    int32_t _water_tech_shallow = -1;
+    int32_t _water_tech_far = -1;
+    int32_t _water_tech_deep = -1;
+    int32_t _next_admin_district_id = 1;
+    std::vector<AdminDistrict> _admin_districts;
+    std::vector<int32_t> _cell_district_id;
+    uint64_t _district_topology_hash = 0;
     int64_t _last_research_day = -1;
     std::vector<Command> _pending_commands;
     std::deque<CountryCommandReceipt> _typed_receipts;

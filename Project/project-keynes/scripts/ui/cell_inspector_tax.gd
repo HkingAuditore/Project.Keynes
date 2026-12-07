@@ -3,6 +3,13 @@ extends RefCounted
 ## Decorates committed rows with tax policy and localized tax lane data.
 
 
+const TaxHubProjection = preload("res://scripts/ui/cell_inspector_tax_hub.gd")
+
+
+static func _build_tax_hub_category(owner: CellInspectorViewModel, cell_idx: int) -> Dictionary:
+	return TaxHubProjection.build_tax_hub_category(owner, cell_idx)
+
+
 static func _decorate_category_with_tax(owner: CellInspectorViewModel,
 		cell_idx: int,
 		tab_id: String,

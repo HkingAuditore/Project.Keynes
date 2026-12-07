@@ -205,7 +205,7 @@
                                static_cast<uint32_t>(_save.page_cursor - begin), payload);
     }
     if (_save.section == SAVE_SECTION_MARKETS) {
-        const int32_t record_bytes = 4 + market_store().good_count.get() * 22;
+        const int32_t record_bytes = 12 + market_store().good_count.get() * 22;
         const int32_t max_records = std::max(1, (budget - 16) / std::max(1, record_bytes));
         const int32_t end = std::min(market_store().market_count.get(), _save.market_cursor + max_records);
         payload.reserve(static_cast<size_t>(std::max(0, end - _save.market_cursor)) * record_bytes);
@@ -217,6 +217,8 @@
             for (; _save.market_cursor < end; ++_save.market_cursor) {
                 const int32_t market = _save.market_cursor;
                 store_le(cursor, market); cursor += 4;
+                store_le<int32_t>(cursor, market_district_id(market)); cursor += 4;
+                store_le<int32_t>(cursor, market_anchor_cell(market)); cursor += 4;
                 const int64_t base = market_store().index(market, 0);
                 for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
                     const int64_t idx = base + good;
@@ -233,6 +235,8 @@
         for (; _save.market_cursor < end; ++_save.market_cursor) {
             const int32_t market = _save.market_cursor;
             append_le<int32_t>(payload, market);
+            append_le<int32_t>(payload, market_district_id(market));
+            append_le<int32_t>(payload, market_anchor_cell(market));
             for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
                 const int64_t idx = market_store().index(market, good);
                 append_le<int64_t>(payload, market_store().stock[idx]);

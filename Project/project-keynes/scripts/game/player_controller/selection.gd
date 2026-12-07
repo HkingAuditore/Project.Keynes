@@ -119,6 +119,10 @@ func select_cell(host, cell) -> void:
 			and host._ui_manager.has_method("handle_peace_map_cell") \
 			and bool(host._ui_manager.call("handle_peace_map_cell", int(cell.index))):
 		return
+	if cell != null and host._ui_manager != null \
+			and host._ui_manager.has_method("handle_tax_paint_map_cell") \
+			and bool(host._ui_manager.call("handle_tax_paint_map_cell", int(cell.index), false)):
+		return
 	# A pending army order (移动 / 军事控制) takes the next map click instead of
 	# opening the cell panel; the order itself decides what the click means.
 	if not host._state.military_order_mode.is_empty() and cell != null \

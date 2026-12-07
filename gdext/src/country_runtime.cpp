@@ -203,11 +203,14 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
         for (uint8_t water : _is_water) if (water == 0) ++land_count;
         if (land_count == 0) return fail("country_bootstrap_no_land");
         const int32_t slot = append_country("country.default", "默认国家", 0);
+        int32_t first_land = -1;
         for (int32_t cell = 0; cell < _cell_count; ++cell) {
             if (_is_water[static_cast<size_t>(cell)] != 0) continue;
+            if (first_land < 0) first_land = cell;
             _cell_country_slot[static_cast<size_t>(cell)] = slot;
             ++_countries.territory_count[static_cast<size_t>(slot)];
         }
+        _countries.capital_cell[static_cast<size_t>(slot)] = first_land;
         for (int32_t tech : _starting_technologies)
             _country_technologies[static_cast<size_t>(slot) * _technology_words + tech / 64] |= 1ULL << (tech % 64);
         _starting_country_slot = slot;
@@ -405,6 +408,10 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
     }
 
     rebuild_cell_csr();
+    _next_admin_district_id = 1;
+    _admin_districts.clear();
+    _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
+    recompute_all_districts();
     _generation = 1;
     _territory_generation = 1;
     _research_generation = 1;

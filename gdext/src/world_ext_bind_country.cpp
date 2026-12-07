@@ -220,6 +220,20 @@ void DCWorldExt::_bind_country_methods() {
                          &DCWorldExt::get_country_tax_policy_snapshot);
     ClassDB::bind_method(D_METHOD("get_country_cell_tax_policy_snapshot", "cell_idx"),
                          &DCWorldExt::get_country_cell_tax_policy_snapshot);
+    ClassDB::bind_method(D_METHOD("capture_country_district_topology",
+                                  "neighbors", "base_landform", "base_vegetation",
+                                  "has_river", "canal_edge_mask"),
+                         &DCWorldExt::capture_country_district_topology);
+    ClassDB::bind_method(D_METHOD("refresh_country_district_canals", "canal_edge_mask"),
+                         &DCWorldExt::refresh_country_district_canals);
+    ClassDB::bind_method(D_METHOD("get_country_districts_snapshot", "handle"),
+                         &DCWorldExt::get_country_districts_snapshot);
+    ClassDB::bind_method(D_METHOD("preview_country_admin_district", "handle", "cell_idx"),
+                         &DCWorldExt::preview_country_admin_district);
+    ClassDB::bind_method(D_METHOD("get_country_cell_district_info", "cell_idx"),
+                         &DCWorldExt::get_country_cell_district_info);
+    ClassDB::bind_method(D_METHOD("get_world_district_overlay_snapshot"),
+                         &DCWorldExt::get_world_district_overlay_snapshot);
     ClassDB::bind_method(D_METHOD("get_country_ui_snapshot", "handle", "section_mask"),
                          &DCWorldExt::get_country_ui_snapshot);
     ClassDB::bind_method(D_METHOD("poll_country_events", "after_event_id", "limit"),

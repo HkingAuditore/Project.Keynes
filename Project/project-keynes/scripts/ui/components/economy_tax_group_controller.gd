@@ -630,27 +630,29 @@ func submit_group_rate(key: String, kind: String, rate_bp: int,
 	var target_ids := _target_ids_for_kind(entry, kind)
 	if target_ids.is_empty():
 		return {"ok": false, "reason": "empty_group"}
+	var district_id: int = _workspace.selected_district_id() if _workspace.has_method("selected_district_id") else 0
 	var chunks_total := 0
 	var chunks_failed := 0
 	var submitted := 0
 	var first_reason := ""
-	for chunk in _chunk_ids(target_ids):
-		chunks_total += 1
-		var result: Dictionary = controller.request_command(
-			&"country.tax.set_override_group", {
-				"kind": int(_workspace.TAX_KIND[kind]),
-				"item_ids": chunk,
-				"rate_basis_points": rate_bp,
-				"tax_assessment_mode": mode,
-			})
-		if not bool(result.get("ok", false)):
-			chunks_failed += 1
-			if first_reason.is_empty():
-				first_reason = String(result.get("reason", "被拒"))
-			continue
-		submitted += chunk.size()
-		for item_id in chunk:
-			_apply_optimistic_item(kind, String(item_id), rate_bp, mode, true)
+	if district_id > 0:
+		var d_res: Dictionary = EconomyWorkspace.TaxCommands.submit_district_group_command(
+			_workspace, district_id, kind, target_ids, true, rate_bp, mode,
+			func(item_id: String) -> void: _apply_optimistic_item(kind, item_id, rate_bp, mode, true))
+		chunks_total = int(d_res.total); chunks_failed = int(d_res.failed)
+		submitted = int(d_res.submitted); first_reason = String(d_res.reason)
+	else:
+		for chunk in _chunk_ids(target_ids):
+			chunks_total += 1
+			var result: Dictionary = controller.request_command(&"country.tax.set_override_group", {
+				"kind": int(_workspace.TAX_KIND[kind]), "item_ids": chunk,
+				"rate_basis_points": rate_bp, "tax_assessment_mode": mode})
+			if not bool(result.get("ok", false)):
+				chunks_failed += 1
+				if first_reason.is_empty(): first_reason = String(result.get("reason", "被拒"))
+				continue
+			submitted += chunk.size()
+			for item_id in chunk: _apply_optimistic_item(kind, String(item_id), rate_bp, mode, true)
 	_workspace._refresh_page()
 	var header_ctrl := entry.get("header") as Control
 	if chunks_failed == 0:
@@ -678,23 +680,26 @@ func submit_group_clear(key: String, kind: String) -> Dictionary:
 	var chunks_failed := 0
 	var submitted := 0
 	var first_reason := ""
+	var district_id: int = _workspace.selected_district_id() if _workspace.has_method("selected_district_id") else 0
 	var default_rate: int = _workspace._default_rate(kind)
 	var default_mode: int = _workspace._default_mode(kind)
-	for chunk in _chunk_ids(target_ids):
-		chunks_total += 1
-		var result: Dictionary = controller.request_command(
-			&"country.tax.clear_override_group", {
-				"kind": int(_workspace.TAX_KIND[kind]),
-				"item_ids": chunk,
-			})
-		if not bool(result.get("ok", false)):
-			chunks_failed += 1
-			if first_reason.is_empty():
-				first_reason = String(result.get("reason", "被拒"))
-			continue
-		submitted += chunk.size()
-		for item_id in chunk:
-			_apply_optimistic_item(kind, String(item_id), default_rate, default_mode, false)
+	if district_id > 0:
+		var d_res: Dictionary = EconomyWorkspace.TaxCommands.submit_district_group_command(
+			_workspace, district_id, kind, target_ids, false, default_rate, default_mode,
+			func(item_id: String) -> void: _apply_optimistic_item(kind, item_id, default_rate, default_mode, false))
+		chunks_total = int(d_res.total); chunks_failed = int(d_res.failed)
+		submitted = int(d_res.submitted); first_reason = String(d_res.reason)
+	else:
+		for chunk in _chunk_ids(target_ids):
+			chunks_total += 1
+			var result: Dictionary = controller.request_command(&"country.tax.clear_override_group", {
+				"kind": int(_workspace.TAX_KIND[kind]), "item_ids": chunk})
+			if not bool(result.get("ok", false)):
+				chunks_failed += 1
+				if first_reason.is_empty(): first_reason = String(result.get("reason", "被拒"))
+				continue
+			submitted += chunk.size()
+			for item_id in chunk: _apply_optimistic_item(kind, String(item_id), default_rate, default_mode, false)
 	_workspace._refresh_page()
 	var header_ctrl := entry.get("header") as Control
 	if chunks_failed == 0:

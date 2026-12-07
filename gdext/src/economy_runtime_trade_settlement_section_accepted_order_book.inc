@@ -41,8 +41,11 @@
                 }
             }
         }
+        const int64_t scaled_speed = saturating_mul(
+            static_cast<int64_t>(_trade_speed_cost_per_day.get()),
+            static_cast<int64_t>(trade_cost_scale()), _saturation_count);
         const int64_t effective_speed = std::max<int64_t>(
-            1, mul_div_sat(_trade_speed_cost_per_day.get(), speed_factor,
+            1, mul_div_sat(scaled_speed, speed_factor,
                            Q16_ONE, _saturation_count));
         const int64_t raw_days = std::max<int64_t>(1,
             (candidate.route_cost + effective_speed - 1) / effective_speed);
@@ -135,9 +138,25 @@
         trade_orders_store().capacity_work.push_back(capacity);
         trade_orders_store().line_offsets.push_back(
             static_cast<int32_t>(trade_orders_store().line_goods.size()));
-        for (int32_t k = _merchant_offsets[first.source];
-             k < _merchant_offsets[first.source + 1]; ++k) {
-            const int32_t slot = _merchant_slots[k];
+        const int32_t first_src_market =
+            first.source >= 0 && static_cast<size_t>(first.source) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(first.source)]
+                : first.source;
+        const bool use_market_sellers =
+            first_src_market >= 0 &&
+            static_cast<size_t>(first_src_market + 1) < _market_merchant_offsets.size() &&
+            _market_merchant_offsets[static_cast<size_t>(first_src_market + 1)] >
+                _market_merchant_offsets[static_cast<size_t>(first_src_market)];
+        const std::vector<int32_t> &seller_pool =
+            use_market_sellers ? _market_merchant_slots : _merchant_slots;
+        const int32_t s_begin = use_market_sellers
+            ? _market_merchant_offsets[static_cast<size_t>(first_src_market)]
+            : _merchant_offsets[first.source];
+        const int32_t s_end = use_market_sellers
+            ? _market_merchant_offsets[static_cast<size_t>(first_src_market + 1)]
+            : _merchant_offsets[first.source + 1];
+        for (int32_t k = s_begin; k < s_end; ++k) {
+            const int32_t slot = seller_pool[k];
             trade_orders_store().seller_handles.push_back(population_store().handle_for_slot(slot));
             trade_orders_store().seller_weights.push_back(
                 std::max<int64_t>(1, population_store().population[slot]));

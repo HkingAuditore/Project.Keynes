@@ -46,6 +46,10 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 		wf, snow, vitality, passable_land, is_water)
 	if intel_visible:
 		owner._Overview_delegate._append_resources_to_geography(owner, geography_category, idx, is_water)
+		if not is_water and bool(country_summary.get("owned", false)):
+			var district_card := _build_admin_district_card(owner, idx, country_summary)
+			if not district_card.is_empty():
+				geography_category["admin_district"] = district_card
 	var is_settled := intel_visible and int(population_summary.get("population", 0)) > 0
 	var default_tab := "population" if is_settled else "geography"
 	var categories := {
@@ -72,6 +76,40 @@ static func _build_unexplored_model(owner: CellInspectorViewModel, cell: HexCell
 	return CellInspectorViewModel._Geography.drawn_cell_summary(cell, true)
 
 
+static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index: int,
+		country_summary: Dictionary) -> Dictionary:
+	var country_facade = owner._country_facade() if owner.has_method("_country_facade") else null
+	if country_facade == null or not country_facade.has_method("cell_district_info"):
+		return {}
+	var info: Dictionary = country_facade.cell_district_info(cell_index)
+	if not bool(info.get("ok", false)):
+		return {}
+	var country_handle := int(country_summary.get("country_handle", info.get("country_handle", 0)))
+	var player_handle := int(owner._player_country_handle()) if owner.has_method("_player_country_handle") else 0
+	var is_player_owned := (player_handle > 0 and country_handle == player_handle) \
+		or bool(country_summary.get("is_player", false))
+	var district_count := 0
+	var district_limit := 1
+	if is_player_owned and country_facade.has_method("districts_snapshot"):
+		var snap: Dictionary = country_facade.districts_snapshot(country_handle)
+		if bool(snap.get("ok", false)):
+			district_count = int(snap.get("district_count", 0))
+			district_limit = int(snap.get("district_limit", 1))
+	return {
+		"cell": cell_index,
+		"is_player_owned": is_player_owned,
+		"is_covered": bool(info.get("is_covered", false)),
+		"district_id": int(info.get("district_id", 0)),
+		"district_name": String(info.get("district_name", "")),
+		"center_cell": int(info.get("center_cell", -1)),
+		"is_center": bool(info.get("is_center", false)),
+		"is_capital_district": bool(info.get("is_capital_district", false)),
+		"has_custom_tax": bool(info.get("has_custom_tax", false)),
+		"district_count": district_count,
+		"district_limit": district_limit,
+	}
+
+
 
 static func drawn_cell_summary(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 	return CellInspectorViewModel._Geography.drawn_cell_summary(cell,
@@ -89,7 +127,7 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	var population_summary := owner._Overview_delegate._population_summary(owner, idx) if intel_visible else {}
 	var country_summary := owner._Overview_delegate._country_summary(owner, idx) if intel_visible else {}
 	var tax_policy_version := owner._cell_tax_policy_version(idx) \
-		if intel_visible and tab_id in ["population", "market", "buildings"] else -1
+		if intel_visible and tab_id in ["population", "market", "buildings", "tax"] else -1
 	# fog 参与哈希：视野状态一变，页签集合也变，面板必须整体重建而不是打补丁。
 	var common_state := [
 		fog,
@@ -131,13 +169,15 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 			1 if bool(country_summary.get("owned", false)) else 0,
 			int(country_summary.get("country_handle", -1)),
 		],
-		"tabs_signature": "geography|population|families|market|buildings" \
+		"tabs_signature": ("geography|population|families|market|buildings|tax" \
+			if bool(country_summary.get("owned", false)) and not LandformType.is_water(owner._landform(cell, idx)) \
+			else "geography|population|families|market|buildings") \
 			if intel_visible else "geography",
 		"common_hash": hash(common_state),
 		"category_generation": int(population_summary.get(
 			"settlement_generation", -1)) if tab_id == "population" \
 			else tax_policy_version \
-			if tab_id == "market" or tab_id == "buildings" else -1,
+			if tab_id in ["market", "buildings", "tax"] else -1,
 		"tax_policy_version": tax_policy_version,
 		"population_summary": population_summary,
 	}
@@ -276,6 +316,8 @@ static func _build_tab_category(owner: CellInspectorViewModel, cell: HexCell, ta
 				visibility)
 		"military":
 			return owner._military_category(idx)
+		"tax":
+			return owner.TaxProjection._build_tax_hub_category(owner, idx)
 		"geography":
 			var terrain_v := owner._Geography_delegate._terrain(owner, cell, idx)
 			var landform_v := owner._landform(cell, idx)

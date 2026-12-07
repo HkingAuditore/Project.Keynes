@@ -15,11 +15,17 @@ struct RuntimeCountryPodMilestoneActivation {
     int32_t technology = -1;
 };
 
+struct RejectedAdminDistrictCommand {
+    RuntimeCountryCommand command{};
+    std::string reason;
+};
+
 struct RuntimeCountryPodPlan {
     RuntimeDomainHeader header{};
     RuntimeCountryPodSnapshot next_state{};
     std::vector<RuntimeCountryCommand> commands;
     std::vector<RuntimeCountryCommand> rejected_cell_taxes, rejected_territory_transfers;
+    std::vector<RejectedAdminDistrictCommand> rejected_admin_districts;
     std::vector<RuntimeCommandReceipt> receipts;
     std::vector<RuntimeDomainIntent> intents;
     // Country-owned Economy transactions are published as a separate typed

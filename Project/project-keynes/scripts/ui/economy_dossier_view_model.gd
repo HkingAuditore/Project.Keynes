@@ -22,7 +22,7 @@ const CHAPTERS: Array[Dictionary] = [
 	{"id": "strata", "label": "阶层民生", "icon": &"population.heart", "question": ""},
 	{"id": "industry", "label": "产业", "icon": &"economy.building.factory", "question": ""},
 	{"id": "market", "label": "市场", "icon": &"metric.goods", "question": ""},
-	{"id": "cities", "label": "城市", "icon": &"metric.territory", "question": ""},
+	{"id": "cities", "label": "行政区划", "icon": &"metric.territory", "question": ""},
 	{"id": "tax", "label": "税收", "icon": &"tax.section", "question": ""},
 	{"id": "treasury", "label": "国库", "icon": &"metric.treasury", "question": ""},
 ]
@@ -135,6 +135,7 @@ static func good_group_name(group_id: String) -> String:
 	return table.category_name(idx) if idx >= 0 else group_id
 
 var scope_cell := -1
+var scope_district := -1
 var _model: Dictionary = {}
 var _facade = null
 var _country_handle := 0
@@ -225,16 +226,57 @@ static func is_pending(page: Dictionary) -> bool:
 		or String(page.get("reason", "")) in ["read_view_pending", "economy_read_view_pending"]
 
 
+func districts_snapshot() -> Dictionary:
+	var raw = _model.get("districts", {})
+	if raw is Dictionary and bool((raw as Dictionary).get("ok", false)):
+		return raw as Dictionary
+	var country_facade = _model.get("country_facade", null)
+	if country_facade != null and _country_handle > 0 \
+			and country_facade.has_method("districts_snapshot"):
+		var live: Dictionary = country_facade.districts_snapshot(_country_handle)
+		if bool(live.get("ok", false)):
+			return live
+	return {}
+
+
 func scope_label() -> String:
+	if scope_district > 0:
+		var snap := districts_snapshot()
+		for raw in snap.get("districts", []):
+			if raw is Dictionary and int((raw as Dictionary).get("district_id", 0)) == scope_district:
+				var d: Dictionary = raw
+				var nm := String(d.get("name", "")).strip_edges()
+				if not nm.is_empty():
+					return nm
+				return "首都行政区" if bool(d.get("is_capital", false)) else "行政区 #%d" % scope_district
 	if scope_cell < 0:
 		return "全国"
 	return _settlement_name(scope_cell)
 
 
-## 范围下拉：全国 + 按人口排序的已命名城市；未命名村落不进下拉，
-## 但仍可从城市章或地图选中格进入单格范围。
+## 范围下拉：全国 + 行政区划（共同市场）+ 按人口排序的已命名城市；未命名村落不进下拉，
+## 但仍可从行政区划展开页或地图选中格进入单格范围。
 func scope_options() -> Array:
-	var options: Array = [{"cell": -1, "label": "全国"}]
+	var options: Array = [{"kind": "national", "cell": -1, "district_id": -1, "label": "全国"}]
+	var dist_snap := districts_snapshot()
+	if bool(dist_snap.get("ok", false)):
+		for raw in dist_snap.get("districts", []):
+			if not (raw is Dictionary):
+				continue
+			var d: Dictionary = raw
+			var did := int(d.get("district_id", 0))
+			var center := int(d.get("center_cell", -1))
+			if did <= 0 or center < 0:
+				continue
+			var nm := String(d.get("name", "")).strip_edges()
+			if nm.is_empty():
+				nm = "首都行政区" if bool(d.get("is_capital", false)) else "行政区 #%d" % did
+			options.append({
+				"kind": "district",
+				"cell": center,
+				"district_id": did,
+				"label": "区划：%s（%d 格）" % [nm, int(d.get("cell_count", 0))],
+			})
 	var page := query("settlements", -1, 0, 0, -1)
 	if not bool(page.get("ok", false)):
 		return options
@@ -243,9 +285,20 @@ func scope_options() -> Array:
 	var named = page.get("name_active", PackedByteArray())
 	for row in range(cells.size()):
 		if row < named.size() and int(named[row]) != 0:
-			options.append({"cell": int(cells[row]), "label": String(names[row])})
-	if scope_cell >= 0 and not options.any(func(o): return int(o.cell) == scope_cell):
-		options.append({"cell": scope_cell, "label": _settlement_name(scope_cell)})
+			options.append({
+				"kind": "cell",
+				"cell": int(cells[row]),
+				"district_id": -1,
+				"label": "城市：%s" % String(names[row]),
+			})
+	if scope_district <= 0 and scope_cell >= 0 and not options.any(
+			func(o): return String(o.get("kind", "")) == "cell" and int(o.cell) == scope_cell):
+		options.append({
+			"kind": "cell",
+			"cell": scope_cell,
+			"district_id": -1,
+			"label": "地块：%s" % _settlement_name(scope_cell),
+		})
 	return options
 
 
@@ -669,6 +722,10 @@ func _partner_name(handle: int, slot: int) -> String:
 
 func cities_model() -> Dictionary:
 	return DossierMarkets.cities_model(self)
+
+
+func districts_model() -> Dictionary:
+	return DossierMarkets.districts_model(self)
 
 
 func _good_name_from(stable_ids: PackedStringArray, index: int) -> String:

@@ -61,6 +61,10 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 		host._close_era_panel()
 	if host._country_panel == null or host._country_view_model == null:
 		return
+	if host._country_panel.is_docked():
+		host._country_panel.set_docked(false)
+		if host._player_controller != null and host._player_controller.has_method("clear_cell_highlights"):
+			host._player_controller.clear_cell_highlights()
 	# 打开国家面板时纸签悬浮卡必须退场：它盖在面板边缘，也没必要再读旧值。
 	host._status_card_generation += 1
 	host._status_card_kind = ""
@@ -149,6 +153,11 @@ func _on_target_cells_from_country_panel(host, cells: PackedInt32Array) -> void:
 	if host._country_panel != null and host._country_panel.is_panel_open():
 		host._country_panel.set_docked(true)
 	host._player_controller.highlight_cells(cells)
+
+
+func _on_undock_from_country_panel(host) -> void:
+	if host._player_controller != null and host._player_controller.has_method("clear_cell_highlights"):
+		host._player_controller.clear_cell_highlights()
 
 
 ## 物资详情逐单商路翻页：只更新请求 offset，再走既有对象详情 payload 通道重建。

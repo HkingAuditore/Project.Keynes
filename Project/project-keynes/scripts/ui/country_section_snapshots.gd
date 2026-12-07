@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Builds the country dossier's section snapshots.
 
+const AdminDistrictViewModelScript = preload("res://scripts/ui/admin_district_view_model.gd")
+
 
 static func build_summary_snapshot(owner: CountryViewModel, country_handle: int, summary: Dictionary,
 		ui_snapshot: Dictionary = {}) -> Dictionary:
@@ -84,6 +86,9 @@ static func build_economy_snapshot(owner: CountryViewModel, country_handle: int,
 	var tax_availability := owner._tax_availability(economy_facade, start_cell)
 	var treasury: Dictionary = CountryViewModel.present_treasury(ui_snapshot.get("treasury", {})) \
 		if compact_ok else owner._treasury_model(facade, country_handle)
+	var districts: Dictionary = ui_snapshot.get("districts", {})
+	if districts.is_empty() and facade != null and facade.has_method("districts_snapshot"):
+		districts = facade.districts_snapshot(country_handle)
 	return {
 		"treasury": treasury,
 		"tax_policy": tax_policy,
@@ -92,6 +97,7 @@ static func build_economy_snapshot(owner: CountryViewModel, country_handle: int,
 			tax_availability),
 		"fiscal": fiscal,
 		"trade_summary": trade_summary,
+		"districts": districts,
 	}
 
 
@@ -141,12 +147,36 @@ static func build_politics_snapshot(owner: CountryViewModel, country_handle: int
 			owner._political_regime_catalog_cache = catalog
 	var regime := CountryViewModel._present_political_regime(native, catalog,
 		owner._present_profession_ids(country_handle))
+	var districts: Dictionary = ui_snapshot.get("districts", {})
+	if districts.is_empty() and country_facade != null \
+			and country_facade.has_method("districts_snapshot"):
+		districts = country_facade.districts_snapshot(country_handle)
+	var economy_facade = owner._generator.get_economy_facade() \
+		if owner._generator != null and owner._generator.has_method("get_economy_facade") else null
+	var map_data = owner._map
+	var compact_ok := bool(ui_snapshot.get("ok", false))
+	var tax_policy: Dictionary = ui_snapshot.get("tax_policy", {}) if compact_ok \
+		else (country_facade.tax_policy_snapshot(country_handle) \
+		if country_facade != null and country_facade.has_method("tax_policy_snapshot") else {})
+	var fiscal: Dictionary = ui_snapshot.get("fiscal", {}) if compact_ok \
+		else (country_facade.fiscal_snapshot(country_handle) \
+		if country_facade != null and country_facade.has_method("fiscal_snapshot") else {})
+	var country_snapshot: Dictionary = ui_snapshot.get("country_snapshot", {}) if compact_ok \
+		else (country_facade.snapshot(country_handle) \
+		if country_facade != null and country_facade.has_method("snapshot") else {})
+	var districts_dossier: Dictionary = AdminDistrictViewModelScript.build(
+		country_handle, country_facade, economy_facade, map_data,
+		districts, tax_policy, fiscal,
+		country_snapshot.get("technology_ids", PackedStringArray()))
 	return {
 		"politics": {"available": bool(regime.get("available", false)),
-			"regime": regime, "ideology": ideology.get("ideology", {})},
+			"regime": regime, "ideology": ideology.get("ideology", {}),
+			"districts": districts, "districts_dossier": districts_dossier},
 		# Existing IdeologyWorkspace consumes this top-level row. Keeping the
 		# child payload here avoids rebuilding or duplicating the ideology UI.
 		"ideology": ideology.get("ideology", {}),
+		"districts": districts,
+		"districts_dossier": districts_dossier,
 	}
 
 

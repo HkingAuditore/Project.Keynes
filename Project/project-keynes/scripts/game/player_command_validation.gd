@@ -32,6 +32,26 @@ const COMMAND_CELL_TAX_CLEAR_OVERRIDE := &"country.tax.cell.clear_override"
 
 const COMMAND_CELL_TAX_CLEAR_ALL := &"country.tax.cell.clear_all"
 
+const COMMAND_CELL_TAX_SET_OVERRIDE_GROUP := &"country.tax.cell.set_override_group"
+
+const COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP := &"country.tax.cell.clear_override_group"
+
+const COMMAND_CELLS_TAX_APPLY_PROFILE := &"country.tax.cells.apply_profile"
+
+const COMMAND_CELLS_TAX_CLEAR_ALL := &"country.tax.cells.clear_all"
+
+const COMMAND_ADMIN_DISTRICT_ADD := &"country.admin.district.add"
+
+const COMMAND_ADMIN_DISTRICT_REMOVE := &"country.admin.district.remove"
+
+const COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT := &"country.admin.district.tax.set_default"
+
+const COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE := &"country.admin.district.tax.set_override"
+
+const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE := &"country.admin.district.tax.clear_override"
+
+const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY := &"country.admin.district.tax.clear_policy"
+
 const COMMAND_CONSTRUCTION_BUILD := &"construction.build"
 const COMMAND_POLITICAL_REGIME_SET := &"politics.regime.set"
 
@@ -160,13 +180,21 @@ static func _validate_command_args(
 				COMMAND_COUNTRY_TAX_CLEAR_OVERRIDE, \
 				COMMAND_COUNTRY_TAX_CLEAR_OVERRIDE_GROUP, COMMAND_CELL_TAX_SET_DEFAULT, \
 				COMMAND_CELL_TAX_CLEAR_DEFAULT, COMMAND_CELL_TAX_SET_OVERRIDE, \
-				COMMAND_CELL_TAX_CLEAR_OVERRIDE:
+				COMMAND_CELL_TAX_CLEAR_OVERRIDE, COMMAND_CELL_TAX_SET_OVERRIDE_GROUP, \
+				COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP:
 			var kind := int(args.get("kind", -1))
 			if kind < 0 or kind >= 5:
 				return _result(false, "invalid_tax_kind", "税种无效。")
+			if id == COMMAND_CELL_TAX_SET_DEFAULT or id == COMMAND_CELL_TAX_CLEAR_DEFAULT \
+					or id == COMMAND_CELL_TAX_SET_OVERRIDE or id == COMMAND_CELL_TAX_CLEAR_OVERRIDE \
+					or id == COMMAND_CELL_TAX_SET_OVERRIDE_GROUP \
+					or id == COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP:
+				if int(args.get("cell", -1)) < 0:
+					return _result(false, "invalid_cell", "地块编号无效。")
 			if id == COMMAND_COUNTRY_TAX_SET_DEFAULT or \
 					id == COMMAND_CELL_TAX_SET_DEFAULT or \
 					id == COMMAND_CELL_TAX_SET_OVERRIDE or \
+					id == COMMAND_CELL_TAX_SET_OVERRIDE_GROUP or \
 					id == COMMAND_COUNTRY_TAX_SET_OVERRIDE or \
 					id == COMMAND_COUNTRY_TAX_SET_OVERRIDE_GROUP:
 				var mode := _tax_assessment_mode(args)
@@ -188,7 +216,9 @@ static func _validate_command_args(
 				if item_id.is_empty() or not _tax_item_exists(facade, kind, item_id):
 					return _result(false, "invalid_tax_item", "税务细项目标无效。")
 			if id == COMMAND_COUNTRY_TAX_SET_OVERRIDE_GROUP or \
-					id == COMMAND_COUNTRY_TAX_CLEAR_OVERRIDE_GROUP:
+					id == COMMAND_COUNTRY_TAX_CLEAR_OVERRIDE_GROUP or \
+					id == COMMAND_CELL_TAX_SET_OVERRIDE_GROUP or \
+					id == COMMAND_CELL_TAX_CLEAR_OVERRIDE_GROUP:
 				var group_ids: PackedStringArray = args.get(
 					"item_ids", PackedStringArray())
 				if group_ids.is_empty():
@@ -198,6 +228,55 @@ static func _validate_command_args(
 							not _tax_item_exists(facade, kind, StringName(candidate_id)):
 						return _result(false, "invalid_tax_item",
 							"整组调税包含无效目标：%s" % candidate_id)
+		COMMAND_CELL_TAX_CLEAR_ALL:
+			if int(args.get("cell", -1)) < 0:
+				return _result(false, "invalid_cell", "地块编号无效。")
+		COMMAND_CELLS_TAX_CLEAR_ALL:
+			var clear_cells: PackedInt32Array = args.get("cells", PackedInt32Array())
+			if clear_cells.is_empty():
+				return _result(false, "invalid_cell", "批量清空缺少目标地块。")
+			for c in clear_cells:
+				if c < 0:
+					return _result(false, "invalid_cell", "批量清空包含无效地块编号。")
+		COMMAND_CELLS_TAX_APPLY_PROFILE:
+			var target_cells: PackedInt32Array = args.get("cells", PackedInt32Array())
+			if target_cells.is_empty():
+				return _result(false, "invalid_cell", "批量套用税制缺少目标地块。")
+			for c in target_cells:
+				if c < 0:
+					return _result(false, "invalid_cell", "批量套用税制包含无效地块编号。")
+			var profile_value = args.get("profile", null)
+			if not (profile_value is Dictionary) or (profile_value as Dictionary).is_empty():
+				return _result(false, "invalid_args", "缺少有效的税制方案。")
+		COMMAND_ADMIN_DISTRICT_ADD:
+			if int(args.get("center_cell", args.get("cell", -1))) < 0:
+				return _result(false, "invalid_cell", "行政中心地块编号无效。")
+		COMMAND_ADMIN_DISTRICT_REMOVE:
+			if int(args.get("district_id", 0)) <= 0 and int(args.get("center_cell", args.get("cell", -1))) < 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+		COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT, COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE, \
+				COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE:
+			if int(args.get("district_id", 0)) <= 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+			var dkind := int(args.get("kind", args.get("tax_kind", -1)))
+			if dkind < 0 or dkind > 4:
+				return _result(false, "invalid_tax_kind", "税种编号无效。")
+			if id != COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT:
+				var ditem := StringName(args.get("item_id", &""))
+				if ditem.is_empty() or not _tax_item_exists(facade, dkind, ditem):
+					return _result(false, "invalid_tax_item", "税目无效。")
+			if id != COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE:
+				var dmode := int(args.get("assessment_mode", 0))
+				if dmode != 0 and dmode != 1:
+					return _result(false, "invalid_tax_mode", "税率计量模式无效。")
+				var drate := int(args.get("rate_basis_points", args.get("rate", 0)))
+				if dmode == 0 and (drate < -100000 or drate > 10000):
+					return _result(false, "invalid_tax_rate", "区划百分比税率超出允许范围。")
+				if dmode == 1 and (drate < -1000000000 or drate > 1000000000):
+					return _result(false, "invalid_tax_rate", "区划定额税率超出允许范围。")
+		COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY:
+			if int(args.get("district_id", 0)) <= 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
 		COMMAND_CONSTRUCTION_BUILD:
 			if StringName(args.get("building_id", &"")).is_empty():
 				return _result(false, "invalid_args", "缺少建筑标识。")

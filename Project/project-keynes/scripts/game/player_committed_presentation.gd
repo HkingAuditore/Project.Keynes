@@ -74,6 +74,18 @@ static func _on_simulation_command_results(owner: PlayerController, results: Arr
 			var code := String(result.get("code", "command_rejected"))
 			if code == "country_cell_tax_territory_invalid":
 				result["message"] = "只能修改本国领土的地块税率。"
+			elif code == "country_admin_district_center_invalid":
+				result["message"] = "只能在本国陆地领土设立行政中心。"
+			elif code == "country_admin_district_center_exists":
+				result["message"] = "该地块已是行政中心。"
+			elif code == "country_admin_district_limit_reached":
+				result["message"] = "已达到当前国家行政区划上限。"
+			elif code == "country_admin_district_not_found":
+				result["message"] = "未找到属于本国的对应行政区划。"
+			elif code == "country_admin_district_capital_protected":
+				result["message"] = "首都行政区不可撤销。"
+			elif code.begins_with("country_district_tax_"):
+				result["message"] = "行政区划税率参数无效。"
 			elif String(id).begins_with("military."):
 				result["message"] = PlayerController.PlayerControllerMilitaryScript.command_rejection_message(code)
 		owner.command_settled.emit(id, result)

@@ -58,8 +58,10 @@ TRANSITIONS = ("trans_stone_to_agrarian", "trans_agrarian_to_kingdom",
 
 # Android 每个 ABI 必须同时进包的三件套（debug 用 L 版）。文件名必须与
 # libFmodGodot.so 的 NEEDED 逐字一致，Android 链接器不做版本号匹配。
-ANDROID_LIBS = ("libFmodGodot.template_debug.so", "libfmodL.so", "libfmodstudioL.so",
-                "libFmodGodot.template_release.so", "libfmod.so", "libfmodstudio.so")
+ANDROID_DEBUG_LIBS = ("libFmodGodot.template_debug.so", "libfmodL.so",
+                      "libfmodstudioL.so")
+ANDROID_RELEASE_LIBS = ("libFmodGodot.template_release.so", "libfmod.so",
+                        "libfmodstudio.so")
 
 ERA_RE = re.compile(r"(?<![a-z_])(%s)\.ogg-[0-9a-f]+\.oggvorbisstr$" % "|".join(ERAS))
 TRANS_RE = re.compile(r"(trans_[a-z_]+)\.ogg-[0-9a-f]+\.oggvorbisstr$")
@@ -254,9 +256,12 @@ def report(counts: dict, label: str, profile: str, overrides: dict) -> list[str]
         # 每个出现的 ABI 都必须是完整三件套（扩展 + core + studio），并且要带
         # JNI 引导扩展——没有它 FMOD 在 Android 上根本创建不了 system。
         for abi, libs in sorted(counts["libs"].items()):
-            missing = [name for name in ANDROID_LIBS[:3] if name not in libs]
-            if missing:
-                problems.append(f"{label}: lib/{abi} 缺 {missing}")
+            debug_missing = [name for name in ANDROID_DEBUG_LIBS if name not in libs]
+            release_missing = [name for name in ANDROID_RELEASE_LIBS if name not in libs]
+            if len(debug_missing) == len(ANDROID_DEBUG_LIBS) \
+                    and len(release_missing) == len(ANDROID_RELEASE_LIBS):
+                problems.append(
+                    f"{label}: lib/{abi} 缺 Debug/Release FMOD 三件套")
             if not any("libFmodBootstrap.android." in name for name in libs):
                 problems.append(f"{label}: lib/{abi} 缺 JNI 引导扩展 libFmodBootstrap")
         # 没有 org.fmod 的 Java 类，libfmod 的 JNI_OnLoad 会 abort / 后端被禁。

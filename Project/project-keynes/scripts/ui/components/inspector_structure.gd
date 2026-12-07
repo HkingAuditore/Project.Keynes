@@ -5,7 +5,7 @@ const ROW_LIST_KEYS := ["family_rows", "cohort_rows", "resource_rows",
 
 static func _category_structure(data: Dictionary) -> String:
 	var parts := PackedStringArray()
-	for key in ["insights", "metrics", "gauges", "construction_entry", "military_cell"] \
+	for key in ["insights", "metrics", "gauges", "construction_entry", "military_cell", "cell_tax_hub"] \
 			+ ROW_LIST_KEYS:
 		if data.has(key):
 			parts.append(String(key))

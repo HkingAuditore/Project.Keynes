@@ -227,6 +227,7 @@ struct CountryAiCommand {
     uint8_t reserved = 0;
     int32_t slot = -1;
     uint64_t target_handle = 0;
+    int32_t cell = -1;
     int32_t aux = -1;
     int32_t domain = -1;
     int32_t position = -1;

@@ -162,9 +162,9 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     }
 
     int32_t market_count = dict_num<int32_t>(market_packet, "market_count", _cell_count.get());
-    if (market_count != _cell_count.get()) {
+    if (market_count <= 0 || market_count > _cell_count.get()) {
         out["ok"] = false;
-        out["reason"] = "market_v2_requires_one_market_per_cell";
+        out["reason"] = "market_count_out_of_range";
         return out;
     }
     market_store().market_count = market_count;
@@ -180,6 +180,11 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     market_store().price.resize(static_cast<size_t>(matrix_size));
     market_store().demand_ema.assign(static_cast<size_t>(matrix_size), 0);
     market_store().last_shortage_q16.assign(static_cast<size_t>(matrix_size), 0);
+    _market_district_ids.assign(static_cast<size_t>(market_count), 0);
+    _market_anchor_cells.assign(static_cast<size_t>(market_count), -1);
+    for (int32_t m = 0; m < market_count; ++m) {
+        _market_anchor_cells[static_cast<size_t>(m)] = m < _cell_count.get() ? m : 0;
+    }
     _trade_active_key_present.assign(static_cast<size_t>(matrix_size), 0);
     const size_t investment_good_words =
         (static_cast<size_t>(market_store().good_count.get()) + 63U) / 64U;
@@ -201,16 +206,17 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     }
 
     std::vector<int32_t> cell_to_market = packed_i32(market_packet, "cell_to_market");
-    if (!cell_to_market.empty()) {
+    const bool explicit_cell_to_market = !cell_to_market.empty();
+    if (explicit_cell_to_market) {
         if (cell_to_market.size() != static_cast<size_t>(_cell_count.get())) {
             out["ok"] = false;
             out["reason"] = "cell_to_market_size_mismatch";
             return out;
         }
         for (int32_t cell = 0; cell < _cell_count.get(); ++cell) {
-            if (cell_to_market[cell] != cell) {
+            if (cell_to_market[cell] < 0 || cell_to_market[cell] >= market_count) {
                 out["ok"] = false;
-                out["reason"] = "market_v2_requires_identity_cell_mapping";
+                out["reason"] = "cell_to_market_out_of_range";
                 return out;
             }
         }
@@ -256,6 +262,14 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
         out["ok"] = false;
         out["reason"] = String(market_range_error.c_str());
         return out;
+    }
+    if (!explicit_cell_to_market) {
+        std::string topo_error;
+        if (!sync_district_topology_from_country(true, topo_error)) {
+            out["ok"] = false;
+            out["reason"] = String(topo_error.c_str());
+            return out;
+        }
     }
 
     const std::vector<int32_t> building_cells = packed_i32(market_packet, "building_cells");

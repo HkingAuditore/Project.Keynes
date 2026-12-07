@@ -191,6 +191,14 @@ focus_mode = 0
 text = "按定额 (金币)"
 theme_type_variation = &"PKIconButton"
 
+[node name="SignToggle" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ModeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 44)
+layout_mode = 2
+focus_mode = 0
+text = "征税 (+)"
+theme_type_variation = &"PKIconButton"
+
 [node name="PresetLabel" type="Label" parent="Drawer/Margin/Column/BodyScroll/BodyColumn"]
 layout_mode = 2
 text = "常用档位"
