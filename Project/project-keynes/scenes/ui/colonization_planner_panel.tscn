@@ -38,11 +38,11 @@ theme_override_constants/separation = 4
 
 [node name="Header" type="HBoxContainer" parent="Margin/Root"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="HeaderIcon" parent="Margin/Root/Header" instance=ExtResource("3_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
+custom_minimum_size = Vector2(20, 20)
 layout_mode = 2
 size_flags_vertical = 4
 
@@ -59,7 +59,7 @@ size_flags_horizontal = 3
 
 [node name="ResourceLensButton" type="Button" parent="Margin/Root/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 toggle_mode = true
 focus_mode = 2
@@ -69,7 +69,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="CloseButton" type="Button" parent="Margin/Root/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 44)
+custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 focus_mode = 2
 theme_type_variation = &"PKIconButton"
@@ -196,14 +196,14 @@ theme_type_variation = &"FamilyCard"
 
 [node name="Margin" type="MarginContainer" parent="Margin/Root/TargetProspectCard"]
 layout_mode = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 4
 
 [node name="Body" type="VBoxContainer" parent="Margin/Root/TargetProspectCard/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
 [node name="Head" type="HBoxContainer" parent="Margin/Root/TargetProspectCard/Margin/Body"]
 layout_mode = 2
@@ -211,14 +211,14 @@ theme_override_constants/separation = 6
 
 [node name="ProspectIcon" parent="Margin/Root/TargetProspectCard/Margin/Body/Head" instance=ExtResource("3_icon")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 
 [node name="TitleCol" type="VBoxContainer" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 1
+theme_override_constants/separation = 0
 
 [node name="ProspectTitle" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body/Head/TitleCol"]
 unique_name_in_owner = true
@@ -226,7 +226,7 @@ layout_mode = 2
 text = "目的地勘察"
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierSectionTitle"
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 
 [node name="ProspectSubtitle" type="Label" parent="Margin/Root/TargetProspectCard/Margin/Body/Head/TitleCol"]
 unique_name_in_owner = true
@@ -234,11 +234,11 @@ layout_mode = 2
 text = ""
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierCaption"
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 
 [node name="ProspectLocateButton" type="Button" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2
@@ -248,7 +248,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="ProspectRetargetButton" type="Button" parent="Margin/Root/TargetProspectCard/Margin/Body/Head"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 2
@@ -322,26 +322,32 @@ layout_mode = 2
 fit_to_longest_item = false
 theme_type_variation = &"PKTabButton"
 
+[node name="SourceFilterScroll" type="ScrollContainer" parent="Margin/Root"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+vertical_scroll_mode = 0
+
+[node name="SourceFilterBar" type="HBoxContainer" parent="Margin/Root/SourceFilterScroll"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
 [node name="Body" type="BoxContainer" parent="Margin/Root"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="ListPane" type="VBoxContainer" parent="Margin/Root/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-size_flags_stretch_ratio = 0.44
+size_flags_stretch_ratio = 0.47
 theme_override_constants/separation = 4
-
-[node name="SourceFilterBar" type="HFlowContainer" parent="Margin/Root/Body/ListPane"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/h_separation = 4
-theme_override_constants/v_separation = 4
 
 [node name="CityPickerPane" type="PanelContainer" parent="Margin/Root/Body/ListPane"]
 unique_name_in_owner = true
@@ -406,7 +412,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-size_flags_stretch_ratio = 0.56
+size_flags_stretch_ratio = 0.53
 horizontal_scroll_mode = 0
 
 [node name="Preview" type="VBoxContainer" parent="Margin/Root/Body/PreviewScroll"]
@@ -850,7 +856,7 @@ allow_greater = false
 
 [node name="MinPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 focus_mode = 2
 text = "最少"
@@ -859,7 +865,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="HalfPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 focus_mode = 2
 text = "半数"
@@ -868,7 +874,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="MaxPopButton" type="Button" parent="Margin/Root/Footer/PopulationRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 36)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 focus_mode = 2
 text = "满员"
@@ -881,7 +887,7 @@ theme_override_constants/separation = 8
 
 [node name="StartButton" type="Button" parent="Margin/Root/Footer/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
 disabled = true
@@ -891,7 +897,7 @@ theme_type_variation = &"PKPrimaryButton"
 [node name="ExpeditionCancelButton" type="Button" parent="Margin/Root/Footer/ActionRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "取消筹备"

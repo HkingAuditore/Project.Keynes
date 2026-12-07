@@ -400,6 +400,14 @@ func _build_resource_deposit_knobs(map_ref, cfg) -> Dictionary:
 	var field_names := PackedStringArray()
 	var habitat_codes := PackedInt32Array()
 	habitat_codes.resize(resource_count)
+	var genesis_channels := PackedInt32Array()
+	genesis_channels.resize(resource_count)
+	var genesis_powers := PackedFloat32Array()
+	genesis_powers.resize(resource_count)
+	var genesis_min_thresholds := PackedFloat32Array()
+	genesis_min_thresholds.resize(resource_count)
+	var climate_fit_multiplicative := PackedByteArray()
+	climate_fit_multiplicative.resize(resource_count)
 	var lf_keys := PackedInt32Array()
 	var lf_vals := PackedFloat32Array()
 	var lf_offsets := PackedInt32Array()
@@ -453,6 +461,10 @@ func _build_resource_deposit_knobs(map_ref, cfg) -> Dictionary:
 
 		field_names.append(ResourceProfileRegistry.reserve_map_field(p))
 		habitat_codes[r] = ResourceProfileRegistry.habitat_code(p)
+		genesis_channels[r] = ResourceProfileRegistry.genesis_channel_code(p)
+		genesis_powers[r] = maxf(float(p.init_genesis_power), 0.1)
+		genesis_min_thresholds[r] = clampf(float(p.init_genesis_min_threshold), 0.0, 1.0)
+		climate_fit_multiplicative[r] = 1 if bool(p.init_climate_fit_multiplicative) else 0
 
 		var lf_w: Dictionary = p.init_landform_weights
 		for key in lf_w.keys():
@@ -510,11 +522,13 @@ func _build_resource_deposit_knobs(map_ref, cfg) -> Dictionary:
 		"cell_count": n_cells,
 		"temperature": map_ref.temp_arr,
 		"moisture": map_ref.moisture_arr,
+		"plant_available_water": map_ref.plant_available_water_arr,
 		"elevation": map_ref.elevation_arr,
 		"terrain": map_ref.terrain_arr,
 		"vegetation": map_ref.vegetation_arr,
 		"landform": map_ref.landform_arr,
 		"has_river": map_ref.has_river_arr,
+		"river_flow": map_ref.river_flow_arr,
 		"is_lake": map_ref.is_lake_seed_arr,
 		"is_water": map_ref.is_water_arr,
 		"has_volcano": map_ref.has_volcano_arr,
@@ -526,6 +540,10 @@ func _build_resource_deposit_knobs(map_ref, cfg) -> Dictionary:
 		"neighbor_indices": map_ref.neighbor_indices_packed(),
 		"field_names": field_names,
 		"habitat_codes": habitat_codes,
+		"genesis_channels": genesis_channels,
+		"genesis_powers": genesis_powers,
+		"genesis_min_thresholds": genesis_min_thresholds,
+		"climate_fit_multiplicative": climate_fit_multiplicative,
 		"scalars": scalars, "cell_area_resource_scale": ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE,
 		"lf_keys": lf_keys,
 		"lf_vals": lf_vals,

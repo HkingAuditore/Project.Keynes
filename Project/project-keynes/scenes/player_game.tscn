@@ -111,7 +111,7 @@ script = ExtResource("29_activity")
 
 [node name="TradeActivityLayer" type="Node2D" parent="MapViewport/WorldRoot" unique_id=2046123638]
 top_level = true
-z_index = 9
+z_index = 2
 script = ExtResource("30_trade_activity")
 
 [node name="MapCamera" type="Camera2D" parent="." unique_id=372859515]

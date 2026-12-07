@@ -151,7 +151,8 @@
         const godot::PackedByteArray &visible, int64_t vision_revision,
         int selected_cell = -1, bool enabled = true) const;
     godot::Dictionary capture_economy_trade_visibility(
-        const godot::PackedByteArray &visible, bool fog_solved);
+        const godot::PackedByteArray &visible, bool fog_solved,
+        const godot::PackedByteArray &explored = godot::PackedByteArray());
     godot::Dictionary get_building_cell_snapshot(int cell_idx) const;
     godot::Dictionary get_cell_situation_snapshot(
         const godot::PackedInt32Array &requested_cells) const;

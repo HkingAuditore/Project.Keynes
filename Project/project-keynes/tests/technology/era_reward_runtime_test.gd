@@ -4,6 +4,7 @@ const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
 const EffectDomainCatalogScript = preload("res://scripts/effect/effect_domain_catalog.gd")
+const EraRewardCatalogScript = preload("res://scripts/effect/era_reward_catalog.gd")
 
 var _failures := 0
 
@@ -20,15 +21,22 @@ func _init() -> void:
 		_expect("same seed produces byte-equivalent alternative ids and plan hash",
 			int(first.offer.plan_hash) == int(second.offer.plan_hash)
 			and _option_ids(first.offer) == _option_ids(second.offer))
-		_expect("resource and environment evidence contributes visible reward weighting",
-			_offer_has_reason(first.offer, "资源或环境证据"))
+		_expect("resource and geography evidence contributes visible reward weighting",
+			_offer_has_reason(first.offer, "资源或地理证据"))
+		var first_alt: Dictionary = (first.offer.alternatives as Array)[0]
+		_expect("offer snapshot exposes structured archetype and effect lines",
+			not String(first_alt.get("archetype", "")).is_empty()
+			and not PackedStringArray(first_alt.get("positive_lines", PackedStringArray())).is_empty()
+			and not PackedStringArray(first_alt.get("negative_lines", PackedStringArray())).is_empty())
+		_expect("stone prelude milestone does not open an early reward offer",
+			bool(first.get("stone_silent", false)))
 		var ext: Object = first.ext
 		var generation := int(first.offer.offer_generation)
-		var chosen: Dictionary = ext.choose_era_reward(generation, 0, 1)
+		var chosen: Dictionary = ext.choose_era_reward(generation, 0, 3)
 		_expect("formal native choice accepts current generation",
 			bool(chosen.get("ok", false)))
 		_expect("duplicate choice is rejected",
-			not bool(ext.choose_era_reward(generation, 0, 1).get("ok", false)))
+			not bool(ext.choose_era_reward(generation, 0, 3).get("ok", false)))
 		var pending: Dictionary = ext.get_era_reward_offer()
 		_expect("choice locks frozen offer pending ACK",
 			String(pending.get("status", "")) == "SELECTED_PENDING")
@@ -54,29 +62,23 @@ func _init() -> void:
 		var dispatched: Dictionary = ext.dispatch_effect_native_modifier()
 		_expect("selected span alone dispatches one Modifier transaction",
 			int(dispatched.get("submitted_transactions", 0)) == 1)
-		ext.run_modifier_daily(1)
+		ext.run_modifier_daily(3)
 		ext.ack_effect_native_modifier()
 		var resolved: Dictionary = ext.get_era_reward_offer()
 		_expect("offer resolves only after domain ACK",
 			String(resolved.get("status", "")) == "RESOLVED")
 		var option_id := String((first.offer.alternatives as Array)[0].option_id)
-		var theme := option_id.get_slice(".", 2)
-		var stat_by_theme := {
-			"food": "country.output.agriculture_factor",
-			"industry": "country.output.manufacturing_factor",
-			"research": "country.research.institution_output_factor",
-			"trade": "country.trade.capacity_factor",
-			"capital": "country.construction.time_factor",
-			"society": "country.output.knowledge_factor",
-			"state": "country.construction.time_factor",
-			"science": "country.research.institution_output_factor",
-			"mobilize": "country.output.manufacturing_factor",
-		}
-		var stat := String(stat_by_theme.get(theme, ""))
+		var stat := ""
+		var baseline := 1.0
+		for spec in EraRewardCatalogScript.all_option_modifier_specs():
+			if String(spec.option_id) == option_id and not spec.terms.is_empty():
+				stat = String(spec.terms[0].stat)
+				baseline = 0.0 if int(spec.terms[0].operation) == 0 else 1.0
+				break
 		var value := float(ext.evaluate_modifier_stat(
-			1, int(first.handle), 0, stat, 1.0))
+			1, int(first.handle), 0, stat, baseline))
 		_expect("selected reward reaches existing country Modifier consumer",
-			not is_equal_approx(value, 1.0))
+			not stat.is_empty() and not is_equal_approx(value, baseline))
 	print("era_reward_runtime_test: %s" % (
 		"PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
@@ -91,10 +93,12 @@ func _fixture(seed: int) -> Dictionary:
 	if not bool(modifiers.configure(ext, 4).get("ok", false)):
 		return {"ok": false}
 	var country = CountryFacadeScript.new()
-	if not bool(country.configure(ext, 1, seed,
-			load("res://data/country/default_country.tres"), catalog).get("ok", false)):
-		return {"ok": false}
-	if not bool(country.bootstrap(PackedByteArray([0]), {
+	var c_cfg: Dictionary = country.configure(ext, 1, seed,
+			load("res://data/country/default_country.tres"), catalog, null,
+			modifiers.compiled_catalog())
+	if not bool(c_cfg.get("ok", false)):
+		return {"ok": false, "step": "country_configure", "detail": c_cfg}
+	var c_boot: Dictionary = country.bootstrap(PackedByteArray([0]), {
 		"country_ids": PackedStringArray(["country.reward_test"]),
 		"country_names": PackedStringArray(["Reward Test"]),
 		"country_cash": PackedInt64Array([10000000]),
@@ -103,13 +107,15 @@ func _fixture(seed: int) -> Dictionary:
 		"treasury_offsets": PackedInt32Array([0, 0]),
 		"treasury_good_indices": PackedInt32Array(),
 		"treasury_quantities": PackedInt64Array(),
-	}).get("ok", false)):
-		return {"ok": false}
+	})
+	if not bool(c_boot.get("ok", false)):
+		return {"ok": false, "step": "country_bootstrap", "detail": c_boot}
 	var effect = EffectDomainCatalogScript.build()
 	var effect_ir: Dictionary = effect.compile_native_catalog()
 	effect_ir.erase("ok")
-	if not bool(ext.configure_effects(effect_ir).get("ok", false)):
-		return {"ok": false}
+	var eff_cfg: Dictionary = ext.configure_effects(effect_ir)
+	if not bool(eff_cfg.get("ok", false)):
+		return {"ok": false, "step": "configure_effects", "detail": eff_cfg}
 	var handle := int(country.cell_summary(0).country_handle)
 	var evidence_sequence := 1
 	for signal_id in [&"resource.fertile_soil", &"landform.river_valley",
@@ -118,11 +124,14 @@ func _fixture(seed: int) -> Dictionary:
 				0, evidence_sequence).get("ok", false)):
 			return {"ok": false, "reason": "signal_submit_failed"}
 		evidence_sequence += 1
-	if not bool(ext.bind_era_reward_player_country(handle).get("ok", false)):
-		return {"ok": false}
-	if not bool(country.grant_technology(handle, &"tech.settled_knowledge",
-			0, evidence_sequence).get("ok", false)):
-		return {"ok": false}
+	var bound: Dictionary = ext.bind_era_reward_player_country(handle)
+	if not bool(bound.get("ok", false)):
+		return {"ok": false, "step": "bind_player", "detail": bound}
+	var g0: Dictionary = country.grant_technology(handle, &"tech.settled_knowledge",
+			0, evidence_sequence)
+	if not bool(g0.get("ok", false)):
+		return {"ok": false, "step": "grant_stone", "detail": g0}
+	evidence_sequence += 1
 	ext.run_country_slice({"day_index": 0})
 	ext.run_effect_daily(0)
 	ext.dispatch_effect_native_modifier()
@@ -132,8 +141,22 @@ func _fixture(seed: int) -> Dictionary:
 	ext.run_gameplay_effects(0)
 	ext.ack_effect_native_gameplay()
 	ext.run_country_slice({"day_index": 1})
+	var stone_silent := String(ext.get_era_reward_offer().get("status", "")) == "NONE"
+	if not bool(country.grant_technology(handle, &"tech.agrarian_society",
+			2, evidence_sequence).get("ok", false)):
+		return {"ok": false, "reason": "agrarian_grant_failed"}
+	ext.run_country_slice({"day_index": 2})
+	ext.run_effect_daily(2)
+	ext.dispatch_effect_native_modifier()
+	ext.dispatch_effect_native_gameplay()
+	ext.run_modifier_daily(2)
+	ext.ack_effect_native_modifier()
+	ext.run_gameplay_effects(2)
+	ext.ack_effect_native_gameplay()
+	ext.run_country_slice({"day_index": 3})
 	var offer: Dictionary = ext.get_era_reward_offer()
 	return {"ok": String(offer.get("status", "")) == "OPEN",
+		"stone_silent": stone_silent,
 		"ext": ext, "country": country, "handle": handle, "offer": offer,
 		"effect_report": ext.get_effect_report(),
 		"country_report": country.report()}

@@ -135,6 +135,7 @@
                                 const uint8_t *vegetation = nullptr,
                                 const uint8_t *cover = nullptr);
     bool capture_trade_visibility(const uint8_t *visible, int32_t count,
+                                  const uint8_t *explored, int32_t explored_count,
                                   bool fog_solved, bool from_map,
                                   std::string &error);
     bool trade_visibility_manual() const { return _trade_visibility_manual; }

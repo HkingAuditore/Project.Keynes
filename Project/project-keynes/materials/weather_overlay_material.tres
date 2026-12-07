@@ -5,13 +5,13 @@
 [resource]
 shader = ExtResource("1_shader")
 shader_parameter/cloud_opacity_scale = 0.72
-shader_parameter/weather_warp_freq = 0.004
+shader_parameter/weather_warp_freq = 0.04249999892475
 shader_parameter/weather_warp_amp = 0.73999998345952
 shader_parameter/cloud_tod_tint_enabled = true
 shader_parameter/cloud_tod_exposure_scale = 1.0
-shader_parameter/valley_fog_humidity_start = 0.00999999977648
-shader_parameter/valley_fog_humidity_full = 0.6599999871103399
-shader_parameter/valley_fog_humidity_gamma = 0.26000000163914
+shader_parameter/valley_fog_humidity_start = 0.0499999988824
+shader_parameter/valley_fog_humidity_full = 0.8999999817458599
+shader_parameter/valley_fog_humidity_gamma = 0.33999999985102003
 shader_parameter/valley_fog_wind_calm = 2.500000037253
 shader_parameter/valley_fog_wind_disperse = 2.85000004246842
 shader_parameter/valley_fog_wind_floor = 0.42999999038864

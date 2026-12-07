@@ -165,8 +165,9 @@ void DCWorldExt::_bind_economy_methods() {
                          DEFVAL(PackedByteArray()), DEFVAL(PackedByteArray()),
                          DEFVAL(PackedByteArray()), DEFVAL(PackedByteArray()));
     ClassDB::bind_method(D_METHOD("capture_economy_trade_visibility",
-                                  "visible", "fog_solved"),
-                         &DCWorldExt::capture_economy_trade_visibility);
+                                  "visible", "fog_solved", "explored"),
+                         &DCWorldExt::capture_economy_trade_visibility,
+                         DEFVAL(PackedByteArray()));
     ClassDB::bind_method(D_METHOD("get_building_cell_snapshot", "cell_idx"),
                          &DCWorldExt::get_building_cell_snapshot);
     ClassDB::bind_method(D_METHOD("get_building_visual_snapshot", "requested_cells"),

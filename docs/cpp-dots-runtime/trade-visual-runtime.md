@@ -2,7 +2,9 @@
 
 ## 数据与所有权
 
-正式场景的 `WorldRoot/TradeActivityLayer`（z=9）位于选择、开拓反馈之下。
+正式场景的 `WorldRoot/TradeActivityLayer` 使用建筑主体绘制层（z=2），
+与 `BuildingVisualLayer.Z_BAND_BODY` 对齐，因此商队不会压住聚居地名（z=7）。
+它仍位于选择、开拓反馈之下。
 它只读 `EconomyFacade.trade_visual_snapshot()`，不建立逐载具节点，不订阅经济 trace，
 不消费经济或建筑 dirty 队列，不写 MapData、订单、ETA、资金、库存或存档。
 

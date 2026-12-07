@@ -147,6 +147,20 @@ static func habitat_available(p: ResourceProfile, mask: int) -> bool:
 	return false
 
 
+static func genesis_channel_code(p: ResourceProfile) -> int:
+	if p == null:
+		return 0
+	return int({
+		"none": 0,
+		"soil_fertility": 1,
+		"bio_npp": 2,
+		"orogenic_magmatic": 3,
+		"sedimentary_basin": 4,
+		"evaporite_arid": 5,
+		"marine_nutrient": 6,
+	}.get(String(p.init_genesis_channel), 0))
+
+
 # 某 profile 储量字段对应的 MapData 属性名（map_field，如 "res_timber_reserve_arr"）。
 # 经 component_schema 查表，避免 .tres 重复维护。
 static func reserve_map_field(p: ResourceProfile) -> String:

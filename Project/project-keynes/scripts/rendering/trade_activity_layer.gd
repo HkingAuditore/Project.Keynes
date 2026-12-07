@@ -6,6 +6,7 @@ const VEHICLES: TextureLayered = preload("res://assets/vfx/trade/vehicles_topdow
 const VEHICLE_SHADER: Shader = preload("res://shaders/trade_vehicle.gdshader")
 const PATH_WIDTH := 1024
 const INTEREST_CAP := 4096
+const Z_BAND_BODY := 2
 # Six style pairs, indexed by the authoritative eleven-era catalog.
 const ERA_ROWS := [0, 2, 2, 2, 4, 4, 6, 8, 10, 10, 10]
 
@@ -53,6 +54,9 @@ var _stats := {"vehicle_count": 0, "route_count": 0, "query_usec": 0,
 
 
 func _ready() -> void:
+	top_level = true
+	z_as_relative = false
+	z_index = Z_BAND_BODY
 	_ensure_batch()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 

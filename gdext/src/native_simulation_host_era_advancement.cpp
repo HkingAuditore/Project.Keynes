@@ -204,8 +204,6 @@ std::shared_ptr<const RuntimeEraAdvancementView> make_view(
     if (state.phase == Phase::PURCHASING && stocked && !costs.is_empty()) {
         if (input.reward_pending)
             out["blocked_reason"] = String::utf8("请先领取待处理的时代奖励，物资已备齐后将自动完成晋升。");
-        else if (!prelude_complete(state, input, target))
-            out["blocked_reason"] = String::utf8("前置时代里程碑正在生效，完成后将自动晋升。");
     }
     return view;
 }
@@ -387,6 +385,21 @@ bool NativeSimulationHost::submit_era_milestone(RuntimeEraAdvancement &state,
                 command(CountryApi::COMMAND_CONSUME_TREASURY_GOODS, row["index"], rem);
         }
     }
+    if (era == 1 && consume_goods) {
+        const int32_t prelude_milestone = era_at(state, 0).get("milestone", -1);
+        const auto *country = _country_pod_authority.borrow_state();
+        const int32_t c_slot = country_slot(country, state.country);
+        bool has_prelude = false;
+        if (country && c_slot >= 0 && prelude_milestone >= 0 &&
+            static_cast<uint32_t>(prelude_milestone) < country->technology_count) {
+            const size_t word = size_t(c_slot) * country->technology_words + prelude_milestone / 64;
+            const uint64_t mask = uint64_t{1} << (prelude_milestone % 64);
+            has_prelude = (country->country_technologies[word] & mask) != 0 ||
+                (country->country_pending_technologies[word] & mask) != 0;
+        }
+        if (prelude_milestone >= 0 && !has_prelude)
+            command(CountryApi::COMMAND_GRANT_TECHNOLOGY, prelude_milestone, 0);
+    }
     command(CountryApi::COMMAND_GRANT_TECHNOLOGY, era_at(state, era).get("milestone", -1), 0);
     return enqueue_batch_at(std::move(packets), nullptr, false);
 }
@@ -440,12 +453,6 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
     const int64_t day = request.command() ? request.effective_day : command_seal_day();
     state.next_sequence = std::max(state.next_sequence, request.advancement_sequence + 1);
     const int64_t sequence = request.advancement_sequence;
-    const auto grant_prelude = [&] {
-        if (state.target != 1 ||
-            input.has_technology(era_at(state, 0).get("milestone", -1), true) ||
-            submit_era_milestone(state, 0, day, day + 1, state.next_sequence++, false))
-            state.prelude_granted = true;
-    };
     switch (request.kind) {
         case Kind::BIND_ADVANCEMENT:
             if (state.known_era < 0) {
@@ -487,7 +494,6 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
                 }
                 if (submit_target(economy, state, true, day, sequence)) {
                     state.phase = Phase::PURCHASING;
-                    grant_prelude();
                     request.result = result(true, "era_advance_started",
                         "时代晋升已开始，国家将按购买预算持续收购所需物资。");
                 } else {
@@ -614,21 +620,18 @@ const char *NativeSimulationHost::stage_era_advancement(DayExecution &day) {
     } else if (state.phase == Phase::PURCHASING) {
         // Preserve the dates of the previous committed-day consumer. Its
         // Economy target used D+1, and Country sealed that request for D+2.
-        if (!state.prelude_granted &&
-            (state.target != 1 || input.has_technology(era_at(state, 0).get("milestone", -1), true) ||
-             submit_era_milestone(state, 0, now + 1, now + 2, state.next_sequence++, false)))
-            state.prelude_granted = true;
         bool stocked = !state.required.is_empty();
         const Array basket = procurement_goods(state, state.target);
         for (int64_t i = 0; i < basket.size() && stocked; ++i) {
             const Dictionary row = basket[i];
             stocked = slot_stock(input, row) >= state.required[i];
         }
-        if (stocked && !input.reward_pending && prelude_complete(state, input, state.target) &&
+        if (stocked && !input.reward_pending &&
             submit_era_milestone(state, state.target, now + 1, now + 2,
                                  state.next_sequence++, true)) {
             state.phase = Phase::COMPLETING;
             state.completion_day = now;
+            if (state.target == 1) state.prelude_granted = true;
             submit_target(economy, state, false, now + 1, state.next_sequence++);
         }
     }

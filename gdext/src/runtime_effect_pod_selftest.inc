@@ -541,6 +541,122 @@ bool RuntimeEffectPodAuthority::self_test(std::string &error) {
             replace_restored.snapshot().instances[0].effect_applied != 1) {
             return fail("effect_managed_replace_ack_state_invalid");
         }
+        // Regression: managed EVENT (EVENT_ONCE) programs such as city_founder /
+        // new_nobility emit one-shot ECONOMY_COMMAND payouts without reversible
+        // Modifier APPLY rows. They must retire on ACK (and on REJECTED /
+        // remove_instance) instead of entering effect_applied=1 and later
+        // blocking plan_day with effect_retire_reversible_command_missing.
+        RuntimeEffectPodCatalog event_catalog;
+        event_catalog.metric_key_hashes = {hash_text("metric")};
+        RuntimeEffectPodDefinition event_def;
+        event_def.key_hash = hash_text("family.effect.city_founder");
+        event_def.cadence_days = 1;
+        event_def.max_work = 64;
+        event_def.managed = 1;
+        event_def.lifecycle = RuntimeEffectPodLifecycle::EVENT;
+        event_def.instruction_begin = 0;
+        event_def.instruction_count = 2;
+        event_def.command_begin = 0;
+        event_def.command_count = 1;
+        event_catalog.definitions.push_back(event_def);
+        event_catalog.commands.push_back(RuntimeEffectPodCommandDefinition{
+            RuntimeEffectPodAction::ECONOMY_COMMAND, 2, 15,
+            RuntimeEffectPodTargetResolver::INSTANCE, 0,
+            RuntimeEffectPodValueMode::STACK_TOP, 0, -1, 1,
+            hash_text("family.population_reward"), 0, {}});
+        RuntimeEffectPodInstruction event_const;
+        event_const.op = RuntimeEffectPodInstructionOp::CONST;
+        event_const.value = 70;
+        event_catalog.instructions.push_back(event_const);
+        RuntimeEffectPodInstruction event_emit;
+        event_emit.op = RuntimeEffectPodInstructionOp::EMIT_COMMAND;
+        event_emit.arg0 = 0;
+        event_catalog.instructions.push_back(event_emit);
+
+        RuntimeEffectPodAuthority event_authority;
+        if (!event_authority.configure(event_catalog, error)) {
+            return fail("effect_event_once_configure_failed");
+        }
+        RuntimeEffectPodInstanceInput event_input;
+        event_input.instance_id = 301;
+        event_input.generation = 1;
+        event_input.program_id = 0;
+        event_input.source_handle = 7;
+        event_input.target_handle = 88;
+        event_input.target_generation = 1;
+        if (!event_authority.upsert_instance(event_input, error)) {
+            return fail("effect_event_once_upsert_failed");
+        }
+        RuntimeEffectPodPlan event_plan;
+        if (!event_authority.plan_day(0, 1, event_plan, error) ||
+            event_plan.intents.size() != 1 ||
+            !event_authority.commit_day(event_plan, error)) {
+            return fail("effect_event_once_plan_failed");
+        }
+        if (event_authority.snapshot().transactions.size() != 1 ||
+            event_authority.snapshot().transactions[0].transition_stack_count != 0) {
+            return fail("effect_event_once_tx_stack_invalid");
+        }
+        RuntimeDomainAck event_ack;
+        event_ack.domain = static_cast<uint16_t>(RuntimeDomainId::ECONOMY);
+        event_ack.code = RuntimeDomainAckCode::OK;
+        event_ack.transaction_id = static_cast<uint64_t>(
+            event_authority.snapshot().transactions[0].transaction_id);
+        event_ack.target_handle = 88;
+        event_ack.target_generation = 1;
+        event_ack.effective_day = 0;
+        if (!event_authority.apply_ack(event_ack, error)) {
+            return fail("effect_event_once_ack_failed");
+        }
+        if (event_authority.snapshot().instances.size() != 1 ||
+            event_authority.snapshot().instances[0].active != 0 ||
+            event_authority.snapshot().instances[0].effect_applied != 0 ||
+            event_authority.snapshot().instances[0].retire_requested != 0) {
+            return fail("effect_event_once_not_retired_on_ack");
+        }
+        if (!event_authority.remove_instance(301, 1, error)) {
+            return fail("effect_event_once_remove_after_ack_failed");
+        }
+        RuntimeEffectPodPlan event_post_plan;
+        if (!event_authority.plan_day(1, 2, event_post_plan, error) ||
+            !event_post_plan.intents.empty() ||
+            !event_authority.commit_day(event_post_plan, error)) {
+            return fail("effect_event_once_post_ack_plan_failed");
+        }
+        // Re-trigger with bumped generation, remove while pending, then REJECT.
+        event_input.generation = 2;
+        event_input.next_due_day = 2;
+        if (!event_authority.upsert_instance(event_input, error)) {
+            return fail("effect_event_once_retrigger_upsert_failed");
+        }
+        RuntimeEffectPodPlan event_retrigger_plan;
+        if (!event_authority.plan_day(2, 3, event_retrigger_plan, error) ||
+            event_retrigger_plan.intents.size() != 1 ||
+            !event_authority.commit_day(event_retrigger_plan, error)) {
+            return fail("effect_event_once_retrigger_plan_failed");
+        }
+        if (!event_authority.remove_instance(301, 2, error)) {
+            return fail("effect_event_once_remove_pending_failed");
+        }
+        RuntimeDomainAck event_reject = event_ack;
+        event_reject.code = RuntimeDomainAckCode::REJECTED;
+        event_reject.transaction_id = static_cast<uint64_t>(
+            event_authority.snapshot().instances[0].pending_transaction_id);
+        event_reject.effective_day = 2;
+        if (!event_authority.apply_ack(event_reject, error)) {
+            return fail("effect_event_once_reject_ack_failed");
+        }
+        RuntimeEffectPodPlan event_cleanup_plan;
+        if (!event_authority.plan_day(3, 4, event_cleanup_plan, error) ||
+            !event_cleanup_plan.intents.empty() ||
+            !event_authority.commit_day(event_cleanup_plan, error)) {
+            return fail("effect_event_once_cleanup_plan_failed");
+        }
+        if (event_authority.snapshot().instances[0].active != 0 ||
+            event_authority.snapshot().instances[0].effect_applied != 0 ||
+            event_authority.snapshot().instances[0].retire_requested != 0) {
+            return fail("effect_event_once_cleanup_state_invalid");
+        }
     }
     error.clear(); if (!committed_view_self_test(error)) return false;
     RuntimeEffectPodCatalog catalog;

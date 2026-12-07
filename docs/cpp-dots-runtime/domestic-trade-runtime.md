@@ -60,10 +60,11 @@ restore 与真实拓扑变化仍显式清空缓存。
   bootstrap 前通过 `capture_economy_trade_topology()` 粗粒度捕获一次，并传入
   `base_landform_arr` 与 `has_river_arr`。非 `OFF` 模式下捕获失败会使本次经济
   初始化显式失败；启动报告必须满足 `trade_topology_ready=true` 且 topology generation 非零。
-- 玩家贸易视野与 Inspector/`FOG_VISIBLE` 对齐。`MapData.fog_solved` 为假时不读可见性
-  （全知，兼容测试与未解算帧）。为真时，经济在 sample 日冻结 `visible_arr`：开局国作为
-  源或目的的候选，两端都必须当前可见。AI↔AI 不受玩家视野限制。路径走廊不必可见。
-  已发运订单按出发契约完成。该 mask 不进 PKEC / state hash。
+- 玩家贸易发现与外交名录的 `explored_arr` 对齐。`MapData.fog_solved` 为假时不读发现状态
+  （全知，兼容测试与未解算帧）。为真时，经济在 sample 日按国家槽位冻结已发现国家：
+  开局国作为源或目的的候选，只能连接至少一格已探索的外国。当前不在视野内但已经发现的
+  国家仍可交易。AI↔AI 不受玩家发现限制，路径走廊不必可见。已发运订单按出发契约完成。
+  发现快照不进 PKEC / state hash。
 
 ## 预算化规划
 

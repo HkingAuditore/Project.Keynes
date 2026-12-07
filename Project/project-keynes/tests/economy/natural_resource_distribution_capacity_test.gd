@@ -94,19 +94,31 @@ func _init() -> void:
 				float(valid) * float(resource_profile.init_target_coverage))
 			var micro_target := mini(valid - core_target, ceili(
 				float(valid) * float(resource_profile.init_micro_coverage)))
-			_expect("%s honors exact core + micro deposit coverage" %
-					String(resource_profile.id),
-				positive.size() == core_target + micro_target)
+			var has_genesis_gate := String(resource_profile.init_genesis_channel) != "none" \
+				and (float(resource_profile.init_genesis_min_threshold) > 0.0 \
+					or bool(resource_profile.init_climate_fit_multiplicative))
+			var has_continent_floor := int(resource_profile.init_continent_floor_cells) > 0
+			if has_genesis_gate or has_continent_floor:
+				_expect("%s honors bounded deposit coverage" % String(resource_profile.id),
+					positive.size() > 0 and positive.size() <= valid)
+			else:
+				_expect("%s honors exact core + micro deposit coverage" %
+						String(resource_profile.id),
+					positive.size() == core_target + micro_target)
 			var target_total := float(resource_profile.init_target_reserve_density) * \
 				ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE * valid
 			if target_total <= 0.0:
 				target_total = float(resource_profile.init_target_mean_reserve) * \
 					ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE * core_target
-			_expect("%s honors target world reserve" % String(resource_profile.id),
-				absf(total - target_total) <= maxf(1.0, target_total * 0.00001))
+			if has_continent_floor:
+				_expect("%s meets target world reserve with continent quota" % String(resource_profile.id),
+					total + maxf(1.0, target_total * 0.00001) >= target_total)
+			else:
+				_expect("%s honors target world reserve" % String(resource_profile.id),
+					absf(total - target_total) <= maxf(1.0, target_total * 0.00001))
 			_expect("%s forms differentiated enrichment" % String(resource_profile.id),
 				positive.size() < 3 or _quantile(positive, 0.9) > _quantile(positive, 0.1))
-			if micro_target > 0:
+			if micro_target > 0 and not has_genesis_gate:
 				_expect("%s keeps a visible small/micro deposit tier" %
 						String(resource_profile.id),
 					micro_like >= ceili(float(micro_target) * 0.5))
@@ -154,9 +166,40 @@ func _init() -> void:
 		_marine_driver_sensitivity(generator, map))
 	for resource_id in ["wild_game", "fertile_soil", "stone", "timber", "marine_fish"]:
 		var row: Dictionary = stats.get(resource_id, {})
-		print("[resource-scale-audit] %s coverage=%.3f median=%.1f max=%.1f" % [
+		print("[resource-scale-audit] %s coverage=%.3f p10=%.1f median=%.1f p90=%.1f max=%.1f" % [
 			resource_id, float(row.get("coverage", 0.0)),
-			float(row.get("median", 0.0)), float(row.get("max", 0.0))])
+			float(row.get("p10", 0.0)), float(row.get("median", 0.0)),
+			float(row.get("p90", 0.0)), float(row.get("max", 0.0))])
+	# 地理成因区分度断言：无河极旱沙漠不产出肥沃土壤；温带森林/草原显著富集。
+	var dry_desert_cells := 0
+	var dry_desert_fertile_nonzero := 0
+	var temperate_forest_soils: Array[float] = []
+	for cell in range(map.cell_count()):
+		if int(map.is_water_arr[cell]) != 0:
+			continue
+		var veg := int(map.vegetation_arr[cell])
+		var has_river := int(map.has_river_arr[cell]) != 0 or int(map.is_lake_seed_arr[cell]) != 0
+		var soil := float(map.res_fertile_soil_reserve_arr[cell])
+		if veg == VegetationType.VEG.XERIC_DESERT and not has_river:
+			dry_desert_cells += 1
+			if soil > 0.0001:
+				dry_desert_fertile_nonzero += 1
+		elif veg in [VegetationType.VEG.TEMPERATE_DECIDUOUS, VegetationType.VEG.TEMPERATE_GRASSLAND]:
+			temperate_forest_soils.append(soil)
+	if dry_desert_cells > 0:
+		_expect("riverless xeric desert has zero fertile_soil (%d/%d nonzero)" % [
+				dry_desert_fertile_nonzero, dry_desert_cells],
+			dry_desert_fertile_nonzero == 0)
+	var fertile_stats: Dictionary = stats.get("fertile_soil", {})
+	var fertile_p10 := float(fertile_stats.get("p10", 0.0))
+	var fertile_p90 := float(fertile_stats.get("p90", 0.0))
+	_expect("fertile_soil shows strong richness differentiation (p90=%.1f vs p10=%.1f)" % [
+			fertile_p90, fertile_p10],
+		fertile_p10 > 0.0 and fertile_p90 >= fertile_p10 * 3.0)
+	if not temperate_forest_soils.is_empty():
+		temperate_forest_soils.sort()
+		_expect("temperate forest/grassland median fertile_soil is positive",
+			_quantile(temperate_forest_soils, 0.5) > 0.0)
 	_finish()
 
 

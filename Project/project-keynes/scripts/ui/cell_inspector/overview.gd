@@ -563,7 +563,28 @@ func _population_snapshot(host, cell_idx: int, include_details: bool = true) -> 
 	var facade = host._generator.get_economy_facade()
 	if facade == null or not facade.has_method("population_cell_snapshot"):
 		return {}
-	return facade.population_cell_snapshot(cell_idx, include_details)
+	var snapshot: Dictionary = facade.population_cell_snapshot(cell_idx, include_details)
+	if bool(snapshot.get("ok", false)) and snapshot.has("populations"):
+		if host._population_snapshot_cache.size() > 128:
+			host._population_snapshot_cache.clear()
+		host._population_snapshot_cache[cell_idx] = snapshot.duplicate(true)
+		return snapshot
+	if _snapshot_pending(snapshot):
+		var cached: Dictionary = host._population_snapshot_cache.get(cell_idx, {})
+		if not cached.is_empty():
+			var recent := cached.duplicate(true)
+			recent["snapshot_stale"] = true
+			return recent
+		var summary := _population_summary(host, cell_idx)
+		if bool(summary.get("ok", false)):
+			var summary_snapshot := summary.duplicate(true)
+			summary_snapshot["populations"] = PackedInt64Array()
+			summary_snapshot["demand_preview_included"] = false
+			summary_snapshot["details_available"] = false
+			summary_snapshot["details_pending"] = true
+			summary_snapshot["snapshot_source"] = "recent_summary"
+			return summary_snapshot
+	return snapshot
 
 
 

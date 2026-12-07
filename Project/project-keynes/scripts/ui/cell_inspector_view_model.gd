@@ -137,6 +137,8 @@ var _market_prev_stock: Dictionary = {}
 ## 经济线程日内忙时读数会返回 pending；页头沿用该格上次成功的摘要，
 ## 免得 KPI 在“有人定居 / 无人之地”两套布局间来回跳。
 var _population_summary_cache: Dictionary = {}
+## 人口页明细在后台刷新期间沿用该格最近一次已发布快照，避免整页闪成 pending。
+var _population_snapshot_cache: Dictionary = {}
 ## 格级综合满意度：忙时读不到就沿用上次成功值，避免页头在综合/生存口径间闪跳。
 var _cell_composite_cache: Dictionary = {}
 var _category_cache_cell := -1
@@ -185,6 +187,7 @@ func set_context(map: MapData, generator, view_adapter: DCViewAdapter, world_clo
 	_resource_prev_reserves.clear()
 	_market_prev_stock.clear()
 	_population_summary_cache.clear()
+	_population_snapshot_cache.clear()
 	_cell_composite_cache.clear()
 	_category_cache.clear()
 	_category_cache_cell = -1

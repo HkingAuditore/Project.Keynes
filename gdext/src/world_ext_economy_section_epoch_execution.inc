@@ -224,8 +224,11 @@ Dictionary DCWorldExt::begin_or_reuse_economy_input_epoch(
         captured_any = true;
         bool fog_solved = false;
         PackedByteArray visible_bytes;
+        PackedByteArray explored_bytes;
         const uint8_t *visible_ptr = nullptr;
         int32_t visible_count = 0;
+        const uint8_t *explored_ptr = nullptr;
+        int32_t explored_count = 0;
         if (_map_data != nullptr) {
             const Variant fog_variant = _map_data->get(StringName("fog_solved"));
             fog_solved = fog_variant.get_type() == Variant::BOOL &&
@@ -238,12 +241,19 @@ Dictionary DCWorldExt::begin_or_reuse_economy_input_epoch(
                     visible_ptr = visible_bytes.ptr();
                     visible_count = visible_bytes.size();
                 }
+                const Variant explored_variant =
+                    _map_data->get(StringName("explored_arr"));
+                if (explored_variant.get_type() == Variant::PACKED_BYTE_ARRAY) {
+                    explored_bytes = explored_variant;
+                    explored_ptr = explored_bytes.ptr();
+                    explored_count = explored_bytes.size();
+                }
             }
         }
         if (fog_solved || !runtime->trade_visibility_manual()) {
             std::string vis_error;
             if (!runtime->capture_trade_visibility(visible_ptr, visible_count,
-                    fog_solved, true, vis_error)) {
+                    explored_ptr, explored_count, fog_solved, true, vis_error)) {
                 out["fatal"] = true;
                 out["path"] = "ECONOMY_GRAPH";
                 out["stage"] = "trade_visibility_snapshot";

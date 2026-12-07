@@ -58,12 +58,15 @@ Dictionary DCWorldExt::capture_economy_trade_topology(
 }
 
 Dictionary DCWorldExt::capture_economy_trade_visibility(
-        const PackedByteArray &visible, bool fog_solved) {
+        const PackedByteArray &visible, bool fog_solved,
+        const PackedByteArray &explored) {
     if (_economy_runtime == nullptr) return unavailable();
     Dictionary out;
     std::string error;
+    const PackedByteArray &explored_snapshot = explored.is_empty() ? visible : explored;
     const bool ok = economy_api::capture_trade_visibility(*runtime_from(_economy_runtime),
-        visible.ptr(), visible.size(), fog_solved, false, error);
+        visible.ptr(), visible.size(), explored_snapshot.ptr(), explored_snapshot.size(),
+        fog_solved, false, error);
     out["ok"] = ok;
     if (!ok) out["reason"] = String(error.c_str());
     return out;

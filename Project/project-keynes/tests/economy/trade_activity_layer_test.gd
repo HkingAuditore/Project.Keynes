@@ -67,6 +67,8 @@ func _run() -> void:
 	holder.add_child(layer)
 	layer.configure(map, camera, host, player, economy, clock)
 	layer.set_process(false)
+	expect("trade layer shares the building body draw band",
+		layer.z_as_relative == false and layer.z_index == Layer.Z_BAND_BODY)
 	await process_frame
 	layer.set_camera_view(Rect2(-90, -150, 1280, 720), camera.position, 1.0)
 	layer._process(0.01)

@@ -47,35 +47,34 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 			&"population.crowd" if caravan else (&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house"),
 			UITokens.DOSSIER_VERDIGRIS if caravan else (UITokens.DOSSIER_OXBLOOD if prestige_number >= 3.0 else UITokens.DOSSIER_BRASS))
 	if host._state.preview_origin != null:
-		host._state.preview_origin.text = ("%s · 平民移民（不占家族名额）" % city_name) if caravan else ("%s · 威望 %d" % [city_name, int(prestige_number)] if prestige_number > 0.0 else city_name)
+		if caravan:
+			host._state.preview_origin.text = "%s · 平民移民 · 可移 %s 人" % [
+				city_name, UITokens.format_compact_number_cn(maximum, 0)]
+		else:
+			var origin_parts := PackedStringArray([city_name])
+			if prestige_number > 0.0:
+				origin_parts.append("威望 %d" % int(prestige_number))
+			origin_parts.append("可派 %s/%s" % [
+				UITokens.format_compact_number_cn(maximum, 0),
+				UITokens.format_compact_number_cn(people, 0)])
+			if buildings != "—":
+				origin_parts.append("产业 %s" % buildings)
+			host._state.preview_origin.text = " · ".join(origin_parts)
 	if host._state.preview_state_pill != null:
 		host._state.preview_state_pill.text = ""
 		host._state.preview_state_pill.visible = false
 	host._paint_quick_read(traits, effects if not effects.is_empty() else traits)
+	var quick_read := host.get_node_or_null("%PreviewQuickRead") as Control
+	if quick_read != null:
+		var traits_pending := _is_read_pending(traits)
+		var eff_dict := effects if not effects.is_empty() else traits
+		var effects_pending := _is_read_pending(eff_dict) or traits_pending
+		var has_traits := not (traits.get("display_names", PackedStringArray()) as PackedStringArray).is_empty()
+		var has_effects := not (eff_dict.get("effect_display_names", PackedStringArray()) as PackedStringArray).is_empty()
+		quick_read.visible = not caravan and (traits_pending or effects_pending or has_traits or has_effects)
 	if host._state.preview_facts != null:
-		if caravan:
-			host._state.preview_facts.set_facts([
-				{"id": "dispatchable", "title": "可移人数",
-					"value": UITokens.format_compact_number_cn(maximum, 0),
-					"subtitle": "", "icon": "population.crowd",
-					"accent": UITokens.DOSSIER_VERDIGRIS},
-				{"id": "people", "title": "本地平民",
-					"value": UITokens.format_compact_number_cn(people, 0),
-					"subtitle": "", "icon": "family.metric.population",
-					"accent": UITokens.DOSSIER_UMBER},
-			])
-		else:
-			host._state.preview_facts.set_facts([
-				{"id": "dispatchable", "title": "可派族人",
-					"value": "%s / %s" % [
-						UITokens.format_compact_number_cn(maximum, 0),
-						UITokens.format_compact_number_cn(people, 0)],
-					"subtitle": "", "icon": "family.metric.population",
-					"accent": UITokens.DOSSIER_OXBLOOD},
-				{"id": "works", "title": "当地产业",
-					"value": "%s 处" % buildings if buildings != "—" else "—", "subtitle": "", "icon": "economy.building",
-					"accent": UITokens.DOSSIER_UMBER},
-			])
+		host._state.preview_facts.visible = false
+		host._state.preview_facts.set_facts([])
 	if host._preview_meters != null:
 		host._preview_meters.set_meters([])
 
@@ -496,22 +495,8 @@ static func _paint_route_card(host, quote: Dictionary) -> void:
 		else:
 			host._state.route_ready_pill.text = "可安家"
 	if host._state.route_facts != null:
-		var src_cell: int = int(quote.get("source_cell", host._source_filter))
-		var src_index: int = int(host._source_city.get_item_index(src_cell)) if host._source_city != null else -1
-		var src_name: String = String(host._source_city.get_item_text(src_index)) if src_index >= 0 else String(host._cell_name(src_cell))
-		host._state.route_facts.set_facts([
-			{"id": "source", "title": "出发地", "value": src_name,
-				"subtitle": "", "icon": "metric.territory",
-				"accent": UITokens.DOSSIER_VERDIGRIS},
-			{"id": "days", "title": "预计行程",
-				"value": "待计算" if waiting else "%d 日" % int(quote.get("travel_days", 1)),
-				"subtitle": "", "icon": "family.metric.time",
-				"accent": UITokens.DOSSIER_UMBER},
-			{"id": "party", "title": "随行人数",
-				"value": "%s 人" % UITokens.format_compact_number_cn(host._preview_party_count(quote), 0),
-				"subtitle": "", "icon": "family.metric.population",
-				"accent": UITokens.DOSSIER_OXBLOOD},
-		])
+		host._state.route_facts.visible = false
+		host._state.route_facts.set_facts([])
 	var building_badges := _kit_building_badges(quote)
 	var profession_badges := _kit_profession_badges(quote)
 	if host._state.kit_badges != null:

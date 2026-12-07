@@ -602,11 +602,22 @@ func _test_player_vision_gates_foreign_trade(compiled: Dictionary, catalog: Dict
 	fogged.fill(0)
 	fogged[0] = 1
 	_expect("player vision freeze captures",
-		bool(ext.capture_economy_trade_visibility(fogged, true).get("ok", false)))
+		bool(ext.capture_economy_trade_visibility(fogged, true, fogged).get("ok", false)))
 	var blocked := _wait_for_trade_order(ext, 0, 10)
 	_expect("player cannot trade with a cell outside current vision",
 		int(blocked.orders.get("total", 0)) == 0 and
 		bool(ext.get_economy_report().get("trade_vision_gated", false)))
+	var discovered_foreign := PackedByteArray()
+	discovered_foreign.resize(5)
+	discovered_foreign.fill(0)
+	discovered_foreign[0] = 1
+	discovered_foreign[4] = 1
+	_expect("discovered foreign country can trade outside current vision",
+		bool(ext.capture_economy_trade_visibility(
+			fogged, true, discovered_foreign).get("ok", false)))
+	var discovered_order := _wait_for_trade_order_range(ext, 0, int(blocked.day) + 1, 12)
+	_expect("discovered foreign route is available",
+		int(discovered_order.orders.get("total", 0)) > 0)
 	var revealed := PackedByteArray()
 	revealed.resize(5)
 	revealed.fill(1)

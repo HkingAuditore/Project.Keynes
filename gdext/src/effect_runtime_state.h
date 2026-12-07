@@ -276,6 +276,12 @@
         std::string title;
         std::string description;
         std::string icon;
+        std::string archetype;
+        std::string mechanism_tag;
+        std::string flavor;
+        std::string synergy_hint;
+        std::vector<std::string> positive_lines;
+        std::vector<std::string> negative_lines;
         int32_t base_weight = 1;
         uint8_t fallback = 0;
         int32_t eligibility_code = 0;

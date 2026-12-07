@@ -11,12 +11,35 @@ class DispatchStub extends RefCounted:
 	var removed := false
 	var modern_unlocked := false
 	var single_source := false
+	var extra_source_cells: Array = []
+	var rich_prospect := false
 	var expedition_count := 0
 	var pending_target := -1
 	var preview_pending := false
 
 	func dispatch_cell_display_name(cell: int) -> String:
-		return {3: "长安", 8: "洛阳", 22: "临海新城", 24: "北方谷地"}.get(cell, "目的地")
+		return {3: "长安", 8: "洛阳", 22: "临海新城", 24: "北方谷地"}.get(cell, "聚落 %d" % cell)
+
+	func get_colonization_target_prospect(cell_idx: int) -> Dictionary:
+		if not rich_prospect:
+			return {}
+		return {
+			"ok": true, "cell_index": cell_idx, "title": "平原 · 温带森林",
+			"region": "区域 12, 8", "ownership": "无主之地", "owned": false,
+			"geo_summary": "平原 · 温带森林", "climate_text": "温带 · 温暖极湿",
+			"has_river": false, "habitability": 0.85, "habitability_caption": "优良",
+			"carrying_k_eff": 480, "population": 0,
+			"resources": [
+				{"id": "arable", "name": "旱地", "density_level": 5, "density_name": "丰饶", "reserve": 400000.0},
+				{"id": "fish", "name": "海洋鱼类", "density_level": 4, "density_name": "富集", "reserve": 200000.0},
+				{"id": "timber", "name": "木材", "density_level": 3, "density_name": "可采", "reserve": 120000.0},
+				{"id": "pasture", "name": "牧场", "density_level": 3, "density_name": "可采", "reserve": 90000.0},
+				{"id": "game", "name": "野生动物", "density_level": 3, "density_name": "可采", "reserve": 60000.0},
+				{"id": "soil", "name": "肥沃土壤", "density_level": 3, "density_name": "可采", "reserve": 50000.0},
+			],
+			"resource_gated": false,
+			"species": [{"text": "马铃薯"}, {"text": "韧皮纤维植物"}],
+		}
 
 	func get_family_expeditions(_offset: int, _limit: int) -> Dictionary:
 		return {"ok": true, "total": expedition_count, "busy": busy}
@@ -103,7 +126,8 @@ class DispatchStub extends RefCounted:
 		var source_names := PackedStringArray()
 		var surnames := PackedStringArray()
 		var all: Array = []
-		var source_cells: Array = [source] if source >= 0 else ([3] if single_source else [3, 8])
+		var source_cells: Array = [source] if source >= 0 else (
+			extra_source_cells if not extra_source_cells.is_empty() else ([3] if single_source else [3, 8]))
 		for cell in source_cells:
 			for i in range(count):
 				if (family > 0 and family != 11 + i) or (removed and i == 0):
@@ -373,6 +397,7 @@ func _run() -> void:
 	panel.queue_free()
 	await process_frame
 	await _run_density_and_layout()
+	await _run_small_screen_many_sources_layout()
 	await _run_manager_entrypoints()
 	_run_roster_entrypoint()
 	_run_controller_guard()
@@ -622,6 +647,49 @@ func _run_density_and_layout() -> void:
 		await process_frame
 		root.content_scale_factor = 1.0
 		root.size = Vector2i(1280, 720)
+
+
+## 回归：小屏幕（1280x720@1.0 与 1.25）+ 多出发聚落（8 座）+ 丰富目标勘察下，
+## 筛选栏必须保持单行水平滚动，目标勘察徽章受控，人群列表（RowsScroll）保留充足操作面积。
+func _run_small_screen_many_sources_layout() -> void:
+	var stub := DispatchStub.new()
+	stub.count = 4
+	stub.extra_source_cells = [538, 537, 597, 536, 535, 594, 534, 533]
+	stub.rich_prospect = true
+	var panel := _make_panel(stub)
+	panel.open_target(22)
+	for case_cfg in [[Vector2i(1280, 720), 1.0, 220.0], [Vector2i(1280, 720), 1.25, 134.0]]:
+		root.size = case_cfg[0]
+		root.content_scale_factor = case_cfg[1]
+		await process_frame
+		await process_frame
+		panel._layout_left_panel()
+		await process_frame
+		await process_frame
+		var filter_scroll := panel._state.source_filter_scroll
+		var prospect_card := panel._state.prospect_card
+		var rows_scroll := panel.get_node("%RowsScroll") as ScrollContainer
+		var badge_count := panel._state.prospect_resource_badges.get_child_count()
+		_expect("small screen (%s@%s) keeps 8-city filter single-row and preserves large roster area (rows_h=%.0f, filter_h=%.0f, prospect_h=%.0f)" % [
+				case_cfg[0], case_cfg[1], rows_scroll.size.y, filter_scroll.size.y, prospect_card.size.y],
+			filter_scroll.visible and filter_scroll.size.y <= 42.0
+			and prospect_card.visible and prospect_card.size.y <= 96.0
+			and badge_count <= 4
+			and rows_scroll.size.y >= float(case_cfg[2])
+			and not panel._state.preview_facts.visible
+			and not panel._state.route_facts.visible)
+	# 无家族平民移民不应展示空的「家风：无 / 效果：无」速读卡。
+	panel._show_family_preview({
+		"family_handle": 0, "source_cell": 538, "display_name": "无家族移民",
+		"population": 10, "maximum_population": 10, "travel_days": 8, "quote_token": 0,
+	})
+	_expect("commoner caravan hides empty trait/effect quick-read card",
+		not (panel.get_node("%PreviewQuickRead") as Control).visible
+		and panel._state.preview_origin.text.contains("可移 10 人"))
+	panel.queue_free()
+	await process_frame
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1280, 720)
 
 func _run_manager_entrypoints() -> void:
 	var panel := _make_panel(DispatchStub.new())

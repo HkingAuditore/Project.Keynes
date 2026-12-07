@@ -195,6 +195,18 @@ var habitat_mode: String = "legacy"
 @export var init_belt: float = 0.0
 @export var init_belt_scale: float = 0.035
 
+# ─── 地理成因潜势场与乘性门槛（map generation 仅一次）──────────────────
+## 绑定到生成期派生的地理成因潜势场。"none" 保持旧加法模型逐位兼容。
+@export_enum("none", "soil_fertility", "bio_npp", "orogenic_magmatic",
+	"sedimentary_basin", "evaporite_arid", "marine_nutrient") \
+var init_genesis_channel: String = "none"
+## 成因潜势场的非线性指数（>1 进一步拉大核心区与边缘区差距）。
+@export_range(0.1, 6.0, 0.1) var init_genesis_power: float = 1.0
+## 成因潜势场硬门槛：低于该值的地块直接置 0 且不进入排名候选池。
+@export_range(0.0, 1.0, 0.01) var init_genesis_min_threshold: float = 0.0
+## 开启后将 climate_fit 作为乘性门控因子而非加法项（气候不适直接归零）。
+@export var init_climate_fit_multiplicative: bool = false
+
 # ─── Optional climate suitability (bootstrap + daily pass) ───────────────
 # climate_*_opt/tol 作用在归一化后的 tn/moisture 上。
 @export var climate_temp_opt: float = 0.5

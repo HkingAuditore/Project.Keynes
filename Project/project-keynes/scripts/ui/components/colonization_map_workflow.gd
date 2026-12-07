@@ -494,6 +494,8 @@ static func _refresh_source_filter_bar(owner: ColonizationPlannerPanel, sources:
 	if bar == null:
 		return
 	var show_bar := owner._current_tab == "quotes" and owner._directory_mode and sources.size() > 1
+	if owner._state.source_filter_scroll != null:
+		owner._state.source_filter_scroll.visible = show_bar
 	bar.visible = show_bar
 	if not show_bar:
 		return
@@ -519,7 +521,7 @@ static func _refresh_source_filter_bar(owner: ColonizationPlannerPanel, sources:
 			(child as Button).set_pressed_no_signal(int(child.get_meta("source_cell", -1)) == owner._state.source_filter_cell)
 
 
-static func _add_source_filter_chip(owner: ColonizationPlannerPanel, bar: HFlowContainer,
+static func _add_source_filter_chip(owner: ColonizationPlannerPanel, bar: BoxContainer,
 		label: String, source_cell: int) -> void:
 	var chip := UIControlParts.button()
 	chip.toggle_mode = true

@@ -319,6 +319,9 @@ Dictionary DCWorldExt::run_boot_facade_pass(const Dictionary &knobs) {
         deposit_knobs["cell_count"] = n;
         deposit_knobs["habitat_mask"] = habitat;
         deposit_knobs["estuary"] = estuary;
+        if (!deposit_knobs.has("river_flow") && knobs.has("river_flow")) {
+            deposit_knobs["river_flow"] = knobs.get("river_flow", PackedFloat32Array());
+        }
         const Dictionary deposit = run_resource_deposit_pass(deposit_knobs);
         const bool deposit_ok = bool(deposit.get("ok", false));
         out["deposit_ok"] = deposit_ok;

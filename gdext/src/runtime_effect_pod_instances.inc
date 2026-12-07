@@ -37,6 +37,7 @@ bool RuntimeEffectPodAuthority::upsert_instance(
         same_identity == false &&
         instance.instance_id == input.instance_id &&
         definition.managed != 0 &&
+        definition.lifecycle != RuntimeEffectPodLifecycle::EVENT &&
         (instance.effect_applied != 0 ||
          instance.pending_transaction_id != 0);
     const bool carry_lifecycle = same_identity || managed_replacement;
@@ -151,14 +152,28 @@ bool RuntimeEffectPodAuthority::remove_instance(int64_t instance_id,
     // while their pending transaction is live, and the ACK clears lifecycle
     // state. Unmanaged instances keep the old immediate tombstone behaviour.
     if (definition.managed != 0 &&
+        definition.lifecycle != RuntimeEffectPodLifecycle::EVENT &&
         (instance.effect_applied != 0 ||
          instance.pending_transaction_id != 0)) {
         instance.retire_requested = 1;
         publish_current_state_or_defer();
         return true;
     }
+    if (definition.lifecycle == RuntimeEffectPodLifecycle::EVENT &&
+        instance.pending_transaction_id != 0) {
+        instance.retire_requested = 1;
+        publish_current_state_or_defer();
+        return true;
+    }
     instance.active = 0;
-    instance.retire_requested = 1;
+    if (definition.lifecycle == RuntimeEffectPodLifecycle::EVENT) {
+        instance.effect_applied = 0;
+        instance.applied_input_revision = 0;
+        instance.applied_stack_count = 0;
+        instance.retire_requested = 0;
+    } else {
+        instance.retire_requested = 1;
+    }
     publish_current_state_or_defer();
     return true;
 }
@@ -278,11 +293,15 @@ uint32_t RuntimeEffectPodAuthority::catchup_fire_never_fired_instances(
                 instance.retire_requested = 0;
                 continue;
             }
-            // A never-applied instance has no downstream row to remove, even
-            // though its reference object may carry an unresolved command.
-            // Retire the row now so a later ENSURE cannot resurrect it.
-            if (instance.effect_applied == 0) {
+            // A never-applied instance (or one-shot EVENT) has no downstream
+            // reversible Modifier row to remove. Retire the row now so a later
+            // ENSURE cannot resurrect it.
+            if (instance.effect_applied == 0 ||
+                definition.lifecycle == RuntimeEffectPodLifecycle::EVENT) {
                 instance.active = 0;
+                instance.effect_applied = 0;
+                instance.applied_input_revision = 0;
+                instance.applied_stack_count = 0;
                 instance.retire_requested = 0;
                 instance.next_due_day = fire_day + 1;
                 continue;

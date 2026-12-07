@@ -193,6 +193,7 @@ struct RuntimeEnvironmentSnapshot {
     std::vector<uint8_t> trade_passable_lut;
     std::vector<int32_t> trade_move_cost_lut;
     std::vector<uint8_t> visible;
+    std::vector<uint8_t> explored;
     std::vector<uint8_t> military_base_landform;
     std::vector<uint8_t> military_settlement_tier;
     std::vector<float> building_resource_reserve;

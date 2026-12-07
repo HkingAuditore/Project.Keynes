@@ -620,7 +620,8 @@ bool capture_trade_topology(NativeEconomyRuntime &economy, const int32_t *neighb
     uint64_t generation, std::string &error, const uint8_t *landform, const uint8_t *river,
     const uint8_t *vegetation = nullptr, const uint8_t *cover = nullptr);
 bool capture_trade_visibility(NativeEconomyRuntime &economy, const uint8_t *visible,
-    int32_t count, bool solved, bool from_map, std::string &error);
+    int32_t count, const uint8_t *explored, int32_t explored_count,
+    bool solved, bool from_map, std::string &error);
 godot::Dictionary poll_events(const NativeEconomyRuntime &economy, const godot::Dictionary &opts);
 godot::Dictionary trace_report(const NativeEconomyRuntime &economy);
 bool set_cell_tag_override_for_test(NativeEconomyRuntime &economy, const std::string &tag_key, int32_t cell, bool on);

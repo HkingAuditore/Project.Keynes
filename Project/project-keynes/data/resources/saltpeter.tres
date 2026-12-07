@@ -9,7 +9,7 @@ discovery_technology_tags = PackedStringArray("tech.gunpowder_formulation")
 display_name = "硝石"
 reserve_component = &"cell.res_saltpeter_reserve"
 init_reserve_scale = 8.0
-init_min_coverage = 0.03
+init_min_coverage = 0.0
 init_min_reserve = 948452.0
 land_only = true
 temp_lo = 0.0
@@ -25,23 +25,13 @@ decay_self = 0.0015
 init_base = -800.0
 init_temp = 300.0
 init_moisture = -550.0
-init_noise = 550.0
+init_noise = 0.25
 init_noise_scale = 0.08
 init_landform_weights = {
-4: 200.0,
-5: 300.0,
-10: 550.0,
-11: 700.0,
-13: 300.0,
-15: 450.0
+11: 0.70,
+10: 0.35
 }
-init_vegetation_weights = {
-0: 300.0,
-10: 300.0,
-16: 625.0,
-17: 700.0,
-18: 300.0
-}
+init_vegetation_weights = {}
 climate_temp_opt = 0.7
 climate_temp_tol = 0.38
 climate_moisture_opt = 0.22
@@ -50,5 +40,14 @@ init_climate_fit = 700.0
 runtime_climate_fit_weight = 0.55
 decay_stress = 2.0
 geology_family_id = &"evaporite"
-init_province = 300.0
-init_belt = 200.0
+init_province = 0.80
+init_belt = 0.55
+init_genesis_channel = "evaporite_arid"
+init_genesis_power = 1.6
+init_genesis_min_threshold = 0.15
+init_target_coverage = 0.03
+init_micro_coverage = 0.04
+init_micro_reserve_share = 0.06
+init_micro_min_reserve = 250000.0
+init_target_reserve_density = 15000000.0
+init_richness_exponent = 3.2

@@ -50,11 +50,63 @@ func _init() -> void:
 	var effect_ir: Dictionary = effect.compile_native_catalog()
 	assert(bool(effect_ir.get("ok", false)))
 	assert(effect_ir.era_reward_pool_ids.size() == EraRewardCatalogScript.POOL_COUNT)
+	assert(not effect_ir.era_reward_pool_ids.has("era_reward.pool.stone"))
+	assert(effect_ir.era_reward_option_archetypes.size() == reward.era_reward_option_ids.size())
+	assert(effect_ir.era_reward_option_positive_lines.size() >= reward.era_reward_option_ids.size())
+	assert(effect_ir.era_reward_option_negative_lines.size() >= reward.era_reward_option_ids.size())
 	var ext := DCWorldExt.new()
 	var configured: Dictionary = ext.configure_effects(_without_ok(effect_ir))
 	assert(bool(configured.get("ok", false)), String(configured.get("reason", "")))
-	print("[PASS] era reward catalog: %d pools / %d options" % [
-		reward.era_reward_pool_ids.size(), reward.era_reward_option_ids.size()])
+	# Exhaustive runtime verification: apply EVERY single one of the 90 era-reward
+	# modifier definitions on a live country handle and assert EVERY term changes
+	# its stat to the exact authored value (neither silently clamped nor no-op).
+	var ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
+	ext.create_entities(1)
+	var modifiers = ModifierFacadeScript.new()
+	var mod_cfg: Dictionary = modifiers.configure(ext, 4)
+	assert(bool(mod_cfg.get("ok", false)), String(mod_cfg.get("reason", "")))
+	var verified_terms := 0
+	var failures := PackedStringArray()
+	var seq := 1
+	for spec in EraRewardCatalogScript.all_option_modifier_specs():
+		var def_key: StringName = spec.definition_key
+		var country_handle := (1 << 32) | seq
+		var req_id: int = modifiers.queue_apply(
+			def_key,
+			{"domain": ModifierFacadeScript.Domain.COUNTRY,
+			 "scope": ModifierFacadeScript.Scope.ENTITY,
+			 "entity_handle": country_handle},
+			{"type": 0x45524152, "id": seq},
+			-1, 1, 0, 200)
+		if req_id <= 0:
+			failures.append("apply failed for %s" % String(def_key))
+			seq += 1
+			continue
+		ext.run_modifier_daily(0)
+		for term in spec.terms:
+			var stat := String(term.stat)
+			var op := int(term.operation)
+			var val := float(term.value)
+			var baseline := 0.5 if stat == "country.ideology.opinion_factor_floor" else (0.0 if op == 0 else 1.0)
+			var actual := float(ext.evaluate_modifier_stat(1, country_handle, 0, stat, baseline))
+			var expected := (baseline + val) if op == 0 else (baseline * val)
+			if is_equal_approx(actual, baseline):
+				failures.append("no-op term on %s stat=%s baseline=%s actual=%s" % [
+					String(def_key), stat, str(baseline), str(actual)])
+			elif absf(actual - expected) > 0.002:
+				failures.append("value mismatch on %s stat=%s expected=%s actual=%s" % [
+					String(def_key), stat, str(expected), str(actual)])
+			else:
+				verified_terms += 1
+		seq += 1
+	if not failures.is_empty():
+		for f in failures:
+			push_error("[FAIL] " + f)
+		print("[FAIL] era reward catalog: %d term failures" % failures.size())
+		quit(1)
+		return
+	print("[PASS] era reward catalog: %d pools / %d options / %d live modifier terms verified" % [
+		reward.era_reward_pool_ids.size(), reward.era_reward_option_ids.size(), verified_terms])
 	quit(0)
 
 func _without_ok(source: Dictionary) -> Dictionary:

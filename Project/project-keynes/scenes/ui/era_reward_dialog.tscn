@@ -1,14 +1,41 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/era_reward_dialog.gd" id="1_script"]
 [ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="2_theme"]
 [ext_resource type="PackedScene" path="res://scenes/ui/era_reward_choice.tscn" id="3_choice"]
-[ext_resource type="PackedScene" path="res://scenes/ui/metric_card.tscn" id="4_metric"]
-[ext_resource type="StyleBox" path="res://assets/ui/era/era_note_style.tres" id="5_paper"]
-[ext_resource type="Texture2D" path="res://assets/ui/paper_aux_v1/torn_note_v1.tres" id="6_paper_texture"]
-[ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="7_icon_badge"]
+[ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="4_icon_badge"]
 
-[sub_resource type="StyleBoxEmpty" id="Empty"]
+[sub_resource type="StyleBoxFlat" id="DismissBtnStyle"]
+bg_color = Color(0.16, 0.12, 0.09, 0.85)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.76, 0.60, 0.30, 0.75)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="DismissBtnHover"]
+bg_color = Color(0.26, 0.19, 0.12, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.96, 0.78, 0.36, 0.95)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+content_margin_left = 18.0
+content_margin_top = 8.0
+content_margin_right = 18.0
+content_margin_bottom = 8.0
 
 [node name="EraRewardDialog" type="Control"]
 process_mode = 3
@@ -19,319 +46,161 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 2
+mouse_filter = 0
 theme = ExtResource("2_theme")
 script = ExtResource("1_script")
 
-[node name="Popup" type="VBoxContainer" parent="."]
+[node name="Scrim" type="ColorRect" parent="."]
 unique_name_in_owner = true
-layout_mode = 0
-offset_left = 350.0
-offset_top = 238.0
-offset_right = 930.0
-offset_bottom = 690.0
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="Overview" type="PanelContainer" parent="Popup"]
-layout_mode = 2
-mouse_filter = 0
-theme_override_styles/panel = ExtResource("5_paper")
-
-[node name="Underlay" type="Control" parent="Popup/Overview"]
-show_behind_parent = true
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Paper" type="NinePatchRect" parent="Popup/Overview/Underlay"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 3.0
-offset_top = 4.0
-offset_right = 3.0
-offset_bottom = 4.0
-mouse_filter = 2
-self_modulate = Color(0.82, 0.74, 0.61, 0.85)
-texture = ExtResource("6_paper_texture")
-patch_margin_left = 32
-patch_margin_top = 32
-patch_margin_right = 32
-patch_margin_bottom = 32
-axis_stretch_horizontal = 1
-axis_stretch_vertical = 1
-
-[node name="Margin" type="MarginContainer" parent="Popup/Overview"]
-layout_mode = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 16
-
-[node name="Column" type="VBoxContainer" parent="Popup/Overview/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="Header" type="HBoxContainer" parent="Popup/Overview/Margin/Column"]
-layout_mode = 2
-
-[node name="CountryName" type="Label" parent="Popup/Overview/Margin/Column/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "国家概况"
-theme_type_variation = &"PKSectionTitle"
-text_overrun_behavior = 3
-theme_override_font_sizes/font_size = 22
-
-[node name="Close" type="Button" parent="Popup/Overview/Margin/Column/Header"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 36)
-layout_mode = 2
-theme_type_variation = &"PKDossierLink"
-text = "收起"
-theme_override_font_sizes/font_size = 16
-
-[node name="Metrics" type="GridContainer" parent="Popup/Overview/Margin/Column"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 6
-columns = 3
-
-[node name="GDP" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="PerCapitaGDP" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="CPI" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="PPI" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="Territory" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="Satisfaction" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="LivingStandard" parent="Popup/Overview/Margin/Column/Metrics" instance=ExtResource("4_metric")]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_styles/panel = SubResource("Empty")
-
-[node name="ProblemRule" type="ColorRect" parent="Popup/Overview/Margin/Column"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 1)
-layout_mode = 2
-mouse_filter = 2
-color = Color(0.42, 0.29, 0.16, 0.3)
-
-[node name="AlertIcons" type="GridContainer" parent="Popup/Overview/Margin/Column"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 4
-columns = 3
-
-[node name="Unemployment" type="HBoxContainer" parent="Popup/Overview/Margin/Column/AlertIcons"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_constants/separation = 3
-
-[node name="Icon" parent="Popup/Overview/Margin/Column/AlertIcons/Unemployment" instance=ExtResource("7_icon_badge")]
-custom_minimum_size = Vector2(34, 30)
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Popup/Overview/Margin/Column/AlertIcons/Unemployment"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "失业率偏高"
-theme_type_variation = &"PKMutedLabel"
-theme_override_font_sizes/font_size = 14
-text_overrun_behavior = 3
-
-[node name="Survival" type="HBoxContainer" parent="Popup/Overview/Margin/Column/AlertIcons"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_constants/separation = 3
-
-[node name="Icon" parent="Popup/Overview/Margin/Column/AlertIcons/Survival" instance=ExtResource("7_icon_badge")]
-custom_minimum_size = Vector2(34, 30)
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Popup/Overview/Margin/Column/AlertIcons/Survival"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "温饱满意度不足"
-theme_type_variation = &"PKMutedLabel"
-theme_override_font_sizes/font_size = 14
-text_overrun_behavior = 3
-
-[node name="ConsumerShortage" type="HBoxContainer" parent="Popup/Overview/Margin/Column/AlertIcons"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_constants/separation = 3
-
-[node name="Icon" parent="Popup/Overview/Margin/Column/AlertIcons/ConsumerShortage" instance=ExtResource("7_icon_badge")]
-custom_minimum_size = Vector2(34, 30)
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Popup/Overview/Margin/Column/AlertIcons/ConsumerShortage"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "纺织与消费品短缺"
-theme_type_variation = &"PKMutedLabel"
-theme_override_font_sizes/font_size = 14
-text_overrun_behavior = 3
-
-[node name="IndustrialShortage" type="HBoxContainer" parent="Popup/Overview/Margin/Column/AlertIcons"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_constants/separation = 3
-
-[node name="Icon" parent="Popup/Overview/Margin/Column/AlertIcons/IndustrialShortage" instance=ExtResource("7_icon_badge")]
-custom_minimum_size = Vector2(34, 30)
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Popup/Overview/Margin/Column/AlertIcons/IndustrialShortage"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "工业物资短缺"
-theme_type_variation = &"PKMutedLabel"
-theme_override_font_sizes/font_size = 14
-text_overrun_behavior = 3
-
-[node name="Vacancies" type="HBoxContainer" parent="Popup/Overview/Margin/Column/AlertIcons"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_constants/separation = 3
-
-[node name="Icon" parent="Popup/Overview/Margin/Column/AlertIcons/Vacancies" instance=ExtResource("7_icon_badge")]
-custom_minimum_size = Vector2(34, 30)
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Popup/Overview/Margin/Column/AlertIcons/Vacancies"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "岗位空缺严重"
-theme_type_variation = &"PKMutedLabel"
-theme_override_font_sizes/font_size = 14
-text_overrun_behavior = 3
-
-[node name="Clear" type="HBoxContainer" parent="Popup/Overview/Margin/Column/AlertIcons"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 1
-theme_override_constants/separation = 3
-
-[node name="Icon" parent="Popup/Overview/Margin/Column/AlertIcons/Clear" instance=ExtResource("7_icon_badge")]
-custom_minimum_size = Vector2(34, 30)
-layout_mode = 2
-
-[node name="Text" type="Label" parent="Popup/Overview/Margin/Column/AlertIcons/Clear"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-text = "暂无突出问题"
-theme_type_variation = &"PKMutedLabel"
-theme_override_font_sizes/font_size = 14
-text_overrun_behavior = 3
-
-[node name="Rewards" type="PanelContainer" parent="Popup"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_vertical = 3
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 0
-theme_override_styles/panel = SubResource("Empty")
+color = Color(0.05, 0.04, 0.03, 0.76)
 
-[node name="Margin" type="MarginContainer" parent="Popup/Rewards"]
-layout_mode = 2
-theme_override_constants/margin_left = 4
-theme_override_constants/margin_top = 0
-theme_override_constants/margin_right = 4
-theme_override_constants/margin_bottom = 6
+[node name="AmbientMotes" type="CPUParticles2D" parent="."]
+unique_name_in_owner = true
+position = Vector2(640, 360)
+emitting = false
+amount = 28
+lifetime = 3.2
+emission_shape = 3
+emission_rect_extents = Vector2(540, 280)
+direction = Vector2(0, -1)
+spread = 40.0
+gravity = Vector2(0, -12)
+initial_velocity_min = 8.0
+initial_velocity_max = 26.0
+scale_amount_min = 1.5
+scale_amount_max = 3.5
+color = Color(1, 0.84, 0.42, 0.45)
 
-[node name="Column" type="VBoxContainer" parent="Popup/Rewards/Margin"]
+[node name="Popup" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 160.0
+offset_top = 80.0
+offset_right = 1120.0
+offset_bottom = 660.0
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="StageHeader" type="VBoxContainer" parent="Popup"]
+unique_name_in_owner = true
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="KickerRow" type="HBoxContainer" parent="Popup/StageHeader"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
 theme_override_constants/separation = 8
 
-[node name="Title" type="Label" parent="Popup/Rewards/Margin/Column"]
+[node name="EraIcon" parent="Popup/StageHeader/KickerRow" instance=ExtResource("4_icon_badge")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
 layout_mode = 2
-text = "选择一项时代奖励"
-theme_type_variation = &"PKPaperTag"
-size_flags_horizontal = 0
 
-[node name="CardsScroll" type="ScrollContainer" parent="Popup/Rewards/Margin/Column"]
+[node name="Kicker" type="Label" parent="Popup/StageHeader/KickerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "时代抉择"
+theme_override_colors/font_color = Color(0.95, 0.78, 0.38, 0.95)
+theme_override_font_sizes/font_size = 15
+
+[node name="StageTitle" type="Label" parent="Popup/StageHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+text = "步入新时代 · 择一国策遗产"
+theme_override_colors/font_color = Color(0.99, 0.94, 0.82, 1)
+theme_override_colors/font_outline_color = Color(0.10, 0.06, 0.02, 0.9)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 30
+
+[node name="StageSubtitle" type="Label" parent="Popup/StageHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+text = "每项时代遗产均为永久抉择，请结合当前流派与资源禀赋权衡取舍"
+theme_override_colors/font_color = Color(0.84, 0.76, 0.62, 0.92)
+theme_override_font_sizes/font_size = 14
+
+[node name="GoldRule" type="ColorRect" parent="Popup/StageHeader"]
+custom_minimum_size = Vector2(360, 2)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+color = Color(0.88, 0.69, 0.30, 0.55)
+
+[node name="CardsScroll" type="ScrollContainer" parent="Popup"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="CardGrid" type="GridContainer" parent="Popup/Rewards/Margin/Column/CardsScroll"]
+[node name="CardGrid" type="GridContainer" parent="Popup/CardsScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/v_separation = 8
-columns = 1
+size_flags_vertical = 3
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 14
+columns = 3
 
-[node name="Card0" parent="Popup/Rewards/Margin/Column/CardsScroll/CardGrid" instance=ExtResource("3_choice")]
+[node name="Card0" parent="Popup/CardsScroll/CardGrid" instance=ExtResource("3_choice")]
 layout_mode = 2
 
-[node name="Card1" parent="Popup/Rewards/Margin/Column/CardsScroll/CardGrid" instance=ExtResource("3_choice")]
+[node name="Card1" parent="Popup/CardsScroll/CardGrid" instance=ExtResource("3_choice")]
 layout_mode = 2
 
-[node name="Card2" parent="Popup/Rewards/Margin/Column/CardsScroll/CardGrid" instance=ExtResource("3_choice")]
+[node name="Card2" parent="Popup/CardsScroll/CardGrid" instance=ExtResource("3_choice")]
 layout_mode = 2
 
-[node name="Status" type="Label" parent="Popup/Rewards/Margin/Column"]
+[node name="Footer" type="VBoxContainer" parent="Popup"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Status" type="Label" parent="Popup/Footer"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-text = ""
+horizontal_alignment = 1
 autowrap_mode = 2
 theme_type_variation = &"PKEraRewardStatus"
+theme_override_colors/font_color = Color(0.98, 0.56, 0.48, 1)
+theme_override_font_sizes/font_size = 15
+
+[node name="Actions" type="HBoxContainer" parent="Popup/Footer"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 16
+
+[node name="Close" type="Button" parent="Popup/Footer/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 40)
+layout_mode = 2
+theme_override_styles/normal = SubResource("DismissBtnStyle")
+theme_override_styles/hover = SubResource("DismissBtnHover")
+theme_override_styles/pressed = SubResource("DismissBtnStyle")
+theme_override_colors/font_color = Color(0.94, 0.87, 0.72, 1)
+theme_override_colors/font_hover_color = Color(1, 0.94, 0.76, 1)
+theme_override_font_sizes/font_size = 15
+text = "暂缓决定 · 查看地图"
+
+[node name="Hint" type="Label" parent="Popup/Footer"]
+layout_mode = 2
+horizontal_alignment = 1
+text = "点击卡牌或按 1 / 2 / 3 颁布 · 按 Esc 或点击空白处暂缓"
+theme_override_colors/font_color = Color(0.75, 0.68, 0.56, 0.78)
+theme_override_font_sizes/font_size = 12
+
+[node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true
+bus = &"Master"

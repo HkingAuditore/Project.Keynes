@@ -421,7 +421,8 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
     cap(_cell_hazard_today_mask); cap(_cell_dry_streak_days);
     cap(_cell_days_since_hazard); cap(_cell_previous_hazard_mask);
     cap(_cell_weather_type); cap(_cell_cover);
-    cap(_epoch_cell_country); cap(_epoch_cell_visible); cap(_epoch_country_technologies);
+    cap(_epoch_cell_country); cap(_epoch_cell_visible);
+    cap(_epoch_country_discovered); cap(_epoch_country_technologies);
     cap(_epoch_country_population);
     cap(_city_output_shared_goods_q16); cap(_city_output_cell_offsets);
     cap(_city_output_good_indices); cap(_city_output_factors_q16);

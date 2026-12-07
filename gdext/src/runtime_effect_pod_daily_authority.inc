@@ -65,9 +65,25 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
             }
             continue;
         }
+        // EVENT (EVENT_ONCE) delivers one payout per instance generation.
+        // Mirrors EffectRuntime::run_slice(): if an EVENT instance already
+        // fired and has no live pending transaction (e.g. rejected, compacted,
+        // or restored from a pre-fix state), retire it directly without
+        // emitting a reversible Modifier REMOVE transaction.
+        if (definition.lifecycle == RuntimeEffectPodLifecycle::EVENT &&
+            instance.fire_sequence > 0) {
+            content_changed = true;
+            instance.active = 0;
+            instance.effect_applied = 0;
+            instance.applied_input_revision = 0;
+            instance.applied_stack_count = 0;
+            instance.retire_requested = 0;
+            continue;
+        }
         if (instance.expires_day >= 0 && instance.expires_day <= day) {
             content_changed = true;
-            if (definition.managed != 0 && instance.effect_applied != 0) {
+            if (definition.managed != 0 && instance.effect_applied != 0 &&
+                definition.lifecycle != RuntimeEffectPodLifecycle::EVENT) {
                 RuntimeEffectPodTransaction transaction;
                 if (!append_retirement_transaction(
                         _next, definition, instance, day, emitted, transaction,
@@ -81,6 +97,10 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
                 continue;
             }
             instance.active = 0;
+            instance.effect_applied = 0;
+            instance.applied_input_revision = 0;
+            instance.applied_stack_count = 0;
+            instance.retire_requested = 0;
             continue;
         }
         // An explicit retire is a request to remove the live row now, not a
@@ -92,8 +112,12 @@ bool RuntimeEffectPodAuthority::plan_day(int64_t day, uint64_t input_generation,
         }
         content_changed = true;
         if (instance.retire_requested != 0) {
-            if (definition.managed == 0 || instance.effect_applied == 0) {
+            if (definition.managed == 0 || instance.effect_applied == 0 ||
+                definition.lifecycle == RuntimeEffectPodLifecycle::EVENT) {
                 instance.active = 0;
+                instance.effect_applied = 0;
+                instance.applied_input_revision = 0;
+                instance.applied_stack_count = 0;
                 instance.retire_requested = 0;
                 continue;
             }
@@ -305,7 +329,8 @@ bool RuntimeEffectPodAuthority::apply_ack(const RuntimeDomainAck &ack,
                     instance.effect_applied = 0;
                     instance.applied_input_revision = 0;
                     instance.applied_stack_count = 0;
-                    if (instance.retire_requested) {
+                    if (instance.retire_requested ||
+                        definition.lifecycle == RuntimeEffectPodLifecycle::EVENT) {
                         instance.active = 0;
                         instance.retire_requested = 0;
                     }

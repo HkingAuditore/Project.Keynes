@@ -441,7 +441,14 @@ func show_era_reward_pending(host) -> void:
 
 func close_era_reward_offer(host) -> void:
 	if host._era_reward_dialog != null:
+		var was_open: bool = host._era_reward_dialog.is_offer_open()
+		var source_ctrl: Control = host._era_reward_dialog.selected_card_control() \
+			if host._era_reward_dialog.has_method("selected_card_control") else null
 		host._era_reward_dialog.close_offer()
+		if was_open and source_ctrl != null and host._era_flight != null and host._era_indicator != null:
+			host._era_flight.play(source_ctrl, host._era_indicator.icon_origin())
+		if host._era_indicator != null:
+			host._era_indicator.set_expanded(false)
 
 
 

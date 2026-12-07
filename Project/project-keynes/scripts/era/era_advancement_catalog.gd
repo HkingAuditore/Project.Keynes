@@ -7,10 +7,10 @@ extends RefCounted
 ## (0 = stone … 10 = intelligent). A *target* era is the era the player is
 ## advancing into, so rules exist for target eras 1..10. Advancing into target
 ## era `t` grants `eras[t].milestone_id`; the stone milestone
-## (`tech.settled_knowledge`, era 0) is granted as a prelude of the first
-## advancement when the country does not hold it yet (see
-## `prelude_milestone_ids()`), so its buff and the stone era-reward pool are
-## never lost after milestones stopped being researchable.
+## (`tech.settled_knowledge`, era 0) is granted alongside the agrarian milestone
+## when the first advancement completes (see `prelude_milestone_ids()`), so its
+## static buff is preserved without triggering an early era-reward choice while
+## procurement is still in progress. Era-reward pools exist for target eras 1..10.
 ##
 ## Goods quantities are fixed-point GOODS_SCALE units (1 unit = 1000).
 ## required = floor + per_cell × frozen territory cells.

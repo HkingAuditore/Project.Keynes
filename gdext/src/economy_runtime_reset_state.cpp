@@ -479,6 +479,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     std::atomic_store_explicit(&_tag_snapshot,
         std::shared_ptr<const TagSnapshot>(), std::memory_order_release);
     _epoch_cell_visible.clear();
+    _epoch_country_discovered.clear();
     _epoch_player_country_slot = -1;
     _epoch_trade_vision_gated = false;
     _trade_visibility_manual = false;

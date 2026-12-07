@@ -132,6 +132,12 @@ func set_compact_summary(data: Dictionary) -> void:
 	queue_redraw()
 
 
+func set_selected_state(selected: bool) -> void:
+	set_pressed_no_signal(selected)
+	_sync_visual_state()
+	queue_redraw()
+
+
 func apply_preview_summary(_traits: Dictionary, _effects: Dictionary) -> void:
 	if _name == null:
 		_ready()

@@ -69,7 +69,7 @@ static func _on_source_city_selected(owner: ColonizationPlannerPanel, index: int
 		owner._selected_quote.clear()
 		owner._detail_valid = false
 		for row in owner._quote_row_refs.values():
-			row.set_pressed_no_signal(false)
+			row.call("set_selected_state", false)
 		owner._show_family_preview({})
 		owner._update_start_enabled()
 		return
@@ -221,8 +221,8 @@ static func _on_reusable_quote_pressed(owner: ColonizationPlannerPanel, row: But
 static func _on_quote_row_pressed(owner: ColonizationPlannerPanel, quote: Dictionary, row: Button) -> void:
 	for child in owner._list.get_children():
 		if child is Button and child != row:
-			(child as Button).set_pressed_no_signal(false)
-	row.set_pressed_no_signal(true)
+			child.call("set_selected_state", false)
+	row.call("set_selected_state", true)
 	owner._select_quote(quote)
 
 

@@ -56,8 +56,10 @@ bool capture_trade_topology(NativeEconomyRuntime &economy, const int32_t *neighb
         passable, move_cost, count, generation, error, landform, river, vegetation, cover);
 }
 bool capture_trade_visibility(NativeEconomyRuntime &economy, const uint8_t *visible,
-    int32_t count, bool solved, bool from_map, std::string &error) {
-    return economy.capture_trade_visibility(visible, count, solved, from_map, error);
+    int32_t count, const uint8_t *explored, int32_t explored_count,
+    bool solved, bool from_map, std::string &error) {
+    return economy.capture_trade_visibility(visible, count, explored, explored_count,
+        solved, from_map, error);
 }
 
 bool valid_family_effect_entity_handle(const NativeEconomyRuntime &economy,

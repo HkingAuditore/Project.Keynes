@@ -226,6 +226,7 @@ Dictionary DCWorldExt::capture_runtime_inputs(const Dictionary &inputs) {
         !copy_u8("trade_passable_lut", snapshot.trade_passable_lut) ||
         !copy_i32("trade_move_cost_lut", snapshot.trade_move_cost_lut) ||
         !copy_u8("visible", snapshot.visible) ||
+        !copy_u8("explored", snapshot.explored) ||
         !copy_f32("building_resource_reserve", snapshot.building_resource_reserve) ||
         !copy_f32("building_resource_extra", snapshot.building_resource_extra)) {
         out["ok"] = false;
@@ -284,6 +285,7 @@ Dictionary DCWorldExt::capture_runtime_inputs(const Dictionary &inputs) {
         infer_cells(snapshot.cell_lat_norm.size());
         infer_cells(snapshot.canal_water.size());
         infer_cells(snapshot.visible.size());
+        infer_cells(snapshot.explored.size());
         infer_cells(snapshot.building_resource_reserve.size());
         infer_cells(snapshot.building_resource_extra.size());
     }
@@ -336,6 +338,7 @@ Dictionary DCWorldExt::capture_runtime_inputs(const Dictionary &inputs) {
         !cell_size_ok_u8(snapshot.is_water) || !cell_size_ok_u8(snapshot.has_river) ||
         !cell_size_ok_u8(snapshot.canal_edge_mask) ||
         !cell_size_ok_u8(snapshot.visible) ||
+        !cell_size_ok_u8(snapshot.explored) ||
         !cell_size_ok_u8(snapshot.military_base_landform) ||
         !cell_size_ok_u8(snapshot.military_settlement_tier) ||
         ((!snapshot.trade_passable_lut.empty() ||

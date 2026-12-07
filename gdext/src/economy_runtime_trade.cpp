@@ -223,7 +223,8 @@ bool NativeEconomyRuntime::capture_trade_topology(
 }
 
 bool NativeEconomyRuntime::capture_trade_visibility(
-        const uint8_t *visible, int32_t count, bool fog_solved, bool from_map,
+        const uint8_t *visible, int32_t count, const uint8_t *explored,
+        int32_t explored_count, bool fog_solved, bool from_map,
         std::string &error) {
     _trade_visibility_manual = !from_map;
     _epoch_player_country_slot = _country_runtime != nullptr
@@ -231,20 +232,33 @@ bool NativeEconomyRuntime::capture_trade_visibility(
     if (!fog_solved) {
         _epoch_trade_vision_gated = false;
         _epoch_cell_visible.clear();
+        _epoch_country_discovered.clear();
         return true;
     }
-    if (!_configured || visible == nullptr || count != _cell_count.get()) {
+    if (!_configured || visible == nullptr || explored == nullptr ||
+        count != _cell_count.get() || explored_count != _cell_count.get()) {
         error = "trade_visibility_snapshot_invalid";
         return false;
     }
     _epoch_cell_visible.assign(visible, visible + count);
+    _epoch_country_discovered.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)), 0);
+    if (_epoch_cell_country.size() == static_cast<size_t>(_cell_count.get())) {
+        for (int32_t cell = 0; cell < _cell_count.get(); ++cell) {
+            if (explored[cell] == 0) continue;
+            const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
+            if (country >= 0 && country < _epoch_country_count) {
+                _epoch_country_discovered[static_cast<size_t>(country)] = 1;
+            }
+        }
+    }
     _epoch_trade_vision_gated = true;
     return true;
 }
 
 bool NativeEconomyRuntime::trade_vision_allows_pair(
         int32_t source, int32_t destination) const {
-    // 未解算 = 全知。解算后只有玩家开局国参与的订单要求两端当前可见；
+    // 未解算 = 全知。解算后只有玩家开局国参与的订单要求对端国家已发现；
     // AI↔AI 与走廊格不受玩家迷雾限制。
     if (!_epoch_trade_vision_gated) return true;
     if (source < 0 || destination < 0 || source >= _cell_count.get() ||
@@ -253,9 +267,17 @@ bool NativeEconomyRuntime::trade_vision_allows_pair(
     const int32_t player = _epoch_player_country_slot;
     if (player < 0) return true;
     if (_epoch_cell_country.size() != static_cast<size_t>(_cell_count.get())) return true;
-    if (_epoch_cell_country[static_cast<size_t>(source)] != player &&
-        _epoch_cell_country[static_cast<size_t>(destination)] != player) {
+    const int32_t source_country = _epoch_cell_country[static_cast<size_t>(source)];
+    const int32_t destination_country =
+        _epoch_cell_country[static_cast<size_t>(destination)];
+    if (source_country != player && destination_country != player) {
         return true;
+    }
+    const int32_t foreign_country =
+        source_country == player ? destination_country : source_country;
+    if (foreign_country >= 0 && foreign_country != player) {
+        return foreign_country < static_cast<int32_t>(_epoch_country_discovered.size()) &&
+            _epoch_country_discovered[static_cast<size_t>(foreign_country)] != 0;
     }
     return _epoch_cell_visible[static_cast<size_t>(source)] != 0 &&
         _epoch_cell_visible[static_cast<size_t>(destination)] != 0;

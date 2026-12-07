@@ -223,6 +223,7 @@ struct RuntimeEconomyDayInput {
     // temp, temp30, moisture, PAW, precip, snow, weather, elevation, temp365
     std::array<std::vector<float>, 9> fields;
     std::array<std::vector<uint8_t>, 6> geography; // terrain, landform, vegetation, water, river, visibility
+    std::vector<uint8_t> explored;
     // weather_type, cover
     std::array<std::vector<uint8_t>, 2> climate_u8;
     // Dense cell * 6 + direction indices, shared by the frozen day-input copies.

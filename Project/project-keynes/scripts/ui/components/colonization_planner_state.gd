@@ -38,7 +38,8 @@ var kit_badges: BadgeRow
 var kit_prof_kicker: Label
 var kit_prof_badges: BadgeRow
 var route_notes: InspectorNoteList
-var source_filter_bar: HFlowContainer
+var source_filter_scroll: ScrollContainer
+var source_filter_bar: BoxContainer
 var source_filter_cell := -1
 var source_filter_identity := ""
 var traits_block: Control

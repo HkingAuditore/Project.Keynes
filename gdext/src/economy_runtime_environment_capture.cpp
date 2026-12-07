@@ -90,7 +90,9 @@ bool NativeEconomyRuntime::capture_worker_day_input(
                 input.climate_u8[1].data(), _cell_count.get(), error)) return false;
         if ((input.fog_solved || !trade_visibility_manual()) &&
             !capture_trade_visibility(input.geography[5].empty() ? nullptr : input.geography[5].data(),
-                static_cast<int32_t>(input.geography[5].size()), input.fog_solved, true, error)) return false;
+                static_cast<int32_t>(input.geography[5].size()),
+                input.explored.empty() ? nullptr : input.explored.data(),
+                static_cast<int32_t>(input.explored.size()), input.fog_solved, true, error)) return false;
     }
     if (needs_building_context_capture(input.day) &&
         !capture_building_context(input.day, input.fields[7].data(),

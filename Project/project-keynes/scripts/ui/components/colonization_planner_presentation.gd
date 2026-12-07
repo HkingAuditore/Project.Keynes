@@ -53,24 +53,49 @@ static func _layout_left_panel(host) -> void:
 	body.visible = not picking_map
 	if footer != null:
 		footer.visible = not picking_map
+	if picking_map and host._state.source_filter_scroll != null:
+		host._state.source_filter_scroll.visible = false
 	var bottom_reserve := UITokens.ARCHIVE_EDGE_INSET if touch \
 		else (CountryActionBar.BAR_HEIGHT + UITokens.ARCHIVE_EDGE_INSET)
 	var full_h := maxf(0.0, viewport_size.y - host.position.y - bottom_reserve)
 	host.size = Vector2(minf(target_w, 520.0) if picking_map else target_w,
 		118.0 if picking_map else full_h)
 	var narrow = host.size.x < 520.0
+	var compact_height = full_h < 620.0
+	var ultra_short = full_h < 480.0
 	body.vertical = narrow
 	host._state.population_label.visible = false
-	host._population_row.add_theme_constant_override("separation", 4 if narrow else 6)
+	host._population_row.add_theme_constant_override("separation", 4 if (narrow or compact_height) else 6)
 	host._apply_narrow_density(compact_viewport or picking_map)
+	if compact_height and not compact_viewport and not picking_map:
+		var root_box = host.get_node_or_null("Margin/Root") as VBoxContainer
+		if root_box != null:
+			root_box.add_theme_constant_override("separation", 2)
+		body.add_theme_constant_override("separation", 6)
+	var outer_margin = host.get_node_or_null("Margin") as MarginContainer
+	if outer_margin != null:
+		var pad_v := 2 if ultra_short else (3 if compact_height else 6)
+		outer_margin.add_theme_constant_override("margin_top", pad_v)
+		outer_margin.add_theme_constant_override("margin_bottom", pad_v)
+	var close_btn = host.get_node_or_null("%CloseButton") as Button
+	if close_btn != null:
+		close_btn.custom_minimum_size = Vector2(32.0, 32.0) if compact_height else Vector2(36.0, 36.0)
+	if host._state.resource_lens_button != null:
+		host._state.resource_lens_button.custom_minimum_size.y = 28.0 if compact_height else 32.0
+	for pop_btn in [host._state.min_population_button, host._state.half_population_button, host._state.max_population_button]:
+		if pop_btn != null:
+			pop_btn.custom_minimum_size.y = 28.0 if compact_height else 32.0
+	if host._start != null:
+		host._start.custom_minimum_size.y = 34.0 if ultra_short else (36.0 if compact_height else 40.0)
 	if picking_map:
 		var tools = host.get_node_or_null("%Tools") as Control
 		if tools != null:
 			tools.visible = false
 	var list_pane = host.get_node("%ListPane") as Control
 	var preview_scroll = host.get_node("%PreviewScroll") as Control
-	list_pane.size_flags_stretch_ratio = 0.36 if narrow else 0.41
-	preview_scroll.size_flags_stretch_ratio = 0.64 if narrow else 0.59
+	list_pane.size_flags_stretch_ratio = 0.42 if narrow else 0.47
+	preview_scroll.size_flags_stretch_ratio = 0.58 if narrow else 0.53
+	host.TargetProspect.paint(host)
 
 
 static func _apply_narrow_density(host, narrow: bool) -> void:
@@ -144,7 +169,7 @@ static func _sync_quote_rows(host, quotes: Array, keep_population: int) -> bool:
 		})
 		row.disabled = maximum <= 0
 		var selected = not host._selected_quote.is_empty() and host._quote_key(host._selected_quote) == key
-		row.set_pressed_no_signal(selected)
+		row.call("set_selected_state", selected)
 		if selected:
 			host._selected_quote = quote.duplicate(true)
 			var source_index = host._source_city.get_item_index(int(quote.get("source_cell", -1)))
@@ -170,6 +195,10 @@ static func _show_expeditions(host) -> void:
 	host._title.text = "派遣进展"
 	if host._tabs != null:
 		host._tabs.select_tab("expeditions")
+	if host._state.source_filter_scroll != null:
+		host._state.source_filter_scroll.visible = false
+	if host._state.source_filter_bar != null:
+		host._state.source_filter_bar.visible = false
 	host.TargetProspect.paint(host)
 	host._hover_timer.stop()
 	host._hover_family = ""
@@ -308,7 +337,8 @@ static func _refresh_expedition_detail(host) -> void:
 	if not host._expedition_row_refs.has(host._selected_expedition):
 		return
 	for handle in host._expedition_row_refs:
-		(host._expedition_row_refs[handle].get_child(0) as Button).set_pressed_no_signal(handle == host._selected_expedition)
+		(host._expedition_row_refs[handle].get_child(0) as Button).call(
+			"set_selected_state", handle == host._selected_expedition)
 	var row = host._expedition_row_refs[host._selected_expedition].get_child(0) as Button
 	var view: Dictionary = row.get_meta("expedition_view", {})
 	var snap: Dictionary = {}
@@ -373,9 +403,6 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 	if host._preview_title == null:
 		return
 	(host.get_node("%RouteCardTitle") as Label).text = "行程与开工包"
-	(host.get_node("%PreviewQuickRead") as Control).visible = true
-	host._state.route_facts.visible = true
-	host._state.preview_facts.visible = true
 	host._state.route_ready_pill.visible = true
 	host._preview_family = int(quote.get("family_handle", 0))
 	if quote.is_empty():
@@ -582,7 +609,8 @@ static func _bind_atlas_shell(host) -> void:
 	host._state.kit_prof_kicker = host.get_node_or_null("%KitProfKicker") as Label
 	host._state.kit_prof_badges = host.get_node_or_null("%KitProfBadges") as BadgeRow
 	host._state.route_notes = host.get_node_or_null("%RouteNotes") as InspectorNoteList
-	host._state.source_filter_bar = host.get_node_or_null("%SourceFilterBar") as HFlowContainer
+	host._state.source_filter_scroll = host.get_node_or_null("%SourceFilterScroll") as ScrollContainer
+	host._state.source_filter_bar = host.get_node_or_null("%SourceFilterBar") as BoxContainer
 	host._state.traits_block = host.get_node_or_null("%TraitsBlock") as Control
 	host._state.traits_head = host.get_node_or_null("%TraitsHead") as Control
 	host._state.traits_box = host.get_node_or_null("%TraitsVisualBox") as VBoxContainer
@@ -755,42 +783,13 @@ static func _sync_family_detail_fold(host) -> void:
 		host._state.effects_block.visible = expanded and has_effects
 
 
-static func _paint_waiting_guide(host) -> void:
-	return PreviewCards._paint_waiting_guide(host)
-
-
-static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, hovering: bool,
-		traits: Dictionary, effects: Dictionary) -> void:
-	return PreviewCards._paint_identity_card(host, quote, branch, hovering, traits, effects)
-
-
-static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> void:
-	return PreviewCards._paint_quick_read(host, traits, effects)
-
-
-static func _pulse_identity_card(host, hovering: bool) -> void:
-	return PreviewCards._pulse_identity_card(host, hovering)
-
-
-static func _paint_trait_card(host, traits: Dictionary) -> void:
-	return PreviewCards._paint_trait_card(host, traits)
-
-
-static func _paint_effect_card(host, effects: Dictionary) -> void:
-	return PreviewCards._paint_effect_card(host, effects)
-
-
-static func _preview_party_count(host, quote: Dictionary) -> float:
-	return PreviewCards._preview_party_count(host, quote)
-
-
-static func _paint_route_card(host, quote: Dictionary) -> void:
-	return PreviewCards._paint_route_card(host, quote)
-
-
-static func _kit_badge_items(host, quote: Dictionary) -> Array:
-	return PreviewCards._kit_badge_items(host, quote)
-
-
-static func _paint_expedition_card(host, title: String, metrics: String, effects: String, route: String) -> void:
-	return PreviewCards._paint_expedition_card(host, title, metrics, effects, route)
+static func _paint_waiting_guide(host) -> void: PreviewCards._paint_waiting_guide(host)
+static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, hovering: bool, traits: Dictionary, effects: Dictionary) -> void: PreviewCards._paint_identity_card(host, quote, branch, hovering, traits, effects)
+static func _paint_quick_read(host, traits: Dictionary, effects: Dictionary) -> void: PreviewCards._paint_quick_read(host, traits, effects)
+static func _pulse_identity_card(host, hovering: bool) -> void: PreviewCards._pulse_identity_card(host, hovering)
+static func _paint_trait_card(host, traits: Dictionary) -> void: PreviewCards._paint_trait_card(host, traits)
+static func _paint_effect_card(host, effects: Dictionary) -> void: PreviewCards._paint_effect_card(host, effects)
+static func _preview_party_count(host, quote: Dictionary) -> float: return PreviewCards._preview_party_count(host, quote)
+static func _paint_route_card(host, quote: Dictionary) -> void: PreviewCards._paint_route_card(host, quote)
+static func _kit_badge_items(host, quote: Dictionary) -> Array: return PreviewCards._kit_badge_items(host, quote)
+static func _paint_expedition_card(host, title: String, metrics: String, effects: String, route: String) -> void: PreviewCards._paint_expedition_card(host, title, metrics, effects, route)

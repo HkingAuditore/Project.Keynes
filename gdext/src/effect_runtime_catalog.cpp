@@ -204,6 +204,18 @@ Dictionary EffectRuntime::era_reward_offer_snapshot() const {
             row["title"] = String::utf8(option.title.c_str());
             row["description"] = String::utf8(option.description.c_str());
             row["icon_id"] = String(option.icon.c_str());
+            row["archetype"] = String::utf8(option.archetype.c_str());
+            row["mechanism_tag"] = String::utf8(option.mechanism_tag.c_str());
+            row["flavor"] = String::utf8(option.flavor.c_str());
+            row["synergy_hint"] = String::utf8(option.synergy_hint.c_str());
+            PackedStringArray pos_lines;
+            for (const std::string &line : option.positive_lines)
+                pos_lines.push_back(String::utf8(line.c_str()));
+            row["positive_lines"] = pos_lines;
+            PackedStringArray neg_lines;
+            for (const std::string &line : option.negative_lines)
+                neg_lines.push_back(String::utf8(line.c_str()));
+            row["negative_lines"] = neg_lines;
             row["weight"] = alternative.weight;
             row["target_handle"] = static_cast<int64_t>(alternative.target_handle);
             row["target_generation"] = static_cast<int64_t>(

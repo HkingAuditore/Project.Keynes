@@ -9,14 +9,14 @@ display_name = "稀土"
 discovery_technology_tags = PackedStringArray("tech.deep_geophysics", "tech.mineral_spectral_survey")
 reserve_component = &"cell.res_rare_earth_reserve"
 init_reserve_scale = 8.0
-init_min_coverage = 0.03
+init_min_coverage = 0.0
 init_min_reserve = 1997280.0
-init_target_coverage = 0.03
-init_target_reserve_density = 29959200
-init_richness_exponent = 2.6
-init_micro_coverage = 0.06
-init_micro_reserve_share = 0.10
-init_micro_min_reserve = 14979600
+init_target_coverage = 0.025
+init_target_reserve_density = 29959200.0
+init_richness_exponent = 3.6
+init_micro_coverage = 0.04
+init_micro_reserve_share = 0.06
+init_micro_min_reserve = 350000.0
 land_only = true
 temp_lo = 0.0
 temp_hi = 1.0
@@ -33,18 +33,13 @@ init_temp = 0.0
 init_moisture = 0.0
 init_elevation = 6000.0
 init_volcano = 5400.0
-init_noise = 25500.0
+init_noise = 0.20
 init_noise_scale = 0.09
-init_landform_weights = {
-6: 4800.0,
-7: 11400.0,
-8: 12600.0,
-10: 9000.0,
-12: 12000.0,
-13: 8400.0,
-14: 15000.0,
-15: 9000.0
-}
+init_landform_weights = {}
 geology_family_id = &"felsic"
-init_province = 9000.0
-init_belt = 14000.0
+init_province = 0.90
+init_belt = 0.90
+init_genesis_channel = "orogenic_magmatic"
+init_genesis_power = 1.6
+init_genesis_min_threshold = 0.18
+init_vegetation_weights = {}

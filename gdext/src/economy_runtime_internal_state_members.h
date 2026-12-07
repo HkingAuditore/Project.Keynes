@@ -289,6 +289,7 @@
     // through `tag_snapshot()`. The `mutable` lazy-build trio it used to have is
     // gone with R-3.
     std::vector<uint8_t> _epoch_cell_visible;
+    std::vector<uint8_t> _epoch_country_discovered;
     int32_t _epoch_player_country_slot = -1;
     bool _epoch_trade_vision_gated = false;
     bool _trade_visibility_manual = false;

@@ -61,6 +61,7 @@
         }
         economy_input->fog_solved = snapshot.fog_solved;
         economy_input->geography[5] = snapshot.visible;
+        economy_input->explored = snapshot.explored;
         const auto *economy = static_cast<NativeEconomyRuntime *>(_economy_runtime);
         const auto &reserve_slots = economy->building_resource_reserve_slots();
         const auto &extra_slots = economy->building_resource_extra_slots();

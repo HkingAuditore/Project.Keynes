@@ -575,36 +575,31 @@ func _compile_native_catalog(context) -> Dictionary:
 	# Era rewards are ordinary permanent country modifiers with UNIQUE_SOURCE.
 	# This keeps percentage effects on the same frozen-factor consumers as
 	# technologies and prevents a reward path from mutating economic ledgers.
-	for era_index in EraRewardCatalogScript.ERA_SPECS.size():
+	for spec in EraRewardCatalogScript.all_option_modifier_specs():
 		if context != null:
 			await context.checkpoint("modifier")
 			if context.canceled:
 				return {"ok": false, "reason": "loading_canceled"}
-		for theme_index in EraRewardCatalogScript.THEMES.size():
-			var option_id := StringName("era_reward.%s.%s" % [
-				String(EraRewardCatalogScript.ERA_SPECS[era_index][0]),
-				String(EraRewardCatalogScript.THEMES[theme_index][0])])
-			var reward_definition_key := String(
-				EraRewardCatalogScript.modifier_definition_key(option_id))
-			if definition_keys.has(reward_definition_key):
-				return {"ok": false, "reason": "modifier_definition_invalid_or_duplicate"}
-			definition_keys[reward_definition_key] = true
-			out.definition_keys.append(reward_definition_key)
-			out.definition_versions.append(1)
-			out.definition_domains.append(1)
-			out.definition_policies.append(1)
-			out.definition_max_stacks.append(1)
-			out.definition_default_duration.append(-1)
-			for term in EraRewardCatalogScript.modifier_terms_for_option(
-					era_index, theme_index):
-				var reward_stat_key := StringName(term.stat)
-				if not stat_ids.has(reward_stat_key):
-					return {"ok": false, "reason": "modifier_term_invalid: era_reward key=%s option=%s" % [
-						String(reward_stat_key), String(option_id)]}
-				out.term_stat_ids.append(int(stat_ids[reward_stat_key]))
-				out.term_operations.append(int(term.operation))
-				out.term_values.append(float(term.value))
-			out.definition_term_offsets.append(out.term_values.size())
+		var option_id: StringName = spec.option_id
+		var reward_definition_key := String(spec.definition_key)
+		if definition_keys.has(reward_definition_key):
+			return {"ok": false, "reason": "modifier_definition_invalid_or_duplicate"}
+		definition_keys[reward_definition_key] = true
+		out.definition_keys.append(reward_definition_key)
+		out.definition_versions.append(1)
+		out.definition_domains.append(1)
+		out.definition_policies.append(1)
+		out.definition_max_stacks.append(1)
+		out.definition_default_duration.append(-1)
+		for term in spec.terms:
+			var reward_stat_key := StringName(term.stat)
+			if not stat_ids.has(reward_stat_key):
+				return {"ok": false, "reason": "modifier_term_invalid: era_reward key=%s option=%s" % [
+					String(reward_stat_key), String(option_id)]}
+			out.term_stat_ids.append(int(stat_ids[reward_stat_key]))
+			out.term_operations.append(int(term.operation))
+			out.term_values.append(float(term.value))
+		out.definition_term_offsets.append(out.term_values.size())
 	out["ok"] = true
 	return out
 

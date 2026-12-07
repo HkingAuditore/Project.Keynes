@@ -235,9 +235,10 @@ func _bootstrap_world_facades(map_ref, cfg) -> bool:
 
 func _knob_signature(knobs: Dictionary) -> int:
 	var keys := [
-		"temperature", "moisture", "elevation", "terrain", "vegetation", "landform", "is_water",
-		"has_river", "is_lake", "has_volcano", "ocean_x", "ocean_y", "upwelling",
+		"temperature", "moisture", "plant_available_water", "elevation", "terrain", "vegetation", "landform", "is_water",
+		"has_river", "river_flow", "is_lake", "has_volcano", "ocean_x", "ocean_y", "upwelling",
 		"pos_x", "pos_y", "scalars", "field_names", "habitat_codes",
+		"genesis_channels", "genesis_powers", "genesis_min_thresholds", "climate_fit_multiplicative",
 		"lf_keys", "lf_vals", "lf_offsets", "veg_keys", "veg_vals", "veg_offsets",
 		"excluded_terrain", "excluded_vegetation",
 	]

@@ -10,10 +10,14 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
     _era_reward_rules.clear();
     _era_reward_route_technology_indices.clear();
     _era_reward_pool_by_technology.clear();
+    constexpr int32_t ERA_REWARD_POOL_COUNT = 10;
+    constexpr int32_t ERA_REWARD_OPTIONS_PER_POOL = 9;
+    constexpr int32_t ERA_REWARD_TOTAL_OPTIONS =
+        ERA_REWARD_POOL_COUNT * ERA_REWARD_OPTIONS_PER_POOL;
     const PackedStringArray pool_ids = get_strings(catalog, "era_reward_pool_ids");
     // Focused Effect catalogs may intentionally omit the optional gameplay
     // extension. The production EffectDomainCatalog always supplies it and
-    // the strict 11x9 validation below then applies.
+    // the strict 10x9 validation below then applies.
     if (!catalog.has("era_reward_pool_ids")) return true;
     const auto reward_command_whitelisted = [](const CommandDefinition &command) {
         if (command.action == MODIFIER_COMMAND)
@@ -42,6 +46,22 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
         catalog, "era_reward_option_descriptions");
     const PackedStringArray option_icons = get_strings(
         catalog, "era_reward_option_icons");
+    const PackedStringArray option_archetypes = get_strings(
+        catalog, "era_reward_option_archetypes");
+    const PackedStringArray option_mechanism_tags = get_strings(
+        catalog, "era_reward_option_mechanism_tags");
+    const PackedStringArray option_flavors = get_strings(
+        catalog, "era_reward_option_flavors");
+    const PackedStringArray option_synergy_hints = get_strings(
+        catalog, "era_reward_option_synergy_hints");
+    const PackedInt32Array positive_offsets = get_i32(
+        catalog, "era_reward_option_positive_offsets");
+    const PackedStringArray positive_lines = get_strings(
+        catalog, "era_reward_option_positive_lines");
+    const PackedInt32Array negative_offsets = get_i32(
+        catalog, "era_reward_option_negative_offsets");
+    const PackedStringArray negative_lines = get_strings(
+        catalog, "era_reward_option_negative_lines");
     const PackedInt32Array option_weights = get_i32(
         catalog, "era_reward_option_weights");
     const PackedByteArray option_fallback = get_u8(
@@ -80,15 +100,24 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
         catalog, "era_reward_selector_top_n");
     const PackedInt32Array selector_minimum = get_i32(
         catalog, "era_reward_selector_minimum");
-    if (pool_ids.size() != 11 || pool_titles.size() != 11 ||
-        trigger_tech.size() != 11 || pool_final.size() != 11 ||
-        option_offsets.size() != 12 || option_offsets[0] != 0 ||
-        option_offsets[11] != 99 || option_ids.size() != 99 ||
-        option_titles.size() != 99 || option_descriptions.size() != 99 ||
-        option_icons.size() != 99 || option_weights.size() != 99 ||
-        option_fallback.size() != 99 || eligibility_codes.size() != 99 ||
-        eligibility_thresholds.size() != 99 || rule_offsets.size() != 100 ||
-        command_offsets.size() != 100 || rule_offsets[0] != 0 ||
+    if (pool_ids.size() != ERA_REWARD_POOL_COUNT ||
+        pool_titles.size() != ERA_REWARD_POOL_COUNT ||
+        trigger_tech.size() != ERA_REWARD_POOL_COUNT ||
+        pool_final.size() != ERA_REWARD_POOL_COUNT ||
+        option_offsets.size() != ERA_REWARD_POOL_COUNT + 1 ||
+        option_offsets[0] != 0 ||
+        option_offsets[ERA_REWARD_POOL_COUNT] != ERA_REWARD_TOTAL_OPTIONS ||
+        option_ids.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        option_titles.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        option_descriptions.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        option_icons.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        option_weights.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        option_fallback.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        eligibility_codes.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        eligibility_thresholds.size() != ERA_REWARD_TOTAL_OPTIONS ||
+        rule_offsets.size() != ERA_REWARD_TOTAL_OPTIONS + 1 ||
+        command_offsets.size() != ERA_REWARD_TOTAL_OPTIONS + 1 ||
+        rule_offsets[0] != 0 ||
         command_offsets[0] != 0 ||
         rule_codes.size() != rule_thresholds.size() ||
         rule_codes.size() != rule_multipliers.size() ||
@@ -107,11 +136,19 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
         error = "era_reward_catalog_shape_invalid";
         return false;
     }
+    const bool has_positive_lines =
+        positive_offsets.size() == ERA_REWARD_TOTAL_OPTIONS + 1 &&
+        positive_offsets[0] == 0 &&
+        positive_offsets[ERA_REWARD_TOTAL_OPTIONS] == positive_lines.size();
+    const bool has_negative_lines =
+        negative_offsets.size() == ERA_REWARD_TOTAL_OPTIONS + 1 &&
+        negative_offsets[0] == 0 &&
+        negative_offsets[ERA_REWARD_TOTAL_OPTIONS] == negative_lines.size();
     std::unordered_set<std::string> seen;
-    for (int32_t pool_index = 0; pool_index < 11; ++pool_index) {
+    for (int32_t pool_index = 0; pool_index < ERA_REWARD_POOL_COUNT; ++pool_index) {
         const int32_t begin = option_offsets[pool_index];
         const int32_t end = option_offsets[pool_index + 1];
-        if (end - begin != 9 || trigger_tech[pool_index] < 0 ||
+        if (end - begin != ERA_REWARD_OPTIONS_PER_POOL || trigger_tech[pool_index] < 0 ||
             !_era_reward_pool_by_technology.emplace(
                 trigger_tech[pool_index], pool_index).second) {
             error = "era_reward_pool_shape_invalid";
@@ -131,7 +168,7 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
         _era_reward_pools.push_back(std::move(pool));
     }
     seen.clear();
-    for (int32_t option_index = 0; option_index < 99; ++option_index) {
+    for (int32_t option_index = 0; option_index < ERA_REWARD_TOTAL_OPTIONS; ++option_index) {
         if (rule_offsets[option_index] > rule_offsets[option_index + 1] ||
             command_offsets[option_index] > command_offsets[option_index + 1] ||
             command_offsets[option_index + 1] - command_offsets[option_index] < 1 ||
@@ -190,6 +227,26 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
         option.title = string_at(option_titles, option_index);
         option.description = string_at(option_descriptions, option_index);
         option.icon = string_at(option_icons, option_index);
+        if (option_archetypes.size() == ERA_REWARD_TOTAL_OPTIONS)
+            option.archetype = string_at(option_archetypes, option_index);
+        if (option_mechanism_tags.size() == ERA_REWARD_TOTAL_OPTIONS)
+            option.mechanism_tag = string_at(option_mechanism_tags, option_index);
+        if (option_flavors.size() == ERA_REWARD_TOTAL_OPTIONS)
+            option.flavor = string_at(option_flavors, option_index);
+        if (option_synergy_hints.size() == ERA_REWARD_TOTAL_OPTIONS)
+            option.synergy_hint = string_at(option_synergy_hints, option_index);
+        if (has_positive_lines) {
+            const int32_t p_begin = positive_offsets[option_index];
+            const int32_t p_end = positive_offsets[option_index + 1];
+            for (int32_t line = p_begin; line < p_end; ++line)
+                option.positive_lines.push_back(string_at(positive_lines, line));
+        }
+        if (has_negative_lines) {
+            const int32_t n_begin = negative_offsets[option_index];
+            const int32_t n_end = negative_offsets[option_index + 1];
+            for (int32_t line = n_begin; line < n_end; ++line)
+                option.negative_lines.push_back(string_at(negative_lines, line));
+        }
         option.base_weight = option_weights[option_index];
         option.fallback = option_fallback[option_index];
         option.eligibility_code = eligibility_codes[option_index];
@@ -205,8 +262,8 @@ bool EffectRuntime::compile_era_reward_catalog(const Dictionary &catalog,
         }
         _era_reward_options.push_back(std::move(option));
     }
-    if (rule_offsets[99] != rule_codes.size() ||
-        command_offsets[99] != command_effect_keys.size()) {
+    if (rule_offsets[ERA_REWARD_TOTAL_OPTIONS] != rule_codes.size() ||
+        command_offsets[ERA_REWARD_TOTAL_OPTIONS] != command_effect_keys.size()) {
         error = "era_reward_catalog_terminal_offset_invalid";
         return false;
     }

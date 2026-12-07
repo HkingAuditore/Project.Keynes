@@ -117,8 +117,12 @@ bool RuntimeEffectPodAuthority::schedule_application(
         RuntimeEffectPodTransaction &transaction, std::string &error) {
     if (commands.empty()) return false;
     std::stable_sort(commands.begin(), commands.end(), command_less);
-    if (!append_transaction(state, instance, day, commands, false, transaction,
-                            error))
+    // EVENT (EVENT_ONCE) delivers a one-shot payout and retires on ACK rather
+    // than entering effect_applied=1, mirroring EffectRuntime::run_slice().
+    const bool one_shot_event =
+        definition.lifecycle == RuntimeEffectPodLifecycle::EVENT;
+    if (!append_transaction(state, instance, day, commands, one_shot_event,
+                            transaction, error))
         return false;
     ++_next_transaction_id;
     instance.fire_sequence += 1u;

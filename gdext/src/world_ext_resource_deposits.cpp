@@ -1,5 +1,6 @@
 #include "world_ext.h"
 #include "world_ext_landmasses.h"
+#include "resource_genesis_fields.h"
 #include "simulation_math.h"
 
 #include <godot_cpp/classes/noise.hpp>
@@ -136,6 +137,10 @@ struct ResourceParams {
     double temp_lo = 0.0;
     double inv_span = 0.0;
     int habitat_code = 0;
+    int32_t genesis_channel = kGenesisNone;
+    double genesis_power = 1.0;
+    double genesis_min_threshold = 0.0;
+    bool climate_fit_multiplicative = false;
     bool use_elev = false;
     bool use_lf = false;
     bool use_veg = false;
@@ -287,11 +292,13 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
 
     const PackedFloat32Array temp_arr = knobs.get("temperature", PackedFloat32Array());
     const PackedFloat32Array moist_arr = knobs.get("moisture", PackedFloat32Array());
+    const PackedFloat32Array paw_arr = knobs.get("plant_available_water", PackedFloat32Array());
     const PackedFloat32Array elev_arr = knobs.get("elevation", PackedFloat32Array());
     const PackedByteArray terrain_arr = knobs.get("terrain", PackedByteArray());
     const PackedByteArray veg_arr = knobs.get("vegetation", PackedByteArray());
     const PackedByteArray lf_arr = knobs.get("landform", PackedByteArray());
     const PackedByteArray river_arr = knobs.get("has_river", PackedByteArray());
+    const PackedFloat32Array river_flow_arr = knobs.get("river_flow", PackedFloat32Array());
     const PackedByteArray lake_arr = knobs.get("is_lake", PackedByteArray());
     const PackedByteArray volcano_arr = knobs.get("has_volcano", PackedByteArray());
     const PackedFloat32Array ocean_x_arr = knobs.get("ocean_x", PackedFloat32Array());
@@ -310,10 +317,12 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
         return out;
     }
 
+    const bool have_paw = paw_arr.size() >= n;
     const bool have_terrain = terrain_arr.size() >= n;
     const bool have_veg = veg_arr.size() >= n;
     const bool have_lf = lf_arr.size() >= n;
     const bool have_river = river_arr.size() >= n;
+    const bool have_river_flow = river_flow_arr.size() >= n;
     const bool have_lake = lake_arr.size() >= n;
     const bool have_volcano = volcano_arr.size() >= n;
     const bool have_elev = elev_arr.size() >= n;
@@ -381,13 +390,29 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
         return out;
     }
 
+    const PackedInt32Array genesis_channels = knobs.get("genesis_channels", PackedInt32Array());
+    const PackedFloat32Array genesis_powers = knobs.get("genesis_powers", PackedFloat32Array());
+    const PackedFloat32Array genesis_thresholds = knobs.get("genesis_min_thresholds", PackedFloat32Array());
+    const PackedByteArray climate_fit_mult = knobs.get("climate_fit_multiplicative", PackedByteArray());
+    bool need_genesis_fields = false;
+    if (const char *genesis_err = validate_genesis_knobs(
+            resource_count, genesis_channels.ptr(), int(genesis_channels.size()),
+            genesis_powers.ptr(), int(genesis_powers.size()),
+            genesis_thresholds.ptr(), int(genesis_thresholds.size()),
+            climate_fit_mult.ptr(), int(climate_fit_mult.size()), need_genesis_fields)) {
+        out["reason"] = String(genesis_err);
+        return out;
+    }
+
     const float *temp = temp_arr.ptr();
     const float *moist = moist_arr.ptr();
+    const float *paw = have_paw ? paw_arr.ptr() : nullptr;
     const float *elev = have_elev ? elev_arr.ptr() : nullptr;
     const uint8_t *terrain = have_terrain ? terrain_arr.ptr() : nullptr;
     const uint8_t *veg = have_veg ? veg_arr.ptr() : nullptr;
     const uint8_t *lf = have_lf ? lf_arr.ptr() : nullptr;
     const uint8_t *river = have_river ? river_arr.ptr() : nullptr;
+    const float *river_flow = have_river_flow ? river_flow_arr.ptr() : nullptr;
     const uint8_t *lake = have_lake ? lake_arr.ptr() : nullptr;
     const uint8_t *volcano = have_volcano ? volcano_arr.ptr() : nullptr;
     const float *ocean_x = have_ocean_current ? ocean_x_arr.ptr() : nullptr;
@@ -398,6 +423,15 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
     const float *pos_y = have_pos ? pos_y_arr.ptr() : nullptr;
     const uint8_t *habitat = habitat_arr.ptr();
     const int32_t *neighbors = have_neighbors ? neighbor_arr.ptr() : nullptr;
+
+    ResourceGenesisFields genesis_fields;
+    if (need_genesis_fields) {
+        genesis_fields.compute(ResourceGenesisInputs{
+            n, temp, moist, paw, elev, lf, veg, river, river_flow, lake, volcano,
+            water_arr.size() >= n ? water_arr.ptr() : nullptr,
+            ocean_x, ocean_y, upwelling, estuary, neighbors
+        });
+    }
 
     Array reserves;
     reserves.resize(resource_count);
@@ -464,6 +498,12 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
         const double temp_hi = double(scalar[kTempHi]);
         p.inv_span = temp_hi > p.temp_lo ? 1.0 / (temp_hi - p.temp_lo) : 0.0;
         p.habitat_code = habitat_codes[r];
+        p.genesis_channel = genesis_channels.is_empty() ? kGenesisNone : genesis_channels[r];
+        p.genesis_power = genesis_powers.is_empty() ? 1.0 : double(genesis_powers[r]);
+        p.genesis_min_threshold = genesis_thresholds.is_empty() ? 0.0 : double(genesis_thresholds[r]);
+        p.climate_fit_multiplicative = !climate_fit_mult.is_empty() && climate_fit_mult[r] != 0;
+        const float *genesis_col = p.genesis_channel != kGenesisNone
+                ? genesis_fields.channel_ptr(p.genesis_channel) : nullptr;
 
         p.use_elev = have_elev && p.w_elev != 0.0;
         p.use_lf = have_lf && lf_weights[size_t(r)].count > 0;
@@ -514,6 +554,7 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
             ranked.reserve(size_t(n));
         }
 
+        int valid_habitat_cells = 0;
         for (int i = 0; i < n; ++i) {
             if (p.habitat_code > 0 && !habitat_available(p.habitat_code, int(habitat[i]))) {
                 values[i] = 0.0f;
@@ -529,62 +570,55 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
                 values[i] = 0.0f;
                 continue;
             }
+            ++valid_habitat_cells;
             const double temp_v = double(temp[i]);
-            const double moisture = double(moist[i]);
+            const double moisture = (genesis_col != nullptr && paw != nullptr) ? double(paw[i]) : double(moist[i]);
             const double tn = clampd((temp_v - p.temp_lo) * p.inv_span, 0.0, 1.0);
-            double suit = p.init_base + p.init_temp * tn + p.init_moisture * moisture;
-            if (p.w_climate_fit != 0.0) {
-                const double temp_fit = 1.0 - clampd(std::fabs(tn - p.climate_temp_opt)
-                        / std::max(p.climate_temp_tol, 0.0001), 0.0, 1.0);
-                const double moisture_fit =
-                        1.0 - clampd(std::fabs(moisture - p.climate_moisture_opt)
-                                / std::max(p.climate_moisture_tol, 0.0001), 0.0, 1.0);
-                suit += p.w_climate_fit * temp_fit * moisture_fit;
-            }
-            if (p.use_elev) {
-                suit += p.w_elev * clampd(double(elev[i]), 0.0, 1.0);
-            }
-            if (p.use_lf) {
-                suit += lf_weights[size_t(r)].lookup(int32_t(lf[i]));
-            }
-            if (p.use_veg) {
-                suit += veg_weights[size_t(r)].lookup(int32_t(veg[i]));
-            }
-            if (p.use_river) {
-                const bool water_feature = (have_river && river[i] != 0)
-                        || (have_lake && lake[i] != 0);
-                if (water_feature) {
-                    suit += p.w_river;
+
+            double suit = 0.0;
+            if (genesis_col != nullptr) {
+                double local_mod = 1.0;
+                if (p.use_noise) local_mod += p.w_noise * double(noise->get_noise_2d(pos_x[i], pos_y[i]));
+                if (p.use_province) local_mod += p.w_province * ((double(province_noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5 - 0.55) * 2.0;
+                if (p.use_belt) local_mod += p.w_belt * (1.0 - std::fabs(double(belt_noise->get_noise_2d(pos_x[i], pos_y[i]))) - 0.72) * 2.0;
+                if (p.use_lf) local_mod += lf_weights[size_t(r)].lookup(int32_t(lf[i]));
+                if (p.use_veg) local_mod += veg_weights[size_t(r)].lookup(int32_t(veg[i]));
+                if (p.use_river && ((have_river && river[i] != 0) || (have_lake && lake[i] != 0))) local_mod += p.w_river;
+                if (p.use_volc && volcano[i] != 0) local_mod += p.w_volc;
+                const GenesisCellEval ev{
+                    double(genesis_col[i]), p.genesis_power, p.genesis_min_threshold,
+                    p.climate_fit_multiplicative, tn, moisture, p.climate_temp_opt,
+                    p.climate_temp_tol, p.climate_moisture_opt, p.climate_moisture_tol, local_mod
+                };
+                if (!evaluate_genesis_cell_suit(ev, suit)) {
+                    values[i] = 0.0f;
+                    continue;
                 }
-            }
-            if (p.use_volc && volcano[i] != 0) {
-                suit += p.w_volc;
-            }
-            if (p.use_ocean_current) {
-                const double speed = std::sqrt(double(ocean_x[i]) * double(ocean_x[i])
-                        + double(ocean_y[i]) * double(ocean_y[i]));
-                suit += p.w_ocean_current * clampd(speed, 0.0, 1.0);
-            }
-            if (p.use_upwelling) {
-                suit += p.w_upwelling * clampd(double(upwelling[i]), 0.0, 1.0);
-            }
-            if (p.use_estuary) {
-                suit += p.w_estuary * double(estuary[i]);
-            }
-            if (p.use_noise) {
-                const double n01 =
-                        (double(noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5;
-                suit += p.w_noise * n01;
-            }
-            if (p.use_province) {
-                const double province01 =
-                        (double(province_noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5;
-                suit += p.w_province * (province01 - 0.55) * 2.0;
-            }
-            if (p.use_belt) {
-                const double ridge = 1.0
-                        - std::fabs(double(belt_noise->get_noise_2d(pos_x[i], pos_y[i])));
-                suit += p.w_belt * (ridge - 0.72) * 2.0;
+            } else {
+                suit = p.init_base + p.init_temp * tn + p.init_moisture * moisture;
+                if (p.w_climate_fit != 0.0) {
+                    const double temp_fit = 1.0 - clampd(std::fabs(tn - p.climate_temp_opt)
+                            / std::max(p.climate_temp_tol, 0.0001), 0.0, 1.0);
+                    const double moisture_fit =
+                            1.0 - clampd(std::fabs(moisture - p.climate_moisture_opt)
+                                    / std::max(p.climate_moisture_tol, 0.0001), 0.0, 1.0);
+                    suit += p.w_climate_fit * temp_fit * moisture_fit;
+                }
+                if (p.use_elev) suit += p.w_elev * clampd(double(elev[i]), 0.0, 1.0);
+                if (p.use_lf) suit += lf_weights[size_t(r)].lookup(int32_t(lf[i]));
+                if (p.use_veg) suit += veg_weights[size_t(r)].lookup(int32_t(veg[i]));
+                if (p.use_river && ((have_river && river[i] != 0) || (have_lake && lake[i] != 0))) suit += p.w_river;
+                if (p.use_volc && volcano[i] != 0) suit += p.w_volc;
+                if (p.use_ocean_current) {
+                    const double speed = std::sqrt(double(ocean_x[i]) * double(ocean_x[i])
+                            + double(ocean_y[i]) * double(ocean_y[i]));
+                    suit += p.w_ocean_current * clampd(speed, 0.0, 1.0);
+                }
+                if (p.use_upwelling) suit += p.w_upwelling * clampd(double(upwelling[i]), 0.0, 1.0);
+                if (p.use_estuary) suit += p.w_estuary * double(estuary[i]);
+                if (p.use_noise) suit += p.w_noise * ((double(noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5);
+                if (p.use_province) suit += p.w_province * ((double(province_noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5 - 0.55) * 2.0;
+                if (p.use_belt) suit += p.w_belt * (1.0 - std::fabs(double(belt_noise->get_noise_2d(pos_x[i], pos_y[i]))) - 0.72) * 2.0;
             }
             values[i] = float(std::max(0.0, suit) * p.reserve_scale);
             if (p.floor_reserve > 0.0) {
@@ -595,13 +629,14 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
             }
         }
 
+        const double coverage_basis = double(valid_habitat_cells);
         int target_cells;
         if (use_ranked_distribution) {
             target_cells = std::min<int>(int(ranked.size()),
-                    int(std::ceil(double(ranked.size()) * p.target_coverage)));
+                    int(std::ceil(coverage_basis * p.target_coverage)));
         } else {
             target_cells = std::min<int>(int(ranked.size()),
-                    int(std::ceil(double(ranked.size())
+                    int(std::ceil(coverage_basis
                             * clampd(p.min_coverage, 0.0, 1.0))));
         }
 
@@ -618,7 +653,7 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
                     values[rc.cell] = 0.0f;
                 }
                 const int micro_target = std::min<int>(int(ranked.size()) - target_cells,
-                        int(std::ceil(double(ranked.size()) * p.micro_coverage)));
+                        int(std::ceil(coverage_basis * p.micro_coverage)));
                 std::vector<int32_t> micro_ranks;
                 select_micro_cells(ranked, target_cells, micro_target, neighbors,
                         have_neighbors, n, micro_ranks);
@@ -634,7 +669,7 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
 
                 if (reserve_density > 0.0 || target_mean_reserve > 0.0) {
                     const double target_total_reserve = reserve_density > 0.0
-                            ? reserve_density * double(ranked.size())
+                            ? reserve_density * coverage_basis
                             : target_mean_reserve * double(target_cells);
                     const double core_floor_total = minimum_reserve * double(target_cells);
                     const double micro_floor_total =
