@@ -1,7 +1,11 @@
 extends DossierPage
 
-## 产业：选中建筑的营收去向与运营诊断 + 全部建筑类型账簿（按部门筛选），
+## 产业：选中建筑的营收去向与运营诊断 + 就地税补与选址营造 + 全部建筑类型账簿（按部门筛选），
 ## 下方接投资风向（资本流向 / 受阻原因 / 在建项目）——两者共用同一份经济快照。
+
+signal target_cells_requested(cells: PackedInt32Array)
+
+const InlinePolicy = preload("res://scripts/ui/components/dossier/dossier_inline_policy.gd")
 
 const COLUMNS := [
 	{"id": "name", "label": "建筑", "kind": "text", "expand": true, "min_width": 128.0},
@@ -22,6 +26,15 @@ const MIX_COLORS := [Color(0.55, 0.47, 0.36), UITokens.FAMILY_GREEN, UITokens.FA
 var _selected := -1
 var _mobile_subtab := "operations"
 var _has_built_rows := true
+var _player_controller = null
+var _last_vm: EconomyDossierViewModel = null
+var _selected_row: Dictionary = {}
+var _pending_tax: Dictionary = {}
+var _current_tax_bp := 0
+var _armed_build_type := -1
+var _armed_build_cell := -1
+var _armed_build_name := ""
+var _last_scope_key := ""
 
 @onready var _mobile_tabs: HBoxContainer = %MobileSectionTabs
 @onready var _tab_operations: Button = %TabOperations
@@ -33,6 +46,16 @@ var _has_built_rows := true
 @onready var _detail_meta: Label = %DetailMeta
 @onready var _mix_bar: DossierStackedBar = %MixBar
 @onready var _advice: Label = %AdviceLabel
+@onready var _policy_rule: Control = get_node_or_null("%PolicyRule") as Control
+@onready var _policy_row: Control = get_node_or_null("%PolicyRow") as Control
+@onready var _tax_label: Label = get_node_or_null("%TaxLabel") as Label
+@onready var _btn_tax_sub5: Button = get_node_or_null("%BtnTaxSub5") as Button
+@onready var _btn_tax_zero: Button = get_node_or_null("%BtnTaxZero") as Button
+@onready var _btn_tax_plus5: Button = get_node_or_null("%BtnTaxPlus5") as Button
+@onready var _btn_tax_inherit: Button = get_node_or_null("%BtnTaxInherit") as Button
+@onready var _btn_map_sites: Button = get_node_or_null("%BtnMapSites") as Button
+@onready var _btn_ignite_build: Button = get_node_or_null("%BtnIgniteBuild") as Button
+@onready var _inline_feedback: Label = get_node_or_null("%InlineFeedback") as Label
 @onready var _count_label: Label = %CountLabel
 @onready var _table: DossierLedgerTable = %BuildingTable
 @onready var _empty: Label = %EmptyLabel
@@ -47,7 +70,26 @@ func _ready() -> void:
 		_tab_operations.pressed.connect(_set_mobile_subtab.bind("operations"))
 	if _tab_investment != null:
 		_tab_investment.pressed.connect(_set_mobile_subtab.bind("investment"))
+	if _btn_tax_sub5 != null:
+		_btn_tax_sub5.pressed.connect(func() -> void: _step_business_tax(-500))
+	if _btn_tax_zero != null:
+		_btn_tax_zero.pressed.connect(func() -> void: _set_business_tax(0, false))
+	if _btn_tax_plus5 != null:
+		_btn_tax_plus5.pressed.connect(func() -> void: _step_business_tax(500))
+	if _btn_tax_inherit != null:
+		_btn_tax_inherit.pressed.connect(func() -> void: _set_business_tax(0, true))
+	if _btn_map_sites != null:
+		_btn_map_sites.pressed.connect(_on_map_sites_pressed)
+	if _btn_ignite_build != null:
+		_btn_ignite_build.pressed.connect(_on_ignite_build_pressed)
+	for btn in [_btn_tax_sub5, _btn_tax_zero, _btn_tax_plus5, _btn_tax_inherit, _btn_map_sites, _btn_ignite_build]:
+		if btn != null:
+			UIAnimation.bind_tactile_button(btn)
 	_sync_mobile_subtabs()
+
+
+func set_player_controller(controller) -> void:
+	_player_controller = controller
 
 
 func _set_mobile_subtab(subtab: String) -> void:
@@ -109,6 +151,11 @@ func section_offset(section: String) -> float:
 
 
 func refresh(vm: EconomyDossierViewModel, filter = null) -> void:
+	_last_vm = vm
+	var scope_key := "%d|%d" % [vm.scope_district, vm.scope_cell] if vm != null else ""
+	if scope_key != _last_scope_key:
+		_last_scope_key = scope_key
+		_disarm_build(true)
 	_refresh_industry(vm, filter)
 	# 投资风向与建筑台账共用同一份经济快照，这里只是把模型再喂一遍，
 	# investment_model() 走的是同一轮 memo，不产生额外原生查询。
@@ -189,8 +236,17 @@ func _mix_segments(row: Dictionary) -> Array:
 
 func _refresh_detail(row: Dictionary) -> void:
 	if row.is_empty():
+		_selected_row = {}
 		_detail_grid.visible = false
+		if _policy_rule != null:
+			_policy_rule.visible = false
+		if _policy_row != null:
+			_policy_row.visible = false
+		_disarm_build(true)
 		return
+	if int(row.get("id", -1)) != int(_selected_row.get("id", -2)):
+		_disarm_build(true)
+	_selected_row = row
 	_detail_grid.visible = true
 	_detail_title.text = String(row.name)
 	_detail_meta.text = "%s · %d 座 · %d 处 · 利用率 %s" % [row.sector_name, int(row.units),
@@ -202,6 +258,127 @@ func _refresh_detail(row: Dictionary) -> void:
 			" + 扶持 %s" % money(support) if support > 0.0 else "",
 			" · 亏损 %s" % money(-loss) if loss < 0.0 else ""])
 	_advice.text = "\n".join(diagnose(row))
+	_refresh_inline_policy(row)
+
+
+func _refresh_inline_policy(row: Dictionary) -> void:
+	if _policy_row == null:
+		return
+	var stable_id := String(row.get("stable_id", ""))
+	var tax_info := InlinePolicy.resolve_item_tax(_last_vm, "business", stable_id, _pending_tax)
+	var tax_ok := bool(tax_info.get("available", false)) and _player_controller != null
+	_policy_row.visible = true
+	if _policy_rule != null:
+		_policy_rule.visible = true
+	if tax_ok:
+		_current_tax_bp = int(tax_info.get("rate_bp", 0))
+		var pending_suffix := " · 待次日生效" if bool(tax_info.get("pending", false)) else ""
+		_tax_label.text = "营业税（%s）：%s%s" % [
+			String(tax_info.get("scope_label", "全国")),
+			InlinePolicy.format_rate_bp(_current_tax_bp),
+			pending_suffix,
+		]
+		if _btn_tax_inherit != null:
+			_btn_tax_inherit.visible = bool(tax_info.get("has_override", false))
+	else:
+		_tax_label.text = "营业税：只读"
+		if _btn_tax_inherit != null:
+			_btn_tax_inherit.visible = false
+	for btn in [_btn_tax_sub5, _btn_tax_zero, _btn_tax_plus5]:
+		if btn != null:
+			btn.visible = tax_ok
+	if _btn_map_sites != null:
+		_btn_map_sites.disabled = int(row.get("cells", 0)) <= 0
+	if _btn_ignite_build != null:
+		_btn_ignite_build.visible = _player_controller != null and not stable_id.is_empty()
+		if _armed_build_type == int(row.get("id", -1)) and _armed_build_cell >= 0:
+			_btn_ignite_build.text = "确认营造 · %s" % _armed_build_name
+		else:
+			_btn_ignite_build.text = "选址营造"
+
+
+func _step_business_tax(delta_bp: int) -> void:
+	_set_business_tax(clampi(_current_tax_bp + delta_bp, InlinePolicy.TAX_MIN_BP, InlinePolicy.TAX_MAX_BP), false)
+
+
+func _set_business_tax(target_bp: int, clear_override: bool) -> void:
+	var stable_id := String(_selected_row.get("stable_id", ""))
+	if stable_id.is_empty() or _last_vm == null or _player_controller == null:
+		return
+	var res := InlinePolicy.submit_item_tax(_player_controller, _last_vm, "business",
+		stable_id, target_bp, clear_override, _pending_tax)
+	if bool(res.get("ok", false)):
+		_show_feedback("已提交%s营业税调整，次日生效。" % String(_selected_row.get("name", "")), false)
+		_refresh_inline_policy(_selected_row)
+	else:
+		_show_feedback("无法调整营业税：%s" % String(res.get("reason", "条件不满足")), true)
+
+
+func _on_map_sites_pressed() -> void:
+	if _last_vm == null or _selected_row.is_empty():
+		return
+	var cells := InlinePolicy.find_building_operating_cells(
+		_last_vm, int(_selected_row.get("id", -1)), String(_selected_row.get("stable_id", "")))
+	if cells.is_empty():
+		_show_feedback("当前范围内未找到该建筑在营地块。", true)
+		return
+	target_cells_requested.emit(cells)
+	_show_feedback("已在左侧地图高亮 %d 处在营地块。" % cells.size(), false)
+
+
+func _on_ignite_build_pressed() -> void:
+	if _last_vm == null or _player_controller == null or _selected_row.is_empty():
+		return
+	var type_id := int(_selected_row.get("id", -1))
+	var stable_id := String(_selected_row.get("stable_id", ""))
+	if _armed_build_type == type_id and _armed_build_cell >= 0 and not stable_id.is_empty():
+		var target_cell := _armed_build_cell
+		var target_name := _armed_build_name
+		_disarm_build(false)
+		var res: Dictionary = _player_controller.request_command(
+			PlayerController.COMMAND_CONSTRUCTION_BUILD,
+			{"cell": target_cell, "building_id": StringName(stable_id)})
+		if bool(res.get("ok", false)):
+			_show_feedback("已下令于 %s 国库出资营造 %s，次日结算。" % [
+				target_name, String(_selected_row.get("name", ""))], false)
+		else:
+			_show_feedback("营造未提交：%s" % String(res.get("message", res.get("reason", "条件不满足"))), true)
+		_refresh_inline_policy(_selected_row)
+		return
+	var eval := InlinePolicy.evaluate_construction_sites(_last_vm, type_id)
+	if not bool(eval.get("ok", false)):
+		_disarm_build(false)
+		_show_feedback("当前无法国库营造：%s" % String(eval.get("reason", "条件不满足")), true)
+		return
+	var eligible: PackedInt32Array = eval.get("eligible_cells", PackedInt32Array())
+	_armed_build_type = type_id
+	_armed_build_cell = int(eval.get("best_cell", -1))
+	_armed_build_name = String(eval.get("best_cell_name", "地块 #%d" % _armed_build_cell))
+	if not eligible.is_empty():
+		target_cells_requested.emit(eligible)
+	var cash_cost := float(eval.get("cash_cost", 0.0))
+	var cost_txt := " · 需国库现金 %s" % money(cash_cost) if cash_cost > 0.0 else ""
+	_show_feedback("已在地图高亮 %d 处可建地块；再次点击将于 %s 营造%s。" % [
+		eligible.size(), _armed_build_name, cost_txt], false)
+	_refresh_inline_policy(_selected_row)
+
+
+func _disarm_build(hide_note: bool) -> void:
+	_armed_build_type = -1
+	_armed_build_cell = -1
+	_armed_build_name = ""
+	if hide_note and _inline_feedback != null:
+		_inline_feedback.visible = false
+	if _btn_ignite_build != null:
+		_btn_ignite_build.text = "选址营造"
+
+
+func _show_feedback(msg: String, is_warn: bool) -> void:
+	if _inline_feedback == null:
+		return
+	_inline_feedback.visible = not msg.is_empty()
+	_inline_feedback.text = msg
+	_inline_feedback.theme_type_variation = &"PKDangerText" if is_warn else &"PKDossierCaption"
 
 
 static func diagnose(row: Dictionary) -> PackedStringArray:

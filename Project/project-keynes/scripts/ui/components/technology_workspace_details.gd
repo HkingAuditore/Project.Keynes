@@ -75,6 +75,11 @@ static func _relation_signature(host, relations: Dictionary) -> String:
 	for entry in relations.get("condition_items", []) as Array:
 		parts.append(String((entry as Dictionary).get("text", "")))
 		parts.append("|")
+	for entry in relations.get("snowball_items", []) as Array:
+		parts.append(String((entry as Dictionary).get("text", "")))
+		parts.append("~")
+	var tm: Dictionary = relations.get("territory_match", {})
+	parts.append("%d:%d" % [1 if bool(tm.get("territory_known", false)) else 0, int(tm.get("count", -1))])
 	return "".join(parts)
 
 
@@ -126,12 +131,18 @@ static func _relations_for(host, index: int, states: PackedInt32Array) -> Dictio
 				"required_technology_ids", PackedStringArray())
 			if required_ids.has(selected_id):
 				applications.append(host._relation_entry(target_index, states))
+	var state_val := int(states[index]) if index >= 0 and index < states.size() else 0
+	var compass = host._state.compass
+	var snowball_items: Array = compass.multiplier_lines(definition, state_val) if compass != null else []
+	var territory_match: Dictionary = compass.territory_match(index) if compass != null else {}
 	return {
 		"prerequisites": prerequisites,
 		"hard_successors": hard_successors,
 		"branch_successors": branch_successors,
 		"applications": applications,
 		"condition_items": host._condition_items(index, states),
+		"snowball_items": snowball_items,
+		"territory_match": territory_match,
 	}
 
 

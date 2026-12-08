@@ -136,7 +136,7 @@ func sync_docked_environment(host) -> void:
 	var desired := OverlayMode.MODE.NONE
 	if host._country_panel.has_method("desired_dock_overlay_mode"):
 		desired = int(host._country_panel.desired_dock_overlay_mode())
-	var user_overlay_active := host._map_overlay_toolbar != null \
+	var user_overlay_active: bool = host._map_overlay_toolbar != null \
 		and host._map_overlay_toolbar.has_method("has_active_overlay") \
 		and bool(host._map_overlay_toolbar.has_active_overlay())
 	if not user_overlay_active or _auto_overlay_active:

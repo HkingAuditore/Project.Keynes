@@ -1,3 +1,15 @@
+## 宏观经济就地调控、智能左图右卷与科技禀赋乘数罗盘（2026-12-08）
+
+围绕宏观经济模拟+文明玩法中「数据看得到但调不到、看卷宗与看地图割裂、460+ 科技树缺乏本国地理与滚雪球路线指引」的核心手感痛点，在纯前端视图与命令路由层完成三项交互升级：
+
+- **智能左图右卷半屏停靠与地图图层联动（`CountryDockRoutes` / `CountryPanel` / `GameHudLayout`）**：国家事务面板保持默认全屏阅读，新增顶栏「对照地图」主动半屏停靠入口（仅在 `economy`、`military`、`diplomacy` 及 `politics` 的 `ideology`/`districts` 空间页显示，跨空间页保留停靠态，切入 `technology` 全树或 `politics·regime` 宽章程页自动恢复全屏）；修复卷宗内点击「定位」会直接关掉卷宗的断链，改为自动右停并在左侧 `map_safe_area()` 框选高亮目标格；停靠期按当前章节自动联动 `ADMIN_DISTRICTS` / `SATISFACTION` / `CELL_GDP` 地图图层与行政区省界聚焦（不覆盖玩家手动开启的图层，退出停靠自动还原）。
+- **经济卷宗产业/市场就地调控与单格税档去噪（`DossierInlinePolicy` / `IndustryPage` / `MarketPage` / `InspectorPanel`）**：在经济卷宗「产业」详情卡内嵌跟随全国/行政区划范围的营业税与负税率补贴步进（`-5% / 免税 / +5% / 恢复默认`）、「地图分布」在营地块高亮，以及两步确认式「选址营造」（首击扫描报价并高亮可建地块、次击下发 `COMMAND_CONSTRUCTION_BUILD` 国库点火）；在「市场」详情卡内嵌交易税/进口税切换与税补步进、「产自：{建筑}」上游产业跳转及「地图短缺地/产地」热点高亮；同步清理 `InspectorPanel` 页签底部残余的单格默认税档钩子与回归断言。
+- **科技领土禀赋匹配与专精滚雪球乘数罗盘（`TechnologySpecializationCompass` / `TechnologyWorkspace` / `TechnologyDetailCard` / `TechnologyAvailableList`）**：新增纯只读 `TechnologySpecializationCompass`，统计本国领土（及近岸水格）契合科技地形、地貌、气候或自然资源的格数（科技详情卡提供「地图对照：…（本国 N 格）」一键侧停高亮，0 格时禁用并警示无契合领土），聚合全部已掌握科技计算累计滚雪球乘数预览（`当前 ×A → 掌握后 ×B` 及叠加行业部门后的复合倍率），并在科技工作区工具栏与左侧部署栏接入「契合本国禀赋」筛选开关与「本国专精乘数」摘要罗盘。全部新增控件在 `.tscn` 声明，零运行时 `Control.new()`。
+
+验证（Godot 4.6.2 headless，Windows）：
+- 新增与关联 UI 回归通过：`macro_ergonomics_ui_test.gd`（33 checks, 0 failures，覆盖智能停靠/地图安全区/图层联动、`DossierInlinePolicy` 3 类非法输入拒绝门禁与负税率钳位、全国与区划双口径就地调税、两步式选址营造、市场关税与上游产业跳转、领土格数精确匹配/0 格外国盐滩拒绝/滚雪球复合乘数与禀赋筛选）、`admin_district_ui_flow_test.gd`（PASS）、`inspector_tax_interaction_test.gd`（PASS）、`tax_control_optimization_test.gd`（PASS）。
+- 静态架构守卫通过：`check_size_ratchet.py`（本轮全部新增与修改脚本均 < 799 行，0 新增超限、0 增长告警）、`check_script_native_access.py`（1154 scripts, 0 problems）、`check_module_map.py`（0 violations）、`check_skill_mirrors.py`（0 violations）、`check_cross_domain_inventory.py`（0 violations）、`git diff --ignore-submodules --check` 通过。
+
 ## 显赫家族空间/行政区划/行为飞轮联动效果扩展与多效果世家模型（2026-12-08）
 
 围绕显赫家族独特效果多样性不足、覆盖率偏低及缺乏空间与行为联动反馈的问题，完成邻格空间联动、同行政区划/共同市场联动、行为转化飞轮及多效果世家的全链路落地：

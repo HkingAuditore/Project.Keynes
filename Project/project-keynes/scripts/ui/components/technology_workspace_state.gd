@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Internal collaborator state owned by technology_workspace.gd.
 
+const TechnologySpecializationCompassScript = preload("res://scripts/ui/technology_specialization_compass.gd")
+
 var queue_signature := ""
 var last_states := PackedInt32Array()
 var era_label_key := 0
@@ -16,3 +18,9 @@ var optimistic_country_handle := 0
 var optimistic_baseline_stock := -1
 var optimistic_baseline_consumed := -1
 var optimistic_reconcile_fail_logged := false
+var compass := TechnologySpecializationCompassScript.new()
+var endowment_filter_btn: Button
+var endowment_only := false
+var compass_title: Label
+var compass_summary: Label
+var compass_rule: Control

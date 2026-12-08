@@ -95,9 +95,6 @@ static func _build_category_block(panel, host: Control, data: Dictionary) -> voi
 	if data.has("admin_district"):
 		panel._build_admin_district_section(host, data.get("admin_district", {}))
 
-	if data.has("cell_tax_hub"):
-		panel.TaxPanel._build_tax_hub(panel, host, data.get("cell_tax_hub", {}))
-
 	for row_key in panel.ROW_LIST_KEYS:
 		if data.has(row_key):
 			panel._build_row_list(host, data, String(row_key), block_id)
@@ -114,15 +111,7 @@ static func _apply_category_patch(panel, data: Dictionary) -> void:
 	if data.has("tax_context"):
 		panel._tax_context = data.get("tax_context", {})
 		panel._state.tax_page_cell = int(panel._tax_context.get("cell", panel._state.tax_page_cell))
-		panel._update_reset_tax_button()
-		panel._apply_page_tax_patch(panel._tax_context)
 		panel._resolve_tax_pending(panel._tax_context, data)
-		var tax_refs: Dictionary = panel._section_refs.get("page_tax", {})
-		if not tax_refs.is_empty():
-			(tax_refs.summary as Label).text = panel._tax_summary(
-				panel._tax_context.get("default_lanes", []))
-	if data.has("cell_tax_hub"):
-		panel.TaxPanel._apply_tax_hub_patch(panel, data.get("cell_tax_hub", {}))
 	var root_data := data.duplicate(false)
 	root_data.erase("sections")
 	panel._apply_category_block_patch(root_data)

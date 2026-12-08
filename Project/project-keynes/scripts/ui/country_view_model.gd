@@ -281,6 +281,8 @@ func _build_full_legacy(section_id: String = "technology") -> Dictionary:
 		"fiscal": fiscal,
 		"trade_summary": trade_summary,
 		"economy_facade": economy_facade,
+		"generator": _generator,
+		"map": _map if _map != null else CountryMapQuery.map_of(_generator),
 		"current_day": int(facade.report().get("last_committed_day", -1)),
 		"research": research,
 		"development": development,
@@ -424,6 +426,8 @@ func build(section_id: String = "technology") -> Dictionary:
 		if treasury_available else int(context.summary.get("nonzero_good_count", 0))
 	model["country_facade"] = facade
 	model["economy_facade"] = economy_facade
+	model["generator"] = _generator
+	model["map"] = _map if _map != null else CountryMapQuery.map_of(_generator)
 	if normalized_section == "economy":
 		model["economy_history"] = _economy_history
 		model["fiscal_history"] = _fiscal_history

@@ -395,7 +395,7 @@ static func _request_category_tax_reset(panel) -> void:
 	panel._clear_tax_confirmation.title = "重置本栏税收设置"
 	panel._clear_tax_confirmation.dialog_text = (
 		"将清除本格%s的默认税率和全部单项覆盖，恢复沿用国家政策。"
-		% panel._page_tax_title(panel._current_tab).trim_prefix("此地"))
+		% _page_tax_title(panel, panel._current_tab).trim_prefix("此地"))
 	panel._clear_tax_confirmation.popup_centered(Vector2i(480, 220))
 
 

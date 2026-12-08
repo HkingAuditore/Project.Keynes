@@ -52,6 +52,13 @@ func set_queue_info(order: Dictionary, eta: Dictionary) -> void:
 		_list.set_queue_info(order, eta)
 
 
+func set_compass(compass, endowment_only: bool) -> void:
+	if _list == null:
+		_ready()
+	if _list != null:
+		_list.set_compass(compass, endowment_only)
+
+
 func select_technology(index: int) -> void:
 	if _list != null:
 		_list.select_technology(index)

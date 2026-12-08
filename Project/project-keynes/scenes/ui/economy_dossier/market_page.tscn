@@ -125,6 +125,121 @@ unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("5_kpi")
 
+[node name="PolicyRule" type="HSeparator" parent="Body/Detail/DetailBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PolicyBox" type="VBoxContainer" parent="Body/Detail/DetailBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="KindRow" type="HBoxContainer" parent="Body/Detail/DetailBox/PolicyBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GoodTaxLabel" type="Label" parent="Body/Detail/DetailBox/PolicyBox/KindRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierCaption"
+text = "交易税"
+text_overrun_behavior = 3
+
+[node name="BtnKindConsumption" type="Button" parent="Body/Detail/DetailBox/PolicyBox/KindRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 30)
+layout_mode = 2
+focus_mode = 2
+text = "交易税"
+tooltip_text = "调控该物资的国内交易税（负值即为消费补贴）"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="BtnKindImport" type="Button" parent="Body/Detail/DetailBox/PolicyBox/KindRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 30)
+layout_mode = 2
+focus_mode = 2
+text = "进口税"
+tooltip_text = "调控该物资的进口关税（负值即为进口补贴）"
+theme_type_variation = &"PKIconButton"
+
+[node name="StepperRow" type="HFlowContainer" parent="Body/Detail/DetailBox/PolicyBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="BtnGoodTaxSub5" type="Button" parent="Body/Detail/DetailBox/PolicyBox/StepperRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 34)
+layout_mode = 2
+focus_mode = 2
+text = "-5%"
+tooltip_text = "下调 5% 税率（降至负值即为财政补贴）"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnGoodTaxZero" type="Button" parent="Body/Detail/DetailBox/PolicyBox/StepperRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 34)
+layout_mode = 2
+focus_mode = 2
+text = "免税"
+tooltip_text = "设为 0% 免税"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnGoodTaxPlus5" type="Button" parent="Body/Detail/DetailBox/PolicyBox/StepperRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 34)
+layout_mode = 2
+focus_mode = 2
+text = "+5%"
+tooltip_text = "上调 5% 税率"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnGoodTaxInherit" type="Button" parent="Body/Detail/DetailBox/PolicyBox/StepperRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(76, 34)
+layout_mode = 2
+focus_mode = 2
+text = "恢复默认"
+tooltip_text = "清除单项覆写，恢复上级默认税率"
+theme_type_variation = &"PKIconButton"
+
+[node name="ActionRow" type="HFlowContainer" parent="Body/Detail/DetailBox/PolicyBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="BtnJumpProducer" type="Button" parent="Body/Detail/DetailBox/PolicyBox/ActionRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+text = "上游产业"
+tooltip_text = "跳转至产业章并聚焦该物资的主要生产建筑"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnMapHotspots" type="Button" parent="Body/Detail/DetailBox/PolicyBox/ActionRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 2
+text = "地图产地"
+tooltip_text = "侧边停靠并在左侧地图高亮该物资的短缺或主要供应地块"
+theme_type_variation = &"PKIconButton"
+
+[node name="GoodFeedback" type="Label" parent="Body/Detail/DetailBox/PolicyBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+
 [node name="TradeSectionKicker" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2

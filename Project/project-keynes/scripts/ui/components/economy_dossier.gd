@@ -86,6 +86,8 @@ func _ready() -> void:
 		if page.has_signal("district_hover_focus_changed"):
 			page.district_hover_focus_changed.connect(func(did: int) -> void:
 				district_hover_focus_changed.emit(did))
+		if _player_controller != null and page.has_method("set_player_controller"):
+			page.set_player_controller(_player_controller)
 	for chip in %FilterChips.get_children():
 		if chip is Button:
 			var button := chip as Button
@@ -166,6 +168,9 @@ func set_player_controller(controller) -> void:
 	_player_controller = controller
 	if _workspace != null and _workspace.has_method("set_player_controller"):
 		_workspace.set_player_controller(controller)
+	for page in _pages.values():
+		if page != null and page.has_method("set_player_controller"):
+			page.set_player_controller(controller)
 
 
 func economy_workspace() -> Control:

@@ -7,6 +7,7 @@ const TechnologyEffectTextScript := preload(
 
 signal enqueue_requested(index: int)
 signal remove_requested(index: int)
+signal target_cells_requested(cells: PackedInt32Array)
 
 const STATE_NAMES := ["未知", "已知但未就绪", "可研究", "研究队列中", "即将完成", "已掌握"]
 const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
@@ -25,6 +26,10 @@ var _condition_title: Label
 var _conditions: InsightList
 var _effect_title: Label
 var _effects: InsightList
+var _snowball_title: Label
+var _snowball_list: InsightList
+var _territory_button: Button
+var _territory_cells := PackedInt32Array()
 var _body: VBoxContainer
 var _detail_block: VBoxContainer
 var _prerequisite_title: Label
@@ -56,6 +61,9 @@ func _ready() -> void:
 	_conditions = get_node_or_null("%Conditions") as InsightList
 	_effect_title = get_node_or_null("%EffectTitle") as Label
 	_effects = get_node_or_null("%Effects") as InsightList
+	_snowball_title = get_node_or_null("%SnowballTitle") as Label
+	_snowball_list = get_node_or_null("%SnowballList") as InsightList
+	_territory_button = get_node_or_null("%TerritoryMatchButton") as Button
 	_prerequisite_title = get_node_or_null("%PrerequisiteTitle") as Label
 	_prerequisites = get_node_or_null("%Prerequisites") as VBoxContainer
 	_hard_successor_title = get_node_or_null("%HardSuccessorTitle") as Label
@@ -80,6 +88,9 @@ func _ready() -> void:
 		return
 	_header_icon.set_semantic(&"country.technology", UITokens.DOSSIER_UMBER)
 	_action.pressed.connect(_on_action_pressed)
+	if _territory_button != null:
+		_territory_button.pressed.connect(_on_territory_pressed)
+		UIAnimation.bind_tactile_button(_territory_button)
 	show_empty()
 
 
@@ -189,6 +200,12 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	_effect_title.visible = not effect_items.is_empty()
 	_effects.visible = not effect_items.is_empty()
 	_effects.set_items(effect_items)
+	var snowball_items: Array = relations.get("snowball_items", [])
+	if _snowball_title != null and _snowball_list != null:
+		_snowball_title.visible = not snowball_items.is_empty()
+		_snowball_list.visible = not snowball_items.is_empty()
+		_snowball_list.set_items(snowball_items)
+	_apply_territory_match(relations.get("territory_match", {}))
 	var prerequisites: Array = relations.get("prerequisites", [])
 	if is_application:
 		_prerequisite_title.text = "应用所需科技"
@@ -426,6 +443,33 @@ func _on_action_pressed() -> void:
 		return
 	if _state == 2:
 		enqueue_requested.emit(_index)
+
+
+func _apply_territory_match(info: Dictionary) -> void:
+	_territory_cells = PackedInt32Array()
+	if _territory_button == null:
+		return
+	if not bool(info.get("territory_known", false)) or not bool(info.get("has_specialization", false)):
+		_territory_button.visible = false
+		return
+	_territory_button.visible = true
+	var focus := String(info.get("focus_label", "专长地块"))
+	var cnt := int(info.get("count", 0))
+	var cells: PackedInt32Array = info.get("cells", PackedInt32Array())
+	if cnt > 0 and not cells.is_empty():
+		_territory_cells = cells
+		_territory_button.disabled = false
+		_territory_button.text = "地图对照：%s（本国 %d 格）" % [focus, cnt]
+		_territory_button.tooltip_text = "侧边停靠并在左侧地图高亮契合该科技的本国地块"
+	else:
+		_territory_button.disabled = true
+		_territory_button.text = "本国尚无契合领土：%s（0 格）" % focus
+		_territory_button.tooltip_text = "当前领土中暂无该科技专长的地形或资源地块"
+
+
+func _on_territory_pressed() -> void:
+	if not _territory_cells.is_empty():
+		target_cells_requested.emit(_territory_cells)
 
 
 

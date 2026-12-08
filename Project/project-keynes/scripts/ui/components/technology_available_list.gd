@@ -54,6 +54,9 @@ var _press_dragged := false
 var _card_style := StyleBoxFlat.new()
 var _button_style := StyleBoxFlat.new()
 var _effects: Control
+var _compass = null
+var _endowment_only := false
+var _compass_rev := 0
 
 
 func _ready() -> void:
@@ -94,6 +97,17 @@ func set_queue_info(order: Dictionary, eta: Dictionary) -> void:
 	_queue_order = order
 	_eta = eta
 	if order_changed:
+		_signature = ""
+		_rebuild_if_needed()
+	queue_redraw()
+
+
+func set_compass(compass, endowment_only: bool) -> void:
+	var changed: bool = (_compass != compass) or (_endowment_only != endowment_only)
+	_compass = compass
+	_endowment_only = endowment_only
+	_compass_rev += 1
+	if changed:
 		_signature = ""
 		_rebuild_if_needed()
 	queue_redraw()
@@ -149,7 +163,9 @@ func _rebuild_if_needed() -> void:
 	for domain in range(_domains.size()):
 		researchable.append([])
 	var limit := mini(_research_definition_count, mini(_states.size(), _definitions.size()))
-	var parts := PackedStringArray()
+	var parts := PackedStringArray(["f1" if _endowment_only else "f0"])
+	if _endowment_only:
+		parts.append(str(_compass_rev))
 	for index in range(limit):
 		var state := int(_states[index])
 		if state < 2 or state > 4:
@@ -159,6 +175,8 @@ func _rebuild_if_needed() -> void:
 			continue
 		match state:
 			2:
+				if _endowment_only and _compass != null and not _compass.matches_endowment_or_build(index):
+					continue
 				var domain := _domain_index(definition)
 				if domain >= 0 and domain < researchable.size():
 					(researchable[domain] as Array).append(index)
@@ -191,7 +209,8 @@ func _rebuild_if_needed() -> void:
 		for domain in range(researchable.size()):
 			if not (researchable[domain] as Array).is_empty():
 				groups.append({"domain": domain, "members": researchable[domain]})
-		_sections.append({"title": "可立即研究", "caption": "加入队列后按研究投入比例推进",
+		var cap := "已筛契合本国领土或专精路线" if _endowment_only else "加入队列后按研究投入比例推进"
+		_sections.append({"title": "可立即研究", "caption": cap,
 			"groups": groups})
 	if not pending.is_empty():
 		_sections.append({"title": "即将完成", "caption": "",
@@ -329,6 +348,14 @@ func _tooltip_for(item_index: int, part: String) -> String:
 	# 悬停提示也只讲效果：一条一行，不再追加"单击/双击"的操作说明。
 	var summary := TechnologyEffectTextScript.summary_text(definition)
 	var lines := PackedStringArray()
+	if _compass != null:
+		var tm: Dictionary = _compass.territory_match(technology)
+		if bool(tm.get("territory_known", false)) and bool(tm.get("has_specialization", false)):
+			var cnt := int(tm.get("count", 0))
+			var focus := String(tm.get("focus_label", "专长地块"))
+			lines.append("· 本国契合领土：%d 格（%s）" % [cnt, focus])
+		for item in _compass.multiplier_lines(definition, state):
+			lines.append("· " + String((item as Dictionary).get("text", "")))
 	for chunk in summary.replace("。", "；").split("；", false):
 		var text := String(chunk).strip_edges()
 		if not text.is_empty():
@@ -504,6 +531,11 @@ func _meta_text(technology: int, definition: Dictionary, state: int, fraction: f
 	# 成本与路线留在详情面板；这里的空间只够一行，堆得越多截断越难看。
 	var summary := TechnologyEffectTextScript.summary_text(definition)
 	var parts := PackedStringArray()
+	if _compass != null and state == 2:
+		var tm: Dictionary = _compass.territory_match(technology)
+		if bool(tm.get("territory_known", false)) and bool(tm.get("has_specialization", false)):
+			var cnt := int(tm.get("count", 0))
+			parts.append("契合 %d 格" % cnt if cnt > 0 else "本国 0 格")
 	match state:
 		3:
 			var position := int(_queue_order.get(technology, -1))

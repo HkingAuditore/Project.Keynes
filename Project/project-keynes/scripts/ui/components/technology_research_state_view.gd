@@ -61,6 +61,19 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	var progress := owner._presentation_progress(research_progress)
 	var relations_changed := states != owner._state.last_states
 	owner._state.last_states = states
+	if owner._state.compass != null:
+		owner._state.compass.sync_states(states)
+		var summary_txt := owner._state.compass.compass_summary_text(4)
+		var has_summary := not summary_txt.is_empty()
+		if owner._state.compass_title != null:
+			owner._state.compass_title.visible = has_summary
+		if owner._state.compass_summary != null:
+			owner._state.compass_summary.visible = has_summary
+			owner._state.compass_summary.text = summary_txt
+		if owner._state.compass_rule != null:
+			owner._state.compass_rule.visible = has_summary
+		if owner._available != null and owner._available.has_method("set_compass"):
+			owner._available.set_compass(owner._state.compass, owner._state.endowment_only)
 	owner._tree.patch_states(states, progress)
 	owner._available.patch_states(states, progress)
 	if owner._overview.visible:

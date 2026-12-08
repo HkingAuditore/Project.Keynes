@@ -59,11 +59,9 @@ func _run() -> void:
 	if inspector._object_detail_dialog.tax_editors().size() != 1:
 		failures.append("cohort detail showed two income tax layers")
 	_assert_no_tax_group_ui(failures, inspector, "cohort")
-	if (inspector.get("_page_tax_editors") as Array).size() != 1:
-		failures.append("population page did not expose the cell income default")
-	var cohort_page_tax := inspector.get("_page_tax_section") as Control
-	if cohort_page_tax != null and cohort_page_tax.visible:
-		failures.append("cohort detail left the page income default visible")
+	if not (inspector.get("_page_tax_editors") as Array).is_empty() \
+			or inspector.get("_page_tax_section") != null:
+		failures.append("population page still exposed retired tab-bottom cell tax lanes")
 	var row_editor := (inspector._object_detail_dialog.tax_editors()[0] \
 		as TaxLaneEditor)
 	if row_editor.is_visible_in_tree():
@@ -139,37 +137,16 @@ func _run() -> void:
 
 	pending.clear()
 	row_editor.resolve_pending()
-	var page_editors: Array = inspector.get("_page_tax_editors")
-	if page_editors.is_empty():
-		failures.append("page default editor was not rebuilt after tab round-trip")
-	var default_editor := page_editors[0] as TaxLaneEditor \
-		if not page_editors.is_empty() else null
-	if default_editor == null:
-		failures.append("page default edit did not queue set_default")
-	else:
-		inspector._on_tax_override_requested("default", "income", "", 1700)
-		var default_key := "cell:5/income/default"
-		if not pending.has(default_key) or not default_editor.is_pending() \
-				or StringName(controller.calls[-1].id) != &"country.tax.cell.set_default":
-			failures.append("page default edit did not queue set_default")
-
-		pending.clear()
-		default_editor.resolve_pending()
-		inspector._on_tax_reset_requested("default", "income", "")
-		if not pending.has(default_key) \
-				or StringName(controller.calls[-1].id) != &"country.tax.cell.clear_default":
-			failures.append("page default reset did not queue clear_default")
-
-		pending.clear()
-		default_editor.resolve_pending()
-		var before_reset := controller.calls.size()
-		inspector._request_category_tax_reset()
-		inspector._clear_tax_confirmation.hide()
-		inspector._on_category_tax_reset_confirmed()
-		if controller.calls.size() != before_reset + 1 \
-				or StringName(controller.calls[-1].id) != &"country.tax.cell.clear_override" \
-				or int(controller.calls[-1].args.kind) != 0:
-			failures.append("population reset did not isolate the income override")
+	if not (inspector.get("_page_tax_editors") as Array).is_empty():
+		failures.append("tab round-trip unexpectedly built page default tax editors")
+	var before_reset := controller.calls.size()
+	inspector._request_category_tax_reset()
+	inspector._clear_tax_confirmation.hide()
+	inspector._on_category_tax_reset_confirmed()
+	if controller.calls.size() != before_reset + 1 \
+			or StringName(controller.calls[-1].id) != &"country.tax.cell.clear_override" \
+			or int(controller.calls[-1].args.kind) != 0:
+		failures.append("population reset did not isolate the income override")
 	var clear_key := "cell:5/income/artisan"
 	if not pending.has(clear_key):
 		failures.append("category reset did not retain pending state")
@@ -186,84 +163,9 @@ func _run() -> void:
 	inspector.set_model_for_selection(_building_model(5))
 	inspector.select_tab("buildings")
 	var building_model := _building_model(5)
-	var building_page_editors: Array = inspector.get("_page_tax_editors")
-	if building_page_editors.is_empty():
-		failures.append("buildings page did not expose the cell business default")
-	else:
-		var page_editor := building_page_editors[0] as TaxLaneEditor
-		var page_base := int(page_editor.lane_data().get("base", 0))
-		var page_draft := page_base + 600 if page_base <= 9400 else page_base - 600
-		var page_draft_percent := TaxLaneEditor.basis_points_to_percent(page_draft)
-		page_editor._spin.set_value_no_signal(page_draft_percent)
-		page_editor._on_value_changed(page_draft_percent)
-		inspector.apply_live_patch({
-			"tab_id": "buildings",
-			"category": building_model.categories.buildings,
-		})
-		await process_frame
-		if not is_equal_approx(page_editor._spin.value, page_draft_percent) or not page_editor.is_editing():
-			failures.append("live patch snapped the cell business default back to inherit")
-		var page_wait := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - page_wait < int(
-				(TaxLaneEditor.COMMIT_DELAY_SEC + 0.08) * 1000.0):
-			await process_frame
-		page_editor = (inspector.get("_page_tax_editors") as Array)[0] as TaxLaneEditor \
-			if not (inspector.get("_page_tax_editors") as Array).is_empty() else null
-		if page_editor == null \
-				or StringName(controller.calls[-1].id) != &"country.tax.cell.set_default" \
-				or int(controller.calls[-1].args.get("rate_basis_points", -1)) != page_draft \
-				or not page_editor.is_pending():
-			failures.append("cell business default spin edit did not commit after arrow input")
-		else:
-			var stale_category: Dictionary = (building_model.categories.buildings \
-				as Dictionary).duplicate(true)
-			var stale_context: Dictionary = (stale_category.get("tax_context", {}) \
-				as Dictionary).duplicate(true)
-			stale_context["current_day"] = 11
-			stale_context["policy_version"] = 8
-			stale_category["tax_context"] = stale_context
-			inspector.apply_live_patch({
-				"tab_id": "buildings",
-				"category": stale_category,
-			})
-			page_editor = (inspector.get("_page_tax_editors") as Array)[0] as TaxLaneEditor \
-				if not (inspector.get("_page_tax_editors") as Array).is_empty() else null
-			if page_editor == null or not page_editor.is_pending() \
-					or not is_equal_approx(page_editor._spin.value, page_draft_percent):
-				failures.append("next-day live patch with unchanged inherit snapshot snapped pending cell business tax")
-			else:
-				var committed_lane: Dictionary = ((stale_context.get(
-					"default_lanes", []) as Array)[0] as Dictionary).duplicate(true)
-				committed_lane["base"] = page_draft
-				committed_lane["effective"] = page_draft
-				committed_lane["has_override"] = true
-				var committed_context := stale_context.duplicate(true)
-				committed_context["default_lanes"] = [committed_lane]
-				var committed_category := stale_category.duplicate(true)
-				committed_category["tax_context"] = committed_context
-				inspector.apply_live_patch({
-					"tab_id": "buildings",
-					"category": committed_category,
-				})
-				page_editor = (inspector.get("_page_tax_editors") as Array)[0] \
-					as TaxLaneEditor if not (inspector.get("_page_tax_editors") \
-					as Array).is_empty() else null
-				if page_editor == null or page_editor.is_pending() \
-						or not is_equal_approx(page_editor._spin.value, page_draft_percent):
-					failures.append("matching snapshot did not resolve pending cell business tax")
-		page_editor = (inspector.get("_page_tax_editors") as Array)[0] as TaxLaneEditor \
-			if not (inspector.get("_page_tax_editors") as Array).is_empty() else null
-		if page_editor != null:
-			page_editor.resolve_pending()
-			(inspector.get("_pending_tax") as Dictionary).clear()
-			var typed_rate := 2200
-			page_editor._spin.set_value_no_signal(TaxLaneEditor.basis_points_to_percent(page_base))
-			page_editor._on_text_submitted(str(TaxLaneEditor.basis_points_to_percent(typed_rate)))
-			if StringName(controller.calls[-1].id) != &"country.tax.cell.set_default" \
-					or int(controller.calls[-1].args.get("rate_basis_points", -1)) != typed_rate \
-					or not is_equal_approx(page_editor._spin.value,
-						TaxLaneEditor.basis_points_to_percent(typed_rate)):
-				failures.append("Enter submitted the stale SpinBox value instead of typed text")
+	if not (inspector.get("_page_tax_editors") as Array).is_empty() \
+			or inspector.get("_page_tax_section") != null:
+		failures.append("buildings page still exposed retired tab-bottom cell tax lanes")
 	var building_row: Dictionary = building_model.categories.buildings.building_rows[0]
 	var building_defaults: Array = (building_model.categories.buildings.tax_context \
 		as Dictionary).get("default_lanes", []) as Array
@@ -312,32 +214,9 @@ func _run() -> void:
 	inspector.close_detail()
 	inspector.set_model_for_selection(_market_model(5))
 	inspector.select_tab("market")
-	var market_page_editors: Array = inspector.get("_page_tax_editors")
-	if market_page_editors.is_empty():
-		failures.append("market page did not expose cell consumption/tariff defaults")
-	else:
-		var consumption_editor: TaxLaneEditor = null
-		for editor_value in market_page_editors:
-			var editor := editor_value as TaxLaneEditor
-			if editor != null and String(editor.lane_data().get("kind", "")) == "consumption":
-				consumption_editor = editor
-				break
-		if consumption_editor == null:
-			failures.append("market page did not expose the cell consumption default")
-		else:
-			var market_base := int(consumption_editor.lane_data().get("base", 0))
-			var market_draft := market_base + 500 if market_base <= 9500 else market_base - 500
-			var market_draft_percent := TaxLaneEditor.basis_points_to_percent(market_draft)
-			consumption_editor._spin.set_value_no_signal(market_draft_percent)
-			consumption_editor._on_value_changed(market_draft_percent)
-			inspector.apply_live_patch({
-				"tab_id": "market",
-				"category": _market_model(5).categories.market,
-			})
-			await process_frame
-			if not is_equal_approx(consumption_editor._spin.value, market_draft_percent) \
-					or not consumption_editor.is_editing():
-				failures.append("live patch snapped the cell consumption default back to inherit")
+	if not (inspector.get("_page_tax_editors") as Array).is_empty() \
+			or inspector.get("_page_tax_section") != null:
+		failures.append("market page still exposed retired tab-bottom cell tax lanes")
 	var market_row: Dictionary = _market_model(5).categories.market.market_rows[0]
 	var market_defaults: Array = (_market_model(5).categories.market.tax_context \
 		as Dictionary).get("default_lanes", []) as Array
@@ -367,14 +246,8 @@ func _run() -> void:
 		inspector.select_tab(spec[0])
 		var reset_button := inspector.get("_reset_tax_button") as Button
 		var tax_section := inspector.get("_page_tax_section") as Control
-		if reset_button == null or not tax_section.is_ancestor_of(reset_button):
-			failures.append("%s reset was not placed in its tax section" % spec[0])
-		var header := tax_section.get_node("Header") as Button
-		header.button_pressed = true
-		await create_timer(UITokens.ANIM_FAST + 0.05).timeout
-		var body := tax_section.get_node("Body") as Control
-		if body.position.y < header.position.y + header.size.y:
-			failures.append("expanded tax controls overlapped the section heading")
+		if reset_button != null or tax_section != null:
+			failures.append("%s tab still built retired page tax section" % spec[0])
 		var before := controller.calls.size()
 		inspector._request_category_tax_reset()
 		inspector._clear_tax_confirmation.hide()
@@ -559,12 +432,9 @@ func _assert_object_tax_layer(
 		if not (editor as Control).is_visible_in_tree():
 			failures.append("%s operations hid tax controls" % object_kind)
 	var page_section := inspector.get("_page_tax_section") as Control
-	if page_section != null and page_section.visible:
-		failures.append("%s detail left the page default tax visible" % object_kind)
+	if page_section != null:
+		failures.append("%s detail encountered retired page default tax section" % object_kind)
 	inspector.close_detail()
-	page_section = inspector.get("_page_tax_section") as Control
-	if page_section != null and not page_section.visible:
-		failures.append("closing %s detail did not restore the page default tax" % object_kind)
 
 
 func _assert_no_tax_group_ui(

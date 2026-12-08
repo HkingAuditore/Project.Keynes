@@ -627,8 +627,8 @@ func _run() -> void:
 			_expect("cohort detail shows one profession income tax",
 				detail_tax.size() == 1)
 			var page_tax: Array = right_panel.get("_page_tax_editors")
-			_expect("population page exposes one cell income default",
-				page_tax.size() == 1)
+			_expect("population page retires tab-bottom cell default tax lanes",
+				page_tax.is_empty() and right_panel.get("_page_tax_section") == null)
 			if detail_tax.size() == 1:
 				var income_editor := detail_tax[0] as TaxLaneEditor
 				var income_data := income_editor.lane_data()
@@ -651,12 +651,6 @@ func _run() -> void:
 							== int((right_panel.get("_tax_context") as Dictionary) \
 								.get("current_day", -1)) + 1 \
 						and right_panel.detail_open())
-			if page_tax.size() == 1:
-				_expect("cell income default is not the profession override",
-					String((page_tax[0] as TaxLaneEditor).lane_data() \
-						.get("scope", "")) == "default" \
-						and String((page_tax[0] as TaxLaneEditor).lane_data() \
-							.get("kind_label", "")) == "此地所得税")
 			right_panel.close_detail()
 			await process_frame
 			_expect("cohort detail closes without closing the Inspector",

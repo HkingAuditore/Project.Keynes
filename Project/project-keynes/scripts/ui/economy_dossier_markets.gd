@@ -8,7 +8,8 @@ static func industry_model(owner: EconomyDossierViewModel, sector_filter: int) -
 	if not bool(page.get("ok", false)):
 		return {"ok": false, "reason": EconomyDossierViewModel._reason(page)}
 	var rows: Array = []
-	var names = page.get("building_display_names", page.get("building_stable_ids", PackedStringArray()))
+	var stable_ids = page.get("building_stable_ids", PackedStringArray())
+	var names = page.get("building_display_names", stable_ids)
 	var sectors = page.get("economic_sectors", PackedInt32Array())
 	var reason_count := int(page.get("rejection_reason_count", EconomyDossierViewModel.REJECTION_CATEGORY.size()))
 	var rejections = page.get("rejection_units", PackedInt64Array())
@@ -36,6 +37,7 @@ static func industry_model(owner: EconomyDossierViewModel, sector_filter: int) -
 		var sector := int(EconomyDossierViewModel._at(sectors, row))
 		rows.append({
 			"id": int(EconomyDossierViewModel._at(page.get("type_indices", []), row)),
+			"stable_id": String(stable_ids[row]) if row < stable_ids.size() else "",
 			"name": String(names[row]) if row < names.size() else "",
 			"sector": sector,
 			"sector_name": String(EconomyDossierViewModel.SECTORS[sector].name) if sector >= 0 and sector < EconomyDossierViewModel.SECTORS.size() else "",

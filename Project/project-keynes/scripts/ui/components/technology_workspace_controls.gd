@@ -38,6 +38,10 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._state.next_era = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/NextEra") as Button
 	owner._era_label = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/EraLabel") as Label
 	owner._search = owner.get_node_or_null("Root/Toolbar/Row/Search") as LineEdit
+	owner._state.endowment_filter_btn = owner.get_node_or_null("Root/Toolbar/Row/EndowmentFilter") as Button
+	owner._state.compass_title = owner.get_node_or_null("Root/Main/PolicyPanel/Scroll/Body/CompassTitle") as Label
+	owner._state.compass_summary = owner.get_node_or_null("Root/Main/PolicyPanel/Scroll/Body/CompassSummary") as Label
+	owner._state.compass_rule = owner.get_node_or_null("Root/Main/PolicyPanel/Scroll/Body/CompassRule") as Control
 	owner._detail_header = owner.get_node_or_null("Root/Main/DetailHost/Body/Header") as Control
 	if owner._policy_panel == null or owner._dial == null or owner._budget == null \
 			or owner._available == null or owner._tree == null or owner._overview == null or owner._detail == null \
@@ -97,6 +101,12 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._overview.cell_activated.connect(owner._on_overview_cell_activated)
 	owner._detail.enqueue_requested.connect(owner._enqueue)
 	owner._detail.remove_requested.connect(owner._remove_from_queue)
+	if owner._detail.has_signal("target_cells_requested"):
+		owner._detail.target_cells_requested.connect(func(cells: PackedInt32Array) -> void:
+			owner.target_cells_requested.emit(cells))
+	if owner._state.endowment_filter_btn != null:
+		owner._state.endowment_filter_btn.toggled.connect(owner._on_endowment_filter_toggled)
+		UIAnimation.bind_tactile_button(owner._state.endowment_filter_btn)
 	owner._state.prev_era.pressed.connect(func() -> void: owner._shift_era(-1))
 	owner._state.next_era.pressed.connect(func() -> void: owner._shift_era(1))
 	owner._search.text_submitted.connect(owner._on_search_submitted)

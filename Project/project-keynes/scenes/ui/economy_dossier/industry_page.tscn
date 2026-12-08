@@ -40,59 +40,147 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierAside"
 
-[node name="DetailGrid" type="GridContainer" parent="Detail" unique_id=119692085]
+[node name="DetailRoot" type="VBoxContainer" parent="Detail"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DetailGrid" type="GridContainer" parent="Detail/DetailRoot" unique_id=119692085]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 24
 theme_override_constants/v_separation = 10
 columns = 3
 
-[node name="InfoColumn" type="VBoxContainer" parent="Detail/DetailGrid" unique_id=630550845]
+[node name="InfoColumn" type="VBoxContainer" parent="Detail/DetailRoot/DetailGrid" unique_id=630550845]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="DetailKicker" type="Label" parent="Detail/DetailGrid/InfoColumn" unique_id=1813522371]
+[node name="DetailKicker" type="Label" parent="Detail/DetailRoot/DetailGrid/InfoColumn" unique_id=1813522371]
 layout_mode = 2
 theme_type_variation = &"PKDossierKicker"
 text = "选中建筑"
 
-[node name="DetailTitle" type="Label" parent="Detail/DetailGrid/InfoColumn" unique_id=363423283]
+[node name="DetailTitle" type="Label" parent="Detail/DetailRoot/DetailGrid/InfoColumn" unique_id=363423283]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierHeading"
 text_overrun_behavior = 3
 
-[node name="DetailMeta" type="Label" parent="Detail/DetailGrid/InfoColumn" unique_id=1460488428]
+[node name="DetailMeta" type="Label" parent="Detail/DetailRoot/DetailGrid/InfoColumn" unique_id=1460488428]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
 
-[node name="MixColumn" type="VBoxContainer" parent="Detail/DetailGrid" unique_id=158473086]
+[node name="MixColumn" type="VBoxContainer" parent="Detail/DetailRoot/DetailGrid" unique_id=158473086]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="MixBar" type="Control" parent="Detail/DetailGrid/MixColumn" unique_id=1478560494]
+[node name="MixBar" type="Control" parent="Detail/DetailRoot/DetailGrid/MixColumn" unique_id=1478560494]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("2_stacked")
 
-[node name="AdviceColumn" type="VBoxContainer" parent="Detail/DetailGrid" unique_id=1308049903]
+[node name="AdviceColumn" type="VBoxContainer" parent="Detail/DetailRoot/DetailGrid" unique_id=1308049903]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="AdviceKicker" type="Label" parent="Detail/DetailGrid/AdviceColumn" unique_id=661632504]
+[node name="AdviceKicker" type="Label" parent="Detail/DetailRoot/DetailGrid/AdviceColumn" unique_id=661632504]
 layout_mode = 2
 theme_type_variation = &"PKDossierKicker"
 text = "运营情况"
 
-[node name="AdviceLabel" type="Label" parent="Detail/DetailGrid/AdviceColumn" unique_id=1627720077]
+[node name="AdviceLabel" type="Label" parent="Detail/DetailRoot/DetailGrid/AdviceColumn" unique_id=1627720077]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierBody"
+autowrap_mode = 3
+
+[node name="PolicyRule" type="HSeparator" parent="Detail/DetailRoot"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="PolicyRow" type="HFlowContainer" parent="Detail/DetailRoot"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="TaxLabel" type="Label" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PKDossierCaption"
+text = "营业税"
+
+[node name="BtnTaxSub5" type="Button" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 34)
+layout_mode = 2
+focus_mode = 2
+text = "-5%"
+tooltip_text = "下调 5% 营业税（降至负值即为财政营业补贴）"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnTaxZero" type="Button" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 34)
+layout_mode = 2
+focus_mode = 2
+text = "免税"
+tooltip_text = "设为 0% 免征营业税"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnTaxPlus5" type="Button" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 34)
+layout_mode = 2
+focus_mode = 2
+text = "+5%"
+tooltip_text = "上调 5% 营业税"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnTaxInherit" type="Button" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(76, 34)
+layout_mode = 2
+focus_mode = 2
+text = "恢复默认"
+tooltip_text = "清除单项覆写，恢复上级默认营业税率"
+theme_type_variation = &"PKIconButton"
+
+[node name="ActionSpacer" type="Control" parent="Detail/DetailRoot/PolicyRow"]
+custom_minimum_size = Vector2(8, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="BtnMapSites" type="Button" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 34)
+layout_mode = 2
+focus_mode = 2
+text = "地图分布"
+tooltip_text = "侧边停靠并在左侧地图高亮该建筑在营地块"
+theme_type_variation = &"PKIconButton"
+
+[node name="BtnIgniteBuild" type="Button" parent="Detail/DetailRoot/PolicyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 34)
+layout_mode = 2
+focus_mode = 2
+text = "选址营造"
+tooltip_text = "检索可建地块并在地图高亮；再次点击确认国库出资营造"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="InlineFeedback" type="Label" parent="Detail/DetailRoot"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
 
 [node name="TableHeader" type="HBoxContainer" parent="." unique_id=1038266712]

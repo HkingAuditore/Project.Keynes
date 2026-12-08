@@ -365,61 +365,6 @@ func _set_list_caption(caption: InspectorNoteList, text: String) -> void:
 	CategoryContent._set_list_caption(self, caption, text)
 
 
-func _build_page_tax_section(context: Dictionary) -> void:
-	TaxPanel._build_page_tax_section(self, context)
-
-
-func _add_page_tax_lane(parent: VBoxContainer, lane: Dictionary) -> void:
-	TaxPanel._add_page_tax_lane(self, parent, lane)
-
-
-## 一个税种一个可折叠子节：节头给出该税种当前税率，展开才是可编辑的那一行。
-## 折叠状态按「页签 + page_tax + 税种」记，和其他节的 _section_collapsed 同源。
-func _add_page_tax_lane_subsection(parent: VBoxContainer, lane: Dictionary) -> void:
-	var kind := String(lane.get("kind", ""))
-	var key := "%s:page_tax:%s" % [_current_tab, kind]
-	var collapsed := bool(_section_collapsed.get(key, true))
-	_section_collapsed[key] = collapsed
-	var root := CollapsibleSectionScene.instantiate() as VBoxContainer
-	parent.add_child(root)
-	var header := root.get_node("Header") as Button
-	var chevron := root.get_node("Header/Row/Chevron") as IconBadge
-	var icon := root.get_node("Header/Row/Icon") as IconBadge
-	var label := root.get_node("Header/Row/Label") as Label
-	var summary := root.get_node("Header/Row/Summary") as Label
-	var body := root.get_node("Body") as VBoxContainer
-	var caption := body.get_node_or_null("Caption") as Label
-	if caption != null:
-		caption.visible = false
-	icon.set_semantic(_tax_lane_icon(kind), UITokens.BRASS_HIGHLIGHT)
-	label.text = String(lane.get("kind_label", "")).trim_prefix("此地")
-	summary.text = TaxLaneEditor._format_value(int(lane.get("base", 0)),
-		int(lane.get("mode", 0)))
-	summary.visible = not summary.text.is_empty()
-	_page_tax_lane_summaries[kind] = summary
-	header.set_pressed_no_signal(not collapsed)
-	_apply_section_chevron(chevron, collapsed)
-	body.visible = not collapsed
-	header.toggled.connect(func(expanded: bool) -> void:
-		_section_collapsed[key] = not expanded
-		_apply_section_chevron(chevron, not expanded)
-		body.visible = expanded
-	)
-	_add_page_tax_lane(body, lane)
-
-
-func _tax_lane_icon(kind: String) -> StringName:
-	return TaxPanel._tax_lane_icon(self, kind)
-
-
-func _page_tax_title(tab_id: String) -> String:
-	return TaxPanel._page_tax_title(self, tab_id)
-
-
-func _tax_summary(lanes: Array) -> String:
-	return TaxPanel._tax_summary(self, lanes)
-
-
 func _restore_lane_pending(editor: TaxLaneEditor, lane: Dictionary) -> void:
 	TaxPanel._restore_lane_pending(self, editor, lane)
 
@@ -430,10 +375,6 @@ func _rebuild_tax_editor_registry() -> void:
 
 func _sync_page_tax_visibility() -> void:
 	TaxPanel._sync_page_tax_visibility(self)
-
-
-func _apply_page_tax_patch(context: Dictionary) -> void:
-	TaxPanel._apply_page_tax_patch(self, context)
 
 
 func _register_tax_editors(editors: Array) -> void:

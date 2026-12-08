@@ -28,6 +28,7 @@ const DevelopmentAchievementCatalogScript = preload(
 # drawers so the technology graph never collapses into an unreadable sliver.
 
 signal policy_submitted()
+signal target_cells_requested(cells: PackedInt32Array)
 
 const TechnologyQueueRowScene := preload("res://scenes/ui/technology_queue_row.tscn")
 const KPI_IDS := ["Era", "Stock", "Output", "Queue", "Treasury"]
@@ -146,13 +147,16 @@ func set_model(model: Dictionary) -> void:
 			_era_names[String((era as Dictionary).get("id", ""))] = \
 				String((era as Dictionary).get("display_name", ""))
 		if not _definitions.is_empty():
+			_state.compass.set_catalog(_definitions, _research_definition_count)
 			_tree.set_catalog(_definitions, _eras, _domains, _visual_edges)
 			_overview.set_catalog(_definitions, _eras, _domains)
 			_available.set_catalog(_definitions, _domains, _research_definition_count,
 				_era_names)
+			_available.set_compass(_state.compass, _state.endowment_only)
 			_ensure_focus_domain()
 			_dial.configure(_domains)
 			_configure_queues()
+	_state.compass.sync_territory(model)
 	var candidate := _research_from_model(model)
 	if not candidate.is_empty():
 		_research = candidate
@@ -180,10 +184,14 @@ func refresh_research(model: Dictionary) -> void:
 	if _definitions.is_empty():
 		set_model(model)
 		return
+	var territory_changed := _state.compass.sync_territory(model)
 	# Country UI snapshots can be transiently unavailable while a country day
 	# publishes. Never replace a valid tree with that shell/error payload.
 	var candidate := _research_from_model(model)
 	if candidate.is_empty():
+		if territory_changed:
+			_detail_signature = ""
+			_refresh_detail(true)
 		return
 	_research = candidate
 	_has_valid_research = true
@@ -192,7 +200,9 @@ func refresh_research(model: Dictionary) -> void:
 		_development = candidate_development
 	_capture_procurement(model)
 	_current_day = int(model.get("current_day", _current_day))
-	_apply_research()
+	if territory_changed:
+		_detail_signature = ""
+	_apply_research(territory_changed)
 
 
 func _capture_procurement(model: Dictionary) -> void:
@@ -357,6 +367,14 @@ func _on_overview_cell_activated(domain_id: String, era_index: int,
 
 func _on_search_submitted(query: String) -> void:
 	WorkspaceNavigation._on_search_submitted(self, query)
+
+
+func _on_endowment_filter_toggled(enabled: bool) -> void:
+	_state.endowment_only = enabled
+	if _state.endowment_filter_btn != null:
+		_state.endowment_filter_btn.theme_type_variation = &"PKPrimaryButton" if enabled else &"PKIconButton"
+	if _available != null and _available.has_method("set_compass"):
+		_available.set_compass(_state.compass, _state.endowment_only)
 
 
 func _focus_technology(index: int) -> void:
