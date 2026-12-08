@@ -17,6 +17,7 @@ signal clear_cell_tax_requested(cell_idx: int)
 
 var _districts: Array = []
 var _search_text := ""
+var _armed_clear_did := -1
 var _header_label: Label
 var _list_box: VBoxContainer
 
@@ -84,14 +85,14 @@ func _rebuild() -> void:
 		var is_cap := bool(d.get("is_capital", false))
 		var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
 		if nm.is_empty():
-			nm = "首都行政区" if is_cap else ("行政区 #%d" % did if did > 0 else String(d.get("coord", "行政区")))
+			nm = "首都直辖区" if is_cap else ("第 %d 行政区" % did if did > 0 else String(d.get("coord", "行政区")))
 		var center := int(d.get("center_cell", d.get("cell", -1)))
 		var tp: Dictionary = d.get("tax_policy", {})
 		var ov_count := (tp.get("overrides", []) as Array).size()
-		var tax_desc := ("已设特化区划税率（%d 项细目覆写）" % ov_count if ov_count > 0 else "已设特化区划税率") \
-			if has_custom else "沿用国家默认税率"
-		var summary := "治所 #%d · %d 格 · %s" % [
-			center, int(d.get("cell_count", 0)), tax_desc,
+		var tax_desc := ("特化税制 · %d 项覆写" % ov_count if ov_count > 0 else "特化税制") \
+			if has_custom else "沿用全国默认"
+		var summary := "%d 格 · %s" % [
+			int(d.get("cell_count", 0)), tax_desc,
 		]
 		if _search_text.is_empty() or nm.to_lower().contains(_search_text) \
 				or summary.to_lower().contains(_search_text):
@@ -117,30 +118,31 @@ func _rebuild() -> void:
 			return bool(a.is_cap)
 		return int(a.did) < int(b.did))
 
-	var btn_h := 42.0 if TouchUI.is_touch() else 30.0
+	var btn_h := 44.0 if TouchUI.is_touch() else 34.0
 	for item in filtered:
 		var did := int(item.did)
 		var center := int(item.center)
 		var has_custom := bool(item.has_custom)
+		var is_cap := bool(item.is_cap)
 		var card := PanelContainer.new()
 		card.theme_type_variation = &"PKPaperCard"
 		_list_box.add_child(card)
-		var margin := MarginContainer.new()
-		margin.add_theme_constant_override("margin_left", 12)
-		margin.add_theme_constant_override("margin_top", 8)
-		margin.add_theme_constant_override("margin_right", 12)
-		margin.add_theme_constant_override("margin_bottom", 8)
-		card.add_child(margin)
 		var row := HFlowContainer.new()
 		row.add_theme_constant_override("h_separation", 8)
 		row.add_theme_constant_override("v_separation", 6)
-		margin.add_child(row)
+		card.add_child(row)
+
+		var badge_icon := IconBadge.new()
+		badge_icon.custom_minimum_size = Vector2(24.0, 24.0)
+		badge_icon.set_semantic(&"tax.section" if has_custom else &"metric.territory",
+			UITokens.ACCENT if has_custom else UITokens.ARCHIVE_INK_MUTED)
+		row.add_child(badge_icon)
 
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(info)
 		var name_lbl := Label.new()
-		name_lbl.text = "%s%s" % [String(item.name), " [首都]" if bool(item.is_cap) else ""]
+		name_lbl.text = "%s%s" % [String(item.name), " · 首都" if is_cap else ""]
 		name_lbl.theme_type_variation = &"PKSectionTitle"
 		info.add_child(name_lbl)
 		var sum_lbl := Label.new()
@@ -158,16 +160,22 @@ func _rebuild() -> void:
 			row.add_child(_make_btn("政务详情", btn_h, func() -> void:
 				inspect_district_requested.emit(did)))
 			if has_custom:
-				row.add_child(_make_btn("重置为默认", btn_h, func() -> void:
+				var reset_text := "确认重置？" if _armed_clear_did == did else "重置为默认"
+				row.add_child(_make_btn(reset_text, btn_h, func() -> void:
+					if _armed_clear_did != did:
+						_armed_clear_did = did
+						_rebuild()
+						return
+					_armed_clear_did = -1
 					clear_district_tax_requested.emit(did)))
 
 
 static func _make_btn(text: String, height: float, handler: Callable,
-		variation: StringName = &"PKIconButton") -> Button:
+		variation: StringName = &"PKTabButton") -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.custom_minimum_size = Vector2(0.0, height)
-	btn.focus_mode = Control.FOCUS_NONE
 	btn.theme_type_variation = variation
 	btn.pressed.connect(handler)
+	UIAnimation.bind_tactile_button(btn)
 	return btn

@@ -190,6 +190,7 @@ bool NativeEconomyRuntime::move_cohort_population(int32_t source, int32_t dest_c
 
     audit_touch_population_lane(source);
     population_store().population.write_scalar(source, population_store().population[source] - (move_pop), market_mutation_sink());
+    population_store().clamp_employment_to_population(source, market_mutation_sink());
     population_store().funds.write_scalar(source, population_store().funds[source] - (move_funds), market_mutation_sink());
     population_store().epoch_income.write_scalar(source, population_store().epoch_income[source] - (move_income), market_mutation_sink());
     population_store().epoch_expense.write_scalar(source, population_store().epoch_expense[source] - (move_expense), market_mutation_sink());

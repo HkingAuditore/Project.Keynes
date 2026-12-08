@@ -594,6 +594,13 @@ func _rebuild_discrete_list(mode: int) -> void:
 	elif mode == OverlayMode.MODE.BIO_OCCUPANCY:
 		names.append("有分布")
 		colors.append(_categorical_color(maxi(_legend_bucket, 0), 0.22))
+	elif mode == OverlayMode.MODE.ADMIN_DISTRICTS:
+		names = ["行政区划（分色）", "行政治所", "未归区散地"]
+		colors = [
+			Color(0.74, 0.36, 0.30),
+			Color(0.95, 0.80, 0.36),
+			Color(0.62, 0.57, 0.48),
+		]
 	_discrete_list.columns = 1 if names.size() <= 4 else 2
 	var rows_count := ceili(float(names.size()) / float(_discrete_list.columns))
 	_discrete_scroll.custom_minimum_size.y = minf(210.0, float(rows_count) * 28.0)

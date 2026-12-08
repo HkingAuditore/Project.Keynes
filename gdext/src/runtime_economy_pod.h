@@ -324,10 +324,12 @@ public:
     const RuntimeEconomyOwnedState &state() const noexcept { return _state; }
     uint64_t golden_population_market_hash() const;
     bool state_initialized() const noexcept {
-        return _state.market.market_count > 0 &&
-            _state.market.good_count > 0 &&
-            _state.population.cell_first_page.size() ==
-                static_cast<size_t>(_state.market.market_count);
+        const size_t cells = _state.population.cell_first_page.size();
+        const size_t markets =
+            static_cast<size_t>(std::max<int32_t>(0, _state.market.market_count.get()));
+        if (markets == 0 || _state.market.good_count <= 0 || cells < markets) return false;
+        return _state.market.cell_to_market.empty() ||
+            _state.market.cell_to_market.size() == cells;
     }
     uint64_t state_hash() const noexcept;
     bool import_and_publish_committed_ledger(RuntimeEconomyLedgerState &&ledger,

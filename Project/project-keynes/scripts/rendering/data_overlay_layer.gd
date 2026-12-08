@@ -16,10 +16,12 @@ extends Node2D
 
 const SHADER_PATH: String = "res://shaders/data_overlay.gdshader"
 const VectorFieldScript = preload("res://scripts/rendering/data_overlay_vector_field.gd")
+const DistrictBordersScript = preload("res://scripts/rendering/data_overlay_district_borders.gd")
 
 var cell_lut_layout_revision: int = 0
 var _mesh_inst: MeshInstance2D
 var _vector_field: VectorFieldScript
+var _district_borders: DistrictBordersScript
 var _shader_mat: ShaderMaterial
 var _bounds: Rect2 = Rect2()
 var _wrap_period_x: float = 0.0
@@ -78,6 +80,11 @@ func _ensure_nodes() -> void:
 	_vector_field.set_horizontal_wrap(_wrap_period_x)
 	add_child(_vector_field)
 
+	_district_borders = DistrictBordersScript.new()
+	_district_borders.name = "DistrictBorderOverlay"
+	_district_borders.set_horizontal_wrap(_wrap_period_x)
+	add_child(_district_borders)
+
 # 设置世界坐标下的可见矩形（= HexRenderer.get_world_bounds()）。
 # 调用方通常在首次生成地图与 regenerate 后调用一次。
 func set_bounds(bounds: Rect2) -> void:
@@ -104,6 +111,8 @@ func set_horizontal_wrap(period_x: float) -> void:
 		_shader_mat.set_shader_parameter("wrap_period_x", _wrap_period_x)
 	if _vector_field != null:
 		_vector_field.set_horizontal_wrap(_wrap_period_x)
+	if _district_borders != null:
+		_district_borders.set_horizontal_wrap(_wrap_period_x)
 
 func set_mode(mode: int) -> void:
 	_mode = mode
@@ -113,6 +122,8 @@ func set_mode(mode: int) -> void:
 		_vector_mode_uses_arrows = false
 		if _vector_field != null:
 			_vector_field.clear()
+	if mode != OverlayMode.MODE.ADMIN_DISTRICTS and _district_borders != null:
+		_district_borders.clear()
 	_update_visibility()
 
 func set_vector_field(map: MapData, mode: int, hex_size: float = 22.0) -> void:
@@ -127,6 +138,17 @@ func set_vector_field(map: MapData, mode: int, hex_size: float = 22.0) -> void:
 		_vector_mode_uses_arrows = false
 		_vector_field.clear()
 	_update_visibility()
+
+func set_district_overlay(map: MapData, district_data: Dictionary, hex_size: float = 22.0) -> void:
+	_ensure_nodes()
+	if _district_borders == null:
+		return
+	if map != null and not district_data.is_empty() and bool(district_data.get("ok", false)):
+		_district_borders.rebuild(map, district_data, hex_size)
+	else:
+		_district_borders.clear()
+	_update_visibility()
+
 
 func has_vector_arrows() -> bool:
 	return _vector_field != null and _vector_field.has_arrows()
@@ -256,6 +278,8 @@ func force_disable() -> void:
 		_shader_mat.set_shader_parameter("overlay_mode", 0)
 	if _vector_field != null:
 		_vector_field.clear()
+	if _district_borders != null:
+		_district_borders.clear()
 	modulate.a = 1.0
 	_update_visibility()
 
@@ -273,6 +297,9 @@ func _update_visibility() -> void:
 		_mesh_inst.visible = quad_ready and not use_vector_arrows
 	if _vector_field != null:
 		_vector_field.visible = use_vector_arrows and has_vector_arrows()
+	if _district_borders != null:
+		_district_borders.visible = quad_ready and _mode == OverlayMode.MODE.ADMIN_DISTRICTS \
+			and _district_borders.has_geometry()
 	visible = (use_vector_arrows and has_vector_arrows()) or (quad_ready and not use_vector_arrows)
 
 func _build_quad_mesh(bounds: Rect2, wrap_period_x: float = 0.0) -> Mesh:

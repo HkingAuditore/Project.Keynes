@@ -226,35 +226,8 @@ func _refresh_map_overlay(force: bool) -> void:
 	elif mode == OverlayMode.MODE.ADMIN_DISTRICTS:
 		var country_facade = _generator.get_country_facade() \
 			if _generator != null and _generator.has_method("get_country_facade") else null
-		if country_facade != null and country_facade.has_method("world_district_overlay_snapshot"):
-			var snap: Dictionary = country_facade.world_district_overlay_snapshot()
-			if bool(snap.get("ok", false)):
-				var n_cells := _current_map.cell_count()
-				var d_valid := PackedByteArray()
-				var d_buckets := PackedByteArray()
-				var d_centers := PackedByteArray()
-				d_valid.resize(n_cells)
-				d_buckets.resize(n_cells)
-				d_centers.resize(n_cells)
-				var cell_dids: PackedInt32Array = snap.get("cell_district_id", PackedInt32Array())
-				var cell_owners: PackedInt32Array = snap.get("cell_owner_slot", PackedInt32Array())
-				var centers: PackedInt32Array = snap.get("district_center_cells", PackedInt32Array())
-				var is_water_arr: PackedByteArray = _current_map.is_water_arr
-				for i in range(n_cells):
-					var is_land := i >= is_water_arr.size() or is_water_arr[i] == 0
-					var owner_slot := int(cell_owners[i]) if i < cell_owners.size() else -1
-					if is_land and owner_slot >= 0:
-						d_valid[i] = 1
-						var did := int(cell_dids[i]) if i < cell_dids.size() else -1
-						d_buckets[i] = 0 if did <= 0 else (1 + ((did * 7 + owner_slot * 3) % 24))
-				for c in centers:
-					if c >= 0 and c < n_cells:
-						d_centers[c] = 1
-				tax_overlay_data = {
-					"district_valid": d_valid,
-					"district_buckets": d_buckets,
-					"district_is_center": d_centers,
-				}
+		tax_overlay_data = CivicOverlaySampler.sample_admin_districts(
+			_current_map, country_facade)
 	elif CivicOverlaySampler.is_civic_overlay_mode(mode):
 		tax_overlay_data = CivicOverlaySampler.sample(_current_map, _generator, mode)
 	var started := Time.get_ticks_usec()
@@ -267,12 +240,16 @@ func _refresh_map_overlay(force: bool) -> void:
 	_map_overlay_image = result.get("image") as Image
 	_map_overlay_buf = result.get("buf", PackedByteArray())
 	_map_overlay_layer.set_cell_lut_texture(_map_overlay_tex)
+	var hex_sz: float = float(_renderer.hex_size) \
+		if _renderer != null and "hex_size" in _renderer else 22.0
 	if OverlayMode.is_vector(mode):
-		var hex_sz: float = float(_renderer.hex_size) \
-			if _renderer != null and "hex_size" in _renderer else 22.0
 		_map_overlay_layer.set_vector_field(_current_map, mode, hex_sz)
 	else:
 		_map_overlay_layer.set_vector_field(null, OverlayMode.MODE.NONE)
+	if mode == OverlayMode.MODE.ADMIN_DISTRICTS:
+		_map_overlay_layer.set_district_overlay(_current_map, tax_overlay_data, hex_sz)
+	else:
+		_map_overlay_layer.set_district_overlay(null, {})
 	_map_overlay_layer.show_mode_animated(mode)
 	_refresh_processed(now)
 	_map_overlay_refresh_count += 1

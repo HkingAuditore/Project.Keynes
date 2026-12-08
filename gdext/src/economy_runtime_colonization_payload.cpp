@@ -281,6 +281,7 @@ bool NativeEconomyRuntime::extract_family_expedition_anonymous_lanes(
         population_store().employee_employed.write_scalar(slot, saturating_sub(
             population_store().employee_employed[slot],
             payload.employee_employed, _saturation_count), market_mutation_sink());
+        population_store().clamp_employment_to_population(slot, market_mutation_sink());
         population_store().funds.write_scalar(slot,
             population_store().funds[slot] - payload.funds,
             market_mutation_sink());
@@ -589,6 +590,7 @@ bool NativeEconomyRuntime::extract_family_expedition_payload(
         population_store().employee_employed.write_scalar(slot, saturating_sub(
             population_store().employee_employed[slot],
             payload.employee_employed, _saturation_count), market_mutation_sink());
+        population_store().clamp_employment_to_population(slot, market_mutation_sink());
         population_store().funds.write_scalar(slot, population_store().funds[slot] - (payload.funds), market_mutation_sink());
         population_store().epoch_income.write_scalar(slot, population_store().epoch_income[slot] - (payload.epoch_income), market_mutation_sink());
         population_store().epoch_expense.write_scalar(slot, population_store().epoch_expense[slot] - (payload.epoch_expense), market_mutation_sink());

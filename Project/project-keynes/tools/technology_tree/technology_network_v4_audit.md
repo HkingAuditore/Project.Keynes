@@ -5,16 +5,16 @@
 - Nodes: 467
 - Branch families: 24
 - Hard prerequisite edges: 789 (no indegree cap)
-- Alternative evidence edges: 617
+- Alternative evidence edges: 591
 - Milestone candidate edges: 141 (8–18 per era, require 4–7)
 - Nodes with research routes: 403
-- Research routes: 910
+- Research routes: 863
 - Authored branch successor edges: 367
-- Unlock-only/no-Modifier nodes: 46
+- Unlock-only/no-Modifier nodes: 47
 
 ## Explicit effect semantics
 
-- Societal/sector terms: 536
+- Societal/sector terms: 540
 - Exact-good output terms: 55
 - Exact-good input terms: 8
 - Household good-consumption terms: 0

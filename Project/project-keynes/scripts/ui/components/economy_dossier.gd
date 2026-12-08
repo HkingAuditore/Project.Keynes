@@ -35,9 +35,14 @@ var _refresh_pending := false
 var _pages: Dictionary = {}
 var _chips: Array[Button] = []
 var _player_controller = null
+var _tax_reset_armed_did := -1
 
 @onready var _chapter_nav: DossierChapterNav = %ChapterNav
+@onready var _scope_box: HBoxContainer = %ScopeBox
+@onready var _scope_caption: Label = %ScopeCaption
 @onready var _scope_option: OptionButton = %ScopeOption
+@onready var _scope_tax_badge: Label = %ScopeTaxBadge
+@onready var _scope_tax_reset: Button = %ScopeTaxReset
 @onready var _scope_reset: Button = %ScopeReset
 @onready var _kpi_row: GridContainer = %KpiRow
 @onready var _kpi_strip: PanelContainer = %KpiStrip
@@ -81,8 +86,9 @@ func _ready() -> void:
 	_chapter_nav.set_chapters(EconomyDossierViewModel.CHAPTERS, _chapter)
 	_chapter_nav.chapter_selected.connect(select_chapter)
 	_scope_option.item_selected.connect(_on_scope_selected)
-	_scope_option.focus_mode = Control.FOCUS_NONE
 	_scope_reset.pressed.connect(set_scope.bind(-1))
+	if _scope_tax_reset != null:
+		_scope_tax_reset.pressed.connect(_on_scope_tax_reset_pressed)
 	_refresh_timer.timeout.connect(_flush_pending_refresh)
 	if _workspace.has_method("set_embedded"):
 		_workspace.set_embedded(true)
@@ -192,11 +198,13 @@ func set_scroll_for_test(value: int) -> void:
 func select_chapter(chapter_id: String) -> void:
 	if chapter_id == _chapter or not _is_known_chapter(chapter_id):
 		return
+	_disarm_tax_reset()
 	if _viewport.is_visible_in_tree():
 		_scroll_by_chapter[_chapter] = _viewport.scroll_vertical
 	_chapter = chapter_id
 	_chapter_nav.select(chapter_id)
 	_apply_chapter_visibility()
+	_refresh_scope_options()
 	_refresh_page()
 	var target: Control = _finance_host if _is_finance_chapter(chapter_id) else _viewport
 	UIAnimation.crossfade(target, UITokens.ANIM_FAST)
@@ -206,10 +214,15 @@ func select_chapter(chapter_id: String) -> void:
 
 
 func set_scope(cell: int) -> void:
-	if cell == _vm.scope_cell and _vm.scope_district <= 0:
-		return
+	_disarm_tax_reset()
+	var changed := (cell != _vm.scope_cell or _vm.scope_district > 0)
 	_vm.scope_cell = cell
 	_vm.scope_district = -1
+	if _workspace != null and _workspace.has_method("set_tax_district_scope"):
+		_workspace.set_tax_district_scope(0)
+	if not changed:
+		_refresh_scope_options()
+		return
 	_scroll_by_chapter.clear()
 	if _chapter == "cities" and cell >= 0:
 		select_chapter("overview")
@@ -217,20 +230,35 @@ func set_scope(cell: int) -> void:
 
 
 func set_district_scope(district_id: int, center_cell: int) -> void:
-	if district_id == _vm.scope_district and center_cell == _vm.scope_cell:
+	_disarm_tax_reset()
+	var target_did := district_id if district_id > 0 else -1
+	var target_cell := center_cell if target_did > 0 else -1
+	var changed := (target_did != _vm.scope_district or target_cell != _vm.scope_cell)
+	_vm.scope_district = target_did
+	_vm.scope_cell = target_cell
+	if _workspace != null and _workspace.has_method("set_tax_district_scope"):
+		_workspace.set_tax_district_scope(maxi(0, target_did))
+	if not changed:
+		_refresh_scope_options()
 		return
-	_vm.scope_district = district_id
-	_vm.scope_cell = center_cell if district_id > 0 else -1
 	_scroll_by_chapter.clear()
-	if _chapter == "cities" and district_id > 0:
+	if _chapter == "cities" and target_did > 0:
 		select_chapter("overview")
 	_refresh_now()
 
 
 func open_district_tax_editor(district_id: int, tax_page: String = "income") -> void:
+	_disarm_tax_reset()
+	if district_id > 0:
+		_vm.scope_district = district_id
+		_vm.scope_cell = _district_center_for(district_id)
+	else:
+		_vm.scope_district = -1
+		_vm.scope_cell = -1
 	select_chapter("tax")
 	if _workspace != null and _workspace.has_method("focus_district_tax"):
 		_workspace.focus_district_tax(district_id, tax_page)
+	_refresh_scope_options()
 
 
 func open_district_overview(district_id: int, center_cell: int,
@@ -338,9 +366,51 @@ func _refresh_kpis() -> void:
 
 
 func _refresh_scope_options() -> void:
-	var options := _vm.scope_options() if _vm.available() else [
-		{"kind": "national", "cell": -1, "district_id": -1, "label": "全国"}]
-	var parts := PackedStringArray()
+	var is_treasury := _chapter == "treasury"
+	if _scope_box != null:
+		_scope_box.visible = not is_treasury
+	if is_treasury:
+		return
+	var is_tax := _chapter == "tax"
+	if _scope_caption != null:
+		_scope_caption.text = "调税范围" if is_tax else "范围"
+	var options: Array = []
+	var active_has_custom_tax := false
+	var active_ov_count := 0
+	if is_tax:
+		options.append({"kind": "national", "cell": -1, "district_id": 0, "label": "全国默认税制"})
+		var dist_snap := _vm.districts_snapshot()
+		if bool(dist_snap.get("ok", false)):
+			for raw in dist_snap.get("districts", []):
+				if not (raw is Dictionary):
+					continue
+				var d: Dictionary = raw
+				var did := int(d.get("district_id", 0))
+				if did <= 0:
+					continue
+				var is_cap := bool(d.get("is_capital", false))
+				var nm := String(d.get("name_override", d.get("name", ""))).strip_edges()
+				if nm.is_empty():
+					nm = "首都直辖区" if is_cap else "第 %d 行政区" % did
+				var has_custom := bool(d.get("has_custom_tax", false))
+				var tp: Dictionary = d.get("tax_policy", {})
+				var ov_count := (tp.get("overrides", []) as Array).size()
+				var suffix := " · 特化" if has_custom else ""
+				options.append({
+					"kind": "district",
+					"cell": int(d.get("center_cell", -1)),
+					"district_id": did,
+					"label": "%s%s" % [nm, suffix],
+					"has_custom": has_custom,
+					"ov_count": ov_count,
+				})
+				if did == _vm.scope_district:
+					active_has_custom_tax = has_custom
+					active_ov_count = ov_count
+	else:
+		options = _vm.scope_options() if _vm.available() else [
+			{"kind": "national", "cell": -1, "district_id": -1, "label": "全国"}]
+	var parts := PackedStringArray(["tax" if is_tax else "eco"])
 	for option in options:
 		parts.append("%s:%d:%d:%s" % [
 			String(option.get("kind", "cell")), int(option.get("district_id", -1)),
@@ -356,20 +426,70 @@ func _refresh_scope_options() -> void:
 				"cell": int(option.cell),
 				"district_id": int(option.get("district_id", -1)),
 			})
+	var active_tax_did: int = int(_workspace.selected_district_id()) \
+		if is_tax and _workspace != null and _workspace.has_method("selected_district_id") \
+		else _vm.scope_district
+	var matched_idx := 0
 	for i in range(_scope_option.item_count):
 		var meta: Dictionary = _scope_option.get_item_metadata(i)
 		var matched := false
-		if _vm.scope_district > 0:
+		if is_tax:
+			if active_tax_did > 0:
+				matched = String(meta.get("kind", "")) == "district" and int(meta.get("district_id", -1)) == active_tax_did
+			else:
+				matched = String(meta.get("kind", "")) == "national"
+		elif _vm.scope_district > 0:
 			matched = String(meta.get("kind", "")) == "district" and int(meta.get("district_id", -1)) == _vm.scope_district
 		elif _vm.scope_cell >= 0:
 			matched = String(meta.get("kind", "")) == "cell" and int(meta.get("cell", -1)) == _vm.scope_cell
 		else:
 			matched = String(meta.get("kind", "")) == "national"
 		if matched:
-			if _scope_option.selected != i:
-				_scope_option.select(i)
+			matched_idx = i
 			break
-	_scope_reset.visible = _vm.scope_cell >= 0 or _vm.scope_district > 0
+	if _scope_option.item_count > 0 and _scope_option.selected != matched_idx:
+		_scope_option.select(matched_idx)
+	if _scope_tax_badge != null:
+		_scope_tax_badge.visible = is_tax and active_tax_did > 0
+		if _scope_tax_badge.visible:
+			_scope_tax_badge.text = ("特化税制 · %d 项覆写" % active_ov_count if active_ov_count > 0 else "特化税制") \
+				if active_has_custom_tax else "继承全国默认"
+	if _scope_tax_reset != null:
+		_scope_tax_reset.visible = is_tax and active_tax_did > 0 and active_has_custom_tax
+		if not _scope_tax_reset.visible:
+			_disarm_tax_reset()
+	_scope_reset.visible = (active_tax_did > 0) if is_tax else (_vm.scope_cell >= 0 or _vm.scope_district > 0)
+
+
+func _on_scope_tax_reset_pressed() -> void:
+	if _workspace == null or not _workspace.has_method("selected_district_id"):
+		return
+	var did: int = _workspace.selected_district_id()
+	if did <= 0:
+		return
+	if _tax_reset_armed_did != did:
+		_tax_reset_armed_did = did
+		if _scope_tax_reset != null:
+			_scope_tax_reset.text = "确认重置？"
+		return
+	_disarm_tax_reset()
+	if _workspace.has_method("reset_selected_district_tax"):
+		_workspace.reset_selected_district_tax()
+
+
+func _disarm_tax_reset() -> void:
+	_tax_reset_armed_did = -1
+	if _scope_tax_reset != null:
+		_scope_tax_reset.text = "重置为默认"
+
+
+func _district_center_for(district_id: int) -> int:
+	var dist_snap := _vm.districts_snapshot()
+	if bool(dist_snap.get("ok", false)):
+		for raw in dist_snap.get("districts", []):
+			if raw is Dictionary and int((raw as Dictionary).get("district_id", 0)) == district_id:
+				return int((raw as Dictionary).get("center_cell", -1))
+	return -1
 
 
 func _refresh_filters() -> void:
@@ -481,6 +601,8 @@ func _apply_chapter_visibility() -> void:
 		(_pages[chapter_id] as Control).visible = chapter_id == _chapter
 	_refresh_filters()
 	if finance and _workspace != null:
+		if _chapter == "tax" and _workspace.has_method("set_tax_district_scope"):
+			_workspace.set_tax_district_scope(maxi(0, _vm.scope_district))
 		_workspace.select_embedded_chapter(_chapter)
 		if not _model.is_empty():
 			_workspace.refresh_model(_model)

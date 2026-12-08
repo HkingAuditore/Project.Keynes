@@ -46,73 +46,42 @@ const CITY_ACTIONS := [
 	{"id": "locate", "icon": &"action.pin", "tooltip": "关闭面板并在地图上定位"},
 ]
 
+const MemberRowScene := preload("res://scenes/ui/admin_district_member_row.tscn")
+
 @onready var _summary: Label = %SummaryLabel
 @onready var _table: DossierLedgerTable = %CityTable
 @onready var _empty: Label = %EmptyLabel
+@onready var _drill_wrapper: Control = %DistrictMembersWrapper
+@onready var _drill_panel: PanelContainer = %DistrictMembersDrilldown
+@onready var _drill_icon: IconBadge = %DrillIcon
+@onready var _drill_header: Label = %DrillHeader
+@onready var _drill_tax_btn: Button = %DrillTaxBtn
+@onready var _drill_scope_btn: Button = %DrillScopeBtn
+@onready var _drill_list: VBoxContainer = %DrillList
 
 var _district_mode := false
 var _expanded_row_id: int = -999
 var _district_rows_by_id: Dictionary = {}
-var _drill_panel: PanelContainer = null
-var _drill_header: Label = null
-var _drill_tax_btn: Button = null
-var _drill_scope_btn: Button = null
-var _drill_list: VBoxContainer = null
+var _drill_row_pool: Array[HBoxContainer] = []
+var _drill_was_visible := false
 
 
 func _ready() -> void:
 	_table.set_columns(DISTRICT_COLUMNS, "population")
 	_table.row_selected.connect(_on_row_selected)
 	_table.row_action.connect(_on_row_action)
-	_ensure_drill_panel()
+	if _drill_icon != null:
+		_drill_icon.set_semantic(&"metric.territory", UITokens.ARCHIVE_INK)
+	if _drill_scope_btn != null:
+		_drill_scope_btn.pressed.connect(_on_drill_scope_pressed)
+		UIAnimation.bind_tactile_button(_drill_scope_btn)
+	if _drill_tax_btn != null:
+		_drill_tax_btn.pressed.connect(_on_drill_tax_pressed)
+		UIAnimation.bind_tactile_button(_drill_tax_btn)
 
 
 func _ensure_drill_panel() -> void:
-	if _drill_panel != null:
-		return
-	_drill_panel = PanelContainer.new()
-	_drill_panel.name = "DistrictMembersDrilldown"
-	_drill_panel.theme_type_variation = &"PKPaperCard"
-	_drill_panel.visible = false
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_bottom", 8)
-	_drill_panel.add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 6)
-	margin.add_child(vbox)
-
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 8)
-	vbox.add_child(top)
-
-	_drill_header = Label.new()
-	_drill_header.theme_type_variation = &"PKSectionTitle"
-	_drill_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_drill_header)
-
-	_drill_scope_btn = Button.new()
-	_drill_scope_btn.text = "切入该区划治所视角"
-	_drill_scope_btn.focus_mode = Control.FOCUS_NONE
-	_drill_scope_btn.theme_type_variation = &"PKIconButton"
-	_drill_scope_btn.pressed.connect(_on_drill_scope_pressed)
-	top.add_child(_drill_scope_btn)
-
-	_drill_tax_btn = Button.new()
-	_drill_tax_btn.text = "编辑区划税收"
-	_drill_tax_btn.focus_mode = Control.FOCUS_NONE
-	_drill_tax_btn.theme_type_variation = &"PKPrimaryButton"
-	_drill_tax_btn.pressed.connect(_on_drill_tax_pressed)
-	top.add_child(_drill_tax_btn)
-
-	_drill_list = VBoxContainer.new()
-	_drill_list.add_theme_constant_override("separation", 4)
-	vbox.add_child(_drill_list)
-
-	add_child(_drill_panel)
+	pass
 
 
 func refresh(vm: EconomyDossierViewModel, _filter = null) -> void:
@@ -145,11 +114,11 @@ func _refresh_districts(vm: EconomyDossierViewModel, model: Dictionary) -> void:
 
 	var dcount := int(model.get("district_count", 0))
 	var dlimit := int(model.get("district_limit", 1))
-	var radius := int(model.get("district_radius_cost", 15))
+	var radius := int(model.get("district_radius_cost", 45))
 	var uncovered := int(model.get("uncovered_cells", 0))
-	_summary.text = "%d / %d 个行政区划 · 通行半径 N=%d（约 %.1f 平原格）%s · 点击任意行展开下属地块" % [
-		dcount, dlimit, radius, float(radius) / 10.0,
-		" · 未覆盖散地 %d 格" % uncovered if uncovered > 0 else "",
+	_summary.text = "%d / %d 个行政区划 · 辐射约 %.1f 平原格%s" % [
+		dcount, dlimit, float(radius) / 10.0,
+		" · 散地 %d 格" % uncovered if uncovered > 0 else "",
 	]
 	_table.selected_id = _expanded_row_id if _district_rows_by_id.has(_expanded_row_id) else null
 	_table.set_rows(rows)
@@ -209,79 +178,96 @@ func _district_ledger_row(row: Dictionary, active_district: int) -> Dictionary:
 	}
 
 
-func _rebuild_drilldown() -> void:
-	if _drill_panel == null:
+func _rebuild_drilldown(animate: bool = false) -> void:
+	if _drill_panel == null or _drill_wrapper == null:
 		return
 	if not _district_mode or not _district_rows_by_id.has(_expanded_row_id):
-		_drill_panel.visible = false
+		if _drill_was_visible:
+			_drill_was_visible = false
+			UIAnimation.reveal_vertical(_drill_wrapper, _drill_panel, false)
+		else:
+			_drill_wrapper.visible = false
 		return
 	var row: Dictionary = _district_rows_by_id[_expanded_row_id]
 	var members: Array = row.get("members", [])
 	var is_uncovered := bool(row.get("is_uncovered", false))
 	var center := int(row.get("center_cell", -1))
-	_drill_panel.visible = true
-	_drill_header.text = "%s — 下属聚落地块（共 %d 处有居民）" % [
+	_drill_header.text = "%s · 下属聚落（%d 处）" % [
 		String(row.get("name", "")), members.size()]
 	_drill_tax_btn.visible = not is_uncovered and int(row.get("district_id", -1)) > 0
 	_drill_scope_btn.visible = not is_uncovered and center >= 0
 
-	for child in _drill_list.get_children():
-		_drill_list.remove_child(child)
-		child.queue_free()
-
-	if members.is_empty():
-		var empty_lbl := Label.new()
-		empty_lbl.text = "该行政区划当前暂无常住人口聚落。"
-		empty_lbl.theme_type_variation = &"PKMutedLabel"
-		_drill_list.add_child(empty_lbl)
-		return
-
+	var used := 0
 	for raw in members:
 		if not (raw is Dictionary):
 			continue
 		var m: Dictionary = raw
 		var cell_idx := int(m.get("cell", -1))
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 8)
-		_drill_list.add_child(line)
-
-		var badge := " [治所]" if bool(m.get("is_center", false)) else ""
+		var line := _acquire_drill_row(used)
+		used += 1
+		var icon := line.get_node("Icon") as IconBadge
+		var is_center := bool(m.get("is_center", false))
+		icon.set_semantic(&"action.pin" if is_center else &"family.workspace.people",
+			UITokens.ACCENT if is_center else UITokens.ARCHIVE_INK_MUTED)
+		var name_lbl := line.get_node("Title") as Label
+		var role_txt := " · 治所" if is_center else ""
+		name_lbl.text = "%s%s" % [String(m.get("name", "聚落")), role_txt]
+		var stat_lbl := line.get_node("Metrics") as Label
 		var shortage := float(m.get("shortage", 0.0))
-		var sh_txt := " · 缺 %s %s" % [String(m.get("shortage_good", "")), percent(shortage)] \
+		var sh_txt := " · 缺%s" % String(m.get("shortage_good", "")) \
 			if shortage > 0.02 and not String(m.get("shortage_good", "")).is_empty() else ""
-		var lbl := Label.new()
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.text = "%s%s（#%d） | 人口 %s · 人均 %s · 满意 %s · 建筑 %d%s" % [
-			String(m.get("name", "聚落")), badge, cell_idx,
+		stat_lbl.text = "人口 %s · 满意 %s · %d 座建筑%s" % [
 			count(float(m.get("population", 0.0))),
-			money(float(m.get("income_per_capita", 0.0))),
 			percent(float(m.get("satisfaction", 0.0))),
 			int(m.get("units", 0)),
 			sh_txt,
 		]
-		line.add_child(lbl)
+		var scope_btn := line.get_node("BtnEco") as Button
+		var loc_btn := line.get_node("BtnLoc") as Button
+		scope_btn.set_meta("cell_idx", cell_idx)
+		loc_btn.set_meta("cell_idx", cell_idx)
+		line.visible = true
 
-		var scope_btn := Button.new()
-		scope_btn.text = "单格视角"
-		scope_btn.focus_mode = Control.FOCUS_NONE
-		scope_btn.theme_type_variation = &"PKIconButton"
-		scope_btn.pressed.connect(func() -> void: scope_requested.emit(cell_idx))
-		line.add_child(scope_btn)
+	for i in range(used, _drill_row_pool.size()):
+		_drill_row_pool[i].visible = false
 
-		var loc_btn := Button.new()
-		loc_btn.text = "定位"
-		loc_btn.focus_mode = Control.FOCUS_NONE
-		loc_btn.theme_type_variation = &"PKIconButton"
-		loc_btn.pressed.connect(func() -> void: locate_requested.emit(cell_idx))
-		line.add_child(loc_btn)
+	_drill_list.visible = used > 0
+	var need_reveal := animate or not _drill_was_visible
+	_drill_was_visible = true
+	if need_reveal:
+		UIAnimation.reveal_vertical(_drill_wrapper, _drill_panel, true)
+	else:
+		_drill_wrapper.visible = true
+		_drill_wrapper.custom_minimum_size.y = _drill_panel.get_combined_minimum_size().y
+
+
+func _acquire_drill_row(index: int) -> HBoxContainer:
+	if index < _drill_row_pool.size():
+		return _drill_row_pool[index]
+	var line := MemberRowScene.instantiate() as HBoxContainer
+	var scope_btn := line.get_node("BtnEco") as Button
+	scope_btn.text = "查看单格"
+	scope_btn.pressed.connect(func() -> void:
+		var c := int(scope_btn.get_meta("cell_idx", -1))
+		if c >= 0:
+			scope_requested.emit(c))
+	var loc_btn := line.get_node("BtnLoc") as Button
+	loc_btn.pressed.connect(func() -> void:
+		var c := int(loc_btn.get_meta("cell_idx", -1))
+		if c >= 0:
+			locate_requested.emit(c))
+	_drill_list.add_child(line)
+	_drill_row_pool.append(line)
+	return line
 
 
 func _refresh_cities_fallback(vm: EconomyDossierViewModel) -> void:
 	if _district_mode:
 		_district_mode = false
 		_table.set_columns(CITY_COLUMNS, "population")
-	if _drill_panel != null:
-		_drill_panel.visible = false
+	if _drill_wrapper != null:
+		_drill_wrapper.visible = false
+		_drill_was_visible = false
 	var model := vm.cities_model()
 	if not bool(model.get("ok", false)):
 		_show_empty(_empty, _table, String(model.get("reason", "")))
@@ -339,7 +325,7 @@ func _on_row_selected(id) -> void:
 	if _district_mode:
 		_expanded_row_id = int(id)
 		_table.selected_id = _expanded_row_id
-		_rebuild_drilldown()
+		_rebuild_drilldown(true)
 		return
 	if int(id) >= 0:
 		scope_requested.emit(int(id))
@@ -355,7 +341,7 @@ func _on_row_action(id, action_id: String) -> void:
 			"expand":
 				_expanded_row_id = row_id
 				_table.selected_id = _expanded_row_id
-				_rebuild_drilldown()
+				_rebuild_drilldown(true)
 			"tax":
 				var did := int(row.get("district_id", 0))
 				if did > 0:

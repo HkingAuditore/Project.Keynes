@@ -146,9 +146,8 @@ text = "调税范围"
 theme_type_variation = &"PKSectionTitle"
 [node name="TaxScopeOption" type="OptionButton" parent="Viewport/Column/Ledger/LedgerColumn/DistrictTaxScopeBar/ScopeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 32)
+custom_minimum_size = Vector2(220, 34)
 layout_mode = 2
-focus_mode = 0
 tooltip_text = "选择编辑全国默认税制或单个行政区划的专属税率与单项覆写"
 [node name="TaxScopeBadge" type="Label" parent="Viewport/Column/Ledger/LedgerColumn/DistrictTaxScopeBar/ScopeRow"]
 unique_name_in_owner = true
@@ -161,18 +160,16 @@ theme_type_variation = &"PKMutedLabel"
 [node name="TaxScopeReset" type="Button" parent="Viewport/Column/Ledger/LedgerColumn/DistrictTaxScopeBar/ScopeRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(128, 32)
+custom_minimum_size = Vector2(128, 34)
 layout_mode = 2
-focus_mode = 0
 text = "重置为全国默认"
 tooltip_text = "清除本行政区划的全部特化默认税率与单项覆写，恢复沿用全国默认税制"
 theme_type_variation = &"PKTabButton"
 [node name="TaxScopeInspect" type="Button" parent="Viewport/Column/Ledger/LedgerColumn/DistrictTaxScopeBar/ScopeRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(128, 32)
+custom_minimum_size = Vector2(128, 34)
 layout_mode = 2
-focus_mode = 0
 text = "政务·查看本区"
 tooltip_text = "跳转至「政务 → 行政区划」查看该行政区的管辖范围、资源、产业链与城市列表"
 theme_type_variation = &"PKTabButton"

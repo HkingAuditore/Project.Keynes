@@ -420,3 +420,71 @@ func _test_admin_district_ui_and_validation(failures: Array[String]) -> void:
 			has_district_chapter = true
 	_check(failures, has_district_chapter,
 		"EconomyDossierViewModel cities chapter should be labeled '行政区划'")
+
+	# 5. MapOverlayToolbar '国家与经济' (Tax) button matches Geography button style
+	var toolbar_scene := load("res://scenes/ui/map_overlay_toolbar.tscn") as PackedScene
+	var toolbar := toolbar_scene.instantiate() as Control
+	root.add_child(toolbar)
+	var geo_btn := toolbar.get_node_or_null("PrimaryPanel/Margin/PrimaryBox/Geography") as Button
+	var tax_btn := toolbar.get_node_or_null("PrimaryPanel/Margin/PrimaryBox/Tax") as Button
+	_check(failures, geo_btn != null and tax_btn != null,
+		"MapOverlayToolbar should have both Geography and Tax buttons in PrimaryBox")
+	if geo_btn != null and tax_btn != null:
+		_check(failures, tax_btn.theme_type_variation == geo_btn.theme_type_variation,
+			"Tax button theme_type_variation (%s) should match Geography (%s)" % [
+				String(tax_btn.theme_type_variation), String(geo_btn.theme_type_variation)])
+		_check(failures, tax_btn.toggle_mode == geo_btn.toggle_mode,
+			"Tax button toggle_mode should match Geography")
+		_check(failures, tax_btn.custom_minimum_size == geo_btn.custom_minimum_size,
+			"Tax button custom_minimum_size should match Geography")
+	toolbar.queue_free()
+
+	# 6. Admin districts overlay sampler works when snapshot omits cell_owner_slot
+	#    (falls back to map.country_slot_arr), graph-colors adjacent districts,
+	#    and builds Paradox-style internal borders + capital stars.
+	var CivicSampler = preload("res://scripts/rendering/civic_overlay_sampler.gd")
+	var DistrictBorders = preload("res://scripts/rendering/data_overlay_district_borders.gd")
+	var dmap := MapData.new(3, 1)
+	var c0 := HexCell.new(0, 0)
+	var c1 := HexCell.new(1, 0)
+	var c2 := HexCell.new(2, 0)
+	dmap.set_cell(c0)
+	dmap.set_cell(c1)
+	dmap.set_cell(c2)
+	dmap._build_indices()
+	dmap.is_water_arr = PackedByteArray([0, 0, 0])
+	dmap.country_slot_arr = PackedInt32Array([0, 0, 0])
+	var district_facade := FakeDistrictOverlayFacade.new()
+	var sampled: Dictionary = CivicSampler.sample_admin_districts(dmap, district_facade)
+	_check(failures, bool(sampled.get("ok", false)),
+		"sample_admin_districts should succeed when snapshot omits cell_owner_slot")
+	var d_valid: PackedByteArray = sampled.get("district_valid", PackedByteArray())
+	var d_buckets: PackedByteArray = sampled.get("district_buckets", PackedByteArray())
+	var d_centers: PackedByteArray = sampled.get("district_is_center", PackedByteArray())
+	_check(failures, d_valid.size() == 3 and d_valid[0] == 1 and d_valid[1] == 1 and d_valid[2] == 1,
+		"all 3 owned land cells should be marked valid in admin district overlay")
+	_check(failures, d_buckets[0] > 0 and d_buckets[1] > 0 and d_buckets[0] != d_buckets[1],
+		"adjacent districts 1 and 2 must receive distinct non-zero palette buckets")
+	_check(failures, d_buckets[2] == 0,
+		"uncovered owned cell should receive bucket 0")
+	_check(failures, d_centers[0] == 1 and d_centers[1] == 1 and d_centers[2] == 0,
+		"district centers should be flagged")
+	var borders := DistrictBorders.new()
+	root.add_child(borders)
+	var bstats: Dictionary = borders.rebuild(dmap, sampled, 22.0)
+	_check(failures, int(bstats.get("edges", 0)) > 0,
+		"DataOverlayDistrictBorders should build internal provincial border edges")
+	_check(failures, int(bstats.get("stars", 0)) == 2,
+		"DataOverlayDistrictBorders should build 2 capital star markers")
+	borders.queue_free()
+
+
+class FakeDistrictOverlayFacade extends RefCounted:
+	func world_district_overlay_snapshot() -> Dictionary:
+		return {
+			"ok": true,
+			"cell_district_id": PackedInt32Array([1, 2, -1]),
+			"district_ids": PackedInt32Array([1, 2]),
+			"district_center_cells": PackedInt32Array([0, 1]),
+			"district_country_slots": PackedInt32Array([0, 0]),
+		}

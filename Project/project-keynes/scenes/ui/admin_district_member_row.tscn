@@ -1,0 +1,33 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/icon_badge.gd" id="1_icon"]
+
+[node name="DistrictMemberRow" type="HBoxContainer"]
+theme_override_constants/separation = 8
+
+[node name="Icon" type="Control" parent="."]
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+script = ExtResource("1_icon")
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+text_overrun_behavior = 3
+theme_type_variation = &"PKBodyLabel"
+
+[node name="Metrics" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"PKDossierMuted"
+
+[node name="BtnEco" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "经济"
+theme_type_variation = &"PKDossierLink"
+
+[node name="BtnLoc" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "定位"
+theme_type_variation = &"PKDossierLink"

@@ -82,17 +82,17 @@ int32_t NativeCountryRuntime::country_district_limit(int32_t slot) const {
             bonus = static_cast<int32_t>(std::floor(raw + 1e-6));
         }
     }
-    return std::clamp<int32_t>(base_limit + bonus, 1, 24);
+    return std::clamp<int32_t>(base_limit + bonus, 1, 32);
 }
 
 int32_t NativeCountryRuntime::country_district_radius_cost(int32_t slot) const {
     if (slot < 0 || slot >= static_cast<int32_t>(_countries.active.size()) ||
         _countries.active[static_cast<size_t>(slot)] == 0) {
-        return 15;
+        return 45;
     }
     const int32_t era = std::max<int32_t>(0, visual_era_index_for_slot(slot));
     int32_t base_limit = 1;
-    int32_t base_radius = 15;
+    int32_t base_radius = 45;
     admin_district_era_baseline(era, base_limit, base_radius);
     int32_t bonus = 0;
     if (_modifier_runtime != nullptr) {
@@ -102,7 +102,7 @@ int32_t NativeCountryRuntime::country_district_radius_cost(int32_t slot) const {
             bonus = static_cast<int32_t>(std::llround(raw));
         }
     }
-    return std::clamp<int32_t>(base_radius + bonus, 10, 400);
+    return std::clamp<int32_t>(base_radius + bonus, 10, 1000);
 }
 
 uint8_t NativeCountryRuntime::country_water_capability(int32_t slot) const {

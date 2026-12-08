@@ -1,14 +1,15 @@
 class_name AdminDistrictsWorkspace
 extends VBoxContainer
 
-## 「政务 → 行政区划」羊皮纸档案工作区：
-## - 顶栏 4 张 KPI 卡片：区划名额、通行半径 N、领土覆盖率、财政与特化区划概览；
-## - 左栏：区划名录（含首都、各区与未覆盖散地），展示人口、GDP、满意度、特化税徽章；
-## - 右栏：选中区划详单（6 张核心 KPI、5 税种摘要卡、自然资源储量、产业链与市场动态、
-##   辖区城市与地块名录），支持一键跳转「经济 → 税收（锁定本区精细调税）」与「经济档案」，
-##   并支持双态「地图高亮辖区 / 恢复全屏视图」。
+## 「政务 → 行政区划」剪纸手绘档案与地图停靠规划工作区：
+## - 顶栏 4 张 KPI 卡：区划名额、辐射范围、归区率、国家日税；
+## - 地图规划新治所模式：停靠侧边并自动切出行政区划图，悬停地图实时预览覆盖范围与收益，单击落印；
+## - 左栏：可复用节点池的区划纸片卡（区划色带 + 纸贴图标 + 状态签），快进不重建；
+## - 右栏：选中区划详单（6 KPI、5 税种纸签卡、自然资源、产业与市场、辖区聚落），高危操作二次确认。
 
 const AdminDistrictViewModelScript = preload("res://scripts/ui/admin_district_view_model.gd")
+const Cards = preload("res://scripts/ui/components/admin_districts_cards.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const WATER_LABELS := ["仅陆运", "内河航运", "近海航运", "远洋航运"]
 const UNCOVERED_ID := -100
 
@@ -17,6 +18,7 @@ signal target_cells_requested(cells: PackedInt32Array)
 signal undock_requested()
 signal open_district_tax_requested(district_id: int, tax_page: String)
 signal open_district_economy_requested(district_id: int, center_cell: int, chapter: String)
+signal district_planning_toggled(active: bool)
 
 var _player_controller = null
 var _model: Dictionary = {}
@@ -24,17 +26,46 @@ var _dossier: Dictionary = {}
 var _selected_id := 0
 var _compact := false
 var _docked := false
+var _planning_active := false
 var _last_signature := ""
+var _armed_remove_id := -1
+var _armed_reset_tax_id := -1
+var _shortage_was_ref: Array = [false]
 
+var _list_cards_by_id: Dictionary = {}
+var _list_order: Array[int] = []
+var _resource_row_pool: Array[HBoxContainer] = []
+var _resource_more_ref: Array = [null]
+var _industry_row_pool: Array[HBoxContainer] = []
+var _industry_more_ref: Array = [null]
+var _member_row_pool: Array[HBoxContainer] = []
+
+@onready var _top_kpi_band: PanelContainer = %TopKpiBand
 @onready var _top_kpi_row: GridContainer = %TopKpiRow
 @onready var _top_kpi_count: DossierKpiCard = %TopKpiCount
 @onready var _top_kpi_radius: DossierKpiCard = %TopKpiRadius
 @onready var _top_kpi_coverage: DossierKpiCard = %TopKpiCoverage
 @onready var _top_kpi_tax: DossierKpiCard = %TopKpiTax
+
+@onready var _planning_wrapper: Control = %PlanningWrapper
+@onready var _planning_banner: PanelContainer = %PlanningBanner
+@onready var _plan_icon: IconBadge = %PlanIcon
+@onready var _btn_exit_plan: Button = %BtnExitPlan
+@onready var _plan_preview_title: Label = %PlanPreviewTitle
+@onready var _plan_preview_meta: Label = %PlanPreviewMeta
+
 @onready var _main_split: HBoxContainer = %MainSplit
 @onready var _list_panel: PanelContainer = %ListPanel
+@onready var _list_icon: IconBadge = %ListIcon
 @onready var _list_count: Label = %ListCount
+@onready var _btn_plan_new: Button = %BtnPlanNew
 @onready var _district_list: VBoxContainer = %DistrictList
+
+@onready var _detail_panel: PanelContainer = %DetailPanel
+@onready var _detail_scroll: ScrollContainer = %DetailScroll
+@onready var _detail_body: VBoxContainer = %DetailBody
+@onready var _detail_swatch: ColorRect = %DetailSwatch
+@onready var _detail_icon: IconBadge = %DetailIcon
 @onready var _detail_title: Label = %DetailTitle
 @onready var _detail_tag: Label = %DetailTag
 @onready var _detail_meta: Label = %DetailMeta
@@ -52,25 +83,39 @@ var _last_signature := ""
 @onready var _kpi_tax: DossierKpiCard = %KpiTax
 @onready var _kpi_jobs: DossierKpiCard = %KpiJobs
 @onready var _kpi_biz: DossierKpiCard = %KpiBiz
+
 @onready var _tax_card: PanelContainer = %TaxCard
+@onready var _tax_icon: IconBadge = %TaxIcon
 @onready var _tax_state_hint: Label = %TaxStateHint
 @onready var _btn_reset_tax: Button = %BtnResetTax
 @onready var _tax_grid: GridContainer = %TaxGrid
 @onready var _tax_slots: Array[Button] = [%TaxSlot0, %TaxSlot1, %TaxSlot2, %TaxSlot3, %TaxSlot4]
-@onready var _res_ind_split: HBoxContainer = %ResourceIndustrySplit
+
+@onready var _res_ind_split: GridContainer = %ResourceIndustrySplit
+@onready var _resource_card: PanelContainer = %ResourceCard
+@onready var _resource_icon: IconBadge = %ResourceIcon
 @onready var _resource_count: Label = %ResourceCount
 @onready var _resource_list: VBoxContainer = %ResourceList
+
 @onready var _industry_card: PanelContainer = %IndustryCard
+@onready var _industry_icon: IconBadge = %IndustryIcon
 @onready var _btn_go_industry: Button = %BtnGoIndustry
 @onready var _btn_go_market: Button = %BtnGoMarket
 @onready var _sector_bar: DossierStackedBar = %SectorBar
 @onready var _shortage_alert: Label = %ShortageAlert
 @onready var _industry_list: VBoxContainer = %IndustryList
+
+@onready var _roster_card: PanelContainer = %RosterCard
+@onready var _roster_icon: IconBadge = %RosterIcon
 @onready var _roster_summary: Label = %RosterSummary
 @onready var _member_list: VBoxContainer = %MemberList
 
 
 func _ready() -> void:
+	_setup_static_icons()
+	_setup_tax_slot_interiors()
+	_btn_plan_new.pressed.connect(_on_plan_new_pressed)
+	_btn_exit_plan.pressed.connect(func() -> void: set_planning_mode(false, true))
 	_btn_edit_tax.pressed.connect(_on_edit_tax_pressed)
 	_btn_economy_dossier.pressed.connect(_on_economy_dossier_pressed.bind("overview"))
 	_btn_locate.pressed.connect(_on_locate_pressed)
@@ -79,17 +124,42 @@ func _ready() -> void:
 	_btn_reset_tax.pressed.connect(_on_reset_tax_pressed)
 	_btn_go_industry.pressed.connect(_on_economy_dossier_pressed.bind("industry"))
 	_btn_go_market.pressed.connect(_on_economy_dossier_pressed.bind("market"))
+	for btn in [_btn_plan_new, _btn_exit_plan, _btn_edit_tax, _btn_economy_dossier,
+			_btn_locate, _btn_highlight, _btn_remove, _btn_reset_tax]:
+		UIAnimation.bind_tactile_button(btn)
 	for i in range(_tax_slots.size()):
 		var page := String(AdminDistrictViewModelScript.TAX_KINDS[i].page)
 		_tax_slots[i].pressed.connect(_on_tax_slot_pressed.bind(page))
-	for card in [_top_kpi_count, _top_kpi_radius, _top_kpi_coverage, _top_kpi_tax,
-			_kpi_pop, _kpi_gdp, _kpi_sat, _kpi_tax, _kpi_jobs, _kpi_biz]:
-		if card != null:
-			card.dense = false
+		UIAnimation.bind_tactile_button(_tax_slots[i])
+	visibility_changed.connect(_on_visibility_changed)
+	TouchUI.watch(self)
 	_apply_layout_mode()
 	_sync_highlight_button()
+	_sync_planning_chrome(false)
 	if not _model.is_empty():
 		_refresh_all(true)
+
+
+func _setup_static_icons() -> void:
+	_plan_icon.set_semantic(&"action.pin", UITokens.ACCENT)
+	_list_icon.set_semantic(&"metric.territory", UITokens.ARCHIVE_INK)
+	_tax_icon.set_semantic(&"tax.section", UITokens.ARCHIVE_INK)
+	_resource_icon.set_semantic(&"hud.overlay.resources", UITokens.RESOURCE)
+	_industry_icon.set_semantic(&"economy.building.factory", UITokens.ARCHIVE_INK)
+	_roster_icon.set_semantic(&"family.workspace.people", UITokens.ARCHIVE_INK)
+	IconButton.apply_with_text(_btn_plan_new, &"action.pin", "规划新治所", IconButton.SMALL,
+		"停靠地图侧边并开启行政区划图，悬停任意己方陆地格实时预览辐射范围，单击落印设治所")
+	IconButton.apply_with_text(_btn_edit_tax, &"tax.section", "调整区划税率", IconButton.SMALL,
+		"跳转至「经济 → 税收」并锁定本行政区，精细编辑各税种与单项覆写")
+	IconButton.apply_with_text(_btn_economy_dossier, &"country.economy", "经济档案", IconButton.SMALL,
+		"跳转至「经济 → 总览」并锁定本行政区")
+	IconButton.apply_with_text(_btn_locate, &"action.pin", "定位治所", IconButton.SMALL,
+		"在地图上居中显示本区治所")
+
+
+func _setup_tax_slot_interiors() -> void:
+	for i in range(_tax_slots.size()):
+		Cards.setup_tax_slot(_tax_slots[i])
 
 
 func set_player_controller(controller) -> void:
@@ -104,8 +174,74 @@ func set_compact(compact: bool) -> void:
 
 func set_docked_state(docked: bool) -> void:
 	_docked = docked
+	if not docked and _planning_active:
+		_planning_active = false
+		_sync_planning_chrome(true)
 	if is_node_ready():
 		_sync_highlight_button()
+
+
+func set_planning_mode(active: bool, notify_host: bool = true) -> void:
+	if _planning_active == active:
+		return
+	_planning_active = active
+	_disarm_actions()
+	if is_node_ready():
+		_sync_planning_chrome(true)
+		_sync_plan_button()
+	if notify_host:
+		district_planning_toggled.emit(_planning_active)
+
+
+func is_planning_mode() -> bool:
+	return _planning_active
+
+
+func update_planning_preview(info: Dictionary) -> void:
+	if not is_node_ready() or not _planning_active:
+		return
+	if info.is_empty():
+		_plan_preview_title.text = "移动鼠标至地图上己方陆地格，实时预览辐射范围；单击即落印设立。"
+		_plan_preview_meta.visible = false
+		return
+	var valid := bool(info.get("valid", false))
+	var cell_name := String(info.get("name", "己方领土"))
+	if valid:
+		var covered := int(info.get("covered_count", 0))
+		var newly := int(info.get("newly_covered_count", 0))
+		var reassigned := int(info.get("reassigned_count", 0))
+		var pop := float(info.get("covered_population", 0.0))
+		_plan_preview_title.text = "落印选址：%s · 预计管辖 %d 格" % [cell_name, covered]
+		var extra := " · 改划邻区 %d 格" % reassigned if reassigned > 0 else ""
+		_plan_preview_meta.text = "新归区散地 %d 格%s · 覆盖人口 %s · 单击落印" % [
+			newly, extra, UITokens.format_compact_number_cn(pop)]
+		_plan_preview_meta.theme_type_variation = &"PKDossierCaption"
+		_plan_preview_meta.visible = true
+	else:
+		_plan_preview_title.text = "%s — 无法在此设立治所" % cell_name
+		_plan_preview_meta.text = String(info.get("reason", "请选择己方陆地地块"))
+		_plan_preview_meta.theme_type_variation = &"PKDangerText"
+		_plan_preview_meta.visible = true
+	if _planning_wrapper.visible:
+		_planning_wrapper.custom_minimum_size.y = _planning_banner.get_combined_minimum_size().y
+
+
+func notify_planning_command_result(ok: bool, msg: String) -> void:
+	_show_status(msg, not ok)
+	if ok:
+		var count := int(_dossier.get("district_count", 0))
+		var limit := int(_dossier.get("district_limit", 1))
+		if count + 1 >= limit:
+			set_planning_mode(false, true)
+
+
+func focus_initial_action() -> void:
+	if not is_node_ready() or not is_visible_in_tree():
+		return
+	if _btn_plan_new != null and _btn_plan_new.visible and not _btn_plan_new.disabled:
+		_btn_plan_new.grab_focus()
+	elif _btn_edit_tax != null and _btn_edit_tax.visible:
+		_btn_edit_tax.grab_focus()
 
 
 func set_model(model: Dictionary) -> void:
@@ -120,28 +256,53 @@ func refresh_model(model: Dictionary) -> void:
 
 func select_district(district_id: int) -> void:
 	if district_id > 0 or district_id == UNCOVERED_ID:
+		var changed := district_id != _selected_id
 		_selected_id = district_id
+		_disarm_actions()
 		if is_node_ready():
 			_refresh_all(true)
+			if changed:
+				UIAnimation.fade_slide_in(_detail_body, Vector2(12.0, 0.0), UITokens.ANIM_FAST, 0.72)
+			if _docked and not _planning_active:
+				var cells := _selected_district_cells()
+				if not cells.is_empty():
+					target_cells_requested.emit(cells)
 
 
 func selected_district_id() -> int:
 	return _selected_id
 
 
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_disarm_actions()
+		if _planning_active:
+			set_planning_mode(false, true)
+
+
 func _apply_layout_mode() -> void:
+	var top_cols := 2 if _compact else 4
+	var dist_cols := 2 if _compact else 3
 	if _top_kpi_row != null:
-		_top_kpi_row.columns = 2 if _compact else 4
+		_top_kpi_row.columns = top_cols
 	if _district_kpi_row != null:
-		_district_kpi_row.columns = 2 if _compact else 3
+		_district_kpi_row.columns = dist_cols
 	if _tax_grid != null:
 		_tax_grid.columns = 2 if _compact else 5
+	if _res_ind_split != null:
+		_res_ind_split.columns = 1 if _compact else 2
 	if _list_panel != null:
-		_list_panel.custom_minimum_size.x = 200.0 if _compact else 288.0
-	for card in [_top_kpi_count, _top_kpi_radius, _top_kpi_coverage, _top_kpi_tax,
-			_kpi_pop, _kpi_gdp, _kpi_sat, _kpi_tax, _kpi_jobs, _kpi_biz]:
-		if card != null:
-			card.dense = _compact
+		_list_panel.custom_minimum_size.x = 208.0 if _compact else 304.0
+	var top_cards: Array[DossierKpiCard] = [_top_kpi_count, _top_kpi_radius, _top_kpi_coverage, _top_kpi_tax]
+	for i in range(top_cards.size()):
+		if top_cards[i] != null:
+			top_cards[i].dense = _compact
+			top_cards[i].show_divider = ((i + 1) % top_cols) != 0 and i < top_cards.size() - 1
+	var dist_cards: Array[DossierKpiCard] = [_kpi_pop, _kpi_gdp, _kpi_sat, _kpi_tax, _kpi_jobs, _kpi_biz]
+	for i in range(dist_cards.size()):
+		if dist_cards[i] != null:
+			dist_cards[i].dense = _compact
+			dist_cards[i].show_divider = ((i + 1) % dist_cols) != 0 and i < dist_cards.size() - 1
 
 
 func _sync_highlight_button() -> void:
@@ -155,6 +316,38 @@ func _sync_highlight_button() -> void:
 		_btn_highlight.theme_type_variation = &"PKTabButton"
 
 
+func _sync_planning_chrome(animate: bool) -> void:
+	if _planning_wrapper == null or _planning_banner == null:
+		return
+	if _detail_panel != null:
+		_detail_panel.visible = not _planning_active
+	if animate:
+		UIAnimation.reveal_vertical(_planning_wrapper, _planning_banner, _planning_active)
+	else:
+		_planning_wrapper.visible = _planning_active
+		_planning_wrapper.custom_minimum_size.y = _planning_banner.get_combined_minimum_size().y if _planning_active else 0.0
+	if _planning_active:
+		update_planning_preview({})
+
+
+func _sync_plan_button() -> void:
+	if _btn_plan_new == null:
+		return
+	var count := int(_dossier.get("district_count", 0))
+	var limit := int(_dossier.get("district_limit", 1))
+	var full := limit > 0 and count >= limit
+	if _planning_active:
+		_btn_plan_new.disabled = false
+		_btn_plan_new.text = "退出选址规划"
+		_btn_plan_new.theme_type_variation = &"PKTabButton"
+	else:
+		_btn_plan_new.disabled = full
+		_btn_plan_new.text = "已达区划上限 (%d/%d)" % [count, limit] if full else "规划新治所 (%d/%d)" % [count, limit]
+		_btn_plan_new.theme_type_variation = &"PKPrimaryButton"
+		_btn_plan_new.tooltip_text = "推进时代或研究行政科技可提升区划名额上限" if full \
+			else "停靠地图侧边并开启行政区划图，悬停己方陆地格实时预览覆盖范围，单击落印设治所"
+
+
 func _resolve_dossier() -> Dictionary:
 	var dossier = _model.get("districts_dossier", {})
 	if dossier is Dictionary and bool((dossier as Dictionary).get("ok", false)):
@@ -164,7 +357,6 @@ func _resolve_dossier() -> Dictionary:
 		var nested = (politics as Dictionary).get("districts_dossier", {})
 		if nested is Dictionary and bool((nested as Dictionary).get("ok", false)):
 			return nested as Dictionary
-	# Fallback for tests or partial models providing only raw districts snapshot.
 	var raw = _model.get("districts", {})
 	if not (raw is Dictionary and bool((raw as Dictionary).get("ok", false))):
 		if politics is Dictionary and politics.get("districts", null) is Dictionary:
@@ -183,15 +375,20 @@ func _resolve_dossier() -> Dictionary:
 func _refresh_all(force: bool) -> void:
 	_dossier = _resolve_dossier()
 	if not bool(_dossier.get("ok", false)):
+		_top_kpi_band.visible = false
 		_detail_title.text = "行政区划暂不可用"
 		_detail_tag.text = ""
 		_detail_meta.text = String(_dossier.get("reason", "尚未载入已提交行政区划数据"))
+		_district_kpi_band.visible = false
+		_tax_card.visible = false
+		_res_ind_split.visible = false
+		_roster_card.visible = false
 		return
+	_top_kpi_band.visible = true
 	var districts: Array = _dossier.get("districts", [])
 	var uncovered: Dictionary = _dossier.get("uncovered", {})
 	var uncovered_count := int(uncovered.get("cell_count", 0))
 
-	# Validate selected id
 	var valid_selection := (_selected_id == UNCOVERED_ID and uncovered_count > 0)
 	if not valid_selection:
 		for d in districts:
@@ -206,6 +403,7 @@ func _refresh_all(force: bool) -> void:
 		return
 	_last_signature = sig
 
+	_sync_plan_button()
 	_render_top_kpis()
 	_render_district_list(districts, uncovered)
 	_render_selected_detail(districts, uncovered)
@@ -213,7 +411,7 @@ func _refresh_all(force: bool) -> void:
 
 func _compute_signature(districts: Array, uncovered_count: int) -> String:
 	var parts := PackedStringArray([
-		str(_selected_id), str(int(_docked)),
+		str(_selected_id), str(int(_docked)), str(int(_planning_active)),
 		str(int(_dossier.get("district_limit", 0))),
 		str(int(_dossier.get("district_radius_cost", 0))),
 		str(int(_dossier.get("total_owned_land_cells", 0))),
@@ -237,7 +435,7 @@ func _compute_signature(districts: Array, uncovered_count: int) -> String:
 func _render_top_kpis() -> void:
 	var count := int(_dossier.get("district_count", 0))
 	var limit := int(_dossier.get("district_limit", 1))
-	var radius := int(_dossier.get("district_radius_cost", 15))
+	var radius := int(_dossier.get("district_radius_cost", 45))
 	var water_cap := clampi(int(_dossier.get("water_capability", 0)), 0, WATER_LABELS.size() - 1)
 	var covered := int(_dossier.get("covered_cell_count", 0))
 	var total := int(_dossier.get("total_owned_land_cells", 0))
@@ -246,66 +444,92 @@ func _render_top_kpis() -> void:
 	var custom_cnt := int(_dossier.get("custom_tax_district_count", 0))
 	var daily_tax := float(_dossier.get("total_collected_daily", 0.0))
 
-	_top_kpi_count.show_divider = false
 	_top_kpi_count.set_metric({
 		"id": "dist_count", "title": "已设行政区", "icon": &"metric.territory",
-		"text": "%d / %d" % [count, limit],
-		"caption": "受时代与科技上限约束",
+		"kind": "text", "text": "%d / %d" % [count, limit],
+		"caption": "剩余 %d 个名额" % maxi(0, limit - count) if count < limit else "名额已满 · 随时代提升",
 	})
 	_top_kpi_radius.set_metric({
-		"id": "dist_radius", "title": "行政辐射半径", "icon": &"metric.trade",
-		"text": "N = %d" % radius,
-		"caption": "约 %.1f 平原格 · %s" % [float(radius) / 10.0, WATER_LABELS[water_cap]],
+		"id": "dist_radius", "title": "辐射半径", "icon": &"metric.trade",
+		"kind": "text", "text": "%.1f 格" % (float(radius) / 10.0),
+		"caption": "平原折算 · %s" % WATER_LABELS[water_cap],
 	})
 	_top_kpi_coverage.set_metric({
 		"id": "dist_cov", "title": "领土归区率", "icon": &"summary.overview",
-		"text": "%d%%" % int(round(cov_ratio * 100.0)),
-		"caption": "已归区 %d / %d 格 · 散地 %d 格" % [covered, total, uncovered],
+		"kind": "text", "text": "%d%%" % int(round(cov_ratio * 100.0)),
+		"caption": "归区 %d / %d 格 · 散地 %d" % [covered, total, uncovered],
 		"tone": "warn" if uncovered > 0 else "",
 	})
 	_top_kpi_tax.set_metric({
-		"id": "dist_tax", "title": "国家日税 / 特化区", "icon": &"tax.section",
+		"id": "dist_tax", "title": "全国日税", "icon": &"tax.section",
 		"kind": "money", "value": daily_tax, "decimals": 1,
-		"caption": "%d / %d 个区划启用特化税率" % [custom_cnt, count],
+		"caption": "%d / %d 区启用特化税" % [custom_cnt, count],
 	})
 
 
 func _render_district_list(districts: Array, uncovered: Dictionary) -> void:
-	_clear_children(_district_list)
-	_list_count.text = "%d 个区划" % districts.size()
+	_list_count.text = "%d 区" % districts.size()
+	var wanted_order: Array[int] = []
+	for raw in districts:
+		wanted_order.append(int((raw as Dictionary).get("district_id", 0)))
+	var unc_count := int(uncovered.get("cell_count", 0))
+	if unc_count > 0:
+		wanted_order.append(UNCOVERED_ID)
+
+	# 仅当区划列表成员变化时增删节点，日常数值更新原地补丁，避免快进时按钮失焦或跳动。
+	if wanted_order != _list_order:
+		for old_id in _list_cards_by_id.keys():
+			if not wanted_order.has(int(old_id)):
+				var dead: Control = _list_cards_by_id[old_id]
+				_district_list.remove_child(dead)
+				dead.queue_free()
+				_list_cards_by_id.erase(old_id)
+		for idx in range(wanted_order.size()):
+			var id_val := wanted_order[idx]
+			if not _list_cards_by_id.has(id_val):
+				var card := _create_list_card(id_val)
+				_district_list.add_child(card)
+				_list_cards_by_id[id_val] = card
+			_district_list.move_child(_list_cards_by_id[id_val], idx)
+		_list_order = wanted_order
+
 	for raw in districts:
 		var d: Dictionary = raw
 		var did := int(d.get("district_id", 0))
+		var card: Button = _list_cards_by_id.get(did, null)
+		if card == null:
+			continue
 		var is_cap := bool(d.get("is_capital", false))
 		var has_custom := bool(d.get("has_custom_tax", false))
-		var selected := (did == _selected_id)
-		var badge := "[首都]" if is_cap else ("特化税" if has_custom else "默认税")
-		if is_cap and has_custom:
-			badge = "[首都·特化税]"
-		var line1 := "%s  %s" % [String(d.get("name", "行政区")), badge]
-		var line2 := "治所 %s · %d 格 · 人口 %s · 年GDP %s · 满意 %d%%" % [
-			String(d.get("center_name", "")),
+		var tag := "首都 · 特化税" if (is_cap and has_custom) else ("首都" if is_cap else ("特化税" if has_custom else ""))
+		var swatch: Color = d.get("color", UITokens.ACCENT)
+		var sub := "%d 格 · 人口 %s · 满意 %d%%" % [
 			int(d.get("cell_count", 0)),
 			UITokens.format_compact_number_cn(float(d.get("population", 0.0))),
-			UITokens.format_compact_number_cn(float(d.get("annual_gdp", 0.0))),
 			int(round(float(d.get("satisfaction", 0.0)) * 100.0)),
 		]
-		var btn := _make_list_card(line1, line2, selected, func() -> void:
-			_selected_id = did
-			_refresh_all(true))
-		_district_list.add_child(btn)
+		_patch_list_card(card, String(d.get("name", "行政区")), tag, sub, swatch,
+			&"action.pin" if is_cap else (&"tax.section" if has_custom else &"metric.territory"),
+			did == _selected_id)
 
-	var unc_count := int(uncovered.get("cell_count", 0))
 	if unc_count > 0:
-		var line1 := "未归区独立散地  [%d 格]" % unc_count
-		var line2 := "人口 %s · 年GDP %s · 各自为独立市场，沿用全国税率" % [
-			UITokens.format_compact_number_cn(float(uncovered.get("population", 0.0))),
-			UITokens.format_compact_number_cn(float(uncovered.get("annual_gdp", 0.0))),
-		]
-		var btn := _make_list_card(line1, line2, _selected_id == UNCOVERED_ID, func() -> void:
-			_selected_id = UNCOVERED_ID
-			_refresh_all(true))
-		_district_list.add_child(btn)
+		var ucard: Button = _list_cards_by_id.get(UNCOVERED_ID, null)
+		if ucard != null:
+			var sub := "%d 格 · 人口 %s · 单格市场" % [
+				unc_count,
+				UITokens.format_compact_number_cn(float(uncovered.get("population", 0.0))),
+			]
+			_patch_list_card(ucard, "独立散地", "未归区", sub, UITokens.ARCHIVE_INK_MUTED,
+				&"summary.overview", _selected_id == UNCOVERED_ID)
+
+
+func _create_list_card(id_val: int) -> Button:
+	return Cards.create_list_card(func() -> void: select_district(id_val))
+
+
+func _patch_list_card(btn: Button, title_text: String, badge_text: String, sub_text: String,
+		swatch_color: Color, icon_key: StringName, selected: bool) -> void:
+	Cards.patch_list_card(btn, title_text, badge_text, sub_text, swatch_color, icon_key, selected)
 
 
 func _render_selected_detail(districts: Array, uncovered: Dictionary) -> void:
@@ -318,19 +542,20 @@ func _render_selected_detail(districts: Array, uncovered: Dictionary) -> void:
 
 	var is_cap := bool(entry.get("is_capital", false))
 	var has_custom := bool(entry.get("has_custom_tax", false))
+	var swatch: Color = entry.get("color", UITokens.ACCENT)
 	var tax_summary: Dictionary = entry.get("tax_summary", {})
 	var ov_count := int(tax_summary.get("override_count", 0))
 	var cdef_count := int(tax_summary.get("custom_default_count", 0))
 
+	_detail_swatch.color = swatch
+	_detail_icon.set_semantic(&"action.pin" if is_cap else &"metric.territory", swatch)
 	_detail_title.text = String(entry.get("name", "行政区"))
-	_detail_tag.text = "首都直辖" if is_cap else ("特化税区" if has_custom else "普通行政区")
-	_detail_meta.text = "治所：%s (#%d)  ·  管辖 %d 格（占全国 %d%%，含 %d 个聚落、%d 格空地）  ·  共同市场内零运费流通" % [
+	_detail_tag.text = "首都直辖" if is_cap else ("特化税区" if has_custom else "常规行政区")
+	_detail_meta.text = "治所 %s · 管辖 %d 格（占全国 %d%%，含 %d 处聚落）· 共同市场内零运费流通" % [
 		String(entry.get("center_name", "")),
-		int(entry.get("center_cell", -1)),
 		int(entry.get("cell_count", 0)),
 		int(round(float(entry.get("coverage_share", 0.0)) * 100.0)),
 		int(entry.get("settled_count", 0)),
-		int(entry.get("unsettled_count", 0)),
 	]
 
 	_btn_edit_tax.visible = true
@@ -338,8 +563,8 @@ func _render_selected_detail(districts: Array, uncovered: Dictionary) -> void:
 	_btn_locate.visible = int(entry.get("center_cell", -1)) >= 0
 	_btn_highlight.visible = not (entry.get("cells", PackedInt32Array()) as PackedInt32Array).is_empty()
 	_btn_remove.visible = not is_cap
+	_sync_remove_button()
 	_tax_card.visible = true
-	_industry_card.visible = true
 	_district_kpi_band.visible = true
 	_sync_highlight_button()
 
@@ -350,7 +575,6 @@ func _render_selected_detail(districts: Array, uncovered: Dictionary) -> void:
 	var per_cap := float(entry.get("per_capita_income", 0.0))
 	var sat := float(entry.get("satisfaction", 0.0))
 	var surv := float(entry.get("survival", 0.0))
-	var est_tax := float(entry.get("estimated_daily_tax", 0.0))
 	var inc_share := float(entry.get("income_share", 0.0))
 	var filled := float(entry.get("jobs_filled", 0.0))
 	var req := float(entry.get("jobs_required", 0.0))
@@ -359,35 +583,31 @@ func _render_selected_detail(districts: Array, uncovered: Dictionary) -> void:
 	var inact := float(entry.get("inactive_buildings", 0.0))
 	var profit := float(entry.get("daily_profit", 0.0))
 
-	_kpi_pop.show_divider = false
 	_kpi_pop.set_metric({
-		"id": "pop", "title": "区划总人口", "icon": &"population.heart",
-		"value": pop, "caption": "分布于 %d 处定居点" % int(entry.get("settled_count", 0)),
+		"id": "pop", "title": "区划人口", "icon": &"family.workspace.people",
+		"kind": "count", "value": pop,
+		"caption": "%d 处定居点" % int(entry.get("settled_count", 0)),
 	})
 	_kpi_gdp.set_metric({
 		"id": "gdp", "title": "估算年 GDP", "icon": &"metric.treasury",
 		"kind": "money", "value": annual_gdp, "decimals": 0,
-		"caption": "日产值 %s · 人均 %.2f/日" % [UITokens.format_compact_number_cn(daily_inc), per_cap],
+		"caption": "日产 %s · 人均 %.2f" % [UITokens.format_compact_number_cn(daily_inc), per_cap],
 	})
 	_kpi_sat.set_metric({
 		"id": "sat", "title": "民众满意度", "icon": &"population.heart",
-		"text": "%d%%" % int(round(sat * 100.0)),
+		"kind": "text", "text": "%d%%" % int(round(sat * 100.0)),
 		"caption": "生存满足 %d%%" % int(round(surv * 100.0)),
 		"tone": "risk" if sat < 0.45 else ("warn" if sat < 0.65 else ""),
 	})
-	_kpi_tax.show_divider = false
 	_kpi_tax.set_metric({
-		"id": "tax", "title": "估算日税收", "icon": &"tax.section",
-		"kind": "money", "value": est_tax, "decimals": 2,
-		"caption": "占全国产值 %d%% · %s" % [
-			int(round(inc_share * 100.0)),
-			"%d 税种特化 / %d 细目覆写" % [cdef_count, ov_count] if has_custom else "沿用国家默认",
-		],
+		"id": "share", "title": "全国产值占比", "icon": &"tax.section",
+		"kind": "text", "text": "%d%%" % int(round(inc_share * 100.0)),
+		"caption": "%d 税种特化 · %d 覆写" % [cdef_count, ov_count] if has_custom else "沿用全国默认税制",
 	})
 	var fill_pct := int(round((filled / maxf(1.0, req)) * 100.0)) if req > 0.0 else 100
 	_kpi_jobs.set_metric({
-		"id": "jobs", "title": "就业与岗位", "icon": &"population.profession.worker",
-		"text": "%d%%" % fill_pct,
+		"id": "jobs", "title": "岗位填充", "icon": &"population.profession.worker",
+		"kind": "text", "text": "%d%%" % fill_pct,
 		"caption": "在岗 %s / %s · 失业 %s" % [
 			UITokens.format_compact_number_cn(filled),
 			UITokens.format_compact_number_cn(req),
@@ -395,41 +615,39 @@ func _render_selected_detail(districts: Array, uncovered: Dictionary) -> void:
 		],
 	})
 	_kpi_biz.set_metric({
-		"id": "biz", "title": "企业与日利润", "icon": &"economy.building.factory",
+		"id": "biz", "title": "企业日利润", "icon": &"economy.building.factory",
 		"kind": "money", "value": profit, "decimals": 1,
-		"caption": "活跃 %d / 共 %d 座建筑" % [int(round(bcnt - inact)), int(round(bcnt))],
+		"caption": "活跃 %d / %d 座" % [int(round(bcnt - inact)), int(round(bcnt))],
 		"tone": "risk" if profit < 0.0 else ("warn" if inact > 0.0 else ""),
 	})
 
-	# 5 Tax Kind Summary Buttons
 	_tax_state_hint.text = (
-		"已启用本区特化税制（%d 项默认改写，%d 项细目覆写）· 点击任意税种直达精细编辑" % [cdef_count, ov_count]
-		if has_custom else "当前沿用全国默认税率 · 点击任意税种可前往经济面板为本区定制税率与覆写")
+		"本区特化税制（%d 项默认改写 · %d 项覆写）" % [cdef_count, ov_count]
+		if has_custom else "沿用全国默认 · 点击任意税种定制")
 	_btn_reset_tax.visible = has_custom
-	var kinds: Array = tax_summary.get("kinds", [])
-	for i in range(mini(_tax_slots.size(), kinds.size())):
-		var k: Dictionary = kinds[i]
-		var slot_btn := _tax_slots[i]
-		var k_ov := int(k.get("override_count", 0))
-		var badge_txt := "特化" if bool(k.get("is_custom_default", false)) else "继承"
-		if k_ov > 0:
-			badge_txt += "+%d项" % k_ov
-		slot_btn.text = "%s\n%s (%s)" % [
-			String(k.get("label", "")), String(k.get("rate_text", "0%")), badge_txt]
-		slot_btn.tooltip_text = "点击前往「经济 → 税收」精细调节本行政区的%s与单项覆写" % String(k.get("label", ""))
+	_sync_reset_tax_button()
+	Cards.patch_tax_slots(_tax_slots, tax_summary.get("kinds", []))
 
-	_render_resources(entry.get("resources", []))
-	_render_industries(entry)
-	_render_members(entry.get("members", []), int(entry.get("settled_count", 0)),
-		int(entry.get("unsettled_count", 0)), int(entry.get("district_id", 0)))
+	var has_res := Cards.render_resources(_resource_card, _resource_count, _resource_list,
+		_resource_row_pool, _resource_more_ref, entry.get("resources", []), int(entry.get("total_resource_count", 0)))
+	var has_ind := Cards.render_industries(_industry_card, _sector_bar, _shortage_alert, _industry_list,
+		_industry_row_pool, _industry_more_ref, _shortage_was_ref, entry)
+	_res_ind_split.visible = has_res or has_ind
+	Cards.render_members(_roster_card, _roster_summary, _member_list, _member_row_pool,
+		entry.get("members", []), int(entry.get("settled_count", 0)), int(entry.get("unsettled_count", 0)),
+		int(entry.get("district_id", 0)),
+		func(did: int, cell: int) -> void: open_district_economy_requested.emit(did, cell, "overview"),
+		func(cell: int) -> void: locate_cell_requested.emit(cell))
 
 
 func _render_uncovered_detail(uncovered: Dictionary) -> void:
 	var cnt := int(uncovered.get("cell_count", 0))
 	var settled := int(uncovered.get("settled_count", 0))
-	_detail_title.text = "未归区独立散地"
-	_detail_tag.text = "独立单格市场"
-	_detail_meta.text = "共 %d 格不在任何行政中心辐射半径内（含 %d 处聚落）。这些地块各自作为单格本地市场运行，沿用国家默认税制；可在地图点击其中任意陆地地块设为新行政中心以归并成区。" % [cnt, settled]
+	_detail_swatch.color = UITokens.ARCHIVE_INK_MUTED
+	_detail_icon.set_semantic(&"summary.overview", UITokens.ARCHIVE_INK_MUTED)
+	_detail_title.text = "独立散地"
+	_detail_tag.text = "单格本地市场"
+	_detail_meta.text = "共 %d 格不在任何治所辐射内（含 %d 处聚落），各自作为独立市场并沿用全国税制；点击左侧「规划新治所」可归并成区。" % [cnt, settled]
 	_btn_edit_tax.visible = false
 	_btn_economy_dossier.visible = false
 	_btn_locate.visible = false
@@ -439,158 +657,13 @@ func _render_uncovered_detail(uncovered: Dictionary) -> void:
 	_tax_card.visible = false
 	_industry_card.visible = false
 	_sync_highlight_button()
-	_render_resources(uncovered.get("resources", []))
-	_render_members(uncovered.get("members", []), settled, maxi(0, cnt - settled), -1)
-
-
-func _render_resources(resources: Array) -> void:
-	_clear_children(_resource_list)
-	_resource_count.text = "%d 种" % resources.size()
-	if resources.is_empty():
-		var empty := Label.new()
-		empty.text = "当前辖区暂未发现可采自然资源，或对应勘探科技尚未解锁。"
-		empty.theme_type_variation = &"PKDossierMuted"
-		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_resource_list.add_child(empty)
-		return
-	for raw in resources:
-		var r: Dictionary = raw
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var name_lbl := Label.new()
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.text = String(r.get("name", ""))
-		name_lbl.theme_type_variation = &"PKBodyLabel"
-		row.add_child(name_lbl)
-		var val_lbl := Label.new()
-		val_lbl.text = "储量 %s · %d 格" % [
-			UITokens.format_compact_number_cn(float(r.get("reserve", 0.0))),
-			int(r.get("cell_hits", 0)),
-		]
-		val_lbl.theme_type_variation = &"PKDossierMuted"
-		row.add_child(val_lbl)
-		_resource_list.add_child(row)
-
-
-func _render_industries(entry: Dictionary) -> void:
-	var sectors: Array = entry.get("sectors", [])
-	var total_units := float(entry.get("total_building_units", 0.0))
-	var segments: Array = []
-	for raw in sectors:
-		var s: Dictionary = raw
-		var u := float(s.get("units", 0.0))
-		if u <= 0.0:
-			continue
-		segments.append({
-			"id": str(int(s.get("id", 0))),
-			"label": String(s.get("name", "")),
-			"value": u,
-			"color": s.get("color", UITokens.ACCENT),
-		})
-	if segments.is_empty():
-		_sector_bar.set_segments("产业部门构成", [{"id": "empty", "label": "暂无建筑", "value": 1.0,
-			"color": UITokens.ARCHIVE_INK_MUTED}], "0 座")
-	else:
-		_sector_bar.set_segments("产业部门构成", segments, "%d 座" % int(round(total_units)))
-
-	var sh := float(entry.get("shortage_ratio", 0.0))
-	var sgood := String(entry.get("shortage_good", ""))
-	if sh >= 0.15 and not sgood.is_empty():
-		_shortage_alert.visible = true
-		_shortage_alert.text = "市场短缺预警：%s 缺口 %d%%（建议前往经济·市场排查或降税/扩产）" % [
-			sgood, int(round(sh * 100.0))]
-	else:
-		_shortage_alert.visible = false
-
-	_clear_children(_industry_list)
-	var top_buildings: Array = entry.get("top_buildings", [])
-	if top_buildings.is_empty():
-		var empty := Label.new()
-		empty.text = "区内暂无已建成生产建筑。"
-		empty.theme_type_variation = &"PKDossierMuted"
-		_industry_list.add_child(empty)
-		return
-	for raw in top_buildings:
-		var b: Dictionary = raw
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var name_lbl := Label.new()
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_lbl.text = String(b.get("name", ""))
-		row.add_child(name_lbl)
-		var val_lbl := Label.new()
-		val_lbl.text = "%d 座 · %d 处" % [int(round(float(b.get("units", 0.0)))), int(b.get("cells", 0))]
-		val_lbl.theme_type_variation = &"PKDossierMuted"
-		row.add_child(val_lbl)
-		_industry_list.add_child(row)
-
-
-func _render_members(members: Array, settled_count: int, unsettled_count: int, district_id: int) -> void:
-	_clear_children(_member_list)
-	_roster_summary.text = "%d 处聚落 · %d 格无居民领土" % [settled_count, unsettled_count]
-	if members.is_empty():
-		var empty := Label.new()
-		empty.text = "本区划范围内暂无常住聚落。"
-		empty.theme_type_variation = &"PKDossierMuted"
-		_member_list.add_child(empty)
-		return
-	for raw in members:
-		var m: Dictionary = raw
-		var cell := int(m.get("cell", -1))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-
-		var title := Label.new()
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var center_tag := " [治所]" if bool(m.get("is_center", false)) else ""
-		var tier := String(m.get("prosperity", ""))
-		var tier_tag := (" · %s" % tier) if not tier.is_empty() else ""
-		title.text = "%s%s%s  (#%d)" % [String(m.get("name", "聚落")), center_tag, tier_tag, cell]
-		row.add_child(title)
-
-		var metrics := Label.new()
-		var sh := float(m.get("shortage_ratio", 0.0))
-		var sh_txt := " · 缺%s" % String(m.get("shortage_good", "")) if sh >= 0.20 and not String(m.get("shortage_good", "")).is_empty() else ""
-		metrics.text = "人口 %s · 日产 %s · 满意 %d%% · %d 建%s" % [
-			UITokens.format_compact_number_cn(float(m.get("population", 0.0))),
-			UITokens.format_compact_number_cn(float(m.get("daily_income", 0.0))),
-			int(round(float(m.get("satisfaction", 0.0)) * 100.0)),
-			int(round(float(m.get("building_count", 0.0)))),
-			sh_txt,
-		]
-		metrics.theme_type_variation = &"PKDossierMuted"
-		row.add_child(metrics)
-
-		var btn_eco := Button.new()
-		btn_eco.focus_mode = Control.FOCUS_NONE
-		btn_eco.text = "经济"
-		btn_eco.theme_type_variation = &"PKDossierLink"
-		btn_eco.pressed.connect(func() -> void:
-			open_district_economy_requested.emit(district_id if bool(m.get("is_center", false)) and district_id > 0 else -1, cell, "overview"))
-		row.add_child(btn_eco)
-
-		var btn_loc := Button.new()
-		btn_loc.focus_mode = Control.FOCUS_NONE
-		btn_loc.text = "定位"
-		btn_loc.theme_type_variation = &"PKDossierLink"
-		btn_loc.pressed.connect(func() -> void:
-			locate_cell_requested.emit(cell))
-		row.add_child(btn_loc)
-		_member_list.add_child(row)
-
-
-func _make_list_card(title_text: String, sub_text: String, selected: bool,
-		handler: Callable) -> Button:
-	var btn := Button.new()
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.toggle_mode = true
-	btn.button_pressed = selected
-	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(0.0, 56.0)
-	btn.theme_type_variation = &"PKPrimaryButton" if selected else &"PKTabButton"
-	btn.text = "%s\n%s" % [title_text, sub_text]
-	btn.pressed.connect(handler)
-	return btn
+	var has_res := Cards.render_resources(_resource_card, _resource_count, _resource_list,
+		_resource_row_pool, _resource_more_ref, uncovered.get("resources", []), int(uncovered.get("total_resource_count", 0)))
+	_res_ind_split.visible = has_res
+	Cards.render_members(_roster_card, _roster_summary, _member_list, _member_row_pool,
+		uncovered.get("members", []), settled, maxi(0, cnt - settled), -1,
+		func(did: int, cell: int) -> void: open_district_economy_requested.emit(did, cell, "overview"),
+		func(cell: int) -> void: locate_cell_requested.emit(cell))
 
 
 func _find_district(districts: Array, did: int) -> Dictionary:
@@ -602,6 +675,10 @@ func _find_district(districts: Array, did: int) -> Dictionary:
 
 func _current_district() -> Dictionary:
 	return _find_district(_dossier.get("districts", []), _selected_id)
+
+
+func _on_plan_new_pressed() -> void:
+	set_planning_mode(not _planning_active, true)
 
 
 func _on_edit_tax_pressed() -> void:
@@ -628,15 +705,19 @@ func _on_locate_pressed() -> void:
 		locate_cell_requested.emit(center)
 
 
+func _selected_district_cells() -> PackedInt32Array:
+	if _selected_id == UNCOVERED_ID:
+		return (_dossier.get("uncovered", {}) as Dictionary).get("cells", PackedInt32Array())
+	return _current_district().get("cells", PackedInt32Array())
+
+
 func _on_highlight_pressed() -> void:
 	if _docked:
+		if _planning_active:
+			set_planning_mode(false, true)
 		undock_requested.emit()
 		return
-	var cells := PackedInt32Array()
-	if _selected_id == UNCOVERED_ID:
-		cells = (_dossier.get("uncovered", {}) as Dictionary).get("cells", PackedInt32Array())
-	else:
-		cells = _current_district().get("cells", PackedInt32Array())
+	var cells := _selected_district_cells()
 	if not cells.is_empty():
 		target_cells_requested.emit(cells)
 
@@ -647,31 +728,66 @@ func _on_remove_pressed() -> void:
 	var entry := _current_district()
 	if entry.is_empty() or bool(entry.get("is_capital", false)):
 		return
+	if _armed_remove_id != _selected_id:
+		_armed_remove_id = _selected_id
+		_sync_remove_button()
+		_show_status("再次点击确认撤销「%s」：管辖的 %d 格将就近并入邻区或退回独立散地。" % [
+			String(entry.get("name", "该区划")), int(entry.get("cell_count", 0))], false)
+		return
+	_armed_remove_id = -1
+	_sync_remove_button()
 	var res: Dictionary = _player_controller.request_command(
 		&"country.admin.district.remove", {"district_id": _selected_id})
 	_show_status("已提交撤销区划指令，次日生效。" if bool(res.get("ok", false))
-		else "撤销失败：%s" % String(res.get("reason", "未知原因")))
+		else "撤销失败：%s" % String(res.get("reason", "未知原因")), not bool(res.get("ok", false)))
 
 
 func _on_reset_tax_pressed() -> void:
 	if _player_controller == null or _selected_id <= 0:
 		return
+	if _armed_reset_tax_id != _selected_id:
+		_armed_reset_tax_id = _selected_id
+		_sync_reset_tax_button()
+		_show_status("再次点击确认清除本区全部特化税率与覆写，恢复沿用全国默认税制。", false)
+		return
+	_armed_reset_tax_id = -1
+	_sync_reset_tax_button()
 	var res: Dictionary = _player_controller.request_command(
 		&"country.admin.district.tax.clear_policy", {"district_id": _selected_id})
 	_show_status("已提交重置区划税率指令，次日起沿用全国默认税制。" if bool(res.get("ok", false))
-		else "重置失败：%s" % String(res.get("reason", "未知原因")))
+		else "重置失败：%s" % String(res.get("reason", "未知原因")), not bool(res.get("ok", false)))
 
 
-func _show_status(msg: String) -> void:
+func _disarm_actions() -> void:
+	_armed_remove_id = -1
+	_armed_reset_tax_id = -1
+	_sync_remove_button()
+	_sync_reset_tax_button()
+
+
+func _sync_remove_button() -> void:
+	if _btn_remove == null:
+		return
+	if _armed_remove_id == _selected_id and _selected_id > 0:
+		_btn_remove.text = "确认撤销？"
+		_btn_remove.theme_type_variation = &"PKPrimaryButton"
+	else:
+		_btn_remove.text = "撤销区划"
+		_btn_remove.theme_type_variation = &"PKTabButton"
+
+
+func _sync_reset_tax_button() -> void:
+	if _btn_reset_tax == null:
+		return
+	_btn_reset_tax.text = "确认重置？" if (_armed_reset_tax_id == _selected_id and _selected_id > 0) else "重置为全国默认"
+
+
+func _show_status(msg: String, is_error: bool = false) -> void:
 	if _status_label == null:
 		return
 	_status_label.text = msg
+	_status_label.theme_type_variation = &"PKDangerText" if is_error else &"PKDossierCaption"
+	var was_visible := _status_label.visible
 	_status_label.visible = not msg.is_empty()
-
-
-static func _clear_children(node: Node) -> void:
-	if node == null:
-		return
-	for child in node.get_children():
-		node.remove_child(child)
-		child.queue_free()
+	if _status_label.visible and not was_visible:
+		UIAnimation.fade_slide_in(_status_label, Vector2(0.0, -4.0), UITokens.ANIM_FAST, 0.5)

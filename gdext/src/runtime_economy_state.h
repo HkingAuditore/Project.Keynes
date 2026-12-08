@@ -408,6 +408,10 @@ struct RuntimeEconomyLedgerState {
     RuntimeEconomyEpochCursorCommittedBlock epoch_cursor;
 
     void clear() noexcept;
+    int32_t cell_count() const noexcept {
+        return !market_cell_to_market.empty()
+            ? static_cast<int32_t>(market_cell_to_market.size()) : market_count;
+    }
     // True when ABI5 extended columns are populated (all-or-nothing).
     bool has_extended_columns() const noexcept;
     // True when ABI6 reservation/diagnostic columns are populated.
@@ -508,10 +512,13 @@ struct RuntimeEconomyOwnedState {
     int64_t external_population_delta = 0;
     std::vector<RuntimeEconomyOwnedStructuralCommand> structural_commands;
 
-    void clear(int32_t cells, int32_t goods) {
+    void clear(int32_t cells, int32_t goods) { clear(cells, cells, goods); }
+    void clear(int32_t cells, int32_t markets, int32_t goods) {
         for (auto &column : market_hash_pages) column.clear();
         market.clear();
-        market.market_count = std::max(0, cells);
+        const int32_t safe_cells = std::max(0, cells);
+        const int32_t safe_markets = std::max(0, markets);
+        market.market_count = safe_markets;
         market.good_count = std::max(0, goods);
         const size_t lanes = static_cast<size_t>(market.market_count) *
             static_cast<size_t>(market.good_count);
@@ -519,11 +526,13 @@ struct RuntimeEconomyOwnedState {
         market.price.assign(lanes, 1);
         market.demand_ema.assign(lanes, 0);
         market.last_shortage_q16.assign(lanes, 0);
-        market.cell_to_market.resize(static_cast<size_t>(market.market_count));
-        for (int32_t cell = 0; cell < market.market_count; ++cell)
-            market.cell_to_market.write_scalar(static_cast<size_t>(cell), cell);
-        market.price_ceilings.resize(static_cast<size_t>(market.market_count));
-        clear_except_market(cells);
+        market.cell_to_market.resize(static_cast<size_t>(safe_cells));
+        for (int32_t cell = 0; cell < safe_cells; ++cell)
+            market.cell_to_market.write_scalar(
+                static_cast<size_t>(cell),
+                safe_markets > 0 ? std::min(cell, safe_markets - 1) : -1);
+        market.price_ceilings.resize(static_cast<size_t>(safe_markets));
+        clear_except_market(safe_cells);
     }
     // Everything clear() resets except the market store and its hash cache.
     // A same-shape import overwrites market lanes in place so the change

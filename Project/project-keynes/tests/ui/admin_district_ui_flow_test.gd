@@ -210,6 +210,41 @@ func _run() -> void:
 	var highlight_btn := districts_ws.get_node("%BtnHighlight") as Button
 	_check(highlight_btn.text == "恢复全屏视图", "AdminDistrictsWorkspace highlight button switches to restore fullscreen when docked")
 
+	# Verify P0 fix: text-based KPIs display real strings rather than "0"
+	var top_count_kpi := districts_ws.get_node("%TopKpiCount") as DossierKpiCard
+	var top_radius_kpi := districts_ws.get_node("%TopKpiRadius") as DossierKpiCard
+	var top_cov_kpi := districts_ws.get_node("%TopKpiCoverage") as DossierKpiCard
+	_check(top_count_kpi.value_text().contains("/"), "TopKpiCount renders real count/limit text, got %s" % top_count_kpi.value_text())
+	_check(top_radius_kpi.value_text().contains("格"), "TopKpiRadius renders real radius text, got %s" % top_radius_kpi.value_text())
+	_check(top_cov_kpi.value_text().contains("%"), "TopKpiCoverage renders real coverage percent, got %s" % top_cov_kpi.value_text())
+
+	# Verify map-docked district planning mode toggle & live preview
+	var plan_events := []
+	panel.district_planning_toggled.connect(func(active: bool) -> void: plan_events.append(active))
+	var plan_btn := districts_ws.get_node("%BtnPlanNew") as Button
+	_check(plan_btn != null and not plan_btn.disabled, "BtnPlanNew is enabled when under district limit")
+	plan_btn.pressed.emit()
+	await process_frame
+	_check(districts_ws.is_planning_mode() and plan_events == [true], "Clicking BtnPlanNew enters map-docked planning mode")
+	districts_ws.update_planning_preview({"valid": true, "name": "平原", "covered_count": 5, "newly_covered_count": 3, "covered_population": 420.0})
+	_check((districts_ws.get_node("%PlanPreviewTitle") as Label).text.contains("5 格"), "Planning banner shows live hover preview")
+	districts_ws.set_planning_mode(false, true)
+	await process_frame
+	_check(not districts_ws.is_planning_mode() and plan_events.size() == 2 and plan_events[1] == false,
+		"Exiting planning mode emits district_planning_toggled(false)")
+
+	# Verify 2-step confirmation on BtnRemove (district 2 is non-capital)
+	districts_ws.select_district(2)
+	await process_frame
+	ctrl.commands.clear()
+	var remove_btn := districts_ws.get_node("%BtnRemove") as Button
+	_check(remove_btn.visible and remove_btn.text == "撤销区划", "BtnRemove visible for non-capital district")
+	remove_btn.pressed.emit()
+	_check(ctrl.commands.is_empty() and remove_btn.text == "确认撤销？", "First click arms BtnRemove without submitting")
+	remove_btn.pressed.emit()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.remove",
+		"Second click submits country.admin.district.remove")
+
 	# Pressing highlight button while docked restores fullscreen cleanly
 	highlight_btn.pressed.emit()
 	await process_frame
@@ -233,7 +268,9 @@ func _run() -> void:
 	var eco_ws: EconomyWorkspace = eco_dossier.economy_workspace()
 	_check(eco_dossier.current_chapter() == "tax", "focus_economy_district_tax opens Economy tax chapter")
 	_check(eco_ws.selected_district_id() == 1, "EconomyWorkspace locks tax scope to district 1")
-	_check((eco_ws.get_node("%DistrictTaxScopeBar") as Control).visible, "DistrictTaxScopeBar is visible on tax page")
+	_check((eco_dossier.get_node("%ScopeBox") as Control).visible, "Unified EconomyDossier ScopeBox is visible on tax page")
+	_check(not (eco_ws.get_node("%DistrictTaxScopeBar") as Control).visible,
+		"Embedded EconomyWorkspace hides redundant DistrictTaxScopeBar")
 	_check(eco_ws.tax_row_rate("income", "__default__", "income") == 15, "district 1 default income displays 15%")
 	_check(eco_ws.tax_row_rate("income", "farmer", "income") == 5, "district 1 farmer override displays 5%")
 	_check(eco_ws.tax_row_rate("income", "artisan", "income") == 15, "district 1 artisan inherits district 15%")

@@ -187,6 +187,26 @@ const vec3 LANDFORM_COLORS[6] = vec3[6](
 	vec3(0.95, 0.97, 1.00)    // 5 冰雪
 );
 
+// ADMIN_DISTRICTS 调色板（16 色手绘水彩纸面制图色板，与 data_overlay_district_borders.gd 同步）。
+const vec3 DISTRICT_COLORS[16] = vec3[16](
+	vec3(0.74, 0.36, 0.30),   // 1  朱砂赭红
+	vec3(0.32, 0.50, 0.70),   // 2  石青蓝
+	vec3(0.40, 0.62, 0.43),   // 3  鼠尾草绿
+	vec3(0.80, 0.62, 0.28),   // 4  琥珀黄铜
+	vec3(0.56, 0.40, 0.64),   // 5  绛梅紫
+	vec3(0.28, 0.58, 0.58),   // 6  松石青
+	vec3(0.76, 0.48, 0.28),   // 7  焦赭橙
+	vec3(0.45, 0.54, 0.68),   // 8  烟灰蓝
+	vec3(0.60, 0.64, 0.34),   // 9  苔藓橄榄
+	vec3(0.74, 0.46, 0.54),   // 10 干玫瑰粉
+	vec3(0.32, 0.55, 0.45),   // 11 松针绿
+	vec3(0.66, 0.35, 0.43),   // 12 茜草红
+	vec3(0.40, 0.62, 0.72),   // 13 霁天青
+	vec3(0.68, 0.55, 0.38),   // 14 古铜棕
+	vec3(0.52, 0.46, 0.70),   // 15 紫藤灰
+	vec3(0.52, 0.68, 0.52)    // 16 青玉绿
+);
+
 vec3 categorical_color(int bucket, float offset) {
 	float h = fract(float(bucket) * 0.61803398875 + offset);
 	return hsv2rgb_dir(h, 0.72);
@@ -343,16 +363,26 @@ void fragment() {
 			} else if (overlay_mode == 24) { // TAX_RATE
 				rgb = ramp_diverging(value);
 				alpha_mul = 1.18;
-			} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (0=散地, >=1=区划色, G>0.5=治所高亮)
+			} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (0=散地柔墨斜纹, 1..16=手绘水彩纸面色, G>0.5=治所暖金洗色)
 				if (bucket == 0) {
-					rgb = vec3(0.58, 0.56, 0.52);
-					alpha_mul = 0.36;
+					vec2 wpos = uv * world_size;
+					float phase = (wpos.x + wpos.y) / 16.0;
+					float fw = max(fwidth(phase), 0.001);
+					float stripe = fract(phase);
+					// 按屏幕足迹柔化并衰减高频斜纹，缩远时不产生摩尔纹闪烁。
+					float hatch_vis = 1.0 - smoothstep(0.28, 0.72, fw);
+					float edge = clamp(fw * 1.25, 0.04, 0.25);
+					float hatch = (smoothstep(0.50 - edge, 0.50 + edge, stripe)
+						- smoothstep(0.82 - edge, 0.82 + edge, stripe)) * hatch_vis;
+					rgb = mix(vec3(0.66, 0.61, 0.52), vec3(0.42, 0.37, 0.30), hatch);
+					alpha_mul = mix(0.34, 0.56, hatch);
 				} else {
-					rgb = categorical_color(bucket - 1, 0.14);
-					alpha_mul = 1.12;
+					int idx16 = (bucket - 1) % 16;
+					rgb = DISTRICT_COLORS[idx16];
+					alpha_mul = 0.86;
 					if (intensity > 0.5) {
-						rgb = mix(rgb, vec3(1.0, 0.94, 0.72), 0.52);
-						alpha_mul = 1.45;
+						rgb = mix(rgb, vec3(0.98, 0.88, 0.54), 0.38);
+						alpha_mul = 0.96;
 					}
 				}
 			} else if (overlay_mode == 26) { // CELL_GDP (浅金 → 琥珀金 → 深金棕)

@@ -476,7 +476,7 @@ static func districts_model(owner: EconomyDossierViewModel) -> Dictionary:
 		"rows": rows,
 		"district_count": int(dist_snap.get("district_count", ordered_ids.size())),
 		"district_limit": int(dist_snap.get("district_limit", 1)),
-		"district_radius_cost": int(dist_snap.get("district_radius_cost", 15)),
+		"district_radius_cost": int(dist_snap.get("district_radius_cost", 45)),
 		"uncovered_cells": int(dist_snap.get("uncovered_land_cells", 0)),
 	}
 

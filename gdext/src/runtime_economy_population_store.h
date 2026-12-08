@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <type_traits>
 #include <vector>
 #include "economy_tracked_column.h"
 #include "economy_tracked_scalar.h"
@@ -80,6 +83,27 @@ struct RuntimeEconomyPopulationStore {
     uint64_t handle_for_slot(int32_t slot) const;
     void release_slot(int32_t slot);
     void reclaim_empty_pages(int32_t cell);
+    template <typename Sink = std::nullptr_t>
+    void clamp_employment_to_population(int32_t slot, Sink sink = nullptr) {
+        if (slot < 0 || static_cast<size_t>(slot) >= population.size()) return;
+        const size_t idx = static_cast<size_t>(slot);
+        const int64_t pop = std::max<int64_t>(0, population[idx]);
+        const int64_t clamped_owner = std::clamp<int64_t>(owner_employed[idx], 0, pop);
+        const int64_t clamped_employee =
+            std::clamp<int64_t>(employee_employed[idx], 0, pop - clamped_owner);
+        if (clamped_owner != owner_employed[idx]) {
+            if constexpr (std::is_same_v<Sink, std::nullptr_t>)
+                owner_employed.write_scalar(idx, clamped_owner);
+            else
+                owner_employed.write_scalar(idx, clamped_owner, sink);
+        }
+        if (clamped_employee != employee_employed[idx]) {
+            if constexpr (std::is_same_v<Sink, std::nullptr_t>)
+                employee_employed.write_scalar(idx, clamped_employee);
+            else
+                employee_employed.write_scalar(idx, clamped_employee, sink);
+        }
+    }
     template <typename F> void for_each_in_cell(int32_t cell, F &&fn) const {
         if (cell < 0 || cell >= static_cast<int32_t>(cell_first_page.size())) return;
         for (int32_t p = cell_first_page[cell]; p >= 0; p = page_next[p]) {

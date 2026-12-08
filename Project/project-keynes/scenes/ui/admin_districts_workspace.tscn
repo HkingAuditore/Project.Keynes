@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/admin_districts_workspace.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="2_kpi"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_stacked_bar.gd" id="3_bar"]
+[ext_resource type="Script" path="res://scripts/ui/components/icon_badge.gd" id="4_icon"]
 
 [node name="AdminDistrictsWorkspace" type="VBoxContainer"]
 anchors_preset = 15
@@ -16,6 +17,7 @@ theme_override_constants/separation = 8
 script = ExtResource("1_script")
 
 [node name="TopKpiBand" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierBand"
 
@@ -28,31 +30,88 @@ columns = 4
 
 [node name="TopKpiCount" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="TopKpiRadius" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="TopKpiCoverage" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="TopKpiTax" type="Control" parent="TopKpiBand/TopKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
+
+[node name="PlanningWrapper" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PlanningBanner" type="PanelContainer" parent="PlanningWrapper"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+theme_type_variation = &"PKPaperCard"
+
+[node name="PlanCol" type="VBoxContainer" parent="PlanningWrapper/PlanningBanner"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PlanTopRow" type="HBoxContainer" parent="PlanningWrapper/PlanningBanner/PlanCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PlanIcon" type="Control" parent="PlanningWrapper/PlanningBanner/PlanCol/PlanTopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+script = ExtResource("4_icon")
+
+[node name="PlanTitle" type="Label" parent="PlanningWrapper/PlanningBanner/PlanCol/PlanTopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "地图规划新治所"
+theme_type_variation = &"PKSectionTitle"
+
+[node name="BtnExitPlan" type="Button" parent="PlanningWrapper/PlanningBanner/PlanCol/PlanTopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 36)
+layout_mode = 2
+text = "完成规划"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="PlanPreviewTitle" type="Label" parent="PlanningWrapper/PlanningBanner/PlanCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "移动鼠标至地图上己方陆地格，实时预览辐射范围；单击即落印设立。"
+autowrap_mode = 3
+theme_type_variation = &"PKBodyLabel"
+
+[node name="PlanPreviewMeta" type="Label" parent="PlanningWrapper/PlanningBanner/PlanCol"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"PKDossierMuted"
 
 [node name="MainSplit" type="HBoxContainer" parent="."]
 unique_name_in_owner = true
@@ -62,17 +121,24 @@ theme_override_constants/separation = 10
 
 [node name="ListPanel" type="PanelContainer" parent="MainSplit"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(288, 0)
+custom_minimum_size = Vector2(304, 0)
 layout_mode = 2
 size_flags_vertical = 3
 theme_type_variation = &"PKInsetPanel"
 
 [node name="ListColumn" type="VBoxContainer" parent="MainSplit/ListPanel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="ListHeader" type="HBoxContainer" parent="MainSplit/ListPanel/ListColumn"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ListIcon" type="Control" parent="MainSplit/ListPanel/ListColumn/ListHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+script = ExtResource("4_icon")
 
 [node name="ListTitle" type="Label" parent="MainSplit/ListPanel/ListColumn/ListHeader"]
 layout_mode = 2
@@ -85,11 +151,13 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierMuted"
 
-[node name="ListHint" type="Label" parent="MainSplit/ListPanel/ListColumn"]
+[node name="BtnPlanNew" type="Button" parent="MainSplit/ListPanel/ListColumn"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-text = "点击地图上己方陆地地块，可在右侧地块详情设新治所；区内共享共同市场与区划税制。"
-autowrap_mode = 3
-theme_type_variation = &"PKDossierCaption"
+text = "规划新治所"
+tooltip_text = "停靠地图侧边并开启行政区划图，悬停任意己方陆地格实时预览辐射范围，单击落印设治所"
+theme_type_variation = &"PKPrimaryButton"
 
 [node name="ListRule" type="HSeparator" parent="MainSplit/ListPanel/ListColumn"]
 layout_mode = 2
@@ -106,12 +174,14 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="DetailPanel" type="PanelContainer" parent="MainSplit"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_type_variation = &"PKInsetPanel"
 
 [node name="DetailScroll" type="ScrollContainer" parent="MainSplit/DetailPanel"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -131,11 +201,24 @@ theme_override_constants/separation = 4
 layout_mode = 2
 theme_override_constants/separation = 8
 
+[node name="DetailSwatch" type="ColorRect" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(6, 28)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="DetailIcon" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 28)
+layout_mode = 2
+script = ExtResource("4_icon")
+
 [node name="DetailTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "首都行政区"
+text = "首都直辖区"
 theme_type_variation = &"PKArchiveTitle"
 
 [node name="DetailTag" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
@@ -158,35 +241,31 @@ theme_override_constants/v_separation = 6
 
 [node name="BtnEditTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(148, 34)
+custom_minimum_size = Vector2(138, 38)
 layout_mode = 2
-focus_mode = 0
-text = "精细调税 · 经济"
-tooltip_text = "跳转至「经济 → 税收」详细编辑本行政区各税种默认税率及职业/物资/建筑单项覆写"
+text = "调整区划税率"
+tooltip_text = "跳转至「经济 → 税收」并锁定本行政区，精细编辑各税种与单项覆写"
 theme_type_variation = &"PKPrimaryButton"
 
 [node name="BtnEconomyDossier" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(132, 34)
+custom_minimum_size = Vector2(112, 38)
 layout_mode = 2
-focus_mode = 0
-text = "经济档案 · 本区"
-tooltip_text = "跳转至「经济 → 总览」并锁定本行政区，查看完整阶层、产业与市场图表"
+text = "经济档案"
+tooltip_text = "跳转至「经济 → 总览」并锁定本行政区"
 theme_type_variation = &"PKTabButton"
 
 [node name="BtnLocate" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 34)
+custom_minimum_size = Vector2(96, 38)
 layout_mode = 2
-focus_mode = 0
 text = "定位治所"
 theme_type_variation = &"PKTabButton"
 
 [node name="BtnHighlight" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 34)
+custom_minimum_size = Vector2(124, 38)
 layout_mode = 2
-focus_mode = 0
 text = "地图高亮辖区"
 tooltip_text = "将界面停靠侧边并在地图上高亮显示该行政区辖区范围；再次点击恢复全屏"
 theme_type_variation = &"PKTabButton"
@@ -194,11 +273,10 @@ theme_type_variation = &"PKTabButton"
 [node name="BtnRemove" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(96, 34)
+custom_minimum_size = Vector2(104, 38)
 layout_mode = 2
-focus_mode = 0
 text = "撤销区划"
-tooltip_text = "撤销此非首都行政中心，原辖区地块将重新就近归入其他区划或成为独立散地"
+tooltip_text = "再次点击确认撤销此非首都行政中心，原辖区地块将就近并入其他区划或成为独立散地"
 theme_type_variation = &"PKTabButton"
 
 [node name="StatusLabel" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
@@ -222,42 +300,42 @@ columns = 3
 
 [node name="KpiPop" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiGdp" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiSat" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiTax" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiJobs" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
 
 [node name="KpiBiz" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DistrictKpiBand/DistrictKpiRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 74)
+custom_minimum_size = Vector2(150, 86)
 layout_mode = 2
 size_flags_horizontal = 3
 script = ExtResource("2_kpi")
@@ -275,9 +353,15 @@ theme_override_constants/separation = 8
 layout_mode = 2
 theme_override_constants/separation = 8
 
+[node name="TaxIcon" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+script = ExtResource("4_icon")
+
 [node name="TaxTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
 layout_mode = 2
-text = "区划税制与税收概况"
+text = "区划税制"
 theme_type_variation = &"PKSectionTitle"
 
 [node name="TaxStateHint" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
@@ -289,9 +373,8 @@ theme_type_variation = &"PKDossierMuted"
 
 [node name="BtnResetTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(118, 28)
+custom_minimum_size = Vector2(118, 34)
 layout_mode = 2
-focus_mode = 0
 text = "重置为全国默认"
 theme_type_variation = &"PKDossierLink"
 
@@ -304,50 +387,48 @@ columns = 5
 
 [node name="TaxSlot0" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 56)
+custom_minimum_size = Vector2(96, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-focus_mode = 0
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot1" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 56)
+custom_minimum_size = Vector2(96, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-focus_mode = 0
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot2" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 56)
+custom_minimum_size = Vector2(96, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-focus_mode = 0
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot3" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 56)
+custom_minimum_size = Vector2(96, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-focus_mode = 0
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot4" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 56)
+custom_minimum_size = Vector2(96, 68)
 layout_mode = 2
 size_flags_horizontal = 3
-focus_mode = 0
 theme_type_variation = &"PKTabButton"
 
-[node name="ResourceIndustrySplit" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
+[node name="ResourceIndustrySplit" type="GridContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 2
 
 [node name="ResourceCard" type="PanelContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"PKPaperCard"
@@ -358,6 +439,13 @@ theme_override_constants/separation = 6
 
 [node name="ResourceHeader" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/ResourceCard/ResourceCol"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ResourceIcon" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/ResourceCard/ResourceCol/ResourceHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+script = ExtResource("4_icon")
 
 [node name="ResourceTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/ResourceCard/ResourceCol/ResourceHeader"]
 layout_mode = 2
@@ -373,7 +461,7 @@ theme_type_variation = &"PKDossierMuted"
 [node name="ResourceList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/ResourceCard/ResourceCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 
 [node name="IndustryCard" type="PanelContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit"]
 unique_name_in_owner = true
@@ -389,23 +477,29 @@ theme_override_constants/separation = 6
 layout_mode = 2
 theme_override_constants/separation = 6
 
+[node name="IndustryIcon" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/IndustryHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+script = ExtResource("4_icon")
+
 [node name="IndustryTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/IndustryHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "产业链与市场动态"
+text = "产业与市场"
 theme_type_variation = &"PKSectionTitle"
 
 [node name="BtnGoIndustry" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/IndustryHeader"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
-focus_mode = 0
 text = "产业"
 theme_type_variation = &"PKDossierLink"
 
 [node name="BtnGoMarket" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/IndustryHeader"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
-focus_mode = 0
 text = "市场"
 theme_type_variation = &"PKDossierLink"
 
@@ -420,14 +514,15 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 autowrap_mode = 3
-theme_type_variation = &"PKDossierCaption"
+theme_type_variation = &"PKDangerText"
 
 [node name="IndustryList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 
 [node name="RosterCard" type="PanelContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKPaperCard"
 
@@ -437,11 +532,18 @@ theme_override_constants/separation = 6
 
 [node name="RosterHeader" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/RosterCard/RosterCol"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RosterIcon" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/RosterCard/RosterCol/RosterHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 20)
+layout_mode = 2
+script = ExtResource("4_icon")
 
 [node name="RosterTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/RosterCard/RosterCol/RosterHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "辖区城市与地块名录"
+text = "辖区聚落名录"
 theme_type_variation = &"PKSectionTitle"
 
 [node name="RosterSummary" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/RosterCard/RosterCol/RosterHeader"]
@@ -452,4 +554,4 @@ theme_type_variation = &"PKDossierMuted"
 [node name="MemberList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/RosterCard/RosterCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6

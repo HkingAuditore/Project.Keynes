@@ -712,6 +712,82 @@ bool RuntimeEconomyPodAuthority::self_test(std::string &error) {
     if (!restored.publish_owned_committed_mirror(
             fixture_ledger.generation, fixture_ledger.committed_day, error) ||
         !ledgers_equal(restored._committed_ledger_state, fixture_ledger)) return false;
+
+    // District-merged markets: cell_count (3) > market_count (2), cohort on cell 2.
+    {
+        RuntimeEconomyPodAuthority merged;
+        merged.state().clear(3, 2, 2);
+        merged.state().market.cell_to_market.write_scalar(0, 0);
+        merged.state().market.cell_to_market.write_scalar(1, 0);
+        merged.state().market.cell_to_market.write_scalar(2, 1);
+        merged.state().market.stock.write_scalar(0, 100);
+        merged.state().market.stock.write_scalar(3, 250);
+        const int32_t slot2 = merged.state().population.allocate_slot(2, 42);
+        if (slot2 < 0) { error = "economy_merged_alloc_failed"; return false; }
+        merged.state().population.population.write_scalar(slot2, 50);
+        merged.state().building = fixture_ledger.building;
+        merged.state().trade_escrow = fixture_ledger.trade_escrow;
+        merged.state().family = fixture_ledger.family;
+        merged.state().resource = fixture_ledger.resource;
+        merged.state().epoch_cursor = fixture_ledger.epoch_cursor;
+        merged._committed = restored._committed;
+        if (!merged.state_initialized() ||
+            !merged.publish_owned_committed_mirror(
+                fixture_ledger.generation, fixture_ledger.committed_day, error)) {
+            if (error.empty()) error = "economy_merged_publish_failed";
+            return false;
+        }
+        RuntimeEconomyLedgerState captured;
+        if (!merged.export_committed_ledger(captured, error) ||
+            captured.cell_count() != 3 || captured.market_count != 2) {
+            if (error.empty()) error = "economy_merged_export_failed";
+            return false;
+        }
+        RuntimeEconomyPodAuthority imported;
+        RuntimeEconomyLedgerState copy = captured;
+        if (!imported.import_and_publish_captured_ledger(copy, error) ||
+            !imported.state_initialized() ||
+            imported.state().population.cell_first_page.size() != 3 ||
+            imported.state().market.market_count.get() != 2) {
+            if (error.empty()) error = "economy_merged_import_failed";
+            return false;
+        }
+        std::vector<uint8_t> ecp1_bytes;
+        RuntimeEconomyPodAuthority ecp1_restored;
+        if (!merged.encode_ecp1(ecp1_bytes, error) ||
+            !ecp1_restored.restore_ecp1(ecp1_bytes.data(), ecp1_bytes.size(), error) ||
+            !ledgers_equal(ecp1_restored._committed_ledger_state, captured)) {
+            if (error.empty()) error = "economy_merged_ecp1_roundtrip_failed";
+            return false;
+        }
+        // Refusal checks: short cell map, out-of-range cohort cell, mismatched cell_to_market.
+        RuntimeEconomyLedgerState bad_map = captured;
+        bad_map.market_cell_to_market.resize(1);
+        if (bad_map.validate_shape_and_values()) { error = "economy_merged_accepted_short_cell_map"; return false; }
+        RuntimeEconomyLedgerState bad_cell = captured;
+        const size_t base = static_cast<size_t>(slot2 / RuntimeEconomyPopulationStore::COHORT_PAGE_SIZE) *
+            static_cast<size_t>(RuntimeEconomyPopulationStore::COHORT_PAGE_SIZE);
+        for (size_t i = 0; i < static_cast<size_t>(RuntimeEconomyPopulationStore::COHORT_PAGE_SIZE); ++i)
+            bad_cell.cohort_cell[base + i] = 3;
+        bad_cell.recompute_hash();
+        RuntimeEconomyPodAuthority reject_target;
+        if (reject_target.import_and_publish_committed_ledger(std::move(bad_cell), rejected_error)) {
+            error = "economy_merged_accepted_oob_cohort_cell"; return false;
+        }
+        merged.state().market.cell_to_market.resize(2);
+        if (merged.state_initialized()) { error = "economy_merged_accepted_mismatched_cell_map"; return false; }
+        // Employment clamp preserves owners first, releases surplus employees then owners.
+        auto &mpop = merged.state().population;
+        mpop.population.write_scalar(slot2, 7); mpop.owner_employed.write_scalar(slot2, 4);
+        mpop.employee_employed.write_scalar(slot2, 6); mpop.clamp_employment_to_population(slot2);
+        if (mpop.owner_employed[slot2] != 4 || mpop.employee_employed[slot2] != 3) {
+            error = "economy_employment_clamp_employee_failed"; return false;
+        }
+        mpop.population.write_scalar(slot2, 2); mpop.clamp_employment_to_population(slot2);
+        if (mpop.owner_employed[slot2] != 2 || mpop.employee_employed[slot2] != 0) {
+            error = "economy_employment_clamp_owner_failed"; return false;
+        }
+    }
     return true;
 }
 

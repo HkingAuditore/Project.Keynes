@@ -81,15 +81,15 @@ func _run() -> void:
 	var snap_stone: Dictionary = ext_stone.get_country_districts_snapshot(alpha_stone)
 	_expect("stone districts snapshot ok", bool(snap_stone.get("ok", false)))
 	_expect("stone era limit is 1", int(snap_stone.get("district_limit", 0)) == 1)
-	_expect("stone era radius is 15", int(snap_stone.get("district_radius_cost", 0)) == 15)
+	_expect("stone era radius is 45", int(snap_stone.get("district_radius_cost", 0)) == 45)
 	_expect("capital district auto-created", int(snap_stone.get("district_count", 0)) == 1)
 	var cap_info0: Dictionary = ext_stone.get_country_cell_district_info(0)
-	var cap_info1: Dictionary = ext_stone.get_country_cell_district_info(1)
-	var cap_info2: Dictionary = ext_stone.get_country_cell_district_info(2)
+	var cap_info4: Dictionary = ext_stone.get_country_cell_district_info(4)
+	var cap_info5: Dictionary = ext_stone.get_country_cell_district_info(5)
 	var stone_cap_did := int(cap_info0.get("district_id", -1))
 	_expect("cell 0 covered by capital district", stone_cap_did > 0 and bool(cap_info0.get("is_capital_district", false)))
-	_expect("cell 1 within radius 15 covered by capital district", int(cap_info1.get("district_id", -1)) == stone_cap_did)
-	_expect("cell 2 beyond radius 15 uncovered", int(cap_info2.get("district_id", -1)) == -1)
+	_expect("cell 4 within radius 45 covered by capital district", int(cap_info4.get("district_id", -1)) == stone_cap_did)
+	_expect("cell 5 beyond radius 45 uncovered", int(cap_info5.get("district_id", -1)) == -1)
 
 	# Cannot remove capital district
 	_expect("remove capital queues", bool(ext_stone.submit_country_commands(_commands([{
@@ -100,14 +100,14 @@ func _run() -> void:
 	_expect("remove capital rejected", not bool(remove_res.get("ok", true)) and
 		String(remove_res.get("fatal_reason", "")).find("capital") >= 0)
 
-	# Canal between cell 1 and 2 halves cost (10 -> 5): 0->1 (10) ->2 (15) fits within radius 15!
-	canals[1] = 1 << 0  # dir 0 = right (1 -> 2)
-	canals[2] = 1 << 3  # dir 3 = left  (2 -> 1)
+	# Canal between cell 4 and 5 halves cost (10 -> 5): 0->4 (40) ->5 (45) fits within radius 45!
+	canals[4] = 1 << 0  # dir 0 = right (4 -> 5)
+	canals[5] = 1 << 3  # dir 3 = left  (5 -> 4)
 	_expect("refresh canals extends coverage", bool(ext_stone.refresh_country_district_canals(canals).get("ok", false)))
-	_expect("cell 2 covered after reciprocal canal",
-		int(ext_stone.get_country_cell_district_info(2).get("district_id", -1)) == stone_cap_did)
-	canals[1] = 0
-	canals[2] = 0
+	_expect("cell 5 covered after reciprocal canal",
+		int(ext_stone.get_country_cell_district_info(5).get("district_id", -1)) == stone_cap_did)
+	canals[4] = 0
+	canals[5] = 0
 
 	# --- Case 2: Kingdom era multi-source Dijkstra, foreign transit block, tax sync, PKCN v17, center loss ---
 	var ext := _new_ext(n)
@@ -116,18 +116,22 @@ func _run() -> void:
 	kingdom_packet["technology_offsets"] = PackedInt32Array([0, 1, 1])
 	kingdom_packet["technology_indices"] = PackedInt32Array([kingdom_idx])
 	_expect("bootstrap kingdom country", bool(ext.bootstrap_country(kingdom_packet, water).get("ok", false)))
+	# Use RIFT_VALLEY (static cost 26) so radius 95 covers 3 steps (cost 78) and leaves step 4 (cost 104) uncovered.
+	var kingdom_landforms := PackedByteArray()
+	kingdom_landforms.resize(n)
+	kingdom_landforms.fill(14)
 	_expect("capture kingdom topology", bool(
-		ext.capture_country_district_topology(neighbors, landforms, vegs, rivers, canals).get("ok", false)))
+		ext.capture_country_district_topology(neighbors, kingdom_landforms, vegs, rivers, canals).get("ok", false)))
 
 	var alpha := int(ext.get_country_cell_summary(0).get("country_handle", 0))
 	var beta := int(ext.get_country_cell_summary(8).get("country_handle", 0))
 	var ksnap: Dictionary = ext.get_country_districts_snapshot(alpha)
 	var cap_did := int(ext.get_country_cell_district_info(0).get("district_id", -1))
-	_expect("kingdom era raises district limit >= 2", int(ksnap.get("district_limit", 0)) >= 2)
-	_expect("kingdom era raises radius >= 35", int(ksnap.get("district_radius_cost", 0)) >= 35)
-	# Radius 35 reaches cells 0,1,2,3 (costs 0,10,20,30) but not cell 4 (cost 40).
-	_expect("cell 3 covered at radius 35", int(ext.get_country_cell_district_info(3).get("district_id", -1)) == cap_did)
-	_expect("cell 4 uncovered at radius 35", int(ext.get_country_cell_district_info(4).get("district_id", -1)) == -1)
+	_expect("kingdom era raises district limit >= 3", int(ksnap.get("district_limit", 0)) >= 3)
+	_expect("kingdom era raises radius >= 95", int(ksnap.get("district_radius_cost", 0)) >= 95)
+	# Radius 95 reaches cells 0,1,2,3 (costs 0,26,52,78) but not cell 4 (cost 104).
+	_expect("cell 3 covered at radius 95", int(ext.get_country_cell_district_info(3).get("district_id", -1)) == cap_did)
+	_expect("cell 4 uncovered at radius 95", int(ext.get_country_cell_district_info(4).get("district_id", -1)) == -1)
 
 	# Preview adding a second center at cell 4:
 	# - cell 2 is dist 20 from both -> tie breaks to earlier district_id (cap_did)
@@ -172,7 +176,7 @@ func _run() -> void:
 	_expect("save bytes non-empty", not save_bytes.is_empty())
 	var restored := _new_ext(n)
 	restored.configure_country(catalog, profile, n, 43)
-	restored.capture_country_district_topology(neighbors, landforms, vegs, rivers, canals)
+	restored.capture_country_district_topology(neighbors, kingdom_landforms, vegs, rivers, canals)
 	_expect("restore country v17 succeeds", _restore_country(restored, save_bytes))
 	_expect("restored east district covers cell 5",
 		int(restored.get_country_cell_district_info(5).get("district_id", -1)) == east_did)

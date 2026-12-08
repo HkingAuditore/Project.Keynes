@@ -79,28 +79,28 @@ void admin_district_era_baseline(int32_t era_index,
     // 5: enlightenment, 6: steam, 7+: electrical..intelligent
     if (era_index <= 0) {
         out_limit = 1;
-        out_radius_cost = 15;
+        out_radius_cost = 45;
     } else if (era_index == 1) {
-        out_limit = 1;
-        out_radius_cost = 20;
-    } else if (era_index == 2) {
         out_limit = 2;
-        out_radius_cost = 35;
+        out_radius_cost = 65;
+    } else if (era_index == 2) {
+        out_limit = 3;
+        out_radius_cost = 95;
     } else if (era_index == 3) {
-        out_limit = 4;
-        out_radius_cost = 55;
-    } else if (era_index == 4) {
         out_limit = 5;
-        out_radius_cost = 75;
-    } else if (era_index == 5) {
+        out_radius_cost = 135;
+    } else if (era_index == 4) {
         out_limit = 6;
-        out_radius_cost = 90;
-    } else if (era_index == 6) {
-        out_limit = 7;
-        out_radius_cost = 110;
-    } else {
+        out_radius_cost = 180;
+    } else if (era_index == 5) {
         out_limit = 8;
-        out_radius_cost = 140;
+        out_radius_cost = 225;
+    } else if (era_index == 6) {
+        out_limit = 10;
+        out_radius_cost = 280;
+    } else {
+        out_limit = 12;
+        out_radius_cost = 350;
     }
 }
 

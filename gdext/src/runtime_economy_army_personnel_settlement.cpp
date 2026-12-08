@@ -188,6 +188,7 @@ bool NativeEconomyRuntime::commit_structural_army_lane(const StructuralCommand &
         audit_touch_population_lane(source);
         population_store().population.write_scalar(
             source, source_pop - moved, market_mutation_sink());
+        population_store().clamp_employment_to_population(source, market_mutation_sink());
         population_store().funds.write_scalar(
             source, source_funds - moved_funds, market_mutation_sink());
         population_store().epoch_income.write_scalar(

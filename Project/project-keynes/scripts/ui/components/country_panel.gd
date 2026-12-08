@@ -22,6 +22,7 @@ signal peace_negotiation_requested(war_id: int)
 ## 由 GameUIManager.open_military_dossier(kind, id, cell) 打开。
 signal military_dossier_requested(kind: String, id: int, cell: int)
 signal tax_paint_requested(profile: Dictionary)
+signal district_planning_toggled(active: bool)
 
 const SECTION_DEFINITIONS := [
 	{"id": "technology", "label": "科技", "title": "科技研究", "subtitle": "", "icon": &"country.technology", "hud_icon": &"hud.country.technology", "accent": UITokens.CLIMATE, "available": true},
@@ -163,6 +164,9 @@ func _ready() -> void:
 			func(did: int, center_cell: int, chapter: String) -> void:
 				section_selected.emit("economy")
 				focus_economy_district_overview(did, center_cell, chapter))
+	if _politics_workspace.has_signal("district_planning_toggled"):
+		_politics_workspace.district_planning_toggled.connect(
+			func(active: bool) -> void: district_planning_toggled.emit(active))
 	# 军事面板与家族/理念同一条「作用在这些格」语义：地图侧只认信号，不认面板。
 	if _military_workspace != null:
 		if _military_workspace.has_signal("target_cells_requested"):
@@ -351,6 +355,27 @@ func _sync_docked_chrome() -> void:
 
 func is_docked() -> bool:
 	return _docked
+
+
+func is_district_planning_active() -> bool:
+	return visible and _section_id == "politics" and _politics_workspace != null \
+		and _politics_workspace.has_method("is_district_planning_active") \
+		and bool(_politics_workspace.is_district_planning_active())
+
+
+func exit_district_planning() -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_mode"):
+		_politics_workspace.set_district_planning_mode(false, false)
+
+
+func update_district_planning_preview(info: Dictionary) -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("update_district_planning_preview"):
+		_politics_workspace.update_district_planning_preview(info)
+
+
+func notify_district_planning_result(ok: bool, msg: String) -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("notify_district_planning_result"):
+		_politics_workspace.notify_district_planning_result(ok, msg)
 
 
 ## Pure geometry, so the dock can be asserted without a live viewport: the

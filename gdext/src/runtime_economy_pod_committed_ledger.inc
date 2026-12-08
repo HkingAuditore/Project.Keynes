@@ -81,10 +81,11 @@ bool RuntimeEconomyPodAuthority::import_and_publish_captured_ledger(
     // already restored, so `_state` is never left half written.
     const bool in_place = state_initialized() &&
         overwrite_market_from_ledger(ledger, _state.market);
+    const int32_t cells = ledger.cell_count();
     if (in_place) {
-        _state.clear_except_market(ledger.market_count);
+        _state.clear_except_market(cells);
     } else {
-        _state.clear(ledger.market_count, ledger.good_count);
+        _state.clear(cells, ledger.market_count, ledger.good_count);
         assign_market_from_ledger(ledger, _state.market);
     }
     _state.population = std::move(population);

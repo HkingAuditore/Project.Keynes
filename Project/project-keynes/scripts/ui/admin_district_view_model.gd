@@ -16,11 +16,30 @@ const MAX_RESOURCES := 8
 const MAX_BUILDINGS := 8
 
 const TAX_KINDS := [
-	{"id": 0, "key": "income", "label": "所得税", "page": "income"},
-	{"id": 1, "key": "consumption", "label": "交易税", "page": "consumption"},
-	{"id": 2, "key": "business", "label": "营业税", "page": "business"},
-	{"id": 3, "key": "import", "label": "进口关税", "page": "consumption"},
-	{"id": 4, "key": "export", "label": "出口关税", "page": "consumption"},
+	{"id": 0, "key": "income", "label": "所得税", "page": "income", "icon": &"population.profession.worker"},
+	{"id": 1, "key": "consumption", "label": "交易税", "page": "consumption", "icon": &"tax.section"},
+	{"id": 2, "key": "business", "label": "营业税", "page": "business", "icon": &"economy.building.factory"},
+	{"id": 3, "key": "import", "label": "进口关税", "page": "consumption", "icon": &"metric.trade"},
+	{"id": 4, "key": "export", "label": "出口关税", "page": "consumption", "icon": &"metric.trade"},
+]
+
+const DISTRICT_SWATCHES: Array[Color] = [
+	Color(0.74, 0.36, 0.30),
+	Color(0.32, 0.50, 0.70),
+	Color(0.40, 0.62, 0.43),
+	Color(0.80, 0.62, 0.28),
+	Color(0.56, 0.40, 0.64),
+	Color(0.28, 0.58, 0.58),
+	Color(0.76, 0.48, 0.28),
+	Color(0.45, 0.54, 0.68),
+	Color(0.60, 0.64, 0.34),
+	Color(0.74, 0.46, 0.54),
+	Color(0.32, 0.55, 0.45),
+	Color(0.66, 0.35, 0.43),
+	Color(0.40, 0.62, 0.72),
+	Color(0.68, 0.55, 0.38),
+	Color(0.52, 0.46, 0.70),
+	Color(0.52, 0.68, 0.52),
 ]
 
 
@@ -47,7 +66,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	var uncovered_cells: PackedInt32Array = districts_snapshot.get("uncovered_cells", PackedInt32Array())
 	var total_owned_land := int(districts_snapshot.get("total_owned_land_cells", 0))
 	var district_limit := int(districts_snapshot.get("district_limit", 1))
-	var radius_cost := int(districts_snapshot.get("district_radius_cost", 15))
+	var radius_cost := int(districts_snapshot.get("district_radius_cost", 45))
 	var water_cap := int(districts_snapshot.get("water_capability", 0))
 
 	var sectors_col := PackedInt32Array()
@@ -82,27 +101,31 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 			custom_tax_districts += 1
 
 		var center_metric: Dictionary = cell_metrics.get(center, {})
-		var center_name := String(center_metric.get("name", "地块 #%d" % center))
+		var center_name := String(center_metric.get("name", ""))
 		var custom_name := String(d.get("name_override", d.get("name", ""))).strip_edges()
 		var display_name := custom_name
 		if display_name.is_empty():
 			if is_cap:
-				display_name = "首都行政区" if center_name.begins_with("地块 #") else "%s直辖区" % center_name
+				display_name = "首都直辖区" if center_name.is_empty() else "%s直辖区" % center_name
 			else:
-				display_name = ("行政区 #%d" % did) if center_name.begins_with("地块 #") else "%s行政区" % center_name
+				display_name = ("第 %d 行政区" % did) if center_name.is_empty() else "%s行政区" % center_name
+		if center_name.is_empty():
+			center_name = "首都治所" if is_cap else "区划治所"
 
 		var agg := _aggregate_cells(cell_list, center, cell_metrics)
 		var tax_summary := _summarize_district_tax(d.get("tax_policy", {}), nat_defaults, nat_modes)
-		var resources := _aggregate_resources(cell_list, map_data, profiles, technology_ids)
+		var res_pack := _aggregate_resources(cell_list, map_data, profiles, technology_ids)
 		var industries := _aggregate_industries(agg.populated_cells, economy_facade, sectors_col)
 
 		var income_share := (float(agg.daily_income) / total_country_income) if total_country_income > 0.001 else 0.0
-		var est_tax_daily := total_collected_daily * income_share
+		var country_slot := maxi(0, int(districts_snapshot.get("country_slot", 0)))
+		var swatch := DISTRICT_SWATCHES[(did * 5 + country_slot * 7) % DISTRICT_SWATCHES.size()]
 
 		district_rows.append({
 			"district_id": did,
 			"name": display_name,
 			"name_override": custom_name,
+			"color": swatch,
 			"is_capital": is_cap,
 			"center_cell": center,
 			"center_name": center_name,
@@ -128,11 +151,12 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 			"members": agg.members,
 			"has_custom_tax": has_custom,
 			"tax_summary": tax_summary,
-			"estimated_daily_tax": est_tax_daily,
 			"income_share": income_share,
-			"resources": resources,
+			"resources": res_pack.items,
+			"total_resource_count": int(res_pack.total),
 			"sectors": industries.sectors,
 			"top_buildings": industries.top_buildings,
+			"total_building_type_count": int(industries.total_types),
 			"total_building_units": float(industries.total_units),
 		})
 
@@ -142,7 +166,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		return int(a.district_id) < int(b.district_id))
 
 	var uncovered_agg := _aggregate_cells(uncovered_cells, -1, cell_metrics)
-	var uncovered_resources := _aggregate_resources(uncovered_cells, map_data, profiles, technology_ids)
+	var uncovered_res_pack := _aggregate_resources(uncovered_cells, map_data, profiles, technology_ids)
 	var uncovered_summary := {
 		"cells": uncovered_cells,
 		"cell_count": uncovered_cells.size(),
@@ -152,7 +176,8 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		"annual_gdp": float(uncovered_agg.daily_income) * 365.0,
 		"satisfaction": float(uncovered_agg.satisfaction),
 		"members": uncovered_agg.members,
-		"resources": uncovered_resources,
+		"resources": uncovered_res_pack.items,
+		"total_resource_count": int(uncovered_res_pack.total),
 	}
 
 	return {
@@ -197,7 +222,7 @@ static func _index_cell_metrics(page: Dictionary, economy_facade,
 	for row in range(cells.size()):
 		var c := int(cells[row])
 		var is_named := row < named.size() and int(named[row]) != 0
-		var nm := String(names[row]) if is_named and row < names.size() else "聚落 #%d" % c
+		var nm := String(names[row]) if is_named and row < names.size() else "村落"
 		var worst_good := int(_at(sgoods, row))
 		var good_label := ""
 		if worst_good >= 0:
@@ -248,7 +273,7 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 			if c == center_cell:
 				members.append({
 					"cell": c,
-					"name": "地块 #%d" % c,
+					"name": "行政治所",
 					"is_center": true,
 					"population": 0.0,
 					"daily_income": 0.0,
@@ -344,8 +369,11 @@ static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
 			"key": String(meta.key),
 			"label": String(meta.label),
 			"page": String(meta.page),
+			"icon": meta.get("icon", &"tax.section"),
 			"rate": eff_r,
 			"mode": eff_m,
+			"is_absolute": eff_m == TAX_MODE_ABSOLUTE,
+			"rate_coins": float(eff_r) / MONEY_SCALE,
 			"is_custom_default": is_custom,
 			"override_count": int(ov_count_by_kind[k]),
 			"rate_text": format_tax_rate(eff_r, eff_m),
@@ -359,9 +387,9 @@ static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
 
 
 static func _aggregate_resources(cell_list: PackedInt32Array, map_data, profiles: Array,
-		technology_ids: PackedStringArray) -> Array[Dictionary]:
+		technology_ids: PackedStringArray) -> Dictionary:
 	if map_data == null or cell_list.is_empty() or profiles.is_empty():
-		return []
+		return {"items": [], "total": 0}
 	var habitat_arr = map_data.get("resource_habitat_mask_arr")
 	var has_habitat := habitat_arr is PackedInt32Array
 	var results: Array[Dictionary] = []
@@ -403,9 +431,10 @@ static func _aggregate_resources(cell_list: PackedInt32Array, map_data, profiles
 		})
 	results.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a.score) > float(b.score))
+	var total := results.size()
 	if results.size() > MAX_RESOURCES:
 		results = results.slice(0, MAX_RESOURCES)
-	return results
+	return {"items": results, "total": total}
 
 
 static func _aggregate_industries(populated_cells: PackedInt32Array, economy_facade,
@@ -451,16 +480,17 @@ static func _aggregate_industries(populated_cells: PackedInt32Array, economy_fac
 		top_buildings.append(rec as Dictionary)
 	top_buildings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a.units) > float(b.units))
+	var total_types := top_buildings.size()
 	if top_buildings.size() > MAX_BUILDINGS:
 		top_buildings = top_buildings.slice(0, MAX_BUILDINGS)
-	return {"sectors": sectors, "top_buildings": top_buildings, "total_units": total_units}
+	return {"sectors": sectors, "top_buildings": top_buildings, "total_types": total_types, "total_units": total_units}
 
 
 static func format_tax_rate(rate: int, mode: int) -> String:
 	if mode == TAX_MODE_ABSOLUTE:
 		var coins := float(rate) / MONEY_SCALE
 		var sign_txt := "+" if coins > 0.0001 else ""
-		return "%s%.2f 币" % [sign_txt, coins]
+		return "%s%.2f/件" % [sign_txt, coins]
 	var pct := float(rate) / 100.0
 	if is_equal_approx(pct, round(pct)):
 		return "%d%%" % int(round(pct))

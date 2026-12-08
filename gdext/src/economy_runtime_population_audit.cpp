@@ -610,6 +610,7 @@ bool NativeEconomyRuntime::ensure_merchant_invariant(int32_t cell, int64_t &repa
     touch_accounting_slot(destination);
     _merchant_ranges_dirty = true;
     population_store().population.write_scalar(source, population_store().population[source] - (1), market_mutation_sink());
+    population_store().clamp_employment_to_population(source, market_mutation_sink());
     population_store().funds.write_scalar(source, population_store().funds[source] - (funds_share), market_mutation_sink());
     population_store().population.write_scalar(destination, saturating_add(
         population_store().population[destination], 1, _saturation_count), market_mutation_sink());

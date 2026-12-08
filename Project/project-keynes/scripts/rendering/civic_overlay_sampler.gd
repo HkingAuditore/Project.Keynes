@@ -14,6 +14,132 @@ const SECTOR_AGRICULTURE := 0
 const SECTOR_EXTRACTIVE := 1
 const SECTOR_MANUFACTURING := 2
 const SECTOR_ENERGY := 3
+const DISTRICT_PALETTE_SIZE := 16
+
+
+## 采样行政区划专题图（只读已发布快照 + MapData.country_slot_arr 领土镜像）。
+## 对相邻区划做确定性图着色（1..DISTRICT_PALETTE_SIZE），确保相邻省份色差清晰；
+## 0 = 已归属但未被行政区划覆盖的独立散地。
+static func sample_admin_districts(map: MapData, country_facade) -> Dictionary:
+	if map == null or country_facade == null \
+			or not country_facade.has_method("world_district_overlay_snapshot"):
+		return {"ok": false}
+	var snap: Dictionary = country_facade.world_district_overlay_snapshot()
+	if not bool(snap.get("ok", false)):
+		return {"ok": false}
+	var n_cells := map.cell_count()
+	if n_cells <= 0:
+		return {"ok": false}
+	var d_valid := PackedByteArray()
+	var d_buckets := PackedByteArray()
+	var d_centers := PackedByteArray()
+	d_valid.resize(n_cells)
+	d_valid.fill(0)
+	d_buckets.resize(n_cells)
+	d_buckets.fill(0)
+	d_centers.resize(n_cells)
+	d_centers.fill(0)
+
+	var cell_dids: PackedInt32Array = snap.get("cell_district_id", PackedInt32Array())
+	var cell_owners: PackedInt32Array = snap.get("cell_owner_slot", PackedInt32Array())
+	if cell_owners.size() < n_cells and map.country_slot_arr.size() > 0:
+		cell_owners = map.country_slot_arr
+	var centers: PackedInt32Array = snap.get("district_center_cells", PackedInt32Array())
+	var district_ids: PackedInt32Array = snap.get("district_ids", PackedInt32Array())
+	var district_slots: PackedInt32Array = snap.get("district_country_slots", PackedInt32Array())
+	var is_water_arr: PackedByteArray = map.is_water_arr
+
+	var slot_by_did: Dictionary = {}
+	for i in range(mini(district_ids.size(), district_slots.size())):
+		var did_key := int(district_ids[i])
+		if did_key > 0:
+			slot_by_did[did_key] = int(district_slots[i])
+
+	# 收集区划邻接关系，用于确定性图着色（避免相邻行政区撞色）
+	var adj_by_did: Dictionary = {}
+	var neighbors: PackedInt32Array = map.neighbor_indices_packed() \
+		if map.has_method("neighbor_indices_packed") else PackedInt32Array()
+	var has_neighbors := neighbors.size() >= n_cells * 6
+	for i in range(n_cells):
+		var is_land := i >= is_water_arr.size() or is_water_arr[i] == 0
+		if not is_land:
+			continue
+		var did := int(cell_dids[i]) if i < cell_dids.size() else -1
+		var owner_slot := int(cell_owners[i]) if i < cell_owners.size() else -1
+		if owner_slot < 0 and did > 0:
+			owner_slot = int(slot_by_did.get(did, 0))
+		if owner_slot < 0 and did <= 0:
+			continue
+		d_valid[i] = 1
+		if did > 0:
+			if not adj_by_did.has(did):
+				adj_by_did[did] = {}
+			if has_neighbors:
+				var base_n := i * 6
+				for d in range(6):
+					var nb := int(neighbors[base_n + d])
+					if nb < 0 or nb >= n_cells:
+						continue
+					var nb_did := int(cell_dids[nb]) if nb < cell_dids.size() else -1
+					if nb_did > 0 and nb_did != did:
+						(adj_by_did[did] as Dictionary)[nb_did] = true
+
+	var color_by_did := _assign_district_palette_buckets(adj_by_did, slot_by_did)
+	for i in range(n_cells):
+		if d_valid[i] == 0:
+			continue
+		var did := int(cell_dids[i]) if i < cell_dids.size() else -1
+		if did <= 0:
+			d_buckets[i] = 0
+		else:
+			d_buckets[i] = int(color_by_did.get(did, 1))
+
+	for c in centers:
+		if c >= 0 and c < n_cells:
+			d_centers[c] = 1
+			if d_valid[c] == 0 and (c >= is_water_arr.size() or is_water_arr[c] == 0):
+				d_valid[c] = 1
+
+	return {
+		"ok": true,
+		"mode": OverlayMode.MODE.ADMIN_DISTRICTS,
+		"district_valid": d_valid,
+		"district_buckets": d_buckets,
+		"district_is_center": d_centers,
+		"cell_district_id": cell_dids,
+		"cell_owner_slot": cell_owners,
+		"district_center_cells": centers,
+	}
+
+
+static func _assign_district_palette_buckets(adj_by_did: Dictionary,
+		slot_by_did: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var dids: Array = adj_by_did.keys()
+	dids.sort()
+	for did_val in dids:
+		var did := int(did_val)
+		var owner_slot := maxi(0, int(slot_by_did.get(did, 0)))
+		var preferred := int((did * 5 + owner_slot * 7) % DISTRICT_PALETTE_SIZE)
+		var used_counts: Dictionary = {}
+		var neighbors_dict: Dictionary = adj_by_did.get(did, {})
+		for nb_val in neighbors_dict.keys():
+			if out.has(nb_val):
+				var nb_bucket := int(out[nb_val]) - 1
+				used_counts[nb_bucket] = int(used_counts.get(nb_bucket, 0)) + 1
+		var chosen := preferred
+		var best_conflicts := 999999
+		for step in range(DISTRICT_PALETTE_SIZE):
+			var cand := (preferred + step) % DISTRICT_PALETTE_SIZE
+			var conflicts := int(used_counts.get(cand, 0))
+			if conflicts == 0:
+				chosen = cand
+				break
+			if conflicts < best_conflicts:
+				best_conflicts = conflicts
+				chosen = cand
+		out[did] = chosen + 1
+	return out
 
 
 static func is_civic_overlay_mode(mode: int) -> bool:

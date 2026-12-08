@@ -49,6 +49,10 @@ layout_mode = 2
 custom_minimum_size = Vector2(60, 60)
 layout_mode = 2
 
+[node name="Tax" parent="PrimaryPanel/Margin/PrimaryBox" instance=ExtResource("2_button")]
+custom_minimum_size = Vector2(60, 60)
+layout_mode = 2
+
 [node name="PrimaryClearButton" parent="PrimaryPanel/Margin/PrimaryBox" instance=ExtResource("2_button")]
 visible = false
 custom_minimum_size = Vector2(60, 44)

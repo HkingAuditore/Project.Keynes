@@ -231,6 +231,7 @@ bool RuntimeEconomyPodAuthority::try_apply_owned_core_command(
         }
         population.population.write_scalar(static_cast<size_t>(src),
             available - moved);
+        population.clamp_employment_to_population(src);
         population.population.write_scalar(static_cast<size_t>(dst),
             std::max<int64_t>(0, population.population[static_cast<size_t>(dst)]) + moved);
         settled_out = moved;
@@ -316,7 +317,7 @@ bool RuntimeEconomyPodAuthority::try_apply_owned_core_command(
         const int32_t type_id = static_cast<int32_t>(command.target_country);
         const int64_t count = command.payload0;
         const int32_t page = slot / RuntimeEconomyPopulationStore::COHORT_PAGE_SIZE;
-        if (cell < 0 || cell >= market.market_count || type_id < 0 || count <= 0 ||
+        if (cell < 0 || static_cast<size_t>(cell) >= population.cell_first_page.size() || type_id < 0 || count <= 0 ||
             page < 0 || static_cast<size_t>(page) >= population.page_cell.size() ||
             population.page_cell[static_cast<size_t>(page)] != cell) {
             error = "demolish_target_invalid";

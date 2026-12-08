@@ -651,6 +651,10 @@ func _configure_cell_board(host) -> void:
 
 ## 悬停格变化的唯一分发点：地图地名纸签 + 左侧展板。
 func _on_hover_cell_changed(host, cell_index: int) -> void:
+	if host.has_method("is_district_planning_active") and host.is_district_planning_active():
+		if host.has_method("handle_district_planning_hover"):
+			host.handle_district_planning_hover(cell_index)
+		return
 	var layer = _settlement_label_layer(host)
 	if layer != null:
 		layer.set_hover_cell(cell_index)

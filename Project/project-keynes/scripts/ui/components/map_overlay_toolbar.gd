@@ -80,13 +80,9 @@ func _ready() -> void:
 		_primary_box.get_node("Resources") as Button, &"hud.overlay.resources", "资源信息", "")
 	_configure_category_button(Category.BIOLOGY,
 		_primary_box.get_node("Biology") as Button, &"hud.overlay.biology", "生物信息", "")
-	var tax_btn := Button.new()
-	tax_btn.name = "Tax"
-	tax_btn.custom_minimum_size = Vector2(56.0, 56.0)
-	_primary_box.add_child(tax_btn)
-	if _primary_clear_button != null:
-		_primary_box.move_child(tax_btn, _primary_clear_button.get_index())
-	_configure_category_button(Category.TAX, tax_btn, &"country.economy", "国家与经济", "")
+	var tax_btn := _primary_box.get_node_or_null("Tax") as Button
+	if tax_btn != null:
+		_configure_category_button(Category.TAX, tax_btn, &"country.economy", "国家与经济", "")
 	if _primary_clear_button != null:
 		IconButton.apply(_primary_clear_button, &"hud.overlay.clear", 24,
 			"关闭当前图层（Esc）", false, false)
@@ -264,7 +260,7 @@ func _open_mobile_layer_drawer(initial_category: int) -> void:
 			[OverlayMode.MODE.OCEAN_CURRENT_DIR, &"hydrology.current", "洋流"],
 		]],
 		[Category.TAX, [
-			[OverlayMode.MODE.ADMIN_DISTRICTS, &"country.politics", "行政区划"],
+			[OverlayMode.MODE.ADMIN_DISTRICTS, &"metric.territory", "行政区划"],
 			[OverlayMode.MODE.CELL_GDP, &"metric.treasury", "GDP"],
 			[OverlayMode.MODE.POPULATION_DENSITY, &"population.crowd", "人口密度"],
 			[OverlayMode.MODE.SATISFACTION, &"population.heart", "满意度"],
@@ -418,7 +414,7 @@ func _rebuild_secondary() -> void:
 		Category.BIOLOGY:
 			_add_biology_buttons()
 		Category.TAX:
-			_add_mode_button(OverlayMode.MODE.ADMIN_DISTRICTS, &"country.politics", "行政区划", "")
+			_add_mode_button(OverlayMode.MODE.ADMIN_DISTRICTS, &"metric.territory", "行政区划", "")
 			_add_mode_button(OverlayMode.MODE.CELL_GDP, &"metric.treasury", "GDP", "")
 			_add_mode_button(OverlayMode.MODE.POPULATION_DENSITY, &"population.crowd", "人口密度", "")
 			_add_mode_button(OverlayMode.MODE.SATISFACTION, &"population.heart", "满意度", "")

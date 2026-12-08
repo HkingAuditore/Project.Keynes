@@ -44,6 +44,8 @@ static func _refresh_tax_tabs(owner: EconomyWorkspace) -> void:
 	var signature_parts: Array[String] = []
 	var tabs: Array = []
 	for page in EconomyWorkspace.TAX_PAGE_IDS:
+		if owner._embedded and page == "local_zones":
+			continue
 		var definition: Dictionary = EconomyWorkspace.PAGE_DEFINITIONS[page]
 		if page == "local_zones":
 			var dist_snap: Dictionary = owner._model.get("districts", {})
@@ -119,7 +121,8 @@ static func sync_district_scope_bar(owner: EconomyWorkspace) -> void:
 	var bar := owner._state.tax_scope_bar
 	if bar == null:
 		return
-	var show_bar := owner._is_tax_page(owner._page) and owner._page != "local_zones"
+	# 嵌入国民经济卷宗时，顶部统一范围栏已接管全国 / 行政区划切换，隐藏重复的二级范围栏。
+	var show_bar := (not owner._embedded) and owner._is_tax_page(owner._page) and owner._page != "local_zones"
 	bar.visible = show_bar
 	if not show_bar:
 		return

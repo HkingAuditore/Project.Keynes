@@ -147,7 +147,7 @@ const DOMAIN_HINT: Dictionary = {
 	MODE.BIO_OCCUPANCY: "透明：未目击",
 	MODE.TAX_OVERRIDE: "淡灰=沿用国家 · 金=默认覆写 · 红=含单项覆写",
 	MODE.TAX_RATE: "冷蓝=补贴 · 中性=0% · 暖红=征税",
-	MODE.ADMIN_DISTRICTS: "按行政区稳定着色 · 金亮=治所 · 淡灰=未覆盖独立散地",
+	MODE.ADMIN_DISTRICTS: "按行政区划着色与描边 · 金星=治所 · 斜纹=未覆盖独立散地",
 	MODE.CELL_GDP: "按日产值对数着色；透明为无产出",
 	MODE.POPULATION_DENSITY: "按各地块人口量单色由浅到深着色；透明为无人之地",
 	MODE.SATISFACTION: "红=生计困难 · 黄=勉强维持 · 绿=安居乐业",

@@ -479,6 +479,7 @@
                 result.person_demography.push_back({
                     population_store().handle_for_slot(slot), population_before, deaths});
             population_store().population.write_scalar(slot, population_store().population[slot] - (deaths), market_mutation_sink());
+            population_store().clamp_employment_to_population(slot, market_mutation_sink());
             population_changed = true;
             remaining_market_population -= deaths;
             result.deaths = saturating_add(result.deaths, deaths, sat);

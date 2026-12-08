@@ -9,14 +9,15 @@ signal locate_cell_requested(cell: int)
 signal undock_requested()
 signal open_district_tax_requested(district_id: int, tax_page: String)
 signal open_district_economy_requested(district_id: int, center_cell: int, chapter: String)
+signal district_planning_toggled(active: bool)
 
 const CHAPTERS := [
 	{"id": "regime", "label": "体制", "icon": &"country.politics",
 		"question": "由谁议事、国库能做什么、哪些阶层拥护"},
 	{"id": "ideology", "label": "理念", "icon": &"hud.country.ideology",
 		"question": "推行哪些国家理念与民族精神"},
-	{"id": "districts", "label": "行政区划", "icon": &"country.economy",
-		"question": "设立治所、划定共同市场范围与分区税率"},
+	{"id": "districts", "label": "行政区划", "icon": &"metric.territory",
+		"question": "规划治所、划定共同市场范围与分区税率"},
 ]
 ## 与 DossierChapterNav 的绘制留白一致（图标 + 文字 + 两侧内边距）。
 const CHAPTER_NAV_PAD := 22.0
@@ -50,6 +51,9 @@ func _ready() -> void:
 			_districts.open_district_economy_requested.connect(
 				func(did: int, center: int, chapter: String):
 					open_district_economy_requested.emit(did, center, chapter))
+		if _districts.has_signal("district_planning_toggled"):
+			_districts.district_planning_toggled.connect(
+				func(active: bool): district_planning_toggled.emit(active))
 	_nav.set_chapters(_chapter_definitions(), _active_tab)
 	_size_nav()
 	_nav.chapter_selected.connect(select_tab)
@@ -112,6 +116,26 @@ func set_docked_state(docked: bool) -> void:
 		_districts.set_docked_state(docked)
 
 
+func is_district_planning_active() -> bool:
+	return _active_tab == "districts" and _districts != null \
+		and _districts.has_method("is_planning_mode") and bool(_districts.is_planning_mode())
+
+
+func set_district_planning_mode(active: bool, notify_host: bool = false) -> void:
+	if _districts != null and _districts.has_method("set_planning_mode"):
+		_districts.set_planning_mode(active, notify_host)
+
+
+func update_district_planning_preview(info: Dictionary) -> void:
+	if _districts != null and _districts.has_method("update_planning_preview"):
+		_districts.update_planning_preview(info)
+
+
+func notify_district_planning_result(ok: bool, msg: String) -> void:
+	if _districts != null and _districts.has_method("notify_planning_command_result"):
+		_districts.notify_planning_command_result(ok, msg)
+
+
 func active_tab() -> String:
 	return _active_tab
 
@@ -132,14 +156,22 @@ func select_tab(tab_id: String) -> void:
 	if tab_id != "regime" and tab_id != "ideology" and tab_id != "districts":
 		return
 	var changed := tab_id != _active_tab
+	if changed and _active_tab == "districts" and is_district_planning_active():
+		set_district_planning_mode(false, true)
 	_active_tab = tab_id
 	if not is_node_ready():
 		return
 	if _nav.current != tab_id:
 		_nav.select(tab_id)
 	_apply_tab_state()
-	if changed and tab_id == "regime" and _regime.has_method("focus_initial_action"):
-		_regime.call_deferred("focus_initial_action")
+	if changed:
+		var target: Control = _regime if tab_id == "regime" else (_ideology_scroll if tab_id == "ideology" else _districts)
+		if target != null:
+			UIAnimation.crossfade(target, UITokens.ANIM_FAST)
+		if tab_id == "regime" and _regime.has_method("focus_initial_action"):
+			_regime.call_deferred("focus_initial_action")
+		elif tab_id == "districts" and _districts != null and _districts.has_method("focus_initial_action"):
+			_districts.call_deferred("focus_initial_action")
 
 
 func focus_district(district_id: int) -> void:

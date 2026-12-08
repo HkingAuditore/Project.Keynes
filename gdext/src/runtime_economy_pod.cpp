@@ -147,11 +147,12 @@ bool validate_owned_ledger(const RuntimeEconomyLedgerState &ledger,
         }
     }
 
+    const int32_t cell_count = ledger.cell_count();
     const size_t page_count = lanes / page_size;
     for (size_t page = 0; page < page_count; ++page) {
         const size_t base = page * page_size;
         const int32_t cell = ledger.cohort_cell[base];
-        if (cell < -1 || cell >= ledger.market_count) {
+        if (cell < -1 || cell >= cell_count) {
             error = "economy_pod_population_page_cell_invalid";
             return false;
         }
@@ -180,7 +181,7 @@ bool restore_population_from_ledger(const RuntimeEconomyLedgerState &ledger,
     constexpr size_t page_size =
         static_cast<size_t>(RuntimeEconomyPopulationStore::COHORT_PAGE_SIZE);
     const size_t page_count = lanes / page_size;
-    population.clear(ledger.market_count);
+    population.clear(ledger.cell_count());
     for (size_t page = 0; page < page_count; ++page) {
         const int32_t cell = ledger.cohort_cell[page * page_size];
         if (!population.restore_page_at(
@@ -323,7 +324,7 @@ bool build_owned_state_from_ledger(const RuntimeEconomyLedgerState &ledger,
     RuntimeEconomyPopulationStore population;
     if (!restore_population_from_ledger(ledger, population, error)) return false;
     RuntimeEconomyOwnedState candidate;
-    candidate.clear(ledger.market_count, ledger.good_count);
+    candidate.clear(ledger.cell_count(), ledger.market_count, ledger.good_count);
     candidate.population = std::move(population);
     assign_market_from_ledger(ledger, candidate.market);
     assign_owned_blocks_from_ledger(ledger, candidate);

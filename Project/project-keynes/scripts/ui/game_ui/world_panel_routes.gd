@@ -235,6 +235,9 @@ var _next_tech_panel_progress_ms := 0
 var _last_discovery_tech_ids := PackedStringArray()
 var _discovery_tech_ids_ready := false
 var _family_prestige_levels: Dictionary = {}
+var _district_planning_active := false
+var _district_planning_hover_cell := -1
+var _district_planning_enabled_overlay := false
 
 
 func set_world_context(
@@ -562,7 +565,21 @@ func _on_target_cells_from_country_panel(cells: PackedInt32Array) -> void:
 
 
 func _on_undock_from_country_panel() -> void:
+	if _district_planning_active:
+		DistrictPlanningRoutesScript.set_active(self, false)
 	_country_component._on_undock_from_country_panel(self)
+
+func is_district_planning_active() -> bool:
+	return DistrictPlanningRoutesScript.is_active(self)
+
+func _on_district_planning_toggled(active: bool) -> void:
+	DistrictPlanningRoutesScript.set_active(self, active)
+
+func handle_district_planning_hover(cell_index: int) -> void:
+	DistrictPlanningRoutesScript.handle_hover(self, cell_index)
+
+func handle_district_planning_map_cell(cell_index: int) -> bool:
+	return DistrictPlanningRoutesScript.handle_map_cell(self, cell_index)
 
 
 func _on_trade_orders_page_requested(offset: int) -> void:
@@ -681,43 +698,18 @@ func _on_dispatch_closed() -> void:
 
 
 const TaxPaintRoutesScript = preload("res://scripts/ui/game_ui/tax_paint_routes.gd")
+const DistrictPlanningRoutesScript = preload("res://scripts/ui/game_ui/district_planning_routes.gd")
 
 
-func open_military_peace(war_id: int) -> void:
-	_country_component.open_military_peace(self, war_id)
-
-
-func close_military_peace() -> void:
-	_country_component.close_military_peace(self)
-
-
-func is_peace_window_open() -> bool:
-	return _country_component.is_peace_window_open(self)
-
-
-func handle_peace_map_cell(cell: int) -> bool:
-	return _country_component.handle_peace_map_cell(self, cell)
-
-
-func open_tax_paint(_initial_profile: Dictionary = {}) -> void:
-	# 逐地块刷涂已由「政务 -> 行政区划」分区税率取代，此处跳转到行政区划面板。
-	open_country_district_tax(0)
-
-
-func close_tax_paint() -> void:
-	TaxPaintRoutesScript.close_tax_paint(self)
-
-
-func is_tax_paint_open() -> bool:
-	return TaxPaintRoutesScript.is_tax_paint_open(self)
-
-
-func is_tax_paint_continuous() -> bool:
-	return TaxPaintRoutesScript.is_continuous_stroke(self)
-
-
-func handle_tax_paint_map_cell(cell: int, add_only: bool = false) -> bool:
-	return TaxPaintRoutesScript.handle_tax_paint_map_cell(self, cell, add_only)
+func open_military_peace(war_id: int) -> void: _country_component.open_military_peace(self, war_id)
+func close_military_peace() -> void: _country_component.close_military_peace(self)
+func is_peace_window_open() -> bool: return _country_component.is_peace_window_open(self)
+func handle_peace_map_cell(cell: int) -> bool: return _country_component.handle_peace_map_cell(self, cell)
+func open_tax_paint(_initial_profile: Dictionary = {}) -> void: open_country_district_tax(0)
+func close_tax_paint() -> void: TaxPaintRoutesScript.close_tax_paint(self)
+func is_tax_paint_open() -> bool: return TaxPaintRoutesScript.is_tax_paint_open(self)
+func is_tax_paint_continuous() -> bool: return TaxPaintRoutesScript.is_continuous_stroke(self)
+func handle_tax_paint_map_cell(cell: int, add_only: bool = false) -> bool: return TaxPaintRoutesScript.handle_tax_paint_map_cell(self, cell, add_only)
 
 
 func _peace_focus_cell() -> int:

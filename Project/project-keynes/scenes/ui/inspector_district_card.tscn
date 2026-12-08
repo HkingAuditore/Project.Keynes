@@ -1,0 +1,66 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/icon_badge.gd" id="1_icon"]
+
+[node name="InspectorDistrictCard" type="PanelContainer"]
+size_flags_horizontal = 3
+theme_type_variation = &"PKPaperCard"
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Body"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Swatch" type="ColorRect" parent="Body/Header"]
+custom_minimum_size = Vector2(4, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="Icon" type="Control" parent="Body/Header"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+script = ExtResource("1_icon")
+
+[node name="Title" type="Label" parent="Body/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+text_overrun_behavior = 3
+theme_type_variation = &"PKSectionTitle"
+
+[node name="Role" type="Label" parent="Body/Header"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+
+[node name="Desc" type="Label" parent="Body"]
+layout_mode = 2
+autowrap_mode = 3
+theme_type_variation = &"PKDossierMuted"
+
+[node name="BtnRow" type="HFlowContainer" parent="Body"]
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="AddBtn" type="Button" parent="Body/BtnRow"]
+visible = false
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"PKTabButton"
+
+[node name="RemoveBtn" type="Button" parent="Body/BtnRow"]
+visible = false
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "撤销行政中心"
+theme_type_variation = &"PKTabButton"
+
+[node name="TaxBtn" type="Button" parent="Body/BtnRow"]
+visible = false
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_type_variation = &"PKPrimaryButton"

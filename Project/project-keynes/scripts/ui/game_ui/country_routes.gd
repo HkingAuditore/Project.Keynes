@@ -192,8 +192,8 @@ func close_country_panel(host) -> void:
 	host._country_refresh_timer_active = false
 	host._country_next_refresh_ms = 0
 	if host._country_panel != null and host._country_panel.is_panel_open():
-		# Undock before closing: the next open is a full-bleed screen again, and
-		# a dock left set would silently shrink it with no way to tell why.
+		if host.has_method("_on_district_planning_toggled") and host.is_district_planning_active():
+			host._on_district_planning_toggled(false)
 		host._country_panel.set_docked(false)
 		host._country_panel.close_panel()
 	# A closed panel never needs a fresh Native query. Drop only dynamic section
@@ -479,19 +479,17 @@ func _play_progression_cue(host, cue: StringName) -> void:
 	if audio != null:
 		audio.play_event_cue(cue)
 
-
-
 func _on_player_command_completed_audio(host, id: StringName, result: Dictionary) -> void:
 	if not bool(result.get("ok", false)):
 		return
-	# 入队与抽牌先反馈已接受的操作，装备/晋升则等待权威结算成功。
-	var cues = {&"research.enqueue": &"tech_start", &"research.remove": &"tech_cancel",
+	var cues = {
+		&"research.enqueue": &"tech_start", &"research.remove": &"tech_cancel",
 		&"ideology.offer": &"ideology_draw", &"ideology.reroll": &"ideology_reroll",
-		&"ideology.choose": &"ideology_choose"}
+		&"ideology.choose": &"ideology_choose", &"country.admin.district.add": &"ideology_choose",
+		&"country.admin.district.remove": &"tech_cancel", &"country.admin.district.tax.clear_policy": &"tech_cancel",
+	}
 	if cues.has(id):
 		host._play_progression_cue(cues[id])
-
-
 
 func _on_player_command_settled(host, id: StringName, result: Dictionary) -> void:
 	if id in [&"era.advance.start", &"era.advance.pause", &"era.advance.resume"]:
@@ -732,7 +730,7 @@ func _hover_blocked(host) -> bool:
 		return true
 	if host._right_panel != null and host._right_panel.visible:
 		return true
-	if host._country_panel != null and host._country_panel.is_panel_open():
+	if host._country_panel != null and host._country_panel.is_panel_open() and not host.is_district_planning_active():
 		return true
 	if host._pause_menu != null and host._pause_menu.visible:
 		return true

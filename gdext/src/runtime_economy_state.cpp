@@ -344,10 +344,12 @@ bool RuntimeEconomyLedgerState::validate_shape_and_values(const char **reason) c
         return reject("ledger_core_column_shape");
     }
     if (has_extended_columns()) {
+        const bool cell_map_shape_ok = market_count == 0
+            ? market_cell_to_market.empty()
+            : market_cell_to_market.size() >= static_cast<std::size_t>(market_count);
         if (!(cohort_generation.size() == cohorts &&
               market_last_shortage_q16.size() == market_lanes &&
-              market_cell_to_market.size() ==
-                  static_cast<std::size_t>(market_count))) {
+              cell_map_shape_ok)) {
             return reject("ledger_extended_column_shape");
         }
         for (std::size_t i = 0; i < cohorts; ++i) {

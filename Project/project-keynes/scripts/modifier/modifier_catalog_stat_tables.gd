@@ -113,8 +113,8 @@ const TECHNOLOGY_STATS := [
 	["country.trade.good.glassware.capacity_factor", 0.0, 8.0],
 	# Administrative districts (shared markets): ADD-only bonuses on top of
 	# era baselines (district limit count & movement-cost radius in kTerrainCostScale).
-	["country.admin.district_limit_bonus", 0.0, 16.0],
-	["country.admin.district_radius_bonus", 0.0, 200.0],
+	["country.admin.district_limit_bonus", 0.0, 24.0],
+	["country.admin.district_radius_bonus", 0.0, 500.0],
 ]
 
 ## Cell-level military stats (design §16.1 DerivedCellFront, `group_handle = cell`).

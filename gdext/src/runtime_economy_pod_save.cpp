@@ -35,7 +35,11 @@ bool RuntimeEconomyPodAuthority::encode_ecp1(std::vector<uint8_t> &out,
     // present; ABI7 when building+trade are present; ABI6 when diagnostics are
     // present; ABI5 for generation/signals; ABI4 for core; ABI3 when no
     // committed ledger is captured yet.
-    const uint32_t ledger_abi =
+    const bool needs_cell_map_count = has_committed_ledger &&
+        _committed_ledger_state.has_extended_columns() &&
+        _committed_ledger_state.market_cell_to_market.size() !=
+            static_cast<size_t>(std::max<int32_t>(0, _committed_ledger_state.market_count));
+    const uint32_t base_ledger_abi =
         !has_committed_ledger ? 3u
         : (_committed_ledger_state.has_resource_columns() &&
                    _committed_ledger_state.has_epoch_cursor_columns()
@@ -50,6 +54,11 @@ bool RuntimeEconomyPodAuthority::encode_ecp1(std::vector<uint8_t> &out,
                                     : (_committed_ledger_state.has_extended_columns()
                                            ? 5u
                                            : 4u)))));
+    if (needs_cell_map_count && base_ledger_abi < 9u) {
+        error = "economy_pod_ecp1_cell_map_shape_unsupported";
+        return false;
+    }
+    const uint32_t ledger_abi = needs_cell_map_count ? 10u : base_ledger_abi;
     append_u32(out, ledger_abi);
     const size_t size_at = out.size();
     append_u32(out, 0u);
@@ -95,6 +104,8 @@ bool RuntimeEconomyPodAuthority::encode_ecp1(std::vector<uint8_t> &out,
         if (ledger_abi >= 5u) {
             binary_codec::append_column_le(out, ledger.cohort_generation);
             binary_codec::append_column_le(out, ledger.market_last_shortage_q16);
+            if (ledger_abi >= 10u)
+                append_u32(out, static_cast<uint32_t>(ledger.market_cell_to_market.size()));
             binary_codec::append_column_le(out, ledger.market_cell_to_market);
         }
         if (ledger_abi >= 6u) {
@@ -212,7 +223,7 @@ bool RuntimeEconomyPodAuthority::restore_ecp1(const uint8_t *data, size_t size,
     if (!read_u32(p, end, marker) || marker != RUNTIME_ECONOMY_POD_SECTION_MARKER ||
         !read_u32(p, end, abi) ||
         (abi != 1u && abi != 2u && abi != 3u && abi != 4u && abi != 5u &&
-         abi != 6u && abi != 7u && abi != 8u && abi != 9u) ||
+         abi != 6u && abi != 7u && abi != 8u && abi != 9u && abi != 10u) ||
         !read_u32(p, end, payload_size)) {
         error = "economy_pod_ecp1_header_invalid";
         return false;
@@ -324,12 +335,20 @@ bool RuntimeEconomyPodAuthority::restore_ecp1(const uint8_t *data, size_t size,
         if (abi >= 5u) {
             restored_ledger.cohort_generation.resize(cohort_count);
             restored_ledger.market_last_shortage_q16.resize(market_lanes);
-            restored_ledger.market_cell_to_market.resize(
-                static_cast<size_t>(market_count));
             for (uint32_t &value : restored_ledger.cohort_generation)
                 if (!read_u32(p, end, value)) return ledger_truncated();
             for (uint16_t &value : restored_ledger.market_last_shortage_q16)
                 if (!read_u16(p, end, value)) return ledger_truncated();
+            uint32_t cell_map_count = static_cast<uint32_t>(market_count);
+            if (abi >= 10u) {
+                if (!read_u32(p, end, cell_map_count) ||
+                    cell_map_count < static_cast<uint32_t>(market_count) ||
+                    cell_map_count > 10000000u) {
+                    error = "economy_pod_ecp1_cell_map_count_invalid";
+                    return false;
+                }
+            }
+            restored_ledger.market_cell_to_market.resize(cell_map_count);
             for (int32_t &value : restored_ledger.market_cell_to_market)
                 if (!read_i32(p, end, value)) return ledger_truncated();
         }

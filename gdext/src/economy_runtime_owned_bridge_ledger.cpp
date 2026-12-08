@@ -249,8 +249,9 @@ void NativeEconomyRuntime::capture_committed_ledger_state(
     //
     // Rebuilding it here is exact, not a guess: the derived column IS the identity
     // mapping when the archive has no override, which is the same value `clear()` packs.
-    if (out.market_cell_to_market.size() !=
-            static_cast<size_t>(std::max(0, market_store().market_count.get()))) {
+    const size_t expected_cells =
+        static_cast<size_t>(std::max(0, _cell_count.get()));
+    if (out.market_cell_to_market.size() != expected_cells) {
         if (pk::runtime_switch_value(pk::RuntimeSwitch::PK_SAVE_SHAPE_PROBE) != nullptr)
             pk::log_error("[save-shape/capture] cell_to_market=%zu market_count=%d "
                 "bound=%d cells=%d stock=%zu",
@@ -260,9 +261,11 @@ void NativeEconomyRuntime::capture_committed_ledger_state(
                 market_store().stock.size());
         const size_t markets = static_cast<size_t>(
             std::max(0, market_store().market_count.get()));
-        out.market_cell_to_market.resize(markets);
-        for (size_t cell = 0; cell < markets; ++cell)
-            out.market_cell_to_market[cell] = static_cast<int32_t>(cell);
+        if (out.market_cell_to_market.empty() && markets == expected_cells) {
+            out.market_cell_to_market.resize(expected_cells);
+            for (size_t cell = 0; cell < expected_cells; ++cell)
+                out.market_cell_to_market[cell] = static_cast<int32_t>(cell);
+        }
     }
 
     // A+Y N2/N8: one live group/pending lane in both modes; sync only repacks

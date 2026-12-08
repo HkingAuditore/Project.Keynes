@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://yrnl2lxqk7gv" path="res://scripts/ui/components/dossier/cities_page.gd" id="1_script"]
 [ext_resource type="Script" uid="uid://bxx5ywbnw2x5g" path="res://scripts/ui/components/dossier/dossier_ledger_table.gd" id="2_ledger"]
+[ext_resource type="Script" path="res://scripts/ui/components/icon_badge.gd" id="3_icon"]
 
 [node name="CitiesPage" type="VBoxContainer" unique_id=1806540539]
 size_flags_horizontal = 3
@@ -16,7 +17,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"PKDossierKicker"
-text = "城市"
+text = "行政区划"
 
 [node name="SummaryLabel" type="Label" parent="TableHeader" unique_id=261409924]
 unique_name_in_owner = true
@@ -34,3 +35,57 @@ visible = false
 layout_mode = 2
 theme_type_variation = &"PKDossierCaption"
 autowrap_mode = 3
+
+[node name="DistrictMembersWrapper" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+clip_contents = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DistrictMembersDrilldown" type="PanelContainer" parent="DistrictMembersWrapper"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+grow_horizontal = 2
+theme_type_variation = &"PKPaperCard"
+
+[node name="DrillCol" type="VBoxContainer" parent="DistrictMembersWrapper/DistrictMembersDrilldown"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DrillTop" type="HBoxContainer" parent="DistrictMembersWrapper/DistrictMembersDrilldown/DrillCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DrillIcon" type="Control" parent="DistrictMembersWrapper/DistrictMembersDrilldown/DrillCol/DrillTop"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+script = ExtResource("3_icon")
+
+[node name="DrillHeader" type="Label" parent="DistrictMembersWrapper/DistrictMembersDrilldown/DrillCol/DrillTop"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKSectionTitle"
+
+[node name="DrillScopeBtn" type="Button" parent="DistrictMembersWrapper/DistrictMembersDrilldown/DrillCol/DrillTop"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "切入本区视角"
+theme_type_variation = &"PKTabButton"
+
+[node name="DrillTaxBtn" type="Button" parent="DistrictMembersWrapper/DistrictMembersDrilldown/DrillCol/DrillTop"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "调整区划税率"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="DrillList" type="VBoxContainer" parent="DistrictMembersWrapper/DistrictMembersDrilldown/DrillCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
