@@ -1,0 +1,547 @@
+{
+  "meta": {
+    "money_scale": 10000,
+    "days_per_year": 360,
+    "period_days": 30,
+    "default_after_misses": 2,
+    "standard_cap_bp": 6000,
+    "real_cap_bp": 12000
+  },
+  "coupon": [
+    {
+      "debt": 0,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 200
+    },
+    {
+      "debt": 100000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 280
+    },
+    {
+      "debt": 300000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 440
+    },
+    {
+      "debt": 500000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 600
+    },
+    {
+      "debt": 600000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 680
+    },
+    {
+      "debt": 900000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 920
+    },
+    {
+      "debt": 1200000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 1000
+    },
+    {
+      "debt": 2000000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 1000
+    },
+    {
+      "debt": 500000000,
+      "gdp": 1000000000,
+      "war": true,
+      "unrest_bp": 0,
+      "expected": 800
+    },
+    {
+      "debt": 500000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 5000,
+      "expected": 650
+    },
+    {
+      "debt": 500000000,
+      "gdp": 1000000000,
+      "war": true,
+      "unrest_bp": 10000,
+      "expected": 900
+    },
+    {
+      "debt": 2000000000,
+      "gdp": 1000000000,
+      "war": true,
+      "unrest_bp": 10000,
+      "expected": 1300
+    },
+    {
+      "debt": 0,
+      "gdp": 0,
+      "war": false,
+      "unrest_bp": 0,
+      "expected": 200
+    }
+  ],
+  "interest": [
+    {
+      "principal": 0,
+      "coupon": 100,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 0,
+      "coupon": 250,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 0,
+      "coupon": 1000,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 0,
+      "coupon": 2500,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 1,
+      "coupon": 100,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 1,
+      "coupon": 250,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 1,
+      "coupon": 1000,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 1,
+      "coupon": 2500,
+      "period": 0,
+      "annual": 0
+    },
+    {
+      "principal": 999,
+      "coupon": 100,
+      "period": 0,
+      "annual": 9
+    },
+    {
+      "principal": 999,
+      "coupon": 250,
+      "period": 2,
+      "annual": 24
+    },
+    {
+      "principal": 999,
+      "coupon": 1000,
+      "period": 8,
+      "annual": 99
+    },
+    {
+      "principal": 999,
+      "coupon": 2500,
+      "period": 20,
+      "annual": 249
+    },
+    {
+      "principal": 10000,
+      "coupon": 100,
+      "period": 8,
+      "annual": 100
+    },
+    {
+      "principal": 10000,
+      "coupon": 250,
+      "period": 20,
+      "annual": 250
+    },
+    {
+      "principal": 10000,
+      "coupon": 1000,
+      "period": 83,
+      "annual": 1000
+    },
+    {
+      "principal": 10000,
+      "coupon": 2500,
+      "period": 208,
+      "annual": 2500
+    },
+    {
+      "principal": 123456789,
+      "coupon": 100,
+      "period": 102880,
+      "annual": 1234567
+    },
+    {
+      "principal": 123456789,
+      "coupon": 250,
+      "period": 257201,
+      "annual": 3086419
+    },
+    {
+      "principal": 123456789,
+      "coupon": 1000,
+      "period": 1028806,
+      "annual": 12345678
+    },
+    {
+      "principal": 123456789,
+      "coupon": 2500,
+      "period": 2572016,
+      "annual": 30864197
+    },
+    {
+      "principal": 10000000000,
+      "coupon": 100,
+      "period": 8333333,
+      "annual": 100000000
+    },
+    {
+      "principal": 10000000000,
+      "coupon": 250,
+      "period": 20833333,
+      "annual": 250000000
+    },
+    {
+      "principal": 10000000000,
+      "coupon": 1000,
+      "period": 83333333,
+      "annual": 1000000000
+    },
+    {
+      "principal": 10000000000,
+      "coupon": 2500,
+      "period": 208333333,
+      "annual": 2500000000
+    },
+    {
+      "principal": 900000000000,
+      "coupon": 100,
+      "period": 750000000,
+      "annual": 9000000000
+    },
+    {
+      "principal": 900000000000,
+      "coupon": 250,
+      "period": 1875000000,
+      "annual": 22500000000
+    },
+    {
+      "principal": 900000000000,
+      "coupon": 1000,
+      "period": 7500000000,
+      "annual": 90000000000
+    },
+    {
+      "principal": 900000000000,
+      "coupon": 2500,
+      "period": 18750000000,
+      "annual": 225000000000
+    }
+  ],
+  "cap": [
+    {
+      "gdp": 1000000000,
+      "cap_bp": 6000,
+      "expected": 600000000
+    },
+    {
+      "gdp": 1000000000,
+      "cap_bp": 12000,
+      "expected": 1200000000
+    },
+    {
+      "gdp": 0,
+      "cap_bp": 6000,
+      "expected": 0
+    },
+    {
+      "gdp": -5,
+      "cap_bp": 6000,
+      "expected": 0
+    }
+  ],
+  "rating": [
+    {
+      "debt": 0,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "AAA"
+    },
+    {
+      "debt": 299900000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "AAA"
+    },
+    {
+      "debt": 300000000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "AA"
+    },
+    {
+      "debt": 599900000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "AA"
+    },
+    {
+      "debt": 600000000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "A"
+    },
+    {
+      "debt": 899900000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "A"
+    },
+    {
+      "debt": 900000000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "BBB"
+    },
+    {
+      "debt": 1199900000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "BBB"
+    },
+    {
+      "debt": 1200000000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "BB"
+    },
+    {
+      "debt": 1599900000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "BB"
+    },
+    {
+      "debt": 1600000000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "B"
+    },
+    {
+      "debt": 3000000000,
+      "gdp": 1000000000,
+      "defaults": 0,
+      "expected": "B"
+    },
+    {
+      "debt": 0,
+      "gdp": 1000000000,
+      "defaults": 2,
+      "expected": "D"
+    }
+  ],
+  "issue": [
+    {
+      "cash": 0,
+      "debt": 0,
+      "principal": 100000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "cap_bp": 6000,
+      "code": "ok",
+      "cash_after": 100000000,
+      "debt_after": 100000000,
+      "coupon": 200
+    },
+    {
+      "cash": 0,
+      "debt": 0,
+      "principal": 0,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "cap_bp": 6000,
+      "code": "amount",
+      "cash_after": 0,
+      "debt_after": 0,
+      "coupon": -1
+    },
+    {
+      "cash": 0,
+      "debt": 0,
+      "principal": -1,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "cap_bp": 6000,
+      "code": "amount",
+      "cash_after": 0,
+      "debt_after": 0,
+      "coupon": -1
+    },
+    {
+      "cash": 0,
+      "debt": 0,
+      "principal": 600000001,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "cap_bp": 6000,
+      "code": "cap",
+      "cash_after": 0,
+      "debt_after": 0,
+      "coupon": -1
+    },
+    {
+      "cash": 0,
+      "debt": 0,
+      "principal": 600000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "cap_bp": 6000,
+      "code": "ok",
+      "cash_after": 600000000,
+      "debt_after": 600000000,
+      "coupon": 200
+    },
+    {
+      "cash": 0,
+      "debt": 500000000,
+      "principal": 100000000,
+      "gdp": 1000000000,
+      "war": false,
+      "unrest_bp": 0,
+      "cap_bp": 6000,
+      "code": "ok",
+      "cash_after": 100000000,
+      "debt_after": 600000000,
+      "coupon": 600
+    }
+  ],
+  "service": [
+    {
+      "cash": 10000000,
+      "misses": 0,
+      "defaults": 0,
+      "principal": 1000000000,
+      "coupon": 600,
+      "code": "paid",
+      "paid": 5000000,
+      "cash_after": 5000000,
+      "misses_after": 0,
+      "defaults_after": 0
+    },
+    {
+      "cash": 5000000,
+      "misses": 1,
+      "defaults": 0,
+      "principal": 1000000000,
+      "coupon": 600,
+      "code": "paid",
+      "paid": 5000000,
+      "cash_after": 0,
+      "misses_after": 0,
+      "defaults_after": 0
+    },
+    {
+      "cash": 4999999,
+      "misses": 0,
+      "defaults": 0,
+      "principal": 1000000000,
+      "coupon": 600,
+      "code": "miss",
+      "paid": 0,
+      "cash_after": 4999999,
+      "misses_after": 1,
+      "defaults_after": 0
+    },
+    {
+      "cash": 0,
+      "misses": 1,
+      "defaults": 0,
+      "principal": 1000000000,
+      "coupon": 600,
+      "code": "default",
+      "paid": 0,
+      "cash_after": 0,
+      "misses_after": 2,
+      "defaults_after": 1
+    },
+    {
+      "cash": 0,
+      "misses": 1,
+      "defaults": 1,
+      "principal": 1000000000,
+      "coupon": 600,
+      "code": "default",
+      "paid": 0,
+      "cash_after": 0,
+      "misses_after": 2,
+      "defaults_after": 2
+    }
+  ],
+  "default_month": [
+    {
+      "gdp_day": 10000000,
+      "tax_bp": 1000,
+      "principal": 10000000000,
+      "coupon": 300,
+      "expected": null
+    },
+    {
+      "gdp_day": 10000000,
+      "tax_bp": 1000,
+      "principal": 10000000000,
+      "coupon": 600,
+      "expected": null
+    },
+    {
+      "gdp_day": 10000000,
+      "tax_bp": 1000,
+      "principal": 10000000000,
+      "coupon": 1500,
+      "expected": 4
+    },
+    {
+      "gdp_day": 10000000,
+      "tax_bp": 1000,
+      "principal": 10000000000,
+      "coupon": 2500,
+      "expected": 2
+    }
+  ]
+}

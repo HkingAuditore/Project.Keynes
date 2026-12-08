@@ -160,6 +160,8 @@ var _selected_cell = null
 var _cell_situation_picker: Callable
 var _player_country_handle := 0
 var _command_sequence := 1
+## 国债模块（由 player_game 创建并挂上来；没接时为 null）。
+var _country_bonds: Node = null
 var _country_facade = null
 var _economy_facade = null
 var _ideology_facade = null
@@ -408,6 +410,69 @@ func music_camera_zoom_ratio() -> float:
 static func camera_zoom_to_audio_ratio(zoom_val: float,
 		min_zoom: float = 0.55, max_zoom: float = 3.6) -> float:
 	return AudioPresentation.camera_zoom_to_audio_ratio(zoom_val, min_zoom, max_zoom)
+
+
+func attach_country_bonds(bonds: Node) -> void:
+	_country_bonds = bonds
+
+
+func country_bonds() -> Node:
+	return _country_bonds
+
+
+## 平准仓服务（由 player_game 创建并挂上来；没接时为 null）。
+var _stabilization: Node = null
+
+func attach_stabilization_service(service: Node) -> void:
+	_stabilization = service
+
+
+func stabilization_service() -> Node:
+	return _stabilization
+
+
+## 国家订单服务（由 player_game 创建并挂上来；没接时为 null）。
+var _state_orders: Node = null
+
+func attach_state_order_service(service: Node) -> void:
+	_state_orders = service
+
+
+func state_order_service() -> Node:
+	return _state_orders
+
+
+## 凭证服务（由 player_game 创建并挂上来；没接时为 null）。
+var _equity: Node = null
+
+func attach_equity_service(service: Node) -> void:
+	_equity = service
+
+
+func equity_service() -> Node:
+	return _equity
+
+
+## 事件/难度服务（由 player_game 创建并挂上来）。
+var _events: Node = null
+
+func attach_event_service(service: Node) -> void:
+	_events = service
+
+
+func event_service() -> Node:
+	return _events
+
+
+## 生态服务（由 player_game 创建并挂上来）。
+var _ecology: Node = null
+
+func attach_ecology_service(service: Node) -> void:
+	_ecology = service
+
+
+func ecology_service() -> Node:
+	return _ecology
 
 
 func _on_day_changed(day_idx: int) -> void:
