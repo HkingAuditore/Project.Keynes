@@ -117,6 +117,7 @@ bool NativeEconomyRuntime::pull_owned_command_result(
             return false;
         }
         if (settled > 0) {
+            audit_touch_population_lane(slot);
             if (command.opcode == COMMAND_TRANSFER_TO_COHORT) {
                 population_store().funds.write_scalar(slot, std::max<int64_t>(0, population_store().funds[slot] - settled), market_mutation_sink());
                 population_store().epoch_income.write_scalar(slot, std::max<int64_t>(

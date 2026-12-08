@@ -80,9 +80,26 @@ const char *NativeSimulationHost::stage_ideology_projection(DayExecution &day) {
         }
     }
     const int64_t next_day = day.plan.context.day + 1;
-    while (runtime.step_effect_instance_refresh(next_day)) {}
-    while (!runtime.step_derived_rebuild(next_day, error, true)) {
+    // Both loops used to run until the callee said it was finished, and one
+    // callee can return "not finished" without making progress. Cap them so a
+    // stuck rebuild faults the day instead of pinning the simulation thread.
+    constexpr int kRefreshStepCap = 100000;
+    constexpr int kRebuildStepCap = 8;
+    int refresh_steps = 0;
+    while (runtime.step_effect_instance_refresh(next_day)) {
+        if (++refresh_steps > kRefreshStepCap) {
+            error = "ideology_projection_refresh_unbounded";
+            break;
+        }
+    }
+    int rebuild_steps = 0;
+    while (error.empty() &&
+            !runtime.step_derived_rebuild(next_day, error, true)) {
         if (!error.empty()) break;
+        if (++rebuild_steps > kRebuildStepCap) {
+            error = "ideology_projection_rebuild_unbounded";
+            break;
+        }
     }
     if (!error.empty()) {
         pk::log_error("[ideology] executor projection: %s", error.c_str());

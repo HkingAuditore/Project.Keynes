@@ -342,8 +342,9 @@ bool NativeIdeologyRuntime::collect_effect_activations(
                 activation.ref.target_handle = target.handle;
                 activation.ref.target_generation = target.generation;
                 activation.ref.instance_id = effect_instance_id(country.handle,
-                    state.ideology_id, state.location, state.level, program,
-                    target.handle, layer);
+                    state.ideology_id,
+                    effect_form_location(country.handle, state), state.level,
+                    program, target.handle, layer);
                 activation.ref.generation = std::max(1U, state.generation);
                 out.push_back(std::move(activation));
             }

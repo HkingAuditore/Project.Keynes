@@ -365,6 +365,23 @@ bool RuntimeIdeologyPodAuthority::apply_command(
             if (idea.level < definition.min_spirit_level) { error = "ideology_national_spirit_level_insufficient"; return false; }
             if (row.spirit_slots_used + definition.spirit_cost > spirit_capacity_for(country, slot)) { error = "national_spirit_slot_capacity_exceeded"; return false; }
             if (!support_allows(state, opinion, slot, idea_id, 2)) { error = "ideology_support_threshold_not_met"; return false; }
+            std::vector<uint64_t> promoted_synergy;
+            compute_synergies(row, idea_id, idea.level,
+                RuntimeIdeologyPodLocation::NATIONAL_SPIRIT, promoted_synergy);
+            // Same level, no synergy change: the modifier diff is empty. Waiting
+            // on an Effect ACK only to move the slot bumped generation on
+            // settle and forced a full instance rebuild. Move the slot now.
+            if (promoted_synergy == row.synergy_bits) {
+                const uint8_t spirit_slot = next_free_slot(row,
+                    RuntimeIdeologyPodLocation::NATIONAL_SPIRIT, idea_id);
+                if (idea.location == RuntimeIdeologyPodLocation::IDEOLOGY)
+                    row.ideology_slots_used -= definition.ideology_cost;
+                idea.location = RuntimeIdeologyPodLocation::NATIONAL_SPIRIT;
+                idea.slot_index = spirit_slot;
+                row.spirit_slots_used += definition.spirit_cost;
+                rebuild_active_idea_ids(row);
+                return true;
+            }
             return begin_transition(state, slot, idea_id, idea.level,
                 RuntimeIdeologyPodLocation::NATIONAL_SPIRIT,
                 next_free_slot(row, RuntimeIdeologyPodLocation::NATIONAL_SPIRIT,

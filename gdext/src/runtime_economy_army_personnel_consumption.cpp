@@ -228,6 +228,7 @@ void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, Market
                     const int64_t share = std::max<int64_t>(0, next - distributed);
                     distributed = next;
                     if (share <= 0) continue;
+                    touch_accounting_slot(slot);
                     population_store().funds.write_scalar(
                         slot, saturating_add(population_store().funds[slot], share,
                                              sat),
@@ -241,6 +242,7 @@ void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, Market
                     // Rounding remainder to the first merchant so the transfer
                     // stays exactly equal to the lane's debit.
                     const int32_t slot = merchants.front();
+                    touch_accounting_slot(slot);
                     population_store().funds.write_scalar(
                         slot, saturating_add(population_store().funds[slot],
                                              spent - distributed, sat),

@@ -675,6 +675,19 @@ bool NativeIdeologyRuntime::emit_level_effects(CountryState &country, IdeaState 
 }
 
 
+uint8_t NativeIdeologyRuntime::effect_form_location(
+        uint64_t country_handle, const IdeaState &state) const {
+    if (state.binding_id > 0 && state.ideology_id >= 0) {
+        const int64_t equipped = static_cast<int64_t>(binding_id_for(
+            country_handle, state.ideology_id, IDEOLOGY));
+        if (state.binding_id == equipped) return IDEOLOGY;
+        const int64_t spirit = static_cast<int64_t>(binding_id_for(
+            country_handle, state.ideology_id, NATIONAL_SPIRIT));
+        if (state.binding_id == spirit) return NATIONAL_SPIRIT;
+    }
+    return state.location;
+}
+
 uint64_t NativeIdeologyRuntime::binding_id_for(uint64_t country_handle,
         int32_t ideology_id, uint8_t location) const {
     uint64_t hash = 1469598103934665603ULL;

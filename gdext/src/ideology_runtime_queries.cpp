@@ -343,6 +343,9 @@ Dictionary NativeIdeologyRuntime::snapshot(int64_t handle) const {
         binding_generations.append(static_cast<int32_t>(state.binding_generation));
         binding_signatures.append(static_cast<int64_t>(state.binding_signature));
         binding_program_hashes.append(static_cast<int64_t>(state.binding_program_hash));
+        const uint8_t form = state.location == INACTIVE
+            ? state.location
+            : effect_form_location(country->handle, state);
         const bool verified = state.location == INACTIVE
             ? state.binding_id == 0
             : _effect_runtime != nullptr &&
@@ -350,7 +353,7 @@ Dictionary NativeIdeologyRuntime::snapshot(int64_t handle) const {
                     state.binding_generation, 0x4944454f, state.ideology_id,
                     country->handle,
                     static_cast<uint32_t>(country->handle >> 32U), state.level,
-                    state.location, state.binding_signature,
+                    form, state.binding_signature,
                     state.binding_program_hash);
         binding_verified.append(verified ? 1 : 0);
         for (const int64_t transaction_id : state.transition.transaction_ids) {

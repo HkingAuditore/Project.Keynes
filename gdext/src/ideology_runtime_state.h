@@ -1,6 +1,11 @@
 // Catalog settings, country state, and derived layer rebuild state.
 
                             uint8_t location) const;
+    // Promotion changes the slot, not the effect form. Instance ids follow the
+    // binding created at equip so a later refresh does not mint a new target
+    // for every cell.
+    uint8_t effect_form_location(uint64_t country_handle,
+                                 const IdeaState &state) const;
     uint64_t binding_signature_for(int32_t ideology_id, int32_t level) const;
     bool sync_external_binding(uint64_t country_handle, IdeaState &state,
                                std::string &error);

@@ -560,9 +560,11 @@ Dictionary NativeIdeologyRuntime::restore(const PackedByteArray &packed) {
                 return fail("ideology_legacy_active_state_unsupported");
             }
             if (state.location != INACTIVE) {
+                // A promoted card keeps the binding created while it was
+                // equipped. The slot location is spirit; the effect form is not.
+                const uint8_t form = effect_form_location(country.handle, state);
                 const int64_t expected_binding_id = static_cast<int64_t>(
-                    binding_id_for(country.handle, state.ideology_id,
-                        state.location));
+                    binding_id_for(country.handle, state.ideology_id, form));
                 const uint64_t expected_signature = binding_signature_for(
                     state.ideology_id, state.level);
                 const uint64_t expected_program_hash =
@@ -574,7 +576,7 @@ Dictionary NativeIdeologyRuntime::restore(const PackedByteArray &packed) {
                     !_effect_runtime->has_external_binding_pod(state.binding_id,
                         state.binding_generation, 0x4944454f, state.ideology_id,
                         country.handle, static_cast<uint32_t>(country.handle >> 32U),
-                        state.level, state.location, state.binding_signature,
+                        state.level, form, state.binding_signature,
                         state.binding_program_hash)) {
                     rollback();
                     return fail("ideology_effect_binding_missing_or_mismatched");

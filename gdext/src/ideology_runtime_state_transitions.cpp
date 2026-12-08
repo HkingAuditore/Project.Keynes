@@ -72,15 +72,26 @@ bool NativeIdeologyRuntime::start_transition(CountryState &country, IdeaState &s
     set_state_location(country, idea_slot, location);
     state.slot_index = slot_index;
     state.level = level;
-    ++state.generation;
+    // Promotion only moves the slot. The persistent effect identity (generation,
+    // binding, instance ids) stays on the form created at equip. Bumping
+    // generation here makes the next refresh treat every target as new.
+    const bool slot_only_promotion =
+        !remove_previous_persistent && !apply_current_persistent &&
+        entered_on_success == 0 &&
+        transition.previous_location == IDEOLOGY &&
+        location == NATIONAL_SPIRIT &&
+        level == transition.previous_level;
+    if (!slot_only_promotion)
+        ++state.generation;
     // Effect transactions are compacted after ACK.  Record a separate
     // durable binding before issuing any command so PKID can prove, on load,
     // which active ideology generation owns the persistent source.
-    if (location != INACTIVE && !sync_external_binding(country.handle, state, error)) {
+    if (!slot_only_promotion && location != INACTIVE &&
+            !sync_external_binding(country.handle, state, error)) {
         rollback_before_transition();
         return false;
     }
-    new_binding_created = location != INACTIVE;
+    new_binding_created = !slot_only_promotion && location != INACTIVE;
     // REMOVE and APPLY go into SEPARATE batches, because they must name DIFFERENT
     // generations.
     //
@@ -170,6 +181,14 @@ bool NativeIdeologyRuntime::start_transition(CountryState &country, IdeaState &s
         transition.transaction_ids.push_back(transaction_id);
     }
     if (transition.transaction_ids.empty()) {
+        if (slot_only_promotion) {
+            // Location and slot already moved. Stamp the signature so the
+            // refresh pass sees "nothing about the effect changed" and does
+            // not walk this card's targets.
+            state.activation_signature =
+                compute_activation_signature(country, state);
+            return true;
+        }
         state.entered_levels |= entered_on_success;
         if (transition.previous_location != INACTIVE && _effect_runtime != nullptr) {
             std::string ignored;
@@ -258,11 +277,21 @@ bool NativeIdeologyRuntime::poll_pending_transition(PendingTransitionRef &ref,
             RECEIPT_SETTLED, day);
         state.entered_levels |= state.transition.entered_on_success;
         if (state.transition.previous_location != INACTIVE) {
-            std::string ignored;
-            _effect_runtime->retire_external_binding_pod(
-                binding_id_for(country.handle, state.ideology_id,
-                    state.transition.previous_location),
-                state.transition.previous_generation, ignored);
+            // A same-tier promotion keeps the equipped binding. Retiring it
+            // here would drop the persistent source the slot move promised
+            // to preserve, and the next reconcile would rebuild every target.
+            const bool keeping_identity = state.location != INACTIVE &&
+                state.generation == state.transition.previous_generation &&
+                state.binding_id == static_cast<int64_t>(binding_id_for(
+                    country.handle, state.ideology_id,
+                    state.transition.previous_location));
+            if (!keeping_identity) {
+                std::string ignored;
+                _effect_runtime->retire_external_binding_pod(
+                    binding_id_for(country.handle, state.ideology_id,
+                        state.transition.previous_location),
+                    state.transition.previous_generation, ignored);
+            }
         }
         if (state.location == INACTIVE) {
             state.binding_id = 0;

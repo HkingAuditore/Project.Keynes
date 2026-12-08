@@ -120,6 +120,7 @@
             if (cost > population_store().funds[owner_slot]) continue;
             audit_touch_market_lane(static_cast<size_t>(stock_index));
             market_store().stock.write_scalar(stock_index, market_store().stock[stock_index] - (bought), market_mutation_sink());
+            touch_accounting_slot(owner_slot);
             population_store().funds.write_scalar(owner_slot, population_store().funds[owner_slot] - (cost), market_mutation_sink());
             population_store().epoch_expense.write_scalar(owner_slot, saturating_add(
                 population_store().epoch_expense[owner_slot], cost, _saturation_count), market_mutation_sink());

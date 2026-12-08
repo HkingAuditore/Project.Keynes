@@ -307,6 +307,7 @@ bool RuntimeIdeologyPodAuthority::apply_ack(
         RuntimeIdeologyPodReceiptStatus status = RuntimeIdeologyPodReceiptStatus::REJECTED;
         if (ack.code == RuntimeDomainAckCode::OK) {
             const auto previous = idea.location;
+            const int32_t previous_level = idea.level;
             const auto &definition = _catalog.definitions[static_cast<size_t>(transition.ideology_id)];
             if (previous == RuntimeIdeologyPodLocation::IDEOLOGY) country.ideology_slots_used -= definition.ideology_cost;
             if (previous == RuntimeIdeologyPodLocation::NATIONAL_SPIRIT) country.spirit_slots_used -= definition.spirit_cost;
@@ -331,7 +332,15 @@ bool RuntimeIdeologyPodAuthority::apply_ack(
                     std::min<uint32_t>(65535u,
                         static_cast<uint32_t>(country.free_draws) + count));
             }
-            ++idea.generation;
+            // Level replacement advances generation. A same-tier relocation
+            // (promotion whose synergies did change) keeps it, so the facade
+            // can preserve the equipped effect identity across the write-back.
+            const bool same_tier_relocation =
+                previous_level == transition.desired_level &&
+                previous != RuntimeIdeologyPodLocation::INACTIVE &&
+                transition.desired_location != RuntimeIdeologyPodLocation::INACTIVE;
+            if (!same_tier_relocation)
+                ++idea.generation;
             if (idea.location == RuntimeIdeologyPodLocation::IDEOLOGY) country.ideology_slots_used += definition.ideology_cost;
             if (idea.location == RuntimeIdeologyPodLocation::NATIONAL_SPIRIT) country.spirit_slots_used += definition.spirit_cost;
             if (country.synergy_bits.size() != (_catalog.synergies.size() + 63u) / 64u)

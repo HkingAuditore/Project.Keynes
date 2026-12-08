@@ -156,7 +156,17 @@ bool NativeIdeologyRuntime::step_derived_rebuild(int64_t day, std::string &error
         // `_active_country_cursor` across slices, so a second country's card may not
         // be ACTIVE yet. That is exactly what produced `collect_count = 3200`
         // against 6400 in M4-18.
-        if (_active_progress_day == day) return false;
+        // Not finished is not the same as "try again immediately". The day-tail
+        // projection drains this call in a loop. Returning false here, while
+        // today's active progress is still open, made that loop spin until the
+        // thread never came back. Skip the rebuild; the day that owns the
+        // progress will collect once it has finished.
+        if (_active_progress_day == day) {
+            _derived_rebuild_day = -1;
+            _derived_rebuild_collected = false;
+            _derived_rebuild_job.reset();
+            return true;
+        }
         _derived_rebuild_contributions.clear();
         // ── THE COLLECT COUNTERS ARE WRITTEN HERE, AT THE COLLECT ─────────────
         //

@@ -269,13 +269,29 @@ bool NativeIdeologyRuntime::apply_pod_snapshot(
                         retire_effect_activations(state, snapshot.committed_day);
                         state.activation_signature = 0;
                     }
+                    // Same-tier promotion keeps the equipped binding. Deriving a
+                    // new id from the spirit slot would make the next refresh
+                    // retire and resubmit every target of this card.
+                    if (previous.location == IDEOLOGY &&
+                            state.location == NATIONAL_SPIRIT &&
+                            previous.level == state.level &&
+                            previous.generation == state.generation &&
+                            previous.binding_id > 0) {
+                        state.binding_id = previous.binding_id;
+                        state.binding_generation = previous.binding_generation;
+                        state.binding_signature = previous.binding_signature;
+                        state.binding_program_hash = previous.binding_program_hash;
+                        state.activation_signature =
+                            compute_activation_signature(target, state);
+                    }
                 }
             }
             // The durable binding identity is a pure function of (handle, idea,
-            // location, generation, level), so it is derived rather than carried.
-            // Leaving it zero made compute_state_hash disagree between the
-            // synchronous and worker paths for the same world.
-            if (state.location != INACTIVE) {
+            // effect form). A same-tier promotion carries the equipped binding
+            // above; every other active row is still derived here. Leaving it
+            // zero made compute_state_hash disagree between the synchronous and
+            // worker paths for the same world.
+            if (state.binding_id == 0 && state.location != INACTIVE) {
                 state.binding_id = static_cast<int64_t>(binding_id_for(
                     target.handle, state.ideology_id, state.location));
                 state.binding_generation = state.generation;
