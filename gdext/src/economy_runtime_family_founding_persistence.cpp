@@ -21,6 +21,7 @@ constexpr uint8_t kFoundingRecordOffer = 2;
 constexpr uint8_t kFoundingRecordChoice = 3;
 constexpr uint8_t kFoundingRecordEffect = 4;
 constexpr uint8_t kFoundingRecordSplitParent = 5;
+constexpr uint8_t kFoundingRecordFlywheel = 6;
 constexpr uint32_t kFoundingMaxTraitsPerCard = 64;
 
 } // namespace
@@ -55,6 +56,9 @@ void NativeEconomyRuntime::append_family_founding_hash(uint64_t &hash) const {
             mix(static_cast<uint32_t>(candidate.owner_signature_id));
             mix(static_cast<uint64_t>(candidate.founders));
             mix(static_cast<uint32_t>(candidate.effect_id));
+            mix(static_cast<uint32_t>(candidate.effect_ids.size()));
+            for (int32_t eid : candidate.effect_ids)
+                mix(static_cast<uint32_t>(eid));
             for (size_t t = 0; t < candidate.trait_ids.size(); ++t) {
                 mix(static_cast<uint32_t>(candidate.trait_ids[t]));
                 mix(static_cast<uint32_t>(candidate.trait_strength_q16[t]));
@@ -77,6 +81,13 @@ void NativeEconomyRuntime::append_family_founding_hash(uint64_t &hash) const {
         mix(static_cast<uint64_t>(row.first));
         mix(static_cast<uint64_t>(row.second));
     }
+    for (const auto &row : _family_flywheel_states) {
+        mix(static_cast<uint64_t>(row.branch_stable_id));
+        mix(static_cast<uint32_t>(row.flywheel_slot));
+        mix(static_cast<uint32_t>(row.active_stacks));
+        mix(static_cast<uint64_t>(row.accumulator));
+        mix(static_cast<uint64_t>(row.expiry_day));
+    }
 }
 
 bool NativeEconomyRuntime::write_family_founding_save_records(
@@ -92,7 +103,9 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
     const int32_t choices = static_cast<int32_t>(_family_founding_choices.size());
     const int32_t effects = static_cast<int32_t>(_family_founding_effects.size());
     const int32_t lineages = static_cast<int32_t>(_family_split_parents.size());
-    const int32_t total = 1 + milestones + offers + choices + effects + lineages;
+    const int32_t flywheels = static_cast<int32_t>(_family_flywheel_states.size());
+    const int32_t total =
+        1 + milestones + offers + choices + effects + lineages + flywheels;
     const size_t limit = static_cast<size_t>(std::max(64, budget - 16));
     while (_save.family_founding_cursor < total) {
         std::vector<uint8_t> record;
@@ -105,6 +118,7 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
             append_le<int32_t>(record, choices);
             append_le<int32_t>(record, effects);
             append_le<int32_t>(record, lineages);
+            append_le<int32_t>(record, flywheels);
         } else if ((index -= 1) < milestones) {
             const int32_t cell = _save.family_founding_cells[static_cast<size_t>(index)];
             append_le<uint8_t>(record, kFoundingRecordMilestone);
@@ -135,6 +149,10 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
                 append_le<int64_t>(record, candidate.founders);
                 append_le<int32_t>(record, candidate.effect_id);
                 append_le<uint32_t>(record,
+                    static_cast<uint32_t>(candidate.effect_ids.size()));
+                for (int32_t eid : candidate.effect_ids)
+                    append_le<int32_t>(record, eid);
+                append_le<uint32_t>(record,
                     static_cast<uint32_t>(candidate.trait_ids.size()));
                 for (size_t t = 0; t < candidate.trait_ids.size(); ++t) {
                     append_le<int32_t>(record, candidate.trait_ids[t]);
@@ -156,11 +174,20 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
             append_le<uint8_t>(record, kFoundingRecordEffect);
             append_le<int64_t>(record, row.first);
             append_le<int32_t>(record, row.second);
-        } else {
-            const auto &row = _family_split_parents[static_cast<size_t>(index - effects)];
+        } else if ((index -= effects) < lineages) {
+            const auto &row = _family_split_parents[static_cast<size_t>(index)];
             append_le<uint8_t>(record, kFoundingRecordSplitParent);
             append_le<int64_t>(record, row.first);
             append_le<int64_t>(record, row.second);
+        } else {
+            const auto &row =
+                _family_flywheel_states[static_cast<size_t>(index - lineages)];
+            append_le<uint8_t>(record, kFoundingRecordFlywheel);
+            append_le<int64_t>(record, row.branch_stable_id);
+            append_le<int32_t>(record, row.flywheel_slot);
+            append_le<int32_t>(record, row.active_stacks);
+            append_le<int64_t>(record, row.accumulator);
+            append_le<int64_t>(record, row.expiry_day);
         }
         if (!payload.empty() && payload.size() + record.size() > limit) break;
         payload.insert(payload.end(), record.begin(), record.end());
@@ -178,6 +205,7 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
         _family_founding_choices.clear();
         _family_founding_effects.clear();
         _family_split_parents.clear();
+        _family_flywheel_states.clear();
         _family_founding_offer_index_dirty = true;
         _restore.expected_family_founding_records = -1;
         _restore.restored_family_founding_records = 0;
@@ -196,21 +224,25 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
         if (kind == kFoundingRecordHeader) {
             int64_t next_offer = 0;
             int32_t milestones = 0, offers = 0, choices = 0, effects = 0, lineages = 0;
+            int32_t flywheels = 0;
             if (!read_le(bytes, cursor, next_offer) ||
                 !read_le(bytes, cursor, milestones) ||
                 !read_le(bytes, cursor, offers) ||
                 !read_le(bytes, cursor, choices) ||
                 !read_le(bytes, cursor, effects) ||
-                (_restore.schema_version >= 56 && !read_le(bytes, cursor, lineages)) || next_offer <= 0 ||
+                (_restore.schema_version >= 56 && !read_le(bytes, cursor, lineages)) ||
+                (_restore.schema_version >= 68 && !read_le(bytes, cursor, flywheels)) ||
+                next_offer <= 0 ||
                 milestones < 0 || milestones > _cell_count.get() || offers < 0 ||
                 offers > _cell_count.get() || choices < 0 || choices > _cell_count.get() ||
-                effects < 0 || effects > 10000000 || lineages < 0 || lineages > 10000000) {
+                effects < 0 || effects > 10000000 || lineages < 0 || lineages > 10000000 ||
+                flywheels < 0 || flywheels > 10000000) {
                 error = "save_family_founding_header_invalid";
                 return false;
             }
             _next_family_founding_offer_id = next_offer;
             _restore.expected_family_founding_records =
-                1 + milestones + offers + choices + effects + lineages;
+                1 + milestones + offers + choices + effects + lineages + flywheels;
         } else if (kind == kFoundingRecordMilestone) {
             int32_t cell = -1;
             uint8_t count = 0;
@@ -250,8 +282,39 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
                     !read_le(bytes, cursor, candidate.building_type_id) ||
                     !read_le(bytes, cursor, candidate.owner_signature_id) ||
                     !read_le(bytes, cursor, candidate.founders) ||
-                    !read_le(bytes, cursor, candidate.effect_id) ||
-                    !read_le(bytes, cursor, trait_count) ||
+                    !read_le(bytes, cursor, candidate.effect_id)) {
+                    error = "save_family_founding_candidate_truncated";
+                    return false;
+                }
+                if (_restore.schema_version >= 68) {
+                    uint32_t effect_list_count = 0;
+                    if (!read_le(bytes, cursor, effect_list_count)) {
+                        error = "save_family_founding_candidate_truncated";
+                        return false;
+                    }
+                    if (effect_list_count >
+                        static_cast<uint32_t>(FAMILY_MAX_EFFECTS_PER_FAMILY)) {
+                        error = "save_family_founding_candidate_effects_invalid";
+                        return false;
+                    }
+                    for (uint32_t e = 0; e < effect_list_count; ++e) {
+                        int32_t eid = -1;
+                        if (!read_le(bytes, cursor, eid) || eid < 0) {
+                            error = "save_family_founding_candidate_effects_invalid";
+                            return false;
+                        }
+                        candidate.effect_ids.push_back(eid);
+                    }
+                    const int32_t expected_primary = candidate.effect_ids.empty()
+                        ? -1 : candidate.effect_ids[0];
+                    if (candidate.effect_id != expected_primary) {
+                        error = "save_family_founding_candidate_effects_invalid";
+                        return false;
+                    }
+                } else if (candidate.effect_id >= 0) {
+                    candidate.effect_ids.push_back(candidate.effect_id);
+                }
+                if (!read_le(bytes, cursor, trait_count) ||
                     trait_count > kFoundingMaxTraitsPerCard) {
                     error = "save_family_founding_candidate_truncated";
                     return false;
@@ -287,8 +350,10 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
             int32_t effect_id = -1;
             if (!read_le(bytes, cursor, stable_id) ||
                 !read_le(bytes, cursor, effect_id) || stable_id <= 0 ||
+                effect_id < -1 ||
                 (!_family_founding_effects.empty() &&
-                 _family_founding_effects.back().first >= stable_id)) {
+                 _family_founding_effects.back() >=
+                     std::make_pair(stable_id, effect_id))) {
                 error = "save_family_founding_effect_invalid";
                 return false;
             }
@@ -302,6 +367,31 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
                 return false;
             }
             _family_split_parents.push_back({child, parent});
+        } else if (kind == kFoundingRecordFlywheel && _restore.schema_version >= 68) {
+            int64_t branch_stable_id = 0;
+            int32_t flywheel_slot = 0;
+            int32_t active_stacks = 0;
+            int64_t accumulator = 0;
+            int64_t expiry_day = -1;
+            if (!read_le(bytes, cursor, branch_stable_id) ||
+                !read_le(bytes, cursor, flywheel_slot) ||
+                !read_le(bytes, cursor, active_stacks) ||
+                !read_le(bytes, cursor, accumulator) ||
+                !read_le(bytes, cursor, expiry_day) ||
+                branch_stable_id <= 0 || flywheel_slot < 0 ||
+                flywheel_slot >= FAMILY_SYNERGY_FLYWHEEL_SLOT_COUNT ||
+                accumulator < 0 || active_stacks < 0 ||
+                active_stacks > family_flywheel_max_stacks(flywheel_slot) ||
+                ((active_stacks == 0) != (expiry_day < 0)) ||
+                (!_family_flywheel_states.empty() &&
+                 std::tie(_family_flywheel_states.back().branch_stable_id,
+                          _family_flywheel_states.back().flywheel_slot) >=
+                     std::tie(branch_stable_id, flywheel_slot))) {
+                error = "save_family_flywheel_state_invalid";
+                return false;
+            }
+            _family_flywheel_states.push_back(
+                {branch_stable_id, flywheel_slot, active_stacks, accumulator, expiry_day});
         } else {
             error = "save_family_founding_record_kind_invalid";
             return false;
@@ -354,9 +444,26 @@ bool NativeEconomyRuntime::validate_restored_family_founding(
         for (const FamilyFoundingCandidate &candidate : offer.candidates) {
             if (candidate.stable_id <= 0 || candidate.surname_id < -1 ||
                 candidate.surname_id >= surname_count || candidate.founders <= 0 ||
-                candidate.effect_id < -1 || candidate.effect_id >= effect_count) {
+                candidate.effect_id < -1 || candidate.effect_id >= effect_count ||
+                static_cast<int32_t>(candidate.effect_ids.size()) >
+                    FAMILY_MAX_EFFECTS_PER_FAMILY ||
+                (candidate.effect_ids.empty() ? -1 : candidate.effect_ids[0]) !=
+                    candidate.effect_id) {
                 error = "restore_family_founding_candidate_invalid";
                 return false;
+            }
+            for (size_t e = 0; e < candidate.effect_ids.size(); ++e) {
+                const int32_t eid = candidate.effect_ids[e];
+                if (eid < 0 || eid >= effect_count) {
+                    error = "restore_family_founding_candidate_invalid";
+                    return false;
+                }
+                for (size_t prev = 0; prev < e; ++prev) {
+                    if (!family_effects_compatible(candidate.effect_ids[prev], eid)) {
+                        error = "restore_family_founding_candidate_invalid";
+                        return false;
+                    }
+                }
             }
             for (int32_t trait_id : candidate.trait_ids) {
                 if (trait_id < 0 || trait_id >= trait_count) {
@@ -372,9 +479,53 @@ bool NativeEconomyRuntime::validate_restored_family_founding(
             return false;
         }
     }
-    for (const auto &row : _family_founding_effects) {
-        if (row.second < 0 || row.second >= effect_count) {
+    size_t row_idx = 0;
+    while (row_idx < _family_founding_effects.size()) {
+        const int64_t sid = _family_founding_effects[row_idx].first;
+        size_t end_idx = row_idx;
+        while (end_idx < _family_founding_effects.size() &&
+               _family_founding_effects[end_idx].first == sid) {
+            ++end_idx;
+        }
+        const size_t group_len = end_idx - row_idx;
+        if (group_len > static_cast<size_t>(FAMILY_MAX_EFFECTS_PER_FAMILY)) {
             error = "restore_family_founding_effect_invalid";
+            return false;
+        }
+        if (_family_founding_effects[row_idx].second == -1) {
+            if (group_len != 1) {
+                error = "restore_family_founding_effect_invalid";
+                return false;
+            }
+        } else {
+            for (size_t e = row_idx; e < end_idx; ++e) {
+                const int32_t eid = _family_founding_effects[e].second;
+                if (eid < 0 || eid >= effect_count) {
+                    error = "restore_family_founding_effect_invalid";
+                    return false;
+                }
+                for (size_t prev = row_idx; prev < e; ++prev) {
+                    if (!family_effects_compatible(
+                            _family_founding_effects[prev].second, eid)) {
+                        error = "restore_family_founding_effect_invalid";
+                        return false;
+                    }
+                }
+            }
+        }
+        row_idx = end_idx;
+    }
+    for (size_t i = 0; i < _family_flywheel_states.size(); ++i) {
+        const auto &row = _family_flywheel_states[i];
+        if (row.branch_stable_id <= 0 || row.flywheel_slot < 0 ||
+            row.flywheel_slot >= FAMILY_SYNERGY_FLYWHEEL_SLOT_COUNT ||
+            row.accumulator < 0 || row.active_stacks < 0 ||
+            row.active_stacks > family_flywheel_max_stacks(row.flywheel_slot) ||
+            ((row.active_stacks == 0) != (row.expiry_day < 0)) ||
+            (i > 0 && std::tie(_family_flywheel_states[i - 1].branch_stable_id,
+                               _family_flywheel_states[i - 1].flywheel_slot) >=
+                          std::tie(row.branch_stable_id, row.flywheel_slot))) {
+            error = "restore_family_flywheel_state_invalid";
             return false;
         }
     }

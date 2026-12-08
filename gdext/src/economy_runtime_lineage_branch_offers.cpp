@@ -90,7 +90,7 @@ bool NativeEconomyRuntime::build_family_split_offer(
                 split_flags >> FAMILY_FLAG_SPLIT_WEIGHT_SHIFT))
             : 128;
         int32_t parent_prestige = 0;
-        int32_t parent_effect_id = -1;
+        std::vector<int32_t> parent_effect_ids;
         for (int32_t b = 0; b < static_cast<int32_t>(
                 family_influences().active.size()); ++b) {
             if (family_influences().active[b] == 0 ||
@@ -106,11 +106,13 @@ bool NativeEconomyRuntime::build_family_split_offer(
                 continue;
             const int32_t eid = family_effect_id_for_key(binding.definition_key);
             if (eid >= 0 && eid < static_cast<int32_t>(_family_effect_source_kinds.size()) &&
-                _family_effect_source_kinds[static_cast<size_t>(eid)] == 1) {
-                parent_effect_id = eid;
-                break;
+                _family_effect_source_kinds[static_cast<size_t>(eid)] == 1 &&
+                std::find(parent_effect_ids.begin(), parent_effect_ids.end(), eid) ==
+                    parent_effect_ids.end()) {
+                parent_effect_ids.push_back(eid);
             }
         }
+        std::sort(parent_effect_ids.begin(), parent_effect_ids.end());
         std::vector<FamilyTraitRoll> parent_traits;
         for (const FamilyTraitRoll &roll : family_trait_rolls())
             if (roll.family_handle == parent_handle) parent_traits.push_back(roll);
@@ -291,20 +293,71 @@ bool NativeEconomyRuntime::build_family_split_offer(
             static constexpr uint64_t kRetainKeepPercent[6] = {
                 60, 60, 70, 80, 90, 100
             };
-            if (parent_effect_id >= 0 &&
-                trace_hash_mix(identity, 0x4b454550454646ULL) % 100ULL <
-                    kRetainKeepPercent[tier]) {
-                candidate.effect_id = parent_effect_id;
-            } else {
-                candidate.effect_id = -1;
+            for (size_t idx = 0; idx < parent_effect_ids.size() &&
+                 static_cast<int32_t>(candidate.effect_ids.size()) <
+                     FAMILY_MAX_EFFECTS_PER_FAMILY; ++idx) {
+                if (trace_hash_mix(identity, 0x4b454550454646ULL + idx) % 100ULL <
+                        kRetainKeepPercent[tier]) {
+                    candidate.effect_ids.push_back(parent_effect_ids[idx]);
+                }
             }
-        } else if (bonus_weight && parent_effect_id >= 0 && tier < 2) {
-            candidate.effect_id = parent_effect_id;
+        } else if (bonus_weight) {
+            for (int32_t peid : parent_effect_ids) {
+                if (static_cast<int32_t>(candidate.effect_ids.size()) <
+                        FAMILY_MAX_EFFECTS_PER_FAMILY)
+                    candidate.effect_ids.push_back(peid);
+            }
+            if ((tier >= 2 || candidate.effect_ids.empty()) &&
+                static_cast<int32_t>(candidate.effect_ids.size()) <
+                    FAMILY_MAX_EFFECTS_PER_FAMILY) {
+                std::vector<int32_t> blocked = candidate.effect_ids;
+                std::sort(blocked.begin(), blocked.end());
+                int32_t added = roll_single_random_pool_family_effect(
+                    trace_hash_mix(identity, 0x4142534f52424546ULL),
+                    cell, blocked, used_effects);
+                if (added < 0 && !used_effects.empty())
+                    added = roll_single_random_pool_family_effect(
+                        trace_hash_mix(identity, 0x4142534f52424546ULL),
+                        cell, blocked, {});
+                if (added >= 0) candidate.effect_ids.push_back(added);
+            }
+        } else if (replace_all && !parent_effect_ids.empty()) {
+            static constexpr uint64_t kBreakReplacePercent[6] = {
+                50, 50, 40, 30, 20, 10
+            };
+            for (size_t idx = 0; idx < parent_effect_ids.size() &&
+                 static_cast<int32_t>(candidate.effect_ids.size()) <
+                     FAMILY_MAX_EFFECTS_PER_FAMILY; ++idx) {
+                const int32_t peid = parent_effect_ids[idx];
+                const bool do_replace =
+                    trace_hash_mix(identity, 0x42524b454646ULL + idx) % 100ULL <
+                        kBreakReplacePercent[tier];
+                if (!do_replace) {
+                    candidate.effect_ids.push_back(peid);
+                    continue;
+                }
+                std::vector<int32_t> blocked = candidate.effect_ids;
+                std::sort(blocked.begin(), blocked.end());
+                std::vector<int32_t> avoid = used_effects;
+                avoid.push_back(peid);
+                int32_t fresh = roll_single_random_pool_family_effect(
+                    trace_hash_mix(identity, 0x4e4557454646ULL + idx),
+                    cell, blocked, avoid);
+                if (fresh < 0)
+                    fresh = roll_single_random_pool_family_effect(
+                        trace_hash_mix(identity, 0x4e4557454646ULL + idx),
+                        cell, blocked, {peid});
+                if (fresh >= 0) candidate.effect_ids.push_back(fresh);
+            }
         } else {
-            candidate.effect_id = roll_random_pool_family_effect(
-                static_cast<uint64_t>(child_stable), cell, {}, used_effects);
+            roll_random_pool_family_effects(
+                static_cast<uint64_t>(child_stable), cell, false, {},
+                used_effects, candidate.effect_ids);
         }
-        if (candidate.effect_id >= 0) used_effects.push_back(candidate.effect_id);
+        candidate.effect_id = candidate.effect_ids.empty()
+            ? -1 : candidate.effect_ids[0];
+        for (int32_t eid : candidate.effect_ids)
+            used_effects.push_back(eid);
         for (int32_t p = _family_owned_offsets[parent]; p < _family_owned_offsets[parent + 1]; ++p) {
             const auto &ownership = family_ownerships()[_family_owned_edge_indices[p]];
             const int32_t group = building_index_for_handle(ownership.building_handle);
@@ -364,10 +417,12 @@ bool NativeEconomyRuntime::resolve_family_split_offer(
         family_trait_rolls().push_back({child_handle, candidate.trait_ids[t], candidate.trait_strength_q16[t], core});
     }
     mark_family_behavior_cache_dirty(FAMILY_BEHAVIOR_DIRTY_TRAITS);
-    if (candidate.effect_id >= 0) {
-        auto it = std::lower_bound(_family_founding_effects.begin(), _family_founding_effects.end(),
-            std::make_pair(candidate.stable_id, std::numeric_limits<int32_t>::min()));
-        _family_founding_effects.insert(it, {candidate.stable_id, candidate.effect_id});
+    if (!candidate.effect_ids.empty()) {
+        set_family_founding_effects(candidate.stable_id, candidate.effect_ids);
+    } else if (candidate.effect_id >= 0) {
+        set_family_founding_effects(candidate.stable_id, {candidate.effect_id});
+    } else {
+        set_family_founding_effects(candidate.stable_id, {});
     }
     auto lineage = std::lower_bound(_family_split_parents.begin(), _family_split_parents.end(),
         std::make_pair(candidate.stable_id, std::numeric_limits<int64_t>::min()));

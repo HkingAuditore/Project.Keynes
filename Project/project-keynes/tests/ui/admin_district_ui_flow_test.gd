@@ -323,13 +323,135 @@ func _run() -> void:
 	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.tax.set_default",
 		"national scope still submits country.tax.set_default")
 
-	# 3. Cross-panel jump Politics -> Economy Dossier District Overview
+	# 3. Cross-panel jump Politics -> Economy Dossier District Overview & Return to Politics
 	panel.focus_economy_district_overview(2, 20, "industry")
 	await process_frame
 	_check(eco_dossier.current_chapter() == "industry", "focus_economy_district_overview opens target chapter")
 	_check(eco_dossier.view_model().scope_district == 2 and eco_dossier.scope_cell() == 20,
 		"focus_economy_district_overview locks EconomyDossier scope to district 2 / cell 20")
+	var back_politics_btn := eco_dossier.get_node("%ScopeBackPolitics") as Button
+	_check(back_politics_btn != null and back_politics_btn.visible, "ScopeBackPolitics button visible when district scope active")
+	section_requests.clear()
+	back_politics_btn.pressed.emit()
+	await process_frame
+	_check(section_requests.has("politics"), "ScopeBackPolitics navigates back to politics section")
 
+	# 4. Docked mode scrim & input pass-through + Inline Coarse Tax + Rename + Relocate in AdminDistrictsWorkspace
+	panel.show_section("politics", model)
+	panel.focus_politics_chapter("districts", 2)
+	await process_frame
+	panel.set_docked(true)
+	await process_frame
+	var scrim := panel.get_node("Scrim") as Control
+	_check(not scrim.visible and panel.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"Docked CountryPanel hides Scrim and lets left map receive mouse hover/clicks")
+
+	# Inline Rename
+	ctrl.commands.clear()
+	var rename_btn := districts_ws.get_node("%BtnRename") as Button
+	var rename_row := districts_ws.get_node("%InlineRenameRow") as Control
+	var rename_input := districts_ws.get_node("%RenameInput") as LineEdit
+	var rename_save := districts_ws.get_node("%BtnRenameSave") as Button
+	rename_btn.pressed.emit()
+	_check(rename_row.visible, "Clicking BtnRename opens InlineRenameRow")
+	rename_input.text = "浙东行省"
+	rename_save.pressed.emit()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.rename"
+		and int(ctrl.commands[0].payload.get("district_id", 0)) == 2
+		and String(ctrl.commands[0].payload.get("display_name", "")) == "浙东行省",
+		"Saving rename submits country.admin.district.rename")
+
+	# Inline Coarse Tax Drawer (tap slot 2 = business tax on district 2, currently 18%)
+	ctrl.commands.clear()
+	var tax_slot2 := districts_ws.get_node("%TaxSlot2") as Button
+	var coarse_drawer := districts_ws.get_node("%CoarseTaxDrawer") as Control
+	tax_slot2.pressed.emit()
+	await process_frame
+	_check(coarse_drawer.visible and districts_ws.active_coarse_tax_kind() == 2,
+		"Clicking TaxSlot2 opens inline CoarseTaxDrawer for business tax")
+	var plus5_btn := districts_ws.get_node("%BtnTaxPlus5") as Button
+	plus5_btn.pressed.emit()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.tax.set_default"
+		and int(ctrl.commands[0].payload.get("district_id", 0)) == 2
+		and int(ctrl.commands[0].payload.get("kind", -1)) == 2
+		and int(ctrl.commands[0].payload.get("rate_basis_points", 0)) == 2300,
+		"Inline +5% stepper submits country.admin.district.tax.set_default (2300 bp)")
+	ctrl.commands.clear()
+	var inherit_btn := districts_ws.get_node("%BtnInheritKind") as Button
+	inherit_btn.pressed.emit()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.tax.clear_default"
+		and int(ctrl.commands[0].payload.get("district_id", 0)) == 2
+		and int(ctrl.commands[0].payload.get("kind", -1)) == 2,
+		"Inline inherit button submits country.admin.district.tax.clear_default")
+
+	# Relocate mode (BtnRelocate on non-capital district 2)
+	var relocate_btn := districts_ws.get_node("%BtnRelocate") as Button
+	_check(relocate_btn.visible, "BtnRelocate visible on non-capital district")
+	relocate_btn.pressed.emit()
+	await process_frame
+	_check(districts_ws.is_planning_mode() and districts_ws.planning_moving_district_id() == 2,
+		"Clicking BtnRelocate enters relocate planning mode for district 2")
+	districts_ws.update_planning_preview({
+		"valid": true, "name": "临河平原", "covered_count": 4,
+		"newly_covered_count": 2, "abandoned_count": 1, "covered_population": 300.0})
+	_check((districts_ws.get_node("%PlanPreviewMeta") as Label).text.contains("迁出退回散地 1 格"),
+		"Relocate preview displays abandoned cell count")
+	districts_ws.set_planning_mode(false, true)
+	panel.set_docked(false)
+
+	# 5. InspectorDistrictCard inline coarse tax adjustment & jump to fine tax
+	var InspectorCardScript := preload("res://scripts/ui/components/inspector_district_card.gd")
+	var inspector_host := VBoxContainer.new()
+	var fake_panel := Control.new()
+	fake_panel.set_meta("_dummy", true)
+	fake_panel.add_user_signal("open_country_district_tax_requested", [{"name": "district_id", "type": TYPE_INT}])
+	fake_panel.add_user_signal("open_country_district_politics_requested", [{"name": "district_id", "type": TYPE_INT}])
+	fake_panel.add_user_signal("admin_district_preview_requested", [{"name": "cell", "type": TYPE_INT}, {"name": "active", "type": TYPE_BOOL}])
+	fake_panel.add_user_signal("admin_district_add_requested", [{"name": "cell", "type": TYPE_INT}])
+	fake_panel.add_user_signal("admin_district_remove_requested", [{"name": "did", "type": TYPE_INT}, {"name": "cell", "type": TYPE_INT}])
+	var inspector_script := GDScript.new()
+	inspector_script.source_code = "extends Control\nvar _player_controller\nsignal open_country_district_tax_requested(did)\nsignal open_country_district_politics_requested(did)\nsignal admin_district_preview_requested(c, a)\nsignal admin_district_add_requested(c)\nsignal admin_district_remove_requested(d, c)\n"
+	inspector_script.reload()
+	var typed_fake_panel := inspector_script.new() as Control
+	typed_fake_panel.set("_player_controller", ctrl)
+	root.add_child(typed_fake_panel)
+	typed_fake_panel.add_child(inspector_host)
+	InspectorCardScript.build(typed_fake_panel, inspector_host, {
+		"cell": 11, "is_player_owned": true, "is_covered": true, "district_id": 1,
+		"district_name": "首都直辖区", "district_cell_count": 3, "is_center": false,
+		"is_capital_district": true, "has_custom_tax": true, "tax_summary": d1_tax,
+		"district_count": 2, "district_limit": 3,
+	})
+	await process_frame
+	ctrl.commands.clear()
+	var icard := inspector_host.get_child(0) as PanelContainer
+	var icoarse_btn := icard.get_node("Body/BtnRow/CoarseToggleBtn") as Button
+	var idrawer := icard.get_node("Body/TaxSection/CoarseDrawer") as Control
+	icoarse_btn.pressed.emit()
+	_check(idrawer.visible, "InspectorDistrictCard CoarseToggleBtn opens inline coarse drawer")
+	var iplus1 := icard.get_node("Body/TaxSection/CoarseDrawer/Col/SliderRow/Plus1Btn") as Button
+	iplus1.pressed.emit()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.tax.set_default"
+		and int(ctrl.commands[0].payload.get("rate_basis_points", 0)) == 1600,
+		"InspectorDistrictCard inline +1% submits country.admin.district.tax.set_default (1600 bp)")
+	var ilocal_status := icard.get_node("Body/LocalStatus") as Label
+	_check(ilocal_status.visible and ilocal_status.text.contains("16%"),
+		"InspectorDistrictCard shows local status feedback inside the card")
+
+	# 6. Gate negative-input refusal tests (PlayerCommandValidation)
+	var ValidationScript := preload("res://scripts/game/player_command_validation.gd")
+	var no_milestone := func(_id: String) -> bool: return false
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.move", {"district_id": 0, "center_cell": 5}).get("ok", true)),
+		"Validator refuses move with district_id <= 0")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.move", {"district_id": 2, "center_cell": -1}).get("ok", true)),
+		"Validator refuses move with center_cell < 0")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.rename", {"district_id": 2, "display_name": "测".repeat(25)}).get("ok", true)),
+		"Validator refuses rename with >=64 UTF-8 bytes")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.tax.clear_default", {"district_id": 2, "kind": 5}).get("ok", true)),
+		"Validator refuses tax.clear_default with out-of-range kind=5")
+
+	fake_panel.free()
+	typed_fake_panel.queue_free()
 	panel.queue_free()
 	if _failures.is_empty():
 		print("PASS admin_district_ui_flow_test")

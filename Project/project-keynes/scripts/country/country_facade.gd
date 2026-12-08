@@ -66,6 +66,9 @@ enum Opcode {
 	SET_DISTRICT_TAX_OVERRIDE = 32,
 	CLEAR_DISTRICT_TAX_OVERRIDE = 33,
 	CLEAR_DISTRICT_TAX_POLICY = 34,
+	MOVE_ADMIN_DISTRICT = 35,
+	RENAME_ADMIN_DISTRICT = 36,
+	CLEAR_DISTRICT_TAX_DEFAULT = 37,
 }
 
 enum TaxKind {
@@ -482,8 +485,8 @@ func cell_tax_policy_snapshot(cell: int) -> Dictionary:
 func districts_snapshot(handle: int) -> Dictionary:
 	return _world_ext.get_country_districts_snapshot(handle) if _configured else {}
 
-func preview_admin_district(handle: int, center_cell: int) -> Dictionary:
-	return _world_ext.preview_country_admin_district(handle, center_cell) if _configured else {}
+func preview_admin_district(handle: int, center_cell: int, moving_district_id: int = 0) -> Dictionary:
+	return _world_ext.preview_country_admin_district(handle, center_cell, moving_district_id) if _configured else {}
 
 func cell_district_info(cell: int) -> Dictionary:
 	return _world_ext.get_country_cell_district_info(cell) if _configured else {}
@@ -494,52 +497,42 @@ func world_district_overlay_snapshot() -> Dictionary:
 func capture_district_topology(neighbors: PackedInt32Array, base_landform: PackedByteArray,
 		base_vegetation: PackedByteArray, has_river: PackedByteArray,
 		canal_edge_mask: PackedByteArray = PackedByteArray()) -> Dictionary:
-	if not _configured:
-		return {"ok": false, "reason": "country_not_configured"}
-	return _world_ext.capture_country_district_topology(
-		neighbors, base_landform, base_vegetation, has_river, canal_edge_mask)
+	return _world_ext.capture_country_district_topology(neighbors, base_landform,
+		base_vegetation, has_river, canal_edge_mask) if _configured else {"ok": false, "reason": "country_not_configured"}
 
 func refresh_district_canals(canal_edge_mask: PackedByteArray) -> Dictionary:
-	if not _configured:
-		return {"ok": false, "reason": "country_not_configured"}
-	return _world_ext.refresh_country_district_canals(canal_edge_mask)
+	return _world_ext.refresh_country_district_canals(canal_edge_mask) if _configured else {"ok": false, "reason": "country_not_configured"}
 
-func submit_add_admin_district(handle: int, center_cell: int, effective_day: int,
-		display_name: String = "", sequence: int = 0) -> Dictionary:
-	return submit([DistrictFacade.add_command(
-		Opcode.ADD_ADMIN_DISTRICT, handle, center_cell, effective_day, display_name, sequence)])
+func submit_add_admin_district(handle: int, center_cell: int, effective_day: int, display_name: String = "", sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.add_command(Opcode.ADD_ADMIN_DISTRICT, handle, center_cell, effective_day, display_name, sequence)])
 
-func submit_remove_admin_district(handle: int, district_id: int, effective_day: int,
-		center_cell: int = -1, sequence: int = 0) -> Dictionary:
-	return submit([DistrictFacade.remove_command(
-		Opcode.REMOVE_ADMIN_DISTRICT, handle, district_id, effective_day, center_cell, sequence)])
+func submit_remove_admin_district(handle: int, district_id: int, effective_day: int, center_cell: int = -1, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.remove_command(Opcode.REMOVE_ADMIN_DISTRICT, handle, district_id, effective_day, center_cell, sequence)])
 
-func submit_set_district_tax_default(handle: int, district_id: int, kind: int, rate_bp: int,
-		effective_day: int, assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
-	return submit([DistrictFacade.tax_default_command(
-		Opcode.SET_DISTRICT_TAX_DEFAULT, handle, district_id, kind, rate_bp, effective_day, assessment_mode, sequence)])
+func submit_move_admin_district(handle: int, district_id: int, center_cell: int, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.move_command(Opcode.MOVE_ADMIN_DISTRICT, handle, district_id, center_cell, effective_day, sequence)])
 
-func submit_set_district_tax_override(handle: int, district_id: int, kind: int,
-		item_id: StringName, rate_bp: int, effective_day: int,
-		assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
+func submit_rename_admin_district(handle: int, district_id: int, display_name: String, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.rename_command(Opcode.RENAME_ADMIN_DISTRICT, handle, district_id, display_name, effective_day, sequence)])
+
+func submit_set_district_tax_default(handle: int, district_id: int, kind: int, rate_bp: int, effective_day: int, assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.tax_default_command(Opcode.SET_DISTRICT_TAX_DEFAULT, handle, district_id, kind, rate_bp, effective_day, assessment_mode, sequence)])
+
+func submit_clear_district_tax_default(handle: int, district_id: int, kind: int, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.tax_clear_default_command(Opcode.CLEAR_DISTRICT_TAX_DEFAULT, handle, district_id, kind, effective_day, sequence)])
+
+func submit_set_district_tax_override(handle: int, district_id: int, kind: int, item_id: StringName, rate_bp: int, effective_day: int, assessment_mode: int = TAX_MODE_PERCENT_BP, sequence: int = 0) -> Dictionary:
 	var item := _tax_item_index(kind, item_id)
-	if item < 0:
-		return {"ok": false, "reason": "country_district_tax_item_unknown"}
-	return submit([DistrictFacade.tax_override_command(
-		Opcode.SET_DISTRICT_TAX_OVERRIDE, handle, district_id, kind, item, rate_bp, effective_day, assessment_mode, sequence)])
+	return {"ok": false, "reason": "country_district_tax_item_unknown"} if item < 0 else submit([
+		DistrictFacade.tax_override_command(Opcode.SET_DISTRICT_TAX_OVERRIDE, handle, district_id, kind, item, rate_bp, effective_day, assessment_mode, sequence)])
 
-func submit_clear_district_tax_override(handle: int, district_id: int, kind: int,
-		item_id: StringName, effective_day: int, sequence: int = 0) -> Dictionary:
+func submit_clear_district_tax_override(handle: int, district_id: int, kind: int, item_id: StringName, effective_day: int, sequence: int = 0) -> Dictionary:
 	var item := _tax_item_index(kind, item_id)
-	if item < 0:
-		return {"ok": false, "reason": "country_district_tax_item_unknown"}
-	return submit([DistrictFacade.tax_clear_override_command(
-		Opcode.CLEAR_DISTRICT_TAX_OVERRIDE, handle, district_id, kind, item, effective_day, sequence)])
+	return {"ok": false, "reason": "country_district_tax_item_unknown"} if item < 0 else submit([
+		DistrictFacade.tax_clear_override_command(Opcode.CLEAR_DISTRICT_TAX_OVERRIDE, handle, district_id, kind, item, effective_day, sequence)])
 
-func submit_clear_district_tax_policy(handle: int, district_id: int,
-		effective_day: int, sequence: int = 0) -> Dictionary:
-	return submit([DistrictFacade.tax_clear_policy_command(
-		Opcode.CLEAR_DISTRICT_TAX_POLICY, handle, district_id, effective_day, sequence)])
+func submit_clear_district_tax_policy(handle: int, district_id: int, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([DistrictFacade.tax_clear_policy_command(Opcode.CLEAR_DISTRICT_TAX_POLICY, handle, district_id, effective_day, sequence)])
 
 
 func fiscal_snapshot(handle: int) -> Dictionary:

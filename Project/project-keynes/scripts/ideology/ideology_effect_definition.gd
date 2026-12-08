@@ -83,10 +83,13 @@ enum TargetSelectorKind {
 	## X9-b: resolve qualifying families to stable family handles. `param[1]` is
 	## the minimum active branch count; `param[0]` is the family cap (32 = all).
 	FAMILY_OWNED = 17,
+	NEIGHBORS_R1_ONLY = 18,
+	SAME_ADMIN_DISTRICT = 19,
+	SAME_DISTRICT_HINTERLAND = 20,
 	## Authoring ceiling. Validate against this, never against a named kind:
 	## the previous check compared with DISTANCE_N, so kinds 12 and 13 were
 	## rejected by the authoring layer long after the runtime accepted them.
-	SELECTOR_MAX_KIND = 17,
+	SELECTOR_MAX_KIND = 20,
 }
 
 ## Hard cap mirrored from EffectRuntime::SELECTOR_MAX_CELLS.
@@ -115,7 +118,8 @@ static func selector_cell_ceiling(kind: int) -> int:
 		# Hex ring sizes, EXCLUDING the source cell: ring 1 is 6 cells, rings
 		# 1+2 are 18. Verified against
 		# `economy_runtime_effect_selector_tests.cpp:206-226`.
-		TargetSelectorKind.NEIGHBORS_R1:
+		TargetSelectorKind.NEIGHBORS_R1, \
+		TargetSelectorKind.NEIGHBORS_R1_ONLY:
 			return 6
 		TargetSelectorKind.NEIGHBORS_R2:
 			return 18
@@ -126,7 +130,9 @@ static func selector_cell_ceiling(kind: int) -> int:
 		TargetSelectorKind.TAG_SOURCE_R1, \
 		TargetSelectorKind.TAG_SOURCE_R2, \
 		TargetSelectorKind.TAG_SOURCE_COUNT, \
-		TargetSelectorKind.FAMILY_OWNED:
+		TargetSelectorKind.FAMILY_OWNED, \
+		TargetSelectorKind.SAME_ADMIN_DISTRICT, \
+		TargetSelectorKind.SAME_DISTRICT_HINTERLAND:
 			return SELECTOR_NO_CELL_CAP
 		_:
 			# Fail closed: an unknown kind keeps the legacy bound rather than

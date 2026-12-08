@@ -335,6 +335,8 @@ bool NativeEconomyRuntime::reconcile_market_topology(
     if (!rebuild_market_cell_ranges(error)) return false;
     rebuild_market_merchant_ranges();
     rebuild_incremental_audit_shadow();
+    mark_family_behavior_cache_dirty(FAMILY_BEHAVIOR_DIRTY_EFFECT_BINDINGS);
+    _lineage_district_fanout_dirty = true;
     _last_district_topology_hash = district_topology_hash;
     return true;
 }

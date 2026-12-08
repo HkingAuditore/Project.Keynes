@@ -702,6 +702,8 @@ bool NativeSimulationHost::start(RuntimeSimulationMode mode,
         _state.store(RuntimeWorkerState::STOPPED, std::memory_order_release);
         return false;
     }
+    if (restore_pending)
+        restore_effect_transport(_pending_restore_bundle.effect_transport_bytes);
     if (restore_pending && has_ecp2 && mode == RuntimeSimulationMode::ACTIVE &&
         (wanted & runtime_domain_mask(RuntimeDomainId::ECONOMY)) != 0u &&
         _economy_auto_pod_active.load(std::memory_order_acquire) &&
@@ -722,8 +724,6 @@ bool NativeSimulationHost::start(RuntimeSimulationMode mode,
     if (restore_pending && !restore_trigger_transport(_pending_restore_bundle.trigger_transport_bytes, ecp2_apply_error, true)) {
         set_fault(ecp2_apply_error.c_str()); return false;
     }
-    if (restore_pending)
-        restore_effect_transport(_pending_restore_bundle.effect_transport_bytes);
     if (restore_pending && _world_environment && _economy_production_runtime &&
         _economy_production_runtime->worker_resource_seeded()) {
         std::lock_guard<std::mutex> display(_resource_display_mutex);

@@ -529,6 +529,7 @@ bool NativeEconomyRuntime::commit_structural(const StructuralCommand &cmd,
         population_store().population.write_scalar(destination, saturating_add(
             population_before, cmd.population, _saturation_count), market_mutation_sink());
         apply_family_birth_attribution(destination, cmd.population);
+        record_family_synergy_population_growth(cmd.cell, cmd.population);
         _structural_touched_cells.push_back(cmd.cell);
         std::vector<EventLeg> legs;
         if (trace_detail_for_cell(cmd.cell)) {

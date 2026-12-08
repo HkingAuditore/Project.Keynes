@@ -639,7 +639,7 @@ bool NativeCountryRuntime::prepare_country_slice(
                        command.opcode <= COMMAND_CLEAR_CELL_TAX_POLICY) {
                 _command_batch.stage_cell_tax = true;
             } else if (command.opcode >= COMMAND_ADD_ADMIN_DISTRICT &&
-                       command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+                       command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
                 _command_batch.stage_admin_districts = true;
                 _command_batch.stage_cell_tax = true;
             }

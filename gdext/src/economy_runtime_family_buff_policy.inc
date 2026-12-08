@@ -48,7 +48,13 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
         slot = clamp_factor_q16(mixed);
     };
     std::array<int64_t, FAMILY_METRIC_COUNT> metrics{};
+    std::set<std::pair<uint64_t, std::string>> seen_branch_effects;
+    std::set<std::pair<int32_t, int32_t>> seen_family_district_kin;
+    std::set<std::pair<int32_t, int32_t>> seen_family_district_rivalry;
     for (const FamilyEffectBinding &binding : _family_effect_bindings) {
+        if (!seen_branch_effects.insert(
+                {binding.branch_handle, binding.definition_key}).second)
+            continue;
         int32_t branch = -1;
         int32_t family = -1;
         if (!family_influences().valid_handle(binding.branch_handle, branch) ||
@@ -58,8 +64,7 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
         const int32_t prestige = std::clamp<int32_t>(
             family_influences().prestige_level[branch], 0, 5);
         const int32_t magnitude = clamp_factor_q16(binding.strength_q16);
-        // Direct policies consume only these five signals. Most bindings have
-        // no metric condition and need no population/building/resource scans.
+        // Direct policies consume only the masked signals they gate on.
         MetricMask mask;
         if (binding.definition_key == kEffectWorkRelief)
             mask.set(FAMILY_METRIC_CELL_UNEMPLOYMENT_Q16);
@@ -70,6 +75,22 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
         else if (binding.definition_key == kEffectOneIndustry) {
             mask.set(FAMILY_METRIC_CELL_DOMINANT_SECTOR_ID);
             mask.set(FAMILY_METRIC_CELL_DOMINANT_SECTOR_SHARE_Q16);
+        } else if (binding.definition_key == "family.effect.siphon_metropolis") {
+            mask.set(FAMILY_METRIC_CELL_POP_VS_NEIGHBOR_AVG_Q16);
+        } else if (binding.definition_key == "family.effect.furnace_devours_woods") {
+            mask.set(FAMILY_METRIC_CELL_HAS_EXTRACTIVE_OR_MANUFACTURING_BUILDING);
+        } else if (binding.definition_key == "family.effect.famine_broker") {
+            mask.set(FAMILY_METRIC_CELL_ESSENTIALS_SHORTAGE_Q16);
+            mask.set(FAMILY_METRIC_CELL_NEIGHBOR_SHORTAGE_CELL_COUNT);
+        } else if (binding.definition_key == "family.effect.district_kin_network") {
+            mask.set(FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT);
+        } else if (binding.definition_key == "family.effect.tribute_metropolis") {
+            mask.set(FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR);
+            mask.set(FAMILY_METRIC_DISTRICT_CELL_COUNT);
+        } else if (binding.definition_key == "family.effect.oligarch_rivalry") {
+            mask.set(FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT);
+        } else if (binding.definition_key == "family.effect.tax_farmer_magnate") {
+            mask.set(FAMILY_METRIC_CELL_NET_TAX_BURDEN_Q16);
         }
         fill_family_behavior_metrics(family, branch, cell, metrics.data(),
             FAMILY_METRIC_COUNT, mask);
@@ -207,6 +228,165 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
         } else if (binding.definition_key == kEffectSplitDowry) {
             apply_family_split_policy_flags(family,
                 FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION, 0);
+        } else if (binding.definition_key == "family.effect.siphon_metropolis" &&
+                   cell >= 0 && static_cast<size_t>(cell) < cells &&
+                   _epoch_cell_sector_output_factor_q16.size() == sector_span &&
+                   _building_neighbors.size() == cells * 6U) {
+            if (metrics[FAMILY_METRIC_CELL_POP_VS_NEIGHBOR_AVG_Q16] > Q16_ONE) {
+                static constexpr int32_t kSiphonPenaltyQ16[6] = {
+                    6554, 6554, 9175, 11796, 14418, 18350
+                };
+                const int32_t pen_factor = clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) - kSiphonPenaltyQ16[prestige]);
+                for (int32_t dir = 0; dir < 6; ++dir) {
+                    const int32_t nb = _building_neighbors[
+                        static_cast<size_t>(cell) * 6U + static_cast<size_t>(dir)];
+                    if (nb < 0 || static_cast<size_t>(nb) >= cells || nb == cell)
+                        continue;
+                    mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                        static_cast<size_t>(nb) * 5U + 2U], pen_factor);
+                    mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                        static_cast<size_t>(nb) * 5U + 4U], pen_factor);
+                    stamp_cell(nb);
+                }
+            }
+        } else if (binding.definition_key == "family.effect.furnace_devours_woods" &&
+                   cell >= 0 && static_cast<size_t>(cell) < cells &&
+                   _epoch_cell_sector_output_factor_q16.size() == sector_span) {
+            if (metrics[FAMILY_METRIC_CELL_HAS_EXTRACTIVE_OR_MANUFACTURING_BUILDING] >=
+                Q16_ONE) {
+                static constexpr int32_t kFurnaceBonusQ16[6] = {
+                    10486, 10486, 17039, 24904, 34079, 45875
+                };
+                const int32_t boost_factor = clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) + kFurnaceBonusQ16[prestige]);
+                mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                    static_cast<size_t>(cell) * 5U + 1U], boost_factor);
+                mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                    static_cast<size_t>(cell) * 5U + 2U], boost_factor);
+                stamp_cell(cell);
+            }
+        } else if (binding.definition_key == "family.effect.famine_broker") {
+            if (metrics[FAMILY_METRIC_CELL_ESSENTIALS_SHORTAGE_Q16] <
+                    Q16_ONE * 5 / 100 &&
+                metrics[FAMILY_METRIC_CELL_NEIGHBOR_SHORTAGE_CELL_COUNT] >= Q16_ONE) {
+                static constexpr int32_t kFamineInvestPerCellQ16[6] = {
+                    13107, 13107, 22938, 32768, 45875, 62259
+                };
+                const int64_t cnt = std::clamp<int64_t>(
+                    metrics[FAMILY_METRIC_CELL_NEIGHBOR_SHORTAGE_CELL_COUNT] /
+                        Q16_ONE,
+                    1, 6);
+                const int32_t factor = clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) +
+                    cnt * kFamineInvestPerCellQ16[prestige]);
+                mix_family_factor(_family_investment_factor_q16[
+                    static_cast<size_t>(family)], factor);
+            }
+        } else if (binding.definition_key == "family.effect.district_kin_network" &&
+                   cell >= 0) {
+            if (metrics[FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT] >=
+                2 * Q16_ONE) {
+                const int32_t market =
+                    static_cast<size_t>(cell) < market_store().cell_to_market.size()
+                        ? market_store().cell_to_market[static_cast<size_t>(cell)]
+                        : cell;
+                if (seen_family_district_kin.insert({family, market}).second) {
+                    static constexpr int32_t kKinInvestPerBranchQ16[6] = {
+                        6554, 6554, 10486, 15729, 20972, 27525
+                    };
+                    const int64_t cnt = std::clamp<int64_t>(
+                        metrics[FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT] /
+                            Q16_ONE,
+                        2, 5);
+                    const int32_t factor = clamp_factor_q16(
+                        static_cast<int64_t>(Q16_ONE) +
+                        cnt * kKinInvestPerBranchQ16[prestige]);
+                    mix_family_factor(_family_investment_factor_q16[
+                        static_cast<size_t>(family)], factor);
+                }
+            }
+        } else if (binding.definition_key == "family.effect.tribute_metropolis" &&
+                   cell >= 0 && static_cast<size_t>(cell) < cells &&
+                   _epoch_cell_sector_output_factor_q16.size() == sector_span) {
+            if (metrics[FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR] >= Q16_ONE &&
+                metrics[FAMILY_METRIC_DISTRICT_CELL_COUNT] >= 3 * Q16_ONE) {
+                const int32_t market =
+                    static_cast<size_t>(cell) < market_store().cell_to_market.size()
+                        ? market_store().cell_to_market[static_cast<size_t>(cell)]
+                        : -1;
+                if (market >= 0 && market_district_id(market) > 0 &&
+                    static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+                    static constexpr int32_t kTributePenaltyQ16[6] = {
+                        3932, 3932, 5898, 7864, 10486, 13107
+                    };
+                    const int32_t pen_factor = clamp_factor_q16(
+                        static_cast<int64_t>(Q16_ONE) - kTributePenaltyQ16[prestige]);
+                    const int32_t anchor = market_anchor_cell(market);
+                    for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+                         k < _market_cell_offsets[static_cast<size_t>(market) + 1U];
+                         ++k) {
+                        if (k < 0 || static_cast<size_t>(k) >= _market_cells.size())
+                            continue;
+                        const int32_t mc = _market_cells[static_cast<size_t>(k)];
+                        if (mc < 0 || static_cast<size_t>(mc) >= cells ||
+                            mc == anchor)
+                            continue;
+                        for (uint32_t s = 0; s < 5U; ++s) {
+                            mix_family_factor(_epoch_cell_sector_output_factor_q16[
+                                static_cast<size_t>(mc) * 5U + s], pen_factor);
+                        }
+                        stamp_cell(mc);
+                    }
+                }
+            }
+        } else if (binding.definition_key == "family.effect.oligarch_rivalry" &&
+                   cell >= 0) {
+            if (metrics[FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT] >=
+                3 * Q16_ONE) {
+                const int32_t market =
+                    static_cast<size_t>(cell) < market_store().cell_to_market.size()
+                        ? market_store().cell_to_market[static_cast<size_t>(cell)]
+                        : cell;
+                if (seen_family_district_rivalry.insert({family, market}).second) {
+                    static constexpr int32_t kRivalryInvestPerOtherQ16[6] = {
+                        7864, 7864, 13107, 19661, 27525, 36045
+                    };
+                    const int64_t other_cnt = std::clamp<int64_t>(
+                        metrics[FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT] /
+                            Q16_ONE - 1,
+                        1, 6);
+                    const int32_t factor = clamp_factor_q16(
+                        static_cast<int64_t>(Q16_ONE) +
+                        other_cnt * kRivalryInvestPerOtherQ16[prestige]);
+                    mix_family_factor(_family_investment_factor_q16[
+                        static_cast<size_t>(family)], factor);
+                }
+            }
+        } else if (binding.definition_key == "family.effect.baby_boom_expansion") {
+            const int32_t stacks = family_flywheel_active_stacks(
+                family_influences().stable_id[branch],
+                FAMILY_FLYWHEEL_BABY_BOOM_EXPANSION);
+            if (stacks > 0) {
+                static constexpr int32_t kBabyBoomInvestPerStackQ16[6] = {
+                    13107, 13107, 20972, 30147, 40632, 52429
+                };
+                const int32_t factor = clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) +
+                    static_cast<int64_t>(stacks) *
+                        kBabyBoomInvestPerStackQ16[prestige]);
+                mix_family_factor(_family_investment_factor_q16[
+                    static_cast<size_t>(family)], factor);
+            }
+        } else if (binding.definition_key == "family.effect.tax_farmer_magnate") {
+            if (metrics[FAMILY_METRIC_CELL_NET_TAX_BURDEN_Q16] >=
+                Q16_ONE * 15 / 100) {
+                static constexpr int32_t kTaxFarmerPayFactorQ16[6] = {
+                    60293, 60293, 56361, 52429, 47841, 42598
+                };
+                mix_family_factor(_family_purchase_factor_q16[
+                    static_cast<size_t>(family)], kTaxFarmerPayFactorQ16[prestige]);
+            }
         }
     }
     std::sort(_family_policy_stamped_cells.begin(), _family_policy_stamped_cells.end());

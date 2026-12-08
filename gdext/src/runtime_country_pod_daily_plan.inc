@@ -47,7 +47,7 @@ bool RuntimeCountryPodAuthority::plan_day(
         }
         if (!apply_command(plan.next_state, command, plan, error)) {
             if (command.opcode >= CountryApi::COMMAND_ADD_ADMIN_DISTRICT &&
-                command.opcode <= CountryApi::COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+                command.opcode <= CountryApi::COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
                 plan.rejected_admin_districts.push_back({command, error});
                 it = plan.commands.erase(it);
                 error.clear();

@@ -21,13 +21,13 @@ layout_mode = 2
 theme_type_variation = &"PKDossierMuted"
 
 [node name="BtnEco" type="Button" parent="."]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(52, 38)
 layout_mode = 2
 text = "经济"
 theme_type_variation = &"PKDossierLink"
 
 [node name="BtnLoc" type="Button" parent="."]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(52, 38)
 layout_mode = 2
 text = "定位"
 theme_type_variation = &"PKDossierLink"

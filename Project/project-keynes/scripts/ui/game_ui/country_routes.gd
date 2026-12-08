@@ -4,6 +4,8 @@ const SelectedCellRoutes = preload("res://scripts/ui/game_ui/selected_cell_route
 
 const ColonizationRoutes = preload("res://scripts/ui/game_ui/colonization_routes.gd")
 const MilitaryPeaceRoutes = preload("res://scripts/ui/game_ui/military_peace_routes.gd")
+const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
+var _dock_routes := CountryDockRoutesScript.new()
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
@@ -61,10 +63,12 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 		host._close_era_panel()
 	if host._country_panel == null or host._country_view_model == null:
 		return
-	if host._country_panel.is_docked():
-		host._country_panel.set_docked(false)
-		if host._player_controller != null and host._player_controller.has_method("clear_cell_highlights"):
-			host._player_controller.clear_cell_highlights()
+	var was_open := bool(host._country_panel.is_panel_open())
+	var was_docked := bool(host._country_panel.is_docked())
+	var prev_section := String(host._country_panel.current_section())
+	if was_docked and not CountryDockRoutesScript.should_preserve_dock(
+			was_open, was_docked, prev_section, section_id, host._country_panel):
+		_dock_routes.on_undock_requested(host)
 	# 打开国家面板时纸签悬浮卡必须退场：它盖在面板边缘，也没必要再读旧值。
 	host._status_card_generation += 1
 	host._status_card_kind = ""
@@ -93,6 +97,8 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 	var cached = host._country_view_model.cached_section(section_id)
 	if not cached.is_empty():
 		host._country_panel.show_section(section_id, cached)
+		if host._country_panel.is_docked():
+			_dock_routes.sync_docked_environment(host)
 		host._record_country_ui_perf("panel_open_cache", true, 0.0,
 			host._country_section_mask(section_id))
 		host._country_dirty_domains &= ~host._country_section_mask(section_id)
@@ -103,6 +109,8 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 		"reason": "正在载入已提交数据",
 	})
 	host.call_deferred("_load_country_section_deferred", section_id, generation)
+	if host._country_panel.is_docked():
+		_dock_routes.sync_docked_environment(host)
 
 
 
@@ -131,33 +139,23 @@ func _load_country_section_deferred(host, section_id: String, generation: int) -
 
 
 func _locate_cell_from_country_panel(host, cell_index: int) -> void:
-	host.close_country_panel()
-	if host._player_controller == null or host._map == null:
-		return
-	var cell = host._map.cell_at(cell_index)
-	if cell != null:
-		host._player_controller.select_cell(cell)
+	_dock_routes.locate_cell_from_country_panel(host, cell_index)
 
-
-## "A card acts here." Same shape as the single-cell locate above — close the
-## panel first, because it is full-bleed and would cover the very hexes we are
-## about to paint — but the map side receives a set instead of a selection.
 
 func _on_target_cells_from_country_panel(host, cells: PackedInt32Array) -> void:
-	if host._player_controller == null:
-		return
-	# Dock the shell beside the map instead of closing it. Closing was the old
-	# behaviour and it threw away the card the player was reading at the exact
-	# moment they asked "where does this act?" — the highlight outlived the
-	# panel, but so did the question of which card had painted it.
-	if host._country_panel != null and host._country_panel.is_panel_open():
-		host._country_panel.set_docked(true)
-	host._player_controller.highlight_cells(cells)
+	_dock_routes.target_cells_from_country_panel(host, cells)
+
+
+func _on_dock_from_country_panel(host) -> void:
+	_dock_routes.on_dock_requested(host)
 
 
 func _on_undock_from_country_panel(host) -> void:
-	if host._player_controller != null and host._player_controller.has_method("clear_cell_highlights"):
-		host._player_controller.clear_cell_highlights()
+	_dock_routes.on_undock_requested(host)
+
+
+func _on_country_spatial_context_changed(host) -> void:
+	_dock_routes.on_spatial_context_changed(host)
 
 
 ## 物资详情逐单商路翻页：只更新请求 offset，再走既有对象详情 payload 通道重建。
@@ -196,6 +194,7 @@ func close_country_panel(host) -> void:
 			host._on_district_planning_toggled(false)
 		host._country_panel.set_docked(false)
 		host._country_panel.close_panel()
+	_dock_routes.on_panel_closed(host)
 	# A closed panel never needs a fresh Native query. Drop only dynamic section
 	# models so the next open starts from a committed shell and loads details
 	# through the deferred section path; the static catalog remains session-cached.

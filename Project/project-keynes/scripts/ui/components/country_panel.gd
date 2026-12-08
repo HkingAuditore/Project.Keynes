@@ -4,6 +4,7 @@ class_name CountryPanel
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const CountryMobileShell = preload("res://scripts/ui/components/country_mobile_shell.gd")
+const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
 
 # Each country affair is a standalone full-bleed screen. The shell owns nothing
 # but framing, so no screen inherits another domain's dossier chrome or tabs.
@@ -14,7 +15,9 @@ signal locate_cell_requested(cell: int)
 ## a card with a per-cell selector resolves to. Kept separate because the two
 ## receivers differ: one selects a hex, the other paints a set.
 signal target_cells_requested(cells: PackedInt32Array)
+signal dock_requested()
 signal undock_requested()
+signal spatial_context_changed()
 ## 议和不再是卷宗里的内联卡：战争页只发「为这场战争开窗口」，条款与地图交割在
 ## MilitaryPeaceWindow 里。转发一层，和 localization / target_cells 同一个出口。
 signal peace_negotiation_requested(war_id: int)
@@ -23,6 +26,8 @@ signal peace_negotiation_requested(war_id: int)
 signal military_dossier_requested(kind: String, id: int, cell: int)
 signal tax_paint_requested(profile: Dictionary)
 signal district_planning_toggled(active: bool)
+signal district_planning_requested(active: bool, moving_district_id: int)
+signal district_hover_focus_changed(district_id: int)
 
 const SECTION_DEFINITIONS := [
 	{"id": "technology", "label": "科技", "title": "科技研究", "subtitle": "", "icon": &"country.technology", "hud_icon": &"hud.country.technology", "accent": UITokens.CLIMATE, "available": true},
@@ -124,6 +129,11 @@ func _ready() -> void:
 	IconButton.apply(compact_close, &"action.close", IconButton.SMALL, "关闭国家事务")
 	compact_close.pressed.connect(close_from_player)
 	UIAnimation.bind_tactile_button(compact_close)
+	for dock_path in ["%DockMapButton", "%DesktopDockMapButton"]:
+		var dock_btn := get_node_or_null(dock_path) as Button
+		if dock_btn != null:
+			dock_btn.pressed.connect(dock_from_player)
+			UIAnimation.bind_tactile_button(dock_btn)
 	for restore_path in ["%RestoreFullButton", "%DesktopRestoreFullButton"]:
 		var restore_btn := get_node_or_null(restore_path) as Button
 		if restore_btn != null:
@@ -140,6 +150,19 @@ func _ready() -> void:
 	if not _mobile_nav.resized.is_connected(_sync_mobile_nav_width):
 		_mobile_nav.resized.connect(_sync_mobile_nav_width)
 	_economy_dossier.locate_cell_requested.connect(func(cell): locate_cell_requested.emit(cell))
+	if _economy_dossier.has_signal("target_cells_requested"):
+		_economy_dossier.target_cells_requested.connect(func(cells: PackedInt32Array) -> void:
+			target_cells_requested.emit(cells))
+	if _economy_dossier.has_signal("district_hover_focus_changed"):
+		_economy_dossier.district_hover_focus_changed.connect(func(did: int) -> void:
+			district_hover_focus_changed.emit(did))
+	if _economy_dossier.has_signal("chapter_changed"):
+		_economy_dossier.chapter_changed.connect(func(_ch: String) -> void:
+			_sync_docked_chrome()
+			spatial_context_changed.emit())
+	if _technology_workspace.has_signal("target_cells_requested"):
+		_technology_workspace.connect("target_cells_requested", func(cells: PackedInt32Array) -> void:
+			target_cells_requested.emit(cells))
 	if _economy_dossier.has_signal("open_district_tax_requested"):
 		_economy_dossier.open_district_tax_requested.connect(func(did: int) -> void:
 			focus_economy_district_tax(did))
@@ -167,6 +190,16 @@ func _ready() -> void:
 	if _politics_workspace.has_signal("district_planning_toggled"):
 		_politics_workspace.district_planning_toggled.connect(
 			func(active: bool) -> void: district_planning_toggled.emit(active))
+	if _politics_workspace.has_signal("district_planning_requested"):
+		_politics_workspace.district_planning_requested.connect(
+			func(active: bool, moving_id: int) -> void: district_planning_requested.emit(active, moving_id))
+	if _politics_workspace.has_signal("district_hover_focus_changed"):
+		_politics_workspace.district_hover_focus_changed.connect(
+			func(did: int) -> void: district_hover_focus_changed.emit(did))
+	if _politics_workspace.has_signal("tab_changed"):
+		_politics_workspace.tab_changed.connect(func(_tab: String) -> void:
+			_sync_docked_chrome()
+			spatial_context_changed.emit())
 	# 军事面板与家族/理念同一条「作用在这些格」语义：地图侧只认信号，不认面板。
 	if _military_workspace != null:
 		if _military_workspace.has_signal("target_cells_requested"):
@@ -312,11 +345,36 @@ func focus_politics_chapter(chapter_id: String, district_id: int = 0) -> void:
 		_politics_workspace.select_tab(chapter_id)
 
 
+func dock_from_player() -> void:
+	if _docked or not supports_manual_dock():
+		return
+	set_docked(true)
+	dock_requested.emit()
+
+
 func undock_from_player() -> void:
 	var was_docked := _docked
 	set_docked(false)
 	if was_docked:
 		undock_requested.emit()
+
+
+func politics_active_tab() -> String:
+	return String(_politics_workspace.active_tab()) \
+		if _politics_workspace != null and _politics_workspace.has_method("active_tab") else "regime"
+
+
+func supports_manual_dock() -> bool:
+	return CountryDockRoutesScript.supports_manual_dock(_section_id, politics_active_tab())
+
+
+func desired_dock_overlay_mode() -> int:
+	return CountryDockRoutesScript.desired_overlay_mode(_section_id, politics_active_tab(), _economy_dossier)
+
+
+func focused_dock_district_id() -> int:
+	return int(_economy_dossier.focused_district_id()) \
+		if _section_id == "economy" and _economy_dossier != null and _economy_dossier.has_method("focused_district_id") else 0
 
 
 ## Dock the shell beside the map instead of over it.
@@ -334,15 +392,34 @@ func undock_from_player() -> void:
 func set_docked(enabled: bool) -> void:
 	if _docked == enabled:
 		return
+	var prev_left := _center.offset_left if _center != null else 16.0
 	_docked = enabled
 	_sync_docked_chrome()
-	if is_inside_tree():
-		call_deferred("_update_responsive_layout")
-	else:
-		_update_responsive_layout()
+	_update_responsive_layout()
+	if _center != null and is_visible_in_tree() and not UIAnimation.reduced_motion():
+		var target_left := _center.offset_left
+		if absf(target_left - prev_left) > 4.0:
+			_center.offset_left = prev_left
+			var tw := create_tween()
+			tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(_center, "offset_left", target_left, 0.18)
 
 
 func _sync_docked_chrome() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if _docked else Control.MOUSE_FILTER_STOP
+	var scrim := get_node_or_null("Scrim") as Control
+	if scrim != null:
+		scrim.visible = not _docked
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if _docked else Control.MOUSE_FILTER_STOP
+	if _dialog != null:
+		_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
+	var can_dock := not _docked and supports_manual_dock()
+	var dock_btn := get_node_or_null("%DockMapButton") as Control
+	if dock_btn != null:
+		dock_btn.visible = can_dock
+	var desktop_dock_btn := get_node_or_null("%DesktopDockMapButton") as Control
+	if desktop_dock_btn != null:
+		desktop_dock_btn.visible = can_dock
 	var restore_btn := get_node_or_null("%RestoreFullButton") as Control
 	if restore_btn != null:
 		restore_btn.visible = _docked
@@ -373,9 +450,9 @@ func update_district_planning_preview(info: Dictionary) -> void:
 		_politics_workspace.update_district_planning_preview(info)
 
 
-func notify_district_planning_result(ok: bool, msg: String) -> void:
+func notify_district_planning_result(ok: bool, msg: String, moved_id: int = 0, new_center: int = -1) -> void:
 	if _politics_workspace != null and _politics_workspace.has_method("notify_district_planning_result"):
-		_politics_workspace.notify_district_planning_result(ok, msg)
+		_politics_workspace.notify_district_planning_result(ok, msg, moved_id, new_center)
 
 
 ## Pure geometry, so the dock can be asserted without a live viewport: the
@@ -445,6 +522,7 @@ func _apply_section() -> void:
 	_country_title.text = String(_model.get("country_name", "国家事务"))
 	_country_subtitle.text = _country_summary_line()
 	_update_navigation_state()
+	_sync_docked_chrome()
 	var technology_open := _section_id == "technology"
 	var economy_open := _section_id == "economy"
 	var politics_open := _section_id == "politics"

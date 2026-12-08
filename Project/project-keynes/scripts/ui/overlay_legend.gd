@@ -595,11 +595,17 @@ func _rebuild_discrete_list(mode: int) -> void:
 		names.append("有分布")
 		colors.append(_categorical_color(maxi(_legend_bucket, 0), 0.22))
 	elif mode == OverlayMode.MODE.ADMIN_DISTRICTS:
-		names = ["行政区划（分色）", "行政治所", "未归区散地"]
+		names = [
+			"本国行政区（水彩分色）",
+			"首都官印 / 行省治所",
+			"本国未归区散地（斜纹）",
+			"外国区划（压暗·悬停显详）",
+		]
 		colors = [
 			Color(0.74, 0.36, 0.30),
 			Color(0.95, 0.80, 0.36),
 			Color(0.62, 0.57, 0.48),
+			Color(0.24, 0.22, 0.20),
 		]
 	_discrete_list.columns = 1 if names.size() <= 4 else 2
 	var rows_count := ceili(float(names.size()) / float(_discrete_list.columns))
@@ -616,7 +622,7 @@ func _rebuild_discrete_list(mode: int) -> void:
 
 
 ## 鼠标悬停地图地块时自动高亮图例中对应的那一档，方便色块与名称实时对照。
-func highlight_cell(map: MapData, cell_index: int) -> void:
+func highlight_cell(map: MapData, cell_index: int, country_facade = null) -> void:
 	if not visible or not OverlayMode.is_discrete(_current_mode):
 		return
 	var bucket := -1
@@ -635,6 +641,22 @@ func highlight_cell(map: MapData, cell_index: int) -> void:
 			OverlayMode.MODE.BIO_OCCUPANCY:
 				if _legend_bucket >= 0 and cell_index < map.bio_occupancy_bits_arr.size():
 					bucket = 0 if (int(map.bio_occupancy_bits_arr[cell_index]) & (1 << _legend_bucket)) != 0 else -1
+			OverlayMode.MODE.ADMIN_DISTRICTS:
+				if country_facade != null and country_facade.has_method("cell_district_info"):
+					var info: Dictionary = country_facade.cell_district_info(cell_index)
+					if bool(info.get("ok", false)) and int(info.get("country_slot", -1)) >= 0:
+						var is_player := true
+						if country_facade.has_method("cell_summary"):
+							var cs: Dictionary = country_facade.cell_summary(cell_index)
+							is_player = bool(cs.get("is_player", true)) if cs.has("is_player") else is_player
+						if not is_player:
+							bucket = 3
+						elif bool(info.get("is_center", false)):
+							bucket = 1
+						elif bool(info.get("is_covered", false)):
+							bucket = 0
+						else:
+							bucket = 2
 	if bucket == _highlighted_bucket:
 		return
 	_highlighted_bucket = bucket

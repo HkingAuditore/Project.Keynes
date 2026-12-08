@@ -1,4 +1,4 @@
-// Administrative district command cases (opcodes 29..34) for country_core_apply_commands.cpp.
+// Administrative district command cases (opcodes 29..37) for country_core_apply_commands.cpp.
 
     case 29: { // add admin district
         if (!country_core_validate_target(state, command, slot, error)) return false;
@@ -60,10 +60,65 @@
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
         return true;
     }
+    case 35: { // move admin district center cell (preserves district_id, tax_policy_id, name_override)
+        if (!country_core_validate_target(state, command, slot, error)) return false;
+        if (command.cell < 0 || command.cell >= static_cast<int32_t>(state.cell_count) ||
+            (!state.is_water.empty() && state.is_water[static_cast<size_t>(command.cell)] != 0) ||
+            state.cell_country_slot[static_cast<size_t>(command.cell)] != slot) {
+            error = "country_admin_district_center_invalid";
+            return false;
+        }
+        RuntimeCountryPodSnapshot::AdminDistrict *target_dist = nullptr;
+        bool duplicate_center = false;
+        for (auto &d : state.admin_districts) {
+            if (d.country_slot != slot) continue;
+            if (d.district_id == command.aux) target_dist = &d;
+            if (d.center_cell == command.cell) duplicate_center = true;
+        }
+        if (target_dist == nullptr) {
+            error = "country_admin_district_not_found";
+            return false;
+        }
+        const int32_t cap = slot < static_cast<int32_t>(state.capital_cell.size())
+            ? state.capital_cell[static_cast<size_t>(slot)] : -1;
+        if (cap >= 0 && target_dist->center_cell == cap) {
+            error = "country_admin_district_capital_protected";
+            return false;
+        }
+        if (duplicate_center) {
+            error = "country_admin_district_center_exists";
+            return false;
+        }
+        target_dist->center_cell = command.cell;
+        pod_recompute_country_districts(state, catalog, slot);
+        ++state.country_state_version[static_cast<size_t>(slot)];
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+        return true;
+    }
+    case 36: { // rename admin district
+        if (!country_core_validate_target(state, command, slot, error)) return false;
+        RuntimeCountryPodSnapshot::AdminDistrict *target_dist = nullptr;
+        for (auto &d : state.admin_districts) {
+            if (d.country_slot == slot && d.district_id == command.aux) {
+                target_dist = &d;
+                break;
+            }
+        }
+        if (target_dist == nullptr) {
+            error = "country_admin_district_not_found";
+            return false;
+        }
+        target_dist->name_override = copy_display(command.display_name);
+        pod_recompute_country_districts(state, catalog, slot);
+        ++state.country_state_version[static_cast<size_t>(slot)];
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+        return true;
+    }
     case 31:
     case 32:
     case 33:
-    case 34: { // district tax default / override / clear
+    case 34:
+    case 37: { // district tax default / override / clear / clear_default
         if (!country_core_validate_target(state, command, slot, error)) return false;
         RuntimeCountryPodSnapshot::AdminDistrict *target_dist = nullptr;
         for (auto &d : state.admin_districts) {
@@ -97,7 +152,10 @@
                 error = "country_district_tax_kind_invalid";
                 return false;
             }
-            if (command.opcode == 31) {
+            if (command.opcode == 37) {
+                policy.defaults[static_cast<size_t>(command.tax_kind)] = TAX_INHERIT;
+                policy.modes[static_cast<size_t>(command.tax_kind)] = TAX_MODE_INHERIT;
+            } else if (command.opcode == 31) {
                 if (!tax_value_valid(command.tax_assessment_mode, command.tax_rate_basis_points)) {
                     error = "country_district_tax_rate_invalid";
                     return false;

@@ -88,7 +88,8 @@ public:
         const godot::PackedByteArray &canal_edge_mask);
     godot::Dictionary get_country_districts_snapshot(int64_t country_handle) const;
     godot::Dictionary preview_admin_district(int64_t country_handle,
-                                             int32_t candidate_center_cell) const;
+                                             int32_t candidate_center_cell,
+                                             int32_t moving_district_id = 0) const;
     godot::Dictionary get_cell_district_info(int32_t cell) const;
     godot::Dictionary get_world_district_overlay_snapshot() const;
     godot::Dictionary submit_commands(const godot::Dictionary &batch);

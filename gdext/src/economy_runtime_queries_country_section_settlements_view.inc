@@ -1,4 +1,4 @@
-    if (view == "settlements") {
+    if (view == "settlements" || view == "cells") {
         struct SettlementRow {
             int32_t cell = -1;
             PopulationBucket population;
@@ -83,7 +83,7 @@
             worst_shortages, out_offsets, out_professions, out_profession_satisfaction;
         PackedStringArray names, prosperity_names;
         PackedByteArray named;
-        PackedInt64Array population, funds, income, expense, tax, unemployed,
+        PackedInt64Array population, funds, income, expense, tax, business_tax, subsidy, unemployed,
             jobs_required, jobs_filled, units, suspended, revenue, profit, wages_due,
             wages_paid, state_days, out_profession_population;
         out_offsets.push_back(0);
@@ -106,6 +106,8 @@
             income.push_back(row.population.income_day);
             expense.push_back(row.population.expense_day);
             tax.push_back(row.population.tax_day);
+            business_tax.push_back(row.buildings.business_tax_day);
+            subsidy.push_back(row.population.subsidy_day);
             unemployed.push_back(row.population.unemployed);
             satisfaction.push_back(clamp_q16(row.population.composite_weighted,
                                              row.population.population));
@@ -154,6 +156,8 @@
         out["income_per_day"] = income;
         out["expense_per_day"] = expense;
         out["tax_per_day"] = tax;
+        out["business_tax_per_day"] = business_tax;
+        out["subsidy_per_day"] = subsidy;
         out["unemployed"] = unemployed;
         out["satisfaction_q16"] = satisfaction;
         out["survival_satisfaction_q16"] = survival;

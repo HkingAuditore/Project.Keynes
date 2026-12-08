@@ -227,7 +227,7 @@ func _refresh_map_overlay(force: bool) -> void:
 		var country_facade = _generator.get_country_facade() \
 			if _generator != null and _generator.has_method("get_country_facade") else null
 		tax_overlay_data = CivicOverlaySampler.sample_admin_districts(
-			_current_map, country_facade)
+			_current_map, country_facade, _generator)
 	elif CivicOverlaySampler.is_civic_overlay_mode(mode):
 		tax_overlay_data = CivicOverlaySampler.sample(_current_map, _generator, mode)
 	var started := Time.get_ticks_usec()

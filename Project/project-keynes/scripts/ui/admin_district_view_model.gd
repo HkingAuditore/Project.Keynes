@@ -5,6 +5,7 @@ class_name AdminDistrictViewModel
 ## 只消费已提交的 country_facade / economy_facade / map 只读视图，不回写任何模拟状态。
 
 const ResourceProfileRegistry = preload("res://scripts/data/resource_profile_registry.gd")
+const Palette = preload("res://scripts/ui/admin_district_palette.gd")
 
 const MONEY_SCALE := 10000.0
 const Q16 := 65536.0
@@ -14,6 +15,8 @@ const TAX_MODE_ABSOLUTE := 1
 const RESOURCE_EPSILON := 0.0001
 const MAX_RESOURCES := 8
 const MAX_BUILDINGS := 8
+const SETTLEMENT_PAGE_LIMIT := 512
+const MAX_SETTLEMENT_PAGES := 16
 
 const TAX_KINDS := [
 	{"id": 0, "key": "income", "label": "所得税", "page": "income", "icon": &"population.profession.worker"},
@@ -23,24 +26,7 @@ const TAX_KINDS := [
 	{"id": 4, "key": "export", "label": "出口关税", "page": "consumption", "icon": &"metric.trade"},
 ]
 
-const DISTRICT_SWATCHES: Array[Color] = [
-	Color(0.74, 0.36, 0.30),
-	Color(0.32, 0.50, 0.70),
-	Color(0.40, 0.62, 0.43),
-	Color(0.80, 0.62, 0.28),
-	Color(0.56, 0.40, 0.64),
-	Color(0.28, 0.58, 0.58),
-	Color(0.76, 0.48, 0.28),
-	Color(0.45, 0.54, 0.68),
-	Color(0.60, 0.64, 0.34),
-	Color(0.74, 0.46, 0.54),
-	Color(0.32, 0.55, 0.45),
-	Color(0.66, 0.35, 0.43),
-	Color(0.40, 0.62, 0.72),
-	Color(0.68, 0.55, 0.38),
-	Color(0.52, 0.46, 0.70),
-	Color(0.52, 0.68, 0.52),
-]
+const DISTRICT_SWATCHES := Palette.SWATCHES
 
 
 static func build(country_handle: int, country_facade, economy_facade, map_data,
@@ -49,13 +35,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	if not bool(districts_snapshot.get("ok", false)):
 		return {"ok": false, "reason": String(districts_snapshot.get("reason", "行政区划数据暂不可用"))}
 
-	var cells_page := {}
-	if economy_facade != null and country_handle > 0 \
-			and economy_facade.has_method("country_economy_overview"):
-		cells_page = economy_facade.country_economy_overview(country_handle, "cells")
-
-	var good_names: PackedStringArray = cells_page.get("good_ids", PackedStringArray())
-	var cell_metrics := _index_cell_metrics(cells_page, economy_facade, good_names)
+	var cell_metrics := _collect_all_cell_metrics(country_handle, economy_facade)
 	var nat_defaults := _extract_national_defaults(tax_policy)
 	var nat_modes: PackedInt32Array = tax_policy.get("default_assessment_modes", PackedInt32Array())
 
@@ -68,6 +48,10 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	var district_limit := int(districts_snapshot.get("district_limit", 1))
 	var radius_cost := int(districts_snapshot.get("district_radius_cost", 45))
 	var water_cap := int(districts_snapshot.get("water_capability", 0))
+	var country_slot := maxi(0, int(districts_snapshot.get("country_slot", 0)))
+
+	var bucket_by_did := Palette.assign_buckets_for_country(
+		raw_districts, country_slot, map_data, country_facade)
 
 	var sectors_col := PackedInt32Array()
 	if economy_facade != null and economy_facade.has_method("construction_type_columns"):
@@ -78,8 +62,11 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	var profiles: Array = ResourceProfileRegistry.ordered()
 
 	var total_country_income := 0.0
+	var total_country_tax := 0.0
 	for m in cell_metrics.values():
-		total_country_income += float((m as Dictionary).get("daily_income", 0.0))
+		var md: Dictionary = m
+		total_country_income += float(md.get("daily_income", 0.0))
+		total_country_tax += float(md.get("daily_tax", 0.0))
 
 	var district_rows: Array[Dictionary] = []
 	var covered_cells := 0
@@ -96,7 +83,9 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		var cell_list: PackedInt32Array = d.get("cells", PackedInt32Array())
 		var cell_count := int(d.get("cell_count", cell_list.size()))
 		covered_cells += cell_count
-		var has_custom := bool(d.get("has_custom_tax", false))
+
+		var tax_summary := _summarize_district_tax(d.get("tax_policy", {}), nat_defaults, nat_modes)
+		var has_custom := bool(d.get("has_custom_tax", false)) or not bool(tax_summary.get("empty", true))
 		if has_custom:
 			custom_tax_districts += 1
 
@@ -110,21 +99,22 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 			else:
 				display_name = ("第 %d 行政区" % did) if center_name.is_empty() else "%s行政区" % center_name
 		if center_name.is_empty():
-			center_name = "首都治所" if is_cap else "区划治所"
+			center_name = "首都治所" if is_cap else ("治所 #%d" % center if center >= 0 else "区划治所")
 
 		var agg := _aggregate_cells(cell_list, center, cell_metrics)
-		var tax_summary := _summarize_district_tax(d.get("tax_policy", {}), nat_defaults, nat_modes)
 		var res_pack := _aggregate_resources(cell_list, map_data, profiles, technology_ids)
 		var industries := _aggregate_industries(agg.populated_cells, economy_facade, sectors_col)
 
 		var income_share := (float(agg.daily_income) / total_country_income) if total_country_income > 0.001 else 0.0
-		var country_slot := maxi(0, int(districts_snapshot.get("country_slot", 0)))
-		var swatch := DISTRICT_SWATCHES[(did * 5 + country_slot * 7) % DISTRICT_SWATCHES.size()]
+		var tax_share := (float(agg.daily_tax) / total_country_tax) if total_country_tax > 0.001 else 0.0
+		var bucket := int(bucket_by_did.get(did, Palette.fallback_bucket(did, country_slot)))
+		var swatch := Palette.color_for_bucket(bucket)
 
 		district_rows.append({
 			"district_id": did,
 			"name": display_name,
 			"name_override": custom_name,
+			"palette_bucket": bucket,
 			"color": swatch,
 			"is_capital": is_cap,
 			"center_cell": center,
@@ -136,6 +126,9 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 			"unsettled_count": maxi(0, cell_count - int(agg.settled_count)),
 			"population": float(agg.population),
 			"daily_income": float(agg.daily_income),
+			"daily_tax": float(agg.daily_tax),
+			"daily_subsidy": float(agg.daily_subsidy),
+			"net_fiscal_daily": float(agg.daily_tax) - float(agg.daily_subsidy),
 			"annual_gdp": float(agg.daily_income) * 365.0,
 			"per_capita_income": float(agg.daily_income) / maxf(1.0, float(agg.population)),
 			"satisfaction": float(agg.satisfaction),
@@ -152,10 +145,14 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 			"has_custom_tax": has_custom,
 			"tax_summary": tax_summary,
 			"income_share": income_share,
+			"tax_share": tax_share,
 			"resources": res_pack.items,
+			"all_resources": res_pack.all_items,
+			"max_resource_score": float(res_pack.max_score),
 			"total_resource_count": int(res_pack.total),
 			"sectors": industries.sectors,
 			"top_buildings": industries.top_buildings,
+			"all_buildings": industries.all_buildings,
 			"total_building_type_count": int(industries.total_types),
 			"total_building_units": float(industries.total_units),
 		})
@@ -171,17 +168,34 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		"cells": uncovered_cells,
 		"cell_count": uncovered_cells.size(),
 		"settled_count": int(uncovered_agg.settled_count),
+		"unsettled_count": maxi(0, uncovered_cells.size() - int(uncovered_agg.settled_count)),
 		"population": float(uncovered_agg.population),
 		"daily_income": float(uncovered_agg.daily_income),
+		"daily_tax": float(uncovered_agg.daily_tax),
+		"daily_subsidy": float(uncovered_agg.daily_subsidy),
+		"net_fiscal_daily": float(uncovered_agg.daily_tax) - float(uncovered_agg.daily_subsidy),
 		"annual_gdp": float(uncovered_agg.daily_income) * 365.0,
+		"per_capita_income": float(uncovered_agg.daily_income) / maxf(1.0, float(uncovered_agg.population)),
 		"satisfaction": float(uncovered_agg.satisfaction),
+		"survival": float(uncovered_agg.survival),
+		"jobs_filled": float(uncovered_agg.jobs_filled),
+		"jobs_required": float(uncovered_agg.jobs_required),
+		"unemployed": float(uncovered_agg.unemployed),
+		"building_count": float(uncovered_agg.building_count),
+		"inactive_buildings": float(uncovered_agg.inactive_buildings),
+		"shortage_ratio": float(uncovered_agg.shortage_ratio),
+		"shortage_good": String(uncovered_agg.shortage_good),
 		"members": uncovered_agg.members,
 		"resources": uncovered_res_pack.items,
+		"all_resources": uncovered_res_pack.all_items,
+		"max_resource_score": float(uncovered_res_pack.max_score),
 		"total_resource_count": int(uncovered_res_pack.total),
 	}
 
 	return {
 		"ok": true,
+		"country_slot": country_slot,
+		"palette_buckets": bucket_by_did,
 		"district_limit": district_limit,
 		"district_count": district_rows.size(),
 		"district_radius_cost": radius_cost,
@@ -193,9 +207,34 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		"custom_tax_district_count": custom_tax_districts,
 		"total_collected_daily": total_collected_daily,
 		"total_subsidy_daily": total_subsidy_daily,
+		"national_tax_defaults": nat_defaults,
+		"national_tax_modes": nat_modes,
 		"districts": district_rows,
 		"uncovered": uncovered_summary,
 	}
+
+
+static func _collect_all_cell_metrics(country_handle: int, economy_facade) -> Dictionary:
+	var out := {}
+	if economy_facade == null or country_handle <= 0 \
+			or not economy_facade.has_method("country_economy_overview"):
+		return out
+	var offset := 0
+	for _page_idx in range(MAX_SETTLEMENT_PAGES):
+		var page: Dictionary = economy_facade.country_economy_overview(
+			country_handle, "settlements", -1, -1, offset, SETTLEMENT_PAGE_LIMIT)
+		if not bool(page.get("ok", false)):
+			break
+		var good_names: PackedStringArray = page.get("good_ids", PackedStringArray())
+		var indexed := _index_cell_metrics(page, economy_facade, good_names)
+		for k in indexed.keys():
+			out[k] = indexed[k]
+		var cells: PackedInt32Array = page.get("cell_indices", PackedInt32Array())
+		var total_rows := int(page.get("total_rows", cells.size()))
+		offset += cells.size()
+		if cells.is_empty() or offset >= total_rows:
+			break
+	return out
 
 
 static func _index_cell_metrics(page: Dictionary, economy_facade,
@@ -205,7 +244,8 @@ static func _index_cell_metrics(page: Dictionary, economy_facade,
 		return out
 	var cells: PackedInt32Array = page.get("cell_indices", PackedInt32Array())
 	var names: PackedStringArray = page.get("settlement_names", PackedStringArray())
-	var named: PackedByteArray = page.get("settlement_named", PackedByteArray())
+	var named: PackedByteArray = page.get("name_active",
+		page.get("settlement_named", PackedByteArray()))
 	var tiers: PackedStringArray = page.get("prosperity_names", PackedStringArray())
 	var pops = page.get("population", [])
 	var sats = page.get("satisfaction_q16", [])
@@ -214,6 +254,9 @@ static func _index_cell_metrics(page: Dictionary, economy_facade,
 	var fills = page.get("jobs_filled", [])
 	var incs = page.get("income_per_day", [])
 	var profs = page.get("profit_per_day", [])
+	var taxes = page.get("tax_per_day", [])
+	var btaxes = page.get("business_tax_per_day", [])
+	var subs = page.get("subsidy_per_day", [])
 	var units = page.get("building_units", [])
 	var susps = page.get("building_suspended_units", [])
 	var unemps = page.get("unemployed", [])
@@ -221,8 +264,9 @@ static func _index_cell_metrics(page: Dictionary, economy_facade,
 	var sgoods = page.get("worst_shortage_good", [])
 	for row in range(cells.size()):
 		var c := int(cells[row])
-		var is_named := row < named.size() and int(named[row]) != 0
-		var nm := String(names[row]) if is_named and row < names.size() else "村落"
+		var raw_nm := String(names[row]).strip_edges() if row < names.size() else ""
+		var is_named := (row < named.size() and int(named[row]) != 0) or (named.is_empty() and not raw_nm.is_empty())
+		var nm := raw_nm if is_named and not raw_nm.is_empty() else ("聚落 #%d" % c)
 		var worst_good := int(_at(sgoods, row))
 		var good_label := ""
 		if worst_good >= 0:
@@ -230,9 +274,12 @@ static func _index_cell_metrics(page: Dictionary, economy_facade,
 				good_label = String(economy_facade.good_display_name(worst_good))
 			elif worst_good < good_names.size():
 				good_label = String(good_names[worst_good])
+		var row_tax := (_at(taxes, row) + _at(btaxes, row)) / MONEY_SCALE
+		var row_sub := _at(subs, row) / MONEY_SCALE
 		out[c] = {
 			"cell": c,
 			"name": nm,
+			"is_named": is_named and not raw_nm.is_empty(),
 			"prosperity": String(tiers[row]) if row < tiers.size() else "",
 			"population": _at(pops, row),
 			"satisfaction": _at(sats, row) / Q16,
@@ -241,6 +288,8 @@ static func _index_cell_metrics(page: Dictionary, economy_facade,
 			"jobs_filled": _at(fills, row),
 			"daily_income": _at(incs, row) / MONEY_SCALE,
 			"daily_profit": _at(profs, row) / MONEY_SCALE,
+			"daily_tax": row_tax,
+			"daily_subsidy": row_sub,
 			"building_count": _at(units, row),
 			"inactive_buildings": _at(susps, row),
 			"unemployed": _at(unemps, row),
@@ -254,6 +303,8 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 		cell_metrics: Dictionary) -> Dictionary:
 	var population := 0.0
 	var daily_income := 0.0
+	var daily_tax := 0.0
+	var daily_subsidy := 0.0
 	var sat_weight := 0.0
 	var surv_weight := 0.0
 	var jobs_req := 0.0
@@ -273,10 +324,11 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 			if c == center_cell:
 				members.append({
 					"cell": c,
-					"name": "行政治所",
+					"name": "行政治所 #%d" % c,
 					"is_center": true,
 					"population": 0.0,
 					"daily_income": 0.0,
+					"daily_tax": 0.0,
 					"satisfaction": 0.0,
 					"building_count": 0.0,
 					"shortage_ratio": 0.0,
@@ -287,6 +339,8 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 		var p := float(m.get("population", 0.0))
 		population += p
 		daily_income += float(m.get("daily_income", 0.0))
+		daily_tax += float(m.get("daily_tax", 0.0))
+		daily_subsidy += float(m.get("daily_subsidy", 0.0))
 		sat_weight += float(m.get("satisfaction", 0.0)) * p
 		surv_weight += float(m.get("survival", 0.0)) * p
 		jobs_req += float(m.get("jobs_required", 0.0))
@@ -307,6 +361,7 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 			"is_center": c == center_cell,
 			"population": p,
 			"daily_income": float(m.get("daily_income", 0.0)),
+			"daily_tax": float(m.get("daily_tax", 0.0)),
 			"satisfaction": float(m.get("satisfaction", 0.0)),
 			"building_count": float(m.get("building_count", 0.0)),
 			"inactive_buildings": float(m.get("inactive_buildings", 0.0)),
@@ -324,6 +379,8 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 		"populated_cells": populated_cells,
 		"population": population,
 		"daily_income": daily_income,
+		"daily_tax": daily_tax,
+		"daily_subsidy": daily_subsidy,
 		"satisfaction": (sat_weight / population) if population > 0.0 else 0.0,
 		"survival": (surv_weight / population) if population > 0.0 else 0.0,
 		"jobs_required": jobs_req,
@@ -336,6 +393,11 @@ static func _aggregate_cells(cell_list: PackedInt32Array, center_cell: int,
 		"shortage_good": worst_good,
 		"members": members,
 	}
+
+
+static func summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
+		nat_modes: PackedInt32Array) -> Dictionary:
+	return _summarize_district_tax(tp_raw, nat_defaults, nat_modes)
 
 
 static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
@@ -364,6 +426,19 @@ static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
 			custom_default_count += 1
 		var eff_r := dr if is_custom else nat_r
 		var eff_m := (dm if dm != TAX_MODE_INHERIT else nat_m) if is_custom else nat_m
+		var delta_bp := (eff_r - nat_r) if (eff_m == 0 and nat_m == 0) else 0
+		var delta_text := ""
+		if is_custom:
+			if eff_m == 0 and nat_m == 0:
+				if delta_bp != 0:
+					var dpct := float(delta_bp) / 100.0
+					var sgn := "+" if dpct > 0.0 else ""
+					delta_text = ("%s%d%%" % [sgn, int(round(dpct))]) \
+						if is_equal_approx(dpct, round(dpct)) else ("%s%.1f%%" % [sgn, dpct])
+				else:
+					delta_text = "同全国"
+			else:
+				delta_text = "特设"
 		kinds.append({
 			"id": k,
 			"key": String(meta.key),
@@ -372,6 +447,11 @@ static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
 			"icon": meta.get("icon", &"tax.section"),
 			"rate": eff_r,
 			"mode": eff_m,
+			"national_rate": nat_r,
+			"national_mode": nat_m,
+			"national_rate_text": format_tax_rate(nat_r, nat_m),
+			"delta_bp": delta_bp,
+			"delta_text": delta_text,
 			"is_absolute": eff_m == TAX_MODE_ABSOLUTE,
 			"rate_coins": float(eff_r) / MONEY_SCALE,
 			"is_custom_default": is_custom,
@@ -389,14 +469,12 @@ static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
 static func _aggregate_resources(cell_list: PackedInt32Array, map_data, profiles: Array,
 		technology_ids: PackedStringArray) -> Dictionary:
 	if map_data == null or cell_list.is_empty() or profiles.is_empty():
-		return {"items": [], "total": 0}
+		return {"items": [], "all_items": [], "total": 0, "max_score": 1.0}
 	var habitat_arr = map_data.get("resource_habitat_mask_arr")
 	var has_habitat := habitat_arr is PackedInt32Array
 	var results: Array[Dictionary] = []
 	for profile in profiles:
-		if profile == null:
-			continue
-		if not ResourceProfileRegistry.discovery_visible(profile, technology_ids):
+		if profile == null or not ResourceProfileRegistry.discovery_visible(profile, technology_ids):
 			continue
 		var field := ResourceProfileRegistry.reserve_map_field(profile)
 		if field.is_empty():
@@ -432,9 +510,9 @@ static func _aggregate_resources(cell_list: PackedInt32Array, map_data, profiles
 	results.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a.score) > float(b.score))
 	var total := results.size()
-	if results.size() > MAX_RESOURCES:
-		results = results.slice(0, MAX_RESOURCES)
-	return {"items": results, "total": total}
+	var max_score := float(results[0].score) if not results.is_empty() else 1.0
+	var top_items := results.slice(0, MAX_RESOURCES) if results.size() > MAX_RESOURCES else results.duplicate()
+	return {"items": top_items, "all_items": results, "total": total, "max_score": maxf(max_score, 0.01)}
 
 
 static func _aggregate_industries(populated_cells: PackedInt32Array, economy_facade,
@@ -460,7 +538,7 @@ static func _aggregate_industries(populated_cells: PackedInt32Array, economy_fac
 				if not by_type.has(tid):
 					var bname := String(economy_facade.building_display_name(tid)) \
 						if economy_facade.has_method("building_display_name") else String(type_ids[tid])
-					by_type[tid] = {"type_id": tid, "name": bname, "sector": sec, "units": 0.0, "cells": 0}
+					by_type[tid] = {"type_id": tid, "stable_id": String(type_ids[tid]), "name": bname, "sector": sec, "units": 0.0, "cells": 0}
 				var rec: Dictionary = by_type[tid]
 				rec["units"] = float(rec["units"]) + cnt
 				rec["cells"] = int(rec["cells"]) + 1
@@ -475,15 +553,14 @@ static func _aggregate_industries(populated_cells: PackedInt32Array, economy_fac
 			"units": float(sector_totals[i]),
 			"share": float(sector_totals[i]) / maxf(1.0, total_units),
 		})
-	var top_buildings: Array[Dictionary] = []
+	var all_buildings: Array[Dictionary] = []
 	for rec in by_type.values():
-		top_buildings.append(rec as Dictionary)
-	top_buildings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		all_buildings.append(rec as Dictionary)
+	all_buildings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a.units) > float(b.units))
-	var total_types := top_buildings.size()
-	if top_buildings.size() > MAX_BUILDINGS:
-		top_buildings = top_buildings.slice(0, MAX_BUILDINGS)
-	return {"sectors": sectors, "top_buildings": top_buildings, "total_types": total_types, "total_units": total_units}
+	var total_types := all_buildings.size()
+	var top_buildings := all_buildings.slice(0, MAX_BUILDINGS) if all_buildings.size() > MAX_BUILDINGS else all_buildings.duplicate()
+	return {"sectors": sectors, "top_buildings": top_buildings, "all_buildings": all_buildings, "total_types": total_types, "total_units": total_units}
 
 
 static func format_tax_rate(rate: int, mode: int) -> String:
@@ -495,6 +572,10 @@ static func format_tax_rate(rate: int, mode: int) -> String:
 	if is_equal_approx(pct, round(pct)):
 		return "%d%%" % int(round(pct))
 	return "%.1f%%" % pct
+
+
+static func extract_national_defaults(tax_policy: Dictionary) -> PackedInt32Array:
+	return _extract_national_defaults(tax_policy)
 
 
 static func _extract_national_defaults(tax_policy: Dictionary) -> PackedInt32Array:

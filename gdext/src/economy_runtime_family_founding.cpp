@@ -27,9 +27,12 @@ void NativeEconomyRuntime::clear_family_founding_state() {
     _family_founding_effects.clear();
     _family_split_parents.clear();
     _starter_family_bootstrap_cells.clear();
+    _family_flywheel_states.clear();
     _next_family_founding_offer_id = 1;
     _family_founding_offer_by_cell.clear();
     _family_founding_offer_index_dirty = true;
+    _lineage_district_fanout_dirty = false;
+    _lineage_flywheel_dirty = false;
 }
 
 void NativeEconomyRuntime::rebuild_family_founding_offer_index() {
@@ -73,8 +76,8 @@ int32_t NativeEconomyRuntime::family_founding_effect_for(int64_t stable_id) cons
     const auto it = std::lower_bound(_family_founding_effects.begin(),
         _family_founding_effects.end(), std::make_pair(stable_id,
             std::numeric_limits<int32_t>::min()));
-    return it != _family_founding_effects.end() && it->first == stable_id
-        ? it->second : -1;
+    return it != _family_founding_effects.end() && it->first == stable_id &&
+        it->second >= 0 ? it->second : -1;
 }
 
 void NativeEconomyRuntime::prune_family_founding_effects() {
@@ -86,6 +89,19 @@ void NativeEconomyRuntime::prune_family_founding_effects() {
         [&](const std::pair<int64_t, int32_t> &row) {
             return _family_stable_ids.count(row.first) == 0;
         });
+    if (!_family_flywheel_states.empty()) {
+        std::unordered_set<int64_t> active_branches;
+        active_branches.reserve(family_influences().active.size());
+        for (size_t i = 0; i < family_influences().active.size(); ++i) {
+            if (family_influences().active[i] != 0)
+                active_branches.insert(family_influences().stable_id[i]);
+        }
+        _family_flywheel_states.erase_if(
+            [&](const auto &row) {
+                return active_branches.count(row.branch_stable_id) == 0 ||
+                    (row.active_stacks <= 0 && row.accumulator <= 0);
+            });
+    }
 }
 
 // Founders a group could contribute to a brand-new family: the owner-signature
@@ -255,12 +271,12 @@ int32_t NativeEconomyRuntime::build_family_founding_candidates(
         roll_core_family_traits(static_cast<uint64_t>(stable_id), cell, cell,
             candidate.trait_ids, candidate.trait_strength_q16);
         const std::vector<int32_t> none;
-        candidate.effect_id = roll_random_pool_family_effect(
-            static_cast<uint64_t>(stable_id), cell, none, used_effects);
-        if (candidate.effect_id < 0)
-            candidate.effect_id = roll_random_pool_family_effect(
-                static_cast<uint64_t>(stable_id), cell, none, none);
-        if (candidate.effect_id >= 0) used_effects.push_back(candidate.effect_id);
+        roll_random_pool_family_effects(static_cast<uint64_t>(stable_id), cell,
+            false, none, used_effects, candidate.effect_ids);
+        candidate.effect_id = candidate.effect_ids.empty()
+            ? -1 : candidate.effect_ids[0];
+        for (int32_t eid : candidate.effect_ids)
+            used_effects.push_back(eid);
         out.push_back(std::move(candidate));
     }
     return static_cast<int32_t>(out.size());
@@ -324,6 +340,8 @@ bool NativeEconomyRuntime::resolve_family_founding_offer(
     identity.stable_id = candidate.stable_id;
     identity.surname_id = candidate.surname_id;
     identity.effect_id = candidate.effect_id;
+    identity.effect_ids = &candidate.effect_ids;
+    identity.explicit_effects = true;
     identity.trait_ids = &candidate.trait_ids;
     identity.trait_strength_q16 = &candidate.trait_strength_q16;
     return create_family_for_building(cell, group_index, founders, owner_slots,
@@ -571,11 +589,31 @@ Dictionary NativeEconomyRuntime::family_founding_offers(int32_t offset,
                     profession < static_cast<int32_t>(_profession_ids.size())
                 ? from_utf8(_profession_ids[static_cast<size_t>(profession)]) : String();
             card["founders"] = candidate.founders;
-            card["effect_index"] = candidate.effect_id;
-            card["effect_key"] = candidate.effect_id >= 0 &&
-                    candidate.effect_id < static_cast<int32_t>(_family_effect_keys.size())
-                ? from_utf8(_family_effect_keys[static_cast<size_t>(candidate.effect_id)])
+            const int32_t primary_effect = !candidate.effect_ids.empty()
+                ? candidate.effect_ids[0] : candidate.effect_id;
+            card["effect_index"] = primary_effect;
+            card["effect_key"] = primary_effect >= 0 &&
+                    primary_effect < static_cast<int32_t>(_family_effect_keys.size())
+                ? from_utf8(_family_effect_keys[static_cast<size_t>(primary_effect)])
                 : String();
+            PackedInt32Array effect_indices;
+            PackedStringArray effect_keys;
+            if (!candidate.effect_ids.empty()) {
+                for (int32_t eid : candidate.effect_ids) {
+                    if (eid < 0 || eid >= static_cast<int32_t>(_family_effect_keys.size()))
+                        continue;
+                    effect_indices.push_back(eid);
+                    effect_keys.push_back(from_utf8(
+                        _family_effect_keys[static_cast<size_t>(eid)]));
+                }
+            } else if (primary_effect >= 0 &&
+                       primary_effect < static_cast<int32_t>(_family_effect_keys.size())) {
+                effect_indices.push_back(primary_effect);
+                effect_keys.push_back(from_utf8(
+                    _family_effect_keys[static_cast<size_t>(primary_effect)]));
+            }
+            card["effect_indices"] = effect_indices;
+            card["effect_keys"] = effect_keys;
             PackedStringArray trait_keys;
             PackedInt32Array strengths;
             for (size_t t = 0; t < candidate.trait_ids.size(); ++t) {

@@ -1,5 +1,6 @@
 // NativeEconomyRuntime::reconcile_family_branch_effects, extracted from economy_runtime.cpp; body is token-preserved.
 #include "economy_cost_probe.h"
+#include "selector_cell_cap.h"
 #include "economy_effect_forward.h"
 #include "economy_runtime.h"
 #include "economy_hash.h"

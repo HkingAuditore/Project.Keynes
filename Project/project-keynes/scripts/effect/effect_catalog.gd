@@ -22,7 +22,7 @@ const Q16_ONE := 65536
 ## (the main thread resolves cells and passes a target_handle) and reads state
 ## through one shared switch, so both ceilings track the main thread's, not a
 ## narrower subset. Keep the two files in step.
-const POD_MAX_SELECTOR_KIND := 17
+const POD_MAX_SELECTOR_KIND := 20
 ## 5 = STATE_LATCHED (previous evaluation's condition result). Ids are
 ## append-only on both sides; bumping this without the matching case in
 ## RuntimeEffectPodAuthority::state_value trips

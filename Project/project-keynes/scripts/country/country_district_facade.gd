@@ -117,3 +117,57 @@ static func tax_clear_policy_command(
 		"effective_day": effective_day,
 		"sequence": sequence,
 	}
+
+
+static func move_command(
+	opcode: int,
+	handle: int,
+	district_id: int,
+	center_cell: int,
+	effective_day: int,
+	sequence: int = 0
+) -> Dictionary:
+	return {
+		"opcode": opcode,
+		"target_handle": handle,
+		"technology": district_id,
+		"cell": center_cell,
+		"effective_day": effective_day,
+		"sequence": sequence,
+	}
+
+
+static func rename_command(
+	opcode: int,
+	handle: int,
+	district_id: int,
+	display_name: String,
+	effective_day: int,
+	sequence: int = 0
+) -> Dictionary:
+	return {
+		"opcode": opcode,
+		"target_handle": handle,
+		"technology": district_id,
+		"display_name": display_name,
+		"effective_day": effective_day,
+		"sequence": sequence,
+	}
+
+
+static func tax_clear_default_command(
+	opcode: int,
+	handle: int,
+	district_id: int,
+	kind: int,
+	effective_day: int,
+	sequence: int = 0
+) -> Dictionary:
+	return {
+		"opcode": opcode,
+		"target_handle": handle,
+		"technology": district_id,
+		"tax_kind": kind,
+		"effective_day": effective_day,
+		"sequence": sequence,
+	}

@@ -89,7 +89,10 @@ const COMMAND_CONSTRUCTION_BUILD = PlayerCommandValidation.COMMAND_CONSTRUCTION_
 const COMMAND_POLITICAL_REGIME_SET = PlayerCommandValidation.COMMAND_POLITICAL_REGIME_SET
 const COMMAND_ADMIN_DISTRICT_ADD = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ADD
 const COMMAND_ADMIN_DISTRICT_REMOVE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_REMOVE
+const COMMAND_ADMIN_DISTRICT_MOVE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_MOVE
+const COMMAND_ADMIN_DISTRICT_RENAME = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_RENAME
 const COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT
+const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT
 const COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE
 const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE
 const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY
@@ -759,29 +762,20 @@ func _on_narrative_ai_generation_requested(request_spec: Dictionary) -> void:
 
 func get_country_districts_snapshot() -> Dictionary:
 	var ready := _resolve_player_country()
-	if not bool(ready.get("ok", false)) or ready.facade == null:
-		return {"ok": false}
-	if not ready.facade.has_method("districts_snapshot"):
+	if not bool(ready.get("ok", false)) or ready.facade == null or not ready.facade.has_method("districts_snapshot"):
 		return {"ok": false}
 	return ready.facade.districts_snapshot(_player_country_handle)
 
-
-func preview_admin_district(center_cell: int) -> Dictionary:
+func preview_admin_district(center_cell: int, moving_district_id: int = 0) -> Dictionary:
 	var ready := _resolve_player_country()
-	if not bool(ready.get("ok", false)) or ready.facade == null:
+	if not bool(ready.get("ok", false)) or ready.facade == null or not ready.facade.has_method("preview_admin_district"):
 		return {"ok": false}
-	if not ready.facade.has_method("preview_admin_district"):
-		return {"ok": false}
-	return ready.facade.preview_admin_district(_player_country_handle, center_cell)
-
+	return ready.facade.preview_admin_district(_player_country_handle, center_cell, moving_district_id)
 
 func get_cell_district_info(cell: int) -> Dictionary:
-	if _country_facade == null or not _country_facade.has_method("cell_district_info"):
-		return {"ok": false}
-	return _country_facade.cell_district_info(cell)
-
+	return _country_facade.cell_district_info(cell) \
+		if _country_facade != null and _country_facade.has_method("cell_district_info") else {"ok": false}
 
 func get_world_district_overlay_snapshot() -> Dictionary:
-	if _country_facade == null or not _country_facade.has_method("world_district_overlay_snapshot"):
-		return {"ok": false}
-	return _country_facade.world_district_overlay_snapshot()
+	return _country_facade.world_district_overlay_snapshot() \
+		if _country_facade != null and _country_facade.has_method("world_district_overlay_snapshot") else {"ok": false}

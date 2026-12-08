@@ -175,6 +175,8 @@ bool NativeEconomyRuntime::commit_ready_construction(
                     *_modifier_runtime, pending.cell, pending.type_id,
                     pending.owner_signature_id);
             _staging_gameplay_facts.push_back(fact);
+            record_family_synergy_construction_completed(
+                pending.cell, pending.count);
         }
     }
     changed = erase_ready_pending_construction(_current_day.get()) > 0 || changed;

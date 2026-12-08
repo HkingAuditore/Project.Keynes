@@ -86,6 +86,9 @@ bool NativeEconomyRuntime::apply_settle_family_expedition(
     if (cmd.i32_1 > 0)
         apply_family_colonization_population_reward(destination,
             family_expeditions_store().family_handle[expedition], cmd.i32_1);
+    if (family_expeditions_store().family_handle[expedition] != 0)
+        record_family_synergy_colonial_tribute(
+            family_expeditions_store().family_handle[expedition], 1);
     append_colonization_receipt(expedition, cmd.sequence, cmd.effective_day,
         _current_day.get(), claimed ? 4 : 6, claimed ? "CLAIMED" : "RELOCATED");
     _family_expedition_target_index.erase(family_expedition_target_key(

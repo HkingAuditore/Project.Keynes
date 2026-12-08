@@ -75,6 +75,7 @@ signal admin_district_add_requested(center_cell: int)
 signal admin_district_remove_requested(district_id: int, center_cell: int)
 signal admin_district_preview_requested(center_cell: int, active: bool)
 signal open_country_district_tax_requested(district_id: int)
+signal open_country_district_politics_requested(district_id: int)
 
 var _model: Dictionary = {}
 var _current_tab := "geography"

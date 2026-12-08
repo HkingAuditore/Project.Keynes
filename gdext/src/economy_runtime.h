@@ -227,7 +227,9 @@ public:
     // next to the family headcount, so the party size is family + anonymous.
     // 66: building groups persist consecutive owner_vacancy_cycles for active
     // owner-vacancy liquidation across producers and service buildings.
-    static constexpr int32_t SCHEMA_VERSION = 67;
+    // 67: administrative district shared markets (market_district_id and anchor).
+    // 68: multi-effect family founding candidates and multi-row founding effects.
+    static constexpr int32_t SCHEMA_VERSION = 68;
     // Dense order of the compiled `building_economic_sectors` column. It mirrors
     // `BUILDING_SECTOR_IDS` in economy_catalog.gd: agriculture, extractive,
     // manufacturing, energy, knowledge, then the appended `military` sector. The

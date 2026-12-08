@@ -303,6 +303,17 @@ text = "外交"
 toggle_mode = true
 theme_type_variation = &"PKChapterTab"
 
+[node name="DockMapButton" type="Button" parent="Center/Dialog/Main/PageSurface/PageArea/MobileHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(92, 40)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 2
+text = "对照地图"
+tooltip_text = "侧边停靠以对照左侧地图查看"
+theme_type_variation = &"PKIconButton"
+
 [node name="RestoreFullButton" type="Button" parent="Center/Dialog/Main/PageSurface/PageArea/MobileHeader"]
 unique_name_in_owner = true
 visible = false
@@ -375,6 +386,17 @@ unique_name_in_owner = true
 layout_mode = 2
 text_overrun_behavior = 3
 theme_type_variation = &"PKMutedLabel"
+[node name="DesktopDockMapButton" type="Button" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 2
+text = "对照地图"
+tooltip_text = "侧边停靠以对照左侧地图查看"
+theme_type_variation = &"PKIconButton"
+
 [node name="DesktopRestoreFullButton" type="Button" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow"]
 unique_name_in_owner = true
 visible = false

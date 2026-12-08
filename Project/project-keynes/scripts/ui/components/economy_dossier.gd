@@ -8,8 +8,11 @@ const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 ## 税收与国库章复用 EconomyWorkspace，外壳负责一级导航。
 
 signal locate_cell_requested(cell: int)
+signal target_cells_requested(cells: PackedInt32Array)
 signal open_district_tax_requested(district_id: int)
 signal inspect_district_requested(district_id: int)
+signal district_hover_focus_changed(district_id: int)
+signal chapter_changed(chapter_id: String)
 
 const LIVE_REFRESH_INTERVAL_MSEC := 200
 const PENDING_RETRY_SECONDS := 0.25
@@ -44,6 +47,7 @@ var _tax_reset_armed_did := -1
 @onready var _scope_tax_badge: Label = %ScopeTaxBadge
 @onready var _scope_tax_reset: Button = %ScopeTaxReset
 @onready var _scope_reset: Button = %ScopeReset
+@onready var _scope_back_politics: Button = %ScopeBackPolitics
 @onready var _kpi_row: GridContainer = %KpiRow
 @onready var _kpi_strip: PanelContainer = %KpiStrip
 @onready var _gdp_band: DossierGdpBand = %GdpCanvas
@@ -76,6 +80,12 @@ func _ready() -> void:
 				open_district_tax_editor(did))
 		if page.has_signal("locate_requested"):
 			page.locate_requested.connect(_on_locate_requested)
+		if page.has_signal("target_cells_requested"):
+			page.target_cells_requested.connect(func(cells: PackedInt32Array) -> void:
+				target_cells_requested.emit(cells))
+		if page.has_signal("district_hover_focus_changed"):
+			page.district_hover_focus_changed.connect(func(did: int) -> void:
+				district_hover_focus_changed.emit(did))
 	for chip in %FilterChips.get_children():
 		if chip is Button:
 			var button := chip as Button
@@ -89,6 +99,14 @@ func _ready() -> void:
 	_scope_reset.pressed.connect(set_scope.bind(-1))
 	if _scope_tax_reset != null:
 		_scope_tax_reset.pressed.connect(_on_scope_tax_reset_pressed)
+	if _scope_back_politics != null:
+		_scope_back_politics.pressed.connect(func() -> void:
+			var did := int(_workspace.selected_district_id()) \
+				if (_chapter == "tax" and _workspace != null and _workspace.has_method("selected_district_id")) \
+				else _vm.scope_district
+			if did > 0:
+				inspect_district_requested.emit(did))
+		UIAnimation.bind_tactile_button(_scope_back_politics)
 	_refresh_timer.timeout.connect(_flush_pending_refresh)
 	if _workspace.has_method("set_embedded"):
 		_workspace.set_embedded(true)
@@ -158,6 +176,20 @@ func current_chapter() -> String:
 	return _chapter
 
 
+func focused_district_id() -> int:
+	if _chapter == "tax" and _workspace != null and _workspace.has_method("selected_district_id"):
+		var tax_did := int(_workspace.selected_district_id())
+		if tax_did > 0:
+			return tax_did
+	if _vm.scope_district > 0:
+		return _vm.scope_district
+	if _chapter == "cities":
+		var cities_page = _pages.get("cities", null)
+		if cities_page != null and cities_page.has_method("expanded_district_id"):
+			return int(cities_page.expanded_district_id())
+	return 0
+
+
 func scope_cell() -> int:
 	return _vm.scope_cell
 
@@ -206,6 +238,7 @@ func select_chapter(chapter_id: String) -> void:
 	_apply_chapter_visibility()
 	_refresh_scope_options()
 	_refresh_page()
+	chapter_changed.emit(_chapter)
 	var target: Control = _finance_host if _is_finance_chapter(chapter_id) else _viewport
 	UIAnimation.crossfade(target, UITokens.ANIM_FAST)
 	_viewport.scroll_vertical = int(_scroll_by_chapter.get(chapter_id, 0))
@@ -245,6 +278,7 @@ func set_district_scope(district_id: int, center_cell: int) -> void:
 	if _chapter == "cities" and target_did > 0:
 		select_chapter("overview")
 	_refresh_now()
+	chapter_changed.emit(_chapter)
 
 
 func open_district_tax_editor(district_id: int, tax_page: String = "income") -> void:
@@ -259,6 +293,7 @@ func open_district_tax_editor(district_id: int, tax_page: String = "income") -> 
 	if _workspace != null and _workspace.has_method("focus_district_tax"):
 		_workspace.focus_district_tax(district_id, tax_page)
 	_refresh_scope_options()
+	chapter_changed.emit(_chapter)
 
 
 func open_district_overview(district_id: int, center_cell: int,
@@ -459,6 +494,9 @@ func _refresh_scope_options() -> void:
 		if not _scope_tax_reset.visible:
 			_disarm_tax_reset()
 	_scope_reset.visible = (active_tax_did > 0) if is_tax else (_vm.scope_cell >= 0 or _vm.scope_district > 0)
+	if _scope_back_politics != null:
+		var back_did := active_tax_did if is_tax else _vm.scope_district
+		_scope_back_politics.visible = back_did > 0
 
 
 func _on_scope_tax_reset_pressed() -> void:

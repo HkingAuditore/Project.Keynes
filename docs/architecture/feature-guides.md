@@ -1435,3 +1435,11 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 全量材质目录还包含天空、迷雾、树冠、树影、植被 AO、资源、建筑、贸易和后处理。只有有艺术参数的资源显示在 Material Studio 树中。纯运行时的 GI 直射、GI Gather 和数据覆盖资源保留注册 ID 供渲染层绑定，但不再作为可调入口。可运行 `tools/ci/check_material_catalog.py` 检查每个目录资源、Shader 路径、运行时注册和 materials 目录收录状态。
 
 资源地被和资源物体的 Profile 保留启用开关、生成预算、资源分布/尺寸和生命周期设置。旧的 Shader 参数属性以隐藏存储形式保留，兼容已有 profile 资源，但不再作为调参入口。Material Studio 中的地表植物覆盖与动物痕迹参数从 `resource_ground_cover_material.tres` 读取，资源节点与动物参数从 `resource_impostor_material.tres` 读取，Profile 刷新不会覆盖材质源。画质档位仍只调整采样次数和运行路径。
+
+## 行政区划交互、两级调税与地图悬停动效
+
+- **命令与数据归属**：行政区划权威由 Country 域持有（PKCN v17），支持设治（`COMMAND_ADD_ADMIN_DISTRICT = 29`）、撤治（`COMMAND_REMOVE_ADMIN_DISTRICT = 30`，首都直辖区受保护）、原子迁治（`COMMAND_MOVE_ADMIN_DISTRICT = 35`，保留原 `district_id`、`tax_policy_id` 与 `name_override`，无需先撤再建）、改名（`COMMAND_RENAME_ADMIN_DISTRICT = 36`，自定义名 UTF-8 字节数在 UI 网关限制 `< 64`、C++ 网关限制 `< RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY`）与区划税率策略（`31..34` 及单项恢复全国默认 `COMMAND_CLEAR_DISTRICT_TAX_DEFAULT = 37`）。所有从 C++ 返回 Godot 的 `name_override` 必须经 `String::utf8()` 解码。
+- **两级调税与跨面板闭环**：政务区划工作区（`AdminDistrictsWorkspace`）和右侧地块检查器区划卡（`InspectorDistrictCard`）均提供五税种就地粗调抽屉（滑条、`±1%`/`±5%` 步进、单项恢复全国默认）以及跳转经济税务页细调单品覆盖的入口；从区划入口跳转经济卷宗时显示「← 政务区划」一键返回并恢复原选中区划。所有新增 UI 控件必须在 `.tscn` 场景中声明，禁止在 `scripts/ui/` 运行时 `Control.new()`。
+- **统一图着色与外国省界压暗**：地图叠加层（`OverlayMode.MODE.ADMIN_DISTRICTS`）、政务区划列表、地块详情卡与经济地方税总览共用 `AdminDistrictPalette` 16 色剪纸水彩调色板与确定性贪心邻接图着色（相邻同国区划不同色）。在 `ADMIN_DISTRICTS` 叠加层下，本国区划保持低透明底洗以透出地形纹理，外国区划与省界在常态下大幅压暗并降饱和，仅当鼠标悬停于外国已探索区划时由 `DistrictHoverLayer` 淡显其原色、抬升轮廓与「国名 · 区名」横幅。
+- **侧停遮罩与全模式地图悬停双层动效**：`CountryPanel.set_docked(true)` 侧停选址/迁治时必须隐藏 `$Scrim` 并将根节点设为 `MOUSE_FILTER_IGNORE`，严禁遮挡左侧地图输入，同时注册 `UIScreenStack` 以支持 ESC 逐级退回。`DistrictHoverLayer`（`z_index = 8`，位于 `FogOfWarLayer` `z_index = 12` 之下以严格服从迷雾遮罩）在任意可见陆地格悬停时同步渲染当前六角格双线描边与所属行政区划整块剪纸向上抬升（`1.028×` 围绕重心微放大 + 底部投影）；尊重 `UIAnimation.reduced_motion()`。
+- **必跑验证**：`tests/country/country_admin_district_test.gd`、`tests/economy/economy_shared_market_test.gd`、`tests/ui/admin_district_ui_flow_test.gd`、`tests/ui/ui_scene_structure_test.gd`、`tests/ui/tax_control_optimization_test.gd`、`tests/game/player_command_authority_test.gd`、`tools/ci/check_world_ext_bindings.py`、`tools/ci/check_script_native_access.py`、`tools/ci/check_save_contracts.py`。

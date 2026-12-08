@@ -87,12 +87,16 @@
         {{24, 5}, "family.founding_effects", EconomyFieldEncoding::CanonicalRecord, 1}};
     EconomyKeyedVariableRecords<std::pair<int64_t, int64_t>> _family_split_parents{
         {{24, 6}, "family.split_parents", EconomyFieldEncoding::CanonicalRecord, 1}};
+    EconomyKeyedVariableRecords<LineageFlywheelState> _family_flywheel_states{
+        {{24, 7}, "family.flywheel_states", EconomyFieldEncoding::CanonicalRecord, 1}};
     EconomyTrackedScalar<int64_t> _next_family_founding_offer_id{_metadata_changes,
         {{15, 31}, "family.next_founding_offer_id", EconomyFieldEncoding::I64, 8}, 1};
     godot::Array _family_founding_receipts;
     std::vector<int32_t> _family_founding_offer_by_cell;
     bool _family_founding_offer_index_dirty = true;
     std::vector<int32_t> _starter_family_bootstrap_cells;
+    bool _lineage_district_fanout_dirty = false;
+    bool _lineage_flywheel_dirty = false;
     EconomyKeyedVariableRecords<FamilyModifierBinding> _family_modifier_bindings{{{24, 2}, "family_variable.family_modifier_bindings", EconomyFieldEncoding::CanonicalRecord, 1}};
     EconomyKeyedVariableRecords<FamilyEffectBinding> _family_effect_bindings{{{24, 4}, "family_variable.family_effect_bindings", EconomyFieldEncoding::CanonicalRecord, 1}};
     std::unordered_map<int64_t, size_t> _family_effect_binding_by_instance;

@@ -36,6 +36,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/military_map_toolbar.tscn" id="37_military_map"]
 [ext_resource type="Script" uid="uid://bxwg08thwofbj" path="res://scripts/rendering/map_draw_visibility.gd" id="38_map_visibility"]
 [ext_resource type="Script" uid="uid://ctp20cv1eoa2u" path="res://scripts/rendering/player_map_viewport.gd" id="39_map_viewport"]
+[ext_resource type="Script" path="res://scripts/rendering/district_hover_layer.gd" id="41_district_hover"]
 
 [node name="PlayerGame" type="Node2D" unique_id=198229795]
 script = ExtResource("1_player")
@@ -98,6 +99,11 @@ script = ExtResource("5_highlight")
 
 [node name="DataOverlayLayer" type="Node2D" parent="MapViewport/WorldRoot" unique_id=2064388670]
 script = ExtResource("11_overlay")
+
+[node name="DistrictHoverLayer" type="Node2D" parent="MapViewport/WorldRoot"]
+top_level = true
+z_index = 8
+script = ExtResource("41_district_hover")
 
 [node name="ColonizationRouteLayer" type="Node2D" parent="MapViewport/WorldRoot" unique_id=129430531]
 top_level = true

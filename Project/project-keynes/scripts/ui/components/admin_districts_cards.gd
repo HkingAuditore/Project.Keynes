@@ -6,6 +6,7 @@ const ListCardScene := preload("res://scenes/ui/admin_district_list_card.tscn")
 const TaxSlotScene := preload("res://scenes/ui/admin_district_tax_slot.tscn")
 const InfoRowScene := preload("res://scenes/ui/admin_district_info_row.tscn")
 const MemberRowScene := preload("res://scenes/ui/admin_district_member_row.tscn")
+const ViewModel := preload("res://scripts/ui/admin_district_view_model.gd")
 
 
 static func setup_tax_slot(btn: Button) -> void:
@@ -14,9 +15,12 @@ static func setup_tax_slot(btn: Button) -> void:
 	btn.add_child(box)
 
 
-static func create_list_card(on_select: Callable) -> Button:
+static func create_list_card(on_select: Callable, on_hover: Callable = Callable()) -> Button:
 	var btn := ListCardScene.instantiate() as Button
 	btn.pressed.connect(on_select)
+	if on_hover.is_valid():
+		btn.mouse_entered.connect(func() -> void: on_hover.call(true))
+		btn.mouse_exited.connect(func() -> void: on_hover.call(false))
 	UIAnimation.bind_tactile_button(btn)
 	return btn
 
@@ -37,10 +41,15 @@ static func patch_list_card(btn: Button, title_text: String, badge_text: String,
 	badge.text = badge_text
 	badge.visible = not badge_text.is_empty()
 	sub.text = sub_text
+	for state_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		if selected:
+			btn.add_theme_color_override(state_name, UITokens.ARCHIVE_PAPER_LIGHT)
+		else:
+			btn.remove_theme_color_override(state_name)
 	if selected:
 		title.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT)
 		badge.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT)
-		sub.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT.darkened(0.12))
+		sub.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT.darkened(0.10))
 	else:
 		title.remove_theme_color_override("font_color")
 		badge.remove_theme_color_override("font_color")
@@ -70,33 +79,67 @@ static func create_member_row(on_eco: Callable, on_locate: Callable) -> HBoxCont
 	return row
 
 
-static func patch_tax_slots(slots: Array[Button], kinds: Array) -> void:
+static func patch_tax_slots(slots: Array[Button], kinds: Array,
+		active_kind_id: int = -1, pending_by_kind: Dictionary = {}) -> void:
 	for i in range(mini(slots.size(), kinds.size())):
 		var k: Dictionary = kinds[i]
+		var kind_id := int(k.get("id", i))
 		var slot_btn := slots[i]
-		var is_custom := bool(k.get("is_custom_default", false))
+		var is_active := kind_id == active_kind_id
+		slot_btn.set_pressed_no_signal(is_active)
+		slot_btn.theme_type_variation = &"PKPrimaryButton" if is_active else &"PKTabButton"
+
+		var has_pending := pending_by_kind.has(kind_id)
+		var pend_bp := int(pending_by_kind.get(kind_id, -999999))
+		var is_pend_inherit := pend_bp == -888888
+		var is_custom := false if is_pend_inherit else (true if has_pending else bool(k.get("is_custom_default", false)))
 		var k_ov := int(k.get("override_count", 0))
-		var badge_txt := "特化" if is_custom else "继承"
+		var delta_txt := String(k.get("delta_text", ""))
+		var badge_txt := "待生效" if has_pending else (
+			("特化 " + delta_txt).strip_edges() if is_custom else "继承全国")
 		if k_ov > 0:
-			badge_txt += "+%d" % k_ov
+			badge_txt += " · %d细项" % k_ov
+
+		var rate_txt := String(k.get("national_rate_text", "0%")) if is_pend_inherit else (
+			ViewModel.format_tax_rate(pend_bp, 0) if has_pending else String(k.get("rate_text", "0%")))
+
 		var box := slot_btn.get_node("SlotBox")
+		var icon_col := UITokens.ARCHIVE_PAPER_LIGHT if is_active \
+			else (UITokens.ACCENT if is_custom else UITokens.ARCHIVE_INK_MUTED)
 		(box.get_node("TopRow/Icon") as IconBadge).set_semantic(
-			k.get("icon", &"tax.section"), UITokens.ACCENT if is_custom else UITokens.ARCHIVE_INK_MUTED)
-		(box.get_node("TopRow/Title") as Label).text = String(k.get("label", ""))
-		(box.get_node("Rate") as Label).text = String(k.get("rate_text", "0%"))
-		(box.get_node("State") as Label).text = badge_txt
-		slot_btn.tooltip_text = "点击进入「经济 → 税收」调节本区%s" % String(k.get("label", ""))
+			k.get("icon", &"tax.section"), icon_col)
+		var title_lbl := box.get_node("TopRow/Title") as Label
+		var rate_lbl := box.get_node("Rate") as Label
+		var state_lbl := box.get_node("State") as Label
+		title_lbl.text = String(k.get("label", ""))
+		rate_lbl.text = rate_txt
+		state_lbl.text = badge_txt
+		if is_active:
+			title_lbl.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT)
+			rate_lbl.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT)
+			state_lbl.add_theme_color_override("font_color", UITokens.ARCHIVE_PAPER_LIGHT.darkened(0.08))
+		else:
+			title_lbl.remove_theme_color_override("font_color")
+			rate_lbl.remove_theme_color_override("font_color")
+			state_lbl.remove_theme_color_override("font_color")
+		slot_btn.tooltip_text = "点击展开「%s」就地粗调滑条，或跳转经济面板细调单项" % String(k.get("label", ""))
 
 
-static func render_resources(card: PanelContainer, count_lbl: Label, list: VBoxContainer,
-		pool: Array[HBoxContainer], more_ref: Array, resources: Array, total_count: int) -> bool:
-	var actual_total := maxi(total_count, resources.size())
+static func render_resources(card: PanelContainer, count_lbl: Label, toggle_btn: Button,
+		list: VBoxContainer, pool: Array[HBoxContainer], resources: Array,
+		all_resources: Array, total_count: int, max_score: float, expanded: bool) -> bool:
+	var source := all_resources if (expanded and not all_resources.is_empty()) else resources
+	var actual_total := maxi(total_count, maxi(all_resources.size(), resources.size()))
 	card.visible = actual_total > 0
 	if actual_total <= 0:
 		return false
 	count_lbl.text = "%d 种" % actual_total
-	for i in range(resources.size()):
-		var r: Dictionary = resources[i]
+	if toggle_btn != null:
+		toggle_btn.visible = actual_total > resources.size()
+		toggle_btn.text = "收起" if expanded else ("展开全部 %d 种" % actual_total)
+	var denom := maxf(max_score, 0.01)
+	for i in range(source.size()):
+		var r: Dictionary = source[i]
 		var row: HBoxContainer
 		if i < pool.size():
 			row = pool[i]
@@ -107,22 +150,30 @@ static func render_resources(card: PanelContainer, count_lbl: Label, list: VBoxC
 		(row.get_node("Icon") as IconBadge).set_semantic(
 			StringName(r.get("icon", &"hud.overlay.resources")), UITokens.RESOURCE)
 		(row.get_node("Name") as Label).text = String(r.get("name", ""))
+		var track := row.get_node_or_null("BarTrack") as ColorRect
+		if track != null:
+			track.visible = true
+			var fill := track.get_node("BarFill") as ColorRect
+			var ratio := clampf(float(r.get("score", 0.0)) / denom, 0.08, 1.0)
+			fill.offset_right = round(track.custom_minimum_size.x * ratio)
 		(row.get_node("Val") as Label).text = "%s · %d 格" % [
 			UITokens.format_compact_number_cn(float(r.get("reserve", 0.0))), int(r.get("cell_hits", 0))]
 		row.visible = true
-	for i in range(resources.size(), pool.size()):
+	for i in range(source.size(), pool.size()):
 		pool[i].visible = false
-	_sync_more_row(list, more_ref, actual_total - resources.size(), "另有 %d 种资源")
 	return true
 
 
 static func render_industries(card: PanelContainer, sector_bar: DossierStackedBar,
-		shortage_lbl: Label, list: VBoxContainer, pool: Array[HBoxContainer],
-		more_ref: Array, shortage_was_ref: Array, entry: Dictionary) -> bool:
+		toggle_btn: Button, shortage_lbl: Label, list: VBoxContainer,
+		pool: Array[HBoxContainer], shortage_was_ref: Array, entry: Dictionary,
+		expanded: bool) -> bool:
 	var sectors: Array = entry.get("sectors", [])
 	var total_units := float(entry.get("total_building_units", 0.0))
 	var top_buildings: Array = entry.get("top_buildings", [])
-	var total_types := maxi(int(entry.get("total_building_type_count", 0)), top_buildings.size())
+	var all_buildings: Array = entry.get("all_buildings", top_buildings)
+	var source := all_buildings if (expanded and not all_buildings.is_empty()) else top_buildings
+	var total_types := maxi(int(entry.get("total_building_type_count", 0)), all_buildings.size())
 	var sh := float(entry.get("shortage_ratio", 0.0))
 	var sgood := String(entry.get("shortage_good", ""))
 	var has_shortage := sh >= 0.15 and not sgood.is_empty()
@@ -131,6 +182,9 @@ static func render_industries(card: PanelContainer, sector_bar: DossierStackedBa
 	if not has_content:
 		shortage_was_ref[0] = false
 		return false
+	if toggle_btn != null:
+		toggle_btn.visible = total_types > top_buildings.size()
+		toggle_btn.text = "收起" if expanded else ("展开 %d 类" % total_types)
 	var segments: Array = []
 	for raw in sectors:
 		var s: Dictionary = raw
@@ -147,8 +201,9 @@ static func render_industries(card: PanelContainer, sector_bar: DossierStackedBa
 		if not bool(shortage_was_ref[0]):
 			UIAnimation.pulse(shortage_lbl)
 	shortage_was_ref[0] = has_shortage
-	for i in range(top_buildings.size()):
-		var b: Dictionary = top_buildings[i]
+	var max_units := maxf(1.0, float((source[0] as Dictionary).get("units", 1.0)) if not source.is_empty() else 1.0)
+	for i in range(source.size()):
+		var b: Dictionary = source[i]
 		var row: HBoxContainer
 		if i < pool.size():
 			row = pool[i]
@@ -157,29 +212,18 @@ static func render_industries(card: PanelContainer, sector_bar: DossierStackedBa
 			list.add_child(row)
 			pool.append(row)
 		(row.get_node("Name") as Label).text = String(b.get("name", ""))
+		var track := row.get_node_or_null("BarTrack") as ColorRect
+		if track != null:
+			track.visible = true
+			var fill := track.get_node("BarFill") as ColorRect
+			fill.color = Color(0.58, 0.42, 0.26, 0.78)
+			fill.offset_right = round(track.custom_minimum_size.x * clampf(float(b.get("units", 0.0)) / max_units, 0.08, 1.0))
 		(row.get_node("Val") as Label).text = "%d 座 · %d 处" % [
 			int(round(float(b.get("units", 0.0)))), int(b.get("cells", 0))]
 		row.visible = true
-	for i in range(top_buildings.size(), pool.size()):
+	for i in range(source.size(), pool.size()):
 		pool[i].visible = false
-	_sync_more_row(list, more_ref, total_types - top_buildings.size(), "另有 %d 类建筑")
 	return true
-
-
-static func _sync_more_row(list: VBoxContainer, more_ref: Array, hidden: int, fmt: String) -> void:
-	var more_row: HBoxContainer = more_ref[0]
-	if hidden > 0:
-		if more_row == null:
-			more_row = create_industry_row()
-			(more_row.get_node("Name") as Label).theme_type_variation = &"PKDossierCaption"
-			(more_row.get_node("Val") as Control).visible = false
-			list.add_child(more_row)
-			more_ref[0] = more_row
-		(more_row.get_node("Name") as Label).text = fmt % hidden
-		more_row.visible = true
-		list.move_child(more_row, list.get_child_count() - 1)
-	elif more_row != null:
-		more_row.visible = false
 
 
 static func render_members(card: PanelContainer, summary_lbl: Label, list: VBoxContainer,
@@ -188,7 +232,7 @@ static func render_members(card: PanelContainer, summary_lbl: Label, list: VBoxC
 	card.visible = not members.is_empty()
 	if members.is_empty():
 		return
-	summary_lbl.text = "%d 处聚落 · %d 格空地" % [settled_count, unsettled_count]
+	summary_lbl.text = "%d 处聚落 · %d 格荒野" % [settled_count, unsettled_count]
 	for i in range(members.size()):
 		var m: Dictionary = members[i]
 		var cell := int(m.get("cell", -1))

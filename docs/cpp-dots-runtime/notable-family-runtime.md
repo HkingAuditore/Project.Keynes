@@ -75,8 +75,8 @@ dense ID CSR。建筑、职业、需求、商品和自然资源 profile 可提�
 
 当前默认目录由 `data/economy/family_official_buffs.json` 冷启动 hydrate 进
 `default_family_traits.tres` / `default_family_effects.tres`（薄包装，traits/effects 数组为空）。
-第一批正式内容为 98 条偏好（C/I/J）加 48 条效果。互斥组覆盖暴食/节俭、肉食/菜食、进步/守旧、
-精明/老实、多子/少子、百业/一业、抱残/兼收/破旧等轴；同轴多条消费偏好可以共存，靠 4× 乘积帽
+正式内容为 98 条偏好（C/I/J）加 69 条效果（`E001`–`E069`，含邻格空间联动 `E050`–`E055`、同行政区划/共同市场联动 `E056`–`E062` 与行为转化飞轮 `E063`–`E069`）。互斥组覆盖暴食/节俭、肉食/菜食、进步/守旧、
+精明/老实、多子/少子、百业/一业、抱残/兼收/破旧、城乡互哺/虹吸都会、商帮共治/世族倾轧、首府总商会/强干弱枝/离城坞堡等轴；同轴多条消费偏好可以共存，靠 4× 乘积帽
 限制极端叠乘。编译器会把设计表的 X 取值范围同步到实际 Q16 抽取范围，避免玩家看到的数值与运行时强度不一致。选择器依赖建筑/职业 `semantic_tags`；城市制造/能源/知识产出走
 `economy.city.building.*_output_factor`。改目录身份会改 `family_trait_catalog_hash`，
 旧存档按 catalog mismatch 拒绝，不做隐式迁移。
@@ -145,8 +145,7 @@ profession-class selector，查询时以 `_profession_class_index` 匹配，精�
 `FamilyEffectDefinition` 是纯 authoring resource，只在冷启动编译为共享 `EffectDefinition` IR。
 它声明六类来源（Trait、随机池、事件、玩家命令、科技、国家状态）、六类目标（家族、分支、
 聚落格、国家、气候格、格内建筑/商品/资源）、五类运算、三类生命周期、五类 stack policy 和
-八类 target selector（含 `NEIGHBORS_R1` / `NEIGHBORS_R2`，绑定处只对 `_building_neighbors`
-做 6/18 格扇出）。`default_family_effects.tres` 是指向官方 JSON 的薄包装；官方目录的新立族/分家会对随机池先做确定性的稀有标签抽取，约 20% 的家族获得一条独立效果，其余家族保持“只有家风偏好”的身份差异；已有 random_pool 绑定则跳过。小型测试目录保留原有确定性抽取语义。官方 49 条效果的威望倍率由 `tools/generate_family_official_buffs.py` 的 `FAMILY_DEF_BASE` / `mag_abs()` 从“绝对档位增量 ÷ 定义基础增量”算出，定义值取该效果的最高档增量，因此“定义增量 × 档位倍率”必须等于 `family_official_buffs.md` 的文案；档次、触发门槛、扩散范围、持续时间与堆叠上限随档位变化的有无取决于运行期是否支持（知识扩散按威望切 本地/距离1/距离2；时代鼓舞与共用水利为固定持续时间；百年老店为固定 6 层）。改档位数值时同步改设计表、定义值与触发目录三处。威望缩放的投资/出生/降雨门槛/抗寒容量在
+空间 target selector（`0..7` 含 `NEIGHBORS_R1` / `NEIGHBORS_R2`，以及 `18..20`：`NEIGHBORS_R1_ONLY` 仅一环邻格不含源格、`SAME_ADMIN_DISTRICT` 同行政区划全部格、`SAME_DISTRICT_HINTERLAND` 同行政区划非治所下属格；区划拓扑变更通过 `_lineage_district_fanout_dirty` 动态协调增退绑定）。`default_family_effects.tres` 是指向官方 JSON 的薄包装；官方目录的新立族/分家按 `15% 无效果 / 65% 单效果 / 20% 双效果` 确定性抽取独立效果（开局首都创始家族保底 `>= 1` 条，分布为 `75% 单效果 / 25% 双效果`；`absorb_all` 分家可在继承母族效果后再叠抽 1 条，单家族硬上限 `FAMILY_MAX_EFFECTS_PER_FAMILY = 3`，严格校验双向 `exclusion_keys`）。小型测试目录保留原有确定性抽取语义。官方 69 条效果的威望倍率由 `tools/generate_family_official_buffs.py` 的 `FAMILY_DEF_BASE` / `mag_abs()` 从“绝对档位增量 ÷ 定义基础增量”算出，定义值取该效果的最高档增量，因此“定义增量 × 档位倍率”必须等于 `family_official_buffs.md` 的文案；档次、触发门槛、扩散范围、持续时间与堆叠上限随档位变化的有无取决于运行期是否支持（知识扩散按威望切 本地/距离1/距离2；时代鼓舞与共用水利为固定持续时间；百年老店为固定 6 层）。改档位数值时同步改设计表、定义值与触发目录三处。威望缩放的投资/出生/降雨门槛/抗寒容量在
 `FAMILY_COMMIT` 冻成 `_family_investment_factor_q16` / `_family_birth_factor_q16` /
 `_epoch_cell_rain_event_threshold_q16` / `_epoch_cell_cold_capacity_factor_q16`，热循环只读。
 「开枝散叶」按 membership 人口加权出生，禁止写 `economy.city.birth_factor`。后续内容包只需
@@ -480,3 +479,12 @@ v55 显式解码补零源句柄与空 lineage，不补抽家风、效果或历�
 三套方案、选择后整支替换与母族保留、冻结特性兑现、后续母族迁入保持身份、母子同格共存、待决／完成存读档哈希、
 EPOCH_BEGIN 后转归玩家地块的普通立族等待扶持。`family_founding_dialog_ui_test.gd` 覆盖
 分家提示、分支人数与专用选择文案。
+
+## 多效果家族、空间区划联动与行为飞轮状态（2026-12-08，PKEC v68 / ECP2 v67）
+
+当前 writer 升至 PKEC v68（ECP2 v67），并兼容读取 v65–v67：
+
+- **多效果持久化（Section 35 `SAVE_SECTION_FAMILY_FOUNDING` kind 4）**：`_family_founding_effects` 允许同一 `stable_id` 按 `(stable_id, effect_id)` 升序存储最多 `FAMILY_MAX_EFFECTS_PER_FAMILY = 3` 条合法兼容效果；无效果家族写入单行 `(stable_id, -1)` 哨兵。读档校验拒绝超过 3 条、`-1` 与非负效果混存、重复效果或违反双向 `exclusion_keys` 的损坏存档（`restore_family_founding_effect_invalid`）。`FamilyFoundingOffer` 候选卡片携带 `effect_ids[3]` 与 `effect_count`，前端 `FamilyFoundingCard` 与 `FamilyFoundingDossierContent` 支持「传世奇门 · 双效果/三效果」徽标与多组五档威望阶梯并排展示。
+- **空间与行政区划联动指标（metrics `108..118`）**：`gdext/src/economy_runtime_lineage_synergy.cpp` 在 `FAMILY_COMMIT` 按需采样邻格人口比（`108`）、短缺邻格数（`109`）、治所判定（`110`）、同区划格数（`111`）、下属有人口格数（`112`）、跨城凑齐完整升级链数（`113`）、同区分支数（`114`）、同区家族主导部门数（`115`）、本族同区分支数（`116`）、母城判定（`117`）与采掘/制造活跃建筑标志（`118`）。
+- **行为转化飞轮（metrics `119..125` + Section 35 kind 6 `LineageFlywheelState`）**：为分支持久化 `(branch_stable_id, flywheel_slot, active_stacks, accumulator, expiry_day)`，由贸易到港、建筑完工、人口净增长与开拓/异地晋升在确定性提交点驱动叠层与到期清零，并参与 economy state hash；读档拒绝 `active_stacks > max_stacks` 或 `active_stacks == 0 && expiry_day >= 0` 的非法记录（`save_family_flywheel_state_invalid`）。
+- **定向回归入口**：`Project/project-keynes/tests/family/family_synergy_and_multi_effect_test.gd`。

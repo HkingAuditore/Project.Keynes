@@ -43,7 +43,7 @@ const IDEOLOGY_SCALAR_COUNT := 17
 ## and X7-b filled 102..106 with 107 reserved by the fixed allocation. The
 ## assertion below reads this constant rather than restating a number, but it
 ## still has to track the native header.
-const FAMILY_METRIC_COUNT := 108
+const FAMILY_METRIC_COUNT := 126
 ## Mirrors MetricMask::CAPACITY. This used to read 64 because the mask was a
 ## single uint64; L0-1 widened it to 4 x uint64, so 64 is now just the size of
 ## the first word and would pass an out-of-range id.

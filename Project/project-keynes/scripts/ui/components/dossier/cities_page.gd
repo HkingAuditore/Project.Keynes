@@ -7,6 +7,7 @@ extends DossierPage
 
 signal open_district_tax_requested(district_id: int)
 signal district_scope_requested(district_id: int, center_cell: int)
+signal district_hover_focus_changed(district_id: int)
 
 const DISTRICT_COLUMNS := [
 	{"id": "name", "label": "行政区划", "kind": "text", "expand": true, "min_width": 140.0},
@@ -43,7 +44,7 @@ const CITY_COLUMNS := [
 ]
 const CITY_ACTIONS := [
 	{"id": "scope", "icon": &"action.chevron_right", "tooltip": "切换到此城市范围"},
-	{"id": "locate", "icon": &"action.pin", "tooltip": "关闭面板并在地图上定位"},
+	{"id": "locate", "icon": &"action.pin", "tooltip": "在左侧地图定位此聚落"},
 ]
 
 const MemberRowScene := preload("res://scenes/ui/admin_district_member_row.tscn")
@@ -109,7 +110,7 @@ func _refresh_districts(vm: EconomyDossierViewModel, model: Dictionary) -> void:
 		rows.append(_district_ledger_row(row, vm.scope_district))
 	if _expanded_row_id == -999 and not rows.is_empty():
 		_expanded_row_id = int(rows[0].get("id", -1))
-	elif not _district_rows_by_id.has(_expanded_row_id):
+	elif _expanded_row_id != -998 and not _district_rows_by_id.has(_expanded_row_id):
 		_expanded_row_id = int(rows[0].get("id", -1)) if not rows.is_empty() else -999
 
 	var dcount := int(model.get("district_count", 0))
@@ -323,12 +324,26 @@ func _city_ledger_row(row: Dictionary, scope: int) -> Dictionary:
 
 func _on_row_selected(id) -> void:
 	if _district_mode:
-		_expanded_row_id = int(id)
-		_table.selected_id = _expanded_row_id
+		var row_id := int(id)
+		_expanded_row_id = -998 if _expanded_row_id == row_id else row_id
+		_table.selected_id = _expanded_row_id if _expanded_row_id >= -1 else null
 		_rebuild_drilldown(true)
+		_emit_expanded_district_focus()
 		return
 	if int(id) >= 0:
 		scope_requested.emit(int(id))
+
+
+func _emit_expanded_district_focus() -> void:
+	district_hover_focus_changed.emit(expanded_district_id())
+
+
+func expanded_district_id() -> int:
+	if _district_rows_by_id.has(_expanded_row_id):
+		var row: Dictionary = _district_rows_by_id[_expanded_row_id]
+		if not bool(row.get("is_uncovered", false)):
+			return maxi(0, int(row.get("district_id", 0)))
+	return 0
 
 
 func _on_row_action(id, action_id: String) -> void:
@@ -339,9 +354,10 @@ func _on_row_action(id, action_id: String) -> void:
 		var row: Dictionary = _district_rows_by_id[row_id]
 		match action_id:
 			"expand":
-				_expanded_row_id = row_id
-				_table.selected_id = _expanded_row_id
+				_expanded_row_id = -998 if _expanded_row_id == row_id else row_id
+				_table.selected_id = _expanded_row_id if _expanded_row_id >= -1 else null
 				_rebuild_drilldown(true)
+				_emit_expanded_district_focus()
 			"tax":
 				var did := int(row.get("district_id", 0))
 				if did > 0:

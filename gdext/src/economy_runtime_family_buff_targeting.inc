@@ -16,7 +16,10 @@ void NativeEconomyRuntime::collect_family_effect_target_cells(
     }
     // Family rows never carried selector params, so 0 means "runtime default".
     collect_effect_target_cells(source_cell, effective_kind, 0, 0, out_cells);
-    if (effective_kind >= kSelectorNeighborsR1 &&
+    const bool exclude_source =
+        effective_kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
+        effective_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND;
+    if (!exclude_source && effective_kind >= kSelectorNeighborsR1 &&
         source_cell >= 0 && source_cell < _cell_count.get() &&
         std::find(out_cells.begin(), out_cells.end(), source_cell) == out_cells.end()) {
         out_cells.push_back(source_cell);
@@ -291,12 +294,46 @@ void NativeEconomyRuntime::collect_effect_target_cells(
         effect_stable_cap(out_cells, tag_cap, 0, selection_salt, stats);
         return;
     }
+    if (selector_kind == CAP_SELECTOR_SAME_ADMIN_DISTRICT ||
+        selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND) {
+        const int32_t market =
+            static_cast<size_t>(source_cell) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(source_cell)]
+                : -1;
+        const int32_t district_id = market_district_id(market);
+        if (market >= 0 && district_id > 0 &&
+            static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+            const int32_t anchor = market_anchor_cell(market);
+            const int32_t begin = _market_cell_offsets[static_cast<size_t>(market)];
+            const int32_t end = _market_cell_offsets[static_cast<size_t>(market) + 1U];
+            for (int32_t k = begin; k < end; ++k) {
+                if (k < 0 || static_cast<size_t>(k) >= _market_cells.size()) continue;
+                const int32_t cell = _market_cells[static_cast<size_t>(k)];
+                if (cell < 0 || cell >= cells) continue;
+                if (selector_kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND &&
+                    cell == anchor)
+                    continue;
+                out_cells.push_back(cell);
+            }
+            std::sort(out_cells.begin(), out_cells.end());
+            out_cells.erase(std::unique(out_cells.begin(), out_cells.end()),
+                            out_cells.end());
+            const int32_t cap = resolve_selector_cell_cap(
+                selector_kind, param0, cells);
+            effect_stable_cap(out_cells, cap, static_cast<uint64_t>(source_cell),
+                selection_salt, stats);
+        } else if (selector_kind == CAP_SELECTOR_SAME_ADMIN_DISTRICT) {
+            out_cells.push_back(source_cell);
+        }
+        return;
+    }
     // 14/15 (X1 source-tag radial) are composite: IdeologyRuntime first walks
     // the territory with OWN_TERRITORY to pick the source cells, then asks for a
     // radial fan-out from each. A direct call with these kinds has no defined
     // anchor semantics, so answer "no cells" instead of falling through to the
     // neighbour walk and quietly behaving like R1/R2.
-    if (selector_kind >= EffectRuntime::SELECTOR_TAG_SOURCE_R1) return;
+    if (selector_kind >= EffectRuntime::SELECTOR_TAG_SOURCE_R1 &&
+        selector_kind != CAP_SELECTOR_NEIGHBORS_R1_ONLY) return;
     if (_building_neighbors.size() != static_cast<size_t>(cells) * 6) return;
     // The generalised kinds read per-cell columns that share the neighbour
     // snapshot's lifetime. A half-populated snapshot must degrade to "no
@@ -311,24 +348,27 @@ void NativeEconomyRuntime::collect_effect_target_cells(
     // numbers do not move; the generalised kinds default to a smaller fan-out
     // because they fan out instances rather than one aggregated binding.
     const int32_t default_cap =
-        selector_kind <= EffectRuntime::SELECTOR_NEIGHBORS_R2
+        (selector_kind <= EffectRuntime::SELECTOR_NEIGHBORS_R2 ||
+         selector_kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY)
         ? 18 : EffectRuntime::SELECTOR_DEFAULT_CELLS;
     const int32_t cap = param0 > 0
         ? std::min(param0, EffectRuntime::SELECTOR_MAX_CELLS)
         : default_cap;
-    // Kinds 6/7 keep the family contract of never returning the anchor itself.
+    // Kinds 6/7/18 keep the family contract of never returning the anchor itself.
     // The generalised kinds include it, because a "component" or "within N"
     // that silently excludes its own anchor makes a lone cell behave as if the
     // effect did not exist.
     const bool include_anchor =
-        selector_kind >= EffectRuntime::SELECTOR_SAME_TERRAIN_COMPONENT;
+        selector_kind >= EffectRuntime::SELECTOR_SAME_TERRAIN_COMPONENT &&
+        selector_kind != CAP_SELECTOR_NEIGHBORS_R1_ONLY;
     // param0 is always the fan-out cap; param1 carries the kind-specific
     // argument (predicate id, or hop count for SELECTOR_DISTANCE_N). Reusing
     // param0 as the hop count would silently couple "reach 2 hops" with
     // "return at most 2 cells", which is never what an author means.
     int32_t max_depth = 0;
     switch (selector_kind) {
-        case EffectRuntime::SELECTOR_NEIGHBORS_R1: max_depth = 1; break;
+        case EffectRuntime::SELECTOR_NEIGHBORS_R1:
+        case CAP_SELECTOR_NEIGHBORS_R1_ONLY: max_depth = 1; break;
         case EffectRuntime::SELECTOR_NEIGHBORS_R2: max_depth = 2; break;
         case EffectRuntime::SELECTOR_DISTANCE_N:
             max_depth = param1 > 0

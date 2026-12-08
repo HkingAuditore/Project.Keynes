@@ -274,6 +274,7 @@ void NativeEconomyRuntime::rebuild_family_owned_output_csr() {
     _family_owned_output_rows.clear();
     std::vector<FamilyOwnedOutputRow> expanded;
     expanded.reserve(_family_effect_bindings.size());
+    std::set<std::pair<uint64_t, std::string>> seen_branch_effects;
     auto append_row = [&](int32_t family, int32_t cell, int32_t kind,
                           int32_t dense_id, int32_t factor) {
         if (family < 0 || cell < 0 || factor == Q16_ONE) return;
@@ -281,6 +282,9 @@ void NativeEconomyRuntime::rebuild_family_owned_output_csr() {
             clamp_factor_q16(factor)});
     };
     for (const FamilyEffectBinding &binding : _family_effect_bindings) {
+        if (!seen_branch_effects.insert(
+                {binding.branch_handle, binding.definition_key}).second)
+            continue;
         int32_t branch = -1;
         int32_t family = -1;
         if (!family_influences().valid_handle(binding.branch_handle, branch) ||
@@ -345,6 +349,59 @@ void NativeEconomyRuntime::rebuild_family_owned_output_csr() {
                     : magnitude);
             append_row(family, cell, 2, stats->max_chain_upgrade_family_id,
                 factor);
+        } else if (binding.definition_key == "family.effect.district_kin_network") {
+            std::array<int64_t, FAMILY_METRIC_COUNT> m{};
+            MetricMask mask;
+            mask.set(FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT);
+            fill_family_synergy_metrics(family, branch, cell, m.data(),
+                FAMILY_METRIC_COUNT, mask);
+            if (m[FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT] >= 2 * Q16_ONE) {
+                static constexpr int32_t kKinOwnedBonusQ16[6] = {
+                    2621, 2621, 4260, 6226, 8520, 11469
+                };
+                const int64_t cnt = std::clamp<int64_t>(
+                    m[FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT] / Q16_ONE,
+                    2, 5);
+                append_row(family, cell, 0, 0, clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) +
+                    cnt * kKinOwnedBonusQ16[prestige]));
+            }
+        } else if (binding.definition_key == "family.effect.oligarch_rivalry") {
+            std::array<int64_t, FAMILY_METRIC_COUNT> m{};
+            MetricMask mask;
+            mask.set(FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT);
+            fill_family_synergy_metrics(family, branch, cell, m.data(),
+                FAMILY_METRIC_COUNT, mask);
+            if (m[FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT] >= 3 * Q16_ONE) {
+                static constexpr int32_t kRivalryOwnedBonusQ16[6] = {
+                    2621, 2621, 4260, 6226, 8520, 11141
+                };
+                const int64_t other_cnt = std::clamp<int64_t>(
+                    m[FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT] / Q16_ONE - 1,
+                    1, 6);
+                append_row(family, cell, 0, 0, clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) +
+                    other_cnt * kRivalryOwnedBonusQ16[prestige]));
+            }
+        } else if (binding.definition_key == "family.effect.tax_farmer_magnate") {
+            std::array<int64_t, FAMILY_METRIC_COUNT> m{};
+            MetricMask mask;
+            mask.set(FAMILY_METRIC_CELL_NET_TAX_BURDEN_Q16);
+            fill_family_behavior_metrics(family, branch, cell, m.data(),
+                FAMILY_METRIC_COUNT, mask);
+            const int32_t stacks = family_flywheel_active_stacks(
+                family_influences().stable_id[branch],
+                FAMILY_FLYWHEEL_TAX_FARMER_MAGNATE);
+            if (m[FAMILY_METRIC_CELL_NET_TAX_BURDEN_Q16] >= Q16_ONE * 15 / 100 &&
+                stacks > 0) {
+                static constexpr int32_t kTaxFarmerOwnedBonusQ16[6] = {
+                    3932, 3932, 6554, 9830, 13763, 18350
+                };
+                append_row(family, cell, 0, 0, clamp_factor_q16(
+                    static_cast<int64_t>(Q16_ONE) +
+                    static_cast<int64_t>(stacks) *
+                        kTaxFarmerOwnedBonusQ16[prestige]));
+            }
         }
     }
     std::sort(expanded.begin(), expanded.end(),

@@ -580,10 +580,11 @@ func apply_payload(new_payload: Dictionary, animate: bool = true) -> void:
 
 	_title.text = String(new_payload.get("title", ""))
 	_region.text = String(new_payload.get("region", ""))
-	_country_name.text = String(new_payload.get("country_name", ""))
+	var cname := String(new_payload.get("country_name", ""))
+	var dname := String(new_payload.get("district_name", ""))
+	_country_name.text = ("%s · %s" % [cname, dname]) if not dname.is_empty() and not cname.is_empty() else cname
 	_country_icon.set_semantic(&"metric.territory",
-		UITokens.DOSSIER_UMBER if bool(new_payload.get("country_owned", false)) \
-			else UITokens.DOSSIER_INK_MUTED)
+		UITokens.DOSSIER_UMBER if bool(new_payload.get("country_owned", false)) else UITokens.DOSSIER_INK_MUTED)
 
 	_apply_tags(new_payload.get("tags", []))
 	_apply_population(new_payload)

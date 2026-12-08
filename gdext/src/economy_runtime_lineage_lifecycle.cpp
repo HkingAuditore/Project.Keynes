@@ -144,6 +144,12 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
                 _saturation_count), _saturation_count);
     }
 
+    const bool district_fanout_dirty = _lineage_district_fanout_dirty;
+    _lineage_district_fanout_dirty = false;
+    _lineage_flywheel_dirty = false;
+    expire_family_synergy_flywheels(_current_day.get());
+    _lineage_flywheel_dirty = false;
+    bool any_branch_changed = false;
     std::map<Key, int32_t> existing;
     for (int32_t branch = 0; branch < static_cast<int32_t>(
             family_influences().active.size()); ++branch)
@@ -248,7 +254,7 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
                     changed = true;
                     if (target > current) {
                         int32_t family_index = -1;
-                        if (families_store().valid_handle(key.family, family_index))
+                        if (families_store().valid_handle(key.family, family_index)) {
                             // new_nobility pays "威望提升的家族分支": exactly the
                             // branch whose level just rose, at its own new tier.
                             // The family-wide scan used to pay every sibling
@@ -257,6 +263,12 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
                             fire_family_event_once_effect(family_index,
                                 "family.effect.new_nobility", -1,
                                 family_influences().handle_for_index(branch));
+                            if (family_influences().cell[branch] !=
+                                    families_store().origin_cell[family_index]) {
+                                record_family_synergy_colonial_tribute(
+                                    key.family, target);
+                            }
+                        }
                     }
                 }
             }
@@ -287,13 +299,16 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
         }();
         refresh_family_effect_metrics_for_branch(branch_handle,
             family_effect_metric_revision(1), FAMILY_COMMIT_METRICS);
-        if (changed) reconcile_family_branch_effects(branch_handle, true);
+        if (changed) any_branch_changed = true;
+        if (changed || district_fanout_dirty)
+            reconcile_family_branch_effects(branch_handle, true);
     }
     for (int32_t branch = 0; branch < static_cast<int32_t>(seen.size()); ++branch) {
         if (family_influences().active[branch] == 0 || seen[branch] != 0) continue;
         const uint64_t handle = family_influences().handle_for_index(branch);
         clear_family_branch_effects(handle);
         family_influences().release(branch);
+        any_branch_changed = true;
     }
     rebuild_family_policy_scalars();
     mark_family_behavior_cache_dirty(FAMILY_BEHAVIOR_DIRTY_INFLUENCES);
@@ -337,6 +352,28 @@ void NativeEconomyRuntime::rebuild_family_influences(bool rebuild_derived) {
     }
     if (rebuild_derived) {
         rebuild_family_industry_metrics();
+    }
+    if (rebuild_derived || any_branch_changed || district_fanout_dirty ||
+        _lineage_flywheel_dirty) {
+        _lineage_flywheel_dirty = false;
+        const MetricMask post_industry_synergy_metrics = [] {
+            MetricMask mask;
+            mask.set(FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT);
+            mask.set(FAMILY_METRIC_DISTRICT_DISTINCT_FAMILY_SECTORS);
+            mask.set(FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT);
+            mask.set(FAMILY_METRIC_BRANCH_FLYWHEEL_COLONIAL_TRIBUTE);
+            return mask;
+        }();
+        const int64_t post_revision = family_effect_metric_revision(2);
+        for (int32_t b = 0;
+             b < static_cast<int32_t>(family_influences().active.size()); ++b) {
+            if (family_influences().active[b] == 0) continue;
+            refresh_family_effect_metrics_for_branch(
+                family_influences().handle_for_index(b), post_revision,
+                post_industry_synergy_metrics);
+        }
+    }
+    if (rebuild_derived) {
         rebuild_family_behavior_cache();
         rebuild_family_owned_output_csr();
     }

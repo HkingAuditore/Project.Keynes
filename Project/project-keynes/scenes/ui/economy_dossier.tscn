@@ -76,6 +76,15 @@ tooltip_text = "回到全国范围"
 text = "回到全国"
 theme_type_variation = &"PKDossierLink"
 
+[node name="ScopeBackPolitics" type="Button" parent="TopBar/ScopeBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+tooltip_text = "返回「政务 → 行政区划」查看该行政区完整档案"
+text = "← 政务区划"
+theme_type_variation = &"PKTabButton"
+
 [node name="FilterBar" type="HBoxContainer" parent="."]
 unique_name_in_owner = true
 visible = false

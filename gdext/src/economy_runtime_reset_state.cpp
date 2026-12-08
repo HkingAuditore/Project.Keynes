@@ -323,6 +323,8 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _market_district_ids.clear();
     _market_anchor_cells.clear();
     _last_district_topology_hash = 0;
+    _lineage_district_fanout_dirty = false;
+    _lineage_flywheel_dirty = false;
     _epoch_cell_district_id.clear();
     _market_merchant_offsets.clear();
     _market_merchant_slots.clear();

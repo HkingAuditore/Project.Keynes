@@ -38,6 +38,7 @@ var _cell_board: CellBoard
 var _cell_hover_card: CellHoverCard
 var _colonization_panel: ColonizationPlannerPanel
 var _country_action_bar: CountryActionBar
+var _country_panel: CountryPanel
 var _family_founding_dialog: FamilyFoundingDialog
 var _gm_console: DebugConsole
 var _map_overlay_legend: OverlayLegend
@@ -58,6 +59,10 @@ var _settings: Node
 
 func map_safe_area() -> Rect2:
 	var safe := _base_map_safe_area()
+	if _country_panel != null and _country_panel.visible and _country_panel.is_docked():
+		var dock_left := _ui_origin().x + CountryPanel.docked_offset_left(_host_size().x) - UITokens.SPACE_MD
+		if dock_left < safe.end.x:
+			safe.size.x = maxf(1.0, dock_left - safe.position.x)
 	if _peace_window != null and _peace_window.visible:
 		# The peace window docks left, so the camera may not frame a target under it.
 		var peace_edge: float = _peace_window.get_global_rect().end.x + UITokens.SPACE_MD
@@ -185,7 +190,10 @@ func _layout_overlay_legend() -> void:
 	_map_overlay_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE \
 		if compact_detail else Control.MOUSE_FILTER_PASS
 	var right_inset := UITokens.ARCHIVE_EDGE_INSET
-	if _right_panel != null and _right_panel.visible:
+	if _country_panel != null and _country_panel.visible and _country_panel.is_docked():
+		var docked_width := maxf(0.0, _host_size().x - CountryPanel.docked_offset_left(_host_size().x))
+		right_inset = maxf(right_inset, docked_width + UITokens.SPACE_MD + UITokens.ARCHIVE_EDGE_INSET)
+	elif _right_panel != null and _right_panel.visible:
 		var panel_width := _right_panel.size.x
 		if panel_width <= 0.0:
 			panel_width = RIGHT_PANEL_WIDTH

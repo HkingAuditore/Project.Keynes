@@ -162,14 +162,91 @@ func _run() -> void:
 		"opcode": CountryFacadeScript.Opcode.SET_DISTRICT_TAX_DEFAULT,
 		"day": 2, "sequence": 1, "handle": alpha, "aux": east_did,
 		"tax_kind": 0, "tax_rate": 1500, "tax_mode": 0,
+	}, {
+		"opcode": CountryFacadeScript.Opcode.SET_DISTRICT_TAX_DEFAULT,
+		"day": 2, "sequence": 2, "handle": alpha, "aux": east_did,
+		"tax_kind": 2, "tax_rate": 1800, "tax_mode": 0,
 	}])).get("ok", false)))
 	_expect("set district tax commits", bool(ext.run_country_slice({"day_index": 2}).get("ok", false)))
 	var c5_tax: Dictionary = ext.get_country_cell_tax_policy_snapshot(5)
 	var c1_tax: Dictionary = ext.get_country_cell_tax_policy_snapshot(1)
 	_expect("east district cell 5 inherits 1500 bp income tax",
 		int((c5_tax.get("local_default_rates_basis_points", PackedInt32Array([0])) as PackedInt32Array)[0]) == 1500)
+	_expect("east district cell 5 inherits 1800 bp business tax",
+		int((c5_tax.get("local_default_rates_basis_points", PackedInt32Array([0, 0, 0])) as PackedInt32Array)[2]) == 1800)
 	_expect("capital district cell 1 keeps 0 bp default",
 		int((c1_tax.get("default_rates_basis_points", PackedInt32Array([0])) as PackedInt32Array)[0]) == 0)
+
+	# Single-kind tax default reset (CLEAR_DISTRICT_TAX_DEFAULT = 37) clears income tax while preserving business tax
+	_expect("refuses invalid tax kind on CLEAR_DISTRICT_TAX_DEFAULT",
+		not bool(ext.submit_country_commands(_commands([{
+			"opcode": CountryFacadeScript.Opcode.CLEAR_DISTRICT_TAX_DEFAULT,
+			"day": 3, "sequence": 1, "handle": alpha, "aux": east_did, "tax_kind": 99,
+		}])).get("ok", true)))
+	_expect("clear single district tax default queues", bool(ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.CLEAR_DISTRICT_TAX_DEFAULT,
+		"day": 3, "sequence": 2, "handle": alpha, "aux": east_did, "tax_kind": 0,
+	}])).get("ok", false)))
+	_expect("clear single district tax default commits", bool(ext.run_country_slice({"day_index": 3}).get("ok", false)))
+	var c5_after_clear: Dictionary = ext.get_country_cell_tax_policy_snapshot(5)
+	_expect("income tax reverts to inherit after single-kind clear",
+		int((c5_after_clear.get("has_local_default", PackedByteArray([1])) as PackedByteArray)[0]) == 0)
+	_expect("business tax 1800 bp preserved after single-kind clear",
+		int((c5_after_clear.get("local_default_rates_basis_points", PackedInt32Array([0, 0, 0])) as PackedInt32Array)[2]) == 1800)
+
+	# Rename district (RENAME_ADMIN_DISTRICT = 36) & refuse oversized name (>= 192 UTF-8 bytes)
+	var too_long_name := "A".repeat(200)
+	_expect("refuses oversized name on RENAME_ADMIN_DISTRICT",
+		not bool(ext.submit_country_commands(_commands([{
+			"opcode": CountryFacadeScript.Opcode.RENAME_ADMIN_DISTRICT,
+			"day": 4, "sequence": 1, "handle": alpha, "aux": east_did, "name": too_long_name,
+		}])).get("ok", true)))
+	_expect("rename district queues", bool(ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.RENAME_ADMIN_DISTRICT,
+		"day": 4, "sequence": 2, "handle": alpha, "aux": east_did, "name": "江南行省",
+	}])).get("ok", false)))
+	_expect("rename district commits", bool(ext.run_country_slice({"day_index": 4}).get("ok", false)))
+	_expect("cell_district_info reflects renamed district",
+		String(ext.get_country_cell_district_info(4).get("name_override", "")) == "江南行省")
+
+	# Relocate preview & atomic seat relocation (MOVE_ADMIN_DISTRICT = 35): move 4 -> 6 then 6 -> 4
+	var move_preview: Dictionary = ext.preview_country_admin_district(alpha, 2, east_did)
+	_expect("relocate preview ok and tracks moving_district_id + abandoned cells",
+		bool(move_preview.get("ok", false))
+		and int(move_preview.get("moving_district_id", 0)) == east_did
+		and (move_preview.get("abandoned_cells", PackedInt32Array()) as PackedInt32Array).has(6)
+		and (move_preview.get("abandoned_cells", PackedInt32Array()) as PackedInt32Array).has(7))
+	_expect("move district 4 -> 6 queues", bool(ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.MOVE_ADMIN_DISTRICT,
+		"day": 5, "sequence": 1, "handle": alpha, "aux": east_did, "cell": 6,
+	}])).get("ok", false)))
+	_expect("move district 4 -> 6 commits", bool(ext.run_country_slice({"day_index": 5}).get("ok", false)))
+	var moved_info: Dictionary = ext.get_country_cell_district_info(6)
+	_expect("moved district keeps district_id, center=6, name and custom tax",
+		int(moved_info.get("district_id", 0)) == east_did and bool(moved_info.get("is_center", false))
+		and String(moved_info.get("name_override", "")) == "江南行省"
+		and bool(moved_info.get("has_custom_tax", false)))
+	var world_overlay: Dictionary = ext.get_world_district_overlay_snapshot()
+	_expect("world overlay snapshot exposes owners, capitals and name overrides",
+		(world_overlay.get("cell_owner_slot", PackedInt32Array()) as PackedInt32Array).size() == n
+		and (world_overlay.get("country_capital_cells", PackedInt32Array()) as PackedInt32Array).size() >= 2
+		and (world_overlay.get("district_name_overrides", PackedStringArray()) as PackedStringArray).has("江南行省"))
+	_expect("move district 6 -> 4 back queues and commits",
+		bool(ext.submit_country_commands(_commands([{
+			"opcode": CountryFacadeScript.Opcode.MOVE_ADMIN_DISTRICT,
+			"day": 6, "sequence": 1, "handle": alpha, "aux": east_did, "cell": 4,
+		}])).get("ok", false)) and bool(ext.run_country_slice({"day_index": 6}).get("ok", false)))
+
+	# Separate instance verifies moving capital district is refused without corrupting ext
+	var ext_cap_move := _new_ext(n)
+	ext_cap_move.configure_country(catalog, profile, n, 43)
+	ext_cap_move.bootstrap_country(kingdom_packet, water)
+	ext_cap_move.capture_country_district_topology(neighbors, kingdom_landforms, vegs, rivers, canals)
+	_expect("refuses moving capital district",
+		bool(ext_cap_move.submit_country_commands(_commands([{
+			"opcode": CountryFacadeScript.Opcode.MOVE_ADMIN_DISTRICT,
+			"day": 1, "sequence": 1, "handle": alpha, "aux": cap_did, "cell": 1,
+		}])).get("ok", false)) and not bool(ext_cap_move.run_country_slice({"day_index": 1}).get("ok", true)))
 
 	# PKCN v17 save & restore roundtrip
 	var save_bytes := _save_country(ext)
@@ -178,17 +255,18 @@ func _run() -> void:
 	restored.configure_country(catalog, profile, n, 43)
 	restored.capture_country_district_topology(neighbors, kingdom_landforms, vegs, rivers, canals)
 	_expect("restore country v17 succeeds", _restore_country(restored, save_bytes))
-	_expect("restored east district covers cell 5",
-		int(restored.get_country_cell_district_info(5).get("district_id", -1)) == east_did)
+	_expect("restored east district covers cell 5 and preserves custom name",
+		int(restored.get_country_cell_district_info(5).get("district_id", -1)) == east_did
+		and String(restored.get_country_cell_district_info(4).get("name_override", "")) == "江南行省")
 	_expect("restored state hash matches",
 		int(restored.get_country_state_hash()) == int(ext.get_country_state_hash()))
 
 	# Losing district center cell 4 to Beta dissolves East Province and reassigns cell 3 back to Capital
 	_expect("transfer center cell 4 to Beta queues", bool(ext.submit_country_commands(_commands([{
 		"opcode": CountryFacadeScript.Opcode.TRANSFER_TERRITORY,
-		"day": 3, "sequence": 1, "handle": beta, "cell": 4,
+		"day": 7, "sequence": 1, "handle": beta, "cell": 4,
 	}])).get("ok", false)))
-	_expect("transfer center cell 4 commits", bool(ext.run_country_slice({"day_index": 3}).get("ok", false)))
+	_expect("transfer center cell 4 commits", bool(ext.run_country_slice({"day_index": 7}).get("ok", false)))
 	_expect("east district dissolved on center loss",
 		int((ext.get_country_districts_snapshot(alpha) as Dictionary).get("district_count", -1)) == 1)
 	_expect("cell 3 reassigned back to capital district",

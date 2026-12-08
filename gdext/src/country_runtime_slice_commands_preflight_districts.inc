@@ -69,8 +69,69 @@
             mark_country(slot);
             event_country_handle = command.target_handle;
             event_new_country_slot = slot;
-        } else if (command.opcode >= COMMAND_SET_DISTRICT_TAX_DEFAULT &&
-                   command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) {
+        } else if (command.opcode == COMMAND_MOVE_ADMIN_DISTRICT) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            if (command.cell < 0 || command.cell >= _cell_count ||
+                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                owner_of(command.cell) != slot) {
+                error = "country_admin_district_center_invalid";
+                break;
+            }
+            AdminDistrict *target_dist = nullptr;
+            bool duplicate_center = false;
+            for (AdminDistrict &d : batch.admin_districts) {
+                if (d.country_slot != slot) continue;
+                if (d.district_id == command.aux) target_dist = &d;
+                if (d.center_cell == command.cell) duplicate_center = true;
+            }
+            if (target_dist == nullptr) {
+                error = "country_admin_district_not_found";
+                break;
+            }
+            const int32_t capital = slot < static_cast<int32_t>(batch.countries.capital_cell.size())
+                ? batch.countries.capital_cell[static_cast<size_t>(slot)] : -1;
+            if (capital >= 0 && target_dist->center_cell == capital) {
+                error = "country_admin_district_capital_protected";
+                break;
+            }
+            if (duplicate_center) {
+                error = "country_admin_district_center_exists";
+                break;
+            }
+            target_dist->center_cell = command.cell;
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
+        } else if (command.opcode == COMMAND_RENAME_ADMIN_DISTRICT) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            AdminDistrict *target_dist = nullptr;
+            for (AdminDistrict &d : batch.admin_districts) {
+                if (d.country_slot == slot && d.district_id == command.aux) {
+                    target_dist = &d;
+                    break;
+                }
+            }
+            if (target_dist == nullptr) {
+                error = "country_admin_district_not_found";
+                break;
+            }
+            target_dist->name_override = command.display_name;
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
+        } else if ((command.opcode >= COMMAND_SET_DISTRICT_TAX_DEFAULT &&
+                    command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) ||
+                   command.opcode == COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
             int32_t slot = -1;
             if (!staged_handle(command.target_handle, slot)) {
                 error = "country_handle_invalid";
@@ -97,6 +158,9 @@
             } else if (command.tax_kind < 0 || command.tax_kind >= TAX_KIND_COUNT) {
                 error = "country_district_tax_kind_invalid";
                 break;
+            } else if (command.opcode == COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
+                policy.defaults[static_cast<size_t>(command.tax_kind)] = TAX_RATE_INHERIT;
+                policy.default_modes[static_cast<size_t>(command.tax_kind)] = TAX_MODE_INHERIT;
             } else if (command.opcode == COMMAND_SET_DISTRICT_TAX_DEFAULT) {
                 if (!tax_assessment_mode_valid(command.tax_assessment_mode) ||
                     !tax_value_valid(command.tax_assessment_mode,

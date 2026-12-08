@@ -147,6 +147,7 @@
                     case 4: return _family_effect_bindings.registry();
                     case 5: return _family_founding_effects.registry();
                     case 6: return _family_split_parents.registry();
+                    case 7: return _family_flywheel_states.registry();
                     default: throw std::logic_error("economy_worker_variable_column_unregistered");
                 }
             case 16:

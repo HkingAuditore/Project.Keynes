@@ -11,6 +11,10 @@ func set_colonization_route_layer(layer: ColonizationRouteLayer) -> void:
 	_overlay_component.set_colonization_route_layer(self, layer)
 
 
+func set_district_hover_layer(layer: Node2D) -> void:
+	_district_hover_layer = layer
+
+
 func _configure_cell_hover_card() -> void:
 	_overlay_component._configure_cell_hover_card(self)
 

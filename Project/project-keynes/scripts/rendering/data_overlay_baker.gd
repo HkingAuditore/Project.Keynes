@@ -539,10 +539,10 @@ static func bake_cell_lut(
 			OverlayMode.MODE.ADMIN_DISTRICTS:
 				var d_valid: PackedByteArray = civic_overlay_data.get("district_valid", PackedByteArray())
 				var d_buckets: PackedByteArray = civic_overlay_data.get("district_buckets", PackedByteArray())
-				var d_centers: PackedByteArray = civic_overlay_data.get("district_is_center", PackedByteArray())
+				var d_foreign: PackedByteArray = civic_overlay_data.get("district_is_foreign", PackedByteArray())
 				valid = idx < d_valid.size() and d_valid[idx] != 0
 				bucket = int(d_buckets[idx]) if idx < d_buckets.size() else 0
-				intensity = 1.0 if (idx < d_centers.size() and d_centers[idx] != 0) else 0.0
+				intensity = 1.0 if (idx < d_foreign.size() and d_foreign[idx] != 0) else 0.0
 			_:
 				CellSampler._sample_cell(
 					map.cell_at(idx), adapter, mode, climate, season_phase,

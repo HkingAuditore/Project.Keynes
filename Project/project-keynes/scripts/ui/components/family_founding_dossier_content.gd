@@ -197,24 +197,65 @@ static func _add_traits_section(column: VBoxContainer, candidate: Dictionary,
 			row.add_child(copy)
 
 
-static func _add_effect_section(column: VBoxContainer, candidate: Dictionary,
-		bold_font: FontVariation) -> void:
+static func _resolve_effect_items(candidate: Dictionary) -> Array:
+	var raw_items: Array = candidate.get("effect_items", [])
+	var resolved: Array = []
+	for raw in raw_items:
+		if raw is Dictionary:
+			var item: Dictionary = raw
+			if not String(item.get("display_name", "")).strip_edges().is_empty() \
+					or not String(item.get("description", "")).strip_edges().is_empty() \
+					or not (item.get("prestige_descriptions", PackedStringArray()) as PackedStringArray).is_empty():
+				resolved.append(item)
+	if not resolved.is_empty():
+		return resolved
 	var effect_name := String(candidate.get("effect_display_name", "")).strip_edges()
 	var raw_desc := String(candidate.get("effect_description", "")).strip_edges()
 	var tiers: PackedStringArray = candidate.get("effect_prestige_descriptions", PackedStringArray())
+	if not effect_name.is_empty() or not raw_desc.is_empty() or not tiers.is_empty():
+		resolved.append({
+			"display_name": effect_name,
+			"description": raw_desc,
+			"prestige_descriptions": tiers,
+		})
+	return resolved
+
+
+static func _add_effect_section(column: VBoxContainer, candidate: Dictionary,
+		bold_font: FontVariation) -> void:
+	var effect_items := _resolve_effect_items(candidate)
+	var current_level := maxi(0, int(candidate.get("prestige_level", 0)))
+	if effect_items.is_empty():
+		_add_single_effect_block(column, {}, 0, 1, current_level, bold_font)
+		return
+	for idx in range(effect_items.size()):
+		if idx > 0:
+			var divider := HSeparator.new()
+			column.add_child(divider)
+		_add_single_effect_block(column, effect_items[idx] as Dictionary, idx,
+			effect_items.size(), current_level, bold_font)
+
+
+static func _add_single_effect_block(column: VBoxContainer, item: Dictionary,
+		effect_index: int, total_effects: int, current_level: int,
+		bold_font: FontVariation) -> void:
+	var effect_name := String(item.get("display_name", "")).strip_edges()
+	var raw_desc := String(item.get("description", "")).strip_edges()
+	var tiers: PackedStringArray = item.get("prestige_descriptions", PackedStringArray())
 	if tiers.is_empty() and not raw_desc.is_empty():
 		tiers = FamilyBuffCopyScript.prestige_statements(raw_desc)
 	var presentation := FamilyBuffCopyScript.founding_effect_rows(tiers)
 	var ladder_rows: Array = presentation.get("rows", [])
 	var context := String(presentation.get("context", "")).strip_edges()
-	var current_level := maxi(0, int(candidate.get("prestige_level", 0)))
 
 	var heading_row := UIControlParts.h_box_container()
 	heading_row.add_theme_constant_override("separation", 5)
 	column.add_child(heading_row)
 	_add_icon(heading_row, &"family.workspace.effects", UITokens.DOSSIER_VERDIGRIS, 16.0)
 	var heading := UIControlParts.label()
-	heading.text = "独特效果 · %s" % (effect_name if not effect_name.is_empty() else "无")
+	var prefix_label := "独特效果" if total_effects <= 1 \
+		else "独特效果%s" % ["一", "二", "三"][clampi(effect_index, 0, 2)]
+	heading.text = "%s · %s" % [prefix_label, (effect_name if not effect_name.is_empty() else "无")]
 	if current_level > 0:
 		heading.text += " (%s)" % _prestige_roman(current_level)
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -233,7 +274,7 @@ static func _add_effect_section(column: VBoxContainer, candidate: Dictionary,
 		column.add_child(ctx)
 
 	var tiers_box := UIControlParts.v_box_container()
-	tiers_box.name = "EffectTiersBox"
+	tiers_box.name = "EffectTiersBox" if effect_index == 0 else "EffectTiersBox%d" % (effect_index + 1)
 	tiers_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tiers_box.add_theme_constant_override("separation", 3)
 	column.add_child(tiers_box)

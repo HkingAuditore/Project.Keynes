@@ -23,7 +23,8 @@ constexpr uint32_t RUNTIME_ECONOMY_ECP2_ABI_VERSION = 4u;
 // 64: building store wire format adds owner_vacancy_cycles (PKEC66).
 // 65: OWNED_PROCUREMENT_BLOCK v2 persists multi-good era procurement candidates.
 // 66: SAVE_SECTION_MARKETS persists market_district_id and market_anchor_cell (PKEC67).
-constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 66;
+// 67: multi-effect family founding candidates and multi-row founding effects (PKEC68).
+constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 67;
 
 enum EconomyEcp2Domain : uint32_t {
     ECP2_DOMAIN_ENVELOPE = 1u << 0,

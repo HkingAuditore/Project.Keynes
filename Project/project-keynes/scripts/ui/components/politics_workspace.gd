@@ -10,6 +10,9 @@ signal undock_requested()
 signal open_district_tax_requested(district_id: int, tax_page: String)
 signal open_district_economy_requested(district_id: int, center_cell: int, chapter: String)
 signal district_planning_toggled(active: bool)
+signal district_planning_requested(active: bool, moving_district_id: int)
+signal district_hover_focus_changed(district_id: int)
+signal tab_changed(tab_id: String)
 
 const CHAPTERS := [
 	{"id": "regime", "label": "体制", "icon": &"country.politics",
@@ -54,6 +57,12 @@ func _ready() -> void:
 		if _districts.has_signal("district_planning_toggled"):
 			_districts.district_planning_toggled.connect(
 				func(active: bool): district_planning_toggled.emit(active))
+		if _districts.has_signal("district_planning_requested"):
+			_districts.district_planning_requested.connect(
+				func(active: bool, moving_id: int): district_planning_requested.emit(active, moving_id))
+		if _districts.has_signal("district_hover_focus_changed"):
+			_districts.district_hover_focus_changed.connect(
+				func(did: int): district_hover_focus_changed.emit(did))
 	_nav.set_chapters(_chapter_definitions(), _active_tab)
 	_size_nav()
 	_nav.chapter_selected.connect(select_tab)
@@ -131,9 +140,9 @@ func update_district_planning_preview(info: Dictionary) -> void:
 		_districts.update_planning_preview(info)
 
 
-func notify_district_planning_result(ok: bool, msg: String) -> void:
+func notify_district_planning_result(ok: bool, msg: String, moved_id: int = 0, new_center: int = -1) -> void:
 	if _districts != null and _districts.has_method("notify_planning_command_result"):
-		_districts.notify_planning_command_result(ok, msg)
+		_districts.notify_planning_command_result(ok, msg, moved_id, new_center)
 
 
 func active_tab() -> String:
@@ -165,6 +174,7 @@ func select_tab(tab_id: String) -> void:
 		_nav.select(tab_id)
 	_apply_tab_state()
 	if changed:
+		tab_changed.emit(_active_tab)
 		var target: Control = _regime if tab_id == "regime" else (_ideology_scroll if tab_id == "ideology" else _districts)
 		if target != null:
 			UIAnimation.crossfade(target, UITokens.ANIM_FAST)

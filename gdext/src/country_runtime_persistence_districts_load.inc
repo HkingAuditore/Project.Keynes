@@ -22,7 +22,8 @@
                 !read_le(bytes, cursor, has_policy) ||
                 d.district_id <= 0 ||
                 d.country_slot < 0 || d.country_slot >= country_count ||
-                d.center_cell < 0 || d.center_cell >= _cell_count) {
+                d.center_cell < 0 || d.center_cell >= _cell_count ||
+                d.name_override.size() >= RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY) {
                 error = "country_save_district_entry_invalid";
                 return false;
             }
@@ -67,5 +68,59 @@
             }
             saved_districts.push_back(std::move(d));
             saved_district_policies.push_back(std::move(dpolicy));
+        }
+    }
+    for (const Command &command : commands) {
+        if (command.opcode < COMMAND_ADD_ADMIN_DISTRICT ||
+            command.opcode > COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
+            continue;
+        }
+        if (version < 17) {
+            error = "country_save_district_command_version_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_ADD_ADMIN_DISTRICT &&
+            (command.cell < 0 || command.cell >= _cell_count ||
+             _is_water[static_cast<size_t>(command.cell)] != 0 ||
+             command.display_name.size() >= RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_REMOVE_ADMIN_DISTRICT &&
+            command.aux <= 0 &&
+            (command.cell < 0 || command.cell >= _cell_count)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_MOVE_ADMIN_DISTRICT &&
+            (command.aux <= 0 || command.cell < 0 || command.cell >= _cell_count ||
+             _is_water[static_cast<size_t>(command.cell)] != 0)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_RENAME_ADMIN_DISTRICT &&
+            (command.aux <= 0 ||
+             command.display_name.size() >= RUNTIME_COUNTRY_DISPLAY_NAME_CAPACITY)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if ((command.opcode >= COMMAND_SET_DISTRICT_TAX_DEFAULT &&
+             command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_POLICY) ||
+            command.opcode == COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
+            const bool has_kind = command.opcode != COMMAND_CLEAR_DISTRICT_TAX_POLICY;
+            const bool has_item = command.opcode == COMMAND_SET_DISTRICT_TAX_OVERRIDE ||
+                                  command.opcode == COMMAND_CLEAR_DISTRICT_TAX_OVERRIDE;
+            const bool has_rate = command.opcode == COMMAND_SET_DISTRICT_TAX_DEFAULT ||
+                                  command.opcode == COMMAND_SET_DISTRICT_TAX_OVERRIDE;
+            if (command.aux <= 0 ||
+                (has_kind && (command.tax_kind < 0 || command.tax_kind >= TAX_KIND_COUNT)) ||
+                (has_item && (command.tax_item < 0 ||
+                              command.tax_item >= tax_item_count(command.tax_kind))) ||
+                (has_rate && (!tax_assessment_mode_valid(command.tax_assessment_mode) ||
+                              !tax_value_valid(command.tax_assessment_mode,
+                                               command.tax_rate_basis_points)))) {
+                error = "country_save_district_tax_command_invalid";
+                return false;
+            }
         }
     }

@@ -185,7 +185,10 @@ bool NativeEconomyRuntime::run_family_commit_slice(int64_t &work_done,
             break;
         }
     }
+    expire_family_synergy_flywheels(_current_day.get());
     const bool refresh_influence = structure_changed ||
+        _lineage_district_fanout_dirty ||
+        _lineage_flywheel_dirty ||
         (!family_memberships().empty() && !has_influence) ||
         (_epoch_id.get() % FAMILY_INFLUENCE_REFRESH_EPOCHS) == 0;
     if (refresh_influence || structure_changed)

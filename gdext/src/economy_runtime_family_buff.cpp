@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -60,11 +61,6 @@ constexpr int32_t kSelectorNeighborsR1 = 6;
 constexpr int32_t kSelectorNeighborsR2 = 7;
 constexpr int32_t kOneIndustryShareFloorQ16 = NativeEconomyRuntime::Q16_ONE * 70 / 100;
 constexpr int32_t kDefaultRainThresholdQ16 = NativeEconomyRuntime::Q16_ONE / 4;
-// Official family effects are a rare identity tag.  Small fixture catalogs
-// used by focused runtime tests keep the old deterministic behavior; the
-// shipped 48-effect catalog uses this gate before selecting a random-pool
-// effect, so most families are defined by their traits alone.
-constexpr uint64_t kOfficialRareEffectChancePercent = 20;
 
 int32_t clamp_factor_q16(int64_t value) {
     return static_cast<int32_t>(std::clamp<int64_t>(value, 0,
@@ -180,95 +176,45 @@ void NativeEconomyRuntime::grant_random_pool_family_effect(
     const int32_t origin = families_store().origin_cell[family_index];
     const int32_t home = families_store().home_cell[family_index];
     const int32_t tech_cell = origin >= 0 && origin < _cell_count.get() ? origin : home;
-    int32_t chosen = family_founding_effect_for(
-        families_store().stable_id[family_index]);
-    if (chosen >= 0) {
-        bool allowed = chosen < static_cast<int32_t>(_family_effect_keys.size());
-        for (int32_t mine : owned) {
-            if (!allowed) break;
-            if (mine + 1 >= static_cast<int32_t>(_family_effect_exclusion_offsets.size()))
+    const int64_t stable_id = families_store().stable_id[family_index];
+    std::vector<int32_t> preset;
+    const bool has_preset = family_founding_effects_for(stable_id, preset);
+    std::vector<int32_t> chosen_list;
+    if (has_preset) {
+        if (preset.empty()) return;
+        for (int32_t candidate : preset) {
+            if (static_cast<int32_t>(chosen_list.size()) >= FAMILY_MAX_EFFECTS_PER_FAMILY)
+                break;
+            if (candidate < 0 || candidate >= static_cast<int32_t>(_family_effect_keys.size()))
                 continue;
-            for (int32_t p = _family_effect_exclusion_offsets[static_cast<size_t>(mine)];
-                 allowed && p < _family_effect_exclusion_offsets[
-                    static_cast<size_t>(mine) + 1]; ++p)
-                allowed = _family_effect_exclusions[static_cast<size_t>(p)] != chosen;
+            bool ok = true;
+            for (int32_t mine : owned) ok = ok && family_effects_compatible(mine, candidate);
+            for (int32_t picked : chosen_list) ok = ok && family_effects_compatible(picked, candidate);
+            if (ok) chosen_list.push_back(candidate);
         }
-        if (!allowed) chosen = -1;
+        if (chosen_list.empty()) {
+            const int32_t fallback = roll_random_pool_family_effect(
+                static_cast<uint64_t>(stable_id), tech_cell, owned, {});
+            if (fallback >= 0) chosen_list.push_back(fallback);
+        }
+    } else {
+        const bool starter_floor =
+            (families_store().flags[family_index] & FAMILY_FLAG_STARTER) != 0;
+        roll_random_pool_family_effects(static_cast<uint64_t>(stable_id),
+            tech_cell, starter_floor, owned, {}, chosen_list);
+        set_family_founding_effects(stable_id, chosen_list);
     }
-    if (chosen < 0)
-        chosen = roll_random_pool_family_effect(static_cast<uint64_t>(
-            families_store().stable_id[family_index]), tech_cell, owned, {});
-    if (chosen < 0) return;
-    grant_family_effect_to_branches(family_index, chosen);
+    for (int32_t chosen : chosen_list)
+        grant_family_effect_to_branches(family_index, chosen);
 }
 
 int32_t NativeEconomyRuntime::roll_random_pool_family_effect(
         uint64_t stable_id, int32_t tech_cell,
         const std::vector<int32_t> &owned,
         const std::vector<int32_t> &avoid) const {
-    if (_family_effect_keys.empty()) return -1;
-    uint64_t rng = 1469598103934665603ULL;
-    rng = trace_hash_mix(rng, static_cast<uint64_t>(_seed.get()));
-    rng = trace_hash_mix(rng, stable_id);
-    rng = trace_hash_mix(rng, static_cast<uint32_t>(
-        _family_effect_catalog_version));
-    if (_family_effect_keys.size() >= 20 &&
-            trace_hash_mix(rng, 0x524152455F454646ULL) % 100ULL >=
-                kOfficialRareEffectChancePercent)
-        return -1;
-    std::vector<int32_t> candidates;
-    int64_t total_weight = 0;
-    for (int32_t effect_id = 0; effect_id < static_cast<int32_t>(
-            _family_effect_keys.size()); ++effect_id) {
-        if (effect_id >= static_cast<int32_t>(_family_effect_random_pool_eligible.size()) ||
-            _family_effect_random_pool_eligible[static_cast<size_t>(effect_id)] == 0)
-            continue;
-        if (!family_effect_technology_unlocked(effect_id, tech_cell))
-            continue;
-        if (std::find(avoid.begin(), avoid.end(), effect_id) != avoid.end())
-            continue;
-        bool allowed = true;
-        if (effect_id + 1 < static_cast<int32_t>(
-                _family_effect_exclusion_offsets.size())) {
-            for (int32_t p = _family_effect_exclusion_offsets[
-                    static_cast<size_t>(effect_id)];
-                 allowed && p < _family_effect_exclusion_offsets[
-                    static_cast<size_t>(effect_id) + 1]; ++p) {
-                allowed = !std::binary_search(owned.begin(), owned.end(),
-                    _family_effect_exclusions[static_cast<size_t>(p)]);
-            }
-        }
-        for (int32_t chosen : owned) {
-            if (!allowed) break;
-            if (chosen + 1 >= static_cast<int32_t>(_family_effect_exclusion_offsets.size()))
-                continue;
-            for (int32_t p = _family_effect_exclusion_offsets[static_cast<size_t>(chosen)];
-                 allowed && p < _family_effect_exclusion_offsets[
-                    static_cast<size_t>(chosen) + 1]; ++p)
-                allowed = _family_effect_exclusions[static_cast<size_t>(p)] != effect_id;
-        }
-        if (!allowed) continue;
-        const int32_t weight = effect_id < static_cast<int32_t>(
-                _family_effect_weights.size())
-            ? std::max(1, _family_effect_weights[static_cast<size_t>(effect_id)]) : 1;
-        candidates.push_back(effect_id);
-        total_weight += weight;
-    }
-    if (candidates.empty() || total_weight <= 0) return -1;
-    int64_t roll = static_cast<int64_t>(trace_hash_mix(rng, 0x5049434bULL) %
-        static_cast<uint64_t>(total_weight));
-    int32_t chosen = candidates.back();
-    for (int32_t candidate : candidates) {
-        const int32_t weight = candidate < static_cast<int32_t>(
-                _family_effect_weights.size())
-            ? std::max(1, _family_effect_weights[static_cast<size_t>(candidate)]) : 1;
-        if (roll < weight) {
-            chosen = candidate;
-            break;
-        }
-        roll -= weight;
-    }
-    return chosen;
+    std::vector<int32_t> rolled;
+    roll_random_pool_family_effects(stable_id, tech_cell, false, owned, avoid, rolled);
+    return rolled.empty() ? -1 : rolled[0];
 }
 
 void NativeEconomyRuntime::grant_family_effect_to_branches(

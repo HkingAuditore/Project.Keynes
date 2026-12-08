@@ -112,6 +112,20 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 				effective_day,
 				int(args.get("center_cell", args.get("cell", -1))),
 				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_MOVE:
+			result = facade.submit_move_admin_district(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				int(args.get("center_cell", args.get("cell", -1))),
+				effective_day,
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_RENAME:
+			result = facade.submit_rename_admin_district(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				String(args.get("display_name", "")).strip_edges(),
+				effective_day,
+				sequence)
 		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT:
 			result = facade.submit_set_district_tax_default(
 				owner._player_country_handle,
@@ -120,6 +134,13 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 				owner._tax_rate_basis_points(args),
 				effective_day,
 				owner._tax_assessment_mode(args),
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT:
+			result = facade.submit_clear_district_tax_default(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				int(args.get("kind", args.get("tax_kind", -1))),
+				effective_day,
 				sequence)
 		PlayerController.COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE:
 			result = facade.submit_set_district_tax_override(

@@ -687,6 +687,8 @@ void NativeEconomyRuntime::fill_family_behavior_metrics(
             metrics[FAMILY_METRIC_COUNTRY_BIO_SIGNAL_COUNT] =
                 count_q16(read_count(_epoch_country_bio_signal_count));
     }
+    fill_family_synergy_metrics(family_index, branch, cell, metrics,
+                                metric_count, metric_mask);
     static const bool verify_metrics = [] {
         const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
         return value && std::strcmp(value, "1") == 0;

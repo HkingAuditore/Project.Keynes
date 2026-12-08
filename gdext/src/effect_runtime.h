@@ -236,7 +236,15 @@ public:
         // selector resolves stable family handles owned by the country. param0
         // is the family cap and param1 is the minimum active branch count.
         SELECTOR_FAMILY_OWNED = 17,
-        SELECTOR_MAX_KIND = SELECTOR_FAMILY_OWNED,
+        // 18: 6 hex neighbours at distance 1, strictly excluding source_cell.
+        SELECTOR_NEIGHBORS_R1_ONLY = 18,
+        // 19: all cells belonging to the same administrative district / shared
+        // market (`district_id > 0`), or `{source_cell}` if uncovered.
+        SELECTOR_SAME_ADMIN_DISTRICT = 19,
+        // 20: all non-anchor hinterland cells in the same administrative
+        // district (`district_id > 0` and `cell != anchor_cell`).
+        SELECTOR_SAME_DISTRICT_HINTERLAND = 20,
+        SELECTOR_MAX_KIND = SELECTOR_SAME_DISTRICT_HINTERLAND,
     };
     static constexpr int32_t SOURCE_COUNT_TARGET_CAP_MASK = 0x1F;
     static constexpr int32_t SOURCE_COUNT_RADIUS_SHIFT = 5;
@@ -390,6 +398,9 @@ public:
     static_assert(CAP_SELECTOR_TAG_SOURCE_R2 == SELECTOR_TAG_SOURCE_R2);
     static_assert(CAP_SELECTOR_TAG_SOURCE_COUNT == SELECTOR_TAG_SOURCE_COUNT);
     static_assert(CAP_SELECTOR_FAMILY_OWNED == SELECTOR_FAMILY_OWNED);
+    static_assert(CAP_SELECTOR_NEIGHBORS_R1_ONLY == SELECTOR_NEIGHBORS_R1_ONLY);
+    static_assert(CAP_SELECTOR_SAME_ADMIN_DISTRICT == SELECTOR_SAME_ADMIN_DISTRICT);
+    static_assert(CAP_SELECTOR_SAME_DISTRICT_HINTERLAND == SELECTOR_SAME_DISTRICT_HINTERLAND);
 
 #include "effect_runtime_behavior.h"
 #include "effect_runtime_authority_bridge.h"

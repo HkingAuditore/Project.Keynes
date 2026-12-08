@@ -634,6 +634,7 @@ bool NativeEconomyRuntime::apply_family_population_reward(
         cmd.i32_0, COMMAND_FAMILY_POPULATION_REWARD, actual, before,
         population_store().population[target_slot], cmd.i64_1,
         legs.empty() ? nullptr : &legs);
+    record_family_synergy_population_growth(cell, actual);
     return true;
 }
 
@@ -777,6 +778,7 @@ void NativeEconomyRuntime::apply_family_colonization_population_reward(
         0, COMMAND_FAMILY_POPULATION_REWARD, actual, before,
         population_store().population[target_slot], 0,
         legs.empty() ? nullptr : &legs);
+    record_family_synergy_population_growth(destination, actual);
 }
 
 } // namespace pk

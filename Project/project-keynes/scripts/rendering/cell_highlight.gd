@@ -68,6 +68,9 @@ func _draw_hex_outline(center: Vector2) -> void:
 func _pulse_once() -> void:
 	if _pulse_tween != null and _pulse_tween.is_valid():
 		_pulse_tween.kill()
+	if UIAnimation.reduced_motion():
+		_pulse_scale = 1.0
+		return
 	_pulse_scale = 1.10
 	_pulse_tween = create_tween()
 	_pulse_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)

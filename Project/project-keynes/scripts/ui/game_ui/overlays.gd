@@ -434,6 +434,19 @@ func _ensure_screen_stack(host):
 		func() -> bool:
 			host._cancel_colonization_targeting()
 			return true)
+	stack.register(&"district_planning", L_SUBVIEW + 18,
+		func() -> bool:
+			return host.has_method("is_district_planning_active") and bool(host.is_district_planning_active()),
+		func() -> bool:
+			host._on_district_planning_toggled(false)
+			return true)
+	stack.register(&"country_panel_docked", L_SUBVIEW + 15,
+		func() -> bool:
+			return host._country_panel != null and host._country_panel.is_panel_open() \
+				and host._country_panel.is_docked(),
+		func() -> bool:
+			host._on_undock_from_country_panel()
+			return true)
 	stack.register(&"country_mobile_subview", L_SUBVIEW + 10,
 		func() -> bool:
 			return host._country_panel != null and host._country_panel.is_panel_open() \
@@ -585,6 +598,7 @@ func set_all_ui_suppressed(host, enabled: bool) -> void:
 func _hud_layout(host):
 	host._hud_layout_component._colonization_panel = host._colonization_panel
 	host._hud_layout_component._country_action_bar = host._country_action_bar
+	host._hud_layout_component._country_panel = host._country_panel
 	host._hud_layout_component._family_founding_dialog = host._family_founding_dialog
 	host._hud_layout_component._gm_console = host._gm_console
 	host._hud_layout_component._map_overlay_legend = host._map_overlay_legend
@@ -660,7 +674,7 @@ func _on_hover_cell_changed(host, cell_index: int) -> void:
 		layer.set_hover_cell(cell_index)
 	if host._map_overlay_legend != null and host._map_overlay_legend.visible \
 			and host._map_overlay_legend.has_method("highlight_cell"):
-		host._map_overlay_legend.highlight_cell(host._map, cell_index)
+		host._map_overlay_legend.highlight_cell(host._map, cell_index, host._country_runtime_facade)
 	var layout = host._hud_layout_component
 	if layout != null and layout._cell_board != null:
 		# 派遣面板停靠在左侧时抑制左侧悬停展板，避免两块面板重叠；悬停卡本身继续贴鼠标显示。

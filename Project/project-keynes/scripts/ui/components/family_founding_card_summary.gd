@@ -82,17 +82,38 @@ static func _trait_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> A
 	return out
 
 
-static func _effect_short_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
-	var description := owner._current_effect_body(candidate)
+static func _trim_effect_short_body(description: String, max_len: int = 44) -> String:
 	for prefix in ["成功开拓时，新地块会获得以下效果：", "成功开拓时，新地块获得以下效果：",
 			"该家族分支所在的本地块会持续获得以下效果：", "该家族所在的本地块会持续获得以下效果："]:
 		description = description.trim_prefix(prefix)
 	var colon := description.find("：")
 	if colon >= 0 and colon < 32:
 		description = description.substr(colon + 1).strip_edges()
-	if description.length() > 44:
-		description = description.substr(0, 43) + "…"
+	if description.length() > max_len:
+		description = description.substr(0, max_len - 1) + "…"
 	return description
+
+
+static func _effect_short_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
+	return _trim_effect_short_body(owner._current_effect_body(candidate), 44)
+
+
+static func _effect_item_short_text(item: Dictionary, prestige_level: int = 1,
+		max_len: int = 34) -> String:
+	var tiers: PackedStringArray = item.get("prestige_descriptions", PackedStringArray())
+	if tiers.is_empty():
+		tiers = FamilyFoundingCard.FamilyBuffCopyScript.prestige_statements(
+			String(item.get("description", "")))
+	var level := maxi(1, prestige_level)
+	var presentation := FamilyFoundingCard.FamilyBuffCopyScript.founding_effect_rows(tiers)
+	var body := ""
+	for row in presentation.get("rows", []):
+		if int(row.get("level", 0)) == level:
+			body = String(row.get("body", "")).strip_edges()
+			break
+	if body.is_empty():
+		body = String(item.get("description", "")).strip_edges()
+	return _trim_effect_short_body(body, max_len)
 
 
 ## Compact 5-tier growth preview (e.g., "Ⅰ 2% → Ⅱ 4% → Ⅲ 6% → Ⅳ 8% → Ⅴ 10%")
@@ -150,6 +171,14 @@ static func _meta_text(owner: FamilyFoundingCard, candidate: Dictionary) -> Stri
 
 static func _meta_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> Array:
 	var badges: Array = []
+	var effect_items: Array = candidate.get("effect_items", [])
+	if effect_items.size() >= 2:
+		var count_cn := "三" if effect_items.size() >= 3 else "双"
+		badges.append({
+			"text": "传世奇门 · %s效果" % count_cn,
+			"accent": UITokens.DOSSIER_VERDIGRIS,
+			"tooltip": "该家族同时携带%s项互不冲突的独特效果" % count_cn,
+		})
 	var prestige := int(candidate.get("prestige_level", 0))
 	if prestige > 0:
 		badges.append({

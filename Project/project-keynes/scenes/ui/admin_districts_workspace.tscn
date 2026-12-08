@@ -94,7 +94,7 @@ theme_type_variation = &"PKSectionTitle"
 
 [node name="BtnExitPlan" type="Button" parent="PlanningWrapper/PlanningBanner/PlanCol/PlanTopRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(96, 40)
 layout_mode = 2
 text = "完成规划"
 theme_type_variation = &"PKPrimaryButton"
@@ -113,7 +113,37 @@ layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"PKDossierMuted"
 
-[node name="MainSplit" type="HBoxContainer" parent="."]
+[node name="WorkspaceStatusBanner" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKPaperCard"
+
+[node name="StatusRow" type="HBoxContainer" parent="WorkspaceStatusBanner"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusIcon" type="Control" parent="WorkspaceStatusBanner/StatusRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+script = ExtResource("4_icon")
+
+[node name="StatusBannerText" type="Label" parent="WorkspaceStatusBanner/StatusRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+autowrap_mode = 3
+theme_type_variation = &"PKDossierCaption"
+
+[node name="BtnDismissStatus" type="Button" parent="WorkspaceStatusBanner/StatusRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+text = "✕"
+theme_type_variation = &"PKDossierLink"
+
+[node name="MainSplit" type="BoxContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
@@ -153,7 +183,7 @@ theme_type_variation = &"PKDossierMuted"
 
 [node name="BtnPlanNew" type="Button" parent="MainSplit/ListPanel/ListColumn"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "规划新治所"
 tooltip_text = "停靠地图侧边并开启行政区划图，悬停任意己方陆地格实时预览辐射范围，单击落印设治所"
@@ -163,6 +193,7 @@ theme_type_variation = &"PKPrimaryButton"
 layout_mode = 2
 
 [node name="ListScroll" type="ScrollContainer" parent="MainSplit/ListPanel/ListColumn"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
@@ -221,11 +252,54 @@ size_flags_horizontal = 3
 text = "首都直辖区"
 theme_type_variation = &"PKArchiveTitle"
 
+[node name="BtnRename" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 36)
+layout_mode = 2
+text = "改名"
+tooltip_text = "自定义本行政区名称"
+theme_type_variation = &"PKDossierLink"
+
 [node name="DetailTag" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"PKDossierKicker"
+
+[node name="InlineRenameRow" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RenameInput" type="LineEdit" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/InlineRenameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(140, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入自定义区划名（留空恢复默认名）"
+max_length = 20
+
+[node name="BtnRenameSave" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/InlineRenameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 38)
+layout_mode = 2
+text = "保存"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="BtnRenameDefault" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/InlineRenameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 38)
+layout_mode = 2
+text = "恢复默认"
+theme_type_variation = &"PKTabButton"
+
+[node name="BtnRenameCancel" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader/InlineRenameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(60, 38)
+layout_mode = 2
+text = "取消"
+theme_type_variation = &"PKDossierLink"
 
 [node name="DetailMeta" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/DetailHeader"]
 unique_name_in_owner = true
@@ -241,15 +315,15 @@ theme_override_constants/v_separation = 6
 
 [node name="BtnEditTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 38)
+custom_minimum_size = Vector2(138, 40)
 layout_mode = 2
-text = "调整区划税率"
+text = "经济面板细调"
 tooltip_text = "跳转至「经济 → 税收」并锁定本行政区，精细编辑各税种与单项覆写"
 theme_type_variation = &"PKPrimaryButton"
 
 [node name="BtnEconomyDossier" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(112, 38)
+custom_minimum_size = Vector2(112, 40)
 layout_mode = 2
 text = "经济档案"
 tooltip_text = "跳转至「经济 → 总览」并锁定本行政区"
@@ -257,14 +331,23 @@ theme_type_variation = &"PKTabButton"
 
 [node name="BtnLocate" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 38)
+custom_minimum_size = Vector2(96, 40)
 layout_mode = 2
 text = "定位治所"
 theme_type_variation = &"PKTabButton"
 
+[node name="BtnRelocate" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 40)
+layout_mode = 2
+text = "迁治"
+tooltip_text = "在地图上重新指定本区治所位置，完整保留本区特化税率与自定义名称"
+theme_type_variation = &"PKTabButton"
+
 [node name="BtnHighlight" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(124, 38)
+custom_minimum_size = Vector2(124, 40)
 layout_mode = 2
 text = "地图高亮辖区"
 tooltip_text = "将界面停靠侧边并在地图上高亮显示该行政区辖区范围；再次点击恢复全屏"
@@ -273,7 +356,7 @@ theme_type_variation = &"PKTabButton"
 [node name="BtnRemove" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(104, 38)
+custom_minimum_size = Vector2(104, 40)
 layout_mode = 2
 text = "撤销区划"
 tooltip_text = "再次点击确认撤销此非首都行政中心，原辖区地块将就近并入其他区划或成为独立散地"
@@ -387,37 +470,160 @@ columns = 5
 
 [node name="TaxSlot0" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 68)
+custom_minimum_size = Vector2(96, 72)
 layout_mode = 2
 size_flags_horizontal = 3
+toggle_mode = true
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot1" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 68)
+custom_minimum_size = Vector2(96, 72)
 layout_mode = 2
 size_flags_horizontal = 3
+toggle_mode = true
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot2" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 68)
+custom_minimum_size = Vector2(96, 72)
 layout_mode = 2
 size_flags_horizontal = 3
+toggle_mode = true
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot3" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 68)
+custom_minimum_size = Vector2(96, 72)
 layout_mode = 2
 size_flags_horizontal = 3
+toggle_mode = true
 theme_type_variation = &"PKTabButton"
 
 [node name="TaxSlot4" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 68)
+custom_minimum_size = Vector2(96, 72)
 layout_mode = 2
 size_flags_horizontal = 3
+toggle_mode = true
+theme_type_variation = &"PKTabButton"
+
+[node name="CoarseTaxDrawer" type="PanelContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKInsetPanel"
+
+[node name="Col" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TopRow" type="HBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DrawerTitle" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/TopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "就地粗调：所得税"
+theme_type_variation = &"PKSectionTitle"
+
+[node name="BaselineHint" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/TopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierMuted"
+
+[node name="BtnCloseDrawer" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/TopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 34)
+layout_mode = 2
+text = "收起"
+theme_type_variation = &"PKDossierLink"
+
+[node name="AbsoluteNotice" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "当前税种处于定额计税模式，请前往经济面板按件精细调节或恢复继承全国默认。"
+autowrap_mode = 3
+theme_type_variation = &"PKDossierMuted"
+
+[node name="ControlRow" type="HFlowContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="BtnTaxMinus5" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 38)
+layout_mode = 2
+text = "-5%"
+theme_type_variation = &"PKTabButton"
+
+[node name="BtnTaxMinus1" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 38)
+layout_mode = 2
+text = "-1%"
+theme_type_variation = &"PKTabButton"
+
+[node name="RateSlider" type="HSlider" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 32)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = -50.0
+max_value = 60.0
+step = 1.0
+
+[node name="LiveValue" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(62, 0)
+layout_mode = 2
+horizontal_alignment = 1
+theme_type_variation = &"PKSectionTitle"
+
+[node name="BtnTaxPlus1" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 38)
+layout_mode = 2
+text = "+1%"
+theme_type_variation = &"PKTabButton"
+
+[node name="BtnTaxPlus5" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 38)
+layout_mode = 2
+text = "+5%"
+theme_type_variation = &"PKTabButton"
+
+[node name="BtnApplySlider" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/ControlRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 38)
+layout_mode = 2
+text = "应用税率"
+theme_type_variation = &"PKPrimaryButton"
+
+[node name="DrawerActions" type="HFlowContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="BtnInheritKind" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/DrawerActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 38)
+layout_mode = 2
+text = "恢复继承全国"
+theme_type_variation = &"PKTabButton"
+
+[node name="BtnOpenFineTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/CoarseTaxDrawer/Col/DrawerActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(188, 38)
+layout_mode = 2
+text = "前往经济面板细调单项 →"
 theme_type_variation = &"PKTabButton"
 
 [node name="ResourceIndustrySplit" type="GridContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody"]
@@ -457,6 +663,14 @@ theme_type_variation = &"PKSectionTitle"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierMuted"
+
+[node name="BtnToggleAllResources" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/ResourceCard/ResourceCol/ResourceHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "展开全部"
+theme_type_variation = &"PKDossierLink"
 
 [node name="ResourceList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/ResourceCard/ResourceCol"]
 unique_name_in_owner = true
@@ -501,6 +715,14 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 text = "市场"
+theme_type_variation = &"PKDossierLink"
+
+[node name="BtnToggleAllIndustries" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/IndustryHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+text = "展开全部"
 theme_type_variation = &"PKDossierLink"
 
 [node name="SectorBar" type="Control" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol"]

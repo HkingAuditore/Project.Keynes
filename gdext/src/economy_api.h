@@ -52,7 +52,7 @@ struct NarrativeEconomyNotice;
 //
 // `PK_EFFECT_INPUT_METRIC_REVISION_CAPACITY` is the namespace-scope mirror of
 // `FAMILY_METRIC_COUNT`; the `static_assert` below the enum keeps the two in lockstep.
-constexpr int32_t PK_EFFECT_INPUT_METRIC_REVISION_CAPACITY = 108;
+constexpr int32_t PK_EFFECT_INPUT_METRIC_REVISION_CAPACITY = 126;
 
 struct EffectInputSnapshot {
     uint64_t generation = 0;
@@ -392,12 +392,32 @@ struct EconomyApi {
         FAMILY_METRIC_COUNTRY_WEATHER_SIGNAL_COUNT = 105,
         FAMILY_METRIC_COUNTRY_BIO_SIGNAL_COUNT = 106,
         FAMILY_METRIC_RESERVED_107 = 107,
+        // Family spatial, administrative-district, and behavioral flywheel
+        // synergy metrics (ids 108..125). Append-only.
+        FAMILY_METRIC_CELL_POP_VS_NEIGHBOR_AVG_Q16 = 108,
+        FAMILY_METRIC_CELL_NEIGHBOR_SHORTAGE_CELL_COUNT = 109,
+        FAMILY_METRIC_BRANCH_IS_DISTRICT_ANCHOR = 110,
+        FAMILY_METRIC_DISTRICT_CELL_COUNT = 111,
+        FAMILY_METRIC_DISTRICT_SUBORDINATE_POPULATED_CELL_COUNT = 112,
+        FAMILY_METRIC_DISTRICT_COMPLETE_CHAIN_COUNT = 113,
+        FAMILY_METRIC_DISTRICT_FAMILY_BRANCH_COUNT = 114,
+        FAMILY_METRIC_DISTRICT_DISTINCT_FAMILY_SECTORS = 115,
+        FAMILY_METRIC_FAMILY_SAME_DISTRICT_BRANCH_COUNT = 116,
+        FAMILY_METRIC_BRANCH_IS_FAMILY_MOTHER_CITY = 117,
+        FAMILY_METRIC_CELL_HAS_EXTRACTIVE_OR_MANUFACTURING_BUILDING = 118,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_TRADE_SPARKS_INDUSTRY = 119,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_OVERSEAS_SCHOLARS = 120,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_BABY_BOOM_EXPANSION = 121,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_COLONIAL_TRIBUTE = 122,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_SPECULATIVE_BUBBLE = 123,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_GOLD_RUSH_FRENZY = 124,
+        FAMILY_METRIC_BRANCH_FLYWHEEL_TAX_FARMER_MAGNATE = 125,
         // The selection set is a MetricMask (256 ids), so this count may grow
         // past 64 -- it just must not exceed MetricMask::CAPACITY, which the
         // static_assert below pins at compile time. Ids are the array index, so
         // new rows MUST be appended; reordering silently changes what every
         // existing card measures.
-        FAMILY_METRIC_COUNT = 108,
+        FAMILY_METRIC_COUNT = 126,
     };
 
     static bool is_registered_economy_effect_opcode(int32_t opcode) {

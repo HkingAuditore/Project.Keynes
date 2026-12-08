@@ -445,6 +445,7 @@ private:
 
     static constexpr int32_t FAMILY_FOUNDING_CARD_COUNT = 3;
     static constexpr int32_t FAMILY_FOUNDING_MAX_FAILED_REVIEWS = 6;
+    static constexpr int32_t FAMILY_MAX_EFFECTS_PER_FAMILY = 3;
     static constexpr uint8_t FAMILY_FOUNDING_OPEN = 1;
     static constexpr uint8_t FAMILY_FOUNDING_SELECTED = 2;
 
@@ -457,6 +458,7 @@ private:
         int32_t owner_signature_id = -1;
         int64_t founders = 0;
         int32_t effect_id = -1;
+        std::vector<int32_t> effect_ids;
         std::vector<int32_t> trait_ids;
         std::vector<int32_t> trait_strength_q16;
         template<class Visitor> void visit_persisted(Visitor &visit) const {
@@ -468,6 +470,7 @@ private:
             visit(owner_signature_id);
             visit(founders);
             visit(effect_id);
+            visit(effect_ids);
             visit(trait_ids);
             visit(trait_strength_q16);
         }
@@ -521,6 +524,8 @@ private:
         int64_t stable_id = 0;
         int32_t surname_id = -1;
         int32_t effect_id = -1;
+        const std::vector<int32_t> *effect_ids = nullptr;
+        bool explicit_effects = false;
         const std::vector<int32_t> *trait_ids = nullptr;
         const std::vector<int32_t> *trait_strength_q16 = nullptr;
     };
@@ -544,6 +549,40 @@ private:
             visit(branch_handle);
             visit(definition_key);
             visit(reward_target);
+        }
+    };
+
+    static constexpr int32_t FAMILY_SYNERGY_FLYWHEEL_SLOT_COUNT = 7;
+
+    enum LineageSynergyFlywheelSlot : int32_t {
+        FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY = 0,
+        FAMILY_FLYWHEEL_OVERSEAS_SCHOLARS = 1,
+        FAMILY_FLYWHEEL_BABY_BOOM_EXPANSION = 2,
+        FAMILY_FLYWHEEL_COLONIAL_TRIBUTE = 3,
+        FAMILY_FLYWHEEL_SPECULATIVE_BUBBLE = 4,
+        FAMILY_FLYWHEEL_GOLD_RUSH_FRENZY = 5,
+        FAMILY_FLYWHEEL_TAX_FARMER_MAGNATE = 6,
+    };
+
+    struct LineageFlywheelState {
+        int64_t branch_stable_id = 0;
+        int32_t flywheel_slot = 0;
+        int32_t active_stacks = 0;
+        int64_t accumulator = 0;
+        int64_t expiry_day = -1;
+        bool operator==(const LineageFlywheelState &other) const noexcept {
+            return branch_stable_id == other.branch_stable_id &&
+                flywheel_slot == other.flywheel_slot &&
+                active_stacks == other.active_stacks &&
+                accumulator == other.accumulator &&
+                expiry_day == other.expiry_day;
+        }
+        template<class Visitor> void visit_persisted(Visitor &visit) const {
+            visit(branch_stable_id);
+            visit(flywheel_slot);
+            visit(active_stacks);
+            visit(accumulator);
+            visit(expiry_day);
         }
     };
 

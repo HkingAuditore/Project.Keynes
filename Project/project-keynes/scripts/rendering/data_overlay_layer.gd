@@ -251,6 +251,9 @@ func show_mode_animated(mode: int, duration: float = 0.15) -> void:
 		modulate.a = 1.0
 		return
 	set_mode(mode)
+	if UIAnimation.reduced_motion():
+		modulate.a = 1.0
+		return
 	modulate.a = 0.0
 	_transition = create_tween()
 	_transition.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -259,6 +262,9 @@ func show_mode_animated(mode: int, duration: float = 0.15) -> void:
 func hide_animated(duration: float = 0.12) -> void:
 	if _transition != null and _transition.is_valid():
 		_transition.kill()
+	if UIAnimation.reduced_motion() or not visible:
+		force_disable()
+		return
 	_transition = create_tween()
 	_transition.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_transition.tween_property(self, "modulate:a", 0.0, maxf(0.01, duration))

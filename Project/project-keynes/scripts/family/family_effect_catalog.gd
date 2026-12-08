@@ -54,12 +54,19 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 				or authored.weight <= 0 or authored.max_stacks <= 0 \
 				or authored.duration_days == 0:
 			return {"ok": false, "reason": "family_effect_definition_invalid"}
+		var selector_kind := int(authored.target_selector_kind)
+		var valid_selector: bool = (selector_kind >= 0 \
+				and selector_kind <= DefinitionScript.TargetSelectorKind.NEIGHBORS_R2) \
+			or selector_kind in [
+				DefinitionScript.TargetSelectorKind.NEIGHBORS_R1_ONLY,
+				DefinitionScript.TargetSelectorKind.SAME_ADMIN_DISTRICT,
+				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_HINTERLAND]
 		if authored.source_kind < 0 or authored.source_kind > DefinitionScript.SourceKind.COUNTRY_STATE \
 				or authored.target_domain < 0 or authored.target_domain > DefinitionScript.TargetDomain.BUILDING_RESOURCE \
 				or authored.operation < 0 or authored.operation > DefinitionScript.Operation.EVENT_COMMAND \
 				or authored.lifecycle < 0 or authored.lifecycle > DefinitionScript.Lifecycle.EVENT_ONCE \
 				or authored.stack_policy < 0 or authored.stack_policy > DefinitionScript.StackPolicy.MIN \
-				or authored.target_selector_kind < 0 or authored.target_selector_kind > DefinitionScript.TargetSelectorKind.NEIGHBORS_R2:
+				or not valid_selector:
 			return {"ok": false, "reason": "family_effect_enum_invalid"}
 		if authored.lifecycle == DefinitionScript.Lifecycle.DURATION and authored.duration_days < 1:
 			return {"ok": false, "reason": "family_effect_duration_invalid"}
@@ -93,7 +100,10 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 			return {"ok": false, "reason": "family_effect_override_stack_policy_invalid"}
 		if authored.target_selector_kind in [
 				DefinitionScript.TargetSelectorKind.NEIGHBORS_R1,
-				DefinitionScript.TargetSelectorKind.NEIGHBORS_R2] \
+				DefinitionScript.TargetSelectorKind.NEIGHBORS_R2,
+				DefinitionScript.TargetSelectorKind.NEIGHBORS_R1_ONLY,
+				DefinitionScript.TargetSelectorKind.SAME_ADMIN_DISTRICT,
+				DefinitionScript.TargetSelectorKind.SAME_DISTRICT_HINTERLAND] \
 				and authored.target_domain != DefinitionScript.TargetDomain.SETTLEMENT_CELL:
 			return {"ok": false, "reason": "family_effect_neighbor_domain_invalid"}
 		if authored.target_selector_kind in [

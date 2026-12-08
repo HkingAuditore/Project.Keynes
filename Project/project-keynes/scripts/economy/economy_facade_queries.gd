@@ -507,27 +507,51 @@ static func _decorate_family_founding_card(host, card: Dictionary, settlement_na
 			"factor_percent": FamilyBuffCopyScript.trait_factor_percent(description, ratio),
 		})
 	card["trait_items"] = trait_items
-	var effect_key := String(card.get("effect_key", ""))
-	if effect_key.is_empty():
+	var raw_effect_keys: PackedStringArray = card.get("effect_keys", PackedStringArray())
+	var single_effect_key := String(card.get("effect_key", "")).strip_edges()
+	if raw_effect_keys.is_empty() and not single_effect_key.is_empty():
+		raw_effect_keys = PackedStringArray([single_effect_key])
+	var effect_items: Array[Dictionary] = []
+	var seen_effects := {}
+	for raw_key in raw_effect_keys:
+		var ekey := String(raw_key).strip_edges()
+		if ekey.is_empty() or seen_effects.has(ekey):
+			continue
+		seen_effects[ekey] = true
+		var key_col := PackedStringArray([ekey])
+		var display_name := String(EconomyFacadeDisplayScript.mapped_effect_names(
+			key_col, host._family_effect_displays)[0])
+		var effect_entry: Dictionary = host._family_effect_displays.get(ekey, {})
+		var prestige_statements: PackedStringArray = effect_entry.get(
+			"prestige_descriptions", PackedStringArray())
+		var preview := FamilyBuffCopyScript.founding_effect_preview(
+			prestige_statements, String(effect_entry.get("description", "")))
+		if preview.is_empty():
+			preview = String(EconomyFacadeDisplayScript.mapped_effect_current_descriptions(
+				host, key_col, 1)[0]).strip_edges()
+		var full_desc := FamilyBuffCopyScript.join_prestige(
+			prestige_statements, preview)
+		effect_items.append({
+			"key": ekey,
+			"display_name": display_name,
+			"description": preview,
+			"prestige_descriptions": prestige_statements,
+			"full_description": full_desc,
+		})
+	card["effect_items"] = effect_items
+	card["effect_count"] = effect_items.size()
+	if effect_items.is_empty():
 		card["effect_display_name"] = ""
 		card["effect_description"] = ""
 		card["effect_prestige_descriptions"] = PackedStringArray()
 		card["effect_full_description"] = ""
 		return
-	var keys := PackedStringArray([effect_key])
-	card["effect_display_name"] = String(EconomyFacadeDisplayScript.mapped_effect_names(
-		keys, host._family_effect_displays)[0])
-	var effect_entry: Dictionary = host._family_effect_displays.get(effect_key, {})
-	var prestige_statements: PackedStringArray = effect_entry.get(
+	var primary: Dictionary = effect_items[0]
+	card["effect_display_name"] = String(primary.get("display_name", ""))
+	card["effect_prestige_descriptions"] = primary.get(
 		"prestige_descriptions", PackedStringArray())
-	card["effect_prestige_descriptions"] = prestige_statements
-	var preview := FamilyBuffCopyScript.founding_effect_preview(
-		prestige_statements, String(effect_entry.get("description", "")))
-	if preview.is_empty():
-		preview = String(EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host, keys, 1)[0]).strip_edges()
-	card["effect_description"] = preview
-	card["effect_full_description"] = FamilyBuffCopyScript.join_prestige(
-		prestige_statements, preview)
+	card["effect_description"] = String(primary.get("description", ""))
+	card["effect_full_description"] = String(primary.get("full_description", ""))
 
 
 static func _building_icon_for_type(host, type_id: String) -> StringName:

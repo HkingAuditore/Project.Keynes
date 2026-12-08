@@ -7750,6 +7750,2353 @@
       "prerequisite_technology_any": false,
       "prerequisite_technology_keys": [],
       "random_pool_eligible": true
+    },
+    {
+      "key": "rural_urban_symbiosis",
+      "display_name": "城乡互哺",
+      "description": "威望Ⅰ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高4%，最多计算6格。\n威望Ⅱ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高6.5%，最多计算6格。\n威望Ⅲ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高9%，最多计算6格。\n威望Ⅳ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高12%，最多计算6格。\n威望Ⅴ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高16%，最多计算6格。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        2621,
+        2621,
+        4260,
+        5898,
+        7864,
+        10486
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.manufacturing_boost",
+          "definition_key": "family.synergy.manufacturing_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 94,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 393216
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 94,
+          "value_q16": 65536
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高4%，最多计算6格。",
+        "威望Ⅱ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高6.5%，最多计算6格。",
+        "威望Ⅲ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高9%，最多计算6格。",
+        "威望Ⅳ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高12%，最多计算6格。",
+        "威望Ⅴ：当距离1内存在农业产出占比不低于50%的邻格时，每个农业主导邻格使本地块制造业产量提高16%，最多计算6格。"
+      ],
+      "appearance_condition": "距离1内存在农业产出占比不低于50%的邻格",
+      "target_copy": "该家族分支所在的本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "crossroads_emporium",
+      "display_name": "六衢商驿",
+      "description": "威望Ⅰ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高3.5%，最多计算6种。\n威望Ⅱ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高5.5%，最多计算6种。\n威望Ⅲ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高8%，最多计算6种。\n威望Ⅳ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高11%，最多计算6种。\n威望Ⅴ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高15%，最多计算6种。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        2294,
+        2294,
+        3604,
+        5243,
+        7209,
+        9830
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.trade_boost",
+          "definition_key": "family.synergy.trade_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 87,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 393216
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 87,
+          "value_q16": 131072
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高3.5%，最多计算6种。",
+        "威望Ⅱ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高5.5%，最多计算6种。",
+        "威望Ⅲ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高8%，最多计算6种。",
+        "威望Ⅳ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高11%，最多计算6种。",
+        "威望Ⅴ：当距离1内邻格主导产出商品不少于2种时，邻格每有1种不同主导商品便使本城贸易吞吐量提高15%，最多计算6种。"
+      ],
+      "appearance_condition": "距离1内邻格主导产出商品种类不少于2种",
+      "target_copy": "该家族分支所在的本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.early_trade"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "guild_putting_out",
+      "display_name": "行会包买",
+      "description": "威望Ⅰ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高8%。\n威望Ⅱ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高13%。\n威望Ⅲ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高19%。\n威望Ⅳ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高26%。\n威望Ⅴ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高35%。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 18,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        5243,
+        5243,
+        8520,
+        12452,
+        17039,
+        22938
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.agri_extractive_boost",
+          "definition_key": "family.synergy.agri_extractive_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 39,
+          "value_q16": 29491
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高8%。",
+        "威望Ⅱ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高13%。",
+        "威望Ⅲ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高19%。",
+        "威望Ⅳ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高26%。",
+        "威望Ⅴ：当本城制造业产出占比不低于45%时，仅距离1内的邻格（不含本城）会获得以下效果：农业与采掘产量均提高35%。"
+      ],
+      "appearance_condition": "本城制造业产出占比不低于45%",
+      "target_copy": "仅距离1内邻格（不含本城）",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "siphon_metropolis",
+      "display_name": "虹吸都会",
+      "description": "威望Ⅰ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高14%，但距离1内邻格制造业与知识产量降低10%。\n威望Ⅱ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高22%，但距离1内邻格制造业与知识产量降低14%。\n威望Ⅲ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高32%，但距离1内邻格制造业与知识产量降低18%。\n威望Ⅳ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高44%，但距离1内邻格制造业与知识产量降低22%。\n威望Ⅴ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高58%，但距离1内邻格制造业与知识产量降低28%。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        9175,
+        9175,
+        14418,
+        20972,
+        28836,
+        38011
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.all_output_boost",
+          "definition_key": "family.synergy.all_output_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 108,
+          "value_q16": 65537
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高14%，但距离1内邻格制造业与知识产量降低10%。",
+        "威望Ⅱ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高22%，但距离1内邻格制造业与知识产量降低14%。",
+        "威望Ⅲ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高32%，但距离1内邻格制造业与知识产量降低18%。",
+        "威望Ⅳ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高44%，但距离1内邻格制造业与知识产量降低22%。",
+        "威望Ⅴ：当本城人口高于距离1内有效邻格平均人口时，本城全部产量提高58%，但距离1内邻格制造业与知识产量降低28%。"
+      ],
+      "appearance_condition": "本城人口高于距离1内有效邻格平均人口",
+      "target_copy": "本城及距离1内邻格",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "furnace_devours_woods",
+      "display_name": "炉火吞林",
+      "description": "威望Ⅰ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高16%，但本城及距离1内邻格的自然资源再生率降低8%。\n威望Ⅱ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高26%，但本城及距离1内邻格的自然资源再生率降低13%。\n威望Ⅲ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高38%，但本城及距离1内邻格的自然资源再生率降低18%。\n威望Ⅳ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高52%，但本城及距离1内邻格的自然资源再生率降低24%。\n威望Ⅴ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高70%，但本城及距离1内邻格的自然资源再生率降低30%。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 6,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        10486,
+        10486,
+        17039,
+        23593,
+        31457,
+        39322
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.resource_regen_cut",
+          "definition_key": "family.synergy.resource_regen_cut",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 118,
+          "value_q16": 65536
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高16%，但本城及距离1内邻格的自然资源再生率降低8%。",
+        "威望Ⅱ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高26%，但本城及距离1内邻格的自然资源再生率降低13%。",
+        "威望Ⅲ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高38%，但本城及距离1内邻格的自然资源再生率降低18%。",
+        "威望Ⅳ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高52%，但本城及距离1内邻格的自然资源再生率降低24%。",
+        "威望Ⅴ：当本城存在采掘或制造建筑时，本城采掘与制造业产量提高70%，但本城及距离1内邻格的自然资源再生率降低30%。"
+      ],
+      "appearance_condition": "本城存在采掘或制造建筑",
+      "target_copy": "本城及距离1内邻格",
+      "prerequisite_technology_any": true,
+      "prerequisite_technology_keys": [
+        "tech.coal_outcrop_identification",
+        "tech.gold_placer_identification",
+        "tech.iron_ore_identification",
+        "tech.natural_copper_identification",
+        "tech.silver_vein_identification",
+        "tech.tin_identification"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "famine_broker",
+      "display_name": "荒年粮商",
+      "description": "威望Ⅰ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高10%、家族投资可能性提高20%，但本城非必需消费量提高10%。\n威望Ⅱ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高16%、家族投资可能性提高35%，但本城非必需消费量提高15%。\n威望Ⅲ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高23%、家族投资可能性提高50%，但本城非必需消费量提高20%。\n威望Ⅳ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高31%、家族投资可能性提高70%，但本城非必需消费量提高25%。\n威望Ⅴ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高40%、家族投资可能性提高95%，但本城非必需消费量提高30%。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        6554,
+        6554,
+        10486,
+        15073,
+        20316,
+        26214
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.trade_boost",
+          "definition_key": "family.synergy.trade_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        },
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.nonessential_consumption_boost",
+          "definition_key": "family.synergy.nonessential_consumption_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 109,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 393216
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 3277
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 3277
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 1,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 3,
+          "arg0": 11,
+          "value_q16": 3276
+        },
+        {
+          "op": 2,
+          "arg0": 109,
+          "value_q16": 65536
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高10%、家族投资可能性提高20%，但本城非必需消费量提高10%。",
+        "威望Ⅱ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高16%、家族投资可能性提高35%，但本城非必需消费量提高15%。",
+        "威望Ⅲ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高23%、家族投资可能性提高50%，但本城非必需消费量提高20%。",
+        "威望Ⅳ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高31%、家族投资可能性提高70%，但本城非必需消费量提高25%。",
+        "威望Ⅴ：当本城必需品短缺低于5%且邻格存在必需品短缺时，每个短缺邻格使本城贸易吞吐量提高40%、家族投资可能性提高95%，但本城非必需消费量提高30%。"
+      ],
+      "appearance_condition": "本城必需品短缺低于5%且距离1内有短缺不低于15%的邻格",
+      "target_copy": "本地块与该家族自身",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.early_trade"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "district_full_chain",
+      "display_name": "跨城全链",
+      "description": "威望Ⅰ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高3.5%，最多计算3条。\n威望Ⅱ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高5.5%，最多计算3条。\n威望Ⅲ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高8%，最多计算3条。\n威望Ⅳ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高11%，最多计算3条。\n威望Ⅴ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高14.5%，最多计算3条。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 19,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        2294,
+        2294,
+        3604,
+        5243,
+        7209,
+        9503
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.all_output_boost",
+          "definition_key": "family.synergy.all_output_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 113,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 196608
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 111,
+          "value_q16": 131072
+        },
+        {
+          "op": 2,
+          "arg0": 113,
+          "value_q16": 65536
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高3.5%，最多计算3条。",
+        "威望Ⅱ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高5.5%，最多计算3条。",
+        "威望Ⅲ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高8%，最多计算3条。",
+        "威望Ⅳ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高11%，最多计算3条。",
+        "威望Ⅴ：当所属行政区划不少于2格且跨城合计凑齐完整产业链时，区内每凑齐1条完整产业链便使同区所有地块全部产量提高14.5%，最多计算3条。"
+      ],
+      "appearance_condition": "所属行政区划不少于2格且区内跨城凑齐至少1条完整产业链",
+      "target_copy": "同行政区划全部地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "prefecture_chamber",
+      "display_name": "首府总商会",
+      "description": "威望Ⅰ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高2.5%，最多计算8格。\n威望Ⅱ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高4%，最多计算8格。\n威望Ⅲ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高6%，最多计算8格。\n威望Ⅳ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高8.5%，最多计算8格。\n威望Ⅴ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高11.5%，最多计算8格。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        1638,
+        1638,
+        2621,
+        3932,
+        5571,
+        7537
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.trade_knowledge_boost",
+          "definition_key": "family.synergy.trade_knowledge_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 112,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 524288
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 4,
+          "arg0": 110,
+          "value_q16": 65536
+        },
+        {
+          "op": 2,
+          "arg0": 112,
+          "value_q16": 65536
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高2.5%，最多计算8格。",
+        "威望Ⅱ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高4%，最多计算8格。",
+        "威望Ⅲ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高6%，最多计算8格。",
+        "威望Ⅳ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高8.5%，最多计算8格。",
+        "威望Ⅴ：当分支位于行政区划治所且区内存在下属聚落时，区内每有1个下属有人口地块便使治所贸易吞吐与知识产量提高11.5%，最多计算8格。"
+      ],
+      "appearance_condition": "分支位于行政区划治所且区内有下属有人口地块",
+      "target_copy": "治所本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.early_trade"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "district_kin_network",
+      "display_name": "连城望族",
+      "description": "威望Ⅰ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高4%、投资可能性提高10%，最多计算5个。\n威望Ⅱ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高6.5%、投资可能性提高16%，最多计算5个。\n威望Ⅲ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高9.5%、投资可能性提高24%，最多计算5个。\n威望Ⅳ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高13%、投资可能性提高32%，最多计算5个。\n威望Ⅴ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高17.5%、投资可能性提高42%，最多计算5个。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 0,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 0,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        2621,
+        2621,
+        4260,
+        6226,
+        8520,
+        11469
+      ],
+      "commands": [],
+      "instructions": [
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 116,
+          "value_q16": 131072
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高4%、投资可能性提高10%，最多计算5个。",
+        "威望Ⅱ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高6.5%、投资可能性提高16%，最多计算5个。",
+        "威望Ⅲ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高9.5%、投资可能性提高24%，最多计算5个。",
+        "威望Ⅳ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高13%、投资可能性提高32%，最多计算5个。",
+        "威望Ⅴ：当本家族在同一行政区划内至少2个地块拥有分支时，区内每有1个本族分支便使家族自有建筑产量提高17.5%、投资可能性提高42%，最多计算5个。"
+      ],
+      "appearance_condition": "本家族在同一行政区划内至少2个地块拥有分支",
+      "target_copy": "家族区内建筑与自身",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "guild_consortium",
+      "display_name": "商帮共治",
+      "description": "威望Ⅰ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高2%，最多计算5个。\n威望Ⅱ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高3.5%，最多计算5个。\n威望Ⅲ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高5%，最多计算5个。\n威望Ⅳ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高7%，最多计算5个。\n威望Ⅴ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高9.5%，最多计算5个。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 19,
+      "target_selector_id": "",
+      "exclusion_keys": [
+        "oligarch_rivalry"
+      ],
+      "magnitude_by_prestige_q16": [
+        1311,
+        1311,
+        2294,
+        3277,
+        4588,
+        6226
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.trade_all_output_boost",
+          "definition_key": "family.synergy.trade_all_output_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 115,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 327680
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 115,
+          "value_q16": 196608
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高2%，最多计算5个。",
+        "威望Ⅱ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高3.5%，最多计算5个。",
+        "威望Ⅲ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高5%，最多计算5个。",
+        "威望Ⅳ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高7%，最多计算5个。",
+        "威望Ⅴ：当所属行政区划内各家族主导产业覆盖不少于3个部门时，每覆盖1个主导产业部门便使全区贸易吞吐与全部产量提高9.5%，最多计算5个。"
+      ],
+      "appearance_condition": "所属行政区划内各家族主导产业覆盖不少于3个部门",
+      "target_copy": "同行政区划全部地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "tribute_metropolis",
+      "display_name": "强干弱枝",
+      "description": "威望Ⅰ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高15%、人口出生率提高10%，但同区所有非治所下属格全部产量降低6%。\n威望Ⅱ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高24%、人口出生率提高16%，但同区所有非治所下属格全部产量降低9%。\n威望Ⅲ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高35%、人口出生率提高22%，但同区所有非治所下属格全部产量降低12%。\n威望Ⅳ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高48%、人口出生率提高30%，但同区所有非治所下属格全部产量降低16%。\n威望Ⅴ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高64%、人口出生率提高40%，但同区所有非治所下属格全部产量降低20%。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        9830,
+        9830,
+        15729,
+        22938,
+        31457,
+        41943
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.all_output_boost",
+          "definition_key": "family.synergy.all_output_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        },
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.birth_boost",
+          "definition_key": "family.synergy.birth_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 3932
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 2621
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 6554
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 6554
+        },
+        {
+          "op": 5,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 1,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 4,
+          "arg0": 110,
+          "value_q16": 65536
+        },
+        {
+          "op": 2,
+          "arg0": 111,
+          "value_q16": 196608
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高15%、人口出生率提高10%，但同区所有非治所下属格全部产量降低6%。",
+        "威望Ⅱ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高24%、人口出生率提高16%，但同区所有非治所下属格全部产量降低9%。",
+        "威望Ⅲ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高35%、人口出生率提高22%，但同区所有非治所下属格全部产量降低12%。",
+        "威望Ⅳ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高48%、人口出生率提高30%，但同区所有非治所下属格全部产量降低16%。",
+        "威望Ⅴ：当分支位于行政区划治所且区内至少有2个下属地块时，治所全部产量提高64%、人口出生率提高40%，但同区所有非治所下属格全部产量降低20%。"
+      ],
+      "appearance_condition": "分支位于行政区划治所且区内至少有2个下属地块",
+      "target_copy": "治所及同区下属地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "hinterland_stronghold",
+      "display_name": "离城坞堡",
+      "description": "威望Ⅰ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高16%，但跨地区贸易吞吐量降低15%（共同市场内部共享不受外贸折损）。\n威望Ⅱ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高26%，但跨地区贸易吞吐量降低22%（共同市场内部共享不受外贸折损）。\n威望Ⅲ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高38%，但跨地区贸易吞吐量降低30%（共同市场内部共享不受外贸折损）。\n威望Ⅳ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高52%，但跨地区贸易吞吐量降低38%（共同市场内部共享不受外贸折损）。\n威望Ⅴ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高68%，但跨地区贸易吞吐量降低45%（共同市场内部共享不受外贸折损）。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        10486,
+        10486,
+        17039,
+        24904,
+        34079,
+        44564
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.agri_extractive_boost",
+          "definition_key": "family.synergy.agri_extractive_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        },
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.trade_cut",
+          "definition_key": "family.synergy.trade_cut",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 10486
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 7864
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 9175
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 10486
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 9175
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 13107
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 1,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 111,
+          "value_q16": 131072
+        },
+        {
+          "op": 4,
+          "arg0": 110,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高16%，但跨地区贸易吞吐量降低15%（共同市场内部共享不受外贸折损）。",
+        "威望Ⅱ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高26%，但跨地区贸易吞吐量降低22%（共同市场内部共享不受外贸折损）。",
+        "威望Ⅲ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高38%，但跨地区贸易吞吐量降低30%（共同市场内部共享不受外贸折损）。",
+        "威望Ⅳ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高52%，但跨地区贸易吞吐量降低38%（共同市场内部共享不受外贸折损）。",
+        "威望Ⅴ：当分支位于行政区划的非治所下属地块时，本地块农业与采掘产量提高68%，但跨地区贸易吞吐量降低45%（共同市场内部共享不受外贸折损）。"
+      ],
+      "appearance_condition": "分支位于行政区划的非治所下属地块",
+      "target_copy": "该家族分支所在的本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "oligarch_rivalry",
+      "display_name": "门阀争雄",
+      "description": "威望Ⅰ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高4%、投资可能性提高12%，但本城食品、衣着与器具消费量提高3%，最多计算6个。\n威望Ⅱ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高6.5%、投资可能性提高20%，但本城食品、衣着与器具消费量提高4.5%，最多计算6个。\n威望Ⅲ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高9.5%、投资可能性提高30%，但本城食品、衣着与器具消费量提高6%，最多计算6个。\n威望Ⅳ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高13%、投资可能性提高42%，但本城食品、衣着与器具消费量提高8%，最多计算6个。\n威望Ⅴ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高17%、投资可能性提高55%，但本城食品、衣着与器具消费量提高10%，最多计算6个。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [
+        "guild_consortium"
+      ],
+      "magnitude_by_prestige_q16": [
+        1966,
+        1966,
+        2949,
+        3932,
+        5243,
+        6554
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.rivalry_consumption_boost",
+          "definition_key": "family.synergy.rivalry_consumption_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 114,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 5,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 393216
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 114,
+          "value_q16": 196608
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高4%、投资可能性提高12%，但本城食品、衣着与器具消费量提高3%，最多计算6个。",
+        "威望Ⅱ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高6.5%、投资可能性提高20%，但本城食品、衣着与器具消费量提高4.5%，最多计算6个。",
+        "威望Ⅲ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高9.5%、投资可能性提高30%，但本城食品、衣着与器具消费量提高6%，最多计算6个。",
+        "威望Ⅳ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高13%、投资可能性提高42%，但本城食品、衣着与器具消费量提高8%，最多计算6个。",
+        "威望Ⅴ：当所属区划或本城至少有3个家族分支时，每有1个其他家族分支便使本族自有建筑产量提高17%、投资可能性提高55%，但本城食品、衣着与器具消费量提高10%，最多计算6个。"
+      ],
+      "appearance_condition": "所属行政区划（未划区看本城）至少有3个显赫家族分支",
+      "target_copy": "家族自身与本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "trade_sparks_industry",
+      "display_name": "以贸促工",
+      "description": "威望Ⅰ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高3%，持续90日，最多累积5层。\n威望Ⅱ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高5%，持续90日，最多累积5层。\n威望Ⅲ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高7.5%，持续90日，最多累积5层。\n威望Ⅳ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高10.5%，持续90日，最多累积5层。\n威望Ⅴ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高14%，持续90日，最多累积5层。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        1966,
+        1966,
+        3277,
+        4915,
+        6881,
+        9175
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.manufacturing_boost",
+          "definition_key": "family.synergy.manufacturing_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 119,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 327680
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 119,
+          "value_q16": 65536
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高3%，持续90日，最多累积5层。",
+        "威望Ⅱ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高5%，持续90日，最多累积5层。",
+        "威望Ⅲ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高7.5%，持续90日，最多累积5层。",
+        "威望Ⅳ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高10.5%，持续90日，最多累积5层。",
+        "威望Ⅴ：本地每完成15次跨地区贸易便叠加1层：每层使本地块制造业产量提高14%，持续90日，最多累积5层。"
+      ],
+      "appearance_condition": "本地每完成15次跨地区贸易",
+      "target_copy": "该家族分支所在的本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.early_trade"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "overseas_scholars",
+      "display_name": "舶来格致",
+      "description": "威望Ⅰ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高3.5%，持续90日，最多累积4层。\n威望Ⅱ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高5.5%，持续90日，最多累积4层。\n威望Ⅲ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高8%，持续90日，最多累积4层。\n威望Ⅳ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高11%，持续90日，最多累积4层。\n威望Ⅴ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高15%，持续90日，最多累积4层。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 6,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        2294,
+        2294,
+        3604,
+        5243,
+        7209,
+        9830
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.knowledge_boost",
+          "definition_key": "family.synergy.knowledge_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 120,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 262144
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 120,
+          "value_q16": 65536
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高3.5%，持续90日，最多累积4层。",
+        "威望Ⅱ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高5.5%，持续90日，最多累积4层。",
+        "威望Ⅲ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高8%，持续90日，最多累积4层。",
+        "威望Ⅳ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高11%，持续90日，最多累积4层。",
+        "威望Ⅴ：本地每完成15次跨地区贸易便叠加1层：每层使本地块及距离1内邻格知识产量提高15%，持续90日，最多累积4层。"
+      ],
+      "appearance_condition": "本地每完成15次跨地区贸易",
+      "target_copy": "本地块及距离1内邻格",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.early_trade",
+        "tech.writing"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "baby_boom_expansion",
+      "display_name": "添丁置业",
+      "description": "威望Ⅰ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高20%、本城农业产量提高4%，持续90日，最多累积3层。\n威望Ⅱ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高32%、本城农业产量提高6.5%，持续90日，最多累积3层。\n威望Ⅲ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高46%、本城农业产量提高9.5%，持续90日，最多累积3层。\n威望Ⅳ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高62%、本城农业产量提高13%，持续90日，最多累积3层。\n威望Ⅴ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高80%、本城农业产量提高17%，持续90日，最多累积3层。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        2621,
+        2621,
+        4260,
+        6226,
+        8520,
+        11141
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.agriculture_boost",
+          "definition_key": "family.synergy.agriculture_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 121,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 196608
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 121,
+          "value_q16": 65536
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高20%、本城农业产量提高4%，持续90日，最多累积3层。",
+        "威望Ⅱ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高32%、本城农业产量提高6.5%，持续90日，最多累积3层。",
+        "威望Ⅲ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高46%、本城农业产量提高9.5%，持续90日，最多累积3层。",
+        "威望Ⅳ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高62%、本城农业产量提高13%，持续90日，最多累积3层。",
+        "威望Ⅴ：本地累计人口净增长每达30人便叠加1层：每层使家族投资可能性提高80%、本城农业产量提高17%，持续90日，最多累积3层。"
+      ],
+      "appearance_condition": "本地累计人口净增长每达30人",
+      "target_copy": "家族自身与本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "colonial_tribute",
+      "display_name": "拓荒反哺",
+      "description": "威望Ⅰ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高8%（持续240日，最多累积3层），并一次性增加公共人口25。\n威望Ⅱ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高13%（持续240日，最多累积3层），并一次性增加公共人口40。\n威望Ⅲ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高19%（持续240日，最多累积3层），并一次性增加公共人口60。\n威望Ⅳ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高26%（持续240日，最多累积3层），并一次性增加公共人口85。\n威望Ⅴ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高35%（持续240日，最多累积3层），并一次性增加公共人口120。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        5243,
+        5243,
+        8520,
+        12452,
+        17039,
+        22938
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.all_output_boost",
+          "definition_key": "family.synergy.all_output_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 122,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 196608
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 4,
+          "arg0": 117,
+          "value_q16": 65536
+        },
+        {
+          "op": 2,
+          "arg0": 122,
+          "value_q16": 65536
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高8%（持续240日，最多累积3层），并一次性增加公共人口25。",
+        "威望Ⅱ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高13%（持续240日，最多累积3层），并一次性增加公共人口40。",
+        "威望Ⅲ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高19%（持续240日，最多累积3层），并一次性增加公共人口60。",
+        "威望Ⅳ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高26%（持续240日，最多累积3层），并一次性增加公共人口85。",
+        "威望Ⅴ：每当本家族开拓落户成功或异地分支威望晋升时，起源母城与主城叠加1层：每层全部产量提高35%（持续240日，最多累积3层），并一次性增加公共人口120。"
+      ],
+      "appearance_condition": "本家族开拓落户成功或异地分支威望晋升",
+      "target_copy": "起源母城与当前主城",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "speculative_bubble",
+      "display_name": "狂飙泡沫",
+      "description": "威望Ⅰ：本城常驻全部产量降低8%、消费量提高12%；本地每完工1座建筑便叠加1层：每层使全部产量提高10%，持续75日，最多累积4层。\n威望Ⅱ：本城常驻全部产量降低10%、消费量提高16.5%；本地每完工1座建筑便叠加1层：每层使全部产量提高15%，持续75日，最多累积4层。\n威望Ⅲ：本城常驻全部产量降低12%、消费量提高21%；本地每完工1座建筑便叠加1层：每层使全部产量提高21%，持续75日，最多累积4层。\n威望Ⅳ：本城常驻全部产量降低14%、消费量提高25.5%；本地每完工1座建筑便叠加1层：每层使全部产量提高28%，持续75日，最多累积4层。\n威望Ⅴ：本城常驻全部产量降低16%、消费量提高30%；本地每完工1座建筑便叠加1层：每层使全部产量提高36%，持续75日，最多累积4层。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        6554,
+        6554,
+        9830,
+        13763,
+        18350,
+        23593
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.all_output_cut",
+          "definition_key": "family.synergy.all_output_cut",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        },
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.bubble_consumption_boost",
+          "definition_key": "family.synergy.bubble_consumption_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        },
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.all_output_boost",
+          "definition_key": "family.synergy.all_output_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 2621
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 7864
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 2949
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 4915
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 1,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 123,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 262144
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 2,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "prestige_descriptions": [
+        "威望Ⅰ：本城常驻全部产量降低8%、消费量提高12%；本地每完工1座建筑便叠加1层：每层使全部产量提高10%，持续75日，最多累积4层。",
+        "威望Ⅱ：本城常驻全部产量降低10%、消费量提高16.5%；本地每完工1座建筑便叠加1层：每层使全部产量提高15%，持续75日，最多累积4层。",
+        "威望Ⅲ：本城常驻全部产量降低12%、消费量提高21%；本地每完工1座建筑便叠加1层：每层使全部产量提高21%，持续75日，最多累积4层。",
+        "威望Ⅳ：本城常驻全部产量降低14%、消费量提高25.5%；本地每完工1座建筑便叠加1层：每层使全部产量提高28%，持续75日，最多累积4层。",
+        "威望Ⅴ：本城常驻全部产量降低16%、消费量提高30%；本地每完工1座建筑便叠加1层：每层使全部产量提高36%，持续75日，最多累积4层。"
+      ],
+      "appearance_condition": "常驻萧条底板，本地每完工1座建筑触发75日狂飙层",
+      "target_copy": "该家族分支所在的本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.agrarian_society"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "gold_rush_frenzy",
+      "display_name": "淘金狂潮",
+      "description": "威望Ⅰ：本地每完成25次跨地区贸易便吸纳8名匿名人口入族并叠加1层：每层使采掘与贸易产量提高7%，但自然资源再生率降低10%，持续60日，最多累积3层。\n威望Ⅱ：本地每完成25次跨地区贸易便吸纳12名匿名人口入族并叠加1层：每层使采掘与贸易产量提高11%，但自然资源再生率降低14%，持续60日，最多累积3层。\n威望Ⅲ：本地每完成25次跨地区贸易便吸纳18名匿名人口入族并叠加1层：每层使采掘与贸易产量提高16%，但自然资源再生率降低18%，持续60日，最多累积3层。\n威望Ⅳ：本地每完成25次跨地区贸易便吸纳25名匿名人口入族并叠加1层：每层使采掘与贸易产量提高22%，但自然资源再生率降低22%，持续60日，最多累积3层。\n威望Ⅴ：本地每完成25次跨地区贸易便吸纳35名匿名人口入族并叠加1层：每层使采掘与贸易产量提高30%，但自然资源再生率降低28%，持续60日，最多累积3层。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        4588,
+        4588,
+        7209,
+        10486,
+        14418,
+        19661
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.extractive_trade_boost",
+          "definition_key": "family.synergy.extractive_trade_boost",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        },
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.resource_regen_cut",
+          "definition_key": "family.synergy.resource_regen_cut",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 124,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 196608
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 5243
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 7864
+        },
+        {
+          "op": 4,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 3,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 65536
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 7864
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 2621
+        },
+        {
+          "op": 5,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 9,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 2,
+          "arg0": 124,
+          "value_q16": 0
+        },
+        {
+          "op": 1,
+          "arg0": 0,
+          "value_q16": 196608
+        },
+        {
+          "op": 8,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 1,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "conditions": [
+        {
+          "op": 2,
+          "arg0": 124,
+          "value_q16": 65536
+        }
+      ],
+      "prestige_descriptions": [
+        "威望Ⅰ：本地每完成25次跨地区贸易便吸纳8名匿名人口入族并叠加1层：每层使采掘与贸易产量提高7%，但自然资源再生率降低10%，持续60日，最多累积3层。",
+        "威望Ⅱ：本地每完成25次跨地区贸易便吸纳12名匿名人口入族并叠加1层：每层使采掘与贸易产量提高11%，但自然资源再生率降低14%，持续60日，最多累积3层。",
+        "威望Ⅲ：本地每完成25次跨地区贸易便吸纳18名匿名人口入族并叠加1层：每层使采掘与贸易产量提高16%，但自然资源再生率降低18%，持续60日，最多累积3层。",
+        "威望Ⅳ：本地每完成25次跨地区贸易便吸纳25名匿名人口入族并叠加1层：每层使采掘与贸易产量提高22%，但自然资源再生率降低22%，持续60日，最多累积3层。",
+        "威望Ⅴ：本地每完成25次跨地区贸易便吸纳35名匿名人口入族并叠加1层：每层使采掘与贸易产量提高30%，但自然资源再生率降低28%，持续60日，最多累积3层。"
+      ],
+      "appearance_condition": "本地每完成25次跨地区贸易",
+      "target_copy": "该家族分支所在的本地块与家族",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.early_trade"
+      ],
+      "random_pool_eligible": true
+    },
+    {
+      "key": "tax_farmer_magnate",
+      "display_name": "包税豪门",
+      "description": "威望Ⅰ：当本地有效净税负不低于15%时，家族购买支付现金减少8%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高6%（持续90日，上限4层）；但本城人口出生率常驻降低8%。\n威望Ⅱ：当本地有效净税负不低于15%时，家族购买支付现金减少14%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高10%（持续90日，上限4层）；但本城人口出生率常驻降低12%。\n威望Ⅲ：当本地有效净税负不低于15%时，家族购买支付现金减少20%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高15%（持续90日，上限4层）；但本城人口出生率常驻降低16%。\n威望Ⅳ：当本地有效净税负不低于15%时，家族购买支付现金减少27%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高21%（持续90日，上限4层）；但本城人口出生率常驻降低20%。\n威望Ⅴ：当本地有效净税负不低于15%时，家族购买支付现金减少35%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高28%（持续90日，上限4层）；但本城人口出生率常驻降低25%。",
+      "weight": 100,
+      "source_kind": 1,
+      "target_domain": 2,
+      "operation": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
+      "max_stacks": 1,
+      "target_selector_kind": 2,
+      "target_selector_id": "",
+      "exclusion_keys": [],
+      "magnitude_by_prestige_q16": [
+        10486,
+        10486,
+        15729,
+        20972,
+        26214,
+        32768
+      ],
+      "commands": [
+        {
+          "action": 1,
+          "domain": 2,
+          "opcode": 1,
+          "target_resolver": 1,
+          "command_key": "family.synergy.birth_cut",
+          "definition_key": "family.synergy.birth_cut",
+          "duration_days": -1,
+          "stacks": 1,
+          "value_mode": 1
+        }
+      ],
+      "instructions": [
+        {
+          "op": 2,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 11,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 12,
+          "arg0": 0,
+          "value_q16": 0
+        }
+      ],
+      "trigger_definition_keys_by_tier": [],
+      "trigger_reward_target": 0,
+      "cadence_days": 1,
+      "prestige_descriptions": [
+        "威望Ⅰ：当本地有效净税负不低于15%时，家族购买支付现金减少8%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高6%（持续90日，上限4层）；但本城人口出生率常驻降低8%。",
+        "威望Ⅱ：当本地有效净税负不低于15%时，家族购买支付现金减少14%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高10%（持续90日，上限4层）；但本城人口出生率常驻降低12%。",
+        "威望Ⅲ：当本地有效净税负不低于15%时，家族购买支付现金减少20%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高15%（持续90日，上限4层）；但本城人口出生率常驻降低16%。",
+        "威望Ⅳ：当本地有效净税负不低于15%时，家族购买支付现金减少27%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高21%（持续90日，上限4层）；但本城人口出生率常驻降低20%。",
+        "威望Ⅴ：当本地有效净税负不低于15%时，家族购买支付现金减少35%，且每建成1座建筑或完成20次贸易叠加1层自有建筑产量提高28%（持续90日，上限4层）；但本城人口出生率常驻降低25%。"
+      ],
+      "appearance_condition": "本地有效净税负不低于15%时激活特权，每完工1座建筑或20次贸易叠层",
+      "target_copy": "家族自身与本地块",
+      "prerequisite_technology_any": false,
+      "prerequisite_technology_keys": [
+        "tech.kingdom_administration"
+      ],
+      "random_pool_eligible": true
     }
   ]
 }

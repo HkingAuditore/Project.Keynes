@@ -363,8 +363,17 @@ void fragment() {
 			} else if (overlay_mode == 24) { // TAX_RATE
 				rgb = ramp_diverging(value);
 				alpha_mul = 1.18;
-			} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (0=散地柔墨斜纹, 1..16=手绘水彩纸面色, G>0.5=治所暖金洗色)
-				if (bucket == 0) {
+			} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (R=0 散地斜纹 / 1..16 区划水彩, G>0.5 外国大幅压暗降饱和)
+				bool is_foreign = intensity > 0.5;
+				if (is_foreign) {
+					vec3 base_c = (bucket == 0)
+						? vec3(0.46, 0.43, 0.39)
+						: DISTRICT_COLORS[(bucket - 1) % 16];
+					float luma = dot(base_c, vec3(0.299, 0.587, 0.114));
+					// 外国区划静置时大幅降饱和并压暗为沉静炭褐底幕，把视觉焦点完全让给本国区划与悬停探查。
+					rgb = mix(vec3(luma), base_c, 0.16) * 0.36;
+					alpha_mul = 0.74;
+				} else if (bucket == 0) {
 					vec2 wpos = uv * world_size;
 					float phase = (wpos.x + wpos.y) / 16.0;
 					float fw = max(fwidth(phase), 0.001);
@@ -374,16 +383,13 @@ void fragment() {
 					float edge = clamp(fw * 1.25, 0.04, 0.25);
 					float hatch = (smoothstep(0.50 - edge, 0.50 + edge, stripe)
 						- smoothstep(0.82 - edge, 0.82 + edge, stripe)) * hatch_vis;
-					rgb = mix(vec3(0.66, 0.61, 0.52), vec3(0.42, 0.37, 0.30), hatch);
-					alpha_mul = mix(0.34, 0.56, hatch);
+					rgb = mix(vec3(0.66, 0.61, 0.52), vec3(0.38, 0.33, 0.26), hatch);
+					alpha_mul = mix(0.20, 0.42, hatch);
 				} else {
 					int idx16 = (bucket - 1) % 16;
 					rgb = DISTRICT_COLORS[idx16];
-					alpha_mul = 0.86;
-					if (intensity > 0.5) {
-						rgb = mix(rgb, vec3(0.98, 0.88, 0.54), 0.38);
-						alpha_mul = 0.96;
-					}
+					// 降低本国内部水彩洗色不透明度，使山脉、河流与聚落纹理清晰透出，由省界层承担区隔。
+					alpha_mul = 0.36;
 				}
 			} else if (overlay_mode == 26) { // CELL_GDP (浅金 → 琥珀金 → 深金棕)
 				vec3 g0 = vec3(0.96, 0.92, 0.72);

@@ -643,15 +643,16 @@ int32_t NativeEconomyRuntime::create_family_for_building(
     } else {
         assign_core_family_traits(family_index);
     }
-    if (identity != nullptr && identity->effect_id >= 0) {
-        auto it = std::lower_bound(_family_founding_effects.begin(),
-            _family_founding_effects.end(), std::make_pair(stable_id,
-                std::numeric_limits<int32_t>::min()));
-        if (it != _family_founding_effects.end() && it->first == stable_id)
-            _family_founding_effects.write_record(it - _family_founding_effects.begin(),
-                std::make_pair(stable_id, identity->effect_id));
-        else
-            _family_founding_effects.insert(it, {stable_id, identity->effect_id});
+    if (identity != nullptr && (identity->explicit_effects ||
+            (identity->effect_ids != nullptr && !identity->effect_ids->empty()) ||
+            identity->effect_id >= 0)) {
+        if (identity->effect_ids != nullptr) {
+            set_family_founding_effects(stable_id, *identity->effect_ids);
+        } else if (identity->effect_id >= 0) {
+            set_family_founding_effects(stable_id, {identity->effect_id});
+        } else {
+            set_family_founding_effects(stable_id, {});
+        }
     }
     ++_families_formed;
     _family_indices_dirty = true;

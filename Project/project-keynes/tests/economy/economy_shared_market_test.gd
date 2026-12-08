@@ -134,7 +134,7 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 	# PKEC v67 save/restore roundtrip while N:1 shared markets are active.
 	var country_saved := _save_country(ext)
 	var econ_saved := _save_economy(ext)
-	_expect("PKEC save schema is v67", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 67)
+	_expect("PKEC save schema is v68", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 68)
 	var hash_before_restore := int(ext.get_economy_state_hash())
 
 	var restored := _new_ext(compiled, n)

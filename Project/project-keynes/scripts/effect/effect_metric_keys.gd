@@ -181,4 +181,23 @@ const KEYS := [
 	# after predicate evaluation. Their dictionary rows therefore point at a
 	# metric that is true for every cell, and the override is what narrows
 	# the set.
+	# Family spatial, administrative-district, and behavioral flywheel metrics (ids 108..125).
+	"cell.pop_vs_neighbor_avg_q16",
+	"cell.neighbor_shortage_cell_count",
+	"branch.is_district_anchor",
+	"district.cell_count",
+	"district.subordinate_populated_cell_count",
+	"district.complete_chain_count",
+	"district.family_branch_count",
+	"district.distinct_family_sectors",
+	"family.same_district_branch_count",
+	"branch.is_family_mother_city",
+	"cell.has_extractive_or_manufacturing_building",
+	"branch.flywheel.trade_sparks_industry",
+	"branch.flywheel.overseas_scholars",
+	"branch.flywheel.baby_boom_expansion",
+	"branch.flywheel.colonial_tribute",
+	"branch.flywheel.speculative_bubble",
+	"branch.flywheel.gold_rush_frenzy",
+	"branch.flywheel.tax_farmer_magnate",
 ]

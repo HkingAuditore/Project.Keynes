@@ -448,10 +448,25 @@ private:
     bool validate_restored_family_founding(std::string &error) const;
     void append_family_founding_hash(uint64_t &hash) const;
     int32_t family_founding_effect_for(int64_t stable_id) const;
+    bool family_founding_effects_for(int64_t stable_id,
+                                     std::vector<int32_t> &out) const;
+    void set_family_founding_effects(int64_t stable_id,
+                                     const std::vector<int32_t> &effect_ids);
+    bool family_effects_compatible(int32_t a, int32_t b) const;
     int32_t roll_core_family_traits(uint64_t stable_id, int32_t tech_cell,
                                     int32_t origin_cell,
                                     std::vector<int32_t> &trait_ids,
                                     std::vector<int32_t> &strengths) const;
+    int32_t roll_single_random_pool_family_effect(
+        uint64_t rng, int32_t tech_cell,
+        const std::vector<int32_t> &owned_sorted,
+        const std::vector<int32_t> &avoid) const;
+    void roll_random_pool_family_effects(
+        uint64_t stable_id, int32_t tech_cell, bool starter_floor,
+        const std::vector<int32_t> &owned_sorted,
+        const std::vector<int32_t> &avoid,
+        std::vector<int32_t> &out,
+        int32_t count_override = -1) const;
     int32_t roll_random_pool_family_effect(
         uint64_t stable_id, int32_t tech_cell,
         const std::vector<int32_t> &owned_sorted,
@@ -493,6 +508,23 @@ private:
                                       int32_t metric_count,
                                       const MetricMask &metric_mask =
                                           MetricMask::all()) const;
+    void fill_family_synergy_metrics(int32_t family_index, int32_t branch,
+                                     int32_t cell, int64_t *metrics,
+                                     int32_t metric_count,
+                                     const MetricMask &metric_mask) const;
+    static int32_t family_flywheel_max_stacks(int32_t flywheel_slot) noexcept;
+    int32_t family_flywheel_active_stacks(int64_t branch_stable_id,
+                                          int32_t flywheel_slot) const;
+    bool branch_owns_family_effect_key(int32_t family_index, int32_t branch,
+                                       const char *program_key) const;
+    void expire_family_synergy_flywheels(int64_t day);
+    void record_family_synergy_trade_arrived(int32_t destination_cell);
+    void record_family_synergy_construction_completed(int32_t cell,
+                                                      int64_t completed_count);
+    void record_family_synergy_population_growth(int32_t cell,
+                                                 int64_t added_people);
+    void record_family_synergy_colonial_tribute(uint64_t family_handle,
+                                                int32_t trigger_prestige);
     bool evaluate_family_behavior_conditions(int32_t edge,
                                              const int64_t *metrics,
                                              int32_t metric_count) const;

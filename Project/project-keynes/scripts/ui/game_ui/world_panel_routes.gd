@@ -102,6 +102,7 @@ var _right_panel: InspectorPanel
 var _loading_overlay: WorldLoadingOverlay
 var _colonization_panel: ColonizationPlannerPanel
 var _colonization_route: ColonizationRouteLayer
+var _district_hover_layer: Node2D = null
 var _colonization_targeting: Dictionary = {}
 
 ## Peace-negotiation window (MilitaryPeaceWindow). Same map-first contract as the
@@ -236,6 +237,7 @@ var _last_discovery_tech_ids := PackedStringArray()
 var _discovery_tech_ids_ready := false
 var _family_prestige_levels: Dictionary = {}
 var _district_planning_active := false
+var _district_planning_moving_id := 0
 var _district_planning_hover_cell := -1
 var _district_planning_enabled_overlay := false
 
@@ -573,7 +575,10 @@ func is_district_planning_active() -> bool:
 	return DistrictPlanningRoutesScript.is_active(self)
 
 func _on_district_planning_toggled(active: bool) -> void:
-	DistrictPlanningRoutesScript.set_active(self, active)
+	DistrictPlanningRoutesScript.set_active(self, active, 0)
+
+func _on_district_planning_requested(active: bool, moving_district_id: int = 0) -> void:
+	DistrictPlanningRoutesScript.set_active(self, active, moving_district_id)
 
 func handle_district_planning_hover(cell_index: int) -> void:
 	DistrictPlanningRoutesScript.handle_hover(self, cell_index)

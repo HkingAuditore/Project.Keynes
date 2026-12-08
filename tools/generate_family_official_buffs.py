@@ -59,6 +59,8 @@ MINING_IDENTIFICATION_TECHS = MINERAL_IDENTIFICATION_TECHS + ["石油开采"]
 TRADE_POOL_TECHS = ["早期贸易"]
 INDUSTRY_POOL_TECHS = ["农耕时代"]
 KNOWLEDGE_POOL_TECHS = ["文字"]
+SCHOLAR_TRADE_TECHS = ["文字", "早期贸易"]
+KINGDOM_POOL_TECHS = ["王国时代"]
 FISHERY_TECHS = ["淡水岸捕", "潮间带采集"]
 
 SRC_POOL = 1
@@ -82,6 +84,9 @@ SEL_COUNTRY = 3
 SEL_ID = 5
 SEL_R1 = 6
 SEL_R2 = 7
+SEL_R1_ONLY = 18
+SEL_SAME_DISTRICT = 19
+SEL_DISTRICT_HINTERLAND = 20
 
 
 PRESTIGE_LABELS = ("威望Ⅰ", "威望Ⅱ", "威望Ⅲ", "威望Ⅳ", "威望Ⅴ")
@@ -151,8 +156,8 @@ def load_design_copy(path: Path) -> tuple[dict[str, dict], dict[str, dict]]:
             }
     if len(traits) != 98:
         raise SystemExit(f"design markdown expected 98 traits, got {len(traits)}")
-    if len(effects) != 49:
-        raise SystemExit(f"design markdown expected 49 effects, got {len(effects)}")
+    if len(effects) != 69:
+        raise SystemExit(f"design markdown expected 69 effects, got {len(effects)}")
     return traits, effects
 
 
@@ -935,6 +940,23 @@ FAMILY_DEF_BASE: dict[str, float] = {
     "family.city.owned_building_output": 0.04,
     "family.country.trade_capacity": 0.08,
     "family.country.patronage_satisfaction": 1.50,
+    "family.synergy.manufacturing_boost": 1.00,
+    "family.synergy.trade_boost": 1.00,
+    "family.synergy.agriculture_boost": 1.00,
+    "family.synergy.agri_extractive_boost": 1.00,
+    "family.synergy.knowledge_boost": 1.00,
+    "family.synergy.trade_knowledge_boost": 1.00,
+    "family.synergy.all_output_boost": 1.00,
+    "family.synergy.trade_all_output_boost": 1.00,
+    "family.synergy.extractive_trade_boost": 1.00,
+    "family.synergy.birth_boost": 1.00,
+    "family.synergy.trade_cut": 0.50,
+    "family.synergy.resource_regen_cut": 0.50,
+    "family.synergy.birth_cut": 0.50,
+    "family.synergy.all_output_cut": 0.50,
+    "family.synergy.nonessential_consumption_boost": 1.00,
+    "family.synergy.rivalry_consumption_boost": 1.00,
+    "family.synergy.bubble_consumption_boost": 1.00,
 }
 
 
@@ -1178,6 +1200,318 @@ def build_effects() -> list[dict]:
         domain=DOM_FAMILY, selector=SEL_OWNER, commands=[],
         mags=mag_q16_tiers([q16(0.50), q16(0.40), q16(0.30), q16(0.20), q16(0.10)]),
         exclusions=["retain_lineage", "absorb_all"]))
+
+    def scale_by_metric_capped(metric_id: int, cap_count: int, cmd_idx: int = 0) -> list[dict]:
+        return [
+            {"op": 2, "arg0": metric_id, "value_q16": 0},
+            {"op": 1, "arg0": 0, "value_q16": cap_count * Q16},
+            {"op": 8, "arg0": 0, "value_q16": 0},
+            {"op": 2, "arg0": 0, "value_q16": 0},
+            {"op": 6, "arg0": 0, "value_q16": 0},
+            {"op": 11, "arg0": cmd_idx, "value_q16": 0},
+        ]
+
+    def push_clamped_level() -> list[dict]:
+        return [
+            {"op": 3, "arg0": 0, "value_q16": 0},
+            {"op": 1, "arg0": 0, "value_q16": Q16},
+            {"op": 9, "arg0": 0, "value_q16": 0},
+        ]
+
+    # A. Neighbor Spatial Synergies (E050..E055)
+    rows.append(effect("rural_urban_symbiosis", "城乡互哺", "按农业主导邻格数提高制造业产量。",
+        commands=[mod_cmd("family.synergy.manufacturing_boost")],
+        mags=mag_abs("family.synergy.manufacturing_boost", [0.04, 0.065, 0.09, 0.12, 0.16]),
+        conditions=[cond(OP_GTE, 94, 1 * Q16)],
+        instructions=scale_by_metric_capped(94, 6) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("crossroads_emporium", "六衢商驿", "按邻格不同主导商品种类数提高贸易吞吐量。",
+        commands=[mod_cmd("family.synergy.trade_boost")],
+        mags=mag_abs("family.synergy.trade_boost", [0.035, 0.055, 0.08, 0.11, 0.15]),
+        conditions=[cond(OP_GTE, 87, 2 * Q16)],
+        instructions=scale_by_metric_capped(87, 6) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=TRADE_POOL_TECHS))
+
+    rows.append(effect("guild_putting_out", "行会包买", "本城制造业占比较高时提高邻格农业与采掘产量。",
+        selector=SEL_R1_ONLY,
+        commands=[mod_cmd("family.synergy.agri_extractive_boost")],
+        mags=mag_abs("family.synergy.agri_extractive_boost", [0.08, 0.13, 0.19, 0.26, 0.35]),
+        conditions=[cond(OP_GTE, 39, q16(0.45))],
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("siphon_metropolis", "虹吸都会", "人口高于邻格均值时提高本城全产并压低邻格制造与知识。",
+        commands=[mod_cmd("family.synergy.all_output_boost")],
+        mags=mag_abs("family.synergy.all_output_boost", [0.14, 0.22, 0.32, 0.44, 0.58]),
+        conditions=[cond(OP_GTE, 108, Q16 + 1)],
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("furnace_devours_woods", "炉火吞林", "提高本城采掘与制造产量并降低本城与邻格资源再生。",
+        selector=SEL_R1,
+        commands=[mod_cmd("family.synergy.resource_regen_cut")],
+        mags=mag_abs("family.synergy.resource_regen_cut", [0.08, 0.13, 0.18, 0.24, 0.30]),
+        conditions=[cond(OP_GTE, 118, Q16)],
+        techs=MINERAL_IDENTIFICATION_TECHS, tech_any=True))
+
+    rows.append(effect("famine_broker", "荒年粮商", "邻格短缺而本城充裕时按短缺邻格数提高贸易与投资，但抬高非必需消费。",
+        commands=[
+            mod_cmd("family.synergy.trade_boost"),
+            mod_cmd("family.synergy.nonessential_consumption_boost"),
+        ],
+        mags=mag_abs("family.synergy.trade_boost", [0.10, 0.16, 0.23, 0.31, 0.40]),
+        conditions=[
+            cond(OP_LTE, 11, q16(0.05) - 1),
+            cond(OP_GTE, 109, 1 * Q16),
+            cond(OP_AND, 0, 0),
+        ],
+        instructions=(
+            scale_by_metric_capped(109, 6, 0)
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.05)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.05)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 1, "value_q16": 0},
+                {"op": 12, "arg0": 0, "value_q16": 0},
+            ]
+        ),
+        techs=TRADE_POOL_TECHS))
+
+    # B. Same Administrative District / Shared Market Synergies (E056..E062)
+    rows.append(effect("district_full_chain", "跨城全链", "同行政区划跨城凑齐完整产业链时提高全区全部产量。",
+        selector=SEL_SAME_DISTRICT,
+        commands=[mod_cmd("family.synergy.all_output_boost")],
+        mags=mag_abs("family.synergy.all_output_boost", [0.035, 0.055, 0.08, 0.11, 0.145]),
+        conditions=[
+            cond(OP_GTE, 111, 2 * Q16),
+            cond(OP_GTE, 113, 1 * Q16),
+            cond(OP_AND, 0, 0),
+        ],
+        instructions=scale_by_metric_capped(113, 3) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("prefecture_chamber", "首府总商会", "分支位于行政区划治所时按下属有人口地块数提高贸易与知识产量。",
+        commands=[mod_cmd("family.synergy.trade_knowledge_boost")],
+        mags=mag_abs("family.synergy.trade_knowledge_boost", [0.025, 0.04, 0.06, 0.085, 0.115]),
+        conditions=[
+            cond(OP_EQ, 110, Q16),
+            cond(OP_GTE, 112, 1 * Q16),
+            cond(OP_AND, 0, 0),
+        ],
+        instructions=scale_by_metric_capped(112, 8) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=TRADE_POOL_TECHS))
+
+    rows.append(effect("district_kin_network", "连城望族", "同一行政区划内多点分支联动提高家族自有建筑产量与投资可能性。",
+        domain=DOM_FAMILY, selector=SEL_OWNER, commands=[],
+        mags=mag_q16_tiers([q16(0.04), q16(0.065), q16(0.095), q16(0.13), q16(0.175)]),
+        conditions=[cond(OP_GTE, 116, 2 * Q16)]))
+
+    rows.append(effect("guild_consortium", "商帮共治", "同行政区划内多家族主导产业互补时提高全区贸易与全部产量。",
+        selector=SEL_SAME_DISTRICT,
+        commands=[mod_cmd("family.synergy.trade_all_output_boost")],
+        mags=mag_abs("family.synergy.trade_all_output_boost", [0.02, 0.035, 0.05, 0.07, 0.095]),
+        conditions=[cond(OP_GTE, 115, 3 * Q16)],
+        instructions=scale_by_metric_capped(115, 5) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        exclusions=["oligarch_rivalry"],
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("tribute_metropolis", "强干弱枝", "治所提高全产与生育率，并抽吸同区下属地块产量。",
+        commands=[
+            mod_cmd("family.synergy.all_output_boost"),
+            mod_cmd("family.synergy.birth_boost"),
+        ],
+        mags=mag_abs("family.synergy.all_output_boost", [0.15, 0.24, 0.35, 0.48, 0.64]),
+        conditions=[
+            cond(OP_EQ, 110, Q16),
+            cond(OP_GTE, 111, 3 * Q16),
+            cond(OP_AND, 0, 0),
+        ],
+        instructions=(
+            [
+                {"op": 2, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.06)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.04)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.10)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.10)},
+                {"op": 5, "arg0": 0, "value_q16": 0},
+                {"op": 9, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 1, "value_q16": 0},
+                {"op": 12, "arg0": 0, "value_q16": 0},
+            ]
+        ),
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("hinterland_stronghold", "离城坞堡", "位于区划非治所下属格时大幅提高农矿产量，但降低跨区外贸吞吐。",
+        commands=[
+            mod_cmd("family.synergy.agri_extractive_boost"),
+            mod_cmd("family.synergy.trade_cut"),
+        ],
+        mags=mag_abs("family.synergy.agri_extractive_boost", [0.16, 0.26, 0.38, 0.52, 0.68]),
+        conditions=[
+            cond(OP_GTE, 111, 2 * Q16),
+            cond(OP_EQ, 110, 0),
+            cond(OP_AND, 0, 0),
+        ],
+        instructions=(
+            [
+                {"op": 2, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.16)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.12)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.14)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.16)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+                {"op": 9, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.14)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.20)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+                {"op": 8, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 1, "value_q16": 0},
+                {"op": 12, "arg0": 0, "value_q16": 0},
+            ]
+        )))
+
+    rows.append(effect("oligarch_rivalry", "门阀争雄", "同区多豪门竞逐时提高家族自有建筑产量与投资，并拉高当地生活消费。",
+        commands=[mod_cmd("family.synergy.rivalry_consumption_boost")],
+        mags=mag_abs("family.synergy.rivalry_consumption_boost", [0.03, 0.045, 0.06, 0.08, 0.10]),
+        conditions=[cond(OP_GTE, 114, 3 * Q16)],
+        instructions=[
+            {"op": 2, "arg0": 114, "value_q16": 0},
+            {"op": 1, "arg0": 0, "value_q16": 1 * Q16},
+            {"op": 5, "arg0": 0, "value_q16": 0},
+            {"op": 1, "arg0": 0, "value_q16": 6 * Q16},
+            {"op": 8, "arg0": 0, "value_q16": 0},
+            {"op": 2, "arg0": 0, "value_q16": 0},
+            {"op": 6, "arg0": 0, "value_q16": 0},
+            {"op": 11, "arg0": 0, "value_q16": 0},
+            {"op": 12, "arg0": 0, "value_q16": 0},
+        ],
+        exclusions=["guild_consortium"],
+        techs=INDUSTRY_POOL_TECHS))
+
+    # C. Dynamic Behavioral Conversion Flywheels (E063..E069)
+    rows.append(effect("trade_sparks_industry", "以贸促工", "累计跨区贸易转化为制造业叠层增产。",
+        commands=[mod_cmd("family.synergy.manufacturing_boost")],
+        mags=mag_abs("family.synergy.manufacturing_boost", [0.03, 0.05, 0.075, 0.105, 0.14]),
+        conditions=[cond(OP_GTE, 119, 1 * Q16)],
+        instructions=scale_by_metric_capped(119, 5) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=TRADE_POOL_TECHS))
+
+    rows.append(effect("overseas_scholars", "舶来格致", "累计跨区贸易转化为本城及邻格知识叠层增产。",
+        selector=SEL_R1,
+        commands=[mod_cmd("family.synergy.knowledge_boost")],
+        mags=mag_abs("family.synergy.knowledge_boost", [0.035, 0.055, 0.08, 0.11, 0.15]),
+        conditions=[cond(OP_GTE, 120, 1 * Q16)],
+        instructions=scale_by_metric_capped(120, 4) + [{"op": 12, "arg0": 0, "value_q16": 0}],
+        techs=SCHOLAR_TRADE_TECHS))
+
+    rows.append(effect("baby_boom_expansion", "添丁置业", "人口净增长转化为家族投资意愿与本城农业叠层增产。",
+        commands=[mod_cmd("family.synergy.agriculture_boost")],
+        mags=mag_abs("family.synergy.agriculture_boost", [0.04, 0.065, 0.095, 0.13, 0.17]),
+        conditions=[cond(OP_GTE, 121, 1 * Q16)],
+        instructions=scale_by_metric_capped(121, 3) + [{"op": 12, "arg0": 0, "value_q16": 0}]))
+
+    rows.append(effect("colonial_tribute", "拓荒反哺", "开拓落户或异地分支晋升时反哺母城全产与公共人口。",
+        commands=[mod_cmd("family.synergy.all_output_boost")],
+        mags=mag_abs("family.synergy.all_output_boost", [0.08, 0.13, 0.19, 0.26, 0.35]),
+        conditions=[
+            cond(OP_EQ, 117, Q16),
+            cond(OP_GTE, 122, 1 * Q16),
+            cond(OP_AND, 0, 0),
+        ],
+        instructions=scale_by_metric_capped(122, 3) + [{"op": 12, "arg0": 0, "value_q16": 0}]))
+
+    rows.append(effect("speculative_bubble", "狂飙泡沫", "常驻降产增耗，但每座建筑完工叠层高额全产。",
+        commands=[
+            mod_cmd("family.synergy.all_output_cut"),
+            mod_cmd("family.synergy.bubble_consumption_boost"),
+            mod_cmd("family.synergy.all_output_boost"),
+        ],
+        mags=mag_abs("family.synergy.all_output_boost", [0.10, 0.15, 0.21, 0.28, 0.36]),
+        instructions=(
+            push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.04)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.12)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.045)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.075)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 1, "value_q16": 0},
+            ]
+            + scale_by_metric_capped(123, 4, 2)
+            + [{"op": 12, "arg0": 0, "value_q16": 0}]
+        ),
+        techs=INDUSTRY_POOL_TECHS))
+
+    rows.append(effect("gold_rush_frenzy", "淘金狂潮", "高频贸易吸纳匿名人口并叠层矿贸狂热，但透支资源再生。",
+        commands=[
+            mod_cmd("family.synergy.extractive_trade_boost"),
+            mod_cmd("family.synergy.resource_regen_cut"),
+        ],
+        mags=mag_abs("family.synergy.extractive_trade_boost", [0.07, 0.11, 0.16, 0.22, 0.30]),
+        conditions=[cond(OP_GTE, 124, 1 * Q16)],
+        instructions=(
+            scale_by_metric_capped(124, 3, 0)
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.08)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.12)},
+                {"op": 4, "arg0": 0, "value_q16": 0},
+            ]
+            + push_clamped_level()
+            + [
+                {"op": 1, "arg0": 0, "value_q16": q16(0.12)},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": q16(0.04)},
+                {"op": 5, "arg0": 0, "value_q16": 0},
+                {"op": 9, "arg0": 0, "value_q16": 0},
+                {"op": 2, "arg0": 124, "value_q16": 0},
+                {"op": 1, "arg0": 0, "value_q16": 3 * Q16},
+                {"op": 8, "arg0": 0, "value_q16": 0},
+                {"op": 6, "arg0": 0, "value_q16": 0},
+                {"op": 11, "arg0": 1, "value_q16": 0},
+                {"op": 12, "arg0": 0, "value_q16": 0},
+            ]
+        ),
+        techs=TRADE_POOL_TECHS))
+
+    rows.append(effect("tax_farmer_magnate", "包税豪门", "高税下享买方折扣并按营造贸易叠层自有增产，但常驻压低本城出生率。",
+        commands=[mod_cmd("family.synergy.birth_cut")],
+        mags=mag_abs("family.synergy.birth_cut", [0.08, 0.12, 0.16, 0.20, 0.25]),
+        techs=KINGDOM_POOL_TECHS))
+
     return rows
 
 
@@ -1187,8 +1521,8 @@ def main() -> int:
     effects = build_effects()
     if len(traits) != 98:
         raise SystemExit(f"expected 98 traits, got {len(traits)}")
-    if len(effects) != 49:
-        raise SystemExit(f"expected 49 effects, got {len(effects)}")
+    if len(effects) != 69:
+        raise SystemExit(f"expected 69 effects, got {len(effects)}")
     keys = [t["key"] for t in traits]
     if len(keys) != len(set(keys)):
         raise SystemExit("duplicate trait keys")

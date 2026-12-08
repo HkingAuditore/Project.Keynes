@@ -711,7 +711,8 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
         _canal_quote_index.canonical_memory_bytes() + market_store().price_ceilings.canonical_memory_bytes() +
         _family_founding_offers.canonical_memory_bytes() + _family_modifier_bindings.canonical_memory_bytes() +
         _family_trigger_bindings.canonical_memory_bytes() + _family_effect_bindings.canonical_memory_bytes() +
-        _family_founding_effects.canonical_memory_bytes() + _family_split_parents.canonical_memory_bytes());
+        _family_founding_effects.canonical_memory_bytes() + _family_split_parents.canonical_memory_bytes() +
+        _family_flywheel_states.canonical_memory_bytes());
     return bytes;
 }
 

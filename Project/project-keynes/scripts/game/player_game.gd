@@ -26,6 +26,7 @@ var day_night_enabled: bool = DEFAULT_DAY_NIGHT_ENABLED
 @onready var _peace_candidate_set = $"%WorldRoot/PeaceCandidateSet"
 @onready var _peace_draft_set = $"%WorldRoot/PeaceDraftSet"
 @onready var _map_overlay: DataOverlayLayer = $"%WorldRoot/DataOverlayLayer"
+@onready var _district_hover_layer = $"%WorldRoot/DistrictHoverLayer"
 @onready var _colonization_route: ColonizationRouteLayer = $"%WorldRoot/ColonizationRouteLayer"
 @onready var _map_activity = $"%WorldRoot/MapActivityLayer"
 @onready var _trade_activity = $"%WorldRoot/TradeActivityLayer"
@@ -141,6 +142,9 @@ func _configure_runtime() -> void:
 	_player_controller.set_cell_highlight_set(_cell_highlight_set)
 	_player_controller.set_peace_highlight_sets(_peace_candidate_set, _peace_draft_set)
 	_ui_manager.set_colonization_route_layer(_colonization_route)
+	if _district_hover_layer != null:
+		_district_hover_layer.configure(get_viewport(), _camera, _ui_manager.map_safe_area, _map_overlay.get_mode)
+		_ui_manager.set_district_hover_layer(_district_hover_layer)
 	var save: Node = _game_save()
 	if save != null:
 		save.bind_runtime(_runtime_host, _world_clock, _player_controller)
@@ -206,13 +210,14 @@ func _on_world_ready(
 			_runtime_host.military_map_layers.token_layer,
 			_runtime_host.military_map_layers.convoy_layer)
 	_ui_manager.set_world_context(
-		map,
-		generator,
-		view_adapter,
-		_world_clock,
-		_runtime_host.sea_level,
-		_runtime_host.hex_size
-	)
+		map, generator, view_adapter, _world_clock,
+		_runtime_host.sea_level, _runtime_host.hex_size)
+	if _district_hover_layer != null:
+		var sr: Dictionary = generator.gameplay_start_report() if generator != null and generator.has_method("gameplay_start_report") else {}
+		var sc := int(sr.get("cell", -1)) if bool(sr.get("ok", false)) else -1
+		var p_slot := int(map.country_slot_arr[sc]) if (sc >= 0 and sc < map.country_slot_arr.size()) else -1
+		_district_hover_layer.bind_world(map, generator.get_country_facade(), _world_clock,
+			_runtime_host.hex_size, _map_overlay._wrap_period_x, p_slot)
 	_ui_manager.set_world_summary(map.width, map.height, map.cell_count(), _runtime_host.last_seed())
 	print("[player-ready-step] UI context %.1fms" % [float(Time.get_ticks_usec()-ready_t0)/1000.0])
 	var frames = _runtime_host._session_frames

@@ -247,6 +247,16 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
             ? _family_effect_trigger_reward_targets[static_cast<size_t>(effect_id)] : 0;
         desired_triggers[key] = reward;
     };
+    auto is_exclude_source_selector = [](int32_t kind) {
+        return kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
+            kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND;
+    };
+    auto is_dynamic_fanout_effect = [](const std::string &def_key, int32_t kind) {
+        return def_key == "family.effect.knowledge_spread" ||
+            kind == CAP_SELECTOR_NEIGHBORS_R1_ONLY ||
+            kind == CAP_SELECTOR_SAME_ADMIN_DISTRICT ||
+            kind == CAP_SELECTOR_SAME_DISTRICT_HINTERLAND;
+    };
     if (_effect_runtime != nullptr) {
         const auto branch_bindings = _family_effect_instances_by_branch.find(
             branch_handle);
@@ -276,8 +286,9 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
             const bool trait_source = _effect_runtime->family_effect_metadata_pod(
                     definition_key, metadata) && metadata.source_kind == 0;
             if (!trait_source) {
-                if (definition_key == "family.effect.knowledge_spread" &&
-                    submit_changes) {
+                const bool dynamic_fanout = is_dynamic_fanout_effect(
+                    definition_key, metadata.target_selector_kind);
+                if (dynamic_fanout && submit_changes) {
                     desired_non_trait.push_back(definition_key);
                 }
                 int32_t magnitude = metadata.magnitude_by_prestige_q16[
@@ -287,8 +298,7 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                     magnitude = family_effect_prestige_magnitude_q16(effect_id, level);
                 magnitude = std::clamp(magnitude, 0,
                     static_cast<int32_t>(4 * Q16_ONE));
-                if (definition_key == "family.effect.knowledge_spread" &&
-                    submit_changes) {
+                if (dynamic_fanout && submit_changes) {
                     std::vector<int32_t> allowed_cells;
                     collect_family_effect_target_cells(
                         family_influences().cell[branch],
@@ -377,10 +387,18 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
             add_effect_triggers(item.first);
             const bool event_once = metadata.lifecycle == 2;
             std::vector<int32_t> target_cells;
-            collect_family_effect_target_cells(family_influences().cell[branch],
-                metadata.target_selector_kind, target_cells, item.first, level);
-            if (target_cells.empty())
-                target_cells.push_back(family_influences().cell[branch]);
+            if (!submit_changes &&
+                metadata.target_selector_kind >= CAP_SELECTOR_NEIGHBORS_R1) {
+                const int32_t total_cells = std::max(0, _cell_count.get());
+                target_cells.resize(static_cast<size_t>(total_cells));
+                std::iota(target_cells.begin(), target_cells.end(), 0);
+            } else {
+                collect_family_effect_target_cells(family_influences().cell[branch],
+                    metadata.target_selector_kind, target_cells, item.first, level);
+                if (target_cells.empty() &&
+                    !is_exclude_source_selector(metadata.target_selector_kind))
+                    target_cells.push_back(family_influences().cell[branch]);
+            }
             for (int32_t target_cell : target_cells) {
                 uint64_t identity = trace_hash_mix(1469598103934665603ULL,
                     branch_stable_id);
@@ -448,6 +466,16 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                         MetricMask::all_declared(FAMILY_METRIC_COUNT));
             }
         }
+        if (submit_changes) {
+            std::vector<int32_t> preset_effects;
+            if (family_founding_effects_for(families_store().stable_id[family],
+                    preset_effects)) {
+                for (int32_t eid : preset_effects) {
+                    if (eid >= 0 && eid < static_cast<int32_t>(_family_effect_keys.size()))
+                        desired_non_trait.push_back(_family_effect_keys[static_cast<size_t>(eid)]);
+                }
+            }
+        }
         if (!desired_non_trait.empty()) {
             std::sort(desired_non_trait.begin(), desired_non_trait.end());
             desired_non_trait.erase(std::unique(desired_non_trait.begin(),
@@ -460,12 +488,14 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                 uint32_t base_target_generation = 0;
                 EffectRuntime::FamilyEffectMetadataPod metadata;
                 if (!resolve_effect_target(key, base_target_handle,
-                        base_target_generation, metadata))
+                        base_target_generation, metadata) ||
+                    !is_dynamic_fanout_effect(key, metadata.target_selector_kind))
                     continue;
                 std::vector<int32_t> target_cells;
                 collect_family_effect_target_cells(family_influences().cell[branch],
                     metadata.target_selector_kind, target_cells, key, level);
-                if (target_cells.empty())
+                if (target_cells.empty() &&
+                    !is_exclude_source_selector(metadata.target_selector_kind))
                     target_cells.push_back(family_influences().cell[branch]);
                 for (int32_t target_cell : target_cells) {
                     const int64_t instance_id = shaped_effect_instance_id(key, target_cell);
@@ -475,7 +505,7 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                     uint64_t target_handle = base_target_handle;
                     uint32_t target_generation = base_target_generation;
                     if (metadata.target_selector_kind >=
-                        EffectRuntime::SELECTOR_NEIGHBORS_R1) {
+                        CAP_SELECTOR_NEIGHBORS_R1) {
                         if (target_cell < 0 || target_cell >= _cell_count.get()) continue;
                         target_handle = static_cast<uint64_t>(target_cell);
                         target_generation = 1;
@@ -546,9 +576,18 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
             const bool event_once = metadata.lifecycle == 2;
             const int32_t source_cell = family_influences().cell[branch];
             std::vector<int32_t> target_cells;
-            collect_family_effect_target_cells(source_cell,
-                metadata.target_selector_kind, target_cells, key, level);
-            if (target_cells.empty()) target_cells.push_back(source_cell);
+            if (!submit_changes &&
+                metadata.target_selector_kind >= CAP_SELECTOR_NEIGHBORS_R1) {
+                const int32_t total_cells = std::max(0, _cell_count.get());
+                target_cells.resize(static_cast<size_t>(total_cells));
+                std::iota(target_cells.begin(), target_cells.end(), 0);
+            } else {
+                collect_family_effect_target_cells(source_cell,
+                    metadata.target_selector_kind, target_cells, key, level);
+                if (target_cells.empty() &&
+                    !is_exclude_source_selector(metadata.target_selector_kind))
+                    target_cells.push_back(source_cell);
+            }
             for (int32_t target_cell : target_cells) {
                 uint64_t target_handle = base_target_handle;
                 uint32_t target_generation = base_target_generation;
@@ -624,29 +663,42 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
                     continue;
                 const int32_t magnitude = family_effect_prestige_magnitude_q16(
                     family_effect_id_for_key(key), level);
+                const bool fanout_kind = metadata.target_selector_kind >=
+                    CAP_SELECTOR_NEIGHBORS_R1;
                 std::vector<int32_t> target_cells;
-                collect_family_effect_target_cells(source_cell,
-                    metadata.target_selector_kind, target_cells, key, level);
-                if (target_cells.empty()) target_cells.push_back(source_cell);
+                if (fanout_kind) {
+                    const int32_t total_cells = std::max(0, _cell_count.get());
+                    target_cells.resize(static_cast<size_t>(total_cells));
+                    std::iota(target_cells.begin(), target_cells.end(), 0);
+                } else {
+                    collect_family_effect_target_cells(source_cell,
+                        metadata.target_selector_kind, target_cells, key, level);
+                    if (target_cells.empty() &&
+                        !is_exclude_source_selector(metadata.target_selector_kind))
+                        target_cells.push_back(source_cell);
+                }
                 for (int32_t target_cell : target_cells) {
                     // The founding random-pool grant owns one instance per target
                     // cell under the shaped identity, so that is the first shape
                     // to probe. The branch-scope shape stays as the fallback for
-                    // creators that do not mix the target cell
+                    // non-fan-out creators that do not mix the target cell
                     // (grant_ancestral_precept_for_country). Missing both is the
                     // original "the instance is gone" outcome.
                     int64_t instance_id = shaped_effect_instance_id(key, target_cell);
                     if (!instance_alive(instance_id)) {
+                        if (fanout_kind) continue;
                         instance_id = stable_effect_instance_id(key);
                         if (!instance_alive(instance_id)) continue;
                     }
+                    if (_family_effect_binding_by_instance.find(instance_id) !=
+                        _family_effect_binding_by_instance.end())
+                        continue;
                     uint64_t target_handle = base_target_handle;
                     uint32_t target_generation = base_target_generation;
                     // Same rule as the apply path above: a fan-out kind means
                     // one instance per cell, so the handle has to follow the
                     // cell rather than stay on the anchor.
-                    if (metadata.target_selector_kind >=
-                        EffectRuntime::SELECTOR_NEIGHBORS_R1) {
+                    if (fanout_kind) {
                         if (target_cell < 0 || target_cell >= _cell_count.get())
                             continue;
                         target_handle = static_cast<uint64_t>(target_cell);

@@ -16,6 +16,23 @@ size_flags_horizontal = 3
 text_overrun_behavior = 3
 theme_type_variation = &"PKBodyLabel"
 
+[node name="BarTrack" type="ColorRect" parent="."]
+visible = false
+custom_minimum_size = Vector2(54, 6)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.28, 0.22, 0.16, 0.16)
+
+[node name="BarFill" type="ColorRect" parent="BarTrack"]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 27.0
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.36, 0.58, 0.42, 0.82)
+
 [node name="Val" type="Label" parent="."]
 layout_mode = 2
 theme_type_variation = &"PKDossierMuted"

@@ -84,27 +84,74 @@ static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index
 	var info: Dictionary = country_facade.cell_district_info(cell_index)
 	if not bool(info.get("ok", false)):
 		return {}
+	var Palette := preload("res://scripts/ui/admin_district_palette.gd")
+	var DistrictVM := preload("res://scripts/ui/admin_district_view_model.gd")
 	var country_handle := int(country_summary.get("country_handle", info.get("country_handle", 0)))
 	var player_handle := int(owner._player_country_handle()) if owner.has_method("_player_country_handle") else 0
 	var is_player_owned := (player_handle > 0 and country_handle == player_handle) \
 		or bool(country_summary.get("is_player", false))
+	var did := int(info.get("district_id", 0))
+	var is_cap := bool(info.get("is_capital_district", false))
+	var center_cell := int(info.get("center_cell", -1))
+	var custom_name := String(info.get("name_override", info.get("district_name", ""))).strip_edges()
 	var district_count := 0
 	var district_limit := 1
+	var district_cell_count := 0
+	var swatch_col := UITokens.ARCHIVE_INK_MUTED
+	var tax_summary: Dictionary = {}
+
+	if did > 0:
+		var owner_slot := maxi(0, int(info.get("country_slot", 0)))
+		swatch_col = Palette.fallback_color(did, owner_slot)
 	if is_player_owned and country_facade.has_method("districts_snapshot"):
 		var snap: Dictionary = country_facade.districts_snapshot(country_handle)
 		if bool(snap.get("ok", false)):
 			district_count = int(snap.get("district_count", 0))
 			district_limit = int(snap.get("district_limit", 1))
+			var raw_list: Array = snap.get("districts", [])
+			var c_slot := maxi(0, int(snap.get("country_slot", 0)))
+			var buckets := Palette.assign_buckets_for_country(raw_list, c_slot, owner._map, country_facade)
+			if did > 0 and buckets.has(did):
+				swatch_col = Palette.color_for_bucket(int(buckets[did]))
+			var tax_pol: Dictionary = country_facade.tax_policy_snapshot(country_handle) \
+				if country_facade.has_method("tax_policy_snapshot") else {}
+			var nat_defs := DistrictVM.extract_national_defaults(tax_pol)
+			var nat_modes: PackedInt32Array = tax_pol.get("default_assessment_modes", PackedInt32Array())
+			for raw_d in raw_list:
+				if raw_d is Dictionary and int((raw_d as Dictionary).get("district_id", 0)) == did:
+					var d_dict: Dictionary = raw_d
+					district_cell_count = int(d_dict.get("cell_count", (d_dict.get("cells", PackedInt32Array()) as PackedInt32Array).size()))
+					if custom_name.is_empty():
+						custom_name = String(d_dict.get("name_override", "")).strip_edges()
+					tax_summary = DistrictVM.summarize_district_tax(d_dict.get("tax_policy", {}), nat_defs, nat_modes)
+					break
+
+	var center_name := ""
+	if center_cell >= 0 and owner._Overview_delegate != null:
+		var cpop: Dictionary = owner._Overview_delegate._population_summary(owner, center_cell)
+		if bool(cpop.get("settlement_name_active", false)):
+			center_name = String(cpop.get("settlement_name", "")).strip_edges()
+	var disp_name := custom_name
+	if disp_name.is_empty() and did > 0:
+		if is_cap:
+			disp_name = "首都直辖区" if center_name.is_empty() else ("%s直辖区" % center_name)
+		else:
+			disp_name = ("第 %d 行政区" % did) if center_name.is_empty() else ("%s行政区" % center_name)
+
 	return {
 		"cell": cell_index,
 		"is_player_owned": is_player_owned,
 		"is_covered": bool(info.get("is_covered", false)),
-		"district_id": int(info.get("district_id", 0)),
-		"district_name": String(info.get("district_name", "")),
-		"center_cell": int(info.get("center_cell", -1)),
+		"district_id": did,
+		"district_name": disp_name,
+		"center_cell": center_cell,
+		"center_name": center_name,
+		"district_cell_count": district_cell_count,
+		"color": swatch_col,
 		"is_center": bool(info.get("is_center", false)),
-		"is_capital_district": bool(info.get("is_capital_district", false)),
-		"has_custom_tax": bool(info.get("has_custom_tax", false)),
+		"is_capital_district": is_cap,
+		"has_custom_tax": bool(info.get("has_custom_tax", false)) or not bool(tax_summary.get("empty", true)),
+		"tax_summary": tax_summary,
 		"district_count": district_count,
 		"district_limit": district_limit,
 	}

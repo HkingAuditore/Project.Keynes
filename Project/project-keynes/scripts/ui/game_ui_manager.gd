@@ -228,6 +228,8 @@ func _bind_ui() -> void:
 			if _player_controller == null:
 				return
 			if not active:
+				if _district_hover_layer != null:
+					_district_hover_layer.set_planning_mode(false)
 				if _player_controller.has_method("clear_cell_highlights"):
 					_player_controller.clear_cell_highlights()
 				return
@@ -235,10 +237,21 @@ func _bind_ui() -> void:
 				var preview: Dictionary = _player_controller.preview_admin_district(center_cell)
 				if bool(preview.get("ok", false)):
 					var covered: PackedInt32Array = preview.get("covered_cells", PackedInt32Array())
-					_player_controller.highlight_cells(covered, false)
+					if _district_hover_layer != null:
+						_district_hover_layer.set_planning_mode(true)
+						_district_hover_layer.set_planning_preview({
+							"valid": bool(preview.get("can_create", true)),
+							"center_cell": center_cell,
+							"newly_covered_cells": preview.get("newly_covered_cells", covered),
+							"reassigned_cells": preview.get("reassigned_cells", PackedInt32Array()),
+						})
+					else:
+						_player_controller.highlight_cells(covered, false)
 		)
 	if _right_panel.has_signal("open_country_district_tax_requested"):
 		_right_panel.open_country_district_tax_requested.connect(open_country_district_tax)
+	if _right_panel.has_signal("open_country_district_politics_requested"):
+		_right_panel.open_country_district_politics_requested.connect(open_country_district_politics)
 	_layout_right_panel()
 
 	_colonization_panel = get_node(
@@ -343,15 +356,28 @@ func _bind_ui() -> void:
 	_country_panel.close_requested.connect(func() -> void:
 		if _country_action_bar != null:
 			_country_action_bar.set_active("")
+		_country_component._dock_routes.on_panel_closed(self)
 		_restore_inspector_after_country()
 	)
 	_country_panel.section_selected.connect(open_country_section)
 	_country_panel.locate_cell_requested.connect(_locate_cell_from_country_panel)
 	_country_panel.target_cells_requested.connect(_on_target_cells_from_country_panel)
+	if _country_panel.has_signal("dock_requested"):
+		_country_panel.dock_requested.connect(func() -> void:
+			_country_component._on_dock_from_country_panel(self))
 	if _country_panel.has_signal("undock_requested"):
 		_country_panel.undock_requested.connect(_on_undock_from_country_panel)
-	if _country_panel.has_signal("district_planning_toggled"):
+	if _country_panel.has_signal("spatial_context_changed"):
+		_country_panel.spatial_context_changed.connect(func() -> void:
+			_country_component._on_country_spatial_context_changed(self))
+	if _country_panel.has_signal("district_planning_requested"):
+		_country_panel.district_planning_requested.connect(_on_district_planning_requested)
+	elif _country_panel.has_signal("district_planning_toggled"):
 		_country_panel.district_planning_toggled.connect(_on_district_planning_toggled)
+	if _country_panel.has_signal("district_hover_focus_changed"):
+		_country_panel.district_hover_focus_changed.connect(func(did: int) -> void:
+			if _district_hover_layer != null:
+				_district_hover_layer.set_panel_focus_district(did))
 	if _country_panel.has_signal("peace_negotiation_requested"):
 		_country_panel.peace_negotiation_requested.connect(open_military_peace)
 	if _country_panel.has_signal("military_dossier_requested"):

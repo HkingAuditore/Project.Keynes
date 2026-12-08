@@ -88,6 +88,27 @@ bool EconomyAuthorityTransfer::bind_restored_owner(NativeEconomyRuntime &runtime
             !runtime.bind_formula_owned_state(authority.state(), error)) return false;
     }
     runtime.flush_formula_owned_domain_mirrors();
+    // restore_before_country() ran before _effect_pod_authority and the EFFECT
+    // worker authority grant were installed, so reconcile_family_branch_effects
+    // queried an empty main-thread EffectRuntime there. Reconcile bindings again
+    // now that Effect POD state, transport queue, Country replica, and formula
+    // owner are all bound.
+    runtime._family_effect_bindings.clear();
+    runtime._family_effect_binding_by_instance.clear();
+    runtime._family_effect_instances_by_branch.clear();
+    runtime._family_effect_instances_by_cell.clear();
+    runtime._family_modifier_bindings.clear();
+    for (int32_t branch = 0; branch < static_cast<int32_t>(
+             runtime.family_influences().active.size()); ++branch) {
+        if (runtime.family_influences().active[branch] == 0) continue;
+        runtime.reconcile_family_branch_effects(
+            runtime.family_influences().handle_for_index(branch), false);
+    }
+    runtime.rebuild_family_owned_output_csr();
+    runtime.rebuild_family_policy_scalars();
+    runtime.mark_family_behavior_cache_dirty(
+        NativeEconomyRuntime::FAMILY_BEHAVIOR_DIRTY_EFFECT_BINDINGS);
+    runtime.rebuild_family_behavior_cache();
     if (!authority.publish_owned_committed_mirror(runtime.committed_generation(),
             runtime.current_day(), error)) return false;
     authority.set_authority_mode(RuntimeEconomyAuthorityMode::POD_ACTIVE);

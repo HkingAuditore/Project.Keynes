@@ -228,8 +228,9 @@ void DCWorldExt::_bind_country_methods() {
                          &DCWorldExt::refresh_country_district_canals);
     ClassDB::bind_method(D_METHOD("get_country_districts_snapshot", "handle"),
                          &DCWorldExt::get_country_districts_snapshot);
-    ClassDB::bind_method(D_METHOD("preview_country_admin_district", "handle", "cell_idx"),
-                         &DCWorldExt::preview_country_admin_district);
+    ClassDB::bind_method(D_METHOD("preview_country_admin_district", "handle", "cell_idx", "moving_district_id"),
+                         &DCWorldExt::preview_country_admin_district,
+                         DEFVAL(0));
     ClassDB::bind_method(D_METHOD("get_country_cell_district_info", "cell_idx"),
                          &DCWorldExt::get_country_cell_district_info);
     ClassDB::bind_method(D_METHOD("get_world_district_overlay_snapshot"),

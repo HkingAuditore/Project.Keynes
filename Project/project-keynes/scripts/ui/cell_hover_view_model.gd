@@ -167,6 +167,7 @@ func _compose(cell: HexCell, idx: int, day: int, slot: int,
 		"title_kind": title_kind,
 		"region": _region_text(cell),
 		"country_name": String(country.get("name", "")),
+		"district_name": _district_badge_text(idx, bool(country.get("owned", false))),
 		"country_owned": bool(country.get("owned", false)),
 		"country_known": bool(country.get("known", true)),
 		"terrain_name": terrain_name,
@@ -443,6 +444,25 @@ func _fallback_lat(cell: HexCell) -> float:
 func _region_text(cell: HexCell) -> String:
 	var off := HexUtils.cube_to_offset(cell.q, cell.r)
 	return "区域 %d, %d" % [off.x + 1, off.y + 1]
+
+
+func _district_badge_text(idx: int, owned: bool) -> String:
+	if not owned or _generator == null or not _generator.has_method("get_country_facade"):
+		return ""
+	var cf = _generator.get_country_facade()
+	if cf == null or not cf.has_method("cell_district_info"):
+		return ""
+	var info: Dictionary = cf.cell_district_info(idx)
+	if not bool(info.get("ok", false)):
+		return ""
+	if not bool(info.get("is_covered", false)):
+		return "独立散地"
+	var did := int(info.get("district_id", 0))
+	var custom := String(info.get("name_override", "")).strip_edges()
+	var is_cap := bool(info.get("is_capital_district", false))
+	var is_ctr := bool(info.get("is_center", false))
+	var base_nm := custom if not custom.is_empty() else ("首都直辖区" if is_cap else ("第 %d 行政区" % did))
+	return ("%s·治所" % base_nm) if is_ctr else base_nm
 
 
 func _int_at(array, idx: int, fallback: int) -> int:

@@ -284,9 +284,10 @@ Dictionary DCWorldExt::get_country_districts_snapshot(int64_t handle) const {
 }
 
 Dictionary DCWorldExt::preview_country_admin_district(int64_t handle,
-                                                      int cell_idx) const {
+                                                      int cell_idx,
+                                                      int moving_district_id) const {
     return _country_runtime == nullptr ? country_unavailable()
-        : country_query_runtime()->preview_admin_district(handle, cell_idx);
+        : country_query_runtime()->preview_admin_district(handle, cell_idx, moving_district_id);
 }
 
 Dictionary DCWorldExt::get_country_cell_district_info(int cell_idx) const {

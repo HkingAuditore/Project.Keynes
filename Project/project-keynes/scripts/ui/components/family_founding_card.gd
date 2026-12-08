@@ -272,6 +272,27 @@ func _candidate_cash(candidate: Dictionary) -> float:
 
 
 func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
+	var effect_items: Array = candidate.get("effect_items", [])
+	if effect_items.size() >= 2:
+		var lines := PackedStringArray()
+		var level := maxi(1, int(candidate.get("prestige_level", 1)))
+		for raw in effect_items:
+			if not raw is Dictionary:
+				continue
+			var item: Dictionary = raw
+			var ename := String(item.get("display_name", "")).strip_edges()
+			var edesc := CardSummary._effect_item_short_text(item, level, 30 if compact else 56)
+			var s_name := "[b]%s[/b]" % _escape_copy(ename) if not ename.is_empty() else ""
+			var s_copy := _emphasize(edesc)
+			if not s_name.is_empty() and not s_copy.is_empty():
+				lines.append("%s  [color=#%s]·[/color]  %s" % [
+					s_name, UITokens.DOSSIER_BRASS.to_html(false), s_copy])
+			elif not s_name.is_empty():
+				lines.append(s_name)
+			elif not s_copy.is_empty():
+				lines.append(s_copy)
+		if not lines.is_empty():
+			return "\n".join(lines)
 	var effect_name := String(candidate.get("effect_display_name", "")).strip_edges()
 	var description := _effect_short_text(candidate) if compact \
 		else _current_effect_description(candidate)

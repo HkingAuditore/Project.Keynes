@@ -44,7 +44,13 @@ const COMMAND_ADMIN_DISTRICT_ADD := &"country.admin.district.add"
 
 const COMMAND_ADMIN_DISTRICT_REMOVE := &"country.admin.district.remove"
 
+const COMMAND_ADMIN_DISTRICT_MOVE := &"country.admin.district.move"
+
+const COMMAND_ADMIN_DISTRICT_RENAME := &"country.admin.district.rename"
+
 const COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT := &"country.admin.district.tax.set_default"
+
+const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT := &"country.admin.district.tax.clear_default"
 
 const COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE := &"country.admin.district.tax.set_override"
 
@@ -251,9 +257,27 @@ static func _validate_command_args(
 		COMMAND_ADMIN_DISTRICT_ADD:
 			if int(args.get("center_cell", args.get("cell", -1))) < 0:
 				return _result(false, "invalid_cell", "行政中心地块编号无效。")
+			if String(args.get("display_name", "")).to_utf8_buffer().size() >= 64:
+				return _result(false, "invalid_args", "行政区划名称过长。")
 		COMMAND_ADMIN_DISTRICT_REMOVE:
 			if int(args.get("district_id", 0)) <= 0 and int(args.get("center_cell", args.get("cell", -1))) < 0:
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+		COMMAND_ADMIN_DISTRICT_MOVE:
+			if int(args.get("district_id", 0)) <= 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+			if int(args.get("center_cell", args.get("cell", -1))) < 0:
+				return _result(false, "invalid_cell", "新治所在地块编号无效。")
+		COMMAND_ADMIN_DISTRICT_RENAME:
+			if int(args.get("district_id", 0)) <= 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+			if String(args.get("display_name", "")).to_utf8_buffer().size() >= 64:
+				return _result(false, "invalid_args", "行政区划名称过长。")
+		COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT:
+			if int(args.get("district_id", 0)) <= 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+			var clear_kind := int(args.get("kind", args.get("tax_kind", -1)))
+			if clear_kind < 0 or clear_kind > 4:
+				return _result(false, "invalid_tax_kind", "税种编号无效。")
 		COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT, COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE, \
 				COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE:
 			if int(args.get("district_id", 0)) <= 0:
