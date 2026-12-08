@@ -95,9 +95,9 @@ extends Resource
 ## household demand). Early eras scale below 1.0x (and proportionally lower
 ## living_target so early cohorts are not penalized in satisfaction); late eras
 ## scale above 1.0x along a convex curve (p + p^2) / 2 to absorb industrial output.
-@export_range(1, 1048576, 1) var tech_consumption_basic_min_q16: int = 39322
+@export_range(1, 1048576, 1) var tech_consumption_basic_min_q16: int = 52429
 @export_range(1, 1048576, 1) var tech_consumption_basic_max_q16: int = 157286
-@export_range(1, 1048576, 1) var tech_consumption_comfort_min_q16: int = 32768
+@export_range(1, 1048576, 1) var tech_consumption_comfort_min_q16: int = 45875
 @export_range(1, 1048576, 1) var tech_consumption_comfort_max_q16: int = 229376
 ## 世界难度对居民需求的缩放，按 `data/economy/needs/*.tres` 的 `satisfaction_tier` 分三档：
 ## 索引 0 = tier 1 基本/生存，1 = tier 2 舒适，2 = tier 3 奢侈。Q16，必须 > 0
@@ -304,10 +304,10 @@ extends Resource
 ## maintenance recipe empty. Order: agriculture, extractive, manufacturing,
 ## energy, knowledge.
 @export var building_maintenance_horizon_days_by_sector: PackedInt32Array = PackedInt32Array([
-	1460, 900, 1095, 730, 1825,
+	900, 540, 660, 450, 1095,
 ])
 ## Applied only to derived (empty-recipe) daily quantities, not authored recipes.
-@export_range(1, 262144, 1) var building_maintenance_cost_factor_q16: int = 65536
+@export_range(1, 262144, 1) var building_maintenance_cost_factor_q16: int = 78643
 @export_range(0, 65536, 1) var bullion_monthly_issue_cap_q16: int = 655
 @export_range(0, 65536, 1) var producer_support_monthly_cap_q16: int = 3277
 

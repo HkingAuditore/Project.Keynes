@@ -5,8 +5,12 @@
 [resource]
 script = ExtResource("1")
 building_output_efficiency_q16 = 65536
-building_maintenance_horizon_days_by_sector = PackedInt32Array(1460, 900, 1095, 730, 1825)
-building_maintenance_cost_factor_q16 = 65536
+building_maintenance_horizon_days_by_sector = PackedInt32Array(900, 540, 660, 450, 1095)
+building_maintenance_cost_factor_q16 = 78643
+tech_consumption_basic_min_q16 = 52429
+tech_consumption_basic_max_q16 = 157286
+tech_consumption_comfort_min_q16 = 45875
+tech_consumption_comfort_max_q16 = 229376
 # Keep plan evaluation below the 5 ms native slice target on the production
 # 6400-cell profile. Zero remains available for benchmark/custom auto ranges.
 building_plan_cells_per_slice = 128
