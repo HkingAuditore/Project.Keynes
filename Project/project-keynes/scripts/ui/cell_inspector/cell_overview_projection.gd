@@ -13,6 +13,7 @@ const BURDEN_LABELS := {
 	"staple_food": "主食开销",
 	"work_equipment": "工具开销",
 }
+const TechPresentation = preload("res://scripts/technology/technology_network_presentation.gd")
 const ECONOMY_SEGMENTS: Array[Dictionary] = [
 	{"id": "population", "label": "人口"},
 	{"id": "market", "label": "物资"},
@@ -214,6 +215,8 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 	if not ranks.get("shortage", []).is_empty():
 		category["shortage_ranks"] = ranks["shortage"]
 	var efficiency := efficiency_rows(efficiency_query)
+	if bool(country.get("owned", false)):
+		efficiency.append_array(technology_output_rows(owner, buildings, country))
 	if not efficiency.is_empty():
 		category["factor_version"] = int(efficiency_query.get("factor_version", 0))
 	var board := {}
@@ -247,6 +250,132 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 	if market.has("economy_generation"):
 		category["economy_generation"] = int(market.get("economy_generation", -1))
 	return category
+
+
+static func technology_chip(label: String, factor: float) -> Dictionary:
+	var q16 := int(round(factor * float(Q16)))
+	return {
+		"id": "tech_%s" % label,
+		"label": label,
+		"percent": compact_percent_text(q16),
+		"delta": float(q16 - Q16) / float(Q16),
+	}
+
+
+static func technology_stat_label(stat_key: String, families: Dictionary, goods: Dictionary,
+		buildings: Dictionary) -> String:
+	if stat_key == "country.research.institution_output_factor" \
+			and families.has("research_institution"):
+		return "科研机构"
+	if stat_key.begins_with("country.output.family.") and stat_key.ends_with("_factor"):
+		var family_id := stat_key.trim_prefix("country.output.family.").trim_suffix("_factor")
+		if not families.has(family_id):
+			return ""
+		return String(TechPresentation.PRODUCTION_FAMILY_NAMES.get(family_id, family_id))
+	if stat_key.begins_with("country.output.good.") and stat_key.ends_with("_factor"):
+		var good_id := stat_key.trim_prefix("country.output.good.").trim_suffix("_factor")
+		if not goods.has(good_id):
+			return ""
+		return String(goods[good_id])
+	if stat_key.begins_with("country.output.building.") and stat_key.ends_with("_factor"):
+		var building_id := stat_key.trim_prefix("country.output.building.").trim_suffix("_factor")
+		if not buildings.has(building_id):
+			return ""
+		return String(buildings[building_id])
+	return ""
+
+
+static func technology_output_rows(owner, buildings: Dictionary, country: Dictionary) -> Array:
+	var handle := int(country.get("country_handle", 0))
+	if handle <= 0 or owner._generator == null \
+			or not owner._generator.has_method("get_modifier_facade"):
+		return []
+	var facade = owner._generator.get_modifier_facade()
+	if facade == null or not facade.has_method("explain_stat"):
+		return []
+	var present := _present_production(owner, buildings)
+	var families: Dictionary = present["families"]
+	var goods: Dictionary = present["goods"]
+	var building_names: Dictionary = present["buildings"]
+	if families.is_empty() and goods.is_empty() and building_names.is_empty():
+		return []
+	var stats: Dictionary = {}
+	for family_id in families.keys():
+		stats["country.output.family.%s_factor" % String(family_id)] = true
+	for good_id in goods.keys():
+		stats["country.output.good.%s_factor" % String(good_id)] = true
+	for building_id in building_names.keys():
+		stats["country.output.building.%s_factor" % String(building_id)] = true
+	if families.has("research_institution"):
+		stats["country.research.institution_output_factor"] = true
+	var rows: Array = []
+	for stat_key in stats.keys():
+		var key := String(stat_key)
+		var label := technology_stat_label(key, families, goods, building_names)
+		if label.is_empty():
+			continue
+		var factor := _explained_factor_for(facade, ModifierFacade.Domain.COUNTRY,
+			handle, key)
+		if absf(factor - 1.0) < 0.0005:
+			continue
+		rows.append(technology_chip(label, factor))
+	return rows
+
+
+static func _present_production(owner, buildings: Dictionary) -> Dictionary:
+	var families: Dictionary = {}
+	var goods: Dictionary = {}
+	var building_names: Dictionary = {}
+	var group_types: PackedInt32Array = buildings.get("group_type_ids", PackedInt32Array())
+	var group_counts: PackedInt64Array = buildings.get("group_counts", PackedInt64Array())
+	var type_ids: PackedStringArray = buildings.get("building_type_ids", PackedStringArray())
+	var type_names: PackedStringArray = buildings.get("building_type_display_names", PackedStringArray())
+	var family_ids: PackedStringArray = buildings.get("building_upgrade_family_ids", PackedStringArray())
+	var family_indices: PackedInt32Array = buildings.get("building_upgrade_family_indices", PackedInt32Array())
+	var output_offsets: PackedInt32Array = buildings.get("building_output_offsets", PackedInt32Array())
+	var output_goods: PackedInt32Array = buildings.get("building_output_good_ids", PackedInt32Array())
+	var good_ids: PackedStringArray = buildings.get("good_ids", PackedStringArray())
+	for index in group_types.size():
+		if index < group_counts.size() and int(group_counts[index]) <= 0:
+			continue
+		var type_index := int(group_types[index])
+		if type_index < 0 or type_index >= type_ids.size():
+			continue
+		var building_id := String(type_ids[type_index])
+		var building_name := String(type_names[type_index]) if type_index < type_names.size() else building_id
+		building_names[building_id] = building_name
+		if type_index < family_indices.size():
+			var family_index := int(family_indices[type_index])
+			if family_index >= 0 and family_index < family_ids.size():
+				families[String(family_ids[family_index])] = true
+		if type_index + 1 >= output_offsets.size():
+			continue
+		for output_index in range(int(output_offsets[type_index]), int(output_offsets[type_index + 1])):
+			if output_index < 0 or output_index >= output_goods.size():
+				continue
+			var good_index := int(output_goods[output_index])
+			if good_index < 0 or good_index >= good_ids.size():
+				continue
+			var good_id := String(good_ids[good_index])
+			goods[good_id] = _good_display(owner, good_index, good_id)
+	return {"families": families, "goods": goods, "buildings": building_names}
+
+
+static func _good_display(owner, good_index: int, good_id: String) -> String:
+	if owner._generator == null or not owner._generator.has_method("get_economy_facade"):
+		return good_id
+	var economy = owner._generator.get_economy_facade()
+	if economy == null or not economy.has_method("good_display_name"):
+		return good_id
+	var display := String(economy.good_display_name(good_index)).strip_edges()
+	return display if not display.is_empty() else good_id
+
+
+static func _explained_factor_for(facade, domain: int, entity: int, stat_key: String) -> float:
+	var explained: Dictionary = facade.explain_stat(domain, entity, 0, StringName(stat_key), 1.0)
+	if not bool(explained.get("ok", false)):
+		return 1.0
+	return float(explained.get("effective_value", 1.0))
 
 
 static func burden_chip(need_id: String, factor: float, display_name: String) -> Dictionary:

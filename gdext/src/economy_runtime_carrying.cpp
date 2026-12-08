@@ -552,31 +552,14 @@ void NativeEconomyRuntime::append_carrying_capacity_fields(
         ? std::max<int64_t>(0, local_net + _cell_food_import_eq_previous[cell] -
             _cell_food_export_eq_previous[cell]) : 0;
     int64_t sat = 0;
-    int64_t stock_food_eq = 0;
-    if (cell_idx < market_store().market_count.get()) {
-        for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
-            if (good < 0 || good >= static_cast<int32_t>(
-                    _good_food_equivalent_q16.size())) continue;
-            const int32_t coefficient = _good_food_equivalent_q16[
-                static_cast<size_t>(good)];
-            if (coefficient <= 0) continue;
-            const int64_t idx = market_store().index(cell_idx, good);
-            if (idx < 0 || idx >= static_cast<int64_t>(market_store().stock.size())) continue;
-            int64_t reserve = 0;
-            const int32_t signal = market_signal_index(cell_idx, good);
-            if (signal >= 0) {
-                if (signal < static_cast<int32_t>(_production_input_reserve.size()))
-                    reserve = std::max(reserve, _production_input_reserve[
-                        static_cast<size_t>(signal)]);
-                if (signal < static_cast<int32_t>(_construction_material_reserve.size()))
-                    reserve = std::max(reserve, _construction_material_reserve[
-                        static_cast<size_t>(signal)]);
-            }
-            const int64_t available = std::max<int64_t>(0,
-                market_store().stock[static_cast<size_t>(idx)] - reserve);
-            stock_food_eq = saturating_add(stock_food_eq,
-                mul_div_sat(available, coefficient, Q16_ONE, sat), sat);
-        }
+    const int32_t market = cell < market_store().cell_to_market.size()
+        ? market_store().cell_to_market[cell] : cell_idx;
+    int64_t stock_food_eq = food_stock_equivalent_for_market(market, sat);
+    if (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        const int32_t members =
+            _market_cell_offsets[static_cast<size_t>(market + 1)] -
+            _market_cell_offsets[static_cast<size_t>(market)];
+        if (members > 1) stock_food_eq /= members;
     }
     const int64_t stock_daily = stock_food_eq /
         std::max<int32_t>(1, _carrying_stock_buffer_days);

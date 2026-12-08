@@ -133,6 +133,144 @@ void NativeEconomyRuntime::commit_food_flow_snapshot() {
         0.0, markets_scanned * goods_scanned);
 }
 
+int64_t NativeEconomyRuntime::food_stock_equivalent_for_market(
+        int32_t market, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get()) return 0;
+    const int32_t good_limit = std::min<int32_t>(
+        market_store().good_count.get(),
+        static_cast<int32_t>(_good_food_equivalent_q16.size()));
+    const bool has_member_range =
+        static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
+        _market_cell_offsets[static_cast<size_t>(market)] <
+            _market_cell_offsets[static_cast<size_t>(market + 1)];
+    const int32_t m_begin = has_member_range
+        ? _market_cell_offsets[static_cast<size_t>(market)] : 0;
+    const int32_t m_end = has_member_range
+        ? _market_cell_offsets[static_cast<size_t>(market + 1)] : 0;
+    static const bool scalar = [] {
+        const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_FOOD_STOCK_SCAN_SCALAR);
+        return value && std::strcmp(value, "1") == 0;
+    }();
+    static const bool verify = [] {
+        const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
+        return value && std::strcmp(value, "1") == 0;
+    }();
+    auto stock_equivalent = [&](bool full_scan, int64_t &scan_sat) {
+        int64_t total = 0;
+        const int32_t count = full_scan ? good_limit
+            : static_cast<int32_t>(_food_equivalent_goods.size());
+        for (int32_t entry = 0; entry < count; ++entry) {
+            const int32_t good = full_scan ? entry : _food_equivalent_goods[entry];
+            if (good >= good_limit) break;
+            const int32_t coefficient = _good_food_equivalent_q16[
+                static_cast<size_t>(good)];
+            if (coefficient <= 0) continue;
+            const int64_t idx = market_store().index(market, good);
+            if (idx < 0 || idx >= static_cast<int64_t>(market_store().stock.size())) continue;
+            const int64_t raw_stock = market_store().stock[static_cast<size_t>(idx)];
+            if (raw_stock <= 0) continue;
+            int64_t reserve = 0;
+            if (has_member_range) {
+                for (int32_t k = m_begin; k < m_end; ++k) {
+                    const int32_t member = _market_cells[static_cast<size_t>(k)];
+                    const int32_t signal = market_signal_index(member, good);
+                    if (signal < 0) continue;
+                    int64_t cell_reserve = 0;
+                    if (signal < static_cast<int32_t>(_production_input_reserve.size()))
+                        cell_reserve = std::max(cell_reserve, _production_input_reserve[
+                            static_cast<size_t>(signal)]);
+                    if (signal < static_cast<int32_t>(_construction_material_reserve.size()))
+                        cell_reserve = std::max(cell_reserve, _construction_material_reserve[
+                            static_cast<size_t>(signal)]);
+                    reserve = saturating_add(reserve, cell_reserve, scan_sat);
+                }
+            } else {
+                const int32_t signal = market_signal_index(market, good);
+                if (signal >= 0) {
+                    if (signal < static_cast<int32_t>(_production_input_reserve.size()))
+                        reserve = std::max(reserve, _production_input_reserve[
+                            static_cast<size_t>(signal)]);
+                    if (signal < static_cast<int32_t>(_construction_material_reserve.size()))
+                        reserve = std::max(reserve, _construction_material_reserve[
+                            static_cast<size_t>(signal)]);
+                }
+            }
+            const int64_t available = std::max<int64_t>(0, raw_stock - reserve);
+            if (available <= 0) continue;
+            total = saturating_add(total,
+                mul_div_sat(available, coefficient, Q16_ONE, scan_sat), scan_sat);
+        }
+        return total;
+    };
+    const int64_t initial_stock_sat = sat;
+    const int64_t stock_food_eq = stock_equivalent(scalar, sat);
+    if (!scalar && verify) {
+        int64_t reference_sat = initial_stock_sat;
+        if (stock_equivalent(true, reference_sat) != stock_food_eq || reference_sat != sat) {
+            std::fprintf(stderr, "[food-stock-scan-mismatch] day=%lld market=%d\n",
+                static_cast<long long>(_current_day.get()), market);
+            std::abort();
+        }
+    }
+    return stock_food_eq;
+}
+
+int64_t NativeEconomyRuntime::food_flow_capacity_for_market(
+        int32_t market, int64_t &k_geo, bool &valid, int64_t &sat) const {
+    k_geo = 0;
+    valid = false;
+    if (market < 0 || market >= market_store().market_count.get()) return 0;
+    const int64_t flow_days = std::max<int32_t>(1, _food_flow_previous_period_days.get());
+    const int64_t per_person_food = std::max<int64_t>(
+        1, _carrying_survival_food_per_person);
+    const int64_t denominator = saturating_mul(flow_days, per_person_food, sat);
+    if (denominator <= 0) return 0;
+    int64_t total_output = 0;
+    int64_t total_input = 0;
+    int64_t total_import = 0;
+    int64_t total_export = 0;
+    const auto accumulate_cell = [&](int32_t cell) {
+        if (cell < 0 || cell >= _cell_count.get()) return;
+        const size_t lane = static_cast<size_t>(cell);
+        if (lane >= _cell_food_flow_valid.size() ||
+            _cell_food_flow_valid[lane] == 0) return;
+        if (lane >= _cell_food_output_eq_previous.size() ||
+            lane >= _cell_food_input_eq_previous.size() ||
+            lane >= _cell_food_import_eq_previous.size() ||
+            lane >= _cell_food_export_eq_previous.size()) return;
+        valid = true;
+        total_output = saturating_add(total_output, _cell_food_output_eq_previous[lane], sat);
+        total_input = saturating_add(total_input, _cell_food_input_eq_previous[lane], sat);
+        total_import = saturating_add(total_import, _cell_food_import_eq_previous[lane], sat);
+        total_export = saturating_add(total_export, _cell_food_export_eq_previous[lane], sat);
+    };
+    if (static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
+        _market_cell_offsets[static_cast<size_t>(market)] <
+            _market_cell_offsets[static_cast<size_t>(market + 1)]) {
+        const int32_t begin = _market_cell_offsets[static_cast<size_t>(market)];
+        const int32_t end = _market_cell_offsets[static_cast<size_t>(market + 1)];
+        for (int32_t k = begin; k < end; ++k) {
+            accumulate_cell(_market_cells[static_cast<size_t>(k)]);
+        }
+    } else {
+        accumulate_cell(market);
+    }
+    if (!valid) return 0;
+    const int64_t local = std::max<int64_t>(0, total_output - total_input);
+    const int64_t effective = std::max<int64_t>(0, local + total_import - total_export);
+    // A warehouse reserve is useful only for a bounded horizon. Convert
+    // household-available stock into equivalent flow for the current period,
+    // excluding production/construction reserves from the stock contribution.
+    const int64_t stock_food_eq = food_stock_equivalent_for_market(market, sat);
+    const int64_t stock_period_eq = mul_div_sat(
+        stock_food_eq, flow_days,
+        std::max<int32_t>(1, _carrying_stock_buffer_days), sat);
+    const int64_t effective_with_stock = saturating_add(
+        effective, stock_period_eq, sat);
+    k_geo = local / denominator;
+    return effective_with_stock / denominator;
+}
+
 int64_t NativeEconomyRuntime::food_flow_capacity_for_cell(
         int32_t cell, int64_t &k_geo, int64_t &sat) const {
     k_geo = 0;
@@ -155,64 +293,14 @@ int64_t NativeEconomyRuntime::food_flow_capacity_for_cell(
     const int64_t effective = std::max<int64_t>(0, local +
         _cell_food_import_eq_previous[lane] -
         _cell_food_export_eq_previous[lane]);
-    // A warehouse reserve is useful only for a bounded horizon. Convert
-    // household-available stock into equivalent flow for the current period,
-    // excluding production/construction reserves from the stock contribution.
-    int64_t stock_food_eq = 0;
-    if (cell < market_store().market_count.get()) {
-        const int32_t market = cell;
-        const int32_t good_limit = std::min<int32_t>(
-            market_store().good_count.get(),
-            static_cast<int32_t>(_good_food_equivalent_q16.size()));
-        static const bool scalar = [] {
-            const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_FOOD_STOCK_SCAN_SCALAR);
-            return value && std::strcmp(value, "1") == 0;
-        }();
-        static const bool verify = [] {
-            const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
-            return value && std::strcmp(value, "1") == 0;
-        }();
-        auto stock_equivalent = [&](bool full_scan, int64_t &scan_sat) {
-        int64_t total = 0;
-        const int32_t count = full_scan ? good_limit
-            : static_cast<int32_t>(_food_equivalent_goods.size());
-        for (int32_t entry = 0; entry < count; ++entry) {
-            const int32_t good = full_scan ? entry : _food_equivalent_goods[entry];
-            if (good >= good_limit) break;
-            const int32_t coefficient = _good_food_equivalent_q16[
-                static_cast<size_t>(good)];
-            if (coefficient <= 0) continue;
-            const int64_t idx = market_store().index(market, good);
-            if (idx < 0 || idx >= static_cast<int64_t>(market_store().stock.size())) continue;
-            const int64_t raw_stock = market_store().stock[static_cast<size_t>(idx)];
-            if (raw_stock <= 0) continue;
-            int64_t reserve = 0;
-            const int32_t signal = market_signal_index(market, good);
-            if (signal >= 0) {
-                if (signal < static_cast<int32_t>(_production_input_reserve.size()))
-                    reserve = std::max(reserve, _production_input_reserve[
-                        static_cast<size_t>(signal)]);
-                if (signal < static_cast<int32_t>(_construction_material_reserve.size()))
-                    reserve = std::max(reserve, _construction_material_reserve[
-                        static_cast<size_t>(signal)]);
-            }
-            const int64_t available = std::max<int64_t>(0, raw_stock - reserve);
-            if (available <= 0) continue;
-            total = saturating_add(total,
-                mul_div_sat(available, coefficient, Q16_ONE, scan_sat), scan_sat);
-        }
-        return total;
-        };
-        const int64_t initial_stock_sat = sat;
-        stock_food_eq = stock_equivalent(scalar, sat);
-        if (!scalar && verify) {
-            int64_t reference_sat = initial_stock_sat;
-            if (stock_equivalent(true, reference_sat) != stock_food_eq || reference_sat != sat) {
-                std::fprintf(stderr, "[food-stock-scan-mismatch] day=%lld cell=%d\n",
-                    static_cast<long long>(_current_day.get()), cell);
-                std::abort();
-            }
-        }
+    const int32_t market = lane < market_store().cell_to_market.size()
+        ? market_store().cell_to_market[lane] : cell;
+    int64_t stock_food_eq = food_stock_equivalent_for_market(market, sat);
+    if (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        const int32_t members =
+            _market_cell_offsets[static_cast<size_t>(market + 1)] -
+            _market_cell_offsets[static_cast<size_t>(market)];
+        if (members > 1) stock_food_eq /= members;
     }
     const int64_t stock_period_eq = mul_div_sat(
         stock_food_eq, flow_days,

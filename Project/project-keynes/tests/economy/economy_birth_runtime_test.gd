@@ -31,6 +31,7 @@ func _run() -> void:
 	_test_list_snapshot_omits_demand_preview(compiled)
 	_test_class_weights_compile(compiled)
 	_test_household_survives_merchant_death(compiled)
+	_test_shared_market_carrying_capacity_and_births(compiled)
 
 func _test_worker_scalar_birth_equivalence(compiled: Dictionary) -> void:
 	const CELL_COUNT := 96
@@ -596,6 +597,80 @@ func _run_cycle(ext: Object, cycle: int) -> Dictionary:
 		if bool(report.get("done", false)):
 			return report
 	return report
+
+func _test_shared_market_carrying_capacity_and_births(compiled: Dictionary) -> void:
+	# 3 cells mapped into 2 markets: cells 0 & 1 share market 0, cell 2 owns market 1.
+	# Cell 2 has cell_idx (2) >= market_count (2), so using `market = cell` reads
+	# zero stock and clamps load_q16 >= 1.0 (replacement_q16 = 0 when death_rate = 0).
+	var catalog := compiled.duplicate(true)
+	catalog.erase("ok")
+	var worker_signature := (catalog.signature_keys as PackedStringArray).find(
+		"worker|default")
+	var births: PackedInt64Array = catalog.signature_birth_rate_q32
+	var deaths: PackedInt64Array = catalog.signature_death_rate_q32
+	var weights: PackedInt64Array = catalog.signature_satisfaction_birth_weight_q16
+	births.fill(214748365) # ~0.05/day
+	deaths.fill(0)
+	weights.fill(0)
+	catalog.signature_birth_rate_q32 = births
+	catalog.signature_death_rate_q32 = deaths
+	catalog.signature_satisfaction_birth_weight_q16 = weights
+	var profile := _logistic_profile(false)
+	var ext := _new_ext(3, catalog)
+	_expect("shared-market carrying country configures",
+		CountryTestHelper.configure_all_technologies(ext, catalog, 3, 2399))
+	_expect("shared-market carrying economy configures",
+		bool(ext.configure_economy(catalog, profile, 3, 2399).get("ok", false)))
+	var goods_count := (catalog.good_ids as PackedStringArray).size()
+	var stock := PackedInt64Array()
+	stock.resize(2 * goods_count)
+	stock.fill(1000000000)
+	var prices := PackedInt32Array()
+	prices.resize(2 * goods_count)
+	var default_prices: PackedInt32Array = catalog.good_default_price
+	for m in range(2):
+		for g in range(goods_count):
+			prices[m * goods_count + g] = default_prices[g]
+	_expect("shared-market carrying bootstraps", bool(ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1, 2]),
+		"signature_ids": PackedInt32Array([worker_signature, worker_signature, worker_signature]),
+		"population": PackedInt64Array([20, 20, 40]),
+		"funds": PackedInt64Array([1000000000000, 1000000000000, 1000000000000]),
+	}, {
+		"market_count": 2,
+		"cell_to_market": PackedInt32Array([0, 0, 1]),
+		"stock": stock,
+		"price": prices,
+	}).get("ok", false)))
+	var total_births := 0
+	var pop_err := 0
+	for day in range(14):
+		var rep: Dictionary = {}
+		for slice in range(256):
+			rep = ext.run_economy_slice({"day_index": day, "tick_index": slice})
+			if bool(rep.get("done", false)):
+				break
+		total_births += int(rep.get("births", 0))
+		pop_err += abs(int(rep.get("population_error", 0)))
+	var sum0: Dictionary = ext.get_population_cell_summary(0)
+	var sum1: Dictionary = ext.get_population_cell_summary(1)
+	var sum2: Dictionary = ext.get_population_cell_summary(2)
+	print("  shared-market carrying 14d_births=%d pops=(%d,%d,%d) k_eff=(%d,%d,%d) food_stock_eq=(%d,%d,%d)" % [
+		total_births,
+		int(sum0.get("population", 0)), int(sum1.get("population", 0)), int(sum2.get("population", 0)),
+		int(sum0.get("carrying_k_eff", 0)), int(sum1.get("carrying_k_eff", 0)),
+		int(sum2.get("carrying_k_eff", 0)), int(sum0.get("food_stock_eq", 0)),
+		int(sum1.get("food_stock_eq", 0)), int(sum2.get("food_stock_eq", 0))])
+	_expect("shared-market cell >= market_count reads true market food stock and k_eff",
+		int(sum2.get("food_stock_eq", 0)) > 0 and int(sum2.get("carrying_k_eff", 0)) > 40)
+	_expect("shared-market member cells split market food stock and report positive k_eff",
+		int(sum0.get("carrying_k_eff", 0)) > 20 and int(sum1.get("carrying_k_eff", 0)) > 20)
+	_expect("shared-market births continue after food_flow_valid activates",
+		total_births > 0 and
+		int(sum0.get("population", 0)) > 20 and
+		int(sum1.get("population", 0)) > 20 and
+		int(sum2.get("population", 0)) > 40 and
+		pop_err == 0)
 
 func _save(ext: Object) -> Dictionary:
 	var begin: Dictionary = ext.begin_economy_save(65536)

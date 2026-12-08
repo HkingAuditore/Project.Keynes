@@ -93,6 +93,24 @@ func _check_efficiency(failures: PackedStringArray) -> void:
 	var clothing: Dictionary = OverviewScript.burden_chip("clothing", 0.9, "衣着")
 	if String(clothing.get("label", "")) != "衣着开销" or String(clothing.get("percent", "")) != "-10%":
 		failures.append("a cheaper need was not shown as a lower expense")
+	var hunting := OverviewScript.technology_chip("狩猎", 1.14)
+	if String(hunting.get("label", "")) != "狩猎" or String(hunting.get("percent", "")) != "+14%":
+		failures.append("a technology output bonus was not shown as 狩猎+14%%")
+	var families := {"hunting": true}
+	var goods := {"prepared_staples": "熟食"}
+	var local_buildings := {"deadwood_gathering_camp": "枯枝采集营地"}
+	if OverviewScript.technology_stat_label(
+			"country.output.family.hunting_factor", families, goods, local_buildings) != "狩猎":
+		failures.append("a hunting technology did not apply to a hunting cell")
+	if not OverviewScript.technology_stat_label(
+			"country.output.agriculture_factor", families, goods, local_buildings).is_empty():
+		failures.append("the sector total was repeated as a technology chip")
+	if OverviewScript.technology_stat_label(
+			"country.output.good.prepared_staples_factor", families, goods, local_buildings) != "熟食":
+		failures.append("a good technology was not named from the local product")
+	if not OverviewScript.technology_stat_label(
+			"country.output.family.gold_extraction_factor", families, goods, local_buildings).is_empty():
+		failures.append("a technology for an absent industry was shown")
 
 
 func _check_price_compare(failures: PackedStringArray) -> void:

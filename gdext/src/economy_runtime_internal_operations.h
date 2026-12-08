@@ -43,6 +43,10 @@
     void commit_food_flow_snapshot();
     // Returns the period food-supported population capacity using both net
     // flow and a bounded, reserve-aware local market stock buffer.
+    int64_t food_stock_equivalent_for_market(int32_t market,
+                                             int64_t &sat) const;
+    int64_t food_flow_capacity_for_market(int32_t market, int64_t &k_geo,
+                                          bool &valid, int64_t &sat) const;
     int64_t food_flow_capacity_for_cell(int32_t cell, int64_t &k_geo,
                                         int64_t &sat) const;
     void accumulate_trade_food_flow(int32_t cell, int32_t good,

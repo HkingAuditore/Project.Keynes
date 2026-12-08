@@ -369,22 +369,28 @@
             saturating_mul(pop, class_weight, sat), sat);
     }
     // Carrying capacity is a property of the market, not of a cohort's cell, so
-    // it is evaluated once on the anchor cell. Births themselves are booked
-    // per cohort cell further down.
+    // aggregate all member cells' food flows with the market's own stock to
+    // match `remaining_market_population`. Births themselves are booked per
+    // cohort cell further down.
     const int32_t carrying_cell = anchor_cell >= 0 ? anchor_cell : market;
     const int64_t sat_cell_q16 = sat_cell_den > 0
         ? std::clamp<int64_t>(mul_div_sat(sat_cell_num, 1, sat_cell_den, sat),
                               _carrying_sat_floor_q16, _carrying_sat_cap_q16)
         : Q16_ONE;
     int64_t k_geo = 0;
-    const int64_t k_eff = food_flow_capacity_for_cell(
-        carrying_cell, k_geo, sat);
-    const bool food_flow_valid = carrying_cell >= 0 && carrying_cell < _cell_count.get() &&
-        static_cast<size_t>(carrying_cell) < _cell_food_flow_valid.size() &&
-        _cell_food_flow_valid[static_cast<size_t>(carrying_cell)] != 0;
+    bool food_flow_valid = false;
+    const int64_t k_eff = food_flow_capacity_for_market(
+        market, k_geo, food_flow_valid, sat);
+    const int32_t market_member_count =
+        (market >= 0 && static_cast<size_t>(market + 1) < _market_cell_offsets.size())
+            ? (_market_cell_offsets[static_cast<size_t>(market + 1)] -
+               _market_cell_offsets[static_cast<size_t>(market)])
+            : 1;
     if (carrying_cell >= 0 && static_cast<size_t>(carrying_cell) < _cell_carrying_k_geo.size()) {
-        _cell_carrying_k_geo[static_cast<size_t>(carrying_cell)] = k_geo;
-        _cell_carrying_k_eff[static_cast<size_t>(carrying_cell)] = k_eff;
+        if (market_member_count <= 1) {
+            _cell_carrying_k_geo[static_cast<size_t>(carrying_cell)] = k_geo;
+            _cell_carrying_k_eff[static_cast<size_t>(carrying_cell)] = k_eff;
+        }
         _cell_carrying_sat_q16[static_cast<size_t>(carrying_cell)] =
             static_cast<int32_t>(sat_cell_q16);
     }
