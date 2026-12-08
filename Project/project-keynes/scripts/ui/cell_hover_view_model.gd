@@ -3,7 +3,8 @@ class_name CellHoverViewModel
 
 ## 地块悬停卡的唯一数据来源。
 ##
-## 只回答四个问题：这是什么 / 归谁 / 有多少人 / 有什么。
+## 回答四个问题：这是什么 / 归谁 / 有多少人 / 有什么。生产效率只附带
+## 已偏离中性的部门总加成（「农业+12%」），不展开来源。
 ## 刻意不复用 CellInspectorViewModel.build()：那是完整档案（历史曲线、市场、
 ## 建造选项、家族），逐格悬停跑一遍会拖住 50x 模拟；它的 _population_summary_cache
 ## 也不按日失效，与悬停共用会读到旧人口。
@@ -16,6 +17,7 @@ const TERRAIN_LIMIT := 64
 const RESOURCE_TOP_N := 3
 const RESOURCE_EPSILON := 0.000001
 const EMPTY_SETTLED_TIER := "无人区"
+const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
 
 var _map: MapData
 var _generator = null
@@ -23,8 +25,8 @@ var _inspector: CellInspectorViewModel
 var _world_clock: WorldClock
 var _military_layers = null
 
-## cache_key = "cell_idx:day:country_slot"。聚落命名/人口/归属都按日提交，
-## 所以日是最小失效单位；科技发现同样按日推进。
+## cache_key = "cell_idx:day:country_slot:f因子版本"。人口与归属按日提交；
+## 部门加成的因子版本单独进键，同一天里效果变了也会换一批文案。
 var _payloads: Dictionary = {}
 var _payload_order: Array = []
 var _country_names: Dictionary = {}
@@ -89,7 +91,10 @@ func build(cell: HexCell) -> Dictionary:
 	var day := _day()
 	var slot := _country_slot(idx)
 	var military := _military_summary(idx)
-	var key := "%d:%d:%d" % [idx, day, slot]
+	# 版本号来自五个已冻结系数的合成，比整份档案轻，所以每次解析都查一次。
+	var efficiency := _sector_efficiency(idx)
+	var factor_version := int(efficiency.get("factor_version", 0))
+	var key := "%d:%d:%d:f%d" % [idx, day, slot, factor_version]
 	if not military.is_empty():
 		key += ":m%d" % int(military.get("revision", 0))
 	var cached: Dictionary = _payloads.get(key, {})
@@ -97,7 +102,7 @@ func build(cell: HexCell) -> Dictionary:
 		_stats["hits"] = int(_stats["hits"]) + 1
 		return cached
 
-	var payload := _compose(cell, idx, day, slot, military)
+	var payload := _compose(cell, idx, day, slot, military, efficiency)
 	payload["cache_key"] = key
 	_stats["builds"] = int(_stats["builds"]) + 1
 	_store_payload(key, payload)
@@ -107,7 +112,7 @@ func build(cell: HexCell) -> Dictionary:
 # ───────────────────────────── 组装 ─────────────────────────────
 
 func _compose(cell: HexCell, idx: int, day: int, slot: int,
-		military: Dictionary = {}) -> Dictionary:
+		military: Dictionary = {}, efficiency: Dictionary = {}) -> Dictionary:
 	var terrain_v := _int_at(_map.terrain_arr, idx, int(cell.terrain))
 	var landform_v := _int_at(_map.landform_arr, idx, int(cell.landform))
 	var is_water := _bool_at(_map.is_water_arr, idx, LandformType.is_water(landform_v))
@@ -182,11 +187,22 @@ func _compose(cell: HexCell, idx: int, day: int, slot: int,
 		"settlement_tier": tier,
 		"tier_pending": bool(population.get("pending", false)),
 		"resources": resource_rows,
+		"efficiency": OverviewProjection.efficiency_badges(efficiency),
 		"species": _inspector.local_species_badges(idx, tech_ids) if _inspector != null else [],
 		"resource_note": resource_note,
 		"resource_gated": resource_gated,
 		"military": military,
 	}
+
+
+func _sector_efficiency(idx: int) -> Dictionary:
+	if _generator == null or not _generator.has_method("get_economy_facade"):
+		return {}
+	var facade = _generator.get_economy_facade()
+	if facade == null or not facade.has_method("cell_sector_output_efficiency"):
+		return {}
+	var raw: Variant = facade.cell_sector_output_efficiency(idx)
+	return raw if raw is Dictionary else {}
 
 
 func _military_summary(idx: int) -> Dictionary:

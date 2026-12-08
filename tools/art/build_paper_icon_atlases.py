@@ -5,7 +5,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / 'Project/project-keynes/assets/icons/paper'
-CATALOG = ROOT / 'Project/project-keynes/scripts/ui/icon_catalog.gd'
+CATALOG = ROOT / 'Project/project-keynes/scripts/ui/paper_icon_textures.gd'
 
 
 def split_edges(profile, count):
@@ -89,15 +89,8 @@ def main():
                     'region = Rect2(%s)\nfilter_clip = true\n' % ', '.join(map(str, region)))
             (ASSETS / filename).write_text(text, encoding='utf-8')
             bindings.append(f'\t&"{key}": preload("res://assets/icons/paper/{filename}"),')
-    block = '# BEGIN GENERATED PAPER ICONS\nconst PAPER_TEXTURES := {\n' + '\n'.join(bindings) + '\n}\n# END GENERATED PAPER ICONS'
-    source = CATALOG.read_text(encoding='utf-8')
-    if '# BEGIN GENERATED PAPER ICONS' in source:
-        start = source.index('# BEGIN GENERATED PAPER ICONS')
-        end = source.index('# END GENERATED PAPER ICONS') + len('# END GENERATED PAPER ICONS')
-        source = source[:start] + block + source[end:]
-    else:
-        source = source.replace('const GOOD_GLYPHS := {', block + '\n\n\nconst GOOD_GLYPHS := {', 1)
-    CATALOG.write_text(source, encoding='utf-8')
+    CATALOG.write_text('extends RefCounted\n\n\nconst PAPER_TEXTURES := {\n'
+        + '\n'.join(bindings) + '\n}\n', encoding='utf-8')
     (ASSETS / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print('Created %d semantic AtlasTextures from %d original generated PNGs.' % (len(bindings), len(manifest['sheets'])))
 

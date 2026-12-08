@@ -80,6 +80,7 @@ static func bootstrap_finance_columns(host) -> Dictionary:
 		"plan_ids", "plan_need_offsets", "need_ids", "need_living_cost_weights_q16",
 		"need_stable_ids", "need_base_qty_per_person", "need_quantity_env_curve_ids",
 		"need_variant_offsets", "variant_preference_q16",
+		"variant_service_q16", "variant_satisfaction_grade_q16",
 		"variant_preference_env_curve_ids", "variant_component_offsets",
 		"component_good_ids", "component_qty_per_need", "environment_curve_signal_ids",
 		"environment_curve_values_q16", "ethnicity_need_factor_q16",

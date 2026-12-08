@@ -259,6 +259,25 @@ theme_override_font_sizes/font_size = 14
 text = "乡村"
 vertical_alignment = 1
 
+[node name="EfficiencyRow" type="HBoxContainer" parent="Paper/Body"]
+visible = false
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Indent" type="Control" parent="Paper/Body/EfficiencyRow"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Items" type="HFlowContainer" parent="Paper/Body/EfficiencyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 1
+
 [node name="Rule2" type="Control" parent="Paper/Body"]
 custom_minimum_size = Vector2(0, 4)
 layout_mode = 2

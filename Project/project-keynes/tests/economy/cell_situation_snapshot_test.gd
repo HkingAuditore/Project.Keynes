@@ -58,25 +58,13 @@ func _run() -> void:
 		and int(discontent.get("state_day", -1)) == packet.state_days[0]
 		and int(discontent.get("economy_generation", -1)) == int(packet.economy_generation)
 		and list_only.get("class_discontent", {}) == discontent)
-	var kinds := PackedInt32Array()
-	kinds.resize(catalog.good_ids.size())
-	for need in catalog.need_satisfaction_tiers.size():
-		var bit := 1 if catalog.need_satisfaction_tiers[need] <= 1 else 2
-		for variant in range(catalog.need_variant_offsets[need], catalog.need_variant_offsets[need + 1]):
-			for component in range(catalog.variant_component_offsets[variant], catalog.variant_component_offsets[variant + 1]):
-				kinds[catalog.component_good_ids[component]] |= bit
-	var essentials := 0
-	var consumer := 0
-	var industrial := 0
-	for good in market.shortage_q16.size():
-		if kinds[good] & 1: essentials = maxi(essentials, market.shortage_q16[good])
-		elif kinds[good] & 2: consumer = maxi(consumer, market.shortage_q16[good])
-		var required := maxi(int(market.production_input_reserve[good]), int(market.construction_material_reserve[good]))
-		if required > 0:
-			industrial = maxi(industrial, mini(65535, int(maxi(0, required - int(market.stock[good])) * 65536 / required)))
-	_expect("living and consumer categories follow authored need tiers", severity[0] == essentials and severity[2] == consumer)
-	_expect("industrial gaps follow recipe/material demand", severity[1] == industrial)
-	_expect("an empty market creates a living-supply warning", int(packet.flags[0]) & 1 != 0)
+	var shortage_expected := _substitute_aware_severity(catalog, market)
+	_expect("living and consumer warnings ignore needs with a buyable variant",
+		severity[0] == int(shortage_expected.essentials) and severity[2] == int(shortage_expected.consumer))
+	_expect("industrial gaps ignore reserved goods that have a buyable substitute",
+		severity[1] == int(shortage_expected.industrial))
+	_expect("living-supply warning follows the substitute-aware gap",
+		(int(packet.flags[0]) & 1 != 0) == (int(shortage_expected.essentials) >= 65536 / 4))
 	_expect("weather slots stay with published climate authority", severity[4] == 0 and severity[5] == 0)
 	_expect("bounded scan visits only requested local cohorts", int(packet.scanned_cohorts) == pop.cohort_count)
 	_expect("read has no simulation/hash side effects", ext.get_economy_state_hash() == hash_before)
@@ -91,3 +79,90 @@ func _run() -> void:
 	_expect("empty batch stays empty", empty.get("ok", false) and empty.flags.is_empty())
 	print("[situation] flags=", packet.flags, " severity=", severity,
 		" scanned cohorts=", packet.scanned_cohorts, " goods=", packet.scanned_goods)
+
+
+func _substitute_aware_severity(catalog: Dictionary, market: Dictionary) -> Dictionary:
+	var stock: PackedInt64Array = market.stock
+	var shortage: PackedInt32Array = market.shortage_q16
+	var modes: PackedInt32Array = catalog.get("good_storage_modes", PackedInt32Array())
+	var purchasable := func(good: int) -> bool:
+		if good >= 0 and good < modes.size() and int(modes[good]) == 1:
+			return true
+		return good >= 0 and good < stock.size() and int(stock[good]) > 0
+	var tiers: PackedInt32Array = catalog.need_satisfaction_tiers
+	var variant_offsets: PackedInt32Array = catalog.need_variant_offsets
+	var component_offsets: PackedInt32Array = catalog.variant_component_offsets
+	var component_goods: PackedInt32Array = catalog.component_good_ids
+	var essentials := 0
+	var consumer := 0
+	for need in tiers.size():
+		var covered := false
+		var pressured := false
+		var worst := 0
+		for variant in range(int(variant_offsets[need]), int(variant_offsets[need + 1])):
+			var begin := int(component_offsets[variant])
+			var ending := int(component_offsets[variant + 1])
+			if ending <= begin:
+				continue
+			var variant_buyable := true
+			for component in range(begin, ending):
+				var good := int(component_goods[component])
+				var gap := int(shortage[good]) if good >= 0 and good < shortage.size() else 0
+				if gap > 0:
+					pressured = true
+				if not purchasable.call(good):
+					variant_buyable = false
+				worst = maxi(worst, gap)
+			if variant_buyable:
+				covered = true
+		if covered or not pressured:
+			continue
+		if int(tiers[need]) <= 1:
+			essentials = maxi(essentials, worst)
+		else:
+			consumer = maxi(consumer, worst)
+	var groups: Array = []
+	_append_or_groups(groups, catalog.get("building_input_candidate_offsets", PackedInt32Array()),
+		catalog.get("building_input_candidate_good_ids", PackedInt32Array()))
+	_append_or_groups(groups, catalog.get("building_construction_candidate_offsets", PackedInt32Array()),
+		catalog.get("building_construction_candidate_good_ids", PackedInt32Array()))
+	var input_reserve: PackedInt64Array = market.production_input_reserve
+	var construction_reserve: PackedInt64Array = market.construction_material_reserve
+	var industrial := 0
+	for good in shortage.size():
+		var required := maxi(
+			int(input_reserve[good]) if good < input_reserve.size() else 0,
+			int(construction_reserve[good]) if good < construction_reserve.size() else 0)
+		if required <= 0 or _group_has_other_stock(good, stock, groups):
+			continue
+		var on_hand := int(stock[good]) if good < stock.size() else 0
+		industrial = maxi(industrial, mini(65535,
+			int(maxi(0, required - on_hand) * 65536 / required)))
+	return {"essentials": essentials, "consumer": consumer, "industrial": industrial}
+
+
+func _append_or_groups(groups: Array, offsets: PackedInt32Array, good_ids: PackedInt32Array) -> void:
+	if offsets.size() < 2:
+		return
+	for slot in range(offsets.size() - 1):
+		var members: Array[int] = []
+		for cursor in range(int(offsets[slot]), int(offsets[slot + 1])):
+			if cursor < 0 or cursor >= good_ids.size():
+				continue
+			var good := int(good_ids[cursor])
+			if good >= 0 and not members.has(good):
+				members.append(good)
+		if members.size() > 1:
+			groups.append(members)
+
+
+func _group_has_other_stock(good: int, stock: PackedInt64Array, groups: Array) -> bool:
+	for raw in groups:
+		var members: Array = raw
+		if not members.has(good):
+			continue
+		for other in members:
+			var alt := int(other)
+			if alt != good and alt >= 0 and alt < stock.size() and int(stock[alt]) > 0:
+				return true
+	return false

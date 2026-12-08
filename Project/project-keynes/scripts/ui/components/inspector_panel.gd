@@ -230,6 +230,46 @@ func select_tab(tab_id: String) -> void:
 	_on_tab_selected(tab_id)
 
 
+func economy_segment() -> String:
+	return String(_state.economy_segment)
+
+
+func select_economy_segment(segment_id: String) -> void:
+	if segment_id not in ["population", "market", "buildings"]:
+		return
+	if _current_tab == "economy" and _state.economy_segment == segment_id:
+		return
+	_state.economy_segment = segment_id
+	_state.economy_focus_row = ""
+	_state.economy_focus_kind = ""
+	_state.economy_focus_open = false
+	_state.economy_focus_armed = false
+	_open_economy_segment()
+
+
+func focus_economy(segment_id: String, row_id: String, kind: String) -> void:
+	if segment_id not in ["population", "market", "buildings"]:
+		return
+	_state.economy_segment = segment_id
+	_state.economy_focus_row = row_id
+	_state.economy_focus_kind = kind
+	_state.economy_focus_open = true
+	_state.economy_focus_armed = true
+	_open_economy_segment()
+
+
+func focus_economy_rank(row_id: String) -> void:
+	var category: Dictionary = (_model.get("categories", {}) as Dictionary).get("overview", {})
+	for key in ["output_ranks", "shortage_ranks"]:
+		for raw in category.get(key, []):
+			var row: Dictionary = raw
+			if String(row.get("id", "")) != row_id:
+				continue
+			focus_economy(String(row.get("segment", "")), String(row.get("row_id", "")),
+				String(row.get("kind", "")))
+			return
+
+
 func reset_for_world() -> void:
 	LivePresentation.reset_for_world(self)
 
@@ -678,6 +718,10 @@ func _set_family_chrome(active: bool) -> void:
 
 func _sync_split_layout() -> void:
 	DetailWorkspaces._sync_split_layout(self)
+
+
+func _open_economy_segment() -> void:
+	LivePresentation._open_economy_segment(self)
 
 
 func _on_tab_selected(tab_id: String) -> void:

@@ -130,12 +130,8 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	panel._apply_kpis(panel._model.get("kpis", []), not cell_changed)
 	var tabs: Array = panel._model.get("tabs", [])
 	var preferred_tab := String(panel._model.get("default_tab", ""))
-	if cell_changed and not preferred_tab.is_empty():
-		var remembered: String = panel._state.last_settled_tab if preferred_tab == "population" else panel._state.last_wild_tab
-		if not remembered.is_empty() and panel._has_tab(tabs, remembered):
-			panel._current_tab = remembered
-		elif panel._has_tab(tabs, preferred_tab):
-			panel._current_tab = preferred_tab
+	if cell_changed and not preferred_tab.is_empty() and panel._has_tab(tabs, preferred_tab):
+		panel._current_tab = preferred_tab
 	elif not panel._has_tab(tabs, panel._current_tab):
 		panel._current_tab = preferred_tab if not preferred_tab.is_empty() and panel._has_tab(tabs, preferred_tab) else "geography"
 	# 页签集合会随视野状态变化（未探索 0 个 / 已探索 1 个 / 可见 5 个），
@@ -213,8 +209,10 @@ static func set_tab_category(panel, tab_id: String, category: Dictionary) -> voi
 
 
 static func _publish_population_discontent(panel, category: Dictionary) -> void:
+	var show_discontent: bool = panel._current_tab == "population" \
+		or (panel._current_tab == "economy" and panel.economy_segment() == "population")
 	panel._state.presented_population_discontent = category.get("class_discontent", {}) \
-		if panel._current_tab == "population" else {}
+		if show_discontent else {}
 	panel._emit_population_discontent()
 
 
@@ -242,7 +240,7 @@ static func _on_tab_selected(panel, tab_id: String) -> void:
 	panel.close_detail()
 	panel._current_tab = tab_id
 	var default_tab := String(panel._model.get("default_tab", ""))
-	if default_tab == "population":
+	if default_tab == "overview" or default_tab == "population":
 		panel._state.last_settled_tab = tab_id
 	elif default_tab == "geography":
 		panel._state.last_wild_tab = tab_id
@@ -274,6 +272,11 @@ static func reset_for_world(panel) -> void:
 	panel._state.list_scroll_by_tab.clear()
 	panel._state.last_settled_tab = ""
 	panel._state.last_wild_tab = ""
+	panel._state.economy_segment = "population"
+	panel._state.economy_focus_armed = false
+	panel._state.economy_focus_row = ""
+	panel._state.economy_focus_kind = ""
+	panel._state.economy_focus_open = false
 	panel._pending_tax.clear()
 	panel._draft_tax.clear()
 	panel.close_detail(false)
@@ -329,6 +332,99 @@ static func _render_content(panel, reset_scroll: bool) -> void:
 	panel._sync_split_layout()
 	panel._notify_list_wing_changed()
 	panel._publish_population_discontent(data)
+	_apply_economy_focus(panel)
+
+
+static func _open_economy_segment(panel) -> void:
+	panel.close_detail(false)
+	if panel._current_tab != "economy":
+		if panel._has_tab(panel._model.get("tabs", []), "economy"):
+			_on_tab_selected(panel, "economy")
+		return
+	panel.tab_data_requested.emit("economy")
+	_render_content(panel, false)
+
+
+static func _apply_economy_focus(panel) -> void:
+	if not panel._state.economy_focus_armed or panel._current_tab != "economy":
+		return
+	panel._state.economy_focus_armed = false
+	var row_id := String(panel._state.economy_focus_row)
+	var kind := String(panel._state.economy_focus_kind)
+	if row_id.is_empty():
+		var picked := _urgent_economy_row(panel)
+		row_id = String(picked.get("row_id", ""))
+		kind = String(picked.get("kind", ""))
+	if row_id.is_empty():
+		return
+	var request := {"kind": kind, "row_id": row_id}
+	if kind == "cohort":
+		var cohort = _row_data(panel._cohort_list, row_id)
+		request["profession_id"] = String(cohort.get("profession_id", ""))
+	if panel._state.economy_focus_open:
+		panel._request_object_detail(request)
+	else:
+		for list in [panel._cohort_list, panel._market_list, panel._building_list]:
+			if list != null and list.has_method("set_selected"):
+				list.set_selected(row_id)
+
+
+static func _urgent_economy_row(panel) -> Dictionary:
+	match panel.economy_segment():
+		"market":
+			return _lowest_or_highest(panel._market_list, "shortage_float", true, "good")
+		"buildings":
+			return _halted_building(panel._building_list)
+		_:
+			return _lowest_or_highest(panel._cohort_list, "satisfaction_float", false, "cohort")
+
+
+static func _row_data(list, row_id: String) -> Dictionary:
+	if list == null or not ("_row_data" in list):
+		return {}
+	var data: Dictionary = list._row_data
+	return data.get(row_id, {})
+
+
+static func _lowest_or_highest(list, field: String, highest: bool, kind: String) -> Dictionary:
+	if list == null or not ("_row_data" in list):
+		return {}
+	var rows: Dictionary = list._row_data
+	if rows.is_empty():
+		return {}
+	var best_id := ""
+	var best := -INF if highest else INF
+	for row_id in rows.keys():
+		var row: Dictionary = rows[row_id]
+		if not bool(row.get("visible", true)):
+			continue
+		var value := float(row.get(field, 0.0))
+		if best_id.is_empty() or (highest and value > best) or (not highest and value < best):
+			best = value
+			best_id = String(row_id)
+	if best_id.is_empty():
+		return {}
+	return {"row_id": best_id, "kind": kind}
+
+
+static func _halted_building(list) -> Dictionary:
+	if list == null or not ("_row_data" in list):
+		return {}
+	var rows: Dictionary = list._row_data
+	if rows.is_empty():
+		return {}
+	var fallback := ""
+	for row_id in rows.keys():
+		var row: Dictionary = rows[row_id]
+		if not bool(row.get("visible", true)):
+			continue
+		if fallback.is_empty():
+			fallback = String(row_id)
+		if String(row.get("status", "")).contains("停产"):
+			return {"row_id": String(row_id), "kind": "building"}
+	if fallback.is_empty():
+		return {}
+	return {"row_id": fallback, "kind": "building"}
 
 
 

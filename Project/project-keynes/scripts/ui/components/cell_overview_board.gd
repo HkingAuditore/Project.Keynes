@@ -1,0 +1,204 @@
+extends DossierChart
+class_name CellOverviewBoard
+
+## 地块总览的上半：行政区、物价对照表、已经落实的生产效率。
+## CPI 和 PPI 放在同一张表里对照，成本 100 是共同基准。
+## 生产效率只写当地合计的百分数，例如「农业+4%」。
+
+var _model: Dictionary = {}
+
+
+func _init() -> void:
+	super()
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func set_model(model: Dictionary) -> void:
+	_model = model
+	custom_minimum_size = Vector2(0.0, _measure())
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_animation()
+
+
+func _measure() -> float:
+	var height := 6.0
+	if _model.has("district"):
+		height += 28.0
+	var prices: Dictionary = _model.get("prices", {})
+	var table := _price_table(prices)
+	if not (table.get("columns", []) as Array).is_empty():
+		height += 40.0 + float((table.get("rows", []) as Array).size()) * 24.0
+	var efficiency: Array = _model.get("efficiency", [])
+	if not efficiency.is_empty():
+		height += 22.0 + float(_chip_line_count(efficiency)) * 22.0
+	var burdens: Array = _model.get("burdens", [])
+	if not burdens.is_empty():
+		height += 22.0 + float(_chip_line_count(burdens)) * 22.0
+	return height
+
+
+func _draw() -> void:
+	var y := 4.0
+	if _model.has("district"):
+		y = _draw_district(y)
+	var prices: Dictionary = _model.get("prices", {})
+	if not (prices.get("groups", []) as Array).is_empty():
+		y = _draw_prices(y, prices)
+	var efficiency: Array = _model.get("efficiency", [])
+	if not efficiency.is_empty():
+		y = _draw_chips(y, "生产效率", efficiency)
+	var burdens: Array = _model.get("burdens", [])
+	if not burdens.is_empty():
+		_draw_chips(y, "开销", burdens)
+
+
+func _draw_district(y: float) -> float:
+	var district: Dictionary = _model.get("district", {})
+	var covered := bool(district.get("covered", false))
+	var swatch := UITokens.DOSSIER_INK_MUTED
+	if covered and district.get("color") is Color:
+		swatch = district.get("color") as Color
+	draw_rect(Rect2(8.0, y + 5.0, 10.0, 10.0), swatch)
+	_text(Vector2(24.0, y + 15.0), String(district.get("name", "")), 16,
+		UITokens.DOSSIER_INK, "sans_strong")
+	var meta := ""
+	if bool(district.get("is_center", false)):
+		meta = "治所"
+	var cells := int(district.get("cell_count", 0))
+	if covered and cells > 0:
+		meta = "%s · %d 格" % [meta, cells] if not meta.is_empty() else "%d 格" % cells
+	if not meta.is_empty():
+		_text(Vector2(0.0, y + 15.0), meta, 12, UITokens.DOSSIER_INK_MUTED, "sans",
+			HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8.0)
+	return y + 28.0
+
+
+func _draw_prices(y: float, prices: Dictionary) -> float:
+	var table := _price_table(prices)
+	var columns: Array = table.get("columns", [])
+	var rows: Array = table.get("rows", [])
+	if columns.is_empty() or rows.is_empty():
+		return y
+	_text(Vector2(8.0, y + 14.0), "物价", 16, UITokens.DOSSIER_INK, "sans_strong")
+	_text(Vector2(0.0, y + 14.0), "成本 100", 12, UITokens.DOSSIER_INK_MUTED, "sans",
+		HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8.0)
+	y += 20.0
+	var label_w := 44.0
+	var table_w := maxf(48.0, size.x - 16.0 - label_w)
+	var col_w := table_w / float(columns.size())
+	var spread := maxf(1.0, float(table.get("spread", 1.0)))
+	for index in columns.size():
+		var column: Dictionary = columns[index]
+		_text(Vector2(8.0 + label_w + col_w * float(index), y + 14.0),
+			String(column.get("label", "")), 12, UITokens.DOSSIER_INK, "sans_strong",
+			HORIZONTAL_ALIGNMENT_CENTER, col_w)
+	y += 18.0
+	var muted := UITokens.DOSSIER_INK_MUTED
+	var rule := Color(muted.r, muted.g, muted.b, 0.35)
+	draw_line(Vector2(8.0, y), Vector2(size.x - 8.0, y), rule, 1.0)
+	for raw in rows:
+		var row: Dictionary = raw
+		var cells: Dictionary = row.get("cells", {})
+		_text(Vector2(8.0, y + 16.0), String(row.get("label", "")), 12,
+			UITokens.DOSSIER_INK)
+		for index in columns.size():
+			var column: Dictionary = columns[index]
+			var cell: Dictionary = cells.get(String(column.get("id", "")), {})
+			if cell.is_empty():
+				continue
+			var index_value := float(cell.get("index", 100.0))
+			var cell_rect := Rect2(8.0 + label_w + col_w * float(index) + 3.0, y + 3.0,
+				col_w - 6.0, 18.0)
+			var wash := _price_wash(index_value, spread)
+			draw_rect(cell_rect, wash)
+			_text(Vector2(cell_rect.position.x, y + 16.0), String(cell.get("text", "")),
+				13, _price_ink(index_value), "sans_strong",
+				HORIZONTAL_ALIGNMENT_CENTER, cell_rect.size.x)
+		y += 24.0
+	return y + 4.0
+
+
+func _price_table(prices: Dictionary) -> Dictionary:
+	var groups: Array = prices.get("groups", [])
+	var columns: Array = []
+	var order := ["local", "district", "nation"]
+	var labels := {"local": "此地", "district": "本区", "nation": "全国"}
+	var by_scope: Dictionary = {}
+	var peak := 100.0
+	for raw in groups:
+		var group: Dictionary = raw
+		var column_id := String(group.get("id", ""))
+		if column_id.is_empty():
+			continue
+		columns.append({"id": column_id, "label": String(group.get("label", ""))})
+		for series_raw in group.get("series", []):
+			var series: Dictionary = series_raw
+			var scope := String(series.get("id", ""))
+			if scope.is_empty():
+				continue
+			labels[scope] = String(series.get("label", labels.get(scope, scope)))
+			var bucket: Dictionary = by_scope.get(scope, {})
+			bucket[column_id] = {
+				"index": float(series.get("index", 100.0)),
+				"text": String(series.get("text", "")),
+			}
+			by_scope[scope] = bucket
+			peak = maxf(peak, float(series.get("index", 100.0)))
+	var rows: Array = []
+	for scope in order:
+		if not by_scope.has(scope):
+			continue
+		rows.append({"id": scope, "label": String(labels[scope]), "cells": by_scope[scope]})
+	return {"columns": columns, "rows": rows, "spread": maxf(25.0, peak - 100.0)}
+
+
+func _price_ink(index_value: float) -> Color:
+	if index_value > 100.5:
+		return UITokens.DOSSIER_OXBLOOD
+	if index_value < 99.5:
+		return UITokens.DOSSIER_VERDIGRIS
+	return UITokens.DOSSIER_INK
+
+
+func _price_wash(index_value: float, spread: float) -> Color:
+	var ink := _price_ink(index_value)
+	var strength := clampf(absf(index_value - 100.0) / spread, 0.0, 1.0)
+	if strength < 0.04:
+		var track := UITokens.DOSSIER_TRACK
+		return Color(track.r, track.g, track.b, 0.35)
+	return Color(ink.r, ink.g, ink.b, 0.10 + 0.22 * strength)
+
+
+func _chip_line_count(rows: Array) -> int:
+	var width := maxf(size.x, 280.0)
+	var x := 8.0
+	var lines := 1
+	for raw in rows:
+		var row: Dictionary = raw
+		var chip := "%s%s" % [String(row.get("label", "")), String(row.get("percent", ""))]
+		var chip_w := _text_width(chip, 14, "sans_strong")
+		if x > 8.0 and x + chip_w > width - 8.0:
+			lines += 1
+			x = 8.0
+		x += chip_w + 14.0
+	return lines
+
+
+func _draw_chips(y: float, title: String, rows: Array) -> float:
+	_text(Vector2(8.0, y + 14.0), title, 16, UITokens.DOSSIER_INK, "sans_strong")
+	y += 22.0
+	var width := maxf(size.x, 280.0)
+	var x := 8.0
+	for raw in rows:
+		var row: Dictionary = raw
+		var delta := float(row.get("delta", 0.0))
+		var chip := "%s%s" % [String(row.get("label", "")), String(row.get("percent", ""))]
+		var chip_w := _text_width(chip, 14, "sans_strong")
+		if x > 8.0 and x + chip_w > width - 8.0:
+			y += 22.0
+			x = 8.0
+		var favorable := delta <= 0.0 if bool(row.get("cost", false)) else delta >= 0.0
+		var color := UITokens.DOSSIER_VERDIGRIS if favorable else UITokens.DOSSIER_OXBLOOD
+		_text(Vector2(x, y + 14.0), chip, 14, color, "sans_strong")
+		x += chip_w + 14.0
+	return y + 22.0

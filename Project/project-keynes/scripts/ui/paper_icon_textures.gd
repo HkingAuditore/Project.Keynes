@@ -352,4 +352,5 @@ const PAPER_TEXTURES := {
 	&"control.toggle_off": preload("res://assets/icons/paper/control_toggle_off.tres"),
 	&"control.toggle_on": preload("res://assets/icons/paper/control_toggle_on.tres"),
 	&"control.scroll_grip": preload("res://assets/icons/paper/control_scroll_grip.tres"),
+	&"map.admin_district_center": preload("res://assets/icons/paper/map_admin_district_center.tres"),
 }

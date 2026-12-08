@@ -192,8 +192,41 @@ Dictionary NativeCountryRuntime::get_cell_district_info(int32_t cell) const {
     const auto &capitals = worker ? worker->capital_cell : _countries.capital_cell;
 
     const int32_t owner_slot = owners[static_cast<size_t>(cell)];
-    const int32_t did = (cell < static_cast<int32_t>(cell_dids.size()))
+    const int32_t runtime_did = (cell < static_cast<int32_t>(_cell_district_id.size()))
+        ? _cell_district_id[static_cast<size_t>(cell)] : -1;
+    int32_t did = (cell < static_cast<int32_t>(cell_dids.size()))
         ? cell_dids[static_cast<size_t>(cell)] : -1;
+    // The worker copy can lag behind the runtime grid. A positive assignment
+    // on either side means this cell is already inside a district.
+    if (did <= 0 && runtime_did > 0) did = runtime_did;
+    if (did <= 0) {
+        const int32_t capital = (owner_slot >= 0 &&
+            owner_slot < static_cast<int32_t>(capitals.size()))
+            ? capitals[static_cast<size_t>(owner_slot)] : -1;
+        const auto match_seat = [&](int32_t district_id, int32_t country_slot,
+                                     int32_t center_cell) {
+            if (district_id <= 0 || country_slot != owner_slot || center_cell < 0)
+                return false;
+            return center_cell == cell || (capital >= 0 && cell == capital &&
+                center_cell == capital);
+        };
+        if (worker) {
+            for (const auto &d : worker->admin_districts) {
+                if (match_seat(d.district_id, d.country_slot, d.center_cell)) {
+                    did = d.district_id;
+                    break;
+                }
+            }
+        }
+        if (did <= 0) {
+            for (const AdminDistrict &d : _admin_districts) {
+                if (match_seat(d.district_id, d.country_slot, d.center_cell)) {
+                    did = d.district_id;
+                    break;
+                }
+            }
+        }
+    }
 
     out["ok"] = true;
     out["cell"] = cell;
@@ -210,6 +243,7 @@ Dictionary NativeCountryRuntime::get_cell_district_info(int32_t cell) const {
         const int32_t capital = (owner_slot >= 0 &&
             owner_slot < static_cast<int32_t>(capitals.size()))
             ? capitals[static_cast<size_t>(owner_slot)] : -1;
+        bool filled = false;
         if (worker) {
             for (const auto &d : worker->admin_districts) {
                 if (d.district_id != did) continue;
@@ -218,9 +252,11 @@ Dictionary NativeCountryRuntime::get_cell_district_info(int32_t cell) const {
                 out["is_capital_district"] = (d.center_cell >= 0 && d.center_cell == capital);
                 out["name_override"] = String::utf8(d.name_override.c_str());
                 out["has_custom_tax"] = d.tax_policy_id != 0u;
+                filled = true;
                 break;
             }
-        } else {
+        }
+        if (!filled) {
             const int32_t idx = find_admin_district_index(did);
             if (idx >= 0) {
                 const AdminDistrict &d = _admin_districts[static_cast<size_t>(idx)];

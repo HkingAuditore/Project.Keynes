@@ -33,7 +33,8 @@ const FRONTIER_GRAIN: Texture2D = preload("res://assets/vfx/frontier_grain.png")
 
 ## ribbon 的世界宽度 = 本比例 × hex_size。要能容纳最大 zoom-out 时的期望线宽
 ## （见 _push_border_width 的换算）。
-const RIBBON_WIDTH_RATIO: float = 0.62
+const RIBBON_WIDTH_RATIO: float = 1.05
+const VisionSolverScript = preload("res://scripts/geography/vision_solver.gd")
 ## 六边形 120° 折角的 miter 系数 tan(30°)：向内偏移 d 时边的每端缩短 d·tan30°，
 ## 向外偏移 e 时每端加长 e·tan30°。两侧都按这个规律走，相邻 ribbon 才严丝合缝。
 const MITER_INSET_RATIO: float = 0.57735027
@@ -46,13 +47,13 @@ const OUTER_BLEED_RATIO: float = 0.18
 ## 线宽不做成屏幕空间恒定：恒定宽度在拉近后是一根压在巨大 hex 上的发丝，显得廉价。
 ## 这里让屏幕宽度随 zoom 次线性增长（指数 WIDTH_ZOOM_EXP），拉近时线变粗、有分量，
 ## 拉远时收细但不消失。
-@export var border_screen_width: float = 3.6
+@export var border_screen_width: float = 6.8
 ## 屏幕宽度 ∝ zoom^exp。0=屏幕恒定，1=世界恒定。
-@export_range(0.0, 1.0) var border_width_zoom_exp: float = 0.42
+@export_range(0.0, 1.0) var border_width_zoom_exp: float = 0.28
 ## 屏幕线宽的上下限（像素），避免极端 zoom 下过细或糊成色块。
-@export var border_screen_width_min: float = 2.0
-@export var border_screen_width_max: float = 9.0
-@export var player_color: Color = Color(0.90, 0.73, 0.38)
+@export var border_screen_width_min: float = 4.2
+@export var border_screen_width_max: float = 15.0
+@export var player_color: Color = Color(0.97, 0.80, 0.32)
 
 var _mesh_inst: MeshInstance2D
 var _shader_mat: ShaderMaterial
@@ -66,6 +67,10 @@ var _ribbon_width: float = 11.0
 var _player_slot: int = -1
 var _last_pushed_world_width: float = -1.0
 var _pulse_age := 2.0
+var _map_parent: Node = null
+var _above_hud_host: Node = null
+var _present_above := false
+var _last_map = null
 
 static var _white_tex: ImageTexture = null
 
@@ -90,6 +95,7 @@ static func country_color(slot: int, player_slot: int, player_col: Color) -> Col
 
 
 func _ready() -> void:
+	_map_parent = get_parent()
 	z_index = 6
 	top_level = true
 	visible = false
@@ -154,6 +160,30 @@ func set_horizontal_wrap(period_x: float) -> void:
 		_shader_mat.set_shader_parameter("frontier_wrap_period", _wrap_period_x)
 
 
+## 看行政区划时，国界要画在辖区填色之上，否则那层洗色会把国界盖没。
+func configure_above_hud(host: Node) -> void:
+	_above_hud_host = host
+	_apply_present_parent()
+
+
+func set_present_above_overlay(on: bool) -> void:
+	var changed := _present_above != on
+	_present_above = on
+	z_index = 8 if on else 6
+	_apply_present_parent()
+	if changed and _last_map != null:
+		rebuild(_last_map)
+
+
+func _apply_present_parent() -> void:
+	if not is_inside_tree():
+		return
+	var above := _present_above and _above_hud_host != null
+	var target: Node = _above_hud_host if above else _map_parent
+	if target != null and get_parent() != target:
+		reparent(target, false)
+
+
 ## 玩家国家的 slot，用于给玩家边界固定配色。-1 表示未知。
 func set_player_slot(slot: int) -> void:
 	_player_slot = slot
@@ -174,6 +204,7 @@ func clear() -> void:
 ## 全量重建国界 mesh。领土变更极少（country_committed 才触发），不做增量。
 ## 返回统计信息，便于测试与诊断断言。
 func rebuild(map) -> Dictionary:
+	_last_map = map
 	_ensure_nodes()
 	var stats := {"edges": 0, "vertices": 0, "countries": 0, "tiles": 1}
 	if map == null or _mesh_inst == null:
@@ -216,7 +247,7 @@ func rebuild(map) -> Dictionary:
 		var tile_shift := Vector2(float(tile_ox), 0.0)
 		for idx in range(n):
 			var owner: int = slots[idx]
-			if owner < 0:
+			if owner < 0 or (_present_above and not _border_cell_shown(map, idx)):
 				continue
 			var cell = cells[idx]
 			if cell == null:
@@ -298,6 +329,14 @@ func rebuild(map) -> Dictionary:
 
 
 # --- 内部 -----------------------------------------------------
+
+## 国界会叠到辖区填色之上，迷雾里的格子不能再靠迷雾层挡住。
+func _border_cell_shown(map, idx: int) -> bool:
+	var state := VisionSolverScript.displayed_fog_state(map, idx)
+	if state == VisionSolverScript.FOG_UNAVAILABLE:
+		state = VisionSolverScript.fog_state(map, idx)
+	return state == VisionSolverScript.FOG_VISIBLE
+
 
 ## per-edge 噪声种子。只依赖 (cell idx, dir)，因此圆柱地图的三份副本拿到同一
 ## 个种子，接缝处的边界起伏完全一致。

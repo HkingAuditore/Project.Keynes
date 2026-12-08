@@ -59,18 +59,9 @@ static func _on_source_city_selected(owner: ColonizationPlannerPanel, index: int
 	owner._source_filter = source
 	if owner._directory_mode:
 		owner._source_city.select(index)
-		for child in owner._list.get_children():
-			if child is Button and not (child as Button).disabled:
-				var q: Dictionary = (child as Button).get_meta("quote", {})
-				if int(q.get("source_cell", -1)) == source:
-					owner._on_quote_row_pressed(q, child as Button)
-					owner._update_start_enabled()
-					return
-		owner._selected_quote.clear()
-		owner._detail_valid = false
-		for row in owner._quote_row_refs.values():
-			row.call("set_selected_state", false)
-		owner._show_family_preview({})
+		owner._state.expanded_source_cell = source
+		owner._apply_list_filter_sort()
+		owner._update_workflow()
 		owner._update_start_enabled()
 		return
 	owner._source_city.select(index)
@@ -165,6 +156,10 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 	owner._set_busy_status(owner._economy_busy)
 	var quotes := owner._quotes_for_source(page)
 	var had_selection := not owner._selected_quote.is_empty()
+	if owner._directory_mode and had_selection:
+		var pinned := int(owner._selected_quote.get("source_cell", -1))
+		if pinned >= 0:
+			owner._state.expanded_source_cell = pinned
 	var keep_population := int(owner._population.value) if had_selection else 0
 	var restored := owner._sync_quote_rows(quotes, keep_population)
 	if not restored:
@@ -182,9 +177,9 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 			owner._add_note(ColonizationPlannerPanel.ROUTE_UNREACHABLE_NOTE, UITokens.WARN)
 		else:
 			owner._add_note("可派遣家族：无", UITokens.WARN)
-	elif not restored and not had_selection:
-		# 首次打开或切到新目的地时，自动预选第一条可达推荐项（已按行程最短/可派人数排好），
-		# 立刻展示地图路线与开工包，让玩家 1~2 步即可确认派遣。
+	elif not restored and not had_selection and not owner._multi_city_directory():
+		# 只有一座可出发的城时，预选第一条可达家族，少一次点击。
+		# 多座城时先让玩家选城，不把边陲小城的家族自动顶上来。
 		var recommended := _first_selectable_quote_row(owner)
 		if recommended != null:
 			owner._on_reusable_quote_pressed(recommended)
@@ -197,7 +192,8 @@ static func _show_quotes(owner: ColonizationPlannerPanel) -> void:
 
 static func _first_selectable_quote_row(owner: ColonizationPlannerPanel) -> Button:
 	for child in owner._list.get_children():
-		if child is Button and child.visible and not (child as Button).disabled:
+		if child is Button and child.visible and not (child as Button).disabled \
+				and not child.has_meta("source_header"):
 			var q: Dictionary = (child as Button).get_meta("quote", {})
 			if not q.is_empty() and int(q.get("quote_token", 0)) > 0:
 				return child as Button
@@ -234,6 +230,8 @@ static func _select_quote(owner: ColonizationPlannerPanel, quote: Dictionary) ->
 	owner._feedback.text = ""
 	owner._selected_quote = quote.duplicate(true)
 	owner._source_filter = int(quote.get("source_cell", owner._source_filter))
+	if owner._source_filter >= 0:
+		owner._state.expanded_source_cell = owner._source_filter
 	var source_index := owner._source_city.get_item_index(owner._source_filter)
 	if source_index >= 0:
 		owner._source_city.select(source_index)
@@ -242,6 +240,7 @@ static func _select_quote(owner: ColonizationPlannerPanel, quote: Dictionary) ->
 	owner._population.max_value = maximum
 	owner._population.set_value_no_signal(maximum)
 	owner._show_family_preview(quote)
+	owner._apply_list_filter_sort()
 	owner._refresh_selected_kit()
 
 

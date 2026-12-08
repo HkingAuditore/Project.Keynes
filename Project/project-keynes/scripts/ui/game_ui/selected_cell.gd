@@ -53,6 +53,9 @@ func _install_panel(host, cell: HexCell) -> void:
 	host._selected_fog_state = VisionSolver.displayed_fog_state(host._map, int(cell.index))
 	host._set_inspector_trace_cell(int(cell.index) \
 		if host._selected_fog_state == VisionSolver.FOG_VISIBLE else -1)
+	if host._inspector_view_model.has_method("set_economy_segment") \
+			and host._right_panel.has_method("economy_segment"):
+		host._inspector_view_model.set_economy_segment(host._right_panel.economy_segment())
 	host._right_panel.set_model_for_selection(host._inspector_view_model.build(cell))
 	# [relayout-on-open 2026-11-02] 面板宽度是按 detail_open() 算的，但以前只在
 	# viewport 尺寸变化时重算；地块档案/家族页打开后内容变宽，宽度还停在关闭档

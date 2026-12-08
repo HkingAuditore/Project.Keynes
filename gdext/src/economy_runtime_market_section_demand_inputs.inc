@@ -13,6 +13,9 @@
         int32_t need_index = -1;
         int64_t desired_units = 0;
         int64_t filled_units = 0;
+        int64_t filled_grade_weighted = 0;
+        int64_t bonus_filled_units = 0;
+        int64_t bonus_grade_weighted = 0;
         int64_t spent_money = 0;
         int64_t living_target_units = 0;
     };
@@ -23,6 +26,7 @@
     };
     thread_local std::vector<int32_t> slots;
     thread_local std::vector<NeedState> need_states;
+    thread_local std::vector<int32_t> cohort_need_state_offsets;
     thread_local std::vector<BundleOrder> primary_orders;
     thread_local std::vector<BundleOrder> fallback_orders;
     thread_local std::vector<int64_t> cohort_spend;
@@ -82,7 +86,12 @@
     thread_local std::vector<int64_t> cohort_tier_weighted_q16;
     thread_local std::vector<int64_t> cohort_tier_weight_q16;
     thread_local std::vector<int64_t> cohort_basic_min_fill_q16;
-    thread_local std::vector<int64_t> expected_births_q32_by_ethnicity;
+    // Expected births for this market, bucketed by (cell, ethnicity) and keyed
+    // as (cell << 32) | ethnicity, kept sorted so the birth order is stable.
+    // Births belong to the cell the parents live in: a village that shares a
+    // town's market must not hand its newborns to the town, or it will look
+    // like a place where people only ever die.
+    thread_local std::vector<std::pair<int64_t, int64_t>> expected_births_q32_by_cell;
     thread_local std::vector<int64_t> cohort_rescale_sat_q16;
     thread_local std::array<int64_t, 3> food_family_filled{};
     thread_local std::array<int64_t, 3> food_family_desired{};
@@ -90,7 +99,6 @@
     thread_local std::vector<uint32_t> local_by_slot_stamp;
     thread_local uint32_t local_lookup_generation = 0;
     int64_t &sat = result.saturation_count;
-    bool population_changed = false;
     if (market < 0 || market >= market_store().market_count.get()) {
         error = "household_market_out_of_range";
         return false;
@@ -145,6 +153,7 @@
     result.cashflows.clear();
     result.welfare_entries.clear();
     need_states.clear();
+    cohort_need_state_offsets.assign(static_cast<size_t>(cohort_count) + 1, 0);
     primary_orders.clear();
     fallback_orders.clear();
     cohort_spend.assign(cohort_count, 0);
@@ -166,7 +175,7 @@
     cohort_tier_weight_q16.assign(
         static_cast<size_t>(cohort_count) * SAT_TIER_COUNT, 0);
     cohort_basic_min_fill_q16.assign(cohort_count, Q16_ONE - 1);
-    expected_births_q32_by_ethnicity.assign(_ethnicity_ids.size(), 0);
+    expected_births_q32_by_cell.clear();
     cohort_rescale_sat_q16.assign(cohort_count, Q16_ONE);
     food_family_filled.fill(0);
     food_family_desired.fill(0);

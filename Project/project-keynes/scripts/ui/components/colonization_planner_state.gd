@@ -42,6 +42,11 @@ var source_filter_scroll: ScrollContainer
 var source_filter_bar: BoxContainer
 var source_filter_cell := -1
 var source_filter_identity := ""
+## 多城目录里展开的出发城。-1 表示只显示城市行。
+var expanded_source_cell := -1
+## 0 路程、1 人口、2 可派人数。只排城市行。
+var city_sort_mode := 0
+var city_sort_identity := ""
 var traits_block: Control
 var traits_head: Control
 var traits_box: VBoxContainer

@@ -12,6 +12,7 @@ var _fog_of_war_enabled: bool = false
 var hex_size: float = 22.0
 var _wrap_period: float = 0.0
 var _settlement_label_layer: SettlementLabelLayer = null
+var _label_present_host: Node = null
 var _building_visual_intel: BuildingVisualIntelCache = BuildingVisualIntelCacheScript.new()
 var _building_visual_type_count: int = -1
 var _building_visual_force_full_refresh: bool = false
@@ -231,6 +232,10 @@ func _refresh_building_visual_intel(vision_report: Dictionary) -> Dictionary:
 	return refreshed
 
 
+func set_label_present_host(viewport: Node) -> void:
+	_label_present_host = viewport
+
+
 func _bind_settlement_labels() -> void:
 	if _renderer == null or _camera == null or _current_map == null \
 			or _generator == null or not _generator.has_method(
@@ -240,7 +245,8 @@ func _bind_settlement_labels() -> void:
 			_settlement_label_layer):
 		_settlement_label_layer.queue_free()
 	_settlement_label_layer = SettlementLabelLayerScript.new()
-	_renderer.add_child(_settlement_label_layer)
+	var parent: Node = _label_present_host if is_instance_valid(_label_present_host) else _renderer
+	parent.add_child(_settlement_label_layer)
 	_settlement_label_layer.configure(
 		_current_map, _camera, _generator.get_economy_facade(), hex_size,
 		map_wrap_period_x(), _fog_of_war_enabled)

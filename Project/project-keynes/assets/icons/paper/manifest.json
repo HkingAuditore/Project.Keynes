@@ -2783,6 +2783,28 @@
           352
         ]
       }
+    },
+    {
+      "name": "ui_admin_district_center",
+      "columns": 1,
+      "rows": 1,
+      "semantics": [
+        "map.admin_district_center"
+      ],
+      "prompt": "Use case: stylized-concept. Asset type: transparent game map icon for Project.Keynes. Primary request: a single administrative-center / district seat badge that replaces a gold geometric shield and star with a paper-cut, hand-drawn historical-atlas sticker. Subject: a small hand-cut parchment hexagon or shield-like paper seal with a compact administrative hall or city gate at its center, a tiny five-point star or wax-seal mark above the roof, and a short folded document or scroll motif beneath it; clearly reads as a seat of civil administration. Style/medium: hand-drawn graphite and colored-pencil on layered cut paper, thick rough uneven black graphite contours, scissor-cut irregular off-white paper border with paper fiber texture, colored-pencil hatching and wax-crayon grain, flat muted fills only. Composition/framing: one centered frontal icon on a square canvas, approximately 82 percent of canvas width, about 12 percent transparent padding all around, symmetrical and instantly legible when displayed at 28-48 px, no perspective. Lighting/mood: flat matte paper illustration, no gloss, no 3D shading. Color palette: aged parchment cream, warm ochre/brass gold, muted brick-red/oxblood, slate blue-grey, deep walnut ink, restrained leaf-green accents. Materials/textures: visible paper grain, irregular scissor edges, subtle hand-drawn pencil shading; layered paper silhouette with clean alpha. Constraints: genuinely fully transparent alpha outside the cut-paper silhouette, one icon only; no glossy enamel, metallic bevels, sci-fi neon, photorealistic wax, vector-perfect geometry, or hex-grid background; no text, letters, numbers, watermark, border frame, grid, shadow, or extra objects. Avoid: red annotation circle, crown pentagon from the existing icon, 3D game UI badge, military insignia, generic app icon, and multiple badges.",
+      "actual_rows": 1,
+      "row_edges_px": [
+        0,
+        1254
+      ],
+      "regions": {
+        "map.admin_district_center": [
+          113,
+          67,
+          1011,
+          1160
+        ]
+      }
     }
   ]
 }

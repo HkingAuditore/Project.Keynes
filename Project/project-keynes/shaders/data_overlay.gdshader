@@ -387,9 +387,11 @@ void fragment() {
 					alpha_mul = mix(0.20, 0.42, hatch);
 				} else {
 					int idx16 = (bucket - 1) % 16;
-					rgb = DISTRICT_COLORS[idx16];
-					// 降低本国内部水彩洗色不透明度，使山脉、河流与聚落纹理清晰透出，由省界层承担区隔。
-					alpha_mul = 0.36;
+					vec3 swatch = DISTRICT_COLORS[idx16];
+					// 纸面水彩色相邻时偏灰，叠在地形上会糊成一片。拉开饱和度，并用足够的不透明度让区划本身可读。
+					float luma = dot(swatch, vec3(0.299, 0.587, 0.114));
+					rgb = clamp(mix(vec3(luma), swatch, 1.65), vec3(0.0), vec3(1.0));
+					alpha_mul = 1.15;
 				}
 			} else if (overlay_mode == 26) { // CELL_GDP (浅金 → 琥珀金 → 深金棕)
 				vec3 g0 = vec3(0.96, 0.92, 0.72);
@@ -409,18 +411,18 @@ void fragment() {
 				vec3 s2 = vec3(0.24, 0.72, 0.38);
 				rgb = value < 0.6 ? mix(s0, s1, value / 0.6) : mix(s1, s2, (value - 0.6) / 0.4);
 				alpha_mul = 1.22;
-			} else if (overlay_mode == 29) { // AGRICULTURE_OUTPUT (单一绿色系由浅到深)
-				vec3 a0 = vec3(0.86, 0.94, 0.74);
-				vec3 a1 = vec3(0.42, 0.76, 0.34);
-				vec3 a2 = vec3(0.10, 0.44, 0.20);
+			} else if (overlay_mode == 29) { // AGRICULTURE_OUTPUT (麦金 → 柠绿 → 墨绿，避开地形绿)
+				vec3 a0 = vec3(0.98, 0.88, 0.28);
+				vec3 a1 = vec3(0.62, 0.86, 0.08);
+				vec3 a2 = vec3(0.06, 0.36, 0.05);
 				rgb = value < 0.5 ? mix(a0, a1, value * 2.0) : mix(a1, a2, (value - 0.5) * 2.0);
-				alpha_mul = mix(0.60, 1.32, value);
-			} else if (overlay_mode == 30) { // INDUSTRY_OUTPUT (单一钢蓝色系由浅到深)
-				vec3 i0 = vec3(0.80, 0.88, 0.96);
-				vec3 i1 = vec3(0.32, 0.54, 0.84);
-				vec3 i2 = vec3(0.12, 0.22, 0.54);
+				alpha_mul = mix(0.92, 1.40, value);
+			} else if (overlay_mode == 30) { // INDUSTRY_OUTPUT (浅钢 → 钴蓝 → 墨蓝)
+				vec3 i0 = vec3(0.62, 0.78, 0.98);
+				vec3 i1 = vec3(0.16, 0.38, 0.92);
+				vec3 i2 = vec3(0.05, 0.08, 0.38);
 				rgb = value < 0.5 ? mix(i0, i1, value * 2.0) : mix(i1, i2, (value - 0.5) * 2.0);
-				alpha_mul = mix(0.60, 1.32, value);
+				alpha_mul = mix(0.92, 1.40, value);
 			}
 
 			out_color = vec4(rgb, clamp(base_alpha * alpha_mul, 0.0, 1.0));

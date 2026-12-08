@@ -39,10 +39,9 @@ static func _ready(owner: ColonizationPlannerPanel) -> void:
 	owner._hover_timer = owner.get_node("%HoverTimer") as Timer
 	owner._hover_timer.timeout.connect(owner._show_hover_preview)
 	owner._search.text_changed.connect(func(_text: String) -> void: owner._apply_list_filter_sort())
-	owner._sort.add_item("行程最短", 0)
-	owner._sort.add_item("可派人数", 1)
-	owner._sort.add_item("威望", 2)
-	owner._sort.add_item("名称", 3)
+	owner._sort.add_item("可派人数", 0)
+	owner._sort.add_item("威望", 1)
+	owner._sort.add_item("名称", 2)
 	owner._sort.item_selected.connect(func(_index: int) -> void:
 		owner._display_order.clear()
 		owner._apply_list_filter_sort())

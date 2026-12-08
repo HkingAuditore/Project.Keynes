@@ -195,6 +195,13 @@ uint8_t NativeEconomyRuntime::satisfaction_applicable_mask(int32_t slot) const {
     const Signature &signature = _signatures[population_store().signature_id[slot]];
     const Plan &plan = _plans[signature.plan_id];
     const int32_t cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+    // Savings is measured only against a priceable basket. Must match
+    // `update_cohort_satisfaction`, or the explain view would report a stored
+    // zero for a dimension the composite no longer counted.
+    if (cell < 0 ||
+            static_cast<size_t>(cell) >= _cell_living_cost_per_capita.size() ||
+            _cell_living_cost_per_capita[static_cast<size_t>(cell)] <= 0)
+        mask = static_cast<uint8_t>(mask & ~(1U << SAT_DIM_SAVINGS));
     const EnvironmentSample environment = environment_sample_for_cell(cell);
     for (int32_t n = 0; n < plan.need_count; ++n) {
         const Need &need = _needs[plan.need_begin + n];
@@ -335,9 +342,26 @@ int64_t NativeEconomyRuntime::update_cohort_satisfaction(
     }
     dims[SAT_DIM_SUBSISTENCE] = std::clamp<int64_t>(subsistence_q16, 0,
                                                     Q16_ONE - 1);
+    const int64_t population = std::max<int64_t>(1, population_store().population[slot]);
+    // The savings dimension needs a priced basket to divide by. `0` here means
+    // the market could not price a single need in the plan -- not that living
+    // is free -- so the dimension is unmeasured. Scoring it zero would charge
+    // the cohort for the market's silence and would hit hardest exactly where
+    // prices are lowest, which is the opposite of what cheap living means.
+    // Decided before the weights so an unmeasured dimension leaves the
+    // denominator instead of becoming a zero.
+    const int64_t daily_living_cost = cell >= 0 &&
+            cell < static_cast<int32_t>(_cell_living_cost_per_capita.size())
+        ? _cell_living_cost_per_capita[cell] : 0;
+    const int64_t monthly_cost = saturating_mul(
+        saturating_mul(std::max<int64_t>(0, daily_living_cost), population, sat),
+        30, sat);
+    const bool savings_measured = monthly_cost > 0;
+    if (!savings_measured)
+        applicable_mask = static_cast<uint8_t>(
+            applicable_mask & ~(1U << SAT_DIM_SAVINGS));
     const auto weights = satisfaction_effective_weights(signature, applicable_mask);
 
-    const int64_t population = std::max<int64_t>(1, population_store().population[slot]);
     const int64_t per_capita_income = population_store().income_ema[slot] / population;
     const int64_t per_capita_baseline =
         population_store().income_baseline_ema[slot] / population;
@@ -354,22 +378,14 @@ int64_t NativeEconomyRuntime::update_cohort_satisfaction(
             _satisfaction_income_growth_ceiling_q16, sat);
     }
 
-    const int64_t daily_living_cost = cell >= 0 &&
-            cell < static_cast<int32_t>(_cell_living_cost_per_capita.size())
-        ? _cell_living_cost_per_capita[cell] : 0;
-    const int64_t monthly_cost = saturating_mul(
-        saturating_mul(std::max<int64_t>(0, daily_living_cost), population, sat),
-        30, sat);
     // Fixed 30-day reference basket: never shrink this denominator with the
     // household's wealth/price-elastic demand or its actual consumption spend.
-    // A missing cost basis is not evidence of unlimited purchasing power.
-    const int64_t months_q16 = monthly_cost > 0 ? mul_div_sat(
-        std::max<int64_t>(0, population_store().funds[slot]), Q16_ONE,
-        monthly_cost, sat) : 0;
-    if (monthly_cost <= 0) {
-        // Missing valuation is not evidence of a financial buffer.
-        dims[SAT_DIM_SAVINGS] = 0;
+    if (!savings_measured) {
+        dims[SAT_DIM_SAVINGS] = 0; // query exposes this as N/A
     } else {
+        const int64_t months_q16 = mul_div_sat(
+            std::max<int64_t>(0, population_store().funds[slot]), Q16_ONE,
+            monthly_cost, sat);
         dims[SAT_DIM_SAVINGS] = normalize_band_q16(
             months_q16, 0, _satisfaction_savings_target_months_q16, sat);
     }
@@ -671,8 +687,12 @@ Dictionary NativeEconomyRuntime::explain_cohort_satisfaction(
     out["dim_weights_q16"] = dim_weights;
     out["dim_contributions_q16"] = dim_contributions;
     out["applicable_mask"] = applicable_mask;
-    out["consumption_semantics"] = "realized_over_living_target_basic_completeness_v2";
-    out["satisfaction_model_version"] = 2;
+    out["consumption_semantics"] = "realized_over_living_target_quality_spillover_v3";
+    out["satisfaction_model_version"] = 3;
+    out["basic_quality_floor_q16"] = 52429;
+    out["comfort_quality_floor_q16"] = 36045;
+    out["luxury_quality_floor_q16"] = 26214;
+    out["bonus_fill_cap_q16"] = 39322;
     out["basic_average_weight_q16"] = 49152;
     out["basic_worst_weight_q16"] = 16384;
     out["comfort_gate_floor_q16"] = 45875;

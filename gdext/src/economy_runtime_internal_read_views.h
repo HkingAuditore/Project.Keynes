@@ -44,6 +44,8 @@
         COUNTRY_PROCUREMENT_SNAPSHOT,
         CELL_MOBILIZATION_SNAPSHOT,
         COUNTRY_MOBILIZATION_SUMMARY,
+        CELL_SECTOR_OUTPUT_EFFICIENCY,
+        PRICE_INDICES_FOR_CELLS,
     };
     struct ReadKey {
         ReadQuery query = ReadQuery::NONE;

@@ -21,6 +21,12 @@ class HoverEconomyFacade extends RefCounted:
 	var calls := 0
 	var payloads: Dictionary = {}
 	var busy_cells: Dictionary = {}
+	var efficiency_calls := 0
+	var efficiency_by_cell: Dictionary = {}
+
+	func cell_sector_output_efficiency(cell_idx: int) -> Dictionary:
+		efficiency_calls += 1
+		return efficiency_by_cell.get(cell_idx, {"ok": false})
 
 	func population_cell_summary(cell_idx: int) -> Dictionary:
 		calls += 1
@@ -77,6 +83,7 @@ func _initialize() -> void:
 	_test_tag_dedupe()
 	_test_pending_population()
 	_test_cache_and_day_rollover()
+	_test_efficiency_badges()
 	_test_eviction()
 
 	if _failures.is_empty():
@@ -92,6 +99,8 @@ func _build_world(tech_ids: PackedStringArray) -> void:
 	_country.tech_ids = tech_ids
 	_country.calls = 0
 	_economy.calls = 0
+	_economy.efficiency_calls = 0
+	_economy.efficiency_by_cell = {}
 	_map = MapData.new(2, 3)
 	# 0=温带平原+聚落 1=海洋 2=无人陆地 3=待定 4=温带草原（验证纸签去重）
 	_map.terrain_arr = PackedByteArray([
@@ -276,6 +285,52 @@ func _test_cache_and_day_rollover() -> void:
 		_failures.append("跨日应重新取数，实际 %s" % rolled.get("population_text", ""))
 	if _economy.calls <= pop_calls:
 		_failures.append("跨日应重新查询人口")
+
+
+func _test_efficiency_badges() -> void:
+	_build_world(PackedStringArray([TIMBER_TECH, IRON_TECH, STONE_TECH]))
+	var neutral := 65536
+	_economy.efficiency_by_cell = {
+		0: {
+			"ok": true,
+			"factor_version": 11,
+			"total_q16": PackedInt32Array([73400, 60293, neutral]),
+			"national_q16": PackedInt32Array([neutral, neutral, neutral]),
+			"local_q16": PackedInt32Array([73400, 60293, neutral]),
+			"national_applicable": PackedByteArray([0, 0, 0]),
+		},
+	}
+	var cell := _cell(0)
+	var payload := _view_model.build(cell)
+	var badges: Array = payload.get("efficiency", [])
+	if badges.size() != 2:
+		_failures.append("中性部门不应出现，实际 %s" % str(badges))
+		return
+	var first := String((badges[0] as Dictionary).get("text", ""))
+	var second := String((badges[1] as Dictionary).get("text", ""))
+	if first != "农业+12%" or second != "采掘-8%":
+		_failures.append("悬停加成文案不对: %s / %s" % [first, second])
+	if not bool((badges[0] as Dictionary).get("positive", false)):
+		_failures.append("正加成应标为 positive")
+	if not bool((badges[0] as Dictionary).get("lead", false)):
+		_failures.append("幅度最大的部门应排在首位")
+	if bool((badges[1] as Dictionary).get("positive", true)):
+		_failures.append("负加成不应标为 positive")
+	var pop_calls := _economy.calls
+	var eff_calls := _economy.efficiency_calls
+	_view_model.build(cell)
+	if _economy.calls != pop_calls:
+		_failures.append("加成版本未变时不应重查人口")
+	if _economy.efficiency_calls != eff_calls + 1:
+		_failures.append("每次解析都应读取部门加成版本")
+	_economy.efficiency_by_cell[0]["factor_version"] = 12
+	_economy.efficiency_by_cell[0]["total_q16"] = PackedInt32Array([neutral, neutral, neutral])
+	_economy.efficiency_by_cell[0]["local_q16"] = PackedInt32Array([neutral, neutral, neutral])
+	var cleared := _view_model.build(cell)
+	if not (cleared.get("efficiency", []) as Array).is_empty():
+		_failures.append("加成回到中性后不应再列出部门")
+	if _economy.calls <= pop_calls:
+		_failures.append("加成版本变化后应重建悬停载荷")
 
 
 func _test_eviction() -> void:

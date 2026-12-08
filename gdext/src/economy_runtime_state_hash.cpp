@@ -487,22 +487,28 @@ NativeEconomyRuntime::advance_household_market_chunk(
                 _building_owner_livelihood_credit[credit.building_group],
                 credit.frozen_value, _saturation_count);
         }
-        if (market_result.births != 0 || market_result.deaths != 0) {
-            const int32_t change_cell =
-                _market_cell_offsets[market] < _market_cell_offsets[market + 1]
-                ? _market_cells[_market_cell_offsets[market]] : -1;
+        // Demography is booked per cell inside the market kernel. Recording it
+        // on the anchor cell here would credit the town with a village's births
+        // and charge it with the village's deaths, so the annual ledger of the
+        // village itself would read zero on both lines forever.
+        for (const MarketResult::DemographyEntry &entry : market_result.births_by_cell) {
+            if (entry.count <= 0) continue;
             trace_append(EVENT_POPULATION_CHANGED,
-                static_cast<int32_t>(Stage::HOUSEHOLD_MARKET), change_cell,
+                static_cast<int32_t>(Stage::HOUSEHOLD_MARKET), entry.cell,
                 SUBJECT_MARKET, static_cast<int64_t>(market), 0, 0,
-                market_result.births, market_result.deaths, 0, 0);
+                entry.count, 0, 0, 0);
+            record_annual_event(entry.cell, AnnualMetric::BIRTHS, entry.count);
+        }
+        for (const MarketResult::DemographyEntry &entry : market_result.deaths_by_cell) {
+            if (entry.count <= 0) continue;
+            trace_append(EVENT_POPULATION_CHANGED,
+                static_cast<int32_t>(Stage::HOUSEHOLD_MARKET), entry.cell,
+                SUBJECT_MARKET, static_cast<int64_t>(market), 0, 0,
+                0, entry.count, 0, 0);
+            record_annual_event(entry.cell, AnnualMetric::DEATHS, entry.count);
         }
         _births = saturating_add(_births, market_result.births, _saturation_count);
         _deaths = saturating_add(_deaths, market_result.deaths, _saturation_count);
-        if (_market_cell_offsets[market] < _market_cell_offsets[market + 1]) {
-            const int32_t annual_cell = _market_cells[_market_cell_offsets[market]];
-            record_annual_event(annual_cell, AnnualMetric::BIRTHS, market_result.births);
-            record_annual_event(annual_cell, AnnualMetric::DEATHS, market_result.deaths);
-        }
         for (const PersonMarketAttribution &attribution :
                 market_result.person_attributions) {
             int32_t person = -1;

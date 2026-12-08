@@ -638,4 +638,108 @@ Dictionary NativeEconomyRuntime::country_economy_overview(
     return out;
 }
 
+Dictionary NativeEconomyRuntime::price_indices_for_cells(
+        int64_t country_handle, const PackedInt32Array &requested) const {
+    Dictionary out;
+    out["country_handle"] = country_handle;
+    out["busy"] = _epoch_active;
+    if (!_configured || !_bootstrapped) {
+        out["ok"] = false;
+        out["reason"] = !_configured ? "economy_not_configured" : "economy_not_bootstrapped";
+        return out;
+    }
+    const auto found = std::find(_epoch_country_handles.begin(),
+        _epoch_country_handles.end(), static_cast<uint64_t>(country_handle));
+    if (country_handle == 0 || found == _epoch_country_handles.end()) {
+        out["ok"] = false;
+        out["reason"] = "country_handle_invalid";
+        return out;
+    }
+    const int32_t country = static_cast<int32_t>(found - _epoch_country_handles.begin());
+    const int32_t cell_count = _cell_count.get();
+    const auto in_country = [&](int32_t cell) {
+        return cell >= 0 && cell < cell_count &&
+            cell < static_cast<int32_t>(_epoch_cell_country.size()) &&
+            _epoch_cell_country[static_cast<size_t>(cell)] == country;
+    };
+    std::vector<int32_t> cells;
+    if (requested.is_empty()) {
+        for (int32_t cell = 0; cell < cell_count; ++cell)
+            if (in_country(cell)) cells.push_back(cell);
+    } else {
+        cells.reserve(static_cast<size_t>(requested.size()));
+        for (int32_t i = 0; i < requested.size(); ++i) {
+            const int32_t cell = requested[i];
+            if (in_country(cell)) cells.push_back(cell);
+        }
+    }
+    const int32_t good_count = market_store().good_count.get();
+    const auto good_has_tag = [&](int32_t good, const char *tag) {
+        if (good < 0 || good >= good_count ||
+            _good_technology_tag_offsets.size() != static_cast<size_t>(good_count) + 1U)
+            return false;
+        const int32_t begin = _good_technology_tag_offsets[static_cast<size_t>(good)];
+        const int32_t end = _good_technology_tag_offsets[static_cast<size_t>(good) + 1U];
+        for (int32_t i = begin; i < end; ++i)
+            if (_good_technology_tags[static_cast<size_t>(i)] == tag) return true;
+        return false;
+    };
+    std::vector<uint8_t> consumer_goods(static_cast<size_t>(std::max(0, good_count)), 0);
+    for (int32_t good = 0; good < good_count; ++good) {
+        consumer_goods[static_cast<size_t>(good)] =
+            good_has_tag(good, "industry.food") || good_has_tag(good, "industry.textile") ||
+            good_has_tag(good, "industry.consumer");
+    }
+    int64_t sat = 0;
+    WeightedMetric consumer;
+    WeightedMetric producer;
+    const auto add_sample = [&](WeightedMetric &metric, int64_t value, int64_t weight) {
+        if (weight <= 0) return;
+        const int64_t before = sat;
+        metric.weighted_value = saturating_add(
+            metric.weighted_value, saturating_mul(value, weight, sat), sat);
+        metric.weight = saturating_add(metric.weight, weight, sat);
+        if (sat != before) metric.saturated = true;
+    };
+    const auto add_price = [&](WeightedMetric &metric, int32_t price, int32_t anchor,
+                                int64_t weight) {
+        if (weight <= 0 || anchor <= 0) return;
+        const int64_t before = sat;
+        const int64_t ratio = mul_div_sat(std::max<int32_t>(0, price), Q16_ONE, anchor, sat);
+        if (sat != before) metric.saturated = true;
+        add_sample(metric, ratio, weight);
+    };
+    const auto &markets = market_store().cell_to_market;
+    for (const int32_t cell : cells) {
+        if (cell < 0 || cell >= static_cast<int32_t>(markets.size())) continue;
+        const int32_t market = markets[static_cast<size_t>(cell)];
+        if (market < 0) continue;
+        for (int32_t good = 0; good < good_count; ++good) {
+            const int64_t index = market_store().index(market, good);
+            const int32_t signal = market_signal_index(cell, good);
+            const int64_t household = std::max<int64_t>(0, market_store().demand_ema[index]);
+            const int64_t supply = signal >= 0
+                ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
+            const int32_t price = market_store().price[index];
+            const int32_t anchor = signal >= 0 ? _market_signals.cost_anchor_price[signal] : 0;
+            if (consumer_goods[static_cast<size_t>(good)])
+                add_price(consumer, price, anchor, household);
+            add_price(producer, price, anchor, supply);
+        }
+    }
+    const auto valid = [](const WeightedMetric &metric) {
+        return metric.weight > 0 && !metric.saturated;
+    };
+    const auto value = [&](const WeightedMetric &metric) {
+        return valid(metric) ? metric.weighted_value / metric.weight : int64_t{0};
+    };
+    out["ok"] = true;
+    out["cell_count"] = static_cast<int32_t>(cells.size());
+    out["consumer_price_index_q16"] = value(consumer);
+    out["consumer_price_index_valid"] = valid(consumer);
+    out["producer_price_index_q16"] = value(producer);
+    out["producer_price_index_valid"] = valid(producer);
+    return out;
+}
+
 } // namespace pk

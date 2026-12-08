@@ -688,6 +688,10 @@ func _bind_settlement_labels() -> void:
 	_visual_adapter._bind_settlement_labels(self)
 func settlement_label_layer() -> SettlementLabelLayer:
 	return _presentation._settlement_label_layer
+
+
+func set_settlement_label_present(viewport: Node) -> void:
+	_presentation.set_label_present_host(viewport)
 func _bind_country_visuals() -> void:
 	_visual_adapter._bind_country_visuals(self)
 func _connect_country_committed() -> void:

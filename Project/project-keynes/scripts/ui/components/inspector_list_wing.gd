@@ -17,6 +17,8 @@ static func split_category(tab_id: String, data: Dictionary) -> Dictionary:
 		return {"right": data, "left": {}, "has_left": false}
 	if tab_id == "geography":
 		return _split_geography(data)
+	if tab_id == "economy":
+		return _split_economy(data)
 	if TAB_WING_ROW_KEYS.has(tab_id):
 		return _split_row_list_tab(data, String(TAB_WING_ROW_KEYS[tab_id]))
 	return {"right": data, "left": {}, "has_left": false}
@@ -41,6 +43,35 @@ static func _split_geography(data: Dictionary) -> Dictionary:
 	right_data["sections"] = right_sections
 	var left_data := {"sections": left_sections}
 	return {"right": right_data, "left": left_data, "has_left": true}
+
+
+static func _split_economy(data: Dictionary) -> Dictionary:
+	var segment := String(data.get("economy_segment", "population"))
+	var row_keys := {
+		"population": "cohort_rows",
+		"market": "market_rows",
+		"buildings": "building_rows",
+	}
+	var row_key := String(row_keys.get(segment, "cohort_rows"))
+	var left := {}
+	if data.has("economy_segments"):
+		left["economy_segments"] = data.get("economy_segments", [])
+		left["economy_segment"] = segment
+	var right := data.duplicate(false)
+	right.erase("economy_segments")
+	right.erase("economy_segment")
+	if data.has(row_key) and not (data.get(row_key, []) as Array).is_empty():
+		left[row_key] = data.get(row_key, [])
+		right.erase(row_key)
+		for extra_key in ["list_header", "list_caption"]:
+			if data.has(extra_key):
+				left[extra_key] = data.get(extra_key)
+				right.erase(extra_key)
+	return {
+		"right": right,
+		"left": left,
+		"has_left": not left.is_empty(),
+	}
 
 
 static func _split_row_list_tab(data: Dictionary, row_key: String) -> Dictionary:

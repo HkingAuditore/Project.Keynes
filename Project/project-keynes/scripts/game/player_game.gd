@@ -51,6 +51,15 @@ func _ready() -> void:
 	var loading := modals.get_node("WorldLoadingOverlay") as WorldLoadingOverlay
 	%WorldRoot.backdrops.assign([loading, modals.get_node("AnnualReportWorkspace/Desk")])
 	$MapViewport.configure($MapOutput/MapImage, _camera)
+	$DistrictOverlayViewport.configure($MapViewport, $UI/UIRoot/HUDLayer/DistrictOverlayImage)
+	_map_overlay.configure_above_hud($DistrictOverlayViewport)
+	$SettlementLabelViewport.configure($MapViewport, $UI/UIRoot/HUDLayer/SettlementLabelImage)
+	$SettlementLabelViewport.set_always_presenting(true)
+	_runtime_host.set_settlement_label_present($SettlementLabelViewport)
+	var country_borders := _renderer.country_border_layer()
+	if country_borders != null and country_borders.has_method("configure_above_hud"):
+		country_borders.configure_above_hud($DistrictOverlayViewport)
+		_map_overlay.set_border_companion(country_borders)
 	$MapViewport.map_view_drawn.connect(_player_controller.refresh_selected_map_view)
 	_configure_runtime()
 	_connect_signals()

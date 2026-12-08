@@ -26,6 +26,18 @@ extends Resource
 @export var variant_class_wealth_elasticity_delta_q16: PackedInt32Array = PackedInt32Array()
 ## Class-specific multiplier for the maximum component savings threshold.
 @export var variant_class_savings_threshold_factor_q16: PackedInt32Array = PackedInt32Array()
+## Service yield multiplier (Q16, default 65536 = 1.0x). Effective component
+## quantity per need unit is component_qty_per_need * 65536 / variant_service_q16.
+@export var variant_service_q16: PackedInt32Array = PackedInt32Array()
+## Realized consumption quality grade (Q16, 0..65536). Scales non-subsistence
+## living satisfaction between the tier floor and 1.0 when covered.
+@export var variant_satisfaction_grade_q16: PackedInt32Array = PackedInt32Array()
+## Optional secondary need ID credited by cross-need spillover ("" = none).
+@export var variant_bonus_need_ids: PackedStringArray = PackedStringArray()
+## Secondary need spillover ratio (Q16, 0..65536) per filled unit of the primary need.
+@export var variant_bonus_ratio_q16: PackedInt32Array = PackedInt32Array()
+## Quality grade (Q16, 0..65536) carried by spillover units into the secondary need.
+@export var variant_bonus_grade_q16: PackedInt32Array = PackedInt32Array()
 @export var variant_preference_env_curve_ids: PackedStringArray = PackedStringArray()
 @export var variant_component_offsets: PackedInt32Array = PackedInt32Array([0])
 

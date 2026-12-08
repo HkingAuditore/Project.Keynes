@@ -377,8 +377,11 @@ func _test_wealth_scaled_consumption_beyond_16x(source_catalog: Dictionary,
 		" staple=", staple_consumed, " luxury=", luxury_consumed)
 	_expect("total spending rises monotonically past old 16x cap up to 1024x",
 		spends[0] < spends[1] and spends[1] < spends[2] and spends[2] < spends[3])
-	_expect("1024x wealthy cohort spends >= 4x as much as 16x cohort (no flatline at 160 currency)",
-		float(spends[3]) >= float(spends[1]) * 4.0)
+	# With variant_service_q16 (1.25x-1.54x) reducing per-need unit volume on
+	# modern basic/comfort baskets, 1024x spending still exceeds 3x the 16x tier
+	# (well above the old 16x flatline).
+	_expect("1024x wealthy cohort spends >= 3x as much as 16x cohort (no flatline at 160 currency)",
+		float(spends[3]) >= float(spends[1]) * 3.0)
 	_expect("luxury quantity scales strongly from 1x to 1024x (> 15x) and past 16x (> 2x)",
 		luxury_consumed[3] > luxury_consumed[0] * 15 and luxury_consumed[3] > luxury_consumed[1] * 2)
 	_expect("staple food stays bounded <= 1.35x even at 1024x wealth (no grain over-eating)",

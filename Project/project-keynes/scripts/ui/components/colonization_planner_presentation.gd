@@ -758,6 +758,10 @@ static func _show_preview_cards(host, guide: bool, identity: bool, route: bool,
 		host._state.detail_section.visible = route or traits or effects
 	if host._state.route_block != null:
 		host._state.route_block.visible = route
+	if not route and host._state.route_facts != null:
+		host._state.route_facts.visible = false
+	if not identity and host._state.preview_facts != null:
+		host._state.preview_facts.visible = false
 	if host._state.traits_block != null:
 		host._state.traits_block.visible = traits and host._state.family_details_expanded
 	if host._state.effects_block != null:

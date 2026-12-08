@@ -194,6 +194,12 @@ func open_target(target_cell: int, family_filter: int = 0,
 	_hover_timer.stop()
 	_state.source_filter_cell = -1
 	_state.source_filter_identity = ""
+	_state.expanded_source_cell = -1
+	_state.city_sort_mode = 0
+	if _sort != null:
+		_sort.set_block_signals(true)
+		_sort.select(0)
+		_sort.set_block_signals(false)
 	_state.family_details_expanded = false
 	_search.clear()
 	_show_family_preview({})
@@ -569,8 +575,25 @@ func _wire_row_focus(rows: Array[Button]) -> void:
 
 
 func _on_source_filter_chip_pressed(source_cell: int) -> void:
-	_state.source_filter_cell = source_cell
+	if source_cell < 0 or _state.expanded_source_cell == source_cell:
+		_state.expanded_source_cell = -1
+	else:
+		_state.expanded_source_cell = source_cell
+		_source_filter = source_cell
+		var index := _source_city.get_item_index(source_cell) if _source_city != null else -1
+		if index >= 0:
+			_source_city.select(index)
 	_apply_list_filter_sort()
+	_update_workflow()
+
+
+func _on_city_sort_pressed(mode: int) -> void:
+	_state.city_sort_mode = mode
+	_apply_list_filter_sort()
+
+
+func _multi_city_directory() -> bool:
+	return MapWorkflow._multi_city_directory(self)
 
 
 func _on_row_preview_entered(_row: Button) -> void:

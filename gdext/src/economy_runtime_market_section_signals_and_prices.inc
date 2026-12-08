@@ -1,8 +1,11 @@
-    if (population_changed) result.population_changed_cells.push_back(birth_cell);
-    for (int32_t ethnicity = 0; ethnicity <
-            static_cast<int32_t>(expected_births_q32_by_ethnicity.size()); ++ethnicity) {
-        const int64_t expected_q32 = expected_births_q32_by_ethnicity[ethnicity];
-        if (expected_q32 <= 0) continue;
+    for (const std::pair<int64_t, int64_t> &bucket : expected_births_q32_by_cell) {
+        const int32_t birth_cell = static_cast<int32_t>(bucket.first >> 32);
+        const int32_t ethnicity = static_cast<int32_t>(
+            static_cast<uint32_t>(bucket.first & 0xFFFFFFFFLL));
+        const int64_t expected_q32 = bucket.second;
+        if (expected_q32 <= 0 || birth_cell < 0 || birth_cell >= _cell_count.get() ||
+            ethnicity < 0 || ethnicity >= static_cast<int32_t>(_ethnicity_ids.size()))
+            continue;
         const size_t residual_lane = static_cast<size_t>(birth_cell) *
             _ethnicity_ids.size() + static_cast<size_t>(ethnicity);
         const int64_t accumulated_q32 = saturating_add(
@@ -16,11 +19,12 @@
             return false;
         }
         result.births = saturating_add(result.births, births, sat);
-        if (birth_cell >= 0 && birth_cell < _cell_count.get() &&
-            birth_cell < static_cast<int32_t>(_cell_births.size()))
+        if (birth_cell < static_cast<int32_t>(_cell_births.size()))
             _cell_births[static_cast<size_t>(birth_cell)] =
                 saturating_add(_cell_births[static_cast<size_t>(birth_cell)],
                     births, sat);
+        add_demography(result.births_by_cell, birth_cell, births);
+        result.population_changed_cells.push_back(birth_cell);
         result.structural_commands.push_back({
             STRUCTURAL_BIRTH, -1, birth_cell, unemployed_signature,
             births, 0, _epoch_id.get()});

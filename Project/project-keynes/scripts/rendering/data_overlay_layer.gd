@@ -33,8 +33,12 @@ var _use_cell_lut: bool = false
 var _vector_mode_uses_arrows: bool = false
 var _transition: Tween
 var _visual_tiles = null
+var _map_parent: Node = null
+var _above_hud_host: Node = null
+var _border_companion: Node = null
 
 func _ready() -> void:
+	_map_parent = get_parent()
 	# z_index=5：盖在 WorldQuad（默认 0）之上，但低于 CellHighlight(10)。
 	# top_level=true：与 HexRenderer / CellHighlight 一致——它们都使用
 	# **绝对世界坐标**几何，由 Camera2D 全局变换。本节点的 quad 顶点也是
@@ -113,6 +117,17 @@ func set_horizontal_wrap(period_x: float) -> void:
 		_vector_field.set_horizontal_wrap(_wrap_period_x)
 	if _district_borders != null:
 		_district_borders.set_horizontal_wrap(_wrap_period_x)
+
+## 行政区划要盖过 HUD 上的地块警告图标。其它专题图仍留在世界视口里。
+func configure_above_hud(host: Node) -> void:
+	_above_hud_host = host
+	_apply_present_parent()
+
+
+func set_border_companion(layer: Node) -> void:
+	_border_companion = layer
+	_apply_present_parent()
+
 
 func set_mode(mode: int) -> void:
 	_mode = mode
@@ -307,6 +322,20 @@ func _update_visibility() -> void:
 		_district_borders.visible = quad_ready and _mode == OverlayMode.MODE.ADMIN_DISTRICTS \
 			and _district_borders.has_geometry()
 	visible = (use_vector_arrows and has_vector_arrows()) or (quad_ready and not use_vector_arrows)
+	_apply_present_parent()
+
+
+func _apply_present_parent() -> void:
+	if not is_inside_tree():
+		return
+	var above := _mode == OverlayMode.MODE.ADMIN_DISTRICTS and visible and _above_hud_host != null
+	var target: Node = _above_hud_host if above else _map_parent
+	if target != null and get_parent() != target:
+		reparent(target, false)
+	if _above_hud_host != null and _above_hud_host.has_method("set_presenting"):
+		_above_hud_host.set_presenting(above)
+	if _border_companion != null and _border_companion.has_method("set_present_above_overlay"):
+		_border_companion.set_present_above_overlay(above)
 
 func _build_quad_mesh(bounds: Rect2, wrap_period_x: float = 0.0) -> Mesh:
 	# 与 HexRenderer._build_world_quad_mesh 尺寸一致，但额外带 UV，

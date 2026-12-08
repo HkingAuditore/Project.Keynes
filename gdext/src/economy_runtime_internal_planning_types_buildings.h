@@ -69,6 +69,11 @@
         int64_t reference_unit_price = MONEY_SCALE;
         int32_t wealth_elasticity_q16 = 0;
         int32_t savings_threshold_months_q16 = 0;
+        int32_t service_q16 = Q16_ONE;
+        int32_t satisfaction_grade_q16 = Q16_ONE;
+        int32_t bonus_need_stable_id = -1;
+        int32_t bonus_ratio_q16 = 0;
+        int32_t bonus_grade_q16 = 0;
         std::array<int32_t, HOUSEHOLD_WEALTH_ANCHOR_COUNT> wealth_lut_q16{};
         // 目录证明：任意 i32 价格/消费系数下，预估价格不产生饱和事件。
         bool preview_price_saturation_free = false;
@@ -85,6 +90,8 @@
 
     struct NeedComponent {
         int32_t good_id = -1;
+        // Effective physical quantity per need unit after applying variant
+        // service yield (raw_qty_per_need * Q16_ONE / variant.service_q16).
         int64_t qty_per_need = GOODS_SCALE;
     };
 

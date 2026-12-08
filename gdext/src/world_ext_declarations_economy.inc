@@ -22,6 +22,9 @@
         int64_t handle, const godot::String &view = "summary",
         int scope_cell = -1, int filter_id = -1, int offset = 0,
         int limit = 0) const;
+    godot::Dictionary get_cell_sector_output_efficiency(int cell_idx) const;
+    godot::Dictionary get_price_indices_for_cells(
+        int64_t handle, const godot::PackedInt32Array &cells) const;
     // ─── Native economy runtime / ECONOMY_GRAPH ────────────────────────
     // Economy owns dynamic PopulationCohort pages, local-market matrices,
     // deterministic formula execution and committed publication. It is

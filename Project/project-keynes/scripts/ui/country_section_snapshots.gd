@@ -68,21 +68,19 @@ static func build_technology_snapshot(owner: CountryViewModel, country_handle: i
 static func build_economy_snapshot(owner: CountryViewModel, country_handle: int, facade, economy_facade,
 		ui_snapshot: Dictionary, start_cell: int) -> Dictionary:
 	var compact_ok := bool(ui_snapshot.get("ok", false))
-	var tax_policy: Dictionary = ui_snapshot.get("tax_policy", {}) if compact_ok \
-		else (facade.tax_policy_snapshot(country_handle) \
-		if facade != null and facade.has_method("tax_policy_snapshot") else {})
-	var fiscal: Dictionary = ui_snapshot.get("fiscal", {}) if compact_ok \
-		else (facade.fiscal_snapshot(country_handle) \
-		if facade != null and facade.has_method("fiscal_snapshot") else {})
+	# 紧凑快照按分页装配。键缺席不是一份 0% 税制，必须回退到权威查询。
+	var tax_policy := _dict_or_facade(ui_snapshot, "tax_policy", compact_ok,
+		facade, "tax_policy_snapshot", country_handle)
+	var fiscal := _dict_or_facade(ui_snapshot, "fiscal", compact_ok,
+		facade, "fiscal_snapshot", country_handle)
 	var trade_summary: Dictionary = ui_snapshot.get("trade_summary", {}) if compact_ok \
 		else (economy_facade.country_trade_snapshot(country_handle, "summary", 0, 1) \
 		if economy_facade != null and economy_facade.has_method(
 			"country_trade_snapshot") else {"ok": false,
 			"reason": "country trade API unavailable"})
 	owner._record_economy_pending(trade_summary)
-	var country_snapshot: Dictionary = ui_snapshot.get("country_snapshot", {}) if compact_ok \
-		else (facade.snapshot(country_handle) \
-		if facade != null and facade.has_method("snapshot") else {})
+	var country_snapshot := _dict_or_facade(ui_snapshot, "country_snapshot", compact_ok,
+		facade, "snapshot", country_handle)
 	var tax_availability := owner._tax_availability(economy_facade, start_cell)
 	var treasury: Dictionary = CountryViewModel.present_treasury(ui_snapshot.get("treasury", {})) \
 		if compact_ok else owner._treasury_model(facade, country_handle)
@@ -155,15 +153,13 @@ static func build_politics_snapshot(owner: CountryViewModel, country_handle: int
 		if owner._generator != null and owner._generator.has_method("get_economy_facade") else null
 	var map_data = owner._map
 	var compact_ok := bool(ui_snapshot.get("ok", false))
-	var tax_policy: Dictionary = ui_snapshot.get("tax_policy", {}) if compact_ok \
-		else (country_facade.tax_policy_snapshot(country_handle) \
-		if country_facade != null and country_facade.has_method("tax_policy_snapshot") else {})
-	var fiscal: Dictionary = ui_snapshot.get("fiscal", {}) if compact_ok \
-		else (country_facade.fiscal_snapshot(country_handle) \
-		if country_facade != null and country_facade.has_method("fiscal_snapshot") else {})
-	var country_snapshot: Dictionary = ui_snapshot.get("country_snapshot", {}) if compact_ok \
-		else (country_facade.snapshot(country_handle) \
-		if country_facade != null and country_facade.has_method("snapshot") else {})
+	# 政务分页的紧凑快照只有体制和区划，不含税务、财政与已完成科技。
+	var tax_policy := _dict_or_facade(ui_snapshot, "tax_policy", compact_ok,
+		country_facade, "tax_policy_snapshot", country_handle)
+	var fiscal := _dict_or_facade(ui_snapshot, "fiscal", compact_ok,
+		country_facade, "fiscal_snapshot", country_handle)
+	var country_snapshot := _dict_or_facade(ui_snapshot, "country_snapshot", compact_ok,
+		country_facade, "snapshot", country_handle)
 	var districts_dossier: Dictionary = AdminDistrictViewModelScript.build(
 		country_handle, country_facade, economy_facade, map_data,
 		districts, tax_policy, fiscal,
@@ -178,6 +174,19 @@ static func build_politics_snapshot(owner: CountryViewModel, country_handle: int
 		"districts": districts,
 		"districts_dossier": districts_dossier,
 	}
+
+
+## 紧凑快照里出现的字典直接用。键缺席或空字典时按方法名回退，避免把「没读到」显示成 0。
+static func _dict_or_facade(ui_snapshot: Dictionary, key: String, compact_ok: bool,
+		facade, method: String, country_handle: int) -> Dictionary:
+	var packed: Variant = ui_snapshot.get(key, null) if compact_ok else null
+	if packed is Dictionary and not (packed as Dictionary).is_empty():
+		return packed
+	if facade != null and facade.has_method(method):
+		var loaded = facade.call(method, country_handle)
+		if loaded is Dictionary:
+			return loaded
+	return {}
 
 
 ## 本国当前实际存在的职业（有人口队列）。读不到时返回 null，调用方不做过滤。

@@ -12,7 +12,13 @@ const LandformTypeScript = preload("res://scripts/geography/landform_type.gd")
 const Q16_ONE := 65536
 const SATISFACTION_DIMENSION_COUNT := 8
 const SATISFACTION_TIER_COUNT := 4
-const SATISFACTION_MODEL_VERSION := 2
+const SATISFACTION_MODEL_VERSION := 3
+const SURVIVAL_PROTECTED_BONUS_NEEDS := {
+	"staple_food": true,
+	"protein": true,
+	"produce": true,
+	"clothing": true,
+}
 const SIGNAL_IDS := {
 	"temperature": 0,
 	"moisture": 1,
@@ -127,6 +133,11 @@ static func compile(context) -> Dictionary:
 	var variant_elasticity := PackedInt32Array()
 	var variant_class_wealth_elasticity_delta := PackedInt32Array()
 	var variant_class_savings_threshold_factor := PackedInt32Array()
+	var variant_service := PackedInt32Array()
+	var variant_satisfaction_grade := PackedInt32Array()
+	var variant_bonus_need_stable_ids := PackedInt32Array()
+	var variant_bonus_ratio := PackedInt32Array()
+	var variant_bonus_grade := PackedInt32Array()
 	var variant_env_curve_ids := PackedInt32Array()
 	var variant_component_offsets := PackedInt32Array([0])
 	var component_good_ids := PackedInt32Array()
@@ -152,6 +163,11 @@ static func compile(context) -> Dictionary:
 		var variant_count: int = plan.variant_ids.size()
 		var class_wealth_delta: PackedInt32Array = plan.variant_class_wealth_elasticity_delta_q16
 		var class_threshold_factor: PackedInt32Array = plan.variant_class_savings_threshold_factor_q16
+		var plan_variant_service: PackedInt32Array = plan.variant_service_q16
+		var plan_variant_grade: PackedInt32Array = plan.variant_satisfaction_grade_q16
+		var plan_variant_bonus_needs: PackedStringArray = plan.variant_bonus_need_ids
+		var plan_variant_bonus_ratio: PackedInt32Array = plan.variant_bonus_ratio_q16
+		var plan_variant_bonus_grade: PackedInt32Array = plan.variant_bonus_grade_q16
 		# Legacy synthetic resources may omit the new columns. Formal generated
 		# content always authors them explicitly.
 		if class_wealth_delta.is_empty():
@@ -160,11 +176,32 @@ static func compile(context) -> Dictionary:
 		if class_threshold_factor.is_empty():
 			class_threshold_factor.resize(variant_count)
 			class_threshold_factor.fill(Q16_ONE)
+		if plan_variant_service.is_empty():
+			plan_variant_service.resize(variant_count)
+			plan_variant_service.fill(Q16_ONE)
+		if plan_variant_grade.is_empty():
+			plan_variant_grade.resize(variant_count)
+			plan_variant_grade.fill(Q16_ONE)
+		if plan_variant_bonus_needs.is_empty():
+			plan_variant_bonus_needs.resize(variant_count)
+			for i in range(variant_count):
+				plan_variant_bonus_needs[i] = ""
+		if plan_variant_bonus_ratio.is_empty():
+			plan_variant_bonus_ratio.resize(variant_count)
+			plan_variant_bonus_ratio.fill(0)
+		if plan_variant_bonus_grade.is_empty():
+			plan_variant_bonus_grade.resize(variant_count)
+			plan_variant_bonus_grade.fill(0)
 		if plan.need_variant_offsets[need_count] != variant_count \
 				or plan.variant_preference_q16.size() != variant_count \
 				or plan.variant_price_elasticity_q16.size() != variant_count \
 				or class_wealth_delta.size() != variant_count \
 				or class_threshold_factor.size() != variant_count \
+				or plan_variant_service.size() != variant_count \
+				or plan_variant_grade.size() != variant_count \
+				or plan_variant_bonus_needs.size() != variant_count \
+				or plan_variant_bonus_ratio.size() != variant_count \
+				or plan_variant_bonus_grade.size() != variant_count \
 				or plan.variant_preference_env_curve_ids.size() != variant_count \
 				or plan.variant_component_offsets.size() != variant_count + 1 \
 				or plan.variant_component_offsets[0] != 0:
@@ -173,6 +210,8 @@ static func compile(context) -> Dictionary:
 				or plan.component_good_ids.size() != plan.component_qty_per_need.size() \
 				or plan.component_good_ids.size() > 128:
 			return {"ok": false, "reason": "invalid component columns in plan %s" % String(plan.id)}
+		var variant_owner_need := PackedStringArray()
+		variant_owner_need.resize(variant_count)
 		var previous_priority := -2147483648
 		for n in range(need_count):
 			var need_id := String(plan.need_ids[n])
@@ -182,6 +221,8 @@ static func compile(context) -> Dictionary:
 			if not need_index.has(need_id) or priority < previous_priority or ve <= vb or ve - vb > 8:
 				return {"ok": false, "reason": "invalid need entry in plan %s" % String(plan.id)}
 			previous_priority = priority
+			for v_idx in range(vb, ve):
+				variant_owner_need[v_idx] = need_id
 			need_stable_ids.append(int(need_index[need_id]))
 			need_priorities.append(priority)
 			need_base_qty.append(int(plan.base_qty_per_person[n]))
@@ -211,6 +252,31 @@ static func compile(context) -> Dictionary:
 				return {"ok": false, "reason": "invalid class wealth response in plan %s" % String(plan.id)}
 			variant_class_wealth_elasticity_delta.append(wealth_delta)
 			variant_class_savings_threshold_factor.append(threshold_factor)
+			var service_val := int(plan_variant_service[v])
+			var grade_val := int(plan_variant_grade[v])
+			if service_val < 32768 or service_val > 262144 \
+					or grade_val < 0 or grade_val > Q16_ONE:
+				return {"ok": false, "reason": "invalid variant service or grade in plan %s" % String(plan.id)}
+			variant_service.append(service_val)
+			variant_satisfaction_grade.append(grade_val)
+			var bonus_need_str := String(plan_variant_bonus_needs[v]).strip_edges()
+			var bonus_ratio_val := int(plan_variant_bonus_ratio[v])
+			var bonus_grade_val := int(plan_variant_bonus_grade[v])
+			if bonus_ratio_val < 0 or bonus_ratio_val > Q16_ONE \
+					or bonus_grade_val < 0 or bonus_grade_val > Q16_ONE:
+				return {"ok": false, "reason": "invalid variant bonus ratio or grade in plan %s" % String(plan.id)}
+			var bonus_stable_id := -1
+			if not bonus_need_str.is_empty():
+				if not need_index.has(bonus_need_str) \
+						or bonus_need_str == variant_owner_need[v] \
+						or SURVIVAL_PROTECTED_BONUS_NEEDS.has(bonus_need_str):
+					return {"ok": false, "reason": "invalid variant bonus need %s in plan %s" % [bonus_need_str, String(plan.id)]}
+				bonus_stable_id = int(need_index[bonus_need_str])
+			elif bonus_ratio_val > 0 or bonus_grade_val > 0:
+				return {"ok": false, "reason": "variant bonus values without bonus need in plan %s" % String(plan.id)}
+			variant_bonus_need_stable_ids.append(bonus_stable_id)
+			variant_bonus_ratio.append(bonus_ratio_val)
+			variant_bonus_grade.append(bonus_grade_val)
 			variant_env_curve_ids.append(CatalogIO._optional_index(
 				curve_index, String(plan.variant_preference_env_curve_ids[v])))
 			variant_component_offsets.append(variant_component_offsets[-1] + ce - cb)
@@ -423,6 +489,11 @@ static func compile(context) -> Dictionary:
 		"variant_price_elasticity_q16": variant_elasticity,
 		"variant_class_wealth_elasticity_delta_q16": variant_class_wealth_elasticity_delta,
 		"variant_class_savings_threshold_factor_q16": variant_class_savings_threshold_factor,
+		"variant_service_q16": variant_service,
+		"variant_satisfaction_grade_q16": variant_satisfaction_grade,
+		"variant_bonus_need_stable_ids": variant_bonus_need_stable_ids,
+		"variant_bonus_ratio_q16": variant_bonus_ratio,
+		"variant_bonus_grade_q16": variant_bonus_grade,
 		"variant_preference_env_curve_ids": variant_env_curve_ids,
 		"variant_component_offsets": variant_component_offsets,
 		"component_good_ids": component_good_ids,

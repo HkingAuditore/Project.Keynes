@@ -30,6 +30,25 @@ Dictionary DCWorldExt::get_country_economy_overview(
     });
 }
 
+Dictionary DCWorldExt::get_cell_sector_output_efficiency(int cell_idx) const {
+    if (_economy_runtime == nullptr) return unavailable();
+    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
+    return committed_read(_runtime_host.get(), runtime,
+        read_key(ReadQuery::CELL_SECTOR_OUTPUT_EFFICIENCY, {cell_idx}),
+        [&] { return runtime->cell_sector_output_efficiency(cell_idx); });
+}
+
+Dictionary DCWorldExt::get_price_indices_for_cells(
+        int64_t handle, const PackedInt32Array &cells) const {
+    if (_economy_runtime == nullptr) return unavailable();
+    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
+    ReadKey key = read_key(ReadQuery::PRICE_INDICES_FOR_CELLS, {handle});
+    key.ints = cells;
+    return committed_read(_runtime_host.get(), runtime, key, [&] {
+        return runtime->price_indices_for_cells(handle, cells);
+    });
+}
+
 Dictionary DCWorldExt::get_trade_orders_for_cell(
         int cell_idx, int offset, int limit, int good_index) const {
     if (_economy_runtime == nullptr) return unavailable();

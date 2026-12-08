@@ -1,59 +1,91 @@
 # data_overlay_district_borders.gd
-# 行政区划地图（OverlayMode.MODE.ADMIN_DISTRICTS）的几何区划边界、治所官印星标与本国区名纸签层。
+# 行政区划地图（OverlayMode.MODE.ADMIN_DISTRICTS）的几何区划边界、治所剪纸印章与本国区名纸签层。
 # 视觉层次：
 #   - 本国省界：深墨手绘分隔线 + 省内侧水彩晕染内描边
 #   - 外国省界：大幅降饱和压暗为极淡炭灰细线（仅在 DistrictHoverLayer 悬停外国区划时淡显详情）
-#   - 治所徽章：本国首都（朱砂金环皇冠大星） / 本国行省治所（古铜官印星） / 外国治所（暗灰微标）
+#   - 治所徽章：本国治所（彩铅剪纸行政中心印章） / 外国治所（暗灰微标）
 #   - 本国区名纸签：在各行政区质心绘制剪纸羊皮纸名牌（色标圆点 + 区划名）
 class_name DataOverlayDistrictBorders
 extends Node2D
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
+
+# 区划纸签压过聚落地名(7)与悬停抬升层(8)，但仍留在战争迷雾(12)之下。
+const DISTRICT_BANNER_Z_INDEX: int = 9
 
 const MITER_INSET_RATIO: float = 0.57735027
-const SEAM_WIDTH_RATIO: float = 0.115
-const FOREIGN_SEAM_WIDTH_RATIO: float = 0.068
-const BEVEL_WIDTH_RATIO: float = 0.30
-const FOREIGN_BEVEL_WIDTH_RATIO: float = 0.16
+const SEAM_WIDTH_RATIO: float = 0.22
+const FOREIGN_SEAM_WIDTH_RATIO: float = 0.09
+const BEVEL_WIDTH_RATIO: float = 0.52
+const FOREIGN_BEVEL_WIDTH_RATIO: float = 0.18
 
-const CAPITAL_SEAL_RING_RATIO: float = 0.62
-const CAPITAL_SEAL_INNER_RATIO: float = 0.50
-const CAPITAL_STAR_OUTER_RATIO: float = 0.48
-const CAPITAL_STAR_INNER_RATIO: float = 0.21
+const SEAT_ICON_RATIO: float = 1.30
+const FOREIGN_SEAT_ICON_RATIO: float = 0.62
 
-const SEAT_OUTLINE_OUTER_RATIO: float = 0.46
-const SEAT_OUTLINE_INNER_RATIO: float = 0.21
-const SEAT_FILL_OUTER_RATIO: float = 0.36
-const SEAT_FILL_INNER_RATIO: float = 0.16
-
-const FOREIGN_PIN_OUTER_RATIO: float = 0.24
-const FOREIGN_PIN_INNER_RATIO: float = 0.11
+const BANNER_FONT_SIZE: int = 15
+const BANNER_CAPITAL_FONT_SIZE: int = 17
+const BANNER_PAD_X: float = 10.0
+const BANNER_PAD_Y: float = 4.0
+const BANNER_DOT_W: float = 10.0
+const BANNER_EXPAND_X: float = 11.0
+const BANNER_EXPAND_Y: float = 13.0
+const BANNER_SEAT_CLEARANCE_RATIO: float = 1.38
 
 const SEAM_COLOR := Color(0.15, 0.10, 0.06, 0.92)
 const UNCOVERED_SEAM_COLOR := Color(0.28, 0.22, 0.16, 0.60)
 const FOREIGN_SEAM_COLOR := Color(0.15, 0.14, 0.13, 0.24)
 
-const CAPITAL_RING_COLOR := Color(0.76, 0.24, 0.18, 0.96)
-const CAPITAL_DISC_COLOR := Color(0.20, 0.12, 0.07, 0.94)
-const CAPITAL_STAR_COLOR := Color(1.0, 0.88, 0.42, 1.0)
-
-const STAR_OUTLINE_COLOR := Color(0.16, 0.09, 0.04, 0.96)
-const STAR_FILL_COLOR := Color(0.95, 0.80, 0.38, 0.98)
 const FOREIGN_PIN_COLOR := Color(0.46, 0.43, 0.39, 0.30)
-const FOREIGN_PIN_OUTLINE := Color(0.12, 0.11, 0.10, 0.34)
 
 const DISTRICT_PALETTE := Palette.SWATCHES
 
 class _LabelCanvas extends Node2D:
 	var labels: Array[Dictionary] = []
 	var wrap_offsets: PackedFloat32Array = PackedFloat32Array([0.0])
+	var _tag_style: StyleBoxTexture
+	var _last_canvas_transform := Transform2D.IDENTITY
+
+	func _ready() -> void:
+		z_as_relative = false
+		z_index = DISTRICT_BANNER_Z_INDEX
+		set_process(true)
+
+	func _process(_delta: float) -> void:
+		var vp := get_viewport()
+		if vp == null:
+			return
+		var transform := vp.get_canvas_transform()
+		if not transform.is_equal_approx(_last_canvas_transform):
+			_last_canvas_transform = transform
+			queue_redraw()
+
+	func _tag_stylebox() -> StyleBoxTexture:
+		if _tag_style != null:
+			return _tag_style
+		_tag_style = StyleBoxTexture.new()
+		_tag_style.texture = TagTexture
+		_tag_style.texture_margin_left = 18.0
+		_tag_style.texture_margin_top = 24.0
+		_tag_style.texture_margin_right = 26.0
+		_tag_style.texture_margin_bottom = 16.0
+		_tag_style.expand_margin_left = 6.0
+		_tag_style.expand_margin_top = 7.0
+		_tag_style.expand_margin_right = 5.0
+		_tag_style.expand_margin_bottom = 6.0
+		_tag_style.content_margin_left = 2.0
+		_tag_style.content_margin_top = 2.0
+		_tag_style.content_margin_right = 2.0
+		_tag_style.content_margin_bottom = 2.0
+		return _tag_style
 
 	func _draw() -> void:
 		if labels.is_empty():
 			return
-		var font: Font = ThemeDB.fallback_font
-		if font == null:
-			return
+		var style := _tag_stylebox()
+		var vp := get_viewport()
+		var zoom := maxf(0.0001, vp.get_canvas_transform().get_scale().x) if vp != null else 1.0
+		var inv_zoom := 1.0 / zoom
 		for item in labels:
 			var base_pos: Vector2 = item.get("pos", Vector2.ZERO)
 			var text: String = String(item.get("text", ""))
@@ -61,34 +93,44 @@ class _LabelCanvas extends Node2D:
 				continue
 			var swatch: Color = item.get("color", Color(0.7, 0.5, 0.3))
 			var is_cap: bool = bool(item.get("is_capital", false))
-			var font_size: int = 12 if is_cap else 11
+			var font: Font = UITokens.UI_FONT_BOLD
+			var font_size: int = BANNER_CAPITAL_FONT_SIZE if is_cap else BANNER_FONT_SIZE
 			var text_sz: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-			var pad_x := 8.0
-			var pad_y := 3.5
-			var dot_w := 10.0
-			var box_w := text_sz.x + pad_x * 2.0 + dot_w
-			var box_h := maxf(text_sz.y, 14.0) + pad_y * 2.0
+			var content_w := text_sz.x + BANNER_PAD_X * 2.0 + BANNER_DOT_W
+			var content_h := maxf(text_sz.y, float(font_size)) + BANNER_PAD_Y * 2.0
+			var rect := Rect2(
+				Vector2(-content_w * 0.5 - BANNER_EXPAND_X, -content_h * 0.5 - BANNER_EXPAND_Y),
+				Vector2(content_w + BANNER_EXPAND_X * 2.0, content_h + BANNER_EXPAND_Y * 2.0))
+			var ink := UITokens.DOSSIER_OXBLOOD if is_cap else UITokens.DOSSIER_INK
 			for ox in wrap_offsets:
-				var p := base_pos + Vector2(float(ox), 0.0)
-				var rect := Rect2(p - Vector2(box_w * 0.5, box_h * 0.5), Vector2(box_w, box_h))
-				var shadow_rect := Rect2(rect.position + Vector2(1.0, 2.0), rect.size)
-				draw_rect(shadow_rect, Color(0.09, 0.06, 0.04, 0.32), true)
-				var bg := Color(0.96, 0.93, 0.86, 0.92) if is_cap else Color(0.94, 0.90, 0.83, 0.86)
-				draw_rect(rect, bg, true)
-				var border_col := Color(0.68, 0.24, 0.18, 0.78) if is_cap else Color(0.28, 0.21, 0.15, 0.62)
-				draw_rect(rect, border_col, false, 1.2)
-				var dot_c := Vector2(rect.position.x + pad_x + 3.0, rect.position.y + box_h * 0.5)
-				draw_circle(dot_c, 3.6, Color(0.16, 0.11, 0.07, 0.85))
+				draw_set_transform(base_pos + Vector2(float(ox), 0.0), 0.0, Vector2.ONE * inv_zoom)
+				draw_style_box(style, rect)
+				var dot_c := Vector2(rect.position.x + BANNER_EXPAND_X + BANNER_PAD_X + 3.0,
+					rect.position.y + rect.size.y * 0.5)
+				draw_circle(dot_c, 3.6, Color(UITokens.DOSSIER_INK, 0.85))
 				draw_circle(dot_c, 2.7, swatch)
 				var baseline := Vector2(
-					rect.position.x + pad_x + dot_w,
-					rect.position.y + pad_y + font.get_ascent(font_size) - 1.0)
-				draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-					Color(0.17, 0.12, 0.08, 0.96))
+					rect.position.x + BANNER_EXPAND_X + BANNER_PAD_X + BANNER_DOT_W,
+					rect.position.y + rect.size.y * 0.5 + font.get_ascent(font_size) * 0.5
+						- font.get_descent(font_size) * 0.5 - 1.0)
+				draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
+		draw_set_transform(Vector2.ZERO)
+
+
+class _SealCanvas extends Node2D:
+	var seals: Array[Dictionary] = []
+
+	func _draw() -> void:
+		for item in seals:
+			var pos: Vector2 = item.get("pos", Vector2.ZERO)
+			var size := float(item.get("size", 0.0))
+			var alpha := float(item.get("alpha", 1.0))
+			IconCatalog.draw_icon(self, &"map.admin_district_center",
+				Rect2(pos - Vector2.ONE * size * 0.5, Vector2.ONE * size), alpha)
 
 
 var _border_mesh_inst: MeshInstance2D
-var _star_mesh_inst: MeshInstance2D
+var _seal_canvas: _SealCanvas
 var _label_canvas: _LabelCanvas
 var _wrap_period_x: float = 0.0
 var _has_geometry: bool = false
@@ -97,17 +139,6 @@ var _capital_star_count: int = 0
 var _cached_topology_hash: int = -1
 var _cached_hex_size: float = -1.0
 var _cached_wrap_x: float = -1.0
-
-static var _white_tex: ImageTexture = null
-
-
-static func _get_white_texture() -> ImageTexture:
-	if _white_tex == null:
-		var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
-		img.fill(Color(1.0, 1.0, 1.0, 1.0))
-		_white_tex = ImageTexture.create_from_image(img)
-	return _white_tex
-
 
 static func palette_color(bucket: int) -> Color:
 	return Palette.color_for_bucket(bucket)
@@ -123,18 +154,15 @@ func _ensure_nodes() -> void:
 		return
 	_border_mesh_inst = MeshInstance2D.new()
 	_border_mesh_inst.name = "DistrictBorderMesh"
-	_border_mesh_inst.texture = _get_white_texture()
 	add_child(_border_mesh_inst)
 
-	_star_mesh_inst = MeshInstance2D.new()
-	_star_mesh_inst.name = "DistrictCapitalStars"
-	_star_mesh_inst.texture = _get_white_texture()
-	_star_mesh_inst.z_index = 1
-	add_child(_star_mesh_inst)
+	_seal_canvas = _SealCanvas.new()
+	_seal_canvas.name = "DistrictSeatSeals"
+	_seal_canvas.z_index = 1
+	add_child(_seal_canvas)
 
 	_label_canvas = _LabelCanvas.new()
 	_label_canvas.name = "DistrictNameBanners"
-	_label_canvas.z_index = 2
 	add_child(_label_canvas)
 
 
@@ -149,8 +177,9 @@ func clear() -> void:
 	_cached_topology_hash = -1
 	if _border_mesh_inst != null:
 		_border_mesh_inst.mesh = null
-	if _star_mesh_inst != null:
-		_star_mesh_inst.mesh = null
+	if _seal_canvas != null:
+		_seal_canvas.seals.clear()
+		_seal_canvas.queue_redraw()
 	if _label_canvas != null:
 		_label_canvas.labels.clear()
 		_label_canvas.queue_redraw()
@@ -261,7 +290,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 				base_col = Color(lerpf(luma, base_col.r, 0.15) * 0.35,
 					lerpf(luma, base_col.g, 0.15) * 0.35,
 					lerpf(luma, base_col.b, 0.15) * 0.35, 1.0)
-			var bevel_alpha := 0.11 if is_for else 0.44
+			var bevel_alpha := 0.16 if is_for else 0.82
 			var bevel_inner_col := Color(base_col.r * 0.42, base_col.g * 0.42, base_col.b * 0.42, bevel_alpha)
 			var bevel_fade_col := Color(base_col.r * 0.42, base_col.g * 0.42, base_col.b * 0.42, 0.0)
 
@@ -325,10 +354,8 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 	else:
 		_border_mesh_inst.mesh = null
 
-	# 3. 治所徽章（本国首都朱砂金环皇冠大星 / 本国省会官印金星 / 外国暗灰微标）
-	var s_verts := PackedVector2Array()
-	var s_colors := PackedColorArray()
-	var s_indices := PackedInt32Array()
+	# 3. 治所徽章（本国彩铅剪纸行政中心印章 / 外国治所暗灰淡化印章）
+	var seal_list: Array[Dictionary] = []
 	var star_count := 0
 	var seen_centers: Dictionary = {}
 	var center_by_did: Dictionary = {}
@@ -351,34 +378,17 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 		star_count += 1
 		var is_for_c := (c < d_foreign.size() and d_foreign[c] != 0)
 		var is_cap_c := not is_for_c and capital_set.has(c)
+		var icon_size := hs * (FOREIGN_SEAT_ICON_RATIO if is_for_c \
+			else SEAT_ICON_RATIO * (1.12 if is_cap_c else 1.0))
 		var base_pos: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, hs)
 		for tile_ox in tile_offsets:
-			var pos := base_pos + Vector2(float(tile_ox), 0.0)
-			if is_for_c:
-				_append_disc(s_verts, s_colors, s_indices, pos, hs * FOREIGN_PIN_OUTER_RATIO, FOREIGN_PIN_OUTLINE, 10)
-				_append_disc(s_verts, s_colors, s_indices, pos, hs * FOREIGN_PIN_INNER_RATIO, FOREIGN_PIN_COLOR, 10)
-			elif is_cap_c:
-				_append_disc(s_verts, s_colors, s_indices, pos, hs * CAPITAL_SEAL_RING_RATIO, CAPITAL_RING_COLOR, 18)
-				_append_disc(s_verts, s_colors, s_indices, pos, hs * CAPITAL_SEAL_INNER_RATIO, CAPITAL_DISC_COLOR, 18)
-				_append_star(s_verts, s_colors, s_indices, pos,
-					hs * CAPITAL_STAR_OUTER_RATIO, hs * CAPITAL_STAR_INNER_RATIO, CAPITAL_STAR_COLOR)
-			else:
-				_append_star(s_verts, s_colors, s_indices, pos,
-					hs * SEAT_OUTLINE_OUTER_RATIO, hs * SEAT_OUTLINE_INNER_RATIO, STAR_OUTLINE_COLOR)
-				_append_star(s_verts, s_colors, s_indices, pos,
-					hs * SEAT_FILL_OUTER_RATIO, hs * SEAT_FILL_INNER_RATIO, STAR_FILL_COLOR)
-
-	if s_verts.size() > 0:
-		var s_mesh := ArrayMesh.new()
-		var s_arrays := []
-		s_arrays.resize(Mesh.ARRAY_MAX)
-		s_arrays[Mesh.ARRAY_VERTEX] = s_verts
-		s_arrays[Mesh.ARRAY_COLOR] = s_colors
-		s_arrays[Mesh.ARRAY_INDEX] = s_indices
-		s_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, s_arrays)
-		_star_mesh_inst.mesh = s_mesh
-	else:
-		_star_mesh_inst.mesh = null
+			seal_list.append({
+				"pos": base_pos + Vector2(float(tile_ox), 0.0),
+				"size": icon_size,
+				"alpha": 1.0 if not is_for_c else FOREIGN_PIN_COLOR.a,
+			})
+	_seal_canvas.seals = seal_list
+	_seal_canvas.queue_redraw()
 
 	# 4. 本国行政区名纸签（仅渲染本国区划，外国区名留给悬停探查层按需淡显）
 	var banner_list: Array[Dictionary] = []
@@ -394,7 +404,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 			if c_cell >= 0 and c_cell < n and cells[c_cell] != null:
 				var seat_pos := HexUtils.cube_to_world(cells[c_cell].q, cells[c_cell].r, hs)
 				if centroid.distance_to(seat_pos) < hs * 0.95:
-					centroid = seat_pos + Vector2(0.0, hs * 0.92)
+					centroid = seat_pos + Vector2(0.0, hs * BANNER_SEAT_CLEARANCE_RATIO)
 			var label_txt := String(name_by_did.get(did, ""))
 			if label_txt.is_empty():
 				var sname := String(settlement_names.get(c_cell, ""))
@@ -414,7 +424,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 
 	_border_edge_count = edge_count
 	_capital_star_count = star_count
-	_has_geometry = b_verts.size() > 0 or s_verts.size() > 0
+	_has_geometry = b_verts.size() > 0 or not seal_list.is_empty()
 	_cached_topology_hash = topo_hash
 	_cached_hex_size = hs
 	_cached_wrap_x = _wrap_period_x
@@ -448,49 +458,3 @@ static func _append_quad(
 	indices.append(base + 3)
 
 
-static func _append_disc(
-	verts: PackedVector2Array,
-	colors: PackedColorArray,
-	indices: PackedInt32Array,
-	center: Vector2,
-	radius: float,
-	col: Color,
-	segments: int = 14
-) -> void:
-	var center_idx := verts.size()
-	verts.append(center)
-	colors.append(col)
-	for i in range(segments):
-		var ang := float(i) * (TAU / float(segments))
-		verts.append(center + Vector2(cos(ang), sin(ang)) * radius)
-		colors.append(col)
-	for i in range(segments):
-		indices.append(center_idx)
-		indices.append(center_idx + 1 + i)
-		indices.append(center_idx + 1 + ((i + 1) % segments))
-
-
-static func _append_star(
-	verts: PackedVector2Array,
-	colors: PackedColorArray,
-	indices: PackedInt32Array,
-	center: Vector2,
-	outer_r: float,
-	inner_r: float,
-	col: Color
-) -> void:
-	var center_idx := verts.size()
-	verts.append(center)
-	colors.append(col)
-	var pts := 10
-	for i in range(pts):
-		var r := outer_r if (i % 2 == 0) else inner_r
-		var ang := -PI * 0.5 + float(i) * (TAU / float(pts))
-		verts.append(center + Vector2(cos(ang), sin(ang)) * r)
-		colors.append(col)
-	for i in range(pts):
-		var a := center_idx + 1 + i
-		var b := center_idx + 1 + ((i + 1) % pts)
-		indices.append(center_idx)
-		indices.append(a)
-		indices.append(b)

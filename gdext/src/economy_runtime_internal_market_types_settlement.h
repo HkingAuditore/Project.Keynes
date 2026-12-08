@@ -81,6 +81,9 @@
         std::array<int32_t, SAT_DIM_COUNT> satisfaction_dims_q16{};
         std::vector<int32_t> need_ids;
         std::vector<int32_t> need_satisfaction_q16;
+        std::vector<int32_t> need_coverage_q16;
+        std::vector<int32_t> need_quality_grade_q16;
+        std::vector<int32_t> need_bonus_ratio_q16;
         std::vector<int32_t> need_weight_q16;
         std::vector<int32_t> need_tiers;
         std::vector<int64_t> previous_demand_per_capita_daily;
@@ -92,6 +95,13 @@
         struct FoodAccessEntry {
             int32_t cell = -1;
             int64_t food_eq = 0;
+        };
+        // One cell's share of this market's births or deaths. A market can span
+        // several cells, so the aggregate scalars alone cannot say which cell
+        // actually gained or lost the people.
+        struct DemographyEntry {
+            int32_t cell = -1;
+            int64_t count = 0;
         };
         bool ok = true;
         int32_t market = -1;
@@ -129,6 +139,9 @@
         int64_t births = 0;
         int64_t deaths = 0;
         std::vector<int32_t> population_changed_cells;
+        // Per-cell attribution of the two scalars above, sorted by cell.
+        std::vector<DemographyEntry> births_by_cell;
+        std::vector<DemographyEntry> deaths_by_cell;
         std::vector<PersonNeedState> person_needs;
         std::vector<PersonMarketAttribution> person_attributions;
         std::vector<PersonDemographyEvent> person_demography;

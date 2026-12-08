@@ -44,6 +44,8 @@ void NativeEconomyRuntime::MarketResult::reset() {
     births = 0;
     deaths = 0;
     population_changed_cells.clear();
+    births_by_cell.clear();
+    deaths_by_cell.clear();
     person_needs.clear();
     person_attributions.clear();
     person_demography.clear();

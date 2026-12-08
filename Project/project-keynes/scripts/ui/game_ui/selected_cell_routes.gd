@@ -242,9 +242,14 @@ static func refresh_selected_daily_lines(host, force: bool = false, day_idx: int
 		return timing
 	var tab_id = host._right_panel.current_tab()
 	timing["tab"] = tab_id
+	if host._inspector_view_model.has_method("set_economy_segment") \
+			and host._right_panel.has_method("economy_segment"):
+		host._inspector_view_model.set_economy_segment(host._right_panel.economy_segment())
 	host._inspector_view_model.observe_temperature(host._selected_cell, day_idx)
 	var now_ms := Time.get_ticks_msec()
-	var population_list = tab_id == "population"
+	var population_list = tab_id == "population" or (
+		tab_id == "economy" and host._right_panel.has_method("economy_segment") \
+		and host._right_panel.economy_segment() == "population")
 	# 市场/建筑/地理的完整 category 仍按墙钟合并。人口列表改走无需求预览的
 	# list snapshot，每个模拟日都能改人数，不再被 750ms 拖住。
 	if not force and not population_list \
@@ -306,6 +311,9 @@ static func refresh_selected_panel(host) -> void:
 	if host._selected_cell == null or host._inspector_view_model == null or host._right_panel == null:
 		return
 	host._invalidate_live_revision()
+	if host._inspector_view_model.has_method("set_economy_segment") \
+			and host._right_panel.has_method("economy_segment"):
+		host._inspector_view_model.set_economy_segment(host._right_panel.economy_segment())
 	host._right_panel.set_model_for_selection(host._inspector_view_model.build(host._selected_cell))
 	host._selection_context = host._revision_selection_context(
 		host._inspector_view_model.live_patch_revision(

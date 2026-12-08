@@ -96,6 +96,7 @@ const SPECS := {
 	&"metric.technology": true,
 	&"metric.territory": true,
 	&"map.expedition": true,
+	&"map.admin_district_center": true,
 	&"map.population": true,
 	&"map.construction": true,
 	&"metric.treasury": true,

@@ -597,7 +597,7 @@ func _rebuild_discrete_list(mode: int) -> void:
 	elif mode == OverlayMode.MODE.ADMIN_DISTRICTS:
 		names = [
 			"本国行政区（水彩分色）",
-			"首都官印 / 行省治所",
+			"行政中心印章",
 			"本国未归区散地（斜纹）",
 			"外国区划（压暗·悬停显详）",
 		]

@@ -147,6 +147,10 @@ Dictionary NativeEconomyRuntime::evaluate_read_query(const ReadKey &key) {
         return cell_situation_snapshot(key.ints);
     case ReadQuery::COUNTRY_PROCUREMENT_SNAPSHOT:
         return country_procurement_snapshot(a[0]);
+    case ReadQuery::CELL_SECTOR_OUTPUT_EFFICIENCY:
+        return cell_sector_output_efficiency(i32(a[0]));
+    case ReadQuery::PRICE_INDICES_FOR_CELLS:
+        return price_indices_for_cells(a[0], key.ints);
     case ReadQuery::NONE:
         break;
     }

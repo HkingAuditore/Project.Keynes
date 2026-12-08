@@ -251,7 +251,7 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
     });
     constexpr int64_t COVERAGE_STEP_Q16 = Q16_ONE / 16;
     const Plan &plan = _plans[plan_id];
-    int64_t total = 0;
+    int64_t total_numerator = 0; // Sum(quantity * unit price), divided once below
     for (int32_t n = 0; n < plan.need_count; ++n) {
         const int32_t need_index = plan.need_begin + n;
         const Need &need = _needs[need_index];
@@ -373,10 +373,13 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
             _ethnicity_need_factor_q16[factor_index], sat) >> 16;
         quantity = mul_div_sat(quantity, coverage_scale, Q16_ONE, sat);
         if (quantity <= 0) continue;
-        total = saturating_add(total, mul_div_sat(
-            quantity, weighted_price, GOODS_SCALE, sat), sat);
+        // Same precision rule as the full basket: accumulate the value and
+        // divide by GOODS_SCALE once, so a cheap basket does not truncate to a
+        // zero cost of living need by need.
+        total_numerator = saturating_add(total_numerator, saturating_mul(
+            quantity, weighted_price, sat), sat);
     }
-    const int64_t result = std::max<int64_t>(0, total);
+    const int64_t result = std::max<int64_t>(0, total_numerator / GOODS_SCALE);
     if (memo_active) {
         memo.values[memo_key] = {result, sat - saturation_before};
         ++memo.misses;
@@ -480,7 +483,7 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         const size_t key = static_cast<size_t>(plan_id) * ethnicity_count +
                            signature.ethnicity_id;
         if (cache[key] >= 0) return cache[key];
-        int64_t total = 0;
+        int64_t total_numerator = 0; // Sum(quantity * unit price), divided once below
         const Plan &plan = _plans[plan_id];
         for (int32_t n = 0; n < plan.need_count; ++n) {
             const int32_t need_index = plan.need_begin + n;
@@ -577,10 +580,16 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
             quantity = saturating_mul(
                 quantity, _ethnicity_need_factor_q16[factor], sat) >> 16;
             quantity = mul_div_sat(quantity, avail_coverage, Q16_ONE, sat);
-            total = saturating_add(total, mul_div_sat(
-                quantity, weighted_price, GOODS_SCALE, sat), sat);
+            // Sum the value first and divide by GOODS_SCALE once, at the end.
+            // Dividing per need truncated every term to zero as soon as unit
+            // prices fell to the floor (a 421-unit food basket at price 1 is
+            // 0.4 money, not 0), which collapsed the whole cost of living to
+            // zero in cheap cells and left the savings dimension with no
+            // basis to divide by.
+            total_numerator = saturating_add(total_numerator, saturating_mul(
+                quantity, weighted_price, sat), sat);
         }
-        cache[key] = std::max<int64_t>(0, total);
+        cache[key] = std::max<int64_t>(0, total_numerator / GOODS_SCALE);
         return cache[key];
     };
     int64_t population_total = 0;

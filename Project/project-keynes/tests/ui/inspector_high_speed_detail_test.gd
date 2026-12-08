@@ -71,7 +71,10 @@ func _run() -> void:
 		{"kind": "cohort", "row_id": "cohort_1", "profession_id": "profession.worker"},
 		{"kind": "building", "row_id": "building_1"},
 	]:
-		panel.select_tab("population" if request.kind == "cohort" else "buildings")
+		if request.kind == "cohort":
+			panel.select_tab("population")
+		else:
+			panel.select_tab("buildings")
 		await process_frame
 		ui._on_object_details_requested(request)
 		await process_frame

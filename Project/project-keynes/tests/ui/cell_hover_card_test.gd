@@ -128,6 +128,44 @@ func _test_card_contract() -> void:
 	if chip1.visible:
 		_failures.append("无资源时 Chip1 应隐藏")
 
+	var boosted := _payload("4:1:0", 10, true)
+	boosted["efficiency"] = [
+		{"label": "农业", "percent": "+12%", "positive": true, "lead": true},
+		{"label": "采掘", "percent": "-8%", "positive": false},
+	]
+	card.apply_payload(boosted, false)
+	var efficiency := card.get_node("Paper/Body/EfficiencyRow") as HBoxContainer
+	var items := card.get_node_or_null("Paper/Body/EfficiencyRow/Items") as HFlowContainer
+	var indent := card.get_node_or_null("Paper/Body/EfficiencyRow/Indent") as Control
+	var pop_label := card.get_node("Paper/Body/PopRow/PopLabel") as Label
+	if efficiency == null or items == null or not efficiency.visible or items.get_child_count() < 2:
+		_failures.append("有加成时应显示部门行")
+	elif indent == null or indent.custom_minimum_size.x + 0.5 < pop_label.get_combined_minimum_size().x:
+		_failures.append("加成应缩进到人口数字下方，而不是另起一行标题")
+	else:
+		var up_name := items.get_child(0).get_node("Name") as Label
+		var up_value := items.get_child(0).get_node("Value") as Label
+		var down_name := items.get_child(1).get_node("Name") as Label
+		var down_value := items.get_child(1).get_node("Value") as Label
+		if up_name.text != "农业" or up_value.text != "+12%" \
+				or down_name.text != "采掘" or down_value.text != "-8%":
+			_failures.append("加成应拆成部门名和百分数")
+		if up_value.get_theme_color("font_color") != UITokens.DOSSIER_VERDIGRIS:
+			_failures.append("正加成应用增益色")
+		if down_value.get_theme_color("font_color") != UITokens.DOSSIER_OXBLOOD:
+			_failures.append("负加成应用减益色")
+		if up_name.get_theme_color("font_color") == up_value.get_theme_color("font_color"):
+			_failures.append("部门名不应与百分数同色")
+		if up_value.get_theme_font_size("font_size") <= down_value.get_theme_font_size("font_size"):
+			_failures.append("最大加成的百分数应大于其余项")
+	if card.size.y <= CellHoverCard.CARD_SIZE.y:
+		_failures.append("加成行应把卡片加高")
+	card.apply_payload(_payload("5:1:0", 11, true), false)
+	if efficiency.visible:
+		_failures.append("没有加成时部门行应隐藏")
+	if card.size != CellHoverCard.CARD_SIZE:
+		_failures.append("加成消失后应回到默认尺寸，实际 %s" % card.size)
+
 	card.set_suppressed(true)
 	if card.visible:
 		_failures.append("set_suppressed(true) 应立即隐藏")

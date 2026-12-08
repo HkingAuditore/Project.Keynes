@@ -480,6 +480,39 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
         }
     }
 
+    // A district seat is a member even when the coverage grid missed it.
+    // Otherwise the capital city is listed as uncovered while its district exists.
+    auto ensure_seat = [&](int32_t district_id, int32_t center_cell) {
+        if (district_id <= 0 || center_cell < 0 ||
+            center_cell >= static_cast<int32_t>(owners.size())) {
+            return;
+        }
+        if (owners[static_cast<size_t>(center_cell)] != slot) return;
+        if (center_cell < static_cast<int32_t>(_is_water.size()) &&
+            _is_water[static_cast<size_t>(center_cell)] != 0u) {
+            return;
+        }
+        auto &cells = district_cells[district_id];
+        for (int32_t listed : cells) {
+            if (listed == center_cell) return;
+        }
+        cells.push_back(center_cell);
+        PackedInt32Array filtered;
+        for (int64_t i = 0; i < uncovered_cells.size(); ++i) {
+            if (uncovered_cells[i] != center_cell) filtered.append(uncovered_cells[i]);
+        }
+        uncovered_cells = filtered;
+    };
+    if (worker) {
+        for (const auto &d : worker->admin_districts) {
+            if (d.country_slot == slot) ensure_seat(d.district_id, d.center_cell);
+        }
+    } else {
+        for (const AdminDistrict &d : _admin_districts) {
+            if (d.country_slot == slot) ensure_seat(d.district_id, d.center_cell);
+        }
+    }
+
     const std::vector<std::string> *item_ids_by_kind[TAX_KIND_COUNT] = {
         &_profession_ids, &_good_ids, &_building_type_ids, &_good_ids, &_good_ids
     };

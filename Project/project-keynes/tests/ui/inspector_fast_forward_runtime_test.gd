@@ -33,8 +33,12 @@ func _run() -> void:
 	clock.set_speed(50.0)
 	clock.pause(false)
 	var first_day := clock.day_index()
+	panel.select_tab("economy")
 	for tab in ["population", "market", "buildings", "families", "geography"]:
-		panel.select_tab(tab)
+		if tab in ["population", "market", "buildings"]:
+			panel.select_economy_segment(tab)
+		else:
+			panel.select_tab(tab)
 		var deadline := Time.get_ticks_msec() + 5000
 		while not ui._pending_inspector_tab.is_empty() and Time.get_ticks_msec() < deadline:
 			await process_frame

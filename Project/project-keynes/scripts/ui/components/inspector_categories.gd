@@ -95,10 +95,72 @@ static func _build_category_block(panel, host: Control, data: Dictionary) -> voi
 	if data.has("admin_district"):
 		panel._build_admin_district_section(host, data.get("admin_district", {}))
 
+	if data.has("economy_segments"):
+		_build_economy_segments(panel, host, data)
+	if data.has("overview_board"):
+		_build_overview_board(host, data.get("overview_board", {}))
+	if data.has("output_ranks"):
+		_build_rank_list(panel, host, "主要产出", data.get("output_ranks", []))
+	if data.has("shortage_ranks"):
+		_build_rank_list(panel, host, "主要短缺", data.get("shortage_ranks", []))
+
 	for row_key in panel.ROW_LIST_KEYS:
 		if data.has(row_key):
 			panel._build_row_list(host, data, String(row_key), block_id)
 
+
+
+static func _section_title(text: String) -> Label:
+	var title := Label.new()
+	title.text = text
+	title.theme_type_variation = &"PKSectionTitle"
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return title
+
+
+static func _build_economy_segments(panel, host: Control, data: Dictionary) -> void:
+	var segments: Array = data.get("economy_segments", [])
+	if segments.is_empty():
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var current := String(data.get("economy_segment", ""))
+	for raw in segments:
+		var spec: Dictionary = raw
+		var button := Button.new()
+		var segment_id := String(spec.get("id", ""))
+		button.text = String(spec.get("label", ""))
+		button.theme_type_variation = &"PKPrimaryButton" if segment_id == current else &"PKTabButton"
+		button.custom_minimum_size = Vector2(0, 44)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.focus_mode = Control.FOCUS_ALL
+		button.pressed.connect(func() -> void:
+			panel.select_economy_segment(segment_id))
+		row.add_child(button)
+	host.add_child(row)
+
+
+static func _build_overview_board(host: Control, board: Dictionary) -> void:
+	if board.is_empty():
+		return
+	var chart := CellOverviewBoard.new()
+	chart.set_model(board)
+	host.add_child(chart)
+
+
+static func _build_rank_list(panel, host: Control, title: String, rows: Array) -> void:
+	if rows.is_empty():
+		return
+	host.add_child(_section_title(title))
+	var list := DossierBarList.new()
+	list.selectable = true
+	list.label_width = 88.0
+	list.value_width = 72.0
+	list.set_rows(rows)
+	list.row_selected.connect(func(row_id: Variant) -> void:
+		panel.focus_economy_rank(String(row_id)))
+	host.add_child(list)
 
 
 static func _set_list_caption(panel, caption: InspectorNoteList, text: String) -> void:

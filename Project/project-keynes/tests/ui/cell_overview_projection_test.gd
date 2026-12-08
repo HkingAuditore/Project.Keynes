@@ -1,0 +1,260 @@
+extends SceneTree
+
+const OverviewScript = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
+const ListWing = preload("res://scripts/ui/components/inspector_list_wing.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var failures := PackedStringArray()
+	_check_efficiency(failures)
+	_check_price_axis(failures)
+	_check_price_compare(failures)
+	_check_economy_split(failures)
+	await _check_segment_memory_and_focus(failures)
+	if failures.is_empty():
+		print("[cell-overview-projection] PASS")
+		quit(0)
+	else:
+		for failure in failures:
+			push_error("[cell-overview-projection] FAIL: %s" % failure)
+		quit(1)
+
+
+func _check_efficiency(failures: PackedStringArray) -> void:
+	var neutral := 65536
+	var national := 72090
+	var local := neutral + (78643 - national)
+	if not OverviewScript.deltas_add_up(78643, national, local, true):
+		failures.append("owned sector deviations do not add to the total")
+	var rows: Array = OverviewScript.efficiency_rows({
+		"ok": true,
+		"total_q16": PackedInt32Array([78643, neutral, 0]),
+		"national_q16": PackedInt32Array([national, neutral, neutral]),
+		"local_q16": PackedInt32Array([local, neutral, 0]),
+		"national_applicable": PackedByteArray([1, 1, 0]),
+	})
+	if rows.size() != 2:
+		failures.append("neutral sector was shown or a real sector was dropped: %d" % rows.size())
+		return
+	var first: Dictionary = rows[0]
+	if String(first.get("label", "")) != "农业" \
+			or "%s%s" % [String(first.get("label", "")), String(first.get("percent", ""))] != "农业+20%":
+		failures.append("agriculture bonus was not shown as 农业+20%%")
+	if first.has("lines") or String(first.get("percent", "")) == "":
+		failures.append("efficiency row still splits the total or drops the total")
+	var wiped: Dictionary = rows[1]
+	if String(wiped.get("label", "")) != "制造":
+		failures.append("unowned wiped sector was not kept")
+	if OverviewScript.compact_percent_text(73400) != "+12%":
+		failures.append("1.12x should read +12 percent, got %s" % OverviewScript.compact_percent_text(73400))
+	if OverviewScript.compact_percent_text(67174) != "+2.5%":
+		failures.append("fractional percent was collapsed, got %s" % OverviewScript.compact_percent_text(67174))
+	var badges: Array = OverviewScript.efficiency_badges({
+		"ok": true,
+		"total_q16": PackedInt32Array([73400, 65536, 60293]),
+		"national_q16": PackedInt32Array([65536, 65536, 65536]),
+		"local_q16": PackedInt32Array([73400, 65536, 60293]),
+		"national_applicable": PackedByteArray([0, 0, 0]),
+	})
+	if badges.size() != 2 or String((badges[0] as Dictionary).get("text", "")) != "农业+12%" \
+			or String((badges[1] as Dictionary).get("text", "")) != "制造-8%" \
+			or not bool((badges[0] as Dictionary).get("positive", false)) \
+			or bool((badges[1] as Dictionary).get("positive", true)) \
+			or not bool((badges[0] as Dictionary).get("lead", false)) \
+			or bool((badges[1] as Dictionary).get("lead", false)):
+		failures.append("hover badges dropped a real sector or kept a neutral one: %s" % str(badges))
+	var ranked: Array = OverviewScript.efficiency_badges({
+		"ok": true,
+		"total_q16": PackedInt32Array([66847, 39322]),
+		"national_q16": PackedInt32Array([65536, 65536]),
+		"local_q16": PackedInt32Array([66847, 39322]),
+		"national_applicable": PackedByteArray([0, 0]),
+	})
+	if ranked.size() != 2 or String((ranked[0] as Dictionary).get("label", "")) != "采掘" \
+			or not bool((ranked[0] as Dictionary).get("lead", false)):
+		failures.append("larger deviation should lead the hover row: %s" % str(ranked))
+	var broken: Array = OverviewScript.efficiency_rows({
+		"ok": true,
+		"total_q16": PackedInt32Array([70000]),
+		"national_q16": PackedInt32Array([neutral]),
+		"local_q16": PackedInt32Array([neutral]),
+		"national_applicable": PackedByteArray([1]),
+	})
+	if not broken.is_empty():
+		failures.append("a sector whose parts do not add to the total was shown")
+	var staple: Dictionary = OverviewScript.burden_chip("staple_food", 1.12, "食品")
+	if String(staple.get("label", "")) != "主食开销" or String(staple.get("percent", "")) != "+12%" \
+			or not bool(staple.get("cost", false)):
+		failures.append("staple burden was not labeled 主食开销+12%%")
+	var clothing: Dictionary = OverviewScript.burden_chip("clothing", 0.9, "衣着")
+	if String(clothing.get("label", "")) != "衣着开销" or String(clothing.get("percent", "")) != "-10%":
+		failures.append("a cheaper need was not shown as a lower expense")
+
+
+func _check_price_compare(failures: PackedStringArray) -> void:
+	var compared := OverviewScript.price_compare(
+		{"ok": true, "consumer_price_index_valid": true, "consumer_price_index_q16": 125829,
+			"producer_price_index_valid": true, "producer_price_index_q16": 47000},
+		{"ok": true, "consumer_price_index_valid": true, "consumer_price_index_q16": 78643,
+			"producer_price_index_valid": false, "producer_price_index_q16": 0},
+		{"ok": true, "consumer_price_index_valid": true, "consumer_price_index_q16": 65536,
+			"producer_price_index_valid": true, "producer_price_index_q16": 65536},
+		true)
+	var groups: Array = compared.get("groups", [])
+	if groups.size() != 2:
+		failures.append("price compare dropped a readable index")
+		return
+	var consumption: Dictionary = groups[0]
+	var output: Dictionary = groups[1]
+	if (consumption.get("series", []) as Array).size() != 3:
+		failures.append("consumption prices did not keep 此地, 本区 and 全国")
+	if (output.get("series", []) as Array).size() != 2:
+		failures.append("invalid district producer price was drawn")
+	if float(compared.get("scale_max", 0.0)) < 192.0:
+		failures.append("shared price scale collapsed under the local index")
+	var local_only := OverviewScript.price_compare(
+		{"ok": true, "consumer_price_index_valid": true, "consumer_price_index_q16": 65536,
+			"producer_price_index_valid": false},
+		{},
+		{"ok": true, "consumer_price_index_valid": true, "consumer_price_index_q16": 65536,
+			"producer_price_index_valid": false},
+		false)
+	var lone: Array = ((local_only.get("groups", []) as Array)[0] as Dictionary).get("series", [])
+	if lone.size() != 2 or String((lone[1] as Dictionary).get("label", "")) != "全国":
+		failures.append("an uncovered cell still drew a district price")
+
+
+func _check_price_axis(failures: PackedStringArray) -> void:
+	var axis := OverviewScript.price_axis({
+		"ok": true,
+		"consumer_price_index_valid": true,
+		"consumer_price_index_q16": 72090,
+		"producer_price_index_valid": false,
+		"producer_price_index_q16": 0,
+	})
+	var needles: Array = axis.get("rows", [])
+	if needles.size() != 1 or String((needles[0] as Dictionary).get("label", "")) != "CPI":
+		failures.append("invalid producer price was drawn")
+
+
+func _check_economy_split(failures: PackedStringArray) -> void:
+	var split := ListWing.split_category("economy", {
+		"economy_segment": "market",
+		"economy_segments": OverviewScript.economy_segments(),
+		"metrics": [{"id": "cash", "title": "商家现金", "value": "1"}],
+		"market_rows": [{"id": "market_salt", "name": "盐", "visible": true}],
+		"list_header": {"lead": "商品 · 库存", "columns": []},
+	})
+	if not bool(split.get("has_left", false)):
+		failures.append("economy segment did not open the list wing")
+	var left: Dictionary = split.get("left", {})
+	var right: Dictionary = split.get("right", {})
+	if not left.has("market_rows") or not left.has("economy_segments"):
+		failures.append("list wing lost the goods roster or the segment switch")
+	if right.has("market_rows") or right.has("economy_segments"):
+		failures.append("goods roster was also left in the right column")
+	if not right.has("metrics"):
+		failures.append("segment summary left the right column")
+
+
+func _check_segment_memory_and_focus(failures: PackedStringArray) -> void:
+	var root := Control.new()
+	root.theme = load("res://assets/themes/player_ui_theme.tres") as Theme
+	get_root().add_child(root)
+	var panel := (load("res://scenes/ui/inspector_panel.tscn") as PackedScene) \
+		.instantiate() as InspectorPanel
+	root.add_child(panel)
+	panel.show()
+	var requests: Array = []
+	panel.object_details_requested.connect(func(request: Dictionary) -> void:
+		requests.append(request))
+	panel.set_model_for_selection(_model(3))
+	await process_frame
+	if panel.current_tab() != "overview":
+		failures.append("settled cell did not open 总览")
+	panel.select_economy_segment("buildings")
+	await process_frame
+	if not requests.is_empty():
+		failures.append("switching the economy segment opened a row detail")
+	var shown_tabs: Array = panel._model.get("tabs", [])
+	if shown_tabs.is_empty() or String((shown_tabs[0] as Dictionary).get("id", "")) != "overview":
+		failures.append("总览 is not the first tab")
+	panel.set_model_for_selection(_model(9))
+	await process_frame
+	if panel.economy_segment() != "buildings":
+		failures.append("economy segment was forgotten when the cell changed")
+	if panel.current_tab() != "overview":
+		failures.append("clicking the next cell did not open 总览")
+	var capital := OverviewScript.find_district_record([
+		{"district_id": 3, "center_cell": 9, "is_capital": true, "name_override": "",
+			"cells": PackedInt32Array()},
+	], 9, 9)
+	if int(capital.get("district_id", 0)) != 3:
+		failures.append("the capital cell was not matched to the capital district")
+	var member := OverviewScript.find_district_record([
+		{"district_id": 3, "center_cell": 9, "is_capital": true,
+			"cells": PackedInt32Array([9, 4])},
+	], 4, 9)
+	if int(member.get("district_id", 0)) != 3:
+		failures.append("a listed district cell was not matched")
+	var outside := OverviewScript.find_district_record([
+		{"district_id": 3, "center_cell": 9, "is_capital": true,
+			"cells": PackedInt32Array([9])},
+	], 5, 9)
+	if not outside.is_empty():
+		failures.append("a cell outside the capital district was treated as a member")
+	panel.focus_economy("market", "market_salt", "good")
+	await process_frame
+	if panel.current_tab() != "economy" or panel.economy_segment() != "market":
+		failures.append("shortage link did not open the goods roster")
+	if requests.is_empty() or String((requests[0] as Dictionary).get("row_id", "")) != "market_salt":
+		failures.append("shortage link did not select the good")
+	if OverviewScript.market_has_activity({}) or OverviewScript.buildings_present({}):
+		failures.append("empty land was treated as an economy")
+	if not OverviewScript.buildings_present({
+		"ok": true, "group_type_ids": PackedInt32Array([2])}):
+		failures.append("a built cell was treated as empty")
+	panel.queue_free()
+	root.queue_free()
+
+
+func _model(cell_idx: int) -> Dictionary:
+	return {
+		"cell_index": cell_idx,
+		"default_tab": "overview",
+		"header": {"title": "测试城", "subtitle": "本国"},
+		"kpis": [],
+		"tabs": [
+			{"id": "overview", "label": "总览", "icon": "summary.overview"},
+			{"id": "geography", "label": "地理", "icon": "geo"},
+			{"id": "economy", "label": "经济", "icon": "metric.goods"},
+		],
+		"categories": {
+			"geography": {},
+			"overview": {
+				"id": "overview",
+				"shortage_ranks": [{
+					"id": "market:salt",
+					"label": "盐",
+					"value": 1.0,
+					"text": "1",
+					"segment": "market",
+					"row_id": "market_salt",
+					"kind": "good",
+				}],
+			},
+			"economy": {
+				"economy_segment": "market",
+				"economy_segments": OverviewScript.economy_segments(),
+				"market_rows": [{
+					"id": "market_salt", "name": "盐", "visible": true,
+					"shortage_float": 0.4,
+				}],
+				"list_header": {"lead": "商品 · 库存", "columns": []},
+			},
+		},
+	}

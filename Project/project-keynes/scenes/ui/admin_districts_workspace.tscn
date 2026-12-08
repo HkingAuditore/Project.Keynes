@@ -313,14 +313,6 @@ layout_mode = 2
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6
 
-[node name="BtnEditTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 40)
-layout_mode = 2
-text = "经济面板细调"
-tooltip_text = "跳转至「经济 → 税收」并锁定本行政区，精细编辑各税种与单项覆写"
-theme_type_variation = &"PKPrimaryButton"
-
 [node name="BtnEconomyDossier" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ActionRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(112, 40)
@@ -453,6 +445,14 @@ layout_mode = 2
 size_flags_horizontal = 3
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierMuted"
+
+[node name="BtnEditTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(148, 40)
+layout_mode = 2
+text = "经济面板细调"
+tooltip_text = "跳转至「经济 → 税收」并锁定本行政区，精细编辑各税种与单项覆写"
+theme_type_variation = &"PKPrimaryButton"
 
 [node name="BtnResetTax" type="Button" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/TaxCard/TaxColumn/TaxHeader"]
 unique_name_in_owner = true

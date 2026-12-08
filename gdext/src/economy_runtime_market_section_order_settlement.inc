@@ -211,8 +211,7 @@
                 order.filled_units = order.funded_units;
                 if (order.filled_units <= 0) continue;
                 record_order_settlement(order);
-                need_states[order.need_index].filled_units = saturating_add(
-                    need_states[order.need_index].filled_units, order.filled_units, sat);
+                record_variant_fill(order.need_index, order.variant_index, order.filled_units);
             }
             for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
                 const int64_t idx = market_store().index(market, good);
@@ -285,8 +284,7 @@
                                                                used, sat);
             }
             record_order_settlement(order);
-            need_states[order.need_index].filled_units = saturating_add(
-                need_states[order.need_index].filled_units, order.filled_units, sat);
+            record_variant_fill(order.need_index, order.variant_index, order.filled_units);
         }
         for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
             const int64_t idx = market_store().index(market, good);

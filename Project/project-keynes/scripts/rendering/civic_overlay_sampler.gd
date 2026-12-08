@@ -9,6 +9,7 @@ extends RefCounted
 ## 6. INDUSTRY_OUTPUT    : 工业产量（聚落制造/采掘/能源建筑 last_output 汇总，对数归一化）
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const VisionSolverScript = preload("res://scripts/geography/vision_solver.gd")
 
 const PAGE_LIMIT := 512
 const MAX_PAGES := 4
@@ -77,6 +78,8 @@ static func sample_admin_districts(map: MapData, country_facade, generator = nul
 			owner_slot = int(slot_by_did.get(did, -1))
 		if owner_slot < 0 and did <= 0:
 			continue
+		if not _district_cell_shown(map, i):
+			continue
 		d_valid[i] = 1
 		var is_for := 1 if (player_slot >= 0 and owner_slot >= 0 and owner_slot != player_slot) else 0
 		d_foreign[i] = is_for
@@ -87,7 +90,7 @@ static func sample_admin_districts(map: MapData, country_facade, generator = nul
 		topo_hash = int((topo_hash ^ ((did + 3) * 131 + owner_slot * 17 + i)) * 16777619) & 0x7FFFFFFF
 
 	for c in centers:
-		if c >= 0 and c < n_cells:
+		if c >= 0 and c < n_cells and _district_cell_shown(map, c):
 			d_centers[c] = 1
 			if d_valid[c] == 0 and (c >= is_water_arr.size() or is_water_arr[c] == 0):
 				d_valid[c] = 1
@@ -115,6 +118,14 @@ static func sample_admin_districts(map: MapData, country_facade, generator = nul
 		"country_capital_cells": capital_cells,
 		"settlement_names_by_cell": settlement_names_by_cell,
 	}
+
+
+## 辖区图层会画到警告图标之上，因此不能再靠迷雾盖住未揭开的格子。
+static func _district_cell_shown(map: MapData, idx: int) -> bool:
+	var state := VisionSolverScript.displayed_fog_state(map, idx)
+	if state == VisionSolverScript.FOG_UNAVAILABLE:
+		state = VisionSolverScript.fog_state(map, idx)
+	return state == VisionSolverScript.FOG_VISIBLE
 
 
 static func _resolve_player_slot(generator, country_facade, cell_owners: PackedInt32Array) -> int:
@@ -267,19 +278,24 @@ static func _sample_sector_output(map: MapData, economy_facade, country_handle: 
 			continue
 		var type_ids: PackedStringArray = snap.get("building_type_ids", PackedStringArray())
 		var group_types: PackedInt32Array = snap.get("group_type_ids", PackedInt32Array())
+		var group_counts: PackedInt64Array = snap.get("group_counts", PackedInt64Array())
 		var last_output: PackedInt64Array = snap.get("last_output", PackedInt64Array())
 		var total_out := 0.0
+		var has_sector := false
 		var count := mini(group_types.size(), last_output.size())
 		for i in range(count):
 			var t_idx := int(group_types[i])
 			if t_idx < 0 or t_idx >= type_ids.size():
 				continue
+			if i < group_counts.size() and int(group_counts[i]) <= 0:
+				continue
 			var sec := int(sector_by_building.get(String(type_ids[t_idx]), -1))
 			var matches := (sec == SECTOR_AGRICULTURE) if want_agri \
 				else (sec == SECTOR_MANUFACTURING or sec == SECTOR_EXTRACTIVE or sec == SECTOR_ENERGY)
 			if matches:
+				has_sector = true
 				total_out += maxf(0.0, float(last_output[i]))
-		if total_out > 0.0:
+		if has_sector:
 			valid[cell] = 1
 			raw_values[cell] = total_out
 			if total_out > max_val:
@@ -332,14 +348,34 @@ static func _collect_settlements(economy_facade, country_handle: int) -> Array[D
 	return out
 
 
+static func _sector_columns(source: Dictionary) -> Array:
+	var ids: PackedStringArray = source.get("building_type_ids", PackedStringArray())
+	if ids.is_empty():
+		ids = source.get("building_ids", PackedStringArray())
+	var sectors: PackedInt32Array = source.get("building_economic_sectors", PackedInt32Array())
+	if sectors.is_empty():
+		sectors = source.get("building_sectors", PackedInt32Array())
+	return [ids, sectors]
+
+
+## 正式门面只有 `construction_type_columns()`，列名是 building_type_ids /
+## building_economic_sectors。旧测试夹具把列塞在 display_catalog 里，两种都认。
 static func _building_sector_map(economy_facade) -> Dictionary:
 	var out := {}
-	if economy_facade == null or not economy_facade.has_method("display_catalog"):
+	if economy_facade == null:
 		return out
-	var catalog: Dictionary = economy_facade.display_catalog()
-	var cols: Dictionary = catalog.get("construction_type_columns", {})
-	var ids: PackedStringArray = cols.get("building_ids", PackedStringArray())
-	var sectors: PackedInt32Array = cols.get("building_sectors", PackedInt32Array())
+	var ids := PackedStringArray()
+	var sectors := PackedInt32Array()
+	if economy_facade.has_method("construction_type_columns"):
+		var pair: Array = _sector_columns(economy_facade.construction_type_columns())
+		ids = pair[0]
+		sectors = pair[1]
+	if ids.is_empty() and economy_facade.has_method("display_catalog"):
+		var catalog: Dictionary = economy_facade.display_catalog()
+		var nested: Dictionary = catalog.get("construction_type_columns", {})
+		var pair: Array = _sector_columns(nested if not nested.is_empty() else catalog)
+		ids = pair[0]
+		sectors = pair[1]
 	for i in range(mini(ids.size(), sectors.size())):
 		out[String(ids[i])] = int(sectors[i])
 	return out

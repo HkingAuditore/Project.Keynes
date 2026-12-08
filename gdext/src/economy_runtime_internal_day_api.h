@@ -109,6 +109,16 @@
                                                int32_t filter_id,
                                                int32_t offset,
                                                int32_t limit) const;
+    // Per-cell civil-sector output factor the overview can show.
+    // National layers are the country and sector factors. Local layers are
+    // terrain, landform, and the cell-sector factor. Building-type, research
+    // institution, and family-owned factors stay off this digest.
+    // Unowned cells use only the cell-sector factor.
+    godot::Dictionary cell_sector_output_efficiency(int32_t cell) const;
+    // Same demand/supply weighting as the country summary price indices.
+    // An empty cell list means every cell of the country.
+    godot::Dictionary price_indices_for_cells(
+        int64_t country_handle, const godot::PackedInt32Array &cells) const;
     // Bounded committed projection for automatic, near-map situation icons.
     // No economy state is copied into MapData or the save schema.
     godot::Dictionary cell_situation_snapshot(

@@ -195,6 +195,8 @@
         cohort_has_ration_needs.assign(cohort_count, 0);
     }
     for (int32_t local = 0; local < cohort_count; ++local) {
+        cohort_need_state_offsets[static_cast<size_t>(local)] =
+            static_cast<int32_t>(need_states.size());
         const int32_t slot = slots[local];
         const uint32_t signature_id = population_store().signature_id[slot];
         if (signature_id >= _signatures.size()) {
@@ -204,7 +206,11 @@
         const Signature &signature = _signatures[signature_id];
         const Plan &plan = _plans[signature.plan_id];
         const int64_t population = std::max<int64_t>(0, population_store().population[slot]);
-        if (population <= 0) continue;
+        if (population <= 0) {
+            cohort_need_state_offsets[static_cast<size_t>(local) + 1] =
+                static_cast<int32_t>(need_states.size());
+            continue;
+        }
         const bool ration_cohort = has_state_supplied_needs &&
             profession_is_state_service_only(signature.profession_id);
         // 订单准备不修改家族/人口，缓存只覆盖当前 cohort，换 cohort 即清空。
@@ -241,7 +247,7 @@
                 }
                 // Welfare target only. `desired_units` stays 0 so clearing,
                 // budgeting and fallback never see this need.
-                need_states.push_back({local, need_index, 0, 0, 0, ration_target});
+                need_states.push_back({local, need_index, 0, 0, 0, 0, 0, 0, ration_target});
                 if (ration_target > 0)
                     cohort_has_ration_needs[static_cast<size_t>(local)] = 1;
                 continue;
@@ -324,7 +330,7 @@
             }
             if (score_sum <= 0) {
                 if (living_target > 0)
-                    need_states.push_back({local, need_index, 0, 0, 0, living_target});
+                    need_states.push_back({local, need_index, 0, 0, 0, 0, 0, 0, living_target});
                 continue;
             }
             int64_t ordinary_desired = desired_need_units(
@@ -351,11 +357,11 @@
             const int64_t desired = std::max(ordinary_desired, survival_floor);
             if (desired <= 0) {
                 if (living_target > 0)
-                    need_states.push_back({local, need_index, 0, 0, 0, living_target});
+                    need_states.push_back({local, need_index, 0, 0, 0, 0, 0, 0, living_target});
                 continue;
             }
             const int32_t state_index = static_cast<int32_t>(need_states.size());
-            need_states.push_back({local, need_index, desired, 0, 0, living_target});
+            need_states.push_back({local, need_index, desired, 0, 0, 0, 0, 0, living_target});
             cohort_desired[local] = saturating_add(cohort_desired[local], desired, sat);
             int64_t prefix_score = 0;
             int64_t allocated = 0;
@@ -381,7 +387,59 @@
             ++result.processed_needs;
             result.processed_variants += need.variant_count;
         }
+        cohort_need_state_offsets[static_cast<size_t>(local) + 1] =
+            static_cast<int32_t>(need_states.size());
     }
+    constexpr int64_t Q16_FAST_MUL_LIMIT =
+        std::numeric_limits<int64_t>::max() >> 16;
+    const auto mul_q16_fast = [&](int64_t value, int32_t factor_q16) -> int64_t {
+        if (value <= 0 || factor_q16 <= 0) return 0;
+        if (factor_q16 == Q16_ONE) return value;
+        if (value <= Q16_FAST_MUL_LIMIT && factor_q16 <= Q16_ONE) {
+            return (value * static_cast<int64_t>(factor_q16)) >> 16;
+        }
+        return mul_div_sat(value, factor_q16, Q16_ONE, sat);
+    };
+    const auto record_variant_fill = [&](int32_t need_state_index,
+                                         int32_t variant_index,
+                                         int64_t filled) {
+        if (filled <= 0 || need_state_index < 0 ||
+            need_state_index >= static_cast<int32_t>(need_states.size()) ||
+            variant_index < 0 ||
+            variant_index >= static_cast<int32_t>(_variants.size())) return;
+        NeedState &state = need_states[need_state_index];
+        state.filled_units = saturating_add(state.filled_units, filled, sat);
+        const VariantChoice &variant = _variants[variant_index];
+        const int64_t grade_weighted = mul_q16_fast(
+            filled, variant.satisfaction_grade_q16);
+        state.filled_grade_weighted = saturating_add(
+            state.filled_grade_weighted, grade_weighted, sat);
+        if (variant.bonus_need_stable_id >= 0 && variant.bonus_ratio_q16 > 0) {
+            const int32_t local = state.local_cohort;
+            if (local >= 0 &&
+                static_cast<size_t>(local + 1) < cohort_need_state_offsets.size()) {
+                const int32_t begin = cohort_need_state_offsets[static_cast<size_t>(local)];
+                const int32_t end = cohort_need_state_offsets[static_cast<size_t>(local) + 1];
+                for (int32_t idx = begin; idx < end; ++idx) {
+                    NeedState &target = need_states[idx];
+                    if (_needs[target.need_index].stable_id !=
+                        variant.bonus_need_stable_id) continue;
+                    if (target.living_target_units <= 0) break;
+                    const int64_t bonus_units = mul_q16_fast(
+                        filled, variant.bonus_ratio_q16);
+                    if (bonus_units > 0) {
+                        target.bonus_filled_units = saturating_add(
+                            target.bonus_filled_units, bonus_units, sat);
+                        const int64_t bonus_grade = mul_q16_fast(
+                            bonus_units, variant.bonus_grade_q16);
+                        target.bonus_grade_weighted = saturating_add(
+                            target.bonus_grade_weighted, bonus_grade, sat);
+                    }
+                    break;
+                }
+            }
+        }
+    };
     auto retained_begin = [&](int32_t owner_slot, int32_t good_id) {
         return std::lower_bound(
             _owner_retained_outputs.begin(), _owner_retained_outputs.end(),
@@ -456,8 +514,7 @@
             result.retained_output_consumed = saturating_add(
                 result.retained_output_consumed, used, sat);
         }
-        need_states[order.need_index].filled_units = saturating_add(
-            need_states[order.need_index].filled_units, retained_capacity, sat);
+        record_variant_fill(order.need_index, order.variant_index, retained_capacity);
         order.desired_units -= retained_capacity;
     }
     // Exact plan variants consume retained output first. Any remaining

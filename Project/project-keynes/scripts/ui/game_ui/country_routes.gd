@@ -270,6 +270,9 @@ func _on_inspector_tab_data_requested(host, tab_id: String) -> void:
 		return
 	host._invalidate_live_revision()
 	host._pending_object_request.clear()
+	if tab_id == "economy" and host._right_panel.has_method("economy_segment") \
+			and host._inspector_view_model.has_method("set_economy_segment"):
+		host._inspector_view_model.set_economy_segment(host._right_panel.economy_segment())
 	var category = host._inspector_view_model.build_tab_category(host._selected_cell, tab_id)
 	host._right_panel.set_tab_category(tab_id, category)
 	host._pending_inspector_tab = tab_id if bool(category.get("data_pending", false)) else ""
@@ -296,6 +299,9 @@ func _retry_inspector_reads(host, generation: int) -> void:
 	if not host._pending_inspector_tab.is_empty():
 		var tab_id = host._pending_inspector_tab
 		if tab_id == host._right_panel.current_tab():
+			if tab_id == "economy" and host._right_panel.has_method("economy_segment") \
+					and host._inspector_view_model.has_method("set_economy_segment"):
+				host._inspector_view_model.set_economy_segment(host._right_panel.economy_segment())
 			var category = host._inspector_view_model.build_tab_category(host._selected_cell, tab_id)
 			host._right_panel.apply_live_patch({"tab_id": tab_id, "category": category})
 			if not bool(category.get("data_pending", false)):

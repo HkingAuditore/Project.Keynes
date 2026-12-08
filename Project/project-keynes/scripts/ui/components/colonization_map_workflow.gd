@@ -276,7 +276,16 @@ static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
 	var source := owner._source_city.text if owner._source_filter >= 0 else "待选城市"
 	var family := String(owner._selected_quote.get("display_name", "待选家族"))
 	owner._state.workflow.text = "%s → %s → %s" % [source, family, owner._cell_name(owner._target_cell)]
-	owner._state.footer_selection.text = "已选：%s" % family if not owner._selected_quote.is_empty() else "点击家族确定派遣对象"
+	var waiting_for_family := owner._selected_quote.is_empty()
+	if owner._current_tab == "quotes" and owner._subtitle != null and owner._target_cell >= 0:
+		if owner._multi_city_directory() and owner._state.expanded_source_cell < 0:
+			owner._subtitle.text = "选择出发城市"
+		elif waiting_for_family:
+			owner._subtitle.text = "选择要派遣的家族"
+	if waiting_for_family and owner._multi_city_directory() and owner._state.expanded_source_cell < 0:
+		owner._state.footer_selection.text = "点击城市查看可派遣家族"
+	else:
+		owner._state.footer_selection.text = "已选：%s" % family if not waiting_for_family else "点击家族确定派遣对象"
 	owner._subtitle.text = owner._stage_hint()
 	owner._subtitle.visible = not owner._subtitle.text.is_empty()
 	# 目的地这一格显示真实地名：点地图能改，但玩家首先要能确认「现在打的是哪」。
@@ -403,6 +412,21 @@ static func _quote_key(quote: Dictionary) -> String:
 
 
 
+static func _multi_city_directory(owner: ColonizationPlannerPanel) -> bool:
+	if owner == null or not owner._directory_mode:
+		return false
+	var seen := {}
+	for row_value in owner._quote_row_refs.values():
+		var row := row_value as Button
+		if row == null or not is_instance_valid(row):
+			continue
+		var quote: Dictionary = row.get_meta("quote", {})
+		if quote.is_empty():
+			continue
+		seen[int(quote.get("source_cell", -1))] = true
+	return seen.size() > 1
+
+
 static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 	if owner._current_tab != "quotes":
 		return
@@ -413,19 +437,7 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 	added.sort_custom(func(a, b) -> bool:
 		var left: Dictionary = owner._quote_row_refs[a].get_meta("quote", {})
 		var right: Dictionary = owner._quote_row_refs[b].get_meta("quote", {})
-		var sort_mode := owner._sort.selected
-		if sort_mode == 0:
-			var left_days := int(left.get("travel_days", 9999))
-			var right_days := int(right.get("travel_days", 9999))
-			if left_days != right_days:
-				return left_days < right_days
-			if int(left.get("maximum_population", 0)) != int(right.get("maximum_population", 0)):
-				return int(left.get("maximum_population", 0)) > int(right.get("maximum_population", 0))
-		elif sort_mode == 1 or sort_mode == 2:
-			var field := "prestige_level" if sort_mode == 2 else "maximum_population"
-			if int(left.get(field, 0)) != int(right.get(field, 0)):
-				return int(left.get(field, 0)) > int(right.get(field, 0))
-		return String(left.get("display_name", "")) < String(right.get("display_name", "")))
+		return _family_before(left, right, owner._sort.selected))
 	owner._display_order.append_array(added)
 	var query := owner._search.text.strip_edges().to_lower()
 	var sources: Array = []
@@ -435,45 +447,47 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			var source := int(quote.get("source_cell", -1))
 			if not sources.has(source):
 				sources.append(source)
+	var directory_multi := owner._directory_mode and sources.size() > 1
+	var rollup := _city_rollups(owner, sources)
 	sources.sort_custom(func(a, b) -> bool:
-		var da := int(owner._state.source_travel_days.get(int(a), 999999))
-		var db := int(owner._state.source_travel_days.get(int(b), 999999))
-		if da != db:
-			return da < db
-		return int(a) < int(b))
-	if owner._state.source_filter_cell >= 0 and not sources.has(owner._state.source_filter_cell):
-		owner._state.source_filter_cell = -1
-	_refresh_source_filter_bar(owner, sources)
-	var active_source_filter := owner._state.source_filter_cell
+		return _city_before(owner, int(a), int(b), rollup))
+	if owner._state.expanded_source_cell >= 0 and not sources.has(owner._state.expanded_source_cell):
+		owner._state.expanded_source_cell = -1
+	if directory_multi and not query.is_empty():
+		var hits: Array[int] = []
+		for source in sources:
+			if _city_matches_query(owner, int(source), query):
+				hits.append(int(source))
+		if hits.size() == 1:
+			owner._state.expanded_source_cell = hits[0]
+	_refresh_city_sort_bar(owner, directory_multi)
+	_sync_family_sort_visibility(owner, directory_multi)
+	if owner._search != null:
+		owner._search.placeholder_text = "搜索城市或世家" if directory_multi else "搜索世家名号"
 	var child_index := 0
 	for header in owner._source_headers.values():
 		header.visible = false
 	for source in sources:
-		var source_allowed := active_source_filter < 0 or int(source) == active_source_filter
 		var source_index := owner._source_city.get_item_index(source)
 		var city := owner._source_city.get_item_text(source_index) if source_index >= 0 else owner._cell_name(source)
-		var header := owner._source_headers.get(source) as Label
-		if header == null:
-			header = Label.new()
-			header.set_meta("source_header", true)
-			header.theme_type_variation = &"PKDossierSectionTitle"
-			header.autowrap_mode = TextServer.AUTOWRAP_OFF
-			header.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			owner._list.add_child(header)
-			owner._source_headers[source] = header
-		var source_days := int(owner._state.source_travel_days.get(int(source), 0))
-		header.text = "%s · %d 日" % [city, source_days] if source_days > 0 else city
-		owner._list.move_child(header, child_index)
-		child_index += 1
+		var city_hit := query.is_empty() or _city_matches_query(owner, int(source), query)
+		if directory_multi:
+			var header := _ensure_city_row(owner, int(source))
+			_paint_city_row(owner, header, int(source), city, rollup)
+			header.visible = city_hit
+			if header.visible:
+				owner._list.move_child(header, child_index)
+				child_index += 1
+		var show_families := not directory_multi or int(source) == owner._state.expanded_source_cell
 		for key in owner._display_order:
 			if not owner._quote_row_refs.has(key):
 				continue
 			var row := owner._quote_row_refs[key] as Button
 			var quote: Dictionary = row.get_meta("quote", {})
-			if int(quote.get("source_cell", -1)) != source:
+			if int(quote.get("source_cell", -1)) != int(source):
 				continue
-			row.visible = source_allowed and (query.is_empty() or (city + String(quote.get("display_name", ""))).to_lower().contains(query))
-			header.visible = header.visible or row.visible
+			var family_hit := query.is_empty() or (city + String(quote.get("display_name", ""))).to_lower().contains(query)
+			row.visible = show_families and city_hit and family_hit
 			owner._list.move_child(row, child_index)
 			child_index += 1
 	var focus_rows: Array[Button] = []
@@ -489,46 +503,195 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			owner._show_family_preview(owner._selected_quote)
 
 
-static func _refresh_source_filter_bar(owner: ColonizationPlannerPanel, sources: Array) -> void:
+static func _family_before(left: Dictionary, right: Dictionary, sort_mode: int) -> bool:
+	if sort_mode <= 0:
+		if int(left.get("maximum_population", 0)) != int(right.get("maximum_population", 0)):
+			return int(left.get("maximum_population", 0)) > int(right.get("maximum_population", 0))
+	elif sort_mode == 1:
+		if int(left.get("prestige_level", 0)) != int(right.get("prestige_level", 0)):
+			return int(left.get("prestige_level", 0)) > int(right.get("prestige_level", 0))
+	return String(left.get("display_name", "")) < String(right.get("display_name", ""))
+
+
+static func _city_before(owner: ColonizationPlannerPanel, left: int, right: int, rollup: Dictionary) -> bool:
+	var mode := owner._state.city_sort_mode
+	if mode == 1:
+		var left_pop := int(rollup["population"].get(left, -1))
+		var right_pop := int(rollup["population"].get(right, -1))
+		if left_pop != right_pop:
+			return left_pop > right_pop
+	elif mode == 2:
+		var left_people := int(rollup["dispatchable"].get(left, 0))
+		var right_people := int(rollup["dispatchable"].get(right, 0))
+		if left_people != right_people:
+			return left_people > right_people
+	var left_days := _sort_travel_days(owner, left)
+	var right_days := _sort_travel_days(owner, right)
+	if left_days != right_days:
+		return left_days < right_days
+	return left < right
+
+
+static func _sort_travel_days(owner: ColonizationPlannerPanel, cell: int) -> int:
+	var days := int(owner._state.source_travel_days.get(cell, 0))
+	return days if days > 0 else 999999
+
+
+static func _city_rollups(owner: ColonizationPlannerPanel, sources: Array) -> Dictionary:
+	var dispatchable := {}
+	var families := {}
+	var population := {}
+	var max_population := 0
+	var max_dispatchable := 0
+	var any_population := false
+	for source in sources:
+		var cell := int(source)
+		var people := 0
+		var count := 0
+		for row_value in owner._quote_row_refs.values():
+			var row := row_value as Button
+			if row == null:
+				continue
+			var quote: Dictionary = row.get_meta("quote", {})
+			if int(quote.get("source_cell", -1)) != cell:
+				continue
+			count += 1
+			people += maxi(0, int(quote.get("maximum_population", 0)))
+		dispatchable[cell] = people
+		families[cell] = count
+		max_dispatchable = maxi(max_dispatchable, people)
+		var pop := _read_city_population(owner, cell)
+		population[cell] = pop
+		if pop >= 0:
+			any_population = true
+			max_population = maxi(max_population, pop)
+	return {
+		"dispatchable": dispatchable,
+		"families": families,
+		"population": population,
+		"max_population": max_population,
+		"max_dispatchable": max_dispatchable,
+		"any_population": any_population,
+	}
+
+
+static func _read_city_population(owner: ColonizationPlannerPanel, cell: int) -> int:
+	var inspector = owner._state.prospect_inspector
+	if inspector == null or not inspector.has_method("population_summary"):
+		return -1
+	var summary: Dictionary = inspector.population_summary(cell)
+	if not bool(summary.get("ok", false)) or not summary.has("population"):
+		return -1
+	return int(summary.get("population", -1))
+
+
+static func _city_matches_query(owner: ColonizationPlannerPanel, source: int, query: String) -> bool:
+	if _city_label(owner, source).to_lower().contains(query):
+		return true
+	for row_value in owner._quote_row_refs.values():
+		var row := row_value as Button
+		if row == null:
+			continue
+		var quote: Dictionary = row.get_meta("quote", {})
+		if int(quote.get("source_cell", -1)) != source:
+			continue
+		if String(quote.get("display_name", "")).to_lower().contains(query):
+			return true
+	return false
+
+
+static func _city_label(owner: ColonizationPlannerPanel, source: int) -> String:
+	var source_index := owner._source_city.get_item_index(source)
+	if source_index >= 0:
+		return owner._source_city.get_item_text(source_index)
+	return owner._cell_name(source)
+
+
+static func _ensure_city_row(owner: ColonizationPlannerPanel, source: int) -> Button:
+	var header := owner._source_headers.get(source) as Button
+	if header != null and is_instance_valid(header):
+		return header
+	header = owner.FamilyRowScene.instantiate() as Button
+	header.set_meta("source_header", true)
+	header.set_meta("source_cell", source)
+	header.pressed.connect(owner._on_source_filter_chip_pressed.bind(source))
+	owner._list.add_child(header)
+	owner._source_headers[source] = header
+	return header
+
+
+static func _paint_city_row(owner: ColonizationPlannerPanel, header: Button, source: int,
+		city: String, rollup: Dictionary) -> void:
+	var pop := int(rollup["population"].get(source, -1))
+	var dispatchable := int(rollup["dispatchable"].get(source, 0))
+	var family_count := int(rollup["families"].get(source, 0))
+	var days := int(owner._state.source_travel_days.get(source, 0))
+	var parts := PackedStringArray()
+	parts.append("可派 %s 人" % UITokens.format_compact_number_cn(float(dispatchable), 0))
+	if days > 0:
+		parts.append("%d 日" % days)
+	parts.append("%d 家" % family_count)
+	var population_text := ""
+	var bar := 0.0
+	if pop >= 0 and int(rollup["max_population"]) > 0:
+		population_text = UITokens.format_compact_number_cn(float(pop), 0)
+		bar = float(pop) / float(int(rollup["max_population"]))
+	elif not bool(rollup["any_population"]) and int(rollup["max_dispatchable"]) > 0:
+		bar = float(dispatchable) / float(int(rollup["max_dispatchable"]))
+	var expanded := owner._state.expanded_source_cell == source
+	header.call("set_compact_summary", {
+		"name": city,
+		"population_text": population_text,
+		"effect": " · ".join(parts),
+		"icon": "metric.territory",
+		"accent": UITokens.DOSSIER_OXBLOOD if expanded else UITokens.DOSSIER_BRASS,
+		"bar_ratio": bar,
+		"bar_color": UITokens.DOSSIER_VERDIGRIS,
+	})
+	header.custom_minimum_size.y = 44.0
+	header.call("set_selected_state", expanded)
+
+
+static func _sync_family_sort_visibility(owner: ColonizationPlannerPanel, directory_multi: bool) -> void:
+	var show_family_sort := not directory_multi or owner._state.expanded_source_cell >= 0
+	if owner._sort != null:
+		owner._sort.visible = show_family_sort
+	var sort_icon := owner.get_node_or_null("Margin/Root/Tools/SortIcon") as CanvasItem
+	if sort_icon != null:
+		sort_icon.visible = show_family_sort
+
+
+static func _refresh_city_sort_bar(owner: ColonizationPlannerPanel, show_bar: bool) -> void:
 	var bar := owner._state.source_filter_bar
 	if bar == null:
 		return
-	var show_bar := owner._current_tab == "quotes" and owner._directory_mode and sources.size() > 1
 	if owner._state.source_filter_scroll != null:
 		owner._state.source_filter_scroll.visible = show_bar
 	bar.visible = show_bar
 	if not show_bar:
 		return
-	var id_parts := PackedStringArray()
-	for source in sources:
-		id_parts.append("%d:%d" % [int(source), int(owner._state.source_travel_days.get(int(source), 0))])
-	var identity := "|".join(id_parts)
-	if identity != owner._state.source_filter_identity:
-		owner._state.source_filter_identity = identity
+	if owner._state.city_sort_identity != "city-sort":
+		owner._state.city_sort_identity = "city-sort"
 		for child in bar.get_children():
 			bar.remove_child(child)
 			child.queue_free()
-		_add_source_filter_chip(owner, bar, "全部", -1)
-		for source in sources:
-			var src_cell := int(source)
-			var src_index := owner._source_city.get_item_index(src_cell)
-			var city := owner._source_city.get_item_text(src_index) if src_index >= 0 else owner._cell_name(src_cell)
-			var days := int(owner._state.source_travel_days.get(src_cell, 0))
-			var label := "%s %d日" % [city, days] if days > 0 else city
-			_add_source_filter_chip(owner, bar, label, src_cell)
+		_add_city_sort_chip(owner, bar, "人口", 1)
+		_add_city_sort_chip(owner, bar, "路程", 0)
+		_add_city_sort_chip(owner, bar, "可派", 2)
 	for child in bar.get_children():
 		if child is Button:
-			(child as Button).set_pressed_no_signal(int(child.get_meta("source_cell", -1)) == owner._state.source_filter_cell)
+			(child as Button).set_pressed_no_signal(int(child.get_meta("city_sort", -1)) == owner._state.city_sort_mode)
 
 
-static func _add_source_filter_chip(owner: ColonizationPlannerPanel, bar: BoxContainer,
-		label: String, source_cell: int) -> void:
+static func _add_city_sort_chip(owner: ColonizationPlannerPanel, bar: BoxContainer,
+		label: String, mode: int) -> void:
 	var chip := UIControlParts.button()
 	chip.toggle_mode = true
 	chip.focus_mode = Control.FOCUS_ALL
-	chip.custom_minimum_size = Vector2(0.0, 24.0)
+	chip.custom_minimum_size = Vector2(0.0, 32.0)
 	chip.theme_type_variation = &"PKDossierChip"
 	chip.text = label
-	chip.set_meta("source_cell", source_cell)
-	chip.pressed.connect(owner._on_source_filter_chip_pressed.bind(source_cell))
+	chip.autowrap_mode = TextServer.AUTOWRAP_OFF
+	chip.set_meta("city_sort", mode)
+	chip.pressed.connect(owner._on_city_sort_pressed.bind(mode))
 	bar.add_child(chip)

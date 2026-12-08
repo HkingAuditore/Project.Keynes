@@ -169,8 +169,8 @@ func _inline_mode_case() -> void:
 		and panel._current_tab == "quotes")
 	var row: Button = panel._quote_row_refs.get("3:11")
 	_expect("the first family row is selectable", row != null)
-	_expect("opening a destination auto-selects the first recommended branch",
-		not panel._selected_quote.is_empty() and not panel._start.disabled)
+	_expect("opening a destination lists cities and waits for a family",
+		panel._selected_quote.is_empty() and panel._start.disabled and panel._source_headers.size() >= 2)
 	if row == null:
 		panel.queue_free()
 		return
@@ -281,8 +281,9 @@ func _roster_mode_case() -> void:
 		" target=", panel._target_cell, " tab=", panel._current_tab)
 	_expect("a map click from the roster picks a destination",
 		consumed and panel._target_cell == 26 and panel._current_tab == "quotes")
-	_expect("the roster flow enters directory mode and auto-selects a reachable source",
-		panel._directory_mode and panel._source_filter >= 0 and not panel._start.disabled)
+	_expect("the roster flow enters the city directory without preselecting a family",
+		panel._directory_mode and panel._selected_quote.is_empty() and panel._start.disabled
+		and panel._source_headers.size() >= 2)
 	panel._select_source_cell(3)
 	var row: Button = panel._quote_row_refs.get("3:11")
 	_expect("picking the source city lists its dispatchable families", row != null)

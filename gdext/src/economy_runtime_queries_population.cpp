@@ -473,6 +473,9 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
     PackedInt32Array welfare_need_offsets;
     PackedInt32Array welfare_need_ids;
     PackedInt32Array welfare_need_satisfaction;
+    PackedInt32Array welfare_need_coverage;
+    PackedInt32Array welfare_need_quality_grade;
+    PackedInt32Array welfare_need_bonus_ratio;
     PackedInt32Array welfare_need_weights;
     PackedInt32Array welfare_need_tiers;
     PackedInt64Array wealth_demand_deltas;
@@ -524,6 +527,15 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
             for (int32_t i = 0; i < static_cast<int32_t>(welfare->need_ids.size()); ++i) {
                 welfare_need_ids.push_back(welfare->need_ids[i]);
                 welfare_need_satisfaction.push_back(welfare->need_satisfaction_q16[i]);
+                welfare_need_coverage.push_back(
+                    i < static_cast<int32_t>(welfare->need_coverage_q16.size())
+                        ? welfare->need_coverage_q16[i] : welfare->need_satisfaction_q16[i]);
+                welfare_need_quality_grade.push_back(
+                    i < static_cast<int32_t>(welfare->need_quality_grade_q16.size())
+                        ? welfare->need_quality_grade_q16[i] : static_cast<int32_t>(Q16_ONE));
+                welfare_need_bonus_ratio.push_back(
+                    i < static_cast<int32_t>(welfare->need_bonus_ratio_q16.size())
+                        ? welfare->need_bonus_ratio_q16[i] : 0);
                 welfare_need_weights.push_back(
                     i < static_cast<int32_t>(welfare->need_weight_q16.size())
                         ? welfare->need_weight_q16[i] : 0);
@@ -562,6 +574,9 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
         out["welfare_need_offsets"] = welfare_need_offsets;
         out["welfare_need_ids"] = welfare_need_ids;
         out["welfare_need_satisfaction_q16"] = welfare_need_satisfaction;
+        out["welfare_need_coverage_q16"] = welfare_need_coverage;
+        out["welfare_need_quality_grade_q16"] = welfare_need_quality_grade;
+        out["welfare_need_bonus_ratio_q16"] = welfare_need_bonus_ratio;
         out["welfare_need_weight_q16"] = welfare_need_weights;
         out["welfare_need_tiers"] = welfare_need_tiers;
         out["demand_attribution_good_count"] = market_store().good_count.get();

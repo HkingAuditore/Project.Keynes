@@ -9,12 +9,14 @@ extends Node2D
 ## 3. 设立/迁治选址三色分层预览（新增覆盖 / 邻区划拨 / 迁出退回散地）、点击落印涟漪与待生效虚线官印。
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 
 const MIN_HOVER_ZOOM := 0.35
 const LIFT_PIXELS := 5.2
 const LIFT_SCALE := 1.028
 const SHADOW_OFFSET_PX := Vector2(2.2, 6.0)
 const CELL_SETTLE_START := 1.065
+const BANNER_SEAT_CLEARANCE_RATIO := 1.38
 
 var _source_viewport: Viewport = null
 var _camera: MapCamera = null
@@ -59,13 +61,30 @@ var _ripple_cell: int = -1
 var _ripple_t: float = 0.0
 var _ripple_tween: Tween = null
 var _unit_hex := PackedVector2Array()
-
+var _tag_style: StyleBoxTexture
 
 func _ready() -> void:
 	top_level = true
 	z_index = 8
 	_rebuild_unit_hex()
 
+func _tag_stylebox() -> StyleBoxTexture:
+	if _tag_style == null:
+		_tag_style = StyleBoxTexture.new()
+		_tag_style.texture = TagTexture
+		_tag_style.texture_margin_left = 18.0
+		_tag_style.texture_margin_top = 24.0
+		_tag_style.texture_margin_right = 26.0
+		_tag_style.texture_margin_bottom = 16.0
+		_tag_style.expand_margin_left = 6.0
+		_tag_style.expand_margin_top = 7.0
+		_tag_style.expand_margin_right = 5.0
+		_tag_style.expand_margin_bottom = 6.0
+		_tag_style.content_margin_left = 2.0
+		_tag_style.content_margin_top = 2.0
+		_tag_style.content_margin_right = 2.0
+		_tag_style.content_margin_bottom = 2.0
+	return _tag_style
 
 func _rebuild_unit_hex() -> void:
 	_unit_hex.resize(6)
@@ -585,16 +604,14 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 			draw_line(la, lb, outer_ink, outer_w, true)
 			draw_line(la, lb, inner_rim, inner_w, true)
 
-		# 4. 抬升面上的治所星徽
+		# 4. 抬升面上的治所剪纸印章
 		if bool(_active_geom.has_seat):
 			var sp0: Vector2 = _active_geom.seat_pos + tile_v
 			var lsp := _transform_lifted(sp0, c_world, t, zc)
-			var star_r := _hex_size * (0.44 if bool(_active_geom.is_capital) else 0.36) * lerpf(1.0, LIFT_SCALE, t)
-			if bool(_active_geom.is_capital):
-				draw_circle(lsp, star_r * 1.22, Color(0.76, 0.24, 0.18, 0.94 * alpha_t))
-				draw_circle(lsp, star_r * 0.96, Color(0.20, 0.12, 0.07, 0.94 * alpha_t))
-			_draw_star_poly(lsp, star_r * 1.15, star_r * 0.50, Color(0.15, 0.09, 0.04, 0.92 * alpha_t))
-			_draw_star_poly(lsp, star_r, star_r * 0.43, Color(1.0, 0.88, 0.42, 0.98 * alpha_t))
+			var seat_size := _hex_size * (1.46 if bool(_active_geom.is_capital) else 1.30) \
+				* lerpf(1.0, LIFT_SCALE, t)
+			IconCatalog.draw_icon(self, &"map.admin_district_center",
+				Rect2(lsp - Vector2.ONE * seat_size * 0.5, Vector2.ONE * seat_size), alpha_t)
 
 		# 5. 行政专题图下悬停外国区划时，柔和淡显外国「国名 · 区划名」纸签
 		if is_foreign and is_admin_mode:
@@ -604,7 +621,7 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 				if bool(_active_geom.has_seat):
 					var lsp2 := _transform_lifted(_active_geom.seat_pos + tile_v, c_world, t, zc)
 					if bpos.distance_to(lsp2) < _hex_size * 0.95:
-						bpos = lsp2 + Vector2(0.0, _hex_size * 0.92)
+						bpos = lsp2 + Vector2(0.0, _hex_size * BANNER_SEAT_CLEARANCE_RATIO)
 				_draw_papercut_banner(bpos, f_banner, swatch, alpha_t)
 
 
@@ -688,9 +705,9 @@ func _draw_planning_preview(offsets: PackedFloat32Array, zc: float) -> void:
 			if c_obj != null:
 				var cpos := HexUtils.cube_to_world(c_obj.q, c_obj.r, _hex_size) + tile_v
 				if valid:
-					draw_circle(cpos, _hex_size * 0.56, Color(0.76, 0.24, 0.18, 0.90))
-					draw_circle(cpos, _hex_size * 0.44, Color(0.98, 0.93, 0.82, 0.95))
-					_draw_star_poly(cpos, _hex_size * 0.36, _hex_size * 0.16, Color(0.76, 0.24, 0.18, 0.98))
+					IconCatalog.draw_icon(self, &"map.admin_district_center",
+						Rect2(cpos - Vector2.ONE * _hex_size * 0.63,
+							Vector2.ONE * _hex_size * 1.26), 0.92)
 				else:
 					_draw_hex_poly(cpos, _hex_size * 0.96, Color(0.68, 0.18, 0.16, 0.24))
 					_draw_hex_ring(cpos, _hex_size * 0.96, Color(0.82, 0.24, 0.20, 0.92), lw * 1.1)
@@ -710,8 +727,9 @@ func _draw_pending_seats(offsets: PackedFloat32Array, zc: float) -> void:
 		for ox in offsets:
 			var pos := base_pos + Vector2(float(ox), 0.0)
 			_draw_hex_dashed(pos, _hex_size * 0.92, Color(0.82, 0.28, 0.20, 0.88), lw)
-			draw_circle(pos, _hex_size * 0.42, Color(0.76, 0.24, 0.18, 0.82))
-			_draw_star_poly(pos, _hex_size * 0.30, _hex_size * 0.13, Color(0.98, 0.90, 0.62, 0.95))
+			IconCatalog.draw_icon(self, &"map.admin_district_center",
+				Rect2(pos - Vector2.ONE * _hex_size * 0.55,
+					Vector2.ONE * _hex_size * 1.10), 0.62)
 
 
 func _draw_stamp_ripple(offsets: PackedFloat32Array, zc: float) -> void:
@@ -755,35 +773,27 @@ func _draw_hex_dashed(center: Vector2, r: float, col: Color, width: float) -> vo
 		draw_line(m2, b, col, width, true)
 
 
-func _draw_star_poly(center: Vector2, outer_r: float, inner_r: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	pts.resize(10)
-	for i in range(10):
-		var rad := outer_r if (i % 2 == 0) else inner_r
-		var ang := -PI * 0.5 + float(i) * (TAU / 10.0)
-		pts[i] = center + Vector2(cos(ang), sin(ang)) * rad
-	draw_colored_polygon(pts, col)
-
-
 func _draw_papercut_banner(pos: Vector2, text: String, swatch: Color, alpha: float) -> void:
-	var font: Font = ThemeDB.fallback_font
-	if font == null or text.is_empty():
+	if text.is_empty():
 		return
-	var font_size := 11
+	var font: Font = UITokens.UI_FONT_BOLD
+	var font_size := 15
 	var text_sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var pad_x := 8.0
-	var pad_y := 3.5
-	var dot_w := 10.0
-	var box_w := text_sz.x + pad_x * 2.0 + dot_w
-	var box_h := maxf(text_sz.y, 14.0) + pad_y * 2.0
-	var rect := Rect2(pos - Vector2(box_w * 0.5, box_h * 0.5), Vector2(box_w, box_h))
-	draw_rect(Rect2(rect.position + Vector2(1.0, 2.0), rect.size), Color(0.08, 0.05, 0.03, 0.35 * alpha), true)
-	draw_rect(rect, Color(0.95, 0.92, 0.85, 0.94 * alpha), true)
-	draw_rect(rect, Color(0.32, 0.24, 0.17, 0.72 * alpha), false, 1.2)
-	var dot_c := Vector2(rect.position.x + pad_x + 3.0, rect.position.y + box_h * 0.5)
-	draw_circle(dot_c, 3.5, Color(0.16, 0.11, 0.07, 0.85 * alpha))
-	draw_circle(dot_c, 2.6, Color(swatch.r, swatch.g, swatch.b, alpha))
-	var baseline := Vector2(rect.position.x + pad_x + dot_w,
-		rect.position.y + pad_y + font.get_ascent(font_size) - 1.0)
+	var inv_z := 1.0 / _zoom_comp()
+	var content_w := text_sz.x + 20.0
+	var content_h := maxf(text_sz.y, float(font_size)) + 8.0
+	var rect := Rect2(Vector2(-content_w * 0.5 - 11.0, -content_h * 0.5 - 13.0),
+		Vector2(content_w + 22.0, content_h + 26.0))
+	var paper := _tag_stylebox().duplicate() as StyleBoxTexture
+	paper.modulate_color = Color(1.0, 1.0, 1.0, alpha)
+	draw_set_transform(pos, 0.0, Vector2.ONE * inv_z)
+	draw_style_box(paper, rect)
+	var dot_c := Vector2(rect.position.x + 24.0, rect.position.y + rect.size.y * 0.5)
+	draw_circle(dot_c, 3.6, Color(UITokens.DOSSIER_INK, 0.85 * alpha))
+	draw_circle(dot_c, 2.7, Color(swatch, alpha))
+	var baseline := Vector2(rect.position.x + 31.0,
+		rect.position.y + rect.size.y * 0.5 + font.get_ascent(font_size) * 0.5
+			- font.get_descent(font_size) * 0.5 - 1.0)
 	draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-		Color(0.17, 0.12, 0.08, 0.96 * alpha))
+		Color(UITokens.DOSSIER_INK, 0.96 * alpha))
+	draw_set_transform(Vector2.ZERO)

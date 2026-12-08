@@ -278,6 +278,17 @@ func build_live_patch(
 	return LiveProjection.build_live_patch(self, cell, current_tab, include_category, population_summary_override, include_details)
 
 
+var _economy_segment := "population"
+
+
+func economy_segment() -> String:
+	return _economy_segment
+
+
+func set_economy_segment(segment: String) -> void:
+	_economy_segment = segment if segment in ["population", "market", "buildings"] else "population"
+
+
 func build_tab_category(cell: HexCell, tab_id: String) -> Dictionary:
 	return LiveProjection.build_tab_category(self, cell, tab_id)
 

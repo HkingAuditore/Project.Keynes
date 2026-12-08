@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/packed_byte_array.hpp>
 #include <godot_cpp/variant/packed_int32_array.hpp>
@@ -41,19 +42,69 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
         }
     }
     const int32_t goods = market_store().good_count.get();
-    // Catalog derivation is done once per bounded batch, never once per cell.
-    // Need tiers supply semantics; commodity filenames/categories do not.
-    std::vector<uint8_t> household_kind(static_cast<size_t>(goods), 0);
-    for (const Need &need : _needs) {
-        const uint8_t bit = need.satisfaction_tier <= SAT_DIM_BASIC ? 1 : 2;
-        for (int32_t v = 0; v < need.variant_count; ++v) {
-            const VariantChoice &variant = _variants[need.variant_begin + v];
-            for (int32_t c = 0; c < variant.component_count; ++c) {
-                const int32_t good = _components[variant.component_begin + c].good_id;
-                if (good >= 0 && good < goods) household_kind[good] |= bit;
+    // Co-candidates on one recipe edge or one construction group can replace
+    // each other. A reserved good is not a shortage while any of them is on
+    // the shelf. Built once per batch.
+    std::vector<std::vector<int32_t>> substitute_goods(static_cast<size_t>(std::max(0, goods)));
+    std::vector<int32_t> seen_good(static_cast<size_t>(std::max(0, goods)), 0);
+    int32_t seen_stamp = 0;
+    auto link_substitutes = [&](const std::vector<int32_t> &group) {
+        if (++seen_stamp == std::numeric_limits<int32_t>::max()) {
+            std::fill(seen_good.begin(), seen_good.end(), 0);
+            seen_stamp = 1;
+        }
+        std::vector<int32_t> unique;
+        unique.reserve(group.size());
+        for (const int32_t good : group) {
+            if (good < 0 || good >= goods || seen_good[static_cast<size_t>(good)] == seen_stamp) {
+                continue;
+            }
+            seen_good[static_cast<size_t>(good)] = seen_stamp;
+            unique.push_back(good);
+        }
+        if (unique.size() < 2) return;
+        for (const int32_t good : unique) {
+            auto &alts = substitute_goods[static_cast<size_t>(good)];
+            for (const int32_t other : unique) {
+                if (other != good) alts.push_back(other);
+            }
+        }
+    };
+    {
+        std::vector<int32_t> group;
+        for (const ProductionInput &input : _building_inputs) {
+            group.clear();
+            for (int32_t c = input.candidate_begin;
+                 c < input.candidate_begin + input.candidate_count; ++c) {
+                if (c < 0 || c >= static_cast<int32_t>(_building_input_candidates.size())) break;
+                group.push_back(_building_input_candidates[static_cast<size_t>(c)].good_id);
+            }
+            link_substitutes(group);
+        }
+        if (_building_construction_candidate_offsets.size() ==
+                _building_construction_goods.size() + 1) {
+            for (int32_t slot = 0; slot < static_cast<int32_t>(
+                     _building_construction_goods.size()); ++slot) {
+                group.clear();
+                const int32_t begin = _building_construction_candidate_offsets[static_cast<size_t>(slot)];
+                const int32_t end = _building_construction_candidate_offsets[static_cast<size_t>(slot) + 1];
+                for (int32_t c = begin; c < end; ++c) {
+                    if (c < 0 || c >= static_cast<int32_t>(
+                            _building_construction_candidates.size())) break;
+                    group.push_back(_building_construction_candidates[static_cast<size_t>(c)].good_id);
+                }
+                link_substitutes(group);
             }
         }
     }
+    auto shelf_purchasable = [&](int32_t market, int32_t good) -> bool {
+        if (market < 0 || good < 0 || good >= goods) return false;
+        if (good < static_cast<int32_t>(_good_storage_modes.size()) &&
+            _good_storage_modes[static_cast<size_t>(good)] == 1) {
+            return true;
+        }
+        return market_store().stock[market_store().index(market, good)] > 0;
+    };
     PackedByteArray flags;
     PackedInt32Array severity, causes, worst_classes, market_ids, district_ids;
     PackedInt64Array state_days;
@@ -126,17 +177,39 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
         if (people > 0) {
             severity[base + 6] = static_cast<int32_t>(std::clamp<int64_t>(
                 mul_div_sat(unemployed, Q16_ONE, people, sat), 0, Q16_ONE - 1));
-            for (int32_t good = 0; good < goods; ++good) {
-                ++scanned_goods;
-                const int64_t index = market_store().index(market, good);
-                const int32_t shortage = market_store().last_shortage_q16[index];
-                if (shortage <= 0) continue;
-                const int32_t kind = (household_kind[good] & 1) ? 0 :
-                    ((household_kind[good] & 2) ? 2 : -1);
-                if (kind >= 0 && shortage > severity[base + kind]) {
-                    severity[base + kind] = shortage;
-                    causes[row * 3 + kind] = good;
+            // A need is short only when none of its variants can be bought.
+            // One in-stock recipe covers the need, even if a sibling good is empty.
+            for (const Need &need : _needs) {
+                const int32_t kind = need.satisfaction_tier <= SAT_DIM_BASIC ? 0 : 2;
+                bool covered = false;
+                bool pressured = false;
+                int32_t worst = 0;
+                int32_t cause = -1;
+                for (int32_t v = 0; v < need.variant_count; ++v) {
+                    const VariantChoice &variant = _variants[need.variant_begin + v];
+                    if (variant.component_count <= 0) continue;
+                    bool variant_buyable = true;
+                    for (int32_t c = 0; c < variant.component_count; ++c) {
+                        ++scanned_goods;
+                        const int32_t good = _components[variant.component_begin + c].good_id;
+                        if (good < 0 || good >= goods) {
+                            variant_buyable = false;
+                            continue;
+                        }
+                        const int32_t shortage = market_store().last_shortage_q16[
+                            market_store().index(market, good)];
+                        if (shortage > 0) pressured = true;
+                        if (!shelf_purchasable(market, good)) variant_buyable = false;
+                        if (shortage > worst) {
+                            worst = shortage;
+                            cause = good;
+                        }
+                    }
+                    if (variant_buyable) covered = true;
                 }
+                if (covered || !pressured || worst <= severity[base + kind]) continue;
+                severity[base + kind] = worst;
+                causes[row * 3 + kind] = cause;
             }
         }
         // Industrial pressure uses actual recipe/maintenance reservations,
@@ -150,7 +223,17 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
                 const int64_t construction = static_cast<size_t>(signal) < _construction_material_reserve.size()
                     ? _construction_material_reserve[signal] : 0;
                 const int64_t required = std::max(input, construction);
-                if (required <= 0) continue;
+                if (required <= 0 || good < 0 || good >= goods) continue;
+                bool substitute_buyable = false;
+                if (good < static_cast<int32_t>(substitute_goods.size())) {
+                    for (const int32_t alt : substitute_goods[static_cast<size_t>(good)]) {
+                        if (shelf_purchasable(market, alt)) {
+                            substitute_buyable = true;
+                            break;
+                        }
+                    }
+                }
+                if (substitute_buyable) continue;
                 const int64_t stock = std::max<int64_t>(0, market_store().stock[market_store().index(market, good)]);
                 const int32_t gap = static_cast<int32_t>(std::clamp<int64_t>(
                     mul_div_sat(std::max<int64_t>(0, required - stock), Q16_ONE,

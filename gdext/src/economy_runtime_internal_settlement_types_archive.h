@@ -20,6 +20,9 @@
                 welfare_bytes += static_cast<int64_t>(
                     entry.need_ids.capacity() * sizeof(int32_t) +
                     entry.need_satisfaction_q16.capacity() * sizeof(int32_t) +
+                    entry.need_coverage_q16.capacity() * sizeof(int32_t) +
+                    entry.need_quality_grade_q16.capacity() * sizeof(int32_t) +
+                    entry.need_bonus_ratio_q16.capacity() * sizeof(int32_t) +
                     entry.need_weight_q16.capacity() * sizeof(int32_t) +
                     entry.need_tiers.capacity() * sizeof(int32_t) +
                     entry.previous_demand_per_capita_daily.capacity() * sizeof(int64_t) +

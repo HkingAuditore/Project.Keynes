@@ -28,7 +28,8 @@ var _touch_dragged := false
 func _init() -> void:
 	super()
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mouse_filter = Control.MOUSE_FILTER_PASS
+	# 点在条上必须吃掉点击。穿透时地图会把面板底下的另一格当成新选中地块。
+	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func set_rows(rows: Array) -> void:
@@ -77,6 +78,7 @@ func _gui_input(event: InputEvent) -> void:
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if is_touch_event:
+			accept_event()
 			if button.pressed:
 				_touch_press_active = true
 				_touch_press_pos = button.position
@@ -96,11 +98,11 @@ func _gui_input(event: InputEvent) -> void:
 				row_selected.emit(_rows[index].get("id"))
 			return
 		if button.pressed:
+			accept_event()
 			var index := _row_at(button.position)
 			if index >= 0:
 				_hover = index
 				row_selected.emit(_rows[index].get("id"))
-				accept_event()
 
 
 func _row_at(point: Vector2) -> int:

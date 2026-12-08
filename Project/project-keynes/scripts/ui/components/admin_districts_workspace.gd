@@ -5,7 +5,7 @@ extends VBoxContainer
 ## - 顶栏 4 张 KPI 卡：区划名额、辐射半径、归区率、全国日税；
 ## - 常驻状态反馈条 + 地图选址/迁治模式：停靠侧边并切出行政区划图，悬停三色分层预览，单击落印；
 ## - 左栏：可复用节点池的区划纸片卡（悬停联动地图剪纸抬升），快进不重建；
-## - 右栏：就地改名、迁治、6 项区划 KPI（含本区日税）、五税种就地粗调抽屉 + 跳转经济细调、储量条、聚落名录。
+## - 右栏：就地改名、迁治、6 项区划 KPI（含本区日税）、区划税制卡内的粗调抽屉与经济细调、储量条、聚落名录。
 
 const AdminDistrictViewModelScript = preload("res://scripts/ui/admin_district_view_model.gd")
 const Cards = preload("res://scripts/ui/components/admin_districts_cards.gd")

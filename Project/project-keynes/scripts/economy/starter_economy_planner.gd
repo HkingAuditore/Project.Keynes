@@ -83,6 +83,11 @@ static func plan(map: MapData, cell_idx: int, starter_route: Dictionary,
 
 	var candidates: Array[Dictionary] = []
 	var profile_by_id := {}
+	# Count the selected chains that can serve each food need before the loop, so
+	# the per-chain quota follows the settlement's diet instead of granting every
+	# chain its own copy of it. Computed from `selected` only, never from the
+	# candidate order, so the integer solver stays deterministic.
+	var food_chain_counts := _selected_food_chain_counts(selected)
 	for profile in StarterInputs._building_profiles:
 		profile_by_id[String(profile.id)] = profile
 		var building_id := String(profile.id)
@@ -120,7 +125,7 @@ static func plan(map: MapData, cell_idx: int, starter_route: Dictionary,
 		if resource_cap >= 0:
 			maximum = mini(maximum, resource_cap)
 		maximum = mini(maximum, StarterInputs._useful_count_limit(profile, starter_route, map,
-			cell_idx, maximum, is_selected, output_efficiency_q16))
+			cell_idx, maximum, is_selected, output_efficiency_q16, food_chain_counts))
 		if maximum < minimum:
 			return StarterInputs._error("starter_building_capacity_unsatisfied",
 				"当地资源承载力不足以预建：%s" % building_id)
@@ -204,6 +209,26 @@ static func plan(map: MapData, cell_idx: int, starter_route: Dictionary,
 	best["starter_treasury_quantity"] = STARTER_TREASURY_TECHNOLOGY_POINTS
 	best["starter_output_efficiency_q16"] = output_efficiency_q16
 	return best
+
+## How many selected chains can serve each food need in this route. The opening
+## quota divides one budget per need across them, so a settlement that can catch
+## fish *and* grow tubers does not install a full diet of each.
+static func _selected_food_chain_counts(selected: Dictionary) -> Dictionary:
+	var counts := {}
+	for profile in StarterInputs._building_profiles:
+		if not selected.has(String(profile.id)):
+			continue
+		var seen := {}
+		for index in range(mini(profile.output_good_ids.size(),
+				profile.output_quantities_per_day.size())):
+			var need_id := StarterInputs.food_need_for_good(
+				String(profile.output_good_ids[index]))
+			if need_id.is_empty() or seen.has(need_id):
+				continue
+			seen[need_id] = true
+			counts[need_id] = int(counts.get(need_id, 0)) + 1
+	return counts
+
 
 static func _configured_output_efficiency_q16(facade = null) -> int:
 	# Selection happens before an EconomyFacade exists; both paths must use the

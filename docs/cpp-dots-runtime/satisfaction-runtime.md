@@ -1,8 +1,9 @@
 # 综合满意度运行时（Composite Satisfaction Runtime）
 
 本文件是 cohort 与家族分支满意度的当前公式说明。C++ 是唯一评分权威；GDScript 负责
-内容编译、配置和展示，不进行第二套满意度结算。2026-11-08 消费模型 v2 在实际消费方案上
-加入基本生活短板与舒适/奢侈高分条件；模型版本进入目录身份，保存列布局不变。
+内容编译、配置和展示，不进行第二套满意度结算。2026-12-08 消费模型 v3 在 v2 的实际消费
+目标基础上引入消费品服务效率（`variant_service_q16`）、品质档次（`variant_satisfaction_grade_q16`）
+与跨需求溢出（`variant_bonus_*`，上限 60%）；模型版本进入目录身份，保存列布局不变。
 
 ## 八个维度
 
@@ -35,13 +36,18 @@
 目标不看库存，也不看某个高端 variant 的存款激活门槛。权重 0 的 need 不参与满意度。
 
 ```text
-living_target = population × plan.base_qty_per_person × elapsed_days
-                × frozen_environment_factor × ethnicity_need_factor
-living_fill   = clamp(actual_filled_units / living_target, 0, 1)
-tier_mean     = Σ(need_weight × living_fill) / Σ(need_weight)
-basic_score   = (3 × basic_mean + min(applicable_positive_weight_basic_fill)) / 4
-comfort_score = comfort_mean
-luxury_score  = luxury_mean
+living_target   = population × plan.base_qty_per_person × elapsed_days
+                  × frozen_environment_factor × ethnicity_need_factor
+effective_bonus = min(bonus_filled_units, living_target × 0.60)
+effective_fill  = actual_filled_units + effective_bonus
+coverage        = clamp(effective_fill / living_target, 0, 1)
+avg_grade       = effective_fill > 0 ? clamp(grade_weighted / effective_fill, 0, 1) : 0
+tier_floor      = basic 0.80 / comfort 0.55 / luxury 0.40 (subsistence 不乘品质)
+living_fill     = coverage × (tier_floor + (1 - tier_floor) × avg_grade)
+tier_mean       = Σ(need_weight × living_fill) / Σ(need_weight)
+basic_score     = (3 × basic_mean + min(applicable_positive_weight_basic_fill)) / 4
+comfort_score   = comfort_mean
+luxury_score    = luxury_mean
 ```
 
 目标量不乘财富、价格缩量、资金预算和商品偏好系数。正目标的整数下溢保留最小 1 单位；

@@ -194,6 +194,21 @@ static func country_economy_overview(host, country_handle: int, view: String = "
 	return page
 
 
+static func price_indices_for_cells(host, country_handle: int,
+		cells: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+	if not host._configured or host._world_ext == null \
+			or not host._world_ext.has_method("get_price_indices_for_cells"):
+		return {"ok": false, "reason": "price_indices_unavailable"}
+	return host._world_ext.get_price_indices_for_cells(country_handle, cells)
+
+
+static func cell_sector_output_efficiency(host, cell_idx: int) -> Dictionary:
+	if not host._configured or host._world_ext == null \
+			or not host._world_ext.has_method("get_cell_sector_output_efficiency"):
+		return {"ok": false, "reason": "cell_sector_output_efficiency_unavailable"}
+	return host._world_ext.get_cell_sector_output_efficiency(cell_idx)
+
+
 static func building_cell_snapshot(host, cell_idx: int) -> Dictionary:
 	if not host._configured:
 		return {}

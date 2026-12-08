@@ -207,6 +207,9 @@ func _run() -> void:
 	_check(desktop_restore_btn != null and desktop_restore_btn.visible, "DesktopHeader RestoreFullButton visible when docked")
 
 	var districts_ws: AdminDistrictsWorkspace = panel.get_node("Center/Dialog/Main/PageSurface/PageArea/SectionHost/PoliticsWorkspace/Root/Pages/Districts")
+	var edit_tax_btn := districts_ws.get_node("%BtnEditTax") as Button
+	_check(edit_tax_btn != null and edit_tax_btn.get_parent().name == "TaxHeader",
+		"经济面板细调 sits in the district tax header")
 	var highlight_btn := districts_ws.get_node("%BtnHighlight") as Button
 	_check(highlight_btn.text == "恢复全屏视图", "AdminDistrictsWorkspace highlight button switches to restore fullscreen when docked")
 

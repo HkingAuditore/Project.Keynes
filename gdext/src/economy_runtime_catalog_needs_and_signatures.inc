@@ -98,6 +98,16 @@
         catalog, "variant_class_wealth_elasticity_delta_q16");
     std::vector<int32_t> variant_class_threshold_factor = packed_i32(
         catalog, "variant_class_savings_threshold_factor_q16");
+    std::vector<int32_t> variant_service = packed_i32(
+        catalog, "variant_service_q16");
+    std::vector<int32_t> variant_grade = packed_i32(
+        catalog, "variant_satisfaction_grade_q16");
+    std::vector<int32_t> variant_bonus_need = packed_i32(
+        catalog, "variant_bonus_need_stable_ids");
+    std::vector<int32_t> variant_bonus_ratio = packed_i32(
+        catalog, "variant_bonus_ratio_q16");
+    std::vector<int32_t> variant_bonus_grade = packed_i32(
+        catalog, "variant_bonus_grade_q16");
     const std::vector<int32_t> variant_env = packed_i32(catalog, "variant_preference_env_curve_ids");
     const std::vector<int32_t> variant_component_offsets = packed_i32(catalog, "variant_component_offsets");
     const size_t variant_count = variant_preference.size();
@@ -105,10 +115,25 @@
         variant_class_wealth_delta.assign(variant_count, 0);
     if (variant_class_threshold_factor.empty())
         variant_class_threshold_factor.assign(variant_count, Q16_ONE);
+    if (variant_service.empty())
+        variant_service.assign(variant_count, Q16_ONE);
+    if (variant_grade.empty())
+        variant_grade.assign(variant_count, Q16_ONE);
+    if (variant_bonus_need.empty())
+        variant_bonus_need.assign(variant_count, -1);
+    if (variant_bonus_ratio.empty())
+        variant_bonus_ratio.assign(variant_count, 0);
+    if (variant_bonus_grade.empty())
+        variant_bonus_grade.assign(variant_count, 0);
     if (need_variant_offsets.back() != static_cast<int32_t>(variant_count) ||
         variant_elasticity.size() != variant_count || variant_env.size() != variant_count ||
         variant_class_wealth_delta.size() != variant_count ||
         variant_class_threshold_factor.size() != variant_count ||
+        variant_service.size() != variant_count ||
+        variant_grade.size() != variant_count ||
+        variant_bonus_need.size() != variant_count ||
+        variant_bonus_ratio.size() != variant_count ||
+        variant_bonus_grade.size() != variant_count ||
         variant_component_offsets.size() != variant_count + 1 || variant_component_offsets.front() != 0) {
         error = "market_v2_variant_columns_invalid";
         return false;
@@ -177,7 +202,15 @@
                     0, std::numeric_limits<int32_t>::max()));
         }
     }
+    std::vector<int32_t> variant_owner_stable_need(variant_count, -1);
+    for (size_t n = 0; n < need_count; ++n) {
+        const int32_t vb = _needs[n].variant_begin;
+        const int32_t ve = vb + _needs[n].variant_count;
+        for (int32_t v = vb; v < ve; ++v)
+            variant_owner_stable_need[static_cast<size_t>(v)] = _needs[n].stable_id;
+    }
     _variants.resize(variant_count);
+    _components.resize(component_goods.size());
     for (size_t v = 0; v < variant_count; ++v) {
         const int32_t comp_begin = variant_component_offsets[v];
         const int32_t comp_count = variant_component_offsets[v + 1] - comp_begin;
@@ -186,9 +219,30 @@
             variant_class_wealth_delta[v] > Q16_ONE * 2 ||
             variant_class_threshold_factor[v] < 0 ||
             variant_class_threshold_factor[v] > Q16_ONE * 4 ||
+            variant_service[v] < Q16_ONE / 2 ||
+            variant_service[v] > Q16_ONE * 4 ||
+            variant_grade[v] < 0 || variant_grade[v] > Q16_ONE ||
+            variant_bonus_ratio[v] < 0 || variant_bonus_ratio[v] > Q16_ONE ||
+            variant_bonus_grade[v] < 0 || variant_bonus_grade[v] > Q16_ONE ||
             variant_env[v] < -1 || variant_env[v] >= static_cast<int32_t>(_environment_curves.size()) ||
             comp_count <= 0 || comp_count > MAX_COMPONENTS_PER_VARIANT) {
             error = "market_v2_variant_entry_invalid";
+            return false;
+        }
+        const int32_t bonus_need = variant_bonus_need[v];
+        if (bonus_need != -1) {
+            const bool is_survival_bonus =
+                (bonus_need >= 0 &&
+                 bonus_need < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+                 _survival_food_need_mask[bonus_need] != 0) ||
+                bonus_need == _survival_clothing_need_stable_id;
+            if (bonus_need < 0 || bonus_need >= static_cast<int32_t>(_need_ids.size()) ||
+                bonus_need == variant_owner_stable_need[v] || is_survival_bonus) {
+                error = "market_v2_variant_bonus_need_invalid";
+                return false;
+            }
+        } else if (variant_bonus_ratio[v] > 0 || variant_bonus_grade[v] > 0) {
+            error = "market_v2_variant_bonus_without_need";
             return false;
         }
         int64_t reference_cost = 0;
@@ -201,8 +255,15 @@
                 error = "market_v2_component_entry_invalid";
                 return false;
             }
+            const int64_t effective_qty = variant_service[v] == Q16_ONE
+                ? component_qty[component]
+                : std::max<int64_t>(1, mul_div_sat(
+                    component_qty[component], Q16_ONE, variant_service[v],
+                    _saturation_count));
+            _components[static_cast<size_t>(component)] = {
+                component_goods[component], effective_qty};
             const int64_t component_cost = mul_div_sat(
-                component_qty[component], _good_default_price[component_goods[component]],
+                effective_qty, _good_default_price[component_goods[component]],
                 GOODS_SCALE, _saturation_count);
             reference_cost = saturating_add(
                 reference_cost, component_cost, _saturation_count);
@@ -218,6 +279,11 @@
         }
         _variants[v] = {comp_begin, comp_count, variant_preference[v], variant_elasticity[v],
                         variant_env[v], std::max<int64_t>(1, reference_cost)};
+        _variants[v].service_q16 = variant_service[v];
+        _variants[v].satisfaction_grade_q16 = variant_grade[v];
+        _variants[v].bonus_need_stable_id = bonus_need;
+        _variants[v].bonus_ratio_q16 = variant_bonus_ratio[v];
+        _variants[v].bonus_grade_q16 = variant_bonus_grade[v];
         const int32_t base_wealth_elasticity = reference_cost > 0
             ? static_cast<int32_t>(weighted_wealth_elasticity / reference_cost) : 0;
         _variants[v].wealth_elasticity_q16 = static_cast<int32_t>(
@@ -237,10 +303,6 @@
                     _variants[v].wealth_elasticity_q16, _saturation_count),
                     Q16_ONE / 16, Q16_ONE * 64));
         }
-    }
-    _components.resize(component_goods.size());
-    for (size_t c = 0; c < component_goods.size(); ++c) {
-        _components[c] = {component_goods[c], component_qty[c]};
     }
     // 未解锁项可以提前跳过，但必须保留旧路径的饱和计数。保守界同时
     // 覆盖 signed i32 的价格和消费系数；超界目录仍执行原来的价格计算。

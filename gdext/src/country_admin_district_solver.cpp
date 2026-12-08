@@ -239,6 +239,18 @@ void solve_country_admin_districts(
             }
         }
     }
+    // The seat always belongs to its own district. Flood fill skips a center
+    // whose topology bit says it is not land, which left capital cities
+    // looking unassigned in the inspector.
+    for (const AdminDistrictSpec &spec : country_districts) {
+        const int32_t center = spec.center_cell;
+        if (spec.district_id <= 0 || center < 0 || center >= cell_count) continue;
+        if (cell_country_slot[static_cast<size_t>(center)] != country_slot) continue;
+        io_cell_district_id[static_cast<size_t>(center)] = spec.district_id;
+        if (out_cell_cost != nullptr) {
+            (*out_cell_cost)[static_cast<size_t>(center)] = 0;
+        }
+    }
 }
 
 uint64_t compute_district_topology_hash(

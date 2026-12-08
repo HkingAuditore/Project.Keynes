@@ -296,7 +296,7 @@ func _run_colonization_planner_family_cards() -> void:
 		and panel._source_headers.size() == 2)
 	var rows := []
 	for child in panel._list.get_children():
-		if child.has_method("display_name"):
+		if child.has_method("display_name") and not child.has_meta("source_header"):
 			rows.append(child)
 	var visible := _visible_text(panel._list)
 	_expect("the same family has a selectable card for each city", rows.size() == 2)

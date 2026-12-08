@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Builds the selected-cell view and its committed live-patch payloads.
 
+const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
+
 
 static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 	if cell == null or owner._map == null:
@@ -29,18 +31,7 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 	var population_summary := owner._Overview_delegate._population_summary(owner, idx) if intel_visible else {}
 	var country_summary := owner._Overview_delegate._country_summary(owner, idx) if intel_visible else {}
 	var habitability := owner._Geography_delegate._habitability_score(owner, temp, moist, vitality, elev, passable_land, is_water)
-	var tabs := [{"id": "geography", "label": "地理", "icon": "geo"}]
-	if intel_visible:
-		tabs.append_array([
-			# 民情并入人口页：阶层行自带组织阶段，进入示威 / 叛乱时页首警示。
-			{"id": "population", "label": "人口", "icon": "population.crowd"},
-			{"id": "families", "label": "家族", "icon": "family.house"},
-			{"id": "market", "label": "市场", "icon": "resource"},
-			{"id": "buildings", "label": "建筑", "icon": "building"},
-		])
-		# 军事页签只在有军事绑定、且这是陆地格时出现：水域永远不会归属任何国家。
-		if not LandformType.is_water(owner._landform(cell, idx)) and owner._military_facade() != null:
-			tabs.append({"id": "military", "label": "军事", "icon": "country.military"})
+	var tabs := _visible_tabs(owner, idx, intel_visible, is_water, population_summary)
 	var geography_category := owner._geography_information_category(cell, idx, terrain_v,
 		landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist,
 		wf, snow, vitality, passable_land, is_water)
@@ -51,7 +42,7 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 			if not district_card.is_empty():
 				geography_category["admin_district"] = district_card
 	var is_settled := intel_visible and int(population_summary.get("population", 0)) > 0
-	var default_tab := "population" if is_settled else "geography"
+	var default_tab := "overview" if is_settled and _has_tab(tabs, "overview") else "geography"
 	var categories := {
 		"geography": geography_category,
 	}
@@ -93,38 +84,59 @@ static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index
 	var did := int(info.get("district_id", 0))
 	var is_cap := bool(info.get("is_capital_district", false))
 	var center_cell := int(info.get("center_cell", -1))
+	var covered := bool(info.get("is_covered", false)) and did > 0
 	var custom_name := String(info.get("name_override", info.get("district_name", ""))).strip_edges()
 	var district_count := 0
 	var district_limit := 1
 	var district_cell_count := 0
 	var swatch_col := UITokens.ARCHIVE_INK_MUTED
 	var tax_summary: Dictionary = {}
+	var snap: Dictionary = {}
+	if country_handle > 0 and country_facade.has_method("districts_snapshot"):
+		snap = country_facade.districts_snapshot(country_handle)
+	# 治所格有时没写进辖区格子表，查询会把它当成未划入。首都和治所仍属于该行政区。
+	if not covered and bool(snap.get("ok", false)):
+		var found := OverviewProjection.find_district_record(
+			snap.get("districts", []), cell_index,
+			int(country_summary.get("capital_cell", -1)))
+		if not found.is_empty():
+			did = int(found.get("district_id", 0))
+			center_cell = int(found.get("center_cell", -1))
+			var capital_cell := int(country_summary.get("capital_cell", -1))
+			is_cap = bool(found.get("is_capital", false)) \
+				or (capital_cell >= 0 and center_cell == capital_cell)
+			covered = did > 0
+			info["is_center"] = center_cell == cell_index
+			info["is_capital_district"] = is_cap
+			info["is_covered"] = covered
+			if custom_name.is_empty():
+				custom_name = String(found.get("name_override", "")).strip_edges()
 
 	if did > 0:
 		var owner_slot := maxi(0, int(info.get("country_slot", 0)))
 		swatch_col = Palette.fallback_color(did, owner_slot)
-	if is_player_owned and country_facade.has_method("districts_snapshot"):
-		var snap: Dictionary = country_facade.districts_snapshot(country_handle)
-		if bool(snap.get("ok", false)):
-			district_count = int(snap.get("district_count", 0))
-			district_limit = int(snap.get("district_limit", 1))
-			var raw_list: Array = snap.get("districts", [])
-			var c_slot := maxi(0, int(snap.get("country_slot", 0)))
-			var buckets := Palette.assign_buckets_for_country(raw_list, c_slot, owner._map, country_facade)
-			if did > 0 and buckets.has(did):
-				swatch_col = Palette.color_for_bucket(int(buckets[did]))
-			var tax_pol: Dictionary = country_facade.tax_policy_snapshot(country_handle) \
-				if country_facade.has_method("tax_policy_snapshot") else {}
-			var nat_defs := DistrictVM.extract_national_defaults(tax_pol)
-			var nat_modes: PackedInt32Array = tax_pol.get("default_assessment_modes", PackedInt32Array())
-			for raw_d in raw_list:
-				if raw_d is Dictionary and int((raw_d as Dictionary).get("district_id", 0)) == did:
-					var d_dict: Dictionary = raw_d
-					district_cell_count = int(d_dict.get("cell_count", (d_dict.get("cells", PackedInt32Array()) as PackedInt32Array).size()))
-					if custom_name.is_empty():
-						custom_name = String(d_dict.get("name_override", "")).strip_edges()
-					tax_summary = DistrictVM.summarize_district_tax(d_dict.get("tax_policy", {}), nat_defs, nat_modes)
-					break
+	if is_player_owned and bool(snap.get("ok", false)):
+		district_count = int(snap.get("district_count", 0))
+		district_limit = int(snap.get("district_limit", 1))
+		var raw_list: Array = snap.get("districts", [])
+		var c_slot := maxi(0, int(snap.get("country_slot", 0)))
+		var buckets := Palette.assign_buckets_for_country(raw_list, c_slot, owner._map, country_facade)
+		if did > 0 and buckets.has(did):
+			swatch_col = Palette.color_for_bucket(int(buckets[did]))
+		var tax_pol: Dictionary = country_facade.tax_policy_snapshot(country_handle) \
+			if country_facade.has_method("tax_policy_snapshot") else {}
+		var nat_defs := DistrictVM.extract_national_defaults(tax_pol)
+		var nat_modes: PackedInt32Array = tax_pol.get("default_assessment_modes", PackedInt32Array())
+		for raw_d in raw_list:
+			if raw_d is Dictionary and int((raw_d as Dictionary).get("district_id", 0)) == did:
+				var d_dict: Dictionary = raw_d
+				district_cell_count = int(d_dict.get("cell_count", (d_dict.get("cells", PackedInt32Array()) as PackedInt32Array).size()))
+				if custom_name.is_empty():
+					custom_name = String(d_dict.get("name_override", "")).strip_edges()
+				tax_summary = DistrictVM.summarize_district_tax(d_dict.get("tax_policy", {}), nat_defs, nat_modes)
+				break
+	if covered and district_cell_count <= 0 and center_cell >= 0:
+		district_cell_count = 1
 
 	var center_name := ""
 	if center_cell >= 0 and owner._Overview_delegate != null:
@@ -141,7 +153,7 @@ static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index
 	return {
 		"cell": cell_index,
 		"is_player_owned": is_player_owned,
-		"is_covered": bool(info.get("is_covered", false)),
+		"is_covered": covered,
 		"district_id": did,
 		"district_name": disp_name,
 		"center_cell": center_cell,
@@ -173,8 +185,11 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	var intel_visible := fog == VisionSolver.FOG_VISIBLE
 	var population_summary := owner._Overview_delegate._population_summary(owner, idx) if intel_visible else {}
 	var country_summary := owner._Overview_delegate._country_summary(owner, idx) if intel_visible else {}
+	var economy_segment := OverviewProjection.normalize_segment(owner.economy_segment()) \
+		if tab_id == "economy" else ""
 	var tax_policy_version := owner._cell_tax_policy_version(idx) \
-		if intel_visible and tab_id in ["population", "market", "buildings", "tax"] else -1
+		if intel_visible and (tab_id in ["population", "market", "buildings", "tax"] \
+			or economy_segment in ["population", "market", "buildings"]) else -1
 	# fog 参与哈希：视野状态一变，页签集合也变，面板必须整体重建而不是打补丁。
 	var common_state := [
 		fog,
@@ -216,15 +231,14 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 			1 if bool(country_summary.get("owned", false)) else 0,
 			int(country_summary.get("country_handle", -1)),
 		],
-		"tabs_signature": ("geography|population|families|market|buildings|tax" \
-			if bool(country_summary.get("owned", false)) and not LandformType.is_water(owner._landform(cell, idx)) \
-			else "geography|population|families|market|buildings") \
-			if intel_visible else "geography",
+		"tabs_signature": _tabs_signature(owner, cell, idx, intel_visible, population_summary),
 		"common_hash": hash(common_state),
 		"category_generation": int(population_summary.get(
 			"settlement_generation", -1)) if tab_id == "population" \
+			or economy_segment == "population" \
 			else tax_policy_version \
-			if tab_id in ["market", "buildings", "tax"] else -1,
+			if tab_id in ["market", "buildings", "tax"] \
+			or economy_segment in ["market", "buildings"] else -1,
 		"tax_policy_version": tax_policy_version,
 		"population_summary": population_summary,
 	}
@@ -272,13 +286,16 @@ static func build_live_patch(owner: CellInspectorViewModel,
 			category = owner._geography_information_category(cell, idx, terrain_v,
 				landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist,
 				wf, snow, vitality, passable_land, is_water)
-	elif tab_id == "population":
+	elif tab_id == "population" or (tab_id == "economy" \
+			and OverviewProjection.normalize_segment(owner.economy_segment()) == "population"):
 		if include_category:
 			# 列表 live patch 不拉需求预览和市场价；对象详情仍走完整 snapshot。
 			population_summary = owner._Overview_delegate._population_snapshot(owner, idx, include_details)
 			var market := owner._Overview_delegate._market_snapshot(owner, idx) if include_details else {}
 			category = owner._population_category(population_summary, market, idx)
-			category = owner._decorate_category_with_tax(idx, tab_id, category)
+			category = owner._decorate_category_with_tax(idx, "population", category)
+			if tab_id == "economy":
+				category = OverviewProjection.attach_economy_chrome(category, "population")
 			if bool(category.get("data_pending", false)):
 				population_summary = owner._Overview_delegate._population_summary(owner, idx)
 		else:
@@ -345,6 +362,12 @@ static func _build_tab_category(owner: CellInspectorViewModel, cell: HexCell, ta
 	if fog <= VisionSolver.FOG_UNEXPLORED or (fog != VisionSolver.FOG_VISIBLE and tab_id != "geography"):
 		return {}
 	match tab_id:
+		"overview":
+			var overview_country := owner._Overview_delegate._country_summary(owner, idx)
+			return OverviewProjection.build_overview(owner, idx,
+				_build_admin_district_card(owner, idx, overview_country))
+		"economy":
+			return _economy_category(owner, cell, idx)
 		"population":
 			return owner._decorate_category_with_tax(idx, tab_id,
 				owner._population_category(owner._Overview_delegate._population_snapshot(owner, idx), owner._Overview_delegate._market_snapshot(owner, idx), idx))
@@ -384,3 +407,66 @@ static func _build_tab_category(owner: CellInspectorViewModel, cell: HexCell, ta
 				owner._Overview_delegate._append_resources_to_geography(owner, category, idx, is_water)
 			return category
 	return {}
+
+
+static func _visible_tabs(owner: CellInspectorViewModel, idx: int, intel_visible: bool,
+		is_water: bool, population_summary: Dictionary) -> Array:
+	var tabs: Array = []
+	if not intel_visible:
+		tabs.append({"id": "geography", "label": "地理", "icon": "geo"})
+		return tabs
+	if _overview_visible(owner, idx, population_summary):
+		tabs.append({"id": "overview", "label": "总览", "icon": "summary.overview"})
+	tabs.append({"id": "geography", "label": "地理", "icon": "geo"})
+	tabs.append({"id": "economy", "label": "经济", "icon": "metric.goods"})
+	tabs.append({"id": "families", "label": "家族", "icon": "family.house"})
+	# 军事页签只在有军事绑定、且这是陆地格时出现：水域永远不会归属任何国家。
+	if not is_water and owner._military_facade() != null:
+		tabs.append({"id": "military", "label": "军事", "icon": "country.military"})
+	return tabs
+
+
+static func _overview_visible(owner: CellInspectorViewModel, idx: int,
+		population_summary: Dictionary) -> bool:
+	if int(population_summary.get("population", 0)) > 0:
+		return true
+	var market: Dictionary = owner._Overview_delegate._market_snapshot(owner, idx)
+	if not owner._snapshot_pending(market) and OverviewProjection.market_has_activity(market):
+		return true
+	var buildings: Dictionary = owner._Overview_delegate._building_snapshot(owner, idx)
+	return not owner._snapshot_pending(buildings) and OverviewProjection.buildings_present(buildings)
+
+
+static func _tabs_signature(owner: CellInspectorViewModel, cell: HexCell, idx: int,
+		intel_visible: bool, population_summary: Dictionary) -> String:
+	var tabs := _visible_tabs(owner, idx, intel_visible,
+		LandformType.is_water(owner._landform(cell, idx)), population_summary)
+	var ids := PackedStringArray()
+	for raw in tabs:
+		ids.append(String((raw as Dictionary).get("id", "")))
+	return "|".join(ids)
+
+
+static func _has_tab(tabs: Array, tab_id: String) -> bool:
+	for raw in tabs:
+		if String((raw as Dictionary).get("id", "")) == tab_id:
+			return true
+	return false
+
+
+static func _economy_category(owner: CellInspectorViewModel, cell: HexCell, idx: int) -> Dictionary:
+	var segment := OverviewProjection.normalize_segment(owner.economy_segment())
+	var category: Dictionary = {}
+	match segment:
+		"market":
+			category = owner._decorate_category_with_tax(idx, "market",
+				owner._market_category(owner._Overview_delegate._market_snapshot(owner, idx)))
+		"buildings":
+			category = owner._decorate_category_with_tax(idx, "buildings",
+				owner._building_category(owner._Overview_delegate._building_snapshot(owner, idx), idx))
+		_:
+			category = owner._decorate_category_with_tax(idx, "population",
+				owner._population_category(
+					owner._Overview_delegate._population_snapshot(owner, idx),
+					owner._Overview_delegate._market_snapshot(owner, idx), idx))
+	return OverviewProjection.attach_economy_chrome(category, segment)

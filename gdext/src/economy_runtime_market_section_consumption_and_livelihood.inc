@@ -26,6 +26,12 @@
                 military_ration_satisfaction_q16(cell), 0, Q16_ONE);
             state.filled_units = std::max<int64_t>(0, mul_div_sat(
                 state.living_target_units, ration_q16, Q16_ONE, sat));
+            // State-supplied military rations receive a neutral-good quality
+            // grade (0.60) so garrison cohorts are not penalized for bypassing
+            // commercial variants.
+            constexpr int64_t STATE_RATION_QUALITY_GRADE_Q16 = 39322;
+            state.filled_grade_weighted = mul_div_sat(
+                state.filled_units, STATE_RATION_QUALITY_GRADE_Q16, Q16_ONE, sat);
         }
     }
     for (const NeedState &state : need_states) {
@@ -75,10 +81,54 @@
                 cohort_best_food_q16[local], satisfaction);
         }
         const Need &need = _needs[state.need_index];
-        const int64_t living_satisfaction = state.living_target_units > 0
-            ? std::clamp<int64_t>(mul_div_sat(state.filled_units, Q16_ONE,
-                state.living_target_units, sat), 0, Q16_ONE - 1) : 0;
+        if (satisfaction < cohort_worst_q16[local]) {
+            cohort_worst_q16[local] = satisfaction;
+            cohort_worst_need[local] = static_cast<uint16_t>(stable_need);
+        }
         const int64_t tier_weight = need.satisfaction_weight_q16;
+        if (!trace_detail && (tier_weight <= 0 || state.living_target_units <= 0)) {
+            continue;
+        }
+        constexpr int64_t SAT_FLOOR_BASIC_Q16 = 52429;    // 0.80
+        constexpr int64_t SAT_FLOOR_COMFORT_Q16 = 36045;  // 0.55
+        constexpr int64_t SAT_FLOOR_LUXURY_Q16 = 26214;   // 0.40
+        constexpr int64_t BONUS_FILL_CAP_Q16 = 39322;     // 0.60
+        int64_t effective_bonus = 0;
+        int64_t effective_bonus_grade_weighted = 0;
+        if (state.bonus_filled_units > 0 && state.living_target_units > 0) {
+            const int64_t bonus_cap = mul_div_sat(
+                state.living_target_units, BONUS_FILL_CAP_Q16, Q16_ONE, sat);
+            effective_bonus = std::min(state.bonus_filled_units, bonus_cap);
+            if (effective_bonus > 0) {
+                effective_bonus_grade_weighted =
+                    effective_bonus == state.bonus_filled_units
+                        ? state.bonus_grade_weighted
+                        : mul_div_sat(state.bonus_grade_weighted,
+                                      effective_bonus,
+                                      state.bonus_filled_units, sat);
+            }
+        }
+        const int64_t effective_filled = saturating_add(
+            state.filled_units, effective_bonus, sat);
+        int64_t coverage_q16 = 0;
+        int64_t avg_grade_q16 = 0;
+        int64_t living_satisfaction = 0;
+        if (effective_filled > 0 && state.living_target_units > 0) {
+            const int64_t total_grade_weighted = saturating_add(
+                state.filled_grade_weighted, effective_bonus_grade_weighted, sat);
+            coverage_q16 = std::clamp<int64_t>(mul_div_sat(effective_filled, Q16_ONE,
+                state.living_target_units, sat), 0, Q16_ONE - 1);
+            avg_grade_q16 = std::clamp<int64_t>(mul_div_sat(total_grade_weighted, Q16_ONE,
+                effective_filled, sat), 0, Q16_ONE);
+            int64_t floor_q16 = Q16_ONE;
+            if (need.satisfaction_tier == SAT_DIM_BASIC) floor_q16 = SAT_FLOOR_BASIC_Q16;
+            else if (need.satisfaction_tier == SAT_DIM_COMFORT) floor_q16 = SAT_FLOOR_COMFORT_Q16;
+            else if (need.satisfaction_tier == SAT_DIM_LUXURY) floor_q16 = SAT_FLOOR_LUXURY_Q16;
+            const int64_t quality_mult_q16 = floor_q16 +
+                (((Q16_ONE - floor_q16) * avg_grade_q16) >> 16);
+            living_satisfaction = std::clamp<int64_t>(
+                (coverage_q16 * quality_mult_q16) >> 16, 0, Q16_ONE - 1);
+        }
         if (tier_weight > 0 && state.living_target_units > 0) {
             const size_t tier_index = static_cast<size_t>(local) * SAT_TIER_COUNT +
                 static_cast<size_t>(need.satisfaction_tier);
@@ -92,15 +142,18 @@
                     cohort_basic_min_fill_q16[local], living_satisfaction);
         }
         if (trace_detail) {
+            const int64_t bonus_ratio_q16 =
+                (state.living_target_units > 0 && effective_bonus > 0)
+                    ? std::clamp<int64_t>(mul_div_sat(effective_bonus, Q16_ONE,
+                        state.living_target_units, sat), 0, Q16_ONE) : 0;
             CohortWelfareEntry &entry = result.welfare_entries[local];
             entry.need_ids.push_back(stable_need);
             entry.need_satisfaction_q16.push_back(static_cast<int32_t>(living_satisfaction));
+            entry.need_coverage_q16.push_back(static_cast<int32_t>(coverage_q16));
+            entry.need_quality_grade_q16.push_back(static_cast<int32_t>(avg_grade_q16));
+            entry.need_bonus_ratio_q16.push_back(static_cast<int32_t>(bonus_ratio_q16));
             entry.need_weight_q16.push_back(state.living_target_units > 0 ? static_cast<int32_t>(tier_weight) : 0);
             entry.need_tiers.push_back(static_cast<int32_t>(need.satisfaction_tier));
-        }
-        if (satisfaction < cohort_worst_q16[local]) {
-            cohort_worst_q16[local] = satisfaction;
-            cohort_worst_need[local] = static_cast<uint16_t>(_needs[state.need_index].stable_id);
         }
     }
     // Sparse post-settlement attribution. Important people do not submit
@@ -127,8 +180,12 @@
             }
             const size_t attr_begin = result.person_attributions.size() -
                 local_persons.size();
-            for (const NeedState &state : need_states) {
-                if (state.local_cohort != local) continue;
+            const int32_t need_begin =
+                cohort_need_state_offsets[static_cast<size_t>(local)];
+            const int32_t need_end =
+                cohort_need_state_offsets[static_cast<size_t>(local) + 1];
+            for (int32_t need_idx = need_begin; need_idx < need_end; ++need_idx) {
+                const NeedState &state = need_states[need_idx];
                 const int32_t stable_need = _needs[state.need_index].stable_id;
                 const int64_t satisfaction = state.desired_units <= 0
                     ? Q16_ONE - 1
@@ -311,25 +368,57 @@
         sat_cell_den = saturating_add(sat_cell_den,
             saturating_mul(pop, class_weight, sat), sat);
     }
-    const int32_t birth_cell = anchor_cell >= 0 ? anchor_cell : market;
+    // Carrying capacity is a property of the market, not of a cohort's cell, so
+    // it is evaluated once on the anchor cell. Births themselves are booked
+    // per cohort cell further down.
+    const int32_t carrying_cell = anchor_cell >= 0 ? anchor_cell : market;
     const int64_t sat_cell_q16 = sat_cell_den > 0
         ? std::clamp<int64_t>(mul_div_sat(sat_cell_num, 1, sat_cell_den, sat),
                               _carrying_sat_floor_q16, _carrying_sat_cap_q16)
         : Q16_ONE;
     int64_t k_geo = 0;
     const int64_t k_eff = food_flow_capacity_for_cell(
-        birth_cell, k_geo, sat);
-    const bool food_flow_valid = birth_cell >= 0 && birth_cell < _cell_count.get() &&
-        static_cast<size_t>(birth_cell) < _cell_food_flow_valid.size() &&
-        _cell_food_flow_valid[static_cast<size_t>(birth_cell)] != 0;
-    if (birth_cell >= 0 && static_cast<size_t>(birth_cell) < _cell_carrying_k_geo.size()) {
-        _cell_carrying_k_geo[static_cast<size_t>(birth_cell)] = k_geo;
-        _cell_carrying_k_eff[static_cast<size_t>(birth_cell)] = k_eff;
-        _cell_carrying_sat_q16[static_cast<size_t>(birth_cell)] =
+        carrying_cell, k_geo, sat);
+    const bool food_flow_valid = carrying_cell >= 0 && carrying_cell < _cell_count.get() &&
+        static_cast<size_t>(carrying_cell) < _cell_food_flow_valid.size() &&
+        _cell_food_flow_valid[static_cast<size_t>(carrying_cell)] != 0;
+    if (carrying_cell >= 0 && static_cast<size_t>(carrying_cell) < _cell_carrying_k_geo.size()) {
+        _cell_carrying_k_geo[static_cast<size_t>(carrying_cell)] = k_geo;
+        _cell_carrying_k_eff[static_cast<size_t>(carrying_cell)] = k_eff;
+        _cell_carrying_sat_q16[static_cast<size_t>(carrying_cell)] =
             static_cast<int32_t>(sat_cell_q16);
     }
     const int64_t load_q16 = food_flow_valid ? mul_div_sat(
         remaining_market_population, Q16_ONE, std::max<int64_t>(1, k_eff), sat) : 0;
+    // Expected births accumulate per (cell, ethnicity) so the structural birth
+    // command can be placed in the parents' own cell. Insertion keeps the
+    // vector sorted, which also fixes the iteration order the birth commands
+    // are emitted in.
+    const auto add_expected_births = [&](int32_t birth_cell, int32_t ethnicity,
+                                         int64_t expected_q32) {
+        if (birth_cell < 0 || ethnicity < 0 || expected_q32 <= 0) return;
+        const int64_t key = (static_cast<int64_t>(birth_cell) << 32) |
+            static_cast<int64_t>(static_cast<uint32_t>(ethnicity));
+        auto it = std::lower_bound(expected_births_q32_by_cell.begin(),
+            expected_births_q32_by_cell.end(), key,
+            [](const std::pair<int64_t, int64_t> &entry, int64_t probe) {
+                return entry.first < probe;
+            });
+        if (it != expected_births_q32_by_cell.end() && it->first == key)
+            it->second = saturating_add(it->second, expected_q32, sat);
+        else
+            expected_births_q32_by_cell.insert(it, {key, expected_q32});
+    };
+    const auto add_demography = [&](std::vector<MarketResult::DemographyEntry> &rows,
+                                    int32_t cell_id, int64_t count) {
+        if (cell_id < 0 || count <= 0) return;
+        for (MarketResult::DemographyEntry &entry : rows) {
+            if (entry.cell != cell_id) continue;
+            entry.count = saturating_add(entry.count, count, sat);
+            return;
+        }
+        rows.push_back({cell_id, count});
+    };
     for (int32_t local = 0; local < cohort_count; ++local) {
         const int32_t slot = slots[local];
         const uint32_t signature_id = population_store().signature_id[slot];
@@ -343,8 +432,7 @@
                 _epoch_country_death_factor_q16.size()))
             base_death_rate_q32 = mul_div_sat(base_death_rate_q32,
                 _epoch_country_death_factor_q16[death_country], Q16_ONE, sat);
-        if (signature.ethnicity_id >= 0 && signature.ethnicity_id <
-                static_cast<int32_t>(expected_births_q32_by_ethnicity.size())) {
+        if (signature.ethnicity_id >= 0) {
             int64_t fertility_land_q16 = Q16_ONE;
             int64_t rescale_q16 = cohort_rescale_sat_q16[static_cast<size_t>(local)];
             if (load_q16 > _carrying_soft_start_q16) {
@@ -436,9 +524,8 @@
                 saturating_mul(std::max<int64_t>(0, population_store().population[slot]),
                                effective_birth_rate_q32, sat),
                 market_days, sat);
-            expected_births_q32_by_ethnicity[signature.ethnicity_id] = saturating_add(
-                expected_births_q32_by_ethnicity[signature.ethnicity_id],
-                expected_births_q32, sat);
+            add_expected_births(cell >= 0 ? cell : carrying_cell,
+                signature.ethnicity_id, expected_births_q32);
         }
         // Invariant: starvation mortality reads SAT_DIM_SUBSISTENCE and nothing
         // else. Dying of hunger is a physiological fact, so a heavy tax burden,
@@ -480,14 +567,19 @@
                     population_store().handle_for_slot(slot), population_before, deaths});
             population_store().population.write_scalar(slot, population_store().population[slot] - (deaths), market_mutation_sink());
             population_store().clamp_employment_to_population(slot, market_mutation_sink());
-            population_changed = true;
             remaining_market_population -= deaths;
             result.deaths = saturating_add(result.deaths, deaths, sat);
-            if (birth_cell >= 0 && birth_cell < _cell_count.get() &&
-                birth_cell < static_cast<int32_t>(_cell_deaths.size()))
-                _cell_deaths[static_cast<size_t>(birth_cell)] =
-                    saturating_add(_cell_deaths[static_cast<size_t>(birth_cell)],
+            // Deaths belong to the cell the cohort lives in, not to the market
+            // anchor: a village that only shares the town's market must still
+            // show its own losses, or it reads as a place where nobody is born
+            // and people only ever disappear.
+            if (cell >= 0 && cell < _cell_count.get() &&
+                cell < static_cast<int32_t>(_cell_deaths.size()))
+                _cell_deaths[static_cast<size_t>(cell)] =
+                    saturating_add(_cell_deaths[static_cast<size_t>(cell)],
                         deaths, sat);
+            add_demography(result.deaths_by_cell, cell, deaths);
+            result.population_changed_cells.push_back(cell);
             if (population_store().population[slot] == 0) {
                 result.structural_commands.push_back({
                     0, slot, cell, static_cast<int32_t>(signature_id), 0, 0, _epoch_id.get()});

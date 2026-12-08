@@ -194,6 +194,13 @@ func country_economy_overview(country_handle: int, view: String = "summary",
 		limit: int = 0) -> Dictionary:
 	return EconomyQueries.country_economy_overview(self, country_handle, view, scope_cell, filter_id, offset, limit)
 
+func cell_sector_output_efficiency(cell_idx: int) -> Dictionary:
+	return EconomyQueries.cell_sector_output_efficiency(self, cell_idx)
+
+func price_indices_for_cells(country_handle: int,
+		cells: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+	return EconomyQueries.price_indices_for_cells(self, country_handle, cells)
+
 func building_cell_snapshot(cell_idx: int) -> Dictionary:
 	return EconomyQueries.building_cell_snapshot(self, cell_idx)
 

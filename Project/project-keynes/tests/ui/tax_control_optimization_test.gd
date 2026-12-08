@@ -280,6 +280,67 @@ class FakeGeneratorForOverlay:
 		return eco
 
 
+class FakeEconomyForCatalogColumns:
+	extends RefCounted
+
+	func country_economy_overview(_handle: int, view: String, _a: int, _b: int,
+			offset: int, _limit: int) -> Dictionary:
+		if view != "settlements" or offset > 0:
+			return {"ok": true, "cell_indices": PackedInt32Array(), "has_more": false}
+		return {
+			"ok": true,
+			"has_more": false,
+			"cell_indices": PackedInt32Array([0, 1, 2]),
+			"population": PackedInt64Array([10, 10, 10]),
+			"satisfaction_q16": PackedInt32Array([0, 0, 0]),
+			"profit_per_day": PackedInt64Array([0, 0, 0]),
+			"wages_paid_per_day": PackedInt64Array([0, 0, 0]),
+		}
+
+	func construction_type_columns() -> Dictionary:
+		return {
+			"building_type_ids": PackedStringArray(["wheat_farm", "steel_mill"]),
+			"building_economic_sectors": PackedInt32Array([0, 2]),
+		}
+
+	func building_cell_snapshot(cell: int) -> Dictionary:
+		if cell == 0:
+			return {
+				"ok": true,
+				"building_type_ids": PackedStringArray(["wheat_farm", "steel_mill"]),
+				"group_type_ids": PackedInt32Array([0, 1]),
+				"group_counts": PackedInt64Array([2, 1]),
+				"last_output": PackedInt64Array([400, 20]),
+			}
+		if cell == 1:
+			return {
+				"ok": true,
+				"building_type_ids": PackedStringArray(["wheat_farm", "steel_mill"]),
+				"group_type_ids": PackedInt32Array([0]),
+				"group_counts": PackedInt64Array([1]),
+				"last_output": PackedInt64Array([40]),
+			}
+		return {
+			"ok": true,
+			"building_type_ids": PackedStringArray(["wheat_farm", "steel_mill"]),
+			"group_type_ids": PackedInt32Array([1]),
+			"group_counts": PackedInt64Array([3]),
+			"last_output": PackedInt64Array([900]),
+		}
+
+
+class FakeGeneratorForCatalogColumns:
+	extends RefCounted
+
+	var eco := FakeEconomyForCatalogColumns.new()
+
+	func get_country_facade():
+		return null
+
+	func get_economy_facade():
+		return eco
+
+
 func _test_civic_overlay_sampler(failures: Array[String]) -> void:
 	var map := MapData.new(3, 1)
 	for i in range(3):
@@ -320,6 +381,18 @@ func _test_civic_overlay_sampler(failures: Array[String]) -> void:
 	var ind_v: PackedFloat32Array = ind.get("values", PackedFloat32Array())
 	_check(failures, ind_v[1] > ind_v[0] and is_equal_approx(ind_v[1], 1.0),
 		"INDUSTRY_OUTPUT should rank industry-heavy cell 1 above cell 0")
+
+	# 正式门面只暴露 construction_type_columns 的 building_type_ids / building_economic_sectors。
+	var catalog_gen := FakeGeneratorForCatalogColumns.new()
+	var catalog_agri := CivicOverlaySampler.sample(
+		map, catalog_gen, OverlayMode.MODE.AGRICULTURE_OUTPUT, 1)
+	_check(failures, bool(catalog_agri.get("ok", false)),
+		"AGRICULTURE_OUTPUT should read construction_type_columns")
+	var catalog_agri_v: PackedFloat32Array = catalog_agri.get("values", PackedFloat32Array())
+	var catalog_valid: PackedByteArray = catalog_agri.get("valid", PackedByteArray())
+	_check(failures, catalog_agri_v[0] > catalog_agri_v[1] and int(catalog_valid[0]) == 1 \
+			and int(catalog_valid[2]) == 0,
+		"construction_type_columns sectors should color farms and skip cells without them")
 
 	# 5. 无效输入拒绝
 	_check(failures, not bool(CivicOverlaySampler.sample(null, gen, OverlayMode.MODE.CELL_GDP, 1).get("ok", false)),
@@ -469,6 +542,13 @@ func _test_admin_district_ui_and_validation(failures: Array[String]) -> void:
 		"uncovered owned cell should receive bucket 0")
 	_check(failures, d_centers[0] == 1 and d_centers[1] == 1 and d_centers[2] == 0,
 		"district centers should be flagged")
+	dmap.visible_arr = PackedByteArray([0, 1, 0])
+	dmap.explored_arr = PackedByteArray([0, 1, 0])
+	var hidden: Dictionary = CivicSampler.sample_admin_districts(dmap, district_facade)
+	var hidden_valid: PackedByteArray = hidden.get("district_valid", PackedByteArray())
+	_check(failures, hidden_valid.size() == 3 and hidden_valid[0] == 0 \
+			and hidden_valid[1] == 1 and hidden_valid[2] == 0,
+		"admin district overlay should leave fog-covered cells transparent")
 	var borders := DistrictBorders.new()
 	root.add_child(borders)
 	var bstats: Dictionary = borders.rebuild(dmap, sampled, 22.0)

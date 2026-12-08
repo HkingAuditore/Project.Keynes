@@ -150,6 +150,10 @@ void DCWorldExt::_bind_economy_methods() {
                          &DCWorldExt::get_country_economy_overview,
                          DEFVAL("summary"), DEFVAL(-1), DEFVAL(-1), DEFVAL(0),
                          DEFVAL(0));
+    ClassDB::bind_method(D_METHOD("get_cell_sector_output_efficiency", "cell_idx"),
+                         &DCWorldExt::get_cell_sector_output_efficiency);
+    ClassDB::bind_method(D_METHOD("get_price_indices_for_cells", "country_handle", "cells"),
+                         &DCWorldExt::get_price_indices_for_cells);
     ClassDB::bind_method(D_METHOD("get_trade_orders_for_cell", "cell_idx", "offset",
                                   "limit", "good_index"),
                          &DCWorldExt::get_trade_orders_for_cell,

@@ -16,6 +16,13 @@ static func _category_structure(data: Dictionary) -> String:
 			parts.append("header:%s:%s" % [key, str(data.get("list_header", {}))])
 	if data.has("list_caption"):
 		parts.append("caption")
+	if data.has("economy_segment"):
+		parts.append("segment:%s" % String(data.get("economy_segment", "")))
+	if data.has("overview_board"):
+		parts.append("board:%s" % str(data.get("overview_board", {})))
+	for rank_key in ["output_ranks", "shortage_ranks"]:
+		if data.has(rank_key):
+			parts.append("%s:%d" % [rank_key, (data.get(rank_key, []) as Array).size()])
 	for chart in data.get("charts", []):
 		parts.append("chart:%s" % String((chart as Dictionary).get("id", "")))
 	for section in data.get("sections", []):

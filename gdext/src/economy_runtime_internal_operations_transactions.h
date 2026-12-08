@@ -240,6 +240,9 @@
         int64_t wealth_ratio_q16,
         const std::array<int32_t, HOUSEHOLD_WEALTH_ANCHOR_COUNT> &lut,
         int64_t &sat);
+    // 1 + Σ(factor − 1), then the same floor the building commit uses.
+    // Shared by the commit path and the cell-sector overview query.
+    static int32_t combine_additive_output_q16(const double *factors, int32_t count);
     int32_t resolve_target_building_output_factor_q16(
         int32_t cell, int32_t type_id, int32_t owner_signature_id);
     int64_t effective_building_output_quantity(

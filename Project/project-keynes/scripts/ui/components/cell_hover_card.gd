@@ -1,15 +1,15 @@
 extends Control
 class_name CellHoverCard
 
-## 地图格子的悬停信息卡：羊皮纸小档案，跟随鼠标，只回答四件事
-## 「这是什么 / 归谁 / 有多少人 / 有什么」。
+## 地图格子的悬停信息卡：羊皮纸小档案，跟随鼠标。
+## 回答「这是什么 / 归谁 / 有多少人 / 有什么」，并在生产效率偏离中性时补一行部门加成。
 ##
 ## 为什么不用 MapCamera 发信号：PlayerController 把 MouseMotion 整个交给相机并
 ## 立刻 set_input_as_handled()，业务层收不到；而指针移到右侧面板后 GUI 会吃掉
 ## motion，相机更收不到——恰恰是这时卡片最需要消失。所以这里用 _input 置脏 +
 ## _process 节流的轮询：隐藏时不跑 process，唤醒只靠 _input。
 ##
-## 内容只在 cache_key（格 : 日 : 归属槽）变化时重建；跟手只写 position。
+## 内容只在 cache_key（格 : 日 : 归属槽 : 因子版本）变化时重建；跟手只写 position。
 
 signal payload_applied(cell_index: int)
 ## 当前悬停格变化（-1 = 指针不在任何可出信息的格子上）。
@@ -103,6 +103,9 @@ var _tween: Tween
 	$Paper/Body/ResourceRow/Chip1, $Paper/Body/ResourceRow/Chip2,
 	$Paper/Body/ResourceRow/Chip3]
 @onready var _species_row: HFlowContainer = $Paper/Body/SpeciesRow
+@onready var _efficiency_row: HBoxContainer = $Paper/Body/EfficiencyRow
+@onready var _efficiency_indent: Control = $Paper/Body/EfficiencyRow/Indent
+@onready var _efficiency_items: HFlowContainer = $Paper/Body/EfficiencyRow/Items
 
 @onready var _resource_note: Label = $Paper/Body/ResourceRow/Note
 
@@ -589,7 +592,8 @@ func apply_payload(new_payload: Dictionary, animate: bool = true) -> void:
 	_apply_tags(new_payload.get("tags", []))
 	_apply_population(new_payload)
 	_apply_resources(new_payload)
-	_apply_species_and_military(new_payload.get("species", []), new_payload.get("military", {}))
+	_apply_species_and_military(new_payload.get("species", []), new_payload.get("military", {}),
+		new_payload.get("efficiency", []))
 
 	_sync_hover_cell_signal()
 	payload_applied.emit(_shown_cell)
@@ -642,7 +646,7 @@ func _apply_resources(new_payload: Dictionary) -> void:
 
 
 ## 保留图标槽；跨日刷新只改内容，避免快进时销毁节点。
-func _apply_species_and_military(rows: Array, military: Dictionary) -> void:
+func _apply_species_and_military(rows: Array, military: Dictionary, efficiency: Array = []) -> void:
 	while _species_row.get_child_count() < rows.size():
 		var entry := UIControlParts.h_box_container()
 		entry.custom_minimum_size = Vector2(0, 20)
@@ -682,11 +686,79 @@ func _apply_species_and_military(rows: Array, military: Dictionary) -> void:
 		else:
 			line_width += gap + width
 	var extra_height := float(line_count * 20 + maxi(0, line_count - 1) * _species_row.get_theme_constant("v_separation"))
+	extra_height += _apply_efficiency(efficiency)
 	extra_height += MilitaryRowHelper.apply($Paper/Body as VBoxContainer, military)
 	custom_minimum_size = CARD_SIZE + Vector2(0, extra_height)
 	size = custom_minimum_size
 	_paper.offset_bottom = CARD_SIZE.y - 10.0 + extra_height
 	_shadow.offset_bottom = CARD_SIZE.y - 7.0 + extra_height
+
+
+func _apply_efficiency(rows: Array) -> float:
+	if _efficiency_row == null or _efficiency_items == null:
+		return 0.0
+	while _efficiency_items.get_child_count() < rows.size():
+		var pair := UIControlParts.h_box_container()
+		pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_theme_constant_override("separation", 3)
+		pair.alignment = BoxContainer.ALIGNMENT_END
+		var name_label := UIControlParts.label()
+		name_label.name = "Name"
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_child(name_label)
+		var value_label := UIControlParts.label()
+		value_label.name = "Value"
+		value_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		value_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		value_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pair.add_child(value_label)
+		_efficiency_items.add_child(pair)
+	for i in _efficiency_items.get_child_count():
+		var pair := _efficiency_items.get_child(i) as HBoxContainer
+		pair.visible = i < rows.size()
+		if not pair.visible:
+			continue
+		var row: Dictionary = rows[i]
+		var lead := bool(row.get("lead", i == 0))
+		var name_label := pair.get_node("Name") as Label
+		var value_label := pair.get_node("Value") as Label
+		name_label.text = String(row.get("label", ""))
+		value_label.text = String(row.get("percent", ""))
+		name_label.add_theme_font_size_override("font_size", 12)
+		name_label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		value_label.add_theme_font_size_override("font_size", 17 if lead else 12)
+		value_label.add_theme_color_override("font_color",
+			UITokens.DOSSIER_VERDIGRIS if bool(row.get("positive", false)) else UITokens.DOSSIER_OXBLOOD)
+	_efficiency_row.visible = not rows.is_empty()
+	if rows.is_empty():
+		return 0.0
+	if _efficiency_indent != null and _pop_label != null:
+		_efficiency_indent.custom_minimum_size.x = _pop_label.get_combined_minimum_size().x \
+			+ _pop_label.get_parent().get_theme_constant("separation")
+	var available_width := _efficiency_items.size.x
+	if available_width < 40.0:
+		var paper_style := _paper.get_theme_stylebox("panel")
+		var inset := 0.0 if paper_style == null else paper_style.get_minimum_size().x
+		available_width = _paper.size.x - inset - 36.0
+	var line_width := 0.0
+	var line_count := 0
+	for entry in _efficiency_items.get_children():
+		if not entry.visible:
+			continue
+		var width: float = entry.get_combined_minimum_size().x
+		if width < 1.0:
+			width = 72.0
+		var gap := float(_efficiency_items.get_theme_constant("h_separation")) if line_width > 0.0 else 0.0
+		if line_count == 0 or line_width + gap + width > available_width:
+			line_count += 1
+			line_width = width
+		else:
+			line_width += gap + width
+	if line_count <= 0:
+		return 0.0
+	return float(line_count * 20 + maxi(0, line_count - 1) * _efficiency_items.get_theme_constant("v_separation"))
 
 
 func _apply_chip(chip: PanelContainer, row: Dictionary) -> void:

@@ -161,6 +161,12 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 	var welfare_need_ids: PackedInt32Array = snapshot.get("welfare_need_ids", PackedInt32Array())
 	var welfare_need_satisfaction: PackedInt32Array = snapshot.get(
 		"welfare_need_satisfaction_q16", PackedInt32Array())
+	var welfare_need_coverage: PackedInt32Array = snapshot.get(
+		"welfare_need_coverage_q16", PackedInt32Array())
+	var welfare_need_quality_grade: PackedInt32Array = snapshot.get(
+		"welfare_need_quality_grade_q16", PackedInt32Array())
+	var welfare_need_bonus_ratio: PackedInt32Array = snapshot.get(
+		"welfare_need_bonus_ratio_q16", PackedInt32Array())
 	var merchant_flags: PackedByteArray = snapshot.get("merchant_flags", PackedByteArray())
 	var owner_employed: PackedInt64Array = snapshot.get("owner_employed_by_cohort", PackedInt64Array())
 	var employee_employed: PackedInt64Array = snapshot.get("employee_employed_by_cohort", PackedInt64Array())
@@ -222,6 +228,9 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 		var cohort_dims_float = PackedFloat32Array() if list_only \
 			else host._cohort_satisfaction_dims_float(satisfaction_dims, dimension_count, i)
 		var need_satisfaction_by_id = {}
+		var need_coverage_by_id = {}
+		var need_quality_by_id = {}
+		var need_bonus_by_id = {}
 		if not list_only and welfare_need_offsets.size() == populations.size() + 1:
 			var welfare_begin = clampi(int(welfare_need_offsets[i]), 0, welfare_need_ids.size())
 			var welfare_end = clampi(int(welfare_need_offsets[i + 1]), welfare_begin, welfare_need_ids.size())
@@ -229,8 +238,18 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 				var need_idx = int(welfare_need_ids[welfare_cursor])
 				if need_idx >= 0 and need_idx < demand_need_ids.size() \
 						and welfare_cursor < welfare_need_satisfaction.size():
-					need_satisfaction_by_id[String(demand_need_ids[need_idx])] = int(
+					var nid_str = String(demand_need_ids[need_idx])
+					need_satisfaction_by_id[nid_str] = int(
 						welfare_need_satisfaction[welfare_cursor])
+					if welfare_cursor < welfare_need_coverage.size():
+						need_coverage_by_id[nid_str] = int(
+							welfare_need_coverage[welfare_cursor])
+					if welfare_cursor < welfare_need_quality_grade.size():
+						need_quality_by_id[nid_str] = int(
+							welfare_need_quality_grade[welfare_cursor])
+					if welfare_cursor < welfare_need_bonus_ratio.size():
+						need_bonus_by_id[nid_str] = int(
+							welfare_need_bonus_ratio[welfare_cursor])
 		var population = int(populations[i])
 		var cohort_funds = int(funds[i]) if i < funds.size() else 0
 		var wealth_pc = cohort_funds / maxi(population, 1)
@@ -282,11 +301,24 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 				var need_names: Array = metadata.get("need_names", [])
 				var need_satisfaction_total = 0
 				var need_satisfaction_count = 0
+				var need_coverage_total = 0
+				var need_coverage_count = 0
+				var need_quality_total = 0
+				var need_quality_count = 0
+				var need_bonus_max = 0
 				for raw_need_id in metadata.get("need_ids", []):
 					var need_id = String(raw_need_id)
 					if need_satisfaction_by_id.has(need_id):
 						need_satisfaction_total += int(need_satisfaction_by_id[need_id])
 						need_satisfaction_count += 1
+					if need_coverage_by_id.has(need_id):
+						need_coverage_total += int(need_coverage_by_id[need_id])
+						need_coverage_count += 1
+					if need_quality_by_id.has(need_id):
+						need_quality_total += int(need_quality_by_id[need_id])
+						need_quality_count += 1
+					if need_bonus_by_id.has(need_id):
+						need_bonus_max = maxi(need_bonus_max, int(need_bonus_by_id[need_id]))
 				var attribution_idx = i * attribution_good_count + good_idx
 				var attribution_available = welfare_available \
 					and attribution_good_count == demand_good_ids.size() \
@@ -307,6 +339,11 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 					"need_names": need_names,
 					"need_satisfaction_q16": need_satisfaction_total / need_satisfaction_count \
 						if need_satisfaction_count > 0 else -1,
+					"need_coverage_q16": need_coverage_total / need_coverage_count \
+						if need_coverage_count > 0 else -1,
+					"need_quality_grade_q16": need_quality_total / need_quality_count \
+						if need_quality_count > 0 else -1,
+					"need_bonus_ratio_q16": need_bonus_max,
 					"attribution_available": attribution_available,
 					"wealth_delta_raw": int(wealth_demand_delta[attribution_idx]) if attribution_available else 0,
 					"price_delta_raw": int(price_demand_delta[attribution_idx]) if attribution_available else 0,

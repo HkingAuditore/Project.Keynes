@@ -153,6 +153,11 @@ class DispatchStub extends RefCounted:
 			"kit_building_ids": PackedInt32Array([1]), "kit_building_counts": PackedInt64Array([1]),
 			"kit_building_display_names": PackedStringArray(["采集营地"]), "kit_partial": false}
 
+class CityPopulationStub extends CellInspectorViewModel:
+	func population_summary(cell: int) -> Dictionary:
+		return {"ok": true, "population": 8000 if cell == 8 else 1500}
+
+
 class InspectorStub extends InspectorPanel:
 	func close_detail(_notify: bool = true) -> void:
 		pass
@@ -420,9 +425,9 @@ func _run_live_map_picking() -> void:
 	root.add_child(manager)
 	manager._colonization_panel = panel
 	panel.open_target(22)
-	_expect("destination entry auto-selects the first recommended dispatch and enables start",
-		panel.map_stage() == &"target" and panel._source_filter == 3
-		and int(panel._selected_quote.get("family_handle", 0)) > 0 and not panel._start.disabled)
+	_expect("destination entry starts on the city list without preselecting a family",
+		panel._directory_mode and panel._selected_quote.is_empty() and panel._start.disabled
+		and panel._source_headers.size() == 2)
 	panel.begin_source_selection()
 	manager.show_cell_panel(_hex_cell(8))
 	_expect("picking another ringed city switches the origin cleanly",
@@ -447,7 +452,8 @@ func _run_live_map_picking() -> void:
 	retarget_panel.open_target(22)
 	retarget_manager.show_cell_panel(_hex_cell(24))
 	_expect("a non-city click retargets smoothly to the new destination",
-		retarget_panel._target_cell == 24 and retarget_panel._source_filter == 3 and not retarget_panel._start.disabled)
+		retarget_panel._target_cell == 24 and retarget_panel._current_tab == "quotes"
+		and retarget_panel._selected_quote.is_empty() and retarget_panel._start.disabled)
 	retarget_panel.close_panel()
 	retarget_panel.queue_free()
 	await process_frame
@@ -522,6 +528,10 @@ func _run_prospect_and_kit_and_shortcuts() -> void:
 		and panel._state.prospect_title.text.contains("平原")
 		and panel._state.prospect_resource_badges.visible)
 
+	# 多城目录不预选家族；家风折叠和开工包需要先点开一座城再选中家族。
+	panel._on_source_filter_chip_pressed(3)
+	(panel._quote_row_refs.get("3:11") as Button).pressed.emit()
+
 	# 人数快捷按钮（最少 / 半数 / 满员）与家风详情折叠。
 	panel._population.max_value = 20
 	panel._on_half_population_pressed()
@@ -556,12 +566,35 @@ func _run_prospect_and_kit_and_shortcuts() -> void:
 	panel.open_target(22)
 	var filter_bar := panel._state.source_filter_bar
 	var filter_visible := filter_bar != null and filter_bar.visible and filter_bar.get_child_count() >= 3
+	var sort_labels := PackedStringArray()
+	for child in filter_bar.get_children():
+		if child is Button:
+			sort_labels.append((child as Button).text)
 	panel._on_source_filter_chip_pressed(8)
 	var filtered_ok: bool = not (panel._quote_row_refs["3:11"] as Control).visible and (panel._quote_row_refs["8:11"] as Control).visible
 	panel._on_source_filter_chip_pressed(-1)
-	var reset_ok: bool = (panel._quote_row_refs["3:11"] as Control).visible and (panel._quote_row_refs["8:11"] as Control).visible
-	_expect("source filter chips filter and reset multi-city directory cleanly",
-		filter_visible and filtered_ok and reset_ok)
+	var reset_ok: bool = not (panel._quote_row_refs["3:11"] as Control).visible \
+		and not (panel._quote_row_refs["8:11"] as Control).visible \
+		and (panel._source_headers[3] as Control).visible \
+		and (panel._source_headers[8] as Control).visible
+	_expect("city sort chips open one city and collapse back to the city list",
+		filter_visible and sort_labels.has("人口") and sort_labels.has("路程") and sort_labels.has("可派")
+		and filtered_ok and reset_ok)
+	panel._state.prospect_inspector = CityPopulationStub.new()
+	panel._on_city_sort_pressed(1)
+	var city_order: Array[int] = []
+	for child in panel._list.get_children():
+		if child.has_meta("source_header") and (child as Control).visible:
+			city_order.append(int(child.get_meta("source_cell")))
+	var luoyang := panel._source_headers[8] as ColonizationFamilyRow
+	_expect("population sort puts the larger city first and shows its population",
+		city_order == [8, 3]
+		and (luoyang.get_node("Margin/Line/Population") as Label).text == "8000")
+	panel._search.text = "长安"
+	panel._search.text_changed.emit("长安")
+	_expect("searching a city name opens only that city's families",
+		(panel._quote_row_refs["3:11"] as Control).visible
+		and not (panel._quote_row_refs["8:11"] as Control).visible)
 
 	# 悬停卡在派遣模式下应允许已探索格并展示开拓适宜度。
 	var card := (load("res://scenes/ui/cell_hover_card.tscn") as PackedScene).instantiate() as CellHoverCard
@@ -598,8 +631,9 @@ func _run_density_and_layout() -> void:
 		stub.count = count
 		var panel := _make_panel(stub)
 		panel.open_target(22)
-		_expect("target-first entry auto-selects only the recommended branch for %d branches" % count,
-			not panel._selected_quote.is_empty() and not panel._start.disabled and stub.preview_calls == 1)
+		_expect("target-first entry lists cities without previewing every branch for %d branches" % count,
+			panel._selected_quote.is_empty() and panel._start.disabled and stub.preview_calls == 0
+			and panel._source_headers.size() == 2 and not (panel._quote_row_refs["3:11"] as Control).visible)
 		panel._on_source_city_selected(panel._source_city.get_item_index(3))
 		_expect("summaries do not eagerly fetch %d branch dossiers" % count,
 			panel._quote_row_refs.size() == count * 2 and stub.preview_calls <= 2)

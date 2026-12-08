@@ -26,6 +26,18 @@ int32_t modifier_factor_q16(double factor) {
 }
 } // namespace
 
+int32_t NativeEconomyRuntime::combine_additive_output_q16(
+        const double *factors, int32_t count) {
+    double delta_sum = 0.0;
+    for (int32_t i = 0; i < count; ++i) {
+        const double factor = factors[i];
+        if (!std::isfinite(factor) || factor <= 0.0) return 0;
+        delta_sum += (factor - 1.0);
+    }
+    const int32_t raw_q16 = modifier_factor_q16(1.0 + delta_sum);
+    return std::max<int32_t>(raw_q16, OUTPUT_FACTOR_MIN_Q16);
+}
+
 bool NativeEconomyRuntime::refresh_city_modifier_factors() {
     const size_t cells = static_cast<size_t>(std::max(0, _cell_count.get()));
     const size_t need_count = _need_ids.size();
@@ -603,20 +615,13 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
         // 命中缓存不申请整行写租约；只有实际重算才进入既有跟踪写路径。
         auto writable_group = building_at(group_index);
         writable_group.output_factor_q16 = Q16_ONE;
-        auto combine_additive_output_q16 = [](std::initializer_list<double> factors) -> int32_t {
-            double delta_sum = 0.0;
-            for (double f : factors) {
-                if (!std::isfinite(f) || f <= 0.0) return 0;
-                delta_sum += (f - 1.0);
-            }
-            const int32_t raw_q16 = modifier_factor_q16(1.0 + delta_sum);
-            return std::max<int32_t>(raw_q16, OUTPUT_FACTOR_MIN_Q16);
-        };
         if (!cell_country_valid) {
             writable_group.modifier_handle = 0;
-            writable_group.output_factor_q16 = combine_additive_output_q16({
+            const double unowned_factors[] = {
                 static_cast<double>(family_owned_factor_q16) / Q16_ONE,
-                static_cast<double>(cell_sector_factor_q16) / Q16_ONE});
+                static_cast<double>(cell_sector_factor_q16) / Q16_ONE};
+            writable_group.output_factor_q16 = combine_additive_output_q16(
+                unowned_factors, 2);
         } else {
             writable_group.modifier_handle = modifier_api::ensure_building_identity(*_modifier_runtime,
                 group.cell, group.type_id, group.owner_signature_id);
@@ -628,7 +633,7 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
                     ModifierApi::ECONOMY, exact_building_stat_id, 0,
                     static_cast<uint64_t>(group.cell), 1.0)
                 : 1.0;
-            writable_group.output_factor_q16 = combine_additive_output_q16({
+            const double owned_factors[] = {
                 static_cast<double>(country_factor_q16) / Q16_ONE,
                 static_cast<double>(sector_factor_q16) / Q16_ONE,
                 static_cast<double>(research_factor_q16) / Q16_ONE,
@@ -639,7 +644,9 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
                 static_cast<double>(family_owned_factor_q16) / Q16_ONE,
                 static_cast<double>(cell_sector_factor_q16) / Q16_ONE,
                 building_factor,
-                exact_building_factor});
+                exact_building_factor};
+            writable_group.output_factor_q16 = combine_additive_output_q16(
+                owned_factors, 11);
         }
         cache.country_factor_q16 = country_factor_q16;
         cache.sector_factor_q16 = sector_factor_q16;
@@ -767,13 +774,7 @@ int32_t NativeEconomyRuntime::resolve_target_building_output_factor_q16(
         country_factor, sector_factor, research_factor, family_factor,
         building_type_factor, terrain_factor, landform_factor,
         cell_sector_factor, building_factor, exact_building_factor};
-    double delta_sum = 0.0;
-    for (double f : factors) {
-        if (!std::isfinite(f) || f <= 0.0) return 0;
-        delta_sum += (f - 1.0);
-    }
-    return std::max<int32_t>(
-        modifier_factor_q16(1.0 + delta_sum), OUTPUT_FACTOR_MIN_Q16);
+    return combine_additive_output_q16(factors, 10);
 }
 
 int64_t NativeEconomyRuntime::effective_building_output_quantity_for_target(
@@ -785,6 +786,125 @@ int64_t NativeEconomyRuntime::effective_building_output_quantity_for_target(
     return effective_building_output_quantity_at(cell,
         output_factor_q16, good_id, base_quantity, utilization_q16,
         building_days, sat);
+}
+
+Dictionary NativeEconomyRuntime::cell_sector_output_efficiency(int32_t cell) const {
+    Dictionary out;
+    if (cell < 0 || cell >= _cell_count.get()) {
+        out["ok"] = false;
+        out["reason"] = "cell_out_of_range";
+        return out;
+    }
+    const bool owned = cell < static_cast<int32_t>(_epoch_cell_country.size()) &&
+        _epoch_cell_country[static_cast<size_t>(cell)] >= 0;
+    const int32_t country_slot = owned
+        ? _epoch_cell_country[static_cast<size_t>(cell)] : -1;
+    const int32_t terrain = cell < static_cast<int32_t>(_building_terrain.size())
+        ? static_cast<int32_t>(_building_terrain[static_cast<size_t>(cell)]) : -1;
+    const int32_t landform = cell < static_cast<int32_t>(_building_landform.size())
+        ? static_cast<int32_t>(_building_landform[static_cast<size_t>(cell)]) : -1;
+    PackedInt32Array total_q16;
+    PackedInt32Array national_q16;
+    PackedInt32Array local_q16;
+    PackedByteArray national_applicable;
+    uint64_t version = 1469598103934665603ULL;
+    const auto mix = [&](uint64_t value) {
+        version ^= value;
+        version *= 1099511628211ULL;
+    };
+    mix(static_cast<uint64_t>(_sample_day));
+    mix(_committed_generation);
+    mix(static_cast<uint64_t>(cell));
+    for (int32_t sector = 0; sector < CIVIL_SECTOR_COUNT; ++sector) {
+        const auto factor_at = [](const std::vector<int32_t> &table, size_t index) -> double {
+            if (index >= table.size()) return 1.0;
+            return static_cast<double>(table[index]) / static_cast<double>(Q16_ONE);
+        };
+        const double country_factor = owned &&
+                country_slot >= 0 &&
+                country_slot < static_cast<int32_t>(_epoch_country_output_factor_q16.size())
+            ? static_cast<double>(_epoch_country_output_factor_q16[
+                static_cast<size_t>(country_slot)]) / static_cast<double>(Q16_ONE)
+            : 1.0;
+        const size_t sector_index = static_cast<size_t>(std::max(0, country_slot)) * 5U +
+            static_cast<size_t>(sector);
+        const double sector_factor = owned
+            ? factor_at(_epoch_country_sector_output_factor_q16, sector_index) : 1.0;
+        const size_t terrain_index = (static_cast<size_t>(std::max(0, country_slot)) *
+                _modifier_terrain_ids.size() + static_cast<size_t>(std::max(0, terrain))) *
+                5U + static_cast<size_t>(sector);
+        const size_t landform_index = (static_cast<size_t>(std::max(0, country_slot)) *
+                _modifier_landform_ids.size() + static_cast<size_t>(std::max(0, landform))) *
+                5U + static_cast<size_t>(sector);
+        const double terrain_factor = owned && terrain >= 0
+            ? factor_at(_epoch_country_terrain_sector_output_factor_q16, terrain_index) : 1.0;
+        const double landform_factor = owned && landform >= 0
+            ? factor_at(_epoch_country_landform_sector_output_factor_q16, landform_index) : 1.0;
+        const size_t cell_sector_index = static_cast<size_t>(std::max(0, cell)) * 5U +
+            static_cast<size_t>(sector);
+        const double cell_factor = cell >= 0 &&
+                cell_sector_index < _epoch_cell_sector_output_factor_q16.size()
+            ? static_cast<double>(_epoch_cell_sector_output_factor_q16[cell_sector_index]) /
+                static_cast<double>(Q16_ONE)
+            : 1.0;
+        // Narrative events write temporary city modifiers on these two stats.
+        // Production multiplies them into one building-factor term, then adds
+        // (term − 1) with the country and sector factors. The cell total has
+        // to do the same, or a local "+15% for 540 days" never leaves ×1.
+        static const char *kCitySectorStats[5] = {
+            "economy.city.building.agriculture_output_factor",
+            "economy.city.building.extractive_output_factor",
+            "economy.city.building.manufacturing_output_factor",
+            "economy.city.building.energy_output_factor",
+            "economy.city.building.knowledge_output_factor",
+        };
+        double city_factor = 1.0;
+        if (owned && _modifier_runtime != nullptr) {
+            const uint64_t scope = static_cast<uint64_t>(cell);
+            const double city_wide = modifier_api::effective_value(*_modifier_runtime,
+                ModifierApi::ECONOMY, "economy.city.output_factor", 0, scope, 1.0);
+            const double city_sector = modifier_api::effective_value(*_modifier_runtime,
+                ModifierApi::ECONOMY, kCitySectorStats[sector], 0, scope, 1.0);
+            if (std::isfinite(city_wide) && std::isfinite(city_sector) &&
+                    city_wide > 0.0 && city_sector > 0.0)
+                city_factor = city_wide * city_sector;
+        }
+        int32_t total = Q16_ONE;
+        int32_t national = Q16_ONE;
+        if (owned) {
+            const double national_factors[] = {country_factor, sector_factor};
+            const double all_factors[] = {
+                country_factor, sector_factor, terrain_factor, landform_factor,
+                cell_factor, city_factor};
+            national = combine_additive_output_q16(national_factors, 2);
+            total = combine_additive_output_q16(all_factors, 6);
+        } else {
+            const double local_only[] = {cell_factor};
+            total = combine_additive_output_q16(local_only, 1);
+        }
+        // Reconcile the displayed local piece so the two deviations add to the
+        // total after Q16 rounding. Unowned cells have no national piece.
+        const int32_t local = owned
+            ? Q16_ONE + (total - national)
+            : total;
+        total_q16.push_back(total);
+        national_q16.push_back(national);
+        local_q16.push_back(local);
+        national_applicable.push_back(owned ? 1 : 0);
+        mix(static_cast<uint64_t>(static_cast<uint32_t>(total)));
+        mix(static_cast<uint64_t>(static_cast<uint32_t>(national)));
+        mix(static_cast<uint64_t>(static_cast<uint32_t>(local)));
+    }
+    out["ok"] = true;
+    out["cell"] = cell;
+    out["owned"] = owned;
+    out["sample_day"] = _sample_day;
+    out["factor_version"] = static_cast<int64_t>(version);
+    out["total_q16"] = total_q16;
+    out["national_q16"] = national_q16;
+    out["local_q16"] = local_q16;
+    out["national_applicable"] = national_applicable;
+    return out;
 }
 
 } // namespace pk

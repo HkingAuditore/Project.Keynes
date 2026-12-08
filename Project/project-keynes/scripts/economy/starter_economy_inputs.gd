@@ -23,11 +23,21 @@ const RENEWABLE_MIN_RESERVE_Q16 := 22938
 const RENEWABLE_GROWTH_DIVISOR := 8
 const PRECIOUS_GOOD_IDS := {"gold": true}
 const PRECIOUS_RESOURCE_IDS := {"gold_ore": true}
+## The three food sub-baskets the opening plan has to close.
+const FOOD_NEED_IDS := ["staple_food", "protein", "produce"]
+## Installed food capacity, as a multiple of the diet the settlement actually
+## eats. The integer solver needs headroom over its 130% safety floor, but the
+## budget is shared across every chain that can serve the same need instead of
+## being granted once per chain (three chains used to mean three full diets).
+const FOOD_BUDGET_REDUNDANCY := 2
 static var _building_profiles: Array = []
 static var _resource_profiles: Dictionary = {}
 static var _climate_profiles: Dictionary = {}
 static var _active_reserve_overlay: Dictionary = {}
 static var _clothing_base_qty_per_person: int = -1
+## good_id -> {"need_id", "need_index", "component_qty"} straight from the
+## survival plan, so the opening cap and the settlement read the same basket.
+static var _food_good_entries: Dictionary = {}
 
 
 static func _starter_output_quantity(raw_quantity: int, climate_q16: int,
@@ -113,6 +123,61 @@ static func _clothing_demand(map: MapData, cell_idx: int) -> int:
 		WorldDifficulty.active_generation(), 1, _clothing_need_base_qty_per_person())
 		* factor_q16 / Q16_ONE)
 
+## good_id -> the food need it feeds and the plan's own component quantity.
+## Read straight from the survival plan so the opening cap, the solver's
+## coverage maths and the settlement all describe the same basket.
+static func _food_good_table() -> Dictionary:
+	if not _food_good_entries.is_empty():
+		return _food_good_entries
+	var plan = load(SURVIVAL_PLAN_PATH)
+	if plan == null:
+		return _food_good_entries
+	var needs: PackedStringArray = plan.need_ids
+	for need_index in range(needs.size()):
+		var need_id := String(needs[need_index])
+		if not FOOD_NEED_IDS.has(need_id):
+			continue
+		for variant in range(int(plan.need_variant_offsets[need_index]),
+				int(plan.need_variant_offsets[need_index + 1])):
+			for component in range(int(plan.variant_component_offsets[variant]),
+					int(plan.variant_component_offsets[variant + 1])):
+				var good_id := String(plan.component_good_ids[component])
+				if _food_good_entries.has(good_id):
+					continue
+				_food_good_entries[good_id] = {
+					"need_id": need_id,
+					"need_index": need_index,
+					"component_qty": int(plan.component_qty_per_need[component]),
+				}
+	return _food_good_entries
+
+
+static func food_need_for_good(good_id: String) -> String:
+	var table := _food_good_table()
+	if not table.has(good_id):
+		return ""
+	return String(table[good_id].need_id)
+
+
+## Daily quantity of one food good the starter population eats, in the same
+## units as `output_quantities_per_day`. Zero for goods outside the diet.
+static func food_good_daily_demand(good_id: String) -> int:
+	var table := _food_good_table()
+	if not table.has(good_id):
+		return 0
+	var entry: Dictionary = table[good_id]
+	var plan = load(SURVIVAL_PLAN_PATH)
+	if plan == null:
+		return 0
+	var need_index := int(entry.need_index)
+	if need_index < 0 or need_index >= plan.base_qty_per_person.size():
+		return 0
+	var base := WorldDifficulty.scale_need_quantity(
+		WorldDifficulty.active_generation(), 1,
+		int(plan.base_qty_per_person[need_index]))
+	return STARTER_POPULATION * base * int(entry.component_qty) / GOODS_SCALE
+
+
 static func _technology_available(profile, completed: Dictionary) -> bool:
 	var direct_present := false
 	var direct_met := false
@@ -157,37 +222,41 @@ static func _profile_outputs(profile, good_id: String) -> bool:
 
 static func _useful_count_limit(profile, starter_route: Dictionary, map: MapData,
 		cell_idx: int, maximum: int, selected: bool,
-		output_efficiency_q16: int = Q16_ONE) -> int:
+		output_efficiency_q16: int = Q16_ONE,
+		food_chain_counts: Dictionary = {}) -> int:
 	if maximum <= 1:
 		return maximum
-	var output_per_building := 0
 	var fur_per_building := 0
 	var food_goods: PackedStringArray = starter_route.get(
 		"starter_food_good_ids", PackedStringArray())
 	var climate_q16 := _production_climate_q16(profile, map, cell_idx)
+	var food_limit := 0
 	for index in range(mini(profile.output_good_ids.size(),
 			profile.output_quantities_per_day.size())):
 		var good_id := String(profile.output_good_ids[index])
 		var qty := _starter_output_quantity(
 			int(profile.output_quantities_per_day[index]),
 			climate_q16, output_efficiency_q16)
-		if food_goods.has(good_id):
-			output_per_building += qty
 		if good_id == "fur":
 			fur_per_building += qty
+		if qty <= 0 or not food_goods.has(good_id):
+			continue
+		var need_id := food_need_for_good(good_id)
+		if need_id.is_empty():
+			continue
+		# One budget per food need, split across the chains that can serve it.
+		# Granting each chain its own multiple of the whole diet is what made a
+		# three-chain settlement install three full diets of capacity.
+		var chains := maxi(1, int(food_chain_counts.get(need_id, 1)))
+		var budget := food_good_daily_demand(good_id) * FOOD_BUDGET_REDUNDANCY / chains
+		if budget <= 0:
+			continue
+		food_limit = maxi(food_limit, (budget + qty - 1) / qty + 1)
 	var fur_limit := 0
 	if fur_per_building > 0 and _severe_cold_exposure_q16(map, cell_idx) > 0:
 		var fur_demand := _clothing_demand(map, cell_idx)
 		fur_limit = (fur_demand + fur_per_building - 1) / fur_per_building + 1
-	if output_per_building > 0:
-		# Leave two buildings above the nominal survival target available to the
-		# integer solver; the objective penalizes unused surplus deterministically.
-		# 这是食物建筑的配额上限，必须和运行时需求同口径：难度抬高需求后
-		# 上限不放大，求解器就没有足够的建筑额度，聚落会被钉在 2/3 产能上。
-		var largest_food_demand := (
-			STARTER_POPULATION * 440 * WorldDifficulty.active_subsistence_scale_q16()
-			) / WorldDifficulty.Q16_ONE
-		var food_limit := (largest_food_demand * 2 + output_per_building - 1) / output_per_building + 2
+	if food_limit > 0:
 		return mini(maximum, maxi(1 if selected else 0, maxi(food_limit, fur_limit)))
 	if fur_limit > 0:
 		return mini(maximum, maxi(1 if selected else 0, fur_limit))
