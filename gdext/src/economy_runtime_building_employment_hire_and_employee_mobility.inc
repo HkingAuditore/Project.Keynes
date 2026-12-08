@@ -392,18 +392,20 @@
                             std::max<int64_t>(0,
                                 population_store().employee_employed[source_slot]));
                         if (move_count <= 0) continue;
-                        bool source_drained = false;
                         const uint64_t preferred_family =
                             preferred_family_for_cohort(
                                 source_slot, move_count, 0, target.profession);
+                        // Release the departing employee lane before move_cohort_population
+                        // clamps employment to the reduced population; otherwise a partial
+                        // move double-decrements employee_employed on source_slot.
+                        population_store().employee_employed.write_scalar(source_slot,
+                            std::max<int64_t>(0,
+                                population_store().employee_employed[
+                                    source_slot] - move_count),
+                            market_mutation_sink());
                         if (!move_cohort_population(source_slot, cell,
-                                target_signature, move_count, error, &source_drained,
+                                target_signature, move_count, error, nullptr,
                                 preferred_family)) return false;
-                        if (!source_drained) {
-                            population_store().employee_employed.write_scalar(source_slot, std::max<int64_t>(0,
-                                    population_store().employee_employed[
-                                        source_slot] - move_count), market_mutation_sink());
-                        }
                         const int32_t destination =
                             population_store().find_signature(
                                 cell, static_cast<uint32_t>(target_signature));

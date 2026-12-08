@@ -31,6 +31,7 @@ func _run() -> void:
 	_prepare_catalog(catalog)
 	_test_player_offer_waits_and_resolves(catalog)
 	_test_auto_mode_founds_without_offer(catalog)
+	_test_starter_offer_waits_and_resolves(catalog)
 	_test_small_cohort_opens_no_offer(catalog)
 	_test_offer_survives_save_restore(catalog)
 	print("=== family founding offer runtime test: %s ===" % [
@@ -65,7 +66,8 @@ func _profile(mode: String) -> Dictionary:
 	return profile
 
 
-func _boot(catalog: Dictionary, mode: String, owner_people: int, seed: int) -> Object:
+func _boot(catalog: Dictionary, mode: String, owner_people: int, seed: int,
+		starter: bool = false) -> Object:
 	var building_id := (catalog.building_type_ids as PackedStringArray).find(
 		"gathering_ground")
 	var owner_sig := (catalog.signature_keys as PackedStringArray).find(
@@ -80,12 +82,13 @@ func _boot(catalog: Dictionary, mode: String, owner_people: int, seed: int) -> O
 	var stock := PackedInt64Array()
 	stock.resize((catalog.good_ids as PackedStringArray).size())
 	stock.fill(100000000)
-	var boot: Dictionary = ext.bootstrap_economy({
+	var population_packet := {
 		"cell_indices": PackedInt32Array([0, 0]),
 		"signature_ids": PackedInt32Array([owner_sig, merchant_sig]),
 		"population": PackedInt64Array([owner_people, 140]),
 		"funds": PackedInt64Array([1000000000000000, 1000000000000000]),
-	}, {
+	}
+	var market_packet := {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0]),
 		"building_type_ids": PackedInt32Array([building_id]),
@@ -93,7 +96,13 @@ func _boot(catalog: Dictionary, mode: String, owner_people: int, seed: int) -> O
 		# One owner post per forager keeps the whole cohort in the owner
 		# signature instead of re-sorting surplus foragers into other jobs.
 		"building_counts": PackedInt64Array([owner_people]),
-	})
+	}
+	if starter:
+		population_packet["forced_named_cells"] = PackedInt32Array([0])
+		market_packet["founder_family_cells"] = PackedInt32Array([0])
+		market_packet["founder_family_building_type_ids"] = PackedInt32Array([building_id])
+		market_packet["founder_family_owner_signature_ids"] = PackedInt32Array([owner_sig])
+	var boot: Dictionary = ext.bootstrap_economy(population_packet, market_packet)
 	return ext if bool(boot.get("ok", false)) else null
 
 
@@ -190,6 +199,33 @@ func _test_auto_mode_founds_without_offer(catalog: Dictionary) -> void:
 	if not report.is_empty():
 		_expect("AUTO resolution is counted",
 			int(report.get("family_offers_auto_resolved", 0)) >= 1)
+
+
+func _test_starter_offer_waits_and_resolves(catalog: Dictionary) -> void:
+	var ext := _boot(catalog, "PLAYER", 20, 261005, true)
+	_expect("starter fixture boots", ext != null)
+	if ext == null:
+		return
+	_expect("starter bootstrap does not create a family before choice",
+		int(ext.get_family_cell_snapshot(0, 0, 64).get("total", 0)) == 0)
+	var offers: Dictionary = ext.get_family_founding_offers(0, 16)
+	var rows: Array = offers.get("offers", [])
+	_expect("starter bootstrap opens one starter offer",
+		int(offers.get("total", 0)) == 1
+		and String((rows[0] as Dictionary).get("kind", "")) == "STARTER")
+	if rows.is_empty():
+		return
+	var offer: Dictionary = rows[0]
+	var candidates: Array = offer.get("candidates", [])
+	_expect("starter offer still has three family candidates",
+		candidates.size() == 3)
+	var choice := ext.submit_family_founding_choice(
+		int(offer.get("offer_id", 0)), int(offer.get("generation", 0)), 1, 0, 1)
+	_expect("starter family choice is queued", bool(choice.get("ok", false)))
+	_run_day(ext, 0)
+	_expect("starter family is created only after choice",
+		int(ext.get_family_cell_snapshot(0, 0, 64).get("total", 0)) == 1
+		and int(ext.get_family_founding_offers(0, 16).get("total", 0)) == 0)
 
 
 func _test_small_cohort_opens_no_offer(catalog: Dictionary) -> void:

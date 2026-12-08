@@ -422,10 +422,12 @@ private:
     void review_family_milestone(int32_t cell);
     int64_t family_milestone_hash() const;
     int64_t family_founding_founders_for_group(int32_t cell,
-                                               int32_t group_index) const;
+                                               int32_t group_index,
+                                               bool allow_small_starter = false) const;
     int32_t build_family_founding_candidates(
         int32_t cell, int32_t milestone_index,
-        std::vector<FamilyFoundingCandidate> &out) const;
+        std::vector<FamilyFoundingCandidate> &out,
+        bool allow_small_starter = false) const;
     bool resolve_family_founding_offer(FamilyFoundingOffer &offer,
                                        int32_t choice_index);
     bool family_founding_player_choice(int32_t cell) const;

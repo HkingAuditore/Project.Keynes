@@ -92,6 +92,7 @@
     godot::Array _family_founding_receipts;
     std::vector<int32_t> _family_founding_offer_by_cell;
     bool _family_founding_offer_index_dirty = true;
+    std::vector<int32_t> _starter_family_bootstrap_cells;
     EconomyKeyedVariableRecords<FamilyModifierBinding> _family_modifier_bindings{{{24, 2}, "family_variable.family_modifier_bindings", EconomyFieldEncoding::CanonicalRecord, 1}};
     EconomyKeyedVariableRecords<FamilyEffectBinding> _family_effect_bindings{{{24, 4}, "family_variable.family_effect_bindings", EconomyFieldEncoding::CanonicalRecord, 1}};
     std::unordered_map<int64_t, size_t> _family_effect_binding_by_instance;

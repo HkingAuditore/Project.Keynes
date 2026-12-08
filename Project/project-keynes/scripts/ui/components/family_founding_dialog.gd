@@ -142,11 +142,14 @@ func present_offer(offer: Dictionary) -> void:
 	var population := int(offer.get("milestone_population", 0))
 	var cell_pop := int(offer.get("cell_population", population))
 	var remaining := int(offer.get("queue_remaining", 0))
+	var starter := bool(offer.get("starter", false)) or \
+		String(offer.get("kind", "FOUNDING")) == "STARTER"
 	var split := String(offer.get("kind", "FOUNDING")) == "SPLIT"
 	_is_split = split
 	if _archive_surface != null:
-		_archive_surface.configure_header("%s · %s" % [settlement, "分支立族" if split else "望族兴起"],
-			"择定家风 · 三策择一" if split else
+		_archive_surface.configure_header("%s · %s" % [settlement,
+			"分支立族" if split else ("开局立族" if starter else "望族兴起")],
+			"择定家风 · 三策择一" if split or starter else
 			"人口 %s · 三户择一扶持" % UITokens.format_compact_number_cn(float(cell_pop), 0), &"family.house")
 	if _queue_badge != null and _queue_label != null:
 		_queue_badge.visible = remaining > 0
@@ -158,10 +161,13 @@ func present_offer(offer: Dictionary) -> void:
 		if split:
 			_prompt.text = "%s在%s的本地整支可独立立族，保留原姓氏并择定新家风，原家族仍在其他城市继续存在。" % [
 				String(offer.get("source_family_name", "原家族")), settlement]
+		elif starter:
+			_prompt.text = "%s已经准备好建立最初的家族。请选择一户作为开局家族，其余两户不会出现。" % settlement
 		else:
 			_prompt.text = "%s人口已达 %s。择一户扶持，其余两户将不再出现。" % [
 				settlement, UITokens.format_compact_number_cn(float(population), 0)]
-	_collapsed_entry.text = "%s · %s    展开" % [settlement, "待定家风" if split else "待择族"]
+	_collapsed_entry.text = "%s · %s    展开" % [settlement,
+		"待定家风" if split else ("待择开局家族" if starter else "待择族")]
 	_status.text = ""
 	_status.visible = false
 	_status.modulate = UITokens.ARCHIVE_INK_MUTED

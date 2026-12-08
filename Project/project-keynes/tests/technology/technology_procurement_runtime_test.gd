@@ -2,6 +2,7 @@ extends SceneTree
 
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
+const _ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
 
 var _failures := 0
 
@@ -15,9 +16,10 @@ func _init() -> void:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
 	_register_environment(ext)
+	var modifier_catalog: Dictionary = _ModifierCatalogScript.load_default().compile_native_catalog()
 	var country = CountryFacadeScript.new()
 	_expect("country configures", bool(country.configure(ext, 1, 9042,
-		load("res://data/country/default_country.tres"), compiled).get("ok", false)))
+		load("res://data/country/default_country.tres"), compiled, null, modifier_catalog).get("ok", false)))
 	var gathering := (compiled.technology_ids as PackedStringArray).find(
 		"tech.gathering")
 	var maize_identification := (compiled.technology_ids as PackedStringArray).find(
@@ -199,6 +201,7 @@ func _init() -> void:
 		and research_slot < non_tax_values.size()
 		and int(non_tax_values[research_slot]) == procurement_cash)
 	_test_dead_merchant_skips_procurement_without_fatal(compiled)
+	_test_shared_market_non_zero_anchor_procurement(compiled)
 	print("technology procurement runtime: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 
@@ -215,9 +218,10 @@ func _test_dead_merchant_skips_procurement_without_fatal(compiled: Dictionary) -
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
 	_register_environment(ext)
+	var modifier_catalog: Dictionary = _ModifierCatalogScript.load_default().compile_native_catalog()
 	var country = CountryFacadeScript.new()
 	_expect("dead-merchant country configures", bool(country.configure(ext, 1, 9043,
-		load("res://data/country/default_country.tres"), catalog).get("ok", false)))
+		load("res://data/country/default_country.tres"), catalog, null, modifier_catalog).get("ok", false)))
 	var gathering := (catalog.technology_ids as PackedStringArray).find("tech.gathering")
 	var maize_identification := (catalog.technology_ids as PackedStringArray).find(
 		"tech.maize_identification")
@@ -290,6 +294,116 @@ func _test_dead_merchant_skips_procurement_without_fatal(compiled: Dictionary) -
 		and int(repaired.get("goods_error", 1)) == 0
 		and int(repaired.get("population_error", 1)) == 0)
 
+## 共同市场（N:1 行政区划）下 market_id 与锚点地块 cell_id 不再相等：
+## cell 0..3 为无主地，国家只占领 cell 4、5（首都 cell 4）并合并成一个共同市场，
+## 验证政府科技采购按市场锚点归属国家，而非把 market_id 误当 cell_id 跳过采购。
+func _test_shared_market_non_zero_anchor_procurement(compiled: Dictionary) -> void:
+	var n := 6
+	var catalog: Dictionary = compiled.duplicate(true)
+	catalog.erase("ok")
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	ext.create_entities(n)
+	_register_environment(ext, n)
+	var modifier_catalog: Dictionary = _ModifierCatalogScript.load_default().compile_native_catalog()
+	var country = CountryFacadeScript.new()
+	_expect("shared-market procurement country configures", bool(country.configure(
+		ext, n, 9044, load("res://data/country/default_country.tres"), compiled, null, modifier_catalog).get("ok", false)))
+	var gathering := (compiled.technology_ids as PackedStringArray).find("tech.gathering")
+	var maize_identification := (compiled.technology_ids as PackedStringArray).find(
+		"tech.maize_identification")
+	var early_knowledge := (compiled.technology_ids as PackedStringArray).find(
+		"tech.early_knowledge_institution")
+	var water := PackedByteArray(); water.resize(n); water.fill(0)
+	var landforms := PackedByteArray(); landforms.resize(n); landforms.fill(4)
+	var zeros := PackedByteArray(); zeros.resize(n); zeros.fill(0)
+	var neighbors := PackedInt32Array()
+	neighbors.resize(n * 6)
+	neighbors.fill(-1)
+	for i in range(n):
+		if i > 0:
+			neighbors[i * 6 + 0] = i - 1
+		if i + 1 < n:
+			neighbors[i * 6 + 1] = i + 1
+	_expect("shared-market procurement country bootstraps", bool(country.bootstrap(water, {
+		"country_ids": PackedStringArray(["country.shared_procurement"]),
+		"country_names": PackedStringArray(["SharedProcurement"]),
+		"country_cash": PackedInt64Array([100000000]),
+		"territory_offsets": PackedInt32Array([0, 2]),
+		"territory_cells": PackedInt32Array([4, 5]),
+		"capital_cells": PackedInt32Array([4]),
+		"technology_offsets": PackedInt32Array([0, 3]),
+		"technology_indices": PackedInt32Array([
+			gathering, maize_identification, early_knowledge]),
+	}).get("ok", false)))
+	ext.capture_country_district_topology(neighbors, landforms, zeros, zeros, zeros)
+	var handle := int(country.cell_summary(4).country_handle)
+	_expect("shared-market research evidence queues", bool(country.discover_research_signal(
+		handle, &"bio.maize", 4, 1, 0, 1).get("ok", false)))
+	_expect("shared-market research evidence commits", bool(ext.run_country_slice(
+		{"day_index": 0}).get("done", false)))
+	_expect("shared-market research demand and budget queue", bool(country.enqueue_research(
+		handle, &"tech.wild_maize_collection", 0, -1, 1, 10).get("ok", false))
+		and bool(country.set_research_auto_purchase(handle, true, 1, 11).get("ok", false)))
+	_expect("shared-market policy commits",
+		bool(ext.run_country_slice({"day_index": 1}).get("done", false)))
+	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
+	profile.market_cycle_days = 1
+	profile.market_runtime_mode = "ACTIVE"
+	_expect("shared-market procurement economy configures", bool(ext.configure_economy(
+		catalog, profile, n, 9044).get("ok", false)))
+	var signatures: PackedStringArray = compiled.signature_keys
+	var merchant := signatures.find("merchant|default")
+	var good_count := (compiled.good_ids as PackedStringArray).size()
+	var points_good := (compiled.good_ids as PackedStringArray).find("technology_points")
+	var stock := PackedInt64Array()
+	stock.resize(good_count * n)
+	stock.fill(0)
+	var initial_points := 100000
+	stock[4 * good_count + points_good] = initial_points
+	_expect("shared-market procurement economy bootstraps", bool(ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([4]),
+		"signature_ids": PackedInt32Array([merchant]),
+		"population": PackedInt64Array([10]),
+		"funds": PackedInt64Array([0]),
+	}, {"stock": stock}).get("ok", false)))
+	var before_research := country.research_snapshot(handle)
+	var before_cash := int(country.snapshot(handle).cash)
+	var day0 := _run_day(ext, 0)
+	var after_research := country.research_snapshot(handle)
+	var after_cash := int(country.snapshot(handle).cash)
+	var market4: Dictionary = ext.get_market_cell_snapshot(4)
+	var stock4: PackedInt64Array = market4.get("stock", PackedInt64Array())
+	var procured := int(day0.get("government_research_procured_points", 0))
+	var procurement_cash := int(day0.get("government_research_procurement_cash", 0))
+	var ok := (
+		bool(day0.get("done", false))
+		and not bool(day0.get("fatal", false))
+		and procured > 0
+		and procurement_cash > 0
+		and int(after_research.technology_points_stock) > int(before_research.technology_points_stock)
+		and int(after_research.technology_points_stock) - int(before_research.technology_points_stock) == procured
+		and after_cash < before_cash
+		and points_good < stock4.size()
+		and int(stock4[points_good]) < initial_points
+		and int(day0.get("goods_error", 1)) == 0
+		and int(day0.get("money_error", 1)) == 0
+		and int(day0.get("population_error", 1)) == 0
+	)
+	if not ok:
+		print("  shared-market procurement diag=", {
+			"done": day0.get("done"), "fatal": day0.get("fatal"),
+			"fatal_reason": day0.get("fatal_reason"),
+			"procured": procured, "procurement_cash": procurement_cash,
+			"before_stock": before_research.technology_points_stock,
+			"after_stock": after_research.technology_points_stock,
+			"before_cash": before_cash, "after_cash": after_cash,
+			"market_stock_after": int(stock4[points_good]) if points_good < stock4.size() else -1,
+			"goods_error": day0.get("goods_error"),
+			"money_error": day0.get("money_error"),
+			"population_error": day0.get("population_error"),
+		})
+	_expect("non-zero anchor shared market executes research procurement", ok)
+
 ## 本 epoch 内商人累计的现金收入：科研采购的国库付款按商人人口等比记在这里，
 ## 所以用它确认「钱确实到了商人手里」而不是凭空消失。
 func _merchant_epoch_income(ext: Object) -> int:
@@ -321,19 +435,25 @@ func _run_until_procurement(ext: Object, day: int) -> Dictionary:
 			return report
 	return report
 
-func _register_environment(ext: Object) -> void:
+func _register_environment(ext: Object, cell_count := 1) -> void:
 	# Economy 的 environment snapshot 要求 X13a 之后的完整槽位：年度温度、天气类型与
 	# 地表覆盖也在必需清单里，缺一个就 fatal(required_environment_slot_missing)。
+	var f32_values := PackedFloat32Array()
+	f32_values.resize(cell_count)
+	f32_values.fill(0.5)
 	for slot_name in [&"cell_temp", &"cell_temp_30d", &"cell_moisture",
 			&"cell_plant_available_water", &"cell_weather_precip", &"cell_snow_cover",
 			&"cell_weather_intensity", &"cell_elevation", &"cell_temp_365d"]:
 		var sid := int(ext.register_component(slot_name, 0, 1, false))
-		ext.write_f32_range(sid, 0, PackedFloat32Array([0.5]))
+		ext.write_f32_range(sid, 0, f32_values)
+	var u8_values := PackedByteArray()
+	u8_values.resize(cell_count)
+	u8_values.fill(0)
 	for slot_name in [&"cell_terrain", &"cell_landform", &"cell_vegetation",
 			&"cell_is_water", &"cell_has_river", &"cell_weather_type",
 			&"cell_cover"]:
 		var sid := int(ext.register_component(slot_name, 2, 1, false))
-		ext.write_u8_range(sid, 0, PackedByteArray([0]))
+		ext.write_u8_range(sid, 0, u8_values)
 
 func _expect(label: String, condition: bool) -> void:
 	if condition:

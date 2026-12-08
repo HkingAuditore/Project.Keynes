@@ -26,6 +26,7 @@ void NativeEconomyRuntime::clear_family_founding_state() {
     _family_founding_choices.clear();
     _family_founding_effects.clear();
     _family_split_parents.clear();
+    _starter_family_bootstrap_cells.clear();
     _next_family_founding_offer_id = 1;
     _family_founding_offer_by_cell.clear();
     _family_founding_offer_index_dirty = true;
@@ -92,7 +93,7 @@ void NativeEconomyRuntime::prune_family_founding_effects() {
 // The half-city cap may shrink the household but never below the founder
 // minimum.
 int64_t NativeEconomyRuntime::family_founding_founders_for_group(
-        int32_t cell, int32_t group_index) const {
+        int32_t cell, int32_t group_index, bool allow_small_starter) const {
     if (cell < 0 || cell >= _cell_count.get() || group_index < 0 ||
         group_index >= static_cast<int32_t>(building_count())) return 0;
     const auto group = building_view(static_cast<size_t>(group_index));
@@ -142,12 +143,15 @@ int64_t NativeEconomyRuntime::family_founding_founders_for_group(
     const int64_t cap = std::max(_family_min_founder_people.get(), room);
     const int64_t founders = std::min({family_household_target_people(owner_slots),
         available, cap});
+    if (allow_small_starter)
+        return founders > 0 ? founders : 0;
     return founders >= _family_min_founder_people.get() ? founders : 0;
 }
 
 int32_t NativeEconomyRuntime::build_family_founding_candidates(
         int32_t cell, int32_t milestone_index,
-        std::vector<FamilyFoundingCandidate> &out) const {
+        std::vector<FamilyFoundingCandidate> &out,
+        bool allow_small_starter) const {
     out.clear();
     if (cell < 0 || cell >= _cell_count.get() ||
         _building_cell_offsets.size() != static_cast<size_t>(_cell_count.get() + 1))
@@ -163,7 +167,8 @@ int32_t NativeEconomyRuntime::build_family_founding_candidates(
     std::vector<Ranked> ranked;
     for (int32_t g = _building_cell_offsets[cell];
          g < _building_cell_offsets[cell + 1]; ++g) {
-        const int64_t founders = family_founding_founders_for_group(cell, g);
+        const int64_t founders = family_founding_founders_for_group(
+            cell, g, allow_small_starter);
         if (founders <= 0) continue;
         const auto group = building_view(static_cast<size_t>(g));
         ranked.push_back({g, founders, group.realized_profit_margin_q16,
@@ -286,8 +291,9 @@ bool NativeEconomyRuntime::resolve_family_founding_offer(
         offer.candidates[static_cast<size_t>(choice_index)];
     const int32_t cell = offer.cell;
     int32_t group_index = building_index_for_handle(candidate.building_handle);
+    const bool starter = offer.milestone_index < 0;
     int64_t founders = group_index >= 0
-        ? family_founding_founders_for_group(cell, group_index) : 0;
+        ? family_founding_founders_for_group(cell, group_index, starter) : 0;
     if (founders <= 0) {
         // The chosen house keeps its name, traits and effect; only the
         // founding industry is rebound to the best building still eligible.
@@ -296,7 +302,8 @@ bool NativeEconomyRuntime::resolve_family_founding_offer(
         if (_building_cell_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
             for (int32_t g = _building_cell_offsets[cell];
                  g < _building_cell_offsets[cell + 1]; ++g) {
-                const int64_t available = family_founding_founders_for_group(cell, g);
+                const int64_t available = family_founding_founders_for_group(
+                    cell, g, starter);
                 if (available <= 0) continue;
                 const auto group = building_view(static_cast<size_t>(g));
                 const auto key = std::make_tuple(group.realized_profit_margin_q16,
@@ -320,7 +327,7 @@ bool NativeEconomyRuntime::resolve_family_founding_offer(
     identity.trait_ids = &candidate.trait_ids;
     identity.trait_strength_q16 = &candidate.trait_strength_q16;
     return create_family_for_building(cell, group_index, founders, owner_slots,
-        false, &identity) >= 0;
+        starter, &identity) >= 0;
 }
 
 void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
@@ -339,6 +346,33 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
             });
         _family_founding_offer_index_dirty = true;
     };
+    const auto starter_it = std::find(
+        _starter_family_bootstrap_cells.begin(),
+        _starter_family_bootstrap_cells.end(), cell);
+    if (starter_it != _starter_family_bootstrap_cells.end()) {
+        _starter_family_bootstrap_cells.erase(starter_it);
+        if (family_founding_offer_for_cell(cell) >= 0)
+            return;
+        FamilyFoundingOffer starter_offer;
+        if (build_family_founding_candidates(
+                cell, -1, starter_offer.candidates, true) <= 0)
+            return;
+        starter_offer.offer_id = _next_family_founding_offer_id++;
+        starter_offer.cell = cell;
+        starter_offer.milestone_index = -1;
+        starter_offer.milestone_population = 0;
+        starter_offer.created_day = _current_day.get();
+        if (family_founding_player_choice(cell)) {
+            _family_founding_offers.push_back(std::move(starter_offer));
+            _family_founding_offer_index_dirty = true;
+            ++_family_offers_opened;
+            return;
+        }
+        if (resolve_family_founding_offer(
+                starter_offer, family_founding_auto_choice(starter_offer)))
+            ++_family_offers_auto_resolved;
+        return;
+    }
     const int32_t existing = family_founding_offer_for_cell(cell);
     if (existing >= 0) {
         const bool finished = [&] {
@@ -352,7 +386,8 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
             }
             if (choice < 0) return false;
             if (resolve_family_founding_offer(offer, choice)) {
-                if (offer.source_family_handle == 0 && reached < 255) ++reached;
+                if (offer.source_family_handle == 0 &&
+                    offer.milestone_index >= 0 && reached < 255) ++reached;
                 if (automatic) ++_family_offers_auto_resolved;
                 return true;
             }
@@ -481,7 +516,9 @@ Dictionary NativeEconomyRuntime::family_founding_offers(int32_t offset,
             ? offer.chosen_index : queued_choice;
         row["created_day"] = offer.created_day;
         row["failed_reviews"] = offer.failed_reviews;
-        row["kind"] = offer.source_family_handle == 0 ? String("FOUNDING") : String("SPLIT");
+        row["kind"] = offer.milestone_index < 0 ? String("STARTER")
+            : (offer.source_family_handle == 0 ? String("FOUNDING") : String("SPLIT"));
+        row["starter"] = offer.milestone_index < 0;
         row["source_family_handle"] = static_cast<int64_t>(offer.source_family_handle);
         // Offers only persist when opened for the player; before the first
         // post-restore epoch captures country ownership, trust that origin.

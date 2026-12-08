@@ -330,7 +330,7 @@ bool NativeEconomyRuntime::validate_restored_family_founding(
             offer.cell >= _cell_count.get() || !offer_cells.insert(offer.cell).second ||
             (offer.status != FAMILY_FOUNDING_OPEN &&
              offer.status != FAMILY_FOUNDING_SELECTED) ||
-            offer.milestone_index < 0 || offer.milestone_index >=
+            offer.milestone_index < -1 || offer.milestone_index >=
                 static_cast<int32_t>(_family_milestone_populations.size()) ||
             (offer.status == FAMILY_FOUNDING_SELECTED &&
              (offer.chosen_index < 0 || offer.chosen_index >=

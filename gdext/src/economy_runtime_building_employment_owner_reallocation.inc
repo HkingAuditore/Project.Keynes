@@ -313,18 +313,20 @@
                 const bool profession_change = source_profession !=
                     target.profession;
                 if (profession_change) {
-                    bool source_drained = false;
                     const uint64_t preferred_family =
                         preferred_family_for_cohort(source_slot, 1, 0,
                             target.profession);
+                    // Release the departing owner lane before move_cohort_population
+                    // clamps employment to the reduced population; otherwise a partial
+                    // move clamps the wrong lane or double-decrements owner_employed.
+                    population_store().owner_employed.write_scalar(source_slot,
+                        std::max<int64_t>(0,
+                            population_store().owner_employed[source_slot] - 1),
+                        market_mutation_sink());
                     if (!move_cohort_population(source_slot, cell,
-                            source_target_signature, 1, error, &source_drained,
+                            source_target_signature, 1, error, nullptr,
                             preferred_family))
                         return false;
-                    if (!source_drained) {
-                        population_store().owner_employed.write_scalar(source_slot, std::max<int64_t>(0,
-                                population_store().owner_employed[source_slot] - 1), market_mutation_sink());
-                    }
                     const int32_t destination = population_store().find_signature(
                         cell, static_cast<uint32_t>(source_target_signature));
                     if (destination < 0) {
@@ -468,18 +470,20 @@
                 const Signature &source_signature =
                     _signatures[source_group.owner_signature_id];
                 if (source_signature.profession_id != target_owner_profession) {
-                    bool source_drained = false;
                     const uint64_t preferred_family =
                         preferred_family_for_cohort(source_slot, 1, 0,
                             target_owner_profession);
+                    // Release the departing owner lane before move_cohort_population
+                    // clamps employment to the reduced population; otherwise a partial
+                    // move clamps the wrong lane or double-decrements owner_employed.
+                    population_store().owner_employed.write_scalar(source_slot,
+                        std::max<int64_t>(0,
+                            population_store().owner_employed[source_slot] - 1),
+                        market_mutation_sink());
                     if (!move_cohort_population(source_slot, cell,
                             source_target_signature, 1, error,
-                            &source_drained, preferred_family)) {
+                            nullptr, preferred_family)) {
                         return false;
-                    }
-                    if (!source_drained) {
-                        population_store().owner_employed.write_scalar(source_slot, std::max<int64_t>(
-                            0, population_store().owner_employed[source_slot] - 1), market_mutation_sink());
                     }
                     const int32_t destination = population_store().find_signature(
                         cell, static_cast<uint32_t>(source_target_signature));
@@ -584,18 +588,20 @@
                 const bool profession_change =
                     candidate.profession != target_owner_profession;
                 if (profession_change) {
-                    bool source_drained = false;
                     const uint64_t preferred_family =
                         preferred_family_for_cohort(employee_slot, 1, 0,
                             target_owner_profession);
+                    // Release the departing employee lane before move_cohort_population
+                    // clamps employment to the reduced population; otherwise a partial
+                    // move double-decrements employee_employed on employee_slot.
+                    population_store().employee_employed.write_scalar(employee_slot,
+                        std::max<int64_t>(0,
+                            population_store().employee_employed[employee_slot] - 1),
+                        market_mutation_sink());
                     if (!move_cohort_population(employee_slot, cell,
                             selected_employee_target_signature, 1, error,
-                            &source_drained, preferred_family)) {
+                            nullptr, preferred_family)) {
                         return false;
-                    }
-                    if (!source_drained) {
-                        population_store().employee_employed.write_scalar(employee_slot, std::max<int64_t>(0,
-                                population_store().employee_employed[employee_slot] - 1), market_mutation_sink());
                     }
                     const int32_t destination = population_store().find_signature(
                         cell, static_cast<uint32_t>(selected_employee_target_signature));

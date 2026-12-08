@@ -70,6 +70,7 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     _building_free_role_spans_by_type.assign(_building_types.size(), {});
     _building_cell_offsets.clear();
     _building_active_cells.clear();
+    _starter_family_bootstrap_cells.clear();
     _building_employee_filled.clear();
     _building_last_input_selected_goods.clear();
     _building_role_contract_wage.clear();
@@ -479,17 +480,7 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
                 buildings_store().filled_owner[group_index], owner_slots));
             population_store().owner_employed.write_scalar(owner_slot, std::max(
                 population_store().owner_employed[owner_slot], owner_slots), market_mutation_sink());
-            const int64_t founders = family_household_people_for_slot(
-                owner_slot, owner_slots);
-            const int32_t family_index = create_family_for_building(
-                cell, group_index, founders, owner_slots, true);
-            if (family_index < 0) {
-                out["ok"] = false;
-                out["reason"] = "founder_family_bootstrap_failed";
-                return out;
-            }
-            founder_family_indices.push_back(family_index);
-            ++founder_family_count;
+            _starter_family_bootstrap_cells.push_back(cell);
         }
         rebuild_family_indices();
         rebuild_person_indices();
@@ -595,6 +586,8 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     _fatal = false;
     _fatal_reason.clear();
     rebuild_committed_summaries();
+    for (int32_t cell : _starter_family_bootstrap_cells)
+        review_family_milestone(cell);
     initialize_settlements_from_population();
     for (int32_t cell : forced_named_cells) {
         _settlements.name_forced.write_scalar(cell, 1, market_mutation_sink());

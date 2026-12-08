@@ -4823,3 +4823,17 @@ STORM/MONSOON 补过 `meaningful_precip`、补 `wx->temp_anomaly` 与独立的 `
 `check_script_native_access.py`、`check_module_map.py`、`check_committed_views.py` 0 违规；
 `check_size_ratchet.py` 的 8 条超限都是本次未触碰的既有文件。真实窗口下的手感仍需人工复核，
 无头环境只能证明排程与可见时刻。
+## 2026-12-08 开局初始家族改为三选一
+
+正式开局的初始家族现在沿用普通家族扶持的三张候选卡流程。bootstrap 只保留创始建筑、岗位和人口，
+在经济状态完成初始摘要后由 `review_family_milestone()` 生成 `kind=STARTER` 的待决 offer。
+玩家模式下初始家族尚未创建时即发布 `family_founding_choice_required`，日历等待玩家选择；
+选择通过既有 `family.founding.choose` 命令在后台生效。自动模式保留确定性自动选择。
+
+Starter offer 以 `milestone_index=-1` 标识，复用 PKEC section 35 的 offer/choice/hash 记录，不新增
+存档段。其候选使用既有姓氏、核心特性和随机效果抽取，实际创始人数允许低于普通里程碑的
+`family_min_founder_people`，但仍要求开局建筑业主岗位已经填充。`FamilyFoundingDialog` 增加开局文案。
+
+验证记录：Windows x64 `template_debug` 和 `template_release` 原生扩展编译通过；
+`check_cpp_deps.py`、`check_module_api.py`、`check_committed_views.py` 和 `git diff --check` 通过。
+当前工作区未发现可用的 Godot 可执行文件，`family_founding_offer_runtime_test.gd` 与窗口级 UI 回归尚未执行。

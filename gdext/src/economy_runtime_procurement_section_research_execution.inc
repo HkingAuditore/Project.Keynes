@@ -212,10 +212,12 @@ bool NativeEconomyRuntime::run_government_research_procurement(std::string &erro
         _country_research_procurement_candidates.clear();
         _country_research_procurement_candidates.reserve(_epoch_market_ids.size());
         for (const int32_t market : _epoch_market_ids) {
-            if (market < 0 || market >= _cell_count.get() ||
-                market >= static_cast<int32_t>(_epoch_cell_country.size()) ||
+            if (market < 0 || market >= market_store().market_count.get() ||
                 !market_has_living_merchant(market)) continue;
-            const int32_t country = _epoch_cell_country[market];
+            const int32_t anchor = market_anchor_cell(market);
+            if (anchor < 0 ||
+                anchor >= static_cast<int32_t>(_epoch_cell_country.size())) continue;
+            const int32_t country = _epoch_cell_country[static_cast<size_t>(anchor)];
             if (country < 0 || country >= _epoch_country_count) continue;
             const int64_t index = market_store().index(market, good);
             _country_research_procurement_candidates.push_back({
@@ -481,9 +483,8 @@ bool NativeEconomyRuntime::run_government_research_procurement(std::string &erro
                 }
             }
             if (continuation.living_merchants.empty()) {
-                const int32_t anchor = market_anchor_cell(candidate.market);
-                if (anchor >= 0)
-                    collect_living_merchant_slots(anchor, continuation.living_merchants);
+                collect_living_merchant_slots(
+                    candidate.market, continuation.living_merchants);
             }
             int64_t merchant_population = 0;
             for (const int32_t slot : continuation.living_merchants)

@@ -631,6 +631,20 @@ Replay 使用、不跨调用存活，诊断计数在 Plan 后一次汇入报告�
 - 玩家自动探路：任务、观察点、返程和战斗暂停归 `MilitaryCore`（`military_core_explore.cpp`，PKMI v4 section 23）；`army.explore` 只接受 Host 安装的玩家 observer。探路 passability 独立于普通 `find_path()`，战争状态也不进入他国控制格；每国每日 8 个规划槽、16 次 A*，并保留至少 16 次共享路径预算给区域控制。`run_movement()` 逐实际进入格产生 trail，Host 在 `_prepare_military_exploration_day()` 只合并 `MapData.explored_arr`，visible/fog 仍由既有 `_refresh_vision()` 生成；保存前必须 flush trail，失败拒绝保存。验证入口：`tests/military/military_auto_exploration_test.gd`、`tests/military/military_dossier_test.gd`、`tests/runtime/military_index_continuation_test.gd`、`tests/qa/military_dossier_screenshot_qa.gd`。
 - 家族开拓目的地：玩家开拓报价和路线校验使用单调的 `explored_arr` 作为可达知识边界，允许前往已探索但当前不在视野内的目标；未探索格仍被路线搜索拒绝。迷雾关闭时继续使用全图通行。视野修订仍参与报价身份与路线重报价校验。
 
+### 开局初始家族选择
+
+正式开局的 `StarterSettlementBootstrap` 只声明首都的创始建筑和人口，不直接创建初始家族。
+经济 bootstrap 收尾时由既有 `review_family_milestone()` 生成一个 `kind=STARTER` 的
+`FamilyFoundingOffer`，使用同一套三张候选卡、确定性家族身份、特性和随机效果抽取。
+`family_founding_choice_mode=PLAYER` 时后台发布 `family_founding_choice_required` 并停止日历，
+前台只显示 `family_founding_dialog.tscn` 和转发 `family.founding.choose`；选择生效后才创建带
+`FAMILY_FLAG_STARTER` 的家族。`AUTO` 模式在同一评审边界确定性选择，不产生待决卡组。
+
+Starter offer 用 `milestone_index=-1` 表示开局来源，PKEC section 35 沿用现有 offer 记录和哈希，
+恢复校验允许该值，普通里程碑仍只接受非负索引。开局卡允许低于普通
+`family_min_founder_people` 的实际开局人口，但仍要求至少一个已填充的创始业主岗位。验证入口为
+`tests/family/family_founding_offer_runtime_test.gd` 和 `tests/family/family_founding_dialog_ui_test.gd`。
+
 ## GM 屏蔽与叙事弹窗
 
 阶层动员由后台评价，选择与结果由后台按生效日结算。地图告警与弹窗读取同一份已发布事实。
