@@ -109,7 +109,7 @@ bool NativeEconomyRuntime::publish_epoch_slice(
         work_done += static_cast<int64_t>(end - start);
         if (_publish_cursor >= population_store().active.size()) {
             _closing_totals.country_cash =
-                _country_runtime == nullptr ? 0 : country_reads().total_cash();
+                _country_runtime == nullptr ? 0 : country_reads().audit_total_cash();
             int64_t expedition_population = 0;
             for (int32_t expedition = 0; expedition < static_cast<int32_t>(
                     family_expeditions_store().active.size()); ++expedition) {

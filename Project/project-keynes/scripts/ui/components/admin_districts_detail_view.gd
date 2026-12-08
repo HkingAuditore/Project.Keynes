@@ -42,6 +42,16 @@ static func compute_signature(ws, districts: Array, uncovered_count: int) -> Str
 
 
 static func render_planning_preview(ws, info: Dictionary) -> void:
+	if ws._planning_moving_id < 0:
+		# 手动划界:提示文案放在这里,逐格预览与确认在地图下方的确认条里。
+		var target_entry: Dictionary = ws._find_district(ws._dossier.get("districts", []), -ws._planning_moving_id)
+		if ws._plan_title != null:
+			ws._plan_title.text = "地图调整边界：%s" % String(target_entry.get("name", "本行政区"))
+		ws._plan_preview_title.text = "在地图上点击与该区相邻的己方地块划入；点击已锁定的地块可解除。"
+		ws._plan_preview_meta.text = "须在治理范围内 · 治所不可划走 · 每划入或解除一格收一次行政支出 · 在确认条里确认后次日生效"
+		ws._plan_preview_meta.theme_type_variation = &"PKDossierCaption"
+		ws._plan_preview_meta.visible = true
+		return
 	var is_move: bool = ws._planning_moving_id > 0
 	var moving_entry: Dictionary = ws._find_district(ws._dossier.get("districts", []), ws._planning_moving_id) if is_move else {}
 	var moving_name := String(moving_entry.get("name", "本行政区"))

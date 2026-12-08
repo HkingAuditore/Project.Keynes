@@ -103,6 +103,64 @@
                 break;
             }
             target_dist->center_cell = command.cell;
+            // The seat moved: every manual lock of this district is void.
+            for (auto lock = batch.cell_district_override.begin();
+                 lock != batch.cell_district_override.end();) {
+                if (lock->second == target_dist->district_id)
+                    lock = batch.cell_district_override.erase(lock);
+                else
+                    ++lock;
+            }
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
+        } else if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT ||
+                   command.opcode == COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            // Judge against the staged view: owners, districts and locks as the
+            // earlier commands of this batch left them. The worker path rebuilds
+            // the same view after every command, so both agree.
+            std::vector<int32_t> owners = _cell_country_slot;
+            for (const int32_t delta_cell : batch.cell_delta_order)
+                owners[static_cast<size_t>(delta_cell)] = owner_of(delta_cell);
+            std::vector<AdminDistrictSpec> specs;
+            std::vector<int32_t> effective = _cell_district_id;
+            AdminDistrictSolveResult solved;
+            solve_staged_country_districts(slot, owners, batch.admin_districts,
+                                           batch.cell_district_override, specs,
+                                           effective, solved);
+            const AdminAssignmentVerdict verdict =
+                command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT
+                    ? admin_district_check_assignment(
+                          _district_topology, owners, slot, specs, solved.in_range,
+                          effective, command.cell, command.aux)
+                    : admin_district_check_release(
+                          batch.cell_district_override, owners, slot, specs,
+                          command.cell);
+            if (verdict != AdminAssignmentVerdict::OK) {
+                error = admin_assignment_error_code(verdict);
+                break;
+            }
+            // Administrative spending: the treasury pays, nobody receives.
+            const int64_t cost = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST;
+            int64_t &treasury = batch.countries.cash[static_cast<size_t>(slot)];
+            if (treasury < cost ||
+                batch.admin_cash_spent_total >
+                    std::numeric_limits<int64_t>::max() - cost) {
+                error = "country_admin_district_assignment_cash_insufficient";
+                break;
+            }
+            treasury -= cost;
+            batch.admin_cash_spent_total += cost;
+            if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT)
+                batch.cell_district_override[command.cell] = command.aux;
+            else
+                batch.cell_district_override.erase(command.cell);
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
             event_country_handle = command.target_handle;

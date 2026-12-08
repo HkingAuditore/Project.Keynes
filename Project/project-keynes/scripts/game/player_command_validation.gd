@@ -40,11 +40,24 @@ const COMMAND_CELLS_TAX_APPLY_PROFILE := &"country.tax.cells.apply_profile"
 
 const COMMAND_CELLS_TAX_CLEAR_ALL := &"country.tax.cells.clear_all"
 
+const COMMAND_COUNTRY_RENAME := &"country.rename"
+
+## 玩家给自己国家的聚落改名：由经济后台在生效日判定（归属、重名、聚落是否仍有名）。
+const COMMAND_SETTLEMENT_RENAME := &"economy.settlement.rename"
+
 const COMMAND_ADMIN_DISTRICT_ADD := &"country.admin.district.add"
 
 const COMMAND_ADMIN_DISTRICT_REMOVE := &"country.admin.district.remove"
 
 const COMMAND_ADMIN_DISTRICT_MOVE := &"country.admin.district.move"
+
+## 手动划界:`cells` 为按点击顺序排列的地块;每格收一次行政支出。
+const COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS := &"country.admin.district.assign_cells"
+
+const COMMAND_ADMIN_DISTRICT_CLEAR_CELLS := &"country.admin.district.clear_cells"
+
+## 单次划界请求的地块上限(含划入与解除),超过按多次请求处理。
+const ADMIN_DISTRICT_CELL_CHANGE_LIMIT := 256
 
 const COMMAND_ADMIN_DISTRICT_RENAME := &"country.admin.district.rename"
 
@@ -254,6 +267,23 @@ static func _validate_command_args(
 			var profile_value = args.get("profile", null)
 			if not (profile_value is Dictionary) or (profile_value as Dictionary).is_empty():
 				return _result(false, "invalid_args", "缺少有效的税制方案。")
+		COMMAND_SETTLEMENT_RENAME:
+			if int(args.get("cell", -1)) < 0:
+				return _result(false, "invalid_cell", "地块编号无效。")
+			var new_settlement_name := String(args.get("display_name", "")).strip_edges()
+			if new_settlement_name.is_empty():
+				return _result(false, "invalid_args", "城市名不能为空。")
+			if new_settlement_name.to_utf8_buffer().size() > 63:
+				return _result(false, "invalid_args", "城市名过长。")
+			for name_index in range(new_settlement_name.length()):
+				if new_settlement_name.unicode_at(name_index) < 0x20 or new_settlement_name.unicode_at(name_index) == 0x7f:
+					return _result(false, "invalid_args", "城市名含有不可用字符。")
+		COMMAND_COUNTRY_RENAME:
+			var new_country_name := String(args.get("display_name", "")).strip_edges()
+			if new_country_name.is_empty():
+				return _result(false, "invalid_args", "国家名不能为空。")
+			if new_country_name.to_utf8_buffer().size() >= 64:
+				return _result(false, "invalid_args", "国家名过长。")
 		COMMAND_ADMIN_DISTRICT_ADD:
 			if int(args.get("center_cell", args.get("cell", -1))) < 0:
 				return _result(false, "invalid_cell", "行政中心地块编号无效。")
@@ -267,6 +297,30 @@ static func _validate_command_args(
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
 			if int(args.get("center_cell", args.get("cell", -1))) < 0:
 				return _result(false, "invalid_cell", "新治所在地块编号无效。")
+		COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS:
+			if int(args.get("district_id", 0)) <= 0:
+				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
+			var assign_cells: PackedInt32Array = args.get("cells", PackedInt32Array())
+			var assign_release_cells: PackedInt32Array = args.get("release_cells", PackedInt32Array())
+			if assign_cells.is_empty() and assign_release_cells.is_empty():
+				return _result(false, "invalid_cell", "划界缺少目标地块。")
+			if assign_cells.size() + assign_release_cells.size() > ADMIN_DISTRICT_CELL_CHANGE_LIMIT:
+				return _result(false, "invalid_args", "单次划界的地块过多。")
+			for assign_cell in assign_cells:
+				if assign_cell < 0:
+					return _result(false, "invalid_cell", "划界包含无效地块编号。")
+			for assign_release_cell in assign_release_cells:
+				if assign_release_cell < 0:
+					return _result(false, "invalid_cell", "划界包含无效地块编号。")
+		COMMAND_ADMIN_DISTRICT_CLEAR_CELLS:
+			var release_cells: PackedInt32Array = args.get("cells", PackedInt32Array())
+			if release_cells.is_empty():
+				return _result(false, "invalid_cell", "解除划界缺少目标地块。")
+			if release_cells.size() > ADMIN_DISTRICT_CELL_CHANGE_LIMIT:
+				return _result(false, "invalid_args", "单次解除划界的地块过多。")
+			for release_cell in release_cells:
+				if release_cell < 0:
+					return _result(false, "invalid_cell", "解除划界包含无效地块编号。")
 		COMMAND_ADMIN_DISTRICT_RENAME:
 			if int(args.get("district_id", 0)) <= 0:
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")

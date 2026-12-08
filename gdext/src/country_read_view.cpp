@@ -97,6 +97,9 @@ CountryReadView NativeCountryRuntime::read_view() const {
     [](const void *owner) {
         return static_cast<const NativeCountryRuntime *>(owner)->last_committed_day();
     },
+    [](const void *owner) {
+        return static_cast<const NativeCountryRuntime *>(owner)->admin_cash_spent_total();
+    },
     };
     return CountryReadView(this, queries);
 }

@@ -11,6 +11,7 @@ const TaxPanel = preload("res://scripts/ui/components/inspector_tax.gd")
 const CategoryContent = preload("res://scripts/ui/components/inspector_categories.gd")
 
 const LivePresentation = preload("res://scripts/ui/components/inspector_live_presentation.gd")
+const SettlementRename = preload("res://scenes/ui/settlement_rename.tscn")
 
 const SceneBindings = preload("res://scripts/ui/components/inspector_scene_bindings.gd")
 const InspectorTaxDrafts = preload("res://scripts/ui/components/inspector_tax_drafts.gd")
@@ -123,6 +124,7 @@ var _market_list
 var _family_list
 var _kpi_values: Dictionary = {}
 var _player_controller = null
+var _settlement_rename: VBoxContainer
 var _colonization_button: Button
 var _tax_context: Dictionary = {}
 ## 页尾税务节所属地块：给「全部」分组轴查国家税快照用。
@@ -193,6 +195,9 @@ func _ready() -> void:
 	_inspector_root.resized.connect(_sync_kpi_density)
 	_inspector_root.visibility_changed.connect(_emit_population_discontent)
 	_title_label.resized.connect(_fit_title_font)
+	_settlement_rename = SettlementRename.instantiate()
+	_subtitle_label.get_parent().add_child(_settlement_rename)
+	_settlement_rename.set_player_controller(_player_controller)
 	_sync_split_layout()
 
 

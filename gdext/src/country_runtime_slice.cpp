@@ -639,7 +639,7 @@ bool NativeCountryRuntime::prepare_country_slice(
                        command.opcode <= COMMAND_CLEAR_CELL_TAX_POLICY) {
                 _command_batch.stage_cell_tax = true;
             } else if (command.opcode >= COMMAND_ADD_ADMIN_DISTRICT &&
-                       command.opcode <= COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
+                       command.opcode <= COMMAND_ADMIN_DISTRICT_LAST) {
                 _command_batch.stage_admin_districts = true;
                 _command_batch.stage_cell_tax = true;
             }
@@ -702,6 +702,8 @@ bool NativeCountryRuntime::prepare_country_slice(
         if (_command_batch.stage_admin_districts) {
             _command_batch.admin_districts = _admin_districts;
             _command_batch.next_admin_district_id = _next_admin_district_id;
+            _command_batch.cell_district_override = _cell_district_override;
+            _command_batch.admin_cash_spent_total = _admin_cash_spent_total;
             _command_batch.district_tax_updates.clear();
             _command_batch.district_dirty_countries.assign(_countries.active.size(), 0);
         }

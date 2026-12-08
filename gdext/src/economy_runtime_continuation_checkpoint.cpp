@@ -17,6 +17,73 @@ constexpr auto structural_fields = [](auto &io, auto &entry) {
 
 constexpr uint32_t PROCUREMENT_CONTINUATION_VERSION = 2u;
 
+// Settlement names the player chose, and renames still waiting for their
+// effective day. The block is written only when one of them exists, so a
+// world that was never renamed produces the same bytes as before.
+constexpr uint32_t SETTLEMENT_NAME_CONTINUATION_VERSION = 1u;
+constexpr size_t SETTLEMENT_NAME_WIRE_MAX_BYTES = 63;
+
+struct SettlementNameWire {
+    int32_t cell = -1;
+    std::vector<uint8_t> text;
+};
+
+struct SettlementRenameWire {
+    int32_t cell = -1;
+    int64_t country_handle = 0;
+    std::vector<uint8_t> text;
+    int64_t effective_day = 0;
+    int64_t sequence = 0;
+    uint64_t order = 0;
+};
+
+constexpr auto settlement_name_fields = [](auto &io, auto &row) {
+    return io.field(row.cell) && io.rows(row.text, checkpoint_scalar);
+};
+
+constexpr auto settlement_rename_fields = [](auto &io, auto &row) {
+    return io.field(row.cell) && io.field(row.country_handle) &&
+        io.rows(row.text, checkpoint_scalar) && io.field(row.effective_day) && io.field(row.sequence) && io.field(row.order);
+};
+
+bool settlement_name_wire_text_valid(const std::vector<uint8_t> &text) {
+    if (text.empty() || text.size() > SETTLEMENT_NAME_WIRE_MAX_BYTES) return false;
+    if (text.front() == ' ' || text.back() == ' ') return false;
+    for (uint8_t ch : text)
+        if (ch < 0x20 || ch == 0x7f) return false;
+    return true;
+}
+
+bool parse_settlement_name_block(const std::vector<uint8_t> &block,
+        uint64_t &next_order, std::vector<SettlementNameWire> &names,
+        std::vector<SettlementRenameWire> &renames, std::string &error) {
+    CheckpointReader in{block.data(), block.size()};
+    uint32_t version = 0;
+    if (!in.field(version) || version != SETTLEMENT_NAME_CONTINUATION_VERSION) {
+        error = "economy_settlement_name_checkpoint_version_mismatch";
+        return false;
+    }
+    if (!in.field(next_order) || !in.rows(names, settlement_name_fields) ||
+        !in.rows(renames, settlement_rename_fields) || in.cursor != in.size) {
+        error = "economy_settlement_name_checkpoint_corrupt";
+        return false;
+    }
+    for (const auto &row : names) {
+        if (row.cell < 0 || !settlement_name_wire_text_valid(row.text)) {
+            error = "economy_settlement_name_checkpoint_corrupt";
+            return false;
+        }
+    }
+    for (const auto &row : renames) {
+        if (row.cell < 0 || row.effective_day < 0 ||
+            !settlement_name_wire_text_valid(row.text)) {
+            error = "economy_settlement_name_checkpoint_corrupt";
+            return false;
+        }
+    }
+    return true;
+}
+
 constexpr auto procurement_line_fields = [](auto &io, auto &line) {
     return io.field(line.good) && io.rows(line.candidates, checkpoint_scalar) &&
         io.field(line.required) && io.field(line.purchased_total);
@@ -100,6 +167,42 @@ void EconomyAuthorityTransfer::append_continuations(
         persistence_codec::append_publication_block(
             wire, out.bytes, persistence_codec::OWNED_PROCUREMENT_BLOCK);
     }
+    {
+        auto &inbox = *runtime._settlement_rename_inbox;
+        std::lock_guard<std::mutex> lock(inbox.mutex);
+        if (!runtime._settlements.custom_names.empty() || !inbox.pending.empty()) {
+            std::vector<SettlementNameWire> names;
+            for (const auto &entry : runtime._settlements.custom_names) {
+                SettlementNameWire row;
+                row.cell = entry.first;
+                row.text.assign(entry.second.begin(), entry.second.end());
+                names.push_back(std::move(row));
+            }
+            std::vector<SettlementRenameWire> renames;
+            for (const auto &entry : inbox.pending) {
+                SettlementRenameWire row;
+                row.cell = entry.cell;
+                row.country_handle = entry.country_handle;
+                row.text.assign(entry.name.begin(), entry.name.end());
+                row.effective_day = entry.effective_day;
+                row.sequence = entry.sequence;
+                row.order = entry.order;
+                renames.push_back(std::move(row));
+            }
+            std::stable_sort(renames.begin(), renames.end(),
+                [](const SettlementRenameWire &a, const SettlementRenameWire &b) {
+                    return a.order < b.order;
+                });
+            CheckpointWriter out;
+            uint32_t version = SETTLEMENT_NAME_CONTINUATION_VERSION;
+            out.field(version);
+            out.field(inbox.next_order);
+            out.rows(names, settlement_name_fields);
+            out.rows(renames, settlement_rename_fields);
+            persistence_codec::append_publication_block(
+                wire, out.bytes, persistence_codec::OWNED_SETTLEMENT_NAME_BLOCK);
+        }
+    }
     const auto trade = capture_trade_continuation(runtime);
     if (!trade.empty()) {
         persistence_codec::append_publication_block(
@@ -149,6 +252,17 @@ bool EconomyAuthorityTransfer::validate_continuations(
             error = "economy_procurement_checkpoint_corrupt";
             return false;
         }
+    }
+    bool names_present = false;
+    const auto names_block = persistence_codec::publication_block(
+        state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),
+        persistence_codec::OWNED_SETTLEMENT_NAME_BLOCK, &names_present);
+    if (names_present) {
+        uint64_t order = 1;
+        std::vector<SettlementNameWire> names;
+        std::vector<SettlementRenameWire> renames;
+        if (!parse_settlement_name_block(names_block, order, names, renames, error))
+            return false;
     }
     return true;
 }
@@ -211,6 +325,38 @@ bool EconomyAuthorityTransfer::restore_continuations(
         std::lock_guard<std::mutex> lock(inbox.mutex);
         inbox.updates = std::move(updates);
         inbox.next_order = next_order;
+    }
+    bool names_present = false;
+    const auto names_block = persistence_codec::publication_block(
+        state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),
+        persistence_codec::OWNED_SETTLEMENT_NAME_BLOCK, &names_present);
+    if (names_present) {
+        uint64_t order = 1;
+        std::vector<SettlementNameWire> names;
+        std::vector<SettlementRenameWire> renames;
+        if (!parse_settlement_name_block(names_block, order, names, renames, error))
+            return false;
+        std::vector<std::pair<int32_t, std::string>> custom;
+        custom.reserve(names.size());
+        for (const auto &row : names)
+            custom.emplace_back(row.cell, std::string(row.text.begin(), row.text.end()));
+        // The settlement records are already restored, so each cell can be
+        // checked for a live name and each custom name for a free slot.
+        if (!runtime.install_settlement_custom_names(custom, error)) return false;
+        auto &rename_inbox = *runtime._settlement_rename_inbox;
+        std::lock_guard<std::mutex> lock(rename_inbox.mutex);
+        rename_inbox.pending.clear();
+        for (const auto &row : renames) {
+            NativeEconomyRuntime::PendingSettlementRename pending;
+            pending.cell = row.cell;
+            pending.country_handle = row.country_handle;
+            pending.name.assign(row.text.begin(), row.text.end());
+            pending.effective_day = row.effective_day;
+            pending.sequence = row.sequence;
+            pending.order = row.order;
+            rename_inbox.pending.push_back(std::move(pending));
+        }
+        rename_inbox.next_order = order;
     }
     restore_trade_continuation(runtime, persistence_codec::publication_block(
         state.domain_blobs.at(ECP2_DOMAIN_OWNED_STATE),

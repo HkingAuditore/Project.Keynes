@@ -12,6 +12,7 @@ constexpr uint32_t OWNED_POPULATION_RECONCILE_BLOCK = 15u;
 constexpr uint32_t OWNED_PROCUREMENT_BLOCK = 16u;
 constexpr uint32_t OWNED_TRADE_PLAN_BLOCK = 17u;
 constexpr uint32_t OWNED_LIVING_COST_EXCEPTIONS_BLOCK = 18u;
+constexpr uint32_t OWNED_SETTLEMENT_NAME_BLOCK = 19u;
 
 inline void owned_put_u32(std::vector<uint8_t> &out, uint32_t value) {
     for (int i = 0; i < 4; ++i)
@@ -168,7 +169,7 @@ inline bool validate_owned_state_soa(const std::vector<uint8_t> &wire) {
         uint32_t id = 0, payload_size = 0;
         if (!read_owned_u32(wire.data(), wire.size(), cursor, id) ||
             !read_owned_u32(wire.data(), wire.size(), cursor, payload_size) ||
-            id < 1u || id > OWNED_LIVING_COST_EXCEPTIONS_BLOCK || (seen & (1u << id)) != 0u ||
+            id < 1u || id > OWNED_SETTLEMENT_NAME_BLOCK || (seen & (1u << id)) != 0u ||
             payload_size > wire.size() - cursor) return false;
         seen |= 1u << id;
         // Sections 1..4 may legitimately be empty (e.g. no trade escrow /

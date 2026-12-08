@@ -9,11 +9,20 @@ static func for_module(source: Dictionary, id: String) -> Dictionary:
 	match id:
 		"dynamic_world":
 			var ext = generator.get_data_core_world_ext() if generator != null else null
+			var map = host.current_map() if host != null else null
+			var country = _facade(generator, "country")
 			return {"world": source.get("world"), "session": source.session,
 				"restore_geography_view": func():
 					if ext != null:
 						ext.refresh_slots_from_map_keys(PackedStringArray([
-							"cell_base_moisture", "cell_landmass_id", "cell_province_id"])),
+							"cell_base_moisture", "cell_landmass_id", "cell_province_id"]))
+					if map != null and country != null and country.has_method("capture_district_topology"):
+						country.capture_district_topology(
+							map.neighbor_indices_packed(),
+							map.base_landform_arr,
+							map.base_vegetation_arr,
+							map.has_river_arr,
+							map.canal_edge_mask_arr),
 				"base_moisture": func():
 					return ext.snapshot_f32(ext.component_id("cell_base_moisture")) if ext != null else PackedFloat32Array()}
 		"environment":

@@ -5,6 +5,7 @@ const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const CountryMobileShell = preload("res://scripts/ui/components/country_mobile_shell.gd")
 const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
+const CountryRename = preload("res://scenes/ui/country_rename.tscn")
 
 # Each country affair is a standalone full-bleed screen. The shell owns nothing
 # but framing, so no screen inherits another domain's dossier chrome or tabs.
@@ -72,6 +73,7 @@ var _section_id := ""
 var _compact := false
 var _docked := false
 var _player_controller = null
+var _country_rename: VBoxContainer
 var _mobile_shell = CountryMobileShell.new()
 
 
@@ -122,6 +124,11 @@ func _ready() -> void:
 		return
 	_country_mark.texture = IconCatalog.texture_for_key(&"family.workspace.crest")
 	_country_mark.modulate = Color.WHITE
+	_country_rename = CountryRename.instantiate()
+	var title_block := _country_title.get_parent()
+	title_block.add_child(_country_rename)
+	title_block.move_child(_country_rename, _country_title.get_index() + 1)
+	_country_rename.set_player_controller(_player_controller)
 	_setup_navigation()
 	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭国家事务")
 	close_button.pressed.connect(close_from_player)
@@ -257,6 +264,8 @@ func close_from_player() -> void:
 
 
 func close_panel() -> void:
+	if _country_rename != null:
+		_country_rename.close()
 	_mobile_shell.on_panel_closed()
 	if _docked:
 		_docked = false
@@ -291,6 +300,8 @@ func is_panel_open() -> bool:
 
 func set_player_controller(controller) -> void:
 	_player_controller = controller
+	if _country_rename != null:
+		_country_rename.set_player_controller(controller)
 	if _technology_workspace != null and _technology_workspace.has_method("set_player_controller"):
 		_technology_workspace.set_player_controller(controller)
 	if _economy_dossier != null:
@@ -520,6 +531,8 @@ func _apply_section() -> void:
 	_section_subtitle.text = String(definition.get("subtitle", ""))
 	_section_title.add_theme_color_override("font_color", accent.lerp(UITokens.ARCHIVE_INK, 0.55))
 	_country_title.text = String(_model.get("country_name", "国家事务"))
+	if _country_rename != null:
+		_country_rename.set_current_name(String(_model.get("country_name", "")))
 	_country_subtitle.text = _country_summary_line()
 	_update_navigation_state()
 	_sync_docked_chrome()

@@ -5,6 +5,7 @@ const CommitSignals = preload("res://scripts/country/country_commit_signals.gd")
 
 const TaxOverrideBatch = preload("res://scripts/country/country_tax_override_batch.gd")
 const DistrictFacade = preload("res://scripts/country/country_district_facade.gd")
+const DistrictAssignmentBatch = preload("res://scripts/country/country_district_assignment_batch.gd")
 
 signal country_committed(report: Dictionary)
 
@@ -69,6 +70,8 @@ enum Opcode {
 	MOVE_ADMIN_DISTRICT = 35,
 	RENAME_ADMIN_DISTRICT = 36,
 	CLEAR_DISTRICT_TAX_DEFAULT = 37,
+	ASSIGN_CELL_TO_DISTRICT = 38,
+	CLEAR_CELL_DISTRICT_ASSIGNMENT = 39,
 }
 
 enum TaxKind {
@@ -533,6 +536,11 @@ func submit_clear_district_tax_override(handle: int, district_id: int, kind: int
 
 func submit_clear_district_tax_policy(handle: int, district_id: int, effective_day: int, sequence: int = 0) -> Dictionary:
 	return submit([DistrictFacade.tax_clear_policy_command(Opcode.CLEAR_DISTRICT_TAX_POLICY, handle, district_id, effective_day, sequence)])
+
+func submit_district_boundary_changes(handle: int, district_id: int, assign_cells: PackedInt32Array, release_cells: PackedInt32Array, effective_day: int, sequence: int = 0) -> Dictionary:
+	return DistrictAssignmentBatch.submit_boundary_changes(self, handle, district_id, assign_cells, release_cells, effective_day, sequence)
+func preview_cell_assignment(handle: int, district_id: int, pending_cells: PackedInt32Array, release_cells: PackedInt32Array) -> Dictionary:
+	return _world_ext.preview_country_cell_assignment(handle, district_id, pending_cells, release_cells) if _configured else {"ok": false, "reason": "country_not_configured"}
 
 
 func fiscal_snapshot(handle: int) -> Dictionary:

@@ -232,6 +232,9 @@ bool NativeCountryRuntime::export_pod_snapshot(
         out.admin_districts.push_back(std::move(copy));
     }
     out.cell_district_id = _cell_district_id;
+    out.cell_district_override.assign(_cell_district_override.begin(),
+                                      _cell_district_override.end());
+    out.admin_cash_spent_total = _admin_cash_spent_total;
     out.district_topology_hash = _district_topology_hash;
     out.country_district_limits.resize(out.country_count, 1);
     out.country_district_radii.resize(out.country_count, 15);
@@ -608,6 +611,10 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
         _admin_districts.push_back(std::move(copy));
     }
     _cell_district_id = repaired.cell_district_id;
+    _cell_district_override.clear();
+    for (const auto &lock : repaired.cell_district_override)
+        _cell_district_override.emplace_hint(_cell_district_override.end(), lock.first, lock.second);
+    _admin_cash_spent_total = repaired.admin_cash_spent_total;
     if (_cell_district_id.size() != static_cast<size_t>(_cell_count)) {
         _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
     }

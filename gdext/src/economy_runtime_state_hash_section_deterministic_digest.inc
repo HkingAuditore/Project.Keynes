@@ -72,6 +72,16 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
             }
         }
         mix_u64(_settlements.disambiguator[cell]);
+        // Player-chosen names change what every reader displays, so they are
+        // part of the day's state. Mixed only when present: a world that was
+        // never renamed keeps its existing digest.
+        if (!_settlements.custom_names.empty()) {
+            const auto custom_name = _settlements.custom_names.find(cell);
+            if (custom_name != _settlements.custom_names.end()) {
+                mix_u64(0x43555354ULL);
+                mix_string(custom_name->second);
+            }
+        }
         mix_u64(cell < static_cast<int32_t>(
             _fiscal_previous_country_handles.size())
             ? _fiscal_previous_country_handles[cell] : 0);

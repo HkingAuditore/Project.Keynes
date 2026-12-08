@@ -168,6 +168,10 @@ struct RuntimeCountryPodSnapshot {
     int32_t next_admin_district_id = 1;
     std::vector<AdminDistrict> admin_districts;
     std::vector<int32_t> cell_district_id;
+    // Manual cell assignment (PKCN v18): sorted (cell, district_id) pairs and the
+    // cumulative administrative cash spend.
+    std::vector<std::pair<int32_t, int32_t>> cell_district_override;
+    int64_t admin_cash_spent_total = 0;
     uint64_t district_topology_hash = 0;
     // Per-country effective administrative district limits and movement-cost radius,
     // captured at the main-thread boundary (era baseline + Modifier bonuses).

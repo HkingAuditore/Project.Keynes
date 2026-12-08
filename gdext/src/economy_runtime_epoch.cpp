@@ -292,6 +292,7 @@ bool NativeEconomyRuntime::start_epoch(int64_t day_index, std::string &error) {
     // epoch boundary (after the country capture and epoch_days are frozen,
     // before fiscal reservation reads the research floor).
     apply_pending_procurement_updates(day_index);
+    apply_pending_settlement_renames(day_index);
     freeze_epoch_procurement_budgets();
     const auto fiscal_started = Clock::now();
     if (!prepare_fiscal_budgets(day_index, error)) return false;

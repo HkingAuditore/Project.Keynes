@@ -112,8 +112,12 @@ void solve_country_admin_districts(
         int32_t radius_cost,
         const std::vector<AdminDistrictSpec> &country_districts,
         std::vector<int32_t> &io_cell_district_id,
-        std::vector<int32_t> *out_cell_cost) {
+        std::vector<int32_t> *out_cell_cost,
+        std::vector<uint8_t> *out_in_range) {
     const int32_t cell_count = static_cast<int32_t>(cell_country_slot.size());
+    if (out_in_range != nullptr) {
+        out_in_range->assign(static_cast<size_t>(std::max<int32_t>(0, cell_count)), 0u);
+    }
     if (cell_count <= 0 || country_slot < 0) return;
     if (static_cast<int32_t>(io_cell_district_id.size()) != cell_count) {
         io_cell_district_id.assign(static_cast<size_t>(cell_count), -1);
@@ -148,6 +152,9 @@ void solve_country_admin_districts(
                 if (out_cell_cost != nullptr) {
                     (*out_cell_cost)[static_cast<size_t>(spec.center_cell)] = 0;
                 }
+            }
+            if (out_in_range != nullptr) {
+                (*out_in_range)[static_cast<size_t>(spec.center_cell)] = 1u;
             }
         }
         return;
@@ -237,6 +244,7 @@ void solve_country_admin_districts(
             if (out_cell_cost != nullptr) {
                 (*out_cell_cost)[idx] = best_cost[idx];
             }
+            if (out_in_range != nullptr) (*out_in_range)[idx] = 1u;
         }
     }
     // The seat always belongs to its own district. Flood fill skips a center
@@ -250,7 +258,250 @@ void solve_country_admin_districts(
         if (out_cell_cost != nullptr) {
             (*out_cell_cost)[static_cast<size_t>(center)] = 0;
         }
+        if (out_in_range != nullptr) (*out_in_range)[static_cast<size_t>(center)] = 1u;
     }
+}
+
+const char *admin_assignment_error_code(AdminAssignmentVerdict verdict) noexcept {
+    switch (verdict) {
+        case AdminAssignmentVerdict::OK: return "";
+        case AdminAssignmentVerdict::CELL_INVALID:
+            return "country_admin_district_assignment_cell_invalid";
+        case AdminAssignmentVerdict::DISTRICT_NOT_FOUND:
+            return "country_admin_district_not_found";
+        case AdminAssignmentVerdict::CENTER_PROTECTED:
+            return "country_admin_district_assignment_center_protected";
+        case AdminAssignmentVerdict::OUT_OF_RANGE:
+            return "country_admin_district_assignment_out_of_range";
+        case AdminAssignmentVerdict::NOT_ADJACENT:
+            return "country_admin_district_assignment_not_adjacent";
+        case AdminAssignmentVerdict::NOOP:
+            return "country_admin_district_assignment_noop";
+    }
+    return "country_admin_district_assignment_cell_invalid";
+}
+
+namespace {
+
+inline bool district_listed(const std::vector<AdminDistrictSpec> &districts,
+                            int32_t district_id) noexcept {
+    if (district_id <= 0) return false;
+    for (const AdminDistrictSpec &spec : districts) {
+        if (spec.district_id == district_id) return true;
+    }
+    return false;
+}
+
+inline bool cell_is_seat(const std::vector<AdminDistrictSpec> &districts,
+                         int32_t cell) noexcept {
+    for (const AdminDistrictSpec &spec : districts) {
+        if (spec.district_id > 0 && spec.center_cell == cell) return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+void solve_country_admin_districts_with_overrides(
+        const AdminDistrictTopology &topology,
+        const std::vector<int32_t> &cell_country_slot,
+        int32_t country_slot,
+        uint8_t water_capability,
+        int32_t radius_cost,
+        const std::vector<AdminDistrictSpec> &country_districts,
+        AdminDistrictOverrideMap &io_overrides,
+        std::vector<int32_t> &io_cell_district_id,
+        AdminDistrictSolveResult *out_result) {
+    const int32_t cell_count = static_cast<int32_t>(cell_country_slot.size());
+    std::vector<uint8_t> in_range;
+    solve_country_admin_districts(topology, cell_country_slot, country_slot,
+                                  water_capability, radius_cost, country_districts,
+                                  io_cell_district_id, nullptr, &in_range);
+    if (cell_count <= 0 || country_slot < 0) {
+        if (out_result != nullptr) {
+            out_result->baseline_district = io_cell_district_id;
+            out_result->in_range = std::move(in_range);
+            out_result->pruned_overrides = 0;
+        }
+        return;
+    }
+    std::vector<int32_t> baseline = io_cell_district_id;
+    int32_t pruned = 0;
+
+    // Structural pruning: ownership, seat and governance range.
+    for (auto it = io_overrides.begin(); it != io_overrides.end();) {
+        const int32_t cell = it->first;
+        const int32_t did = it->second;
+        const bool did_ours = district_listed(country_districts, did);
+        const bool in_bounds = cell >= 0 && cell < cell_count;
+        const bool owned = in_bounds &&
+            cell_country_slot[static_cast<size_t>(cell)] == country_slot;
+        bool erase = false;
+        if (!in_bounds) {
+            erase = did_ours;
+        } else if (did_ours && !owned) {
+            erase = true;  // the cell changed hands
+        } else if (owned && !did_ours) {
+            erase = true;  // the district vanished or belongs to another country
+        } else if (owned && did_ours) {
+            erase = cell_is_seat(country_districts, cell) ||
+                    in_range[static_cast<size_t>(cell)] == 0u;
+        }
+        if (erase) {
+            it = io_overrides.erase(it);
+            ++pruned;
+        } else {
+            ++it;
+        }
+    }
+
+    const auto is_ours = [&](const std::pair<const int32_t, int32_t> &entry) {
+        return entry.first >= 0 && entry.first < cell_count &&
+               cell_country_slot[static_cast<size_t>(entry.first)] == country_slot &&
+               district_listed(country_districts, entry.second);
+    };
+    const auto build_effective = [&](std::vector<int32_t> &effective) {
+        effective = baseline;
+        for (const auto &entry : io_overrides) {
+            if (is_ours(entry)) effective[static_cast<size_t>(entry.first)] = entry.second;
+        }
+        for (const AdminDistrictSpec &spec : country_districts) {
+            const int32_t center = spec.center_cell;
+            if (spec.district_id <= 0 || center < 0 || center >= cell_count) continue;
+            if (cell_country_slot[static_cast<size_t>(center)] != country_slot) continue;
+            effective[static_cast<size_t>(center)] = spec.district_id;
+        }
+    };
+
+    std::vector<int32_t> effective;
+    bool any_ours = false;
+    for (const auto &entry : io_overrides) {
+        if (is_ours(entry)) { any_ours = true; break; }
+    }
+    if (any_ours && topology.valid() && topology.cell_count == cell_count) {
+        // Anchoring: every locked cell must stay connected to its district seat
+        // through cells whose effective assignment is that district. Releasing
+        // a middle cell therefore releases the locks that only hung on it.
+        bool changed = true;
+        std::vector<uint8_t> reached;
+        std::vector<int32_t> frontier;
+        while (changed) {
+            changed = false;
+            build_effective(effective);
+            reached.assign(static_cast<size_t>(cell_count), 0u);
+            frontier.clear();
+            for (const AdminDistrictSpec &spec : country_districts) {
+                const int32_t center = spec.center_cell;
+                if (spec.district_id <= 0 || center < 0 || center >= cell_count) continue;
+                if (cell_country_slot[static_cast<size_t>(center)] != country_slot) continue;
+                if (reached[static_cast<size_t>(center)] == 0u) {
+                    reached[static_cast<size_t>(center)] = 1u;
+                    frontier.push_back(center);
+                }
+            }
+            for (size_t head = 0; head < frontier.size(); ++head) {
+                const int32_t u = frontier[head];
+                const int32_t did = effective[static_cast<size_t>(u)];
+                const size_t base = static_cast<size_t>(u) * 6u;
+                for (int32_t dir = 0; dir < 6; ++dir) {
+                    const int32_t v = topology.neighbors[base + static_cast<size_t>(dir)];
+                    if (v < 0 || v >= cell_count) continue;
+                    if (reached[static_cast<size_t>(v)] != 0u) continue;
+                    if (effective[static_cast<size_t>(v)] != did) continue;
+                    reached[static_cast<size_t>(v)] = 1u;
+                    frontier.push_back(v);
+                }
+            }
+            for (auto it = io_overrides.begin(); it != io_overrides.end();) {
+                if (is_ours(*it) && reached[static_cast<size_t>(it->first)] == 0u) {
+                    it = io_overrides.erase(it);
+                    ++pruned;
+                    changed = true;
+                } else {
+                    ++it;
+                }
+            }
+        }
+    }
+
+    build_effective(effective);
+    for (int32_t cell = 0; cell < cell_count; ++cell) {
+        if (cell_country_slot[static_cast<size_t>(cell)] == country_slot) {
+            io_cell_district_id[static_cast<size_t>(cell)] =
+                effective[static_cast<size_t>(cell)];
+        }
+    }
+    if (out_result != nullptr) {
+        out_result->baseline_district = std::move(baseline);
+        out_result->in_range = std::move(in_range);
+        out_result->pruned_overrides = pruned;
+    }
+}
+
+AdminAssignmentVerdict admin_district_check_assignment(
+        const AdminDistrictTopology &topology,
+        const std::vector<int32_t> &cell_country_slot,
+        int32_t country_slot,
+        const std::vector<AdminDistrictSpec> &country_districts,
+        const std::vector<uint8_t> &in_range,
+        const std::vector<int32_t> &effective_district,
+        int32_t cell,
+        int32_t district_id) noexcept {
+    const int32_t cell_count = static_cast<int32_t>(cell_country_slot.size());
+    if (cell < 0 || cell >= cell_count || country_slot < 0 ||
+        cell_country_slot[static_cast<size_t>(cell)] != country_slot) {
+        return AdminAssignmentVerdict::CELL_INVALID;
+    }
+    if (topology.valid() && topology.cell_count == cell_count &&
+        topology.is_land[static_cast<size_t>(cell)] == 0u) {
+        return AdminAssignmentVerdict::CELL_INVALID;
+    }
+    if (!district_listed(country_districts, district_id)) {
+        return AdminAssignmentVerdict::DISTRICT_NOT_FOUND;
+    }
+    if (cell_is_seat(country_districts, cell)) {
+        return AdminAssignmentVerdict::CENTER_PROTECTED;
+    }
+    if (static_cast<size_t>(cell) >= in_range.size() ||
+        in_range[static_cast<size_t>(cell)] == 0u) {
+        return AdminAssignmentVerdict::OUT_OF_RANGE;
+    }
+    if (static_cast<size_t>(cell) < effective_district.size() &&
+        effective_district[static_cast<size_t>(cell)] == district_id) {
+        return AdminAssignmentVerdict::NOOP;
+    }
+    if (!topology.valid() || topology.cell_count != cell_count ||
+        effective_district.size() != static_cast<size_t>(cell_count)) {
+        return AdminAssignmentVerdict::NOT_ADJACENT;
+    }
+    const size_t base = static_cast<size_t>(cell) * 6u;
+    for (int32_t dir = 0; dir < 6; ++dir) {
+        const int32_t v = topology.neighbors[base + static_cast<size_t>(dir)];
+        if (v < 0 || v >= cell_count) continue;
+        if (effective_district[static_cast<size_t>(v)] == district_id) {
+            return AdminAssignmentVerdict::OK;
+        }
+    }
+    return AdminAssignmentVerdict::NOT_ADJACENT;
+}
+
+AdminAssignmentVerdict admin_district_check_release(
+        const AdminDistrictOverrideMap &overrides,
+        const std::vector<int32_t> &cell_country_slot,
+        int32_t country_slot,
+        const std::vector<AdminDistrictSpec> &country_districts,
+        int32_t cell) noexcept {
+    const int32_t cell_count = static_cast<int32_t>(cell_country_slot.size());
+    if (cell < 0 || cell >= cell_count || country_slot < 0 ||
+        cell_country_slot[static_cast<size_t>(cell)] != country_slot) {
+        return AdminAssignmentVerdict::CELL_INVALID;
+    }
+    const auto found = overrides.find(cell);
+    if (found == overrides.end() ||
+        !district_listed(country_districts, found->second)) {
+        return AdminAssignmentVerdict::NOOP;
+    }
+    return AdminAssignmentVerdict::OK;
 }
 
 uint64_t compute_district_topology_hash(

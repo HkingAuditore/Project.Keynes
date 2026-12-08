@@ -24,6 +24,73 @@ int32_t pod_country_district_radius(const pk::RuntimeCountryPodSnapshot &state,
     return radius;
 }
 
+pk::AdminDistrictTopology pod_district_topology(const pk::RuntimeCountryPodCatalog &catalog,
+                                                int32_t cell_count) {
+    pk::AdminDistrictTopology topo;
+    if (catalog.district_topology_cell_count == cell_count &&
+        catalog.district_topology_neighbors.size() == static_cast<size_t>(cell_count) * 6u) {
+        topo.cell_count = cell_count;
+        topo.neighbors = catalog.district_topology_neighbors;
+        topo.is_land = catalog.district_topology_is_land;
+        topo.static_land_enter_cost = catalog.district_topology_land_cost;
+        topo.has_river = catalog.district_topology_has_river;
+        topo.water_class = catalog.district_topology_water_class;
+        topo.canal_edge_mask = catalog.district_topology_canal_mask;
+    }
+    return topo;
+}
+
+// Everything the manual-assignment commands need to judge one country's
+// boundary: the topology, the district seats, the governance range and the
+// effective (baseline + locks) assignment as of the previous command.
+struct PodAssignmentContext {
+    pk::AdminDistrictTopology topo;
+    std::vector<pk::AdminDistrictSpec> specs;
+    std::vector<uint8_t> in_range;
+};
+
+PodAssignmentContext pod_assignment_context(const pk::RuntimeCountryPodSnapshot &state,
+                                            const pk::RuntimeCountryPodCatalog &catalog,
+                                            int32_t slot) {
+    PodAssignmentContext ctx;
+    const int32_t cell_count = static_cast<int32_t>(state.cell_count);
+    ctx.topo = pod_district_topology(catalog, cell_count);
+    for (const auto &d : state.admin_districts) {
+        if (d.country_slot == slot) {
+            ctx.specs.push_back(pk::AdminDistrictSpec{d.district_id, d.center_cell});
+        }
+    }
+    std::sort(ctx.specs.begin(), ctx.specs.end(),
+              [](const pk::AdminDistrictSpec &a, const pk::AdminDistrictSpec &b) {
+                  return a.district_id < b.district_id;
+              });
+    std::vector<int32_t> scratch(static_cast<size_t>(std::max(cell_count, 0)), -1);
+    pk::solve_country_admin_districts(
+        ctx.topo, state.cell_country_slot, slot,
+        pod_country_water_capability(state, catalog, slot),
+        pod_country_district_radius(state, catalog, slot), ctx.specs, scratch,
+        nullptr, &ctx.in_range);
+    return ctx;
+}
+
+// Boundary changes are booked as administrative spending: the treasury pays,
+// nobody receives, and the cumulative counter lets Economy keep its money
+// audit exact. Returns false (and an error) when the treasury cannot pay.
+bool pod_charge_boundary_change(pk::RuntimeCountryPodSnapshot &state, int32_t slot,
+                                std::string &error) {
+    const int64_t cost = pk::CountryApi::ADMIN_DISTRICT_BOUNDARY_CHANGE_COST;
+    if (slot < 0 || static_cast<size_t>(slot) >= state.country_cash.size() ||
+        state.country_cash[static_cast<size_t>(slot)] < cost ||
+        state.admin_cash_spent_total >
+            std::numeric_limits<int64_t>::max() - cost) {
+        error = "country_admin_district_assignment_cash_insufficient";
+        return false;
+    }
+    state.country_cash[static_cast<size_t>(slot)] -= cost;
+    state.admin_cash_spent_total += cost;
+    return true;
+}
+
 void pod_recompute_country_districts(pk::RuntimeCountryPodSnapshot &state,
                                      const pk::RuntimeCountryPodCatalog &catalog,
                                      int32_t slot) {
@@ -70,17 +137,7 @@ void pod_recompute_country_districts(pk::RuntimeCountryPodSnapshot &state,
     std::sort(state.admin_districts.begin(), state.admin_districts.end(),
               [](const auto &a, const auto &b) { return a.district_id < b.district_id; });
 
-    pk::AdminDistrictTopology topo;
-    if (catalog.district_topology_cell_count == cell_count &&
-        catalog.district_topology_neighbors.size() == static_cast<size_t>(cell_count) * 6u) {
-        topo.cell_count = cell_count;
-        topo.neighbors = catalog.district_topology_neighbors;
-        topo.is_land = catalog.district_topology_is_land;
-        topo.static_land_enter_cost = catalog.district_topology_land_cost;
-        topo.has_river = catalog.district_topology_has_river;
-        topo.water_class = catalog.district_topology_water_class;
-        topo.canal_edge_mask = catalog.district_topology_canal_mask;
-    }
+    pk::AdminDistrictTopology topo = pod_district_topology(catalog, cell_count);
 
     std::vector<pk::AdminDistrictSpec> specs;
     std::unordered_map<int32_t, uint32_t> dist_policy;
@@ -92,15 +149,19 @@ void pod_recompute_country_districts(pk::RuntimeCountryPodSnapshot &state,
         if (d.tax_policy_id != 0u) any_custom = true;
     }
 
-    pk::solve_country_admin_districts(
+    pk::AdminDistrictOverrideMap overrides(state.cell_district_override.begin(),
+                                           state.cell_district_override.end());
+    pk::solve_country_admin_districts_with_overrides(
         topo,
         state.cell_country_slot,
         slot,
         pod_country_water_capability(state, catalog, slot),
         pod_country_district_radius(state, catalog, slot),
         specs,
+        overrides,
         state.cell_district_id,
         nullptr);
+    state.cell_district_override.assign(overrides.begin(), overrides.end());
 
     if (any_custom && state.cell_tax_policy_ids.size() == static_cast<size_t>(cell_count)) {
         for (int32_t c = 0; c < cell_count; ++c) {

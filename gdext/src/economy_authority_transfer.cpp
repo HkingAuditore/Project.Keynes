@@ -57,6 +57,15 @@ bool EconomyAuthorityTransfer::restore_before_country(NativeEconomyRuntime &runt
         updates.swap(inbox.updates);
         next_order = inbox.next_order;
     }
+    // Same handoff rule for player settlement renames queued after staging.
+    auto &rename_inbox = *runtime._settlement_rename_inbox;
+    decltype(rename_inbox.pending) pending_renames;
+    uint64_t next_rename_order;
+    {
+        std::lock_guard<std::mutex> lock(rename_inbox.mutex);
+        pending_renames.swap(rename_inbox.pending);
+        next_rename_order = rename_inbox.next_order;
+    }
     const bool restored = runtime.apply_ecp2_authority(state, error);
     {
         std::lock_guard<std::mutex> lock(inbox.mutex);
@@ -66,6 +75,13 @@ bool EconomyAuthorityTransfer::restore_before_country(NativeEconomyRuntime &runt
             if (!restored || update.order >= inbox.next_order)
                 inbox.updates.push_back(std::move(update));
         inbox.next_order = std::max(inbox.next_order, next_order);
+    }
+    {
+        std::lock_guard<std::mutex> lock(rename_inbox.mutex);
+        for (auto &entry : pending_renames)
+            if (!restored || entry.order >= rename_inbox.next_order)
+                rename_inbox.pending.push_back(std::move(entry));
+        rename_inbox.next_order = std::max(rename_inbox.next_order, next_rename_order);
     }
     runtime._trade_topology = std::move(topology);
     if (restored) runtime._trade_topology.component_country_hash = 0;

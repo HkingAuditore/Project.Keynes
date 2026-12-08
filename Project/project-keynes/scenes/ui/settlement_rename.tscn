@@ -1,0 +1,37 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/inspector_settlement_rename.gd" id="1_script"]
+
+[node name="SettlementRename" type="VBoxContainer"]
+visible = false
+script = ExtResource("1_script")
+
+[node name="RenameButton" type="Button" parent="."]
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "修改城市名，下一个结算日生效"
+text = "改名"
+flat = true
+
+[node name="RenameRow" type="HBoxContainer" parent="."]
+visible = false
+layout_mode = 2
+
+[node name="RenameInput" type="LineEdit" parent="RenameRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入新的城市名"
+max_length = 20
+
+[node name="RenameOk" type="Button" parent="RenameRow"]
+layout_mode = 2
+text = "确定"
+
+[node name="RenameCancel" type="Button" parent="RenameRow"]
+layout_mode = 2
+text = "取消"
+
+[node name="RenameStatus" type="Label" parent="."]
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"

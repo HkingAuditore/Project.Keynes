@@ -77,10 +77,16 @@ struct CountryEffectCommand {
 };
 struct CountryApi {
     // v17: persistent Administrative Districts (center cells + district tax policies).
-    static constexpr int32_t SCHEMA_VERSION = 17;
+    // v18: manual cell assignment (locked cells) and the administrative cash spend counter.
+    static constexpr int32_t SCHEMA_VERSION = 18;
     static constexpr uint32_t CAP_TREASURY_CONSTRUCTION = 1u << 0u;
     static constexpr int64_t MONEY_SCALE = 10000;
     static constexpr int64_t GOODS_SCALE = 1000;
+    // Provisional price of one boundary change (assigning or releasing one cell):
+    // 10,000 currency units, booked as administrative spending (no transfer).
+    static constexpr int64_t ADMIN_DISTRICT_BOUNDARY_CHANGE_COST_UNITS = 10000;
+    static constexpr int64_t ADMIN_DISTRICT_BOUNDARY_CHANGE_COST =
+        ADMIN_DISTRICT_BOUNDARY_CHANGE_COST_UNITS * MONEY_SCALE;
     static constexpr int32_t NEUTRAL_SLOT = -1;
     // Percent mode: signed basis points. Positive taxes are capped at 100%,
     // while subsidies may reach 1000%. Absolute mode: signed currency per
@@ -168,7 +174,12 @@ struct CountryApi {
         COMMAND_MOVE_ADMIN_DISTRICT = 35,
         COMMAND_RENAME_ADMIN_DISTRICT = 36,
         COMMAND_CLEAR_DISTRICT_TAX_DEFAULT = 37,
-        COMMAND_OPCODE_MAX = COMMAND_CLEAR_DISTRICT_TAX_DEFAULT,
+        // Manual cell assignment (PKCN v18). ASSIGN: cell + aux = district_id;
+        // CLEAR: cell. Each one costs ADMIN_DISTRICT_BOUNDARY_CHANGE_COST.
+        COMMAND_ASSIGN_CELL_TO_DISTRICT = 38,
+        COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT = 39,
+        COMMAND_ADMIN_DISTRICT_LAST = COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT,
+        COMMAND_OPCODE_MAX = COMMAND_ADMIN_DISTRICT_LAST,
     };
 
     static constexpr bool command_opcode_reserved(int32_t opcode) {

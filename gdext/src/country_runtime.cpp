@@ -410,6 +410,8 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
     rebuild_cell_csr();
     _next_admin_district_id = 1;
     _admin_districts.clear();
+    _cell_district_override.clear();
+    _admin_cash_spent_total = 0;
     _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
     recompute_all_districts();
     _generation = 1;

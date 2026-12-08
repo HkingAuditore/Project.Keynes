@@ -141,11 +141,25 @@ public:
         int32_t (*research_signal_evidence_count)(const void *, int32_t, int32_t);
         bool (*research_procurement_policy)(const void *, int32_t, bool &, int64_t &);
         int64_t (*committed_day)(const void *);
+        int64_t (*admin_cash_spent_total)(const void *);
     };
 
     CountryReadView(const void *owner, const Queries &queries)
         : _owner(owner), _queries(queries) {}
     int64_t total_cash() const { return _queries.total_cash(_owner); }
+    // Cash removed from treasuries as administrative spending, cumulative. Money
+    // audits add it back to total_cash() so the spend is a booked outflow.
+    int64_t admin_cash_spent_total() const {
+        return _queries.admin_cash_spent_total(_owner);
+    }
+    // total_cash() plus the booked administrative spend: the quantity Economy's
+    // money audit has to see unchanged when a boundary change is paid for.
+    int64_t audit_total_cash() const {
+        const int64_t cash = total_cash();
+        const int64_t spent = admin_cash_spent_total();
+        return spent > 0 && cash > std::numeric_limits<int64_t>::max() - spent
+            ? std::numeric_limits<int64_t>::max() : cash + spent;
+    }
     int64_t committed_day() const { return _queries.committed_day(_owner); }
     int64_t cash_for_slot(int32_t slot) const {
         return _queries.cash_for_slot(_owner, slot);

@@ -89,6 +89,14 @@
         const godot::PackedInt32Array &candidate_offsets = godot::PackedInt32Array(),
         const godot::PackedInt32Array &candidate_goods = godot::PackedInt32Array());
     godot::Dictionary country_procurement_snapshot(int64_t country_handle) const;
+    // Player settlement rename. Ingress only validates the name's shape and
+    // appends to a mutex-guarded pending list; the owner thread applies it at
+    // the epoch begin of `effective_day` and rejects there if the cell has no
+    // name or the name is taken. `settlement_rename_results` reports outcomes.
+    godot::Dictionary queue_settlement_rename(
+        int32_t cell, int64_t country_handle, const godot::String &name,
+        int64_t effective_day, int64_t sequence);
+    godot::Dictionary settlement_rename_results() const;
     godot::Dictionary family_expeditions(int64_t country_handle,
                                          int32_t offset,
                                          int32_t limit) const;

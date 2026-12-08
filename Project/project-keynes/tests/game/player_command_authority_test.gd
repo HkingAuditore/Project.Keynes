@@ -122,11 +122,8 @@ func _run() -> void:
 
 	_expect("move opening treasury away for the unfunded case",
 		_transfer_cash(_ours, _theirs, 1, 490))
-	var retired_cell_tax: Dictionary = _player.request_command(&"country.tax.cell.set_default",
-		{"cell": _capital, "kind": 0, "rate_basis_points": 711})
-	_expect("retired per-cell tax command is rejected as unsupported",
-		not bool(retired_cell_tax.get("ok", true))
-		and String(retired_cell_tax.get("code", "")) == "unsupported_command")
+	var foreign_cell_tax := _issue(&"country.tax.cell.set_default",
+		{"cell": _foreign_cell, "kind": 0, "rate_basis_points": 711})
 	var our_district_id := int(_country.cell_district_info(_capital).get("district_id", 0))
 	var foreign_district_id := int(_country.cell_district_info(_foreign_cell).get("district_id", 0))
 	_expect("fixture resolves player and foreign administrative districts",
@@ -155,6 +152,7 @@ func _run() -> void:
 	_expect("a stale draft is forwarded as a dated request",
 		vanished.get("admitted") == true and vanished.get("effective_day") == own_tax.get("effective_day"))
 	await _advance(int(own_tax.get("effective_day", 1)))
+	_rejected(foreign_cell_tax, "country_cell_tax_territory_invalid")
 	_rejected(foreign_district_add, "country_admin_district_center_invalid")
 	for ticket in foreign_tax:
 		_rejected(ticket, "country_admin_district_not_found")

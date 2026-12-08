@@ -22,3 +22,11 @@
             }
         }
     }
+
+    // PKCN v18: manual cell assignment (sorted by cell) and administrative spend.
+    append_le<uint64_t>(out, static_cast<uint64_t>(_cell_district_override.size()));
+    append_le<int64_t>(out, _admin_cash_spent_total);
+    for (const auto &entry : _cell_district_override) {
+        append_le<int32_t>(out, entry.first);
+        append_le<int32_t>(out, entry.second);
+    }

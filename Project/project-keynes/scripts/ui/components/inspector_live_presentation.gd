@@ -11,6 +11,8 @@ static func _apply_header(panel, header: Dictionary, _live_patch: bool) -> void:
 	panel._subtitle_label.text = String(header.get("subtitle", ""))
 	panel._subtitle_label.tooltip_text = panel._subtitle_label.text
 	panel._subtitle_label.visible = not panel._subtitle_label.text.is_empty()
+	if panel._settlement_rename != null:
+		panel._settlement_rename.apply_header(header.get("settlement_rename", {}))
 
 
 ## 长地名不截断：按可用宽度自动降字号（34 → 18），短名回到 34。
@@ -92,6 +94,8 @@ static func set_model(panel, model: Dictionary, _rebuild_visible: bool = true) -
 
 static func set_player_controller(panel, controller) -> void:
 	panel._player_controller = controller
+	if panel._settlement_rename != null:
+		panel._settlement_rename.set_player_controller(controller)
 	if panel._object_detail_dialog != null:
 		panel._object_detail_dialog.set_player_controller(controller)
 	if panel._family_workspace != null:

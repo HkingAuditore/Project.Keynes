@@ -240,6 +240,9 @@ var _district_planning_active := false
 var _district_planning_moving_id := 0
 var _district_planning_hover_cell := -1
 var _district_planning_enabled_overlay := false
+## 手动划界会话(空字典 = 未在划界),见 district_boundary_brush_routes.gd。
+var _district_boundary_session: Dictionary = {}
+var _district_boundary_bar: PanelContainer = null
 
 
 func set_world_context(

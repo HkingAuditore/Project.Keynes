@@ -188,6 +188,13 @@
     std::vector<AdminDistrict> _admin_districts;
     std::vector<int32_t> _cell_district_id;
     uint64_t _district_topology_hash = 0;
+    // Manual cell assignment (PKCN v18): cell -> district_id, ordered so saves,
+    // hashes and iteration never depend on insertion order.
+    AdminDistrictOverrideMap _cell_district_override;
+    // Cumulative administrative spending (cash removed from treasuries by boundary
+    // changes). Economy adds it back when it audits money so that the spend is a
+    // booked outflow, not a conservation error.
+    int64_t _admin_cash_spent_total = 0;
     int64_t _last_research_day = -1;
     std::vector<Command> _pending_commands;
     std::deque<CountryCommandReceipt> _typed_receipts;

@@ -142,6 +142,8 @@
         bool stage_admin_districts = false;
         std::vector<AdminDistrict> admin_districts;
         int32_t next_admin_district_id = 1;
+        AdminDistrictOverrideMap cell_district_override;
+        int64_t admin_cash_spent_total = 0;
         std::unordered_map<int32_t, CellTaxPolicy> district_tax_updates;
         std::vector<uint8_t> district_dirty_countries;
         std::vector<int32_t> tax_defaults;

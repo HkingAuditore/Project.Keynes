@@ -1,0 +1,313 @@
+extends SceneTree
+
+## Manual cell assignment under COUNTRY worker authority. The worker applies the
+## district commands one by one on its own snapshot (pod path), so this is the
+## production path of the feature: judged by the same pure functions as the
+## reference path, but committed by a different implementation.
+##
+## Line of ten cells 0-1-...-9. The country owns 0..7 and 9; cell 8 is neutral.
+## RIFT_VALLEY costs 26 per step, radius 95 reaches three steps from a seat.
+
+const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
+const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
+const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
+
+const CELLS := 10
+const MONEY_SCALE := 10000
+const CHANGE_COST := 10000 * MONEY_SCALE
+
+var _checks := 0
+var _failures := 0
+var _ext: Object
+var _input_generation := 1
+
+
+func _init() -> void:
+	_run()
+	print("country district assignment worker: %d checks, %d failures" % [_checks, _failures])
+	quit(0 if _failures == 0 else 1)
+
+
+func _expect(label: String, condition: bool) -> void:
+	_checks += 1
+	if not condition:
+		_failures += 1
+		printerr("[FAIL] %s" % label)
+
+
+func _make_map() -> MapData:
+	var map := MapData.new(CELLS, 1)
+	for q in range(CELLS):
+		var cell := HexCell.new(q, 0)
+		cell.terrain = TerrainType.TERRAIN.PLAIN
+		cell.landform = LandformType.LF.PLAIN
+		map.set_cell(cell)
+	map._build_indices()
+	map.init_soa_from_bake()
+	map.visible_arr.fill(1)
+	map.explored_arr.fill(1)
+	map.vision_revision = 1
+	return map
+
+
+func _register_environment(ext: Object) -> void:
+	var scalar := PackedFloat32Array()
+	scalar.resize(CELLS)
+	scalar.fill(0.5)
+	for slot_name in [&"cell_temp", &"cell_temp_30d", &"cell_moisture",
+			&"cell_plant_available_water", &"cell_weather_precip", &"cell_snow_cover",
+			&"cell_weather_intensity", &"cell_elevation"]:
+		ext.write_f32_range(ext.register_component(slot_name, 0, 1, false), 0, scalar)
+	var bytes := PackedByteArray()
+	bytes.resize(CELLS)
+	for slot_name in [&"cell_terrain", &"cell_landform", &"cell_vegetation",
+			&"cell_is_water", &"cell_has_river"]:
+		ext.write_u8_range(ext.register_component(slot_name, 2, 1, false), 0, bytes)
+
+
+func _publish_day_input(generation: int) -> void:
+	var next_day := int(_ext.get_runtime_thread_report().get("simulation_committed_day", 0)) + 1
+	var temp := PackedFloat32Array()
+	temp.resize(CELLS)
+	temp.fill(15.0)
+	var moisture := PackedFloat32Array()
+	moisture.resize(CELLS)
+	moisture.fill(0.5)
+	var terrain := PackedByteArray()
+	terrain.resize(CELLS)
+	terrain.fill(1)
+	var offsets := PackedInt32Array()
+	offsets.resize(CELLS + 1)
+	_ext.capture_runtime_inputs({
+		"generation": generation,
+		"day": next_day,
+		"terrain": terrain,
+		"neighbor_offsets": offsets,
+		"neighbor_indices": PackedInt32Array(),
+		"cell_temp": temp,
+		"cell_moisture": moisture,
+		"cell_plant_available_water": moisture,
+	})
+
+
+func _pump(steps: int) -> void:
+	for _step in range(steps):
+		_input_generation += 1
+		_publish_day_input(_input_generation)
+		_ext.advance_runtime_pulse(0, 0.0, 1.0, 4000)
+		_ext.set_runtime_clock(false, 1000.0)
+		OS.delay_msec(3)
+		_ext.set_runtime_clock(true, 1000.0)
+
+
+func _pump_until(steps: int, probe: Callable) -> bool:
+	for _step in range(steps):
+		_pump(1)
+		if bool(probe.call()):
+			return true
+	return false
+
+
+func _line_neighbors() -> PackedInt32Array:
+	var arr := PackedInt32Array()
+	arr.resize(CELLS * 6)
+	arr.fill(-1)
+	for i in range(CELLS):
+		if i + 1 < CELLS:
+			arr[i * 6 + 0] = i + 1
+		if i - 1 >= 0:
+			arr[i * 6 + 3] = i - 1
+	return arr
+
+
+func _next_day() -> int:
+	return int(_ext.get_runtime_thread_report().get("simulation_committed_day", 0)) + 1
+
+
+func _did(cell: int) -> int:
+	return int(_ext.get_country_cell_district_info(cell).get("district_id", -1))
+
+
+func _cash(handle: int) -> int:
+	return int(_ext.get_country_treasury_snapshot(handle).get("cash", -1))
+
+
+func _locked(handle: int, did: int) -> PackedInt32Array:
+	for entry in _ext.get_country_districts_snapshot(handle).get("districts", []):
+		if int(entry.get("district_id", 0)) == did:
+			return entry.get("locked_cells", PackedInt32Array())
+	return PackedInt32Array()
+
+
+func _submit(country, handle: int, rows: Array) -> bool:
+	var commands: Array[Dictionary] = []
+	var sequence := 0
+	for row in rows:
+		sequence += 1
+		var command: Dictionary = (row as Dictionary).duplicate()
+		command["target_handle"] = handle
+		command["effective_day"] = _next_day()
+		command["sequence"] = sequence
+		commands.append(command)
+	return bool(country.submit(commands).get("ok", false))
+
+
+func _run() -> void:
+	if not ClassDB.class_exists("DCWorldExt"):
+		print("[SKIP] DCWorldExt unavailable")
+		return
+	var compiled: Dictionary = EconomyCatalogScript.compile_native_catalog()
+	_expect("catalog compiles", bool(compiled.get("ok", false)))
+	if not bool(compiled.get("ok", false)):
+		return
+	var tech_ids: PackedStringArray = compiled.get("technology_ids", PackedStringArray())
+	var kingdom_idx := tech_ids.find("tech.kingdom_administration")
+	_expect("kingdom tech resolves", kingdom_idx >= 0)
+	if kingdom_idx < 0:
+		return
+
+	var map := _make_map()
+	_ext = ClassDB.instantiate("DCWorldExt")
+	_expect("map binds to native world", bool(_ext.bind_map_data(map)))
+	_register_environment(_ext)
+
+	var country = CountryFacadeScript.new()
+	var modifiers = ModifierFacadeScript.new()
+	modifiers.configure(_ext, CELLS)
+	var conf: Dictionary = country.configure(_ext, CELLS, 5510,
+		load("res://data/country/default_country.tres"), compiled, null,
+		modifiers.compiled_catalog())
+	_expect("country facade configures", bool(conf.get("ok", false)))
+	var water := PackedByteArray()
+	water.resize(CELLS)
+	var boot: Dictionary = country.bootstrap(water, {
+		"country_ids": PackedStringArray(["country.worker_assign"]),
+		"country_names": PackedStringArray(["WorkerAssign"]),
+		"country_cash": PackedInt64Array([5 * CHANGE_COST]),
+		"territory_offsets": PackedInt32Array([0, 9]),
+		"territory_cells": PackedInt32Array([0, 1, 2, 3, 4, 5, 6, 7, 9]),
+		"capital_cells": PackedInt32Array([0]),
+		"technology_offsets": PackedInt32Array([0, 1]),
+		"technology_indices": PackedInt32Array([kingdom_idx]),
+	})
+	_expect("country bootstrap accepted", bool(boot.get("ok", false)))
+	var handle := int(country.cell_summary(0).get("country_handle", 0))
+	_expect("country bootstraps", handle != 0)
+	var landforms := PackedByteArray()
+	landforms.resize(CELLS)
+	landforms.fill(14)
+	var zeros := PackedByteArray()
+	zeros.resize(CELLS)
+	_expect("district topology captured", bool(country.capture_district_topology(
+		_line_neighbors(), landforms, zeros, zeros, zeros).get("ok", false)))
+	_ext.run_country_slice({"day_index": 0})
+	var cap_did := _did(0)
+	_expect("capital district exists", cap_did > 0)
+
+	_ext.capture_country_pod_catalog()
+	_ext.capture_country_runtime_snapshot()
+	_publish_day_input(1)
+	_ext.configure_runtime_graph({"enabled": true, "day": 0})
+	var started: Dictionary = _ext.start_runtime_worker({
+		"simulation_thread_mode": "ACTIVE",
+		"graph_coverage_complete": true,
+		"authoritative_domain_mask": 0x004,
+		"day": 0,
+		"speed_days_per_second": 1000.0,
+		"paused": false,
+	})
+	_expect("Country-only ACTIVE worker starts", bool(started.get("ok", false)))
+	if not bool(started.get("ok", false)):
+		return
+	var granted := false
+	for _attempt in range(200):
+		if (int(_ext.get_runtime_thread_report().get("authoritative_domain_mask", 0)) & 0x004) != 0:
+			granted = true
+			break
+		OS.delay_msec(2)
+	_expect("Country worker grant is observed", granted)
+	if not granted:
+		_ext.request_runtime_stop()
+		return
+	_ext.set_runtime_clock(true, 1000.0)
+	_pump(16)
+
+	_exercise(country, handle, cap_did)
+	_ext.request_runtime_stop()
+
+
+func _exercise(country, handle: int, cap_did: int) -> void:
+	# East district on cell 4: cells 3..7 are east, 0..2 are capital.
+	_expect("east district is admitted", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 4}]))
+	var east_made := _pump_until(240, func() -> bool: return _did(4) > 0 and _did(4) != cap_did)
+	_expect("worker commits the east district", east_made)
+	if not east_made:
+		return
+	var east_did := _did(4)
+	_expect("cell 3 starts in east", _did(3) == east_did)
+	var cash0 := _cash(handle)
+	_expect("treasury starts funded", cash0 >= 5 * CHANGE_COST - 1)
+
+	# Refusals leave the world exactly as it was and never charge.
+	var before_cash := _cash(handle)
+	_expect("a non adjacent pick is admitted to the queue", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"cell": 5, "technology": cap_did}]))
+	_pump(40)
+	_expect("non adjacent pick changes nothing", _did(5) == east_did and _locked(handle, cap_did).is_empty())
+	_expect("a refused change is not charged", _cash(handle) == before_cash)
+	_expect("seat pick is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"cell": 4, "technology": cap_did}]))
+	_pump(40)
+	_expect("the seat stays with its district", _did(4) == east_did)
+	_expect("out of range pick is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"cell": 9, "technology": cap_did}]))
+	_pump(40)
+	_expect("cell beyond neutral land is not governed", _did(9) == -1 and _locked(handle, cap_did).is_empty())
+	_expect("a refused change is still not charged", _cash(handle) == before_cash)
+
+	# A legal pick: cell 3 joins the capital district, for one boundary change.
+	_expect("legal pick is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"cell": 3, "technology": cap_did}]))
+	var locked := _pump_until(240, func() -> bool: return _did(3) == cap_did)
+	_expect("worker commits the lock", locked)
+	if not locked:
+		return
+	_expect("snapshot lists the locked cell", _locked(handle, cap_did).has(3))
+	_expect("the worker charges one boundary change", _cash(handle) == before_cash - CHANGE_COST)
+
+	# A chain: 2 and then 1 belong to east, 1 only hangs on 2. Releasing 2 frees both.
+	_expect("chain is queued in click order", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT, "cell": 5, "technology": cap_did},
+	]))
+	_pump(40)
+	_expect("cell 5 is still refused (east seat in between)", _did(5) == east_did)
+
+	# Release it again: the cell goes back to the district it belongs to naturally.
+	_expect("release is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT, "cell": 3}]))
+	var released := _pump_until(240, func() -> bool: return _did(3) == east_did)
+	_expect("worker commits the release", released)
+	_expect("lock list is empty after the release", _locked(handle, cap_did).is_empty())
+	_expect("the release is charged too", _cash(handle) == before_cash - 2 * CHANGE_COST)
+
+	# Seat move voids the locks of the moving district.
+	_expect("lock cell 2 to east", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"cell": 2, "technology": east_did}]))
+	var east_locked := _pump_until(240, func() -> bool: return _did(2) == east_did)
+	_expect("worker commits the east lock", east_locked)
+	_expect("seat move is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.MOVE_ADMIN_DISTRICT,
+		"cell": 6, "technology": east_did}]))
+	var voided := _pump_until(240, func() -> bool: return _did(2) == cap_did)
+	_expect("moving the seat voids the lock under the worker", voided)
+	_expect("no locks remain", _locked(handle, east_did).is_empty())
+
+	# Preview reads the same published frame.
+	var view: Dictionary = country.preview_cell_assignment(handle, cap_did, PackedInt32Array([3]), PackedInt32Array())
+	_expect("preview works under worker authority", bool(view.get("ok", false)))

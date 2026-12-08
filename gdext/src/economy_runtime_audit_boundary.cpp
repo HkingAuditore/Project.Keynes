@@ -81,7 +81,7 @@ NativeEconomyRuntime::audit_totals_from_shadow(const AuditTotals &baseline) cons
             market_store().stock[index] - _audit_shadow_market_stock[index];
     }
     totals.country_cash = country_cash_for_audit(
-        _country_runtime == nullptr ? 0 : country_reads().total_cash());
+        _country_runtime == nullptr ? 0 : country_reads().audit_total_cash());
     totals.merchant_cash = 0;
     for (const int32_t slot : _merchant_slots) {
         if (slot >= 0 &&
@@ -225,7 +225,7 @@ NativeEconomyRuntime::AuditTotals NativeEconomyRuntime::audit_totals() const {
         }
     }
     totals.country_cash = country_cash_for_audit(
-        _country_runtime == nullptr ? 0 : country_reads().total_cash());
+        _country_runtime == nullptr ? 0 : country_reads().audit_total_cash());
     const int32_t market_count = market_store().market_count.get();
     const int32_t good_count = market_store().good_count.get();
     const auto &stock_col = market_store().stock;

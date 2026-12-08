@@ -523,6 +523,32 @@ static func cancel_family_colonization(host, country_handle: int, expedition_han
 ## era/colonization 传 -1 表示本次不改该通道的份额。
 
 
+## 聚落改名。只转发给后台：归属、重名、聚落是否仍有名都在生效日由经济后台判定。
+static func rename_settlement(host, country_handle: int, cell_idx: int,
+		display_name: String, effective_day: int, sequence: int) -> Dictionary:
+	if not host._configured or not host._world_ext.has_method("queue_settlement_rename"):
+		return {"ok": false, "code": "settlement_rename_unavailable",
+			"reason": "settlement_rename_unavailable",
+			"message": "游戏组件版本过旧，城市改名不可用。请更新游戏。"}
+	var queued: Dictionary = host._world_ext.queue_settlement_rename(
+		cell_idx, country_handle, display_name, effective_day, sequence)
+	queued["reason"] = String(queued.get("code", ""))
+	return queued
+
+
+## 后台在生效日写下的结算结果；`sequence` 还没结算则返回空字典。
+static func settlement_rename_result(host, sequence: int) -> Dictionary:
+	if not host._configured or not host._world_ext.has_method("settlement_rename_results"):
+		return {}
+	var rows: Dictionary = host._world_ext.settlement_rename_results()
+	var sequences: PackedInt64Array = rows.get("sequences", PackedInt64Array())
+	var codes: PackedStringArray = rows.get("codes", PackedStringArray())
+	for i in range(sequences.size() - 1, -1, -1):
+		if sequences[i] == sequence and i < codes.size():
+			return {"code": codes[i]}
+	return {}
+
+
 static func set_country_procurement_policy(host, country_handle: int, enabled: bool,
 		treasury_share_bp: int, research_share_bp: int,
 		effective_day: int, sequence: int,

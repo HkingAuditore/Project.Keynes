@@ -510,6 +510,15 @@ bool NativeCountryRuntime::valid_handle(int64_t handle) const {
     return validate_handle(static_cast<uint64_t>(handle), slot);
 }
 
+int64_t NativeCountryRuntime::admin_cash_spent_total() const {
+    if (_simulation_host != nullptr &&
+        _simulation_host->domain_is_worker_authoritative(RuntimeDomainId::COUNTRY)) {
+        const auto snapshot = _simulation_host->country_economy_audit_snapshot();
+        if (snapshot != nullptr) return std::max<int64_t>(0, snapshot->admin_cash_spent_total);
+    }
+    return std::max<int64_t>(0, _admin_cash_spent_total);
+}
+
 int64_t NativeCountryRuntime::total_cash() const {
     if (_simulation_host != nullptr &&
         _simulation_host->domain_is_worker_authoritative(RuntimeDomainId::COUNTRY)) {
@@ -598,6 +607,15 @@ void NativeCountryRuntime::sample_economy_goods_audit(
     const auto &treasury_consumed = worker != nullptr
         ? worker->treasury_goods_consumed_total
         : _country_treasury_goods_consumed_total;
+    // Administrative spending leaves the treasury but is not an Economy
+    // outflow: it is added back here, once, so Economy's opening and closing
+    // money totals stay comparable.
+    {
+        const int64_t spent = worker != nullptr
+            ? std::max<int64_t>(0, worker->admin_cash_spent_total)
+            : std::max<int64_t>(0, _admin_cash_spent_total);
+        country_cash_total = spent;
+    }
     for (size_t slot = 0; slot < country_count; ++slot) {
         if (slot >= active.size() || active[slot] == 0) continue;
         if (slot < treasury_consumed.size()) {

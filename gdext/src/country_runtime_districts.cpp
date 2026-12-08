@@ -256,6 +256,31 @@ void NativeCountryRuntime::refresh_district_topology_hash() {
         _cell_district_id, ids, centers, slots);
 }
 
+void NativeCountryRuntime::solve_staged_country_districts(
+        int32_t slot, const std::vector<int32_t> &owners,
+        const std::vector<AdminDistrict> &districts,
+        AdminDistrictOverrideMap &locks,
+        std::vector<AdminDistrictSpec> &specs,
+        std::vector<int32_t> &effective,
+        AdminDistrictSolveResult &solved) const {
+    specs.clear();
+    for (const AdminDistrict &d : districts) {
+        if (d.country_slot == slot) {
+            specs.push_back(AdminDistrictSpec{d.district_id, d.center_cell});
+        }
+    }
+    std::sort(specs.begin(), specs.end(),
+              [](const AdminDistrictSpec &a, const AdminDistrictSpec &b) {
+                  return a.district_id < b.district_id;
+              });
+    if (effective.size() != owners.size()) {
+        effective.assign(owners.size(), -1);
+    }
+    solve_country_admin_districts_with_overrides(
+        _district_topology, owners, slot, country_water_capability(slot),
+        country_district_radius_cost(slot), specs, locks, effective, &solved);
+}
+
 void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
     if (_cell_count <= 0) return;
     if (_cell_district_id.size() != static_cast<size_t>(_cell_count)) {
@@ -268,6 +293,7 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
         for (int32_t c = 0; c < _cell_count; ++c) {
             if (_cell_country_slot[static_cast<size_t>(c)] == slot) {
                 _cell_district_id[static_cast<size_t>(c)] = -1;
+                _cell_district_override.erase(c);
             }
         }
         refresh_district_topology_hash();
@@ -289,13 +315,14 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
 
     const uint8_t water_cap = country_water_capability(slot);
     const int32_t radius = country_district_radius_cost(slot);
-    solve_country_admin_districts(
+    solve_country_admin_districts_with_overrides(
         _district_topology,
         _cell_country_slot,
         slot,
         water_cap,
         radius,
         specs,
+        _cell_district_override,
         _cell_district_id,
         nullptr);
     sync_district_tax_policies_to_cells(slot);
@@ -324,6 +351,15 @@ void NativeCountryRuntime::recompute_all_districts() {
             it = _admin_districts.erase(it);
         } else {
             ++it;
+        }
+    }
+    // Locks that point at a district which no longer exists are dead.
+    for (auto lock = _cell_district_override.begin();
+         lock != _cell_district_override.end();) {
+        if (find_admin_district_index(lock->second) < 0) {
+            lock = _cell_district_override.erase(lock);
+        } else {
+            ++lock;
         }
     }
     for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
@@ -533,6 +569,13 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
             for (int64_t i = 0; i < cell_arr.size(); ++i) cell_arr.set(i, cells[static_cast<size_t>(i)]);
             item["cells"] = cell_arr;
             item["cell_count"] = static_cast<int32_t>(cells.size());
+            {
+                PackedInt32Array locked;
+                for (const auto &lock : worker->cell_district_override) {
+                    if (lock.second == d.district_id) locked.append(lock.first);
+                }
+                item["locked_cells"] = locked;
+            }
             CellTaxPolicy policy;
             if (d.tax_policy_id < worker->cell_tax_policies.size()) {
                 const auto &wp = worker->cell_tax_policies[d.tax_policy_id];
@@ -561,6 +604,13 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
             for (int64_t i = 0; i < cell_arr.size(); ++i) cell_arr.set(i, cells[static_cast<size_t>(i)]);
             item["cells"] = cell_arr;
             item["cell_count"] = static_cast<int32_t>(cells.size());
+            {
+                PackedInt32Array locked;
+                for (const auto &lock : _cell_district_override) {
+                    if (lock.second == d.district_id) locked.append(lock.first);
+                }
+                item["locked_cells"] = locked;
+            }
             const CellTaxPolicy &policy = cell_tax_policy(d.tax_policy_id);
             item["tax_policy"] = encode_tax_policy_dict(policy, item_ids_by_kind);
             item["has_custom_tax"] = !policy.empty();
@@ -580,6 +630,8 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
     out["uncovered_cells"] = uncovered_cells;
     out["uncovered_cell_count"] = uncovered_cells.size();
     out["total_owned_land_cells"] = total_owned_land;
+    out["boundary_change_cost"] = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST;
+    out["boundary_change_cost_units"] = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST_UNITS;
     out["district_topology_hash"] = static_cast<int64_t>(
         worker ? worker->district_topology_hash : _district_topology_hash);
     return out;

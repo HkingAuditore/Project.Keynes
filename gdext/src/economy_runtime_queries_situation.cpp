@@ -1,3 +1,4 @@
+#include "economy_runtime.h"
 #include "economy_cell_class_satisfaction.h"
 
 #include <algorithm>
@@ -164,11 +165,13 @@ Dictionary NativeEconomyRuntime::cell_situation_snapshot(
             const int32_t signature = population_store().signature_id[slot];
             class_satisfaction.accumulate(_signatures[signature].profession_id,
                 _profession_political_class_index, pop,
+                population_store().owner_employed[slot],
+                population_store().funds[slot],
                 population_store().composite_satisfaction[slot], sat, saturating_add, saturating_mul);
         });
         for (const int64_t class_headcount : class_satisfaction.headcounts)
             class_population.append(class_headcount);
-        const auto worst = class_satisfaction.worst();
+        const auto worst = class_satisfaction.worst(sat, saturating_add, saturating_mul, mul_div_sat);
         worst_classes[row] = worst.class_index;
         severity[base + 3] = worst.severity_q16;
         const int32_t market = market_store().cell_to_market[cell];

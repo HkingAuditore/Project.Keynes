@@ -30,10 +30,22 @@ static func _build_header(host,
 		# 副标题只留归属，不再把地理栏抄一遍。
 	if not intel_visible:
 		meta.append("视野之外 · 仅存地理记忆")
+	# 改名入口只描述“哪块地、现在叫什么、归谁”；能不能改由后台在生效日判定。
+	var settlement_rename := {}
+	var rename_cell := int(population_summary.get("cell_idx", -1))
+	if intel_visible and rename_cell >= 0 \
+			and bool(population_summary.get("settlement_name_active", false)) \
+			and bool(country_summary.get("owned", false)):
+		settlement_rename = {
+			"cell": rename_cell,
+			"name": String(population_summary.get("settlement_name", "")),
+			"owner_handle": int(country_summary.get("country_handle", -1)),
+		}
 	return {
 		"kicker": "区域 %d, %d" % [off.x + 1, off.y + 1],
 		"title": title,
 		"subtitle": " · ".join(meta),
+		"settlement_rename": settlement_rename,
 	}
 
 

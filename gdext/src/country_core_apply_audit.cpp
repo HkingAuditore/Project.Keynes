@@ -76,6 +76,14 @@ bool country_core_first_business_difference(
         set_field("country_goods", 0);
         return true;
     }
+    if (reference.cell_district_override != worker.cell_district_override) {
+        set_field("cell_district_override", 0);
+        return true;
+    }
+    if (reference.admin_cash_spent_total != worker.admin_cash_spent_total) {
+        set_field("admin_cash_spent_total", 0);
+        return true;
+    }
     if (reference.cell_country_slot != worker.cell_country_slot) {
         int32_t at = 0;
         const size_t n = std::min(reference.cell_country_slot.size(),
@@ -309,6 +317,14 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
         hash_string(d.name_override);
     }
     hash_vector(state.cell_district_id);
+    if (!state.cell_district_override.empty() || state.admin_cash_spent_total != 0) {
+        mix_u64(static_cast<uint64_t>(state.cell_district_override.size()));
+        for (const auto &entry : state.cell_district_override) {
+            mix_u64(static_cast<uint64_t>(static_cast<uint32_t>(entry.first)));
+            mix_u64(static_cast<uint64_t>(static_cast<uint32_t>(entry.second)));
+        }
+        mix_u64(static_cast<uint64_t>(state.admin_cash_spent_total));
+    }
     return hash;
 }
 

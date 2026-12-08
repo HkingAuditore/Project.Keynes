@@ -109,6 +109,12 @@ jobs:
           clang++ -std=c++17 -pthread -fsanitize=address,undefined -Igdext/src \
             gdext/tests/economy_resource_projection_test.cpp -o /tmp/economy-resource-projection-test
           /tmp/economy-resource-projection-test
+      - name: Administrative district manual assignment rules
+        run: |
+          clang++ -std=c++17 -fsanitize=address,undefined -Igdext/src \
+            gdext/tests/country_admin_district_assignment_test.cpp gdext/src/country_admin_district_solver.cpp \
+            -o /tmp/district-assignment-test
+          /tmp/district-assignment-test
       - name: Standalone climate compilation
         run: |
           printf '#include "runtime_climate_pass_math.h"\n' | g++ -std=c++17 -fsyntax-only -x c++ -Igdext/src -

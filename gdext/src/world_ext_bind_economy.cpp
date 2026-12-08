@@ -238,6 +238,12 @@ void DCWorldExt::_bind_economy_methods() {
                          &DCWorldExt::set_era_procurement_target,
                          DEFVAL(PackedInt32Array()),
                          DEFVAL(PackedInt32Array()));
+    ClassDB::bind_method(D_METHOD("queue_settlement_rename", "cell",
+                                  "country_handle", "name",
+                                  "effective_day", "sequence"),
+                         &DCWorldExt::queue_settlement_rename);
+    ClassDB::bind_method(D_METHOD("settlement_rename_results"),
+                         &DCWorldExt::settlement_rename_results);
     ClassDB::bind_method(D_METHOD("country_procurement_snapshot",
                                   "country_handle"),
                          &DCWorldExt::country_procurement_snapshot);

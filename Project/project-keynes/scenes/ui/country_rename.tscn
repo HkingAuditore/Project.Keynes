@@ -1,0 +1,36 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/country_rename.gd" id="1_script"]
+
+[node name="CountryRename" type="VBoxContainer"]
+script = ExtResource("1_script")
+
+[node name="CountryRenameButton" type="Button" parent="."]
+layout_mode = 2
+size_flags_horizontal = 0
+tooltip_text = "修改国家名，下一个结算日生效"
+text = "改名"
+flat = true
+
+[node name="CountryRenameRow" type="HBoxContainer" parent="."]
+visible = false
+layout_mode = 2
+
+[node name="CountryRenameInput" type="LineEdit" parent="CountryRenameRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "输入新的国家名"
+max_length = 20
+
+[node name="CountryRenameOk" type="Button" parent="CountryRenameRow"]
+layout_mode = 2
+text = "确定"
+
+[node name="CountryRenameCancel" type="Button" parent="CountryRenameRow"]
+layout_mode = 2
+text = "取消"
+
+[node name="CountryRenameStatus" type="Label" parent="."]
+visible = false
+layout_mode = 2
+theme_type_variation = &"PKMutedLabel"

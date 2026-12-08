@@ -231,6 +231,8 @@ void DCWorldExt::_bind_country_methods() {
     ClassDB::bind_method(D_METHOD("preview_country_admin_district", "handle", "cell_idx", "moving_district_id"),
                          &DCWorldExt::preview_country_admin_district,
                          DEFVAL(0));
+    ClassDB::bind_method(D_METHOD("preview_country_cell_assignment", "handle", "district_id", "pending_cells", "release_cells"),
+                         &DCWorldExt::preview_country_cell_assignment);
     ClassDB::bind_method(D_METHOD("get_country_cell_district_info", "cell_idx"),
                          &DCWorldExt::get_country_cell_district_info);
     ClassDB::bind_method(D_METHOD("get_world_district_overlay_snapshot"),

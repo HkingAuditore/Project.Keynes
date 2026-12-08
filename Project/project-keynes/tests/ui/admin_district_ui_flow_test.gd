@@ -402,6 +402,27 @@ func _run() -> void:
 	districts_ws.set_planning_mode(false, true)
 	panel.set_docked(false)
 
+	# Manual boundary editing: BtnBoundary requests planning mode with moving id -district
+	var boundary_btn := districts_ws.get_node("BtnBoundary") if districts_ws.has_node("BtnBoundary") else null
+	if boundary_btn == null:
+		boundary_btn = districts_ws.find_child("BtnBoundary", true, false)
+	_check(boundary_btn != null and boundary_btn.visible, "BtnBoundary is installed next to BtnRelocate")
+	var boundary_requests: Array = []
+	districts_ws.district_planning_requested.connect(func(active: bool, moving_id: int) -> void:
+		boundary_requests.append([active, moving_id]))
+	if boundary_btn != null:
+		(boundary_btn as Button).pressed.emit()
+	await process_frame
+	_check(districts_ws.is_planning_mode() and districts_ws.planning_moving_district_id() == -2,
+		"Clicking BtnBoundary enters boundary mode for district 2")
+	_check(boundary_requests.size() == 1 and boundary_requests[0] == [true, -2],
+		"BtnBoundary asks the host for boundary mode with moving id -2")
+	_check((districts_ws.get_node("%PlanPreviewTitle") as Label).text.contains("点击与该区相邻的己方地块"),
+		"Boundary banner explains the click interaction")
+	_check(String((boundary_btn as Button).text) == "退出调整边界", "BtnBoundary turns into an exit button")
+	districts_ws.set_planning_mode(false, true)
+	panel.set_docked(false)
+
 	# 5. InspectorDistrictCard inline coarse tax adjustment & jump to fine tax
 	var InspectorCardScript := preload("res://scripts/ui/components/inspector_district_card.gd")
 	var inspector_host := VBoxContainer.new()
@@ -452,6 +473,23 @@ func _run() -> void:
 		"Validator refuses rename with >=64 UTF-8 bytes")
 	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.tax.clear_default", {"district_id": 2, "kind": 5}).get("ok", true)),
 		"Validator refuses tax.clear_default with out-of-range kind=5")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.assign_cells", {"district_id": 0, "cells": PackedInt32Array([3])}).get("ok", true)),
+		"Validator refuses assign_cells with district_id <= 0")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.assign_cells", {"district_id": 2, "cells": PackedInt32Array()}).get("ok", true)),
+		"Validator refuses assign_cells without any cell")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.assign_cells", {"district_id": 2, "cells": PackedInt32Array([3, -1])}).get("ok", true)),
+		"Validator refuses assign_cells with a negative cell")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.clear_cells", {"cells": PackedInt32Array()}).get("ok", true)),
+		"Validator refuses clear_cells without any cell")
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.clear_cells", {"cells": PackedInt32Array([-5])}).get("ok", true)),
+		"Validator refuses clear_cells with a negative cell")
+	var too_many := PackedInt32Array()
+	for i in range(ValidationScript.ADMIN_DISTRICT_CELL_CHANGE_LIMIT + 1):
+		too_many.append(i)
+	_check(not bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.assign_cells", {"district_id": 2, "cells": too_many}).get("ok", true)),
+		"Validator refuses an oversized boundary request")
+	_check(bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.assign_cells", {"district_id": 2, "cells": PackedInt32Array([3]), "release_cells": PackedInt32Array([4])}).get("ok", false)),
+		"Validator accepts a well formed boundary request")
 
 	fake_panel.free()
 	typed_fake_panel.queue_free()

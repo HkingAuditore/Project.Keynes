@@ -221,6 +221,12 @@
         const godot::PackedInt32Array &candidate_offsets = godot::PackedInt32Array(),
         const godot::PackedInt32Array &candidate_goods = godot::PackedInt32Array());
     godot::Dictionary country_procurement_snapshot(int64_t country_handle) const;
+    // Player settlement rename: queued here, applied by the Economy owner at
+    // the epoch begin of effective_day. Outcomes via settlement_rename_results.
+    godot::Dictionary queue_settlement_rename(
+        int cell, int64_t country_handle, const godot::String &name,
+        int64_t effective_day, int64_t sequence);
+    godot::Dictionary settlement_rename_results() const;
     godot::Dictionary get_family_expeditions(
         int64_t country_handle, int offset = 0, int limit = 64) const;
     godot::Dictionary get_family_expedition_snapshot(

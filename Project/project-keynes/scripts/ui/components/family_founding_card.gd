@@ -282,9 +282,13 @@ func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
 			var item: Dictionary = raw
 			var ename := String(item.get("display_name", "")).strip_edges()
 			var edesc := CardSummary._effect_item_short_text(item, level, 30 if compact else 56)
+			var econd := CardSummary._effect_item_condition(item, level)
 			var s_name := "[b]%s[/b]" % _escape_copy(ename) if not ename.is_empty() else ""
 			var s_copy := _emphasize(edesc)
-			if not s_name.is_empty() and not s_copy.is_empty():
+			if not econd.is_empty():
+				# 有触发条件的效果：条件标签取代效果名，一眼区分限定与常驻。
+				lines.append("%s %s" % [_condition_chip_bbcode(econd), s_copy])
+			elif not s_name.is_empty() and not s_copy.is_empty():
 				lines.append("%s  [color=#%s]·[/color]  %s" % [
 					s_name, UITokens.DOSSIER_BRASS.to_html(false), s_copy])
 			elif not s_name.is_empty():
@@ -300,6 +304,10 @@ func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
 		return "[color=#%s]独特效果：无[/color]" % UITokens.ARCHIVE_INK_MUTED.to_html(false)
 	var safe_name := "[b]%s[/b]" % _escape_copy(effect_name) if not effect_name.is_empty() else ""
 	var safe_copy := _emphasize(description)
+	var condition := CardSummary._candidate_effect_condition(candidate)
+	if not condition.is_empty():
+		var chip := _condition_chip_bbcode(condition)
+		return "%s %s" % [chip, safe_copy] if compact else "%s\n%s" % [chip, safe_copy]
 	if safe_name.is_empty():
 		return safe_copy
 	if safe_copy.is_empty():
@@ -308,6 +316,13 @@ func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
 		return "%s  [color=#%s]·[/color]  %s" % [
 			safe_name, UITokens.DOSSIER_BRASS.to_html(false), safe_copy]
 	return "%s\n%s" % [safe_name, safe_copy]
+
+
+## 触发条件标签：实心底色 + 纸色字，与常驻效果的加粗名称区分开。
+func _condition_chip_bbcode(condition: String) -> String:
+	return "[bgcolor=#%s][color=#%s][b] %s [/b][/color][/bgcolor]" % [
+		UITokens.DOSSIER_VERDIGRIS.to_html(false),
+		UITokens.DOSSIER_PAPER.to_html(false), _escape_copy(condition)]
 
 
 func _current_effect_description(candidate: Dictionary) -> String:

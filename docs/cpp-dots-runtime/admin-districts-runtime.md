@@ -38,3 +38,13 @@
 - `Project/project-keynes/tests/economy/economy_shared_market_test.gd`
 - `Project/project-keynes/tests/economy/economy_trade_runtime_test.gd`
 - `Project/project-keynes/tests/ui/tax_control_optimization_test.gd`
+
+## 手动划界(地块锁定,PKCN v18)
+
+- **权威数据**:`NativeCountryRuntime::_cell_district_override`(地块 → district_id,有序映射)与 `_admin_cash_spent_total`(行政支出累计)。后台执行器侧镜像为 `RuntimeCountryPodSnapshot::cell_district_override` / `admin_cash_spent_total`,状态哈希在存在锁定或支出时才混入。
+- **求解**:`solve_country_admin_districts_with_overrides` 先求不含锁定的基线(同时输出治理范围掩码),再清理失效锁定并叠加有效锁定;治所永远属于自己的区。治理范围与锁定无关,不会循环依赖。
+- **命令**:opcode `38` 划入一格(`cell`、`aux = district_id`),opcode `39` 解除一格(`cell`)。合法性由 `admin_district_check_assignment` / `admin_district_check_release` 判定(己方陆地、目标区存在、非治所、在治理范围内、与目标区相邻),参考路径与后台执行器路径共用。每条收取 `ADMIN_DISTRICT_BOUNDARY_CHANGE_COST`,国库不足整条拒绝(参考路径整批拒绝,后台路径逐条拒绝)。
+- **失效**:领土易主、目标区撤销、地块成为治所、出治理范围、与治所失联(连带解除不收费)、治所迁移(清除该区全部锁定)。
+- **Economy 守恒**:`CountryReadView::audit_total_cash()` = `total_cash()` + 行政支出累计,货币审计用它采样开账与结账现金,因此扣款当天 `money_error == 0`;可花现金仍用 `total_cash()`。
+- **前台读取**:`get_country_districts_snapshot` 每区 `locked_cells`,`get_world_district_overlay_snapshot.locked_cells`,以及只读预览 `preview_cell_assignment`。
+- **自动化验证**:`gdext/tests/country_admin_district_assignment_test.cpp`、`tests/country/country_district_assignment_test.gd`、`tests/country/country_district_assignment_worker_test.gd`、`tests/economy/economy_shared_market_test.gd`、`tests/ui/district_boundary_routes_test.gd`。

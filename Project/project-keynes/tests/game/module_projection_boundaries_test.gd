@@ -78,6 +78,28 @@ func _check_validation_ports() -> void:
 	controller._era_reward_generation = 8
 	_expect(controller._validate_command_args(PlayerController.COMMAND_ERA_REWARD_CHOOSE, choice).ok,
 		"the display generation cannot reject a reward choice")
+	_expect(controller._validate_command_args(PlayerController.COMMAND_COUNTRY_RENAME,
+		{"display_name": "新罗马"}).ok, "country rename accepts a normal name")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_COUNTRY_RENAME,
+		{"display_name": "   "}).ok, "country rename refuses a blank name")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_COUNTRY_RENAME,
+		{}).ok, "country rename refuses a missing name")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_COUNTRY_RENAME,
+		{"display_name": "国".repeat(22)}).ok, "country rename refuses a name over 64 bytes")
+	_expect(PlayerController.SUPPORTED_COMMANDS.has(PlayerController.COMMAND_COUNTRY_RENAME),
+		"country rename is a supported player command")
+	_expect(controller._validate_command_args(PlayerController.COMMAND_SETTLEMENT_RENAME,
+		{"cell": 4, "display_name": "新长安"}).ok, "settlement rename accepts a normal name")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_SETTLEMENT_RENAME,
+		{"cell": -1, "display_name": "新长安"}).ok, "settlement rename refuses an invalid cell")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_SETTLEMENT_RENAME,
+		{"cell": 4, "display_name": "  "}).ok, "settlement rename refuses a blank name")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_SETTLEMENT_RENAME,
+		{"cell": 4, "display_name": "国".repeat(22)}).ok, "settlement rename refuses a name over 63 bytes")
+	_expect(not controller._validate_command_args(PlayerController.COMMAND_SETTLEMENT_RENAME,
+		{"cell": 4, "display_name": "新\n长安"}).ok, "settlement rename refuses control characters")
+	_expect(PlayerController.SUPPORTED_COMMANDS.has(PlayerController.COMMAND_SETTLEMENT_RENAME),
+		"settlement rename is a supported player command")
 	_expect(int(controller._command_sequence) == sequence,
 		"read-only validation never allocates command sequence numbers")
 	controller.free()

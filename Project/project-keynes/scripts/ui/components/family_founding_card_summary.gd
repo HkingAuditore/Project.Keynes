@@ -138,7 +138,34 @@ static func _effect_tier_strip(owner: FamilyFoundingCard, candidate: Dictionary)
 		values.append(found.get_string())
 	if values.size() < 2:
 		return ""
-	return "威望Ⅰ→Ⅴ：%s" % " / ".join(values)
+	# 卡片只给起止两档的量级，中间档位在详情里看。
+	if values[0] == values[values.size() - 1]:
+		return "威望Ⅰ→Ⅴ：%s" % values[0]
+	return "威望Ⅰ→Ⅴ：%s → %s" % [values[0], values[values.size() - 1]]
+
+
+## 效果项的触发条件短标签：数据显式给出 condition_short 时优先，否则从当前档描述里取。
+static func _effect_item_condition(item: Dictionary, prestige_level: int = 1) -> String:
+	var explicit := String(item.get("condition_short", "")).strip_edges()
+	if not explicit.is_empty():
+		return explicit
+	var tiers: PackedStringArray = item.get("prestige_descriptions", PackedStringArray())
+	if tiers.is_empty():
+		tiers = FamilyFoundingCard.FamilyBuffCopyScript.prestige_statements(
+			String(item.get("description", "")))
+	return FamilyFoundingCard.FamilyBuffCopyScript.effect_condition_chip(tiers, maxi(1, prestige_level))
+
+
+static func _candidate_effect_condition(candidate: Dictionary) -> String:
+	var level := maxi(1, int(candidate.get("prestige_level", 1)))
+	var explicit := String(candidate.get("effect_condition_short", "")).strip_edges()
+	if not explicit.is_empty():
+		return explicit
+	var tiers: PackedStringArray = candidate.get("effect_prestige_descriptions", PackedStringArray())
+	if tiers.is_empty():
+		tiers = FamilyFoundingCard.FamilyBuffCopyScript.prestige_statements(
+			String(candidate.get("effect_description", "")))
+	return FamilyFoundingCard.FamilyBuffCopyScript.effect_condition_chip(tiers, level)
 
 
 static func _current_effect_body(owner: FamilyFoundingCard, candidate: Dictionary) -> String:

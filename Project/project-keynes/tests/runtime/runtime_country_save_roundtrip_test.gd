@@ -67,9 +67,9 @@ func _run() -> int:
 	var saved_report: Dictionary = ext.get_country_report()
 	var saved_generation := int(saved_report.get("generation", -1))
 	var saved_day := int(saved_report.get("last_committed_day", -2))
-	_expect("direct checkpoint is canonical PKCN v16",
+	_expect("direct checkpoint is canonical PKCN v18",
 		bool(expected_checkpoint.get("ok", false))
-		and int(expected_checkpoint.get("schema_version", 0)) == 16
+		and int(expected_checkpoint.get("schema_version", 0)) == 18
 		and _ascii_magic(expected_pkcn) == "PKCN")
 
 	var started: Dictionary = ext.start_runtime_worker({
@@ -187,7 +187,87 @@ func _run() -> int:
 		event_ids.size() == 1 and display_names.size() == 1
 		and int(event_ids[0]) >= 2
 		and String(display_names[0]) == "Future Country")
+	_test_cold_restore_with_district_topology(catalog, profile)
 	return 0
+
+
+func _test_cold_restore_with_district_topology(catalog: Dictionary,
+		profile: Dictionary) -> void:
+	var neighbors := PackedInt32Array([
+		1, -1, -1, -1, -1, -1,
+		0, 2, -1, -1, -1, -1,
+		1, -1, -1, -1, -1, -1,
+	])
+	var landforms := PackedByteArray([4, 4, 4])
+	var vegs := PackedByteArray([0, 0, 0])
+	var rivers := PackedByteArray([0, 0, 0])
+	var canals := PackedByteArray([0, 0, 0])
+
+	var src := DCWorldExt.new()
+	src.create_entities(3)
+	_expect("district cold-restore src configures", bool(src.configure_country(
+		catalog, profile, 3, 20260909).get("ok", false)))
+	_expect("district cold-restore src bootstraps", bool(src.bootstrap_country(
+		{}, PackedByteArray([0, 0, 0])).get("ok", false)))
+	_expect("district cold-restore src captures topology", bool(
+		src.capture_country_district_topology(
+			neighbors, landforms, vegs, rivers, canals).get("ok", false)))
+	var src_did := int(src.get_country_cell_district_info(0).get("district_id", -1))
+	_expect("district cold-restore src covers neighbor cells",
+		src_did > 0
+		and int(src.get_country_cell_district_info(1).get("district_id", -1)) == src_did
+		and int(src.get_country_cell_district_info(2).get("district_id", -1)) == src_did)
+	_expect("district cold-restore src commits day 0", bool(
+		src.run_country_slice({"day_index": 0}).get("ok", false)))
+	var src_hash := int(src.get_country_state_hash())
+	var src_day := int(src.get_country_report().get("last_committed_day", -1))
+	_expect("district cold-restore SHADOW worker starts", bool(
+		src.start_runtime_worker({
+			"simulation_thread_mode": "SHADOW",
+			"graph_coverage_complete": true,
+			"day": src_day,
+			"speed_days_per_second": 1.0,
+			"paused": true,
+		}).get("ok", false)))
+	var saved := _capture_bundle(src, 10)
+	_expect("district cold-restore bundle captured", bool(saved.get("ready", false)))
+	src.request_runtime_stop()
+	_expect("district cold-restore src worker stops", _await_stopped(src))
+	if not bool(saved.get("ready", false)):
+		return
+	var bundle: PackedByteArray = saved.get("bytes", PackedByteArray())
+	var pkcn: PackedByteArray = saved.get("country_pkcn", PackedByteArray())
+
+	# Without district topology captured, cold restore recomputes only center
+	# cells and refuses with country_checkpoint_business_state_mismatch.
+	var cold_no_topo := DCWorldExt.new()
+	cold_no_topo.create_entities(3)
+	cold_no_topo.configure_country(catalog, profile, 3, 20260909)
+	_expect("cold restore without topology stages PKSR", bool(
+		cold_no_topo.restore_runtime_bundle(bundle).get("ok", false)))
+	var refused: Dictionary = cold_no_topo.restore_country_runtime_checkpoint(pkcn)
+	_expect("cold restore without topology refuses with business_state_mismatch",
+		not bool(refused.get("ok", true))
+		and String(refused.get("code", "")) == "country_checkpoint_business_state_mismatch")
+
+	# With district topology captured before PKCN restore (matching production
+	# save-restore preparation + dynamic_world geography restore), cold restore
+	# succeeds with exact business_state_hash and district assignments.
+	var cold_with_topo := DCWorldExt.new()
+	cold_with_topo.create_entities(3)
+	cold_with_topo.configure_country(catalog, profile, 3, 20260909)
+	_expect("cold restore captures district topology before PKCN", bool(
+		cold_with_topo.capture_country_district_topology(
+			neighbors, landforms, vegs, rivers, canals).get("ok", false)))
+	_expect("cold restore with topology stages PKSR", bool(
+		cold_with_topo.restore_runtime_bundle(bundle).get("ok", false)))
+	var ok_restore: Dictionary = cold_with_topo.restore_country_runtime_checkpoint(pkcn)
+	_expect("cold restore with topology restores CPD2/PKCN (%s)" % String(
+		ok_restore.get("code", "unknown")), bool(ok_restore.get("ok", false)))
+	_expect("cold restore preserves business_state_hash and district coverage",
+		int(cold_with_topo.get_country_state_hash()) == src_hash
+		and int(cold_with_topo.get_country_cell_district_info(1).get("district_id", -1)) == src_did
+		and int(cold_with_topo.get_country_cell_district_info(2).get("district_id", -1)) == src_did)
 
 
 func _check_bundle(bundle: PackedByteArray, saved: Dictionary,

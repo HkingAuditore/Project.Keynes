@@ -638,6 +638,22 @@ Dictionary DCWorldExt::set_country_procurement_policy(
         effective_day, sequence, era_share_bp, colonization_share_bp);
 }
 
+// Player settlement rename. Like the procurement setters it only appends to a
+// mutex-guarded inbox; the Economy owner thread applies it at the epoch begin
+// of effective_day, so it is safe in ACTIVE worker mode.
+Dictionary DCWorldExt::queue_settlement_rename(
+        int cell, int64_t country_handle, const String &name,
+        int64_t effective_day, int64_t sequence) {
+    if (_economy_runtime == nullptr) return unavailable();
+    return runtime_from(_economy_runtime)->queue_settlement_rename(
+        cell, country_handle, name, effective_day, sequence);
+}
+
+Dictionary DCWorldExt::settlement_rename_results() const {
+    if (_economy_runtime == nullptr) return unavailable();
+    return runtime_from(_economy_runtime)->settlement_rename_results();
+}
+
 Dictionary DCWorldExt::set_era_procurement_target(
         int64_t country_handle, bool active, const PackedInt32Array &good_indices,
         const PackedInt64Array &required_quantities, int64_t effective_day,

@@ -11,6 +11,7 @@ const AdminDistrictViewModelScript = preload("res://scripts/ui/admin_district_vi
 const Cards = preload("res://scripts/ui/components/admin_districts_cards.gd")
 const DetailView = preload("res://scripts/ui/components/admin_districts_detail_view.gd")
 const InlineControls = preload("res://scripts/ui/components/admin_districts_inline_controls.gd")
+const BoundaryEntry = preload("res://scripts/ui/components/admin_districts_boundary_entry.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const UNCOVERED_ID := -100
 
@@ -157,6 +158,7 @@ func _ready() -> void:
 	_btn_economy_dossier.pressed.connect(_on_economy_dossier_pressed.bind("overview"))
 	_btn_locate.pressed.connect(_on_locate_pressed)
 	_btn_relocate.pressed.connect(_on_relocate_pressed)
+	BoundaryEntry.install(self)
 	_btn_highlight.pressed.connect(_on_highlight_pressed)
 	_btn_remove.pressed.connect(_on_remove_pressed)
 	_btn_reset_tax.pressed.connect(_on_reset_tax_pressed)
@@ -386,6 +388,7 @@ func _sync_highlight_button() -> void:
 
 
 func _sync_relocate_button() -> void:
+	BoundaryEntry.sync(self)
 	if _btn_relocate == null:
 		return
 	if _planning_active and _planning_moving_id == _selected_id and _selected_id > 0:

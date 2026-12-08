@@ -253,3 +253,9 @@ fused 返回 fallback 时回退 legacy per-pass 编排（terrain-index 或 GDScr
 - **Economy（PKEC v67 / ECP2 v66）**：市场拓扑演进为 `N:1` 共同市场（`economy_runtime_market_topology.cpp`），随 `district_topology_hash` 原子调和合/拆且严格保持 `goods_error == 0`、`money_error == 0`；市场级商人 CSR 按权重分摊收支；建筑生产与家庭预处理按 market 分组并行。
 - **Trade**：跨市场多门户水陆寻路（陆路治所锚点，水路全区沿海/沿河成员门户），区内无贸易信号，在途订单跨拆合重绑定。
 - **UI 与叠加层**：政治扩为「政务」（含 `AdminDistrictsWorkspace`）、地块详情支持设治所与实时覆盖预览及跳转区划税、新增 `OverlayMode.MODE.ADMIN_DISTRICTS`、经济卷宗支持「全国 / 行政区划 / 单一地块」与一级区划/二级地块展开、原地方特区页升级为区划税率总览。详述见 [admin-districts-runtime.md](../cpp-dots-runtime/admin-districts-runtime.md)。
+
+## 行政区划手动划界(2026-12-09)
+
+- **Country(PKCN v18)**:新增 `cell_district_override` 地块锁定表、`admin_cash_spent_total` 行政支出累计、opcode `38/39`;求解器新增 `solve_country_admin_districts_with_overrides` 与 `admin_district_check_assignment/release` 纯函数,参考路径与后台执行器路径共用。读 v17 及更早存档时锁定为空。
+- **Economy**:货币审计经 `CountryReadView::audit_total_cash()` 把行政支出加回国库现金,扣款当天 `money_error == 0`。
+- **前台**:「调整边界」入口、地图点击划界、`preview_cell_assignment` 只读预览与地图下方确认条。详述见 [feature-guides.md](feature-guides.md) 的「手动划界」。

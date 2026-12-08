@@ -380,6 +380,17 @@ uint64_t NativeCountryRuntime::compute_state_hash() const {
         hash_bytes(hash, _cell_district_id.data(),
                    _cell_district_id.size() * sizeof(int32_t));
     }
+    // Mixed only when present so states without manual boundaries keep the
+    // exact hash they had before PKCN v18.
+    if (!_cell_district_override.empty() || _admin_cash_spent_total != 0) {
+        const uint64_t lock_count = _cell_district_override.size();
+        hash_bytes(hash, &lock_count, sizeof(lock_count));
+        for (const auto &lock : _cell_district_override) {
+            hash_bytes(hash, &lock.first, sizeof(lock.first));
+            hash_bytes(hash, &lock.second, sizeof(lock.second));
+        }
+        hash_bytes(hash, &_admin_cash_spent_total, sizeof(_admin_cash_spent_total));
+    }
     return hash;
 }
 uint64_t NativeCountryRuntime::catalog_hash_v3() const {

@@ -159,3 +159,53 @@ static func _format_quantity(value: float) -> String:
 	if is_equal_approx(scaled, round(scaled)):
 		return str(int(round(scaled)))
 	return String.num(scaled, 1)
+
+
+## 档位描述里的“常驻/一次性”句式，不算触发条件，卡片上不加条件标签。
+const UNCONDITIONAL_CONTEXT_PREFIXES := [
+	"成功开拓时",
+	"该家族分支所在的本地块会",
+	"该家族所在的本地块会",
+]
+const CONDITION_CLAUSE_PREFIXES := ["当本地处于", "当地处于", "当前处于", "当本地", "当地", "当", "处于"]
+const CONDITION_CHIP_MAX_LEN := 10
+
+
+## 把完整的生效条件句压成卡片用的短标签：
+## 「当本地处于炎热天气时，该家族分支所在的本地块会获得以下效果」→「炎热天气」。
+## 没有触发条件（常驻、一次性）返回空串。
+static func condition_chip(context: String) -> String:
+	var text := context.strip_edges().trim_suffix("：").strip_edges()
+	if text.is_empty():
+		return ""
+	for prefix in UNCONDITIONAL_CONTEXT_PREFIXES:
+		if text.begins_with(prefix):
+			return ""
+	var clause := text
+	var comma := text.find("，")
+	if comma >= 0:
+		clause = text.substr(0, comma).strip_edges()
+	elif text.ends_with("效果"):
+		return ""
+	for prefix in CONDITION_CLAUSE_PREFIXES:
+		if clause.begins_with(prefix):
+			clause = clause.trim_prefix(prefix)
+			break
+	clause = clause.trim_suffix("时").strip_edges()
+	if clause.length() > CONDITION_CHIP_MAX_LEN:
+		clause = clause.substr(0, CONDITION_CHIP_MAX_LEN - 1) + "…"
+	return clause
+
+
+## 取某一威望档描述自带的条件标签；该档没有触发条件时返回空串。
+static func effect_condition_chip(statements: PackedStringArray, level: int) -> String:
+	if statements.is_empty():
+		return ""
+	var body := String(statements[clampi(level, 1, statements.size()) - 1]).strip_edges()
+	var label_end := body.find("：")
+	if body.begins_with("威望") and label_end >= 0:
+		body = body.substr(label_end + 1).strip_edges()
+	var split := body.find("：")
+	if split < 0:
+		return ""
+	return condition_chip(body.substr(0, split))

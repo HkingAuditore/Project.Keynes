@@ -1,3 +1,15 @@
+## 国家名与城市名改名（2026-12-09）
+
+- 新增：玩家可随时给本国改名（`country.rename`，复用 Country 的 `RENAME_COUNTRY`，补上前台入口），也可给本国城市改名（`economy.settlement.rename`，经济后台新增待办队列与 `SettlementStore.custom_names`）。规则与边界见 [feature-guides.md](feature-guides.md) 的“国家名与城市名改名”。
+- 存档：自定义名与未到期改名存入 ECP2 owned-state 块 19（块内版本 1，只在有改名时写出），旧存档无此块照常读取；没改过名的世界状态哈希不变。
+- 验证记录：`settlement_rename_test.gd` 41 项（含 ECP2 往返、状态哈希、别国句柄拒绝、同日同名顺序）、`rename_controls_test.gd` 14 项、`module_projection_boundaries_test.gd`、`admin_district_ui_flow_test.gd`；`world_ext_bindings.py --write-manifest` 已刷新绑定清单。只构建并验证了 Windows 的 `template_debug` 扩展，`template_release` 未重编。
+- 已知边界：只有本国城市能在界面改名（后台也只认提交请求的国家为格子所属国）；被后台拒绝时要等生效日之后检查器刷新才看到原因；城市名在叙事 C++ 文案里同样使用自定义名（同一 `settlement_name_for_cell`），已发出的历史文案不回改。
+
+## 行政区划手动划界(2026-12-09)
+
+- 新增:玩家可在地图上把相邻地块划入指定行政区(`COMMAND_ASSIGN_CELL_TO_DISTRICT` / `COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT`,PKCN v17 → v18)。强制相邻、须在治理范围内、治所不可划走;每划入或解除一格收 1 万行政支出(暂定常量);治所迁移清除该区全部锁定,地块易主清除该地块锁定;AI 继续用自动划区。
+- 验证记录:求解器单测(`country_admin_district_assignment_test.cpp`)、参考路径(`country_district_assignment_test.gd`,91 项)、后台执行器路径(`country_district_assignment_worker_test.gd`,38 项)、Economy 货币守恒(`economy_shared_market_test.gd` 59 项,含行政支出当日 `money_error == 0`)、前台路由(`district_boundary_routes_test.gd`,34 项)、`admin_district_ui_flow_test.gd`。
+- 已知边界:在途 Economy 预留现金不参与扣费判断(参考与后台两条路径一致);只构建并验证了 `template_debug` 的 Windows 扩展;`tools/ci` 中依赖 clang++ 的守卫测试在本机缺编译器时无法运行。
 ## 宏观经济就地调控、智能左图右卷与科技禀赋乘数罗盘（2026-12-08）
 
 围绕宏观经济模拟+文明玩法中「数据看得到但调不到、看卷宗与看地图割裂、460+ 科技树缺乏本国地理与滚雪球路线指引」的核心手感痛点，在纯前端视图与命令路由层完成三项交互升级：

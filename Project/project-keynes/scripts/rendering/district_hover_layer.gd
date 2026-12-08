@@ -9,6 +9,7 @@ extends Node2D
 ## 3. 设立/迁治选址三色分层预览（新增覆盖 / 邻区划拨 / 迁出退回散地）、点击落印涟漪与待生效虚线官印。
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const PlanningPreviewDraw = preload("res://scripts/rendering/district_planning_preview_draw.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 
 const MIN_HOVER_ZOOM := 0.35
@@ -667,53 +668,7 @@ func _draw_hovered_cell(offsets: PackedFloat32Array, zc: float) -> void:
 
 
 func _draw_planning_preview(offsets: PackedFloat32Array, zc: float) -> void:
-	var valid := bool(_planning_preview.get("valid", false))
-	var center_cell := int(_planning_preview.get("center_cell", -1))
-	var newly: PackedInt32Array = _planning_preview.get("newly_covered_cells", PackedInt32Array())
-	var reassigned: PackedInt32Array = _planning_preview.get("reassigned_cells", PackedInt32Array())
-	var abandoned: PackedInt32Array = _planning_preview.get("abandoned_cells", PackedInt32Array())
-	var lw := maxf(1.4, 2.2 / zc)
-
-	for ox in offsets:
-		var tile_v := Vector2(float(ox), 0.0)
-		for c_idx in abandoned:
-			var cell := _map.cell_at(int(c_idx))
-			if cell == null:
-				continue
-			var pos := HexUtils.cube_to_world(cell.q, cell.r, _hex_size) + tile_v
-			_draw_hex_poly(pos, _hex_size * 0.94, Color(0.54, 0.24, 0.20, 0.14))
-			_draw_hex_dashed(pos, _hex_size * 0.94, Color(0.68, 0.28, 0.22, 0.78), lw * 0.85)
-
-		for c_idx in reassigned:
-			var cell := _map.cell_at(int(c_idx))
-			if cell == null:
-				continue
-			var pos := HexUtils.cube_to_world(cell.q, cell.r, _hex_size) + tile_v
-			_draw_hex_poly(pos, _hex_size * 0.96, Color(0.88, 0.66, 0.22, 0.22))
-			_draw_hex_ring(pos, _hex_size * 0.96, Color(0.94, 0.74, 0.28, 0.88), lw)
-
-		for c_idx in newly:
-			var cell := _map.cell_at(int(c_idx))
-			if cell == null:
-				continue
-			var pos := HexUtils.cube_to_world(cell.q, cell.r, _hex_size) + tile_v
-			_draw_hex_poly(pos, _hex_size * 0.97, Color(0.24, 0.66, 0.44, 0.25))
-			_draw_hex_ring(pos, _hex_size * 0.97, Color(0.32, 0.82, 0.54, 0.92), lw)
-
-		if center_cell >= 0:
-			var c_obj := _map.cell_at(center_cell)
-			if c_obj != null:
-				var cpos := HexUtils.cube_to_world(c_obj.q, c_obj.r, _hex_size) + tile_v
-				if valid:
-					IconCatalog.draw_icon(self, &"map.admin_district_center",
-						Rect2(cpos - Vector2.ONE * _hex_size * 0.63,
-							Vector2.ONE * _hex_size * 1.26), 0.92)
-				else:
-					_draw_hex_poly(cpos, _hex_size * 0.96, Color(0.68, 0.18, 0.16, 0.24))
-					_draw_hex_ring(cpos, _hex_size * 0.96, Color(0.82, 0.24, 0.20, 0.92), lw * 1.1)
-					var xr := _hex_size * 0.30
-					draw_line(cpos - Vector2(xr, xr), cpos + Vector2(xr, xr), Color(0.95, 0.86, 0.82, 0.92), lw * 1.2, true)
-					draw_line(cpos + Vector2(-xr, xr), cpos + Vector2(xr, -xr), Color(0.95, 0.86, 0.82, 0.92), lw * 1.2, true)
+	PlanningPreviewDraw.draw(self, _planning_preview, offsets, zc)
 
 
 func _draw_pending_seats(offsets: PackedFloat32Array, zc: float) -> void:

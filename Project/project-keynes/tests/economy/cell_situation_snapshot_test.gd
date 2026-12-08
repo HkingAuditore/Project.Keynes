@@ -38,23 +38,41 @@ func _run() -> void:
 	_expect("vacancies match active planned jobs, including automatic investment", severity[7] == vacancy)
 	var class_pop := {}
 	var class_sat := {}
+	var class_owners := {}
+	var class_funds := {}
 	var profession_ids: PackedInt32Array = pop.profession_ids
 	var profession_classes: PackedStringArray = catalog.profession_class_ids
+	var owner_employed: PackedInt64Array = pop.owner_employed_by_cohort
+	var cohort_funds: PackedInt64Array = pop.funds_by_cohort
 	for row in pop.populations.size():
 		var cls := String(profession_classes[profession_ids[row]])
 		class_pop[cls] = int(class_pop.get(cls, 0)) + int(pop.populations[row])
 		class_sat[cls] = int(class_sat.get(cls, 0)) + int(pop.populations[row]) * int(pop.overall_satisfaction_by_cohort_q16[row])
-	var lowest := 65536
+		class_owners[cls] = int(class_owners.get(cls, 0)) + maxi(0, int(owner_employed[row]))
+		class_funds[cls] = int(class_funds.get(cls, 0)) + int(cohort_funds[row])
+	var class_influence := {}
+	var total_influence := 0
 	for cls in class_pop:
+		var inf: int = maxi(0, int(class_pop[cls])) + maxi(0, int(class_owners[cls])) * 2 + maxi(0, int(class_funds[cls])) / 1000000
+		class_influence[cls] = inf
+		total_influence += inf
+	var lowest := 65536
+	var has_eligible := false
+	for cls in class_pop:
+		if total_influence <= 0 or int(class_influence[cls]) * 100 / total_influence < 15:
+			continue
+		has_eligible = true
 		lowest = mini(lowest, int(int(class_sat[cls]) / maxi(1, int(class_pop[cls]))))
-	_expect("small unhappy classes are not hidden by whole-cell averaging", severity[3] == 65535 - lowest)
-	_expect("class explanation identifies the worst political class", packet.worst_class_ids[0] >= 0)
+	var expected_severity := 65535 - lowest if has_eligible else 0
+	_expect("discontent reflects the worst eligible class (>= 15% influence)", severity[3] == expected_severity)
+	_expect("class explanation identifies the worst eligible political class", (packet.worst_class_ids[0] >= 0) == has_eligible)
 	var discontent: Dictionary = pop.get("class_discontent", {})
 	var list_only: Dictionary = ext.get_population_cell_snapshot(0, false)
+	var expected_class_id := String(packet.class_ids[packet.worst_class_ids[0]]) if packet.worst_class_ids[0] >= 0 else ""
 	_expect("population details and lightweight list carry the same map discontent",
 		int(discontent.get("severity_q16", -1)) == severity[3]
 		and bool(discontent.get("active", false)) == (int(packet.flags[0]) & (1 << 3) != 0)
-		and String(discontent.get("class_id", "")) == packet.class_ids[packet.worst_class_ids[0]]
+		and String(discontent.get("class_id", "")) == expected_class_id
 		and int(discontent.get("state_day", -1)) == packet.state_days[0]
 		and int(discontent.get("economy_generation", -1)) == int(packet.economy_generation)
 		and list_only.get("class_discontent", {}) == discontent)

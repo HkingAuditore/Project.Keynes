@@ -84,6 +84,45 @@
     };
     std::unique_ptr<ProcurementInbox> _procurement_inbox =
         std::make_unique<ProcurementInbox>();
+    // Player settlement renames. The ingress (any thread) only appends to the
+    // mutex-guarded pending list; the owner thread applies due entries at epoch
+    // begin in (effective_day, sequence, order) order, so load never decides
+    // which name a settlement has on a given day. Pending entries are saved in
+    // OWNED_SETTLEMENT_NAME_BLOCK next to the applied names
+    // (`_settlements.custom_names`).
+    struct PendingSettlementRename {
+        int32_t cell = -1;
+        int64_t country_handle = 0;
+        std::string name;
+        int64_t effective_day = 0;
+        int64_t sequence = 0;
+        uint64_t order = 0;
+    };
+    struct SettlementRenameResult {
+        int64_t sequence = 0;
+        int32_t cell = -1;
+        int64_t day = 0;
+        std::string code;
+    };
+    struct SettlementRenameInbox {
+        std::mutex mutex;
+        std::vector<PendingSettlementRename> pending;
+        // Feedback only (not saved, not hashed): bounded, newest last.
+        std::deque<SettlementRenameResult> results;
+        uint64_t next_order = 1;
+    };
+    std::unique_ptr<SettlementRenameInbox> _settlement_rename_inbox =
+        std::make_unique<SettlementRenameInbox>();
+    static constexpr size_t SETTLEMENT_RENAME_RESULT_CAPACITY = 64;
+    static constexpr size_t SETTLEMENT_NAME_MAX_BYTES = 63;
+    void apply_pending_settlement_renames(int64_t day_index);
+    std::string generated_settlement_name_for_cell(int32_t cell) const;
+    const char *apply_settlement_rename(int32_t cell, int64_t country_handle,
+                                        const std::string &name);
+    void publish_settlement_name_change(int32_t cell);
+    bool install_settlement_custom_names(
+        const std::vector<std::pair<int32_t, std::string>> &names,
+        std::string &error);
     // Owner-thread state keyed by generation-safe country handle.
     std::map<uint64_t, EconomyProcurementState> _country_procurement;
     // Research cash per day frozen at epoch open for every country slot: an

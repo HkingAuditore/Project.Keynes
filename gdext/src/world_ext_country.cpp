@@ -290,6 +290,15 @@ Dictionary DCWorldExt::preview_country_admin_district(int64_t handle,
         : country_query_runtime()->preview_admin_district(handle, cell_idx, moving_district_id);
 }
 
+Dictionary DCWorldExt::preview_country_cell_assignment(
+        int64_t handle, int district_id,
+        const PackedInt32Array &pending_cells,
+        const PackedInt32Array &release_cells) const {
+    return _country_runtime == nullptr ? country_unavailable()
+        : country_query_runtime()->preview_cell_assignment(
+              handle, district_id, pending_cells, release_cells);
+}
+
 Dictionary DCWorldExt::get_country_cell_district_info(int cell_idx) const {
     return _country_runtime == nullptr ? country_unavailable()
         : country_query_runtime()->get_cell_district_info(cell_idx);

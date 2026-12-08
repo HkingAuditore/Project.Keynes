@@ -87,6 +87,13 @@ public:
     godot::Dictionary refresh_district_canals(
         const godot::PackedByteArray &canal_edge_mask);
     godot::Dictionary get_country_districts_snapshot(int64_t country_handle) const;
+    // Read-only preview of a manual boundary change against the published
+    // frame: releases first, then assignments in click order. Judges every cell
+    // with the same pure functions the command paths use.
+    godot::Dictionary preview_cell_assignment(
+        int64_t country_handle, int32_t district_id,
+        const godot::PackedInt32Array &pending_cells,
+        const godot::PackedInt32Array &release_cells) const;
     godot::Dictionary preview_admin_district(int64_t country_handle,
                                              int32_t candidate_center_cell,
                                              int32_t moving_district_id = 0) const;
@@ -276,6 +283,8 @@ public:
     int64_t country_handle_for_cell(int32_t cell) const;
     bool valid_handle(int64_t handle) const;
     int64_t total_cash() const;
+    // Cumulative cash spent on boundary changes (worker-authority aware).
+    int64_t admin_cash_spent_total() const;
     CountryReadView read_view() const;
     int64_t cash_for_slot(int32_t country_slot) const;
     int64_t cash_for_handle(int64_t country_handle) const;

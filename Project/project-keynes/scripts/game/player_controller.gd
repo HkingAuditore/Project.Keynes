@@ -87,9 +87,13 @@ const COMMAND_CELLS_TAX_APPLY_PROFILE = PlayerCommandValidation.COMMAND_CELLS_TA
 const COMMAND_CELLS_TAX_CLEAR_ALL = PlayerCommandValidation.COMMAND_CELLS_TAX_CLEAR_ALL
 const COMMAND_CONSTRUCTION_BUILD = PlayerCommandValidation.COMMAND_CONSTRUCTION_BUILD
 const COMMAND_POLITICAL_REGIME_SET = PlayerCommandValidation.COMMAND_POLITICAL_REGIME_SET
+const COMMAND_COUNTRY_RENAME = PlayerCommandValidation.COMMAND_COUNTRY_RENAME
+const COMMAND_SETTLEMENT_RENAME = PlayerCommandValidation.COMMAND_SETTLEMENT_RENAME
 const COMMAND_ADMIN_DISTRICT_ADD = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ADD
 const COMMAND_ADMIN_DISTRICT_REMOVE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_REMOVE
 const COMMAND_ADMIN_DISTRICT_MOVE = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_MOVE
+const COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS
+const COMMAND_ADMIN_DISTRICT_CLEAR_CELLS = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_CLEAR_CELLS
 const COMMAND_ADMIN_DISTRICT_RENAME = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_RENAME
 const COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT
 const COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT = PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_DEFAULT
@@ -367,6 +371,13 @@ func get_country_facade():
 
 func get_economy_facade():
 	return _economy_facade
+
+
+## 最近一批改名结算结果里属于 `sequence` 的那条；还没结算返回空字典。
+func settlement_rename_result(sequence: int) -> Dictionary:
+	if _economy_facade == null or not _economy_facade.has_method("settlement_rename_results"):
+		return {}
+	return _economy_facade.settlement_rename_results(sequence)
 
 
 func get_player_country_handle() -> int:
@@ -771,6 +782,13 @@ func preview_admin_district(center_cell: int, moving_district_id: int = 0) -> Di
 	if not bool(ready.get("ok", false)) or ready.facade == null or not ready.facade.has_method("preview_admin_district"):
 		return {"ok": false}
 	return ready.facade.preview_admin_district(_player_country_handle, center_cell, moving_district_id)
+
+## 手动划界预览:只读后台已发布的数据,返回逐格的接受与拒绝原因、可点击的合法邻接地块、治理范围与费用。
+func preview_cell_assignment(district_id: int, pending_cells: PackedInt32Array, release_cells: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+	var ready := _resolve_player_country()
+	if not bool(ready.get("ok", false)) or ready.facade == null or not ready.facade.has_method("preview_cell_assignment"):
+		return {"ok": false}
+	return ready.facade.preview_cell_assignment(_player_country_handle, district_id, pending_cells, release_cells)
 
 func get_cell_district_info(cell: int) -> Dictionary:
 	return _country_facade.cell_district_info(cell) \

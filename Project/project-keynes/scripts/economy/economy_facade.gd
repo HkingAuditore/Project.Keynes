@@ -275,6 +275,13 @@ func cancel_family_colonization(country_handle: int, expedition_handle: int,
 		effective_day: int, sequence: int) -> Dictionary:
 	return EconomyCommands.cancel_family_colonization(self, country_handle, expedition_handle, effective_day, sequence)
 
+func rename_settlement(country_handle: int, cell_idx: int, display_name: String,
+		effective_day: int, sequence: int) -> Dictionary:
+	return EconomyCommands.rename_settlement(self, country_handle, cell_idx, display_name, effective_day, sequence)
+
+func settlement_rename_results(sequence: int) -> Dictionary:
+	return EconomyCommands.settlement_rename_result(self, sequence)
+
 func set_country_procurement_policy(country_handle: int, enabled: bool,
 		treasury_share_bp: int, research_share_bp: int,
 		effective_day: int, sequence: int,

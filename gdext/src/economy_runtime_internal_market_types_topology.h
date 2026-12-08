@@ -22,6 +22,10 @@
         EconomyOwnedColumn<int32_t> suffix{{{17, 8}, "SettlementStore.suffix", EconomyFieldEncoding::I32, 4}};
         EconomyOwnedColumn<uint32_t> disambiguator{{{17, 9}, "SettlementStore.disambiguator", EconomyFieldEncoding::U32, 4}};
         std::unordered_map<std::string, int32_t> active_names;
+        // Player-chosen names, keyed by cell. A custom name lives exactly as
+        // long as the settlement keeps its name: release_settlement_name()
+        // erases it, so a cell that later re-founds gets a fresh generated name.
+        std::map<int32_t, std::string> custom_names;
         std::deque<SettlementRevision> revisions;
         int64_t revision = 0;
 
@@ -36,6 +40,7 @@
             suffix.assign(cells, -1);
             disambiguator.assign(cells, 0);
             active_names.clear();
+            custom_names.clear();
             revisions.clear();
             revision = 0;
         }

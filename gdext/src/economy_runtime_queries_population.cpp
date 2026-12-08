@@ -1,3 +1,4 @@
+#include "economy_runtime.h"
 #include "economy_cell_class_satisfaction.h"
 
 #include <algorithm>
@@ -492,6 +493,7 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
         const int32_t signature = population_store().signature_id[slot];
         class_satisfaction.accumulate(_signatures[signature].profession_id,
             _profession_political_class_index, population_store().population[slot],
+            population_store().owner_employed[slot], population_store().funds[slot],
             composite_q16, class_saturation, saturating_add, saturating_mul);
         living_standard_levels.push_back(consumption_living_standard_level(slot));
         if (!include_details)
@@ -555,7 +557,8 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
         }
     }
     out["overall_satisfaction_by_cohort_q16"] = overall_satisfaction;
-    const auto worst_class = class_satisfaction.worst();
+    const auto worst_class = class_satisfaction.worst(
+        class_saturation, saturating_add, saturating_mul, mul_div_sat);
     Dictionary class_discontent;
     class_discontent["active"] = worst_class.discontent();
     class_discontent["severity_q16"] = worst_class.severity_q16;

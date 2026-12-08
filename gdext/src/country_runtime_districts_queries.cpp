@@ -125,16 +125,31 @@ Dictionary NativeCountryRuntime::preview_admin_district(
               });
 
     std::vector<int32_t> simulated(static_cast<size_t>(_cell_count), -1);
-    std::vector<int32_t> costs;
-    solve_country_admin_districts(
+    // Judge the candidate boundary together with the manual locks that would
+    // survive it: moving a seat voids every lock of the moving district.
+    AdminDistrictOverrideMap preview_locks;
+    if (worker) {
+        for (const auto &lock : worker->cell_district_override)
+            preview_locks.emplace_hint(preview_locks.end(), lock.first, lock.second);
+    } else {
+        preview_locks = _cell_district_override;
+    }
+    if (moving_district_id > 0) {
+        for (auto lock = preview_locks.begin(); lock != preview_locks.end();) {
+            if (lock->second == moving_district_id) lock = preview_locks.erase(lock);
+            else ++lock;
+        }
+    }
+    solve_country_admin_districts_with_overrides(
         _district_topology,
         owners,
         slot,
         country_water_capability(slot),
         radius,
         specs,
+        preview_locks,
         simulated,
-        &costs);
+        nullptr);
 
     PackedInt32Array covered_cells;
     PackedInt32Array newly_covered_cells;
@@ -172,6 +187,250 @@ Dictionary NativeCountryRuntime::preview_admin_district(
     out["newly_covered_count"] = newly_covered_cells.size();
     out["reassigned_count"] = reassigned_cells.size();
     out["abandoned_count"] = abandoned_cells.size();
+    return out;
+}
+
+namespace {
+
+// Cells owned by `slot` that belong to a district but cannot be reached from
+// its seat through cells of the same district. Used to warn when a boundary
+// change leaves part of the source district stranded.
+std::vector<uint8_t> stranded_district_cells(
+        const AdminDistrictTopology &topology,
+        const std::vector<int32_t> &owners, int32_t slot,
+        const std::vector<AdminDistrictSpec> &specs,
+        const std::vector<int32_t> &effective) {
+    const int32_t cell_count = static_cast<int32_t>(owners.size());
+    std::vector<uint8_t> stranded(static_cast<size_t>(std::max(cell_count, 0)), 0u);
+    if (!topology.valid() || topology.cell_count != cell_count ||
+        effective.size() != owners.size()) {
+        return stranded;
+    }
+    std::vector<uint8_t> reached(stranded.size(), 0u);
+    std::vector<int32_t> frontier;
+    for (const AdminDistrictSpec &spec : specs) {
+        const int32_t center = spec.center_cell;
+        if (spec.district_id <= 0 || center < 0 || center >= cell_count ||
+            owners[static_cast<size_t>(center)] != slot) {
+            continue;
+        }
+        if (reached[static_cast<size_t>(center)] == 0u) {
+            reached[static_cast<size_t>(center)] = 1u;
+            frontier.push_back(center);
+        }
+    }
+    for (size_t head = 0; head < frontier.size(); ++head) {
+        const int32_t u = frontier[head];
+        const int32_t did = effective[static_cast<size_t>(u)];
+        for (int32_t dir = 0; dir < 6; ++dir) {
+            const int32_t v = topology.neighbors[static_cast<size_t>(u) * 6u +
+                                                 static_cast<size_t>(dir)];
+            if (v < 0 || v >= cell_count || reached[static_cast<size_t>(v)] != 0u ||
+                effective[static_cast<size_t>(v)] != did) {
+                continue;
+            }
+            reached[static_cast<size_t>(v)] = 1u;
+            frontier.push_back(v);
+        }
+    }
+    for (int32_t c = 0; c < cell_count; ++c) {
+        const size_t idx = static_cast<size_t>(c);
+        if (owners[idx] == slot && effective[idx] > 0 && reached[idx] == 0u) {
+            stranded[idx] = 1u;
+        }
+    }
+    return stranded;
+}
+
+}  // namespace
+
+Dictionary NativeCountryRuntime::preview_cell_assignment(
+        int64_t country_handle, int32_t district_id,
+        const PackedInt32Array &pending_cells,
+        const PackedInt32Array &release_cells) const {
+    Dictionary out;
+    if (!_configured || !_bootstrapped || _mode == MODE_OFF) {
+        out["ok"] = false;
+        out["reason"] = "country_not_bootstrapped";
+        return out;
+    }
+    const auto worker = _simulation_host != nullptr &&
+        _simulation_host->domain_is_worker_authoritative(RuntimeDomainId::COUNTRY)
+        ? _simulation_host->country_asset_snapshot() : nullptr;
+    const auto &active = worker ? worker->country_active : _countries.active;
+    const auto &generations = worker ? worker->country_generation : _countries.generation;
+    const auto &owners = worker ? worker->cell_country_slot : _cell_country_slot;
+    const auto &published_dids = worker ? worker->cell_district_id : _cell_district_id;
+    const auto &cash = worker ? worker->country_cash : _countries.cash;
+
+    const uint64_t h = static_cast<uint64_t>(country_handle);
+    const int32_t slot = static_cast<int32_t>(h & 0xffffffffULL);
+    const uint32_t gen = static_cast<uint32_t>(h >> 32u);
+    if (h == 0 || slot < 0 || slot >= static_cast<int32_t>(active.size()) ||
+        active[static_cast<size_t>(slot)] == 0 ||
+        generations[static_cast<size_t>(slot)] != gen) {
+        out["ok"] = false;
+        out["reason"] = "country_handle_invalid";
+        return out;
+    }
+    if (pending_cells.size() + release_cells.size() > 256 ||
+        static_cast<int32_t>(owners.size()) != _cell_count) {
+        out["ok"] = false;
+        out["reason"] = "country_boundary_preview_invalid";
+        return out;
+    }
+
+    std::vector<AdminDistrict> districts;
+    AdminDistrictOverrideMap locks;
+    if (worker) {
+        for (const auto &d : worker->admin_districts) {
+            AdminDistrict copy;
+            copy.district_id = d.district_id;
+            copy.country_slot = d.country_slot;
+            copy.center_cell = d.center_cell;
+            districts.push_back(std::move(copy));
+        }
+        for (const auto &lock : worker->cell_district_override) {
+            locks.emplace_hint(locks.end(), lock.first, lock.second);
+        }
+    } else {
+        districts = _admin_districts;
+        locks = _cell_district_override;
+    }
+    const int32_t radius = (worker && slot < static_cast<int32_t>(worker->country_district_radii.size()))
+        ? worker->country_district_radii[static_cast<size_t>(slot)]
+        : country_district_radius_cost(slot);
+
+    std::vector<AdminDistrictSpec> specs;
+    for (const AdminDistrict &d : districts) {
+        if (d.country_slot == slot) specs.push_back(AdminDistrictSpec{d.district_id, d.center_cell});
+    }
+    std::sort(specs.begin(), specs.end(),
+              [](const AdminDistrictSpec &a, const AdminDistrictSpec &b) {
+                  return a.district_id < b.district_id;
+              });
+
+    std::vector<int32_t> effective = published_dids;
+    effective.resize(owners.size(), -1);
+    AdminDistrictSolveResult solved;
+    const auto solve = [&]() {
+        solve_country_admin_districts_with_overrides(
+            _district_topology, owners, slot, country_water_capability(slot),
+            radius, specs, locks, effective, &solved);
+    };
+    solve();
+    const AdminDistrictOverrideMap locks_before = locks;
+    const std::vector<int32_t> effective_before = effective;
+    const std::vector<uint8_t> stranded_before =
+        stranded_district_cells(_district_topology, owners, slot, specs, effective);
+
+    Array rejected;
+    PackedInt32Array accepted_release;
+    PackedInt32Array accepted_assign;
+    const auto reject = [&](int32_t cell, const char *op, AdminAssignmentVerdict verdict) {
+        Dictionary row;
+        row["cell"] = cell;
+        row["op"] = String(op);
+        row["reason"] = String(admin_assignment_error_code(verdict));
+        rejected.append(row);
+    };
+    for (int64_t i = 0; i < release_cells.size(); ++i) {
+        const int32_t cell = release_cells[i];
+        const AdminAssignmentVerdict verdict =
+            admin_district_check_release(locks, owners, slot, specs, cell);
+        if (verdict != AdminAssignmentVerdict::OK) {
+            reject(cell, "release", verdict);
+            continue;
+        }
+        locks.erase(cell);
+        accepted_release.append(cell);
+        solve();
+    }
+    for (int64_t i = 0; i < pending_cells.size(); ++i) {
+        const int32_t cell = pending_cells[i];
+        const AdminAssignmentVerdict verdict = admin_district_check_assignment(
+            _district_topology, owners, slot, specs, solved.in_range, effective,
+            cell, district_id);
+        if (verdict != AdminAssignmentVerdict::OK) {
+            reject(cell, "assign", verdict);
+            continue;
+        }
+        locks[cell] = district_id;
+        accepted_assign.append(cell);
+        solve();
+    }
+
+    // Locks that only hung on a released cell fall away with it (free of charge).
+    PackedInt32Array cascade_released;
+    {
+        AdminDistrictOverrideMap expected = locks_before;
+        for (int64_t i = 0; i < accepted_release.size(); ++i) expected.erase(accepted_release[i]);
+        for (int64_t i = 0; i < accepted_assign.size(); ++i) expected[accepted_assign[i]] = district_id;
+        for (const auto &lock : expected) {
+            if (locks.find(lock.first) == locks.end()) cascade_released.append(lock.first);
+        }
+    }
+
+    const std::vector<uint8_t> stranded_after =
+        stranded_district_cells(_district_topology, owners, slot, specs, effective);
+    PackedInt32Array stranded_cells;
+    PackedInt32Array changed_cells;
+    PackedInt32Array changed_district_ids;
+    PackedInt32Array legal_frontier;
+    PackedInt32Array governed_cells;
+    const bool full_view = pending_cells.is_empty() && release_cells.is_empty();
+    for (int32_t c = 0; c < _cell_count; ++c) {
+        const size_t idx = static_cast<size_t>(c);
+        if (owners[idx] != slot) continue;
+        if (stranded_after[idx] != 0u && stranded_before[idx] == 0u) stranded_cells.append(c);
+        if (effective[idx] != effective_before[idx]) {
+            changed_cells.append(c);
+            changed_district_ids.append(effective[idx]);
+        }
+        if (idx < solved.in_range.size() && solved.in_range[idx] != 0u) {
+            if (full_view) governed_cells.append(c);
+            if (district_id > 0 &&
+                admin_district_check_assignment(_district_topology, owners, slot, specs,
+                                                solved.in_range, effective, c,
+                                                district_id) == AdminAssignmentVerdict::OK) {
+                legal_frontier.append(c);
+            }
+        }
+    }
+
+    PackedInt32Array locked_cells;
+    PackedInt32Array locked_district_ids;
+    for (const auto &lock : locks) {
+        if (lock.first >= 0 && lock.first < _cell_count &&
+            owners[static_cast<size_t>(lock.first)] == slot) {
+            locked_cells.append(lock.first);
+            locked_district_ids.append(lock.second);
+        }
+    }
+
+    const int64_t change_count = accepted_assign.size() + accepted_release.size();
+    const int64_t unit_cost = ADMIN_DISTRICT_BOUNDARY_CHANGE_COST;
+    const int64_t treasury = slot < static_cast<int32_t>(cash.size())
+        ? cash[static_cast<size_t>(slot)] : 0;
+    out["ok"] = true;
+    out["district_id"] = district_id;
+    out["accepted_assign_cells"] = accepted_assign;
+    out["accepted_release_cells"] = accepted_release;
+    out["rejected"] = rejected;
+    out["cascade_released_cells"] = cascade_released;
+    out["stranded_cells"] = stranded_cells;
+    out["changed_cells"] = changed_cells;
+    out["changed_district_ids"] = changed_district_ids;
+    out["legal_frontier"] = legal_frontier;
+    out["locked_cells"] = locked_cells;
+    out["locked_district_ids"] = locked_district_ids;
+    if (full_view) out["governed_cells"] = governed_cells;
+    out["change_count"] = change_count;
+    out["boundary_change_cost"] = unit_cost;
+    out["total_cost"] = unit_cost * change_count;
+    out["cash"] = treasury;
+    out["affordable"] = treasury >= unit_cost * change_count;
+    out["money_scale"] = MONEY_SCALE;
     return out;
 }
 
@@ -336,7 +595,16 @@ Dictionary NativeCountryRuntime::get_world_district_overlay_snapshot() const {
         }
     }
 
+    // Manually locked cells, for the map to mark. Only the published frame is read.
+    PackedInt32Array locked_arr;
+    if (worker) {
+        for (const auto &lock : worker->cell_district_override) locked_arr.append(lock.first);
+    } else {
+        for (const auto &lock : _cell_district_override) locked_arr.append(lock.first);
+    }
+
     out["ok"] = true;
+    out["locked_cells"] = locked_arr;
     out["cell_district_id"] = cell_district_arr;
     out["cell_owner_slot"] = cell_owner_arr;
     out["country_capital_cells"] = capital_arr;

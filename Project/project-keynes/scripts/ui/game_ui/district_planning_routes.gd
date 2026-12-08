@@ -2,6 +2,10 @@ extends RefCounted
 
 ## 政务「行政区划」地图停靠选址与迁治规划路由：
 ## 负责侧边停靠、自动切换行政区划叠加层、三色分层悬停实时预览（新增/划拨/迁出退回）与点击落印设立或迁治。
+## 手动划界（`moving_district_id < 0`，即 -目标行政区编号）复用同一套停靠、叠加层与悬停分发，
+## 具体交互在 `district_boundary_brush_routes.gd`。
+
+const BoundaryRoutes = preload("res://scripts/ui/game_ui/district_boundary_brush_routes.gd")
 
 
 static func is_active(host) -> bool:
@@ -11,7 +15,13 @@ static func is_active(host) -> bool:
 
 static func set_active(host, active: bool, moving_district_id: int = 0) -> void:
 	host._district_planning_active = active
-	host._district_planning_moving_id = moving_district_id if active else 0
+	# 负责区分三种规划:新设治所(0)、迁治(>0)、手动划界(<0,即 -目标行政区编号)。
+	var boundary_district_id := -moving_district_id if active and moving_district_id < 0 else 0
+	host._district_planning_moving_id = moving_district_id if active and moving_district_id > 0 else 0
+	if boundary_district_id > 0:
+		host._district_boundary_session = BoundaryRoutes.new_session(boundary_district_id)
+	elif not host._district_boundary_session.is_empty():
+		BoundaryRoutes.end(host)
 	host._district_planning_hover_cell = -1
 	if host._district_hover_layer != null:
 		host._district_hover_layer.set_planning_mode(active)
@@ -26,6 +36,8 @@ static func set_active(host, active: bool, moving_district_id: int = 0) -> void:
 			host.map_overlay_requested.emit({"mode": OverlayMode.MODE.ADMIN_DISTRICTS})
 		if host._cell_hover_card != null:
 			host._cell_hover_card.dismiss(true)
+		if boundary_district_id > 0:
+			BoundaryRoutes.begin(host)
 		return
 	if host._player_controller != null and host._player_controller.has_method("clear_cell_highlights"):
 		host._player_controller.clear_cell_highlights()
@@ -64,6 +76,9 @@ static func reason_cn(code: String) -> String:
 
 static func handle_hover(host, cell_index: int) -> void:
 	if not is_active(host):
+		return
+	if BoundaryRoutes.is_active(host):
+		BoundaryRoutes.handle_hover(host, cell_index)
 		return
 	if cell_index == host._district_planning_hover_cell:
 		return
@@ -172,6 +187,8 @@ static func _estimate_covered_population(host, covered: PackedInt32Array) -> flo
 static func handle_map_cell(host, cell_index: int) -> bool:
 	if not is_active(host):
 		return false
+	if BoundaryRoutes.is_active(host):
+		return BoundaryRoutes.handle_map_cell(host, cell_index)
 	if cell_index < 0 or host._player_controller == null:
 		return true
 	var moving_id := int(host._district_planning_moving_id)

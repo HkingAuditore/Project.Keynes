@@ -144,6 +144,10 @@
     godot::Dictionary preview_country_admin_district(int64_t handle,
                                                      int cell_idx,
                                                      int moving_district_id = 0) const;
+    godot::Dictionary preview_country_cell_assignment(
+        int64_t handle, int district_id,
+        const godot::PackedInt32Array &pending_cells,
+        const godot::PackedInt32Array &release_cells) const;
     godot::Dictionary get_country_cell_district_info(int cell_idx) const;
     godot::Dictionary get_world_district_overlay_snapshot() const;
     godot::Dictionary get_country_ui_snapshot(int64_t handle,

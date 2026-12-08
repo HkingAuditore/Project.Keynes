@@ -1,6 +1,7 @@
 #include "country_core_apply.h"
 
 #include "country_admin_district_solver.h"
+#include "country_api.h"
 #include "country_core.h"
 #include "fnv1a_bytes.h"
 

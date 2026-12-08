@@ -578,6 +578,16 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 - 原生主 LUT 编码失败或扩展不可用时仍走完整 GDScript 路径。贴图上传位置、对象原地更新和天气发布顺序不变；`bounce_lut_ms` 包含实际编码与上传，不以 headless 或测试模式跳过工作。
 - `tests/ui/bounce_lut_native_test.gd` 覆盖实际 dispatcher、完整 GDScript 路径、全部地形字节、雪/活力组合、padding、局部更新、缓存/贴图恢复和短输入。
 
+## 国家名与城市名改名
+
+玩家可以随时给本国改名（国家面板标题下的「改名」）和给本国城市改名（地块检查器标题下的「改名」）。前台只提交请求，判断和生效都在后台，下一个结算日生效；改名结果不依赖机器负载。
+
+- **国家名**：命令 `country.rename`（`PlayerCommandValidation.COMMAND_COUNTRY_RENAME`）→ `CountryFacade.rename_country` → Country 的 `RENAME_COUNTRY`。名字去掉首尾空白后非空、少于 64 字节；界面输入框限 20 个汉字。入口控件是 `scripts/ui/components/country_rename.gd`。
+- **城市（聚落）名**：命令 `economy.settlement.rename`（`COMMAND_SETTLEMENT_RENAME`）→ `EconomyFacade.rename_settlement` → `DCWorldExt.queue_settlement_rename(cell, country_handle, name, effective_day, sequence)`。入口只检查名字形状（非空、不超过 63 字节、无控制字符）和国家句柄是否有效，然后追加到经济运行时带互斥锁的待办列表；经济 owner 线程在生效日的 epoch 开头按 `(effective_day, sequence, order)` 顺序执行，所以同一天两条同名改名由 sequence 决定谁先生效，与到达先后和机器负载无关。
+- **后台在生效日拒绝**（`settlement_rename_results()` 按 sequence 报告，检查器下一次刷新时读到并提示）：`settlement_rename_not_owner`（格子当天不属于提交请求的国家）、`settlement_rename_duplicate`（与任何现存聚落名重名，包括玩家起的名字和别的格子的自动名字）、`settlement_rename_no_settlement`（该格已不是有名字的城市）。改回该格自己的自动名字等于清除自定义名。
+- **状态与存档**：自定义名存放在 `SettlementStore.custom_names`，自动生成的名字仍占着名字空间（保证存档里只存组件 id 时不会读出两个格子同名）。聚落降级失去名字时自定义名一并清掉，重新长成会拿新的自动名字。自定义名进入状态哈希，但只在存在时才混入，没改过名的世界哈希不变。自定义名和未到期的改名一起存在 ECP2 owned-state 的 `OWNED_SETTLEMENT_NAME_BLOCK`（块号 19，块内版本 1），只有存在改名时才写出；存档流程见 `economy_runtime_continuation_checkpoint.cpp`，owner 交接时晚于存档入队的请求按 `order` 带过去（`economy_authority_transfer.cpp`）。
+- **验证**：`tests/country/settlement_rename_test.gd`（原生行为：被拒绝输入、生效日、重名、归属、降级清名、同日顺序、ECP2 往返与状态哈希）、`tests/ui/rename_controls_test.gd`（两个控件）、`tests/game/module_projection_boundaries_test.gd`（命令校验的拒绝输入）。
+
 ## 时代晋升
 
 - 时代晋升规则统一放在 `EraAdvancementCatalog`：科技 45% 必达（`TECH_COMPLETION_RATIO`，2026-11-19 由 60% 下调），人口/已落成建筑/本时代贸易三选二；经济门槛为目标时代基数加每地块要求。物资篮子按时代倍率放大，筹备基数与逐格量相加。`EraAdvancementService` 仅在开始时冻结物资订单，原生采购与 Country 原子消耗保持既有路径；条件投影运行 `tests/game/module_projection_boundaries_test.gd`，玩家界面运行 `tests/game/player_country_ui_smoke_test.gd`。已启动订单（含旧存档）沿用保存的冻结数量。
@@ -1451,3 +1461,13 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 - **经济卷宗就地调控与单格税档去噪（`DossierInlinePolicy` / `IndustryPage` / `MarketPage`）**：产业章与市场章详情卡直接内嵌当前卷宗范围（全国或指定行政区划）的单项税补步进（`-5% / 免税 / +5% / 恢复默认`，负税率即为财政补贴），统一经 `PlayerController.request_command` 提交全国或区划级覆写命令；产业章「选址营造」必须保持「首次点击检索报价并在地图高亮可建格 → 二次点击确认下单 `COMMAND_CONSTRUCTION_BUILD`」的两步确认契约，严禁单次点击静默动用国库。`InspectorPanel` 的 `population / market / buildings` 页签底部不再渲染单格默认税档（`_page_tax_editors` 为空），仅在对象详情 `operations` 子页保留单项精细税档。
 - **科技领土禀赋匹配与累计乘数罗盘（`TechnologySpecializationCompass`）**：纯只读消费 `MapData`（`country_slot_arr`、`terrain_arr`、`landform_arr`、`has_river_arr`、`res_*_reserve_arr`）与已提交 `technology_states`，严禁在 UI 层改写任何科技或修正器权威状态。无地理/资源专长的通用科技不得伪造 `0 格` 标签；具备地理/气候/资源专长的科技须精确区分本国领土与外国领土（`marine_fish` 与近岸航道仅计入本国沿海陆格或相邻近岸水格），0 格匹配时禁用地图跳转并明确提示无契合领土。
 - **必跑验证**：`tests/ui/macro_ergonomics_ui_test.gd`、`tests/ui/admin_district_ui_flow_test.gd`、`tests/ui/inspector_tax_interaction_test.gd`、`tests/ui/tax_control_optimization_test.gd`、`tools/ci/check_size_ratchet.py`、`tools/ci/check_script_native_access.py`、`tools/ci/check_module_map.py`。
+
+## 手动划界(行政区划地块锁定)
+
+- **命令与数据归属**:地块锁定是 Country 域的权威数据 `cell_district_override`(地块 → district_id,有序映射),随 PKCN v18 持久化。新增两条命令:`COMMAND_ASSIGN_CELL_TO_DISTRICT = 38`(`cell` + `aux = district_id`)与 `COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT = 39`(`cell`)。前台的 `country.admin.district.assign_cells` / `clear_cells` 由 `CountryDistrictAssignmentBatch` 拆成逐格命令,按点击顺序提交到同一生效日。
+- **合法性只在后台判定,且两条命令路径共用同一份纯函数**:`gdext/src/country_admin_district_solver.cpp` 的 `admin_district_check_assignment` / `admin_district_check_release`。参考路径(`country_runtime_slice_commands_preflight_districts.inc`)与后台执行器路径(`country_core_apply_districts_cases.inc` 的 `case 38/39`)都调用它,不得各写一份。规则:地块须是己方陆地;目标区须存在且属于本国;治所(含首都治所)不可划走;须在**治理范围**内(基线 Dijkstra 覆盖,与锁定无关);须与目标区**相邻**(以有效归属判断,治所也算成员)。
+- **费用是行政支出,不是转账**:每划入或解除一格从国库扣 `ADMIN_DISTRICT_BOUNDARY_CHANGE_COST`(暂定 1 万,`country_api.h`),累计到 `admin_cash_spent_total`。Economy 的货币审计经 `CountryReadView::audit_total_cash()` 与 `sample_economy_goods_audit` 把该累计加回国库现金,所以扣款当天 `money_error == 0`。`total_cash()` 的语义不变(仍是可花现金)。参考路径与后台路径都不扣除 Economy 在途预留(与既有的国家间转账口径不同,两边必须一致)。
+- **锁定的生命周期**:`solve_country_admin_districts_with_overrides` 在每次重算里清理失效锁定:领土易主、目标区消失、地块成为治所、出了治理范围、不再经同区地块与治所相连(解除中间一格会连带解除只靠它相连的外围锁定,连带解除不收费)。治所迁移(`MOVE_ADMIN_DISTRICT`)直接清除该区全部锁定。AI 不产生锁定。
+- **前台只读已发布帧并转发请求**:`preview_cell_assignment`(`NativeCountryRuntime`,worker 权威下读已发布快照)返回逐格的接受与拒绝原因、`legal_frontier`、连带解除、飞地、费用与可负担性;`district_boundary_brush_routes.gd` 只整理点击、请求预览、转发确认。进入方式:政务「行政区划」卡片的「调整边界」(以 `moving_district_id = -district_id` 复用规划模式的停靠、叠加层与悬停分发)。确认条 `district_boundary_bar.gd` 在地图下方;已提交的地块在次日生效前不可再选,避免重复收费。
+- **存档**:PKCN v18 在区划段之后写锁定段(`u64 count`、`i64 admin_cash_spent_total`、按地块严格递增的 `(i32 cell, i32 district_id)`);读档整段校验后一次安装,`count`、乱序、重复、未知区划、负累计一律整段拒绝。v17 及更早读入时锁定为空。状态哈希仅在存在锁定或支出时才混入,无锁定的存档保持原哈希。
+- **必跑验证**:`gdext/tests/country_admin_district_assignment_test.cpp`(求解器与纯函数)、`tests/country/country_district_assignment_test.gd`(参考路径)、`tests/country/country_district_assignment_worker_test.gd`(后台执行器路径)、`tests/economy/economy_shared_market_test.gd`(含行政支出守恒)、`tests/ui/district_boundary_routes_test.gd`、`tests/ui/admin_district_ui_flow_test.gd`、`tools/ci/check_world_ext_bindings.py`、`tools/ci/check_save_contracts.py`、`tools/ci/check_size_ratchet.py`。

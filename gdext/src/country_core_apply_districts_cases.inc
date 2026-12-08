@@ -90,6 +90,15 @@
             return false;
         }
         target_dist->center_cell = command.cell;
+        // The seat moved, so every manual lock of this district is void: its
+        // adjacency anchor changed and the player has to redraw the boundary.
+        state.cell_district_override.erase(
+            std::remove_if(state.cell_district_override.begin(),
+                           state.cell_district_override.end(),
+                           [&](const std::pair<int32_t, int32_t> &entry) {
+                               return entry.second == target_dist->district_id;
+                           }),
+            state.cell_district_override.end());
         pod_recompute_country_districts(state, catalog, slot);
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
@@ -206,6 +215,46 @@
                     static_cast<uint32_t>(state.cell_tax_policies.size() - 1u);
             }
         }
+        pod_recompute_country_districts(state, catalog, slot);
+        ++state.country_state_version[static_cast<size_t>(slot)];
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+        return true;
+    }
+
+    case 38: { // assign one cell to a district (manual boundary change)
+        if (!country_core_validate_target(state, command, slot, error)) return false;
+        const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot);
+        const pk::AdminAssignmentVerdict verdict = pk::admin_district_check_assignment(
+            ctx.topo, state.cell_country_slot, slot, ctx.specs, ctx.in_range,
+            state.cell_district_id, command.cell, command.aux);
+        if (verdict != pk::AdminAssignmentVerdict::OK) {
+            error = pk::admin_assignment_error_code(verdict);
+            return false;
+        }
+        if (!pod_charge_boundary_change(state, slot, error)) return false;
+        pk::AdminDistrictOverrideMap locks(state.cell_district_override.begin(),
+                                           state.cell_district_override.end());
+        locks[command.cell] = command.aux;
+        state.cell_district_override.assign(locks.begin(), locks.end());
+        pod_recompute_country_districts(state, catalog, slot);
+        ++state.country_state_version[static_cast<size_t>(slot)];
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+        return true;
+    }
+    case 39: { // release the lock on one cell (manual boundary change)
+        if (!country_core_validate_target(state, command, slot, error)) return false;
+        const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot);
+        pk::AdminDistrictOverrideMap locks(state.cell_district_override.begin(),
+                                           state.cell_district_override.end());
+        const pk::AdminAssignmentVerdict verdict = pk::admin_district_check_release(
+            locks, state.cell_country_slot, slot, ctx.specs, command.cell);
+        if (verdict != pk::AdminAssignmentVerdict::OK) {
+            error = pk::admin_assignment_error_code(verdict);
+            return false;
+        }
+        if (!pod_charge_boundary_change(state, slot, error)) return false;
+        locks.erase(command.cell);
+        state.cell_district_override.assign(locks.begin(), locks.end());
         pod_recompute_country_districts(state, catalog, slot);
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;

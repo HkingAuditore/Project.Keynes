@@ -313,7 +313,7 @@ bool NativeCountryRuntime::decode_save_in_place(
     int32_t tech_count = 0, tech_words = 0, signal_count = 0, signal_words = 0;
     if (!read_le(bytes, cursor, magic) || !read_le(bytes, cursor, version)) { error = "country_save_truncated"; return false; }
     if (magic != SAVE_MAGIC) { error = "country_save_magic_invalid"; return false; }
-    if (version != SCHEMA_VERSION && version != 16 && version != 15 &&
+    if (version != SCHEMA_VERSION && version != 17 && version != 16 && version != 15 &&
         version != 14 && version != 13 && version != 12 && version != 11) {
         error = "catalog_hash_mismatch";
         return false;
@@ -675,6 +675,11 @@ bool NativeCountryRuntime::decode_save_in_place(
     } else {
         _next_admin_district_id = 1;
     }
+    // Manual cell assignment and administrative spending (PKCN v18); older
+    // saves have neither. recompute_all_districts() below prunes any lock that
+    // no longer fits the restored map.
+    _cell_district_override = std::move(saved_overrides);
+    _admin_cash_spent_total = saved_admin_cash_spent;
     _state_hash_cache_valid = false;
     rebuild_cell_csr();
     recompute_all_districts();

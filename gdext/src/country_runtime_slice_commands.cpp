@@ -335,6 +335,8 @@ bool NativeCountryRuntime::commit_country_slice(
         std::move(batch.export_tax_mode_overrides);
     auto staged_cell_tax_updates = std::move(batch.cell_tax_updates);
     auto staged_admin_districts = std::move(batch.admin_districts);
+    auto staged_cell_district_override = std::move(batch.cell_district_override);
+    const int64_t staged_admin_cash_spent_total = batch.admin_cash_spent_total;
     const int32_t staged_next_admin_district_id = batch.next_admin_district_id;
     auto staged_district_tax_updates = std::move(batch.district_tax_updates);
     auto staged_changed_countries = std::move(batch.changed_countries);
@@ -490,6 +492,10 @@ bool NativeCountryRuntime::commit_country_slice(
                   });
         _admin_districts = std::move(staged_admin_districts);
         _next_admin_district_id = staged_next_admin_district_id;
+        // Locks and the administrative spend land together with the district
+        // table; the recompute below prunes whatever no longer fits.
+        _cell_district_override = std::move(staged_cell_district_override);
+        _admin_cash_spent_total = staged_admin_cash_spent_total;
         for (size_t s = 0; s < staged_changed_countries.size(); ++s) {
             if (staged_changed_countries[s] != 0) {
                 recompute_country_districts(static_cast<int32_t>(s));

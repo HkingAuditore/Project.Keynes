@@ -70,6 +70,16 @@
     void ensure_capital_district_for_slot(int32_t slot);
     void prune_invalid_districts_for_slot(int32_t slot);
     void recompute_country_districts(int32_t slot);
+    // Solves one country's districts against a staged view (owners, districts and
+    // locks as they stand inside a command batch) without touching committed
+    // state. `locks` is pruned in place, exactly like the committed recompute.
+    void solve_staged_country_districts(
+        int32_t slot, const std::vector<int32_t> &owners,
+        const std::vector<AdminDistrict> &districts,
+        AdminDistrictOverrideMap &locks,
+        std::vector<AdminDistrictSpec> &specs,
+        std::vector<int32_t> &effective,
+        AdminDistrictSolveResult &solved) const;
     void recompute_all_districts();
     void sync_district_tax_policies_to_cells(int32_t slot);
     void refresh_district_topology_hash();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <vector>
 
 namespace pk {
@@ -80,7 +81,85 @@ void solve_country_admin_districts(
     int32_t radius_cost,
     const std::vector<AdminDistrictSpec> &country_districts,
     std::vector<int32_t> &io_cell_district_id,
-    std::vector<int32_t> *out_cell_cost = nullptr);
+    std::vector<int32_t> *out_cell_cost = nullptr,
+    std::vector<uint8_t> *out_in_range = nullptr);
+
+// ---------------------------------------------------------------------------
+// Manual cell assignment ("cell override" / locked cells).
+//
+// A locked cell is pinned to one district regardless of the Dijkstra result.
+// The override table is a sorted cell -> district_id map owned by Country. All
+// legality rules live here as pure functions so the reference command path and
+// the worker (pod) command path run the very same code.
+// ---------------------------------------------------------------------------
+
+using AdminDistrictOverrideMap = std::map<int32_t, int32_t>;
+
+enum class AdminAssignmentVerdict : int32_t {
+    OK = 0,
+    CELL_INVALID,        // out of bounds, water/impassable, or not owned by the country
+    DISTRICT_NOT_FOUND,  // target district missing or owned by another country
+    CENTER_PROTECTED,    // the cell is some district's seat
+    OUT_OF_RANGE,        // outside the governance range (baseline Dijkstra coverage)
+    NOT_ADJACENT,        // no effective member of the target district next to the cell
+    NOOP,                // already effectively in the target district / nothing to release
+};
+
+// Stable error code string for a verdict ("" for OK).
+const char *admin_assignment_error_code(AdminAssignmentVerdict verdict) noexcept;
+
+// Result of solving a country's districts with the override table applied.
+struct AdminDistrictSolveResult {
+    // Baseline (override-free) assignment for the country's cells, -1 elsewhere.
+    std::vector<int32_t> baseline_district;
+    // 1 = the cell lies inside the governance range (covered by baseline Dijkstra
+    // or is a district seat). Independent of overrides.
+    std::vector<uint8_t> in_range;
+    // Number of override entries removed because they were no longer valid.
+    int32_t pruned_overrides = 0;
+};
+
+// Solves one country's districts and applies `overrides`.
+// `io_overrides` is pruned in place; an entry is removed when:
+//  - its district belongs to `country_slot` but the cell is no longer owned by it,
+//  - the cell is owned by `country_slot` but the district is not one of its districts,
+//  - the cell is a district seat or is not passable land,
+//  - the cell is outside the governance range,
+//  - the cell is no longer connected to its district seat through cells whose
+//    effective assignment is that district (iterated to a fixed point).
+// Entries that belong to other countries are left untouched.
+// Writes `io_cell_district_id` exactly like solve_country_admin_districts.
+void solve_country_admin_districts_with_overrides(
+    const AdminDistrictTopology &topology,
+    const std::vector<int32_t> &cell_country_slot,
+    int32_t country_slot,
+    uint8_t water_capability,
+    int32_t radius_cost,
+    const std::vector<AdminDistrictSpec> &country_districts,
+    AdminDistrictOverrideMap &io_overrides,
+    std::vector<int32_t> &io_cell_district_id,
+    AdminDistrictSolveResult *out_result = nullptr);
+
+// Validates assigning `cell` to `district_id`. `effective_district` is the
+// per-cell assignment as of now (baseline plus overrides). `in_range` and
+// `baseline_district` come from AdminDistrictSolveResult.
+AdminAssignmentVerdict admin_district_check_assignment(
+    const AdminDistrictTopology &topology,
+    const std::vector<int32_t> &cell_country_slot,
+    int32_t country_slot,
+    const std::vector<AdminDistrictSpec> &country_districts,
+    const std::vector<uint8_t> &in_range,
+    const std::vector<int32_t> &effective_district,
+    int32_t cell,
+    int32_t district_id) noexcept;
+
+// Validates releasing the lock on `cell`: NOOP when the cell is not locked.
+AdminAssignmentVerdict admin_district_check_release(
+    const AdminDistrictOverrideMap &overrides,
+    const std::vector<int32_t> &cell_country_slot,
+    int32_t country_slot,
+    const std::vector<AdminDistrictSpec> &country_districts,
+    int32_t cell) noexcept;
 
 // Deterministic 64-bit hash over district definitions and cell assignments,
 // consumed by Economy to detect market topology changes.

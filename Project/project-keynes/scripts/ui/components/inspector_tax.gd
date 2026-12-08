@@ -290,6 +290,10 @@ static func _on_tax_override_requested(panel,
 		panel._mark_tax_pending(key, rate, result, "set", mode)
 	else:
 		panel._resolve_tax_editor_key(key)
+		var message := String(result.get("message", result.get("reason", "")))
+		if not message.is_empty():
+			for editor_value in panel._tax_editors.get(key, []):
+				(editor_value as TaxLaneEditor).show_rejection(message)
 
 
 
@@ -314,6 +318,10 @@ static func _on_tax_reset_requested(panel, scope: String, kind: String, item_id:
 		panel._mark_tax_pending(key, rate, result, "clear")
 	else:
 		panel._resolve_tax_editor_key(key)
+		var message := String(result.get("message", result.get("reason", "")))
+		if not message.is_empty():
+			for editor_value in panel._tax_editors.get(key, []):
+				(editor_value as TaxLaneEditor).show_rejection(message)
 
 
 

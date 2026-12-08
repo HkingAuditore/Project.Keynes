@@ -105,6 +105,7 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 		push_error("[country] configure failed: %s" % String(country_configured.get("reason", "unknown")))
 		_generator._country_facade = null
 		return
+	_capture_country_district_topology(map)
 	if _generator._save_restore_preparation_enabled:
 		_generator._save_restore_seed = seed_value
 		print("[save/restore] country configured without bootstrap; awaiting PKCN")
@@ -378,6 +379,19 @@ func _configure_economy_runtime(map: MapData, seed_value: int) -> Dictionary:
 	return configured
 
 
+func _capture_country_district_topology(map: MapData) -> Dictionary:
+	if map == null or _generator._data_core_world_ext == null:
+		return {"ok": false, "reason": "country_world_unavailable"}
+	if not _generator._data_core_world_ext.has_method("capture_country_district_topology"):
+		return {"ok": true}
+	return _generator._data_core_world_ext.capture_country_district_topology(
+		map.neighbor_indices_packed(),
+		map.base_landform_arr,
+		map.base_vegetation_arr,
+		map.has_river_arr,
+		map.canal_edge_mask_arr)
+
+
 func _capture_economy_trade_topology(map: MapData) -> Dictionary:
 	if map == null or _generator._economy_facade == null or _generator._data_core_world_ext == null:
 		return {"ok": false, "reason": "economy_world_unavailable"}
@@ -395,13 +409,7 @@ func _capture_economy_trade_topology(map: MapData) -> Dictionary:
 		map.has_river_arr,
 		map.base_vegetation_arr,
 		map.cover_arr)
-	if _generator._data_core_world_ext.has_method("capture_country_district_topology"):
-		_generator._data_core_world_ext.capture_country_district_topology(
-			map.neighbor_indices_packed(),
-			map.base_landform_arr,
-			map.base_vegetation_arr,
-			map.has_river_arr,
-			map.canal_edge_mask_arr)
+	_capture_country_district_topology(map)
 	return trade_topology
 
 

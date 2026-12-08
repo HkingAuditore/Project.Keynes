@@ -98,6 +98,16 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 			result = CountryCellTaxBatch.clear_cells_tax_policy(
 				facade, owner._player_country_handle, args.get("cells", PackedInt32Array()),
 				effective_day, sequence)
+		PlayerController.COMMAND_SETTLEMENT_RENAME:
+			if owner._economy_facade == null or not owner._economy_facade.has_method("rename_settlement"):
+				result = PlayerController._result(false, "runtime_unavailable", "经济系统尚未就绪，请稍后再试。")
+			else:
+				result = owner._economy_facade.rename_settlement(owner._player_country_handle,
+					int(args.get("cell", -1)), String(args.get("display_name", "")).strip_edges(),
+					effective_day, sequence)
+		PlayerController.COMMAND_COUNTRY_RENAME:
+			result = facade.rename_country(owner._player_country_handle,
+				String(args.get("display_name", "")).strip_edges(), effective_day, sequence)
 		PlayerController.COMMAND_ADMIN_DISTRICT_ADD:
 			result = facade.submit_add_admin_district(
 				owner._player_country_handle,
@@ -117,6 +127,22 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 				owner._player_country_handle,
 				int(args.get("district_id", 0)),
 				int(args.get("center_cell", args.get("cell", -1))),
+				effective_day,
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS:
+			result = facade.submit_district_boundary_changes(
+				owner._player_country_handle,
+				int(args.get("district_id", 0)),
+				args.get("cells", PackedInt32Array()),
+				args.get("release_cells", PackedInt32Array()),
+				effective_day,
+				sequence)
+		PlayerController.COMMAND_ADMIN_DISTRICT_CLEAR_CELLS:
+			result = facade.submit_district_boundary_changes(
+				owner._player_country_handle,
+				0,
+				PackedInt32Array(),
+				args.get("cells", PackedInt32Array()),
 				effective_day,
 				sequence)
 		PlayerController.COMMAND_ADMIN_DISTRICT_RENAME:

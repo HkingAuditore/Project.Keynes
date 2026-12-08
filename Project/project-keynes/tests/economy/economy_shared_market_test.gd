@@ -1,4 +1,4 @@
-﻿extends SceneTree
+extends SceneTree
 
 ## Administrative Districts & Shared Markets — Economy + Cross-Market Trade integration test (Phase 2 & 3):
 ## 1. N:1 shared market from CountryRuntime admin districts: cells in one district share stock/price and never trade internally
@@ -44,6 +44,7 @@ func _run() -> void:
 	_test_worker_scalar_determinism_shared_markets(compiled, catalog)
 	_test_coastal_member_portal_water_trade_and_transit_split(compiled, catalog)
 	_test_non_zero_anchor_district_household_consumption(compiled, catalog)
+	_test_boundary_change_spend_is_conserved(compiled, catalog)
 
 
 func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog: Dictionary) -> void:
@@ -440,7 +441,8 @@ func _test_non_zero_anchor_district_household_consumption(compiled: Dictionary, 
 
 
 func _setup_line_world(compiled: Dictionary, catalog: Dictionary, n: int, worker: bool,
-		seed: int, territory: Array, capitals: Array, with_kingdom_tech: bool) -> Object:
+		seed: int, territory: Array, capitals: Array, with_kingdom_tech: bool,
+		country_cash: int = 0) -> Object:
 	var ext := _new_ext(compiled, n)
 	ext.configure_country(
 		catalog, {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()},
@@ -470,7 +472,7 @@ func _setup_line_world(compiled: Dictionary, catalog: Dictionary, n: int, worker
 	var packet := {
 		"country_ids": PackedStringArray(["country.alpha"]),
 		"country_names": PackedStringArray(["Alpha"]),
-		"country_cash": PackedInt64Array([0]),
+		"country_cash": PackedInt64Array([country_cash]),
 		"territory_offsets": PackedInt32Array([0, terr_cells.size()]),
 		"territory_cells": terr_cells,
 		"capital_cells": cap_cells,
@@ -660,3 +662,71 @@ func _restore_economy(ext: Object, chunks: Array) -> Dictionary:
 		if not bool(fed.get("ok", false)):
 			return fed
 	return ext.end_economy_restore()
+
+## A boundary change is administrative spending: the treasury pays and nobody is
+## credited. Economy's money audit has to add the booked spend back, otherwise the
+## payment shows up as a money_error the day it is made.
+func _test_boundary_change_spend_is_conserved(compiled: Dictionary, catalog: Dictionary) -> void:
+	const MONEY_SCALE := 10000
+	const CHANGE_COST := 10000 * MONEY_SCALE
+	var n := 6
+	var ext := _setup_line_world(compiled, catalog, n, false, 6711, [0, 1, 2, 3, 4, 5], [0], true,
+		3 * CHANGE_COST)
+	var alpha := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+	var goods: PackedStringArray = compiled.good_ids
+	var merchant := (compiled.signature_keys as PackedStringArray).find("merchant|default")
+	var stock := PackedInt64Array()
+	stock.resize(goods.size() * n)
+	var prices := PackedInt32Array()
+	prices.resize(goods.size() * n)
+	for c in range(n):
+		for g in range(goods.size()):
+			prices[c * goods.size() + g] = int((compiled.good_default_price as PackedInt32Array)[g])
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1, 4, 5]),
+		"signature_ids": PackedInt32Array([merchant, merchant, merchant, merchant]),
+		"population": PackedInt64Array([100, 50, 40, 80]),
+		"funds": PackedInt64Array([500000000, 250000000, 200000000, 400000000]),
+	}, {"stock": stock, "price": prices})
+	_expect("spend world bootstraps", bool(boot.get("ok", false)))
+	var day0 := _advance_day(ext, 0)
+	_expect("spend world day 0 is conserved",
+		int(day0.get("goods_error", 1)) == 0 and int(day0.get("money_error", 1)) == 0)
+	_expect("east district is added",
+		bool(ext.submit_country_commands(_commands([{
+			"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT,
+			"day": 1, "sequence": 1, "handle": alpha, "cell": 5,
+		}])).get("ok", false)) and bool(ext.run_country_slice({"day_index": 1}).get("ok", false)))
+	var day1 := _advance_day(ext, 1)
+	_expect("district split is conserved",
+		int(day1.get("goods_error", 1)) == 0 and int(day1.get("money_error", 1)) == 0)
+	var cap_did := int(ext.get_country_cell_district_info(0).get("district_id", -1))
+	_expect("cell 3 starts in the east district",
+		int(ext.get_country_cell_district_info(3).get("district_id", -1)) !=cap_did)
+	var cash_before := int(ext.get_country_treasury_snapshot(alpha).get("cash", -1))
+	_expect("lock cell 3 into the capital district", bool(ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.ASSIGN_CELL_TO_DISTRICT,
+		"day": 2, "sequence": 1, "handle": alpha, "cell": 3, "aux": cap_did,
+	}])).get("ok", false)) and bool(ext.run_country_slice({"day_index": 2}).get("ok", false)))
+	_expect("the lock is in force",
+		int(ext.get_country_cell_district_info(3).get("district_id", -1)) == cap_did)
+	_expect("the treasury paid one boundary change",
+		int(ext.get_country_treasury_snapshot(alpha).get("cash", -1)) == cash_before - CHANGE_COST)
+	var day2 := _advance_day(ext, 2)
+	_expect("the day of the payment commits",
+		bool(day2.get("done", false)) and not bool(day2.get("fatal", false)))
+	_expect("administrative spending is not a money error",
+		int(day2.get("money_error", 1)) == 0 and int(day2.get("goods_error", 1)) == 0 and
+		int(day2.get("population_error", 1)) == 0)
+	var day3 := _advance_day(ext, 3)
+	_expect("the days after the payment stay conserved",
+		int(day3.get("money_error", 1)) == 0 and int(day3.get("goods_error", 1)) == 0)
+	# Releasing the lock pays again and merges the cell back into the east market.
+	_expect("release the lock", bool(ext.submit_country_commands(_commands([{
+		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT,
+		"day": 4, "sequence": 1, "handle": alpha, "cell": 3,
+	}])).get("ok", false)) and bool(ext.run_country_slice({"day_index": 4}).get("ok", false)))
+	var day4 := _advance_day(ext, 4)
+	_expect("market topology change after the release is conserved",
+		int(day4.get("money_error", 1)) == 0 and int(day4.get("goods_error", 1)) == 0 and
+		int(day4.get("population_error", 1)) == 0)

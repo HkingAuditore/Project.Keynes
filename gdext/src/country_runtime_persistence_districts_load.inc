@@ -70,13 +70,61 @@
             saved_district_policies.push_back(std::move(dpolicy));
         }
     }
+    // PKCN v18: manual cell assignment and administrative spend. Every entry is
+    // validated against the districts read above; nothing is installed until the
+    // whole save has decoded.
+    AdminDistrictOverrideMap saved_overrides;
+    int64_t saved_admin_cash_spent = 0;
+    if (version >= 18) {
+        uint64_t override_count = 0;
+        if (!read_le(bytes, cursor, override_count) ||
+            !read_le(bytes, cursor, saved_admin_cash_spent) ||
+            override_count > static_cast<uint64_t>(std::max<int32_t>(0, _cell_count)) ||
+            saved_admin_cash_spent < 0) {
+            error = "country_save_district_override_header_invalid";
+            return false;
+        }
+        int32_t previous_cell = -1;
+        for (uint64_t oi = 0; oi < override_count; ++oi) {
+            int32_t cell = 0;
+            int32_t district_id = 0;
+            bool known_district = false;
+            if (!read_le(bytes, cursor, cell) || !read_le(bytes, cursor, district_id)) {
+                error = "country_save_district_override_entry_invalid";
+                return false;
+            }
+            for (const AdminDistrict &d : saved_districts) {
+                if (d.district_id == district_id) { known_district = true; break; }
+            }
+            // Strictly ascending cells: duplicates and disorder are corruption.
+            if (cell <= previous_cell || cell >= _cell_count || !known_district) {
+                error = "country_save_district_override_entry_invalid";
+                return false;
+            }
+            previous_cell = cell;
+            saved_overrides.emplace_hint(saved_overrides.end(), cell, district_id);
+        }
+    }
     for (const Command &command : commands) {
         if (command.opcode < COMMAND_ADD_ADMIN_DISTRICT ||
-            command.opcode > COMMAND_CLEAR_DISTRICT_TAX_DEFAULT) {
+            command.opcode > COMMAND_ADMIN_DISTRICT_LAST) {
             continue;
         }
-        if (version < 17) {
+        if (version < 17 ||
+            (command.opcode >= COMMAND_ASSIGN_CELL_TO_DISTRICT && version < 18)) {
             error = "country_save_district_command_version_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT &&
+            (command.aux <= 0 || command.cell < 0 || command.cell >= _cell_count ||
+             _is_water[static_cast<size_t>(command.cell)] != 0)) {
+            error = "country_save_district_command_invalid";
+            return false;
+        }
+        if (command.opcode == COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT &&
+            (command.cell < 0 || command.cell >= _cell_count ||
+             _is_water[static_cast<size_t>(command.cell)] != 0)) {
+            error = "country_save_district_command_invalid";
             return false;
         }
         if (command.opcode == COMMAND_ADD_ADMIN_DISTRICT &&
