@@ -28,6 +28,15 @@ const PRODUCER_ID := 193
 const Q16_ONE := 65536
 ## 四时系数：冬季再生更弱、春季更强；与原生季节系统叠加。
 const SEASON_CUT_FACTOR := [1.10, 0.85, 0.95, 1.20]
+## 真实气候联动：读 MapData 的 temp_arr / moisture_arr（归一化 0..1，
+## 由原生 climate pass 每日更新，与资源再生用的环境采样同源）。
+## 偏离适宜区（过冷/过热/干旱）的压力会放大退化对再生的压制。
+const CLIMATE_TEMP_LOW := 0.25
+const CLIMATE_TEMP_HIGH := 0.75
+const CLIMATE_MOIST_LOW := 0.40
+const CLIMATE_MAGNIFY := 0.5   # 满压力时最多再放大 50% 退化强度
+const CLIMATE_BAND_WARN := 0.2
+const CLIMATE_BAND_DANGER := 0.5
 
 var _clock = null
 var _tag_service = null
@@ -114,6 +123,71 @@ func _season_index() -> int:
 	return clampi(int(_clock.season_index()), 0, 3)
 
 
+## 稳健读取归一化气候数组（temp_arr / moisture_arr 均为 0..1）。
+## 数组缺失或越界时回中性 0.5，避免误伤无气候数据的开局。
+func _climate_value(field: String, cell: int) -> float:
+	if _world_map == null:
+		return 0.5
+	var arr = _world_map.get(field)
+	if arr is PackedFloat32Array and cell >= 0 and cell < arr.size():
+		return clampf(float(arr[cell]), 0.0, 1.0)
+	if arr is Array and cell >= 0 and cell < arr.size():
+		return clampf(float(arr[cell]), 0.0, 1.0)
+	return 0.5
+
+
+## 该格的气候压力系数（0=适宜，1=最恶劣）。
+## 过冷/过热、干旱都会放大生态退化对再生的压制——真正随天气变化。
+func climate_pressure(cell: int) -> float:
+	var temp := _climate_value("temp_arr", cell)
+	var moist := _climate_value("moisture_arr", cell)
+	var thermal := 0.0
+	if temp > CLIMATE_TEMP_HIGH:
+		thermal = (temp - CLIMATE_TEMP_HIGH) / (1.0 - CLIMATE_TEMP_HIGH)
+	elif temp < CLIMATE_TEMP_LOW:
+		thermal = (CLIMATE_TEMP_LOW - temp) / CLIMATE_TEMP_LOW
+	var drought := 0.0
+	if moist < CLIMATE_MOIST_LOW:
+		drought = (CLIMATE_MOIST_LOW - moist) / CLIMATE_MOIST_LOW
+	# 热与旱取较大者并轻微叠加，严寒单独计入；clamp 到 0..1。
+	return clampf(maxf(thermal, drought) + 0.25 * minf(thermal, drought), 0.0, 1.0)
+
+
+## 当期气候快照（监控地块的平均值），供诊断文案与图表参照行读取。
+func climate_status() -> Dictionary:
+	var count := 0
+	var temp_sum := 0.0
+	var moist_sum := 0.0
+	var press_sum := 0.0
+	for cell in _cells.keys():
+		var c := int(cell)
+		temp_sum += _climate_value("temp_arr", c)
+		moist_sum += _climate_value("moisture_arr", c)
+		press_sum += climate_pressure(c)
+		count += 1
+	if count == 0:
+		return {"linked": _world_map != null, "temp": 0.5, "moisture": 0.5,
+			"pressure": 0.0, "band": 0}
+	var avg_temp := temp_sum / float(count)
+	var avg_moist := moist_sum / float(count)
+	var avg_press := press_sum / float(count)
+	var band := _pressure_band(avg_press)
+	return {"linked": _world_map != null, "temp": avg_temp, "moisture": avg_moist,
+		"pressure": avg_press, "band": band}
+
+
+func _pressure_band(pressure: float) -> int:
+	if pressure >= CLIMATE_BAND_DANGER:
+		return 2
+	if pressure >= CLIMATE_BAND_WARN:
+		return 1
+	return 0
+
+
+func _climate_band(cell: int) -> int:
+	return _pressure_band(climate_pressure(cell))
+
+
 static func ensure_registered(save_service) -> Dictionary:
 	return SaveProvider.ensure_registered(save_service)
 
@@ -197,22 +271,28 @@ func _apply_world_effect(cell: int, degraded: bool) -> void:
 	if _modifier_facade == null or not bool(_modifier_facade.is_configured()):
 		return
 	var day := _today()
+	var climate_band := _climate_band(cell)
 	if not degraded:
 		_clear_cell_rows(cell, CUT_SOURCE_TYPE, day)
 		_world_rows.erase(cell)
 		return
 	if _world_rows.has(cell):
-		return  # 已施加；UniqueSource 保证不叠加
+		# 气候档位变了就重建压制，让强度随真实天气变化；否则保持不叠加。
+		if int(_world_rows[cell]) == climate_band:
+			return
+		_clear_cell_rows(cell, CUT_SOURCE_TYPE, day)
 	var severity := 1.0 - clampf(float(stock_of(cell)) / float(Rules.MAX_STOCK), 0.0, 1.0)
 	var season: float = float(SEASON_CUT_FACTOR[_season_index()])
-	var magnitude := clampf((0.25 + severity * 0.5) * season, 0.1, 1.0)
+	var pressure := climate_pressure(cell)
+	var climate_factor := 1.0 + pressure * CLIMATE_MAGNIFY
+	var magnitude := clampf((0.25 + severity * 0.5) * season * climate_factor, 0.1, 1.0)
 	var request_id: int = _modifier_facade.queue_apply(
 		REGEN_CUT_KEY,
 		{"domain": ECONOMY_DOMAIN, "scope": GROUP_SCOPE, "group_handle": cell},
 		{"type": CUT_SOURCE_TYPE, "id": cell},
 		-1, 1, day, PRODUCER_ID, int(magnitude * float(Q16_ONE)))
 	if request_id > 0:
-		_world_rows[cell] = true
+		_world_rows[cell] = climate_band
 
 
 ## 修复工程：提交再生增益而非手改 MapData，真实储量由原生 pass 自然回升。
@@ -264,7 +344,7 @@ func status() -> Dictionary:
 		cells.append(entry)
 	return {"ok": is_ready(), "day": _day, "cells": cells,
 		"world_linked": _world_map != null, "season": _season_index(),
-		"regen_rows": _world_rows.size()}
+		"regen_rows": _world_rows.size(), "climate": climate_status()}
 
 
 func export_save() -> Dictionary:

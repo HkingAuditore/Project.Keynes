@@ -180,7 +180,7 @@ func _chart_card(s: Dictionary) -> Control:
 	var level := int(s.get("level", LEVEL_OK))
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", _card_box(level))
-	panel.custom_minimum_size = Vector2(500.0, 216.0)
+	panel.custom_minimum_size = Vector2(500.0, 232.0)
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
@@ -219,6 +219,14 @@ func _chart_card(s: Dictionary) -> Control:
 	spark.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spark.custom_minimum_size = Vector2(480.0, 96.0)
 	vbox.add_child(spark)
+
+	# 天时参照行：把当期温度/湿度读数与曲线放在同一张卡片上对照。
+	var climate_ref := String(s.get("climate_ref", ""))
+	if not climate_ref.is_empty():
+		var ref_label := _label(climate_ref, UITokens.UI_FONT, 11,
+			UITokens.CHRONICLE_MUTED)
+		ref_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vbox.add_child(ref_label)
 
 	# 白话诊断：问题是什么，一眼看懂。
 	var finding := _label(String(s.get("finding", "")), UITokens.UI_FONT_BOLD,

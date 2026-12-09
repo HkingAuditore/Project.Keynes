@@ -141,6 +141,7 @@ func _sample() -> void:
 			"action": diag.get("action", ""),
 			"warning_value": diag.get("warning_value", NAN),
 			"warning_below": diag.get("warning_below", true),
+			"climate_ref": _climate_ref(id, st),
 		})
 	_panel.set_series(series)
 	_panel.set_verdict(worst, alerts)
@@ -230,17 +231,56 @@ func _diag_nav(_st: Dictionary, value: float) -> Dictionary:
 
 func _diag_eco(st: Dictionary, value: float) -> Dictionary:
 	var season := _season_label()
+	var climate_note := _climate_hint(st)
 	if value < ECO_DEGRADE_BP:
 		return _result(LEVEL_DANGER,
-			"%s生态已退化（%.0f%%）：真实储量下降、当地再生被压低。" % [season, value / 100.0],
+			"%s生态已退化（%.0f%%）：真实储量下降、当地再生被压低。%s" % [season, value / 100.0, climate_note],
 			"投修复工程，把存量拉回 60%% 才脱退化标签。", ECO_DEGRADE_BP, true)
 	if value < ECO_RECOVER_BP:
 		return _result(LEVEL_WARN,
-			"%s生态在修复路上（%.0f%%），还没脱标签。" % [season, value / 100.0],
+			"%s生态在修复路上（%.0f%%），还没脱标签。%s" % [season, value / 100.0, climate_note],
 			"继续修复到 60%%，中途停下会前功尽弃。", ECO_DEGRADE_BP, true)
 	return _result(LEVEL_OK,
-		"%s生态存量健康（%.0f%%），产量不受影响。" % [season, value / 100.0],
+		"%s生态存量健康（%.0f%%），产量不受影响。%s" % [season, value / 100.0, climate_note],
 		"开采后记得补种，别一次采空。", ECO_DEGRADE_BP, true)
+
+
+## 生态卡片上的常驻气候参照行（非空才渲染）：始终显示当期温度/湿度读数，
+## 让"环境动没动"和曲线在同一张卡片上对照。其他模块留空。
+func _climate_ref(id: String, st: Dictionary) -> String:
+	if id != "eco":
+		return ""
+	var climate: Dictionary = st.get("climate", {})
+	if not bool(climate.get("linked", false)):
+		return ""
+	var band := int(climate.get("band", 0))
+	var label := ["适宜", "偏紧", "恶劣"][clampi(band, 0, 2)]
+	return "天时参照：温度 %.2f · 湿度 %.2f（%s）" % [
+		float(climate.get("temp", 0.5)), float(climate.get("moisture", 0.5)), label]
+
+
+## 把当期真实温度/湿度翻译成一句话：让"图表为什么降"有天气层面的解释。
+## 只在气候偏离适宜区时提示，适宜时留空，避免刷屏。
+func _climate_hint(st: Dictionary) -> String:
+	var climate: Dictionary = st.get("climate", {})
+	if not bool(climate.get("linked", false)):
+		return ""
+	var temp := float(climate.get("temp", 0.5))
+	var moist := float(climate.get("moisture", 0.5))
+	var band := int(climate.get("band", 0))
+	if band <= 0:
+		return ""
+	var causes: Array = []
+	if temp > 0.75:
+		causes.append("高温")
+	elif temp < 0.25:
+		causes.append("严寒")
+	if moist < 0.40:
+		causes.append("干旱")
+	if causes.is_empty():
+		return ""
+	return "当前%s抑制了再生（温度 %.2f · 湿度 %.2f）。" % [
+		"、".join(PackedStringArray(causes)), temp, moist]
 
 
 func _diag_orders(st: Dictionary, _value: float) -> Dictionary:
