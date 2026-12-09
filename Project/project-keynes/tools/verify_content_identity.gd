@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_check_compat(parsed.get("compat", []))
 	_check_conflicts()
 	_check_roundtrip()
+	_check_mod_meta()
 
 	print("\n%d / %d 通过" % [_total - _fail, _total])
 	quit(1 if _fail > 0 else 0)
@@ -79,6 +80,44 @@ func _check_compat(cases: Array) -> void:
 			item.get("mods", {}))
 		_ok("compat/%s/action" % name, verdict.get("action"), str(item.get("action")))
 		_ok("compat/%s/code" % name, verdict.get("code"), str(item.get("code")))
+
+
+## mod_meta 是追加字段：只有带原生状态的包参与判定，老记录没有它则跳过。
+## 这条链路决定"包升级后旧档还能不能读"，必须有断言盯着。
+func _check_mod_meta() -> void:
+	var base := "b".repeat(64)
+	var fps := {"acme.more.coffee": "ff"}
+	var mods := {"acme.more": "state"}
+	var meta_1 := {"acme.more": {"version": "1.0.0", "content_version": 1}}
+	var record: Dictionary = IMPL.make_record(base, fps, mods, "b1", meta_1)
+	var meta_block: Dictionary = record.get("mod_meta", {})
+	var one: Dictionary = meta_block.get("acme.more", {})
+	_ok("meta/记录里带内容版本", str(one.get("content_version", -1)), "1")
+
+	_ok("meta/内容版本没变可读",
+		IMPL.check_compat(record, base, fps, mods, meta_1).get("code"), "OK")
+
+	var bumped := {"acme.more": {"version": "1.1.0", "content_version": 2}}
+	_ok("meta/state 包内容版本变了就拒绝",
+		IMPL.check_compat(record, base, fps, mods, bumped).get("code"),
+		"REJECT_MOD_CONTENT_CHANGED")
+
+	# 只补 bug、不动 content_version：应当照常读。
+	var patched := {"acme.more": {"version": "1.0.1", "content_version": 1}}
+	_ok("meta/只升补丁版本可读",
+		IMPL.check_compat(record, base, fps, mods, patched).get("code"), "OK")
+
+	# additive 包不参与该判定：内容变化由 ext_hash 反映，不走内容版本。
+	var add_mods := {"acme.more": "additive"}
+	var add_record: Dictionary = IMPL.make_record(base, fps, add_mods, "b1", meta_1)
+	_ok("meta/additive 包不受内容版本影响",
+		IMPL.check_compat(add_record, base, fps, add_mods, bumped).get("code"), "OK")
+
+	# 老记录没有 mod_meta：跳过检查，不能误判为"版本变了"。
+	var legacy: Dictionary = record.duplicate(true)
+	legacy.erase("mod_meta")
+	_ok("meta/老记录跳过检查",
+		IMPL.check_compat(legacy, base, fps, mods, bumped).get("code"), "OK")
 
 
 func _check_conflicts() -> void:

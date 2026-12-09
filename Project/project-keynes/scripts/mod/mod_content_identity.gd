@@ -14,6 +14,8 @@
 ##     var verdict := Identity.check_compat(record, base_hash, ext_fps, current_mods)
 extends RefCounted
 
+## 身份块格式版本。mod_meta 是**追加**字段：老记录没有它，判定时跳过对应用检查，
+## 因此不需要升版本——升版本会让 Python 参考实现与 tools/identity_vectors.json 全部失效。
 const IDENTITY_VERSION := 1
 
 ## 展示型：不进任何哈希，随时可加。
@@ -56,9 +58,13 @@ static func aggregate(domain: String, fps: Dictionary) -> String:
 	return ctx.finish().hex_encode()
 
 
-## 构造写进存档的身份块。mods 形如 {"pack.id": "none|additive|state"}。
+## 构造写进存档的身份块。mods 形如 {"pack.id": "none|additive|state"}；
+## meta 形如 {"pack.id": {"version": "0.1.0", "content_version": 1}}。
+##
+## meta 只在带原生状态的包上真正参与判定：state 包的内容版本一变，
+## 它写进存档的那段状态就可能换了结构，旧档不能硬读。
 static func make_record(base_hash: String, ext_fps: Dictionary, mods: Dictionary,
-		build_id: String) -> Dictionary:
+		build_id: String, meta: Dictionary = {}) -> Dictionary:
 	var entries: Array = []
 	var keys: Array = ext_fps.keys()
 	keys.sort()
@@ -71,6 +77,18 @@ static func make_record(base_hash: String, ext_fps: Dictionary, mods: Dictionary
 	for key in mod_ids:
 		mod_block[str(key)] = str(mods[key])
 
+	var meta_block := {}
+	var meta_ids: Array = meta.keys()
+	meta_ids.sort()
+	for key in meta_ids:
+		var item = meta[key]
+		if not (item is Dictionary):
+			continue
+		meta_block[str(key)] = {
+			"version": str(item.get("version", "")),
+			"content_version": int(item.get("content_version", 0)),
+		}
+
 	return {
 		"identity_version": IDENTITY_VERSION,
 		"build_id": build_id,
@@ -78,6 +96,7 @@ static func make_record(base_hash: String, ext_fps: Dictionary, mods: Dictionary
 		"ext_hash": aggregate("ext", ext_fps),
 		"ext_entries": entries,
 		"mods": mod_block,
+		"mod_meta": meta_block,
 	}
 
 
@@ -96,10 +115,11 @@ static func parse_entries(raw) -> Dictionary:
 
 
 ## 判定这份存档能不能在当前内容下读。
-## 顺序刻意固定：基础内容 → 追加内容 → 包集合，先报最根本的问题。
+## 顺序刻意固定：基础内容 → 追加内容 → 包集合 → 包的内容版本，先报最根本的问题。
+## meta 是当前装上那些包的 {"version", "content_version"}，只对 state 包参与判定。
 ## 返回 {"action": "load"|"rebuild"|"reject", "code": String, "messages": Array}
 static func check_compat(record: Dictionary, base_hash: String, ext_fps: Dictionary,
-		current_mods: Dictionary) -> Dictionary:
+		current_mods: Dictionary, meta: Dictionary = {}) -> Dictionary:
 	if int(record.get("identity_version", -1)) != IDENTITY_VERSION:
 		return _verdict("reject", "REJECT_RECORD_VERSION", [
 			"存档身份版本 %s 不受支持（当前 %d）" % [
@@ -143,6 +163,29 @@ static func check_compat(record: Dictionary, base_hash: String, ext_fps: Diction
 		return _verdict("reject", "REJECT_MOD_STATEFUL_MISSING", [
 			"缺少带原生状态的包：%s" % "、".join(PackedStringArray(missing_state)),
 			"这类包的存档段没有替代品，移除后无法解释已有数据"])
+
+	# state 包的内容版本变了，等于它写进存档的那段状态可能换了结构。
+	# 这里不猜"能不能兼容"：补 bug 不该动 content_version，动了就是要迁档。
+	var recorded_meta = record.get("mod_meta", {})
+	var changed_meta: Array = []
+	if recorded_meta is Dictionary:
+		for pid in recorded_mods:
+			if str(recorded_mods[pid]) != "state":
+				continue
+			var before = recorded_meta.get(pid, null)
+			var now = meta.get(pid, null)
+			if not (before is Dictionary) or not (now is Dictionary):
+				continue
+			if int(before.get("content_version", 0)) != int(now.get("content_version", 0)):
+				changed_meta.append("%s（%s → %s）" % [pid,
+					str(before.get("content_version", "?")),
+					str(now.get("content_version", "?"))])
+	if not changed_meta.is_empty():
+		changed_meta.sort()
+		return _verdict("reject", "REJECT_MOD_CONTENT_CHANGED", [
+			"%d 个带原生状态的包内容版本变了：%s" % [
+				changed_meta.size(), _sample(changed_meta)],
+			"状态结构可能已变，旧档不能硬读；请提供迁移或新开档"])
 
 	var messages: Array = []
 	if aggregate("ext", ext_fps) != str(record.get("ext_hash", "")):

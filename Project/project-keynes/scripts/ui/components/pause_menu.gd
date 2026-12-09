@@ -143,6 +143,7 @@ func _show_main() -> void:
 	_add_button("保存游戏", "confirm", _show_save)
 	_add_button("加载游戏", "history", _show_load)
 	_add_button("设置", "settings", _show_settings)
+	_add_button("内容包", "action.add", _show_mods)
 	_add_button("返回主菜单", "back", func() -> void: return_menu_requested.emit())
 	_add_button("退出", "close", func() -> void: exit_requested.emit())
 	_status.visible = false
@@ -324,6 +325,59 @@ func _show_settings() -> void:
 				_status.show()
 				return
 		_show_main())
+
+
+## 内容包：列出扫描到的包、允许关掉/启用，并把装载问题摊开给玩家看。
+## 开关只是写进 user://mods.cfg，重启后由 ModHost 读取——pck 挂上就卸不掉，只能重启。
+func _show_mods() -> void:
+	_ensure_rows_scroll()
+	_current_page = "mods"
+	_clear_panel()
+	_title("内容包")
+	_set_desired_width(560.0)
+	var host := get_node_or_null("/root/ModHost")
+	var report: Dictionary = {}
+	if host != null and host.has_method("report"):
+		report = host.report()
+	var order: Array = report.get("order", [])
+	if order.is_empty():
+		_status.text = "没有发现内容包。\n把包目录（manifest.json + pack.pck）放进 mods 后重启游戏。"
+		_status.visible = true
+		_add_footer_button("返回", "back", _show_main)
+		return
+
+	var names: Dictionary = report.get("names", {})
+	var mounted: Array = report.get("mounted", [])
+	var settings: Dictionary = host.settings() if host != null else {"disabled": []}
+	var disabled: Array = settings.get("disabled", [])
+	for raw in order:
+		var pid := str(raw)
+		var name := str(names.get(pid, ""))
+		var state := "已挂载"
+		if disabled.has(pid):
+			state = "已关闭"
+		elif not mounted.has(pid):
+			state = "未挂载"
+		var label := "%s · %s%s" % [state, pid,
+			("（%s）" % name) if not name.is_empty() else ""]
+		var button := _add_button(label, "action.add", _toggle_mod.bind(pid))
+		button.tooltip_text = "点击%s这个包（重启后生效）" % ("启用" if disabled.has(pid) else "关闭")
+
+	var issues: Array = report.get("issues", [])
+	var log_hint := str(host.log_path()) if host != null and host.has_method("log_path") else "mods.log"
+	_status.text = "开关重启后生效。本次装载问题 %d 条，明细见：\n%s" % [
+		issues.size(), log_hint]
+	_status.visible = true
+	_add_footer_button("返回", "back", _show_main)
+
+
+func _toggle_mod(pid: String) -> void:
+	var host := get_node_or_null("/root/ModHost")
+	if host == null or not host.has_method("set_disabled"):
+		return
+	var disabled: Array = host.settings().get("disabled", [])
+	host.set_disabled(pid, not disabled.has(pid))
+	_show_mods()
 
 
 ## AI 生成设置：文本与插画两段，密钥与接口都存本机，不依赖任何事件入口。

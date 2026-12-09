@@ -21,9 +21,12 @@ func _initialize() -> void:
 	_test_scan()
 	_test_manifest_fields()
 	_test_deps_and_order()
+	_test_optional_and_conflicts()
+	_test_disabled()
 	_test_file_checks()
 	_test_mount()
 	_test_mount_gating()
+	_test_entry_scripts()
 	_test_root_priority()
 
 	_reset()
@@ -59,8 +62,9 @@ func _test_manifest_fields() -> void:
 		"badapi": [{"api": 2}, "E_API"],
 		"badrange": [{"game": {"min": "1.0.0", "max": "0.9.x"}}, "E_GAME_RANGE"],
 		"badimpact": [{"save_impact": "maybe"}, "E_SAVE_IMPACT"],
-		"badcap": [{"capabilities": ["data", "magic"]}, "E_CAPABILITY"],
 		"patchimpact": [{"patches": 2}, "E_PATCH_IMPACT"],
+		"anentry": [{"entry": "res://mod_scripts/elsewhere/main.gd"}, "E_ENTRY_PATH"],
+		"badentry": [{"entry": "res://mod_scripts/anentry/main.txt"}, "E_ENTRY_PATH"],
 	}
 	for name in cases:
 		var overrides: Dictionary = cases[name][0]
@@ -81,6 +85,155 @@ func _test_manifest_fields() -> void:
 	_ok("version/超范围拒绝",
 		_codes(Loader.validate_manifest(out_of_range, "range")), "E_GAME_VERSION")
 	ProjectSettings.set_setting("application/config/version", "")
+
+	# 字段名拼错不能静默失效——外部作者最容易踩这个坑。
+	_make_pack("typo", {"requiers": ["acme.absent"]})
+	_ok("manifest/未知字段给 warning",
+		_warn_codes(Loader.validate_manifest(_entry(Loader.scan([ROOT]), "typo").manifest, "typo")),
+		"W_FIELD_UNKNOWN")
+
+
+## optional 是"装了才排后面"的软约束，load_before 是反向软约束；
+## incompatibilities 让双方都不可用；软约束成环只降级，不让整组包挂掉。
+func _test_optional_and_conflicts() -> void:
+	# optional：被依赖的 id 故意排在后面，只有真的用了 optional 才会排对。
+	var optional_root := "user://verify_optional_mods"
+	_rm_rf(optional_root)
+	DirAccess.make_dir_recursive_absolute(optional_root)
+	var lib := _make_pack("lib", {"id": "acme.zlib", "save_impact": "none"}, optional_root)
+	_make_pck_text(lib.path_join("pack.pck"), "res://verify_optional_lib.txt", "1")
+	var user := _make_pack("user", {"id": "acme.auser", "save_impact": "none",
+		"optional": ["acme.zlib"]}, optional_root)
+	_make_pck_text(user.path_join("pack.pck"), "res://verify_optional_user.txt", "1")
+	var report := Loader.load_all([optional_root])
+	_ok("optional/装了可选依赖就排在其后",
+		_order_of(report.order, "acme.zlib", "acme.auser"), "true")
+
+	var alone := _make_pack("alone", {"id": "acme.alone", "save_impact": "none",
+		"optional": ["acme.ghost"]}, optional_root)
+	_make_pck_text(alone.path_join("pack.pck"), "res://verify_optional_alone.txt", "1")
+	var again := Loader.load_all([optional_root])
+	_ok("optional/没装不报错", _has_code(again.issues, "E_DEP_MISSING", "acme.alone"), "false")
+	_rm_rf(optional_root)
+
+	# load_before：我是 acme.zfirst，要求排在 acme.asecond 之前（字母序是反的）。
+	var before_root := "user://verify_before_mods"
+	_rm_rf(before_root)
+	DirAccess.make_dir_recursive_absolute(before_root)
+	var first := _make_pack("first", {"id": "acme.zfirst", "save_impact": "none",
+		"load_before": ["acme.asecond"]}, before_root)
+	_make_pck_text(first.path_join("pack.pck"), "res://verify_before_first.txt", "1")
+	var second := _make_pack("second", {"id": "acme.asecond", "save_impact": "none"}, before_root)
+	_make_pck_text(second.path_join("pack.pck"), "res://verify_before_second.txt", "1")
+	_ok("load_before/反向顺序生效",
+		_order_of(Loader.load_all([before_root]).order, "acme.zfirst", "acme.asecond"), "true")
+	_rm_rf(before_root)
+
+	# incompatibilities：单向声明即可让双方都不可用。
+	var conflict_root := "user://verify_conflict_mods"
+	_rm_rf(conflict_root)
+	DirAccess.make_dir_recursive_absolute(conflict_root)
+	var left := _make_pack("left", {"id": "acme.left", "save_impact": "none",
+		"incompatibilities": ["acme.right"]}, conflict_root)
+	_make_pck_text(left.path_join("pack.pck"), "res://verify_conflict_left.txt", "1")
+	var right := _make_pack("right", {"id": "acme.right", "save_impact": "none"}, conflict_root)
+	_make_pck_text(right.path_join("pack.pck"), "res://verify_conflict_right.txt", "1")
+	var clash := Loader.load_all([conflict_root])
+	_ok("conflict/声明方不挂", str(clash.mounted.has("acme.left")), "false")
+	_ok("conflict/被声明方也不挂", str(clash.mounted.has("acme.right")), "false")
+	_ok("conflict/两边都报", str(_count_code(clash.issues, "E_INCOMPATIBLE")), "2")
+	_rm_rf(conflict_root)
+
+	# 顺序自相矛盾：同一个包既要求排在对方之后、又要求排在对方之前。
+	var contradiction_root := "user://verify_order_conflict"
+	_rm_rf(contradiction_root)
+	DirAccess.make_dir_recursive_absolute(contradiction_root)
+	var muddled := _make_pack("muddled", {"id": "acme.muddled", "save_impact": "none",
+		"load_after": ["acme.other"], "load_before": ["acme.other"]}, contradiction_root)
+	_make_pck_text(muddled.path_join("pack.pck"), "res://verify_muddled.txt", "1")
+	var other := _make_pack("other", {"id": "acme.other", "save_impact": "none"}, contradiction_root)
+	_make_pck_text(other.path_join("pack.pck"), "res://verify_other.txt", "1")
+	_ok("order/自相矛盾要报错",
+		_has_code(Loader.load_all([contradiction_root]).issues, "E_ORDER_CONFLICT", "acme.muddled"),
+		"true")
+	_rm_rf(contradiction_root)
+
+	# 软约束成环：只是顺序偏好实现不了，不该把包全拦下。
+	var cycle_root := "user://verify_soft_cycle"
+	_rm_rf(cycle_root)
+	DirAccess.make_dir_recursive_absolute(cycle_root)
+	var one := _make_pack("one", {"id": "acme.one", "save_impact": "none",
+		"load_after": ["acme.two"]}, cycle_root)
+	_make_pck_text(one.path_join("pack.pck"), "res://verify_cycle_one.txt", "1")
+	var two := _make_pack("two", {"id": "acme.two", "save_impact": "none",
+		"load_after": ["acme.one"]}, cycle_root)
+	_make_pck_text(two.path_join("pack.pck"), "res://verify_cycle_two.txt", "1")
+	var cycled := Loader.load_all([cycle_root])
+	_ok("order/软约束成环只警告", str(_count_code(cycled.issues, "E_DEP_CYCLE")), "0")
+	_ok("order/软约束成环仍全部挂载", str(cycled.mounted.size()), "2")
+	_ok("order/软约束成环给出提示", str(_count_code(cycled.issues, "W_SOFT_CYCLE")), "1")
+	_rm_rf(cycle_root)
+
+
+## 关掉一个包（而不是删目录）：自己不挂，依赖它的也不能挂。
+func _test_disabled() -> void:
+	var root := "user://verify_disabled_mods"
+	_rm_rf(root)
+	DirAccess.make_dir_recursive_absolute(root)
+	var base := _make_pack("base", {"id": "acme.base", "save_impact": "none"}, root)
+	_make_pck_text(base.path_join("pack.pck"), "res://verify_disabled_base.txt", "1")
+	var child := _make_pack("child", {"id": "acme.child", "requires": ["acme.base"]}, root)
+	_make_pck_text(child.path_join("pack.pck"), "res://verify_disabled_child.txt", "1")
+
+	var report := Loader.load_all([root], {"disabled": ["acme.base"]})
+	_ok("disabled/关掉的包不挂载", str(report.mounted.has("acme.base")), "false")
+	_ok("disabled/给出关闭提示", str(_count_code(report.issues, "W_PACK_DISABLED")), "1")
+	_ok("disabled/依赖它的也不能挂", str(report.mounted.has("acme.child")), "false")
+	_ok("disabled/原因是依赖被关",
+		_has_code(report.issues, "E_DEP_DISABLED", "acme.child"), "true")
+	_rm_rf(root)
+
+
+## 脚本入口：挂载后才能解析，所以路径校验在前、实例化在后。
+func _test_entry_scripts() -> void:
+	var root := "user://verify_script_mods"
+	_rm_rf(root)
+	DirAccess.make_dir_recursive_absolute(root)
+	var dir := _make_pack("scripted", {"id": "acme.scripted",
+		"entry": "res://mod_scripts/acme.scripted/main.gd"}, root)
+	_make_pck_text(dir.path_join("pack.pck"),
+		"res://mod_scripts/acme.scripted/main.gd",
+		"extends RefCounted\nvar loaded := false\nvar got_id := \"\"\n" +
+		"func on_mod_load(ctx: Dictionary) -> void:\n\tloaded = true\n" +
+		"\tgot_id = str(ctx.get(\"id\", \"\"))\n")
+	var report := Loader.load_all([root])
+	var scripts: Array = report.scripts if report.has("scripts") else []
+	_ok("entry/实例化并挂上", str(scripts.size()), "1")
+	if scripts.size() == 1:
+		_ok("entry/on_mod_load 被调用", str(scripts[0].get("loaded")), "true")
+		_ok("entry/ctx 带包 id", str(scripts[0].get("got_id")), "acme.scripted")
+	_ok("entry/脚本包给信任提示", str(_count_code(report.issues, "W_SCRIPT_TRUST")), "1")
+	_rm_rf(root)
+
+	# 契约不符：缺 on_mod_load
+	DirAccess.make_dir_recursive_absolute(root)
+	var bad := _make_pack("badscript", {"id": "acme.badscript",
+		"entry": "res://mod_scripts/acme.badscript/main.gd"}, root)
+	_make_pck_text(bad.path_join("pack.pck"),
+		"res://mod_scripts/acme.badscript/main.gd",
+		"extends RefCounted\nvar x := 1\n")
+	_ok("entry/缺契约要报错",
+		_has_code(Loader.load_all([root]).issues, "E_ENTRY_CONTRACT", "acme.badscript"), "true")
+	_rm_rf(root)
+
+	# 清单声明了 entry，但 pck 里没打进去
+	DirAccess.make_dir_recursive_absolute(root)
+	var ghost := _make_pack("ghostentry", {"id": "acme.ghostentry",
+		"entry": "res://mod_scripts/acme.ghostentry/main.gd"}, root)
+	_make_pck_text(ghost.path_join("pack.pck"), "res://verify_ghost.txt", "1")
+	_ok("entry/包内缺失要报错",
+		_has_code(Loader.load_all([root]).issues, "E_ENTRY_MISSING", "acme.ghostentry"), "true")
+	_rm_rf(root)
 
 
 func _test_deps_and_order() -> void:
@@ -121,9 +274,6 @@ func _test_file_checks() -> void:
 
 	var gone := Loader.validate_files(dir, {"files": [{"path": "nope.json"}]})
 	_ok("files/文件缺失", _codes(gone), "E_FILE_MISSING")
-
-	var no_entry := Loader.validate_files(dir, {"entry": "mod.gd"})
-	_ok("files/入口缺失", _codes(no_entry), "E_ENTRY_MISSING")
 
 
 func _test_mount() -> void:
@@ -233,10 +383,11 @@ func _make_pack(name: String, overrides: Dictionary, root: String = ROOT) -> Str
 		"game": {"min": "0.9.0", "max": "0.10.x"},
 		"api": 1,
 		"save_impact": "additive",
-		"capabilities": ["data"],
 		"requires": [],
 		"optional": [],
 		"load_after": [],
+		"load_before": [],
+		"incompatibilities": [],
 		"files": [],
 	}
 	for key in overrides:
@@ -317,6 +468,24 @@ func _codes(issues: Array) -> String:
 		parts.append(str(issue.get("code", "")))
 	parts.sort()
 	return ",".join(PackedStringArray(parts))
+
+
+func _warn_codes(issues: Array) -> String:
+	var parts: Array = []
+	for issue in issues:
+		if str(issue.get("severity", "error")) != "warning":
+			continue
+		parts.append(str(issue.get("code", "")))
+	parts.sort()
+	return ",".join(PackedStringArray(parts))
+
+
+func _count_code(issues: Array, code: String) -> int:
+	var count := 0
+	for issue in issues:
+		if str(issue.get("code", "")) == code:
+			count += 1
+	return count
 
 
 func _ok(label: String, got, want) -> void:
