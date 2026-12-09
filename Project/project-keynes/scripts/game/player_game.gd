@@ -267,7 +267,7 @@ func _on_world_ready(
 	_setup_state_orders(generator)
 	_setup_equity(generator)
 	_setup_events()
-	_setup_ecology()
+	_setup_ecology(map, generator)
 	_setup_dashboard()
 	_player_controller.clear_selection()
 	_map_activity.configure(map, _camera, _runtime_host, _player_controller,
@@ -551,7 +551,7 @@ func _ensure_ecology() -> bool:
 	return true
 
 
-func _setup_ecology() -> void:
+func _setup_ecology(map = null, generator = null) -> void:
 	if not _ensure_ecology():
 		return
 	_ecology.bind(_world_clock, _country_tags)
@@ -563,6 +563,8 @@ func _setup_ecology() -> void:
 			var cells: PackedInt32Array = snap.get("territory_cells", PackedInt32Array())
 			for i in mini(cells.size(), 12):
 				_ecology.monitor(int(cells[i]))
+	# 接上真实储量与原生 modifier：生态退化会压低地块再生，不只是改图表。
+	_ecology.bind_world(map, generator.get("_modifier_facade") if generator != null else null)
 
 
 ## 经济仪表盘（可选、纯观测）：把各模块 status() 采样成逐日曲线。

@@ -178,8 +178,8 @@ func _diag_debt(st: Dictionary, value: float) -> Dictionary:
 	var cap := float(st.get("debt_cap", 0))
 	if defaults > 0:
 		return _result(LEVEL_DANGER,
-			"已经违约 %d 次：票息会上浮、评级会下调。" % defaults,
-			"先偿还本金，或减慢发债；每 90 日要留足付息现金。", cap, false)
+			"已经违约 %d 次：票息上浮，且全国产出 -10%%、满意度 -10 点（12 个月）。" % defaults,
+			"尽快偿还本金解除负面效果；每 90 日要留足付息现金。", cap, false)
 	if ratio >= DEBT_CAP_BP:
 		return _result(LEVEL_DANGER,
 			"债务已到发债上限，再发会被直接拒绝。",
@@ -197,26 +197,32 @@ func _diag_debt(st: Dictionary, value: float) -> Dictionary:
 		"维持每 90 日付息即可。", cap, false)
 
 
-func _diag_stab(_st: Dictionary, value: float) -> Dictionary:
-	# net_spend > 0 表示累计净支出（买多卖少 / 同价空转在亏钱）。
-	if value > 0.0:
+func _diag_stab(st: Dictionary, value: float) -> Dictionary:
+	# 净支出为正通常是建仓成本，不等于亏损：库存还在，卖出后会回笼。
+	# 只有"花了钱却没库存"才是真的空转，必须警告。
+	var held := 0
+	for raw in (st.get("sites", []) as Array):
+		held += int((raw as Dictionary).get("held", 0))
+	if value > 0.0 and held <= 0:
 		return _result(LEVEL_WARN,
-			"平准仓累计净支出 %s：低吸高抛没赚回来。" % _fmt(value, "万"),
+			"平准仓花了 %s 却没留下库存：可能在同价位空转。" % _fmt(value, "万"),
 			"拉大买卖价差，别在同一价位反复买卖。", 0.0, false)
+	if value > 0.0:
+		return _result(LEVEL_OK,
+			"累计净支出 %s 是建仓成本，库存仍有 %d 单位。" % [_fmt(value, "万"), held],
+			"等价格到卖点再抛出，成本会回笼。", 0.0, false)
 	return _result(LEVEL_OK,
 		"平准仓净支出为 0 或为负，价差操作没有净亏。",
 		"保持买点 60%% / 卖点 95%% 的死区。", 0.0, false)
 
 
 func _diag_nav(_st: Dictionary, value: float) -> Dictionary:
-	if value < 1.0:
-		return _result(LEVEL_DANGER,
-			"凭证净值跌破面值 1：现在赎回会亏本。",
-			"等下次 5 日重估，或先核查分红是否透支。", 1.0, true)
+	# 规则写死 NAV 下限 1、不违约不退市，所以"跌破面值"永远不会发生。
+	# 真正值得提醒的是净值长期贴着面值、认购收益有限。
 	if value < 1.02:
 		return _result(LEVEL_WARN,
-			"净值贴着面值（%.2f），几乎没增值。" % value,
-			"留意经营收益与分红守恒，别急于认购。", 1.0, true)
+			"净值贴着面值（%.2f），认购后几乎不增值。" % value,
+			"看重估后的净值再决定；分红守恒，别指望短期翻倍。", 1.0, true)
 	return _result(LEVEL_OK,
 		"净值 %.2f 高于面值，凭证在增值。" % value,
 		"可继续认购；单次重估上限 ±8%%。", 1.0, true)
@@ -226,7 +232,7 @@ func _diag_eco(st: Dictionary, value: float) -> Dictionary:
 	var season := _season_label()
 	if value < ECO_DEGRADE_BP:
 		return _result(LEVEL_DANGER,
-			"%s生态已退化（%.0f%%）：当地产量被扣。" % [season, value / 100.0],
+			"%s生态已退化（%.0f%%）：真实储量下降、当地再生被压低。" % [season, value / 100.0],
 			"投修复工程，把存量拉回 60%% 才脱退化标签。", ECO_DEGRADE_BP, true)
 	if value < ECO_RECOVER_BP:
 		return _result(LEVEL_WARN,
