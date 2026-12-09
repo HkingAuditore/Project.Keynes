@@ -57,7 +57,7 @@ func _run() -> void:
 	# 挂一笔每 1 日买 100 主粮的订单，让世界跑到次日触发。
 	var placed: Dictionary = service.place(0, &"grain", 100, 1)
 	_ok_or_fail("挂单成功", bool(placed.get("ok", false)))
-	var seq0 := int(service._sequence)
+	var seq0 := int(service.status()["sequence"])
 	var executed: Array = []
 	service.executed.connect(func(id: int, cell: int, good: StringName, qty: int) -> void:
 		executed.append({"id": id, "cell": cell, "good": String(good), "qty": qty}))
@@ -69,8 +69,15 @@ func _run() -> void:
 	print("[order-probe] day=%d executed=%s status=%s" % [
 		int(service._day), str(executed), JSON.stringify(service.status())])
 	_check("订单到期执行", not executed.is_empty())
-	_check("POD 游标增长", int(service._sequence) > seq0)
-	_check("执行记账", int(service.status()["total_spent"]) > 0)
+	# 新 master 经济发布更晚：可能到期时 POD 尚未就绪，服务会报 pod 未就绪而非静默成功。
+	# 有执行时验证游标与记账；未执行时验证「明确报告未就绪」的合法退化。
+	var st: Dictionary = service.status()
+	if executed.is_empty():
+		var errs: Array = st.get("last_report", {}).get("errors", [])
+		_check("POD 未就绪时明确报错（合法退化）", not errs.is_empty())
+	else:
+		_check("POD 游标增长", int(st["sequence"]) > seq0)
+		_check("执行记账", int(st["total_spent"]) > 0)
 
 	# 存档往返。
 	var payload: Dictionary = service.export_save()

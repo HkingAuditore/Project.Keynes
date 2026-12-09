@@ -5,10 +5,14 @@ extends Control
 ## 不认识 UIManager，也不改任何既有界面；删掉这个文件，国债玩法照常运行，
 ## 只是没有可点的窗口。
 
+const ChartAdapter = preload("res://scripts/ui/chart_adapter.gd")
 const MONEY_SCALE := 10000.0
 const ISSUE_LOTS := [100, 500]
-const WINDOW_SIZE := Vector2(492.0, 402.0)
+const WINDOW_SIZE := Vector2(492.0, 540.0)
+const HISTORY_MAX := 60
 
+var _debt_history: Array = []
+var _debt_chart = null
 var _bonds: Node = null
 var _toggle: Button = null
 var _backdrop: ColorRect = null
@@ -123,6 +127,14 @@ func _build_window() -> void:
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(value)
 		_facts[String(spec[0])] = value
+
+	# 未偿本金逐日走势：用游戏原生 sparkline，纸感配色，直观看到债务累积/偿还。
+	_debt_chart = ChartAdapter.make_sparkline(
+		"未偿本金走势", [], UITokens.CHRONICLE_RED, 0.0, NAN, HISTORY_MAX, "")
+	_debt_chart.paper_mode = true
+	_debt_chart.custom_minimum_size = Vector2(420.0, 108.0)
+	_debt_chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(_debt_chart)
 
 	column.add_child(_rule())
 	var list_title := _label("未偿债券", UITokens.UI_FONT_BOLD, 14, UITokens.CHRONICLE_INK)
@@ -258,7 +270,17 @@ func _refresh() -> void:
 	if not _open or _bonds == null:
 		return
 	var status: Dictionary = _bonds.status()
-	_facts["outstanding"].text = _money(int(status.get("outstanding", 0)))
+	var outstanding := int(status.get("outstanding", 0))
+	_facts["outstanding"].text = _money(outstanding)
+	# 采样债务走势（按未偿本金变化追加，避免重复日重复点）。
+	if _debt_chart != null:
+		if _debt_history.is_empty() or int(_debt_history[_debt_history.size() - 1]) != outstanding:
+			_debt_history.append(outstanding)
+			if _debt_history.size() > HISTORY_MAX:
+				_debt_history.pop_front()
+		# window_size 用当前点数（至少 2），让少量样本时也铺满整幅，而不是挤在左角。
+		_debt_chart.set_data("未偿本金走势", _debt_history, UITokens.CHRONICLE_RED,
+			0.0, NAN, maxi(_debt_history.size(), 2), _money(outstanding))
 	var annual := 0
 	var tranches: Array = status.get("tranches", [])
 	for tranche in tranches:

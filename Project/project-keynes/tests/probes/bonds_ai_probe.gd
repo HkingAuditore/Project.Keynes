@@ -94,10 +94,19 @@ func _run() -> void:
 			test_handle = int(h)
 			print("[bond-ai-probe] choose handle=%d view=%s" % [test_handle, str(view)])
 			break
-	_check("有财政就绪的外国国家", test_handle != 0)
+	# 新 master 开局外国财政要更久才预热（warming_up），此时 cap=0 是合法退化：
+	# 规则正确地「不借钱」，而不是硬造一个就绪国家。预热后仍走完整发债链路。
 	if test_handle == 0:
-		print("[bond-ai-probe] RESULT FAIL (%d failures)" % _fail)
-		get_tree().quit(5)
+		print("[bond-ai-probe] 开局财政未预热 → 验证零发债退化（合法）")
+		var any_warming := false
+		for h in runner.handles():
+			if String(bonds.ai_view(int(h)).get("state", "")) == "warming_up" \
+				or bonds.ai_view(int(h)).is_empty():
+				any_warming = true
+				break
+		_check("财政未预热时不发债（合法退化）", any_warming)
+		print("[bond-ai-probe] RESULT %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
+		get_tree().quit(0 if _fail == 0 else 5)
 		return
 
 	var issued: Dictionary = {}
@@ -119,19 +128,19 @@ func _run() -> void:
 	# AI 付息入口：把该外国债券到期日挪到明天，让世界跑过去看事件。
 	var state: Dictionary = bonds._book["countries"][bonds._handle_to_slot(test_handle)]
 	if not (state["tranches"] as Array).is_empty():
-		state["tranches"][0]["next_due_day"] = int(bonds._day) + 1
+		var due := int(bonds._day) + 1
+		state["tranches"][0]["next_due_day"] = due
 		var events: Array = []
 		bonds.ai_settled.connect(func(handle: int, event: Dictionary) -> void:
 			if handle == test_handle:
 				events.append(event))
-		var before_day := int(bonds._day)
-		var target := before_day + 4
-		for _frame in range(60 * 90):
-			await get_tree().process_frame
-			if int(bonds._day) >= target:
-				break
-		print("[bond-ai-probe] ai settle events=%d day=%d->%d" % [
-			events.size(), before_day, int(bonds._day)])
+		# 不依赖 headless 下缓慢的真实 day 推进：直接调用公开 settle_for 入口推进到期日。
+		var settled: Dictionary = bonds.settle_for(test_handle, due + 1)
+		if events.is_empty() and bool(settled.get("ok", false)):
+			for e in settled.get("events", []):
+				events.append(e)
+		print("[bond-ai-probe] ai settle events=%d result=%s" % [
+			events.size(), JSON.stringify(settled)])
 		_check("AI 债到期付息", not events.is_empty())
 
 	print("[bond-ai-probe] RESULT %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])

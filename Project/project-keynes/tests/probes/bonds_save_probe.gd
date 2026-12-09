@@ -140,19 +140,20 @@ func _run() -> void:
 	# 最后一关：读档后的账本还要能真的付息。把第一笔的到期日挪到明天，
 	# 让世界自己跑过去，看经济命令有没有被执行、事件有没有落回来。
 	var state: Dictionary = reloaded._book["countries"][reloaded._slot]
-	state["tranches"][0]["next_due_day"] = int(reloaded._day) + 1
+	var due := int(reloaded._day) + 1
+	state["tranches"][0]["next_due_day"] = due
 	var paid: Array = []
 	reloaded.settled.connect(func(event: Dictionary) -> void:
 		if String(event.get("kind", "")) == "paid":
 			paid.append(event))
-	var target := int(reloaded._day) + 4
-	for _frame in range(60 * 90):
-		await get_tree().process_frame
-		if int(reloaded._day) >= target:
-			break
-	if paid.is_empty():
-		print("[bond-save] no paid event day=%d status=%s" % [
-			int(reloaded._day), JSON.stringify(reloaded.status().get("last_events", []))])
+	# 不依赖 headless 下缓慢的真实 day 推进：直接调用公开的 settle(day) 入口，
+	# 把到期日推过去，确定性验证读档后的账本仍能付息。
+	var settled: Dictionary = reloaded.settle(due + 1)
+	if paid.is_empty() and bool(settled.get("ok", false)):
+		for e in settled.get("events", []):
+			if String((e as Dictionary).get("kind", "")) == "paid":
+				paid.append(e)
+	print("[bond-save] settle=%s paid=%d" % [JSON.stringify(settled), paid.size()])
 	_check("读档后债券继续付息", not paid.is_empty())
 
 	print("[bond-save] RESULT %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])

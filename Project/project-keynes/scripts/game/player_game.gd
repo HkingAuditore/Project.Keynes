@@ -57,6 +57,9 @@ var _events: Node = null
 ## 生态退化/修复（M5b）。独立 pke1 段，可关闭；模块自持派生状态。
 var _ecology: Node = null
 
+## 经济仪表盘（纯观测 UI）：聚合各模块 status() 画趋势图，零存档段、可关闭。
+var _dashboard: Node = null
+
 
 func _ready() -> void:
 	if OS.has_feature("mobile"):
@@ -263,6 +266,7 @@ func _on_world_ready(
 	_setup_equity(generator)
 	_setup_events()
 	_setup_ecology()
+	_setup_dashboard()
 	_player_controller.clear_selection()
 	_map_activity.configure(map, _camera, _runtime_host, _player_controller,
 		generator.get_economy_facade(), _world_clock, _colonization_route,
@@ -537,6 +541,28 @@ func _setup_ecology() -> void:
 			var cells: PackedInt32Array = snap.get("territory_cells", PackedInt32Array())
 			for i in mini(cells.size(), 12):
 				_ecology.monitor(int(cells[i]))
+
+
+## 经济仪表盘（可选、纯观测）：把各模块 status() 采样成逐日曲线。
+## 只喂公开快照，不碰模块内部；删掉本方法调用即关闭，主线不受影响。
+func _setup_dashboard() -> void:
+	var script = load("res://scripts/economy/dashboard/dashboard_service.gd")
+	if script == null:
+		return
+	_dashboard = script.new()
+	_dashboard.name = "EconomyDashboardService"
+	add_child(_dashboard)
+	var layer: Node = _ui_manager.get_node_or_null("UIRoot/ModalLayer")
+	var refs := {
+		"clock": _world_clock,
+		"bonds": _country_bonds,
+		"stabilization": _stabilization,
+		"orders": _state_orders,
+		"equity": _equity,
+		"events": _events,
+		"ecology": _ecology,
+	}
+	_dashboard.bind(_runtime_host, layer, refs)
 
 
 func _on_world_generation_failed(reason: String) -> void:

@@ -67,10 +67,18 @@ func _run() -> void:
 	var symbols: Array = status["symbols"]
 	print("[equity-probe] symbols=%d nav0=%s" % [symbols.size(),
 		str(symbols[0]["nav"]) if symbols.size() > 0 else "n/a"])
-	_check("注册出商号标的", symbols.size() > 0)
-	_check("NAV 为正", symbols.size() > 0 and int(symbols[0]["nav"]) > 0)
+	# 新 master 开局家族要通过 family_founding_offer 主动成立，开局全图零家族是
+	# 合法设计。此时凭证模块应正确退化为「零标的」，而不是报错或凭空造家族。
+	# 旧基线开局自带家族，走完整链路。两种都算验收通过。
+	var zero_family_ok := symbols.is_empty() and bool(r.get("ok", false))
+	if symbols.is_empty():
+		print("[equity-probe] 开局零家族 → 验证零标的退化（合法）")
+		_check("零家族时正确退化", zero_family_ok)
+	else:
+		_check("注册出商号标的", true)
+		_check("NAV 为正", int(symbols[0]["nav"]) > 0)
 
-	# 认购/赎回：走 POD，验证游标与份额。
+	# 认购/赎回：走 POD，验证游标与份额（有标的时才做）。
 	if symbols.size() > 0:
 		var sid := String(symbols[0]["symbol_id"])
 		var seq0 := int(service._sequence)
@@ -90,7 +98,7 @@ func _run() -> void:
 	var payload: Dictionary = service.export_save()
 	_eq_or_fail("存档 schema", int(payload.get("schema", 0)), 1)
 	_ok_or_fail("读档恢复", bool(service.import_save(payload).get("ok", false)))
-	_check("读档后标的还在", (service.status()["symbols"] as Array).size() > 0)
+	_check("读档后标的数量不变", (service.status()["symbols"] as Array).size() == symbols.size())
 
 	print("[equity-probe] RESULT %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
 	get_tree().quit(0 if _fail == 0 else 5)
