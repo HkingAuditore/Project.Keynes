@@ -551,10 +551,15 @@ func open_country_district_tax(district_id: int = 0, tax_page: String = "income"
 		_country_panel.focus_economy_district_tax(district_id, tax_page)
 
 
-func open_country_district_politics(district_id: int = 0) -> void:
+func open_country_district_politics(district_id: int = 0, start_boundary: bool = false) -> void:
 	open_country_section("politics")
 	if _country_panel != null and _country_panel.has_method("focus_politics_chapter"):
-		_country_panel.focus_politics_chapter("districts", district_id)
+		_country_panel.focus_politics_chapter("districts", district_id, start_boundary)
+
+
+func open_country_district_boundary(district_id: int) -> void:
+	if district_id > 0:
+		open_country_district_politics(district_id, true)
 
 
 func _load_country_section_deferred(section_id: String, generation: int) -> void:

@@ -77,6 +77,7 @@ signal admin_district_remove_requested(district_id: int, center_cell: int)
 signal admin_district_preview_requested(center_cell: int, active: bool)
 signal open_country_district_tax_requested(district_id: int)
 signal open_country_district_politics_requested(district_id: int)
+signal open_country_district_boundary_requested(district_id: int)
 
 var _model: Dictionary = {}
 var _current_tab := "geography"
@@ -197,6 +198,7 @@ func _ready() -> void:
 	_title_label.resized.connect(_fit_title_font)
 	_settlement_rename = SettlementRename.instantiate()
 	_subtitle_label.get_parent().add_child(_settlement_rename)
+	_settlement_rename.bind_button(_title_label.get_parent().get_node("SettlementRenameButton") as Button)
 	_settlement_rename.set_player_controller(_player_controller)
 	_sync_split_layout()
 

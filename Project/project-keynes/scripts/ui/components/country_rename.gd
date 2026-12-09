@@ -8,7 +8,7 @@ const MAX_CHARACTERS := 20
 
 var _controller = null
 var _current_name := ""
-@onready var _button: Button = $CountryRenameButton
+var _button: Button
 @onready var _row: HBoxContainer = $CountryRenameRow
 @onready var _input: LineEdit = $CountryRenameRow/CountryRenameInput
 @onready var _status: Label = $CountryRenameStatus
@@ -16,10 +16,16 @@ var _current_name := ""
 
 func _ready() -> void:
 	_input.max_length = MAX_CHARACTERS
-	_button.pressed.connect(_open)
 	_input.text_submitted.connect(_submit)
 	$CountryRenameRow/CountryRenameOk.pressed.connect(func() -> void: _submit(_input.text))
 	$CountryRenameRow/CountryRenameCancel.pressed.connect(close)
+
+
+## 标题旁的图标按钮由场景提供；控件只负责点击后展开输入框。
+func bind_button(button: Button) -> void:
+	_button = button
+	_button.visible = true
+	_button.pressed.connect(_open)
 
 
 func set_player_controller(controller) -> void:

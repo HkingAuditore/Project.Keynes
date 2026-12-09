@@ -286,8 +286,8 @@ func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
 			var s_name := "[b]%s[/b]" % _escape_copy(ename) if not ename.is_empty() else ""
 			var s_copy := _emphasize(edesc)
 			if not econd.is_empty():
-				# 有触发条件的效果：条件标签取代效果名，一眼区分限定与常驻。
-				lines.append("%s %s" % [_condition_chip_bbcode(econd), s_copy])
+				# 有触发条件的效果：条件短语占原来效果名的位置，不额外占行。
+				lines.append(_condition_line_bbcode(econd, s_copy))
 			elif not s_name.is_empty() and not s_copy.is_empty():
 				lines.append("%s  [color=#%s]·[/color]  %s" % [
 					s_name, UITokens.DOSSIER_BRASS.to_html(false), s_copy])
@@ -306,8 +306,7 @@ func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
 	var safe_copy := _emphasize(description)
 	var condition := CardSummary._candidate_effect_condition(candidate)
 	if not condition.is_empty():
-		var chip := _condition_chip_bbcode(condition)
-		return "%s %s" % [chip, safe_copy] if compact else "%s\n%s" % [chip, safe_copy]
+		return _condition_line_bbcode(condition, safe_copy)
 	if safe_name.is_empty():
 		return safe_copy
 	if safe_copy.is_empty():
@@ -318,11 +317,14 @@ func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
 	return "%s\n%s" % [safe_name, safe_copy]
 
 
-## 触发条件标签：实心底色 + 纸色字，与常驻效果的加粗名称区分开。
-func _condition_chip_bbcode(condition: String) -> String:
-	return "[bgcolor=#%s][color=#%s][b] %s [/b][/color][/bgcolor]" % [
-		UITokens.DOSSIER_VERDIGRIS.to_html(false),
-		UITokens.DOSSIER_PAPER.to_html(false), _escape_copy(condition)]
+## 触发条件短语沿用「效果名 · 正文」的版式：青绿加粗代替黑色加粗的效果名，
+## 不加底色块、不另起一行，窄卡片里上下左右都不多占空间。
+func _condition_line_bbcode(condition: String, copy: String) -> String:
+	var label := "[color=#%s][b]%s[/b][/color]" % [
+		UITokens.DOSSIER_VERDIGRIS.to_html(false), _escape_copy(condition)]
+	if copy.is_empty():
+		return label
+	return "%s  [color=#%s]·[/color]  %s" % [label, UITokens.DOSSIER_BRASS.to_html(false), copy]
 
 
 func _current_effect_description(candidate: Dictionary) -> String:

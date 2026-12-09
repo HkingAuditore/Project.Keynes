@@ -16,7 +16,7 @@ var _controller = null
 var _cell := -1
 var _current_name := ""
 var _pending_sequence := -1
-@onready var _button: Button = $RenameButton
+var _button: Button
 @onready var _row: HBoxContainer = $RenameRow
 @onready var _input: LineEdit = $RenameRow/RenameInput
 @onready var _status: Label = $RenameStatus
@@ -24,10 +24,16 @@ var _pending_sequence := -1
 
 func _ready() -> void:
 	_input.max_length = MAX_CHARACTERS
-	_button.pressed.connect(_open)
 	_input.text_submitted.connect(_submit)
 	$RenameRow/RenameOk.pressed.connect(func() -> void: _submit(_input.text))
 	$RenameRow/RenameCancel.pressed.connect(_close)
+
+
+## 标题旁的图标按钮由场景提供；控件按归属决定它是否显示，点击后展开输入框。
+func bind_button(button: Button) -> void:
+	_button = button
+	_button.visible = false
+	_button.pressed.connect(_open)
 
 
 func set_player_controller(controller) -> void:
@@ -44,7 +50,7 @@ func apply_header(rename: Dictionary) -> void:
 		_close()
 		_status.visible = false
 		_pending_sequence = -1
-		visible = false
+		_set_button_visible(false)
 		return
 	if cell != _cell:
 		# 换了地块：上一块的输入框和提示都作废。
@@ -53,8 +59,13 @@ func apply_header(rename: Dictionary) -> void:
 		_pending_sequence = -1
 	_cell = cell
 	_current_name = String(rename.get("name", ""))
-	visible = true
+	_set_button_visible(true)
 	_poll_result()
+
+
+func _set_button_visible(value: bool) -> void:
+	if _button != null:
+		_button.visible = value
 
 
 func _open() -> void:

@@ -5,7 +5,11 @@ class_name CellOverviewBoard
 ## CPI 和 PPI 放在同一张表里对照，成本 100 是共同基准。
 ## 生产效率只写当地合计的百分数，例如「农业+4%」。
 
+signal boundary_edit_requested(district_id: int)
+
 var _model: Dictionary = {}
+var _boundary_btn_rect: Rect2 = Rect2()
+var _boundary_btn_hovered := false
 
 
 func _init() -> void:
@@ -55,12 +59,29 @@ func _draw() -> void:
 func _draw_district(y: float) -> float:
 	var district: Dictionary = _model.get("district", {})
 	var covered := bool(district.get("covered", false))
+	var district_id := int(district.get("district_id", 0))
+	var can_edit := bool(district.get("can_edit_boundary", false)) and covered and district_id > 0
 	var swatch := UITokens.DOSSIER_INK_MUTED
 	if covered and district.get("color") is Color:
 		swatch = district.get("color") as Color
 	draw_rect(Rect2(8.0, y + 5.0, 10.0, 10.0), swatch)
 	_text(Vector2(24.0, y + 15.0), String(district.get("name", "")), 16,
 		UITokens.DOSSIER_INK, "sans_strong")
+	var right_edge := size.x - 8.0
+	if can_edit:
+		var btn_label := "调整边界"
+		var btn_w := _text_width(btn_label, 12, "sans_strong") + 14.0
+		_boundary_btn_rect = Rect2(right_edge - btn_w, y + 1.0, btn_w, 20.0)
+		var accent := UITokens.ACCENT
+		var fill := Color(accent.r, accent.g, accent.b, 0.22 if _boundary_btn_hovered else 0.10)
+		var border := Color(accent.r, accent.g, accent.b, 0.85 if _boundary_btn_hovered else 0.45)
+		draw_rect(_boundary_btn_rect, fill, true)
+		draw_rect(_boundary_btn_rect, border, false, 1.0)
+		_text(Vector2(_boundary_btn_rect.position.x, y + 15.0), btn_label, 12,
+			UITokens.DOSSIER_INK, "sans_strong", HORIZONTAL_ALIGNMENT_CENTER, btn_w)
+		right_edge = _boundary_btn_rect.position.x - 8.0
+	else:
+		_boundary_btn_rect = Rect2()
 	var meta := ""
 	if bool(district.get("is_center", false)):
 		meta = "治所"
@@ -69,8 +90,34 @@ func _draw_district(y: float) -> float:
 		meta = "%s · %d 格" % [meta, cells] if not meta.is_empty() else "%d 格" % cells
 	if not meta.is_empty():
 		_text(Vector2(0.0, y + 15.0), meta, 12, UITokens.DOSSIER_INK_MUTED, "sans",
-			HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8.0)
+			HORIZONTAL_ALIGNMENT_RIGHT, right_edge)
 	return y + 28.0
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _boundary_btn_rect.size.x <= 0.0:
+		return
+	if event is InputEventMouseMotion:
+		var over := _boundary_btn_rect.has_point((event as InputEventMouseMotion).position)
+		if over != _boundary_btn_hovered:
+			_boundary_btn_hovered = over
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if over else Control.CURSOR_ARROW
+			queue_redraw()
+	elif event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed \
+				and _boundary_btn_rect.has_point(mb.position):
+			var did := int((_model.get("district", {}) as Dictionary).get("district_id", 0))
+			if did > 0:
+				boundary_edit_requested.emit(did)
+				accept_event()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_MOUSE_EXIT and _boundary_btn_hovered:
+		_boundary_btn_hovered = false
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+		queue_redraw()
 
 
 func _draw_prices(y: float, prices: Dictionary) -> float:

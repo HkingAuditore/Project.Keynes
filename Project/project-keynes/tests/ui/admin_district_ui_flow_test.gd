@@ -423,6 +423,54 @@ func _run() -> void:
 	districts_ws.set_planning_mode(false, true)
 	panel.set_docked(false)
 
+	# Direct entry from CellOverviewBoard district row -> CountryPanel.focus_politics_chapter(..., true)
+	var overview_board := CellOverviewBoard.new()
+	root.add_child(overview_board)
+	overview_board.size = Vector2(320.0, 80.0)
+	overview_board.set_model({
+		"district": {
+			"name": "北泉村直辖区",
+			"district_id": 2,
+			"covered": true,
+			"is_center": true,
+			"cell_count": 2,
+			"color": Color(0.3, 0.5, 0.7),
+			"can_edit_boundary": true,
+		},
+	})
+	overview_board.queue_redraw()
+	await process_frame
+	var overview_boundary_clicks: Array[int] = []
+	overview_board.boundary_edit_requested.connect(func(did: int) -> void: overview_boundary_clicks.append(did))
+	var click_ev := InputEventMouseButton.new()
+	click_ev.button_index = MOUSE_BUTTON_LEFT
+	click_ev.pressed = true
+	click_ev.position = overview_board._boundary_btn_rect.get_center()
+	overview_board._gui_input(click_ev)
+	_check(overview_board._boundary_btn_rect.size.x > 0.0 and overview_boundary_clicks == [2],
+		"CellOverviewBoard district row click emits boundary_edit_requested(2)")
+	# Foreign/uncovered district row must not expose a boundary button
+	overview_board.set_model({
+		"district": {
+			"name": "未划入行政区",
+			"district_id": 0,
+			"covered": false,
+			"can_edit_boundary": false,
+		},
+	})
+	overview_board.queue_redraw()
+	await process_frame
+	_check(overview_board._boundary_btn_rect.size.x <= 0.0,
+		"CellOverviewBoard hides boundary button for uncovered/foreign cells")
+	overview_board.queue_free()
+
+	panel.focus_politics_chapter("districts", 2, true)
+	await process_frame
+	_check(districts_ws.is_planning_mode() and districts_ws.planning_moving_district_id() == -2,
+		"focus_politics_chapter(..., true) directly starts boundary editing for district 2")
+	districts_ws.set_planning_mode(false, true)
+	panel.set_docked(false)
+
 	# 5. InspectorDistrictCard inline coarse tax adjustment & jump to fine tax
 	var InspectorCardScript := preload("res://scripts/ui/components/inspector_district_card.gd")
 	var inspector_host := VBoxContainer.new()

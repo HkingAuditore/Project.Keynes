@@ -5,30 +5,29 @@
 [node name="CountryRename" type="VBoxContainer"]
 script = ExtResource("1_script")
 
-[node name="CountryRenameButton" type="Button" parent="."]
-layout_mode = 2
-size_flags_horizontal = 0
-tooltip_text = "修改国家名，下一个结算日生效"
-text = "改名"
-flat = true
-
 [node name="CountryRenameRow" type="HBoxContainer" parent="."]
 visible = false
 layout_mode = 2
+theme_override_constants/separation = 6
 
 [node name="CountryRenameInput" type="LineEdit" parent="CountryRenameRow"]
+custom_minimum_size = Vector2(110, 30)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "输入新的国家名"
 max_length = 20
 
 [node name="CountryRenameOk" type="Button" parent="CountryRenameRow"]
+custom_minimum_size = Vector2(52, 30)
 layout_mode = 2
 text = "确定"
+theme_type_variation = &"PKPrimaryButton"
 
 [node name="CountryRenameCancel" type="Button" parent="CountryRenameRow"]
+custom_minimum_size = Vector2(48, 30)
 layout_mode = 2
 text = "取消"
+theme_type_variation = &"PKDossierLink"
 
 [node name="CountryRenameStatus" type="Label" parent="."]
 visible = false

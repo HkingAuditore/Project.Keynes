@@ -252,6 +252,8 @@ func _bind_ui() -> void:
 		_right_panel.open_country_district_tax_requested.connect(open_country_district_tax)
 	if _right_panel.has_signal("open_country_district_politics_requested"):
 		_right_panel.open_country_district_politics_requested.connect(open_country_district_politics)
+	if _right_panel.has_signal("open_country_district_boundary_requested"):
+		_right_panel.open_country_district_boundary_requested.connect(open_country_district_boundary)
 	_layout_right_panel()
 
 	_colonization_panel = get_node(

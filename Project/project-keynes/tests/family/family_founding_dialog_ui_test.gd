@@ -103,12 +103,13 @@ func _run() -> void:
 		and distinct.rows[0].body == "夏季：产出增加2%。"
 		and distinct.rows[1].body == "冬季：产出增加4%。")
 	_expect("weather trigger becomes a short condition chip", FamilyBuffCopy.condition_chip(
-		"当本地处于炎热天气时，该家族分支所在的本地块会获得以下效果：") == "炎热天气")
+		"当本地处于炎热天气时，该家族分支所在的本地块会获得以下效果：") == "炎热天气时")
 	_expect("per-tier condition is read from the current tier", FamilyBuffCopy.effect_condition_chip(
 		PackedStringArray(["威望Ⅰ：夏季：产出增加2%。", "威望Ⅱ：冬季：产出增加4%。"]), 2) == "冬季")
 	for unconditional in [
 			"", "该家族分支所在的本地块会持续获得以下效果",
-			"成功开拓时，新地块会获得以下效果", "该家族分支所在的本地块会获得以下效果"]:
+			"成功开拓时，新地块会获得以下效果", "该家族分支所在的本地块会获得以下效果",
+			"该家族发生分家", "该家族分支的威望等级达到Ⅲ时，分支人口直接增加"]:
 		_expect("unconditional wording gets no chip: %s" % unconditional,
 			FamilyBuffCopy.condition_chip(unconditional) == "")
 	_expect("tier without a context gets no chip", FamilyBuffCopy.effect_condition_chip(

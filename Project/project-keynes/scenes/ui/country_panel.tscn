@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/country_panel.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="2_icon"]
@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/dossier_shell/hinge.png" id="6_hinge"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_workspace.tscn" id="7_military"]
 [ext_resource type="PackedScene" path="res://scenes/ui/diplomacy_workspace.tscn" id="8_diplomacy"]
+[ext_resource type="Texture2D" path="res://assets/icons/paper/action_rename.png" id="rename_icon"]
 
 [node name="CountryPanel" type="Control"]
 visible = false
@@ -353,11 +354,28 @@ custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_constants/separation = 0
-[node name="CountryTitle" type="Label" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock"]
+[node name="CountryTitleRow" type="HBoxContainer" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CountryTitle" type="Label" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock/CountryTitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 0
 text = "国家事务"
 theme_type_variation = &"PKArchiveTitle"
+[node name="CountryRenameButton" type="Button" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock/CountryTitleRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "改名，下一个结算日生效"
+theme_override_constants/icon_max_width = 22
+icon = ExtResource("rename_icon")
+icon_alignment = 1
+flat = true
+
 [node name="CountrySubtitle" type="Label" parent="Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock"]
 unique_name_in_owner = true
 layout_mode = 2

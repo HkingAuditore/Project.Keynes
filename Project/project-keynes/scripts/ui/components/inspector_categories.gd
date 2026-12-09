@@ -98,7 +98,7 @@ static func _build_category_block(panel, host: Control, data: Dictionary) -> voi
 	if data.has("economy_segments"):
 		_build_economy_segments(panel, host, data)
 	if data.has("overview_board"):
-		_build_overview_board(host, data.get("overview_board", {}))
+		_build_overview_board(panel, host, data.get("overview_board", {}))
 	if data.has("output_ranks"):
 		_build_rank_list(panel, host, "主要产出", data.get("output_ranks", []))
 	if data.has("shortage_ranks"):
@@ -141,11 +141,14 @@ static func _build_economy_segments(panel, host: Control, data: Dictionary) -> v
 	host.add_child(row)
 
 
-static func _build_overview_board(host: Control, board: Dictionary) -> void:
+static func _build_overview_board(panel, host: Control, board: Dictionary) -> void:
 	if board.is_empty():
 		return
 	var chart := CellOverviewBoard.new()
 	chart.set_model(board)
+	chart.boundary_edit_requested.connect(func(district_id: int) -> void:
+		if panel != null and panel.has_signal("open_country_district_boundary_requested"):
+			panel.emit_signal("open_country_district_boundary_requested", district_id))
 	host.add_child(chart)
 
 

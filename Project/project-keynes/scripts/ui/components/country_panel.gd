@@ -91,7 +91,7 @@ func _ready() -> void:
 	_section_icon = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/SectionIcon") as IconBadge
 	_section_title = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/SectionBlock/SectionTitle") as Label
 	_section_subtitle = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/SectionBlock/SectionSubtitle") as Label
-	_country_title = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock/CountryTitle") as Label
+	_country_title = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock/CountryTitleRow/CountryTitle") as Label
 	_country_subtitle = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryBlock/CountrySubtitle") as Label
 	_country_mark = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CountryMark") as TextureRect
 	_header_panel = get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header") as PanelContainer
@@ -125,9 +125,11 @@ func _ready() -> void:
 	_country_mark.texture = IconCatalog.texture_for_key(&"family.workspace.crest")
 	_country_mark.modulate = Color.WHITE
 	_country_rename = CountryRename.instantiate()
-	var title_block := _country_title.get_parent()
+	var title_row := _country_title.get_parent()
+	var title_block := title_row.get_parent()
 	title_block.add_child(_country_rename)
-	title_block.move_child(_country_rename, _country_title.get_index() + 1)
+	title_block.move_child(_country_rename, title_row.get_index() + 1)
+	_country_rename.bind_button(title_row.get_node("CountryRenameButton") as Button)
 	_country_rename.set_player_controller(_player_controller)
 	_setup_navigation()
 	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭国家事务")
@@ -346,12 +348,12 @@ func focus_economy_district_overview(district_id: int, center_cell: int,
 		_economy_dossier.select_chapter(chapter)
 
 
-func focus_politics_chapter(chapter_id: String, district_id: int = 0) -> void:
+func focus_politics_chapter(chapter_id: String, district_id: int = 0, start_boundary: bool = false) -> void:
 	if _politics_workspace == null or chapter_id.is_empty():
 		return
 	if chapter_id == "districts" and district_id > 0 \
 			and _politics_workspace.has_method("focus_district"):
-		_politics_workspace.focus_district(district_id)
+		_politics_workspace.focus_district(district_id, start_boundary)
 	elif _politics_workspace.has_method("select_tab"):
 		_politics_workspace.select_tab(chapter_id)
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/inspector_panel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="2_kpi"]
@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/building_workspace.tscn" id="5_construction"]
 [ext_resource type="PackedScene" path="res://scenes/ui/family_workspace.tscn" id="6_family"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_dossier.tscn" id="7_military"]
+[ext_resource type="Texture2D" path="res://assets/icons/paper/action_rename.png" id="rename_icon"]
 
 [node name="RightPanel" type="PanelContainer"]
 visible = false
@@ -136,14 +137,31 @@ clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierKicker"
 
-[node name="TitleLabel" type="Label" parent="Margin/Split/InspectorRoot/Header/Row/Titles"]
+[node name="TitleRow" type="HBoxContainer" parent="Margin/Split/InspectorRoot/Header/Row/Titles"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleLabel" type="Label" parent="Margin/Split/InspectorRoot/Header/Row/Titles/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 text = ""
 clip_text = true
 text_overrun_behavior = 3
 theme_type_variation = &"PKTitle"
 theme_override_font_sizes/font_size = 34
+
+[node name="SettlementRenameButton" type="Button" parent="Margin/Split/InspectorRoot/Header/Row/Titles/TitleRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "改名，下一个结算日生效"
+theme_override_constants/icon_max_width = 22
+icon = ExtResource("rename_icon")
+icon_alignment = 1
+flat = true
 
 [node name="SubtitleLabel" type="Label" parent="Margin/Split/InspectorRoot/Header/Row/Titles"]
 unique_name_in_owner = true

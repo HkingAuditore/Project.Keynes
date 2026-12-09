@@ -222,14 +222,20 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 	var board := {}
 	if bool(country.get("owned", false)):
 		district = _resolve_district(owner, cell_idx, country, district)
-		var covered := bool(district.get("is_covered", false)) and int(district.get("district_id", 0)) > 0
+		var district_id := int(district.get("district_id", 0))
+		var covered := bool(district.get("is_covered", false)) and district_id > 0
 		var district_name := String(district.get("district_name", "")).strip_edges()
+		var player_handle := int(owner._player_country_handle()) if owner.has_method("_player_country_handle") else 0
+		var is_player_owned := bool(district.get("is_player_owned", false)) \
+			or (player_handle > 0 and int(country.get("country_handle", 0)) == player_handle)
 		board["district"] = {
 			"name": district_name if covered and not district_name.is_empty() else "未划入行政区",
+			"district_id": district_id,
 			"covered": covered,
 			"is_center": bool(district.get("is_center", false)),
 			"cell_count": int(district.get("district_cell_count", 0)),
 			"color": district.get("color", UITokens.ARCHIVE_INK_MUTED),
+			"can_edit_boundary": covered and is_player_owned and district_id > 0,
 		}
 	var price := {}
 	if bool(country.get("owned", false)):
@@ -552,6 +558,7 @@ static func _resolve_district(owner, cell_idx: int, country: Dictionary,
 	var cells: PackedInt32Array = found.get("cells", PackedInt32Array())
 	return {
 		"is_covered": true,
+		"is_player_owned": bool(card.get("is_player_owned", false)),
 		"district_id": int(found.get("district_id", 0)),
 		"district_name": name,
 		"center_cell": center,

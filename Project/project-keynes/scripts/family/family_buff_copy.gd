@@ -167,8 +167,50 @@ const UNCONDITIONAL_CONTEXT_PREFIXES := [
 	"该家族分支所在的本地块会",
 	"该家族所在的本地块会",
 ]
-const CONDITION_CLAUSE_PREFIXES := ["当本地处于", "当地处于", "当前处于", "当本地", "当地", "当", "处于"]
-const CONDITION_CHIP_MAX_LEN := 10
+## 触发条件原句（「当…时」之间的部分）→ 卡片用的短语。卡片一行放不下长句，短语统一用「…时」收尾。
+## 新增带条件的家族效果时在这里补一条；tests/family/family_condition_label_test.gd 会检查数据里每条条件都有对应短语。
+const CONDITION_LABELS := {
+	"该家族发生分家": "分家时",
+	"该家族分支的威望等级提升": "威望提升时",
+	"该家族完成投资建设": "投资建设时",
+	"该家族成功开拓一个新地块": "开拓新地块时",
+	"该家族拥有对应数量的异地分支": "异地分支达标时",
+	"该家族拥有对应数量的分支": "分支数达标时",
+	"该家族在本地经营至少三个经济部门": "三部门经营时",
+	"该家族70%以上建筑资产集中于一个经济部门": "产业专精时",
+	"该家族拥有某条生产链的全部环节": "产业链齐全时",
+	"该家族占本地某产业链60%以上产能": "产业链主导时",
+	"该家族人均财富高于当地平均值两倍": "人均富足时",
+	"家族人口达到对应门槛": "人口达标时",
+	"本地至少存在三个经济部门的建筑": "多部门并立时",
+	"本地70%以上建筑集中于一个经济部门": "本地专精时",
+	"本地完整拥有某条生产链的原料、加工与成品建筑": "本地产业链齐全时",
+	"本地至少拥有三类知识建筑": "知识建筑齐备时",
+	"本地存在可采掘或可捕捞资源": "有可采资源时",
+	"本地存在消耗自然资源进行生产的建筑": "有资源型建筑时",
+	"本地制造类建筑数量达到对应档位要求": "制造业达标时",
+	"本地存在至少三类自然资源": "资源丰富时",
+	"本地失业率高于15%": "失业率偏高时",
+	"本地聚落等级提升": "聚落升级时",
+	"本地完成跨地区贸易": "完成外贸时",
+	"本地在30日内完成20次跨地区贸易": "外贸活跃时",
+	"本地处于炎热天气": "炎热天气时",
+	"本地发生降雨天气": "降雨时",
+	"本地正在发生旱灾": "旱灾时",
+	"本地为洪泛平原": "洪泛平原时",
+	"本地块在海旁边": "临海时",
+	"本地为丘陵或山地且存在矿产": "山地有矿时",
+	"本地为河流或洪泛平原且发生降雨": "河滨降雨时",
+	"当地可以生产玉米": "可产玉米时",
+	"当地生活必需品不足": "必需品短缺时",
+	"当地温度低于寒冷线": "严寒时",
+	"本城制造业产出占比不低于45%": "制造业为主时",
+	"所属国家至少拥有10个地块且30日内完成100次跨地区贸易": "国家贸易繁荣时",
+	"所属国家进入新时代": "新时代开启时",
+}
+const CONDITION_UNKNOWN_LABEL := "特定条件时"
+## 没有「当…」的短前缀（如「夏季」）直接当标签用，超过这个长度的多半是机制描述，不加标签。
+const BARE_CONDITION_MAX_LEN := 6
 
 
 ## 把完整的生效条件句压成卡片用的短标签：
@@ -181,20 +223,20 @@ static func condition_chip(context: String) -> String:
 	for prefix in UNCONDITIONAL_CONTEXT_PREFIXES:
 		if text.begins_with(prefix):
 			return ""
-	var clause := text
-	var comma := text.find("，")
-	if comma >= 0:
-		clause = text.substr(0, comma).strip_edges()
-	elif text.ends_with("效果"):
+	# 「该家族发生分家」「该家族分支的威望等级…」这类是效果说明，不是触发条件。
+	if text.begins_with("该") or text.begins_with("本地块") or text.begins_with("新地块"):
 		return ""
-	for prefix in CONDITION_CLAUSE_PREFIXES:
-		if clause.begins_with(prefix):
-			clause = clause.trim_prefix(prefix)
-			break
-	clause = clause.trim_suffix("时").strip_edges()
-	if clause.length() > CONDITION_CHIP_MAX_LEN:
-		clause = clause.substr(0, CONDITION_CHIP_MAX_LEN - 1) + "…"
-	return clause
+	if not text.begins_with("当"):
+		# 「夏季」这类短前缀；「本地每完成15次贸易便叠加1层」之类的机制描述不是条件。
+		if text.length() <= BARE_CONDITION_MAX_LEN and not text.contains("，") \
+				and not text.ends_with("效果"):
+			return text
+		return ""
+	var comma := text.find("，")
+	if comma < 0:
+		return ""
+	var clause := text.substr(1, comma - 1).strip_edges().trim_suffix("时")
+	return String(CONDITION_LABELS.get(clause, CONDITION_UNKNOWN_LABEL))
 
 
 ## 取某一威望档描述自带的条件标签；该档没有触发条件时返回空串。

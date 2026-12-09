@@ -184,10 +184,13 @@ func select_tab(tab_id: String) -> void:
 			_districts.call_deferred("focus_initial_action")
 
 
-func focus_district(district_id: int) -> void:
+func focus_district(district_id: int, start_boundary: bool = false) -> void:
 	select_tab("districts")
 	if _districts != null and _districts.has_method("select_district"):
 		_districts.select_district(district_id)
+	if start_boundary and district_id > 0 and _districts != null \
+			and _districts.has_method("set_planning_mode"):
+		_districts.set_planning_mode(true, true, -district_id)
 
 
 func _sync_ideology_height() -> void:
