@@ -66,6 +66,21 @@ func _run() -> void:
 		get_tree().quit(3)
 		return
 	print("[bond-save] session1 ready day=%d" % int(first._day))
+	# 存档要求经济完成第一次结算（save_requires_first_settlement）。
+	# 新 master 开局家族创立选择会锁住日历；轮询提交该选择解除锁定，
+	# 再等 day>=2。用墙钟超时兜底，避免偶发「经济未结算」被拒。
+	var FamilyUnlock = preload("res://tests/probes/family_unlock_helper.gd")
+	for frame in range(60 * 300):
+		await get_tree().process_frame
+		if frame % 30 == 0:
+			FamilyUnlock.try_unlock(get_tree().root)
+		if int(first._day) >= 2:
+			break
+		if Time.get_ticks_msec() > _deadline_ms:
+			break
+	print("[bond-save] pre-save day=%d reason=%s" % [
+		int(first._day),
+		str(get_tree().root.get_node_or_null("Game") != null)])
 
 	var issued: Dictionary = await _issue_with_retry(first)
 	if not bool(issued.get("ok", false)):

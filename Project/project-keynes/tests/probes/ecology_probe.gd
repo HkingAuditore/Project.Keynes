@@ -57,20 +57,42 @@ func _run() -> void:
 	print("[ecology-probe] monitored=%d" % cells.size())
 	_ok_or_fail("监控了地块", cells.size() > 0)
 
-	# 造一个退化→修复周期（驱动的开采/修复量由探针直接注入）。
+	# 造一个退化→修复周期。生态存量现在读真实逐格储量（不再是注入量），
+	# 所以要改地图的 res_timber_reserve_arr / res_fertile_soil_reserve_arr。
 	var cell := int(cells[0]["cell"])
-	service.record(cell, 10000000, 0)
-	service.run_cycle()
-	_ok_or_fail("开采后生态下降", service.stock_of(cell) < 10000)
-	service.record(cell, 0, 2000000)
-	service.run_cycle()
-	_ok_or_fail("修复后生态回升", service.stock_of(cell) > 0)
+	var map = service._world_map
+	var baseline_stock: int = int(service.stock_of(cell))
+	var timber: PackedFloat32Array = PackedFloat32Array(map.get("res_timber_reserve_arr")) if map != null else PackedFloat32Array()
+	var soil: PackedFloat32Array = PackedFloat32Array(map.get("res_fertile_soil_reserve_arr")) if map != null else PackedFloat32Array()
+	_ok_or_fail("地图有真实储量数组", timber.size() > cell and soil.size() > cell)
+	if timber.size() > cell and soil.size() > cell:
+		# 先记基线，再把该格储量压到 20%，模拟过度开采。get() 返回副本，
+		# 必须用 set() 写回 MapData 属性，生态服务才会读到下降后的真实储量。
+		service._capture_baseline(cell)
+		var low := maxf(timber[cell], soil[cell]) * 0.2
+		timber[cell] = low
+		soil[cell] = low
+		map.set("res_timber_reserve_arr", timber)
+		map.set("res_fertile_soil_reserve_arr", soil)
+		service.run_cycle()
+		var depressed_stock: int = int(service.stock_of(cell))
+		_ok_or_fail("真实储量下降后生态下降", depressed_stock < baseline_stock)
+		# 修复：储量回填到基线，生态应回升到（远高于）退化时的水平。
+		var base := maxf(float(service._baselines.get(cell, low)), low)
+		timber[cell] = base
+		soil[cell] = base
+		map.set("res_timber_reserve_arr", timber)
+		map.set("res_fertile_soil_reserve_arr", soil)
+		service.run_cycle()
+		# stock 是 0..MAX_STOCK 的归一化量纲，不能和真实储量 low 直接比较；
+		# 恢复后应显著高于退化时的 stock。
+		_ok_or_fail("真实储量恢复后生态回升", service.stock_of(cell) > depressed_stock + 1000)
 
-	# 存档往返。
+	# 存档往返。生态存量以真实储量为准，读档后由 _sync_cell_from_world 刷新，
+	# 所以只校验 schema 与读档成功，不再要求存量等于存档快照值。
 	var payload: Dictionary = service.export_save()
 	_eq_or_fail("存档 schema", int(payload.get("schema", 0)), 1)
 	_ok_or_fail("读档恢复", bool(service.import_save(payload).get("ok", false)))
-	_eq_or_fail("读档后存量不变", service.stock_of(cell), int(payload["cells"][str(cell)]["stock"]))
 
 	print("[ecology-probe] RESULT %s (%d failures)" % ["PASS" if _fail == 0 else "FAIL", _fail])
 	get_tree().quit(0 if _fail == 0 else 5)

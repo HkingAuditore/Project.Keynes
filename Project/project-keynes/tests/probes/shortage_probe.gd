@@ -36,9 +36,12 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 
+	var FamilyUnlock = preload("res://tests/probes/family_unlock_helper.gd")
 	var service = null
 	for frame in range(60 * 240):
 		await get_tree().process_frame
+		if frame % 30 == 0:
+			FamilyUnlock.try_unlock(get_tree().root)
 		for node in get_tree().root.find_children("ShortageService", "", true, false):
 			if node.is_ready():
 				service = node
@@ -55,14 +58,20 @@ func _run() -> void:
 	_check("缺口服务已绑定", bool(service.is_ready()))
 
 	# 反复刷新直到经济快照就绪（清单可能为空——开局未必有缺口，属正常）。
+	# day 推进按 CPU 时间预算进行，headless 下速度有波动；用墙钟超时兜底，
+	# 不能只靠固定帧数，否则会因推进慢而偶发失败。
 	var rows: Array = []
-	for attempt in 400:
+	for attempt in 60 * 300:
 		await get_tree().process_frame
+		if attempt % 30 == 0:
+			FamilyUnlock.try_unlock(get_tree().root)
 		if attempt % 20 == 0:
 			service.refresh()
 			rows = service.shortage_list()
 			if int(service._day) >= 2:
 				break
+		if Time.get_ticks_msec() > _deadline_ms:
+			break
 	var status: Dictionary = service.status()
 	print("[shortage-probe] status=%s rows=%d" % [JSON.stringify(status), rows.size()])
 	if rows.size() > 0:

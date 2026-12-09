@@ -36,9 +36,12 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 
+	var FamilyUnlock = preload("res://tests/probes/family_unlock_helper.gd")
 	var service = null
 	for frame in range(60 * 240):
 		await get_tree().process_frame
+		if frame % 30 == 0:
+			FamilyUnlock.try_unlock(get_tree().root)
 		for node in get_tree().root.find_children("StateOrderService", "", true, false):
 			if node.is_ready():
 				service = node
@@ -62,9 +65,13 @@ func _run() -> void:
 	service.executed.connect(func(id: int, cell: int, good: StringName, qty: int) -> void:
 		executed.append({"id": id, "cell": cell, "good": String(good), "qty": qty}))
 	var target := int(service._day) + 4
-	for frame in range(60 * 120):
+	for frame in range(60 * 300):
 		await get_tree().process_frame
+		if frame % 30 == 0:
+			FamilyUnlock.try_unlock(get_tree().root)
 		if not executed.is_empty() or int(service._day) >= target:
+			break
+		if Time.get_ticks_msec() > _deadline_ms:
 			break
 	print("[order-probe] day=%d executed=%s status=%s" % [
 		int(service._day), str(executed), JSON.stringify(service.status())])
