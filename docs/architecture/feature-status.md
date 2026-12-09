@@ -1,3 +1,9 @@
+## 行政区划专题图去图例化(2026-12-09)
+
+- 现状：`OverlayMode.MODE.ADMIN_DISTRICTS` 不再显示 `OverlayLegend`，清空旧 `DOMAIN_HINT`，移除四行硬编码色块与悬停时把任意本国区划映到首个色块的假 bucket 高亮；识别由区名纸签色点、治所印章、边界、散地斜纹、外国压暗及悬停抬升承担。图层退出仍走工具栏「关闭图层」与 Esc，其他图层的连续/离散图例行为不变。
+- 验证记录：`tests/world/map_overlay_cell_lut_test.gd` 新增「行政区划无图例、切回离散图层恢复、再次隐藏清理旧行」三断言并通过（114 项中另有 1 项既有的资源覆盖断言失败，与本改动无关）；`player_map_overlay_smoke_test.gd`（0 failures）、`admin_district_ui_flow_test.gd`（PASS）、`ui_scene_structure_test.gd` 的图例固定树与脚本构造断言全绿；编辑器导入无 Parse Error；`check_module_map.py`、`check_module_api.py`、`check_cpp_deps.py`、`check_committed_views.py`、`check_save_contracts.py`、`check_script_native_access.py`、`check_world_ext_bindings.py` 均 0 violations，本轮两个脚本行数不增反降，未触发 `check_size_ratchet.py` 的增长告警。
+- 环境边界：`check_size_ratchet.py` 的 23 项超限与 `ui_scene_structure_test.gd` 的 30 项失败均来自工作区既有改动；Windows 缺 `fcntl` / `clang++` / `os.getloadavg`、无 symlink 权限导致部分 Python 守卫测试无法运行；`qodo` CLI 未登录，本轮未取得 PR 头部提交评审。
+
 ## 国家名与城市名改名（2026-12-09）
 
 - 新增：玩家可随时给本国改名（`country.rename`，复用 Country 的 `RENAME_COUNTRY`，补上前台入口），也可给本国城市改名（`economy.settlement.rename`，经济后台新增待办队列与 `SettlementStore.custom_names`）。规则与边界见 [feature-guides.md](feature-guides.md) 的“国家名与城市名改名”。

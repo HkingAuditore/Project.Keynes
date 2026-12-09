@@ -239,6 +239,9 @@ var _family_prestige_levels: Dictionary = {}
 var _district_planning_active := false
 var _district_planning_moving_id := 0
 var _district_planning_hover_cell := -1
+var _district_planning_selected_cell := -1
+var _district_planning_selected_preview: Dictionary = {}
+var _district_planning_bar: PanelContainer = null
 var _district_planning_enabled_overlay := false
 ## 手动划界会话(空字典 = 未在划界),见 district_boundary_brush_routes.gd。
 var _district_boundary_session: Dictionary = {}
@@ -593,6 +596,12 @@ func handle_district_planning_hover(cell_index: int) -> void:
 
 func handle_district_planning_map_cell(cell_index: int) -> bool:
 	return DistrictPlanningRoutesScript.handle_map_cell(self, cell_index)
+
+func cancel_district_planning_step() -> bool:
+	if DistrictPlanningRoutesScript.clear_selected_candidate(self):
+		return true
+	_on_district_planning_toggled(false)
+	return true
 
 
 func _on_trade_orders_page_requested(offset: int) -> void:

@@ -102,25 +102,34 @@
             EconomyCostProbe::record("family.track_b_attribution_skip",
                                      _current_day.get(), 0.0, 1u);
         }
-        // employee 渚уす绱э細profession p 鑻?危filled > 危target锛屾寜 group 绋冲畾搴?
-        // 浠庡悗寰€鍓嶅墛鍑忓悇 role fill 鍒?demand銆傜敤 remaining[p] 杩借釜璇?profession
-        // 鍏佽淇濈暀鐨勬€诲湪宀楁暟锛岄€?group 鍒嗛厤 min(role_filled, remaining)銆?
-        thread_local std::vector<int64_t> emp_remaining;   // 姣?profession 鍏佽淇濈暀鐨勫湪宀椾笂闄?
+        // 雇员夹紧：先按本组自己的 planned_role_demand 封顶，再受职业总预算约束。
+        // 职业预算只解决「同职业座位加总超过在岗人口」；不能让计划开工为 0
+        // 的建筑因为排在前面，把其他建筑的需求名额占成自己的在岗。
+        thread_local std::vector<int64_t> emp_remaining;
         emp_remaining.assign(professions, 0);
         for (int32_t p = 0; p < professions; ++p) {
-            emp_remaining[p] = std::min(fill[p], demand[p]);   // 瑁佸憳鍚庝繚鐣?= min(鍦ㄥ矖, 鐩爣)
+            emp_remaining[p] = std::min(fill[p], demand[p]);
         }
-        std::fill(fill.begin(), fill.end(), 0);   // 閲嶇畻涓哄す绱у悗鐨勫疄闄呭湪宀?
+        std::fill(fill.begin(), fill.end(), 0);
         for (int32_t g = first; g < last; ++g) {
             auto group = building_view(static_cast<size_t>(g));
             if (group.cell != cell || group.count <= 0) continue;
+            const bool active = group.operating_state != 1 &&
+                building_available(cell, group.type_id, true);
             const BuildingType &type = _building_types[group.type_id];
             for (int32_t r = 0; r < type.employee_count; ++r) {
                 const JobRole &role = _building_employee_roles[type.employee_begin + r];
                 const int32_t p = role.profession_id;
                 const int32_t fi = group.employee_fill_begin + r;
+                if (p < 0 || p >= professions) {
+                    _building_employee_filled.write_scalar(fi, 0, market_mutation_sink());
+                    continue;
+                }
                 const int64_t cur = std::max<int64_t>(0, _building_employee_filled[fi]);
-                const int64_t keep = std::min(cur, emp_remaining[p]);
+                const int64_t role_target = active
+                    ? planned_role_demand(group, role, fi) : 0;
+                const int64_t keep = std::min(
+                    cur, std::min(role_target, emp_remaining[p]));
                 _building_employee_filled.write_scalar(fi, keep, market_mutation_sink());
                 emp_remaining[p] -= keep;
                 fill[p] = saturating_add(fill[p], keep, _saturation_count);

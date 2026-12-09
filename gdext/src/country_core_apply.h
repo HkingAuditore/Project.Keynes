@@ -26,6 +26,10 @@ void country_core_refresh_discovery(
     RuntimeCountryPodSnapshot &state,
     const RuntimeCountryPodCatalog &catalog, int32_t slot);
 
+void country_core_refresh_country_districts_for_tech(
+    RuntimeCountryPodSnapshot &state,
+    const RuntimeCountryPodCatalog &catalog, int32_t slot);
+
 // Keeps the sorted POD research index aligned with commands that create work.
 void country_core_mark_research_active(
     RuntimeCountryPodSnapshot &state, int32_t slot);

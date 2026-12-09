@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/inspector_panel.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="2_kpi"]
@@ -7,7 +7,6 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/building_workspace.tscn" id="5_construction"]
 [ext_resource type="PackedScene" path="res://scenes/ui/family_workspace.tscn" id="6_family"]
 [ext_resource type="PackedScene" path="res://scenes/ui/military_dossier.tscn" id="7_military"]
-[ext_resource type="Texture2D" path="res://assets/icons/paper/action_rename.png" id="rename_icon"]
 
 [node name="RightPanel" type="PanelContainer"]
 visible = false
@@ -159,7 +158,6 @@ layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = "改名，下一个结算日生效"
 theme_override_constants/icon_max_width = 22
-icon = ExtResource("rename_icon")
 icon_alignment = 1
 flat = true
 

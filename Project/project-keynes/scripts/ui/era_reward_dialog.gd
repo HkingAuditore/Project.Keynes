@@ -34,7 +34,6 @@ const OFFER_DISMISS_GUARD_MSEC := 350
 @onready var _era_icon: IconBadge = %EraIcon
 @onready var _kicker: Label = %Kicker
 @onready var _stage_title: Label = %StageTitle
-@onready var _stage_subtitle: Label = %StageSubtitle
 @onready var _grid: GridContainer = %CardGrid
 @onready var _status: Label = %Status
 @onready var _close: Button = %Close
@@ -48,7 +47,6 @@ var _pending := false
 var _opening: Tween
 var _closing := false
 var _selected_index := -1
-var _country_name := ""
 
 
 func _ready() -> void:
@@ -67,10 +65,8 @@ func open_overview(model: Dictionary) -> void:
 	refresh_overview(model)
 
 
-func refresh_overview(model: Dictionary) -> void:
-	var cname := String(model.get("country_name", ""))
-	if not cname.is_empty():
-		_country_name = cname
+func refresh_overview(_model: Dictionary) -> void:
+	pass
 
 
 func present_offer(offer: Dictionary) -> void:
@@ -83,12 +79,8 @@ func present_offer(offer: Dictionary) -> void:
 	_status.text = ""
 	_status.visible = false
 	var era_title := String(offer.get("era_title", "新时代"))
-	_kicker.text = "%s · 时代遗产" % era_title if not era_title.is_empty() else "时代遗产"
-	_stage_title.text = "步入%s · 择一颁布" % era_title if not era_title.is_empty() else "选择一项时代遗产"
-	if not _country_name.is_empty():
-		_stage_subtitle.text = "为「%s」永久确立一项时代国策，请结合当前流派与国情权衡取舍" % _country_name
-	else:
-		_stage_subtitle.text = "每项时代遗产均为永久抉择，请结合当前流派与资源禀赋权衡取舍"
+	_kicker.text = "时代遗产"
+	_stage_title.text = "步入%s" % era_title if not era_title.is_empty() else "步入新时代"
 	var alternatives: Array = offer.get("alternatives", [])
 	for index in _choices.size():
 		var option: Dictionary = alternatives[index] if index < alternatives.size() else {}
@@ -101,7 +93,7 @@ func present_offer(offer: Dictionary) -> void:
 	_setup_focus_neighbors()
 	for choice in _choices:
 		if not choice.option_empty():
-			choice.choose_button().grab_focus()
+			choice.grab_focus()
 			break
 
 
@@ -177,13 +169,13 @@ func _play_sfx(path: String) -> void:
 
 func _setup_focus_neighbors() -> void:
 	for index in _choices.size():
-		var button := _choices[index].choose_button()
-		button.focus_neighbor_left = button.get_path_to(
-			_choices[(index + _choices.size() - 1) % _choices.size()].choose_button())
-		button.focus_neighbor_right = button.get_path_to(
-			_choices[(index + 1) % _choices.size()].choose_button())
-		button.focus_neighbor_bottom = button.get_path_to(_close)
-	_close.focus_neighbor_top = _close.get_path_to(_choices[0].choose_button())
+		var card := _choices[index]
+		card.focus_neighbor_left = card.get_path_to(
+			_choices[(index + _choices.size() - 1) % _choices.size()])
+		card.focus_neighbor_right = card.get_path_to(
+			_choices[(index + 1) % _choices.size()])
+		card.focus_neighbor_bottom = card.get_path_to(_close)
+	_close.focus_neighbor_top = _close.get_path_to(_choices[0])
 
 
 func _layout_popup() -> void:
@@ -198,12 +190,14 @@ func _layout_popup() -> void:
 	_grid.columns = 3 if wide else 1
 	var margin_x := 36.0 if wide else 20.0
 	var width := minf(980.0, maxf(300.0, host_size.x - margin_x * 2.0))
-	var card_w := clampf((width - 40.0) / 3.0, 220.0, 306.0) if wide else minf(width - 12.0, 420.0)
-	var card_h := clampf(host_size.y - 240.0, 320.0, 440.0) if wide else 280.0
+	var card_w := clampf((width - 40.0) / 3.0, 220.0, 300.0) if wide else minf(width - 12.0, 340.0)
+	var frame_h := card_w * (538.0 / 421.0)
+	var card_h := clampf(frame_h, 300.0, maxf(300.0, host_size.y - 188.0)) if wide \
+		else clampf(frame_h, 280.0, maxf(280.0, host_size.y - 150.0))
 	for choice in _choices:
 		choice.custom_minimum_size = Vector2(card_w, card_h)
 	var max_height := maxf(260.0, host_size.y - 48.0)
-	var desired_h := minf(max_height, card_h + 186.0 if wide else max_height)
+	var desired_h := minf(max_height, card_h + 148.0 if wide else max_height)
 	_popup.size = Vector2(width, desired_h)
 	_popup.position = Vector2(
 		(host_size.x - width) * 0.5,

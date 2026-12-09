@@ -101,22 +101,42 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 			var add_label := "名额已满 (%d/%d)" % [district_count, district_limit] if at_limit \
 				else "设为治所 (%d/%d)" % [district_count, district_limit]
 			var add_tip := "推进时代或研究行政科技可提升区划名额上限" if at_limit \
-				else "悬停在地图预览辐射范围；点击将此地块设为新的行政中心"
+				else "悬停在地图预览辐射范围；首次点击查看预计覆盖，再次点击确认设治所"
 			IconButton.apply_with_text(add_btn, &"action.pin", add_label, IconButton.SMALL, add_tip)
+			var add_armed := [false]
 			add_btn.mouse_entered.connect(func() -> void:
 				if not add_btn.disabled:
 					panel.emit_signal("admin_district_preview_requested", cell_id, true))
 			add_btn.mouse_exited.connect(func() -> void:
-				panel.emit_signal("admin_district_preview_requested", cell_id, false))
+				if not add_armed[0]:
+					panel.emit_signal("admin_district_preview_requested", cell_id, false))
 			add_btn.pressed.connect(func() -> void:
-				panel.emit_signal("admin_district_preview_requested", cell_id, false)
 				var ctrl = panel.get("_player_controller")
+				if not add_armed[0]:
+					add_armed[0] = true
+					panel.emit_signal("admin_district_preview_requested", cell_id, true)
+					add_btn.text = "确认设为治所？"
+					add_btn.theme_type_variation = &"PKPrimaryButton"
+					var preview_note := "再次点击确认将此地块设为新行政中心，次日生效。"
+					if ctrl != null and ctrl.has_method("preview_admin_district"):
+						var prev: Dictionary = ctrl.preview_admin_district(cell_id, 0)
+						if bool(prev.get("ok", false)) and bool(prev.get("can_create", false)):
+							var cov: PackedInt32Array = prev.get("covered_cells", PackedInt32Array())
+							var newly := int(prev.get("newly_covered_count", cov.size()))
+							preview_note = "预计管辖 %d 格（新归区散地 %d 格）；再次点击确认设立，次日生效。" % [cov.size(), newly]
+					show_local_status.call(preview_note, false)
+					return
+				add_armed[0] = false
+				add_btn.theme_type_variation = &"PKTabButton"
+				panel.emit_signal("admin_district_preview_requested", cell_id, false)
 				if ctrl != null and ctrl.has_method("request_command"):
 					var res: Dictionary = ctrl.request_command(&"country.admin.district.add", {"center_cell": cell_id})
 					var ok := bool(res.get("ok", false))
 					if ok:
 						add_btn.disabled = true
 						add_btn.text = "待次日设治所"
+					else:
+						add_btn.text = add_label
 					show_local_status.call("已提交设立行政中心指令，次日生效。" if ok
 						else ("无法设立：%s" % String(res.get("message", res.get("reason", "条件不满足")))), not ok)
 				else:

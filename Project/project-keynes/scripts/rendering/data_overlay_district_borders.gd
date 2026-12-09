@@ -11,7 +11,8 @@ extends Node2D
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 
-# 区划纸签压过聚落地名(7)与悬停抬升层(8)，但仍留在战争迷雾(12)之下。
+# 区划纸签压过填色(5)与悬停(8)，留在选中高亮(10)和战争迷雾(12)之下。
+# 聚落地名在 HUD 上合成，画面上仍盖住这些纸签。
 const DISTRICT_BANNER_Z_INDEX: int = 9
 
 const MITER_INSET_RATIO: float = 0.57735027

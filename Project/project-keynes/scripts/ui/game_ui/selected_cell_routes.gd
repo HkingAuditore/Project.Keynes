@@ -152,6 +152,8 @@ static func set_world_context(host, map: MapData,
 	# 没有公开的 map getter（它的 `current_map()` 只在截图 fixture 里存在）。
 	host._country_view_model.set_context(generator, map)
 	host._country_view_model.set_gdp_ledger(host._gdp_ledger)
+	if host._country_panel != null and host._country_panel.has_method("set_country_view_model"):
+		host._country_panel.set_country_view_model(host._country_view_model)
 	host._bind_country_runtime_events(generator)
 	if host._era_reward_dialog != null:
 		host._era_reward_dialog.close_offer()
@@ -455,6 +457,8 @@ static func _refresh_military_dossier(host, force: bool = false) -> void:
 
 static func apply_country_commit(host, report: Dictionary) -> void:
 	host._queue_era_indicator_refresh()
+	if host._top_bar != null and host._country_view_model != null:
+		host._top_bar.set_country_name(host._country_view_model.published_country_name())
 	# 税务/国库 soft-commit 每天都会推 generation，但通常 0 格领土变更。
 	# 以前这里无条件 COUNTRY_DIRTY_ALL + 全量科技定义重建，把 50x 主线程打到 ~90ms。
 	var territory_changed := int(report.get("changed_cells", 0)) > 0

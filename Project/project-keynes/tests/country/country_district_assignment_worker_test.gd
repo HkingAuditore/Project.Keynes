@@ -234,6 +234,104 @@ func _run() -> void:
 
 	_exercise(country, handle, cap_did)
 	_ext.request_runtime_stop()
+	_run_era_advance_limit_test(compiled, kingdom_idx)
+
+
+func _run_era_advance_limit_test(compiled: Dictionary, kingdom_idx: int) -> void:
+	# Regression: a country bootstrapped in Era 0 (district limit 1) must have
+	# its worker-side district limit/radius updated when an era milestone tech
+	# activates at runtime, rather than staying frozen at the boot-time limit.
+	var map := _make_map()
+	_ext = ClassDB.instantiate("DCWorldExt")
+	_expect("era test map binds to native world", bool(_ext.bind_map_data(map)))
+	_register_environment(_ext)
+	var country = CountryFacadeScript.new()
+	var modifiers = ModifierFacadeScript.new()
+	modifiers.configure(_ext, CELLS)
+	var conf: Dictionary = country.configure(_ext, CELLS, 5511,
+		load("res://data/country/default_country.tres"), compiled, null,
+		modifiers.compiled_catalog())
+	_expect("era test country facade configures", bool(conf.get("ok", false)))
+	var water := PackedByteArray()
+	water.resize(CELLS)
+	var boot: Dictionary = country.bootstrap(water, {
+		"country_ids": PackedStringArray(["country.era_limit_test"]),
+		"country_names": PackedStringArray(["EraLimitTest"]),
+		"country_cash": PackedInt64Array([5 * CHANGE_COST]),
+		"territory_offsets": PackedInt32Array([0, 9]),
+		"territory_cells": PackedInt32Array([0, 1, 2, 3, 4, 5, 6, 7, 9]),
+		"capital_cells": PackedInt32Array([0]),
+		"technology_offsets": PackedInt32Array([0, 0]),
+		"technology_indices": PackedInt32Array([]),
+	})
+	_expect("era test country bootstrap accepted", bool(boot.get("ok", false)))
+	var handle := int(country.cell_summary(0).get("country_handle", 0))
+	var landforms := PackedByteArray()
+	landforms.resize(CELLS)
+	landforms.fill(14)
+	var zeros := PackedByteArray()
+	zeros.resize(CELLS)
+	_expect("era test district topology captured", bool(country.capture_district_topology(
+		_line_neighbors(), landforms, zeros, zeros, zeros).get("ok", false)))
+	_ext.run_country_slice({"day_index": 0})
+	var cap_did := _did(0)
+	_expect("era test starts with capital district only", cap_did > 0)
+
+	_ext.capture_country_pod_catalog()
+	_ext.capture_country_runtime_snapshot()
+	_input_generation = 1
+	_publish_day_input(1)
+	_ext.configure_runtime_graph({"enabled": true, "day": 0})
+	var started: Dictionary = _ext.start_runtime_worker({
+		"simulation_thread_mode": "ACTIVE",
+		"graph_coverage_complete": true,
+		"authoritative_domain_mask": 0x004,
+		"day": 0,
+		"speed_days_per_second": 1000.0,
+		"paused": false,
+	})
+	_expect("era test worker starts", bool(started.get("ok", false)))
+	if not bool(started.get("ok", false)):
+		return
+	var granted := false
+	for _attempt in range(200):
+		if (int(_ext.get_runtime_thread_report().get("authoritative_domain_mask", 0)) & 0x004) != 0:
+			granted = true
+			break
+		OS.delay_msec(2)
+	_expect("era test worker grant observed", granted)
+	if not granted:
+		_ext.request_runtime_stop()
+		return
+	_ext.set_runtime_clock(true, 1000.0)
+	_pump(16)
+
+	# In Era 0 (limit = 1), adding a second district must be refused.
+	_expect("era 0 add queued", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 4}]))
+	_pump(40)
+	_expect("era 0 worker refuses second district", _did(4) == -1 or _did(4) == cap_did)
+
+	# Grant era-advancing technology on the live worker, then add district again.
+	_expect("era milestone grant queued", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.GRANT_TECHNOLOGY, "technology": kingdom_idx}]))
+	var limit_raised := _pump_until(240, func() -> bool:
+		_service_peer_pipeline()
+		return int(_ext.get_country_districts_snapshot(handle).get("district_limit", 0)) >= 3
+	)
+	_expect("era milestone raises worker district_limit", limit_raised)
+	_expect("post-era add queued", _submit(country, handle, [
+		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 4}]))
+	var east_made := _pump_until(240, func() -> bool:
+		_service_peer_pipeline()
+		return _did(4) > 0 and _did(4) != cap_did
+	)
+	_expect("post-era worker commits second district instead of sticking at boot limit", east_made)
+	_ext.request_runtime_stop()
+
+
+func _service_peer_pipeline() -> void:
+	_ext.service_country_worker_peer_adapter(64, true)
 
 
 func _exercise(country, handle: int, cap_did: int) -> void:

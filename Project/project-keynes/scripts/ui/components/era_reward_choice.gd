@@ -19,9 +19,11 @@ const ARCHETYPE_COLORS := {
 const POSITIVE_COLOR := Color(0.10, 0.42, 0.18, 1.0)
 const NEGATIVE_COLOR := Color(0.66, 0.16, 0.12, 1.0)
 
+@onready var _paper: TextureRect = %PaperFrame
 @onready var _front: Control = %CardFront
-@onready var _back: Control = %CardBack
+@onready var _back: CanvasItem = %CardBack
 @onready var _sheen: ColorRect = %Sheen
+@onready var _burst: TextureRect = %PaperBurst
 @onready var _stamp: Control = %StampBadge
 @onready var _sparks: CPUParticles2D = %FlipSparks
 @onready var _icon: IconBadge = %Icon
@@ -34,8 +36,6 @@ const NEGATIVE_COLOR := Color(0.66, 0.16, 0.12, 1.0)
 @onready var _positive_box: VBoxContainer = %PositiveBox
 @onready var _negative_box: VBoxContainer = %NegativeBox
 @onready var _description: Label = %Description
-@onready var _synergy_hint: Label = %SynergyHint
-@onready var _reason_tag: Label = %ReasonTag
 @onready var _choose: Button = %Choose
 
 var _option_empty := true
@@ -50,17 +50,21 @@ var _base_border_color := Color(0.66, 0.50, 0.25, 0.92)
 
 
 func _ready() -> void:
+	focus_mode = Control.FOCUS_ALL
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_choose.visible = false
+	_choose.focus_mode = Control.FOCUS_NONE
+	_choose.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_choose.pressed.connect(func() -> void: selected.emit())
+	_ignore_child_clicks(self)
 	mouse_entered.connect(_on_hover.bind(true))
 	mouse_exited.connect(_on_hover.bind(false))
-	_choose.focus_entered.connect(_on_hover.bind(true))
-	_choose.focus_exited.connect(_on_hover.bind(false))
+	focus_entered.connect(_on_hover.bind(true))
+	focus_exited.connect(_on_hover.bind(false))
 	resized.connect(_sync_pivots)
-	var shell := get_theme_stylebox("panel")
-	if shell is StyleBoxFlat:
-		add_theme_stylebox_override("panel", shell.duplicate())
 	var arch_style := _archetype_badge.get_theme_stylebox("panel")
-	if arch_style is StyleBoxFlat:
+	if arch_style != null:
 		_archetype_badge.add_theme_stylebox_override("panel", arch_style.duplicate())
 
 
@@ -68,12 +72,25 @@ func _sync_pivots() -> void:
 	pivot_offset = size * 0.5
 	if _stamp != null:
 		_stamp.pivot_offset = _stamp.size * 0.5
+	if _burst != null:
+		_burst.pivot_offset = _burst.size * 0.5
 	if _sparks != null:
-		_sparks.position = Vector2(size.x * 0.5, size.y * 0.36)
+		_sparks.position = Vector2(size.x * 0.5, size.y * 0.42)
+
+
+func _ignore_child_clicks(node: Node) -> void:
+	for child in node.get_children():
+		if child is Control:
+			(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ignore_child_clicks(child)
 
 
 func _gui_input(event: InputEvent) -> void:
 	if _option_empty or _choose.disabled:
+		return
+	if event.is_action_pressed("ui_accept"):
+		selected.emit()
+		accept_event()
 		return
 	if event is InputEventMouseMotion:
 		if _press_active and (event as InputEventMouseMotion).position.distance_to(_press_pos) > 10.0:
@@ -105,15 +122,14 @@ func play_reveal(delay: float) -> void:
 	modulate = Color.WHITE
 	_stamp.visible = false
 	_sheen.visible = false
+	_burst.visible = false
 	_dimmed = false
 	if UIAnimation.reduced_motion():
-		_front.visible = true
-		_back.visible = false
+		_show_face(true)
 		_entering = false
 		return
 	_entering = true
-	_front.visible = false
-	_back.visible = true
+	_show_face(false)
 	modulate.a = 0.0
 	scale = Vector2(0.84, 0.84)
 	rotation = deg_to_rad(-2.2)
@@ -135,13 +151,16 @@ func play_reveal(delay: float) -> void:
 	_paper_motion.tween_callback(func() -> void: _entering = false)
 
 
+func _show_face(front_visible: bool) -> void:
+	_front.visible = front_visible
+	_paper.visible = front_visible
+	_back.visible = not front_visible
+
+
 func _reveal_front_face() -> void:
-	_back.visible = false
-	_front.visible = true
+	_show_face(true)
 	_play_sheen()
-	if not UIAnimation.reduced_motion() and _sparks != null:
-		_sparks.restart()
-		_sparks.emitting = true
+	_play_burst()
 
 
 func _play_sheen() -> void:
@@ -184,20 +203,16 @@ func _on_hover(hovered: bool) -> void:
 	_sync_pivots()
 	_paper_motion = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_paper_motion.tween_property(self, "scale",
-		Vector2.ONE * (1.05 if hovered else (0.97 if _dimmed else 1.0)), 0.14)
+		Vector2.ONE * (1.045 if hovered else (0.97 if _dimmed else 1.0)), 0.14)
+	_paper_motion.tween_property(self, "rotation",
+		deg_to_rad(-1.4) if hovered else 0.0, 0.14)
 	_paper_motion.tween_property(self, "modulate",
 		Color.WHITE if hovered or not _dimmed else Color(0.78, 0.76, 0.74, 1.0), 0.14)
 
 
 func _set_border_highlight(highlighted: bool) -> void:
-	var shell := get_theme_stylebox("panel")
-	if shell is StyleBoxFlat:
-		var flat := shell as StyleBoxFlat
-		flat.border_color = Color(0.98, 0.80, 0.34, 1.0) if highlighted else _base_border_color
-		flat.border_width_left = 3 if highlighted else 2
-		flat.border_width_top = 3 if highlighted else 2
-		flat.border_width_right = 3 if highlighted else 2
-		flat.border_width_bottom = 3 if highlighted else 2
+	if _paper != null:
+		_paper.modulate = Color(1.08, 1.03, 0.9, 1.0) if highlighted else Color.WHITE
 
 
 func mark_selected(selected_choice: bool) -> void:
@@ -212,9 +227,8 @@ func mark_selected(selected_choice: bool) -> void:
 		_stamp.visible = true
 		_stamp.rotation = deg_to_rad(-10.0)
 		_play_sheen()
+		_play_burst()
 		if not UIAnimation.reduced_motion():
-			_sparks.restart()
-			_sparks.emitting = true
 			_stamp.scale = Vector2(1.9, 1.9)
 			_stamp.modulate.a = 0.0
 			_paper_motion = create_tween().set_parallel(true)
@@ -246,8 +260,8 @@ func set_option(option: Dictionary) -> void:
 	visible = not _option_empty
 	_stamp.visible = false
 	_sheen.visible = false
-	_front.visible = true
-	_back.visible = false
+	_burst.visible = false
+	_show_face(true)
 	var icon_key := StringName(option.get("icon_key", "system.unknown"))
 	_icon.set_semantic(icon_key, UITokens.ARCHIVE_BRASS)
 	_title.text = String(option.get("title", ""))
@@ -269,26 +283,51 @@ func set_option(option: Dictionary) -> void:
 	var desc := String(option.get("description", ""))
 	_description.text = desc
 	_description.visible = pos_lines.is_empty() and neg_lines.is_empty() and not desc.is_empty()
-	var synergy := String(option.get("synergy_hint", ""))
-	_synergy_hint.text = "构筑提示：%s" % synergy if not synergy.is_empty() else ""
-	_synergy_hint.visible = not synergy.is_empty()
-	var reasons: PackedStringArray = PackedStringArray(option.get("reasons", PackedStringArray()))
-	_reason_tag.visible = not reasons.is_empty()
-	_reason_tag.text = "适配本国：" + " · ".join(reasons) if not reasons.is_empty() else ""
 	_choose.disabled = _option_empty
+	focus_mode = Control.FOCUS_NONE if _option_empty else Control.FOCUS_ALL
+	mouse_default_cursor_shape = Control.CURSOR_ARROW if _option_empty \
+		else Control.CURSOR_POINTING_HAND
+	var reasons: PackedStringArray = PackedStringArray(option.get("reasons", PackedStringArray()))
 	tooltip_text = "%s\n作用对象：%s" % [
 		String(option.get("category", arch_text)),
 		String(option.get("target_summary", "玩家国家"))]
 	if not reasons.is_empty():
 		tooltip_text += "\n适配：" + "；".join(reasons)
-	_choose.tooltip_text = "" if _option_empty else "颁布「%s」\n%s" % [_title.text, tooltip_text]
+	var synergy := String(option.get("synergy_hint", ""))
+	if not synergy.is_empty():
+		tooltip_text += "\n" + synergy
+	_choose.tooltip_text = ""
+
+
+func _play_burst() -> void:
+	if _burst == null or UIAnimation.reduced_motion():
+		return
+	_sync_pivots()
+	_burst.visible = true
+	_burst.scale = Vector2(0.42, 0.42)
+	_burst.modulate = Color(1, 1, 1, 0.0)
+	_burst.rotation = deg_to_rad(-12.0)
+	var burst := create_tween().set_parallel(true)
+	burst.tween_property(_burst, "modulate:a", 1.0, 0.08)
+	burst.tween_property(_burst, "scale", Vector2(1.08, 1.08), 0.28) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	burst.tween_property(_burst, "rotation", deg_to_rad(8.0), 0.32)
+	burst.chain().tween_property(_burst, "modulate:a", 0.0, 0.18)
+	burst.tween_callback(func() -> void:
+		if is_instance_valid(_burst):
+			_burst.visible = false)
 
 
 func _apply_archetype_color(archetype_name: String) -> void:
-	var color: Color = ARCHETYPE_COLORS.get(archetype_name, Color(0.24, 0.17, 0.10, 0.92))
+	var color: Color = ARCHETYPE_COLORS.get(archetype_name, Color(0.42, 0.28, 0.14, 1.0))
 	var pill := _archetype_badge.get_theme_stylebox("panel")
-	if pill is StyleBoxFlat:
+	if pill is StyleBoxTexture:
+		var tint := Color(0.97, 0.91, 0.78, 1.0).lerp(color, 0.34)
+		tint.a = 1.0
+		(pill as StyleBoxTexture).modulate_color = tint
+	elif pill is StyleBoxFlat:
 		(pill as StyleBoxFlat).bg_color = color
+	_archetype.add_theme_color_override("font_color", color.darkened(0.42))
 
 
 func _rebuild_effect_rows(container: VBoxContainer, lines: PackedStringArray,

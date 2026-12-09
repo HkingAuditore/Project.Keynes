@@ -241,6 +241,11 @@ static func compile(context,
 	var condition_compares := PackedInt32Array()
 	var condition_references := PackedInt32Array()
 	var condition_values := PackedInt64Array()
+	# A profession is one cohort per cell. It may own buildings or fill employee
+	# seats, never both, or wage settlement pays that cohort with its own cash.
+	var owner_profession_users := {}
+	var employee_profession_users := {}
+	var state_owner_profession := ""
 	for profile in profiles:
 		if context != null:
 			await context.checkpoint("buildings")
@@ -367,6 +372,7 @@ static func compile(context,
 			return {"ok": false, "reason": "building employee columns mismatch: %s" % stable_id}
 		if not role_wage_policies.is_empty() and role_wage_policies.size() != role_ids.size():
 			return {"ok": false, "reason": "building role wage policies mismatch: %s" % stable_id}
+		var seen_employee_roles := {}
 		for i in range(role_ids.size()):
 			var profession_id := String(role_ids[i])
 			var role_policy := String(role_wage_policies[i]) if not role_wage_policies.is_empty() else wage_policy
@@ -393,6 +399,17 @@ static func compile(context,
 			elif role_state_service:
 				return {"ok": false, "reason":
 					"state-service profession only fills state buildings: %s" % stable_id}
+			if seen_employee_roles.has(profession_id):
+				return {"ok": false,
+					"reason": "building employee profession duplicated: %s" % stable_id,
+					"profession": profession_id}
+			seen_employee_roles[profession_id] = true
+			if profession_id == owner_id:
+				return {"ok": false,
+					"reason": "building owner profession is also an employee: %s" % stable_id,
+					"profession": profession_id}
+			if not employee_profession_users.has(profession_id):
+				employee_profession_users[profession_id] = stable_id
 			employee_professions.append(int(profession_index[profession_id]))
 			employee_slot_counts.append(int(role_slots[i]))
 			# Employee wages are always discovered from the live labour market.
@@ -402,6 +419,23 @@ static func compile(context,
 			# role posts no building contract wage either.
 			employee_wage_policies.append(2)
 		employee_offsets.append(employee_professions.size())
+		var owner_state_service: bool = profession_state_service_only[
+			int(profession_index[owner_id])] != 0
+		if building_kind == "state":
+			if not owner_state_service:
+				return {"ok": false,
+					"reason": "state building owner requires state-service profession: %s" % stable_id}
+			if state_owner_profession.is_empty():
+				state_owner_profession = owner_id
+			elif state_owner_profession != owner_id:
+				return {"ok": false,
+					"reason": "state buildings must share one owner profession: %s" % stable_id,
+					"profession": owner_id}
+		elif owner_state_service:
+			return {"ok": false,
+				"reason": "state-service profession owns a non-state building: %s" % stable_id}
+		if not owner_profession_users.has(owner_id):
+			owner_profession_users[owner_id] = stable_id
 
 		var zero_cost_construction: bool = BuildingPlacementScript.allows_zero_cost_construction(profile)
 		if profile.construction_good_ids.is_empty() and not zero_cost_construction:
@@ -673,6 +707,13 @@ static func compile(context,
 		if not ops.is_empty() and depth != 1:
 			return {"ok": false, "reason": "building condition postfix invalid: %s" % stable_id}
 		condition_offsets.append(condition_opcodes.size())
+
+	for profession_id in owner_profession_users.keys():
+		if employee_profession_users.has(profession_id):
+			return {"ok": false,
+				"reason": "profession is both owner and employee: %s" % profession_id,
+				"owner_building": String(owner_profession_users[profession_id]),
+				"employee_building": String(employee_profession_users[profession_id])}
 
 	return {
 		"ok": true,

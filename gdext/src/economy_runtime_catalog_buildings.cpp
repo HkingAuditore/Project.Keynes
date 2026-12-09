@@ -32,6 +32,7 @@ std::vector<uint8_t> economy_packed_u8(const Dictionary &d, const char *key) {
 
 bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
                                                      std::string &error) {
+    _state_owner_signature = -1;
     _building_type_ids = packed_strings(catalog, "building_type_ids");
 	_production_climate_profile_ids = packed_strings(
 		catalog, "production_climate_profile_ids");
@@ -374,6 +375,32 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
                 }
             }
         }
+        {
+            std::unordered_set<int32_t> seen_roles;
+            for (int32_t role = employee_offsets[i];
+                 role < employee_offsets[i + 1]; ++role) {
+                const int32_t profession = employee_prof[static_cast<size_t>(role)];
+                if (!seen_roles.insert(profession).second) {
+                    error = "building_employee_profession_duplicated";
+                    return false;
+                }
+                if (profession == owner_prof[i]) {
+                    error = "building_owner_profession_is_employee";
+                    return false;
+                }
+            }
+        }
+        const bool owner_is_state_service = owner_prof[i] >= 0 &&
+            static_cast<size_t>(owner_prof[i]) < _profession_state_service_only.size() &&
+            _profession_state_service_only[static_cast<size_t>(owner_prof[i])] != 0;
+        if (kind_is_state && !owner_is_state_service) {
+            error = "state_building_owner_requires_state_service_profession";
+            return false;
+        }
+        if (!kind_is_state && owner_is_state_service) {
+            error = "state_service_profession_owns_non_state_building";
+            return false;
+        }
         if (owner_prof[i] < 0 || owner_prof[i] >= static_cast<int32_t>(_profession_ids.size()) ||
             owner_slots[i] <= 0 || construction_days[i] < 0 ||
             _building_kinds[i] < 0 || _building_kinds[i] > 3 ||
@@ -453,6 +480,60 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
             construction_days[i], behavior_ids[i], behavior_versions[i],
             target_margins[i], supply_elasticities[i], output_cost_share_offsets[i],
             output_cost_share_offsets[i + 1] - output_cost_share_offsets[i]};
+    }
+    {
+        std::vector<uint8_t> used_owner(_profession_ids.size(), 0);
+        std::vector<uint8_t> used_employee(_profession_ids.size(), 0);
+        int32_t state_owner = -1;
+        bool saw_state = false;
+        for (size_t i = 0; i < types; ++i) {
+            const int32_t owner = owner_prof[i];
+            if (owner >= 0 && static_cast<size_t>(owner) < used_owner.size())
+                used_owner[static_cast<size_t>(owner)] = 1;
+            if (_building_kinds[i] == 3) {
+                if (!saw_state) {
+                    state_owner = owner;
+                    saw_state = true;
+                } else if (owner != state_owner) {
+                    error = "state_building_owner_profession_not_unique";
+                    return false;
+                }
+            }
+            for (int32_t role = employee_offsets[i];
+                 role < employee_offsets[i + 1]; ++role) {
+                const int32_t profession = employee_prof[static_cast<size_t>(role)];
+                if (profession >= 0 &&
+                    static_cast<size_t>(profession) < used_employee.size())
+                    used_employee[static_cast<size_t>(profession)] = 1;
+            }
+        }
+        for (size_t profession = 0; profession < used_owner.size(); ++profession) {
+            if (used_owner[profession] != 0 && used_employee[profession] != 0) {
+                error = "profession_is_both_owner_and_employee:" +
+                    _profession_ids[profession];
+                return false;
+            }
+        }
+        if (saw_state) {
+            if (state_owner < 0 ||
+                static_cast<size_t>(state_owner) >= used_employee.size() ||
+                used_employee[static_cast<size_t>(state_owner)] != 0) {
+                error = "state_owner_profession_is_employee";
+                return false;
+            }
+            for (size_t eth = 0; eth < _ethnicity_ids.size(); ++eth) {
+                const int32_t signature = signature_for_profession_ethnicity(
+                    state_owner, static_cast<int32_t>(eth));
+                if (signature >= 0) {
+                    _state_owner_signature = signature;
+                    break;
+                }
+            }
+            if (_state_owner_signature < 0) {
+                error = "state_owner_signature_unresolved";
+                return false;
+            }
+        }
     }
     _building_construction_candidate_offsets = construction_candidate_offsets;
     _building_construction_candidates.resize(construction_candidate_goods.size());

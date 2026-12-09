@@ -187,13 +187,22 @@ static func _expire_submitted(host, session: Dictionary) -> void:
 static func _ensure_bar(host) -> void:
 	var bar = host.get("_district_boundary_bar")
 	if bar != null and is_instance_valid(bar):
+		if bar.has_method("move_to_front"):
+			bar.move_to_front()
 		return
-	var parent: Node = host._cell_hover_card.get_parent() if host._cell_hover_card != null else null
+	var parent: Node = null
+	if host is Node:
+		parent = (host as Node).get_node_or_null("UIRoot/ModalLayer")
+	if parent == null and host._cell_hover_card != null:
+		parent = host._cell_hover_card.get_parent()
 	if parent == null:
 		return
 	bar = Bar.new()
 	parent.add_child(bar)
-	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 28)
+	bar.move_to_front()
+	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 36)
+	bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bar.confirm_pressed.connect(func() -> void: confirm(host))
 	bar.cancel_pressed.connect(func() -> void: host._on_district_planning_toggled(false))
 	host.set("_district_boundary_bar", bar)

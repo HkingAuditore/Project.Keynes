@@ -105,7 +105,7 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 		return
 	host._country_panel.show_section(section_id, {
 		"available": false,
-		"country_name": "国家事务",
+		"country_name": "",
 		"reason": "正在载入已提交数据",
 	})
 	host.call_deferred("_load_country_section_deferred", section_id, generation)
@@ -504,6 +504,16 @@ func _on_player_command_settled(host, id: StringName, result: Dictionary) -> voi
 	if String(id).begins_with("country.tax.cell."):
 		if not bool(result.get("ok", false)) and host._right_panel != null:
 			host._right_panel.show_tax_rejection(result)
+		return
+	if String(id).begins_with("country.admin.district."):
+		if not bool(result.get("ok", false)):
+			var cell := int(result.get("cell", -1))
+			if cell >= 0 and host._district_hover_layer != null \
+					and host._district_hover_layer.has_method("remove_pending_seat"):
+				host._district_hover_layer.remove_pending_seat(cell)
+		if host._country_panel != null and host._country_panel.has_method("notify_district_command_settled"):
+			host._country_panel.notify_district_command_settled(id, result)
+		host._mark_country_panel_dirty(host.COUNTRY_DIRTY_POLITICS, "district_settled")
 		return
 	if String(id).begins_with("military."):
 		host._on_military_command_settled(id, result)

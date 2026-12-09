@@ -787,4 +787,26 @@ bool country_core_apply_command(
     }
 }
 
+void country_core_refresh_country_districts_for_tech(
+        RuntimeCountryPodSnapshot &state,
+        const RuntimeCountryPodCatalog &catalog, int32_t slot) {
+    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count)) return;
+    int32_t era_limit = 1, era_radius = 45;
+    admin_district_era_baseline(pod_country_era_index(state, catalog, slot),
+                                era_limit, era_radius);
+    if (state.country_district_limits.size() < state.country_count) {
+        state.country_district_limits.resize(state.country_count, 1);
+    }
+    if (state.country_district_radii.size() < state.country_count) {
+        state.country_district_radii.resize(state.country_count, 45);
+    }
+    state.country_district_limits[static_cast<size_t>(slot)] = std::clamp<int32_t>(
+        std::max(era_limit, state.country_district_limits[static_cast<size_t>(slot)]),
+        1, 32);
+    state.country_district_radii[static_cast<size_t>(slot)] = std::clamp<int32_t>(
+        std::max(era_radius, state.country_district_radii[static_cast<size_t>(slot)]),
+        10, 1000);
+    pod_recompute_country_districts(state, catalog, slot);
+}
+
 } // namespace pk

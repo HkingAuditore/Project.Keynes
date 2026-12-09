@@ -4,7 +4,7 @@ class_name TechnologySpecializationCompass
 ## 科技工作区的「领土禀赋匹配 + 专精滚雪球乘数」只读投影器：
 ## 1. 统计本国当前领土（及近岸邻格）中契合某项科技地形、地貌、气候或自然资源的地块集合；
 ## 2. 聚合全部已掌握科技（含已达成的时代晋升里程碑增益）的累计乘数，计算某项科技掌握前后的
-##    滚雪球倍率（当前 ×A → 掌握后 ×B），并提取本国当前最强的专精路线供总览罗盘展示。
+##    滚雪球倍率（当前 ×A → 掌握后 ×B），供详情卡与「契合本国禀赋」筛选使用。
 ## 纯只读投影，不缓存或改写任何模拟权威对象。
 
 const NetworkPresentation = preload("res://scripts/technology/technology_network_presentation.gd")

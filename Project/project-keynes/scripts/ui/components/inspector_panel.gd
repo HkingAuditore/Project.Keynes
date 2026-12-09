@@ -198,7 +198,9 @@ func _ready() -> void:
 	_title_label.resized.connect(_fit_title_font)
 	_settlement_rename = SettlementRename.instantiate()
 	_subtitle_label.get_parent().add_child(_settlement_rename)
-	_settlement_rename.bind_button(_title_label.get_parent().get_node("SettlementRenameButton") as Button)
+	var rename_button := _title_label.get_parent().get_node("SettlementRenameButton") as Button
+	IconButton.apply(rename_button, &"action.rename", IconButton.SMALL, "改名，下一个结算日生效")
+	_settlement_rename.bind_button(rename_button)
 	_settlement_rename.set_player_controller(_player_controller)
 	_sync_split_layout()
 

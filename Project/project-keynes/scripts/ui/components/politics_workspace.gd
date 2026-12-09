@@ -145,6 +145,11 @@ func notify_district_planning_result(ok: bool, msg: String, moved_id: int = 0, n
 		_districts.notify_planning_command_result(ok, msg, moved_id, new_center)
 
 
+func notify_district_command_settled(command_id: StringName, result: Dictionary) -> void:
+	if _districts != null and _districts.has_method("notify_command_settled"):
+		_districts.notify_command_settled(command_id, result)
+
+
 func active_tab() -> String:
 	return _active_tab
 
@@ -237,7 +242,11 @@ func _apply_model() -> void:
 	_ideology.set_model(ideology_model)
 	_ideology.set_compact(_compact)
 	if _districts != null and _districts.has_method("set_model"):
-		_districts.set_model(politics)
+		var districts_model := politics.duplicate(false)
+		for key in ["country_handle", "current_day"]:
+			if not districts_model.has(key) and _model.has(key):
+				districts_model[key] = _model[key]
+		_districts.set_model(districts_model)
 		_districts.set_compact(_compact)
 	_update_summary()
 

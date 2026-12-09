@@ -322,7 +322,7 @@ class_name UnitTypeProfile extends Resource
 
 ### 5.4 招募：普通转职、目标兵力、缺员征召
 
-**兵营岗位是普通雇员岗。** 兵营建筑组的雇员角色是 `soldier`，工资政策为新值 `"state_payroll"`，工资 = 国家军饷（§9.6），由国库支付。
+**兵营岗位是普通雇员岗。** 兵营建筑组的业主是哨兵职业 `state_office`（官署，没有活人口），雇员角色是 `soldier`，工资政策为 `"state_payroll"`，工资 = 国家军饷（§9.6），由国库支付。业主和雇员不是同一个职业。
 
 **自愿入伍**：只走 Military 的 ENLIST 意图（2026-11-14 负责人决定）。
 - 每个采样日 Military 按配额从本格失业者发 ENLIST，失业者不够时发 LEVY（见下文缺员征召）。

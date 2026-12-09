@@ -105,6 +105,24 @@ func _check_axes_and_merchant_classification() -> void:
 		class_gids[class_idx[6]] == "small_owner"
 		and class_gids[class_idx[7]] == "small_owner"
 		and class_labels[class_idx[6]] == "小业主")
+	var income_axes := TaxGrouping.axes_for_page("income", true)
+	var income_labels: Array[String] = []
+	for axis_value in income_axes:
+		income_labels.append(String((axis_value as Dictionary).get("label", "")))
+	_expect("income page opens on owner and employee roles",
+		income_labels.size() >= 2 and income_labels[0] == "按岗位")
+	var by_role := TaxGroupMapScript.build_axis(catalog, "employment_role", "profession")
+	var role_ids: PackedStringArray = by_role.group_ids
+	var role_labels: PackedStringArray = by_role.group_labels
+	var role_idx: PackedInt32Array = by_role.member_group_indices
+	_expect("owner professions group before employees",
+		role_ids[role_idx[0]] == "owner" and role_labels[role_idx[0]] == "业主"
+		and role_ids[role_idx[2]] == "owner"
+		and role_ids[0] == "owner" and role_ids[1] == "employee")
+	_expect("employee profession is not filed as an owner",
+		role_ids[role_idx[1]] == "employee" and role_labels[role_idx[1]] == "雇员")
+	_expect("unemployed stays out of owner and employee groups",
+		role_ids[role_idx[3]] == "unemployed" and role_labels[role_idx[3]] == "未就业")
 	var fam_labels: Dictionary = TaxGroupMapScript.family_label_map()
 	_expect("branch family tax labels use concise names",
 		String(fam_labels.get("backbone.food_storage", "")) == "食品业"

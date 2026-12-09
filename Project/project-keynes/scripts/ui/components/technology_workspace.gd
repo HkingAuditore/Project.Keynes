@@ -98,7 +98,9 @@ var _dial: Control
 var _budget: Control
 var _available: Control
 var _tree: Control
+var _overview_host: Control
 var _overview: Control
+var _bonus_list: VBoxContainer
 var _detail: Control
 var _detail_host: PanelContainer
 var _policy_rail: Button
@@ -123,6 +125,7 @@ func _ready() -> void:
 
 
 func set_model(model: Dictionary) -> void:
+	_capture_bonus_source(model)
 	if _tree == null:
 		_ready()
 	if _definitions.is_empty():
@@ -176,6 +179,7 @@ func set_model(model: Dictionary) -> void:
 # this point is applied at once. The model dictionary is the view model's
 # cache entry and must never be retained or mutated here.
 func refresh_research(model: Dictionary) -> void:
+	_capture_bonus_source(model)
 	if _tree == null:
 		return
 	# CountryPanel opens with a cheap shell model and loads the section on the
@@ -203,6 +207,12 @@ func refresh_research(model: Dictionary) -> void:
 	if territory_changed:
 		_detail_signature = ""
 	_apply_research(territory_changed)
+
+
+func _capture_bonus_source(model: Dictionary) -> void:
+	var generator = model.get("generator", null)
+	if generator != null:
+		_state.bonus_generator = generator
 
 
 func _capture_procurement(model: Dictionary) -> void:
@@ -466,7 +476,7 @@ func _apply_column_layout() -> void:
 	# 紧凑/移动端：政策与详情以覆盖抽屉浮于画布之上，绝不再把中间科技画布压成 7px 细缝。
 	var canvas_left := COMPACT_RAIL_WIDTH if _compact else (left if _policy_open else 0.0)
 	var canvas_right := -COMPACT_RAIL_WIDTH if _compact else (-right if _detail_open else 0.0)
-	for canvas in [_available, _tree, _overview]:
+	for canvas in [_available, _tree, _overview_host]:
 		if canvas == null:
 			continue
 		canvas.offset_left = canvas_left
@@ -483,6 +493,10 @@ func _research_state_signature() -> int:
 
 func _apply_research(force: bool = false) -> void:
 	ResearchStateView._apply_research(self, force)
+
+
+func _refresh_global_bonuses() -> void:
+	ResearchStateView._refresh_global_bonuses(self)
 
 
 func _optimistic_domain(entry) -> int:

@@ -492,12 +492,14 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
 
     const int32_t capital = (slot < static_cast<int32_t>(capitals.size()))
         ? capitals[static_cast<size_t>(slot)] : -1;
+    const int32_t computed_limit = country_district_limit(slot);
     const int32_t limit = (worker && slot < static_cast<int32_t>(worker->country_district_limits.size()))
-        ? worker->country_district_limits[static_cast<size_t>(slot)]
-        : country_district_limit(slot);
+        ? std::max(computed_limit, worker->country_district_limits[static_cast<size_t>(slot)])
+        : computed_limit;
+    const int32_t computed_radius = country_district_radius_cost(slot);
     const int32_t radius = (worker && slot < static_cast<int32_t>(worker->country_district_radii.size()))
-        ? worker->country_district_radii[static_cast<size_t>(slot)]
-        : country_district_radius_cost(slot);
+        ? std::max(computed_radius, worker->country_district_radii[static_cast<size_t>(slot)])
+        : computed_radius;
 
     // Count owned cells per district and uncovered cells.
     std::unordered_map<int32_t, std::vector<int32_t>> district_cells;

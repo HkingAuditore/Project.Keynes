@@ -44,7 +44,7 @@ static func _first_output_good(building: int, catalog: Dictionary) -> String:
 
 
 # ---------------------------------------------------------------------------
-# 面板分组轴：时代 / 产品线 / 产物 / 产业 / 生产档位 / 物资三层 / 职业阶层
+# 面板分组轴：时代 / 产品线 / 产物 / 产业 / 生产档位 / 物资三层 / 岗位 / 职业阶层
 #
 # 与上面 build() 的分工：build() 是「建筑整组改税率」那四种老轴，语义与顺序一个
 # 字节不动；这里是新面板用的轴，建筑 / 物资 / 职业三种主体共用一套出口。
@@ -194,6 +194,12 @@ const AXIS_MATURITY_RANK := "maturity_rank"
 const AXIS_LAYER := "layer"
 const AXIS_GOOD_CATEGORY := "good_category"
 const AXIS_PROFESSION_CLASS := "profession_class"
+const AXIS_EMPLOYMENT_ROLE := "employment_role"
+const EMPLOYMENT_ROLE_LABELS := {
+	"owner": "业主",
+	"employee": "雇员",
+	"unemployed": "未就业",
+}
 
 ## 面板轴的展示清单：国家税收总面板（economy_tax_grouping.gd）从这里取，
 ## 轴、顺序、文案统一维护在这一份。
@@ -223,6 +229,8 @@ const SUBJECT_AXES := {
 			"hint": "按生产它的建筑所属产业"},
 	],
 	SUBJECT_PROFESSION: [
+		{"id": AXIS_EMPLOYMENT_ROLE, "label": "按岗位",
+			"hint": "只当业主的职业、只当雇员的职业"},
 		{"id": AXIS_PROFESSION_CLASS, "label": "按阶层",
 			"hint": "农民 / 工人 / 技术 / 军事 / 商业 / 小业主 / 大业主"},
 		{"id": AXIS_SECTOR, "label": "按产业",
@@ -576,6 +584,87 @@ static func _majority_sector(buildings: PackedInt32Array,
 	return String(SECTOR_IDS[best]) if best >= 0 and best < SECTOR_IDS.size() else ""
 
 
+## 职业在建筑配方里的岗位。只出现在业主列的是 owner，只出现在雇员列的是
+## employee。同一职业两边都占时记 both，分组不把它算进业主或雇员。
+static func _profession_employment_roles(catalog: Dictionary) -> Dictionary:
+	var owners: PackedInt32Array = catalog.get(
+		"building_owner_profession_ids", PackedInt32Array())
+	var emp_offsets: PackedInt32Array = catalog.get(
+		"building_employee_offsets", PackedInt32Array())
+	var emp_ids: PackedInt32Array = catalog.get(
+		"building_employee_profession_ids", PackedInt32Array())
+	var roles := {}
+	var count := maxi(owners.size(), maxi(emp_offsets.size() - 1, 0))
+	for building in range(count):
+		if building < owners.size():
+			_mark_employment_role(roles, int(owners[building]), "owner")
+		if building + 1 >= emp_offsets.size():
+			continue
+		var begin := maxi(int(emp_offsets[building]), 0)
+		var end := mini(int(emp_offsets[building + 1]), emp_ids.size())
+		for index in range(begin, end):
+			_mark_employment_role(roles, int(emp_ids[index]), "employee")
+	return roles
+
+
+static func _mark_employment_role(roles: Dictionary, profession: int, lane: String) -> void:
+	if profession < 0:
+		return
+	var current := String(roles.get(profession, ""))
+	if current.is_empty():
+		roles[profession] = lane
+	elif current != lane:
+		roles[profession] = "both"
+
+
+## 把组序收成 preferred 在前、其余保持原相对顺序。成员下标跟着重映射。
+static func _order_groups(grouped: Dictionary, preferred: PackedStringArray) -> Dictionary:
+	if not bool(grouped.get("ok", false)):
+		return grouped
+	var group_ids: PackedStringArray = grouped.get("group_ids", PackedStringArray())
+	var group_labels: PackedStringArray = grouped.get("group_labels", PackedStringArray())
+	var counts: PackedInt32Array = grouped.get("group_counts", PackedInt32Array())
+	var members: PackedInt32Array = grouped.get("member_group_indices", PackedInt32Array())
+	var order: Array[int] = []
+	var used := {}
+	for key in preferred:
+		var index := group_ids.find(String(key))
+		if index >= 0 and not used.has(index):
+			order.append(index)
+			used[index] = true
+	for index in group_ids.size():
+		if not used.has(index):
+			order.append(index)
+	var identity := true
+	for index in order.size():
+		if int(order[index]) != index:
+			identity = false
+			break
+	if identity:
+		return grouped
+	var remap := PackedInt32Array()
+	remap.resize(group_ids.size())
+	var new_ids := PackedStringArray()
+	var new_labels := PackedStringArray()
+	var new_counts := PackedInt32Array()
+	for new_index in order.size():
+		var old_index := int(order[new_index])
+		remap[old_index] = new_index
+		new_ids.append(group_ids[old_index])
+		new_labels.append(group_labels[old_index] if old_index < group_labels.size() else "")
+		new_counts.append(counts[old_index] if old_index < counts.size() else 0)
+	var new_members := PackedInt32Array()
+	new_members.resize(members.size())
+	for index in members.size():
+		var old_group := int(members[index])
+		new_members[index] = int(remap[old_group]) if old_group >= 0 and old_group < remap.size() else old_group
+	grouped["group_ids"] = new_ids
+	grouped["group_labels"] = new_labels
+	grouped["group_counts"] = new_counts
+	grouped["member_group_indices"] = new_members
+	return grouped
+
+
 ## 职业的产业：谁雇它。业主 + 雇员职业列里的职业，取雇主建筑的主导产业。
 static func _profession_employers(catalog: Dictionary) -> Dictionary:
 	var owners: PackedInt32Array = catalog.get(
@@ -613,6 +702,21 @@ static func _profession_axis(catalog: Dictionary, axis: String) -> Dictionary:
 	var keys := PackedStringArray()
 	keys.resize(ids.size())
 	match axis:
+		"employment_role":
+			var roles := _profession_employment_roles(catalog)
+			for i in range(ids.size()):
+				var pid := String(ids[i])
+				if pid == "unemployed":
+					keys[i] = "unemployed"
+					continue
+				var role := String(roles.get(i, ""))
+				if role == "owner" or role == "employee":
+					keys[i] = role
+				else:
+					keys[i] = ""
+			return _order_groups(_group_from_keys(SUBJECT_PROFESSION, axis, ids, keys,
+				EMPLOYMENT_ROLE_LABELS), PackedStringArray([
+					"owner", "employee", "unemployed"]))
 		"profession_class":
 			var classes: PackedStringArray = catalog.get(
 				"profession_class_ids", PackedStringArray())

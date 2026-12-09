@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/technology_workspace.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="2_icon"]
@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/technology_available_view.tscn" id="9_available"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_chapter_nav.gd" id="10_nav"]
 [ext_resource type="Script" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="11_kpi"]
+[ext_resource type="Script" path="res://scripts/ui/components/technology_global_bonus_list.gd" id="12_bonuses"]
 
 [node name="TechnologyWorkspace" type="Control"]
 layout_mode = 3
@@ -180,7 +181,7 @@ grow_vertical = 2
 offset_left = 320.0
 offset_right = -360.0
 
-[node name="Overview" parent="Root/Main" instance=ExtResource("8_overview")]
+[node name="OverviewHost" type="VBoxContainer" parent="Root/Main"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
@@ -191,6 +192,28 @@ grow_horizontal = 2
 grow_vertical = 2
 offset_left = 320.0
 offset_right = -360.0
+theme_override_constants/separation = 8
+
+[node name="Overview" parent="Root/Main/OverviewHost" instance=ExtResource("8_overview")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+
+[node name="GlobalBonuses" type="ScrollContainer" parent="Root/Main/OverviewHost"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="List" type="VBoxContainer" parent="Root/Main/OverviewHost/GlobalBonuses"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+script = ExtResource("12_bonuses")
 
 [node name="PolicyRail" type="Button" parent="Root/Main"]
 visible = false
@@ -262,22 +285,6 @@ custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 focus_mode = 0
 theme_type_variation = &"PKIconButton"
-
-[node name="CompassTitle" type="Label" parent="Root/Main/PolicyPanel/Scroll/Body"]
-visible = false
-layout_mode = 2
-text = "本国专精乘数"
-theme_type_variation = &"PKDossierKicker"
-
-[node name="CompassSummary" type="Label" parent="Root/Main/PolicyPanel/Scroll/Body"]
-visible = false
-layout_mode = 2
-autowrap_mode = 3
-theme_type_variation = &"PKDossierCaption"
-
-[node name="CompassRule" type="HSeparator" parent="Root/Main/PolicyPanel/Scroll/Body"]
-visible = false
-layout_mode = 2
 
 [node name="AllocationTitle" type="Label" parent="Root/Main/PolicyPanel/Scroll/Body"]
 layout_mode = 2

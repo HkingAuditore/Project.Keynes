@@ -43,7 +43,8 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_CLICK
 	clip_contents = true
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_SHRINK_END
+	_fit_content_height()
 
 
 func set_catalog(definitions: Array, eras: Array, domains: Array) -> void:
@@ -52,7 +53,13 @@ func set_catalog(definitions: Array, eras: Array, domains: Array) -> void:
 	_definitions = definitions
 	_eras = eras
 	_domains = domains
+	_fit_content_height()
 	queue_redraw()
+
+
+func _fit_content_height() -> void:
+	var rows := maxi(1, _domains.size())
+	custom_minimum_size.y = HEADER_HEIGHT + float(rows) * MAX_ROW_HEIGHT + 8.0
 
 
 func patch_states(states: PackedInt32Array) -> void:

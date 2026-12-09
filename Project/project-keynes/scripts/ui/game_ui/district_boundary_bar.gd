@@ -16,6 +16,8 @@ var _cancel: Button
 func _init() -> void:
 	name = "DistrictBoundaryBar"
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	z_index = 40
 	var margin := MarginContainer.new()
 	for side in ["left", "right"]:

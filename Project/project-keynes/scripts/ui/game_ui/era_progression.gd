@@ -12,6 +12,8 @@ func show_era_reward_offer(host, offer: Dictionary) -> void:
 		if not host._era_reward_dialog.visible:
 			host._era_reward_dialog.open_overview(host._build_era_overview())
 		host._era_reward_dialog.present_offer(offer)
+		if host._research_toast != null:
+			host._research_toast.dismiss_kind("era")
 		if host._era_indicator != null:
 			host._era_indicator.set_expanded(true)
 
@@ -137,6 +139,7 @@ func _refresh_era_indicator(host) -> void:
 	var handle = int(host._player_controller.get_player_country_handle())
 	if facade == null or handle == 0:
 		if host._top_bar != null:
+			host._top_bar.set_country_name("")
 			host._top_bar.set_country_status(0.0, false, 0, false)
 			host._top_bar.set_country_status_direction(NAN, false, NAN)
 			host._top_bar.set_dispatch_status(0, 0, 0)
@@ -144,6 +147,8 @@ func _refresh_era_indicator(host) -> void:
 			host._alert_strip.set_alerts([])
 		return
 	var research: Dictionary = facade.research_snapshot(handle)
+	if host._top_bar != null and host._country_view_model != null:
+		host._top_bar.set_country_name(host._country_view_model.published_country_name())
 	host._refresh_player_country_status(facade, host._player_controller.get_economy_facade(), handle, research)
 	if host._era_indicator_view_model == null:
 		host._era_indicator_view_model = EraIndicatorViewModel.new()

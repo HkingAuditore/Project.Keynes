@@ -32,6 +32,7 @@ static func sync(ws) -> void:
 		and ws._planning_moving_id == -ws._selected_id and ws._selected_id > 0
 	button.text = "退出调整边界" if editing else "调整边界"
 	button.theme_type_variation = &"PKPrimaryButton" if editing else &"PKTabButton"
+	button.visible = ws._selected_id > 0
 	button.disabled = ws._selected_id <= 0
 
 

@@ -59,11 +59,12 @@ static func render_planning_preview(ws, info: Dictionary) -> void:
 		ws._plan_title.text = ("地图迁治：%s" % moving_name) if is_move else "地图规划新治所"
 	if info.is_empty():
 		ws._plan_preview_title.text = (
-			"移动鼠标至己方陆地格预览迁治后辖区变化（保留特化税制与区名）；单击即落印迁治。"
-			if is_move else "移动鼠标至地图上己方陆地格，实时预览辐射范围；单击即落印设立。")
+			"移动鼠标至己方陆地格预览迁治后辖区变化，单击锁定选址并在地图下方确认迁治。"
+			if is_move else "移动鼠标至地图上己方陆地格预览辐射范围，单击锁定选址并在地图下方确认设立。")
 		ws._plan_preview_meta.visible = false
 		return
 	var valid := bool(info.get("valid", false))
+	var locked := bool(info.get("locked", false))
 	var cell_name := String(info.get("name", "己方领土"))
 	if valid:
 		var covered := int(info.get("covered_count", 0))
@@ -71,7 +72,8 @@ static func render_planning_preview(ws, info: Dictionary) -> void:
 		var reassigned := int(info.get("reassigned_count", 0))
 		var abandoned := int(info.get("abandoned_count", 0))
 		var pop := float(info.get("covered_population", 0.0))
-		var action_verb := "迁治选址" if is_move else "落印选址"
+		var action_verb := ("已锁定迁治" if locked else "迁治预览") if is_move \
+			else ("已锁定选址" if locked else "选址预览")
 		ws._plan_preview_title.text = "%s：%s · 预计管辖 %d 格" % [action_verb, cell_name, covered]
 		var parts := PackedStringArray(["新归区散地 %d 格" % newly])
 		if reassigned > 0:
@@ -82,7 +84,7 @@ static func render_planning_preview(ws, info: Dictionary) -> void:
 		var res_hint := String(info.get("resource_hint", ""))
 		if not res_hint.is_empty():
 			parts.append(res_hint)
-		parts.append("单击落印")
+		parts.append("请在地图下方确认" if locked else "单击锁定选址")
 		ws._plan_preview_meta.text = " · ".join(parts)
 		ws._plan_preview_meta.theme_type_variation = &"PKDossierCaption"
 		ws._plan_preview_meta.visible = true
@@ -234,6 +236,8 @@ static func render_selected_detail(ws, districts: Array, uncovered: Dictionary) 
 	ws._btn_economy_dossier.visible = true
 	ws._btn_locate.visible = int(entry.get("center_cell", -1)) >= 0
 	ws._btn_relocate.visible = not is_cap
+	if ws._btn_uncovered_plan_new != null:
+		ws._btn_uncovered_plan_new.visible = false
 	ws._btn_highlight.visible = not (entry.get("cells", PackedInt32Array()) as PackedInt32Array).is_empty()
 	ws._btn_remove.visible = not is_cap
 	ws._sync_remove_button()
@@ -341,6 +345,8 @@ static func render_uncovered_detail(ws, uncovered: Dictionary) -> void:
 	ws._btn_economy_dossier.visible = false
 	ws._btn_locate.visible = false
 	ws._btn_relocate.visible = false
+	if ws._btn_uncovered_plan_new != null:
+		ws._btn_uncovered_plan_new.visible = cnt > 0
 	ws._btn_highlight.visible = cnt > 0
 	ws._btn_remove.visible = false
 	ws._tax_card.visible = false

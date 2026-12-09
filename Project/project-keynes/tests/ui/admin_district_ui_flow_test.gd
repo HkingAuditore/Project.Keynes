@@ -509,6 +509,43 @@ func _run() -> void:
 	var ilocal_status := icard.get_node("Body/LocalStatus") as Label
 	_check(ilocal_status.visible and ilocal_status.text.contains("16%"),
 		"InspectorDistrictCard shows local status feedback inside the card")
+	# InspectorDistrictCard AddBtn requires two-step confirmation
+	ctrl.commands.clear()
+	var iadd_btn := icard.get_node("Body/BtnRow/AddBtn") as Button
+	iadd_btn.pressed.emit()
+	_check(ctrl.commands.is_empty() and iadd_btn.text == "确认设为治所？",
+		"InspectorDistrictCard first click arms AddBtn without submitting")
+	iadd_btn.pressed.emit()
+	_check(ctrl.commands.size() == 1 and ctrl.commands[0].type == &"country.admin.district.add"
+		and int(ctrl.commands[0].payload.get("center_cell", -1)) == 11,
+		"InspectorDistrictCard second click submits country.admin.district.add")
+
+	# PoliticsWorkspace forwards current_day so pending district state clears next day,
+	# and command_settled rejection rolls back optimistic count & surfaces reason.
+	var p_model_day10 := model.duplicate(false)
+	p_model_day10["current_day"] = 10
+	panel.refresh_summary(p_model_day10)
+	await process_frame
+	panel.notify_district_planning_result(true, "已落印设立新行政中心，次日生效。", 0, 15)
+	_check((districts_ws.get_node("%ListCount") as Label).text == "+1 待生效",
+		"Pending district add shows +1 待生效 on day 10")
+	panel.notify_district_command_settled(&"country.admin.district.add", {
+		"ok": false, "code": "country_admin_district_limit_reached",
+		"message": "已达到当前国家行政区划上限。",
+	})
+	_check((districts_ws.get_node("%ListCount") as Label).text.is_empty(),
+		"Rejected command_settled rolls back optimistic +1 待生效")
+	_check((districts_ws.get_node("%StatusBannerText") as Label).text.contains("已达到当前国家行政区划上限"),
+		"Rejected command_settled surfaces reason in WorkspaceStatusBanner")
+	panel.notify_district_planning_result(true, "已落印设立新行政中心，次日生效。", 0, 15)
+	var p_model_day11 := model.duplicate(false)
+	p_model_day11["current_day"] = 11
+	panel.refresh_summary(p_model_day11)
+	await process_frame
+	_check((districts_ws.get_node("%ListCount") as Label).text.is_empty(),
+		"Advancing current_day clears optimistic +1 待生效 via PoliticsWorkspace")
+	_check(not (districts_ws.get_node("%WorkspaceStatusBanner") as Control).visible,
+		"Advancing current_day auto-dismisses stale pending status banner")
 
 	# 6. Gate negative-input refusal tests (PlayerCommandValidation)
 	var ValidationScript := preload("res://scripts/game/player_command_validation.gd")

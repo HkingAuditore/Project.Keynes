@@ -14,6 +14,7 @@ signal status_pressed(kind: String)
 
 const TREASURY_ICON := preload("res://assets/ui/country_status/Gold.png")
 const POPULATION_ICON := preload("res://assets/ui/country_status/Population.png")
+const COUNTRY_WATERMARK_FONT: Font = UITokens.UI_DISPLAY_FONT
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
 const MobileDirectoryDrawerScene := preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
@@ -50,6 +51,11 @@ const STATUS_TEXT_SLACK := 5.0
 const TREASURY_PLATE_MIN_WIDTH := 108.0
 const POPULATION_PLATE_MIN_WIDTH := 94.0
 
+# ── 日历纸页内国名水印 ───────────────────────────────────────────────
+# 国名以淡赭手写体压在日历纸片底层、由纸边自然裁切，不改变日历宽度与顶栏布局。
+const COUNTRY_WATERMARK_FONT_SIZE := 32
+const COUNTRY_WATERMARK_ALPHA := 0.22
+
 var _calendar_icon: TextureRect
 var _date_label: Label
 var _date_button: Button
@@ -73,6 +79,9 @@ var _current_speed := 1.0
 var _is_paused := false
 var _gm_available := false
 var _era_name: Label
+var _country_watermark_clip: Control
+var _country_watermark: Label
+var _country_name_text := ""
 var _era_flash: Tween
 var _fitting_calendar := false
 var _applied_date_font_size := DATE_FONT_SIZE
@@ -97,6 +106,12 @@ func _ready() -> void:
 		return
 
 	_calendar_icon = %CalendarIcon
+	_country_watermark_clip = %CountryWatermarkClip
+	_country_watermark = %CountryWatermark
+	_country_watermark.add_theme_font_override("font", COUNTRY_WATERMARK_FONT)
+	_country_watermark.add_theme_font_size_override("font_size", COUNTRY_WATERMARK_FONT_SIZE)
+	_country_watermark.add_theme_color_override("font_color",
+		Color(UITokens.DOSSIER_OXBLOOD, COUNTRY_WATERMARK_ALPHA))
 	_date_label = %DateLabel
 	_era_name = %EraName
 	_era_name.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
@@ -242,6 +257,18 @@ func _fit_dispatch_button() -> void:
 
 func set_world_summary(_width: int, _height: int, _cells: int, _seed: int) -> void:
 	pass
+
+
+## 日历纸页内的国名淡墨水印：空名自动隐藏，不改变顶栏与日历纸框尺寸。
+func set_country_name(country_name: String) -> void:
+	if _country_watermark == null:
+		_ready()
+	var normalized := country_name.strip_edges()
+	if normalized == _country_name_text:
+		return
+	_country_name_text = normalized
+	_country_watermark.text = normalized
+	_country_watermark_clip.visible = not normalized.is_empty()
 
 
 func set_country_status(cash: float, cash_valid: bool,

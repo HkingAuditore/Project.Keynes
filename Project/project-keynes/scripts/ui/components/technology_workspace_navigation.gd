@@ -20,7 +20,8 @@ static func _set_mode(owner: TechnologyWorkspace, mode: int) -> void:
 		owner._mode_nav.select(TechnologyWorkspace.MODE_IDS[owner._mode])
 	owner._available.visible = owner._mode == TechnologyWorkspace.MODE_AVAILABLE
 	owner._tree.visible = owner._mode == TechnologyWorkspace.MODE_FOCUS
-	owner._overview.visible = owner._mode == TechnologyWorkspace.MODE_OVERVIEW
+	if owner._overview_host != null:
+		owner._overview_host.visible = owner._mode == TechnologyWorkspace.MODE_OVERVIEW
 	owner._era_plate.visible = owner._mode == TechnologyWorkspace.MODE_FOCUS
 	owner._state.prev_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
 	owner._state.next_era.disabled = owner._mode != TechnologyWorkspace.MODE_FOCUS
@@ -30,12 +31,13 @@ static func _set_mode(owner: TechnologyWorkspace, mode: int) -> void:
 	elif owner._mode == TechnologyWorkspace.MODE_OVERVIEW:
 		owner._overview.patch_states(owner._presentation_states(owner._research.get(
 			"technology_states", PackedInt32Array())))
+		owner._refresh_global_bonuses()
 	elif owner._mode == TechnologyWorkspace.MODE_AVAILABLE:
 		owner._available.patch_states(
 			owner._presentation_states(owner._research.get("technology_states", PackedInt32Array())),
 			owner._presentation_progress(owner._research.get("technology_progress", PackedInt64Array())))
 	var canvas := owner._available if owner._mode == TechnologyWorkspace.MODE_AVAILABLE \
-		else (owner._tree if owner._mode == TechnologyWorkspace.MODE_FOCUS else owner._overview)
+		else (owner._tree if owner._mode == TechnologyWorkspace.MODE_FOCUS else owner._overview_host)
 	if owner._mode == TechnologyWorkspace.MODE_AVAILABLE:
 		var scroll_top := float(owner._available.scroll_vertical)
 		UIAnimation.reveal_technology_page(owner._available.list_canvas(), scroll_top, owner._available.size.y)

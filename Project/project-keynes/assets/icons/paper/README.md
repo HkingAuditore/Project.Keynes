@@ -23,6 +23,8 @@
 主菜单、设置、地图栏、国家/经济/科研/理念/家族工作区、地块档案、按钮、标签和状态共用此目录。
 未知键也使用同风格问号。旧 SVG/图标库/金属徽章文件保留为历史素材，不再作为玩家图标加载。
 理念学派、科研领域与状态、家族场景直连纹章和近景告警均已接入中央目录。
+改名入口复用「文书与羽毛笔」纸贴（`action.rename` 与 `action.save` 同用一枚切片），
+由国家面板和地块档案在 `bind_button` 前通过 `IconButton.apply` 绑定，避免场景直接引用风格外的一次性图标。
 原生控件使用 `tools/bake_paper_control_icons.gd` 从纸贴生成 12–32 px 的导入尺寸，
 防止直接将大图集切片交给 CheckBox/SpinBox 导致最小布局膨胀。映射见
 `assets/ui/paper_hud/native-theme-manifest.json`。应用窗口图标也复用新纸贴纹章。

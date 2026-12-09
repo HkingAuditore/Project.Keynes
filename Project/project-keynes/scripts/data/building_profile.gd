@@ -75,8 +75,10 @@ var economic_sector_id: String = ""
 @export var maintenance_quantities_per_day: PackedInt64Array = PackedInt64Array()
 @export_range(0, 365000, 1) var maintenance_horizon_days: int = 0
 
-## V1 has exactly one owner profession. Ownership itself is held by the
-## sponsoring (cell, signature) cohort identity and survives handle churn.
+## V1 has exactly one owner profession. That profession must not also appear as
+## an employee of any building: a cohort is one (cell, profession, ethnicity),
+## so a shared profession would pay wages to itself. Ownership is the
+## sponsoring cohort identity and survives handle churn.
 @export var owner_profession_id: StringName = &""
 @export_range(1, 1000000, 1) var owner_slots_per_building: int = 1
 @export var employee_profession_ids: PackedStringArray = PackedStringArray()

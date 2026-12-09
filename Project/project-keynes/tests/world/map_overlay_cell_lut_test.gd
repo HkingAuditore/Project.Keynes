@@ -270,6 +270,20 @@ func _check_runtime_refresh(map: MapData, world: WorldData) -> void:
 	if legend_scene != null:
 		var legend_ui := legend_scene.instantiate() as OverlayLegend
 		root.add_child(legend_ui)
+		legend_ui.update_for_mode(OverlayMode.MODE.ADMIN_DISTRICTS)
+		_expect("admin district map explains itself without a color legend",
+			not legend_ui.visible and not legend_ui._discrete_scroll.visible
+			and legend_ui._discrete_rows.is_empty()
+			and legend_ui._hint_label.text.is_empty()
+			and OverlayMode.domain_hint(OverlayMode.MODE.ADMIN_DISTRICTS) == "")
+		legend_ui.update_for_mode(OverlayMode.MODE.CLIMATE_ZONE, "", "气候提示")
+		_expect("switching back restores the standard discrete legend",
+			legend_ui.visible and legend_ui._discrete_rows.size() == 5
+			and legend_ui._hint_label.text == "气候提示")
+		legend_ui.update_for_mode(OverlayMode.MODE.ADMIN_DISTRICTS)
+		_expect("hiding the admin legend clears stale discrete rows",
+			not legend_ui.visible and legend_ui._discrete_rows.is_empty()
+			and not legend_ui._discrete_scroll.visible)
 		legend_ui.update_for_mode(OverlayMode.MODE.WIND_DIR)
 		_expect("wind legend hides hue wheel and shows arrow ramp",
 			legend_ui._vector_wheel != null and not legend_ui._vector_wheel.visible

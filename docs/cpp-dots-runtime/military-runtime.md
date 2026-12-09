@@ -199,7 +199,7 @@ Military 只读（§6.2）。军事侧不再按建材估价折现金自己扣款
   `target_handle` = 国家句柄）。**为什么不能复用普通 `COMMAND_DEMOLISH`(11)**：
   `apply_demolish_command` 要求 `population_store().valid_handle(cmd.target_handle, slot)` 并用该 cohort 的
   `signature_id` 去 `find_building_group`，而 state 建筑组的属主是保留签名 `_state_owner_signature`
-  （第一个 `state_service_only` 职业 × 第一个有签名的族群，该职业不会被活着的 cohort 占据），
+  （官营建筑唯一业主职业 `state_office` × 第一个有签名的族群，该职业不会被活着的 cohort 占据），
   没有任何 cohort 能命中它。拒因码：`demolish_target_invalid` / `demolish_not_state_owned` /
   `demolish_state_owner_unresolved` / `demolish_state_building_absent` / `demolish_owned_count_insufficient`。
 - **两侧都不许二次记账**：竣工入账只清本地施工位、不改缓存（经济侧还要乘国家建造时间因子，

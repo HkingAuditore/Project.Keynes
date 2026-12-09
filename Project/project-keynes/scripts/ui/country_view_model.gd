@@ -345,6 +345,14 @@ func build_summary_snapshot(country_handle: int, summary: Dictionary,
 	return SectionSnapshots.build_summary_snapshot(self, country_handle, summary, ui_snapshot)
 
 
+## 玩家国家当前已发布的名字：改名结算后只需更新卷宗标题，不必重建章节模型。
+func published_country_name() -> String:
+	var context := _country_context()
+	if not bool(context.get("ok", false)):
+		return ""
+	return String((context.summary as Dictionary).get("country_name", "")).strip_edges()
+
+
 func build_technology_snapshot(country_handle: int, facade,
 		ui_snapshot: Dictionary) -> Dictionary:
 	return SectionSnapshots.build_technology_snapshot(self, country_handle, facade, ui_snapshot)
@@ -742,7 +750,7 @@ static func _unavailable_treasury_static(reason: String) -> Dictionary:
 func _unavailable_model(reason: String) -> Dictionary:
 	return {
 		"available": false,
-		"country_name": "国家事务",
+		"country_name": "",
 		"reason": reason,
 		"territory_count": 0,
 		"cash": 0,

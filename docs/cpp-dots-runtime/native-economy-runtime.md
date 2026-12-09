@@ -1146,7 +1146,9 @@ scratch，不改变 PKEC 字节布局、状态哈希或调度阶段。
 耐储商品保留 1/32 探测下限，易腐/周期流商品保留 1/6 下限；严重亏损状态机仍是完全停产的唯一入口。生产者自留只在该业主实际生产的单组分生存食品或寒冷衣物之间重新归一化，不再把最低生存额稀释到其无法生产的理想替代品上。
 
 周期开始时先做**增量就业**（不再全量清零重建）：按本周期计划利用率目标夹紧各建筑
-`filled_owner`/`_building_employee_filled`（缩产差额裁员 → 超出目标的在岗人口迁往 `unemployed|eth`），
+`filled_owner`/`_building_employee_filled`（缩产差额裁员 → 超出目标的在岗人口迁往 `unemployed|eth`）。
+雇员先按该组自己的 `planned_role_demand` 封顶，再在职业总预算内保留；计划开工为 0 的建筑
+不能因同职业其他建筑仍有需求而继续占着雇员。
 再让活跃建筑按 `(realized_profit_margin_q16, planned_utilization_q16, group_index)` 稳定序**跨建筑类型**
 优先从失业池增量招人（先喂最赚钱；招人跨原职业，失业者可被任意缺人建筑吸收，ethnicity 不变）；
 同一 owner signature 被多个建筑组共享时，现有 `filled_owner` 也按该优先级夹到该 cohort 的存活人口，
@@ -2297,6 +2299,8 @@ input edge 缓存。ACTIVE 组的 epoch 经营计划只按基础配方产量报�
   显式填写 `state_payroll`。省略 `employee_wage_policy_ids` 不再被当作合法写法：
   那样会回落到建筑级市场工资，而国库从不结算这份工资；
 - 反过来，`state_service_only` 职业不得出现在非官营建筑的任何雇员角色里。
+- 任一职业在全目录里只能当业主或当雇员，不能两边都占。同一座建筑的雇员列也不得重复同一职业。cohort 是 `(地块, 职业, 族裔)`，职业重合会让工资从该 cohort 扣出再加回它自己。
+- 官营建筑的业主必须是 `state_service_only`，且全部官营建筑共用这一个业主职业。该职业不得出现在任何雇员列。其余 `state_service_only` 职业只能做官营雇员。当前业主是 `state_office`，雇员是 `soldier`。
 
 `building_state_roles` 与三个 `profession_state_service_only*` 列都会从全部历史
 compat hash（v6/v7/v8/v13）的输入里剔除，所以未改动的旧目录哈希不变、旧存档仍可读取。
@@ -2313,12 +2317,12 @@ overview 分桶、存档里的部门态）都按 `CIVIL_SECTOR_COUNT = 5` 划分
 
 ### 官营建筑哨兵业主
 
-`building_kind = 3` 的业主签名是 `STATE_OWNER_SIGNATURE`，它在
-`compile_catalog()` 里解析为「第一个 `state_service_only` 职业 × 第一个
-ethnicity」的 signature id（`_state_owner_signature`）。这样 group 键仍然是真实
-的 `(profession, ethnicity)` 对，但**不会有活 cohort 占用它**：state-service 职业
-从不进入失业池，`move_cohort_population()` 也不会把任何职业转成它。没有
-state-service 职业的目录里该值为 -1，官营建筑因此无法建造。
+`building_kind = 3` 的业主签名是 `STATE_OWNER_SIGNATURE`。`compile_building_catalog()`
+把它解析为「全部官营建筑唯一的业主职业 × 第一个 ethnicity」的 signature id
+（`_state_owner_signature`）。当前这个职业是 `state_office`（官署）。
+group 键仍然是真实的 `(profession, ethnicity)` 对，但不会有活 cohort 占用它：
+state-service 职业从不进入失业池，`move_cohort_population()` 也不会把任何职业转成它。
+没有官营建筑、或哨兵签名解析失败时该值为 -1，官营建筑因此无法建造。
 
 ### 军供需求：跳过市场购买，满足率来自 Military
 

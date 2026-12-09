@@ -21,6 +21,4 @@ var optimistic_reconcile_fail_logged := false
 var compass := TechnologySpecializationCompassScript.new()
 var endowment_filter_btn: Button
 var endowment_only := false
-var compass_title: Label
-var compass_summary: Label
-var compass_rule: Control
+var bonus_generator = null

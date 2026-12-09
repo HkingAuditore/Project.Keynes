@@ -438,6 +438,8 @@ func _ensure_screen_stack(host):
 		func() -> bool:
 			return host.has_method("is_district_planning_active") and bool(host.is_district_planning_active()),
 		func() -> bool:
+			if host.has_method("cancel_district_planning_step"):
+				return bool(host.cancel_district_planning_step())
 			host._on_district_planning_toggled(false)
 			return true)
 	stack.register(&"country_panel_docked", L_SUBVIEW + 15,

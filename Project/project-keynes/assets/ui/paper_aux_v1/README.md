@@ -1,9 +1,16 @@
 # Auxiliary cut-paper / torn-paper material v1
 
-Generated with the built-in ImageGen tool. The two original RGBA PNGs are preserved;
-Godot imports them losslessly at 256px (note) and 128px (tag). AtlasTexture regions
-trim unused outer transparency. No image post-processing, blur shader, simulation
-state or new UI data model was introduced.
+Generated with the built-in ImageGen tool. The original RGBA PNGs are preserved;
+Godot imports them losslessly at 256px (note), 128px (tag) and full size
+(country nameplate). The nameplate is cropped and resized from its generated
+output to remove excess transparent padding; its paper silhouette and alpha are
+unchanged. AtlasTexture regions trim unused outer transparency. No blur shader,
+simulation state or new UI data model was introduced.
+
+`country_nameplate_v1.png` is a blank horizontal crayon-and-cut-paper plate for
+the handwritten country name in the player HUD. The name itself is always
+rendered with `UITokens.UI_DISPLAY_FONT` from the committed country snapshot;
+the bitmap carries no text.
 
 The existing brass archive frame is the primary window surface. These materials
 are secondary: inserted labels, annotations, tooltip/pop-up surfaces and notices.

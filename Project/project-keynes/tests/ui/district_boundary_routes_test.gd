@@ -77,6 +77,54 @@ class FakeController extends RefCounted:
 		return {"ok": true}
 
 
+class FakePanel extends RefCounted:
+	var open := true
+	var preview: Dictionary = {}
+
+	func is_panel_open() -> bool:
+		return open
+
+	func update_district_planning_preview(next: Dictionary) -> void:
+		preview = next
+
+
+class FakeEconomy extends RefCounted:
+	func population_cell_summary(cell_index: int) -> Dictionary:
+		if cell_index == 4:
+			return {"ok": true, "population": 1200, "settlement_name_active": true,
+				"settlement_name": "长安"}
+		if cell_index == 5:
+			return {"ok": true, "population": 80, "settlement_name_active": false,
+				"settlement_name": "无名"}
+		return {"ok": false}
+
+
+class FakeSeatController extends RefCounted:
+	func preview_admin_district(_cell_index: int, _moving_district_id: int = 0) -> Dictionary:
+		return {
+			"ok": true,
+			"can_create": true,
+			"covered_cells": PackedInt32Array([4, 5]),
+			"newly_covered_cells": PackedInt32Array([4, 5]),
+			"reassigned_cells": PackedInt32Array(),
+			"abandoned_cells": PackedInt32Array(),
+			"covered_population": 0.0,
+		}
+
+
+class FakeSeatHost extends RefCounted:
+	var _district_planning_active := true
+	var _district_planning_moving_id := 0
+	var _district_planning_hover_cell := -1
+	var _district_boundary_session: Dictionary = {}
+	var _district_hover_layer = null
+	var _player_controller = null
+	var _cell_hover_card = null
+	var _country_panel = null
+	var _map = null
+	var _economy_runtime_facade = null
+
+
 class FakeHost extends RefCounted:
 	var _district_boundary_session: Dictionary = {}
 	var _district_boundary_bar = null
@@ -123,6 +171,8 @@ func _run() -> void:
 	_case_unaffordable_blocks_confirm()
 	_case_planning_routes_dispatch()
 	_case_inactive_session_ignores_clicks()
+	_case_seat_hover_reads_bound_economy_facade()
+	_case_seat_two_step_lock_and_confirm()
 
 
 func _case_pick_toggle_and_release() -> void:
@@ -239,3 +289,82 @@ func _case_inactive_session_ignores_clicks() -> void:
 	var host := FakeHost.new()
 	_expect("an inactive session does not consume clicks", not BoundaryRoutes.handle_map_cell(host, 3))
 	_expect("an inactive session reports inactive", not BoundaryRoutes.is_active(host))
+
+
+func _case_seat_hover_reads_bound_economy_facade() -> void:
+	var host := FakeSeatHost.new()
+	host._country_panel = FakePanel.new()
+	host._district_hover_layer = FakeLayer.new()
+	host._player_controller = FakeSeatController.new()
+	host._economy_runtime_facade = FakeEconomy.new()
+	PlanningRoutes.handle_hover(host, 4)
+	var preview: Dictionary = (host._country_panel as FakePanel).preview
+	_expect("seat hover names the settlement without a generator",
+		String(preview.get("name", "")) == "长安 · 所选地块")
+	_expect("missing covered population is summed from the economy facade",
+		is_equal_approx(float(preview.get("covered_population", -1.0)), 1280.0))
+	_expect("the hover does not invent a generator property", host.get("_generator") == null)
+
+
+class FakeSeatConfirmController extends FakeSeatController:
+	var commands: Array = []
+
+	func request_command(cmd: StringName, payload: Dictionary) -> Dictionary:
+		commands.append({"cmd": cmd, "payload": payload})
+		return {"ok": true}
+
+
+class FakeSeatConfirmPanel extends FakePanel:
+	var results: Array = []
+
+	func notify_district_planning_result(ok: bool, msg: String, moved_id: int = 0, new_center: int = -1) -> void:
+		results.append({"ok": ok, "msg": msg, "moved_id": moved_id, "new_center": new_center})
+
+
+class FakeSeatConfirmLayer extends FakeLayer:
+	var pending_seats: Array = []
+
+	func add_pending_seat(cell: int, eff_day: int, label: String = "") -> void:
+		pending_seats.append({"cell": cell, "day": eff_day, "label": label})
+
+
+class FakeSeatConfirmHost extends FakeSeatHost:
+	var _district_planning_selected_cell := -1
+	var _district_planning_selected_preview: Dictionary = {}
+	var _district_planning_bar = null
+	var _world_clock = null
+
+
+func _case_seat_two_step_lock_and_confirm() -> void:
+	var host := FakeSeatConfirmHost.new()
+	var panel := FakeSeatConfirmPanel.new()
+	var layer := FakeSeatConfirmLayer.new()
+	var ctrl := FakeSeatConfirmController.new()
+	var bar := FakeBar.new()
+	host._country_panel = panel
+	host._district_hover_layer = layer
+	host._player_controller = ctrl
+	host._economy_runtime_facade = FakeEconomy.new()
+	host._district_planning_bar = bar
+	host._world_clock = FakeClock.new()
+
+	# First click locks the candidate cell without submitting a command yet.
+	_expect("click locks candidate cell", PlanningRoutes.handle_map_cell(host, 4))
+	_expect("first click does not submit immediately", ctrl.commands.is_empty())
+	_expect("selected cell is locked", host._district_planning_selected_cell == 4)
+	_expect("confirmation bar enables confirm button", bool(bar.state.get("can_confirm", false)))
+	_expect("confirmation bar exposes optional naming", bool(bar.state.get("allow_name", false)))
+
+	# Hovering elsewhere while locked must keep the locked candidate intact.
+	PlanningRoutes.handle_hover(host, 9)
+	_expect("hovering while locked preserves selected cell", host._district_planning_selected_cell == 4)
+
+	# Confirming submits ADD with custom display_name and clears lock.
+	_expect("confirm_selected submits command", PlanningRoutes.confirm_selected(host, "关中行省"))
+	_expect("one add command submitted after confirm", ctrl.commands.size() == 1
+		and ctrl.commands[0].cmd == PlayerController.COMMAND_ADMIN_DISTRICT_ADD
+		and int(ctrl.commands[0].payload.get("center_cell", -1)) == 4
+		and String(ctrl.commands[0].payload.get("display_name", "")) == "关中行省")
+	_expect("lock cleared after confirm", host._district_planning_selected_cell == -1)
+	_expect("pending seat stamp recorded on hover layer", layer.pending_seats.size() == 1
+		and int(layer.pending_seats[0].cell) == 4)

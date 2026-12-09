@@ -121,14 +121,6 @@ top_level = true
 z_index = 2
 script = ExtResource("30_trade_activity")
 
-[node name="DistrictOverlayViewport" type="SubViewport" parent="."]
-transparent_bg = true
-disable_3d = true
-gui_disable_input = true
-size_2d_override_stretch = true
-render_target_update_mode = 0
-script = ExtResource("42_district_present")
-
 [node name="SettlementLabelViewport" type="SubViewport" parent="."]
 transparent_bg = true
 disable_3d = true
@@ -177,17 +169,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("32_situations")
-
-[node name="DistrictOverlayImage" type="TextureRect" parent="UI/UIRoot/HUDLayer"]
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-expand_mode = 1
 
 [node name="SettlementLabelImage" type="TextureRect" parent="UI/UIRoot/HUDLayer"]
 layout_mode = 1

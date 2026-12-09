@@ -27,11 +27,11 @@ extends Resource
 ## Executable availability requirements. Only `tech.*` tags are interpreted by
 ## the economy runtime; other namespaces remain descriptive metadata.
 @export var technology_tags: PackedStringArray = PackedStringArray()
-## Military v1 (design §5.1): a state-service profession (the soldier) may only
-## be filled as an employee role of a state-owned building, and its cohorts
-## never transfer OUT along any recruitment, owner-mobility, unemployment-reflux,
-## family-colonization or migration lane. Compiled into the native catalog and
-## validated against `BuildingProfile.building_kind == "state"`.
+## Military v1 (design §5.1): a state-service cohort never transfers out along
+## recruitment, owner-mobility, unemployment, family colonization, or migration.
+## `soldier` may only be an employee of a state building. `state_office` is the
+## sentinel owner of every state building and is never an employee. Compiled
+## into the native catalog and validated against `building_kind == "state"`.
 @export var state_service_only: bool = false
 ## Global need stable ids furnished in kind by Military instead of purchased on
 ## the market (soldier rations: staple_food, protein). Their satisfaction is

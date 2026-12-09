@@ -1,7 +1,7 @@
 extends SubViewport
 
-## 行政区划专题图单独画进这张透明视口，再贴到警告图标之上、其余 HUD 之下。
-## 相机与分辨率跟主地图视口保持一致，避免和地形错位。
+## 把需要压在地图洗色之上的标注画进这张透明视口，再贴到 HUD。
+## 现在只接聚落地名。相机与分辨率跟主地图视口保持一致，避免和地形错位。
 
 var _map_viewport: SubViewport
 var _image: TextureRect

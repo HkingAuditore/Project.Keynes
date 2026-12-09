@@ -109,7 +109,7 @@ layout_mode = 2
 [node name="Kicker" type="Label" parent="Popup/StageHeader/KickerRow"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "时代抉择"
+text = "时代遗产"
 theme_override_colors/font_color = Color(0.95, 0.78, 0.38, 0.95)
 theme_override_font_sizes/font_size = 15
 
@@ -117,19 +117,11 @@ theme_override_font_sizes/font_size = 15
 unique_name_in_owner = true
 layout_mode = 2
 horizontal_alignment = 1
-text = "步入新时代 · 择一国策遗产"
+text = "步入新时代"
 theme_override_colors/font_color = Color(0.99, 0.94, 0.82, 1)
 theme_override_colors/font_outline_color = Color(0.10, 0.06, 0.02, 0.9)
 theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 30
-
-[node name="StageSubtitle" type="Label" parent="Popup/StageHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-horizontal_alignment = 1
-text = "每项时代遗产均为永久抉择，请结合当前流派与资源禀赋权衡取舍"
-theme_override_colors/font_color = Color(0.84, 0.76, 0.62, 0.92)
-theme_override_font_sizes/font_size = 14
 
 [node name="GoldRule" type="ColorRect" parent="Popup/StageHeader"]
 custom_minimum_size = Vector2(360, 2)
@@ -192,14 +184,7 @@ theme_override_styles/pressed = SubResource("DismissBtnStyle")
 theme_override_colors/font_color = Color(0.94, 0.87, 0.72, 1)
 theme_override_colors/font_hover_color = Color(1, 0.94, 0.76, 1)
 theme_override_font_sizes/font_size = 15
-text = "暂缓决定 · 查看地图"
-
-[node name="Hint" type="Label" parent="Popup/Footer"]
-layout_mode = 2
-horizontal_alignment = 1
-text = "点击卡牌或按 1 / 2 / 3 颁布 · 按 Esc 或点击空白处暂缓"
-theme_override_colors/font_color = Color(0.75, 0.68, 0.56, 0.78)
-theme_override_font_sizes/font_size = 12
+text = "暂缓决定"
 
 [node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true

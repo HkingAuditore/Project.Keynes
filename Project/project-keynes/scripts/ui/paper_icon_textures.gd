@@ -289,6 +289,7 @@ const PAPER_TEXTURES := {
 	&"action.more": preload("res://assets/icons/paper/action_more.tres"),
 	&"action.pin": preload("res://assets/icons/paper/action_pin.tres"),
 	&"action.refresh": preload("res://assets/icons/paper/action_refresh.tres"),
+	&"action.rename": preload("res://assets/icons/paper/action_rename.tres"),
 	&"action.reset": preload("res://assets/icons/paper/action_reset.tres"),
 	&"action.save": preload("res://assets/icons/paper/action_save.tres"),
 	&"system.clock": preload("res://assets/icons/paper/system_clock.tres"),

@@ -46,6 +46,8 @@ var _pending_removed_ids: Dictionary = {}
 var _pending_moved_by_did: Dictionary = {}
 var _pending_name_by_did: Dictionary = {}
 var _pending_tax_by_did: Dictionary = {}
+var _status_is_pending_hint := false
+var _btn_uncovered_plan_new: Button = null
 
 var _list_cards_by_id: Dictionary = {}
 var _list_order: Array[int] = []
@@ -159,6 +161,7 @@ func _ready() -> void:
 	_btn_locate.pressed.connect(_on_locate_pressed)
 	_btn_relocate.pressed.connect(_on_relocate_pressed)
 	BoundaryEntry.install(self)
+	_install_uncovered_plan_button()
 	_btn_highlight.pressed.connect(_on_highlight_pressed)
 	_btn_remove.pressed.connect(_on_remove_pressed)
 	_btn_reset_tax.pressed.connect(_on_reset_tax_pressed)
@@ -258,7 +261,7 @@ func update_planning_preview(info: Dictionary) -> void:
 
 func notify_planning_command_result(ok: bool, msg: String, moved_district_id: int = 0,
 		new_center_cell: int = -1) -> void:
-	_show_status(msg, not ok)
+	_show_status(msg, not ok, ok)
 	if ok:
 		_sync_pending_epoch()
 		if moved_district_id > 0:
@@ -272,6 +275,34 @@ func notify_planning_command_result(ok: bool, msg: String, moved_district_id: in
 		_refresh_all(true)
 		if count >= limit:
 			set_planning_mode(false, true)
+
+
+func notify_command_settled(command_id: StringName, result: Dictionary) -> void:
+	if bool(result.get("ok", false)):
+		return
+	var did := int(result.get("district_id", 0))
+	match command_id:
+		&"country.admin.district.add":
+			_pending_added_count = maxi(0, _pending_added_count - 1)
+		&"country.admin.district.move":
+			if did > 0:
+				_pending_moved_by_did.erase(did)
+		&"country.admin.district.remove":
+			if did > 0:
+				_pending_removed_ids.erase(did)
+		&"country.admin.district.rename":
+			if did > 0:
+				_pending_name_by_did.erase(did)
+		&"country.admin.district.tax.set_default", &"country.admin.district.tax.clear_default", \
+				&"country.admin.district.tax.clear_policy":
+			if did > 0:
+				_pending_tax_by_did.erase(did)
+	var reason_text := String(result.get("message", result.get("code", "指令未生效"))).strip_edges()
+	if reason_text.is_empty():
+		reason_text = "行政区划指令未能生效"
+	_show_status("行政区划指令未能生效：%s" % reason_text, true, false)
+	if is_node_ready():
+		_refresh_all(true)
 
 
 func focus_initial_action() -> void:
@@ -335,6 +366,30 @@ func _clear_pending_optimistic() -> void:
 	_pending_moved_by_did.clear()
 	_pending_name_by_did.clear()
 	_pending_tax_by_did.clear()
+	if _status_is_pending_hint:
+		_status_is_pending_hint = false
+		if _status_banner != null:
+			_status_banner.visible = false
+		if _status_label != null:
+			_status_label.visible = false
+
+
+func _install_uncovered_plan_button() -> void:
+	if _btn_highlight == null or _btn_highlight.get_parent() == null or _btn_uncovered_plan_new != null:
+		return
+	var btn := Button.new()
+	btn.name = "BtnUncoveredPlanNew"
+	btn.visible = false
+	btn.custom_minimum_size = Vector2(120, 36)
+	btn.theme_type_variation = &"PKPrimaryButton"
+	btn.pressed.connect(_on_plan_new_pressed)
+	var parent := _btn_highlight.get_parent()
+	parent.add_child(btn)
+	parent.move_child(btn, _btn_highlight.get_index())
+	IconButton.apply_with_text(btn, &"action.pin", "规划新治所", IconButton.SMALL,
+		"在地图上点选己方陆地格锁定选址并确认设立新行政中心")
+	UIAnimation.bind_tactile_button(btn)
+	_btn_uncovered_plan_new = btn
 
 
 func _on_visibility_changed() -> void:
@@ -431,7 +486,12 @@ func _sync_plan_button() -> void:
 			else ("规划新治所 (%d/%d%s)" % [count, limit, pend_tag])
 		_btn_plan_new.theme_type_variation = &"PKPrimaryButton"
 		_btn_plan_new.tooltip_text = "推进时代或研究行政科技可提升区划名额上限" if full \
-			else "停靠地图侧边并开启行政区划图，悬停己方陆地格实时预览覆盖范围，单击落印设治所"
+			else "停靠地图侧边并开启行政区划图，悬停预览辐射范围，单击锁定候选格后在下方确认设立"
+	if _btn_uncovered_plan_new != null:
+		_btn_uncovered_plan_new.disabled = _btn_plan_new.disabled
+		_btn_uncovered_plan_new.text = _btn_plan_new.text
+		_btn_uncovered_plan_new.theme_type_variation = _btn_plan_new.theme_type_variation
+		_btn_uncovered_plan_new.tooltip_text = _btn_plan_new.tooltip_text
 
 
 func _resolve_dossier() -> Dictionary:
@@ -747,5 +807,6 @@ func _sync_reset_tax_button() -> void:
 	_btn_reset_tax.text = "确认重置？" if (_armed_reset_tax_id == _selected_id and _selected_id > 0) else "重置为全国默认"
 
 
-func _show_status(msg: String, is_error: bool = false) -> void:
+func _show_status(msg: String, is_error: bool = false, is_pending_hint: bool = false) -> void:
+	_status_is_pending_hint = is_pending_hint and not is_error
 	InlineControls.show_status(_status_banner, _status_banner_text, _status_label, msg, is_error)

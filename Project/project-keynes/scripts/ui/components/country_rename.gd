@@ -24,7 +24,7 @@ func _ready() -> void:
 ## 标题旁的图标按钮由场景提供；控件只负责点击后展开输入框。
 func bind_button(button: Button) -> void:
 	_button = button
-	_button.visible = true
+	_button.visible = false
 	_button.pressed.connect(_open)
 
 
@@ -34,6 +34,9 @@ func set_player_controller(controller) -> void:
 
 func set_current_name(value: String) -> void:
 	_current_name = value
+	_button.visible = not _current_name.strip_edges().is_empty()
+	if not _button.visible:
+		close()
 
 
 ## 关闭输入框并收起上一次的提示（面板关闭或换页时调用）。

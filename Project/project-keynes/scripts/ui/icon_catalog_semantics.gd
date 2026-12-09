@@ -16,6 +16,7 @@ const SPECS := {
 	&"action.pin": true,
 	&"action.play": true,
 	&"action.refresh": true,
+	&"action.rename": true,
 	&"action.reset": true,
 	&"action.save": true,
 	&"climate.humidity": true,

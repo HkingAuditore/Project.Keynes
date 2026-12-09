@@ -13,7 +13,7 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 		"budget": "Root/Main/PolicyPanel/Scroll/Body/Budget",
 		"available": "Root/Main/Available",
 		"tree": "Root/Main/Tree",
-		"overview": "Root/Main/Overview",
+		"overview": "Root/Main/OverviewHost/Overview",
 		"detail_host": "Root/Main/DetailHost",
 		"detail": "Root/Main/DetailHost/Body/Detail",
 		"development_title": "Root/Main/PolicyPanel/Scroll/Body/DevelopmentTitle",
@@ -24,7 +24,9 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._budget = owner.get_node_or_null(required_paths.budget) as Control
 	owner._available = owner.get_node_or_null(required_paths.available) as Control
 	owner._tree = owner.get_node_or_null(required_paths.tree) as Control
+	owner._overview_host = owner.get_node_or_null("Root/Main/OverviewHost") as Control
 	owner._overview = owner.get_node_or_null(required_paths.overview) as Control
+	owner._bonus_list = owner.get_node_or_null("Root/Main/OverviewHost/GlobalBonuses/List") as VBoxContainer
 	owner._detail_host = owner.get_node_or_null(required_paths.detail_host) as PanelContainer
 	owner._policy_rail = owner.get_node_or_null("Root/Main/PolicyRail") as Button
 	owner._detail_rail = owner.get_node_or_null("Root/Main/DetailRail") as Button
@@ -39,12 +41,10 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._era_label = owner.get_node_or_null("Root/Toolbar/Row/EraPlate/EraRow/EraLabel") as Label
 	owner._search = owner.get_node_or_null("Root/Toolbar/Row/Search") as LineEdit
 	owner._state.endowment_filter_btn = owner.get_node_or_null("Root/Toolbar/Row/EndowmentFilter") as Button
-	owner._state.compass_title = owner.get_node_or_null("Root/Main/PolicyPanel/Scroll/Body/CompassTitle") as Label
-	owner._state.compass_summary = owner.get_node_or_null("Root/Main/PolicyPanel/Scroll/Body/CompassSummary") as Label
-	owner._state.compass_rule = owner.get_node_or_null("Root/Main/PolicyPanel/Scroll/Body/CompassRule") as Control
 	owner._detail_header = owner.get_node_or_null("Root/Main/DetailHost/Body/Header") as Control
 	if owner._policy_panel == null or owner._dial == null or owner._budget == null \
-			or owner._available == null or owner._tree == null or owner._overview == null or owner._detail == null \
+			or owner._available == null or owner._tree == null or owner._overview_host == null \
+			or owner._overview == null or owner._bonus_list == null or owner._detail == null \
 			or owner._detail_host == null or owner._main == null or owner._mode_nav == null \
 			or owner._era_plate == null or owner._state.prev_era == null \
 			or owner._state.next_era == null or owner._era_label == null or owner._search == null:

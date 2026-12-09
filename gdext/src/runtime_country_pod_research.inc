@@ -338,9 +338,19 @@ bool RuntimeCountryPodAuthority::activate_pending_technology(
     state.country_pending_technologies[word] &= ~bit;
     state.country_technologies[word] |= bit;
     ++state.country_state_version[static_cast<size_t>(slot)];
-    if (static_cast<size_t>(technology) < _catalog.technology_flags.size() &&
-        (_catalog.technology_flags[static_cast<size_t>(technology)] & 2) != 0)
+    const bool is_milestone =
+        static_cast<size_t>(technology) < _catalog.technology_flags.size() &&
+        (_catalog.technology_flags[static_cast<size_t>(technology)] & 2) != 0;
+    if (is_milestone)
         plan.activated_milestones.push_back({slot, technology});
+    const bool is_water_tech =
+        technology == _catalog.water_tech_river ||
+        technology == _catalog.water_tech_shallow ||
+        technology == _catalog.water_tech_far ||
+        technology == _catalog.water_tech_deep;
+    if (is_milestone || is_water_tech) {
+        country_core_refresh_country_districts_for_tech(state, _catalog, slot);
+    }
 
     country_core_refresh_discovery(state, _catalog, slot);
     return true;

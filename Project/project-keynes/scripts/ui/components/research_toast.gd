@@ -93,7 +93,7 @@ func show_era_promoted(era_id: String, era_name: String,
 		"era_id": era_id,
 		"era_name": title,
 		"text": "时代晋升 · %s" % title,
-		"hint": "时代奖励待领取 · 点击顶部时代徽记" if reward_available else "",
+		"hint": "时代奖励待领取" if reward_available else "",
 		"start": now,
 		"until": now + PROMOTE_DISPLAY_MSEC,
 	})
@@ -151,6 +151,20 @@ func _live_count(now: int) -> int:
 		if now < int(entry.until):
 			count += 1
 	return count
+
+
+func dismiss_kind(kind: String) -> void:
+	var kept: Array = []
+	for entry in _entries:
+		if String(entry.get("kind", "")) != kind:
+			kept.append(entry)
+	if kept.size() == _entries.size():
+		return
+	_entries = kept
+	if _entries.is_empty():
+		visible = false
+		set_process(false)
+	queue_redraw()
 
 
 func _dismiss_oldest(now: int) -> void:

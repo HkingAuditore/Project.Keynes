@@ -166,8 +166,10 @@ func update_for_mode(
 ) -> void:
 	_current_mode = mode
 	_legend_bucket = occupancy_bit
-	if mode == OverlayMode.MODE.NONE:
-		visible = false
+	# 行政区划由区名纸签、色点、治所印章、边界与悬停抬升自解释；
+	# 16 色图着色不是可枚举色标，不显示图例正文。
+	if mode == OverlayMode.MODE.NONE or mode == OverlayMode.MODE.ADMIN_DISTRICTS:
+		_hide_legend()
 		return
 	visible = true
 	_base_title = title_override if title_override != "" else OverlayMode.display_name(mode)
@@ -223,6 +225,24 @@ func update_for_mode(
 				_mid_label.visible = false
 			_high_label.text = str(labels[1])
 	_apply_collapsed_state()
+
+
+func _hide_legend() -> void:
+	visible = false
+	if _discrete_list != null:
+		for child in _discrete_list.get_children():
+			child.queue_free()
+		_discrete_rows.clear()
+		_highlighted_bucket = -1
+	if _hint_label != null:
+		_hint_label.text = ""
+		_hint_label.visible = false
+	if _continuous_box != null:
+		_continuous_box.visible = false
+	if _discrete_scroll != null:
+		_discrete_scroll.visible = false
+	if _vector_box != null:
+		_vector_box.visible = false
 
 
 func _on_title_row_input(event: InputEvent) -> void:
@@ -594,19 +614,6 @@ func _rebuild_discrete_list(mode: int) -> void:
 	elif mode == OverlayMode.MODE.BIO_OCCUPANCY:
 		names.append("有分布")
 		colors.append(_categorical_color(maxi(_legend_bucket, 0), 0.22))
-	elif mode == OverlayMode.MODE.ADMIN_DISTRICTS:
-		names = [
-			"本国行政区（水彩分色）",
-			"行政中心印章",
-			"本国未归区散地（斜纹）",
-			"外国区划（压暗·悬停显详）",
-		]
-		colors = [
-			Color(0.74, 0.36, 0.30),
-			Color(0.95, 0.80, 0.36),
-			Color(0.62, 0.57, 0.48),
-			Color(0.24, 0.22, 0.20),
-		]
 	_discrete_list.columns = 1 if names.size() <= 4 else 2
 	var rows_count := ceili(float(names.size()) / float(_discrete_list.columns))
 	_discrete_scroll.custom_minimum_size.y = minf(210.0, float(rows_count) * 28.0)
@@ -641,22 +648,6 @@ func highlight_cell(map: MapData, cell_index: int, country_facade = null) -> voi
 			OverlayMode.MODE.BIO_OCCUPANCY:
 				if _legend_bucket >= 0 and cell_index < map.bio_occupancy_bits_arr.size():
 					bucket = 0 if (int(map.bio_occupancy_bits_arr[cell_index]) & (1 << _legend_bucket)) != 0 else -1
-			OverlayMode.MODE.ADMIN_DISTRICTS:
-				if country_facade != null and country_facade.has_method("cell_district_info"):
-					var info: Dictionary = country_facade.cell_district_info(cell_index)
-					if bool(info.get("ok", false)) and int(info.get("country_slot", -1)) >= 0:
-						var is_player := true
-						if country_facade.has_method("cell_summary"):
-							var cs: Dictionary = country_facade.cell_summary(cell_index)
-							is_player = bool(cs.get("is_player", true)) if cs.has("is_player") else is_player
-						if not is_player:
-							bucket = 3
-						elif bool(info.get("is_center", false)):
-							bucket = 1
-						elif bool(info.get("is_covered", false)):
-							bucket = 0
-						else:
-							bucket = 2
 	if bucket == _highlighted_bucket:
 		return
 	_highlighted_bucket = bucket

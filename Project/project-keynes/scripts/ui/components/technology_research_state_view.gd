@@ -43,6 +43,8 @@ static func _research_state_signature(owner: TechnologyWorkspace) -> int:
 static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> void:
 	var signature := owner._research_state_signature()
 	if not force and signature == owner._state.research_signature:
+		if owner._overview_host != null and owner._overview_host.visible:
+			_refresh_global_bonuses(owner)
 		return
 	owner._state.research_signature = signature
 	owner._refresh_count += 1
@@ -63,21 +65,13 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	owner._state.last_states = states
 	if owner._state.compass != null:
 		owner._state.compass.sync_states(states)
-		var summary_txt := owner._state.compass.compass_summary_text(4)
-		var has_summary := not summary_txt.is_empty()
-		if owner._state.compass_title != null:
-			owner._state.compass_title.visible = has_summary
-		if owner._state.compass_summary != null:
-			owner._state.compass_summary.visible = has_summary
-			owner._state.compass_summary.text = summary_txt
-		if owner._state.compass_rule != null:
-			owner._state.compass_rule.visible = has_summary
 		if owner._available != null and owner._available.has_method("set_compass"):
 			owner._available.set_compass(owner._state.compass, owner._state.endowment_only)
 	owner._tree.patch_states(states, progress)
 	owner._available.patch_states(states, progress)
-	if owner._overview.visible:
+	if owner._overview_host != null and owner._overview_host.visible:
 		owner._overview.patch_states(states)
+		_refresh_global_bonuses(owner)
 	var weights: PackedInt32Array = owner._research.get("domain_weights_bp",
 		PackedInt32Array([2500, 2500, 2500, 2500]))
 	owner._dial.set_weights(weights)
@@ -94,6 +88,15 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	owner._refresh_detail(relations_changed)
 	if not owner._optimistic_queue.is_empty():
 		owner.set_process(true)
+
+
+static func _refresh_global_bonuses(owner: TechnologyWorkspace) -> void:
+	if owner._bonus_list == null or not owner._bonus_list.has_method("set_groups"):
+		return
+	var projected := TechnologyGlobalBonuses.project(
+		owner._state.bonus_generator, int(owner._research.get("country_handle", 0)))
+	owner._bonus_list.set_groups(
+		projected.get("groups", []), int(projected.get("signature", 0)))
 
 
 

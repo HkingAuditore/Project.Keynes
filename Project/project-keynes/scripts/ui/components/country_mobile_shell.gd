@@ -77,7 +77,7 @@ func sync(panel) -> void:
 func update_header(panel) -> void:
 	if _header == null or panel == null:
 		return
-	var country_name := String(panel._model.get("country_name", "国家事务")).strip_edges()
+	var country_name := String(panel._model.get("country_name", "")).strip_edges()
 	var def: Dictionary = panel._definition_for(panel._section_id)
 	var section_title := String(def.get("title", def.get("label", "事务"))).strip_edges()
 	var label := "%s · %s" % [country_name, section_title] if not country_name.is_empty() else section_title
@@ -144,7 +144,7 @@ func open_section_drawer(panel) -> void:
 			"disabled": not bool(def.get("available", true)),
 			"active": sid == String(panel._section_id),
 		})
-	var country_name := String(panel._model.get("country_name", "国家事务")).strip_edges()
+	var country_name := String(panel._model.get("country_name", "")).strip_edges()
 	_drawer.call("open_items", country_name if not country_name.is_empty() else "国家事务",
 		items, StringName(panel._section_id), "left")
 

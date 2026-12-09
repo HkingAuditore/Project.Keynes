@@ -6,11 +6,15 @@
 #     set_cell_lut_texture，以静态索引 atlas 间接读取动态 per-cell LUT
 #   - overlay_mode == NONE 时整个节点 visible=false，0 shader 开销
 #
-# z_index:
-#   WorldQuad             = 0
-#   DataOverlayLayer      = 5  ← 本节点，覆盖在地形之上
-#   CellHighlight         = 10
-#   WeatherOverlay        = 15（若存在）
+# z_index（都在地图 SubViewport 内，整张纹理贴在 CanvasLayer -1）:
+#   WorldQuad / 建筑 / 植被 = 0–3
+#   Weather / bloom         = 4
+#   DataOverlayLayer        = 5  ← 本节点。行政区划也留在这里，不抬到 HUD
+#   CountryBorderLayer      = 6
+#   DistrictHover           = 8
+#   CellHighlight           = 10
+#   FogOfWarLayer           = 12
+# 军事标注在根视口默认画布，地名和地块告警在 HUD（layer 20），都在这张洗色之上。
 class_name DataOverlayLayer
 extends Node2D
 
@@ -33,13 +37,9 @@ var _use_cell_lut: bool = false
 var _vector_mode_uses_arrows: bool = false
 var _transition: Tween
 var _visual_tiles = null
-var _map_parent: Node = null
-var _above_hud_host: Node = null
-var _border_companion: Node = null
 
 func _ready() -> void:
-	_map_parent = get_parent()
-	# z_index=5：盖在 WorldQuad（默认 0）之上，但低于 CellHighlight(10)。
+	# z_index=5：盖住地形、建筑和天气，留在国界(6)、悬停(8)、选中(10)、迷雾(12)之下。
 	# top_level=true：与 HexRenderer / CellHighlight 一致——它们都使用
 	# **绝对世界坐标**几何，由 Camera2D 全局变换。本节点的 quad 顶点也是
 	# 世界坐标（来自 HexRenderer.get_world_bounds()），必须 top_level=true
@@ -117,17 +117,6 @@ func set_horizontal_wrap(period_x: float) -> void:
 		_vector_field.set_horizontal_wrap(_wrap_period_x)
 	if _district_borders != null:
 		_district_borders.set_horizontal_wrap(_wrap_period_x)
-
-## 行政区划要盖过 HUD 上的地块警告图标。其它专题图仍留在世界视口里。
-func configure_above_hud(host: Node) -> void:
-	_above_hud_host = host
-	_apply_present_parent()
-
-
-func set_border_companion(layer: Node) -> void:
-	_border_companion = layer
-	_apply_present_parent()
-
 
 func set_mode(mode: int) -> void:
 	_mode = mode
@@ -322,20 +311,6 @@ func _update_visibility() -> void:
 		_district_borders.visible = quad_ready and _mode == OverlayMode.MODE.ADMIN_DISTRICTS \
 			and _district_borders.has_geometry()
 	visible = (use_vector_arrows and has_vector_arrows()) or (quad_ready and not use_vector_arrows)
-	_apply_present_parent()
-
-
-func _apply_present_parent() -> void:
-	if not is_inside_tree():
-		return
-	var above := _mode == OverlayMode.MODE.ADMIN_DISTRICTS and visible and _above_hud_host != null
-	var target: Node = _above_hud_host if above else _map_parent
-	if target != null and get_parent() != target:
-		reparent(target, false)
-	if _above_hud_host != null and _above_hud_host.has_method("set_presenting"):
-		_above_hud_host.set_presenting(above)
-	if _border_companion != null and _border_companion.has_method("set_present_above_overlay"):
-		_border_companion.set_present_above_overlay(above)
 
 func _build_quad_mesh(bounds: Rect2, wrap_period_x: float = 0.0) -> Mesh:
 	# 与 HexRenderer._build_world_quad_mesh 尺寸一致，但额外带 UV，

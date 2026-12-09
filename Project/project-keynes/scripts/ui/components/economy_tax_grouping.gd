@@ -2,7 +2,7 @@ extends RefCounted
 
 ## 国家财政总面板的多维度税收分组计算（所得税 / 交易税与关税 / 营业税）。
 ## 优先复用 TaxGroupMap 的统一轴表 SUBJECT_AXES 与 build_axis()（按时代/产业/产物/
-## 产品线/物资三层/职业阶层），确保总面板、地方面板、对象详情三处组名一致；
+## 产品线/物资三层/岗位/职业阶层），确保总面板、地方面板、对象详情三处组名一致；
 ## 在缺少编译期 catalog 列（例如轻量级 UI 测试）时，退回静态目录推导。
 
 const TaxGroupMapScript := preload("res://scripts/country/tax_group_map.gd")

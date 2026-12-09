@@ -3,25 +3,31 @@
 int32_t pod_country_district_limit(const pk::RuntimeCountryPodSnapshot &state,
                                    const pk::RuntimeCountryPodCatalog &catalog,
                                    int32_t slot) {
+    int32_t era_limit = 1, era_radius = 45;
+    pk::admin_district_era_baseline(pod_country_era_index(state, catalog, slot),
+                                    era_limit, era_radius);
     if (slot >= 0 && slot < static_cast<int32_t>(state.country_district_limits.size()) &&
         state.country_district_limits[static_cast<size_t>(slot)] > 0) {
-        return state.country_district_limits[static_cast<size_t>(slot)];
+        return std::clamp<int32_t>(
+            std::max(era_limit, state.country_district_limits[static_cast<size_t>(slot)]),
+            1, 32);
     }
-    int32_t limit = 1, radius = 15;
-    pk::admin_district_era_baseline(pod_country_era_index(state, catalog, slot), limit, radius);
-    return limit;
+    return std::clamp<int32_t>(era_limit, 1, 32);
 }
 
 int32_t pod_country_district_radius(const pk::RuntimeCountryPodSnapshot &state,
                                     const pk::RuntimeCountryPodCatalog &catalog,
                                     int32_t slot) {
+    int32_t era_limit = 1, era_radius = 45;
+    pk::admin_district_era_baseline(pod_country_era_index(state, catalog, slot),
+                                    era_limit, era_radius);
     if (slot >= 0 && slot < static_cast<int32_t>(state.country_district_radii.size()) &&
         state.country_district_radii[static_cast<size_t>(slot)] > 0) {
-        return state.country_district_radii[static_cast<size_t>(slot)];
+        return std::clamp<int32_t>(
+            std::max(era_radius, state.country_district_radii[static_cast<size_t>(slot)]),
+            10, 1000);
     }
-    int32_t limit = 1, radius = 15;
-    pk::admin_district_era_baseline(pod_country_era_index(state, catalog, slot), limit, radius);
-    return radius;
+    return std::clamp<int32_t>(era_radius, 10, 1000);
 }
 
 pk::AdminDistrictTopology pod_district_topology(const pk::RuntimeCountryPodCatalog &catalog,

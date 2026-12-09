@@ -408,19 +408,9 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
 	}
 
 #include "economy_runtime_catalog_needs_and_signatures.inc"
-    _state_owner_signature = -1;
-    for (size_t p = 0; p < _profession_state_service_only.size() &&
-         _state_owner_signature < 0; ++p) {
-        if (_profession_state_service_only[p] == 0) continue;
-        for (size_t eth = 0; eth < _ethnicity_ids.size(); ++eth) {
-            const int32_t signature = signature_for_profession_ethnicity(
-                static_cast<int32_t>(p), static_cast<int32_t>(eth));
-            if (signature >= 0) {
-                _state_owner_signature = signature;
-                break;
-            }
-        }
-    }
+    // State lots resolve their sentinel owner inside compile_building_catalog,
+    // from the unique state-building owner profession rather than whichever
+    // state-service profession happens to sort first.
     if (!compile_building_catalog(catalog, error)) return false;
     if (!compile_technology_tags(_building_technology_tag_offsets,
             _building_technology_tags, _building_type_ids.size(),

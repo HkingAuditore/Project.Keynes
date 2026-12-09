@@ -538,11 +538,11 @@ func _audit(catalog: Dictionary) -> void:
 		early_institution.output_good_ids == PackedStringArray(["technology_points"]))
 	var classical_fishery = load(
 		"res://data/economy/buildings/method_marine_fish_collector_r2.tres")
-	_expect("preindustrial collectors are owned and staffed by their trade",
+	_expect("preindustrial collectors keep a trade owner and a separate labor crew",
 		String(classical_fishery.owner_profession_id) == "fisher" and
-		classical_fishery.employee_profession_ids == PackedStringArray(["fisher"]) and
+		classical_fishery.employee_profession_ids == PackedStringArray(["worker"]) and
 		String(commercial_hunting.owner_profession_id) == "hunter" and
-		commercial_hunting.employee_profession_ids == PackedStringArray(["hunter"]))
+		commercial_hunting.employee_profession_ids == PackedStringArray(["worker"]))
 	var industrial_gold_mine = load("res://data/economy/buildings/gold_mine.tres")
 	var industrial_silver_mine = load("res://data/economy/buildings/silver_mine.tres")
 	_expect("industrial bullion mines use capital and mine labor",

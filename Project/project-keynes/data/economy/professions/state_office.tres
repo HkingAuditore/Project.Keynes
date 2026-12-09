@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ProfessionProfile" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/data/profession_profile.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = &"state_office"
+display_name = "官署"
+profession_class_id = &"military"
+default_consumption_plan_id = &"owner_household"
+technology_tags = PackedStringArray()
+entry_savings_days = 0
+startup_capital_days = 0
+state_service_only = true

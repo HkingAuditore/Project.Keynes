@@ -74,6 +74,7 @@ var _compact := false
 var _docked := false
 var _player_controller = null
 var _country_rename: VBoxContainer
+var _country_view_model = null
 var _mobile_shell = CountryMobileShell.new()
 
 
@@ -129,7 +130,9 @@ func _ready() -> void:
 	var title_block := title_row.get_parent()
 	title_block.add_child(_country_rename)
 	title_block.move_child(_country_rename, title_row.get_index() + 1)
-	_country_rename.bind_button(title_row.get_node("CountryRenameButton") as Button)
+	var rename_button := title_row.get_node("CountryRenameButton") as Button
+	IconButton.apply(rename_button, &"action.rename", IconButton.SMALL, "给国家改名，下一个结算日生效")
+	_country_rename.bind_button(rename_button)
 	_country_rename.set_player_controller(_player_controller)
 	_setup_navigation()
 	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭国家事务")
@@ -316,6 +319,10 @@ func set_player_controller(controller) -> void:
 		_diplomacy_workspace.set_player_controller(controller)
 
 
+func set_country_view_model(view_model) -> void:
+	_country_view_model = view_model
+
+
 func current_section() -> String:
 	return _section_id
 
@@ -468,6 +475,11 @@ func notify_district_planning_result(ok: bool, msg: String, moved_id: int = 0, n
 		_politics_workspace.notify_district_planning_result(ok, msg, moved_id, new_center)
 
 
+func notify_district_command_settled(command_id: StringName, result: Dictionary) -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("notify_district_command_settled"):
+		_politics_workspace.notify_district_command_settled(command_id, result)
+
+
 ## Pure geometry, so the dock can be asserted without a live viewport: the
 ## shell's left edge, in viewport pixels, with `anchors_preset = 15` on the
 ## dialog. Split out because `_dialog.offset_left` cannot be read before
@@ -483,6 +495,7 @@ func refresh_summary(model: Dictionary) -> void:
 	if not visible:
 		return
 	_model = model
+	_apply_country_identity()
 	if _section_id == "technology" and _technology_workspace != null:
 		_technology_workspace.refresh_research(model)
 		return
@@ -532,10 +545,7 @@ func _apply_section() -> void:
 	_section_title.text = String(definition.get("title", definition.get("label", "国家")))
 	_section_subtitle.text = String(definition.get("subtitle", ""))
 	_section_title.add_theme_color_override("font_color", accent.lerp(UITokens.ARCHIVE_INK, 0.55))
-	_country_title.text = String(_model.get("country_name", "国家事务"))
-	if _country_rename != null:
-		_country_rename.set_current_name(String(_model.get("country_name", "")))
-	_country_subtitle.text = _country_summary_line()
+	_apply_country_identity()
 	_update_navigation_state()
 	_sync_docked_chrome()
 	var technology_open := _section_id == "technology"
@@ -589,6 +599,25 @@ func _apply_section() -> void:
 			_diplomacy_workspace.set_compact(_compact)
 		_mobile_shell.update_header(self)
 		return
+
+
+func _apply_country_identity() -> void:
+	var country_name := String(_model.get("country_name", "")).strip_edges()
+	_country_title.text = country_name
+	if _country_rename != null:
+		_country_rename.set_current_name(country_name)
+	_country_subtitle.text = _country_summary_line()
+
+
+func refresh_country_name() -> void:
+	if not visible or _country_view_model == null:
+		return
+	var country_name := String(_country_view_model.published_country_name()).strip_edges()
+	if country_name.is_empty():
+		return
+	_model["country_name"] = country_name
+	_apply_country_identity()
+	_mobile_shell.update_header(self)
 
 
 func _normalized_section(section_id: String) -> String:
