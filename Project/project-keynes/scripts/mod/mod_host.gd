@@ -8,7 +8,8 @@ extends Node
 
 const Loader = preload("res://scripts/mod/mod_loader.gd")
 
-## 按顺序扫描；`user://` 在前，便于玩家覆盖随包分发的 `res://mods`。
+## 按优先级扫描：越靠前优先级越高。`user://` 在前，加载器会让它后挂载，
+## 从而覆盖随包分发的 `res://mods`；同 id 也保留 `user://` 版本。
 const ROOTS := ["user://mods", "res://mods"]
 
 var _report: Dictionary = {}

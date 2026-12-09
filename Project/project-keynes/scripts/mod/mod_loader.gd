@@ -36,10 +36,12 @@ static var _id: RegEx
 
 
 ## 扫描若干根目录，读回每个子目录的清单。
-## 返回 [{"dir": String, "manifest": Dictionary, "issues": Array}]
+## 返回 [{"dir": String, "manifest": Dictionary, "issues": Array, "root_index": int}]
+## root_index 是该目录在 roots 里的位置：越靠前优先级越高（同名文件最终由它生效）。
 static func scan(roots: Array) -> Array:
 	var entries: Array = []
-	for root in roots:
+	for root_i in roots.size():
+		var root = roots[root_i]
 		var da := DirAccess.open(str(root))
 		if da == null:
 			continue
@@ -47,7 +49,7 @@ static func scan(roots: Array) -> Array:
 		dirs.sort()
 		for name in dirs:
 			var dir := str(root).path_join(name)
-			var entry := {"dir": dir, "manifest": {}, "issues": []}
+			var entry := {"dir": dir, "manifest": {}, "issues": [], "root_index": root_i}
 			var mpath := dir.path_join(MANIFEST_NAME)
 			if not FileAccess.file_exists(mpath):
 				entry.issues.append(_issue("E_MANIFEST_MISSING", mpath, "缺少 manifest.json"))
@@ -101,6 +103,19 @@ static func validate_manifest(m: Dictionary, where: String) -> Array:
 			issues.append(_issue("E_GAME_RANGE", where, "game.min / game.max 格式不对"))
 		elif lo[0] > hi[0] or (lo[0] == hi[0] and lo[1] > hi[1]):
 			issues.append(_issue("E_GAME_RANGE", where, "game.min 不能高于 game.max"))
+		else:
+			# 声明了兼容范围就要真的比对。读不到游戏版本（开发构建没配
+			# application/config/version）时跳过，不猜、也不误报。
+			var current := str(ProjectSettings.get_setting(
+				"application/config/version", "")).strip_edges()
+			if not current.is_empty():
+				var cur := _parse_range(current)
+				if not cur.is_empty() and (cur[0] < lo[0] or cur[0] > hi[0]
+						or (cur[0] == lo[0] and cur[1] < lo[1])
+						or (cur[0] == hi[0] and cur[1] > hi[1])):
+					issues.append(_issue("E_GAME_VERSION", where,
+						"包声明适配 %s..%s，当前游戏是 %s" % [
+							str(game.get("min")), str(game.get("max")), current]))
 
 	if m.get("api", -1) != API_VERSION:
 		issues.append(_issue("E_API", where, "api 必须是 %d（不做兼容猜测）" % API_VERSION))
@@ -175,9 +190,24 @@ static func resolve_order(entries: Array) -> Dictionary:
 		if pid.is_empty():
 			continue
 		if by_id.has(pid):
-			issues.append(_issue("E_PACK_DUPLICATE", pid, "同一个包 id 出现了两次"))
+			# 不同根目录里的同 id 是"高优先级来源覆盖低优先级"的正常用法，保留先扫描到的那个；
+			# 同一个根里撞 id 才是真的重复，两个都不挂。
+			if int(by_id[pid].get("root_index", 0)) != int(entry.get("root_index", 0)):
+				issues.append(_issue("W_PACK_OVERRIDDEN", pid,
+					"高优先级来源覆盖同 id 的包（保留 %s）" % str(by_id[pid].get("dir", "")),
+					"warning"))
+			else:
+				issues.append(_issue("E_PACK_DUPLICATE", pid, "同一个包 id 出现了两次"))
 			continue
 		by_id[pid] = entry
+
+	# 挂载先后决定同名文件谁生效：load_resource_pack(replace_files=true) 是后来者覆盖。
+	# roots 越靠前优先级越高（user:// 在 res:// 之前），所以 rank 取负的 root_index，
+	# 让高优先级来源排在后面挂载。
+	# 同 id 的情况不靠这里：扫描按 roots 顺序，resolve 保留先见到的那个，高优先级胜出。
+	var rank := {}
+	for pid in by_id:
+		rank[pid] = -int(by_id[pid].get("root_index", 0))
 
 	var deps := {}
 	for pid in by_id:
@@ -210,12 +240,13 @@ static func resolve_order(entries: Array) -> Dictionary:
 		for d in deps[pid]:
 			dependents[d].append(pid)
 
-	# Kahn，稳定输出：每轮按 id 排序取就绪节点。
+	# Kahn，稳定输出：每轮按"安装来源优先级 + id"排序取就绪节点。
+	# 依赖关系永远优先于来源优先级；同层才比较 res/user。
 	var ready: Array = []
 	for pid in by_id:
 		if int(indegree[pid]) == 0:
 			ready.append(pid)
-	ready.sort()
+	_sort_ready(ready, rank)
 
 	var order: Array = []
 	while not ready.is_empty():
@@ -228,7 +259,7 @@ static func resolve_order(entries: Array) -> Dictionary:
 				unlocked.append(waiter)
 		if not unlocked.is_empty():
 			ready.append_array(unlocked)
-			ready.sort()
+			_sort_ready(ready, rank)
 
 	if order.size() != by_id.size():
 		var stuck: Array = []
@@ -268,6 +299,36 @@ static func load_all(roots: Array) -> Dictionary:
 			if str(issue.get("severity", "error")) == "error":
 				blocked[str(entry.manifest.get("id", ""))] = true
 				break
+	# 跨包检查（缺必需依赖、同根重复 id）也要拦住挂载：
+	# 依赖缺失的包挂上去，运行时只会炸在更远的地方。
+	for issue in resolved.issues:
+		if str(issue.get("severity", "error")) != "error":
+			continue
+		var culprit := str(issue.get("where", ""))
+		if issue.get("code", "") in ["E_DEP_MISSING", "E_PACK_DUPLICATE"]:
+			blocked[culprit] = true
+
+	# 依赖链传递：必需依赖没挂上，依赖它的包也不能挂——否则等于挂了个半套内容。
+	# 只沿 requires 传播；load_after 只是排序偏好，缺了不影响正确性。
+	var by_id := {}
+	for entry in entries:
+		var eid := str(entry.manifest.get("id", ""))
+		if not eid.is_empty() and not by_id.has(eid):
+			by_id[eid] = entry
+	var changed := true
+	while changed:
+		changed = false
+		for pid in by_id:
+			if blocked.has(pid):
+				continue
+			var req = by_id[pid].manifest.get("requires", [])
+			if not (req is Array):
+				continue
+			for dep in req:
+				if blocked.has(str(dep)):
+					blocked[pid] = true
+					changed = true
+					break
 
 	var mounted: Array = []
 	for pid in resolved.order:
@@ -319,16 +380,29 @@ static func load_all(roots: Array) -> Dictionary:
 
 
 ## 已挂载包的 mods 字典，直接喂给内容身份。
-static func mods_map(entries: Array) -> Dictionary:
+## 只看 mounted：校验没过或被依赖拦下的包不能进身份，否则存档会记着"装过一个根本没生效的包"。
+static func mods_map(entries: Array, mounted: Array) -> Dictionary:
 	var out := {}
 	for entry in entries:
 		var pid := str(entry.manifest.get("id", ""))
-		if not pid.is_empty():
-			out[pid] = str(entry.manifest.get("save_impact", "additive"))
+		if pid.is_empty() or not mounted.has(pid):
+			continue
+		out[pid] = str(entry.manifest.get("save_impact", "additive"))
 	return out
 
 
 # ---------------------------------------------------------------- 小工具
+
+## 就绪队列排序：先按来源（res:// 随包 < user:// 玩家），同来源再按 id。
+## 排序键必须全序，否则同一组包的挂载顺序会不稳，确定性回放跟着失真。
+static func _sort_ready(ready: Array, rank: Dictionary) -> void:
+	ready.sort_custom(func(a, b):
+		var ra := int(rank.get(a, 0))
+		var rb := int(rank.get(b, 0))
+		if ra != rb:
+			return ra < rb
+		return str(a) < str(b))
+
 
 static func _semver_regex() -> RegEx:
 	if _semver == null:
