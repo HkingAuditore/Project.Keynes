@@ -881,7 +881,7 @@
 	"res://scripts/country/regime_effect_binding.gd": "d158e1acf50201a1692ae7910d90336a8923688f8fdfc6121c7500a3ab3ca374",
 	"res://scripts/country/tax_building_groups.gd": "314261d432dd76bf0dc0e2d2d684d34f80a88f16c1f3d4e3aa815dadbe475c25",
 	"res://scripts/country/tax_good_category_map.gd": "ed4d1d2c1dd55edbec9faa896c118848c1e1232ce69b1690d1e0a3839fc0b48d",
-	"res://scripts/country/tax_group_map.gd": "aa06809a3d42839e6fcb11a8c16b07f46e9cd624852cd63cf077002f75610bde",
+	"res://scripts/country/tax_group_map.gd": "8f2f01c102c1f13597da6475acdeb6cb754c3625e3aa7323b2d93fc63ae4c7ae",
 	"res://scripts/data/_registry_self_check.gd": "cc0472d93b1faeec5159f273c3e4aeeb161b6dc5ce7cae90b4151aefcdc9b2d4",
 	"res://scripts/data/building_profile.gd": "f66a81cd65b000fe7d2445f77681af1c4364a55031e5094b0ee525fcaa5c18a5",
 	"res://scripts/data/climate_profile.gd": "76d6a2aacd77b2704c7e211d59d6e6eff207177b3528965f74bdf12850f71bc3",

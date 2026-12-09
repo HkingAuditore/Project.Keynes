@@ -11,8 +11,11 @@ const PlanningBar = preload("res://scripts/ui/game_ui/district_planning_bar.gd")
 
 
 static func is_active(host) -> bool:
-	return bool(host._district_planning_active) and host._country_panel != null \
-		and host._country_panel.is_panel_open()
+	if host == null or not bool(host._district_planning_active):
+		return false
+	var hid_panel: bool = ("_district_planning_hid_country_panel" in host) \
+		and bool(host.get("_district_planning_hid_country_panel"))
+	return hid_panel or (host._country_panel != null and host._country_panel.is_panel_open())
 
 
 static func _selected_cell(host) -> int:
@@ -50,11 +53,13 @@ static func set_active(host, active: bool, moving_district_id: int = 0) -> void:
 		host._district_boundary_session = BoundaryRoutes.new_session(boundary_district_id)
 	elif not host._district_boundary_session.is_empty():
 		BoundaryRoutes.end(host)
-	if host._district_hover_layer != null:
+	if host._district_hover_layer != null and host._district_hover_layer.has_method("set_planning_mode"):
 		host._district_hover_layer.set_planning_mode(active)
 	if active:
 		if host._country_panel != null and host._country_panel.is_panel_open():
-			host._country_panel.set_docked(true)
+			if "_district_planning_hid_country_panel" in host:
+				host.set("_district_planning_hid_country_panel", true)
+			host._country_panel.visible = false
 		var already_admin: bool = host._map_overlay_toolbar != null \
 			and host._map_overlay_toolbar.has_method("active_mode") \
 			and int(host._map_overlay_toolbar.call("active_mode")) == OverlayMode.MODE.ADMIN_DISTRICTS
@@ -72,12 +77,21 @@ static func set_active(host, active: bool, moving_district_id: int = 0) -> void:
 	_dismiss_bar(host)
 	if host._player_controller != null and host._player_controller.has_method("clear_cell_highlights"):
 		host._player_controller.clear_cell_highlights()
-	if host._district_planning_enabled_overlay:
-		host._district_planning_enabled_overlay = false
-		host.map_overlay_cleared.emit()
+	if "_district_planning_enabled_overlay" in host and bool(host.get("_district_planning_enabled_overlay")):
+		host.set("_district_planning_enabled_overlay", false)
+		if host.has_signal("map_overlay_cleared"):
+			host.map_overlay_cleared.emit()
+	var restore_panel: bool = ("_district_planning_hid_country_panel" in host) \
+		and bool(host.get("_district_planning_hid_country_panel"))
+	if "_district_planning_hid_country_panel" in host:
+		host.set("_district_planning_hid_country_panel", false)
 	if host._country_panel != null:
-		host._country_panel.exit_district_planning()
-		if host._country_panel.is_panel_open() and host._country_panel.is_docked():
+		if host._country_panel.has_method("exit_district_planning"):
+			host._country_panel.exit_district_planning()
+		if restore_panel:
+			host._country_panel.visible = true
+		if host._country_panel.has_method("is_panel_open") and host._country_panel.is_panel_open() \
+				and host._country_panel.has_method("is_docked") and host._country_panel.is_docked():
 			host._country_panel.set_docked(false)
 
 
@@ -233,7 +247,10 @@ static func confirm_selected(host, custom_name: String = "") -> bool:
 	if host._country_panel != null:
 		host._country_panel.notify_district_planning_result(ok, msg, moving_id if is_move else 0, cell_index)
 	if ok and is_active(host):
-		_render_bar_idle(host)
+		if host.has_method("_on_district_planning_toggled"):
+			host._on_district_planning_toggled(false)
+		else:
+			set_active(host, false)
 	return ok
 
 

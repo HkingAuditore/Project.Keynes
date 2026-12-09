@@ -63,6 +63,11 @@ func open_country_section(host, section_id: String, economy_chapter: String = ""
 		host._close_era_panel()
 	if host._country_panel == null or host._country_view_model == null:
 		return
+	if host.has_method("is_district_planning_active") and host.is_district_planning_active():
+		if "_district_planning_hid_country_panel" in host:
+			host.set("_district_planning_hid_country_panel", false)
+		if host.has_method("_on_district_planning_toggled"):
+			host._on_district_planning_toggled(false)
 	var was_open := bool(host._country_panel.is_panel_open())
 	var was_docked := bool(host._country_panel.is_docked())
 	var prev_section := String(host._country_panel.current_section())

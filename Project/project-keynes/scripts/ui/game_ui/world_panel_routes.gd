@@ -242,6 +242,7 @@ var _district_planning_hover_cell := -1
 var _district_planning_selected_cell := -1
 var _district_planning_selected_preview: Dictionary = {}
 var _district_planning_bar: PanelContainer = null
+var _district_planning_hid_country_panel := false
 var _district_planning_enabled_overlay := false
 ## 手动划界会话(空字典 = 未在划界),见 district_boundary_brush_routes.gd。
 var _district_boundary_session: Dictionary = {}
