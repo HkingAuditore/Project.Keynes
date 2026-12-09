@@ -22,11 +22,13 @@
 
 ## 玩家侧：关掉、排序、看日志
 
-游戏里「暂停菜单 → 内容包」列出所有扫描到的包，点一下就能关闭或重新启用。
+游戏里「暂停菜单 → 内容包」列出所有扫描到的包。一行三个按钮：点包名关闭或重新启用，
+右边的 ↑ ↓ 调换与相邻包的位置。
 
-- 开关**重启后生效**：pck 挂上就卸不掉，这是引擎限制。
+- 开关与排序都**重启后生效**：pck 挂上就卸不掉，这是引擎限制。
 - 关闭（`disabled`）与删目录是两回事：关掉的包仍在存档身份里，只是这次不加载。
   带原生状态的包被删掉会让旧档读不回来，被关掉则只是拒绝加载并说明原因。
+- 排序只在**彼此没有依赖关系**的包之间起作用。行首的上移、行末的下移会置灰。
 - 设置存在 `user://mods.cfg`，纯文本，玩家也能直接改：
 
 ```ini
@@ -287,14 +289,14 @@ godot --headless --path Project/project-keynes --script res://tools/verify_pack_
 godot --headless --path Project/project-keynes --script res://tools/verify_mod_ui.gd
 ```
 
-五个脚本都在 `user://` 下造素材、跑完自动清理，不碰工程内文件，也不需要任何手工准备：
+五个脚本共 158 项断言，都在 `user://` 下造素材、跑完自动清理，不碰工程内文件，也不需要任何手工准备：
 
-- `verify_mod_loader` —— 扫描、字段校验、依赖/冲突/顺序、关停、脚本入口。
-- `verify_content_identity` —— 内容分级、聚合哈希、读档判定（含 `content_version` 变化）。
-- `verify_mod_host` —— 启动入口：挂载、幂等、关停后重启不挂。
-- `verify_pack_roundtrip` —— 自己造源码目录、自己打包，验证「打包 → 校验 → 挂载 →
+- `verify_mod_loader`（58）—— 扫描、字段校验、依赖/冲突/顺序、关停、脚本入口。
+- `verify_content_identity`（60）—— 内容分级、聚合哈希、读档判定（含 `content_version` 变化）。
+- `verify_mod_host`（11）—— 启动入口：挂载、幂等、关停后重启不挂。
+- `verify_pack_roundtrip`（14）—— 自己造源码目录、自己打包，验证「打包 → 校验 → 挂载 →
   内容可见 → 脚本实例化 → 配置落地」整条链路。
-- `verify_mod_ui` —— 暂停菜单「内容包」页面渲染与开关落盘（写到临时设置文件）。
+- `verify_mod_ui`（15）—— 暂停菜单「内容包」页面渲染、开关与排序落盘（写到临时设置文件）。
 
 打包逻辑本身在 `scripts/mod/mod_packer.gd`，`tools/pack_mod.gd` 只是命令行外壳；
 自检走的是同一个类，路径规则不会两处各写一遍。
