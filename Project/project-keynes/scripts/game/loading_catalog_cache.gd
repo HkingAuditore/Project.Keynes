@@ -15,9 +15,6 @@ const SNAPSHOT_FILES := [
 	"economy.res", "effect.res", "display.res",
 	"technology.res", "effect_extensions.res", "research.res",
 ]
-## 内容包改变了模拟内容时置位：任何预烘快照都已过期，prepare() 一律早退，改由源编译器现场构建。
-## 开关放在缓存里而不是各调用点，是为了让新增的调用点自动继承，不会漏判。
-static var bypass_prebake := false
 static var _ready := false
 static var _economy: Dictionary = {}
 static var _effect: Resource
@@ -61,8 +58,6 @@ static func invalidate() -> void:
 	_research.clear()
 
 static func prepare(ext: Object, frame_gate = null, directory: String = DIRECTORY) -> void:
-	if bypass_prebake:
-		return
 	if _ready:
 		return
 	var manifest_path := directory.path_join("sources.json")

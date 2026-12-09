@@ -17,7 +17,6 @@ config/icon="res://assets/ui/paper_hud/app_icon.png"
 
 [autoload]
 
-ModHost="*res://scripts/mod/mod_host.gd"
 GameSettings="*res://scripts/game/game_settings_service.gd"
 GameAudio="*res://scripts/audio/game_audio_service.gd"
 GameSave="*res://scripts/game/game_save_coordinator.gd"
