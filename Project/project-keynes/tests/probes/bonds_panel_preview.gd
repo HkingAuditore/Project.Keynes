@@ -58,11 +58,14 @@ func status() -> Dictionary:
     var steps: Array = [0, 0, 500, 500, 500, 1200, 1200, 1800]
     var debt: int = int(steps[mini(_n - 1, steps.size() - 1)]) * 10000
     return {
-        \"ok\": true, \"outstanding\": debt, \"rating\": \"A-\",
-        \"tranches\": [{\"id\": 1, \"principal\": 18000000, \"coupon_bp\": 200, \"next_due_day\": 90}],
+        \"ok\": true, \"outstanding\": debt, \"rating\": \"BBB\",
+        \"tranches\": [{\"id\": 1, \"principal\": 18000000, \"coupon_bp\": 250, \"next_due_day\": 90}],
         \"next_due_day\": 90, \"debt_cap\": 50000000, \"treasury_cash\": 99000000,
-        \"defaults\": 0, \"misses\": 1, \"annual_base\": 20000000,
+        \"defaults\": 1, \"misses\": 1, \"annual_base\": 20000000,
     }
+func consequence_status() -> Dictionary:
+    return {\"ok\": true, \"active\": true, \"rows\": 1,
+        \"days_left\": 240, \"last_default_day\": 240}
 """
 	s.reload()
 	return s

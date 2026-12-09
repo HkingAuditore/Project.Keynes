@@ -42,6 +42,8 @@ var _viewport_refit_pending := false
 var _session_request: Dictionary = {}
 ## 国债模块（玩家自己的国家）。不接也能玩，接了只是多一层财政玩法。
 var _country_bonds: Node = null
+## 违约后果绑定：把 default 事件接进原生 ModifierFacade。零存档、可关闭。
+var _bond_consequences: Node = null
 ## 平准仓模块。独立于国债，删掉挂载点即回到没有平准仓的市场。
 var _stabilization: Node = null
 ## 派生标签层（框架）。只读快照、零存档、可关闭；事件/AI/UI 只读它。
@@ -355,6 +357,7 @@ func _setup_country_bonds(generator: MapGenerator) -> void:
 	if not _ensure_country_bonds():
 		return
 	_country_bonds.bind(generator, _runtime_host, _player_controller, _world_clock)
+	_ensure_bond_consequences(generator)
 	_setup_bond_ai(generator)
 	var layer: Node = _ui_manager.get_node_or_null("UIRoot/ModalLayer")
 	if layer != null and _country_bonds.has_method("attach_ui"):
@@ -392,6 +395,25 @@ func _ensure_country_bonds() -> bool:
 	if _player_controller.has_method("attach_country_bonds"):
 		_player_controller.attach_country_bonds(_country_bonds)
 	return true
+
+
+## 违约后果：读档后 modifier 行由原生存档承载，这里只重建观察者。
+func _ensure_bond_consequences(generator) -> void:
+	if _bond_consequences != null or _country_bonds == null:
+		return
+	var script = load("res://scripts/economy/bonds/bond_consequence_binding.gd")
+	if script == null:
+		return
+	_bond_consequences = script.new()
+	_bond_consequences.name = "BondConsequenceBinding"
+	add_child(_bond_consequences)
+	var facade = generator.get("_modifier_facade") if generator != null else null
+	var handle := 0
+	if _player_controller != null \
+			and _player_controller.has_method("get_player_country_handle"):
+		handle = int(_player_controller.get_player_country_handle())
+	_bond_consequences.configure(facade, _country_bonds, handle, _world_clock)
+	_country_bonds.attach_consequences(_bond_consequences)
 
 
 ## 平准仓：与国债同样的两段式创建/绑定。节点在读档前就存在，
@@ -556,6 +578,7 @@ func _setup_dashboard() -> void:
 	var refs := {
 		"clock": _world_clock,
 		"bonds": _country_bonds,
+		"bond_consequences": _bond_consequences,
 		"stabilization": _stabilization,
 		"orders": _state_orders,
 		"equity": _equity,

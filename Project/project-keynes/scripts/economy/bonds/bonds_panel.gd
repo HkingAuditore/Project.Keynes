@@ -19,6 +19,7 @@ var _backdrop: ColorRect = null
 var _window: PanelContainer = null
 var _title: Label = null
 var _rating: Label = null
+var _penalty: Label = null
 var _facts: Dictionary = {}
 var _list: VBoxContainer = null
 var _hint: Label = null
@@ -111,6 +112,9 @@ func _build_window() -> void:
 
 	column.add_child(_label("以未来财政收入为担保，向本国居民借款；每 90 日付息一次。",
 		UITokens.UI_FONT, 13, UITokens.CHRONICLE_MUTED))
+	_penalty = _label("", UITokens.UI_FONT_BOLD, 13, UITokens.CHRONICLE_MUTED)
+	_penalty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_penalty)
 	column.add_child(_rule())
 
 	var grid := GridContainer.new()
@@ -258,7 +262,8 @@ func _on_settled(event: Dictionary) -> void:
 	elif kind == "miss":
 		_set_hint("第 %d 日国库不足，本期利息展期。" % int(event.get("day", 0)))
 	elif kind == "default":
-		_set_hint("第 %d 日违约，票息上浮。" % int(event.get("day", 0)))
+		_set_hint("第 %d 日违约：票息上浮，且全国产出 -10%%、贸易 -15%%、满意度 -10 点（12 个月）。" \
+			% int(event.get("day", 0)))
 	_refresh()
 
 
@@ -297,6 +302,22 @@ func _refresh() -> void:
 	_rating.text = "%s" % String(status.get("rating", "—"))
 	_rating.add_theme_color_override("font_color",
 		UITokens.CHRONICLE_RED if defaults > 0 else UITokens.CHRONICLE_BRASS)
+
+	if _penalty != null:
+		var consequence: Dictionary = {}
+		if _bonds.has_method("consequence_status"):
+			consequence = _bonds.consequence_status()
+		if bool(consequence.get("active", false)):
+			_penalty.text = "主权违约生效中：产出 -10% · 贸易 -15% · 满意度 -10 点，剩余 %d 日" \
+				% maxi(int(consequence.get("days_left", 0)), 0)
+			_penalty.add_theme_color_override("font_color", UITokens.CHRONICLE_RED)
+		elif int(consequence.get("last_default_day", -1)) >= 0:
+			_penalty.text = "已恢复信用：上次违约第 %d 日，负面效果已结束。" \
+				% int(consequence.get("last_default_day", 0))
+			_penalty.add_theme_color_override("font_color", UITokens.FAMILY_GREEN)
+		else:
+			_penalty.text = "按时付息可维持信用；一旦违约，全国产出、贸易和满意度都会下降。"
+			_penalty.add_theme_color_override("font_color", UITokens.CHRONICLE_MUTED)
 
 	for child in _list.get_children():
 		child.queue_free()

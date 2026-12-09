@@ -18,6 +18,9 @@ signal failed(code: String, detail: String)
 ## POD 命令走到终态：code 3=Committed, 5=RejectedAtExecution, 6=Faulted。
 signal receipt_terminal(request_id: int, code: int, reason: String)
 
+## 违约后果绑定（可选）：只提供只读状态给面板，账本不依赖它。
+var _consequences: Node = null
+
 const Ledger = preload("res://scripts/economy/bonds/bond_ledger.gd")
 const Book = preload("res://scripts/economy/bonds/bond_book.gd")
 const Picker = preload("res://scripts/economy/bonds/cohort_picker.gd")
@@ -98,6 +101,17 @@ func bind(generator, runtime_host, player_controller, clock) -> void:
 
 func is_ready() -> bool:
 	return _bound and _handle != 0
+
+
+## 由 player_game 在挂载违约后果节点后注入。账本逻辑完全不读它。
+func attach_consequences(node: Node) -> void:
+	_consequences = node
+
+
+func consequence_status() -> Dictionary:
+	if _consequences != null and _consequences.has_method("status"):
+		return _consequences.status()
+	return {}
 
 
 ## 玩家国家句柄，给 AI 调度层排除自己用。
