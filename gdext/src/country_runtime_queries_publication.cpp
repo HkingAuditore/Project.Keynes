@@ -237,7 +237,7 @@ bool NativeCountryRuntime::export_pod_snapshot(
     out.admin_cash_spent_total = _admin_cash_spent_total;
     out.district_topology_hash = _district_topology_hash;
     out.country_district_limits.resize(out.country_count, 1);
-    out.country_district_radii.resize(out.country_count, 15);
+    out.country_district_radii.resize(out.country_count, kAdminDistrictDefaultRadiusCost);
     for (uint32_t slot = 0; slot < out.country_count; ++slot) {
         out.country_district_limits[slot] = country_district_limit(static_cast<int32_t>(slot));
         out.country_district_radii[slot] = country_district_radius_cost(static_cast<int32_t>(slot));

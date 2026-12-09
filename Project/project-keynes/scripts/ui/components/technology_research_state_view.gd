@@ -68,6 +68,24 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 		if owner._available != null and owner._available.has_method("set_compass"):
 			owner._available.set_compass(owner._state.compass, owner._state.endowment_only)
 	owner._tree.patch_states(states, progress)
+	# Unknown-node condition summaries depend only on the states, the signal
+	# evidence and development progress. Most research days change none of them
+	# (only progress points move), so reuse the last result instead of
+	# re-evaluating every visible node's conditions each day.
+	var snapshot: Dictionary = owner._research.get("research_signal_snapshot", {})
+	var summary_key := hash([
+		states,
+		snapshot.get("signal_ids", PackedInt32Array()),
+		snapshot.get("counts", PackedInt32Array()),
+		snapshot.get("first_days", PackedInt64Array()),
+		snapshot.get("first_cells", PackedInt32Array()),
+		owner._development.get("progress_by_signal", {}),
+	])
+	if summary_key != owner._state.unknown_summary_key:
+		owner._state.unknown_summary_key = summary_key
+		owner._state.unknown_summaries = \
+			TechnologyWorkspace.TechnologyDetails._unknown_condition_summaries(owner, states)
+		owner._tree.set_unknown_condition_summaries(owner._state.unknown_summaries)
 	owner._available.patch_states(states, progress)
 	if owner._overview_host != null and owner._overview_host.visible:
 		owner._overview.patch_states(states)

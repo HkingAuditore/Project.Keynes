@@ -335,7 +335,8 @@ func is_player_workspace_open(host) -> bool:
 		return true
 	if host.is_narrative_chronicle_open() or host.is_annual_report_open():
 		return true
-	if host._right_panel != null and (host._right_panel.building_workspace_open()
+	if host._right_panel != null and host._right_panel.visible \
+			and (host._right_panel.building_workspace_open()
 			or host._right_panel.family_workspace_open()
 			or host._right_panel.military_dossier_open()):
 		return true

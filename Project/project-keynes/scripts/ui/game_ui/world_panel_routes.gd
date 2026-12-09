@@ -81,7 +81,9 @@ const BUILDING_WORKSPACE_REFRESH_MSEC := 1000
 # Technology section uses a tighter window so research/queue/owned stay close to
 # the worker replica at 50x. Native state is still committed every sim day.
 const COUNTRY_UI_REFRESH_INTERVAL_MSEC := 250
-const COUNTRY_UI_TECH_REFRESH_INTERVAL_MSEC := 50
+const COUNTRY_UI_TECH_REFRESH_INTERVAL_MSEC := 500
+const COUNTRY_UI_REFRESH_BACKOFF_FACTOR := 6.0
+const COUNTRY_UI_REFRESH_BACKOFF_CAP_MSEC := 2000
 
 # Soft country commits arrive every simulated day; research toast only needs
 # wall-clock sampling so 50x does not snapshot the tech plane each day.
@@ -387,13 +389,18 @@ func _flush_country_panel_refresh() -> void:
 		return
 	_country_refresh_queued = false
 	_country_refresh_timer_active = false
-	refresh_country_summary()
+	var refresh_timing := refresh_country_summary()
 	_country_dirty_domains &= ~section_mask
 	_country_refresh_reason = ""
 	var interval := COUNTRY_UI_TECH_REFRESH_INTERVAL_MSEC \
 		if section_mask == COUNTRY_DIRTY_TECHNOLOGY \
 		else COUNTRY_UI_REFRESH_INTERVAL_MSEC
-	_country_next_refresh_ms = now_ms + interval
+	# 刷新耗时自适应退避：高速模拟下每帧都有提交，固定间隔小于刷新耗时时，
+	# 面板会每帧整页重建，主线程全被占满。只改展示频率，不读写模拟状态。
+	var spent_ms := float(refresh_timing.get("elapsed_ms", 0.0))
+	interval = maxi(interval, mini(COUNTRY_UI_REFRESH_BACKOFF_CAP_MSEC,
+		int(spent_ms * COUNTRY_UI_REFRESH_BACKOFF_FACTOR)))
+	_country_next_refresh_ms = Time.get_ticks_msec() + interval
 
 
 # SceneTreeTimer advances on frame delta, which can land a millisecond before

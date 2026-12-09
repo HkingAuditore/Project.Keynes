@@ -46,7 +46,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	var uncovered_cells: PackedInt32Array = districts_snapshot.get("uncovered_cells", PackedInt32Array())
 	var total_owned_land := int(districts_snapshot.get("total_owned_land_cells", 0))
 	var district_limit := int(districts_snapshot.get("district_limit", 1))
-	var radius_cost := int(districts_snapshot.get("district_radius_cost", 45))
+	var radius_cost := int(districts_snapshot.get("district_radius_cost", 25))
 	var water_cap := int(districts_snapshot.get("water_capability", 0))
 	var country_slot := maxi(0, int(districts_snapshot.get("country_slot", 0)))
 

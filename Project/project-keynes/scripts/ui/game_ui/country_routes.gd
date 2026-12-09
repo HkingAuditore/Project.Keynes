@@ -194,9 +194,11 @@ func close_country_panel(host) -> void:
 	host._country_refresh_queued = false
 	host._country_refresh_timer_active = false
 	host._country_next_refresh_ms = 0
+	if host.has_method("_on_district_planning_toggled") and host.is_district_planning_active():
+		if "_district_planning_hid_country_panel" in host:
+			host.set("_district_planning_hid_country_panel", false)
+		host._on_district_planning_toggled(false)
 	if host._country_panel != null and host._country_panel.is_panel_open():
-		if host.has_method("_on_district_planning_toggled") and host.is_district_planning_active():
-			host._on_district_planning_toggled(false)
 		host._country_panel.set_docked(false)
 		host._country_panel.close_panel()
 	_dock_routes.on_panel_closed(host)

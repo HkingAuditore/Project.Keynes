@@ -43,12 +43,32 @@ int64_t NativeEconomyRuntime::family_population_in_cell(
     return total;
 }
 
+int32_t NativeEconomyRuntime::family_count_in_cell(int32_t cell) const {
+    if (cell < 0 || cell >= _cell_count.get()) return 0;
+    if (!_family_indices_dirty &&
+        _family_cell_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
+        return _family_cell_offsets[static_cast<size_t>(cell) + 1] -
+            _family_cell_offsets[static_cast<size_t>(cell)];
+    }
+    std::vector<uint64_t> handles;
+    for (const auto &edge : family_memberships()) {
+        int32_t slot = -1;
+        if (edge.people <= 0 ||
+            !population_store().valid_handle(edge.cohort_handle, slot) ||
+            population_store().page_cell[slot / COHORT_PAGE_SIZE] != cell)
+            continue;
+        if (std::find(handles.begin(), handles.end(), edge.family_handle) ==
+            handles.end()) handles.push_back(edge.family_handle);
+    }
+    return static_cast<int32_t>(handles.size());
+}
+
 int64_t NativeEconomyRuntime::family_dispatchable_population_in_cell(
         uint64_t family_handle, int32_t cell) const {
     int32_t family = -1;
     if (!families_store().valid_handle(family_handle, family) || cell < 0 ||
         cell >= _cell_count.get()) return 0;
-    int64_t total = 0, civilians = 0, merchants = 0;
+    int64_t civilians = 0, merchants = 0;
     const bool csr = _family_member_offsets.size() == families_store().active.size() + 1;
     const int32_t begin = csr ? _family_member_offsets[family] : 0;
     const int32_t end = csr ? _family_member_offsets[family + 1]
@@ -60,17 +80,23 @@ int64_t NativeEconomyRuntime::family_dispatchable_population_in_cell(
         if (edge.family_handle != family_handle || edge.people <= 0 ||
             !population_store().valid_handle(edge.cohort_handle, slot) ||
             population_store().page_cell[slot / COHORT_PAGE_SIZE] != cell) continue;
-        total += edge.people;
         const int32_t signature = population_store().signature_id[slot];
         if (profession_is_state_service_only(_signatures[signature].profession_id)) continue;
         civilians += edge.people;
         if (is_merchant_slot(slot)) merchants += edge.people;
     }
-    // 留下当地最后一名族人及最后一名商人，军人不参与派遣。
+    // 家族人口可全部迁走，军人不参与派遣；
+    // 只在当地仍有其他人留下时，为本地市场保留最后一名商人。
+    int64_t cell_people = 0, sat = 0;
+    population_store().for_each_in_cell(cell, [&](int32_t slot) {
+        cell_people = saturating_add(cell_people,
+            std::max<int64_t>(0, population_store().population[slot]), sat);
+    });
+    if (civilians >= cell_people) return std::max<int64_t>(0, civilians);
     const int64_t merchant_capacity = std::max<int64_t>(0,
         living_merchant_population(cell) - 1);
-    return std::max<int64_t>(0, std::min(total - 1,
-        civilians - std::max<int64_t>(0, merchants - merchant_capacity)));
+    return std::max<int64_t>(0,
+        civilians - std::max<int64_t>(0, merchants - merchant_capacity));
 }
 
 int64_t NativeEconomyRuntime::anonymous_population_in_cell(int32_t cell) const {
@@ -127,11 +153,7 @@ bool NativeEconomyRuntime::colonization_destination_family_allowed(
         uint64_t family_handle, int32_t cell) const {
     if (family_handle == 0 || cell < 0 || cell >= _cell_count.get()) return false;
     if (family_population_in_cell(family_handle, cell) > 0) return true;
-    if (_family_cell_offsets.size() != static_cast<size_t>(_cell_count.get() + 1))
-        return true;
-    const int32_t count = _family_cell_offsets[static_cast<size_t>(cell) + 1] -
-        _family_cell_offsets[static_cast<size_t>(cell)];
-    return count < _family_max_per_cell.get();
+    return family_count_in_cell(cell) < _family_max_per_cell.get();
 }
 
 bool NativeEconomyRuntime::plan_family_colonization_route(

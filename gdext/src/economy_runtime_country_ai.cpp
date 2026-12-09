@@ -371,7 +371,7 @@ void NativeEconomyRuntime::process_country_ai_colonization_intents(int64_t day_i
             const int64_t share = maximum * std::max(0, intent.population_share_bp) / 10000;
             const int64_t population = std::clamp<int64_t>(share, intent.min_population, maximum);
             if (pending_family_expedition_target_taken(intent.country_handle, intent.target_cell) ||
-                family_population_in_cell(static_cast<uint64_t>(family_handles[i]), sources[i]) <=
+                family_population_in_cell(static_cast<uint64_t>(family_handles[i]), sources[i]) <
                     population)
                 continue;
             // Relocate must not strip a healthy source city below the AI floor;

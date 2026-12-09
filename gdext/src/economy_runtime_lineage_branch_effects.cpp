@@ -168,8 +168,10 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
         const int64_t seats = std::max<int64_t>(1, saturating_mul(
             std::max<int64_t>(1, group.count),
             std::max<int64_t>(1, type.owner_slots_per_building), sat));
+        const int64_t unfilled_seats = std::max<int64_t>(0,
+            saturating_sub(seats, std::max<int64_t>(0, group.filled_owner), sat));
         const int64_t per_owner_day = merchant_retail_owner_income_per_day(
-            group.cell, seats, seats, sat);
+            group.cell, 1, unfilled_seats, sat);
         quote.owner_income_per_day = per_owner_day;
         quote.disposable_survival_power_per_day = per_owner_day;
         quote.cash_receipt = saturating_mul(per_owner_day, seats, sat);

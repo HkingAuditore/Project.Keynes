@@ -297,7 +297,7 @@ func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dicti
 	stock.resize(goods.size())
 	stock.fill(100000000)
 	# Zero soft tools so we isolate pure hard-input + tech output/input coupling!
-	for tg in ["chipped_stone_tools", "bronze_tools", "tools", "precision_tools"]:
+	for tg in ["chipped_stone_tools", "copper_tools", "bronze_tools", "tools", "precision_tools"]:
 		var ti := goods.find(tg)
 		if ti >= 0:
 			stock[ti] = 0

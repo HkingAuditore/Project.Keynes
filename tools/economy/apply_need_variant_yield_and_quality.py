@@ -76,6 +76,7 @@ RULES: Dict[Tuple[str, Tuple[str, ...]], Tuple[Optional[List[int]], float, float
     ("home_energy", ("electricity",)): (None, 1.078, 0.90, "", 0.0, 0.0),
 
     ("work_equipment", ("chipped_stone_tools",)): (None, 1.00, 0.15, "", 0.0, 0.0),
+    ("work_equipment", ("copper_tools",)): (None, 1.08, 0.28, "", 0.0, 0.0),
     ("work_equipment", ("bronze_tools",)): (None, 1.15, 0.40, "", 0.0, 0.0),
     ("work_equipment", ("tools",)): (None, 1.30, 0.65, "", 0.0, 0.0),
     ("work_equipment", ("precision_tools",)): (None, 1.54, 0.90, "", 0.0, 0.0),
@@ -219,6 +220,25 @@ def process_plan(path: Path) -> Dict[Tuple[str, Tuple[str, ...]], Tuple[Tuple[in
                     "goods": ["fine_clothing"],
                     "qtys": [1000],
                 })
+        # Ensure copper_tools exists between chipped_stone_tools and bronze_tools (idempotent)
+        if need_id == "work_equipment":
+            has_copper = any(tuple(v["goods"]) == ("copper_tools",) for v in variants)
+            if not has_copper:
+                ref_bronze = next((v for v in variants if tuple(v["goods"]) == ("bronze_tools",)), variants[-1])
+                insert_idx = next(
+                    (i for i, v in enumerate(variants) if tuple(v["goods"]) == ("bronze_tools",)),
+                    len(variants),
+                )
+                variants.insert(insert_idx, {
+                    "id": "work_equipment_copper_tools",
+                    "pref": ref_bronze["pref"],
+                    "elast": ref_bronze["elast"],
+                    "wealth_delta": ref_bronze["wealth_delta"],
+                    "threshold_factor": ref_bronze["threshold_factor"],
+                    "env_curve": ref_bronze["env_curve"],
+                    "goods": ["copper_tools"],
+                    "qtys": [1000],
+                })
         structured.append((need_id, variants))
 
     # Rebuild flat arrays with new columns
@@ -317,7 +337,7 @@ def process_plan(path: Path) -> Dict[Tuple[str, Tuple[str, ...]], Tuple[Tuple[in
     for k in ordered_keys:
         if k in props:
             out_lines.append(f"{k} = {props[k]}")
-    path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    path.write_text("\n".join(out_lines) + "\n", encoding="utf-8", newline="\n")
     return signatures
 
 

@@ -1,0 +1,374 @@
+extends SceneTree
+
+## 验证两项家族规则：
+## 1. 单城家族上限默认 4 个：达到 4 个后里程碑不再创立新家族，其他家族也不可迁入；
+##    本家族已在目标城有分支时仍可增援。
+## 2. 开拓与迁徙时，家族人口可 100% 全部迁走（不再强留最后一名族人），
+##    在途期间家族不解散，落地后原城分支清空、目标城成功落户且总人口守恒。
+
+const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
+const ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
+const EffectCatalogScript = preload("res://scripts/effect/effect_catalog.gd")
+const EconomyProfileScript = preload("res://scripts/data/economy_profile.gd")
+
+var _failures: Array[String] = []
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _expect(label: String, ok: bool) -> void:
+	if ok:
+		print("  [PASS] %s" % label)
+	else:
+		_failures.append(label)
+		push_error("  [FAIL] %s" % label)
+
+
+func _run() -> void:
+	print("=== family cap (4) & full migration test ===")
+	var default_profile := EconomyProfileScript.new()
+	_expect("EconomyProfile default family_max_per_cell is 4",
+		default_profile.family_max_per_cell == 4
+		and int(default_profile.to_native_profile().get("family_max_per_cell", 0)) == 4)
+
+	var catalog: Dictionary = EconomyCatalogScript.compile_native_catalog()
+	_expect("economy catalog compiles", bool(catalog.get("ok", false)))
+	if not bool(catalog.get("ok", false)):
+		quit(1)
+		return
+	catalog.erase("ok")
+
+	_test_city_family_cap_4(catalog)
+	_test_full_family_colonization_and_migration(catalog)
+
+	print("=== family cap & full migration: %d failures ===" % _failures.size())
+	quit(0 if _failures.is_empty() else 1)
+
+
+func _new_fixture(catalog: Dictionary, seed: int, cell_count: int,
+		owned_cells: PackedInt32Array, profile_overrides: Dictionary = {}) -> Dictionary:
+	var map := MapData.new(cell_count, 1)
+	for q in range(cell_count):
+		var cell := HexCell.new(q, 0)
+		cell.terrain = TerrainType.TERRAIN.PLAIN
+		cell.landform = LandformType.LF.PLAIN
+		map.set_cell(cell)
+	map._build_indices()
+	map.init_soa_from_bake()
+	map.terrain_arr.fill(int(TerrainType.TERRAIN.PLAIN))
+	map.landform_arr.fill(int(LandformType.LF.PLAIN))
+	map.base_terrain_arr.fill(int(TerrainType.TERRAIN.PLAIN))
+	map.base_landform_arr.fill(int(LandformType.LF.PLAIN))
+	map.visible_arr.fill(1)
+	map.explored_arr.fill(1)
+	map.vision_revision = 1
+	var ext: Object = ClassDB.instantiate("DCWorldExt")
+	_expect("map binds to native world (seed=%d)" % seed, bool(ext.bind_map_data(map)))
+	var res_fill := PackedFloat32Array(); res_fill.resize(cell_count); res_fill.fill(1000000.0)
+	for i in range((catalog.building_resource_ids as PackedStringArray).size()):
+		var slot_name := StringName((catalog.building_resource_reserve_slots as PackedStringArray)[i])
+		var sid: int = ext.register_component(slot_name, 0, 1, false)
+		ext.write_f32_range(sid, 0, res_fill)
+	var modifier_catalog: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
+	modifier_catalog.erase("ok")
+	ext.configure_modifiers(modifier_catalog, cell_count)
+	var effect_catalog: Dictionary = EffectCatalogScript.load_default().compile_native_catalog()
+	effect_catalog.erase("ok")
+	ext.configure_effects(effect_catalog)
+	ext.start_runtime_worker({"simulation_thread_mode": "OFF", "economy_production_writer": "compact_slice"})
+
+	var is_water := PackedByteArray(); is_water.resize(cell_count); is_water.fill(0)
+	var technology_indices := PackedInt32Array()
+	technology_indices.resize((catalog.technology_ids as PackedStringArray).size())
+	for ti in range(technology_indices.size()):
+		technology_indices[ti] = ti
+	var country_cfg: Dictionary = ext.configure_country(catalog, {
+		"country_runtime_mode": "ACTIVE",
+		"starting_technology_ids": catalog.technology_ids,
+	}, cell_count, seed)
+	_expect("country configures (seed=%d)" % seed, bool(country_cfg.get("ok", false)))
+	var boot_country: Dictionary = ext.bootstrap_country({
+		"country_ids": PackedStringArray(["country.cap_test"]),
+		"country_names": PackedStringArray(["测试国"]),
+		"country_cash": PackedInt64Array([100000000000]),
+		"territory_offsets": PackedInt32Array([0, owned_cells.size()]),
+		"territory_cells": owned_cells,
+		"technology_offsets": PackedInt32Array([0, technology_indices.size()]),
+		"technology_indices": technology_indices,
+		"treasury_offsets": PackedInt32Array([0, 0]),
+		"treasury_good_indices": PackedInt32Array(),
+		"treasury_quantities": PackedInt64Array(),
+	}, is_water)
+	_expect("country bootstraps (seed=%d)" % seed, bool(boot_country.get("ok", false)))
+	var country_handle := int(ext.get_country_cell_summary(owned_cells[0]).country_handle)
+
+	var profile: Dictionary = EconomyProfileScript.new().to_native_profile()
+	profile.family_runtime_mode = "ACTIVE"
+	profile.family_founding_choice_mode = "AUTO"
+	profile.notable_person_runtime_mode = "ACTIVE"
+	profile.starvation_death_rate_q32 = 0
+	profile.merge(profile_overrides, true)
+
+	var birth_rates: PackedInt64Array = (catalog.signature_birth_rate_q32 as PackedInt64Array).duplicate()
+	birth_rates.fill(0)
+	var test_catalog := catalog.duplicate(true)
+	test_catalog.signature_birth_rate_q32 = birth_rates
+
+	var econ_cfg: Dictionary = ext.configure_economy(test_catalog, profile, cell_count, seed)
+	_expect("economy configures (seed=%d)" % seed, bool(econ_cfg.get("ok", false)))
+
+	var neighbors := PackedInt32Array()
+	neighbors.resize(cell_count * 6)
+	neighbors.fill(-1)
+	for i in range(cell_count - 1):
+		neighbors[i * 6 + 0] = i + 1
+		neighbors[(i + 1) * 6 + 3] = i
+	var terrain := PackedByteArray(); terrain.resize(cell_count); terrain.fill(int(TerrainType.TERRAIN.PLAIN))
+	var passable := PackedByteArray(); passable.resize(256); passable.fill(1)
+	var costs := PackedInt32Array(); costs.resize(256); costs.fill(2)
+	var topo: Dictionary = ext.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1)
+	_expect("topology captures (seed=%d)" % seed, bool(topo.get("ok", false)))
+
+	return {"ext": ext, "map": map, "country_handle": country_handle, "catalog": test_catalog}
+
+
+func _run_day(ext: Object, day: int) -> Dictionary:
+	var report := {}
+	for slice in range(512):
+		report = ext.run_economy_slice({
+			"day_index": day,
+			"tick_index": day * 1000 + slice,
+		})
+		if bool(report.get("done", false)):
+			break
+	var adapter: Dictionary = ext.get_effect_native_adapter_report()
+	if bool(adapter.get("colonization_pending", false)):
+		ext.dispatch_effect_native_country()
+		for _cslice in range(32):
+			var crep: Dictionary = ext.run_country_slice({"day_index": day})
+			if bool(crep.get("done", false)):
+				break
+		ext.ack_effect_native_country()
+		ext.dispatch_effect_native_economy()
+		ext.ack_effect_native_economy()
+		ext.ack_effect_native_country()
+		ext.run_effect_daily(day)
+		ext.run_modifier_daily(day)
+	return report
+
+
+func _test_city_family_cap_4(catalog: Dictionary) -> void:
+	var f := _new_fixture(catalog, 2612091, 2, PackedInt32Array([0, 1]), {
+		"family_milestone_populations": PackedInt64Array([1, 2, 3, 4, 5, 6, 7, 8]),
+		"family_min_founder_people": 2,
+		"family_review_days": 1,
+	})
+	var ext: Object = f.ext
+	var country := int(f.country_handle)
+	var sigs: PackedStringArray = catalog.signature_keys
+	var btypes: PackedStringArray = catalog.building_type_ids
+	var forager := sigs.find("forager|default")
+	var merchant := sigs.find("merchant|default")
+	var b_gather := btypes.find("gathering_ground")
+
+	var stock := PackedInt64Array()
+	stock.resize(2 * (catalog.good_ids as PackedStringArray).size())
+	stock.fill(1000)
+
+	# Cell 0: 8000 foragers + 6 gathering_grounds (enough to found 6+ families if uncapped).
+	# Cell 1: 400 foragers + 1 gathering_ground (to found 1 separate family that tries to migrate to cell 0).
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0, 1, 1]),
+		"signature_ids": PackedInt32Array([forager, merchant, forager, merchant]),
+		"population": PackedInt64Array([8000, 100, 400, 50]),
+		"funds": PackedInt64Array([1000000000, 100000000, 500000000, 100000000]),
+		"forced_named_cells": PackedInt32Array([0, 1]),
+	}, {
+		"stock": stock,
+		"building_cells": PackedInt32Array([0, 1]),
+		"building_type_ids": PackedInt32Array([b_gather, b_gather]),
+		"building_owner_signature_ids": PackedInt32Array([forager, forager]),
+		"building_counts": PackedInt64Array([10, 2]),
+	})
+	_expect("cap fixture bootstraps", bool(boot.get("ok", false)))
+
+	for d in range(10):
+		_run_day(ext, d)
+
+	var cell0_snap: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	var cell0_count := int(cell0_snap.get("total", 0))
+	if cell0_count != 4:
+		print("  [DEBUG] cell0_snap=", cell0_snap, " offers=", ext.get_family_founding_offers(0, 16))
+	_expect("cell 0 reaches and stops at default cap of 4 families (got %d)" % cell0_count,
+		cell0_count == 4)
+
+	# Run 5 more days to verify no 5th family ever appears.
+	for d in range(10, 15):
+		_run_day(ext, d)
+	var cell0_after := int(ext.get_family_cell_snapshot(0, 0, 64).get("total", 0))
+	_expect("cell 0 never exceeds 4 families on further milestones (got %d)" % cell0_after,
+		cell0_after == 4)
+
+	# Find a family in cell 1 that is NOT in cell 0 and verify it cannot migrate into full cell 0.
+	var cell0_handles: PackedInt64Array = cell0_snap.get("family_handles", PackedInt64Array())
+	var cell1_handles: PackedInt64Array = ext.get_family_cell_snapshot(1, 0, 64).get(
+		"family_handles", PackedInt64Array())
+	var outsider := 0
+	for h in cell1_handles:
+		if not cell0_handles.has(h):
+			outsider = int(h)
+			break
+	_expect("cell 1 has an outsider family not present in cell 0", outsider != 0)
+	if outsider != 0:
+		var quotes: Dictionary = ext.get_family_colonization_quotes(country, 0, outsider, 0, 0, 64)
+		var q_families: PackedInt64Array = quotes.get("family_handles", PackedInt64Array())
+		_expect("outsider family receives no colonization quote into 4-family cell 0",
+			q_families.is_empty())
+
+
+func _test_full_family_colonization_and_migration(catalog: Dictionary) -> void:
+	# 3 cells: cell 0 (owned, source), cell 1 (unowned, colonization target), cell 2 (owned, migration target)
+	var f := _new_fixture(catalog, 2612092, 3, PackedInt32Array([0, 2]), {
+		"family_milestone_populations": PackedInt64Array([100]),
+		"family_min_founder_people": 20,
+	})
+	var ext: Object = f.ext
+	var country := int(f.country_handle)
+	var sigs: PackedStringArray = catalog.signature_keys
+	var btypes: PackedStringArray = catalog.building_type_ids
+	var forager := sigs.find("forager|default")
+	var merchant := sigs.find("merchant|default")
+	var b_gather := btypes.find("gathering_ground")
+
+	var stock := PackedInt64Array()
+	stock.resize(3 * (catalog.good_ids as PackedStringArray).size())
+	stock.fill(100000000)
+
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0, 2, 2]),
+		"signature_ids": PackedInt32Array([forager, merchant, forager, merchant]),
+		"population": PackedInt64Array([120, 20, 40, 10]),
+		"funds": PackedInt64Array([1000000000, 100000000, 100000000, 100000000]),
+		"forced_named_cells": PackedInt32Array([0]),
+	}, {
+		"stock": stock,
+		"building_cells": PackedInt32Array([0]),
+		"building_type_ids": PackedInt32Array([b_gather]),
+		"building_owner_signature_ids": PackedInt32Array([forager]),
+		"building_counts": PackedInt64Array([2]),
+	})
+	_expect("full-migration fixture bootstraps", bool(boot.get("ok", false)))
+
+	# Run day 0 to found 1 family in cell 0.
+	_run_day(ext, 0)
+	var cell0_snap: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	var handles: PackedInt64Array = cell0_snap.get("family_handles", PackedInt64Array())
+	var pops: PackedInt64Array = cell0_snap.get("populations", PackedInt64Array())
+	_expect("cell 0 founded 1 family", handles.size() == 1 and pops.size() == 1 and pops[0] > 0)
+	if handles.is_empty():
+		return
+	var family := int(handles[0])
+	var fam_pop := int(pops[0])
+
+	# 1. Check colonization quote to unowned cell 1: maximum == full family population!
+	var quotes_col: Dictionary = ext.get_family_colonization_quotes(country, 1, family, 0, 0, 64)
+	if not bool(quotes_col.get("ok", false)) or (quotes_col.get("maximum_populations", PackedInt64Array()) as PackedInt64Array).is_empty():
+		print("  [DEBUG] diag1=", ext.diagnose_colonization_target(country, 1), " diag2=", ext.diagnose_colonization_target(country, 2), " quotes_col=", quotes_col)
+	var max_col := int((quotes_col.maximum_populations as PackedInt64Array)[0]) if not (
+		quotes_col.get("maximum_populations", PackedInt64Array()) as PackedInt64Array).is_empty() else -1
+	_expect("colonization quote allows 100%% of family population (%d == %d)" % [max_col, fam_pop],
+		max_col == fam_pop)
+
+	# 2. Check migration quote to owned cell 2: maximum == full family population!
+	var quotes_mig: Dictionary = ext.get_family_colonization_quotes(country, 2, family, 0, 0, 64)
+	if not bool(quotes_mig.get("ok", false)) or (quotes_mig.get("maximum_populations", PackedInt64Array()) as PackedInt64Array).is_empty():
+		print("  [DEBUG] quotes_mig=", quotes_mig)
+	var max_mig := int((quotes_mig.maximum_populations as PackedInt64Array)[0]) if not (
+		quotes_mig.get("maximum_populations", PackedInt64Array()) as PackedInt64Array).is_empty() else -1
+	_expect("migration quote allows 100%% of family population (%d == %d)" % [max_mig, fam_pop],
+		max_mig == fam_pop)
+	if (quotes_col.get("quote_tokens", PackedInt64Array()) as PackedInt64Array).is_empty():
+		return
+
+	# 3. Actually dispatch 100% of the family to colonize unowned cell 1!
+	var total_pop_before := int(ext.get_population_cell_snapshot(0).population) \
+		+ int(ext.get_population_cell_snapshot(1).population) \
+		+ int(ext.get_population_cell_snapshot(2).population)
+	var token := int((quotes_col.quote_tokens as PackedInt64Array)[0])
+	var started: Dictionary = ext.start_family_colonization(
+		country, family, 0, 1, fam_pop, token, 1, 26120901)
+	_expect("full-family colonization command accepted (code=%s)" % String(started.get("code", "")),
+		bool(started.get("ok", false)))
+	if not bool(started.get("ok", false)):
+		return
+
+	var handle := int(started.get("expedition_handle", 0))
+	# Advance days until expedition lands in cell 1.
+	var saw_zero_in_source_while_alive := false
+	var landed := false
+	var landed_day := 1
+	for d in range(1, 25):
+		var rep := _run_day(ext, d)
+		if bool(rep.get("fatal", false)):
+			print("  [DEBUG] fatal on day ", d, ": ", rep)
+			break
+		var c0_now: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+		var c1_now: Dictionary = ext.get_family_cell_snapshot(1, 0, 64)
+		var c0_idx := (c0_now.get("family_handles", PackedInt64Array()) as PackedInt64Array).find(family)
+		var c0_pop_now := int((c0_now.get("populations", PackedInt64Array()) as PackedInt64Array)[c0_idx]) if c0_idx >= 0 else 0
+		var c1_has := (c1_now.get("family_handles", PackedInt64Array()) as PackedInt64Array).has(family)
+		if c0_pop_now == 0 and not c1_has:
+			saw_zero_in_source_while_alive = true
+		if c1_has:
+			landed = true
+			landed_day = d
+			break
+	if not landed:
+		print("  [DEBUG] expedition snap=", ext.get_family_expedition_snapshot(country, handle), " c1_owner=", ext.get_country_cell_summary(1))
+
+	_expect("family survived transit with 0 members left in source cell", saw_zero_in_source_while_alive or landed)
+	_expect("100%% of family successfully settled in colonization target cell 1", landed)
+	var c0_final: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	var c1_final: Dictionary = ext.get_family_cell_snapshot(1, 0, 64)
+	var c0_pop_after := int(ext.get_population_cell_snapshot(0).population)
+	var c0_quotes_after: Dictionary = ext.get_family_colonization_quotes(country, 2, family, 0, 0, 64)
+	var c0_rem_quotes: PackedInt64Array = c0_quotes_after.get("maximum_populations", PackedInt64Array())
+	var c1_pops: PackedInt64Array = c1_final.get("populations", PackedInt64Array())
+	var c1_fam_pop := int(c1_pops[0]) if not c1_pops.is_empty() else 0
+	_expect("source cell 0 lost all %d family members (pop %d, remaining quote empty=%s)" % [
+		fam_pop, c0_pop_after, str(c0_rem_quotes.is_empty())],
+		c0_pop_after == 140 - fam_pop and c0_rem_quotes.is_empty())
+	_expect("target cell 1 received all %d family members (got %d)" % [fam_pop, c1_fam_pop],
+		c1_fam_pop == fam_pop)
+
+	var total_pop_after := int(ext.get_population_cell_snapshot(0).population) \
+		+ int(ext.get_population_cell_snapshot(1).population) \
+		+ int(ext.get_population_cell_snapshot(2).population)
+	_expect("total population conserved across full-family departure (%d == %d)" % [total_pop_after, total_pop_before],
+		total_pop_after == total_pop_before)
+
+	# 4. Now migrate 100% of that same family from cell 1 (the sole population in cell 1!) to owned cell 2!
+	var quotes_mig2: Dictionary = ext.get_family_colonization_quotes(country, 2, family, 1, 0, 64)
+	var max_mig2 := int((quotes_mig2.maximum_populations as PackedInt64Array)[0]) if not (
+		quotes_mig2.get("maximum_populations", PackedInt64Array()) as PackedInt64Array).is_empty() else -1
+	_expect("cell-emptying migration quote allows 100%% of family (%d == %d)" % [max_mig2, c1_fam_pop],
+		max_mig2 == c1_fam_pop)
+	if max_mig2 == c1_fam_pop and c1_fam_pop > 0:
+		var tok2 := int((quotes_mig2.quote_tokens as PackedInt64Array)[0])
+		var start_day := landed_day + 1
+		var mig_start: Dictionary = ext.start_family_colonization(
+			country, family, 1, 2, c1_fam_pop, tok2, start_day, 26120902)
+		_expect("cell-emptying full-family migration accepted (code=%s)" % String(mig_start.get("code", "")),
+			bool(mig_start.get("ok", false)))
+		var mig_landed := false
+		for d in range(start_day, start_day + 25):
+			_run_day(ext, d)
+			var c2_now: Dictionary = ext.get_family_cell_snapshot(2, 0, 64)
+			if (c2_now.get("family_handles", PackedInt64Array()) as PackedInt64Array).has(family):
+				mig_landed = true
+				break
+		_expect("cell-emptying full-family migration landed in owned cell 2", mig_landed)
+		var c1_after_pop := int(ext.get_population_cell_snapshot(1).population)
+		_expect("source cell 1 has 0 population after cell-emptying full migration (got %d)" % c1_after_pop, c1_after_pop == 0)

@@ -295,9 +295,9 @@ func _test_neighbor_spatial_synergies(
 
 func _test_admin_district_synergies(
 		_compiled: Dictionary, _catalog: Dictionary, _effect_ir: Dictionary, mod_ir: Dictionary) -> void:
-	# 4-cell line: capital at 0 covers {0, 1, 2} in capital district; cell 3 is uncovered (RIFT_VALLEY cost 26 * 4 > 95).
+	# 5-cell line: capital at 0 covers {0, 1, 2} in capital district; cell 3..4 uncovered (PLATEAU cost 20 * 3 = 60 > 50).
 	var dpack := _single_effect_catalogs("district_full_chain")
-	var dext := _setup_world(dpack.catalog, dpack.effect_ir, mod_ir, 5, 730101, "AUTO", [0, 1, 2, 3, 4], [0], 14, true)
+	var dext := _setup_world(dpack.catalog, dpack.effect_ir, mod_ir, 5, 730101, "AUTO", [0, 1, 2, 3, 4], [0], 13, true)
 	# Pick two tiers of the same upgrade family across cell 0 (tier 1) and cell 1 (tier 2) inside the same district!
 	var pair := _find_two_tier_upgrade_pair(dpack.catalog)
 	_expect("catalog provides a 2-tier building upgrade chain for district test", pair.size() == 2)
@@ -328,7 +328,7 @@ func _test_admin_district_synergies(
 
 	# tribute_metropolis: anchor cell 0 boosts cell 0 output while penalizing subordinate cell 1 output.
 	var tpack := _single_effect_catalogs("tribute_metropolis")
-	var text := _setup_world(tpack.catalog, tpack.effect_ir, mod_ir, 3, 730102, "AUTO", [0, 1, 2], [0], 14, true)
+	var text := _setup_world(tpack.catalog, tpack.effect_ir, mod_ir, 3, 730102, "AUTO", [0, 1, 2], [0], 13, true)
 	_bootstrap_multi_cell_founder(text, tpack.catalog, 3, 0, "gathering_ground", "gathering_ground", 300, 120)
 	_promote_branch_prestige(text, 0)
 	var tout0 := float(text.explain_modifier_stat(2, 0, 0, "economy.city.output_factor", 1.0).get("effective_value", 1.0))

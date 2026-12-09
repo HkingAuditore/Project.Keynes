@@ -526,6 +526,7 @@ public:
     // which must alternate pass/fail/pass across three days. It needs no metric
     // table at all, which is why it can be a static self check.
     static bool latch_self_test(std::string &error);
+    static bool slot_reclamation_self_test(std::string &error);
 
     // ── Cross-thread capability ceiling ─────────────────────────────────────
     // Not policy knobs. The POD never resolves a target selector (the main

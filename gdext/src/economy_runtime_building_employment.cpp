@@ -183,9 +183,24 @@ bool NativeEconomyRuntime::run_building_employment_cell(
         // books on its roster. A state-service seat filled here would create
         // soldiers Military never sees, so it posts no hiring or mobility target.
         if (profession_is_state_service_only(role.profession_id)) return int64_t{0};
+        const BuildingType &type = _building_types[group.type_id];
+        int64_t utilization = employment_utilization_q16(group);
+        // Non-state buildings with required owner seats cannot produce without
+        // seated owners. Cap employee demand to owner-backed capacity so
+        // ownerless or partially vacant lots never hire/retain idle employees
+        // who accrue unpaid wages on zero output.
+        if (type.kind != 3 && type.owner_slots_per_building > 0) {
+            const int64_t owner_slots = saturating_mul(
+                group.count, type.owner_slots_per_building, _saturation_count);
+            if (owner_slots > 0) {
+                const int64_t owner_fill_q16 = std::clamp<int64_t>(mul_div_sat(
+                    std::max<int64_t>(0, group.filled_owner), Q16_ONE,
+                    owner_slots, _saturation_count), 0, Q16_ONE);
+                utilization = std::min(utilization, owner_fill_q16);
+            }
+        }
         const int64_t full = saturating_mul(group.count, role.slots_per_building,
                                             _saturation_count);
-        const int64_t utilization = employment_utilization_q16(group);
         int64_t scaled = mul_div_sat(full, utilization, Q16_ONE,
                                      _saturation_count);
         if (scaled == 0 && full > 0 && utilization > 0) scaled = 1;

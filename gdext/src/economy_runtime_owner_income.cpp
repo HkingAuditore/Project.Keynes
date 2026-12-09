@@ -18,11 +18,64 @@ int64_t NativeEconomyRuntime::merchant_retail_owner_income_per_day(
         int64_t &sat) const {
     if (cell < 0 || cell >= _cell_count.get() || owner_slots <= 0) return 0;
     const int32_t market = market_store().cell_to_market[cell];
-    if (market < 0 ||
-        static_cast<size_t>(market) >= _merchant_household_retail_by_market.size() ||
-        static_cast<size_t>(market) >= _market_merchant_population.size()) return 0;
-    const int64_t pool_per_day =
-        _merchant_household_retail_by_market[static_cast<size_t>(market)];
+    if (market < 0 || market >= market_store().market_count.get()) return 0;
+    int64_t pool_per_day = 0;
+    int64_t merchant_population = 0;
+    const size_t market_index = static_cast<size_t>(market);
+    if (market_index < _merchant_household_retail_by_market.size() &&
+        market_index < _market_merchant_population.size() &&
+        _merchant_household_retail_by_market[market_index] > 0) {
+        pool_per_day = _merchant_household_retail_by_market[market_index];
+        merchant_population = std::max<int64_t>(0,
+            _market_merchant_population[market_index]);
+    } else {
+        // Before STAGE_HOUSEHOLD_MARKET populates the per-day retail cache
+        // (including during STAGE_BUILDING_EMPLOYMENT and cold-load day 1),
+        // derive the deterministic retail pool from persisted market state
+        // so merchant posts keep a non-zero opportunity quote across stages.
+        const int32_t good_count = static_cast<int32_t>(_good_ids.size());
+        for (int32_t g = 0; g < good_count; ++g) {
+            const int32_t lane = market_store().index(market, g);
+            if (lane < 0 || lane >= static_cast<int32_t>(
+                    market_store().demand_ema.size())) continue;
+            const int64_t demand = std::max<int64_t>(
+                0, market_store().demand_ema[lane]);
+            const int64_t stock = std::max<int64_t>(
+                0, market_store().stock[lane]);
+            const int64_t price = std::max<int64_t>(
+                0, market_store().price[lane]);
+            const int64_t traded = std::min(demand, stock);
+            if (traded <= 0 || price <= 0) continue;
+            pool_per_day = saturating_add(
+                pool_per_day,
+                mul_div_sat(traded, price, GOODS_SCALE, sat),
+                sat);
+        }
+        if (market + 1 < static_cast<int32_t>(_market_merchant_offsets.size()) &&
+            _market_merchant_offsets[market + 1] > _market_merchant_offsets[market]) {
+            for (int32_t k = _market_merchant_offsets[market];
+                 k < _market_merchant_offsets[market + 1]; ++k) {
+                const int32_t slot = _market_merchant_slots[k];
+                if (slot >= 0 && slot < static_cast<int32_t>(
+                        population_store().population.size())) {
+                    merchant_population = saturating_add(merchant_population,
+                        std::max<int64_t>(0, population_store().population[slot]),
+                        sat);
+                }
+            }
+        } else if (cell + 1 < static_cast<int32_t>(_merchant_offsets.size())) {
+            for (int32_t k = _merchant_offsets[cell];
+                 k < _merchant_offsets[cell + 1]; ++k) {
+                const int32_t slot = _merchant_slots[k];
+                if (slot >= 0 && slot < static_cast<int32_t>(
+                        population_store().population.size())) {
+                    merchant_population = saturating_add(merchant_population,
+                        std::max<int64_t>(0, population_store().population[slot]),
+                        sat);
+                }
+            }
+        }
+    }
     if (pool_per_day <= 0) return 0;
     // Only a share of the market pool is attributable to posts; the rest is
     // itinerant trade no post may claim. This is the free-entry cap and the
@@ -30,8 +83,6 @@ int64_t NativeEconomyRuntime::merchant_retail_owner_income_per_day(
     const int64_t shared_pool = mul_div_sat(pool_per_day,
         std::clamp<int64_t>(_merchant_service_post_share_q16, 1, Q16_ONE),
         Q16_ONE, sat);
-    const int64_t merchant_population = std::max<int64_t>(0,
-        _market_merchant_population[static_cast<size_t>(market)]);
     // Marginal dilution: a new seat competes with the merchants who already
     // live here, so the projection never promises a new post the incumbent
     // per-capita income. At equilibrium this equals the living floor and

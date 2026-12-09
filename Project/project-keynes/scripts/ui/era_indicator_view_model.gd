@@ -195,17 +195,26 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 		var current := float(row.get("current", 0))
 		var target := float(row.get("target", 0))
 		var key := String(row.get("key", ""))
+		var is_share := String(row.get("mode", "")) == "share"
 		var text := String(row.get("text", ""))
-		if text.is_empty():
-			text = "%s / %s" % [UITokens.format_compact_number_cn(current, 1),
+		var value_text := ""
+		if is_share:
+			value_text = "%s / %s" % [_format_percent(current / 10000.0, 1),
+				_format_percent(target / 10000.0, 0)]
+			if text.is_empty():
+				text = value_text
+		else:
+			if text.is_empty():
+				text = "%s / %s" % [UITokens.format_compact_number_cn(current, 1),
+					UITokens.format_compact_number_cn(target, 1)]
+			value_text = "%s / %s" % [UITokens.format_compact_number_cn(current, 1),
 				UITokens.format_compact_number_cn(target, 1)]
-		var value_text := "%s / %s" % [UITokens.format_compact_number_cn(current, 1),
-			UITokens.format_compact_number_cn(target, 1)]
-		if CONDITION_UNITS.has(key):
-			value_text += " " + String(CONDITION_UNITS[key])
+			if CONDITION_UNITS.has(key):
+				value_text += " " + String(CONDITION_UNITS[key])
 		conditions.append({
 			"key": key, "label": String(row.get("label", key)), "text": text,
 			"value_text": value_text, "current": current, "target": target,
+			"mode": "share" if is_share else "count",
 			"tooltip": String(row.get("tooltip", "")),
 			"met": bool(row.get("met", false)),
 			"mandatory": bool(row.get("mandatory", false)),
@@ -223,12 +232,20 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 		var good_id := String(row.get("good_id", ""))
 		var resolved_name := _good_name(good_id, String(row.get("name", "")))
 		var cand_names := PackedStringArray()
+		var candidates: Array[Dictionary] = []
 		for cand_id in AdvancementCatalog.candidate_good_ids_for(next_index, good_id):
-			cand_names.append(_good_name(cand_id, ""))
+			var cand_name := _good_name(cand_id, "")
+			cand_names.append(cand_name)
+			candidates.append({
+				"good_id": cand_id,
+				"name": cand_name,
+				"icon": IconCatalog.good_semantic(cand_id),
+			})
 		var candidates_tip := "可计入：%s" % "、".join(cand_names) if cand_names.size() > 1 else ""
 		costs.append({
 			"good_id": good_id, "icon": IconCatalog.good_semantic(good_id),
 			"name": resolved_name,
+			"candidates": candidates,
 			"candidates_tip": candidates_tip,
 			"required_text": UITokens.format_compact_number_cn(need, 1),
 			"stock_text": UITokens.format_compact_number_cn(minf(have, need), 1),

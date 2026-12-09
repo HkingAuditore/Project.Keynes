@@ -423,6 +423,14 @@ std::string NativeSimulationHost::save_failure_reason() const {
     return out;
 }
 
+void NativeSimulationHost::set_fault_detail(const std::string &detail) {
+    size_t i = 0;
+    for (; i + 1 < _fault_detail.size() && i < detail.size(); ++i)
+        _fault_detail[i].store(detail[i], std::memory_order_relaxed);
+    for (; i < _fault_detail.size(); ++i)
+        _fault_detail[i].store('\0', std::memory_order_relaxed);
+}
+
 void NativeSimulationHost::set_fault(const char *code) {
     _worker_fault_count.fetch_add(1, std::memory_order_relaxed);
     // A faulted worker owns nothing. Same reason as request_stop: the schedule

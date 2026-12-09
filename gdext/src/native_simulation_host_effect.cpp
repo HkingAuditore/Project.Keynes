@@ -76,6 +76,7 @@ const char *NativeSimulationHost::stage_effect_adapter(DayExecution &day) {
     if (snapshot.generation > effect.pod_snapshot_generation() &&
         !effect.apply_pod_snapshot(snapshot, error)) {
         pk::log_error("[effect] executor adapter snapshot: %s", error.c_str());
+        set_fault_detail(error);
         return "effect_executor_adapter_snapshot_failed";
     }
     RuntimeDomainIntent intent;
@@ -92,7 +93,10 @@ const char *NativeSimulationHost::stage_effect_adapter(DayExecution &day) {
         ack.effective_day = intent.effective_day;
         ack.producer_id = intent.producer_id;
         ack.sequence = intent.sequence;
-        if (!submit_effect_pod_ack(ack, error)) return "effect_executor_adapter_ack_failed";
+        if (!submit_effect_pod_ack(ack, error)) {
+            set_fault_detail(error);
+            return "effect_executor_adapter_ack_failed";
+        }
     }
     if (_effect_adapter_country != nullptr) {
         effect.dispatch_native_country(_effect_adapter_country);

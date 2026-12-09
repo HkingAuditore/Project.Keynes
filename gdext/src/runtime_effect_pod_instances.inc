@@ -5,18 +5,71 @@ bool RuntimeEffectPodAuthority::upsert_instance(
     const auto &definition = _catalog.definitions[static_cast<size_t>(input.program_id)];
     int32_t index = instance_index_for_id(input.instance_id);
     if (index < 0) {
-        if (_current.instances.size() >= _instance_capacity) {
-            error = "effect_pod_instance_capacity_exhausted";
-            return false;
+        // Deterministically reclaim the lowest-index fully retired tombstone
+        // slot before allocating a new one. Reclaiming eagerly keeps the
+        // instance slab, daily plan_day scans, and EFP1 checkpoints bounded
+        // across multi-decade runs without changing the save wire format.
+        int32_t reclaim_index = -1;
+        for (size_t i = 0; i < _current.instances.size(); ++i) {
+            const RuntimeEffectPodInstance &candidate = _current.instances[i];
+            if (candidate.active == 0 &&
+                candidate.retire_requested == 0 &&
+                candidate.pending_transaction_id == 0 &&
+                candidate.effect_applied == 0) {
+                reclaim_index = static_cast<int32_t>(i);
+                break;
+            }
         }
-        index = static_cast<int32_t>(_current.instances.size());
-        _current.instances.emplace_back();
-        _instance_id_index.emplace(input.instance_id, index);
-        _current.metric_values.resize(
-            (static_cast<size_t>(index) + 1u) * _catalog.metric_key_hashes.size());
-        _current.metric_revisions.resize(
-            (static_cast<size_t>(index) + 1u) * _catalog.metric_key_hashes.size());
-        ++_metrics_version;
+        // If the slab is full and no post-plan tombstone is free yet, a
+        // same-batch never-applied retirement (active == 0, effect_applied == 0,
+        // pending_transaction_id == 0, retire_requested != 0) has no downstream
+        // Modifier row or in-flight transaction to undo, so it is also inert.
+        if (reclaim_index < 0 && _current.instances.size() >= _instance_capacity) {
+            for (size_t i = 0; i < _current.instances.size(); ++i) {
+                const RuntimeEffectPodInstance &candidate = _current.instances[i];
+                if (candidate.active == 0 &&
+                    candidate.pending_transaction_id == 0 &&
+                    candidate.effect_applied == 0) {
+                    reclaim_index = static_cast<int32_t>(i);
+                    break;
+                }
+            }
+        }
+        if (reclaim_index >= 0) {
+            index = reclaim_index;
+            RuntimeEffectPodInstance &reclaimed =
+                _current.instances[static_cast<size_t>(index)];
+            _instance_id_index.erase(reclaimed.instance_id);
+            reclaimed = RuntimeEffectPodInstance{};
+            _instance_id_index.emplace(input.instance_id, index);
+            const size_t metric_width = _catalog.metric_key_hashes.size();
+            const size_t metric_begin = static_cast<size_t>(index) * metric_width;
+            const size_t metric_end = metric_begin + metric_width;
+            if (metric_end <= _current.metric_values.size()) {
+                std::fill(_current.metric_values.begin() + static_cast<ptrdiff_t>(metric_begin),
+                          _current.metric_values.begin() + static_cast<ptrdiff_t>(metric_end),
+                          int64_t{0});
+            }
+            if (metric_end <= _current.metric_revisions.size()) {
+                std::fill(_current.metric_revisions.begin() + static_cast<ptrdiff_t>(metric_begin),
+                          _current.metric_revisions.begin() + static_cast<ptrdiff_t>(metric_end),
+                          int64_t{0});
+            }
+            ++_metrics_version;
+        } else {
+            if (_current.instances.size() >= _instance_capacity) {
+                error = "effect_pod_instance_capacity_exhausted";
+                return false;
+            }
+            index = static_cast<int32_t>(_current.instances.size());
+            _current.instances.emplace_back();
+            _instance_id_index.emplace(input.instance_id, index);
+            _current.metric_values.resize(
+                (static_cast<size_t>(index) + 1u) * _catalog.metric_key_hashes.size());
+            _current.metric_revisions.resize(
+                (static_cast<size_t>(index) + 1u) * _catalog.metric_key_hashes.size());
+            ++_metrics_version;
+        }
     }
     RuntimeEffectPodInstance &instance = _current.instances[static_cast<size_t>(index)];
     const uint32_t metric_base = static_cast<uint32_t>(

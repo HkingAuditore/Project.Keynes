@@ -6,7 +6,7 @@ extends SceneTree
 ## reference path, but committed by a different implementation.
 ##
 ## Line of ten cells 0-1-...-9. The country owns 0..7 and 9; cell 8 is neutral.
-## RIFT_VALLEY costs 26 per step, radius 95 reaches three steps from a seat.
+## PLAIN + shrubs costs 16 per step, radius 50 reaches three steps from a seat.
 
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
@@ -195,11 +195,14 @@ func _run() -> void:
 	_expect("country bootstraps", handle != 0)
 	var landforms := PackedByteArray()
 	landforms.resize(CELLS)
-	landforms.fill(14)
+	landforms.fill(4)
+	var vegs := PackedByteArray()
+	vegs.resize(CELLS)
+	vegs.fill(6)
 	var zeros := PackedByteArray()
 	zeros.resize(CELLS)
 	_expect("district topology captured", bool(country.capture_district_topology(
-		_line_neighbors(), landforms, zeros, zeros, zeros).get("ok", false)))
+		_line_neighbors(), landforms, vegs, zeros, zeros).get("ok", false)))
 	_ext.run_country_slice({"day_index": 0})
 	var cap_did := _did(0)
 	_expect("capital district exists", cap_did > 0)
@@ -268,11 +271,14 @@ func _run_era_advance_limit_test(compiled: Dictionary, kingdom_idx: int) -> void
 	var handle := int(country.cell_summary(0).get("country_handle", 0))
 	var landforms := PackedByteArray()
 	landforms.resize(CELLS)
-	landforms.fill(14)
+	landforms.fill(4)
+	var vegs := PackedByteArray()
+	vegs.resize(CELLS)
+	vegs.fill(6)
 	var zeros := PackedByteArray()
 	zeros.resize(CELLS)
 	_expect("era test district topology captured", bool(country.capture_district_topology(
-		_line_neighbors(), landforms, zeros, zeros, zeros).get("ok", false)))
+		_line_neighbors(), landforms, vegs, zeros, zeros).get("ok", false)))
 	_ext.run_country_slice({"day_index": 0})
 	var cap_did := _did(0)
 	_expect("era test starts with capital district only", cap_did > 0)

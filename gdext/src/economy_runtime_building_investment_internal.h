@@ -26,6 +26,7 @@ struct NativeEconomyRuntime::BuildingInvestmentCellContext {
         InvestmentCandidatePlan plan;
         int64_t shortage_q16 = 0;
         int64_t score_q16 = 0;
+        int64_t npv_value = 0;
         int32_t driver_good_id = -1;
         int64_t driver_deficit = 0;
         int64_t driver_output_per_building = 0;
@@ -80,6 +81,20 @@ struct NativeEconomyRuntime::BuildingInvestmentCellContext {
     BuildingInvestmentCellContext &operator=(BuildingInvestmentCellContext &&) = delete;
 
     void insert_candidate(const Candidate &candidate, int32_t max_types) {
+        if (max_types <= 0) return;
+        // Deduplicate by driver good so competing tiers of the same output do
+        // not consume multiple portfolio slots; keep only the superior option.
+        if (candidate.driver_good_id >= 0) {
+            for (int32_t i = 0; i < portfolio_size; ++i) {
+                if (portfolio[i].driver_good_id != candidate.driver_good_id)
+                    continue;
+                if (!better(candidate, portfolio[i])) return;
+                for (int32_t j = i; j + 1 < portfolio_size; ++j)
+                    portfolio[j] = portfolio[j + 1];
+                --portfolio_size;
+                break;
+            }
+        }
         int32_t pos = portfolio_size;
         for (int32_t i = 0; i < portfolio_size; ++i) {
             if (better(candidate, portfolio[i])) {
@@ -97,12 +112,17 @@ struct NativeEconomyRuntime::BuildingInvestmentCellContext {
 
     static bool better(const Candidate &a, const Candidate &b) {
         if (b.plan.type_id < 0) return true;
+        const bool a_pos_npv = a.npv_value > 0;
+        const bool b_pos_npv = b.npv_value > 0;
+        if (a_pos_npv != b_pos_npv) return a_pos_npv;
+        if (a_pos_npv && a.npv_value != b.npv_value)
+            return a.npv_value > b.npv_value;
+        if (a.cost_advantage_q16 != b.cost_advantage_q16)
+            return a.cost_advantage_q16 > b.cost_advantage_q16;
         if (a.plan.target_return_on_capital_q16 !=
                 b.plan.target_return_on_capital_q16)
             return a.plan.target_return_on_capital_q16 >
                 b.plan.target_return_on_capital_q16;
-        if (a.cost_advantage_q16 != b.cost_advantage_q16)
-            return a.cost_advantage_q16 > b.cost_advantage_q16;
         if (a.driver_good_id == b.driver_good_id &&
             a.challenger_unit_cost != b.challenger_unit_cost)
             return a.challenger_unit_cost < b.challenger_unit_cost;

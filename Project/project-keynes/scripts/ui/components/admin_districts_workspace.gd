@@ -32,6 +32,7 @@ var _compact := false
 var _docked := false
 var _planning_active := false
 var _planning_moving_id := 0
+var _panel_hidden_for_planning := false
 var _active_coarse_tax_kind := -1
 var _expand_all_resources := false
 var _expand_all_industries := false
@@ -229,12 +230,20 @@ func set_docked_state(docked: bool) -> void:
 		_sync_highlight_button()
 
 
+func set_panel_hidden_for_planning(hidden: bool) -> void:
+	_panel_hidden_for_planning = hidden
+
+
 func set_planning_mode(active: bool, notify_host: bool = true, moving_district_id: int = 0) -> void:
 	var target_moving := moving_district_id if active else 0
 	if _planning_active == active and _planning_moving_id == target_moving:
+		if not active:
+			_panel_hidden_for_planning = false
 		return
 	_planning_active = active
 	_planning_moving_id = target_moving
+	if not active:
+		_panel_hidden_for_planning = false
 	_disarm_actions()
 	if is_node_ready():
 		_sync_planning_chrome(true)
@@ -396,7 +405,7 @@ func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_disarm_actions()
 		district_hover_focus_changed.emit(-1)
-		if _planning_active:
+		if _planning_active and (not _panel_hidden_for_planning or not visible):
 			set_planning_mode(false, true)
 
 

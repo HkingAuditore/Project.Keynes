@@ -26,6 +26,8 @@ const GOODS_SCALE := 1000
 ## 必修 11–25 项，约留 55% 可放弃空间；科技仍是必达条件，只是不再要求跑完大半个时代。
 const TECH_COMPLETION_RATIO := 0.45
 const CONDITIONS_REQUIRED := 3
+const HIGH_ERA_SHARE_THRESHOLD_BP := 3000
+const HIGH_ERA_SHARE_MIN_TARGET_ERA := 3
 const MIN_TARGET_ERA := 1
 const MAX_ERA_INDEX := 10
 
@@ -225,6 +227,88 @@ static func milestone_id(era_index: int) -> StringName:
 static func is_valid_target(target_era: int) -> bool:
 	return target_era >= MIN_TARGET_ERA and target_era <= MAX_ERA_INDEX \
 		and target_era < era_count()
+
+
+static func uses_high_era_share(target_era: int) -> bool:
+	return is_valid_target(target_era) and target_era >= HIGH_ERA_SHARE_MIN_TARGET_ERA
+
+
+static func min_qualifying_era(target_era: int) -> int:
+	return maxi(1, target_era - 3) if uses_high_era_share(target_era) else 0
+
+
+## Derives dense era index tables for every building type (latest era among its
+## technology_tags and required_technology_tags) and every profession (earliest
+## era among buildings that own or employ it; unemployed / unreferenced = 0).
+static func compile_era_tables(technology_catalog: Dictionary,
+		economy_catalog: Dictionary) -> Dictionary:
+	var era_order: PackedStringArray = technology_catalog.get(
+		"technology_era_ids_ordered", PackedStringArray())
+	var tech_ids: PackedStringArray = technology_catalog.get(
+		"technology_ids", PackedStringArray())
+	var tech_eras: PackedStringArray = technology_catalog.get(
+		"technology_era_ids", PackedStringArray())
+	var tech_era_by_id := {}
+	for i in range(mini(tech_ids.size(), tech_eras.size())):
+		var rank := era_order.find(String(tech_eras[i]))
+		if rank >= 0:
+			tech_era_by_id[String(tech_ids[i])] = rank
+	var bldg_ids: PackedStringArray = economy_catalog.get(
+		"building_type_ids", PackedStringArray())
+	var tag_offsets: PackedInt32Array = economy_catalog.get(
+		"building_technology_tag_offsets", PackedInt32Array())
+	var tags: PackedStringArray = economy_catalog.get(
+		"building_technology_tags", PackedStringArray())
+	var req_offsets: PackedInt32Array = economy_catalog.get(
+		"building_required_technology_tag_offsets", PackedInt32Array())
+	var req_tags: PackedStringArray = economy_catalog.get(
+		"building_required_technology_tags", PackedStringArray())
+	var building_eras := PackedInt32Array()
+	building_eras.resize(bldg_ids.size())
+	for b in range(bldg_ids.size()):
+		var best := 0
+		if b + 1 < tag_offsets.size():
+			for i in range(maxi(0, int(tag_offsets[b])), mini(int(tag_offsets[b + 1]), tags.size())):
+				var rank := int(tech_era_by_id.get(String(tags[i]), -1))
+				if rank > best:
+					best = rank
+		if b + 1 < req_offsets.size():
+			for i in range(maxi(0, int(req_offsets[b])), mini(int(req_offsets[b + 1]), req_tags.size())):
+				var rank := int(tech_era_by_id.get(String(req_tags[i]), -1))
+				if rank > best:
+					best = rank
+		building_eras[b] = best
+	var prof_ids: PackedStringArray = economy_catalog.get(
+		"profession_ids", PackedStringArray())
+	var profession_eras := PackedInt32Array()
+	profession_eras.resize(prof_ids.size())
+	profession_eras.fill(-1)
+	var owners: PackedInt32Array = economy_catalog.get(
+		"building_owner_profession_ids", PackedInt32Array())
+	var emp_offsets: PackedInt32Array = economy_catalog.get(
+		"building_employee_offsets", PackedInt32Array())
+	var emp_ids: PackedInt32Array = economy_catalog.get(
+		"building_employee_profession_ids", PackedInt32Array())
+	for b in range(building_eras.size()):
+		var b_era := int(building_eras[b])
+		if b < owners.size():
+			var owner := int(owners[b])
+			if owner >= 0 and owner < profession_eras.size() \
+					and (profession_eras[owner] < 0 or b_era < profession_eras[owner]):
+				profession_eras[owner] = b_era
+		if b + 1 < emp_offsets.size():
+			for i in range(maxi(0, int(emp_offsets[b])), mini(int(emp_offsets[b + 1]), emp_ids.size())):
+				var emp := int(emp_ids[i])
+				if emp >= 0 and emp < profession_eras.size() \
+						and (profession_eras[emp] < 0 or b_era < profession_eras[emp]):
+					profession_eras[emp] = b_era
+	for p in range(profession_eras.size()):
+		if profession_eras[p] < 0:
+			profession_eras[p] = 0
+	return {
+		"building_type_eras": building_eras,
+		"profession_eras": profession_eras,
+	}
 
 
 static func population_threshold(target_era: int, territory_count: int = 1) -> int:

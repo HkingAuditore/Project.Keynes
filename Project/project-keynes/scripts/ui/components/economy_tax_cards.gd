@@ -52,6 +52,8 @@ static func _set_spin_basis_points(owner: EconomyWorkspace, spin: SpinBox, rate_
 static func _configure_spin_for_mode(owner: EconomyWorkspace, spin: SpinBox, mode: int) -> void:
 	if spin == null:
 		return
+	var was_blocking := spin.is_blocking_signals()
+	spin.set_block_signals(true)
 	if mode == EconomyWorkspace.TAX_MODE_ABSOLUTE:
 		spin.min_value = TaxLaneEditor.absolute_amount_to_currency(EconomyWorkspace.TAX_ABSOLUTE_MIN)
 		spin.max_value = TaxLaneEditor.absolute_amount_to_currency(EconomyWorkspace.TAX_ABSOLUTE_MAX)
@@ -68,6 +70,7 @@ static func _configure_spin_for_mode(owner: EconomyWorkspace, spin: SpinBox, mod
 		spin.suffix = "%"
 		spin.tooltip_text = "按百分比计"
 		owner._set_lane_money_icon(spin, false)
+	spin.set_block_signals(was_blocking)
 
 
 ## 税额行的货币图标与 SpinBox 同级（MoneyIcon），按计税模式开关。
@@ -191,6 +194,7 @@ static func _ensure_card(owner: EconomyWorkspace, page: String, item_id: String,
 
 
 static func _update_card(owner: EconomyWorkspace, card: Dictionary, kind_data: Dictionary) -> void:
+	var resolved_by_kind: Dictionary = {}
 	var signature_parts: Array[String] = []
 	for kind in card.kinds:
 		var data: Dictionary = kind_data.get(kind, {})
@@ -206,6 +210,7 @@ static func _update_card(owner: EconomyWorkspace, card: Dictionary, kind_data: D
 				data["base"] = int(submitted.get("rate", data.get("base", 0)))
 				data["mode"] = int(submitted.get("mode", data.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP)))
 				data["has_override"] = bool(submitted.get("has_override", false))
+		resolved_by_kind[kind] = data
 		var base := int(data.get("base", 0))
 		var mode := int(data.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
 		var overridden := bool(data.get("has_override", false))
@@ -223,15 +228,20 @@ static func _update_card(owner: EconomyWorkspace, card: Dictionary, kind_data: D
 		return
 	card["signature"] = signature
 	for kind in card.kinds:
-		var data: Dictionary = kind_data.get(kind, {})
-		var mode := int(data.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
+		var data: Dictionary = resolved_by_kind.get(kind, {})
+		var pending_key := "%s:%s" % [kind, String(card.item_id)]
+		var pending := owner._pending.has(pending_key)
+		var pending_entry: Dictionary = owner._pending.get(pending_key, {}) if pending else {}
+		var mode := int(pending_entry.get("mode", data.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))) \
+			if pending else int(data.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
 		(card.assessment_modes as Dictionary)[kind] = mode
 		var mode_button := (card.modes as Dictionary).get(kind) as OptionButton
 		if mode_button != null:
-			var select_index := mode_button.get_item_index(mode)
-			if select_index >= 0 and mode_button.selected != select_index:
-				mode_button.select(select_index)
-		var pending := owner._pending.has("%s:%s" % [kind, String(card.item_id)])
+			var popup := mode_button.get_popup()
+			if popup == null or not popup.visible:
+				var select_index := mode_button.get_item_index(mode)
+				if select_index >= 0 and mode_button.selected != select_index:
+					mode_button.select(select_index)
 		((card.pendings as Dictionary)[kind] as Control).visible = pending
 		var spin := (card.spins as Dictionary)[kind] as SpinBox
 		var line_edit := spin.get_line_edit()
@@ -241,12 +251,16 @@ static func _update_card(owner: EconomyWorkspace, card: Dictionary, kind_data: D
 			(card.overridden as Dictionary)[kind] = bool(data.get("has_override", false))
 			continue
 		if pending:
-			var pending_entry: Dictionary = owner._pending.get(
-				"%s:%s" % [kind, String(card.item_id)], {})
 			if pending_entry.has("rate"):
 				var pending_rate := int(pending_entry.rate)
 				var pending_mode := int(pending_entry.get("mode", mode))
 				owner._set_spin_basis_points(spin, pending_rate, pending_mode)
+				(card.rates as Dictionary)[kind] = pending_rate
+				(card.assessment_modes as Dictionary)[kind] = pending_mode
+				var pending_override := bool(data.get("has_override", false)) if bool(card.is_default) \
+					else String(pending_entry.get("op", "set")) != "clear"
+				(card.overridden as Dictionary)[kind] = pending_override
+				((card.resets as Dictionary)[kind] as Button).visible = pending_override and not bool(card.is_default)
 			continue
 		var base := int(data.get("base", 0))
 		var effective := int(data.get("effective", base))

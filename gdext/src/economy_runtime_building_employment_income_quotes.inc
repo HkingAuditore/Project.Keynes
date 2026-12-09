@@ -35,7 +35,8 @@
             const bool has_settled = group.last_output > 0 ||
                 group.last_sold > 0 || group.last_market_receipt > 0 ||
                 group.last_in_kind_livelihood_value > 0 ||
-                group.last_input_cost > 0 || group.last_base_wages_paid > 0;
+                (group.filled_owner > 0 &&
+                 (group.last_input_cost > 0 || group.last_base_wages_paid > 0));
             if (!has_settled || group.operating_state == 1) {
                 int64_t quote_sat = 0;
                 EconomyCostProbe::record("owner_quote.call.emp_settle_gate",

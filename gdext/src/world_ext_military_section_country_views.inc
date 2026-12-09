@@ -326,6 +326,28 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     out["barracks"] = barracks;
     out["post_count"] = posts_total;
 
+    // ---- garrison cells: every cell where this country holds garrison heads.
+    // A stationed army is destroyed and becomes garrison lots, so the map's
+    // "garrisoned" tag must read this list, not only the live armies.
+    {
+        std::vector<int32_t> garrison_cells;
+        const MilitaryLotStore &lots = core->lots();
+        for (size_t i = 0; i < lots.active.size(); ++i) {
+            if (!lots.active[i] || lots.count[i] <= 0) continue;
+            if (lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON) continue;
+            if (lots.country_slot[i] != slot) continue;
+            garrison_cells.push_back(lots.location[i]);
+        }
+        std::sort(garrison_cells.begin(), garrison_cells.end());
+        garrison_cells.erase(std::unique(garrison_cells.begin(), garrison_cells.end()),
+                             garrison_cells.end());
+        PackedInt32Array packed;
+        packed.resize(static_cast<int64_t>(garrison_cells.size()));
+        for (int64_t i = 0; i < packed.size(); ++i)
+            packed[i] = garrison_cells[static_cast<size_t>(i)];
+        out["garrison_cells"] = packed;
+    }
+
     // ---- training queue ----
     Array queue;
     for (const MilitaryTrainingOrder &order : core->training()) {

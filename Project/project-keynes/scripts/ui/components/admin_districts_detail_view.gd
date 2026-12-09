@@ -296,10 +296,11 @@ static func render_selected_detail(ws, districts: Array, uncovered: Dictionary) 
 			UITokens.format_compact_number_cn(float(entry.get("unemployed", 0.0))),
 		],
 	})
+	var avg_profit := profit / bcnt if bcnt > 0.0 else 0.0
 	ws._kpi_biz.set_metric({
-		"id": "biz", "title": "企业日利润", "icon": &"economy.building.factory",
-		"kind": "money", "value": profit, "decimals": 1,
-		"caption": "运营 %d / %d 座" % [int(round(bcnt - inact)), int(round(bcnt))],
+		"id": "biz", "title": "企业座均日利润", "icon": &"economy.building.factory",
+		"kind": "money", "value": avg_profit, "decimals": 2,
+		"caption": "总日利润 %.1f · 运营 %d / %d 座" % [profit, int(round(bcnt - inact)), int(round(bcnt))],
 		"tone": "risk" if profit < 0.0 else ("warn" if inact > 0.0 else ""),
 	})
 

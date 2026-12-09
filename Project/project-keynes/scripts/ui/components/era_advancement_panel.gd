@@ -2,6 +2,7 @@ extends Control
 class_name EraAdvancementPanel
 
 const AdvancementDrawing = preload("res://scripts/ui/components/era_advancement_drawing.gd")
+const CostBundlePopover = preload("res://scripts/ui/components/era_cost_bundle_popover.gd")
 
 ## 纸徽速览：左栏国家概况，右栏时代晋升；固定高度自绘，无页签、无滚动。
 ## 超长文字截断加「…」，全文进分区提示（region_tooltip_canvas.gd）。
@@ -102,6 +103,10 @@ var _fit_scale := 1.0
 var _chip_style := StyleBoxFlat.new()
 var _drawn := PackedStringArray()
 var _rows: Dictionary = {}
+var _cost_hit_rects: Array = []
+var _hovered_cost_index := -1
+var _hovered_cost_overflow := false
+var _cost_popover: PanelContainer
 
 
 func _ready() -> void:
@@ -110,6 +115,11 @@ func _ready() -> void:
 	_treasury_link.pressed.connect(func() -> void: treasury_requested.emit())
 	_reward_link.pressed.connect(func() -> void: reward_requested.emit())
 	_canvas.draw.connect(_draw_canvas)
+	_canvas.gui_input.connect(_on_canvas_gui_input)
+	_canvas.mouse_exited.connect(_clear_cost_hover)
+	_canvas.call("set_native_tooltip_suppressor", _is_cost_hover_point)
+	_cost_popover = CostBundlePopover.new()
+	add_child(_cost_popover)
 	_sheet.draw.connect(_draw_halo)
 	_chip_style.set_corner_radius_all(4)
 	_chip_style.set_border_width_all(1)
@@ -208,6 +218,7 @@ func set_reward_available(available: bool) -> void:
 
 
 func close(immediate: bool = false) -> void:
+	_clear_cost_hover()
 	if not visible:
 		return
 	_pending = false
@@ -581,8 +592,39 @@ func _draw_halo() -> void:
 		_sheet.draw_style_box(box, outer.grow(-float(i)))
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		AdvancementDrawing.clear_cost_hover(self)
+
+
+func cost_popover() -> PanelContainer:
+	return _cost_popover
+
+
+func cost_hit_rects() -> Array:
+	return _cost_hit_rects
+
+
+func hover_cost_at(local_pos: Vector2) -> void:
+	AdvancementDrawing.hover_cost_at(self, local_pos)
+
+
+func _clear_cost_hover() -> void:
+	AdvancementDrawing.clear_cost_hover(self)
+
+
+func _on_canvas_gui_input(event: InputEvent) -> void:
+	if not TouchUI.is_touch() and event is InputEventMouseMotion:
+		AdvancementDrawing.hover_cost_at(self, (event as InputEventMouseMotion).position)
+
+
+func _is_cost_hover_point(local_pos: Vector2) -> bool:
+	return not AdvancementDrawing.cost_hit_at(self, local_pos).is_empty()
+
+
 func _draw_canvas() -> void:
 	_canvas.call("clear_regions")
+	_cost_hit_rects.clear()
 	_drawn = PackedStringArray()
 	var cols := _columns(_sheet.size.x)
 	var lx: float = cols.lx
@@ -594,6 +636,7 @@ func _draw_canvas() -> void:
 	_canvas.draw_line(Vector2(rule_x, 26.0), Vector2(rule_x, _sheet.size.y - BOTTOM_CLEAR),
 		Color(UITokens.DOSSIER_RULE, 0.6), 1.0)
 	_draw_advancement(rx, rw)
+	AdvancementDrawing.refresh_active_cost_popover(self)
 	if _treasury_link.visible and _treasury_link.is_hovered():
 		var r := _treasury_link.get_rect()
 		var underline_y := r.end.y - 3.0

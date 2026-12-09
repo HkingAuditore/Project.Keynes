@@ -182,8 +182,10 @@ func _on_map_overlay_cleared() -> void:
 
 
 func _on_inspector_visibility_changed() -> void:
-	if _right_panel != null and not _right_panel.visible and _player_controller != null:
-		_player_controller.cancel_military_arm_order()
+	if _right_panel != null and not _right_panel.visible:
+		if _player_controller != null:
+			_player_controller.cancel_military_arm_order()
+		notify_workspace_closed()
 	# 地块档案一开，悬停卡就是纯噪音；确定性关掉，不等下一帧轮询。
 	if _right_panel != null and _right_panel.visible and _cell_hover_card != null:
 		_cell_hover_card.dismiss(true)
@@ -207,6 +209,9 @@ func _on_inspector_detail_visibility_changed(open: bool) -> void:
 		_military_dossier_context.clear()
 		_military_dossier_pending = false
 		# 营造 / 家族档案 / 军务档案都走这条关闭回路。
+		notify_workspace_closed()
+	elif not is_player_workspace_open():
+		# 从营造 / 家族档案 / 军务档案直接切到对象详情时 detail_shell 未关，仍需重查静置弹窗。
 		notify_workspace_closed()
 	_layout_right_panel()
 	_layout_overlay_legend()

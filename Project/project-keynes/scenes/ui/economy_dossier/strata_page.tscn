@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://dsvt8sgwthbu3" path="res://scripts/ui/components/dossier/dossier_radar_chart.gd" id="3_radar"]
 [ext_resource type="Script" uid="uid://04tee67qohrt" path="res://scripts/ui/components/dossier/dossier_bar_list.gd" id="4_bars"]
 [ext_resource type="Script" uid="uid://byp8erwuf3moa" path="res://scripts/ui/components/dossier/dossier_kpi_card.gd" id="5_kpi"]
+[ext_resource type="Script" uid="uid://bc7w701xdgv4f" path="res://scripts/ui/components/dossier/dossier_living_strip.gd" id="6_living"]
 
 [node name="StrataPage" type="VBoxContainer" unique_id=1490656387]
 size_flags_horizontal = 3
@@ -63,6 +64,11 @@ size_flags_vertical = 8
 theme_type_variation = &"PKDossierCaption"
 horizontal_alignment = 2
 text_overrun_behavior = 3
+
+[node name="LivingStrip" type="Control" parent="Body/Detail/DetailBox" unique_id=1642093817]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("6_living")
 
 [node name="TopRow" type="HBoxContainer" parent="Body/Detail/DetailBox" unique_id=1566749369]
 layout_mode = 2

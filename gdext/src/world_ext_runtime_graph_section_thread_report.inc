@@ -349,6 +349,7 @@ Dictionary DCWorldExt::get_runtime_thread_report() const {
         out["worker_fault_count"] = static_cast<int64_t>(host.worker_fault_count);
         out["coverage_blocker"] = String(host.coverage_blocker);
         out["fault_code"] = String(host.fault_code);
+        out["fault_detail"] = String(host.fault_detail);
         out["simulation_invalid_environment_rejected"] = static_cast<int64_t>(host.invalid_environment_rejected);
         out["country_pod_snapshot_generation"] = static_cast<int64_t>(host.country_pod_snapshot_generation);
         out["country_pod_state_hash"] = static_cast<int64_t>(host.country_pod_state_hash);

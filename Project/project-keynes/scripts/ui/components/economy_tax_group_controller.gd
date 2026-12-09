@@ -26,6 +26,11 @@ var _expanded_by_key: Dictionary = {}
 var _active_page_groups: Array = []
 var _axis_signature := ""
 var _syncing_axis := false
+var _syncing_group_controls := false
+var _group_drafts: Dictionary = {}
+var _group_draft_timer: Timer = null
+var _group_draft_commit_key := ""
+var _group_draft_commit_kind := ""
 
 
 func _init(workspace) -> void:
@@ -85,8 +90,14 @@ func group_node_for_test(page: String, group_id: String) -> Dictionary:
 	return _groups_by_key.get("%s::%s" % [page, group_id], {})
 
 
+func clear_drafts() -> void:
+	_group_drafts.clear()
+	_stop_group_draft_timer()
+
+
 func hide_all_groups(default_host: Control = null, group_list: Control = null,
 		flow: Control = null, rows: Dictionary = {}) -> void:
+	clear_drafts()
 	for entry_value in _groups_by_key.values():
 		var entry: Dictionary = entry_value
 		var root := entry.control as Control
@@ -353,8 +364,12 @@ func _ensure_group(key: String, page: String, group_id: String, label: String,
 		spin.get_line_edit().alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		spin.get_line_edit().text_submitted.connect(
 			_on_group_rate_confirmed.bind(key, kind))
+		spin.get_line_edit().focus_entered.connect(
+			_on_group_rate_focus_entered.bind(key, kind))
 		spin.get_line_edit().focus_exited.connect(
 			_on_group_rate_focus_exited.bind(key, kind))
+		spin.value_changed.connect(
+			_on_group_rate_preview.bind(key, kind))
 		spins[kind] = spin
 		if TouchUI.is_touch():
 			var field := TouchValueFieldScript.new()
@@ -410,10 +425,15 @@ func _refresh_group_header(entry: Dictionary, page: String, rows: Dictionary) ->
 		pending_badge.visible = bool(state.any_pending)
 		reset.visible = bool(state.any_override)
 		var line := spin.get_line_edit()
-		var editing := line != null and (line.has_focus() or spin.has_focus())
+		var mode_popup := mode_button.get_popup() if mode_button != null else null
+		var mode_popup_open := mode_popup != null and mode_popup.visible
+		var draft_key := _group_draft_key(String(entry.key), kind)
+		var editing := (line != null and line.has_focus()) or spin.has_focus() \
+			or _group_drafts.has(draft_key) or mode_popup_open
 		if editing:
 			continue
 		var display_mode := int(state.mode)
+		_syncing_group_controls = true
 		if mode_button != null:
 			var select_idx := mode_button.get_item_index(display_mode)
 			if select_idx >= 0 and mode_button.selected != select_idx:
@@ -433,6 +453,7 @@ func _refresh_group_header(entry: Dictionary, page: String, rows: Dictionary) ->
 			if line != null:
 				line.add_theme_color_override("font_color",
 					UITokens.BRASS_HIGHLIGHT if bool(state.any_override) else UITokens.ARCHIVE_INK_MUTED)
+		_syncing_group_controls = false
 	var meta_text := "%d 项" % item_ids.size()
 	if overridden_items > 0:
 		meta_text += " · 已覆盖 %d" % overridden_items
@@ -560,12 +581,95 @@ func _on_group_mode_selected(index: int, key: String, kind: String) -> void:
 	var entry: Dictionary = _groups_by_key.get(key, {})
 	if entry.is_empty():
 		return
+	_clear_group_draft(key, kind)
 	var btn := (entry.modes as Dictionary).get(kind) as OptionButton
 	var mode := int(btn.get_item_id(index)) if btn != null else TAX_MODE_PERCENT_BP
 	var spin := (entry.spins as Dictionary)[kind] as SpinBox
+	_syncing_group_controls = true
 	_workspace._configure_spin_for_mode(spin, mode)
 	_workspace._set_spin_basis_points(spin, 0, mode)
+	_syncing_group_controls = false
 	submit_group_rate(key, kind, 0, mode)
+
+
+func _on_group_rate_focus_entered(key: String, kind: String) -> void:
+	if _group_draft_commit_key == key and _group_draft_commit_kind == kind:
+		_stop_group_draft_timer()
+
+
+func _on_group_rate_preview(value: float, key: String, kind: String) -> void:
+	if _syncing_group_controls:
+		return
+	var entry: Dictionary = _groups_by_key.get(key, {})
+	if entry.is_empty():
+		return
+	var mode := _group_mode(key, kind)
+	var rate := TaxLaneEditor.currency_to_absolute_amount(value) \
+		if mode == TAX_MODE_ABSOLUTE else TaxLaneEditor.percent_to_basis_points(value)
+	var state: Dictionary = (entry.lane_states as Dictionary).get(kind, {})
+	var draft_key := _group_draft_key(key, kind)
+	if not bool(state.get("mixed", false)) and rate == int(state.get("rate", 0)) \
+			and mode == int(state.get("mode", TAX_MODE_PERCENT_BP)):
+		_clear_group_draft(key, kind)
+		return
+	_group_drafts[draft_key] = {"rate": rate, "mode": mode}
+	var spin := (entry.spins as Dictionary)[kind] as SpinBox
+	var line := spin.get_line_edit()
+	if line != null:
+		line.placeholder_text = ""
+		line.add_theme_color_override("font_color", UITokens.BRASS_HIGHLIGHT)
+		if line.has_focus():
+			if _group_draft_commit_key == key and _group_draft_commit_kind == kind:
+				_stop_group_draft_timer()
+			return
+	_schedule_group_draft_commit(key, kind)
+
+
+func _group_draft_key(key: String, kind: String) -> String:
+	return "%s|%s" % [key, kind]
+
+
+func _clear_group_draft(key: String, kind: String) -> void:
+	_group_drafts.erase(_group_draft_key(key, kind))
+	if _group_draft_commit_key == key and _group_draft_commit_kind == kind:
+		_stop_group_draft_timer()
+
+
+func _schedule_group_draft_commit(key: String, kind: String) -> void:
+	_group_draft_commit_key = key
+	_group_draft_commit_kind = kind
+	if _group_draft_timer == null and _workspace != null and is_instance_valid(_workspace):
+		_group_draft_timer = Timer.new()
+		_group_draft_timer.one_shot = true
+		_group_draft_timer.wait_time = EconomyWorkspace.DRAFT_COMMIT_DELAY_SEC
+		_group_draft_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		_group_draft_timer.timeout.connect(_on_group_draft_commit_timeout)
+		_workspace.add_child(_group_draft_timer)
+	if _group_draft_timer != null and _group_draft_timer.is_inside_tree():
+		_group_draft_timer.start()
+
+
+func _stop_group_draft_timer() -> void:
+	if _group_draft_timer != null and is_instance_valid(_group_draft_timer):
+		_group_draft_timer.stop()
+	_group_draft_commit_key = ""
+	_group_draft_commit_kind = ""
+
+
+func _on_group_draft_commit_timeout() -> void:
+	var key := _group_draft_commit_key
+	var kind := _group_draft_commit_kind
+	_group_draft_commit_key = ""
+	_group_draft_commit_kind = ""
+	if key.is_empty() or kind.is_empty():
+		return
+	var draft_key := _group_draft_key(key, kind)
+	if not _group_drafts.has(draft_key):
+		return
+	var draft: Dictionary = _group_drafts[draft_key]
+	_group_drafts.erase(draft_key)
+	submit_group_rate(key, kind, int(draft.get("rate", 0)),
+		int(draft.get("mode", TAX_MODE_PERCENT_BP)))
 
 
 func _on_group_rate_confirmed(text: String, key: String, kind: String,
@@ -573,6 +677,7 @@ func _on_group_rate_confirmed(text: String, key: String, kind: String,
 	var entry: Dictionary = _groups_by_key.get(key, {})
 	if entry.is_empty():
 		return
+	_clear_group_draft(key, kind)
 	var spin := (entry.spins as Dictionary)[kind] as SpinBox
 	var mode := _group_mode(key, kind)
 	if mode_override >= 0 and mode_override != mode:
@@ -582,7 +687,9 @@ func _on_group_rate_confirmed(text: String, key: String, kind: String,
 			var idx := btn.get_item_index(mode)
 			if idx >= 0:
 				btn.select(idx)
+		_syncing_group_controls = true
 		_workspace._configure_spin_for_mode(spin, mode)
+		_syncing_group_controls = false
 	var trimmed := text.strip_edges()
 	if trimmed.is_empty():
 		return
@@ -590,7 +697,9 @@ func _on_group_rate_confirmed(text: String, key: String, kind: String,
 	var fallback := int(state.get("rate", 0))
 	var parsed := TaxLaneEditor.parse_value_text(trimmed, fallback, mode) \
 		if mode == TAX_MODE_ABSOLUTE else TaxLaneEditor.parse_rate_text(trimmed, fallback)
+	_syncing_group_controls = true
 	_workspace._set_spin_basis_points(spin, parsed, mode)
+	_syncing_group_controls = false
 	submit_group_rate(key, kind, parsed, mode)
 
 
@@ -598,6 +707,7 @@ func _on_group_rate_focus_exited(key: String, kind: String) -> void:
 	var entry: Dictionary = _groups_by_key.get(key, {})
 	if entry.is_empty():
 		return
+	_clear_group_draft(key, kind)
 	var spin := (entry.spins as Dictionary)[kind] as SpinBox
 	var text := spin.get_line_edit().text.strip_edges()
 	if text.is_empty():
@@ -614,6 +724,7 @@ func _on_group_rate_focus_exited(key: String, kind: String) -> void:
 
 
 func _on_group_reset_pressed(key: String, kind: String) -> void:
+	_clear_group_draft(key, kind)
 	submit_group_clear(key, kind)
 
 
@@ -727,6 +838,13 @@ func _apply_optimistic_item(kind: String, item_id: String, rate_bp: int,
 		UITokens.BRASS_HIGHLIGHT if has_override else UITokens.ARCHIVE_INK_MUTED)
 	(card.rates as Dictionary)[kind] = rate_bp
 	(card.assessment_modes as Dictionary)[kind] = mode
+	var mode_button := (card.modes as Dictionary).get(kind) as OptionButton
+	if mode_button != null:
+		var popup := mode_button.get_popup()
+		if popup == null or not popup.visible:
+			var select_index := mode_button.get_item_index(mode)
+			if select_index >= 0 and mode_button.selected != select_index:
+				mode_button.select(select_index)
 	(card.overridden as Dictionary)[kind] = has_override
 	((card.resets as Dictionary)[kind] as Button).visible = has_override
 	_workspace._refresh_override_frame(card)

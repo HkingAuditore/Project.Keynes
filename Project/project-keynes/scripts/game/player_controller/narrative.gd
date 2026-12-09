@@ -20,10 +20,12 @@ func narrative_event_locked(host) -> bool:
 	return host._narrative_flow != null and host._narrative_flow.is_locked()
 
 
-## 玩家关掉自己窗口后的重查入口：静置中的事件在这一刻才允许展示。
+## 玩家关掉自己窗口后的重查入口：静置中的事件与望族立族在这一刻才允许展示。
 func recheck_narrative_popup(host) -> void:
 	if host._narrative_flow != null:
 		host._narrative_flow.try_present()
+	if host.has_method("_sync_family_founding_offer"):
+		host._sync_family_founding_offer()
 
 
 func open_narrative_chronicle(host, filter_cell: int = -1) -> void:

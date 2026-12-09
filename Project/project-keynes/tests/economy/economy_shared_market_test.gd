@@ -143,9 +143,10 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 		catalog, {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()},
 		n, 6701)
 	_expect("PKCN v17 restores cleanly", _restore_country(restored, country_saved.chunks))
-	var landforms_r := PackedByteArray(); landforms_r.resize(n); landforms_r.fill(14)
+	var landforms_r := PackedByteArray(); landforms_r.resize(n); landforms_r.fill(4)
+	var vegs_r := PackedByteArray(); vegs_r.resize(n); vegs_r.fill(6)
 	var zeros_r := PackedByteArray(); zeros_r.resize(n); zeros_r.fill(0)
-	restored.capture_country_district_topology(_line_neighbors(n), landforms_r, zeros_r, zeros_r, zeros_r)
+	restored.capture_country_district_topology(_line_neighbors(n), landforms_r, vegs_r, zeros_r, zeros_r)
 	restored.configure_economy(catalog, _economy_profile(false), n, 6701)
 	_expect("trade topology recaptures on restored", _capture_line_trade_topology(restored, n))
 	var econ_restored := _restore_economy(restored, econ_saved.chunks)
@@ -459,8 +460,8 @@ func _setup_line_world(compiled: Dictionary, catalog: Dictionary, n: int, worker
 	canals.resize(n)
 	for i in range(n):
 		water[i] = 0
-		landforms[i] = 14  # RIFT_VALLEY -> static cost 26 (radius 95 covers 3 steps, leaves step 4 uncovered)
-		vegs[i] = 0
+		landforms[i] = 4  # PLAIN + shrubs -> static cost 16 (radius 50 covers 3 steps, leaves step 4 uncovered)
+		vegs[i] = 6
 		rivers[i] = 0
 		canals[i] = 0
 	var terr_cells := PackedInt32Array()

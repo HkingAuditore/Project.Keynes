@@ -8,6 +8,7 @@ const TechnologyEffectTextScript := preload(
 signal enqueue_requested(index: int)
 signal remove_requested(index: int)
 signal target_cells_requested(cells: PackedInt32Array)
+signal technology_jump_requested(index: int)
 
 const STATE_NAMES := ["未知", "已知但未就绪", "可研究", "研究队列中", "即将完成", "已掌握"]
 const UIAudioFeedback = preload("res://scripts/ui/ui_audio_feedback.gd")
@@ -88,10 +89,17 @@ func _ready() -> void:
 		return
 	_header_icon.set_semantic(&"country.technology", UITokens.DOSSIER_UMBER)
 	_action.pressed.connect(_on_action_pressed)
+	_conditions.item_activated.connect(_on_condition_item_activated)
 	if _territory_button != null:
 		_territory_button.pressed.connect(_on_territory_pressed)
 		UIAnimation.bind_tactile_button(_territory_button)
 	show_empty()
+
+
+func _on_condition_item_activated(item: Dictionary) -> void:
+	var target_index := int(item.get("target_index", -1))
+	if target_index >= 0:
+		technology_jump_requested.emit(target_index)
 
 
 func show_empty() -> void:

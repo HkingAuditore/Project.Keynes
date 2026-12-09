@@ -671,13 +671,25 @@
                 std::max<int64_t>(1, type.owner_slots_per_building));
             candidate.plan.owner_population_per_building =
                 owner_population_per_building;
-            candidate.jobs_per_building = owner_population_per_building;
-            // Portfolio ranking is a monetary return decision. Output
-            // pressure and utilization have already informed the revenue
-            // forecast and capacity; they are not additional preferences.
-            candidate.score_q16 = std::max<int64_t>(
-                return_on_capital_q16, margin_q16);
+            candidate.jobs_per_building = saturating_add(
+                owner_population_per_building, employee_slots,
+                _saturation_count);
+            // Rank capital allocation by horizon NPV (net economic surplus over
+            // up to 60 days) and keep water-fill weights capital-aware (ROC),
+            // instead of letting tiny low-capex camps or uncapitalized margins
+            // crowd out higher-productivity employer industries.
+            const int64_t npv_horizon_days = std::clamp<int64_t>(
+                _investment_max_payback_days.get(), 1, 60);
+            const int64_t base_npv = daily_profit > 0
+                ? saturating_sub(
+                    saturating_mul(daily_profit, npv_horizon_days,
+                        _saturation_count),
+                    required_capital, _saturation_count)
+                : 0;
+            candidate.npv_value = base_npv;
+            candidate.score_q16 = std::max<int64_t>(1, return_on_capital_q16);
             if (candidate.plan.sponsor_family_handle != 0) {
+                int64_t family_factor_q16 = Q16_ONE;
                 const int32_t stable_preference =
                     family_trait_behavior_factor_q16(
                         candidate.plan.sponsor_family_handle, 0, 0, type_id, cell);
@@ -685,16 +697,16 @@
                     family_trait_behavior_factor_q16(
                         candidate.plan.sponsor_family_handle, 0, 1,
                         type.economic_sector, cell);
-                candidate.score_q16 = mul_div_sat(candidate.score_q16,
+                family_factor_q16 = mul_div_sat(family_factor_q16,
                     stable_preference, Q16_ONE, _saturation_count);
-                candidate.score_q16 = mul_div_sat(candidate.score_q16,
+                family_factor_q16 = mul_div_sat(family_factor_q16,
                     sector_preference, Q16_ONE, _saturation_count);
                 int32_t family_index = -1;
                 if (families_store().valid_handle(candidate.plan.sponsor_family_handle,
                         family_index) &&
                     family_index >= 0 && family_index < static_cast<int32_t>(
                         _family_investment_factor_q16.size())) {
-                    candidate.score_q16 = mul_div_sat(candidate.score_q16,
+                    family_factor_q16 = mul_div_sat(family_factor_q16,
                         _family_investment_factor_q16[
                             static_cast<size_t>(family_index)],
                         Q16_ONE, _saturation_count);
@@ -709,7 +721,7 @@
                                 static_cast<int32_t>(Q16_ONE)),
                             Q16_ONE, _saturation_count),
                         _saturation_count);
-                    candidate.score_q16 = mul_div_sat(candidate.score_q16,
+                    family_factor_q16 = mul_div_sat(family_factor_q16,
                         mix, Q16_ONE, _saturation_count);
                 };
                 if (daily_cash_revenue > 0) {
@@ -730,6 +742,13 @@
                 mix_score_term(FAMILY_SCORE_LOCAL_POPULARITY,
                     static_cast<int32_t>(std::clamp<int64_t>(
                         margin_q16, 0, Q16_ONE)));
+                family_factor_q16 = std::max<int64_t>(0, family_factor_q16);
+                candidate.score_q16 = mul_div_sat(candidate.score_q16,
+                    family_factor_q16, Q16_ONE, _saturation_count);
+                if (candidate.npv_value > 0) {
+                    candidate.npv_value = mul_div_sat(candidate.npv_value,
+                        family_factor_q16, Q16_ONE, _saturation_count);
+                }
             }
             type_has_viable_candidate = true;
         if (diagnostic != nullptr) {

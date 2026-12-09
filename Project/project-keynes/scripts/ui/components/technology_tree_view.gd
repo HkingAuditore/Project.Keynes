@@ -79,6 +79,8 @@ var _canvas_key := Vector2i.ZERO
 var _focus_active := false
 var _effects: Control
 var _effect_routes_dirty := true
+var _unknown_summaries: Dictionary = {}
+var _era_index_by_id: Dictionary = {}
 
 
 func _ready() -> void:
@@ -106,6 +108,9 @@ func set_catalog(definitions: Array, eras: Array, domains: Array,
 	_id_to_index.clear()
 	for index in range(definitions.size()):
 		_id_to_index[String((definitions[index] as Dictionary).get("id", ""))] = index
+	_era_index_by_id.clear()
+	for era_cursor in range(eras.size()):
+		_era_index_by_id[String((eras[era_cursor] as Dictionary).get("id", ""))] = era_cursor
 	_layout = LayoutScript.build_topology(definitions, visual_edges, true)
 	_layout_baked = false
 	_soft_edges = LayoutScript.index_soft_edges(visual_edges,
@@ -161,6 +166,26 @@ func patch_states(states: PackedInt32Array, progress: PackedInt64Array) -> void:
 		return
 	if rebuild or state_changed or _progress_dirty_for_draw(old_progress, progress):
 		queue_redraw()
+
+
+func set_unknown_condition_summaries(summaries: Dictionary) -> void:
+	if summaries == _unknown_summaries:
+		return
+	_unknown_summaries = summaries
+	if _focus_active:
+		queue_redraw()
+
+
+func unknown_summary_of(index: int) -> Dictionary:
+	return _unknown_summaries.get(index, {}) as Dictionary
+
+
+func visible_node_indices() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for index in range(_visible_nodes.size()):
+		if _visible_nodes[index] != 0:
+			out.append(index)
+	return out
 
 
 func set_focus(domain_id: String, era_index: int, preferred_index: int = -1) -> void:
@@ -269,24 +294,7 @@ func _progress_dirty_for_draw(old_progress: PackedInt64Array,
 
 
 func _recompute_visibility() -> int:
-	var signature := 17
-	for index in range(_definitions.size()):
-		if _retired_nodes[index] != 0:
-			_known_nodes[index] = 0
-			_visible_nodes[index] = 0
-			signature = int((signature * 31) & 0x7fffffff)
-			continue
-		var presented := presents_state(_state_of(index))
-		_known_nodes[index] = 1 if presented else 0
-		var reachable := presented
-		if not reachable and index < _parents.size():
-			for parent in _parents[index]:
-				if presents_state(_state_of(parent)):
-					reachable = true
-					break
-		_visible_nodes[index] = 1 if reachable else 0
-		signature = int((signature * 31 + int(_visible_nodes[index])) & 0x7fffffff)
-	return signature
+	return TreeDrawing._recompute_visibility(self)
 
 
 func _rebuild_focus(recenter: bool = true) -> void:
@@ -476,9 +484,9 @@ func _update_hover(position: Vector2) -> void:
 func _tooltip_for(index: int) -> String:
 	if index < 0:
 		return ""
-	var definition: Dictionary = _definitions[index]
 	if not _is_known(index):
-		return "未知科技"
+		return TreeDrawing._unknown_tooltip(self, index)
+	var definition: Dictionary = _definitions[index]
 	return "%s · %s" % [String(definition.get("display_name", "")),
 		STATE_NAMES[clampi(_state_of(index), 0, STATE_NAMES.size() - 1)]]
 

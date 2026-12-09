@@ -52,6 +52,30 @@ func _check_authored_catalog(technology: Dictionary, economy_catalog: Dictionary
 				_expect("era %d candidate %s is unique across slots" % [target, cand],
 					not seen_candidates.has(String(cand)))
 				seen_candidates[String(cand)] = true
+	_expect("era share threshold activates from target era 3 onward with 3-era window",
+		not CatalogScript.uses_high_era_share(1)
+		and not CatalogScript.uses_high_era_share(2)
+		and CatalogScript.uses_high_era_share(3)
+		and CatalogScript.min_qualifying_era(3) == 1
+		and CatalogScript.min_qualifying_era(4) == 1
+		and CatalogScript.min_qualifying_era(5) == 2
+		and CatalogScript.min_qualifying_era(10) == 7)
+	var era_tables := CatalogScript.compile_era_tables(technology, economy_catalog)
+	var bldg_eras: PackedInt32Array = era_tables.get("building_type_eras", PackedInt32Array())
+	var prof_eras: PackedInt32Array = era_tables.get("profession_eras", PackedInt32Array())
+	var bldg_ids: PackedStringArray = economy_catalog.get("building_type_ids", PackedStringArray())
+	var prof_ids: PackedStringArray = economy_catalog.get("profession_ids", PackedStringArray())
+	var max_bldg_era := 0
+	for e in bldg_eras:
+		max_bldg_era = maxi(max_bldg_era, int(e))
+	var max_prof_era := 0
+	for e in prof_eras:
+		max_prof_era = maxi(max_prof_era, int(e))
+	var unemployed_idx := prof_ids.find("unemployed")
+	_expect("era tables cover every building and profession with non-trivial eras",
+		bldg_eras.size() == bldg_ids.size() and prof_eras.size() == prof_ids.size()
+		and max_bldg_era >= 8 and max_prof_era >= 5
+		and (unemployed_idx < 0 or prof_eras[unemployed_idx] == 0))
 	var ids: PackedStringArray = technology.technology_ids
 	var offsets: PackedInt32Array = technology.technology_modifier_term_offsets
 	for era_index in range(11):
@@ -83,6 +107,7 @@ func _check_snapshot_shape(model: Dictionary) -> void:
 		var row_keys: Array = (row as Dictionary).keys()
 		row_keys.erase("tooltip")   # optional explanatory tooltip (all rows)
 		row_keys.erase("mandatory")  # tech row is always mandatory since v5
+		row_keys.erase("mode")       # share-mode marker for target era >= 2
 		row_keys.sort()
 		_expect("condition row shape", row_keys == ["current", "key", "label", "met", "target", "text"])
 	for row in model.costs:

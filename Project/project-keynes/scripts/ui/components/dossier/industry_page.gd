@@ -12,7 +12,8 @@ const COLUMNS := [
 	{"id": "units", "label": "数量", "kind": "number", "width": 56.0},
 	{"id": "utilization", "label": "利用率", "kind": "bar", "width": 100.0},
 	{"id": "margin", "label": "利润率", "kind": "diverging", "width": 108.0},
-	{"id": "revenue", "label": "营收 / 日", "kind": "money", "width": 82.0},
+	{"id": "revenue", "label": "座均营收/日", "short_label": "座均营收", "kind": "money", "width": 94.0,
+		"tooltip": "平均每座建筑每日营收"},
 	{"id": "mix", "label": "营收去向", "kind": "stacked", "width": 116.0, "optional": true,
 		"sortable": false, "tooltip": "原料 / 工资 / 维护与税 / 利润"},
 	{"id": "fill", "label": "岗位填充", "kind": "bar", "width": 112.0, "optional": true},
@@ -198,6 +199,7 @@ func _refresh_industry(vm: EconomyDossierViewModel, filter = null) -> void:
 func _ledger_row(row: Dictionary) -> Dictionary:
 	var units := float(row.units)
 	var revenue := float(row.revenue)
+	var avg_revenue := revenue / units if units > 0.0 else 0.0
 	var idle := units <= 0.0
 	return {"id": int(row.id), "muted": idle or float(row.suspended) >= units,
 		"tooltip": "%s · %s\n%d 座（停业 %d，在建 %d），分布于 %d 处" % [row.name, row.sector_name,
@@ -210,7 +212,7 @@ func _ledger_row(row: Dictionary) -> Dictionary:
 			"utilization": {"value": float(row.utilization), "text": percent(float(row.utilization)),
 				"bar_color": satisfaction_color(float(row.utilization))},
 			"margin": {"value": float(row.margin), "text": percent(float(row.margin))},
-			"revenue": {"text": money(revenue), "value": revenue},
+			"revenue": {"text": money(avg_revenue), "value": avg_revenue},
 			"mix": {"segments": _mix_segments(row), "sort": revenue},
 			"fill": {"value": float(row.fill_rate), "text": percent(float(row.fill_rate)),
 				"bar_color": satisfaction_color(float(row.fill_rate)),

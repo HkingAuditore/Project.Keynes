@@ -2,10 +2,43 @@ extends SceneTree
 
 const CountryPanelScene := preload("res://scenes/ui/country_panel.tscn")
 const AdminDistrictViewModelScript := preload("res://scripts/ui/admin_district_view_model.gd")
+const DistrictPlanningRoutesScript := preload("res://scripts/ui/game_ui/district_planning_routes.gd")
 const TAX_INHERIT := -2147483648
 const TAX_MODE_INHERIT := -1
 
 var _failures := PackedStringArray()
+
+
+class MockPlanningHost extends Node:
+	signal map_overlay_requested(request: Dictionary)
+	signal map_overlay_cleared()
+
+	var _country_panel = null
+	var _district_hover_layer = null
+	var _map_overlay_toolbar = null
+	var _cell_hover_card = null
+	var _player_controller = null
+	var _economy_runtime_facade = null
+	var _world_clock = null
+	var _district_planning_active := false
+	var _district_planning_moving_id := 0
+	var _district_planning_hover_cell := -1
+	var _district_planning_enabled_overlay := false
+	var _district_planning_hid_country_panel := false
+	var _district_planning_selected_cell := -1
+	var _district_planning_selected_preview: Dictionary = {}
+	var _district_planning_bar = null
+	var _district_boundary_session: Dictionary = {}
+	var _district_boundary_bar = null
+
+	func _on_district_planning_toggled(active: bool) -> void:
+		DistrictPlanningRoutesScript.set_active(self, active, 0)
+
+	func _on_district_planning_requested(active: bool, moving_district_id: int = 0) -> void:
+		DistrictPlanningRoutesScript.set_active(self, active, moving_district_id)
+
+	func is_district_planning_active() -> bool:
+		return DistrictPlanningRoutesScript.is_active(self)
 
 
 class MockController:
@@ -575,6 +608,70 @@ func _run() -> void:
 		"Validator refuses an oversized boundary request")
 	_check(bool(ValidationScript._validate_command_args(null, null, no_milestone, &"country.admin.district.assign_cells", {"district_id": 2, "cells": PackedInt32Array([3]), "release_cells": PackedInt32Array([4])}).get("ok", false)),
 		"Validator accepts a well formed boundary request")
+
+	# 7. Real CountryPanel + DistrictPlanningRoutes integration:
+	# Hiding CountryPanel during map planning must not re-entrantly cancel planning
+	# via AdminDistrictsWorkspace._on_visibility_changed().
+	var route_host := MockPlanningHost.new()
+	var ui_root := Control.new()
+	ui_root.name = "UIRoot"
+	var modal_layer := Control.new()
+	modal_layer.name = "ModalLayer"
+	ui_root.add_child(modal_layer)
+	route_host.add_child(ui_root)
+	root.add_child(route_host)
+	route_host._country_panel = panel
+	route_host._player_controller = ctrl
+	var on_req := func(active: bool, moving_id: int) -> void:
+		route_host._on_district_planning_requested(active, moving_id)
+	panel.district_planning_requested.connect(on_req)
+	panel.show_section("politics", model)
+	panel.focus_politics_chapter("districts", 2)
+	await process_frame
+	plan_btn.pressed.emit()
+	await process_frame
+	_check(route_host.is_district_planning_active(),
+		"Clicking BtnPlanNew with real CountryPanel keeps DistrictPlanningRoutes active")
+	_check(not panel.visible and route_host._district_planning_hid_country_panel,
+		"Clicking BtnPlanNew hides CountryPanel to expose the map")
+	_check(districts_ws.is_planning_mode(),
+		"AdminDistrictsWorkspace stays in planning mode while CountryPanel is hidden for planning")
+	_check(route_host._district_planning_bar != null and is_instance_valid(route_host._district_planning_bar)
+		and route_host._district_planning_bar.visible,
+		"DistrictPlanningBar is visible while CountryPanel is hidden")
+	# Exiting planning mode restores CountryPanel and dismisses the bar cleanly.
+	route_host._on_district_planning_toggled(false)
+	await process_frame
+	_check(not route_host.is_district_planning_active(),
+		"Exiting planning mode deactivates DistrictPlanningRoutes")
+	_check(panel.visible and not route_host._district_planning_hid_country_panel,
+		"Exiting planning mode restores CountryPanel visibility")
+	_check(not districts_ws.is_planning_mode(),
+		"Exiting planning mode clears AdminDistrictsWorkspace planning state")
+	# Relocate mode also hides CountryPanel and stays active.
+	relocate_btn.pressed.emit()
+	await process_frame
+	_check(route_host.is_district_planning_active() and route_host._district_planning_moving_id == 2
+		and not panel.visible,
+		"Clicking BtnRelocate with real CountryPanel hides panel and stays active")
+	route_host._on_district_planning_toggled(false)
+	await process_frame
+	_check(panel.visible and not route_host.is_district_planning_active(),
+		"Exiting relocate planning restores CountryPanel")
+	# Boundary mode also hides CountryPanel and stays active.
+	if boundary_btn != null:
+		(boundary_btn as Button).pressed.emit()
+		await process_frame
+		_check(route_host.is_district_planning_active() and not route_host._district_boundary_session.is_empty()
+			and not panel.visible,
+			"Clicking BtnBoundary with real CountryPanel hides panel and keeps boundary session active")
+		route_host._on_district_planning_toggled(false)
+		await process_frame
+		_check(panel.visible and not route_host.is_district_planning_active()
+			and route_host._district_boundary_session.is_empty(),
+			"Exiting boundary planning restores CountryPanel and clears session")
+	panel.district_planning_requested.disconnect(on_req)
+	route_host.queue_free()
 
 	fake_panel.free()
 	typed_fake_panel.queue_free()

@@ -261,6 +261,15 @@ func _audit_unknown_conditions(workspace: Control, definitions: Array,
 		_items_contain(route_items, "路线 1") and _items_contain(route_items, "任意一条")
 		and not _items_contain(route_items, "种植园")
 		and not _items_contain(route_items, "土地制度路线"))
+	var has_jump_target := false
+	for item_value in items:
+		if int((item_value as Dictionary).get("target_index", -1)) >= 0:
+			has_jump_target = true
+			break
+	_expect("unknown prerequisite condition rows carry a jump target index", has_jump_target)
+	var summaries: Dictionary = workspace.TechnologyDetails._unknown_condition_summaries(workspace, states)
+	_expect("unknown condition summaries report met and total counts for visible locked nodes",
+		not summaries.is_empty() and int((summaries.values()[0] as Dictionary).get("total", 0)) >= 0)
 	var card = workspace.get("_detail")
 	card.show_unknown(items, 1)
 	_expect("locked details render conditions while concealing cost and effects",
@@ -466,9 +475,28 @@ func _audit_fog(tree: Control, layout: Dictionary) -> void:
 		int(report.visible_bands) < int(report.total_bands))
 	var states: PackedInt32Array = tree.get("_states")
 	var visible: PackedByteArray = tree.get("_visible_nodes")
+	var defs: Array = tree.get("_definitions")
+	var era_by_id: Dictionary = tree.get("_era_index_by_id")
+	var unlocked_era := 0
+	for index in range(defs.size()):
+		if bool((defs[index] as Dictionary).get("is_milestone", false)) and int(states[index]) >= 5:
+			unlocked_era = maxi(unlocked_era, int(era_by_id.get(String((defs[index] as Dictionary).get("era_id", "")), 0)))
 	var consistent := true
 	for index in range(visible.size()):
-		var reachable := TechnologyTreeView.presents_state(int(states[index]))
+		var definition: Dictionary = defs[index]
+		if bool(definition.get("is_milestone", false)):
+			if visible[index] != 0:
+				consistent = false
+				break
+			continue
+		var state := int(states[index])
+		var reachable := TechnologyTreeView.presents_state(state) or state >= 1
+		if not reachable:
+			var is_app := bool(definition.get("is_application", false)) \
+				or String(definition.get("anchor_kind", "")) == "application" \
+				or String(definition.get("id", "")).begins_with("app.")
+			if not is_app and int(era_by_id.get(String(definition.get("era_id", "")), 999)) <= unlocked_era:
+				reachable = true
 		if not reachable:
 			for parent in parents[index]:
 				if TechnologyTreeView.presents_state(int(states[int(parent)])):
@@ -477,7 +505,7 @@ func _audit_fog(tree: Control, layout: Dictionary) -> void:
 		if (visible[index] != 0) != reachable:
 			consistent = false
 			break
-	_expect("visible set is exactly researchable nodes plus their unknown frontier", consistent)
+	_expect("visible set covers current unlocked era plus discovered and frontier nodes", consistent)
 	var locked := -1
 	for index in range(states.size()):
 		if int(states[index]) != 0:

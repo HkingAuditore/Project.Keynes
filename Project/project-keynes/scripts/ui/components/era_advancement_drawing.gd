@@ -168,6 +168,7 @@ static func _draw_costs(panel, x: float, w: float) -> void:
 	var sans := UITokens.dossier_font("sans")
 	var numeral := UITokens.dossier_font("numeral")
 	var costs: Array = m.get("costs", [])
+	panel._cost_hit_rects.clear()
 	if costs.is_empty():
 		return
 	panel._text(Vector2(x, panel.COST_HEAD_Y), "晋升物资", strong, panel.SIZE_BODY, UITokens.DOSSIER_INK, w)
@@ -180,9 +181,14 @@ static func _draw_costs(panel, x: float, w: float) -> void:
 		var row: Dictionary = costs[i]
 		var rect := Rect2(x + float(i) * (chip_w + 6.0), panel.COST_TOP, chip_w, panel.COST_H)
 		var done := bool(row.get("done", false))
-		panel._chip_style.bg_color = UITokens.DOSSIER_PAPER_SHADE
-		panel._chip_style.border_color = Color(UITokens.DOSSIER_VERDIGRIS, 0.5) if done \
-			else Color(UITokens.DOSSIER_RULE, 0.5)
+		var hovered: bool = not panel._hovered_cost_overflow and panel._hovered_cost_index == i
+		panel._chip_style.bg_color = UITokens.DOSSIER_HOVER if hovered else UITokens.DOSSIER_PAPER_SHADE
+		if hovered:
+			panel._chip_style.border_color = Color(UITokens.DOSSIER_VERDIGRIS, 0.85) if done \
+				else Color(UITokens.DOSSIER_BRASS, 0.88)
+		else:
+			panel._chip_style.border_color = Color(UITokens.DOSSIER_VERDIGRIS, 0.5) if done \
+				else Color(UITokens.DOSSIER_RULE, 0.5)
 		panel._canvas.draw_style_box(panel._chip_style, rect)
 		IconCatalog.draw_icon(panel._canvas, StringName(row.get("icon", &"system.unknown")),
 			Rect2(rect.position.x + 5.0, rect.position.y + 9.0, 22.0, 22.0))
@@ -204,18 +210,28 @@ static func _draw_costs(panel, x: float, w: float) -> void:
 		panel._canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x * float(row.get("ratio", 0.0)), bar.size.y)),
 			UITokens.DOSSIER_VERDIGRIS if done else UITokens.DOSSIER_BRASS)
 		panel._region(rect, tip)
+		panel._cost_hit_rects.append({"rect": rect, "index": i, "overflow": false, "row": row})
 	if overflow:
 		var rect := Rect2(x + float(shown) * (chip_w + 6.0), panel.COST_TOP, chip_w, panel.COST_H)
-		panel._chip_style.bg_color = UITokens.DOSSIER_PAPER_SHADE
-		panel._chip_style.border_color = Color(UITokens.DOSSIER_RULE, 0.5)
+		var hovered: bool = panel._hovered_cost_overflow
+		panel._chip_style.bg_color = UITokens.DOSSIER_HOVER if hovered else UITokens.DOSSIER_PAPER_SHADE
+		panel._chip_style.border_color = Color(UITokens.DOSSIER_BRASS, 0.88) if hovered \
+			else Color(UITokens.DOSSIER_RULE, 0.5)
 		panel._canvas.draw_style_box(panel._chip_style, rect)
 		var lines := PackedStringArray()
+		var overflow_rows: Array = []
 		for i in range(shown, costs.size()):
 			var row: Dictionary = costs[i]
-			lines.append("%s：%s" % [String(row.get("name", "")), String(row.get("value_text", ""))])
+			overflow_rows.append(row)
+			var line := "%s：%s" % [String(row.get("name", "")), String(row.get("value_text", ""))]
+			var cand_tip := String(row.get("candidates_tip", ""))
+			if not cand_tip.is_empty():
+				line += "（%s）" % cand_tip
+			lines.append(line)
 		panel._text(Vector2(rect.position.x, rect.position.y + 26.0), "+%d 种" % (costs.size() - shown), sans,
 			panel.SIZE_BODY, UITokens.DOSSIER_INK_SOFT, chip_w, HORIZONTAL_ALIGNMENT_CENTER)
 		panel._region(rect, "\n".join(lines))
+		panel._cost_hit_rects.append({"rect": rect, "index": -1, "overflow": true, "rows": overflow_rows})
 
 ## 加成逐条全列：≤4 条单列，否则两列（超出两列容量时三列），每条截断后全文进提示。
 static func _draw_buffs(panel, x: float, w: float, head_y: float, heading: String) -> void:
@@ -242,3 +258,63 @@ static func _draw_max(panel, x: float, w: float) -> void:
 		panel._canvas.draw_texture_rect(icon, Rect2(Vector2(x + (w - side) * 0.5, panel.BAND_CENTER - 44.0),
 			Vector2.ONE * side), false)
 	panel._draw_buffs(x, w, panel.COST_HEAD_Y - 40.0, "已获得的时代加成")
+
+
+static func cost_hit_at(panel, local_pos: Vector2) -> Dictionary:
+	for entry in panel._cost_hit_rects:
+		var item: Dictionary = entry
+		if (item.get("rect", Rect2()) as Rect2).has_point(local_pos):
+			return item
+	return {}
+
+
+static func hover_cost_at(panel, local_pos: Vector2) -> void:
+	var hit := cost_hit_at(panel, local_pos)
+	var next_index := int(hit.get("index", -1))
+	var next_overflow := bool(hit.get("overflow", false))
+	var changed: bool = next_index != panel._hovered_cost_index \
+		or next_overflow != panel._hovered_cost_overflow
+	panel._hovered_cost_index = next_index
+	panel._hovered_cost_overflow = next_overflow
+	if hit.is_empty():
+		if panel._cost_popover != null and panel._cost_popover.visible:
+			panel._cost_popover.call("hide_popover")
+	elif changed or panel._cost_popover == null or not panel._cost_popover.visible:
+		show_cost_popover(panel, hit)
+	if changed and panel._canvas != null:
+		panel._canvas.queue_redraw()
+
+
+static func clear_cost_hover(panel) -> void:
+	var had: bool = panel._hovered_cost_index >= 0 or panel._hovered_cost_overflow
+	panel._hovered_cost_index = -1
+	panel._hovered_cost_overflow = false
+	if panel._cost_popover != null:
+		panel._cost_popover.call("hide_popover")
+	if had and panel._canvas != null:
+		panel._canvas.queue_redraw()
+
+
+static func show_cost_popover(panel, hit: Dictionary) -> void:
+	if panel._cost_popover == null or panel._canvas == null:
+		return
+	var local_rect: Rect2 = hit.get("rect", Rect2())
+	var xform: Transform2D = panel._canvas.get_global_transform_with_canvas()
+	var anchor := Rect2(xform * local_rect.position, xform.basis_xform(local_rect.size))
+	var view_rect: Rect2 = panel.get_viewport().get_visible_rect()
+	if bool(hit.get("overflow", false)):
+		panel._cost_popover.call("show_overflow", hit.get("rows", []), anchor, view_rect)
+	else:
+		panel._cost_popover.call("show_cost", hit.get("row", {}), anchor, view_rect)
+
+
+static func refresh_active_cost_popover(panel) -> void:
+	if panel._hovered_cost_index < 0 and not panel._hovered_cost_overflow:
+		return
+	for entry in panel._cost_hit_rects:
+		var item: Dictionary = entry
+		if bool(item.get("overflow", false)) == panel._hovered_cost_overflow \
+				and int(item.get("index", -1)) == panel._hovered_cost_index:
+			show_cost_popover(panel, item)
+			return
+	clear_cost_hover(panel)

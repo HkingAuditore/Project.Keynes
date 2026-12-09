@@ -1,5 +1,7 @@
 extends DossierPage
 
+const DossierStrata := preload("res://scripts/ui/economy_dossier_strata.gd")
+
 ## 人口与民生：同一页给两个分组口径的账簿 + 选中项的满意度雷达、分档满足率、
 ## 短缺需求、同阶层职业与城市分布。
 ##
@@ -11,11 +13,15 @@ extends DossierPage
 ## 必须排在金额前面——民生页要回答的是「谁过得不好」，人均收支在右侧详情卡里
 ## 单独有一张读数卡，不必挤在逐行账簿里抢位置。
 const COLUMNS := [
-	{"id": "name", "label": "阶层", "kind": "text", "expand": true, "min_width": 112.0},
-	{"id": "population", "label": "人口", "kind": "number", "width": 70.0, "optional": true,
+	{"id": "name", "label": "阶层", "kind": "text", "expand": true, "min_width": 108.0},
+	{"id": "population", "label": "人口", "kind": "number", "width": 60.0, "optional": true,
 		"tooltip": "该行的人数"},
-	{"id": "share", "label": "人口占比", "short_label": "占比", "kind": "bar", "width": 112.0},
-	{"id": "satisfaction", "label": "满意度", "kind": "bar", "width": 108.0},
+	{"id": "share", "label": "人口占比", "short_label": "占比", "kind": "bar", "width": 96.0},
+	{"id": "satisfaction", "label": "满意度", "kind": "bar", "width": 96.0},
+	{"id": "living", "label": "生活水平", "short_label": "生活", "kind": "text", "width": 82.0,
+		"tooltip": "人口加权生活水平档位（赤贫 → 奢华）"},
+	{"id": "funds", "label": "人均存款", "short_label": "存款", "kind": "money", "width": 80.0,
+		"optional": true, "tooltip": "人均当前存款"},
 	{"id": "income", "label": "人均收入", "short_label": "收入", "kind": "money", "width": 78.0,
 		"optional": true, "tooltip": "人均每日收入"},
 	{"id": "expense", "label": "人均支出", "short_label": "支出", "kind": "money", "width": 78.0,
@@ -37,6 +43,7 @@ var _last_model: Dictionary = {}
 @onready var _list_kicker: Label = %ListKicker
 @onready var _detail_title: Label = %DetailTitle
 @onready var _detail_meta: Label = %DetailMeta
+@onready var _living_strip: DossierChart = %LivingStrip
 @onready var _radar: DossierRadarChart = %Radar
 @onready var _tiers: DossierBarList = %TierList
 @onready var _sat_trend: DossierKpiCard = %SatisfactionTrend
@@ -102,6 +109,8 @@ func refresh(vm: EconomyDossierViewModel, filter = null) -> void:
 		_table.set_rows([])
 		_detail_title.text = "暂无人口"
 		_detail_meta.text = ""
+		if _living_strip != null and _living_strip.has_method("set_living_state"):
+			_living_strip.set_living_state(-1, "—", "—")
 		_tiers.set_rows([])
 		_needs.set_rows([])
 		_show_empty(_needs_empty, _needs, "")
@@ -139,8 +148,9 @@ func _refresh_ledger(model: Dictionary) -> void:
 		for row in model.professions:
 			var people := float(row.population)
 			rows.append({"id": String(row.id), "muted": people <= 0.0,
-				"tooltip": "%s · %s（%s） · %d 个聚落 · %s 人" % [String(row.name),
+				"tooltip": "%s · %s（%s）%s · %d 个聚落 · %s 人" % [String(row.name),
 					String(row.stratum_name), String(row.get("group_name", "")),
+					_living_tooltip_part(row, people),
 					int(row.cell_count), count(people)],
 				"cells": _ledger_cells(row)})
 		_table.selected_id = _selected_profession
@@ -149,7 +159,8 @@ func _refresh_ledger(model: Dictionary) -> void:
 		for row in model.get("groups", []):
 			var people := float(row.population)
 			rows.append({"id": int(row.index), "muted": people <= 0.0,
-				"tooltip": "%s · %d 个阶层 · %s 人" % [String(row.name),
+				"tooltip": "%s%s · %d 个阶层 · %s 人" % [String(row.name),
+					_living_tooltip_part(row, people),
 					(row.get("strata", []) as Array).size(), count(people)],
 				"cells": _ledger_cells(row)})
 		_table.selected_id = _selected_group
@@ -158,8 +169,9 @@ func _refresh_ledger(model: Dictionary) -> void:
 		for row in model.rows:
 			var people := float(row.population)
 			rows.append({"id": int(row.index), "muted": people <= 0.0,
-				"tooltip": "%s（%s） · %d 种职业 · %s 人" % [String(row.name),
+				"tooltip": "%s（%s）%s · %d 种职业 · %s 人" % [String(row.name),
 					String(row.get("group_name", "")),
+					_living_tooltip_part(row, people),
 					(row.professions as Array).size(), count(people)],
 				"cells": _ledger_cells(row)})
 		_table.selected_id = _selected
@@ -176,6 +188,9 @@ func _ledger_cells(row: Dictionary) -> Dictionary:
 		parent_name = String(row.get("stratum_name", ""))
 	elif _mode == "stratum":
 		parent_name = String(row.get("group_name", ""))
+	var living_val := float(row.get("living", 0.0))
+	var living_level := DossierStrata.living_level(living_val) if alive else -1
+	var living_color := _living_color(living_level)
 	return {
 		"name": {"text": String(row.name),
 			"sub": parent_name if _body.columns == 1 else "",
@@ -185,6 +200,12 @@ func _ledger_cells(row: Dictionary) -> Dictionary:
 		"population": {"text": count(people) if alive else "", "value": people},
 		"share": {"value": float(row.get("share", 0.0)), "bar_color": row.color,
 			"text": percent(float(row.get("share", 0.0)))},
+		"living": {"text": String(row.get("living_name", "")) if alive else "",
+			"icon": DossierStrata.living_icon(living_val) if alive else &"",
+			"icon_color": living_color, "color": living_color, "strong": true,
+			"sort": living_val if alive else -1.0},
+		"funds": {"text": money(float(row.get("funds_per_capita", 0.0))) if alive else "",
+			"value": float(row.get("funds_per_capita", 0.0)) if alive else -1.0},
 		"income": {"text": money(float(row.get("income_per_capita", 0.0))),
 			"value": float(row.get("income_per_capita", 0.0))},
 		"expense": {"text": money(float(row.get("expense_per_capita", 0.0))),
@@ -202,6 +223,8 @@ func _refresh_detail(selected: Dictionary, national: PackedFloat32Array) -> void
 	if selected.is_empty():
 		_detail_title.text = "暂无人口"
 		_detail_meta.text = ""
+		if _living_strip != null and _living_strip.has_method("set_living_state"):
+			_living_strip.set_living_state(-1, "—", "—")
 		return
 	var people := float(selected.population)
 	var meta := PackedStringArray()
@@ -216,6 +239,14 @@ func _refresh_detail(selected: Dictionary, national: PackedFloat32Array) -> void
 	meta.append("失业 %s" % count(float(selected.get("unemployed", 0.0))))
 	_detail_title.text = String(selected.name)
 	_detail_meta.text = " · ".join(meta)
+	if _living_strip != null and _living_strip.has_method("set_living_state"):
+		var selected_living_level := DossierStrata.living_level(
+			float(selected.get("living", 0.0))) if people > 0.0 else -1
+		_living_strip.set_living_state(
+			selected_living_level,
+			money(float(selected.get("funds_per_capita", 0.0))) if people > 0.0 else "—",
+			percent(float(selected.satisfaction)) if people > 0.0 else "—"
+		)
 	var dims: PackedFloat32Array = selected.dims
 	_radar.set_values(PackedStringArray(EconomyDossierViewModel.SATISFACTION_DIMENSIONS), dims,
 		national, selected.color)
@@ -271,11 +302,15 @@ func _refresh_professions(selected: Dictionary) -> void:
 			var people := float(child.population)
 			if people <= 0.0:
 				continue
+			var child_living := String(child.get("living_name", ""))
+			var child_living_part := " · %s" % child_living if not child_living.is_empty() else ""
 			sub_rows.append({"id": int(child.index), "label": String(child.name),
 				"value": float(child.get("share", 0.0)),
 				"text": "%s · 满意 %s" % [count(people), percent(float(child.satisfaction))],
 				"color": child.get("color", selected.color),
-				"tooltip": "%s 人 · 人均 %s / 日 · 点击下钻到该阶层" % [count(people),
+				"tooltip": "%s 人%s · 存款 %s/人 · 人均 %s / 日 · 点击下钻到该阶层" % [count(people),
+					child_living_part,
+					money(float(child.get("funds_per_capita", 0.0))),
 					money(float(child.get("income_per_capita", 0.0)))]})
 		_professions.selected_id = null
 		_professions.set_rows(sub_rows)
@@ -284,11 +319,15 @@ func _refresh_professions(selected: Dictionary) -> void:
 		var people := float(profession.population)
 		if people <= 0.0:
 			continue
+		var prof_living := String(profession.get("living_name", ""))
+		var prof_living_part := " · %s" % prof_living if not prof_living.is_empty() else ""
 		sub_rows.append({"id": String(profession.id), "label": String(profession.name),
 			"value": float(profession.get("share", 0.0)),
 			"text": "%s · 满意 %s" % [count(people), percent(float(profession.satisfaction))],
 			"color": selected.color,
-			"tooltip": "%s 人 · 人均 %s / 日 · 点击只看该职业" % [count(people),
+			"tooltip": "%s 人%s · 存款 %s/人 · 人均 %s / 日 · 点击只看该职业" % [count(people),
+				prof_living_part,
+				money(float(profession.get("funds_per_capita", 0.0))),
 				money(float(profession.get("income_per_capita", 0.0)))]})
 	_professions.selected_id = _selected_profession if _mode == "profession" else null
 	_professions.set_rows(sub_rows)
@@ -315,6 +354,35 @@ func _on_profession_selected(id) -> void:
 		return
 	_selected_profession = String(id)
 	navigate_requested.emit(chapter_id, {"mode": "profession", "focus": _selected_profession})
+
+
+static func _living_color(level: int) -> Color:
+	if level < 0:
+		return UITokens.DOSSIER_INK_MUTED
+	if level <= 1:
+		return UITokens.DOSSIER_OXBLOOD
+	if level == 2:
+		return UITokens.DOSSIER_UMBER
+	if level <= 4:
+		return UITokens.DOSSIER_VERDIGRIS
+	return UITokens.DOSSIER_BRASS
+
+
+static func _living_tooltip_part(row: Dictionary, people: float) -> String:
+	if people <= 0.0:
+		return ""
+	var parts := PackedStringArray()
+	var name := String(row.get("living_name", ""))
+	if not name.is_empty():
+		parts.append("生活水平 %s（%.1f / %d）" % [
+			name,
+			float(row.get("living", 0.0)),
+			EconomyDossierViewModel.LIVING_STANDARD_NAMES.size() - 1,
+		])
+	var funds_pc := float(row.get("funds_per_capita", 0.0))
+	var total_funds := float(row.get("funds", 0.0)) / EconomyDossierViewModel.MONEY_SCALE
+	parts.append("人均存款 %s（总存款 %s）" % [money(funds_pc), money(total_funds)])
+	return " · " + " · ".join(parts)
 
 
 static func _series_delta(series: PackedFloat32Array) -> float:

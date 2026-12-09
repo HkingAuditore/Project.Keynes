@@ -277,7 +277,15 @@
                     ? _production_input_reserve[input_signal] : 0;
                 const int64_t free_stock = std::max<int64_t>(
                     0, market_store().stock[input_index] - reserved);
-                const int64_t offered = input_signal >= 0
+                // Monetary goods (e.g. gold) are minted into currency at
+                // production settlement rather than entering market stock;
+                // their offered_supply_ema is not purchasable industrial input
+                // supply, so only actual market free_stock may back coverage.
+                const bool is_monetary_good = candidate.good_id >= 0 &&
+                    candidate.good_id < static_cast<int32_t>(
+                        _good_monetary_issue_values.size()) &&
+                    _good_monetary_issue_values[candidate.good_id] > 0;
+                const int64_t offered = (!is_monetary_good && input_signal >= 0)
                     ? _market_signals.offered_supply_ema[input_signal] : 0;
                 const int64_t effective_period_supply = saturating_add(
                     free_stock, saturating_mul(offered,
@@ -289,10 +297,12 @@
                     ? std::min<int64_t>(Q16_ONE, mul_div_sat(
                         effective_period_supply, Q16_ONE, required_period,
                         _saturation_count)) : Q16_ONE;
-                const int64_t cold_cover = (free_stock <= 0 && offered <= 0)
-                    ? startup_producer_hard_input_cover_q16(
-                        cell, candidate.good_id, _saturation_count)
-                    : Q16_ONE;
+                const int64_t cold_cover = is_monetary_good
+                    ? (free_stock > 0 ? Q16_ONE : 0)
+                    : ((free_stock <= 0 && offered <= 0)
+                        ? startup_producer_hard_input_cover_q16(
+                            cell, candidate.good_id, _saturation_count)
+                        : Q16_ONE);
                 const int64_t base_unit_price = market_store().price[
                     market_store().index(market, candidate.good_id)];
                 const TransactionQuote input_quote = quote_transaction(

@@ -75,9 +75,14 @@ static func aggregate_strata(professions: Dictionary, table: SocialStrataTable) 
 			if affected > 0.0:
 				needs[n] = float(needs.get(n, 0.0)) + affected
 		var per_capita := EconomyDossierViewModel._per_capita(EconomyDossierViewModel._at(professions.get("income_per_day", []), row), people)
+		var funds_pc := EconomyDossierViewModel._per_capita(EconomyDossierViewModel._at(professions.get("funds", []), row), people) / EconomyDossierViewModel.MONEY_SCALE
+		var row_living := EconomyDossierViewModel._at(living, row) / EconomyDossierViewModel.Q16
 		(bucket.professions as Array).append({"id": stable_id,
 			"name": String(names[row]) if row < names.size() else stable_id,
 			"population": people, "satisfaction": EconomyDossierViewModel._at(satisfaction, row) / EconomyDossierViewModel.Q16,
+			"living": row_living,
+			"living_name": EconomyDossierViewModel.living_name(row_living) if people > 0.0 else "",
+			"funds_per_capita": funds_pc,
 			"income_per_capita": per_capita / EconomyDossierViewModel.MONEY_SCALE})
 	var total_population := 0.0
 	for bucket in rows:
@@ -202,6 +207,9 @@ static func aggregate_groups(strata_rows: Array, table: SocialStrataTable) -> Ar
 			"color": stratum_row.get("color", bucket.color),
 			"population": people,
 			"satisfaction": float(stratum_row.get("satisfaction", 0.0)),
+			"living": float(stratum_row.get("living", 0.0)),
+			"living_name": String(stratum_row.get("living_name", "")),
+			"funds_per_capita": float(stratum_row.get("funds_per_capita", 0.0)),
 			"income_per_capita": float(stratum_row.get("income_per_capita", 0.0)),
 		})
 	for bucket in groups:
@@ -235,11 +243,32 @@ static func aggregate_groups(strata_rows: Array, table: SocialStrataTable) -> Ar
 	return groups
 
 
+const LIVING_STANDARD_ICONS: Array[StringName] = [
+	&"population.living.destitute",
+	&"population.living.struggling",
+	&"population.living.poor",
+	&"population.living.secure",
+	&"population.living.comfortable",
+	&"population.living.affluent",
+	&"population.living.luxury",
+]
+
+
 ## 生活档名称：原生给的是 Q16 的 0..6 连续档位，这里只做台阶命名。
-static func living_name(level: float) -> String:
+static func living_level(level: float) -> int:
 	if is_nan(level) or level < 0.0:
-		return ""
-	return EconomyDossierViewModel.LIVING_STANDARD_NAMES[clampi(roundi(level), 0, EconomyDossierViewModel.LIVING_STANDARD_NAMES.size() - 1)]
+		return -1
+	return clampi(roundi(level), 0, EconomyDossierViewModel.LIVING_STANDARD_NAMES.size() - 1)
+
+
+static func living_name(level: float) -> String:
+	var idx := living_level(level)
+	return EconomyDossierViewModel.LIVING_STANDARD_NAMES[idx] if idx >= 0 else ""
+
+
+static func living_icon(level: float) -> StringName:
+	var idx := living_level(level)
+	return LIVING_STANDARD_ICONS[idx] if idx >= 0 and idx < LIVING_STANDARD_ICONS.size() else &""
 
 
 ## 职业视角：原生 professions 视图逐职业一行，不做任何阶层合并。

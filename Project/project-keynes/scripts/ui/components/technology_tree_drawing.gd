@@ -157,14 +157,39 @@ static func _draw_node(owner: TechnologyTreeView, node: Dictionary) -> void:
 	var muted_text_colour := owner._node_text_colour(emphasis, true)
 	owner._draw_card_plate(rect, domain, state, known, emphasis, false)
 	if not known:
+		var summary := owner.unknown_summary_of(index)
+		var total := int(summary.get("total", 0))
+		var met := int(summary.get("met", 0))
+		var has_sub := state == 1 or total > 0
+		var icon_y := 28.0 if has_sub else rect.size.y * 0.5
 		if not TechnologyTreeView.Art.draw_icon(owner, TechnologyTreeView.Art.state_seal(state, false),
-				rect.position + Vector2(22.0, rect.size.y * 0.5), TechnologyTreeView.SEAL_DIAMETER,
+				rect.position + Vector2(22.0, icon_y), TechnologyTreeView.SEAL_DIAMETER,
 				Color(1.0, 1.0, 1.0, 0.9 if emphasis == 2 else 0.72)):
-			owner._draw_glyph(&"technology.state.unknown", rect.position + Vector2(14.0, 36.0), 13,
+			owner._draw_glyph(&"technology.state.unknown", rect.position + Vector2(14.0, 32.0 if has_sub else 36.0), 13,
 				Color(accent.r, accent.g, accent.b, 0.72))
-		owner.draw_string(owner._name_font, rect.position + Vector2(38.0, 36.0), "未知科技",
+		owner.draw_string(owner._name_font, rect.position + Vector2(38.0, 32.0 if has_sub else 36.0), "未知科技",
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 46.0, TechnologyTreeView.NAME_FONT_SIZE,
-			muted_text_colour)
+			text_colour if emphasis == 2 else muted_text_colour)
+		if has_sub:
+			var sub_text := ""
+			if state == 1:
+				sub_text = "已发现 · 条件 %d/%d" % [met, total] if total > 0 else "已发现 · 待就绪"
+			else:
+				sub_text = "条件 %d/%d" % [met, total]
+			var sub_colour := muted_text_colour
+			if emphasis != 2 and (state == 1 or met > 0):
+				sub_colour = accent.lerp(UITokens.ARCHIVE_INK, 0.45)
+			owner.draw_string(owner.get_theme_default_font(), rect.position + Vector2(38.0, 50.0),
+				sub_text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 48.0, 11, sub_colour)
+			if total > 0 and met > 0:
+				var ratio := clampf(float(met) / float(total), 0.0, 1.0)
+				var track := Rect2(rect.position + Vector2(12.0, rect.size.y - 7.0),
+					Vector2(rect.size.x - 24.0, 2.0))
+				owner.draw_rect(track, Color(UITokens.ARCHIVE_INK, 0.14), true)
+				var fill := accent.lerp(UITokens.BRASS_HIGHLIGHT, 0.35)
+				fill.a = 0.45 if emphasis == 0 else 0.85
+				owner.draw_rect(Rect2(track.position, Vector2(track.size.x * ratio, track.size.y)),
+					fill, true)
 		return
 	# Narrow lanes already carry the domain glyph in their header; dropping it on
 	# the card keeps four-character names readable instead of ellipsized.
@@ -254,3 +279,49 @@ static func _draw_glyph(owner: TechnologyTreeView, semantic: StringName, baselin
 		colour: Color) -> void:
 	IconCatalog.draw_icon(owner, semantic,
 		Rect2(baseline - Vector2(0, glyph_size * 0.84), Vector2.ONE * glyph_size), colour.a)
+
+
+static func _recompute_visibility(owner: TechnologyTreeView) -> int:
+	var signature := 17
+	var unlocked_era := 0
+	for index in range(owner._definitions.size()):
+		if owner._retired_nodes[index] == 0 or owner._state_of(index) < 5:
+			continue
+		var era_id := String((owner._definitions[index] as Dictionary).get("era_id", ""))
+		unlocked_era = maxi(unlocked_era, int(owner._era_index_by_id.get(era_id, 0)))
+	for index in range(owner._definitions.size()):
+		if owner._retired_nodes[index] != 0:
+			owner._known_nodes[index] = 0
+			owner._visible_nodes[index] = 0
+			signature = int((signature * 31) & 0x7fffffff)
+			continue
+		var state := owner._state_of(index)
+		var presented := TechnologyTreeView.presents_state(state)
+		owner._known_nodes[index] = 1 if presented else 0
+		var reachable := presented or state >= 1
+		if not reachable:
+			var definition: Dictionary = owner._definitions[index]
+			if not owner._is_application_definition(definition):
+				var era_id := String(definition.get("era_id", ""))
+				if int(owner._era_index_by_id.get(era_id, 999)) <= unlocked_era:
+					reachable = true
+		if not reachable and index < owner._parents.size():
+			for parent in owner._parents[index]:
+				if TechnologyTreeView.presents_state(owner._state_of(parent)):
+					reachable = true
+					break
+		owner._visible_nodes[index] = 1 if reachable else 0
+		signature = int((signature * 31 + int(owner._visible_nodes[index])) & 0x7fffffff)
+	return signature
+
+
+static func _unknown_tooltip(owner: TechnologyTreeView, index: int) -> String:
+	var summary := owner.unknown_summary_of(index)
+	var total := int(summary.get("total", 0))
+	var met := int(summary.get("met", 0))
+	var state := owner._state_of(index)
+	if total > 0:
+		if state == 1:
+			return "未知科技 · 已发现（条件 %d/%d，点击查看）" % [met, total]
+		return "未知科技 · 条件 %d/%d（点击查看）" % [met, total]
+	return "未知科技 · 已发现（点击查看）" if state == 1 else "未知科技（点击查看）"

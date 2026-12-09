@@ -227,6 +227,7 @@
     bool apply_queued_family_expedition_start(const Command &cmd, std::string &error);
     int64_t family_population_in_cell(uint64_t family_handle,
                                       int32_t cell) const;
+    int32_t family_count_in_cell(int32_t cell) const;
     int64_t family_dispatchable_population_in_cell(uint64_t family_handle,
         int32_t cell) const;
     // Unaffiliated (no family membership edge) people in a cell. A family-less

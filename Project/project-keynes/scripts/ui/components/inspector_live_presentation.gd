@@ -108,6 +108,10 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 		panel._ready()
 	var new_cell_index := int(model.get("cell_index", -1))
 	var cell_changed: bool = new_cell_index != panel._cell_index
+	# 面板已经开着并显示着另一格时，换格应停在当前页签（新格有这个页签才行），
+	# 只有面板刚打开或新格没有该页签时才落到默认页签。
+	var keep_current_tab: bool = cell_changed and panel.visible \
+		and not (panel._model as Dictionary).is_empty()
 	if cell_changed:
 		panel._state.scroll_by_tab.clear()
 		panel._state.list_scroll_by_tab.clear()
@@ -134,7 +138,8 @@ static func set_model_for_selection(panel, model: Dictionary) -> void:
 	panel._apply_kpis(panel._model.get("kpis", []), not cell_changed)
 	var tabs: Array = panel._model.get("tabs", [])
 	var preferred_tab := String(panel._model.get("default_tab", ""))
-	if cell_changed and not preferred_tab.is_empty() and panel._has_tab(tabs, preferred_tab):
+	if cell_changed and not keep_current_tab and not preferred_tab.is_empty() \
+			and panel._has_tab(tabs, preferred_tab):
 		panel._current_tab = preferred_tab
 	elif not panel._has_tab(tabs, panel._current_tab):
 		panel._current_tab = preferred_tab if not preferred_tab.is_empty() and panel._has_tab(tabs, preferred_tab) else "geography"

@@ -212,7 +212,7 @@ int RuntimeNarrative::ai_pressure(const NarrativeCountryView &country, const Nar
 }
 
 bool RuntimeNarrative::ai_allowed(int64_t day) const {
-    return _last_ai <= NEVER || day - _last_ai >= 60;
+    return _last_ai <= NEVER || day - _last_ai >= 240;
 }
 
 bool RuntimeNarrative::request_ai(const NarrativeDay &input, const NarrativeCellView &cell,

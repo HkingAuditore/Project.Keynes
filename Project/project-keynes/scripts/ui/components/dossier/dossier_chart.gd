@@ -13,6 +13,9 @@ var _has_grown := false
 var _grow_tween: Tween
 var _blend_tween: Tween
 var _bar_style: StyleBoxFlat
+# 截断结果缓存：同一段文字、字号、宽度每次重绘都会重新整形测量，卡片多时是重绘的主要开销。
+var _fit_cache: Dictionary = {}
+const FIT_CACHE_LIMIT := 1024
 
 
 func _init() -> void:
@@ -149,12 +152,32 @@ func _mixed_width(runs: Array, size_px: int, kind: String = "sans") -> float:
 
 ## 把超宽文字截成“……”，用于固定列宽的账簿单元格。
 func _fit_text(text: String, size_px: int, max_width: float, kind: String = "sans") -> String:
-	if max_width <= 0.0 or _text_width(text, size_px, kind) <= max_width:
+	if max_width <= 0.0 or text.is_empty():
 		return text
-	var out := text
-	while out.length() > 1 and _text_width(out + "…", size_px, kind) > max_width:
-		out = out.substr(0, out.length() - 1)
-	return out + "…"
+	var key := "%d|%d|%d|%s" % [_font(kind).get_instance_id(), size_px, int(max_width), text]
+	var cached = _fit_cache.get(key)
+	if cached != null:
+		return cached
+	var fitted := _fit_text_uncached(text, size_px, max_width, kind)
+	if _fit_cache.size() >= FIT_CACHE_LIMIT:
+		_fit_cache.clear()
+	_fit_cache[key] = fitted
+	return fitted
+
+
+## 二分查找最长可放下的前缀（宽度随字数单调增长），代替逐字回退重新整形。
+func _fit_text_uncached(text: String, size_px: int, max_width: float, kind: String) -> String:
+	if _text_width(text, size_px, kind) <= max_width:
+		return text
+	var low := 1
+	var high := text.length() - 1
+	while low < high:
+		var mid := (low + high + 1) >> 1
+		if _text_width(text.substr(0, mid) + "…", size_px, kind) <= max_width:
+			low = mid
+		else:
+			high = mid - 1
+	return text.substr(0, maxi(low, 1)) + "…"
 
 
 ## 在统一入口等比绘制彩铅纸贴，保留原色与状态透明度。

@@ -13,14 +13,13 @@ using namespace godot;
 
 namespace {
 constexpr int64_t ONE = 65536;
-constexpr int64_t POPUP_GAP = 60;
-constexpr int64_t SOFT_UNREST_POPUP_GAP = 180;
+constexpr int64_t POPUP_GAP = 180;
+constexpr int64_t SOFT_UNREST_POPUP_GAP = 540;
+constexpr int64_t FACT_CHANCE_SCALE_Q16 = 16384; // 25% of authored fact chance
 constexpr int64_t PROBE_INTERVAL = 7;
-constexpr int64_t PULSE_INTERVAL = 20;
+constexpr int64_t PULSE_INTERVAL = 45;
 constexpr int32_t SAMPLE_CELLS = 8;
-// ── 用户 11-23 口径（narrative_event_service.gd 常量），移植而非重放： ──
-// 上游默认是 25%（16384/65536）脉冲 + 每格每年 2 次；用户调成 6.25% + 每年 1 次。
-constexpr int64_t PULSE_CHANCE_Q16 = 4096;          // ~6.25% per pulse
+constexpr int64_t PULSE_CHANCE_Q16 = 2048;          // ~3.125% per pulse
 constexpr int64_t MAX_CELL_EVENTS_PER_YEAR = 1;     // 每格每年最多 1 次
 constexpr int64_t MAX_STATE_PROBE_CELLS_PER_DAY = 2; // 状态探针每日最多采样格数
 
@@ -114,6 +113,10 @@ int32_t RuntimeNarrative::weight(const NarrativeDefinition &def, const Narrative
     if (def.id.empty() || (def.one_shot && _completed.count(def.id))) return 0;
     const auto cd = _cooldowns.find(scoped_key(def.id, def.scope == 0 ? cell.cell : -1));
     if (cd != _cooldowns.end() && input.day < cd->second) return 0;
+    if (def.scope == 0) {
+        const auto country_cd = _cooldowns.find(scoped_key(def.id, -1));
+        if (country_cd != _cooldowns.end() && input.day < country_cd->second) return 0;
+    }
     const auto &country = input.country;
     if (country.era < def.min_era || country.era > def.max_era) return 0;
     for (const auto &key : def.required_tech)
@@ -256,7 +259,7 @@ void RuntimeNarrative::fact(const NarrativeDay &input, const RuntimeEventsRecord
     const int32_t cell = event.cell_idx < 0 && !territory.empty() ? territory.front() : event.cell_idx;
     const auto sampled = input.sample(cell, true);
     if (cell >= 0 && _ai_enabled && ai_allowed(input.day) && _catalog.ai_fact_hints.has(event.type)) {
-        const int32_t chance = 13107 + (26214 - 13107) * ai_pressure(input.country, sampled) / 100;
+        const int32_t chance = 3277 + (8192 - 3277) * ai_pressure(input.country, sampled) / 100;
         if (roll(input.day, cell, 0x464149 + event.type) < chance) {
             const String hint = String(_catalog.ai_fact_hints[event.type]) + String::utf8("（") +
                 String::utf8(sampled.settlement.c_str()) + String::utf8("，第 ") +
@@ -267,7 +270,9 @@ void RuntimeNarrative::fact(const NarrativeDay &input, const RuntimeEventsRecord
     for (const auto &def : _catalog.events) {
         if (def.channel != 1 || (def.fact != 0 && def.fact != event.type) ||
             weight(def, input, sampled) <= 0) continue;
-        if (roll(input.day, cell, int64_t(def.salt) + index) < def.chance) {
+        const int64_t scaled_chance = std::max<int64_t>(1,
+            (int64_t(def.chance) * FACT_CHANCE_SCALE_Q16) / ONE);
+        if (def.chance > 0 && roll(input.day, cell, int64_t(def.salt) + index) < scaled_chance) {
             enqueue(def, input, cell);
             hit = true;
             break;
@@ -281,7 +286,7 @@ void RuntimeNarrative::pulse(const NarrativeDay &input) {
     if (cells.empty()) cells.push_back(-1);
     const int32_t first = cells.front();
     if (_ai_enabled && first >= 0 && ai_allowed(input.day)) {
-        const int32_t chance = 2621 + (26214 - 2621) *
+        const int32_t chance = 1311 + (6554 - 1311) *
             ai_pressure(input.country, input.sample(first, false)) / 100;
         if (roll(input.day, first, 0x4149) < chance)
             request_ai(input, input.sample(first, true), {input.day + 1, 0, first, {}, {}, {}});
@@ -325,8 +330,17 @@ int64_t RuntimeNarrative::step(const NarrativeDay &input,
     }
     if (!paced(input.day)) {
         bool hit = false;
-        for (size_t index = 0; index < count && !hit; ++index)
+        std::array<int32_t, 16> tried_types{};
+        size_t tried_count = 0;
+        for (size_t index = 0; index < count && !hit; ++index) {
+            const int32_t type = batch[index]->type;
+            if (std::find(tried_types.begin(), tried_types.begin() + tried_count, type) !=
+                    tried_types.begin() + tried_count) {
+                continue;
+            }
+            if (tried_count < tried_types.size()) tried_types[tried_count++] = type;
             fact(input, *batch[index], index, hit);
+        }
     }
     if (input.day - _last_probe >= PROBE_INTERVAL && !_catalog.probes.empty()) {
         _last_probe = input.day;

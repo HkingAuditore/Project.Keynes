@@ -37,6 +37,8 @@ func _initialize() -> void:
 			return
 		_test_loss_breakdown_model()
 		_test_subsidy_profit_accounting(view_model)
+		if not _test_absolute_vs_withheld_business_tax_accounting(view_model):
+			return
 		print("[building-inspector-state] PASS")
 		quit(0)
 
@@ -114,6 +116,88 @@ func _test_subsidy_profit_accounting(view_model: CellInspectorViewModel) -> void
 	var rev_segments: Array = subsidy_only_dossier.get("revenue_segments", [])
 	if rev_segments.size() != 1 or String(rev_segments[0].get("label", "")) != "经营补贴":
 		_fail("subsidy-only building fabricated non-subsidy revenue segments")
+
+
+func _test_absolute_vs_withheld_business_tax_accounting(view_model: CellInspectorViewModel) -> bool:
+	# 1. Zero-revenue service building (e.g. early_merchant_post) charged an
+	# absolute daily business tax: tax is debited from owner funds rather than
+	# withheld from last_revenue, so profit must be -0.13 and gross revenue 0.
+	var post_snapshot := _suspended_silver_mine_snapshot()
+	post_snapshot["operating_state"] = PackedByteArray([0])
+	post_snapshot["severe_loss_cycles"] = PackedInt32Array([0])
+	post_snapshot["group_counts"] = PackedInt64Array([40])
+	post_snapshot["owner_capacity"] = PackedInt64Array([40])
+	post_snapshot["owner_required"] = PackedInt64Array([40])
+	post_snapshot["filled_owner"] = PackedInt64Array([40])
+	post_snapshot["capacity_q16"] = PackedInt64Array([65536])
+	post_snapshot["last_revenue"] = PackedInt64Array([0])
+	post_snapshot["last_market_receipt"] = PackedInt64Array([0])
+	post_snapshot["last_producer_support_receipt"] = PackedInt64Array([0])
+	post_snapshot["last_operating_cost"] = PackedInt64Array([0])
+	post_snapshot["last_business_tax_paid"] = PackedInt64Array([1300])
+	var post_rows: Array = view_model._building_category(post_snapshot).get("building_rows", [])
+	if post_rows.size() != 1:
+		_fail("absolute-taxed merchant post row missing")
+		return false
+	var post_row: Dictionary = post_rows[0]
+	var post_finance: Dictionary = post_row.get("finance", {})
+	if absf(float(post_row.get("profit_float", 0.0)) + 0.13) > 0.0001:
+		_fail("absolute business tax on zero-revenue building did not show a loss")
+		return false
+	if bool(post_finance.get("profit_positive", true)):
+		_fail("absolute-taxed zero-revenue building was marked profit_positive")
+		return false
+	if absf(float(post_finance.get("gross_revenue_float", -1.0))) > 0.0001 \
+			or absf(float(post_finance.get("total_cost_with_tax_float", 0.0)) - 0.13) > 0.0001:
+		_fail("absolute business tax fabricated gross revenue instead of showing expense only")
+		return false
+	var post_dossier := CellInspectorViewModel.building_dossier_model(post_row)
+	if not bool(post_dossier.get("loss_visible", false)):
+		_fail("absolute-taxed zero-revenue building did not show loss dossier")
+		return false
+	var post_bar: Dictionary = post_dossier.get("finance_diverging_bar", {})
+	if absf(float(post_bar.get("left_value", 0.0)) - 0.13) > 0.0001 \
+			or absf(float(post_bar.get("right_value", -1.0))) > 0.0001:
+		_fail("absolute-taxed zero-revenue diverging bar did not match expense vs revenue")
+		return false
+	if not (post_dossier.get("revenue_segments", []) as Array).is_empty():
+		_fail("absolute-taxed zero-revenue building fabricated revenue segments")
+		return false
+	var post_kpi := _find_by_id(post_dossier.get("kpis", []), "building_profit")
+	if not String(post_kpi.get("caption", "")).contains("支 0.13"):
+		_fail("building profit KPI caption omitted direct business tax expense")
+		return false
+
+	# 2. Producing building with absolute business tax (unwithheld):
+	# market receipt 10.00, last_revenue 10.00, operating cost 5.00, tax 1.00 -> profit 4.00.
+	var abs_prod := post_snapshot.duplicate(true)
+	abs_prod["last_market_receipt"] = PackedInt64Array([100000])
+	abs_prod["last_revenue"] = PackedInt64Array([100000])
+	abs_prod["last_operating_cost"] = PackedInt64Array([50000])
+	abs_prod["last_business_tax_paid"] = PackedInt64Array([10000])
+	var abs_prod_row: Dictionary = view_model._building_category(abs_prod).get("building_rows", [])[0]
+	var abs_prod_fin: Dictionary = abs_prod_row.get("finance", {})
+	if absf(float(abs_prod_row.get("profit_float", 0.0)) - 4.0) > 0.0001 \
+			or absf(float(abs_prod_fin.get("gross_revenue_float", 0.0)) - 10.0) > 0.0001 \
+			or absf(float(abs_prod_fin.get("total_cost_with_tax_float", 0.0)) - 6.0) > 0.0001:
+		_fail("producing building with absolute business tax did not reconcile")
+		return false
+
+	# 3. Producing building with percentage (withheld) business tax:
+	# market receipt 10.00, last_revenue 9.00, operating cost 5.00, tax 1.00 -> profit 4.00.
+	var pct_prod := post_snapshot.duplicate(true)
+	pct_prod["last_market_receipt"] = PackedInt64Array([100000])
+	pct_prod["last_revenue"] = PackedInt64Array([90000])
+	pct_prod["last_operating_cost"] = PackedInt64Array([50000])
+	pct_prod["last_business_tax_paid"] = PackedInt64Array([10000])
+	var pct_prod_row: Dictionary = view_model._building_category(pct_prod).get("building_rows", [])[0]
+	var pct_prod_fin: Dictionary = pct_prod_row.get("finance", {})
+	if absf(float(pct_prod_row.get("profit_float", 0.0)) - 4.0) > 0.0001 \
+			or absf(float(pct_prod_fin.get("gross_revenue_float", 0.0)) - 10.0) > 0.0001 \
+			or absf(float(pct_prod_fin.get("total_cost_with_tax_float", 0.0)) - 6.0) > 0.0001:
+		_fail("producing building with percentage business tax double-counted tax")
+		return false
+	return true
 
 
 func _suspended_silver_mine_snapshot() -> Dictionary:

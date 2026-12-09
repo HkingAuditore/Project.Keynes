@@ -135,6 +135,11 @@ func set_district_planning_mode(active: bool, notify_host: bool = false) -> void
 		_districts.set_planning_mode(active, notify_host)
 
 
+func set_district_planning_panel_hidden(hidden: bool) -> void:
+	if _districts != null and _districts.has_method("set_panel_hidden_for_planning"):
+		_districts.set_panel_hidden_for_planning(hidden)
+
+
 func update_district_planning_preview(info: Dictionary) -> void:
 	if _districts != null and _districts.has_method("update_planning_preview"):
 		_districts.update_planning_preview(info)

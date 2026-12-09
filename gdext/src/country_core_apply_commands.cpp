@@ -235,7 +235,7 @@ bool country_core_apply_command(
         state.cell_country_slot[static_cast<size_t>(command.cell)] = new_slot;
         if (state.country_district_limits.size() < static_cast<size_t>(new_slot + 1)) {
             state.country_district_limits.resize(static_cast<size_t>(new_slot + 1), 1);
-            state.country_district_radii.resize(static_cast<size_t>(new_slot + 1), 15);
+            state.country_district_radii.resize(static_cast<size_t>(new_slot + 1), kAdminDistrictDefaultRadiusCost);
         }
         pod_recompute_country_districts(state, catalog, new_slot);
         if (old_owner >= 0) pod_recompute_country_districts(state, catalog, old_owner);
@@ -791,14 +791,14 @@ void country_core_refresh_country_districts_for_tech(
         RuntimeCountryPodSnapshot &state,
         const RuntimeCountryPodCatalog &catalog, int32_t slot) {
     if (slot < 0 || slot >= static_cast<int32_t>(state.country_count)) return;
-    int32_t era_limit = 1, era_radius = 45;
+    int32_t era_limit = 1, era_radius = kAdminDistrictDefaultRadiusCost;
     admin_district_era_baseline(pod_country_era_index(state, catalog, slot),
                                 era_limit, era_radius);
     if (state.country_district_limits.size() < state.country_count) {
         state.country_district_limits.resize(state.country_count, 1);
     }
     if (state.country_district_radii.size() < state.country_count) {
-        state.country_district_radii.resize(state.country_count, 45);
+        state.country_district_radii.resize(state.country_count, kAdminDistrictDefaultRadiusCost);
     }
     state.country_district_limits[static_cast<size_t>(slot)] = std::clamp<int32_t>(
         std::max(era_limit, state.country_district_limits[static_cast<size_t>(slot)]),

@@ -55,10 +55,12 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 	var finance: Dictionary = row.get("finance", {})
 	var rev_text = String(finance.get("revenue", "—"))
 	var cost_text = String(finance.get("cost", "—"))
+	var gross_rev_text = String(finance.get("gross_revenue_text", rev_text))
+	var total_cost_text = String(finance.get("total_cost_with_tax_text", cost_text))
 	var profit_positive = bool(finance.get("profit_positive", not profit_text.begins_with("-") and not profit_text.begins_with("−") and not is_halted))
 	var profit_caption = ""
 	if not finance.is_empty():
-		profit_caption = "收 %s · 支 %s" % [rev_text, cost_text]
+		profit_caption = "收 %s · 支 %s" % [gross_rev_text, total_cost_text]
 
 	var kpis = [
 		{
@@ -238,23 +240,26 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 	var wages_val = float(finance.get("wages_cost_float", finance.get("wages_paid_float", 0.0)))
 	var maintenance_val = float(finance.get("maintenance_float", 0.0))
 	var tax_val = maxf(0.0, float(finance.get("business_tax_float", 0.0)))
+	var withheld_tax_val = maxf(0.0, float(finance.get("withheld_business_tax_float", tax_val)))
 	var operating_cost = float(finance.get("cost_float", FamilyWorkspaceProjection._parse_leading_float(cost_text, input_cost_val + wages_val)))
-	# last_revenue is the producer receipt after business tax.  Add the
-	# separately published tax back only for the player-facing gross-income /
-	# total-expense comparison; profit itself remains the authoritative net value.
-	var gross_revenue = total_rev + tax_val
-	var total_cost = operating_cost + tax_val
+	# Percentage business tax is withheld from last_revenue before publishing,
+	# whereas absolute daily business tax is debited directly from owner funds
+	# without reducing last_revenue. Add back only the withheld portion so
+	# gross_revenue - total_cost always reconciles to profit.
+	var gross_revenue = float(finance.get("gross_revenue_float", total_rev + withheld_tax_val))
+	var total_cost = float(finance.get("total_cost_with_tax_float", operating_cost + tax_val))
 
 	# 兼容未携带细分浮点字段的旧字典（按 breakdown 解析）
 	if cash_rev <= 0.0 and in_kind_rev <= 0.0 and subsidy_rev <= 0.0 and total_rev > 0.0:
 		cash_rev = total_rev
+	var gross_cash_rev = float(finance.get("gross_cash_revenue_float", cash_rev + withheld_tax_val))
 	var revenue_segments = []
-	if cash_rev > 0.0001:
+	if gross_cash_rev > 0.0001:
 		revenue_segments.append({
 			"label": "市场销售（税前）",
-			"value": cash_rev + tax_val,
+			"value": gross_cash_rev,
 			"text": String(finance.get("gross_cash_revenue_text",
-				UITokens.format_compact_number_cn(cash_rev + tax_val, 2))),
+				UITokens.format_compact_number_cn(gross_cash_rev, 2))),
 			"color": UITokens.DOSSIER_VERDIGRIS,
 		})
 	if in_kind_rev > 0.0001:

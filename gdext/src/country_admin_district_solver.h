@@ -62,6 +62,9 @@ struct AdminDistrictSpec {
     int32_t center_cell = -1;
 };
 
+// Default baseline movement-cost radius for Era 0 (in kTerrainCostScale = 10).
+constexpr int32_t kAdminDistrictDefaultRadiusCost = 25;
+
 // Era-scaled baseline district limits and movement-cost radius (in kTerrainCostScale = 10).
 void admin_district_era_baseline(int32_t era_index,
                                  int32_t &out_limit,

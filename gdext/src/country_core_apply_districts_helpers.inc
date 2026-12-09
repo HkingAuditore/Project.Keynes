@@ -3,7 +3,7 @@
 int32_t pod_country_district_limit(const pk::RuntimeCountryPodSnapshot &state,
                                    const pk::RuntimeCountryPodCatalog &catalog,
                                    int32_t slot) {
-    int32_t era_limit = 1, era_radius = 45;
+    int32_t era_limit = 1, era_radius = pk::kAdminDistrictDefaultRadiusCost;
     pk::admin_district_era_baseline(pod_country_era_index(state, catalog, slot),
                                     era_limit, era_radius);
     if (slot >= 0 && slot < static_cast<int32_t>(state.country_district_limits.size()) &&
@@ -18,7 +18,7 @@ int32_t pod_country_district_limit(const pk::RuntimeCountryPodSnapshot &state,
 int32_t pod_country_district_radius(const pk::RuntimeCountryPodSnapshot &state,
                                     const pk::RuntimeCountryPodCatalog &catalog,
                                     int32_t slot) {
-    int32_t era_limit = 1, era_radius = 45;
+    int32_t era_limit = 1, era_radius = pk::kAdminDistrictDefaultRadiusCost;
     pk::admin_district_era_baseline(pod_country_era_index(state, catalog, slot),
                                     era_limit, era_radius);
     if (slot >= 0 && slot < static_cast<int32_t>(state.country_district_radii.size()) &&

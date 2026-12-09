@@ -104,7 +104,7 @@ static func build_default_catalog() -> NarrativeEventCatalog:
 		"tags": ["market", "commerce", "unrest"],
 		"trigger_channel": Ch.PULSE_SAMPLED,
 		"base_weight": 115,
-		"cooldown_days": 150,
+		"cooldown_days": 365,
 		"conditions": [
 			{"op": Op.MARKET_GOOD_SHORTAGE},
 			{"op": Op.POPULATION_GTE, "int_value": 8},
@@ -255,8 +255,8 @@ static func build_default_catalog() -> NarrativeEventCatalog:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 8, # GameplayEventBus.EVENT_ECONOMY_SOCIAL_PRESSURE
 		"base_weight": 130,
-		"trigger_chance_q16": 45875,
-		"cooldown_days": 150,
+		"trigger_chance_q16": 26214,
+		"cooldown_days": 365,
 		"conditions": [
 			{"op": Op.POPULATION_GTE, "int_value": 5},
 		],

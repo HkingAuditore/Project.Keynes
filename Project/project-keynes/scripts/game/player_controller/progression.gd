@@ -2,6 +2,8 @@ extends RefCounted
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
 
+const FAMILY_FOUNDING_DEFERRAL_CUE := &"ideology_reveal"
+
 func _on_era_reward_choice_requested(host, generation: int, choice_index: int) -> void:
 	var receipt: Dictionary = host.request_command(host.COMMAND_ERA_REWARD_CHOOSE, {
 		"offer_generation": generation,
@@ -174,6 +176,30 @@ func family_founding_locked(host) -> bool:
 	return host.player_confirmation_reason() == "family_founding_choice_required"
 
 
+func is_family_founding_deferred(host) -> bool:
+	return host._state.family_founding_deferred_offer_id != 0
+
+
+func _family_founding_workspace_blocks_popup(host) -> bool:
+	if host._ui_manager == null:
+		return false
+	if host._ui_manager.has_method("is_era_ceremony_playing") \
+			and bool(host._ui_manager.is_era_ceremony_playing()):
+		return true
+	if host._ui_manager.has_method("is_player_workspace_open") \
+			and bool(host._ui_manager.is_player_workspace_open()):
+		return true
+	return false
+
+
+func _play_family_founding_deferral_cue(host) -> void:
+	if host == null or not (host is Node):
+		return
+	var audio := (host as Node).get_node_or_null("/root/GameAudio")
+	if audio != null and audio.has_method("play_event_cue"):
+		audio.play_event_cue(FAMILY_FOUNDING_DEFERRAL_CUE)
+
+
 func _on_family_founding_choice_requested(host, offer_id: int, generation: int,
 		choice_index: int) -> void:
 	var result: Dictionary = host.request_command(host.COMMAND_FAMILY_FOUNDING_CHOOSE, {
@@ -189,6 +215,7 @@ func _sync_family_founding_offer(host) -> void:
 	if host._ui_manager == null:
 		return
 	if not family_founding_locked(host):
+		host._state.family_founding_deferred_offer_id = 0
 		if host._family_founding_offer_id != 0:
 			host._family_founding_offer_id = 0
 			host._ui_manager.close_family_founding_offer()
@@ -196,8 +223,20 @@ func _sync_family_founding_offer(host) -> void:
 		return
 	var current: Dictionary = host._runtime_host.player_confirmation_view().get("family_offer", {}).duplicate(true)
 	var offer_id := int(current.get("offer_id", 0))
-	if offer_id == 0 or offer_id == host._family_founding_offer_id:
+	if offer_id == 0:
 		return
+	var dialog_already_open: bool = (not host._ui_manager.has_method("is_family_founding_modal_open")
+		or bool(host._ui_manager.is_family_founding_modal_open()))
+	if offer_id == host._family_founding_offer_id and dialog_already_open:
+		return
+	# 与叙事事件共用 [popup-deferral] 规则：玩家正开着自己的窗口或大典演出时先静置，
+	# 不强关面板、不抢镜头，窗口关闭后经 notify_workspace_closed -> recheck_narrative_popup 接上。
+	if _family_founding_workspace_blocks_popup(host):
+		if host._state.family_founding_deferred_offer_id != offer_id:
+			host._state.family_founding_deferred_offer_id = offer_id
+			_play_family_founding_deferral_cue(host)
+		return
+	host._state.family_founding_deferred_offer_id = 0
 	host._family_founding_offer_id = offer_id
 	host._economy_facade.decorate_family_founding_offer(current)
 	host.focus_family_founding_cell(int(current.get("cell", -1)))

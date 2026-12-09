@@ -245,3 +245,93 @@ bool RuntimeEffectPodAuthority::latch_self_test(std::string &error) {
     }
     return true;
 }
+
+bool RuntimeEffectPodAuthority::slot_reclamation_self_test(std::string &error) {
+    const auto fail = [&error](const char *reason) {
+        error = reason;
+        return false;
+    };
+    RuntimeEffectPodCatalog reclaim_catalog;
+    reclaim_catalog.max_instances = 2;
+    reclaim_catalog.metric_key_hashes = {hash_text("reclaim_metric")};
+    RuntimeEffectPodDefinition reclaim_def;
+    reclaim_def.key_hash = hash_text("reclaim_fixture");
+    reclaim_def.cadence_days = 10;
+    reclaim_def.max_work = 16;
+    reclaim_def.managed = 1;
+    reclaim_catalog.definitions.push_back(reclaim_def);
+    RuntimeEffectPodAuthority reclaim_auth;
+    if (!reclaim_auth.configure(reclaim_catalog, error)) {
+        return fail("effect_reclaim_configure_failed");
+    }
+    auto make_reclaim_input = [](int64_t id, int64_t due_day) {
+        RuntimeEffectPodInstanceInput in;
+        in.instance_id = id;
+        in.generation = 1;
+        in.program_id = 0;
+        in.source_handle = 1;
+        in.target_handle = 1;
+        in.target_generation = 1;
+        in.next_due_day = due_day;
+        in.active = true;
+        return in;
+    };
+    if (!reclaim_auth.upsert_instance(make_reclaim_input(101, 5), error) ||
+        !reclaim_auth.upsert_instance(make_reclaim_input(102, 5), error)) {
+        return fail("effect_reclaim_fill_failed");
+    }
+    if (!reclaim_auth.set_metric(101, 1, 0, 11, 777, error) ||
+        !reclaim_auth.set_metric(102, 1, 0, 12, 888, error)) {
+        return fail("effect_reclaim_metric_failed");
+    }
+    // Capacity gate must refuse when all slots are live.
+    std::string cap_error;
+    if (reclaim_auth.upsert_instance(make_reclaim_input(103, 5), cap_error) ||
+        cap_error != "effect_pod_instance_capacity_exhausted") {
+        return fail("effect_reclaim_live_capacity_not_refused");
+    }
+    // Retire id=101 and advance a day so it becomes a fully dead tombstone.
+    if (!reclaim_auth.remove_instance(101, 1, error)) {
+        return fail("effect_reclaim_remove_failed");
+    }
+    RuntimeEffectPodPlan reclaim_plan;
+    if (!reclaim_auth.plan_day(0, 1, reclaim_plan, error) ||
+        !reclaim_auth.commit_day(reclaim_plan, error)) {
+        return fail("effect_reclaim_plan_failed");
+    }
+    // Serialize/restore parity across slot reclamation.
+    std::vector<uint8_t> reclaim_bytes;
+    reclaim_auth.serialize(reclaim_bytes);
+    RuntimeEffectPodAuthority reclaim_restored;
+    if (!reclaim_restored.configure(reclaim_catalog, error) ||
+        !reclaim_restored.restore(reclaim_bytes.data(), reclaim_bytes.size(), error)) {
+        return fail("effect_reclaim_restore_failed");
+    }
+    if (!reclaim_auth.upsert_instance(make_reclaim_input(103, 5), error) ||
+        !reclaim_restored.upsert_instance(make_reclaim_input(103, 5), error)) {
+        return fail("effect_reclaim_reuse_failed");
+    }
+    const auto &snap_after = reclaim_auth.snapshot();
+    if (snap_after.instances.size() != 2u ||
+        snap_after.instances[0].instance_id != 103 ||
+        snap_after.instances[0].input_revision != 0 ||
+        snap_after.instances[1].instance_id != 102 ||
+        snap_after.metric_values.size() != 2u ||
+        snap_after.metric_values[0] != 0 ||
+        snap_after.metric_revisions[0] != 0 ||
+        snap_after.metric_values[1] != 888 ||
+        snap_after.deterministic_state_hash !=
+            reclaim_restored.snapshot().deterministic_state_hash) {
+        return fail("effect_reclaim_state_or_hash_mismatch");
+    }
+    // Same-batch never-applied retirement at capacity must also be reclaimable.
+    if (!reclaim_auth.remove_instance(103, 1, error) ||
+        !reclaim_auth.upsert_instance(make_reclaim_input(104, 5), error)) {
+        return fail("effect_reclaim_same_batch_failed");
+    }
+    if (reclaim_auth.snapshot().instances.size() != 2u ||
+        reclaim_auth.snapshot().instances[0].instance_id != 104) {
+        return fail("effect_reclaim_same_batch_slot_mismatch");
+    }
+    return true;
+}

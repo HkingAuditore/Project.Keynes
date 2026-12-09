@@ -206,7 +206,7 @@ Modifier stat，也禁止家族第二钱包：
 
 新家族只在地块人口跨过 `family_milestone_populations`（默认
 `60, 100, 200, 500, 1000, 2000, 5000, 10000, 20000`，严格升序，至多 255 项）时出现，每个里程碑
-至多立一族，每格最多 `family_max_per_cell`（默认 8）族。`_family_milestones_reached[cell]`
+至多立一族，每格最多 `family_max_per_cell`（默认 4）族。`_family_milestones_reached[cell]`
 记录已兑现的里程碑数；只有成功立族才前进，候选不足时下一次评审重试。普通新家族至少需要
 `family_min_founder_people`（默认 30）名创始成员；正式开局首都的 Starter 家族是唯一例外。
 `FAMILY_MIN_ACTIVE_PEOPLE=20` 只保留为既有家族的衰退下限。里程碑列表 hash 与创始下限写进

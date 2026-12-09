@@ -739,6 +739,7 @@ bool NativeSimulationHost::start(RuntimeSimulationMode mode,
     }
     _pending_restore_bundle = RuntimeSaveBundle{};
     for (auto &character : _fault_code) character.store('\0', std::memory_order_relaxed);
+    for (auto &character : _fault_detail) character.store('\0', std::memory_order_relaxed);
     if (!install_era_advancement_setup()) return false;
     player_confirmation_block(start_day);
     publish_initial_valley_fog(restore_pending || resuming_previous_lifetime);

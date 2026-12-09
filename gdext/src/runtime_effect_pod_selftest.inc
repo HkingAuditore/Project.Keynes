@@ -97,6 +97,7 @@ bool RuntimeEffectPodAuthority::self_test(std::string &error) {
     // second program to its catalog would move all of them.
     if (!cell_target_self_test(error)) return false;
     if (!latch_self_test(error)) return false;
+    if (!slot_reclamation_self_test(error)) return false;
     if (!magnitude_scale_self_test(error)) return false;
     // Managed lifecycle: one apply, one deactivation after the condition
     // falls, and no idle churn while the same input stays applied. The

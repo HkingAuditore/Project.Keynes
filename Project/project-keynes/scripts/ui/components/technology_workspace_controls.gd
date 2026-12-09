@@ -101,6 +101,8 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._overview.cell_activated.connect(owner._on_overview_cell_activated)
 	owner._detail.enqueue_requested.connect(owner._enqueue)
 	owner._detail.remove_requested.connect(owner._remove_from_queue)
+	if owner._detail.has_signal("technology_jump_requested"):
+		owner._detail.technology_jump_requested.connect(owner._focus_technology)
 	if owner._detail.has_signal("target_cells_requested"):
 		owner._detail.target_cells_requested.connect(func(cells: PackedInt32Array) -> void:
 			owner.target_cells_requested.emit(cells))

@@ -475,7 +475,7 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     _family_founding_choice_mode = dict_string(
         profile, "family_founding_choice_mode", "PLAYER") == "AUTO" ? 0 : 1;
     _family_max_per_cell = std::clamp(dict_num<int32_t>(
-        profile, "family_max_per_cell", 8), 1, 4096);
+        profile, "family_max_per_cell", 4), 1, 4096);
     _family_cells_per_slice = std::clamp(dict_num<int32_t>(
         profile, "family_cells_per_slice", 128), 1, 65536);
     _family_decline_reviews = std::clamp(dict_num<int32_t>(

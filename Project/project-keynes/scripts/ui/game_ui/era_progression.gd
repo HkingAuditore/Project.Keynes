@@ -463,10 +463,6 @@ func is_era_reward_modal_open(host) -> bool:
 
 
 func show_family_founding_offer(host, offer: Dictionary) -> void:
-	if host._country_panel != null and host._country_panel.is_panel_open():
-		host.close_country_panel()
-	if host._colonization_panel != null and host._colonization_panel.visible:
-		host._colonization_panel.close_panel()
 	if host._family_founding_dialog != null:
 		host._layout_family_founding_dialog()
 		host._family_founding_dialog.present_offer(offer)

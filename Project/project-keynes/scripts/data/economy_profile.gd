@@ -328,7 +328,7 @@ extends Resource
 @export_enum("PLAYER", "AUTO") var family_founding_choice_mode: String = "PLAYER"
 ## A city keeps only a few notable families. Changing this value invalidates
 ## PKEC restores (`save_family_policy_profile_mismatch`).
-@export_range(1, 4096, 1) var family_max_per_cell: int = 8
+@export_range(1, 4096, 1) var family_max_per_cell: int = 4
 @export_range(1, 65536, 1) var family_cells_per_slice: int = 128
 @export_range(1, 32, 1) var family_decline_reviews: int = 3
 ## Local notable household size per owned owner post. A city keeps only a few

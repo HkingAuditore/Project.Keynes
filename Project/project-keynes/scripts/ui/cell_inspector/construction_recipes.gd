@@ -365,6 +365,12 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 	var last_resource: PackedInt64Array = snapshot.get("last_resource", PackedInt64Array())
 	var last_resource_generated: PackedInt64Array = snapshot.get("last_resource_generated", PackedInt64Array())
 	var last_revenue: PackedInt64Array = snapshot.get("last_revenue", PackedInt64Array())
+	var last_market_receipt: PackedInt64Array = snapshot.get(
+		"last_market_receipt", PackedInt64Array())
+	var last_producer_support_receipt: PackedInt64Array = snapshot.get(
+		"last_producer_support_receipt", PackedInt64Array())
+	var has_gross_receipt_fields := snapshot.has("last_market_receipt") \
+		or snapshot.has("last_producer_support_receipt")
 	var last_business_tax: PackedInt64Array = snapshot.get(
 		"last_business_tax_paid", PackedInt64Array())
 	var last_business_subsidy: PackedInt64Array = snapshot.get(
@@ -424,7 +430,26 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			if i < last_business_tax.size() else 0
 		var business_subsidy = int(last_business_subsidy[i]) \
 			if i < last_business_subsidy.size() else 0
-		var profit = revenue + in_kind_income + business_subsidy - operating_cost
+		var positive_business_tax = maxi(0, business_tax)
+		# Percentage business tax is withheld from last_revenue during sales
+		# settlement, whereas absolute daily business tax is debited directly
+		# from owner funds without reducing last_revenue. Separate the two
+		# using pre-tax cash receipts (last_market_receipt + last_producer_support_receipt).
+		var withheld_business_tax = positive_business_tax
+		if has_gross_receipt_fields:
+			var market_receipt = int(last_market_receipt[i]) \
+				if i < last_market_receipt.size() else 0
+			var support_receipt = int(last_producer_support_receipt[i]) \
+				if i < last_producer_support_receipt.size() else 0
+			var gross_cash_receipt = market_receipt + support_receipt
+			withheld_business_tax = clampi(
+				gross_cash_receipt - revenue, 0, positive_business_tax)
+		var direct_business_tax = positive_business_tax - withheld_business_tax
+		var gross_cash_revenue = revenue + withheld_business_tax
+		var gross_total_revenue = gross_cash_revenue + in_kind_income + business_subsidy
+		var total_cost_with_tax = operating_cost + positive_business_tax
+		var profit = revenue + in_kind_income + business_subsidy \
+			- operating_cost - direct_business_tax
 		var owner_physical_capacity = int(owner_capacity[i]) if i < owner_capacity.size() else \
 			(count * int(owner_slots[type_idx]) if type_idx >= 0 and type_idx < owner_slots.size() else count)
 		var owner_required = int(owner_required_by_group[i]) if i < owner_required_by_group.size() else 0
@@ -519,19 +544,20 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		var finance = {
 			"revenue": h._money_text(revenue + in_kind_income + business_subsidy),
 			"revenue_float": float(revenue + in_kind_income + business_subsidy) / 10000.0,
-			"gross_revenue_text": h._money_text(revenue + in_kind_income + business_subsidy + maxi(0, business_tax)),
-			"gross_revenue_float": float(revenue + in_kind_income + business_subsidy + maxi(0, business_tax)) / 10000.0,
+			"gross_revenue_text": h._money_text(gross_total_revenue),
+			"gross_revenue_float": float(gross_total_revenue) / 10000.0,
 			"cash_revenue_float": float(revenue) / 10000.0,
 			"cash_revenue_text": h._money_text(revenue),
-			"gross_cash_revenue_text": h._money_text(revenue + maxi(0, business_tax)),
+			"gross_cash_revenue_float": float(gross_cash_revenue) / 10000.0,
+			"gross_cash_revenue_text": h._money_text(gross_cash_revenue),
 			"in_kind_float": float(in_kind_income) / 10000.0,
 			"in_kind_text": h._money_text(in_kind_income),
 			"subsidy_float": float(business_subsidy) / 10000.0,
 			"subsidy_text": h._money_text(business_subsidy),
 			"cost": h._money_text(operating_cost),
 			"cost_float": float(operating_cost) / 10000.0,
-			"total_cost_with_tax_text": h._money_text(operating_cost + maxi(0, business_tax)),
-			"total_cost_with_tax_float": float(operating_cost + maxi(0, business_tax)) / 10000.0,
+			"total_cost_with_tax_text": h._money_text(total_cost_with_tax),
+			"total_cost_with_tax_float": float(total_cost_with_tax) / 10000.0,
 			"input_cost_float": float(input_cost) / 10000.0,
 			"input_cost_text": h._money_text(input_cost),
 			"wages_paid_float": float(wages) / 10000.0,
@@ -542,6 +568,7 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"maintenance_text": h._money_text(maintenance),
 			"business_tax_float": float(business_tax) / 10000.0,
 			"business_tax_text": h._money_text(business_tax),
+			"withheld_business_tax_float": float(withheld_business_tax) / 10000.0,
 			"profit": "%s%s" % ["+" if profit > 0 else "", h._money_text(profit)],
 			"profit_float": float(profit) / 10000.0,
 			"profit_loss_text": h._money_text(absi(profit)),

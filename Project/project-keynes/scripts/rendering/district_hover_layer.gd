@@ -11,12 +11,14 @@ extends Node2D
 ## 3. 设立/迁治选址三色分层预览（新增覆盖 / 邻区划拨 / 迁出退回散地）、点击落印涟漪与待生效虚线官印。
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
+const HoverGeometry = preload("res://scripts/rendering/district_hover_geometry.gd")
 const PlanningPreviewDraw = preload("res://scripts/rendering/district_planning_preview_draw.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
 
 const MIN_HOVER_ZOOM := 0.35
 const LIFT_PIXELS := 5.2
 const LIFT_SCALE := 1.028
+const LIFT_MAX_EXPAND_HEX_RATIO := 0.28
 const SHADOW_OFFSET_PX := Vector2(2.2, 6.0)
 const CELL_SETTLE_START := 1.065
 const BANNER_SEAT_CLEARANCE_RATIO := 1.38
@@ -449,8 +451,8 @@ func _build_district_geometry(did: int) -> Dictionary:
 
 	var members := PackedByteArray()
 	members.resize(n)
-	var hex_centers := PackedVector2Array()
-	var sum_pos := Vector2.ZERO
+	var member_indices := PackedInt32Array()
+	var raw_positions: Dictionary = {}
 	for idx in range(n):
 		if int(_cell_dids[idx]) != did:
 			continue
@@ -459,37 +461,28 @@ func _build_district_geometry(did: int) -> Dictionary:
 		var c = cells[idx]
 		if c == null:
 			continue
-		var pos := HexUtils.cube_to_world(c.q, c.r, _hex_size)
 		members[idx] = 1
-		hex_centers.append(pos)
-		sum_pos += pos
+		member_indices.append(idx)
+		raw_positions[idx] = HexUtils.cube_to_world(c.q, c.r, _hex_size)
 
-	if hex_centers.is_empty():
+	if member_indices.is_empty():
 		return {}
-	var centroid := sum_pos / float(hex_centers.size())
+
+	var unwrapped := HoverGeometry.unwrap_member_positions(
+		member_indices, members, raw_positions, neighbors, _wrap_period_x)
+	var cell_positions: Dictionary = unwrapped.get("positions", {})
+	var centroid: Vector2 = unwrapped.get("centroid", Vector2.ZERO)
+	var max_radius := float(unwrapped.get("max_radius", 0.0))
+	var hex_centers := PackedVector2Array()
+	hex_centers.resize(member_indices.size())
+	for i in member_indices.size():
+		hex_centers[i] = cell_positions[member_indices[i]]
 
 	# 只收集「一侧在本区可见范围、另一侧不是」的边。两侧都在同一行政区内的共用边不是区划边界。
-	var boundary_a := PackedVector2Array()
-	var boundary_b := PackedVector2Array()
-	for idx in range(n):
-		if members[idx] == 0:
-			continue
-		var cell = cells[idx]
-		if cell == null:
-			continue
-		var center := HexUtils.cube_to_world(cell.q, cell.r, _hex_size)
-		var base_n := idx * 6
-		for d in range(6):
-			var nb := int(neighbors[base_n + d])
-			if nb >= 0 and nb < n and members[nb] != 0:
-				continue
-			var va := (6 - d) % 6
-			var p0 := center + _unit_hex[va] * _hex_size
-			var p1 := center + _unit_hex[(va + 1) % 6] * _hex_size
-			boundary_a.append(p0)
-			boundary_b.append(p1)
-	var contours: Array = _chain_boundary_edges(boundary_a, boundary_b)
-	var contour_fill := _contours_can_fill(contours)
+	var contour_res := HoverGeometry.collect_boundary_contours(
+		member_indices, members, cell_positions, neighbors, _unit_hex, _hex_size)
+	var contours: Array = contour_res.get("contours", [])
+	var contour_fill := bool(contour_res.get("contour_fill", false))
 
 	var owner_slot := int(_slot_by_did.get(did, 0))
 	var is_foreign := _cached_player_slot >= 0 and owner_slot >= 0 and owner_slot != _cached_player_slot
@@ -498,17 +491,10 @@ func _build_district_geometry(did: int) -> Dictionary:
 	var seat_cell := int(_center_by_did.get(did, -1))
 	var has_visible_seat := seat_cell >= 0 and seat_cell < n and members[seat_cell] != 0
 	var seat_pos := centroid
-	if has_visible_seat:
-		var seat = cells[seat_cell]
-		if seat != null:
-			seat_pos = HexUtils.cube_to_world(seat.q, seat.r, _hex_size)
+	if has_visible_seat and cell_positions.has(seat_cell):
+		seat_pos = cell_positions[seat_cell]
 	var is_cap := _capital_cells.has(seat_cell)
-	var sample_cell := seat_cell if has_visible_seat else -1
-	if sample_cell < 0:
-		for idx in range(n):
-			if members[idx] != 0:
-				sample_cell = idx
-				break
+	var sample_cell := seat_cell if has_visible_seat else int(member_indices[0])
 
 	var banner_title := ""
 	if is_foreign:
@@ -518,10 +504,16 @@ func _build_district_geometry(did: int) -> Dictionary:
 			dname = "首都直辖区" if is_cap else ("第 %d 行政区" % did)
 		banner_title = ("%s · %s" % [cname, dname]) if not cname.is_empty() else dname
 
+	var lift_scale := LIFT_SCALE
+	if max_radius > 0.001:
+		lift_scale = minf(LIFT_SCALE, 1.0 + (_hex_size * LIFT_MAX_EXPAND_HEX_RATIO) / max_radius)
+
 	return {
 		"did": did,
 		"centroid": centroid,
+		"lift_scale": lift_scale,
 		"hex_centers": hex_centers,
+		"cell_positions": cell_positions,
 		"members": members,
 		"contours": contours,
 		"contour_fill": contour_fill,
@@ -534,102 +526,7 @@ func _build_district_geometry(did: int) -> Dictionary:
 	}
 
 
-static func _chain_boundary_edges(edge_a: PackedVector2Array, edge_b: PackedVector2Array) -> Array:
-	var result: Array = []
-	var count := edge_a.size()
-	if count == 0 or edge_b.size() != count:
-		return result
-	var starts: Dictionary = {}
-	for i in count:
-		var key := _point_key(edge_a[i])
-		var bucket: Array = starts.get(key, [])
-		bucket.append(i)
-		starts[key] = bucket
-	var visited := PackedByteArray()
-	visited.resize(count)
-	for start_i in count:
-		if visited[start_i] != 0:
-			continue
-		var pts := PackedVector2Array()
-		var cursor := start_i
-		var last := start_i
-		var closed := false
-		var guard := 0
-		while guard <= count:
-			guard += 1
-			if visited[cursor] != 0:
-				closed = pts.size() >= 3 and _point_key(edge_a[cursor]) == _point_key(pts[0])
-				break
-			visited[cursor] = 1
-			pts.append(edge_a[cursor])
-			last = cursor
-			var end_key := _point_key(edge_b[cursor])
-			var next_bucket: Array = starts.get(end_key, [])
-			var nxt := _pick_continuation(edge_a[cursor], edge_b[cursor], next_bucket, edge_b, visited)
-			if nxt < 0:
-				closed = pts.size() >= 3 and end_key == _point_key(pts[0])
-				break
-			cursor = nxt
-		if not closed:
-			pts.append(edge_b[last])
-		if pts.size() >= 2:
-			result.append({"pts": pts, "closed": closed})
-	return result
-
-
-static func _pick_continuation(a: Vector2, b: Vector2, bucket: Array, edge_b: PackedVector2Array, visited: PackedByteArray) -> int:
-	var incoming := b - a
-	var best := -1
-	var best_turn := INF
-	for item in bucket:
-		var idx := int(item)
-		if idx < 0 or idx >= visited.size() or visited[idx] != 0:
-			continue
-		var turn := _clockwise_turn(incoming, edge_b[idx] - b)
-		if turn < best_turn:
-			best_turn = turn
-			best = idx
-	return best
-
-
-static func _clockwise_turn(incoming: Vector2, outgoing: Vector2) -> float:
-	var ang := atan2(incoming.cross(outgoing), incoming.dot(outgoing))
-	if ang < 0.0:
-		ang += TAU
-	return ang
-
-
-static func _point_key(p: Vector2) -> Vector2i:
-	return Vector2i(int(round(p.x * 16.0)), int(round(p.y * 16.0)))
-
-
-static func _signed_area(loop: PackedVector2Array) -> float:
-	var area := 0.0
-	var n := loop.size()
-	for i in n:
-		var p := loop[i]
-		var q := loop[(i + 1) % n]
-		area += p.x * q.y - q.x * p.y
-	return area * 0.5
-
-
-static func _contours_can_fill(contours: Array) -> bool:
-	if contours.is_empty():
-		return false
-	for chain_v in contours:
-		var chain: Dictionary = chain_v
-		var pts: PackedVector2Array = chain.get("pts", PackedVector2Array())
-		if not bool(chain.get("closed", false)) or pts.size() < 3:
-			return false
-		# 负面积是被围住的飞地孔。外轮廓填色会把孔一起涂上，这种情况退回按格填充。
-		if _signed_area(pts) <= 0.0:
-			return false
-		if Geometry2D.triangulate_polygon(pts).is_empty():
-			return false
-	return true
-
-
-func _draw_contour_fill(contours: Array, shift: Vector2, centroid: Vector2, lift_t: float, zc: float, color: Color, lifted: bool) -> void:
+func _draw_contour_fill(contours: Array, shift: Vector2, centroid: Vector2, lift_t: float, zc: float, color: Color, lifted: bool, lift_scale: float = LIFT_SCALE) -> void:
 	for chain_v in contours:
 		var chain: Dictionary = chain_v
 		if not bool(chain.get("closed", false)):
@@ -642,12 +539,12 @@ func _draw_contour_fill(contours: Array, shift: Vector2, centroid: Vector2, lift
 		for i in src.size():
 			var p := src[i] + shift
 			if lifted:
-				p = _transform_lifted(p, centroid, lift_t, zc)
+				p = _transform_lifted(p, centroid, lift_t, zc, lift_scale)
 			pts[i] = p
 		draw_colored_polygon(pts, color)
 
 
-func _draw_contour_stroke(contours: Array, shift: Vector2, centroid: Vector2, lift_t: float, zc: float, color: Color, width: float, lifted: bool) -> void:
+func _draw_contour_stroke(contours: Array, shift: Vector2, centroid: Vector2, lift_t: float, zc: float, color: Color, width: float, lifted: bool, lift_scale: float = LIFT_SCALE) -> void:
 	for chain_v in contours:
 		var chain: Dictionary = chain_v
 		var src: PackedVector2Array = chain.get("pts", PackedVector2Array())
@@ -659,7 +556,7 @@ func _draw_contour_stroke(contours: Array, shift: Vector2, centroid: Vector2, li
 		for i in src.size():
 			var p := src[i] + shift
 			if lifted:
-				p = _transform_lifted(p, centroid, lift_t, zc)
+				p = _transform_lifted(p, centroid, lift_t, zc, lift_scale)
 			pts[i] = p
 		if closed:
 			pts[src.size()] = pts[0]
@@ -691,8 +588,8 @@ func _zoom_comp() -> float:
 	return clampf(_camera.zoom.x, 0.45, 2.4)
 
 
-func _transform_lifted(pt: Vector2, centroid: Vector2, lift_t: float, zc: float) -> Vector2:
-	var s := lerpf(1.0, LIFT_SCALE, lift_t)
+func _transform_lifted(pt: Vector2, centroid: Vector2, lift_t: float, zc: float, lift_scale: float = LIFT_SCALE) -> Vector2:
+	var s := lerpf(1.0, lift_scale, lift_t)
 	var dy := -LIFT_PIXELS * lift_t / zc
 	return centroid + (pt - centroid) * s + Vector2(0.0, dy)
 
@@ -743,7 +640,8 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 
 	var outer_w := maxf(1.8, 3.0 / zc)
 	var inner_w := maxf(1.1, 1.7 / zc)
-	var hex_r := _hex_size * lerpf(1.0, LIFT_SCALE, t)
+	var lift_scale := float(_active_geom.get("lift_scale", LIFT_SCALE))
+	var hex_r := _hex_size * lerpf(1.0, lift_scale, t)
 
 	for ox in offsets:
 		var tile_v := Vector2(float(ox), 0.0)
@@ -751,31 +649,31 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 
 		# 1. 底部投影。能合成外轮廓时按整片行政区画，避免半透明六角在共用边上叠出内部界线。
 		if contour_fill:
-			_draw_contour_fill(contours, tile_v + shadow_shift, c_world, 0.0, zc, shadow_fill, false)
+			_draw_contour_fill(contours, tile_v + shadow_shift, c_world, 0.0, zc, shadow_fill, false, lift_scale)
 		else:
 			for hc in hex_centers:
 				var sp := hc + tile_v + shadow_shift
 				_draw_hex_poly(sp, _hex_size, shadow_fill)
-		_draw_contour_stroke(contours, tile_v + shadow_shift, c_world, 0.0, zc, shadow_rim, outer_w * 1.35, false)
+		_draw_contour_stroke(contours, tile_v + shadow_shift, c_world, 0.0, zc, shadow_rim, outer_w * 1.35, false, lift_scale)
 
 		# 2. 抬升并轻微放大的剪纸省区牌面（外轮廓一块，不按地块切开）
 		if contour_fill:
-			_draw_contour_fill(contours, tile_v, c_world, t, zc, lifted_fill, true)
+			_draw_contour_fill(contours, tile_v, c_world, t, zc, lifted_fill, true, lift_scale)
 		else:
 			for hc in hex_centers:
-				var lp := _transform_lifted(hc + tile_v, c_world, t, zc)
+				var lp := _transform_lifted(hc + tile_v, c_world, t, zc, lift_scale)
 				_draw_hex_poly(lp, hex_r, lifted_fill)
 
 		# 3. 抬升外轮廓双线描边（外层深墨卡边 + 内层亮色纸缘高光）
-		_draw_contour_stroke(contours, tile_v, c_world, t, zc, outer_ink, outer_w, true)
-		_draw_contour_stroke(contours, tile_v, c_world, t, zc, inner_rim, inner_w, true)
+		_draw_contour_stroke(contours, tile_v, c_world, t, zc, outer_ink, outer_w, true, lift_scale)
+		_draw_contour_stroke(contours, tile_v, c_world, t, zc, inner_rim, inner_w, true, lift_scale)
 
 		# 4. 抬升面上的治所剪纸印章
 		if bool(_active_geom.has_seat):
 			var sp0: Vector2 = _active_geom.seat_pos + tile_v
-			var lsp := _transform_lifted(sp0, c_world, t, zc)
+			var lsp := _transform_lifted(sp0, c_world, t, zc, lift_scale)
 			var seat_size := _hex_size * (1.46 if bool(_active_geom.is_capital) else 1.30) \
-				* lerpf(1.0, LIFT_SCALE, t)
+				* lerpf(1.0, lift_scale, t)
 			IconCatalog.draw_icon(self, &"map.admin_district_center",
 				Rect2(lsp - Vector2.ONE * seat_size * 0.5, Vector2.ONE * seat_size), alpha_t)
 
@@ -783,9 +681,9 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 		if is_foreign and is_admin_mode:
 			var f_banner := String(_active_geom.get("foreign_banner", ""))
 			if not f_banner.is_empty():
-				var bpos := _transform_lifted(c_world, c_world, t, zc)
+				var bpos := _transform_lifted(c_world, c_world, t, zc, lift_scale)
 				if bool(_active_geom.has_seat):
-					var lsp2 := _transform_lifted(_active_geom.seat_pos + tile_v, c_world, t, zc)
+					var lsp2 := _transform_lifted(_active_geom.seat_pos + tile_v, c_world, t, zc, lift_scale)
 					if bpos.distance_to(lsp2) < _hex_size * 0.95:
 						bpos = lsp2 + Vector2(0.0, _hex_size * BANNER_SEAT_CLEARANCE_RATIO)
 				_draw_papercut_banner(bpos, f_banner, swatch, alpha_t)
@@ -812,6 +710,11 @@ func _draw_hovered_cell(offsets: PackedFloat32Array, zc: float) -> void:
 
 	var outer_w := maxf(1.8, 3.2 / zc)
 	var inner_w := maxf(1.2, 1.9 / zc)
+	var lift_scale := float(_active_geom.get("lift_scale", LIFT_SCALE)) if in_lifted else LIFT_SCALE
+	if in_lifted:
+		var cell_positions: Dictionary = _active_geom.get("cell_positions", {})
+		if cell_positions.has(_active_cell):
+			base_pos = cell_positions[_active_cell]
 
 	for ox in offsets:
 		var tile_v := Vector2(float(ox), 0.0)
@@ -819,8 +722,8 @@ func _draw_hovered_cell(offsets: PackedFloat32Array, zc: float) -> void:
 		var r := _hex_size * scale_settle
 		if in_lifted:
 			var c_world: Vector2 = _active_geom.centroid + tile_v
-			center = _transform_lifted(center, c_world, _district_lift_t, zc)
-			r *= lerpf(1.0, LIFT_SCALE, _district_lift_t)
+			center = _transform_lifted(center, c_world, _district_lift_t, zc, lift_scale)
+			r *= lerpf(1.0, lift_scale, _district_lift_t)
 
 		var pts := PackedVector2Array()
 		pts.resize(6)

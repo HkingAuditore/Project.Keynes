@@ -742,4 +742,54 @@ Dictionary NativeEconomyRuntime::price_indices_for_cells(
     return out;
 }
 
+Dictionary NativeEconomyRuntime::era_advancement_economy_summary(int64_t country_handle) const {
+    Dictionary out;
+    out["ok"] = false;
+    if (!_configured || !_bootstrapped || country_handle == 0) return out;
+    const auto found = std::find(_epoch_country_handles.begin(),
+        _epoch_country_handles.end(), static_cast<uint64_t>(country_handle));
+    if (found == _epoch_country_handles.end()) return out;
+    const int32_t country = static_cast<int32_t>(found - _epoch_country_handles.begin());
+    const int32_t cell_count = _cell_count.get();
+    const int32_t profession_count = static_cast<int32_t>(_profession_ids.size());
+    const int32_t type_count = static_cast<int32_t>(_building_types.size());
+    const bool building_csr = _building_cell_offsets.size() == static_cast<size_t>(cell_count) + 1U;
+    std::vector<int64_t> profession_pop(static_cast<size_t>(std::max(0, profession_count)), 0);
+    std::vector<int64_t> type_units(static_cast<size_t>(std::max(0, type_count)), 0);
+    std::vector<int64_t> type_filled(static_cast<size_t>(std::max(0, type_count)), 0);
+    int64_t total_pop = 0, total_units = 0, sat = 0;
+    for (int32_t cell = 0; cell < cell_count; ++cell) {
+        if (cell >= static_cast<int32_t>(_epoch_cell_country.size()) ||
+            _epoch_cell_country[static_cast<size_t>(cell)] != country) continue;
+        population_store().for_each_in_cell(cell, [&](int32_t slot) {
+            const size_t s = static_cast<size_t>(slot);
+            const int64_t people = std::max<int64_t>(0, population_store().population[s]);
+            total_pop = saturating_add(total_pop, people, sat);
+            const uint32_t sig = population_store().signature_id[s];
+            const int32_t prof = sig < _signatures.size() ? _signatures[sig].profession_id : -1;
+            if (prof >= 0 && prof < profession_count)
+                profession_pop[static_cast<size_t>(prof)] = saturating_add(profession_pop[static_cast<size_t>(prof)], people, sat);
+        });
+        if (!building_csr) continue;
+        for (int32_t g = _building_cell_offsets[static_cast<size_t>(cell)],
+                     end = _building_cell_offsets[static_cast<size_t>(cell) + 1U]; g < end; ++g) {
+            const auto group = building_view(static_cast<size_t>(g));
+            if (group.cell != cell || group.count <= 0 || group.type_id < 0 || group.type_id >= type_count) continue;
+            const size_t t = static_cast<size_t>(group.type_id);
+            total_units = saturating_add(total_units, group.count, sat);
+            type_units[t] = saturating_add(type_units[t], group.count, sat);
+            int64_t req = 0, filled = 0;
+            group_job_totals(group, req, filled, sat);
+            type_filled[t] = saturating_add(type_filled[t], std::max<int64_t>(0, filled), sat);
+        }
+    }
+    out["ok"] = true;
+    out["population"] = total_pop;
+    out["building_units"] = total_units;
+    out["profession_population"] = pack_i64(profession_pop);
+    out["building_type_units"] = pack_i64(type_units);
+    out["building_type_jobs_filled"] = pack_i64(type_filled);
+    return out;
+}
+
 } // namespace pk

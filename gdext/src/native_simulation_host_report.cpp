@@ -753,6 +753,9 @@ RuntimeThreadReport NativeSimulationHost::report() const {
     for (size_t i = 0; i < sizeof(out.fault_code); ++i) {
         out.fault_code[i] = _fault_code[i].load(std::memory_order_relaxed);
     }
+    for (size_t i = 0; i < sizeof(out.fault_detail); ++i)
+        out.fault_detail[i] = _fault_detail[i].load(std::memory_order_relaxed);
+    out.fault_detail[sizeof(out.fault_detail) - 1] = '\0';
     for (size_t i = 0; i < sizeof(out.economy_yield_reason); ++i)
         out.economy_yield_reason[i] = _economy_yield_reason[i].load(std::memory_order_relaxed);
     out.economy_yield_reason[sizeof(out.economy_yield_reason) - 1] = '\0';

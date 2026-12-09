@@ -206,8 +206,18 @@ func _compile(economy) -> Dictionary:
 			"buffs": CatalogScript.buff_lines(era, false) if era > 0 else PackedStringArray(),
 			"buffs_with_prelude": CatalogScript.buff_lines(era, true) if era > 0 else PackedStringArray(),
 		})
-	return {"eras": eras, "conditions_required": CatalogScript.CONDITIONS_REQUIRED,
-		"technology_ratio": CatalogScript.TECH_COMPLETION_RATIO}
+	var econ_catalog: Dictionary = economy.native_catalog() \
+		if economy != null and economy.has_method("native_catalog") else {}
+	var era_tables := CatalogScript.compile_era_tables(_catalog(), econ_catalog)
+	return {
+		"eras": eras,
+		"conditions_required": CatalogScript.CONDITIONS_REQUIRED,
+		"technology_ratio": CatalogScript.TECH_COMPLETION_RATIO,
+		"building_type_eras": era_tables.get("building_type_eras", PackedInt32Array()),
+		"profession_eras": era_tables.get("profession_eras", PackedInt32Array()),
+		"high_era_share_threshold_bp": CatalogScript.HIGH_ERA_SHARE_THRESHOLD_BP,
+		"high_era_share_min_target_era": CatalogScript.HIGH_ERA_SHARE_MIN_TARGET_ERA,
+	}
 
 
 func _catalog() -> Dictionary:

@@ -234,19 +234,26 @@ static func _clear_override(owner: EconomyWorkspace, kind: String, item_id: Stri
 			&"country.tax.clear_override", {
 				"kind": int(EconomyWorkspace.TAX_KIND[kind]), "item_id": StringName(item_id)})
 	if bool(result.get("ok", false)):
-		owner._mark_pending(kind, item_id, owner._default_rate(kind), "clear")
+		var default_rate := owner._default_rate(kind)
+		var default_mode := owner._default_mode(kind)
+		owner._mark_pending(kind, item_id, default_rate, "clear", default_mode)
 		owner._submitted_tax["%s:%s" % [kind, item_id]] = {
-			"rate": owner._default_rate(kind),
-			"mode": owner._default_mode(kind),
+			"rate": default_rate,
+			"mode": default_mode,
 			"has_override": false,
 		}
 		var card: Dictionary = owner._rows.get("%s:%s" % [owner._kind_page(kind), item_id], {})
 		if not card.is_empty():
-			var default_rate := owner._default_rate(kind)
 			var spin := (card.spins as Dictionary)[kind] as SpinBox
-			owner._set_spin_basis_points(spin, default_rate)
+			owner._set_spin_basis_points(spin, default_rate, default_mode)
 			spin.get_line_edit().add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
 			(card.rates as Dictionary)[kind] = default_rate
+			(card.assessment_modes as Dictionary)[kind] = default_mode
+			var mode_button := (card.modes as Dictionary).get(kind) as OptionButton
+			if mode_button != null:
+				var select_index := mode_button.get_item_index(default_mode)
+				if select_index >= 0 and mode_button.selected != select_index:
+					mode_button.select(select_index)
 			(card.overridden as Dictionary)[kind] = false
 			((card.resets as Dictionary)[kind] as Button).visible = false
 			owner._refresh_override_frame(card)
@@ -407,25 +414,36 @@ static func _policy_reflects_pending(owner: EconomyWorkspace, key: String, pendi
 		var tp: Dictionary = entry.get("tax_policy", {})
 		if item_id == "__default__":
 			var d_defaults: PackedInt32Array = tp.get("defaults", PackedInt32Array())
+			var d_modes: PackedInt32Array = tp.get("default_modes", PackedInt32Array())
+			var d_mode_matches := not pending.has("mode") or kind_id >= d_modes.size() \
+				or int(d_modes[kind_id]) == EconomyWorkspace.WorkspacePage.TAX_MODE_INHERIT \
+				or int(d_modes[kind_id]) == int(pending.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
 			return kind_id >= 0 and kind_id < d_defaults.size() and pending.has("rate") \
-				and int(d_defaults[kind_id]) == int(pending.rate)
+				and int(d_defaults[kind_id]) == int(pending.rate) and d_mode_matches
 		var found_ov := false
 		var ov_rate := 0
+		var ov_mode := EconomyWorkspace.TAX_MODE_PERCENT_BP
 		for raw_ov in tp.get("overrides", []):
 			if raw_ov is Dictionary and int((raw_ov as Dictionary).get("kind", -1)) == kind_id \
 					and String((raw_ov as Dictionary).get("item_id", "")) == item_id:
 				found_ov = true
 				ov_rate = int((raw_ov as Dictionary).get("rate", 0))
+				ov_mode = int((raw_ov as Dictionary).get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
 				break
 		if op == "clear":
 			return not found_ov
-		return found_ov and ov_rate == int(pending.get("rate", -1))
+		var ov_mode_matches := not pending.has("mode") \
+			or ov_mode == int(pending.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
+		return found_ov and ov_rate == int(pending.get("rate", -1)) and ov_mode_matches
 	var policy: Dictionary = owner._model.get("tax_policy", {})
 	if item_id == "__default__":
 		var defaults := owner._basis_points_array(policy.get("default_rates_basis_points", PackedInt32Array()),
 			policy.get("default_rates", PackedInt32Array()))
+		var default_modes: PackedInt32Array = policy.get("default_assessment_modes", PackedInt32Array())
+		var mode_matches := not pending.has("mode") or kind_id >= default_modes.size() \
+			or int(default_modes[kind_id]) == int(pending.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
 		return kind_id >= 0 and kind_id < defaults.size() and pending.has("rate") \
-			and int(defaults[kind_id]) == int(pending.rate)
+			and int(defaults[kind_id]) == int(pending.rate) and mode_matches
 	var group: Dictionary = policy.get(kind, {})
 	var ids: PackedStringArray = PackedStringArray()
 	if kind == "income":
@@ -437,12 +455,15 @@ static func _policy_reflects_pending(owner: EconomyWorkspace, key: String, pendi
 	var index := ids.find(item_id)
 	var rates := owner._group_basis_points(group, "rates")
 	var flags: PackedByteArray = group.get("has_override", PackedByteArray())
+	var modes: PackedInt32Array = group.get("assessment_modes", PackedInt32Array())
 	if index < 0 or index >= rates.size():
 		return false
 	var overridden := index < flags.size() and flags[index] != 0
 	if op == "clear":
 		return not overridden
-	return overridden and int(rates[index]) == int(pending.get("rate", -1))
+	var item_mode_matches := not pending.has("mode") or index >= modes.size() \
+		or int(modes[index]) == int(pending.get("mode", EconomyWorkspace.TAX_MODE_PERCENT_BP))
+	return overridden and int(rates[index]) == int(pending.get("rate", -1)) and item_mode_matches
 
 
 

@@ -36,6 +36,9 @@ struct EraInputs {
     int32_t slot;
     int64_t population;
     int64_t buildings;
+    PackedInt64Array profession_population;
+    PackedInt64Array building_type_units;
+    PackedInt64Array building_type_jobs_filled;
     Dictionary budget;
     bool reward_pending;
 
@@ -113,6 +116,52 @@ RuntimeEraAdvancement::Policy read_policy(const Dictionary &value) {
             value.get("era_share_bp", -1), value.get("colonization_share_bp", -1)};
 }
 
+int64_t share_bp(int64_t num, int64_t den) {
+    if (den <= 0 || num <= 0) return 0;
+    const int64_t clamped = std::min(num, den);
+    const int64_t q = clamped / den;
+    const int64_t r = clamped % den;
+    return std::clamp<int64_t>(q * 10000 + (r * 10000) / den, 0, 10000);
+}
+
+bool meets_share_bp(int64_t num, int64_t den, int32_t threshold_bp) {
+    if (den <= 0 || threshold_bp <= 0) return false;
+    const int64_t clamped = std::min(std::max<int64_t>(0, num), den);
+    const int64_t q = den / 10000;
+    const int64_t r = den % 10000;
+    const int64_t needed = q * threshold_bp + (r * threshold_bp + 9999) / 10000;
+    return clamped >= needed;
+}
+
+String format_bp_percent(int64_t bp, bool one_decimal) {
+    const int64_t clamped = std::clamp<int64_t>(bp, 0, 10000);
+    if (!one_decimal) return String::num_int64(clamped / 100) + "%";
+    return String::num_int64(clamped / 100) + "." + String::num_int64((clamped % 100) / 10) + "%";
+}
+
+String qualifying_era_names(const RuntimeEraAdvancement &state, int32_t min_era, int32_t max_era) {
+    String out;
+    for (int32_t e = min_era; e <= max_era; ++e) {
+        const String name = era_at(state, e).get("name", "");
+        if (name.is_empty()) continue;
+        if (!out.is_empty()) out += String::utf8("、");
+        out += name;
+    }
+    return out;
+}
+
+int64_t sum_by_era(const PackedInt64Array &counts, const PackedInt32Array &eras, int32_t min_era) {
+    int64_t total = 0;
+    const int64_t n = std::min(counts.size(), eras.size());
+    for (int64_t i = 0; i < n; ++i) {
+        if (eras[i] >= min_era && counts[i] > 0) {
+            total = total > std::numeric_limits<int64_t>::max() - counts[i]
+                ? std::numeric_limits<int64_t>::max() : total + counts[i];
+        }
+    }
+    return total;
+}
+
 std::shared_ptr<const RuntimeEraAdvancementView> make_view(
         const RuntimeEraAdvancement &state, const EraInputs &input) {
     auto view = std::make_shared<RuntimeEraAdvancementView>();
@@ -137,12 +186,58 @@ std::shared_ptr<const RuntimeEraAdvancementView> make_view(
         const int64_t values[] = {complete, input.population, input.buildings, state.trade};
         const char *keys[] = {"tech", "population", "buildings", "trade"};
         const char *units[] = {" 项", " 人", " 座", " 次"};
+        const bool use_share = next_era >= state.high_era_share_min_target_era &&
+            state.high_era_share_threshold_bp > 0;
+        const int32_t min_era = std::max<int32_t>(1, next_era - 3);
+        const String era_span = use_share ? qualifying_era_names(state, min_era, era) : String();
         technology_met = !tech.is_empty() && complete >= tech_target;
         for (int32_t i = 0; i < 4; ++i) {
-            const int64_t needed = i == 0 ? tech_target : floors[i] + per_cell[i] * std::max(1, territory);
-            const bool qualifies = i == 0 ? technology_met : values[i] >= needed;
             Dictionary row;
             row["key"] = keys[i];
+            if (use_share && (i == 1 || i == 2)) {
+                const int32_t threshold_bp = state.high_era_share_threshold_bp;
+                const String target_pct = format_bp_percent(threshold_bp, false);
+                if (i == 1) {
+                    const int64_t by_prof = sum_by_era(input.profession_population, state.profession_eras, min_era);
+                    const int64_t by_bldg = sum_by_era(input.building_type_jobs_filled, state.building_type_eras, min_era);
+                    const int64_t high_pop = std::min<int64_t>(input.population, std::max<int64_t>(by_prof, by_bldg));
+                    const int64_t cur_bp = share_bp(high_pop, input.population);
+                    const bool qualifies = meets_share_bp(high_pop, input.population, threshold_bp);
+                    const String text = format_bp_percent(cur_bp, true) + " / " + target_pct;
+                    row["label"] = String::utf8("高时代职业占比");
+                    row["mode"] = "share";
+                    row["current"] = cur_bp;
+                    row["target"] = static_cast<int64_t>(threshold_bp);
+                    row["met"] = qualifies;
+                    row["text"] = text;
+                    row["tooltip"] = era_span + String::utf8("职业占比：") + text +
+                        String::utf8("\n按职业解锁时代：") + format_bp_percent(share_bp(by_prof, input.population), true) +
+                        " (" + String::num_int64(by_prof) + " / " + String::num_int64(input.population) +
+                        String::utf8(" 人)\n按在岗建筑时代：") + format_bp_percent(share_bp(by_bldg, input.population), true) +
+                        " (" + String::num_int64(by_bldg) + " / " + String::num_int64(input.population) +
+                        String::utf8(" 人)\n取两者较高值");
+                    met += qualifies;
+                } else {
+                    const int64_t high_bldgs = sum_by_era(input.building_type_units, state.building_type_eras, min_era);
+                    const int64_t cur_bp = share_bp(high_bldgs, input.buildings);
+                    const bool qualifies = meets_share_bp(high_bldgs, input.buildings, threshold_bp);
+                    const String text = format_bp_percent(cur_bp, true) + " / " + target_pct;
+                    row["label"] = String::utf8("高时代建筑占比");
+                    row["mode"] = "share";
+                    row["current"] = cur_bp;
+                    row["target"] = static_cast<int64_t>(threshold_bp);
+                    row["met"] = qualifies;
+                    row["text"] = text;
+                    row["tooltip"] = era_span + String::utf8("建筑占比：") + text +
+                        " (" + String::num_int64(high_bldgs) + " / " + String::num_int64(input.buildings) +
+                        String::utf8(" 座)");
+                    met += qualifies;
+                }
+                conditions.push_back(row);
+                continue;
+            }
+            const int64_t needed = i == 0 ? tech_target : floors[i] + per_cell[i] * std::max(1, territory);
+            const bool qualifies = i == 0 ? technology_met : values[i] >= needed;
             row["label"] = labels[i];
             row["current"] = values[i];
             row["target"] = needed;
@@ -421,6 +516,10 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
         state.catalog = catalog;
         state.conditions_required = request.advancement.get("conditions_required", 3);
         state.technology_ratio = request.advancement.get("technology_ratio", 0.6);
+        state.building_type_eras = request.advancement.get("building_type_eras", PackedInt32Array());
+        state.profession_eras = request.advancement.get("profession_eras", PackedInt32Array());
+        state.high_era_share_threshold_bp = request.advancement.get("high_era_share_threshold_bp", 3000);
+        state.high_era_share_min_target_era = request.advancement.get("high_era_share_min_target_era", 3);
         const Dictionary regimes = request.advancement.get("political_regimes", Dictionary());
         if (!regimes.is_empty()) {
             std::vector<std::vector<int32_t>> definitions;
@@ -448,6 +547,9 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
     const auto economy_summary = economy_api::era_advancement_economy_summary(economy, state.country);
     const EraInputs input{*country, slot, economy_summary.get("population", 0),
         economy_summary.get("building_units", 0),
+        economy_summary.get("profession_population", PackedInt64Array()),
+        economy_summary.get("building_type_units", PackedInt64Array()),
+        economy_summary.get("building_type_jobs_filled", PackedInt64Array()),
         economy_api::country_procurement_snapshot(economy, state.country),
         reward_pending(*_effect_adapter_runtime)};
     const int64_t day = request.command() ? request.effective_day : command_seal_day();
@@ -588,6 +690,9 @@ const char *NativeSimulationHost::stage_era_advancement(DayExecution &day) {
     if (slot < 0) return nullptr;
     const auto summary = economy_api::era_advancement_economy_summary(economy, state.country);
     const EraInputs input{*country, slot, summary.get("population", 0), summary.get("building_units", 0),
+        summary.get("profession_population", PackedInt64Array()),
+        summary.get("building_type_units", PackedInt64Array()),
+        summary.get("building_type_jobs_filled", PackedInt64Array()),
         economy_api::country_procurement_snapshot(economy, state.country),
         reward_pending(*_effect_adapter_runtime)};
     const int64_t now = day.plan.context.day;

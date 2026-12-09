@@ -109,6 +109,7 @@
                                                int32_t filter_id,
                                                int32_t offset,
                                                int32_t limit) const;
+    godot::Dictionary era_advancement_economy_summary(int64_t country_handle) const;
     // Per-cell civil-sector output factor the overview can show.
     // National layers are the country and sector factors. Local layers are
     // terrain, landform, and the cell-sector factor. Building-type, research

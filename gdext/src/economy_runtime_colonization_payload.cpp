@@ -408,22 +408,29 @@ bool NativeEconomyRuntime::extract_family_expedition_payload(
         for (int64_t i = allocated; i < remaining; ++i)
             ++candidates[remainders[static_cast<size_t>(i - allocated)].candidate].selected;
     }
-    int64_t merchant_population = living_merchant_population(source_cell);
-    int64_t merchant_selected = 0;
-    for (const Candidate &candidate : candidates) {
-        if (candidate.selected > 0 && is_merchant_slot(candidate.slot))
-            merchant_selected += candidate.selected;
-    }
-    int64_t overflow = merchant_selected -
-        std::max<int64_t>(0, merchant_population - 1);
-    for (int32_t i = static_cast<int32_t>(candidates.size()) - 1;
-         i >= 0 && overflow > 0; --i) {
-        Candidate &candidate = candidates[i];
-        if (candidate.selected <= 0 || !is_merchant_slot(candidate.slot))
-            continue;
-        const int64_t reduce = std::min(overflow, candidate.selected);
-        candidate.selected -= reduce;
-        overflow -= reduce;
+    int64_t source_cell_population = 0, cell_pop_sat = 0;
+    population_store().for_each_in_cell(source_cell, [&](int32_t slot) {
+        source_cell_population = saturating_add(source_cell_population,
+            std::max<int64_t>(0, population_store().population[slot]), cell_pop_sat);
+    });
+    if (requested < source_cell_population) {
+        int64_t merchant_population = living_merchant_population(source_cell);
+        int64_t merchant_selected = 0;
+        for (const Candidate &candidate : candidates) {
+            if (candidate.selected > 0 && is_merchant_slot(candidate.slot))
+                merchant_selected += candidate.selected;
+        }
+        int64_t overflow = merchant_selected -
+            std::max<int64_t>(0, merchant_population - 1);
+        for (int32_t i = static_cast<int32_t>(candidates.size()) - 1;
+             i >= 0 && overflow > 0; --i) {
+            Candidate &candidate = candidates[i];
+            if (candidate.selected <= 0 || !is_merchant_slot(candidate.slot))
+                continue;
+            const int64_t reduce = std::min(overflow, candidate.selected);
+            candidate.selected -= reduce;
+            overflow -= reduce;
+        }
     }
     // Leaving the last living merchant can drop selected below the quoted
     // request. Refill from remaining non-merchant family capacity so the
@@ -461,7 +468,7 @@ bool NativeEconomyRuntime::extract_family_expedition_payload(
         FamilyMembershipEdge &edge = edge_write[0];
         const int32_t slot = candidate.slot;
         const int64_t source_population = population_store().population[slot];
-        if (candidate.selected > edge.people || candidate.selected >=
+        if (candidate.selected > edge.people || candidate.selected >
                 family_population_in_cell(family_handle, source_cell)) {
             error = "colonization_population_guard_failed";
             for (const auto &shift : basis_shifts)

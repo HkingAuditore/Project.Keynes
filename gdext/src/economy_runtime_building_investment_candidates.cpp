@@ -197,16 +197,19 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
                 std::max<int64_t>(0, group.filled_owner), _saturation_count);
             const int64_t period_livelihood = saturating_mul(
                 owner_livelihood, epoch_days, _saturation_count);
-            const int64_t settled_operating = saturating_sub(
-                saturating_add(saturating_add(saturating_add(
+            // Total economic operating cost of producing `qty` units includes
+            // inputs, paid wages, maintenance, and owner livelihood. In-kind
+            // retention is compensation/revenue, not a negative production cost;
+            // subtracting it zeroed out self-retaining incumbents and shielded
+            // them from cost-advantage displacement.
+            const int64_t settled_operating = saturating_add(
+                saturating_add(saturating_add(
                     std::max<int64_t>(0, group.last_input_cost),
                     std::max<int64_t>(0, group.last_base_wages_paid),
                     _saturation_count),
                     std::max<int64_t>(0, group.last_maintenance_cost),
                     _saturation_count),
-                    period_livelihood, _saturation_count),
-                std::max<int64_t>(0, group.last_in_kind_livelihood_value),
-                _saturation_count);
+                period_livelihood, _saturation_count);
             for (int32_t output = 0;
                  output < incumbent_type.output_count; ++output) {
                 const GoodAmount &item = _building_outputs[

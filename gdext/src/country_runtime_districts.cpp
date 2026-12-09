@@ -72,7 +72,7 @@ int32_t NativeCountryRuntime::country_district_limit(int32_t slot) const {
     }
     const int32_t era = std::max<int32_t>(0, visual_era_index_for_slot(slot));
     int32_t base_limit = 1;
-    int32_t base_radius = 15;
+    int32_t base_radius = kAdminDistrictDefaultRadiusCost;
     admin_district_era_baseline(era, base_limit, base_radius);
     int32_t bonus = 0;
     if (_modifier_runtime != nullptr) {
@@ -88,11 +88,11 @@ int32_t NativeCountryRuntime::country_district_limit(int32_t slot) const {
 int32_t NativeCountryRuntime::country_district_radius_cost(int32_t slot) const {
     if (slot < 0 || slot >= static_cast<int32_t>(_countries.active.size()) ||
         _countries.active[static_cast<size_t>(slot)] == 0) {
-        return 45;
+        return kAdminDistrictDefaultRadiusCost;
     }
     const int32_t era = std::max<int32_t>(0, visual_era_index_for_slot(slot));
     int32_t base_limit = 1;
-    int32_t base_radius = 45;
+    int32_t base_radius = kAdminDistrictDefaultRadiusCost;
     admin_district_era_baseline(era, base_limit, base_radius);
     int32_t bonus = 0;
     if (_modifier_runtime != nullptr) {

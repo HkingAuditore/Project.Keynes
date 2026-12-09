@@ -46,6 +46,7 @@ Dictionary DCWorldExt::get_runtime_perf_snapshot(int detail_level) const {
         out["simulation_host_state"] = static_cast<int>(host.state);
         out["worker_fault_count"] = static_cast<int64_t>(host.worker_fault_count);
         out["fault_code"] = String(host.fault_code);
+        out["fault_detail"] = String(host.fault_detail);
         out["simulation_worker_ready"] =
             host.authority_ready || host.authoritative_domain_mask != 0u;
         out["required_domain_mask"] = static_cast<int64_t>(host.required_domain_mask);

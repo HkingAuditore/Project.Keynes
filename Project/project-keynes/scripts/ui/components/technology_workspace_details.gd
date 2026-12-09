@@ -216,13 +216,17 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 		var hard_name = "未知科技"
 		if TechnologyTreeView.presents_state(hard_state) and hard_index >= 0:
 			hard_name = String((host._definitions[hard_index] as Dictionary).get("display_name", hard_name))
-		var hard_met = hard_state >= 5
-		items.append({
-			"text": "需要先完成：%s" % hard_name,
+		var hard_met: bool = hard_state >= 5
+		var jump_suffix: String = " ↗" if hard_index >= 0 and not hard_met else ""
+		var entry: Dictionary = {
+			"text": "需要先完成：%s%s" % [hard_name, jump_suffix],
 			"icon": &"technology.state.completed" if hard_met else &"technology.state.locked",
 			"accent": UITokens.GOOD if hard_met else UITokens.WARN,
 			"met": hard_met,
-		})
+		}
+		if hard_index >= 0:
+			entry["target_index"] = hard_index
+		items.append(entry)
 	var routes: Array = definition.get("research_routes", [])
 	if not routes.is_empty():
 		items.append({"text": "研究路线 · 任意一条", "icon": &"metric.technology"})
@@ -233,7 +237,7 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 		var route_met = bool(route_result.get("met", false))
 		var presented = TechnologyTreeView.presents_state(int(states[index]) if index < states.size() else 0)
 		var route_name = String(route.get("display_name", "研究条件")) if presented \
-			else "路线 %d" % (routes.find(route_value) + 1)
+			else _unknown_route_label(routes.find(route_value) + 1, String(route.get("route_type", "")))
 		var route_description = String(route.get("description", "")) if presented else ""
 		var route_text = "研究条件 · %s" % route_name
 		if not route_description.is_empty():
@@ -250,6 +254,69 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 				String(route_item.get("text", ""))]
 			items.append(route_item)
 	return items
+
+
+static func _unknown_route_label(order: int, route_type: String) -> String:
+	match route_type:
+		"professional_knowledge":
+			return "路线 %d（学术知识）" % order
+		"industrial_practice":
+			return "路线 %d（产业实践）" % order
+		"institutional_capacity":
+			return "路线 %d（组织制度）" % order
+		_:
+			return "路线 %d" % order
+
+
+static func _unknown_condition_summaries(host, states: PackedInt32Array) -> Dictionary:
+	var summaries := {}
+	if host._tree == null or not host._tree.has_method("visible_node_indices"):
+		return summaries
+	var visible_indices: PackedInt32Array = host._tree.visible_node_indices()
+	if visible_indices.is_empty():
+		return summaries
+	var evidence = host._signal_evidence()
+	for index in visible_indices:
+		if index < 0 or index >= host._definitions.size() or host._is_retired(index):
+			continue
+		var state := int(states[index]) if index < states.size() else 0
+		if TechnologyTreeView.presents_state(state):
+			continue
+		var definition: Dictionary = host._definitions[index]
+		if host._is_application_definition(definition):
+			continue
+		var total := 0
+		var met := 0
+		var reveal_spec: Dictionary = definition.get("reveal_condition", {})
+		if not reveal_spec.is_empty():
+			total += 1
+			if state >= 1 or bool(host._evaluate_condition(reveal_spec, states, evidence).get("met", false)):
+				met += 1
+		var entry_id := String(definition.get("era_entry_milestone_id", ""))
+		if not entry_id.is_empty():
+			total += 1
+			var entry_index := int(host._technology_indices.get(entry_id, -1))
+			if entry_index >= 0 and entry_index < states.size() and int(states[entry_index]) >= 5:
+				met += 1
+		var hard_ids: PackedStringArray = definition.get("prerequisite_ids", PackedStringArray())
+		for hard_id in hard_ids:
+			var hard_index := int(host._technology_indices.get(String(hard_id), -1))
+			if host._is_retired(hard_index):
+				continue
+			total += 1
+			if hard_index >= 0 and hard_index < states.size() and int(states[hard_index]) >= 5:
+				met += 1
+		var routes: Array = definition.get("research_routes", [])
+		if not routes.is_empty():
+			total += 1
+			for route_value in routes:
+				var route: Dictionary = route_value
+				if bool(host._evaluate_condition(route.get("condition", {}) as Dictionary,
+						states, evidence).get("met", false)):
+					met += 1
+					break
+		summaries[index] = {"met": met, "total": total, "state": state}
+	return summaries
 
 
 ## 时代闸：只有已晋升到上一时代的国家才能研究本代科技。满足时不占一行——
@@ -352,15 +419,19 @@ static func _evaluate_condition_atom(host, atom: Dictionary, states: PackedInt32
 				and technology_index < host._definitions.size():
 			technology_name = String((host._definitions[technology_index] as Dictionary).get(
 				"display_name", technology_name))
+		var can_jump: bool = technology_index >= 0 and not bool(host._is_retired(technology_index))
+		var item: Dictionary = {
+			"text": "前置科技：%s%s" % [technology_name, " ↗" if can_jump and not met else ""],
+			"icon": &"technology.state.completed" if met else &"technology.state.locked",
+			"accent": UITokens.GOOD if met else UITokens.WARN,
+			"source_kind": "technology",
+			"met": met,
+		}
+		if can_jump:
+			item["target_index"] = technology_index
 		return {
 			"met": met,
-			"items": [{
-				"text": "前置科技：%s" % technology_name,
-				"icon": &"technology.state.completed" if met else &"technology.state.locked",
-				"accent": UITokens.GOOD if met else UITokens.WARN,
-				"source_kind": "technology",
-				"met": met,
-			}],
+			"items": [item],
 		}
 	if kind not in [host.ResearchPredicateScript.Kind.SIGNAL_PRESENT,
 			host.ResearchPredicateScript.Kind.SIGNAL_COUNT]:

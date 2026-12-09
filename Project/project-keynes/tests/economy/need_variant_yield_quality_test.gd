@@ -54,6 +54,14 @@ func _test_12_plans_consistency() -> void:
 	var seen := {}
 	var all_match := true
 	var fine_clothing_in_clothing := 0
+	var work_equipment_plans := 0
+	var copper_tools_in_work_equipment := 0
+	var stone_tools_service := 0
+	var stone_tools_grade := 0
+	var copper_tools_service := 0
+	var copper_tools_grade := 0
+	var bronze_tools_service := 0
+	var bronze_tools_grade := 0
 	var reed_effective_qty := 0
 	var component_effective_qty := 0
 	var bare_radio_service := 0
@@ -75,6 +83,8 @@ func _test_12_plans_consistency() -> void:
 			continue
 		for n in range(need_count):
 			var need_id := String(plan.need_ids[n])
+			if need_id == "work_equipment":
+				work_equipment_plans += 1
 			var vb := int(plan.need_variant_offsets[n])
 			var ve := int(plan.need_variant_offsets[n + 1])
 			for v in range(vb, ve):
@@ -100,6 +110,16 @@ func _test_12_plans_consistency() -> void:
 					seen[key] = sig
 				if key == "clothing|fine_clothing":
 					fine_clothing_in_clothing += 1
+				if key == "work_equipment|chipped_stone_tools":
+					stone_tools_service = service
+					stone_tools_grade = grade
+				if key == "work_equipment|copper_tools":
+					copper_tools_in_work_equipment += 1
+					copper_tools_service = service
+					copper_tools_grade = grade
+				if key == "work_equipment|bronze_tools":
+					bronze_tools_service = service
+					bronze_tools_grade = grade
 				if key == "housing|reed_bundle,bast_fiber":
 					reed_effective_qty = (qtys[0] + qtys[1]) * 65536 / service
 				if key == "housing|construction_components":
@@ -112,6 +132,12 @@ func _test_12_plans_consistency() -> void:
 	_expect("all 12 plans agree on (qty, service, grade, bonus) per need-variant", all_match)
 	_expect("fine_clothing variant present in clothing across all 12 plans",
 		fine_clothing_in_clothing == 12)
+	_expect("copper_tools variant present in every plan with work_equipment",
+		work_equipment_plans > 0 and copper_tools_in_work_equipment == work_equipment_plans)
+	_expect("copper_tools service and grade sit strictly between chipped_stone_tools and bronze_tools",
+		stone_tools_service > 0 and stone_tools_service < copper_tools_service
+		and copper_tools_service < bronze_tools_service
+		and stone_tools_grade < copper_tools_grade and copper_tools_grade < bronze_tools_grade)
 	_expect("construction_components effective material qty <= 2x reed basket",
 		reed_effective_qty > 0 and component_effective_qty > 0
 		and component_effective_qty <= reed_effective_qty * 2)

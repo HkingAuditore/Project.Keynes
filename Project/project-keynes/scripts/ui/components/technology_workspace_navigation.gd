@@ -111,7 +111,10 @@ static func _focus_technology(owner: TechnologyWorkspace, index: int) -> void:
 		owner._manual_focus = true
 		owner._refresh_detail()
 		return
-	if index >= states.size() or not TechnologyTreeView.presents_state(states[index]):
+	var parents: Array = []
+	if owner._tree != null:
+		parents = owner._tree.topology_report().get("parents", [])
+	if index >= states.size() or not _tree_visible_from_states(owner, index, states, parents):
 		return
 	owner._focus_domain = String(definition.get("domain_id", ""))
 	owner._focus_era = owner._era_index(String(definition.get("era_id", "")))
@@ -236,10 +239,30 @@ static func _deepest_visible_era(owner: TechnologyWorkspace) -> int:
 
 
 
+static func _unlocked_era_index(owner: TechnologyWorkspace, states: PackedInt32Array) -> int:
+	var reached := 0
+	for index in range(mini(states.size(), owner._definitions.size())):
+		if not owner._is_retired(index) or int(states[index]) < 5:
+			continue
+		var era_id := String((owner._definitions[index] as Dictionary).get("era_id", ""))
+		reached = maxi(reached, owner._era_index(era_id))
+	return reached
+
+
 static func _tree_visible_from_states(owner: TechnologyWorkspace, index: int, states: PackedInt32Array,
 		parents: Array) -> bool:
-	if TechnologyTreeView.presents_state(int(states[index]) if index < states.size() else 0):
+	var state := int(states[index]) if index >= 0 and index < states.size() else 0
+	if TechnologyTreeView.presents_state(state) or state >= 1:
 		return true
+	if index >= 0 and index < owner._definitions.size():
+		var definition: Dictionary = owner._definitions[index]
+		var is_app := bool(definition.get("is_application", false)) \
+			or String(definition.get("anchor_kind", "")) == "application" \
+			or String(definition.get("id", "")).begins_with("app.")
+		if not is_app:
+			var era_index := owner._era_index(String(definition.get("era_id", "")))
+			if era_index <= _unlocked_era_index(owner, states):
+				return true
 	if index < 0 or index >= parents.size():
 		return false
 	for parent in parents[index]:

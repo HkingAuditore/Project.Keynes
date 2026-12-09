@@ -72,6 +72,7 @@ var _model: Dictionary = {}
 var _section_id := ""
 var _compact := false
 var _docked := false
+var _closing := false
 var _player_controller = null
 var _country_rename: VBoxContainer
 var _country_view_model = null
@@ -243,13 +244,18 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED and _dialog != null:
 		call_deferred("_update_responsive_layout")
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		_closing = false
 
 
 func show_section(section_id: String, model: Dictionary) -> void:
 	if _dialog == null:
 		_ready()
+	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
+		_politics_workspace.set_district_planning_panel_hidden(false)
 	_model = model
-	var was_open := visible and not has_meta("_ui_active_tween")
+	var was_open := is_panel_open() and not has_meta("_ui_active_tween")
+	_closing = false
 	_section_id = _normalized_section(section_id)
 	_update_responsive_layout()
 	_apply_section()
@@ -269,6 +275,8 @@ func close_from_player() -> void:
 
 
 func close_panel() -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
+		_politics_workspace.set_district_planning_panel_hidden(false)
 	if _country_rename != null:
 		_country_rename.close()
 	_mobile_shell.on_panel_closed()
@@ -278,8 +286,9 @@ func close_panel() -> void:
 		if is_inside_tree():
 			call_deferred("_update_responsive_layout")
 		undock_requested.emit()
-	if not visible:
+	if not visible or _closing:
 		return
+	_closing = true
 	UIAnimation.fade_slide_out(self, Vector2.ZERO, UITokens.ANIM_FAST)
 	close_requested.emit()
 
@@ -294,13 +303,14 @@ func pop_mobile_subview() -> bool:
 
 func reset_for_world() -> void:
 	_docked = false
+	_closing = false
 	_mobile_shell.on_panel_closed()
 	if _technology_workspace != null and _technology_workspace.has_method("reset_navigation"):
 		_technology_workspace.reset_navigation()
 
 
 func is_panel_open() -> bool:
-	return visible
+	return visible and not _closing
 
 
 func set_player_controller(controller) -> void:
@@ -460,7 +470,21 @@ func is_district_planning_active() -> bool:
 		and bool(_politics_workspace.is_district_planning_active())
 
 
+func hide_for_district_planning() -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
+		_politics_workspace.set_district_planning_panel_hidden(true)
+	visible = false
+
+
+func restore_after_district_planning() -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
+		_politics_workspace.set_district_planning_panel_hidden(false)
+	visible = true
+
+
 func exit_district_planning() -> void:
+	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
+		_politics_workspace.set_district_planning_panel_hidden(false)
 	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_mode"):
 		_politics_workspace.set_district_planning_mode(false, false)
 

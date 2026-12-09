@@ -90,7 +90,7 @@ static func append(catalog) -> void:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 40,
 		"base_weight": 120,
-		"cooldown_days": 30,
+		"cooldown_days": 365,
 		"min_era_index": 2,
 		"max_era_index": 10,
 		"conditions": [
@@ -148,7 +148,7 @@ static func append(catalog) -> void:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 41,
 		"base_weight": 120,
-		"cooldown_days": 30,
+		"cooldown_days": 365,
 		"min_era_index": 2,
 		"max_era_index": 10,
 		"conditions": [
@@ -207,7 +207,7 @@ static func append(catalog) -> void:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 42,
 		"base_weight": 120,
-		"cooldown_days": 20,
+		"cooldown_days": 365,
 		"min_era_index": 2,
 		"max_era_index": 10,
 		"conditions": [
@@ -266,7 +266,7 @@ static func append(catalog) -> void:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 43,
 		"base_weight": 120,
-		"cooldown_days": 30,
+		"cooldown_days": 365,
 		"min_era_index": 2,
 		"max_era_index": 10,
 		"conditions": [
@@ -323,7 +323,7 @@ static func append(catalog) -> void:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 44,
 		"base_weight": 120,
-		"cooldown_days": 30,
+		"cooldown_days": 365,
 		"min_era_index": 2,
 		"max_era_index": 10,
 		"conditions": [
@@ -382,7 +382,7 @@ static func append(catalog) -> void:
 		"trigger_channel": Ch.FACT_DRIVEN,
 		"fact_event_type": 45,
 		"base_weight": 120,
-		"cooldown_days": 60,
+		"cooldown_days": 365,
 		"min_era_index": 3,
 		"max_era_index": 10,
 		"required_technologies": ["tech.currency"],

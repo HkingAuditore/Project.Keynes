@@ -160,6 +160,7 @@
                      const RuntimeDayCommit &day_commit,
                      const std::vector<RuntimeCommandReceipt> &day_receipts);
     void set_fault(const char *code);
+    void set_fault_detail(const std::string &detail);
     // Grant and revoke share one atomic state; a finishing day cannot undo stop.
     void publish_authority_grant(uint32_t mask) noexcept {
         _authority_control.grant(mask);

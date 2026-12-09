@@ -121,8 +121,9 @@ void NativeEconomyRuntime::refresh_epoch_colonization_demand() {
             !country_reads().valid_handle(country_handle) ||
             _epoch_cell_country[source] != country ||
             !colonization_target_owner_allowed(country_handle, target) ||
-            family_population_in_cell(family_expeditions_store().family_handle[expedition], source) <=
-                family_expeditions_store().population[expedition]) continue;
+            (family_expeditions_store().family_handle[expedition] != 0 &&
+                family_population_in_cell(family_expeditions_store().family_handle[expedition], source) <
+                    family_expeditions_store().population[expedition])) continue;
         const int32_t market = market_store().cell_to_market[source];
         if (market < 0 || market >= market_store().market_count.get()) continue;
         std::vector<int64_t> held;

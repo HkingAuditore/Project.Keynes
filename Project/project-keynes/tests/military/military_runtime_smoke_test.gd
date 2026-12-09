@@ -661,6 +661,14 @@ func _run() -> int:
 		else:
 			print("[military-smoke] SKIP station personnel assertion (lane=%s cell_pop=%d personnel=%d)" % [
 				str(army_lane), people_at_station, personnel_after])
+		# --- findability: a stationed army is destroyed, so its heads must stay
+		# visible as garrison on that cell (the map's garrisoned tag reads this).
+		var station_snapshot: Dictionary = facade.country_snapshot(player)
+		var station_garrison_cells = station_snapshot.get("garrison_cells", PackedInt32Array())
+		_expect("a stationed army's cell is listed as a garrison cell",
+			(station_garrison_cells is PackedInt32Array or station_garrison_cells is Array) \
+				and station_garrison_cells.has(station_cell),
+			"cell=%d garrison_cells=%s" % [station_cell, str(station_garrison_cells)])
 		# --- army pay: the garrison resumes once the formation disbands (§4.1) ---
 		# The formation is gone, so its lane no longer exists and its pay rows stop.
 		# The heads are back in the cell's soldier cohort, so the garage payroll row

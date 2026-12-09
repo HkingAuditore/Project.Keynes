@@ -14,6 +14,8 @@ var next_era: Button
 var queue_zones: Array = []
 var queue_headers: Array = []
 var research_signature := 0
+var unknown_summary_key := 0
+var unknown_summaries: Dictionary = {}
 var optimistic_country_handle := 0
 var optimistic_baseline_stock := -1
 var optimistic_baseline_consumed := -1

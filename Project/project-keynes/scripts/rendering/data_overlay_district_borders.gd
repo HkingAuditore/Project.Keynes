@@ -269,6 +269,8 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 	var edge_count := 0
 
 	var centroid_sum_by_did: Dictionary = {}
+	var centroid_cos_by_did: Dictionary = {}
+	var centroid_sin_by_did: Dictionary = {}
 	var centroid_cnt_by_did: Dictionary = {}
 	var bucket_by_did: Dictionary = {}
 
@@ -298,6 +300,10 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 			var center: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, hs) + tile_shift
 			if is_primary_tile and not is_for and did > 0:
 				centroid_sum_by_did[did] = Vector2(centroid_sum_by_did.get(did, Vector2.ZERO)) + center
+				if _wrap_period_x > 0.0001:
+					var ang := (center.x / _wrap_period_x) * TAU
+					centroid_cos_by_did[did] = float(centroid_cos_by_did.get(did, 0.0)) + cos(ang)
+					centroid_sin_by_did[did] = float(centroid_sin_by_did.get(did, 0.0)) + sin(ang)
 				centroid_cnt_by_did[did] = int(centroid_cnt_by_did.get(did, 0)) + 1
 				bucket_by_did[did] = bucket
 
@@ -400,11 +406,18 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 			if cnt <= 0:
 				continue
 			var centroid := Vector2(centroid_sum_by_did[did]) / float(cnt)
+			if _wrap_period_x > 0.0001:
+				var sum_cos := float(centroid_cos_by_did.get(did, 0.0))
+				var sum_sin := float(centroid_sin_by_did.get(did, 0.0))
+				if absf(sum_cos) >= 1e-6 or absf(sum_sin) >= 1e-6:
+					centroid.x = fposmod(atan2(sum_sin, sum_cos) / TAU, 1.0) * _wrap_period_x
 			var c_cell := int(center_by_did.get(did, -1))
 			var is_cap := capital_set.has(c_cell)
 			if c_cell >= 0 and c_cell < n and cells[c_cell] != null:
 				var seat_pos := HexUtils.cube_to_world(cells[c_cell].q, cells[c_cell].r, hs)
-				if centroid.distance_to(seat_pos) < hs * 0.95:
+				var dx_seat := HexUtils.wrap_min_image_dx(centroid.x - seat_pos.x, _wrap_period_x)
+				var dy_seat := centroid.y - seat_pos.y
+				if sqrt(dx_seat * dx_seat + dy_seat * dy_seat) < hs * 0.95:
 					centroid = seat_pos + Vector2(0.0, hs * BANNER_SEAT_CLEARANCE_RATIO)
 			var label_txt := String(name_by_did.get(did, ""))
 			if label_txt.is_empty():

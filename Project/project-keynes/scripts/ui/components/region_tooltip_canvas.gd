@@ -12,10 +12,15 @@ const TouchInspectableScript = preload("res://scripts/ui/components/touch_inspec
 
 var _regions: Array = []
 var _tap_guard := TouchTapGuardScript.new(14.0)
+var _native_tooltip_suppressor: Callable = Callable()
 
 
 func clear_regions() -> void:
 	_regions.clear()
+
+
+func set_native_tooltip_suppressor(suppressor: Callable) -> void:
+	_native_tooltip_suppressor = suppressor
 
 
 func add_region(rect: Rect2, text: String) -> void:
@@ -36,6 +41,9 @@ func tooltip_at(at_position: Vector2) -> String:
 
 
 func _get_tooltip(at_position: Vector2) -> String:
+	if not TouchUI.is_touch() and _native_tooltip_suppressor.is_valid() \
+			and bool(_native_tooltip_suppressor.call(at_position)):
+		return ""
 	var text := tooltip_at(at_position)
 	return text if not text.is_empty() else tooltip_text
 

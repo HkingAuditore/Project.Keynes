@@ -502,5 +502,6 @@ struct RuntimeThreadReport {
     uint64_t country_peer_resolved_in_worker = 0;
     uint64_t country_peer_resolved_by_main = 0;
     char fault_code[64]{};
+    char fault_detail[128]{};
 };
 

@@ -64,6 +64,9 @@
     std::atomic<int32_t> _climate_cyclone_touched{0};
     std::atomic<double> _time_debt_days{0.0};
     std::array<std::atomic<char>, 64> _fault_code{};
+    // Free-text reason behind `_fault_code` (e.g. the apply_pod_snapshot error).
+    // Written by the faulting stage just before set_fault; cleared on start.
+    std::array<std::atomic<char>, 128> _fault_detail{};
     std::array<std::atomic<char>, 48> _economy_yield_reason{};
     std::array<std::atomic<char>, 32> _economy_stage_name{};
     std::array<std::atomic<char>, 40> _economy_substage_name{};

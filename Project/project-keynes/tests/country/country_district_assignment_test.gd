@@ -54,7 +54,7 @@ func _run() -> void:
 
 
 ## Line of ten cells 0-1-2-3-4-5-6-7-8-9. Alpha owns 0..7 and 9, Beta owns 8.
-## RIFT_VALLEY costs 26 per step, radius 95 reaches three steps. Alpha's capital
+## PLAIN + shrubs costs 16 per step, radius 50 reaches three steps. Alpha's capital
 ## district sits on cell 0, a second district ("east") on cell 4 once created.
 func _world(cash: int) -> Dictionary:
 	var n := 10
@@ -81,10 +81,13 @@ func _world(cash: int) -> Dictionary:
 		return {}
 	var landforms := PackedByteArray()
 	landforms.resize(n)
-	landforms.fill(14)
+	landforms.fill(4)
+	var vegs := PackedByteArray()
+	vegs.resize(n)
+	vegs.fill(6)
 	var zeros := PackedByteArray()
 	zeros.resize(n)
-	if not bool(ext.capture_country_district_topology(_line_neighbors(n), landforms, zeros, zeros, zeros).get("ok", false)):
+	if not bool(ext.capture_country_district_topology(_line_neighbors(n), landforms, vegs, zeros, zeros).get("ok", false)):
 		_expect("capture district topology", false)
 		return {}
 	var alpha := int(ext.get_country_cell_summary(0).get("country_handle", 0))
@@ -325,8 +328,11 @@ func _case_save_roundtrip() -> void:
 	zeros.resize(10)
 	var landforms := PackedByteArray()
 	landforms.resize(10)
-	landforms.fill(14)
-	restored.capture_country_district_topology(_line_neighbors(10), landforms, zeros, zeros, zeros)
+	landforms.fill(4)
+	var vegs := PackedByteArray()
+	vegs.resize(10)
+	vegs.fill(6)
+	restored.capture_country_district_topology(_line_neighbors(10), landforms, vegs, zeros, zeros)
 	_expect("restore succeeds", _restore_country(restored, bytes))
 	_expect("restored lock is in force", int(restored.get_country_cell_district_info(3).get("district_id", -1)) == cap)
 	_expect("restored state hash matches", int(restored.get_country_state_hash()) == int(ext.get_country_state_hash()))
@@ -337,7 +343,7 @@ func _case_save_roundtrip() -> void:
 	var broken: Object = ClassDB.instantiate("DCWorldExt")
 	broken.create_entities(10)
 	broken.configure_country(_catalog, profile, 10, 43)
-	broken.capture_country_district_topology(_line_neighbors(10), landforms, zeros, zeros, zeros)
+	broken.capture_country_district_topology(_line_neighbors(10), landforms, vegs, zeros, zeros)
 	corrupt.resize(corrupt.size() - 8)
 	_expect("a truncated save is refused", not _restore_country(broken, corrupt))
 

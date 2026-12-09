@@ -280,7 +280,7 @@ godot::Dictionary queue_canal_construction(NativeEconomyRuntime &economy,
     return economy.queue_canal_construction(country, quote, day, sequence);
 }
 godot::Dictionary era_advancement_economy_summary(const NativeEconomyRuntime &economy, int64_t country) {
-    return economy.country_economy_overview(country, "summary", -1, -1, 0, 64);
+    return economy.era_advancement_economy_summary(country);
 }
 godot::Dictionary set_era_procurement_target(NativeEconomyRuntime &economy,
         int64_t country, bool active, const godot::PackedInt32Array &goods,

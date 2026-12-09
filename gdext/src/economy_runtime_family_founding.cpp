@@ -306,6 +306,8 @@ bool NativeEconomyRuntime::resolve_family_founding_offer(
     const FamilyFoundingCandidate &candidate =
         offer.candidates[static_cast<size_t>(choice_index)];
     const int32_t cell = offer.cell;
+    if (family_count_in_cell(cell) >= _family_max_per_cell.get())
+        return false;
     int32_t group_index = building_index_for_handle(candidate.building_handle);
     const bool starter = offer.milestone_index < 0;
     int64_t founders = group_index >= 0
@@ -369,7 +371,8 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
         _starter_family_bootstrap_cells.end(), cell);
     if (starter_it != _starter_family_bootstrap_cells.end()) {
         _starter_family_bootstrap_cells.erase(starter_it);
-        if (family_founding_offer_for_cell(cell) >= 0)
+        if (family_founding_offer_for_cell(cell) >= 0 ||
+            family_count_in_cell(cell) >= _family_max_per_cell.get())
             return;
         FamilyFoundingOffer starter_offer;
         if (build_family_founding_candidates(
@@ -421,24 +424,7 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
     if (reached >= _family_milestone_populations.size()) return;
     const int64_t threshold = _family_milestone_populations[reached];
     if (_committed_cells[cell].population < threshold) return;
-    int32_t families_here = 0;
-    if (!_family_indices_dirty &&
-        _family_cell_offsets.size() == static_cast<size_t>(_cell_count.get() + 1)) {
-        families_here = _family_cell_offsets[cell + 1] - _family_cell_offsets[cell];
-    } else {
-        std::vector<uint64_t> handles;
-        for (const FamilyMembershipEdge &edge : family_memberships()) {
-            int32_t slot = -1;
-            if (edge.people <= 0 ||
-                !population_store().valid_handle(edge.cohort_handle, slot) ||
-                population_store().page_cell[slot / COHORT_PAGE_SIZE] != cell)
-                continue;
-            if (std::find(handles.begin(), handles.end(), edge.family_handle) ==
-                handles.end()) handles.push_back(edge.family_handle);
-        }
-        families_here = static_cast<int32_t>(handles.size());
-    }
-    if (families_here >= _family_max_per_cell.get()) return;
+    if (family_count_in_cell(cell) >= _family_max_per_cell.get()) return;
     FamilyFoundingOffer offer;
     if (build_family_founding_candidates(cell, reached, offer.candidates) <= 0)
         return;

@@ -155,12 +155,20 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
     std::vector<UnrestPending> soft_interventions;
     const auto soft_chance = [](int32_t stage) -> int64_t {
         switch (stage) {
-            case 1: return 3277;   // 5%
-            case 2: return 9830;   // 15%
-            case 3: return 16384;  // 25%
+            case 1: return 983;    // ~1.5%
+            case 2: return 2621;   // ~4%
+            case 3: return 5243;   // ~8%
             default: return 0;
         }
     };
+    const auto is_soft_offer = [](const Dictionary &offer) {
+        const Dictionary meta = offer.get("meta", Dictionary());
+        return bool(offer.get("soft_unrest_offer", false)) ||
+            String(meta.get("kind", "")) == "rebellion_soft";
+    };
+    const bool soft_blocked = soft_unrest_paced(input.day) || paced(input.day) ||
+        is_soft_offer(_active) ||
+        std::any_of(_queue.begin(), _queue.end(), is_soft_offer);
     for (const auto &item : stages) {
         const std::string chain = "rebellion:" + std::to_string(item.cell) + ":" +
             std::to_string(item.profession);
@@ -174,7 +182,7 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
             crises.push_back(item);
             continue;
         }
-        if (soft_unrest_paced(input.day)) continue;
+        if (soft_blocked || !soft_interventions.empty()) continue;
         const int64_t chance = soft_chance(item.stage);
         if (chance <= 0 || roll(input.day, item.cell,
                 item.profession * 31 + item.stage * 131 + 0x534f4654) >= chance)

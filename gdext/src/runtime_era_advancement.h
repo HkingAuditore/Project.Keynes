@@ -4,6 +4,7 @@
 #include <vector>
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_int32_array.hpp>
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 
@@ -25,6 +26,10 @@ struct RuntimeEraAdvancement {
     int32_t observed_regime = -1;
     int32_t conditions_required = 3;
     double technology_ratio = 0.6;
+    godot::PackedInt32Array building_type_eras;
+    godot::PackedInt32Array profession_eras;
+    int32_t high_era_share_threshold_bp = 3000;
+    int32_t high_era_share_min_target_era = 3;
     Policy policy;
     Phase phase = Phase::IDLE;
     int32_t target = -1;

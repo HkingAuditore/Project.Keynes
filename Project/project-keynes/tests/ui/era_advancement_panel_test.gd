@@ -232,6 +232,34 @@ func _check_panel(panel: EraAdvancementPanel, badge: EraIndicator) -> void:
 	_check("every buff is listed in full, no '等 N 项'", _all_buffs_drawn(panel, _snapshot("locked"))
 		and not _drawn_contains(panel, "等 "))
 	_check("left column drops the duplicated 当前时代 metric", not _drawn_has(panel, "当前时代"))
+	var cost_hits: Array = panel.cost_hit_rects()
+	var popover: PanelContainer = panel.cost_popover()
+	_check("cost chips record hit rects for bundle hover", cost_hits.size() == 3 and popover != null)
+	if cost_hits.size() >= 2 and popover != null:
+		var first_center: Vector2 = (cost_hits[0].rect as Rect2).get_center()
+		panel.hover_cost_at(first_center)
+		await process_frame
+		var first_items: Array = popover.call("current_items")
+		var first_ids := PackedStringArray()
+		for item in first_items:
+			first_ids.append(String((item as Dictionary).get("good_id", "")))
+		var canvas_node := panel.get_node("%Canvas") as Control
+		_check("hovering a cost bundle chip shows popover with all candidate goods",
+			popover.visible and first_ids.size() == 4
+			and first_ids.has("logs") and first_ids.has("raw_stone")
+			and first_ids.has("turf_block") and first_ids.has("reed_bundle"))
+		_check("desktop hover suppresses duplicate native tooltip while keeping touch region text",
+			String(canvas_node.call("_get_tooltip", first_center)).is_empty()
+			and String(canvas_node.call("tooltip_at", first_center)).contains("可计入："))
+		var second_center: Vector2 = (cost_hits[1].rect as Rect2).get_center()
+		panel.hover_cost_at(second_center)
+		await process_frame
+		var second_items: Array = popover.call("current_items")
+		_check("moving hover to another cost chip switches bundle popover immediately",
+			popover.visible and second_items.size() == 7)
+		panel.hover_cost_at(Vector2.ZERO)
+		await process_frame
+		_check("leaving cost chips hides bundle popover", not popover.visible)
 	await _capture("merged_locked")
 
 	panel.set_snapshot(_snapshot("ready"))
@@ -388,6 +416,13 @@ func _check_view_model() -> void:
 		and String(model.costs[1].stock_text) == "25" and String(model.costs[1].value_text) == "25 / 60")
 	_check("vm resolves goods icons through IconCatalog",
 		StringName(model.costs[0].icon) == IconCatalog.good_semantic("logs"))
+	var first_candidates: Array = model.costs[0].get("candidates", [])
+	_check("vm exposes structured bundle candidates with names and icons",
+		first_candidates.size() == 4
+		and String(first_candidates[0].good_id) == "logs"
+		and String(first_candidates[0].name) == "原木"
+		and StringName(first_candidates[0].icon) == IconCatalog.good_semantic("logs")
+		and String(model.costs[0].candidates_tip).contains("原石"))
 	var long_model := vm.present_advancement(_snapshot("purchasing", true))
 	var names_ok := true
 	for row: Dictionary in long_model.costs:
@@ -404,6 +439,20 @@ func _check_view_model() -> void:
 		String(model.current.id) == "stone" and String(model.next.id) == "agrarian")
 	_check("milestone research fields are gone",
 		not vm.build({"technology_states": PackedInt32Array([5])}).has("researching"))
+	var share_snap := _snapshot("locked")
+	share_snap.current_era_index = 2
+	share_snap.next_era_index = 3
+	share_snap.conditions[1] = {"key": "population", "label": "高时代职业占比", "mode": "share",
+		"current": 3250, "target": 3000, "met": true, "text": "32.5% / 30%",
+		"tooltip": "农耕时代、王国时代职业占比：32.5% / 30%"}
+	share_snap.conditions[2] = {"key": "buildings", "label": "高时代建筑占比", "mode": "share",
+		"current": 2840, "target": 3000, "met": false, "text": "28.4% / 30%",
+		"tooltip": "农耕时代、王国时代建筑占比：28.4% / 30%"}
+	var share_model := vm.present_advancement(share_snap)
+	_check("vm formats share-mode conditions as percentages without headcount/building units",
+		String(share_model.conditions[1].value_text) == "32.5% / 30%"
+		and String(share_model.conditions[2].value_text) == "28.4% / 30%"
+		and String(share_model.conditions[1].tooltip).contains("职业占比"))
 	await process_frame
 
 

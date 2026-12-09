@@ -296,9 +296,12 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
         ctx = context(input, sampled);
     }
     if (def.cooldown > 0) {
-        const auto key = def.scope == 0 && cell >= 0 ? "cell:" + std::to_string(cell) + ":" + def.id :
-            "country:" + def.id;
-        _cooldowns[key] = input.day + def.cooldown;
+        if (def.scope == 0 && cell >= 0) {
+            _cooldowns["cell:" + std::to_string(cell) + ":" + def.id] = input.day + def.cooldown;
+            _cooldowns["country:" + def.id] = input.day + std::max<int64_t>(def.cooldown, 365);
+        } else {
+            _cooldowns["country:" + def.id] = input.day + def.cooldown;
+        }
     }
     Array summaries;
     for (const auto &effect : def.on_trigger) {

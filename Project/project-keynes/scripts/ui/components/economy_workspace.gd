@@ -115,6 +115,8 @@ func set_model(model: Dictionary) -> void:
 	_draft_overrides.clear()
 	_submitted_tax.clear()
 	_stop_draft_timer()
+	if _tax_groups != null:
+		_tax_groups.clear_drafts()
 	for row_value in _rows.values():
 		if row_value is Dictionary:
 			(row_value as Dictionary)["signature"] = ""

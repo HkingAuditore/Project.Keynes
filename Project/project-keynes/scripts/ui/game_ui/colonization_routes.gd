@@ -189,6 +189,7 @@ static func _on_dispatch_closed(host) -> void:
 	if not host._dispatch_ui_suppressed:
 		if host.has_method("_layout_map_overlay_toolbar"):
 			host._layout_map_overlay_toolbar()
+		host.notify_workspace_closed()
 		return
 	host._dispatch_ui_suppressed = false
 	if host._right_panel != null:

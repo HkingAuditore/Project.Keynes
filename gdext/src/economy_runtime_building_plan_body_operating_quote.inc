@@ -461,29 +461,48 @@
                         ? std::max<int64_t>(realized_income_base, owner_living_cost)
                         : realized_income_base,
                     absolute_owner_days, _saturation_count);
+            bool produces_survival_good = false;
+            for (int32_t i = 0; i < type.output_count; ++i) {
+                const int32_t out_good = _building_outputs[
+                    type.output_begin + i].good_id;
+                if (out_good < 0) continue;
+                if ((out_good < static_cast<int32_t>(
+                         _survival_food_good_mask.size()) &&
+                     _survival_food_good_mask[out_good] != 0) ||
+                    (out_good < static_cast<int32_t>(
+                         _survival_clothing_good_mask.size()) &&
+                     _survival_clothing_good_mask[out_good] != 0)) {
+                    produces_survival_good = true;
+                    break;
+                }
+            }
+            // Retained output pays owner livelihood in kind for survival
+            // subsistence or cash-expense-free camps, but a non-survival
+            // workshop incurring real cash operating costs cannot use in-kind
+            // retention to hide cash insolvency.
+            const int64_t lifecycle_income =
+                (produces_survival_good || owner_business_cost <= 0)
+                    ? owner_business_income
+                    : group.last_revenue;
             const int64_t realized_after_tax_profit = saturating_sub(
                 saturating_sub(
-                    // Retained output pays owner livelihood in kind. Include
-                    // the same income used by the self-employment gate above;
-                    // cash-only profit falsely suspends subsistence producers.
-                    saturating_sub(owner_business_income, owner_business_cost,
+                    saturating_sub(lifecycle_income, owner_business_cost,
                         _saturation_count), realized_business_transfer,
                     _saturation_count),
                 realized_income_transfer, _saturation_count);
             // Positive business and income taxes are real operating burdens;
             // self-employment only exempts a producer from loss suspension
-            // while after-tax net income (including in-kind livelihood) stays
-            // positive.
+            // while after-tax net income stays positive.
             const bool positive_self_employment = type.employee_count == 0 &&
                 realized_after_tax_profit > 0;
             const int64_t realized_margin_cost = saturating_add(
                 owner_business_cost,
                 std::max<int64_t>(0, realized_business_transfer),
                 _saturation_count);
-            const int64_t realized_after_tax_margin = mul_div_sat(
-                realized_after_tax_profit, Q16_ONE,
-                std::max<int64_t>(MONEY_SCALE, realized_margin_cost),
-                _saturation_count);
+            const int64_t realized_after_tax_margin = realized_margin_cost > 0
+                ? mul_div_sat(realized_after_tax_profit, Q16_ONE,
+                    realized_margin_cost, _saturation_count)
+                : (realized_after_tax_profit > 0 ? Q16_ONE : 0);
             bool resource_depleted = false;
             if (!settled_production && group.last_output <= 0 &&
                 (type.behavior_id == 1 || type.behavior_id == 2)) {

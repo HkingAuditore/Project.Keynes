@@ -69,13 +69,21 @@
         // due == paid == 0 here leaves no arrear, no wage suspension and no
         // owner-cash draw for the state lot.
         const bool state_payroll_group = type.kind == 3;
+        // An ownerless private building has zero executable workforce and zero
+        // output; do not accrue contract wages against it (avoiding spurious
+        // wage_suspended deadlocks or draining other owners in the same cell).
+        const bool ownerless_private_group = !state_payroll_group &&
+            type.owner_slots_per_building > 0 && group.filled_owner <= 0;
         for (int32_t r = 0; r < type.employee_count; ++r) {
             const int32_t role_index = group.employee_fill_begin + r;
-            const int64_t wage_due = state_payroll_group ? 0 : saturating_mul(
-                saturating_mul(_building_employee_filled[role_index],
-                               _building_role_contract_wage[role_index],
-                               _saturation_count),
-                cell_days, _saturation_count);
+            const int64_t wage_due =
+                (state_payroll_group || ownerless_private_group)
+                    ? 0
+                    : saturating_mul(
+                        saturating_mul(_building_employee_filled[role_index],
+                                       _building_role_contract_wage[role_index],
+                                       _saturation_count),
+                        cell_days, _saturation_count);
             _building_role_base_wage_due.write_scalar(role_index, wage_due, market_mutation_sink());
             _building_role_base_wage_paid.write_scalar(role_index, 0, market_mutation_sink());
             _building_role_bonus_due.write_scalar(role_index, 0, market_mutation_sink());

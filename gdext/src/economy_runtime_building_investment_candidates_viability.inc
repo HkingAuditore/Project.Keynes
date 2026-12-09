@@ -22,9 +22,35 @@
         }
         const int64_t nameplate_output = std::max<int64_t>(
             0, driver.nameplate_output);
+        // Include representative owner livelihood in challenger unit cost so
+        // self-employed (0-employee) buildings and employer buildings compete
+        // on the same full economic cost basis as settled incumbents.
+        int64_t challenger_owner_livelihood = 0;
+        const int32_t owner_signal = labor_signal_index(
+            cell, type.owner_profession_id);
+        if (owner_signal >= 0) {
+            const int64_t owner_living_floor = std::max(
+                _labor_signals.base_living_cost[owner_signal],
+                _labor_signals.role_living_cost[owner_signal]);
+            challenger_owner_livelihood = saturating_mul(
+                owner_living_floor,
+                std::max<int64_t>(1, type.owner_slots_per_building),
+                _saturation_count);
+        } else if (existing != nullptr && existing->representative_group >= 0 &&
+                   existing->representative_group <
+                       static_cast<int32_t>(building_count())) {
+            const auto rep = building_view(static_cast<size_t>(
+                existing->representative_group));
+            challenger_owner_livelihood = saturating_mul(
+                investment_living_cost(rep.owner_signature_id, _saturation_count),
+                std::max<int64_t>(1, type.owner_slots_per_building),
+                _saturation_count);
+        }
         const int64_t full_operating_cost = saturating_add(
-            saturating_add(daily_input_cost, daily_wages, _saturation_count),
-            daily_maintenance, _saturation_count);
+            saturating_add(
+                saturating_add(daily_input_cost, daily_wages, _saturation_count),
+                daily_maintenance, _saturation_count),
+            challenger_owner_livelihood, _saturation_count);
         const int64_t allocated_driver_cost = driver_index >= 0
             ? allocated_output_operating_cost(
                 type, driver_index, full_operating_cost, _saturation_count)

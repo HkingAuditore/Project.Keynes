@@ -118,8 +118,14 @@ func publish(country_handles: PackedInt64Array,
 				barracks_cells[cell] = true
 			if int((row as Dictionary).get("fort_tier", -1)) >= 0:
 				fortified_cells[cell] = true
-		# A stationed army's cell is the cell a "garrison" card means: the design
-		# counts garrison and army lots separately, and both stand on a cell.
+		# Garrison lots count too: stationing an army destroys it and leaves its
+		# heads as garrison on that cell, which must stay findable on the map.
+		var snapshot_garrison = snapshot.get("garrison_cells", PackedInt32Array())
+		if snapshot_garrison is PackedInt32Array or snapshot_garrison is Array:
+			for garrison_cell in snapshot_garrison:
+				if int(garrison_cell) >= 0:
+					garrisoned_cells[int(garrison_cell)] = true
+		# A field army's cell is also a "garrison" card: both stand on a cell.
 		for army in _facade.armies(int(handle)):
 			var army_cell := int((army as Dictionary).get("cell", -1))
 			if army_cell >= 0:

@@ -59,7 +59,10 @@ static func set_active(host, active: bool, moving_district_id: int = 0) -> void:
 		if host._country_panel != null and host._country_panel.is_panel_open():
 			if "_district_planning_hid_country_panel" in host:
 				host.set("_district_planning_hid_country_panel", true)
-			host._country_panel.visible = false
+			if host._country_panel.has_method("hide_for_district_planning"):
+				host._country_panel.hide_for_district_planning()
+			else:
+				host._country_panel.visible = false
 		var already_admin: bool = host._map_overlay_toolbar != null \
 			and host._map_overlay_toolbar.has_method("active_mode") \
 			and int(host._map_overlay_toolbar.call("active_mode")) == OverlayMode.MODE.ADMIN_DISTRICTS
@@ -89,7 +92,10 @@ static func set_active(host, active: bool, moving_district_id: int = 0) -> void:
 		if host._country_panel.has_method("exit_district_planning"):
 			host._country_panel.exit_district_planning()
 		if restore_panel:
-			host._country_panel.visible = true
+			if host._country_panel.has_method("restore_after_district_planning"):
+				host._country_panel.restore_after_district_planning()
+			else:
+				host._country_panel.visible = true
 		if host._country_panel.has_method("is_panel_open") and host._country_panel.is_panel_open() \
 				and host._country_panel.has_method("is_docked") and host._country_panel.is_docked():
 			host._country_panel.set_docked(false)
