@@ -50,6 +50,10 @@ func _run() -> void:
 	var first_row: Node = rows.get_child(0)
 	var last_row: Node = rows.get_child(rows.get_child_count() - 1)
 	_ok("每行三个按钮", str(_row_buttons(first_row).size()), "3")
+	# 图标解析不到时 apply_to_label 会把文字清空，留下一个 44px 的空白按钮。
+	# 这类失败不会报错，只能断言贴图真的挂上去了。
+	var art := _row_buttons(first_row)[1].get_node_or_null("Row/Icon/SemanticArtwork") as TextureRect
+	_ok("排序按钮有图标", str(art != null and art.texture != null), "true")
 	_ok("首行上移禁用", str((_row_buttons(first_row)[1] as Button).disabled), "true")
 	_ok("首行下移可用", str((_row_buttons(first_row)[2] as Button).disabled), "false")
 	_ok("末行下移禁用", str((_row_buttons(last_row)[2] as Button).disabled), "true")

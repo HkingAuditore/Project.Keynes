@@ -289,14 +289,14 @@ godot --headless --path Project/project-keynes --script res://tools/verify_pack_
 godot --headless --path Project/project-keynes --script res://tools/verify_mod_ui.gd
 ```
 
-五个脚本共 158 项断言，都在 `user://` 下造素材、跑完自动清理，不碰工程内文件，也不需要任何手工准备：
+五个脚本共 159 项断言，都在 `user://` 下造素材、跑完自动清理，不碰工程内文件，也不需要任何手工准备：
 
 - `verify_mod_loader`（58）—— 扫描、字段校验、依赖/冲突/顺序、关停、脚本入口。
 - `verify_content_identity`（60）—— 内容分级、聚合哈希、读档判定（含 `content_version` 变化）。
 - `verify_mod_host`（11）—— 启动入口：挂载、幂等、关停后重启不挂。
 - `verify_pack_roundtrip`（14）—— 自己造源码目录、自己打包，验证「打包 → 校验 → 挂载 →
   内容可见 → 脚本实例化 → 配置落地」整条链路。
-- `verify_mod_ui`（15）—— 暂停菜单「内容包」页面渲染、开关与排序落盘（写到临时设置文件）。
+- `verify_mod_ui`（16）—— 暂停菜单「内容包」页面渲染、开关与排序落盘（写到临时设置文件）。
 
 打包逻辑本身在 `scripts/mod/mod_packer.gd`，`tools/pack_mod.gd` 只是命令行外壳；
 自检走的是同一个类，路径规则不会两处各写一遍。
