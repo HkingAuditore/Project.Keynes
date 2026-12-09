@@ -319,6 +319,253 @@ def is_vram_variant(imp: ImportFile) -> bool:
     return False
 
 
+# ---- 布局输入豁免（web-only，2026-12-09）-------------------------------------
+# 图集（AtlasTexture.region）与九宫格的像素边距都是**布局输入**：源图一缩，
+# .tres/.tscn 里写死的 region / margin 仍按原坐标取像素，图标就裁错格。
+# 11-11 的警告被 11-28 的 61234b79b 删掉后，WEB_2D_SIZE_LIMITS 又把 icons/paper
+# 这类图集压回 512 —— 结果是写死的 region 全部错位。
+# 这里在构建期扫一遍 .tres/.tscn，凡是「被 region / 九宫格边距引用」的贴图一律
+# 不缩分辨率（lossy 质量照压），不改任何源码、也不需要导出后还原。
+LAYOUT_INPUT_TEXTURES: set[str] = set()
+
+_MARGIN_RE = re.compile(
+    r"(?:texture_margin|patch_margin)_(?:left|top|right|bottom)\s*=\s*([0-9.]+)")
+
+
+def _ext_resource_paths(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.startswith("[ext_resource"):
+            continue
+        m_path = re.search(r'path="(res://[^"]+)"', line)
+        m_id = re.search(r'id="([^"]+)"', line)
+        if m_path and m_id:
+            out[m_id.group(1)] = m_path.group(1)
+    return out
+
+
+def collect_layout_input_textures(project: str) -> set[str]:
+    """返回「布局输入」贴图的 res:// 集合（构建期扫描，不写回仓库）。"""
+    found: set[str] = set()
+    for root, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in (".godot", "android", ".git")]
+        for name in files:
+            if not name.endswith((".tres", ".tscn")):
+                continue
+            try:
+                with open(os.path.join(root, name), "r", encoding="utf-8",
+                          errors="replace") as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            ids = _ext_resource_paths(text)
+            if 'type="AtlasTexture"' in text:
+                for m in re.finditer(r'atlas\s*=\s*ExtResource\("([^"]+)"\)', text):
+                    res = ids.get(m.group(1))
+                    if res:
+                        found.add(res)
+            if 'type="StyleBoxTexture"' in text:
+                if any(float(v) > 0.0 for v in _MARGIN_RE.findall(text)):
+                    for m in re.finditer(r'texture\s*=\s*ExtResource\("([^"]+)"\)', text):
+                        res = ids.get(m.group(1))
+                        if res:
+                            found.add(res)
+            if 'type="NinePatchRect"' in text:
+                for block in re.split(r"\n(?=\[node )", text):
+                    if 'type="NinePatchRect"' not in block:
+                        continue
+                    if not any(float(v) > 0.0 for v in _MARGIN_RE.findall(block)):
+                        continue
+                    m = re.search(r'texture\s*=\s*ExtResource\("([^"]+)"\)', block)
+                    if not m:
+                        continue
+                    res = ids.get(m.group(1))
+                    if res:
+                        found.add(res)
+    print(f"[tex] 布局输入豁免 {len(found)} 张（图集 region / 九宫格边距），保持原分辨率")
+    return found
+
+
+# ---- B 方案：布局输入按比例改写（web-only，2026-12-09）----------------------
+# 图集/九宫格的 region 与像素边距是**布局输入**：源图缩到 512，region 仍按 1254 的
+# 原坐标取像素就会裁错格（12-07 那版 520 个 region 全错）。这里在导出前把 region、
+# AtlasTexture.margin、texture_margin_*、patch_margin_* 按同一比例缩放，导出后按字节
+# 还原并逐个 sha256 校验 —— 两套压缩格式都保留，pck 回到 84 MB 量级。
+# 想退回"图集不缩分辨率"（C 方案）：设 PK_WEB_KEEP_LAYOUT_RESOLUTION=1。
+KEEP_LAYOUT_RESOLUTION = os.environ.get("PK_WEB_KEEP_LAYOUT_RESOLUTION") == "1"
+SCENE_BACKUP_DIRNAME = "scene_backup"
+
+_REGION_LINE_RE = re.compile(
+    r'^(?P<indent>[ \t]*)region[ \t]*=[ \t]*Rect2\([ \t]*(?P<x>-?[\d.]+)[ \t]*,[ \t]*'
+    r'(?P<y>-?[\d.]+)[ \t]*,[ \t]*(?P<w>-?[\d.]+)[ \t]*,[ \t]*(?P<h>-?[\d.]+)[ \t]*\)[ \t]*(?P<cr>\r?)$',
+    re.M)
+_ATLAS_MARGIN_RE = re.compile(
+    r'^(?P<indent>[ \t]*)margin[ \t]*=[ \t]*Rect2\([ \t]*(?P<x>-?[\d.]+)[ \t]*,[ \t]*'
+    r'(?P<y>-?[\d.]+)[ \t]*,[ \t]*(?P<w>-?[\d.]+)[ \t]*,[ \t]*(?P<h>-?[\d.]+)[ \t]*\)[ \t]*(?P<cr>\r?)$',
+    re.M)
+_PIXEL_MARGIN_RE = re.compile(
+    r'^(?P<indent>[ \t]*)(?P<key>(?:texture_margin|patch_margin)_(?:left|top|right|bottom))'
+    r'[ \t]*=[ \t]*(?P<value>-?[\d.]+)[ \t]*(?P<cr>\r?)$', re.M)
+
+
+def _png_pixel_size(path: str) -> tuple[int, int] | None:
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(33)
+    except OSError:
+        return None
+    if len(head) < 33 or head[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    width = int.from_bytes(head[16:20], "big")
+    height = int.from_bytes(head[20:24], "big")
+    if width <= 0 or height <= 0:
+        return None
+    return width, height
+
+
+def _scaled_rect(m: re.Match[str], scale: float, ints: bool = True) -> str:
+    indent = m.group("indent")
+    x = float(m.group("x")) * scale
+    y = float(m.group("y")) * scale
+    w = float(m.group("w")) * scale
+    h = float(m.group("h")) * scale
+    cr = m.groupdict().get("cr") or ""
+    if ints:
+        return (f"{indent}region = Rect2({int(round(x))}, {int(round(y))}, "
+                f"{max(1, int(round(w)))}, {max(1, int(round(h)))}){cr}")
+    return (f"{indent}margin = Rect2({int(round(x))}, {int(round(y))}, "
+            f"{max(0, int(round(w)))}, {max(0, int(round(h)))}){cr}")
+
+
+def plan_scene_scale(project: str, scale_by_res: dict[str, float]) -> dict[str, str]:
+    """返回 {文件绝对路径: 新全文}；只包含真正需要改的文件。
+
+    .tres 的类型写在 [gd_resource] 头上、属性在 [resource] 块里，所以按文件级类型判定；
+    .tscn 的图集/九宫格是 [sub_resource]/[node] 块，属性就在块内，按块判定。
+    """
+    if not scale_by_res:
+        return {}
+    changed: dict[str, str] = {}
+    for root, dirs, files in os.walk(project):
+        dirs[:] = [d for d in dirs if d not in (".godot", "android", ".git")]
+        for name in files:
+            if not name.endswith((".tres", ".tscn")):
+                continue
+            path = os.path.join(root, name)
+            try:
+                with open(path, "rb") as fh:
+                    raw = fh.read()
+            except OSError:
+                continue
+            text = raw.decode("utf-8", "surrogateescape")
+            if "AtlasTexture" not in text and "StyleBoxTexture" not in text \
+                    and "NinePatchRect" not in text:
+                continue
+            ids = _ext_resource_paths(text)
+            new = text
+            if name.endswith(".tres"):
+                m_type = re.search(r'(?m)^\[gd_resource[^\]]*type="([^"]+)"', text)
+                rtype = m_type.group(1) if m_type else ""
+                if rtype == "AtlasTexture":
+                    m_atlas = re.search(r'atlas\s*=\s*ExtResource\("([^"]+)"\)', text)
+                    res = ids.get(m_atlas.group(1)) if m_atlas else None
+                    scale = scale_by_res.get(res or "", 0.0)
+                    if scale:
+                        new = _REGION_LINE_RE.sub(lambda m: _scaled_rect(m, scale), new)
+                        new = _ATLAS_MARGIN_RE.sub(
+                            lambda m: _scaled_rect(m, scale, ints=False), new)
+                elif rtype == "StyleBoxTexture":
+                    m_tex = re.search(r'texture\s*=\s*ExtResource\("([^"]+)"\)', text)
+                    res = ids.get(m_tex.group(1)) if m_tex else None
+                    scale = scale_by_res.get(res or "", 0.0)
+                    if scale:
+                        new = _PIXEL_MARGIN_RE.sub(
+                            lambda m: (f"{m.group('indent')}{m.group('key')} = "
+                                       f"{float(m.group('value')) * scale:.3f}"
+                                       f"{m.groupdict().get('cr') or ''}"), new)
+            else:
+                parts = re.split(r"(?m)^(?=\[)", text)
+                touched = False
+                for i, part in enumerate(parts):
+                    head = part.split("\n", 1)[0]
+                    if 'type="AtlasTexture"' in head:
+                        m_atlas = re.search(r'atlas\s*=\s*ExtResource\("([^"]+)"\)', part)
+                        res = ids.get(m_atlas.group(1)) if m_atlas else None
+                        scale = scale_by_res.get(res or "", 0.0)
+                        if not scale:
+                            continue
+                        piece = _REGION_LINE_RE.sub(lambda m: _scaled_rect(m, scale), part)
+                        piece = _ATLAS_MARGIN_RE.sub(
+                            lambda m: _scaled_rect(m, scale, ints=False), piece)
+                        if piece != part:
+                            parts[i] = piece
+                            touched = True
+                    elif 'type="NinePatchRect"' in head:
+                        m_tex = re.search(r'texture\s*=\s*ExtResource\("([^"]+)"\)', part)
+                        res = ids.get(m_tex.group(1)) if m_tex else None
+                        scale = scale_by_res.get(res or "", 0.0)
+                        if not scale:
+                            continue
+                        piece = _PIXEL_MARGIN_RE.sub(
+                            lambda m: (f"{m.group('indent')}{m.group('key')} = "
+                                       f"{max(0, int(round(float(m.group('value')) * scale)))}"
+                                       f"{m.groupdict().get('cr') or ''}"),
+                            part)
+                        if piece != part:
+                            parts[i] = piece
+                            touched = True
+                if touched:
+                    new = "".join(parts)
+            if new != text:
+                changed[path] = new
+    return changed
+
+def apply_scene_scale(project: str, changed: dict[str, str], backup_root: str) -> list[dict[str, Any]]:
+    """备份原文 -> 写入改写后的全文；返回可供 cmd_end 还原的清单。"""
+    entries: list[dict[str, Any]] = []
+    if not changed:
+        return entries
+    os.makedirs(backup_root, exist_ok=True)
+    for i, path in enumerate(sorted(changed)):
+        rel = os.path.relpath(path, project).replace("\\", "/").replace("/", "__")
+        dst = os.path.join(backup_root, f"{i:04d}__{rel}")
+        shutil.copy2(path, dst)
+        sha_before = sha256_file(path)
+        if sha256_file(dst) != sha_before:
+            raise RuntimeError(f"场景文件备份校验失败: {path}")
+        with open(path, "wb") as fh:
+            fh.write(changed[path].encode("utf-8", "surrogateescape"))
+        entries.append({
+            "abspath": path,
+            "rel": rel,
+            "backup": dst,
+            "sha_before": sha_before,
+            "sha_after": sha256_file(path),
+        })
+    return entries
+
+
+def restore_scene_files(entries: list[dict[str, Any]]) -> None:
+    """把 region/margin 改写的文件按字节还原，并逐个 sha256 校验。"""
+    for e in entries:
+        backup = e.get("backup", "")
+        path = e["abspath"]
+        expected = e.get("sha_before", "")
+        if not backup or not os.path.exists(backup):
+            raise RuntimeError(f"缺少场景备份，拒绝继续（状态未知）: {path}")
+        if not expected or sha256_file(backup) != expected:
+            raise RuntimeError(f"场景备份自身不完整/已损坏，拒绝写回: {backup}")
+        if not os.path.isfile(path) or sha256_file(path) != expected:
+            _restore_import_bytes(backup, path)
+        got = sha256_file(path)
+        if got != expected:
+            raise RuntimeError(
+                "场景文件还原后 sha256 不匹配:\n"
+                f"  file     = {path}\n  expected = {expected}\n  got      = {got}")
+    if entries:
+        print(f"[tex] 已整文件还原 {len(entries)} 个 .tres/.tscn（region/边距，sha256 校验过）")
+
+
 def policy_for(res_path: str, params: dict[str, str], importer: str,
                imp: ImportFile | None = None, current_bytes: int = -1) -> tuple[dict[str, str], str]:
     """返回 (要改的参数, 说明)。说明里写清命中/跳过原因，供 plan 与报告引用。"""
@@ -345,8 +592,12 @@ def policy_for(res_path: str, params: dict[str, str], importer: str,
 
     size_limit = 0
     if importer == "texture":
-        size_limit = next((limit for pattern, limit in WEB_2D_SIZE_LIMITS
-                           if fnmatch.fnmatchcase(res_path, pattern)), 0)
+        if KEEP_LAYOUT_RESOLUTION and res_path in LAYOUT_INPUT_TEXTURES:
+            # C 方案（PK_WEB_KEEP_LAYOUT_RESOLUTION=1）：布局输入不缩分辨率
+            size_limit = 0
+        else:
+            size_limit = next((limit for pattern, limit in WEB_2D_SIZE_LIMITS
+                               if fnmatch.fnmatchcase(res_path, pattern)), 0)
         resolved["compress/lossy_quality"] = DEFAULT_2D_QUALITY
 
     threshold = MIN_2D_BYTES if importer == "texture" else MIN_ARRAY_BYTES
@@ -650,7 +901,9 @@ def run_res_stub(godot: str, project: str, log_path: str) -> None:
 # 子命令
 # --------------------------------------------------------------------------
 def cmd_plan(args: Any, state: str) -> int:
+    global LAYOUT_INPUT_TEXTURES
     project = args.project
+    LAYOUT_INPUT_TEXTURES = collect_layout_input_textures(project)
     rows = []
     skipped: list[tuple[str, str]] = []
     for imp in collect_imports(project):
@@ -693,11 +946,13 @@ def cmd_plan(args: Any, state: str) -> int:
 
 
 def cmd_begin(args: Any, state: str) -> int:
+    global LAYOUT_INPUT_TEXTURES
     if os.environ.get("PK_WEB_SKIP_TEXTURE_DOWNGRADE") == "1":
         print("[tex] PK_WEB_SKIP_TEXTURE_DOWNGRADE=1 -> 跳过降规格")
         return 0
 
     project = args.project
+    LAYOUT_INPUT_TEXTURES = collect_layout_input_textures(project)
     godot = find_godot(args.repo, args.godot)
     manifest_path = os.path.join(state, "manifest.json")
 
@@ -710,6 +965,7 @@ def cmd_begin(args: Any, state: str) -> int:
             return 1
 
     entries: list[dict[str, Any]] = []
+    scene_entries: list[dict[str, Any]] = []
     to_write: list[tuple[str, bytes]] = []
 
     imports = collect_imports(project)
@@ -781,6 +1037,7 @@ def cmd_begin(args: Any, state: str) -> int:
             "entries": entries,
             "res_entries": res_entries,
             "resized_sources": resized_sources,
+            "scene_entries": scene_entries,
             "import_log": os.path.join(state, "import_begin.log"),
         }
         if totals:
@@ -803,6 +1060,30 @@ def cmd_begin(args: Any, state: str) -> int:
             e["import_sha_after"] = sha256_file(e["import_abspath"])
         save_manifest()
         print(f"[tex] 已改写 {len(to_write)} 个 .import（web 规格）")
+        if KEEP_LAYOUT_RESOLUTION:
+            print("[tex] PK_WEB_KEEP_LAYOUT_RESOLUTION=1 -> 布局输入保持原分辨率，不改 region")
+        else:
+            scale_by_res: dict[str, float] = {}
+            for e in entries:
+                cap = int(e["params_changed"].get("process/size_limit", "0") or 0)
+                if cap <= 0:
+                    continue
+                src = os.path.join(project,
+                                   e["res_path"].removeprefix("res://").replace("/", os.sep))
+                size = _png_pixel_size(src)
+                if not size:
+                    print(f"[tex] !! 读不到源图尺寸，region 不缩放: {e['res_path']}")
+                    continue
+                longest = max(size)
+                if longest > cap:
+                    scale_by_res[e["res_path"]] = cap / float(longest)
+            changed_scenes = plan_scene_scale(project, scale_by_res)
+            scene_entries.extend(apply_scene_scale(
+                project, changed_scenes, os.path.join(state, SCENE_BACKUP_DIRNAME)))
+            if scene_entries:
+                print(f"[tex] 布局输入按比例改写 {len(scene_entries)} 个 .tres/.tscn"
+                      f"（覆盖 {len(scale_by_res)} 张被缩纹理的 region/边距）")
+            save_manifest()
         if args.no_import:
             print("[tex] --no-import：跳过重导入")
             return 0
@@ -970,8 +1251,9 @@ def cmd_end(args: Any, state: str) -> int:
         _restore_resized_sources(resized_sources)
         if any(e.get("resized") for e in resized_sources):
             print(f"[tex] 已还原 {sum(1 for e in resized_sources if e.get('resized'))} 张被缩小的源图")
+        restore_scene_files(manifest.get("scene_entries", []))
     except RuntimeError as exc:
-        print(f"[tex] !! prebaked .res / 源图还原失败：{exc}", file=sys.stderr)
+        print(f"[tex] !! prebaked .res / 源图 / region 还原失败：{exc}", file=sys.stderr)
         return 1
 
     # 2) 把本机导入缓存也恢复成桌面规格

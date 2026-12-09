@@ -1,8 +1,8 @@
 extends RefCounted
 
 ## 移动端与极窄窗的国家事务外壳：
-##   - 顶部单行 MobileDrillHeader（「☰ 目录」+「国家 · 章节」+「×」），彻底省掉 132px 窄竖轨与挤爆的横排导航；
-##   - 点击「☰ 目录」弹出 MobileDirectoryDrawer 侧滑全高目录；
+##   - 顶部单行 MobileDrillHeader（「≡ 目录」+「国家 · 章节」+「×」），彻底省掉 132px 窄竖轨与挤爆的横排导航；
+##   - 点击「≡ 目录」弹出 MobileDirectoryDrawer 侧滑全高目录；
 ##   - 停靠看图（set_docked(true)）在移动端折叠为顶部 MapWorkModePill，把 95% 地图还给玩家，
 ##     在桌面端同步隐藏 Scrim 并放行鼠标，修复停靠后地图仍被遮罩锁死的问题；
 ##   - 接入 UIScreenStack 的 has_mobile_subview / pop_mobile_subview 逐级返回。
@@ -157,7 +157,7 @@ func _ensure_header(panel) -> void:
 		return
 	_header = DrillHeaderScene.instantiate() as Control
 	_header.name = "CountryMobileHeader"
-	_header.call("configure_actions", "", true, "☰ 目录")
+	_header.call("configure_actions", "", true, "≡ 目录")
 	_header.back_requested.connect(func(_popped: Dictionary, _cur: Dictionary) -> void:
 		open_section_drawer(panel))
 	_header.close_pressed.connect(func() -> void: panel.close_from_player())

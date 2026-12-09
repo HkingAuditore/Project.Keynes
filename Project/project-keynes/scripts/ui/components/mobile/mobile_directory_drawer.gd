@@ -3,7 +3,7 @@ class_name MobileDirectoryDrawer
 
 ## 移动端与极窄窗的全高纸面侧滑目录抽屉。
 ##
-## 替代 132px 窄竖轨与挤爆屏幕的顶部按钮排：点击「☰ 目录」「图层」等入口后从左/右侧滑出，
+## 替代 132px 窄竖轨与挤爆屏幕的顶部按钮排：点击「≡ 目录」「图层」等入口后从左/右侧滑出，
 ## 每项提供大触控行（图标 + 名称 + 状态徽章），选择或点遮罩/返回键即刻收起。
 
 signal item_selected(item_id: StringName, item: Dictionary)
