@@ -19,6 +19,18 @@ var _clock = null
 var _panel: Control = null
 var _bound := false
 
+# 诊断等级：0 正常 / 1 注意 / 2 危险
+const LEVEL_OK := 0
+const LEVEL_WARN := 1
+const LEVEL_DANGER := 2
+
+# 生态阈值：与 ecology_rules.gd 的 DEGRADE_BP / RECOVER_BP 对齐。
+const ECO_DEGRADE_BP := 4000.0
+const ECO_RECOVER_BP := 6000.0
+# 债务阈值：与 bond_ledger.gd 的 STANDARD_CAP_BP / rating 档位对齐。
+const DEBT_CAP_BP := 6000.0
+const DEBT_WARN_BP := 4500.0
+
 # 每条曲线：{"id", "title", "accent", "note", "unit", "scale", "get": Callable}
 var _specs: Array = []
 var _history: Dictionary = {}
@@ -93,27 +105,175 @@ func _sample() -> void:
 	if _panel == null:
 		return
 	var series: Array = []
+	var worst := LEVEL_OK
+	var alerts: Array = []
 	for raw in _specs:
 		var s: Dictionary = raw
 		var svc: Node = s.get("service", null)
 		var key := String(s.get("key", ""))
-		var value := 0.0
+		var st: Dictionary = {}
 		if svc != null and svc.has_method("status"):
-			var st: Dictionary = svc.status()
-			value = _extract(st, key)
-		var arr: Array = _history.get(String(s.get("id", "")), [])
+			st = svc.status()
+		var value := _extract(st, key)
+		var id := String(s.get("id", ""))
+		var arr: Array = _history.get(id, [])
 		arr.append(value)
 		if arr.size() > HISTORY_MAX:
 			arr.pop_front()
-		_history[String(s.get("id", ""))] = arr
+		_history[id] = arr
+
+		# 一句话诊断：问题是什么 + 现在该怎么办。没玩过也能看懂。
+		var diag: Dictionary = _diagnose(id, st, value)
+		var level := int(diag.get("level", LEVEL_OK))
+		worst = maxi(worst, level)
+		if level >= LEVEL_WARN:
+			alerts.append(String(diag.get("finding", "")))
+
 		series.append({
-			"id": s.get("id", ""), "title": s.get("title", ""),
+			"id": id, "title": s.get("title", ""),
 			"values": arr.duplicate(), "accent": s.get("accent", UITokens.ACCENT),
 			"note": s.get("note", ""),
 			"value_text": _fmt(value, String(s.get("unit", ""))),
 			"window_size": maxi(arr.size(), 2),
+			"level": level,
+			"badge": _level_badge(level),
+			"finding": diag.get("finding", ""),
+			"action": diag.get("action", ""),
+			"warning_value": diag.get("warning_value", NAN),
+			"warning_below": diag.get("warning_below", true),
 		})
 	_panel.set_series(series)
+	_panel.set_verdict(worst, alerts)
+
+
+## 把每个模块的状态翻译成"外行也能懂"的一句话诊断。
+## 只依赖 status() 公开快照，数值阈值与对应玩法模块保持一致。
+func _diagnose(id: String, st: Dictionary, value: float) -> Dictionary:
+	match id:
+		"debt":
+			return _diag_debt(st, value)
+		"stab":
+			return _diag_stab(st, value)
+		"nav":
+			return _diag_nav(st, value)
+		"eco":
+			return _diag_eco(st, value)
+		"orders":
+			return _diag_orders(st, value)
+		"events":
+			return _diag_events(st, value)
+	return {"level": LEVEL_OK, "finding": "暂无诊断规则。", "action": ""}
+
+
+func _result(level: int, finding: String, action: String,
+		warning_value: float = NAN, warning_below: bool = true) -> Dictionary:
+	return {"level": level, "finding": finding, "action": action,
+		"warning_value": warning_value, "warning_below": warning_below}
+
+
+func _diag_debt(st: Dictionary, value: float) -> Dictionary:
+	var ratio := float(st.get("debt_ratio_bp", 0))
+	var defaults := int(st.get("defaults", 0))
+	var misses := int(st.get("misses", 0))
+	var cap := float(st.get("debt_cap", 0))
+	if defaults > 0:
+		return _result(LEVEL_DANGER,
+			"已经违约 %d 次：票息会上浮、评级会下调。" % defaults,
+			"先偿还本金，或减慢发债；每 90 日要留足付息现金。", cap, false)
+	if ratio >= DEBT_CAP_BP:
+		return _result(LEVEL_DANGER,
+			"债务已到发债上限，再发会被直接拒绝。",
+			"偿还一笔本金，或等财政收入增长后再发。", cap, false)
+	if ratio >= DEBT_WARN_BP:
+		return _result(LEVEL_WARN,
+			"债务接近上限（%.0f%%），利息开始吃掉财政。" % (ratio / 100.0),
+			"收紧发债节奏，优先偿还高息批次。", cap, false)
+	if misses > 0:
+		return _result(LEVEL_WARN,
+			"有 %d 次付息展期：国库现金不够付利息。" % misses,
+			"留足现金，或降低未偿本金规模。", cap, false)
+	return _result(LEVEL_OK,
+		"债务安全（%.0f%%），可以稳定发债。" % (ratio / 100.0),
+		"维持每 90 日付息即可。", cap, false)
+
+
+func _diag_stab(_st: Dictionary, value: float) -> Dictionary:
+	# net_spend > 0 表示累计净支出（买多卖少 / 同价空转在亏钱）。
+	if value > 0.0:
+		return _result(LEVEL_WARN,
+			"平准仓累计净支出 %s：低吸高抛没赚回来。" % _fmt(value, "万"),
+			"拉大买卖价差，别在同一价位反复买卖。", 0.0, false)
+	return _result(LEVEL_OK,
+		"平准仓净支出为 0 或为负，价差操作没有净亏。",
+		"保持买点 60%% / 卖点 95%% 的死区。", 0.0, false)
+
+
+func _diag_nav(_st: Dictionary, value: float) -> Dictionary:
+	if value < 1.0:
+		return _result(LEVEL_DANGER,
+			"凭证净值跌破面值 1：现在赎回会亏本。",
+			"等下次 5 日重估，或先核查分红是否透支。", 1.0, true)
+	if value < 1.02:
+		return _result(LEVEL_WARN,
+			"净值贴着面值（%.2f），几乎没增值。" % value,
+			"留意经营收益与分红守恒，别急于认购。", 1.0, true)
+	return _result(LEVEL_OK,
+		"净值 %.2f 高于面值，凭证在增值。" % value,
+		"可继续认购；单次重估上限 ±8%%。", 1.0, true)
+
+
+func _diag_eco(st: Dictionary, value: float) -> Dictionary:
+	var season := _season_label()
+	if value < ECO_DEGRADE_BP:
+		return _result(LEVEL_DANGER,
+			"%s生态已退化（%.0f%%）：当地产量被扣。" % [season, value / 100.0],
+			"投修复工程，把存量拉回 60%% 才脱退化标签。", ECO_DEGRADE_BP, true)
+	if value < ECO_RECOVER_BP:
+		return _result(LEVEL_WARN,
+			"%s生态在修复路上（%.0f%%），还没脱标签。" % [season, value / 100.0],
+			"继续修复到 60%%，中途停下会前功尽弃。", ECO_DEGRADE_BP, true)
+	return _result(LEVEL_OK,
+		"%s生态存量健康（%.0f%%），产量不受影响。" % [season, value / 100.0],
+		"开采后记得补种，别一次采空。", ECO_DEGRADE_BP, true)
+
+
+func _diag_orders(st: Dictionary, _value: float) -> Dictionary:
+	var count := (st.get("orders", []) as Array).size()
+	var report: Dictionary = st.get("last_report", {})
+	if count == 0:
+		return _result(LEVEL_OK,
+			"还没下达国家订单：财政没有固定采购支出。",
+			"需要稳定需求时，到订单窗口下达一笔。")
+	if not report.is_empty() and bool(report.get("pod_rejected", false)):
+		return _result(LEVEL_WARN,
+			"有 POD 采购回执被拒：订单没真正落地。",
+			"检查国库现金与采购上限后重新下达。")
+	return _result(LEVEL_OK,
+		"已下达 %d 笔订单，按周期到期走 POD。" % count,
+		"到期前留足预算，避免采购被拒。")
+
+
+func _diag_events(st: Dictionary, _value: float) -> Dictionary:
+	var difficulty := String(st.get("difficulty", "normal"))
+	var count := int(st.get("events", 0))
+	var label: String = String({"easy": "观察", "normal": "标准", "real": "真实"}.get(difficulty, difficulty))
+	return _result(LEVEL_OK,
+		"当前 %s 难度，已触发 %d 次事件。" % [label, count],
+		"真实模式才是完整形态，可随时切换难度。")
+
+
+func _season_label() -> String:
+	if _clock == null or not _clock.has_method("season_index"):
+		return ""
+	var name_cn := String(_clock.season_name_cn(int(_clock.season_index())))
+	return "%s · " % name_cn if not name_cn.is_empty() else ""
+
+
+func _level_badge(level: int) -> String:
+	match level:
+		LEVEL_DANGER: return "危险"
+		LEVEL_WARN: return "注意"
+	return "正常"
 
 
 ## 从 status() 里稳健地取一个数值，兼容嵌套字段与别名。

@@ -9,6 +9,10 @@ var max_value: float = NAN
 var window_size: int = 0
 var value_text: String = ""
 var paper_mode: bool = false
+## 可选警戒线：默认 NAN 不画，不影响任何既有调用点。
+## warning_below=true 表示"低于警戒线才危险"，false 表示"高于才危险"。
+var warning_value: float = NAN
+var warning_below: bool = true
 
 var _title_label: Label
 var _value_label: Label
@@ -71,11 +75,26 @@ func _draw() -> void:
 			var v := float(raw)
 			range_min = minf(range_min, v)
 			range_max = maxf(range_max, v)
+		# 警戒线纳入取值范围，保证这条"问题基准线"一定可见。
+		if not is_nan(warning_value):
+			range_min = minf(range_min, warning_value)
+			range_max = maxf(range_max, warning_value)
 		var auto_span := maxf(range_max - range_min, 0.001)
 		var padding := maxf(auto_span * 0.12, 0.01)
 		range_min -= padding
 		range_max += padding
 	var span := maxf(range_max - range_min, 0.001)
+	# 警戒线（虚线）：让新手一眼看到"越过这条线就出问题"。
+	if not is_nan(warning_value):
+		var wy := rect.position.y + rect.size.y * (1.0 - clampf((warning_value - range_min) / span, 0.0, 1.0))
+		var warn_col := UITokens.CHRONICLE_RED if paper_mode else Color(0.86, 0.35, 0.28, 0.9)
+		var dash := 7.0
+		var gap := 5.0
+		var wx := rect.position.x
+		while wx < rect.end.x:
+			var wx2 := minf(wx + dash, rect.end.x)
+			draw_line(Vector2(wx, wy), Vector2(wx2, wy), warn_col, 1.5)
+			wx = wx2 + gap
 	var slots := maxi(window_size, values.size())
 	slots = maxi(slots, 2)
 	var pts := PackedVector2Array()
