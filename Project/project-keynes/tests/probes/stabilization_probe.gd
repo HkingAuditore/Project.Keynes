@@ -38,6 +38,7 @@ func _run() -> void:
 	var config := NewGameConfig.create_default()
 	config.base.map_width = 48
 	config.base.map_height = 34
+	config.base.initial_seed = 1
 	var begun: Dictionary = flow.begin_new_game(config)
 	print("[stab-probe] begin_new_game ok=%s" % str(begun.get("ok", false)))
 	if not bool(begun.get("ok", false)):
