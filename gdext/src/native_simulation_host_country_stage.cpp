@@ -119,6 +119,43 @@ bool NativeSimulationHost::execute_country_worker_stage(
     }
 
     if (!_country_pod_plan_active) {
+        // A cell with no living population is unowned land again. Queue the
+        // release before this day's other territory commands so a same-day
+        // claim can still take the cell after the people are confirmed gone.
+        if (_economy_production_runtime != nullptr) {
+            const RuntimeCountryPodSnapshot *owned =
+                _country_pod_authority.borrow_state();
+            if (owned != nullptr) {
+                const int32_t cell_count = static_cast<int32_t>(
+                    owned->cell_country_slot.size());
+                for (int32_t cell = 0; cell < cell_count; ++cell) {
+                    const int32_t owner = owned->cell_country_slot[
+                        static_cast<size_t>(cell)];
+                    if (owner < 0) continue;
+                    if (!owned->is_water.empty() &&
+                        static_cast<size_t>(cell) < owned->is_water.size() &&
+                        owned->is_water[static_cast<size_t>(cell)] != 0)
+                        continue;
+                    if (_economy_production_runtime->cell_has_living_population(cell))
+                        continue;
+                    if (_country_pod_authority.has_pending_neutral_release(cell))
+                        continue;
+                    RuntimeCountryCommand release;
+                    release.request_id = allocate_command_request_id();
+                    release.sequence = release.request_id;
+                    release.requested_day = day;
+                    release.effective_day = day;
+                    release.opcode = static_cast<uint16_t>(
+                        CountryApi::COMMAND_TRANSFER_TERRITORY);
+                    release.target_handle = 0;
+                    release.cell = cell;
+                    release.producer_id = 0;
+                    std::string release_error;
+                    if (!_country_pod_authority.queue_command(release, release_error))
+                        break;
+                }
+            }
+        }
         // Only unwind commands this attempt newly pushed. Packets already in
         // _pending (mid-plan late admit / prior retain) must survive a
         // sibling decode failure or plan_day reject.

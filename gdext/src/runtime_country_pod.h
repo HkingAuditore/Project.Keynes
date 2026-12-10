@@ -130,6 +130,7 @@ public:
     uint32_t pending_command_count() const noexcept {
         return static_cast<uint32_t>(_pending.size());
     }
+    bool has_pending_neutral_release(int32_t cell) const noexcept;
     bool has_pending_request(uint64_t request_id) const noexcept {
         if (request_id == 0) return false;
         for (const RuntimeCountryCommand &command : _pending) {

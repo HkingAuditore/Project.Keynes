@@ -409,11 +409,16 @@
             const int64_t payback = effective_daily_return > 0
                 ? (required_capital + effective_daily_return - 1) / effective_daily_return
                 : std::numeric_limits<int64_t>::max();
+            const int64_t roc_capital_base = std::max<int64_t>({
+                static_cast<int64_t>(1),
+                required_capital,
+                saturating_mul(std::max<int64_t>(0, owner_livelihood), 30,
+                    _saturation_count)
+            });
             const int64_t return_on_capital_q16 = sub_livelihood_fallback
                 ? margin_q16
                 : (daily_profit > 0
-                    ? mul_div_sat(daily_profit, Q16_ONE,
-                        std::max<int64_t>(1, required_capital),
+                    ? mul_div_sat(daily_profit, Q16_ONE, roc_capital_base,
                         _saturation_count)
                     : 0);
             const int64_t cost_advantage_q16 = incumbent_unit_cost > 0 &&

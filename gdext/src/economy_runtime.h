@@ -431,6 +431,9 @@ public:
     ~NativeEconomyRuntime();
     void attach_country_runtime(NativeCountryRuntime *runtime) { _country_runtime = runtime; }
     void attach_simulation_host(EconomyHostPort *host) { _simulation_host = host; }
+    // False when the runtime is not running, or the cell is outside the map.
+    // Callers that release empty territory treat those as "still occupied".
+    bool cell_has_living_population(int32_t cell) const;
     AnnualEconomyFacts capture_annual_facts(uint64_t country_handle, bool flows) const;
     std::vector<RuntimeGdpCell> capture_settlement_output(uint64_t country_handle) const;
     void publish_annual_development_facts();

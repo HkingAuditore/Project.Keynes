@@ -529,6 +529,19 @@ func _check_dossier_scene(model: Dictionary, city_cell: int) -> void:
 	var market_page := dossier.page("market")
 	var heat := market_page.get_node("%HeatGrid") as DossierHeatGrid
 	_expect("market heat grid cells", heat != null and heat.cell_count() > 0)
+	var price_mismatch := ""
+	var priced := 0
+	for cell in heat._cells:
+		var price_text := String(cell.get("price_text", ""))
+		var expected := EconomyDossierViewModel.format_value(float(cell.get("price", -1.0)), "money")
+		if price_text.is_empty() or price_text != expected \
+				or not String(cell.get("tooltip", "")).contains("均价 " + price_text):
+			price_mismatch = "%s got %s want %s" % [String(cell.get("id", "")), price_text, expected]
+			break
+		priced += 1
+	_expect("every market tile shows the scoped average price%s" % (
+		"" if price_mismatch.is_empty() else " (" + price_mismatch + ")"),
+		price_mismatch.is_empty() and priced == heat.cell_count() and priced > 0)
 	var trade := market_page.get_node_or_null("%TradeSection")
 	_expect("market chapter carries the trade section", trade != null)
 	_expect("trade section is anchored below the heat grid",

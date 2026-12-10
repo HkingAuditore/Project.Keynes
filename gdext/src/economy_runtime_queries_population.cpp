@@ -17,6 +17,15 @@ namespace pk {
 
 using namespace godot;
 
+bool NativeEconomyRuntime::cell_has_living_population(int32_t cell) const {
+    if (!_bootstrapped || cell < 0 || cell >= _cell_count.get()) return true;
+    bool living = false;
+    population_store().for_each_in_cell(cell, [&](int32_t slot) {
+        if (population_store().population[slot] > 0) living = true;
+    });
+    return living;
+}
+
 Dictionary NativeEconomyRuntime::named_settlement_snapshot() const {
     std::vector<SettlementChange> changes;
     changes.reserve(_settlements.active_names.size());

@@ -204,6 +204,9 @@
     void refresh_investment_active_goods_for_cell(int32_t cell,
                                                   int64_t &saturation_count);
     bool rebuild_market_cell_ranges(std::string &error);
+    // An emptied market cannot keep merchant stock. Publish sinks the positive
+    // lanes through _explicit_stock_delta instead of pausing the clock.
+    void release_abandoned_market_stock(int32_t cell);
     bool reconcile_market_topology(
         const std::vector<int32_t> &cell_district_id,
         const std::vector<int32_t> &district_ids,

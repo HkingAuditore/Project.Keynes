@@ -4,11 +4,12 @@ class_name DossierHeatGrid
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
 ## 物资热力网格：按分组排列的方格，底色深浅表示短缺（暗红）或过剩（铜绿），
-## 右上角刻度表示价格相对成本锚的偏离。整张网格自绘，点击方格发出 cell_selected。
+## 右下角是当前筛选范围内的均价（金币 + 数字），右上角刻度表示价格相对成本锚的偏离。
+## 整张网格自绘，点击方格发出 cell_selected。
 
 signal cell_selected(cell_id: String)
 
-const TILE_MIN_WIDTH := 96.0
+const TILE_MIN_WIDTH := 120.0
 const TILE_HEIGHT := 42.0
 const GAP := 4.0
 const HEADER_HEIGHT := 22.0
@@ -35,7 +36,7 @@ func _init() -> void:
 	_tile_height = maxf(TILE_HEIGHT, TouchUI.dense_units() + 12.0) if TouchUI.is_touch() else TILE_HEIGHT
 
 
-## groups: [{id, name}]；cells: [{id, name, group, heat(-1..1), price_index, tooltip}]
+## groups: [{id, name}]；cells: [{id, name, group, heat(-1..1), price_index, price_text, tooltip}]
 func set_cells(groups: Array, cells: Array) -> void:
 	_groups = groups
 	_cells = cells
@@ -175,7 +176,15 @@ func _draw() -> void:
 		_text(rect.position + Vector2(name_left, top_pad + 13.0), _fit_text(String(cell.get("name", "")), 12,
 			rect.size.x - name_left - right_pad), 12, ink, "sans_strong")
 		var status := String(cell.get("status", ""))
-		_text(rect.position + Vector2(6.0, top_pad + 30.0), _fit_text(status, 11, rect.size.x - 10.0), 11, muted)
+		var price_text := String(cell.get("price_text", ""))
+		var price_width := _money_width(price_text, 11, "sans_strong") if not price_text.is_empty() else 0.0
+		var status_width := rect.size.x - 10.0
+		if price_width > 0.0:
+			status_width = maxf(0.0, rect.size.x - price_width - 14.0)
+		_text(rect.position + Vector2(6.0, top_pad + 30.0), _fit_text(status, 11, status_width), 11, muted)
+		if price_width > 0.0:
+			_money_text_right(rect.end.x - 4.0, rect.position.y + top_pad + 30.0,
+				price_text, 11, ink, "sans_strong")
 		if absf(deviation) >= 0.05:
 			var corner := rect.position + Vector2(rect.size.x - 6.0, 6.0)
 			var tri := PackedVector2Array([corner, corner + Vector2(-8.0, 0.0), corner + Vector2(0.0, 8.0)]) \

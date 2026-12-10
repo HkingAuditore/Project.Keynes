@@ -280,9 +280,34 @@ bool country_core_apply_command(
             --state.territory_count[static_cast<size_t>(old_owner)];
             ++state.country_state_version[static_cast<size_t>(old_owner)];
         }
-        ++state.territory_count[static_cast<size_t>(target)];
-        ++state.country_state_version[static_cast<size_t>(target)];
+        // target_handle 0 keeps slot at -1: the cell returns to unowned land.
+        // A real country handle still receives the cell.
+        if (target >= 0) {
+            ++state.territory_count[static_cast<size_t>(target)];
+            ++state.country_state_version[static_cast<size_t>(target)];
+        }
         state.cell_country_slot[static_cast<size_t>(command.cell)] = target;
+        if (static_cast<size_t>(command.cell) < state.cell_tax_policy_ids.size())
+            state.cell_tax_policy_ids[static_cast<size_t>(command.cell)] = 0;
+        state.cell_district_override.erase(
+            std::remove_if(state.cell_district_override.begin(),
+                           state.cell_district_override.end(),
+                           [&](const std::pair<int32_t, int32_t> &entry) {
+                               return entry.first == command.cell;
+                           }),
+            state.cell_district_override.end());
+        // Losing the last cell dissolves the country. An active country with
+        // no territory is rejected by the snapshot validator.
+        if (target < 0 && old_owner >= 0 &&
+            state.territory_count[static_cast<size_t>(old_owner)] == 0) {
+            const size_t owner = static_cast<size_t>(old_owner);
+            state.country_active[owner] = 0;
+            ++state.country_generation[owner];
+            ++state.country_state_version[owner];
+            auto &active_slots = state.research_active_country_slots;
+            active_slots.erase(std::remove(active_slots.begin(), active_slots.end(),
+                                           old_owner), active_slots.end());
+        }
         if (old_owner >= 0) pod_recompute_country_districts(state, catalog, old_owner);
         if (target >= 0) pod_recompute_country_districts(state, catalog, target);
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_TERRITORY |

@@ -16,6 +16,50 @@ namespace pk {
 using economy_publish_detail::Clock;
 using economy_publish_detail::elapsed_ms;
 
+void NativeEconomyRuntime::release_abandoned_market_stock(int32_t cell) {
+    if (cell < 0 || cell >= _cell_count.get()) return;
+    const auto &mapping = market_store().cell_to_market;
+    if (cell >= static_cast<int32_t>(mapping.size())) return;
+    const int32_t market = mapping[cell];
+    if (market < 0 || market >= market_store().market_count.get()) return;
+    // cell_to_market is the authority. The market-member CSR is a cache and
+    // must not be trusted to decide that a still-living market is empty.
+    const int32_t mapped = std::min(
+        _cell_count.get(), static_cast<int32_t>(mapping.size()));
+    for (int32_t member = 0; member < mapped; ++member) {
+        if (mapping[member] != market) continue;
+        bool living = false;
+        population_store().for_each_in_cell(member, [&](int32_t slot) {
+            if (population_store().population[slot] > 0) living = true;
+        });
+        if (living) return;
+    }
+    int64_t sunk = 0;
+    int32_t lanes = 0;
+    const int32_t goods = market_store().good_count.get();
+    for (int32_t good = 0; good < goods; ++good) {
+        const int64_t index = market_store().index(market, good);
+        if (index < 0 ||
+            static_cast<size_t>(index) >= market_store().stock.size()) continue;
+        const int64_t quantity = market_store().stock[static_cast<size_t>(index)];
+        if (quantity <= 0) continue;
+        audit_touch_market_lane(static_cast<size_t>(index));
+        market_store().stock.write_scalar(
+            static_cast<size_t>(index), 0, market_mutation_sink());
+        sunk = saturating_add(sunk, quantity, _saturation_count);
+        ++lanes;
+    }
+    if (sunk <= 0) return;
+    // Same conservation mouth as COMMAND_REMOVE_STOCK. Country goods transfer
+    // is asynchronous on the worker, so a synchronous escheat would either
+    // no-op or pause the day again.
+    _explicit_stock_delta = saturating_sub(
+        _explicit_stock_delta, sunk, _saturation_count);
+    std::fprintf(stderr,
+        "[economy] abandoned_market_stock_sunk cell=%d market=%d lanes=%d quantity=%lld\n",
+        cell, market, lanes, static_cast<long long>(sunk));
+}
+
 void NativeEconomyRuntime::reset_publish_state() {
     _publish_phase = PublishPhase::PREPARE;
     _publish_cursor = 0;
@@ -66,27 +110,7 @@ bool NativeEconomyRuntime::publish_epoch_slice(
             const CellSummary summary = build_cell_summary(cell);
             stage_cell_summary(cell, summary);
             if (summary.population != 0) continue;
-            const int32_t market = market_store().cell_to_market[cell];
-            bool market_populated = false;
-            if (market >= 0 &&
-                static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
-                for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
-                     k < _market_cell_offsets[static_cast<size_t>(market) + 1U]; ++k) {
-                    const int32_t member = _market_cells[static_cast<size_t>(k)];
-                    if (member == cell) continue;
-                    population_store().for_each_in_cell(member, [&](int32_t slot) {
-                        if (population_store().population[slot] > 0) market_populated = true;
-                    });
-                    if (market_populated) break;
-                }
-            }
-            if (market_populated) continue;
-            for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
-                if (market_store().stock[market_store().index(market, good)] > 0) {
-                    error = "empty_cell_cannot_retain_owned_stock";
-                    return false;
-                }
-            }
+            release_abandoned_market_stock(cell);
         }
         work_done += static_cast<int64_t>(end - start);
 #include "economy_runtime_publish_section_closing_balance_checks.inc"

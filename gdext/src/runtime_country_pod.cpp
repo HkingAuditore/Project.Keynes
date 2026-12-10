@@ -380,6 +380,15 @@ bool RuntimeCountryPodAuthority::technology_prerequisites_met(
         state, _catalog, slot, technology);
 }
 
+bool RuntimeCountryPodAuthority::has_pending_neutral_release(int32_t cell) const noexcept {
+    for (const RuntimeCountryCommand &command : _pending) {
+        if (command.cell == cell && command.target_handle == 0 &&
+            command.opcode == static_cast<uint16_t>(CountryApi::COMMAND_TRANSFER_TERRITORY))
+            return true;
+    }
+    return false;
+}
+
 bool RuntimeCountryPodAuthority::queue_command(
         const RuntimeCountryCommand &command, std::string &error) {
     error.clear();

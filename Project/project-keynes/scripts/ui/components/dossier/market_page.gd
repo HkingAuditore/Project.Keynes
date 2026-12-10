@@ -166,8 +166,11 @@ func _refresh_market(vm: EconomyDossierViewModel, filter = null) -> void:
 	var selected: Dictionary = {}
 	for cell in cells:
 		cell["status"] = _status_text(cell)
-		cell["tooltip"] = "%s\n需求 %s · 供给 %s\n价格指数 %.2f" % [cell.name,
-			count(float(cell.demand)), count(float(cell.supply)), float(cell.price_index)]
+		# price 已是当前范围（全国 / 行政区共同市场 / 单城）内按需求加权的均价。
+		cell["price_text"] = money(float(cell.price))
+		cell["tooltip"] = "%s\n需求 %s · 供给 %s\n均价 %s · 价格指数 %.2f" % [cell.name,
+			count(float(cell.demand)), count(float(cell.supply)),
+			String(cell.price_text), float(cell.price_index)]
 		if String(cell.id) == _selected:
 			selected = cell
 	if selected.is_empty() and not cells.is_empty():

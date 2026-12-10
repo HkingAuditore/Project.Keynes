@@ -699,6 +699,44 @@ bool EconomyInvariantProbe::run(std::string &error) {
             return false;
         }
     }
+    // Day 6356: the last residents left a market that still held stock, and
+    // publish paused the clock with empty_cell_cannot_retain_owned_stock.
+    // The abandoned lanes are sunk; a market that still has people is not.
+    {
+        auto economy = std::make_unique<NativeEconomyRuntime>();
+        economy->_cell_count = 2;
+        auto &population = economy->population_store();
+        population.clear(2);
+        const int32_t living = population.allocate_slot(1, 0);
+        population.population.write_scalar(living, 4);
+        auto &market = economy->market_store();
+        market.cell_to_market.resize(2);
+        market.cell_to_market.write_scalar(0, 0);
+        market.cell_to_market.write_scalar(1, 1);
+        market.market_count = 2;
+        market.good_count = 1;
+        market.stock.resize(2);
+        market.stock.write_scalar(0, 7);
+        market.stock.write_scalar(1, 9);
+        economy->release_abandoned_market_stock(0);
+        if (market.stock[0] != 0 || market.stock[1] != 9 ||
+            economy->_explicit_stock_delta != -7) {
+            error = "abandoned_market_stock_not_sunk";
+            return false;
+        }
+        economy->release_abandoned_market_stock(1);
+        if (market.stock[1] != 9 || economy->_explicit_stock_delta != -7) {
+            error = "living_market_stock_was_sunk";
+            return false;
+        }
+        market.cell_to_market.write_scalar(0, 1);
+        market.stock.write_scalar(1, 9);
+        economy->release_abandoned_market_stock(0);
+        if (market.stock[1] != 9 || economy->_explicit_stock_delta != -7) {
+            error = "shared_living_market_stock_was_sunk";
+            return false;
+        }
+    }
     return true;
 }
 

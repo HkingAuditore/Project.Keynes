@@ -20,7 +20,7 @@
     // *posts*. The rest is itinerant trade a post count must not claim.
     // Free entry would otherwise split the whole market pool down to the
     // living floor and multiply merchant population by ~10x.
-    int32_t _merchant_service_post_share_q16 = Q16_ONE / 3;
+    int32_t _merchant_service_post_share_q16 = Q16_ONE / 20;
     int64_t _production_input_reserved = 0;
     int64_t _production_input_reserve_shortfall = 0;
     int64_t _construction_material_reserved = 0;

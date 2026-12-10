@@ -152,6 +152,14 @@
                 ++batch.countries.territory_count[static_cast<size_t>(target)];
                 ++batch.countries.state_version[static_cast<size_t>(target)];
                 mark_country(target);
+            } else if (old_owner >= 0 &&
+                       batch.countries.territory_count[static_cast<size_t>(old_owner)] <= 0) {
+                // The last populated claim is gone. Dissolve instead of leaving
+                // an active country with no land (country_last_territory_protected).
+                batch.countries.active[static_cast<size_t>(old_owner)] = 0;
+                ++batch.countries.generation[static_cast<size_t>(old_owner)];
+                ++batch.countries.state_version[static_cast<size_t>(old_owner)];
+                mark_country(old_owner);
             }
             if (batch.direct_unique_territory) {
                 batch.cell_delta_order.push_back(command.cell);
