@@ -3,7 +3,7 @@ extends Control
 
 ## 物资产业链四列因果流图画布：
 ##   列 1：上游原料 / 自然采集源
-##   列 2：产出建筑（含已解锁/未解锁状态、已建座数、营造与产业跳转）
+##   列 2：已解锁产出建筑（已建座数、产业跳转）
 ##   列 3：当前聚焦物资（核心锚点）
 ##   列 4：下游去向（直列 / 行业折叠分组 / 建造维护 / 居民终消费）
 ##
@@ -14,7 +14,6 @@ signal building_jump_requested(action: String, type_id: int, stable_id: String, 
 signal show_locked_requested()
 
 const Cards := preload("res://scripts/ui/components/good_chain_cards.gd")
-const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 
 const COL_GAP := 38
 const ROW_GAP := 10
@@ -162,7 +161,12 @@ func _add_column_header(col: VBoxContainer, title_text: String) -> void:
 func _populate_inputs() -> void:
 	var inputs: Array = _model.get("inputs", [])
 	if inputs.is_empty():
-		if not (_model.get("producers", []) as Array).is_empty():
+		var recipe_has_input := false
+		for raw_prod in _model.get("producers", []):
+			if not ((raw_prod as Dictionary).get("inputs", []) as Array).is_empty():
+				recipe_has_input = true
+				break
+		if not recipe_has_input and not (_model.get("producers", []) as Array).is_empty():
 			_col_inputs.add_child(Cards.make_note_card("当前工艺无需上游原料输入"))
 		return
 	for raw in inputs:
@@ -177,27 +181,7 @@ func _populate_producers() -> void:
 	if producers.is_empty():
 		var locked_count := int(_model.get("locked_producer_count", 0))
 		if locked_count > 0:
-			var box := PanelContainer.new()
-			box.theme_type_variation = &"PKPaperNote"
-			var vb := VBoxContainer.new()
-			vb.add_theme_constant_override("separation", 8)
-			box.add_child(vb)
-			var msg := Label.new()
-			msg.theme_type_variation = &"PKDossierBody"
-			msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			msg.text = "当前科技尚未解锁可产出该物资的建筑。"
-			vb.add_child(msg)
-			var reveal_btn := Button.new()
-			reveal_btn.theme_type_variation = &"PKPrimaryButton"
-			reveal_btn.focus_mode = Control.FOCUS_ALL
-			reveal_btn.custom_minimum_size = Vector2(0.0, maxf(36.0, TouchUI.dense_units()))
-			reveal_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			reveal_btn.text = "查看 %d 座待解锁建筑" % locked_count
-			reveal_btn.pressed.connect(func() -> void: show_locked_requested.emit())
-			UIAnimation.bind_tactile_button(reveal_btn)
-			vb.add_child(reveal_btn)
-			_register_focusable(reveal_btn)
-			_col_producers.add_child(box)
+			_col_producers.add_child(Cards.make_note_card("当前科技尚未解锁可产出该物资的建筑。"))
 		else:
 			_col_producers.add_child(Cards.make_note_card("当前目录无产出该物资的建筑"))
 		return
@@ -298,15 +282,6 @@ func _populate_downstream() -> void:
 		var infra_card := Cards.build_infra_usage_card(con_count, con_usage.get("samples", PackedStringArray()), maint_count)
 		_col_downstream.add_child(infra_card)
 		_downstream_nodes.append(infra_card)
-		has_any = true
-
-	var locked_hidden := int(_model.get("downstream_locked_hidden", 0))
-	if locked_hidden > 0:
-		var hint := Label.new()
-		hint.theme_type_variation = &"PKDossierCaption"
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.text = "另有 %d 项待解锁下游用途" % locked_hidden
-		_col_downstream.add_child(hint)
 		has_any = true
 
 	if not has_any:

@@ -10,7 +10,6 @@ const ChainIndex = preload("res://scripts/ui/good_production_chain_index.gd")
 const GOODS_SCALE := 1000.0
 const Q16_ONE := 65536
 const DIRECT_DOWNSTREAM_LIMIT := 6
-const STATE_BUILDING_KIND := 3
 
 const SECTOR_IDS := [
 	"agriculture", "extractive", "manufacturing", "energy", "knowledge", "military",
@@ -200,6 +199,17 @@ func _is_building_unlocked(type_id: int) -> bool:
 	return true
 
 
+## 物资是否已解锁：至少有一座已解锁建筑能够产出它。自然采集源不是物资，不走这条。
+func _is_good_unlocked(good_id: String) -> bool:
+	if not _has_unlock_filter or good_id.is_empty() or not _good_index_by_id.has(good_id):
+		return true
+	var good_idx := int(_good_index_by_id[good_id])
+	for raw_type in _producers_by_good.get(good_idx, []):
+		if _is_building_unlocked(int(raw_type)):
+			return true
+	return false
+
+
 func _build_good_card(good_id: String, context: Dictionary) -> Dictionary:
 	var status_text := String(context.get("status_text", "")).strip_edges()
 	var status_tone := String(context.get("status_tone", "neutral"))
@@ -248,7 +258,6 @@ func _build_producer_entry(type_id: int, target_good_idx: int) -> Dictionary:
 		"tech_label": _locked_tech_label(type_id) if not unlocked else "",
 		"predecessor_ids": _predecessor_stable_ids(type_id),
 		"inputs": _build_building_inputs(type_id, target_good_idx),
-		"can_jump_construction": unlocked and kind_val != STATE_BUILDING_KIND,
 		"can_jump_industry": true,
 	}
 
@@ -352,6 +361,7 @@ func _build_building_inputs(type_id: int, target_good_idx: int) -> Array[Diction
 			var gid := String(_good_ids[g_idx])
 			var qty := int(in_qtys[edge]) if edge < in_qtys.size() else 0
 			var req_q16 := int(in_req[edge]) if edge < in_req.size() else Q16_ONE
+			var substitutes := _substitution_entries(edge, g_idx, cand_off, cand_goods)
 			rows.append({
 				"key": "good:" + gid,
 				"kind": "good",
@@ -361,34 +371,63 @@ func _build_building_inputs(type_id: int, target_good_idx: int) -> Array[Diction
 				"icon": IconCatalog.good_semantic(gid),
 				"qty_text": "%s/日" % _format_goods_qty(qty) if qty > 0 else "",
 				"required": req_q16 <= 0 or req_q16 >= Q16_ONE,
-				"substitution_text": _substitution_hint(edge, g_idx, cand_off, cand_goods),
+				"substitutes": substitutes,
+				"substitution_text": _format_substitution(substitutes),
 				"cycle": _is_mutual_dependency(g_idx, target_good_idx),
 				"clickable": true,
 			})
 	return rows
 
 
-func _substitution_hint(
+func _substitution_entries(
 		edge: int,
 		primary_good_idx: int,
 		cand_off: PackedInt32Array,
 		cand_goods: PackedInt32Array
-) -> String:
+) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
 	if edge + 1 >= cand_off.size():
-		return ""
-	var alts := PackedStringArray()
+		return entries
+	var seen := {}
 	for idx in range(int(cand_off[edge]), mini(int(cand_off[edge + 1]), cand_goods.size())):
 		var g := int(cand_goods[idx])
 		if g == primary_good_idx or g < 0 or g >= _good_ids.size():
 			continue
-		var gname := good_display_name(String(_good_ids[g]))
-		if not alts.has(gname):
-			alts.append(gname)
-	if alts.is_empty():
+		var alt_id := String(_good_ids[g])
+		if alt_id.is_empty() or seen.has(alt_id) or not _is_good_unlocked(alt_id):
+			continue
+		seen[alt_id] = true
+		entries.append({"good_id": alt_id, "name": good_display_name(alt_id)})
+	return entries
+
+
+func _format_substitution(entries: Array[Dictionary]) -> String:
+	if entries.is_empty():
 		return ""
+	var alts := PackedStringArray()
+	for entry in entries:
+		alts.append(String(entry.get("name", "")))
 	if alts.size() <= 2:
 		return "可替：%s" % "、".join(alts)
 	return "可替：%s 等%d种" % ["、".join(alts.slice(0, 2)), alts.size()]
+
+
+func _merge_substitutes(left: Array, right: Array) -> Array[Dictionary]:
+	var merged: Array[Dictionary] = []
+	var seen := {}
+	for source in [left, right]:
+		for raw in source:
+			if not (raw is Dictionary):
+				continue
+			var alt_id := String((raw as Dictionary).get("good_id", ""))
+			if alt_id.is_empty() or seen.has(alt_id):
+				continue
+			seen[alt_id] = true
+			merged.append({
+				"good_id": alt_id,
+				"name": String((raw as Dictionary).get("name", alt_id)),
+			})
+	return merged
 
 
 func _is_mutual_dependency(input_good_idx: int, target_good_idx: int) -> bool:
@@ -405,10 +444,14 @@ func _collect_visible_inputs(producers: Array[Dictionary]) -> Array[Dictionary]:
 	var by_key := {}
 	var ordered: Array[Dictionary] = []
 	for p in producers:
+		var producer_unlocked := bool(p.get("unlocked", true))
 		for raw_inp in p.get("inputs", []):
 			var inp: Dictionary = raw_inp
 			var key := String(inp.get("key", ""))
 			if key.is_empty():
+				continue
+			if producer_unlocked and String(inp.get("kind", "")) == "good" \
+					and not _is_good_unlocked(String(inp.get("good_id", ""))):
 				continue
 			if not by_key.has(key):
 				var copy := inp.duplicate(true)
@@ -420,7 +463,11 @@ func _collect_visible_inputs(producers: Array[Dictionary]) -> Array[Dictionary]:
 					existing["required"] = true
 				if bool(inp.get("cycle", false)):
 					existing["cycle"] = true
-				if String(existing.get("substitution_text", "")).is_empty():
+				var merged := _merge_substitutes(existing.get("substitutes", []), inp.get("substitutes", []))
+				existing["substitutes"] = merged
+				if not merged.is_empty():
+					existing["substitution_text"] = _format_substitution(merged)
+				elif String(existing.get("substitution_text", "")).is_empty():
 					existing["substitution_text"] = String(inp.get("substitution_text", ""))
 	return ordered
 
@@ -500,10 +547,17 @@ func _build_downstream(good_idx: int, include_locked: bool) -> Dictionary:
 				return int(a.count) > int(b.count)
 			return String(a.sector_id) < String(b.sector_id))
 
-	var con_list: Array = _construction_by_good.get(good_idx, [])
+	var con_list: Array = []
+	for raw_t in _construction_by_good.get(good_idx, []):
+		if include_locked or _is_building_unlocked(int(raw_t)):
+			con_list.append(int(raw_t))
 	var con_samples := PackedStringArray()
 	for raw_t in con_list.slice(0, 3):
 		con_samples.append(String(_building_names.get(int(raw_t), "")))
+	var maint_count := 0
+	for raw_t in _maintenance_by_good.get(good_idx, []):
+		if include_locked or _is_building_unlocked(int(raw_t)):
+			maint_count += 1
 
 	var need_rows: Array[Dictionary] = []
 	for raw_need in _needs_by_good.get(good_idx, []):
@@ -517,7 +571,7 @@ func _build_downstream(good_idx: int, include_locked: bool) -> Dictionary:
 		"visible_count": visible_items.size(),
 		"locked_hidden": locked_hidden,
 		"construction": {"count": con_list.size(), "samples": con_samples},
-		"maintenance": {"count": (_maintenance_by_good.get(good_idx, []) as Array).size()},
+		"maintenance": {"count": maint_count},
 		"needs": need_rows,
 	}
 

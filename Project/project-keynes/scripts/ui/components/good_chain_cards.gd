@@ -91,8 +91,9 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 		tags.append("自然采集源")
 	elif not bool(inp.get("required", true)):
 		tags.append("增产辅料")
+	var substitutes: Array = inp.get("substitutes", [])
 	var sub_text := String(inp.get("substitution_text", ""))
-	if not sub_text.is_empty() and not is_resource:
+	if substitutes.is_empty() and not sub_text.is_empty() and not is_resource:
 		tags.append(sub_text)
 	if bool(inp.get("cycle", false)):
 		tags.append("循环依赖")
@@ -100,13 +101,48 @@ static func build_input_card(host, inp: Dictionary) -> Control:
 	if not tags.is_empty():
 		var meta := Label.new()
 		meta.theme_type_variation = &"PKDossierCaption"
-		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		meta.autowrap_mode = TextServer.AUTOWRAP_OFF
 		meta.text = " · ".join(tags)
 		if is_resource:
 			meta.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
 		elif bool(inp.get("cycle", false)):
 			meta.add_theme_color_override("font_color", UITokens.DOSSIER_BRASS)
 		vb.add_child(meta)
+
+	if not substitutes.is_empty() and not is_resource:
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 4)
+		flow.add_theme_constant_override("v_separation", 4)
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_child(flow)
+		var lead := Label.new()
+		lead.theme_type_variation = &"PKDossierCaption"
+		lead.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lead.text = "可替"
+		lead.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		flow.add_child(lead)
+		var chip_h := maxf(32.0, TouchUI.dense_units())
+		for raw_sub in substitutes:
+			if not (raw_sub is Dictionary):
+				continue
+			var sub: Dictionary = raw_sub
+			var alt_id := String(sub.get("good_id", ""))
+			var alt_name := String(sub.get("name", alt_id))
+			if alt_id.is_empty() or alt_name.is_empty():
+				continue
+			var alt_btn := Button.new()
+			alt_btn.theme_type_variation = &"PKDossierChip"
+			alt_btn.focus_mode = Control.FOCUS_ALL
+			alt_btn.clip_text = true
+			alt_btn.custom_minimum_size = Vector2(0.0, chip_h)
+			alt_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			alt_btn.text = alt_name
+			alt_btn.tooltip_text = "点击查看「%s」的产业链" % alt_name
+			alt_btn.pressed.connect((func(bound_id: String) -> void:
+				host.good_selected.emit(bound_id)).bind(alt_id))
+			UIAnimation.bind_tactile_button(alt_btn)
+			flow.add_child(alt_btn)
+			host._register_focusable(alt_btn)
 	return card
 
 
@@ -173,31 +209,16 @@ static func build_producer_card(host, prod: Dictionary) -> Control:
 			st_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
 		status_row.add_child(st_lbl)
 
-	var actions := HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 6)
-	vb.add_child(actions)
 	var type_id := int(prod.get("type_id", -1))
 	var stable_id := String(prod.get("stable_id", ""))
 	var sector_id := String(prod.get("sector_id", ""))
 	var b_name := String(prod.get("name", ""))
 	var btn_h := maxf(32.0, TouchUI.dense_units())
 
-	if bool(prod.get("can_jump_construction", false)):
-		var build_btn := Button.new()
-		build_btn.theme_type_variation = &"PKPrimaryButton"
-		build_btn.focus_mode = Control.FOCUS_ALL
-		build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		build_btn.custom_minimum_size = Vector2(0.0, btn_h)
-		build_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		build_btn.text = "前往营造"
-		build_btn.tooltip_text = "打开建造目录并定位「%s」" % b_name
-		build_btn.pressed.connect(func() -> void:
-			host.building_jump_requested.emit("construction", type_id, stable_id, sector_id, b_name))
-		UIAnimation.bind_tactile_button(build_btn)
-		actions.add_child(build_btn)
-		host._register_focusable(build_btn)
-
 	if bool(prod.get("can_jump_industry", false)):
+		var actions := HBoxContainer.new()
+		actions.add_theme_constant_override("separation", 6)
+		vb.add_child(actions)
 		var ind_btn := Button.new()
 		ind_btn.theme_type_variation = &"PKDossierChip"
 		ind_btn.focus_mode = Control.FOCUS_ALL

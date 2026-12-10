@@ -3,7 +3,7 @@ extends Control
 
 ## 物资产业链图谱弹窗（全局复用，挂在 UIRoot/ModalLayer）。
 ## 支持默认聚焦单层 + 点击任意上下游物资节点逐层漫游（带面包屑回退），
-## 默认仅展示当前已解锁产出建筑（可一键切换查看待解锁进阶工艺），
+## 只展示当前已解锁的产出建筑与物资，
 ## 并支持从产出建筑卡片直接跳转到营造目录或经济卷宗产业页。
 
 signal closed()
@@ -146,7 +146,8 @@ func _focus_good(good_id: String, reset_history: bool = false) -> void:
 
 
 func _set_include_locked(enabled: bool) -> void:
-	if _include_locked == enabled:
+	# 未解锁工艺不进入图谱，开关不再把它们展开。
+	if enabled or _include_locked == enabled:
 		return
 	_include_locked = enabled
 	if _toggle_locked != null:
@@ -166,19 +167,14 @@ func _render_current() -> void:
 	_header_icon.set_semantic(StringName(good_info.get("icon", &"metric.goods")), UITokens.DOSSIER_BRASS)
 	_title_label.text = "%s · 产业链图谱" % good_name
 	var unlocked_n := int(model.get("unlocked_producer_count", 0))
-	var locked_n := int(model.get("locked_producer_count", 0))
 	var parts := PackedStringArray()
 	if not group_name.is_empty():
 		parts.append(group_name)
 	parts.append("当前已解锁产出建筑 %d 座" % unlocked_n)
-	if locked_n > 0:
-		parts.append("待解锁进阶 %d 座" % locked_n)
 	_subtitle_label.text = " · ".join(parts)
 
 	if _toggle_locked != null:
-		_toggle_locked.visible = locked_n > 0
-		_toggle_locked.text = "隐藏未解锁进阶" if _include_locked else "显示未解锁进阶（%d）" % locked_n
-		_toggle_locked.theme_type_variation = &"PKPrimaryButton" if _include_locked else &"PKDossierChip"
+		_toggle_locked.visible = false
 
 	_rebuild_breadcrumbs()
 	_canvas.set_model(model)

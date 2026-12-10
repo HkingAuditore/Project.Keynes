@@ -205,9 +205,11 @@ static func collect_runtime_state(
 		var research: Dictionary = country_facade.research_snapshot(player_country_handle)
 		var states: PackedInt32Array = research.get("technology_states", PackedInt32Array())
 		var tech_ids: PackedStringArray = catalog.get("technology_ids", PackedStringArray())
-		if tech_ids.is_empty():
+		if not states.is_empty() and tech_ids.size() != states.size():
 			var compiled_tech := TechnologyCatalogScript.compile_native_catalog()
-			tech_ids = compiled_tech.get("technology_ids", PackedStringArray())
+			var compiled_ids: PackedStringArray = compiled_tech.get("technology_ids", PackedStringArray())
+			if compiled_ids.size() == states.size():
+				tech_ids = compiled_ids
 		if not states.is_empty() and states.size() == tech_ids.size():
 			for i in range(tech_ids.size()):
 				if int(states[i]) >= 5:
@@ -224,10 +226,15 @@ static func collect_runtime_state(
 			has_owned_selected = true
 			treasury_allowed = _allows_treasury_construction(summary)
 
-	if selected_cell >= 0 and economy_facade.has_method("building_cell_snapshot"):
-		var snap: Dictionary = economy_facade.building_cell_snapshot(selected_cell)
+	# 解锁以本国为准。选中的外国或无主格不能把全国工艺全部标成已解锁或全部锁死。
+	var tech_cell := selected_cell if has_owned_selected else -1
+	if tech_cell < 0 and player_country_handle > 0 and country_facade != null \
+			and country_facade.has_method("snapshot"):
+		tech_cell = int(country_facade.snapshot(player_country_handle).get("capital_cell", -1))
+	if tech_cell >= 0 and economy_facade != null and economy_facade.has_method("building_cell_snapshot"):
+		var snap: Dictionary = economy_facade.building_cell_snapshot(tech_cell)
 		var avail: PackedByteArray = snap.get("building_technology_available", PackedByteArray())
-		if avail.size() == b_ids.size():
+		if avail.size() == b_ids.size() and not avail.is_empty():
 			building_unlocked = avail
 			has_unlock_filter = true
 

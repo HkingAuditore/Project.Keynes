@@ -1,11 +1,10 @@
 extends RefCounted
 
-## 物资产业链图谱弹窗的挂载、唤起与跳转路由（营造 / 产业）。
+## 物资产业链图谱弹窗的挂载、唤起与跳转路由（产业）。
 ## 独立成协作者以保持 GameUIManager 与 country_routes 精简。
 
 const ChainDialogScene := preload("res://scenes/ui/good_production_chain_dialog.tscn")
 const ChainViewModelScript := preload("res://scripts/ui/good_production_chain_view_model.gd")
-const InlinePolicyScript := preload("res://scripts/ui/components/dossier/dossier_inline_policy.gd")
 
 
 static func bind_ui(host) -> void:
@@ -42,11 +41,10 @@ static func open_good_chain(host, good_id: String, context: Dictionary = {}) -> 
 	var dialog := _ensure_dialog(host)
 	if dialog == null:
 		return
-	var generator = host._generator
-	if generator == null or not generator.has_method("get_economy_facade"):
+	var economy_facade = _economy_facade(host)
+	if economy_facade == null:
 		return
-	var economy_facade = generator.get_economy_facade()
-	var country_facade = generator.get_country_facade() if generator.has_method("get_country_facade") else null
+	var country_facade = _country_facade(host)
 	var player_handle := _player_country_handle(host)
 	var selected_cell_idx := int(host._selected_cell.index) if host._selected_cell != null else -1
 	var dossier := _economy_dossier(host)
@@ -63,36 +61,17 @@ static func on_building_jump_requested(
 		action: String,
 		type_id: int,
 		_stable_id: String,
-		sector_id: String,
-		building_name: String
+		_sector_id: String,
+		_building_name: String
 ) -> void:
-	if host == null:
+	if host == null or action != "industry":
 		return
 	close(host)
-	if action == "industry":
-		host.open_country_section("economy", "industry")
-		var dossier := _economy_dossier(host)
-		if dossier != null and dossier.has_method("focus_industry_building"):
-			dossier.focus_industry_building(type_id)
-			dossier.call_deferred("focus_industry_building", type_id)
-		return
-
-	if action == "construction":
-		if host._country_panel != null and host._country_panel.is_panel_open():
-			host.close_country_panel()
-		var target_cell := _resolve_construction_cell(host, type_id)
-		var switched_cell := false
-		if target_cell >= 0 and (host._selected_cell == null or int(host._selected_cell.index) != target_cell):
-			if host._player_controller != null and host._map != null:
-				var cell = host._map.cell_at(target_cell)
-				if cell != null:
-					host._player_controller.select_cell(cell)
-					switched_cell = true
-		if host._right_panel != null and host._right_panel.has_method("open_construction_for_building"):
-			if switched_cell:
-				host._right_panel.call_deferred("open_construction_for_building", sector_id, building_name)
-			else:
-				host._right_panel.open_construction_for_building(sector_id, building_name)
+	host.open_country_section("economy", "industry")
+	var dossier := _economy_dossier(host)
+	if dossier != null and dossier.has_method("focus_industry_building"):
+		dossier.focus_industry_building(type_id)
+		dossier.call_deferred("focus_industry_building", type_id)
 
 
 static func _ensure_dialog(host) -> GoodProductionChainDialog:
@@ -116,38 +95,38 @@ static func _economy_dossier(host) -> EconomyDossier:
 		"Center/Dialog/Main/PageSurface/PageArea/SectionHost/EconomyDossier") as EconomyDossier
 
 
+## GameUIManager 没有 _generator。世界绑定时门面已经落在运行时字段上，
+## 未绑定时再向玩家会话要同一对门面。
+static func _economy_facade(host):
+	if host == null:
+		return null
+	var bound = host.get("_economy_runtime_facade")
+	if bound != null:
+		return bound
+	var controller = host.get("_player_controller")
+	if controller != null and controller.has_method("get_economy_facade"):
+		return controller.get_economy_facade()
+	return null
+
+
+static func _country_facade(host):
+	if host == null:
+		return null
+	var bound = host.get("_country_runtime_facade")
+	if bound != null:
+		return bound
+	var controller = host.get("_player_controller")
+	if controller != null and controller.has_method("get_country_facade"):
+		return controller.get_country_facade()
+	return null
+
+
 static func _player_country_handle(host) -> int:
-	if host._player_controller != null and host._player_controller.has_method("player_country_handle"):
-		return int(host._player_controller.player_country_handle())
+	if host._player_controller != null:
+		if host._player_controller.has_method("get_player_country_handle"):
+			return int(host._player_controller.get_player_country_handle())
+		if host._player_controller.has_method("player_country_handle"):
+			return int(host._player_controller.player_country_handle())
 	if host._country_view_model != null and host._country_view_model.has_method("player_country_handle"):
 		return int(host._country_view_model.player_country_handle())
 	return 0
-
-
-static func _resolve_construction_cell(host, type_id: int) -> int:
-	var handle := _player_country_handle(host)
-	var country_facade = host._generator.get_country_facade() \
-		if host._generator != null and host._generator.has_method("get_country_facade") else null
-	if host._selected_cell != null and handle > 0 and country_facade != null \
-			and country_facade.has_method("cell_summary"):
-		var summary: Dictionary = country_facade.cell_summary(int(host._selected_cell.index))
-		if bool(summary.get("owned", false)) and int(summary.get("country_handle", 0)) == handle:
-			return int(host._selected_cell.index)
-
-	var dossier := _economy_dossier(host)
-	var dossier_vm = dossier.get("_vm") if dossier != null else null
-	if dossier_vm != null and type_id >= 0:
-		var eval: Dictionary = InlinePolicyScript.evaluate_construction_sites(dossier_vm, type_id)
-		if bool(eval.get("ok", false)) and int(eval.get("best_cell", -1)) >= 0:
-			return int(eval.get("best_cell", -1))
-
-	if handle > 0 and country_facade != null and country_facade.has_method("snapshot"):
-		var snap: Dictionary = country_facade.snapshot(handle)
-		var capital := int(snap.get("capital_cell", -1))
-		if capital >= 0:
-			return capital
-	if dossier_vm != null:
-		var cells: PackedInt32Array = InlinePolicyScript.scoped_owned_cells(dossier_vm)
-		if not cells.is_empty():
-			return int(cells[0])
-	return int(host._selected_cell.index) if host._selected_cell != null else -1
