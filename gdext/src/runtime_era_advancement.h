@@ -28,7 +28,7 @@ struct RuntimeEraAdvancement {
     double technology_ratio = 0.6;
     godot::PackedInt32Array building_type_eras;
     godot::PackedInt32Array profession_eras;
-    int32_t high_era_share_threshold_bp = 3000;
+    int32_t high_era_share_threshold_bp = 0;
     int32_t high_era_share_min_target_era = 3;
     Policy policy;
     Phase phase = Phase::IDLE;

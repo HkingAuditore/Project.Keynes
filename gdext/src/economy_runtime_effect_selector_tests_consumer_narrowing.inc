@@ -166,9 +166,9 @@
     {
         auto people = std::make_unique<NativeEconomyRuntime>();
         people->_cell_count = 2;
-        people->_profession_ids.push_back("household_farmer");
+        people->_profession_ids.push_back("subsistence_farmer");
         people->_profession_ids.push_back("industrial_worker");
-        people->_profession_ids.push_back("cooperative_member");
+        people->_profession_ids.push_back("artisan");
         people->_signatures.resize(3);
         auto &population = people->population_store();
         population.clear(2);
@@ -212,7 +212,7 @@
         if (!check_people()) return false;
         auto single = std::make_unique<NativeEconomyRuntime>();
         single->_cell_count = 1;
-        single->_profession_ids.push_back("cooperative_member");
+        single->_profession_ids.push_back("artisan");
         single->_signatures.resize(1);
         single->_signatures[0].profession_id = 0;
         auto &single_population = single->population_store();

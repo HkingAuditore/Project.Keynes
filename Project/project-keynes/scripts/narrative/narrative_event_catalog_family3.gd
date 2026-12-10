@@ -268,7 +268,7 @@ static func append(catalog) -> void:
 				"reason": "只有这种族垫得起",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 15,
 				"reason": "粮价一高，税就难收",
 			},

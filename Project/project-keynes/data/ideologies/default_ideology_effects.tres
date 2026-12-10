@@ -1848,7 +1848,7 @@ value_q16 = 7864
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.game_meat.output_factor"
+definition_key = &"economy.city.good.meat.output_factor"
 
 [sub_resource type="Resource" id="ProgHuntingTraditionL1"]
 script = ExtResource("2_effect")
@@ -1866,7 +1866,7 @@ target_selector_kind = 12
 target_selector_id = &""
 target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.game_meat"
+target_selector_tag = &"cell.produces.meat"
 conditions = Array[Resource]([SubResource("ProgHuntingTraditionL1Cond0")])
 instructions = Array[Resource]([SubResource("ProgHuntingTraditionL1Const0"), SubResource("ProgHuntingTraditionL1Emit0")])
 commands = Array[Resource]([SubResource("ProgHuntingTraditionL1Cmd0")])
@@ -1898,7 +1898,7 @@ value_q16 = 10486
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.game_meat.output_factor"
+definition_key = &"economy.city.good.meat.output_factor"
 
 [sub_resource type="Resource" id="ProgHuntingTraditionL2"]
 script = ExtResource("2_effect")
@@ -1916,7 +1916,7 @@ target_selector_kind = 12
 target_selector_id = &""
 target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.game_meat"
+target_selector_tag = &"cell.produces.meat"
 conditions = Array[Resource]([SubResource("ProgHuntingTraditionL2Cond0")])
 instructions = Array[Resource]([SubResource("ProgHuntingTraditionL2Const0"), SubResource("ProgHuntingTraditionL2Emit0")])
 commands = Array[Resource]([SubResource("ProgHuntingTraditionL2Cmd0")])
@@ -1948,7 +1948,7 @@ value_q16 = 13107
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.game_meat.output_factor"
+definition_key = &"economy.city.good.meat.output_factor"
 
 [sub_resource type="Resource" id="ProgHuntingTraditionL3"]
 script = ExtResource("2_effect")
@@ -1966,7 +1966,7 @@ target_selector_kind = 12
 target_selector_id = &""
 target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.game_meat"
+target_selector_tag = &"cell.produces.meat"
 conditions = Array[Resource]([SubResource("ProgHuntingTraditionL3Cond0")])
 instructions = Array[Resource]([SubResource("ProgHuntingTraditionL3Const0"), SubResource("ProgHuntingTraditionL3Emit0")])
 commands = Array[Resource]([SubResource("ProgHuntingTraditionL3Cmd0")])
@@ -2010,7 +2010,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(800, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.flint"
+target_selector_tag = &"cell.produces.raw_stone"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgFlintKnappingL1Const0"), SubResource("ProgFlintKnappingL1Emit0")])
 commands = Array[Resource]([SubResource("ProgFlintKnappingL1Cmd0")])
@@ -2054,7 +2054,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(800, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.flint"
+target_selector_tag = &"cell.produces.raw_stone"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgFlintKnappingL2Const0"), SubResource("ProgFlintKnappingL2Emit0")])
 commands = Array[Resource]([SubResource("ProgFlintKnappingL2Cmd0")])
@@ -2098,7 +2098,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(800, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.flint"
+target_selector_tag = &"cell.produces.raw_stone"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgFlintKnappingL3Const0"), SubResource("ProgFlintKnappingL3Emit0")])
 commands = Array[Resource]([SubResource("ProgFlintKnappingL3Cmd0")])
@@ -2341,7 +2341,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(800, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.game_meat"
+target_selector_tag = &"cell.produces.meat"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgCommunalFeastL1Const0"), SubResource("ProgCommunalFeastL1Emit0")])
 commands = Array[Resource]([SubResource("ProgCommunalFeastL1Cmd0")])
@@ -2385,7 +2385,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(800, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.game_meat"
+target_selector_tag = &"cell.produces.meat"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgCommunalFeastL2Const0"), SubResource("ProgCommunalFeastL2Emit0")])
 commands = Array[Resource]([SubResource("ProgCommunalFeastL2Cmd0")])
@@ -2429,7 +2429,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(800, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.game_meat"
+target_selector_tag = &"cell.produces.meat"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgCommunalFeastL3Const0"), SubResource("ProgCommunalFeastL3Emit0")])
 commands = Array[Resource]([SubResource("ProgCommunalFeastL3Cmd0")])
@@ -3233,7 +3233,7 @@ target_selector_kind = 12
 target_selector_id = &""
 target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.bast_fiber"
+target_selector_tag = &"cell.produces.flax_fiber"
 conditions = Array[Resource]([SubResource("ProgHouseholdWeavingL1Cond0")])
 instructions = Array[Resource]([SubResource("ProgHouseholdWeavingL1Const0"), SubResource("ProgHouseholdWeavingL1Emit0")])
 commands = Array[Resource]([SubResource("ProgHouseholdWeavingL1Cmd0")])
@@ -3283,7 +3283,7 @@ target_selector_kind = 12
 target_selector_id = &""
 target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.bast_fiber"
+target_selector_tag = &"cell.produces.flax_fiber"
 conditions = Array[Resource]([SubResource("ProgHouseholdWeavingL2Cond0")])
 instructions = Array[Resource]([SubResource("ProgHouseholdWeavingL2Const0"), SubResource("ProgHouseholdWeavingL2Emit0")])
 commands = Array[Resource]([SubResource("ProgHouseholdWeavingL2Cmd0")])
@@ -3333,7 +3333,7 @@ target_selector_kind = 12
 target_selector_id = &""
 target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.bast_fiber"
+target_selector_tag = &"cell.produces.flax_fiber"
 conditions = Array[Resource]([SubResource("ProgHouseholdWeavingL3Cond0")])
 instructions = Array[Resource]([SubResource("ProgHouseholdWeavingL3Const0"), SubResource("ProgHouseholdWeavingL3Emit0")])
 commands = Array[Resource]([SubResource("ProgHouseholdWeavingL3Cmd0")])
@@ -3622,7 +3622,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(544, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.copper_ore|cell.produces.tin_ore"
+target_selector_tag = &"cell.produces.copper_ore"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgBronzeCastingL1Const0"), SubResource("ProgBronzeCastingL1Emit0")])
 commands = Array[Resource]([SubResource("ProgBronzeCastingL1Cmd0")])
@@ -3666,7 +3666,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(544, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.copper_ore|cell.produces.tin_ore"
+target_selector_tag = &"cell.produces.copper_ore"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgBronzeCastingL2Const0"), SubResource("ProgBronzeCastingL2Emit0")])
 commands = Array[Resource]([SubResource("ProgBronzeCastingL2Cmd0")])
@@ -3710,7 +3710,7 @@ target_selector_kind = 16
 target_selector_id = &""
 target_selector_param = PackedInt32Array(576, 0)
 cadence_days = 1
-target_selector_tag = &"cell.produces.copper_ore|cell.produces.tin_ore"
+target_selector_tag = &"cell.produces.copper_ore"
 conditions = Array[Resource]([])
 instructions = Array[Resource]([SubResource("ProgBronzeCastingL3Const0"), SubResource("ProgBronzeCastingL3Emit0")])
 commands = Array[Resource]([SubResource("ProgBronzeCastingL3Cmd0")])
@@ -10498,7 +10498,7 @@ value_q16 = 6554
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.dairy_products.output_factor"
+definition_key = &"economy.city.good.processed_food.output_factor"
 
 [sub_resource type="Resource" id="ProgRefrigerationL1Const3"]
 script = ExtResource("4_instruction")
@@ -10611,7 +10611,7 @@ value_q16 = 9175
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.dairy_products.output_factor"
+definition_key = &"economy.city.good.processed_food.output_factor"
 
 [sub_resource type="Resource" id="ProgRefrigerationL2Const3"]
 script = ExtResource("4_instruction")
@@ -10724,7 +10724,7 @@ value_q16 = 9175
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.dairy_products.output_factor"
+definition_key = &"economy.city.good.processed_food.output_factor"
 
 [sub_resource type="Resource" id="ProgRefrigerationL3Const3"]
 script = ExtResource("4_instruction")
@@ -11191,7 +11191,7 @@ value_q16 = 9830
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.natural_gas.output_factor"
+definition_key = &"economy.city.good.crude_oil.output_factor"
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL1"]
 script = ExtResource("2_effect")
@@ -11258,7 +11258,7 @@ value_q16 = 13107
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.natural_gas.output_factor"
+definition_key = &"economy.city.good.crude_oil.output_factor"
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL2"]
 script = ExtResource("2_effect")
@@ -11325,7 +11325,7 @@ value_q16 = 13107
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.natural_gas.output_factor"
+definition_key = &"economy.city.good.crude_oil.output_factor"
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL3"]
 script = ExtResource("2_effect")
@@ -13269,7 +13269,7 @@ value_q16 = 1311
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.semiconductors.output_factor"
+definition_key = &"economy.city.good.electronic_components.output_factor"
 
 [sub_resource type="Resource" id="ProgSemiconductorL1"]
 script = ExtResource("2_effect")
@@ -13331,7 +13331,7 @@ value_q16 = 1638
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.semiconductors.output_factor"
+definition_key = &"economy.city.good.electronic_components.output_factor"
 
 [sub_resource type="Resource" id="ProgSemiconductorL2"]
 script = ExtResource("2_effect")
@@ -13393,7 +13393,7 @@ value_q16 = 1966
 duration_days = -1
 stacks = 1
 command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.semiconductors.output_factor"
+definition_key = &"economy.city.good.electronic_components.output_factor"
 
 [sub_resource type="Resource" id="ProgSemiconductorL3"]
 script = ExtResource("2_effect")

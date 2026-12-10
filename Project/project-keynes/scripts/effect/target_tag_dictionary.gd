@@ -50,9 +50,7 @@ const MARKET_TRADE_EVENTS := 24       # 繁市：贸易事件 ≥ T（目标 75 
 ## 缺任何一个都会让 build() 报 `target_tag_good_missing:<id>` 硬失败——
 ## 这是刻意的：悄悄少一个谷物会让粮作标签静默变窄。
 const GRAIN_GOODS := [
-	"wheat_grain",
 	"rice_grain",
-	"corn_grain",
 	"potatoes",
 	"grain",
 ]

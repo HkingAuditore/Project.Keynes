@@ -251,7 +251,7 @@ func _population_payload() -> Dictionary:
 		"living_standard_level_by_cohort": PackedInt32Array([4, 3, 5, 2, 4, 6, 1, 0, 3]),
 		"profession_ids": PackedInt32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]),
 		"profession_stable_ids": PackedStringArray([
-			"household_farmer", "artisan", "merchant", "worker", "scholar",
+			"subsistence_farmer", "artisan", "merchant", "industrial_worker", "scholar",
 			"landlord", "serf", "unemployed", "soldier"]),
 		"profession_display_names": PackedStringArray([
 			"自耕农", "工匠", "商人", "工人", "学者", "地主", "农奴", "无业", "士兵"]),

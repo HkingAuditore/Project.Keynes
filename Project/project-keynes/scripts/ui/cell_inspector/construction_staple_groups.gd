@@ -41,7 +41,7 @@ static func _construction_entry_before(a: Dictionary, b: Dictionary,
 ## 建筑，其它 entry 原样透传。纯数据变换：卡行也指向一个真实 type_id，所以
 ## 「点一下直接建」依旧落到原有命令参数上，折叠只改分组与分页。
 const STAPLE_CATEGORY := "starchy_staple"
-const CROP_ORDER := ["grain", "wheat_grain", "rice_grain", "corn_grain", "potatoes"]
+const CROP_ORDER := ["grain", "rice_grain", "potatoes"]
 
 
 ## 该 building 的主粮作物键；不是主粮建筑返回空串。

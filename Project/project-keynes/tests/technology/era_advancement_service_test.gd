@@ -94,7 +94,7 @@ func _sample_world(host: WorldRuntimeHost, clock: WorldClock, _stall: bool) -> D
 				var market_row := await _published_economy(economy.market_cell_snapshot.bind(cell), day)
 				market = int(market_row.get("market_id", -1))
 				_expect("the opening market was published", market >= 0)
-				for good in ["logs", "gathered_plants", "game_meat", "clothing"]:
+				for good in ["logs", "gathered_plants", "meat", "clothing"]:
 					_stock(ext, EconomyFacade.Opcode.ADD_STOCK, market, good_ids.find(good), 0, 5000000)
 			2:
 				_check_advancement(ineligible_start, day, false, "era_advance_conditions_unmet")
@@ -104,7 +104,7 @@ func _sample_world(host: WorldRuntimeHost, clock: WorldClock, _stall: bool) -> D
 					_expect("sponsor a real commercial building", bool(economy.treasury_sponsored_build(
 						handle, cell, &"early_merchant_post", 6, _next_sequence()).get("ok", false)))
 			24:
-				for good in ["logs", "gathered_plants", "game_meat"]:
+				for good in ["logs", "gathered_plants", "meat"]:
 					_stock(ext, EconomyFacade.Opcode.ADD_STOCK, market, good_ids.find(good), 0, 25000000)
 			START_DAY:
 				_expect("only settled research and two economy gates permit starting",

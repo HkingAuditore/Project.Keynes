@@ -13,7 +13,7 @@ func _init() -> void:
 
 func run() -> void:
 	var styles := Catalog.entries()
-	_expect("complete compiled catalog: 20 species and 31 reserves", bool(Catalog.audit(styles).get("ok", false)) and styles.size() == 51)
+	_expect("complete compiled catalog: 20 species and 21 reserves", bool(Catalog.audit(styles).get("ok", false)) and styles.size() == 41)
 	var names := PackedStringArray()
 	for e in styles:
 		if e.family == 1:

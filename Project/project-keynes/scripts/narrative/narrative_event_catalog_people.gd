@@ -75,7 +75,7 @@ static func append_people_events(catalog) -> void:
 			{
 				"condition": {
 					"op": Op.MARKET_GOOD_PRICE_RATIO_GTE,
-					"target_key": "wheat_grain",
+					"target_key": "grain",
 					"float_value": 1.25,
 				},
 				"add_weight": 50,
@@ -99,7 +99,7 @@ static func append_people_events(catalog) -> void:
 						"effects": [
 							{
 								"kind": Kind.MARKET_ADD_STOCK,
-								"target_key": "wheat_grain",
+								"target_key": "grain",
 								"int_value": 300000,
 								"custom_label": "本地市场增补小麦 300 单位（官府调拨）",
 							},

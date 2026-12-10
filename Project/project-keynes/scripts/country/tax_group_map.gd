@@ -110,12 +110,12 @@ const PROFESSION_CLASS_LABELS := {
 }
 ## 商业与流通职业（如商人兼任矿场业主时，不能因矿场数量多而被归入采掘业）。
 const COMMERCE_PROFESSION_IDS := {
-	"merchant": true, "ship_officer": true, "transport_worker": true,
+	"merchant": true,
 }
 const PROFESSION_CLASS_OVERRIDES := {
 	"landlord": "major_owner", "industrialist": "major_owner",
-	"guild_master": "small_owner", "manager": "small_owner",
-	"merchant": "commerce", "ship_officer": "commerce",
+	"artisan": "small_owner", "manager": "small_owner",
+	"merchant": "commerce",
 }
 const LAYER_RAW := "raw"
 const LAYER_INTERMEDIATE := "intermediate"

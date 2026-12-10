@@ -149,7 +149,7 @@ static func append(catalog) -> void:
 				"reason": "铺子门前要干净",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 0,
 				"multiplier_q16": MUL_130,
 				"reason": "米贵了，街上的人多起来",
@@ -289,7 +289,7 @@ static func append(catalog) -> void:
 				"reason": "还没有救火的机器",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.10},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.10},
 				"add_weight": 0,
 				"multiplier_q16": MUL_115,
 				"reason": "粮贵，仓里堆得满",
@@ -430,7 +430,7 @@ static func append(catalog) -> void:
 				"reason": "铺子里的话传得快",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 20,
 				"reason": "米价一抬头，什么话都有人信",
 			},

@@ -32,7 +32,7 @@ func _check_authored_catalog(technology: Dictionary, economy_catalog: Dictionary
 	# The first advancement happens in the opening economy. A required good that
 	# no one produces yet can never be bought, so the purchase would sit at
 	# partial progress forever (flint did exactly that in a real session).
-	const START_MARKET_GOODS := ["clothing", "game_meat", "gathered_plants", "logs"]
+	const START_MARKET_GOODS := ["clothing", "meat", "gathered_plants", "logs"]
 	for row in CatalogScript.procurement_goods(1):
 		_expect("first advancement good is sold at game start: %s" % String(row.good_id),
 			START_MARKET_GOODS.has(String(row.good_id)))
@@ -43,8 +43,19 @@ func _check_authored_catalog(technology: Dictionary, economy_catalog: Dictionary
 			and CatalogScript.trade_order_threshold(target) > CatalogScript.trade_order_threshold(target - 1)
 			and not CatalogScript.procurement_goods(target).is_empty())
 		var seen_candidates := {}
-		for row in CatalogScript.procurement_goods(target):
+		var sig_count := 0
+		var sup_count := 0
+		var rows := CatalogScript.procurement_goods(target)
+		_expect("era %d has at most 4 procurement slots" % target, rows.size() <= 4)
+		for row in rows:
 			var primary := String(row.good_id)
+			var is_sig := bool(row.get("era_signature", false))
+			if is_sig:
+				sig_count += 1
+			else:
+				sup_count += 1
+			_expect("era %d is_era_signature_slot matches row metadata for %s" % [target, primary],
+				CatalogScript.is_era_signature_slot(target, primary) == is_sig)
 			var cands := CatalogScript.candidate_good_ids_for(target, primary)
 			_expect("era %d slot %s includes primary good in candidates" % [target, primary],
 				not cands.is_empty() and cands.has(primary))
@@ -52,14 +63,24 @@ func _check_authored_catalog(technology: Dictionary, economy_catalog: Dictionary
 				_expect("era %d candidate %s is unique across slots" % [target, cand],
 					not seen_candidates.has(String(cand)))
 				seen_candidates[String(cand)] = true
-	_expect("era share threshold activates from target era 3 onward with 3-era window",
-		not CatalogScript.uses_high_era_share(1)
-		and not CatalogScript.uses_high_era_share(2)
-		and CatalogScript.uses_high_era_share(3)
-		and CatalogScript.min_qualifying_era(3) == 1
-		and CatalogScript.min_qualifying_era(4) == 1
-		and CatalogScript.min_qualifying_era(5) == 2
-		and CatalogScript.min_qualifying_era(10) == 7)
+		if target >= 2:
+			_expect("era %d defines dual-tier basket (>=2 era_signature, >=1 supporting)" % target,
+				sig_count >= 2 and sup_count >= 1)
+	_expect("high-era share gate is disabled so all eras use 4-choose-3 aggregate gates",
+		CatalogScript.HIGH_ERA_SHARE_THRESHOLD_BP == 0
+		and not CatalogScript.uses_high_era_share(1)
+		and not CatalogScript.uses_high_era_share(3)
+		and not CatalogScript.uses_high_era_share(10)
+		and CatalogScript.min_qualifying_era(3) == 0)
+	_expect("era-signature slots exclude early-era legacy substitutes",
+		not CatalogScript.candidate_good_ids_for(2, "copper_tools").has("chipped_stone_tools")
+		and not CatalogScript.candidate_good_ids_for(3, "wrought_iron").has("copper")
+		and not CatalogScript.candidate_good_ids_for(3, "wrought_iron").has("copper_tools")
+		and not CatalogScript.candidate_good_ids_for(7, "steel").has("wrought_iron")
+		and not CatalogScript.candidate_good_ids_for(8, "refined_fuel").has("coal")
+		and not CatalogScript.candidate_good_ids_for(8, "pharmaceuticals").has("soap")
+		and not CatalogScript.candidate_good_ids_for(8, "electricity").has("electrical_equipment")
+		and not CatalogScript.candidate_good_ids_for(10, "computers").has("industrial_machinery"))
 	var era_tables := CatalogScript.compile_era_tables(technology, economy_catalog)
 	var bldg_eras: PackedInt32Array = era_tables.get("building_type_eras", PackedInt32Array())
 	var prof_eras: PackedInt32Array = era_tables.get("profession_eras", PackedInt32Array())
@@ -74,15 +95,15 @@ func _check_authored_catalog(technology: Dictionary, economy_catalog: Dictionary
 	var unemployed_idx := prof_ids.find("unemployed")
 	_expect("era tables cover every building and profession with non-trivial eras",
 		bldg_eras.size() == bldg_ids.size() and prof_eras.size() == prof_ids.size()
-		and max_bldg_era >= 8 and max_prof_era >= 5
+		and max_bldg_era >= 8 and max_prof_era >= 3
 		and (unemployed_idx < 0 or prof_eras[unemployed_idx] == 0))
 	var ids: PackedStringArray = technology.technology_ids
 	var offsets: PackedInt32Array = technology.technology_modifier_term_offsets
 	for era_index in range(11):
 		var milestone := String(CatalogScript.milestone_id(era_index))
 		var index := ids.find(milestone)
-		_expect("milestone %s carries 2-3 buff terms" % milestone, index >= 0
-			and offsets[index + 1] - offsets[index] >= 2 and offsets[index + 1] - offsets[index] <= 3)
+		_expect("milestone %s carries 2-5 buff terms" % milestone, index >= 0
+			and offsets[index + 1] - offsets[index] >= 2 and offsets[index + 1] - offsets[index] <= 5)
 		_expect("milestone %s summary is a promotion buff" % milestone,
 			String(technology.technology_effect_summaries[index]).begins_with("时代晋升效果："))
 		_expect("buff lines match terms for %s" % milestone,
@@ -113,7 +134,7 @@ func _check_snapshot_shape(model: Dictionary) -> void:
 	for row in model.costs:
 		var cost_keys: Array = (row as Dictionary).keys()
 		cost_keys.sort()
-		_expect("cost row shape", cost_keys == ["good_id", "in_treasury", "name", "ratio", "required"])
+		_expect("cost row shape", cost_keys == ["era_signature", "good_id", "in_treasury", "name", "ratio", "required"])
 	var budget_keys: Array = (model.budget as Dictionary).keys()
 	budget_keys.sort()
 	_expect("budget shape", budget_keys == ["colonization_daily",

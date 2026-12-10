@@ -272,7 +272,7 @@ static func _relax_minimum_distances(map: MapData, neighbors: PackedInt32Array,
 ## 玩家出生格必须是真燧石格。这里必须用 _raw_reserve：_starter_resource_overlay
 ## 会把燧石补到 MINIMUM_RESERVES["flint"] = 120000，改用 _reserve 判定会恒真。
 static func _has_real_flint(map: MapData, cell_idx: int) -> bool:
-	return _raw_reserve(map, "flint", cell_idx) > 0.0
+	return _raw_reserve(map, "stone", cell_idx) > 0.0
 
 
 static func _real_flint_candidate_count(map: MapData,

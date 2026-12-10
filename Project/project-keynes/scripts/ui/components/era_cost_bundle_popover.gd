@@ -106,17 +106,19 @@ func _clear_content() -> void:
 
 func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) -> void:
 	var done := bool(row.get("done", false))
+	var is_sig := bool(row.get("era_signature", false))
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation", 10)
 	_root.add_child(header)
 
 	var title := Label.new()
-	title.text = String(row.get("name", ""))
+	title.text = ("◆ " if is_sig else "") + String(row.get("name", ""))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 	title.add_theme_font_size_override("font_size", 15)
-	title.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+	title.add_theme_color_override("font_color",
+		UITokens.DOSSIER_BRASS.darkened(0.25) if is_sig else UITokens.DOSSIER_INK)
 	header.add_child(title)
 
 	var readout := Label.new()
@@ -144,10 +146,12 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 
 	if candidates.size() > 1:
 		var caption := Label.new()
-		caption.text = "物资组合 · 以下任意物资均可计入（共 %d 种）" % candidates.size()
+		caption.text = ("本时代新产 · 仅计入以下同代代表产品（共 %d 种可互替）" if is_sig \
+			else "配套物资组合 · 以下任意物资均可计入（共 %d 种）") % candidates.size()
 		caption.add_theme_font_override("font", UITokens.dossier_font("sans"))
 		caption.add_theme_font_size_override("font_size", 12)
-		caption.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		caption.add_theme_color_override("font_color",
+			UITokens.DOSSIER_BRASS.darkened(0.22) if is_sig else UITokens.DOSSIER_INK_MUTED)
 		_root.add_child(caption)
 
 		var grid := GridContainer.new()
@@ -162,6 +166,13 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 			_current_items.append(item)
 			grid.add_child(_build_good_pill(item))
 	else:
+		if is_sig:
+			var sig_note := Label.new()
+			sig_note.text = "本时代新产 · 须由本时代最新工艺生产，不接受旧物资替代"
+			sig_note.add_theme_font_override("font", UITokens.dossier_font("sans"))
+			sig_note.add_theme_font_size_override("font_size", 12)
+			sig_note.add_theme_color_override("font_color", UITokens.DOSSIER_BRASS.darkened(0.22))
+			_root.add_child(sig_note)
 		var good_id := String(row.get("good_id", ""))
 		if not good_id.is_empty():
 			var single := {

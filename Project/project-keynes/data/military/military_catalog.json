@@ -6,7 +6,7 @@
       "repair": {
         "goods": [
           {
-            "good": "bronze_tools",
+            "good": "copper_tools",
             "weight": 1
           },
           {
@@ -15,7 +15,7 @@
           }
         ]
       },
-      "name": "青铜矛兵",
+      "name": "铜甲矛兵",
       "description": "青铜兵器与皮甲让步兵第一次拥有稳定的攻防配比。",
       "class": "line",
       "era": 1,
@@ -70,7 +70,7 @@
       "repair": {
         "goods": [
           {
-            "good": "bronze_tools",
+            "good": "copper_tools",
             "weight": 2
           },
           {
@@ -78,7 +78,7 @@
             "weight": 1
           },
           {
-            "good": "leather",
+            "good": "raw_hide",
             "weight": 1
           }
         ]
@@ -138,7 +138,7 @@
       "repair": {
         "goods": [
           {
-            "good": "bronze_tools",
+            "good": "copper_tools",
             "weight": 2
           },
           {
@@ -146,7 +146,7 @@
             "weight": 1
           },
           {
-            "good": "leather",
+            "good": "raw_hide",
             "weight": 1
           }
         ]
@@ -199,7 +199,7 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
@@ -207,7 +207,7 @@
             "weight": 2
           },
           {
-            "good": "military_electronics",
+            "good": "radio_equipment",
             "weight": 1
           }
         ]
@@ -227,14 +227,14 @@
         {
           "category": "armored_vehicles",
           "core": true,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 4.0,
           "weight": 0.4
         },
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 8.0,
           "weight": 0.4
         },
@@ -271,7 +271,7 @@
             "weight": 1
           },
           {
-            "good": "leather",
+            "good": "raw_hide",
             "weight": 1
           }
         ]
@@ -298,7 +298,7 @@
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 8.0,
           "weight": 0.6
         }
@@ -324,11 +324,11 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
-            "good": "military_electronics",
+            "good": "radio_equipment",
             "weight": 1
           },
           {
@@ -428,11 +428,11 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
-            "good": "military_electronics",
+            "good": "radio_equipment",
             "weight": 1
           },
           {
@@ -456,14 +456,14 @@
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 5,
+          "min_quality": 3,
           "per_100": 10.0,
           "weight": 0.5
         },
         {
           "category": "body_armor",
           "core": false,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 10.0,
           "weight": 0.3
         },
@@ -520,7 +520,7 @@
         {
           "category": "ordnance",
           "core": true,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 6.0,
           "weight": 0.8
         },
@@ -577,7 +577,7 @@
         {
           "category": "ordnance",
           "core": true,
-          "min_quality": 3,
+          "min_quality": 2,
           "per_100": 12.0,
           "weight": 1.0
         }
@@ -607,7 +607,7 @@
             "weight": 1
           },
           {
-            "good": "leather",
+            "good": "raw_hide",
             "weight": 1
           }
         ]
@@ -634,7 +634,7 @@
         {
           "category": "body_armor",
           "core": false,
-          "min_quality": 3,
+          "min_quality": 1,
           "per_100": 15.0,
           "weight": 0.3
         },
@@ -698,7 +698,7 @@
         {
           "category": "body_armor",
           "core": false,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 8.0,
           "weight": 0.35
         },
@@ -762,7 +762,7 @@
         {
           "category": "body_armor",
           "core": false,
-          "min_quality": 3,
+          "min_quality": 1,
           "per_100": 12.0,
           "weight": 0.4
         },
@@ -819,7 +819,7 @@
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 12.0,
           "weight": 1.0
         }
@@ -869,7 +869,7 @@
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 14.0,
           "weight": 1.0
         }
@@ -895,7 +895,7 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
@@ -923,7 +923,7 @@
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 10.0,
           "weight": 0.55
         },
@@ -937,7 +937,7 @@
         {
           "category": "body_armor",
           "core": false,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 6.0,
           "weight": 0.2
         }
@@ -996,7 +996,7 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
@@ -1004,7 +1004,7 @@
             "weight": 2
           },
           {
-            "good": "military_electronics",
+            "good": "radio_equipment",
             "weight": 1
           }
         ]
@@ -1024,14 +1024,14 @@
         {
           "category": "ordnance",
           "core": true,
-          "min_quality": 5,
+          "min_quality": 3,
           "per_100": 4.0,
           "weight": 0.7
         },
         {
           "category": "ammunition",
           "core": false,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 4.0,
           "weight": 0.3
         }
@@ -1138,7 +1138,7 @@
         {
           "category": "firearms",
           "core": true,
-          "min_quality": 3,
+          "min_quality": 2,
           "per_100": 10.0,
           "weight": 1.0
         }
@@ -1214,7 +1214,7 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
@@ -1242,7 +1242,7 @@
         {
           "category": "ordnance",
           "core": true,
-          "min_quality": 4,
+          "min_quality": 2,
           "per_100": 8.0,
           "weight": 0.8
         },
@@ -1275,7 +1275,7 @@
       "repair": {
         "goods": [
           {
-            "good": "precision_tools",
+            "good": "tools",
             "weight": 2
           },
           {
@@ -1303,7 +1303,7 @@
         {
           "category": "armored_vehicles",
           "core": true,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 8.0,
           "weight": 1.0
         }
@@ -1417,7 +1417,7 @@
         {
           "category": "body_armor",
           "core": false,
-          "min_quality": 2,
+          "min_quality": 1,
           "per_100": 12.0,
           "weight": 0.4
         },
@@ -1452,20 +1452,12 @@
       "name": "弹药",
       "goods": [
         {
-          "good": "powder_shot",
+          "good": "cartridges",
           "quality": 1
         },
         {
-          "good": "cartridges",
-          "quality": 2
-        },
-        {
-          "good": "modern_munitions",
-          "quality": 3
-        },
-        {
           "good": "guided_munitions",
-          "quality": 4
+          "quality": 2
         }
       ]
     },
@@ -1474,12 +1466,8 @@
       "name": "装甲车辆",
       "goods": [
         {
-          "good": "early_tanks",
-          "quality": 1
-        },
-        {
           "good": "modern_tanks",
-          "quality": 2
+          "quality": 1
         }
       ]
     },
@@ -1488,20 +1476,12 @@
       "name": "护具",
       "goods": [
         {
-          "good": "hide_armor",
+          "good": "iron_armor",
           "quality": 1
         },
         {
-          "good": "iron_armor",
-          "quality": 2
-        },
-        {
-          "good": "plate_armor",
-          "quality": 3
-        },
-        {
           "good": "ballistic_armor",
-          "quality": 4
+          "quality": 2
         }
       ]
     },
@@ -1524,20 +1504,12 @@
           "quality": 1
         },
         {
-          "good": "flintlocks",
+          "good": "rifles",
           "quality": 2
         },
         {
-          "good": "rifles",
-          "quality": 3
-        },
-        {
-          "good": "automatic_rifles",
-          "quality": 4
-        },
-        {
           "good": "smart_rifles",
-          "quality": 5
+          "quality": 3
         }
       ]
     },
@@ -1556,10 +1528,6 @@
         {
           "good": "iron_weapons",
           "quality": 3
-        },
-        {
-          "good": "steel_blades",
-          "quality": 4
         }
       ]
     },
@@ -1575,15 +1543,11 @@
     },
     {
       "id": "mounts",
-      "name": "坐骑与战车",
+      "name": "坐骑",
       "goods": [
         {
           "good": "horses",
           "quality": 1
-        },
-        {
-          "good": "war_chariots",
-          "quality": 2
         }
       ]
     },
@@ -1592,24 +1556,16 @@
       "name": "火炮",
       "goods": [
         {
-          "good": "siege_engines",
+          "good": "bronze_cannon",
           "quality": 1
         },
         {
-          "good": "bronze_cannon",
+          "good": "steel_artillery",
           "quality": 2
         },
         {
-          "good": "steel_artillery",
-          "quality": 3
-        },
-        {
-          "good": "howitzers",
-          "quality": 4
-        },
-        {
           "good": "missile_launchers",
-          "quality": 5
+          "quality": 3
         }
       ]
     }
@@ -1624,7 +1580,7 @@
             "weight": 1
           },
           {
-            "good": "turf_block",
+            "good": "adobe_brick",
             "weight": 1
           }
         ]
@@ -1640,35 +1596,7 @@
       "build_days": 10,
       "materials": {
         "logs": 20.0,
-        "turf_block": 10.0
-      }
-    },
-    {
-      "id": "palisade_barracks",
-      "repair": {
-        "goods": [
-          {
-            "good": "lumber",
-            "weight": 1
-          },
-          {
-            "good": "adobe_brick",
-            "weight": 1
-          }
-        ]
-      },
-      "name": "木栅兵营",
-      "role": "barracks",
-      "tier": 2,
-      "tech": "tech.military.earthen_ramparts",
-      "capacity": 10,
-      "fort_bonus": 0.0,
-      "training_speed": 1.0,
-      "upkeep": 0.05,
-      "build_days": 20,
-      "materials": {
-        "lumber": 30.0,
-        "adobe_brick": 20.0
+        "adobe_brick": 10.0
       }
     },
     {
@@ -1733,38 +1661,6 @@
       }
     },
     {
-      "id": "drill_depot",
-      "repair": {
-        "goods": [
-          {
-            "good": "bricks",
-            "weight": 2
-          },
-          {
-            "good": "glass",
-            "weight": 1
-          },
-          {
-            "good": "tools",
-            "weight": 1
-          }
-        ]
-      },
-      "name": "操练营",
-      "role": "barracks",
-      "tier": 5,
-      "tech": "tech.military.drill_regulations",
-      "capacity": 100,
-      "fort_bonus": 0.0,
-      "training_speed": 1.0,
-      "upkeep": 1.0,
-      "build_days": 45,
-      "materials": {
-        "bricks": 120.0,
-        "glass": 20.0
-      }
-    },
-    {
       "id": "army_depot",
       "repair": {
         "goods": [
@@ -1773,7 +1669,7 @@
             "weight": 2
           },
           {
-            "good": "cement",
+            "good": "concrete",
             "weight": 2
           },
           {
@@ -1793,7 +1689,7 @@
       "build_days": 60,
       "materials": {
         "steel": 40.0,
-        "cement": 60.0
+        "concrete": 60.0
       }
     },
     {
@@ -1827,67 +1723,6 @@
         "concrete": 100.0,
         "steel": 60.0,
         "electrical_equipment": 10.0
-      }
-    },
-    {
-      "id": "training_complex",
-      "repair": {
-        "goods": [
-          {
-            "good": "concrete",
-            "weight": 2
-          },
-          {
-            "good": "computers",
-            "weight": 1
-          },
-          {
-            "good": "telecom_equipment",
-            "weight": 1
-          }
-        ]
-      },
-      "name": "联合训练中心",
-      "role": "barracks",
-      "tier": 8,
-      "tech": "tech.military.network_centric",
-      "capacity": 800,
-      "fort_bonus": 0.0,
-      "training_speed": 1.0,
-      "upkeep": 15.0,
-      "build_days": 90,
-      "materials": {
-        "concrete": 150.0,
-        "computers": 10.0,
-        "telecom_equipment": 10.0
-      }
-    },
-    {
-      "id": "earthen_rampart",
-      "repair": {
-        "goods": [
-          {
-            "good": "logs",
-            "weight": 1
-          },
-          {
-            "good": "turf_block",
-            "weight": 1
-          }
-        ]
-      },
-      "name": "夯土城垣",
-      "role": "fortification",
-      "tier": 1,
-      "tech": "tech.military.earthen_ramparts",
-      "capacity": 0,
-      "fort_bonus": 0.3,
-      "training_speed": 1.0,
-      "upkeep": 0.05,
-      "build_days": 20,
-      "materials": {
-        "turf_block": 40.0,
-        "logs": 30.0
       }
     },
     {
@@ -2020,7 +1855,7 @@
             "weight": 2
           },
           {
-            "good": "military_electronics",
+            "good": "radio_equipment",
             "weight": 1
           },
           {
@@ -2040,40 +1875,7 @@
       "build_days": 90,
       "materials": {
         "concrete": 300.0,
-        "military_electronics": 20.0
-      }
-    },
-    {
-      "id": "martial_academy",
-      "repair": {
-        "goods": [
-          {
-            "good": "bricks",
-            "weight": 1
-          },
-          {
-            "good": "lumber",
-            "weight": 1
-          }
-        ]
-      },
-      "name": "武学馆",
-      "role": "war_college",
-      "tier": 1,
-      "tech": "tech.military.standing_army",
-      "capacity": 0,
-      "fort_bonus": 0.0,
-      "training_speed": 1.5,
-      "upkeep": 0.2,
-      "build_days": 40,
-      "materials": {
-        "bricks": 60.0,
-        "lumber": 40.0
-      },
-      "national": {
-        "stat": "country.military.organization_recovery_factor",
-        "per_building": 0.05,
-        "cap": 0.25
+        "radio_equipment": 20.0
       }
     },
     {
@@ -2117,44 +1919,6 @@
         "per_building": 0.02,
         "cap": 0.1
       }
-    },
-    {
-      "id": "war_simulation_center",
-      "repair": {
-        "goods": [
-          {
-            "good": "concrete",
-            "weight": 1
-          },
-          {
-            "good": "computers",
-            "weight": 1
-          }
-        ]
-      },
-      "name": "兵棋推演中心",
-      "role": "war_college",
-      "tier": 3,
-      "tech": "tech.military.network_centric",
-      "capacity": 0,
-      "fort_bonus": 0.0,
-      "training_speed": 3.0,
-      "upkeep": 8.0,
-      "build_days": 90,
-      "materials": {
-        "concrete": 120.0,
-        "computers": 8.0
-      },
-      "national": {
-        "stat": "country.military.attack_factor",
-        "per_building": 0.03,
-        "cap": 0.12
-      },
-      "national_extra": {
-        "stat": "country.military.defense_factor",
-        "per_building": 0.03,
-        "cap": 0.12
-      }
     }
   ],
   "supply": {
@@ -2167,36 +1931,29 @@
     },
     "fodder": [
       "grain",
-      "wheat_grain",
-      "corn_grain",
       "gathered_plants"
     ],
     "ammunition": "@ammunition",
     "ammunition_efficiency_q16": {
-      "powder_shot": 65536,
       "cartridges": 85197,
-      "modern_munitions": 104858,
       "guided_munitions": 131072
     },
     "fuel": [
       "refined_fuel"
     ],
     "fuel_autonomous": [
-      "batteries"
+      "electrical_equipment"
     ],
     "upkeep": [
       "stone_spears",
       "bronze_weapons",
       "iron_weapons",
-      "steel_blades",
       "bows",
-      "hide_armor",
       "iron_armor",
-      "plate_armor",
       "matchlocks",
       "rifles",
-      "siege_engines",
-      "early_tanks"
+      "bronze_cannon",
+      "modern_tanks"
     ],
     "equipment": {
       "category_order": [
@@ -2213,17 +1970,13 @@
     "propellant": {
       "category": "propellant",
       "efficiency_q16": {
-        "black_powder": 65536,
-        "smokeless_powder": 131072,
-        "modern_propellant": 170394
+        "black_powder": 98304
       }
     },
     "quality_multiplier_q16": [
       65536,
-      78643,
-      95027,
-      114688,
-      137626
+      91750,
+      124518
     ],
     "condition": {
       "daily_wear_q16": 328,

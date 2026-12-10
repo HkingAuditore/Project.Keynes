@@ -263,6 +263,7 @@ std::shared_ptr<const RuntimeEraAdvancementView> make_view(
         Dictionary row;
         row["good_id"] = good.get("good_id", "");
         row["name"] = good.get("name", good.get("good_id", ""));
+        row["era_signature"] = bool(good.get("era_signature", false));
         row["required"] = need;
         row["in_treasury"] = have;
         row["ratio"] = ratio;
@@ -518,7 +519,7 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
         state.technology_ratio = request.advancement.get("technology_ratio", 0.6);
         state.building_type_eras = request.advancement.get("building_type_eras", PackedInt32Array());
         state.profession_eras = request.advancement.get("profession_eras", PackedInt32Array());
-        state.high_era_share_threshold_bp = request.advancement.get("high_era_share_threshold_bp", 3000);
+        state.high_era_share_threshold_bp = request.advancement.get("high_era_share_threshold_bp", 0);
         state.high_era_share_min_target_era = request.advancement.get("high_era_share_min_target_era", 3);
         const Dictionary regimes = request.advancement.get("political_regimes", Dictionary());
         if (!regimes.is_empty()) {

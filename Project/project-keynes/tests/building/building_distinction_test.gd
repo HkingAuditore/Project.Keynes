@@ -60,8 +60,7 @@ func _init() -> void:
 	_check(profiles.has("early_knowledge_institution"), "universal starter institution remains")
 	_check(Economy.allows_zero_cost_construction(profiles.primitive_clay_pit)
 		and profiles.primitive_clay_pit.construction_good_ids.is_empty(), "clay keeps the zero-material construction entry")
-	_check(profiles.flax_retting_pit.required_technology_tags.has("tech.wild_flax_collection")
-		and profiles.flax_retting_pit.required_technology_tags.has("tech.rainfed_field_system"), "retting requires a surviving upstream fiber route")
+	_check(profiles.has("household_flax_plot"), "flax cultivation route remains")
 	for id in ["cottage_weaving", "improved_domestic_loom"]:
 		var profile = profiles[id]
 		_check(profile.building_kind == "industrial" and profile.economic_sector_id == "manufacturing",
@@ -70,17 +69,14 @@ func _init() -> void:
 			"weaving cannot produce cloth from land: %s" % id)
 		_check(not profile.input_good_ids.is_empty() and profile.input_required_q16[0] == 65536,
 			"weaving requires physical fiber: %s" % id)
-	_check(profiles.cottage_weaving.input_good_ids.has("bast_fiber"), "household bast-fiber recipe")
-	_check(profiles.improved_domestic_loom.input_good_ids.has("flax_fiber"), "improved loom uses retted fiber")
+	_check(profiles.cottage_weaving.input_good_ids.has("flax_fiber"), "household fiber recipe")
+	_check(profiles.improved_domestic_loom.input_good_ids.has("flax_fiber"), "improved loom uses fiber")
 	_check(not profiles.improved_domestic_loom.input_good_ids.has("coal"), "owner-operated loom needs no coal")
-	_check(profiles.textile_mill.input_good_ids.has("coal") and profiles.textile_mill.input_good_ids.has("dyestuff")
-		and not profiles.textile_mill.employee_profession_ids.is_empty(), "steam mill has fuel/dye/employment tradeoff")
+	_check(profiles.textile_mill.input_good_ids.has("coal") and profiles.textile_mill.input_good_ids.has("industrial_chemicals")
+		and not profiles.textile_mill.employee_profession_ids.is_empty(), "steam mill has fuel/chemical/employment tradeoff")
 	_check(profiles.water_powder_mill.condition_signals == PackedInt32Array([9])
 		and profiles.water_powder_mill.condition_values == PackedInt64Array([1]), "water powder mill requires a river")
-	_check(profiles.steam_powder_works.input_good_ids.has("coal")
-		and profiles.steam_powder_works.input_good_ids.has("machine_parts"), "steam powder works uses fuel and machinery")
-	_check(profiles.sharecrop_paddy.employee_profession_ids.has("sharecropper")
-		and profiles.tenant_paddy.employee_profession_ids.has("tenant_farmer"), "rice alternatives employ distinct social classes")
+	_check(profiles.tenant_paddy.employee_profession_ids.has("tenant_farmer"), "tenant paddy employs tenant_farmer")
 	_check(_has_term(technologies["tech.tide_observation"], "country.trade.speed_factor", 0.03), "tide knowledge keeps trade effect")
 	_check(_has_term(technologies["tech.flood_calendar_practice"], "country.climate.flood_loss_factor", -0.06), "flood knowledge keeps loss reduction")
 	for row in network.nodes:

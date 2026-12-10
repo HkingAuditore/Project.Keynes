@@ -73,7 +73,7 @@ static func _starter_route_for_cell(map: MapData, cell_idx: int,
 	if _reserve(map, "wild_game", cell_idx) > 0.0:
 		_append_unique(technologies, "tech.hunting")
 		_append_unique(buildings, "stone_age_hunting_camp")
-		_append_unique(discovered_food_goods, "game_meat")
+		_append_unique(discovered_food_goods, "meat")
 		_append_unique(discovered_food_resources, "wild_game")
 	if discovered_food_goods.is_empty():
 		return _error("starter_food_unavailable", "出生点没有已发现的可运行食物生产方式。")

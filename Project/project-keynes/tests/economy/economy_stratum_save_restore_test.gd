@@ -26,8 +26,8 @@ func _execute() -> void:
 	var base := _configured(catalog, profile)
 	if base == null:
 		return
-	var signature: int = (catalog.signature_keys as PackedStringArray).find("worker|default")
-	var profession: int = (catalog.profession_ids as PackedStringArray).find("worker")
+	var signature: int = (catalog.signature_keys as PackedStringArray).find("industrial_worker|default")
+	var profession: int = (catalog.profession_ids as PackedStringArray).find("industrial_worker")
 	if not _check("worker fixture ids exist", signature >= 0 and profession >= 0):
 		return
 	var boot: Dictionary = base.bootstrap_economy({

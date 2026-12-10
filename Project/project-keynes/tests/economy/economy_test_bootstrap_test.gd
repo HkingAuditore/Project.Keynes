@@ -98,7 +98,7 @@ func _initialize() -> void:
 	var traded_source_map := _make_map()
 	_set_resource_cell(traded_source_map, &"timber", 0, 0.0)
 	_set_resource_cell(traded_source_map, &"fertile_soil", 1, 1000000.0)
-	_set_resource_cell(traded_source_map, &"flint", 1, 1000000.0)
+	_set_resource_cell(traded_source_map, &"stone", 1, 1000000.0)
 	var traded_source: Dictionary = EconomyTestBootstrapScript.build(
 		traded_source_map, facade, 42)
 	_expect("settlement without local forest closes through a populated regional source",
@@ -311,7 +311,7 @@ func _initialize() -> void:
 		(_good_stock(startup_market, "fur") > 0 or
 			_good_stock(startup_market, "cloth") > 0) and
 		_good_stock(startup_market, "logs") > 0 and
-		_good_stock(startup_market, "flint") > 0 and
+		_good_stock(startup_market, "raw_stone") > 0 and
 		_good_stock(startup_market, "chipped_stone_tools") > 0)
 	var cycle: Dictionary = _run_day(ext, 0)
 	_expect("bootstrap economy cycle commits", bool(cycle.get("done", false)) and
@@ -498,7 +498,7 @@ func _make_map() -> MapData:
 		if field == "":
 			continue
 		var values := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
-		if String(profile.id) in ["fertile_soil", "flint", "gold_ore", "stone"]:
+		if String(profile.id) in ["fertile_soil", "gold_ore", "stone"]:
 			values[0] = 1000000.0
 		elif String(profile.id) == "wild_game":
 			values[0] = 1000000.0
@@ -538,7 +538,7 @@ func _make_partitioned_source_map() -> MapData:
 		var values := PackedFloat32Array()
 		values.resize(6)
 		values.fill(0.0)
-		if String(profile.id) in ["fertile_soil", "flint", "stone"]:
+		if String(profile.id) in ["fertile_soil", "stone"]:
 			values[0] = 1000000.0
 		elif String(profile.id) == "timber":
 			values[0] = 1000000.0
@@ -578,12 +578,11 @@ func _make_distributed_source_map() -> MapData:
 		match String(profile.id):
 			"fertile_soil":
 				values[0] = 1000000.0
-			"flint":
+			"stone":
 				values[1] = 1000000.0
+				values[3] = 1000000.0
 			"timber", "wild_game":
 				values[2] = 1000000.0
-			"stone":
-				values[3] = 1000000.0
 		map.set(field, values)
 	return map
 
@@ -1041,7 +1040,6 @@ func _fixture_respects_test_collector_caps(fixture: Dictionary, facade) -> bool:
 	var counts: PackedInt64Array = packet.get("building_counts", PackedInt64Array())
 	var stable_ids: PackedStringArray = facade.building_type_ids()
 	var caps := {
-		"flint_quarry": 1,
 		"household_weaving_shelter": 2,
 		"placer_gold_working": 1,
 		"stone_age_hunting_camp": 12,

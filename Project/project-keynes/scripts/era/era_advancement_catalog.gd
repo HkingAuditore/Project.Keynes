@@ -26,7 +26,10 @@ const GOODS_SCALE := 1000
 ## 必修 11–25 项，约留 55% 可放弃空间；科技仍是必达条件，只是不再要求跑完大半个时代。
 const TECH_COMPLETION_RATIO := 0.45
 const CONDITIONS_REQUIRED := 3
-const HIGH_ERA_SHARE_THRESHOLD_BP := 3000
+## v8：取消「高时代职业/建筑占比」硬门槛（置 0），全部时代回归直观的「4 选 3」总量门槛
+## （科技必需 + 人口/建筑/贸易任选其二）；时代进步感改由「本时代新产（era_signature）」
+## 双层收购篮承担，杜绝用旧时代低阶物资混过晋升收购。
+const HIGH_ERA_SHARE_THRESHOLD_BP := 0
 const HIGH_ERA_SHARE_MIN_TARGET_ERA := 3
 const MIN_TARGET_ERA := 1
 const MAX_ERA_INDEX := 10
@@ -56,138 +59,183 @@ const TRADE_ORDERS_PER_CELL := [0, 50, 100, 200, 400, 800, 1500, 3000, 6000, 120
 const PROCUREMENT_MULTIPLIERS := [0, 50, 60, 75, 90, 110, 135, 160, 190, 225, 265]
 
 ## Goods are chosen from what a country can already produce in the era it is
-## leaving (technology tags of each good resolve to that era or earlier).
+## leaving (technology tags and hard inputs of each good resolve to that era or earlier).
 ## They must also be **actually buyable**: the first advancement happens in the
-## opening economy, whose local market only trades clothing / game_meat /
+## opening economy, whose local market only trades clothing / meat /
 ## gathered_plants / logs (verified in a real session). A good that nobody
 ## produces yet stalls the purchase forever at partial progress — flint did.
+##
+## v8 双层收购架构（target_era >= 2）：
+## - `era_signature = true`（本时代新产专槽，每代 2–3 槽）：严格限定离开该时代时新解锁的
+##   代表性工艺产品，允许同代不同路线互替（防止内陆/和平流派卡死），禁止用旧时代低阶物资混充。
+## - `era_signature = false`（当代配套槽，每代 1–2 槽）：支撑时代跃迁的同期基础建材、能源或原料。
 ## Each procurement row defines a functional category (`category_id`, `category_name`)
-## backed by pairwise-disjoint substitutable `candidate_good_ids` (all producible in
-## the era the country is leaving or earlier). `good_id` remains the canonical primary
-## good so legacy callers, icons, and save migrations continue to work seamlessly.
+## backed by pairwise-disjoint substitutable `candidate_good_ids`. `good_id` remains the
+## canonical primary good so legacy callers, icons, and save migrations continue to work.
 const PROCUREMENT := [
 	[],
-	# stone -> agrarian
+	# stone -> agrarian（开局石器经济，确保首日市场即可购齐）
 	[{"category_id": "stone_building_material", "category_name": "营建原材", "good_id": "logs",
-			"candidate_good_ids": ["logs", "raw_stone", "turf_block", "reed_bundle"],
+			"candidate_good_ids": ["logs", "raw_stone", "adobe_brick"],
+			"era_signature": false,
 			"per_cell": 20 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
 		{"category_id": "stone_staple_food", "category_name": "基础口粮", "good_id": "gathered_plants",
-			"candidate_good_ids": ["gathered_plants", "fish", "prepared_staples", "wheat_grain", "rice_grain", "corn_grain", "potatoes"],
+			"candidate_good_ids": ["gathered_plants", "fish", "prepared_staples", "grain", "rice_grain", "potatoes"],
+			"era_signature": false,
 			"per_cell": 30 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"category_id": "stone_protein_raiment", "category_name": "狩猎衣被", "good_id": "game_meat",
-			"candidate_good_ids": ["game_meat", "clothing", "raw_hide", "fur"],
+		{"category_id": "stone_protein_raiment", "category_name": "狩猎衣被", "good_id": "meat",
+			"candidate_good_ids": ["meat", "clothing", "raw_hide", "fur"],
+			"era_signature": false,
 			"per_cell": 15 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
-	# agrarian -> kingdom
-	[{"category_id": "agrarian_masonry", "category_name": "营造砌材", "good_id": "adobe_brick",
-			"candidate_good_ids": ["adobe_brick", "bricks", "raw_stone", "lumber"],
-			"per_cell": 25 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"category_id": "agrarian_vessels_cloth", "category_name": "盛储织物", "good_id": "pottery",
-			"candidate_good_ids": ["pottery", "cloth", "clothing", "reed_bundle"],
+	# agrarian -> kingdom（农耕新产：铜器冶铸、砖木营造、织造盐饮 + 农牧配套）
+	[{"category_id": "agrarian_copper_craft", "category_name": "铜器冶铸", "good_id": "copper_tools",
+			"candidate_good_ids": ["copper_tools", "copper", "bronze_weapons"],
+			"era_signature": true,
+			"per_cell": 5 * GOODS_SCALE, "floor": 12 * GOODS_SCALE},
+		{"category_id": "agrarian_bricks_lumber", "category_name": "砖木营造", "good_id": "bricks",
+			"candidate_good_ids": ["bricks", "lumber"],
+			"era_signature": true,
+			"per_cell": 20 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
+		{"category_id": "agrarian_textile_provisions", "category_name": "织造盐饮", "good_id": "cloth",
+			"candidate_good_ids": ["cloth", "beverages", "salt", "edible_oil"],
+			"era_signature": true,
 			"per_cell": 15 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
-		{"category_id": "agrarian_early_tools", "category_name": "早期工具", "good_id": "copper_tools",
-			"candidate_good_ids": ["copper_tools", "bronze_tools", "chipped_stone_tools", "flint"],
-			"per_cell": 5 * GOODS_SCALE, "floor": 12 * GOODS_SCALE}],
-	# kingdom -> empire
-	[{"category_id": "kingdom_masonry_binder", "category_name": "砖石灰浆", "good_id": "bricks",
-			"candidate_good_ids": ["bricks", "adobe_brick", "lime", "limestone"],
-			"per_cell": 25 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
-		{"category_id": "kingdom_metallurgy", "category_name": "冶铸金属", "good_id": "wrought_iron",
-			"candidate_good_ids": ["wrought_iron", "tools", "bronze_tools", "copper_tools", "copper"],
+		{"category_id": "agrarian_supporting_base", "category_name": "农牧基建", "good_id": "charcoal",
+			"candidate_good_ids": ["charcoal", "pottery", "adobe_brick", "wool", "livestock_products"],
+			"era_signature": false,
+			"per_cell": 20 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
+	# kingdom -> empire（王国新产：铁器冶锻、造纸玻璃、构件采煤 + 王国配套）
+	[{"category_id": "kingdom_iron_forging", "category_name": "铁器冶锻", "good_id": "wrought_iron",
+			"candidate_good_ids": ["wrought_iron", "tools", "iron_weapons", "iron_armor"],
+			"era_signature": true,
 			"per_cell": 8 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
-		{"category_id": "kingdom_records_wares", "category_name": "典籍器皿", "good_id": "manuscripts",
-			"candidate_good_ids": ["manuscripts", "paper", "glassware", "pottery"],
-			"per_cell": 4 * GOODS_SCALE, "floor": 12 * GOODS_SCALE},
-		{"category_id": "kingdom_heavy_timber_stone", "category_name": "大宗石木", "good_id": "raw_stone",
-			"candidate_good_ids": ["raw_stone", "lumber", "construction_components"],
-			"per_cell": 30 * GOODS_SCALE, "floor": 90 * GOODS_SCALE}],
-	# empire -> exploration
-	[{"category_id": "empire_craft_tools", "category_name": "工匠器械", "good_id": "tools",
-			"candidate_good_ids": ["tools", "steel_blades", "wrought_iron", "bronze_tools"],
-			"per_cell": 8 * GOODS_SCALE, "floor": 30 * GOODS_SCALE},
-		{"category_id": "empire_ship_timber", "category_name": "舟车木作", "good_id": "lumber",
-			"candidate_good_ids": ["lumber", "construction_components", "logs"],
-			"per_cell": 30 * GOODS_SCALE, "floor": 100 * GOODS_SCALE},
-		{"category_id": "empire_textiles_leather", "category_name": "衣被织革", "good_id": "cloth",
-			"candidate_good_ids": ["cloth", "clothing", "fine_clothing", "leather", "leather_goods", "footwear"],
+		{"category_id": "kingdom_paper_glass", "category_name": "造纸玻璃", "good_id": "paper",
+			"candidate_good_ids": ["paper", "glass"],
+			"era_signature": true,
+			"per_cell": 6 * GOODS_SCALE, "floor": 18 * GOODS_SCALE},
+		{"category_id": "kingdom_masonry_coal", "category_name": "构件采煤", "good_id": "construction_components",
+			"candidate_good_ids": ["construction_components", "coal", "leather", "fertilizer"],
+			"era_signature": true,
 			"per_cell": 20 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"category_id": "empire_furnishings", "category_name": "日用器物", "good_id": "furniture",
-			"candidate_good_ids": ["furniture", "fine_furniture", "metal_housewares", "glassware", "soap"],
-			"per_cell": 10 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
-	# exploration -> enlightenment
-	[{"category_id": "exploration_paper_media", "category_name": "纸张卷册", "good_id": "paper",
-			"candidate_good_ids": ["paper", "manuscripts", "packaging"],
-			"per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
-		{"category_id": "exploration_mineral_binder", "category_name": "硅酸盐材", "good_id": "lime",
-			"candidate_good_ids": ["lime", "glass", "bricks", "raw_stone"],
+		{"category_id": "kingdom_supporting_base", "category_name": "王国工建", "good_id": "bricks",
+			"candidate_good_ids": ["bricks", "lumber", "horses", "charcoal"],
+			"era_signature": false,
+			"per_cell": 25 * GOODS_SCALE, "floor": 80 * GOODS_SCALE}],
+	# empire -> exploration（帝国新产：典籍木器、华服日化、火药铜炮 + 帝国配套）
+	[{"category_id": "empire_printing_craft", "category_name": "典籍木器", "good_id": "printed_materials",
+			"candidate_good_ids": ["printed_materials", "furniture"],
+			"era_signature": true,
+			"per_cell": 10 * GOODS_SCALE, "floor": 30 * GOODS_SCALE},
+		{"category_id": "empire_court_goods", "category_name": "华服日化", "good_id": "fine_clothing",
+			"candidate_good_ids": ["fine_clothing", "soap"],
+			"era_signature": true,
+			"per_cell": 12 * GOODS_SCALE, "floor": 35 * GOODS_SCALE},
+		{"category_id": "empire_gunpowder_ordnance", "category_name": "火药铜炮", "good_id": "black_powder",
+			"candidate_good_ids": ["black_powder", "bronze_cannon", "sulfur"],
+			"era_signature": true,
+			"per_cell": 8 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
+		{"category_id": "empire_supporting_base", "category_name": "帝国材器", "good_id": "tools",
+			"candidate_good_ids": ["tools", "wrought_iron", "construction_components", "lumber"],
+			"era_signature": false,
+			"per_cell": 25 * GOODS_SCALE, "floor": 80 * GOODS_SCALE}],
+	# exploration -> enlightenment（探索新产：远洋新材、火器炸药 + 典籍玻璃/造船工料配套）
+	[{"category_id": "exploration_oceanic_rubber", "category_name": "远洋新材", "good_id": "oceanic_vessels",
+			"candidate_good_ids": ["oceanic_vessels", "natural_rubber"],
+			"era_signature": true,
+			"per_cell": 8 * GOODS_SCALE, "floor": 30 * GOODS_SCALE},
+		{"category_id": "exploration_firearms_explosives", "category_name": "火器炸药", "good_id": "explosives",
+			"candidate_good_ids": ["explosives", "matchlocks"],
+			"era_signature": true,
+			"per_cell": 10 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
+		{"category_id": "exploration_print_glass", "category_name": "典籍玻璃", "good_id": "printed_materials",
+			"candidate_good_ids": ["printed_materials", "glass", "paper"],
+			"era_signature": false,
 			"per_cell": 15 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"category_id": "exploration_print_maritime", "category_name": "印本远航", "good_id": "printed_materials",
-			"candidate_good_ids": ["printed_materials", "oceanic_vessels", "glassware"],
-			"per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
-		{"category_id": "exploration_precision_metal", "category_name": "精工器物", "good_id": "tools",
-			"candidate_good_ids": ["tools", "steel_blades", "metal_housewares", "explosives"],
-			"per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
-	# enlightenment -> steam
-	[{"category_id": "enlightenment_industrial_fuel", "category_name": "工业燃料", "good_id": "coal",
-			"candidate_good_ids": ["coal", "charcoal"],
-			"per_cell": 60 * GOODS_SCALE, "floor": 250 * GOODS_SCALE},
-		{"category_id": "enlightenment_structural_metal", "category_name": "结构金属", "good_id": "wrought_iron",
-			"candidate_good_ids": ["wrought_iron", "copper", "bronze_tools"],
-			"per_cell": 25 * GOODS_SCALE, "floor": 100 * GOODS_SCALE},
-		{"category_id": "enlightenment_modern_masonry", "category_name": "近代建材", "good_id": "cement",
-			"candidate_good_ids": ["cement", "bricks", "lime", "construction_components"],
+		{"category_id": "exploration_metal_timber", "category_name": "造船工料", "good_id": "tools",
+			"candidate_good_ids": ["tools", "lumber", "cloth", "wrought_iron"],
+			"era_signature": false,
+			"per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE}],
+	# enlightenment -> steam（启蒙新产：近代混凝土、近代食品 + 煤铁能源/启蒙工技配套）
+	[{"category_id": "enlightenment_concrete", "category_name": "近代混凝土", "good_id": "concrete",
+			"candidate_good_ids": ["concrete"],
+			"era_signature": true,
 			"per_cell": 20 * GOODS_SCALE, "floor": 80 * GOODS_SCALE},
-		{"category_id": "enlightenment_prime_movers", "category_name": "动力与精密", "good_id": "steam_engines",
-			"candidate_good_ids": ["steam_engines", "precision_tools", "scientific_instruments", "tools"],
-			"per_cell": 2 * GOODS_SCALE, "floor": 8 * GOODS_SCALE}],
-	# steam -> electrical
-	[{"category_id": "steam_structural_steel", "category_name": "工业钢铁", "good_id": "steel",
-			"candidate_good_ids": ["steel", "wrought_iron"],
-			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"category_id": "steam_heavy_machinery", "category_name": "重型装备", "good_id": "railway_equipment",
-			"candidate_good_ids": ["railway_equipment", "steam_engines", "industrial_machinery", "agricultural_machinery", "machine_parts"],
-			"per_cell": 4 * GOODS_SCALE, "floor": 20 * GOODS_SCALE},
-		{"category_id": "steam_modern_concrete", "category_name": "现代建材", "good_id": "concrete",
-			"candidate_good_ids": ["concrete", "cement", "glass", "construction_components"],
-			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"category_id": "steam_chemical_inputs", "category_name": "近代化工", "good_id": "industrial_chemicals",
-			"candidate_good_ids": ["industrial_chemicals", "coke", "fertilizer", "dyestuff", "explosives"],
-			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
-	# electrical -> atomic
-	[{"category_id": "electrical_power_gear", "category_name": "电力器材", "good_id": "electrical_equipment",
-			"candidate_good_ids": ["electrical_equipment", "electricity", "batteries", "wire"],
-			"per_cell": 8 * GOODS_SCALE, "floor": 40 * GOODS_SCALE},
-		{"category_id": "electrical_drive_systems", "category_name": "动力总成", "good_id": "electric_motor",
-			"candidate_good_ids": ["electric_motor", "engines", "automobiles", "industrial_machinery"],
+		{"category_id": "enlightenment_processed_food", "category_name": "近代食品", "good_id": "processed_food",
+			"candidate_good_ids": ["processed_food"],
+			"era_signature": true,
+			"per_cell": 15 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "enlightenment_coal_iron", "category_name": "煤铁能源", "good_id": "coal",
+			"candidate_good_ids": ["coal", "wrought_iron", "tools"],
+			"era_signature": false,
+			"per_cell": 45 * GOODS_SCALE, "floor": 180 * GOODS_SCALE},
+		{"category_id": "enlightenment_explosives_print", "category_name": "启蒙工技", "good_id": "explosives",
+			"candidate_good_ids": ["explosives", "printed_materials", "oceanic_vessels", "glass"],
+			"era_signature": false,
+			"per_cell": 12 * GOODS_SCALE, "floor": 50 * GOODS_SCALE}],
+	# steam -> electrical（蒸汽新产：工业钢材、蒸汽重机、近代化工 + 蒸汽基建配套）
+	[{"category_id": "steam_industrial_steel", "category_name": "工业钢材", "good_id": "steel",
+			"candidate_good_ids": ["steel", "rifles", "steel_artillery"],
+			"era_signature": true,
+			"per_cell": 25 * GOODS_SCALE, "floor": 120 * GOODS_SCALE},
+		{"category_id": "steam_prime_machinery", "category_name": "蒸汽重机", "good_id": "steam_engines",
+			"candidate_good_ids": ["steam_engines", "industrial_machinery", "railway_equipment"],
+			"era_signature": true,
 			"per_cell": 5 * GOODS_SCALE, "floor": 25 * GOODS_SCALE},
-		{"category_id": "electrical_modern_energy", "category_name": "现代燃料", "good_id": "refined_fuel",
-			"candidate_good_ids": ["refined_fuel", "crude_oil", "coke", "coal"],
-			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"category_id": "electrical_precision_parts", "category_name": "精密机件", "good_id": "machine_parts",
-			"candidate_good_ids": ["machine_parts", "precision_tools", "scientific_instruments", "steel"],
-			"per_cell": 8 * GOODS_SCALE, "floor": 40 * GOODS_SCALE}],
-	# atomic -> information
-	[{"category_id": "atomic_polymers", "category_name": "高分子材", "good_id": "plastics",
-			"candidate_good_ids": ["plastics", "petrochemicals", "synthetic_fiber", "synthetic_rubber", "industrial_chemicals"],
-			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE},
-		{"category_id": "atomic_electronics", "category_name": "电子电工", "good_id": "electronic_components",
-			"candidate_good_ids": ["electronic_components", "radio_equipment", "insulated_cable", "household_appliances", "electrical_equipment"],
+		{"category_id": "steam_industrial_chemicals", "category_name": "近代化工", "good_id": "industrial_chemicals",
+			"candidate_good_ids": ["industrial_chemicals"],
+			"era_signature": true,
 			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
-		{"category_id": "atomic_biomed_chemicals", "category_name": "现代医药", "good_id": "pharmaceuticals",
-			"candidate_good_ids": ["pharmaceuticals", "antibiotics", "detergent", "processed_food"],
-			"per_cell": 15 * GOODS_SCALE, "floor": 75 * GOODS_SCALE},
-		{"category_id": "atomic_advanced_machinery", "category_name": "先进装备", "good_id": "industrial_machinery",
-			"candidate_good_ids": ["industrial_machinery", "aluminum", "stainless_steel", "automobiles"],
-			"per_cell": 6 * GOODS_SCALE, "floor": 30 * GOODS_SCALE}],
-	# information -> intelligent
-	[{"category_id": "info_computing_systems", "category_name": "计算终端", "good_id": "computers",
-			"candidate_good_ids": ["computers", "industrial_machinery", "scientific_instruments"],
-			"per_cell": 10 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"category_id": "info_integrated_circuits", "category_name": "集成电路", "good_id": "semiconductors",
-			"candidate_good_ids": ["semiconductors", "electronic_components"],
-			"per_cell": 10 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
-		{"category_id": "info_telecom_networks", "category_name": "现代通信", "good_id": "telecom_equipment",
-			"candidate_good_ids": ["telecom_equipment", "radio_equipment", "insulated_cable"],
-			"per_cell": 6 * GOODS_SCALE, "floor": 40 * GOODS_SCALE}],
+		{"category_id": "steam_supporting_infra", "category_name": "蒸汽基建", "good_id": "concrete",
+			"candidate_good_ids": ["concrete", "coal", "construction_components", "glass"],
+			"era_signature": false,
+			"per_cell": 30 * GOODS_SCALE, "floor": 150 * GOODS_SCALE}],
+	# electrical -> atomic（电气新产：电力引擎、石油燃料、现代医药 + 重工基干配套）
+	[{"category_id": "electrical_power_drive", "category_name": "电力引擎", "good_id": "electricity",
+			"candidate_good_ids": ["electricity", "engines"],
+			"era_signature": true,
+			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
+		{"category_id": "electrical_oil_fuel", "category_name": "石油燃料", "good_id": "refined_fuel",
+			"candidate_good_ids": ["refined_fuel", "crude_oil"],
+			"era_signature": true,
+			"per_cell": 25 * GOODS_SCALE, "floor": 120 * GOODS_SCALE},
+		{"category_id": "electrical_pharma", "category_name": "现代医药", "good_id": "pharmaceuticals",
+			"candidate_good_ids": ["pharmaceuticals"],
+			"era_signature": true,
+			"per_cell": 12 * GOODS_SCALE, "floor": 60 * GOODS_SCALE},
+		{"category_id": "electrical_supporting_steel", "category_name": "重工基干", "good_id": "steel",
+			"candidate_good_ids": ["steel", "industrial_machinery", "industrial_chemicals", "concrete"],
+			"era_signature": false,
+			"per_cell": 15 * GOODS_SCALE, "floor": 75 * GOODS_SCALE}],
+	# atomic -> information（原子新产：电子电器、合成材料、轻金属核材 + 现代能源医药配套）
+	[{"category_id": "atomic_electronics_appliances", "category_name": "电子电器", "good_id": "electronic_components",
+			"candidate_good_ids": ["electronic_components", "radio_equipment", "electrical_equipment", "household_appliances"],
+			"era_signature": true,
+			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
+		{"category_id": "atomic_synthetic_polymers", "category_name": "合成材料", "good_id": "plastics",
+			"candidate_good_ids": ["plastics", "synthetic_fiber", "ballistic_armor"],
+			"era_signature": true,
+			"per_cell": 25 * GOODS_SCALE, "floor": 120 * GOODS_SCALE},
+		{"category_id": "atomic_light_nuclear_metals", "category_name": "轻金属核材", "good_id": "aluminum",
+			"candidate_good_ids": ["aluminum", "nuclear_fuel", "rare_earth_metals"],
+			"era_signature": true,
+			"per_cell": 10 * GOODS_SCALE, "floor": 50 * GOODS_SCALE},
+		{"category_id": "atomic_supporting_modern", "category_name": "现代能源医药", "good_id": "refined_fuel",
+			"candidate_good_ids": ["refined_fuel", "pharmaceuticals", "automobiles", "engines"],
+			"era_signature": false,
+			"per_cell": 15 * GOODS_SCALE, "floor": 75 * GOODS_SCALE}],
+	# information -> intelligent（信息新产：计算系统、电子与制导 + 先进材装配套）
+	[{"category_id": "info_computing_systems", "category_name": "计算系统", "good_id": "computers",
+			"candidate_good_ids": ["computers"],
+			"era_signature": true,
+			"per_cell": 8 * GOODS_SCALE, "floor": 45 * GOODS_SCALE},
+		{"category_id": "info_precision_comms", "category_name": "电子与制导", "good_id": "electronic_components",
+			"candidate_good_ids": ["electronic_components", "radio_equipment", "guided_munitions", "missile_launchers"],
+			"era_signature": true,
+			"per_cell": 10 * GOODS_SCALE, "floor": 55 * GOODS_SCALE},
+		{"category_id": "info_supporting_materials", "category_name": "先进材装", "good_id": "plastics",
+			"candidate_good_ids": ["plastics", "aluminum", "electrical_equipment", "nuclear_fuel"],
+			"era_signature": false,
+			"per_cell": 15 * GOODS_SCALE, "floor": 75 * GOODS_SCALE}],
 ]
 
 static var _eras_cache: Array[Dictionary] = []
@@ -230,7 +278,8 @@ static func is_valid_target(target_era: int) -> bool:
 
 
 static func uses_high_era_share(target_era: int) -> bool:
-	return is_valid_target(target_era) and target_era >= HIGH_ERA_SHARE_MIN_TARGET_ERA
+	return HIGH_ERA_SHARE_THRESHOLD_BP > 0 and is_valid_target(target_era) \
+		and target_era >= HIGH_ERA_SHARE_MIN_TARGET_ERA
 
 
 static func min_qualifying_era(target_era: int) -> int:
@@ -428,3 +477,15 @@ static func candidate_good_ids_for(target_era: int, good_id: String) -> PackedSt
 				out.append(String(cand))
 			return out
 	return out
+
+
+## Whether `(target_era, primary_good_id)` is an era-signature procurement slot
+## (strictly current-era newly unlocked products, no legacy early-era substitutes).
+static func is_era_signature_slot(target_era: int, good_id: String) -> bool:
+	if not is_valid_target(target_era):
+		return false
+	for row_value in PROCUREMENT[target_era]:
+		var row: Dictionary = row_value
+		if String(row.get("good_id", "")) == good_id:
+			return bool(row.get("era_signature", false))
+	return false

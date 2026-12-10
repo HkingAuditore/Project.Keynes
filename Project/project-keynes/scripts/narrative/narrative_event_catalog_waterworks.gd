@@ -105,7 +105,7 @@ static func append_waterworks_events(catalog) -> void:
 			{
 				"condition": {
 					"op": Op.MARKET_GOOD_PRICE_RATIO_GTE,
-					"target_key": "wheat_grain",
+					"target_key": "grain",
 					"float_value": 1.15,
 				},
 				"add_weight": 30,

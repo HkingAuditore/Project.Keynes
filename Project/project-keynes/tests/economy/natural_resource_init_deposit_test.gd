@@ -382,23 +382,23 @@ func _test_mineral_abundance(profiles: Array) -> void:
 		_seed_mineral_test_map(gen, rich, cfg, use_native)
 		cfg.map_source = "pkmap"
 		_seed_mineral_test_map(gen, authored, cfg, use_native)
-		var baseline := _res_arr(standard, profiles, "flint")
-		var lean := _res_arr(poor, profiles, "flint")
-		var abundant := _res_arr(rich, profiles, "flint")
+		var baseline := _res_arr(standard, profiles, "copper_ore")
+		var lean := _res_arr(poor, profiles, "copper_ore")
+		var abundant := _res_arr(rich, profiles, "copper_ore")
 		var lean_count := _deposit_cells(lean)
 		var standard_count := _deposit_cells(baseline)
 		var abundant_count := _deposit_cells(abundant)
-		print("[mineral-density] native=%s flint=%d/%d/%d" % [
+		print("[mineral-density] native=%s copper_ore=%d/%d/%d" % [
 			use_native, lean_count, standard_count, abundant_count])
-		_expect("flint deposit cells increase across the density range",
+		_expect("copper_ore deposit cells increase across the density range",
 			0 < lean_count and lean_count < standard_count and standard_count < abundant_count)
-		_expect("flint reserve budget stays stable across the density range",
+		_expect("copper_ore reserve budget stays stable across the density range",
 			is_equal_approx(_reserve_total(lean), _reserve_total(baseline))
 			and is_equal_approx(_reserve_total(baseline), _reserve_total(abundant)))
 		_expect("mineral density preserves agricultural capacity",
 			_res_arr(poor, profiles, "arable_land") == _res_arr(rich, profiles, "arable_land"))
 		_expect("authored maps use standard mineral deposits",
-			_res_arr(authored, profiles, "flint") == baseline)
+			_res_arr(authored, profiles, "copper_ore") == baseline)
 
 
 func _deposit_cells(reserves: PackedFloat32Array) -> int:

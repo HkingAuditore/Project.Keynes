@@ -24,7 +24,7 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
     _good_ids = packed_strings(catalog, "good_ids");
     _family_corn_good_id = -1;
     for (size_t i = 0; i < _good_ids.size(); ++i) {
-        if (_good_ids[i] == "corn_grain") {
+        if (_good_ids[i] == "grain") {
             _family_corn_good_id = static_cast<int32_t>(i);
             break;
         }
@@ -462,7 +462,7 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
         const BuildingType &building = _building_types[type];
         uint32_t mask = 0;
         if (id.find("landed_estate") != std::string::npos ||
-            type_outputs(type, "corn_grain"))
+            type_outputs(type, "grain"))
             mask |= practice_bit(PRACTICE_MAIZE_SELECTION);
         if (building.production_climate_profile_id >= 0 &&
             building.production_climate_profile_id <
@@ -503,9 +503,9 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             id == "industrial_research_laboratory" ||
             type_has_technology(type, "tech.climate_modeling"))
             mask |= practice_bit(PRACTICE_CLIMATE_MODELING);
-        if (type_outputs(type, "corn_grain") || type_outputs(type, "wheat_grain") ||
+        if (type_outputs(type, "grain") ||
             type_outputs(type, "rice_grain") || type_outputs(type, "potatoes") ||
-            type_outputs(type, "seed_cotton"))
+            type_outputs(type, "cotton_fiber"))
             mask |= practice_bit(PRACTICE_SEED_SAVING);
         if (building.production_climate_profile_id >= 0 &&
             building.production_climate_profile_id <
@@ -537,15 +537,18 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             mask |= practice_bit(PRACTICE_KILN_TEMPERATURE);
         if (type_outputs(type, "printed_materials"))
             mask |= practice_bit(PRACTICE_PRINT_CALIBRATION);
-        if (id.rfind("steam_", 0) == 0 || id == "atmospheric_engine_workshop")
+        if (id.rfind("steam_", 0) == 0 || id == "steam_engine_works")
             mask |= practice_bit(PRACTICE_STEAM_SEALING);
-        if (type_outputs(type, "electric_motor") ||
+        if (type_outputs(type, "engines") ||
+            type_outputs(type, "electrical_equipment") ||
             type_has_technology(type, "tech.electric_motors"))
             mask |= practice_bit(PRACTICE_MOTOR_WINDING);
-        if (type_has_technology(type, "tech.assembly_line") ||
+        if (id == "automobiles_plant" || id == "industrial_machinery_plant" ||
+            type_has_technology(type, "tech.assembly_line") ||
             type_has_technology(type, "tech.mass_production"))
             mask |= practice_bit(PRACTICE_ASSEMBLY_LINE);
-        if (type_has_technology(type, "tech.digital_control") ||
+        if (id == "autonomous_systems_plant" || id == "computers_plant" ||
+            type_has_technology(type, "tech.digital_control") ||
             type_has_technology(type, "tech.autonomous_systems") ||
             type_has_technology(type, "tech.robotic_manufacturing"))
             mask |= practice_bit(PRACTICE_DIGITAL_CONTROL);
@@ -558,6 +561,7 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             mask |= practice_bit(PRACTICE_MARITIME_OPERATIONS);
         if (id.find("irrigation") != std::string::npos ||
             id.find("waterworks") != std::string::npos ||
+            id == "hydropower_station" ||
             type_has_technology(type, "tech.canal_engineering") ||
             type_has_technology(type, "tech.hydraulic_engineering") ||
             type_has_technology(type, "tech.hydrological_remote_sensing") ||

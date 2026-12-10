@@ -560,7 +560,7 @@ static func append(catalog) -> void:
 		],
 		"weight_rules": [
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "forestry_worker", "float_value": 0.05},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "agricultural_worker", "float_value": 0.05},
 				"add_weight": 25,
 				"multiplier_q16": MUL_120,
 				"reason": "靠林子吃饭的人还在",

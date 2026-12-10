@@ -34,15 +34,15 @@ func _init() -> void:
 			"pastoral_camp": "pasture", "wool_shed": "pasture", "gathering_ground": "forage",
 			"marine_fish_collector": "fishery", "coal_mine": "mine", "stone_collector": "quarry",
 			"timber_collector": "forestry", "lumber_plant": "forestry", "salt_collector": "saltworks",
-			"brine_boiling_hearth": "saltworks", "oil_collector": "wells",
-			"tannery": "workshop", "bakery": "food", "textile_mill": "textile",
-			"household_loom": "textile", "bloomery": "metallurgy", "steel_plant": "metallurgy",
-			"fired_brick_kiln": "kiln", "open_pottery_hearth": "kiln", "soap_plant": "chemical",
+			"industrial_salt_mine": "saltworks", "oil_collector": "wells",
+			"tannery": "workshop", "staple_kitchen": "food", "textile_mill": "textile",
+			"cottage_weaving": "textile", "bloomery": "metallurgy", "steel_plant": "metallurgy",
+			"bricks_plant": "kiln", "pottery_kiln": "kiln", "soap_plant": "chemical",
 			"steam_engine_works": "machinery", "computers_plant": "electronics",
-			"nuclear_power_plant": "energy", "classical_academy": "knowledge",
-			"merchant_post": "service", "army_depot": "service", "martial_academy": "service",
-			"armor_plate_mill": "metallurgy", "spear_knapper": "workshop",
-			"nitric_acid_plant": "chemical", "mbt_works": "machinery", "drone_factory": "electronics",
+			"nuclear_power_plant": "energy", "scribal_school": "knowledge",
+			"early_merchant_post": "service", "army_depot": "service", "garrison_barracks": "service",
+			"cannon_foundry": "metallurgy", "spear_knapper": "workshop",
+			"propellant_plant": "chemical", "mbt_works": "machinery", "drone_factory": "electronics",
 		}
 		var spot_ok := true
 		for type_id in spot:

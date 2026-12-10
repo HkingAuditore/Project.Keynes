@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 id = &"cotton_fiber"
-display_name = "棉纤维"
+display_name = "棉花"
 semantic_tags = PackedStringArray()
 category_id = &"spinnable_fiber"
 substitution_category_ids = PackedStringArray("spinnable_fiber", "natural_spinnable_fiber", "rag_paper_fiber")
-technology_tags = PackedStringArray("industry.primary", "tech.cotton_ginning", "tech.textile_machinery")
+technology_tags = PackedStringArray("industry.primary", "tech.cotton_gardening", "tech.estate_plantation_management", "tech.wild_cotton_collection")
 reference_max_price = 500000
 price_adjust_q16 = 922
 demand_price_elasticity_q16 = 29491

@@ -152,7 +152,7 @@ static func append(catalog) -> void:
 				"reason": "屋散在田边，各说各的地界",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 20,
 				"multiplier_q16": MUL_110,
 				"reason": "粮贵了，一分地都是口粮",

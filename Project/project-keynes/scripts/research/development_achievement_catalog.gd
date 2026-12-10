@@ -48,13 +48,13 @@ static func definitions() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	_add(out, "development.commodity_crop_variety_2", "两类商品作物形成产出", "exploration",
 		"形成至少两类商品作物的实际产出", MetricType.PRODUCED_GOOD_VARIETY,
-		SubjectKind.GOOD, ["seed_cotton", "cotton_fiber", "flax_fiber", "spices", "latex"], 2, 1)
+		SubjectKind.GOOD, ["cotton_fiber", "flax_fiber", "spices", "natural_rubber"], 2, 1)
 	_add(out, "development.commodity_crop_facilities_4_180d", "商品作物设施稳定经营", "exploration",
 		"保持 4 座商品作物设施活跃 180 日", MetricType.BUILDING_ACTIVE,
 		SubjectKind.BUILDING, ["cotton_garden", "household_flax_plot", "spice_shade_garden"], 4, 180)
 	_add(out, "development.commodity_crop_trade_value_100000", "商品作物贸易资本", "exploration",
 		"累计完成 10 万基础价值的商品作物贸易", MetricType.TRADE_BASE_VALUE,
-		SubjectKind.GOOD, ["seed_cotton", "cotton_fiber", "flax_fiber", "spices", "latex"], 100000, 1)
+		SubjectKind.GOOD, ["cotton_fiber", "flax_fiber", "spices", "natural_rubber"], 100000, 1)
 	_add(out, "development.agricultural_employment_100_360d", "农业就业体系", "exploration",
 		"保持 100 人农业就业 360 日", MetricType.INDUSTRY_EMPLOYMENT,
 		SubjectKind.SECTOR, ["agriculture"], 100, 360)
@@ -156,22 +156,22 @@ static func definitions() -> Array[Dictionary]:
 	# 门槛存在的理由。
 	_add(out, "development.cotton_practice_700_180d", "棉花种植实践", "agrarian",
 		"累计保持棉类建筑合计日产出达到 0.7 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["seed_cotton", "cotton_fiber"], 700, 180, true)
+		SubjectKind.GOOD, ["cotton_fiber"], 700, 180, true)
 	_add(out, "development.fiber_practice_1800_180d", "纤维作物收制实践", "agrarian",
 		"累计保持纤维类建筑合计日产出达到 1.8 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["flax_fiber", "bast_fiber"], 1800, 180, true)
+		SubjectKind.GOOD, ["flax_fiber"], 1800, 180, true)
 	_add(out, "development.spice_practice_180_180d", "香料园圃实践", "agrarian",
 		"累计保持香料类建筑合计日产出达到 0.18 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
 		SubjectKind.GOOD, ["spices"], 180, 180, true)
 	_add(out, "development.rice_practice_800_180d", "稻作经营实践", "agrarian",
 		"累计保持稻作建筑合计日产出达到 0.8 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
 		SubjectKind.GOOD, ["rice_grain"], 800, 180, true)
-	_add(out, "development.grain_practice_800_180d", "谷物经营实践", "agrarian",
-		"累计保持谷物建筑合计日产出达到 0.8 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["wheat_grain", "corn_grain", "potatoes"], 800, 180, true)
-	_add(out, "development.latex_practice_2900_180d", "树液采割实践", "exploration",
-		"累计保持乳胶采集建筑合计日产出达到 2.9 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["latex"], 2900, 180, true)
+	_add(out, "development.grain_practice_800_180d", "谷物与块茎经营实践", "agrarian",
+		"累计保持谷物与马铃薯建筑合计日产出达到 0.8 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
+		SubjectKind.GOOD, ["grain", "potatoes"], 800, 180, true)
+	_add(out, "development.latex_practice_2900_180d", "橡胶采制实践", "exploration",
+		"累计保持橡胶采集建筑合计日产出达到 2.9 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
+		SubjectKind.GOOD, ["natural_rubber"], 2900, 180, true)
 
 	# ─── 产业族实践经验 ──────────────────────────────────────────────────────
 	# 作物之外的产业分支按「货物族」合并成一条信号：一族一条，而不是一建筑一条。
@@ -182,7 +182,7 @@ static func definitions() -> Array[Dictionary]:
 		SubjectKind.GOOD, ["raw_stone", "clay"], 1300, 180, true)
 	_add(out, "development.ore_metal_practice_542_180d", "矿石与金属冶炼实践", "agrarian",
 		"累计保持矿石/金属类建筑合计日产出达到 0.54 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["wrought_iron", "copper", "tin_ore", "iron_ore", "lead_ore"], 542, 180, true)
+		SubjectKind.GOOD, ["wrought_iron", "copper", "copper_ore", "iron_ore"], 542, 180, true)
 	_add(out, "development.timber_practice_541_180d", "木料采制实践", "agrarian",
 		"累计保持木料类建筑合计日产出达到 0.54 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
 		SubjectKind.GOOD, ["logs", "lumber"], 541, 180, true)
@@ -191,8 +191,7 @@ static func definitions() -> Array[Dictionary]:
 		SubjectKind.GOOD, ["salt"], 625, 180, true)
 	_add(out, "development.livestock_practice_812_180d", "畜牧与屠宰实践", "agrarian",
 		"累计保持畜牧/屠宰类建筑合计日产出达到 0.81 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["game_meat", "livestock_products", "meat", "wool", "leather",
-			"dairy_products"], 812, 180, true)
+		SubjectKind.GOOD, ["livestock_products", "meat", "wool", "leather"], 812, 180, true)
 	_add(out, "development.textile_practice_406_180d", "纺织成衣实践", "agrarian",
 		"累计保持纺织/成衣类建筑合计日产出达到 0.41 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
 		SubjectKind.GOOD, ["cloth", "clothing"], 406, 180, true)
@@ -201,7 +200,7 @@ static func definitions() -> Array[Dictionary]:
 		SubjectKind.GOOD, ["pottery", "glass"], 1772, 180, true)
 	_add(out, "development.fuel_practice_1083_180d", "燃料烧制与采掘实践", "agrarian",
 		"累计保持燃料类建筑合计日产出达到 1.08 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
-		SubjectKind.GOOD, ["charcoal", "coal", "coke"], 1083, 180, true)
+		SubjectKind.GOOD, ["charcoal", "coal"], 1083, 180, true)
 	_add(out, "development.fish_practice_1100_180d", "渔业捕捞实践", "agrarian",
 		"累计保持渔业建筑合计日产出达到 1.1 以上共 180 日", MetricType.INDUSTRY_OUTPUT,
 		SubjectKind.GOOD, ["fish"], 1100, 180, true)
@@ -212,8 +211,7 @@ static func definitions() -> Array[Dictionary]:
 		SubjectKind.SECTOR, ["agriculture"], Q16_ONE * 35 / 100, 180, true)
 	_add(out, "development.practice.pastoral_share_25_180d", "畜牧经济实践", "agrarian",
 		"累计保持畜牧类产值占比达到 25% 以上共 180 日", MetricType.OUTPUT_SHARE_Q16,
-		SubjectKind.GOOD, ["game_meat", "livestock_products", "meat", "wool", "leather",
-			"dairy_products"], Q16_ONE * 25 / 100, 180, true)
+		SubjectKind.GOOD, ["livestock_products", "meat", "wool", "leather"], Q16_ONE * 25 / 100, 180, true)
 	_add(out, "development.practice.fishery_share_20_180d", "渔业经济实践", "agrarian",
 		"累计保持渔业产值占比达到 20% 以上共 180 日", MetricType.OUTPUT_SHARE_Q16,
 		SubjectKind.GOOD, ["fish"], Q16_ONE * 20 / 100, 180, true)

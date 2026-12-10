@@ -287,7 +287,7 @@ static func _fallback_start(start_cell: int, precious_resource: String) -> Dicti
 		"pending_knowledge_tech_id": "tech.early_knowledge_institution",
 		"pending_knowledge_building_id": "early_knowledge_institution",
 		"starter_building_ids": buildings,
-		"starter_food_good_ids": PackedStringArray(["gathered_plants", "game_meat"]),
+		"starter_food_good_ids": PackedStringArray(["gathered_plants", "meat"]),
 		"starter_clothing_good_id": "fur",
 		"starter_construction_good_id": "logs",
 		"starter_knowledge_good_id": "technology_points",

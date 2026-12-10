@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = &"early_merchant_post"
-display_name = "早期商栈"
+display_name = "商栈"
 building_kind = "service"
 economic_sector_id = "manufacturing"
 semantic_tags = PackedStringArray("starter.trade", "activity.trade")
@@ -37,7 +37,7 @@ input_quantities_per_day = PackedInt64Array()
 input_required_q16 = PackedInt32Array()
 input_category_ids = PackedStringArray()
 input_min_quality_levels = PackedInt32Array()
-input_candidate_offsets = PackedInt32Array(0)
+input_candidate_offsets = PackedInt32Array()
 input_candidate_good_ids = PackedStringArray()
 input_candidate_efficiency_q16 = PackedInt32Array()
 output_good_ids = PackedStringArray()

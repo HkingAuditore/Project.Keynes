@@ -46,11 +46,11 @@ static func _building_supply_by_good(groups: Array) -> Dictionary:
 static func _household_basic_demand(population: int, supply: Dictionary) -> Dictionary:
 	var demand := {}
 	_add_category_demand(demand, supply, population * 440,
-		{"prepared_staples": true, "bread": true, "grain": true,
+		{"prepared_staples": true, "grain": true,
 		"gathered_plants": true, "potatoes": true})
 	_add_category_demand(demand, supply, population * 144,
-		{"game_meat": true, "meat": true, "fish": true,
-		"canned_fish": true, "dairy_products": true})
+		{"meat": true, "fish": true,
+		"dairy_products": true})
 	_add_category_demand(demand, supply, population * 240,
 		{"vegetables": true, "processed_food": true})
 	_add_category_demand(demand, supply, population * 2, CLOTHING_GOOD_IDS)
@@ -248,8 +248,11 @@ static func _groups_input_coverage_q16(groups: Array) -> int:
 		for i in range(mini(input_ids.size(), input_quantities.size())):
 			if i < input_required_q16.size() and input_required_q16[i] < Q16_ONE:
 				continue
-			var input_id := StringName("category:%s" % String(input_categories[i])) \
+			var category_key := StringName("category:%s" % String(input_categories[i])) \
 				if i < input_categories.size() and String(input_categories[i]) != "" \
+				else StringName()
+			var input_id := category_key \
+				if category_key != StringName() and outputs.has(category_key) \
 				else StringName(input_ids[i])
 			inputs[input_id] = int(inputs.get(input_id, 0)) + \
 				count * int(input_quantities[i])

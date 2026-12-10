@@ -898,7 +898,7 @@
         {
           "axis": 3,
           "selector_kind": 0,
-          "selector_id": "wheat_grain",
+          "selector_id": "grain",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -931,7 +931,7 @@
         {
           "axis": 3,
           "selector_kind": 0,
-          "selector_id": "corn_grain",
+          "selector_id": "grain",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -961,13 +961,6 @@
       "required_resource_ids": [],
       "require_tax_or_subsidy": false,
       "behaviors": [
-        {
-          "axis": 3,
-          "selector_kind": 0,
-          "selector_id": "bread",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
         {
           "axis": 3,
           "selector_kind": 0,
@@ -1037,7 +1030,7 @@
         {
           "axis": 3,
           "selector_kind": 0,
-          "selector_id": "manuscripts",
+          "selector_id": "printed_materials",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -1045,13 +1038,6 @@
           "axis": 3,
           "selector_kind": 0,
           "selector_id": "paper",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 3,
-          "selector_kind": 0,
-          "selector_id": "printed_materials",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1256,13 +1242,6 @@
         {
           "axis": 3,
           "selector_kind": 0,
-          "selector_id": "canned_fish",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 3,
-          "selector_kind": 0,
           "selector_id": "processed_food",
           "factor_q16": 131072,
           "score_term": 0
@@ -1402,7 +1381,7 @@
         {
           "axis": 3,
           "selector_kind": 0,
-          "selector_id": "telecom_equipment",
+          "selector_id": "radio_equipment",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1496,13 +1475,9 @@
       "required_resource_ids": [
         "iron_ore",
         "copper_ore",
-        "tin_ore",
         "gold_ore",
         "silver_ore",
-        "lead_ore",
-        "zinc_ore",
         "bauxite",
-        "manganese_ore",
         "coal",
         "oil"
       ],
@@ -1695,7 +1670,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "hunter",
+          "selector_id": "forager",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1738,7 +1713,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "fisher",
+          "selector_id": "forager",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1788,7 +1763,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "pastoralist",
+          "selector_id": "subsistence_farmer",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1828,28 +1803,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "sharecrop_paddy",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "tenant_rainfed_maize_field",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "tenant_rainfed_wheat_field",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "rainfed_maize_field",
+          "selector_id": "landed_estate",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -1870,27 +1824,6 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "dryland_wheat_field",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "floodplain_maize_plot",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "floodplain_wheat_plot",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
           "selector_id": "highland_tuber_plot",
           "factor_q16": 131072,
           "score_term": 0
@@ -1898,7 +1831,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "bunded_rice_field",
+          "selector_id": "wetland_rice_garden",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1947,7 +1880,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "forestry_worker",
+          "selector_id": "agricultural_worker",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -1977,13 +1910,9 @@
       "required_resource_ids": [
         "iron_ore",
         "copper_ore",
-        "tin_ore",
         "gold_ore",
         "silver_ore",
-        "lead_ore",
-        "zinc_ore",
         "bauxite",
-        "manganese_ore",
         "coal",
         "oil"
       ],
@@ -2000,13 +1929,6 @@
           "axis": 0,
           "selector_kind": 0,
           "selector_id": "coal_mine",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "early_iron_mine",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -2055,13 +1977,6 @@
           "axis": 0,
           "selector_kind": 0,
           "selector_id": "salt_collector",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "solar_salt_pan",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -2738,21 +2653,21 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "steam_rail_works",
+          "selector_id": "railway_equipment_plant",
           "factor_q16": 131072,
           "score_term": 0
         },
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "steam_iron_mine",
+          "selector_id": "iron_ore_collector",
           "factor_q16": 131072,
           "score_term": 0
         },
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "steam_coal_mine",
+          "selector_id": "coal_mine",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -2760,13 +2675,6 @@
           "axis": 0,
           "selector_kind": 0,
           "selector_id": "method_steam_shipping",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "method_steam_engine_works_r9",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -2813,21 +2721,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "electric_motor_plant",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "basic_electrical_equipment_works",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "method_electric_motor_plant_r10",
+          "selector_id": "engines_plant",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -2869,13 +2763,6 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "early_oil_well",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
           "selector_id": "refined_fuel_plant",
           "factor_q16": 131072,
           "score_term": 0
@@ -2883,7 +2770,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "petroleum_worker",
+          "selector_id": "miner",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -2930,14 +2817,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "nuclear_medicine_center",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "method_nuclear_fuel_plant_r10",
+          "selector_id": "pharmaceuticals_plant",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -2970,14 +2850,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "semiconductors_plant",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "basic_semiconductor_fab",
+          "selector_id": "electronic_components_plant",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -3024,7 +2897,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "telecom_equipment_plant",
+          "selector_id": "radio_equipment_works",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -3061,13 +2934,6 @@
       "required_resource_ids": [],
       "require_tax_or_subsidy": false,
       "behaviors": [
-        {
-          "axis": 0,
-          "selector_kind": 0,
-          "selector_id": "precision_farm",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
         {
           "axis": 0,
           "selector_kind": 0,
@@ -3111,7 +2977,7 @@
         {
           "axis": 0,
           "selector_kind": 0,
-          "selector_id": "method_automated_port",
+          "selector_id": "oceanic_shipyard",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3147,20 +3013,6 @@
           "selector_id": "forager",
           "factor_q16": 131072,
           "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "hunter",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "fisher",
-          "factor_q16": 131072,
-          "score_term": 0
         }
       ],
       "description_template": "家族成员成为采集者、猎人或渔民的可能性增加 X%",
@@ -3189,13 +3041,6 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "household_farmer",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "subsistence_farmer",
           "factor_q16": 131072,
           "score_term": 0
@@ -3203,7 +3048,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "scribe",
+          "selector_id": "researcher",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -3241,13 +3086,9 @@
         "timber",
         "iron_ore",
         "copper_ore",
-        "tin_ore",
         "gold_ore",
         "silver_ore",
-        "lead_ore",
-        "zinc_ore",
         "bauxite",
-        "manganese_ore",
         "coal",
         "oil"
       ],
@@ -3256,7 +3097,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "forestry_worker",
+          "selector_id": "agricultural_worker",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -3304,20 +3145,6 @@
           "selector_id": "artisan",
           "factor_q16": 131072,
           "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "journeyman",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "guild_master",
-          "factor_q16": 131072,
-          "score_term": 0
         }
       ],
       "description_template": "家族成员成为学徒、工匠、熟练工或行会师傅的可能性增加 X%",
@@ -3348,13 +3175,6 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "worker",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "industrial_worker",
           "factor_q16": 131072,
           "score_term": 0
@@ -3362,7 +3182,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "construction_worker",
+          "selector_id": "artisan",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3395,35 +3215,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "machinist",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "electrician",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "technician",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "engineer",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "metallurgist",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3463,7 +3255,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "transport_worker",
+          "selector_id": "industrial_worker",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -3541,20 +3333,6 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "lorekeeper",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "scribe",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "scholar",
           "factor_q16": 131072,
           "score_term": 0
@@ -3562,7 +3340,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "natural_philosopher",
+          "selector_id": "researcher",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3595,7 +3373,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "chemist",
+          "selector_id": "engineer",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -3609,14 +3387,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "research_scientist",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "scientist",
+          "selector_id": "scholar",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3649,14 +3420,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "data_scientist",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "ai_researcher",
+          "selector_id": "scholar",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3689,7 +3453,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "cooperative_member",
+          "selector_id": "industrial_worker",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3722,14 +3486,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "corvee_worker",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "indentured_laborer",
+          "selector_id": "serf",
           "factor_q16": 131072,
           "score_term": 0
         }
@@ -3759,13 +3516,6 @@
       "required_resource_ids": [],
       "require_tax_or_subsidy": false,
       "behaviors": [
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "enslaved_laborer",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
         {
           "axis": 1,
           "selector_kind": 0,
@@ -3812,27 +3562,6 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "hunter",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "fisher",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "pastoralist",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "subsistence_farmer",
           "factor_q16": 0,
           "score_term": 0
@@ -3840,21 +3569,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "household_farmer",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "tenant_farmer",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "sharecropper",
           "factor_q16": 0,
           "score_term": 0
         },
@@ -3875,14 +3590,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "forestry_worker",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "construction_worker",
+          "selector_id": "artisan",
           "factor_q16": 0,
           "score_term": 0
         },
@@ -3890,34 +3598,6 @@
           "axis": 1,
           "selector_kind": 0,
           "selector_id": "industrial_worker",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "worker",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "corvee_worker",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "indentured_laborer",
-          "factor_q16": 0,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "enslaved_laborer",
           "factor_q16": 0,
           "score_term": 0
         },
@@ -4097,7 +3777,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "scribe",
+          "selector_id": "researcher",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -4118,13 +3798,6 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "worker",
-          "factor_q16": 32768,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
           "selector_id": "industrial_worker",
           "factor_q16": 32768,
           "score_term": 0
@@ -4132,7 +3805,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "construction_worker",
+          "selector_id": "artisan",
           "factor_q16": 32768,
           "score_term": 0
         },
@@ -4179,21 +3852,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "petroleum_worker",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "chemist",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "technician",
+          "selector_id": "miner",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -4233,21 +3892,7 @@
         {
           "axis": 1,
           "selector_kind": 0,
-          "selector_id": "ai_researcher",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "data_scientist",
-          "factor_q16": 131072,
-          "score_term": 0
-        },
-        {
-          "axis": 1,
-          "selector_kind": 0,
-          "selector_id": "research_scientist",
+          "selector_id": "scholar",
           "factor_q16": 131072,
           "score_term": 0
         },
@@ -4634,7 +4279,7 @@
       "stack_policy": 0,
       "max_stacks": 1,
       "target_selector_kind": 5,
-      "target_selector_id": "corn_grain",
+      "target_selector_id": "grain",
       "exclusion_keys": [],
       "magnitude_by_prestige_q16": [
         12288,
@@ -4650,8 +4295,8 @@
           "domain": 2,
           "opcode": 1,
           "target_resolver": 1,
-          "command_key": "family.city.good.corn_grain.output",
-          "definition_key": "family.city.good.corn_grain.output",
+          "command_key": "family.city.good.grain.output",
+          "definition_key": "family.city.good.grain.output",
           "duration_days": -1,
           "stacks": 1,
           "value_mode": 1

@@ -321,34 +321,29 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
                 record_family_synergy_trade_arrived(destination);
                 int32_t contact_rule = -1;
                 const std::string &good_id = _good_ids[static_cast<size_t>(good)];
-                if (good_id == "corn_grain") contact_rule = 0;
-                else if (good_id == "wheat_grain") contact_rule = 1;
+                if (good_id == "grain") contact_rule = 1;
                 else if (good_id == "rice_grain") contact_rule = 2;
                 else if (good_id == "potatoes") contact_rule = 3;
-                else if (good_id == "seed_cotton" || good_id == "cotton_fiber")
+                else if (good_id == "cotton_fiber")
                     contact_rule = 4;
-                // bast_fiber 走规则 10（见下方分支）；这里只处理 flax_fiber。
-                // 修复前两者共用 5，导致下面的 bast_fiber = 10 成为死代码。
                 else if (good_id == "flax_fiber")
                     contact_rule = 5;
                 else if (good_id == "spices") contact_rule = 6;
-                else if (good_id == "latex") contact_rule = 7;
-                else if (good_id == "tin_ore" || good_id == "tin") contact_rule = 8;
+                else if (good_id == "natural_rubber") contact_rule = 7;
                 else if (good_id == "oceanic_vessels") contact_rule = 9;
-                else if (good_id == "bast_fiber") contact_rule = 10;
                 else if (good_id == "medicinal_herbs") contact_rule = 11;
                 else if (good_id == "copper_ore" || good_id == "copper" ||
-                         good_id == "copper_tools" || good_id == "bronze_tools")
+                         good_id == "copper_tools")
                     contact_rule = 12;
                 else if (good_id == "iron_ore" || good_id == "wrought_iron" ||
                          good_id == "steel" || good_id == "tools")
                     contact_rule = 13;
-                else if (good_id == "coal" || good_id == "coke") contact_rule = 14;
+                else if (good_id == "coal") contact_rule = 14;
                 else if (good_id == "horses") contact_rule = 15;
                 else if (good_id == "clay" || good_id == "adobe_brick" ||
                          good_id == "pottery" || good_id == "bricks")
                     contact_rule = 16;
-                else if (good_id == "brine" || good_id == "salt") contact_rule = 17;
+                else if (good_id == "salt") contact_rule = 17;
                 else if (good_id == "crude_oil" || good_id == "refined_fuel")
                     contact_rule = 18;
                 if (contact_rule >= 0 && source_country >= 0 &&

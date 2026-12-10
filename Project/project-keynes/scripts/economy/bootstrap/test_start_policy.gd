@@ -5,7 +5,7 @@ extends RefCounted
 const MERCHANT_BUILDING_ID := "early_merchant_post"
 const BUILDING_IDS = [
 	"gathering_ground", "timber_collector", "stone_collector", MERCHANT_BUILDING_ID,
-	"communal_hearth", "flint_quarry", "lumber_plant", "stone_age_hunting_camp",
+	"communal_hearth", "lumber_plant", "stone_age_hunting_camp",
 	"placer_gold_working", "surface_silver_working", "household_weaving_shelter",
 	"knapping_workshop",
 ]
@@ -47,11 +47,10 @@ const INITIAL_CARRYING_CAPACITY_SHARE_Q16 := 32768
 const BOOTSTRAP_BRIDGE_STOCK := {
 	"logs": 1000,
 	"gathered_plants": 250,
-	"flint": 500,
+	"raw_stone": 500,
 }
 
 const TEST_COLLECTOR_COUNT_CAPS := {
-	"flint_quarry": 1,
 	"household_weaving_shelter": 2,
 	"placer_gold_working": 1,
 	"stone_age_hunting_camp": 12,
@@ -66,13 +65,13 @@ const TEST_INDUSTRY_COUNTS := {
 }
 
 const FOOD_GOOD_IDS := {
-	"prepared_staples": true, "bread": true, "grain": true, "gathered_plants": true,
-	"potatoes": true,
-	"game_meat": true, "meat": true, "fish": true, "canned_fish": true,
-	"dairy_products": true, "vegetables": true, "processed_food": true,
+	"prepared_staples": true, "grain": true, "gathered_plants": true,
+	"potatoes": true, "rice_grain": true,
+	"meat": true, "fish": true,
+	"vegetables": true, "processed_food": true,
 }
 const CLOTHING_GOOD_IDS := {
-	"cloth": true, "fur": true, "clothing": true, "footwear": true,
+	"cloth": true, "fur": true, "clothing": true,
 }
 
 const MID_STONE_TECHNOLOGY_IDS = TECHNOLOGY_IDS
@@ -91,6 +90,8 @@ static func technology_available(tags: PackedStringArray) -> bool:
 
 
 static func building_available(spec: Dictionary) -> bool:
+	if spec.is_empty() or not bool(spec.get("ok", true)):
+		return false
 	if not technology_available(spec.get("technology_tags", PackedStringArray())):
 		return false
 	for tag in spec.get("required_technology_tags", PackedStringArray()):

@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 id = &"flax_fiber"
-display_name = "亚麻纤维"
+display_name = "植物纤维"
 semantic_tags = PackedStringArray()
 category_id = &"spinnable_fiber"
-substitution_category_ids = PackedStringArray("spinnable_fiber", "natural_spinnable_fiber", "guild_textile_fiber", "rag_paper_fiber")
-technology_tags = PackedStringArray("industry.primary", "tech.flax_retting")
+substitution_category_ids = PackedStringArray("spinnable_fiber", "natural_spinnable_fiber", "guild_textile_fiber", "rag_paper_fiber", "primitive_lashing")
+technology_tags = PackedStringArray("industry.primary", "tech.rainfed_field_system", "tech.wild_flax_collection")
 reference_max_price = 500000
 price_adjust_q16 = 922
 demand_price_elasticity_q16 = 29491

@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 id = &"crude_oil"
-display_name = "原油"
+display_name = "油气"
 semantic_tags = PackedStringArray()
 category_id = &"crude_oil"
 substitution_category_ids = PackedStringArray("crude_oil")
-technology_tags = PackedStringArray("industry.primary", "tech.petroleum_extraction", "tech.petroleum_drilling")
+technology_tags = PackedStringArray("industry.primary", "tech.petroleum_extraction")
 reference_max_price = 500000
 price_adjust_q16 = 922
 demand_price_elasticity_q16 = 29491

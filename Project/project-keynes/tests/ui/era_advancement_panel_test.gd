@@ -33,14 +33,14 @@ static func _snapshot(status: String, long := false) -> Dictionary:
 		conditions[0].text = "35 / 36 项（共 72 项，需完成 50%）"
 	# 与无经济门面时的实机快照一致：name 直接是内部 id，由 VM 回落到中文名。
 	var costs := [
-		{"good_id": "logs", "name": "logs", "required": 40000, "in_treasury": 40000, "ratio": 1.0},
-		{"good_id": "gathered_plants", "name": "gathered_plants", "required": 60000, "in_treasury": 25000, "ratio": 0.42},
-		{"good_id": "game_meat", "name": "game_meat ", "required": 30000, "in_treasury": 0, "ratio": 0.0},
+		{"good_id": "logs", "name": "logs", "era_signature": false, "required": 40000, "in_treasury": 40000, "ratio": 1.0},
+		{"good_id": "gathered_plants", "name": "gathered_plants", "era_signature": false, "required": 60000, "in_treasury": 25000, "ratio": 0.42},
+		{"good_id": "meat", "name": "meat ", "era_signature": false, "required": 30000, "in_treasury": 0, "ratio": 0.0},
 	]
 	if long:
-		costs.append({"good_id": "pottery", "name": "pottery", "required": 98765000,
+		costs.append({"good_id": "pottery", "name": "pottery", "era_signature": false, "required": 98765000,
 			"in_treasury": 12345000, "ratio": 0.125})
-		costs.append({"good_id": "tools", "name": "", "required": 50000, "in_treasury": 0, "ratio": 0.0})
+		costs.append({"good_id": "tools", "name": "", "era_signature": false, "required": 50000, "in_treasury": 0, "ratio": 0.0})
 	var buffs := PackedStringArray(["农业部门产出 +4%", "人口自然死亡率 -4%", "采集产出 +6%",
 		"建筑建造效率 +5%", "国内流通效率 +3%", "解锁时代奖励三选一"])
 	if long:
@@ -221,7 +221,7 @@ func _check_panel(panel: EraAdvancementPanel, badge: EraIndicator) -> void:
 	_check("condition values use 'n / m 单位'", _drawn_has(panel, "18 / 40 座")
 		and _drawn_has(panel, "4200 / 3000 人"))
 	_check("cost chips show Chinese names, never ids", _drawn_has(panel, "原木")
-		and _drawn_has(panel, "采集植物食物") and _drawn_has(panel, "野味")
+		and _drawn_has(panel, "采集植物食物") and _drawn_has(panel, "肉类")
 		and not _drawn_contains(panel, "logs") and not _drawn_contains(panel, "_"))
 	_check("budget readout is not repeated in the sheet (it lives in the treasury panel)",
 		not _drawn_contains(panel, "时代收购") and not _drawn_contains(panel, "每日"))
@@ -245,9 +245,9 @@ func _check_panel(panel: EraAdvancementPanel, badge: EraIndicator) -> void:
 			first_ids.append(String((item as Dictionary).get("good_id", "")))
 		var canvas_node := panel.get_node("%Canvas") as Control
 		_check("hovering a cost bundle chip shows popover with all candidate goods",
-			popover.visible and first_ids.size() == 4
+			popover.visible and first_ids.size() == 3
 			and first_ids.has("logs") and first_ids.has("raw_stone")
-			and first_ids.has("turf_block") and first_ids.has("reed_bundle"))
+			and first_ids.has("adobe_brick"))
 		_check("desktop hover suppresses duplicate native tooltip while keeping touch region text",
 			String(canvas_node.call("_get_tooltip", first_center)).is_empty()
 			and String(canvas_node.call("tooltip_at", first_center)).contains("可计入："))
@@ -256,7 +256,7 @@ func _check_panel(panel: EraAdvancementPanel, badge: EraIndicator) -> void:
 		await process_frame
 		var second_items: Array = popover.call("current_items")
 		_check("moving hover to another cost chip switches bundle popover immediately",
-			popover.visible and second_items.size() == 7)
+			popover.visible and second_items.size() == 6)
 		panel.hover_cost_at(Vector2.ZERO)
 		await process_frame
 		_check("leaving cost chips hides bundle popover", not popover.visible)
@@ -308,6 +308,29 @@ func _check_panel(panel: EraAdvancementPanel, badge: EraIndicator) -> void:
 	panel.set_snapshot(_snapshot("completing"))
 	_check("completing: button disabled", action.disabled and action.text == "晋升中…")
 	await _capture("merged_completing")
+
+	var sig_panel_snap := _snapshot("purchasing")
+	sig_panel_snap.current_era_index = 6
+	sig_panel_snap.current_era_name = "蒸汽时代"
+	sig_panel_snap.next_era_index = 7
+	sig_panel_snap.next_era_name = "电气时代"
+	sig_panel_snap.costs = [
+		{"good_id": "steel", "name": "工业钢材", "era_signature": true, "required": 120000, "in_treasury": 60000, "ratio": 0.5},
+		{"good_id": "steam_engines", "name": "蒸汽重机", "era_signature": true, "required": 25000, "in_treasury": 25000, "ratio": 1.0},
+		{"good_id": "industrial_chemicals", "name": "近代化工", "era_signature": true, "required": 50000, "in_treasury": 0, "ratio": 0.0},
+		{"good_id": "concrete", "name": "蒸汽基建", "era_signature": false, "required": 150000, "in_treasury": 75000, "ratio": 0.5},
+	]
+	panel.set_snapshot(sig_panel_snap)
+	await process_frame
+	_check("signature basket draws ◆ 本时代新产 legend", _drawn_has(panel, "◆ 本时代新产"))
+	var sig_hits: Array = panel.cost_hit_rects()
+	if sig_hits.size() >= 3 and popover != null:
+		panel.hover_cost_at((sig_hits[0].rect as Rect2).get_center())
+		await process_frame
+		_check("hovering signature cost chip opens popover with candidate goods",
+			popover.visible and (popover.call("current_items") as Array).size() == 3)
+		panel.hover_cost_at(Vector2.ZERO)
+		await process_frame
 
 	var unfunded := _snapshot("purchasing")
 	unfunded.budget = {"national_daily": 0, "era_daily": 0, "treasury_share_bp": 0, "research_share_bp": 0}
@@ -418,7 +441,7 @@ func _check_view_model() -> void:
 		StringName(model.costs[0].icon) == IconCatalog.good_semantic("logs"))
 	var first_candidates: Array = model.costs[0].get("candidates", [])
 	_check("vm exposes structured bundle candidates with names and icons",
-		first_candidates.size() == 4
+		first_candidates.size() == 3
 		and String(first_candidates[0].good_id) == "logs"
 		and String(first_candidates[0].name) == "原木"
 		and StringName(first_candidates[0].icon) == IconCatalog.good_semantic("logs")
@@ -429,7 +452,26 @@ func _check_view_model() -> void:
 		names_ok = names_ok and String(row.name) != String(row.good_id) \
 			and not String(row.name).contains("_") and not String(row.name).is_empty()
 	_check("every cost name is a Chinese display name, not its good_id", names_ok
-		and String(long_model.costs[2].name) == "野味" and String(long_model.costs[4].name) == "金属工具")
+		and String(long_model.costs[2].name) == "肉类" and String(long_model.costs[4].name) == "金属工具")
+	var sig_snap := _snapshot("purchasing")
+	sig_snap.current_era_index = 6
+	sig_snap.current_era_name = "蒸汽时代"
+	sig_snap.next_era_index = 7
+	sig_snap.next_era_name = "电气时代"
+	sig_snap.costs = [
+		{"good_id": "steel", "name": "工业钢材", "era_signature": true, "required": 120000, "in_treasury": 60000, "ratio": 0.5},
+		{"good_id": "industrial_chemicals", "name": "近代化工", "era_signature": true, "required": 50000, "in_treasury": 0, "ratio": 0.0},
+		{"good_id": "concrete", "name": "蒸汽基建", "era_signature": false, "required": 150000, "in_treasury": 150000, "ratio": 1.0},
+	]
+	var sig_model := vm.present_advancement(sig_snap)
+	_check("vm marks era_signature slots and distinguishes them from supporting slots",
+		bool(sig_model.costs[0].era_signature)
+		and String(sig_model.costs[0].tier_label) == "本时代新产"
+		and String(sig_model.costs[0].candidates_tip).begins_with("本时代新产")
+		and bool(sig_model.costs[1].era_signature)
+		and String(sig_model.costs[1].candidates_tip).contains("本时代新产")
+		and not bool(sig_model.costs[2].era_signature)
+		and String(sig_model.costs[2].tier_label).is_empty())
 	_check("vm exposes no derived delta hint or condition count (the tiles say it)",
 		not long_model.has("delta_hint") and not long_model.has("conditions_text"))
 	_check("vm converts budget from MONEY_SCALE", is_equal_approx(float(model.era_daily), 6.125))

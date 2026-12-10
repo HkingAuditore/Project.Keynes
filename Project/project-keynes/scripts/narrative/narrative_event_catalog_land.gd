@@ -260,7 +260,7 @@ static func append(catalog) -> void:
 				"reason": "人多了，就要地",
 			},
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "forestry_worker", "float_value": 0.05},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "agricultural_worker", "float_value": 0.05},
 				"add_weight": 20,
 				"multiplier_q16": MUL_120,
 				"reason": "靠林子吃饭的人就在村里",

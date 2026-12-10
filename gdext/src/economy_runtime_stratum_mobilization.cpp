@@ -56,29 +56,17 @@ int32_t profession_floor_for_id(const std::string &id) {
     // knob can replace them without changing the row layout.
     if (id == "soldier") return 13107; // 0.20
     if (id == "merchant") return 7864;  // 0.12
-    if (id == "artisan" || id == "apprentice" || id == "journeyman" ||
-        id == "dyer" || id == "guild_master")
+    if (id == "artisan" || id == "apprentice")
         return 5243; // 0.08
-    if (id == "miner" || id == "industrial_worker" ||
-        id == "construction_worker" || id == "metallurgist" ||
-        id == "machinist" || id == "technician" || id == "electrician" ||
-        id == "transport_worker" || id == "petroleum_worker" ||
-        id == "chemist")
+    if (id == "miner" || id == "industrial_worker")
         return 6554; // 0.10
-    if (id == "scholar" || id == "scribe" || id == "lorekeeper" ||
-        id == "natural_philosopher" || id == "scientist" ||
-        id == "researcher" || id == "engineer" ||
-        id == "research_scientist" || id == "data_scientist" ||
-        id == "ai_researcher" || id == "agronomist")
+    if (id == "scholar" || id == "researcher" || id == "engineer")
         return 3932; // 0.06
-    if (id == "serf" || id == "unemployed" || id == "enslaved_laborer" ||
-        id == "indentured_laborer" || id == "corvee_worker")
+    if (id == "serf" || id == "unemployed")
         return 1311; // 0.02
     if (id == "farmer" || id == "subsistence_farmer" ||
-        id == "tenant_farmer" || id == "sharecropper" ||
-        id == "household_farmer" || id == "pastoralist" || id == "fisher" ||
-        id == "hunter" || id == "forager" || id == "agricultural_worker" ||
-        id == "aquaculturist" || id == "forestry_worker")
+        id == "tenant_farmer" || id == "forager" ||
+        id == "agricultural_worker")
         return 1966; // 0.03
     return 3277;     // 0.05 default
 }
@@ -88,8 +76,7 @@ int32_t profession_political_weight_for_id(const std::string &id) {
     if (id == "merchant" || id == "industrialist" ||
         id == "landlord")
         return 78643;                                    // 1.20
-    if (id == "serf" || id == "enslaved_laborer" ||
-        id == "indentured_laborer" || id == "corvee_worker")
+    if (id == "serf")
         return 45875;                                    // 0.70
     return 65536;
 }

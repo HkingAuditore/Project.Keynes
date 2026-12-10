@@ -6,7 +6,7 @@
 script = ExtResource("1")
 families = Array[Dictionary]([{
 "archetype": 0,
-"climate_profiles": PackedStringArray("dryland_crop"),
+"climate_profiles": PackedStringArray("dryland_crop", "highland_crop"),
 "id": "field",
 "type_ids": PackedStringArray("automated_farm", "highland_tuber_plot", "terrace_farm"),
 "keywords": PackedStringArray(),

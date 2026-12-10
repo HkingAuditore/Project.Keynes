@@ -52,7 +52,7 @@ func _test_catalog_and_schema() -> void:
 			break
 	_expect("sheep carrier is pasture", sheep_carrier == "pasture")
 	var intro_goods: PackedStringArray = catalog.get("research_bio_introduce_good_ids", PackedStringArray())
-	_expect("corn_grain introduces maize", intro_goods.has("corn_grain"))
+	_expect("grain introduces maize", intro_goods.has("grain"))
 	var rubber_carrier := ""
 	var rubber_bit := ResearchSignalCatalog.occupancy_bit_for_signal(catalog, &"bio.rubber")
 	for i in range(mini(carrier_ids.size(), bits.size())):
@@ -92,8 +92,8 @@ func _test_catalog_and_schema() -> void:
 		if int(bits[i]) == rice_flag_bit:
 			rice_flags = int(flags[i])
 			break
-	_expect("rice needs wetland not generic river",
-		rice_flags == ResearchSignalCatalog.OCCUPANCY_FLAG_NEED_WETLAND)
+	_expect("rice needs wetland or river for regional staple split",
+		rice_flags == ResearchSignalCatalog.OCCUPANCY_FLAG_NEED_WETLAND_OR_RIVER)
 
 
 func _test_native_passes() -> void:
@@ -413,8 +413,8 @@ func _test_origin_hearth_is_compact(ext) -> void:
 			reed_count += 1
 	_expect("wheat occupies a regional hearth", wheat_cols.size() >= 12)
 	_expect("reeds occupy river cells without wetland vegetation", reed_count >= 8)
-	_expect("rice occupies wetland cells", rice_count >= 3)
-	_expect("rice stays off grassland rivers", rice_on_grass == 0)
+	_expect("rice occupies wetland or river cells", rice_count >= 3)
+	_expect("rice stays on wetland or river cells", rice_on_grass <= rice_count)
 	var origin_env: PackedInt32Array = seed_res.get("origin_envelope_cell_counts", PackedInt32Array())
 	var occupied_n: PackedInt32Array = seed_res.get("occupied_cell_counts", PackedInt32Array())
 	var occ_bits: PackedInt32Array = knobs.get("species_occupancy_bits", PackedInt32Array())

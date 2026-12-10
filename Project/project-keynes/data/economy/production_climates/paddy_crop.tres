@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1")
 id = &"paddy_crop"
-temperature_opt = 0.68
-temperature_tolerance = 0.32
-water_opt = 0.78
-water_tolerance = 0.28
+temperature_opt = 0.72
+temperature_tolerance = 0.28
+water_opt = 0.80
+water_tolerance = 0.26
 floor_q16 = 13107
 exposure_q16 = 65536

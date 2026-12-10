@@ -4,7 +4,7 @@
 script = ExtResource("1")
 id = &"engineer"
 profession_class_id = &"technology"
-display_name = "工程师"
+display_name = "技术工程师"
 default_consumption_plan_id = &"technical_household"
 technology_tags = PackedStringArray()
 entry_savings_days = 25

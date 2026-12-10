@@ -286,7 +286,7 @@ static func append(catalog, mul_115: int, mul_120: int) -> void:
 				"reason": "这样的族一关铺子，半条街都看得见",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.20},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.20},
 				"add_weight": 15,
 				"reason": "米价高，税更收不上来",
 			},

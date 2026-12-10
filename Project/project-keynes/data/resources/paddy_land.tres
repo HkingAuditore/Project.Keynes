@@ -46,8 +46,8 @@ init_genesis_channel = "soil_fertility"
 init_genesis_power = 1.5
 init_genesis_min_threshold = 0.20
 init_climate_fit_multiplicative = true
-init_target_coverage = 0.14
-init_target_reserve_density = 160.0
+init_target_coverage = 0.26
+init_target_reserve_density = 240.0
 init_richness_exponent = 2.6
 init_landform_weights = {
 5: 0.20,

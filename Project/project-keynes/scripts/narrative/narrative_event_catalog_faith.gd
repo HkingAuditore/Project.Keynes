@@ -81,7 +81,7 @@ static func append(catalog) -> void:
 		],
 		"weight_rules": [
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.20},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.20},
 				"add_weight": 30,
 				"multiplier_q16": MUL_120,
 				"reason": "城里缺粮，官府才想起寺里的仓",

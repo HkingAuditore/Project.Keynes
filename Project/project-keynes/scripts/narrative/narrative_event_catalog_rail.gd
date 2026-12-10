@@ -237,7 +237,7 @@ static func append(catalog) -> void:
 				"reason": "货栈多，表就有用",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 15,
 				"multiplier_q16": MUL_110,
 				"reason": "粮价高，谁都催车",

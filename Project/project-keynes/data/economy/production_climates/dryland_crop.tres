@@ -5,9 +5,9 @@
 [resource]
 script = ExtResource("1")
 id = &"dryland_crop"
-temperature_opt = 0.55
-temperature_tolerance = 0.42
-water_opt = 0.55
-water_tolerance = 0.40
+temperature_opt = 0.56
+temperature_tolerance = 0.32
+water_opt = 0.46
+water_tolerance = 0.30
 floor_q16 = 16384
 exposure_q16 = 65536

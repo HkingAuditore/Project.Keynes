@@ -172,6 +172,15 @@ static func _draw_costs(panel, x: float, w: float) -> void:
 	if costs.is_empty():
 		return
 	panel._text(Vector2(x, panel.COST_HEAD_Y), "晋升物资", strong, panel.SIZE_BODY, UITokens.DOSSIER_INK, w)
+	var has_signature := false
+	for raw_cost in costs:
+		if bool((raw_cost as Dictionary).get("era_signature", false)):
+			has_signature = true
+			break
+	if has_signature:
+		panel._text(Vector2(x, panel.COST_HEAD_Y), "◆ 本时代新产", sans, panel.SIZE_MINOR,
+			UITokens.DOSSIER_BRASS.darkened(0.18), w, HORIZONTAL_ALIGNMENT_RIGHT,
+			"带金边与菱标的物资槽为本时代新产，仅计入当前时代代表产品，不接受早期旧物资替代。")
 	var overflow: bool = costs.size() > panel.MAX_COST_CHIPS
 	var shown: int = panel.MAX_COST_CHIPS - 1 if overflow else costs.size()
 	# 签宽按实际签数均分：固定 4 等分时中文名（如「采集植物食物」）会被截断。
@@ -181,15 +190,24 @@ static func _draw_costs(panel, x: float, w: float) -> void:
 		var row: Dictionary = costs[i]
 		var rect := Rect2(x + float(i) * (chip_w + 6.0), panel.COST_TOP, chip_w, panel.COST_H)
 		var done := bool(row.get("done", false))
+		var is_sig := bool(row.get("era_signature", false))
 		var hovered: bool = not panel._hovered_cost_overflow and panel._hovered_cost_index == i
 		panel._chip_style.bg_color = UITokens.DOSSIER_HOVER if hovered else UITokens.DOSSIER_PAPER_SHADE
 		if hovered:
 			panel._chip_style.border_color = Color(UITokens.DOSSIER_VERDIGRIS, 0.85) if done \
-				else Color(UITokens.DOSSIER_BRASS, 0.88)
+				else Color(UITokens.DOSSIER_BRASS, 0.92)
 		else:
-			panel._chip_style.border_color = Color(UITokens.DOSSIER_VERDIGRIS, 0.5) if done \
-				else Color(UITokens.DOSSIER_RULE, 0.5)
+			panel._chip_style.border_color = Color(UITokens.DOSSIER_VERDIGRIS, 0.55) if done \
+				else (Color(UITokens.DOSSIER_BRASS, 0.78) if is_sig else Color(UITokens.DOSSIER_RULE, 0.5))
 		panel._canvas.draw_style_box(panel._chip_style, rect)
+		if is_sig:
+			var accent := UITokens.DOSSIER_VERDIGRIS if done else UITokens.DOSSIER_BRASS
+			panel._canvas.draw_rect(Rect2(rect.position.x + 1.0, rect.position.y + 4.0, 2.5,
+				rect.size.y - 8.0), Color(accent, 0.9))
+			var pip := Vector2(rect.end.x - 6.0, rect.position.y + 6.0)
+			panel._canvas.draw_colored_polygon(PackedVector2Array([
+				pip + Vector2(0.0, -2.5), pip + Vector2(2.5, 0.0),
+				pip + Vector2(0.0, 2.5), pip + Vector2(-2.5, 0.0)]), accent)
 		IconCatalog.draw_icon(panel._canvas, StringName(row.get("icon", &"system.unknown")),
 			Rect2(rect.position.x + 5.0, rect.position.y + 9.0, 22.0, 22.0))
 		var good_name := String(row.get("name", ""))

@@ -91,7 +91,7 @@ static func append(catalog) -> void:
 				"reason": "城里有拿得出手的回礼",
 			},
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "transport_worker", "float_value": 0.03},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "industrial_worker", "float_value": 0.03},
 				"add_weight": 25,
 				"multiplier_q16": MUL_120,
 				"reason": "码头养得起接船扛包的人",
@@ -364,13 +364,13 @@ static func append(catalog) -> void:
 				"reason": "屋子多了，陪嫁才搬得出手",
 			},
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "scribe", "float_value": 0.02},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "researcher", "float_value": 0.02},
 				"add_weight": 20,
 				"multiplier_q16": MUL_115,
 				"reason": "会写字的人家，才有人来求",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 15,
 				"reason": "粮贵，一桩婚事能换回一冬的粮",
 			},
@@ -497,7 +497,7 @@ static func append(catalog) -> void:
 				"reason": "城大了，密约才有地方锁",
 			},
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "scribe", "float_value": 0.02},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "researcher", "float_value": 0.02},
 				"add_weight": 20,
 				"multiplier_q16": MUL_115,
 				"reason": "有人会看纸上的字，才看得出夹层",

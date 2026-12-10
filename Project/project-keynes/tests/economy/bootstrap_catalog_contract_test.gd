@@ -21,7 +21,9 @@ func _init() -> void:
 		weaving.get("required_technology_tags", PackedStringArray()).has("tech.hand_spinning"))
 	_expect("early merchant fits the diagnostic opening",
 		Policy.building_available(BuildingPlacement.query(catalog, &"early_merchant_post")))
-	_expect("later merchant is not silently granted",
+	_expect("later building is not silently granted",
+		not Policy.building_available(BuildingPlacement.query(catalog, &"steel_plant")))
+	_expect("missing building is refused by availability gate",
 		not Policy.building_available(BuildingPlacement.query(catalog, &"merchant_post")))
 	var alternatives := {"technology_tags": PackedStringArray(["tech.future", "tech.gathering"]),
 		"required_technology_tags": PackedStringArray(["tech.hand_spinning"])}

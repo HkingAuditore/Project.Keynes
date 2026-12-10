@@ -231,6 +231,8 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 		var ratio := float(row.get("ratio", have / need if need > 0.0 else 1.0))
 		var good_id := String(row.get("good_id", ""))
 		var resolved_name := _good_name(good_id, String(row.get("name", "")))
+		var era_signature := bool(row.get("era_signature",
+			AdvancementCatalog.is_era_signature_slot(next_index, good_id)))
 		var cand_names := PackedStringArray()
 		var candidates: Array[Dictionary] = []
 		for cand_id in AdvancementCatalog.candidate_good_ids_for(next_index, good_id):
@@ -241,10 +243,17 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 				"name": cand_name,
 				"icon": IconCatalog.good_semantic(cand_id),
 			})
-		var candidates_tip := "可计入：%s" % "、".join(cand_names) if cand_names.size() > 1 else ""
+		var candidates_tip := ""
+		if era_signature:
+			candidates_tip = "本时代新产 · 可计入：%s" % "、".join(cand_names) if cand_names.size() > 1 \
+				else "本时代新产（须由本时代最新工艺生产）"
+		elif cand_names.size() > 1:
+			candidates_tip = "可计入：%s" % "、".join(cand_names)
 		costs.append({
 			"good_id": good_id, "icon": IconCatalog.good_semantic(good_id),
 			"name": resolved_name,
+			"era_signature": era_signature,
+			"tier_label": "本时代新产" if era_signature else "",
 			"candidates": candidates,
 			"candidates_tip": candidates_tip,
 			"required_text": UITokens.format_compact_number_cn(need, 1),

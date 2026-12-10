@@ -76,7 +76,7 @@ static func append(catalog) -> void:
 		],
 		"weight_rules": [
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.10},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.10},
 				"add_weight": 20,
 				"multiplier_q16": MUL_115,
 				"reason": "粮价高，水就更金贵",
@@ -381,7 +381,7 @@ static func append(catalog) -> void:
 				"reason": "人多，地不够种",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 15,
 				"reason": "粮价高，才舍得下本",
 			},

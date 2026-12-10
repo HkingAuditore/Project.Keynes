@@ -100,16 +100,15 @@
             total_people += people;
             const std::string &profession_id =
                 _profession_ids[static_cast<size_t>(profession)];
-            if (profession_id == "household_farmer" ||
-                    profession_id == "subsistence_farmer" ||
+            if (profession_id == "subsistence_farmer" ||
                     profession_id == "tenant_farmer" ||
-                    profession_id == "sharecropper" ||
                     profession_id == "agricultural_worker" ||
-                    profession_id == "serf")
+                    profession_id == "serf" ||
+                    profession_id == "forager")
                 farmer_people += people;
             if (profession_id == "industrial_worker")
                 industrial_people += people;
-            if (profession_id == "cooperative_member")
+            if (profession_id == "artisan")
                 cooperative_people += people;
         }
         const auto share = [total_people](int64_t people) {

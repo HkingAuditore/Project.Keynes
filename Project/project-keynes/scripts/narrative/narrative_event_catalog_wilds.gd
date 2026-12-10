@@ -156,7 +156,7 @@ static func append(catalog) -> void:
 				"reason": "田就是全部的活",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.20},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.20},
 				"add_weight": 20,
 				"reason": "仓里没粮，田里更不能丢",
 			},
@@ -497,12 +497,12 @@ static func append(catalog) -> void:
 		],
 		"weight_rules": [
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "forestry_worker", "float_value": 0.20},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "agricultural_worker", "float_value": 0.20},
 				"add_weight": 15,
 				"reason": "苇子就是柴山",
 			},
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "fisher", "float_value": 0.10},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "forager", "float_value": 0.10},
 				"add_weight": 15,
 				"reason": "鱼窝在苇子里",
 			},

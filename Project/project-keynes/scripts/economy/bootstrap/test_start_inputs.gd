@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Policy = preload("res://scripts/economy/bootstrap/test_start_policy.gd")
-const BRIDGE_GOODS = ["logs", "gathered_plants", "flint"]
+const BRIDGE_GOODS = ["logs", "gathered_plants", "raw_stone"]
 
 var count: int
 var terrain_arr := PackedByteArray()

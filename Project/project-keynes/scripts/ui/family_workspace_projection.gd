@@ -271,12 +271,10 @@ static func _family_behavior_icon(axis: int, stable_id: String, name_text: Strin
 			var prof_icon := IconCatalog.profession_semantic(stable_id)
 			if prof_icon != &"system.unknown":
 				return prof_icon
-			if name_text.contains("采集"): return &"profession.forager"
-			if name_text.contains("猎"): return &"profession.hunter"
+			if name_text.contains("采集") or name_text.contains("猎") or name_text.contains("渔"): return &"profession.forager"
 			if name_text.contains("商"): return &"profession.merchant"
 			if name_text.contains("矿"): return &"profession.miner"
 			if name_text.contains("农"): return &"profession.agricultural_worker"
-			if name_text.contains("渔"): return &"profession.fisher"
 			if name_text.contains("匠") or name_text.contains("工"): return &"profession.artisan"
 			if name_text.contains("学") or name_text.contains("研"): return &"profession.scholar"
 			return &"population.profession.worker"

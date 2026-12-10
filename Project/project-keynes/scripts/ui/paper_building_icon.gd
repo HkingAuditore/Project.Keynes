@@ -2,9 +2,6 @@ extends RefCounted
 
 const BUILDING_BASE_OVERRIDES := {
 	&"fish_farm": &"economy.building.fishing",
-	&"cold_storage": &"economy.building.transport",
-	&"logistics_hub": &"economy.building.transport",
-	&"public_health_center": &"economy.building.service",
 }
 
 static func compose(base_texture: Texture2D, product_texture: Texture2D) -> Texture2D:
@@ -59,21 +56,21 @@ static func _paper_building_base(kind: String, product_id: StringName,
 	if not override_key.is_empty():
 		return override_key
 	var product := String(product_id)
-	if product.ends_with("_ore") or product in ["coal", "crude_oil", "natural_gas",
-			"raw_stone", "clay", "flint", "limestone", "silica_sand", "salt", "saltpeter", "sulfur", "bauxite", "phosphate_rock"]:
+	if product.ends_with("_ore") or product in ["coal", "crude_oil",
+			"raw_stone", "clay", "salt", "sulfur", "bauxite"]:
 		return &"economy.building.mine"
-	if product in ["logs", "lumber", "latex", "natural_rubber"]:
+	if product in ["logs", "lumber", "natural_rubber"]:
 		return &"economy.building.forestry" if kind == "collector" else &"economy.building.workshop"
-	if product in ["fish", "canned_fish"]:
+	if product in ["fish"]:
 		return &"economy.building.fishing" if kind == "collector" else &"economy.building.food"
-	if product in ["game_meat", "fur", "raw_hide"]:
+	if product in ["fur", "raw_hide"]:
 		return &"economy.building.hunting"
 	if product in ["gathered_plants", "medicinal_herbs"]:
 		return &"economy.building.gathering"
 	if product.ends_with("_grain") or product in ["grain", "potatoes", "vegetables",
-			"horses", "livestock_products", "cotton_fiber", "seed_cotton", "flax_fiber", "bast_fiber", "wool"]:
+			"horses", "livestock_products", "cotton_fiber", "flax_fiber", "wool"]:
 		return &"economy.building.farm"
-	if product in ["bread", "prepared_staples", "processed_food", "beverages", "dairy_products", "edible_oil", "meat"]:
+	if product in ["prepared_staples", "processed_food", "beverages", "edible_oil", "meat"]:
 		return &"economy.building.food"
 	if product == "technology_points":
 		return &"economy.building.science"

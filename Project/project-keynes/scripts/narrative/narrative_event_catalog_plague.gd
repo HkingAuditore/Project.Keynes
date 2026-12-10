@@ -227,7 +227,7 @@ static func append(catalog) -> void:
 				"reason": "日子紧的人家，请不起大夫",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.10},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.10},
 				"add_weight": 15,
 				"reason": "粮贵，产妇吃得更少",
 			},
@@ -490,7 +490,7 @@ static func append(catalog) -> void:
 				"reason": "大夫治不好的时候，人就去找便宜的",
 			},
 			{
-				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "wheat_grain", "float_value": 1.15},
+				"condition": {"op": Op.MARKET_GOOD_PRICE_RATIO_GTE, "target_key": "grain", "float_value": 1.15},
 				"add_weight": 20,
 				"reason": "粮一贵，买药的钱就只够买一瓶",
 			},

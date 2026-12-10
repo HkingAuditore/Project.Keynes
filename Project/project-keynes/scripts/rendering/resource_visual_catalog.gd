@@ -42,27 +42,17 @@ const RESOURCES := [
 	["pasture", 2, 22, "6a9248", 4, 0.18, 0.0],
 	["coal", 2, 17, "25282b", 0, 0.88, 0.35],
 	["oil", 2, 21, "181512", 0, 0.92, 0.15],
-	["natural_gas", 2, 25, "9cb4b8", 0, 0.42, 0.0],
 	["copper_ore", 2, 17, "4aa585", 1, 0.84, 0.78],
 	["iron_ore", 2, 17, "a05a3c", 2, 0.78, 0.75],
 	["gold_ore", 2, 17, "e0b840", 3, 0.96, 0.94],
 	["silver_ore", 2, 17, "cfd6dc", 4, 0.95, 0.92],
 	["salt", 2, 18, "eee8dc", 0, 0.88, 0.10],
-	["saltpeter", 2, 18, "d6ddd2", 1, 0.78, 0.10],
 	["rare_earth", 2, 17, "b08a5c", 5, 0.76, 0.40],
 	["clay", 2, 19, "b0714f", 0, 0.48, 0.0],
 	["wild_game", 2, 23, "b89868", 0, 0.24, 0.0],
 	["marine_fish", 3, 24, "6cc0d4", 0, 0.82, 0.15],
 	["bauxite", 2, 16, "b8683e", 1, 0.28, 0.10],
-	["limestone", 2, 16, "cfc7b2", 2, 0.28, 0.05],
-	["silica_sand", 2, 20, "dcc890", 0, 0.56, 0.08],
-	["phosphate_rock", 2, 16, "989c6c", 3, 0.44, 0.10],
-	["tin_ore", 2, 17, "8a7a68", 6, 0.86, 0.65],
-	["lead_ore", 2, 17, "5f6e82", 7, 0.90, 0.88],
-	["zinc_ore", 2, 17, "7f9a96", 8, 0.80, 0.48],
-	["manganese_ore", 2, 17, "6e4a62", 9, 0.74, 0.42],
 	["sulfur", 2, 18, "e0c93a", 2, 0.84, 0.15],
-	["flint", 2, 16, "5a5e5c", 4, 0.78, 0.10],
 	["freshwater_fish", 3, 24, "84cca8", 1, 0.80, 0.15],
 ]
 
@@ -94,9 +84,8 @@ static func entries() -> Array[Dictionary]:
 			"reference": Registry.reference_reserve(p),
 			"habitat_mask": masks[habitat_code] if habitat_code >= 0 and habitat_code < masks.size() else -1,
 			"priority": 0.15 if raw[2] == 22 else 2.0 if String(raw[0]) in [
-				"coal", "oil", "natural_gas", "copper_ore", "iron_ore", "gold_ore", "silver_ore",
-				"salt", "saltpeter", "rare_earth", "bauxite", "phosphate_rock", "tin_ore", "lead_ore",
-				"zinc_ore", "manganese_ore", "sulfur"] else 1.0})
+				"coal", "oil", "copper_ore", "iron_ore", "gold_ore", "silver_ore",
+				"salt", "rare_earth", "bauxite", "sulfur"] else 1.0})
 	return out
 
 static func presence_mask(entries_list: Array[Dictionary]) -> PackedByteArray:

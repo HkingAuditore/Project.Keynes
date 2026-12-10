@@ -363,7 +363,7 @@ static func append(catalog) -> void:
 		],
 		"weight_rules": [
 			{
-				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "fisher", "float_value": 0.06},
+				"condition": {"op": Op.PROFESSION_SHARE_GTE, "target_key": "forager", "float_value": 0.06},
 				"add_weight": 20,
 				"reason": "水上的人多，出船快",
 			},

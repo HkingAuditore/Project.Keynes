@@ -16,12 +16,13 @@ const AI_FACT_HINTS := {
 	44: "部队被歼", 45: "国家被吞并",
 }
 const UNREST_PROFESSIONS := {
-	"soldier": "军士", "farmer": "农户", "subsistence_farmer": "小农",
-	"tenant_farmer": "佃户", "sharecropper": "分成佃农", "agricultural_worker": "农工",
-	"artisan": "匠户", "apprentice": "学徒", "journeyman": "帮工", "guild_master": "行会师傅",
-	"miner": "矿工", "industrial_worker": "工厂工人", "worker": "工人",
-	"merchant": "商人", "scholar": "读书人", "scribe": "书吏", "serf": "农奴",
-	"unemployed": "失业者", "landlord": "地主", "industrialist": "厂主",
+	"soldier": "军士", "forager": "采猎渔民", "subsistence_farmer": "自耕农",
+	"tenant_farmer": "佃农", "agricultural_worker": "农业工人",
+	"artisan": "工匠坊主", "apprentice": "工坊匠工", "engineer": "技术工程师",
+	"miner": "采掘工人", "industrial_worker": "产业工人",
+	"merchant": "商人", "scholar": "学者", "researcher": "研究员",
+	"serf": "依附劳工", "unemployed": "失业者", "landlord": "地主",
+	"industrialist": "工业资本家", "manager": "经理",
 }
 
 

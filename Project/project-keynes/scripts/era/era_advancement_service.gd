@@ -16,7 +16,6 @@ const SHARE_UNSET := -1
 ## Deliberately narrow: only these two goods, never "basket ≠ catalog → restart".
 const BASKET_GOOD_ID_MIGRATIONS := {
 	"bronze_tools": "copper_tools",
-	"glass": "lime",
 }
 
 signal changed(snapshot: Dictionary)
@@ -193,6 +192,7 @@ func _compile(economy) -> Dictionary:
 				row["name"] = category_name
 			else:
 				row["name"] = economy.good_display_name(index) if index >= 0 else row.good_id
+			row["era_signature"] = bool(row.get("era_signature", false))
 		eras.append({
 			"name": CatalogScript.era_name(era),
 			"milestone": technology_ids.find(String(CatalogScript.milestone_id(era))),

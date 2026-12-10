@@ -10,6 +10,6 @@ shortage_weight_q16 = 131072
 semantic_tags = PackedStringArray()
 category_id = &"gathered_plants"
 substitution_category_ids = PackedStringArray("gathered_plants")
-technology_tags = PackedStringArray("tech.gathering", "tech.permanent_settlements")
+technology_tags = PackedStringArray("tech.gathering")
 default_price = 5000
 reference_max_price = 250000

@@ -484,13 +484,13 @@ terms = Array[Resource]([SubResource("TermFamilyHedonismConsumption"), SubResour
 
 [sub_resource type="Resource" id="TermFamilyCornOutput"]
 script = ExtResource("4_term")
-stat_key = &"economy.city.good.corn_grain.output_factor"
+stat_key = &"economy.city.good.grain.output_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="DefFamilyCornOutput"]
 script = ExtResource("3_definition")
-key = &"family.city.good.corn_grain.output"
+key = &"family.city.good.grain.output"
 display_name = "玉米产出加成"
 description = "提高本城玉米产出系数。"
 domain = 2
@@ -670,7 +670,7 @@ terms = Array[Resource]([SubResource("TermNarrativeMilitarySupplyCut")])
 
 [sub_resource type="Resource" id="TermNarrativeReliefAgrarianSatisfaction0"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.satisfaction_bp"
+stat_key = &"economy.profession.subsistence_farmer.satisfaction_bp"
 value = 350
 
 [sub_resource type="Resource" id="TermNarrativeReliefAgrarianSatisfaction1"]
@@ -678,20 +678,10 @@ script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
 value = 400
 
-[sub_resource type="Resource" id="TermNarrativeReliefAgrarianSatisfaction2"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.satisfaction_bp"
-value = 400
-
 [sub_resource type="Resource" id="TermNarrativeReliefAgrarianSatisfaction3"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.serf.satisfaction_bp"
 value = 400
-
-[sub_resource type="Resource" id="TermNarrativeReliefAgrarianSatisfaction4"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.subsistence_farmer.satisfaction_bp"
-value = 350
 
 [sub_resource type="Resource" id="DefNarrativeReliefAgrarianSatisfaction"]
 script = ExtResource("3_definition")
@@ -702,7 +692,7 @@ domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermNarrativeReliefAgrarianSatisfaction0"), SubResource("TermNarrativeReliefAgrarianSatisfaction1"), SubResource("TermNarrativeReliefAgrarianSatisfaction2"), SubResource("TermNarrativeReliefAgrarianSatisfaction3"), SubResource("TermNarrativeReliefAgrarianSatisfaction4")])
+terms = Array[Resource]([SubResource("TermNarrativeReliefAgrarianSatisfaction0"), SubResource("TermNarrativeReliefAgrarianSatisfaction1"), SubResource("TermNarrativeReliefAgrarianSatisfaction3")])
 
 [sub_resource type="Resource" id="TermNarrativeLevyLaborSatisfaction0"]
 script = ExtResource("4_term")
@@ -711,7 +701,7 @@ value = -400
 
 [sub_resource type="Resource" id="TermNarrativeLevyLaborSatisfaction1"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.worker.satisfaction_bp"
+stat_key = &"economy.profession.industrial_worker.satisfaction_bp"
 value = -400
 
 [sub_resource type="Resource" id="TermNarrativeLevyLaborSatisfaction2"]
@@ -721,12 +711,12 @@ value = -400
 
 [sub_resource type="Resource" id="TermNarrativeLevyLaborSatisfaction3"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.construction_worker.satisfaction_bp"
+stat_key = &"economy.profession.artisan.satisfaction_bp"
 value = -500
 
 [sub_resource type="Resource" id="TermNarrativeLevyLaborSatisfaction4"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.corvee_worker.satisfaction_bp"
+stat_key = &"economy.profession.serf.satisfaction_bp"
 value = -500
 
 [sub_resource type="Resource" id="DefNarrativeLevyLaborSatisfaction"]
@@ -741,11 +731,6 @@ default_duration_days = -1
 terms = Array[Resource]([SubResource("TermNarrativeLevyLaborSatisfaction0"), SubResource("TermNarrativeLevyLaborSatisfaction1"), SubResource("TermNarrativeLevyLaborSatisfaction2"), SubResource("TermNarrativeLevyLaborSatisfaction3"), SubResource("TermNarrativeLevyLaborSatisfaction4")])
 
 [sub_resource type="Resource" id="TermRegimeEarlyClanCohesion0"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.satisfaction_bp"
-value = 450
-
-[sub_resource type="Resource" id="TermRegimeEarlyClanCohesion1"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.subsistence_farmer.satisfaction_bp"
 value = 450
@@ -784,7 +769,7 @@ domain = 1
 stack_policy = 1
 max_stacks = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermRegimeEarlyClanCohesion0"), SubResource("TermRegimeEarlyClanCohesion1"), SubResource("TermRegimeEarlyClanCohesion2"), SubResource("TermRegimeEarlyClanCohesion3"), SubResource("TermRegimeEarlyClanCohesion4"), SubResource("TermRegimeEarlyClanCohesion5"), SubResource("TermRegimeEarlyClanCohesion6")])
+terms = Array[Resource]([SubResource("TermRegimeEarlyClanCohesion0"), SubResource("TermRegimeEarlyClanCohesion2"), SubResource("TermRegimeEarlyClanCohesion3"), SubResource("TermRegimeEarlyClanCohesion4"), SubResource("TermRegimeEarlyClanCohesion5"), SubResource("TermRegimeEarlyClanCohesion6")])
 
 [sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion0"]
 script = ExtResource("4_term")
@@ -798,7 +783,7 @@ value = 450
 
 [sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion2"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.journeyman.satisfaction_bp"
+stat_key = &"economy.profession.apprentice.satisfaction_bp"
 value = 450
 
 [sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion3"]
@@ -808,7 +793,7 @@ value = 600
 
 [sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion4"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.worker.satisfaction_bp"
+stat_key = &"economy.profession.industrial_worker.satisfaction_bp"
 value = 300
 
 [sub_resource type="Resource" id="TermRegimeLocalCouncilCohesion5"]
@@ -834,7 +819,7 @@ value = 150
 
 [sub_resource type="Resource" id="TermFamilyCountryPatronageSatisfaction1"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.scribe.satisfaction_bp"
+stat_key = &"economy.profession.researcher.satisfaction_bp"
 value = 100
 
 [sub_resource type="Resource" id="TermFamilyCountryPatronageSatisfaction2"]
@@ -844,7 +829,7 @@ value = 150
 
 [sub_resource type="Resource" id="TermFamilyCountryPatronageSatisfaction3"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.worker.satisfaction_bp"
+stat_key = &"economy.profession.industrial_worker.satisfaction_bp"
 value = 100
 
 [sub_resource type="Resource" id="DefFamilyCountryPatronageSatisfaction"]
@@ -1255,7 +1240,7 @@ terms = Array[Resource]([SubResource("TermIdeologyHuntingTradition0")])
 
 [sub_resource type="Resource" id="TermIdeologyFlintKnapping0"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.flint.use_factor"
+stat_key = &"country.resource.stone.use_factor"
 operation = 2
 value = 1.08
 
@@ -1399,7 +1384,7 @@ value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyPaddyCultivation3"]
 script = ExtResource("4_term")
-stat_key = &"country.output.good.wheat_grain_factor"
+stat_key = &"country.output.good.grain_factor"
 operation = 2
 value = 0.95
 
@@ -1681,7 +1666,7 @@ terms = Array[Resource]([SubResource("TermIdeologyIronSmelting0")])
 
 [sub_resource type="Resource" id="TermIdeologyPostalHorse0"]
 script = ExtResource("4_term")
-stat_key = &"country.output.good.wheat_grain_factor"
+stat_key = &"country.output.good.grain_factor"
 operation = 2
 value = 0.96
 
@@ -2385,7 +2370,7 @@ terms = Array[Resource]([SubResource("TermIdeologyFreeTrade0")])
 
 [sub_resource type="Resource" id="TermIdeologyAgriculturalChemistry0"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.phosphate_rock.use_factor"
+stat_key = &"country.resource.coal.use_factor"
 operation = 2
 value = 1.08
 
@@ -2639,13 +2624,13 @@ value = 1.06
 
 [sub_resource type="Resource" id="TermIdeologyGreenRevolution2"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.natural_gas.use_factor"
+stat_key = &"country.resource.oil.use_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyGreenRevolution3"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.phosphate_rock.use_factor"
+stat_key = &"country.resource.coal.use_factor"
 operation = 2
 value = 1.06
 
@@ -2725,7 +2710,7 @@ terms = Array[Resource]([SubResource("TermIdeologyComputingNetworks0")])
 
 [sub_resource type="Resource" id="TermIdeologySemiconductor0"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.silica_sand.use_factor"
+stat_key = &"country.resource.stone.use_factor"
 operation = 2
 value = 1.08
 
@@ -3821,12 +3806,6 @@ terms = Array[Resource]([SubResource("TermIdeologyFrontierGarrisonL30")])
 
 [sub_resource type="Resource" id="TermIdeologyLandTaxReformL10"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.3
-
-[sub_resource type="Resource" id="TermIdeologyLandTaxReformL11"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.3
@@ -3834,12 +3813,6 @@ value = 1.3
 [sub_resource type="Resource" id="TermIdeologyLandTaxReformL12"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.3
-
-[sub_resource type="Resource" id="TermIdeologyLandTaxReformL13"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.tax_tolerance_factor"
 operation = 2
 value = 1.3
 
@@ -3875,15 +3848,9 @@ description = "提高农业相关职业的税负承受能力，降低地主满�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyLandTaxReformL10"), SubResource("TermIdeologyLandTaxReformL11"), SubResource("TermIdeologyLandTaxReformL12"), SubResource("TermIdeologyLandTaxReformL13"), SubResource("TermIdeologyLandTaxReformL14"), SubResource("TermIdeologyLandTaxReformL15"), SubResource("TermIdeologyLandTaxReformL16"), SubResource("TermIdeologyLandTaxReformL17")])
+terms = Array[Resource]([SubResource("TermIdeologyLandTaxReformL10"), SubResource("TermIdeologyLandTaxReformL12"), SubResource("TermIdeologyLandTaxReformL14"), SubResource("TermIdeologyLandTaxReformL15"), SubResource("TermIdeologyLandTaxReformL16"), SubResource("TermIdeologyLandTaxReformL17")])
 
 [sub_resource type="Resource" id="TermIdeologyLandTaxReformL20"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.45
-
-[sub_resource type="Resource" id="TermIdeologyLandTaxReformL21"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
 operation = 2
@@ -3892,12 +3859,6 @@ value = 1.45
 [sub_resource type="Resource" id="TermIdeologyLandTaxReformL22"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.45
-
-[sub_resource type="Resource" id="TermIdeologyLandTaxReformL23"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.tax_tolerance_factor"
 operation = 2
 value = 1.45
 
@@ -3933,15 +3894,9 @@ description = "提高农业相关职业的税负承受能力，降低地主满�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyLandTaxReformL20"), SubResource("TermIdeologyLandTaxReformL21"), SubResource("TermIdeologyLandTaxReformL22"), SubResource("TermIdeologyLandTaxReformL23"), SubResource("TermIdeologyLandTaxReformL24"), SubResource("TermIdeologyLandTaxReformL25"), SubResource("TermIdeologyLandTaxReformL26"), SubResource("TermIdeologyLandTaxReformL27")])
+terms = Array[Resource]([SubResource("TermIdeologyLandTaxReformL20"), SubResource("TermIdeologyLandTaxReformL22"), SubResource("TermIdeologyLandTaxReformL24"), SubResource("TermIdeologyLandTaxReformL25"), SubResource("TermIdeologyLandTaxReformL26"), SubResource("TermIdeologyLandTaxReformL27")])
 
 [sub_resource type="Resource" id="TermIdeologyLandTaxReformL30"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.45
-
-[sub_resource type="Resource" id="TermIdeologyLandTaxReformL31"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
 operation = 2
@@ -3950,12 +3905,6 @@ value = 1.45
 [sub_resource type="Resource" id="TermIdeologyLandTaxReformL32"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.45
-
-[sub_resource type="Resource" id="TermIdeologyLandTaxReformL33"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.tax_tolerance_factor"
 operation = 2
 value = 1.45
 
@@ -3991,7 +3940,7 @@ description = "提高农业相关职业的税负承受能力，降低地主满�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyLandTaxReformL30"), SubResource("TermIdeologyLandTaxReformL31"), SubResource("TermIdeologyLandTaxReformL32"), SubResource("TermIdeologyLandTaxReformL33"), SubResource("TermIdeologyLandTaxReformL34"), SubResource("TermIdeologyLandTaxReformL35"), SubResource("TermIdeologyLandTaxReformL36"), SubResource("TermIdeologyLandTaxReformL37")])
+terms = Array[Resource]([SubResource("TermIdeologyLandTaxReformL30"), SubResource("TermIdeologyLandTaxReformL32"), SubResource("TermIdeologyLandTaxReformL34"), SubResource("TermIdeologyLandTaxReformL35"), SubResource("TermIdeologyLandTaxReformL36"), SubResource("TermIdeologyLandTaxReformL37")])
 
 [sub_resource type="Resource" id="TermIdeologyExciseL10"]
 script = ExtResource("4_term")
@@ -4001,13 +3950,13 @@ value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL11"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.agronomist.tax_tolerance_factor"
+stat_key = &"economy.profession.engineer.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL12"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.ai_researcher.tax_tolerance_factor"
+stat_key = &"economy.profession.scholar.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
@@ -4017,117 +3966,33 @@ stat_key = &"economy.profession.apprentice.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
-[sub_resource type="Resource" id="TermIdeologyExciseL14"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.aquaculturist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
 [sub_resource type="Resource" id="TermIdeologyExciseL15"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.artisan.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
-[sub_resource type="Resource" id="TermIdeologyExciseL16"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.chemist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL17"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.construction_worker.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
 [sub_resource type="Resource" id="TermIdeologyExciseL18"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.cooperative_member.tax_tolerance_factor"
+stat_key = &"economy.profession.industrial_worker.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL19"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.corvee_worker.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL110"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.data_scientist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL111"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.dyer.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL112"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.electrician.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL113"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.engineer.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL114"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.enslaved_laborer.tax_tolerance_factor"
+stat_key = &"economy.profession.serf.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL115"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.fisher.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL116"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.forager.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL117"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.forestry_worker.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL118"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.guild_master.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL119"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL120"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.hunter.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL121"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.indentured_laborer.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL122"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.industrial_worker.tax_tolerance_factor"
+stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
@@ -4137,27 +4002,9 @@ stat_key = &"economy.profession.industrialist.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
-[sub_resource type="Resource" id="TermIdeologyExciseL124"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.journeyman.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
 [sub_resource type="Resource" id="TermIdeologyExciseL125"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.landlord.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL126"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.lorekeeper.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL127"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.machinist.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
@@ -4173,12 +4020,6 @@ stat_key = &"economy.profession.merchant.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
-[sub_resource type="Resource" id="TermIdeologyExciseL130"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.metallurgist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
 [sub_resource type="Resource" id="TermIdeologyExciseL131"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.miner.tax_tolerance_factor"
@@ -4187,67 +4028,13 @@ value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL132"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.natural_philosopher.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL133"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.pastoralist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL134"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.petroleum_worker.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL135"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.research_scientist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL136"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.researcher.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL137"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scholar.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL138"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scientist.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL139"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scribe.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL140"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.serf.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
 [sub_resource type="Resource" id="TermIdeologyExciseL141"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL142"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.ship_officer.tax_tolerance_factor"
+stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
@@ -4257,39 +4044,9 @@ stat_key = &"economy.profession.soldier.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
-[sub_resource type="Resource" id="TermIdeologyExciseL144"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL145"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.technician.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL146"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL147"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.transport_worker.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
 [sub_resource type="Resource" id="TermIdeologyExciseL148"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.unemployed.tax_tolerance_factor"
-operation = 2
-value = 1.08
-
-[sub_resource type="Resource" id="TermIdeologyExciseL149"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.worker.tax_tolerance_factor"
 operation = 2
 value = 1.08
 
@@ -4319,7 +4076,7 @@ description = "提高各职业的税负承受能力，代价是珠宝、华服�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyExciseL10"), SubResource("TermIdeologyExciseL11"), SubResource("TermIdeologyExciseL12"), SubResource("TermIdeologyExciseL13"), SubResource("TermIdeologyExciseL14"), SubResource("TermIdeologyExciseL15"), SubResource("TermIdeologyExciseL16"), SubResource("TermIdeologyExciseL17"), SubResource("TermIdeologyExciseL18"), SubResource("TermIdeologyExciseL19"), SubResource("TermIdeologyExciseL110"), SubResource("TermIdeologyExciseL111"), SubResource("TermIdeologyExciseL112"), SubResource("TermIdeologyExciseL113"), SubResource("TermIdeologyExciseL114"), SubResource("TermIdeologyExciseL115"), SubResource("TermIdeologyExciseL116"), SubResource("TermIdeologyExciseL117"), SubResource("TermIdeologyExciseL118"), SubResource("TermIdeologyExciseL119"), SubResource("TermIdeologyExciseL120"), SubResource("TermIdeologyExciseL121"), SubResource("TermIdeologyExciseL122"), SubResource("TermIdeologyExciseL123"), SubResource("TermIdeologyExciseL124"), SubResource("TermIdeologyExciseL125"), SubResource("TermIdeologyExciseL126"), SubResource("TermIdeologyExciseL127"), SubResource("TermIdeologyExciseL128"), SubResource("TermIdeologyExciseL129"), SubResource("TermIdeologyExciseL130"), SubResource("TermIdeologyExciseL131"), SubResource("TermIdeologyExciseL132"), SubResource("TermIdeologyExciseL133"), SubResource("TermIdeologyExciseL134"), SubResource("TermIdeologyExciseL135"), SubResource("TermIdeologyExciseL136"), SubResource("TermIdeologyExciseL137"), SubResource("TermIdeologyExciseL138"), SubResource("TermIdeologyExciseL139"), SubResource("TermIdeologyExciseL140"), SubResource("TermIdeologyExciseL141"), SubResource("TermIdeologyExciseL142"), SubResource("TermIdeologyExciseL143"), SubResource("TermIdeologyExciseL144"), SubResource("TermIdeologyExciseL145"), SubResource("TermIdeologyExciseL146"), SubResource("TermIdeologyExciseL147"), SubResource("TermIdeologyExciseL148"), SubResource("TermIdeologyExciseL149"), SubResource("TermIdeologyExciseL150"), SubResource("TermIdeologyExciseL151"), SubResource("TermIdeologyExciseL152")])
+terms = Array[Resource]([SubResource("TermIdeologyExciseL10"), SubResource("TermIdeologyExciseL11"), SubResource("TermIdeologyExciseL12"), SubResource("TermIdeologyExciseL13"), SubResource("TermIdeologyExciseL15"), SubResource("TermIdeologyExciseL18"), SubResource("TermIdeologyExciseL19"), SubResource("TermIdeologyExciseL115"), SubResource("TermIdeologyExciseL119"), SubResource("TermIdeologyExciseL123"), SubResource("TermIdeologyExciseL125"), SubResource("TermIdeologyExciseL128"), SubResource("TermIdeologyExciseL129"), SubResource("TermIdeologyExciseL131"), SubResource("TermIdeologyExciseL132"), SubResource("TermIdeologyExciseL141"), SubResource("TermIdeologyExciseL143"), SubResource("TermIdeologyExciseL148"), SubResource("TermIdeologyExciseL150"), SubResource("TermIdeologyExciseL151"), SubResource("TermIdeologyExciseL152")])
 
 [sub_resource type="Resource" id="TermIdeologyExciseL20"]
 script = ExtResource("4_term")
@@ -4329,13 +4086,13 @@ value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL21"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.agronomist.tax_tolerance_factor"
+stat_key = &"economy.profession.engineer.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL22"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.ai_researcher.tax_tolerance_factor"
+stat_key = &"economy.profession.scholar.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4345,117 +4102,33 @@ stat_key = &"economy.profession.apprentice.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL24"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.aquaculturist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL25"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.artisan.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL26"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.chemist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL27"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.construction_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL28"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.cooperative_member.tax_tolerance_factor"
+stat_key = &"economy.profession.industrial_worker.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL29"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.corvee_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL210"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.data_scientist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL211"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.dyer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL212"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.electrician.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL213"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.engineer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL214"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.enslaved_laborer.tax_tolerance_factor"
+stat_key = &"economy.profession.serf.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL215"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.fisher.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL216"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.forager.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL217"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.forestry_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL218"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.guild_master.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL219"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL220"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.hunter.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL221"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.indentured_laborer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL222"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.industrial_worker.tax_tolerance_factor"
+stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4465,27 +4138,9 @@ stat_key = &"economy.profession.industrialist.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL224"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.journeyman.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL225"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.landlord.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL226"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.lorekeeper.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL227"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.machinist.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4501,12 +4156,6 @@ stat_key = &"economy.profession.merchant.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL230"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.metallurgist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL231"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.miner.tax_tolerance_factor"
@@ -4515,67 +4164,13 @@ value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL232"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.natural_philosopher.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL233"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.pastoralist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL234"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.petroleum_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL235"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.research_scientist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL236"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.researcher.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL237"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scholar.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL238"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scientist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL239"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scribe.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL240"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.serf.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL241"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL242"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.ship_officer.tax_tolerance_factor"
+stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4585,39 +4180,9 @@ stat_key = &"economy.profession.soldier.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL244"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL245"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.technician.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL246"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL247"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.transport_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL248"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.unemployed.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL249"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.worker.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4647,7 +4212,7 @@ description = "提高各职业的税负承受能力，代价是珠宝、华服�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyExciseL20"), SubResource("TermIdeologyExciseL21"), SubResource("TermIdeologyExciseL22"), SubResource("TermIdeologyExciseL23"), SubResource("TermIdeologyExciseL24"), SubResource("TermIdeologyExciseL25"), SubResource("TermIdeologyExciseL26"), SubResource("TermIdeologyExciseL27"), SubResource("TermIdeologyExciseL28"), SubResource("TermIdeologyExciseL29"), SubResource("TermIdeologyExciseL210"), SubResource("TermIdeologyExciseL211"), SubResource("TermIdeologyExciseL212"), SubResource("TermIdeologyExciseL213"), SubResource("TermIdeologyExciseL214"), SubResource("TermIdeologyExciseL215"), SubResource("TermIdeologyExciseL216"), SubResource("TermIdeologyExciseL217"), SubResource("TermIdeologyExciseL218"), SubResource("TermIdeologyExciseL219"), SubResource("TermIdeologyExciseL220"), SubResource("TermIdeologyExciseL221"), SubResource("TermIdeologyExciseL222"), SubResource("TermIdeologyExciseL223"), SubResource("TermIdeologyExciseL224"), SubResource("TermIdeologyExciseL225"), SubResource("TermIdeologyExciseL226"), SubResource("TermIdeologyExciseL227"), SubResource("TermIdeologyExciseL228"), SubResource("TermIdeologyExciseL229"), SubResource("TermIdeologyExciseL230"), SubResource("TermIdeologyExciseL231"), SubResource("TermIdeologyExciseL232"), SubResource("TermIdeologyExciseL233"), SubResource("TermIdeologyExciseL234"), SubResource("TermIdeologyExciseL235"), SubResource("TermIdeologyExciseL236"), SubResource("TermIdeologyExciseL237"), SubResource("TermIdeologyExciseL238"), SubResource("TermIdeologyExciseL239"), SubResource("TermIdeologyExciseL240"), SubResource("TermIdeologyExciseL241"), SubResource("TermIdeologyExciseL242"), SubResource("TermIdeologyExciseL243"), SubResource("TermIdeologyExciseL244"), SubResource("TermIdeologyExciseL245"), SubResource("TermIdeologyExciseL246"), SubResource("TermIdeologyExciseL247"), SubResource("TermIdeologyExciseL248"), SubResource("TermIdeologyExciseL249"), SubResource("TermIdeologyExciseL250"), SubResource("TermIdeologyExciseL251"), SubResource("TermIdeologyExciseL252")])
+terms = Array[Resource]([SubResource("TermIdeologyExciseL20"), SubResource("TermIdeologyExciseL21"), SubResource("TermIdeologyExciseL22"), SubResource("TermIdeologyExciseL23"), SubResource("TermIdeologyExciseL25"), SubResource("TermIdeologyExciseL28"), SubResource("TermIdeologyExciseL29"), SubResource("TermIdeologyExciseL215"), SubResource("TermIdeologyExciseL219"), SubResource("TermIdeologyExciseL223"), SubResource("TermIdeologyExciseL225"), SubResource("TermIdeologyExciseL228"), SubResource("TermIdeologyExciseL229"), SubResource("TermIdeologyExciseL231"), SubResource("TermIdeologyExciseL232"), SubResource("TermIdeologyExciseL241"), SubResource("TermIdeologyExciseL243"), SubResource("TermIdeologyExciseL248"), SubResource("TermIdeologyExciseL250"), SubResource("TermIdeologyExciseL251"), SubResource("TermIdeologyExciseL252")])
 
 [sub_resource type="Resource" id="TermIdeologyExciseL30"]
 script = ExtResource("4_term")
@@ -4657,13 +4222,13 @@ value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL31"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.agronomist.tax_tolerance_factor"
+stat_key = &"economy.profession.engineer.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL32"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.ai_researcher.tax_tolerance_factor"
+stat_key = &"economy.profession.scholar.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4673,117 +4238,33 @@ stat_key = &"economy.profession.apprentice.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL34"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.aquaculturist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL35"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.artisan.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL36"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.chemist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL37"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.construction_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL38"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.cooperative_member.tax_tolerance_factor"
+stat_key = &"economy.profession.industrial_worker.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL39"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.corvee_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL310"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.data_scientist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL311"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.dyer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL312"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.electrician.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL313"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.engineer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL314"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.enslaved_laborer.tax_tolerance_factor"
+stat_key = &"economy.profession.serf.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL315"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.fisher.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL316"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.forager.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL317"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.forestry_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL318"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.guild_master.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL319"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.household_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL320"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.hunter.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL321"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.indentured_laborer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL322"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.industrial_worker.tax_tolerance_factor"
+stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4793,27 +4274,9 @@ stat_key = &"economy.profession.industrialist.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL324"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.journeyman.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL325"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.landlord.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL326"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.lorekeeper.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL327"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.machinist.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4829,12 +4292,6 @@ stat_key = &"economy.profession.merchant.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL330"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.metallurgist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL331"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.miner.tax_tolerance_factor"
@@ -4843,67 +4300,13 @@ value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL332"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.natural_philosopher.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL333"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.pastoralist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL334"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.petroleum_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL335"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.research_scientist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL336"]
-script = ExtResource("4_term")
 stat_key = &"economy.profession.researcher.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL337"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scholar.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL338"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scientist.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL339"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.scribe.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL340"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.serf.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
 [sub_resource type="Resource" id="TermIdeologyExciseL341"]
 script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL342"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.ship_officer.tax_tolerance_factor"
+stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4913,39 +4316,9 @@ stat_key = &"economy.profession.soldier.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
-[sub_resource type="Resource" id="TermIdeologyExciseL344"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.subsistence_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL345"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.technician.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL346"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.tenant_farmer.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL347"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.transport_worker.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
 [sub_resource type="Resource" id="TermIdeologyExciseL348"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.unemployed.tax_tolerance_factor"
-operation = 2
-value = 1.12
-
-[sub_resource type="Resource" id="TermIdeologyExciseL349"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.worker.tax_tolerance_factor"
 operation = 2
 value = 1.12
 
@@ -4975,7 +4348,7 @@ description = "提高各职业的税负承受能力，代价是珠宝、华服�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyExciseL30"), SubResource("TermIdeologyExciseL31"), SubResource("TermIdeologyExciseL32"), SubResource("TermIdeologyExciseL33"), SubResource("TermIdeologyExciseL34"), SubResource("TermIdeologyExciseL35"), SubResource("TermIdeologyExciseL36"), SubResource("TermIdeologyExciseL37"), SubResource("TermIdeologyExciseL38"), SubResource("TermIdeologyExciseL39"), SubResource("TermIdeologyExciseL310"), SubResource("TermIdeologyExciseL311"), SubResource("TermIdeologyExciseL312"), SubResource("TermIdeologyExciseL313"), SubResource("TermIdeologyExciseL314"), SubResource("TermIdeologyExciseL315"), SubResource("TermIdeologyExciseL316"), SubResource("TermIdeologyExciseL317"), SubResource("TermIdeologyExciseL318"), SubResource("TermIdeologyExciseL319"), SubResource("TermIdeologyExciseL320"), SubResource("TermIdeologyExciseL321"), SubResource("TermIdeologyExciseL322"), SubResource("TermIdeologyExciseL323"), SubResource("TermIdeologyExciseL324"), SubResource("TermIdeologyExciseL325"), SubResource("TermIdeologyExciseL326"), SubResource("TermIdeologyExciseL327"), SubResource("TermIdeologyExciseL328"), SubResource("TermIdeologyExciseL329"), SubResource("TermIdeologyExciseL330"), SubResource("TermIdeologyExciseL331"), SubResource("TermIdeologyExciseL332"), SubResource("TermIdeologyExciseL333"), SubResource("TermIdeologyExciseL334"), SubResource("TermIdeologyExciseL335"), SubResource("TermIdeologyExciseL336"), SubResource("TermIdeologyExciseL337"), SubResource("TermIdeologyExciseL338"), SubResource("TermIdeologyExciseL339"), SubResource("TermIdeologyExciseL340"), SubResource("TermIdeologyExciseL341"), SubResource("TermIdeologyExciseL342"), SubResource("TermIdeologyExciseL343"), SubResource("TermIdeologyExciseL344"), SubResource("TermIdeologyExciseL345"), SubResource("TermIdeologyExciseL346"), SubResource("TermIdeologyExciseL347"), SubResource("TermIdeologyExciseL348"), SubResource("TermIdeologyExciseL349"), SubResource("TermIdeologyExciseL350"), SubResource("TermIdeologyExciseL351"), SubResource("TermIdeologyExciseL352")])
+terms = Array[Resource]([SubResource("TermIdeologyExciseL30"), SubResource("TermIdeologyExciseL31"), SubResource("TermIdeologyExciseL32"), SubResource("TermIdeologyExciseL33"), SubResource("TermIdeologyExciseL35"), SubResource("TermIdeologyExciseL38"), SubResource("TermIdeologyExciseL39"), SubResource("TermIdeologyExciseL315"), SubResource("TermIdeologyExciseL319"), SubResource("TermIdeologyExciseL323"), SubResource("TermIdeologyExciseL325"), SubResource("TermIdeologyExciseL328"), SubResource("TermIdeologyExciseL329"), SubResource("TermIdeologyExciseL331"), SubResource("TermIdeologyExciseL332"), SubResource("TermIdeologyExciseL341"), SubResource("TermIdeologyExciseL343"), SubResource("TermIdeologyExciseL348"), SubResource("TermIdeologyExciseL350"), SubResource("TermIdeologyExciseL351"), SubResource("TermIdeologyExciseL352")])
 
 [sub_resource type="Resource" id="TermIdeologyLabourLegislationL10"]
 script = ExtResource("4_term")
@@ -5277,12 +4650,6 @@ stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
 operation = 0
 value = -200.0
 
-[sub_resource type="Resource" id="TermIdeologyGentryPatronageL11"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.satisfaction_bp"
-operation = 0
-value = -200.0
-
 [sub_resource type="Resource" id="TermIdeologyGentryPatronageL12"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.serf.satisfaction_bp"
@@ -5297,17 +4664,11 @@ description = "高威望家族分支所在地提高知识产出并降低教育�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyGentryPatronageL10"), SubResource("TermIdeologyGentryPatronageL11"), SubResource("TermIdeologyGentryPatronageL12")])
+terms = Array[Resource]([SubResource("TermIdeologyGentryPatronageL10"), SubResource("TermIdeologyGentryPatronageL12")])
 
 [sub_resource type="Resource" id="TermIdeologyGentryPatronageL20"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
-operation = 0
-value = -200.0
-
-[sub_resource type="Resource" id="TermIdeologyGentryPatronageL21"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.satisfaction_bp"
 operation = 0
 value = -200.0
 
@@ -5325,17 +4686,11 @@ description = "高威望家族分支所在地提高知识产出并降低教育�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyGentryPatronageL20"), SubResource("TermIdeologyGentryPatronageL21"), SubResource("TermIdeologyGentryPatronageL22")])
+terms = Array[Resource]([SubResource("TermIdeologyGentryPatronageL20"), SubResource("TermIdeologyGentryPatronageL22")])
 
 [sub_resource type="Resource" id="TermIdeologyGentryPatronageL30"]
 script = ExtResource("4_term")
 stat_key = &"economy.profession.tenant_farmer.satisfaction_bp"
-operation = 0
-value = -200.0
-
-[sub_resource type="Resource" id="TermIdeologyGentryPatronageL31"]
-script = ExtResource("4_term")
-stat_key = &"economy.profession.sharecropper.satisfaction_bp"
 operation = 0
 value = -200.0
 
@@ -5353,7 +4708,7 @@ description = "高威望家族分支所在地提高知识产出并降低教育�
 domain = 1
 stack_policy = 1
 default_duration_days = -1
-terms = Array[Resource]([SubResource("TermIdeologyGentryPatronageL30"), SubResource("TermIdeologyGentryPatronageL31"), SubResource("TermIdeologyGentryPatronageL32")])
+terms = Array[Resource]([SubResource("TermIdeologyGentryPatronageL30"), SubResource("TermIdeologyGentryPatronageL32")])
 
 [sub_resource type="Resource" id="TermIdeologyRouteGranary10"]
 script = ExtResource("4_term")

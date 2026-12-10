@@ -2,7 +2,7 @@
 	"date": "2026-11-21",
 	"policy": "同代建筑须提供原料、能源、地理或经营组织的实际选择；名称、数字规模和同一科技点产出不构成独立功能。",
 	"before_buildings": 470,
-	"after_buildings": 449,
+	"after_buildings": 191,
 	"removed": [
 		{
 			"id": "oral_memory_circle",
@@ -85,7 +85,7 @@
 		{
 			"id": "rice_collector",
 			"name": "稻作农场",
-			"absorbed_by": "bunded_rice_field",
+			"absorbed_by": "tenant_paddy",
 			"reason": "王国时代低产自营稻田与既有水田路线重合。"
 		},
 		{
@@ -109,7 +109,7 @@
 		{
 			"id": "method_stone_collector_r2",
 			"name": "石料场",
-			"absorbed_by": "method_stone_collector_r4",
+			"absorbed_by": "stone_collector",
 			"reason": "同代矿工、工具和石料资源路线，不以规模再添一种石料场。"
 		},
 		{
@@ -127,7 +127,7 @@
 		{
 			"id": "movable_type_print_shop",
 			"name": "活字印刷坊",
-			"absorbed_by": "woodblock_printing_house",
+			"absorbed_by": "printed_materials_plant",
 			"reason": "同代相同纸张工具配方的印刷坊合并，活字技术保留研究成本减免。"
 		}
 	],

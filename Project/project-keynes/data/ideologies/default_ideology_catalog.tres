@@ -20709,7 +20709,7 @@ field = 5
 value = 0
 match_kind = 1
 match_value = &"cell.produces.iron_ore"
-tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore|cell.produces.lead_ore|cell.produces.tin_ore|cell.produces.zinc_ore"
+tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore"
 note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石或主产铅矿石或主产锡矿石或主产锌矿石）」；地块本身的属性不变"
 
 [sub_resource type="Resource" id="SynergyRewriteSpaceMiningL1"]
@@ -20730,7 +20730,7 @@ field = 5
 value = 0
 match_kind = 1
 match_value = &"cell.produces.iron_ore"
-tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore|cell.produces.lead_ore|cell.produces.tin_ore|cell.produces.zinc_ore"
+tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore"
 note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石或主产铅矿石或主产锡矿石或主产锌矿石）」；地块本身的属性不变"
 
 [sub_resource type="Resource" id="SynergyRewriteSpaceMiningL2"]
@@ -20751,7 +20751,7 @@ field = 5
 value = 0
 match_kind = 1
 match_value = &"cell.produces.iron_ore"
-tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore|cell.produces.lead_ore|cell.produces.tin_ore|cell.produces.zinc_ore"
+tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore"
 note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石或主产铅矿石或主产锡矿石或主产锌矿石）」；地块本身的属性不变"
 
 [sub_resource type="Resource" id="SynergyRewriteSpaceMiningL3"]

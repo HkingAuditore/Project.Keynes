@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = &"matchlocks"
-display_name = "火绳枪"
+display_name = "早期火枪"
 semantic_tags = PackedStringArray()
 category_id = &"firearms"
 substitution_category_ids = PackedStringArray("firearms")

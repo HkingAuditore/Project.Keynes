@@ -133,8 +133,8 @@ func _init() -> void:
 	var hunting_position := (catalog.technology_ids as PackedStringArray).find("tech.hunting")
 	assert(hunting_position >= 0)
 	var hunting_summary := String((definitions[hunting_position] as Dictionary).effect_summary)
-	# v5 之后同类解锁合并成一句：「解锁物资：毛皮、野味、生皮」。
-	for expected_part in ["解锁物资：", "野味", "生皮",
+	# v5 之后同类解锁合并成一句：「解锁物资：毛皮、肉类、生皮」。
+	for expected_part in ["解锁物资：", "肉类", "生皮",
 			"解锁建筑：狩猎营地", "可利用资源：野生动物"]:
 		assert(hunting_summary.contains(expected_part), expected_part)
 	for era_position in range(era_metadata.size()):

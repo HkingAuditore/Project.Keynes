@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 id = &"soap"
-display_name = "肥皂"
+display_name = "清洁用品"
 semantic_tags = PackedStringArray()
 category_id = &"soap"
 substitution_category_ids = PackedStringArray("soap")
-technology_tags = PackedStringArray("industry.chemicals", "tech.urban_sanitation", "tech.industrial_chemistry")
+technology_tags = PackedStringArray("industry.chemicals", "tech.petrochemical_industry", "tech.urban_sanitation")
 default_price = 30000
 reference_max_price = 1500000
 price_adjust_q16 = 1638

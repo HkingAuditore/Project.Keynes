@@ -32,10 +32,9 @@ enum Kind {
 const KIND_LAST: int = Kind.ADD_POPULATION
 
 const GOOD_LABELS: Dictionary = {
-	"grain": "混合谷物",
-	"wheat_grain": "小麦",
+	"grain": "谷物",
 	"rice_grain": "稻米",
-	"corn_grain": "玉米",
+	"potatoes": "马铃薯",
 	"food": "食物",
 	"fish": "鱼获",
 	"meat": "肉类",
@@ -44,9 +43,8 @@ const GOOD_LABELS: Dictionary = {
 	"wood": "木材",
 	"stone": "石料",
 	"clay": "黏土",
-	"copper": "铜矿",
-	"tin": "锡矿",
-	"bronze": "青铜",
+	"copper": "铜",
+	"copper_ore": "铜矿",
 	"iron": "铁矿",
 	"coal": "煤炭",
 	"tools": "工具",

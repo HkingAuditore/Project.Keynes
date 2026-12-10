@@ -14,7 +14,6 @@ const MINIMUM_RESERVES := {
 	"timber": 300000.0,
 	"wild_game": 120000.0,
 	"stone": 180000.0,
-	"flint": 120000.0,
 	"paddy_land": 120000.0,
 	"pasture": 160000.0,
 	"clay": 120000.0,
@@ -32,6 +31,5 @@ const OPENING_TOPUP_RESOURCE_IDS := [
 	"timber",
 	"wild_game",
 	"stone",
-	"flint",
 	"pasture",
 ]

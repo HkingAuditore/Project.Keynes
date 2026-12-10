@@ -28,7 +28,7 @@ func _run() -> void:
 		_finish()
 		return
 	_expect("modern goods catalog is sorted and retains legacy stable ids",
-		(catalog.good_ids as PackedStringArray).size() >= 120 and
+		(catalog.good_ids as PackedStringArray).size() >= 90 and
 		(catalog.good_ids as PackedStringArray).has("cloth") and
 		(catalog.good_ids as PackedStringArray).has("coal") and
 		(catalog.good_ids as PackedStringArray).has("fur") and
@@ -65,7 +65,7 @@ func _run() -> void:
 		int(inventory_ratios[good_ids.find("electricity")]) == expected_ratio.call("electricity"))
 	_expect("stone food keeps explicit merchant inventory horizons",
 		int(inventory_ratios[good_ids.find("gathered_plants")]) == expected_ratio.call("gathered_plants") and
-		int(inventory_ratios[good_ids.find("game_meat")]) == expected_ratio.call("game_meat") and
+		int(inventory_ratios[good_ids.find("meat")]) == expected_ratio.call("meat") and
 		int(inventory_ratios[good_ids.find("processed_food")]) == expected_ratio.call("processed_food") and
 		int(inventory_ratios[good_ids.find("fish")]) == expected_ratio.call("fish"))
 	_expect("need catalog compiles total quantity price response",
@@ -213,7 +213,7 @@ func _test_default_active_gate(compiled: Dictionary) -> void:
 func _test_survival_labor_and_mortality(compiled: Dictionary) -> void:
 	var goods: PackedStringArray = compiled.good_ids
 	var staple_stock := {
-		"prepared_staples": 1000000, "bread": 1000000, "grain": 1000000,
+		"prepared_staples": 1000000, "grain": 1000000, "rice_grain": 1000000,
 		"gathered_plants": 1000000, "potatoes": 1000000,
 	}
 	var hot := _new_ext(1, 1.0)
@@ -225,7 +225,7 @@ func _test_survival_labor_and_mortality(compiled: Dictionary) -> void:
 		CountryTestHelper.configure_all_technologies(hot, catalog, 1, 141))
 	_expect("hot survival runtime configures",
 		bool(hot.configure_economy(catalog, hot_profile, 1, 141).get("ok", false)))
-	var worker_sig: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var worker_sig: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var unemployed_sig: int = (compiled.signature_keys as PackedStringArray).find("unemployed|default")
 	hot.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
@@ -249,9 +249,8 @@ func _test_survival_labor_and_mortality(compiled: Dictionary) -> void:
 	# sub-basket. Pin the full catalog so later content edits cannot silently make
 	# fish, wild game, dairy, tubers, or another valid food starvation-irrelevant.
 	var survival_food_ids := PackedStringArray([
-		"prepared_staples", "bread", "grain", "gathered_plants", "potatoes",
-		"game_meat", "meat", "fish", "canned_fish", "dairy_products",
-		"vegetables", "processed_food",
+		"prepared_staples", "grain", "rice_grain", "gathered_plants", "potatoes",
+		"meat", "fish", "vegetables", "processed_food",
 	])
 	for food_index in range(survival_food_ids.size()):
 		var food_id := String(survival_food_ids[food_index])
@@ -295,7 +294,6 @@ func _test_survival_labor_and_mortality(compiled: Dictionary) -> void:
 	}, {})
 	cold.submit_economy_commands(_stock_commands(0, goods, {
 		"cloth": 1000000, "fur": 1000000, "clothing": 1000000,
-		"footwear": 1000000,
 	}, 0))
 	var cold_report := _run_day(cold, 0)
 	_expect("food deprivation causes deterministic audited deaths",
@@ -371,7 +369,7 @@ func _test_merchant_trade_and_save(compiled: Dictionary) -> void:
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 42))
 	var configured: Dictionary = ext.configure_economy(catalog, profile, 1, 42)
 	_expect("configure market v2", bool(configured.get("ok", false)))
-	var worker_sig: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var worker_sig: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
 		"signature_ids": PackedInt32Array([worker_sig]),
@@ -570,7 +568,7 @@ func _test_economy_event_trace(compiled: Dictionary) -> void:
 	catalog.erase("ok")
 	var profile := _native_profile(false, 64)
 	_expect("event trace configures", bool(ext.configure_economy(catalog, profile, 1, 4242).get("ok", false)))
-	var worker_sig: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var worker_sig: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	_expect("event trace bootstraps", bool(ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
 		"signature_ids": PackedInt32Array([worker_sig]),
@@ -664,9 +662,9 @@ func _test_price_quantity_response(compiled: Dictionary) -> void:
 	var baseline := _configured_price_worker(compiled, 1801)
 	var expensive := _configured_price_worker(compiled, 1802)
 	var goods: PackedStringArray = compiled.good_ids
-	var staple_ids := ["prepared_staples", "bread", "grain", "gathered_plants", "potatoes"]
-	var protein_ids := ["game_meat", "meat", "fish", "canned_fish", "dairy_products"]
-	var clothing_ids := ["cloth", "fur", "clothing", "footwear"]
+	var staple_ids := ["prepared_staples", "grain", "rice_grain", "gathered_plants", "potatoes"]
+	var protein_ids := ["meat", "fish", "processed_food"]
+	var clothing_ids := ["cloth", "fur", "clothing"]
 	var basket := {}
 	for good_id in staple_ids + protein_ids + clothing_ids:
 		basket[good_id] = 2000000
@@ -689,8 +687,8 @@ func _test_price_quantity_response(compiled: Dictionary) -> void:
 	var baseline_clothing := _basket_consumed(baseline_market, clothing_ids, 2000000)
 	var expensive_clothing := _basket_consumed(expensive_market, clothing_ids, 2000000)
 	_expect("shortage raises wild-game price before residents buy it",
-		_good_value(expensive_before, "price", "game_meat") >
-		_good_value(baseline_market, "price", "game_meat"))
+		_good_value(expensive_before, "price", "meat") >
+		_good_value(baseline_market, "price", "meat"))
 	_expect("expensive protein basket sharply reduces purchased quantity",
 		baseline_protein > 0 and expensive_protein * 2 < baseline_protein)
 	_expect("staple and clothing remain necessities but still scale down with price",
@@ -711,19 +709,19 @@ func _test_price_v3_numeric_guards_and_horizons(compiled: Dictionary) -> void:
 	var frozen_business_demand := 0
 	for day in range(61):
 		frozen_business_demand = _good_value(shortage.get_market_cell_snapshot(0),
-			"business_demand_ema", "game_meat")
+			"business_demand_ema", "meat")
 		shortage_report = _run_price_day(shortage, day)
 	var shortage_market: Dictionary = shortage.get_market_cell_snapshot(0)
-	var game_meat := goods.find("game_meat")
+	var game_meat := goods.find("meat")
 	_expect("sustained shortage remains within the catalog maximum price",
-		_good_value(shortage_market, "price", "game_meat") <=
+		_good_value(shortage_market, "price", "meat") <=
 		int(old_max_prices[game_meat]))
 	var price_target := _good_value(
-		shortage_market, "price_inventory_target", "game_meat")
-	var daily_demand := _good_value(shortage_market, "demand_ema", "game_meat") + \
+		shortage_market, "price_inventory_target", "meat")
+	var daily_demand := _good_value(shortage_market, "demand_ema", "meat") + \
 		frozen_business_demand
 	var merchant_target := _good_value(
-		shortage_market, "merchant_inventory_target", "game_meat")
+		shortage_market, "merchant_inventory_target", "meat")
 	_expect("price inventory pressure uses only one settlement period",
 		daily_demand > 0 and price_target == daily_demand *
 			int(shortage_report.get("epoch_days", 0)))
@@ -772,9 +770,9 @@ func _test_price_rise_fade_and_soft_ceiling(compiled: Dictionary) -> void:
 	for day in range(120):
 		_run_price_day(shortage, day)
 	var market: Dictionary = shortage.get_market_cell_snapshot(0)
-	var price := _good_value(market, "price", "game_meat")
+	var price := _good_value(market, "price", "meat")
 	_expect("shortage price is positive and bounded by the effective ceiling",
-		price > 0 and price <= _good_value(market, "price_effective_ceiling", "game_meat"))
+		price > 0 and price <= _good_value(market, "price_effective_ceiling", "meat"))
 	_expect("obsolete quadratic rise fade is inactive",
 		int(shortage.get_economy_report().get("price_rise_fade_hits", -1)) == 0)
 	var hash_before: int = shortage.get_economy_state_hash()
@@ -788,21 +786,17 @@ func _test_complement_shortage_stays_on_binding_good(compiled: Dictionary) -> vo
 	var goods: PackedStringArray = compiled.good_ids
 	var survival := {
 		"gathered_plants": 5000000,
-		"game_meat": 5000000,
+		"meat": 5000000,
 		"cloth": 2000000,
 		"fur": 2000000,
 		"logs": 2000000,
 	}
 	var abundant_lumber := survival.duplicate()
 	abundant_lumber["lumber"] = 5000000
-	abundant_lumber["turf_block"] = 0
-	abundant_lumber["reed_bundle"] = 0
-	abundant_lumber["bast_fiber"] = 0
 	abundant_lumber["adobe_brick"] = 0
+	abundant_lumber["flax_fiber"] = 0
 	abundant_lumber["bricks"] = 0
-	abundant_lumber["lime"] = 0
 	abundant_lumber["raw_stone"] = 0
-	abundant_lumber["cement"] = 0
 	abundant_lumber["glass"] = 0
 	abundant_lumber["steel"] = 0
 	abundant_lumber["concrete"] = 0
@@ -815,8 +809,8 @@ func _test_complement_shortage_stays_on_binding_good(compiled: Dictionary) -> vo
 	var glut_market: Dictionary = glut.get_market_cell_snapshot(0)
 	var lumber_demand := _good_value(glut_market, "demand_ema", "lumber")
 	var lumber_shortage := _good_value(glut_market, "shortage_q16", "lumber")
-	var turf_demand := _good_value(glut_market, "demand_ema", "turf_block")
-	var turf_shortage := _good_value(glut_market, "shortage_q16", "turf_block")
+	var turf_demand := _good_value(glut_market, "demand_ema", "adobe_brick")
+	var turf_shortage := _good_value(glut_market, "shortage_q16", "adobe_brick")
 	_expect("complement fixture conserves ledgers",
 		int(glut_report.get("population_error", 1)) == 0 and
 		int(glut_report.get("money_error", 1)) == 0 and
@@ -832,14 +826,10 @@ func _test_complement_shortage_stays_on_binding_good(compiled: Dictionary) -> vo
 
 	var scarce_lumber := survival.duplicate()
 	scarce_lumber["lumber"] = 0
-	scarce_lumber["turf_block"] = 5000000
-	scarce_lumber["reed_bundle"] = 0
-	scarce_lumber["bast_fiber"] = 0
-	scarce_lumber["adobe_brick"] = 0
+	scarce_lumber["adobe_brick"] = 5000000
+	scarce_lumber["flax_fiber"] = 0
 	scarce_lumber["bricks"] = 0
-	scarce_lumber["lime"] = 0
 	scarce_lumber["raw_stone"] = 0
-	scarce_lumber["cement"] = 0
 	scarce_lumber["glass"] = 0
 	scarce_lumber["steel"] = 0
 	scarce_lumber["concrete"] = 0
@@ -858,7 +848,7 @@ func _test_complement_shortage_stays_on_binding_good(compiled: Dictionary) -> vo
 		_good_value(bind_market, "demand_ema", "lumber") > 0 and
 		_good_value(bind_market, "shortage_q16", "lumber") >= 32768)
 	_expect("abundant turf does not inherit complement shortage",
-		_good_value(bind_market, "shortage_q16", "turf_block") == 0)
+		_good_value(bind_market, "shortage_q16", "adobe_brick") == 0)
 
 func _run_price_day(ext: Object, day: int) -> Dictionary:
 	var report: Dictionary = {}
@@ -958,7 +948,7 @@ func _configured_cycle_worker(compiled: Dictionary, cycle_days: int, seed: int) 
 	profile.market_max_cycle_days = 5
 	ext.configure_economy(catalog, profile, 1, seed)
 	ext.inject_economy_cadence_timing(0.01, 0.01)
-	var signature: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var signature: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	ext.bootstrap_economy({"cell_indices": PackedInt32Array([0]),
 		"signature_ids": PackedInt32Array([signature]), "population": PackedInt64Array([100]),
 		"funds": PackedInt64Array([100000000])}, {})
@@ -975,7 +965,7 @@ func _test_daily_continuation_under_pressure(compiled: Dictionary) -> void:
 	profile.market_max_cycle_days = 5
 	ext.configure_economy(catalog, profile, 10, 901)
 	ext.inject_economy_cadence_timing(1000000.0, 1000000.0)
-	var signature: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var signature: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var cells := PackedInt32Array()
 	var signatures := PackedInt32Array()
 	var populations := PackedInt64Array()
@@ -1054,7 +1044,7 @@ func _configured_single_worker(compiled: Dictionary, temperature: float, seed: i
 		CountryTestHelper.configure_all_technologies(ext, catalog, 1, seed))
 	_expect("environment fixture economy configures",
 		bool(ext.configure_economy(catalog, _native_profile(true, 1), 1, seed).get("ok", false)))
-	var signature: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var signature: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
 		"signature_ids": PackedInt32Array([signature]),
@@ -1077,7 +1067,7 @@ func _configured_price_worker(compiled: Dictionary, seed: int) -> Object:
 	_expect("price-response economy configures",
 		bool(ext.configure_economy(catalog, profile, 1, seed).get("ok", false)))
 	ext.inject_economy_cadence_timing(1000000.0, 1000000.0)
-	var signature: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var signature: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0]),
 		"signature_ids": PackedInt32Array([signature]),
@@ -1093,7 +1083,7 @@ func _configured_many_workers(compiled: Dictionary, workers: bool, cells: int) -
 	catalog.erase("ok")
 	ext.configure_economy(catalog, _native_profile(workers, 1), cells, 91)
 	ext.inject_economy_cadence_timing(0.01, 0.01)
-	var signature: int = (compiled.signature_keys as PackedStringArray).find("worker|default")
+	var signature: int = (compiled.signature_keys as PackedStringArray).find("industrial_worker|default")
 	var cell_indices := PackedInt32Array()
 	var signatures := PackedInt32Array()
 	var populations := PackedInt64Array()

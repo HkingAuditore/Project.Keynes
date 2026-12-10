@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1")
 id = &"natural_rubber"
-display_name = "凝固天然橡胶"
+display_name = "橡胶"
 semantic_tags = PackedStringArray()
 category_id = &"elastomer"
 substitution_category_ids = PackedStringArray("elastomer")
-technology_tags = PackedStringArray("industry.primary", "tech.latex_smoke_coagulation")
+technology_tags = PackedStringArray("industry.primary", "tech.commodity_crop_management", "tech.rubber_working", "tech.synthetic_materials")
 production_quality_level = 1
 default_price = 14000
 reference_max_price = 700000
