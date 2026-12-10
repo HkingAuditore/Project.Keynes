@@ -40,6 +40,8 @@
 
 namespace pk {
 
+bool effect_adapter_ideology_snapshot_self_test(std::string &error);
+
 bool NativeSimulationHost::effect_pod_self_test(std::string *out_error) {
     std::string error;
     const bool ok = RuntimeEffectPodAuthority::self_test(error);
@@ -228,6 +230,11 @@ bool NativeSimulationHost::effect_pod_host_stage_self_test(std::string *out_erro
     // intent publication.
     if (implemented_domain_mask() != RUNTIME_ALL_DOMAIN_MASK) {
         return fail("effect_host_stage_mask_changed");
+    }
+    std::string adapter_err;
+    if (!effect_adapter_ideology_snapshot_self_test(adapter_err)) {
+        if (out_error != nullptr) *out_error = adapter_err;
+        return false;
     }
     return true;
 }

@@ -106,8 +106,9 @@ func _apply_model() -> void:
 		var id := String(row.get("id", ""))
 		var state := "current" if id == current_id else (
 			"pending" if id == _pending_id else (
-			"locked" if not _pending_id.is_empty() or not bool(row.get("selectable", true))
-			else "available"))
+			"era_locked" if not bool(row.get("selectable", true)) else (
+			"locked" if not _pending_id.is_empty()
+			else "available")))
 		(_cards[id] as RegimeCharterCard).set_data(row, state,
 			_switch_summary(current_row, row))
 	_update_columns()

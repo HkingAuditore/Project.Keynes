@@ -333,5 +333,124 @@ bool RuntimeEffectPodAuthority::slot_reclamation_self_test(std::string &error) {
         reclaim_auth.snapshot().instances[0].instance_id != 104) {
         return fail("effect_reclaim_same_batch_slot_mismatch");
     }
+
+    // Never reclaim a tombstone slot while a retained transaction (REJECTED or
+    // uncompacted ACKED) still references its instance_id; otherwise
+    // EffectRuntime::apply_pod_snapshot fails with
+    // effect_pod_snapshot_transaction_source_missing.
+    RuntimeEffectPodCatalog tx_reclaim_catalog;
+    tx_reclaim_catalog.max_instances = 2;
+    tx_reclaim_catalog.metric_key_hashes = {hash_text("tx_reclaim_metric")};
+    RuntimeEffectPodDefinition event_def;
+    event_def.key_hash = hash_text("tx_reclaim_event");
+    event_def.cadence_days = 1;
+    event_def.max_work = 16;
+    event_def.managed = 1;
+    event_def.lifecycle = RuntimeEffectPodLifecycle::EVENT;
+    event_def.instruction_begin = 0;
+    event_def.instruction_count = 2;
+    event_def.command_begin = 0;
+    event_def.command_count = 1;
+    tx_reclaim_catalog.definitions.push_back(event_def);
+    RuntimeEffectPodCommandDefinition event_cmd;
+    event_cmd.action = RuntimeEffectPodAction::MODIFIER_COMMAND;
+    event_cmd.domain = 0;
+    event_cmd.opcode = 1;
+    event_cmd.target_resolver = RuntimeEffectPodTargetResolver::INSTANCE;
+    event_cmd.value_mode = RuntimeEffectPodValueMode::STACK_TOP;
+    event_cmd.duration_days = -1;
+    event_cmd.stacks = 1;
+    event_cmd.command_key_hash = hash_text("tx_reclaim_cmd");
+    tx_reclaim_catalog.commands.push_back(event_cmd);
+    RuntimeEffectPodInstruction push_one;
+    push_one.op = static_cast<RuntimeEffectPodInstructionOp>(1); // CONST
+    push_one.value = 65536;
+    tx_reclaim_catalog.instructions.push_back(push_one);
+    RuntimeEffectPodInstruction emit_zero;
+    emit_zero.op = RuntimeEffectPodInstructionOp::EMIT_COMMAND;
+    emit_zero.arg0 = 0;
+    tx_reclaim_catalog.instructions.push_back(emit_zero);
+
+    // Subcase A: REJECTED transaction retains a reference to a retired EVENT
+    // instance; reclaiming its slot must be refused.
+    RuntimeEffectPodAuthority rejected_auth;
+    if (!rejected_auth.configure(tx_reclaim_catalog, error) ||
+        !rejected_auth.upsert_instance(make_reclaim_input(201, 0), error) ||
+        !rejected_auth.upsert_instance(make_reclaim_input(202, 5), error)) {
+        return fail("effect_reclaim_rejected_setup_failed");
+    }
+    RuntimeEffectPodPlan rej_plan;
+    if (!rejected_auth.plan_day(0, 1, rej_plan, error) ||
+        !rejected_auth.commit_day(rej_plan, error) ||
+        rej_plan.intents.empty()) {
+        return fail("effect_reclaim_rejected_fire_failed");
+    }
+    RuntimeDomainAck rej_ack;
+    rej_ack.request_id = rej_plan.intents.front().request_id;
+    rej_ack.transaction_id = rej_plan.intents.front().request_id;
+    rej_ack.target_handle = rej_plan.intents.front().target_handle;
+    rej_ack.target_generation = rej_plan.intents.front().target_generation;
+    rej_ack.domain = rej_plan.intents.front().target_domain;
+    rej_ack.code = RuntimeDomainAckCode::REJECTED;
+    rej_ack.effective_day = rej_plan.intents.front().effective_day;
+    rej_ack.producer_id = rej_plan.intents.front().producer_id;
+    rej_ack.sequence = rej_plan.intents.front().sequence;
+    if (!rejected_auth.apply_ack(rej_ack, error)) {
+        return fail("effect_reclaim_rejected_ack_failed");
+    }
+    // Day 1 retires the fired EVENT instance (active=0, retire_requested=0,
+    // pending_transaction_id=0, effect_applied=0) while keeping the REJECTED tx.
+    RuntimeEffectPodPlan rej_plan_day1;
+    if (!rejected_auth.plan_day(1, 2, rej_plan_day1, error) ||
+        !rejected_auth.commit_day(rej_plan_day1, error)) {
+        return fail("effect_reclaim_rejected_retire_failed");
+    }
+    std::string rej_cap_error;
+    if (rejected_auth.upsert_instance(make_reclaim_input(203, 5), rej_cap_error) ||
+        rej_cap_error != "effect_pod_instance_capacity_exhausted") {
+        return fail("effect_reclaim_allowed_while_rejected_tx_referenced");
+    }
+
+    // Subcase B: uncompacted ACKED transaction before next commit_day must
+    // block reclamation, and once commit_day compacts it, reclamation succeeds.
+    RuntimeEffectPodAuthority acked_auth;
+    if (!acked_auth.configure(tx_reclaim_catalog, error) ||
+        !acked_auth.upsert_instance(make_reclaim_input(204, 0), error) ||
+        !acked_auth.upsert_instance(make_reclaim_input(205, 5), error)) {
+        return fail("effect_reclaim_acked_setup_failed");
+    }
+    RuntimeEffectPodPlan ack_plan;
+    if (!acked_auth.plan_day(0, 1, ack_plan, error) ||
+        !acked_auth.commit_day(ack_plan, error) ||
+        ack_plan.intents.empty()) {
+        return fail("effect_reclaim_acked_fire_failed");
+    }
+    RuntimeDomainAck ok_ack;
+    ok_ack.request_id = ack_plan.intents.front().request_id;
+    ok_ack.transaction_id = ack_plan.intents.front().request_id;
+    ok_ack.target_handle = ack_plan.intents.front().target_handle;
+    ok_ack.target_generation = ack_plan.intents.front().target_generation;
+    ok_ack.domain = ack_plan.intents.front().target_domain;
+    ok_ack.code = RuntimeDomainAckCode::OK;
+    ok_ack.effective_day = ack_plan.intents.front().effective_day;
+    ok_ack.producer_id = ack_plan.intents.front().producer_id;
+    ok_ack.sequence = ack_plan.intents.front().sequence;
+    if (!acked_auth.apply_ack(ok_ack, error)) {
+        return fail("effect_reclaim_acked_apply_failed");
+    }
+    std::string ack_cap_error;
+    if (acked_auth.upsert_instance(make_reclaim_input(206, 5), ack_cap_error) ||
+        ack_cap_error != "effect_pod_instance_capacity_exhausted") {
+        return fail("effect_reclaim_allowed_before_acked_tx_compacted");
+    }
+    RuntimeEffectPodPlan ack_plan_day1;
+    if (!acked_auth.plan_day(1, 2, ack_plan_day1, error) ||
+        !acked_auth.commit_day(ack_plan_day1, error)) {
+        return fail("effect_reclaim_acked_compact_failed");
+    }
+    if (!acked_auth.upsert_instance(make_reclaim_input(206, 5), error) ||
+        acked_auth.snapshot().instances[0].instance_id != 206) {
+        return fail("effect_reclaim_after_acked_compact_failed");
+    }
     return true;
 }

@@ -314,6 +314,8 @@ bool NativeCountryRuntime::export_pod_catalog(
     out.starting_technologies = _starting_technologies;
     out.political_regime_ids = _political_regime_ids;
     out.political_regime_capability_bits = _political_regime_capability_bits;
+    out.political_regime_required_technology_ids =
+        _political_regime_required_technology_ids;
     out.political_regime_catalog_hash = _political_regime_catalog_hash;
     out.water_tech_river = _water_tech_river;
     out.water_tech_shallow = _water_tech_shallow;

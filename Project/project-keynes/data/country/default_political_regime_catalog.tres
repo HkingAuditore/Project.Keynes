@@ -24,10 +24,12 @@ modifier_definition_keys = PackedStringArray("regime.local_council.cohesion", "r
 script = ExtResource("2_definition")
 id = &"classical_liberalism"
 display_name = "古典自由主义"
-detail = "废除人身依附与境内迁徙限制，允许本国失业人口在境内自由流动谋生。市场、工场与学界大兴，商贾与工场主如鱼得水，但国库不再直接主导营造，旧式地主阶层利益大幅受损。"
+detail = "废除人身依附与境内迁徙限制，允许本国失业人口在境内自由流动谋生。市场、工场与学界大兴，商贾与工场主如鱼得水，私营营造更趋活跃；国库不再直接主导民用营造（国防军事建设除外），旧式地主阶层利益大幅受损。"
 icon_key = &"country.politics"
 capability_keys = PackedStringArray("domestic_free_migration")
 modifier_definition_keys = PackedStringArray("regime.classical_liberalism.cohesion", "regime.classical_liberalism.charter")
+required_era_id = &"exploration"
+required_technology_id = &"tech.global_exchange"
 
 [resource]
 script = ExtResource("1_catalog")

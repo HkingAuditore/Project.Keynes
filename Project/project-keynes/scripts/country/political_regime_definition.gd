@@ -16,6 +16,12 @@ extends Resource
 ## satisfaction bias keeps a single authority. Keys are validated against the
 ## Modifier catalog at compile time.
 @export var modifier_definition_keys: PackedStringArray = PackedStringArray()
+## Optional era/technology gate before a country may switch into this regime.
+## `required_technology_id` is the authoritative native gate (e.g. an era entry
+## milestone such as `tech.global_exchange`); `required_era_id` drives the UI
+## lock label.
+@export var required_era_id: StringName = &""
+@export var required_technology_id: StringName = &""
 @export var effect_rows: Array[Resource] = []
 
 func validate() -> String:
@@ -49,5 +55,7 @@ func presentation() -> Dictionary:
 		"icon_key": icon_key,
 		"capability_keys": capability_keys.duplicate(),
 		"modifier_definition_keys": modifier_definition_keys.duplicate(),
+		"required_era_id": String(required_era_id),
+		"required_technology_id": String(required_technology_id),
 		"effects": effect_rows.duplicate(),
 	}

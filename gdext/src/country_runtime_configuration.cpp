@@ -87,17 +87,24 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     _political_regime_ids = packed_strings(catalog, "political_regime_ids");
     std::vector<int32_t> authored_regime_caps = packed_i32(
         catalog, "political_regime_capability_bits");
+    std::vector<std::string> authored_regime_req_techs = packed_strings(
+        catalog, "political_regime_required_technology_ids");
     if (_political_regime_ids.empty()) {
         _political_regime_ids = {"local_council", "early_clan",
                                  "classical_liberalism"};
         authored_regime_caps = {
             0, static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION),
             static_cast<int32_t>(CAP_DOMESTIC_FREE_MIGRATION)};
+        authored_regime_req_techs = {"", "", "tech.global_exchange"};
     }
     if (authored_regime_caps.size() != _political_regime_ids.size())
         return fail("political_regime_catalog_shape_invalid");
+    if (!authored_regime_req_techs.empty() &&
+        authored_regime_req_techs.size() != _political_regime_ids.size())
+        return fail("political_regime_catalog_shape_invalid");
     _political_regime_index.clear();
     _political_regime_capability_bits.clear();
+    _political_regime_required_technology_ids.clear();
     for (size_t i = 0; i < _political_regime_ids.size(); ++i) {
         if (_political_regime_ids[i].empty() ||
             !_political_regime_index.emplace(_political_regime_ids[i],
@@ -106,6 +113,21 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
             return fail("political_regime_catalog_invalid");
         _political_regime_capability_bits.push_back(
             static_cast<uint32_t>(authored_regime_caps[i]));
+        int32_t req_tech_idx = -1;
+        if (i < authored_regime_req_techs.size() &&
+            !authored_regime_req_techs[i].empty()) {
+            const auto found_tech = std::find(
+                _technology_ids.begin(), _technology_ids.end(),
+                authored_regime_req_techs[i]);
+            if (found_tech != _technology_ids.end()) {
+                req_tech_idx = static_cast<int32_t>(
+                    found_tech - _technology_ids.begin());
+            } else if (!_technology_ids.empty() &&
+                       !packed_strings(catalog, "political_regime_required_technology_ids").empty()) {
+                return fail("political_regime_required_technology_unknown");
+            }
+        }
+        _political_regime_required_technology_ids.push_back(req_tech_idx);
     }
     _political_regime_catalog_hash = static_cast<uint64_t>(dict_num<int64_t>(
         catalog, "political_regime_catalog_hash", 0));

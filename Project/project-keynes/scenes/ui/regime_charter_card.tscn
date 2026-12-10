@@ -51,6 +51,25 @@ layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"PKWorkspaceLabel"
 
+[node name="UnlockRow" type="HBoxContainer" parent="Margin/Column"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Caption" type="Label" parent="Margin/Column/UnlockRow"]
+custom_minimum_size = Vector2(60, 26)
+layout_mode = 2
+size_flags_vertical = 0
+vertical_alignment = 1
+text = "解锁条件"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="Conditions" type="HFlowContainer" parent="Margin/Column/UnlockRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 2
+
 [node name="PowersRow" type="HBoxContainer" parent="Margin/Column"]
 layout_mode = 2
 theme_override_constants/separation = 10

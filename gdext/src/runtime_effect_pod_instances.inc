@@ -9,13 +9,24 @@ bool RuntimeEffectPodAuthority::upsert_instance(
         // slot before allocating a new one. Reclaiming eagerly keeps the
         // instance slab, daily plan_day scans, and EFP1 checkpoints bounded
         // across multi-decade runs without changing the save wire format.
+        // Never reclaim an instance that is still referenced by any retained
+        // transaction (for example a REJECTED row, a RESYNC_REQUIRED row, or an
+        // uncompacted ACKED row before commit_day): EffectRuntime::apply_pod_snapshot
+        // requires every transaction's source_instance_id to exist in instances.
+        auto has_retained_transaction = [&](int64_t instance_id) {
+            for (const auto &tx : _current.transactions) {
+                if (tx.source_instance_id == instance_id) return true;
+            }
+            return false;
+        };
         int32_t reclaim_index = -1;
         for (size_t i = 0; i < _current.instances.size(); ++i) {
             const RuntimeEffectPodInstance &candidate = _current.instances[i];
             if (candidate.active == 0 &&
                 candidate.retire_requested == 0 &&
                 candidate.pending_transaction_id == 0 &&
-                candidate.effect_applied == 0) {
+                candidate.effect_applied == 0 &&
+                !has_retained_transaction(candidate.instance_id)) {
                 reclaim_index = static_cast<int32_t>(i);
                 break;
             }
@@ -29,7 +40,8 @@ bool RuntimeEffectPodAuthority::upsert_instance(
                 const RuntimeEffectPodInstance &candidate = _current.instances[i];
                 if (candidate.active == 0 &&
                     candidate.pending_transaction_id == 0 &&
-                    candidate.effect_applied == 0) {
+                    candidate.effect_applied == 0 &&
+                    !has_retained_transaction(candidate.instance_id)) {
                     reclaim_index = static_cast<int32_t>(i);
                     break;
                 }

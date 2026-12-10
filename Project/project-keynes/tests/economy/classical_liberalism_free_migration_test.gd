@@ -49,6 +49,8 @@ func _run() -> void:
 
 	_test_domestic_free_migration_enabled(compiled, catalog)
 	_test_non_liberal_regime_does_not_migrate(compiled, catalog)
+	_test_exploration_era_unlock_gate(compiled, catalog)
+	_test_military_construction_allowed_under_classical_liberalism(compiled, catalog)
 
 
 func _compile_default_regimes() -> Dictionary:
@@ -155,7 +157,7 @@ func _capture_line_trade_topology(ext: Object, n: int) -> void:
 
 
 func _setup_world(compiled: Dictionary, catalog: Dictionary, seed: int,
-		regime_a: String) -> Object:
+		regime_a: String, starting_techs: PackedStringArray = PackedStringArray()) -> Object:
 	var n := 3
 	var ext := _new_ext(catalog, n)
 
@@ -163,10 +165,14 @@ func _setup_world(compiled: Dictionary, catalog: Dictionary, seed: int,
 	var country_catalog := catalog.duplicate(true)
 	country_catalog["political_regime_ids"] = regime_native["political_regime_ids"]
 	country_catalog["political_regime_capability_bits"] = regime_native["political_regime_capability_bits"]
+	country_catalog["political_regime_required_technology_ids"] = regime_native["political_regime_required_technology_ids"]
 	country_catalog["political_regime_catalog_hash"] = regime_native["political_regime_catalog_hash"]
 
 	var ccfg: Dictionary = ext.configure_country(
-		country_catalog, {"country_runtime_mode": "ACTIVE"}, n, seed)
+		country_catalog, {
+			"country_runtime_mode": "ACTIVE",
+			"starting_technology_ids": starting_techs,
+		}, n, seed)
 	_expect("configure_country ok (%s)" % regime_a, bool(ccfg.get("ok", false)))
 	var cboot: Dictionary = ext.bootstrap_country({
 		"country_ids": PackedStringArray(["country.a", "country.b"]),
@@ -238,9 +244,10 @@ func _setup_world(compiled: Dictionary, catalog: Dictionary, seed: int,
 	return ext
 
 
-func _step_days(ext: Object, days: int) -> Dictionary:
+func _step_days(ext: Object, days: int, start_day: int = 0) -> Dictionary:
 	var last_report: Dictionary = {}
-	for day in range(days):
+	for offset in range(days):
+		var day := start_day + offset
 		ext.run_country_slice({"day_index": day})
 		last_report = ext.run_economy_slice({"day_index": day})
 		for _continuation in range(64):
@@ -304,3 +311,87 @@ func _test_non_liberal_regime_does_not_migrate(
 	_expect("early_clan does not trigger domestic free migration (pop0 %d->%d, pop1 %d->%d)" % [
 		pop0_before, pop0_after, pop1_before, pop1_after],
 		pop1_after <= pop1_before + 2)
+
+
+func _test_exploration_era_unlock_gate(
+		compiled: Dictionary, catalog: Dictionary) -> void:
+	var ext := _setup_world(compiled, catalog, 8803, "early_clan")
+	var handle_a := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+	var tech_ids: PackedStringArray = compiled.technology_ids
+	var exploration_tech := tech_ids.find("tech.global_exchange")
+	_expect("tech.global_exchange exists in technology catalog", exploration_tech >= 0)
+	if exploration_tech < 0:
+		return
+
+	var snap_before: Dictionary = ext.get_country_political_regime_snapshot(handle_a)
+	var locked_before: PackedStringArray = snap_before.get("locked_regime_keys", PackedStringArray())
+	_expect("classical_liberalism is locked before Exploration Era",
+		locked_before.has("classical_liberalism"))
+
+	const CountryCommandBatchScript = preload("res://scripts/country/country_command_batch.gd")
+	# Attempt to switch before Exploration Era must be refused.
+	var refuse_submit: Dictionary = ext.submit_country_commands(CountryCommandBatchScript.pack([{
+		"opcode": 28,
+		"effective_day": 0,
+		"sequence": 101,
+		"target_handle": handle_a,
+		"stable_id": "classical_liberalism",
+	}], true, 0))
+	_expect("refused regime switch command admitted for execution", bool(refuse_submit.get("ok", false)))
+	_step_days(ext, 2, 0)
+	var snap_refused: Dictionary = ext.get_country_political_regime_snapshot(handle_a)
+	_expect("switching to classical_liberalism before Exploration Era is refused",
+		String(snap_refused.get("regime_key", "")) == "early_clan")
+
+	# Now verify a country that has entered the Exploration Era (tech.global_exchange)
+	# has classical_liberalism unlocked and can switch into it.
+	var ext_unlocked := _setup_world(compiled, catalog, 8805, "early_clan",
+		PackedStringArray(["tech.global_exchange"]))
+	var handle_u := int(ext_unlocked.get_country_cell_summary(0).get("country_handle", 0))
+	var snap_unlocked: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
+	var locked_after: PackedStringArray = snap_unlocked.get("locked_regime_keys", PackedStringArray())
+	_expect("classical_liberalism unlocks upon completing Exploration Era milestone",
+		not locked_after.has("classical_liberalism"))
+
+	var switch_submit: Dictionary = ext_unlocked.submit_country_commands(CountryCommandBatchScript.pack([{
+		"opcode": 28,
+		"effective_day": 0,
+		"sequence": 103,
+		"target_handle": handle_u,
+		"stable_id": "classical_liberalism",
+	}], true, 0))
+	_expect("unlocked regime switch command admitted", bool(switch_submit.get("ok", false)))
+	_step_days(ext_unlocked, 2, 0)
+	var snap_switched: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
+	_expect("switching to classical_liberalism succeeds after Exploration Era",
+		String(snap_switched.get("regime_key", "")) == "classical_liberalism"
+		and bool(snap_switched.get("can_domestic_free_migration", false)))
+
+
+func _test_military_construction_allowed_under_classical_liberalism(
+		compiled: Dictionary, catalog: Dictionary) -> void:
+	var ext := _setup_world(compiled, catalog, 8804, "classical_liberalism")
+	var handle_a := int(ext.get_country_cell_summary(0).get("country_handle", 0))
+	_step_days(ext, 2)
+
+	var btypes: PackedStringArray = compiled.building_type_ids
+	var bkinds: PackedInt32Array = compiled.building_kinds
+	var civil_id := btypes.find("iron_tool_workshop")
+	var state_id := -1
+	for i in range(mini(btypes.size(), bkinds.size())):
+		if int(bkinds[i]) == 3:
+			state_id = i
+			break
+	_expect("civil and state/military building types exist", civil_id >= 0 and state_id >= 0)
+	if civil_id < 0 or state_id < 0:
+		return
+
+	var quotes: Dictionary = ext.get_treasury_construction_quotes(
+		handle_a, 0, PackedInt32Array([civil_id, state_id]))
+	var reasons: PackedStringArray = quotes.get("reason_codes", PackedStringArray())
+	_expect("quote_treasury_construction returns 2 rows", reasons.size() == 2)
+	if reasons.size() == 2:
+		_expect("civil treasury construction is blocked under classical_liberalism",
+			String(reasons[0]) == "political_regime_lacks_treasury_construction")
+		_expect("military/state construction is NOT blocked by political_regime_lacks_treasury_construction (%s)" % String(reasons[1]),
+			String(reasons[1]) != "political_regime_lacks_treasury_construction")

@@ -963,13 +963,13 @@ value = 1.06
 script = ExtResource("4_term")
 stat_key = &"country.construction.cost_factor"
 operation = 2
-value = 1.08
+value = 0.94
 
 [sub_resource type="Resource" id="DefRegimeClassicalLiberalismCharter"]
 script = ExtResource("3_definition")
 key = &"regime.classical_liberalism.charter"
 display_name = "政体·自由放任"
-description = "国家退出直接营造，放开市场与劳动力流动：商贸运力与工场产出显著提升，但公营营造更为昂贵。"
+description = "国家退出民用直接营造，放开市场、资本与劳动力流动：商贸运力与工场产出显著提升，营造摊派与审批成本随之下降。"
 domain = 1
 stack_policy = 1
 max_stacks = 1

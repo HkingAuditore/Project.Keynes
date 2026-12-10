@@ -1,14 +1,12 @@
-    // A zero climate capacity is the uninitialized value before the first
-    // production observation, not evidence that the counterfactual lot is
-    // climatically impossible. Apply the measured capacity only after the
-    // group has an observed period; otherwise vacant owner openings can never
-    // attract their first owner.
-    if (group.last_observed_capacity_days_q16 > 0) {
-        quote.climate_factor_q16 = std::clamp<int64_t>(
-            group.last_climate_capacity_q16, 0, Q16_ONE);
-        natural_scale_q16 = mul_div_sat(natural_scale_q16,
-            quote.climate_factor_q16, Q16_ONE, sat);
-    }
+    // Use the observed climate factor when the group ran this period; when the
+    // group is vacant (last_observed_capacity_days_q16 == 0, which resets every
+    // epoch), compute the deterministic cell/type climate capacity instead of
+    // falling back to Q16_ONE. Falling back to 100% inflated vacant quotes by
+    // 2x-7x on climate-limited lots and drove an every-other-day owner ping-pong.
+    const int64_t climate_factor_q16 = group.last_observed_capacity_days_q16 > 0
+        ? std::clamp<int64_t>(group.last_climate_capacity_q16, 0, Q16_ONE)
+        : std::clamp<int64_t>(production_climate_capacity_q16(
+            type, group.cell, nullptr, nullptr, sat), 0, Q16_ONE);
     // The previous plan may be zero because this established group is vacant.
     // It is not an executable constraint for a counterfactual quote; otherwise
     // vacancy would feed back into a permanent zero-income quote.
@@ -47,9 +45,7 @@
     if (quote_trace)
         add_quote_section(quote_sections.setup_res_ms, setup_res_started);
     quote.owner_run_q16 = owner_scale_q16;
-    quote.climate_factor_q16 = group.last_observed_capacity_days_q16 > 0
-        ? std::clamp<int64_t>(group.last_climate_capacity_q16, 0, Q16_ONE)
-        : Q16_ONE;
+    quote.climate_factor_q16 = climate_factor_q16;
     quote.resource_factor_q16 = resource_factor_q16;
     quote.natural_capacity_q16 = mul_div_sat(
         quote.climate_factor_q16, resource_factor_q16, Q16_ONE, sat);

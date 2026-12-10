@@ -19,7 +19,6 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
     auto &cell = ctx.cell;
     auto &capture_investment_diagnostics = ctx.capture_investment_diagnostics;
     auto &cell_population = ctx.cell_population;
-    auto &cell_profession_population = ctx.cell_profession_population;
     auto &employment_gap = ctx.employment_gap;
     auto &cell_request = ctx.cell_request;
     auto &portfolio = ctx.portfolio;

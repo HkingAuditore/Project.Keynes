@@ -795,6 +795,24 @@ bool country_core_apply_command(
         }
         const int32_t regime = static_cast<int32_t>(
             found - catalog.political_regime_ids.begin());
+        if (regime >= 0 &&
+            static_cast<size_t>(regime) <
+                catalog.political_regime_required_technology_ids.size()) {
+            const int32_t req_tech =
+                catalog.political_regime_required_technology_ids[static_cast<size_t>(regime)];
+            if (req_tech >= 0) {
+                const uint32_t tech_u = static_cast<uint32_t>(req_tech);
+                const size_t word_idx = static_cast<size_t>(slot) *
+                    state.technology_words + tech_u / 64u;
+                const uint64_t mask = uint64_t{1} << (tech_u % 64u);
+                if (tech_u >= state.technology_count ||
+                    word_idx >= state.country_technologies.size() ||
+                    (state.country_technologies[word_idx] & mask) == 0u) {
+                    error = "political_regime_locked";
+                    return false;
+                }
+            }
+        }
         state.country_political_regime_ids[static_cast<size_t>(slot)] = regime;
         state.country_political_regime_capabilities[static_cast<size_t>(slot)] =
             regime >= 0 && static_cast<size_t>(regime) <

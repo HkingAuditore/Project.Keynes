@@ -236,7 +236,10 @@ bool RuntimeCountryPodAuthority::validate_catalog(
         return false;
     }
     if (catalog.political_regime_ids.size() !=
-            catalog.political_regime_capability_bits.size()) {
+            catalog.political_regime_capability_bits.size() ||
+        (!catalog.political_regime_required_technology_ids.empty() &&
+         catalog.political_regime_required_technology_ids.size() !=
+             catalog.political_regime_ids.size())) {
         error = "country_catalog_political_regime_shape_invalid";
         return false;
     }

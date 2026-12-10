@@ -207,6 +207,10 @@
         int32_t transition_stack_count = 0;
         uint32_t command_begin = 0;
         uint32_t command_count = 0;
+        // Runtime-only provenance: 1 when this row was installed by
+        // `apply_pod_snapshot` from the worker POD authority, 0 when planned
+        // locally on this EffectRuntime (e.g. split-authority ideology equip).
+        uint8_t from_pod_snapshot = 0;
     };
     struct FamilyEffectGroupKey {
         int32_t target_domain = 0;

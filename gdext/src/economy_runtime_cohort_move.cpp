@@ -319,6 +319,9 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
     const int32_t cell_count = _cell_count.get();
     const bool has_building_offsets =
         _building_cell_offsets.size() == static_cast<size_t>(cell_count + 1);
+    const bool has_neighbors = _trade_topology.ready &&
+        _trade_topology.neighbors.size() >= static_cast<size_t>(cell_count) * 6u;
+    std::vector<int32_t> cell_to_local(static_cast<size_t>(cell_count), -1);
 
     for (int32_t country = 0; country < country_count; ++country) {
         if ((_epoch_country_political_regime_capabilities[static_cast<size_t>(country)] &
@@ -359,21 +362,115 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
                 for (int32_t group_index = _building_cell_offsets[cell];
                      group_index < _building_cell_offsets[cell + 1];
                      ++group_index) {
-                    group_job_totals(building_view(static_cast<size_t>(group_index)),
-                                     job_capacity, jobs_filled, job_sat);
+                    const auto group = building_view(static_cast<size_t>(group_index));
+                    if (group.count <= 0 || group.operating_state == 1 ||
+                        group.wage_suspended != 0 || group.severe_loss_cycles > 0) {
+                        continue;
+                    }
+                    if (group.type_id < 0 ||
+                        group.type_id >= static_cast<int32_t>(_building_types.size()) ||
+                        !building_available(cell, group.type_id, true)) {
+                        continue;
+                    }
+                    const BuildingType &type = _building_types[group.type_id];
+                    // State/military buildings recruit through military enlistment,
+                    // not ordinary labor migration.
+                    if (type.kind == 3) continue;
+                    const int64_t active_cap_q16 = std::max<int64_t>(
+                        group.last_capacity_q16, group.purchase_intent_capacity_q16);
+                    const int64_t util_q16 = active_cap_q16 > 0
+                        ? std::min<int64_t>(Q16_ONE, active_cap_q16)
+                        : Q16_ONE;
+                    if (type.owner_slots_per_building > 0) {
+                        const int32_t owner_prof =
+                            group.owner_signature_id >= 0 &&
+                                    group.owner_signature_id <
+                                        static_cast<int32_t>(_signatures.size())
+                                ? _signatures[static_cast<size_t>(group.owner_signature_id)]
+                                      .profession_id
+                                : type.owner_profession_id;
+                        if (!profession_is_state_service_only(owner_prof)) {
+                            const int64_t raw_cap = saturating_mul(
+                                group.count, type.owner_slots_per_building, job_sat);
+                            const int64_t filled = std::max<int64_t>(0, group.filled_owner);
+                            const int64_t eff_cap = std::max<int64_t>(
+                                filled, mul_div_sat(raw_cap, util_q16, Q16_ONE, job_sat));
+                            job_capacity = saturating_add(job_capacity, eff_cap, job_sat);
+                            jobs_filled = saturating_add(jobs_filled, filled, job_sat);
+                        }
+                    }
+                    for (int32_t r = 0; r < type.employee_count; ++r) {
+                        const JobRole &role = _building_employee_roles[type.employee_begin + r];
+                        if (profession_is_state_service_only(role.profession_id)) continue;
+                        const int32_t fi = group.employee_fill_begin + r;
+                        const int64_t filled = fi >= 0 &&
+                                fi < static_cast<int32_t>(_building_employee_filled.size())
+                            ? std::max<int64_t>(0, _building_employee_filled[static_cast<size_t>(fi)])
+                            : 0;
+                        const int64_t raw_cap = saturating_mul(
+                            group.count, std::max<int64_t>(0, role.slots_per_building), job_sat);
+                        const int64_t eff_cap = std::max<int64_t>(
+                            filled, mul_div_sat(raw_cap, util_q16, Q16_ONE, job_sat));
+                        job_capacity = saturating_add(job_capacity, eff_cap, job_sat);
+                        jobs_filled = saturating_add(jobs_filled, filled, job_sat);
+                    }
                 }
                 stats.open_jobs = std::max<int64_t>(0, job_capacity - jobs_filled);
             }
             stats.remaining_job_deficit =
                 std::max<int64_t>(0, stats.open_jobs - stats.unemployed_pop);
-            // Smooth per-epoch cap for non-vacancy low-density absorption.
-            stats.remaining_relief_cap =
+            // Smooth per-epoch cap for non-vacancy low-density absorption,
+            // bounded by effective carrying capacity headroom so diffusion
+            // never dumps unemployed pops into starving/over-capacity cells.
+            int64_t relief_cap =
                 stats.total_pop > 0
                     ? std::max<int64_t>(1, stats.total_pop / 20)
                     : 0;
+            if (static_cast<size_t>(cell) < _cell_carrying_k_eff.size() &&
+                _cell_carrying_k_eff[static_cast<size_t>(cell)] > 0) {
+                const int64_t headroom = std::max<int64_t>(
+                    0, _cell_carrying_k_eff[static_cast<size_t>(cell)] - stats.total_pop);
+                relief_cap = std::min(relief_cap, headroom);
+            }
+            stats.remaining_relief_cap = relief_cap;
             cells.push_back(std::move(stats));
         }
         if (cells.size() < 2) continue;
+
+        for (size_t i = 0; i < cells.size(); ++i) {
+            cell_to_local[static_cast<size_t>(cells[i].cell)] = static_cast<int32_t>(i);
+        }
+
+        // Bounded deterministic BFS over domestic cells to prefer nearer destinations.
+        constexpr int32_t MAX_HOP_DIST = 64;
+        constexpr int32_t FAR_HOP_DIST = 128;
+        std::vector<int32_t> hop_dist(cells.size(), FAR_HOP_DIST);
+        std::vector<size_t> bfs_queue;
+        bfs_queue.reserve(cells.size());
+        auto compute_hop_distances = [&](size_t src_local) {
+            std::fill(hop_dist.begin(), hop_dist.end(), FAR_HOP_DIST);
+            hop_dist[src_local] = 0;
+            if (!has_neighbors) return;
+            bfs_queue.clear();
+            bfs_queue.push_back(src_local);
+            size_t head = 0;
+            while (head < bfs_queue.size()) {
+                const size_t cur = bfs_queue[head++];
+                const int32_t cur_d = hop_dist[cur];
+                if (cur_d >= MAX_HOP_DIST) continue;
+                const int32_t cur_cell = cells[cur].cell;
+                const size_t base = static_cast<size_t>(cur_cell) * 6u;
+                for (size_t e = 0; e < 6u; ++e) {
+                    const int32_t nb = _trade_topology.neighbors[base + e];
+                    if (nb < 0 || nb >= cell_count) continue;
+                    const int32_t nb_local = cell_to_local[static_cast<size_t>(nb)];
+                    if (nb_local < 0) continue;
+                    if (hop_dist[static_cast<size_t>(nb_local)] <= cur_d + 1) continue;
+                    hop_dist[static_cast<size_t>(nb_local)] = cur_d + 1;
+                    bfs_queue.push_back(static_cast<size_t>(nb_local));
+                }
+            }
+        };
 
         auto move_unemployed_between = [&](CellMigrationStats &src,
                                            CellMigrationStats &dst,
@@ -408,20 +505,12 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
         };
 
         // Pass 1: pull domestic excess unemployed toward domestic cells with net
-        // open building vacancies in the same reachable component.
+        // active open building vacancies in the same reachable component, weighted
+        // by proximity so nearby job centers attract labor before distant ones.
         std::vector<size_t> vacancy_dests;
         for (size_t i = 0; i < cells.size(); ++i) {
             if (cells[i].remaining_job_deficit > 0) vacancy_dests.push_back(i);
         }
-        std::sort(vacancy_dests.begin(), vacancy_dests.end(),
-                  [&](size_t a, size_t b) {
-                      if (cells[a].remaining_job_deficit !=
-                          cells[b].remaining_job_deficit) {
-                          return cells[a].remaining_job_deficit >
-                                 cells[b].remaining_job_deficit;
-                      }
-                      return cells[a].cell < cells[b].cell;
-                  });
 
         for (size_t si = 0; si < cells.size(); ++si) {
             CellMigrationStats &src = cells[si];
@@ -435,11 +524,33 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
             int64_t out_budget = std::max<int64_t>(1, excess / 10);
             out_budget = std::min(out_budget, excess);
 
+            compute_hop_distances(si);
+            std::vector<size_t> local_vacancy_dests;
+            local_vacancy_dests.reserve(vacancy_dests.size());
             for (const size_t di : vacancy_dests) {
-                if (out_budget <= 0) break;
                 if (di == si) continue;
+                if (cells[di].component != src.component) continue;
+                if (cells[di].remaining_job_deficit <= 0) continue;
+                local_vacancy_dests.push_back(di);
+            }
+            std::sort(local_vacancy_dests.begin(), local_vacancy_dests.end(),
+                      [&](size_t a, size_t b) {
+                          const int64_t da = static_cast<int64_t>(hop_dist[a]) + 1;
+                          const int64_t db = static_cast<int64_t>(hop_dist[b]) + 1;
+                          // Compare remaining_job_deficit / (hop + 1) without float division.
+                          const int64_t lhs = cells[a].remaining_job_deficit * db;
+                          const int64_t rhs = cells[b].remaining_job_deficit * da;
+                          if (lhs != rhs) return lhs > rhs;
+                          if (hop_dist[a] != hop_dist[b]) return hop_dist[a] < hop_dist[b];
+                          if (cells[a].remaining_job_deficit != cells[b].remaining_job_deficit) {
+                              return cells[a].remaining_job_deficit > cells[b].remaining_job_deficit;
+                          }
+                          return cells[a].cell < cells[b].cell;
+                      });
+
+            for (const size_t di : local_vacancy_dests) {
+                if (out_budget <= 0) break;
                 CellMigrationStats &dst = cells[di];
-                if (dst.component != src.component) continue;
                 if (dst.remaining_job_deficit <= 0) continue;
                 const int64_t send =
                     std::min(out_budget, dst.remaining_job_deficit);
@@ -450,8 +561,8 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
             }
 
             // Pass 2: if high unemployment persists (>= 20%), gently diffuse
-            // excess unemployed to sparser, lower-unemployment settled domestic
-            // cells in the same reachable component.
+            // excess unemployed to nearer, sparser, under-capacity, lower-unemployment
+            // settled domestic cells in the same reachable component.
             if (out_budget <= 0 || src.total_pop <= 0 ||
                 src.unemployed_pop * 5 < src.total_pop) {
                 continue;
@@ -474,6 +585,9 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
             }
             std::sort(relief_dests.begin(), relief_dests.end(),
                       [&](size_t a, size_t b) {
+                          if (hop_dist[a] != hop_dist[b]) {
+                              return hop_dist[a] < hop_dist[b];
+                          }
                           if (cells[a].total_pop != cells[b].total_pop) {
                               return cells[a].total_pop < cells[b].total_pop;
                           }
@@ -489,6 +603,9 @@ bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
                 dst.remaining_relief_cap -= send;
                 relief_budget -= send;
             }
+        }
+        for (size_t i = 0; i < cells.size(); ++i) {
+            cell_to_local[static_cast<size_t>(cells[i].cell)] = -1;
         }
     }
     return true;

@@ -200,6 +200,24 @@
                 error = "political_regime_invalid"; break;
             }
             const int32_t regime = found->second;
+            if (regime >= 0 &&
+                static_cast<size_t>(regime) <
+                    _political_regime_required_technology_ids.size()) {
+                const int32_t req_tech =
+                    _political_regime_required_technology_ids[static_cast<size_t>(regime)];
+                if (req_tech >= 0) {
+                    const auto &tech_words = batch.stage_technologies
+                        ? batch.technologies : _country_technologies;
+                    const size_t word_idx = static_cast<size_t>(slot) *
+                        _technology_words + static_cast<size_t>(req_tech / 64);
+                    const uint64_t bit = uint64_t{1} << static_cast<uint32_t>(req_tech % 64);
+                    if (word_idx >= tech_words.size() ||
+                        (tech_words[word_idx] & bit) == 0u) {
+                        error = "political_regime_locked";
+                        break;
+                    }
+                }
+            }
             batch.countries.political_regime_id[static_cast<size_t>(slot)] = regime;
             batch.countries.political_regime_capability_bits[static_cast<size_t>(slot)] =
                 regime >= 0 && static_cast<size_t>(regime) <

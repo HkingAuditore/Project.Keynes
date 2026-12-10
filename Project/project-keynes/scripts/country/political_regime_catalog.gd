@@ -46,11 +46,15 @@ func compile_native_catalog(_country_catalog: Dictionary = {},
 	var known_definitions := {}
 	for key in modifier_catalog.get("definition_keys", PackedStringArray()):
 		known_definitions[String(key)] = true
+	var known_technologies := {}
+	for tech_id in _country_catalog.get("technology_ids", PackedStringArray()):
+		known_technologies[String(tech_id)] = true
 	var ordered: Array[Resource] = definitions.duplicate()
 	ordered.sort_custom(func(a: Resource, b: Resource) -> bool:
 		return String((a as PoliticalRegimeDefinition).id) < String((b as PoliticalRegimeDefinition).id))
 	var ids := PackedStringArray()
 	var bits := PackedInt32Array()
+	var required_tech_ids := PackedStringArray()
 	var catalog_hash: int = 1469598103934665603
 	for raw_definition in ordered:
 		var definition: PoliticalRegimeDefinition = raw_definition
@@ -82,10 +86,18 @@ func compile_native_catalog(_country_catalog: Dictionary = {},
 			if not known_definitions.has(key):
 				return {"ok": false, "reason": "political_regime_modifier_definition_unknown:%s" % key}
 			catalog_hash = _fnv_append(catalog_hash, "@" + key)
+		var req_tech := String(definition.required_technology_id).strip_edges()
+		if not req_tech.is_empty() and not known_technologies.is_empty() \
+				and not known_technologies.has(req_tech):
+			return {"ok": false, "reason": "political_regime_required_technology_unknown:%s" % req_tech}
+		required_tech_ids.append(req_tech)
+		if not req_tech.is_empty():
+			catalog_hash = _fnv_append(catalog_hash, "#" + req_tech)
 	return {
 		"ok": true,
 		"political_regime_ids": ids,
 		"political_regime_capability_bits": bits,
+		"political_regime_required_technology_ids": required_tech_ids,
 		"political_regime_catalog_hash": catalog_hash,
 		"political_regime_default_id": "early_clan" if ids.has("early_clan") \
 			else String(ids[0]),

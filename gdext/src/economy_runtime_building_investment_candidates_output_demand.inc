@@ -65,19 +65,12 @@
             int64_t output_pressure_q16 =
                 market_store().last_shortage_q16[index];
             if (monetary_issue) {
-                // Mint clears at face. Executable output (labor + ore), not
-                // the cell bullion pool, decides whether a gold lot can run.
-                bool employee_supply = type.employee_count == 0;
-                for (int32_t role_index = 0; role_index < type.employee_count;
-                     ++role_index) {
-                    const JobRole &role = _building_employee_roles[
-                        type.employee_begin + role_index];
-                    employee_supply = employee_supply ||
-                        (role.profession_id >= 0 &&
-                         role.profession_id < static_cast<int32_t>(
-                             cell_profession_population.size()) &&
-                         cell_profession_population[role.profession_id] > 0);
-                }
+                // Mint clears at face value. Do not require pre-existing
+                // cohorts of the target employee profession (ordinary employer
+                // buildings rely on wages, profitability, and post-build
+                // employment/profession conversion instead of a cold-start
+                // profession-population gate). Still bound executable output
+                // by available local ore/resource capacity.
                 int64_t resource_capacity_q16 = Q16_ONE;
                 const int64_t resource_days = std::max<int64_t>(1, _epoch_days.get());
                 for (int32_t resource_index = 0;
@@ -96,13 +89,12 @@
                             available_resource_amount(resource, cell), Q16_ONE,
                             required, _saturation_count), 0, Q16_ONE));
                 }
-                if (!employee_supply || resource_capacity_q16 <= 0)
+                if (resource_capacity_q16 <= 0)
                     effective_unit_output = 0;
                 else if (resource_capacity_q16 < Q16_ONE)
                     effective_unit_output = mul_div_sat(effective_unit_output,
                         resource_capacity_q16, Q16_ONE, _saturation_count);
-                const int64_t executable_output = employee_supply
-                    ? effective_unit_output : 0;
+                const int64_t executable_output = effective_unit_output;
                 // Mint clears at face value, so executable output is the
                 // absorbable demand — not the cell bullion pool.
                 output_deficit = std::max(output_deficit, executable_output);

@@ -82,10 +82,14 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
         return reject("construction_cell_not_owned");
     const int32_t country_slot = cell < static_cast<int32_t>(
             _epoch_cell_country.size()) ? _epoch_cell_country[cell] : -1;
-    if (country_slot < 0 || country_slot >= static_cast<int32_t>(
-            _epoch_country_political_regime_capabilities.size()) ||
-        (_epoch_country_political_regime_capabilities[static_cast<size_t>(country_slot)] &
-         CountryApi::CAP_TREASURY_CONSTRUCTION) == 0)
+    // Civil treasury-sponsored construction requires CAP_TREASURY_CONSTRUCTION,
+    // whereas sovereign defense/military construction remains permitted under
+    // laissez-faire or council regimes.
+    if (!cmd.military_construction() &&
+        (country_slot < 0 || country_slot >= static_cast<int32_t>(
+             _epoch_country_political_regime_capabilities.size()) ||
+         (_epoch_country_political_regime_capabilities[static_cast<size_t>(country_slot)] &
+          CountryApi::CAP_TREASURY_CONSTRUCTION) == 0))
         return reject("political_regime_lacks_treasury_construction");
     if (!building_available(cell, type_id, true))
         return reject("construction_technology_locked");

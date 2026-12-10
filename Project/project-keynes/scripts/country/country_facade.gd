@@ -123,6 +123,7 @@ func configure(world_ext: DCWorldExt, cell_count: int, seed: int,
 	if not bool(_political_regime_native_catalog.get("ok", false)):
 		return _political_regime_native_catalog
 	for key in ["political_regime_ids", "political_regime_capability_bits",
+			"political_regime_required_technology_ids",
 			"political_regime_catalog_hash", "political_regime_default_id"]:
 		_catalog[key] = _political_regime_native_catalog.get(key)
 	var native_catalog := _catalog.duplicate(false)

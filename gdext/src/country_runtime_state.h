@@ -50,6 +50,7 @@
     std::vector<std::string> _research_signal_ids;
     std::vector<std::string> _political_regime_ids;
     std::vector<uint32_t> _political_regime_capability_bits;
+    std::vector<int32_t> _political_regime_required_technology_ids;
     std::unordered_map<std::string, int32_t> _political_regime_index;
     uint64_t _political_regime_catalog_hash = 0;
     std::unordered_map<std::string, int32_t> _good_index;

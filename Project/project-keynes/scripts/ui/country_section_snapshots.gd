@@ -243,10 +243,22 @@ static func _present_political_regime(snapshot: Dictionary,
 		current_capabilities.append({"label": "国库建造"})
 	if can_migrate:
 		current_capabilities.append({"label": "国内自由流动"})
+	var locked_keys := PackedStringArray(snapshot.get("locked_regime_keys", PackedStringArray()))
 	var gates := {}
 	for raw_definition in definitions:
 		var definition: Dictionary = raw_definition
 		var id := String(definition.get("id", ""))
+		var is_locked := locked_keys.has(id)
+		definition["selectable"] = not is_locked
+		if is_locked:
+			var req_text := String(definition.get("unlock_requirement", ""))
+			if req_text.is_empty():
+				var req_era := String(definition.get("required_era_id", ""))
+				if not req_era.is_empty():
+					req_text = "进入%s" % RegimePresenter.era_label(req_era)
+			definition["lock_reason"] = "需%s" % req_text if not req_text.is_empty() else "尚未解锁"
+		else:
+			definition["lock_reason"] = ""
 		var keys := PackedStringArray(definition.get("capability_keys", PackedStringArray()))
 		var has_build := keys.has("treasury_construction")
 		var has_migrate := keys.has("domestic_free_migration")

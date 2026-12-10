@@ -484,9 +484,13 @@ Dictionary NativeEconomyRuntime::treasury_construction_quotes(
     for (int64_t cursor = 0; cursor < requested_type_ids.size(); ++cursor) {
         const int32_t type_id = requested_type_ids[cursor];
         type_ids.push_back(type_id);
-        bool can_build = owned && treasury_capable;
+        const bool is_state_building = type_id >= 0 &&
+            type_id < static_cast<int32_t>(_building_types.size()) &&
+            _building_types[type_id].kind == 3;
+        const bool regime_allows = treasury_capable || is_state_building;
+        bool can_build = owned && regime_allows;
         std::string reason = !owned ? "construction_cell_not_owned" :
-            (!treasury_capable ? "political_regime_lacks_treasury_construction" : "ok");
+            (!regime_allows ? "political_regime_lacks_treasury_construction" : "ok");
         int64_t quote_cash = 0;
         int64_t quote_treasury = 0;
         int64_t quote_market = 0;

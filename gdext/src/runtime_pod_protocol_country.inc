@@ -250,6 +250,7 @@ struct RuntimeCountryPodCatalog {
     std::vector<int32_t> starting_technologies;
     std::vector<std::string> political_regime_ids;
     std::vector<uint32_t> political_regime_capability_bits;
+    std::vector<int32_t> political_regime_required_technology_ids;
     uint64_t political_regime_catalog_hash = 0;
     // Administrative district solver metadata (water tech indices + era milestones
     // + static terrain topology mirrored for deterministic worker/sync parity).

@@ -12,6 +12,19 @@ const CAPABILITY_TOOLTIPS := {
 	"treasury_construction": "可在本国领土上动用国库资源发起建筑营造。",
 	"domestic_free_migration": "允许本国失业人口在境内可达地块间自由迁徙，流向存在岗位空缺或人口稀疏的地区。",
 }
+const ERA_LABELS := {
+	"stone": "石器时代",
+	"agrarian": "农耕时代",
+	"kingdom": "王国时代",
+	"empire": "帝国时代",
+	"exploration": "探索时代",
+	"enlightenment": "启蒙时代",
+	"steam": "蒸汽时代",
+	"electrical": "电气时代",
+	"atomic": "原子时代",
+	"information": "信息时代",
+	"intelligent": "智能时代",
+}
 const SATISFACTION_PATTERN := "^economy\\.profession\\.([a-z0-9_]+)\\.satisfaction_bp$"
 ## 这些统计量「越低越好」：数值下降是收益，不能按正负号涂红。
 const LOWER_IS_BETTER := [
@@ -52,8 +65,20 @@ static func enrich(definitions: Array, present_professions = null) -> Array:
 		row["supporters"] = attitudes.supporters
 		row["opponents"] = attitudes.opponents
 		row["charter"] = charter_for(keys)
+		var req_era := String(row.get("required_era_id", "")).strip_edges()
+		if not req_era.is_empty():
+			var label := era_label(req_era)
+			row["unlock_requirement"] = "进入%s" % label
+			row["unlock_tooltip"] = "完成%s时代晋升后即可改行此体制。" % label
+		else:
+			row["unlock_requirement"] = ""
+			row["unlock_tooltip"] = ""
 		out.append(row)
 	return out
+
+
+static func era_label(era_id: String) -> String:
+	return String(ERA_LABELS.get(era_id, era_id))
 
 
 ## 体制 Modifier 里所有「阶层满意度」条目，按幅度从大到小。

@@ -172,13 +172,19 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
             saturating_sub(seats, std::max<int64_t>(0, group.filled_owner), sat));
         const int64_t per_owner_day = merchant_retail_owner_income_per_day(
             group.cell, 1, unfilled_seats, sat);
-        quote.owner_income_per_day = per_owner_day;
-        quote.disposable_survival_power_per_day = per_owner_day;
+        const int64_t per_owner_living = living_cost_for_signature(
+            group.cell, group.owner_signature_id, _living_cost_base_plan_id, sat);
+        const int64_t per_owner_disposable = saturating_sub(
+            per_owner_day, per_owner_living, sat);
+        quote.owner_living_cost = saturating_mul(per_owner_living, seats, sat);
+        quote.owner_living_cost_per_day = quote.owner_living_cost;
+        quote.owner_income_per_day = per_owner_disposable;
+        quote.disposable_survival_power_per_day = per_owner_disposable;
         quote.cash_receipt = saturating_mul(per_owner_day, seats, sat);
         quote.cash_revenue_per_day = quote.cash_receipt;
         quote.economic_revenue_per_day = quote.cash_receipt;
         quote.after_tax_revenue_per_day = quote.cash_receipt;
-        quote.profit_per_day = per_owner_day;
+        quote.profit_per_day = per_owner_disposable;
         quote.utilization_q16 = Q16_ONE;
         quote.executable_capacity_q16 = Q16_ONE;
         quote.feasible = per_owner_day > 0;
