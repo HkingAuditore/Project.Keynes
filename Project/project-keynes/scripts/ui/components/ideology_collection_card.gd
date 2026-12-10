@@ -3,6 +3,7 @@ extends RefCounted
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
 const ArtScript = preload("res://scripts/ui/components/ideology_art.gd")
+const EffectFormatter = preload("res://scripts/ui/components/ideology_effect_formatter.gd")
 const LevelMeterScript = preload(
 	"res://scripts/ui/components/ideology_level_meter.gd")
 
@@ -12,7 +13,7 @@ const LevelMeterScript = preload(
 class CollectionEntry:
 	extends Control
 	var _name: Label
-	var _effects: Label
+	var _effects: RichTextLabel
 	var _emblem: TextureRect
 	var _footer: HBoxContainer
 	var _level_meter: Control
@@ -93,10 +94,20 @@ class CollectionEntry:
 			15, ArtScript.rarity_accent(_rarity), HORIZONTAL_ALIGNMENT_RIGHT)
 		edition.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head.add_child(edition)
-		_effects = ArtScript.label("", 17, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
-		_effects.text = "\n".join(data.get("effects", PackedStringArray()))
+		_effects = UIControlParts.rich_text_label()
+		_effects.bbcode_enabled = true
+		_effects.fit_content = true
+		_effects.scroll_active = false
+		_effects.add_theme_font_override("normal_font", UITokens.dossier_font("sans"))
+		_effects.add_theme_font_override("bold_font", UITokens.dossier_font("sans_strong"))
+		_effects.add_theme_font_size_override("normal_font_size", 16)
+		_effects.add_theme_font_size_override("bold_font_size", 16)
+		_effects.add_theme_color_override("default_color", ArtScript.INK)
+		_effects.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_effects.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_effects.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_effects.text = EffectFormatter.format_card_bbcode(
+			PackedStringArray(data.get("effects", PackedStringArray())), 13)
 		_column.add_child(_effects)
 		_band = HBoxContainer.new()
 		_band.name = "LevelSealBand"
@@ -166,7 +177,7 @@ class CollectionEntry:
 		tooltip_text = String(data.get("tooltip", ""))
 		set_detail_model(data.get("detail_model", {}))
 		var effects: PackedStringArray = data.get("effects", PackedStringArray())
-		_effects.text = "\n".join(effects)
+		_effects.text = EffectFormatter.format_card_bbcode(effects, 13)
 		refresh_progress(data.get("level_progress", {}))
 
 	func level_meter() -> Control:

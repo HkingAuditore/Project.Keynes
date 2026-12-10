@@ -63,6 +63,7 @@ signal construction_fold_action_requested(action: Dictionary)
 signal colonization_requested(request: Dictionary)
 signal trade_orders_page_requested(offset: int)
 signal trade_order_locate_requested(cell_idx: int)
+signal good_chain_requested(good_id: String, context: Dictionary)
 ## 军事页签的官营建筑请求：{cell, role, op, building}。接收方（GameUIManager）翻成正式命令。
 signal military_state_building_requested(request: Dictionary)
 signal military_army_create_requested(request: Dictionary)
@@ -170,6 +171,9 @@ func _ready() -> void:
 		func(offset: int) -> void: trade_orders_page_requested.emit(offset))
 	_object_detail_dialog.trade_order_locate_requested.connect(
 		func(cell_idx: int) -> void: trade_order_locate_requested.emit(cell_idx))
+	_object_detail_dialog.good_chain_requested.connect(
+		func(good_id: String, context: Dictionary) -> void:
+			good_chain_requested.emit(good_id, context))
 	_family_workspace.closed.connect(_on_detail_closed)
 	_family_workspace.colonization_requested.connect(
 		func(family_handle: int, source_cell: int) -> void:
@@ -604,6 +608,10 @@ func set_military_army_feedback(message: String, ok: bool) -> void:
 
 func request_construction_refresh() -> void:
 	DetailWorkspaces.request_construction_refresh(self)
+
+
+func open_construction_for_building(sector_id: String, search: String) -> void:
+	DetailWorkspaces.open_construction_for_building(self, sector_id, search)
 
 
 func show_military_dossier(payload: Dictionary) -> void:

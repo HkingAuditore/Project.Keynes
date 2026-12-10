@@ -83,11 +83,25 @@ theme_type_variation = &"PKDossierAside"
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="DetailTitle" type="Label" parent="Body/Detail/DetailBox" unique_id=235642941]
+[node name="DetailTitleRow" type="HBoxContainer" parent="Body/Detail/DetailBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DetailTitle" type="Label" parent="Body/Detail/DetailBox/DetailTitleRow" unique_id=235642941]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"PKDossierHeading"
 text_overrun_behavior = 3
+
+[node name="BtnGoodChain" type="Button" parent="Body/Detail/DetailBox/DetailTitleRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 2
+theme_type_variation = &"PKIconButton"
 
 [node name="DetailMeta" type="Label" parent="Body/Detail/DetailBox" unique_id=1356223969]
 unique_name_in_owner = true

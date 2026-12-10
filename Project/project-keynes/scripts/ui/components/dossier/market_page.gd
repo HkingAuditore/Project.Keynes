@@ -5,6 +5,7 @@ extends DossierPage
 ## 价格走势只在本页打开期间按结算日采样，保存在页面本地，不进存档。
 
 signal target_cells_requested(cells: PackedInt32Array)
+signal good_chain_requested(good_id: String, context: Dictionary)
 
 const InlinePolicy = preload("res://scripts/ui/components/dossier/dossier_inline_policy.gd")
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
@@ -33,6 +34,7 @@ var _top_producer_type_id := -1
 @onready var _grid: DossierHeatGrid = %HeatGrid
 @onready var _empty: Label = %EmptyLabel
 @onready var _detail_title: Label = %DetailTitle
+@onready var _btn_good_chain: Button = get_node_or_null("%BtnGoodChain") as Button
 @onready var _detail_meta: Label = %DetailMeta
 @onready var _supply_bar: DossierDivergingBar = %SupplyBar
 @onready var _stats: DossierBarList = %StatsList
@@ -80,6 +82,11 @@ func _ready() -> void:
 		_btn_jump_producer.pressed.connect(_on_jump_producer_pressed)
 	if _btn_map_hotspots != null:
 		_btn_map_hotspots.pressed.connect(_on_map_hotspots_pressed)
+	if _btn_good_chain != null:
+		IconButton.apply(_btn_good_chain, &"system.unknown", IconButton.SMALL, "查看物资产出与产业链")
+		_btn_good_chain.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_btn_good_chain.pressed.connect(_on_good_chain_pressed)
+		UIAnimation.bind_tactile_button(_btn_good_chain)
 	for btn in [_btn_kind_consumption, _btn_kind_import, _btn_tax_sub5, _btn_tax_zero,
 			_btn_tax_plus5, _btn_tax_inherit, _btn_jump_producer, _btn_map_hotspots]:
 		if btn != null:
@@ -218,6 +225,8 @@ func _refresh_detail(cell: Dictionary) -> void:
 		_selected_cell = {}
 		_detail_title.text = "未选择物资"
 		_detail_meta.text = ""
+		if _btn_good_chain != null:
+			_btn_good_chain.visible = false
 		if _policy_rule != null:
 			_policy_rule.visible = false
 		if _policy_box != null:
@@ -227,6 +236,8 @@ func _refresh_detail(cell: Dictionary) -> void:
 		_good_feedback.visible = false
 	_selected_cell = cell
 	_detail_title.text = String(cell.name)
+	if _btn_good_chain != null:
+		_btn_good_chain.visible = not String(cell.get("id", "")).is_empty()
 	var group_name := EconomyDossierViewModel.good_group_name(String(cell.group))
 	_detail_meta.text = "%s · %d 个市场，其中 %d 个短缺" % [group_name, int(cell.market_cells),
 		int(cell.shortage_cells)]
@@ -335,6 +346,20 @@ func _on_jump_producer_pressed() -> void:
 	if _top_producer_type_id < 0:
 		return
 	navigate_requested.emit("industry", {"focus": _top_producer_type_id})
+
+
+func _on_good_chain_pressed() -> void:
+	var good_id := String(_selected_cell.get("id", "")).strip_edges()
+	if good_id.is_empty():
+		return
+	var shortage := float(_selected_cell.get("shortage", 0.0))
+	var days := float(_selected_cell.get("days_of_stock", 0.0))
+	var status_text := _status_text(_selected_cell)
+	var status_tone := "warning" if shortage >= 0.02 else ("good" if days >= 15.0 else "neutral")
+	good_chain_requested.emit(good_id, {
+		"status_text": status_text,
+		"status_tone": status_tone,
+	})
 
 
 func _on_map_hotspots_pressed() -> void:

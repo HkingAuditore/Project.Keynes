@@ -167,10 +167,8 @@ static func _present_detail_dictionary(host, data: Dictionary) -> void:
 	if host._detail_close != null:
 		host._detail_close.custom_minimum_size.y = close_h
 	var max_scroll_h = maxf(140.0, safe_size.y - close_h - 84.0)
-	var tooltip = host.ArtScript.interactive_detail_tooltip(data, max_scroll_h)
-	if safe_size.x > 0.0 and tooltip is Control:
-		(tooltip as Control).custom_minimum_size.x = minf((tooltip as Control).custom_minimum_size.x,
-			maxf(260.0, safe_size.x - 28.0))
+	var max_modal_w = maxf(280.0, safe_size.x - 28.0) if safe_size.x > 0.0 else 0.0
+	var tooltip = host.ArtScript.interactive_detail_tooltip(data, max_scroll_h, max_modal_w)
 	host._state.detail_body_host.add_child(tooltip)
 	host._detail_layer.visible = true
 	if host._detail_close != null and host.is_visible_in_tree():

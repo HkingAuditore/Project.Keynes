@@ -13,6 +13,7 @@ signal open_district_tax_requested(district_id: int)
 signal inspect_district_requested(district_id: int)
 signal district_hover_focus_changed(district_id: int)
 signal chapter_changed(chapter_id: String)
+signal good_chain_requested(good_id: String, context: Dictionary)
 
 const LIVE_REFRESH_INTERVAL_MSEC := 200
 const PENDING_RETRY_SECONDS := 0.25
@@ -86,6 +87,9 @@ func _ready() -> void:
 		if page.has_signal("district_hover_focus_changed"):
 			page.district_hover_focus_changed.connect(func(did: int) -> void:
 				district_hover_focus_changed.emit(did))
+		if page.has_signal("good_chain_requested"):
+			page.good_chain_requested.connect(func(gid: String, ctx: Dictionary) -> void:
+				good_chain_requested.emit(gid, ctx))
 		if _player_controller != null and page.has_method("set_player_controller"):
 			page.set_player_controller(_player_controller)
 	for chip in %FilterChips.get_children():
@@ -615,6 +619,13 @@ func _on_page_navigate(chapter_id: String, payload: Dictionary) -> void:
 
 func _on_locate_requested(cell: int) -> void:
 	locate_cell_requested.emit(cell)
+
+
+func focus_industry_building(type_id: int) -> void:
+	if type_id < 0:
+		select_chapter("industry")
+		return
+	_on_page_navigate("industry", {"focus": type_id, "sector": -1})
 
 
 # ── 布局 / 可见性 ───────────────────────────────────────────────────────

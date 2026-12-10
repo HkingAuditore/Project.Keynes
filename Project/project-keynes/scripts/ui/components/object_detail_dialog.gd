@@ -33,6 +33,7 @@ signal tax_editing_finished()
 ## 重建 payload；定位由上层关闭详情并选中对端地块。
 signal trade_orders_page_requested(offset: int)
 signal trade_order_locate_requested(cell_idx: int)
+signal good_chain_requested(good_id: String, context: Dictionary)
 
 const PANEL_MIN_SIZE := Vector2(620.0, 520.0)
 const DENSE_KPI_MAX_HEIGHT := 500.0
@@ -41,6 +42,9 @@ var _header_icon: IconBadge
 var _kicker_label: Label
 var _title_label: Label
 var _subtitle_label: Label
+var _chain_button: Button
+var _current_good_id := ""
+var _current_good_context: Dictionary = {}
 var _summary_band: Control
 var _kpi_cards: Array = []
 var _kpi_values: Dictionary = {}
@@ -92,6 +96,7 @@ func _ready() -> void:
 	_scroll = get_node_or_null("Center/Dialog/Body/Scroll") as ScrollContainer
 	_content = get_node_or_null("Center/Dialog/Body/Scroll/Content") as VBoxContainer
 	var close_button := get_node_or_null("Center/Dialog/Body/TitleRow/CloseButton") as Button
+	_chain_button = get_node_or_null("%ChainButton") as Button
 	var backdrop_close := get_node_or_null("BackdropClose") as Button
 	if _header_icon == null or _title_label == null or _subtitle_label == null \
 			or _section_nav == null or _scroll == null or _content == null \
@@ -110,6 +115,11 @@ func _ready() -> void:
 		_chapter_nav.chapter_selected.connect(_on_chapter_selected)
 	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭")
 	close_button.pressed.connect(close_dialog)
+	if _chain_button != null:
+		IconButton.apply(_chain_button, &"system.unknown", IconButton.SMALL, "查看物资产出与产业链")
+		_chain_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_chain_button.pressed.connect(_on_chain_button_pressed)
+		UIAnimation.bind_tactile_button(_chain_button)
 	backdrop_close.pressed.connect(close_dialog)
 	resized.connect(_on_dialog_resized)
 
@@ -156,6 +166,7 @@ func show_details(payload: Dictionary) -> void:
 	_tax_section = null
 	_tax_editors.clear()
 	var row: Dictionary = payload.get("row", {})
+	_sync_good_chain_button(kind, row)
 	var is_dossier_kind := kind in ["cohort", "good", "building"]
 	if not is_dossier_kind:
 		if _summary_band != null:
@@ -173,6 +184,7 @@ func show_details(payload: Dictionary) -> void:
 		"family":
 			_build_family_details(row)
 	if kind == "good":
+		_sync_good_chain_button(kind, row)
 		_apply_trade_orders(payload.get("trade_orders", {}))
 	_configure_section_nav(kind)
 	if is_dossier_kind:
@@ -277,6 +289,7 @@ func _patch_details(payload: Dictionary) -> bool:
 	else:
 		_patch_fact_values(_facts_for_row(kind, row))
 	if kind == "good":
+		_sync_good_chain_button(kind, row)
 		_apply_trade_orders(payload.get("trade_orders", {}))
 	_detail_identity = _detail_identity_of(payload)
 	return true
@@ -580,6 +593,14 @@ func _request_trade_orders_page(step: int) -> void:
 
 func _on_trade_order_row_selected(row_id: Variant) -> void:
 	GoodDetails._on_trade_order_row_selected(self, row_id)
+
+
+func _sync_good_chain_button(kind: String, row: Dictionary) -> void:
+	GoodDetails.sync_chain_button(self, kind, row)
+
+
+func _on_chain_button_pressed() -> void:
+	GoodDetails.emit_chain_requested(self)
 
 
 func trade_orders_row_count() -> int:

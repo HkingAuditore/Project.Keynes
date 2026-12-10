@@ -2,6 +2,9 @@ class_name GameUIManager
 extends "res://scripts/ui/game_ui/hud_presentation.gd"
 
 const ColonizationRoutesScript = preload("res://scripts/ui/game_ui/colonization_routes.gd")
+const GoodChainRoutesScript = preload("res://scripts/ui/game_ui/good_chain_routes.gd")
+
+var _good_chain_dialog: GoodProductionChainDialog
 
 ## Connects the game HUD scene and player session to the presentation routes.
 
@@ -443,6 +446,7 @@ func _bind_ui() -> void:
 		_layout_family_founding_dialog()
 	_ensure_cell_hover_card()
 	_ensure_narrative_ui()
+	GoodChainRoutesScript.bind_ui(self)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -517,6 +521,18 @@ func _apply_era_advancement(snapshot: Dictionary) -> void:
 
 func _on_era_popup_dismissed() -> void:
 	_era_component._on_era_popup_dismissed(self)
+
+
+func _on_good_chain_requested(good_id: String, context: Dictionary = {}) -> void:
+	GoodChainRoutesScript.open_good_chain(self, good_id, context)
+
+
+func is_good_chain_open() -> bool:
+	return GoodChainRoutesScript.is_open(self)
+
+
+func close_good_chain() -> void:
+	GoodChainRoutesScript.close(self)
 
 
 func notify_era_reward_offer(offer: Dictionary) -> void:

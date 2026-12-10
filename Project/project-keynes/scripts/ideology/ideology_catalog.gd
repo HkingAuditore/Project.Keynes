@@ -384,11 +384,13 @@ func _present_effect_lines(modifier_catalog, card_id: String, level_index: int,
 		_append_clean_line(persistent_lines, line)
 	# Layout may wrap or scroll these lines; it must never silently drop a price,
 	# a rule rewrite, or a first-entry reward to fit a fixed presentation budget.
+	# Order by player decision priority: core positive effects and special rules
+	# first, costs last, instead of leaking the Modifier-vs-Program split.
 	var lines := persistent_lines.duplicate()
 	for line in on_enter_lines:
 		if not lines.has(line):
 			lines.append(line)
-	return lines
+	return IdeologyCardFaceText.sort_effect_lines(lines)
 
 func _present_rule_lines(card_id: String, level_index: int) -> PackedStringArray:
 	var lines := PackedStringArray()

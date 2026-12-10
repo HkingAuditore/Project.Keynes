@@ -13,6 +13,7 @@ signal locate_requested(ideology_id: int)
 signal detail_requested(ideology_id: int)
 
 const ArtScript = preload("res://scripts/ui/components/ideology_art.gd")
+const EffectFormatter = preload("res://scripts/ui/components/ideology_effect_formatter.gd")
 const LevelMeterScript = preload(
 	"res://scripts/ui/components/ideology_level_meter.gd")
 ## 手写体标题字用带随包 fallback 的 display_handwritten（web 无系统字体兜底）。
@@ -43,7 +44,7 @@ var _info: VBoxContainer
 var _head: HBoxContainer
 var _name: Label
 var _badge: Label
-var _effects: Label
+var _effects: RichTextLabel
 var _actions: HFlowContainer
 var _detail: Button
 var _locate: Button
@@ -163,11 +164,18 @@ func _init() -> void:
 	_promote = _action_button("晋")
 	_promote.pressed.connect(func() -> void: promote_requested.emit(occupied_id))
 	_actions.add_child(_promote)
-	_effects = ArtScript.label("", 15, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
-	_effects.add_theme_font_override("font", UITokens.dossier_font("sans"))
+	_effects = UIControlParts.rich_text_label()
+	_effects.bbcode_enabled = true
+	_effects.fit_content = true
+	_effects.scroll_active = false
+	_effects.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_effects.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_effects.add_theme_font_override("normal_font", UITokens.dossier_font("sans"))
+	_effects.add_theme_font_override("bold_font", UITokens.dossier_font("sans_strong"))
+	_effects.add_theme_font_size_override("normal_font_size", 16)
+	_effects.add_theme_font_size_override("bold_font_size", 16)
+	_effects.add_theme_color_override("default_color", ArtScript.INK)
 	_effects.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_effects.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	_effects.max_lines_visible = -1
 	_effects.custom_minimum_size.y = 44
 	_info.add_child(_effects)
 	_effects.resized.connect(_queue_effect_layout)
@@ -283,7 +291,8 @@ func set_row(data: Dictionary) -> void:
 	_icon.texture = ArtScript.emblem_for(school_id)
 	_name.text = String(data.get("display_name", ""))
 	var effects: PackedStringArray = data.get("effects", PackedStringArray())
-	_effects.text = "\n".join(effects) if not effects.is_empty() else "尚待践行"
+	_effects.text = EffectFormatter.format_card_bbcode(effects, 13)
+	_queue_effect_layout()
 	var pending := bool(data.get("pending", false))
 	var spirit := kind == 2
 	_slot_label.text = "民族精神" if spirit else "国家理念"
@@ -332,9 +341,10 @@ func _queue_effect_layout() -> void:
 
 
 func _fit_effects() -> void:
-	var font := _effects.get_theme_font("font")
-	var height := font.get_height(_effects.get_theme_font_size("font_size"))
-	_effects.custom_minimum_size.y = ceilf(maxf(44.0, height * _effects.get_line_count()))
+	if _effects == null:
+		return
+	var content_h := float(_effects.get_content_height())
+	_effects.custom_minimum_size.y = ceilf(maxf(44.0, content_h + 2.0))
 
 
 func is_empty_slot() -> bool:
@@ -393,7 +403,8 @@ func _apply_metrics() -> void:
 	_name.add_theme_font_size_override("font_size",
 		(18 if _compact else 20) if kind == 1 else (21 if _compact else 24))
 	_slot_label.add_theme_font_size_override("font_size", 14)
-	_effects.add_theme_font_size_override("font_size", 17)
+	_effects.add_theme_font_size_override("normal_font_size", 16)
+	_effects.add_theme_font_size_override("bold_font_size", 16)
 	_badge.add_theme_font_size_override("font_size", 15)
 	_empty_label.add_theme_font_size_override("font_size",
 		16 if _compact else 18)

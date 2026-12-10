@@ -249,3 +249,48 @@ static func trade_orders_page_text(owner: ObjectDetailDialog) -> String:
 
 static func current_trade_orders_model(owner: ObjectDetailDialog) -> Dictionary:
 	return owner._trade_orders_model
+
+
+static func sync_chain_button(owner: ObjectDetailDialog, kind: String, row: Dictionary) -> void:
+	if kind != "good":
+		owner._current_good_id = ""
+		owner._current_good_context = {}
+		if owner._chain_button != null:
+			owner._chain_button.visible = false
+		return
+	var good_id := String(row.get("good_id", "")).strip_edges()
+	if good_id.is_empty():
+		var raw_id := String(row.get("id", "")).strip_edges()
+		if raw_id.begins_with("market_"):
+			good_id = raw_id.substr(7)
+		else:
+			good_id = raw_id
+	owner._current_good_id = good_id
+	var shortage := float(row.get("shortage_float", 0.0))
+	var days := float(row.get("days_of_stock_float", 0.0))
+	var status_text := ""
+	var status_tone := "neutral"
+	if shortage >= 0.02:
+		status_text = "本地缺口 %d%%" % int(round(shortage * 100.0))
+		status_tone = "warning"
+	elif String(row.get("risk", "")) != "":
+		status_text = String(row.get("risk", ""))
+		status_tone = "warning"
+	elif days >= 180.0:
+		status_text = "库存充裕"
+		status_tone = "good"
+	elif days > 0.0:
+		status_text = "库存可用 %d 日" % int(days)
+		status_tone = "good" if days >= 15.0 else "neutral"
+	owner._current_good_context = {
+		"status_text": status_text,
+		"status_tone": status_tone,
+	}
+	if owner._chain_button != null:
+		owner._chain_button.visible = not good_id.is_empty()
+
+
+static func emit_chain_requested(owner: ObjectDetailDialog) -> void:
+	if owner._current_good_id.is_empty():
+		return
+	owner.good_chain_requested.emit(owner._current_good_id, owner._current_good_context.duplicate(true))

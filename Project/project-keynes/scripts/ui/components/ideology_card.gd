@@ -21,6 +21,7 @@ signal detail_requested(ideology_id: int)
 signal drag_started(ideology_id: int)
 
 const ArtScript = preload("res://scripts/ui/components/ideology_art.gd")
+const EffectFormatter = preload("res://scripts/ui/components/ideology_effect_formatter.gd")
 const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 const TouchHitButtonScript = preload("res://scripts/ui/components/touch_hit_button.gd")
 ## 手写体标题字用带随包 fallback 的 display_handwritten：Muyao 只收 6890 字形，
@@ -73,8 +74,9 @@ var _name: Label
 var _subtitle: Label
 var _rule: Control
 var _effects_caption: Label
-var _effects_primary: Label
-var _effects_more: Label
+var _effects_primary: RichTextLabel
+var _effects_more: RichTextLabel
+var _primary_plain_text := ""
 var _effect_scroll: ScrollContainer
 var _effect_column: VBoxContainer
 var _footer: HBoxContainer
@@ -205,12 +207,13 @@ func _build() -> void:
 	_effects_caption.max_lines_visible = 1
 	_column.add_child(_effects_caption)
 
-	_effects_primary = ArtScript.label("", 15, ArtScript.INK, HORIZONTAL_ALIGNMENT_LEFT)
-	_effects_primary.add_theme_font_override("font", BODY_FONT)
-	_effects_primary.add_theme_constant_override("outline_size", 0)
+	_effects_primary = UIControlParts.rich_text_label()
+	_effects_primary.bbcode_enabled = true
+	_effects_primary.fit_content = true
+	_effects_primary.scroll_active = false
+	_effects_primary.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_effects_primary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_effects_primary.clip_text = true
-	_effects_primary.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_effects_primary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_effect_scroll = ScrollContainer.new()
 	_effect_scroll.name = "EffectScroll"
 	_effect_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -224,14 +227,13 @@ func _build() -> void:
 	_effect_scroll.add_child(_effect_column)
 	_effect_column.add_child(_effects_primary)
 
-	_effects_more = ArtScript.label("", 14, ArtScript.INK,
-		HORIZONTAL_ALIGNMENT_LEFT)
-	_effects_more.add_theme_font_override("font", BODY_FONT)
-	_effects_more.add_theme_constant_override("outline_size", 0)
-	_effects_more.max_lines_visible = 3
-	_effects_more.clip_text = true
-	_effects_more.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_effects_more.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_effects_more = UIControlParts.rich_text_label()
+	_effects_more.bbcode_enabled = true
+	_effects_more.fit_content = true
+	_effects_more.scroll_active = false
+	_effects_more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_effects_more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_effects_more.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_effect_column.add_child(_effects_more)
 
 	_footer = HBoxContainer.new()
@@ -350,20 +352,14 @@ func _apply_metrics() -> void:
 	_subtitle.visible = false
 	_rule.visible = false
 	_effects_caption.visible = false
-	_effects_primary.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	_effects_primary.add_theme_font_size_override("font_size", body_size)
-	_effects_primary.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	_effects_primary.custom_minimum_size.y = 0
-	_effects_primary.size_flags_vertical = Control.SIZE_FILL
-	_effects_primary.max_lines_visible = -1
-	_effects_primary.clip_text = false
-	_effects_more.add_theme_font_size_override("font_size", body_size)
-	_effects_more.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	_effects_more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_effects_more.custom_minimum_size.y = 0
-	_effects_more.max_lines_visible = -1
-	_effects_more.clip_text = false
-	_effects_more.size_flags_vertical = Control.SIZE_FILL
+	for rich in [_effects_primary, _effects_more]:
+		rich.add_theme_font_override("normal_font", UITokens.dossier_font("sans"))
+		rich.add_theme_font_override("bold_font", UITokens.dossier_font("sans_strong"))
+		rich.add_theme_font_size_override("normal_font_size", body_size)
+		rich.add_theme_font_size_override("bold_font_size", body_size)
+		rich.add_theme_color_override("default_color", ArtScript.INK)
+		rich.custom_minimum_size.y = 0
+		rich.size_flags_vertical = Control.SIZE_FILL
 	_effect_scroll.custom_minimum_size.y = 32
 	TouchUI.widen_scrollbars(_effect_scroll)
 	if _detail_button != null:
@@ -428,12 +424,20 @@ func _apply_effects(effect_values: Variant) -> void:
 		var text := String(value).strip_edges()
 		if not text.is_empty():
 			clean.append(text)
-	_effects_primary.text = clean[0] if not clean.is_empty() else "尚待践行"
-	var more := PackedStringArray()
+	clean = EffectFormatter.sort_lines(clean)
+	_primary_plain_text = clean[0] if not clean.is_empty() else "尚待践行"
+	if clean.is_empty():
+		_effects_primary.text = "尚待践行"
+		_effects_more.text = ""
+		_effects_more.visible = false
+		return
+	_effects_primary.text = EffectFormatter.format_card_bbcode(
+		PackedStringArray([clean[0]]), 13)
+	var rest := PackedStringArray()
 	for index in range(1, clean.size()):
-		more.append("· %s" % clean[index])
-	_effects_more.text = "\n".join(more)
-	_effects_more.visible = not more.is_empty()
+		rest.append(clean[index])
+	_effects_more.text = EffectFormatter.format_card_bbcode(rest, 13) if not rest.is_empty() else ""
+	_effects_more.visible = not rest.is_empty()
 
 
 func card_data() -> Dictionary:
@@ -441,7 +445,7 @@ func card_data() -> Dictionary:
 
 
 func summary_text() -> String:
-	return "%s：%s" % [_name.text, _effects_primary.text]
+	return "%s：%s" % [_name.text, _primary_plain_text]
 
 
 func rarity_tier() -> int:

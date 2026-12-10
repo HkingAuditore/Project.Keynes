@@ -404,6 +404,11 @@ func _ensure_screen_stack(host):
 		func() -> bool:
 			host._on_era_popup_dismissed()
 			return true)
+	stack.register(&"good_production_chain", L_MODAL + 28,
+		func() -> bool: return host.has_method("is_good_chain_open") and bool(host.is_good_chain_open()),
+		func() -> bool:
+			host.close_good_chain()
+			return true)
 	stack.register(&"era_panel", L_MODAL + 25,
 		func() -> bool: return host._era_panel != null and host._era_panel.is_open(),
 		func() -> bool:

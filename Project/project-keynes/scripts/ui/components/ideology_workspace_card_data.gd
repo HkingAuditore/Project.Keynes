@@ -54,8 +54,9 @@ static func _detail_data(host, ideology_id: int, offer := false) -> Dictionary:
 	var meta: Dictionary = host._state.metadata.get(ideology_id, {})
 	var state: Dictionary = {} if offer else host._states.get(ideology_id, {})
 	var level = int(state.get("level", 0))
-	var view = CountryViewModel.present_ideology_card(meta, level,
-		host.IdeologyEffectReportScript.card_row(host._effect_summary, ideology_id))
+	var effect_row: Dictionary = host.IdeologyEffectReportScript.card_row(
+		host._effect_summary, ideology_id)
+	var view = CountryViewModel.present_ideology_card(meta, level, effect_row)
 	var location = int(state.get("location", 0))
 	var live: Dictionary = host._state.live_by_id.get(ideology_id, {})
 	var supports: Array[Dictionary] = []
@@ -65,25 +66,44 @@ static func _detail_data(host, ideology_id: int, offer := false) -> Dictionary:
 		breakdown = IdeologySupport._support_breakdown(host, live, location)
 	var notes = PackedStringArray()
 	if not offer and location == 1:
-		notes.append("晋升民族精神需达到第 %d 境。" % (int(meta.get("min_spirit_level", 2)) + 1))
+		notes.append("晋升条件：晋升民族精神需达到第 %d 境" % (int(meta.get("min_spirit_level", 2)) + 1))
 	var requirements: PackedStringArray = meta.get("required_technology_names", PackedStringArray())
 	if not requirements.is_empty():
 		notes.append("需要科技：%s" % "、".join(requirements))
 	var rivals: PackedStringArray = meta.get("exclusion_rivals", PackedStringArray())
 	if not rivals.is_empty():
 		notes.append("互斥理念：%s" % "、".join(rivals))
-	var synergy = String(meta.get("synergy_tooltip", ""))
+	var synergy = String(meta.get("synergy_tooltip", "")).strip_edges()
 	if not synergy.is_empty():
-		notes.append(synergy)
+		for syn_line in synergy.split("\n"):
+			var cleaned := String(syn_line).strip_edges()
+			if not cleaned.is_empty():
+				notes.append("联动羁绊：%s" % cleaned)
+	var detail_summary := String(view.get("detail", "")).strip_edges()
+	if detail_summary.contains("."):
+		detail_summary = ""
 	var labels: PackedStringArray = meta.get("level_labels", PackedStringArray())
-	return {"name": host._display_name(meta, ideology_id),
-		"school_id": String(meta.get("school_id", "")), "rarity": int(meta.get("rarity", 1)),
+	var current_label := String(view.get("level_label", ""))
+	if current_label.is_empty() and level >= 0 and level < labels.size():
+		current_label = String(labels[level])
+	return {
+		"name": host._display_name(meta, ideology_id),
+		"detail": detail_summary,
+		"school_id": String(meta.get("school_id", "")),
+		"rarity": int(meta.get("rarity", 1)),
 		"status": "候选理念" if offer else "推行中" if (bool(state.get("pending", false)) or location == 1) else "民族精神" if location == 2 else "尚未推行",
-		"progress": {} if offer else host.LevelProgressScript.build(meta, state, String(view.get("level_label", ""))),
+		"level_label": current_label,
+		"level_number": level + 1,
+		"effect_instances": int(effect_row.get("instances", 0)),
+		"effect_targets": int(effect_row.get("target_count", 0)),
+		"progress": {} if offer else host.LevelProgressScript.build(meta, state, current_label),
 		"effects": view.get("effect_lines", PackedStringArray()),
 		"next_effects": view.get("next_level_lines", PackedStringArray()),
 		"next_level_label": String(labels[level + 1]) if level + 1 < labels.size() else "",
-		"notes": notes, "supports": supports, "breakdown": breakdown}
+		"notes": notes,
+		"supports": supports,
+		"breakdown": breakdown,
+	}
 
 
 # --- resonance and synergy threads ----------------------------------------

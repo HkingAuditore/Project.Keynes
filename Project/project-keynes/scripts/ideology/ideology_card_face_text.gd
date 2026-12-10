@@ -424,3 +424,123 @@ static func _present_on_enter_effect(effect: Resource, modifier_catalog = null) 
 		if count > 1:
 			return "首次达到化育等级时：免费获得 %d 次理念抽取。该奖励只能领取一次。" % count
 	return ""
+
+
+const INVERTED_COST_METRICS := [
+	"成本", "耗用", "消耗", "需求量", "消费需求", "用品需求", "能源需求",
+	"衣着需求", "食品需求", "文化需求", "死亡率", "损失", "军饷",
+	"训练时长", "训练时间", "逃兵", "伤亡", "减员", "单格征召上限", "维持费",
+]
+
+
+const POLITICAL_CLASS_SATISFACTION_PREFIXES := [
+	"农民阶层满意度", "工人阶层满意度", "科技阶层满意度",
+	"军事阶层满意度", "普通阶层满意度",
+]
+
+
+## Semantic classification for player-facing presentation order:
+## benefit (0) -> rule (1) -> milestone (2) -> cost (3) -> attitude (4) -> shock (5).
+static func classify_effect_line(raw_line: String) -> String:
+	var line := raw_line.strip_edges()
+	if line.is_empty():
+		return "benefit"
+	if line.begins_with("首次推行冲击"):
+		return "shock"
+	if line.begins_with("置于理念槽时：") or line.begins_with("复制同一区域内左邻槽位"):
+		return "rule"
+	if line.begins_with("首次达到") or line.begins_with("首次推行时："):
+		return "milestone"
+	for prefix in POLITICAL_CLASS_SATISFACTION_PREFIXES:
+		if line.begins_with(prefix):
+			return "attitude"
+	var body := line
+	var colon := line.find("：")
+	if colon >= 0:
+		body = line.substr(colon + 1)
+	if _clauses_are_pure_cost(body):
+		return "cost"
+	return "benefit"
+
+
+static func effect_priority_rank(line: String) -> int:
+	match classify_effect_line(line):
+		"benefit":
+			return 0
+		"rule":
+			return 1
+		"milestone":
+			return 2
+		"cost":
+			return 3
+		"attitude":
+			return 4
+		"shock":
+			return 5
+		_:
+			return 0
+
+
+## Stable sort that puts core positive effects and special rules before costs,
+## and keeps school-wide class satisfaction & enactment shocks at the end.
+static func sort_effect_lines(lines: PackedStringArray) -> PackedStringArray:
+	if lines.size() <= 1:
+		return lines
+	var buckets := [[], [], [], [], [], []]
+	for raw in lines:
+		var text := String(raw)
+		var rank := clampi(effect_priority_rank(text), 0, 5)
+		(buckets[rank] as Array).append(text)
+	var ordered := PackedStringArray()
+	for bucket in buckets:
+		for text in bucket:
+			ordered.append(String(text))
+	return ordered
+
+
+static func is_inverted_metric(clause: String) -> bool:
+	for token in INVERTED_COST_METRICS:
+		if clause.contains(token):
+			return true
+	return false
+
+
+## Returns 1 for positive, -1 for negative/cost, 0 for neutral/unclassified.
+static func clause_polarity(clause: String) -> int:
+	var text := clause.strip_edges()
+	if text.is_empty():
+		return 0
+	if text.contains("每提高") or text.contains("每降低") or text.contains("每有") \
+			or text.contains("每多") or text.begins_with("最多") \
+			or text.begins_with("每个目标地块最多") or text.begins_with("持续") \
+			or text.begins_with("最高提高") or text.begins_with("最高降低"):
+		return 0
+	var dir := 0
+	if text.contains("提高") or text.contains("增加") or text.contains("加快") \
+			or text.contains("缩短"):
+		dir = -1 if text.contains("缩短") else 1
+	elif text.contains("降低") or text.contains("减少") or text.contains("下降") \
+			or text.contains("减慢"):
+		dir = -1
+	else:
+		var signed := RegEx.new()
+		if signed.compile("([+\\-−])\\s*[0-9]+(?:\\.[0-9]+)?") == OK:
+			var found := signed.search(text)
+			if found != null:
+				dir = 1 if found.get_string(1) == "+" else -1
+	if dir == 0:
+		return 0
+	return -dir if is_inverted_metric(text) else dir
+
+
+static func _clauses_are_pure_cost(body: String) -> bool:
+	var normalized := body.replace("；", "，")
+	var has_pos := false
+	var has_neg := false
+	for part in normalized.split("，"):
+		var pol := clause_polarity(part)
+		if pol > 0:
+			has_pos = true
+		elif pol < 0:
+			has_neg = true
+	return has_neg and not has_pos

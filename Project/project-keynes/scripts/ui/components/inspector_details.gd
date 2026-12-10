@@ -248,6 +248,11 @@ static func _build_construction_entry(panel, host: Control, entry_data: Dictiona
 
 
 static func _open_building_workspace(panel) -> void:
+	var query: Dictionary = panel._state.construction_model.get("query", {})
+	open_construction_for_building(panel, String(query.get("sector", "")), String(query.get("search", "")))
+
+
+static func open_construction_for_building(panel, sector_id: String, search: String) -> void:
 	panel._set_family_chrome(false)
 	panel._object_detail_dialog.visible = false
 	panel._family_workspace.hide_immediately()
@@ -259,11 +264,13 @@ static func _open_building_workspace(panel) -> void:
 	panel._construction_workspace.set_model(panel._state.construction_model)
 	panel._rebuild_tax_editor_registry()
 	panel._show_detail_shell()
-	# 打开时就按上一次的查询身份取数（首次打开由 VM 选默认部门）。
 	var query: Dictionary = panel._state.construction_model.get("query", {})
-	panel.construction_page_requested.emit(String(query.get("sector", "")),
-		String(query.get("search", "")), String(query.get("sort", "recommended")),
-		int(query.get("offset", 0)))
+	panel.construction_page_requested.emit(
+		sector_id,
+		search,
+		String(query.get("sort", "recommended")),
+		0
+	)
 
 
 
