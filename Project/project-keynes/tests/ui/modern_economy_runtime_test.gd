@@ -117,6 +117,9 @@ func _run() -> void:
 		_good_value(market, "stock", "gold") == 0 and
 		_good_value(market, "stock", "silver") == 0 and
 		int(report.get("bullion_stock_consumed", 0)) == gold_accepted + silver_accepted)
+	_expect("bullion market prices stay pinned to configured face values",
+		_good_value(market, "price", "gold") == gold_face_value and
+		_good_value(market, "price", "silver") == silver_face_value)
 	_expect("cycle-flow inventory does not cross boundary", _good_value(market, "stock", "electricity") == 0)
 	var catalog_storage_modes: PackedInt32Array = compiled.get(
 		"good_storage_modes", PackedInt32Array())

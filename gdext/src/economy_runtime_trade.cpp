@@ -387,6 +387,9 @@ int32_t NativeEconomyRuntime::trade_edge_cost(
 
 int32_t NativeEconomyRuntime::estimate_trade_price(
         int32_t market, int32_t good, int64_t stock_after, int64_t &sat) const {
+    if (const int32_t fixed_price = monetary_fixed_price(good); fixed_price > 0) {
+        return fixed_price;
+    }
     const int64_t index = market_store().index(market, good);
     const int32_t anchor = market_anchor_cell(market);
     int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;

@@ -202,7 +202,10 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
             const int64_t idx = market_store().index(m, g);
             audit_touch_market_lane(static_cast<size_t>(idx));
             market_store().stock.write_scalar(idx, 0, market_mutation_sink());
-            market_store().price.write_scalar(idx, _good_default_price[g], market_mutation_sink());
+            const int32_t fixed_price = monetary_fixed_price(g);
+            market_store().price.write_scalar(
+                idx, fixed_price > 0 ? fixed_price : _good_default_price[g],
+                market_mutation_sink());
         }
     }
 
@@ -253,6 +256,9 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
                     out["ok"] = false;
                     out["reason"] = "market_price_out_of_range";
                     return out;
+                }
+                if (const int32_t fixed_price = monetary_fixed_price(g); fixed_price > 0) {
+                    price[idx] = fixed_price;
                 }
             }
         }

@@ -385,11 +385,7 @@ int64_t NativeEconomyRuntime::cell_k_geo_persons(int32_t cell, int64_t &sat) con
                 CARRYING_SUPPORT_RESOURCE_COUNT) {
         for (int32_t support = 0; support < CARRYING_SUPPORT_RESOURCE_COUNT; ++support) {
             const bool dryland = support <= 4;
-            const bool marine = support == 6;
-            const bool freshwater = support == 5;
             if (is_water && dryland) continue;
-            if (!is_water && marine) continue;
-            if (!is_water && freshwater && !has_river) continue;
             const NativeEconomyRuntime::CarryingSupportYield &yield =
                 _epoch_country_support_yield[
                     static_cast<size_t>(country) * CARRYING_SUPPORT_RESOURCE_COUNT +

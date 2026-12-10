@@ -64,10 +64,24 @@ static_assert(price_adjustment_reference(100, 1000, 1) == 1000);
 
 } // namespace
 
+int32_t NativeEconomyRuntime::monetary_fixed_price(int32_t good) const {
+    if (good < 0 || good >= static_cast<int32_t>(_good_monetary_issue_values.size())) {
+        return 0;
+    }
+    const int64_t issue_value = _good_monetary_issue_values[static_cast<size_t>(good)];
+    if (issue_value <= 0) return 0;
+    return static_cast<int32_t>(std::clamp<int64_t>(
+        issue_value, PRICE_NUMERIC_GUARD_MIN, PRICE_NUMERIC_GUARD_MAX));
+}
+
 NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
         int32_t market, int32_t good, int64_t household_demand, int64_t stock,
         int64_t shortage_q16, int32_t signal_index, int64_t &sat) const {
     PricePressure out;
+    if (const int32_t fixed_price = monetary_fixed_price(good); fixed_price > 0) {
+        out.adjustment_anchor_price = fixed_price;
+        return out;
+    }
     out.household_demand = std::max<int64_t>(0, household_demand);
     if (signal_index >= 0) {
         const bool frozen_signals =
@@ -293,6 +307,11 @@ int64_t NativeEconomyRuntime::next_price_v6(
         int32_t good, int64_t current_price, const PricePressure &pressure,
         int32_t days, int64_t &sat, bool &rate_clamped, bool &rise_damped, bool *minimum_tick) const {
     if (minimum_tick) *minimum_tick = false;
+    if (const int32_t fixed_price = monetary_fixed_price(good); fixed_price > 0) {
+        rate_clamped = false;
+        rise_damped = false;
+        return fixed_price;
+    }
     const int64_t unclamped_change_q16 = pressure.change_q16;
     const int64_t change_q16 = std::clamp<int64_t>(unclamped_change_q16,
         -static_cast<int64_t>(_good_max_price_fall_q16[good]),

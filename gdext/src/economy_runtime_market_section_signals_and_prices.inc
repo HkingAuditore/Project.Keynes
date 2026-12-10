@@ -140,49 +140,53 @@
             0, Q16_ONE);
         market_store().last_shortage_q16.write_scalar(idx, static_cast<uint16_t>(
             std::min<int64_t>(Q16_ONE - 1, shortage)), market_mutation_sink());
-        const PricePressure pressure = price_pressure(
-            market, good, ema, market_store().stock[idx], shortage, signal_index, sat);
-        if (pressure.glut_cost_damped) ++result.price_glut_cost_damp_hits;
-        if (pressure.cost_q16 != 0) ++result.price_cost_anchor_hits;
-        if (pressure.idle_q16 != 0) ++result.price_inactive_reversions;
-        bool rate_clamped = false;
-        bool rise_damped = false;
-        bool minimum_tick = false, headroom_tick = false;
-        const int64_t current_price = market_store().price[idx];
-        const int64_t next_price = next_price_v6(good, current_price, pressure,
-            market_days, sat, rate_clamped, rise_damped, &minimum_tick);
-        bool headroom_damped = false;
-        bool catalog_bound = false;
-        const int32_t base_ceiling = base_price_ceiling(_good_reference_max_price[good],
-            _good_default_price[good], pressure.adjustment_anchor_price);
-        const auto &ceiling_rows = market_store().price_ceilings[market];
-        while (ceiling_cursor < ceiling_rows.size() && ceiling_rows[ceiling_cursor].good < good) ++ceiling_cursor;
-        const bool has_ceiling = ceiling_cursor < ceiling_rows.size() && ceiling_rows[ceiling_cursor].good == good;
-        const int32_t ceiling = has_ceiling ? std::max(base_ceiling, ceiling_rows[ceiling_cursor].limit) : base_ceiling;
-        const int64_t bounded = shape_price(ceiling, current_price, next_price, sat,
-            &headroom_damped, &catalog_bound, &headroom_tick);
-        if (next_price > current_price && bounded == current_price) ++result.price_ceiling_blocked_rises;
-        if (observe_ceiling && (has_ceiling || current_price * 5 >= int64_t(base_ceiling) * 4)) {
-            int64_t requested = ceiling_requested[good], unfilled = ceiling_unfilled[good];
-            if (signal_index >= 0 && signal_index < static_cast<int32_t>(_epoch_ceiling_business_requested.size())) {
-                requested = saturating_add(requested, _epoch_ceiling_business_requested[signal_index], sat);
-                unfilled = saturating_add(unfilled, _epoch_ceiling_business_unfilled[signal_index], sat);
+        const int32_t fixed_price = monetary_fixed_price(good);
+        int64_t bounded = fixed_price;
+        if (fixed_price <= 0) {
+            const PricePressure pressure = price_pressure(
+                market, good, ema, market_store().stock[idx], shortage, signal_index, sat);
+            if (pressure.glut_cost_damped) ++result.price_glut_cost_damp_hits;
+            if (pressure.cost_q16 != 0) ++result.price_cost_anchor_hits;
+            if (pressure.idle_q16 != 0) ++result.price_inactive_reversions;
+            bool rate_clamped = false;
+            bool rise_damped = false;
+            bool minimum_tick = false, headroom_tick = false;
+            const int64_t current_price = market_store().price[idx];
+            const int64_t next_price = next_price_v6(good, current_price, pressure,
+                market_days, sat, rate_clamped, rise_damped, &minimum_tick);
+            bool headroom_damped = false;
+            bool catalog_bound = false;
+            const int32_t base_ceiling = base_price_ceiling(_good_reference_max_price[good],
+                _good_default_price[good], pressure.adjustment_anchor_price);
+            const auto &ceiling_rows = market_store().price_ceilings[market];
+            while (ceiling_cursor < ceiling_rows.size() && ceiling_rows[ceiling_cursor].good < good) ++ceiling_cursor;
+            const bool has_ceiling = ceiling_cursor < ceiling_rows.size() && ceiling_rows[ceiling_cursor].good == good;
+            const int32_t ceiling = has_ceiling ? std::max(base_ceiling, ceiling_rows[ceiling_cursor].limit) : base_ceiling;
+            bounded = shape_price(ceiling, current_price, next_price, sat,
+                &headroom_damped, &catalog_bound, &headroom_tick);
+            if (next_price > current_price && bounded == current_price) ++result.price_ceiling_blocked_rises;
+            if (observe_ceiling && (has_ceiling || current_price * 5 >= int64_t(base_ceiling) * 4)) {
+                int64_t requested = ceiling_requested[good], unfilled = ceiling_unfilled[good];
+                if (signal_index >= 0 && signal_index < static_cast<int32_t>(_epoch_ceiling_business_requested.size())) {
+                    requested = saturating_add(requested, _epoch_ceiling_business_requested[signal_index], sat);
+                    unfilled = saturating_add(unfilled, _epoch_ceiling_business_unfilled[signal_index], sat);
+                }
+                result.price_ceiling_observations.push_back({market, good, static_cast<int32_t>(current_price),
+                    base_ceiling, static_cast<int32_t>(std::min<int64_t>(market_days, _sample_day + 1)),
+                    requested, unfilled});
             }
-            result.price_ceiling_observations.push_back({market, good, static_cast<int32_t>(current_price),
-                base_ceiling, static_cast<int32_t>(std::min<int64_t>(market_days, _sample_day + 1)),
-                requested, unfilled});
-        }
-        if (next_price > PRICE_NUMERIC_GUARD_MAX)
-            ++result.price_numeric_ceiling_hits;
-        if (bounded == PRICE_NUMERIC_GUARD_MIN) ++result.price_numeric_floor_hits;
-        if (bounded != current_price && (minimum_tick || headroom_tick))
-            ++result.price_min_tick_hits;
-        if (rate_clamped) ++result.price_rate_clamp_hits;
-        if (rise_damped) ++result.price_rise_fade_hits;
-        if (headroom_damped) ++result.price_headroom_damp_hits;
-        if (catalog_bound) ++result.price_catalog_bound_hits;
-        if (rate_clamped || rise_damped || headroom_damped || catalog_bound) {
-            ++result.price_cap_hits;
+            if (next_price > PRICE_NUMERIC_GUARD_MAX)
+                ++result.price_numeric_ceiling_hits;
+            if (bounded == PRICE_NUMERIC_GUARD_MIN) ++result.price_numeric_floor_hits;
+            if (bounded != current_price && (minimum_tick || headroom_tick))
+                ++result.price_min_tick_hits;
+            if (rate_clamped) ++result.price_rate_clamp_hits;
+            if (rise_damped) ++result.price_rise_fade_hits;
+            if (headroom_damped) ++result.price_headroom_damp_hits;
+            if (catalog_bound) ++result.price_catalog_bound_hits;
+            if (rate_clamped || rise_damped || headroom_damped || catalog_bound) {
+                ++result.price_cap_hits;
+            }
         }
         if (market_store().price[idx] != bounded) ++result.changed_prices;
         market_store().price.write_scalar(idx, static_cast<int32_t>(bounded), market_mutation_sink());

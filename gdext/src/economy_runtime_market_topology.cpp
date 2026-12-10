@@ -291,11 +291,16 @@ bool NativeEconomyRuntime::reconcile_market_topology(
             const size_t idx =
                 static_cast<size_t>(m) * static_cast<size_t>(goods) +
                 static_cast<size_t>(g);
-            int64_t resolved_price = _good_default_price[static_cast<size_t>(g)];
-            if (price_weight_total[idx] > 0) {
-                resolved_price = price_weighted_sum[idx] / price_weight_total[idx];
-            } else if (fallback_price_count[idx] > 0) {
-                resolved_price = fallback_price_sum[idx] / fallback_price_count[idx];
+            const int32_t fixed_price = monetary_fixed_price(g);
+            int64_t resolved_price = fixed_price > 0
+                ? fixed_price
+                : _good_default_price[static_cast<size_t>(g)];
+            if (fixed_price <= 0) {
+                if (price_weight_total[idx] > 0) {
+                    resolved_price = price_weighted_sum[idx] / price_weight_total[idx];
+                } else if (fallback_price_count[idx] > 0) {
+                    resolved_price = fallback_price_sum[idx] / fallback_price_count[idx];
+                }
             }
             new_price[idx] = static_cast<int32_t>(std::clamp<int64_t>(
                 resolved_price, PRICE_NUMERIC_GUARD_MIN, PRICE_NUMERIC_GUARD_MAX));

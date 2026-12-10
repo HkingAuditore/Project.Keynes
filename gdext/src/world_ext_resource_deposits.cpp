@@ -423,6 +423,7 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
     const float *pos_y = have_pos ? pos_y_arr.ptr() : nullptr;
     const uint8_t *habitat = habitat_arr.ptr();
     const int32_t *neighbors = have_neighbors ? neighbor_arr.ptr() : nullptr;
+    const uint8_t *water = water_arr.size() >= n ? water_arr.ptr() : nullptr;
 
     ResourceGenesisFields genesis_fields;
     if (need_genesis_fields) {
@@ -610,11 +611,36 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
                 if (p.use_river && ((have_river && river[i] != 0) || (have_lake && lake[i] != 0))) suit += p.w_river;
                 if (p.use_volc && volcano[i] != 0) suit += p.w_volc;
                 if (p.use_ocean_current) {
-                    const double speed = std::sqrt(double(ocean_x[i]) * double(ocean_x[i])
+                    double speed = std::sqrt(double(ocean_x[i]) * double(ocean_x[i])
                             + double(ocean_y[i]) * double(ocean_y[i]));
+                    if (water != nullptr && have_neighbors && water[i] == 0) {
+                        for (int dir = 0; dir < 6; ++dir) {
+                            const int32_t nb = neighbors[size_t(i) * 6 + size_t(dir)];
+                            if (nb >= 0 && nb < n && water[nb] != 0
+                                    && (!have_lf || lf[nb] <= 2)) {
+                                const double nb_speed = std::sqrt(
+                                        double(ocean_x[nb]) * double(ocean_x[nb])
+                                        + double(ocean_y[nb]) * double(ocean_y[nb]));
+                                if (nb_speed > speed) speed = nb_speed;
+                            }
+                        }
+                    }
                     suit += p.w_ocean_current * clampd(speed, 0.0, 1.0);
                 }
-                if (p.use_upwelling) suit += p.w_upwelling * clampd(double(upwelling[i]), 0.0, 1.0);
+                if (p.use_upwelling) {
+                    double upw = double(upwelling[i]);
+                    if (water != nullptr && have_neighbors && water[i] == 0) {
+                        for (int dir = 0; dir < 6; ++dir) {
+                            const int32_t nb = neighbors[size_t(i) * 6 + size_t(dir)];
+                            if (nb >= 0 && nb < n && water[nb] != 0
+                                    && (!have_lf || lf[nb] <= 2)) {
+                                const double nb_upw = double(upwelling[nb]);
+                                if (nb_upw > upw) upw = nb_upw;
+                            }
+                        }
+                    }
+                    suit += p.w_upwelling * clampd(upw, 0.0, 1.0);
+                }
                 if (p.use_estuary) suit += p.w_estuary * double(estuary[i]);
                 if (p.use_noise) suit += p.w_noise * ((double(noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5);
                 if (p.use_province) suit += p.w_province * ((double(province_noise->get_noise_2d(pos_x[i], pos_y[i])) + 1.0) * 0.5 - 0.55) * 2.0;

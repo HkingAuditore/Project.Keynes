@@ -141,6 +141,7 @@
     int64_t bullion_quota_remaining(int32_t cell, int32_t good) const;
     int64_t consume_bullion_quota(int32_t cell, int32_t good,
                                   int64_t requested, int64_t &sat);
+    int32_t monetary_fixed_price(int32_t good) const;
     PricePressure price_pressure(int32_t market, int32_t good, int64_t household_demand,
                                  int64_t stock, int64_t shortage_q16,
                                  int32_t signal_index, int64_t &saturation_count) const;

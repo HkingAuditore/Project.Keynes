@@ -185,9 +185,27 @@ func _bootstrap_natural_resource_deposits(map_ref, cfg, cooperative: bool = fals
 			if use_ocean_current:
 				var current_speed := sqrt(
 					ocean_x_arr[i] * ocean_x_arr[i] + ocean_y_arr[i] * ocean_y_arr[i])
+				if have_neighbors and water.size() >= n_cells and water[i] == 0:
+					for direction in range(6):
+						var nb := int(neighbor_indices[i * 6 + direction])
+						if nb >= 0 and nb < n_cells and water[nb] != 0 \
+								and (not have_lf or int(lf_arr[nb]) <= LandformType.LF.COAST):
+							var nb_speed := sqrt(
+								ocean_x_arr[nb] * ocean_x_arr[nb] + ocean_y_arr[nb] * ocean_y_arr[nb])
+							if nb_speed > current_speed:
+								current_speed = nb_speed
 				suit += w_ocean_current * clampf(current_speed, 0.0, 1.0)
 			if use_upwelling:
-				suit += w_upwelling * clampf(upwelling_arr[i], 0.0, 1.0)
+				var upw := float(upwelling_arr[i])
+				if have_neighbors and water.size() >= n_cells and water[i] == 0:
+					for direction in range(6):
+						var nb := int(neighbor_indices[i * 6 + direction])
+						if nb >= 0 and nb < n_cells and water[nb] != 0 \
+								and (not have_lf or int(lf_arr[nb]) <= LandformType.LF.COAST):
+							var nb_upw := float(upwelling_arr[nb])
+							if nb_upw > upw:
+								upw = nb_upw
+				suit += w_upwelling * clampf(upw, 0.0, 1.0)
 			if use_estuary:
 				suit += w_estuary * estuary_strength_arr[i]
 			if use_noise:

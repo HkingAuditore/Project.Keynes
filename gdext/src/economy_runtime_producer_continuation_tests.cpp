@@ -128,6 +128,32 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         error = "p2_cost_anchor_adjustment_step_not_bounded";
         return false;
     }
+
+    // P3: monetary goods (gold/silver) stay pinned to their configured face
+    // value regardless of offered_supply_ema / zero demand / drifted price.
+    rt->_good_monetary_issue_values = {80000};
+    rt->_good_default_price = {10000};
+    rt->_good_max_price_rise_q16 = {NativeEconomyRuntime::Q16_ONE / 8};
+    rt->_good_max_price_fall_q16 = {NativeEconomyRuntime::Q16_ONE / 16};
+    rt->market_store().price.write_scalar(0, 1800);
+    rt->market_store().stock.write_scalar(0, 0);
+    rt->_epoch_offered_supply_ema = {50000};
+    const auto p3_monetary = rt->price_pressure(0, 0, 0, 0, 0, 0, sat);
+    if (p3_monetary.adjustment_anchor_price != 80000 ||
+        p3_monetary.excess_q16 != 0 || p3_monetary.total_q16 != 0 ||
+        p3_monetary.change_q16 != 0) {
+        error = "p3_monetary_good_price_pressure_nonzero";
+        return false;
+    }
+    bool rate_clamped = true;
+    bool rise_damped = true;
+    bool min_tick = true;
+    const int64_t p3_next = rt->next_price_v6(
+        0, 1800, p3_monetary, 1, sat, rate_clamped, rise_damped, &min_tick);
+    if (p3_next != 80000 || rate_clamped || rise_damped || min_tick) {
+        error = "p3_monetary_good_next_price_not_pinned_to_face_value";
+        return false;
+    }
     return true;
 }
 
