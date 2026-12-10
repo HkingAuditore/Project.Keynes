@@ -31,6 +31,10 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
     }
     _plan_ids = packed_strings(catalog, "plan_ids");
     _technology_ids = packed_strings(catalog, "technology_ids");
+    _technology_era_milestone_indices = packed_i32(
+        catalog, "technology_era_milestone_indices");
+    if (_technology_era_milestone_indices.size() != 11)
+        _technology_era_milestone_indices.clear();
     const std::vector<int32_t> technology_prerequisite_offsets = packed_i32(
         catalog, "technology_prerequisite_offsets");
     const std::vector<int32_t> technology_prerequisites = packed_i32(

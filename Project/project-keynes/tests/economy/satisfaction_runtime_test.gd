@@ -37,6 +37,7 @@ func _run() -> void:
 	_test_catalog_columns(compiled)
 	_test_dimensions_and_gate(compiled)
 	_test_class_weight_differentiation(compiled)
+	_test_stone_era_desire(compiled)
 	_test_realized_consumption(compiled)
 	_test_explain_and_attractiveness(compiled)
 	_test_save_round_trip(compiled)
@@ -170,6 +171,59 @@ func _test_class_weight_differentiation(compiled: Dictionary) -> void:
 	_expect("the basic tier is scored for both classes",
 		int(unemployed_dims[SAT_DIM_BASIC]) >= 0 and
 		int(merchant_dims[SAT_DIM_BASIC]) >= 0)
+	var merchant_explain: Dictionary = ext.explain_cohort_satisfaction(handles[merchant_row])
+	_expect("a country that has finished every era keeps the merchant luxury weight",
+		int(merchant_explain.get("era_index", -2)) == 10 and
+		int(merchant_explain.get("era_desire_q16", 0)) == Q16_ONE and
+		int((merchant_explain.dim_weights_q16 as PackedInt32Array)[SAT_DIM_LUXURY]) > 0)
+
+
+func _test_stone_era_desire(compiled: Dictionary) -> void:
+	# Fur and clothing are already producible in the stone age. Comfort and
+	# luxury must not spend composite weight until the era desire curve rises.
+	var technology_ids: PackedStringArray = compiled.get("technology_ids", PackedStringArray())
+	var milestones: PackedInt32Array = compiled.get(
+		"technology_era_milestone_indices", PackedInt32Array())
+	var excluded := PackedStringArray()
+	for index in milestones:
+		var milestone := int(index)
+		if milestone >= 0 and milestone < technology_ids.size():
+			excluded.append(String(technology_ids[milestone]))
+	_expect("the era curve has one milestone to withhold per era", excluded.size() == 11)
+	if excluded.size() != 11:
+		return
+	var ext := _configured_world(compiled, 4011, true, true, {
+		"excluded_technology_ids": excluded,
+	})
+	if ext == null:
+		return
+	for cycle in range(6):
+		_run_cycle(ext, cycle)
+	var snapshot: Dictionary = ext.get_population_cell_snapshot(0)
+	var professions: PackedStringArray = snapshot.get(
+		"profession_stable_ids", PackedStringArray())
+	var profession_indices: PackedInt32Array = snapshot.get(
+		"profession_ids", PackedInt32Array())
+	var handles: PackedInt64Array = snapshot.get("handles", PackedInt64Array())
+	var merchant_row := -1
+	for row in range(profession_indices.size()):
+		var index := int(profession_indices[row])
+		if index < 0 or index >= professions.size():
+			continue
+		if String(professions[index]) == "merchant":
+			merchant_row = row
+	if merchant_row < 0 or merchant_row >= handles.size():
+		_expect("stone-age merchant cohort is present", false)
+		return
+	var explained: Dictionary = ext.explain_cohort_satisfaction(handles[merchant_row])
+	var weights: PackedInt32Array = explained.get("dim_weights_q16", PackedInt32Array())
+	_expect("stone-age desire drops comfort and luxury out of the composite",
+		int(explained.get("era_index", -2)) == 0 and
+		int(explained.get("era_desire_q16", -1)) == 0 and
+		weights.size() == SAT_DIM_COUNT and
+		int(weights[SAT_DIM_COMFORT]) == 0 and
+		int(weights[SAT_DIM_LUXURY]) == 0 and
+		int(weights[SAT_DIM_SUBSISTENCE]) > 0)
 
 
 func _test_realized_consumption(compiled: Dictionary) -> void:
@@ -379,7 +433,8 @@ func _configured_world(compiled: Dictionary, seed: int, stocked: bool,
 			values.fill(0)
 			catalog.need_price_quantity_elasticity_q16 = values
 
-	if not CountryTestHelper.configure_all_technologies(ext, catalog, 1, seed):
+	if not CountryTestHelper.configure_all_technologies(ext, catalog, 1, seed,
+			PackedByteArray(), tuning.get("excluded_technology_ids", PackedStringArray())):
 		_expect("satisfaction test country configures", false)
 		return null
 	if tuning.has("country_chunks"):

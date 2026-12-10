@@ -124,6 +124,9 @@
     std::vector<int32_t> _building_dependency_tag_offsets;
     std::vector<int32_t> _building_dependency_tags;
     std::vector<std::string> _technology_ids;
+    // Technology-catalog indices of the eleven era milestones, same order as
+    // the country runtime. Empty means era desire stays at full weight.
+    std::vector<int32_t> _technology_era_milestone_indices;
     int32_t _water_tech_river = -1;
     int32_t _water_tech_shallow = -1;
     int32_t _water_tech_far = -1;

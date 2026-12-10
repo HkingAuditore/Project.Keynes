@@ -534,6 +534,9 @@ void NativeEconomyRuntime::configure_satisfaction_profile(const Dictionary &prof
     read_weights("satisfaction_default_dimension_weights_q16",
                  _satisfaction_default_weights_q16.data(),
                  _satisfaction_default_weights_q16.size());
+    read_weights("satisfaction_era_desire_q16",
+                 _satisfaction_era_desire_q16.data(),
+                 _satisfaction_era_desire_q16.size());
     read_weights("satisfaction_development_weights_q16",
                  _satisfaction_development_weights_q16.data(),
                  _satisfaction_development_weights_q16.size());

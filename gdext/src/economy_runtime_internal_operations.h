@@ -116,11 +116,15 @@
     bool satisfaction_need_available(const Need &need, int32_t cell) const;
     uint8_t satisfaction_applicable_mask(int32_t slot) const;
     std::array<int64_t, SAT_DIM_COUNT> satisfaction_effective_weights(
-        const Signature &signature, uint8_t applicable_mask) const;
+        const Signature &signature, uint8_t applicable_mask, int64_t era_desire_q16) const;
     int64_t satisfaction_bias_q16(int32_t cell, const Signature &signature) const;
     int64_t satisfaction_ceiling(const int64_t *dims, uint8_t applicable_mask,
-                                const Signature &signature, int32_t &binding_dimension,
-                                int64_t &sat) const;
+                                const Signature &signature, int64_t era_desire_q16,
+                                int32_t &binding_dimension, int64_t &sat) const;
+    int32_t satisfaction_country_era_index(int32_t cell) const;
+    int64_t satisfaction_era_desire_q16(int32_t cell) const;
+    int64_t satisfaction_desire_weight_q16(
+        const Signature &signature, int32_t dimension, int64_t era_desire_q16) const;
     int32_t consumption_living_standard_level(int32_t slot) const;
     // `out_pending_city_factors` (optional) is set when the city-factor shard
     // yielded and needs another call. It is NOT an error: `start_epoch` must

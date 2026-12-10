@@ -213,12 +213,58 @@ uint8_t NativeEconomyRuntime::satisfaction_applicable_mask(int32_t slot) const {
     return mask;
 }
 
+int64_t NativeEconomyRuntime::satisfaction_desire_weight_q16(
+        const Signature &signature, int32_t dimension, int64_t era_desire_q16) const {
+    if (dimension < 0 || dimension >= SAT_DIM_COUNT) return 0;
+    const int64_t authored = std::max<int64_t>(
+        0, signature.satisfaction_weights_q16[dimension]);
+    if (dimension != SAT_DIM_COMFORT && dimension != SAT_DIM_LUXURY)
+        return authored;
+    if (era_desire_q16 >= Q16_ONE) return authored;
+    if (era_desire_q16 <= 0 || authored <= 0) return 0;
+    return authored * era_desire_q16 / Q16_ONE;
+}
+
+int32_t NativeEconomyRuntime::satisfaction_country_era_index(int32_t cell) const {
+    if (_technology_era_milestone_indices.size() != 11) return -1;
+    const int32_t country = cell_country_slot(cell);
+    if (country < 0 || _epoch_country_technology_words <= 0) return -1;
+    const size_t words = static_cast<size_t>(_epoch_country_technology_words);
+    const size_t base = static_cast<size_t>(country) * words;
+    if (base + words > _epoch_country_technologies.size()) return -1;
+    int32_t era = 0;
+    for (int32_t index = 0; index < 11; ++index) {
+        const int32_t technology =
+            _technology_era_milestone_indices[static_cast<size_t>(index)];
+        if (technology < 0 ||
+            technology >= static_cast<int32_t>(_technology_ids.size()))
+            continue;
+        const size_t word = base + static_cast<size_t>(technology / 64);
+        if ((_epoch_country_technologies[word] &
+             (uint64_t{1} << (technology % 64))) != 0)
+            era = index;
+    }
+    return era;
+}
+
+int64_t NativeEconomyRuntime::satisfaction_era_desire_q16(int32_t cell) const {
+    const int32_t era = satisfaction_country_era_index(cell);
+    if (era < 0 || _satisfaction_era_desire_q16.size() != 11) return Q16_ONE;
+    return std::clamp<int64_t>(
+        _satisfaction_era_desire_q16[static_cast<size_t>(std::clamp(era, 0, 10))],
+        0, Q16_ONE);
+}
+
 std::array<int64_t, NativeEconomyRuntime::SAT_DIM_COUNT>
 NativeEconomyRuntime::satisfaction_effective_weights(
-        const Signature &signature, uint8_t applicable_mask) const {
+        const Signature &signature, uint8_t applicable_mask,
+        int64_t era_desire_q16) const {
     std::array<int64_t, SAT_DIM_COUNT> weights{};
     // Fixed category budgets: absent consumption tiers cannot increase the
     // financial share. Profession weights select priorities inside each group.
+    // Comfort and luxury are further scaled by the country's era desire, so an
+    // early cohort keeps its profession's relative taste without being scored
+    // as if it already wanted a late-era basket.
     constexpr int32_t begins[] = {0, 4, 6, 7};
     constexpr int32_t ends[] = {4, 6, 7, 8};
     constexpr int64_t budgets[] = {45875, 13107, 3277, 3277};
@@ -226,7 +272,8 @@ NativeEconomyRuntime::satisfaction_effective_weights(
         int64_t total = 0;
         for (int32_t dim = begins[group]; dim < ends[group]; ++dim)
             if ((applicable_mask & (1U << dim)) != 0)
-                total += signature.satisfaction_weights_q16[dim];
+                total += satisfaction_desire_weight_q16(
+                    signature, dim, era_desire_q16);
         if (group == 0 && total <= 0) {
             weights[SAT_DIM_SUBSISTENCE] = budgets[group];
             continue;
@@ -235,7 +282,8 @@ NativeEconomyRuntime::satisfaction_effective_weights(
         int64_t prefix = 0, assigned = 0;
         for (int32_t dim = begins[group]; dim < ends[group]; ++dim) {
             if ((applicable_mask & (1U << dim)) == 0) continue;
-            prefix += signature.satisfaction_weights_q16[dim];
+            prefix += satisfaction_desire_weight_q16(
+                signature, dim, era_desire_q16);
             const int64_t next = prefix * budgets[group] / total;
             weights[dim] = next - assigned;
             assigned = next;
@@ -270,7 +318,7 @@ int64_t NativeEconomyRuntime::satisfaction_bias_q16(
 
 int64_t NativeEconomyRuntime::satisfaction_ceiling(
         const int64_t *dims, uint8_t applicable_mask, const Signature &signature,
-        int32_t &binding_dimension, int64_t &sat) const {
+        int64_t era_desire_q16, int32_t &binding_dimension, int64_t &sat) const {
     const auto gate = [&](int32_t dim, int32_t slack) {
         return saturating_add(dims[dim], mul_div_sat(
             Q16_ONE - 1 - dims[dim], slack, Q16_ONE, sat), sat);
@@ -289,15 +337,23 @@ int64_t NativeEconomyRuntime::satisfaction_ceiling(
         tighten(SAT_DIM_BASIC, gate(SAT_DIM_BASIC, _satisfaction_basic_gate_slack_q16));
     const auto high_living_gate = [&](int32_t dim, int64_t floor) {
         if ((applicable_mask & (1U << dim)) == 0 ||
-                signature.satisfaction_weights_q16[dim] <= 0) return;
+                satisfaction_desire_weight_q16(signature, dim, era_desire_q16) <= 0)
+            return;
+        // A partial era desire must not keep the late-era cap. Desire 1 uses
+        // the authored floor; desire 0 never reaches here.
+        if (era_desire_q16 < Q16_ONE) {
+            const int64_t span = (Q16_ONE - 1) - floor;
+            floor += (Q16_ONE - era_desire_q16) * span / Q16_ONE;
+        }
         tighten(dim, saturating_add(floor, mul_div_sat(
             Q16_ONE - 1 - floor, dims[dim], Q16_ONE - 1, sat), sat));
     };
     // Missing applicable comfort precludes high satisfaction; missing luxury
-    // precludes the very top band. Needs a profession does not value must not
-    // become mandatory merely because its plan diagnoses that consumption tier.
-    high_living_gate(SAT_DIM_COMFORT, 45875); // 70% + 30% * comfort
-    high_living_gate(SAT_DIM_LUXURY, 58982);  // 90% + 10% * luxury
+    // precludes the very top band. Needs a profession does not value, or that
+    // this era does not yet desire, must not become mandatory merely because
+    // its plan diagnoses that consumption tier.
+    high_living_gate(SAT_DIM_COMFORT, 45875); // 70% + 30% * comfort at full desire
+    high_living_gate(SAT_DIM_LUXURY, 58982);  // 90% + 10% * luxury at full desire
     return ceiling;
 }
 
@@ -360,7 +416,9 @@ int64_t NativeEconomyRuntime::update_cohort_satisfaction(
     if (!savings_measured)
         applicable_mask = static_cast<uint8_t>(
             applicable_mask & ~(1U << SAT_DIM_SAVINGS));
-    const auto weights = satisfaction_effective_weights(signature, applicable_mask);
+    const int64_t era_desire_q16 = satisfaction_era_desire_q16(cell);
+    const auto weights = satisfaction_effective_weights(
+        signature, applicable_mask, era_desire_q16);
 
     const int64_t per_capita_income = population_store().income_ema[slot] / population;
     const int64_t per_capita_baseline =
@@ -469,7 +527,8 @@ int64_t NativeEconomyRuntime::update_cohort_satisfaction(
     // slack above its subsistence floor.
     int32_t binding_dimension = SAT_DIM_SUBSISTENCE;
     const int64_t ceiling_q16 = satisfaction_ceiling(
-        dims.data(), applicable_mask, signature, binding_dimension, sat);
+        dims.data(), applicable_mask, signature, era_desire_q16,
+        binding_dimension, sat);
     const int64_t composite_q16 = std::clamp<int64_t>(
         std::min(raw_q16, ceiling_q16), 0, Q16_ONE - 1);
     if (raw_q16 > ceiling_q16) worst_dimension = binding_dimension;
@@ -647,7 +706,9 @@ Dictionary NativeEconomyRuntime::explain_cohort_satisfaction(
     int64_t weight_total = 0;
     int64_t diagnostic_sat = 0;
     const uint8_t applicable_mask = satisfaction_applicable_mask(slot);
-    const auto effective_weights = satisfaction_effective_weights(signature, applicable_mask);
+    const int64_t era_desire_q16 = satisfaction_era_desire_q16(cell);
+    const auto effective_weights = satisfaction_effective_weights(
+        signature, applicable_mask, era_desire_q16);
     std::array<int64_t, SAT_DIM_COUNT> stored_dims{};
     for (int32_t dim = 0; dim < SAT_DIM_COUNT; ++dim) {
         const int64_t value = population_store().satisfaction_dims[
@@ -675,7 +736,8 @@ Dictionary NativeEconomyRuntime::explain_cohort_satisfaction(
         raw_before_bias_q16 + bias_q16, 0, Q16_ONE - 1);
     int32_t ceiling_dimension = SAT_DIM_SUBSISTENCE;
     const int64_t ceiling_q16 = satisfaction_ceiling(
-        stored_dims.data(), applicable_mask, signature, ceiling_dimension, diagnostic_sat);
+        stored_dims.data(), applicable_mask, signature, era_desire_q16,
+        ceiling_dimension, diagnostic_sat);
     out["ok"] = true;
     out["cohort_handle"] = cohort_handle;
     out["cell_index"] = cell;
@@ -697,6 +759,8 @@ Dictionary NativeEconomyRuntime::explain_cohort_satisfaction(
     out["basic_worst_weight_q16"] = 16384;
     out["comfort_gate_floor_q16"] = 45875;
     out["luxury_gate_floor_q16"] = 58982;
+    out["era_index"] = satisfaction_country_era_index(cell);
+    out["era_desire_q16"] = static_cast<int32_t>(era_desire_q16);
     out["raw_before_bias_q16"] = raw_before_bias_q16;
     out["bias_q16"] = bias_q16;
     out["raw_q16"] = raw_q16;

@@ -124,6 +124,15 @@ extends Resource
 @export var satisfaction_default_dimension_weights_q16: PackedInt32Array = PackedInt32Array([
 	65536, 45875, 26214, 13107, 19661, 19661, 16384, 13107,
 ])
+## Multiplier on the profession's comfort and luxury weights, one Q16 value per
+## era index (stone → intelligent). Applied before the consumption budget is
+## renormalized, and the comfort/luxury ceilings soften by the same factor.
+## Stone is 0: those desires drop out of the composite. The last era is 1.0 and
+## restores the authored profession weights. A missing or wrong-length row keeps
+## every era at 1.0 so older fixtures do not change.
+@export var satisfaction_era_desire_q16: PackedInt32Array = PackedInt32Array([
+	0, 6553, 13107, 19660, 26214, 32768, 39321, 45875, 52428, 58982, 65536,
+])
 ## Subsistence gate slack. The composite may never exceed
 ## `subsistence + (1 - subsistence) * slack`, so a starving cohort cannot be
 ## rated satisfied because of its savings. 0 pins the composite to subsistence,
@@ -453,6 +462,7 @@ func to_native_profile() -> Dictionary:
 		"starvation_death_rate_q32": starvation_death_rate_q32,
 		"satisfaction_default_dimension_weights_q16":
 			satisfaction_default_dimension_weights_q16,
+		"satisfaction_era_desire_q16": satisfaction_era_desire_q16,
 		"satisfaction_subsistence_gate_slack_q16":
 			satisfaction_subsistence_gate_slack_q16,
 		"satisfaction_basic_gate_slack_q16": satisfaction_basic_gate_slack_q16,
