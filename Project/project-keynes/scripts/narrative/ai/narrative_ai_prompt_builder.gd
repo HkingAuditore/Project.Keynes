@@ -13,8 +13,6 @@ const DEFAULT_ALLOWED_GOODS := [
 	"stone",
 	"clay",
 	"copper",
-	"tin",
-	"bronze",
 	"iron",
 	"coal",
 	"tools",

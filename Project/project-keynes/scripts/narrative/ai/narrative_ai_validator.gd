@@ -10,7 +10,7 @@ const NarrativeEventDefinitionScript = preload("res://scripts/narrative/narrativ
 const Q16_ONE: int = 65536
 const SAFE_CITY_MODIFIER_KEYS := {
 	"family.city.production_boost": "economy.city.building.manufacturing_output_factor",
-	"family.city.hunting_output_boost": "economy.city.good.game_meat.output_factor",
+	"family.city.hunting_output_boost": "economy.city.good.meat.output_factor",
 	"family.city.agriculture_output_boost": "economy.city.building.agriculture_output_factor",
 	"family.city.extractive_output_boost": "economy.city.building.extractive_output_factor",
 	"family.city.manufacturing_output_boost": "economy.city.building.manufacturing_output_factor",

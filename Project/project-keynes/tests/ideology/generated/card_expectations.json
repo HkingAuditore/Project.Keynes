@@ -646,9 +646,9 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.game_meat.output_factor",
+     "stat": "economy.city.good.meat.output_factor",
      "tags": [
-      "cell.produces.game_meat"
+      "cell.produces.meat"
      ]
     }
    ]
@@ -667,9 +667,9 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.game_meat.output_factor",
+     "stat": "economy.city.good.meat.output_factor",
      "tags": [
-      "cell.produces.game_meat"
+      "cell.produces.meat"
      ]
     }
    ]
@@ -688,9 +688,9 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.game_meat.output_factor",
+     "stat": "economy.city.good.meat.output_factor",
      "tags": [
-      "cell.produces.game_meat"
+      "cell.produces.meat"
      ]
     }
    ]
@@ -711,7 +711,7 @@
      "selector": 16,
      "stat": "economy.city.output_factor",
      "tags": [
-      "cell.produces.flint"
+      "cell.produces.raw_stone"
      ]
     }
    ]
@@ -732,7 +732,7 @@
      "selector": 16,
      "stat": "economy.city.output_factor",
      "tags": [
-      "cell.produces.flint"
+      "cell.produces.raw_stone"
      ]
     }
    ]
@@ -753,7 +753,7 @@
      "selector": 16,
      "stat": "economy.city.output_factor",
      "tags": [
-      "cell.produces.flint"
+      "cell.produces.raw_stone"
      ]
     }
    ]
@@ -1131,7 +1131,7 @@
      "selector": 16,
      "stat": "economy.city.birth_factor",
      "tags": [
-      "cell.produces.game_meat"
+      "cell.produces.meat"
      ]
     }
    ]
@@ -1152,7 +1152,7 @@
      "selector": 16,
      "stat": "economy.city.birth_factor",
      "tags": [
-      "cell.produces.game_meat"
+      "cell.produces.meat"
      ]
     }
    ]
@@ -1173,7 +1173,7 @@
      "selector": 16,
      "stat": "economy.city.birth_factor",
      "tags": [
-      "cell.produces.game_meat"
+      "cell.produces.meat"
      ]
     }
    ]
@@ -1475,7 +1475,7 @@
      "level_magnitude": 1.0,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.output.good.wheat_grain_factor",
+     "stat": "country.output.good.grain_factor",
      "value": 0.95
     },
     {
@@ -1514,7 +1514,7 @@
      "level_magnitude": 1.600006,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.output.good.wheat_grain_factor",
+     "stat": "country.output.good.grain_factor",
      "value": 0.92
     },
     {
@@ -1553,7 +1553,7 @@
      "level_magnitude": 2.199997,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.output.good.wheat_grain_factor",
+     "stat": "country.output.good.grain_factor",
      "value": 0.89
     },
     {
@@ -1830,7 +1830,7 @@
      "selector": 12,
      "stat": "economy.city.good.cloth.output_factor",
      "tags": [
-      "cell.produces.bast_fiber"
+      "cell.produces.flax_fiber"
      ]
     }
    ]
@@ -1851,7 +1851,7 @@
      "selector": 12,
      "stat": "economy.city.good.cloth.output_factor",
      "tags": [
-      "cell.produces.bast_fiber"
+      "cell.produces.flax_fiber"
      ]
     }
    ]
@@ -1872,7 +1872,7 @@
      "selector": 12,
      "stat": "economy.city.good.cloth.output_factor",
      "tags": [
-      "cell.produces.bast_fiber"
+      "cell.produces.flax_fiber"
      ]
     }
    ]
@@ -2098,7 +2098,7 @@
   {
    "card": "bronze_casting",
    "level": 1,
-   "name": "青铜铸造",
+   "name": "铜器铸造",
    "rows": [
     {
      "cap": 2,
@@ -2111,7 +2111,7 @@
      "selector": 16,
      "stat": "economy.city.building.manufacturing_output_factor",
      "tags": [
-      "cell.produces.copper_ore|cell.produces.tin_ore"
+      "cell.produces.copper_ore"
      ]
     }
    ]
@@ -2119,7 +2119,7 @@
   {
    "card": "bronze_casting",
    "level": 2,
-   "name": "青铜铸造",
+   "name": "铜器铸造",
    "rows": [
     {
      "cap": 2,
@@ -2132,7 +2132,7 @@
      "selector": 16,
      "stat": "economy.city.building.manufacturing_output_factor",
      "tags": [
-      "cell.produces.copper_ore|cell.produces.tin_ore"
+      "cell.produces.copper_ore"
      ]
     }
    ]
@@ -2140,7 +2140,7 @@
   {
    "card": "bronze_casting",
    "level": 3,
-   "name": "青铜铸造",
+   "name": "铜器铸造",
    "rows": [
     {
      "cap": 2,
@@ -2153,7 +2153,7 @@
      "selector": 16,
      "stat": "economy.city.building.manufacturing_output_factor",
      "tags": [
-      "cell.produces.copper_ore|cell.produces.tin_ore"
+      "cell.produces.copper_ore"
      ]
     }
    ]
@@ -4685,13 +4685,6 @@
      "kind": "constant",
      "operation": "add",
      "scope": "country",
-     "stat": "economy.profession.sharecropper.satisfaction_bp",
-     "value": -200.0
-    },
-    {
-     "kind": "constant",
-     "operation": "add",
-     "scope": "country",
      "stat": "economy.profession.tenant_farmer.satisfaction_bp",
      "value": -200.0
     }
@@ -4733,13 +4726,6 @@
      "operation": "add",
      "scope": "country",
      "stat": "economy.profession.serf.satisfaction_bp",
-     "value": -200.0
-    },
-    {
-     "kind": "constant",
-     "operation": "add",
-     "scope": "country",
-     "stat": "economy.profession.sharecropper.satisfaction_bp",
      "value": -200.0
     },
     {
@@ -4800,13 +4786,6 @@
      "operation": "add",
      "scope": "country",
      "stat": "economy.profession.serf.satisfaction_bp",
-     "value": -200.0
-    },
-    {
-     "kind": "constant",
-     "operation": "add",
-     "scope": "country",
-     "stat": "economy.profession.sharecropper.satisfaction_bp",
      "value": -200.0
     },
     {
@@ -8361,7 +8340,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.dairy_products.output_factor",
+     "stat": "economy.city.good.processed_food.output_factor",
      "tags": [
       "cell.climate.hot"
      ],
@@ -8427,7 +8406,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.dairy_products.output_factor",
+     "stat": "economy.city.good.processed_food.output_factor",
      "tags": [
       "cell.climate.hot"
      ],
@@ -8493,7 +8472,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.dairy_products.output_factor",
+     "stat": "economy.city.good.processed_food.output_factor",
      "tags": [
       "cell.climate.hot"
      ],
@@ -8709,19 +8688,6 @@
       "cell.terrain.coast"
      ],
      "value": 0.15
-    },
-    {
-     "cap": 0,
-     "kind": "constant",
-     "per_source": 0.0,
-     "radius": 0,
-     "scope": "cell",
-     "selector": 12,
-     "stat": "economy.city.good.natural_gas.output_factor",
-     "tags": [
-      "cell.terrain.coast"
-     ],
-     "value": 0.15
     }
    ]
   },
@@ -8742,19 +8708,6 @@
       "cell.terrain.coast"
      ],
      "value": 0.2
-    },
-    {
-     "cap": 0,
-     "kind": "constant",
-     "per_source": 0.0,
-     "radius": 0,
-     "scope": "cell",
-     "selector": 12,
-     "stat": "economy.city.good.natural_gas.output_factor",
-     "tags": [
-      "cell.terrain.coast"
-     ],
-     "value": 0.2
     }
    ]
   },
@@ -8771,19 +8724,6 @@
      "scope": "cell",
      "selector": 12,
      "stat": "economy.city.good.crude_oil.output_factor",
-     "tags": [
-      "cell.terrain.coast"
-     ],
-     "value": 0.2
-    },
-    {
-     "cap": 0,
-     "kind": "constant",
-     "per_source": 0.0,
-     "radius": 0,
-     "scope": "cell",
-     "selector": 12,
-     "stat": "economy.city.good.natural_gas.output_factor",
      "tags": [
       "cell.terrain.coast"
      ],
@@ -9072,7 +9012,7 @@
      "level_magnitude": 1.0,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.resource.natural_gas.use_factor",
+     "stat": "country.resource.oil.use_factor",
      "value": 1.08
     },
     {
@@ -9080,7 +9020,7 @@
      "level_magnitude": 1.0,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.resource.phosphate_rock.use_factor",
+     "stat": "country.resource.coal.use_factor",
      "value": 1.06
     }
    ]
@@ -9111,7 +9051,7 @@
      "level_magnitude": 1.600006,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.resource.natural_gas.use_factor",
+     "stat": "country.resource.oil.use_factor",
      "value": 1.128
     },
     {
@@ -9119,7 +9059,7 @@
      "level_magnitude": 1.600006,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.resource.phosphate_rock.use_factor",
+     "stat": "country.resource.coal.use_factor",
      "value": 1.096
     }
    ]
@@ -9150,7 +9090,7 @@
      "level_magnitude": 2.199997,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.resource.natural_gas.use_factor",
+     "stat": "country.resource.oil.use_factor",
      "value": 1.176
     },
     {
@@ -9158,7 +9098,7 @@
      "level_magnitude": 2.199997,
      "operation": "multiply",
      "scope": "country",
-     "stat": "country.resource.phosphate_rock.use_factor",
+     "stat": "country.resource.coal.use_factor",
      "value": 1.132
     }
    ]
@@ -9744,7 +9684,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.semiconductors.output_factor",
+     "stat": "economy.city.good.electronic_components.output_factor",
      "tags": [
       "cell.chained"
      ]
@@ -9765,7 +9705,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.semiconductors.output_factor",
+     "stat": "economy.city.good.electronic_components.output_factor",
      "tags": [
       "cell.chained"
      ]
@@ -9786,7 +9726,7 @@
      "radius": 0,
      "scope": "cell",
      "selector": 12,
-     "stat": "economy.city.good.semiconductors.output_factor",
+     "stat": "economy.city.good.electronic_components.output_factor",
      "tags": [
       "cell.chained"
      ]

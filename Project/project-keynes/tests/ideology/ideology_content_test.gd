@@ -205,9 +205,9 @@ func _init() -> void:
 					excise_lines.contains("全国各职业对税负的承受能力提高 8%")
 					and not excise_lines.contains("税负容忍度"))
 				_expect("gentry patronage renders tenant satisfaction",
-					gentry_lines.contains("佃农、分成佃农、农奴满意度降低 2 点"))
+					gentry_lines.contains("佃农、依附劳工满意度降低 2 点"))
 				_expect("labour legislation renders worker satisfaction",
-					labour_lines.contains("产业工人、矿工满意度提高 4 点"))
+					labour_lines.contains("产业工人、采掘工人满意度提高 4 点"))
 				_expect("slot unlock milestones carry technology display names",
 					(ideology_view.get("capacity_unlock_technology_names", PackedStringArray()) as PackedStringArray).has("王国体系"))
 				var by_name := {}
@@ -260,7 +260,7 @@ func _init() -> void:
 			ModifierCatalogScript.present_stat_delta(
 				"country.tax.income.miner.rate_bp", 0, 150,
 				ModifierCatalogScript.Q16_ONE, true)
-				== "矿工所得税率提高 1.5 个百分点")
+				== "采掘工人所得税率提高 1.5 个百分点")
 		_expect("the public stat presenter keeps its legacy formatting",
 			ModifierCatalogScript.present_stat_delta(
 				"economy.profession.landlord.satisfaction_bp", 0, -800.0)

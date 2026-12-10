@@ -95,13 +95,13 @@ static func append_people_events(catalog) -> void:
 					{
 						"probability_q16": 65536,
 						"outcome_title": "开仓赈济秩序暂稳",
-						"outcome_narrative": "官府调拨的小麦迅速注入本地市场，城外随即支起粥棚按日施赈。汹涌的饥民情绪得以安抚，然如何善后安置这批流民很快将成为新的考验。",
+						"outcome_narrative": "官府调拨的谷物迅速注入本地市场，城外随即支起粥棚按日施赈。汹涌的饥民情绪得以安抚，然如何善后安置这批流民很快将成为新的考验。",
 						"effects": [
 							{
 								"kind": Kind.MARKET_ADD_STOCK,
 								"target_key": "grain",
 								"int_value": 300000,
-								"custom_label": "本地市场增补小麦 300 单位（官府调拨）",
+								"custom_label": "本地市场增补谷物 300 单位（官府调拨）",
 							},
 							{
 								"kind": Kind.SET_STORY_FLAG,

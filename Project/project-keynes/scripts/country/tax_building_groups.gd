@@ -243,7 +243,7 @@ static func _is_staple_building(building: int, catalog: Dictionary) -> bool:
 	if good_index < categories.size() and not String(categories[good_index]).is_empty():
 		return String(categories[good_index]) == STAPLE_CATEGORY
 	return String(good_ids[good_index]) in [
-		"grain", "wheat_grain", "rice_grain", "corn_grain", "potatoes"]
+		"grain", "rice_grain", "potatoes"]
 
 
 ## 产出列是否够用：offsets 是每座建筑的 CSR 前缀和，长度必须是建筑数 + 1。

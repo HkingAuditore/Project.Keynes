@@ -133,7 +133,7 @@
     // Ascending committed-population thresholds; each one crossed by a cell
     // produces one founding offer. Starter capital founders do not count.
     std::vector<int64_t> _family_milestone_populations{
-        60, 100, 200, 500, 1000, 2000, 5000, 10000, 20000};
+        100, 200, 500, 1000, 2000, 5000, 10000, 20000};
     EconomyTrackedScalar<int64_t> _family_min_founder_people{_metadata_changes, {{15, 43}, "config.family_min_founder_people", EconomyFieldEncoding::I64, 8}, 30};
     int32_t _family_founding_choice_mode = 1; // 0=AUTO, 1=PLAYER.
     EconomyTrackedScalar<int64_t> _family_split_population_threshold{_metadata_changes, {{15, 46}, "config.family_split_population_threshold", EconomyFieldEncoding::I64, 8}, 100};

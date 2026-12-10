@@ -881,7 +881,7 @@
     {
       "key": "c023_wheat",
       "display_name": "麦食",
-      "description": "小麦消费量增加 X%",
+      "description": "谷物消费量增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -903,7 +903,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "小麦消费量增加 X%",
+      "description_template": "谷物消费量增加 X%",
       "range_text": "X∈[30%,100%]",
       "appearance_condition": "国家已解锁“野生谷穗采集”",
       "prerequisite_technology_any": false,
@@ -913,8 +913,8 @@
     },
     {
       "key": "c024_corn",
-      "display_name": "玉米嗜好",
-      "description": "玉米消费量增加 X%",
+      "display_name": "谷食嗜好",
+      "description": "谷物消费量增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -936,9 +936,9 @@
           "score_term": 0
         }
       ],
-      "description_template": "玉米消费量增加 X%",
+      "description_template": "谷物消费量增加 X%",
       "range_text": "X∈[30%,100%]",
-      "appearance_condition": "国家已解锁“野生玉米采集”",
+      "appearance_condition": "国家已解锁“野生谷物采集”",
       "prerequisite_technology_any": false,
       "prerequisite_technology_keys": [
         "tech.wild_maize_collection"
@@ -947,7 +947,7 @@
     {
       "key": "c025_bread",
       "display_name": "饼食",
-      "description": "面包与熟制主食消费量增加 X%",
+      "description": "熟制主食消费量增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -969,7 +969,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "面包与熟制主食消费量增加 X%",
+      "description_template": "熟制主食消费量增加 X%",
       "range_text": "X∈[25%,80%]",
       "appearance_condition": "国家已解锁“谷物烘焙”",
       "prerequisite_technology_any": false,
@@ -1013,7 +1013,7 @@
     {
       "key": "c027_books",
       "display_name": "书卷传家",
-      "description": "手抄本、纸张与印刷品消费量增加 X%",
+      "description": "纸张与印刷品消费量增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -1042,7 +1042,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "手抄本、纸张与印刷品消费量增加 X%",
+      "description_template": "纸张与印刷品消费量增加 X%",
       "range_text": "X∈[25%,80%]",
       "appearance_condition": "国家已解锁“文字”",
       "prerequisite_technology_any": false,
@@ -1225,7 +1225,7 @@
     {
       "key": "c033_canned",
       "display_name": "罐藏",
-      "description": "鱼罐头与加工食品消费量增加 X%",
+      "description": "加工食品消费量增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -1247,7 +1247,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "鱼罐头与加工食品消费量增加 X%",
+      "description_template": "加工食品消费量增加 X%",
       "range_text": "X∈[25%,80%]",
       "appearance_condition": "国家已解锁“罐藏”",
       "prerequisite_technology_any": false,
@@ -1357,7 +1357,7 @@
     {
       "key": "c037_digital",
       "display_name": "数字生活",
-      "description": "计算机与通信设备消费量增加 X%",
+      "description": "计算机与通信广播设备消费量增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -1386,7 +1386,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "计算机与通信设备消费量增加 X%",
+      "description_template": "计算机与通信广播设备消费量增加 X%",
       "range_text": "X∈[25%,80%]",
       "appearance_condition": "国家已解锁“数字计算”",
       "prerequisite_technology_any": false,
@@ -1779,7 +1779,7 @@
     {
       "key": "i010_yeoman",
       "display_name": "小农思想",
-      "description": "投资自给农庄、分成水田、佃作水田、佃作雨养玉米田和佃作雨养小麦田等小农农业建筑的可能性增加 X%，投资大型农业建筑的可能性减少 Y%",
+      "description": "投资自给农庄、佃作水田、谷物庄园、雨养谷物田、林缘轮垦谷田、冷凉高地块茎田和湿地稻园等农田建筑的可能性增加 X%，投资大型农业建筑的可能性减少 Y%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -1836,7 +1836,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "投资自给农庄、分成水田、佃作水田、佃作雨养玉米田和佃作雨养小麦田等小农农业建筑的可能性增加 X%，投资大型农业建筑的可能性减少 Y%",
+      "description_template": "投资自给农庄、佃作水田、谷物庄园、雨养谷物田、林缘轮垦谷田、冷凉高地块茎田和湿地稻园等农田建筑的可能性增加 X%，投资大型农业建筑的可能性减少 Y%",
       "range_text": "X∈[100%,500%]；Y∈[20%,70%]",
       "appearance_condition": "国家已解锁“雨养田体系”",
       "prerequisite_technology_any": false,
@@ -2690,7 +2690,7 @@
     {
       "key": "i032_electric",
       "display_name": "电气先锋",
-      "description": "投资生产电力、电气设备或电动机的建筑以及输配电建筑的可能性增加 X%",
+      "description": "投资发电厂、电气设备厂和动力引擎厂等电力产业建筑的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -2726,7 +2726,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "投资生产电力、电气设备或电动机的建筑以及输配电建筑的可能性增加 X%",
+      "description_template": "投资发电厂、电气设备厂和动力引擎厂等电力产业建筑的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家已解锁“电气化”",
       "prerequisite_technology_any": false,
@@ -2786,7 +2786,7 @@
     {
       "key": "i034_nuclear",
       "display_name": "核能押注",
-      "description": "投资核燃料厂、反应堆部件厂和核电站的可能性增加 X%",
+      "description": "投资核电站、核燃料厂与现代医药等高新建筑的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -2822,7 +2822,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "投资核燃料厂、反应堆部件厂和核电站的可能性增加 X%",
+      "description_template": "投资核电站、核燃料厂与现代医药等高新建筑的可能性增加 X%",
       "range_text": "X∈[75%,200%]",
       "appearance_condition": "国家已解锁“核能”",
       "prerequisite_technology_any": false,
@@ -2833,7 +2833,7 @@
     {
       "key": "i035_chips",
       "display_name": "芯片代工",
-      "description": "投资半导体厂、早期半导体厂和高端芯片厂的可能性增加 X%",
+      "description": "投资电子元件厂和高端芯片厂的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -2862,7 +2862,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "投资半导体厂、早期半导体厂和高端芯片厂的可能性增加 X%",
+      "description_template": "投资电子元件厂和高端芯片厂的可能性增加 X%",
       "range_text": "X∈[75%,200%]",
       "appearance_condition": "国家已解锁“半导体制造”",
       "prerequisite_technology_any": false,
@@ -2873,7 +2873,7 @@
     {
       "key": "i036_digital",
       "display_name": "数字产业",
-      "description": "投资早期计算机工场、计算机厂和通信设备厂的可能性增加 X%",
+      "description": "投资计算机厂、通信广播设备厂和电子元件厂的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -2909,7 +2909,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "投资早期计算机工场、计算机厂和通信设备厂的可能性增加 X%",
+      "description_template": "投资计算机厂、通信广播设备厂和电子元件厂的可能性增加 X%",
       "range_text": "X∈[75%,200%]",
       "appearance_condition": "国家已解锁“数字计算”",
       "prerequisite_technology_any": false,
@@ -2920,7 +2920,7 @@
     {
       "key": "i037_precision_ag",
       "display_name": "精准农业",
-      "description": "投资精准农场与高地精准块茎农业的可能性增加 X%",
+      "description": "投资自动化农场的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -2942,7 +2942,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "投资精准农场与高地精准块茎农业的可能性增加 X%",
+      "description_template": "投资自动化农场的可能性增加 X%",
       "range_text": "X∈[75%,200%]",
       "appearance_condition": "国家已解锁“精准农业”",
       "prerequisite_technology_any": false,
@@ -2993,7 +2993,7 @@
     {
       "key": "j001_wild",
       "display_name": "山野生计",
-      "description": "家族成员成为采集者、猎人或渔民的可能性增加 X%",
+      "description": "家族成员成为采猎渔民的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3015,7 +3015,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为采集者、猎人或渔民的可能性增加 X%",
+      "description_template": "家族成员成为采猎渔民的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "—",
       "prerequisite_technology_any": false,
@@ -3024,7 +3024,7 @@
     {
       "key": "j002_farm_scholar",
       "display_name": "耕读传家",
-      "description": "家族成员成为自给农民、家庭小农、佃农、分成佃农、农业工人或牧民的可能性增加 X%，成为学者或书记员的可能性增加 Y%",
+      "description": "家族成员成为自耕农的可能性增加 X%，成为学者或研究员的可能性增加 Y%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3060,7 +3060,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为自给农民、家庭小农、佃农、分成佃农、农业工人或牧民的可能性增加 X%，成为学者或书记员的可能性增加 Y%",
+      "description_template": "家族成员成为自耕农的可能性增加 X%，成为学者或研究员的可能性增加 Y%",
       "range_text": "X∈[30%,100%]；Y∈[20%,60%]",
       "appearance_condition": "国家进入农耕时代",
       "prerequisite_technology_any": false,
@@ -3071,7 +3071,7 @@
     {
       "key": "j003_forest_mine",
       "display_name": "林矿世业",
-      "description": "家族成员成为林业工人或矿工的可能性增加 X%",
+      "description": "家族成员成为农业工人或采掘工人的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3109,7 +3109,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为林业工人或矿工的可能性增加 X%",
+      "description_template": "家族成员成为农业工人或采掘工人的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "当地存在木材或已发现矿产",
       "prerequisite_technology_any": false,
@@ -3118,7 +3118,7 @@
     {
       "key": "j004_craft",
       "display_name": "工匠世家",
-      "description": "家族成员成为学徒、工匠、熟练工或行会师傅的可能性增加 X%",
+      "description": "家族成员成为工坊匠工或工匠坊主的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3147,7 +3147,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为学徒、工匠、熟练工或行会师傅的可能性增加 X%",
+      "description_template": "家族成员成为工坊匠工或工匠坊主的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "国家进入农耕时代",
       "prerequisite_technology_any": false,
@@ -3158,7 +3158,7 @@
     {
       "key": "j005_labor",
       "display_name": "劳工门第",
-      "description": "家族成员成为工人、产业工人或建筑工人的可能性增加 X%",
+      "description": "家族成员成为产业工人或工匠坊主的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3187,7 +3187,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为工人、产业工人或建筑工人的可能性增加 X%",
+      "description_template": "家族成员成为产业工人或工匠坊主的可能性增加 X%",
       "range_text": "X∈[30%,100%]",
       "appearance_condition": "国家进入蒸汽时代",
       "prerequisite_technology_any": false,
@@ -3198,7 +3198,7 @@
     {
       "key": "j006_electro",
       "display_name": "机电世家",
-      "description": "家族成员成为机械师、电工、技术员、工程师或冶金师的可能性增加 X%",
+      "description": "家族成员成为技术工程师的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3220,7 +3220,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为机械师、电工、技术员、工程师或冶金师的可能性增加 X%",
+      "description_template": "家族成员成为技术工程师的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "国家已解锁“机床”",
       "prerequisite_technology_any": false,
@@ -3231,7 +3231,7 @@
     {
       "key": "j007_merchant",
       "display_name": "商帮",
-      "description": "家族成员成为商人、运输工人或经理的可能性增加 X%",
+      "description": "家族成员成为商人、产业工人或经理的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3267,7 +3267,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为商人、运输工人或经理的可能性增加 X%",
+      "description_template": "家族成员成为商人、产业工人或经理的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "国家已解锁“早期贸易”",
       "prerequisite_technology_any": false,
@@ -3316,7 +3316,7 @@
     {
       "key": "j009_letters",
       "display_name": "书香门第",
-      "description": "家族成员成为传知者、书记员、学者或自然哲学家的可能性增加 X%",
+      "description": "家族成员成为学者或研究员的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3345,7 +3345,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为传知者、书记员、学者或自然哲学家的可能性增加 X%",
+      "description_template": "家族成员成为学者或研究员的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "国家已解锁“文字”",
       "prerequisite_technology_any": false,
@@ -3356,7 +3356,7 @@
     {
       "key": "j010_science",
       "display_name": "科研世家",
-      "description": "家族成员成为化学家、研究员、研究科学家或科学家的可能性增加 X%",
+      "description": "家族成员成为技术工程师、研究员或学者的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3392,7 +3392,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为化学家、研究员、研究科学家或科学家的可能性增加 X%",
+      "description_template": "家族成员成为技术工程师、研究员或学者的可能性增加 X%",
       "range_text": "X∈[40%,120%]",
       "appearance_condition": "国家已解锁“实验科学”",
       "prerequisite_technology_any": false,
@@ -3403,7 +3403,7 @@
     {
       "key": "j011_digital",
       "display_name": "数字精英",
-      "description": "家族成员成为数据科学家或AI 研究员的可能性增加 X%",
+      "description": "家族成员成为学者的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3425,7 +3425,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为数据科学家或AI 研究员的可能性增加 X%",
+      "description_template": "家族成员成为学者的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家已解锁“数字计算”",
       "prerequisite_technology_any": false,
@@ -3436,7 +3436,7 @@
     {
       "key": "j012_coop",
       "display_name": "合作传统",
-      "description": "家族成员成为合作社成员的可能性增加 X%",
+      "description": "家族成员成为产业工人的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3458,7 +3458,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为合作社成员的可能性增加 X%",
+      "description_template": "家族成员成为产业工人的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家存在合作社制度",
       "prerequisite_technology_any": false,
@@ -3469,7 +3469,7 @@
     {
       "key": "j013_corvee",
       "display_name": "役户传统",
-      "description": "家族成员成为徭役劳动者或契约劳工的可能性增加 X%",
+      "description": "家族成员成为依附劳工的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3491,7 +3491,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为徭役劳动者或契约劳工的可能性增加 X%",
+      "description_template": "家族成员成为依附劳工的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家存在徭役或契约劳动制度",
       "prerequisite_technology_any": false,
@@ -3502,7 +3502,7 @@
     {
       "key": "j014_serf",
       "display_name": "隶农传统",
-      "description": "家族成员成为奴隶劳工或农奴的可能性增加 X%",
+      "description": "家族成员成为依附劳工的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3524,7 +3524,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为奴隶劳工或农奴的可能性增加 X%",
+      "description_template": "家族成员成为依附劳工的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家存在奴隶制或农奴制",
       "prerequisite_technology_any": false,
@@ -3535,7 +3535,7 @@
     {
       "key": "j015_delicate",
       "display_name": "娇生惯养",
-      "description": "家族成员成为工人、产业工人、建筑工人、矿工或农业工人的可能性减少 X%",
+      "description": "家族成员成为体力劳动职业（采猎渔民、自耕农、佃农、农业工人、采掘工人、工匠坊主、产业工人与依附劳工）的可能性减少 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [
@@ -3609,7 +3609,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为工人、产业工人、建筑工人、矿工或农业工人的可能性减少 X%",
+      "description_template": "家族成员成为体力劳动职业（采猎渔民、自耕农、佃农、农业工人、采掘工人、工匠坊主、产业工人与依附劳工）的可能性减少 X%",
       "range_text": "X∈[20%,60%]",
       "appearance_condition": "—",
       "prerequisite_technology_any": false,
@@ -3753,7 +3753,7 @@
     {
       "key": "j020_gentry",
       "display_name": "士绅门第",
-      "description": "家族成员成为地主、书记员、学者或经理的可能性增加 X%，成为体力劳动职业的可能性减少 Y%",
+      "description": "家族成员成为地主、研究员、学者或经理的可能性增加 X%，成为体力劳动职业的可能性减少 Y%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3824,7 +3824,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为地主、书记员、学者或经理的可能性增加 X%，成为体力劳动职业的可能性减少 Y%",
+      "description_template": "家族成员成为地主、研究员、学者或经理的可能性增加 X%，成为体力劳动职业的可能性减少 Y%",
       "range_text": "X∈[30%,100%]；Y∈[15%,50%]",
       "appearance_condition": "国家进入王国时代",
       "prerequisite_technology_any": false,
@@ -3835,7 +3835,7 @@
     {
       "key": "j021_oil",
       "display_name": "石油工班",
-      "description": "家族成员成为石油工人、化学家、技术员或工程师的可能性增加 X%",
+      "description": "家族成员成为采掘工人或技术工程师的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3864,7 +3864,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为石油工人、化学家、技术员或工程师的可能性增加 X%",
+      "description_template": "家族成员成为采掘工人或技术工程师的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家已解锁“石油开采”",
       "prerequisite_technology_any": false,
@@ -3875,7 +3875,7 @@
     {
       "key": "j022_ai",
       "display_name": "智能研发",
-      "description": "家族成员成为AI 研究员、数据科学家、研究科学家或工程师的可能性增加 X%",
+      "description": "家族成员成为学者或技术工程师的可能性增加 X%",
       "weight": 100,
       "core_eligible": true,
       "exclusion_keys": [],
@@ -3904,7 +3904,7 @@
           "score_term": 0
         }
       ],
-      "description_template": "家族成员成为AI 研究员、数据科学家、研究科学家或工程师的可能性增加 X%",
+      "description_template": "家族成员成为学者或技术工程师的可能性增加 X%",
       "range_text": "X∈[50%,150%]",
       "appearance_condition": "国家已解锁“自主系统”",
       "prerequisite_technology_any": false,
@@ -4268,8 +4268,8 @@
     },
     {
       "key": "corn_expert",
-      "display_name": "玉米专家",
-      "description": "威望Ⅰ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高15%。\n威望Ⅱ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高30%。\n威望Ⅲ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高45%。\n威望Ⅳ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高60%。\n威望Ⅴ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高80%。",
+      "display_name": "谷物专家",
+      "description": "威望Ⅰ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高15%。\n威望Ⅱ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高30%。\n威望Ⅲ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高45%。\n威望Ⅳ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高60%。\n威望Ⅴ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高80%。",
       "weight": 100,
       "source_kind": 1,
       "target_domain": 5,
@@ -4330,13 +4330,13 @@
         }
       ],
       "prestige_descriptions": [
-        "威望Ⅰ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高15%。",
-        "威望Ⅱ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高30%。",
-        "威望Ⅲ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高45%。",
-        "威望Ⅳ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高60%。",
-        "威望Ⅴ：当当地可以生产玉米时，该家族分支所在的本地块会获得以下效果：玉米产量提高80%。"
+        "威望Ⅰ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高15%。",
+        "威望Ⅱ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高30%。",
+        "威望Ⅲ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高45%。",
+        "威望Ⅳ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高60%。",
+        "威望Ⅴ：当当地可以生产谷物时，该家族分支所在的本地块会获得以下效果：谷物产量提高80%。"
       ],
-      "appearance_condition": "当地可以生产玉米",
+      "appearance_condition": "当地可以生产谷物",
       "target_copy": "该家族分支所在的本地块",
       "prerequisite_technology_any": false,
       "prerequisite_technology_keys": [

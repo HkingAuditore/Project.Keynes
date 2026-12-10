@@ -274,7 +274,7 @@ static func _replace_domain_terms_text(text: String) -> String:
 	text = text.replace("知识占比≥", "知识业占比至少 ")
 	text = text.replace("非多元的工业支柱地块", "经济部门少于 3 个的工业支柱地块")
 	text = text.replace("专精的粮作地块",
-		"主导产出为小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60% 的地块")
+		"主导产出为谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60% 的地块")
 	text = text.replace("高度专精的农业支柱地块",
 		"农业产出占当地总产出至少 50%，且单一货物产出占当地全部产出至少 80% 的地块")
 	text = text.replace("高度专精地块",

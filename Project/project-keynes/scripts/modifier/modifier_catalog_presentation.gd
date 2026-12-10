@@ -539,7 +539,10 @@ static func _profession_id_for_display_name(display_name: String) -> String:
 
 
 static func _known_profession_count() -> int:
-	return DisplayNames.PROFESSION_DISPLAY_NAMES.size()
+	var count := DisplayNames.PROFESSION_DISPLAY_NAMES.size()
+	if DisplayNames.PROFESSION_DISPLAY_NAMES.has("state_office"):
+		count -= 1
+	return count
 
 
 static func present_definition(definitions: Array[Resource], definition_key: StringName,

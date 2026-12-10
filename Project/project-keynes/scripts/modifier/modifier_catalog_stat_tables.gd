@@ -110,7 +110,7 @@ const TECHNOLOGY_STATS := [
 	["country.trade.good.iron_ore.capacity_factor", 0.0, 8.0],
 	["country.trade.good.salt.speed_factor", 0.0, 8.0],
 	["country.trade.good.cloth.capacity_factor", 0.0, 8.0],
-	["country.trade.good.glassware.capacity_factor", 0.0, 8.0],
+	["country.trade.good.glass.capacity_factor", 0.0, 8.0],
 	# Administrative districts (shared markets): ADD-only bonuses on top of
 	# era baselines (district limit count & movement-cost radius in kTerrainCostScale).
 	["country.admin.district_limit_bonus", 0.0, 24.0],

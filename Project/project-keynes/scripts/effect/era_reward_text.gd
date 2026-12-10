@@ -34,7 +34,7 @@ const STAT_META := {
 	"country.trade.good.iron_ore.capacity_factor": {"label": "铁矿石贸易运力", "lower_better": false, "kind": "pct"},
 	"country.trade.good.salt.speed_factor": {"label": "食盐贸易速度", "lower_better": false, "kind": "pct"},
 	"country.trade.good.cloth.capacity_factor": {"label": "布匹贸易运力", "lower_better": false, "kind": "pct"},
-	"country.trade.good.glassware.capacity_factor": {"label": "玻璃器皿贸易运力", "lower_better": false, "kind": "pct"},
+	"country.trade.good.glass.capacity_factor": {"label": "玻璃贸易运力", "lower_better": false, "kind": "pct"},
 	# Climate resilience
 	"country.climate.drought_loss_factor": {"label": "干旱灾害损失", "lower_better": true, "kind": "pct"},
 	"country.climate.flood_loss_factor": {"label": "洪涝灾害损失", "lower_better": true, "kind": "pct"},

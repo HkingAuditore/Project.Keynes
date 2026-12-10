@@ -1151,7 +1151,7 @@ script = ExtResource("3_definition")
 id = &"idea.hunting_tradition"
 icon_key = &"country.politics"
 name_key = &"狩猎传统"
-detail_key = "在主产野味且就业职业集中的地块提高野味产出，代价是野生动物资源耗用增加。"
+detail_key = "在主产肉类且就业职业集中的地块提高肉类产出，代价是野生动物资源耗用增加。"
 school_id = &"mobilization"
 route_tag = &"livelihood"
 rarity = 1
@@ -1333,14 +1333,14 @@ promote_stance_q16 = 24576
 [sub_resource type="Resource" id="RequireFlintKnappingS0"]
 script = ExtResource("8_requirement")
 kind = 2
-key = &"resource.flint"
+key = &"resource.stone"
 
 [sub_resource type="Resource" id="IdeaFlintKnapping"]
 script = ExtResource("3_definition")
 id = &"idea.flint_knapping"
 icon_key = &"economy.building.factory"
 name_key = &"打制石器"
-detail_key = "主产燧石的地块为周边地块提供产出加成，代价是燧石资源耗用增加。"
+detail_key = "主产原石的地块为周边地块提供产出加成，代价是石料资源耗用增加。"
 school_id = &"industry"
 route_tag = &"mining"
 rarity = 1
@@ -2153,7 +2153,7 @@ script = ExtResource("3_definition")
 id = &"idea.communal_feast"
 icon_key = &"country.politics"
 name_key = &"共食"
-detail_key = "主产野味的地块为周边提供出生率加成，代价是野生动物资源耗用增加。"
+detail_key = "主产肉类的地块为周边提供出生率加成，代价是野生动物资源耗用增加。"
 school_id = &"mobilization"
 rarity = 1
 era_index = 0
@@ -2825,7 +2825,7 @@ script = ExtResource("3_definition")
 id = &"idea.paddy_cultivation"
 icon_key = &"economy.crop"
 name_key = &"稻作"
-detail_key = "提高稻米产出及沼泽、三角洲的农业产出，代价是小麦产出下降。"
+detail_key = "提高稻米产出及沼泽、三角洲的农业产出，代价是谷物产出下降。"
 school_id = &"agrarian"
 rarity = 1
 era_index = 1
@@ -4301,8 +4301,8 @@ key = &"resource.copper_ore"
 script = ExtResource("3_definition")
 id = &"idea.bronze_casting"
 icon_key = &"economy.building.factory"
-name_key = &"青铜铸造"
-detail_key = "主产铜矿石或锡矿石的地块为周边制造业提供加成，代价是铜矿资源耗用增加。"
+name_key = &"铜器铸造"
+detail_key = "主产铜矿石的地块为周边制造业提供加成，代价是铜矿资源耗用增加。"
 school_id = &"industry"
 route_tag = &"mining"
 rarity = 1
@@ -6084,7 +6084,7 @@ script = ExtResource("3_definition")
 id = &"idea.postal_horse"
 icon_key = &"country.politics"
 name_key = &"驿传"
-detail_key = "主产马匹的地块为周边提供产出加成，代价是全国小麦产出下降。"
+detail_key = "主产马匹的地块为周边提供产出加成，代价是全国谷物产出下降。"
 school_id = &"mobilization"
 rarity = 2
 era_index = 2
@@ -9870,7 +9870,7 @@ script = ExtResource("3_definition")
 id = &"idea.gentry_patronage"
 icon_key = &"metric.technology"
 name_key = &"乡绅"
-detail_key = "高威望家族分支所在地提高知识产出并降低教育文化需求，代价是佃农、分成佃农与农奴满意度下降。"
+detail_key = "高威望家族分支所在地提高知识产出并降低教育文化需求，代价是佃农与依附劳工满意度下降。"
 school_id = &"learning"
 rarity = 1
 era_index = 4
@@ -12574,7 +12574,7 @@ script = ExtResource("3_definition")
 id = &"idea.labour_legislation"
 icon_key = &"country.politics"
 name_key = &"劳动立法"
-detail_key = "降低家庭消费需求，同时增加生产原料需求；化育后还提高产业工人与矿工满意度。"
+detail_key = "降低家庭消费需求，同时增加生产原料需求；化育后还提高产业工人与采掘工人满意度。"
 school_id = &"mobilization"
 rarity = 2
 era_index = 6
@@ -12952,14 +12952,14 @@ key = &"tech.industrialization"
 [sub_resource type="Resource" id="RequireAgriculturalChemistryS0"]
 script = ExtResource("8_requirement")
 kind = 2
-key = &"resource.phosphate_rock"
+key = &"resource.coal"
 
 [sub_resource type="Resource" id="IdeaAgriculturalChemistry"]
 script = ExtResource("3_definition")
 id = &"idea.agricultural_chemistry"
 icon_key = &"economy.crop"
 name_key = &"农业化学"
-detail_key = "主产肥料的地块为周边农业提供加成，代价是磷矿石资源耗用增加。"
+detail_key = "主产肥料的地块为周边农业提供加成，代价是煤炭资源耗用增加。"
 school_id = &"agrarian"
 route_tag = &"cropland"
 rarity = 2
@@ -15488,7 +15488,7 @@ script = ExtResource("3_definition")
 id = &"idea.offshore_drilling"
 icon_key = &"economy.building.factory"
 name_key = &"海上钻井"
-detail_key = "提高海岸地块的原油与天然气产出，代价是石油资源耗用增加。"
+detail_key = "提高海岸地块的油气产出，代价是石油资源耗用增加。"
 school_id = &"industry"
 rarity = 1
 era_index = 8
@@ -16361,14 +16361,14 @@ key = &"tech.atomic_modernity"
 [sub_resource type="Resource" id="RequireGreenRevolutionS0"]
 script = ExtResource("8_requirement")
 kind = 2
-key = &"resource.natural_gas"
+key = &"resource.oil"
 
 [sub_resource type="Resource" id="IdeaGreenRevolution"]
 script = ExtResource("3_definition")
 id = &"idea.green_revolution"
 icon_key = &"economy.crop"
 name_key = &"绿色革命"
-detail_key = "提高平原农业与肥料产出，代价是天然气和磷矿石资源耗用增加。"
+detail_key = "提高平原农业与肥料产出，代价是石油和煤炭资源耗用增加。"
 school_id = &"agrarian"
 rarity = 3
 era_index = 8
@@ -17945,14 +17945,14 @@ key = &"tech.information_society"
 [sub_resource type="Resource" id="RequireSemiconductorS0"]
 script = ExtResource("8_requirement")
 kind = 2
-key = &"resource.silica_sand"
+key = &"resource.stone"
 
 [sub_resource type="Resource" id="IdeaSemiconductor"]
 script = ExtResource("3_definition")
 id = &"idea.semiconductor"
 icon_key = &"economy.building.factory"
 name_key = &"半导体"
-detail_key = "全国已建成完整建筑升级链的地块越多，这些地块的半导体产出加成越高；代价是硅砂资源耗用增加。"
+detail_key = "全国已建成完整建筑升级链的地块越多，这些地块的电子元件产出加成越高；代价是石料资源耗用增加。"
 school_id = &"industry"
 route_tag = &"learning"
 rarity = 3
@@ -20710,7 +20710,7 @@ value = 0
 match_kind = 1
 match_value = &"cell.produces.iron_ore"
 tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore"
-note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石或主产铅矿石或主产锡矿石或主产锌矿石）」；地块本身的属性不变"
+note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石）」；地块本身的属性不变"
 
 [sub_resource type="Resource" id="SynergyRewriteSpaceMiningL1"]
 script = ExtResource("6_synergy")
@@ -20731,7 +20731,7 @@ value = 0
 match_kind = 1
 match_value = &"cell.produces.iron_ore"
 tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore"
-note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石或主产铅矿石或主产锡矿石或主产锌矿石）」；地块本身的属性不变"
+note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石）」；地块本身的属性不变"
 
 [sub_resource type="Resource" id="SynergyRewriteSpaceMiningL2"]
 script = ExtResource("6_synergy")
@@ -20752,7 +20752,7 @@ value = 0
 match_kind = 1
 match_value = &"cell.produces.iron_ore"
 tag_value = &"cell.produces.copper_ore|cell.produces.iron_ore"
-note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石或主产铅矿石或主产锡矿石或主产锌矿石）」；地块本身的属性不变"
+note = "本国理念的地块效果中，原仅以「主产铁矿石」筛选的条件，改为「（主产铜矿石或主产铁矿石）」；地块本身的属性不变"
 
 [sub_resource type="Resource" id="SynergyRewriteSpaceMiningL3"]
 script = ExtResource("6_synergy")

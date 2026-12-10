@@ -115,7 +115,7 @@ func _init() -> void:
 		resource_id_regex.search(joined) == null)
 	_expect("research-signal draw gates are rendered by display name",
 		(by_id["idea.semiconductor"].get("required_research_signal_names",
-			PackedStringArray()) as PackedStringArray).has("硅砂"))
+			PackedStringArray()) as PackedStringArray).has("石料"))
 
 	_expect_contains(by_id, "idea.kin_hearth", 0, "居住维护消费需求提高 5%")
 	_expect_contains(by_id, "idea.public_hygiene", 0, "居住维护消费需求降低 8%")
@@ -159,7 +159,7 @@ func _init() -> void:
 	_expect_contains(by_id, "idea.welfare_state", 0, "必需品短缺率不超过 1%")
 	_expect_contains(by_id, "idea.coppice_rotation", 0, "主产木材")
 	_expect_contains(by_id, "idea.coppice_rotation", 0, "木材产出降低 6%")
-	_expect_contains(by_id, "idea.communal_feast", 0, "主产野味")
+	_expect_contains(by_id, "idea.communal_feast", 0, "主产肉类")
 	_expect_contains(by_id, "idea.communal_feast", 0, "出生率提高 3%")
 	_expect_contains(by_id, "idea.communal_feast", 0, "出生率最高提高 9%")
 	_expect_contains(by_id, "idea.chartered_route", 0, "同种货物只计一次")
@@ -168,7 +168,7 @@ func _init() -> void:
 	_expect_contains(by_id, "idea.vertical_farm", 0, "地块本身的属性不变")
 	_expect_contains(by_id, "idea.antibiotics", 0, "人口至少 400 人")
 	_expect_contains(by_id, "idea.space_mining", 0, "主产铜矿石")
-	_expect_contains(by_id, "idea.space_mining", 0, "主产锌矿石")
+	_expect_contains(by_id, "idea.space_mining", 0, "主产铁矿石")
 	_expect_contains(by_id, "idea.algorithmic_governance", 0, "包含其代价")
 	_expect_contains(by_id, "idea.algorithmic_governance", 0, "左邻为空或为传世理念时不复制")
 	for phantom in ["住房需求", "居住维护材料需求", "房租", "地价推高居住成本",

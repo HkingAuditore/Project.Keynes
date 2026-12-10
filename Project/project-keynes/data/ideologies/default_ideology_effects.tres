@@ -1853,7 +1853,7 @@ definition_key = &"economy.city.good.meat.output_factor"
 [sub_resource type="Resource" id="ProgHuntingTraditionL1"]
 script = ExtResource("2_effect")
 definition_key = &"hunting_tradition_l1"
-summary = "本国主产野味，且单一职业占当地就业人口至少 60%的地块：野味产出提高 12%；作用于全部领土格"
+summary = "本国主产肉类，且单一职业占当地就业人口至少 60%的地块：肉类产出提高 12%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -1903,7 +1903,7 @@ definition_key = &"economy.city.good.meat.output_factor"
 [sub_resource type="Resource" id="ProgHuntingTraditionL2"]
 script = ExtResource("2_effect")
 definition_key = &"hunting_tradition_l2"
-summary = "本国主产野味，且单一职业占当地就业人口至少 60%的地块：野味产出提高 16%；作用于全部领土格"
+summary = "本国主产肉类，且单一职业占当地就业人口至少 60%的地块：肉类产出提高 16%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -1953,7 +1953,7 @@ definition_key = &"economy.city.good.meat.output_factor"
 [sub_resource type="Resource" id="ProgHuntingTraditionL3"]
 script = ExtResource("2_effect")
 definition_key = &"hunting_tradition_l3"
-summary = "本国主产野味，且单一职业占当地就业人口至少 60%的地块：野味产出提高 20%；作用于全部领土格"
+summary = "本国主产肉类，且单一职业占当地就业人口至少 60%的地块：肉类产出提高 20%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -1997,7 +1997,7 @@ definition_key = &"economy.city.output_factor"
 [sub_resource type="Resource" id="ProgFlintKnappingL1"]
 script = ExtResource("2_effect")
 definition_key = &"flint_knapping_l1"
-summary = "周围 1 格内每有 1 个本国主产燧石原料的地块，该目标地块的全部产出提高 4%；每个目标地块最多计入 3 个来源地块，全部产出最高提高 12%"
+summary = "周围 1 格内每有 1 个本国主产原石的地块，该目标地块的全部产出提高 4%；每个目标地块最多计入 3 个来源地块，全部产出最高提高 12%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2041,7 +2041,7 @@ definition_key = &"economy.city.output_factor"
 [sub_resource type="Resource" id="ProgFlintKnappingL2"]
 script = ExtResource("2_effect")
 definition_key = &"flint_knapping_l2"
-summary = "周围 1 格内每有 1 个本国主产燧石原料的地块，该目标地块的全部产出提高 4%；每个目标地块最多计入 3 个来源地块，全部产出最高提高 12%"
+summary = "周围 1 格内每有 1 个本国主产原石的地块，该目标地块的全部产出提高 4%；每个目标地块最多计入 3 个来源地块，全部产出最高提高 12%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2085,7 +2085,7 @@ definition_key = &"economy.city.output_factor"
 [sub_resource type="Resource" id="ProgFlintKnappingL3"]
 script = ExtResource("2_effect")
 definition_key = &"flint_knapping_l3"
-summary = "周围 1 格内每有 1 个本国主产燧石原料的地块，该目标地块的全部产出提高 4%；每个目标地块最多计入 3 个来源地块，全部产出最高提高 12%"
+summary = "周围 1 格内每有 1 个本国主产原石的地块，该目标地块的全部产出提高 4%；每个目标地块最多计入 3 个来源地块，全部产出最高提高 12%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2328,7 +2328,7 @@ definition_key = &"economy.city.birth_factor"
 [sub_resource type="Resource" id="ProgCommunalFeastL1"]
 script = ExtResource("2_effect")
 definition_key = &"communal_feast_l1"
-summary = "周围 1 格内每有 1 个本国主产野味的地块，该目标地块的出生率提高 3%；每个目标地块最多计入 3 个来源地块，出生率最高提高 9%"
+summary = "周围 1 格内每有 1 个本国主产肉类的地块，该目标地块的出生率提高 3%；每个目标地块最多计入 3 个来源地块，出生率最高提高 9%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2372,7 +2372,7 @@ definition_key = &"economy.city.birth_factor"
 [sub_resource type="Resource" id="ProgCommunalFeastL2"]
 script = ExtResource("2_effect")
 definition_key = &"communal_feast_l2"
-summary = "周围 1 格内每有 1 个本国主产野味的地块，该目标地块的出生率提高 3%；每个目标地块最多计入 3 个来源地块，出生率最高提高 9%"
+summary = "周围 1 格内每有 1 个本国主产肉类的地块，该目标地块的出生率提高 3%；每个目标地块最多计入 3 个来源地块，出生率最高提高 9%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -2416,7 +2416,7 @@ definition_key = &"economy.city.birth_factor"
 [sub_resource type="Resource" id="ProgCommunalFeastL3"]
 script = ExtResource("2_effect")
 definition_key = &"communal_feast_l3"
-summary = "周围 1 格内每有 1 个本国主产野味的地块，该目标地块的出生率提高 3%；每个目标地块最多计入 3 个来源地块，出生率最高提高 9%"
+summary = "周围 1 格内每有 1 个本国主产肉类的地块，该目标地块的出生率提高 3%；每个目标地块最多计入 3 个来源地块，出生率最高提高 9%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -3220,7 +3220,7 @@ definition_key = &"economy.city.good.cloth.output_factor"
 [sub_resource type="Resource" id="ProgHouseholdWeavingL1"]
 script = ExtResource("2_effect")
 definition_key = &"household_weaving_l1"
-summary = "本国主产亚麻杆，且当地就业人口的职业至少 2 种的地块：布料产出提高 12%；作用于全部领土格"
+summary = "本国主产亚麻纤维，且当地就业人口的职业至少 2 种的地块：布料产出提高 12%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -3270,7 +3270,7 @@ definition_key = &"economy.city.good.cloth.output_factor"
 [sub_resource type="Resource" id="ProgHouseholdWeavingL2"]
 script = ExtResource("2_effect")
 definition_key = &"household_weaving_l2"
-summary = "本国主产亚麻杆，且当地就业人口的职业至少 2 种的地块：布料产出提高 15%；作用于全部领土格"
+summary = "本国主产亚麻纤维，且当地就业人口的职业至少 2 种的地块：布料产出提高 15%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -3320,7 +3320,7 @@ definition_key = &"economy.city.good.cloth.output_factor"
 [sub_resource type="Resource" id="ProgHouseholdWeavingL3"]
 script = ExtResource("2_effect")
 definition_key = &"household_weaving_l3"
-summary = "本国主产亚麻杆，且当地就业人口的职业至少 2 种的地块：布料产出提高 18%；作用于全部领土格"
+summary = "本国主产亚麻纤维，且当地就业人口的职业至少 2 种的地块：布料产出提高 18%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -3609,7 +3609,7 @@ definition_key = &"economy.city.building.manufacturing_output_factor"
 [sub_resource type="Resource" id="ProgBronzeCastingL1"]
 script = ExtResource("2_effect")
 definition_key = &"bronze_casting_l1"
-summary = "周围 1 格内每有 1 个本国（主产铜矿石或主产锡矿石）的地块，该目标地块的制造业产出提高 15%；每个目标地块最多计入 2 个来源地块，制造业产出最高提高 30%"
+summary = "周围 1 格内每有 1 个本国主产铜矿石的地块，该目标地块的制造业产出提高 15%；每个目标地块最多计入 2 个来源地块，制造业产出最高提高 30%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -3653,7 +3653,7 @@ definition_key = &"economy.city.building.manufacturing_output_factor"
 [sub_resource type="Resource" id="ProgBronzeCastingL2"]
 script = ExtResource("2_effect")
 definition_key = &"bronze_casting_l2"
-summary = "周围 1 格内每有 1 个本国（主产铜矿石或主产锡矿石）的地块，该目标地块的制造业产出提高 20%；每个目标地块最多计入 2 个来源地块，制造业产出最高提高 40%"
+summary = "周围 1 格内每有 1 个本国主产铜矿石的地块，该目标地块的制造业产出提高 20%；每个目标地块最多计入 2 个来源地块，制造业产出最高提高 40%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -3697,7 +3697,7 @@ definition_key = &"economy.city.building.manufacturing_output_factor"
 [sub_resource type="Resource" id="ProgBronzeCastingL3"]
 script = ExtResource("2_effect")
 definition_key = &"bronze_casting_l3"
-summary = "周围 2 格内每有 1 个本国（主产铜矿石或主产锡矿石）的地块，该目标地块的制造业产出提高 20%；每个目标地块最多计入 2 个来源地块，制造业产出最高提高 40%"
+summary = "周围 2 格内每有 1 个本国主产铜矿石的地块，该目标地块的制造业产出提高 20%；每个目标地块最多计入 2 个来源地块，制造业产出最高提高 40%"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -7730,7 +7730,7 @@ definition_key = &"economy.city.building.agriculture_output_factor"
 [sub_resource type="Resource" id="ProgAgrarianReformL1"]
 script = ExtResource("2_effect")
 definition_key = &"agrarian_reform_l1"
-summary = "本国主产小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 10%；作用于全部领土格"
+summary = "本国主产谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 10%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -7774,7 +7774,7 @@ definition_key = &"economy.city.building.agriculture_output_factor"
 [sub_resource type="Resource" id="ProgAgrarianReformL2"]
 script = ExtResource("2_effect")
 definition_key = &"agrarian_reform_l2"
-summary = "本国主产小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 14%；作用于全部领土格"
+summary = "本国主产谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 14%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -7818,7 +7818,7 @@ definition_key = &"economy.city.building.agriculture_output_factor"
 [sub_resource type="Resource" id="ProgAgrarianReformL3"]
 script = ExtResource("2_effect")
 definition_key = &"agrarian_reform_l3"
-summary = "本国主产小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 18%；作用于全部领土格"
+summary = "本国主产谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 18%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -10526,7 +10526,7 @@ definition_key = &"economy.city.need.home_energy.consumption_factor"
 [sub_resource type="Resource" id="ProgRefrigerationL1"]
 script = ExtResource("2_effect")
 definition_key = &"refrigeration_l1"
-summary = "本国年均温不低于 22℃的地块：鱼类产出提高 10%，肉类产出提高 10%，乳制品产出提高 10%，家庭能源需求提高 5%；作用于全部领土格"
+summary = "本国年均温不低于 22℃的地块：鱼类产出提高 10%，肉类产出提高 10%，加工食品产出提高 10%，家庭能源需求提高 5%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -10639,7 +10639,7 @@ definition_key = &"economy.city.need.home_energy.consumption_factor"
 [sub_resource type="Resource" id="ProgRefrigerationL2"]
 script = ExtResource("2_effect")
 definition_key = &"refrigeration_l2"
-summary = "本国年均温不低于 22℃的地块：鱼类产出提高 14%，肉类产出提高 14%，乳制品产出提高 14%，家庭能源需求提高 5%；作用于全部领土格"
+summary = "本国年均温不低于 22℃的地块：鱼类产出提高 14%，肉类产出提高 14%，加工食品产出提高 14%，家庭能源需求提高 5%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -10752,7 +10752,7 @@ definition_key = &"economy.city.need.home_energy.consumption_factor"
 [sub_resource type="Resource" id="ProgRefrigerationL3"]
 script = ExtResource("2_effect")
 definition_key = &"refrigeration_l3"
-summary = "本国年均温不低于 22℃的地块：鱼类产出提高 14%，肉类产出提高 14%，乳制品产出提高 14%，家庭能源需求提高 5%；作用于全部领土格"
+summary = "本国年均温不低于 22℃的地块：鱼类产出提高 14%，肉类产出提高 14%，加工食品产出提高 14%，家庭能源需求提高 5%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -11170,33 +11170,11 @@ stacks = 1
 command_key = &"ideology.persistent"
 definition_key = &"economy.city.good.crude_oil.output_factor"
 
-[sub_resource type="Resource" id="ProgOffshoreDrillingL1Const1"]
-script = ExtResource("4_instruction")
-op = 1
-value_q16 = 9830
-
-[sub_resource type="Resource" id="ProgOffshoreDrillingL1Emit1"]
-script = ExtResource("4_instruction")
-op = 11
-arg0 = 1
-
-[sub_resource type="Resource" id="ProgOffshoreDrillingL1Cmd1"]
-script = ExtResource("5_command")
-action = 1
-domain = 2
-opcode = 1
-target_resolver = 1
-value_mode = 1
-value_q16 = 9830
-duration_days = -1
-stacks = 1
-command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.crude_oil.output_factor"
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL1"]
 script = ExtResource("2_effect")
 definition_key = &"offshore_drilling_l1"
-summary = "本国海岸的地块：原油产出提高 15%，天然气产出提高 15%；作用于全部领土格"
+summary = "本国海岸的地块：油气产出提高 15%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -11211,8 +11189,8 @@ target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
 target_selector_tag = &"cell.terrain.coast"
 conditions = Array[Resource]([])
-instructions = Array[Resource]([SubResource("ProgOffshoreDrillingL1Const0"), SubResource("ProgOffshoreDrillingL1Emit0"), SubResource("ProgOffshoreDrillingL1Const1"), SubResource("ProgOffshoreDrillingL1Emit1")])
-commands = Array[Resource]([SubResource("ProgOffshoreDrillingL1Cmd0"), SubResource("ProgOffshoreDrillingL1Cmd1")])
+instructions = Array[Resource]([SubResource("ProgOffshoreDrillingL1Const0"), SubResource("ProgOffshoreDrillingL1Emit0")])
+commands = Array[Resource]([SubResource("ProgOffshoreDrillingL1Cmd0")])
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL2Const0"]
 script = ExtResource("4_instruction")
@@ -11237,33 +11215,11 @@ stacks = 1
 command_key = &"ideology.persistent"
 definition_key = &"economy.city.good.crude_oil.output_factor"
 
-[sub_resource type="Resource" id="ProgOffshoreDrillingL2Const1"]
-script = ExtResource("4_instruction")
-op = 1
-value_q16 = 13107
-
-[sub_resource type="Resource" id="ProgOffshoreDrillingL2Emit1"]
-script = ExtResource("4_instruction")
-op = 11
-arg0 = 1
-
-[sub_resource type="Resource" id="ProgOffshoreDrillingL2Cmd1"]
-script = ExtResource("5_command")
-action = 1
-domain = 2
-opcode = 1
-target_resolver = 1
-value_mode = 1
-value_q16 = 13107
-duration_days = -1
-stacks = 1
-command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.crude_oil.output_factor"
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL2"]
 script = ExtResource("2_effect")
 definition_key = &"offshore_drilling_l2"
-summary = "本国海岸的地块：原油产出提高 20%，天然气产出提高 20%；作用于全部领土格"
+summary = "本国海岸的地块：油气产出提高 20%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -11278,8 +11234,8 @@ target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
 target_selector_tag = &"cell.terrain.coast"
 conditions = Array[Resource]([])
-instructions = Array[Resource]([SubResource("ProgOffshoreDrillingL2Const0"), SubResource("ProgOffshoreDrillingL2Emit0"), SubResource("ProgOffshoreDrillingL2Const1"), SubResource("ProgOffshoreDrillingL2Emit1")])
-commands = Array[Resource]([SubResource("ProgOffshoreDrillingL2Cmd0"), SubResource("ProgOffshoreDrillingL2Cmd1")])
+instructions = Array[Resource]([SubResource("ProgOffshoreDrillingL2Const0"), SubResource("ProgOffshoreDrillingL2Emit0")])
+commands = Array[Resource]([SubResource("ProgOffshoreDrillingL2Cmd0")])
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL3Const0"]
 script = ExtResource("4_instruction")
@@ -11304,33 +11260,11 @@ stacks = 1
 command_key = &"ideology.persistent"
 definition_key = &"economy.city.good.crude_oil.output_factor"
 
-[sub_resource type="Resource" id="ProgOffshoreDrillingL3Const1"]
-script = ExtResource("4_instruction")
-op = 1
-value_q16 = 13107
-
-[sub_resource type="Resource" id="ProgOffshoreDrillingL3Emit1"]
-script = ExtResource("4_instruction")
-op = 11
-arg0 = 1
-
-[sub_resource type="Resource" id="ProgOffshoreDrillingL3Cmd1"]
-script = ExtResource("5_command")
-action = 1
-domain = 2
-opcode = 1
-target_resolver = 1
-value_mode = 1
-value_q16 = 13107
-duration_days = -1
-stacks = 1
-command_key = &"ideology.persistent"
-definition_key = &"economy.city.good.crude_oil.output_factor"
 
 [sub_resource type="Resource" id="ProgOffshoreDrillingL3"]
 script = ExtResource("2_effect")
 definition_key = &"offshore_drilling_l3"
-summary = "本国海岸的地块：原油产出提高 20%，天然气产出提高 20%；作用于全部领土格"
+summary = "本国海岸的地块：油气产出提高 20%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -11345,8 +11279,8 @@ target_selector_param = PackedInt32Array(0, 0)
 cadence_days = 1
 target_selector_tag = &"cell.terrain.coast"
 conditions = Array[Resource]([])
-instructions = Array[Resource]([SubResource("ProgOffshoreDrillingL3Const0"), SubResource("ProgOffshoreDrillingL3Emit0"), SubResource("ProgOffshoreDrillingL3Const1"), SubResource("ProgOffshoreDrillingL3Emit1")])
-commands = Array[Resource]([SubResource("ProgOffshoreDrillingL3Cmd0"), SubResource("ProgOffshoreDrillingL3Cmd1")])
+instructions = Array[Resource]([SubResource("ProgOffshoreDrillingL3Const0"), SubResource("ProgOffshoreDrillingL3Emit0")])
+commands = Array[Resource]([SubResource("ProgOffshoreDrillingL3Cmd0")])
 
 [sub_resource type="Resource" id="ProgSupermarketL1Const0"]
 script = ExtResource("4_instruction")
@@ -13274,7 +13208,7 @@ definition_key = &"economy.city.good.electronic_components.output_factor"
 [sub_resource type="Resource" id="ProgSemiconductorL1"]
 script = ExtResource("2_effect")
 definition_key = &"semiconductor_l1"
-summary = "本国当地至少已建成 1 条完整建筑升级链（同一升级系列的各等级建筑均已建成）的地块：全国每有 1 个已建成完整建筑升级链的地块，半导体产出提高 2%，最高提高 40%；作用于全部领土格"
+summary = "本国当地至少已建成 1 条完整建筑升级链（同一升级系列的各等级建筑均已建成）的地块：全国每有 1 个已建成完整建筑升级链的地块，电子元件产出提高 2%，最高提高 40%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -13336,7 +13270,7 @@ definition_key = &"economy.city.good.electronic_components.output_factor"
 [sub_resource type="Resource" id="ProgSemiconductorL2"]
 script = ExtResource("2_effect")
 definition_key = &"semiconductor_l2"
-summary = "本国当地至少已建成 1 条完整建筑升级链（同一升级系列的各等级建筑均已建成）的地块：全国每有 1 个已建成完整建筑升级链的地块，半导体产出提高 2.5%，最高提高 40%；作用于全部领土格"
+summary = "本国当地至少已建成 1 条完整建筑升级链（同一升级系列的各等级建筑均已建成）的地块：全国每有 1 个已建成完整建筑升级链的地块，电子元件产出提高 2.5%，最高提高 40%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -13398,7 +13332,7 @@ definition_key = &"economy.city.good.electronic_components.output_factor"
 [sub_resource type="Resource" id="ProgSemiconductorL3"]
 script = ExtResource("2_effect")
 definition_key = &"semiconductor_l3"
-summary = "本国当地至少已建成 1 条完整建筑升级链（同一升级系列的各等级建筑均已建成）的地块：全国每有 1 个已建成完整建筑升级链的地块，半导体产出提高 3%，最高提高 40%；作用于全部领土格"
+summary = "本国当地至少已建成 1 条完整建筑升级链（同一升级系列的各等级建筑均已建成）的地块：全国每有 1 个已建成完整建筑升级链的地块，电子元件产出提高 3%，最高提高 40%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -14631,7 +14565,7 @@ definition_key = &"economy.city.building.agriculture_output_factor"
 [sub_resource type="Resource" id="ProgGeneEditingL1"]
 script = ExtResource("2_effect")
 definition_key = &"gene_editing_l1"
-summary = "本国主产小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 12%；作用于全部领土格"
+summary = "本国主产谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 12%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -14675,7 +14609,7 @@ definition_key = &"economy.city.building.agriculture_output_factor"
 [sub_resource type="Resource" id="ProgGeneEditingL2"]
 script = ExtResource("2_effect")
 definition_key = &"gene_editing_l2"
-summary = "本国主产小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 16%；作用于全部领土格"
+summary = "本国主产谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 16%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
@@ -14719,7 +14653,7 @@ definition_key = &"economy.city.building.agriculture_output_factor"
 [sub_resource type="Resource" id="ProgGeneEditingL3"]
 script = ExtResource("2_effect")
 definition_key = &"gene_editing_l3"
-summary = "本国主产小麦、稻米、玉米、马铃薯或谷物，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 20%；作用于全部领土格"
+summary = "本国主产谷物、稻米或马铃薯，且单一货物产出占当地全部产出至少 60%的地块：农业产出提高 20%；作用于全部领土格"
 target_domain = 2
 operation = 1
 lifecycle = 0
