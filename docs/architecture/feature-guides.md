@@ -1248,8 +1248,8 @@ Country `preserve_effective_days` 表示逐条保留提供的日期，并不让�
   所以「远看只显示少数几个」与「远看只显示大城」是同一件事。缩放阈值四档被
   `tests/country/settlement_label_layer_test.gd` 锁住；要改档位就同时改测试与本节。
   首都通过 `set_player_capital_cell()` 豁免筛选，由
-  `world_runtime_visual_adapter._player_capital_cell()` 在视觉刷新时从
-  `country_facade.snapshot(handle)["capital_cell"]` 推一次，不进每帧路径。
+  `world_runtime_visual_adapter._player_capital_cell()` 从
+  `country_facade.snapshot(handle)["capital_cell"]` 读取。标签绑定和每次模拟日提交各推一次，不进每帧路径。迁都后地名纸签跟着新首都走。
 - **环向地图只画一份拷贝**：`nearest_display_world` 取最近拷贝后不要再叠加 ±period 的
   第二份，否则接缝上会出现两枚同名纸签（曾真实出现）。
 - **展板内容不外溢**：纸片用 `PKPaperPopup`，内容放内层 `MarginContainer` 留出撕纸边的位置；

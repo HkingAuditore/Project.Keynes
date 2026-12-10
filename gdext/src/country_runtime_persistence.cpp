@@ -454,6 +454,13 @@ bool NativeCountryRuntime::decode_save_in_place(
                   command.domain >= static_cast<int32_t>(_good_ids.size())))) {
                 error = "country_save_transfer_between_command_invalid"; return false;
             }
+        } else if (command.opcode == COMMAND_MOVE_CAPITAL) {
+            if (!saved_handle_valid(command.target_handle) ||
+                command.cell < 0 || command.cell >= _cell_count ||
+                _is_water[static_cast<size_t>(command.cell)] != 0) {
+                error = "country_save_capital_command_invalid";
+                return false;
+            }
         } else if (!saved_handle_valid(command.target_handle) ||
                    ((command.opcode == COMMAND_GRANT_TECHNOLOGY ||
                      command.opcode == COMMAND_ENQUEUE_RESEARCH ||

@@ -183,6 +183,7 @@ bool NativeSimulationHost::stage_economy(DayExecution &day, RuntimeDomainPlan &s
                     _economy_production_runtime->needs_environment_capture(plan.context.day) ? 1 : 0,
                     _economy_production_runtime->needs_building_context_capture(plan.context.day) ? 1 : 0);
             }
+            _economy_production_runtime->mark_live_substage("input_capture");
             if (economy_day_input->day != plan.context.day ||
                 !_economy_production_runtime->capture_worker_day_input(
                     *economy_day_input, economy_error)) {

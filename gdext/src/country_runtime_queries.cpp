@@ -95,10 +95,14 @@ Dictionary NativeCountryRuntime::country_summary(int64_t handle) const {
     politics["can_treasury_construction"] =
         (_countries.political_regime_capability_bits[static_cast<size_t>(slot)] &
          CAP_TREASURY_CONSTRUCTION) != 0;
+    politics["can_domestic_free_migration"] =
+        (_countries.political_regime_capability_bits[static_cast<size_t>(slot)] &
+         CAP_DOMESTIC_FREE_MIGRATION) != 0;
     politics["state_version"] = out["state_version"];
     out["politics"] = politics;
     out["capability_bits"] = out["political_regime_capability_bits"];
     out["can_treasury_construction"] = politics["can_treasury_construction"];
+    out["can_domestic_free_migration"] = politics["can_domestic_free_migration"];
     out["generation"] = static_cast<int64_t>(_generation);
     return out;
 }
@@ -137,6 +141,8 @@ Dictionary NativeCountryRuntime::political_regime_snapshot(int64_t handle) const
         political_regime_capabilities_for_slot(slot));
     out["can_treasury_construction"] =
         (political_regime_capabilities_for_slot(slot) & CAP_TREASURY_CONSTRUCTION) != 0;
+    out["can_domestic_free_migration"] =
+        (political_regime_capabilities_for_slot(slot) & CAP_DOMESTIC_FREE_MIGRATION) != 0;
     out["catalog_hash"] = static_cast<int64_t>(_political_regime_catalog_hash);
     out["state_version"] = static_cast<int64_t>(
         _countries.state_version[static_cast<size_t>(slot)]);

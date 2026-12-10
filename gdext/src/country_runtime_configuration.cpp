@@ -88,8 +88,11 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     std::vector<int32_t> authored_regime_caps = packed_i32(
         catalog, "political_regime_capability_bits");
     if (_political_regime_ids.empty()) {
-        _political_regime_ids = {"local_council", "early_clan"};
-        authored_regime_caps = {0, static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION)};
+        _political_regime_ids = {"local_council", "early_clan",
+                                 "classical_liberalism"};
+        authored_regime_caps = {
+            0, static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION),
+            static_cast<int32_t>(CAP_DOMESTIC_FREE_MIGRATION)};
     }
     if (authored_regime_caps.size() != _political_regime_ids.size())
         return fail("political_regime_catalog_shape_invalid");

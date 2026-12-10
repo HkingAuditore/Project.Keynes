@@ -559,6 +559,7 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
     _cell_weather_type.assign(cell_count, 0);
     _cell_cover.assign(cell_count, 0);
     _cell_living_cost_per_capita.assign(cell_count, 0);
+    _cell_wealth_price_index_q16.assign(cell_count, static_cast<int32_t>(Q16_ONE));
     _epoch_cell_development_q16.assign(cell_count, 0);
     _cell_social_pressure_level.assign(cell_count, 0);
     _visual_living_level.assign(cell_count, BUILDING_VISUAL_UNKNOWN);

@@ -236,6 +236,8 @@ RuntimeDayCommit NativeSimulationHost::execute_day_plan(
     // Preserve the production ordering: Climate computes before INPUT_CAPTURE.
     // Moving that commit into the table would change retries and is a later migration.
     _day_waterfall.mark(RuntimeDayWaterfall::PRE_SETUP);
+    note_day_probe(DayProbePhase::ClimatePrelude, plan.context.day,
+                   static_cast<uint16_t>(RuntimeDomainId::CLIMATE));
     // 内联日：Climate 内核在 12 域循环之前就算完了。单独计时后并进
     // stage_ms[CLIMATE]——否则分域表会把这一天最贵的一段记成 0，读表的人会
     // 以为 Climate 是免费的。
@@ -338,6 +340,8 @@ RuntimeDayCommit NativeSimulationHost::execute_day_plan(
         InlineStageTimer stage_timer{&_inline_stage_ms, stage.domain,
                                      std::chrono::steady_clock::now(),
                                      inline_timing};
+        note_day_probe(DayProbePhase::Domain, plan.context.day,
+                       static_cast<uint16_t>(stage.domain));
         assert(stage.domain == modules[i].domain);
         if (!(this->*modules[i].stage)(day, stage)) return commit;
     }

@@ -1,4 +1,5 @@
     while (_epoch_active && !_fatal && !slice_budget_exhausted()) {
+        publish_live_stage_probe();
         if (_stage == Stage::BUILDING_PLAN) {
             _executed_stage = Stage::BUILDING_PLAN;
             const auto start = Clock::now();
@@ -9,12 +10,12 @@
                 ? plan_evaluate_slice_end(_plan_evaluate_cursor)
                 : building_plan_slice_end(_building_cell_cursor);
             if (evaluate_phase) {
-                _executed_substage = "evaluate";
+                mark_live_substage("evaluate");
                 if (!evaluate_building_plan_range(_plan_evaluate_cursor, end, error)) {
                     fail(error.empty() ? "building_plan_failed" : error);
                 }
             } else {
-                _executed_substage = "reserve";
+                mark_live_substage("reserve");
                 rebuild_production_input_reserves(
                     _building_cell_cursor, end, false);
             }
@@ -507,7 +508,7 @@
         }
         if (_stage == Stage::GOVERNMENT_RESEARCH_PROCUREMENT) {
             _executed_stage = Stage::GOVERNMENT_RESEARCH_PROCUREMENT;
-            _executed_substage = "technology_points";
+            mark_live_substage("technology_points");
             if (!run_government_research_procurement(error)) {
                 fail(error.empty() ? "government_research_procurement_failed" : error);
                 break;
@@ -532,7 +533,7 @@
             // Era advancement procurement runs after research procurement in
             // the same stage (docs/cpp-dots-runtime/era-advancement-runtime.md).
             if (!_era_procurement_done) {
-                _executed_substage = "era_procurement";
+                mark_live_substage("era_procurement");
                 if (!run_government_era_procurement(error)) {
                     fail(error.empty() ? "government_era_procurement_failed" : error);
                     break;
@@ -583,6 +584,10 @@
                     _structural_commands.size());
             if (finish_chunk_and_should_yield()) break;
             if (structural_range_incomplete) continue;
+            if (!run_domestic_free_migration(error)) {
+                fail(error.empty() ? "domestic_free_migration_failed" : error);
+                break;
+            }
             int64_t merchant_repairs = 0;
             for (const int32_t cell : _structural_touched_cells) {
                 if (!ensure_merchant_invariant(cell, merchant_repairs, error)) {
@@ -641,8 +646,8 @@
         }
         if (_stage == Stage::FISCAL_SETTLEMENT) {
             _executed_stage = Stage::FISCAL_SETTLEMENT;
-            _executed_substage = _fiscal_settlement_continuation.active
-                ? "country_transactions" : "finalize";
+            mark_live_substage(_fiscal_settlement_continuation.active
+                ? "country_transactions" : "finalize");
             if (!advance_fiscal_settlement(error)) {
                 fail(error.empty() ? "fiscal_settlement_failed" : error);
                 break;
@@ -663,8 +668,8 @@
         }
         if (_stage == Stage::FAMILY_COMMIT) {
             _executed_stage = Stage::FAMILY_COMMIT;
-            _executed_substage = _family_commit_phase == 0 ? "normalize"
-                : (_family_commit_phase == 1 ? "formation" : "lifecycle");
+            mark_live_substage(_family_commit_phase == 0 ? "normalize"
+                : (_family_commit_phase == 1 ? "formation" : "lifecycle"));
             if (!run_family_commit_slice(work_done, error)) {
                 fail(error.empty() ? "family_commit_failed" : error);
                 break;
@@ -679,11 +684,11 @@
         }
         if (_stage == Stage::PERSON_COMMIT) {
             _executed_stage = Stage::PERSON_COMMIT;
-            _executed_substage = _person_commit_phase == 0 ? "snapshot"
+            mark_live_substage(_person_commit_phase == 0 ? "snapshot"
                 : (_person_commit_phase == 1 ? "reconcile_jobs"
                 : (_person_commit_phase == 2 ? "wealth_equity"
                 : (_person_commit_phase == 3 ? "promotion"
-                                             : "index_finalize")));
+                                             : "index_finalize"))));
             if (!run_person_commit_slice(work_done, error)) {
                 fail(error.empty() ? "person_commit_failed" : error);
                 break;

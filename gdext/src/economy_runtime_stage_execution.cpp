@@ -144,7 +144,7 @@ Dictionary NativeEconomyRuntime::run_slice_internal(const Dictionary &ctx, bool 
         const bool asset_pending = runtime_country_asset_pending_reason(error);
         if (asset_pending) {
             _executed_stage = Stage::EPOCH_BEGIN;
-            _executed_substage = "country_asset_peer_pending";
+            mark_live_substage("country_asset_peer_pending");
             out = compact ? compact_report() : report();
             out["done"] = false;
             out["pending_input"] = true;
@@ -166,8 +166,8 @@ Dictionary NativeEconomyRuntime::run_slice_internal(const Dictionary &ctx, bool 
         (_fiscal_reservation_continuation.active ||
          _epoch_begin_post_fiscal_pending)) {
         _executed_stage = Stage::EPOCH_BEGIN;
-        _executed_substage = _fiscal_reservation_continuation.active
-            ? "fiscal_reserve" : "fiscal_finalize";
+        mark_live_substage(_fiscal_reservation_continuation.active
+            ? "fiscal_reserve" : "fiscal_finalize");
         // The epoch-open fiscal plan is admitted on one deterministic day.
         // A later scheduler pulse is still a continuation of that plan, not
         // a new day. Do not turn normal wall-clock advancement into a fatal

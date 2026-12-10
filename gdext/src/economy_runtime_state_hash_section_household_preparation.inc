@@ -1,5 +1,5 @@
     if (_household_market_phase == 1) {
-        _executed_substage = "post_buildings";
+        mark_live_substage("post_buildings");
         const auto phase_started = Clock::now();
         cursor_start = _household_post_cursor;
         const int32_t end =
@@ -71,7 +71,7 @@
         return HouseholdMarketChunkResult::ContinueFusing;
     }
     if (_household_market_phase == 2) {
-        _executed_substage = "reserve_shortfall";
+        mark_live_substage("reserve_shortfall");
         const auto phase_started = Clock::now();
         cursor_start = _household_post_cursor;
         const int32_t end = std::min<int32_t>(
@@ -129,7 +129,7 @@
         return HouseholdMarketChunkResult::ContinueFusing;
     }
     if (_household_market_phase == 3) {
-        _executed_substage = "income_subsidy";
+        mark_live_substage("income_subsidy");
         const auto phase_started = Clock::now();
         cursor_start = _household_post_cursor;
         const int32_t begin = _household_post_cursor;
@@ -168,7 +168,7 @@
         return HouseholdMarketChunkResult::ContinueFusing;
     }
     if (_household_market_phase == 4) {
-        _executed_substage = "structural_sort";
+        mark_live_substage("structural_sort");
         const auto phase_started = Clock::now();
         if (_approximation_cooldown_epochs_left > 0) {
             --_approximation_cooldown_epochs_left;

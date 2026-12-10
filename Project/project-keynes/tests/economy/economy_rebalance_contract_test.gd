@@ -40,6 +40,7 @@ func _init() -> void:
 	_test_soft_input_bonus_cap_multi_soft(compiled, profile)
 	_test_additive_tech_and_input_coupling(compiled, profile)
 	_test_wealth_scaled_consumption_beyond_16x(compiled, profile)
+	_test_local_cpi_scales_wealth_reference(compiled, profile)
 	_test_tech_progress_consumption_scaling(compiled, profile)
 
 	print("[economy-rebalance-contract] checks=%d failures=%d" % [_checks, _failures])
@@ -517,6 +518,76 @@ func _run_wealth_cohort_case(source_catalog: Dictionary, source_profile: Diction
 	return {
 		"expense": funds - after_funds,
 		"staple_qty": staple_qty,
+		"luxury_qty": luxury_qty,
+		"ledgers_ok": int(report.get("population_error", 1)) == 0 and
+			int(report.get("money_error", 1)) == 0 and
+			int(report.get("goods_error", 1)) == 0,
+	}
+
+
+func _test_local_cpi_scales_wealth_reference(source_catalog: Dictionary,
+		source_profile: Dictionary) -> void:
+	var base := _run_local_cpi_case(source_catalog, source_profile, 1, false, 6031)
+	var inflated := _run_local_cpi_case(source_catalog, source_profile, 4, false, 6032)
+	var inflated_scarce := _run_local_cpi_case(source_catalog, source_profile, 4, true, 6033)
+	var base_lux := int(base.get("luxury_qty", 0))
+	var inf_lux := int(inflated.get("luxury_qty", 0))
+	var scarce_lux := int(inflated_scarce.get("luxury_qty", 0))
+	print("  local-cpi wealth ref: base_lux=%d inflated_4x_lux=%d inflated_4x_scarce_lux=%d" % [
+		base_lux, inf_lux, scarce_lux])
+	_expect("local-cpi cases conserve all ledgers",
+		bool(base.get("ledgers_ok", false)) and
+		bool(inflated.get("ledgers_ok", false)) and
+		bool(inflated_scarce.get("ledgers_ok", false)))
+	_expect("4x local basic-basket prices reduce luxury demand for the same nominal funds",
+		base_lux > 0 and inf_lux > 0 and inf_lux < base_lux)
+	_expect("out-of-stock basic goods do not collapse local CPI into artificial affluence",
+		scarce_lux > 0 and scarce_lux < base_lux)
+
+
+func _run_local_cpi_case(source_catalog: Dictionary, source_profile: Dictionary,
+		basic_price_mult: int, basic_out_of_stock: bool, seed: int) -> Dictionary:
+	var catalog := source_catalog.duplicate(true)
+	var goods: PackedStringArray = catalog.good_ids
+	var default_prices: PackedInt32Array = catalog.good_default_price
+	var ext := _new_ext(catalog)
+	CountryTestHelper.configure_all_technologies(ext, catalog, 1, seed)
+	ext.configure_economy(catalog, source_profile, 1, seed)
+	var sigs: PackedStringArray = catalog.signature_keys
+	var owner := sigs.find("industrialist|default")
+	var pop := 100
+	var funds := pop * 100000 * 16
+	var luxury_set := {
+		"jewelry": true, "fine_clothing": true, "fine_furniture": true,
+		"beverages": true, "fur": true, "silver": true,
+	}
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	var prices := PackedInt32Array()
+	prices.resize(goods.size())
+	for i in range(goods.size()):
+		var is_lux := luxury_set.has(goods[i])
+		stock[i] = 1000000000 if (is_lux or not basic_out_of_stock) else 0
+		var p := int(default_prices[i])
+		prices[i] = p if is_lux else p * basic_price_mult
+	ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]),
+		"signature_ids": PackedInt32Array([owner]),
+		"population": PackedInt64Array([pop]),
+		"funds": PackedInt64Array([funds]),
+	}, {
+		"stock": stock,
+		"price": prices,
+	})
+	var report := _run_day(ext, 0)
+	var mkt_snap: Dictionary = ext.get_market_cell_snapshot(0)
+	var mkt_stock: PackedInt64Array = mkt_snap.stock
+	var luxury_qty := 0
+	for lg in ["jewelry", "fine_clothing", "fine_furniture", "beverages", "fur", "silver"]:
+		var gi := goods.find(lg)
+		if gi >= 0:
+			luxury_qty += 1000000000 - int(mkt_stock[gi])
+	return {
 		"luxury_qty": luxury_qty,
 		"ledgers_ok": int(report.get("population_error", 1)) == 0 and
 			int(report.get("money_error", 1)) == 0 and

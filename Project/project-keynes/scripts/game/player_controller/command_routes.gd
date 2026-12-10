@@ -28,6 +28,7 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ADD: true,
 	PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_REMOVE: true,
 	PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_MOVE: true,
+	PlayerCommandValidation.COMMAND_COUNTRY_MOVE_CAPITAL: true,
 	PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS: true,
 	PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_CLEAR_CELLS: true,
 	PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_RENAME: true,

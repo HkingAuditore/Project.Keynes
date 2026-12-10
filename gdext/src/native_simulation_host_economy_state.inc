@@ -110,6 +110,10 @@
     // the main-thread report; monotonically overwritten, never cleared -- a
     // stale value still names the last stage that held the calendar, which is
     // what a post-mortem needs (day_stall_reason_mask can be 0 the whole time).
+    std::atomic<uint8_t> _day_probe_phase{0};
+    std::atomic<uint16_t> _day_probe_domain{0};
+    std::atomic<int64_t> _day_probe_day{-1};
+    std::atomic<uint64_t> _day_probe_since_us{0};
     std::atomic<int64_t> _day_wait_day{-1};
     std::atomic<uint32_t> _day_wait_missing_mask{0};
     std::atomic<int64_t> _day_wait_env_day{-1};

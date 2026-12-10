@@ -32,6 +32,8 @@ void DCWorldExt::_bind_runtime_methods() {
                          &DCWorldExt::set_runtime_qos);
     ClassDB::bind_method(D_METHOD("get_runtime_thread_report"),
                          &DCWorldExt::get_runtime_thread_report);
+    ClassDB::bind_method(D_METHOD("runtime_day_probe"),
+                         &DCWorldExt::runtime_day_probe);
     ClassDB::bind_method(D_METHOD("get_runtime_control_state"),
                          &DCWorldExt::get_runtime_control_state);
     ClassDB::bind_method(D_METHOD("submit_player_confirmation", "action", "value", "effective_day"),

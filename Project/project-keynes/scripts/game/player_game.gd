@@ -682,6 +682,8 @@ func _process(delta: float) -> void:
 		str(_current_day()), _current_speed(), str(clock_paused), confirm_reason, fps, _sentinel_stall_count,
 		_ui_scale(), str(eco["eco_day"]), str(eco["graph"]),
 		DisplayServer.window_get_size().x, DisplayServer.window_get_size().y])
+	if not clock_paused and _current_speed() > 0.0:
+		_print_runtime_day_probe(int(_current_day()), confirm_reason)
 	# 主线程在跑、日期在涨、经济日结却停住 → 这是"经济不动"的唯一可判定信号。
 	# 连续 3 天不推进就打一行，日志里一眼能看到卡在哪一侧。
 	var day := int(_current_day())
@@ -701,6 +703,37 @@ func _process(delta: float) -> void:
 			int(eco["last_committed_day"]), str(eco["market_runtime_mode"])])
 	_sentinel_last_ms = now
 	_sentinel_frames = 0
+
+
+var _probe_missing_noted := false
+
+
+## 某一步已经停了 2 秒以上就打一行。年报/叙事这种界面上已经写明的确认不再重复。
+func _print_runtime_day_probe(day: int, confirm_reason: String) -> void:
+	if _runtime_host == null or not _runtime_host.has_method("get_generator"):
+		return
+	var generator = _runtime_host.get_generator()
+	if generator == null or not generator.has_method("get_data_core_world_ext"):
+		return
+	var ext = generator.get_data_core_world_ext()
+	if ext == null or not ext.has_method("runtime_day_probe"):
+		if not _probe_missing_noted:
+			_probe_missing_noted = true
+			print("[day-probe] runtime_day_probe missing")
+		return
+	var probe: Dictionary = ext.runtime_day_probe()
+	var age := int(probe.get("age_ms", 0))
+	if age < 2000:
+		return
+	var phase := str(probe.get("phase", ""))
+	if phase == "player_wait" and not confirm_reason.is_empty():
+		return
+	print("[day-probe] day=%d phase=%s domain=%s held_ms=%d stall=0x%x missing=0x%x econ_day=%d econ=%s/%s econ_ms=%d confirm=%s" % [
+		day, phase, str(probe.get("domain", "")), age,
+		int(probe.get("stall_mask", 0)), int(probe.get("missing_mask", 0)),
+		int(probe.get("econ_day", -1)), str(probe.get("econ_stage", "")),
+		str(probe.get("econ_substage", "")), int(probe.get("econ_age_ms", 0)),
+		confirm_reason])
 
 
 ## 经济日结水位 + 原生图是否在跑。失败时返回 -1 / false，绝不抛错（哨兵不能拖垮主循环）。

@@ -76,7 +76,7 @@ bool NativeEconomyRuntime::run_epoch_open_prelude_drain(
         if (!service_country_economy_asset_peer(64, error)) {
             if (is_asset_pending(error)) {
                 _executed_stage = Stage::EPOCH_BEGIN;
-                _executed_substage = "country_asset_peer_pending";
+                mark_live_substage("country_asset_peer_pending");
                 mark_pending(error);
                 return true;
             }
@@ -87,9 +87,9 @@ bool NativeEconomyRuntime::run_epoch_open_prelude_drain(
         if (_fiscal_reservation_continuation.active ||
             _epoch_begin_post_fiscal_pending) {
             _executed_stage = Stage::EPOCH_BEGIN;
-            _executed_substage = _fiscal_reservation_continuation.active
+            mark_live_substage(_fiscal_reservation_continuation.active
                                      ? "fiscal_reserve"
-                                     : "fiscal_finalize";
+                                     : "fiscal_finalize");
             const int64_t fiscal_day = _epoch_begin_pending_day >= 0
                                            ? _epoch_begin_pending_day
                                            : day_index;

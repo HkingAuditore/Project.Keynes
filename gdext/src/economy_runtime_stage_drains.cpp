@@ -190,7 +190,7 @@ bool NativeEconomyRuntime::run_government_research_drain(int64_t &work_done,
         if (!service_country_economy_asset_peer(64, error)) {
             if (runtime_country_asset_pending_reason(error)) {
                 error = "country_research_peer_results";
-                _executed_substage = "country_asset_peer_pending";
+                mark_live_substage("country_asset_peer_pending");
                 return false;
             }
             fail(error.empty() ? "country_economy_research_peer_failed" : error);
@@ -232,7 +232,7 @@ bool NativeEconomyRuntime::run_government_research_drain(int64_t &work_done,
             !service_country_economy_asset_peer(64, error)) {
             if (runtime_country_asset_pending_reason(error)) {
                 error = "country_research_peer_results";
-                _executed_substage = "era_asset_peer_pending";
+                mark_live_substage("era_asset_peer_pending");
                 return false;
             }
             fail(error.empty() ? "country_economy_era_peer_failed" : error);
@@ -245,7 +245,7 @@ bool NativeEconomyRuntime::run_government_research_drain(int64_t &work_done,
         ++work_done;
         if (era_procurement_parked()) {
             error = "country_research_peer_results";
-            _executed_substage = "era_asset_peer_pending";
+            mark_live_substage("era_asset_peer_pending");
             return false;
         }
     }
@@ -315,6 +315,10 @@ bool NativeEconomyRuntime::run_structural_commit_drain(int64_t &work_done,
     if (_structural_cursor < n) {
         error = "structural_commit_guard_exhausted";
         fail(error);
+        return false;
+    }
+    if (!run_domestic_free_migration(error)) {
+        fail(error.empty() ? "domestic_free_migration_failed" : error);
         return false;
     }
     int64_t merchant_repairs = 0;

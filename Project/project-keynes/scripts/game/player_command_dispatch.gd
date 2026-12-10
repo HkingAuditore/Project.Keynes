@@ -129,6 +129,12 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 				int(args.get("center_cell", args.get("cell", -1))),
 				effective_day,
 				sequence)
+		PlayerController.COMMAND_COUNTRY_MOVE_CAPITAL:
+			result = facade.submit_move_capital(
+				owner._player_country_handle,
+				int(args.get("cell", -1)),
+				effective_day,
+				sequence)
 		PlayerController.COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS:
 			result = facade.submit_district_boundary_changes(
 				owner._player_country_handle,

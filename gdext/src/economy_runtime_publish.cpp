@@ -44,7 +44,7 @@ bool NativeEconomyRuntime::publish_epoch_slice(
     const PublishPhase executed_phase = _publish_phase;
     EconomyCostProbe probe(publish_phase_name(executed_phase), _current_day.get());
     const int64_t work_before = work_done;
-    _executed_substage = publish_phase_name(executed_phase);
+    mark_live_substage(publish_phase_name(executed_phase));
     const size_t budget = static_cast<size_t>(PUBLISH_ENTRIES_PER_SLICE);
     const size_t audit_budget = static_cast<size_t>(
         PUBLISH_AUDIT_ENTRIES_PER_SLICE);
@@ -579,8 +579,8 @@ bool NativeEconomyRuntime::publish_epoch_slice(
         const TradePlanInitPhase init_executed =
             _trade_plan_init.phase == TradePlanInitPhase::IDLE
             ? TradePlanInitPhase::COMPONENT_PREPARE : _trade_plan_init.phase;
-        _executed_substage = std::string("trade_init.") +
-            trade_plan_init_phase_name(init_executed);
+        mark_live_substage(std::string("trade_init.") +
+            trade_plan_init_phase_name(init_executed));
         const bool init_in_progress =
             _trade_plan_init.phase != TradePlanInitPhase::IDLE &&
             _trade_plan_init.phase != TradePlanInitPhase::DONE;

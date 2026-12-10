@@ -309,9 +309,21 @@
             const int64_t source_disposable = unemployed_disposable_income(pool);
             // Apply the entry-savings gate before proportional allocation so a
             // gated vacancy cannot reserve unemployed moves it will never take.
-            if (!entry_savings_allows(pool,
-                    _signatures[source_signature].profession_id,
-                    candidate.profession))
+            // Basic craft/industrial roles (<= 5 entry days, e.g. artisan and
+            // industrial_worker) and persistently vacant lots (`owner_vacancy_cycles > 0`)
+            // waive the savings gate for the unemployed pool: otherwise a
+            // cash-depleted unemployed cohort can never re-enter existing
+            // profitable workshops, which also caps employee hiring and blocks
+            // investment via ACTIVE_OWNER_VACANCY.
+            const auto candidate_group = building_view(
+                static_cast<size_t>(candidate.group));
+            const bool waive_unemployed_entry_savings =
+                entry_savings_days(candidate.profession) <= 5 ||
+                candidate_group.owner_vacancy_cycles > 0;
+            if (!waive_unemployed_entry_savings &&
+                    !entry_savings_allows(pool,
+                        _signatures[source_signature].profession_id,
+                        candidate.profession))
                 return deny(EMPLOYMENT_REJECTION_ENTRY_SAVINGS);
             const int64_t improvement = improvement_q16(
                 source_disposable, candidate.target_disposable);

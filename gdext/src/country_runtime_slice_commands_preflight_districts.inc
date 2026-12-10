@@ -115,6 +115,55 @@
             mark_country(slot);
             event_country_handle = command.target_handle;
             event_new_country_slot = slot;
+        } else if (command.opcode == COMMAND_MOVE_CAPITAL) {
+            int32_t slot = -1;
+            if (!staged_handle(command.target_handle, slot)) {
+                error = "country_handle_invalid";
+                break;
+            }
+            if (command.cell < 0 || command.cell >= _cell_count ||
+                _is_water[static_cast<size_t>(command.cell)] != 0 ||
+                owner_of(command.cell) != slot ||
+                slot >= static_cast<int32_t>(batch.countries.capital_cell.size())) {
+                error = "country_capital_target_invalid";
+                break;
+            }
+            const int32_t old_capital =
+                batch.countries.capital_cell[static_cast<size_t>(slot)];
+            if (old_capital == command.cell) {
+                error = "country_capital_unchanged";
+                break;
+            }
+            AdminDistrict *capital_district = nullptr;
+            bool seat_taken = false;
+            for (AdminDistrict &district : batch.admin_districts) {
+                if (district.country_slot != slot) continue;
+                if (district.center_cell == command.cell) seat_taken = true;
+                if (old_capital >= 0 && district.center_cell == old_capital)
+                    capital_district = &district;
+            }
+            if (seat_taken) {
+                error = "country_admin_district_center_exists";
+                break;
+            }
+            // The capital district is the protected seat. It follows the
+            // capital so its name, tax policy and id stay put.
+            if (capital_district != nullptr) {
+                const int32_t moved_id = capital_district->district_id;
+                capital_district->center_cell = command.cell;
+                for (auto lock = batch.cell_district_override.begin();
+                     lock != batch.cell_district_override.end();) {
+                    if (lock->second == moved_id)
+                        lock = batch.cell_district_override.erase(lock);
+                    else
+                        ++lock;
+                }
+            }
+            batch.countries.capital_cell[static_cast<size_t>(slot)] = command.cell;
+            ++batch.countries.state_version[static_cast<size_t>(slot)];
+            mark_country(slot);
+            event_country_handle = command.target_handle;
+            event_new_country_slot = slot;
         } else if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT ||
                    command.opcode == COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT) {
             int32_t slot = -1;

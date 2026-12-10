@@ -167,6 +167,14 @@ bool NativeCountryRuntime::validate_admission_command(
             return false;
         }
     }
+    if (command.opcode == COMMAND_MOVE_CAPITAL) {
+        if (command.target_handle == 0 || command.cell < 0 ||
+            command.cell >= _cell_count ||
+            _is_water[static_cast<size_t>(command.cell)] != 0) {
+            error = "country_capital_command_invalid";
+            return false;
+        }
+    }
     if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT) {
         if (command.target_handle == 0 || command.aux <= 0 || command.cell < 0 ||
             command.cell >= _cell_count ||

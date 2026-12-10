@@ -459,15 +459,15 @@ bool NativeEconomyRuntime::run_fiscal_settlement_drain(std::string &error) {
         if (!peer_ok) {
             if (runtime_country_asset_pending_reason(error)) {
                 error = "fiscal_settlement_peer_pending";
-                _executed_substage = "country_asset_peer_pending";
+                mark_live_substage("country_asset_peer_pending");
                 return false;
             }
             fail(error.empty() ? "country_economy_fiscal_peer_failed" : error);
             return false;
         }
-        _executed_substage = _fiscal_settlement_continuation.active
+        mark_live_substage(_fiscal_settlement_continuation.active
                                  ? "country_transactions"
-                                 : "finalize";
+                                 : "finalize");
         if (!advance_fiscal_settlement(error)) {
             fail(error.empty() ? "fiscal_settlement_failed" : error);
             return false;

@@ -3,6 +3,7 @@
                     player_confirmation_block()) break;
                 const int64_t from_day = _committed_day.load(std::memory_order_acquire);
                 const int64_t day = from_day + 1;
+                note_day_probe(DayProbePhase::BoundaryLock, day);
                 // Keep the authority switch closed across the whole semantic
                 // day transaction through publication and generation release.
                 // Counting only execute_day_plan() leaves publication unprotected.
@@ -112,6 +113,7 @@
                 const uint64_t attempt_economy_signal =
                     _economy_input_signal.load(std::memory_order_acquire);
                 _worker_timing.set(RuntimeWorkerTiming::EXECUTE);
+                note_day_probe(DayProbePhase::BuildPlan, day);
                 _day_waterfall.begin(day);
                 RuntimeDayPlan day_plan = build_day_plan(
                     day, speed, environment.get(), admitted_submit_order);
@@ -302,6 +304,7 @@
                     // 主线程唯一能读到「今天缺哪个域」的地方。stall 位只描述外部
                     // 等待（环满 / peer / 经济输入），缺口既不设位也不发 CV 时它恒
                     // 为 0x0，日志里只剩一句无声的冻结；这四个值把缺口钉住。
+                    note_day_probe(DayProbePhase::DayWait, day);
                     _day_wait_day.store(day, std::memory_order_release);
                     _day_wait_missing_mask.store(missing, std::memory_order_release);
                     _day_wait_env_day.store(

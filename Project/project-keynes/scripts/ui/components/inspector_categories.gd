@@ -149,6 +149,13 @@ static func _build_overview_board(panel, host: Control, board: Dictionary) -> vo
 	chart.boundary_edit_requested.connect(func(district_id: int) -> void:
 		if panel != null and panel.has_signal("open_country_district_boundary_requested"):
 			panel.emit_signal("open_country_district_boundary_requested", district_id))
+	chart.capital_move_requested.connect(func(cell: int) -> void:
+		var ctrl = panel.get("_player_controller") if panel != null else null
+		if ctrl != null and ctrl.has_method("request_command"):
+			var res: Dictionary = ctrl.request_command(&"country.capital.move", {"cell": cell})
+			chart.note_capital_move(bool(res.get("ok", false)))
+		else:
+			chart.note_capital_move(false))
 	host.add_child(chart)
 
 

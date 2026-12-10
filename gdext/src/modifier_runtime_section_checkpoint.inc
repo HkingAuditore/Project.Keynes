@@ -112,9 +112,10 @@ bool ModifierRuntime::restore_domain(int32_t domain, const std::vector<uint8_t> 
         error = "modifier_restore_domain_mismatch";
         return false;
     }
-    if (saved_catalog != _catalog_hash &&
-        (!allow_tax_catalog_extension ||
-         saved_catalog != _legacy_catalog_hash_without_tax)) {
+    const bool catalog_matches =
+        saved_catalog == _catalog_hash ||
+        (allow_tax_catalog_extension && saved_catalog == _legacy_catalog_hash_without_tax);
+    if (!catalog_matches) {
         error = "modifier_restore_catalog_mismatch";
         return false;
     }

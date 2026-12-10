@@ -28,6 +28,13 @@
     };
     void copy_tax_sched_diag(TaxSchedDiag &out, char *stage, size_t stage_cap,
                              char *substage, size_t substage_cap) const;
+    // Worker writes these before each economy step. The main thread reads only
+    // the atomics, so a slice that never returns still names itself.
+    void mark_live_substage(const std::string &substage);
+    void publish_live_stage_probe() noexcept;
+    void copy_live_stage_probe(char *stage, size_t stage_cap,
+                               char *substage, size_t substage_cap,
+                               int64_t &day, uint64_t &age_us) const noexcept;
     // Phase-2.4.4.1: StageOps epoch-open prelude (peer/fiscal/trade/start_epoch).
     // Mirrors compact idle-open semantics without entering graph stages.
     bool run_epoch_open_prelude_drain(int64_t day_index, int64_t &work_done,

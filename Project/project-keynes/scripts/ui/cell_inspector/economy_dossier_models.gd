@@ -445,10 +445,12 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 		var gname = String(grp.get("name", "消费"))
 		var sat_str = String(grp.get("satisfaction", ""))
 		var sat_ratio = float(grp.get("satisfaction_ratio",
-			_parse_leading_float(sat_str, 100.0) / 100.0 if not sat_str.is_empty() else 1.0))
-		var clamped_sat = clampf(sat_ratio, 0.0, 1.0)
+			_parse_leading_float(sat_str, 100.0) / 100.0 if not sat_str.is_empty() else -1.0))
+		var sat_available = sat_ratio >= 0.0
+		var clamped_sat = clampf(sat_ratio, 0.0, 1.0) if sat_available else 0.0
 		var grp_cost_raw = int(grp.get("daily_cost_raw", 0))
-		var right_text = sat_str.trim_prefix("满足 ") if not sat_str.is_empty() else "%.0f%%" % (clamped_sat * 100.0)
+		var right_text = (sat_str.trim_prefix("满足 ") if not sat_str.is_empty() else "%.0f%%" % (clamped_sat * 100.0)) \
+			if sat_available else "待结算"
 		if grp_cost_raw > 0:
 			right_text = "%s · 支 %s" % [
 				right_text,
@@ -460,8 +462,9 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			"icon": &"population.heart",
 			"value": clamped_sat,
 			"text": right_text,
-			"color": UITokens.DOSSIER_OXBLOOD if clamped_sat < 0.45 else (UITokens.DOSSIER_BRASS if clamped_sat < 0.75 else UITokens.DOSSIER_VERDIGRIS),
-			"tooltip": "用途【%s】%s" % [gname, quality_tip if not quality_tip.is_empty() else (sat_str if not sat_str.is_empty() else right_text)],
+			"color": (UITokens.DOSSIER_OXBLOOD if clamped_sat < 0.45 else (UITokens.DOSSIER_BRASS if clamped_sat < 0.75 else UITokens.DOSSIER_VERDIGRIS)) \
+				if sat_available else UITokens.DOSSIER_INK_MUTED,
+			"tooltip": "用途【%s】%s" % [gname, quality_tip if not quality_tip.is_empty() else (sat_str if not sat_str.is_empty() else ("等待下一次市场结算采样" if not sat_available else right_text))],
 		})
 
 	var demand_rows: Array = row.get("demand_rows", [])

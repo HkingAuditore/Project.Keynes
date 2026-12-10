@@ -162,6 +162,7 @@ static func _build_admin_district_card(owner: CellInspectorViewModel, cell_index
 		"color": swatch_col,
 		"is_center": bool(info.get("is_center", false)),
 		"is_capital_district": is_cap,
+		"capital_cell": int(country_summary.get("capital_cell", -1)),
 		"has_custom_tax": bool(info.get("has_custom_tax", false)) or not bool(tax_summary.get("empty", true)),
 		"tax_summary": tax_summary,
 		"district_count": district_count,

@@ -77,7 +77,8 @@ void NativeEconomyRuntime::fill_colonization_kit_buffer(
     };
     auto fill_group = [&](int64_t required,
                           std::vector<BufferCandidate> candidates,
-                          bool required_for_launch = true) {
+                          bool required_for_launch = true,
+                          int32_t forecast_good = -1) {
         int64_t remaining = std::max<int64_t>(0, required);
         if (required_for_launch)
             kit.bridge_required_units = saturating_add(kit.bridge_required_units,
@@ -122,7 +123,15 @@ void NativeEconomyRuntime::fill_colonization_kit_buffer(
         }
         if (remaining > 0 && reserve != nullptr && reserve->forecast_missing &&
             !candidates.empty()) {
-            const BufferCandidate &candidate = candidates.front();
+            const BufferCandidate *chosen = &candidates.front();
+            if (forecast_good >= 0) {
+                for (const BufferCandidate &candidate : candidates) {
+                    if (candidate.good_id != forecast_good) continue;
+                    chosen = &candidate;
+                    break;
+                }
+            }
+            const BufferCandidate &candidate = *chosen;
             int64_t physical = mul_div_sat(remaining, candidate.contribution_denominator,
                 candidate.contribution_numerator, sat);
             if (mul_div_sat(physical, candidate.contribution_numerator,
@@ -220,32 +229,83 @@ void NativeEconomyRuntime::fill_colonization_kit_buffer(
             int64_t wanted = saturating_mul(item.quantity, row.count, sat);
             wanted = saturating_mul(wanted, tool_days, sat);
             if (wanted <= 0) continue;
+            // Same substitute gate and ranking as production inputs. Stock or
+            // an offered supply admits the good even when this cell has no
+            // producer building. An empty shelf admits only a good the source
+            // can start making, so a locked tool never becomes a phantom buy.
+            // The shortfall is purchased as that ranked good, not as the
+            // earliest catalog entry.
+            struct RankedTool {
+                BufferCandidate candidate;
+                int64_t coverage_q16 = 0;
+                int64_t cold_cover_q16 = 0;
+                int64_t effective_price = 0;
+            };
+            std::vector<RankedTool> ranked;
+            ranked.reserve(static_cast<size_t>(item.candidate_count));
+            for (int32_t candidate_index = item.candidate_begin;
+                 candidate_index < item.candidate_begin + item.candidate_count;
+                 ++candidate_index) {
+                if (candidate_index < 0 || candidate_index >=
+                        static_cast<int32_t>(_building_input_candidates.size()))
+                    continue;
+                const InputCandidate &candidate =
+                    _building_input_candidates[candidate_index];
+                const int32_t good = candidate.good_id;
+                if (!good_input_candidate_available(source_cell, good, false))
+                    continue;
+                bool seen = false;
+                for (const RankedTool &row : ranked)
+                    if (row.candidate.good_id == good) seen = true;
+                if (seen) continue;
+                const int32_t efficiency = std::max<int32_t>(
+                    1, candidate.efficiency_q16);
+                int64_t physical = mul_div_sat(wanted, Q16_ONE, efficiency, sat);
+                if (mul_div_sat(physical, efficiency, Q16_ONE, sat) < wanted)
+                    physical = saturating_add(physical, 1, sat);
+                const int64_t stock = spare_stock(good);
+                const int32_t signal = market_signal_index(source_cell, good);
+                const int64_t supply = signal >= 0 &&
+                        signal < static_cast<int32_t>(
+                            _market_signals.offered_supply_ema.size())
+                    ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal])
+                    : 0;
+                const int64_t incoming = saturating_add(stock,
+                    saturating_mul(supply, tool_days, sat), sat);
+                const int64_t coverage = physical > 0
+                    ? std::min<int64_t>(Q16_ONE, mul_div_sat(
+                        incoming, Q16_ONE, physical, sat))
+                    : Q16_ONE;
+                const int64_t cold_cover = (stock <= 0 && supply <= 0)
+                    ? startup_producer_hard_input_cover_q16(source_cell, good, sat)
+                    : Q16_ONE;
+                const int32_t market_index = market_store().cell_to_market[source_cell];
+                const int64_t price = mul_div_sat(
+                    market_store().price[market_store().index(market_index, good)],
+                    Q16_ONE, efficiency, sat);
+                ranked.push_back({{good, efficiency, Q16_ONE},
+                    coverage, cold_cover, price});
+            }
+            std::sort(ranked.begin(), ranked.end(),
+                [&](const RankedTool &a, const RankedTool &b) {
+                    return startup_candidate_better(
+                        a.coverage_q16, a.cold_cover_q16, a.effective_price,
+                        a.candidate.good_id,
+                        b.coverage_q16, b.cold_cover_q16, b.effective_price,
+                        b.candidate.good_id);
+                });
             std::vector<BufferCandidate> candidates;
-            candidates.reserve(static_cast<size_t>(item.candidate_count));
-            for (int32_t pass = 0; pass < 2; ++pass) {
-                for (int32_t candidate_index = item.candidate_begin;
-                     candidate_index < item.candidate_begin + item.candidate_count;
-                     ++candidate_index) {
-                    if (candidate_index < 0 || candidate_index >=
-                            static_cast<int32_t>(_building_input_candidates.size()))
-                        continue;
-                    const InputCandidate &candidate =
-                        _building_input_candidates[candidate_index];
-                    const bool preferred = candidate.good_id ==
-                        item.preferred_good_id;
-                    if ((pass == 0) != preferred) continue;
-                    // A tool the source country has not unlocked is not
-                    // part of the kit, even when the market holds stock.
-                    if (!good_production_available(source_cell,
-                            candidate.good_id, false)) continue;
-                    add_candidate(candidates, candidate.good_id,
-                        std::max<int32_t>(1, candidate.efficiency_q16), Q16_ONE);
-                }
+            candidates.reserve(ranked.size());
+            int32_t forecast_good = -1;
+            for (const RankedTool &row : ranked) {
+                if (forecast_good < 0) forecast_good = row.candidate.good_id;
+                candidates.push_back(row.candidate);
             }
             // Soft production inputs improve yield but are not required to
             // operate the camp. Buy what is available without making the
             // missing remainder a departure gate, even after tools unlock.
-            fill_group(wanted, candidates, item.required_q16 >= Q16_ONE);
+            fill_group(wanted, candidates, item.required_q16 >= Q16_ONE,
+                forecast_good);
         }
     }
     std::sort(kit.missing_good_ids.begin(), kit.missing_good_ids.end());

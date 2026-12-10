@@ -146,6 +146,7 @@
                                 bool *source_drained_out = nullptr,
                                 uint64_t preferred_family_handle = 0,
                                 bool preferred_family_strict = false);
+    bool run_domestic_free_migration(std::string &error);
     // Cash that a move of `moved_population` from `source_slot` carries on the
     // live state, resolved through the same rule the write applies
     // (economy_cohort_move_cash.h cohort_move_cash). Fills _family_move_plan as

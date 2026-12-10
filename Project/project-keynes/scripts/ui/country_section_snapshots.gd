@@ -236,18 +236,27 @@ static func _present_political_regime(snapshot: Dictionary,
 	var capability_bits := int(snapshot.get("capability_bits", 0))
 	var can_build := capability_keys.has("treasury_construction") \
 		or (capability_bits & 1) != 0
+	var can_migrate := capability_keys.has("domestic_free_migration") \
+		or (capability_bits & 2) != 0
 	var current_capabilities: Array = []
 	if can_build:
 		current_capabilities.append({"label": "国库建造"})
+	if can_migrate:
+		current_capabilities.append({"label": "国内自由流动"})
 	var gates := {}
 	for raw_definition in definitions:
 		var definition: Dictionary = raw_definition
 		var id := String(definition.get("id", ""))
 		var keys := PackedStringArray(definition.get("capability_keys", PackedStringArray()))
 		var has_build := keys.has("treasury_construction")
+		var has_migrate := keys.has("domestic_free_migration")
 		if id == regime_id and capability_bits != 0:
 			has_build = (capability_bits & 1) != 0
-		gates[id] = {"treasury_construction": has_build}
+			has_migrate = (capability_bits & 2) != 0
+		gates[id] = {
+			"treasury_construction": has_build,
+			"domestic_free_migration": has_migrate,
+		}
 	return {
 		"available": true,
 		"regime_id": regime_id,
@@ -257,6 +266,7 @@ static func _present_political_regime(snapshot: Dictionary,
 		"capability_keys": capability_keys,
 		"capability_bits": capability_bits,
 		"can_treasury_construction": can_build,
+		"can_domestic_free_migration": can_migrate,
 		"current_id": regime_id,
 		"current_name": String(current.get("display_name", regime_id)),
 		"current_detail": String(current.get("detail", "")),

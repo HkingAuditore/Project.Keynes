@@ -51,6 +51,8 @@ const COMMAND_ADMIN_DISTRICT_REMOVE := &"country.admin.district.remove"
 
 const COMMAND_ADMIN_DISTRICT_MOVE := &"country.admin.district.move"
 
+const COMMAND_COUNTRY_MOVE_CAPITAL := &"country.capital.move"
+
 ## 手动划界:`cells` 为按点击顺序排列的地块;每格收一次行政支出。
 const COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS := &"country.admin.district.assign_cells"
 
@@ -297,6 +299,9 @@ static func _validate_command_args(
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")
 			if int(args.get("center_cell", args.get("cell", -1))) < 0:
 				return _result(false, "invalid_cell", "新治所在地块编号无效。")
+		COMMAND_COUNTRY_MOVE_CAPITAL:
+			if int(args.get("cell", -1)) < 0:
+				return _result(false, "invalid_cell", "迁都目标地块编号无效。")
 		COMMAND_ADMIN_DISTRICT_ASSIGN_CELLS:
 			if int(args.get("district_id", 0)) <= 0:
 				return _result(false, "invalid_district", "缺少有效的行政区划标识。")

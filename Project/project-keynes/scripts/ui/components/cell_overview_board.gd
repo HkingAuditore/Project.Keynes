@@ -6,10 +6,15 @@ class_name CellOverviewBoard
 ## 生产效率只写当地合计的百分数，例如「农业+4%」。
 
 signal boundary_edit_requested(district_id: int)
+signal capital_move_requested(cell: int)
 
 var _model: Dictionary = {}
 var _boundary_btn_rect: Rect2 = Rect2()
 var _boundary_btn_hovered := false
+var _capital_btn_rect: Rect2 = Rect2()
+var _capital_btn_hovered := false
+var _capital_armed := false
+var _capital_sent := false
 
 
 func _init() -> void:
@@ -19,6 +24,8 @@ func _init() -> void:
 
 func set_model(model: Dictionary) -> void:
 	_model = model
+	_capital_armed = false
+	_capital_sent = false
 	custom_minimum_size = Vector2(0.0, _measure())
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_start_animation()
@@ -82,6 +89,28 @@ func _draw_district(y: float) -> float:
 		right_edge = _boundary_btn_rect.position.x - 8.0
 	else:
 		_boundary_btn_rect = Rect2()
+	var can_move := bool(district.get("can_move_capital", false))
+	if can_move and not _capital_sent:
+		var move_label := "确认迁都" if _capital_armed else "迁都"
+		var move_w := _text_width(move_label, 12, "sans_strong") + 14.0
+		_capital_btn_rect = Rect2(right_edge - move_w, y + 1.0, move_w, 20.0)
+		var move_accent := UITokens.ACCENT
+		var move_fill := Color(move_accent.r, move_accent.g, move_accent.b, 0.22 if _capital_btn_hovered or _capital_armed else 0.10)
+		var move_border := Color(move_accent.r, move_accent.g, move_accent.b, 0.85 if _capital_btn_hovered or _capital_armed else 0.45)
+		draw_rect(_capital_btn_rect, move_fill, true)
+		draw_rect(_capital_btn_rect, move_border, false, 1.0)
+		_text(Vector2(_capital_btn_rect.position.x, y + 15.0), move_label, 12,
+			UITokens.DOSSIER_INK, "sans_strong", HORIZONTAL_ALIGNMENT_CENTER, move_w)
+		right_edge = _capital_btn_rect.position.x - 8.0
+	elif _capital_sent:
+		var sent_label := "已提交"
+		var sent_w := _text_width(sent_label, 12, "sans_strong") + 14.0
+		_capital_btn_rect = Rect2()
+		_text(Vector2(right_edge - sent_w, y + 15.0), sent_label, 12,
+			UITokens.DOSSIER_INK_MUTED, "sans_strong", HORIZONTAL_ALIGNMENT_CENTER, sent_w)
+		right_edge -= sent_w + 8.0
+	else:
+		_capital_btn_rect = Rect2()
 	var meta := ""
 	if bool(district.get("is_center", false)):
 		meta = "治所"
@@ -94,19 +123,41 @@ func _draw_district(y: float) -> float:
 	return y + 28.0
 
 
+func note_capital_move(ok: bool) -> void:
+	_capital_armed = false
+	_capital_sent = ok
+	queue_redraw()
+
+
 func _gui_input(event: InputEvent) -> void:
-	if _boundary_btn_rect.size.x <= 0.0:
+	if _boundary_btn_rect.size.x <= 0.0 and _capital_btn_rect.size.x <= 0.0:
 		return
 	if event is InputEventMouseMotion:
-		var over := _boundary_btn_rect.has_point((event as InputEventMouseMotion).position)
-		if over != _boundary_btn_hovered:
-			_boundary_btn_hovered = over
-			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if over else Control.CURSOR_ARROW
+		var motion := event as InputEventMouseMotion
+		var over_boundary := _boundary_btn_rect.has_point(motion.position)
+		var over_capital := _capital_btn_rect.has_point(motion.position)
+		var cursor := Control.CURSOR_POINTING_HAND if over_boundary or over_capital else Control.CURSOR_ARROW
+		if over_boundary != _boundary_btn_hovered or over_capital != _capital_btn_hovered \
+				or mouse_default_cursor_shape != cursor:
+			_boundary_btn_hovered = over_boundary
+			_capital_btn_hovered = over_capital
+			mouse_default_cursor_shape = cursor
 			queue_redraw()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed \
-				and _boundary_btn_rect.has_point(mb.position):
+		if mb.button_index != MOUSE_BUTTON_LEFT or not mb.pressed:
+			return
+		if _capital_btn_rect.has_point(mb.position):
+			if not _capital_armed:
+				_capital_armed = true
+				queue_redraw()
+			else:
+				var cell := int((_model.get("district", {}) as Dictionary).get("cell", -1))
+				if cell >= 0:
+					capital_move_requested.emit(cell)
+			accept_event()
+			return
+		if _boundary_btn_rect.has_point(mb.position):
 			var did := int((_model.get("district", {}) as Dictionary).get("district_id", 0))
 			if did > 0:
 				boundary_edit_requested.emit(did)
@@ -114,8 +165,9 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT and _boundary_btn_hovered:
+	if what == NOTIFICATION_MOUSE_EXIT and (_boundary_btn_hovered or _capital_btn_hovered):
 		_boundary_btn_hovered = false
+		_capital_btn_hovered = false
 		mouse_default_cursor_shape = Control.CURSOR_ARROW
 		queue_redraw()
 

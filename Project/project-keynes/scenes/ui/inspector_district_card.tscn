@@ -193,6 +193,12 @@ custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 theme_type_variation = &"PKTabButton"
 
+[node name="MoveCapitalBtn" type="Button" parent="Body/BtnRow"]
+visible = false
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_type_variation = &"PKTabButton"
+
 [node name="RemoveBtn" type="Button" parent="Body/BtnRow"]
 visible = false
 custom_minimum_size = Vector2(0, 38)

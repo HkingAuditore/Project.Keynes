@@ -72,6 +72,8 @@ enum Opcode {
 	CLEAR_DISTRICT_TAX_DEFAULT = 37,
 	ASSIGN_CELL_TO_DISTRICT = 38,
 	CLEAR_CELL_DISTRICT_ASSIGNMENT = 39,
+	## cell = 新首都。首都直辖区保留编号、名称和税率，治所跟着迁过去。
+	MOVE_CAPITAL = 40,
 }
 
 enum TaxKind {
@@ -515,6 +517,15 @@ func submit_remove_admin_district(handle: int, district_id: int, effective_day: 
 func submit_move_admin_district(handle: int, district_id: int, center_cell: int, effective_day: int, sequence: int = 0) -> Dictionary:
 	return submit([DistrictFacade.move_command(Opcode.MOVE_ADMIN_DISTRICT, handle, district_id, center_cell, effective_day, sequence)])
 
+func submit_move_capital(handle: int, cell: int, effective_day: int, sequence: int = 0) -> Dictionary:
+	return submit([{
+		"opcode": Opcode.MOVE_CAPITAL,
+		"target_handle": handle,
+		"cell": cell,
+		"effective_day": effective_day,
+		"sequence": sequence,
+	}])
+
 func submit_rename_admin_district(handle: int, district_id: int, display_name: String, effective_day: int, sequence: int = 0) -> Dictionary:
 	return submit([DistrictFacade.rename_command(Opcode.RENAME_ADMIN_DISTRICT, handle, district_id, display_name, effective_day, sequence)])
 
@@ -656,7 +667,11 @@ func has_political_capability(handle: int, capability: StringName) -> bool:
 		for raw_key in definition.capability_keys:
 			if String(raw_key) == String(capability):
 				return true
-	return capability == &"treasury_construction" and (bits & 1) != 0
+	if capability == &"treasury_construction":
+		return (bits & 1) != 0
+	if capability == &"domestic_free_migration":
+		return (bits & 2) != 0
+	return false
 
 func set_political_regime(handle: int, regime_id: StringName,
 		effective_day: int, sequence: int) -> Dictionary:

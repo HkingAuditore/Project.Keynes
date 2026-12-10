@@ -145,34 +145,26 @@ bool ModifierRuntime::compile_catalog(const Dictionary &catalog,
         definitions.push_back(std::move(definition));
     }
 
-    uint64_t hash = 1469598103934665603ULL;
-    for (const StatDefinition &stat : stats) {
-        hash = fnv_string(hash, stat.key);
-        hash = fnv_mix(hash, &stat.domain, sizeof(stat.domain));
-        hash = fnv_mix(hash, &stat.min_value, sizeof(stat.min_value));
-        hash = fnv_mix(hash, &stat.max_value, sizeof(stat.max_value));
-    }
-    for (const Definition &definition : definitions) {
-        hash = fnv_string(hash, definition.key);
-        hash = fnv_mix(hash, &definition.version, sizeof(definition.version));
-    }
-    for (const TermDefinition &term : terms)
-        hash = fnv_catalog_term(hash, term.stat_id, term.add, term.factor);
-    uint64_t legacy_hash = 1469598103934665603ULL;
-    for (const StatDefinition &stat : stats) {
-        if (stat.key.rfind("country.tax.", 0) == 0) continue;
-        legacy_hash = fnv_string(legacy_hash, stat.key);
-        legacy_hash = fnv_mix(legacy_hash, &stat.domain, sizeof(stat.domain));
-        legacy_hash = fnv_mix(legacy_hash, &stat.min_value, sizeof(stat.min_value));
-        legacy_hash = fnv_mix(legacy_hash, &stat.max_value, sizeof(stat.max_value));
-    }
-    for (const Definition &definition : definitions) {
-        legacy_hash = fnv_string(legacy_hash, definition.key);
-        legacy_hash = fnv_mix(
-            legacy_hash, &definition.version, sizeof(definition.version));
-    }
-    for (const TermDefinition &term : terms)
-        legacy_hash = fnv_catalog_term(legacy_hash, term.stat_id, term.add, term.factor);
+    auto compute_catalog_hash = [&](bool skip_tax_stats) -> uint64_t {
+        uint64_t h = 1469598103934665603ULL;
+        for (const StatDefinition &stat : stats) {
+            if (skip_tax_stats && stat.key.rfind("country.tax.", 0) == 0) continue;
+            h = fnv_string(h, stat.key);
+            h = fnv_mix(h, &stat.domain, sizeof(stat.domain));
+            h = fnv_mix(h, &stat.min_value, sizeof(stat.min_value));
+            h = fnv_mix(h, &stat.max_value, sizeof(stat.max_value));
+        }
+        for (const Definition &definition : definitions) {
+            h = fnv_string(h, definition.key);
+            h = fnv_mix(h, &definition.version, sizeof(definition.version));
+        }
+        for (const TermDefinition &term : terms) {
+            h = fnv_catalog_term(h, term.stat_id, term.add, term.factor);
+        }
+        return h;
+    };
+    const uint64_t hash = compute_catalog_hash(false);
+    const uint64_t legacy_hash = compute_catalog_hash(true);
 
     _stats = std::move(stats);
     _definitions = std::move(definitions);

@@ -80,6 +80,7 @@ struct CountryApi {
     // v18: manual cell assignment (locked cells) and the administrative cash spend counter.
     static constexpr int32_t SCHEMA_VERSION = 18;
     static constexpr uint32_t CAP_TREASURY_CONSTRUCTION = 1u << 0u;
+    static constexpr uint32_t CAP_DOMESTIC_FREE_MIGRATION = 1u << 1u;
     static constexpr int64_t MONEY_SCALE = 10000;
     static constexpr int64_t GOODS_SCALE = 1000;
     // Provisional price of one boundary change (assigning or releasing one cell):
@@ -179,7 +180,10 @@ struct CountryApi {
         COMMAND_ASSIGN_CELL_TO_DISTRICT = 38,
         COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT = 39,
         COMMAND_ADMIN_DISTRICT_LAST = COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT,
-        COMMAND_OPCODE_MAX = COMMAND_ADMIN_DISTRICT_LAST,
+        // Political capital. cell = the new capital. The protected capital
+        // district keeps its id, name and tax policy and moves its seat here.
+        COMMAND_MOVE_CAPITAL = 40,
+        COMMAND_OPCODE_MAX = COMMAND_MOVE_CAPITAL,
     };
 
     static constexpr bool command_opcode_reserved(int32_t opcode) {

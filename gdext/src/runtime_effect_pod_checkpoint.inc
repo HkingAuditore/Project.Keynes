@@ -142,7 +142,8 @@ bool RuntimeEffectPodAuthority::restore(const uint8_t *data, size_t size,
         !read_le(data, payload_end, cursor, committed_day) ||
         magic != SAVE_MAGIC || abi != RUNTIME_EFFECT_POD_ABI_VERSION ||
         catalog_version != RUNTIME_EFFECT_POD_CATALOG_VERSION ||
-        catalog_hash_value != _catalog.catalog_hash || next_transaction_id <= 0) {
+        catalog_hash_value != _catalog.catalog_hash ||
+        next_transaction_id <= 0) {
         error = "effect_pod_save_header_invalid";
         return false;
     }

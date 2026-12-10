@@ -44,6 +44,31 @@
 #include <vector>
 namespace pk {
 
+enum class DayProbePhase : uint8_t {
+    Idle = 0,
+    ClockWait = 1,
+    PlayerWait = 2,
+    DayWait = 3,
+    BuildPlan = 4,
+    ClimatePrelude = 5,
+    Domain = 6,
+    BoundaryLock = 7,
+};
+
+// Snapshot of the worker's current day step. Filled from atomics only.
+struct RuntimeDayProbeView {
+    uint8_t phase = 0;
+    uint16_t domain = 0;
+    int64_t day = -1;
+    uint64_t age_us = 0;
+    uint32_t stall_mask = 0;
+    uint32_t missing_mask = 0;
+    int64_t econ_day = -1;
+    uint64_t econ_age_us = 0;
+    char econ_stage[48]{};
+    char econ_substage[64]{};
+};
+
 struct VisionResearchState;
 struct RuntimeGoldenSnapshot;
 struct MilitaryCommandBatch;
@@ -196,6 +221,10 @@ public:
     uint32_t day_stall_reason_mask() const;
     // Worker parks: OR sticky peer bits and arm the peer-stall timeout clock.
     void note_day_stall(uint32_t bits, int64_t day);
+    // Names the step the worker has entered. A step that never returns stays
+    // visible to the main-thread heartbeat.
+    void note_day_probe(DayProbePhase phase, int64_t day, uint16_t domain = 0) noexcept;
+    void copy_day_probe(RuntimeDayProbeView &out) const noexcept;
     // 无声 park 的点名器。只写「哪个域 + 哪一行放弃的」，不参与任何调度判断。
     void note_day_park(uint32_t domain_mask, const char *reason);
     // Clear a subset of sticky stall bits. Prefer this over wiping every peer

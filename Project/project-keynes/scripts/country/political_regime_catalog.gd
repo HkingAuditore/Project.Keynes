@@ -6,8 +6,10 @@ const PoliticalRegimeDefinitionScript = preload(
 	"res://scripts/country/political_regime_definition.gd")
 
 const CAP_TREASURY_CONSTRUCTION := 1 << 0
+const CAP_DOMESTIC_FREE_MIGRATION := 1 << 1
 const CAPABILITY_BITS := {
 	"treasury_construction": CAP_TREASURY_CONSTRUCTION,
+	"domestic_free_migration": CAP_DOMESTIC_FREE_MIGRATION,
 }
 
 @export var catalog_version: int = 1
@@ -46,8 +48,7 @@ func compile_native_catalog(_country_catalog: Dictionary = {},
 		known_definitions[String(key)] = true
 	var ordered: Array[Resource] = definitions.duplicate()
 	ordered.sort_custom(func(a: Resource, b: Resource) -> bool:
-		return String((a as PoliticalRegimeDefinition).id) < \
-			String((b as PoliticalRegimeDefinition).id))
+		return String((a as PoliticalRegimeDefinition).id) < String((b as PoliticalRegimeDefinition).id))
 	var ids := PackedStringArray()
 	var bits := PackedInt32Array()
 	var catalog_hash: int = 1469598103934665603

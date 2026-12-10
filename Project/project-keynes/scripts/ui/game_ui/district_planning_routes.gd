@@ -115,6 +115,10 @@ static func reason_cn(code: String) -> String:
 			return "首都直辖区不可撤销"
 		"district_capital_cannot_be_moved":
 			return "首都直辖区不可迁治"
+		"country_capital_target_invalid":
+			return "只能把首都迁到本国的陆地"
+		"country_capital_unchanged":
+			return "这里已经是首都"
 		"country_not_bootstrapped":
 			return "国家数据尚未就绪"
 		"country_handle_invalid":

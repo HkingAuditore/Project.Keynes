@@ -263,6 +263,16 @@ int64_t NativeEconomyRuntime::tech_consumption_factor_q16(
     return std::clamp<int64_t>(factor, 1, Q16_ONE * 16);
 }
 
+int64_t NativeEconomyRuntime::wealth_reference_per_capita_for_cell(
+        int32_t cell, int64_t &sat) const {
+    const int64_t base_ref = std::max<int64_t>(1, _wealth_reference_per_capita);
+    if (cell < 0 || cell >= static_cast<int32_t>(_cell_wealth_price_index_q16.size()))
+        return base_ref;
+    const int32_t cpi_q16 = _cell_wealth_price_index_q16[static_cast<size_t>(cell)];
+    if (cpi_q16 <= 0) return base_ref;
+    return std::max<int64_t>(1, mul_div_sat(base_ref, cpi_q16, Q16_ONE, sat));
+}
+
 int64_t NativeEconomyRuntime::desired_need_units_for_actor(
         int32_t slot, int32_t need_index, int32_t dt_days,
         int64_t environment_factor_q16, int64_t composite_factor_q16,
@@ -276,9 +286,14 @@ int64_t NativeEconomyRuntime::desired_need_units_for_actor(
     const Need &need = _needs[need_index];
     const int64_t population = std::max<int64_t>(0, actor_population);
     if (population <= 0) return 0;
+    const int32_t page = slot / COHORT_PAGE_SIZE;
+    const int32_t cell = page >= 0 &&
+            page < static_cast<int32_t>(population_store().page_cell.size())
+        ? population_store().page_cell[page] : -1;
     const int64_t wealth_pc = std::max<int64_t>(0, actor_funds) / population;
+    const int64_t local_wealth_ref = wealth_reference_per_capita_for_cell(cell, sat);
     const int64_t wealth_ratio_q16 = mul_div_sat(
-        wealth_pc, Q16_ONE, _wealth_reference_per_capita, sat);
+        wealth_pc, Q16_ONE, local_wealth_ref, sat);
     int64_t wealth_factor = interpolate_household_wealth_lut(
         wealth_ratio_q16, need.wealth_lut_q16, sat);
     wealth_factor = std::clamp<int64_t>(wealth_factor,
@@ -286,10 +301,6 @@ int64_t NativeEconomyRuntime::desired_need_units_for_actor(
     int64_t desired = saturating_mul(population, need.base_qty_per_person, sat);
     desired = saturating_mul(desired, std::max(1, dt_days), sat);
     desired = mul_div_sat(desired, wealth_factor, Q16_ONE, sat);
-    const int32_t page = slot / COHORT_PAGE_SIZE;
-    const int32_t cell = page >= 0 &&
-            page < static_cast<int32_t>(population_store().page_cell.size())
-        ? population_store().page_cell[page] : -1;
     desired = mul_div_sat(
         desired, tech_consumption_factor_q16(cell, need, sat), Q16_ONE, sat);
     desired = mul_div_sat(desired, environment_factor_q16, Q16_ONE, sat);
@@ -514,11 +525,12 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
     const Plan &plan = _plans[_signatures[signature_id].plan_id];
     const int64_t population = std::max<int64_t>(1, population_store().population[slot]);
     const int64_t wealth_pc = std::max<int64_t>(0, funds_override) / population;
-    const int64_t wealth_ratio_q16 = mul_div_sat(
-        wealth_pc, Q16_ONE, _wealth_reference_per_capita, sat);
     const int32_t cell = slot >= 0 &&
             slot / COHORT_PAGE_SIZE < static_cast<int32_t>(population_store().page_cell.size())
         ? population_store().page_cell[slot / COHORT_PAGE_SIZE] : -1;
+    const int64_t local_wealth_ref = wealth_reference_per_capita_for_cell(cell, sat);
+    const int64_t wealth_ratio_q16 = mul_div_sat(
+        wealth_pc, Q16_ONE, local_wealth_ref, sat);
     const int64_t basic_living_cost = cell >= 0 &&
             cell < static_cast<int32_t>(_cell_living_cost_per_capita.size())
         ? _cell_living_cost_per_capita[cell] : 0;

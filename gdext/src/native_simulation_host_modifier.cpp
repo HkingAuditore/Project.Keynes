@@ -529,7 +529,63 @@ bool NativeSimulationHost::execute_modifier_worker_stage(
                 modifier_intents.front().scope,
                 static_cast<unsigned long long>(modifier_intents.front().source_type));
         }
-        _modifier_pod_authority.discard_plan();
+        // A stale or rejected Effect intent fails plan_day before any ACK is
+        // delivered, then the same intent is presented again on every retry.
+        // That parks the whole day on the Modifier bit. Terminal ACKs let
+        // Effect stop re-emitting; the day is then planned without them.
+        // Modifier state still rolls back, matching the failed-plan contract.
+        for (int salvage = 0; salvage < 8 && !modifier_ok; ++salvage) {
+            std::vector<RuntimeDomainAck> terminal;
+            for (const RuntimeDomainAck &ack : modifier_acks) {
+                if (ack.code == RuntimeDomainAckCode::STALE_GENERATION ||
+                    ack.code == RuntimeDomainAckCode::REJECTED)
+                    terminal.push_back(ack);
+            }
+            if (terminal.empty()) break;
+            if (effect_upstream_ok) {
+                std::string ack_error;
+                _effect_pod_authority.apply_acks(terminal, ack_error);
+            }
+            const auto still_live = std::remove_if(
+                modifier_intents.begin(), modifier_intents.end(),
+                [&terminal](const RuntimeModifierPodCommand &command) {
+                    const uint64_t id = command.request_id != 0
+                        ? command.request_id : command.source_id;
+                    for (const RuntimeDomainAck &ack : terminal) {
+                        if (ack.request_id == id ||
+                            ack.request_id == command.request_id ||
+                            (command.source_id != 0 &&
+                             ack.request_id == command.source_id))
+                            return true;
+                    }
+                    return false;
+                });
+            if (still_live == modifier_intents.end()) break;
+            const size_t dropped = static_cast<size_t>(
+                modifier_intents.end() - still_live);
+            modifier_intents.erase(still_live, modifier_intents.end());
+            _modifier_pod_authority.discard_plan();
+            modifier_acks.clear();
+            modifier_error.clear();
+            modifier_snapshot = RuntimeModifierPodSnapshot{};
+            modifier_report = RuntimeModifierPodReport{};
+            static int s_salvage_left = 8;
+            if (s_salvage_left-- > 0) {
+                pk::log_info(
+                    "[modifier-stall] day=%lld dropped_terminal_intents=%zu remaining=%zu",
+                    static_cast<long long>(day), dropped,
+                    modifier_intents.size());
+            }
+            modifier_ok = _modifier_pod_authority.plan_day(
+                day, input_generation, modifier_commands, modifier_intents,
+                modifier_snapshot, modifier_acks, modifier_report, modifier_error,
+                ideology_bridge && !_ideology_day_modifier_batches.empty()
+                    ? &_ideology_day_modifier_batches : nullptr,
+                &ideology_batch_ok,
+                /*populate_snapshot_payload=*/false);
+        }
+        if (!modifier_ok)
+            _modifier_pod_authority.discard_plan();
     }
 
     bool authority_ok = true;

@@ -440,6 +440,16 @@
     int64_t _epoch_begin_pending_day = -1;
     Stage _executed_stage = Stage::IDLE;
     std::string _executed_substage;
+    // Same-thread shadows so publish_live_stage_probe can keep the timer while
+    // a stage is still the one the worker entered. Main thread never reads them.
+    std::string _live_stage_shadow;
+    std::string _live_substage_shadow;
+    int64_t _live_stage_day_shadow = -1;
+    std::atomic<uint32_t> _live_stage_seq{0};
+    std::atomic<int64_t> _live_stage_day{-1};
+    std::atomic<uint64_t> _live_stage_since_us{0};
+    std::array<std::atomic<char>, 48> _live_stage_name{};
+    std::array<std::atomic<char>, 64> _live_substage_name{};
     PublishPhase _publish_phase = PublishPhase::PREPARE;
     size_t _publish_cursor = 0;
     bool _publish_commit_initialized = false;

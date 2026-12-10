@@ -629,6 +629,7 @@ bool NativeEconomyRuntime::decode_restore_header(
     _cell_weather_type.assign(_cell_count.get(), 0);
     _cell_cover.assign(_cell_count.get(), 0);
     _cell_living_cost_per_capita.assign(_cell_count.get(), 0);
+    _cell_wealth_price_index_q16.assign(_cell_count.get(), static_cast<int32_t>(Q16_ONE));
     _epoch_cell_development_q16.assign(_cell_count.get(), 0);
     _cell_social_pressure_level.assign(_cell_count.get(), 0);
     _cell_support_ema_q16.assign(_cell_count.get(), Q16_ONE);

@@ -192,7 +192,7 @@ func _rebuild_if_needed() -> void:
 			return da < db
 		return int(_queue_order.get(a, 99)) < int(_queue_order.get(b, 99)))
 	var signature := ",".join(parts)
-	if signature == _signature and _layout_width == size.x:
+	if signature == _signature and is_equal_approx(_layout_width, _span_width()):
 		return
 	_signature = signature
 	_researchable_count = 0
@@ -218,10 +218,22 @@ func _rebuild_if_needed() -> void:
 	_relayout()
 
 
+func _span_width() -> float:
+	var width := size.x
+	var scroll := get_parent() as ScrollContainer
+	if scroll != null and scroll.size.x > 1.0:
+		width = minf(width, scroll.size.x)
+	return width
+
+
+func _get_minimum_size() -> Vector2:
+	return Vector2(0.0, _content_height)
+
+
 func _relayout() -> void:
-	_layout_width = size.x
+	_layout_width = _span_width()
 	_items.clear()
-	var width := maxf(1.0, size.x - PAD * 2.0)
+	var width := maxf(1.0, _layout_width - PAD * 2.0)
 	var columns := clampi(int((width + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP)), 1, MAX_COLUMNS)
 	var card_width := (width - CARD_GAP * float(columns - 1)) / float(columns)
 	var y := PAD
@@ -252,7 +264,7 @@ func _relayout() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_RESIZED:
-			if not is_equal_approx(_layout_width, size.x):
+			if not is_equal_approx(_layout_width, _span_width()):
 				_relayout()
 				queue_redraw()
 		NOTIFICATION_MOUSE_EXIT:

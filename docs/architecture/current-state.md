@@ -44,7 +44,7 @@ Economy 原生门控，UI 隐藏入口只负责展示体验。
 Economy 新增稀疏的 per-(地块 × 职业) 组织度表（`StratumMobilizationStore`，`runtime_economy_stratum_mobilization.h`）。行只在职业有不满或曾在链中时存在；更新复用 `publish_country_development_facts()` 既有的 `_market_cells × for_each_in_cell` 扫描，不新增全图循环，也不新增日域。阶段 0–4 与触发哈希在 `economy_runtime_stratum_mobilization.cpp`；跨阶发 `GAMEPLAY_FACT_STRATUM_MOBILIZATION`（事件 18 / payload 26）。
 
 - 存档：PKEC `SCHEMA_VERSION` 64，`SAVE_SECTION_STRATUM_MOBILIZATION = 37`（稀疏行，跨 chunk）。
-- Country：PKCN v16 新增每国 `capital_cell`；bootstrap 包可选 `capital_cells`，缺省回退首块领地；`CREATE_COUNTRY` 把首都设为新格。首都格的组织度封顶在示威（stage 3），不会走独立。
+- Country：PKCN v16 新增每国 `capital_cell`；bootstrap 包可选 `capital_cells`，缺省回退首块领地；`CREATE_COUNTRY` 把首都设为新格。玩家可把首都迁到另一块本国陆地（`COMMAND_MOVE_CAPITAL` / `country.capital.move`，不改 PKCN 布局）。首都直辖区的治所跟随，名称和税率保留；目标格已是其他治所时拒绝。首都格的组织度封顶在示威（stage 3），不会走独立。
 - Military：每日 ration 发布时顺带 sparse 推送 per-cell 驻军人数到 Economy 的 `_cell_garrison_heads`；割地路径的 `transfer_garrison_owner(from<0)` 修复为"该格全部驻军 lot"。
 - 查询：`get_cell_mobilization_snapshot` / `get_country_mobilization_summary`；GDScript 见 `economy_facade.gd`。
 - 玩家动荡的判定、叙事与效果由后台执行，国家转移和军事效果按提交日处理。地块档案、地图告警和顶栏展示后台发布的结果。

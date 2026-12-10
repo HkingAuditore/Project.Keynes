@@ -294,7 +294,9 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
             note_procurement_cash(handle, PROCUREMENT_CASH_ERA, c.cash);
             note_non_tax_outflow(handle, NON_TAX_ERA_PROCUREMENT, c.cash);
             // Non-household demand event, same channel as expedition cargo.
-            const int32_t signal = ensure_market_signal_index(c.market, c.good);
+            const int32_t signal_cell = market_anchor_cell(c.market);
+            const int32_t signal = signal_cell >= 0
+                ? ensure_market_signal_index(signal_cell, c.good) : -1;
             if (signal >= 0 && signal < static_cast<int32_t>(
                     _epoch_nonhousehold_withdrawals.size())) {
                 _epoch_nonhousehold_withdrawals[signal] = saturating_add(

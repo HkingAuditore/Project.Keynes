@@ -620,100 +620,110 @@ Dictionary EffectRuntime::configure(const Dictionary &catalog) {
     if (!compile_era_reward_catalog(catalog, era_reward_error))
         return failure(era_reward_error.c_str());
 
-    uint64_t hash = 1469598103934665603ULL;
-    hash = fnv_value(hash, PROTOCOL_VERSION);
-    hash = fnv_value(hash, _max_instances);
-    hash = fnv_value(hash, _max_transactions);
-    hash = fnv_value(hash, _max_work_per_slice);
-    hash = fnv_value(hash, _max_native_modifier_commands);
-    hash = fnv_value(hash, _metric_count);
-    hash = fnv_value(hash, static_cast<int32_t>(_definitions.size()));
-    for (const std::string &key : _metric_keys) hash = fnv_string(hash, key);
-    for (const std::string &key : _behavior_command_keys) hash = fnv_string(hash, key);
-    for (const Definition &definition : _definitions) {
-        hash = fnv_string(hash, definition.key);
-        hash = fnv_value(hash, definition.version);
-        hash = fnv_value(hash, definition.cadence_days);
-        hash = fnv_value(hash, definition.max_work);
-        hash = fnv_value(hash, definition.enabled);
-        hash = fnv_value(hash, definition.condition_begin);
-        hash = fnv_value(hash, definition.condition_count);
-        hash = fnv_value(hash, definition.instruction_begin);
-        hash = fnv_value(hash, definition.instruction_count);
-        hash = fnv_value(hash, definition.command_begin);
-        hash = fnv_value(hash, definition.command_count);
-        hash = fnv_string(hash, definition.behavior_id);
-        hash = fnv_value(hash, definition.source_kind);
-        hash = fnv_value(hash, definition.target_domain);
-        hash = fnv_value(hash, definition.operation);
-        hash = fnv_value(hash, definition.lifecycle);
-        hash = fnv_value(hash, definition.duration_days);
-        hash = fnv_value(hash, definition.stack_policy);
-        hash = fnv_string(hash, definition.stack_key);
-        hash = fnv_value(hash, definition.max_stacks);
-        hash = fnv_value(hash, definition.priority);
-        hash = fnv_value(hash, definition.target_selector_kind);
-        hash = fnv_string(hash, definition.target_selector_id);
-        hash = fnv_value(hash, definition.target_selector_param[0]);
-        hash = fnv_value(hash, definition.target_selector_param[1]);
-        for (int32_t tier = 0; tier < 6; ++tier)
-            hash = fnv_value(hash, definition.magnitude_by_prestige_q16[tier]);
-    }
-    for (const Condition &condition : _conditions) {
-        hash = fnv_value(hash, condition.op);
-        hash = fnv_value(hash, condition.arg0);
-        hash = fnv_value(hash, condition.value);
-    }
-    for (const InstructionRow &row : _instructions) {
-        hash = fnv_value(hash, row.op);
-        hash = fnv_value(hash, row.arg0);
-        hash = fnv_value(hash, row.arg1);
-        hash = fnv_value(hash, row.value);
-    }
-    for (const CommandDefinition &command : _command_definitions) {
-        hash = fnv_value(hash, command.action);
-        hash = fnv_value(hash, command.domain);
-        hash = fnv_value(hash, command.opcode);
-        hash = fnv_value(hash, command.target_resolver);
-        hash = fnv_value(hash, command.static_target);
-        hash = fnv_value(hash, command.value_mode);
-        hash = fnv_value(hash, command.value);
-        hash = fnv_value(hash, command.duration_days);
-        hash = fnv_value(hash, command.stacks);
-        hash = fnv_string(hash, command.command_key);
-        hash = fnv_string(hash, command.definition_key);
-        for (int64_t payload_value : command.payload)
-            hash = fnv_value(hash, payload_value);
-    }
-    for (const EraRewardPool &pool : _era_reward_pools) {
-        hash = fnv_string(hash, pool.id);
-        hash = fnv_string(hash, pool.title);
-        hash = fnv_value(hash, pool.trigger_technology);
-        hash = fnv_value(hash, pool.final_pool);
-    }
-    for (const EraRewardOption &option : _era_reward_options) {
-        hash = fnv_string(hash, option.id);
-        hash = fnv_string(hash, option.title);
-        hash = fnv_string(hash, option.description);
-        hash = fnv_string(hash, option.icon);
-        hash = fnv_value(hash, option.base_weight);
-        hash = fnv_value(hash, option.fallback);
-        hash = fnv_value(hash, option.eligibility_code);
-        hash = fnv_value(hash, option.eligibility_threshold);
-        hash = fnv_value(hash, option.program_id);
-    }
-    for (const EraRewardRule &rule : _era_reward_rules) {
-        hash = fnv_value(hash, rule.code);
-        hash = fnv_value(hash, rule.threshold);
-        hash = fnv_value(hash, rule.multiplier_q16);
-        hash = fnv_value(hash, rule.signal_index);
-        hash = fnv_value(hash, rule.route_technology_begin);
-        hash = fnv_value(hash, rule.route_technology_count);
-        hash = fnv_string(hash, rule.reason);
-    }
-    for (int32_t technology : _era_reward_route_technology_indices)
-        hash = fnv_value(hash, technology);
-    _catalog_hash = hash;
+    auto compute_effect_catalog_hash = [&](size_t def_limit, size_t cond_limit,
+                                           size_t inst_limit, size_t cmd_limit) -> uint64_t {
+        uint64_t h = 1469598103934665603ULL;
+        h = fnv_value(h, PROTOCOL_VERSION);
+        h = fnv_value(h, _max_instances);
+        h = fnv_value(h, _max_transactions);
+        h = fnv_value(h, _max_work_per_slice);
+        h = fnv_value(h, _max_native_modifier_commands);
+        h = fnv_value(h, _metric_count);
+        h = fnv_value(h, static_cast<int32_t>(def_limit));
+        for (const std::string &key : _metric_keys) h = fnv_string(h, key);
+        for (const std::string &key : _behavior_command_keys) h = fnv_string(h, key);
+        for (size_t i = 0; i < def_limit; ++i) {
+            const Definition &definition = _definitions[i];
+            h = fnv_string(h, definition.key);
+            h = fnv_value(h, definition.version);
+            h = fnv_value(h, definition.cadence_days);
+            h = fnv_value(h, definition.max_work);
+            h = fnv_value(h, definition.enabled);
+            h = fnv_value(h, definition.condition_begin);
+            h = fnv_value(h, definition.condition_count);
+            h = fnv_value(h, definition.instruction_begin);
+            h = fnv_value(h, definition.instruction_count);
+            h = fnv_value(h, definition.command_begin);
+            h = fnv_value(h, definition.command_count);
+            h = fnv_string(h, definition.behavior_id);
+            h = fnv_value(h, definition.source_kind);
+            h = fnv_value(h, definition.target_domain);
+            h = fnv_value(h, definition.operation);
+            h = fnv_value(h, definition.lifecycle);
+            h = fnv_value(h, definition.duration_days);
+            h = fnv_value(h, definition.stack_policy);
+            h = fnv_string(h, definition.stack_key);
+            h = fnv_value(h, definition.max_stacks);
+            h = fnv_value(h, definition.priority);
+            h = fnv_value(h, definition.target_selector_kind);
+            h = fnv_string(h, definition.target_selector_id);
+            h = fnv_value(h, definition.target_selector_param[0]);
+            h = fnv_value(h, definition.target_selector_param[1]);
+            for (int32_t tier = 0; tier < 6; ++tier)
+                h = fnv_value(h, definition.magnitude_by_prestige_q16[tier]);
+        }
+        for (size_t i = 0; i < cond_limit; ++i) {
+            const Condition &condition = _conditions[i];
+            h = fnv_value(h, condition.op);
+            h = fnv_value(h, condition.arg0);
+            h = fnv_value(h, condition.value);
+        }
+        for (size_t i = 0; i < inst_limit; ++i) {
+            const InstructionRow &row = _instructions[i];
+            h = fnv_value(h, row.op);
+            h = fnv_value(h, row.arg0);
+            h = fnv_value(h, row.arg1);
+            h = fnv_value(h, row.value);
+        }
+        for (size_t i = 0; i < cmd_limit; ++i) {
+            const CommandDefinition &command = _command_definitions[i];
+            h = fnv_value(h, command.action);
+            h = fnv_value(h, command.domain);
+            h = fnv_value(h, command.opcode);
+            h = fnv_value(h, command.target_resolver);
+            h = fnv_value(h, command.static_target);
+            h = fnv_value(h, command.value_mode);
+            h = fnv_value(h, command.value);
+            h = fnv_value(h, command.duration_days);
+            h = fnv_value(h, command.stacks);
+            h = fnv_string(h, command.command_key);
+            h = fnv_string(h, command.definition_key);
+            for (int64_t payload_value : command.payload)
+                h = fnv_value(h, payload_value);
+        }
+        for (const EraRewardPool &pool : _era_reward_pools) {
+            h = fnv_string(h, pool.id);
+            h = fnv_string(h, pool.title);
+            h = fnv_value(h, pool.trigger_technology);
+            h = fnv_value(h, pool.final_pool);
+        }
+        for (const EraRewardOption &option : _era_reward_options) {
+            h = fnv_string(h, option.id);
+            h = fnv_string(h, option.title);
+            h = fnv_string(h, option.description);
+            h = fnv_string(h, option.icon);
+            h = fnv_value(h, option.base_weight);
+            h = fnv_value(h, option.fallback);
+            h = fnv_value(h, option.eligibility_code);
+            h = fnv_value(h, option.eligibility_threshold);
+            h = fnv_value(h, option.program_id);
+        }
+        for (const EraRewardRule &rule : _era_reward_rules) {
+            h = fnv_value(h, rule.code);
+            h = fnv_value(h, rule.threshold);
+            h = fnv_value(h, rule.multiplier_q16);
+            h = fnv_value(h, rule.signal_index);
+            h = fnv_value(h, rule.route_technology_begin);
+            h = fnv_value(h, rule.route_technology_count);
+            h = fnv_string(h, rule.reason);
+        }
+        for (int32_t technology : _era_reward_route_technology_indices)
+            h = fnv_value(h, technology);
+        return h;
+    };
+    _catalog_hash = compute_effect_catalog_hash(
+        _definitions.size(), _conditions.size(), _instructions.size(),
+        _command_definitions.size());
     _configured = true;
     reset_runtime_state();
     Dictionary out;

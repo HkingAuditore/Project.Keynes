@@ -116,6 +116,43 @@ func _run() -> void:
 		int((restored.get_country_snapshot(restored_alpha) as Dictionary).get(
 			"capital_cell", -99)) == 1)
 
+	var move_ext := _new_ext(4)
+	move_ext.configure_country(catalog, profile, 4, 14)
+	_expect("move fixture bootstraps", bool(move_ext.bootstrap_country(
+		packet, water).get("ok", false)))
+	var move_handle := int(move_ext.get_country_cell_summary(0).get("country_handle", 0))
+	_expect("move fixture starts at cell 1",
+		int((move_ext.get_country_snapshot(move_handle) as Dictionary).get(
+			"capital_cell", -99)) == 1)
+	_expect("move capital queues", bool(move_ext.submit_country_commands(_commands([{
+		"opcode": CountryFacade.Opcode.MOVE_CAPITAL,
+		"day": 0, "sequence": 1, "handle": move_handle, "cell": 0, "aux": -1,
+	}])).get("ok", false)))
+	_expect("move capital commits", bool(move_ext.run_country_slice(
+		{"day_index": 0}).get("ok", false)))
+	_expect("capital cell follows the command",
+		int((move_ext.get_country_snapshot(move_handle) as Dictionary).get(
+			"capital_cell", -99)) == 0)
+	var moved_districts: Dictionary = move_ext.get_country_districts_snapshot(move_handle)
+	var followed := false
+	for raw_district in moved_districts.get("districts", []):
+		if raw_district is Dictionary and int(raw_district.get("center_cell", -1)) == 0 \
+				and bool(raw_district.get("is_capital", false)):
+			followed = true
+	_expect("capital district seat follows the capital", followed)
+	_expect("moving onto the current capital queues", bool(
+		move_ext.submit_country_commands(_commands([{
+			"opcode": CountryFacade.Opcode.MOVE_CAPITAL,
+			"day": 1, "sequence": 2, "handle": move_handle, "cell": 0, "aux": -1,
+		}])).get("ok", false)))
+	var unchanged: Dictionary = move_ext.run_country_slice({"day_index": 1})
+	_expect("moving onto the current capital is rejected",
+		not bool(unchanged.get("ok", true))
+		and String(unchanged.get("fatal_reason", "")).find("country_capital_unchanged") >= 0)
+	_expect("rejected move leaves the capital in place",
+		int((move_ext.get_country_snapshot(move_handle) as Dictionary).get(
+			"capital_cell", -99)) == 0)
+
 
 func _new_ext(cells: int) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")

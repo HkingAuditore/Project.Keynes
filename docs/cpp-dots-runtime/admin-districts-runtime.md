@@ -6,7 +6,7 @@
 
 1. **国家层权威（`NativeCountryRuntime` / PKCN v17）**：
    - 文件：`gdext/src/country_admin_district_solver.{h,cpp}`、`gdext/src/country_runtime_districts.cpp`、`gdext/src/country_runtime_state.h`、`gdext/src/country_runtime_persistence.cpp`、`gdext/src/country_ai_runtime.cpp`。
-   - 每个国家持有 `AdminDistrict` 权威表（`district_id`、`country_slot`、`center_cell`、`tax_policy_id`、`name_override`）；首都自动作为受保护的第 1 个行政中心（不可手动撤销，迁都时自动跟随）。
+   - 每个国家持有 `AdminDistrict` 权威表（`district_id`、`country_slot`、`center_cell`、`tax_policy_id`、`name_override`）；首都自动作为受保护的第 1 个行政中心（不可手动撤销，也不可单独迁治）。玩家用 `COMMAND_MOVE_CAPITAL`（opcode 40，`country.capital.move`）把首都改到另一块本国陆地；该区保留编号、名称和税率，治所跟着过去，该区的手动划界锁定清除。目标格若已是其他治所，整条拒绝。
    - 国家上限 `district_limit` 与通行代价半径 `district_radius_cost` 随时代基础值 + Modifier 统计量（`country.admin.district_limit_bonus` / `country.admin.district_radius_bonus`）成长。
    - 多源有界 Dijkstra 求解器使用**静态基线地形（排除季节雪与洪泛）+ 互反运河减半 + 当前河运/海运科技解锁的水体走廊**，仅允许穿行本国陆地与已解锁水体走廊（禁止借道外国或中立陆地）。重叠格按最短通行代价归属（谁近归谁），等距按 `district_id` 升序打破平手；超界或无覆盖领土保持为独立单格本地市场（`_cell_district_id[cell] == -1`）。
    - 治所地块失守或易主时自动解散对应区划并在当次重算中将残余本国地块就近并入其他可达区划或退回单格本地市场。
@@ -26,7 +26,7 @@
    - 跨市场寻路使用多源多目标门户 Dijkstra：起点集合为 `{source_anchor} U source_water_portals`，终点集合为 `{dest_anchor} U dest_water_portals`（零内陆换装成本），使内陆治所可直接借助同区沿海/沿河成员地块开展水路贸易；在途订单保留物理门户格，到货按当前 `cell_to_market[destination]` 入库并按 `cell_to_market[source]` 结款，跨拆合严格守恒。
 
 4. **前台展示与玩家操作（只读已发布帧 + 命令白名单）**：
-   - 玩家命令白名单：`country.admin.district.{add,remove,set_tax_default,set_tax_override,clear_tax_override,clear_tax_policy}`。
+   - 玩家命令白名单：`country.capital.move`，以及 `country.admin.district.{add,remove,move,rename,assign_cells,clear_cells,tax.set_default,tax.clear_default,tax.set_override,tax.clear_override,tax.clear_policy}`。
    - 政务面板：`AdminDistrictsWorkspace`（`politics -> districts`）管理全部区划与区划税制。
    - 地块详情：支持设/撤行政中心（悬停调用 `preview_admin_district` 地图实时高亮覆盖预览）与「前往政务编辑区划税收」跳转。
    - 地图叠加层：`OverlayMode.MODE.ADMIN_DISTRICTS` 按区划着色、标识治所、灰度区分未覆盖散地。

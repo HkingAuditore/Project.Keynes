@@ -52,6 +52,7 @@ func _init() -> void:
 		if bool(compiled.get("ok", false)):
 			compiled.erase("ok")
 			_run_optional_tool_bridge(compiled)
+			_run_stocked_tool_substitute(compiled)
 		print("=== family colonization soft tools: %d failures ===" % _failures)
 		quit(0 if _failures == 0 else 1)
 		return
@@ -344,6 +345,7 @@ func _run_colonization_kit_cases(catalog: Dictionary) -> void:
 	_run_mixed_substitute_kit(catalog.duplicate(true))
 	_run_aggregate_food_bridge(catalog.duplicate(true))
 	_run_optional_tool_bridge(catalog.duplicate(true))
+	_run_stocked_tool_substitute(catalog.duplicate(true))
 	_run_zero_stock_partial_kit(catalog.duplicate(true))
 	_run_preparing_stock_accumulation(catalog.duplicate(true))
 	_run_preparing_population_shrink(catalog.duplicate(true))
@@ -760,6 +762,78 @@ func _run_optional_tool_bridge(catalog: Dictionary) -> void:
 		_expect("tool-short departure preserves all conservation ledgers",
 			not bool(report.get("fatal", false)) and int(report.get("goods_error", -1)) == 0
 			and int(report.get("money_error", -1)) == 0 and int(report.get("population_error", -1)) == 0)
+
+
+func _run_stocked_tool_substitute(catalog: Dictionary) -> void:
+	# Market stock of a later tool is a real substitute. The source does not
+	# have to be able to produce it, and the kit must not fall back to
+	# chipped stone tools while that stock can cover the camp.
+	var stock_overrides := {}
+	var goods: PackedStringArray = catalog.good_ids
+	for good in goods:
+		if String(good).contains("tool"):
+			stock_overrides[String(good)] = 0
+	stock_overrides["tools"] = 100000000
+	# Withhold the tags that make 金属工具 producible. Shelf stock must still
+	# count; otherwise the kit falls back to chipped stone tools.
+	var withheld := {
+		"tech.iron_smelting": true,
+		"tech.machine_tools": true,
+		"industry.tools": true,
+	}
+	var granted := PackedStringArray()
+	for tech_id in catalog.technology_ids:
+		if not withheld.has(String(tech_id)):
+			granted.append(String(tech_id))
+	var fixture := _make_fixture(catalog, 261019, 1000000,
+		stock_overrides, granted, 1, 1000000000000)
+	var ext: Object = fixture.ext
+	var country := int(fixture.country_handle)
+	var families: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	if int(families.get("total", 0)) < 1:
+		_run_day(ext, 0)
+		ext.capture_economy_trade_topology(fixture.neighbors, fixture.terrain,
+			fixture.passable, fixture.costs, 1)
+		families = ext.get_family_cell_snapshot(0, 0, 64)
+	if int(families.get("total", 0)) < 1:
+		_expect("stocked tool fixture has a founder family", false)
+		print("stocked_tool_families=", families)
+		return
+	var family := int((families.family_handles as PackedInt64Array)[0])
+	var quotes: Dictionary = ext.get_family_colonization_quotes(country, 2, family, 0, 0, 64)
+	if int(quotes.get("total", 0)) < 1:
+		_expect("stocked tool fixture can quote an expedition", false)
+		print("stocked_tool_quotes=", quotes)
+		return
+	var token := int((quotes.quote_tokens as PackedInt64Array)[0])
+	var started: Dictionary = ext.start_family_colonization(country, family,
+		0, 2, 3, token, _economy_command_day(ext), 261019)
+	_expect("stocked metal tools let the kit start", bool(started.get("ok", false)))
+	if not bool(started.get("ok", false)):
+		print("stocked_tool_start=", started)
+		return
+	var snap: Dictionary = ext.get_family_expedition_snapshot(country,
+		int(started.get("expedition_handle", 0)))
+	var ids: PackedInt32Array = snap.get("cargo_good_ids", PackedInt32Array())
+	var qty: PackedInt64Array = snap.get("cargo_quantities", PackedInt64Array())
+	var flags: PackedInt32Array = snap.get("cargo_flags", PackedInt32Array())
+	var metal := goods.find("tools")
+	var chipped := goods.find("chipped_stone_tools")
+	var metal_qty := 0
+	var chipped_qty := 0
+	for i in range(ids.size()):
+		if i < flags.size() and int(flags[i]) != 1:
+			continue
+		if int(ids[i]) == metal:
+			metal_qty += int(qty[i]) if i < qty.size() else 0
+		if int(ids[i]) == chipped:
+			chipped_qty += int(qty[i]) if i < qty.size() else 0
+	_expect("stocked metal tools are carried instead of chipped stone tools",
+		metal_qty > 0 and chipped_qty == 0)
+	var report: Dictionary = ext.get_economy_report()
+	_expect("stocked tool substitute preserves conservation ledgers",
+		not bool(report.get("fatal", false)) and int(report.get("goods_error", -1)) == 0
+		and int(report.get("money_error", -1)) == 0 and int(report.get("population_error", -1)) == 0)
 
 
 func _run_colonization_population_reward(catalog: Dictionary) -> void:

@@ -642,6 +642,9 @@ bool NativeCountryRuntime::prepare_country_slice(
                        command.opcode <= COMMAND_ADMIN_DISTRICT_LAST) {
                 _command_batch.stage_admin_districts = true;
                 _command_batch.stage_cell_tax = true;
+            } else if (command.opcode == COMMAND_MOVE_CAPITAL) {
+                _command_batch.stage_admin_districts = true;
+                _command_batch.stage_cell_tax = true;
             }
             if ((command.opcode != COMMAND_TRANSFER_TERRITORY &&
                  command.opcode != COMMAND_CLAIM_UNOWNED_TERRITORY) ||

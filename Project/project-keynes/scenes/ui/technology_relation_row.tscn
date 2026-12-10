@@ -8,5 +8,5 @@ layout_mode = 2
 [node name="Label" type="Label" parent="."]
 layout_mode = 2
 size_flags_horizontal = 3
-autowrap_mode = 2
+autowrap_mode = 1
 theme_type_variation = &"PKMutedLabel"

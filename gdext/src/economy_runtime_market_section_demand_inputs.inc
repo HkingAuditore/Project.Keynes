@@ -208,6 +208,10 @@
     for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
         opening_stock[good] = market_store().stock[market_store().index(market, good)];
     }
+    thread_local std::vector<int64_t> market_input_reserve_sum;
+    thread_local std::vector<int64_t> market_construction_reserve_max;
+    market_input_reserve_sum.assign(market_store().good_count.get(), 0);
+    market_construction_reserve_max.assign(market_store().good_count.get(), 0);
     for (int32_t k = _market_cell_offsets[market];
          k < _market_cell_offsets[market + 1]; ++k) {
         const int32_t cell = _market_cells[k];
@@ -217,10 +221,18 @@
              signal < _market_signals.cell_offsets[cell + 1]; ++signal) {
             if (signal >= static_cast<int32_t>(_production_input_reserve.size())) continue;
             const int32_t good = _market_signals.good_ids[signal];
-            production_input_floor[good] = saturating_add(
-                production_input_floor[good],
-                merchant_protected_reserve(signal), sat);
+            const int64_t input_res = std::max<int64_t>(0, _production_input_reserve[signal]);
+            const int64_t constr_res = signal < static_cast<int32_t>(_construction_material_reserve.size())
+                ? std::max<int64_t>(0, _construction_material_reserve[signal]) : 0;
+            market_input_reserve_sum[good] = saturating_add(
+                market_input_reserve_sum[good], input_res, sat);
+            market_construction_reserve_max[good] = std::max(
+                market_construction_reserve_max[good], constr_res);
         }
+    }
+    for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
+        production_input_floor[good] = std::max(
+            market_input_reserve_sum[good], market_construction_reserve_max[good]);
     }
     if (trace_detail) {
         trace_funds_before.resize(cohort_count);
@@ -315,11 +327,12 @@
             1, population_store().population[slot]);
         const int64_t wealth_pc = std::max<int64_t>(
             0, population_store().funds[slot]) / population;
-        cohort_wealth_ratio_q16[local] = mul_div_sat(
-            wealth_pc, Q16_ONE, _wealth_reference_per_capita, sat);
         const int32_t cell = slot >= 0 &&
                 slot / COHORT_PAGE_SIZE < static_cast<int32_t>(population_store().page_cell.size())
             ? population_store().page_cell[slot / COHORT_PAGE_SIZE] : -1;
+        const int64_t local_wealth_ref = wealth_reference_per_capita_for_cell(cell, sat);
+        cohort_wealth_ratio_q16[local] = mul_div_sat(
+            wealth_pc, Q16_ONE, local_wealth_ref, sat);
         const int64_t basic_living_cost = cell >= 0 &&
                 cell < static_cast<int32_t>(_cell_living_cost_per_capita.size())
             ? _cell_living_cost_per_capita[cell] : 0;

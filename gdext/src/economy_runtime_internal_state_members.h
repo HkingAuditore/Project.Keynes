@@ -655,6 +655,10 @@
     // compute_cell_living_costs_from_basis. Derived diagnostics only: it is the
     // savings dimension's denominator and never moves money.
     std::vector<int64_t> _cell_living_cost_per_capita;
+    // Population-weighted local basic-basket CPI (Q16, 1.0 at default prices),
+    // refreshed by compute_cell_living_costs_from_basis without stock-shortage
+    // discounting. Scales `_wealth_reference_per_capita` into local purchasing power.
+    std::vector<int32_t> _cell_wealth_price_index_q16;
     // Last published social-pressure level per cell. Persisted so a reload does
     // not replay a level-crossing event that already fired.
     EconomyOwnedColumn<uint8_t> _cell_social_pressure_level{{{16, 14}, "native_columns.cell_social_pressure_level", EconomyFieldEncoding::U8, 1}};

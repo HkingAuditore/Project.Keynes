@@ -479,6 +479,7 @@ func _apply_column_layout() -> void:
 	for canvas in [_available, _tree, _overview_host]:
 		if canvas == null:
 			continue
+		canvas.clip_contents = true
 		canvas.offset_left = canvas_left
 		canvas.offset_right = canvas_right
 

@@ -49,12 +49,12 @@ theme_override_constants/separation = 2
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"PKDossierKicker"
-autowrap_mode = 2
+autowrap_mode = 1
 
 [node name="NameLabel" type="Label" parent="Column/Scroll/Body/Header/Titles"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 2
+autowrap_mode = 1
 theme_type_variation = &"PKDossierHeading"
 theme_override_font_sizes/font_size = 34
 
@@ -64,7 +64,7 @@ layout_mode = 2
 [node name="Placeholder" type="Label" parent="Column/Scroll/Body"]
 unique_name_in_owner = true
 layout_mode = 2
-autowrap_mode = 2
+autowrap_mode = 1
 theme_type_variation = &"PKDossierBody"
 
 [node name="DetailBlock" type="VBoxContainer" parent="Column/Scroll/Body"]

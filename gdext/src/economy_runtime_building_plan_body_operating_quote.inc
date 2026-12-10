@@ -210,13 +210,18 @@
             const int64_t filled = filled_index >= 0 && filled_index <
                     static_cast<int32_t>(_building_employee_filled.size())
                 ? std::max<int64_t>(0, _building_employee_filled[filled_index]) : 0;
-            // Recovery quotes the full roster; staffed quotes use current fill.
-            const int64_t wage_heads = group.operating_state == 1
-                ? saturating_mul(group.count, role.slots_per_building,
+            // All quote terms (`revenue`, `input_cost`, `maintenance_cost`,
+            // `owner_living_cost`) are per-building-day. Recovery quotes a full
+            // single-building roster; active quotes normalize current group
+            // fill back to per-building-day so multi-building groups do not
+            // subtract the whole group's payroll from one building's revenue.
+            const int64_t role_wage_per_building = group.operating_state == 1
+                ? saturating_mul(role.slots_per_building, wage,
                     _saturation_count)
-                : filled;
-            employee_wages = saturating_add(employee_wages, saturating_mul(
-                wage_heads, wage, _saturation_count), _saturation_count);
+                : mul_div_sat(filled, wage, std::max<int64_t>(1, group.count),
+                    _saturation_count);
+            employee_wages = saturating_add(employee_wages,
+                role_wage_per_building, _saturation_count);
         }
         for (int32_t i = 0; i < type.output_count; ++i) {
             const GoodAmount &item = _building_outputs[type.output_begin + i];

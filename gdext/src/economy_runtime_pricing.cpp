@@ -315,6 +315,34 @@ int64_t NativeEconomyRuntime::next_price_v6(
         if (minimum_tick) *minimum_tick = true;
     }
     int64_t next = saturating_add(current_price, delta, sat);
+    // When a market is both overstocked (inventory_q16 < 0) and overpriced
+    // above its adjustment anchor under net downward pressure, accelerate
+    // convergence toward the anchor without crossing below it. This prevents
+    // low price_adjust_q16 goods (e.g. medicinal_herbs, fur) from staying at
+    // 10x-50x cost anchor for hundreds of days with 50+ days of stock and
+    // inverting trade spreads against genuinely short markets.
+    if (period_change_q16 < 0 && pressure.inventory_q16 < 0 &&
+        current_price > pressure.adjustment_anchor_price &&
+        pressure.adjustment_anchor_price > 0) {
+        const int64_t overprice = next - pressure.adjustment_anchor_price;
+        if (overprice > 0) {
+            const int64_t glut_q16 = std::min<int64_t>(
+                Q16_ONE, -pressure.inventory_q16);
+            // Up to ~8% of the excess above anchor per day at full glut,
+            // capped at 35% per epoch step to keep convergence smooth.
+            const int64_t pull_rate_q16 = std::min<int64_t>(
+                (Q16_ONE * 35) / 100,
+                mul_div_sat((Q16_ONE * 8) / 100,
+                    saturating_mul(glut_q16, std::max(1, days), sat),
+                    Q16_ONE, sat));
+            const int64_t pull = mul_div_sat(
+                overprice, pull_rate_q16, Q16_ONE, sat);
+            if (pull > 0) {
+                next = std::max<int64_t>(
+                    pressure.adjustment_anchor_price, next - pull);
+            }
+        }
+    }
     if (pressure.idle_q16 != 0 && pressure.inactive_reversion_alpha_q16 > 0) {
         const int64_t alpha_q16 = std::min<int64_t>(Q16_ONE, saturating_mul(
             pressure.inactive_reversion_alpha_q16, std::max(1, days), sat));

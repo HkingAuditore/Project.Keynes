@@ -228,14 +228,21 @@ static func build_overview(owner, cell_idx: int, district: Dictionary = {}) -> D
 		var player_handle := int(owner._player_country_handle()) if owner.has_method("_player_country_handle") else 0
 		var is_player_owned := bool(district.get("is_player_owned", false)) \
 			or (player_handle > 0 and int(country.get("country_handle", 0)) == player_handle)
+		var is_center := bool(district.get("is_center", false))
+		var capital_cell := int(country.get("capital_cell", -1))
+		var is_capital_cell := (capital_cell >= 0 and cell_idx == capital_cell) \
+			or (is_center and bool(district.get("is_capital_district", false)))
+		var other_seat := is_center and not is_capital_cell
 		board["district"] = {
 			"name": district_name if covered and not district_name.is_empty() else "未划入行政区",
 			"district_id": district_id,
+			"cell": cell_idx,
 			"covered": covered,
-			"is_center": bool(district.get("is_center", false)),
+			"is_center": is_center,
 			"cell_count": int(district.get("district_cell_count", 0)),
 			"color": district.get("color", UITokens.ARCHIVE_INK_MUTED),
 			"can_edit_boundary": covered and is_player_owned and district_id > 0,
+			"can_move_capital": is_player_owned and not is_capital_cell and not other_seat,
 		}
 	var price := {}
 	if bool(country.get("owned", false)):

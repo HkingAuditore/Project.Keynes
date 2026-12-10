@@ -71,6 +71,7 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 
 	var btn_row := card.get_node("Body/BtnRow") as Control
 	var add_btn := card.get_node("Body/BtnRow/AddBtn") as Button
+	var move_capital_btn := card.get_node("Body/BtnRow/MoveCapitalBtn") as Button
 	var remove_btn := card.get_node("Body/BtnRow/RemoveBtn") as Button
 	var coarse_toggle_btn := card.get_node("Body/BtnRow/CoarseToggleBtn") as Button
 	var tax_btn := card.get_node("Body/BtnRow/TaxBtn") as Button
@@ -169,6 +170,45 @@ static func build(panel: Control, host: Control, info: Dictionary) -> void:
 				else:
 					panel.emit_signal("admin_district_remove_requested", district_id, cell_id))
 			UIAnimation.bind_tactile_button(remove_btn)
+
+		var capital_cell := int(info.get("capital_cell", -1))
+		var is_capital_cell := (capital_cell >= 0 and cell_id == capital_cell) \
+			or (is_center and is_capital)
+		if not is_capital_cell:
+			move_capital_btn.visible = true
+			var seat_blocks_capital := is_center and not is_capital
+			move_capital_btn.disabled = seat_blocks_capital
+			IconButton.apply_with_text(move_capital_btn, &"country.politics", "迁都至此",
+				IconButton.SMALL,
+				"此地已是治所。先把治所迁走，才能把首都迁到这里。" if seat_blocks_capital
+				else "把首都迁到此地。直辖区的名称和税率一起迁来，次日生效。")
+			if not seat_blocks_capital:
+				var capital_armed := [false]
+				move_capital_btn.pressed.connect(func() -> void:
+					if not capital_armed[0]:
+						capital_armed[0] = true
+						move_capital_btn.text = "确认迁都？"
+						move_capital_btn.theme_type_variation = &"PKPrimaryButton"
+						show_local_status.call("再次点击确认迁都，次日生效。直辖区的名称和税率会一起迁来。", false)
+						return
+					capital_armed[0] = false
+					move_capital_btn.theme_type_variation = &"PKTabButton"
+					var ctrl = panel.get("_player_controller")
+					if ctrl != null and ctrl.has_method("request_command"):
+						var res: Dictionary = ctrl.request_command(
+							&"country.capital.move", {"cell": cell_id})
+						var ok := bool(res.get("ok", false))
+						if ok:
+							move_capital_btn.disabled = true
+							move_capital_btn.text = "待次日迁都"
+						else:
+							move_capital_btn.text = "迁都至此"
+						show_local_status.call("已提交迁都，次日生效。" if ok
+							else ("无法迁都：%s" % String(res.get("message", res.get("reason", "条件不满足")))), not ok)
+					else:
+						show_local_status.call("现在还不能迁都。", true)
+				)
+			UIAnimation.bind_tactile_button(move_capital_btn)
 
 	host.add_child(card)
 

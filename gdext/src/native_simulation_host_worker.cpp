@@ -190,6 +190,38 @@ uint32_t NativeSimulationHost::day_stall_reason_mask() const {
     return mask;
 }
 
+void NativeSimulationHost::note_day_probe(DayProbePhase phase, int64_t day,
+                                          uint16_t domain) noexcept {
+    const auto phase_bits = static_cast<uint8_t>(phase);
+    const bool changed =
+        _day_probe_phase.load(std::memory_order_relaxed) != phase_bits ||
+        _day_probe_day.load(std::memory_order_relaxed) != day ||
+        _day_probe_domain.load(std::memory_order_relaxed) != domain;
+    if (changed)
+        _day_probe_since_us.store(now_us(), std::memory_order_relaxed);
+    _day_probe_day.store(day, std::memory_order_relaxed);
+    _day_probe_domain.store(domain, std::memory_order_relaxed);
+    _day_probe_phase.store(phase_bits, std::memory_order_release);
+}
+
+void NativeSimulationHost::copy_day_probe(RuntimeDayProbeView &out) const noexcept {
+    out = RuntimeDayProbeView{};
+    out.phase = _day_probe_phase.load(std::memory_order_acquire);
+    out.day = _day_probe_day.load(std::memory_order_relaxed);
+    out.domain = _day_probe_domain.load(std::memory_order_relaxed);
+    const uint64_t since = _day_probe_since_us.load(std::memory_order_relaxed);
+    const uint64_t now = now_us();
+    out.age_us = since != 0 && now >= since ? now - since : 0;
+    out.stall_mask = day_stall_reason_mask();
+    out.missing_mask = _day_wait_missing_mask.load(std::memory_order_relaxed);
+    if (_economy_production_runtime != nullptr) {
+        _economy_production_runtime->copy_live_stage_probe(
+            out.econ_stage, sizeof(out.econ_stage),
+            out.econ_substage, sizeof(out.econ_substage),
+            out.econ_day, out.econ_age_us);
+    }
+}
+
 void NativeSimulationHost::note_day_stall(uint32_t bits, int64_t day) {
     if (bits == 0u) return;
     _day_stall_reason_mask.fetch_or(bits, std::memory_order_acq_rel);
@@ -373,6 +405,9 @@ void NativeSimulationHost::worker_main() {
             const bool awaiting_player = player_confirmation_block() != nullptr;
             if (awaiting_player || (climate_driven && !climate_pending) ||
                 (!climate_driven && (paused || speed <= 0.0 || !std::isfinite(speed)))) {
+                note_day_probe(awaiting_player ? DayProbePhase::PlayerWait
+                                               : DayProbePhase::ClockWait,
+                               committed_day_value());
                 if (_stop_requested.load(std::memory_order_acquire)) break;
                 _state.store(RuntimeWorkerState::PAUSED, std::memory_order_release);
                 last = std::chrono::steady_clock::now();

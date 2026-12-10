@@ -781,6 +781,49 @@ bool country_core_apply_command(
         return true;
     }
 #include "country_core_apply_districts_cases.inc"
+    case 40: { // move capital; the protected district seat follows
+        if (!country_core_validate_target(state, command, slot, error)) return false;
+        if (command.cell < 0 || command.cell >= static_cast<int32_t>(state.cell_count) ||
+            (!state.is_water.empty() && state.is_water[static_cast<size_t>(command.cell)] != 0) ||
+            state.cell_country_slot[static_cast<size_t>(command.cell)] != slot ||
+            slot < 0 || slot >= static_cast<int32_t>(state.capital_cell.size())) {
+            error = "country_capital_target_invalid";
+            return false;
+        }
+        const int32_t old_capital = state.capital_cell[static_cast<size_t>(slot)];
+        if (old_capital == command.cell) {
+            error = "country_capital_unchanged";
+            return false;
+        }
+        RuntimeCountryPodSnapshot::AdminDistrict *capital_district = nullptr;
+        bool seat_taken = false;
+        for (auto &district : state.admin_districts) {
+            if (district.country_slot != slot) continue;
+            if (district.center_cell == command.cell) seat_taken = true;
+            if (old_capital >= 0 && district.center_cell == old_capital)
+                capital_district = &district;
+        }
+        if (seat_taken) {
+            error = "country_admin_district_center_exists";
+            return false;
+        }
+        if (capital_district != nullptr) {
+            const int32_t moved_id = capital_district->district_id;
+            capital_district->center_cell = command.cell;
+            state.cell_district_override.erase(
+                std::remove_if(state.cell_district_override.begin(),
+                               state.cell_district_override.end(),
+                               [&](const std::pair<int32_t, int32_t> &entry) {
+                                   return entry.second == moved_id;
+                               }),
+                state.cell_district_override.end());
+        }
+        state.capital_cell[static_cast<size_t>(slot)] = command.cell;
+        pod_recompute_country_districts(state, catalog, slot);
+        ++state.country_state_version[static_cast<size_t>(slot)];
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+        return true;
+    }
     default:
         error = "country_command_capture_contract_missing";
         return false;

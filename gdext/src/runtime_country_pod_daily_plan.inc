@@ -46,8 +46,9 @@ bool RuntimeCountryPodAuthority::plan_day(
             return false;
         }
         if (!apply_command(plan.next_state, command, plan, error)) {
-            if (command.opcode >= CountryApi::COMMAND_ADD_ADMIN_DISTRICT &&
-                command.opcode <= CountryApi::COMMAND_ADMIN_DISTRICT_LAST) {
+            if ((command.opcode >= CountryApi::COMMAND_ADD_ADMIN_DISTRICT &&
+                 command.opcode <= CountryApi::COMMAND_ADMIN_DISTRICT_LAST) ||
+                command.opcode == CountryApi::COMMAND_MOVE_CAPITAL) {
                 plan.rejected_admin_districts.push_back({command, error});
                 it = plan.commands.erase(it);
                 error.clear();

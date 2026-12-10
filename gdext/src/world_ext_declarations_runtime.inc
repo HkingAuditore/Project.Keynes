@@ -20,6 +20,9 @@
     void flush_runtime_visuals(uint32_t dirty_mask = 0);
     void set_runtime_qos(bool interactive);
     godot::Dictionary get_runtime_thread_report() const;
+    // Small atomic snapshot of the worker's current day step. Safe to call
+    // from the 5s heartbeat while a slice is still inside one stage.
+    godot::Dictionary runtime_day_probe() const;
     godot::Dictionary get_runtime_control_state() const;
     godot::Dictionary get_runtime_perf_snapshot(int detail_level = 0) const;
     godot::Dictionary get_runtime_graph_last_economy_report() const;

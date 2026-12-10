@@ -186,7 +186,8 @@
         }
         if (market_store().price[idx] != bounded) ++result.changed_prices;
         market_store().price.write_scalar(idx, static_cast<int32_t>(bounded), market_mutation_sink());
-        const int32_t flow_index = trade_flow_index(market, good, false);
+        const int32_t flow_index = anchor_cell >= 0
+            ? trade_flow_index(anchor_cell, good, false) : -1;
         if (_good_trade_enabled[good] != 0 && _good_storage_modes[good] == 0 &&
             (market_store().stock[idx] > 0 || ema > 0 || shortage > 0 || signal_index >= 0 ||
              flow_index >= 0)) {

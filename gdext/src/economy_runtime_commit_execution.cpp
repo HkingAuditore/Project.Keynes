@@ -107,7 +107,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
     };
 
     if (_building_commit_phase == 0) {
-        _executed_substage = "review_prepare";
+        mark_live_substage("review_prepare");
         _investment_employment_cells.clear();
         prepare_investment_review_cells();
         _building_commit_cursor = 0;
@@ -121,7 +121,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
         return BuildingCommitChunkResult::ContinueFusing;
     }
     if (_building_commit_phase == 1) {
-        _executed_substage = "special_reset";
+        mark_live_substage("special_reset");
         cursor_start = _building_commit_cursor;
         const int32_t end = std::min<int32_t>(
             static_cast<int32_t>(_building_special_reset_group_indices.size()),
@@ -159,7 +159,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
         return BuildingCommitChunkResult::ContinueFusing;
     }
     if (_building_commit_phase == 2) {
-        _executed_substage = "recovery_review";
+        mark_live_substage("recovery_review");
         // Track B (user-approved): recovery review is a slow-moving lifecycle
         // pass; review groups every N days and skip the scan in between.
         static const bool commit_track_b_enabled = [] {
@@ -211,7 +211,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
         return BuildingCommitChunkResult::ContinueFusing;
     }
     if (_building_commit_phase == 3) {
-        _executed_substage = "construction_commit";
+        mark_live_substage("construction_commit");
         // Recovery tombstones remain addressable through the already baked
         // cell ranges during investment. Compact them together with any
         // post-investment additions in the final commit.
@@ -226,7 +226,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
         return BuildingCommitChunkResult::ContinueFusing;
     }
     if (_building_commit_phase == 4) {
-        _executed_substage = "investment_prepare";
+        mark_live_substage("investment_prepare");
         static const bool commit_track_b_enabled4 = [] {
             const char *value = pk::runtime_switch_value(
                 pk::RuntimeSwitch::PK_ECONOMY_TRACK_B);
@@ -324,7 +324,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
         return BuildingCommitChunkResult::ContinueFusing;
     }
     if (_building_commit_phase == 5) {
-        _executed_substage = "investment";
+        mark_live_substage("investment");
         static const bool commit_track_b_enabled5 = [] {
             const char *value = pk::runtime_switch_value(
                 pk::RuntimeSwitch::PK_ECONOMY_TRACK_B);
@@ -440,7 +440,7 @@ NativeEconomyRuntime::advance_building_commit_chunk(
         return BuildingCommitChunkResult::ContinueFusing;
     }
     if (_building_commit_phase == 6) {
-        _executed_substage = "finalize";
+        mark_live_substage("finalize");
         if (_building_finalize_phase == 0) {
             const auto finalize_construction_started = Clock::now();
             commit_ready_construction(_investment_employment_cells);

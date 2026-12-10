@@ -395,7 +395,9 @@ static func _build(context, family_effect_catalog_override: Resource,
 				continue
 			definition_seen[program_key] = true
 			definitions.append(program)
-	definitions.sort_custom(func(a, b) -> bool: return String(a.key) < String(b.key))
+	definitions.sort_custom(func(a, b) -> bool:
+		return String(a.key) < String(b.key)
+	)
 	catalog.definitions = definitions
 	# Published last so a rejection above leaves the catalog free of a tag table
 	# whose ids no compiled program refers to.

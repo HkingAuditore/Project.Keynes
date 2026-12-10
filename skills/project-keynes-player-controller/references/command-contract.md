@@ -22,6 +22,7 @@
 | `country.tax.cell.set_override/clear_override` | `cell`, `kind`, `item_id`, optional rate | cell override facade | stable item、所有权、范围先验证 |
 | `country.tax.cell.clear_all` | `cell` | `clear_cell_tax_policy` | 恢复完整全国继承 |
 | `construction.build` | `cell_idx`, `building_id`, `ownership_policy` | `treasury_sponsored_build` | 仅玩家领土；首版只接受 `treasury_sponsored_private` 且固定一栋 |
+| `country.capital.move` | `cell` | `submit_move_capital` | 本国陆地，且不能已是其他治所；首都直辖区治所跟随 |
 
 其余 `country.*`、`economy.*` 可以作为协议命名空间，但未逐项登记前必须返回
 `unsupported_command`。GM、作弊、诊断和调试开关不属于这张表。

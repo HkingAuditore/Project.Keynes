@@ -1,6 +1,7 @@
 extends SceneTree
 
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
+const PlayerCommandValidationScript = preload("res://scripts/game/player_command_validation.gd")
 
 class ColonizationQuoteStub:
 	var quotes: Dictionary = {}
@@ -118,7 +119,14 @@ func _init() -> void:
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.set_default") and
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.set_override") and
 		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.clear_override") and
-		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.clear_policy"))
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.admin.district.tax.clear_policy") and
+		PlayerControllerScript.SUPPORTED_COMMANDS.has(&"country.capital.move"))
+	_expect("capital move is session gated before argument checks",
+		_code(controller.request_command(&"country.capital.move", {})) == "runtime_unavailable")
+	var capital_args: Dictionary = PlayerCommandValidationScript._validate_command_args(
+		null, null, Callable(), &"country.capital.move", {}, null)
+	_expect("capital move requires a cell",
+		String(capital_args.get("code", "")) == "invalid_cell")
 	controller.restore_view_state(null, {"next_command_sequence": 41})
 	_expect("player view round-trips the next unified command sequence",
 		int(controller.capture_view_state().get("next_command_sequence", 0)) == 41)

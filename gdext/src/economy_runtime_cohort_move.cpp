@@ -284,6 +284,216 @@ bool NativeEconomyRuntime::move_cohort_population(int32_t source, int32_t dest_c
     return true;
 }
 
+bool NativeEconomyRuntime::run_domestic_free_migration(std::string &error) {
+    if (_unemployed_profession_id < 0 || _cell_count.get() <= 0 ||
+        _epoch_country_count <= 0 ||
+        _epoch_country_political_regime_capabilities.empty() ||
+        _epoch_cell_country.size() < static_cast<size_t>(_cell_count.get())) {
+        return true;
+    }
+
+    const int32_t country_count = std::min<int32_t>(
+        _epoch_country_count,
+        static_cast<int32_t>(_epoch_country_political_regime_capabilities.size()));
+    bool any_enabled = false;
+    for (int32_t country = 0; country < country_count; ++country) {
+        if ((_epoch_country_political_regime_capabilities[static_cast<size_t>(country)] &
+             CountryApi::CAP_DOMESTIC_FREE_MIGRATION) != 0) {
+            any_enabled = true;
+            break;
+        }
+    }
+    if (!any_enabled) return true;
+
+    struct CellMigrationStats {
+        int32_t cell = -1;
+        int32_t component = 0;
+        int64_t total_pop = 0;
+        int64_t unemployed_pop = 0;
+        int64_t open_jobs = 0;
+        int64_t remaining_job_deficit = 0;
+        int64_t remaining_relief_cap = 0;
+        std::vector<int32_t> unemployed_slots;
+    };
+
+    const int32_t cell_count = _cell_count.get();
+    const bool has_building_offsets =
+        _building_cell_offsets.size() == static_cast<size_t>(cell_count + 1);
+
+    for (int32_t country = 0; country < country_count; ++country) {
+        if ((_epoch_country_political_regime_capabilities[static_cast<size_t>(country)] &
+             CountryApi::CAP_DOMESTIC_FREE_MIGRATION) == 0) {
+            continue;
+        }
+        const uint8_t water_cap = water_capability_for_country(country, true);
+        std::vector<CellMigrationStats> cells;
+        for (int32_t cell = 0; cell < cell_count; ++cell) {
+            if (_epoch_cell_country[static_cast<size_t>(cell)] != country) continue;
+            int32_t comp = 0;
+            if (_trade_topology.ready) {
+                comp = trade_component_for(cell, water_cap);
+                if (comp < 0) continue;
+            }
+            CellMigrationStats stats;
+            stats.cell = cell;
+            stats.component = comp;
+            population_store().for_each_in_cell(cell, [&](int32_t slot) {
+                const int64_t pop = std::max<int64_t>(
+                    0, population_store().population[slot]);
+                if (pop <= 0) return;
+                stats.total_pop = saturating_add(
+                    stats.total_pop, pop, _saturation_count);
+                const int32_t sig = population_store().signature_id[slot];
+                if (sig >= 0 && sig < static_cast<int32_t>(_signatures.size()) &&
+                    _signatures[static_cast<size_t>(sig)].profession_id ==
+                        _unemployed_profession_id) {
+                    stats.unemployed_pop = saturating_add(
+                        stats.unemployed_pop, pop, _saturation_count);
+                    stats.unemployed_slots.push_back(slot);
+                }
+            });
+            if (has_building_offsets) {
+                int64_t job_capacity = 0;
+                int64_t jobs_filled = 0;
+                int64_t job_sat = 0;
+                for (int32_t group_index = _building_cell_offsets[cell];
+                     group_index < _building_cell_offsets[cell + 1];
+                     ++group_index) {
+                    group_job_totals(building_view(static_cast<size_t>(group_index)),
+                                     job_capacity, jobs_filled, job_sat);
+                }
+                stats.open_jobs = std::max<int64_t>(0, job_capacity - jobs_filled);
+            }
+            stats.remaining_job_deficit =
+                std::max<int64_t>(0, stats.open_jobs - stats.unemployed_pop);
+            // Smooth per-epoch cap for non-vacancy low-density absorption.
+            stats.remaining_relief_cap =
+                stats.total_pop > 0
+                    ? std::max<int64_t>(1, stats.total_pop / 20)
+                    : 0;
+            cells.push_back(std::move(stats));
+        }
+        if (cells.size() < 2) continue;
+
+        auto move_unemployed_between = [&](CellMigrationStats &src,
+                                           CellMigrationStats &dst,
+                                           int64_t want) -> bool {
+            int64_t remaining = want;
+            for (size_t i = 0; i < src.unemployed_slots.size() && remaining > 0; ++i) {
+                const int32_t slot = src.unemployed_slots[i];
+                if (slot < 0 ||
+                    slot >= static_cast<int32_t>(population_store().active.size()) ||
+                    population_store().active[slot] == 0) {
+                    continue;
+                }
+                const int64_t avail = std::max<int64_t>(
+                    0, population_store().population[slot]);
+                if (avail <= 0) continue;
+                const int64_t take = std::min(avail, remaining);
+                const int32_t sig = population_store().signature_id[slot];
+                bool drained = false;
+                if (!move_cohort_population(slot, dst.cell, sig, take, error,
+                                            &drained)) {
+                    return false;
+                }
+                remaining -= take;
+                src.unemployed_pop = std::max<int64_t>(0, src.unemployed_pop - take);
+                src.total_pop = std::max<int64_t>(0, src.total_pop - take);
+                dst.unemployed_pop = saturating_add(
+                    dst.unemployed_pop, take, _saturation_count);
+                dst.total_pop = saturating_add(
+                    dst.total_pop, take, _saturation_count);
+            }
+            return true;
+        };
+
+        // Pass 1: pull domestic excess unemployed toward domestic cells with net
+        // open building vacancies in the same reachable component.
+        std::vector<size_t> vacancy_dests;
+        for (size_t i = 0; i < cells.size(); ++i) {
+            if (cells[i].remaining_job_deficit > 0) vacancy_dests.push_back(i);
+        }
+        std::sort(vacancy_dests.begin(), vacancy_dests.end(),
+                  [&](size_t a, size_t b) {
+                      if (cells[a].remaining_job_deficit !=
+                          cells[b].remaining_job_deficit) {
+                          return cells[a].remaining_job_deficit >
+                                 cells[b].remaining_job_deficit;
+                      }
+                      return cells[a].cell < cells[b].cell;
+                  });
+
+        for (size_t si = 0; si < cells.size(); ++si) {
+            CellMigrationStats &src = cells[si];
+            const int64_t excess = src.unemployed_pop - src.open_jobs;
+            if (excess <= 0 || src.unemployed_pop < 2) continue;
+            // Require meaningful slack (either >= 10% unemployment or >= 5 excess).
+            const bool has_slack =
+                (src.total_pop > 0 && src.unemployed_pop * 10 >= src.total_pop) ||
+                excess >= 5;
+            if (!has_slack) continue;
+            int64_t out_budget = std::max<int64_t>(1, excess / 10);
+            out_budget = std::min(out_budget, excess);
+
+            for (const size_t di : vacancy_dests) {
+                if (out_budget <= 0) break;
+                if (di == si) continue;
+                CellMigrationStats &dst = cells[di];
+                if (dst.component != src.component) continue;
+                if (dst.remaining_job_deficit <= 0) continue;
+                const int64_t send =
+                    std::min(out_budget, dst.remaining_job_deficit);
+                if (send <= 0) continue;
+                if (!move_unemployed_between(src, dst, send)) return false;
+                dst.remaining_job_deficit -= send;
+                out_budget -= send;
+            }
+
+            // Pass 2: if high unemployment persists (>= 20%), gently diffuse
+            // excess unemployed to sparser, lower-unemployment settled domestic
+            // cells in the same reachable component.
+            if (out_budget <= 0 || src.total_pop <= 0 ||
+                src.unemployed_pop * 5 < src.total_pop) {
+                continue;
+            }
+            int64_t relief_budget = std::max<int64_t>(1, out_budget / 2);
+            std::vector<size_t> relief_dests;
+            for (size_t di = 0; di < cells.size(); ++di) {
+                if (di == si) continue;
+                const CellMigrationStats &dst = cells[di];
+                if (dst.component != src.component) continue;
+                if (dst.total_pop <= 0 || dst.remaining_relief_cap <= 0) continue;
+                if (dst.total_pop * 2 > src.total_pop) continue;
+                // dst unemployment rate must be at least 10pp lower than src.
+                const int64_t src_rate_bp =
+                    (src.unemployed_pop * 10000) / src.total_pop;
+                const int64_t dst_rate_bp =
+                    (dst.unemployed_pop * 10000) / dst.total_pop;
+                if (dst_rate_bp + 1000 > src_rate_bp) continue;
+                relief_dests.push_back(di);
+            }
+            std::sort(relief_dests.begin(), relief_dests.end(),
+                      [&](size_t a, size_t b) {
+                          if (cells[a].total_pop != cells[b].total_pop) {
+                              return cells[a].total_pop < cells[b].total_pop;
+                          }
+                          return cells[a].cell < cells[b].cell;
+                      });
+            for (const size_t di : relief_dests) {
+                if (relief_budget <= 0) break;
+                CellMigrationStats &dst = cells[di];
+                const int64_t send =
+                    std::min(relief_budget, dst.remaining_relief_cap);
+                if (send <= 0) continue;
+                if (!move_unemployed_between(src, dst, send)) return false;
+                dst.remaining_relief_cap -= send;
+                relief_budget -= send;
+            }
+        }
+    }
+    return true;
+}
+
 
 // Country/Economy asset backpressure surfaced from inside a cursor-driven
 // stage drain. The cursor has not advanced past the failing command, so the

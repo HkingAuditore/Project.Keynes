@@ -157,80 +157,148 @@ bool NativeCountryRuntime::copy_technology_domains(
     return true;
 }
 
-uint64_t NativeCountryRuntime::catalog_hash() const {
+namespace {
+
+uint64_t compute_country_catalog_hash(
+    uint64_t technology_catalog_identity_hash,
+    uint64_t technology_content_binding_hash,
+    uint64_t technology_trigger_definition_hash,
+    const std::vector<std::string> &good_ids,
+    const std::vector<std::string> &profession_ids,
+    const std::vector<std::string> &building_type_ids,
+    const std::vector<std::string> &technology_ids,
+    const std::vector<std::string> &technology_era_reward_pool_ids,
+    const std::vector<std::string> &research_signal_ids,
+    const std::vector<std::string> &political_regime_ids,
+    const std::vector<uint32_t> &political_regime_capability_bits,
+    const std::vector<int32_t> &technology_domains,
+    const std::vector<int64_t> &technology_costs,
+    const std::vector<int32_t> &technology_prerequisite_offsets,
+    const std::vector<int32_t> &technology_prerequisites,
+    const std::vector<int32_t> &technology_entry_milestone_indices,
+    const std::vector<uint8_t> &research_signal_requires_provenance,
+    const std::vector<int32_t> &technology_research_condition_offsets,
+    const std::vector<int32_t> &technology_research_condition_ops,
+    const std::vector<int32_t> &technology_practice_bonus_offsets,
+    const std::vector<int32_t> &technology_practice_bonus_signal_indices,
+    const std::vector<int32_t> &technology_practice_bonus_bp,
+    const std::vector<int32_t> &technology_research_condition_refs,
+    const std::vector<int64_t> &technology_research_condition_values,
+    const std::vector<int32_t> &technology_reveal_condition_offsets,
+    const std::vector<int32_t> &technology_reveal_condition_ops,
+    const std::vector<int32_t> &technology_reveal_condition_refs,
+    const std::vector<int64_t> &technology_reveal_condition_values,
+    const std::vector<int32_t> &technology_reveal_signal_offsets,
+    const std::vector<int32_t> &technology_reveal_signal_technologies) {
     uint64_t hash = FNV_OFFSET;
-    hash_bytes(hash, &_technology_catalog_identity_hash,
-               sizeof(_technology_catalog_identity_hash));
-    hash_bytes(hash, &_technology_content_binding_hash,
-               sizeof(_technology_content_binding_hash));
-    hash_bytes(hash, &_technology_trigger_definition_hash,
-               sizeof(_technology_trigger_definition_hash));
-    for (const std::string &id : _good_ids) hash_string(hash, id);
-    for (const std::string &id : _profession_ids) hash_string(hash, id);
-    for (const std::string &id : _building_type_ids) hash_string(hash, id);
-    for (const std::string &id : _technology_ids) hash_string(hash, id);
-    for (const std::string &id : _technology_era_reward_pool_ids)
+    hash_bytes(hash, &technology_catalog_identity_hash,
+               sizeof(technology_catalog_identity_hash));
+    hash_bytes(hash, &technology_content_binding_hash,
+               sizeof(technology_content_binding_hash));
+    hash_bytes(hash, &technology_trigger_definition_hash,
+               sizeof(technology_trigger_definition_hash));
+    for (const std::string &id : good_ids) hash_string(hash, id);
+    for (const std::string &id : profession_ids) hash_string(hash, id);
+    for (const std::string &id : building_type_ids) hash_string(hash, id);
+    for (const std::string &id : technology_ids) hash_string(hash, id);
+    for (const std::string &id : technology_era_reward_pool_ids)
         hash_string(hash, id);
-    for (const std::string &id : _research_signal_ids) hash_string(hash, id);
-    for (const std::string &id : _political_regime_ids) hash_string(hash, id);
-    if (!_political_regime_capability_bits.empty())
-        hash_bytes(hash, _political_regime_capability_bits.data(),
-                   _political_regime_capability_bits.size() * sizeof(uint32_t));
-    if (!_technology_domains.empty())
-        hash_bytes(hash, _technology_domains.data(), _technology_domains.size() * sizeof(int32_t));
-    if (!_technology_costs.empty())
-        hash_bytes(hash, _technology_costs.data(), _technology_costs.size() * sizeof(int64_t));
-    if (!_technology_prerequisite_offsets.empty())
-        hash_bytes(hash, _technology_prerequisite_offsets.data(),
-                   _technology_prerequisite_offsets.size() * sizeof(int32_t));
-    if (!_technology_prerequisites.empty())
-        hash_bytes(hash, _technology_prerequisites.data(),
-                   _technology_prerequisites.size() * sizeof(int32_t));
-    if (!_technology_entry_milestone_indices.empty())
-        hash_bytes(hash, _technology_entry_milestone_indices.data(),
-                   _technology_entry_milestone_indices.size() * sizeof(int32_t));
-    if (!_research_signal_requires_provenance.empty())
-        hash_bytes(hash, _research_signal_requires_provenance.data(),
-                   _research_signal_requires_provenance.size() * sizeof(uint8_t));
-    if (!_technology_research_condition_offsets.empty())
-        hash_bytes(hash, _technology_research_condition_offsets.data(),
-                   _technology_research_condition_offsets.size() * sizeof(int32_t));
-    if (!_technology_research_condition_ops.empty())
-        hash_bytes(hash, _technology_research_condition_ops.data(),
-                   _technology_research_condition_ops.size() * sizeof(int32_t));
-    if (!_technology_practice_bonus_signal_indices.empty()) {
-        hash_bytes(hash, _technology_practice_bonus_offsets.data(),
-                   _technology_practice_bonus_offsets.size() * sizeof(int32_t));
-        hash_bytes(hash, _technology_practice_bonus_signal_indices.data(),
-                   _technology_practice_bonus_signal_indices.size() * sizeof(int32_t));
-        hash_bytes(hash, _technology_practice_bonus_bp.data(),
-                   _technology_practice_bonus_bp.size() * sizeof(int32_t));
+    for (const std::string &id : research_signal_ids) hash_string(hash, id);
+    for (const std::string &id : political_regime_ids) hash_string(hash, id);
+    if (!political_regime_capability_bits.empty())
+        hash_bytes(hash, political_regime_capability_bits.data(),
+                   political_regime_capability_bits.size() * sizeof(uint32_t));
+    if (!technology_domains.empty())
+        hash_bytes(hash, technology_domains.data(), technology_domains.size() * sizeof(int32_t));
+    if (!technology_costs.empty())
+        hash_bytes(hash, technology_costs.data(), technology_costs.size() * sizeof(int64_t));
+    if (!technology_prerequisite_offsets.empty())
+        hash_bytes(hash, technology_prerequisite_offsets.data(),
+                   technology_prerequisite_offsets.size() * sizeof(int32_t));
+    if (!technology_prerequisites.empty())
+        hash_bytes(hash, technology_prerequisites.data(),
+                   technology_prerequisites.size() * sizeof(int32_t));
+    if (!technology_entry_milestone_indices.empty())
+        hash_bytes(hash, technology_entry_milestone_indices.data(),
+                   technology_entry_milestone_indices.size() * sizeof(int32_t));
+    if (!research_signal_requires_provenance.empty())
+        hash_bytes(hash, research_signal_requires_provenance.data(),
+                   research_signal_requires_provenance.size() * sizeof(uint8_t));
+    if (!technology_research_condition_offsets.empty())
+        hash_bytes(hash, technology_research_condition_offsets.data(),
+                   technology_research_condition_offsets.size() * sizeof(int32_t));
+    if (!technology_research_condition_ops.empty())
+        hash_bytes(hash, technology_research_condition_ops.data(),
+                   technology_research_condition_ops.size() * sizeof(int32_t));
+    if (!technology_practice_bonus_signal_indices.empty()) {
+        hash_bytes(hash, technology_practice_bonus_offsets.data(),
+                   technology_practice_bonus_offsets.size() * sizeof(int32_t));
+        hash_bytes(hash, technology_practice_bonus_signal_indices.data(),
+                   technology_practice_bonus_signal_indices.size() * sizeof(int32_t));
+        hash_bytes(hash, technology_practice_bonus_bp.data(),
+                   technology_practice_bonus_bp.size() * sizeof(int32_t));
     }
-    if (!_technology_research_condition_refs.empty())
-        hash_bytes(hash, _technology_research_condition_refs.data(),
-                   _technology_research_condition_refs.size() * sizeof(int32_t));
-    if (!_technology_research_condition_values.empty())
-        hash_bytes(hash, _technology_research_condition_values.data(),
-                   _technology_research_condition_values.size() * sizeof(int64_t));
-    if (!_technology_reveal_condition_offsets.empty())
-        hash_bytes(hash, _technology_reveal_condition_offsets.data(),
-                   _technology_reveal_condition_offsets.size() * sizeof(int32_t));
-    if (!_technology_reveal_condition_ops.empty())
-        hash_bytes(hash, _technology_reveal_condition_ops.data(),
-                   _technology_reveal_condition_ops.size() * sizeof(int32_t));
-    if (!_technology_reveal_condition_refs.empty())
-        hash_bytes(hash, _technology_reveal_condition_refs.data(),
-                   _technology_reveal_condition_refs.size() * sizeof(int32_t));
-    if (!_technology_reveal_condition_values.empty())
-        hash_bytes(hash, _technology_reveal_condition_values.data(),
-                   _technology_reveal_condition_values.size() * sizeof(int64_t));
-    if (!_technology_reveal_signal_offsets.empty())
-        hash_bytes(hash, _technology_reveal_signal_offsets.data(),
-                   _technology_reveal_signal_offsets.size() * sizeof(int32_t));
-    if (!_technology_reveal_signal_technologies.empty())
-        hash_bytes(hash, _technology_reveal_signal_technologies.data(),
-                   _technology_reveal_signal_technologies.size() * sizeof(int32_t));
+    if (!technology_research_condition_refs.empty())
+        hash_bytes(hash, technology_research_condition_refs.data(),
+                   technology_research_condition_refs.size() * sizeof(int32_t));
+    if (!technology_research_condition_values.empty())
+        hash_bytes(hash, technology_research_condition_values.data(),
+                   technology_research_condition_values.size() * sizeof(int64_t));
+    if (!technology_reveal_condition_offsets.empty())
+        hash_bytes(hash, technology_reveal_condition_offsets.data(),
+                   technology_reveal_condition_offsets.size() * sizeof(int32_t));
+    if (!technology_reveal_condition_ops.empty())
+        hash_bytes(hash, technology_reveal_condition_ops.data(),
+                   technology_reveal_condition_ops.size() * sizeof(int32_t));
+    if (!technology_reveal_condition_refs.empty())
+        hash_bytes(hash, technology_reveal_condition_refs.data(),
+                   technology_reveal_condition_refs.size() * sizeof(int32_t));
+    if (!technology_reveal_condition_values.empty())
+        hash_bytes(hash, technology_reveal_condition_values.data(),
+                   technology_reveal_condition_values.size() * sizeof(int64_t));
+    if (!technology_reveal_signal_offsets.empty())
+        hash_bytes(hash, technology_reveal_signal_offsets.data(),
+                   technology_reveal_signal_offsets.size() * sizeof(int32_t));
+    if (!technology_reveal_signal_technologies.empty())
+        hash_bytes(hash, technology_reveal_signal_technologies.data(),
+                   technology_reveal_signal_technologies.size() * sizeof(int32_t));
     return hash;
+}
+
+} // namespace
+
+uint64_t NativeCountryRuntime::catalog_hash() const {
+    return compute_country_catalog_hash(
+        _technology_catalog_identity_hash,
+        _technology_content_binding_hash,
+        _technology_trigger_definition_hash,
+        _good_ids,
+        _profession_ids,
+        _building_type_ids,
+        _technology_ids,
+        _technology_era_reward_pool_ids,
+        _research_signal_ids,
+        _political_regime_ids,
+        _political_regime_capability_bits,
+        _technology_domains,
+        _technology_costs,
+        _technology_prerequisite_offsets,
+        _technology_prerequisites,
+        _technology_entry_milestone_indices,
+        _research_signal_requires_provenance,
+        _technology_research_condition_offsets,
+        _technology_research_condition_ops,
+        _technology_practice_bonus_offsets,
+        _technology_practice_bonus_signal_indices,
+        _technology_practice_bonus_bp,
+        _technology_research_condition_refs,
+        _technology_research_condition_values,
+        _technology_reveal_condition_offsets,
+        _technology_reveal_condition_ops,
+        _technology_reveal_condition_refs,
+        _technology_reveal_condition_values,
+        _technology_reveal_signal_offsets,
+        _technology_reveal_signal_technologies);
 }
 
 uint64_t NativeCountryRuntime::compute_state_hash() const {

@@ -60,6 +60,15 @@ void NativeSimulationHost::publish_country_input_rejections() {
         const auto &row = entry.command;
         publish_country_command_terminals({row}, CountryCommandReceiptCode::REJECTED_AT_EXECUTION,
             _country_pod_authority.generation(), entry.reason.c_str());
+        if (row.opcode == CountryApi::COMMAND_MOVE_CAPITAL) {
+            godot::Dictionary result;
+            result["ok"] = false;
+            result["code"] = godot::String(entry.reason.c_str());
+            result["cell"] = row.cell;
+            publish_boundary_command_result("country.capital.move",
+                static_cast<int64_t>(row.sequence), std::move(result));
+            continue;
+        }
         const int32_t idx = row.opcode - CountryApi::COMMAND_ADD_ADMIN_DISTRICT;
         if (idx < 0 || idx >= district_name_count) continue;
         godot::Dictionary result;

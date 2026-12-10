@@ -484,7 +484,7 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
     if (include_details)
         welfare_need_offsets.push_back(0);
     bool welfare_complete = include_details && settlement_batch != nullptr &&
-        settlement_batch->welfare_entries.size() == slots.size();
+        !settlement_batch->welfare_entries.empty();
     EconomyCellClassSatisfaction class_satisfaction(_political_class_ids.size());
     int64_t class_saturation = 0;
     for (int32_t slot : slots) {

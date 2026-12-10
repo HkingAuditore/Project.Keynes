@@ -147,6 +147,8 @@
                                    std::vector<int64_t> &need_environment,
                                    int64_t &saturation_count);
     void prepare_due_demand_basis_cache();
+    int64_t wealth_reference_per_capita_for_cell(
+        int32_t cell, int64_t &saturation_count) const;
     int64_t desired_need_units(int32_t slot, int32_t need_index, int32_t dt_days,
                                int64_t environment_factor_q16,
                                int64_t composite_factor_q16,

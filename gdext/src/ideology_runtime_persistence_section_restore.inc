@@ -358,7 +358,8 @@ Dictionary NativeIdeologyRuntime::restore(const PackedByteArray &packed) {
     // a payload is accepted iff the runtime that produced it agreed on the contract. A
     // runtime that reconfigured gets a new stamp, so it refuses payloads from the old
     // one, which is what §11.5 wants ("跨不同覆盖配置加载时必须拒读").
-    if (restored_contract != compute_execution_contract_hash())
+    const uint64_t expected_contract = compute_execution_contract_hash();
+    if (restored_contract != expected_contract)
         return fail("cell_program_execution_contract_mismatch");
     // Reject a nonsensical pair rather than trusting it: the gate treats
     // `eligible < 0` as "no basis yet", so a payload claiming confirmed=9999 /

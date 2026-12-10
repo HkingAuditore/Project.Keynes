@@ -77,13 +77,21 @@ static func _on_simulation_command_results(owner: PlayerController, results: Arr
 			elif code == "country_admin_district_center_invalid":
 				result["message"] = "只能在本国陆地领土设立行政中心。"
 			elif code == "country_admin_district_center_exists":
-				result["message"] = "该地块已是行政中心。"
+				result["message"] = "此地已是其他治所，请先把治所迁走。" \
+					if id == PlayerController.COMMAND_COUNTRY_MOVE_CAPITAL \
+					else "该地块已是行政中心。"
 			elif code == "country_admin_district_limit_reached":
 				result["message"] = "已达到当前国家行政区划上限。"
 			elif code == "country_admin_district_not_found":
 				result["message"] = "未找到属于本国的对应行政区划。"
 			elif code == "country_admin_district_capital_protected":
 				result["message"] = "首都行政区不可撤销。"
+			elif code == "country_capital_target_invalid":
+				result["message"] = "只能把首都迁到本国的陆地。"
+			elif code == "country_capital_unchanged":
+				result["message"] = "这里已经是首都。"
+			elif code == "country_capital_command_invalid":
+				result["message"] = "迁都目标无效。"
 			elif code.begins_with("country_district_tax_"):
 				result["message"] = "行政区划税率参数无效。"
 			elif String(id).begins_with("military."):

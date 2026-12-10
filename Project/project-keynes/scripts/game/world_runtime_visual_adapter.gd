@@ -138,7 +138,7 @@ func _defer_settlement_labels_after_ready(host) -> void:
 func _bind_settlement_labels(host) -> void:
 	host._bind_presentation_resources()
 	host._presentation._bind_settlement_labels()
-	host._presentation.set_player_capital_cell(_resolve_player_start_cell(host))
+	host._presentation.set_player_capital_cell(_player_capital_cell(host))
 
 
 # ─── 国界线与视野迷雾 ─────────────────────────────────────────────────
@@ -335,7 +335,7 @@ func finalize_save_restore_visuals(host) -> Dictionary:
 		push_warning("[fog] legacy save without native vision checkpoint: " + legacy_notice)
 		if host._ui_manager != null and host._ui_manager.has_method("show_transient_message"):
 			host._ui_manager.show_transient_message(legacy_notice)
-	host._presentation.set_player_capital_cell(start_cell)
+	host._presentation.set_player_capital_cell(_player_capital_cell(host))
 	host._presentation.sync_settlement_labels(true)
 	return refresh_country_visuals(host, "save_restore_finalized")
 
@@ -446,6 +446,25 @@ func _resolve_player_country_handle(host) -> int:
 	if facade == null or start_cell < 0:
 		return 0
 	return int(facade.cell_summary(start_cell).get("country_handle", 0))
+
+
+func refresh_player_capital_label(host) -> void:
+	host._presentation.set_player_capital_cell(_player_capital_cell(host))
+
+
+## 地名纸签里的首都标记跟当前首都走，不跟开局选点走。
+## 只在定居点标签绑定和每日提交时推一次，不进每帧。
+
+func _player_capital_cell(host) -> int:
+	var handle := _resolve_player_country_handle(host)
+	if handle != 0 and host._generator != null \
+			and host._generator.has_method("get_country_facade"):
+		var facade = host._generator.get_country_facade()
+		if facade != null and facade.has_method("snapshot"):
+			var cell := int(facade.snapshot(handle).get("capital_cell", -1))
+			if cell >= 0:
+				return cell
+	return _resolve_player_start_cell(host)
 
 
 ## 读档期优先用存档里的 `player_context.start_cell`：读档会用存档 config 重新

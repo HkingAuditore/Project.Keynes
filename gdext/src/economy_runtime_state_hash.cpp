@@ -141,7 +141,7 @@ NativeEconomyRuntime::advance_household_market_chunk(
     };
 
 #include "economy_runtime_state_hash_section_household_preparation.inc"
-    _executed_substage = "settle";
+    mark_live_substage("settle");
     const auto settle_started = Clock::now();
     cursor_start = _cell_cursor;
     const int32_t begin = _cell_cursor;
@@ -688,12 +688,18 @@ market_result.price_numeric_ceiling_hits, _saturation_count);
     double slice_trace_ms = 0.0;
     if (!_fatal && _trace_mode != TRACE_OFF) {
         const auto event_start = Clock::now();
+        const int32_t cashflow_cell = _staging_events.cashflow_cell;
+        const int32_t cashflow_market =
+            cashflow_cell >= 0 &&
+                    static_cast<size_t>(cashflow_cell) < market_store().cell_to_market.size()
+                ? market_store().cell_to_market[static_cast<size_t>(cashflow_cell)]
+                : cashflow_cell;
         for (int32_t relative = 0; relative < market_count; ++relative) {
             const int32_t market = _epoch_market_ids[begin + relative];
             MarketResult &market_result = _market_results_scratch[relative];
-            if (market == _staging_events.cashflow_cell) {
+            if (cashflow_cell >= 0 && market == cashflow_market) {
                 for (const CashflowEntry &entry : market_result.cashflows) {
-                    trace_record_cashflow(market, entry.cohort_handle,
+                    trace_record_cashflow(cashflow_cell, entry.cohort_handle,
                         entry.source, entry.income, entry.expense);
                 }
                 _staging_events.welfare_entries =

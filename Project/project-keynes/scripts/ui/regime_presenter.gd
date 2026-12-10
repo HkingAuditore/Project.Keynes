@@ -6,9 +6,11 @@ extends RefCounted
 
 const CAPABILITY_LABELS := {
 	"treasury_construction": "国库建造",
+	"domestic_free_migration": "国内自由流动",
 }
 const CAPABILITY_TOOLTIPS := {
 	"treasury_construction": "可在本国领土上动用国库资源发起建筑营造。",
+	"domestic_free_migration": "允许本国失业人口在境内可达地块间自由迁徙，流向存在岗位空缺或人口稀疏的地区。",
 }
 const SATISFACTION_PATTERN := "^economy\\.profession\\.([a-z0-9_]+)\\.satisfaction_bp$"
 ## 这些统计量「越低越好」：数值下降是收益，不能按正负号涂红。

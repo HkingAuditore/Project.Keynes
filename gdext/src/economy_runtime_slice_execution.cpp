@@ -41,10 +41,80 @@ namespace pk {
 using namespace godot;
 using namespace variant_helpers;
 
+void NativeEconomyRuntime::mark_live_substage(const std::string &substage) {
+    _executed_substage.assign(substage);
+    publish_live_stage_probe();
+}
+
+void NativeEconomyRuntime::publish_live_stage_probe() noexcept {
+    const char *stage = stage_name();
+    if (stage == nullptr) stage = "";
+    const int64_t day = _current_day.get();
+    if (day == _live_stage_day_shadow && _live_stage_shadow == stage &&
+        _live_substage_shadow == _executed_substage) {
+        return;
+    }
+    _live_stage_shadow = stage;
+    _live_substage_shadow = _executed_substage;
+    _live_stage_day_shadow = day;
+    const auto store_text = [](auto &dst, const char *text) {
+        size_t i = 0;
+        for (; i + 1 < dst.size() && text[i] != '\0'; ++i)
+            dst[i].store(text[i], std::memory_order_relaxed);
+        for (; i < dst.size(); ++i)
+            dst[i].store('\0', std::memory_order_relaxed);
+    };
+    const uint32_t seq = _live_stage_seq.load(std::memory_order_relaxed);
+    _live_stage_seq.store(seq + 1, std::memory_order_relaxed);
+    store_text(_live_stage_name, stage);
+    store_text(_live_substage_name, _executed_substage.c_str());
+    _live_stage_day.store(day, std::memory_order_relaxed);
+    const uint64_t now = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+    _live_stage_since_us.store(now, std::memory_order_relaxed);
+    _live_stage_seq.store(seq + 2, std::memory_order_release);
+}
+
+void NativeEconomyRuntime::copy_live_stage_probe(
+        char *stage, size_t stage_cap, char *substage, size_t substage_cap,
+        int64_t &day, uint64_t &age_us) const noexcept {
+    if (stage != nullptr && stage_cap > 0) stage[0] = '\0';
+    if (substage != nullptr && substage_cap > 0) substage[0] = '\0';
+    day = -1;
+    age_us = 0;
+    uint32_t seq = 0;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        seq = _live_stage_seq.load(std::memory_order_acquire);
+        if ((seq & 1u) != 0u) continue;
+        const auto read_text = [](const auto &src, char *dest, size_t cap) {
+            if (dest == nullptr || cap == 0) return;
+            size_t i = 0;
+            for (; i + 1 < cap && i < src.size(); ++i) {
+                dest[i] = src[i].load(std::memory_order_relaxed);
+                if (dest[i] == '\0') return;
+            }
+            dest[cap - 1] = '\0';
+        };
+        read_text(_live_stage_name, stage, stage_cap);
+        read_text(_live_substage_name, substage, substage_cap);
+        day = _live_stage_day.load(std::memory_order_relaxed);
+        const uint64_t since = _live_stage_since_us.load(std::memory_order_relaxed);
+        const uint32_t again = _live_stage_seq.load(std::memory_order_acquire);
+        if (again == seq) {
+            const uint64_t now = static_cast<uint64_t>(
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count());
+            age_us = since != 0 && now >= since ? now - since : 0;
+            return;
+        }
+    }
+}
+
 void NativeEconomyRuntime::park_on_country_asset_pending(const char *substage) {
     std::string service_error;
     service_country_economy_asset_peer(64, service_error);
-    _executed_substage = substage;
+    mark_live_substage(substage);
 }
 
 void NativeEconomyRuntime::fail(const std::string &reason) {

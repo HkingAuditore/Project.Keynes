@@ -730,6 +730,8 @@ func _resolve_player_country_handle() -> int:
 	return _visual_adapter._resolve_player_country_handle(self)
 func _resolve_player_start_cell() -> int:
 	return _visual_adapter._resolve_player_start_cell(self)
+func _refresh_player_capital_label() -> void:
+	_visual_adapter.refresh_player_capital_label(self)
 func _sync_country_territory_to_map() -> Dictionary:
 	return _visual_adapter._sync_country_territory_to_map(self)
 func apply_runtime_vision_display() -> Dictionary:

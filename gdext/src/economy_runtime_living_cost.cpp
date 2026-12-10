@@ -401,6 +401,8 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         _labor_signals.cell_offsets[cell] != _labor_signals.cell_offsets[cell + 1];
     const int32_t ethnicity_count = static_cast<int32_t>(_ethnicity_ids.size());
     thread_local std::vector<int64_t> cache;
+    thread_local std::vector<int64_t> cpi_current_cache;
+    thread_local std::vector<int64_t> cpi_ref_cache;
     thread_local std::vector<int32_t> cached_prices;
     thread_local int64_t cached_catalog_hash = 0;
     // 世界难度系数乘的是 `_needs` 而不是目录，所以它不进 `_catalog_hash`。
@@ -476,6 +478,8 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         cached_weather = _environment_weather_q16[cell];
         cached_stock_presence = stock_presence;
         cache.assign(_plans.size() * _ethnicity_ids.size(), -1);
+        cpi_current_cache.assign(_ethnicity_ids.size(), -1);
+        cpi_ref_cache.assign(_ethnicity_ids.size(), -1);
     }
     auto cost = [&](int32_t signature_id, int32_t plan_override) {
         const Signature &signature = _signatures[signature_id];
@@ -592,8 +596,82 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         cache[key] = std::max<int64_t>(0, total_numerator / GOODS_SCALE);
         return cache[key];
     };
+    auto cpi_basket = [&](int32_t signature_id, int64_t &out_current,
+                          int64_t &out_ref) {
+        const Signature &signature = _signatures[signature_id];
+        const size_t eth_key = static_cast<size_t>(signature.ethnicity_id);
+        if (eth_key < cpi_current_cache.size() && cpi_current_cache[eth_key] >= 0) {
+            out_current = cpi_current_cache[eth_key];
+            out_ref = cpi_ref_cache[eth_key];
+            return;
+        }
+        int64_t current_num = 0;
+        int64_t ref_num = 0;
+        const int32_t plan_id = _living_cost_base_plan_id >= 0
+            ? _living_cost_base_plan_id : signature.plan_id;
+        const Plan &plan = _plans[plan_id];
+        for (int32_t n = 0; n < plan.need_count; ++n) {
+            const int32_t need_index = plan.need_begin + n;
+            const Need &need = _needs[need_index];
+            if (need.living_cost_weight_q16 <= 0 || need_score_sums[need_index] <= 0)
+                continue;
+            // Unlike `_cell_living_cost_per_capita`, the wealth-reference CPI must
+            // NOT discount or skip out-of-stock needs: scarcity raising prices must
+            // raise the local price index rather than collapsing the denominator and
+            // making households appear artificially wealthy.
+            int64_t all_num = 0;
+            int64_t all_ref_num = 0;
+            int64_t all_score = 0;
+            int64_t min_all_price = 0;
+            int64_t min_all_ref_price = 0;
+            for (int32_t v = 0; v < need.variant_count; ++v) {
+                const int32_t variant = need.variant_begin + v;
+                const int64_t vs = variant_scores[variant];
+                if (vs <= 0) continue;
+                const VariantChoice &vc = _variants[variant];
+                const int64_t vp = variant_prices[variant];
+                const int64_t vrp = vc.reference_unit_price;
+                all_num = saturating_add(all_num, saturating_mul(vp, vs, sat), sat);
+                all_ref_num = saturating_add(all_ref_num, saturating_mul(vrp, vs, sat), sat);
+                all_score = saturating_add(all_score, vs, sat);
+                if (min_all_price == 0 || vp < min_all_price) min_all_price = vp;
+                if (min_all_ref_price == 0 || vrp < min_all_ref_price)
+                    min_all_ref_price = vrp;
+            }
+            if (all_score <= 0) continue;
+            int64_t weighted_price = all_num / all_score;
+            int64_t weighted_ref_price = all_ref_num / all_score;
+            // Apply symmetric 1.5x cheapest-substitute caps to both current and
+            // reference baskets so the index equals 1.0 exactly at default prices.
+            const int64_t cur_cap = saturating_mul(min_all_price, 98304, sat) >> 16;
+            if (cur_cap > 0 && weighted_price > cur_cap) weighted_price = cur_cap;
+            const int64_t ref_cap = saturating_mul(min_all_ref_price, 98304, sat) >> 16;
+            if (ref_cap > 0 && weighted_ref_price > ref_cap) weighted_ref_price = ref_cap;
+            int64_t quantity = saturating_mul(
+                need.base_qty_per_person, need.living_cost_weight_q16, sat) >> 16;
+            quantity = saturating_mul(
+                quantity, need_environment[need_index], sat) >> 16;
+            const int32_t factor = signature.ethnicity_id *
+                static_cast<int32_t>(_need_ids.size()) + need.stable_id;
+            quantity = saturating_mul(
+                quantity, _ethnicity_need_factor_q16[factor], sat) >> 16;
+            if (quantity <= 0) continue;
+            current_num = saturating_add(current_num,
+                saturating_mul(quantity, weighted_price, sat), sat);
+            ref_num = saturating_add(ref_num,
+                saturating_mul(quantity, weighted_ref_price, sat), sat);
+        }
+        out_current = std::max<int64_t>(0, current_num / GOODS_SCALE);
+        out_ref = std::max<int64_t>(0, ref_num / GOODS_SCALE);
+        if (eth_key < cpi_current_cache.size()) {
+            cpi_current_cache[eth_key] = out_current;
+            cpi_ref_cache[eth_key] = out_ref;
+        }
+    };
     int64_t population_total = 0;
     int64_t general_weighted = 0;
+    int64_t cpi_current_weighted = 0;
+    int64_t cpi_ref_weighted = 0;
     population_store().for_each_in_cell(cell, [&](int32_t slot) {
         const int64_t population = std::max<int64_t>(0, population_store().population[slot]);
         if (population <= 0) return;
@@ -601,11 +679,25 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         population_total = saturating_add(population_total, population, sat);
         general_weighted = saturating_add(general_weighted, saturating_mul(
             cost(signature, _living_cost_base_plan_id), population, sat), sat);
+        int64_t sig_cpi_cur = 0;
+        int64_t sig_cpi_ref = 0;
+        cpi_basket(signature, sig_cpi_cur, sig_cpi_ref);
+        cpi_current_weighted = saturating_add(cpi_current_weighted,
+            saturating_mul(sig_cpi_cur, population, sat), sat);
+        cpi_ref_weighted = saturating_add(cpi_ref_weighted,
+            saturating_mul(sig_cpi_ref, population, sat), sat);
     });
     const int64_t general = population_total > 0
         ? general_weighted / population_total : 0;
     if (cell < static_cast<int32_t>(_cell_living_cost_per_capita.size()))
         _cell_living_cost_per_capita[cell] = general;
+    if (cell < static_cast<int32_t>(_cell_wealth_price_index_q16.size())) {
+        _cell_wealth_price_index_q16[cell] = cpi_ref_weighted > 0
+            ? static_cast<int32_t>(std::clamp<int64_t>(
+                mul_div_sat(cpi_current_weighted, Q16_ONE, cpi_ref_weighted, sat),
+                Q16_ONE / 16, Q16_ONE * 64))
+            : static_cast<int32_t>(Q16_ONE);
+    }
     if (!labor_signals_ready) return;
     for (int32_t signal = _labor_signals.cell_offsets[cell];
          signal < _labor_signals.cell_offsets[cell + 1]; ++signal) {

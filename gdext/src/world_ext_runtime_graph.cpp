@@ -182,6 +182,56 @@ Dictionary DCWorldExt::get_runtime_graph_last_economy_report() const {
 // at the last pulse. Perf recording asks this accessor once per sampled row
 // instead, which keeps the probe columns aligned with the committed day.
 // Scalar counters only; nothing here mutates the economy runtime.
+static const char *day_probe_phase_name(uint8_t phase) {
+    switch (static_cast<DayProbePhase>(phase)) {
+    case DayProbePhase::ClockWait: return "clock_wait";
+    case DayProbePhase::PlayerWait: return "player_wait";
+    case DayProbePhase::DayWait: return "day_wait";
+    case DayProbePhase::BuildPlan: return "build_plan";
+    case DayProbePhase::ClimatePrelude: return "climate_prelude";
+    case DayProbePhase::Domain: return "domain";
+    case DayProbePhase::BoundaryLock: return "boundary_lock";
+    case DayProbePhase::Idle: break;
+    }
+    return "idle";
+}
+
+static const char *day_probe_domain_name(uint16_t domain) {
+    switch (static_cast<RuntimeDomainId>(domain)) {
+    case RuntimeDomainId::INPUT_CAPTURE: return "input_capture";
+    case RuntimeDomainId::CLIMATE: return "climate";
+    case RuntimeDomainId::COUNTRY: return "country";
+    case RuntimeDomainId::TRIGGER_INPUT: return "trigger_input";
+    case RuntimeDomainId::IDEOLOGY: return "ideology";
+    case RuntimeDomainId::EFFECT: return "effect";
+    case RuntimeDomainId::MODIFIER: return "modifier";
+    case RuntimeDomainId::GAMEPLAY_EFFECT: return "gameplay_effect";
+    case RuntimeDomainId::ECONOMY: return "economy";
+    case RuntimeDomainId::EVENTS: return "events";
+    case RuntimeDomainId::VISUAL: return "visual";
+    case RuntimeDomainId::COMMIT: return "commit";
+    }
+    return "";
+}
+
+Dictionary DCWorldExt::runtime_day_probe() const {
+    Dictionary out;
+    if (_runtime_host == nullptr) return out;
+    RuntimeDayProbeView view;
+    _runtime_host->copy_day_probe(view);
+    out["phase"] = String(day_probe_phase_name(view.phase));
+    out["day"] = view.day;
+    out["domain"] = String(day_probe_domain_name(view.domain));
+    out["age_ms"] = static_cast<int64_t>(view.age_us / 1000u);
+    out["stall_mask"] = static_cast<int64_t>(view.stall_mask);
+    out["missing_mask"] = static_cast<int64_t>(view.missing_mask);
+    out["econ_day"] = view.econ_day;
+    out["econ_stage"] = String(view.econ_stage);
+    out["econ_substage"] = String(view.econ_substage);
+    out["econ_age_ms"] = static_cast<int64_t>(view.econ_age_us / 1000u);
+    return out;
+}
+
 Dictionary DCWorldExt::get_runtime_economy_probe_report() const {
     if (_economy_runtime == nullptr) return Dictionary();
     auto *economy = static_cast<NativeEconomyRuntime *>(_economy_runtime);
