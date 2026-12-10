@@ -121,12 +121,51 @@ func _init() -> void:
 		seen[tier] = true
 		family_tiers[family_name] = seen
 
+	# Anti-deadlock guard: every `resource.*` signal referenced in reveal_condition,
+	# research_routes, or practice_bonuses must exist in ResourceProfileRegistry, and
+	# retired contact signals (contact.tin / contact.maize / contact.bast_fiber) must
+	# never appear in live technology conditions.
+	var live_resources := {}
+	for profile in ResourceProfileRegistry.ordered():
+		live_resources["resource.%s" % String(profile.id)] = true
+	var retired_contacts := {"contact.tin": true, "contact.maize": true, "contact.bast_fiber": true}
+	for node_value in nodes:
+		var node: Dictionary = node_value
+		var nid := String(node.get("id", ""))
+		var refs := PackedStringArray()
+		_collect_condition_signals(node.get("reveal_condition", {}), refs)
+		for rt_value in node.get("research_routes", []):
+			if rt_value is Dictionary:
+				_collect_condition_signals((rt_value as Dictionary).get("condition", {}), refs)
+		for pb_value in node.get("practice_bonuses", []):
+			if pb_value is Dictionary:
+				refs.append(String((pb_value as Dictionary).get("signal_id", "")))
+		for sig_id in refs:
+			if sig_id.begins_with("resource."):
+				_require(live_resources.has(sig_id), "%s references deleted resource signal %s" % [nid, sig_id])
+			_require(not retired_contacts.has(sig_id), "%s references retired contact signal %s" % [nid, sig_id])
+
 	print("[PASS] technology topology audit test: %d nodes / %d branch edges / %d reviewed topology nodes" % [
 		nodes.size(), visual_branch_edges, reviewed_topology])
 	if missing_topology > 0 or missing_building_review > 0 or over_limit > 0:
 		print("[WARN] governance wave pending: topology_review=%d, building_unlock_review=%d, over_limit=%d" % [
 			missing_topology, missing_building_review, over_limit])
 	quit(0 if _failures == 0 else 1)
+
+
+static func _collect_condition_signals(cond: Variant, out: PackedStringArray) -> void:
+	if not (cond is Dictionary):
+		return
+	var d: Dictionary = cond
+	if d.has("kind") and int(d.get("kind", -1)) in [1, 2]:
+		var sig_id := String(d.get("id", d.get("reference_id", "")))
+		if not sig_id.is_empty():
+			out.append(sig_id)
+		return
+	if d.has("atom"):
+		_collect_condition_signals(d.get("atom"), out)
+	for child in d.get("children", []):
+		_collect_condition_signals(child, out)
 
 
 # A failed check records the reason and sets the exit code at once. A bare

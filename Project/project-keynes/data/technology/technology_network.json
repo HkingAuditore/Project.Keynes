@@ -3085,7 +3085,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.059
+          "value": 0.049
         },
         {
           "effect_class": "v0_verified",
@@ -4742,7 +4742,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.071
         },
         {
           "effect_class": "v0_verified",
@@ -4861,7 +4861,7 @@
           "subject_display_name": "corn_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.032
         }
       ],
       "network_role": "branch",
@@ -4880,7 +4880,7 @@
             "value": 1.0
           },
           {
-            "id": "contact.maize",
+            "id": "contact.wheat",
             "kind": 1.0,
             "value": 1.0
           }
@@ -4955,7 +4955,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.032,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -4982,12 +4982,7 @@
         "route.crop.maize"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "wild_maize_stand",
-          "name": "野生玉米采集地"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -5053,7 +5048,7 @@
           "subject_display_name": "wheat_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.032
         }
       ],
       "network_role": "branch",
@@ -5267,7 +5262,7 @@
           "subject_display_name": "rice_grain",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.068
+          "value": 0.049
         }
       ],
       "network_role": "branch",
@@ -5592,7 +5587,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.059
+          "value": 0.049
         },
         {
           "effect_class": "v0_verified",
@@ -5702,7 +5697,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.05
+          "value": 0.045
         }
       ],
       "network_role": "branch",
@@ -6772,12 +6767,7 @@
       "starter_capability_tags": [
         "starter.construction"
       ],
-      "support_buildings": [
-        {
-          "id": "reed_cutting_camp",
-          "name": "芦苇收割营地"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "芦苇收割是水力、风力、水务与流域工程在当前目录中的应用端点，其终点效果由reed_bundle、paddy_land、reed_cutting_camp消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -6829,6 +6819,19 @@
           "status": "existing_binding",
           "subject": "building.wild_rice_marsh",
           "value": 1.0
+        },
+        {
+          "attribute": "resource_discovery",
+          "binding_kind": 3.0,
+          "display_name": "水田承载力",
+          "id": "paddy_land",
+          "implementation": "ResourceProfile.discovery_technology_tags",
+          "kind": "resource",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "resource.paddy_land",
+          "summary_visible": true,
+          "value": 1.0
         }
       ],
       "cost_points": 2100.0,
@@ -6851,6 +6854,10 @@
         {
           "id": "wild_rice_marsh",
           "kind": 2.0
+        },
+        {
+          "id": "paddy_land",
+          "kind": 3.0
         }
       ],
       "hard_prerequisite_ids": [
@@ -7363,6 +7370,31 @@
           "status": "existing_binding",
           "subject": "resource.salt",
           "value": 1.0
+        },
+        {
+          "attribute": "production_access",
+          "binding_kind": 1.0,
+          "display_name": "食盐",
+          "id": "salt",
+          "implementation": "GoodProfile.technology_tags",
+          "kind": "good",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "good.salt",
+          "summary_visible": true,
+          "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "盐场",
+          "id": "salt_collector",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.salt_collector",
+          "value": 1.0
         }
       ],
       "cost_points": 3800.0,
@@ -7374,13 +7406,21 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁物资：卤水；可利用资源：盐；采掘部门产出 +6%；人口自然死亡率 -2%",
+      "effect_summary": "解锁物资：食盐；解锁建筑：盐场；可利用资源：盐；采掘部门产出 +6%；人口自然死亡率 -2%；商品「食盐」产量 +8%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
         {
           "id": "salt",
           "kind": 3.0
+        },
+        {
+          "id": "salt",
+          "kind": 1.0
+        },
+        {
+          "id": "salt_collector",
+          "kind": 2.0
         }
       ],
       "hard_prerequisite_ids": [
@@ -7484,12 +7524,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "brine_gathering_basin",
-          "name": "卤水采集池"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -7512,9 +7547,23 @@
         "policy": "support_only",
         "rationale": "本科技提供制度、能力或效率修正，不新增独立建筑壳体。"
       },
-      "content_effects": [],
+      "content_effects": [
+        {
+          "attribute": "resource_discovery",
+          "binding_kind": 3.0,
+          "display_name": "石料",
+          "id": "stone",
+          "implementation": "ResourceProfile.discovery_technology_tags",
+          "kind": "resource",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "resource.stone",
+          "summary_visible": true,
+          "value": 1.0
+        }
+      ],
       "cost_points": 2100.0,
-      "display_name": "燧石辨识",
+      "display_name": "石材辨识",
       "domain_id": "science",
       "effect_design_review": {
         "non_numeric_consumers_allowed": true,
@@ -7522,10 +7571,15 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "可利用资源：燧石",
+      "effect_summary": "可利用资源：石料；商品「原石」产量 +8%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
-      "expected_bindings": [],
+      "expected_bindings": [
+        {
+          "id": "stone",
+          "kind": 3.0
+        }
+      ],
       "hard_prerequisite_ids": [
         "tech.early_knowledge_institution"
       ],
@@ -7546,7 +7600,20 @@
         ]
       },
       "layout_order": 72.0,
-      "modifier_terms": [],
+      "modifier_terms": [
+        {
+          "effect_class": "商品产出",
+          "effect_rationale": "该科技提升原石采集与挑选效率。",
+          "implementation_status": "runtime_consumed",
+          "operation": 0.0,
+          "runtime_consumer": "NativeEconomyRuntime::refresh_building_modifier_factors",
+          "stat": "country.output.good.raw_stone_factor",
+          "subject_display_name": "原石",
+          "subject_id": "country.output.good.raw_stone_factor",
+          "subject_kind": "商品产出",
+          "value": 0.08
+        }
+      ],
       "network_role": "branch",
       "node_role": "identification",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
@@ -7570,7 +7637,7 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.flint",
+            "id": "resource.stone",
             "kind": 1.0,
             "value": 1.0
           },
@@ -7582,15 +7649,15 @@
         ],
         "operator": 2.0
       },
-      "reveal_summary": "燧石辨识由首次资源、生物或地貌目击揭示",
-      "reveal_template_reason": "石器时代节点“燧石辨识”的对象与处理阶段不同",
+      "reveal_summary": "石材辨识由首次石料或火山地貌目击揭示",
+      "reveal_template_reason": "石器时代节点“石材辨识”的对象与处理阶段不同",
       "route_exemption_reason": "",
       "secondary_route_tags": [
         "route.material.stone"
       ],
       "starter_capability_tags": [],
       "support_buildings": [],
-      "terminal_reason": "燧石辨识是黏土、石材、玻璃、建筑与公共工程在当前目录中的应用端点，其终点效果由flint、flint消费",
+      "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
         "rationale": "该节点是本路线的知识起点，不以其他科技替代对象发现或基础实践。",
@@ -7698,7 +7765,7 @@
         "status": "reviewed"
       },
       "effect_profile": "starter",
-      "effect_summary": "解锁物资：打制石器、燧石原料、石矛；解锁建筑：燧石采掘场、石器打制工坊、石矛作坊",
+      "effect_summary": "解锁物资：打制石器、原石、石矛；解锁建筑：采石场、石器打制工坊、石矛作坊",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -7756,7 +7823,7 @@
       "node_role": "handling",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「燧石辨识」。",
+        "该科技需要先掌握 「石材辨识」。",
         "该科技需要先掌握 「枯枝采集」。",
         "该科技需要先掌握 「采集」。"
       ],
@@ -7786,10 +7853,6 @@
         "starter.construction"
       ],
       "support_buildings": [
-        {
-          "id": "flint_quarry",
-          "name": "燧石采掘场"
-        },
         {
           "id": "knapping_workshop",
           "name": "石器打制工坊"
@@ -7940,19 +8003,9 @@
       ],
       "reveal_category": "general_knowledge",
       "reveal_condition": {
-        "children": [
-          {
-            "id": "resource.stone",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "resource.flint",
-            "kind": 1.0,
-            "value": 1.0
-          }
-        ],
-        "operator": 2.0
+        "id": "resource.stone",
+        "kind": 1.0,
+        "value": 1.0
       },
       "reveal_summary": "复合工具由首次资源、生物或地貌目击揭示",
       "reveal_template_reason": "石器时代节点“复合工具”的对象与处理阶段不同",
@@ -8099,12 +8152,7 @@
         "route.material.stone"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "rubble_stone_working",
-          "name": "毛石整理场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -8226,12 +8274,7 @@
       "starter_capability_tags": [
         "starter.construction"
       ],
-      "support_buildings": [
-        {
-          "id": "turf_cutting_ground",
-          "name": "草皮切割场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "草皮切割是块茎、梯田与高地农业在当前目录中的应用端点，其终点效果由turf_block、pasture、turf_cutting_ground消费",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -8332,7 +8375,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.066
         },
         {
           "effect_class": "v0_verified",
@@ -8377,12 +8420,7 @@
         "route.material.clay"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "open_pottery_hearth",
-          "name": "露天陶器烧造"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -8825,7 +8863,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.071
         }
       ],
       "network_role": "branch",
@@ -9077,17 +9115,12 @@
             "value": 1.0
           },
           {
-            "id": "contact.bast_fiber",
+            "id": "contact.flax",
             "kind": 1.0,
             "value": 1.0
           },
           {
             "id": "contact.cotton",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "contact.flax",
             "kind": 1.0,
             "value": 1.0
           }
@@ -9342,6 +9375,19 @@
           "status": "existing_binding",
           "subject": "resource.pasture",
           "value": 1.0
+        },
+        {
+          "attribute": "resource_discovery",
+          "binding_kind": 3.0,
+          "display_name": "肥沃土壤",
+          "id": "fertile_soil",
+          "implementation": "ResourceProfile.discovery_technology_tags",
+          "kind": "resource",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "resource.fertile_soil",
+          "summary_visible": true,
+          "value": 1.0
         }
       ],
       "cost_points": 8400.0,
@@ -9371,6 +9417,10 @@
         },
         {
           "id": "pasture",
+          "kind": 3.0
+        },
+        {
+          "id": "fertile_soil",
           "kind": 3.0
         }
       ],
@@ -9786,7 +9836,7 @@
           "subject_display_name": "corn_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.032
         }
       ],
       "network_role": "branch",
@@ -9873,7 +9923,7 @@
           "subject_display_name": "corn_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.118
+          "value": 0.038
         }
       ],
       "network_role": "branch",
@@ -9958,7 +10008,7 @@
           "subject_display_name": "wheat_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.032
         }
       ],
       "network_role": "branch",
@@ -10043,7 +10093,7 @@
           "subject_display_name": "wheat_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.109
+          "value": 0.036
         }
       ],
       "network_role": "branch",
@@ -10162,12 +10212,7 @@
         "route.crop.tuber"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "household_tuber_garden",
-          "name": "家庭块茎试种圃"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "块茎繁育是块茎、梯田与高地农业在当前目录中的应用端点，其终点效果由potatoes消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -10233,7 +10278,7 @@
           "subject_display_name": "rice_grain",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.068
+          "value": 0.049
         }
       ],
       "network_role": "branch",
@@ -11649,7 +11694,7 @@
         "tech.tin_identification"
       ],
       "branch_successor_rationales": [
-        "该科技是后续节点「锡矿辨识」的直接前置。"
+        "该科技是后续节点「铜矿选矿」的直接前置。"
       ],
       "building_unlock_review": {
         "policy": "single",
@@ -11857,7 +11902,7 @@
         "tech.bronze_casting"
       ],
       "branch_successor_rationales": [
-        "该科技是后续节点「铜锡配比与铸造」的直接前置。"
+        "该科技是后续节点「铜器铸造」的直接前置。"
       ],
       "building_unlock_review": {
         "policy": "single",
@@ -11865,7 +11910,7 @@
       },
       "content_effects": [],
       "cost_points": 8400.0,
-      "display_name": "锡矿辨识",
+      "display_name": "铜矿选矿",
       "domain_id": "science",
       "effect_design_review": {
         "non_numeric_consumers_allowed": true,
@@ -11873,7 +11918,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "解锁物资：锡矿石；可利用资源：锡矿；「采锡」系列建筑产出 +12%；工程领域研究效率 +6%",
+      "effect_summary": "知识部门产出 +12%；工程领域研究效率 +6%；商品「铜矿石」产量 +8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -11997,32 +12042,27 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.tin_ore",
+            "id": "resource.copper_ore",
             "kind": 1.0,
             "value": 1.0
           },
           {
-            "id": "contact.tin",
+            "id": "contact.copper",
             "kind": 1.0,
             "value": 1.0
           }
         ],
         "operator": 2.0
       },
-      "reveal_summary": "锡矿辨识由国家有效观察范围内的锡矿或锡矿贸易接触揭示",
-      "reveal_template_reason": "石器时代节点“锡矿辨识”的对象与处理阶段不同",
+      "reveal_summary": "铜矿选矿由国家有效观察范围内的铜矿或铜器贸易接触揭示",
+      "reveal_template_reason": "农耕时代节点“铜矿选矿”的对象与处理阶段不同",
       "route_exemption_reason": "",
       "secondary_route_tags": [
         "route.resource.tin"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "early_tin_mine",
-          "name": "浅层锡矿"
-        }
-      ],
-      "terminal_reason": "锡矿辨识是铜、锡、有色金属与特种合金在当前目录中的应用端点，其终点效果由tin_ore、tin_ore消费",
+      "support_buildings": [],
+      "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
           "branch.nonferrous_metals"
@@ -12071,6 +12111,19 @@
           "status": "existing_binding",
           "subject": "building.medicinal_herb_garden",
           "value": 1.0
+        },
+        {
+          "attribute": "resource_discovery",
+          "binding_kind": 3.0,
+          "display_name": "种植园承载力",
+          "id": "plantation_land",
+          "implementation": "ResourceProfile.discovery_technology_tags",
+          "kind": "resource",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "resource.plantation_land",
+          "summary_visible": true,
+          "value": 1.0
         }
       ],
       "cost_points": 8400.0,
@@ -12093,6 +12146,10 @@
         {
           "id": "medicinal_herb_garden",
           "kind": 2.0
+        },
+        {
+          "id": "plantation_land",
+          "kind": 3.0
         }
       ],
       "hard_prerequisite_ids": [
@@ -12122,7 +12179,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.067
+          "value": 0.06
         }
       ],
       "network_role": "backbone",
@@ -12338,16 +12395,7 @@
         "route.institution.settlement"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_flint_quarry_r1",
-          "name": "改良燧石矿坑"
-        },
-        {
-          "id": "method_gathering_ground_r1",
-          "name": "定居采集营地"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -12431,7 +12479,7 @@
           "subject_display_name": "rice_grain",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.079
+          "value": 0.05
         },
         {
           "effect_class": "v0_verified",
@@ -12443,7 +12491,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.078
+          "value": 0.07
         }
       ],
       "network_role": "branch",
@@ -12566,7 +12614,7 @@
           "subject_display_name": "wheat_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.07
+          "value": 0.02
         },
         {
           "effect_class": "v0_verified",
@@ -12578,7 +12626,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.101
+          "value": 0.09
         }
       ],
       "network_role": "backbone",
@@ -12959,12 +13007,7 @@
         "route.trade.maritime"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_marine_fish_collector_r2",
-          "name": "帆船渔场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -13099,7 +13142,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.067
+          "value": 0.06
         }
       ],
       "network_role": "backbone",
@@ -13212,7 +13255,7 @@
           "subject_display_name": "rice_grain",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.125
+          "value": 0.077
         },
         {
           "effect_class": "职业族",
@@ -13442,18 +13485,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "early_clay_pit",
-          "name": "露天黏土坑"
-        },
-        {
-          "id": "early_tin_smelter",
-          "name": "土法炼锡炉"
-        },
-        {
-          "id": "fired_brick_kiln",
-          "name": "烧砖窑"
-        },
-        {
           "id": "pottery_kiln",
           "name": "升焰陶窑"
         }
@@ -13481,7 +13512,7 @@
       },
       "content_effects": [],
       "cost_points": 15000.0,
-      "display_name": "铜锡配比与铸造",
+      "display_name": "铜器铸造",
       "domain_id": "engineering",
       "effect_design_review": {
         "non_numeric_consumers_allowed": true,
@@ -13489,7 +13520,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁物资：青铜工具、青铜兵器；解锁建筑：青铜兵器坊；商品「铜工具」产量 +14%；制造部门产出 +10%",
+      "effect_summary": "商品「铜工具」产量 +14%；制造部门产出 +10%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -13543,7 +13574,7 @@
       "node_role": "production_system",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 2 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「锡矿辨识」。",
+        "该科技需要先掌握 「铜矿选矿」。",
         "该科技需要先掌握 「复合工具」。",
         "该科技需要先掌握 「窑烧控制」。"
       ],
@@ -13575,20 +13606,20 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.tin_ore",
+            "id": "resource.copper_ore",
             "kind": 1.0,
             "value": 1.0
           },
           {
-            "id": "contact.tin",
+            "id": "contact.copper",
             "kind": 1.0,
             "value": 1.0
           }
         ],
         "operator": 2.0
       },
-      "reveal_summary": "铜锡配比与铸造由多点观察、初步种植或短期实践揭示",
-      "reveal_template_reason": "农耕节点“铜锡配比与铸造”保留其专属地理与实践对象",
+      "reveal_summary": "铜器铸造由首次铜矿目击或铜器贸易接触揭示",
+      "reveal_template_reason": "农耕时代节点“铜器铸造”的对象与处理阶段不同",
       "route_exemption_reason": "",
       "secondary_route_tags": [
         "route.resource.copper",
@@ -13599,10 +13630,6 @@
         {
           "id": "bronze_armory",
           "name": "青铜兵器坊"
-        },
-        {
-          "id": "ore_bronzesmith_camp",
-          "name": "露天青铜作坊"
         }
       ],
       "terminal_reason": "",
@@ -13685,7 +13712,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.1
+          "value": 0.089
         }
       ],
       "network_role": "branch",
@@ -14046,7 +14073,7 @@
           "subject_display_name": "maize_garden",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.23
+          "value": 0.056
         }
       ],
       "network_role": "branch",
@@ -14078,7 +14105,7 @@
             "value": 1.0
           },
           {
-            "id": "contact.maize",
+            "id": "contact.wheat",
             "kind": 1.0,
             "value": 1.0
           }
@@ -14092,12 +14119,7 @@
         "route.crop.maize"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "maize_garden",
-          "name": "家庭玉米园圃"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -14543,7 +14565,7 @@
           "subject_display_name": "wheat_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.07
+          "value": 0.02
         },
         {
           "effect_class": "建筑族",
@@ -15231,12 +15253,7 @@
         "route.craft.textiles"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "flax_retting_pit",
-          "name": "沤麻池"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -15356,12 +15373,7 @@
         "route.crop.tropical"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "cotton_ginning_shelter",
-          "name": "手工轧棉棚"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "棉花去籽是纤维、纺织、服装与合成纤维在当前目录中的应用端点，其终点效果由cotton_fiber、cotton_ginning_shelter消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -15423,6 +15435,19 @@
           "status": "existing_binding",
           "subject": "resource.plantation_land",
           "value": 1.0
+        },
+        {
+          "attribute": "resource_discovery",
+          "binding_kind": 3.0,
+          "display_name": "旱地承载力",
+          "id": "arable_land",
+          "implementation": "ResourceProfile.discovery_technology_tags",
+          "kind": "resource",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "resource.arable_land",
+          "summary_visible": true,
+          "value": 1.0
         }
       ],
       "cost_points": 8400.0,
@@ -15448,6 +15473,10 @@
         },
         {
           "id": "plantation_land",
+          "kind": 3.0
+        },
+        {
+          "id": "arable_land",
           "kind": 3.0
         }
       ],
@@ -15664,7 +15693,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.06
+          "value": 0.054
         }
       ],
       "network_role": "branch",
@@ -16192,7 +16221,7 @@
           "subject_display_name": "clothing",
           "subject_id": "country.output.good.clothing_factor",
           "subject_kind": "v0_verified",
-          "value": 0.12
+          "value": 0.112
         },
         {
           "effect_class": "v0_verified",
@@ -16303,11 +16332,6 @@
           },
           {
             "id": "contact.flax",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "contact.bast_fiber",
             "kind": 1.0,
             "value": 1.0
           }
@@ -16645,33 +16669,7 @@
         "policy": "single",
         "rationale": "本科技直接开放一座代表性生产设施。"
       },
-      "content_effects": [
-        {
-          "attribute": "production_access",
-          "binding_kind": 1.0,
-          "display_name": "食盐",
-          "id": "salt",
-          "implementation": "GoodProfile.technology_tags",
-          "kind": "good",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "good.salt",
-          "summary_visible": true,
-          "value": 1.0
-        },
-        {
-          "attribute": "construction_and_production_access",
-          "binding_kind": 2.0,
-          "display_name": "盐场",
-          "id": "salt_collector",
-          "implementation": "BuildingProfile.technology_tags",
-          "kind": "building",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "building.salt_collector",
-          "value": 1.0
-        }
-      ],
+      "content_effects": [],
       "cost_points": 8400.0,
       "display_name": "盐渍保存",
       "domain_id": "engineering",
@@ -16681,19 +16679,10 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：食盐；盐滩·采掘产出 +17.2%",
+      "effect_summary": "盐滩·采掘产出 +17.2%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
-      "expected_bindings": [
-        {
-          "id": "salt",
-          "kind": 1.0
-        },
-        {
-          "id": "salt_collector",
-          "kind": 2.0
-        }
-      ],
+      "expected_bindings": [],
       "hard_prerequisite_ids": [
         "tech.brine_collection"
       ],
@@ -16759,7 +16748,7 @@
         ],
         "operator": 2.0
       },
-      "reveal_summary": "食盐保存不能被硝石或热浪单独揭示。",
+      "reveal_summary": "盐渍保存由食盐资源或食盐贸易接触揭示",
       "reveal_template_reason": "农耕节点“盐渍保存”保留其专属地理与实践对象",
       "route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
       "secondary_route_tags": [
@@ -16767,12 +16756,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "brine_boiling_hearth",
-          "name": "煮盐灶"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -16846,7 +16830,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.044
+          "value": 0.04
         },
         {
           "effect_class": "exact",
@@ -17577,7 +17561,7 @@
           "subject_display_name": "corn_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.085
+          "value": 0.022
         },
         {
           "effect_class": "v0_verified",
@@ -17728,7 +17712,7 @@
           "subject_display_name": "dryland_wheat_field",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.2
+          "value": 0.041
         }
       ],
       "network_role": "branch",
@@ -18177,12 +18161,7 @@
         "route.crop.tropical"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "spice_managed_garden",
-          "name": "商品香料园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "香料栽培是热带作物与商品农业在当前目录中的应用端点，其终点效果由专用商品作物28%消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -18745,7 +18724,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.124
+          "value": 0.101
         },
         {
           "effect_class": "v0_verified",
@@ -18933,7 +18912,7 @@
           "subject_display_name": "rainfed_maize_field",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.185
+          "value": 0.049
         }
       ],
       "network_role": "branch",
@@ -18980,12 +18959,7 @@
         "route.crop.maize"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "rainfed_maize_field",
-          "name": "雨养玉米田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -19056,7 +19030,7 @@
           "subject_display_name": "floodplain_maize_plot",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.15
+          "value": 0.033
         },
         {
           "effect_class": "v0_verified",
@@ -19156,12 +19130,7 @@
         "route.climate.flood"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "floodplain_maize_plot",
-          "name": "退水玉米地"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "退水玉米地是玉米与园圃农业在当前目录中的应用端点，其终点效果由floodplain_maize_plot消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -19241,7 +19210,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.022,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -19336,12 +19305,7 @@
         "route.climate.flood"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "floodplain_wheat_plot",
-          "name": "退水小麦地"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -19405,7 +19369,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.032,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -19490,12 +19454,7 @@
         "route.climate.drought"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "dryland_wheat_field",
-          "name": "旱作保水小麦田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -19582,7 +19541,7 @@
           "subject_display_name": "bunded_rice_field",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.23
+          "value": 0.139
         }
       ],
       "network_role": "branch",
@@ -19674,12 +19633,7 @@
         "route.crop.rice"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "bunded_rice_field",
-          "name": "畦埂水稻田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "稻田水位控制是水稻、水田与灌溉农业在当前目录中的应用端点，其终点效果由bunded_rice_field消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -19765,7 +19719,7 @@
           "subject_display_name": "rice_grain",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.142
+          "value": 0.087
         },
         {
           "effect_class": "v0_verified_shape",
@@ -19934,7 +19888,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.124
+          "value": 0.101
         },
         {
           "effect_class": "v0_verified",
@@ -20392,11 +20346,6 @@
             "value": 1.0
           },
           {
-            "id": "contact.bast_fiber",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
             "id": "development.output.manufacturing.100_180d",
             "kind": 1.0,
             "value": 1.0
@@ -20411,12 +20360,7 @@
         "route.craft.textiles"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "household_loom",
-          "name": "家用织机"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "织造是纤维、纺织、服装与合成纤维在当前目录中的应用端点，其终点效果由cloth、household_loom消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -20552,12 +20496,7 @@
         "route.ecology.pasture"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "creamery",
-          "name": "乳品工坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "乳品加工是草原、马匹与畜牧业在当前目录中的应用端点，其终点效果由dairy_products、creamery消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -20768,10 +20707,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "hide_armorer",
-          "name": "皮甲作坊"
-        },
         {
           "id": "tannery",
           "name": "制革工坊"
@@ -21063,7 +20998,7 @@
           "subject_display_name": "wheat_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.109
+          "value": 0.026
         },
         {
           "effect_class": "建筑族",
@@ -21075,7 +21010,7 @@
           "subject_display_name": "bakery",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "建筑族",
-          "value": 0.25
+          "value": 0.202
         }
       ],
       "network_role": "branch",
@@ -21123,12 +21058,7 @@
         "route.institution.storage"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "bakery",
-          "name": "面包坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "谷物烘焙是小麦、谷物与雨养农业在当前目录中的应用端点，其终点效果由bread、bakery、bread_plant消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -21313,7 +21243,7 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.silica_sand",
+            "id": "resource.stone",
             "kind": 1.0,
             "value": 1.0
           },
@@ -21342,14 +21272,6 @@
         {
           "id": "classical_glass_kiln",
           "name": "玻璃窑"
-        },
-        {
-          "id": "classical_silica_pit",
-          "name": "硅砂矿坑"
-        },
-        {
-          "id": "glassware_workshop",
-          "name": "玻璃器皿小作坊"
         }
       ],
       "terminal_reason": "早期玻璃烧制是黏土、石材、玻璃、建筑与公共工程在当前目录中的应用端点，其终点效果由glass、silica_sand、classical_glass_kiln、classical_silica_pit消费",
@@ -21498,14 +21420,9 @@
       ],
       "reveal_category": "composite_science",
       "reveal_condition": {
-        "children": [
-          {
-            "id": "development.buildings.active_4_180d",
-            "kind": 1.0,
-            "value": 1.0
-          }
-        ],
-        "operator": 2.0
+        "id": "development.buildings.active_4_180d",
+        "kind": 1.0,
+        "value": 1.0
       },
       "reveal_summary": "聚落之间的交换频繁后，人们开始约定集市日与通用交换物。",
       "reveal_template_reason": "",
@@ -21669,10 +21586,6 @@
         {
           "id": "copper_ore_collector",
           "name": "铜矿"
-        },
-        {
-          "id": "shallow_silver_working",
-          "name": "浅坑银矿作业"
         }
       ],
       "terminal_reason": "应用节点直接呈现该建筑的完整解锁条件。",
@@ -22005,10 +21918,6 @@
         {
           "id": "salt_collector",
           "name": "盐场"
-        },
-        {
-          "id": "solar_salt_pan",
-          "name": "日晒盐田"
         }
       ],
       "terminal_reason": "应用节点直接呈现该建筑的完整解锁条件。",
@@ -22178,12 +22087,7 @@
         "route.institution.writing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "classical_scriptorium",
-          "name": "城邦抄写室"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -22408,11 +22312,6 @@
             "value": 1.0
           },
           {
-            "id": "resource.limestone",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
             "id": "resource.stone",
             "kind": 1.0,
             "value": 1.0
@@ -22436,14 +22335,6 @@
         {
           "id": "clay_collector",
           "name": "黏土坑"
-        },
-        {
-          "id": "lime_plant",
-          "name": "石灰厂"
-        },
-        {
-          "id": "limestone_collector",
-          "name": "石灰石采石场"
         },
         {
           "id": "stone_collector",
@@ -22627,16 +22518,7 @@
         "route.institution.market"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "bronze_tool_workshop",
-          "name": "专业青铜工具工坊"
-        },
-        {
-          "id": "primitive_gold_sluice",
-          "name": "木槽溜洗场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "度量衡是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -22791,12 +22673,7 @@
         "route.institution.market"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "merchant_post",
-          "name": "商栈"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -23208,10 +23085,6 @@
         {
           "id": "classical_masonry_yard",
           "name": "石作工场"
-        },
-        {
-          "id": "method_timber_collector_r2",
-          "name": "组织化伐木场"
         }
       ],
       "terminal_reason": "",
@@ -23802,12 +23675,7 @@
         "route.institution.academic"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "classical_academy",
-          "name": "古典学院"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -23977,11 +23845,6 @@
             "value": 1.0
           },
           {
-            "id": "contact.bast_fiber",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
             "id": "contact.flax",
             "kind": 1.0,
             "value": 1.0
@@ -24007,12 +23870,7 @@
         "route.material.materials"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "plant_fiber_paper_workshop",
-          "name": "植物纤维抄纸坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -24534,16 +24392,7 @@
         "route.institution.market"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "cotton_smallholding",
-          "name": "佃作棉花田"
-        },
-        {
-          "id": "medicinal_herb_estate",
-          "name": "药材商品园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -24611,7 +24460,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.044
+          "value": 0.04
         },
         {
           "stat": "country.output.good.potatoes_factor",
@@ -24628,7 +24477,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.06,
+          "value": 0.018,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -24703,20 +24552,7 @@
         "route.institution.market"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "tenant_potato_field",
-          "name": "佃作马铃薯田"
-        },
-        {
-          "id": "tenant_rainfed_maize_field",
-          "name": "佃作雨养玉米田"
-        },
-        {
-          "id": "tenant_rainfed_wheat_field",
-          "name": "佃作雨养小麦田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "佃作谷物是食物、保存与公共储备在当前目录中的应用端点，其终点效果由tenant_rainfed_maize_field、tenant_rainfed_wheat_field消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -24919,10 +24755,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "sharecrop_paddy",
-          "name": "分成水田"
-        },
         {
           "id": "tenant_paddy",
           "name": "佃作水田"
@@ -25554,10 +25386,6 @@
         {
           "id": "iron_tool_workshop",
           "name": "铁制工具工坊"
-        },
-        {
-          "id": "metal_housewares_workshop",
-          "name": "金属家用器皿小作坊"
         }
       ],
       "terminal_reason": "",
@@ -25870,12 +25698,7 @@
         "route.resource.coal"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "surface_coal_gathering",
-          "name": "露头煤采集场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -26246,7 +26069,7 @@
       "prerequisite_rationales": [
         "该科技需要先掌握 「马匹驯化」。",
         "该科技需要先掌握 「畜力牵引」。",
-        "该科技需要先掌握 「铜锡配比与铸造」。"
+        "该科技需要先掌握 「铜器铸造」。"
       ],
       "research_routes": [],
       "reveal_category": "environment_observation",
@@ -26282,12 +26105,7 @@
         "route.ecology.pasture"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "chariot_wright",
-          "name": "战车作坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -26405,16 +26223,7 @@
         "route.institution.settlement"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "earthen_rampart",
-          "name": "夯土城垣"
-        },
-        {
-          "id": "palisade_barracks",
-          "name": "木栅兵营"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -26666,10 +26475,6 @@
         {
           "id": "iron_armorer",
           "name": "铁甲坊"
-        },
-        {
-          "id": "martial_academy",
-          "name": "武学馆"
         }
       ],
       "terminal_reason": "",
@@ -26944,7 +26749,7 @@
         {
           "stat": "country.output.good.clothing_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.075,
           "subject_id": "country.output.good.clothing_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整clothing（精简冗余建筑后保留科技加成）。",
@@ -27007,12 +26812,7 @@
         "route.ecology.oasis"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "oasis_craft_workshop",
-          "name": "绿洲作坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -27898,12 +27698,7 @@
         "route.institution.writing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "parchment_workshop",
-          "name": "皮纸工坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -28089,12 +27884,7 @@
         "route.institution.writing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "monastic_scriptorium",
-          "name": "修道院抄写室"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "手稿文化是观察、科学与计算在当前目录中的应用端点，其终点效果由classical_public_works、monastic_scriptorium消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -28689,16 +28479,7 @@
         "route.ecology.forest"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_lumber_plant_r2",
-          "name": "改良锯木场"
-        },
-        {
-          "id": "method_timber_collector_r4",
-          "name": "商营伐木场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "森林管理是森林、木材、造纸与生物质在当前目录中的应用端点，其终点效果由method_lumber_plant_r4、method_timber_collector_r4消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -28771,12 +28552,12 @@
           "subject_display_name": "three_field_smallholding",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.16
+          "value": 0.035
         },
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -28864,16 +28645,7 @@
         "route.crop.general"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "potato_estate",
-          "name": "马铃薯庄园"
-        },
-        {
-          "id": "three_field_smallholding",
-          "name": "三圃制小农场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -29154,7 +28926,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.071
         },
         {
           "effect_class": "exact",
@@ -29422,7 +29194,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -29508,28 +29280,8 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "cobbler_shop",
-          "name": "鞋匠铺"
-        },
-        {
-          "id": "distillery",
-          "name": "蒸馏酒坊"
-        },
-        {
           "id": "guild_hall",
           "name": "家具行会工坊"
-        },
-        {
-          "id": "guild_weaving_house",
-          "name": "行会织造坊"
-        },
-        {
-          "id": "method_pottery_kiln_r3",
-          "name": "行会陶窑"
-        },
-        {
-          "id": "method_wool_shed_r3",
-          "name": "羊毛行会作坊"
         },
         {
           "id": "tailor_shop",
@@ -29917,16 +29669,7 @@
         "route.resource.alloys"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "bladesmith",
-          "name": "坩埚钢刃坊"
-        },
-        {
-          "id": "plate_armorer",
-          "name": "板甲坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -29950,7 +29693,7 @@
       "branch_successor_rationales": [
         "该科技是后续节点「火药武器」的直接前置。",
         "该科技是后续节点「粒状火药」的直接前置。",
-        "该科技是后续节点「硝田制硝」的直接前置。",
+        "该科技是后续节点「火药原料精制」的直接前置。",
         "该科技是后续节点「机械制药」的直接前置。"
       ],
       "building_unlock_review": {
@@ -30030,7 +29773,7 @@
         "status": "reviewed"
       },
       "effect_profile": "chemistry",
-      "effect_summary": "解锁物资：黑火药、硝石、硫磺；解锁建筑：火药坊、硫矿；可利用资源：硝石、硫磺矿；采掘部门产出 +4.3%",
+      "effect_summary": "解锁物资：军用发射药、硫磺；解锁建筑：火药坊、硫磺矿；可利用资源：硫磺；采掘部门产出 +4.3%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -30153,21 +29896,11 @@
       ],
       "reveal_category": "environment_observation",
       "reveal_condition": {
-        "children": [
-          {
-            "id": "resource.saltpeter",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "resource.sulfur",
-            "kind": 1.0,
-            "value": 1.0
-          }
-        ],
-        "operator": 1.0
+        "id": "resource.sulfur",
+        "kind": 1.0,
+        "value": 1.0
       },
-      "reveal_summary": "火药面对硝石和硫原料。",
+      "reveal_summary": "火药配制由首次硫磺资源目击揭示",
       "reveal_template_reason": "节点专属发展问题：火药配制",
       "route_exemption_reason": "",
       "secondary_route_tags": [
@@ -30179,10 +29912,6 @@
         {
           "id": "powder_mill",
           "name": "火药坊"
-        },
-        {
-          "id": "saltpeter_collector",
-          "name": "硝石矿"
         },
         {
           "id": "sulfur_collector",
@@ -30663,7 +30392,7 @@
           "subject_display_name": "clothing",
           "subject_id": "country.output.good.clothing_factor",
           "subject_kind": "v0_verified",
-          "value": 0.22
+          "value": 0.205
         },
         {
           "effect_class": "v0_verified",
@@ -30765,16 +30494,8 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "cabinetmaker_workshop",
-          "name": "细木家具工坊"
-        },
-        {
           "id": "court_tailor",
           "name": "宫廷裁缝坊"
-        },
-        {
-          "id": "leather_goods_workshop",
-          "name": "皮革制品小作坊"
         }
       ],
       "terminal_reason": "行会学徒制是劳工、管理与生产组织在当前目录中的应用端点，其终点效果由fine_clothing、fine_furniture、cabinetmaker_workshop、court_tailor消费",
@@ -31183,12 +30904,7 @@
         "route.ecology.forest"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "woodblock_printing_house",
-          "name": "木版印刷坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "木版印刷是观察、科学与计算在当前目录中的应用端点，其终点效果由printed_materials、woodblock_printing_house消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -31329,12 +31045,7 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.lead_ore",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "resource.tin_ore",
+            "id": "resource.copper_ore",
             "kind": 1.0,
             "value": 1.0
           },
@@ -31908,16 +31619,7 @@
         "route.climate.flood"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "classical_public_works",
-          "name": "公共营造场"
-        },
-        {
-          "id": "method_stone_collector_r4",
-          "name": "规模化采石场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "城市水务是水力、风力、水务与流域工程在当前目录中的应用端点，其终点效果由营造方法25%消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -32470,7 +32172,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.071
         },
         {
           "effect_class": "v0_verified",
@@ -32636,7 +32338,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.059
+          "value": 0.049
         },
         {
           "effect_class": "v0_verified",
@@ -33233,16 +32935,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "early_copper_mine",
-          "name": "浅层铜矿"
-        },
-        {
-          "id": "early_iron_mine",
-          "name": "浅层铁矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -33551,10 +33244,6 @@
         {
           "id": "landed_estate",
           "name": "玉米庄园"
-        },
-        {
-          "id": "method_wheat_farm_r3",
-          "name": "佃作小麦庄园"
         }
       ],
       "terminal_reason": "庄园谷物核算是块茎、梯田与高地农业在当前目录中的应用端点，其终点效果由landed_estate、method_wheat_farm_r3、method_wheat_farm_r5消费",
@@ -33624,7 +33313,7 @@
           "subject_display_name": "estate_paddy",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.2
+          "value": 0.121
         },
         {
           "effect_class": "v0_verified_shape",
@@ -33719,12 +33408,7 @@
         "route.institution.state"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "estate_paddy",
-          "name": "庄园水田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "庄园水田核算是水稻、水田与灌溉农业在当前目录中的应用端点，其终点效果由estate_paddy、method_rice_collector_r5消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -34340,7 +34024,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -34371,14 +34055,9 @@
         },
         {
           "condition": {
-            "children": [
-              {
-                "id": "development.output.agriculture.100_180d",
-                "kind": 1.0,
-                "value": 1.0
-              }
-            ],
-            "operator": 1.0
+            "id": "development.output.agriculture.100_180d",
+            "kind": 1.0,
+            "value": 1.0
           },
           "description": "以「马匹驯化」及对应实际产业/聚落规模组织本项研究；不替代硬前置和上一时代里程碑。",
           "display_name": "组织与经营能力",
@@ -34414,14 +34093,6 @@
         {
           "id": "horse_breeder",
           "name": "养马场"
-        },
-        {
-          "id": "manorial_pasture",
-          "name": "庄园牧场"
-        },
-        {
-          "id": "method_stone_age_hunting_camp_r4",
-          "name": "商业狩猎与毛皮站"
         }
       ],
       "terminal_reason": "",
@@ -34732,10 +34403,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "arsenal_workshop",
-          "name": "军械工场"
-        },
         {
           "id": "legion_fort",
           "name": "军团营寨"
@@ -35103,10 +34770,6 @@
         {
           "id": "citadel",
           "name": "城堡要塞"
-        },
-        {
-          "id": "siege_workshop",
-          "name": "攻城器械坊"
         }
       ],
       "terminal_reason": "",
@@ -36918,12 +36581,7 @@
         "route.material.materials"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "latex_smoking_shelter",
-          "name": "乳胶烟熏凝固棚"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "乳胶烟熏凝固是热带作物与商品农业在当前目录中的应用端点，其终点效果由natural_rubber、plantation_land、latex_smoking_shelter消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -37277,10 +36935,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "packaging_plant",
-          "name": "包装材料厂"
-        },
-        {
           "id": "printed_materials_plant",
           "name": "印刷厂"
         }
@@ -37454,7 +37108,7 @@
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 5 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
         "该科技需要先掌握 「火药配制」。",
-        "该科技需要先掌握 「铜锡配比与铸造」。",
+        "该科技需要先掌握 「铜器铸造」。",
         "该科技需要先掌握 「块炼铁」。"
       ],
       "research_routes": [
@@ -37500,11 +37154,6 @@
             "value": 1.0
           },
           {
-            "id": "resource.saltpeter",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
             "id": "development.output.manufacturing.1000_360d",
             "kind": 1.0,
             "value": 1.0
@@ -37512,7 +37161,7 @@
         ],
         "operator": 2.0
       },
-      "reveal_summary": "观察硫磺/硝石，或金属与工艺制造已形成持续产出后揭示火药武器应用。",
+      "reveal_summary": "观察硫磺资源，或金属与工艺制造已形成持续产出后揭示火药武器应用。",
       "reveal_template_reason": "按该科技的实际观察/产业问题逐项审查：泛化两类贸易不能代表火药原料或武器制造问题；改用真实原料观察与早期制造规模。",
       "route_exemption_reason": "",
       "secondary_route_tags": [
@@ -37528,10 +37177,6 @@
         {
           "id": "gunsmithy",
           "name": "火枪坊"
-        },
-        {
-          "id": "shot_foundry",
-          "name": "弹丸作坊"
         }
       ],
       "terminal_reason": "火药武器是盐、硫、肥料、炸药与工业化学在当前目录中的应用端点，其终点效果由explosives、sulfur、explosives_plant、method_explosives_plant_r10消费",
@@ -38714,6 +38359,19 @@
           "status": "existing_binding",
           "subject": "building.medicinal_herbs_collector",
           "value": 1.0
+        },
+        {
+          "attribute": "resource_discovery",
+          "binding_kind": 3.0,
+          "display_name": "种植园承载力",
+          "id": "plantation_land",
+          "implementation": "ResourceProfile.discovery_technology_tags",
+          "kind": "resource",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "resource.plantation_land",
+          "summary_visible": true,
+          "value": 1.0
         }
       ],
       "cost_points": 109000.0,
@@ -38736,6 +38394,10 @@
         {
           "id": "medicinal_herbs_collector",
           "kind": 2.0
+        },
+        {
+          "id": "plantation_land",
+          "kind": 3.0
         }
       ],
       "hard_prerequisite_ids": [
@@ -39464,12 +39126,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "tin_ore_collector",
-          "name": "锡矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -39929,7 +39586,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.044
+          "value": 0.04
         }
       ],
       "network_role": "branch",
@@ -40474,7 +40131,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.067
+          "value": 0.06
         },
         {
           "effect_class": "v0_verified",
@@ -40651,7 +40308,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.044
+          "value": 0.04
         },
         {
           "effect_class": "研究族",
@@ -40952,12 +40609,7 @@
         "route.institution.market"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_flax_collector_r3",
-          "name": "亚麻庄园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "契约劳工制度是制度、交换与组织在当前目录中的应用端点，其终点效果由棉花农场、橡胶种植园、香料种植园消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -41265,7 +40917,7 @@
         {
           "stat": "country.output.good.clothing_factor",
           "operation": "add",
-          "value": 0.06,
+          "value": 0.056,
           "subject_id": "country.output.good.clothing_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整clothing（精简冗余建筑后保留科技加成）。",
@@ -41353,20 +41005,7 @@
         "route.craft.factory"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "glassware_manufactory",
-          "name": "玻璃器皿工场"
-        },
-        {
-          "id": "leather_goods_manufactory",
-          "name": "皮革制品工场"
-        },
-        {
-          "id": "metal_housewares_manufactory",
-          "name": "金属家用器皿工场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -41617,11 +41256,6 @@
             "value": 1.0
           },
           {
-            "id": "resource.tin_ore",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
             "id": "development.output.manufacturing.1000_360d",
             "kind": 1.0,
             "value": 1.0
@@ -41786,11 +41420,6 @@
         "children": [
           {
             "id": "resource.stone",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "resource.limestone",
             "kind": 1.0,
             "value": 1.0
           },
@@ -42079,12 +41708,7 @@
         "route.resource.saltpeter"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "powder_works",
-          "name": "火药局"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -42105,7 +41729,7 @@
       },
       "content_effects": [],
       "cost_points": 109000.0,
-      "display_name": "硝田制硝",
+      "display_name": "火药原料精制",
       "domain_id": "agriculture",
       "effect_design_review": {
         "non_numeric_consumers_allowed": true,
@@ -42113,7 +41737,7 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "",
+      "effect_summary": "商品「硫磺」产量 +8%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -42184,7 +41808,7 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.saltpeter",
+            "id": "resource.sulfur",
             "kind": 1.0,
             "value": 1.0
           },
@@ -42201,19 +41825,14 @@
         ],
         "operator": 2.0
       },
-      "reveal_summary": "硝田制硝由畜栏与堆肥场地的自然结晶观察揭示",
+      "reveal_summary": "火药原料精制由首次硫磺或畜牧资源目击揭示",
       "reveal_template_reason": "军事节点“硝田制硝”保留其专属战术或工程观察对象",
       "route_exemption_reason": "",
       "secondary_route_tags": [
         "route.resource.saltpeter"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "nitre_beds",
-          "name": "硝田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -42914,14 +42533,9 @@
         },
         {
           "condition": {
-            "children": [
-              {
-                "id": "development.commodity_crop_variety_2",
-                "kind": 1.0,
-                "value": 1.0
-              }
-            ],
-            "operator": 1.0
+            "id": "development.commodity_crop_variety_2",
+            "kind": 1.0,
+            "value": 1.0
           },
           "description": "掌握作物驯化移植，并以“至少两类商品作物形成真实产出”验证科学分类的生产经营实践；核心硬前置仍须全部完成。",
           "display_name": "科学分类·生产经营实践",
@@ -43296,12 +42910,7 @@
         "route.institution.market"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_flax_collector_r5",
-          "name": "改良亚麻庄园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "长期租约是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -43384,7 +42993,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -43403,14 +43012,9 @@
       "research_routes": [
         {
           "condition": {
-            "children": [
-              {
-                "id": "development.output.knowledge.1000_360d",
-                "kind": 1.0,
-                "value": 1.0
-              }
-            ],
-            "operator": 1.0
+            "id": "development.output.knowledge.1000_360d",
+            "kind": 1.0,
+            "value": 1.0
           },
           "description": "掌握作物驯化移植，并以“知识产业实际产出达到1000并持续360日”验证农业改良的专业知识整合；核心硬前置仍须全部完成。",
           "display_name": "农业改良·专业知识整合",
@@ -43473,16 +43077,7 @@
         "route.crop.general"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "improved_smallholding",
-          "name": "改良小农场"
-        },
-        {
-          "id": "method_potato_farm_r5",
-          "name": "改良轮作马铃薯庄园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -43655,12 +43250,7 @@
         "route.craft.precision"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "precision_tool_workshop",
-          "name": "精密工具工坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -44533,12 +44123,7 @@
         "route.geography.river"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "cement_plant",
-          "name": "土法水泥窑"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -44699,12 +44284,7 @@
         "route.craft.machinery"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_wool_shed_r5",
-          "name": "精梳羊毛作坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "机械工坊是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -44885,12 +44465,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "silica_sand_collector",
-          "name": "硅砂矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -45084,12 +44659,7 @@
         "route.resource.coal"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "atmospheric_engine_workshop",
-          "name": "大气式蒸汽机工坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -45896,7 +45466,7 @@
           "subject_display_name": "rice_grain",
           "subject_id": "country.output.good.rice_grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.068
+          "value": 0.044
         },
         {
           "effect_class": "v0_verified",
@@ -45908,7 +45478,7 @@
           "subject_display_name": "corn_grain",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "v0_verified",
-          "value": 0.056
+          "value": 0.018
         },
         {
           "effect_class": "v0_verified",
@@ -46004,12 +45574,7 @@
         "route.crop.general"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_wheat_farm_r5",
-          "name": "改良轮作小麦庄园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -46251,12 +45816,12 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.062
+          "value": 0.052
         },
         {
           "stat": "country.output.good.rice_grain_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.051,
           "subject_id": "country.output.good.rice_grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整rice_grain（精简冗余建筑后保留科技加成）。",
@@ -46342,12 +45907,7 @@
         "route.institution.community"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_rice_collector_r5",
-          "name": "精耕稻庄"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "农业合作社是水稻、水田与灌溉农业在当前目录中的应用端点，其终点效果由稻米28%消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -46484,12 +46044,7 @@
         "route.craft.precision"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "scientific_instrument_works",
-          "name": "科学仪器工坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "精密仪器是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -47203,12 +46758,7 @@
         "route.craft.precision"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "canning_workshop",
-          "name": "罐头工坊"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "罐藏是食物、保存与公共储备在当前目录中的应用端点，其终点效果由canned_fish、canned_fish_plant、canning_workshop消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -47613,10 +47163,6 @@
         {
           "id": "water_powder_mill",
           "name": "水力火药厂"
-        },
-        {
-          "id": "steam_powder_works",
-          "name": "蒸汽火药厂"
         }
       ],
       "terminal_reason": "",
@@ -47793,14 +47339,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "drill_depot",
-          "name": "操练营"
-        },
-        {
-          "id": "flintlock_works",
-          "name": "燧发枪工场"
-        },
         {
           "id": "military_academy",
           "name": "军事学院"
@@ -48589,7 +48127,7 @@
           "subject_display_name": "three_field_smallholding",
           "subject_id": "country.output.good.grain_factor",
           "subject_kind": "建筑族",
-          "value": 0.125
+          "value": 0.029
         }
       ],
       "network_role": "branch",
@@ -49228,10 +48766,6 @@
         {
           "id": "steam_engine_works",
           "name": "蒸汽机工厂"
-        },
-        {
-          "id": "steam_powder_works",
-          "name": "蒸汽火药厂"
         }
       ],
       "terminal_reason": "",
@@ -49503,12 +49037,7 @@
         "route.craft.steam"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "canned_fish_plant",
-          "name": "鱼类罐头厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -49900,10 +49429,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "coke_ovens",
-          "name": "焦化厂"
-        },
-        {
           "id": "steam_steel_works",
           "name": "焦炭炼钢厂"
         }
@@ -50104,17 +49629,12 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.limestone",
+            "id": "resource.stone",
             "kind": 1.0,
             "value": 1.0
           },
           {
             "id": "resource.clay",
-            "kind": 1.0,
-            "value": 1.0
-          },
-          {
-            "id": "resource.silica_sand",
             "kind": 1.0,
             "value": 1.0
           },
@@ -50142,18 +49662,6 @@
         {
           "id": "construction_components_plant",
           "name": "建筑构件厂"
-        },
-        {
-          "id": "method_bricks_plant_r6",
-          "name": "工业砖厂"
-        },
-        {
-          "id": "method_lime_plant_r6",
-          "name": "工业石灰厂"
-        },
-        {
-          "id": "cement_works",
-          "name": "水泥厂"
         }
       ],
       "terminal_reason": "",
@@ -50284,24 +49792,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "lead_ore_collector",
-          "name": "铅矿"
-        },
-        {
-          "id": "steam_coal_mine",
-          "name": "蒸汽动力煤矿"
-        },
-        {
-          "id": "steam_iron_mine",
-          "name": "蒸汽动力铁矿"
-        },
-        {
-          "id": "zinc_ore_collector",
-          "name": "锌矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "蒸汽抽水是铁、煤、矿井、蒸汽与重工业在当前目录中的应用端点，其终点效果由steam_coal_mine、steam_iron_mine消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -50676,18 +50167,6 @@
           "name": "改良家用织机"
         },
         {
-          "id": "mechanized_cotton_gin",
-          "name": "机械轧棉厂"
-        },
-        {
-          "id": "method_cotton_collector_r6",
-          "name": "机械化棉花农场"
-        },
-        {
-          "id": "method_flax_collector_r6",
-          "name": "机械化亚麻农场"
-        },
-        {
           "id": "textile_mill",
           "name": "蒸汽纺织厂"
         }
@@ -50919,7 +50398,7 @@
         {
           "stat": "country.output.good.clothing_factor",
           "operation": "add",
-          "value": 0.06,
+          "value": 0.056,
           "subject_id": "country.output.good.clothing_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整clothing（精简冗余建筑后保留科技加成）。",
@@ -51000,20 +50479,12 @@
           "name": "玻璃器皿工厂"
         },
         {
-          "id": "leather_goods_factory",
-          "name": "皮革制品工厂"
-        },
-        {
           "id": "leather_plant",
           "name": "制革厂"
         },
         {
           "id": "mechanized_slaughterhouse",
           "name": "工业屠宰场"
-        },
-        {
-          "id": "metal_housewares_factory",
-          "name": "金属家用器皿工厂"
         }
       ],
       "terminal_reason": "",
@@ -51212,10 +50683,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "machine_parts_plant",
-          "name": "机械零件厂"
-        },
-        {
           "id": "tools_plant",
           "name": "钢制工具厂"
         }
@@ -51372,7 +50839,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.16
+          "value": 0.141
         },
         {
           "effect_class": "v0_verified_shape",
@@ -51475,10 +50942,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "agricultural_machinery_plant",
-          "name": "农业机械厂"
-        },
         {
           "id": "mechanized_farm",
           "name": "机械化农场"
@@ -51699,12 +51162,7 @@
         "route.trade.rail"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "steam_rail_works",
-          "name": "铁路设备工场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "铁路物流是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -51924,7 +51382,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.071
         },
         {
           "stat": "country.output.good.soap_factor",
@@ -52041,14 +51499,6 @@
         {
           "id": "industrial_salt_mine",
           "name": "深井盐矿"
-        },
-        {
-          "id": "method_soap_plant_r6",
-          "name": "工业制皂厂"
-        },
-        {
-          "id": "dye_works",
-          "name": "染坊"
         }
       ],
       "terminal_reason": "",
@@ -52205,12 +51655,12 @@
       "reveal_condition": {
         "children": [
           {
-            "id": "resource.phosphate_rock",
+            "id": "resource.fertile_soil",
             "kind": 1.0,
             "value": 1.0
           },
           {
-            "id": "resource.saltpeter",
+            "id": "resource.sulfur",
             "kind": 1.0,
             "value": 1.0
           },
@@ -52235,12 +51685,7 @@
         "route.resource.phosphate"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "phosphate_rock_collector",
-          "name": "磷矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -52305,7 +51750,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.032,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -52376,16 +51821,7 @@
         "route.crop.mechanized"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_landed_estate_r6",
-          "name": "机械化玉米农场"
-        },
-        {
-          "id": "method_wheat_farm_r6",
-          "name": "机械化小麦农场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "机械收割是小麦、谷物与雨养农业在当前目录中的应用端点，其终点效果由mechanized_farm、method_landed_estate_r6消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -52662,7 +52098,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.12
+          "value": 0.106
         },
         {
           "effect_class": "v0_verified_shape",
@@ -52754,10 +52190,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "method_edible_oil_plant_r6",
-          "name": "工业榨油厂"
-        },
         {
           "id": "method_rice_collector_r6",
           "name": "机械化稻作农场"
@@ -53300,7 +52732,7 @@
         {
           "stat": "country.output.good.clothing_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.075,
           "subject_id": "country.output.good.clothing_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整clothing（精简冗余建筑后保留科技加成）。",
@@ -53374,12 +52806,7 @@
         "route.institution.factory"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "footwear_plant",
-          "name": "制鞋厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -53547,10 +52974,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "bread_plant",
-          "name": "面包厂"
-        },
         {
           "id": "staple_food_plant",
           "name": "主食加工厂"
@@ -55175,12 +54598,7 @@
         "route.resource.cotton"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "smokeless_powder_works",
-          "name": "无烟火药厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -56353,7 +55771,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.06
+          "value": 0.054
         }
       ],
       "network_role": "branch",
@@ -56408,24 +55826,7 @@
         "route.climate.cold"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_potato_farm_r10",
-          "name": "自动化马铃薯农场"
-        },
-        {
-          "id": "method_rubber_tree_collector_r10",
-          "name": "自动化橡胶种植园"
-        },
-        {
-          "id": "method_smart_husbandry",
-          "name": "智能牧业站"
-        },
-        {
-          "id": "method_spice_plants_collector_r10",
-          "name": "自动化香料种植园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -57781,7 +57182,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.2
+          "value": 0.176
         },
         {
           "effect_class": "v0_verified_shape",
@@ -57853,7 +57254,7 @@
             "value": 1.0
           },
           {
-            "id": "resource.phosphate_rock",
+            "id": "resource.fertile_soil",
             "kind": 1.0,
             "value": 1.0
           }
@@ -57871,14 +57272,6 @@
         {
           "id": "fertilizer_plant",
           "name": "化肥厂"
-        },
-        {
-          "id": "nitric_acid_plant",
-          "name": "合成硝酸厂"
-        },
-        {
-          "id": "ammonia_plant",
-          "name": "合成氨厂"
         }
       ],
       "terminal_reason": "合成肥料是玉米与园圃农业在当前目录中的应用端点，其终点效果由fertilizer、fertilizer_plant消费",
@@ -58255,12 +57648,7 @@
         "route.resource.oil"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "early_oil_well",
-          "name": "蒸汽钻井场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -58451,10 +57839,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "lubricants_plant",
-          "name": "润滑油厂"
-        },
         {
           "id": "refined_fuel_plant",
           "name": "炼油厂"
@@ -58918,10 +58302,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "method_medicinal_herbs_collector_r7",
-          "name": "受控环境药材农场"
-        },
-        {
           "id": "pharmaceuticals_plant",
           "name": "制药厂"
         }
@@ -59077,12 +58457,7 @@
         "route.energy.electric"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "wire_plant",
-          "name": "线材厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -59546,18 +58921,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "basic_electrical_equipment_works",
-          "name": "早期电气设备厂"
-        },
-        {
-          "id": "method_packaging_plant_r7",
-          "name": "电气化包装厂"
-        },
-        {
-          "id": "method_printed_materials_plant_r7",
-          "name": "电气印刷厂"
-        },
-        {
           "id": "steel_plant",
           "name": "电弧炉炼钢厂"
         }
@@ -59758,20 +59121,8 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "batteries_plant",
-          "name": "电池厂"
-        },
-        {
           "id": "electrochemical_works",
           "name": "电化工厂"
-        },
-        {
-          "id": "lead_plant",
-          "name": "炼铅厂"
-        },
-        {
-          "id": "zinc_plant",
-          "name": "炼锌厂"
         }
       ],
       "terminal_reason": "",
@@ -60432,20 +59783,7 @@
         "route.energy.electric"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "cloth_plant",
-          "name": "电力纺织厂"
-        },
-        {
-          "id": "electric_motor_plant",
-          "name": "电动机厂"
-        },
-        {
-          "id": "method_oceanic_shipyard_r7",
-          "name": "电气化造船厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "电动机是电力、核能、电网与智能能源在当前目录中的应用端点，其终点效果由electric_motor、electric_motor_plant、method_electric_motor_plant_r10、method_oceanic_shipyard_r7消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -60695,7 +60033,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.044
+          "value": 0.04
         },
         {
           "stat": "country.output.good.natural_rubber_factor",
@@ -60793,16 +60131,7 @@
         "route.crop.mechanized"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_rubber_tree_collector_r6",
-          "name": "机械化橡胶种植园"
-        },
-        {
-          "id": "method_spice_plants_collector_r6",
-          "name": "机械化香料种植园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -61847,10 +61176,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "fine_furniture_plant",
-          "name": "高级家具厂"
-        },
-        {
           "id": "jewelry_plant",
           "name": "珠宝厂"
         }
@@ -62058,12 +61383,7 @@
         "route.energy.electric"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "cold_storage",
-          "name": "冷库"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -62143,7 +61463,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.1
+          "value": 0.089
         },
         {
           "effect_class": "v0_verified",
@@ -62225,10 +61545,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "dairy_products_plant",
-          "name": "乳制品厂"
-        },
         {
           "id": "processed_food_plant",
           "name": "综合食品厂"
@@ -62480,7 +61796,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.15
+          "value": 0.133
         },
         {
           "effect_class": "研究族",
@@ -62845,10 +62161,6 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "automatic_arms_works",
-          "name": "自动武器厂"
-        },
-        {
           "id": "bunker_line",
           "name": "碉堡防线"
         }
@@ -63051,16 +62363,7 @@
         "route.military.vehicles"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "armor_plate_mill",
-          "name": "装甲钢板厂"
-        },
-        {
-          "id": "tank_works",
-          "name": "坦克厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -63381,12 +62684,7 @@
         "route.resource.nitrogen"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "continuous_nitration_works",
-          "name": "连续硝化火药厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -64111,7 +63409,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.1
+          "value": 0.089
         }
       ],
       "network_role": "branch",
@@ -64566,7 +63864,7 @@
           "subject_display_name": "prepared_staples",
           "subject_id": "country.output.good.prepared_staples_factor",
           "subject_kind": "v0_verified",
-          "value": 0.062
+          "value": 0.052
         },
         {
           "effect_class": "v0_verified",
@@ -64595,7 +63893,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.06,
+          "value": 0.018,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -64718,12 +64016,7 @@
         "route.crop.industrial"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "intensive_farm",
-          "name": "电气化集约农场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -64784,7 +64077,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁建筑：炼锡厂；山地·采掘产出 +6.5%；火山·采掘产出 +13.3%",
+      "effect_summary": "山地·采掘产出 +6.5%；火山·采掘产出 +13.3%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
@@ -64949,16 +64242,6 @@
                 "id": "development.output.manufacturing.10000_720d",
                 "kind": 1.0,
                 "value": 1.0
-              },
-              {
-                "id": "resource.zinc_ore",
-                "kind": 1.0,
-                "value": 1.0
-              },
-              {
-                "id": "resource.lead_ore",
-                "kind": 1.0,
-                "value": 1.0
               }
             ],
             "operator": 2.0
@@ -64977,10 +64260,6 @@
         {
           "id": "copper_plant",
           "name": "炼铜厂"
-        },
-        {
-          "id": "tin_plant",
-          "name": "炼锡厂"
         }
       ],
       "terminal_reason": "",
@@ -65876,11 +65155,6 @@
                 "value": 1.0
               },
               {
-                "id": "resource.natural_gas",
-                "kind": 1.0,
-                "value": 1.0
-              },
-              {
                 "id": "development.output.manufacturing.10000_720d",
                 "kind": 1.0,
                 "value": 1.0
@@ -65903,14 +65177,6 @@
         {
           "id": "detergent_plant",
           "name": "洗涤剂厂"
-        },
-        {
-          "id": "method_explosives_plant_r8",
-          "name": "现代炸药厂"
-        },
-        {
-          "id": "petrochemicals_plant",
-          "name": "石油化工厂"
         }
       ],
       "terminal_reason": "",
@@ -66110,12 +65376,7 @@
         "route.institution.laboratory"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "national_laboratory",
-          "name": "国家实验室"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "国家实验室是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -66332,12 +65593,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "manganese_ore_collector",
-          "name": "锰矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -66778,10 +66034,6 @@
         {
           "id": "nuclear_power_plant",
           "name": "核电站"
-        },
-        {
-          "id": "reactor_component_works",
-          "name": "核反应堆设备厂"
         }
       ],
       "terminal_reason": "",
@@ -67065,14 +66317,6 @@
         {
           "id": "electronic_components_plant",
           "name": "电子元件厂"
-        },
-        {
-          "id": "method_precision_tool_workshop_r8",
-          "name": "精密工具厂"
-        },
-        {
-          "id": "method_scientific_instrument_works_r8",
-          "name": "精密仪器厂"
         },
         {
           "id": "radio_equipment_works",
@@ -67546,7 +66790,7 @@
           {
             "children": [
               {
-                "id": "resource.manganese_ore",
+                "id": "resource.iron_ore",
                 "kind": 1.0,
                 "value": 1.0
               },
@@ -67566,7 +66810,7 @@
                 "value": 1.0
               },
               {
-                "id": "resource.zinc_ore",
+                "id": "resource.copper_ore",
                 "kind": 1.0,
                 "value": 1.0
               }
@@ -67591,10 +66835,6 @@
         {
           "id": "rare_earth_metals_plant",
           "name": "战略金属冶炼厂"
-        },
-        {
-          "id": "stainless_steel_plant",
-          "name": "不锈钢厂"
         }
       ],
       "terminal_reason": "特种合金是铜、锡、有色金属与特种合金在当前目录中的应用端点，其终点效果由aluminum、stainless_steel、aluminum_plant、stainless_steel_plant消费",
@@ -67797,11 +67037,6 @@
                 "value": 1.0
               },
               {
-                "id": "resource.natural_gas",
-                "kind": 1.0,
-                "value": 1.0
-              },
-              {
                 "id": "development.output.energy.10000_720d",
                 "kind": 1.0,
                 "value": 1.0
@@ -67819,16 +67054,7 @@
         "route.resource.oil"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "gas_power_plant",
-          "name": "燃气发电厂"
-        },
-        {
-          "id": "natural_gas_collector",
-          "name": "天然气田"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "石化裂解是石油、内燃机、石化与合成材料在当前目录中的应用端点，其终点效果由natural_gas、natural_gas、method_natural_gas_collector_r10、natural_gas_collector消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -68070,10 +67296,6 @@
         {
           "id": "household_appliances_plant",
           "name": "家用电器厂"
-        },
-        {
-          "id": "insulated_cable_plant",
-          "name": "绝缘电缆厂"
         },
         {
           "id": "plastics_plant",
@@ -68433,16 +67655,7 @@
         "route.institution.state"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_saltpeter_collector_r8",
-          "name": "现代硝石矿"
-        },
-        {
-          "id": "method_sulfur_collector_r8",
-          "name": "现代硫矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -68647,10 +67860,6 @@
         {
           "id": "nuclear_fuel_plant",
           "name": "核燃料厂"
-        },
-        {
-          "id": "nuclear_medicine_center",
-          "name": "核医学制药厂"
         }
       ],
       "terminal_reason": "核燃料循环是电力、核能、电网与智能能源在当前目录中的应用端点，其终点效果由method_nuclear_fuel_plant_r10消费",
@@ -69674,12 +68883,7 @@
         "route.institution.laboratory"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "antibiotics_plant",
-          "name": "抗生素厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -70002,16 +69206,8 @@
       "starter_capability_tags": [],
       "support_buildings": [
         {
-          "id": "howitzer_works",
-          "name": "榴弹炮厂"
-        },
-        {
           "id": "military_base",
           "name": "军事基地"
-        },
-        {
-          "id": "munitions_plant",
-          "name": "现代弹药厂"
         }
       ],
       "terminal_reason": "",
@@ -70202,10 +69398,6 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [
-        {
-          "id": "defense_electronics_plant",
-          "name": "军用电子厂"
-        },
         {
           "id": "mbt_works",
           "name": "主战坦克厂"
@@ -70673,7 +69865,7 @@
         {
           "stat": "country.output.good.grain_factor",
           "operation": "add",
-          "value": 0.06,
+          "value": 0.018,
           "subject_id": "country.output.good.grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整grain（精简冗余建筑后保留科技加成）。",
@@ -70810,16 +70002,7 @@
         "route.crop.precision"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_wheat_farm_r8",
-          "name": "精准小麦农场"
-        },
-        {
-          "id": "precision_farm",
-          "name": "精准农场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -71025,12 +70208,7 @@
         "route.institution.computing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "digital_computer_workshop",
-          "name": "早期计算机工场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -71811,7 +70989,7 @@
           {
             "children": [
               {
-                "id": "resource.silica_sand",
+                "id": "resource.stone",
                 "kind": 1.0,
                 "value": 1.0
               },
@@ -71839,12 +71017,7 @@
         "route.institution.computing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "basic_semiconductor_fab",
-          "name": "早期半导体厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "半导体制造是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -72065,12 +71238,7 @@
         "route.institution.network"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "telecom_equipment_plant",
-          "name": "通信设备厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -72260,40 +71428,7 @@
         "route.institution.computing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_agricultural_machinery_plant_r9",
-          "name": "数字化农业机械厂"
-        },
-        {
-          "id": "method_cement_plant_r9",
-          "name": "自动化水泥厂"
-        },
-        {
-          "id": "method_lead_plant_r9",
-          "name": "自动化炼铅厂"
-        },
-        {
-          "id": "method_lubricants_plant_r9",
-          "name": "自动化润滑油厂"
-        },
-        {
-          "id": "method_machine_parts_plant_r9",
-          "name": "自动化机械零件厂"
-        },
-        {
-          "id": "method_propellant_plant_r9",
-          "name": "数控发射药厂"
-        },
-        {
-          "id": "method_steam_engine_works_r9",
-          "name": "自动化蒸汽机厂"
-        },
-        {
-          "id": "semiconductors_plant",
-          "name": "半导体厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -72500,12 +71635,7 @@
         "route.institution.network"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_automated_port",
-          "name": "自动化港口船舶中心"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -72584,7 +71714,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -72699,16 +71829,7 @@
         "route.crop.biotechnology"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_medicinal_herbs_collector_r8",
-          "name": "精准药材农场"
-        },
-        {
-          "id": "method_specialty_commodity_plantation",
-          "name": "专用商品作物种植园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -73078,12 +72199,7 @@
         "route.institution.network"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_industrial_machinery_plant_r9",
-          "name": "数字化工业机械厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "平台协调是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -73470,12 +72586,7 @@
         "route.institution.computing"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_limestone_collector_r6",
-          "name": "工业石灰岩矿场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -73687,10 +72798,6 @@
         {
           "id": "method_highland_precision_agriculture",
           "name": "高地精准块茎农业"
-        },
-        {
-          "id": "method_potato_farm_r8",
-          "name": "精准马铃薯农场"
         }
       ],
       "terminal_reason": "应用节点直接呈现该建筑的完整解锁条件。",
@@ -73885,12 +72992,7 @@
         "route.institution.survey"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_forest_remote_sensing",
-          "name": "森林遥感经营站"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -74314,24 +73416,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_bauxite_collector_r9",
-          "name": "自动化铝土矿"
-        },
-        {
-          "id": "method_lead_ore_collector_r9",
-          "name": "自动化铅矿"
-        },
-        {
-          "id": "method_phosphate_rock_collector_r9",
-          "name": "自动化磷矿"
-        },
-        {
-          "id": "method_zinc_ore_collector_r9",
-          "name": "自动化锌矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "矿物光谱遥感是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -74417,7 +73502,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -74516,20 +73601,7 @@
         "route.crop.precision"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_maize_farm_r8",
-          "name": "精准玉米农场"
-        },
-        {
-          "id": "method_rubber_tree_collector_r8",
-          "name": "精准橡胶种植园"
-        },
-        {
-          "id": "method_spice_plants_collector_r8",
-          "name": "精准香料种植园"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "作物遥感是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -74826,7 +73898,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -74946,28 +74018,7 @@
         "route.institution.network"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_coke_ovens_r9",
-          "name": "自动化焦化厂"
-        },
-        {
-          "id": "method_concrete_plant_r9",
-          "name": "自动化混凝土厂"
-        },
-        {
-          "id": "method_cotton_collector_r8",
-          "name": "精准棉花农场"
-        },
-        {
-          "id": "method_flax_collector_r8",
-          "name": "精准亚麻农场"
-        },
-        {
-          "id": "method_zinc_plant_r9",
-          "name": "自动化炼锌厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "传感器网络是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -75060,7 +74111,7 @@
         {
           "stat": "country.output.good.rice_grain_factor",
           "operation": "add",
-          "value": 0.08,
+          "value": 0.051,
           "subject_id": "country.output.good.rice_grain_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整rice_grain（精简冗余建筑后保留科技加成）。",
@@ -75185,12 +74236,7 @@
         "route.crop.precision"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_rice_collector_r8",
-          "name": "精准稻作农场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -75671,16 +74717,7 @@
         "route.institution.telecom"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "training_complex",
-          "name": "联合训练中心"
-        },
-        {
-          "id": "war_simulation_center",
-          "name": "兵棋推演中心"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [],
@@ -76164,7 +75201,7 @@
           "subject_display_name": "clothing",
           "subject_id": "country.output.good.clothing_factor",
           "subject_kind": "v0_verified",
-          "value": 0.15
+          "value": 0.141
         }
       ],
       "network_role": "branch",
@@ -76487,7 +75524,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.08
+          "value": 0.071
         }
       ],
       "network_role": "branch",
@@ -77335,7 +76372,7 @@
           "subject_display_name": "agriculture",
           "subject_id": "country.output.agriculture_factor",
           "subject_kind": "v0_verified",
-          "value": 0.044
+          "value": 0.04
         },
         {
           "effect_class": "v0_verified",
@@ -77513,14 +76550,6 @@
         {
           "id": "automated_farm",
           "name": "自动化农场"
-        },
-        {
-          "id": "method_maize_farm_r10",
-          "name": "自动化玉米农场"
-        },
-        {
-          "id": "method_wheat_farm_r10",
-          "name": "自动化小麦农场"
         }
       ],
       "terminal_reason": "自动化农业是食物、保存与公共储备在当前目录中的应用端点，其终点效果由automated_farm消费",
@@ -77878,16 +76907,7 @@
         "route.ai.collaboration"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_household_appliances_plant_r10",
-          "name": "智能化家用电器厂"
-        },
-        {
-          "id": "method_precision_tool_workshop_r10",
-          "name": "智能工具厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "人机协作是劳工、管理与生产组织在当前目录中的应用端点，其终点效果由method_household_appliances_plant_r10、method_precision_tool_workshop_r10消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -78059,44 +77079,7 @@
         "route.ai.autonomy"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_automobiles_plant_r10",
-          "name": "智能化汽车厂"
-        },
-        {
-          "id": "method_engines_plant_r10",
-          "name": "智能化发动机厂"
-        },
-        {
-          "id": "method_explosives_plant_r10",
-          "name": "自动化炸药厂"
-        },
-        {
-          "id": "method_nuclear_fuel_plant_r10",
-          "name": "智能化核燃料厂"
-        },
-        {
-          "id": "method_propellant_plant_r10",
-          "name": "智能发射药厂"
-        },
-        {
-          "id": "method_reactor_component_works_r10",
-          "name": "智能化核反应堆设备厂"
-        },
-        {
-          "id": "smart_glassware_factory",
-          "name": "智能玻璃器皿工厂"
-        },
-        {
-          "id": "smart_leather_goods_factory",
-          "name": "智能皮革制品工厂"
-        },
-        {
-          "id": "smart_metal_housewares_factory",
-          "name": "智能金属家用器皿工厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "机器人制造是铁、煤、矿井、蒸汽与重工业在当前目录中的应用端点，其终点效果由method_aluminum_plant_r10、method_automobiles_plant_r10、method_engines_plant_r10、method_rare_earth_metals_plant_r10、method_reactor_component_works_r10、method_stainless_steel_plant_r10、method_synthetic_fiber_plant_r10、method_synthetic_rubber_plant_r10消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -78295,28 +77278,7 @@
         "route.ai.autonomy"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_manganese_ore_collector_r10",
-          "name": "智能锰矿"
-        },
-        {
-          "id": "method_natural_gas_collector_r10",
-          "name": "智能天然气田"
-        },
-        {
-          "id": "method_rare_earth_collector_r10",
-          "name": "智能战略矿山"
-        },
-        {
-          "id": "method_saltpeter_collector_r10",
-          "name": "智能硝石矿"
-        },
-        {
-          "id": "method_sulfur_collector_r10",
-          "name": "智能硫矿"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "自主采矿是铁、煤、矿井、蒸汽与重工业在当前目录中的应用端点，其终点效果由method_rare_earth_collector_r10、method_saltpeter_collector_r10、method_sulfur_collector_r10消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -78519,12 +77481,7 @@
         "route.crop.biotechnology"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_medicinal_herbs_collector_r10",
-          "name": "自动化药材农场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "计算生物学是自然史、生物学与育种科学在当前目录中的应用端点，其终点效果由农业领域研究效率22%消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -78934,24 +77891,7 @@
         "route.ai.autonomy"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_batteries_plant_r10",
-          "name": "智能化电池厂"
-        },
-        {
-          "id": "method_electric_motor_plant_r10",
-          "name": "智能化电动机厂"
-        },
-        {
-          "id": "method_insulated_cable_plant_r10",
-          "name": "智能化绝缘电缆厂"
-        },
-        {
-          "id": "method_wire_plant_r10",
-          "name": "智能化线材厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "智能电网是电力、核能、电网与智能能源在当前目录中的应用端点，其终点效果由method_batteries_plant_r10消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -79312,16 +78252,7 @@
         "route.ai.autonomy"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_electronic_components_plant_r10",
-          "name": "智能化电子元件厂"
-        },
-        {
-          "id": "method_radio_equipment_works_r10",
-          "name": "智能化无线电设备厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "分布式智能是计算、控制、网络与机器智能在当前目录中的应用端点，其终点效果由method_electronic_components_plant_r10、method_radio_equipment_works_r10消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -79527,12 +78458,7 @@
         "route.ai.autonomy"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_autonomous_shipping",
-          "name": "自主航运调度港"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "自主物流是渔业、航海、港口与海运物流在当前目录中的应用端点，其终点效果由method_autonomous_shipping消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -79736,12 +78662,7 @@
         "route.ai.learning"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_scientific_instrument_works_r10",
-          "name": "智能仪器厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "智能科学代理是计算、控制、网络与机器智能在当前目录中的应用端点，其终点效果由自主林业经营站、智能仪器厂消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -79968,12 +78889,7 @@
         "route.ai.autonomy"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_autonomous_forestry",
-          "name": "自主林业经营站"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "应用节点直接呈现该建筑的完整解锁条件。",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -80303,32 +79219,7 @@
         "route.ai.collaboration"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_detergent_plant_r10",
-          "name": "智能化洗涤剂厂"
-        },
-        {
-          "id": "method_petrochemicals_plant_r10",
-          "name": "智能石油化工厂"
-        },
-        {
-          "id": "method_plastics_plant_r10",
-          "name": "智能化塑料厂"
-        },
-        {
-          "id": "method_refined_fuel_plant_r10",
-          "name": "智能炼油厂"
-        },
-        {
-          "id": "method_synthetic_fiber_plant_r10",
-          "name": "智能化合成纤维厂"
-        },
-        {
-          "id": "method_synthetic_rubber_plant_r10",
-          "name": "智能化合成橡胶厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -80829,7 +79720,7 @@
         {
           "stat": "country.output.agriculture_factor",
           "operation": "add",
-          "value": 0.05,
+          "value": 0.045,
           "subject_id": "country.output.agriculture_factor",
           "effect_class": "v0_verified",
           "effect_rationale": "该科技调整country.output.agriculture_factor（精简冗余建筑后保留科技加成）。",
@@ -80944,28 +79835,7 @@
         "route.ai.collaboration"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "method_aluminum_plant_r10",
-          "name": "智能冶铝厂"
-        },
-        {
-          "id": "method_cotton_collector_r10",
-          "name": "自动化棉花农场"
-        },
-        {
-          "id": "method_flax_collector_r10",
-          "name": "自动化亚麻农场"
-        },
-        {
-          "id": "method_rare_earth_metals_plant_r10",
-          "name": "智能战略金属冶炼厂"
-        },
-        {
-          "id": "method_stainless_steel_plant_r10",
-          "name": "智能化不锈钢厂"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "自主劳动协调是劳工、管理与生产组织在当前目录中的应用端点，其终点效果由智能冶铝厂、智能化不锈钢厂消费",
       "topology_review": {
         "expected_hard_family_ids": [

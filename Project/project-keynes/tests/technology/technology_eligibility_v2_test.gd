@@ -2,6 +2,7 @@ extends SceneTree
 
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
+const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
 
 var _failures := 0
 var _compiled: Dictionary
@@ -88,13 +89,13 @@ func _init() -> void:
 
 	var flint_locked := _fixture(
 		PackedStringArray(["tech.gathering", "tech.early_knowledge_institution"]),
-		PackedStringArray(["resource.flint"]))
-	_expect("flint stays ineligible until natural observation is completed",
+		PackedStringArray(["resource.stone"]))
+	_expect("stone identification stays ineligible until natural observation is completed",
 		_state(flint_locked, "tech.flint_identification") == 1)
 	var flint_open := _fixture(PackedStringArray([
 		"tech.gathering", "tech.early_knowledge_institution", "tech.natural_observation",
-	]), PackedStringArray(["resource.flint"]))
-	_expect("the natural observation route opens flint research",
+	]), PackedStringArray(["resource.stone"]))
+	_expect("the natural observation route opens stone identification research",
 		_state(flint_open, "tech.flint_identification") == 2)
 
 	var seasonal_locked := _fixture(PackedStringArray(["tech.gathering"]),
@@ -176,7 +177,10 @@ func _init() -> void:
 	var coastal_calendar := _fixture(PackedStringArray([
 		"tech.phenology_observation", "tech.oral_memory_practice",
 	]), PackedStringArray())
-	_expect("seasonal calendar opens after its core knowledge",
+	_expect("seasonal calendar stays locked until an agricultural practice route is met",
+		_state(coastal_calendar, "tech.seasonal_calendar") == 1)
+	_discover(coastal_calendar, PackedStringArray(["development.grain_practice_800_180d"]))
+	_expect("seasonal calendar opens after its core knowledge and practice route",
 		_state(coastal_calendar, "tech.seasonal_calendar") == 2)
 
 	print("technology eligibility v4: %s" % ("PASS" if _failures == 0 else "FAIL"))
@@ -186,10 +190,13 @@ func _init() -> void:
 func _fixture(completed_ids: PackedStringArray, signal_ids: PackedStringArray) -> Dictionary:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
+	var modifiers := ModifierFacadeScript.new()
+	modifiers.configure(ext, 1)
 	var facade = CountryFacadeScript.new()
 	var configured: Dictionary = facade.configure(ext, 1, 777,
-		load("res://data/country/default_country.tres"), _compiled)
-	_expect("fixture configures", bool(configured.get("ok", false)))
+		load("res://data/country/default_country.tres"), _compiled, null,
+		modifiers.compiled_catalog())
+	_expect("fixture configures", bool(configured.get("ok", false)), str(configured))
 	var technology_indices := PackedInt32Array()
 	var technology_ids: PackedStringArray = _compiled.technology_ids
 	for technology_id in completed_ids:

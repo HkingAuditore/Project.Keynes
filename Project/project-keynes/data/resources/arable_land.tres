@@ -3,7 +3,7 @@
 [resource]
 script = ExtResource("1")
 id = &"arable_land"
-discovery_technology_tags = PackedStringArray("tech.rainfed_field_system")
+discovery_technology_tags = PackedStringArray("tech.rainfed_field_system", "tech.cotton_gardening")
 display_name = "旱地承载力"
 reserve_component = &"cell.res_arable_land_reserve"
 habitat_mode = "land"
