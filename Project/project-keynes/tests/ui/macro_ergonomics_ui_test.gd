@@ -306,26 +306,15 @@ func _test_inline_dossier_policy_and_refusals() -> void:
 		and String(controller.commands[-1].payload.get("building_id", "")) == "farm",
 		"2nd click on '确认营造' dispatches COMMAND_CONSTRUCTION_BUILD on lowest-cash eligible cell")
 
-	# MarketPage inline tariff & upstream producer jump
+	# MarketPage detail card omits inline policy/action buttons
 	dossier.select_chapter("market")
 	await process_frame
 	var mkt_page := dossier.page("market")
-	var btn_import := mkt_page.get_node_or_null("%BtnKindImport") as Button
-	var btn_zero := mkt_page.get_node_or_null("%BtnGoodTaxZero") as Button
-	var btn_jump := mkt_page.get_node_or_null("%BtnJumpProducer") as Button
-	btn_import.pressed.emit()
-	btn_zero.pressed.emit()
-	_check(controller.commands[-1].type == &"country.tax.set_override"
-		and int(controller.commands[-1].payload.get("kind", -1)) == 3
-		and String(controller.commands[-1].payload.get("item_id", "")) == "grain"
-		and int(controller.commands[-1].payload.get("rate_basis_points", -1)) == 0,
-		"MarketPage switches to import tariff and sets 0% duty-free override")
-	_check(btn_jump != null and btn_jump.visible and btn_jump.text.contains("农庄"),
-		"MarketPage resolves upstream producer building for selected good")
-	btn_jump.pressed.emit()
-	await process_frame
-	_check(dossier.current_chapter() == "industry",
-		"Clicking upstream producer chip in MarketPage jumps directly to Industry chapter")
+	_check(mkt_page.get_node_or_null("%PolicyBox") == null
+		and mkt_page.get_node_or_null("%BtnKindImport") == null
+		and mkt_page.get_node_or_null("%BtnJumpProducer") == null
+		and mkt_page.get_node_or_null("%BtnMapHotspots") == null,
+		"MarketPage detail card omits removed inline tax and hotspot action buttons")
 
 	host.queue_free()
 	await process_frame

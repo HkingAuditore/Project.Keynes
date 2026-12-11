@@ -40,6 +40,9 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 	var anchor_text = String(row.get("cost_anchor_text", detail_map.get("cost_anchor", detail_map.get("成本锚", "—"))))
 	var anchor_val = float(row.get("cost_anchor_float", _parse_leading_float(anchor_text, 0.0)))
 	var has_anchor = anchor_val > 0.00001 and anchor_text != "—" and not anchor_text.is_empty()
+	var pure_cost_text = String(row.get("production_unit_cost_text", detail_map.get("production_unit_cost", detail_map.get("纯生产成本", "—"))))
+	var pure_cost_val = float(row.get("production_unit_cost_float", _parse_leading_float(pure_cost_text, 0.0)))
+	var has_pure_cost = pure_cost_val > 0.00001 and pure_cost_text != "—" and not pure_cost_text.is_empty()
 	var price_index = float(row.get("price_index_float",
 		(price_val / anchor_val) if has_anchor else 1.0))
 	var hh_demand = float(row.get("household_demand_float",
@@ -182,6 +185,8 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 		},
 	]
 
+	var cost_scale = maxf(maxf(price_val, anchor_val), maxf(pure_cost_val, 0.0001))
+	var price_marker = clampf(price_val / cost_scale, 0.0, 1.0) if price_val > 0.00001 else -1.0
 	var price_stock_bars = [
 		{
 			"id": "price_anchor_bar",
@@ -192,6 +197,26 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"text": price_index_text if has_anchor else price_text,
 			"color": UITokens.DOSSIER_OXBLOOD if price_index > 1.05 else (UITokens.DOSSIER_VERDIGRIS if price_index < 0.95 else UITokens.DOSSIER_BRASS),
 			"tooltip": "竖线刻度为成本锚基准（1.00 倍 = %s），当前时价 %s" % [anchor_text, price_text],
+		},
+		{
+			"id": "cost_anchor_bar",
+			"label": "零售成本",
+			"icon": &"metric.goods",
+			"value": clampf(anchor_val / cost_scale, 0.0, 1.0) if has_anchor else 0.0,
+			"marker": price_marker if has_anchor else -1.0,
+			"text": anchor_text if has_anchor else "—",
+			"color": (UITokens.DOSSIER_OXBLOOD if anchor_val > price_val * 1.02 else (UITokens.DOSSIER_VERDIGRIS if anchor_val < price_val * 0.98 else UITokens.DOSSIER_BRASS)) if has_anchor else UITokens.DOSSIER_RULE,
+			"tooltip": "当前地块市场零售保本锚定价（含经营成本、业主生活维持、目标利润与商人渠道差价）：%s（竖线为当前时价 %s）" % [anchor_text if has_anchor else "—", price_text],
+		},
+		{
+			"id": "production_unit_cost_bar",
+			"label": "纯生产成本",
+			"icon": &"economy.building.factory",
+			"value": clampf(pure_cost_val / cost_scale, 0.0, 1.0) if has_pure_cost else 0.0,
+			"marker": price_marker if has_pure_cost else -1.0,
+			"text": pure_cost_text if has_pure_cost else "本地无产",
+			"color": (UITokens.DOSSIER_OXBLOOD if pure_cost_val > price_val * 1.02 else (UITokens.DOSSIER_VERDIGRIS if pure_cost_val < price_val * 0.98 else UITokens.DOSSIER_BRASS)) if has_pure_cost else UITokens.DOSSIER_RULE,
+			"tooltip": "当前地块在营生产建筑的单位经营成本（仅原料、工资与维护分摊，不含业主生活维持、目标利润与商人渠道差价）：%s（竖线为当前时价 %s）" % [pure_cost_text if has_pure_cost else "本地无在营生产", price_text],
 		},
 		{
 			"id": "shortage_bar",

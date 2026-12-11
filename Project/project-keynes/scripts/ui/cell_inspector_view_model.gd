@@ -517,8 +517,8 @@ func _satisfaction_dimension_rows(dims: PackedInt32Array, dimension_count: int,
 func _satisfaction_accent(value: float) -> Color:
 	return _PopulationMarket_delegate._satisfaction_accent(self, value)
 
-func _market_category(snapshot: Dictionary) -> Dictionary:
-	return _PopulationMarket_delegate._market_category(self, snapshot)
+func _market_category(snapshot: Dictionary, building_snapshot: Dictionary = {}) -> Dictionary:
+	return _PopulationMarket_delegate._market_category(self, snapshot, building_snapshot)
 
 func trade_orders_model(cell_idx: int, good_id: String, offset: int = 0,
 		limit: int = TRADE_ORDER_PAGE_SIZE, generation: int = -1,

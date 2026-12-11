@@ -376,7 +376,9 @@ static func _build_tab_category(owner: CellInspectorViewModel, cell: HexCell, ta
 			return owner._family_category(owner._Overview_delegate._family_cell_snapshot(owner, idx))
 		"market":
 			return owner._decorate_category_with_tax(idx, tab_id,
-				owner._market_category(owner._Overview_delegate._market_snapshot(owner, idx)))
+				owner._market_category(
+					owner._Overview_delegate._market_snapshot(owner, idx),
+					owner._Overview_delegate._building_snapshot(owner, idx)))
 		"buildings":
 			return owner._decorate_category_with_tax(idx, tab_id,
 				owner._building_category(owner._Overview_delegate._building_snapshot(owner, idx), idx))
@@ -461,7 +463,9 @@ static func _economy_category(owner: CellInspectorViewModel, cell: HexCell, idx:
 	match segment:
 		"market":
 			category = owner._decorate_category_with_tax(idx, "market",
-				owner._market_category(owner._Overview_delegate._market_snapshot(owner, idx)))
+				owner._market_category(
+					owner._Overview_delegate._market_snapshot(owner, idx),
+					owner._Overview_delegate._building_snapshot(owner, idx)))
 		"buildings":
 			category = owner._decorate_category_with_tax(idx, "buildings",
 				owner._building_category(owner._Overview_delegate._building_snapshot(owner, idx), idx))

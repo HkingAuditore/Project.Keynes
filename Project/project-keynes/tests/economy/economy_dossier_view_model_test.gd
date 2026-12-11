@@ -542,6 +542,18 @@ func _check_dossier_scene(model: Dictionary, city_cell: int) -> void:
 	_expect("every market tile shows the scoped average price%s" % (
 		"" if price_mismatch.is_empty() else " (" + price_mismatch + ")"),
 		price_mismatch.is_empty() and priced == heat.cell_count() and priced > 0)
+	var price_card := market_page.get_node_or_null("%PriceCard") as DossierKpiCard
+	var selected_cell: Dictionary = market_page.get("_selected_cell")
+	var expected_price_text := EconomyDossierViewModel.format_value(float(selected_cell.get("price", -1.0)), "money")
+	var expected_cost := float(selected_cell.get("cost_anchor", 0.0))
+	var expected_cost_caption := "成本 %s" % EconomyDossierViewModel.format_value(expected_cost, "money") \
+		if expected_cost > 0.0 else "成本 —"
+	_expect("market detail price card shows unit price and cost caption",
+		price_card != null
+			and price_card.title == "单价"
+			and price_card.kind == "money"
+			and price_card.value_text() == expected_price_text
+			and price_card.caption == expected_cost_caption)
 	var trade := market_page.get_node_or_null("%TradeSection")
 	_expect("market chapter carries the trade section", trade != null)
 	_expect("trade section is anchored below the heat grid",

@@ -4,6 +4,21 @@ extends RefCounted
 
 const TRADE_ORDER_PAGE_SIZE = 12
 
+static var _building_profiles_loaded: bool = false
+static var _building_profiles_by_id: Dictionary = {}
+
+
+static func _building_profile_by_id(building_id: String) -> BuildingProfile:
+	if not _building_profiles_loaded:
+		_building_profiles_loaded = true
+		for file_name in ResourceLoader.list_directory(EconomyCatalog.BUILDING_DIR):
+			if file_name.get_extension().to_lower() != "tres":
+				continue
+			var res = ResourceLoader.load("%s/%s" % [EconomyCatalog.BUILDING_DIR, file_name], "Resource")
+			if res is BuildingProfile and not String(res.id).is_empty():
+				_building_profiles_by_id[String(res.id)] = res
+	return _building_profiles_by_id.get(building_id, null) as BuildingProfile
+
 
 static func _demand_good_metadata(host, snapshot: Dictionary, cohort_idx: int) -> Dictionary:
 	var h = host
@@ -90,7 +105,78 @@ static func _need_display_name(host, stable_id: String) -> String:
 
 
 
-static func _market_category(host, snapshot: Dictionary) -> Dictionary:
+static func _local_production_unit_costs_by_good(building_snapshot: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if building_snapshot.is_empty() or not bool(building_snapshot.get("ok", false)):
+		return out
+	var type_ids: PackedStringArray = building_snapshot.get("building_type_ids", PackedStringArray())
+	var group_types: PackedInt32Array = building_snapshot.get("group_type_ids", PackedInt32Array())
+	var group_counts: PackedInt64Array = building_snapshot.get("group_counts", PackedInt64Array())
+	var operating_states: PackedByteArray = building_snapshot.get("operating_state", PackedByteArray())
+	var capacity_q16: PackedInt64Array = building_snapshot.get("capacity_q16", PackedInt64Array())
+	var last_operating_cost: PackedInt64Array = building_snapshot.get("last_operating_cost", PackedInt64Array())
+	var period_days := maxi(1, int(building_snapshot.get("period_days", 1)))
+	var cost_sum: Dictionary = {}
+	var qty_sum: Dictionary = {}
+	for i in range(group_types.size()):
+		var count := int(group_counts[i]) if i < group_counts.size() else 0
+		if count <= 0:
+			continue
+		if i < operating_states.size() and int(operating_states[i]) == 1:
+			continue
+		var cap := int(capacity_q16[i]) if i < capacity_q16.size() else 0
+		if cap <= 0:
+			continue
+		var operating_cost := int(last_operating_cost[i]) if i < last_operating_cost.size() else 0
+		if operating_cost <= 0:
+			continue
+		var type_idx := int(group_types[i])
+		if type_idx < 0 or type_idx >= type_ids.size():
+			continue
+		var profile: BuildingProfile = _building_profile_by_id(String(type_ids[type_idx]))
+		if profile == null or profile.output_good_ids.is_empty():
+			continue
+		var output_count := mini(profile.output_good_ids.size(), profile.output_quantities_per_day.size())
+		if output_count <= 0:
+			continue
+		var use_shares: bool = profile.output_cost_shares_q16.size() == output_count
+		var ref_total := 0.0
+		var ref_values := PackedFloat64Array()
+		if not use_shares:
+			ref_values.resize(output_count)
+			for k in range(output_count):
+				var gid := String(profile.output_good_ids[k])
+				var gp = GoodProfileRegistry.profile_by_id(gid)
+				var def_price := float(gp.default_price) if gp != null and int(gp.default_price) > 0 else 10000.0
+				var rv := float(maxi(0, int(profile.output_quantities_per_day[k]))) * def_price
+				ref_values[k] = rv
+				ref_total += rv
+		for k in range(output_count):
+			var gid := String(profile.output_good_ids[k])
+			var base_qty := maxi(0, int(profile.output_quantities_per_day[k]))
+			if base_qty <= 0:
+				continue
+			var qty := float(count * period_days * base_qty) * float(cap) / 65536.0
+			if qty <= 0.0:
+				continue
+			var share := 0.0
+			if use_shares:
+				share = float(maxi(0, int(profile.output_cost_shares_q16[k]))) / 65536.0
+			elif ref_total > 0.0:
+				share = ref_values[k] / ref_total
+			if share <= 0.0:
+				continue
+			var allocated := float(operating_cost) * share
+			cost_sum[gid] = float(cost_sum.get(gid, 0.0)) + allocated
+			qty_sum[gid] = float(qty_sum.get(gid, 0.0)) + qty
+	for gid in cost_sum.keys():
+		var total_qty := float(qty_sum.get(gid, 0.0))
+		if total_qty > 0.0:
+			out[gid] = int(round(float(cost_sum[gid]) * 1000.0 / total_qty))
+	return out
+
+
+static func _market_category(host, snapshot: Dictionary, building_snapshot: Dictionary = {}) -> Dictionary:
 	var h = host
 	if host._snapshot_pending(snapshot):
 		return host._pending_category()
@@ -99,6 +185,7 @@ static func _market_category(host, snapshot: Dictionary) -> Dictionary:
 	if not snapshot.has("good_ids"):
 		return {"insights": [{"id": "market_details_unavailable", "text": "无法读取最新市场明细。", "accent": UITokens.RISK, "icon": "resource"}]}
 	var rows = []
+	var pure_unit_costs := _local_production_unit_costs_by_good(building_snapshot)
 	var good_ids: PackedStringArray = snapshot.get("good_ids", PackedStringArray())
 	var stock: PackedInt64Array = snapshot.get("stock", PackedInt64Array())
 	var prices: PackedInt32Array = snapshot.get("price", PackedInt32Array())
@@ -175,6 +262,9 @@ static func _market_category(host, snapshot: Dictionary) -> Dictionary:
 		# 列表副行只给数量：列头已写「库存」，每行再带一次「单位」只是噪音。
 		var stock_text = UITokens.format_compact_number_cn(stock_units, 2)
 		var anchor_text = h._money_text(anchor_raw) if anchor_raw > 0 else "—"
+		var pure_cost_raw := int(pure_unit_costs.get(stable_id, 0))
+		var pure_cost_val := float(pure_cost_raw) / 10000.0
+		var pure_cost_text: String = String(h._money_text(pure_cost_raw)) if pure_cost_raw > 0 else "—"
 		var days_of_stock = stock_units / total_demand_units if total_demand_units > 0.001 \
 			else (999.0 if stock_units > 0.001 else 0.0)
 		var detail_rows = [
@@ -182,6 +272,7 @@ static func _market_category(host, snapshot: Dictionary) -> Dictionary:
 			{"id": "business_demand", "name": "产业需求", "value": UITokens.format_compact_number_cn(biz_demand_units, 2)},
 			{"id": "supply", "name": "供给", "value": UITokens.format_compact_number_cn(supply_units, 2)},
 			{"id": "cost_anchor", "name": "成本锚", "value": anchor_text},
+			{"id": "production_unit_cost", "name": "纯生产成本", "value": pure_cost_text},
 			{"id": "price_index", "name": "价格倍率", "value": "%.2f 倍" % price_index if anchor_raw > 0 else "—"},
 			{"id": "shortage", "name": "短缺", "value": "%.1f%%" % shortage},
 		]
@@ -209,6 +300,8 @@ static func _market_category(host, snapshot: Dictionary) -> Dictionary:
 			"price_float": price_val,
 			"cost_anchor_text": anchor_text,
 			"cost_anchor_float": anchor_val,
+			"production_unit_cost_text": pure_cost_text,
+			"production_unit_cost_float": pure_cost_val,
 			"price_index_float": price_index,
 			"household_demand_float": hh_demand_units,
 			"business_demand_float": biz_demand_units,

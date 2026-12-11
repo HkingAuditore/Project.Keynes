@@ -742,8 +742,8 @@ func _need_display_name(host, stable_id: String) -> String:
 	return MarketProjection._need_display_name(host, stable_id)
 
 
-func _market_category(host, snapshot: Dictionary) -> Dictionary:
-	return MarketProjection._market_category(host, snapshot)
+func _market_category(host, snapshot: Dictionary, building_snapshot: Dictionary = {}) -> Dictionary:
+	return MarketProjection._market_category(host, snapshot, building_snapshot)
 
 
 func trade_orders_model(host, cell_idx: int, good_id: String, offset: int = 0,
