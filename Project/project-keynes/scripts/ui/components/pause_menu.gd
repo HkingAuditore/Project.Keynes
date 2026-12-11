@@ -143,6 +143,7 @@ func _show_main() -> void:
 	_add_button("保存游戏", "confirm", _show_save)
 	_add_button("加载游戏", "history", _show_load)
 	_add_button("设置", "settings", _show_settings)
+	_add_button("内容包", "action.add", _show_mods)
 	_add_button("返回主菜单", "back", func() -> void: return_menu_requested.emit())
 	_add_button("退出", "close", func() -> void: exit_requested.emit())
 	_status.visible = false
@@ -326,6 +327,93 @@ func _show_settings() -> void:
 		_show_main())
 
 
+## 内容包：列出扫描到的包、允许关掉/启用，并把装载问题摊开给玩家看。
+## 开关只是写进 user://mods.cfg，重启后由 ModHost 读取——pck 挂上就卸不掉，只能重启。
+func _show_mods() -> void:
+	_ensure_rows_scroll()
+	_current_page = "mods"
+	_clear_panel()
+	_title("内容包")
+	_set_desired_width(560.0)
+	var host := get_node_or_null("/root/ModHost")
+	var report: Dictionary = {}
+	if host != null and host.has_method("report"):
+		report = host.report()
+	var order: Array = report.get("order", [])
+	if order.is_empty():
+		_status.text = "没有发现内容包。\n把包目录（manifest.json + pack.pck）放进 mods 后重启游戏。"
+		_status.visible = true
+		_add_footer_button("返回", "back", _show_main)
+		return
+
+	var names: Dictionary = report.get("names", {})
+	var mounted: Array = report.get("mounted", [])
+	var settings: Dictionary = host.settings() if host != null else {"disabled": []}
+	var disabled: Array = settings.get("disabled", [])
+	for i in order.size():
+		var pid := str(order[i])
+		var name := str(names.get(pid, ""))
+		var state := "已挂载"
+		if disabled.has(pid):
+			state = "已关闭"
+		elif not mounted.has(pid):
+			state = "未挂载"
+		var label := "%s · %s%s" % [state, pid,
+			("（%s）" % name) if not name.is_empty() else ""]
+		_add_mod_row(pid, label, disabled.has(pid), i, order.size())
+
+	var issues: Array = report.get("issues", [])
+	var log_hint := str(host.log_path()) if host != null and host.has_method("log_path") else "mods.log"
+	_status.text = "开关与排序都重启后生效。本次装载问题 %d 条，明细见：\n%s" % [
+		issues.size(), log_hint]
+	_status.visible = true
+	_add_footer_button("返回", "back", _show_main)
+
+
+func _toggle_mod(pid: String) -> void:
+	var host := get_node_or_null("/root/ModHost")
+	if host == null or not host.has_method("set_disabled"):
+		return
+	var disabled: Array = host.settings().get("disabled", [])
+	host.set_disabled(pid, not disabled.has(pid))
+	_show_mods()
+
+
+## 一行 = 包状态按钮 + 上移 + 下移。排序只影响**彼此没有依赖关系**的包：
+## `requires` 是硬约束，玩家怎么挪都不能让包排到自己的依赖前面（装载器会让依赖优先）。
+func _add_mod_row(pid: String, label: String, is_off: bool, index: int, total: int) -> void:
+	var row := UIControlParts.h_box_container()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 6)
+	_rows.add_child(row)
+
+	var main := _make_menu_button(label, "action.add", _toggle_mod.bind(pid))
+	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main.tooltip_text = "点击%s这个包（重启后生效）" % ("启用" if is_off else "关闭")
+	row.add_child(main)
+
+	# 图标只画箭头，靠 tooltip 说明；首尾各禁掉一个方向，避免点了没反应。
+	var up := _make_menu_button("", "up", _move_mod.bind(pid, -1))
+	var down := _make_menu_button("", "down", _move_mod.bind(pid, 1))
+	for button: Button in [up, down]:
+		button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		button.custom_minimum_size.x = 44.0
+	up.tooltip_text = "上移一位（重启后生效）"
+	down.tooltip_text = "下移一位（重启后生效）"
+	up.disabled = index <= 0
+	down.disabled = index >= total - 1
+	row.add_child(up)
+	row.add_child(down)
+
+
+func _move_mod(pid: String, delta: int) -> void:
+	var host := get_node_or_null("/root/ModHost")
+	if host == null or not host.has_method("move_in_order"):
+		return
+	host.move_in_order(pid, delta)
+	_show_mods()
+
+
 ## AI 生成设置：文本与插画两段，密钥与接口都存本机，不依赖任何事件入口。
 func _show_ai_settings() -> void:
 	_ensure_rows_scroll()
@@ -501,7 +589,18 @@ func _make_menu_button(text_value: String, icon: String, callback: Callable) -> 
 func _grab_first_focus() -> void:
 	if not visible or _rows == null:
 		return
-	for child in _rows.get_children():
+	var target := _first_focusable(_rows)
+	if target != null:
+		target.grab_focus()
+
+
+## 行里可能嵌了容器（内容包页是一行三个按钮），要往下找，不能只看直接子节点。
+func _first_focusable(node: Node) -> Button:
+	for child in node.get_children():
 		if child is Button and not (child as Button).disabled:
-			(child as Button).grab_focus()
-			return
+			return child as Button
+		if child is Container:
+			var nested := _first_focusable(child)
+			if nested != null:
+				return nested
+	return null
