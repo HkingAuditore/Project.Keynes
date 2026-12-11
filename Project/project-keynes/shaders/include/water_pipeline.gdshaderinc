@@ -475,13 +475,14 @@ WaterWeights compute_water_biome_weights(WaterStageCtx ctx) {
 	bw = edge_bw;
 #else
 #ifdef PK_CELL_FIELD
-	// [cell-field 2026-11-18] 三格 class 的**锐化权重**直接给出水型软权重（方案 §3.3 / §3.4）：
-	// 取代 water_biome_weights 的 9 次 map_index 邻域，也取代 water_depth.gba 的烘焙 3×3
-	// —— 两者都是"把 per-cell 类别量扇出成 per-pixel"的旧通道。零新增采样：三格 class
-	// 在 SETUP 已经 texelFetch 过。water_biome_blend_radius 的"邻域宽度"语义由带宽
-	// （terrain_ecotone_width，SETUP 里的 field.w）接管，不再单独读这个 uniform。
-	bw = water_biome_weights_field(ctx.field.w, ctx.fcls0, ctx.fcls1, ctx.fcls2);
-	bw = mix(bw, edge_bw, clamp(ctx.edge_mix * 2.0, 0.0, 1.0));
+	// [cell-field 2026-11-18] 水体类别软权重使用未锐化的重心坐标 w_raw（只对水格分量归一），
+	// 避免先经过 field.w 锐化再被 blend_full=0.56 单侧压缩成窄硬边；贴岸时陆地格不稀释水体权重。
+	vec3 water_w_raw = vec3(
+		terrain_static_biome_is_water(int(ctx.fcls0.r * 255.0 + 0.5)) ? ctx.field.w_raw.x : 0.0,
+		terrain_static_biome_is_water(int(ctx.fcls1.r * 255.0 + 0.5)) ? ctx.field.w_raw.y : 0.0,
+		terrain_static_biome_is_water(int(ctx.fcls2.r * 255.0 + 0.5)) ? ctx.field.w_raw.z : 0.0);
+	water_w_raw /= max(water_w_raw.x + water_w_raw.y + water_w_raw.z, 1e-4);
+	bw = water_biome_weights_field(water_w_raw, ctx.fcls0, ctx.fcls1, ctx.fcls2);
 #else
 	// Desktop：保留 radius-aware 3×3 邻域采样
 	if (water_biome_blend_radius > 0.001) {
@@ -510,11 +511,23 @@ WaterWeights compute_water_biome_weights(WaterStageCtx ctx) {
 #endif // PK_CELL_FIELD
 #endif
 	float transition_soft = clamp(max(water_boundary_softness, water_transition_softness), 0.0, 1.0);
+#ifdef PK_CELL_FIELD
+	// 对称宽过渡 + 零采样低频有机羽化（仅在 0<bw<1 过渡带生效，不污染纯水体内部）
+	float organic_n = (ctx.macro_lf * 0.65 + ctx.macro_vlf * 0.35 - 0.5) * 0.28;
+	vec3 edge_env = 4.0 * bw.xyz * (vec3(1.0) - bw.xyz);
+	vec3 bw_soft = clamp(bw.xyz + organic_n * edge_env, vec3(0.0), vec3(1.0));
+	float blend_entry = mix(0.20, 0.04, transition_soft);
+	float blend_full  = mix(0.80, 0.96, transition_soft);
+	ww.w_lake = smoothstep(blend_entry, blend_full, bw_soft.x);
+	ww.w_reef = smoothstep(blend_entry, blend_full, bw_soft.y);
+	ww.w_kelp = smoothstep(blend_entry, blend_full, bw_soft.z);
+#else
 	float blend_entry = mix(0.28, 0.05, transition_soft);
 	float blend_full  = mix(0.92, 0.56, transition_soft);
 	ww.w_lake = smoothstep(blend_entry, blend_full, bw.x);
 	ww.w_reef = smoothstep(blend_entry, blend_full, bw.y);
 	ww.w_kelp = smoothstep(blend_entry, blend_full, bw.z);
+#endif
 
 	// [sea-ice-render-source-unify 阶段 A] 海冰单源化（治本方案）：
 	//   - 数据源：dyn_atlas_smooth_atlas.a（box-blurred sea_ice_fraction），
@@ -712,8 +725,11 @@ vec3 apply_reef_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 vec3 apply_kelp_features(vec3 col, WaterStageCtx ctx, WaterWeights ww) {
 	if (!(ww.w_kelp > 0.001)) return col;
 
+	// 外缘先晕开清透浅碧绿，核心区再沉入深藻绿，避免海藻林边界出现生硬暗绿台阶
+	float kelp_core = smoothstep(0.12, 0.92, ww.w_kelp);
+	vec3 kelp_tint = mix(vec3(0.11, 0.40, 0.37), vec3(0.06, 0.35, 0.29), kelp_core);
 	vec3 kelp_base = mix(water_depth_gradient(ctx.offshore_depth, ctx.elev),
-						  vec3(0.06, 0.36, 0.30), 0.62);
+						  kelp_tint, mix(0.46, 0.62, kelp_core));
 	vec2 oc_k = ctx.ocean_current_v;
 	vec2 oc_norm = (length(oc_k) > 0.05) ? normalize(oc_k) : vec2(1.0, 0.0);
 	vec2 perp_k = vec2(-oc_norm.y, oc_norm.x);
@@ -787,8 +803,12 @@ void compute_water_wave_geometry(inout WaterStageCtx ctx, WaterWeights ww) {
 	float ocean_w = clamp(1.0 - ww.w_lake - ww.w_reef - ww.w_kelp, 0.0, 1.0);
 	ctx.wave_amp_scale = (ocean_w * 0.78 + ww.w_lake * 0.34
 			+ ww.w_reef * 0.50 + ww.w_kelp * 0.36) * ctx.ice_free;
-	float wave_freq_scale = ocean_w * 0.78 + ww.w_lake * 0.92
-			+ ww.w_reef * 0.84 + ww.w_kelp * 0.70;
+	// [water-freq-seam-fix] 波浪空间频率必须全场恒定：water_flow_surface 内部以
+	// wp / cell 与 floor(wrap_period_x / cell + 0.5) 划分哈希涟漪与浪脊网格，
+	// 若 freq_scale 随 w_kelp/w_reef/w_lake 在边界过渡带内变化，会引发世界坐标扫频
+	// 与 n_cells 整数跳格，在海藻林/珊瑚礁/湖泊与海岸交界处画出多层扭动轮廓线。
+	// 不同水体的浪况差异仅通过 wave_amp_scale（以及 roughness/calm/crest）连续调节。
+	float wave_freq_scale = 0.78;
 	vec2 wave_wp = ctx.wpw;
 	float wave_h = 0.0;
 	bool waves_on = water_waves_enabled && ctx.wave_amp_scale > 0.001 && water_detail_override != 0;
@@ -969,7 +989,7 @@ vec3 compute_seabed_and_caustics_linear(WaterStageCtx ctx, WaterWeights ww) {
 	}
 #endif
 	bed_srgb = mix(bed_srgb, reef_bed, ww.w_reef * 0.76);
-	bed_srgb = mix(bed_srgb, vec3(0.11, 0.22, 0.18), ww.w_kelp * 0.76);
+	bed_srgb = mix(bed_srgb, vec3(0.11, 0.22, 0.18), smoothstep(0.05, 0.90, ww.w_kelp) * 0.74);
 	vec3 lake_bed = mix(wet_silt, lake_water_color * 0.52, 0.45);
 	bed_srgb = mix(bed_srgb, lake_bed, ww.w_lake * 0.72);
 
@@ -1035,7 +1055,7 @@ vec3 apply_beer_lambert_absorption(vec3 scatter_srgb, WaterStageCtx ctx, WaterWe
 	float transp_gain = clamp(shallow_transparency_factor / 0.56, 0.0, 1.5);
 	// 水体浊度调制：珊瑚礁最清澈，海藻区偏浑浊，湖泊略清透
 	float turbidity = mix(1.0, 0.62, ww.w_reef);
-	turbidity = mix(turbidity, 1.55, ww.w_kelp);
+	turbidity = mix(turbidity, 1.44, smoothstep(0.08, 0.94, ww.w_kelp));
 	turbidity = mix(turbidity, 0.88, ww.w_lake);
 	// 最小水层厚度 0.035：保证紧贴岸边仍有清晰水膜折射与吸收，不退化成干陆地。
 	float optical_d = (max(ctx.refracted_depth, 0.0) + 0.035) * water_optical_depth_scale * turbidity;
@@ -1365,7 +1385,7 @@ SurfaceParams apply_water_overlay_surface(
 	float shoal_domain_w = clamp(ocean_type_w + coast_type_w + reef_type_w + kelp_type_w, 0.0, 1.0);
 	if (shoal_domain_w > 0.001) {
 		float shore_dist_w = 1.0 - smoothstep(0.0, 0.045, coast_sdf);
-		float special_shoal_w = reef_type_w * 0.30 + kelp_type_w * 0.22;
+		float special_shoal_w = reef_type_w * 0.30;
 		float shoal_w = clamp(max(shore_dist_w * 0.42, special_shoal_w), 0.0, 1.0) * shoal_domain_w;
 		vec3 shoal_col = mix(color_coast_water, color_beach * vec3(0.78, 0.93, 1.02), 0.34);
 		col = mix(col, shoal_col, shoal_w * 0.22);

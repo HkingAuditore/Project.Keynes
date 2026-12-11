@@ -93,6 +93,8 @@ uniform sampler2D land_base_normal : filter_nearest, repeat_disable;
 // [night-blackout-fix 2026-11-30] 修复 macro_lit/legacy/web 水面夜间暗部地板缺失与共享光图月光方向取反；touch 触发重编。
 // [water-optical-overhaul 2026-12-01k] 折射位移改为随水深递增的物理饱和曲线；touch 触发重编。
 // [water-coast-ocean-unify 2026-12-01b] 消除 B_COAST/B_OCEAN 离散门控 + 连续指数焦散衰减 + 低频大陆架水深扰动 + 收敛近岸 sea_band/法线折角；touch 触发重编。
+// [water-freq-seam-fix 2026-12-11] 固定 water_pipeline 的 wave_freq_scale 为空间常量，消除 B_KELP/B_REEF/B_LAKE 与 B_COAST 边界处 wp/cell 扫频与 n_cells 跳格轮廓线；touch 触发重编。
+// [water-kelp-blend-soften 2026-12-11b] PK_CELL_FIELD 水体软权重改用水格归一 w_raw + 对称宽 smoothstep + 有机羽化，并分层柔化海藻林色相/海床/浊度过渡、移除 kelp 硬边浅滩叠色；touch 触发重编。
 //   （R 格界距离 / G 沟谷 crease / BA 8 邻域水·湖占比）、layer5 = edge_neighbor RG
 //   （次生 cell id 16-bit；B = water_depth R，A 预留）。数据本来就在 native tile bundle 里
 //   ⇒ 扩层零新增烘焙；陆地与两个水面程序共用同一 sampler ⇒ 恢复次生生态过渡 / crease /
