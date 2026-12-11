@@ -410,20 +410,26 @@ func _capture(target: int, answer_story: bool) -> String:
 			_display_checks.step(consumed)
 		elif reason != "player" and (_camera.position != _camera_center or _camera.zoom != _camera_zoom):
 			return "camera_moved"
-		if reason == "player" and consumed >= int(control.get("player_block_day", -1)):
-			if not answer_story or player_reason != "narrative_choice_required":
-				return reason
-			var flow = _controller.narrative_flow()
-			var offer: Dictionary = _controller.narrative_service().active_offer()
-			var offer_id := int(offer.get("offer_id", 0))
-			if offer_id > 0 and offer_id != answered_offer:
-				flow.on_outcome_acknowledged()
-				var receipt: Dictionary = flow.on_option_chosen(offer_id, int(offer.offer_generation), 0)
-				_answers.append({"day": consumed, "event": offer.event_id, "receipt": receipt})
-				if not receipt.get("ok", false):
+		# An event offer no longer blocks the calendar, so the probe answers from
+		# the published offer instead of from a player block reason.
+		if answer_story and reason != "player":
+			var pending: Dictionary = _controller.narrative_service().active_offer()
+			var pending_id := int(pending.get("offer_id", 0))
+			if pending_id > 0 and pending_id != answered_offer:
+				var story_flow = _controller.narrative_flow()
+				story_flow.on_outcome_acknowledged()
+				var story_receipt: Dictionary = story_flow.on_option_chosen(
+					pending_id, int(pending.offer_generation), 0)
+				_answers.append({"day": consumed, "event": pending.event_id, "receipt": story_receipt})
+				if not story_receipt.get("ok", false):
 					return "answer_failed"
 				_reset_camera()
-				answered_offer = offer_id
+				answered_offer = pending_id
+		if reason == "player" and consumed >= int(control.get("player_block_day", -1)):
+			if player_reason == "narrative_choice_required":
+				return reason
+			if not answer_story:
+				return reason
 		if consumed >= target:
 			return "target"
 		if now - last_progress >= WATCHDOG_USEC:

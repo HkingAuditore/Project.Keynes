@@ -41,7 +41,7 @@ static func _on_player_confirmation_updated(owner: PlayerController, view: Dicti
 	var suppress := bool(view.get("suppress_event_popups", false))
 	var reason := String(view.get("reason", ""))
 	owner._annual_report_flow.set_popups_suppressed(suppress and reason != "annual_report_confirmation_required")
-	owner._narrative_flow.set_popups_suppressed(suppress and reason != "narrative_choice_required")
+	owner._narrative_flow.set_popups_suppressed(suppress)
 	owner._sync_era_reward_offer()
 	owner._sync_family_founding_offer()
 	owner._progression_component._sync_ideology_draw(owner)

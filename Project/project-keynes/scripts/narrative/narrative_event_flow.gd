@@ -17,21 +17,11 @@ var _active_offer_generation: int = 0
 var _outcome_record: Dictionary = {}
 var _pending_image_request_offer_id: int = 0
 var _settling_offer_id: int = 0
-## 后台发布的弹窗设置。
+## 后台发布的弹窗设置：GM 隐藏事件界面时，地图提示也一并收起。
 var _popups_suppressed: bool = false
 
-## [popup-deferral 2026-11-20] 玩家正泡在自己的窗口里（科技 / 经济(税收) / 军事 / 政治 /
-## 外交国家卷宗，营造、家族档案、军务档案、派遣、议和、史册、GM 面板、时代纸笺）时，
-## 事件不再抢窗口。以前 show_narrative_event_offer 直接关掉国家面板，这就是
-## 「每次有事件都强行打断」的根因；现在改成静置：弹窗留到窗口关闭的那一刻
-## （各关闭路径回调 try_present / recheck_narrative_popup）。
-##
-## 提示音复用已烘焙的纸页揭示音：bank 与原生后端都没有专门的「待阅」音。
-## 停表由原生 event_pause_mask 负责（本代流程不再自己 pause/restore 时钟）。
-const DEFERRAL_CUE := &"ideology_reveal"
-
-var _deferred := false
-var _deferred_offer_id := 0
+## 事件不再自动弹窗，也不停表。后台只发布「待处理」offer，地图上浮出位图提示，
+## 玩家点击提示才展开原有事件面板。展开后的选择与结果流程保持不变。
 
 
 func configure(controller, _runtime_host, _clock, ui_manager, service, ai_client = null) -> void:
@@ -85,49 +75,18 @@ func is_open() -> bool:
 	return _locked
 
 
-## 事件已就绪但玩家窗口还开着：弹窗等窗口关闭后再展示。
-func is_deferred() -> bool:
-	return _deferred
-
-
-func _workspace_blocks_popup() -> bool:
-	if _ui_manager == null or not _ui_manager.has_method("is_player_workspace_open"):
-		return false
-	return bool(_ui_manager.is_player_workspace_open())
-
-
-## 静置：offer 留在服务的 active_offer 里（不再继续出队），只在第一次挡下时响一声。
-func _hold_for_workspace(offer: Dictionary) -> void:
+## 玩家点击地图提示后展开事件面板。
+func open_from_marker(offer: Dictionary) -> void:
+	if offer.is_empty():
+		return
 	var offer_id := int(offer.get("offer_id", 0))
-	var newly_held := not _deferred or offer_id != _deferred_offer_id
-	_deferred = true
-	_deferred_offer_id = offer_id
-	if newly_held:
-		_play_deferral_cue()
-
-
-func _clear_deferral() -> void:
-	if not _deferred and _deferred_offer_id == 0:
-		return
-	_deferred = false
-	_deferred_offer_id = 0
-
-
-func _play_deferral_cue() -> void:
-	if _controller == null or not (_controller is Node):
-		return
-	var audio := (_controller as Node).get_node_or_null("/root/GameAudio")
-	if audio != null and audio.has_method("play_event_cue"):
-		audio.play_event_cue(DEFERRAL_CUE)
-
-
-func _busy() -> bool:
-	if _controller != null and _controller.has_method("player_confirmation_reason"):
-		var reason := String(_controller.player_confirmation_reason())
-		if not reason.is_empty() and reason != "narrative_choice_required":
-			return true
-	return _ui_manager != null and _ui_manager.has_method("is_era_ceremony_playing") \
-		and bool(_ui_manager.is_era_ceremony_playing())
+	var offer_generation := int(offer.get("offer_generation", offer.get("generation", 1)))
+	_locked = true
+	_active_offer_id = offer_id
+	_active_offer_generation = offer_generation
+	if _ui_manager != null and _ui_manager.has_method("show_narrative_event_offer"):
+		_ui_manager.show_narrative_event_offer(offer)
+		_maybe_request_ai_illustration(offer)
 
 
 func _resolve_active_offer() -> Dictionary:
@@ -164,19 +123,7 @@ func _try_present_impl() -> void:
 	if _service == null or _settling_offer_id != 0:
 		return
 	if _popups_suppressed:
-		_clear_deferral()
-		_outcome_record = {}
-		if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
-			_ui_manager.close_narrative_event_offer()
-		if _locked:
-			_locked = false
-			_active_offer_id = 0
-			_active_offer_generation = 0
-			offer_changed.emit({})
-		return
-	if _busy():
-		if _locked and _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
-			_ui_manager.close_narrative_event_offer()
+		_withdraw_offer()
 		return
 	if not _outcome_record.is_empty():
 		if not _locked or not _ui_manager.is_narrative_event_modal_open():
@@ -186,50 +133,30 @@ func _try_present_impl() -> void:
 
 	var offer := _resolve_active_offer()
 	if offer.is_empty():
-		_clear_deferral()
-		if _locked:
-			if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
-				_ui_manager.close_narrative_event_offer()
-			_locked = false
-			_active_offer_id = 0
-			_active_offer_generation = 0
-			offer_changed.emit({})
+		_withdraw_offer()
 		return
-	# [popup-deferral 2026-11-20] 玩家正在读自己的窗口：不抢窗口，先静置。
-	# 这里不改锁、不动 offer，窗口关闭后由各关闭路径回调 try_present 接上。
-	if _workspace_blocks_popup():
-		_hold_for_workspace(offer)
-		return
-	if _deferred:
-		_clear_deferral()
-	var was_locked := _locked
-	_locked = true
-
+	# 待处理事件只以地图提示气泡发布，不再自动弹窗；展开由玩家点击气泡触发。
 	var offer_id := int(offer.get("offer_id", 1))
 	var offer_gen := int(offer.get("offer_generation", offer.get("generation", 1)))
-	var changed := (not was_locked) or (offer_id != _active_offer_id) or (offer_gen != _active_offer_generation)
+	var changed := offer_id != _active_offer_id or offer_gen != _active_offer_generation
 	_active_offer_id = offer_id
 	_active_offer_generation = offer_gen
 
-	var cell_idx := int(offer.get("cell_idx", offer.get("cell", -1)))
-	if cell_idx >= 0 and _controller != null:
-		if changed:
-			if _controller.has_method("focus_family_founding_cell"):
-				_controller.focus_family_founding_cell(cell_idx)
-			elif _controller.has_method("highlight_cells"):
-				_controller.highlight_cells(PackedInt32Array([cell_idx]))
-
-	var modal_open := false
-	if _ui_manager != null and _ui_manager.has_method("is_narrative_event_modal_open"):
-		modal_open = bool(_ui_manager.is_narrative_event_modal_open())
-
-	if _ui_manager != null and _ui_manager.has_method("show_narrative_event_offer"):
-		if changed or not modal_open:
-			_ui_manager.show_narrative_event_offer(offer)
-			_maybe_request_ai_illustration(offer)
-
 	if changed:
 		offer_changed.emit(offer)
+
+
+## 事件已解决、过期或被 GM 隐藏：收起面板与地图提示。
+func _withdraw_offer() -> void:
+	if _locked:
+		if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
+			_ui_manager.close_narrative_event_offer()
+		_locked = false
+	if _active_offer_id == 0 and _active_offer_generation == 0:
+		return
+	_active_offer_id = 0
+	_active_offer_generation = 0
+	offer_changed.emit({})
 
 
 func _maybe_request_ai_illustration(offer: Dictionary) -> void:
@@ -283,7 +210,6 @@ func on_option_chosen(offer_id: int, offer_generation: int, option_index: int) -
 func on_outcome_acknowledged() -> void:
 	_outcome_record = {}
 	_pending_image_request_offer_id = 0
-	_clear_deferral()
 	if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
 		_ui_manager.close_narrative_event_offer()
 	if _controller != null and _controller.has_method("clear_cell_highlights"):
@@ -324,7 +250,6 @@ func capture() -> Dictionary:
 
 
 func restore(state: Dictionary) -> void:
-	_clear_deferral()
 	_locked = false
 	_outcome_record = {}
 	_active_offer_id = 0

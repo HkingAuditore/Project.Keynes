@@ -130,6 +130,10 @@ String RuntimeNarrative::checkpoint_error(const Dictionary &archive) {
     if (!active.is_empty()) {
         error = id_record(active, "active_offer.", "offer_id");
         if (!error.is_empty()) return error;
+        // The response window is continuation state: a wrong type would expire
+        // the offer on a day the player never saw. Refuse the archive instead.
+        error = fields(active, "active_offer.", Variant::INT, {"response_deadline_day"});
+        if (!error.is_empty()) return error;
     }
     const Dictionary choice = archive.get("pending_choice", Dictionary());
     if (!choice.is_empty()) {

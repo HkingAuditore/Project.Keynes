@@ -63,6 +63,9 @@ public:
     godot::Dictionary queue_choice(int64_t day, const godot::Dictionary &args, bool automatic = false);
     static godot::Dictionary validate_offer(const godot::Dictionary &offer, uint64_t country,
         const godot::Dictionary &args);
+    // Settlement re-reads the active offer: an answer admitted against a
+    // published frame may reach the executor after that offer expired.
+    bool holds_offer(int64_t offer_id, int64_t offer_generation) const;
     godot::Dictionary take_due_choice(int64_t day);
     static int64_t automatic_option_index(const godot::Dictionary &offer);
     void queue_automatic_choice(int64_t day, bool suppress_popups = false);
@@ -175,6 +178,7 @@ private:
                         const char *id, const char *title);
     void fact_notices(const NarrativeDay &, const std::vector<RuntimeEventsRecord> &);
     void promote(int64_t day);
+    void expire_active_offer(int64_t day);
     godot::Dictionary validate_choice(const godot::Dictionary &args) const;
     bool stops_for(const godot::Dictionary &offer, uint16_t mask) const;
     uint16_t pause_policy_for(int64_t day) const;

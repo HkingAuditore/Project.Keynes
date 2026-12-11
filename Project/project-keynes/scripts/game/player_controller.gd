@@ -669,9 +669,6 @@ func dismiss_displayed_ideology_offer() -> void:
 func family_founding_locked() -> bool:
 	return _progression_component.family_founding_locked(self)
 
-func is_family_founding_deferred() -> bool:
-	return _progression_component.is_family_founding_deferred(self)
-
 func _on_family_founding_choice_requested(offer_id: int, generation: int,
 		choice_index: int) -> void:
 	_progression_component._on_family_founding_choice_requested(self, offer_id, generation, choice_index)

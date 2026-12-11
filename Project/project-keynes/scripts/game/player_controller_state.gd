@@ -5,7 +5,6 @@ extends RefCounted
 var pause_before_menu := false
 var era_reward_last_status := "NONE"
 var era_reward_dismissed_generation := 0
-var family_founding_deferred_offer_id := 0
 var shown_ideology_generation := 0
 var touch_gm_active: Dictionary = {}
 var touch_gm_armed_ms := 0

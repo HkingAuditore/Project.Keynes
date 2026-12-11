@@ -52,9 +52,23 @@ class UiStub:
 
 class FacadeStub:
 	var offers: Array = []
+	var decorated: Array[int] = []
 
 	func family_founding_offers(_offset: int = 0, _limit: int = 16) -> Dictionary:
 		return {"ok": true, "total": offers.size(), "offers": offers}
+
+	func decorate_family_founding_offer(offer: Dictionary) -> void:
+		decorated.append(int(offer.get("offer_id", 0)))
+
+
+class RuntimeHostStub:
+	var view: Dictionary = {}
+
+	func player_confirmation_view() -> Dictionary:
+		return view
+
+	func current_map():
+		return null
 
 
 var _failures := PackedStringArray()
@@ -353,44 +367,39 @@ func _test_controller_lock() -> void:
 	var clock := ClockStub.new()
 	var ui := UiStub.new()
 	var facade := FacadeStub.new()
+	var runtime_host := RuntimeHostStub.new()
 	controller._world_clock = clock
 	controller._ui_manager = ui
 	controller._economy_facade = facade
-	facade.offers = [
-		{"offer_id": 4, "generation": 1, "status": "OPEN", "player_choice": true,
-			"candidates": [{}, {}, {}]},
-		{"offer_id": 5, "generation": 1, "status": "OPEN", "player_choice": false,
-			"candidates": [{}, {}, {}]},
-	]
+	runtime_host.view = {"reason": "", "family_offer": {
+		"offer_id": 4, "generation": 1, "status": "OPEN", "player_choice": true,
+		"candidates": [{}, {}, {}]}}
+	controller._runtime_host = runtime_host
+	var emitted: Array[Dictionary] = []
+	controller.family_founding_offer_changed.connect(func(offer: Dictionary) -> void:
+		emitted.append(offer))
+
+	# 发布只浮出地图提示：不弹窗、不暂停、不锁定其他命令。
 	controller._sync_family_founding_offer()
-	_expect("open player offer locks the session and pauses the clock",
-		controller.family_founding_locked() and clock.paused and ui.open
+	_expect("an open player offer floats on the map without opening the dialog or pausing",
+		controller.family_founding_locked() and not clock.paused and not ui.open
+		and emitted.size() == 1 and int(emitted[0].get("offer_id", 0)) == 4
+		and facade.decorated == [4])
+	controller._sync_family_founding_offer()
+	_expect("the same offer is published once", emitted.size() == 1 and facade.decorated == [4])
+
+	# 玩家点击地图提示才展开面板。
+	ui.show_family_founding_offer(emitted[0])
+	_expect("clicking the marker opens the dialog", ui.open
 		and int(ui.shown.get("offer_id", 0)) == 4)
-	_expect("non-player offers are never presented",
-		int(ui.shown.get("queue_remaining", -1)) == 0)
-	var blocked: Dictionary = controller.request_command(
-		PlayerControllerScript.COMMAND_RESEARCH_SET_WEIGHTS,
-		{"weights_bp": PackedInt32Array([2500, 2500, 2500, 2500])})
-	_expect("other player commands wait for the founding choice",
-		String(blocked.get("code", "")) == "family_founding_choice_required")
-	var stale: Dictionary = controller.request_command(
-		PlayerControllerScript.COMMAND_FAMILY_FOUNDING_CHOOSE,
-		{"offer_id": 99, "generation": 1, "choice_index": 0})
-	_expect("choice for a different offer is rejected before the runtime",
-		String(stale.get("code", "")) != "family_founding_choice_required"
-		and not bool(stale.get("ok", true)))
-	controller._on_pause_toggled(false)
-	_expect("unpausing is ignored while the founding pick is open", clock.paused)
-	var saved: Dictionary = controller.capture_view_state()
-	_expect("view state records the founding lock and resume speed",
-		bool(saved.get("family_founding_locked", false))
-		and bool(saved.get("family_founding_resume_running", false))
-		and is_equal_approx(float(saved.get("family_founding_previous_speed", 0.0)), 4.0))
-	facade.offers[0]["status"] = "SELECTED_PENDING"
+
+	# 后台确认解除：收起面板与提示，模拟照常推进。
+	runtime_host.view = {"reason": ""}
 	controller._sync_family_founding_offer()
-	_expect("settled choice unlocks and resumes at the previous speed",
+	_expect("a settled choice retires the marker and closes the dialog",
 		not controller.family_founding_locked() and not clock.paused
-		and is_equal_approx(clock.speed_multiplier, 4.0) and not ui.open)
+		and is_equal_approx(clock.speed_multiplier, 4.0) and not ui.open
+		and ui.closed_count == 1 and emitted.size() == 2 and emitted[1].is_empty())
 	controller.free()
 
 

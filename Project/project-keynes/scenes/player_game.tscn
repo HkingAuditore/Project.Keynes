@@ -28,6 +28,7 @@
 [ext_resource type="Script" uid="uid://daseis1t8gm4q" path="res://scripts/rendering/trade_activity_layer.gd" id="30_trade_activity"]
 [ext_resource type="Script" uid="uid://cmbrjxwloi2go" path="res://scripts/rendering/cell_highlight_set.gd" id="31_cell_highlight_set"]
 [ext_resource type="Script" uid="uid://vxlkcifqptpf" path="res://scripts/rendering/cell_situation_layer.gd" id="32_situations"]
+[ext_resource type="Script" path="res://scripts/rendering/decision_marker_layer.gd" id="43_decision_markers"]
 [ext_resource type="PackedScene" path="res://scenes/ui/era_indicator.tscn" id="33_era_indicator"]
 [ext_resource type="PackedScene" path="res://scenes/ui/era_transition_flight.tscn" id="34_era_flight"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud_status_card.tscn" id="35_status_card"]
@@ -169,6 +170,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("32_situations")
+
+[node name="DecisionMarkerLayer" type="Control" parent="UI/UIRoot/HUDLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+script = ExtResource("43_decision_markers")
 
 [node name="SettlementLabelImage" type="TextureRect" parent="UI/UIRoot/HUDLayer"]
 layout_mode = 1

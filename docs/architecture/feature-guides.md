@@ -646,9 +646,11 @@ Replay 使用、不跨调用存活，诊断计数在 Plan 后一次汇入报告�
 正式开局的 `StarterSettlementBootstrap` 只声明首都的创始建筑和人口，不直接创建初始家族。
 经济 bootstrap 收尾时由既有 `review_family_milestone()` 生成一个 `kind=STARTER` 的
 `FamilyFoundingOffer`，使用同一套三张候选卡、确定性家族身份、特性和随机效果抽取。
-`family_founding_choice_mode=PLAYER` 时后台发布 `family_founding_choice_required` 并停止日历，
-前台只显示 `family_founding_dialog.tscn` 和转发 `family.founding.choose`；选择生效后才创建带
-`FAMILY_FLAG_STARTER` 的家族。`AUTO` 模式在同一评审边界确定性选择，不产生待决卡组。
+`family_founding_choice_mode=PLAYER` 时后台只发布 `family_offer`，**不停止日历、不弹窗**；
+前台在所属地块上浮出位图提示，玩家点击提示才展开 `family_founding_dialog.tscn` 并转发
+`family.founding.choose`；选择生效后才创建带 `FAMILY_FLAG_STARTER` 的家族。offer 在玩家作答前
+一直保留（`player_family_founding_offer()` 跳过非 OPEN / 非玩家 / 已作答的 offer）。
+`AUTO` 模式在同一评审边界确定性选择，不产生待决卡组。
 
 Starter offer 用 `milestone_index=-1` 表示开局来源，PKEC section 35 沿用现有 offer 记录和哈希，
 恢复校验允许该值，普通里程碑仍只接受非负索引。开局卡允许低于普通
@@ -664,6 +666,31 @@ Starter offer 用 `milestone_index=-1` 表示开局来源，PKEC section 35 沿�
 让步和收买按原生报价计算，首都和仅余城市不能弃城。经济接受选择后写入叙事史册。相关回归入口为
 `tests/game/narrative_event_runtime_test.gd`、`tests/game/narrative_popup_suppression_test.gd`
 和 `tests/economy/economy_stratum_save_restore_test.gd`。
+
+### 事件与家族抉择的地图提示（2026-12-11）
+
+- 事件与家族抉择**不再暂停模拟**。后台发布 offer 后，`scripts/rendering/decision_marker_layer.gd`
+  在所属地块上方浮出位图提示（事件=卷轴+火漆，家族=盾徽+王冠，均为剪纸/彩铅风格），
+  玩家点击提示才展开原有面板；模拟照常推进。
+- 事件 offer 自晋升日起带 `response_deadline_day = day + 60`，**60 个游戏日内未响应即消失**
+  （`RuntimeNarrative::expire_active_offer()`，只读已封存状态，不读传输收件箱，保证同输入同结果）。
+  剩余 ≤10 天时提示环改为急促朱红；提示气泡的 tooltip 显示「剩余 N 天后消失」。
+  家族抉择**不会过期**，一直浮出直到玩家点击。
+- 过期与选择都以 `_pending_choice` 为准；已封存的选择不会被过期清掉。
+- 提示层只读已发布内容（`player_confirmation_view()` / `active_offer()`），不保存模拟状态。
+  按钮 `focus_mode = FOCUS_NONE`，避免聚焦 Control 让 PlayerController 把直接输入判为被 UI 挡住。
+- 动效：家族提示持续闪烁（冠冕金辉每 1.7 秒斜扫一次 + 更大的呼吸幅度），因为它不会过期；
+  事件提示不闪，只在剩余 ≤10 天时把提示环改成急促朱红。点击任意提示都播「翻牌爆开」：
+  气泡压扁、提亮、放大淡出，同时从点击处迸出纸屑与金箔（18 粒，约 0.6 秒落地淡出），
+  家族提示额外播一次抽卡音效 `ideology_draw`。爆开后面板展开期间气泡保持隐藏；
+  玩家不作答直接关掉面板时气泡重新浮出（家族 offer 仍在，事件仍在期限内）。
+  全部动效遵守 `UIAnimation.reduced_motion()`；粒子步进独立于地图绑定，会话拆除时也能消散。
+- **点击才暂停**：提示浮出时模拟照常推进（这是与旧「一有事件就停表」的根本区别）；
+  玩家**点开面板时**才暂停模拟，面板关闭后恢复播放。暂停由 `DecisionMarkerLayer` 接管并记住
+  暂停前的状态——玩家自己先按下的暂停不会被覆盖（`_held_was_paused`），关闭面板后仍然保持暂停。
+  事件的「完成」包括结果页：结果页与选项页共用同一对话框，关闭时一并恢复。
+- 验证入口：`tests/game/narrative_window_deferral_test.gd`、`tests/game/narrative_popup_suppression_test.gd`、
+  `tests/family/family_founding_window_deferral_test.gd`、`tests/ideology/ideology_draw_flow_test.gd`。
 
 ### 叛乱弹窗节奏与同日危机摘要
 

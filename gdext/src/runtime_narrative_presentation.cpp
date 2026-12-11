@@ -480,6 +480,12 @@ Dictionary RuntimeNarrative::validate_choice(const Dictionary &args) const {
     return validate_offer(placing_choice() ? Dictionary() : _active, _country, args);
 }
 
+bool RuntimeNarrative::holds_offer(int64_t offer_id, int64_t offer_generation) const {
+    return !_active.is_empty() &&
+        int64_t(_active.get("offer_id", -1)) == offer_id &&
+        int64_t(_active.get("offer_generation", -1)) == offer_generation;
+}
+
 Dictionary RuntimeNarrative::validate_offer(const Dictionary &offer, uint64_t country,
         const Dictionary &args) {
     if (offer.is_empty() || int64_t(args.get("country", 0)) != int64_t(country) ||

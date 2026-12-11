@@ -67,23 +67,26 @@ func _run() -> void:
 	controller.flow = flow
 	root.add_child(controller)
 	flow.configure(controller, null, clock, dialog, story)
+	var published: Array[Dictionary] = []
+	flow.offer_changed.connect(func(offer: Dictionary) -> void: published.append(offer))
 	flow.try_present()
 	flow.try_present()
-	var held := flow.is_deferred() and not flow.is_locked() and dialog.displayed.is_empty() \
-		and cue.cues == [Flow.DEFERRAL_CUE] and controller.requests.is_empty()
+	# 发布 offer 只浮出地图提示：面板不弹、不停表、不发任何命令。
+	var held := not flow.is_locked() and dialog.displayed.is_empty() \
+		and cue.cues.is_empty() and controller.requests.is_empty() \
+		and published == [story.offer] and not clock.paused
 
-	clock.pause(true)
-	dialog.workspace_open = false
-	var overlays = load("res://scripts/ui/game_ui/overlays.gd").new()
-	overlays.notify_workspace_closed({"_player_controller": controller})
-	await process_frame
+	# 玩家点击提示才展开面板；展开本身同样不暂停模拟。
+	flow.open_from_marker(story.offer)
 	var presented := dialog.displayed == [story.offer] and flow.is_locked() \
-		and not flow.is_deferred() and controller.requests.is_empty()
+		and not clock.paused and controller.requests.is_empty()
 
+	# GM 隐藏事件界面时，提示与面板一起收起，但仍不暂停模拟。
 	flow.set_popups_suppressed(true)
 	flow.try_present()
 	var suppressed: bool = not flow.is_open() and not dialog.opened and controller.requests.is_empty() \
-		and story.active_offer().offer_id == 31 and clock.paused and clock.speed_multiplier == 5.0
+		and story.active_offer().offer_id == 31 and not clock.paused \
+		and clock.speed_multiplier == 5.0
 
 	controller.flow = null
 	controller.free()
@@ -91,5 +94,5 @@ func _run() -> void:
 	cue.free()
 	if audio != null:
 		audio.name = "GameAudio"
-	print("Narrative deferral: held=", held, " presented=", presented, " suppressed=", suppressed)
+	print("Narrative marker: held=", held, " presented=", presented, " suppressed=", suppressed)
 	quit(0 if held and presented and suppressed else 1)

@@ -1,8 +1,8 @@
 extends SceneTree
 
-## 与 narrative_window_deferral_test.gd 对齐：玩家正开着自己的窗口（或大典演出中）时，
-## 望族兴起 / 分支立族不再强关面板或抢镜头，改为静置并响一次提示音；
-## 窗口关闭后经 notify_workspace_closed -> recheck_narrative_popup 延后一拍接上展示。
+## 与 narrative_window_deferral_test.gd 对齐：望族兴起 / 分支立族不再强关面板、
+## 不抢镜头、也不停表。后台发布 offer 后只装饰一次并发一次变更信号，地图上浮出
+## 位图提示；玩家点击提示才展开原有面板。后台解除确认后收起提示与面板。
 
 const PlayerControllerScript = preload("res://scripts/game/player_controller.gd")
 const ProgressionScript = preload("res://scripts/game/player_controller/progression.gd")
@@ -128,35 +128,33 @@ func _run() -> void:
 		"candidates": [{}, {}, {}],
 	}
 	runtime_host.view = {
-		"reason": "family_founding_choice_required",
+		"reason": "",
 		"family_offer": offer,
 	}
 
-	# 1. 工作区打开时静置：不弹窗、不装饰、不发变更信号，且提示音只响一次。
+	# 1. 发布只浮出地图提示：不弹窗、不响提示音、只装饰一次、只发一次变更信号。
 	controller._sync_family_founding_offer()
 	controller._sync_family_founding_offer()
-	var held_workspace := controller.is_family_founding_deferred() \
-		and ui.displayed.is_empty() \
-		and economy.decorated.is_empty() \
-		and emitted.is_empty() \
-		and cue.cues == [ProgressionScript.FAMILY_FOUNDING_DEFERRAL_CUE]
+	var held_workspace := ui.displayed.is_empty() \
+		and cue.cues.is_empty() \
+		and economy.decorated == [42] \
+		and emitted.size() == 1 \
+		and int(emitted[0].get("offer_id", 0)) == 42
 
-	# 2. 工作区关闭但时代大典仍在播：仍继续静置。
+	# 2. 玩家自己开着窗口或大典在播，都不影响提示：同一 offer 不重复发布。
 	ui.workspace_open = false
 	ui.ceremony_playing = true
 	var overlays = OverlaysScript.new()
 	overlays.notify_workspace_closed({"_player_controller": controller})
 	await process_frame
-	var held_ceremony := controller.is_family_founding_deferred() \
-		and ui.displayed.is_empty() \
-		and cue.cues.size() == 1
+	var held_ceremony := ui.displayed.is_empty() \
+		and cue.cues.is_empty() \
+		and emitted.size() == 1
 
-	# 3. 大典结束后再次通知关窗：延后一拍恢复展示并清掉静置标记。
+	# 3. 玩家点击地图提示才展开面板，展开的是已装饰的那份 offer。
 	ui.ceremony_playing = false
-	overlays.notify_workspace_closed({"_player_controller": controller})
-	await process_frame
-	var presented := not controller.is_family_founding_deferred() \
-		and ui.displayed.size() == 1 \
+	ui.show_family_founding_offer(emitted[0])
+	var presented := ui.displayed.size() == 1 \
 		and int(ui.displayed[0].get("offer_id", 0)) == 42 \
 		and economy.decorated == [42] \
 		and emitted.size() == 1
@@ -164,22 +162,25 @@ func _run() -> void:
 	# 4. 后台确认解除：关闭弹窗。
 	runtime_host.view = {"reason": ""}
 	controller._sync_family_founding_offer()
-	var settled := not controller.is_family_founding_deferred() \
-		and ui.closed_count == 1 \
+	var settled := ui.closed_count == 1 \
 		and emitted.size() == 2 and emitted[1].is_empty()
 
-	# 5. 若静置期间确认被解除（例如隐藏弹窗或后台已自动处理），静置状态也应清空。
+	# 5. 新 offer 到来后再次浮出提示；随后确认解除，提示与面板一并收起。
 	ui.workspace_open = true
 	runtime_host.view = {
-		"reason": "family_founding_choice_required",
+		"reason": "",
 		"family_offer": {"offer_id": 43, "generation": 1, "cell": 7, "candidates": [{}, {}, {}]},
 	}
 	controller._sync_family_founding_offer()
-	var deferred_second := controller.is_family_founding_deferred()
+	var second_published := emitted.size() == 3 \
+		and int(emitted[2].get("offer_id", 0)) == 43 \
+		and economy.decorated == [42, 43] \
+		and ui.displayed.size() == 1
 	runtime_host.view = {"reason": ""}
 	controller._sync_family_founding_offer()
-	var cleared_while_deferred := deferred_second and not controller.is_family_founding_deferred() \
-		and ui.displayed.size() == 1
+	var cleared_while_deferred := second_published \
+		and ui.closed_count == 2 \
+		and emitted.size() == 4 and emitted[3].is_empty()
 
 	# 6. 真实 CountryPanel 淡出关闭期间：is_panel_open() 必须立即为 false，
 	#    否则 notify_workspace_closed() 次帧重查时会误判卷宗仍开着，导致弹窗永久卡住。
@@ -224,7 +225,7 @@ func _run() -> void:
 	cue.free()
 	if prev_audio != null:
 		prev_audio.name = "GameAudio"
-	print("Family founding deferral: held_workspace=", held_workspace,
+	print("Family founding marker: held_workspace=", held_workspace,
 		" held_ceremony=", held_ceremony,
 		" presented=", presented,
 		" settled=", settled,

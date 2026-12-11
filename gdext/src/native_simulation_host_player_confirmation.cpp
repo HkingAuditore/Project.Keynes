@@ -14,7 +14,6 @@ namespace {
 
 using Confirmation = RuntimePlayerConfirmationRequest;
 using IdeologyOpcode = RuntimeIdeologyPodOpcode;
-constexpr const char *FAMILY_CHOICE = "family_founding_choice_required";
 constexpr const char *IDEOLOGY_CHOICE = "ideology_choice_required";
 // Legacy sections begin with a boolean (0 or 1).
 constexpr uint8_t PLAYER_CONFIRMATION_SCHEMA_2 = 2;
@@ -102,7 +101,6 @@ const char *NativeSimulationHost::player_confirmation_block(int64_t published_da
         const bool hiding_next_day = policy != _player_confirmation.popup_updates.end() && policy->second;
         if (!_player_confirmation.hide_popups && !hiding_next_day && _economy_production_runtime) {
             family_offset = economy_api::player_family_founding_offer(*_economy_production_runtime);
-            if (family_offset >= 0) reason = FAMILY_CHOICE;
         }
         if (!reason) {
             ideology_generation = player_ideology_offer();

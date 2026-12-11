@@ -15,6 +15,8 @@ namespace {
 constexpr int64_t ONE = 65536;
 constexpr int64_t POPUP_GAP = 180;
 constexpr int64_t SOFT_UNREST_POPUP_GAP = 540;
+// An unanswered offer stays on the map for this many days and then disappears.
+constexpr int64_t RESPONSE_WINDOW_DAYS = 60;
 constexpr int64_t FACT_CHANCE_SCALE_Q16 = 16384; // 25% of authored fact chance
 constexpr int64_t PROBE_INTERVAL = 7;
 constexpr int64_t PULSE_INTERVAL = 45;
@@ -198,6 +200,7 @@ void RuntimeNarrative::promote(int64_t day) {
         }
         _active = *it;
         _queue.erase(it);
+        _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
         if (!bool(_active.get("notice_only", false))) _last_popup = day;
         if (soft_unrest) _last_soft_unrest_popup = day;
         if (cell >= 0 && !bypass) {
@@ -211,6 +214,23 @@ void RuntimeNarrative::promote(int64_t day) {
         }
         return;
     }
+}
+
+void RuntimeNarrative::expire_active_offer(int64_t day) {
+    // Settlement re-reads the active offer, so an offer whose choice is
+    // already sealed must not expire underneath it. Only sealed state is read
+    // here: the boundary inbox is transport, and consulting it would let a
+    // response that was admitted after this day's input freeze change the day.
+    if (_active.is_empty() || !_pending_choice.is_empty()) return;
+    int64_t deadline = int64_t(_active.get("response_deadline_day", -1));
+    if (deadline < 0) {
+        // Saves written before the response window existed still expire on the
+        // same day a freshly promoted offer would.
+        const int64_t created = int64_t(_active.get("day", -1));
+        if (created < 0) return;
+        deadline = created + RESPONSE_WINDOW_DAYS;
+    }
+    if (day >= deadline) _active.clear();
 }
 
 void RuntimeNarrative::prune(int64_t day) {
@@ -317,6 +337,7 @@ int64_t RuntimeNarrative::step(const NarrativeDay &input,
     unrest(input, facts);
     fact_notices(input, facts);
     prune(input.day);
+    expire_active_offer(input.day);
     apply_ai_replies(input);
     followups(input);
     std::array<const RuntimeEventsRecord *, 64> batch{};
@@ -360,6 +381,8 @@ std::shared_ptr<const RuntimeNarrativeView> RuntimeNarrative::view(int64_t commi
     out->day = committed_day;
     out->country = _country;
     out->popup_day = _last_popup;
+    // Only offers that wait for the player are published. Categories the
+    // player released from the pause mask are still resolved automatically.
     if (_pending_choice.is_empty() && !_active.is_empty() &&
             stops_for(_active, pause_policy_for(committed_day + 1)))
         out->active_offer = _active;

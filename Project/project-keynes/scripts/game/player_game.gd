@@ -31,6 +31,7 @@ var day_night_enabled: bool = DEFAULT_DAY_NIGHT_ENABLED
 @onready var _map_activity = $"%WorldRoot/MapActivityLayer"
 @onready var _trade_activity = $"%WorldRoot/TradeActivityLayer"
 @onready var _cell_situations = $UI/UIRoot/HUDLayer/CellSituationLayer
+@onready var _decision_markers: DecisionMarkerLayer = $UI/UIRoot/HUDLayer/DecisionMarkerLayer
 @onready var _world_clock: WorldClock = $WorldClock
 @onready var _runtime_host: WorldRuntimeHost = $RuntimeHost
 @onready var _ui_manager: GameUIManager = $UI
@@ -206,6 +207,7 @@ func _on_world_ready(
 	# ---- Military layers
 	_cell_situations.configure(map, _camera, _runtime_host,
 		generator.get_economy_facade(), view_adapter)
+	_decision_markers.bind_session(map, _camera, _runtime_host, _player_controller, _ui_manager)
 	_renderer.configure_trade_visuals(_trade_activity, world_data)
 	if _runtime_host.military_map_layers != null \
 			and _runtime_host.military_map_layers.token_layer != null:

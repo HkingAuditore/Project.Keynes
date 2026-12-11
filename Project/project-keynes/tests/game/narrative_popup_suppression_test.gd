@@ -110,13 +110,16 @@ func _check_policy() -> void:
 		return
 	_expect("the next choice is actively waiting for a player",
 		story_service.active_offer().get("event_id") == "evt.climate.severe_drought")
-	_publish_day(story_host, story_clock, 7)
-	var frame := Engine.get_process_frames()
-	OS.delay_msec(HOLD_MSEC)
-	_expect("the native stop survives without a foreground frame",
-		story_host._calendar_admitted_through >= 7 and story_ext.runtime_committed_day() == 6
-		and Engine.get_process_frames() == frame
-		and story_host.get_generator().get_runtime_control_state().get("simulation_host_state") == "PAUSED")
+	# An unanswered offer no longer stops the calendar: the next day is admitted
+	# and committed while the offer is still waiting on the map.
+	if not await _advance_story(7):
+		return
+	# The worker idles as PAUSED once a day is settled, so the state name alone
+	# says nothing; the calendar advancing while the offer is unanswered does.
+	_expect("an unanswered offer does not stop the simulation",
+		story_ext.runtime_committed_day() == 7 and story_host._calendar_admitted_through >= 7
+		and String(story_host.player_confirmation_view().get("reason", "")).is_empty()
+		and story_service.active_offer().get("event_id") == "evt.climate.severe_drought")
 
 
 func _check_choice_while_paused() -> void:
@@ -131,7 +134,11 @@ func _check_choice_while_paused() -> void:
 	story_host._sync_runtime_worker_clock()
 	_expect("manual pause suspends calendar admission", story_host._calendar_admitted_through == -1)
 	var offer := story_service.active_offer()
-	_expect("a real offer is shown before the player responds", dialog.is_narrative_event_modal_open())
+	# The offer only floats on the map; the panel opens when the player clicks it.
+	_expect("a real offer waits on the map without opening the panel",
+		not dialog.is_narrative_event_modal_open())
+	flow.open_from_marker(offer)
+	_expect("clicking the marker opens the panel", dialog.is_narrative_event_modal_open())
 	var receipt: Dictionary = flow.on_option_chosen(int(offer.offer_id), int(offer.offer_generation), 0)
 	_expect("the accepted choice leaves the player able to resume the paused clock",
 		bool(receipt.get("ok", false)) and receipt.get("effective_day") == 3
@@ -147,7 +154,8 @@ func _check_gm_popup_policy() -> void:
 	if not await _advance_story(2):
 		return
 	_expect("the story is waiting for a player before GM changes the policy",
-		story_host.player_confirmation_view().get("reason") == "narrative_choice_required")
+		story_service.active_offer().get("event_id") == "evt.ages.first_seed"
+		and String(story_host.player_confirmation_view().get("reason", "")) != "narrative_choice_required")
 	story_clock.pause(true)
 	story_host._sync_runtime_worker_clock()
 	var speed := story_clock.speed_multiplier
@@ -183,5 +191,5 @@ func _check_gm_popup_policy() -> void:
 		return
 	_expect("normal story choices wait for input again after disabling suppression",
 		story_host.get_gm_toggle_state("ui.suppress_popups").get("enabled") == false
-		and story_host.player_confirmation_view().get("reason") == "narrative_choice_required"
+		and story_service.active_offer().get("event_id") == "evt.climate.severe_drought"
 		and _story_records().size() == 1)

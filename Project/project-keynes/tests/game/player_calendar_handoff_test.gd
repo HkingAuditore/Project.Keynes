@@ -29,44 +29,51 @@ func _check_handoff() -> void:
 		and int(admission.get("effective_day", -1)) == 2)
 	story_clock.set_speed(50.0)
 	story_clock.pause(false)
-	# The real bound calendar receives four additional days of elapsed time.
-	# Only days 1 and 2 may commit before the first player choice.
+	# The real bound calendar receives four additional days of elapsed time. An
+	# unanswered offer no longer stops it, so every admitted day commits.
 	var through := story_clock._runtime_calendar_through + 4
 	story_clock._process(0.08)
 	_expect("50x releases the elapsed days", through > 2
 		and story_host._calendar_admitted_through == through)
-	if not await _settled_at(2):
+	if not await _settled_at(through):
 		return
-	_expect("days and command receipt arrive once and in order", days == [1, 2] and receipts == [2])
-	_expect("the native player decision stops the day with calendar still running",
-		_blocked_on_story(2) and not story_clock.paused)
-	story_clock._process(0.02)
-	OS.delay_msec(HOLD_MSEC)
-	_expect("a later calendar request cannot bypass the decision", _blocked_on_story(2))
-	if not await _answer_story("first", 3):
-		return
-	_expect("the next published choice keeps the worker stopped", _blocked_on_story(3))
+	_expect("days and command receipt arrive once and in order",
+		days.size() == through and receipts == [2])
+	_expect("the pending offer publishes without stopping the calendar",
+		story_service.active_offer().get("chain_id") == "first"
+		and String(story_host.player_confirmation_view().get("reason", "")).is_empty()
+		and not story_clock.paused)
+	# The player answers later; the choice still lands on its own effective day.
 	story_clock.pause(true)
 	var halted := story_host._calendar_admitted_through
 	story_clock._process(0.1)
 	_expect("manual pause stops calendar admission", story_clock.paused
 		and story_host._calendar_admitted_through == halted)
-	if not await _answer_story("second", 4):
+	if not await _answer_story("first", through + 1):
 		return
-	story_clock._process(0.1)
-	OS.delay_msec(HOLD_MSEC)
-	_expect("a valid response may settle, then manual pause still holds", story_clock.paused
-		and story_ext.runtime_committed_day() == 4)
+	_expect("the next offer takes over once the first is settled",
+		story_service.active_offer().get("chain_id") == "second")
+	if not await _answer_story("second", through + 2):
+		return
+	_expect("both choices resolve on their own effective days",
+		story_ext.runtime_committed_day() == through + 2)
+	# The bound calendar only re-arms once the clock runs again, so read the
+	# admitted day after the first 1x tick rather than while still paused.
 	story_clock.set_speed(1.0)
 	story_clock.pause(false)
 	story_clock._process(0.5)
-	_expect("1x keeps fractional time until one full day", story_host._calendar_admitted_through == halted)
+	# The first 1x tick only re-arms the bound calendar; the admitted day is
+	# still cleared until a whole day of elapsed time has accumulated.
+	var resumed := story_clock._runtime_calendar_through
+	_expect("1x keeps fractional time until one full day",
+		resumed > 0 and story_host._calendar_admitted_through == -1)
 	story_clock._process(0.5)
-	_expect("1x releases only the next day", story_host._calendar_admitted_through == 5)
-	if await _settled_at(5):
-		_expect("the display calendar follows the complete last committed day", story_clock.day_index() == 6)
+	_expect("1x releases only the next day", story_host._calendar_admitted_through == resumed + 1)
+	if await _settled_at(resumed + 1):
+		_expect("the display calendar follows the complete last committed day",
+			story_clock.day_index() == resumed + 2)
 		_expect("resume preserves all daily records and the original one-time receipt",
-			days == [1, 2, 3, 4, 5] and receipts == [2])
+			days.size() == resumed + 1 and receipts == [2])
 
 
 func _settled_at(day: int) -> bool:
@@ -76,14 +83,6 @@ func _settled_at(day: int) -> bool:
 		story_day = day
 		story_service.consume_committed()
 	return settled
-
-
-func _blocked_on_story(day: int) -> bool:
-	var state := story_host.get_generator().get_runtime_control_state()
-	return state.get("simulation_host_state") == "PAUSED" \
-		and int(state.get("simulation_committed_day", -1)) == day \
-		and int(state.get("player_block_day", -1)) == day \
-		and state.get("player_block_reason") == "narrative_choice_required"
 
 
 func _answer_story(chain: String, day: int) -> bool:

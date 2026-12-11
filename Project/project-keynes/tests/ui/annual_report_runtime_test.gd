@@ -44,7 +44,9 @@ func _run() -> void:
 	while not ui.is_annual_report_open() and Time.get_ticks_msec() < deadline:
 		if runtime.is_runtime_fault_paused():
 			break
-		if controller.player_confirmation_reason() == "narrative_choice_required":
+		# Events no longer block the calendar, so they are answered from the
+		# published offer instead of from a confirmation block reason.
+		if controller.player_confirmation_reason() != "annual_report_confirmation_required":
 			var offer: Dictionary = controller.narrative_service().active_offer()
 			var id := int(offer.get("offer_id", 0))
 			if id > 0 and id != answered_offer:

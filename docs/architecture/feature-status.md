@@ -1,3 +1,14 @@
+## 事件与家族抉择改为地图提示、模拟不暂停（2026-12-11）
+
+- 现状：事件与家族抉择不再打断模拟。后台发布 offer 后，`DecisionMarkerLayer` 在所属地块上方浮出剪纸/彩铅风格位图提示（事件=卷轴+火漆，家族=盾徽+王冠），玩家点击才展开原有面板。事件 60 个游戏日内不响应即消失（`response_deadline_day`，剩余 ≤10 天转朱红急促提示环）；家族抉择不过期，直到玩家点击。提示层只读已发布内容，不保存模拟状态。
+- 后台：`RuntimeNarrative::expire_active_offer()` 在 `step()` 的 `prune()` 之后执行，只读已封存的 `_pending_choice`，不读传输收件箱（否则冻结后进入的作答会改变当天结果，违反「同输入同结果」）。`narrative_input_block()` 不再返回 `narrative_choice_required`，`player_confirmation_block()` 也不再因家族 offer 阻塞；CHOOSE 失败改走 `publish_boundary_command_result` 而不是直接故障。
+- 存档：`active_offer.response_deadline_day` 校验为 INT，旧存档缺该键仍可读，并按 `active_offer.day + 60` 推导期限。
+- 动效与特效：家族提示持续闪烁（冠冕金辉斜扫 + 呼吸），事件提示不闪、仅临期转朱红；点击播「翻牌爆开」（压扁→提亮→放大淡出 + 18 粒纸屑/金箔），家族提示加播抽卡音效；面板关闭而 offer 仍在时气泡重新浮出。粒子步进独立于地图绑定，避免会话拆除后残留。
+- 点击暂停：提示浮出时模拟不停；玩家点开面板时才暂停，面板关闭后恢复。暂停由 `DecisionMarkerLayer` 接管并记住暂停前状态，玩家自己按下的暂停不会被覆盖。
+- 验证记录（Godot 4.6.2 headless，Windows x64，debug+release 双目标重编）：`narrative_window_deferral_test.gd`（held/presented/suppressed 全绿）、`narrative_popup_suppression_test.gd`（42 checks, 0 failures）、`ideology_draw_flow_test.gd`（64 checks, 0 unexpected failures）、`family_founding_window_deferral_test.gd`（8 项全绿）、`player_calendar_handoff_test.gd`（25 checks, 0 failures）。
+- 静态守卫：`check_script_native_access.py`、`check_module_api.py`、`check_committed_views.py`、`check_save_contracts.py`、`check_save_section_contracts.py`、`check_fault_taxonomy.py`、`check_module_map.py`、`check_runtime_advancers.py` 均 0 violations。
+- 环境边界（与本改动无关，均已在干净 HEAD `e226bef2c` 的独立 worktree 上复现）：`check_size_ratchet.py` 33 项超限（含 `player_game.gd` 819 / `player_controller.gd` 800）、`check_cpp_deps.py` 2151 > 2149、`check_world_ext_bindings.py` 清单不同步、`tools/factory/tests` 5 个错误（Windows 缺 `fcntl`）、`player_country_ui_smoke_test.gd` 1 项失败 + 退出崩溃、`family_founding_dialog_ui_test.gd` 1 项卡片布局失败。`qodo` CLI 未登录，未取得 PR 头部提交评审。
+
 ## 行政区划专题图去图例化(2026-12-09)
 
 - 现状：`OverlayMode.MODE.ADMIN_DISTRICTS` 不再显示 `OverlayLegend`，清空旧 `DOMAIN_HINT`，移除四行硬编码色块与悬停时把任意本国区划映到首个色块的假 bucket 高亮；识别由区名纸签色点、治所印章、边界、散地斜纹、外国压暗及悬停抬升承担。图层退出仍走工具栏「关闭图层」与 Esc，其他图层的连续/离散图例行为不变。

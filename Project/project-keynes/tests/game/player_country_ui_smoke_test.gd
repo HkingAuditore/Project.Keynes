@@ -983,15 +983,14 @@ func _handle_narrative_offer(game: Node) -> bool:
 	if flow == null:
 		return true
 	# [popup-deferral 2026-11-20] 卷宗开着时事件改为静置：不弹窗、先停表提示。
-	# 这里按玩家行为处理——先把待阅事件决定掉，天数才会继续走；同时确认卷宗
-	# 没有被弹窗挤掉（这正是本次改动的验收点）。
-	var deferred: bool = bool(flow.is_deferred())
-	if deferred:
+	# 事件现在只在地块上浮出提示、不再弹窗也不停表：卷宗必须保持原样，
+	# 玩家点开提示后才会展开面板（这正是本次改动的验收点）。
+	var country_panel = game.get_node("UI").get("_country_panel")
+	if country_panel != null and bool(country_panel.is_panel_open()):
 		_deferred_seen = true
-		var country_panel = game.get_node("UI").get("_country_panel")
-		_expect("deferred offer leaves the open country dossier untouched",
-			country_panel != null and bool(country_panel.is_panel_open()))
-	if not flow.is_locked() and not deferred:
+		_expect("a pending offer leaves the open country dossier untouched",
+			not flow.is_locked())
+	if not flow.is_locked():
 		return true
 	var service = controller.get("_narrative_service")
 	var offer: Dictionary = service.active_offer()

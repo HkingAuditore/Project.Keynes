@@ -108,9 +108,8 @@ func _play_to_wait(config: NewGameConfig, hold: bool) -> Dictionary:
 	var offer: Dictionary = _controller.narrative_service().active_offer()
 	_check(not _clock.paused and _host._calendar_admitted_through > WAITING_DAY
 		and control.get("simulation_committed_day") == WAITING_DAY
-		and control.get("player_block_day") == WAITING_DAY
-		and control.get("player_block_reason") == "narrative_choice_required"
-		and _host.player_confirmation_view().get("reason") == "narrative_choice_required"
+		and String(control.get("player_block_reason", "")).is_empty()
+		and String(_host.player_confirmation_view().get("reason", "")).is_empty()
 		and offer.get("event_id") == STORY_EVENT, "worker and player scene reach the same story choice")
 	_check(_commands_settled() and _day_rows.size() == WAITING_DAY,
 		"receives all days and the ordered command receipts through the wait")

@@ -1,7 +1,6 @@
 extends "res://tests/support/runtime_narrative_scenario.gd"
 
 const IDEOLOGY_STOP := "ideology_choice_required"
-const FAMILY_STOP := "family_founding_choice_required"
 const STOPPED_CONFIRMATION := "executor_stopped_before_player_confirmation_service"
 
 
@@ -227,14 +226,18 @@ func _test_family() -> void:
 		"producer_id": 77, "source_priority": -1, "sequence": 1}])
 	var draw := story_controller.request_command(&"ideology.offer")
 	_expect("the draw is dated for the family candidate day", int(draw.get("effective_day", -1)) == 3)
-	if not await _hold_at(3, FAMILY_STOP, 6):
+	# A family candidate no longer stops the calendar: the day settles on the
+	# ideology stop that is actually in force, with the family offer published
+	# alongside it.
+	if not await _hold_at(3, IDEOLOGY_STOP, 6):
 		return
-	_expect("family takes priority when both candidates publish",
+	_expect("the ideology stop still owns the day when both candidates publish",
 		bool(_ideology.snapshot(story_player).get("offer_active", false)))
 	var view := story_host.player_confirmation_view()
 	var offer: Dictionary = view.get("family_offer", {})
-	_expect("the family cards belong to the stopped day",
-		int(offer.get("created_day", -1)) == 3 and int(offer.get("cell", -1)) == story_cell and not story_clock.paused)
+	_expect("the family candidate publishes without stopping the day",
+		int(offer.get("offer_id", 0)) > 0 and int(offer.get("cell", -1)) == story_cell
+		and not story_clock.paused)
 
 	var invalid := story_controller.request_command(&"family.founding.choose", {
 		"offer_id": int(offer.get("offer_id", 0)),
@@ -247,8 +250,10 @@ func _test_family() -> void:
 	_expect("stale era selection reaches the executor",
 		bool(stale_era.get("ok", false)) and await _has_receipt(stale_era, "era_reward_offer_generation_stale"))
 	var blocked_draw := story_controller.request_command(&"ideology.offer")
-	_expect("ideology draw while family stop is active is rejected with the blocking reason",
-		bool(blocked_draw.get("ok", false)) and await _has_receipt(blocked_draw, FAMILY_STOP))
+	# A family candidate no longer blocks other confirmations, so the second draw
+	# is dated for the next day instead of being refused on the family's stop.
+	_expect("a second draw is dated for the next day instead of being refused",
+		bool(blocked_draw.get("ok", false)) and int(blocked_draw.get("effective_day", -1)) == 4)
 
 	var display := ReceiptSurface.new()
 	story_controller._ui_manager = display

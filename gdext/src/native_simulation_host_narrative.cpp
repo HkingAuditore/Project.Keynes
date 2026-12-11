@@ -150,12 +150,9 @@ std::vector<uint8_t> NativeSimulationHost::capture_narrative_save_bytes() const 
         : std::vector<uint8_t>(wire.ptr(), wire.ptr() + wire.size());
 }
 
-const char *NativeSimulationHost::narrative_input_block(bool suppress_popups) const {
+const char *NativeSimulationHost::narrative_input_block(bool) const {
     const auto view = latest_narrative();
     if (!_world_environment || !view) return nullptr;
-    if (!view->active_offer.is_empty() &&
-            (!suppress_popups || RuntimeNarrative::automatic_option_index(view->active_offer) < 0))
-        return "narrative_choice_required";
     if (view->waiting_for_external_input_day >= 0) return "narrative_external_input_required";
     return nullptr;
 }
@@ -354,12 +351,35 @@ bool NativeSimulationHost::service_narrative_requests() {
         using Kind = RuntimeNarrativeRequest::Kind;
         for (const auto &request : requests) {
             switch (request->kind) {
-                case Kind::CHOOSE:
-                    if (!bool(narrative.queue_choice(request->day, request->args).get("ok", false)))
-                        set_fault("narrative_admitted_choice_invalid");
-                    else
+                case Kind::CHOOSE: {
+                    const auto result = narrative.queue_choice(request->day, request->args);
+                    if (bool(result.get("ok", false))) {
                         admit_player_response_through(request->day);
+                        break;
+                    }
+                    // An offer stops waiting on its own: it expires, the
+                    // executor answers it, or an earlier answer settles first.
+                    // Admission validated this answer against a published
+                    // frame, so a request that fails against an offer the
+                    // executor no longer holds is a normal boundary outcome,
+                    // not a broken invariant. Only a sealed offer that still
+                    // refuses an admitted answer is a real fault.
+                    const bool same_offer = narrative.holds_offer(
+                        int64_t(request->args.get("offer_id", -1)),
+                        int64_t(request->args.get("offer_generation", -1)));
+                    const bool already_answered =
+                        String(result.get("code", "")) == "narrative_choice_already_pending";
+                    if (same_offer && !already_answered) {
+                        set_fault("narrative_admitted_choice_invalid");
+                        break;
+                    }
+                    auto settled = result.duplicate(true);
+                    settled["offer_id"] = request->args.get("offer_id", 0);
+                    settled["offer_generation"] = request->args.get("offer_generation", 0);
+                    publish_boundary_command_result("narrative.choose",
+                        int64_t(request->args.get("sequence", -1)), std::move(settled));
                     break;
+                }
                 case Kind::PAUSE_POLICY:
                     narrative.set_pause_policy(request->day,
                         static_cast<uint16_t>(int32_t(request->args.get("mask", 255))));
