@@ -592,6 +592,83 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                     // 让采集→石器的需求永远到不了燧石。
                     enqueue(derived_input_good, derived);
                 }
+                // If a demanded startup producer cannot even assemble one
+                // building's construction materials from local stock, keep
+                // conducting that unmet material threshold upstream so the
+                // upstream price signal does not decay away between I-day
+                // investment reviews.
+                if (type.construction_count > 0 &&
+                    type.construction_begin >= 0 &&
+                    _building_construction_candidate_offsets.size() ==
+                        _building_construction_goods.size() + 1 &&
+                    type.construction_begin + type.construction_count <=
+                        static_cast<int32_t>(_building_construction_goods.size())) {
+                    const int32_t country_slot = cell >= 0 &&
+                            cell < static_cast<int32_t>(_epoch_cell_country.size())
+                        ? _epoch_cell_country[cell] : -1;
+                    const int32_t cost_factor = country_slot >= 0 &&
+                            country_slot < static_cast<int32_t>(
+                                _epoch_country_construction_cost_factor_q16.size())
+                        ? std::max<int32_t>(1,
+                            _epoch_country_construction_cost_factor_q16[country_slot])
+                        : Q16_ONE;
+                    for (int32_t group_index = 0;
+                         group_index < type.construction_count; ++group_index) {
+                        const int32_t group = type.construction_begin + group_index;
+                        const GoodAmount &preferred =
+                            _building_construction_goods[group];
+                        const int32_t candidate_begin =
+                            _building_construction_candidate_offsets[group];
+                        const int32_t candidate_end =
+                            _building_construction_candidate_offsets[group + 1];
+                        const int64_t required = std::max<int64_t>(1, mul_div_sat(
+                            preferred.quantity, cost_factor, Q16_ONE, sat));
+                        bool group_stocked = false;
+                        int32_t short_good = -1;
+                        int64_t short_qty = 0;
+                        bool short_is_preferred = false;
+                        for (int32_t ci = candidate_begin; ci < candidate_end; ++ci) {
+                            const ConstructionCandidate &cand =
+                                _building_construction_candidates[ci];
+                            if (cand.good_id < 0 || cand.good_id >= good_count)
+                                continue;
+                            const int64_t local_stock = std::max<int64_t>(0,
+                                market_store().stock[market_store().index(
+                                    market, cand.good_id)]);
+                            if (local_stock <= 0 &&
+                                !good_input_candidate_available(
+                                    cell, cand.good_id, true)) {
+                                continue;
+                            }
+                            const int32_t eff = std::max<int32_t>(
+                                1, cand.efficiency_q16);
+                            int64_t physical = mul_div_sat(
+                                required, Q16_ONE, eff, sat);
+                            if (mul_div_sat(physical, eff, Q16_ONE, sat) < required)
+                                physical = saturating_add(physical, 1, sat);
+                            if (local_stock >= physical) {
+                                group_stocked = true;
+                                break;
+                            }
+                            const int64_t shortfall = std::max<int64_t>(
+                                0, physical - local_stock);
+                            const bool is_pref = cand.good_id == preferred.good_id;
+                            if (shortfall > 0 &&
+                                (short_good < 0 || (is_pref && !short_is_preferred))) {
+                                short_good = cand.good_id;
+                                short_qty = shortfall;
+                                short_is_preferred = is_pref;
+                            }
+                        }
+                        if (!group_stocked && short_good >= 0 && short_qty > 0 &&
+                            visit_stamp[short_good] != visit) {
+                            out.goods.push_back(short_good);
+                            out.quantities.push_back(short_qty);
+                            out.anchors.push_back(0);
+                            enqueue(short_good, short_qty);
+                        }
+                    }
+                }
             }
         }
         EconomyCostProbe::record("derived.task_ms", _current_day.get(),

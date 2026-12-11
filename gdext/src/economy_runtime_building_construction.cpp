@@ -155,6 +155,8 @@ bool NativeEconomyRuntime::plan_construction_materials(
             int32_t selected_good = -1;
             int64_t selected_quantity = 0;
             int64_t selected_cost = std::numeric_limits<int64_t>::max();
+            bool selected_real_stocked = false;
+            const bool virtual_quote_mode = stock_inout != nullptr;
             for (int32_t candidate_index = candidate_begin;
                  candidate_index < candidate_end; ++candidate_index) {
                 const ConstructionCandidate &candidate =
@@ -175,20 +177,33 @@ bool NativeEconomyRuntime::plan_construction_materials(
                         physical) {
                     continue;
                 }
+                // In virtual quote mode (e.g. infinite quote_stock when
+                // materials are missing), prefer substitutes that actually have
+                // sufficient real market stock so a floor-priced scarce good
+                // does not crowd into substitutable groups and inflate its
+                // shortage.
+                const bool real_stocked = !virtual_quote_mode ||
+                    market_store().stock[market_store().index(
+                        market, candidate.good_id)] >= physical;
                 const int64_t price = market_store().price[market_store().index(
                     market, candidate.good_id)];
                 const int64_t effective_cost = goods_cost(physical, price, sat);
                 const bool preferred_candidate = candidate.good_id ==
                     preferred.good_id;
                 const bool selected_preferred = selected_good == preferred.good_id;
-                if (selected_good < 0 || effective_cost < selected_cost ||
+                const bool better_stock = real_stocked != selected_real_stocked
+                    ? real_stocked : false;
+                const bool same_stock = real_stocked == selected_real_stocked;
+                if (selected_good < 0 || better_stock ||
+                    (same_stock && (effective_cost < selected_cost ||
                     (effective_cost == selected_cost &&
                      (preferred_candidate != selected_preferred
                           ? preferred_candidate
-                          : candidate.good_id < selected_good))) {
+                          : candidate.good_id < selected_good))))) {
                     selected_good = candidate.good_id;
                     selected_quantity = physical;
                     selected_cost = effective_cost;
+                    selected_real_stocked = real_stocked;
                 }
             }
             if (selected_good < 0) {

@@ -154,6 +154,53 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         error = "p3_monetary_good_next_price_not_pinned_to_face_value";
         return false;
     }
+
+    // P4: unsupplied good with small remnant stock (< derived demand) must not
+    // stay pinned at floor price 1 by a -1.0 inventory overhang; once supply
+    // resumes or stock exceeds demand+derived, inventory overhang still clears.
+    rt->_good_monetary_issue_values = {0};
+    rt->_good_default_price = {10000};
+    rt->_good_excess_demand_weight_q16 = {8192};
+    rt->_good_inventory_weight_q16 = {32768};
+    rt->_good_shortage_weight_q16 = {65536};
+    rt->_good_cost_anchor_weight_q16 = {16384};
+    rt->_good_demand_price_elasticity_q16 = {29491};
+    rt->_good_price_adjust_q16 = {922};
+    rt->_good_max_price_rise_q16 = {8192};
+    rt->_good_max_price_fall_q16 = {4096};
+    rt->market_store().price.write_scalar(0, 1);
+    rt->market_store().stock.write_scalar(0, 4921);
+    rt->_epoch_business_demand_ema = {980};
+    rt->_epoch_offered_supply_ema = {0};
+    rt->_epoch_cost_anchor_price = {7891};
+    rt->_epoch_derived_business_demand = {7768};
+    rt->_epoch_derived_anchor_price = {1482955};
+    const auto p4_deadlock = rt->price_pressure(0, 0, 0, 4921, 0, 0, sat);
+    if (p4_deadlock.total_q16 <= 0 || p4_deadlock.inventory_q16 <= 0) {
+        error = "p4_remnant_stock_still_blocks_derived_price_recovery";
+        return false;
+    }
+    const int64_t p4_next = rt->next_price_v6(
+        0, 1, p4_deadlock, 1, sat, rate_clamped, rise_damped, &min_tick);
+    if (p4_next <= 1) {
+        error = "p4_remnant_stock_next_price_stayed_pinned_at_floor";
+        return false;
+    }
+    // Control A: once active supply resumes, real demand governs inventory_q16.
+    rt->_epoch_offered_supply_ema = {5000};
+    const auto p4_supplied = rt->price_pressure(0, 0, 0, 4921, 0, 0, sat);
+    if (p4_supplied.inventory_q16 >= 0) {
+        error = "p4_supplied_good_should_restore_real_inventory_overhang";
+        return false;
+    }
+    // Control B: even with supply == 0, genuine glut (stock >> demand+derived)
+    // still produces downward inventory pressure.
+    rt->_epoch_offered_supply_ema = {0};
+    const auto p4_glut = rt->price_pressure(0, 0, 0, 50000, 0, 0, sat);
+    if (p4_glut.inventory_q16 >= 0 || p4_glut.total_q16 >= 0) {
+        error = "p4_true_glut_should_still_clear_downward";
+        return false;
+    }
     return true;
 }
 

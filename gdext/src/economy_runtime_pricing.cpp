@@ -153,8 +153,17 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
         const int64_t price_inventory_days_q16 = std::min<int64_t>(
             _good_target_inventory_days_q16[good],
             saturating_mul(std::max(1, _epoch_days.get()), Q16_ONE, sat));
+        // When a lane has no active local supply yet, a small remnant stock
+        // below a downstream factory's build/input threshold would otherwise
+        // lock inventory_q16 at -1.0 and overpower derived demand forever.
+        // Include shadow derived demand in the pricing inventory target only
+        // while supply == 0; real merchant stock targets stay untouched.
+        const int64_t price_inventory_demand =
+            (out.supply <= 0 && shadow_derived_quantity > 0)
+                ? saturating_add(demand, shadow_derived_quantity, sat)
+                : demand;
         out.inventory_target = mul_div_sat(
-            demand, price_inventory_days_q16, Q16_ONE, sat);
+            price_inventory_demand, price_inventory_days_q16, Q16_ONE, sat);
         out.inventory_q16 = std::clamp<int64_t>(mul_div_sat(
             saturating_sub(out.inventory_target, stock, sat), Q16_ONE,
             std::max<int64_t>(GOODS_SCALE, out.inventory_target), sat), -Q16_ONE, Q16_ONE);
