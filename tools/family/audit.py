@@ -12,6 +12,19 @@ def read(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
+def play_index(copy, expected):
+    block = copy.partition('const PLAY := {')[2].partition('}')[0]
+    pairs = re.findall(r'"([a-z0-9_]+)":"([^"]+)"', block)
+    if sorted(k for k, _ in pairs) != sorted(expected):
+        raise ValueError('unknown, duplicate or missing play metadata')
+    for key, value in pairs:
+        tags = value.split()
+        if (len(tags) < 3 or tags[0] not in '起点 转化 放大 传播 兑现'.split()
+                or tags[1] not in '本城 本族 国家 分支 母城 子族 新城 邻接 同区'.split()):
+            raise ValueError(f'{key}: invalid role or scope')
+    return dict(pairs)
+
+
 def audit(data):
     tech = {r['id'] for r in read(GAME / 'data/technology/technology_network.json')['nodes']}
     copy = (GAME / 'scripts/family/family_build_copy.gd').read_text(encoding='utf-8')
@@ -20,6 +33,7 @@ def audit(data):
     tags = [k for group in groups for k in group.split()]
     if len(groups) != len(themes) or sorted(tags) != sorted(r['key'] for r in data['effects']):
         raise ValueError('unknown, duplicate or missing theme assignment')
+    play = play_index(copy, tags)
     lines = ['# 家族目录审计', '', '由 `python tools/family/audit.py` 从正式目录生成。参数为原始 Q16，不是产量百分比。条件列为出现条件；运行时触发规则见分档原文。无命令不等于无效，需结合原生策略核验。', '']
     for kind in ('effects', 'traits'):
         rows = data[kind]
@@ -40,7 +54,7 @@ def audit(data):
                 values = r['magnitude_by_prestige_q16']
                 if len(desc) != 5 or not all(desc) or len(values) != 6 or not all(type(v) is int and 0 <= v <= 262144 for v in values) or not r['instructions'] or not r['target_copy']:
                     raise ValueError(f'{k}: incomplete tiers or program')
-                label = next(t for t, g in zip(themes, groups) if k in g.split())
+                label = next(t for t, g in zip(themes, groups) if k in g.split()) + '<br>' + play[k]
                 params = ', '.join(str(v) for v in values) + '<br>' + (', '.join(c['command_key'] for c in r['commands']) or '无直接命令')
                 body = '<br>'.join(desc)
             else:

@@ -39,7 +39,7 @@ func run() -> void:
 	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
 	book.next.pressed.emit()
 	check(book.page == 1, "paged without rebuilding entire country")
-	book.query.text = "孟氏 河内 商路织造 制造世家"
+	book.query.text = "孟氏 河内 商路织造 制造世家 到货 工业 转化"
 	book.reset_filter(0)
 	check(book.filtered.size() == 1 and book.page == 0, "cross-field search")
 	book.choose(0, "钉选")

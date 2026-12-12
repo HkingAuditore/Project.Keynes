@@ -1,5 +1,5 @@
 import unittest
-from tools.family.audit import SOURCE, audit, read
+from tools.family.audit import SOURCE, audit, play_index, read
 
 
 class CatalogAuditTest(unittest.TestCase):
@@ -8,6 +8,13 @@ class CatalogAuditTest(unittest.TestCase):
         report = audit(data)
         for row in data['effects'] + data['traits']:
             self.assertIn(row['key'] + ' · ' + row['display_name'], report)
+
+    def test_play_roles(self):
+        for tags in ['起点 外星 到货', '越界 同区 到货', '起点 本城', '']:
+            with self.subTest(tags=tags), self.assertRaises(ValueError):
+                play_index('const PLAY := {"a":"' + tags + '"}', ['a'])
+        with self.assertRaises(ValueError):
+            play_index('const PLAY := {"a":"兑现 本城 到货","a":"放大 本城 农业"}', ['a'])
 
     def test_reject_malformed(self):
         for kind, field, value in (

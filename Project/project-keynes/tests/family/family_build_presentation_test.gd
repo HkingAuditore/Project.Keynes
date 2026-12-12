@@ -23,6 +23,7 @@ func run() -> void:
 	for entry: Dictionary in doc.effects:
 		var def := Catalog._effect_from_row(entry)
 		var rules := Copy.rules(def)
+		check(not rules.role.is_empty() and not rules.scope.is_empty() and rules.tags.size() >= 3 and rules.outputs.size() == def.commands.size(), "missing semantics " + entry.key)
 		check(rules.theme >= 0, "missing theme " + entry.key)
 		for level in range(1, 6):
 			var summary := Copy.effect_text({"rules":rules, "prestige_descriptions":def.prestige_descriptions}, level)

@@ -202,6 +202,7 @@ func accepts(row: Dictionary, text: String) -> bool:
 	for key in row.effect_keys:
 		var theme_index := Copy.theme_index(key)
 		if theme_index >= 0: tags.append(Copy.THEMES[theme_index])
+		if not text.is_empty(): tags.append(Copy.search_terms(key))
 	if direction.selected > 0 and not tags.has(Copy.THEMES[direction.selected - 1]): return false
 	var linked := false
 	var active := false
