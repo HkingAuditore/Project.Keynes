@@ -306,6 +306,9 @@ func set_command_result(result: Dictionary) -> void:
 		if code == "colonization_cancelled" or _current_tab == "expeditions":
 			_show_expeditions()
 			return
+		_detail_valid = false
+		_start.disabled = true
+		_plans.preview({})
 		if _state.view_expeditions_button != null:
 			_state.view_expeditions_button.visible = true
 		_feedback.text = (message + " · 点地图可继续开拓下一处") if not message.is_empty() else "已派出 · 点地图可继续开拓下一处"

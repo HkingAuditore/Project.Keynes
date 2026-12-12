@@ -3,6 +3,14 @@ extends RefCounted
 ## Projects camp requirements, supplies, and family readiness.
 
 
+static func matches_request(detail: Dictionary, quote: Dictionary, target: int) -> bool:
+	if detail.get("target_cell", target) != target: return false
+	if detail.get("placement", {}).get("target_cell", target) != target: return false
+	for key in ["family_handle", "source_cell", "quote_token"]:
+		if detail.has(key) and detail[key] != quote.get(key): return false
+	return true
+
+
 static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 	if owner._selected_quote.is_empty():
 		owner._update_start_enabled()
@@ -33,8 +41,7 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 		owner._feedback.visible = true
 		owner._feedback.add_theme_color_override("font_color", UITokens.RISK)
 		return
-	if int(detail.get("target_cell", owner._target_cell)) != owner._target_cell or \
-			int(detail.get("quote_token", owner._selected_quote.quote_token)) != int(owner._selected_quote.quote_token):
+	if not matches_request(detail, owner._selected_quote, owner._target_cell):
 		owner._detail_valid = false
 		owner._plans.preview({})
 		owner._update_start_enabled()

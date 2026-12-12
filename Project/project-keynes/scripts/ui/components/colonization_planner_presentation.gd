@@ -544,6 +544,9 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 		if detail.is_empty() and host._controller != null:
 			detail = host._controller.get_family_colonization_quote_detail(int(quote.quote_token), people)
 			host._await_quote_read(&"hover", detail, host._show_hover_preview)
+			if detail.get("ok", false) and not ColonizationPlannerPanel.QuoteDetails.matches_request(detail, quote, host._target_cell):
+				host._plans.preview({})
+				return
 			if bool(detail.get("ok", false)):
 				host._quote_preview_cache[route_key] = detail
 		if bool(detail.get("ok", false)):

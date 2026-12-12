@@ -14,6 +14,11 @@ class DispatchStub extends RefCounted:
 	var expeditions: Array = []          # [{handle, target, source, family, population, state}]
 	var busy := false
 	var revision := 0
+	var roster := [11, 12]
+	var stale := false
+
+	func get_family_snapshot(handle: int) -> Dictionary:
+		return {"ok":true, "stable_id":handle + 100, "family_name":"孟氏"}
 
 	func dispatch_cell_display_name(cell: int) -> String:
 		var names := {3: "长安", 8: "洛阳", 22: "临海新城", 24: "北方谷地",
@@ -94,7 +99,7 @@ class DispatchStub extends RefCounted:
 		var all: Array = []
 		var source_cells: Array = [source] if source >= 0 else [3, 8]
 		for cell in source_cells:
-			for family_handle in [11, 12]:
+			for family_handle in roster:
 				if family > 0 and family != family_handle:
 					continue
 				all.append([family_handle, cell, (6 if cell == 3 else 20) - 1])
@@ -115,7 +120,10 @@ class DispatchStub extends RefCounted:
 
 	func get_family_colonization_quote_detail(_token: int,
 			_people: int) -> Dictionary:
-		return {"ok": true, "travel_days": 4, "busy": busy,
+		var target := (_token % 10000000) / 100000
+		return {"ok": true, "travel_days": 4, "busy": busy, "quote_token":_token,
+			"target_cell":target, "family_handle":_token % 1000 + int(stale),
+			"placement":{"target_cell":target, "known":false, "stable_id":_token % 1000 + 100},
 			"kit_place_buildings": true,
 			"kit_building_ids": PackedInt32Array([1]),
 			"kit_building_counts": PackedInt64Array([1]),
@@ -149,6 +157,7 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.mode = Window.MODE_WINDOWED
 		root.position = Vector2i(-32000, -32000)
+	await _comparison_case()
 	await _inline_mode_case()
 	await _worker_mode_case()
 	await _roster_mode_case()
@@ -295,5 +304,32 @@ func _roster_mode_case() -> void:
 		panel._submit_selected()
 	_expect("a dispatch from the roster entry is submitted",
 		sent.size() == 1 and int(sent[0].get("target_cell", -1)) == 26)
+	panel.queue_free()
+	await process_frame
+
+
+func _comparison_case() -> void:
+	var stub := DispatchStub.new()
+	stub.roster = range(11, 21)
+	var panel := _make_panel(stub)
+	var sent: Array = []
+	panel.start_requested.connect(func(args: Dictionary): sent.append(args))
+	panel.open_target(22)
+	for family in stub.roster:
+		var row: Button = panel._quote_row_refs.get("3:%d" % family)
+		if row != null: panel._on_reusable_quote_pressed(row)
+		_expect("same destination, family %d" % family, row != null and panel._target_cell == 22 and panel._selected_quote.get("family_handle") == family)
+	for dest in range(30, 40):
+		_expect("same family, destination %d" % dest, panel.handle_map_cell(dest) and panel._target_cell == dest and panel._selected_quote.get("family_handle") == 20)
+	panel._plans.activate(0)
+	panel._plans.activate(0)
+	_expect("one unreserved note, never a quote", panel._plans.plans.size() == 1 and not panel._plans.plans[0].has("quote_token"))
+	var token: int = panel._selected_quote.get("quote_token", 0)
+	stub.revision += 1
+	panel._plans.activate(1)
+	_expect("restoring a note requotes without dispatch", sent.is_empty() and panel._selected_quote.get("quote_token", 0) > token)
+	stub.stale = true
+	panel._refresh_selected_kit()
+	_expect("wrong family detail cannot replace selection", panel._start.disabled and panel._selected_quote.get("family_handle") == 20 and not panel._plans.placement.visible)
 	panel.queue_free()
 	await process_frame

@@ -29,7 +29,11 @@ func rebuild() -> void:
 	menu.set_item_disabled(0, not panel._detail_valid or panel._target_cell < 0 or not panel._selected_quote.has("placement"))
 	for i in plans.size():
 		var p := plans[i]
-		menu.add_item("%s → %s · 重新报价" % [p.title, panel._cell_name(p.target)], i + 1)
+		var state := "需重新报价"
+		var q: Dictionary = panel._selected_quote
+		if panel._detail_valid and panel._target_cell == p.target and q.get("source_cell") == p.source and q.get("placement", {}).get("stable_id") == p.stable:
+			state = "等待人口" if panel._population.value > q.get("maximum_population", 0) else ("需重新报价" if panel._start.disabled else "可派遣")
+		menu.add_item("%s → %s · %s" % [p.title, panel._cell_name(p.target), state], i + 1)
 	if plans.size(): menu.add_item("清空规划", plans.size() + 1)
 
 func activate(id: int) -> void:
