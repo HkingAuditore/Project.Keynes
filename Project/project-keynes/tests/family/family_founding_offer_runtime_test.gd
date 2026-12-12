@@ -61,7 +61,7 @@ func _profile(mode: String) -> Dictionary:
 	profile.family_milestone_populations = PackedInt64Array([100, 200, 500])
 	profile.family_min_founder_people = 30
 	profile.family_founding_choice_mode = mode
-	profile.notable_person_runtime_mode = "OFF"
+	profile.notable_person_runtime_mode = "ACTIVE"
 	profile.starvation_death_rate_q32 = 0
 	return profile
 
@@ -77,7 +77,9 @@ func _boot(catalog: Dictionary, mode: String, owner_people: int, seed: int,
 	var ext := _new_ext(catalog)
 	if not _configure_country(ext, catalog, seed):
 		return null
-	if not bool(ext.configure_economy(catalog, _profile(mode), 1, seed).get("ok", false)):
+	var config: Dictionary = ext.configure_economy(catalog, _profile(mode), 1, seed)
+	if not bool(config.get("ok", false)):
+		push_error(str(config))
 		return null
 	var stock := PackedInt64Array()
 	stock.resize((catalog.good_ids as PackedStringArray).size())
@@ -103,7 +105,10 @@ func _boot(catalog: Dictionary, mode: String, owner_people: int, seed: int,
 		market_packet["founder_family_building_type_ids"] = PackedInt32Array([building_id])
 		market_packet["founder_family_owner_signature_ids"] = PackedInt32Array([owner_sig])
 	var boot: Dictionary = ext.bootstrap_economy(population_packet, market_packet)
-	return ext if bool(boot.get("ok", false)) else null
+	if not bool(boot.get("ok", false)):
+		push_error(str(boot))
+		return null
+	return ext
 
 
 func _test_player_offer_waits_and_resolves(catalog: Dictionary) -> void:
@@ -219,7 +224,7 @@ func _test_starter_offer_waits_and_resolves(catalog: Dictionary) -> void:
 	var candidates: Array = offer.get("candidates", [])
 	_expect("starter offer still has three family candidates",
 		candidates.size() == 3)
-	var choice := ext.submit_family_founding_choice(
+	var choice: Dictionary = ext.submit_family_founding_choice(
 		int(offer.get("offer_id", 0)), int(offer.get("generation", 0)), 1, 0, 1)
 	_expect("starter family choice is queued", bool(choice.get("ok", false)))
 	_run_day(ext, 0)
