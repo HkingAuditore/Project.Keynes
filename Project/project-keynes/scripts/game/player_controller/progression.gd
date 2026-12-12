@@ -193,14 +193,21 @@ func _sync_family_founding_offer(host) -> void:
 		return
 	var current: Dictionary = host._runtime_host.player_confirmation_view().get("family_offer", {}).duplicate(true)
 	var offer_id := int(current.get("offer_id", 0))
+	var dialog_open: bool = host._ui_manager.has_method("is_family_founding_modal_open") \
+		and bool(host._ui_manager.is_family_founding_modal_open())
 	if offer_id == 0:
-		if host._family_founding_offer_id != 0:
+		if host._family_founding_offer_id != 0 or dialog_open:
 			host._family_founding_offer_id = 0
 			host._ui_manager.close_family_founding_offer()
 			host.family_founding_offer_changed.emit({})
 		return
 	if offer_id == host._family_founding_offer_id:
 		return
+	# When another founding offer is already queued, the published offer_id
+	# advances directly (A -> B) without passing through 0; close A's dialog
+	# so it does not stay stuck on the pending state while B moves to a marker.
+	if host._family_founding_offer_id != 0 or dialog_open:
+		host._ui_manager.close_family_founding_offer()
 	host._family_founding_offer_id = offer_id
 	host._economy_facade.decorate_family_founding_offer(current)
 	host.family_founding_offer_changed.emit(current)

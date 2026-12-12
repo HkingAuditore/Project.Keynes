@@ -165,7 +165,9 @@ func _run() -> void:
 	var settled := ui.closed_count == 1 \
 		and emitted.size() == 2 and emitted[1].is_empty()
 
-	# 5. 新 offer 到来后再次浮出提示；随后确认解除，提示与面板一并收起。
+	# 5. 新 offer 到来后再次浮出提示；若队列里还有下一条，选完当前 offer 后
+	#    offer_id 会直接从 43 切到 44（不经过 0），必须关闭 43 的弹窗并发布 44 的提示；
+	#    随后确认解除，提示与面板一并收起。
 	ui.workspace_open = true
 	runtime_host.view = {
 		"reason": "",
@@ -176,11 +178,22 @@ func _run() -> void:
 		and int(emitted[2].get("offer_id", 0)) == 43 \
 		and economy.decorated == [42, 43] \
 		and ui.displayed.size() == 1
+	ui.show_family_founding_offer(emitted[2])
+	runtime_host.view = {
+		"reason": "",
+		"family_offer": {"offer_id": 44, "generation": 1, "cell": 9, "candidates": [{}, {}, {}]},
+	}
+	controller._sync_family_founding_offer()
+	var chained_offer_closed := second_published \
+		and ui.closed_count == 2 \
+		and emitted.size() == 4 \
+		and int(emitted[3].get("offer_id", 0)) == 44 \
+		and economy.decorated == [42, 43, 44]
 	runtime_host.view = {"reason": ""}
 	controller._sync_family_founding_offer()
-	var cleared_while_deferred := second_published \
-		and ui.closed_count == 2 \
-		and emitted.size() == 4 and emitted[3].is_empty()
+	var cleared_while_deferred := chained_offer_closed \
+		and ui.closed_count == 3 \
+		and emitted.size() == 5 and emitted[4].is_empty()
 
 	# 6. 真实 CountryPanel 淡出关闭期间：is_panel_open() 必须立即为 false，
 	#    否则 notify_workspace_closed() 次帧重查时会误判卷宗仍开着，导致弹窗永久卡住。
