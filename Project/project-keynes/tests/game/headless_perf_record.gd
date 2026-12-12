@@ -394,6 +394,8 @@ func _run() -> int:
 	var active_watch_cells := PackedInt32Array()
 	var famine_owned := {}
 	var watch_pending_since := 0
+	var acknowledged_year := 0
+	var report_pending := 0
 	for day in range(1, final_calendar_day + 1):
 		if country_daily_workload:
 			if country == null or country_handles.is_empty():
@@ -453,6 +455,23 @@ func _run() -> int:
 			# The poll emits the ordered records before returning. The worker's
 			# committed date can advance before those records are available.
 			published_day = maxi(published_day, host._runtime_commit_day)
+			# The headless driver has no annual-report panel. Act like the player
+			# only after a report is published; never bypass the executor's pause.
+			if not synthetic_test_economy and publication_target > (acknowledged_year + 1) * clock.days_per_year() \
+					and published_day >= (acknowledged_year + 1) * clock.days_per_year():
+				if report_pending == 0:
+					var ready := int(host.annual_report_status().get("ready_report_id", 0))
+					if ready == acknowledged_year + 1:
+						var admission := host.mark_annual_report_presented(ready)
+						if not admission.get("admitted", false):
+							push_error("[headless-perf] annual confirmation rejected: %s" % admission)
+							return 7
+						report_pending = ready
+				elif host.annual_report_snapshot(report_pending).get("presented", false):
+					acknowledged_year = report_pending
+					report_pending = 0
+					print("[headless-perf] acknowledged annual report ", acknowledged_year)
+					host._admit_runtime_calendar(day)
 			if published_day >= publication_target or host.is_runtime_fault_paused():
 				break
 			await process_frame
