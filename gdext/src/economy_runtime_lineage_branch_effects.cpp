@@ -535,9 +535,10 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
                         output.good_id, signal, signal >= 0 ?
                         _market_signals.realized_withdrawal_ema[signal] : 0, 0,
                         quantity, sat);
+                    const int64_t stock = std::max<int64_t>(
+                        0, market_store().stock[output_lane]);
                     const int32_t buy_factor = effective_merchant_buy_factor_q16(
-                        market, output.good_id, target,
-                        market_store().stock[output_lane], sat);
+                        market, output.good_id, target, stock, sat);
                     merchant_unit_price = mul_div_sat(
                         market_store().price[output_lane], buy_factor, Q16_ONE, sat);
                     const int64_t prior_sellable =
@@ -550,6 +551,17 @@ NativeEconomyRuntime::owner_opportunity_quote_uncached(
                                 prior_sellable, sat), 0, Q16_ONE);
                         merchant_quantity = mul_div_sat(sellable,
                             merchant_share_q16, Q16_ONE, sat);
+                    } else if (target > 0 && stock >= target) {
+                        // A vacant lot with no prior-cycle sale record must not
+                        // assume 100% merchant buyback when the shelf already
+                        // meets or exceeds the merchant inventory target; doing
+                        // so causes 2-day vacant/staffed ping-pong oscillations.
+                        merchant_quantity = 0;
+                    } else if (target > 0 && stock > 0) {
+                        const int64_t shortfall = std::max<int64_t>(
+                            0, target - stock);
+                        merchant_quantity = std::min<int64_t>(
+                            sellable, shortfall);
                     }
                     support_quantity = std::max<int64_t>(0,
                         sellable - merchant_quantity);
