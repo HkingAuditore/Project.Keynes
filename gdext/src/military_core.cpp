@@ -321,6 +321,7 @@ uint64_t catalog_hash(const MilitaryCatalog &c) {
         for (int32_t g : c.supply_goods[k]) h = mix_scalar<int32_t>(h, g);
         for (int32_t y : c.supply_yield_q16[k]) h = mix_scalar<int32_t>(h, y);
     }
+    for (auto days : c.reserve_days) h = mix_scalar<int32_t>(h, days);
     h = mix_scalar<int32_t>(h, c.ration_need_per_head_q16);
     h = mix_scalar<int32_t>(h, c.economy_good_count);
     h = mix_scalar<int32_t>(h, c.unlock_count);
@@ -417,6 +418,11 @@ void normalize_digest(const MilitaryTerrainInput &t, MilitaryWorldDigest &d) {
 
 bool MilitaryCore::configure(MilitaryCatalog catalog, uint64_t world_seed, std::string &error) {
     error.clear();
+    int32_t previous_days = 0;
+    for (auto days : catalog.reserve_days) {
+        if (days <= previous_days || days > 365) { error = "military_bad_reserve_days"; return false; }
+        previous_days = days;
+    }
     if (catalog.units.size() > (size_t)MILITARY_MAX_UNIT_TYPES) {
         error = "catalog_too_many_units";
         return false;

@@ -344,6 +344,9 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             }
             return;
         }
+        case MCMD_POLICY_SET_RESERVE:
+            if (size_t(cmd.count) < _catalog.reserve_days.size()) policy.reserve_policy = uint8_t(cmd.count);
+            return;
         case MCMD_POLICY_SET_WAGE:
             policy.wage_mode = (uint8_t)cmd.count;
             policy.wage_absolute = cmd.value;

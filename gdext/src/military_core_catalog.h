@@ -225,6 +225,7 @@ struct MilitaryPurchaseOrder {
 };
 
 struct MilitaryCatalog {
+    std::array<int32_t, 4> reserve_days = {5, 10, 20, 30};
     uint64_t hash = 0;
     std::vector<MilitaryUnitType> units;
     int32_t militia_unit = -1;

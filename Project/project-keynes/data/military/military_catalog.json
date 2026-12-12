@@ -1,5 +1,6 @@
 {
   "schema": 1,
+  "reserve_days": [5, 10, 20, 30],
   "units": [
     {
       "id": "bronze_spearmen",

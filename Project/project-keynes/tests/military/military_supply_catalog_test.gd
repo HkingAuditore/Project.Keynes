@@ -25,6 +25,15 @@ var _failures := PackedStringArray()
 
 func _init() -> void:
 	_check_shipped_supply_rows()
+	var raw := _raw_catalog()
+	var initial := _compile(raw)
+	_expect("shipped reserve horizons", initial.get("reserve_days") == PackedInt32Array([5, 10, 20, 30]))
+	for invalid in [[1, 2, 3], [0, 10, 20, 30], [1, 2, 2, 4], [1, 2, 3.5, 4], [1, "2", 3, 4], [1, 2, 3, 366]]:
+		raw.reserve_days = invalid
+		_expect("reject invalid reserve horizon %s" % str(invalid), _compile(raw).get("reason") == "military_bad_reserve_days")
+	raw.reserve_days = [4, 12, 25, 35]
+	var custom := _compile(raw)
+	_expect("reserve changes catalog identity", custom.get("ok") == true and custom.catalog_hash != initial.catalog_hash)
 	_check_unsupported_marker_is_rejected()
 	_check_bad_type_is_rejected()
 	_check_empty_demand_row_is_rejected()

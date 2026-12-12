@@ -291,6 +291,15 @@ struct MilitaryCountryPolicy {
     uint8_t quality_policy = 0;         // 0 BEST, 1 CHEAPEST
     uint8_t wage_mode = 0;              // 0 AUTO, 1 ABSOLUTE
     int64_t wage_absolute = 0;          // MONEY_SCALE per head/day
+    uint8_t reserve_policy = 1;
+    // Publication only: post-consumption coverage before local requisition.
+    // Not used as input to the next day's orders or accounting.
+    struct Coverage {
+        int64_t daily_need = 0, fulfilled = 0, remaining = 0;
+        int64_t least_days = -1;
+        int32_t weakest_cell = -1;
+    };
+    std::array<Coverage, MILITARY_MAX_SUPPLY_CLASSES> coverage{};
     int32_t procurement_share_bp = 2000;
     // ---- budget envelope (任务 6). `budget_share_bp <= 0` means "no envelope":
     // wages / upkeep / procurement settle against cash and demand exactly as

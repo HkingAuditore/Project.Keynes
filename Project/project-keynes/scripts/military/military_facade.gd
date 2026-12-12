@@ -29,7 +29,7 @@ const SPEC_COMMON := {
 		"config.set", "config.set_quality_policy", "config.auto_retrain",
 	],
 	building_ops = ["barracks.pause", "train", "state.build", "state.demolish"],
-	policy_ops = ["policy.set_wage", "policy.set_procurement", "policy.set_budget"],
+	policy_ops = ["policy.set_reserve", "policy.set_wage", "policy.set_procurement", "policy.set_budget"],
 	corps_ops = ["corps.create", "corps.template", "corps.edit", "corps.remove",
 		"corps.assign_front", "corps.recall", "front.set_order"],
 	army_ops = ["scout.create", "army.station", "army.stop", "army.explore"],

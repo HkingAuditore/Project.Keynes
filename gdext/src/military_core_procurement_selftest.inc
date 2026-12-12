@@ -110,6 +110,47 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     }
     ST_CHECK(forecast && !bought && cold.core.stocks().empty(),
         "zero stock publishes military demand without inventing purchases or cargo");
+    MilitaryCommand policy;
+    policy.count = 4;
+    ST_CHECK(!cold.submit(MCMD_POLICY_SET_RESERVE, 0, policy) && cold.error == "command_bad_reserve_policy",
+        "unknown reserve tier rejected");
+    auto economical = cold, prepared = cold;
+    policy.count = 0;
+    ST_CHECK(economical.submit(MCMD_POLICY_SET_RESERVE, 0, policy), "economical policy admitted");
+    policy.count = 3;
+    ST_CHECK(prepared.submit(MCMD_POLICY_SET_RESERVE, 0, policy), "prepared policy admitted");
+    const auto demand = [](const Sim &world, int days) {
+        int64_t total = 0;
+        for (const auto &intent : world.last)
+            if (intent.kind == MILITARY_INTENT_PROCUREMENT_DEMAND && intent.good == 0 && intent.amount == days)
+                total += intent.count;
+        return total;
+    };
+    ST_STEP(economical, economical.day + 1);
+    ST_STEP(prepared, prepared.day + 1);
+    ST_CHECK(demand(economical, 5) > 0 && demand(economical, 5) * 6 == demand(prepared, 30) &&
+        economical.core.stocks().empty() && prepared.core.stocks().empty(),
+        "reserve tiers change funded forecast without minting physical goods");
+    const auto &shortfall = prepared.core._policies[0].coverage[MILITARY_SUPPLY_RATION];
+    ST_CHECK(shortfall.daily_need > 0 && shortfall.fulfilled == 0 && shortfall.remaining == 0 &&
+        shortfall.least_days == 0 && shortfall.weakest_cell == near_cell,
+        "funded forecast cannot disguise an empty post in the coverage report");
+    const auto valid = prepared.core.encode();
+    ST_CHECK(economical.core.restore(valid.data(), valid.size(), economical.error) &&
+        economical.core._policies[0].reserve_policy == 3 && economical.core.encode() == valid,
+        "reserve policy is continuation state");
+    prepared.core._policies[0].reserve_policy = 4;
+    const auto invalid = prepared.core.encode();
+    ST_CHECK(!economical.core.restore(invalid.data(), invalid.size(), economical.error) &&
+        economical.error == "pkmi_bad_reserve_policy" && economical.core.encode() == valid,
+        "invalid reserve policy rejected without partial install");
+    MilitaryCatalog bad = make_catalog(); bad.reserve_days = {4, 12, 12, 35};
+    MilitaryCore custom;
+    ST_CHECK(!custom.configure(bad, 9092, cold.error) && cold.error == "military_bad_reserve_days",
+        "catalog rejects duplicate horizons");
+    bad.reserve_days[2] = 25;
+    ST_CHECK(custom.configure(bad, 9092, cold.error) && custom.catalog().hash != cold.core.catalog().hash,
+        "reserve horizon participates in the catalog hash");
     return true;
 }
 

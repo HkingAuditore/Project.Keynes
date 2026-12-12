@@ -114,6 +114,7 @@ func _submit_military_command(host, id: StringName, args: Dictionary,
 
 static func command_rejection_message(code: String) -> String:
 	return {
+		"command_bad_reserve_policy": "无效的军需储备档位。",
 		"front_command_required": "请在「战争与战线」整团部署。独立探路仅限和平时期。",
 		"front_unknown": "原战线已消失，请重新选择。",
 		"front_contact_lost": "战线接触中断，可以撤回军团或等待重新接触。",
@@ -454,6 +455,8 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.policy.set_wage":
 			entry["count"] = int(args.get("mode", 0))
 			entry["value"] = int(args.get("value", 0))
+		"military.policy.set_reserve":
+			entry["count"] = args.tier
 		"military.policy.set_procurement":
 			entry["value"] = int(args.get("bp", 0))
 		"military.policy.set_budget":

@@ -212,6 +212,10 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
                 return false;
             }
             break;
+        case MCMD_POLICY_SET_RESERVE:
+            if (!need_country()) return false;
+            if (size_t(command.count) >= _catalog.reserve_days.size()) { error = "command_bad_reserve_policy"; return false; }
+            break;
         case MCMD_POLICY_SET_PROCUREMENT:
             if (!need_country()) return false;
             if (command.value < 0 || command.value > 10000) {

@@ -169,6 +169,10 @@
                     p.quality_policy = r.u8();
                     p.wage_mode = r.u8();
                     p.wage_absolute = r.i64();
+                    p.reserve_policy = r.u8();
+                    if (p.reserve_policy >= tmp._catalog.reserve_days.size()) {
+                        error = "pkmi_bad_reserve_policy"; return false;
+                    }
                     p.procurement_share_bp = r.i32();
                     p.pay_ratio_30_q16 = r.i32();
                     p.spend_payroll_30 = r.i64();

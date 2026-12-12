@@ -10,8 +10,8 @@
 //
 // Four linear passes (none is O(cells) or O(markets x demanders)):
 //   1. DEMAND  - garrison cells holding lots, army slots and training orders
-//      are inspected once. Only holders BELOW the reorder point (< 5 days of
-//      stock against a 10-day target) take part; each writes one entry per need
+//      are inspected once. Only holders BELOW the reorder point (below half the
+//      selected national reserve target) take part; each writes one entry per need
 //      class whose stock is short.
 //   2. WANT    - per entry, the market rows of its 19-cell rings (owned and
 //      controlled cells only) are collected and put in (price per need unit,
@@ -71,7 +71,7 @@ struct Demander {
     uint8_t in_combat = 0;
     int32_t entry_begin = 0;
     int32_t entry_count = 0;
-    int64_t want[MILITARY_MAX_SUPPLY_CLASSES] = {};   // 10-day target, need units
+    int64_t want[MILITARY_MAX_SUPPLY_CLASSES] = {};   // policy target, need units
     int64_t held[MILITARY_MAX_SUPPLY_CLASSES] = {};   // need units in stock
     uint64_t equip_covered = 0;                       // equipment categories held
 };

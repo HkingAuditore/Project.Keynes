@@ -103,6 +103,10 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         const int64_t consume_mult = stat_or(digest, slot, MSTAT_SUPPLY_CONSUMPTION);
         return (int32_t)clamp_q16((terrain_mult * consume_mult) >> 16, 1, 8 * MILITARY_Q16);
     };
+    const auto reserve_days = [&](int32_t country) {
+        const auto tier = size_t(country) < _policies.size() ? _policies[country].reserve_policy : 1;
+        return _catalog.reserve_days[tier];
+    };
     auto add_demander = [&](uint8_t kind, int32_t holder, int32_t country, int32_t cell,
                             bool in_combat) {
         if (country < 0 || country >= capacity || cell < 0 || cell >= cells) return;
@@ -173,10 +177,11 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         bool below = false;
         for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
             if (cls == STOCK_CLASS_EQUIPMENT) continue;
-            const int64_t want = h.want[(size_t)cls] * TARGET_DAYS;
+            const int64_t daily = h.want[(size_t)cls];
+            const int64_t want = daily * reserve_days(country);
             h.want[(size_t)cls] = want;
             if (want <= 0) continue;
-            if (h.held[(size_t)cls] * TARGET_DAYS < want * REORDER_DAYS) below = true;
+            if (h.held[(size_t)cls] < (want + 1) / 2) below = true;
         }
         if (!below) return;
         h.entry_begin = (int32_t)ds.entries.size();
@@ -670,7 +675,8 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         demand.cell = _md_row_cell[(size_t)row];
         demand.good = good;
         demand.count = quantity;
-        demand.amount = TARGET_DAYS;
+        // Training is a one-off equipment order, not a consumable reserve.
+        demand.amount = entry.kind == MILITARY_LOT_TRAINING ? _catalog.reserve_days[1] : reserve_days(entry.country);
         out.push_back(demand);
     }
 }

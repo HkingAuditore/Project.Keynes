@@ -79,6 +79,7 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         w.u8(p.quality_policy);
         w.u8(p.wage_mode);
         w.i64(p.wage_absolute);
+        w.u8(p.reserve_policy);
         w.i32(p.procurement_share_bp);
         w.i32(p.pay_ratio_30_q16);
         w.i64(p.spend_payroll_30);

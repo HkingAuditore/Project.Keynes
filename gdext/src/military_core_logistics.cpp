@@ -25,10 +25,6 @@ namespace mil {
 
 constexpr int32_t SUPPLY_CLASS_COUNT = MILITARY_MAX_SUPPLY_CLASSES;
 constexpr int32_t STOCK_CLASS_EQUIPMENT = MILITARY_SUPPLY_EQUIPMENT;
-// Target inventory: 10 days of consumption; reorder below 5 (sec 9.3).
-constexpr int64_t TARGET_DAYS = 10;
-// Reorder point: below 5 days of stock a holder buys up to a 10-day target.
-constexpr int64_t REORDER_DAYS = 5;
 // One market may sell at most 50% of its sellable stock per day (sec 9.3).
 constexpr int64_t MARKET_DAY_SALE_CAP_Q16 = 32768;
 // Procurement fallback probes up to 4 alternative sources (sec 9.3).

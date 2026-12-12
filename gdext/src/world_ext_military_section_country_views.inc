@@ -297,6 +297,25 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         out["quality_policy"] = static_cast<int64_t>(policy.quality_policy);
         out["wage_mode"] = static_cast<int64_t>(policy.wage_mode);
         out["wage_absolute"] = policy.wage_absolute;
+        PackedInt32Array reserve_days;
+        for (auto days : core->catalog().reserve_days) reserve_days.push_back(days);
+        Array coverage;
+        for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+            const auto &metric = policy.coverage[cls];
+            if (!metric.daily_need) continue;
+            Dictionary item;
+            item["class_id"] = cls;
+            item["daily_need"] = metric.daily_need;
+            item["fulfilled"] = metric.fulfilled;
+            item["remaining"] = metric.remaining;
+            item["least_days"] = metric.least_days;
+            item["weakest_cell"] = metric.weakest_cell;
+            coverage.push_back(item);
+        }
+        out["reserve_coverage"] = coverage;
+        out["reserve_options"] = reserve_days;
+        out["reserve_policy"] = int32_t(policy.reserve_policy);
+        out["reserve_target_days"] = core->catalog().reserve_days[policy.reserve_policy];
         out["procurement_share_bp"] = static_cast<int64_t>(policy.procurement_share_bp);
         // ---- budget envelope (任务 6). `budget_enabled == false` is the
         // documented "no envelope" state: the panel keeps the read-only block

@@ -176,9 +176,23 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("recall restores the uncovered alert", recalled.fronts[0].get("uncovered") == true)
 	_expect("recall preserves corps and quota", recalled.corps.size() == 1 and recalled.corps[0].front_id == 0
 		and recalled.corps[0].target_heads == 60)
+	workspace.set_model({"military": {"snapshot": recalled, "available": true, "map": map,
+		"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
+	workspace.select_chapter("armies")
+	var reserve = workspace._reserve
+	_expect("published reserve defaults to the standard tier", reserve.visible and recalled.reserve_target_days == 10
+		and reserve._options[1].disabled and not reserve._options[3].disabled)
+	var invalid: Dictionary = scenario._military.submit([{"op": "policy.set_reserve", "country": scenario._player, "count": 4}])
+	_expect("backend refuses an unknown reserve tier", not invalid.ok and invalid.code == "command_bad_reserve_policy")
+	clock.current_day = 7.0
+	reserve._options[3].pressed.emit()
+	_expect("reserve admission does not alter the current snapshot", reserve._pending == 3 and reserve._due == 7
+		and scenario._military.country_snapshot(scenario._player).reserve_policy == 1)
 	_publish_day(host, clock, 7)
 	_expect("contact expires on D7", await _wait_golden_read_boundary(host, scenario.economy, 7))
 	var dormant: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("D7 applies the new reserve only to the issuing country", dormant.reserve_policy == 3
+		and dormant.reserve_target_days == 30 and scenario._military.country_snapshot(scenario._enemy).reserve_policy == 1)
 	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1
 		and dormant.fronts[0].front_id == ids[0] and not dormant.fronts[0].active and not dormant.fronts[0].uncovered)
 	workspace.queue_free()

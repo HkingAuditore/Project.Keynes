@@ -149,6 +149,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_wage", MCMD_POLICY_SET_WAGE},
     {"policy.set_procurement", MCMD_POLICY_SET_PROCUREMENT},
     {"policy.set_budget", MCMD_POLICY_SET_BUDGET},
+    {"policy.set_reserve", MCMD_POLICY_SET_RESERVE},
     {"corps.create", MCMD_CORPS_CREATE},
     {"corps.template", MCMD_CORPS_TEMPLATE},
     {"corps.edit", MCMD_CORPS_EDIT},
@@ -500,6 +501,13 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
     }
     out.unlock_count = static_cast<int32_t>(dict_i32_array(catalog, "unlock_tech_ids").size());
     out.economy_good_count = std::max(0, dict_i32(catalog, "economy_good_count", 0));
+    if (catalog.has("reserve_days")) {
+        const Variant raw = catalog["reserve_days"];
+        if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_reserve_days"; return false; }
+        const PackedInt32Array days = raw;
+        if (size_t(days.size()) != out.reserve_days.size()) { error = "military_bad_reserve_days"; return false; }
+        for (int i = 0; i < days.size(); ++i) out.reserve_days[i] = days[i];
+    }
     out.ration_need_per_head_q16 = std::max<int32_t>(
         1, q16_from_float(dict_f64(catalog, "ration_need_per_head", 1.0)));
     out.water_lake_bit = dict_i32(catalog, "water_lake_bit", -1);
@@ -553,6 +561,9 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
     command.unit_from = dict_i32(row, "unit_from", -1);
     command.unit_to = dict_i32(row, "unit_to", -1);
     command.count = dict_i64(row, "count", 0);
+    if (op == MCMD_POLICY_SET_RESERVE && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
+        error = "command_bad_reserve_policy"; return false;
+    }
     command.value = dict_i64(row, "value", 0);
     if (op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) {
         const char *field = op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";

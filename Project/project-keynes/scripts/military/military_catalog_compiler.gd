@@ -249,8 +249,20 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	if not bool(supply.get("ok", false)):
 		return supply
 
+	var raw_days = data.get("reserve_days", [5, 10, 20, 30])
+	if not raw_days is Array or raw_days.size() != 4:
+		return _fail("military_bad_reserve_days")
+	var reserve_days := PackedInt32Array()
+	var previous_days := 0
+	for days in raw_days:
+		if typeof(days) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(days)) \
+				or days <= previous_days or days > 365 or int(days) != days:
+			return _fail("military_bad_reserve_days")
+		previous_days = int(days)
+		reserve_days.append(previous_days)
 	var out := {
 		"ok": true,
+		"reserve_days": reserve_days,
 		"schema": SCHEMA_VERSION,
 		"units": units,
 		"categories": categories,

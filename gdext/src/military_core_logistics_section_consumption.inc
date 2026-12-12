@@ -22,6 +22,7 @@ struct HolderUse {
 } // namespace
 void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
+    for (auto &policy : _policies) policy.coverage = {};
     const int32_t cells = _terrain.cell_count;
     const int32_t capacity = digest.country_capacity;
     if (cells <= 0 || capacity <= 0) return;
@@ -185,6 +186,25 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                                     static_cast<uint32_t>(use.holder);
                 out.push_back(consume);
                 ++_report.intents_emitted;
+            }
+        }
+        // Evaluate physical reserves separately for each class and holder.
+        // A well stocked home post cannot mask an empty front, and neither
+        // purchase requests nor travelling goods count as food on hand.
+        if (size_t(use.country_slot) < _policies.size()) {
+            auto &rows = _policies[use.country_slot].coverage;
+            for (int32_t cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+                if (use.need[cls] <= 0) continue;
+                auto &row = rows[cls];
+                const auto held = stock_units(use.country_slot, use.holder_kind, use.holder, cls);
+                const auto days = held / use.need[cls];
+                row.daily_need += use.need[cls];
+                row.fulfilled += use.satisfied[cls];
+                row.remaining += held;
+                if (row.least_days < 0 || days < row.least_days || (days == row.least_days && use.cell < row.weakest_cell)) {
+                    row.least_days = days;
+                    row.weakest_cell = use.cell;
+                }
             }
         }
         // --- Ration ratio EMA on the army (sec 10 morale input).

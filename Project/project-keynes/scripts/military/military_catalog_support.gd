@@ -49,6 +49,8 @@ static func _catalog_hash(compiled: Dictionary, good_ids: PackedStringArray,
 	hash_mix(hasher, str(compiled.get("soldier_profession_id", -1)))
 	hash_mix(hasher, str(compiled.get("unemployed_profession_id", -1)))
 	hash_mix(hasher, str(compiled.get("ration_need_per_head", 0)))
+	for days in compiled.get("reserve_days", []):
+		hash_mix(hasher, str(days))
 	for unit_value in compiled.get("units", []):
 		var unit: Dictionary = unit_value
 		hash_mix(hasher, String(unit.get("id", "")))

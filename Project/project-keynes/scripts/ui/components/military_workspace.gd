@@ -25,6 +25,7 @@ const SHORT_HEIGHT := 520.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
+var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
 var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
 var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
@@ -116,6 +117,9 @@ func _ready() -> void:
 	%ArmiesPage.get_parent().add_child(_corps_page)
 	_corps_page.visible = false
 	_corps_page.submit = _request
+	_reserve.submit = _request
+	%ArmiesPage.add_child(_reserve)
+	%ArmiesPage.move_child(_reserve, 0)
 	_front_command.submit = _request
 	%WarPage.add_child(_front_command)
 	%WarPage.move_child(_front_command, %WarGrid.get_index() + 1)
@@ -425,6 +429,7 @@ func _refresh_now() -> void:
 		"corps":
 			_corps_page.refresh(_vm)
 		"armies":
+			_reserve.refresh(_vm)
 			_refresh_armies()
 		"war":
 			_refresh_war()
