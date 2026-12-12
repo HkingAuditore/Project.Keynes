@@ -334,17 +334,26 @@ func _draw_house_overlay() -> void:
 		return
 	if not _visible_house_cell(_selected_target): return
 	var target := _cell_world_pos(_selected_target)
-	if not _placement.get("known", false) or _placement.get("target_cell") != _selected_target or _placement.get("day") != frame.day:
+	if _placement.get("target_cell") != _selected_target or _placement.get("day") != frame.day:
+		_house_symbol(target, "?")
+		return
+	var origin := int(_placement.get("departure", {}).get("provider_cell", -1))
+	if _overlay == 3 and _visible_house_cell(origin):
+		var home := _cell_world_pos(origin, target.x)
+		draw_dashed_line(home, target, TARGET_COLOR, 2.0, 4.0, true)
+		_house_symbol(home, "拓")
+	if not _placement.get("known", false):
 		_house_symbol(target, "?")
 		return
 	var ready := false
 	var rows: Array = _placement.potential.rows
 	for row: Dictionary in rows:
-		var source := int(row.get("provider_cell", -1))
-		if not _visible_house_cell(source): continue
-		ready = true
-		if _overlay == 3 and source != _selected_target:
-			var point := _cell_world_pos(source, target.x)
-			draw_dashed_line(point, target, TARGET_COLOR, 2.0, 4.0, true)
-			_house_symbol(point, "渠")
+		var sources: PackedInt32Array = row.get("provider_cells", PackedInt32Array([row.get("provider_cell", -1)]))
+		for source in sources:
+			if not _visible_house_cell(source): continue
+			ready = true
+			if _overlay == 3 and source != _selected_target:
+				var point := _cell_world_pos(source, target.x)
+				draw_dashed_line(point, target, TARGET_COLOR, 2.0, 4.0, true)
+				_house_symbol(point, "渠")
 	_house_symbol(target, "◇" if ready else ("–" if rows.is_empty() else "△"))

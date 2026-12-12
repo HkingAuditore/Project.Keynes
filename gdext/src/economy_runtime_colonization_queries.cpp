@@ -394,8 +394,19 @@ Dictionary NativeEconomyRuntime::family_colonization_quote_detail(
         placement["known"] = known;
         if (known) {
             placement["manufacturing_groups"] = build_manufacturing(quote.target_cell);
-            placement["potential"] = family_build_view(family, quote.target_cell, -1);
+            Dictionary potential = family_build_view(family, quote.target_cell, -1);
+            Array rows = potential["rows"];
+            for (int i = rows.size() - 1; i >= 0; --i) {
+                const Dictionary row = rows[i];
+                if (String(row["rule_id"]) == "diaspora") rows.remove_at(i);
+            }
+            placement["potential"] = potential;
         }
+        // Only the departure branch is evidence for a new claim. Never inspect
+        // destination industry or neighbours outside domestic territory.
+        if (_country_runtime && quote.country_handle != 0 &&
+                country_reads().country_handle_for_cell(quote.source_cell) == quote.country_handle)
+            placement["departure"] = tribute_projection(family, quote.source_cell, String(out["kind"]) == "colonize");
         out["placement"] = placement;
     }
     out["maximum_population"] = quote.maximum_population;

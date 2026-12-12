@@ -334,6 +334,13 @@ func _comparison_case() -> void:
 	stub.revision += 1
 	panel._plans.activate(1)
 	_expect("restoring a note requotes without dispatch", sent.is_empty() and panel._selected_quote.get("quote_token", 0) > token)
+	var projected: Dictionary = panel._selected_quote.duplicate(true)
+	projected.placement.departure = {"provider":12, "provider_surname":"王", "duration_days":285}
+	panel._plans.preview(projected)
+	_expect("known departure and unknown destination are distinct", panel._plans.placement.text.contains("王氏") and panel._plans.placement.text.contains("285") and panel._plans.placement.text.contains("未知"))
+	projected.placement.erase("departure")
+	panel._plans.preview(projected)
+	_expect("relocation never retains the claim bonus", not panel._plans.placement.text.contains("285"))
 	stub.stale = true
 	panel._refresh_selected_kit()
 	_expect("wrong family detail cannot replace selection", panel._start.disabled and panel._selected_quote.get("family_handle") == 20 and not panel._plans.placement.visible)

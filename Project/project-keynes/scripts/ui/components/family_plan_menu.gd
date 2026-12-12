@@ -95,10 +95,15 @@ func preview(q: Dictionary) -> void:
 			match row.rule_id:
 				"loom": reason = "等待跨地区到货" if row.provider else "缺少生效的六衢商驿"
 				"canals": reason = "邻格水利可覆盖" if row.provider else ("缺少邻格降雨水利" if row.get("floodplain", false) else "需要洪泛平原")
-				"diaspora": reason = "需从母城或主城成功开拓" if row.provider else "出发城需有扩张主义协作"
 			lines.append(String(row.combo) + " · " + origin + reason)
 	else:
 		lines.append("目的地产业与家族协作情况未知")
+	var departure: Dictionary = info.get("departure", {})
+	if not departure.is_empty():
+		var name_text := String(departure.get("provider_surname", ""))
+		var partner := "同乡远拓 · " + (name_text + "氏协作" if not name_text.is_empty() else "出发城协作")
+		if not departure.provider: partner = "未形成同乡远拓"
+		lines.append("%s · 成功开拓后反哺 %d 日" % [partner, departure.duration_days])
 	placement.text = "  /  ".join(lines)
 	placement.visible = true
 	# Put the actionable condition first; the full quote remains on the planner.

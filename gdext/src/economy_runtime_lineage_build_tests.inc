@@ -68,6 +68,9 @@
     int32_t source_cell = -1;
     if (!expect(r.build_water_partner(0, handle, &source_cell) != 0 && source_cell == 1,
             "valley_provider_cell_matches_active_source", error)) return false;
+    std::vector<int32_t> providers;
+    if (!expect(r.build_water_partner(0, handle, nullptr, &providers) != 0 &&
+            providers == std::vector<int32_t>{1, 2}, "all_active_water_sources_one_bonus", error)) return false;
     r._epoch_cell_country[1] = 1;
     r._building_has_river[2] = 0;
     if (!expect(agriculture() == 65536 + 1311, "valley_border_and_river", error)) return false;
@@ -77,6 +80,11 @@
     if (!expect(agriculture() == 65536, "valley_plain_required", error)) return false;
     r.set_family_founding_effects(100, {0});
     bind(peer, "family.effect.expansionism");
+    const auto projection = r.tribute_projection(buyer, 0, true);
+    if (!expect(int64_t(projection.get("duration_days", 0)) == 285 &&
+            int64_t(projection.get("provider_cell", -1)) == 0 &&
+            int64_t(r.tribute_projection(buyer, 2, true).get("duration_days", 0)) == 255 &&
+            r.tribute_projection(buyer, 0, false).is_empty(), "tribute_origin_not_destination", error)) return false;
     r.record_family_synergy_colonial_tribute(handle, 1, -1);
     if (!expect(r._family_flywheel_states.size() == 2 && r._family_flywheel_states[1].expiry_day == 250,
             "tribute_promotion_base_only", error)) return false;

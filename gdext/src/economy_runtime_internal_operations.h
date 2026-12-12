@@ -468,7 +468,10 @@ private:
     bool build_trait(uint64_t family, const char *key) const;
     int32_t build_manufacturing(int32_t cell) const;
     uint64_t build_partner(int32_t cell, uint64_t excluded, const char *key) const;
-    uint64_t build_water_partner(int32_t cell, uint64_t excluded, int32_t *source = nullptr) const;
+    uint64_t build_water_partner(int32_t cell, uint64_t excluded, int32_t *source = nullptr,
+        std::vector<int32_t> *coverage = nullptr) const;
+    int32_t tribute_days(int32_t family, int32_t source, uint64_t &provider) const;
+    godot::Dictionary tribute_projection(int32_t family, int32_t source, bool claim) const;
     int32_t build_affinity(int32_t cell, const std::string &key,
         const std::vector<int32_t> &traits, const std::vector<int32_t> &prior,
         const std::vector<int32_t> &owned) const;

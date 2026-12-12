@@ -440,13 +440,8 @@ void NativeEconomyRuntime::record_family_synergy_colonial_tribute(
     if (!branch_owns_family_effect_key(family, -1, kKeyColonialTribute)) return;
     const int32_t origin = families_store().origin_cell[family];
     const int32_t home = families_store().home_cell[family];
-    int32_t duration = 240;
-    if (claimed_from >= 0) {
-        if ((claimed_from == origin || claimed_from == home) &&
-                build_partner(claimed_from, family_handle, "family.effect.expansionism"))
-            duration += _build_policy.partner_days;
-        if (build_trait(family_handle, "i025_pioneer")) duration += _build_policy.pioneer_days;
-    }
+    uint64_t provider = 0;
+    const int32_t duration = tribute_days(family, claimed_from, provider);
     const int64_t day = _current_day.get();
     bool any_changed = false;
     for (int32_t branch = 0; branch < static_cast<int32_t>(

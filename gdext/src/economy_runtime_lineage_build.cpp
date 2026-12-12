@@ -136,7 +136,10 @@ uint64_t NativeEconomyRuntime::build_partner(int32_t cell, uint64_t excluded, co
     return result;
 }
 
-uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t excluded, int32_t *source) const {
+uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t excluded, int32_t *source,
+        std::vector<int32_t> *coverage) const {
+    if (coverage) coverage->clear();
+    uint64_t first = 0;
     if (source) *source = -1;
     if (size_t(cell) >= _building_terrain.size() || _building_terrain[cell] != floodplain ||
             size_t(cell) >= _epoch_cell_country.size() || _epoch_cell_country[cell] < 0 ||
@@ -150,12 +153,36 @@ uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t exclud
                 (size_t(n) < _building_has_river.size() && _building_has_river[n])) {
             const auto provider = build_partner(n, excluded, water.data());
             if (provider) {
-                if (source) *source = n;
-                return provider;
+                if (!first) {
+                    first = provider;
+                    if (source) *source = n;
+                }
+                if (!coverage) return first;
+                if (std::find(coverage->begin(), coverage->end(), n) == coverage->end()) coverage->push_back(n);
             }
         }
     }
-    return 0;
+    return first;
+}
+
+int32_t NativeEconomyRuntime::tribute_days(int32_t family, int32_t source, uint64_t &provider) const {
+    provider = 0;
+    if (source < 0) return 240;
+    const auto h = families_store().handle_for_index(family);
+    if (source == families_store().origin_cell[family] || source == families_store().home_cell[family])
+        provider = build_partner(source, h, expansion.data());
+    return 240 + (provider ? _build_policy.partner_days : 0) +
+        (build_trait(h, "i025_pioneer") ? _build_policy.pioneer_days : 0);
+}
+
+godot::Dictionary NativeEconomyRuntime::tribute_projection(int32_t family, int32_t source, bool claim) const {
+    if (!claim || source < 0 || !branch_owns_family_effect_key(family, -1, tribute.data())) return {};
+    const godot::Array rows = family_build_view(family, source, -1)["rows"];
+    for (int i = 0; i < rows.size(); ++i) {
+        const godot::Dictionary row = rows[i];
+        if (godot::String(row["rule_id"]) == "diaspora") return row;
+    }
+    return {};
 }
 
 int32_t NativeEconomyRuntime::build_affinity(int32_t cell, const std::string &key,
@@ -199,6 +226,7 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     result["day"] = _current_day.get();
     godot::Array rows;
     int32_t water_source = -1;
+    std::vector<int32_t> coverage;
     auto add = [&](Key key, const char *name, uint64_t provider, int slot, int threshold, int days, int bp) {
         if (!branch_owns_family_effect_key(family, branch, key.data())) return;
         godot::Dictionary r;
@@ -217,6 +245,11 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
         }
         r["projected"] = branch < 0;
         if (key == valley) {
+            if (branch < 0) {
+                godot::PackedInt32Array cells;
+                for (int32_t n : coverage) cells.push_back(n);
+                r["provider_cells"] = cells;
+            }
             r["water_bp"] = provider ? _build_policy.water_bp : 0;
             r["skill_bp"] = bp - (provider ? _build_policy.water_bp : 0);
             r["floodplain"] = size_t(cell) < _building_terrain.size() && _building_terrain[cell] == floodplain;
@@ -238,14 +271,14 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
         rows.push_back(r);
     };
     const bool factory = build_manufacturing(cell) > 0;
-    const auto partner = (cell == families_store().origin_cell[family] || cell == families_store().home_cell[family])
-        ? build_partner(cell, h, expansion.data()) : 0;
+    uint64_t partner = 0;
+    const auto days = tribute_days(family, cell, partner);
     add(trade, "商路织造", build_partner(cell, h, road.data()), FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY, 15,
         90 + (factory && build_trait(h, "i003_manufacturing") ? _build_policy.manufacturing_days : 0), 0);
     add(tribute, "同乡远拓", partner, FAMILY_FLYWHEEL_COLONIAL_TRIBUTE, 1,
-        240 + (partner ? _build_policy.partner_days : 0) + (build_trait(h, "i025_pioneer") ? _build_policy.pioneer_days : 0), 0);
+        days, 0);
     const bool eligible = branch < 0 || family_influences().prestige_level[branch] >= 1;
-    const auto irrigation = eligible ? build_water_partner(cell, h, &water_source) : 0;
+    const auto irrigation = eligible ? build_water_partner(cell, h, &water_source, branch < 0 ? &coverage : nullptr) : 0;
     const bool plain = size_t(cell) < _building_terrain.size() && _building_terrain[cell] == floodplain;
     add(valley, "联渠共耕", irrigation, -1, 0, 1, (irrigation ? _build_policy.water_bp : 0) +
         (eligible && plain && build_trait(h, "i030_floodplain") ? _build_policy.valley_bp : 0));
