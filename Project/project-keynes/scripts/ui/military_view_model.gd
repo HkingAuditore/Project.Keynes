@@ -27,9 +27,10 @@ const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalo
 
 const CHAPTERS: Array[Dictionary] = [
 	{"id": "overview", "label": "总览", "icon": &"summary.overview"},
-	{"id": "forces", "label": "兵力", "icon": &"military.unit.line"},
-	{"id": "armies", "label": "部队与后勤", "icon": &"military.banner"},
-	{"id": "war", "label": "战争", "icon": &"military.war.front"},
+	{"id": "corps", "label": "军团", "icon": &"military.banner"},
+	{"id": "war", "label": "战争与战线", "icon": &"military.war.front"},
+	{"id": "armies", "label": "军需与后勤", "icon": &"military.plan.quality"},
+	{"id": "forces", "label": "军制与动员", "icon": &"military.unit.line"},
 ]
 
 ## Same order as MilitaryUnitClass in military_core.h.
@@ -184,6 +185,8 @@ func build(chapter_id: String, state: Dictionary = {}) -> Dictionary:
 			return overview_model()
 		"forces":
 			return forces_model()
+		"corps":
+			return {"ok": true, "corps": _snapshot.get("corps", []), "templates": _snapshot.get("corps_templates", [])}
 		"armies":
 			return armies_model(int(state.get("army", 0)))
 		"war":

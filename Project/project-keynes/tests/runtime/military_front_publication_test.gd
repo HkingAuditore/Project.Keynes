@@ -22,6 +22,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("fixture has neutral land next to the capital", adjacent >= 0)
 	if adjacent < 0:
 		return {}
+	var player := PlayerController.new()
+	root.add_child(player)
+	player.configure(null, null, host, clock, null)
+	player.refresh_country_binding()
+	var workspace = preload("res://scenes/ui/military_workspace.tscn").instantiate()
+	root.add_child(workspace)
+	workspace.set_player_controller(player)
+	workspace.select_chapter("corps")
+	var editor = workspace._corps_page
 	clock.set_speed(SPEED)
 	for day in range(1, 5):
 		if day == 2:
@@ -33,13 +42,24 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("settled military day %d" % day, false)
 			return {}
 		if day == 1:
-			var create: Dictionary = scenario._military.submit([{"op": "corps.create",
-				"country": scenario._player, "name": "第一军团", "priority": 2,
-				"int_pairs": PackedInt32Array([scenario._militia, 60])}])
+			var section := {"snapshot": scenario._military.country_snapshot(scenario._player),
+				"available": true, "catalog": scenario._military.catalog(), "map": map,
+				"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}
+			workspace.set_model({"military": section})
+			_expect("corps chapter exposes militia quota", editor.visible and editor._fields.has(scenario._militia))
+			if editor._fields.has(scenario._militia):
+				editor._title.text = "第一军团"
+				editor._priority.select(2)
+				editor._fields[scenario._militia].value = 60
+				workspace.set_model({"military": section})
+				_expect("published refresh keeps unsubmitted quotas", editor._pairs() == PackedInt32Array([scenario._militia, 60]))
+				clock.current_day = 2.0
+				editor._save.pressed.emit()
+				print("CORPS_UI ", editor._feedback.text)
+				_expect("corps order admitted without a selected cell", "第 2 日" in editor._feedback.text)
 			var locked: Dictionary = scenario._military.submit([{"op": "corps.create",
 				"country": scenario._player, "int_pairs": PackedInt32Array([0, 60])}])
 			_expect("locked unit refused in corps quotas", locked.get("code") == "technology_locked")
-			_expect("corps order admitted without a selected cell", create.get("effective_day") == 2)
 		if day == 3:
 			var ticket: Dictionary = scenario._military.declare_war_forced(scenario._player, scenario._enemy)
 			_expect("declaration admitted for D4", ticket.get("effective_day") == 4)
@@ -95,4 +115,6 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var enemy: Dictionary = scenario._military.country_snapshot(scenario._enemy)
 	_expect("both participants see one canonical contact", enemy.get("front_edge_keys") == PackedInt32Array([expected]))
 	_expect("one war cannot count the fronts of another", model.front_rows(1).size() == 1 and model.front_rows(2).is_empty())
+	workspace.queue_free()
+	player.queue_free()
 	return {}

@@ -20,7 +20,7 @@ const PARCHMENT := Color("e4d9bf")
 const MONEY := 10000
 const Q16 := 65536
 const MOBILE := Vector2i(1942, 873)
-const CHAPTER_IDS := ["overview", "forces", "armies", "war"]
+const CHAPTER_IDS := ["overview", "corps", "war", "armies", "forces"]
 
 var _failures := PackedStringArray()
 var _session

@@ -25,6 +25,7 @@ const SHORT_HEIGHT := 520.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
+var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
 var _chapter := "overview"
@@ -110,6 +111,10 @@ var _summoned := false
 
 
 func _ready() -> void:
+	_pages["corps"] = _corps_page
+	%ArmiesPage.get_parent().add_child(_corps_page)
+	_corps_page.visible = false
+	_corps_page.submit = _request
 	_chapter_nav.set_chapters(_chapter_definitions(), _chapter)
 	_size_chapter_nav()
 	_chapter_nav.chapter_selected.connect(select_chapter)
@@ -412,6 +417,8 @@ func _refresh_now() -> void:
 			_refresh_overview()
 		"forces":
 			_refresh_forces()
+		"corps":
+			_corps_page.refresh(_vm)
 		"armies":
 			_refresh_armies()
 		"war":

@@ -132,6 +132,10 @@ const COMMAND_MILITARY_PROCUREMENT := &"military.policy.set_procurement"
 
 const COMMAND_MILITARY_BUDGET := &"military.policy.set_budget"
 
+const COMMAND_MILITARY_CORPS_CREATE := &"military.corps.create"
+const COMMAND_MILITARY_CORPS_TEMPLATE := &"military.corps.template"
+const COMMAND_MILITARY_CORPS_EDIT := &"military.corps.edit"
+const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
 const COMMAND_MILITARY_ARMY_CREATE := &"military.army.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
@@ -479,6 +483,15 @@ static func _validate_command_args(
 				var channel_bp := int(args[key])
 				if channel_bp < -1 or channel_bp > 10000:
 					return _result(false, "invalid_args", "军事通道份额必须在 0–100% 之间。")
+		COMMAND_MILITARY_CORPS_CREATE, COMMAND_MILITARY_CORPS_TEMPLATE, COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE:
+			var ref_id = args.get("other", 0)
+			if not ref_id is int or ref_id < 0 or (ref_id == 0 and id in [COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE]):
+				return _result(false, "invalid_args", "请选择军团或模板。")
+			var pairs = args.get("int_pairs", PackedInt32Array())
+			if not pairs is PackedInt32Array or pairs.size() % 2 != 0 or pairs.size() > 128:
+				return _result(false, "invalid_args", "编制需要成对的兵种和人数。")
+			if not args.get("name", "") is String or not args.get("priority", 1) is int:
+				return _result(false, "invalid_args", "军团名称或补员优先级格式错误。")
 		COMMAND_MILITARY_ARMY_CREATE:
 			var cell := int(args.get("cell", -1))
 			var units = args.get("units", {})

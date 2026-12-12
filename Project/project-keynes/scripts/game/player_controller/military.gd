@@ -114,6 +114,11 @@ func _submit_military_command(host, id: StringName, args: Dictionary,
 
 static func command_rejection_message(code: String) -> String:
 	return {
+		"corps_unknown": "军团或模板已不存在，请刷新名册。",
+		"corps_bad_name": "名称最多 48 字，不能包含控制字符。",
+		"corps_bad_quotas": "请核对各兵种的编制人数。",
+		"corps_return_required": "仍有部队在编，暂时不能解散。",
+		"corps_capacity_full": "军团和模板数量已达上限。",
 		"technology_locked": "尚未解锁这项科技。",
 		"not_own_territory": "只能编成本国可控领土上的驻军。",
 		"cell_occupied": "被占领的地块不能编成部队。",
@@ -545,6 +550,11 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 				int(args.get("upkeep_bp", -1)),
 				int(args.get("procurement_bp", -1)),
 			])
+		"military.corps.create", "military.corps.template", "military.corps.edit", "military.corps.remove":
+			entry["name"] = args.get("name", "")
+			entry["other"] = args.get("other", 0)
+			entry["priority"] = args.get("priority", 1)
+			entry["int_pairs"] = args.get("int_pairs", PackedInt32Array())
 		"military.army.create":
 			entry["cell"] = int(args.get("cell", -1))
 			entry["units"] = args.get("units", {})
