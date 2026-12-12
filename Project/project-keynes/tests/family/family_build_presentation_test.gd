@@ -45,6 +45,14 @@ func run() -> void:
 		board.toggle({"actions":{"stable_id":id, "family_handle":id, "cell":1, "effects":{}},
 			"header":{"name":"孟氏", "prestige_level":1}, "row_id":str(id)})
 	check(board.pins.size() == 3, "fourth house refused")
+	board.place(2, 1, 2, "洛阳 · 等待跨地区到货")
+	check(board.pins[2].label.text.begins_with("洛阳") and not board.pins[1].label.text.contains("洛阳"), "only quoted pin shows placement")
+	board.show_effects(board.pins[2], {})
+	check(board.pins[2].label.text.contains("洛阳"), "pin refresh retains current comparison")
+	board.place(2, 9, 2, "过期分支")
+	check(not board.pins[2].label.text.contains("洛阳") and not board.pins[2].label.text.contains("过期"), "stale branch clears comparison")
+	board.place(2, 1, 3, "错误身份")
+	check(not board.pins[2].label.text.contains("错误"), "handle mismatch")
 	board.refresh()
 	check(board.pins.size() == 3, "pending frame keeps pins")
 	response = {"ok":true, "build":{"stable_id":2,"rows":[]}}

@@ -24,13 +24,15 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 			int(owner._selected_quote.get("quote_token", 0)), int(owner._population.value))
 	if owner._await_quote_read(&"detail", detail, owner._refresh_selected_kit):
 		owner._detail_valid = false
+		owner._plans.preview({})
 		owner._update_start_enabled()
 		owner._feedback.text = EconomyStatusCopy.BUSY
 		owner._feedback.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
 		return
 	owner._economy_busy = owner._economy_busy or bool(detail.get("busy", false))
 	if not bool(detail.get("ok", false)):
-		owner._detail_valid = ColonizationPlannerPanel._transient_query_failure(String(detail.get("code", "")), detail)
+		owner._plans.preview({})
+		owner._detail_valid = false
 		owner._update_start_enabled()
 		var detail_code := String(detail.get("code", "command_rejected"))
 		if ColonizationPlannerPanel._transient_query_failure(detail_code, detail):

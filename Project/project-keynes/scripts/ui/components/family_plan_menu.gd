@@ -2,6 +2,7 @@ extends MenuButton
 ## Session notes only. Never retain a route token or submit a saved command.
 const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
 signal registry_requested
+signal comparison(stable: int, source: int, handle: int, caption: String)
 var layer := 0
 var plans: Array[Dictionary] = []
 var panel
@@ -9,6 +10,7 @@ var placement := Label.new()
 
 func bind(host) -> void:
 	panel = host
+	panel.closed.connect(preview.bind({}))
 	text = "规划"
 	tooltip_text = "保存地点与家族；再次选取时重新询价，不占用物资"
 	get_popup().about_to_popup.connect(rebuild)
@@ -23,7 +25,7 @@ func bind(host) -> void:
 func reset() -> void:
 	layer = 0
 	plans.clear()
-	placement.hide()
+	preview({})
 	text = "规划"
 
 func rebuild() -> void:
@@ -80,7 +82,9 @@ func activate(id: int) -> void:
 func preview(q: Dictionary) -> void:
 	placement.hide()
 	var info: Dictionary = q.get("placement", {})
-	if info.is_empty() or info.get("target_cell", -1) != panel._target_cell: return
+	if info.is_empty() or info.get("target_cell", -1) != panel._target_cell or panel._target_cell < 0:
+		comparison.emit(0, -1, 0, "")
+		return
 	var lines := PackedStringArray()
 	if info.known:
 		lines.append("制造类建筑组 %d" % info.manufacturing_groups)
@@ -97,3 +101,6 @@ func preview(q: Dictionary) -> void:
 		lines.append("目的地产业与家族协作情况未知")
 	placement.text = "  /  ".join(lines)
 	placement.visible = true
+	# Put the actionable condition first; the full quote remains on the planner.
+	var caption := String(panel._cell_name(panel._target_cell)) + " · " + lines[lines.size() - 1]
+	comparison.emit(info.get("stable_id", 0), q.get("source_cell", -1), q.get("family_handle", 0), caption)

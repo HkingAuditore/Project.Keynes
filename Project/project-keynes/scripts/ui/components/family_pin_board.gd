@@ -202,7 +202,21 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 			if history.size() > 20: history.pop_back()
 			pin.label.modulate = Color("db8037")
 			pin.label.create_tween().tween_property(pin.label, "modulate", Color.WHITE, 1.4)
-	pin.label.text = "\n".join(lines)
+	pin.body = "\n".join(lines)
+	_render_pin(pin)
+
+func place(stable: int, source: int, handle: int, caption: String) -> void:
+	for id in pins:
+		var pin: Dictionary = pins[id]
+		var next := caption if id == stable and pin.cell == source and pin.family == handle else ""
+		if pin.get("placement", "") == next: continue
+		pin.placement = next
+		_render_pin(pin)
+	call_deferred("reset_size")
+
+func _render_pin(pin: Dictionary) -> void:
+	var prefix := String(pin.get("placement", ""))
+	pin.label.text = pin.body if prefix.is_empty() else prefix + "\n" + pin.body
 	pin.label.tooltip_text = pin.label.text + "\n" + "\n".join(history)
 
 func bind_registry() -> void:
