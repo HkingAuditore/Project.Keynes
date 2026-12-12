@@ -249,6 +249,8 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
         _trade_settle_ms += elapsed_ms(started);
         return true;
     }
+    TradeBranchIndex trade_branches;
+    bool indexed = false;
     if (trade_orders_store().arrival_buckets_dirty) rebuild_trade_arrival_buckets();
     std::vector<uint8_t> remove(static_cast<size_t>(trade_orders_store().size()), 0);
     for (int32_t bucket = 0;
@@ -318,7 +320,11 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error) {
                     ? trade_orders_store().line_flags[line] : 0;
                 fact.flags = line_flags;
                 _staging_gameplay_facts.push_back(fact);
-                record_family_synergy_trade_arrived(destination);
+                if (!indexed) {
+                    trade_branches = index_trade_branches();
+                    indexed = true;
+                }
+                record_family_synergy_trade_arrived(destination, trade_branches);
                 int32_t contact_rule = -1;
                 const std::string &good_id = _good_ids[static_cast<size_t>(good)];
                 if (good_id == "grain") contact_rule = 1;

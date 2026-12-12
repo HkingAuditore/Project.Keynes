@@ -536,7 +536,9 @@ private:
     bool branch_owns_family_effect_key(int32_t family_index, int32_t branch,
                                        const char *program_key) const;
     void expire_family_synergy_flywheels(int64_t day);
-    void record_family_synergy_trade_arrived(int32_t destination_cell);
+    using TradeBranchIndex = std::unordered_map<int32_t, std::vector<int32_t>>;
+    TradeBranchIndex index_trade_branches() const;
+    void record_family_synergy_trade_arrived(int32_t destination_cell, const TradeBranchIndex &index);
     void record_family_synergy_construction_completed(int32_t cell,
                                                       int64_t completed_count);
     void record_family_synergy_population_growth(int32_t cell,

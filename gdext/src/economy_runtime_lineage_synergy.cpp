@@ -268,18 +268,25 @@ void NativeEconomyRuntime::expire_family_synergy_flywheels(int64_t day) {
     }
 }
 
+NativeEconomyRuntime::TradeBranchIndex NativeEconomyRuntime::index_trade_branches() const {
+    // Settlement only moves goods and memberships, not branch locations. Include
+    // unbound core effects and preserve original slot order for absorption ties.
+    TradeBranchIndex result;
+    const auto &branches = family_influences();
+    for (int32_t b = 0; b < static_cast<int32_t>(branches.active.size()); ++b) {
+        if (branches.active[b]) result[branches.cell[b]].push_back(b);
+    }
+    return result;
+}
+
 void NativeEconomyRuntime::record_family_synergy_trade_arrived(
-        int32_t destination_cell) {
-    if (destination_cell < 0 || destination_cell >= _cell_count.get() ||
-        family_influences().active.empty())
-        return;
+        int32_t destination_cell, const TradeBranchIndex &index) {
+    if (destination_cell < 0 || destination_cell >= _cell_count.get()) return;
+    const auto local = index.find(destination_cell);
+    if (local == index.end()) return;
     const int64_t day = _current_day.get();
     bool any_changed = false;
-    for (int32_t branch = 0; branch < static_cast<int32_t>(
-            family_influences().active.size()); ++branch) {
-        if (family_influences().active[branch] == 0 ||
-            family_influences().cell[branch] != destination_cell)
-            continue;
+    for (int32_t branch : local->second) {
         int32_t family = -1;
         if (!families_store().valid_handle(
                 family_influences().family_handle[branch], family))

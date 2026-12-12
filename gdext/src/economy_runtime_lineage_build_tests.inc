@@ -38,18 +38,23 @@
     const auto handle = branches.family_handle[buyer];
     bind(buyer, "family.effect.trade_sparks_industry");
     bind(buyer, "family.effect.crossroads_emporium");
-    r.record_family_synergy_trade_arrived(0);
+    r.record_family_synergy_trade_arrived(0, r.index_trade_branches());
     if (!expect(r._family_flywheel_states.size() == 1 && r._family_flywheel_states[0].accumulator == 1,
             "loom_self_excluded", error)) return false;
     const int peer = add(0);
     bind(peer, "family.effect.crossroads_emporium");
     bind(add(0), "family.effect.crossroads_emporium");
-    for (int i = 0; i < 8; ++i) r.record_family_synergy_trade_arrived(0);
+    const int distant = add(2);
+    bind(distant, "family.effect.trade_sparks_industry");
+    const auto arrivals = r.index_trade_branches();
+    for (int i = 0; i < 8; ++i) r.record_family_synergy_trade_arrived(0, arrivals);
+    if (!expect(r._family_flywheel_states.size() == 1 && arrivals.at(2).front() == distant,
+            "loom_other_city_not_credited", error)) return false;
     if (!expect(r._family_flywheel_states[0].active_stacks == 1 &&
             r._family_flywheel_states[0].accumulator == 2 && r._family_flywheel_states[0].expiry_day == 100,
             "loom_single_provider_remainder", error)) return false;
     r._epoch_cell_neighbor_distinct_goods[0] = 1;
-    r.record_family_synergy_trade_arrived(0);
+    r.record_family_synergy_trade_arrived(0, r.index_trade_branches());
     if (!expect(r._family_flywheel_states[0].accumulator == 3, "loom_road_lost", error)) return false;
     bind(buyer, "family.effect.valley_farm");
     bind(add(1), "family.effect.shared_water");
