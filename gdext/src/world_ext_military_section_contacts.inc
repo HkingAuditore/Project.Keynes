@@ -58,6 +58,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["attacker_slot"] = a;
             row["defender_slot"] = b;
             row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
+            row["supply_priority"] = int32_t(f.supply_priority[country == a ? 0 : 1]);
             row["merged_from"] = int64_t(f.merged_from[country == a ? 0 : 1]);
             row["assigned_corps"] = coverage[f.id];
             row["uncovered"] = active && coverage[f.id] == 0;

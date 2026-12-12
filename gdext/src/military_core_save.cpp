@@ -139,13 +139,17 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
     tmp._next_front_id = r.u64();
     const auto count = r.u32();
     if (!tmp._next_front_id || tmp._next_front_id > INT64_MAX || count > kMaxRows ||
-        count > r.section_remaining() / 46) return false;
+        count > r.section_remaining() / 48) return false;
     std::vector<uint8_t> used(count ? tmp.terrain().neighbors.size() : 0, 0);
     uint64_t previous = 0;
     for (uint32_t i = 0; i < count; ++i) {
         MilitaryFront f;
         f.id = r.u64(); f.war = r.i32(); f.last_contact = r.i64();
         f.orders[0] = r.u8(); f.orders[1] = r.u8();
+        for (auto &priority : f.supply_priority) {
+            priority = r.u8();
+            if (priority > 3) return false;
+        }
         for (auto &id : f.merged_from) {
             id = r.u64();
             if (id >= tmp._next_front_id || id == f.id) return false;
@@ -548,6 +552,8 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error)
     _path_cells = std::move(tmp._path_cells);
     _template_rows = std::move(tmp._template_rows);
     _stocks = std::move(tmp._stocks);
+    _stock_index_ok = false;
+    _stock_rows.clear();
     _shipments = std::move(tmp._shipments);
     _purchase_orders = std::move(tmp._purchase_orders);
     _next_purchase_id = tmp._next_purchase_id;

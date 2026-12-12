@@ -126,6 +126,25 @@ int64_t MilitaryCore::ledger_transit_total() const {
 // and must stay 0: every term is written by the stage that moves goods, so a
 // non-zero residual means a path moved a quantity without booking it.
 void MilitaryCore::reconcile_ledger() {
+    for (auto &policy : _policies) {
+        auto &report = policy.network;
+        report.occupied = report.used = report.committed = 0;
+    }
+    for (const auto &s : _shipments) if (size_t(s.country_slot) < _policies.size())
+        _policies[s.country_slot].network.occupied += s.freight;
+    auto store_load = [&](int country, int good, int64_t qty, bool pending) {
+        if (size_t(country) >= _policies.size()) return;
+        auto &report = _policies[country].network;
+        for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
+            if (class_index_of_good(_catalog, cls, good) < 0) continue;
+            (pending ? report.committed : report.used) += qty * SupplyNetwork::weights[cls];
+            return;
+        }
+    };
+    for (const auto &row : _stocks) if (row.holder_kind == MILITARY_LOT_WAREHOUSE)
+        store_load(row.country_slot, row.good, row.qty, false);
+    for (const auto &order : _purchase_orders) if (order.dest_kind == MILITARY_LOT_WAREHOUSE)
+        store_load(country_slot_for_handle(order.intent.country_a), order.intent.good, order.intent.count, true);
     _ledger_stock = ledger_stock_total();
     _ledger_transit = ledger_transit_total();
     const int64_t right = _ledger_stock + _ledger_transit + _ledger_consumed +

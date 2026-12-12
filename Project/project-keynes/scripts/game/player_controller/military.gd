@@ -115,10 +115,12 @@ func _submit_military_command(host, id: StringName, args: Dictionary,
 static func command_rejection_message(code: String) -> String:
 	return {
 		"command_bad_reserve_policy": "无效的军需储备档位。",
+		"command_bad_transport_policy": "无效的运输预算档位。",
 		"front_command_required": "请在「战争与战线」整团部署。独立探路仅限和平时期。",
 		"front_unknown": "原战线已消失，请重新选择。",
 		"front_contact_lost": "战线接触中断，可以撤回军团或等待重新接触。",
 		"front_not_participant": "本国不是这条战线的参战方。",
+		"front_bad_priority": "战线后勤优先级无效。",
 		"front_bad_order": "未知的战线指令。",
 		"corps_not_deployed": "该军团目前未派往战线。",
 		"scout_already_exists": "已有独立探路队，请在部队档案中安排探路。",
@@ -455,7 +457,7 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.policy.set_wage":
 			entry["count"] = int(args.get("mode", 0))
 			entry["value"] = int(args.get("value", 0))
-		"military.policy.set_reserve":
+		"military.policy.set_reserve", "military.policy.set_transport":
 			entry["count"] = args.tier
 		"military.policy.set_procurement":
 			entry["value"] = int(args.get("bp", 0))
@@ -471,6 +473,9 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			entry["corps_id"] = args.corps_id
 			if args.has("front_id"):
 				entry["front_id"] = args.front_id
+		"military.front.set_supply_priority":
+			entry["front_id"] = args.front_id
+			entry["priority"] = args.priority
 		"military.front.set_order":
 			entry["front_id"] = args.front_id
 			entry["order"] = args.order

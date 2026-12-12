@@ -80,14 +80,10 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
                                     ? order.dest_handle
                                     : army_handle(order.dest);
         if (!resolve_army(handle, army)) {
-            // The formation died while the purchase was in flight. The goods were
-            // really bought (the market lost them and the treasury paid), so they
-            // enter custody and leave it again in the same step: booking ONLY the
-            // return term would break the goods identity
-            // (received = stock + transit + consumed + ... + returned) by exactly
-            // the refunded quantity, which is what the war scenario caught.
+            // The purchase settled, but its original holder is gone. Keep the
+            // real goods at the market cell; a recycled slot must not inherit them.
             _ledger_received += filled;
-            _ledger_returned += filled;
+            stock_add(MILITARY_LOT_GARRISON, market_cell, slot, order.intent.good, filled);
             return;
         }
     }

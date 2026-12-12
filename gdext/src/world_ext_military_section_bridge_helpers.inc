@@ -150,6 +150,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_procurement", MCMD_POLICY_SET_PROCUREMENT},
     {"policy.set_budget", MCMD_POLICY_SET_BUDGET},
     {"policy.set_reserve", MCMD_POLICY_SET_RESERVE},
+    {"policy.set_transport", MCMD_POLICY_SET_TRANSPORT},
     {"corps.create", MCMD_CORPS_CREATE},
     {"corps.template", MCMD_CORPS_TEMPLATE},
     {"corps.edit", MCMD_CORPS_EDIT},
@@ -157,6 +158,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.assign_front", MCMD_CORPS_ASSIGN_FRONT},
     {"corps.recall", MCMD_CORPS_RECALL},
     {"front.set_order", MCMD_FRONT_SET_ORDER},
+    {"front.set_supply_priority", MCMD_FRONT_SET_SUPPLY_PRIORITY},
     {"scout.create", MCMD_SCOUT_CREATE},
     {"army.create", MCMD_ARMY_CREATE},
     {"army.station", MCMD_ARMY_STATION},
@@ -565,12 +567,16 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
     command.unit_from = dict_i32(row, "unit_from", -1);
     command.unit_to = dict_i32(row, "unit_to", -1);
     command.count = dict_i64(row, "count", 0);
+    if (op == MCMD_POLICY_SET_TRANSPORT && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
+        error = "command_bad_transport_policy"; return false;
+    }
     if (op == MCMD_POLICY_SET_RESERVE && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
         error = "command_bad_reserve_policy"; return false;
     }
     command.value = dict_i64(row, "value", 0);
-    if (op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) {
-        const char *field = op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";
+    if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_SUPPLY_PRIORITY) {
+        const char *field = op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "priority" :
+            op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";
         if (!row.has(field) || row[field].get_type() != Variant::INT ||
             (op != MCMD_CORPS_RECALL && (!row.has("front_id") || row["front_id"].get_type() != Variant::INT))) {
             error = "front_bad_arguments"; return false;

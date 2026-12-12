@@ -4,6 +4,12 @@ const TIERS := ["节约", "标准", "充足", "战备储存"]
 const CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 var submit: Callable
 var _options: Array[Button] = []
+const TRANSPORT := ["暂停采购", "节约 · 5%", "标准 · 10%", "优先 · 20%"]
+var _transport: Array[Button] = []
+var _network := Label.new()
+var _transport_feedback := Label.new()
+var _transport_pending := -1
+var _transport_due := -1
 var _coverage := Label.new()
 var _feedback := Label.new()
 var _country := 0
@@ -32,6 +38,22 @@ func _ready() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(label)
 	_feedback.visible = false
+	var title := Label.new()
+	title.theme_type_variation = &"PKDossierKicker"
+	title.text = "仓储与运输 · 载运物资采购上限"
+	body.add_child(title)
+	var transport_choices := HFlowContainer.new()
+	body.add_child(transport_choices)
+	for tier in TRANSPORT.size():
+		var button := Button.new()
+		button.pressed.connect(_choose_transport.bind(tier))
+		button.tooltip_text = "按就地采购后剩余的可用军需资金计算。暂停采购不会撤销在途运输，也不会停用已有载运物资。"
+		transport_choices.add_child(button)
+		_transport.append(button)
+	for label in [_network, _transport_feedback]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(label)
+	_transport_feedback.visible = false
 
 
 func refresh(vm) -> void:
@@ -44,6 +66,9 @@ func refresh(vm) -> void:
 		_country = snapshot.country
 		_pending = -1
 		_feedback.visible = false
+		_transport_pending = -1
+		_transport_feedback.visible = false
+	_refresh_transport(snapshot)
 	if _pending >= 0 and int(snapshot.published_day) >= _due:
 		_feedback.text = "储备目标已调整。" if snapshot.reserve_policy == _pending else "本次调整未生效，请核对最新储备目标。"
 		_pending = -1
@@ -72,4 +97,42 @@ func _choose(tier: int) -> void:
 		_pending = tier
 		_due = ticket.effective_day
 		for button in _options:
+			button.disabled = true
+
+
+func _refresh_transport(snapshot: Dictionary) -> void:
+	var current := int(snapshot.get("transport_policy", -1))
+	if _transport_pending >= 0 and int(snapshot.published_day) >= _transport_due:
+		_transport_feedback.text = "运输预算已调整。" if current == _transport_pending else "调整未生效，请核对当前运输预算。"
+		_transport_pending = -1
+	for tier in TRANSPORT.size():
+		_transport[tier].text = ("当前 · " if current == tier else "") + TRANSPORT[tier]
+		_transport[tier].disabled = current < 0 or current == tier or _transport_pending >= 0
+	var net: Dictionary = snapshot.get("supply_network", {})
+	if net.is_empty():
+		_network.text = "尚无运输报告。"
+		return
+	var lines := PackedStringArray(["仓库 %d　枢纽 %d　补给站 %d" % [net.warehouses, net.hubs, net.stations],
+		"仓容 %d / %d 点　待结算 %d 点　·　在途占用 %d / %d 运力　今日发运 %d 运力" % [
+			net.used, net.storage, net.committed, net.occupied, net.capacity, net.dispatched]])
+	if not net.warehouses:
+		lines.append("暂无可用仓库，仍可就地采购。")
+	var reasons := {"disconnected": "陆路不通", "short_supply": "仓库当地货源不足", "short_funds": "采购资金不足",
+			"short_lift": "运力不足", "short_carriers": "载运物资不足"}
+	for reason in reasons:
+		if net.get(reason, 0) > 0:
+			lines.append("%s · %d 项" % [reasons[reason], net[reason]])
+	_network.text = "\n".join(lines)
+
+
+func _choose_transport(tier: int) -> void:
+	if _transport_pending >= 0 or not submit.is_valid():
+		return
+	var ticket: Dictionary = submit.call(&"military.policy.set_transport", {"tier": tier})
+	_transport_feedback.visible = true
+	_transport_feedback.text = ticket.get("message", "运输预算未受理。")
+	if ticket.get("ok", false) and ticket.has("effective_day"):
+		_transport_pending = tier
+		_transport_due = ticket.effective_day
+		for button in _transport:
 			button.disabled = true

@@ -1,5 +1,6 @@
 // Private implementation of military_core_logistics.cpp; included once inside namespace pk.
 #include "military_core_procurement_scratch.inc"
+#include "military_core_supply_network.inc"
 void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
     MilitaryIntent reset;
@@ -28,6 +29,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
     // Both outcome fields are reset here, before any early return, so a day with
     // no demanders or no markets reports zero instead of last pass's numbers.
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
+        _policies[slot].network = {};
         _policies[slot].procurement_budget_used = 0;
         _policies[slot].procurement_deferred_units = 0;
     }
@@ -52,7 +54,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         if (country < 0 || country >= capacity) continue;
         auto &balance = ds.cash_left[(size_t)country];
         balance -= std::clamp<int64_t>(purchase.intent.amount, 0, balance);
-        if (purchase.channel != 0) continue;
+        if (purchase.channel != 0 || purchase.dest_kind >= MILITARY_LOT_WAREHOUSE) continue;
         if (purchase.dest_kind == MILITARY_LOT_TRAINING) {
             ds.training_in_flight.emplace_back(purchase.dest_handle, purchase.category);
             continue;
@@ -241,7 +243,6 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         h.entry_count = 0;
         ds.holders.push_back(h);
     }
-    if (ds.holders.empty()) return;
     // ---- 2. ENTRIES -------------------------------------------------------
     std::vector<DemandEntry> &entries = ds.entries;
     for (size_t hi = 0; hi < ds.holders.size(); ++hi) {
@@ -304,12 +305,13 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         }
         h.entry_count = (int32_t)entries.size() - h.entry_begin;
     }
+    SupplyNetwork network(*this, digest, ds);
     if (entries.empty()) return;
+    network.dispatch();
     // ---- 3. WANT + SELL ---------------------------------------------------
     MarketDayScope day(*this);
     day.ensure(digest);
     const size_t live = _md_row_cell.size();
-    if (live == 0) return;
     ds.row_left.assign(live, 0);
     for (size_t r = 0; r < live; ++r) ds.row_left[r] = _md_row_sellable[r];
     const int32_t ring_cells = MILITARY_SUPPLY_RING_CELLS;
@@ -424,6 +426,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         ds.open.resize((size_t)next_open);
         if (next_open == 0) break;
     }
+    network.replenish(out);
     // ---- 4. DELIVER -------------------------------------------------------
     // Takes are grouped by entry, and each entry's takes by market cell, so a
     // demander only walks its own deliveries and the order stays deterministic.
@@ -524,6 +527,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         int64_t deferred = 0;
         for (int32_t ei = h.entry_begin; ei < h.entry_begin + h.entry_count; ++ei) {
             const DemandEntry &e = entries[(size_t)ei];
+            any_take |= e.sourced > 0;
             const int64_t gap = e.want - e.sourced;
             if (gap <= 0) continue;
             missing += gap;

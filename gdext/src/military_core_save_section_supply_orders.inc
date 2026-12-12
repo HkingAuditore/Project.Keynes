@@ -30,7 +30,13 @@
                     if (!r.ok()) break;
                     // The pending request id is the only thing that can settle a
                     // row, so a row without one is unrecoverable.
-                    if (o.intent.source_id == 0) {
+                    if (!o.intent.source_id || o.intent.source_id >= uint64_t(INT32_MAX) ||
+                        (!tmp._purchase_orders.empty() && o.intent.source_id <= tmp._purchase_orders.back().intent.source_id) ||
+                        o.intent.kind != MILITARY_INTENT_PROCURE_GOOD || o.intent.count <= 0 || o.intent.amount <= 0 ||
+                        o.channel > 1 || o.dest_kind > MILITARY_LOT_HAULAGE ||
+                        (o.dest_kind >= MILITARY_LOT_WAREHOUSE && (o.channel || o.dest != o.destination_cell ||
+                            o.dest != o.intent.cell || o.dest < 0 || o.dest >= tmp.terrain().cell_count ||
+                            o.stock_good != o.intent.good || o.stock_good < 0 || o.stock_good >= tmp.catalog().economy_good_count))) {
                         error = "pkmi_bad_purchase_orders";
                         return false;
                     }

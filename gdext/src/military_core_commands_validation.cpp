@@ -110,7 +110,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         if (!task.value) task.cells.push_back(task.cell); // validate anchor only; the executor builds the ring
         return validate_command(task, error);
     }
-    if (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER)
+    if ((command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_SUPPLY_PRIORITY)
         return validate_corps(command, error);
     if (command.op >= MCMD_ARMY_STATION && command.op <= MCMD_ARMY_EXPLORE &&
         (corps_member(command.army) || ((command.op == MCMD_ARMY_TRANSFER || command.op == MCMD_ARMY_MERGE) &&
@@ -211,6 +211,10 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
                 error = "command_bad_wage";
                 return false;
             }
+            break;
+        case MCMD_POLICY_SET_TRANSPORT:
+            if (!need_country()) return false;
+            if (size_t(command.count) > 3) { error = "command_bad_transport_policy"; return false; }
             break;
         case MCMD_POLICY_SET_RESERVE:
             if (!need_country()) return false;

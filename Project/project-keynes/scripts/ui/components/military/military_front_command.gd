@@ -6,6 +6,8 @@ const ORDERS := ["固守战线", "有限推进", "全面推进", "有序撤回"]
 const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "补给或战备不足，暂停推进", "接触中断",
 	"无可用路线", "撤回中", "等待规划路线", "交战中", "等待补员", "首都不可用，无法撤回"]
 var submit: Callable
+const PRIORITIES := ["低", "普通", "高", "极高"]
+var _supply := OptionButton.new()
 var _front := OptionButton.new()
 var _corps := OptionButton.new()
 var _summary := Label.new()
@@ -31,6 +33,11 @@ func _ready() -> void:
 	title.text = "战线指挥"
 	top.add_child(title)
 	top.add_child(_front)
+	for priority in PRIORITIES:
+		_supply.add_item("后勤：" + priority)
+	_supply.tooltip_text = "保障基础需求后，优先调配剩余物资。不能突破库存和运输上限。"
+	_supply.item_selected.connect(_set_priority)
+	top.add_child(_supply)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_summary)
 	var orders := HFlowContainer.new()
@@ -120,6 +127,8 @@ func _show_selection() -> void:
 	var line: Dictionary = _lines.get(_id(_front), {})
 	if line.is_empty():
 		return
+	_supply.select(line.get("supply_priority", 1))
+	_supply.disabled = not line.active
 	var roster := PackedStringArray()
 	for group in _groups.values():
 		if group.front_id == line.front_id:
@@ -129,7 +138,7 @@ func _show_selection() -> void:
 	if line.get("uncovered", false):
 		_summary.text += "\n无人覆盖：请派遣军团。其他战线的军团不会自动调来。"
 	if line.get("merged_from", 0):
-		_summary.text += "\n战线 #%d 已并入，原指令不同。保留本线的「%s」。" % [line.merged_from, ORDERS[line.order]]
+		_summary.text += "\n战线 #%d 已并入，原指令或后勤优先级不同。保留本线的「%s」和后勤优先级。" % [line.merged_from, ORDERS[line.order]]
 	for index in _orders.size():
 		_orders[index].disabled = not line.active or (index == line.order and not line.get("merged_from", 0))
 	var selected: Dictionary = _groups.get(_id(_corps), {})
@@ -155,6 +164,12 @@ func _deploy() -> void:
 
 func _return_home() -> void:
 	_send(&"military.corps.recall", {"corps_id": _id(_corps)})
+
+
+func _set_priority(index: int) -> void:
+	var front_id := _id(_front)
+	_supply.select(_lines.get(front_id, {}).get("supply_priority", 1))
+	_send(&"military.front.set_supply_priority", {"front_id": front_id, "priority": index})
 
 
 func _order(index: int) -> void:

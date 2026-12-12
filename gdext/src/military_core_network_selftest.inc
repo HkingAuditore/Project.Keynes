@@ -1,0 +1,111 @@
+// One domestic warehouse, two independent front commands and no local offers.
+bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
+    auto catalog = make_catalog();
+    MilitaryStateBuilding b;
+    b.id = "warehouse"; b.role = MILITARY_STATE_WAREHOUSE;
+    b.economy_building_id = 5; b.capacity = 400; b.build_days = 1;
+    b.repair_materials.push_back({0, 1LL << 32});
+    catalog.state_buildings.push_back(b);
+    catalog.supply_goods[MILITARY_SUPPLY_FODDER] = {1};
+    catalog.supply_yield_q16[MILITARY_SUPPLY_FODDER] = {MILITARY_Q16};
+    Sim sim;
+    ST_CHECK(sim.init(t, 9124, catalog), "shared supply network");
+    auto &c = sim.core;
+    auto &d = sim.dg;
+    const int32_t source = cell_at(5, 12);
+    sim.record_lot(source, 1);
+    sim.day = d.day = c._last_day = 2;
+    sim.publish_state_ledger();
+    c.refresh_state_building_cache(d);
+    c.rebuild_maintenance_rows(d);
+    d.market_cell = {source}; d.market_good = {0}; d.market_price = {1000}; d.market_sellable = {800};
+    d.cell_has_merchant[source] = 1;
+    MilitaryWar war;
+    war.id = 1; war.active = 1; war.attacker_slot = 0; war.defender_slot = 1;
+    war.attacker_handle = handle_for(0); war.defender_handle = handle_for(1);
+    c._wars.push_back(war);
+    for (int i : {0, 1}) {
+        const auto army = make_exploration_army(c, 0, cell_at(10, 10 + i * 4), 50);
+        ST_CHECK(army >= 0, "network field holder");
+        MilitaryFront f;
+        f.edges = {uint32_t(cell_at(13, 10 + i * 4) * 6)};
+        f.id = c._next_front_id++; f.war = 1; f.last_contact = d.day;
+        f.supply_priority[0] = i ? 3 : 0;
+        c._fronts.push_back(f);
+        MilitaryCorps group;
+        group.id = c._next_corps_id++; group.country = handle_for(0); group.front = f.id;
+        group.armies = {c.army_handle(army)}; c._corps.push_back(group);
+    }
+    std::vector<MilitaryIntent> out;
+    c.run_procurement(d, out);
+    ST_CHECK(c._purchase_orders.size() == 1 && c._purchase_orders[0].destination_cell == source &&
+        c._purchase_orders[0].intent.count == 400 && c.stocks().empty() && c.shipments().empty(),
+        "remote corps request one warehouse refill within physical storage capacity");
+    c.run_procurement(d, out);
+    ST_CHECK(c._purchase_orders.size() == 1, "pending warehouse orders reserve space without creating goods");
+    MilitaryIntentReceipt paid;
+    paid.kind = MILITARY_INTENT_PROCURE_GOOD; paid.source_id = c._purchase_orders[0].intent.source_id;
+    paid.ok = 1; paid.committed_count = paid.committed_amount = 400;
+    c.settle_purchase(paid);
+    ST_CHECK(c.ledger_stock_total() == 400 && c.shipments().empty(), "paid goods first enter warehouse custody");
+    d.market_sellable[0] = 0;
+    d.market_cell.push_back(source); d.market_good.push_back(1);
+    d.market_sellable.push_back(1000); d.market_price.push_back(1000);
+    auto unfunded = sim;
+    unfunded.core._policies[0].transport_policy = 0;
+    unfunded.core.run_procurement(unfunded.dg, out);
+    ST_CHECK(unfunded.core.shipments().empty() && unfunded.core._purchase_orders.empty() &&
+        unfunded.core.ledger_stock_total() == 400, "no free transport when carrier budget is zero");
+    c.run_procurement(d, out);
+    ST_CHECK(c.shipments().empty() && c._purchase_orders.size() == 1 && c._purchase_orders.front().intent.good == 1,
+        "transport resources must be purchased and paid before loading");
+    auto provision = c._purchase_orders.front().intent;
+    paid.source_id = provision.source_id; paid.committed_amount = provision.amount; paid.committed_count = provision.count;
+    c.settle_purchase(paid);
+    auto reverse = sim;
+    std::swap(reverse.core._fronts[0].supply_priority[0], reverse.core._fronts[1].supply_priority[0]);
+    auto check = [&](Sim &branch, int winner) {
+        auto &core = branch.core;
+        core.run_procurement(branch.dg, out);
+        int64_t qty[2] = {};
+        for (const auto &shipment : core.shipments()) {
+            if (shipment.dest_kind != MILITARY_LOT_ARMY || shipment.origin_cell != source ||
+                shipment.dest < 0 || shipment.dest > 1 || shipment.qty <= 0) return false;
+            qty[shipment.dest] += shipment.qty;
+        }
+        return qty[winner] > qty[1-winner] && qty[1-winner] >= 50 &&
+            qty[0] + qty[1] == 400 && core._ledger_consumed > 0 &&
+            core.ledger_transit_total() + core.ledger_stock_total() + core._ledger_consumed == core._ledger_received;
+    };
+    ST_CHECK(check(sim, 1) && check(reverse, 0), "reversing priority changes real shipments but protects both daily minimums");
+    c.reconcile_ledger();
+    ST_CHECK(c._policies[0].network.occupied == 400 && c._policies[0].network.used == 0 &&
+        c._policies[0].network.dispatched == 400 && c.report().reconcile_delta == 0,
+        "published handling points distinguish stock from occupied freight");
+    const auto save = c.encode();
+    ST_CHECK(c.restore(save.data(), save.size(), sim.error) && c.encode() == save && c.ledger_transit_total() == 400,
+        "in-transit priority and freight survive restore: " + sim.error);
+    auto invalid = c;
+    invalid._shipments.front().freight = -1;
+    auto bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "negative freight rejected atomically");
+    invalid = c; invalid._fronts.front().supply_priority[0] = 4; bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "unknown priority rejected atomically");
+    invalid = c; invalid._policies[0].transport_policy = 9; bad = invalid.encode();
+    ST_CHECK(!c.restore(bad.data(), bad.size(), sim.error) && c.encode() == save, "unknown haulage budget rejected atomically");
+    auto stranded = c;
+    stranded.build_threat_fields(d);
+    for (auto a : {0,1}) stranded._cell_controller[stranded._armies.cell[a]] = 1;
+    for (int day = 0; day < 30; ++day) { ++d.day; stranded.run_convoys(d, out); }
+    stranded.reconcile_ledger();
+    ST_CHECK(stranded.shipments().empty() && stranded.ledger_stock_total() == 400 &&
+        stranded._policies[0].network.occupied == 0 && !stranded.report().reconcile_delta,
+        "blocked cargo releases transport and unloads once into real local custody");
+    c.build_threat_fields(d);
+    for (int day = 0; day < 100 && !c.shipments().empty(); ++day) { ++d.day; c.run_convoys(d, out); }
+    c.reconcile_ledger();
+    ST_CHECK(c.shipments().empty() && c.ledger_stock_total() == 400 && !c.report().reconcile_delta &&
+        c.stock_get(MILITARY_LOT_ARMY, 1, 0, 0) > c.stock_get(MILITARY_LOT_ARMY, 0, 0, 0),
+        "priority changes actual delivered army stocks, not just forecast");
+    return true;
+}

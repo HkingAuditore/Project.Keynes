@@ -149,12 +149,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	clock.current_day = 5.0
 	command._assign.pressed.emit()
 	_expect("whole corps deployment admitted through workspace", "第 5 日" in command._feedback.text)
+	command._supply.item_selected.emit(3)
+	_expect("priority request keeps the published value until D5", "第 5 日" in command._feedback.text and command._supply.selected == 1)
 	command._orders[1].pressed.emit()
 	_expect("front strategy admitted through workspace", "第 5 日" in command._feedback.text)
 	_expect("admission does not fabricate deployment", not scenario._military.country_snapshot(scenario._player).corps[0].front_id)
 	_publish_day(host, clock, 5)
 	_expect("orders settle on D5", await _wait_golden_read_boundary(host, scenario.economy, 5))
 	var deployed: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("D5 supply priority applies to one participant only", deployed.fronts[0].get("supply_priority") == 3
+		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("supply_priority") == 1)
 	print("COVERAGE_D5 ", deployed.fronts, " enemy=", scenario._military.country_snapshot(scenario._enemy).fronts)
 	_expect("only the assigning country clears the coverage alert", deployed.fronts[0].get("uncovered") == false
 		and deployed.fronts[0].get("assigned_corps") == 1
@@ -184,13 +188,22 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and reserve._options[1].disabled and not reserve._options[3].disabled)
 	var invalid: Dictionary = scenario._military.submit([{"op": "policy.set_reserve", "country": scenario._player, "count": 4}])
 	_expect("backend refuses an unknown reserve tier", not invalid.ok and invalid.code == "command_bad_reserve_policy")
+	_expect("no warehouses still allows local supply", recalled.transport_policy == 2 and reserve._transport[2].disabled
+		and recalled.supply_network.capacity == 0 and reserve._network.text.contains("就地采购"))
+	invalid = scenario._military.submit([{"op": "policy.set_transport", "country": scenario._player, "count": 4}])
+	_expect("backend refuses invalid transport tier", not invalid.ok and invalid.code == "command_bad_transport_policy")
 	clock.current_day = 7.0
+	reserve._transport[1].pressed.emit()
+	_expect("transport remains pending until publication", reserve._transport_pending == 1 and reserve._transport_due == 7
+		and scenario._military.country_snapshot(scenario._player).transport_policy == 2)
 	reserve._options[3].pressed.emit()
 	_expect("reserve admission does not alter the current snapshot", reserve._pending == 3 and reserve._due == 7
 		and scenario._military.country_snapshot(scenario._player).reserve_policy == 1)
 	_publish_day(host, clock, 7)
 	_expect("contact expires on D7", await _wait_golden_read_boundary(host, scenario.economy, 7))
 	var dormant: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("D7 applies the new transport tier only to the issuing country", dormant.transport_policy == 1
+		and scenario._military.country_snapshot(scenario._enemy).transport_policy == 2)
 	_expect("D7 applies the new reserve only to the issuing country", dormant.reserve_policy == 3
 		and dormant.reserve_target_days == 30 and scenario._military.country_snapshot(scenario._enemy).reserve_policy == 1)
 	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1

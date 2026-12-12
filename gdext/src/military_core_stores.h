@@ -194,6 +194,7 @@ struct MilitaryShipment {
     int8_t quality = 0;                // delivered quality tier (1..5) for equipment
     int64_t qty = 0;
     int64_t value = 0;          // MONEY_SCALE paid
+    int64_t freight = 0; // warehouse handling points occupied until delivery/return
     int64_t departure_day = 0;
     int64_t eta_day = 0;
     int32_t route_cost_q16 = 0;
@@ -224,6 +225,7 @@ struct MilitaryFront {
     int32_t war = -1;
     int64_t last_contact = -1;
     uint8_t orders[2] = {0, 0};
+    uint8_t supply_priority[2] = {1, 1};
     // Last conflicting order absorbed on this side. A fresh order acknowledges it.
     uint64_t merged_from[2] = {0, 0};
     std::vector<uint32_t> edges;
@@ -293,6 +295,14 @@ struct MilitaryCountryPolicy {
     uint8_t wage_mode = 0;              // 0 AUTO, 1 ABSOLUTE
     int64_t wage_absolute = 0;          // MONEY_SCALE per head/day
     uint8_t reserve_policy = 1;
+    uint8_t transport_policy = 2; // 0/5/10/20% of available procurement funds
+    struct NetworkReport {
+        int64_t capacity = 0, occupied = 0, dispatched = 0, carrier_cost = 0;
+        int64_t storage = 0, used = 0, committed = 0;
+        int32_t warehouses = 0, hubs = 0, stations = 0;
+        int32_t disconnected = 0, short_supply = 0, short_funds = 0, short_lift = 0, short_carriers = 0;
+    } network; // publication only, reset before planning
+
     // Publication only: post-consumption coverage before local requisition.
     // Not used as input to the next day's orders or accounting.
     struct Coverage {

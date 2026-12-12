@@ -123,6 +123,8 @@ enum MilitaryLocationKind : uint8_t {
     MILITARY_LOT_ARMY = 1,
     MILITARY_LOT_TRAINING = 2,
     MILITARY_LOT_MAINTENANCE = 3,
+    MILITARY_LOT_HAULAGE = 5, // provisions reserved for carriers
+    MILITARY_LOT_WAREHOUSE = 4, // cell, paid inventory only
 };
 
 enum MilitaryStateRole : uint8_t {

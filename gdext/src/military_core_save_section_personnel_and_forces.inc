@@ -276,6 +276,12 @@
                     row.good = r.i32();
                     row.qty = r.i64();
                     if (!r.ok()) break;
+                    if (row.holder_kind > MILITARY_LOT_HAULAGE || row.qty <= 0 || row.country_slot < 0 ||
+                        (row.holder_kind >= MILITARY_LOT_WAREHOUSE && (row.holder < 0 ||
+                            row.holder >= tmp.terrain().cell_count || row.good < 0 ||
+                            row.good >= tmp.catalog().economy_good_count || row.qty > INT64_MAX / 4))) {
+                        error = "pkmi_bad_stock_row"; return false;
+                    }
                     tmp._stocks.push_back(row);
                 }
                 break;
@@ -302,6 +308,14 @@
                     s.quality = r.i8();
                     s.qty = r.i64();
                     s.value = r.i64();
+                    s.freight = r.i64();
+                    if (s.freight < 0 || s.qty <= 0 || !s.id || s.dest_kind > MILITARY_LOT_MAINTENANCE ||
+                        s.current_cell < 0 || s.current_cell >= tmp.terrain().cell_count ||
+                        s.origin_cell < 0 || s.origin_cell >= tmp.terrain().cell_count ||
+                        (s.freight && (s.dest_kind != MILITARY_LOT_ARMY || s.freight % s.qty ||
+                            s.freight / s.qty > 4 || s.freight < s.qty || !s.dest_handle))) {
+                        error = "pkmi_bad_freight"; return false;
+                    }
                     s.departure_day = r.i64();
                     s.eta_day = r.i64();
                     s.route_cost_q16 = r.i32();

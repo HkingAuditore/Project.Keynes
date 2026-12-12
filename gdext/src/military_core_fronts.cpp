@@ -148,7 +148,10 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     for (auto [score, i, j] : matches) {
         auto &front = next[j];
         if (!inherited[j]) {
-            for (int side : {0, 1}) front.orders[side] = _fronts[i].orders[side];
+            for (int side : {0, 1}) {
+                front.orders[side] = _fronts[i].orders[side];
+                front.supply_priority[side] = _fronts[i].supply_priority[side];
+            }
             inherited[j] = true;
         }
         if (claimed[i] || front.id) continue;
@@ -164,6 +167,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (f.id != _fronts[i].id) continue;
         for (int side : {0, 1}) {
             f.orders[side] = _fronts[i].orders[side];
+            f.supply_priority[side] = _fronts[i].supply_priority[side];
             f.merged_from[side] = _fronts[i].merged_from[side];
         }
     }
@@ -171,7 +175,8 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         auto &f = next[j];
         if (claimed[i] || overlap[i].size() != 1) continue;
         for (int side : {0, 1})
-            if (f.orders[side] != _fronts[i].orders[side]) f.merged_from[side] = _fronts[i].id;
+            if (f.orders[side] != _fronts[i].orders[side] ||
+                f.supply_priority[side] != _fronts[i].supply_priority[side]) f.merged_from[side] = _fronts[i].id;
     }
     std::map<uint64_t, std::vector<MilitaryCorps *>> assigned;
     for (auto &row : _corps) if (row.front) assigned[row.front].push_back(&row);

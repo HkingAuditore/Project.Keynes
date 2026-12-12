@@ -49,6 +49,7 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_POLICY_SET_WAGE = 11,        // count=mode, value
     MCMD_POLICY_SET_PROCUREMENT = 12, // value=bp
     MCMD_POLICY_SET_BUDGET = 13,      // value=total bp, ints=(wage bp, upkeep bp)
+    MCMD_POLICY_SET_TRANSPORT = 15, // count = haulage budget tier
     MCMD_POLICY_SET_RESERVE = 14, // count = catalog reserve tier
     MCMD_ARMY_CREATE = 20,            // cell, ints=(unit,count)*
     MCMD_ARMY_STATION = 21,           // army, ints optional
@@ -84,6 +85,7 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_SCOUT_EXPLORE = 53,
     MCMD_SCOUT_STOP = 54,
     MCMD_SCOUT_STATION = 55,
+    MCMD_FRONT_SET_SUPPLY_PRIORITY = 56,
 };
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and

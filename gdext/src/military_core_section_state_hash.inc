@@ -41,6 +41,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, f.war);
         h = mix_scalar<int64_t>(h, f.last_contact);
         for (auto order : f.orders) h = mix_scalar<uint8_t>(h, order);
+        for (auto priority : f.supply_priority) h = mix_scalar<uint8_t>(h, priority);
         for (auto id : f.merged_from) h = mix_scalar<uint64_t>(h, id);
         h = mix_scalar<uint64_t>(h, f.edges.size());
         for (auto key : f.edges) h = mix_scalar<uint32_t>(h, key);
@@ -207,6 +208,9 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, s.good);
         h = mix_scalar<int64_t>(h, s.qty);
         h = mix_scalar<int64_t>(h, s.value);
+        h = mix_scalar<int64_t>(h, s.freight);
+        h = mix_scalar<int32_t>(h, s.real_good);
+        h = mix_scalar<int8_t>(h, s.quality);
         h = mix_scalar<int64_t>(h, s.departure_day);
         h = mix_scalar<int64_t>(h, s.eta_day);
         h = mix_scalar<int32_t>(h, s.route_cost_q16);
@@ -345,6 +349,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint8_t>(h, p.wage_mode);
         h = mix_scalar<int64_t>(h, p.wage_absolute);
         h = mix_scalar<uint8_t>(h, p.reserve_policy);
+        h = mix_scalar<uint8_t>(h, p.transport_policy);
         h = mix_scalar<int32_t>(h, p.procurement_share_bp);
         if (p.budget_share_bp != 0 || p.budget_wage_bp != 6000 || p.budget_upkeep_bp != 2000) {
             h = mix_scalar<int32_t>(h, p.budget_share_bp);
