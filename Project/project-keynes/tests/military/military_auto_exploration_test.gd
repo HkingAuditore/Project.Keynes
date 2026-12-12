@@ -25,7 +25,7 @@ class PlayerFacade:
 		"headcount": 100, "attack_q16": 65536, "defense_q16": 32768,
 		"speed_q16": 98304, "organization_q16": 40000, "morale_q16": 30000,
 		"supply_ratio_q16": 50000, "ration_ratio_q16": 60000,
-		"pay_ratio_q16": 70000, "stance": 1, "mission": 0, "target_cell": -1,
+		"scout_actions": true, "pay_ratio_q16": 70000, "stance": 1, "mission": 0, "target_cell": -1,
 		"area_id": -1, "engagement": -1, "move_points_q16": 0,
 		"reinforce_enabled": true, "funds": 0, "name_seed": 3, "moved_day": 5,
 		"prev_cell": 99, "personnel": 100, "ration_stock": 10,
@@ -115,8 +115,7 @@ func _test_military_facade_shape() -> void:
 	var facade = MILITARY_FACADE_SCRIPT.new()
 	facade._configured = true
 	facade._world_ext = ext
-	var cells := PackedInt32Array([12, 13, 14])
-	var result: Dictionary = facade.explore_army(77, 12, cells, 3)
+	var result: Dictionary = facade.explore_army(77, 12, 3)
 	_expect(bool(result.get("ok", false)), "facade explore_army forwards the batch")
 	_expect(ext.batches.size() == 1, "facade sends exactly one command row")
 	if ext.batches.size() == 1:
@@ -125,8 +124,8 @@ func _test_military_facade_shape() -> void:
 			"facade uses the army.explore op")
 		_expect(int(row.get("army", 0)) == 77 and int(row.get("cell", -1)) == 12,
 			"facade forwards army and anchor")
-		_expect(row.get("cells", PackedInt32Array()) == cells,
-			"facade forwards the selection unchanged")
+		_expect(not row.has("cells"),
+			"facade leaves selection to the executor")
 		_expect(int(row.get("radius", 0)) == 3, "facade forwards the radius")
 
 
@@ -344,7 +343,7 @@ func _view_detail(exploration: Dictionary) -> Dictionary:
 		"headcount": 100, "attack_q16": 65536, "defense_q16": 32768,
 		"speed_q16": 98304, "organization_q16": 40000, "morale_q16": 30000,
 		"supply_ratio_q16": 50000, "ration_ratio_q16": 60000,
-		"pay_ratio_q16": 70000, "stance": 1, "mission": 3, "target_cell": -1,
+		"scout_actions": true, "pay_ratio_q16": 70000, "stance": 1, "mission": 3, "target_cell": -1,
 		"area_id": -1, "engagement": -1, "move_points_q16": 0,
 		"reinforce_enabled": true, "funds": 0, "name_seed": 3, "moved_day": 5,
 		"prev_cell": 99, "personnel": 100, "ration_stock": 10,

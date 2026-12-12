@@ -1,4 +1,4 @@
-// military_core_save.cpp - PKMI v7 restore of the whole Military state
+// military_core_save.cpp - PKMI v8 restore of the whole Military state
 // (owner: A1).
 //
 // Layout: every record is a little-endian fixed-width field sequence (no struct
@@ -366,6 +366,18 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     if (!r.valid_end()) { error = "pkmi_invalid_end"; return false; }
 
     // ---- rebuild the derived spans from the compacted arenas
+    std::vector<bool> scout_seen(tmp._policy_handle.size(), false);
+    for (size_t i = 0; i < tmp._armies.active.size(); ++i) {
+        const auto &a = tmp._armies;
+        if (!a.active[i] || !a.scout[i]) continue;
+        const auto owner = a.owner_slot[i];
+        if (size_t(owner) >= scout_seen.size() || scout_seen[owner] || a.scout[i] > SCOUT_RETURN_PENDING ||
+            a.reinforce_enabled[i] || a.cached_headcount[i] != 1 || tmp.corps_member(tmp.army_handle(int32_t(i))) ||
+            (a.scout[i] == SCOUT_RETURN_PENDING && (tmp.army_lane_pending(int32_t(i)) || a.path_len[i]))) {
+            error = "pkmi_bad_scout"; return false;
+        }
+        scout_seen[owner] = true;
+    }
     size_t max_path_end = 0;
     size_t max_tpl_end = 0;
     for (size_t i = 0; i < tmp._armies.active.size(); ++i) {

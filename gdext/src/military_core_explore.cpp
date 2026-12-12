@@ -635,6 +635,10 @@ void MilitaryCore::prepare_exploration_day(const MilitaryWorldDigest &digest) {
             continue;
         }
         const size_t s = (size_t)army_slot;
+        if (_armies.scout[s] && country_at_war(_armies.owner_slot[s])) {
+            cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
+            continue;
+        }
         if (task.phase == MILITARY_EXPLORATION_PAUSED_BATTLE) {
             if (_armies.engagement[s] >= 0 ||
                 _armies.stance[s] == (uint8_t)MILITARY_STANCE_EMBARKED) {

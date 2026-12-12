@@ -81,5 +81,39 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			saw_full = true
 	_expect("embarkation waits for an Economy receipt", saw_pending)
 	_expect("national quota forms from real recruits without manual embarkation", saw_full)
+	clock.current_day = 32.0
+	var scout := player.request_command(&"military.scout.create", {"cell": scenario._capital})
+	_expect("peace scout admitted from a garrison", scout.get("effective_day") == 32)
+	for day in [32, 33]:
+		_publish_day(host, clock, day)
+		_expect("scout day %d settles" % day, await _wait_golden_read_boundary(host, scenario.economy, day))
+	var after := military.country_snapshot(scenario._player)
+	_expect("only one scout leaves and the post remains staffed", after.armies.size() == 1
+		and after.soldiers_total == 4 and after.soldiers_garrisoned == 3 and after.soldiers_in_armies == 1)
+	var extra := military.submit([{"op": "scout.create", "country": scenario._player, "cell": scenario._capital}])
+	_expect("repeated scouting cannot drain the garrison", not extra.ok and extra.code == "scout_already_exists")
+	if after.armies.size() == 1:
+		var handle := int(after.armies[0].handle)
+		_expect("independent scout has exploration controls", military.army(handle).get("scout_actions") == true)
+		clock.current_day = 34.0
+		var task := player.request_command(&"military.army.explore", {"army": handle, "cell": scenario._capital,
+			"cells": PackedInt32Array([scenario._capital]), "radius": 1})
+		_expect("peaceful exploration routed through controller", task.get("effective_day") == 34)
+		_publish_day(host, clock, 34)
+		_expect("exploration day settles", await _wait_golden_read_boundary(host, scenario.economy, 34))
+		var route: Dictionary = military.army(handle).get("exploration", {})
+		_expect("executor builds the actual exploration ring, not the supplied single cell",
+			route.get("started_day") == 34 and int(route.get("selected", 0)) > 1)
+		clock.current_day = 35.0
+		var station := player.request_command(&"military.army.station", {"army": handle})
+		_expect("scout can return to the post", station.get("effective_day") == 35)
+		for day in [35, 36]:
+			_publish_day(host, clock, day)
+			_expect("return day %d settles" % day, await _wait_golden_read_boundary(host, scenario.economy, day))
+			var returned := military.country_snapshot(scenario._player)
+			var transit := 1 if day == 35 else 0
+			_expect("scout does not leave custody before the economy receipt on D%d" % day,
+				returned.armies.size() == transit and returned.soldiers_garrisoned == 4 - transit
+				and returned.soldiers_in_armies == transit and returned.soldiers_total == 4)
 	player.queue_free()
 	return {}

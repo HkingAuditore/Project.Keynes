@@ -139,7 +139,7 @@ const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
 const COMMAND_MILITARY_CORPS_ASSIGN_FRONT := &"military.corps.assign_front"
 const COMMAND_MILITARY_CORPS_RECALL := &"military.corps.recall"
 const COMMAND_MILITARY_FRONT_SET_ORDER := &"military.front.set_order"
-const COMMAND_MILITARY_ARMY_CREATE := &"military.army.create"
+const COMMAND_MILITARY_SCOUT_CREATE := &"military.scout.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
 
@@ -503,11 +503,9 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "编制需要成对的兵种和人数。")
 			if not args.get("name", "") is String or not args.get("priority", 1) is int:
 				return _result(false, "invalid_args", "军团名称或补员优先级格式错误。")
-		COMMAND_MILITARY_ARMY_CREATE:
-			var cell := int(args.get("cell", -1))
-			var units = args.get("units", {})
-			if cell < 0 or not units is Dictionary or units.is_empty():
-				return _result(false, "invalid_args", "编成部队需要所在格和驻军兵种。")
+		COMMAND_MILITARY_SCOUT_CREATE:
+			if not args.get("cell") is int or args.cell < 0:
+				return _result(false, "invalid_args", "请选择探路队出发地。")
 		COMMAND_MILITARY_ARMY_STATION, COMMAND_MILITARY_ARMY_STOP, \
 				COMMAND_MILITARY_ARMY_DISBAND:
 			if int(args.get("army", 0)) <= 0:

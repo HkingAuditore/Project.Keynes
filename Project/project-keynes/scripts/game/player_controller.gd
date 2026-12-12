@@ -138,7 +138,7 @@ const COMMAND_MILITARY_CORPS_REMOVE = PlayerCommandValidation.COMMAND_MILITARY_C
 const COMMAND_MILITARY_CORPS_ASSIGN_FRONT = PlayerCommandValidation.COMMAND_MILITARY_CORPS_ASSIGN_FRONT
 const COMMAND_MILITARY_CORPS_RECALL = PlayerCommandValidation.COMMAND_MILITARY_CORPS_RECALL
 const COMMAND_MILITARY_FRONT_SET_ORDER = PlayerCommandValidation.COMMAND_MILITARY_FRONT_SET_ORDER
-const COMMAND_MILITARY_ARMY_CREATE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_CREATE
+const COMMAND_MILITARY_SCOUT_CREATE = PlayerCommandValidation.COMMAND_MILITARY_SCOUT_CREATE
 const COMMAND_MILITARY_ARMY_STATION = PlayerCommandValidation.COMMAND_MILITARY_ARMY_STATION
 const COMMAND_MILITARY_ARMY_MOVE = PlayerCommandValidation.COMMAND_MILITARY_ARMY_MOVE
 const COMMAND_MILITARY_AREA_CONTROL = PlayerCommandValidation.COMMAND_MILITARY_AREA_CONTROL
@@ -366,9 +366,6 @@ func set_cell_situation_picker(picker: Callable) -> void:
 func _on_tile_tapped(world_pos: Vector2) -> void:
 	WorldInput._on_tile_tapped(self, world_pos)
 
-
-func _on_tile_right_tapped(world_pos: Vector2) -> void:
-	WorldInput._on_tile_right_tapped(self, world_pos)
 
 
 ## 军务档案拾取入口：命中部队/战线时打开右栏档案并返回 true（本次点击不再选格）。

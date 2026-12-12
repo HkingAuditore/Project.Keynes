@@ -270,7 +270,7 @@ func _run() -> int:
 		"value": soldier_cohort, "effective_day": _day + 2}])
 	_expect("force.set_target freezes the roster before the embark",
 		bool(frozen.get("ok", false)), str(frozen))
-	var created: Dictionary = facade.submit([{"op": "army.create", "country": player,
+	var created: Dictionary = facade.submit([{"op": "test.army.create", "country": player,
 		"cell": capital, "units": {}, "effective_day": _day + 2}])
 	_expect("army.create accepted", bool(created.get("ok", false)), str(created))
 	var foreign := _foreign_target(map, country, player)
@@ -421,7 +421,7 @@ func _run() -> int:
 		personnel_before = int(before_move.get("personnel", -1))
 		var ration_before := int(before_move.get("ration_stock", 0))
 		var cell_before := int(before_move.get("cell", -1))
-		var moved: Dictionary = facade.submit([{"op": "army.move", "army": handle,
+		var moved: Dictionary = facade.submit([{"op": "test.army.move", "army": handle,
 			"cell": march_cell, "effective_day": _day + 2}])
 		_expect("army.move accepted", bool(moved.get("ok", false)), str(moved))
 		await _advance_to(_day + 6)
@@ -478,8 +478,8 @@ func _run() -> int:
 				break
 			if split_unit >= 0 and split_heads > 0:
 				var split_result: Dictionary = facade.submit([
-					{"op": "army.stop", "army": handle, "effective_day": _day + 2},
-					{"op": "army.split", "country": player, "army": handle,
+					{"op": "test.army.stop", "army": handle, "effective_day": _day + 2},
+					{"op": "test.army.split", "country": player, "army": handle,
 						"units": {split_unit: split_heads}, "effective_day": _day + 2},
 				])
 				_expect("army.stop and army.split accepted on the sealed day",
@@ -522,7 +522,7 @@ func _run() -> int:
 				var detach_target := _march_target(map, facade, detached, detached_cell, 4)
 				if detach_target >= 0:
 					var detach_order_day := _day + 2
-					var detach_move: Dictionary = facade.submit([{"op": "army.move", "army": detached,
+					var detach_move: Dictionary = facade.submit([{"op": "test.army.move", "army": detached,
 						"cell": detach_target, "effective_day": detach_order_day}])
 					_expect("detached army.move accepted on the sealed day",
 						bool(detach_move.get("ok", false))
@@ -568,7 +568,7 @@ func _run() -> int:
 				var det_cell_now := int(facade.army(detached).get("cell", -1))
 				if det_cell_now != parent_cell_now:
 					var rally_order_day := _day + 2
-					var rally: Dictionary = facade.submit([{"op": "army.move", "army": detached,
+					var rally: Dictionary = facade.submit([{"op": "test.army.move", "army": detached,
 						"cell": parent_cell_now, "effective_day": rally_order_day}])
 					_expect("rally accepted on the sealed day",
 						bool(rally.get("ok", false))
@@ -584,7 +584,7 @@ func _run() -> int:
 							and int(returned.get("moved_day", -1)) == rally_arrival_day)
 				var total_before := _army_personnel(facade, handle) \
 					+ _army_personnel(facade, detached)
-				var partial: Dictionary = facade.submit([{"op": "army.transfer",
+				var partial: Dictionary = facade.submit([{"op": "test.army.transfer",
 					"country": player, "army": handle, "other": detached,
 					"units": {-1: 1}, "effective_day": _day + 2}])
 				_expect("army.transfer (partial) accepted",
@@ -598,7 +598,7 @@ func _run() -> int:
 				_expect("partial transfer conserves personnel",
 					total_before > 0 and after_partial == total_before,
 					"%d -> %d" % [total_before, after_partial])
-				var whole: Dictionary = facade.submit([{"op": "army.transfer",
+				var whole: Dictionary = facade.submit([{"op": "test.army.transfer",
 					"country": player, "army": handle, "other": detached,
 					"units": {-1: 1000000}, "effective_day": _day + 2}])
 				_expect("army.transfer (whole formation) accepted",
@@ -634,8 +634,8 @@ func _run() -> int:
 		var people_at_station := await _cell_population(econ, station_cell)
 		var soldiers_at_station := await _cell_soldiers(econ, station_cell)
 		var station: Dictionary = facade.submit([
-			{"op": "army.stop", "country": player, "army": handle, "effective_day": _day + 2},
-			{"op": "army.station", "country": player, "army": handle, "effective_day": _day + 2}])
+			{"op": "test.army.stop", "country": player, "army": handle, "effective_day": _day + 2},
+			{"op": "test.army.station", "country": player, "army": handle, "effective_day": _day + 2}])
 		_expect("army.station accepted", bool(station.get("ok", false)), str(station))
 		await _advance_to(_day + 4)
 		var people_after_station := await _cell_population(econ, station_cell)

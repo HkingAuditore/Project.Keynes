@@ -95,17 +95,13 @@ static func army_dossier(host, handle: int, same_cell: Array = []) -> Dictionary
 	var explore_reason = ""
 	if engaged:
 		explore_reason = "交战中无法开始探路。"
-	var actions = [
-		{"id": "locate", "label": "定位", "enabled": true},
-		{"id": "move", "label": "移动", "enabled": own},
-		{"id": "area", "label": "军事控制", "enabled": own},
-		{"id": "explore", "label": "探路", "enabled": own and not engaged,
-			"reason": explore_reason},
-		{"id": "stop", "label": "停止任务",
-			"enabled": own and (int(detail.get("mission", 0)) != 0 or explore_live)},
-		{"id": "station", "label": "驻防回营", "enabled": own and not engaged},
-		{"id": "disband", "label": "解散部队", "enabled": own and not engaged},
-	]
+	var actions = [{"id": "locate", "label": "定位", "enabled": true}]
+	if own and detail.get("scout_actions", false):
+		actions.append_array([
+			{"id": "explore", "label": "探路", "enabled": not engaged, "reason": explore_reason},
+			{"id": "stop", "label": "停止任务", "enabled": explore_live},
+			{"id": "station", "label": "驻防回营", "enabled": not engaged},
+		])
 	var remaining = 0
 	var path = detail.get("path", null)
 	if path is PackedInt32Array or path is Array:

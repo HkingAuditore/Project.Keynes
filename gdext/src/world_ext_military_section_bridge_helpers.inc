@@ -156,6 +156,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.assign_front", MCMD_CORPS_ASSIGN_FRONT},
     {"corps.recall", MCMD_CORPS_RECALL},
     {"front.set_order", MCMD_FRONT_SET_ORDER},
+    {"scout.create", MCMD_SCOUT_CREATE},
     {"army.create", MCMD_ARMY_CREATE},
     {"army.station", MCMD_ARMY_STATION},
     {"army.transfer", MCMD_ARMY_TRANSFER},
@@ -516,7 +517,27 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         error = "military_command_op_missing";
         return false;
     }
-    const uint16_t op = op_from_name(String(row["op"]));
+    const String name = row["op"];
+    const bool fixture = name.begins_with("test.army.");
+    uint16_t op = op_from_name(fixture ? name.substr(5) : name);
+    if (fixture) {
+        // Explicit low-level lane fixtures, never a flag supplied by gameplay.
+        auto *os = OS::get_singleton();
+        auto *display = DisplayServer::get_singleton();
+        if (!os || !os->has_feature("editor") || !display || display->get_name() != "headless" ||
+            row.has("caller_sequence")) { error = "front_command_required"; return false; }
+        const auto args = os->get_cmdline_args();
+        bool test_script = false;
+        for (int64_t i = 1; i < args.size(); ++i)
+            if ((args[i - 1] == "--script" || args[i - 1] == "-s") &&
+                args[i].simplify_path().begins_with("res://tests/") && args[i].ends_with(".gd")) test_script = true;
+        if (!test_script) { error = "front_command_required"; return false; }
+    } else if (op >= MCMD_ARMY_CREATE && op <= MCMD_ARMY_EXPLORE) {
+        if (op == MCMD_ARMY_EXPLORE) op = MCMD_SCOUT_EXPLORE;
+        else if (op == MCMD_ARMY_STOP) op = MCMD_SCOUT_STOP;
+        else if (op == MCMD_ARMY_STATION) op = MCMD_SCOUT_STATION;
+        else { error = "front_command_required"; return false; }
+    }
     if (op == MCMD_NONE) {
         error = "military_command_op_unknown";
         return false;

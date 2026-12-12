@@ -162,22 +162,6 @@ func _military_cell_model(host, facade, snapshot: Dictionary, country: Dictionar
 	var pending = maxi(0, int(snapshot.get("pending_enlist", 0)))
 	var owner_slot = int(snapshot.get("owner_slot", -1))
 	var controller_slot = int(snapshot.get("controller_slot", -1))
-	var army_units: Dictionary = {}
-	var garrison_lots = snapshot.get("garrison_lots", [])
-	if garrison_lots is Array:
-		for raw in garrison_lots:
-			if not raw is Dictionary:
-				continue
-			var lot: Dictionary = raw
-			if int(lot.get("country_slot", -1)) != owner_slot:
-				continue
-			var unit = int(lot.get("unit", -1))
-			var count = maxi(0, int(lot.get("count", 0)))
-			if unit >= 0 and count > 0:
-				army_units[unit] = int(army_units.get(unit, 0)) + count
-	var army_heads = 0
-	for count in army_units.values():
-		army_heads += int(count)
 	var building_rows: Array = catalog.get("buildings", [])
 	# 本格的建筑维护行（D7）：有实物快照就按建筑类型各读各的满足率/可用天数/失修，
 	# 没有（旧 DLL / 未接通）就退回国家级 `disrepair` 旗标，行为与旧版一致。
@@ -209,9 +193,7 @@ func _military_cell_model(host, facade, snapshot: Dictionary, country: Dictionar
 		"troops": h._Military_delegate._military_troop_rows(h, snapshot),
 		"training": h._Military_delegate._military_training_rows(h, snapshot, catalog.get("units", {})),
 		"army_create": {
-			"enabled": can_build and army_heads > 0,
-			"heads": army_heads,
-			"units": army_units,
+			"enabled": snapshot.get("can_create_scout", false),
 		},
 		"buildings": buildings,
 	}

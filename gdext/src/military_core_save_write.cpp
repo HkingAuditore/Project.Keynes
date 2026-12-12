@@ -49,6 +49,7 @@ void write_armies(Writer &w, const MilitaryArmyStore &s) {
         w.i32(s.path_len[i]);
         w.i32(s.path_cursor[i]);
         w.u8(s.reinforce_enabled[i]);
+        w.u8(s.scout[i]);
         w.i32(s.template_offset[i]);
         w.i32(s.template_len[i]);
         w.u64(s.commander_slot[i]);

@@ -62,6 +62,8 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
     out["ok"] = true;
     out["handle"] = static_cast<int64_t>(core->army_handle(slot));
     out["owner_slot"] = static_cast<int64_t>(armies.owner_slot[s]);
+    out["scout_actions"] = armies.scout[s] == pk::SCOUT_READY && !core->army_lane_pending(int32_t(s)) &&
+        !core->country_at_war(armies.owner_slot[s]);
     out["cell"] = static_cast<int64_t>(armies.cell[s]);
     out["next_cell"] = static_cast<int64_t>(armies.next_cell[s]);
     out["headcount"] = armies.cached_headcount[s];
@@ -275,6 +277,9 @@ Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer
     out["ok"] = true;
     out["cell"] = static_cast<int64_t>(c);
     out["owner_slot"] = static_cast<int64_t>(owner_slot);
+    MilitaryCommand scout;
+    scout.op = MCMD_SCOUT_CREATE; scout.cell = c; scout.country = uint64_t(observer);
+    out["can_create_scout"] = core->scout_error(scout) == nullptr;
     out["controller_slot"] = static_cast<int64_t>(
         controller >= 0 ? controller : owner_slot);
     out["post_count"] = static_cast<int64_t>(core->posts_for_cell(c, owner_slot));

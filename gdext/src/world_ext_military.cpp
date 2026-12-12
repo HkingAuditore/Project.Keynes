@@ -73,6 +73,8 @@
 #include "world_ext_internal_military_intents.h"
 
 #include <godot_cpp/variant/utility_functions.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/display_server.hpp>
 
 #include <algorithm>
 #include <climits>
@@ -551,7 +553,7 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
                 if (row.command.op == MCMD_POLICY_SET_BUDGET ||
                         row.command.op == MCMD_POLICY_SET_PROCUREMENT)
                     row.command.count = row.caller_sequence;
-                if ((row.command.op >= MCMD_CORPS_CREATE && row.command.op <= MCMD_FRONT_SET_ORDER) ||
+                if ((row.command.op >= MCMD_CORPS_CREATE && row.command.op <= MCMD_SCOUT_STATION) ||
                     row.command.op == MCMD_TRAIN || row.command.op == MCMD_ARMY_CREATE ||
                     row.command.op == MCMD_ARMY_MOVE || row.command.op == MCMD_ARMY_AREA_CONTROL ||
                     row.command.op == MCMD_ARMY_EXPLORE) {

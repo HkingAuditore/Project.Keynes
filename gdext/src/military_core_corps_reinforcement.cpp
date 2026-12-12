@@ -165,6 +165,11 @@ static void return_to_post(MilitaryCore &core, int32_t slot, int32_t cell, int64
 void MilitaryCore::settle_corps_return(const MilitaryIntentReceipt &receipt) {
     int32_t slot = -1;
     if (!resolve_army(receipt.source_id, slot)) return;
+    if (_armies.scout[slot] == SCOUT_RETURN_PENDING && receipt.cell == _armies.cell[slot]) {
+        _armies.scout[slot] = SCOUT_READY;
+        if (receipt.ok && receipt.committed_count == 1) return_to_post(*this, slot, receipt.cell, 1);
+        return;
+    }
     for (auto &row : _corps) {
         auto it = std::find_if(row.returns.begin(), row.returns.end(), [&](const auto &move) {
             return move.army == receipt.source_id && move.cell == receipt.cell;
@@ -179,7 +184,7 @@ void MilitaryCore::settle_corps_return(const MilitaryIntentReceipt &receipt) {
 
 void MilitaryCore::settle_corps_embark(int32_t slot, int64_t committed) {
     const auto pending = army_lane_pending(slot);
-    if (committed >= pending || !corps_member(army_handle(slot))) return;
+    if (committed >= pending || (!_armies.scout[slot] && !corps_member(army_handle(slot)))) return;
     return_to_post(*this, slot, _armies.cell[slot], pending - std::max<int64_t>(0, committed));
 }
 

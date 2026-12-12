@@ -111,6 +111,7 @@ int32_t MilitaryCore::create_army(int32_t country_slot, int32_t cell) {
     _armies.path_len[s] = 0;
     _armies.path_cursor[s] = 0;
     _armies.reinforce_enabled[s] = 0;
+    _armies.scout[s] = SCOUT_NONE;
     _armies.template_offset[s] = 0;
     _armies.template_len[s] = 0;
     _armies.commander_slot[s] = 0;   // v1: commander slot always open (6.4)
@@ -165,6 +166,11 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
     }
     if (s < _army_lane_pending.size()) _army_lane_pending[s] = 0;
     index_remove(army_slot);
+    if (_armies.scout[s]) {
+        // Cancelled tasks no longer have a reverse index, but still reference the handle.
+        for (auto &task : _explorations) if (task.army_handle == handle) task.active = false;
+        _armies.scout[s] = SCOUT_NONE;
+    }
     _armies.active[s] = 0;
     set_army_engagement(army_slot, -1);
     _armies.cell[s] = -1;

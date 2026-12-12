@@ -11,6 +11,48 @@
 namespace pk {
 using namespace mil;
 
+bool MilitaryCore::country_at_war(int32_t slot) const {
+    for (const auto &war : _wars)
+        if (war.active && (war.attacker_slot == slot || war.defender_slot == slot)) return true;
+    return false;
+}
+
+const char *MilitaryCore::scout_error(const MilitaryCommand &cmd) const {
+    const int32_t owner = country_slot_for_handle(cmd.country);
+    if (owner < 0) return "command_unknown_country";
+    if (country_at_war(owner)) return "front_command_required";
+    if (cmd.op == MCMD_SCOUT_CREATE) {
+        if (size_t(cmd.cell) >= _last_digest.cell_owner_slot.size() || _last_digest.cell_owner_slot[cmd.cell] != owner)
+            return "not_own_territory";
+        if (controller_of(cmd.cell) >= 0 && controller_of(cmd.cell) != owner) return "cell_occupied";
+        for (size_t i = 0; i < _armies.active.size(); ++i)
+            if (_armies.active[i] && _armies.owner_slot[i] == owner && _armies.scout[i])
+                return "scout_already_exists";
+        for (const auto &training : _training)
+            if (training.cell == cmd.cell && training.country_slot == owner && training.count > 0) return "scout_post_training";
+        int64_t posted = 0;
+        military_for_each_lot(*this, MILITARY_LOT_GARRISON, cmd.cell, [&](int32_t lot) {
+            if (_lots.country_slot[lot] == owner) posted += _lots.count[lot];
+        });
+        if (posted < 2 || size_t(cmd.cell) >= _last_digest.cell_soldiers.size() ||
+            _last_digest.cell_soldiers[cmd.cell] < 2) return "command_no_local_garrison";
+        return nullptr;
+    }
+    int32_t slot = -1;
+    if (!resolve_army(cmd.army, slot)) return "command_unknown_army";
+    if (_armies.owner_slot[slot] != owner) return "command_not_owner";
+    if (corps_member(cmd.army)) return "corps_managed_army";
+    if (!_armies.scout[slot]) return "front_command_required";
+    if (army_lane_pending(slot) || _armies.scout[slot] == SCOUT_RETURN_PENDING) return "scout_personnel_pending";
+    if (_armies.engagement[slot] >= 0) return "command_army_in_engagement";
+    if (cmd.op == MCMD_SCOUT_STATION) {
+        const auto cell = _armies.cell[slot];
+        if (size_t(cell) >= _last_digest.cell_owner_slot.size() || _last_digest.cell_owner_slot[cell] != owner ||
+            (controller_of(cell) >= 0 && controller_of(cell) != owner)) return "not_own_territory";
+    }
+    return nullptr;
+}
+
 bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error) const {
     error.clear();
     if (!_configured) {
@@ -59,6 +101,15 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
     auto unit_ok = [&](int32_t unit) -> bool {
         return unit >= 0 && unit < (int32_t)_catalog.units.size();
     };
+    if (command.op >= MCMD_SCOUT_CREATE && command.op <= MCMD_SCOUT_STATION) {
+        if (const auto *reason = scout_error(command)) { error = reason; return false; }
+        if (command.op != MCMD_SCOUT_EXPLORE) return true;
+        if (!command.cells.empty()) { error = "command_bad_exploration_cells"; return false; }
+        auto task = command;
+        task.op = MCMD_ARMY_EXPLORE;
+        if (!task.value) task.cells.push_back(task.cell); // validate anchor only; the executor builds the ring
+        return validate_command(task, error);
+    }
     if (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER)
         return validate_corps(command, error);
     if (command.op >= MCMD_ARMY_STATION && command.op <= MCMD_ARMY_EXPLORE &&

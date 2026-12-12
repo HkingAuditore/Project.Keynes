@@ -592,6 +592,7 @@ void MilitaryCore::reset_state() {
     a.path_len.assign(cap, 0);
     a.path_cursor.assign(cap, 0);
     a.reinforce_enabled.assign(cap, 0);
+    a.scout.assign(cap, SCOUT_NONE);
     a.template_offset.assign(cap, 0);
     a.template_len.assign(cap, 0);
     a.commander_slot.assign(cap, 0);

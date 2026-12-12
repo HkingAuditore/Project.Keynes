@@ -8,21 +8,17 @@ const InspectorScene = preload("res://scenes/ui/inspector_panel.tscn")
 var failures := 0
 
 class FacadeStub extends RefCounted:
-	var reachable := true
+	var scout := true
 	var owner := 1
 	var previews := 0
 	func army(handle: int) -> Dictionary:
 		return {"ok": true, "handle": handle, "owner_slot": owner, "cell": 0,
-			"headcount": 1240, "mission": 1, "target_cell": 3, "stance": 1,
+			"scout_actions": scout, "headcount": 1240, "mission": 1, "target_cell": 3, "stance": 1,
 			"attack_q16": 1245184, "defense_q16": 983040, "speed_q16": 65536,
 			"morale_q16": 54000, "supply_ratio_q16": 42000, "pay_ratio_q16": 65536,
 			"ration_ratio_q16": 65536, "path": PackedInt32Array([0, 1, 3]),
 			"composition": [{"unit": 0, "count": 1240, "quality_q8": 256}],
 			"supply_days": PackedInt64Array([12, 8, 6, 0, 15, 20])}
-	func preview_path(_army: int, cell: int) -> Dictionary:
-		previews += 1
-		return {"ok": true, "cells": PackedInt32Array([0, 1, cell]), "days": 3} \
-			if reachable else {"ok": false, "reason": "military_path_unreachable"}
 	func set_render_selection(_army: int) -> void:
 		pass
 
@@ -70,40 +66,21 @@ func _run() -> void:
 	var controller := OrderController.new()
 	controller._player_country_handle = 0x100000001
 	root.add_child(controller)
-	expect("own army enters targeting", controller.begin_military_arm_order(9, "move").ok)
+	for mode in ["move", "area"]:
+		expect("legacy draft refused: " + mode, not controller.begin_military_arm_order(9, mode).ok)
+	controller.facade.scout = false
+	expect("regular formations cannot scout", not controller.begin_military_arm_order(9, "explore").ok)
+	controller.facade.scout = true
+	controller.begin_military_arm_order(9, "explore")
 	controller.military_arm_order_click(3)
-	controller.military_arm_order_click(3)
-	expect("repeated map taps only preview", controller.commands.is_empty())
-	expect("preview is ready and carries ETA", controller.military_arm_order().ready \
-		and controller.military_arm_order().days == 3)
-	var before := controller.facade.previews
-	controller.confirm_military_arm_order()
-	expect("confirm rechecks native path", controller.facade.previews == before + 1)
-	expect("one move submitted and targeting cleared", controller.commands.size() == 1 \
-		and controller.commands[0].args.cell == 3 and controller.military_arm_order().mode == "")
-	controller.begin_military_arm_order(9, "move")
-	controller.military_arm_order_click(3)
-	controller.facade.reachable = false
-	controller.confirm_military_arm_order()
-	expect("stale unreachable preview cannot submit", controller.commands.size() == 1 \
-		and not controller.military_arm_order().ready and controller.military_arm_order().mode == "move")
-	controller.facade.reachable = true
 	controller.military_arm_order_click(4)
+	expect("repeated taps only preview", controller.commands.is_empty())
 	controller.accept = false
 	controller.confirm_military_arm_order()
 	expect("rejected command preserves target for retry", controller.military_arm_order().target == 4)
 	controller.cancel_military_arm_order()
-	expect("cancel clears preview", controller.layers.route.is_empty() \
-		and not controller.military_arm_order().ready)
+	expect("cancel clears preview", controller.layers.route.is_empty() and not controller.military_arm_order().ready)
 	controller.accept = true
-	controller.begin_military_arm_order(9, "area", 1)
-	controller.military_arm_order_click(3)
-	controller.set_military_arm_order_radius(4)
-	expect("radius updates draft", controller.military_arm_order().radius == 4)
-	controller.confirm_military_arm_order()
-	expect("area command uses previewed radius and cells", controller.commands[-1].id == \
-		ControllerScript.COMMAND_MILITARY_AREA_CONTROL and controller.commands[-1].args.radius == 4 \
-		and controller.commands[-1].args.cells == PackedInt32Array([3, 7]))
 	expect("explore enters targeting with configurable radius",
 		controller.begin_military_arm_order(9, "explore", 2).ok)
 	controller.military_arm_order_click(5)
@@ -111,11 +88,11 @@ func _run() -> void:
 	expect("explore radius updates draft and cells", controller.military_arm_order().radius == 5 \
 		and controller.military_arm_order().cell_count == 2)
 	controller.confirm_military_arm_order()
-	expect("explore command submits chosen radius and cells", controller.commands[-1].id == \
+	expect("explore submits radius and anchor; only executor chooses cells", controller.commands[-1].id == \
 		&"military.army.explore" and controller.commands[-1].args.radius == 5 \
-		and controller.commands[-1].args.cells == PackedInt32Array([5, 10]))
+		and controller.commands[-1].args.cell == 5 and not controller.commands[-1].args.has("cells"))
 	controller.facade.owner = 2
-	expect("foreign army cannot target", not controller.begin_military_arm_order(9, "move").ok)
+	expect("foreign army cannot target", not controller.begin_military_arm_order(9, "explore").ok)
 	controller.facade.owner = 1
 	var vm := ViewModelScript.new()
 	vm.configure({"military": {"available": true, "country_handle": 0x100000001,
@@ -127,10 +104,11 @@ func _run() -> void:
 	var dossier = DossierScene.instantiate()
 	host.add_child(dossier)
 	dossier.set_model(vm.army_dossier(9))
-	expect("own commands and stop available", dossier.get_node("%MoveButton").visible \
-		and not dossier.get_node("%StopButton").disabled)
+	expect("only scout controls are shown", dossier.get_node("%ExploreButton").visible \
+		and dossier.get_node("%StopButton").visible and not dossier.get_node("%MoveButton").visible \
+		and not dossier.get_node("%AreaButton").visible)
 	var count := dossier.find_children("*", "", true, false).size()
-	dossier.set_order_state({"army": 9, "mode": "move", "ready": true, "days": 3, "target": 3})
+	dossier.set_order_state({"army": 9, "mode": "explore", "ready": true, "days": 3, "target": 3})
 	dossier.set_model(vm.army_dossier(9))
 	expect("daily patch preserves targeting and nodes", dossier.get_node("%OrderDraft").visible \
 		and dossier.find_children("*", "", true, false).size() == count)
@@ -149,7 +127,7 @@ func _run() -> void:
 		await process_frame
 		await process_frame
 		var scroll := dossier.get_node("%Scroll") as Control
-		var move := dossier.get_node("%MoveButton") as Control
+		var move := dossier.get_node("%ExploreButton") as Control
 		var confirm := dossier.get_node("%ConfirmOrder") as Control
 		expect("fixed commands fit width %d" % width, move.get_global_rect().end.x <= \
 			dossier.get_global_rect().end.x + 1 and confirm.get_global_rect().end.y <= \
@@ -186,12 +164,12 @@ func _check_wiring(controller, vm) -> void:
 	expect("enter animation keeps right edge inside viewport", inspector.get_global_rect().end.x <= \
 		root.get_visible_rect().end.x - UITokens.ARCHIVE_EDGE_INSET + 1)
 	var view = inspector._military_dossier
-	view.get_node("%MoveButton").pressed.emit()
+	view.get_node("%ExploreButton").pressed.emit()
 	expect("begin targeting retains dossier", inspector.military_dossier_open() \
 		and view.get_node("%OrderDraft").visible)
 	ui.open_military_dossier("army", 9, 0)
 	expect("reselecting same army preserves draft", inspector.military_dossier_open() \
-		and controller.military_arm_order().mode == "move")
+		and controller.military_arm_order().mode == "explore")
 	controller.military_arm_order_click(3)
 	expect("ready draft focuses confirm", view.get_node("%ConfirmOrder").has_focus())
 	expect("focused confirm keeps dark ink", (view.get_node("%ConfirmOrder") as Button).get_theme_color(
@@ -215,11 +193,11 @@ func _check_wiring(controller, vm) -> void:
 	await process_frame
 	expect("keyboard confirm submits exactly once", controller.commands.size() == command_count + 1 \
 		and controller.military_arm_order().mode == "")
-	view.get_node("%MoveButton").pressed.emit()
+	view.get_node("%ExploreButton").pressed.emit()
 	view.get_node("%CancelOrder").pressed.emit()
 	expect("cancel retains dossier", inspector.military_dossier_open() \
 		and controller.military_arm_order().mode == "")
-	view.get_node("%AreaButton").pressed.emit()
+	view.get_node("%ExploreButton").pressed.emit()
 	controller.military_arm_order_click(3)
 	var escape := InputEventKey.new()
 	escape.keycode = KEY_ESCAPE
@@ -227,7 +205,7 @@ func _check_wiring(controller, vm) -> void:
 	inspector._unhandled_key_input(escape)
 	expect("first escape only cancels draft", inspector.military_dossier_open() \
 		and controller.military_arm_order().mode == "")
-	view.get_node("%MoveButton").pressed.emit()
+	view.get_node("%ExploreButton").pressed.emit()
 	var right_click := InputEventMouseButton.new()
 	right_click.button_index = MOUSE_BUTTON_RIGHT
 	right_click.pressed = true
@@ -250,12 +228,12 @@ func _screenshots(dossier, vm, controller) -> void:
 		root.size = viewport_size
 		dossier.size = Vector2(520, viewport_size.y - 110)
 		dossier.position = Vector2(viewport_size.x - 536, 90)
-		for mode in ["", "move", "area", "foreign"]:
+		for mode in ["", "explore", "foreign"]:
 			controller.facade.owner = 2 if mode == "foreign" else 1
 			dossier.set_model(vm.army_dossier(9))
 			dossier.set_order_state({"army": 9, "mode": mode if mode != "foreign" else "",
 				"ready": true, "target": 3, "days": 3, "radius": 2, "cell_count": 19,
-				"message": "路线已标出；可改选目标，或确认行军。"})
+				"message": "探查范围已标出，请确认。"})
 			await create_timer(0.5).timeout
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png("res://tmp/military_order_qa/%dx%d_%s.png" % [

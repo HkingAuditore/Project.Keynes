@@ -48,7 +48,7 @@ const std::vector<int32_t> &MilitaryCore::exploration_trail(int32_t observer_slo
 bool MilitaryCore::has_exploration_work(int64_t through_day) const {
     if (!_exploration_trail.empty()) return true;
     for (const MilitaryCommand &cmd : _pending) {
-        if (cmd.op == MCMD_ARMY_EXPLORE &&
+        if ((cmd.op == MCMD_ARMY_EXPLORE || cmd.op == MCMD_SCOUT_EXPLORE) &&
             (through_day < 0 || cmd.effective_day <= through_day)) return true;
     }
     for (const MilitaryExplorationTask &task : _explorations) {

@@ -141,6 +141,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, a.path_cursor[i]);
         h = mix_scalar<int32_t>(h, a.path_len[i]);
         h = mix_scalar<uint8_t>(h, a.reinforce_enabled[i]);
+        h = mix_scalar<uint8_t>(h, a.scout[i]);
         h = mix_scalar<int32_t>(h, a.template_len[i]);
         h = mix_scalar<int64_t>(h, a.cached_headcount[i]);
         h = mix_scalar<int64_t>(h, a.cached_attack_q16[i]);

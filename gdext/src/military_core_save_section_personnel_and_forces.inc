@@ -159,6 +159,7 @@
                 store.path_len.assign(cap, 0);
                 store.path_cursor.assign(cap, 0);
                 store.reinforce_enabled.assign(cap, 0);
+                store.scout.assign(cap, SCOUT_NONE);
                 store.template_offset.assign(cap, 0);
                 store.template_len.assign(cap, 0);
                 store.commander_slot.assign(cap, 0);
@@ -200,6 +201,7 @@
                     store.path_len[s] = r.i32();
                     store.path_cursor[s] = r.i32();
                     store.reinforce_enabled[s] = r.u8();
+                    store.scout[s] = r.u8();
                     store.template_offset[s] = r.i32();   // compacted numbering
                     store.template_len[s] = r.i32();
                     store.commander_slot[s] = r.u64();

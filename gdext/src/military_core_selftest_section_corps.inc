@@ -147,5 +147,44 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     fc.run_corps_reinforcement(fragments.dg);
     ST_CHECK(fc._corps[0].incoming.size() == 1 && fc._corps[1].incoming.size() == 1 && fc.country_soldiers(0) == 4,
         "two one-person surpluses split nationally instead of repeatedly favoring the first corps");
+    Sim scouting;
+    ST_CHECK(scouting.init(t, 937), "scout custody fixture");
+    ST_STEP(scouting, 1);
+    auto &sc = scouting.core;
+    sc._last_digest.cell_owner_slot[origin] = 0;
+    sc._last_digest.cell_soldiers[origin] = 2;
+    const int guard = sc.lot_find_or_create(MILITARY_LOT_GARRISON, origin, 0, 0, 256);
+    sc._lots.count[guard] = 1;
+    MilitaryCommand scout;
+    scout.country = handle_for(0); scout.op = MCMD_SCOUT_CREATE; scout.cell = origin;
+    ST_CHECK(sc.scout_error(scout), "a stale digest cannot send the last posted soldier away");
+    sc._lots.count[guard] = 2;
+    sc.apply_command(scout, 2);
+    ST_CHECK(sc._lane_intents.size() == 1 && sc._lots.count[guard] == 1, "one scout boards");
+    MilitaryIntentReceipt receipt;
+    receipt.kind = MILITARY_INTENT_ARMY_EMBARK; receipt.cell = origin;
+    receipt.source_id = sc._lane_intents.back().source_id; receipt.ok = 0;
+    int slot = -1;
+    sc.reconcile_receipts({receipt});
+    ST_CHECK(!sc.resolve_army(receipt.source_id, slot) && sc._lots.count[guard] == 2,
+        "rejected scout returns to the original post");
+    sc.apply_command(scout, 3);
+    receipt.source_id = sc._lane_intents.back().source_id; receipt.ok = 1; receipt.committed_count = 1;
+    sc.reconcile_receipts({receipt});
+    scout.op = MCMD_SCOUT_STATION; scout.army = receipt.source_id;
+    sc.apply_command(scout, 4);
+    ST_CHECK(sc.resolve_army(scout.army, slot) && sc.scout_error(scout) && sc._lots.count[guard] == 1,
+        "scout stays in custody until the return is committed");
+    const auto unloading = sc.encode();
+    ST_CHECK(restored.restore(unloading.data(), unloading.size(), error) && restored.encode() == unloading,
+        "pending scout return survives a cold load");
+    receipt.kind = MILITARY_INTENT_ARMY_DISEMBARK; receipt.ok = 0; receipt.committed_count = 0;
+    sc.reconcile_receipts({receipt});
+    ST_CHECK(sc.resolve_army(scout.army, slot) && !sc.scout_error(scout), "failed return keeps a live scout");
+    sc.apply_command(scout, 5);
+    receipt.ok = 1; receipt.committed_count = 1;
+    sc.reconcile_receipts({receipt}); restored.reconcile_receipts({receipt});
+    ST_CHECK(!sc.resolve_army(scout.army, slot) && sc._lots.count[guard] == 2 && restored._lots.count[guard] == 2,
+        "both timelines settle the same return exactly once");
     return true;
 }

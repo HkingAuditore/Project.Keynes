@@ -2,7 +2,7 @@ extends PanelContainer
 
 ## 地块档案「军事」页的一整张撕纸台账（见 docs/ui/military-cell-tab.md）。
 ##
-## 自上而下：驻军条 → 编成部队 → 当地部队（点行开军务档案）→ 本地训练 → 建筑行。
+## 自上而下：驻军条 → 派出探路队 → 当地部队（点行开军务档案）→ 本地训练 → 建筑行。
 ## 数据全部由 CellInspectorViewModel 组好（`military_cell`），这里只画和发请求：
 ## 不查原生、不做规则判断、不写解释性文案。
 ##
@@ -58,8 +58,8 @@ func _ready() -> void:
 		ancestor = ancestor.get_parent()
 	if ancestor is ScrollContainer:
 		ancestor.get_v_scroll_bar().value_changed.connect(_on_preview_scroll)
-	IconButton.apply_with_text(_create_army, &"military.banner", "编成部队",
-		IconButton.SMALL, "把本格驻军编成一支野战部队")
+	IconButton.apply_with_text(_create_army, &"military.banner", "派出探路队",
+		IconButton.SMALL, "和平时从驻地派出一人探路，全国限一队。")
 	_create_army.focus_mode = Control.FOCUS_ALL
 	_create_army.custom_minimum_size = Vector2(_create_army.custom_minimum_size.x, 38.0)
 	_apply_create_army_style(_create_army)
@@ -105,10 +105,8 @@ func _apply_model() -> void:
 	var army_create: Dictionary = _model.get("army_create", {})
 	if _create_army != null:
 		var enabled := bool(army_create.get("enabled", false))
-		var heads := int(army_create.get("heads", 0))
+		_create_army.visible = enabled
 		_create_army.disabled = not enabled
-		_create_army.text = ("编成部队 · %s 人" % UITokens.format_compact_number_cn(
-			float(heads), 1)) if heads > 0 else "暂无可编成驻军"
 	if _troops != null:
 		var troops: Array = _model.get("troops", [])
 		_troops.set_rows(troops)
@@ -265,7 +263,6 @@ func _on_create_army_pressed() -> void:
 	_create_army.disabled = true
 	army_create_requested.emit({
 		"cell": _cell,
-		"units": army_create.get("units", {}),
 	})
 
 

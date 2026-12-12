@@ -32,12 +32,7 @@ const SPEC_COMMON := {
 	policy_ops = ["policy.set_wage", "policy.set_procurement", "policy.set_budget"],
 	corps_ops = ["corps.create", "corps.template", "corps.edit", "corps.remove",
 		"corps.assign_front", "corps.recall", "front.set_order"],
-	army_ops = [
-		"army.create", "army.station", "army.transfer", "army.merge",
-		"army.split", "army.set_template", "army.reinforce", "army.move",
-		"army.area_control", "army.stop", "army.stance", "army.rename",
-		"army.disband", "army.explore",
-	],
+	army_ops = ["scout.create", "army.station", "army.stop", "army.explore"],
 	diplomacy_ops = ["war.declare", "peace.propose", "peace.respond"],
 }
 
@@ -357,28 +352,8 @@ func demolish_state_building(country: int, cell: int, building: int) -> Dictiona
 		"cell": int(cell), "unit_to": int(building)}])
 
 
-func create_army(country: int, cell: int, units: Dictionary) -> Dictionary:
-	return submit([{"op": "army.create", "country": country,
-		"cell": int(cell), "units": units}])
-
-
-func move_army(army: int, cell: int) -> Dictionary:
-	return submit([{"op": "army.move", "army": army, "cell": int(cell)}])
-
-
-func area_control(army: int, cell: int, radius: int,
-		cells: PackedInt32Array = PackedInt32Array()) -> Dictionary:
-	var command := {"op": "army.area_control", "army": army,
-		"cell": int(cell), "radius": int(radius)}
-	if not cells.is_empty():
-		command["cells"] = cells
-	return submit([command])
-
-
-func explore_army(army: int, cell: int, cells: PackedInt32Array,
-		radius: int) -> Dictionary:
-	return submit([{"op": "army.explore", "army": army, "cell": int(cell),
-		"cells": cells, "radius": int(radius)}])
+func explore_army(army: int, cell: int, radius: int) -> Dictionary:
+	return submit([{"op": "army.explore", "army": army, "cell": cell, "radius": radius}])
 
 
 func declare_war(country: int, target_country: int) -> Dictionary:

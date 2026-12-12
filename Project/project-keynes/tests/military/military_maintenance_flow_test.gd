@@ -499,7 +499,7 @@ func _phase_starved_recipe() -> void:
 		# A10 reads formations, so board the garrison into one; without this the
 		# condition assertion has nothing to look at.
 		print("[maintenance-flow] A10 creating a formation from the garrison")
-		_facade.create_army(_player, _capital, {})
+		_facade.submit([{"op": "test.army.create", "country": _player, "cell": _capital}])
 		await _advance_to(_day + 2)
 		army_handles = _army_handles()
 	var zero_days := 0

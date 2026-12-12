@@ -128,6 +128,14 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders[0].disabled)
+	for op in ["army.move", "army.area_control", "army.stance", "army.split", "army.merge", "army.create"]:
+		var denied: Dictionary = scenario._military.submit([{"op": op, "country": scenario._player, "army": 1, "cell": adjacent}])
+		_expect("normal route refuses %s" % op, not denied.ok and denied.code == "front_command_required")
+	var forged: Dictionary = scenario._military.submit([{"op": "test.army.move", "country": scenario._player,
+		"caller_sequence": 1, "army": 1, "cell": adjacent}])
+	_expect("player commands cannot opt into low level fixtures", not forged.ok and forged.code == "front_command_required")
+	var no_scout: Dictionary = scenario._military.submit([{"op": "scout.create", "country": scenario._player, "cell": scenario._capital}])
+	_expect("war forbids independent scouting", not no_scout.ok and no_scout.code == "front_command_required")
 	clock.current_day = 5.0
 	command._assign.pressed.emit()
 	_expect("whole corps deployment admitted through workspace", "第 5 日" in command._feedback.text)

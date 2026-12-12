@@ -79,6 +79,10 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_CORPS_ASSIGN_FRONT = 49, // count = corps id, other = front id
     MCMD_CORPS_RECALL = 50,       // count = corps id
     MCMD_FRONT_SET_ORDER = 51,    // count = strategy, other = front id
+    MCMD_SCOUT_CREATE = 52,
+    MCMD_SCOUT_EXPLORE = 53,
+    MCMD_SCOUT_STOP = 54,
+    MCMD_SCOUT_STATION = 55,
 };
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and
@@ -174,6 +178,8 @@ public:
     int64_t country_soldiers(int32_t slot) const;
     int32_t posts_for_cell(int32_t cell, int32_t country_slot) const;
     int64_t present_for_cell(int32_t cell) const;
+    bool country_at_war(int32_t slot) const;
+    const char *scout_error(const MilitaryCommand &cmd) const;
     bool at_war(int32_t slot_a, int32_t slot_b) const;
     int32_t war_between(int32_t slot_a, int32_t slot_b) const;
     // Peace (military_core_war.cpp)

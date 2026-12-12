@@ -216,7 +216,7 @@ func _run() -> void:
 					militia_heads += int(lot.get("count", 0))
 			_expect("military completed barracks has posts", int(local.get("post_count", 0)) >= 4)
 			_expect("military recruited four local militia", militia_unit >= 0 and militia_heads >= 4)
-			var enlist: Dictionary = military.submit([{"op": "army.create", "country": handle,
+			var enlist: Dictionary = military.submit([{"op": "test.army.create", "country": handle,
 				"cell": cell, "units": {militia_unit: 4}, "effective_day": 21}])
 			_expect("military army admitted for day 21", militia_unit >= 0
 				and bool(enlist.get("ok", false)) and int(enlist.get("effective_day", -1)) == 21)
@@ -244,7 +244,7 @@ func _run() -> void:
 						break
 				_expect("military move has a passable route", target >= 0)
 				if target >= 0:
-					var move: Dictionary = military.submit([{"op": "army.move", "army": army_handle,
+					var move: Dictionary = military.submit([{"op": "test.army.move", "army": army_handle,
 						"cell": target, "effective_day": 23}])
 					_expect("military move admitted for day 23",
 						bool(move.get("ok", false)) and int(move.get("effective_day", -1)) == 23)

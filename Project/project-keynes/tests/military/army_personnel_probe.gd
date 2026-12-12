@@ -319,7 +319,7 @@ func _apply_setup() -> void:
 func _create_army() -> void:
 	_army_created = true
 	var soldiers_before := await _cell_soldiers(_capital)
-	var created: Dictionary = _facade.create_army(_player, _capital, {})
+	var created: Dictionary = _facade.submit([{"op": "test.army.create", "country": _player, "cell": _capital}])
 	_army_handle = 0
 	var armies: Array = _facade.armies(_player)
 	if not armies.is_empty():

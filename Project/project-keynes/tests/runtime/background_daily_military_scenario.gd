@@ -31,6 +31,7 @@ var _enemy := 0
 var _militia: int
 var _construction_market := -1
 var _army := 0
+var peaceful_scout := false
 var _march_target := -1
 var _cession_cell := -1
 var _explored_before_orders := PackedByteArray()
@@ -140,8 +141,14 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				{"op": "military.levy", "country": _player, "effective_day": day})
 			_record(_military.set_target(_player, 0, 4),
 				{"op": "military.target", "country": _player, "mode": 0, "value": 4, "effective_day": day})
+		19:
+			if peaceful_scout:
+				_record(_military.submit([{"op": "scout.create", "country": _player, "cell": _capital}]),
+					{"op": "military.scout.create", "cell": _capital, "effective_day": day})
 		20:
-			_record(_military.create_army(_player, _capital, {_militia: 4}),
+			if peaceful_scout:
+				return
+			_record(_military.submit([{"op": "test.army.create", "country": _player, "cell": _capital, "units": {_militia: 4}}]),
 				{"op": "military.create_army", "cell": _capital, "unit": _militia, "heads": 4,
 					"effective_day": day})
 		23:
@@ -155,13 +162,13 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				var approach := cells[cells.size() - 2] if cells.size() >= 2 else -1
 				if approach >= 0:
 					_explored_before_orders = _map.explored_arr.duplicate()
-					_record(_military.explore_army(_army, approach, PackedInt32Array([approach]), 1),
+					_record(_military.submit([{"op": "test.army.explore", "army": _army, "cell": approach, "cells": PackedInt32Array([approach]), "radius": 1}]),
 						{"op": "military.explore", "army": _army, "cell": approach, "effective_day": day})
 		39:
 			if _march_target >= 0:
-				_record(_military.move_army(_army, _march_target),
+				_record(_military.submit([{"op": "test.army.move", "army": _army, "cell": _march_target}]),
 					{"op": "military.move", "army": _army, "cell": _march_target, "effective_day": day})
-				_record(_military.submit([{"op": "army.stance", "army": _army, "count": ASSAULT_STANCE}]),
+				_record(_military.submit([{"op": "test.army.stance", "army": _army, "count": ASSAULT_STANCE}]),
 					{"op": "military.stance", "army": _army, "stance": ASSAULT_STANCE, "effective_day": day})
 		TREATY_DAY:
 			# Uninhabited land reverts to neutral after the initial claim.

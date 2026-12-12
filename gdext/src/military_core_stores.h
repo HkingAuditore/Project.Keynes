@@ -69,7 +69,10 @@ struct MilitaryTrainingOrder {
     uint16_t source_partial_equipment = 0; // same-unit re-equipment only
 };
 
+enum ScoutState : uint8_t { SCOUT_NONE, SCOUT_READY, SCOUT_RETURN_PENDING };
+
 struct MilitaryArmyStore {
+    std::vector<uint8_t> scout;
     std::vector<uint32_t> generation;
     std::vector<uint8_t> active;
     std::vector<int32_t> owner_slot;
