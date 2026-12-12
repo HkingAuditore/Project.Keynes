@@ -237,13 +237,17 @@ func _has_excluded_pair(keys: PackedStringArray) -> bool:
 
 
 func _single_effect_catalogs(target_key: String) -> Dictionary:
+	return _focused_catalogs([target_key])
+
+
+func _focused_catalogs(keys: Array) -> Dictionary:
 	var official: Resource = FamilyEffectCatalogScript.load_default()
 	var fc := FamilyEffectCatalogScript.new()
 	fc.version = 1
 	var arr: Array[Resource] = []
 	for definition in official.effects:
 		var copy: Resource = definition.duplicate(true)
-		var is_target := String(copy.key) == target_key or ("family.effect." + String(copy.key)) == target_key
+		var is_target := String(copy.key) in keys or ("family.effect." + String(copy.key)) in keys
 		if is_target:
 			copy.prerequisite_technology_keys = PackedStringArray()
 			copy.exclusion_keys = PackedStringArray()
@@ -253,7 +257,7 @@ func _single_effect_catalogs(target_key: String) -> Dictionary:
 		arr.append(copy)
 	fc.effects = arr
 	var econ: Dictionary = EconomyCatalogScript.compile_native_catalog(fc)
-	_expect("focused synergy catalog compiles for %s" % target_key, bool(econ.get("ok", false)))
+	_expect("focused synergy catalog compiles for %s" % ", ".join(keys), bool(econ.get("ok", false)))
 	if not bool(econ.get("ok", false)):
 		print("focused compile error=", econ)
 	var cat := econ.duplicate(true)
@@ -570,7 +574,7 @@ func _unique_effect_keys(ext: Object, family_handle: int, branch_idx: int) -> Pa
 func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary,
 		n: int, seed: int, choice_mode: String, territory: Array, capitals: Array,
 		landform: int = 14, kingdom_only_tech: bool = false,
-		custom_techs: PackedStringArray = PackedStringArray()) -> Object:
+		custom_techs: PackedStringArray = PackedStringArray(), terrain_id: int = 2) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(n)
 	var scalar := PackedFloat32Array()
@@ -583,7 +587,7 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 		ext.write_f32_range(sid, 0, scalar)
 	var terrain := PackedByteArray()
 	terrain.resize(n)
-	terrain.fill(2)
+	terrain.fill(terrain_id)
 	var lf_bytes := PackedByteArray()
 	lf_bytes.resize(n)
 	lf_bytes.fill(landform)
@@ -671,8 +675,8 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 	var costs := PackedInt32Array()
 	passable.resize(256)
 	costs.resize(256)
-	passable[2] = 1
-	costs[2] = 10
+	passable[terrain_id] = 1
+	costs[terrain_id] = 10
 	ext.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1)
 	ext.capture_economy_day_inputs(0)
 	return ext
@@ -696,7 +700,7 @@ func _owner_sig_for_building(catalog: Dictionary, b_id: int) -> int:
 
 func _bootstrap_multi_cell_founder(ext: Object, catalog: Dictionary, n: int, founder_cell: int,
 		b0_name: String, b_other_name: String, pop0: int = 220, pop_other: int = 120,
-		b0_count_override: int = -1) -> void:
+		b0_count_override: int = -1, all_founders: bool = false) -> void:
 	var btypes: PackedStringArray = catalog.building_type_ids
 	var b0 := btypes.find(b0_name)
 	if b0 < 0:
@@ -740,16 +744,16 @@ func _bootstrap_multi_cell_founder(ext: Object, catalog: Dictionary, n: int, fou
 		"signature_ids": s_idx,
 		"population": pops,
 		"funds": funds,
-		"forced_named_cells": PackedInt32Array([founder_cell]),
+		"forced_named_cells": b_cells if all_founders else PackedInt32Array([founder_cell]),
 	}, {
 		"stock": stock,
 		"building_cells": b_cells,
 		"building_type_ids": b_ids,
 		"building_owner_signature_ids": b_sigs,
 		"building_counts": b_cnts,
-		"founder_family_cells": PackedInt32Array([founder_cell]),
-		"founder_family_building_type_ids": PackedInt32Array([b0]),
-		"founder_family_owner_signature_ids": PackedInt32Array([sig0]),
+		"founder_family_cells": b_cells if all_founders else PackedInt32Array([founder_cell]),
+		"founder_family_building_type_ids": b_ids if all_founders else PackedInt32Array([b0]),
+		"founder_family_owner_signature_ids": b_sigs if all_founders else PackedInt32Array([sig0]),
 	})
 	if not bool(boot_res.get("ok", false)):
 		print("bootstrap_multi_cell_founder failed: ", boot_res)
