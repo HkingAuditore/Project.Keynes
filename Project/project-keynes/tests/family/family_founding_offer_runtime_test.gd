@@ -241,6 +241,9 @@ func _test_starter_offer_waits_and_resolves(catalog: Dictionary) -> void:
 	_expect("registry reflects only committed starter", registry.get("ok", false) and registry.country_handle == country and registry.branches.size() == 1)
 	if not registry.get("branches", []).is_empty():
 		var row: Dictionary = registry.branches[0]
+		var local: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+		_expect("city dispatchable reflects the same branch, not total house population",
+			local.get("dispatchable_populations", PackedInt64Array()) == PackedInt64Array([row.dispatchable]))
 		_expect("national row matches the sealed identity and branch", row.stable_id == candidates[1].stable_id and row.cell == 0 and row.branch_count == 1 and row.build.stable_id == row.stable_id and row.build.day == registry.day)
 		for key in candidates[1].effect_keys:
 			_expect("national row retains owned core " + key, key in row.effect_keys)

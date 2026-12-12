@@ -7,7 +7,7 @@ const FamilyWorkspaceProjection = preload("res://scripts/ui/family_workspace_pro
 
 static func _same_frame(source: Dictionary, detail: Dictionary) -> bool:
 	if not detail.get("ok", false): return false
-	for field in ["read_view_day", "read_view_generation"]:
+	for field in ["read_view_day", "read_view_serial"]:
 		if source.has(field) and source[field] != detail.get(field, -1): return false
 	return true
 
@@ -26,6 +26,7 @@ static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 		"family_names", PackedStringArray())
 	var disambiguators: PackedInt32Array = snapshot.get(
 		"surname_disambiguators", PackedInt32Array())
+	var dispatchable: PackedInt64Array = snapshot.get("dispatchable_populations", PackedInt64Array())
 	var populations: PackedInt64Array = snapshot.get("populations", PackedInt64Array())
 	var cash_claims: PackedInt64Array = snapshot.get("cash_claims", PackedInt64Array())
 	var owned: PackedInt64Array = snapshot.get("owned_buildings", PackedInt64Array())
@@ -64,7 +65,7 @@ static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 			"prestige_level":int(prestige_levels[i]) if i < prestige_levels.size() else 0,
 			"family_handle": family_handle,
 			"source_cell": source_cell,
-			"can_dispatch": player_owned and i < populations.size() and populations[i] > 1,
+			"can_dispatch": player_owned and i < dispatchable.size() and dispatchable[i] > 0,
 			"name": "%s%s" % [display_name, suffix],
 			"population": UITokens.format_compact_number_cn(float(populations[i]), 1) if i < populations.size() else "0",
 			"notable_people": int(notable_people[i]) if i < notable_people.size() else 0,

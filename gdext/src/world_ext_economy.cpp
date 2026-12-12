@@ -586,48 +586,6 @@ Dictionary DCWorldExt::resolve_player_mobilization(const Dictionary &choice) {
 
 #include "world_ext_economy_section_buildings.inc"
 
-Dictionary DCWorldExt::get_country_family_registry(int64_t country_handle) const {
-    if (!_economy_runtime) return unavailable();
-    auto *runtime = runtime_from(_economy_runtime);
-    return committed_read(_runtime_host.get(), runtime,
-        read_key(ReadQuery::COUNTRY_FAMILY_REGISTRY, {country_handle}),
-        [&] { return runtime->country_family_registry(country_handle); });
-}
-
-Dictionary DCWorldExt::get_family_cell_snapshot(
-        int cell_idx, int offset, int limit) const {
-    if (_economy_runtime == nullptr) return unavailable();
-    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
-    return committed_read(_runtime_host.get(), runtime,
-        read_key(ReadQuery::FAMILY_CELL_SNAPSHOT, {cell_idx, offset, limit}),
-        [&] { return runtime->family_cell_snapshot(cell_idx, offset, limit); });
-}
-
-Dictionary DCWorldExt::get_family_snapshot(int64_t family_handle) const {
-    if (_economy_runtime == nullptr) return unavailable();
-    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
-    return committed_read(_runtime_host.get(), runtime,
-        read_key(ReadQuery::FAMILY_SNAPSHOT, {family_handle}),
-        [&] { return runtime->family_snapshot(family_handle); });
-}
-
-Dictionary DCWorldExt::get_family_traits(int64_t family_handle) const {
-    if (_economy_runtime == nullptr) return unavailable();
-    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
-    return committed_read(_runtime_host.get(), runtime,
-        read_key(ReadQuery::FAMILY_TRAITS, {family_handle}),
-        [&] { return runtime->family_traits(family_handle); });
-}
-
-Dictionary DCWorldExt::get_family_branches(
-        int64_t family_handle, int offset, int limit) const {
-    if (_economy_runtime == nullptr) return unavailable();
-    NativeEconomyRuntime *runtime = runtime_from(_economy_runtime);
-    return committed_read(_runtime_host.get(), runtime,
-        read_key(ReadQuery::FAMILY_BRANCHES, {family_handle, offset, limit}),
-        [&] { return runtime->family_branches(family_handle, offset, limit); });
-}
-
 #include "world_ext_economy_section_canals.inc"
 
 #include "world_ext_economy_section_colonization.inc"
