@@ -427,6 +427,14 @@ bool MilitaryCore::configure(MilitaryCatalog catalog, uint64_t world_seed, std::
         error = "catalog_too_many_units";
         return false;
     }
+    for (const auto &building : catalog.state_buildings) {
+        if (building.role > MILITARY_STATE_SUPPLY_STATION) { error = "military_bad_state_role"; return false; }
+        if (building.role >= MILITARY_STATE_WAREHOUSE &&
+            (building.capacity <= 0 || building.repair_materials.empty() || building.economy_building_id < 0)) {
+            error = "military_bad_supply_facility";
+            return false;
+        }
+    }
     int32_t militia_count = 0;
     for (const MilitaryUnitType &u : catalog.units) {
         if (u.id.empty()) {

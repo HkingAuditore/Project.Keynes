@@ -48,6 +48,9 @@ class FakeMilitaryFacade:
 	var catalog_data: Dictionary = {}
 	var snapshot_data: Dictionary = {}
 
+	func maintenance_snapshot() -> Array:
+		return snapshot_data.get("maintenance", [])
+
 	func catalog() -> Dictionary:
 		return catalog_data
 
@@ -620,44 +623,25 @@ func _test_ledger_component() -> void:
 		if demolish.position.x + demolish.size.x > primary.position.x + 0.5 \
 				and demolish.visible:
 			_failures.append("%s demolish chip overlaps the primary chip" % row.name)
-	# 提示卡必须是能换行的纸片卡，而不是原生 tooltip：原生提示不折行，
-	# 建材多项时会被压成一条长句甚至被屏幕边缘裁掉。
-	# 只构建一张卡来验证换行行为，按钮侧只查是否绑定了纸片构建器，
-	# 免得为了一次断言反复造节点。
+	# 行及其两个按钮现在共享一张 BuildingHoverCard。走实际信号验证锁定原因换行，
+	# 而不是调用已删除的原生 tooltip 工厂（脚本异常会跳过下面所有拆除断言）。
 	var probe_row: Control = rows[1]
-	var card: Object = probe_row._make_custom_tooltip(
-		String(probe_row.tooltip_text))
-	if card == null:
-		_failures.append("building row has no paper tooltip card")
+	var card: Control = ledger.get_node("HoverLayer/BuildingHover")
+	probe_row.preview_changed.emit(true, false)
+	var issues: Control = card.get_node("Body/Quote/Content/Materials")
+	if not card.visible or not issues.visible or issues.get_child_count() == 0:
+		_failures.append("locked building did not show the shared paper preview")
 	else:
-		var card_root: Control = card
-		var wrap_label: Label = null
-		for child in card_root.get_children():
-			if child is Label:
-				wrap_label = child
-				break
-		if wrap_label == null:
-			_failures.append("tooltip card has no text label")
-		else:
-			if wrap_label.autowrap_mode == TextServer.AUTOWRAP_OFF:
-				_failures.append("tooltip label does not wrap")
-			if wrap_label.text.strip_edges().is_empty():
-				_failures.append("tooltip card is empty")
-		card_root.free()
-	for raw in rows:
-		var row: Control = raw
-		# 悬停按钮时 Godot 只问按钮，裸 Button 会退回不换行的默认 TooltipPanel。
-		for chip_raw in [row.action_button(), row.demolish_button()]:
-			var chip: Button = chip_raw
-			if not chip.has_method("_make_custom_tooltip"):
-				_failures.append("%s chip cannot build a paper tooltip" % row.name)
-				continue
-			# 真调一次：绑定失效时它会返回 null，然后静默回退到原生提示。
-			var chip_card: Object = chip._make_custom_tooltip("建材：木材 30")
-			if chip_card == null:
-				_failures.append("%s chip fell back to the native tooltip" % row.name)
-			else:
-				(chip_card as Control).free()
+		var label: Label = issues.get_child(0).get_node("Label")
+		if label.autowrap_mode == TextServer.AUTOWRAP_OFF or label.text.strip_edges().is_empty():
+			_failures.append("paper preview must wrap the full lock explanation")
+	probe_row.preview_changed.emit(false, false)
+	if card.visible:
+		_failures.append("preview remains visible after leaving row")
+	for row in rows:
+		for chip in [row.action_button(), row.demolish_button()]:
+			if not chip.tooltip_text.is_empty() or chip.mouse_entered.get_connections().is_empty():
+				_failures.append("chip bypasses the shared paper preview")
 	var barracks_row = rows[0]
 	if not barracks_row.action_button().visible:
 		_failures.append("barracks action button hidden while rebuild is available")

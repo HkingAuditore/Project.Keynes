@@ -11,7 +11,8 @@ static func _compile_state_buildings(raw_buildings, good_index: Dictionary,
 		unlock_tech_ids: PackedInt32Array, unlock_bits: Dictionary,
 		economy_tag_offsets: PackedInt32Array = PackedInt32Array(),
 		economy_tags: PackedStringArray = PackedStringArray(),
-		economy_kinds: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+		economy_kinds: PackedInt32Array = PackedInt32Array(),
+		economy_roles: PackedInt32Array = PackedInt32Array()) -> Dictionary:
 	var building_index := CatalogSchema._index_of(building_type_ids)
 	var out: Array = []
 	var seen := {}
@@ -50,6 +51,9 @@ static func _compile_state_buildings(raw_buildings, good_index: Dictionary,
 			return CatalogSchema._fail(
 				"military_state_building_without_economy_profile: %s"
 				% building_id)
+		if not economy_roles.is_empty() and (economy_building >= economy_roles.size() \
+				or economy_roles[economy_building] != role + 1):
+			return CatalogSchema._fail("military_state_building_role_mismatch: %s" % building_id)
 		if not economy_kinds.is_empty():
 			if economy_building >= economy_kinds.size():
 				return CatalogSchema._fail(
@@ -139,6 +143,9 @@ static func _compile_state_buildings(raw_buildings, good_index: Dictionary,
 			building_id, good_default_price, upkeep, true)
 		if not bool(repair.get("ok", false)):
 			return repair
+		if role >= 3 and (int(raw.get("capacity", 0)) <= 0 or int(raw.get("build_days", 0)) <= 0 \
+				or material_goods.is_empty() or repair.get("goods", PackedInt32Array()).is_empty()):
+			return CatalogSchema._fail("military_bad_supply_facility: %s" % building_id)
 		out.append({
 			"id": building_id,
 			"name": String(raw.get("name", "")).strip_edges(),

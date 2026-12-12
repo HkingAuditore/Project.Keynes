@@ -129,6 +129,9 @@ enum MilitaryStateRole : uint8_t {
     MILITARY_STATE_BARRACKS = 0,
     MILITARY_STATE_FORTIFICATION = 1,
     MILITARY_STATE_WAR_COLLEGE = 2,
+    MILITARY_STATE_WAREHOUSE = 3,
+    MILITARY_STATE_TRANSPORT_HUB = 4,
+    MILITARY_STATE_SUPPLY_STATION = 5,
 };
 
 // Sizes of MilitaryCellState's per-cell arrays. They are part of the cell
@@ -192,7 +195,7 @@ struct MilitaryStateBuilding {
     uint8_t role = MILITARY_STATE_BARRACKS;
     int8_t tier = 0;
     int32_t unlock_bit = -1;
-    int32_t capacity = 0;                 // barracks posts per building
+    int32_t capacity = 0;                 // posts or logistics milli-goods per building
     int32_t fort_bonus_q16 = 0;           // fortification
     int32_t training_speed_q16 = MILITARY_Q16; // war college local
     std::vector<MilitaryRepairMaterial> repair_materials;

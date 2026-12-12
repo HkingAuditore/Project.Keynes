@@ -432,8 +432,12 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
             MilitaryStateBuilding building;
             building.id = dict_string(row, "id");
             building.economy_building_id = dict_i32(row, "economy_building_id", -1);
-            building.role = static_cast<uint8_t>(
-                std::clamp<int32_t>(dict_i32(row, "role", 0), 0, 2));
+            const int32_t role = dict_i32(row, "role", 0);
+            if (role < 0 || role > MILITARY_STATE_SUPPLY_STATION) {
+                error = "military_state_building_role_invalid";
+                return false;
+            }
+            building.role = static_cast<uint8_t>(role);
             building.tier = static_cast<int8_t>(
                 std::clamp<int32_t>(dict_i32(row, "tier", 0), 0, 7));
             building.unlock_bit = dict_i32(row, "unlock_bit", -1);

@@ -254,6 +254,9 @@ const MILITARY_BUILDING_ROLE_ICONS := {
 	&"fortification": &"military.building.stone_wall",
 	&"war_college": &"military.building.academy",
 	&"storage": &"military.building.depot",
+	&"supply_warehouse": &"military.building.storage",
+	&"transport_hub": &"military.building.depot",
+	&"supply_station": &"military.building.legion_fort",
 }
 
 

@@ -75,11 +75,14 @@ const STATE_BUILDING_KIND := 3
 ## （见 docs/ui/military-cell-tab.md §2.1）。这个 id 故意不并入 economy 的
 ## sector 表，避免被 `construction_candidates` 当成经济部门下标。
 const CONSTRUCTION_MILITARY_SECTOR := "military"
-## 军事页的三行官营建筑，顺序即行序；`role` 对齐 MilitaryStateRole (military_core.h)。
+## 军事页的官营建筑，顺序即行序；`role` 对齐 MilitaryStateRole (military_core.h)。
 const STATE_BUILDING_ROLES: Array[Dictionary] = [
 	{"id": "barracks", "label": "兵营", "role": 0},
 	{"id": "fortification", "label": "城防", "role": 1},
 	{"id": "war_college", "label": "军校", "role": 2},
+	{"id": "supply_warehouse", "label": "军需仓库", "role": 3},
+	{"id": "transport_hub", "label": "运输枢纽", "role": 4},
+	{"id": "supply_station", "label": "区域供应站", "role": 5},
 ]
 ## Same order as MilitaryUnitClass (military_core.h), used for unit icon keys.
 const MILITARY_UNIT_CLASS_IDS: Array[String] = ["line", "mobile", "artillery"]

@@ -208,10 +208,11 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	if not (data.get("state_buildings", []) as Array).is_empty() \
 			and building_type_ids.is_empty():
 		return _fail("military_economy_building_catalog_unavailable")
-	var building_result := _compile_state_buildings(
+	var building_result := StateBuildings._compile_state_buildings(
 		data.get("state_buildings", []), good_index, good_default_price,
 		building_type_ids, tech_index, unlock_tech_ids, unlock_bits,
-		economy_tag_offsets, economy_tags, economy_kinds)
+		economy_tag_offsets, economy_tags, economy_kinds,
+		economy_catalog.get("building_state_roles", PackedInt32Array()))
 	if not bool(building_result.get("ok", false)):
 		return building_result
 	var state_buildings: Array = building_result.get("state_buildings", [])
@@ -452,7 +453,7 @@ static func _compile_units(raw_units, category_index: Dictionary,
 		# goods). The IDLE intensity is the maintenance baseline: `upkeep` is
 		# authored in goods units per 100 heads per day, so a unit with no idle
 		# upkeep (militia) ships empty columns instead of zero-rate rows.
-		var repair := _compile_repair(raw.get("repair", {}), good_index, unit_id,
+		var repair := StateBuildings._compile_repair(raw.get("repair", {}), good_index, unit_id,
 			good_default_price, float(idle[SUPPLY_UPKEEP]), false)
 		if not bool(repair.get("ok", false)):
 			return repair
@@ -561,22 +562,6 @@ static func _resolve_unlock(tech_id: String, tech_index: Dictionary,
 static func _compile_water_unlocks(raw_ids, tech_index: Dictionary,
 		unlock_tech_ids: PackedInt32Array, unlock_bits: Dictionary) -> Dictionary:
 	return WaterUnlocks._compile_water_unlocks(raw_ids, tech_index, unlock_tech_ids, unlock_bits, _resolve_unlock)
-
-
-static func _compile_state_buildings(raw_buildings, good_index: Dictionary,
-		good_default_price: PackedInt32Array,
-		building_type_ids: PackedStringArray, tech_index: Dictionary,
-		unlock_tech_ids: PackedInt32Array, unlock_bits: Dictionary,
-		economy_tag_offsets: PackedInt32Array = PackedInt32Array(),
-		economy_tags: PackedStringArray = PackedStringArray(),
-		economy_kinds: PackedInt32Array = PackedInt32Array()) -> Dictionary:
-	return StateBuildings._compile_state_buildings(raw_buildings, good_index, good_default_price, building_type_ids, tech_index, unlock_tech_ids, unlock_bits, economy_tag_offsets, economy_tags, economy_kinds)
-
-
-static func _compile_repair(raw_repair, good_index: Dictionary, owner_id: String,
-		good_default_price: PackedInt32Array, intensity: float,
-		scale_by_price: bool) -> Dictionary:
-	return StateBuildings._compile_repair(raw_repair, good_index, owner_id, good_default_price, intensity, scale_by_price)
 
 
 static func _compile_ration(good_index: Dictionary, economy_catalog: Dictionary) -> Dictionary:

@@ -1920,6 +1920,90 @@
         "per_building": 0.02,
         "cap": 0.1
       }
+    },
+    {
+      "id": "supply_warehouse",
+      "repair": {
+        "goods": [
+          {
+            "good": "bricks",
+            "weight": 1
+          },
+          {
+            "good": "raw_stone",
+            "weight": 1
+          }
+        ]
+      },
+      "name": "军需仓库",
+      "role": "supply_warehouse",
+      "tier": 0,
+      "tech": "tech.regional_granaries",
+      "capacity": 120000,
+      "fort_bonus": 0.0,
+      "training_speed": 1.0,
+      "upkeep": 0.15,
+      "build_days": 30,
+      "materials": {
+        "bricks": 40.0,
+        "raw_stone": 30.0
+      }
+    },
+    {
+      "id": "transport_hub",
+      "repair": {
+        "goods": [
+          {
+            "good": "bricks",
+            "weight": 1
+          },
+          {
+            "good": "raw_stone",
+            "weight": 1
+          }
+        ]
+      },
+      "name": "运输枢纽",
+      "role": "transport_hub",
+      "tier": 0,
+      "tech": "tech.road_engineering",
+      "capacity": 18000,
+      "fort_bonus": 0.0,
+      "training_speed": 1.0,
+      "upkeep": 0.2,
+      "build_days": 40,
+      "materials": {
+        "bricks": 45.0,
+        "raw_stone": 60.0
+      }
+    },
+    {
+      "id": "supply_station",
+      "repair": {
+        "goods": [
+          {
+            "good": "bricks",
+            "weight": 1
+          },
+          {
+            "good": "raw_stone",
+            "weight": 1
+          }
+        ]
+      },
+      "name": "区域供应站",
+      "role": "supply_station",
+      "tier": 0,
+      "tech": "tech.military.legion_logistics",
+      "capacity": 9000,
+      "fort_bonus": 0.0,
+      "training_speed": 1.0,
+      "upkeep": 0.1,
+      "build_days": 20,
+      "materials": {
+        "bricks": 20.0,
+        "raw_stone": 25.0
+      }
     }
   ],
   "supply": {

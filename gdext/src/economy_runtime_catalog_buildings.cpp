@@ -347,7 +347,7 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
         const int32_t state_role = building_state_roles[i];
         if (kind_is_state) {
             if (state_role < STATE_ROLE_BARRACKS ||
-                state_role > STATE_ROLE_WAR_COLLEGE) {
+                state_role > STATE_ROLE_SUPPLY_STATION) {
                 error = "state_building_role_invalid";
                 return false;
             }

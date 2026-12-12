@@ -25,6 +25,7 @@ var _failures := PackedStringArray()
 
 func _init() -> void:
 	_check_shipped_supply_rows()
+	_check_facilities()
 	var raw := _raw_catalog()
 	var initial := _compile(raw)
 	_expect("shipped reserve horizons", initial.get("reserve_days") == PackedInt32Array([5, 10, 20, 30]))
@@ -149,3 +150,36 @@ func _check_empty_demand_row_is_rejected() -> void:
 			found = true
 	_expect("validation names the empty demanded class", found,
 		str(validated.get("problems", [])))
+
+
+func _check_facilities() -> void:
+	var raw := _raw_catalog()
+	var economy := _economy_catalog()
+	var tech := _technology_catalog()
+	var compiled := CompilerScript.compile_from_data(raw, economy, tech)
+	var expected := {"army_depot": 0, "supply_warehouse": 3, "transport_hub": 4, "supply_station": 5}
+	for row in compiled.get("state_buildings", []):
+		if not expected.has(row.id):
+			continue
+		var index := int(row.economy_building_id)
+		_expect("distinct roles for %s" % row.id, row.role == expected[row.id] and
+			economy.building_state_roles[index] == row.role + 1)
+		var profile = load("res://data/economy/buildings/%s.tres" % row.id)
+		_expect("economy bill and technology match for %s" % row.id,
+			row.unlock_bit >= 0 and row.unlock_tech_id in profile.technology_tags and
+			row.build_days == profile.construction_days and row.material_qty == profile.construction_quantities and
+			row.capacity > 0 and not row.repair_goods.is_empty())
+		expected.erase(row.id)
+	_expect("all supply roles and existing high-tier barracks present", expected.is_empty(), str(expected))
+	for row in raw.state_buildings:
+		if row.id != "supply_warehouse":
+			continue
+		row.capacity = 0
+		var bad := CompilerScript.compile_from_data(raw, economy, tech)
+		_expect("zero capacity warehouse rejected", bad.get("reason") == "military_bad_supply_facility: supply_warehouse")
+		row.role = "barracks"
+		bad = CompilerScript.compile_from_data(raw, economy, tech)
+		_expect("role mismatch rejected", bad.get("reason") == "military_state_building_role_mismatch: supply_warehouse")
+		row.role = "unknown_network_role"
+		bad = CompilerScript.compile_from_data(raw, economy, tech)
+		_expect("unknown role rejected", bad.get("reason") == "military_state_building_role_invalid: supply_warehouse")

@@ -91,7 +91,7 @@ struct MilitaryWorldDigest {
     bool state_lanes_present = false;
     std::vector<int32_t> state_cell;
     std::vector<int32_t> state_type_id;
-    std::vector<int32_t> state_state_role;   // economy STATE_ROLE_* (1..3)
+    std::vector<int32_t> state_state_role;   // economy STATE_ROLE_* (1..6)
     std::vector<int64_t> state_units;
 };
 

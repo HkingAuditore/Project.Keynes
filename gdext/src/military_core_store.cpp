@@ -549,7 +549,7 @@ void MilitaryCore::refresh_state_building_cache(const MilitaryWorldDigest &diges
                     row.barracks[tier] += prev.units;
                 } else if (prev.role == (int32_t)MILITARY_STATE_FORTIFICATION) {
                     row.fort = std::max<int32_t>(row.fort, prev.tier);
-                } else {
+                } else if (prev.role == MILITARY_STATE_WAR_COLLEGE) {
                     row.college = std::max<int32_t>(row.college, prev.tier);
                 }
                 ++i;
@@ -602,7 +602,7 @@ void MilitaryCore::refresh_state_building_cache(const MilitaryWorldDigest &diges
             st->barracks_count[tier] += (int32_t)row.units;
         } else if (row.role == (int32_t)MILITARY_STATE_FORTIFICATION) {
             st->fort_tier = std::max<int32_t>(st->fort_tier, row.tier);
-        } else {
+        } else if (row.role == MILITARY_STATE_WAR_COLLEGE) {
             st->college_tier = std::max<int32_t>(st->college_tier, row.tier);
         }
     }

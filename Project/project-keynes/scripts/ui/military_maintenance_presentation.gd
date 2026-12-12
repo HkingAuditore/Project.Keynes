@@ -94,6 +94,9 @@ static func building_hover_preview(host, role: String, row: Dictionary, disrepai
 				var bonus := float(row.get("fort_bonus", 0.0)) * (0.5 if disrepair else 1.0)
 				outputs.append({"name": "守备加成", "icon": &"military.building.fortification",
 					"text": "+%d%%" % int(round(bonus * 100.0))})
+			"supply_warehouse", "transport_hub", "supply_station":
+				outputs.append({"name": "后勤设施", "icon": &"military.building.storage",
+					"text": _state_building_effect(host, role, row, disrepair)})
 			"war_college":
 				outputs.append({"name": "训练速度", "icon": &"military.plan.training",
 					"text": "×%s" % host._one_decimal(float(row.get("training_speed", 1.0)))})
@@ -146,6 +149,10 @@ static func _state_building_effect(host, role_id: String, row: Dictionary,
 		disrepair: bool) -> String:
 	var h = host
 	match role_id:
+		"supply_warehouse", "transport_hub", "supply_station":
+			var label := {"supply_warehouse": "库容", "transport_hub": "转运", "supply_station": "配送"}
+			return "%s +%s%s" % [label[role_id], goods_text(int(row.get("capacity", 0))),
+				"" if role_id == "supply_warehouse" else "／日"]
 		"barracks":
 			return "兵额 +%s" % h._count_text(int(row.get("capacity", 0)))
 		"fortification":

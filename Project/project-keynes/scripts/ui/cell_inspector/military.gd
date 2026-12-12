@@ -168,7 +168,12 @@ func _military_cell_model(host, facade, snapshot: Dictionary, country: Dictionar
 	var maintenance_by_index = host._Military_delegate._military_maintenance_rows(host, facade, cell_idx)
 	var market_stock: Dictionary = h._Construction_delegate._construction_local_stock(h, h._Overview_delegate._market_snapshot(h, cell_idx)) if can_build else {}
 	var buildings: Array = []
+	var facility_roles := {}
+	for row in building_rows:
+		facility_roles[int(row.get("role", -1))] = true
 	for role_def in host.STATE_BUILDING_ROLES:
+		if role_def.role >= 3 and not facility_roles.has(role_def.role):
+			continue
 		buildings.append(host._Military_delegate._state_building_entry(host, role_def, snapshot,
 			building_rows, researched, gate_known, can_build, facade, cell_idx,
 			maintenance_by_index, market_stock))
