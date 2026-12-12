@@ -15,6 +15,10 @@ const MobilizationCategoryModelScript = preload("res://scripts/ui/mobilization_c
 var _country_component = GameUICountryRoutesScript.new()
 var _era_component = GameUIEraProgressionScript.new()
 var _overlay_component = GameUIOverlaysScript.new()
+
+func _exit_tree() -> void:
+	_overlay_component.release_screen_stack()
+
 var _hud_layout_component = GameHudLayout.new()
 
 signal pause_toggled(paused: bool)

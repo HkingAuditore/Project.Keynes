@@ -8,12 +8,13 @@ signal dispatch_requested(family_handle: int, source_cell: int)
 
 var _row_refs: Dictionary = {}
 var _selected_row := ""
-var _search := LineEdit.new()
+var _search: LineEdit
 const Copy := preload("res://scripts/family/family_build_copy.gd")
 signal pin_requested(model: Dictionary)
 signal registry_requested
 
 func _ready() -> void:
+	_search = LineEdit.new()
 	_search.placeholder_text = "搜索家族、家风、效果、联动或可派遣"
 	_search.clear_button_enabled = true
 	_search.text_changed.connect(func(_text): _filter())
@@ -26,7 +27,7 @@ func _ready() -> void:
 	move_child(registry, 1)
 
 func _filter() -> void:
-	var text := _search.text.strip_edges().to_lower()
+	var text := _search.text.strip_edges().to_lower() if _search != null else ""
 	var first := true
 	for refs: Dictionary in _row_refs.values():
 		refs.button.visible = refs.get("active", false) and (text.is_empty() or String(refs.get("search", "")).contains(text))
@@ -45,8 +46,8 @@ func connect_workspace_focus(control: Control) -> void:
 
 
 func set_rows(rows: Array) -> void:
-	for child in get_children():
-		if child != _search: child.queue_free()
+	for refs: Dictionary in _row_refs.values():
+		refs.button.queue_free()
 	_previous_column = NodePath()
 	_row_refs.clear()
 	for raw in rows:

@@ -352,9 +352,17 @@ func notify_workspace_closed(host) -> void:
 	host._player_controller.call_deferred("recheck_narrative_popup")
 
 
+func release_screen_stack() -> void:
+	# Registered closures capture this router; break the cycle when its HUD exits.
+	if _screen_stack != null: _screen_stack.clear()
+	_screen_stack = null
+	_screen_stack_host = null
+
+
 func _ensure_screen_stack(host):
 	if _screen_stack != null and _screen_stack_host == host:
 		return _screen_stack
+	release_screen_stack()
 	_screen_stack_host = host
 	var stack = UIScreenStackScript.new()
 	var L_TRANSIENT: int = UIScreenStackScript.LAYER_TRANSIENT

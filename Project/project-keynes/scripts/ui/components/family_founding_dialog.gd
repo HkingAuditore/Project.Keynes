@@ -60,6 +60,18 @@ var _expanded_index := -1
 var _pending := false
 var _offer_open := false
 var _close_revision := 0
+var _stage_delay: Tween
+
+func _cancel_stage_delay() -> void:
+	if _stage_delay != null and _stage_delay.is_valid(): _stage_delay.kill()
+	_stage_delay = null
+
+func _after_stage_delay(seconds: float, callback: Callable) -> void:
+	_cancel_stage_delay()
+	_stage_delay = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_stage_delay.tween_interval(seconds)
+	_stage_delay.tween_callback(callback)
+
 var _layout_revision := 0
 var _confirm_fx_until_msec := 0
 var _layout_rect := Rect2()
@@ -129,6 +141,7 @@ func set_safe_area(rect: Rect2) -> void:
 func present_offer(offer: Dictionary) -> void:
 	if _offer_open and _offer_id == int(offer.get("offer_id", 0)) and _generation == int(offer.get("generation", 0)):
 		return
+	_cancel_stage_delay()
 	_close_revision += 1
 	_confirm_fx_until_msec = 0
 	_offer_open = true
@@ -234,12 +247,13 @@ func _begin_deal_reveal(revision: int) -> void:
 		return
 	for index in _cards.size():
 		_cards[index].play_deal_reveal(0.18 + float(index) * 0.06, index)
-	await get_tree().create_timer(1.45).timeout
-	if revision == _close_revision: _dealing = false
+	_after_stage_delay(1.45, func():
+		if revision == _close_revision: _dealing = false)
 
 
 func reveal_all() -> void:
 	if not _dealing: return
+	_cancel_stage_delay()
 	_dealing = false
 	_veil.modulate.a = 1.0
 	for card in _cards: card.reset_stage_motion()
@@ -597,6 +611,7 @@ func close_offer() -> void:
 	reveal_all()
 	_offer_open = false
 	_pending = false
+	_cancel_stage_delay()
 	_close_revision += 1
 	var revision := _close_revision
 	_offer_id = 0
@@ -615,9 +630,13 @@ func close_offer() -> void:
 		visible = false
 		return
 	if wait_ms > 0 and is_inside_tree():
-		await get_tree().create_timer(float(wait_ms) / 1000.0).timeout
-		if not is_inside_tree() or revision != _close_revision or _offer_open:
-			return
+		_after_stage_delay(float(wait_ms) / 1000.0, _fade_closed.bind(revision))
+		return
+	_fade_closed(revision)
+
+
+func _fade_closed(revision: int) -> void:
+	if not is_inside_tree() or revision != _close_revision or _offer_open: return
 	if _paper_burst != null:
 		_paper_burst.clear()
 	_status.text = ""
@@ -625,9 +644,8 @@ func close_offer() -> void:
 	for card in _cards:
 		card.reset_stage_motion()
 	UIAnimation.fade_slide_out(_archive_surface, Vector2(-14.0, 0.0), UITokens.ANIM_FAST)
-	await get_tree().create_timer(UITokens.ANIM_FAST).timeout
-	if revision == _close_revision and not _offer_open:
-		visible = false
+	_after_stage_delay(UITokens.ANIM_FAST, func():
+		if revision == _close_revision and not _offer_open: visible = false)
 
 
 func is_offer_open() -> bool:

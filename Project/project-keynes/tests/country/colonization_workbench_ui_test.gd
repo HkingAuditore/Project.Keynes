@@ -772,6 +772,10 @@ func _run_roster_entrypoint() -> void:
 	list.update_rows([{"id": "family_11", "family_handle": 11, "source_cell": 8,
 		"name": "长安王氏", "can_dispatch": false}])
 	_expect("roster update disables an unavailable source on the same action button", button.disabled)
+	root.add_child(list)
+	list.set_rows([])
+	var registry := list.get_child(1) as Button
+	_expect("replacing city rows preserves national navigation", registry != null and not registry.is_queued_for_deletion() and registry.text.contains("全国族谱"))
 	list.free()
 
 
