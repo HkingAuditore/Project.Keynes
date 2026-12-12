@@ -97,6 +97,24 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     auto provision = c._purchase_orders.front().intent;
     paid.source_id = provision.source_id; paid.committed_amount = provision.amount; paid.committed_count = provision.count;
     c.settle_purchase(paid);
+    auto closed = sim;
+    closed.lots.clear(); closed.publish_state_ledger();
+    closed.core.refresh_state_building_cache(closed.dg); closed.core.rebuild_maintenance_rows(closed.dg);
+    closed.core.run_procurement(closed.dg, out); closed.core.reconcile_ledger();
+    ST_CHECK(!closed.core._policies[0].network.warehouses && !closed.core._policies[0].network.used &&
+        closed.core.stock_get(MILITARY_LOT_GARRISON, source, 0, 0) == 400 &&
+        closed.core.stock_get(MILITARY_LOT_GARRISON, source, 0, 1) == provision.count &&
+        !closed.core.report().reconcile_delta, "demolition keeps paid cargo and provisions at the former warehouse");
+    auto pooled = sim;
+    pooled.record_lot(cell_at(9, 12), 1); pooled.lots.back().ready_day = pooled.day;
+    pooled.publish_state_ledger(); pooled.core.refresh_state_building_cache(pooled.dg);
+    pooled.core.rebuild_maintenance_rows(pooled.dg);
+    pooled.dg.market_cell.clear(); pooled.dg.market_price.clear();
+    pooled.dg.market_good.clear(); pooled.dg.market_sellable.clear();
+    pooled.core.run_procurement(pooled.dg, out); pooled.core.reconcile_ledger();
+    ST_CHECK(pooled.core._policies[0].network.warehouses == 2 && pooled.core.ledger_transit_total() == 400 &&
+        pooled.core.shipments().size() == 2 && !pooled.core.report().reconcile_delta,
+        "a nearer empty store never strands a stocked store on the same land network without markets");
     auto reverse = sim;
     std::swap(reverse.core._fronts[0].supply_priority[0], reverse.core._fronts[1].supply_priority[0]);
     auto check = [&](Sim &branch, int winner) {
