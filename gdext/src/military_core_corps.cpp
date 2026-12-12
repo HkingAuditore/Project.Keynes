@@ -20,7 +20,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd) {
         if (it == core._corps.end() || it->id != cmd.other || it->country != cmd.country)
             return "corps_unknown";
         if (cmd.op == MCMD_CORPS_REMOVE)
-            return it->armies.empty() ? nullptr : "corps_return_required";
+            return it->armies.empty() && it->incoming.empty() ? nullptr : "corps_return_required";
         if (creating) {
             if (!cmd.ints.empty()) return "corps_ambiguous_source";
             quotas = &it->quotas;
@@ -70,7 +70,8 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     } else {
         it->quotas = cmd.ints;
     }
-    it->name.assign(cmd.longs.begin(), cmd.longs.end());
+    it->name.clear();
+    for (int64_t c : cmd.longs) it->name.push_back(int32_t(c));
     it->priority = uint8_t(cmd.count);
 }
 } // namespace pk

@@ -588,6 +588,8 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto v : row.quotas) w.i32(v);
         w.u32(uint32_t(row.armies.size()));
         for (auto v : row.armies) w.u64(v);
+        w.u32(uint32_t(row.incoming.size()));
+        for (auto v : row.incoming) w.u64(v);
     }
     w.end();
     w.u16(kSection_End);

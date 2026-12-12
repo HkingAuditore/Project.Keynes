@@ -147,7 +147,9 @@ func _sync_summary() -> void:
 	elif row.template:
 		_details.text = "模板定额 %d 人　·　修改不会影响已建军团" % row.target_heads
 	else:
-		_details.text = "实际 %d 人　/　定额 %d 人　·　下辖 %d 支部队" % [row.actual_heads, row.target_heads, row.army_handles.size()]
+		_details.text = "实到 %d / %d 人　·　在途 %d 人　·　待补 %d 人　·　下辖 %d 支部队" % [
+			row.actual_heads, row.target_heads, row.get("incoming_heads", 0),
+			row.get("unassigned_heads", 0), row.army_handles.size()]
 
 
 func _select(id: int) -> void:

@@ -239,6 +239,13 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         }
         entry["army_handles"] = members;
         entry["actual_heads"] = actual;
+        int64_t incoming = 0;
+        for (auto handle : row.incoming) {
+            int32_t army = -1;
+            if (core->resolve_army(handle, army)) incoming += core->armies().cached_headcount[army];
+        }
+        entry["incoming_heads"] = incoming;
+        entry["unassigned_heads"] = std::max<int64_t>(0, total - actual - incoming);
         (row.is_template ? templates : corps).push_back(entry);
     }
     out["corps"] = corps;

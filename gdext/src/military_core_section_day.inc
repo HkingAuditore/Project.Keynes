@@ -115,6 +115,9 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     lap(4);
     run_training(view);
     lap(5);
+    run_corps_reinforcement(view);
+    intents.insert(intents.end(), _lane_intents.begin(), _lane_intents.end());
+    _lane_intents.clear();
     run_reinforcement(view);
     lap(6);
     // Exploration plans after today's commands land and before movement, using

@@ -71,7 +71,7 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
     tmp._next_corps_id = r.u64();
     const uint32_t count = r.u32();
     if (!tmp._next_corps_id || tmp._next_corps_id > INT64_MAX || count > 65536 ||
-        count > r.section_remaining() / 38) return false;
+        count > r.section_remaining() / 42) return false;
     std::vector<uint8_t> assigned(tmp._armies.active.size(), 0);
     uint64_t last = 0;
     for (uint32_t i = 0; i < count; ++i) {
@@ -98,15 +98,17 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
             row.quotas.push_back(unit); row.quotas.push_back(heads);
             previous = unit;
         }
-        const auto members = r.u32();
-        if (members > assigned.size() || (row.is_template && members)) return false;
-        for (uint32_t n = 0; n < members; ++n) {
-            const uint64_t handle = r.u64();
-            int32_t slot = -1;
-            if (!tmp.resolve_army(handle, slot) || assigned[slot] ||
-                tmp._armies.owner_slot[slot] != owner) return false;
-            assigned[slot] = 1;
-            row.armies.push_back(handle);
+        for (auto *list : {&row.armies, &row.incoming}) {
+            const auto members = r.u32();
+            if (members > assigned.size() || (row.is_template && members)) return false;
+            for (uint32_t n = 0; n < members; ++n) {
+                const uint64_t handle = r.u64();
+                int32_t slot = -1;
+                if (!tmp.resolve_army(handle, slot) || assigned[slot] ||
+                    tmp._armies.owner_slot[slot] != owner) return false;
+                assigned[slot] = 1;
+                list->push_back(handle);
+            }
         }
         tmp._corps.push_back(std::move(row));
     }

@@ -238,6 +238,9 @@ public:
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_training(const MilitaryWorldDigest &digest);
     void run_reequipment(const MilitaryWorldDigest &digest, int32_t country, bool upgrade_quality);
+    void run_corps_reinforcement(const MilitaryWorldDigest &digest);
+    void settle_corps_embark(int32_t slot, int64_t committed);
+    bool corps_member(uint64_t handle) const;
     void run_reinforcement(const MilitaryWorldDigest &digest);
     void update_morale_org(const MilitaryWorldDigest &digest);
     void run_wages_and_upkeep(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);

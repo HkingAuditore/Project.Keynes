@@ -277,8 +277,11 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
             r.kind == MILITARY_INTENT_ARMY_SPLIT_LANES) {
             int32_t lane_army = -1;
             if (resolve_army(r.source_id, lane_army) &&
-                (size_t)lane_army < _army_lane_pending.size())
+                (size_t)lane_army < _army_lane_pending.size()) {
+                if (r.kind == MILITARY_INTENT_ARMY_EMBARK && army_lane_pending(lane_army) > 0)
+                    settle_corps_embark(lane_army, r.ok ? r.committed_count : 0);
                 _army_lane_pending[(size_t)lane_army] = 0;
+            }
             continue;
         }
         // Army pay (army-pay contract §2, opcode 34). The heads and the lane cash
@@ -477,7 +480,14 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             share_sum += bp;
         }
         const int64_t target = p.effective_target;
-        if (share_sum <= 0 || target <= 0) {
+        std::vector<int64_t> quotas;
+        for (const auto &row : _corps) {
+            if (row.is_template || row.country != _policy_handle[slot]) continue;
+            if (quotas.empty()) quotas.assign(units, 0);
+            for (size_t i = 0; i < row.quotas.size(); i += 2)
+                quotas[row.quotas[i]] += row.quotas[i + 1];
+        }
+        if ((share_sum <= 0 && quotas.empty()) || target <= 0) {
             if (has_partial_equipment) run_reequipment(digest, s, false);
             continue;
         }
@@ -496,7 +506,8 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         for (int32_t u = 0; u < units; ++u) {
             if (u == _catalog.militia_unit) continue;
             const int64_t want = mul_div(p.config_share_bp[(size_t)u], target, 10000);
-            gap[(size_t)u] = want - existing[(size_t)u];
+            const int64_t corps_need = quotas.empty() ? 0 : std::min(target, quotas[u]);
+            gap[(size_t)u] = std::max(want, corps_need) - existing[(size_t)u];
         }
         const int16_t militia = (int16_t)_catalog.militia_unit;
         for (MilitaryCellState &st : _cell_states) {

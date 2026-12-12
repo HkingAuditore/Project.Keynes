@@ -17,6 +17,7 @@ struct MilitaryCorps {
     std::vector<int32_t> name;   // Unicode scalar values, not locale bytes
     std::vector<int32_t> quotas; // ascending (unit, heads) pairs
     std::vector<uint64_t> armies; // generational handles
+    std::vector<uint64_t> incoming; // physical personnel lanes, not extra heads
 };
 
 // Soldier registration lots: (location, unit type, quality) -> heads.

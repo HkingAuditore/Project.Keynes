@@ -33,5 +33,74 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(sim.submit(MCMD_CORPS_REMOVE, 0, remove) && sim.submit(MCMD_CORPS_CREATE, 0, {}), "replace corps");
     ST_STEP(sim, sim.day + 1);
     ST_CHECK(rows.size() == 2 && rows.back().id > remove.other && rows.back().quotas.empty(), "IDs never reused");
+    Sim pool;
+    ST_CHECK(pool.init(t, 933), "corps personnel fixture");
+    auto &core = pool.core;
+    auto &view = pool.dg;
+    const int32_t origin = cell_at(5, 12), remote = cell_at(11, 12);
+    MilitaryCommand quota;
+    quota.count = 2; quota.ints = {0, 5};
+    ST_CHECK(pool.submit(MCMD_CORPS_CREATE, 0, quota), "priority corps");
+    quota.count = 1; quota.ints = {0, 10};
+    ST_CHECK(pool.submit(MCMD_CORPS_CREATE, 0, quota) && pool.submit(MCMD_CORPS_CREATE, 0, quota),
+        "two equal priority corps");
+    ST_STEP(pool, 1);
+    auto &roster = core._corps;
+    const auto lot = core.lot_find_or_create(MILITARY_LOT_GARRISON, origin, 0, 0, 256);
+    core._lots.count[lot] = view.cell_soldiers[origin] = 14;
+    MilitaryTrainingOrder training;
+    training.cell = origin; training.country_slot = 0; training.from_unit = 0; training.count = 2;
+    core._training.push_back(training);
+    core.run_corps_reinforcement(view);
+    ST_CHECK(core._lane_intents.size() == 3 && core._lane_intents[0].count == 5 &&
+        core._lane_intents[1].count == 4 && core._lane_intents[2].count == 3 &&
+        core._lots.count[lot] == 2 && core.country_soldiers(0) == 14,
+        "trained pool excludes trainees, honors priority then stable remainder without creating soldiers");
+    const auto in_flight = core.encode();
+    ST_CHECK(restored.configure(make_catalog(), 933, error) && restored.set_terrain(t, error) &&
+        restored.restore(in_flight.data(), in_flight.size(), error) && restored.encode() == in_flight &&
+        restored._corps[1].incoming == roster[1].incoming, "pending batches survive restore");
+    MilitaryCommand order;
+    order.army = roster[1].incoming.front(); order.cell = remote;
+    ST_CHECK(!pool.submit(MCMD_ARMY_MOVE, 0, order) && pool.error == "corps_managed_army",
+        "a player cannot commandeer a replacement batch");
+    core.run_corps_reinforcement(view);
+    ST_CHECK(core._lane_intents.size() == 3 && roster[1].armies.empty(), "no repeated allocation before receipts");
+    std::vector<MilitaryIntentReceipt> acks;
+    for (const auto &in : core._lane_intents) {
+        MilitaryIntentReceipt ack;
+        ack.kind = in.kind; ack.cell = in.cell; ack.source_id = in.source_id;
+        ack.ok = acks.size() < 2; ack.committed_count = ack.ok ? in.count : 0;
+        acks.push_back(ack);
+    }
+    core._lane_intents.clear();
+    core.reconcile_receipts(acks);
+    ST_CHECK(core._lots.count[lot] == 5 && roster[2].incoming.empty() && core.country_soldiers(0) == 14,
+        "failed embark returns original lot to garrison");
+    view.cell_soldiers[origin] = 5;
+    core._training[0].count = 5;
+    core.run_corps_reinforcement(view);
+    ST_CHECK(roster[0].armies.size() == 1 && roster[1].armies.size() == 1 && roster[2].armies.empty(),
+        "receipt graduates same-cell batches exactly once");
+    const auto distant = core.lot_find_or_create(MILITARY_LOT_GARRISON, remote, 0, 0, 256);
+    core._lots.count[distant] = view.cell_soldiers[remote] = 30;
+    core.run_corps_reinforcement(view);
+    ST_CHECK(roster[0].incoming.empty() && roster[1].incoming.size() == 1 &&
+        roster[2].incoming.size() == 1 && core._lots.count[distant] == 14,
+        "nationwide assignment subtracts already delivered personnel");
+    const auto batch = roster[1].incoming.front();
+    int32_t moving = -1, lead = -1;
+    ST_CHECK(core.resolve_army(batch, moving) && core.resolve_army(roster[1].armies.front(), lead), "batch identities");
+    auto ack = acks.front(); ack.source_id = batch; ack.committed_count = 6; ack.cell = remote;
+    core.reconcile_receipts({ack});
+    core.run_corps_reinforcement(view);
+    ST_CHECK(core._armies.target_cell[moving] == origin && core._armies.cell[moving] == remote,
+        "remote personnel take a route rather than teleporting");
+    core._armies.cell[lead] = cell_at(6, 12);
+    core.rebuild_cell_index();
+    core.run_corps_reinforcement(view);
+    ST_CHECK(core._armies.target_cell[moving] == cell_at(6, 12) && core._armies.cell[moving] == remote &&
+        roster[1].incoming.size() == 1 && core.country_soldiers(0) == 44,
+        "the same in-flight batch retargets the moving corps without duplicating personnel");
     return true;
 }
