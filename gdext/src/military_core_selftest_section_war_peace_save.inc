@@ -70,6 +70,20 @@ bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uin
         ST_CHECK(copy.state_hash() == sim.core.state_hash(), "PKMI restore -> identical state_hash");
         ST_CHECK(copy.encode() == bytes, "PKMI re-encode byte-identical");
     }
+    {
+        MilitaryCore treaty = sim.core;
+        const int32_t unrelated = cell_at(25, 12);
+        const int32_t occupied_home = cell_at(8, 12);
+        treaty.set_controller(unrelated, 0);
+        treaty.set_controller(occupied_home, 2);
+        std::vector<MilitaryIntent> terms;
+        treaty.execute_treaty(treaty._wars.front(), {MPEACE_CEDE_CELL, kEnclave, 0}, {0}, 0, sim.day, terms);
+        ST_CHECK(terms.size() == 2 && terms[0].kind == MILITARY_INTENT_TRANSFER_TERRITORY &&
+                 terms[1].kind == MILITARY_INTENT_ANNEX_COUNTRY && terms[1].country_a == handle_for(2),
+                 "last-cell cession cannot leave a live country with zero territory");
+        ST_CHECK(treaty.controller_of(unrelated) == 0 && treaty.controller_of(occupied_home) < 0,
+                 "peace clears both parties' occupations but not an unrelated front");
+    }
     std::vector<int32_t> ints = {MPEACE_CEDE_CELL, kEnclave, 0, MPEACE_ANNEX, 0, 0};
     std::vector<int64_t> longs = {0, 0};
     int32_t war_id = sim.core.war_between(0, 2);

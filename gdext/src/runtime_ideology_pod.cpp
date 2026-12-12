@@ -335,6 +335,18 @@ bool RuntimeIdeologyPodAuthority::validate_inputs(
         error = "ideology_opinion_snapshot_shape_invalid"; return false;
     }
     for (uint32_t slot = 0; slot < measured_countries; ++slot) {
+        if (!country.country_active[slot]) {
+            // Economy publishes zero for vacant slots. Its previous commit can
+            // still identify the predecessor, never a different slot or era.
+            const auto generation = opinion.country_generations[slot];
+            const auto handle = opinion.country_handles[slot];
+            if (!generation && !handle) continue;
+            if (generation && generation < UINT32_MAX &&
+                generation + 1u == country.country_generation[slot] &&
+                handle == ((uint64_t(generation) << 32u) | slot) &&
+                opinion.committed_day < country.committed_day) continue;
+            error = "ideology_country_generation_mismatch"; return false;
+        }
         if (opinion.country_generations[slot] != country.country_generation[slot] ||
             opinion.country_handles[slot] != country_handle(country, slot)) {
             error = "ideology_country_generation_mismatch"; return false;
@@ -351,7 +363,10 @@ bool RuntimeIdeologyPodAuthority::validate_inputs(
             const auto &current = _current.countries[slot];
             const uint64_t expected_handle = country_handle(country, slot);
             if (country.country_active[slot] == 0) {
-                if (current.handle != 0) {
+                if (current.handle != 0 && (_current.round_day >= 0 ||
+                    current.generation == UINT32_MAX ||
+                    current.generation + 1u != country.country_generation[slot] ||
+                    current.handle != ((uint64_t(current.generation) << 32u) | slot))) {
                     error = "ideology_country_state_generation_mismatch";
                     return false;
                 }

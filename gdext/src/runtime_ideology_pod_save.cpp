@@ -372,7 +372,16 @@ bool RuntimeIdeologyPodAuthority::restore(
             !read_vector(data,end,cursor,country.banned_bits,bit_limit) ||
             !read_vector(data,end,cursor,country.gate_bits,static_cast<uint32_t>((_catalog.gate_count + 63u) / 64u)) ||
             !read_vector(data,end,cursor,country.synergy_bits,bit_limit) ||
-            !read_le(data,end,cursor,count) || count != _catalog.definitions.size()) { error = "ideology_pod_country_truncated"; return false; }
+            !read_le(data,end,cursor,count) || count != (country.handle ? _catalog.definitions.size() : 0u)) {
+            error = "ideology_pod_country_truncated"; return false;
+        }
+        // Unlike the fixed-width PKID mirror, a vacant worker slot has no
+        // vectors at all. Never interpret a truncated live country as vacant.
+        if (!country.handle && (country.generation || !country.known_bits.empty() ||
+            !country.banned_bits.empty() || !country.gate_bits.empty() ||
+            !country.synergy_bits.empty() || country.offer.active || country.offer.choice_count)) {
+            error = "ideology_pod_vacant_country_invalid"; return false;
+        }
         country.ideas.resize(count);
         for (auto &idea : country.ideas)
             if (!read_le(data,end,cursor,idea.understanding_q16) || !read_le(data,end,cursor,idea.level) ||

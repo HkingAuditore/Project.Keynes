@@ -37,7 +37,7 @@ func _run() -> void:
 		var actual := ""
 		for line in child_log.split("\n"):
 			if line.begins_with(RESULT_PREFIX):
-				actual = line.trim_prefix(RESULT_PREFIX)
+				actual = line.trim_suffix("\r").trim_prefix(RESULT_PREFIX)
 		_expect("cold replay day %d matches every subsequent day including full PKMI" % day,
 			status == 0 and not actual.is_empty() and expected == actual)
 		if expected != actual:

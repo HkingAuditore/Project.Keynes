@@ -161,8 +161,15 @@ bool NativeIdeologyRuntime::apply_pod_snapshot(
     std::vector<CountryState> next_countries(snapshot.countries.size());
     for (size_t slot = 0; slot < snapshot.countries.size(); ++slot) {
         const RuntimeIdeologyPodCountryState &source = snapshot.countries[slot];
-        if (source.handle == 0) continue;
         CountryState &target = next_countries[slot];
+        if (source.handle == 0) {
+            // A retired slot remains in PKID. Keep its fixed-width bitsets
+            // canonical rather than emitting a row our strict reader refuses.
+            target.known_bits.assign(idea_words, 0);
+            target.banned_bits.assign(idea_words, 0);
+            target.gate_bits.assign(gate_words, 0);
+            continue;
+        }
         // P1-B: the instance set is NOT part of the POD snapshot -- the worker
         // never sees an Effect instance, the facade owns them. Carry the previous
         // rows across by (country, ideology) so a write-back cannot resubmit the

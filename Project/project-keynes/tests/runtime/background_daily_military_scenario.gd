@@ -2,7 +2,7 @@ extends RefCounted
 
 const DAYS := 80
 const TREATY_DAY := 56
-const MARCH_TARGET := 4064
+const MARCH_TARGET := 4405
 const WAR_DECLARED := 40
 const CONTROL_CHANGED := 43
 const MILITARY_SOURCE := 5
@@ -32,6 +32,7 @@ var _militia: int
 var _construction_market := -1
 var _army := 0
 var _march_target := -1
+var _cession_cell := -1
 var _explored_before_orders := PackedByteArray()
 var _prior_species: PackedInt32Array
 var _prior_ration := -1
@@ -62,6 +63,7 @@ func _init(host: WorldRuntimeHost, check: Callable, restored_day: int = 0) -> vo
 		if _map.country_slot_arr[cell] > 0:
 			_enemy = int(ext.get_country_cell_summary(cell).get("country_handle", 0))
 			if _enemy != 0:
+				_cession_cell = cell
 				break
 	_prior_species = _map.bio_occupancy_bits_arr.duplicate()
 	economy.construction_command_settled.connect(_print_construction)
@@ -162,12 +164,14 @@ func _issue_military_on_boundary(_from_day: int, finished_day: int, _generation:
 				_record(_military.submit([{"op": "army.stance", "army": _army, "count": ASSAULT_STANCE}]),
 					{"op": "military.stance", "army": _army, "stance": ASSAULT_STANCE, "effective_day": day})
 		TREATY_DAY:
+			# Uninhabited land reverts to neutral after the initial claim.
+			# Use the foreign settlement, not the temporary exploration target.
 			var wars: Array = _military.country_snapshot(_player).get("wars", [])
 			_check.call("the peace treaty cedes an enemy-owned cell", not wars.is_empty()
-				and int(ext.get_country_cell_summary(_march_target).get("country_handle", 0)) == _enemy)
+				and int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _enemy)
 			if not wars.is_empty():
 				var treaty := {"op": "peace.respond", "country": _player, "other": int(wars[0].war_id),
-					"count": 1, "terms": [{"kind": "cede", "cell": _march_target}]}
+					"count": 1, "terms": [{"kind": "cede", "cell": _cession_cell}]}
 				_record(_military.submit([treaty]), treaty.merged({"effective_day": day}))
 
 
@@ -246,10 +250,13 @@ func collect_day(day: int, max_slices: int) -> void:
 	var forces: Dictionary = _military.country_snapshot(_player)
 	evidence.recruited_heads = maxi(evidence.recruited_heads, int(forces.get("soldiers_total", 0)))
 	evidence.field_heads = maxi(evidence.field_heads, int(forces.get("soldiers_in_armies", 0)))
-	var armies: Array = _military.armies(_player)
+	var armies: Array = forces.get("armies", [])
 	if not armies.is_empty():
 		_army = int(armies[0].handle)
 		var army: Dictionary = _military.army(_army)
+		_check.call("roster and formation share the daily publication on D%d" % day,
+			forces.get("published_day") == day and armies[0].get("published_day") == day
+			and army.get("published_day") == day and army.get("published_revision") == forces.get("published_revision"))
 		var cell := int(army.cell)
 		if int(army.moved_day) == day and not _explored_before_orders.is_empty() \
 				and _explored_before_orders[cell] == 0 and _map.explored_arr[cell] != 0:
@@ -278,11 +285,19 @@ func collect_day(day: int, max_slices: int) -> void:
 			evidence.control_changes += 1
 			if bool(commit.get("vision_solved", false)):
 				evidence.control_days_with_vision += 1
+	if day == TREATY_DAY - 1 or day == TREATY_DAY:
+		var result := ext.get_military_daily_result()
+		_check.call("paid stock consumption is not a second treasury debit on D%d" % day,
+			int(_military.report().get("ledger_consumed", 0)) > 0
+			# D56: cede the last holding and retire the now landless country.
+			and result.get("country_ops") == (2 if day == TREATY_DAY else 0))
 	if day == TREATY_DAY + 1:
-		var ceded := int(ext.get_country_cell_summary(_march_target).get("country_handle", 0)) == _player
+		var ceded := int(ext.get_country_cell_summary(_cession_cell).get("country_handle", 0)) == _player
+		_check.call("cession settles with physical vision on D57", ceded and bool(commit.get("vision_solved", false))
+			and _map.physical_visible_arr[_cession_cell] != 0)
 		evidence.control_changes += int(ceded)
 		evidence.control_days_with_vision += int(ceded and bool(commit.get("vision_solved", false))
-			and _map.physical_visible_arr[_march_target] != 0)
+			and _map.physical_visible_arr[_cession_cell] != 0)
 	var batch: Dictionary = ext.poll_gameplay_events({"type": WAR_DECLARED, "after_event_id": 0})
 	for index in int(batch.get("count", 0)):
 		if int(batch.source[index]) == MILITARY_SOURCE and not _fact_ids.has(batch.event_id[index]):

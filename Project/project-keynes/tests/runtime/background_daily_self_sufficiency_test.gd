@@ -368,6 +368,10 @@ func _military_archive_hash(host: WorldRuntimeHost) -> String:
 				break
 			await process_frame
 	var bytes: PackedByteArray = archive.get("pkmi", PackedByteArray())
+	if bytes.is_empty() or archive.get("committed_day", -1) != day:
+		print("PKMI_CHECKPOINT_FAILURE day=", day, " request=", request,
+			" ready=", archive.get("ready"), " reason=", archive.get("reason"),
+			" committed=", archive.get("committed_day"))
 	_expect("complete PKMI including the event cursor is available for day %d" % day,
 		archive.get("committed_day", -1) == day and bytes.size() > 28
 		and bytes.decode_u32(bytes.size() - 28) == 0x314a444d)

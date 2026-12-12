@@ -152,6 +152,12 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     const int32_t payer = proposer_is_attacker ? war.defender_slot : war.attacker_slot;
     const uint64_t receiver_handle = country_handle_for_slot(receiver);
     const uint64_t payer_handle = country_handle_for_slot(payer);
+    const auto bilateral_occupation = [&](int32_t cell) {
+        if (cell < 0 || cell >= _terrain.cell_count) return false;
+        const int32_t controller = controller_of(cell);
+        const int32_t owner = owner_of_cell(_last_digest, cell);
+        return (owner == payer && controller == receiver) || (owner == receiver && controller == payer);
+    };
     std::vector<int32_t> ceded;
     const size_t terms = ints.size() / 3;
     bool annex = false;
@@ -192,11 +198,27 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                 break;
             }
             case MPEACE_RETURN_OCCUPATION:
-                if (a >= 0) clear_controller(a);
+                if (bilateral_occupation(a)) clear_controller(a);
                 break;
             default:
                 break;
         }
+    }
+    // A country cannot remain active with zero territory in PKCN. Check
+    // actual ownership, not the number of clauses (duplicates are possible).
+    if (!annex && !ceded.empty()) {
+        auto unique = ceded;
+        std::sort(unique.begin(), unique.end());
+        bool found = false, retains_land = false;
+        for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+            if (owner_of_cell(_last_digest, cell) != payer) continue;
+            found = true;
+            if (!std::binary_search(unique.begin(), unique.end(), cell)) {
+                retains_land = true;
+                break;
+            }
+        }
+        annex = found && !retains_land;
     }
     for (int32_t cell : ceded) {
         MilitaryIntent intent;
@@ -224,9 +246,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     }
     // Return the occupation of every cell that was not ceded (sec 12.4.4).
     for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
-        if (controller_of(cell) != receiver) continue;
-        if (owner_of_cell(_last_digest, cell) == receiver) continue;
-        clear_controller(cell);
+        if (bilateral_occupation(cell)) clear_controller(cell);
     }
     on_cells_ceded_or_annexed(ceded, receiver);
     // Peace: truce 365 days, every engagement of this war closes (sec 11.1).
