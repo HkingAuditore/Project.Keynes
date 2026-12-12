@@ -118,7 +118,7 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 	if not net.warehouses:
 		lines.append("暂无可用仓库，仍可就地采购。")
 	var reasons := {"disconnected": "陆路不通", "short_supply": "仓库周边货源不足", "short_funds": "采购资金不足",
-			"short_lift": "运力不足", "short_carriers": "载运物资不足"}
+			"short_storage": "仓容不足", "short_lift": "运力不足", "short_carriers": "载运物资不足"}
 	for reason in reasons:
 		if net.get(reason, 0) > 0:
 			lines.append("%s · %d 项" % [reasons[reason], net[reason]])

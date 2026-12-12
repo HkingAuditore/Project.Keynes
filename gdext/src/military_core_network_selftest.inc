@@ -76,6 +76,8 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(c._purchase_orders.size() == 1 && c._purchase_orders[0].destination_cell == source &&
         c._purchase_orders[0].intent.count == 400 && c.stocks().empty() && c.shipments().empty(),
         "remote corps request one warehouse refill within physical storage capacity");
+    ST_CHECK(c._policies[0].network.short_storage && !c._policies[0].network.short_supply,
+        "a full warehouse does not misreport missing goods");
     c.run_procurement(d, out);
     ST_CHECK(c._purchase_orders.size() == 1, "pending warehouse orders reserve space without creating goods");
     MilitaryIntentReceipt paid;
@@ -115,6 +117,25 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(pooled.core._policies[0].network.warehouses == 2 && pooled.core.ledger_transit_total() == 400 &&
         pooled.core.shipments().size() == 2 && !pooled.core.report().reconcile_delta,
         "a nearer empty store never strands a stocked store on the same land network without markets");
+    auto congested = sim;
+    auto &limited = congested.core;
+    limited._policies[0].reserve_policy = 3;
+    congested.lots.front().units = 5;
+    congested.publish_state_ledger(); limited.refresh_state_building_cache(congested.dg);
+    limited.rebuild_maintenance_rows(congested.dg);
+    limited.stock_add(MILITARY_LOT_WAREHOUSE, source, 0, 0, 1600);
+    limited.stock_add(MILITARY_LOT_HAULAGE, source, 0, 1, 80);
+    limited._ledger_received += 1680;
+    limited.run_procurement(congested.dg, out); limited.reconcile_ledger();
+    auto &traffic = limited._policies[0].network;
+    ST_CHECK(traffic.short_lift && !traffic.short_carriers && traffic.dispatched == traffic.capacity &&
+        traffic.occupied == traffic.capacity && traffic.used == 2000 - traffic.dispatched && !limited.report().reconcile_delta,
+        "surplus paid goods wait when outbound capacity is full");
+    const auto in_transit = limited.ledger_transit_total();
+    limited.run_procurement(congested.dg, out); limited.reconcile_ledger();
+    ST_CHECK(!traffic.dispatched && traffic.short_lift && traffic.occupied == traffic.capacity &&
+        limited.ledger_transit_total() == in_transit && !limited.report().reconcile_delta,
+        "an occupied route cannot spend its freight allowance twice");
     auto reverse = sim;
     std::swap(reverse.core._fronts[0].supply_priority[0], reverse.core._fronts[1].supply_priority[0]);
     auto check = [&](Sim &branch, int winner) {
@@ -125,6 +146,11 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
             if (shipment.dest_kind != MILITARY_LOT_ARMY || shipment.origin_cell != source ||
                 shipment.dest < 0 || shipment.dest > 1 || shipment.qty <= 0) return false;
             qty[shipment.dest] += shipment.qty;
+        }
+        for (int i : {0, 1}) {
+            const auto &flow = core._fronts[i].supply[0][0];
+            if (flow.requested != 500 || flow.dispatched != qty[i] || flow.local_orders ||
+                flow.remaining != flow.requested - qty[i] || core._fronts[i].supply[1][0].requested) return false;
         }
         return qty[winner] > qty[1-winner] && qty[1-winner] >= 50 &&
             qty[0] + qty[1] == 400 && core._ledger_consumed > 0 &&

@@ -5,6 +5,12 @@ struct SupplyNetwork {
     MilitaryCore &core;
     const MilitaryWorldDigest &view;
     DemandScratch &ds;
+    struct Assignment {
+        int entry;
+        MilitaryFront::SupplyFlow *flow;
+        bool disconnected;
+    };
+    std::vector<Assignment> assignments;
     struct Claim {
         uint64_t front, corps;
         int32_t entry, priority;
@@ -69,7 +75,15 @@ struct SupplyNetwork {
             c.stock_add(row.holder_kind, row.holder, row.country_slot, row.good, -row.qty);
             c.stock_add(MILITARY_LOT_GARRISON, row.holder, row.country_slot, row.good, row.qty);
         }
-        if (storage.empty()) return;
+        for (auto &front : c._fronts) for (auto &side : front.supply) side = {};
+        if (!storage.empty()) build_regions(storage, handling, receiving);
+        collect_claims();
+    }
+    using Capacities = std::map<int32_t, int64_t>;
+    void build_regions(const Capacities &storage, const Capacities &handling, const Capacities &receiving) {
+        auto &c = core;
+        const auto &d = view;
+        const auto &t = c.terrain();
         // One stable multi-source flood; no corps x warehouse distance matrix.
         region.assign(t.cell_count, -1);
         std::vector<int32_t> queue;
@@ -125,7 +139,11 @@ struct SupplyNetwork {
             auto &node = nodes[region[s.origin_cell]];
             if (node.owner == s.country_slot) node.lift = std::max<int64_t>(0, node.lift - s.freight);
         }
-        if (ds.entries.empty()) return;
+    }
+    void collect_claims() {
+        auto &c = core;
+        const auto &d = view;
+        if (ds.entries.empty() || c._fronts.empty()) return;
         std::map<int, const MilitaryCorps *> groups;
         for (const auto &g : c._corps) {
             if (!g.front || g.closing || g.recalling || g.is_template) continue;
@@ -140,18 +158,19 @@ struct SupplyNetwork {
             const auto &holder = ds.holders[e.slot];
             auto member = groups.find(holder.holder);
             if (member == groups.end()) continue;
-            if (region[e.cell] < 0 || nodes[region[e.cell]].owner != e.country) {
-                ++c._policies[e.country].network.disconnected;
-                continue;
-            }
-            auto &node = nodes[region[e.cell]];
             const auto &g = *member->second;
             auto f = std::lower_bound(c._fronts.begin(), c._fronts.end(), g.front,
                 [](const auto &front, uint64_t id) { return front.id < id; });
             if (f == c._fronts.end() || f->id != g.front || f->last_contact != d.day) continue;
             const auto *war = c.find_war_const(f->war);
             if (!war || !war->active || (war->attacker_handle != g.country && war->defender_handle != g.country)) continue;
-            const int priority = f->supply_priority[war->attacker_handle == g.country ? 0 : 1];
+            const int side = war->attacker_handle == g.country ? 0 : 1;
+            const bool disconnected = size_t(e.cell) >= region.size() || region[e.cell] < 0 ||
+                nodes[region[e.cell]].owner != e.country;
+            assignments.push_back({(int)i, &f->supply[side][e.cls], disconnected});
+            if (disconnected) continue;
+            auto &node = nodes[region[e.cell]];
+            const int priority = f->supply_priority[side];
             const auto days = c.catalog().reserve_days[c._policies[e.country].reserve_policy];
             const int64_t minimum = e.cls == MILITARY_SUPPLY_RATION ? std::max<int64_t>(0,
                 holder.want[e.cls] / days - holder.held[e.cls] - e.in_flight) : 0;
@@ -267,6 +286,20 @@ struct SupplyNetwork {
                 debit -= take;
             }
         }
+    }
+    void record_dispatch() {
+        for (const auto &a : assignments) a.flow->dispatched += ds.entries[a.entry].sourced;
+    }
+    void record_orders() {
+        for (const auto &a : assignments) {
+            const auto &e = ds.entries[a.entry];
+            a.flow->requested += e.want;
+            a.flow->remaining += e.want - e.sourced;
+            if (a.disconnected && e.want > e.sourced && core._policies[e.country].network.warehouses)
+                ++core._policies[e.country].network.disconnected;
+        }
+        for (const auto &a : assignments)
+            a.flow->local_orders = a.flow->requested - a.flow->remaining - a.flow->dispatched;
     }
     void inbound(const Depot &node, MilitaryIntent &buy, uint8_t kind, std::vector<MilitaryIntent> &out) {
         MilitaryPurchaseOrder order;
@@ -391,9 +424,10 @@ struct SupplyNetwork {
                 room |= node.space >= weights[cls];
                 if (gap <= 0) break;
             }
-            if (gap > 0 && room) {
+            if (gap > 0) {
                 auto &report = core._policies[owner].network;
-                if (unaffordable || cash <= 0 || quota == 0) ++report.short_funds;
+                if (!room) ++report.short_storage;
+                else if (unaffordable || cash <= 0 || quota == 0) ++report.short_funds;
                 else ++report.short_supply;
             }
         }

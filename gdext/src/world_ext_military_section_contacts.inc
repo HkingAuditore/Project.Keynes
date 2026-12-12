@@ -59,6 +59,19 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["defender_slot"] = b;
             row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
             row["supply_priority"] = int32_t(f.supply_priority[country == a ? 0 : 1]);
+            Array supply;
+            for (int cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+                const auto &flow = f.supply[country == a ? 0 : 1][cls];
+                if (!flow.requested) continue;
+                Dictionary item;
+                item["class_id"] = cls;
+                item["requested"] = flow.requested;
+                item["dispatched"] = flow.dispatched;
+                item["local_orders"] = flow.local_orders;
+                item["remaining"] = flow.remaining;
+                supply.push_back(item);
+            }
+            row["supply_flow"] = supply;
             row["merged_from"] = int64_t(f.merged_from[country == a ? 0 : 1]);
             row["assigned_corps"] = coverage[f.id];
             row["uncovered"] = active && coverage[f.id] == 0;

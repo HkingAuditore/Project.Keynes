@@ -308,6 +308,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
     SupplyNetwork network(*this, digest, ds);
     if (entries.empty()) return;
     network.dispatch();
+    network.record_dispatch();
     // ---- 3. WANT + SELL ---------------------------------------------------
     MarketDayScope day(*this);
     day.ensure(digest);
@@ -426,6 +427,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         ds.open.resize((size_t)next_open);
         if (next_open == 0) break;
     }
+    network.record_orders();
     network.replenish(out);
     // ---- 4. DELIVER -------------------------------------------------------
     // Takes are grouped by entry, and each entry's takes by market cell, so a

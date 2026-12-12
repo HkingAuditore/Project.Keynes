@@ -135,6 +135,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders[0].disabled)
+	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
+		and enemy.fronts[0].get("supply_flow") == [] and not command._summary.text.contains("净申请"))
+	var example := country.duplicate(true)
+	example.fronts[0].supply_flow = [{"class_id": 0, "requested": 500, "dispatched": 110, "local_orders": 70, "remaining": 320}]
+	var example_vm := MilitaryViewModel.new()
+	example_vm.configure({"military": {"snapshot": example, "available": true, "map": map}})
+	command.refresh(example_vm, 1)
+	_expect("front card keeps physical shipments separate from unfilled local orders", "仓库实发 110" in command._summary.text
+		and "就地订单 70" in command._summary.text and "尚缺 320" in command._summary.text)
+	command.refresh(model, 1)
 	_expect("uncovered front is flagged before deployment", country.fronts[0].get("uncovered") == true
 		and country.fronts[0].get("assigned_corps") == 0 and "无人覆盖" in command._summary.text)
 	for op in ["army.move", "army.area_control", "army.stance", "army.split", "army.merge", "army.create"]:
@@ -190,6 +200,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("backend refuses an unknown reserve tier", not invalid.ok and invalid.code == "command_bad_reserve_policy")
 	_expect("no warehouses still allows local supply", recalled.transport_policy == 2 and reserve._transport[2].disabled
 		and recalled.supply_network.capacity == 0 and reserve._network.text.contains("就地采购"))
+	var constrained := recalled.duplicate(true)
+	constrained.supply_network.short_lift = 1
+	reserve._refresh_transport(constrained)
+	_expect("transport shortage is not called missing supply", "运力不足" in reserve._network.text and not "货源不足" in reserve._network.text)
+	constrained.supply_network.short_lift = 0
+	constrained.supply_network.short_supply = 1
+	reserve._refresh_transport(constrained)
+	_expect("market shortage replaces stale transport alert", "货源不足" in reserve._network.text and not "运力不足" in reserve._network.text)
+	reserve._refresh_transport(recalled)
 	invalid = scenario._military.submit([{"op": "policy.set_transport", "country": scenario._player, "count": 4}])
 	_expect("backend refuses invalid transport tier", not invalid.ok and invalid.code == "command_bad_transport_policy")
 	clock.current_day = 7.0

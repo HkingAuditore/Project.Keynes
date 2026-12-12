@@ -324,6 +324,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         network["hubs"] = policy.network.hubs;
         network["stations"] = policy.network.stations;
         network["disconnected"] = policy.network.disconnected;
+        network["short_storage"] = policy.network.short_storage;
         network["short_supply"] = policy.network.short_supply;
         network["short_funds"] = policy.network.short_funds;
         network["short_lift"] = policy.network.short_lift;

@@ -226,6 +226,11 @@ struct MilitaryFront {
     int64_t last_contact = -1;
     uint8_t orders[2] = {0, 0};
     uint8_t supply_priority[2] = {1, 1};
+    // Daily gross flows, in need units. Never read to make the next decision.
+    struct SupplyFlow {
+        int64_t requested = 0, dispatched = 0, local_orders = 0, remaining = 0;
+    };
+    std::array<SupplyFlow, MILITARY_MAX_SUPPLY_CLASSES> supply[2]{};
     // Last conflicting order absorbed on this side. A fresh order acknowledges it.
     uint64_t merged_from[2] = {0, 0};
     std::vector<uint32_t> edges;
@@ -300,7 +305,7 @@ struct MilitaryCountryPolicy {
         int64_t capacity = 0, occupied = 0, dispatched = 0, carrier_cost = 0;
         int64_t storage = 0, used = 0, committed = 0;
         int32_t warehouses = 0, hubs = 0, stations = 0;
-        int32_t disconnected = 0, short_supply = 0, short_funds = 0, short_lift = 0, short_carriers = 0;
+        int32_t short_storage = 0, disconnected = 0, short_supply = 0, short_funds = 0, short_lift = 0, short_carriers = 0;
     } network; // publication only, reset before planning
 
     // Publication only: post-consumption coverage before local requisition.
