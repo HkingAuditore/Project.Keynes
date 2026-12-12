@@ -73,6 +73,7 @@ func _run() -> void:
 	_test_front_source()
 	_test_progress_only_update(ext)
 	_test_command_route()
+	_test_recovered_map(ext)
 	_manager.queue_free()
 	await process_frame
 	_finish()
@@ -354,3 +355,31 @@ func _test_command_route() -> void:
 	host._right_panel = null
 	host._player_controller = null
 	host._country_view_model = null
+
+
+func _test_recovered_map(ext: FakeExt) -> void:
+	var frame := ext.snapshot
+	frame.revision = 4
+	frame.front_revision = 2
+	frame.control_revision = 1
+	frame.controller_cells = PackedInt32Array([_cell_a])
+	frame.controller_slots = PackedInt32Array([3])
+	_manager._poll()
+	_expect(_manager.occupation_layer._occupier[_cell_a] == 3 and not _manager.front_sector(_key_ab).is_empty(),
+		"precondition: visible occupation and cached edge")
+	ext.snapshot = {"ok": false}
+	_manager._poll()
+	_expect(_manager.front_sector(_key_ab).is_empty(), "missing publication cannot be picked")
+	frame.controller_cells = PackedInt32Array([_cell_b])
+	frame.front_edges = PackedInt32Array([_key_bc])
+	frame.front_progress = PackedByteArray([255])
+	frame.front_edge_ids = PackedInt64Array([34])
+	frame.front_edge_wars = PackedInt32Array([10])
+	frame.front_side_a = PackedInt32Array([2])
+	frame.front_side_b = PackedInt32Array([1])
+	ext.snapshot = frame
+	_manager._poll()
+	_expect(_manager.occupation_layer._occupier[_cell_a] == -1 and _manager.occupation_layer._occupier[_cell_b] == 3,
+		"restored occupation excludes previous frame's controller")
+	_expect(_manager.front_sector(_key_ab).is_empty() and _manager.front_sector(_key_bc).get("front_id") == 34,
+		"same-revision recovery drops the old edge index")

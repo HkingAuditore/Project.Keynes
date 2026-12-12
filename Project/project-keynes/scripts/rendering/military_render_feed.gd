@@ -130,9 +130,12 @@ func poll(ext, after_revision: int, player_slot_value: int) -> void:
 		_poll_usec = Time.get_ticks_usec() - started
 		return
 	var snap: Variant = {}
-	snap = ext.render_snapshot(after_revision)
+	# After a failed read the map has dropped its geometry. A revision-only
+	# reply cannot restore it, even while the simulation remains paused.
+	var cursor := after_revision if ok else -1
+	snap = ext.render_snapshot(cursor)
 	if snap is Dictionary and not (snap as Dictionary).is_empty():
-		_apply(snap as Dictionary, after_revision)
+		_apply(snap as Dictionary, cursor)
 	else:
 		ok = false
 	_poll_usec = Time.get_ticks_usec() - started
@@ -143,7 +146,11 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 		ok = false
 		return
 	var new_revision := int(snap.get("revision", after_revision))
-	var fresh := new_revision != revision or not ok
+	if snap.get("unchanged", false):
+		ok = ok and new_revision == revision and after_revision == revision
+		return
+	var reset := not ok or new_revision < revision
+	var fresh := new_revision != revision or reset
 	ok = true
 	if fresh:
 		revision = new_revision
@@ -153,11 +160,11 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 	# Waterfalls: the two expensive consumers only re-upload on their own
 	# revision, which is exactly what the design asks for.
 	var control := int(snap.get("control_revision", control_revision))
-	if control != control_revision or controller_snapshot_revision < 0:
+	if reset or control != control_revision or controller_snapshot_revision < 0:
 		control_revision = control
 		_unpack_controllers(snap)
 	var front := int(snap.get("front_revision", front_revision))
-	if front != front_revision or front_snapshot_revision < 0:
+	if reset or front != front_revision or front_snapshot_revision < 0:
 		front_revision = front
 		_unpack_front(snap)
 	elif fresh and snap.has("front_progress"):

@@ -21,6 +21,7 @@ func _run() -> void:
 	_test_formation_fields_change_formation_signature()
 	_test_handle_and_owner_identity_change_signatures()
 	_test_unavailable_snapshot_fails_closed()
+	_test_recovery_needs_full_publication()
 	_test_bad_offsets_are_rejected()
 	_test_bad_scalar_lengths_fall_back_independently()
 	_test_empty_snapshot_clears_optional_fields()
@@ -351,3 +352,36 @@ func _finish() -> void:
 	for failure in _failures:
 		print("  FAILED: " + failure)
 	quit(0 if _failures.is_empty() else 1)
+
+
+class Publication:
+	var full: Dictionary
+	var requested := -2
+
+	func render_snapshot(after: int) -> Dictionary:
+		requested = after
+		if after == full.revision:
+			return {"ok": true, "unchanged": true, "revision": after}
+		return full
+
+
+func _test_recovery_needs_full_publication() -> void:
+	var feed = FEED_SCRIPT.new()
+	var source := Publication.new()
+	source.full = _snapshot_with_two_armies()
+	source.full.front_edges = PackedInt32Array([120])
+	source.full.controller_cells = PackedInt32Array([20])
+	source.full.controller_slots = PackedInt32Array([3])
+	feed.poll(source, -1, 3)
+	feed.poll(source, feed.revision, 3)
+	_expect(source.requested == feed.revision and feed.army_count == 2, "healthy unchanged frame keeps its rows")
+	feed.poll(null, feed.revision, 3)
+	feed.apply_synthetic({"ok": true, "unchanged": true, "revision": feed.revision}, feed.revision)
+	_expect(not feed.ok, "delta without valid base cannot revive stale geometry")
+	source.full.front_edges = PackedInt32Array([180])
+	source.full.controller_cells = PackedInt32Array([30])
+	feed.poll(source, feed.revision, 3)
+	_expect(source.requested == -1 and feed.ok and feed.army_count == 2,
+		"recovery requests the complete frame even if the world stayed paused")
+	_expect(feed.front_edge_key == PackedInt32Array([180]) and feed.controller_cells == PackedInt32Array([30]),
+		"same revision cannot retain another world's borders or controllers")

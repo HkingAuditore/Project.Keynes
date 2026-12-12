@@ -342,6 +342,8 @@ func _poll() -> void:
 		# fronts, battles, convoys or occupation hatches cannot remain on screen.
 		if not _feed_unavailable:
 			_feed_unavailable = true
+			_front_edge_set.clear()
+			_front_set_revision = -1
 			_last_control = -1
 			_last_front = -1
 			_last_army_sig = -1
