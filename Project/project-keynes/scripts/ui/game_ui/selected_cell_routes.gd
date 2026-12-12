@@ -329,8 +329,30 @@ static func _revision_selection_context(host, revision: Dictionary) -> String:
 	]
 
 static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -> bool:
-	if host._right_panel == null or host._player_controller == null or kind.is_empty() or id == 0:
+	if host._right_panel == null or host._player_controller == null or kind.is_empty() or (id < 0 if kind == "front" else id == 0):
 		return false
+	if kind == "front" and host._country_panel != null and host._country_view_model != null \
+			and host._player_controller.has_method("military_front_sector"):
+		var sector: Dictionary = host._player_controller.military_front_sector(id)
+		var front := int(sector.get("front_id", 0))
+		var war := int(sector.get("war_id", -1))
+		if front > 0 and war > 0:
+			# The map can show third-party conflicts. Only the player's own
+			# publication can grant a route to a command panel.
+			host._country_view_model.invalidate_cache(host.COUNTRY_DIRTY_MILITARY)
+			var model: Dictionary = host._country_view_model.build("military")
+			var section: Dictionary = model.get("military", {})
+			var snap: Dictionary = section.get("snapshot", {})
+			var player := int(host._player_controller.get_player_country_handle())
+			if player != 0 and section.get("available", false) and snap.get("country", 0) == player:
+				for row in snap.get("fronts", []):
+					if row.war_id == war and row.front_id == front:
+						host.open_country_section("military")
+						var workspace = host._country_panel._military_workspace
+						# The country shell can still be waiting for other domains.
+						if not is_same(workspace._model, model):
+							workspace.set_model(model)
+						return workspace.open_front_command(war, front)
 	# 从国家事务全屏卷宗点开部队或战线档案时，必须先收起全屏卷宗，
 	# 否则右栏军务档案会被遮在后面，地图也无法交互。
 	if host._country_panel != null and host._country_panel.is_panel_open():

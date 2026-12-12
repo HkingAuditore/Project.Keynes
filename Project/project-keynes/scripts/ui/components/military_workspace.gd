@@ -117,10 +117,7 @@ func _ready() -> void:
 	%ArmiesPage.get_parent().add_child(_corps_page)
 	_corps_page.visible = false
 	_corps_page.submit = _request
-	_reserve.open_front.connect(func(war: int, front: int):
-		_selected_war = war
-		select_chapter("war")
-		_front_command.focus(front))
+	_reserve.open_front.connect(open_front_command)
 	_reserve.submit = _request
 	%ArmiesPage.add_child(_reserve)
 	%ArmiesPage.move_child(_reserve, 0)
@@ -395,6 +392,30 @@ func focus_army(army_handle: int) -> void:
 	_refresh_now()
 
 
+## A map edge is transient. Never silently redirect a vanished front to the
+## first line in a war, or to a different war with a similar name.
+func open_front_command(war: int, front: int) -> bool:
+	if not _vm.available() or war <= 0 or front <= 0:
+		return false
+	for row in _vm.snapshot().get("fronts", []):
+		if row.war_id != war or row.front_id != front:
+			continue
+		_selected_war = war
+		select_chapter("war")
+		if _selected_war != war or not _front_command._lines.has(front):
+			return false
+		_front_command.focus(front)
+		_scroll_to_front.call_deferred(front, war)
+		return true
+	return false
+
+
+func _scroll_to_front(front: int, war: int) -> void:
+	if _chapter == "war" and _selected_war == war and _front_command.is_visible_in_tree() \
+			and _front_command._id(_front_command._front) == front:
+		_viewport.ensure_control_visible(_front_command._front)
+
+
 ## 外壳让面板跳到某场战争（例如从总览点「议和」）：切到战争章节即可。
 func open_peace_for(war_id: int) -> void:
 	_selected_war = war_id
@@ -474,7 +495,7 @@ func _apply_layout() -> void:
 ## session. A real session always has a generator; when it does not, every name
 ## and target list here would render a placeholder, so say so once.
 func warn_if_unbound() -> void:
-	if _summoned:
+	if _summoned or _model.is_empty():
 		return
 	if _vm.session_bound():
 		return

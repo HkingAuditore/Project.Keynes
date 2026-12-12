@@ -211,16 +211,18 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 				"value": engaged_share,
 				"color": UITokens.DOSSIER_OXBLOOD if engaged_share > 0.0
 					else UITokens.DOSSIER_SLATE,
-				"tooltip": "%s · %d 处接触\n色条表示交战接触占比，不是领土推进。点击打开战线档案" % [String(row.zone),
+				"tooltip": "%s · %d 处接触\n色条表示交战接触占比，不是领土推进。点击进入战线指挥" % [String(row.zone),
 					int(row.edges)],
 			})
 		workspace._front_list.set_rows(list_rows)
 
-## 点战线 = 打开战线档案；外壳会同时把镜头落到该扇区（等同于「定位」）。
+## 持久战线直接指挥；无身份的旧图层只提供只读档案。
 static func _on_front_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	for row in workspace._war_data.get("fronts", []):
 		if String(row.id) == String(row_id):
-			workspace._front_command.focus(int(row.get("front_id", 0)))
+			if int(row.get("front_id", 0)) > 0:
+				workspace.open_front_command(row.war_id, row.front_id)
+				return
 			var edge_key := int(row.get("edge_key", int(row.cell) * 6))
 			workspace.dossier_requested.emit("front", edge_key, int(row.cell))
 			return

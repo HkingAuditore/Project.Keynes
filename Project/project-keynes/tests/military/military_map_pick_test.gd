@@ -72,6 +72,7 @@ func _run() -> void:
 	await _test_sector_expands()
 	_test_front_source()
 	_test_progress_only_update(ext)
+	_test_command_route()
 	_manager.queue_free()
 	await process_frame
 	_finish()
@@ -301,3 +302,55 @@ func _test_progress_only_update(ext: FakeExt) -> void:
 	ext.snapshot.engagements = {}
 	_manager._poll()
 	_expect(_manager.front_sector(_key_ab).active_count == 0, "ending combat clears stationary front")
+
+
+class RouteHost:
+	const COUNTRY_DIRTY_MILITARY := 8
+	var _country_panel: Object
+	var _player_controller: Object
+	var _country_view_model: Object
+	var _right_panel: Object
+	var _military_workspace: Object
+	var opened := ""
+	var mask := 0
+	var sector := {"front_id": 32, "war_id": 7}
+	var model: Dictionary
+
+	func military_front_sector(_edge): return sector
+	func get_player_country_handle(): return 0x100000000
+	func invalidate_cache(value): mask = value
+	func build(_section): return model
+	func open_country_section(section): opened = section
+	func is_panel_open(): return false
+	func _military_dossier_payload(_kind, _id, _cell): return {}
+
+
+func _test_command_route() -> void:
+	var routes = preload("res://scripts/ui/game_ui/selected_cell_routes.gd")
+	var fixture = preload("res://tests/military/military_workspace_screenshot.gd")
+	var host := RouteHost.new()
+	host._country_panel = host
+	host._right_panel = host
+	host._player_controller = host
+	host._country_view_model = host
+	host.model = fixture.session_model(fixture.FixtureSession.new())
+	var workspace = preload("res://scenes/ui/military_workspace.tscn").instantiate()
+	root.add_child(workspace)
+	host._military_workspace = workspace
+	_expect(routes.open_military_dossier(host, "front", 0) and host.opened == "military"
+		and host.mask == 8 and workspace.current_chapter() == "war" and workspace._selected_war == 7
+		and workspace._front_command._id(workspace._front_command._front) == 32,
+		"edge zero opens the second persistent command line, not the first or a dossier")
+	host.opened = ""
+	host.sector.war_id = 8
+	_expect(not routes.open_military_dossier(host, "front", 0) and host.opened.is_empty(),
+		"unrelated war cannot redirect to a similarly numbered front")
+	host.sector.war_id = 7
+	host.model.military.snapshot.country = 0x300000001
+	_expect(not routes.open_military_dossier(host, "front", 0) and host.opened.is_empty(),
+		"other country's frame cannot open commands")
+	workspace.queue_free()
+	host._country_panel = null
+	host._right_panel = null
+	host._player_controller = null
+	host._country_view_model = null

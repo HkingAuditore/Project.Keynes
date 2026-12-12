@@ -33,6 +33,11 @@ func _apply_content_margin() -> void:
 	var margins: Vector4 = content_margin
 	if margins == Vector4(0, 0, 0, 0):
 		margins = _default_content_margin()
+	# Reserve the same safe area at every scale for both the static scene
+	# and dynamically added command cards. Explicit padding may enlarge it.
+	var inset := ceilf(48.0 * frame_scale)
+	margins = Vector4(maxf(inset, margins.x), maxf(inset, margins.y),
+		maxf(inset, margins.z), maxf(inset, margins.w))
 	var empty := StyleBoxEmpty.new()
 	empty.content_margin_left = margins.x
 	empty.content_margin_top = margins.y
