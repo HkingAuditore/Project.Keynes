@@ -70,6 +70,8 @@ func _run() -> void:
 	await _test_canonical_key_symmetry()
 	await _test_fog_gate()
 	await _test_sector_expands()
+	_test_front_source()
+	_test_progress_only_update(ext)
 	_manager.queue_free()
 	await process_frame
 	_finish()
@@ -163,8 +165,8 @@ func _test_sector_expands() -> void:
 	var engagements: Array = sector.get("engagements", [])
 	_expect(engagements.size() == 1, "the sector matches the engagement on its edge")
 	_expect(int(sector.get("focus_cell", -1)) >= 0, "the sector carries a focus cell")
-	_expect(absf(float(sector.get("advance", -1.0))) >= 0.0,
-		"the sector reports an advance ratio")
+	_expect(not sector.has("advance") and is_equal_approx(float(engagements[0].progress), 0.5),
+		"report individual engagement progress, never aggregate opposite attack directions")
 	var sides: Array = sector.get("sides", [])
 	_expect(sides.size() >= 1, "the sector aggregates visible armies by side")
 	_expect(_manager.front_sector(_key_ab + 99999).is_empty(),
@@ -220,3 +222,66 @@ func _finish() -> void:
 	for failure in _failures:
 		print("  FAILED: " + failure)
 	quit(0 if _failures.is_empty() else 1)
+
+
+class FrontProbe:
+	var calls := 0
+	var reply := {}
+
+	func military_front_probe() -> Dictionary:
+		calls += 1
+		return reply
+
+
+func _test_front_source() -> void:
+	var model := MilitaryViewModel.new()
+	var probe := FrontProbe.new()
+	var snap := {}
+	var data := {"military": {"snapshot": snap, "player_controller": probe}}
+	probe.reply = {"ok": true, "keys": PackedInt32Array([_key_ab]), "progress": PackedByteArray([128])}
+	model.configure(data)
+	var rows := model.front_rows()
+	_expect(rows.size() == 1 and probe.calls == 1, "missing keys query the published front")
+	_expect(snap.is_empty(), "projection never mutates the source frame")
+	snap["front_edge_keys"] = PackedInt32Array()
+	model.configure(data)
+	_expect(model.front_rows().is_empty() and model._front_queried and probe.calls == 1,
+		"explicit empty front is peace, not a request to probe")
+	snap.merge({"front_edge_keys": PackedInt32Array([_key_ab, _key_bc]),
+		"front_edge_wars": PackedInt32Array([7, 9])}, true)
+	model.configure(data)
+	var selected := model.front_rows(9)
+	_expect(selected.size() == 1 and selected[0].edge_key == _key_bc and model.front_rows(8).is_empty(),
+		"two wars in the same zone are filtered before grouping")
+	snap["front_edge_wars"] = PackedInt32Array([9])
+	_expect(model.front_rows().is_empty() and not model._front_queried, "misaligned war ids are refused")
+	snap.clear()
+	probe.reply["ok"] = false
+	model.configure(data)
+	_expect(model.front_rows().is_empty() and not model._front_queried, "failed probe is not peace")
+	snap["front_edge_keys"] = "corrupt"
+	model.configure(data)
+	_expect(model.front_rows().is_empty() and not model._front_queried and probe.calls == 2,
+		"malformed snapshot is not silently replaced by another frame")
+
+
+func _test_progress_only_update(ext: FakeExt) -> void:
+	var topology: int = _manager._feed.front_snapshot_revision
+	ext.snapshot.revision = 2
+	ext.snapshot.front_progress = PackedByteArray([192, 255])
+	ext.snapshot.engagements.progress_q16 = PackedInt32Array([49152])
+	ext.snapshot.engagements.attacker_slot = PackedInt32Array([1])
+	_manager._poll()
+	_expect(_manager._feed.front_snapshot_revision == topology, "progress leaves geometry index intact")
+	_expect(_manager._feed.front_edge_progress[0] == 192 and _manager.front_layer._progress[0] == 192,
+		"progress reaches feed and ribbon without a border change")
+	var sector: Dictionary = _manager.front_sector(_key_ab)
+	var model := MilitaryViewModel.new()
+	model.configure({})
+	var report := model.front_dossier(sector)
+	_expect(not String(report.front.footnote).contains("推进"), "enemy attack is not friendly advance")
+	ext.snapshot.revision = 3
+	ext.snapshot.front_progress = PackedByteArray([255, 255])
+	ext.snapshot.engagements = {}
+	_manager._poll()
+	_expect(_manager.front_sector(_key_ab).active_count == 0, "ending combat clears stationary front")

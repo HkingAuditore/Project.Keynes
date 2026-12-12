@@ -598,6 +598,7 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
 // queries (cold: HUD, inspector, render feed)
 // ===========================================================================
 
+#include "world_ext_military_section_contacts.inc"
 #include "world_ext_military_section_country_views.inc"
 
 #include "world_ext_military_section_army_views.inc"

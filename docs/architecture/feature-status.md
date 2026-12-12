@@ -1,3 +1,12 @@
+## 军事 2.0 M0：战争信息与基线（2026-12-13）
+
+- 独立分支 `codex/military-v2`。在 `bdc208c19` 源码归档中用 MSVC 2022 `/O2 /fp:strict` 编译 `military_core_perf_trace.cpp` 和项目 simulation_math，仅另行输出 report.day_ms。两次 150 日逐日状态、意图与 PKMI 字节完全一致，Windows 输出 SHA-256 `63eb666b115f5f0e2538481cb1e8fe9d087c4da5964ee97dc490dfd083e8b29c`。第 20/59/149 日（从 0 计）存档分别 59169/77365/79090 字节；末日状态 8887681019977433280。一次运行均值 0.028952 ms、P95 0.0512 ms、P99 0.1246 ms，仅作同机小型原生场景基线，不代表整局帧时间。
+- `military_front_publication_test.gd`：正式 ACTIVE 开局 D4 相邻格转移与宣战，修复前地图 `[28182,28191]`、国家面板 `[]`。修复后两个国家各见规范边 `28182`，14 项通过。一次调试运行 D1 未到达 golden 读边界，后续加入诊断，未更改等待或断言；原因未定，不能据此认定高负载验证通过。
+- `military_map_pick_test.gd` 修复前 7 项失败，修复后通过。覆盖缺失、空、损坏及拒绝的输入、战争过滤、无几何变化时更新/结束交战。战争与议和按战争编号过滤，区域名分组将在 M3 由持久战线替换；进度刷新仍会重绘带状网格，属性独立上传留给 M5。
+- 原生 `MilitaryCore::self_test` 新增不对称伤亡下的双方战争分断言，原先守方重复反号，修复后为 +27/-27。两轮确定性自测通过，1500 日 AI 哈希由 `510def167c3f82b1` 变为 `506261694ee5302a`，征召、战争子场景不变。外交测试按 27 个 Q16 分值构造输入，保留 +27 断言。Windows Godot 4.6.2 调试库还通过 `runtime_review_military_test`、`diplomacy_workspace_test`、`diplomacy_map_source_test`、`military_peace_window_test`。
+- 18 组静态检查通过 13 组。上游源码归档复核相同 34 条文件长度违规、C++ 引用 2151 超出 2149、绑定清单与静态盘点不符。另有架构测试中缺少 clang++/g++、控制唤醒检查失败，以及 Windows 无 os.getloadavg。未修改阈值或跳过测试。全量回归、审查尚未通过。
+- 架构核查：现有 ACTIVE 全域代码已有 `NativeSimulationHost::stage_military` 和 `NativeMilitaryRuntime::publish`，与旧现状文档不同。M1 须验证实际启用路径及剩余写入边界，不另起第二个执行器。
+
 ## 事件与家族抉择改为地图提示、模拟不暂停（2026-12-11）
 
 - 现状：事件与家族抉择不再打断模拟。后台发布 offer 后，`DecisionMarkerLayer` 在所属地块上方浮出剪纸/彩铅风格位图提示（事件=卷轴+火漆，家族=盾徽+王冠），玩家点击才展开原有面板。事件 60 个游戏日内不响应即消失（`response_deadline_day`，剩余 ≤10 天转朱红急促提示环）；家族抉择不过期，直到玩家点击。提示层只读已发布内容，不保存模拟状态。

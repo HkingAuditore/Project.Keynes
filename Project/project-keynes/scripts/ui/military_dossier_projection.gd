@@ -205,7 +205,6 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	host._dossier_army_cache.clear()
 	var own = host._side_totals(side_rows, own_slot)
 	var enemy = host._side_totals(side_rows, enemy_slot)
-	var advance = float(sector.get("advance", -1.0))
 	var active_count = int(sector.get("active_count", 0))
 	var edge_count = int(sector.get("edge_count", 0))
 	var focused = int(sector.get("focus_cell", -1))
@@ -222,8 +221,6 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 			host._percent(own.supply), host._percent(enemy.supply)),
 	]
 	var footnote_parts = PackedStringArray()
-	if advance >= 0.0:
-		footnote_parts.append("推进 %s" % host._percent(advance))
 	footnote_parts.append("交战 %d 段" % active_count)
 	footnote_parts.append("接触 %d 边" % edge_count)
 	var army_rows: Array = []

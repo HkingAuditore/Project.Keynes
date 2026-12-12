@@ -402,6 +402,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     out["wars"] = wars;
     out["wars_active"] = static_cast<int64_t>(wars.size());
+    publish_military_contacts(*core, out, slot);
     // ---- active truces for this country (slot -> until_day) ----
     Dictionary truces;
     for (const MilitaryTruce &tr : core->truces()) {

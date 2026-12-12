@@ -72,6 +72,7 @@ var _wall_time := 0.0
 var _player_slot := -1
 var _last_control := -1
 var _last_front := -1
+var _last_front_status := -1
 var _last_army_sig := -1
 var _selected_army := 0
 var _feed_unavailable := false
@@ -388,6 +389,10 @@ func _push_layers(fog: bool) -> void:
 		_last_front = _feed.front_revision
 		# 战线只画两端至少一端可见的接触边；战线的位置本身是公开信息（交战线）。
 		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress)
+		_last_front_status = _feed.front_status_revision
+	elif front_layer != null and _last_front_status != _feed.front_status_revision:
+		_last_front_status = _feed.front_status_revision
+		front_layer.set_front_progress(_feed.front_edge_progress)
 	if area_layer != null:
 		area_layer.set_area(_feed.selected_area_cells)
 	if battle_layer != null:
@@ -629,8 +634,7 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 	var seen_edges := {}
 	var cells := PackedInt32Array()
 	var keys := PackedInt32Array()
-	var progress := PackedFloat32Array()
-	var active := PackedByteArray()
+	var active_count := 0
 	while queue_cursor < queue.size() and keys.size() < max_edges \
 			and cells.size() < SECTOR_MAX_CELLS:
 		var cell: int = int(queue[queue_cursor])
@@ -655,8 +659,8 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 			if slot >= 0 and slot < _feed.front_edge_progress.size():
 				byte = int(_feed.front_edge_progress[slot])
 			keys.append(key)
-			active.append(0 if byte == 255 else 1)
-			progress.append(0.0 if byte == 255 else float(byte) / 254.0)
+			if byte != 255:
+				active_count += 1
 			if not seen_cells.has(neighbor):
 				seen_cells[neighbor] = true
 				queue.append(neighbor)
@@ -724,21 +728,13 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 		sides[slot] = entry
 	var side_rows: Array = sides.values()
 	side_rows.sort_custom(func(a, b) -> bool: return int(a.heads) > int(b.heads))
-	var advance_total := 0.0
-	var advance_count := 0
-	for i in active.size():
-		if int(active[i]) == 0:
-			continue
-		advance_total += float(progress[i])
-		advance_count += 1
 	var focus_cell := int(cells[cells.size() / 2])
 	return {
 		"ok": true,
 		"edge_key": int(edge_key),
 		"cells": cells,
 		"edge_count": keys.size(),
-		"active_count": advance_count,
-		"advance": (advance_total / float(advance_count)) if advance_count > 0 else -1.0,
+		"active_count": active_count,
 		"engagements": engagements,
 		"sides": side_rows,
 		"owners": owner_rows,

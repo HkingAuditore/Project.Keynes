@@ -441,8 +441,9 @@ func military_front_probe(host) -> Dictionary:
 	var facade = host._military_facade()
 	if facade == null or not facade.has_method("render_snapshot"):
 		return {"ok": false, "keys": PackedInt32Array(), "progress": PackedByteArray()}
-	var snapshot = facade.call("render_snapshot", 0)
-	if not (snapshot is Dictionary):
+	var snapshot = facade.call("render_snapshot", -1)
+	if not (snapshot is Dictionary) or snapshot.get("ok") != true \
+			or not snapshot.get("available", true) or not snapshot.has("front_edges"):
 		return {"ok": false, "keys": PackedInt32Array(), "progress": PackedByteArray()}
 	return {"ok": true,
 		"keys": (snapshot as Dictionary).get("front_edges", PackedInt32Array()),

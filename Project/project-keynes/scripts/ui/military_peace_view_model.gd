@@ -240,7 +240,7 @@ func _map_of():
 # ── situation / evaluation ───────────────────────────────────────────────
 
 func _situation(card: Dictionary, cession: Dictionary, enemy_owned: int) -> Dictionary:
-	var fronts: Array = _vm.front_rows()
+	var fronts: Array = _vm.front_rows(int(card.id))
 	var engagement = card.get("engagement", {})
 	var engaged := engagement is Dictionary and not (engagement as Dictionary).is_empty()
 	var log: Array = []

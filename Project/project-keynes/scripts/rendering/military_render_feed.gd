@@ -87,6 +87,7 @@ var front_edge_count: int = 0
 var front_edge_key: PackedInt32Array = PackedInt32Array()
 var front_edge_progress: PackedByteArray = PackedByteArray()
 var front_snapshot_revision: int = -1
+var front_status_revision: int = -1
 
 ## Army instance rewrite signature. Equal signature => keep MultiMesh instances.
 var army_signature: int = 0
@@ -155,6 +156,11 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 	if front != front_revision or front_snapshot_revision < 0:
 		front_revision = front
 		_unpack_front(snap)
+	elif fresh and snap.has("front_progress"):
+		var progress := _byte_array(snap.front_progress)
+		if progress.size() == front_edge_count and progress != front_edge_progress:
+			front_edge_progress = progress
+			front_status_revision = revision
 
 
 func poll_usec() -> int:
@@ -467,11 +473,12 @@ func _unpack_front(snap: Dictionary) -> void:
 	if progress.size() != keys.size():
 		progress = PackedByteArray()
 		progress.resize(keys.size())
-		progress.fill(128)
+		progress.fill(255)
 	front_edge_key = keys
 	front_edge_progress = progress
 	front_edge_count = keys.size()
 	front_snapshot_revision = revision
+	front_status_revision = revision
 
 
 ## Fog rule from §8/§14.1: foreign armies, engagements and enemy convoys only on

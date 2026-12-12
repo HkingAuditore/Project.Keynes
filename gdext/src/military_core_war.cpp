@@ -553,11 +553,10 @@ int64_t MilitaryCore::war_score(int32_t war_id, int32_t slot) const {
     if (war == nullptr || slot < 0) return 0;
     const int32_t sign = slot == war->attacker_slot ? 1 : -1;
     int64_t score = war->score_battle_q16 + war->score_annihilation_q16 + war->score_attrition_q16;
-    const int64_t our_losses = sign > 0 ? war->attacker_losses : war->defender_losses;
-    const int64_t their_losses = sign > 0 ? war->defender_losses : war->attacker_losses;
-    if (our_losses + their_losses > 0) {
-        score += mul_div((their_losses - our_losses) * 10 * MILITARY_Q16, 1,
-                         our_losses + their_losses);
+    // All components are attacker-relative until the final sign conversion.
+    const int64_t losses = war->attacker_losses + war->defender_losses;
+    if (losses > 0) {
+        score += mul_div(war->defender_losses - war->attacker_losses, 10 * MILITARY_Q16, losses);
     }
     score = clamp64(score, -kWarScoreCapQ16, kWarScoreCapQ16);
     return sign > 0 ? score : -score;

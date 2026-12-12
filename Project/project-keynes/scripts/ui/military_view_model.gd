@@ -593,8 +593,8 @@ func engagement_between(slot_a: int, slot_b: int) -> Dictionary:
 	return ConflictProjection.engagement_between(self, slot_a, slot_b)
 
 
-func front_rows() -> Array:
-	return ConflictProjection.front_rows(self)
+func front_rows(war_id: int = -1) -> Array:
+	return ConflictProjection.front_rows(self, war_id)
 
 
 func war_log() -> Array:

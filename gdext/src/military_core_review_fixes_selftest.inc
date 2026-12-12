@@ -107,6 +107,18 @@ bool test_military_review_p0_fixes(const MilitaryTerrainInput &base_t, std::stri
         ST_CHECK(sim.core.at_war(0, 1) && !sim.core.front_edges().empty(),
                  "review_p0 war: front edges populated immediately upon war declaration");
         const int32_t war_id = sim.core.war_between(0, 1);
+        {
+            auto &war = sim.core._wars.front();
+            const MilitaryWar before = war;
+            war.attacker_losses = 10;
+            war.defender_losses = 30;
+            war.score_battle_q16 = 22 * MILITARY_Q16;
+            war.score_annihilation_q16 = war.score_attrition_q16 = 0;
+            ST_CHECK(sim.core.war_score(war_id, 0) == 27 * MILITARY_Q16 &&
+                     sim.core.war_score(war_id, 1) == -27 * MILITARY_Q16,
+                     "war score: casualties change both perspectives by opposite signed points");
+            war = before;
+        }
         // Set a modest war score gap (+20 points) and check willing_q16 does not overflow to 400.
         sim.core.with_war_score(war_id, 20 * MILITARY_Q16);
         const auto ev_white = sim.core.evaluate_peace(war_id, handle_for(0), {MPEACE_WHITE, 0, 0}, {0});

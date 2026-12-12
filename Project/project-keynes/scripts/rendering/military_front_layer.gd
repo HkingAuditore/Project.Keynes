@@ -129,6 +129,13 @@ func set_front_edges(keys: PackedInt32Array, progress: PackedByteArray) -> void:
 	_dirty = true
 
 
+func set_front_progress(progress: PackedByteArray) -> void:
+	if progress.size() != _edges.size() or _progress == progress:
+		return
+	_progress = progress
+	_dirty = true
+
+
 ## 军务档案选中一条战线：只改颜色，不重建几何以外的东西。
 func set_selected_edge(key: int) -> void:
 	if key == _selected_edge:
@@ -290,7 +297,7 @@ func _rebuild() -> void:
 		var progress_q := 128
 		if i < _progress.size():
 			progress_q = _progress[i]
-		var p := float(progress_q) / 255.0
+		var p := 0.5 if progress_q == 255 else float(progress_q) / 254.0
 		var attacker_slot := _owner_slot[cell] if cell < _owner_slot.size() else -1
 		var defender_slot := _owner_slot[neighbor] if neighbor < _owner_slot.size() else -1
 		var bucket := (attacker_slot * 131 + defender_slot * 7) * 16 + int(p * 15.0)

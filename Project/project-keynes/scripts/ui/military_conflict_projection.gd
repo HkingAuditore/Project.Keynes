@@ -53,7 +53,7 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 				["annihilation", "歼灭", &"military.army.attack"],
 				["attrition", "损耗", &"military.army.defense"]]:
 			var raw_v := float(raw_parts.get(String(spec[0]), 0.0))
-			var value := raw_v / MilitaryViewModel.Q16 if absf(raw_v) > 200.0 else raw_v
+			var value := raw_v / MilitaryViewModel.Q16
 			parts.append({"id": String(spec[0]), "label": String(spec[1]), "icon": spec[2],
 				"value": clampf(value / 40.0, -1.0, 1.0), "text": "%+.0f" % value})
 	var days := maxi(0, owner._day - int(war.get("start_day", owner._day)))
@@ -121,69 +121,52 @@ static func engagement_between(owner: MilitaryViewModel, slot_a: int, slot_b: in
 	return {}
 
 
-## Front-edge keys (cell * 6 + direction) collapsed into per-cell counts: the UI
-## cannot draw a ribbon, but it can say which sectors are contested.
-static func front_rows(owner: MilitaryViewModel) -> Array:
-	# The render snapshot carries the per-edge progress byte but not the keys
-	# (they only feed MilitaryFrontLayer), so the controller hands both over.
-	var keys = owner._snapshot.get("front_edge_keys", PackedInt32Array())
-	if not (keys is PackedInt32Array) and owner._player_controller != null \
+## Country snapshots carry one canonical edge per contact. Only legacy
+## snapshots missing the field may use the render probe; an empty array is valid.
+static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
+	owner._front_queried = false
+	var keys = owner._snapshot.get("front_edge_keys")
+	var progress = owner._snapshot.get("front_edge_progress", PackedByteArray())
+	var wars = owner._snapshot.get("front_edge_wars", PackedInt32Array())
+	if not owner._snapshot.has("front_edge_keys") and owner._player_controller != null \
 			and owner._player_controller.has_method("military_front_probe"):
 		var probe = owner._player_controller.call("military_front_probe")
-		if probe is Dictionary:
-			keys = (probe as Dictionary).get("keys", PackedInt32Array())
-			owner._snapshot["front_edge_progress"] = (probe as Dictionary).get(
-				"progress", PackedByteArray())
-	if not (keys is PackedInt32Array):
+		if not probe is Dictionary or probe.get("ok") != true:
+			return []
+		keys = probe.get("keys")
+		progress = probe.get("progress", PackedByteArray())
+	if not (keys is PackedInt32Array and progress is PackedByteArray and wars is PackedInt32Array):
 		return []
+	if (owner._snapshot.has("front_edge_wars") and wars.size() != keys.size()) \
+			or (not progress.is_empty() and progress.size() != keys.size()):
+		return []
+	var legacy_wars := MilitaryViewModel._as_array(owner._snapshot.get("wars"))
+	var inferred := -1
+	if legacy_wars.size() == 1:
+		inferred = int(MilitaryViewModel._as_dict(legacy_wars[0]).get("war_id", -1))
 	owner._front_queried = true
-	var counts := {}
-	var progress = owner._snapshot.get("front_edge_progress", PackedByteArray())
-	for i in range(keys.size()):
-		var edge_key := int(keys[i])
-		var cell := edge_key / 6
-		var entry: Dictionary = counts.get(cell, {"count": 0, "progress": -1, "edge_key": edge_key})
-		entry["count"] = int(entry["count"]) + 1
-		if progress is PackedByteArray and i < progress.size() and int(progress[i]) != 255:
-			entry["progress"] = int(progress[i])
-			entry["edge_key"] = edge_key
-		counts[cell] = entry
-	var rows: Array = []
-	for cell in counts.keys():
-		var entry: Dictionary = counts[cell]
-		var zone := owner.zone_name(int(cell))
-		var zone_row: Dictionary = {}
-		for row in rows:
-			if String(row.zone) == zone:
-				zone_row = row
-				break
-		if zone_row.is_empty():
-			zone_row = {"zone": zone, "cell": int(cell), "edge_key": int(entry.get("edge_key", int(cell) * 6)),
-				"edges": [], "count": 0, "progress": -1}
-			rows.append(zone_row)
-		(zone_row.edges as Array).append(int(cell))
-	var out: Array = []
-	for row in rows:
-		var best := -1
-		var best_edge := int(row.get("edge_key", int(row.cell) * 6))
-		for cell in row.edges:
-			var cell_entry: Dictionary = counts[cell]
-			var cell_prog := int(cell_entry.get("progress", -1))
-			if cell_prog > best:
-				best = cell_prog
-				best_edge = int(cell_entry.get("edge_key", int(cell) * 6))
-		out.append({
-			"id": String(row.zone),
-			"zone": String(row.zone),
-			"cell": int(row.cell),
-			"edge_key": best_edge,
-			"edges": (row.edges as Array).size(),
-			"progress": maxf(0.0, float(best) / 254.0),
-			"progress_text": "交战中" if best >= 0 else "—",
-			"text": "交战中" if best >= 0 else "对峙",
-		})
-	out.sort_custom(func(a, b): return int(a.edges) > int(b.edges))
-	return out.slice(0, MilitaryViewModel.MAX_FRONT_ROWS)
+	var by_zone := {}
+	for i in keys.size():
+		var war := int(wars[i]) if not wars.is_empty() else inferred
+		if war_id >= 0 and war_id != war:
+			continue
+		var key := int(keys[i])
+		var cell := key / 6
+		var zone := owner.zone_name(cell)
+		var id := "%d:%s" % [war, zone]
+		if not by_zone.has(id):
+			by_zone[id] = {"id": id, "war_id": war, "zone": zone, "cell": cell,
+				"edge_key": key, "edges": 0, "progress": 0.0, "progress_text": "—", "text": "对峙"}
+		var row: Dictionary = by_zone[id]
+		row.edges += 1
+		if i < progress.size() and progress[i] != 255:
+			var value := float(progress[i]) / 254.0
+			if row.text == "对峙" or value > float(row.progress):
+				row.merge({"progress": value, "edge_key": key, "cell": cell,
+					"progress_text": "交战中", "text": "交战中"}, true)
+	var out: Array = by_zone.values()
+	out.sort_custom(func(a, b): return int(a.edges) > int(b.edges) if a.edges != b.edges else a.id < b.id)
+	return out if war_id >= 0 else out.slice(0, MilitaryViewModel.MAX_FRONT_ROWS)
 
 
 ## ── battle log (native event ring 40–47) ─────────────────────────────────
