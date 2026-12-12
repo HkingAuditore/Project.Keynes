@@ -27,7 +27,8 @@ func observe(view: Dictionary, pinned: Dictionary) -> Array[String]:
 			var stacks := int(row.get("stacks", 0))
 			var full: bool = stacks > 0 and stacks == row.get("cap", 0)
 			var old: Dictionary = observed.get(key, {"linked":false, "stacks":0, "full":false})
-			current[key] = {"linked":linked, "stacks":stacks, "full":full}
+			var label := "%s · %s · %s" % [branch.name, branch.city, row.combo]
+			current[key] = {"linked":linked, "stacks":stacks, "full":full, "label":label}
 			var change := ""
 			if linked and not first_seen.has(key):
 				first_seen[key] = true
@@ -36,13 +37,16 @@ func observe(view: Dictionary, pinned: Dictionary) -> Array[String]:
 				if row.rule_id == "loom": change += " · 每次到货 1 → %d" % row.delta
 			elif not linked and old.linked:
 				change = "协作中断"
-			if full and not old.full: change = "已满层"
-			elif stacks > 0 and not first_seen.has(key + "/stack"):
+			if stacks > 0 and not first_seen.has(key + "/stack"):
 				first_seen[key + "/stack"] = true
 				change = "首次获得反哺" if row.rule_id == "diaspora" else "首次叠层"
 			elif pinned.has(branch.stable_id) and old.stacks > 0 and stacks == 0:
 				change = "增益结束"
+			if full and not old.full: change = "已满层"
 			if not baseline and not change.is_empty():
 				news.append("第%d日 · %s · %s · %s %s" % [day, branch.name, branch.city, row.combo, change])
+	for key in observed:
+		if not current.has(key) and observed[key].linked:
+			news.append("第%d日 · %s 协作中断" % [day, observed[key].label])
 	observed = current
 	return news

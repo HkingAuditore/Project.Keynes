@@ -132,7 +132,9 @@ func check_founded() -> void:
 
 func refresh(day: int = -1) -> void:
 	expected_day = maxi(expected_day, day)
-	if hud._player_controller == null: return
+	if hud._player_controller == null:
+		set_process(false)
+		return
 	check_founded()
 	if registry != null: read_registry()
 	for id in pins.keys():
@@ -197,10 +199,14 @@ func _process(delta: float) -> void:
 		refresh()
 
 func read_registry() -> void:
-	if hud._player_controller == null or hud._economy_runtime_facade == null: return
+	if hud._player_controller == null or hud._economy_runtime_facade == null:
+		set_process(false)
+		return
 	var country := int(hud._player_controller.get_player_country_handle())
 	if country != monitor.country and monitor.country != 0: clear_session()
-	if country == 0: return
+	if country == 0:
+		set_process(false)
+		return
 	var view: Dictionary = hud._economy_runtime_facade.country_family_registry(country)
 	if not view.get("ok", false):
 		set_process(view.get("read_view_pending", false) or view.get("busy", false))
@@ -228,6 +234,14 @@ func read_registry() -> void:
 func _registry_action(kind: String, row: Dictionary) -> void:
 	if hud._player_controller == null or last_view.get("country_handle") != hud._player_controller.get_player_country_handle(): return
 	if not hud._player_controller.is_player_owned_cell(row.cell): return
+	var found := false
+	for current: Dictionary in last_view.get("branches", []):
+		if current.stable_id == row.stable_id and current.family_handle == row.family_handle \
+				and current.cell == row.cell and current.branch_id == row.branch_id:
+			row = current
+			found = true
+			break
+	if not found: return
 	match kind:
 		"钉选":
 			var fx := {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions, "build":row.build}

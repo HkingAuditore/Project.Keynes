@@ -95,6 +95,23 @@ func run() -> void:
 	view.day = 4
 	board.refresh()
 	check(not board.is_processing(), "registry stops polling on a current frame")
+	var stale: Dictionary = view.branches[1].duplicate(true)
+	stale.stable_id += 1
+	dispatched.clear()
+	board._registry_action("布局", stale)
+	check(dispatched.is_empty(), "recycled handle cannot dispatch a stale stable identity")
+	active.stacks = 5
+	active.provider = 9
+	view.day = 5
+	board.read_registry()
+	var count: int = board.history.size()
+	view.day = 6
+	board.read_registry()
+	check(board.history.size() == count, "first observed full stack does not retrigger next day")
+	view.day = 7
+	view.branches.remove_at(1)
+	board.read_registry()
+	check(board.history.size() == count + 1 and board.history[0].contains("中断"), "removed beneficiary ends cooperation once")
 	board.clear_session()
 	check(book.rows.is_empty() and board.history.is_empty() and board.pins.is_empty(), "world switch clears national and local context")
 	book.queue_free()
