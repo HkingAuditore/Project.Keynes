@@ -297,8 +297,19 @@ Dictionary DCWorldExt::bootstrap_economy(const Dictionary &population_packet,
     if (_economy_runtime == nullptr) {
         return unavailable();
     }
-    Dictionary result = runtime_from(_economy_runtime)->bootstrap(population_packet, market_packet);
-        if (bool(result.get("ok", false)))
+    // Starter offers precede the first epoch capture. Freeze geography from
+    // the same native lanes as capture_building_context, not a UI packet.
+    auto *runtime = runtime_from(_economy_runtime);
+    Dictionary inputs = market_packet.duplicate(false);
+    for (const char *name : {"cell_terrain", "cell_has_river"}) {
+        const int sid = component_id(StringName(name));
+        if (sid >= 0 && sid < _slots.size() && _slots[sid].dtype == SlotDType::U8 &&
+                _slots[sid].arr_u8.size() == runtime->cell_count())
+            inputs[name] = _slots[sid].arr_u8;
+        else inputs.erase(name);
+    }
+    Dictionary result = runtime->bootstrap(population_packet, inputs);
+    if (bool(result.get("ok", false)))
         _economy_read_report_cache = runtime_from(_economy_runtime)->report();
     invalidate_economy_read_view();
     return result;

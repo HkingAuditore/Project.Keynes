@@ -243,7 +243,7 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 			exclusions.append(resolved)
 		exclusion_offsets.append(exclusions.size())
 	var build_policy := PackedInt32Array(BUILD_RULES.values())
-	var canonical := ["family-build-v1", build_policy, version, keys, source_kinds, target_domains, operations,
+	var canonical := ["family-build-v1-geography-q32", build_policy, version, keys, source_kinds, target_domains, operations,
 		lifecycles, duration_days, stack_policies, stack_keys, max_stacks,
 		priorities, selector_kinds, selector_ids,
 		weights, random_pool_eligible, prerequisite_offsets,

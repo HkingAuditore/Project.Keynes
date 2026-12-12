@@ -438,6 +438,16 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
         return out;
     }
 
+    // A new world may reuse a runtime. Missing lanes must not inherit the last
+    // world's terrain or mark any other day-zero context as already captured.
+    auto seed_geography = [&](const char *name, std::vector<uint8_t> &target) {
+        target.clear();
+        const PackedByteArray values = market_packet.get(name, PackedByteArray());
+        if (values.size() > 0 && values.size() == _cell_count.get())
+            target.assign(values.ptr(), values.ptr() + values.size());
+    };
+    seed_geography("cell_terrain", _building_terrain);
+    seed_geography("cell_has_river", _building_has_river);
     int32_t founder_family_count = 0;
     int32_t founder_person_count = 0;
     if (!founder_cells.empty()) {

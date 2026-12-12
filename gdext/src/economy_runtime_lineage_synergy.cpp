@@ -193,8 +193,14 @@ int32_t NativeEconomyRuntime::roll_single_random_pool_family_effect(
         total_weight += effective;
     }
     if (candidates.empty() || total_weight <= 0) return -1;
-    int64_t roll = static_cast<int64_t>(trace_hash_mix(rng, 0x5049434bULL) %
-        static_cast<uint64_t>(total_weight));
+    const uint64_t ticket = trace_hash_mix(rng, 0x5049434bULL);
+    const uint64_t span = static_cast<uint64_t>(total_weight);
+    // Keep the same quantile as affinities change. Modulo a different total
+    // would reshuffle unrelated outcomes. Split the product for MSVC; leave
+    // historical AUTO and the exploration slot on the original random stream.
+    const uint64_t fraction = ticket >> 32;
+    int64_t roll = static_cast<int64_t>(guided_traits == nullptr ? ticket % span :
+        fraction * (span >> 32) + ((fraction * (span & 0xffffffffULL)) >> 32));
     int32_t chosen = candidates.back().first;
     for (const auto &[candidate, weight] : candidates) {
         if (roll < weight) {
