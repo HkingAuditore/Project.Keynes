@@ -491,7 +491,7 @@ static func _apply_list_filter_sort(owner: ColonizationPlannerPanel) -> void:
 			var quote: Dictionary = row.get_meta("quote", {})
 			if int(quote.get("source_cell", -1)) != int(source):
 				continue
-			var family_hit := query.is_empty() or (city + String(quote.get("display_name", ""))).to_lower().contains(query)
+			var family_hit := query.is_empty() or (city + _search_terms(owner, quote)).to_lower().contains(query)
 			row.visible = show_families and city_hit and family_hit
 			owner._list.move_child(row, child_index)
 			child_index += 1
@@ -590,6 +590,14 @@ static func _read_city_population(owner: ColonizationPlannerPanel, cell: int) ->
 	return int(summary.get("population", -1))
 
 
+static func _search_terms(owner: ColonizationPlannerPanel, quote: Dictionary) -> String:
+	var preview: Dictionary = owner._preview_cache.get(_quote_key(quote), {})
+	var effects: Dictionary = preview.get("effects", {})
+	var traits: Dictionary = preview.get("traits", {})
+	return " ".join([quote.get("display_name", ""), " ".join(effects.get("effect_display_names", [])),
+		" ".join(traits.get("display_names", [])), " ".join(preload("res://scripts/family/family_build_copy.gd").build_lines(effects.get("build", {})))])
+
+
 static func _city_matches_query(owner: ColonizationPlannerPanel, source: int, query: String) -> bool:
 	if _city_label(owner, source).to_lower().contains(query):
 		return true
@@ -600,7 +608,7 @@ static func _city_matches_query(owner: ColonizationPlannerPanel, source: int, qu
 		var quote: Dictionary = row.get_meta("quote", {})
 		if int(quote.get("source_cell", -1)) != source:
 			continue
-		if String(quote.get("display_name", "")).to_lower().contains(query):
+		if _search_terms(owner, quote).to_lower().contains(query):
 			return true
 	return false
 

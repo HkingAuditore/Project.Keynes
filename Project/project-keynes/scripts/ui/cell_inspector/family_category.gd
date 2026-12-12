@@ -5,6 +5,13 @@ extends RefCounted
 const FamilyWorkspaceProjection = preload("res://scripts/ui/family_workspace_projection.gd")
 
 
+static func _same_frame(source: Dictionary, detail: Dictionary) -> bool:
+	if not detail.get("ok", false): return false
+	for field in ["read_view_day", "read_view_generation"]:
+		if source.has(field) and source[field] != detail.get(field, -1): return false
+	return true
+
+
 static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 	var h = host
 	if host._snapshot_pending(snapshot):
@@ -31,6 +38,8 @@ static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 	var country = host._Overview_delegate._country_summary(host, source_cell) if source_cell >= 0 else {}
 	var player_owned = bool(country.get("owned", false)) \
 		and int(country.get("country_handle", 0)) == h._player_country_handle()
+	var stable: PackedInt64Array = snapshot.get("stable_ids", [])
+	var facade = host._generator.get_economy_facade() if player_owned and host._generator != null and host._generator.has_method("get_economy_facade") else null
 	for i in range(surnames.size()):
 		var suffix = "" if i >= disambiguators.size() or disambiguators[i] == 0 \
 			else "（%d）" % (int(disambiguators[i]) + 1)
@@ -39,8 +48,20 @@ static func _family_category(host, snapshot: Dictionary) -> Dictionary:
 			if i < family_names.size() else ""
 		if display_name.is_empty():
 			display_name = "%s氏" % String(surnames[i])
+		var fx := {}
+		var traits := {}
+		var identity := int(stable[i]) if i < stable.size() else 0
+		if identity != 0 and facade != null and facade.has_method("get_family_branch_effects"):
+			var current: Dictionary = facade.get_family_branch_effects(family_handle, source_cell)
+			if current.get("build", {}).get("stable_id", 0) == identity and _same_frame(snapshot, current):
+				fx = current
+				if facade.has_method("get_family_traits"):
+					var profile: Dictionary = facade.get_family_traits(family_handle)
+					if _same_frame(snapshot, profile): traits = profile
 		rows.append({
 			"id": "family_%d" % family_handle,
+			"stable_id":identity, "effects":fx, "traits":traits.get("display_names", []),
+			"prestige_level":int(prestige_levels[i]) if i < prestige_levels.size() else 0,
 			"family_handle": family_handle,
 			"source_cell": source_cell,
 			"can_dispatch": player_owned and i < populations.size() and populations[i] > 1,

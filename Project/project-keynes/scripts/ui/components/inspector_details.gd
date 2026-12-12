@@ -126,6 +126,8 @@ static func show_family_workspace(panel, payload: Dictionary, animate: bool = tr
 		panel._military_dossier.visible = false
 	panel._construction_workspace.visible = false
 	panel._family_workspace.show_family(payload, animate)
+	if panel._family_list != null:
+		panel._family_list.connect_workspace_focus(panel._family_workspace._close_button)
 	if not was_open:
 		panel._show_detail_shell()
 

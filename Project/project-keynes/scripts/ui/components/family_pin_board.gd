@@ -71,7 +71,7 @@ func toggle(model: Dictionary) -> void:
 	column.add_child(summary)
 	var bar := HBoxContainer.new()
 	column.add_child(bar)
-	var title := button(top, model.header.name, func():
+	var title := button(top, String(model.header.name) + " · " + str(model.header.prestige_level), func():
 		summary.visible = not summary.visible
 		bar.visible = summary.visible
 		call_deferred("reset_size"))
@@ -120,7 +120,7 @@ func refresh() -> void:
 	for id in pins.keys():
 		var pin: Dictionary = pins[id]
 		var fx: Dictionary = hud._player_controller.family_pin_effects(pin.family, pin.cell)
-		if fx.get("reason", "") in ["family_handle_invalid", "family_branch_missing"]:
+		if fx.get("reason", "") in ["family_handle_invalid", "family_branch_missing", "territory_not_owned"]:
 			unpin(id)
 			continue
 		if not fx.get("ok", false) or not fx.has("build"): continue

@@ -236,6 +236,7 @@ func get_family_dispatch_candidates(source_cell: int, offset: int = 0,
 
 func family_pin_effects(family_handle: int, cell: int) -> Dictionary:
 	if _economy_facade == null: return {}
+	if not is_player_owned_cell(cell): return {"reason":"territory_not_owned"}
 	return _economy_facade.get_family_branch_effects(family_handle, cell)
 
 

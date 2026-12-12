@@ -388,6 +388,8 @@ func _build_row_list(host: Control, data: Dictionary, row_key: String,
 	match row_key:
 		"family_rows":
 			_family_list = FamilyListScene.instantiate()
+			_family_list.pin_requested.connect(func(model: Dictionary) -> void:
+				_family_workspace.pin_requested.emit(model))
 			_family_list.dispatch_requested.connect(func(family_handle: int, source_cell: int) -> void:
 				family_colonization_requested.emit(family_handle, source_cell))
 			list = _family_list
