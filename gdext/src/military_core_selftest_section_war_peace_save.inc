@@ -57,6 +57,26 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
 bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_out) {
     Sim sim;
     ST_CHECK(sim.init(t, 777), "war sim init");
+    {
+        auto one = sim.core, two = sim.core;
+        MilitaryEvent a;
+        a.day = 1; a.type = MILITARY_EVENT_BATTLE_RESOLVED; a.cell = 12; a.i0 = 0; a.i1 = 2; a.value = 10;
+        auto b = a; b.cell = 13;
+        auto other = b; other.cell = 14;
+        one.push_event(other); one.push_event(a);
+        two.push_event(b); two.push_event(other); two.push_event(a);
+        ST_CHECK(two._events.size() == 3 && two._events[1].value == 10,
+            "no cross-world lookup hit on a live same-day row with a different cell");
+        two = sim.core;
+        two.push_event(b); two.push_event(a);
+        ST_CHECK(two._events.size() == 2 && two._events.front().value == 10,
+            "same worker and same day must not merge another world's event into an unrelated battle");
+        two.push_event(b);
+        const auto page = two.events_after(0, 1);
+        const auto next_page = two.events_after(page.empty() ? 0 : page.front().id, 1);
+        ST_CHECK(page.size() == 1 && next_page.size() == 1 && page[0].cell == 12 && next_page[0].cell == 13 &&
+            next_page[0].value == 20, "a coalesced event cannot hide an earlier unforwarded id at a page boundary");
+    }
     const int32_t C = cell_at(13, 12);   // country 0, west neighbour of the enclave
     ST_CHECK(is_neighbor(t, C, kEnclave), "enclave adjacent to staging cell");
     {
@@ -99,6 +119,30 @@ bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uin
     ST_CHECK(engaged, "movement into enemy cell opened an engagement");
     ST_CHECK(sim.core.controller_of(kEnclave) == 0, "capture: controller of enclave is the attacker");
     ST_CHECK(has_event(sim.core, MILITARY_EVENT_CELL_CONTROL_CHANGED), "CELL_CONTROL_CHANGED event emitted");
+    {
+        auto branch = sim.core;
+        const int war_id = branch.war_between(0, 2);
+        bool recorded = false;
+        for (const auto &event : branch._events) if (event.type == MILITARY_EVENT_CELL_CONTROL_CHANGED)
+            recorded |= event.war_id == war_id && war_id > 0;
+        ST_CHECK(recorded, "control event records war identity at emission");
+        MilitaryEvent sample;
+        sample.war_id = war_id; sample.day = sim.day; sample.cell = C;
+        sample.type = MILITARY_EVENT_BATTLE_RESOLVED; sample.i0 = 0; sample.i1 = 2; sample.value = 4;
+        branch.push_event(sample);
+        const auto saved = branch.encode();
+        const auto before = branch._events.size();
+        ST_CHECK(branch.restore(saved.data(), saved.size(), sim.error), "restore day-local battle event index");
+        branch.push_event(sample);
+        ST_CHECK(branch._events.size() == before && branch._events.back().value == 8,
+            "same-day coalescing survives a cold load");
+        sample.war_id = war_id + 1000;
+        branch.push_event(sample);
+        ST_CHECK(branch._events.size() == before + 1, "a different war never merges into the same battle cell");
+        const auto bad = branch.encode();
+        ST_CHECK(!sim.core.restore(bad.data(), bad.size(), sim.error) && sim.error == "pkmi_event_war_invalid",
+            "reject dangling war references in the event log");
+    }
     ST_CHECK(sim.core.report().cells_captured > 0 || sim.core.control_revision() > 0, "control revision bumped");
     {
         MilitaryCommand formation;

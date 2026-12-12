@@ -266,6 +266,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     MilitaryEvent event;
     event.day = day;
     event.type = MILITARY_EVENT_WAR_ENDED;
+    event.war_id = war_id;
     event.payload_schema = 20;
     event.cell = -1;
     event.i0 = (uint64_t)(uint32_t)(annex ? 2 : 1);

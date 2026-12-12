@@ -473,6 +473,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
 
     // ---- wars ----
     Array wars;
+    std::map<int32_t, int> war_rows;
     for (const MilitaryWar &war : core->wars()) {
         if (!war.active) continue;
         if (war.attacker_slot != slot && war.defender_slot != slot) continue;
@@ -503,8 +504,36 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         row["defender_losses"] = war.defender_losses;
         row["fully_occupied"] = (attacker ? war.fully_occupied_since_b
                                          : war.fully_occupied_since_a) >= 0;
+        war_rows.emplace(war.id, 0);
         wars.push_back(row);
     }
+    // Keep recent rows per war, not a shared cut of the global event stream.
+    // Both identity and score confirmation come from the same pinned frame.
+    Array log;
+    if (!war_rows.empty()) {
+        const auto events = core->events_after(0, MILITARY_EVENT_RING_CAPACITY);
+        for (auto it = events.rbegin(); it != events.rend(); ++it) {
+            const auto &e = *it;
+            auto active = war_rows.find(e.war_id);
+            if (active == war_rows.end() || active->second >= 8) continue;
+            if (e.type != MILITARY_EVENT_BATTLE_RESOLVED && e.type != MILITARY_EVENT_CELL_CONTROL_CHANGED &&
+                e.type != MILITARY_EVENT_ARMY_DESTROYED && e.type != MILITARY_EVENT_CONVOY_INTERCEPTED) continue;
+            ++active->second;
+            Dictionary item;
+            item["id"] = int64_t(e.id); item["day"] = e.day; item["war_id"] = e.war_id;
+            item["cell"] = e.cell; item["type"] = int32_t(e.type); item["value"] = e.value;
+            item["i0"] = int64_t(e.i0); item["i1"] = int64_t(e.i1);
+            if (e.type == MILITARY_EVENT_BATTLE_RESOLVED) {
+                const auto &scores = core->battle_log();
+                item["scored_battle"] = std::any_of(scores.begin(), scores.end(), [&](const auto &b) {
+                    return b.war_id == e.war_id && b.day == e.day && b.cell == e.cell &&
+                        b.winner_slot == int32_t(e.i0) && b.loser_slot == int32_t(e.i1);
+                });
+            }
+            log.push_back(item);
+        }
+    }
+    out["war_events"] = log;
     out["wars"] = wars;
     out["wars_active"] = static_cast<int64_t>(wars.size());
     publish_military_contacts(*core, out, slot);

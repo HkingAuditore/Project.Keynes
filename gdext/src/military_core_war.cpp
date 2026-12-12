@@ -436,6 +436,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             MilitaryEvent event;
             event.day = day;
             event.type = MILITARY_EVENT_WAR_DECLARED;
+            event.war_id = war.id;
             event.payload_schema = 20;
             event.cell = -1;
             event.i0 = (uint64_t)(uint32_t)attacker;

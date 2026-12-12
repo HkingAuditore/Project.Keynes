@@ -570,7 +570,7 @@ func war_sheet(war_id: int) -> Dictionary:
 			break
 	if entry.is_empty():
 		return {"ok": false, "reason": "该战争已经结束。"}
-	return WarPresentation.build_sheet(entry, _vm.front_rows(war_id), _vm.war_log())
+	return WarPresentation.build_sheet(entry, _vm.front_rows(war_id), _vm.war_log(war_id))
 
 ## 战争行的原始快照与映射卡配对。`war_cards()` 按快照顺序产出，所以按下标对齐。
 func _entries() -> Array:

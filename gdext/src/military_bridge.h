@@ -185,6 +185,7 @@ enum MilitaryEventType : uint16_t {
 };
 
 struct MilitaryEvent {
+    int32_t war_id = -1; // identity at emission, never reconstructed from current diplomacy
     uint64_t id = 0;
     int64_t day = 0;
     uint16_t type = 0;

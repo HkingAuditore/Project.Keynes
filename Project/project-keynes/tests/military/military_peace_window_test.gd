@@ -144,6 +144,29 @@ func _check_view_model() -> void:
 	_expect("opposite attacks count contacts instead of taking max attacker progress", contacts.size() == 1
 		and contacts[0].engaged_edges == 2 and is_equal_approx(contacts[0].engaged_share, 2.0 / 3.0)
 		and not contacts[0].has("progress"))
+	var multi := _fixture_model()
+	var parallel: Dictionary = multi.military.snapshot
+	var second: Dictionary = parallel.wars[0].duplicate(true)
+	second.war_id = WAR_ID + 1
+	second.defender_slot = ENEMY_SLOT + 1
+	parallel.wars.append(second)
+	parallel.wars_active = 2
+	parallel.engagements[0].war_id = WAR_ID
+	parallel.front_edge_wars = PackedInt32Array([WAR_ID, WAR_ID + 1])
+	parallel.front_edge_ids = PackedInt64Array([31, 32])
+	parallel.war_events = []
+	for i in 8:
+		parallel.war_events.append({"id": 9 - i, "war_id": WAR_ID + 1, "type": 43, "day": 399 - i, "cell": 4, "i0": PLAYER_SLOT})
+	parallel.war_events.append({"id": 1, "war_id": WAR_ID, "type": 42, "day": 390, "cell": 3, "i0": PLAYER_SLOT,
+		"i1": ENEMY_SLOT, "value": 7, "scored_battle": true})
+	var separate = _peace_view_model_script.new()
+	separate.configure(multi)
+	var first_war: Dictionary = separate.peace_model(WAR_ID, draft).situation
+	var other_war: Dictionary = separate.peace_model(WAR_ID + 1, draft).situation
+	_expect("two wars isolate reports before the row limit", first_war.log.size() == 1 and first_war.log[0].day == 390
+		and first_war.log[0].kind == "会战" and other_war.log.size() > 0 and other_war.log[0].kind == "占领")
+	_expect("two wars isolate local engagements and count one line each", first_war.engaged and not other_war.engaged
+		and first_war.front_count == 1 and other_war.front_count == 1)
 	_expect("occupation KPI reports the candidate count",
 		(kpis[1] as Dictionary).get("value", -1.0) == float(CANDIDATES.size()))
 	_expect("enemy KPI reports the enemy's remaining territory",

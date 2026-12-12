@@ -8,6 +8,7 @@ Array DCWorldExt::poll_military_events(int64_t after_id, int64_t limit) const {
     for (const MilitaryEvent &event : events) {
         Dictionary row;
         row["id"] = static_cast<int64_t>(event.id);
+        row["war_id"] = event.war_id;
         row["day"] = event.day;
         row["type"] = static_cast<int64_t>(event.type);
         row["payload_schema"] = static_cast<int64_t>(event.payload_schema);

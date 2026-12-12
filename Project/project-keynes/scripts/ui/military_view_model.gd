@@ -111,7 +111,6 @@ var _player_controller = null
 var _cell_names: Dictionary = {}
 var _country_names: Dictionary = {}
 var _neighbor_cache: Dictionary = {}
-var _event_rows: Array = []
 ## 军务档案单次构建内的部队详情缓存（对阵表按句柄汇总攻防）。
 var _dossier_army_cache: Dictionary = {}
 ## Country-level per-head daily wage in MONEY_SCALE units (0 = the economy has
@@ -156,7 +155,6 @@ func configure(model: Dictionary) -> void:
 		for stable_id in researched:
 			_researched[String(stable_id)] = true
 	_neighbor_cache.clear()
-	_event_rows = []
 	_index_catalog()
 
 
@@ -592,24 +590,16 @@ func engagement_rows() -> Array:
 	return ConflictProjection.engagement_rows(self)
 
 
-func engagement_between(slot_a: int, slot_b: int) -> Dictionary:
-	return ConflictProjection.engagement_between(self, slot_a, slot_b)
+func engagement_between(slot_a: int, slot_b: int, war_id: int = -1) -> Dictionary:
+	return ConflictProjection.engagement_between(self, slot_a, slot_b, war_id)
 
 
 func front_rows(war_id: int = -1) -> Array:
 	return ConflictProjection.front_rows(self, war_id)
 
 
-func war_log() -> Array:
-	return ConflictProjection.war_log(self)
-
-
-func _read_events() -> Array:
-	return ConflictProjection._read_events(self)
-
-
-func _battle_log_label(cell: int, war_id: int) -> String:
-	return ConflictProjection._battle_log_label(self, cell, war_id)
+func war_log(war_id: int = -1) -> Array:
+	return ConflictProjection.war_log(self, war_id)
 
 
 func _event_row(event: Dictionary) -> Dictionary:

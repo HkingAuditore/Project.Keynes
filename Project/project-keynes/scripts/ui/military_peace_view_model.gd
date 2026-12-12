@@ -244,7 +244,7 @@ func _situation(card: Dictionary, cession: Dictionary, enemy_owned: int) -> Dict
 	var engagement = card.get("engagement", {})
 	var engaged := engagement is Dictionary and not (engagement as Dictionary).is_empty()
 	var log: Array = []
-	for row_value in _vm.war_log().slice(0, MAX_LOG_ROWS):
+	for row_value in _vm.war_log(int(card.id)).slice(0, MAX_LOG_ROWS):
 		var row: Dictionary = row_value
 		log.append({
 			"day": int(row.get("day", 0)),

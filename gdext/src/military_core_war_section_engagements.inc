@@ -414,6 +414,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
                 MilitaryEvent event;
                 event.day = digest.day;
                 event.type = MILITARY_EVENT_BATTLE_RESOLVED;
+                event.war_id = e.war_id;
                 event.payload_schema = 21;
                 event.cell = battle_cell;
                 event.i0 = (uint64_t)(uint32_t)plan.winner_slot;

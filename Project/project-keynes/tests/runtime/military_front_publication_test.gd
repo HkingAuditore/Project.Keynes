@@ -120,6 +120,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		expected >= 0 and expected in country.get("front_edge_keys", PackedInt32Array()))
 	_expect("war workspace reads the native country frame", rows.size() == 1 and rows[0].edges == 1)
 	var enemy: Dictionary = scenario._military.country_snapshot(scenario._enemy)
+	_expect("each country publishes its own war log beside its contacts", country.get("war_events") is Array
+		and enemy.get("war_events") is Array)
 	_expect("both participants see one canonical contact", enemy.get("front_edge_keys") == PackedInt32Array([expected]))
 	_expect("one war cannot count the fronts of another", model.front_rows(1).size() == 1 and model.front_rows(2).is_empty())
 	var ids: PackedInt64Array = country.get("front_edge_ids", PackedInt64Array())

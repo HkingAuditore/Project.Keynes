@@ -1,6 +1,6 @@
 #pragma once
 
-// NativeMilitaryRuntime core (v2 counters, PKMI v7 save).
+// NativeMilitaryRuntime core (v2 counters, PKMI v8 save).
 //
 // Pure C++: no Godot types, no Variant/Dictionary/String in hot loops, no
 // floating point in state that is hashed or saved. All state is SoA with
@@ -29,6 +29,8 @@
 //   military_core_selftest.cpp  self tests + synthetic bench           (A3)
 
 #include "military_core_stores.h"
+#include <map>
+#include <tuple>
 
 namespace pk {
 
@@ -538,6 +540,9 @@ public:
     // Derived from stock + shipments + ledger terms; equals _ledger_received
     // when the ledger is exact (report.reconcile_delta).
     int64_t _ledger_stock = 0, _ledger_transit = 0;
+    using EventKey = std::tuple<uint16_t, int32_t, int32_t, uint64_t, uint64_t>;
+    std::map<EventKey, size_t> _event_day_rows; // derived, scoped to this world
+    int64_t _event_index_day = -1;
     std::vector<MilitaryEvent> _events;   // ring, capacity MILITARY_EVENT_RING_CAPACITY
     uint64_t _next_event_id = 1;
 

@@ -300,6 +300,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                         MilitaryEvent event;
                         event.day = digest.day;
                         event.type = MILITARY_EVENT_CONVOY_INTERCEPTED;
+                        event.war_id = war_between(interceptor, slot);
                         event.payload_schema = 24;
                         event.cell = next;
                         event.i0 = static_cast<uint64_t>(interceptor);

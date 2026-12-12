@@ -60,7 +60,7 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 	var our_losses := int(war.get("attacker_losses" if attacker else "defender_losses", 0))
 	var enemy_losses := int(war.get("defender_losses" if attacker else "attacker_losses", 0))
 	var our_slot := int(war.get("attacker_slot" if attacker else "defender_slot", -1))
-	var engagement := owner.engagement_between(our_slot, int(enemy_slot))
+	var engagement := owner.engagement_between(our_slot, int(enemy_slot), int(war.get("war_id", -1)))
 	return {
 		"id": int(war.get("war_id", 0)),
 		"enemy_name": owner.country_name(enemy_slot),
@@ -98,6 +98,7 @@ static func engagement_rows(owner: MilitaryViewModel) -> Array:
 				side = "敌方进攻"
 		var label := String(row.get("battle_label", ""))
 		rows.append({
+			"war_id": int(row.get("war_id", -1)),
 			"cell_a": int(row.get("cell_a", -1)),
 			"cell_b": int(row.get("cell_b", -1)),
 			"attacker_slot": attacker,
@@ -118,8 +119,12 @@ static func engagement_rows(owner: MilitaryViewModel) -> Array:
 
 
 
-static func engagement_between(owner: MilitaryViewModel, slot_a: int, slot_b: int) -> Dictionary:
+static func engagement_between(owner: MilitaryViewModel, slot_a: int, slot_b: int, war_id: int = -1) -> Dictionary:
 	for row in owner.engagement_rows():
+		if war_id >= 0 and row.war_id != war_id:
+			# Older single-war fixtures have no identity column. Never guess in a multi-war frame.
+			if row.war_id >= 0 or MilitaryViewModel._as_array(owner._snapshot.get("wars")).size() != 1:
+				continue
 		var attacker := int(row.attacker_slot)
 		var defender := int(row.defender_slot)
 		if (attacker == slot_a and defender == slot_b) \
@@ -193,57 +198,21 @@ static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
 
 
 ## ── battle log (native event ring 40–47) ─────────────────────────────────
-static func war_log(owner: MilitaryViewModel) -> Array:
-	if owner._event_rows.is_empty():
-		owner._event_rows = owner._read_events()
+static func war_log(owner: MilitaryViewModel, war_id: int = -1) -> Array:
+	# The native country frame is newest first and already excludes other countries.
+	# Select the war before truncation; do not poll a later world or mutate the snapshot.
 	var rows: Array = []
-	for raw in owner._event_rows:
+	for raw in MilitaryViewModel._as_array(owner._snapshot.get("war_events")):
 		var event := MilitaryViewModel._as_dict(raw)
-		var event_type := int(event.type)
-		var is_battle := event_type in [MilitaryViewModel.EVENT_BATTLE_RESOLVED, MilitaryViewModel.EVENT_ARMY_DESTROYED,
-			MilitaryViewModel.EVENT_CELL_CONTROL_CHANGED, MilitaryViewModel.EVENT_CONVOY_INTERCEPTED]
-		if not is_battle:
+		if war_id >= 0 and int(event.get("war_id", -1)) != war_id:
 			continue
-		var scored := owner._battle_log_label(int(event.get("cell", -1)), int(event.get("war_id", -1)))
-		if not scored.is_empty():
-			event["scored"] = scored
+		if event.get("type") not in [MilitaryViewModel.EVENT_BATTLE_RESOLVED, MilitaryViewModel.EVENT_ARMY_DESTROYED,
+				MilitaryViewModel.EVENT_CELL_CONTROL_CHANGED, MilitaryViewModel.EVENT_CONVOY_INTERCEPTED]:
+			continue
 		rows.append(owner._event_row(event))
-	rows.reverse()
-	return rows.slice(0, MilitaryViewModel.MAX_LOG_ROWS)
-
-
-## True when the native military event ring (types 40-47) can be read at all. The
-## workspace says "战报需要军事运行时的事件流" only when this is false.
-## True when the core's scored battle log (MilitaryBattleLogRow, saved in PKMI) is
-## readable. The bridge exports no accessor yet, so this reports false and the
-## event ring carries the log.
-static func _read_events(owner: MilitaryViewModel) -> Array:
-	var batch = null
-	if owner._facade != null and owner._facade.has_method("poll_events"):
-		batch = owner._facade.call("poll_events", 0, 512)
-	elif owner._player_controller != null and owner._player_controller.has_method("military_events_probe"):
-		# Production path: CountryViewModel does not hand the façade down, so the
-		# controller forwards the military event ring (same native ring).
-		batch = owner._player_controller.call("military_events_probe", 512)
-	return batch if batch is Array else []
-
-
-## MilitaryBattleLogRow (last 64 battles, core-owned, saved in PKMI) is not
-## exported by the bridge. The probe reports "cell|war|day" of the newest row so
-## the newest matching event can be marked as scored until it is. The second
-## element is the row count, so an empty log counts as a resolved probe.
-static func _battle_log_label(owner: MilitaryViewModel, cell: int, war_id: int) -> String:
-	if owner._player_controller == null or not owner._player_controller.has_method("battle_log_probe"):
-		return ""
-	var probe = owner._player_controller.call("battle_log_probe")
-	if not (probe is Dictionary) or not bool((probe as Dictionary).get("available", false)):
-		return ""
-	var newest := String((probe as Dictionary).get("newest", ""))
-	var count := int((probe as Dictionary).get("count", 0))
-	if count > 0 and newest == "%d|%d" % [cell, war_id]:
-		return "已计分"
-	return ""
-
+		if rows.size() >= MilitaryViewModel.MAX_LOG_ROWS:
+			break
+	return rows
 
 
 static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionary:
@@ -262,7 +231,7 @@ static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionar
 			var winner := int(event.i0)
 			var loser := int(event.i1)
 			team = "我方" if winner == int(owner._snapshot.get("country_slot", -1)) else "敌方"
-			text = "%s 于 %s 击退 %s，损失 %s 人" % [owner.country_name(winner), owner.zone_name(cell),
+			text = "%s 于 %s 击退 %s，败方损失 %s 人" % [owner.country_name(winner), owner.zone_name(cell),
 				owner.country_name(loser), MilitaryViewModel._count(event.value)]
 		MilitaryViewModel.EVENT_CELL_CONTROL_CHANGED:
 			text = "%s 被 %s 占领" % [owner.zone_name(cell), owner.country_name(int(event.i0))]
@@ -279,7 +248,8 @@ static func _event_row(owner: MilitaryViewModel, event: Dictionary) -> Dictionar
 		"day": int(event.get("day", 0)),
 		"type": event_type,
 		"text": text,
-		"detail": String(event.get("scored", "")),
+		"detail": "已计分" if event.get("scored_battle", false) else "",
+		"war_id": int(event.get("war_id", -1)),
 		"team": team,
 		"kind": {"42": "会战", "43": "占领", "44": "歼灭", "46": "截击"}.get(str(event_type), "战事"),
 		"cell": cell,

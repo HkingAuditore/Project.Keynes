@@ -519,6 +519,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(e.day);
         w.u16(e.type);
         w.u16(e.payload_schema);
+        w.i32(e.war_id);
         w.i32(e.cell);
         w.u64(e.i0);
         w.u64(e.i1);

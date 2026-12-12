@@ -576,6 +576,7 @@ void MilitaryCore::reset_state() {
     _battle_log.clear();
     _areas.clear();
     _events.clear();
+    _event_day_rows.clear(); _event_index_day = -1;
     _cell_states.clear();
     _cell_state_index.clear();
 

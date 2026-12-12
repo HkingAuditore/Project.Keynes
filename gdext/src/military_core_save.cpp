@@ -309,6 +309,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
                     e.day = r.i64();
                     e.type = r.u16();
                     e.payload_schema = r.u16();
+                    e.war_id = r.i32();
                     e.cell = r.i32();
                     e.i0 = r.u64();
                     e.i1 = r.u64();
@@ -376,6 +377,11 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     for (uint16_t id = 1; id <= kSection_Fronts; ++id) {
         if (id != kSection_BudgetEnvelope && !seen[id]) {
             error = "pkmi_required_section_missing"; return false;
+        }
+    }
+    for (const auto &event : tmp._events) {
+        if (event.war_id != -1 && (event.war_id <= 0 || !tmp.find_war_const(event.war_id))) {
+            error = "pkmi_event_war_invalid"; return false;
         }
     }
     for (const auto &row : tmp._corps) {
@@ -590,6 +596,7 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error)
     _ledger_stock = tmp._ledger_stock;
     _ledger_transit = tmp._ledger_transit;
     _events = std::move(tmp._events);
+    _event_day_rows.clear(); _event_index_day = -1;
     rebuild_exploration_index();
     _exploration_daily_path_requests.clear();
     _exploration_observer_slot = -1;

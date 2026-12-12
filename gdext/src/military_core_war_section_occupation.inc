@@ -31,6 +31,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         MilitaryEvent event;
         event.day = digest.day;
         event.type = MILITARY_EVENT_CELL_CONTROL_CHANGED;
+        event.war_id = e.war_id;
         event.payload_schema = 22;
         event.cell = target;
         event.i0 = (uint64_t)(uint32_t)(attacker >= 0 ? attacker : 0);
@@ -194,6 +195,7 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
         MilitaryEvent event;
         event.day = digest.day;
         event.type = MILITARY_EVENT_ARMY_DESTROYED;
+        event.war_id = war_between(victor, owner);
         event.payload_schema = 21;
         event.cell = from_cell;
         event.i0 = (uint64_t)(uint32_t)(victor >= 0 ? victor : 0);

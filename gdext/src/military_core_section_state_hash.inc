@@ -390,6 +390,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, e.day);
         h = mix_scalar<uint16_t>(h, e.type);
         h = mix_scalar<uint16_t>(h, e.payload_schema);
+        h = mix_scalar<int32_t>(h, e.war_id);
         h = mix_scalar<int32_t>(h, e.cell);
         h = mix_scalar<uint64_t>(h, e.i0);
         h = mix_scalar<uint64_t>(h, e.i1);
