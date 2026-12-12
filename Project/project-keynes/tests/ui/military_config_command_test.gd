@@ -1,72 +1,69 @@
-extends SceneTree
+extends "res://tests/runtime/background_daily_self_sufficiency_test.gd"
 
-const FacadeScript = preload("res://scripts/military/military_facade.gd")
-const ControllerScript = preload("res://scripts/game/player_controller.gd")
+## PlayerController submits sparse stable IDs; only the worker can merge them
+## with the other same-day edits. Verify the entire published array, not a stub
+## that expects the facade to read and replace live military policy.
 const WorkspaceScene = preload("res://scenes/ui/military_workspace.tscn")
 
-var _failures := 0
-
-class NativeStub extends RefCounted:
-	var batches: Array = []
-	var shares := PackedInt32Array([0, 2000, 0])
-	func get_military_country_snapshot(_country: int) -> Dictionary:
-		return {"ok": true, "config_share_bp": shares}
-	func submit_military_commands(batch: Array) -> Dictionary:
-		batches.append(batch.duplicate(true))
-		return {"ok": true, "accepted": batch.size()}
-
-class ControllerStub extends RefCounted:
-	var facade
-	func request_command(id: StringName, args: Dictionary) -> Dictionary:
-		var entry: Dictionary = ControllerScript._military_command_entry(id, args)
-		entry["country"] = 42
-		return facade.submit([entry])
-
-func _init() -> void:
-	call_deferred("_run")
-
-func _expect(label: String, condition: bool) -> void:
-	if not condition:
-		_failures += 1
-		push_error(label)
 
 func _run() -> void:
-	var native := NativeStub.new()
-	var facade := FacadeScript.new()
-	facade._world_ext = native
-	facade._configured = true
-	facade._catalog = {"units": [{"id": "tribal"}, {"id": "archer"}, {"id": "militia"}]}
-	var controller := ControllerStub.new()
-	controller.facade = facade
+	await _run_world(false, true)
+	_finish()
+
+
+func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictionary:
+	var scenario := MilitaryScenario.new(host, _expect)
+	if not await scenario.ready(MAX_SLICES_PER_DAY):
+		return {}
+	var facade: MilitaryFacade = scenario._military
+	var ids := facade.unit_ids()
+	var units := PackedInt32Array()
+	for i in ids.size():
+		if i != scenario._militia:
+			units.append(i)
+	_expect("two independent non-militia shares are available", units.size() >= 2)
+	if units.size() < 2:
+		return {}
+	var first := ids[units[0]]
+	var second := ids[units[1]]
+	var controller := PlayerController.new()
+	root.add_child(controller)
+	controller.configure(null, null, host, clock, null)
+	controller.refresh_country_binding()
 	var workspace = WorkspaceScene.instantiate()
-	workspace._player_controller = controller
 	root.add_child(workspace)
-	workspace._forces = {"share_total": 2000, "units": [
-		{"id": "tribal", "bp": 0}, {"id": "archer", "bp": 2000},
-		{"id": "militia", "bp": 8000, "is_militia_row": true}]}
-	workspace._on_roster_step("tribal", 500)
-	_expect("plus reaches native with 5% and preserves other units",
-		native.batches.size() == 1 and native.batches[0][0].int_pairs ==
-		PackedInt32Array([0, 500, 1, 2000, 2, 0]))
-	workspace._forces.units[0].bp = 1000
-	workspace._forces.units[2].bp = 7000
-	workspace._forces.share_total = 3000
-	native.shares[0] = 1000
-	workspace._on_roster_step("tribal", -500)
-	_expect("minus lowers by 5% without clearing other units",
-		native.batches[-1][0].int_pairs == PackedInt32Array([0, 500, 1, 2000, 2, 0]))
-	workspace._on_share_bar_clicked("tribal", 0.5)
-	_expect("share bar ignores implicit militia remainder",
-		native.batches.size() == 3 and native.batches[-1][0].int_pairs ==
-		PackedInt32Array([0, 500, 1, 2000, 2, 0]))
-	var result: Dictionary = facade.submit([{"op": "config.set", "country": 42,
-		"shares": {"missing": 500}}])
-	_expect("unknown stable unit is explicitly rejected",
-		result.get("rejected_local", 0) == 1 and native.batches[-1].is_empty())
-	# 等面板提示的 4 秒回调释放自身引用后再卸载场景。
-	await create_timer(4.1).timeout
+	workspace.set_player_controller(controller)
+	clock.set_speed(SPEED)
+	var expected := PackedInt32Array()
+	expected.resize(ids.size())
+	expected[units[1]] = 2000
+	var labels := ["plus preserves the same-day second share", "second plus accumulates",
+		"minus preserves every other share", "prepare share bar", "bar ignores implicit militia remainder"]
+	for day in range(1, 7):
+		if day > 1:
+			clock.current_day = float(day)
+			if day == 2:
+				var seed_share := controller.request_command(&"military.config.set", {"unit": second, "bp": 2000})
+				_expect("second share admitted", seed_share.get("effective_day") == day)
+			workspace._forces = {"share_total": expected[units[0]] + 2000, "units": [
+				{"id": first, "bp": expected[units[0]]}, {"id": second, "bp": 2000},
+				{"id": "militia", "bp": 8000 - expected[units[0]], "is_militia_row": true}]}
+			if day == 6:
+				workspace._on_share_bar_clicked(first, 0.5)
+			else:
+				workspace._on_roster_step(first, -500 if day == 4 else 500)
+			expected[units[0]] = [500, 1000, 500, 1000, 500][day - 2]
+		_publish_day(host, clock, day)
+		if not await _wait_golden_read_boundary(host, scenario.economy, day):
+			_expect("military share day %d settles" % day, false)
+			break
+		if day > 1:
+			var snap := facade.country_snapshot(scenario._player)
+			_expect(labels[day - 2], snap.get("published_day") == day and snap.get("config_share_bp") == expected)
+	var result := facade.submit([{"op": "config.set", "country": scenario._player, "shares": {"missing": 500}}])
+	_expect("unknown stable unit explicitly rejected at native admission",
+		result.get("accepted") == 0 and result.get("code") == "command_bad_unit"
+		and facade.country_snapshot(scenario._player).get("config_share_bp") == expected)
 	workspace.queue_free()
-	await process_frame
-	await process_frame
-	print("military config command: %d failures" % _failures)
-	quit(0 if _failures == 0 else 1)
+	controller.queue_free()
+	return {}
