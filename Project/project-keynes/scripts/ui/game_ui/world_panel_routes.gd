@@ -117,6 +117,7 @@ var _peace_window = null
 var _dispatch_previous_inspector_visible := false
 var _dispatch_previous_toolbar_visible := false
 var _dispatch_ui_suppressed := false
+var _dispatch_return := {}
 var _dispatch_status_retry_queued := false
 var _dispatch_status_retry_count := 0
 var _object_detail_context: Dictionary = {}
@@ -265,6 +266,7 @@ func set_world_context(
 		sea_level: float,
 		hex_size: float
 ) -> void:
+	_dispatch_return.clear()
 	if _family_pins != null: _family_pins.clear_session()
 	if _family_founding_dialog != null: _family_founding_dialog._revealed.clear()
 	if _colonization_panel != null: _colonization_panel.clear_family_drafts()

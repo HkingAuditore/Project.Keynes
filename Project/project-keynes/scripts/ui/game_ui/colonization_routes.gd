@@ -156,7 +156,11 @@ static func _on_family_colonization_requested(host, family_handle: int,
 	host._suppress_ui_for_dispatch()
 	if host._colonization_panel.has_method("set_prospect_context"):
 		host._colonization_panel.set_prospect_context(host._map, host._inspector_view_model)
-	host._colonization_panel.open_source(source_cell, family_handle)
+	var panel = host._colonization_panel
+	if panel.visible and panel._target_cell >= 0:
+		panel.open_target(panel._target_cell, family_handle, source_cell)
+	else:
+		panel.open_source(source_cell, family_handle)
 	_sync_dispatch_overlay_layout(host)
 	if host._player_controller != null and host._player_controller.has_method("ensure_selected_visible"):
 		host._player_controller.ensure_selected_visible()
@@ -167,6 +171,20 @@ static func _suppress_ui_for_dispatch(host) -> void:
 	if host._dispatch_ui_suppressed:
 		return
 	host._dispatch_ui_suppressed = true
+	# Capture just presentation state. Restoring a game-save view here would rewind
+	# command sequences and narrative state after a successful dispatch.
+	var context: Dictionary = host._dispatch_return
+	context.clear()
+	var camera = host.get_viewport().get_camera_2d() if host.is_inside_tree() else null
+	if camera is MapCamera:
+		context.camera = camera.get_instance_id()
+		context.position = camera.global_position
+		context.zoom = camera.zoom
+	if host._map_overlay_toolbar != null:
+		context.overlay = host._map_overlay_toolbar.capture_overlay()
+	var renderer = host._diagnostics_source.get_renderer() if host._diagnostics_source != null and host._diagnostics_source.has_method("get_renderer") else null
+	if renderer != null and renderer.has_method("resource_visual_lens_enabled"):
+		context.lens = renderer.resource_visual_lens_enabled()
 	host._dispatch_previous_inspector_visible = host._right_panel != null and host._right_panel.visible
 	host._dispatch_previous_toolbar_visible = host._map_overlay_toolbar != null and host._map_overlay_toolbar.visible
 	if host._right_panel != null:
@@ -201,6 +219,11 @@ static func _on_dispatch_closed(host) -> void:
 		host.notify_workspace_closed()
 		return
 	host._dispatch_ui_suppressed = false
+	var context: Dictionary = host._dispatch_return
+	host._dispatch_return = {}
+	if host._map_overlay_toolbar != null and context.has("overlay"):
+		host._map_overlay_toolbar.restore_overlay(context.overlay)
+	if context.has("lens"): _on_resource_lens_toggled(host, context.lens)
 	if host._right_panel != null:
 		host._right_panel.visible = host._dispatch_previous_inspector_visible
 	if host._map_overlay_toolbar != null:
@@ -214,6 +237,11 @@ static func _on_dispatch_closed(host) -> void:
 		var cell = host._player_controller.selected_cell()
 		if cell != null:
 			host.show_cell_panel(cell)
+	var camera = host.get_viewport().get_camera_2d() if host.is_inside_tree() else null
+	if camera != null and camera.get_instance_id() == context.get("camera", 0):
+		camera.restore_view_state(context.position, context.zoom)
+	if context.get("registry", false) and host._family_pins != null:
+		host._family_pins.open_registry()
 	# 派遣 / 议和窗口关掉：静置的叙事弹窗在同一拍接上。
 	host.notify_workspace_closed()
 

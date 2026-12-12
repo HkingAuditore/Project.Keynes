@@ -176,6 +176,19 @@ func reset_for_world() -> void:
 	_set_category(Category.NONE)
 
 
+func capture_overlay() -> Dictionary:
+	return _active_request.duplicate()
+
+func restore_overlay(request: Dictionary) -> void:
+	if _active_request == request: return
+	_active_request = request.duplicate()
+	if request.is_empty() or not _active_overlay_allowed():
+		clear_active_overlay()
+		return
+	_set_category(Category.NONE)
+	_sync_primary_clear_visibility()
+	overlay_requested.emit(_active_request.duplicate())
+
 func has_active_overlay() -> bool:
 	return not _active_request.is_empty()
 

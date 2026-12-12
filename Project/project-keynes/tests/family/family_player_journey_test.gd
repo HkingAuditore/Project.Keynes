@@ -97,6 +97,11 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	check(board.pins.has(expected), "pin survives closing the register")
 	await capture("03-pin")
 	board.open_registry()
+	var camera := game.get_node("MapCamera") as MapCamera
+	var origin := camera.global_position
+	var zoom_before := camera.zoom
+	book.query.text = book.rows[0].name
+	book.reset_filter(0)
 	book.choose(0,"布局")
 	await process_frame
 	var planner = ui._colonization_panel
@@ -115,6 +120,14 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	check(not board.is_processing(), "paused map does not poll the next uncommitted calendar day")
 	await capture("04-plan")
 	check(not board.get_global_rect().intersects(planner.get_global_rect()), "pin avoids planning panel")
+	camera.global_position += Vector2(60, 0)
+	check(ui.dismiss_overlay_menu() and planner.visible and not planner.is_target_picking(), "first back only cancels temporary picking")
+	check(ui.dismiss_overlay_menu() and not planner.visible, "second back exits planning")
+	await process_frame
+	await process_frame
+	check(camera.global_position.is_equal_approx(origin) and camera.zoom.is_equal_approx(zoom_before), "restore pre-planning camera without rewinding commands")
+	check(book.visible and book.query.text == book.rows[0].name, "return to the filtered national register")
+	book.hide()
 
 func reload_house(flow: Node) -> void:
 	var before = game.get_node("UI").family_board().last_view.branches[0].duplicate(true)

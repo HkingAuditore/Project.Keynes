@@ -745,6 +745,8 @@ func _run_manager_entrypoints() -> void:
 	_expect("closing dispatch restores previous ordinary UI visibility", inspector.visible and toolbar.visible)
 	manager._open_colonization_target(22)
 	_expect("destination entry opens the same workbench without target picking", panel.visible and not panel.is_target_picking() and panel._target_cell == 22)
+	manager._on_family_colonization_requested(11, 3)
+	_expect("switching from a pin keeps the chosen target", panel._target_cell == 22 and not panel.is_target_picking())
 	var cell := HexCell.new()
 	cell.index = 24
 	panel.begin_target_selection()

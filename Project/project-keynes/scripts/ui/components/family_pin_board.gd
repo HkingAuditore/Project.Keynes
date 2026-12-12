@@ -206,13 +206,15 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 	_render_pin(pin)
 
 func place(stable: int, source: int, handle: int, caption: String) -> void:
+	var changed := false
 	for id in pins:
 		var pin: Dictionary = pins[id]
 		var next := caption if id == stable and pin.cell == source and pin.family == handle else ""
 		if pin.get("placement", "") == next: continue
 		pin.placement = next
+		changed = true
 		_render_pin(pin)
-	call_deferred("reset_size")
+	if changed: call_deferred("reset_size")
 
 func _render_pin(pin: Dictionary) -> void:
 	var prefix := String(pin.get("placement", ""))
@@ -222,6 +224,7 @@ func _render_pin(pin: Dictionary) -> void:
 func bind_registry() -> void:
 	registry = preload("res://scripts/ui/components/family_registry.gd").new()
 	get_parent().add_child(registry)
+	theme = registry.theme
 	registry.action.connect(_registry_action)
 	notice = Label.new()
 	notice.hide()
@@ -298,7 +301,10 @@ func _registry_action(kind: String, row: Dictionary) -> void:
 				"header":{"name":row.name,"prestige_level":row.prestige},"row_id":"family_%d" % row.family_handle})
 			registry.present(last_view, pins, history)
 		"定位": hud._player_controller.focus_map_cell(row.cell)
-		"布局": hud._on_family_colonization_requested(row.family_handle, row.cell)
+		"布局":
+			var from_book: bool = hud is GameUIManager and not hud._dispatch_ui_suppressed
+			hud._on_family_colonization_requested(row.family_handle, row.cell)
+			if from_book and hud._dispatch_ui_suppressed: hud._dispatch_return.registry = true
 		"档案":
 			if hud._map == null: return
 			hud._player_controller.select_cell(hud._map.cell_at(row.cell))
