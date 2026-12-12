@@ -87,6 +87,29 @@ constexpr size_t kPkmiExplorationPhaseAt = kPkmiExplorationMasksAt + 96;
 constexpr size_t kPkmiExplorationRowBytes = 210;
 
 bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
+    {
+        Sim sim;
+        ST_CHECK(sim.init(t, 915), "march time fixture");
+        auto &core = sim.core;
+        const auto src = cell_at(5, 5), goal = t.neighbors[src * 6];
+        const auto army = make_exploration_army(core, 0, src, 4);
+        ST_CHECK(army >= 0, "march time holder");
+        core._last_digest = sim.dg;
+        auto &a = core._armies;
+        a.cached_speed_q16[army] = MILITARY_Q16;
+        a.supply_ratio_q16[army] = 0;
+        a.organization_q16[army] = MILITARY_Q16;
+        core.assign_path(army, {goal});
+        a.target_cell[army] = goal;
+        for (int day = 0; day < 4; ++day) {
+            std::vector<int32_t> route;
+            int remaining = 0;
+            ST_CHECK(core.preview_path(core.army_handle(army), goal, route, remaining) && remaining == 4 - day,
+                "preview counts low supply and banked points on day " + std::to_string(day));
+            core.run_movement(sim.dg);
+        }
+        ST_CHECK(a.cell[army] == goal, "low supply march arrives on forecast day");
+    }
     // Command -> task, mission preservation, actual-cell trail, then a frozen
     // explored snapshot resolves the target and the formation returns home.
     {

@@ -198,20 +198,37 @@ inline bool water_passable(const MilitaryCatalog &catalog, const MilitaryWorldDi
 
 // Estimate marching days along `cells` starting from `start_cell` using actual
 // terrain step costs and the army's daily move budget.
-inline int32_t preview_route_days(const MilitaryCore &core, int32_t start_cell,
-                                  const std::vector<int32_t> &cells,
-                                  int32_t owner, int32_t daily_mp_q16,
-                                  const MilitaryWorldDigest &view) {
+constexpr int64_t kMovePointCap = int64_t(kOne) * 32;
+
+int64_t daily_move_budget(const MilitaryArmyStore &a, size_t s, const MilitaryWorldDigest &view) {
+    const auto speed = stat_q16(view, a.owner_slot[s], MSTAT_SPEED);
+    int64_t budget = mul_div(a.cached_speed_q16[s], speed, kOne);
+    if (a.supply_ratio_q16[s] < kOne / 2) budget = mul_div(budget, 4, 5);
+    if (a.organization_q16[s] < kOne * 3 / 10) budget = mul_div(budget, 7, 10);
+    return budget;
+}
+
+// Forecast under the published conditions; never compound penalties on
+// already accrued movement. A new movement phase is required even with credit.
+int32_t preview_route_days(const MilitaryCore &core, int32_t start_cell,
+                           const std::vector<int32_t> &cells, int32_t owner,
+                           int64_t speed, int64_t credit, const MilitaryWorldDigest &view) {
     if (cells.empty()) return 0;
-    const int64_t speed = std::max<int64_t>(1, daily_mp_q16);
-    int64_t total_cost = 0;
+    if (speed <= 0) return -1;
+    int64_t days = 1, points = std::min(kMovePointCap, credit + speed);
     int32_t prev = start_cell;
     for (const int32_t cell : cells) {
         const int32_t step = core.step_cost_q16(prev, cell, owner, view);
-        total_cost += step > 0 ? step : (kOne * kMilitaryPaceNumer);
+        if (step < 0 || step > kMovePointCap) return -1;
+        if (points < step) {
+            const auto more = (step - points + speed - 1) / speed;
+            days += more;
+            points = std::min(kMovePointCap, points + more * speed);
+        }
+        points -= step;
         prev = cell;
     }
-    return (int32_t)std::max<int64_t>(1, (total_cost + speed - 1) / speed);
+    return int32_t(std::min<int64_t>(days, INT32_MAX));
 }
 
 // Stance an army had before it was forced to EMBARKED. Derived only: it mirrors
@@ -696,17 +713,16 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
     // always matches what the army will actually walk.
     // Naval transport capacity (海运运力) scales the sea leg of the day count the
     // same way it scales the A* step cost.
-    const int64_t speed_stat = owner >= 0 ? stat_q16(_last_digest, owner, MSTAT_SPEED) : MILITARY_Q16;
-    int64_t daily_mp = mul_div((int64_t)a.cached_speed_q16[(size_t)slot], speed_stat, MILITARY_Q16);
-    if (daily_mp <= 0) daily_mp = MILITARY_Q16;
+    const auto daily_mp = daily_move_budget(a, slot, _last_digest);
+    const auto credit = a.move_points_q16[slot];
     const int32_t off = a.path_offset[(size_t)slot];
     const int32_t len = a.path_len[(size_t)slot];
     const int32_t cursor = a.path_cursor[(size_t)slot];
     if (cursor < len && off >= 0 && (size_t)(off + len - 1) < _path_cells.size() &&
         _path_cells[(size_t)(off + len - 1)] == target_cell) {
         for (int32_t k = cursor; k < len; ++k) out_cells.push_back(_path_cells[(size_t)(off + k)]);
-        out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, _last_digest);
-        return true;
+        out_days = preview_route_days(*this, src, out_cells, owner, daily_mp, credit, _last_digest);
+        return out_days >= 0;
     }
     // Terrain-weighted A* over the walkable graph using the full last committed
     // world view (including borders, controllers, unlocks, and stats).
@@ -759,8 +775,8 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
         cursor2 = s.parent[(size_t)cursor2];
     }
     std::reverse(out_cells.begin(), out_cells.end());
-    out_days = preview_route_days(*this, src, out_cells, owner, (int32_t)daily_mp, view);
-    return true;
+    out_days = preview_route_days(*this, src, out_cells, owner, daily_mp, credit, view);
+    return out_days >= 0;
 }
 
 // ============================================================== cell index
