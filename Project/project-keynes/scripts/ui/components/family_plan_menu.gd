@@ -1,6 +1,7 @@
 extends MenuButton
 ## Session notes only. Never retain a route token or submit a saved command.
 const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
+signal registry_requested
 var layer := 0
 var plans: Array[Dictionary] = []
 var panel
@@ -38,12 +39,16 @@ func rebuild() -> void:
 			state = "等待人口" if panel._population.value > q.get("maximum_population", 0) else ("需重新报价" if panel._start.disabled else "可派遣")
 		menu.add_item("%s → %s · %s" % [p.title, panel._cell_name(p.target), state], i + 1)
 	if plans.size(): menu.add_item("清空规划", plans.size() + 1)
+	menu.add_item("全国族谱 · 比较各城分支", 200000)
 	menu.add_separator("地图图层")
 	for i in LAYERS.size():
 		menu.add_radio_check_item(LAYERS[i], 100000 + i)
 		menu.set_item_checked(menu.item_count - 1, i == layer)
 
 func activate(id: int) -> void:
+	if id == 200000:
+		registry_requested.emit()
+		return
 	if id >= 100000 and id < 100000 + LAYERS.size():
 		layer = id - 100000
 		panel._publish_planning_context()

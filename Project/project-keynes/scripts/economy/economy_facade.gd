@@ -319,6 +319,9 @@ static func _colonization_result_message(code: String) -> String:
 static func _construction_result_message(code: String) -> String:
 	return EconomyCommandResultText._construction_result_message(code)
 
+func country_family_registry(country_handle: int) -> Dictionary:
+	return EconomyQueries.country_family_registry(self, country_handle)
+
 func family_cell_snapshot(cell_idx: int, offset: int = 0, limit: int = 64) -> Dictionary:
 	return EconomyQueries.family_cell_snapshot(self, cell_idx, offset, limit)
 

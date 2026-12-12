@@ -1,0 +1,85 @@
+extends SceneTree
+const Board = preload("res://scripts/ui/components/family_pin_board.gd")
+var _player_controller
+var _economy_runtime_facade
+var view := {"ok":true,"country_handle":11,"day":1,"branches":[]}
+var failures := 0
+var dispatched := []
+
+func _initialize() -> void: call_deferred("run")
+func get_player_country_handle() -> int: return 11
+func is_player_owned_cell(_cell: int) -> bool: return true
+func country_family_registry(_country: int) -> Dictionary: return view
+func _on_family_colonization_requested(handle: int, cell: int) -> void: dispatched = [handle,cell]
+func check(condition: bool, message: String) -> void:
+	if condition: print("[PASS] ", message)
+	else:
+		failures += 1
+		push_error(message)
+
+func run() -> void:
+	var board := Board.new()
+	root.add_child(board)
+	board.hud = self
+	_player_controller = self
+	_economy_runtime_facade = self
+	board.bind_registry()
+	for i in 14:
+		var rule := {"combo":"商路织造", "effect":"family.effect.trade_sparks_industry", "rule_id":"loom", "provider":0, "delta":1, "progress":12, "threshold":15, "cap":5, "stacks":0}
+		var house := ["洛阳孟氏", "长安李氏", "成都王氏", "临淄邓氏"][i % 4] as String
+		view.branches.append({"name":house,"city":"河内" if i == 0 else "成都", "origin":i, "stable_id":i * 17377 + 1, "cell":i,
+			"family_handle":100+i, "branch_id":i+10, "branch_count":1, "prestige":i%5+1, "dispatchable":i,
+			"effect_keys":PackedStringArray([rule.effect]),"names":PackedStringArray(["以贸促工"]),
+			"trait_names":PackedStringArray(["制造世家"]), "descriptions":PackedStringArray(["每15次跨地区贸易到货，制造产量提高3%。"]),
+			"build":{"rows":[rule], "day":1}})
+	var book = board.registry
+	board.open_registry()
+	await process_frame
+	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
+	book.next.pressed.emit()
+	check(book.page == 1, "paged without rebuilding entire country")
+	book.query.text = "孟氏 河内 商路织造 制造世家"
+	book.reset_filter(0)
+	check(book.filtered.size() == 1 and book.page == 0, "cross-field search")
+	book.choose(0, "钉选")
+	check(board.pins.has(1), "pin from national registry")
+	book.query.clear()
+	book.state.select(1)
+	book.reset_filter(0)
+	check(book.filtered.size() == 13, "authoritative dispatch population filter")
+	view.day = 2
+	var active: Dictionary = view.branches[1].build.rows[0]
+	active.provider = 5
+	active.delta = 2
+	active.provider_surname = "王"
+	board.read_registry()
+	board.read_registry()
+	check(board.history.size() == 1 and board.history[0].contains("王氏"), "unselected provider creates one national notice")
+	book.state.select(2)
+	book.reset_filter(0)
+	check(book.filtered.size() == 1 and book.filtered[0].stable_id == 17378, "synergy opportunity filter")
+	book.state.select(0)
+	book.reset_filter(0)
+	await process_frame
+	if OS.get_environment("PK_BOOK_CAPTURE") != "":
+		await RenderingServer.frame_post_draw
+		book.get_texture().get_image().save_png(OS.get_environment("PK_BOOK_CAPTURE"))
+	book.direction.select(1)
+	book.reset_filter(0)
+	check(book.filtered.is_empty(), "theme excludes unrelated families")
+	book.direction.select(2)
+	book.reset_filter(0)
+	check(book.filtered.size() == 14, "theme recognizes effect key")
+	book.choose(1, "布局")
+	check(dispatched == [101,1], "dispatch shortcut preserves source and family")
+	view.day = 3
+	active.provider = 0
+	board.read_registry()
+	check(board.history.size() == 2 and board.history[0].contains("中断"), "lost collaboration reported once")
+	board.clear_session()
+	check(book.rows.is_empty() and board.history.is_empty() and board.pins.is_empty(), "world switch clears national and local context")
+	book.queue_free()
+	board.queue_free()
+	await process_frame
+	print("family registry: %d failures" % failures)
+	quit(int(failures > 0))

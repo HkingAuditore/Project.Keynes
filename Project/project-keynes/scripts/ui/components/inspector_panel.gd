@@ -55,6 +55,7 @@ signal tab_data_requested(tab_id: String)
 signal object_details_requested(request: Dictionary)
 signal detail_visibility_changed(open: bool)
 signal list_wing_visibility_changed(open: bool)
+signal family_registry_requested
 signal family_colonization_requested(family_handle: int, source_cell: int)
 signal construction_page_requested(sector: String, search: String, sort: String, offset: int)
 signal construction_requested(request: Dictionary)
@@ -388,6 +389,7 @@ func _build_row_list(host: Control, data: Dictionary, row_key: String,
 	match row_key:
 		"family_rows":
 			_family_list = FamilyListScene.instantiate()
+			_family_list.registry_requested.connect(family_registry_requested.emit)
 			_family_list.pin_requested.connect(func(model: Dictionary) -> void:
 				_family_workspace.pin_requested.emit(model))
 			_family_list.dispatch_requested.connect(func(family_handle: int, source_cell: int) -> void:

@@ -224,6 +224,39 @@ static func building_cell_snapshot(host, cell_idx: int) -> Dictionary:
 ## All are catalog-wide columns, so they are read once instead of per cell.
 
 
+static func country_family_registry(host, country_handle: int) -> Dictionary:
+	if not host._configured or country_handle == 0:
+		return {"ok": false, "reason":"family_registry_country_unavailable"}
+	var view: Dictionary = host._world_ext.get_country_family_registry(country_handle)
+	if not view.get("ok", false): return view
+	if view.get("country_handle", 0) != country_handle:
+		return {"ok":false, "reason":"family_registry_stale"}
+	# Do not decorate the shared published dictionary in place.
+	var rows: Array = []
+	var origins := PackedInt32Array()
+	var cultures := PackedInt32Array()
+	var surnames := PackedStringArray()
+	var cities := EconomyFacadeDisplayScript.settlement_name_lookup(host)
+	for item: Dictionary in view.branches:
+		var row := item.duplicate()
+		origins.append(row.origin)
+		cultures.append(row.culture)
+		surnames.append(row.surname)
+		row.city = String(cities.get(row.cell, ""))
+		if row.city.is_empty(): row.city = "地块 %d" % row.cell
+		row.trait_names = EconomyFacadeDisplayScript.mapped_effect_names(row.traits, host._family_trait_copy)
+		row.names = EconomyFacadeDisplayScript.mapped_effect_names(row.effect_keys, host._family_effect_displays)
+		row.descriptions = EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host, row.effect_keys, row.prestige)
+		rows.append(row)
+	var names := {"origin_cells":origins, "culture_group_ids":cultures, "surnames":surnames}
+	EconomyFacadeDisplayScript.attach_family_display_names(host, names)
+	for i in rows.size():
+		rows[i].name = names.family_names[i] + ("（%d）" % (rows[i].suffix + 1) if rows[i].suffix > 0 else "")
+	var result := view.duplicate()
+	result.branches = rows
+	return result
+
+
 static func family_cell_snapshot(host, cell_idx: int, offset: int = 0, limit: int = 64) -> Dictionary:
 	if not host._configured:
 		return {"ok": false, "reason": "family_runtime_unavailable"}

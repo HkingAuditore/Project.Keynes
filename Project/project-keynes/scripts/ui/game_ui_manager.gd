@@ -28,6 +28,9 @@ func _ready() -> void:
 	_bind_ui()
 	_family_pins = preload("res://scripts/ui/components/family_pin_board.gd").new()
 	add_child(_family_pins)
+	_family_pins.bind_registry()
+	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
+	if _colonization_panel != null: _colonization_panel._plans.registry_requested.connect(_family_pins.open_registry)
 	if _family_founding_dialog != null and _family_founding_dialog.get_parent() == self:
 		move_child(_family_pins, _family_founding_dialog.get_index())
 	if _right_panel != null and _right_panel._family_workspace != null:

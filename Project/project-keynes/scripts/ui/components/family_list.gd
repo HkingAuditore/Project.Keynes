@@ -11,6 +11,7 @@ var _selected_row := ""
 var _search := LineEdit.new()
 const Copy := preload("res://scripts/family/family_build_copy.gd")
 signal pin_requested(model: Dictionary)
+signal registry_requested
 
 func _ready() -> void:
 	_search.placeholder_text = "搜索家族、家风、效果、联动或可派遣"
@@ -18,6 +19,11 @@ func _ready() -> void:
 	_search.text_changed.connect(func(_text): _filter())
 	add_child(_search)
 	move_child(_search, 0)
+	var registry := Button.new()
+	registry.text = "全国族谱 · 比较各城分支"
+	registry.pressed.connect(registry_requested.emit)
+	add_child(registry)
+	move_child(registry, 1)
 
 func _filter() -> void:
 	var text := _search.text.strip_edges().to_lower()

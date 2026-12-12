@@ -8,15 +8,27 @@ var pins := {}
 signal capacity_reached
 var history: Array[String] = []
 var hud
+var registry
+var monitor := preload("res://scripts/ui/components/family_registry_monitor.gd").new()
+var notice: Label
+var notice_tween: Tween
+var last_view := {}
+var pending_elapsed := 0.0
 
 func _ready() -> void:
 	hud = get_parent()
+	set_process(false)
 	position = Vector2(16, 98)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 6)
 
 func clear_session() -> void:
 	for id in pins.keys(): unpin(id)
+	monitor.clear()
+	last_view = {}
+	set_process(false)
+	if is_instance_valid(registry): registry.reset_world()
+	if is_instance_valid(notice): notice.hide()
 	history.clear()
 	waiting.clear()
 
@@ -117,6 +129,7 @@ func check_founded() -> void:
 func refresh() -> void:
 	if hud._player_controller == null: return
 	check_founded()
+	if registry != null: read_registry()
 	for id in pins.keys():
 		var pin: Dictionary = pins[id]
 		var fx: Dictionary = hud._player_controller.family_pin_effects(pin.family, pin.cell)
@@ -144,9 +157,79 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 		pin.previous[row.effect] = [linked, full]
 		if not note.is_empty():
 			var message := "%s · %s %s" % [pin.name, row.combo, note]
-			history.push_front(message)
+			if registry == null: history.push_front(message)
 			if history.size() > 20: history.pop_back()
 			pin.label.modulate = Color("db8037")
 			pin.label.create_tween().tween_property(pin.label, "modulate", Color.WHITE, 1.4)
 	pin.label.text = "\n".join(lines)
 	pin.label.tooltip_text = "\n".join(fx.get("effect_current_descriptions", [])) + "\n" + "\n".join(history)
+
+func bind_registry() -> void:
+	registry = preload("res://scripts/ui/components/family_registry.gd").new()
+	get_parent().add_child(registry)
+	registry.action.connect(_registry_action)
+	notice = Label.new()
+	notice.hide()
+	notice.mouse_filter = MOUSE_FILTER_IGNORE
+	notice.custom_minimum_size.x = 282
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	notice.add_theme_color_override("font_color", Color("ffedbf"))
+	notice.add_theme_stylebox_override("normal", registry.paper(Color("36251aed"), Color("d1ae68"), 9))
+	add_child(notice)
+
+func open_registry() -> void:
+	read_registry()
+	registry.present(last_view, pins, history)
+	registry.show_book()
+
+func _process(delta: float) -> void:
+	if registry == null or not registry.visible:
+		set_process(false)
+		return
+	pending_elapsed += delta
+	if pending_elapsed >= 0.18:
+		pending_elapsed = 0.0
+		read_registry()
+
+func read_registry() -> void:
+	if hud._player_controller == null or hud._economy_runtime_facade == null: return
+	var country := int(hud._player_controller.get_player_country_handle())
+	if country != monitor.country and monitor.country != 0: clear_session()
+	if country == 0: return
+	var view: Dictionary = hud._economy_runtime_facade.country_family_registry(country)
+	if not view.get("ok", false):
+		set_process(true)
+		return
+	set_process(false)
+	if view.country_handle != country or view.day < monitor.day: return
+	last_view = view
+	var news := monitor.observe(view, pins)
+	for message in news:
+		history.push_front(message)
+		if history.size() > 20: history.pop_back()
+	if not news.is_empty():
+		notice.text = news[0] + ("\n另有 %d 条 · 全国族谱查看" % (news.size() - 1) if news.size() > 1 else "")
+		notice.modulate.a = 1
+		notice.show()
+		if notice_tween != null: notice_tween.kill()
+		notice_tween = create_tween()
+		notice_tween.tween_interval(4)
+		if not UIAnimation.reduced_motion(): notice_tween.tween_property(notice, "modulate:a", 0, 0.3)
+		notice_tween.tween_callback(notice.hide)
+	if registry.visible: registry.present(last_view, pins, history)
+
+func _registry_action(kind: String, row: Dictionary) -> void:
+	if hud._player_controller == null or last_view.get("country_handle") != hud._player_controller.get_player_country_handle(): return
+	if not hud._player_controller.is_player_owned_cell(row.cell): return
+	match kind:
+		"钉选":
+			var fx := {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions, "build":row.build}
+			toggle({"actions":{"stable_id":row.stable_id,"family_handle":row.family_handle,"cell":row.cell,"effects":fx},
+				"header":{"name":row.name,"prestige_level":row.prestige},"row_id":"family_%d" % row.family_handle})
+			registry.present(last_view, pins, history)
+		"定位": hud._player_controller.focus_map_cell(row.cell)
+		"布局": hud._on_family_colonization_requested(row.family_handle, row.cell)
+		"档案":
+			if hud._map == null: return
+			hud._player_controller.select_cell(hud._map.cell_at(row.cell))
+			hud.call_deferred("_on_object_details_requested", {"kind":"family", "row_id":"family_%d" % row.family_handle})
