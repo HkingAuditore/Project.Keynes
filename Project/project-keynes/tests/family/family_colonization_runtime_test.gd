@@ -2657,6 +2657,9 @@ func _make_fixture(catalog: Dictionary, seed: int, stock_fill: int = 1000000,
 		"founder_family_owner_signature_ids": PackedInt32Array([forager]),
 	})
 	_expect("economy and founder family bootstrap", bool(boot.get("ok", false)))
+	_expect("AUTO publishes one family and its founder before day zero",
+		int(boot.get("founder_family_count", -1)) == 1 and
+		int(boot.get("founder_person_count", -1)) == 1)
 	if not bool(boot.get("ok", false)):
 		print("colonization fixture bootstrap=", boot)
 	return {"ext": ext, "map": map, "country_handle": country_handle,

@@ -450,8 +450,6 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
                     std::tie(founder_cells[b], founder_types[b],
                              founder_owners[b], b);
             });
-        std::vector<int32_t> founder_family_indices;
-        founder_family_indices.reserve(founder_order.size());
         int32_t previous_cell = -1;
         for (size_t packet_index : founder_order) {
             const int32_t cell = founder_cells[packet_index];
@@ -490,19 +488,6 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
         }
         rebuild_family_indices();
         rebuild_person_indices();
-        for (int32_t family_index : founder_family_indices) {
-            const int64_t before = persons_store().active_count;
-            promote_person_for_family(family_index);
-            if (persons_store().active_count != before + 1) {
-                out["ok"] = false;
-                out["reason"] = "founder_person_bootstrap_failed";
-                return out;
-            }
-            ++founder_person_count;
-        }
-        rebuild_person_indices();
-        bind_notable_person_jobs();
-        update_person_equity_shares();
     }
 
     // Opening lots are pre-staffed from their owner-profession cohorts so an
@@ -596,6 +581,22 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     const auto starters = _starter_family_bootstrap_cells;
     for (int32_t cell : starters)
         review_family_milestone(cell);
+    // AUTO resolves during review; PLAYER only stages an offer. Publish newly
+    // allocated rows before promotion reads membership and before the first query.
+    founder_family_count = families_store().active_count;
+    if (founder_family_count > 0) {
+        rebuild_family_indices();
+        rebuild_person_indices();
+        const int64_t before = persons_store().active_count;
+        for (size_t i = 0; i < families_store().active.size(); ++i)
+            if (families_store().active[i])
+                promote_person_for_family(static_cast<int32_t>(i));
+        founder_person_count = static_cast<int32_t>(persons_store().active_count - before);
+        rebuild_person_indices();
+        bind_notable_person_jobs();
+        update_person_equity_shares();
+        rebuild_committed_summaries();
+    }
     initialize_settlements_from_population();
     for (int32_t cell : forced_named_cells) {
         _settlements.name_forced.write_scalar(cell, 1, market_mutation_sink());
