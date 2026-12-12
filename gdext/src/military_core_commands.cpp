@@ -387,7 +387,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             if (from_unit < 0) return;
             int64_t reserved = 0;
             for (const MilitaryTrainingOrder &o : _training) {
-                if (o.cell == cmd.cell && o.country_slot == country) reserved += o.count;
+                if (o.cell == cmd.cell && o.country_slot == country && o.from_unit == from_unit) reserved += o.count;
             }
             const int64_t have = std::max<int64_t>(0,
                 garrison_heads_for_unit(_lots, cmd.cell, country, (int16_t)from_unit) - reserved);
@@ -527,6 +527,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
                 emit_army_lane_intent(MILITARY_INTENT_ARMY_MERGE_LANES, army_slot,
                                       _armies.cell[(size_t)army_slot], absorbed_heads,
                                       army_handle(other));
+                handover_army_stock(other, MILITARY_LOT_ARMY, army_slot, _armies.owner_slot[army_slot]);
                 destroy_army(other);
                 refresh_army_cache(army_slot);
                 return;

@@ -482,29 +482,24 @@ int64_t MilitaryCore::stock_add(uint8_t holder_kind, int32_t holder, int32_t cou
     return delta;
 }
 
-void MilitaryCore::stock_clear_holder(uint8_t holder_kind, int32_t holder) {
+// A holder change is neither a new receipt nor a return to the market. Drop
+// the originating keys before adding the same quantities at their destination.
+void MilitaryCore::handover_army_stock(int32_t army, uint8_t kind, int32_t holder, int32_t country) {
+    if (holder < 0 || country < 0 || (kind == MILITARY_LOT_ARMY && holder == army)) return;
+    std::vector<MilitaryStockRow> goods;
     size_t write = 0;
-    int64_t cleared = 0;
     for (size_t i = 0; i < _stocks.size(); ++i) {
-        if (_stocks[i].holder_kind == holder_kind && _stocks[i].holder == holder) {
-            if (_stocks[i].qty > 0) cleared += _stocks[i].qty;
-            continue;
+        const auto &row = _stocks[i];
+        if (row.holder_kind == MILITARY_LOT_ARMY && row.holder == army) goods.push_back(row);
+        else {
+            if (write != i) _stocks[write] = row;
+            ++write;
         }
-        if (write != i) _stocks[write] = _stocks[i];
-        ++write;
     }
-    if (write != _stocks.size()) {
-        _stocks.resize(write);
-        _stock_index_ok = false;
-    }
-    // Goods that leave custody without being consumed (an annihilated formation,
-    // a disbanded garrison, a dropped training order) are a ledger term, not a
-    // silent disappearance: the identity
-    //   received = stock + transit + consumed + intercepted_out - intercepted_in + returned
-    // only balances if the cleared quantity lands in `returned`. Without this a
-    // long AI soak drifts positive by exactly what the destroyed armies carried
-    // (measured 1941 goods over 1500 days before the fix).
-    if (cleared > 0) _ledger_returned += cleared;
+    if (goods.empty()) return;
+    _stocks.resize(write);
+    _stock_index_ok = false;
+    for (const auto &row : goods) stock_add(kind, holder, country, row.good, row.qty);
 }
 
 // ========================================================= supply indexes

@@ -395,6 +395,13 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
     }
     if (!r.valid_end()) { error = "pkmi_invalid_end"; return false; }
 
+    for (const auto &stock : tmp._stocks) {
+        if (stock.holder_kind != MILITARY_LOT_ARMY) continue;
+        if (size_t(stock.holder) >= tmp._armies.active.size() || !tmp._armies.active[stock.holder] ||
+            tmp._armies.owner_slot[stock.holder] != stock.country_slot) {
+            error = "pkmi_stock_army_invalid"; return false;
+        }
+    }
     // ---- rebuild the derived spans from the compacted arenas
     std::vector<bool> scout_seen(tmp._policy_handle.size(), false);
     for (size_t i = 0; i < tmp._armies.active.size(); ++i) {

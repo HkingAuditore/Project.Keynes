@@ -311,7 +311,7 @@ public:
     // Returns the new quantity held.
     int64_t stock_add(uint8_t holder_kind, int32_t holder, int32_t country_slot,
                       int32_t good, int64_t delta);
-    void stock_clear_holder(uint8_t holder_kind, int32_t holder);
+    void handover_army_stock(int32_t army, uint8_t kind, int32_t holder, int32_t country);
     int64_t ledger_stock_total() const;      // sum of held stock
     int64_t ledger_transit_total() const;    // sum of in-transit shipments
     void reconcile_ledger();                 // fills report.reconcile_delta (§9.7)
@@ -433,8 +433,6 @@ public:
                                   const MilitaryWorldDigest &digest) const;
     int64_t garrison_heads_at(int32_t cell, int32_t country_slot) const;
     void transfer_garrison_owner(int32_t cell, int32_t from, int32_t to);
-    void transfer_stock(uint8_t holder_kind, int32_t from_holder, int32_t to_holder,
-                        int32_t to_country);
     int64_t war_score(int32_t war_id, int32_t slot) const;
     int64_t cell_value_q16(int32_t cell) const;
     int64_t annual_revenue_q16(int32_t slot) const;

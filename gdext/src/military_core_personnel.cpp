@@ -506,7 +506,10 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         }
         for (const MilitaryTrainingOrder &o : _training) {
             if (o.country_slot != s) continue;
-            if (o.to_unit >= 0 && o.to_unit < units) existing[(size_t)o.to_unit] += o.count;
+            // Training changes the composition of the same people. A refit
+            // is neutral, and a transfer cannot also cover the source quota.
+            if (o.from_unit >= 0 && o.from_unit < units) existing[o.from_unit] -= o.count;
+            if (o.to_unit >= 0 && o.to_unit < units) existing[o.to_unit] += o.count;
         }
         for (int32_t u = 0; u < units; ++u) {
             if (u == _catalog.militia_unit) continue;
@@ -515,6 +518,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             gap[(size_t)u] = std::max(want, corps_need) - existing[(size_t)u];
         }
         const int16_t militia = (int16_t)_catalog.militia_unit;
+        std::vector<int64_t> reserved(units);
         for (MilitaryCellState &st : _cell_states) {
             const int32_t cell = st.cell;
             if (cell < 0 || cell >= _terrain.cell_count) continue;
@@ -526,21 +530,23 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
             const int64_t posts = posts_for_cell(cell, s);
             if (posts <= 0) continue;
             int64_t in_training = 0;
+            std::fill(reserved.begin(), reserved.end(), 0);
             for (const MilitaryTrainingOrder &o : _training) {
-                if (o.cell == cell) in_training += o.count;
+                if (o.cell != cell || o.country_slot != s) continue;
+                in_training += o.count;
+                if (o.from_unit >= 0 && o.from_unit < units) reserved[o.from_unit] += o.count;
             }
             int64_t capacity = posts - in_training;
             if (capacity <= 0) continue;
             // v3: heads stay in the militia lot until the order completes, so
             // reserve those already committed to in-flight orders in this cell.
-            const int64_t militia_heads = std::max<int64_t>(0,
-                garrison_heads_for_unit(_lots, cell, s, militia) - in_training);
-            if (militia_heads <= 0) continue;
+            int64_t militia_heads = std::max<int64_t>(0,
+                garrison_heads_for_unit(_lots, cell, s, militia) - reserved[militia]);
             const int32_t speed = cell_training_speed_q16(_catalog, &st);
             const int64_t train_stat = stat_q16(digest, s, MSTAT_TRAINING_TIME);
             int32_t orders = 0;
             // Upgrade path A: militia -> configured unit, biggest gap first.
-            while (capacity > 0 && orders < kMaxOrdersPerCellPerDay) {
+            while (capacity > 0 && militia_heads > 0 && orders < kMaxOrdersPerCellPerDay) {
                 int32_t best = -1;
                 int64_t best_gap = 0;
                 for (int32_t u = 0; u < units; ++u) {
@@ -572,6 +578,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
                 o.quality_q8 = (int16_t)(p.quality_policy == 0 ? 5 * 256 : 1 * 256);
                 _training.push_back(o);
                 gap[(size_t)best] -= count;
+                militia_heads -= count;
                 capacity -= count;
                 ++orders;
             }
@@ -587,15 +594,14 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
                 for (int32_t v = 0; v < units; ++v) {
                     if (v == _catalog.militia_unit || v == u) continue;
                     if (gap[(size_t)v] >= 0) continue;
-                    const int64_t heads = garrison_heads_for_unit(_lots, cell, s, (int16_t)v);
+                    const int64_t heads = std::min(-gap[v],
+                        garrison_heads_for_unit(_lots, cell, s, (int16_t)v) - reserved[v]);
                     if (heads > source_heads) {
                         source_heads = heads;
                         source = v;
                     }
                 }
                 if (source < 0) break;
-                source_heads = std::max<int64_t>(0, source_heads - in_training);
-                if (source_heads <= 0) break;
                 const MilitaryUnitType &ut = _catalog.units[(size_t)u];
                 const int64_t count = std::min({capacity, source_heads, gap[(size_t)u]});
                 if (count <= 0) break;
@@ -645,8 +651,8 @@ void MilitaryCore::run_reequipment(const MilitaryWorldDigest &digest, int32_t co
             digest.cell_owner_slot[cell] != country || (_last_day + cell) % 7 != 0) continue;
         if (std::any_of(_training.begin(), _training.end(), [&](const auto &pending) {
                 return pending.country_slot == country && pending.cell == cell &&
-                    pending.from_unit == unit_id && pending.to_unit == unit_id &&
-                    pending.source_partial_equipment == kit;
+                    pending.from_unit == unit_id && (pending.to_unit != unit_id ||
+                    pending.source_partial_equipment == kit);
             })) continue;
         MilitaryTrainingOrder order;
         if (kit != 0) {

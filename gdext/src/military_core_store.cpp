@@ -141,6 +141,9 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
     if (!army_alive(_armies, army_slot)) return;
     const size_t s = (size_t)army_slot;
     const auto handle = army_handle(army_slot);
+    // A stock key has a slot but no generation. Unload any remaining goods
+    // before that slot can be reused, including loss, dismissal and return.
+    handover_army_stock(army_slot, MILITARY_LOT_GARRISON, _armies.cell[s], _armies.owner_slot[s]);
     for (auto &row : _corps) {
         row.returns.erase(std::remove_if(row.returns.begin(), row.returns.end(),
             [handle](const auto &move) { return move.army == handle; }), row.returns.end());

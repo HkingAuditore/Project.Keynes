@@ -1,3 +1,108 @@
+// Exercise the real daily path, not a synthetic trained lot or a free army.
+bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 934), "automatic corps training fixture");
+    auto &c = sim.core;
+    auto &d = sim.dg;
+    const int post = cell_at(5, 12);
+    d.market_cell = {post, post}; d.market_good = {0, 1};
+    d.market_sellable = {100000, 0}; d.market_price = {1000, 1000};
+    d.cell_has_merchant[post] = 1;
+    d.country_equipment_available.assign(6, 1);
+    MilitaryCommand build, target, group;
+    build.cell = post; build.unit_to = 0; target.value = 100;
+    group.ints = {1, 40}; group.longs = {65};
+    ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, build) && sim.submit(MCMD_FORCE_SET_TARGET, 0, target) &&
+        sim.submit(MCMD_CORPS_CREATE, 0, group), "empty trained corps, real recruitment and posts");
+    ST_STEP(sim, 25);
+    auto roster = [&]() {
+        int64_t count = 0;
+        for (auto handle : c._corps[0].armies) {
+            int slot = -1;
+            if (!c.resolve_army(handle, slot)) return int64_t(-1);
+            count += c._armies.cached_headcount[slot];
+        }
+        return count;
+    };
+    int64_t waiting = 0;
+    for (const auto &order : c.training()) if (order.to_unit == 1 && !order.days_done) waiting += order.count;
+    ST_CHECK(c._corps.size() == 1 && !roster() && waiting == 40 && c.country_soldiers(0) == 100,
+        "short supply leaves exactly forty trainees at their post, no free readiness: " + std::to_string(waiting));
+    {
+        auto competing = sim;
+        auto &school = competing.core;
+        school._training.clear();
+        school._corps[0].quotas = {1, 10, 2, 10};
+        competing.dg.country_unlock_bits[0] = 1;
+        school.lot_remove_casualties(MILITARY_LOT_GARRISON, post, 90);
+        competing.dg.cell_soldiers[post] = 10;
+        school.run_training(competing.dg);
+        int64_t reserved = 0;
+        for (const auto &o : school.training()) reserved += o.count;
+        ST_CHECK(reserved == 10 && school.country_soldiers(0) == 10,
+            "two training needs cannot reserve the same ten recruits twice: " + std::to_string(reserved));
+    }
+    const auto id = c._corps.front().id;
+    d.market_sellable[1] = 10000;
+    ST_STEP(sim, 26);
+    const auto save = c.encode();
+    Sim cold = sim;
+    ST_CHECK(!c.purchase_orders().empty() && cold.core.restore(save.data(), save.size(), cold.error),
+        "save while the training purchase awaits its receipt");
+    bool saw_transit = false;
+    for (int day = 27; day <= 50; ++day) {
+        ST_STEP(sim, day); ST_STEP(cold, day);
+        saw_transit |= !c._corps[0].incoming.empty();
+        if (c.encode() != cold.core.encode() || c.country_soldiers(0) != 100 || sim.max_abs_reconcile)
+            ST_CHECK(false, "training continuation or custody mismatch on " + std::to_string(day));
+    }
+    ST_CHECK(saw_transit && roster() == 40 && sim.enlist_by_cell[post] == 60 && c.training().empty(),
+        "paid training goes through personnel transfer and forms a forty-person corps");
+    const auto members = c._corps[0].armies;
+    const auto before_loss = c.ledger_stock_total();
+    const auto returned = c._ledger_returned;
+    int first_slot = -1;
+    ST_CHECK(!members.empty() && c.resolve_army(members[0], first_slot) &&
+        c.stock_get(MILITARY_LOT_ARMY, first_slot, 0, 0) > 0, "formation carries real stock before loss");
+    {
+        auto captured = c;
+        const auto receiving = captured.create_army(1, post);
+        const auto qty = captured.stock_get(MILITARY_LOT_ARMY, first_slot, 0, 0);
+        captured.handover_army_stock(first_slot, MILITARY_LOT_ARMY, receiving, 1);
+        captured.destroy_army(first_slot); captured.reconcile_ledger();
+        ST_CHECK(captured.stock_get(MILITARY_LOT_ARMY, receiving, 1, 0) == qty &&
+            captured.ledger_stock_total() == before_loss && captured._ledger_returned == returned &&
+            !captured.report().reconcile_delta, "custody transfer does not book a second market return");
+    }
+    std::vector<MilitaryIntent> losses;
+    for (auto handle : members) {
+        int slot = -1;
+        if (!c.resolve_army(handle, slot)) return false;
+        c.apply_casualties(c._armies.cached_headcount[slot], slot, post, losses);
+    }
+    c.update_morale_org(d);
+    ST_CHECK(c.country_soldiers(0) == 60 && !losses.empty() && c._corps[0].id == id &&
+        c._corps[0].armies.empty() && c._corps[0].quotas == group.ints,
+        "total loss removes personnel, not organization or quotas");
+    for (const auto &stock : c.stocks()) if (stock.holder_kind == MILITARY_LOT_ARMY)
+        ST_CHECK(false, "lost formation leaves stock bound to a recyclable slot");
+    c.reconcile_ledger();
+    ST_CHECK(c.ledger_stock_total() == before_loss && !c.report().reconcile_delta && c._ledger_returned == returned,
+        "no supplies disappear or generate a refund on loss");
+    const auto empty = c.encode();
+    auto corrupt = c;
+    corrupt.stock_add(MILITARY_LOT_ARMY, first_slot, 0, 0, 1);
+    const auto malformed = corrupt.encode();
+    ST_CHECK(!c.restore(malformed.data(), malformed.size(), sim.error) && sim.error == "pkmi_stock_army_invalid" &&
+        c.encode() == empty, "reject stock attached to a freed holder without installing it");
+    ST_STEP(sim, 52);
+    ST_CHECK(!c.training().empty() && !roster(), "loss triggers a new training request, not instant replacements");
+    ST_STEP(sim, 85);
+    ST_CHECK(c._corps[0].id == id && roster() == 40 && c.country_soldiers(0) == 100 && !sim.max_abs_reconcile,
+        "same organization rebuilds after real recruitment and training");
+    return true;
+}
+
 // A corps is an organization, not an army spawn. Quotas never mint personnel.
 bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     Sim sim;

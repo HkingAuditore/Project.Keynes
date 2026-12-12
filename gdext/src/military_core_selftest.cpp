@@ -697,6 +697,7 @@ bool MilitaryCore::self_test(std::string &report) {
         }
     }
     ST_CHECK(test_corps(t, report), "corps registry");
+    if (!test_corps_training_and_loss(t, report)) return false;
     ST_CHECK(symmetric, "32x24 wrap hex map: neighbour table symmetric");
     {
         Sim sim;

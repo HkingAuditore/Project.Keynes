@@ -190,7 +190,8 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
                 victor_army = other;
                 break;
             }
-            transfer_stock((uint8_t)MILITARY_LOT_ARMY, army, victor_army, victor);
+            if (victor_army >= 0) handover_army_stock(army, MILITARY_LOT_ARMY, victor_army, victor);
+            else handover_army_stock(army, MILITARY_LOT_GARRISON, from_cell, victor);
         }
         MilitaryEvent event;
         event.day = digest.day;
@@ -202,7 +203,6 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
         event.i1 = (uint64_t)(uint32_t)(owner >= 0 ? owner : 0);
         event.value = heads;
         push_event(event);
-        stock_clear_holder((uint8_t)MILITARY_LOT_ARMY, army);
         destroy_army(army);
         return;
     }
@@ -295,25 +295,4 @@ void MilitaryCore::transfer_garrison_owner(int32_t cell, int32_t from, int32_t t
         if (from >= 0 && _lots.country_slot[(size_t)i] != from) return;
         _lots.country_slot[(size_t)i] = to;
     });
-}
-
-void MilitaryCore::transfer_stock(uint8_t holder_kind, int32_t from_holder, int32_t to_holder,
-                                  int32_t to_country) {
-    if (to_holder < 0) {
-        stock_clear_holder(holder_kind, from_holder);
-        return;
-    }
-    // Copy into a scratch list first: stock_add may reallocate _stocks.
-    static thread_local std::vector<MilitaryStockRow> rows;
-    rows.clear();
-    for (const MilitaryStockRow &row : _stocks) {
-        if (row.holder_kind != holder_kind) continue;
-        if (row.holder != from_holder) continue;
-        if (row.qty <= 0) continue;
-        rows.push_back(row);
-    }
-    for (const MilitaryStockRow &row : rows) {
-        stock_add(holder_kind, to_holder, to_country, row.good, row.qty);
-    }
-    stock_clear_holder(holder_kind, from_holder);
 }
