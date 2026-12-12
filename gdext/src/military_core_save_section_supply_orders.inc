@@ -35,7 +35,8 @@
                         o.intent.kind != MILITARY_INTENT_PROCURE_GOOD || o.intent.count <= 0 || o.intent.amount <= 0 ||
                         o.channel > 1 || o.dest_kind > MILITARY_LOT_HAULAGE ||
                         (o.dest_kind >= MILITARY_LOT_WAREHOUSE && (o.channel || o.dest != o.destination_cell ||
-                            o.dest != o.intent.cell || o.dest < 0 || o.dest >= tmp.terrain().cell_count ||
+                            o.intent.cell < 0 || o.intent.cell >= tmp.terrain().cell_count ||
+                            (o.dest != o.intent.cell && o.days < 1) || o.dest < 0 || o.dest >= tmp.terrain().cell_count ||
                             o.stock_good != o.intent.good || o.stock_good < 0 || o.stock_good >= tmp.catalog().economy_good_count))) {
                         error = "pkmi_bad_purchase_orders";
                         return false;

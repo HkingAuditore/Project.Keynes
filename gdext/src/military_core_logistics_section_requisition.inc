@@ -143,6 +143,8 @@ void MilitaryCore::reconcile_ledger() {
     };
     for (const auto &row : _stocks) if (row.holder_kind == MILITARY_LOT_WAREHOUSE)
         store_load(row.country_slot, row.good, row.qty, false);
+    for (const auto &s : _shipments) if (s.dest_kind == MILITARY_LOT_WAREHOUSE)
+        store_load(s.country_slot, s.good, s.qty, true);
     for (const auto &order : _purchase_orders) if (order.dest_kind == MILITARY_LOT_WAREHOUSE)
         store_load(country_slot_for_handle(order.intent.country_a), order.intent.good, order.intent.count, true);
     _ledger_stock = ledger_stock_total();

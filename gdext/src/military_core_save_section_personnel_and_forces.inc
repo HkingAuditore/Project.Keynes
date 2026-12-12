@@ -309,7 +309,10 @@
                     s.qty = r.i64();
                     s.value = r.i64();
                     s.freight = r.i64();
-                    if (s.freight < 0 || s.qty <= 0 || !s.id || s.dest_kind > MILITARY_LOT_MAINTENANCE ||
+                    if (s.freight < 0 || s.qty <= 0 || !s.id || s.dest_kind > MILITARY_LOT_HAULAGE ||
+                        (s.dest_kind >= MILITARY_LOT_WAREHOUSE && (s.dest < 0 || s.dest >= tmp.terrain().cell_count ||
+                            s.good < 0 || s.good >= tmp.catalog().economy_good_count || s.qty > INT64_MAX / 4 ||
+                            s.country_slot < 0 || s.dest_handle || s.origin_cell == s.dest)) ||
                         s.current_cell < 0 || s.current_cell >= tmp.terrain().cell_count ||
                         s.origin_cell < 0 || s.origin_cell >= tmp.terrain().cell_count ||
                         (s.freight && (s.dest_kind != MILITARY_LOT_ARMY || s.freight % s.qty ||

@@ -37,6 +37,41 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
         group.armies = {c.army_handle(army)}; c._corps.push_back(group);
     }
     std::vector<MilitaryIntent> out;
+    auto remote = sim;
+    auto &r = remote.core;
+    auto &rd = remote.dg;
+    const int merchant = cell_at(4, 12);
+    rd.market_cell[0] = merchant;
+    rd.cell_has_merchant[source] = 0; rd.cell_has_merchant[merchant] = 1;
+    r.run_procurement(rd, out);
+    ST_CHECK(r.purchase_orders().size() == 1 && r.purchase_orders()[0].intent.cell == merchant &&
+        r.purchase_orders()[0].destination_cell == source && r.purchase_orders()[0].intent.count == 400,
+        "warehouse without merchant buys from a reachable domestic neighbor");
+    auto pending = r.encode();
+    ST_CHECK(r.restore(pending.data(), pending.size(), remote.error) && r.encode() == pending,
+        "remote order survives restore before settlement: " + remote.error);
+    MilitaryIntentReceipt delivery;
+    delivery.kind = MILITARY_INTENT_PROCURE_GOOD; delivery.ok = 1;
+    delivery.source_id = r.purchase_orders()[0].intent.source_id;
+    delivery.committed_count = delivery.committed_amount = 400;
+    r.settle_purchase(delivery);
+    r.run_procurement(rd, out); r.reconcile_ledger();
+    ST_CHECK(r.purchase_orders().empty() && !r.ledger_stock_total() && r.ledger_transit_total() == 400 &&
+        r._policies[0].network.committed == 400 && !r.report().reconcile_delta,
+        "paid incoming cargo reserves space and cannot be resold or dispatched");
+    pending = r.encode();
+    ST_CHECK(r.restore(pending.data(), pending.size(), remote.error) && r.encode() == pending,
+        "incoming warehouse convoy survives restore: " + remote.error);
+    r.build_threat_fields(rd);
+    for (int n = 0; n < 10 && !r.shipments().empty(); ++n) { ++rd.day; r.run_convoys(rd, out); }
+    r.reconcile_ledger();
+    ST_CHECK(r.stock_get(MILITARY_LOT_WAREHOUSE, source, 0, 0) == 400 && !r.ledger_transit_total() &&
+        !r._policies[0].network.committed && !r.report().reconcile_delta, "arrival frees exactly one inbound reservation");
+    auto empty = sim;
+    empty.dg.market_sellable[0] = 0;
+    empty.core.run_procurement(empty.dg, out);
+    ST_CHECK(empty.core._policies[0].network.short_supply && !empty.core._policies[0].network.short_lift,
+        "empty markets do not claim transport congestion");
     c.run_procurement(d, out);
     ST_CHECK(c._purchase_orders.size() == 1 && c._purchase_orders[0].destination_cell == source &&
         c._purchase_orders[0].intent.count == 400 && c.stocks().empty() && c.shipments().empty(),

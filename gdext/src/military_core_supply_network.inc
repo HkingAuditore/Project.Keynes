@@ -12,6 +12,7 @@ struct SupplyNetwork {
     };
     struct Depot {
         int32_t cell = -1, owner = -1;
+        std::vector<int32_t> offers;
         int64_t space = 0, lift = 0, handling = 0, receiving = 0;
         int64_t provision_target = 0, provisions = 0, spent_lift = 0;
         std::array<std::vector<Claim>, MILITARY_MAX_SUPPLY_CLASSES> claims;
@@ -222,6 +223,18 @@ struct SupplyNetwork {
             }
         }
     }
+    void inbound(const Depot &node, MilitaryIntent &buy, uint8_t kind, std::vector<MilitaryIntent> &out) {
+        MilitaryPurchaseOrder order;
+        order.dest_kind = kind; order.dest = order.destination_cell = node.cell;
+        order.stock_good = buy.good;
+        if (buy.cell != node.cell) {
+            order.route_cost_q16 = core.supply_route_cost_q16(buy.cell, node.cell, node.owner, view);
+            const int speed = std::max(1, stat_or(view, node.owner, MSTAT_SUPPLY_TRANSPORT));
+            order.days = std::max<int64_t>(1, (int64_t(order.route_cost_q16) + speed - 1) / speed);
+        }
+        core.queue_purchase(buy, order, out);
+        ++core._report.intents_emitted;
+    }
     void replenish(std::vector<MilitaryIntent> &out) {
         if (nodes.empty()) return;
         auto reserve = [&](int cell, int country, int good, int64_t qty) {
@@ -237,6 +250,13 @@ struct SupplyNetwork {
         };
         for (const auto &row : core.stocks()) if (row.holder_kind == MILITARY_LOT_WAREHOUSE)
             reserve(row.holder, row.country_slot, row.good, row.qty);
+        for (const auto &s : core.shipments()) {
+            if (s.dest_kind == MILITARY_LOT_WAREHOUSE) reserve(s.dest, s.country_slot, s.good, s.qty);
+            if (s.dest_kind == MILITARY_LOT_HAULAGE && size_t(s.dest) < region.size() && region[s.dest] >= 0) {
+                auto &node = nodes[region[s.dest]];
+                if (node.cell == s.dest && node.owner == s.country_slot) node.provisions += s.qty;
+            }
+        }
         for (const auto &order : core.purchase_orders()) {
             const auto slot = core.country_slot_for_handle(order.intent.country_a);
             if (order.dest_kind == MILITARY_LOT_WAREHOUSE)
@@ -252,14 +272,26 @@ struct SupplyNetwork {
             budgets[i] = mul_div(available, percentages[core._policies[i].transport_policy], 100);
         }
         for (auto &node : nodes) {
+            // Share the local procurement ring and remaining merchant quotas.
+            // A remote receipt starts a convoy; it never credits this store directly.
+            int32_t begin = 0, end = 0;
+            military_supply_ring(core, node.cell, begin, end);
+            for (int i = begin; i < end; ++i) {
+                const int cell = core._ring_cells[i];
+                if (size_t(cell) >= region.size() || region[cell] != region[node.cell] ||
+                    !military_owns_cell(core, view, cell, node.owner)) continue;
+                for (int k = core._md_cell_off[cell]; k < core._md_cell_off[cell + 1]; ++k)
+                    node.offers.push_back(core._md_cell_rows[k]);
+            }
             auto &budget = budgets[node.owner];
             auto &policy = core._policies[node.owner];
             auto &quota = ds.quota_left[node.owner];
             int64_t need = node.provision_target - node.provisions;
             if (need <= 0) continue;
             if (!budget) { ++policy.network.short_funds; continue; }
-            for (int k = core._md_cell_off[node.cell]; k < core._md_cell_off[node.cell+1] && need > 0; ++k) {
-                const int row = core._md_cell_rows[k], good = core._md_row_good[row];
+            for (int row : node.offers) {
+                if (need <= 0) break;
+                const int good = core._md_row_good[row];
                 if (std::find(carrier_goods().begin(), carrier_goods().end(), good) == carrier_goods().end()) continue;
                 const int64_t price = core._md_row_price[row];
                 if (price <= 0) continue;
@@ -267,15 +299,11 @@ struct SupplyNetwork {
                 if (qty <= 0) continue;
                 MilitaryIntent buy;
                 buy.kind = MILITARY_INTENT_PROCURE_GOOD; buy.country_a = country_handle_for(view, node.owner);
-                buy.cell = node.cell; buy.good = good; buy.count = qty; buy.amount = procurement_wallet(qty, price);
+                buy.cell = core._md_row_cell[row]; buy.good = good; buy.count = qty; buy.amount = procurement_wallet(qty, price);
                 budget -= buy.amount; ds.cash_left[node.owner] -= buy.amount; ds.row_left[row] -= qty; need -= qty;
                 if (quota >= 0) { quota -= buy.amount; policy.procurement_budget_used += buy.amount; }
                 policy.network.carrier_cost += buy.amount;
-                MilitaryPurchaseOrder order;
-                order.dest_kind = MILITARY_LOT_HAULAGE; order.dest = order.destination_cell = node.cell;
-                order.stock_good = good;
-                core.queue_purchase(buy, order, out);
-                ++core._report.intents_emitted;
+                inbound(node, buy, MILITARY_LOT_HAULAGE, out);
             }
         }
         for (auto &node : nodes) for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
@@ -287,10 +315,8 @@ struct SupplyNetwork {
             if (gap <= 0 || node.space <= 0) continue;
             bool unaffordable = false;
             auto &cash = ds.cash_left[node.owner], &quota = ds.quota_left[node.owner];
-            // The warehouse's local merchant is the entry point. Never debit a
-            // remote market and instantaneously credit this building.
-            for (int k = core._md_cell_off[node.cell]; k < core._md_cell_off[node.cell+1] && gap > 0; ++k) {
-                const auto row = core._md_cell_rows[k];
+            for (int row : node.offers) {
+                if (gap <= 0) break;
                 const int good = core._md_row_good[row];
                 const int64_t price = core._md_row_price[row];
                 if (price <= 0 || class_index_of_good(core.catalog(), cls, good) < 0) continue;
@@ -302,7 +328,7 @@ struct SupplyNetwork {
                 const auto units = class_units_of(qty, y);
                 if (units <= 0) continue;
                 MilitaryIntent buy;
-                buy.kind = MILITARY_INTENT_PROCURE_GOOD; buy.cell = node.cell; buy.good = good;
+                buy.kind = MILITARY_INTENT_PROCURE_GOOD; buy.cell = core._md_row_cell[row]; buy.good = good;
                 buy.country_a = country_handle_for(view, node.owner); buy.count = qty;
                 buy.amount = procurement_wallet(qty, price);
                 cash -= buy.amount; ds.row_left[row] -= qty; gap -= units; node.space -= qty * weights[cls];
@@ -310,11 +336,7 @@ struct SupplyNetwork {
                     quota -= buy.amount;
                     core._policies[node.owner].procurement_budget_used += buy.amount;
                 }
-                MilitaryPurchaseOrder order;
-                order.dest_kind = MILITARY_LOT_WAREHOUSE; order.dest = order.destination_cell = node.cell;
-                order.stock_good = good;
-                core.queue_purchase(buy, order, out);
-                ++core._report.intents_emitted;
+                inbound(node, buy, MILITARY_LOT_WAREHOUSE, out);
             }
             if (gap > 0 && node.space >= weights[cls]) {
                 auto &report = core._policies[node.owner].network;

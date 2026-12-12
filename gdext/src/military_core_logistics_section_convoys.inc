@@ -219,13 +219,14 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             unload(shipment);
             continue;
         }
-        if (shipment.current_cell == dest_cell && (!shipment.freight || !_terrain.is_water[dest_cell]) && controller_of_cell(*this, digest, dest_cell) == slot) {
+        const bool land_only = shipment.freight > 0 || shipment.dest_kind >= MILITARY_LOT_WAREHOUSE;
+        if (shipment.current_cell == dest_cell && (!land_only || !_terrain.is_water[dest_cell]) && controller_of_cell(*this, digest, dest_cell) == slot) {
             if (digest.day >= shipment.eta_day) deliver(shipment);
             else _shipments[write++] = shipment;
             continue;
         }
         ++_report.convoys_due;
-        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell, dest_cell, shipment.freight > 0);
+        const int32_t next = convoy_step(_terrain, *this, digest, slot, shipment.current_cell, dest_cell, land_only);
         const int32_t dest_controller = controller_of_cell(*this, digest, dest_cell);
         bool blocked = next < 0;
         if (!blocked) {

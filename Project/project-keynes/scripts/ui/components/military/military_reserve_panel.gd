@@ -113,11 +113,11 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 		_network.text = "尚无运输报告。"
 		return
 	var lines := PackedStringArray(["仓库 %d　枢纽 %d　补给站 %d" % [net.warehouses, net.hubs, net.stations],
-		"仓容 %d / %d 点　待结算 %d 点　·　在途占用 %d / %d 运力　今日发运 %d 运力" % [
+		"仓容 %d / %d 点　预占仓容 %d 点　·　在途占用 %d / %d 运力　今日发运 %d 运力" % [
 			net.used, net.storage, net.committed, net.occupied, net.capacity, net.dispatched]])
 	if not net.warehouses:
 		lines.append("暂无可用仓库，仍可就地采购。")
-	var reasons := {"disconnected": "陆路不通", "short_supply": "仓库当地货源不足", "short_funds": "采购资金不足",
+	var reasons := {"disconnected": "陆路不通", "short_supply": "仓库周边货源不足", "short_funds": "采购资金不足",
 			"short_lift": "运力不足", "short_carriers": "载运物资不足"}
 	for reason in reasons:
 		if net.get(reason, 0) > 0:
