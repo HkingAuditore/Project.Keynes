@@ -810,6 +810,8 @@ epoch 的 mint/burn；先判断 opening snapshot 是否已包含该变化。回�
 
 ## 军团、模板与整档边界
 
+PKMI v8 第 28 节持久化战线。实体边仅存宣战方实际控制侧，渲染发布双方向，国家帧发布规范单方向；`front_edge_ids` 必须与战争、边和动态双方对齐。不可从区名、主权颜色、数组下标推导身份。`front_side_a/b` 在交战时表示本段攻守方，进度 255 时表示有向边两侧控制方。指挥页按战争过滤，长期指令按参战方隔离。整团命令通过 `corps.assign_front`、`corps.recall` 和 `front.set_order`，不得直接给成员发移动命令。验证 `military_core_front_selftest.inc`、`military_map_pick_test.gd`、`military_front_publication_test.gd`。
+
 `corps.create/template/edit/remove` 通过玩家命令封口，`other` 为复制源或编辑目标，`int_pairs` 按兵种索引严格递增、人数为正；名称最多 48 个 Unicode 标量。军团与模板共享递增身份，复制后定额独立，不能把定额记为人员。UI 使用国家发布帧的 `corps` / `corps_templates`，不把受理回执当成已生效。军事 2.0 只支持新开局：PKMI v8 第 27 节为必备名册；整档先核验 MILB、核心版本、节边界和 MDJ1，原生临时对象校验通过才安装。国家末格割让与注销必须同批；不得对已转入军事库存的采购再扣国库。
 
 ## 军事预算份额与季节地形重推
