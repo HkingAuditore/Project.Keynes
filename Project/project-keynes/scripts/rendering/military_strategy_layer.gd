@@ -123,7 +123,7 @@ func sync(manager, armies: bool, fronts: bool) -> void:
 	if _frame != feed.revision:
 		_frame = feed.revision
 		_unpack(feed)
-		if selected and (_groups.is_empty() or not selected in _groups.id):
+	if selected and (_groups.is_empty() or not selected in _groups.id):
 		selected = 0
 	var transform := get_global_transform_with_canvas()
 	var view := get_viewport_rect()
