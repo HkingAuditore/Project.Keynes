@@ -12,6 +12,18 @@ from run_regression_checks import EXPECTED_ERRORS, fixture_errors
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_windows_artifact_inventory_requires_git(self):
+        from runtime_test_hygiene import untracked
+        with patch("runtime_test_hygiene.os.name", "nt"), \
+                patch("runtime_test_hygiene.shutil.which", return_value=None), \
+                self.assertRaises(FileNotFoundError):
+            untracked(".")
+
+    def test_inventory_handles_spaces_and_newlines(self):
+        from runtime_test_hygiene import untracked
+        with patch("runtime_test_hygiene.subprocess.check_output", return_value=b"file a\0b\nc\0"):
+            self.assertEqual(untracked("."), {"file a", "b\nc"})
+
     def test_candidate_requires_absolute_external_path(self):
         from run_regression_checks import ROOT
         with self.assertRaises(argparse.ArgumentTypeError):
