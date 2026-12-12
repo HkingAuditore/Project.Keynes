@@ -5,12 +5,14 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
         out["revision"] = after_revision;
         return out;
     }
-    const auto published = military_executor_active() ? _military->read() : nullptr;
-    const auto frame = published ? published->view : read_military_core();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     int64_t revision = _military_render_selection_revision +
         (published ? published->revision : _military->_military_render_revision);
-    const MilitaryCore *core = frame.get();
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["available"] = true;
     out["revision"] = revision;
@@ -330,12 +332,17 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
 
 Dictionary DCWorldExt::set_military_render_selection(int64_t army) {
     if (!_military) return military_unavailable();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     if (army != 0) {
         int32_t slot = -1;
-        if (!read_military_core()->resolve_army(static_cast<uint64_t>(army), slot))
+        if (!core->resolve_army(static_cast<uint64_t>(army), slot))
             return military_fail("military_army_unknown");
     }
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["selected_army"] = army;
     out["changed"] = army != _military_render_selected_army;
@@ -343,7 +350,7 @@ Dictionary DCWorldExt::set_military_render_selection(int64_t army) {
         _military_render_selected_army = army;
         ++_military_render_selection_revision;  // the feed rebuilds on revision change
     }
-    const auto published = military_executor_active() ? _military->read() : nullptr;
+
     out["revision"] = _military_render_selection_revision +
         (published ? published->revision : _military->_military_render_revision);
     return out;
@@ -351,8 +358,9 @@ Dictionary DCWorldExt::set_military_render_selection(int64_t army) {
 
 Dictionary DCWorldExt::get_military_control_snapshot() const {
     if (!_military) return military_unavailable();
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     const std::vector<int32_t> &controllers = core->cell_controller();
     PackedInt32Array cells, slots;
     for (size_t i = 0; i < controllers.size(); ++i) {
@@ -361,6 +369,7 @@ Dictionary DCWorldExt::get_military_control_snapshot() const {
         slots.push_back(controllers[i]);
     }
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["revision"] = static_cast<int64_t>(core->control_revision());
     out["cells"] = cells;

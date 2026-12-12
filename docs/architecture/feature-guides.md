@@ -592,6 +592,12 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 
 - 时代晋升规则统一放在 `EraAdvancementCatalog`：科技 45% 必达（`TECH_COMPLETION_RATIO`，2026-11-19 由 60% 下调），人口/已落成建筑/本时代贸易三选二；经济门槛为目标时代基数加每地块要求。物资篮子按时代倍率放大，筹备基数与逐格量相加。`EraAdvancementService` 仅在开始时冻结物资订单，原生采购与 Country 原子消耗保持既有路径；条件投影运行 `tests/game/module_projection_boundaries_test.gd`，玩家界面运行 `tests/game/player_country_ui_smoke_test.gd`。已启动订单（含旧存档）沿用保存的冻结数量。
 
+## 军事发布帧
+
+全域 ACTIVE 的军事命令由 Host 封口。`stage_military` 负责推进，主线程不能调用同步日结或补跑。`MilitaryInspection` 在一次查询内固定 `Published`；无发布帧时返回不可用，不退读运行态。国家快照内的 `armies` 与战争、接触边同帧，空数组也是有效结果。格子主权和部队经济通道随帧复制。`published_day` 是发布日，`last_step_day` 是上次实际计算日，跳过日可不同。`published_revision` 不含本地地图选中版本。验证入口：`tests/runtime/military_front_publication_test.gd`、`tests/runtime/background_daily_military_replay_test.gd`。
+
+军事采购以 Economy 扣款和市场出库的实际回执为入账依据。`MilitaryCore::settle_purchase` 路径将成交量移交给军事库存或在途运输，不入国库物资账。库存消耗产生 `MILITARY_INTENT_STOCK_CONSUMED` 供口粮视图统计，不得再提交 Country 21；该操作仍用于其他确实从国库取货的系统。PKMI 外层先校验全部游标、待结算行和长度，内核事务恢复成功后才整体安装。
+
 ## 军事界面命令
 
 地块军事页和营造目录的军事分类共用建筑悬停卡。建材数量取经济报价，逐项缺口取同格市场库存。

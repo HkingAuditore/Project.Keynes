@@ -147,6 +147,17 @@ void NativeMilitaryRuntime::publish(godot::Dictionary report) {
     frame->state_hash = static_cast<int64_t>(core().state_hash() & 0x7fffffffffffffffll);
     frame->last_step_day = _military_last_step_day;
     frame->executor_day = _military_last_background_day;
+    // Skip days still have a committed calendar day. Do not substitute the
+    // previous expensive step, or sample Country on the UI thread later.
+    frame->published_day = static_cast<int64_t>(report.get("day_index", _military_last_step_day));
+    if (country_state) {
+        frame->owner_slots = country_state->cell_country_slot;
+    } else if (_country_runtime) {
+        // Initial attachment precedes the first executor stage.
+        CountryEconomySnapshot initial;
+        if (country_api::copy_economy_snapshot(*_country_runtime, initial))
+            frame->owner_slots = std::move(initial.cell_country_slot);
+    }
     frame->sequence = _military_sequence;
     frame->pending_intents = static_cast<int64_t>(_military_pending_intents.size());
     frame->revision = _military_render_revision;
@@ -425,7 +436,8 @@ void DCWorldExt::bind_military_dependencies() {
 std::shared_ptr<const MilitaryCore> DCWorldExt::read_military_core() const {
     if (!_military) return {};
     if (military_executor_active()) {
-        if (const auto frame = _military->read()) return frame->view;
+        const auto frame = _military->read();
+        return frame ? frame->view : nullptr;
     }
     return std::shared_ptr<const MilitaryCore>(_military, &_military->core());
 }
@@ -598,6 +610,22 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
 // queries (cold: HUD, inspector, render feed)
 // ===========================================================================
 
+// Hold one publication throughout a compound query, including the roster,
+// ownership, lane balances and revision. Only offline fixtures read the core.
+struct MilitaryInspection {
+    std::shared_ptr<const NativeMilitaryRuntime::Published> published;
+    const MilitaryCore *core;
+    explicit MilitaryInspection(const NativeMilitaryRuntime &runtime, bool active)
+        : published(active ? runtime.read() : nullptr),
+          core(active ? (published ? published->view.get() : nullptr) : &runtime.core()) {}
+    void stamp(Dictionary &row) const {
+        if (!published) return;
+        row["published_day"] = published->published_day;
+        row["published_revision"] = published->revision;
+    }
+};
+
+static Array military_army_rows(const MilitaryInspection &inspection, int64_t country);
 #include "world_ext_military_section_contacts.inc"
 #include "world_ext_military_section_country_views.inc"
 

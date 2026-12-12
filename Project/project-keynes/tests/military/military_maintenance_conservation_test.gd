@@ -247,6 +247,21 @@ func _section_pkmi(ext) -> void:
 			str(wrapper_rejected.get("ok", true)), wrapper_reason,
 			wrapper_version, maxi(0, wrapper_version - 1)])
 
+	# A valid core followed by an invalid wrapper must not install the
+	# different command cursor before the final field has been validated.
+	var cursor_at := CORE_OFFSET + int(bytes.decode_u32(8))
+	var malformed := bytes.duplicate()
+	malformed.encode_u64(cursor_at, bytes.decode_u64(cursor_at) + 7)
+	malformed.encode_u64(cursor_at + 24, 0)
+	var refused: Dictionary = ext.restore_military_state(malformed)
+	_expect("broken receipt cursor cannot partially install the command sequence",
+		refused.get("reason") == "pkmi_request_cursor_invalid" and ext.encode_military_state() == bytes, str(refused))
+	var extra := bytes.duplicate()
+	extra.append(1)
+	var trailing: Dictionary = ext.restore_military_state(extra)
+	_expect("PKMI refuses trailing wrapper bytes and preserves all prior state",
+		not bool(trailing.get("ok", true)) and ext.encode_military_state() == bytes, str(trailing))
+
 	# (c) truncated stream: refused, not a crash, and the live state survives.
 	var truncated := bytes.slice(0, maxi(0, int(bytes.size() / 2)))
 	var trunc_result: Dictionary = ext.restore_military_state(truncated)
@@ -445,13 +460,14 @@ func _boot_world() -> bool:
 	config.base.map_width = MAP_W
 	config.base.map_height = MAP_H
 	config.base.initial_seed = SEED
+	get_root().get_node("GameFlow").set_session({"new_game_config": config.to_dictionary()})
 	var session: Dictionary = _host.configure_session({
 		"kind": "new_game", "config": config.to_dictionary()})
 	if not bool(session.get("ok", false)):
 		_skip("world accounting", "session configure failed: %s"
 			% JSON.stringify(_compact(session)))
 		return false
-	await _host.generate_world(SEED)
+	await _host.generate_world()
 	if _host.get_current_map() == null or _host.get_generator() == null:
 		_skip("world accounting", "world generation failed")
 		return false

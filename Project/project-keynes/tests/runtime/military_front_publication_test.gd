@@ -37,6 +37,21 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("declaration admitted for D4", ticket.get("effective_day") == 4)
 	var country: Dictionary = scenario._military.country_snapshot(scenario._player)
 	var render: Dictionary = scenario._military.render_snapshot(-1)
+	var report: Dictionary = scenario._military.report()
+	var tile := scenario.ext.get_military_cell_snapshot(adjacent, scenario._player)
+	var enemy_slot := int(scenario._military.country_snapshot(scenario._enemy).get("country_slot", -2))
+	_expect("D4 was stepped by the background executor", report.get("background_day") == 4)
+	_expect("country has an embedded roster even before recruitment", country.get("armies") == [])
+	_expect("tile ownership belongs to the same committed country frame", tile.get("owner_slot") == enemy_slot)
+	for view in [country, render, tile, report, scenario.ext.get_military_control_snapshot()]:
+		_expect("military query pins D4 and its revision", view.get("published_day") == 4
+			and view.get("published_revision") == report.get("render_revision"))
+	var before := scenario.ext.encode_military_state()
+	for rejected in [scenario.ext.run_military_daily({"day_index": 5}), scenario.ext.run_military_catch_up({"day_index": 5})]:
+		_expect("ACTIVE rejects a second writer", rejected.get("ok") == false
+			and rejected.get("reason") == "military_executor_owns_state")
+	_expect("rejected steps do not change state or pending commands", not before.is_empty()
+		and scenario.ext.encode_military_state() == before and scenario._military.report().state_hash == report.state_hash)
 	_expect("transfer settled before checking the border", scenario.ext.get_country_cell_summary(adjacent).get("country_handle") == scenario._enemy)
 	_expect("forced declaration settled", country.get("wars_active") == 1)
 	var edges: PackedInt32Array = render.get("front_edges", PackedInt32Array())

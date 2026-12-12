@@ -109,8 +109,8 @@ Android/iOS 与桌面现在默认使用同一 native worker 执行十二域日�
 
 | 推进者 | 线程 | 读写与交接 |
 | --- | --- | --- |
-| military | 主线程 | 每帧追赶已提交日期，`facade.run_daily` 同步运行；读 Country/Economy 已提交数据，写军事实体，后续意图走 D+1。后台 worker 在主线程报告第 D 天日尾完成（`mark_runtime_day_tail_done`）后才开始 D+1，Climate 授权前不等 |
-| natural_resource_recovery | 主线程 | 追赶已提交日期，写资源 slot 与 MapData；与经济自身消耗资源是两个入口；与 military 同受日尾闸门约束 |
+| military | 全域 ACTIVE 后台执行器 | `stage_military` 读取已提交视图，日结与事件转发后发布只读帧；跨域意图 D+1。非全域兼容路径才允许同步推进 |
+| natural_resource_recovery | 主线程 | 追赶已提交日期，写资源 slot 与 MapData；与经济自身消耗资源是两个入口 |
 | family / person | 执行线程 | 在经济 FAMILY_COMMIT / PERSON_COMMIT 内运行，没有独立日域 |
 | vision | 主线程 | 读地形/领地/研究信号与已提交的玩家部队位置，写可见性，并提交 Country 观察意图；部队使用低于城市的移动视野预算 |
 | visual_delivery | 主线程 | 消费已发布的脏类别补丁，写显示与 MapData |
@@ -166,7 +166,7 @@ Ideology 的 invalid/shape invalid 与任意 opinion 前缀已不再软完成。
 | --- | --- | --- | --- |
 | climate | CLM2 v10 | environment | — |
 | country | PKCN v16 | country | environment |
-| military | PKMI v6 | country | country |
+| military | PKMI v7 | country | country |
 | effect | PKEF v14 | rules | military |
 | economy | ECP2 schema 66 / PKEC v67 | economy | country、effect |
 | family | 在 ECP2 内 | economy | economy |

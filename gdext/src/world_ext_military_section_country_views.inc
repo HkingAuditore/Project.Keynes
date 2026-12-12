@@ -4,12 +4,14 @@ Dictionary DCWorldExt::get_military_report() {
         out["configured"] = false;
         return out;
     }
-    const auto published = military_executor_active() ? _military->read() : nullptr;
-    const auto frame = published ? published->view : read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const auto &published = inspection.published;
+    const MilitaryCore *core = inspection.core;
     const MilitaryReport &report = core->report();
     Dictionary out;
     out["background_day"] = published ? published->executor_day : _military->_military_last_background_day;
+    inspection.stamp(out);
     out["ok"] = true;
     out["configured"] = core->configured();
     out["day"] = report.day;
@@ -73,7 +75,9 @@ Dictionary DCWorldExt::get_military_daily_result() const {
 PackedInt64Array DCWorldExt::capture_military_event_progress() const {
     PackedInt64Array out;
     if (!_military) return out;
-    const auto published = military_executor_active() ? _military->read() : nullptr;
+    const bool active = military_executor_active();
+    const auto published = active ? _military->read() : nullptr;
+    if (active && !published) return out;
     out.append(published ? published->event_cursor : _military->event_cursor);
     out.append(published ? published->event_tick : _military->event_tick);
     out.append(published ? published->events_forwarded : _military->events_forwarded);
@@ -94,8 +98,9 @@ bool DCWorldExt::restore_military_event_progress(const PackedInt64Array &progres
 // Packed array of the same length so the panel can render a table from one poll.
 Dictionary DCWorldExt::get_military_maintenance_snapshot(int64_t country) const {
     if (!_military) return military_unavailable();
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     PackedInt32Array out_country, out_cell, out_kind, out_object, out_ratio,
         out_days, out_disrepair, out_reason;
     PackedInt64Array out_units, out_need, out_stock, out_inbound;
@@ -174,6 +179,7 @@ Dictionary DCWorldExt::get_military_maintenance_snapshot(int64_t country) const 
         out_reason.push_back(reason);
     }
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["country_slot"] = out_country;
     out["cell"] = out_cell;
@@ -192,14 +198,17 @@ Dictionary DCWorldExt::get_military_maintenance_snapshot(int64_t country) const 
 
 Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     if (!_military) return military_unavailable();
-    const auto frame = read_military_core();
-    const MilitaryCore *core = frame.get();
+    const MilitaryInspection inspection(*_military, military_executor_active());
+    if (!inspection.core) return military_unavailable();
+    const MilitaryCore *core = inspection.core;
     const int32_t slot = core->country_slot_for_handle(static_cast<uint64_t>(country));
     if (slot < 0) return military_fail("military_country_slot_unknown");
     Dictionary out;
+    inspection.stamp(out);
     out["ok"] = true;
     out["country"] = static_cast<int64_t>(core->country_handle_for_slot(slot));
     out["country_slot"] = static_cast<int64_t>(slot);
+    out["armies"] = military_army_rows(inspection, country);
 
     // ---- force overview ----
     int64_t militia = 0, trained = 0, in_armies = 0, garrisoned = 0;

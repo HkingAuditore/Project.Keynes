@@ -65,28 +65,23 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     if (!read_u32(version) || version != kMilitaryBridgeWrapperVersion)
         return military_fail("pkmi_wrapper_version_mismatch_expected_4");
     if (!read_u32(core_size) || size - at < core_size) return military_fail("pkmi_wrapper_truncated");
-    std::string error;
-    if (!core().restore(data + at, core_size, error)) {
-        Dictionary out;
-        out["ok"] = false;
-        out["reason"] = String(error.c_str());
-        return out;
-    }
+    const auto *core_data = data + at;
     at += core_size;
     uint64_t sequence = 0, last_day = 0, receipt_cursor = 0;
     if (!read_u64(sequence) || !read_u64(last_day) || !read_u64(receipt_cursor))
         return military_fail("pkmi_wrapper_truncated");
-    _military_sequence = static_cast<int64_t>(std::min<uint64_t>(sequence,
-        static_cast<uint64_t>(std::numeric_limits<int64_t>::max())));
-    _military_last_step_day = static_cast<int64_t>(last_day);
-    if (!_military_receipts) _military_receipts = std::make_unique<MilitaryReceiptCursor>();
-    _military_receipts->after_request_id = static_cast<int64_t>(receipt_cursor);
-    uint64_t request_cursor = 0; if (!read_u64(request_cursor) || request_cursor == 0) return military_fail("pkmi_request_cursor_invalid"); _military_pod_request = request_cursor;
+    if (sequence > INT64_MAX || receipt_cursor > INT64_MAX || (last_day > INT64_MAX && last_day != UINT64_MAX))
+        return military_fail("pkmi_wrapper_cursor_invalid");
+    uint64_t request_cursor = 0;
+    if (!read_u64(request_cursor) || request_cursor == 0)
+        return military_fail("pkmi_request_cursor_invalid");
     uint32_t pending_count = 0;
     if (!read_u32(pending_count) || pending_count > (1u << 20))
         return military_fail("pkmi_pending_invalid");
-    _military_pending_intents.clear();
-    _military_pending_intents.reserve(pending_count);
+    constexpr size_t pending_bytes = 7 * sizeof(uint32_t) + 8 * sizeof(uint64_t);
+    if (size - at != pending_count * pending_bytes) return military_fail("pkmi_pending_size_invalid");
+    std::vector<MilitaryPendingIntent> pending;
+    pending.reserve(pending_count);
     for (uint32_t i = 0; i < pending_count; ++i) {
         uint32_t kind = 0, authority = 0, cell = 0, good = 0, receipt_pending = 0;
         uint64_t source_id = 0, country = 0, count = 0, amount = 0, seq = 0, request = 0, day = 0;
@@ -100,6 +95,8 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         if (version >= 2u &&
             (!read_u64(target_handle) || !read_u32(target_signature) || !read_u32(opcode)))
             return military_fail("pkmi_wrapper_truncated");
+        if (authority < 1 || authority > 4 || receipt_pending > 3 || kind > UINT16_MAX)
+            return military_fail("pkmi_pending_invalid");
         MilitaryPendingIntent row;
         row.target_handle = static_cast<int64_t>(target_handle);
         row.target_signature = static_cast<int32_t>(target_signature);
@@ -116,8 +113,24 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         row.request_id = static_cast<int64_t>(request);
         row.effective_day = static_cast<int64_t>(day);
         row.receipt_pending = static_cast<uint8_t>(receipt_pending);
-        _military_pending_intents.push_back(row);
+        pending.push_back(row);
     }
+    // The core restore swaps only after successful validation. Nothing in the
+    // wrapper may fail after that swap, including a truncated pending tail.
+    auto cursor = std::make_unique<MilitaryReceiptCursor>();
+    cursor->after_request_id = static_cast<int64_t>(receipt_cursor);
+    std::string error;
+    if (!core().restore(core_data, core_size, error)) {
+        Dictionary out;
+        out["ok"] = false;
+        out["reason"] = String(error.c_str());
+        return out;
+    }
+    _military_sequence = static_cast<int64_t>(sequence);
+    _military_last_step_day = static_cast<int64_t>(last_day);
+    _military_receipts = std::move(cursor);
+    _military_pod_request = request_cursor;
+    _military_pending_intents = std::move(pending);
     // Economy settlement fold restarts over the retained trace window; rows
     // are matched by their (saved, monotone) command sequence. v1 rows carry
     // no opcode and resolve through the receipt timeout.
@@ -140,7 +153,9 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
 
 PackedByteArray DCWorldExt::encode_military_state() const {
     if (!_military) return {};
-    const auto frame = military_executor_active() ? _military->read() : nullptr;
+    const bool active = military_executor_active();
+    const auto frame = active ? _military->read() : nullptr;
+    if (active && !frame) return {};
     const std::vector<uint8_t> wire = frame ? frame->archive : _military->encode();
     PackedByteArray out;
     out.resize(static_cast<int64_t>(wire.size()));
