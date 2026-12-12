@@ -389,6 +389,25 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
             }
         }
     }
+    // Apply each additive contribution at most once, after ordinary multiplicative policies.
+    std::set<int32_t> linked, skilled;
+    for (const auto &binding : _family_effect_bindings) {
+        if (binding.definition_key != "family.effect.valley_farm") continue;
+        int32_t branch = -1;
+        if (!family_influences().valid_handle(binding.branch_handle, branch) ||
+                family_influences().prestige_level[branch] < 1) continue;
+        const int32_t cell = family_influences().cell[branch];
+        if (cell < 0 || size_t(cell) >= cells || size_t(cell) >= _building_terrain.size() ||
+                _building_terrain[cell] != 29) continue;
+        const uint64_t family = family_influences().family_handle[branch];
+        int32_t bp = 0;
+        if (build_water_partner(cell, family) && linked.insert(cell).second) bp += _build_policy.water_bp;
+        if (build_trait(family, "i030_floodplain") && skilled.insert(cell).second) bp += _build_policy.valley_bp;
+        if (bp == 0) continue;
+        auto &factor = _epoch_cell_sector_output_factor_q16[size_t(cell) * 5U];
+        factor = clamp_factor_q16(int64_t(factor) + (int64_t(bp) * Q16_ONE + 5000) / 10000);
+        stamp_cell(cell);
+    }
     std::sort(_family_policy_stamped_cells.begin(), _family_policy_stamped_cells.end());
     _family_policy_stamped_cells.erase(std::unique(_family_policy_stamped_cells.begin(),
         _family_policy_stamped_cells.end()), _family_policy_stamped_cells.end());

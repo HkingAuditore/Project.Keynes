@@ -1,0 +1,77 @@
+// Included inside EconomyTargetSelectorTests::run, using the same isolated runtime
+// and column writers as the spatial selector fixtures. No production test route.
+{
+    auto fixture = std::make_unique<NativeEconomyRuntime>();
+    auto &r = *fixture;
+    r._cell_count = 3;
+    r._current_day = 10;
+    r._build_policy = {1, 15, 300, 200, 30, 15, 40, 70, 30, 40, 20};
+    r._building_neighbors.assign(18, -1);
+    r._building_neighbors[0] = 1;
+    r._building_neighbors[1] = 2;
+    r._building_terrain = {29, 2, 2};
+    r._building_has_river = {0, 1, 1};
+    r._epoch_cell_country = {0, 0, 0};
+    r._cell_rain_event_q16 = {0, 0, 0};
+    r._epoch_cell_neighbor_distinct_goods = {2, 0, 0};
+    r._family_trait_ids = {"i025_pioneer", "i030_floodplain"};
+    r._family_effect_keys = {"family.effect.colonial_tribute"};
+    auto &houses = r.families_store();
+    auto &branches = r.family_influences();
+    auto add = [&](int cell) {
+        const int f = houses.allocate();
+        const int b = branches.allocate();
+        houses.stable_id.write_scalar(f, 100 + f, r.market_mutation_sink());
+        houses.origin_cell.write_scalar(f, cell, r.market_mutation_sink());
+        houses.home_cell.write_scalar(f, cell, r.market_mutation_sink());
+        branches.family_handle.write_scalar(b, houses.handle_for_index(f), r.market_mutation_sink());
+        branches.cell.write_scalar(b, cell, r.market_mutation_sink());
+        branches.stable_id.write_scalar(b, 200 + b, r.market_mutation_sink());
+        branches.prestige_level.write_scalar(b, 1, r.market_mutation_sink());
+        return b;
+    };
+    int instance = 0;
+    auto bind = [&](int b, const char *key) {
+        r.add_family_effect_binding({branches.handle_for_index(b), key, 65536, ++instance});
+    };
+    const int buyer = add(0);
+    const auto handle = branches.family_handle[buyer];
+    bind(buyer, "family.effect.trade_sparks_industry");
+    bind(buyer, "family.effect.crossroads_emporium");
+    r.record_family_synergy_trade_arrived(0);
+    if (!expect(r._family_flywheel_states.size() == 1 && r._family_flywheel_states[0].accumulator == 1,
+            "loom_self_excluded", error)) return false;
+    const int peer = add(0);
+    bind(peer, "family.effect.crossroads_emporium");
+    bind(add(0), "family.effect.crossroads_emporium");
+    for (int i = 0; i < 8; ++i) r.record_family_synergy_trade_arrived(0);
+    if (!expect(r._family_flywheel_states[0].active_stacks == 1 &&
+            r._family_flywheel_states[0].accumulator == 2 && r._family_flywheel_states[0].expiry_day == 100,
+            "loom_single_provider_remainder", error)) return false;
+    r._epoch_cell_neighbor_distinct_goods[0] = 1;
+    r.record_family_synergy_trade_arrived(0);
+    if (!expect(r._family_flywheel_states[0].accumulator == 3, "loom_road_lost", error)) return false;
+    bind(buyer, "family.effect.valley_farm");
+    bind(add(1), "family.effect.shared_water");
+    bind(add(2), "family.effect.shared_water");
+    r.family_trait_rolls().push_back({handle, 0, 65536, 1});
+    r.family_trait_rolls().push_back({handle, 1, 65536, 1});
+    auto agriculture = [&]() { r.rebuild_family_policy_scalars(); return r._epoch_cell_sector_output_factor_q16[0]; };
+    if (!expect(agriculture() == 65536 + 1311, "valley_dry_skill", error)) return false;
+    r._cell_rain_event_q16 = {0, 65536, 65536};
+    if (!expect(agriculture() == 65536 + 3277, "valley_once_per_cell", error)) return false;
+    r._epoch_cell_country[1] = 1;
+    r._building_has_river[2] = 0;
+    if (!expect(agriculture() == 65536 + 1311, "valley_border_and_river", error)) return false;
+    r._building_terrain[0] = 2;
+    if (!expect(agriculture() == 65536, "valley_plain_required", error)) return false;
+    r.set_family_founding_effects(100, {0});
+    bind(peer, "family.effect.expansionism");
+    r.record_family_synergy_colonial_tribute(handle, 1, -1);
+    if (!expect(r._family_flywheel_states.size() == 2 && r._family_flywheel_states[1].expiry_day == 250,
+            "tribute_promotion_base_only", error)) return false;
+    r.record_family_synergy_colonial_tribute(handle, 1, 0);
+    r.record_family_synergy_colonial_tribute(handle, 1, -1);
+    if (!expect(r._family_flywheel_states[1].expiry_day == 295 && r._family_flywheel_states[1].active_stacks == 3,
+            "tribute_claim_and_no_shortening", error)) return false;
+}

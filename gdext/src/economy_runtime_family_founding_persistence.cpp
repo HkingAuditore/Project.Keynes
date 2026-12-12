@@ -419,7 +419,11 @@ bool NativeEconomyRuntime::validate_restored_family_founding(
             !offer_ids.insert(offer.offer_id).second || offer.cell < 0 ||
             offer.cell >= _cell_count.get() || !offer_cells.insert(offer.cell).second ||
             (offer.status != FAMILY_FOUNDING_OPEN &&
-             offer.status != FAMILY_FOUNDING_SELECTED) ||
+             offer.status != FAMILY_FOUNDING_SELECTED && offer.status != FAMILY_FOUNDING_WAIT_POOL) ||
+            (offer.status == FAMILY_FOUNDING_WAIT_POOL && (offer.source_family_handle != 0 ||
+                offer.chosen_index != -1 || offer.failed_reviews != 0 ||
+                std::any_of(offer.candidates.begin(), offer.candidates.end(),
+                    [](const FamilyFoundingCandidate &c) { return c.effect_id >= 0 || !c.effect_ids.empty(); }))) ||
             offer.milestone_index < -1 || offer.milestone_index >=
                 static_cast<int32_t>(_family_milestone_populations.size()) ||
             (offer.status == FAMILY_FOUNDING_SELECTED &&

@@ -120,6 +120,7 @@ bool all_cells_in_left_half(const std::vector<int32_t> &cells) {
 bool EconomyTargetSelectorTests::run(std::string &error) {
     error.clear();
     bool tag_work_matches = true;
+#include "economy_runtime_lineage_build_tests.inc"
     if (!run_country_epoch_cache(error)) return false;
     if (!run_building_chain_metrics(error)) return false;
     if (!run_building_investment_review(error)) return false;

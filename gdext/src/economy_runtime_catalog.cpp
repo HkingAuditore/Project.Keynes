@@ -440,6 +440,16 @@ bool NativeEconomyRuntime::compile_family_effect_catalog(
         catalog, "family_effect_catalog_hash", 0);
     _family_effect_keys = packed_strings(catalog, "family_effect_keys");
     _family_effect_source_kinds = packed_i32(catalog, "family_effect_source_kinds");
+    const auto policy = packed_i32(catalog, "family_build_policy");
+    if (!_family_effect_keys.empty()) {
+        if (policy.size() != 11 || policy[10] > 100 || policy[0] > 14 ||
+                std::any_of(policy.begin(), policy.end(), [](int32_t v) { return v < 0 || v > 1000; })) {
+            error = "family_build_policy_invalid";
+            return false;
+        }
+        _build_policy = {policy[0], policy[1], policy[2], policy[3], policy[4], policy[5],
+            policy[6], policy[7], policy[8], policy[9], policy[10]};
+    }
     _family_effect_weights = packed_i32(catalog, "family_effect_weights");
     _family_effect_random_pool_eligible = economy_packed_u8(
         catalog, "family_effect_random_pool_eligible");

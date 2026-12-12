@@ -465,16 +465,26 @@ private:
                                     int32_t origin_cell,
                                     std::vector<int32_t> &trait_ids,
                                     std::vector<int32_t> &strengths) const;
+    bool build_trait(uint64_t family, const char *key) const;
+    int32_t build_manufacturing(int32_t cell) const;
+    uint64_t build_partner(int32_t cell, uint64_t excluded, const char *key) const;
+    uint64_t build_water_partner(int32_t cell, uint64_t excluded) const;
+    int32_t build_affinity(int32_t cell, const std::string &key,
+        const std::vector<int32_t> &traits, const std::vector<int32_t> &prior,
+        const std::vector<int32_t> &owned) const;
+    godot::Dictionary family_build_view(int32_t family, int32_t cell, int32_t branch) const;
     int32_t roll_single_random_pool_family_effect(
         uint64_t rng, int32_t tech_cell,
         const std::vector<int32_t> &owned_sorted,
-        const std::vector<int32_t> &avoid) const;
+        const std::vector<int32_t> &avoid,
+        const std::vector<int32_t> *guided_traits = nullptr) const;
     void roll_random_pool_family_effects(
         uint64_t stable_id, int32_t tech_cell, bool starter_floor,
         const std::vector<int32_t> &owned_sorted,
         const std::vector<int32_t> &avoid,
         std::vector<int32_t> &out,
-        int32_t count_override = -1) const;
+        int32_t count_override = -1,
+        const std::vector<int32_t> *guided_traits = nullptr) const;
     int32_t roll_random_pool_family_effect(
         uint64_t stable_id, int32_t tech_cell,
         const std::vector<int32_t> &owned_sorted,
@@ -532,7 +542,7 @@ private:
     void record_family_synergy_population_growth(int32_t cell,
                                                  int64_t added_people);
     void record_family_synergy_colonial_tribute(uint64_t family_handle,
-                                                int32_t trigger_prestige);
+                                                int32_t trigger_prestige, int32_t claimed_from = -1);
     bool evaluate_family_behavior_conditions(int32_t edge,
                                              const int64_t *metrics,
                                              int32_t metric_count) const;

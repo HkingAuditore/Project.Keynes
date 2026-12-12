@@ -393,6 +393,7 @@ Dictionary NativeEconomyRuntime::family_branch_effects(
     out["ok"] = true;
     out["family_handle"] = family_handle_value;
     out["branch_handle"] = static_cast<int64_t>(branch_handle);
+    out["build"] = family_build_view(family, cell, branch);
     out["branch_stable_id"] = family_influences().stable_id[branch];
     out["cell_idx"] = cell;
     out["population"] = family_influences().population[branch];

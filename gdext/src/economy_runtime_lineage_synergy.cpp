@@ -84,8 +84,8 @@ int64_t advance_flywheel_row(
         const int64_t next_stacks = std::min<int64_t>(
             max_stacks, static_cast<int64_t>(state.active_stacks) + fires);
         state.active_stacks = static_cast<int32_t>(next_stacks);
-        state.expiry_day = std::max<int64_t>(0, current_day) +
-            std::max<int32_t>(1, duration_days);
+        state.expiry_day = std::max<int64_t>(state.expiry_day,
+            std::max<int64_t>(0, current_day) + std::max<int32_t>(1, duration_days));
     }
     if (out_stacks_changed != nullptr)
         *out_stacks_changed = (state.active_stacks != prev_stacks);
@@ -161,9 +161,10 @@ void NativeEconomyRuntime::set_family_founding_effects(
 int32_t NativeEconomyRuntime::roll_single_random_pool_family_effect(
         uint64_t rng, int32_t tech_cell,
         const std::vector<int32_t> &owned,
-        const std::vector<int32_t> &avoid) const {
+        const std::vector<int32_t> &avoid,
+        const std::vector<int32_t> *guided_traits) const {
     if (_family_effect_keys.empty()) return -1;
-    std::vector<int32_t> candidates;
+    std::vector<std::pair<int32_t, int64_t>> candidates;
     int64_t total_weight = 0;
     for (int32_t effect_id = 0; effect_id < static_cast<int32_t>(
             _family_effect_keys.size()); ++effect_id) {
@@ -185,17 +186,17 @@ int32_t NativeEconomyRuntime::roll_single_random_pool_family_effect(
         const int32_t weight = effect_id < static_cast<int32_t>(
                 _family_effect_weights.size())
             ? std::max(1, _family_effect_weights[static_cast<size_t>(effect_id)]) : 1;
-        candidates.push_back(effect_id);
-        total_weight += weight;
+        const int64_t effective = guided_traits == nullptr ? weight :
+            int64_t(weight) * build_affinity(tech_cell, _family_effect_keys[effect_id],
+                *guided_traits, avoid, owned);
+        candidates.emplace_back(effect_id, effective);
+        total_weight += effective;
     }
     if (candidates.empty() || total_weight <= 0) return -1;
     int64_t roll = static_cast<int64_t>(trace_hash_mix(rng, 0x5049434bULL) %
         static_cast<uint64_t>(total_weight));
-    int32_t chosen = candidates.back();
-    for (int32_t candidate : candidates) {
-        const int32_t weight = candidate < static_cast<int32_t>(
-                _family_effect_weights.size())
-            ? std::max(1, _family_effect_weights[static_cast<size_t>(candidate)]) : 1;
+    int32_t chosen = candidates.back().first;
+    for (const auto &[candidate, weight] : candidates) {
         if (roll < weight) {
             chosen = candidate;
             break;
@@ -210,7 +211,7 @@ void NativeEconomyRuntime::roll_random_pool_family_effects(
         const std::vector<int32_t> &owned_sorted,
         const std::vector<int32_t> &avoid,
         std::vector<int32_t> &out,
-        int32_t count_override) const {
+        int32_t count_override, const std::vector<int32_t> *guided_traits) const {
     out.clear();
     if (_family_effect_keys.empty()) return;
     uint64_t rng = 1469598103934665603ULL;
@@ -238,81 +239,15 @@ void NativeEconomyRuntime::roll_random_pool_family_effects(
         const uint64_t slot_rng = slot == 0 ? rng
             : trace_hash_mix(rng, 0x4d554c5449454646ULL + static_cast<uint64_t>(slot));
         int32_t picked = roll_single_random_pool_family_effect(
-            slot_rng, tech_cell, blocked, avoid);
+            slot_rng, tech_cell, blocked, avoid, guided_traits);
         if (picked < 0 && !avoid.empty())
             picked = roll_single_random_pool_family_effect(
-                slot_rng, tech_cell, blocked, {});
+                slot_rng, tech_cell, blocked, {}, guided_traits);
         if (picked < 0) break;
         out.push_back(picked);
         blocked.push_back(picked);
         std::sort(blocked.begin(), blocked.end());
     }
-}
-
-int32_t NativeEconomyRuntime::family_flywheel_max_stacks(int32_t flywheel_slot) noexcept {
-    switch (flywheel_slot) {
-        case FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY: return 5;
-        case FAMILY_FLYWHEEL_OVERSEAS_SCHOLARS: return 4;
-        case FAMILY_FLYWHEEL_BABY_BOOM_EXPANSION: return 3;
-        case FAMILY_FLYWHEEL_COLONIAL_TRIBUTE: return 3;
-        case FAMILY_FLYWHEEL_SPECULATIVE_BUBBLE: return 4;
-        case FAMILY_FLYWHEEL_GOLD_RUSH_FRENZY: return 3;
-        case FAMILY_FLYWHEEL_TAX_FARMER_MAGNATE: return 4;
-        default: return 0;
-    }
-}
-
-int32_t NativeEconomyRuntime::family_flywheel_active_stacks(
-        int64_t branch_stable_id, int32_t flywheel_slot) const {
-    if (branch_stable_id <= 0 || flywheel_slot < 0 ||
-        flywheel_slot >= FAMILY_SYNERGY_FLYWHEEL_SLOT_COUNT)
-        return 0;
-    const auto it = std::lower_bound(_family_flywheel_states.begin(),
-        _family_flywheel_states.end(),
-        std::make_pair(branch_stable_id, flywheel_slot),
-        [](const LineageFlywheelState &row, const std::pair<int64_t, int32_t> &key) {
-            return std::tie(row.branch_stable_id, row.flywheel_slot) <
-                std::tie(key.first, key.second);
-        });
-    if (it == _family_flywheel_states.end() ||
-        it->branch_stable_id != branch_stable_id ||
-        it->flywheel_slot != flywheel_slot)
-        return 0;
-    if (it->active_stacks <= 0) return 0;
-    if (it->expiry_day >= 0 && _current_day.get() >= it->expiry_day) return 0;
-    return std::min(it->active_stacks, family_flywheel_max_stacks(flywheel_slot));
-}
-
-bool NativeEconomyRuntime::branch_owns_family_effect_key(
-        int32_t family_index, int32_t branch, const char *program_key) const {
-    if (program_key == nullptr || program_key[0] == '\0') return false;
-    if (branch >= 0 && branch < static_cast<int32_t>(family_influences().active.size()) &&
-        family_influences().active[branch] != 0) {
-        const uint64_t branch_handle = family_influences().handle_for_index(branch);
-        const auto found = _family_effect_instances_by_branch.find(branch_handle);
-        if (found != _family_effect_instances_by_branch.end()) {
-            for (int64_t instance_id : found->second) {
-                const auto idx = _family_effect_binding_by_instance.find(instance_id);
-                if (idx != _family_effect_binding_by_instance.end() &&
-                    _family_effect_bindings[idx->second].definition_key == program_key)
-                    return true;
-            }
-        }
-    }
-    if (family_index >= 0 &&
-        family_index < static_cast<int32_t>(families_store().active.size()) &&
-        families_store().active[family_index] != 0) {
-        std::vector<int32_t> owned_ids;
-        if (family_founding_effects_for(families_store().stable_id[family_index],
-                owned_ids)) {
-            for (int32_t eid : owned_ids) {
-                if (eid >= 0 && eid < static_cast<int32_t>(_family_effect_keys.size()) &&
-                    _family_effect_keys[static_cast<size_t>(eid)] == program_key)
-                    return true;
-            }
-        }
-    }
-    return false;
 }
 
 void NativeEconomyRuntime::expire_family_synergy_flywheels(int64_t day) {
@@ -353,7 +288,11 @@ void NativeEconomyRuntime::record_family_synergy_trade_arrived(
         if (branch_owns_family_effect_key(family, branch, kKeyTradeSparksIndustry)) {
             bool changed = false;
             advance_flywheel_row(_family_flywheel_states, b_stable,
-                FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY, 1, 15, 90, day,
+                FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY,
+                1 + (build_partner(destination_cell, family_influences().family_handle[branch],
+                    "family.effect.crossroads_emporium") ? _build_policy.trade_progress : 0), 15,
+                90 + (build_trait(family_influences().family_handle[branch], "i003_manufacturing") &&
+                    build_manufacturing(destination_cell) > 0 ? _build_policy.manufacturing_days : 0), day,
                 family_flywheel_max_stacks(FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY),
                 &changed);
             any_changed = any_changed || changed;
@@ -482,12 +421,19 @@ void NativeEconomyRuntime::record_family_synergy_population_growth(
 }
 
 void NativeEconomyRuntime::record_family_synergy_colonial_tribute(
-        uint64_t family_handle, int32_t trigger_prestige) {
+        uint64_t family_handle, int32_t trigger_prestige, int32_t claimed_from) {
     int32_t family = -1;
     if (!families_store().valid_handle(family_handle, family)) return;
     if (!branch_owns_family_effect_key(family, -1, kKeyColonialTribute)) return;
     const int32_t origin = families_store().origin_cell[family];
     const int32_t home = families_store().home_cell[family];
+    int32_t duration = 240;
+    if (claimed_from >= 0) {
+        if ((claimed_from == origin || claimed_from == home) &&
+                build_partner(claimed_from, family_handle, "family.effect.expansionism"))
+            duration += _build_policy.partner_days;
+        if (build_trait(family_handle, "i025_pioneer")) duration += _build_policy.pioneer_days;
+    }
     const int64_t day = _current_day.get();
     bool any_changed = false;
     for (int32_t branch = 0; branch < static_cast<int32_t>(
@@ -501,7 +447,7 @@ void NativeEconomyRuntime::record_family_synergy_colonial_tribute(
         bool changed = false;
         advance_flywheel_row(_family_flywheel_states,
             family_influences().stable_id[branch],
-            FAMILY_FLYWHEEL_COLONIAL_TRIBUTE, 1, 1, 240, day,
+            FAMILY_FLYWHEEL_COLONIAL_TRIBUTE, 1, 1, duration, day,
             family_flywheel_max_stacks(FAMILY_FLYWHEEL_COLONIAL_TRIBUTE),
             &changed);
         any_changed = any_changed || changed;

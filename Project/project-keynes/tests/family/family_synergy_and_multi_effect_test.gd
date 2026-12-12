@@ -140,6 +140,8 @@ func _test_multi_effect_founding_distribution_and_exclusions(
 		catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary) -> void:
 	var counts := {0: 0, 1: 0, 2: 0}
 	var starter_zero := 0
+	var starters := 0
+	var auto_counts := [0, 0, 0]
 	var cap_exceeded := 0
 	var exclusion_violated := 0
 	for i in range(18):
@@ -158,10 +160,10 @@ func _test_multi_effect_founding_distribution_and_exclusions(
 				"population": PackedInt64Array([120, 60]),
 				"funds": PackedInt64Array([1000000000000000, 1000000000000000]),
 				"forced_named_cells": PackedInt32Array([0]),
+			}, {
 				"founder_family_cells": PackedInt32Array([0]),
 				"founder_family_building_type_ids": PackedInt32Array([b_id]),
 				"founder_family_owner_signature_ids": PackedInt32Array([owner_sig]),
-			}, {
 				"stock": stock,
 				"building_cells": PackedInt32Array([0]),
 				"building_type_ids": PackedInt32Array([b_id]),
@@ -171,38 +173,46 @@ func _test_multi_effect_founding_distribution_and_exclusions(
 			_step_day(sext, 0)
 			var fam_page: Dictionary = sext.get_family_cell_snapshot(0, 0, 16)
 			if int(fam_page.get("total", 0)) >= 1:
+				starters += 1
 				var fh := int((fam_page.family_handles as PackedInt64Array)[0])
 				if _unique_effect_keys(sext, fh, 0).is_empty():
 					starter_zero += 1
-		var ext := _setup_world(catalog, effect_ir, mod_ir, 1, seed, "PLAYER", [0], [0])
-		ext.bootstrap_economy({
-			"cell_indices": PackedInt32Array([0, 0]),
-			"signature_ids": PackedInt32Array([owner_sig, merch_sig]),
-			"population": PackedInt64Array([480, 140]),
-			"funds": PackedInt64Array([1000000000000000, 1000000000000000]),
-		}, {
-			"stock": stock,
-			"building_cells": PackedInt32Array([0]),
-			"building_type_ids": PackedInt32Array([b_id]),
-			"building_owner_signature_ids": PackedInt32Array([owner_sig]),
-			"building_counts": PackedInt64Array([480]),
-		})
-		_step_day(ext, 0)
-		var offers: Dictionary = ext.get_family_founding_offers(0, 16)
-		for offer in offers.get("offers", []):
-			for card in (offer as Dictionary).get("candidates", []):
-				var cdict: Dictionary = card
-				var ekeys: PackedStringArray = cdict.get("effect_keys", PackedStringArray())
-				var eidxs: PackedInt32Array = cdict.get("effect_indices", PackedInt32Array())
-				if ekeys.size() != eidxs.size() or ekeys.size() > 3:
-					cap_exceeded += 1
-				if counts.has(ekeys.size()):
-					counts[ekeys.size()] += 1
-				if _has_excluded_pair(ekeys):
-					exclusion_violated += 1
-	_expect("founding offers roll 0-effect, 1-effect, and 2-effect candidate houses",
-		int(counts[0]) > 0 and int(counts[1]) > 0 and int(counts[2]) > 0)
-	_expect("starter capital families always receive >= 1 effect", starter_zero == 0)
+		for mode in ["PLAYER", "AUTO"]:
+			var ext := _setup_world(catalog, effect_ir, mod_ir, 1, seed, mode, [0], [0])
+			ext.bootstrap_economy({
+				"cell_indices": PackedInt32Array([0, 0]),
+				"signature_ids": PackedInt32Array([owner_sig, merch_sig]),
+				"population": PackedInt64Array([480, 140]),
+				"funds": PackedInt64Array([1000000000000000, 1000000000000000]),
+			}, {
+				"stock": stock,
+				"building_cells": PackedInt32Array([0]),
+				"building_type_ids": PackedInt32Array([b_id]),
+				"building_owner_signature_ids": PackedInt32Array([owner_sig]),
+				"building_counts": PackedInt64Array([480]),
+			})
+			_step_day(ext, 0)
+			if mode == "AUTO":
+				var page: Dictionary = ext.get_family_cell_snapshot(0, 0, 16)
+				for handle in page.get("family_handles", []):
+					auto_counts[_unique_effect_keys(ext, handle, 0).size()] += 1
+				continue
+			var offers: Dictionary = ext.get_family_founding_offers(0, 16)
+			for offer in offers.get("offers", []):
+				for card in (offer as Dictionary).get("candidates", []):
+					var cdict: Dictionary = card
+					var ekeys: PackedStringArray = cdict.get("effect_keys", PackedStringArray())
+					var eidxs: PackedInt32Array = cdict.get("effect_indices", PackedInt32Array())
+					if ekeys.size() != eidxs.size() or ekeys.size() > 3:
+						cap_exceeded += 1
+					if counts.has(ekeys.size()):
+						counts[ekeys.size()] += 1
+					if _has_excluded_pair(ekeys):
+						exclusion_violated += 1
+	_expect("automatic non-starter houses retain 0/1/2 effects: %s" % [auto_counts], not auto_counts.has(0))
+	_expect("player houses have one or two effects",
+		int(counts[0]) == 0 and int(counts[1]) > 0 and int(counts[2]) > 0)
+	_expect("starter capital families always receive >= 1 effect", starters == 6 and starter_zero == 0)
 	_expect("candidate effect lists obey cap <= 3 and bidirectional exclusions",
 		cap_exceeded == 0 and exclusion_violated == 0)
 

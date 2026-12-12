@@ -286,12 +286,16 @@ func _test_offer_survives_save_restore(catalog: Dictionary) -> void:
 			== str((before.offers[0] as Dictionary).get("candidates")))
 
 
+var _modifier_fixture: Dictionary = {}
+
+
 func _new_ext(catalog: Dictionary) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(1)
-	var modifier_catalog: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
-	modifier_catalog.erase("ok")
-	ext.configure_modifiers(modifier_catalog, 1)
+	if _modifier_fixture.is_empty():
+		_modifier_fixture = ModifierCatalogScript.load_default().compile_native_catalog()
+		_modifier_fixture.erase("ok")
+	ext.configure_modifiers(_modifier_fixture, 1)
 	for slot_name in [&"cell_temp", &"cell_temp_30d", &"cell_moisture",
 			&"cell_plant_available_water", &"cell_weather_precip", &"cell_snow_cover",
 			&"cell_weather_intensity", &"cell_elevation", &"cell_temp_365d"]:

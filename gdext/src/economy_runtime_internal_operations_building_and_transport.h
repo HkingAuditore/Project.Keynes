@@ -90,6 +90,11 @@
     int64_t _family_effect_catalog_hash = 0;
     std::vector<std::string> _family_effect_keys;
     std::vector<int32_t> _family_effect_source_kinds;
+    struct LineageBuildPolicy {
+        int32_t trade_progress, manufacturing_days, water_bp, valley_bp;
+        int32_t partner_days, pioneer_days;
+        int32_t site_weight, partner_weight, trait_weight, repeat_penalty, dual_percent;
+    } _build_policy{};
     std::vector<int32_t> _family_effect_weights;
     std::vector<uint8_t> _family_effect_random_pool_eligible;
     std::vector<int32_t> _family_effect_prerequisite_offsets;

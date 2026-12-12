@@ -205,6 +205,10 @@ int32_t NativeEconomyRuntime::build_family_founding_candidates(
         picks.push_back(row);
         if (static_cast<int32_t>(picks.size()) >= FAMILY_FOUNDING_CARD_COUNT) break;
     }
+    const bool player = family_founding_player_choice(cell);
+    const auto batch = trace_hash_mix(trace_hash_mix(static_cast<uint64_t>(_seed.get()),
+        static_cast<uint32_t>(cell)), static_cast<uint32_t>(milestone_index));
+    const int32_t wild = static_cast<int32_t>(batch % FAMILY_FOUNDING_CARD_COUNT);
     std::vector<int32_t> used_surnames;
     std::vector<int32_t> used_effects;
     std::unordered_set<int64_t> used_ids;
@@ -271,8 +275,11 @@ int32_t NativeEconomyRuntime::build_family_founding_candidates(
         roll_core_family_traits(static_cast<uint64_t>(stable_id), cell, cell,
             candidate.trait_ids, candidate.trait_strength_q16);
         const std::vector<int32_t> none;
+        const int32_t count = player ?
+            (trace_hash_mix(batch, static_cast<uint64_t>(stable_id)) % 100 < static_cast<uint64_t>(_build_policy.dual_percent) ? 2 : 1) : -1;
         roll_random_pool_family_effects(static_cast<uint64_t>(stable_id), cell,
-            false, none, used_effects, candidate.effect_ids);
+            allow_small_starter, none, used_effects, candidate.effect_ids, count,
+            player && card != wild ? &candidate.trait_ids : nullptr);
         candidate.effect_id = candidate.effect_ids.empty()
             ? -1 : candidate.effect_ids[0];
         for (int32_t eid : candidate.effect_ids)
@@ -378,6 +385,8 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
         if (build_family_founding_candidates(
                 cell, -1, starter_offer.candidates, true) <= 0)
             return;
+        if (family_founding_player_choice(cell) && starter_offer.candidates.front().effect_ids.empty())
+            starter_offer.status = FAMILY_FOUNDING_WAIT_POOL;
         starter_offer.offer_id = _next_family_founding_offer_id++;
         starter_offer.cell = cell;
         starter_offer.milestone_index = -1;
@@ -399,6 +408,14 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
         const bool finished = [&] {
             auto offer_write = _family_founding_offers.edit_row(static_cast<size_t>(existing));
             FamilyFoundingOffer &offer = offer_write[0];
+            if (offer.status == FAMILY_FOUNDING_WAIT_POOL) {
+                std::vector<FamilyFoundingCandidate> ready;
+                if (build_family_founding_candidates(cell, offer.milestone_index, ready,
+                        offer.milestone_index < 0) <= 0 || ready.front().effect_ids.empty()) return false;
+                offer.candidates = std::move(ready);
+                ++offer.generation;
+                offer.status = FAMILY_FOUNDING_OPEN;
+            }
             int32_t choice = -1;
             bool automatic = false;
             if (offer.status == FAMILY_FOUNDING_SELECTED) choice = offer.chosen_index;
@@ -428,6 +445,8 @@ void NativeEconomyRuntime::review_family_milestone(int32_t cell) {
     FamilyFoundingOffer offer;
     if (build_family_founding_candidates(cell, reached, offer.candidates) <= 0)
         return;
+    if (family_founding_player_choice(cell) && offer.candidates.front().effect_ids.empty())
+        offer.status = FAMILY_FOUNDING_WAIT_POOL;
     offer.offer_id = _next_family_founding_offer_id++;
     offer.cell = cell;
     offer.milestone_index = reached;
@@ -514,7 +533,10 @@ Dictionary NativeEconomyRuntime::family_founding_offers(int32_t offset,
         row["cell"] = offer.cell;
         row["milestone_index"] = offer.milestone_index;
         row["milestone_population"] = offer.milestone_population;
-        row["status"] = offer.status == FAMILY_FOUNDING_SELECTED ? String("SELECTED")
+        if (offer.status == FAMILY_FOUNDING_WAIT_POOL)
+            row["reason"] = "family_effect_pool_unavailable";
+        row["status"] = offer.status == FAMILY_FOUNDING_WAIT_POOL ? String("WAIT_POOL")
+            : offer.status == FAMILY_FOUNDING_SELECTED ? String("SELECTED")
             : (queued_choice >= 0 ? String("SELECTED_PENDING") : String("OPEN"));
         row["chosen_index"] = offer.status == FAMILY_FOUNDING_SELECTED
             ? offer.chosen_index : queued_choice;
@@ -534,6 +556,7 @@ Dictionary NativeEconomyRuntime::family_founding_offers(int32_t offset,
             ? _committed_cells[static_cast<size_t>(offer.cell)].population : 0;
         Array candidates;
         for (const FamilyFoundingCandidate &candidate : offer.candidates) {
+            if (offer.status == FAMILY_FOUNDING_WAIT_POOL) break;
             Dictionary card;
             card["stable_id"] = candidate.stable_id;
             card["surname_index"] = candidate.surname_id;
@@ -598,6 +621,20 @@ Dictionary NativeEconomyRuntime::family_founding_offers(int32_t offset,
                 effect_keys.push_back(from_utf8(
                     _family_effect_keys[static_cast<size_t>(primary_effect)]));
             }
+            godot::PackedStringArray connections;
+            for (int32_t eid : candidate.effect_ids) {
+                if (eid < 0 || static_cast<size_t>(eid) >= _family_effect_keys.size()) continue;
+                const auto &key = _family_effect_keys[eid];
+                if (key == "family.effect.trade_sparks_industry" &&
+                        build_partner(offer.cell, 0, "family.effect.crossroads_emporium"))
+                    connections.push_back("商路织造 · 六衢商驿");
+                if (key == "family.effect.colonial_tribute" &&
+                        build_partner(offer.cell, 0, "family.effect.expansionism"))
+                    connections.push_back("同乡远拓 · 扩张主义");
+                if (key == "family.effect.valley_farm" && build_water_partner(offer.cell, 0))
+                    connections.push_back("联渠共耕 · 共用水利");
+            }
+            card["build_connections"] = connections;
             card["effect_indices"] = effect_indices;
             card["effect_keys"] = effect_keys;
             PackedStringArray trait_keys;

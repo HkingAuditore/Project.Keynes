@@ -381,6 +381,23 @@ Dictionary NativeEconomyRuntime::family_colonization_quote_detail(
     out["kind"] = _country_runtime != nullptr &&
         country_reads().country_handle_for_cell(quote.target_cell) == 0
         ? String("colonize") : String("relocate");
+    // Route masks cover explored land. Never publish current neighbours or industry
+    // from those masks: restrict live placement evidence to the player's own territory.
+    int32_t family = -1;
+    if (quote.family_handle && families_store().valid_handle(quote.family_handle, family)) {
+        Dictionary placement;
+        placement["stable_id"] = families_store().stable_id[family];
+        placement["day"] = _current_day.get();
+        placement["target_cell"] = quote.target_cell;
+        const bool known = _country_runtime && quote.country_handle != 0 &&
+            country_reads().country_handle_for_cell(quote.target_cell) == quote.country_handle;
+        placement["known"] = known;
+        if (known) {
+            placement["manufacturing_groups"] = build_manufacturing(quote.target_cell);
+            placement["potential"] = family_build_view(family, quote.target_cell, -1);
+        }
+        out["placement"] = placement;
+    }
     out["maximum_population"] = quote.maximum_population;
     // family_handle 0 means the party carries the cell's unaffiliated people.
     out["caravan"] = quote.family_handle == 0;

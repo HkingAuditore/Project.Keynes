@@ -592,7 +592,9 @@ Dictionary NativeEconomyRuntime::bootstrap(const Dictionary &population_packet,
     _fatal = false;
     _fatal_reason.clear();
     rebuild_committed_summaries();
-    for (int32_t cell : _starter_family_bootstrap_cells)
+    // Review consumes the bootstrap entry. Iterate a snapshot, not invalidated iterators.
+    const auto starters = _starter_family_bootstrap_cells;
+    for (int32_t cell : starters)
         review_family_milestone(cell);
     initialize_settlements_from_population();
     for (int32_t cell : forced_named_cells) {

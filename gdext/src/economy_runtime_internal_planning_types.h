@@ -448,6 +448,7 @@ private:
     static constexpr int32_t FAMILY_MAX_EFFECTS_PER_FAMILY = 3;
     static constexpr uint8_t FAMILY_FOUNDING_OPEN = 1;
     static constexpr uint8_t FAMILY_FOUNDING_SELECTED = 2;
+    static constexpr uint8_t FAMILY_FOUNDING_WAIT_POOL = 3;
 
     struct FamilyFoundingCandidate {
         int64_t stable_id = 0;

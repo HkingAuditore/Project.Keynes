@@ -6,6 +6,14 @@ const OfficialCatalogScript = preload("res://scripts/family/family_official_cata
 const DefinitionScript = preload("res://scripts/family/family_effect_definition.gd")
 const EffectDefinitionScript = preload("res://scripts/effect/effect_definition.gd")
 
+# Stable order shared with NativeEconomyRuntime::LineageBuildPolicy. Included in content identity.
+const BUILD_RULES := {
+	"trade_progress": 1, "manufacturing_days": 15, "water_bp": 300,
+	"valley_bp": 200, "partner_days": 30, "pioneer_days": 15,
+	"site_weight": 40, "partner_weight": 70, "trait_weight": 30,
+	"repeat_penalty": 40, "dual_percent": 20,
+}
+
 @export var version: int = 1
 @export var effects: Array[Resource] = []
 
@@ -234,7 +242,8 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 				return {"ok": false, "reason": "family_effect_exclusion_self"}
 			exclusions.append(resolved)
 		exclusion_offsets.append(exclusions.size())
-	var canonical := [version, keys, source_kinds, target_domains, operations,
+	var build_policy := PackedInt32Array(BUILD_RULES.values())
+	var canonical := ["family-build-v1", build_policy, version, keys, source_kinds, target_domains, operations,
 		lifecycles, duration_days, stack_policies, stack_keys, max_stacks,
 		priorities, selector_kinds, selector_ids,
 		weights, random_pool_eligible, prerequisite_offsets,
@@ -246,6 +255,7 @@ func compile_native_catalog(technology_ids: PackedStringArray = PackedStringArra
 	return {"ok": true, "definitions": definitions,
 		"family_effect_catalog_version": version,
 		"family_effect_catalog_hash": hash_value,
+		"family_build_policy": build_policy,
 		"family_effect_keys": keys,
 		"family_effect_source_kinds": source_kinds,
 		"family_effect_target_domains": target_domains,
