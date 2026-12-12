@@ -22,6 +22,8 @@ void MilitaryCore::build_threat_fields(const MilitaryWorldDigest &digest) {
     if (static_cast<int32_t>(_threat_owner.size()) < cells) {
         _threat_owner.assign(static_cast<size_t>(cells), 0);
     }
+    auto &strongest = scratch().strongest;
+    strongest.resize(cells);
     const size_t army_count = _armies.active.size();
     for (size_t a = 0; a < army_count; ++a) {
         if (_armies.active[a] == 0) continue;
@@ -45,18 +47,23 @@ void MilitaryCore::build_threat_fields(const MilitaryWorldDigest &digest) {
                 _threat[static_cast<size_t>(at)] = 0;
                 _guard[static_cast<size_t>(at)] = 0;
                 _threat_owner[static_cast<size_t>(at)] = 0;
+                strongest[at] = 0;
                 ++touched;
             }
             const int64_t weighted = mul_q16(strength, weight_q16);
-            _threat[static_cast<size_t>(at)] += weighted;
-            _guard[static_cast<size_t>(at)] += weighted;
-            if (weighted > _threat[static_cast<size_t>(at)] / 2) {
-                _threat_owner[static_cast<size_t>(at)] = static_cast<uint16_t>(slot + 1);
+            const int32_t owner = controller_of_cell(*this, digest, at);
+            if (owner == slot) {
+                _guard[at] += weighted;
+            } else if (owner >= 0 && at_war(slot, owner)) {
+                _threat[at] += weighted;
+                if (weighted > strongest[at]) {
+                    strongest[at] = weighted;
+                    _threat_owner[at] = static_cast<uint16_t>(slot + 1);
+                }
             }
         }
     }
     _report.threat_field_cells = touched;
-    (void)digest;
 }
 // Destination cell of a shipment (-1 when the destination vanished).
 int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shipment) {
@@ -175,9 +182,8 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
     }
     if (static_cast<int32_t>(_threat.size()) < cells) return;   // threat field not built
     Scratch &s = scratch();
-    if (static_cast<int32_t>(s.event_stamp.size()) < digest.country_capacity) {
-        s.event_stamp.assign(static_cast<size_t>(digest.country_capacity), 0xffffffffu);
-    }
+    // Scratch storage survives worlds on the same worker. The rate cap does not.
+    s.event_seen.assign(static_cast<size_t>(std::max(0, digest.country_capacity)), 0);
     int32_t intercepted_events = 0;
     const auto deliver = [&](const MilitaryShipment &shipment) {
         const int32_t slot = shipment.country_slot;
@@ -239,7 +245,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
         shipment.progress_q16 += MILITARY_Q16;
         ++_report.convoy_hops;
         // Interception on the traversed cell (sec 9.5).
-        const int64_t threat = _threat[static_cast<size_t>(next)];
+        const int64_t threat = _threat_stamp[next] == _stamp ? _threat[next] : 0;
         if (threat > 0) {
             const int64_t guard = _guard[static_cast<size_t>(next)];
             const int64_t value_units = std::max<int64_t>(1, shipment.value / MILITARY_MONEY_SCALE);
@@ -280,13 +286,9 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                     }
                     _ledger_intercepted_out += shipment.qty;
                     bool emit = intercepted_events < EVENT_CAP_CONVOY;
-                    if (interceptor < static_cast<int32_t>(s.event_stamp.size())) {
-                        if (s.event_stamp[static_cast<size_t>(interceptor)] ==
-                            static_cast<uint32_t>(digest.day)) {
-                            emit = false;
-                        }
-                        s.event_stamp[static_cast<size_t>(interceptor)] =
-                            static_cast<uint32_t>(digest.day);
+                    if (static_cast<size_t>(interceptor) < s.event_seen.size()) {
+                        if (s.event_seen[interceptor]) emit = false;
+                        s.event_seen[interceptor] = 1;
                     }
                     if (emit && best_army >= 0) {
                         MilitaryEvent event;

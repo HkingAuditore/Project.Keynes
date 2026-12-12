@@ -5,11 +5,8 @@
 // fixed point, no Godot types, stamp-reused scratch, deterministic SplitMix64
 // keyed by (seed, key, day) through mil::rng.
 //
-// Custody (contract sec 0.5): PROCURE_GOOD pays a market and lands the goods in
-// the national treasury, which is the single "received" side of the sec 9.7
-// ledger. Military's own stock (garrison cell / army slot) is the working
-// buffer that is decremented in lock-step with the CONSUME_TREASURY_GOOD
-// intent, so the ledger invariant stays exact:
+// A settled market purchase hands goods to Military, not Country. Local
+// consumption debits that stock once and emits a ration observation only.
 //   received = stock + in_transit + consumed + intercepted_out
 //              - intercepted_in + returned
 
@@ -257,7 +254,8 @@ struct Scratch {
     std::vector<uint8_t> owned_mask;                // per cell: controller == slot
     std::vector<int64_t> cost_by_cell;              // per cell: cost to source
     std::vector<int64_t> class_units;               // per class need units today
-    std::vector<uint32_t> event_stamp;              // per country: convoy event day
+    std::vector<uint8_t> event_seen;
+    std::vector<int64_t> strongest;
     std::vector<int32_t> army_heads;                // per army cached headcount
 
     void reset_day() {

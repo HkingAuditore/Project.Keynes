@@ -176,7 +176,7 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                 want_units -= std::min(met, want_units);
                 _ledger_consumed += take;
                 MilitaryIntent consume;
-                consume.kind = MILITARY_INTENT_CONSUME_TREASURY_GOOD;
+                consume.kind = MILITARY_INTENT_STOCK_CONSUMED;
                 consume.cell = use.cell;
                 consume.good = good;
                 consume.country_a = country_handle_for(digest, use.country_slot);

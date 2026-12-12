@@ -656,7 +656,7 @@ void MilitaryRations::calculate(
     // reconstructed from public const state (military_core.h is frozen):
     //   need  = garrison heads * ration_need_per_head (need units, q16 scale),
     //   met   = ration goods the holder consumed today (the
-    //           CONSUME_TREASURY_GOOD intents run_consumption emitted with
+    //           STOCK_CONSUMED intents run_consumption emitted with
     //           source_id = (holder_kind << 32) | holder) * supply yield,
     //           plus ration units still held after consumption (a stocked
     //           garrison that already ate its fill reads 1.0).
@@ -692,7 +692,7 @@ void MilitaryRations::calculate(
     };
     const auto mul_q = [](int64_t v, int32_t q) { return (v * static_cast<int64_t>(q)) >> 16; };
     for (const MilitaryIntent &intent : intents) {
-        if (intent.kind != MILITARY_INTENT_CONSUME_TREASURY_GOOD) continue;
+        if (intent.kind != MILITARY_INTENT_STOCK_CONSUMED) continue;
         if ((intent.source_id >> 32) != MILITARY_LOT_GARRISON) continue;
         const int32_t cell = static_cast<int32_t>(intent.source_id & 0xffffffffu);
         if (cell < 0 || cell >= cells_total || garrison[static_cast<size_t>(cell)] <= 0) continue;

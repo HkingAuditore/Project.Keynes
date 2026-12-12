@@ -1,5 +1,10 @@
 extends "res://tests/economy/economy_worker_restart_day_test.gd"
 
+# A 16x12 world may have no settlement with the required natural flint.
+func _fixture_shape() -> Vector3i:
+	return Vector3i(60, 40, 20260727)
+
+
 # Exercise opcode 36 through the actual whole-graph ACTIVE plan/apply lane.
 func _run() -> int:
 	_run_started_ms = Time.get_ticks_msec()
@@ -11,19 +16,18 @@ func _run() -> int:
 		if int(_probe(world).granted) == MASK_ALL: break
 	if not _require("whole-graph ACTIVE authority is granted", int(_probe(world).granted) == MASK_ALL):
 		return 1
-	var cell := -1
-	var country := 0
-	for candidate in range(CELLS):
-		var summary: Dictionary = ext.get_country_cell_summary(candidate)
-		var handle := int(summary.get("country_handle", 0))
-		if handle == 0: continue
-		var treasury: Dictionary = ext.get_country_treasury_snapshot(handle)
-		var market: Dictionary = ext.get_market_cell_snapshot(candidate)
-		if int(treasury.get("cash", 0)) > 0 and bool(market.get("ok", false)):
-			cell = candidate
-			country = handle
-			break
-	if not _require("funded country has a live local market", cell >= 0): return 1
+	var cell := int(world.generator.gameplay_start_report().get("cell", -1))
+	if not _require("capital exists", cell >= 0): return 1
+	var country := int(ext.get_country_cell_summary(cell).get("country_handle", 0))
+	var treasury: Dictionary = ext.get_country_treasury_snapshot(country)
+	# ACTIVE resolves committed market queries asynchronously. Read the same
+	# capital at the current boundary; never treat a pending view as no market.
+	var opening: Dictionary = ext.get_market_cell_snapshot(cell)
+	while opening.get("read_view_pending", false) and Time.get_ticks_msec() - _run_started_ms < GLOBAL_BUDGET_MS:
+		await process_frame
+		opening = ext.get_market_cell_snapshot(cell)
+	if not _require("funded country has a live local market", int(treasury.get("cash", 0)) > 0
+			and bool(opening.get("ok", false)), str([country, treasury.get("cash"), opening.get("reason")])): return 1
 	var catalog: Dictionary = preload("res://scripts/economy/economy_catalog.gd").compile_native_catalog()
 	var good := (catalog.good_ids as PackedStringArray).find("bows")
 	var batch := {

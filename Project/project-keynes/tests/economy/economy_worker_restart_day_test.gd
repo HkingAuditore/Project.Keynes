@@ -259,7 +259,12 @@ func _restart_worker(w: Dictionary) -> Dictionary:
 # =========================================================================
 # world construction
 # =========================================================================
+func _fixture_shape() -> Vector3i:
+	return Vector3i(WIDTH, HEIGHT, SEED)
+
+
 func _build_world(name: String) -> Dictionary:
+	var shape := _fixture_shape()
 	var started := Time.get_ticks_msec()
 	var clock := WorldClock.new()
 	clock.auto_start = false
@@ -268,9 +273,9 @@ func _build_world(name: String) -> Dictionary:
 	get_root().add_child(clock)
 	clock.pause(true)
 	var host := WorldRuntimeHost.new()
-	host.map_width = WIDTH
-	host.map_height = HEIGHT
-	host.initial_seed = SEED
+	host.map_width = shape.x
+	host.map_height = shape.y
+	host.initial_seed = shape.z
 	host.generate_test_economy_data = true
 	host.test_economy_population_scale = 100
 	host.start_executor_on_generate = true
@@ -283,16 +288,16 @@ func _build_world(name: String) -> Dictionary:
 	var config := NewGameConfig.create_default()
 	config.country.name = "W %s" % name
 	config.country.foreign_count = 1
-	config.base.map_width = WIDTH
-	config.base.map_height = HEIGHT
-	config.base.initial_seed = SEED
+	config.base.map_width = shape.x
+	config.base.map_height = shape.y
+	config.base.initial_seed = shape.z
 	config.apply_land_layout("two")
 	var session: Dictionary = host.configure_session({
 		"kind": "new_game", "config": config.to_dictionary()})
 	if not _require("BUILD/%s: the session configures" % name,
 			bool(session.get("ok", false)), str(session)):
 		return {}
-	await host.generate_world(SEED)
+	await host.generate_world(shape.z)
 	var generator: MapGenerator = host.get_generator()
 	if not _require("BUILD/%s: production world generation succeeded" % name,
 			generator != null):
@@ -303,7 +308,7 @@ func _build_world(name: String) -> Dictionary:
 	ext.set_runtime_clock(true, WORKER_SPEED)
 	var w := {
 		"name": name, "host": host, "clock": clock, "ext": ext,
-		"generator": generator, "tick": 0, "cells": CELLS,
+		"generator": generator, "tick": 0, "cells": shape.x * shape.y,
 		"started_ms": Time.get_ticks_msec(),
 	}
 	w["tick"] = maxi(0, _world_day(ext))

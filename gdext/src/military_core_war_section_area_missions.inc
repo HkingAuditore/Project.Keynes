@@ -91,7 +91,8 @@ void MilitaryCore::evaluate_area(const MilitaryArea &area, const MilitaryWorldDi
                 if (!_armies.active[(size_t)other]) continue;
                 if (!at_war(owner, _armies.owner_slot[(size_t)other])) continue;
                 score += 150;
-                if ((size_t)cell < _threat.size()) score += _threat[(size_t)cell] / 1024;
+                if ((size_t)cell < _threat_stamp.size() && _threat_stamp[cell] == _stamp)
+                    score += _threat[cell] / 1024;
                 break;
             }
             if (best_cell < 0 || score > best_score) {

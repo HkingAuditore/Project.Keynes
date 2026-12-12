@@ -221,22 +221,12 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         economy.push_back(command);
         return;
     }
-    case MILITARY_INTENT_CONSUME_TREASURY_GOOD: {
-        if (intent.country_a == 0 || intent.good < 0 || intent.count <= 0) return;
-        MilitaryCountryCommand command;
-        command.opcode = MCOUNTRY_CONSUME_TREASURY_GOODS;
-        command.effective_day = effective_day;
-        command.sequence = next_sequence();
-        command.target_handle = static_cast<int64_t>(intent.country_a);
-        command.aux = intent.good;
-        command.value = intent.count;
-        row.authority = 1;
-        row.sequence = command.sequence;
-        row.receipt_pending = 1;
-        pending.push_back(row);
-        country.push_back(command);
+    case MILITARY_INTENT_STOCK_CONSUMED:
+        // Observation for the ration projection only. COMMAND_MILITARY_PURCHASE
+        // already withdrew the goods from the market into military custody.
+        // A second debit here would spend unrelated Country inventory and
+        // reject the entire D+1 Country batch when that inventory is empty.
         return;
-    }
     case MILITARY_INTENT_REQUISITION: {
         // Explicit market stock delta, no payment (COMMAND_REMOVE_STOCK).
         if (economy_runtime == nullptr || intent.cell < 0 || intent.good < 0 ||
