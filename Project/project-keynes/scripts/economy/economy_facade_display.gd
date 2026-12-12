@@ -334,6 +334,7 @@ static func store_family_effect_display(host, definition: Resource) -> void:
 	var entry := {
 		"display_name": String(definition.get("display_name")).strip_edges(),
 		"description": String(definition.get("description")).strip_edges(),
+		"rules": preload("res://scripts/family/family_build_copy.gd").rules(definition),
 		"prestige_descriptions": FamilyBuffCopyScript.prestige_statements(
 			String(definition.get("description")),
 			definition.get("prestige_descriptions")),

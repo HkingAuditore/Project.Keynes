@@ -108,6 +108,8 @@ static func _effect_from_row(row: Dictionary) -> Resource:
 	definition.key = StringName(String(row.get("key", "")))
 	definition.display_name = String(row.get("display_name", ""))
 	definition.description = String(row.get("description", ""))
+	definition.appearance_condition = String(row.get("appearance_condition", ""))
+	definition.target_copy = String(row.get("target_copy", ""))
 	definition.prestige_descriptions = _string_array(
 		row.get("prestige_descriptions", []))
 	definition.weight = int(row.get("weight", 1))

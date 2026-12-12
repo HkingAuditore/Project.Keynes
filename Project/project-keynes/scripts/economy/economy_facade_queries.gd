@@ -513,6 +513,7 @@ static func _decorate_family_founding_card(host, card: Dictionary, settlement_na
 		var axis := int(copy.get("primary_axis", -1))
 		trait_items.append({
 			"key": trait_key,
+			"strength_q16": strength,
 			"name": display_name,
 			"description": description,
 			"axis": axis,
@@ -548,6 +549,7 @@ static func _decorate_family_founding_card(host, card: Dictionary, settlement_na
 			prestige_statements, preview)
 		effect_items.append({
 			"key": ekey,
+			"rules": effect_entry.get("rules", {}),
 			"display_name": display_name,
 			"description": preview,
 			"prestige_descriptions": prestige_statements,

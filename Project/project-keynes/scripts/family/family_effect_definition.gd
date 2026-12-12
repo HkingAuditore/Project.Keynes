@@ -62,6 +62,8 @@ enum TargetSelectorKind {
 @export var version: int = 1
 @export var display_name: String = ""
 @export_multiline var description: String = ""
+@export var appearance_condition := ""
+@export var target_copy := ""
 @export var prestige_descriptions: PackedStringArray = PackedStringArray()
 @export_range(1, 1000000, 1) var weight: int = 1
 @export var random_pool_eligible: bool = false
