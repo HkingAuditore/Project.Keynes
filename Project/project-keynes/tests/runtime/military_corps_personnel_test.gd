@@ -56,6 +56,17 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		_expect("no mint or duplicated claim on D%d" % day, row.id == identity and actual + pending <= 3
 			and row.unassigned_heads == maxi(0, row.target_heads - actual - pending) and snap.soldiers_total <= 4
 			and snap.soldiers_total == snap.soldiers_garrisoned + actual + pending)
+		if day in [21, 24, 27]:
+			var frame: Dictionary = military.render_snapshot_for_slot(-1, snap.country_slot)
+			var groups: Dictionary = frame.corps_map
+			if day == 27:
+				_expect("closing corps retires its map marker before personnel are released", groups.id.is_empty())
+			else:
+				_expect("actual personnel back map marker D%d" % day, frame.published_day == day
+					and groups.id == PackedInt64Array([identity]) and groups.heads == PackedInt64Array([actual])
+					and groups.target == PackedInt64Array([row.target_heads]) and groups.members == row.army_handles
+					and groups.cell[0] == scenario._capital and groups.organization_q16[0] >= 0
+					and groups.supply_q16[0] >= 0 and groups.offsets[1] == groups.members.size())
 		saw_pending = saw_pending or pending > 0
 		if day == 22:
 			_expect("surplus remains in custody until return receipt", row.returning_heads == 2 and actual == 3)

@@ -35,6 +35,8 @@ var front_revision: int = 0
 var day: int = 0
 var visual_day: float = 0.0
 var player_slot: int = -1
+var corps_map := {}
+var front_map := {}
 var ok: bool = false
 
 ## Frozen army rows, SoA, one index per live army (0..army_count-1).
@@ -124,6 +126,10 @@ func _day_fraction(clock) -> float:
 ## no work is done below it.
 func poll(ext, after_revision: int, player_slot_value: int) -> void:
 	var started := Time.get_ticks_usec()
+	if player_slot != player_slot_value:
+		ok = false
+		corps_map = {}
+		front_map = {}
 	player_slot = player_slot_value
 	if ext == null:
 		ok = false
@@ -133,7 +139,10 @@ func poll(ext, after_revision: int, player_slot_value: int) -> void:
 	# After a failed read the map has dropped its geometry. A revision-only
 	# reply cannot restore it, even while the simulation remains paused.
 	var cursor := after_revision if ok else -1
-	snap = ext.render_snapshot(cursor)
+	if ext.has_method("render_snapshot_for_slot"):
+		snap = ext.render_snapshot_for_slot(cursor, player_slot)
+	else:
+		snap = ext.render_snapshot(cursor)
 	if snap is Dictionary and not (snap as Dictionary).is_empty():
 		_apply(snap as Dictionary, cursor)
 	else:
@@ -157,6 +166,9 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 		_unpack_armies(snap)
 		_unpack_engagements(snap)
 		_unpack_convoys(snap)
+		var own := player_slot >= 0 and int(snap.get("observer_slot", -1)) == player_slot
+		corps_map = snap.get("corps_map", {}) if own else {}
+		front_map = snap.get("front_map", {}) if own else {}
 	# Waterfalls: the two expensive consumers only re-upload on their own
 	# revision, which is exactly what the design asks for.
 	var control := int(snap.get("control_revision", control_revision))

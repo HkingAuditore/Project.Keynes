@@ -218,6 +218,24 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("supply_priority") == 1)
 	# The D4 enemy landmark reverts to neutral on D5. Our capital, the
 	# opposing participant's landmark, stays on both successive contacts.
+	var our_map: Dictionary = scenario._military.render_snapshot_for_slot(-1, deployed.country_slot)
+	var other_map: Dictionary = scenario._military.render_snapshot_for_slot(-1, enemy_slot)
+	var public_map: Dictionary = scenario._military.render_snapshot(-1)
+	_expect("public map and invalid slots disclose no private orders", not public_map.has("front_map")
+		and not scenario._military.render_snapshot_for_slot(-1, 4294967296).has("corps_map"))
+	_expect("strategic map reflects D5 country assignments without fictitious people", our_map.published_day == 5
+		and our_map.published_revision == deployed.published_revision and our_map.observer_slot == deployed.country_slot
+		and our_map.corps_map.id == PackedInt64Array([deployed.corps[0].id])
+		and our_map.corps_map.name == PackedStringArray([deployed.corps[0].name])
+		and our_map.corps_map.cell == PackedInt32Array([-1]) and our_map.corps_map.heads == PackedInt64Array([0])
+		and our_map.corps_map.offsets == PackedInt32Array([0, 0]) and our_map.corps_map.members.is_empty()
+		and our_map.corps_map.supply_q16 == PackedInt32Array([-1]) and our_map.corps_map.front == ids)
+	_expect("map shows only its observer's command and objective", our_map.front_map.id == ids
+		and our_map.front_map.order == PackedInt32Array([1]) and our_map.front_map.priority == PackedInt32Array([3])
+		and our_map.front_map.objective == PackedInt32Array([-1]) and our_map.front_map.assigned == PackedInt32Array([1])
+		and other_map.front_map.objective == PackedInt32Array([scenario._capital])
+		and other_map.front_map.assigned == PackedInt32Array([0]) and other_map.corps_map.id.is_empty()
+		and our_map.front_map.edge[0] in our_map.front_edges and our_map.front_map.gap.size() == 6)
 	var opposing_line: Dictionary = scenario._military.country_snapshot(scenario._enemy).fronts[0]
 	_expect("D5 invalidates only the lost landmark", deployed.fronts[0].get("objective") == -1
 		and deployed.fronts[0].get("objective_notice") == 2 and deployed.fronts[0].objective_candidates == PackedInt32Array([next_contact])

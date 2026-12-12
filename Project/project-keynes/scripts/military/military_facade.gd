@@ -416,6 +416,12 @@ func render_snapshot(after_revision: int = 0) -> Dictionary:
 	return _world_ext.get_military_render_snapshot(int(after_revision))
 
 
+func render_snapshot_for_slot(after_revision: int, observer_slot: int) -> Dictionary:
+	if not _configured:
+		return {"ok": false, "available": false, "reason": "military_render_api_unavailable"}
+	return _world_ext.get_military_render_snapshot(after_revision, observer_slot)
+
+
 func control_snapshot() -> Dictionary:
 	if not _configured:
 		return {"ok": false, "available": false,

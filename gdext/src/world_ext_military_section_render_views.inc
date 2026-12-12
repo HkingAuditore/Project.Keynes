@@ -1,4 +1,6 @@
-Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
+#include "world_ext_military_section_strategy.inc"
+
+Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision, int64_t observer_slot) {
     if (!_military) {
         Dictionary out = military_unavailable();
         out["available"] = false;
@@ -262,22 +264,7 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     for (const MilitaryShipment &s : shipments) {
         if (s.qty <= 0) continue;
         c_current[c_lane] = s.current_cell;
-        int32_t dest_cell = -1;
-        if (s.dest_kind == MILITARY_LOT_GARRISON) {
-            dest_cell = s.dest;
-        } else if (s.dest_kind == MILITARY_LOT_ARMY) {
-            int32_t a_slot = -1;
-            if (core->resolve_army(s.dest_handle, a_slot)) {
-                dest_cell = armies.cell[static_cast<size_t>(a_slot)];
-            } else if (s.dest >= 0 && static_cast<size_t>(s.dest) < armies.active.size() &&
-                       armies.active[static_cast<size_t>(s.dest)] != 0) {
-                dest_cell = armies.cell[static_cast<size_t>(s.dest)];
-            }
-        } else if (s.dest_kind == MILITARY_LOT_MAINTENANCE && s.dest >= 0) {
-            const int32_t cid = s.dest / MILITARY_MAINT_HOLDER_STRIDE;
-            if (cid < core->terrain().cell_count) dest_cell = cid;
-        }
-        c_dest[c_lane] = dest_cell;
+        c_dest[c_lane] = shipment_dest_cell(*core, s);
         c_country[c_lane] = s.country_slot;
         // Risk proxy: stretch of contested route already covered.
         c_risk[c_lane] = std::clamp<int32_t>(s.route_cost_q16, 0, MILITARY_Q * 4);
@@ -301,6 +288,8 @@ Dictionary DCWorldExt::get_military_render_snapshot(int64_t after_revision) {
     out["controller_cells"] = controller_cells;
     out["controller_slots"] = controller_slots;
     publish_military_contacts(*core, out);
+    if (observer_slot >= 0 && observer_slot <= INT32_MAX)
+        publish_military_strategy(*core, int32_t(observer_slot), out);
     // ---- selection (set_military_render_selection) ----
     PackedInt32Array area_cells, path_cells;
     int64_t selected = 0;
