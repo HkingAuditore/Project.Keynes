@@ -38,8 +38,10 @@ func run() -> void:
 	await runtime.world_ready
 	while not runtime.is_runtime_ready_for_ticks(): await process_frame
 	await exercise(runtime)
-	if not received.is_empty() and not OS.get_environment("PK_SAVE_DIR").is_empty():
-		await reload_house(flow)
+	var saves := OS.get_environment("PK_SAVE_DIR").replace("\\", "/").simplify_path()
+	if not received.is_empty() and saves.is_absolute_path() and saves.get_file().begins_with("journey"):
+		if check(not DirAccess.dir_exists_absolute(saves) or DirAccess.get_files_at(saves).is_empty(), "dedicated empty journey save directory"):
+			await reload_house(flow)
 	var closed: Dictionary = await flow._close_world_sessions()
 	check(closed.get("ok", false), "world session closes cleanly")
 	await preload("res://scripts/game/loading_resource_request.gd").wait_for_pending(self)
@@ -102,6 +104,14 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	var effects: RichTextLabel = planner._state.preview_effect_summary
 	while (traits.text.contains("读取中") or effects.text.contains("读取中")) and Time.get_ticks_msec() < limit: await process_frame
 	check(not traits.text.contains("读取中") and not effects.text.contains("读取中") and not effects.text.is_empty(), "planning reads actual traits and effects")
+	planner._plans.activate(100001)
+	await process_frame
+	var frame := MapDrawnFrame.for_map(ui._map)
+	var route = ui._colonization_route
+	print("family dates: clock=", clock.day_index(), " economic=", board.last_view.day, " committed=", board.last_view.get("read_view_day"), " drawn=", frame.day, " overlay=", route._registry_day)
+	check(frame.valid and route._registry_day == frame.day and route._locations.has(offer.cell), "family distribution matches the drawn map day and city")
+	ui.notify_committed_day()
+	check(not board.is_processing(), "paused map does not poll the next uncommitted calendar day")
 	await capture("04-plan")
 	check(not board.get_global_rect().intersects(planner.get_global_rect()), "pin avoids planning panel")
 

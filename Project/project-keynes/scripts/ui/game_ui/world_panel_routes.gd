@@ -316,7 +316,11 @@ func _on_economy_event_batch_available(_meta: Dictionary) -> void:
 
 func notify_committed_day() -> void:
 	_country_component.notify_committed_day(self)
-	if _family_pins != null and _world_clock != null: _family_pins.refresh(_world_clock.day_index())
+	if _family_pins != null:
+		# Calendar time can already point at the next requested day while the
+		# player pauses. Only wait for data corresponding to the visible map.
+		var frame := MapDrawnFrame.for_map(_map)
+		_family_pins.refresh(frame.day if frame != null and frame.valid else -1)
 
 func _on_ideology_runtime_settled(_result: Dictionary) -> void:
 	_country_component.apply_ideology_settled(self, _result)

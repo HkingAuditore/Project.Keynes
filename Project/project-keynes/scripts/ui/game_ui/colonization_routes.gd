@@ -93,7 +93,8 @@ static func _refresh_dispatch_status(host, from_retry: bool = false) -> void:
 		host._top_bar.set_dispatch_status(0, 0, 0)
 		host._dispatch_status_retry_count = 0
 		return
-	var committed_day := int(host._world_clock.day_index()) if host._world_clock != null else -1
+	var frame := MapDrawnFrame.for_map(host._map)
+	var committed_day := frame.day if frame != null and frame.valid else -1
 	var counts = [0, 0, 0]
 	var offset = 0
 	var stale_read_view := false
