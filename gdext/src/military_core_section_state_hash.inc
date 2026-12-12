@@ -183,6 +183,7 @@ uint64_t MilitaryCore::state_hash() const {
             h = mix_scalar<int8_t>(h, quality);
         h = mix_scalar<int16_t>(h, o.delivered_quality_q8);
         h = mix_scalar<uint64_t>(h, o.equipped_slot_mask);
+        for (auto qty : o.issued_goods) h = mix_scalar<int64_t>(h, qty);
         if (o.source_partial_equipment != 0)
             h = mix_scalar<uint16_t>(h, o.source_partial_equipment);
     }

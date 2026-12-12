@@ -79,11 +79,11 @@ int32_t shipment_dest_cell(const MilitaryCore &core, const MilitaryShipment &shi
         if (core.resolve_army(shipment.dest_handle, slot)) {
             return core._armies.cell[static_cast<size_t>(slot)];
         }
-        if (shipment.dest >= 0 &&
-            shipment.dest < static_cast<int32_t>(core._armies.active.size()) &&
-            core._armies.active[static_cast<size_t>(shipment.dest)] != 0) {
-            return core._armies.cell[static_cast<size_t>(shipment.dest)];
-        }
+        return -1;
+    }
+    if (shipment.dest_kind == MILITARY_LOT_TRAINING) {
+        for (const auto &order : core.training())
+            if (order.id == shipment.dest_handle && order.country_slot == shipment.country_slot) return order.cell;
         return -1;
     }
     return shipment.dest;
@@ -196,14 +196,9 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             _ledger_returned += shipment.qty;   // army gone: refund to treasury
             return false;
         }
-        // Keep the stock under the same holder kind it was booked against, and
-        // fold delivered equipment into the exact training order (stable id).
-        stock_add(shipment.dest_kind, shipment.dest, slot, shipment.good, shipment.qty);
-        if (shipment.dest_kind == MILITARY_LOT_TRAINING && shipment.quality > 0) {
-            const int32_t category = -1 - shipment.good;
-            note_training_delivery(_training, _catalog, shipment.dest_handle,
-                                   category, (int32_t)shipment.quality);
-        }
+        if (shipment.dest_kind == MILITARY_LOT_TRAINING)
+            issue_training_goods(*this, shipment.dest_handle, -1 - shipment.good, shipment.quality, shipment.qty);
+        else stock_add(shipment.dest_kind, shipment.dest, slot, shipment.good, shipment.qty);
         return true;
     };
     size_t write = 0;
@@ -215,8 +210,9 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             _ledger_returned += shipment.qty;
             continue;
         }
-        if (digest.day >= shipment.eta_day || shipment.current_cell == dest_cell) {
-            deliver(shipment);
+        if (shipment.current_cell == dest_cell && controller_of_cell(*this, digest, dest_cell) == slot) {
+            if (digest.day >= shipment.eta_day) deliver(shipment);
+            else _shipments[write++] = shipment;
             continue;
         }
         ++_report.convoys_due;
@@ -309,7 +305,7 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
                 continue;   // goods left our custody
             }
         }
-        if (shipment.current_cell == dest_cell) {
+        if (shipment.current_cell == dest_cell && digest.day >= shipment.eta_day) {
             deliver(shipment);
             continue;
         }

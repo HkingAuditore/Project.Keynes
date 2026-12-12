@@ -205,6 +205,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (int8_t quality : o.slot_delivered_quality) w.i8(quality);
         w.i16(o.delivered_quality_q8);
         w.u64(o.equipped_slot_mask);
+        for (auto qty : o.issued_goods) w.i64(qty);
     }
     w.end();
 

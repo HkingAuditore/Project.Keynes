@@ -119,6 +119,20 @@
                     for (int8_t &quality : o.slot_delivered_quality) quality = r.i8();
                     o.delivered_quality_q8 = r.i16();
                     o.equipped_slot_mask = r.u64();
+                    if (o.id == 0 || (size_t)o.to_unit >= tmp._catalog.units.size() || o.count <= 0) {
+                        error = "pkmi_bad_training_order"; return false;
+                    }
+                    const auto &unit = tmp._catalog.units[o.to_unit];
+                    for (int i = 0; i < MILITARY_MAX_EQUIP_SLOTS; ++i) {
+                        const int64_t qty = o.issued_goods[i] = r.i64();
+                        const int64_t target = mil::training_requirement(o.count, unit.slot_qty_per_100[i]);
+                        const int cat = unit.slot_category[i];
+                        const bool complete = cat >= 0 && cat < 64 && (o.equipped_slot_mask & (1ull << cat));
+                        if (qty < 0 || qty > target || (qty && (i >= unit.slot_count || !o.slot_delivered_quality[i] ||
+                            (qty == target) != complete || (!complete && o.equipment_ready)))) {
+                            error = "pkmi_bad_training_quantity"; return false;
+                        }
+                    }
                     for (int8_t quality : o.slot_delivered_quality) {
                         if (quality < 0 || quality > 5) {
                             error = "pkmi_bad_training_quality";

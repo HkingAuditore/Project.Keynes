@@ -147,6 +147,14 @@ inline int32_t equip_good_quality(const MilitaryCatalog &catalog, int32_t good) 
 
 // One bit per equipment category a unit needs. A training order is ready only
 // when every one of these bits has been delivered.
+// Both catalog and economy already use milli-goods. Round a fractional
+// milli-good up once, never divide the authored requirement by GOODS_SCALE again.
+inline int64_t training_requirement(int64_t heads, int64_t per_100) {
+    if (heads <= 0 || per_100 <= 0) return 0;
+    const int64_t whole = mul_div(heads, per_100, 100);
+    return whole + (whole < INT64_MAX && (heads % 100) * (per_100 % 100) % 100 != 0);
+}
+
 inline uint64_t equipment_slot_mask(const MilitaryUnitType &u) {
     uint64_t mask = 0;
     for (int32_t s = 0; s < u.slot_count && s < MILITARY_MAX_EQUIP_SLOTS; ++s) {

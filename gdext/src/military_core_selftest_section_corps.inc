@@ -49,6 +49,7 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     const auto lot = core.lot_find_or_create(MILITARY_LOT_GARRISON, origin, 0, 0, 256);
     core._lots.count[lot] = view.cell_soldiers[origin] = 14;
     MilitaryTrainingOrder training;
+    training.id = core._next_id++; training.to_unit = 1; training.days_total = 20;
     training.cell = origin; training.country_slot = 0; training.from_unit = 0; training.count = 2;
     core._training.push_back(training);
     core.run_corps_reinforcement(view);

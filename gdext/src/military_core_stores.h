@@ -66,6 +66,7 @@ struct MilitaryTrainingOrder {
     int16_t delivered_quality_q8 = 0;  // weakest actually delivered slot (q8), 0 = none yet
     uint64_t equipped_slot_mask = 0;   // one bit per delivered equipment category
     std::array<int8_t, MILITARY_MAX_EQUIP_SLOTS> slot_delivered_quality{};
+    std::array<int64_t, MILITARY_MAX_EQUIP_SLOTS> issued_goods{}; // paid milli-goods already fitted
     uint16_t source_partial_equipment = 0; // same-unit re-equipment only
 };
 

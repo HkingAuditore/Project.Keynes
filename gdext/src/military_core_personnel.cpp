@@ -418,6 +418,8 @@ bool training_equipment_ready(const MilitaryCore &core, const MilitaryWorldDiges
     if (!unlocked(digest, order.country_slot, unit.unlock_bit) ||
         digest.country_equipment_available.empty()) return false;
     for (int32_t slot = 0; slot < unit.slot_count; ++slot) {
+        if (order.issued_goods[slot] > 0 && order.issued_goods[slot] <
+            training_requirement(order.count, unit.slot_qty_per_100[slot])) return false;
         if (order.slot_delivered_quality[slot] == 0 &&
             equipment_slot_available(core.catalog(), digest, order.country_slot, unit, slot)) return false;
     }

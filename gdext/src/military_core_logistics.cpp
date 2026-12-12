@@ -335,37 +335,33 @@ int32_t category_of_good(const MilitaryCatalog &catalog, int32_t good) {
     return -1;
 }
 
-// v3: fold one delivered equipment batch into its training order. Orders are
-// matched by their stable id (the vector index compacts when orders finish),
-// and only become ready once EVERY equipment category of the target unit has
-// actually arrived. The weakest delivered tier sets the lot's final quality.
-void note_training_delivery(std::vector<MilitaryTrainingOrder> &orders,
-        const MilitaryCatalog &catalog, uint64_t order_id,
-        int32_t category, int32_t quality) {
-    if (order_id == 0) return;
-    for (MilitaryTrainingOrder &o : orders) {
-        if (o.id != order_id) continue;
-        if (category >= 0 && category < 64)
-            o.equipped_slot_mask |= (uint64_t{1} << category);
-        const int32_t q8 = clamp32(quality, 1, 5) * 256;
-        if (o.delivered_quality_q8 <= 0 || q8 < o.delivered_quality_q8)
-            o.delivered_quality_q8 = static_cast<int16_t>(q8);
-        if (o.to_unit >= 0 && o.to_unit < static_cast<int32_t>(catalog.units.size())) {
-            const MilitaryUnitType &unit = catalog.units[(size_t)o.to_unit];
-            for (int32_t s = 0; s < unit.slot_count && s < MILITARY_MAX_EQUIP_SLOTS; ++s) {
-                if (unit.slot_category[(size_t)s] != category) continue;
-                const int8_t delivered = static_cast<int8_t>(clamp32(quality, 1, 5));
-                if (o.slot_delivered_quality[(size_t)s] <= 0 ||
-                    delivered < o.slot_delivered_quality[(size_t)s]) {
-                    o.slot_delivered_quality[(size_t)s] = delivered;
-                }
-                break;
-            }
-            const uint64_t needed = equipment_slot_mask(unit);
-            o.equipment_ready = (o.equipped_slot_mask & needed) == needed ? 1 : 0;
+// Fitting consumes paid goods once. Partial batches carry the weakest grade but
+// cannot open a slot until its full requirement is met. Never key by vector index.
+void issue_training_goods(MilitaryCore &core, uint64_t id, int32_t category,
+                          int32_t quality, int64_t qty) {
+    for (auto &o : core._training) {
+        if (o.id != id || (size_t)o.to_unit >= core.catalog().units.size()) continue;
+        const auto &unit = core.catalog().units[o.to_unit];
+        for (int i = 0; i < unit.slot_count; ++i) {
+            if (unit.slot_category[i] != category || category < 0 || category >= 64) continue;
+            const auto target = training_requirement(o.count, unit.slot_qty_per_100[i]);
+            const int64_t applied = std::min(qty, target - o.issued_goods[i]);
+            if (applied <= 0) break;
+            core._ledger_consumed += applied;
+            qty -= applied;
+            o.issued_goods[i] += applied;
+            auto &grade = o.slot_delivered_quality[i];
+            if (!grade || quality < grade) grade = (int8_t)clamp32(quality, 1, 5);
+            if (!o.delivered_quality_q8 || grade * 256 < o.delivered_quality_q8)
+                o.delivered_quality_q8 = (int16_t)(grade * 256);
+            if (o.issued_goods[i] == target) o.equipped_slot_mask |= 1ull << category;
+            const auto needed = equipment_slot_mask(unit);
+            o.equipment_ready = (o.equipped_slot_mask & needed) == needed;
+            break;
         }
-        return;
+        break;
     }
+    core._ledger_returned += qty;
 }
 
 } // namespace mil

@@ -251,8 +251,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             const MilitaryTrainingOrder &order = _training[(size_t)h.holder];
             const MilitaryUnitType &type = _catalog.units[(size_t)order.to_unit];
             for (int32_t si = 0; si < type.slot_count; ++si) {
-                if (order.source_partial_equipment != 0 && order.slot_delivered_quality[si] > 0)
-                    continue;
+                if (order.slot_delivered_quality[si] > 0 && order.issued_goods[si] == 0) continue;
                 if (!equipment_slot_available(_catalog, digest, order.country_slot, type, si))
                     continue;
                 const int64_t per_100 = type.slot_qty_per_100[(size_t)si];
@@ -261,8 +260,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                 if (category < 0 || category >= category_count) continue;
                 if (std::binary_search(ds.training_in_flight.begin(), ds.training_in_flight.end(),
                         std::make_pair(order.id, category))) continue;
-                const int64_t qty = (order.count * per_100 + 50 * MILITARY_GOODS_SCALE) /
-                                    (100 * MILITARY_GOODS_SCALE);
+                const int64_t qty = training_requirement(order.count, per_100) - order.issued_goods[si];
                 if (qty <= 0) continue;
                 DemandEntry e;
                 e.country = h.country;

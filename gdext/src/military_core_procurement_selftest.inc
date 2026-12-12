@@ -198,7 +198,7 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         auto training = shared;
         MilitaryTrainingOrder trainee;
         trainee.id = 77; trainee.country_slot = 0; trainee.cell = post;
-        trainee.count = 50; trainee.from_unit = 0; trainee.to_unit = 1;
+        trainee.days_total = 20; trainee.count = 50; trainee.from_unit = 0; trainee.to_unit = 1;
         training.core._training.push_back(trainee);
         training.dg.market_good[0] = 1;
         training.dg.country_cash[0] = 10000000;
@@ -209,13 +209,47 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         training.core.run_procurement(training.dg, requests);
         ST_CHECK(training.core._purchase_orders.size() == 1, "pending training purchase cannot repeat");
         auto intent = training.core._purchase_orders.front().intent;
+        ST_CHECK(intent.count == 500, "50 of 100 trainees need 500 milli-goods, not one milli-good: " + std::to_string(intent.count));
         MilitaryIntentReceipt r;
         r.kind = intent.kind; r.source_id = intent.source_id; r.ok = 1;
-        r.committed_count = intent.count; r.committed_amount = intent.amount;
+        r.committed_count = 125; r.committed_amount = 125;
         training.core.settle_purchase(r);
         training.core.run_procurement(training.dg, requests);
         ST_CHECK(training.core._purchase_orders.empty() && training.core._shipments.size() == 1,
             "travelling training purchase cannot repeat");
+        training.core.build_threat_fields(training.dg);
+        auto &cargo = training.core._shipments.front();
+        cargo.eta_day = 4;
+        training.dg.day = 2;
+        training.core.run_convoys(training.dg, requests);
+        ST_CHECK(training.core._shipments.size() == 1 && training.core._training.front().equipment_ready == 0,
+            "arrival does not bypass scheduled transport time");
+        training.dg.day = 4;
+        training.core.run_convoys(training.dg, requests);
+        ST_CHECK(training.core._shipments.empty() && training.core._training.front().equipment_ready == 0 &&
+            training.core._ledger_consumed == 125, "partial delivery reaches the actual training cell without completing the order");
+        const auto checkpoint = training.core.encode();
+        ST_CHECK(training.core.restore(checkpoint.data(), checkpoint.size(), training.error) &&
+            training.core.encode() == checkpoint, "partial training survives a cold restore: " + training.error);
+        auto corrupt = training.core;
+        corrupt._training.front().issued_goods[0] = 501;
+        const auto invalid_qty = corrupt.encode();
+        ST_CHECK(!training.core.restore(invalid_qty.data(), invalid_qty.size(), training.error) &&
+            training.error == "pkmi_bad_training_quantity" && training.core.encode() == checkpoint,
+            "overfilled training slot rejected without a partial install");
+        training.core.run_procurement(training.dg, requests);
+        ST_CHECK(training.core._purchase_orders.size() == 1 && training.core._purchase_orders.front().intent.count == 375,
+            "training buys only the outstanding quantity after restore");
+        r.source_id = training.core._purchase_orders.front().intent.source_id;
+        r.committed_count = r.committed_amount = 375;
+        training.core.settle_purchase(r);
+        training.core.settle_purchase(r);
+        training.dg.day = training.core._shipments.front().eta_day;
+        training.core.build_threat_fields(training.dg);
+        training.core.run_convoys(training.dg, requests);
+        ST_CHECK(training.core._training.front().equipment_ready && training.core._ledger_consumed == 500 &&
+            training.core._ledger_received == 500 && training.core._stocks.empty() && training.core._shipments.empty(),
+            "exactly two paid deliveries fit one full training batch, no duplicate stock");
     }
     std::vector<MilitaryIntent> offers;
     shared.core.run_procurement(d, offers);
@@ -255,6 +289,18 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     ST_CHECK(!shared.core._shipments.empty() && shared.core._purchase_orders.empty() &&
         shared.core.stock_units(0, MILITARY_LOT_GARRISON, post, MILITARY_SUPPLY_RATION) == 0,
         "settled but travelling supply blocks duplicate orders, not available for consumption");
+    shared.core.build_threat_fields(d);
+    shared.core._cell_controller[post] = 1;
+    d.day = 200;
+    shared.core.run_convoys(d, offers);
+    ST_CHECK(shared.core._shipments.size() == 2 && shared.core._shipments.front().blocked_days == 1 &&
+        shared.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 0) == 0,
+        "overdue cargo cannot teleport through a lost destination");
+    shared.core._cell_controller[post] = 0;
+    ++d.day;
+    shared.core.run_convoys(d, offers);
+    ST_CHECK(shared.core._shipments.empty() && shared.core.stock_get(MILITARY_LOT_GARRISON, post, 0, 0) == 500,
+        "restored access delivers paid cargo once");
     return true;
 }
 

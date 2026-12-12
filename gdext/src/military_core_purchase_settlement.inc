@@ -92,12 +92,10 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
         }
     }
     if (market_cell >= 0 && market_cell == order.destination_cell) {
-        stock_add(order.dest_kind, order.dest, slot, order.stock_good, filled);
         _ledger_received += filled;
-        if (order.dest_kind == MILITARY_LOT_TRAINING && order.quality > 0) {
-            note_training_delivery(_training, _catalog, order.dest_handle,
-                                   order.category, static_cast<int32_t>(order.quality));
-        }
+        if (order.dest_kind == MILITARY_LOT_TRAINING)
+            issue_training_goods(*this, order.dest_handle, order.category, order.quality, filled);
+        else stock_add(order.dest_kind, order.dest, slot, order.stock_good, filled);
         return;
     }
     MilitaryShipment shipment;
