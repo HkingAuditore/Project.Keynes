@@ -516,6 +516,7 @@ func _capture_visual_qa() -> void:
 		var inspector := (load("res://scenes/ui/inspector_panel.tscn") as PackedScene).instantiate() as InspectorPanel
 		host.add_child(inspector)
 		inspector.visible = true
+		inspector.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		inspector.position = Vector2(viewport_size.x - 460.0, 56.0)
 		inspector.size = Vector2(460.0, viewport_size.y - 68.0)
 		inspector.set_model_for_selection({

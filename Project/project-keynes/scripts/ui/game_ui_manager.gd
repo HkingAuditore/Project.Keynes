@@ -9,6 +9,9 @@ var _good_chain_dialog: GoodProductionChainDialog
 ## Connects the game HUD scene and player session to the presentation routes.
 
 
+func _exit_tree() -> void:
+	_overlay_component.release_screen_stack()
+
 func _ready() -> void:
 	layer = 20
 	# [qa-ui-hide 2026-11-02] 二分"渲染线程崩溃是否由 UI 绘制引起"：

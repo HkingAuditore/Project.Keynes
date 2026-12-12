@@ -152,6 +152,12 @@ func check_founded() -> void:
 			waiting.erase(seq)
 			founded.emit(pending.card, pending.cell)
 
+func refresh_drawn(map: MapData) -> void:
+	# Calendar time can point at the next requested day while paused.
+	# Only wait for data corresponding to the visible map.
+	var frame := MapDrawnFrame.for_map(map)
+	refresh(frame.day if frame != null and frame.valid else -1)
+
 func refresh(day: int = -1) -> void:
 	expected_day = maxi(expected_day, day)
 	if hud._player_controller == null:

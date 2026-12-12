@@ -15,10 +15,6 @@ const MobilizationCategoryModelScript = preload("res://scripts/ui/mobilization_c
 var _country_component = GameUICountryRoutesScript.new()
 var _era_component = GameUIEraProgressionScript.new()
 var _overlay_component = GameUIOverlaysScript.new()
-
-func _exit_tree() -> void:
-	_overlay_component.release_screen_stack()
-
 var _hud_layout_component = GameHudLayout.new()
 
 signal pause_toggled(paused: bool)
@@ -118,6 +114,7 @@ var _dispatch_previous_inspector_visible := false
 var _dispatch_previous_toolbar_visible := false
 var _dispatch_ui_suppressed := false
 var _dispatch_return := {}
+var _family_pins
 var _dispatch_status_retry_queued := false
 var _dispatch_status_retry_count := 0
 var _object_detail_context: Dictionary = {}
@@ -256,8 +253,6 @@ var _district_boundary_session: Dictionary = {}
 var _district_boundary_bar: PanelContainer = null
 
 
-var _family_pins
-
 func set_world_context(
 		map: MapData,
 		generator: MapGenerator,
@@ -322,11 +317,7 @@ func _on_economy_event_batch_available(_meta: Dictionary) -> void:
 
 func notify_committed_day() -> void:
 	_country_component.notify_committed_day(self)
-	if _family_pins != null:
-		# Calendar time can already point at the next requested day while the
-		# player pauses. Only wait for data corresponding to the visible map.
-		var frame := MapDrawnFrame.for_map(_map)
-		_family_pins.refresh(frame.day if frame != null and frame.valid else -1)
+	if _family_pins != null: _family_pins.refresh_drawn(_map)
 
 func _on_ideology_runtime_settled(_result: Dictionary) -> void:
 	_country_component.apply_ideology_settled(self, _result)
