@@ -140,12 +140,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
 		and enemy.fronts[0].get("supply_flow") == [] and not command._summary.text.contains("净申请"))
 	var example := country.duplicate(true)
-	example.fronts[0].supply_flow = [{"class_id": 0, "requested": 500, "dispatched": 110, "local_orders": 70, "remaining": 320}]
+	example.fronts[0].supply_flow = [{"class_id": 0, "requested": 500, "dispatched": 110, "local_orders": 70, "remaining": 320,
+		"reasons": {"competition": 90, "transit": 120, "market": 110}}]
 	var example_vm := MilitaryViewModel.new()
 	example_vm.configure({"military": {"snapshot": example, "available": true, "map": map}})
 	command.refresh(example_vm, 1)
 	_expect("front card keeps physical shipments separate from unfilled local orders", "仓库实发 110" in command._summary.text
 		and "就地订单 70" in command._summary.text and "尚缺 320" in command._summary.text)
+	_expect("only published portions explain the unfilled order", "其他战线优先 90" in command._summary.text
+		and "运往仓库途中 120" in command._summary.text and "货源不足 110" in command._summary.text
+		and not "运力不足" in command._summary.text)
 	example.corps[0].front_id = ids[0]
 	example.corps[0].order_blockers = [{"reason": "morale", "actual_q16": 49151, "required_q16": 49152},
 		{"reason": "ration", "actual_q16": 32768, "required_q16": 49152}]
@@ -229,6 +233,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("backend refuses an unknown reserve tier", not invalid.ok and invalid.code == "command_bad_reserve_policy")
 	_expect("no warehouses still allows local supply", recalled.transport_policy == 2 and reserve._transport[2].disabled
 		and recalled.supply_network.capacity == 0 and reserve._network.text.contains("就地采购"))
+	_expect("country publishes physical inventory separately from reserve targets", recalled.supply_network.get("inventory") is Array)
+	reserve._refresh_inventory(model, [{"good": 0, "local": 130, "warehouse": 200, "carriers": 20,
+		"ordered": 100, "transit": 400, "earliest": 12, "blocked": 40, "delayed": 80}])
+	reserve._inventory_toggle.button_pressed = true
+	_expect("inventory distinguishes orders, custody and overdue shipments", reserve._inventory.visible
+		and "待结算 100" in reserve._inventory.text and "运输中 400" in reserve._inventory.text
+		and "最早第 12 日" in reserve._inventory.text and "断路受阻 40" in reserve._inventory.text
+		and "超过预计日期 80" in reserve._inventory.text)
+	reserve._refresh_inventory(model, [])
+	_expect("empty publication removes earlier cargo", not reserve._inventory.visible and reserve._inventory.text.is_empty())
 	var constrained := recalled.duplicate(true)
 	constrained.supply_network.short_lift = 1
 	reserve._refresh_transport(constrained)

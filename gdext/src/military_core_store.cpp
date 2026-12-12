@@ -11,6 +11,30 @@ namespace pk {
 
 using namespace mil;
 
+std::map<int32_t, MilitaryInventory> MilitaryCore::inventory_by_good(int32_t country) const {
+    std::map<int32_t, MilitaryInventory> rows;
+    if (country < 0) return rows;
+    for (const auto &stock : _stocks) {
+        if (stock.country_slot != country || stock.qty <= 0) continue;
+        auto &row = rows[stock.good];
+        if (stock.holder_kind == MILITARY_LOT_WAREHOUSE) row.warehouse += stock.qty;
+        else if (stock.holder_kind == MILITARY_LOT_HAULAGE) row.carriers += stock.qty;
+        else row.local += stock.qty;
+    }
+    for (const auto &s : _shipments) {
+        if (s.country_slot != country || s.qty <= 0) continue;
+        auto &row = rows[s.good];
+        row.transit += s.qty;
+        if (s.blocked_days > 0) row.blocked += s.qty;
+        else if (s.eta_day <= _last_day) row.delayed += s.qty;
+        else if (row.earliest < 0 || s.eta_day < row.earliest) row.earliest = s.eta_day;
+    }
+    for (const auto &order : _purchase_orders)
+        if (country_slot_for_handle(order.intent.country_a) == country && order.intent.count > 0)
+            rows[order.stock_good].ordered += order.intent.count;
+    return rows;
+}
+
 namespace {
 
 int32_t barracks_capacity_for_tier(const MilitaryCatalog &c, int32_t tier) {

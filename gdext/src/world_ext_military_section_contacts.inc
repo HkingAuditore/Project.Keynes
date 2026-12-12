@@ -80,6 +80,13 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
                 item["dispatched"] = flow.dispatched;
                 item["local_orders"] = flow.local_orders;
                 item["remaining"] = flow.remaining;
+                static constexpr const char *codes[] = {"disconnected", "carriers", "lift", "transit", "ordered",
+                    "competition", "storage", "funds", "market", "overload"};
+                static_assert(sizeof(codes) / sizeof(*codes) == pk::MilitaryFront::SupplyFlow::REASONS);
+                Dictionary reasons;
+                for (size_t i = 0; i < flow.blocked.size(); ++i)
+                    if (flow.blocked[i]) reasons[codes[i]] = flow.blocked[i];
+                item["reasons"] = reasons;
                 supply.push_back(item);
             }
             row["supply_flow"] = supply;

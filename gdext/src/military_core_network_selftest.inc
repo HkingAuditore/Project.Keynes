@@ -37,6 +37,17 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
         group.armies = {c.army_handle(army)}; c._corps.push_back(group);
     }
     std::vector<MilitaryIntent> out;
+    using Flow = MilitaryFront::SupplyFlow;
+    auto reasons = [](const MilitaryCore &world, int reason) {
+        int64_t sum = 0;
+        for (const auto &f : world._fronts) for (auto &flow : f.supply[0]) {
+            int64_t accounted = 0;
+            for (auto amount : flow.blocked) accounted += amount;
+            if (accounted != flow.remaining) return int64_t(-1);
+            sum += flow.blocked[reason];
+        }
+        return sum;
+    };
     auto remote = sim;
     auto &r = remote.core;
     auto &rd = remote.dg;
@@ -47,6 +58,9 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(r.purchase_orders().size() == 1 && r.purchase_orders()[0].intent.cell == merchant &&
         r.purchase_orders()[0].destination_cell == source && r.purchase_orders()[0].intent.count == 400,
         "warehouse without merchant buys from a reachable domestic neighbor");
+    ST_CHECK(reasons(r, Flow::ORDERED) == 400 && reasons(r, Flow::STORAGE) == 600 &&
+        r.inventory_by_good(0).at(0).ordered == 400 && !r.inventory_by_good(0).at(0).warehouse,
+        "unpaid refill covers only 400 of the 1000 units, not inventory");
     auto pending = r.encode();
     ST_CHECK(r.restore(pending.data(), pending.size(), remote.error) && r.encode() == pending,
         "remote order survives restore before settlement: " + remote.error);
@@ -59,6 +73,17 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(r.purchase_orders().empty() && !r.ledger_stock_total() && r.ledger_transit_total() == 400 &&
         r._policies[0].network.committed == 400 && !r.report().reconcile_delta,
         "paid incoming cargo reserves space and cannot be resold or dispatched");
+    const auto incoming = r.inventory_by_good(0).at(0);
+    ST_CHECK(reasons(r, Flow::TRANSIT) == 400 && !reasons(r, Flow::ORDERED) && incoming.transit == 400 &&
+        incoming.earliest == r.shipments()[0].eta_day && !incoming.ordered && r.inventory_by_good(1).empty(),
+        "paid inbound cargo is not a second unfilled order or another country's stock");
+    auto late = r;
+    late._last_day = incoming.earliest;
+    ST_CHECK(late.inventory_by_good(0).at(0).delayed == 400 && late.inventory_by_good(0).at(0).earliest == -1,
+        "a missed arrival never promises a date in the past");
+    late._shipments[0].blocked_days = 1;
+    ST_CHECK(late.inventory_by_good(0).at(0).blocked == 400 && !late.inventory_by_good(0).at(0).delayed,
+        "blocked is exclusive of delayed");
     pending = r.encode();
     ST_CHECK(r.restore(pending.data(), pending.size(), remote.error) && r.encode() == pending,
         "incoming warehouse convoy survives restore: " + remote.error);
@@ -67,9 +92,15 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     r.reconcile_ledger();
     ST_CHECK(r.stock_get(MILITARY_LOT_WAREHOUSE, source, 0, 0) == 400 && !r.ledger_transit_total() &&
         !r._policies[0].network.committed && !r.report().reconcile_delta, "arrival frees exactly one inbound reservation");
+    auto poor = sim;
+    poor.dg.country_cash[0] = 100;
+    poor.core.run_procurement(poor.dg, out);
+    ST_CHECK(reasons(poor.core, Flow::FUNDS) == 900 && reasons(poor.core, Flow::ORDERED) == 100 &&
+        !poor.core._policies[0].network.short_supply, "partial purchase with sellable stock is a funding gap");
     auto empty = sim;
     empty.dg.market_sellable[0] = 0;
     empty.core.run_procurement(empty.dg, out);
+    ST_CHECK(reasons(empty.core, Flow::MARKET) == 1000, "unavailable supply assigned exactly once");
     ST_CHECK(empty.core._policies[0].network.short_supply && !empty.core._policies[0].network.short_lift,
         "empty markets do not claim transport congestion");
     c.run_procurement(d, out);
@@ -126,7 +157,26 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     limited.stock_add(MILITARY_LOT_WAREHOUSE, source, 0, 0, 1600);
     limited.stock_add(MILITARY_LOT_HAULAGE, source, 0, 1, 80);
     limited._ledger_received += 1680;
+    auto double_block = congested;
+    auto &stalled = double_block.core;
+    stalled.stock_add(MILITARY_LOT_HAULAGE, source, 0, 1, -100);
+    stalled._ledger_consumed += 100;
+    stalled._policies[0].transport_policy = 0;
+    stalled.run_procurement(double_block.dg, out); stalled.reconcile_ledger();
+    const auto &block = stalled._policies[0].network;
+    ST_CHECK(reasons(stalled, Flow::CARRIERS) == 2000 && !reasons(stalled, Flow::LIFT),
+        "stocked but unprovisioned cargo is not attributed to the market or outbound capacity");
+    ST_CHECK(!block.short_lift && block.short_carriers && !block.short_funds && !block.dispatched &&
+        !stalled.report().reconcile_delta, "no cargo competes for lift until actual carrier provisions exist");
+    auto over = congested;
+    auto &crowd = over.core;
+    const auto many = make_exploration_army(crowd, 0, cell_at(11, 10), 2000);
+    ST_CHECK(many >= 0, "overload holder");
+    crowd._corps[0].armies.push_back(crowd.army_handle(many));
+    crowd.run_procurement(over.dg, out);
+    ST_CHECK(reasons(crowd, Flow::OVERLOAD) > 0, "daily minimum above full ration throughput identifies overload");
     limited.run_procurement(congested.dg, out); limited.reconcile_ledger();
+    ST_CHECK(!reasons(limited, Flow::OVERLOAD), "thirty days of reserve are not one day of deployment");
     auto &traffic = limited._policies[0].network;
     ST_CHECK(traffic.short_lift && !traffic.short_carriers && traffic.dispatched == traffic.capacity &&
         traffic.occupied == traffic.capacity && traffic.used == 2000 - traffic.dispatched && !limited.report().reconcile_delta,
@@ -175,6 +225,10 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     };
     ST_CHECK(check(sim, 1) && check(reverse, 0), "reversing priority changes real shipments but protects both daily minimums");
     c.reconcile_ledger();
+    ST_CHECK(reasons(c, Flow::COMPETITION) == 90 && reasons(reverse.core, Flow::COMPETITION) == 90 &&
+        c._fronts[0].supply[0][0].blocked[Flow::COMPETITION] == 90 &&
+        reverse.core._fronts[1].supply[0][0].blocked[Flow::COMPETITION] == 90,
+        "only the 90 displaced units follow the priority reversal; no shortage is counted twice");
     ST_CHECK(c._policies[0].network.occupied == 400 && c._policies[0].network.used == 0 &&
         c._policies[0].network.dispatched == 400 && c.report().reconcile_delta == 0,
         "published handling points distinguish stock from occupied freight");

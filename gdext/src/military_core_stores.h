@@ -185,6 +185,13 @@ struct MilitaryStockRow {
     int64_t qty = 0;   // GOODS_SCALE
 };
 
+// Read-only projection, in physical milli-goods. A negative key is an
+// equipment category, not a dense economy good. Orders never enter custody.
+struct MilitaryInventory {
+    int64_t local = 0, warehouse = 0, carriers = 0, transit = 0, ordered = 0;
+    int64_t blocked = 0, delayed = 0, earliest = -1;
+};
+
 struct MilitaryShipment {
     uint64_t id = 0;
     int32_t country_slot = -1;
@@ -242,6 +249,8 @@ struct MilitaryFront {
     // Daily gross flows, in need units. Never read to make the next decision.
     struct SupplyFlow {
         int64_t requested = 0, dispatched = 0, local_orders = 0, remaining = 0;
+        enum Reason { DISCONNECTED, CARRIERS, LIFT, TRANSIT, ORDERED, COMPETITION, STORAGE, FUNDS, MARKET, OVERLOAD, REASONS };
+        std::array<int64_t, REASONS> blocked{}; // disjoint need units, sum == remaining
     };
     std::array<SupplyFlow, MILITARY_MAX_SUPPLY_CLASSES> supply[2]{};
     // Last conflicting order absorbed on this side. A fresh order acknowledges it.

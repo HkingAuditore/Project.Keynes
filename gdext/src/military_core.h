@@ -168,6 +168,7 @@ public:
     const std::vector<MilitaryTrainingOrder> &training() const { return _training; }
     const std::vector<MilitaryCountryPolicy> &policies() const { return _policies; }
     const std::vector<MilitaryCellState> &cell_states() const { return _cell_states; }
+    std::map<int32_t, MilitaryInventory> inventory_by_good(int32_t country) const;
     const std::vector<MilitaryStockRow> &stocks() const { return _stocks; }
     const std::vector<MilitaryPurchaseOrder> &purchase_orders() const { return _purchase_orders; }
     const std::vector<MilitaryBattleLogRow> &battle_log() const { return _battle_log; }

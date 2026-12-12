@@ -340,6 +340,21 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         network["short_funds"] = policy.network.short_funds;
         network["short_lift"] = policy.network.short_lift;
         network["short_carriers"] = policy.network.short_carriers;
+        Array inventory;
+        for (const auto &[good, metric] : core->inventory_by_good(slot)) {
+            Dictionary item;
+            item["good"] = good;
+            item["local"] = metric.local;
+            item["warehouse"] = metric.warehouse;
+            item["carriers"] = metric.carriers;
+            item["transit"] = metric.transit;
+            item["ordered"] = metric.ordered;
+            item["blocked"] = metric.blocked;
+            item["delayed"] = metric.delayed;
+            item["earliest"] = metric.earliest;
+            inventory.push_back(item);
+        }
+        network["inventory"] = inventory;
         out["supply_network"] = network;
         out["transport_policy"] = int32_t(policy.transport_policy);
         out["reserve_coverage"] = coverage;

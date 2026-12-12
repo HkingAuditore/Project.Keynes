@@ -5,6 +5,7 @@ struct SupplyNetwork {
     MilitaryCore &core;
     const MilitaryWorldDigest &view;
     DemandScratch &ds;
+    using Flow = MilitaryFront::SupplyFlow;
     struct Assignment {
         int entry;
         MilitaryFront::SupplyFlow *flow;
@@ -14,11 +15,13 @@ struct SupplyNetwork {
     struct Claim {
         uint64_t front, corps;
         int32_t entry, priority;
-        int64_t minimum, gap, share = 0;
+        int64_t minimum, gap, share = 0, displaced = 0;
+        Flow *flow = nullptr;
     };
     struct Depot {
         int32_t cell = -1, owner = -1, component = -1;
         std::vector<int32_t> offers;
+        bool carrier_limited = false;
         int64_t space = 0, lift = 0, handling = 0, receiving = 0;
         int64_t provision_target = 0, provisions = 0, spent_lift = 0;
     };
@@ -26,6 +29,7 @@ struct SupplyNetwork {
         std::vector<int> stores;
         std::array<std::vector<Claim>, MILITARY_MAX_SUPPLY_CLASSES> claims;
         std::array<int64_t, MILITARY_MAX_SUPPLY_CLASSES> pending{};
+        std::array<std::array<int64_t, Flow::REASONS>, MILITARY_MAX_SUPPLY_CLASSES> blocked{};
     };
     std::vector<Depot> nodes;
     std::vector<Component> networks;
@@ -174,7 +178,7 @@ struct SupplyNetwork {
             const auto days = c.catalog().reserve_days[c._policies[e.country].reserve_policy];
             const int64_t minimum = e.cls == MILITARY_SUPPLY_RATION ? std::max<int64_t>(0,
                 holder.want[e.cls] / days - holder.held[e.cls] - e.in_flight) : 0;
-            networks[node.component].claims[e.cls].push_back({f->id, g.id, (int)i, priority, std::min(e.want, minimum), e.want});
+            networks[node.component].claims[e.cls].push_back({f->id, g.id, (int)i, priority, std::min(e.want, minimum), e.want, 0, 0, assignments.back().flow});
         }
     }
     // Capped weighted proportional shares. Distribute integer residuals in
@@ -244,9 +248,9 @@ struct SupplyNetwork {
             for (const auto good : carrier_goods())
                 node.provisions += core.stock_get(MILITARY_LOT_HAULAGE, node.cell, node.owner, good);
             node.provision_target = (std::min(ready, node.lift) + points_per_provision - 1) / points_per_provision;
-            auto &report = core._policies[node.owner].network;
-            if (ready > node.lift) ++report.short_lift;
-            if (node.provision_target > node.provisions) ++report.short_carriers;
+            // Report only the tighter bound, and only if cargo is left after
+            // the other stores and local purchases have served this demand.
+            node.carrier_limited = node.provisions * points_per_provision < node.lift;
             node.lift = std::min(node.lift, node.provisions * points_per_provision);
         }
         for (auto &net : networks) for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
@@ -265,6 +269,17 @@ struct SupplyNetwork {
                 }
             }
             allocate(claims, available);
+            // Counterfactual uses the very same minima and rounding boundaries;
+            // it is diagnostic only and cannot change dispatch or procurement.
+            if (available > 0 && std::any_of(claims.begin(), claims.end(), [&](const Claim &a) {
+                    return a.priority != claims.front().priority;
+                })) {
+                auto equal = claims;
+                for (auto &a : equal) { a.priority = 0; a.share = 0; }
+                allocate(equal, available);
+                for (size_t i = 0; i < claims.size(); ++i)
+                    claims[i].displaced = std::max<int64_t>(0, equal[i].share - claims[i].share);
+            }
             for (int index : net.stores) {
                 auto &node = nodes[index];
                 if (node.lift < weights[cls]) continue;
@@ -319,8 +334,23 @@ struct SupplyNetwork {
             const auto &e = ds.entries[a.entry];
             a.flow->requested += e.want;
             a.flow->remaining += e.want - e.sourced;
-            if (a.disconnected && e.want > e.sourced && core._policies[e.country].network.warehouses)
-                ++core._policies[e.country].network.disconnected;
+            if (!a.disconnected || e.want <= e.sourced) continue;
+            auto &report = core._policies[e.country].network;
+            if (report.warehouses) {
+                a.flow->blocked[Flow::DISCONNECTED] += e.want - e.sourced;
+                ++report.disconnected;
+            } else {
+                bool priced_out = false;
+                const auto quota = ds.quota_left[e.country], cash = ds.cash_left[e.country];
+                for (int i = e.reach_begin; i < e.reach_end; ++i) {
+                    const auto row = ds.reach[i].row;
+                    if (ds.row_left[row] > 0 && procurement_wallet(1, core._md_row_price[row]) >
+                        (quota < 0 ? cash : std::min(cash, quota))) priced_out = true;
+                }
+                a.flow->blocked[priced_out ? Flow::FUNDS : Flow::MARKET] += e.want - e.sourced;
+                if (priced_out) ++report.short_funds;
+                else ++report.short_supply;
+            }
         }
         for (const auto &a : assignments)
             a.flow->local_orders = a.flow->requested - a.flow->remaining - a.flow->dispatched;
@@ -339,21 +369,25 @@ struct SupplyNetwork {
     }
     void replenish(std::vector<MilitaryIntent> &out) {
         if (nodes.empty()) return;
-        auto reserve = [&](int cell, int country, int good, int64_t qty) {
+        auto reserve = [&](int cell, int country, int good, int64_t qty, int reason) {
             if (size_t(cell) >= region.size() || region[cell] < 0) return;
             auto &node = nodes[region[cell]];
             if (node.owner != country || node.cell != cell) return;
             for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
                 if (class_index_of_good(core.catalog(), cls, good) < 0) continue;
                 node.space -= qty * weights[cls];
-                networks[node.component].pending[cls] += class_units_of(qty, yield_for(cls, good));
+                auto &net = networks[node.component];
+                const auto units = class_units_of(qty, yield_for(cls, good));
+                net.pending[cls] += units;
+                if (reason < 0) reason = node.carrier_limited ? Flow::CARRIERS : Flow::LIFT;
+                net.blocked[cls][reason] += units;
                 break;
             }
         };
         for (const auto &row : core.stocks()) if (row.holder_kind == MILITARY_LOT_WAREHOUSE)
-            reserve(row.holder, row.country_slot, row.good, row.qty);
+            reserve(row.holder, row.country_slot, row.good, row.qty, -1);
         for (const auto &s : core.shipments()) {
-            if (s.dest_kind == MILITARY_LOT_WAREHOUSE) reserve(s.dest, s.country_slot, s.good, s.qty);
+            if (s.dest_kind == MILITARY_LOT_WAREHOUSE) reserve(s.dest, s.country_slot, s.good, s.qty, Flow::TRANSIT);
             if (s.dest_kind == MILITARY_LOT_HAULAGE && size_t(s.dest) < region.size() && region[s.dest] >= 0) {
                 auto &node = nodes[region[s.dest]];
                 if (node.cell == s.dest && node.owner == s.country_slot) node.provisions += s.qty;
@@ -362,7 +396,7 @@ struct SupplyNetwork {
         for (const auto &order : core.purchase_orders()) {
             const auto slot = core.country_slot_for_handle(order.intent.country_a);
             if (order.dest_kind == MILITARY_LOT_WAREHOUSE)
-                reserve(order.dest, slot, order.stock_good, order.intent.count);
+                reserve(order.dest, slot, order.stock_good, order.intent.count, Flow::ORDERED);
             if (order.dest_kind == MILITARY_LOT_HAULAGE && size_t(order.dest) < region.size() && region[order.dest] >= 0) {
                 auto &node = nodes[region[order.dest]];
                 if (node.cell == order.dest && node.owner == slot) node.provisions += order.intent.count;
@@ -390,7 +424,7 @@ struct SupplyNetwork {
             auto &quota = ds.quota_left[node.owner];
             int64_t need = node.provision_target - node.provisions;
             if (need <= 0) continue;
-            if (!budget) { ++policy.network.short_funds; continue; }
+            if (!budget) continue;
             for (int row : node.offers) {
                 if (need <= 0) break;
                 const int good = core._md_row_good[row];
@@ -414,13 +448,14 @@ struct SupplyNetwork {
                 const auto &e = ds.entries[a.entry];
                 gap += e.want - e.sourced;
             }
-            if (gap <= 0) continue;
+            if (net.claims[cls].empty()) continue;
             const int owner = nodes[net.stores.front()].owner;
             bool room = false;
             bool unaffordable = false;
             auto &cash = ds.cash_left[owner], &quota = ds.quota_left[owner];
             for (int index : net.stores) {
                 auto &node = nodes[index];
+                if (gap <= 0) break;
                 if (node.space < weights[cls]) continue;
                 for (int row : node.offers) {
                     if (gap <= 0) break;
@@ -429,9 +464,12 @@ struct SupplyNetwork {
                     if (price <= 0 || class_index_of_good(core.catalog(), cls, good) < 0) continue;
                     const auto y = yield_for(cls, good);
                     const auto budget = quota < 0 ? cash : std::min(cash, quota);
-                    if (ds.row_left[row] && budget < procurement_wallet(1, price)) unaffordable = true;
+                    const auto minimum = (MILITARY_Q16 + int64_t(y) - 1) / y;
+                    const auto affordable = mul_div(budget, MILITARY_GOODS_SCALE, price);
+                    if (ds.row_left[row] >= minimum && affordable < ds.row_left[row] &&
+                        affordable < node.space / weights[cls]) unaffordable = true;
                     const auto qty = std::min({ds.row_left[row], node.space / weights[cls],
-                        mul_div(budget, MILITARY_GOODS_SCALE, price), (gap * MILITARY_Q16 + y - 1) / y});
+                        affordable, (gap * MILITARY_Q16 + y - 1) / y});
                     const auto units = class_units_of(qty, y);
                     if (units <= 0) continue;
                     MilitaryIntent buy;
@@ -443,15 +481,56 @@ struct SupplyNetwork {
                         quota -= buy.amount;
                         core._policies[node.owner].procurement_budget_used += buy.amount;
                     }
+                    net.blocked[cls][Flow::ORDERED] += units;
                     inbound(node, buy, MILITARY_LOT_WAREHOUSE, out);
                 }
                 room |= node.space >= weights[cls];
                 if (gap <= 0) break;
             }
-            if (gap > 0) {
-                auto &report = core._policies[owner].network;
-                if (!room) ++report.short_storage;
-                else if (unaffordable || cash <= 0 || quota == 0) ++report.short_funds;
+            // Attribute once after every source had its chance. Allocate each
+            // obstruction in stable claim order; no store can count a second
+            // store's fulfilled demand, and paid transit is never a new order.
+            auto &report = core._policies[owner].network;
+            auto &pool = net.blocked[cls];
+            // Attribute overload only when even an empty network dedicated
+            // entirely to the highest-yield ration cannot cover one day. Do
+            // not use the multi-day reserve target as a daily requirement.
+            int64_t overload = 0;
+            if (cls == MILITARY_SUPPLY_RATION && pool[Flow::LIFT]) {
+                int best = 0;
+                for (auto good : core.catalog().supply_goods[cls]) best = std::max(best, yield_for(cls, good));
+                int64_t unmet = 0;
+                for (const auto &a : net.claims[cls]) {
+                    overload += a.minimum;
+                    unmet += std::max<int64_t>(0, a.minimum - ds.entries[a.entry].sourced);
+                }
+                for (int index : net.stores) {
+                    const auto &node = nodes[index];
+                    overload -= class_units_of(std::min(node.handling, node.receiving) / weights[cls], best);
+                }
+                overload = std::clamp<int64_t>(overload, 0, std::min(unmet, pool[Flow::LIFT]));
+                pool[Flow::LIFT] -= overload;
+            }
+            const auto missing = !room ? Flow::STORAGE : unaffordable ? Flow::FUNDS : Flow::MARKET;
+            for (const auto &a : net.claims[cls]) {
+                const auto &e = ds.entries[a.entry];
+                int64_t left = e.want - e.sourced;
+                auto &reasons = a.flow->blocked;
+                const auto excess = std::min(overload, std::max<int64_t>(0, a.minimum - e.sourced));
+                reasons[Flow::OVERLOAD] += excess; left -= excess; overload -= excess;
+                for (auto reason : {Flow::CARRIERS, Flow::LIFT, Flow::TRANSIT, Flow::ORDERED}) {
+                    const auto take = std::min(left, pool[reason]);
+                    if (!take) continue;
+                    reasons[reason] += take; pool[reason] -= take; left -= take;
+                    if (reason == Flow::CARRIERS) ++report.short_carriers;
+                    if (reason == Flow::LIFT) ++report.short_lift;
+                }
+                const auto displaced = std::min(left, a.displaced);
+                reasons[Flow::COMPETITION] += displaced; left -= displaced;
+                if (!left) continue;
+                reasons[missing] += left;
+                if (missing == Flow::STORAGE) ++report.short_storage;
+                else if (missing == Flow::FUNDS) ++report.short_funds;
                 else ++report.short_supply;
             }
         }

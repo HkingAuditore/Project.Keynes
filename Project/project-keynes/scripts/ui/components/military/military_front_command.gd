@@ -8,6 +8,11 @@ const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "暂停�
 	"无可用路线", "撤回中", "等待规划路线", "交战中", "等待补员", "没有可用的本国驻地，无法撤回"]
 var submit: Callable
 const SUPPLY_CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
+const SHORTAGES := {
+	"disconnected": "陆路不通", "carriers": "缺载运物资", "lift": "运力不足", "transit": "运往仓库途中",
+	"ordered": "补仓待结算", "competition": "其他战线优先", "storage": "仓容不足", "funds": "采购资金不足",
+	"market": "货源不足", "overload": "部署超过单日口粮运力",
+}
 const PRIORITIES := ["低", "普通", "高", "极高"]
 var _objective := OptionButton.new()
 var _landmarks := {}
@@ -166,7 +171,14 @@ func _show_selection() -> void:
 	for flow in line.get("supply_flow", []):
 		_summary.text += "\n%s　净申请 %d　仓库实发 %d　就地订单 %d　尚缺 %d" % [
 			SUPPLY_CLASSES[flow.class_id], flow.requested, flow.dispatched, flow.local_orders, flow.remaining]
-	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。"
+		var details := PackedStringArray()
+		var reasons: Dictionary = flow.get("reasons", {})
+		for code in SHORTAGES:
+			if reasons.get(code, 0) > 0:
+				details.append("%s %d" % [SHORTAGES[code], reasons[code]])
+		if not details.is_empty():
+			_summary.text += "\n　缺口去向：" + "，".join(details)
+	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。其他战线优先仅统计与同优先级分配相比减少的份额。"
 	if line.get("uncovered", false):
 		_summary.text += "\n无人覆盖：请派遣军团。其他战线的军团不会自动调来。"
 	match line.get("objective_notice", 0):
