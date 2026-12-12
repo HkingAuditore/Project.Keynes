@@ -8,8 +8,7 @@
     //
     // Per-cell committed view, filled from the bound population SoA without
     // building any Godot value. Every lane is resized to `cell_count()`.
-    using MilitaryCellView = EconomyMilitaryCellView;
-    void military_read_cell_view(MilitaryCellView &out, int32_t good_count = 0) const;
+    void military_read_cell_view(EconomyMilitaryCellView &out, int32_t good_count = 0) const;
     bool military_read_state_buildings(std::vector<int32_t> &out_cells,
         std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles,
         std::vector<int64_t> &out_units) const;

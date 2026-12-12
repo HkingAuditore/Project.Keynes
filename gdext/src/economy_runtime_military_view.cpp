@@ -50,7 +50,7 @@ int32_t NativeEconomyRuntime::military_soldier_profession() {
 }
 
 void NativeEconomyRuntime::military_read_cell_view(
-        MilitaryCellView &out, int32_t good_count) const {
+        EconomyMilitaryCellView &out, int32_t good_count) const {
     (void)good_count;  // reserved: per-good head lanes are not needed by v1
     const int32_t cells = std::max(0, cell_count());
     const size_t want = static_cast<size_t>(cells);
