@@ -808,6 +808,10 @@ epoch 的 mint/burn；先判断 opening snapshot 是否已包含该变化。回�
 `tests/economy/military_deferred_cash_conservation_test.gd`，同时验证真实待回执行恢复、
 防重、后续经济结算与三项守恒；只观察军事回执成功不足以证明账目正确。
 
+## 军团、模板与整档边界
+
+`corps.create/template/edit/remove` 通过玩家命令封口，`other` 为复制源或编辑目标，`int_pairs` 按兵种索引严格递增、人数为正；名称最多 48 个 Unicode 标量。军团与模板共享递增身份，复制后定额独立，不能把定额记为人员。UI 使用国家发布帧的 `corps` / `corps_templates`，不把受理回执当成已生效。军事 2.0 只支持新开局：PKMI v8 第 27 节为必备名册；整档先核验 MILB、核心版本、节边界和 MDJ1，原生临时对象校验通过才安装。国家末格割让与注销必须同批；不得对已转入军事库存的采购再扣国库。
+
 ## 军事预算份额与季节地形重推
 
 后台保存总预算、军饷、维持和采购四项份额。季节仅改变地表覆盖时，`MilitaryFacade.set_terrain()`

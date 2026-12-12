@@ -1,3 +1,10 @@
+## 军事 2.0 M1 / M2：发布、注销与军团登记（2026-12-13）
+
+- `0fbf80031` 固定一次发布帧，ACTIVE 下缺帧不回读；直接 step/restore 拒绝且不改变军务字节。`c966565cf` 纠正成交转移后再次扣国库导致次日主权批次整体拒绝；运输事件不跨世界继承临时戳。
+- `2412f587d` 末格割让走国家注销；回放先后暴露 `ideology_country_generation_mismatch`、`ideology_save_country_invalid`、`ideology_pod_country_truncated`。旧民意只允许同槽上一代与较早时点；PKID 固定宽度空位与 POD 空位分别编码。原生拒绝跳代、错槽、同日旧身份；注销后的 POD 自测往返通过。
+- `c2e34d9e5` SCons Windows template_debug、核心双轮 1500 日、`check_save_contracts.py` 通过。`background_daily_military_replay_test` 4062 项，D20/31/57 子进程加载至 D80 与连续运行逐日对照（含 PKMI）；`runtime_review_military_test` 61 项、`military_procurement_pod_test` 10 项通过。此前一次 D8 取档未返回完整包，保留失败诊断，未改变时间上限。
+- `6a98b0216` 真实 `military_front_publication_test` 34 项通过，既有 `military_target_commit_test` 通过。军团当前仅组织与定额；补员、正式战线、跨域回归和评审仍在进行。已知 `military_config_command_test` 存根仍预期前台合成全部份额，实际前台转发单项、后台按稳定 ID 合成，待替换为真实链路。
+
 ## 军事 2.0 M0：区域任务（2026-12-13）
 
 - `62a72b34f`：首国 33 个区域使次国无法获得首次评估，原生测试先红。按活跃归属、上次评估日和稳定编号调度后，第二国当日获得额度，首国积压次日评估。友方驻守从只写目标改为实际下发路径，行军与到达不再覆盖长期任务；玩家后续成功改派仍能终止旧任务。
