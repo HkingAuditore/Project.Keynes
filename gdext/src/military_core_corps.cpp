@@ -19,8 +19,8 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd) {
             [](const MilitaryCorps &c, uint64_t id) { return c.id < id; });
         if (it == core._corps.end() || it->id != cmd.other || it->country != cmd.country)
             return "corps_unknown";
-        if (cmd.op == MCMD_CORPS_REMOVE)
-            return it->armies.empty() && it->incoming.empty() ? nullptr : "corps_return_required";
+        if (it->closing) return "corps_closing";
+        if (cmd.op == MCMD_CORPS_REMOVE) return nullptr;
         if (creating) {
             if (!cmd.ints.empty()) return "corps_ambiguous_source";
             quotas = &it->quotas;
@@ -58,7 +58,15 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     }
     auto it = std::lower_bound(_corps.begin(), _corps.end(), cmd.other,
         [](const MilitaryCorps &c, uint64_t id) { return c.id < id; });
-    if (cmd.op == MCMD_CORPS_REMOVE) { _corps.erase(it); return; }
+    if (cmd.op == MCMD_CORPS_REMOVE) {
+        if (it->armies.empty() && it->incoming.empty()) _corps.erase(it);
+        else {
+            it->closing = true;
+            it->front = 0;
+            it->quotas.clear();
+        }
+        return;
+    }
     if (cmd.op != MCMD_CORPS_EDIT) {
         MilitaryCorps row;
         row.id = _next_corps_id++;

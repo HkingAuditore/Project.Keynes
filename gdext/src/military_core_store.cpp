@@ -141,6 +141,8 @@ void MilitaryCore::destroy_army(int32_t army_slot) {
     const size_t s = (size_t)army_slot;
     const auto handle = army_handle(army_slot);
     for (auto &row : _corps) {
+        row.returns.erase(std::remove_if(row.returns.begin(), row.returns.end(),
+            [handle](const auto &move) { return move.army == handle; }), row.returns.end());
         row.incoming.erase(std::remove(row.incoming.begin(), row.incoming.end(), handle), row.incoming.end());
         auto &members = row.armies;
         members.erase(std::remove(members.begin(), members.end(), handle), members.end());

@@ -71,7 +71,7 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
     tmp._next_corps_id = r.u64();
     const uint32_t count = r.u32();
     if (!tmp._next_corps_id || tmp._next_corps_id > INT64_MAX || count > 65536 ||
-        count > r.section_remaining() / 42) return false;
+        count > r.section_remaining() / 47) return false;
     std::vector<uint8_t> assigned(tmp._armies.active.size(), 0);
     uint64_t last = 0;
     for (uint32_t i = 0; i < count; ++i) {
@@ -109,6 +109,21 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
                 assigned[slot] = 1;
                 list->push_back(handle);
             }
+        }
+        const auto closing = r.u8();
+        const auto returning = r.u32();
+        if (closing > 1 || (closing && (row.is_template || !row.quotas.empty() || row.front)) ||
+            returning > row.armies.size() + row.incoming.size()) return false;
+        row.closing = closing != 0;
+        for (uint32_t n = 0; n < returning; ++n) {
+            MilitaryCorpsReturn move{r.u64(), r.i32(), r.i64()};
+            int32_t slot = -1;
+            if (!tmp.resolve_army(move.army, slot) || assigned[slot] != 1 || move.count <= 0 ||
+                move.cell != tmp._armies.cell[slot] || tmp.army_lane_pending(slot) ||
+                (std::find(row.armies.begin(), row.armies.end(), move.army) == row.armies.end() &&
+                 std::find(row.incoming.begin(), row.incoming.end(), move.army) == row.incoming.end())) return false;
+            assigned[slot] = 2;
+            row.returns.push_back(move);
         }
         tmp._corps.push_back(std::move(row));
     }

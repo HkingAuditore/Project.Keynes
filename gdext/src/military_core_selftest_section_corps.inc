@@ -102,5 +102,22 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(core._armies.target_cell[moving] == cell_at(6, 12) && core._armies.cell[moving] == remote &&
         roster[1].incoming.size() == 1 && core.country_soldiers(0) == 44,
         "the same in-flight batch retargets the moving corps without duplicating personnel");
+    MilitaryCommand close;
+    close.op = MCMD_CORPS_REMOVE; close.country = handle_for(0); close.other = roster[1].id;
+    core.apply_corps(close);
+    core._lane_intents.clear();
+    core.run_corps_reinforcement(view);
+    ST_CHECK(roster[1].closing && roster[1].returns.size() == 2 && core.country_soldiers(0) == 44,
+        "disband retains the moving batch and settled members until return receipts");
+    const auto returning = core.encode();
+    ST_CHECK(restored.restore(returning.data(), returning.size(), error) && restored.encode() == returning &&
+        restored._corps[1].returns.size() == 2, "in-flight disband survives save");
+    auto rejected = roster[1].returns.front();
+    MilitaryIntentReceipt reject;
+    reject.kind = MILITARY_INTENT_ARMY_DISEMBARK; reject.source_id = rejected.army;
+    reject.cell = rejected.cell; reject.ok = 0;
+    core.reconcile_receipts({reject});
+    ST_CHECK(roster[1].returns.size() == 1 && core.country_soldiers(0) == 44 &&
+        core.corps_member(rejected.army), "failed return cannot erase soldiers or dissolve their corps");
     return true;
 }

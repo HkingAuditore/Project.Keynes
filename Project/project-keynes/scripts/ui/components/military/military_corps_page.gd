@@ -138,18 +138,25 @@ func _sync_summary() -> void:
 		if _selector.get_item_metadata(index) == _selected:
 			_selector.select(index)
 	var row: Dictionary = _rows.get(_selected, {})
-	_delete.visible = _selected != 0
+	var closing := bool(row.get("closing", false))
+	_save.disabled = closing
+	_delete.visible = _selected != 0 and not closing
 	_delete.text = "删除模板" if row.get("template", false) else "解散军团"
 	_confirm = false
 	_save.text = "保存编制" if _selected else "创建军团"
 	if not _selected:
 		_details.text = "从空白编制开始，或选择现有军团、模板后复制编制。"
+	elif closing:
+		_details.text = "解散中　·　尚有 %d 人等待返回驻地，结算后撤销名册。" % (row.actual_heads + row.incoming_heads)
 	elif row.template:
 		_details.text = "模板定额 %d 人　·　修改不会影响已建军团" % row.target_heads
 	else:
 		_details.text = "实到 %d / %d 人　·　在途 %d 人　·　待补 %d 人　·　下辖 %d 支部队" % [
 			row.actual_heads, row.target_heads, row.get("incoming_heads", 0),
 			row.get("unassigned_heads", 0), row.army_handles.size()]
+
+		if row.get("returning_heads", 0) > 0:
+			_details.text += "　·　缩编返驻 %d 人" % row.returning_heads
 
 
 func _select(id: int) -> void:

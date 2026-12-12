@@ -590,6 +590,11 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto v : row.armies) w.u64(v);
         w.u32(uint32_t(row.incoming.size()));
         for (auto v : row.incoming) w.u64(v);
+        w.u8(row.closing);
+        w.u32(uint32_t(row.returns.size()));
+        for (const auto &move : row.returns) {
+            w.u64(move.army); w.i32(move.cell); w.i64(move.count);
+        }
     }
     w.end();
     w.u16(kSection_End);

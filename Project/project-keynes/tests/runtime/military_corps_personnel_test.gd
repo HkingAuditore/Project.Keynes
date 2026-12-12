@@ -20,7 +20,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var saw_pending := false
 	var saw_full := false
 	var identity := 0
-	for day in range(1, 26):
+	for day in range(1, 32):
 		if day <= 6:
 			scenario.issue_for_day(day)
 		_publish_day(host, clock, day)
@@ -37,6 +37,11 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			continue
 		var snap := military.country_snapshot(scenario._player)
 		var rows: Array = snap.get("corps", [])
+		if (day >= 27 and rows.is_empty()) or day >= 29:
+			_expect("disband returns all personnel before deleting the organization on D%d" % day,
+				rows.is_empty() and snap.soldiers_total == 4 and snap.soldiers_garrisoned == 4
+				and snap.soldiers_in_armies == 0)
+			continue
 		_expect("one persistent organization on D%d" % day, rows.size() == 1)
 		if rows.size() != 1:
 			break
@@ -48,9 +53,25 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		print("CORPS_FLOW day=%d total=%d garrison=%d arrived=%d pending=%d" % [day,
 			snap.soldiers_total, snap.soldiers_garrisoned, actual, pending])
 		_expect("no mint or duplicated claim on D%d" % day, row.id == identity and actual + pending <= 3
-			and actual + pending + row.unassigned_heads == 3 and snap.soldiers_total <= 4
+			and row.unassigned_heads == maxi(0, row.target_heads - actual - pending) and snap.soldiers_total <= 4
 			and snap.soldiers_total == snap.soldiers_garrisoned + actual + pending)
 		saw_pending = saw_pending or pending > 0
+		if day == 22:
+			_expect("surplus remains in custody until return receipt", row.returning_heads == 2 and actual == 3)
+		if day == 27:
+			_expect("disband retains the organization until return receipt", row.closing and row.returning_heads == 1)
+		if day == 21:
+			clock.current_day = 22.0
+			var edit := player.request_command(&"military.corps.edit", {"other": identity, "name": "预备军团",
+				"int_pairs": PackedInt32Array([scenario._militia, 1])})
+			_expect("shrink order sealed for D22", edit.get("effective_day") == 22)
+		if day >= 24 and day <= 26:
+			_expect("surplus returns to garrison on D%d" % day, actual == 1 and snap.soldiers_garrisoned == 3
+				and row.target_heads == 1 and military.army(row.army_handles[0]).lane_population == 1)
+		if day == 26:
+			clock.current_day = 27.0
+			var remove := player.request_command(&"military.corps.remove", {"other": identity})
+			_expect("disband order sealed for D27", remove.get("effective_day") == 27)
 		if actual == 3:
 			var posted := 0
 			for army in row.army_handles:

@@ -261,6 +261,10 @@ void MilitaryCore::trim_army_lots(int32_t army_slot, int64_t allowed) {
 
 void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &receipts) {
     for (const MilitaryIntentReceipt &r : receipts) {
+        if (r.kind == MILITARY_INTENT_ARMY_DISEMBARK) {
+            settle_corps_return(r);
+            continue;
+        }
         if (r.kind == MILITARY_INTENT_PROCURE_GOOD) { settle_purchase(r); continue; }
         // Army personnel lane rows (contract §2.1). A row is bookkeeping only:
         // the heads were booked by Military when the intent was emitted and
@@ -272,7 +276,6 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         // on the row; a merged-away formation never resolves and needs nothing
         // (destroy_army already cleared its bookkeeping).
         if (r.kind == MILITARY_INTENT_ARMY_EMBARK ||
-            r.kind == MILITARY_INTENT_ARMY_DISEMBARK ||
             r.kind == MILITARY_INTENT_ARMY_MERGE_LANES ||
             r.kind == MILITARY_INTENT_ARMY_SPLIT_LANES) {
             int32_t lane_army = -1;

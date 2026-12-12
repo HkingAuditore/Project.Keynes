@@ -8,7 +8,15 @@ namespace pk {
 
 // Templates and field corps share a monotonically allocated namespace. A
 // field corps copies its quotas: editing a template never changes live units.
+struct MilitaryCorpsReturn {
+    uint64_t army = 0;
+    int32_t cell = -1;
+    int64_t count = 0;
+};
+
 struct MilitaryCorps {
+    bool closing = false;
+    std::vector<MilitaryCorpsReturn> returns;
     uint64_t id = 0;
     uint64_t country = 0;
     uint64_t front = 0;
