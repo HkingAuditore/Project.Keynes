@@ -124,6 +124,11 @@ func _run() -> void:
 		return
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
+	for id in ["prepared_staples", "grain", "cloth", "fur", "clothing", "fine_clothing"]:
+		_expect("bridge fixture requires " + id, catalog.good_ids.has(id))
+	var materials := _building_construction_candidate_ids(catalog, "gathering_ground")
+	for id in ["logs", "raw_stone", "clay"]:
+		_expect("construction fixture requires " + id, materials.has(id))
 	_run_transit_notable_person_roundtrip(catalog.duplicate(true))
 	_run_person_claim_roundtrip(catalog.duplicate(true))
 	_run_worker_local_market_procurement(catalog.duplicate(true))
@@ -550,11 +555,10 @@ func _run_mixed_substitute_kit(catalog: Dictionary) -> void:
 		"prepared_staples": 1,
 		"cloth": 1,
 		"clothing": 0,
-		"footwear": 0,
+		"fine_clothing": 0,
 		"logs": 1,
 		"raw_stone": 0,
 		"adobe_brick": 0,
-		"turf_block": 0,
 	}, PackedStringArray(), 1, 1000000000000)
 	var ext: Object = fixture.ext
 	var country_handle := int(fixture.country_handle)
@@ -564,11 +568,11 @@ func _run_mixed_substitute_kit(catalog: Dictionary) -> void:
 	var cloth := good_ids.find("cloth")
 	var fur := good_ids.find("fur")
 	var clothing := good_ids.find("clothing")
-	var footwear := good_ids.find("footwear")
+	var fine_clothing := good_ids.find("fine_clothing")
 	var prepared_staples := good_ids.find("prepared_staples")
-	var bread := good_ids.find("bread")
+	var grain := good_ids.find("grain")
 	var logs := good_ids.find("logs")
-	var bast_fiber := good_ids.find("bast_fiber")
+	var raw_stone := good_ids.find("raw_stone")
 	var families: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
 	if int(families.get("total", 0)) != 1:
 		_expect("mixed substitute fixture has a founder family", false)
@@ -599,7 +603,7 @@ func _run_mixed_substitute_kit(catalog: Dictionary) -> void:
 	var cloth_buffer := 0
 	var fur_buffer := 0
 	var staples_buffer := 0
-	var bread_buffer := 0
+	var grain_buffer := 0
 	var logs_construction := 0
 	var substitute_construction := 0
 	for i in range(cargo_goods.size()):
@@ -612,16 +616,16 @@ func _run_mixed_substitute_kit(catalog: Dictionary) -> void:
 			fur_buffer += quantity
 		elif flag == 1 and int(cargo_goods[i]) == prepared_staples:
 			staples_buffer += quantity
-		elif flag == 1 and int(cargo_goods[i]) == bread:
-			bread_buffer += quantity
+		elif flag == 1 and int(cargo_goods[i]) == grain:
+			grain_buffer += quantity
 		elif flag == 0 and int(cargo_goods[i]) == logs:
 			logs_construction += quantity
-		elif flag == 0 and int(cargo_goods[i]) == bast_fiber:
+		elif flag == 0 and int(cargo_goods[i]) == raw_stone:
 			pass
 		elif flag == 0:
 			substitute_construction += quantity
-	_expect("staple-food need mixes preferred staples with bread",
-		staples_buffer == 1 and bread_buffer > 0)
+	_expect("staple-food need mixes preferred staples with grain",
+		staples_buffer == 1 and grain_buffer > 0)
 	_expect("clothing bridge mixes preferred cloth with fur",
 		cloth_buffer == 1 and fur_buffer > 0)
 	# Which substitute the planner reaches for depends on the authored pool, so
@@ -646,15 +650,13 @@ func _run_aggregate_food_bridge(catalog: Dictionary) -> void:
 	# bridge even when every other staple/protein/produce candidate is absent.
 	var fixture := _make_fixture(catalog, 260833, 1000000, {
 		"prepared_staples": 1000000,
-		"bread": 0,
+		"rice_grain": 0,
 		"grain": 0,
 		"gathered_plants": 0,
 		"potatoes": 0,
-		"game_meat": 0,
 		"meat": 0,
 		"fish": 0,
-		"canned_fish": 0,
-		"dairy_products": 0,
+		"livestock_products": 0,
 		"vegetables": 0,
 		"processed_food": 0,
 	}, stock_only_technology_ids, 1, 1000000000000)
@@ -1067,7 +1069,7 @@ func _run_greenfield_kit_and_return(catalog: Dictionary) -> void:
 	var good_ids: PackedStringArray = catalog.good_ids
 	var clothing_candidates := PackedInt32Array([
 		good_ids.find("cloth"), good_ids.find("fur"),
-		good_ids.find("clothing"), good_ids.find("footwear")])
+		good_ids.find("clothing"), good_ids.find("fine_clothing")])
 	var clothing_quantity := 0
 	for i in range(cargo_qtys.size()):
 		var flag := int(cargo_flags[i]) if i < cargo_flags.size() else 0
@@ -1466,7 +1468,7 @@ func _run_preparing_stock_accumulation(catalog: Dictionary) -> void:
 	var handle := int(started.get("expedition_handle", 0))
 	var all_goods: PackedStringArray = catalog.good_ids
 	var drip := PackedInt32Array()
-	for id in ["fur", "cloth", "clothing", "footwear"]:
+	for id in ["fur", "cloth", "clothing", "fine_clothing"]:
 		var index := all_goods.find(id)
 		if index >= 0:
 			drip.append(index)
@@ -1627,7 +1629,7 @@ func _run_material_topup_departs(catalog: Dictionary) -> void:
 		and int(snap.get("kit_material_missing_units", 0)) > 0
 		and String(snap.get("kit_blocker", "")) == "MATERIALS")
 	var refill := PackedInt32Array()
-	for stable_id in ["reed_bundle"]:
+	for stable_id in ["clay"]:
 		var index := good_ids.find(stable_id)
 		if index >= 0:
 			refill.append(index)
@@ -1650,12 +1652,12 @@ func _run_material_topup_departs(catalog: Dictionary) -> void:
 
 func _run_construction_category_substitute(catalog: Dictionary) -> void:
 	# Every building compiles to one material pool, so a source that never
-	# produced another admitted material can fund the whole bill with reeds.
+	# produced another admitted material can fund the whole bill with clay.
 	var good_ids: PackedStringArray = catalog.good_ids
 	var overrides := {}
 	for stable_id in _building_construction_candidate_ids(catalog, "gathering_ground"):
 		overrides[stable_id] = 0
-	overrides["reed_bundle"] = 1000000
+	overrides["clay"] = 1000000
 	var fixture := _make_fixture(catalog, 260842, 1000000, overrides,
 		PackedStringArray(), 1, 1000000000000)
 	var ext: Object = fixture.ext
@@ -1666,18 +1668,18 @@ func _run_construction_category_substitute(catalog: Dictionary) -> void:
 		"category substitute", 1900)
 	if started.is_empty():
 		return
-	_expect("a source without logs or bast fibre still departs",
+	_expect("a source without logs or stone still departs",
 		bool(started.get("ok", false))
 		and String(started.get("code", "")) != "colonization_preparing")
 	if not bool(started.get("ok", false)):
 		return
 	var cargo := _construction_cargo_of(ext, country_handle,
 		int(started.get("expedition_handle", 0)))
-	var reed_total := int(cargo.get(good_ids.find("reed_bundle"), 0))
-	_expect("the opening kit is built entirely from the stocked reed substitute",
-		reed_total > 0
+	var clay_total := int(cargo.get(good_ids.find("clay"), 0))
+	_expect("the opening kit is built entirely from the stocked clay substitute",
+		clay_total > 0 and cargo.size() == 1
 		and int(cargo.get(good_ids.find("logs"), 0)) == 0
-		and int(cargo.get(good_ids.find("bast_fiber"), 0)) == 0)
+		and int(cargo.get(good_ids.find("raw_stone"), 0)) == 0)
 	_expect("category-substituted departure remains goods-conserved",
 		int(ext.get_economy_report().get("goods_error", -1)) == 0)
 
@@ -1801,11 +1803,11 @@ func _run_zero_stock_partial_kit(catalog: Dictionary) -> void:
 	var cloth := all_goods.find("cloth")
 	var fur := all_goods.find("fur")
 	var clothing := all_goods.find("clothing")
-	var footwear := all_goods.find("footwear")
+	var fine_clothing := all_goods.find("fine_clothing")
 	_expect("preparing snapshot publishes missing goods",
 		bool(snap.get("ok", false)) and not missing_ids.is_empty()
 		and missing_ids.has(cloth) and missing_ids.has(fur)
-		and missing_ids.has(clothing) and missing_ids.has(footwear))
+		and missing_ids.has(clothing) and missing_ids.has(fine_clothing))
 	var cancelled: Dictionary = ext.cancel_family_colonization(
 		country_handle, int(started.expedition_handle), start_day, 602)
 	_expect("cancelling preparation does not extract people",
@@ -1832,7 +1834,7 @@ func _run_zero_stock_partial_kit(catalog: Dictionary) -> void:
 		var quantity := 1000000000
 		if i == fur:
 			quantity = 8000
-		elif i == cloth or i == clothing or i == footwear:
+		elif i == cloth or i == clothing or i == fine_clothing:
 			quantity = 0
 		if quantity <= 0:
 			continue
