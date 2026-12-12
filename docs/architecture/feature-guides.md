@@ -808,6 +808,10 @@ epoch 的 mint/burn；先判断 opening snapshot 是否已包含该变化。回�
 `tests/economy/military_deferred_cash_conservation_test.gd`，同时验证真实待回执行恢复、
 防重、后续经济结算与三项守恒；只观察军事回执成功不足以证明账目正确。
 
+## 军事仓储与运输边界
+
+`front.set_supply_priority` 按战争当事方分别存档，`policy.set_transport` 限制就地采购后剩余资金中可用于载运物资的比例，不冻结已付款的货物。两命令均由后台校验 0–3 档并封口。市场意向、已付库存、在途与使用量不得混用；已付载运物资和军团消耗品分开保管。军团实到须同时满足当前位置、控制方与日期条件。取消或断路超期按最后位置保管，不能同时退款。`supply_network` 为当日发布报告，前端不根据价格、库存或建筑自行推定短缺。
+
 ## 军团、模板与整档边界
 
 PKMI v8 第 28 节持久化战线。实体边仅存宣战方实际控制侧，渲染发布双方向，国家帧发布规范单方向；`front_edge_ids` 必须与战争、边和动态双方对齐。不可从区名、主权颜色、数组下标推导身份。`front_side_a/b` 在交战时表示本段攻守方，进度 255 时表示有向边两侧控制方。指挥页按战争过滤，长期指令按参战方隔离。整团命令通过 `corps.assign_front`、`corps.recall` 和 `front.set_order`，不得直接给成员发移动命令。验证 `military_core_front_selftest.inc`、`military_map_pick_test.gd`、`military_front_publication_test.gd`。
