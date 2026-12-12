@@ -382,6 +382,11 @@ func _test_controller_lock() -> void:
 	controller.family_founding_offer_changed.connect(func(offer: Dictionary) -> void:
 		emitted.append(offer))
 
+	# A restored confirmation can arrive during world generation, before binding.
+	controller._economy_facade = null
+	controller._sync_family_founding_offer()
+	_expect("early confirmation does not consume the marker identity", controller._family_founding_offer_id == 0 and emitted.is_empty())
+	controller._economy_facade = facade
 	# 发布只浮出地图提示：不弹窗、不暂停、不锁定其他命令。
 	controller._sync_family_founding_offer()
 	_expect("an open player offer floats on the map without opening the dialog or pausing",
