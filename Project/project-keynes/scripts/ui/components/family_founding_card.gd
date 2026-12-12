@@ -106,6 +106,8 @@ func _apply_details_toggle_label(expanded: bool) -> void:
 	_details_toggle.icon = IconCatalog.texture_for_key(icon_key)
 	_details_toggle.add_theme_constant_override("icon_max_width", 14)
 	_details_toggle.tooltip_text = "收起底部家族档案" if expanded else "在下方展开完整家族档案"
+	if not _trait_summary.tooltip_text.is_empty():
+		_details_toggle.tooltip_text += "\n" + _trait_summary.tooltip_text
 
 
 func _apply_readability_overrides() -> void:
@@ -226,6 +228,8 @@ func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
 		_origin.text = "可扶持家族：无"
 		_population.text = ""
 		_trait_summary.text = ""
+		_trait_summary.tooltip_text = ""
+		_apply_details_toggle_label(false)
 		if _trait_badges != null:
 			_trait_badges.visible = false
 		_effect_preview.text = ""
@@ -246,24 +250,25 @@ func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
 	_population.tooltip_text = "初始家族人口"
 	var traits := PackedStringArray()
 	var full := PackedStringArray()
-	for item: Dictionary in candidate.get("trait_items", []):
+	for item: Dictionary in Dossier.resolve_traits(candidate):
 		var name_text := String(item.get("name", ""))
 		full.append(name_text + "  " + BuildCopy.trait_text(item))
 		traits.append(name_text)
-	_trait_summary.text = "  ·  ".join(traits) if not traits.is_empty() else _trait_names_text(candidate)
-	if full.size() > 0 and candidate.get("effect_items", []).size() < 2:
-		var first := String(full[0])
-		if first.length() <= 32 and first.strip_edges() != traits[0]:
-			_trait_summary.text = first
-			if traits.size() > 1: _trait_summary.text += "\n" + " · ".join(traits.slice(1))
+	var effects := Dossier._resolve_effect_items(candidate)
+	var shown := mini(traits.size(), 3)
+	var names := traits.slice(0, shown)
+	var remainder := "  +%d" % (traits.size() - shown) if traits.size() > shown else ""
+	_trait_summary.text = " · ".join(names) + remainder
+	if shown > 0 and effects.size() < 2 and full[0].length() <= 32 and full[0].strip_edges() != names[0]:
+		_trait_summary.text = full[0]
+		if shown > 1: _trait_summary.text += "\n" + " · ".join(names.slice(1)) + remainder
 	_trait_summary.tooltip_text = "\n".join(full)
 	_trait_summary.visible = true
 	_trait_summary.add_theme_font_size_override("font_size", 14)
 	_trait_badges.hide()
-	_details_toggle.tooltip_text += "\n" + _trait_summary.tooltip_text
+	_apply_details_toggle_label(_details_expanded)
 	_effect_preview.text = _effect_summary_bbcode(candidate, true)
 	_tier_strip.visible = false
-	var effects := Dossier._resolve_effect_items(candidate)
 	if effects.size() == 1:
 		var level := maxi(1, int(candidate.get("prestige_level", 1)))
 		var tiers: PackedStringArray = effects[0].get("prestige_descriptions", PackedStringArray())

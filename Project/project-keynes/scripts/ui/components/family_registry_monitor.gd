@@ -30,6 +30,7 @@ func observe(view: Dictionary, pinned: Dictionary) -> Array[String]:
 			var label := "%s · %s · %s" % [branch.name, branch.city, row.combo]
 			current[key] = {"linked":linked, "stacks":stacks, "full":full, "label":label}
 			var change := ""
+			var title: String = row.combo
 			if linked and not first_seen.has(key):
 				first_seen[key] = true
 				change = "协作就绪"
@@ -43,8 +44,12 @@ func observe(view: Dictionary, pinned: Dictionary) -> Array[String]:
 			elif pinned.has(branch.stable_id) and old.stacks > 0 and stacks == 0:
 				change = "增益结束"
 			if full and not old.full: change = "已满层"
+			# Settlement and ordinary branch promotions use the same counter.
+			# The current provider does not prove which action earned the stack.
+			if row.rule_id == "diaspora" and change in ["首次获得反哺", "已满层", "增益结束"]:
+				title = "拓荒反哺"
 			if not baseline and not change.is_empty():
-				news.append("第%d日 · %s · %s · %s %s" % [day, branch.name, branch.city, row.combo, change])
+				news.append("第%d日 · %s · %s · %s %s" % [day, branch.name, branch.city, title, change])
 	for key in observed:
 		if not current.has(key) and observed[key].linked:
 			news.append("第%d日 · %s 协作中断" % [day, observed[key].label])

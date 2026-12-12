@@ -128,6 +128,24 @@ static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) 
 	return row
 
 
+static func resolve_traits(candidate: Dictionary) -> Array:
+	var items: Array = candidate.get("trait_items", [])
+	var names: PackedStringArray = candidate.get("trait_display_names", PackedStringArray())
+	var descriptions: PackedStringArray = candidate.get("trait_descriptions", PackedStringArray())
+	var resolved: Array = []
+	if not items.is_empty():
+		for raw in items:
+			if raw is Dictionary:
+				resolved.append(raw)
+	else:
+		for index in names.size():
+			resolved.append({
+				"name": names[index],
+				"description": descriptions[index] if index < descriptions.size() else "",
+			})
+	return resolved
+
+
 static func _add_traits_section(column: VBoxContainer, candidate: Dictionary,
 		bold_font: FontVariation) -> void:
 	var heading_row := UIControlParts.h_box_container()
@@ -147,20 +165,7 @@ static func _add_traits_section(column: VBoxContainer, candidate: Dictionary,
 	traits_list.add_theme_constant_override("separation", 5)
 	column.add_child(traits_list)
 
-	var items: Array = candidate.get("trait_items", [])
-	var names: PackedStringArray = candidate.get("trait_display_names", PackedStringArray())
-	var descriptions: PackedStringArray = candidate.get("trait_descriptions", PackedStringArray())
-	var resolved: Array = []
-	if not items.is_empty():
-		for raw in items:
-			if raw is Dictionary:
-				resolved.append(raw)
-	else:
-		for index in names.size():
-			resolved.append({
-				"name": names[index],
-				"description": descriptions[index] if index < descriptions.size() else "",
-			})
+	var resolved := resolve_traits(candidate)
 	for item in resolved:
 		var row := UIControlParts.v_box_container()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL

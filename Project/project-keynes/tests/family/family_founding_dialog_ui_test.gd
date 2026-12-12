@@ -317,6 +317,10 @@ func _run() -> void:
 	_expect("long city, house and industry names wrap within panel width",
 		frame.get_global_rect().end.x <= surface.get_global_rect().end.x + 1.0
 		and first.get_global_rect().end.x <= surface.get_global_rect().end.x + 1.0)
+	var condensed := first.get_node("%TraitSummary") as Label
+	_expect("more traits are counted and available after repeated keyboard detail switches",
+		condensed.text.contains("+1") and condensed.tooltip_text.contains("开拓门风")
+		and first.details_button().tooltip_text.count("开拓门风") == 1)
 	var long_traits := dialog.shared_details_panel().find_child("TraitsList", true, false) as VBoxContainer
 	_expect("four full traits remain accessible in shared bottom details",
 		long_traits != null and long_traits.get_child_count() == 4)

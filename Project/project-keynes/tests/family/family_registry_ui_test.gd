@@ -19,6 +19,16 @@ func check(condition: bool, message: String) -> void:
 		push_error(message)
 
 func run() -> void:
+	var monitor := preload("res://scripts/ui/components/family_registry_monitor.gd").new()
+	var tribute := {"rule_id":"diaspora", "combo":"同乡远拓", "provider":0, "stacks":0, "cap":3}
+	var snapshot := {"country_handle":1, "day":1, "ok":true, "branches":[{
+		"stable_id":1, "branch_id":2, "name":"李氏", "city":"长安", "build":{"rows":[tribute]}}]}
+	monitor.observe(snapshot, {})
+	tribute.stacks = 1
+	snapshot.day = 2
+	var news := monitor.observe(snapshot, {})
+	check(news.size() == 1 and news[0].contains("拓荒反哺") and not news[0].contains("同乡远拓"),
+		"a stack alone cannot establish a cooperative departure")
 	var board := Board.new()
 	root.add_child(board)
 	board.hud = self
