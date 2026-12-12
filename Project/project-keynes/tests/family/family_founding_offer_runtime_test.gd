@@ -7,6 +7,9 @@ const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
 
 var failures := 0
+var fixture_terrain := 0
+var fixture_river := false
+var fixture_all_tech := true
 
 
 func _init() -> void:
@@ -321,7 +324,8 @@ func _new_ext(catalog: Dictionary) -> Object:
 	for slot_name in [&"cell_terrain", &"cell_landform", &"cell_vegetation",
 			&"cell_is_water", &"cell_has_river", &"cell_weather_type", &"cell_cover"]:
 		var sid: int = ext.register_component(slot_name, 2, 1, false)
-		ext.write_u8_range(sid, 0, PackedByteArray([0]))
+		var value := fixture_terrain if slot_name == &"cell_terrain" else (int(fixture_river) if slot_name == &"cell_has_river" else 0)
+		ext.write_u8_range(sid, 0, PackedByteArray([value]))
 	for i in range((catalog.building_resource_ids as PackedStringArray).size()):
 		var reserve_sid: int = ext.register_component(StringName(
 			(catalog.building_resource_reserve_slots as PackedStringArray)[i]), 0, 1, false)
@@ -334,12 +338,13 @@ func _new_ext(catalog: Dictionary) -> Object:
 
 func _configure_country(ext: Object, catalog: Dictionary, seed: int) -> bool:
 	var technology_indices := PackedInt32Array()
-	technology_indices.resize((catalog.technology_ids as PackedStringArray).size())
+	var techs: PackedStringArray = catalog.technology_ids if fixture_all_tech else PackedStringArray()
+	technology_indices.resize(techs.size())
 	for index in range(technology_indices.size()):
 		technology_indices[index] = index
 	var configured: Dictionary = ext.configure_country(catalog, {
 		"country_runtime_mode": "ACTIVE",
-		"starting_technology_ids": catalog.technology_ids,
+		"starting_technology_ids": techs,
 	}, 1, seed)
 	if not bool(configured.get("ok", false)):
 		return false
