@@ -334,7 +334,7 @@ func _start_runtime_executor(host) -> void:
 		host._web_worker_start_ok = false
 		host._web_worker_start_code = String(started.get("code", "unknown"))
 		push_error("[runtime-worker] native executor start refused: %s (%s)" % [
-			host._web_worker_start_code, String(started.get("message", ""))])
+			host._web_worker_start_code, String(started.get("thread_report", {}).get("fault_code", started.get("message", "")))])
 		if host._is_web_build() and host.runtime_native_daily_inline and not want_inline \
 				and not host._web_worker_inline_fallback:
 			print("[runtime-worker] web start failed (%s) -> falling back to native_daily_inline" \

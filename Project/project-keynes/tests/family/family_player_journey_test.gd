@@ -123,6 +123,9 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	check(not board.is_processing(), "paused map does not poll the next uncommitted calendar day")
 	await capture("04-plan")
 	check(not board.get_global_rect().intersects(planner.get_global_rect()), "pin avoids planning panel")
+	if OS.get_environment("PK_FAMILY_DISPATCH") == "1":
+		await compare_targets(ui, planner, offer.cell, expected, clock)
+		planner.begin_target_selection()
 	camera.global_position += Vector2(60, 0)
 	check(ui.dismiss_overlay_menu() and planner.visible and not planner.is_target_picking(), "first back only cancels temporary picking")
 	check(ui.dismiss_overlay_menu() and not planner.visible, "second back exits planning")
@@ -131,6 +134,52 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	check(camera.global_position.is_equal_approx(origin) and camera.zoom.is_equal_approx(zoom_before), "restore pre-planning camera without rewinding commands")
 	check(book.visible and book.query.text == book.rows[0].name, "return to the filtered national register")
 	book.hide()
+
+func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, source: int, stable: int, clock: WorldClock) -> void:
+	var targets := PackedInt32Array()
+	for direction in 6:
+		var cell: int = ui._map.neighbor_index(source, direction)
+		if cell < 0 or not ui._map.explored_arr[cell]: continue
+		planner.begin_target_selection()
+		planner.handle_map_cell(cell)
+		var until := Time.get_ticks_msec() + 5000
+		await process_frame
+		while not planner._pending_quote_reads.is_empty() and Time.get_ticks_msec() < until: await process_frame
+		print("target=", cell, " current=", planner._target_cell, " valid=", planner._detail_valid,
+			" disabled=", planner._start.disabled, " feedback=", planner._feedback.text, " pending=", planner._pending_quote_reads.keys())
+		if not planner._detail_valid or planner._target_cell != cell: continue
+		var quote: Dictionary = planner._selected_quote
+		if not check(quote.get("placement", {}).get("stable_id") == stable and quote.target_cell == cell, "target has a current signed quote"): return
+		planner._plans.activate(0)
+		targets.append(cell)
+		if targets.size() == 2: break
+	check(targets.size() == 2 and planner._plans.plans.size() == 2, "compare two real targets and retain two drafts")
+	await capture("04b-quote")
+	if planner._plans.plans.size() != 2: return
+	for index in [1, 0]:
+		if index == 0:
+			planner._plans.activate(1)
+			var due := Time.get_ticks_msec() + 5000
+			while (planner._target_cell != targets[index] or not planner._detail_valid) and Time.get_ticks_msec() < due: await process_frame
+		print("restored=", planner._target_cell, " expected=", targets[index], " feedback=", planner._feedback.text, " quote=", planner._detail_valid)
+		if not check(planner._detail_valid and planner._target_cell == targets[index], "draft restores a fresh quote"): return
+		planner._population.value = 2
+		var deadline := Time.get_ticks_msec() + 5000
+		await process_frame
+		while planner._start.disabled and Time.get_ticks_msec() < deadline: await process_frame
+		if not check(not planner._start.disabled and planner._selected_quote.get("placement", {}).get("stable_id") == stable, "quote valid for same house"): return
+		planner._start.pressed.emit()
+		clock.pause(false)
+		var end_day := clock.day_index() + 4
+		var seen := false
+		while not seen and clock.day_index() < end_day and Time.get_ticks_msec() < deadline:
+			await process_frame
+			var page: Dictionary = planner._controller.get_family_expeditions(0, 128)
+			seen = page.get("target_cells", PackedInt32Array()).has(targets[index])
+		clock.pause(true)
+		print("dispatch ", index, " seen=", seen, " message=", planner._feedback.text)
+		if not check(seen and planner.visible, "dispatch is published without closing layout"): return
+	await capture("04c-dispatched")
 
 func reload_house(flow: Node) -> void:
 	var before = game.get_node("UI").family_board().last_view.branches[0].duplicate(true)
@@ -153,6 +202,9 @@ func reload_house(flow: Node) -> void:
 		await process_frame
 	flow.player_start_failed.disconnect(failed)
 	if not check(issues.is_empty(), "restore player world " + str(issues)): return
+	var restored_host := game.get_node("RuntimeHost") as WorldRuntimeHost
+	var worker := restored_host.get_generator().get_runtime_thread_report()
+	check(restored_host._web_worker_start_ok, "restored executor active: " + str(worker.get("fault_code", "")))
 	var board = game.get_node("UI").family_board()
 	check(board.pins.is_empty() and board.history.is_empty(), "load clears local pins and silent baseline")
 	board.open_registry()

@@ -290,6 +290,7 @@ func set_feedback(message: String, ok: bool) -> void:
 func set_command_result(result: Dictionary) -> void:
 	var ok := bool(result.get("ok", false))
 	var code := String(result.get("code", ""))
+	if _plans.settled_elsewhere(ok, code): return
 	var message := _diagnostic_message(code, String(result.get("message", "")).strip_edges())
 	_feedback.text = message
 	_feedback.visible = not message.is_empty()

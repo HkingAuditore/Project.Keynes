@@ -5,6 +5,7 @@ signal registry_requested
 signal comparison(stable: int, source: int, handle: int, caption: String)
 var layer := 0
 var plans: Array[Dictionary] = []
+var queued_target := -1
 var panel
 var placement := Label.new()
 
@@ -24,9 +25,27 @@ func bind(host) -> void:
 
 func reset() -> void:
 	layer = 0
+	queued_target = -1
 	plans.clear()
 	preview({})
 	text = "规划"
+
+func settled_elsewhere(ok: bool, code: String) -> bool:
+	if ok and code == "colonization_queued":
+		queued_target = panel._target_cell
+		return false
+	if queued_target < 0 or code in ["colonization_cancel_queued", "colonization_cancelled"]: return false
+	var previous := queued_target
+	queued_target = -1
+	if not panel.visible or panel._target_cell == previous or panel._target_cell < 0 or panel._current_tab != "quotes": return false
+	# The previous command changed availability. Keep the current target but
+	# never keep its old population or goods quote enabled across the receipt.
+	panel._detail_valid = false
+	panel._start.disabled = true
+	panel._quotes_identity = ""
+	preview({})
+	panel._show_quotes()
+	return true
 
 func rebuild() -> void:
 	var menu := get_popup()
@@ -62,22 +81,26 @@ func activate(id: int) -> void:
 	if id == 0:
 		var q: Dictionary = panel._selected_quote
 		if not panel._detail_valid or not q.has("placement") or int(q.placement.target_cell) != panel._target_cell: return
-		var identity: Dictionary = panel._controller.get_family_snapshot(q.family_handle)
-		if not identity.get("ok", false) or identity.get("stable_id", 0) != q.placement.stable_id:
-			panel.set_feedback("家族资料更新中，请稍后重新核对。", false)
-			return
+		# A note reserves nothing. The signed detail already includes the house
+		# identity; a second async snapshot can still be pending on the first click.
+		# Revalidate that identity and requote when reopening the draft below.
+		if not q.placement.get("stable_id", 0) or not q.get("family_handle", 0): return
 		for p in plans:
 			if p.stable == q.placement.stable_id and p.source == q.source_cell and p.target == panel._target_cell: return
 		plans.append({"stable":q.placement.stable_id, "family":q.family_handle, "source":q.source_cell,
-			"title":identity.get("family_name", "家族"), "target":panel._target_cell})
+			"title":q.get("display_name", "家族"), "target":panel._target_cell})
 		text = "规划 %d" % plans.size()
 		return
 	var p := plans[id - 1]
-	var snapshot: Dictionary = panel._controller.get_family_snapshot(p.family)
-	if not snapshot.get("ok", false) or snapshot.get("stable_id", 0) != p.stable:
-		panel.set_feedback("家族身份暂不可核对，无法恢复该项。", false)
-		return
+	# Restoring a draft only opens a quote. Validate the returned identity
+	# at the point the detail would enable dispatch, not via a second stream.
 	panel.open_target(p.target, p.family, p.source)
+
+func matches_draft(detail: Dictionary, quote: Dictionary) -> bool:
+	for p in plans:
+		if p.family == quote.get("family_handle") and p.source == quote.get("source_cell") and p.target == quote.get("target_cell"):
+			return detail.get("placement", {}).get("stable_id", 0) == p.stable
+	return true
 
 func preview(q: Dictionary) -> void:
 	placement.hide()

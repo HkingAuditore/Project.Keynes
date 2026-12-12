@@ -324,6 +324,11 @@ func _comparison_case() -> void:
 	panel._plans.activate(0)
 	panel._plans.activate(0)
 	_expect("one unreserved note, never a quote", panel._plans.plans.size() == 1 and not panel._plans.plans[0].has("quote_token"))
+	var recycled: Dictionary = panel._selected_quote.duplicate(true)
+	recycled.placement.stable_id += 1
+	_expect("reused handle cannot validate a different house", not panel._plans.matches_draft(recycled, panel._selected_quote))
+	recycled.erase("placement")
+	_expect("a restored draft requires published identity", not panel._plans.matches_draft(recycled, panel._selected_quote))
 	var contexts: Array = []
 	panel.planning_context_changed.connect(func(ctx: Dictionary): contexts.append(ctx))
 	panel._plans.rebuild()

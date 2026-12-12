@@ -48,6 +48,13 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 		owner._plans.preview({})
 		owner._update_start_enabled()
 		return
+	if not owner._plans.matches_draft(detail, owner._selected_quote):
+		owner._detail_valid = false
+		owner._plans.preview({})
+		owner._update_start_enabled()
+		owner.set_feedback("报价中的家族与规划不符，请清除旧规划后重新选取。", false)
+		return
+	if owner._feedback.text == EconomyStatusCopy.BUSY: owner._feedback.text = ""
 	owner._detail_valid = true
 	owner._selected_quote.merge(detail, true)
 	owner._update_start_enabled()
