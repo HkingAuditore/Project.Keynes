@@ -196,16 +196,22 @@ int32_t NativeEconomyRuntime::build_affinity(int32_t cell, const std::string &ke
     const bool site = (key == trade && build_manufacturing(cell)) || (key == road && routes) ||
         (key == valley && lowland) || (key == water && (lowland || river)) ||
         (key == "family.effect.industry_cluster" && build_manufacturing(cell) >= 12);
-    bool linked = (key == trade && build_partner(cell, 0, road.data())) ||
+    const bool linked = (key == trade && build_partner(cell, 0, road.data())) ||
         (key == road && build_partner(cell, 0, trade.data())) ||
         (key == valley && build_water_partner(cell, 0)) ||
         (key == tribute && build_partner(cell, 0, expansion.data())) ||
         (key == expansion && build_partner(cell, 0, tribute.data()));
-    for (int id : owned) {
+    // A second effect is still the same house. Only an existing partner can
+    // earn the cross-house weight. Throughput and arrival triggers instead
+    // share the smaller, once-only internal fit bonus with matching traits.
+    const auto arrival = [](Key k) {
+        return k == trade || k == "family.effect.trade_zealot" || k == "family.effect.overseas_scholars";
+    };
+    const bool feeds = std::any_of(owned.begin(), owned.end(), [&](int id) {
         const auto &other = _family_effect_keys[id];
-        linked |= (key == trade && other == road) || (key == road && other == trade) ||
-            (key == tribute && other == expansion) || (key == expansion && other == tribute);
-    }
+        return (key == "family.effect.market_boom" && arrival(other)) ||
+            (other == "family.effect.market_boom" && arrival(key));
+    });
     const bool match = std::any_of(traits.begin(), traits.end(), [&](int id) {
         const auto &t = _family_trait_ids[id];
         return (group == 1 && t == "i019_trade") || ((group == 4 || key == trade) && t == "i003_manufacturing") ||
@@ -215,7 +221,7 @@ int32_t NativeEconomyRuntime::build_affinity(int32_t cell, const std::string &ke
         return theme(_family_effect_keys[id]) == group;
     });
     return std::clamp(100 + site * _build_policy.site_weight + linked * _build_policy.partner_weight +
-        match * _build_policy.trait_weight - repeat * _build_policy.repeat_penalty, 50, 250);
+        (match || feeds) * _build_policy.trait_weight - repeat * _build_policy.repeat_penalty, 50, 250);
 }
 
 godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_t cell, int32_t branch) const {
