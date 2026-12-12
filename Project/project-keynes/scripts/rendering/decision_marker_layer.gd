@@ -62,7 +62,7 @@ var _ui_manager: Node
 var _host: Node
 ## 一次点击爆开的粒子（纸屑/金箔），画在本层，生命周期独立于气泡按钮。
 var _bursts: Array[Dictionary] = []
-## 点开面板时由本层暂停的模拟；只有「是我们暂停的」才在面板关闭后恢复，
+## 只为叙事事件暂时暂停；家族揭幕、收起和确认不接管模拟时钟。
 ## 玩家自己按下的暂停不会被覆盖。
 var _held_clock: WorldClock = null
 var _held_was_paused := false
@@ -254,7 +254,7 @@ func _retire(marker: Marker) -> void:
 	marker.visible = false
 	marker.modulate.a = 0.0
 	marker.scale = Vector2.ONE
-	if _holding and not _any_panel_open():
+	if _holding and not _panel_open(_event_marker):
 		_release_clock()
 	queue_redraw()
 
@@ -301,10 +301,6 @@ func _sync_worker_clock() -> void:
 	if _host != null and is_instance_valid(_host) \
 			and _host.has_method("_sync_runtime_worker_clock"):
 		_host._sync_runtime_worker_clock()
-
-
-func _any_panel_open() -> bool:
-	return _panel_open(_event_marker) or _panel_open(_family_marker)
 
 
 func _play_appear(marker: Marker) -> void:
@@ -402,8 +398,8 @@ func _on_marker_pressed(marker: Marker) -> void:
 	var offer := marker.offer.duplicate(true)
 	_play_burst(marker)
 	_play_cue(&"ideology_draw" if marker.shimmer else &"click")
-	_hold_clock()
 	if marker == _event_marker:
+		_hold_clock()
 		event_marker_pressed.emit(offer)
 		if _controller != null and _controller.has_method("narrative_flow"):
 			var flow = _controller.narrative_flow()
@@ -478,7 +474,7 @@ func _process(delta: float) -> void:
 ## 面板被玩家关掉但 offer 还在时，把提示重新浮出：家族抉择不会过期，
 ## 事件则在期限内继续等待。已作答的 offer 由后台清空后走 _retire。
 func _reopen_if_dismissed() -> void:
-	if _holding and not _any_panel_open():
+	if _holding and not _panel_open(_event_marker):
 		_release_clock()
 	for marker: Marker in [_event_marker, _family_marker]:
 		if marker == null or not marker.shown or not marker.opened:

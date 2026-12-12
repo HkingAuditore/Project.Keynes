@@ -6,7 +6,6 @@ class_name FamilyFoundingDialog
 signal choice_requested(offer_id: int, generation: int, choice_index: int)
 signal locate_cell_requested(cell_index: int)
 signal collapsed_changed(collapsed: bool)
-signal inspector_close_requested()
 
 const FoundingFx = preload("res://scripts/ui/components/family_founding_fx.gd")
 const DossierContent = preload("res://scripts/ui/components/family_founding_dossier_content.gd")
@@ -56,6 +55,7 @@ var _is_split := false
 var _collapsed := false
 var _manual_collapsed := false
 var _inspector_obscures := false
+var _above_existing_inspector := false
 var _expanded_index := -1
 var _pending := false
 var _offer_open := false
@@ -110,7 +110,8 @@ func _ready() -> void:
 	_collapsed_entry.pressed.connect(func() -> void:
 		_manual_collapsed = false
 		if _inspector_obscures:
-			inspector_close_requested.emit()
+			_above_existing_inspector = true
+			_sync_collapsed(true)
 		else:
 			set_collapsed(false))
 	get_viewport().size_changed.connect(_update_columns)
@@ -189,7 +190,10 @@ func present_offer(offer: Dictionary) -> void:
 					break
 	_refresh_shared_details()
 	_manual_collapsed = false
-	_collapsed = _inspector_obscures
+	# Explicit marker clicks take priority over details already open. A later
+	# inspector opening can still fold the cards without losing their state.
+	_above_existing_inspector = _inspector_obscures
+	_collapsed = false
 	_cards_scroll.scroll_vertical = 0
 	_apply_collapsed_visuals(false)
 	_update_columns()
@@ -327,11 +331,12 @@ func set_inspector_obscures(obscures: bool) -> void:
 	if _inspector_obscures == obscures:
 		return
 	_inspector_obscures = obscures
+	_above_existing_inspector = false
 	_sync_collapsed(true)
 
 
 func _sync_collapsed(animate: bool) -> void:
-	var collapsed := _manual_collapsed or _inspector_obscures
+	var collapsed := _manual_collapsed or (_inspector_obscures and not _above_existing_inspector)
 	if _collapsed == collapsed:
 		return
 	_collapsed = collapsed
@@ -444,6 +449,8 @@ func _update_columns() -> void:
 	for card in _cards:
 		card.set_compact(compact_stage or safe.size.y < 720)
 		var art_height := clampf(minf(width * 0.144, safe.size.y * 0.24), 88, 206)
+		if stage_columns == 3 and safe.size.y < 600:
+			art_height = clampf(safe.size.y - 422, 88, art_height)
 		card.set_art_height(art_height if _expanded_index < 0 else clampf(safe.size.y - 636, 48, art_height))
 		card.set_stage_stretch(stage_columns == 3)
 	_archive_surface.set_compact(compact_stage)

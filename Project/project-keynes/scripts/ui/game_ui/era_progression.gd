@@ -465,6 +465,11 @@ func is_era_reward_modal_open(host) -> bool:
 func show_family_founding_offer(host, offer: Dictionary) -> void:
 	if host._family_founding_dialog != null:
 		host._layout_family_founding_dialog()
+		# The marker can precede the first committed settlement-name page. Refresh
+		# presentation only; never replace the identity sealed on the marker.
+		if String(offer.get("settlement_name", "")).is_empty() and host._economy_runtime_facade != null:
+			offer = offer.duplicate(true)
+			host._economy_runtime_facade.decorate_family_founding_offer(offer)
 		host._family_founding_dialog.present_offer(offer)
 		if host._player_controller != null:
 			host._player_controller.ensure_selected_visible()

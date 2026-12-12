@@ -29,6 +29,12 @@ func _ready() -> void:
 	_family_pins = preload("res://scripts/ui/components/family_pin_board.gd").new()
 	add_child(_family_pins)
 	_family_pins.bind_registry()
+	_family_pins.resized.connect(_place_family_pins)
+	get_viewport().size_changed.connect(_place_family_pins)
+	if _colonization_panel != null:
+		_colonization_panel.visibility_changed.connect(_place_family_pins)
+		_colonization_panel.resized.connect(_place_family_pins)
+	_place_family_pins()
 	_family_pins.registry_updated.connect(func(view: Dictionary):
 		if is_instance_valid(_colonization_route): _colonization_route.publish_registry(view))
 	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
@@ -451,9 +457,6 @@ func _bind_ui() -> void:
 				family_founding_choice_requested.emit(offer_id, generation, index))
 		_family_founding_dialog.locate_cell_requested.connect(
 			_locate_cell_from_family_founding)
-		_family_founding_dialog.inspector_close_requested.connect(func() -> void:
-			if _right_panel != null:
-				_right_panel.close_detail())
 		_family_founding_dialog.collapsed_changed.connect(_on_founding_collapsed_changed)
 		_layout_family_founding_dialog()
 	_ensure_cell_hover_card()
@@ -668,6 +671,16 @@ func watch_family_choice(sequence: int, offer: int, index: int) -> void:
 	if dlg == null or dlg.current_offer_id() != offer or dlg._is_split: return
 	if index < 0 or index >= dlg._cards.size(): return
 	_family_pins.watch(sequence, offer, dlg.current_cell_index(), dlg._cards[index]._candidate)
+
+
+func _place_family_pins() -> void:
+	if not is_instance_valid(_family_pins): return
+	var left := _map_overlay_toolbar.primary_safe_width() if _map_overlay_toolbar != null else 96.0
+	var y := 136.0
+	if _colonization_panel != null and _colonization_panel.visible:
+		left = get_viewport().get_visible_rect().size.x - _family_pins.size.x - UITokens.ARCHIVE_EDGE_INSET
+		y = 94.0
+	_family_pins.position = Vector2(left, y)
 
 
 func family_board():

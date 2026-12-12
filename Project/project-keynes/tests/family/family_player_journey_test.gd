@@ -1,0 +1,138 @@
+extends SceneTree
+## Uses the actual new-game flow, committed offer, selection command and HUD.
+var failures := 0
+var captures := OS.get_environment("PK_FAMILY_CAPTURE_DIR")
+var game: Node
+var received := []
+
+func _initialize() -> void: call_deferred("run")
+func check(ok: bool, label: String) -> bool:
+	print("[", "PASS" if ok else "FAIL", "] ", label)
+	if not ok: failures += 1
+	return ok
+
+func capture(label: String) -> void:
+	if captures.is_empty() or DisplayServer.get_name() == "headless": return
+	DirAccess.make_dir_recursive_absolute(captures)
+	await RenderingServer.frame_post_draw
+	check(root.get_texture().get_image().save_png(captures.path_join(label + ".png")) == OK, label)
+
+func run() -> void:
+	while not root.has_node("GameFlow"): await root.child_entered_tree
+	var flow := root.get_node("GameFlow")
+	if not flow.is_node_ready(): await flow.ready
+	await process_frame
+	root.get_node("GameSettings/MobileUIScaling").call("configure", 100)
+	root.size = Vector2i(1280, 720)
+	var config := NewGameConfig.create_default()
+	config.base["initial_seed"] = 20260727
+	config.base["map_width"] = 40
+	config.base["map_height"] = 28
+	config.country["foreign_count"] = 0
+	flow.set("_pending_request", {"kind":"new_game", "config":config.to_dictionary()})
+	game = (load("res://scenes/player_game.tscn") as PackedScene).instantiate()
+	game.visual_quality = 0
+	var runtime: WorldRuntimeHost = game.get_node("RuntimeHost")
+	root.add_child(game)
+	current_scene = game
+	await runtime.world_ready
+	while not runtime.is_runtime_ready_for_ticks(): await process_frame
+	await exercise(runtime)
+	if not received.is_empty() and not OS.get_environment("PK_SAVE_DIR").is_empty():
+		await reload_house(flow)
+	var closed: Dictionary = await flow._close_world_sessions()
+	check(closed.get("ok", false), "world session closes cleanly")
+	await preload("res://scripts/game/loading_resource_request.gd").wait_for_pending(self)
+	if is_instance_valid(game):
+		game.queue_free()
+		await game.tree_exited
+	await process_frame
+	print("family player journey: %d failures" % failures)
+	quit(int(failures != 0))
+
+func exercise(runtime: WorldRuntimeHost) -> void:
+	var clock := game.get_node("WorldClock") as WorldClock
+	var ui := game.get_node("UI") as GameUIManager
+	var board = ui.family_board()
+	var marker = game._decision_markers._family_marker
+	var until := Time.get_ticks_msec() + 10000
+	while not marker.is_visible_in_tree() and Time.get_ticks_msec() < until: await process_frame
+	if not check(marker.shown and marker.is_visible_in_tree(), "map decision marker is actionable"): return
+	var offer: Dictionary = runtime.player_confirmation_view().get("family_offer", {}).duplicate(true)
+	if not check(offer.get("candidates", []).size() == 3, "real world publishes three opening candidates"): return
+	board.founded.connect(func(card, cell): received.append([card.stable_id, cell]))
+	clock.pause(false)
+	marker.pressed.emit()
+	check(not clock.paused, "opening family cards does not pause the running clock")
+	await process_frame
+	var dialog := ui._family_founding_dialog as FamilyFoundingDialog
+	dialog.reveal_all()
+	await process_frame
+	await capture("01-opening")
+	if not check(dialog.is_offer_open() and not dialog.is_collapsed() and dialog._cards[0].choose_button().is_visible_in_tree() and not dialog._cards[0].choose_button().disabled, "marker opens visible actionable cards"): return
+	for item in dialog._cards:
+		check(dialog._cards_scroll.get_global_rect().encloses(item.choose_button().get_global_rect()), "choice fits without scrolling")
+	var card = dialog._cards[0]
+	var expected := int(offer.candidates[0].stable_id)
+	card.choose_button().pressed.emit()
+	var limit := Time.get_ticks_msec() + 30000
+	while received.is_empty() and clock.day_index() < 8 and Time.get_ticks_msec() < limit:
+		await process_frame
+	print("journey day=", clock.day_index(), " receipt=", received, " waiting=", board.waiting.keys())
+	clock.pause(true)
+	check(received == [[expected,offer.cell]], "one confirmation only after publication")
+	while dialog.visible and Time.get_ticks_msec() < limit: await process_frame
+	if not check(not dialog.visible, "confirmation exits before next interaction"): return
+	board.open_registry()
+	var book = board.registry
+	while book.rows.is_empty() and Time.get_ticks_msec() < limit: await process_frame
+	if not check(not book.rows.is_empty() and book.rows[0].stable_id == expected, "national roster contains selected house"): return
+	await capture("02-national")
+	book.choose(0,"钉选")
+	book.hide()
+	await process_frame
+	check(board.pins.has(expected), "pin survives closing the register")
+	await capture("03-pin")
+	board.open_registry()
+	book.choose(0,"布局")
+	await process_frame
+	var planner = ui._colonization_panel
+	check(planner.visible and planner._source_filter == offer.cell, "dispatch opens at the chosen source")
+	var traits: RichTextLabel = planner._state.preview_trait_summary
+	var effects: RichTextLabel = planner._state.preview_effect_summary
+	while (traits.text.contains("读取中") or effects.text.contains("读取中")) and Time.get_ticks_msec() < limit: await process_frame
+	check(not traits.text.contains("读取中") and not effects.text.contains("读取中") and not effects.text.is_empty(), "planning reads actual traits and effects")
+	await capture("04-plan")
+	check(not board.get_global_rect().intersects(planner.get_global_rect()), "pin avoids planning panel")
+
+func reload_house(flow: Node) -> void:
+	var before = game.get_node("UI").family_board().last_view.branches[0].duplicate(true)
+	var save: Dictionary = await root.get_node("GameSave").request_manual_save("manual_1")
+	if not check(save.get("ok", false), "save committed house: " + str(save.get("code", ""))): return
+	var previous := game.get_instance_id()
+	var issues: Array[Dictionary] = []
+	var failed := func(issue): issues.append(issue)
+	flow.player_start_failed.connect(failed)
+	var started: Dictionary = flow.begin_load_game("manual_1")
+	if not check(started.get("ok", false), "load through GameFlow"): return
+	while issues.is_empty():
+		if current_scene is PlayerGame and current_scene.get_instance_id() != previous:
+			game = current_scene
+			var host: WorldRuntimeHost = game.get_node("RuntimeHost")
+			if host.is_runtime_ready_for_ticks() and not flow.session().is_empty(): break
+			if host.session_report().state in ["FAULTED", "CLOSING", "CLOSED"]:
+				issues.append(host.session_report())
+				break
+		await process_frame
+	flow.player_start_failed.disconnect(failed)
+	if not check(issues.is_empty(), "restore player world " + str(issues)): return
+	var board = game.get_node("UI").family_board()
+	check(board.pins.is_empty() and board.history.is_empty(), "load clears local pins and silent baseline")
+	board.open_registry()
+	var until := Time.get_ticks_msec() + 10000
+	while board.registry.rows.is_empty() and Time.get_ticks_msec() < until: await process_frame
+	if not check(board.registry.rows.size() == 1, "restored registry has one starter house"): return
+	var restored: Dictionary = board.registry.rows[0]
+	for field in ["stable_id", "branch_id", "cell", "effect_keys", "trait_names", "build"]:
+		check(restored[field] == before[field], "restored " + field)
+	await capture("05-reloaded")
