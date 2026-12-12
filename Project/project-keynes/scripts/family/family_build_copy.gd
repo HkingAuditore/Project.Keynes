@@ -154,6 +154,10 @@ static func trait_text(item: Dictionary) -> String:
 	return text.replace("需求的消费量", "需求").replace("的可能性", "倾向").replace("增加 ", " ↑").replace("减少 ", " ↓").replace("增加", " ↑").replace("减少", " ↓")
 
 
+static func _percent(bp: int) -> String:
+	return str(bp / 100) if bp % 100 == 0 else String.num(float(bp) / 100.0, 2)
+
+
 static func build_lines(build: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	for row: Dictionary in build.get("rows", []):
@@ -163,17 +167,22 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 			line += " · %s氏" % row.provider_surname
 		if int(row.get("threshold", 0)) > 1:
 			line += "  %d/%d · 到货 +%d" % [row.get("progress", 0), row.threshold, row.delta]
+		if int(row.get("workshop_days", 0)) > 0:
+			line += " · 刷新时实业经营 +%d日" % row.workshop_days
 		if row.get("rule_id") == "diaspora":
-			line += " · 新城落户 %d日" % row.duration_days
+			line += " · 若开拓新城 %d日" % row.duration_days
 		if row.has("stacks"):
 			line += "  %d/%d层" % [row.stacks, row.cap]
+			if row.stacks > 0 and row.has("stack_contribution_bp"):
+				var metric := "制造" if row.rule_id == "loom" else "全产量"
+				line += " · %s +%s%%" % [metric, _percent(row.stack_contribution_bp)]
 			if row.stacks > 0: line += " · 余%d日" % maxi(0, int(row.expiry_day) - int(build.day))
 		elif row.has("water_bp"):
-			if row.water_bp > 0: line += " · 水利 +%s%%" % (float(row.water_bp) / 100.0)
-			if row.skill_bp > 0: line += " · 精耕 +%s%%" % (float(row.skill_bp) / 100.0)
+			if row.water_bp > 0: line += " · 水利 +%s%%" % (_percent(row.water_bp))
+			if row.skill_bp > 0: line += " · 精耕 +%s%%" % (_percent(row.skill_bp))
 			if not row.floodplain: line += " · 需要洪泛平原"
 			elif not linked: line += " · 等待邻格水利与降雨"
 		elif int(row.get("bonus_bp", 0)) > 0:
-			line += " · 农业 +%s%%" % (float(row.bonus_bp) / 100.0)
+			line += " · 农业 +%s%%" % (_percent(row.bonus_bp))
 		lines.append(line)
 	return lines

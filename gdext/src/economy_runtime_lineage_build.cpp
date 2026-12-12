@@ -233,6 +233,19 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     godot::Array rows;
     int32_t water_source = -1;
     std::vector<int32_t> coverage;
+    // These two authored programs multiply the branch's bound Q16 strength
+    // by active stacks. Do not interpret unrelated calibrated tiers as yields.
+    auto bound_strength = [&](Key key) -> int32_t {
+        const auto found = _family_effect_instances_by_branch.find(family_influences().handle_for_index(branch));
+        if (found == _family_effect_instances_by_branch.end()) return 0;
+        for (auto id : found->second) {
+            const auto index = _family_effect_binding_by_instance.find(id);
+            if (index == _family_effect_binding_by_instance.end()) continue;
+            const auto &binding = _family_effect_bindings[index->second];
+            if (binding.definition_key == key) return binding.strength_q16;
+        }
+        return 0;
+    };
     auto add = [&](Key key, const char *name, uint64_t provider, int slot, int threshold, int days, int bp) {
         if (!branch_owns_family_effect_key(family, branch, key.data())) return;
         godot::Dictionary r;
@@ -261,10 +274,18 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
             r["floodplain"] = size_t(cell) < _building_terrain.size() && _building_terrain[cell] == floodplain;
         }
         r["threshold"] = threshold; r["duration_days"] = days; r["bonus_bp"] = bp;
-        if (key == trade) r["delta"] = 1 + (provider ? _build_policy.trade_progress : 0);
+        if (key == trade) {
+            r["delta"] = 1 + (provider ? _build_policy.trade_progress : 0);
+            r["workshop_days"] = days - 90;
+        }
         if (slot >= 0 && branch >= 0) {
             const int64_t stable = family_influences().stable_id[branch];
-            r["stacks"] = family_flywheel_active_stacks(stable, slot);
+            const int32_t stacks = family_flywheel_active_stacks(stable, slot);
+            r["stacks"] = stacks;
+            if (stacks && (key == trade || key == tribute)) {
+                const int64_t strength = bound_strength(key);
+                if (strength > 0) r["stack_contribution_bp"] = (strength * stacks * 10000 + 32768) / 65536;
+            }
             r["cap"] = family_flywheel_max_stacks(slot);
             const auto it = std::lower_bound(_family_flywheel_states.begin(), _family_flywheel_states.end(),
                 std::make_pair(stable, slot), [](const LineageFlywheelState &row, const auto &k) {
@@ -279,8 +300,9 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     const bool factory = build_manufacturing(cell) > 0;
     uint64_t partner = 0;
     const auto days = tribute_days(family, cell, partner);
+    const int32_t workshop_days = factory && build_trait(h, "i003_manufacturing") ? _build_policy.manufacturing_days : 0;
     add(trade, "商路织造", build_partner(cell, h, road.data()), FAMILY_FLYWHEEL_TRADE_SPARKS_INDUSTRY, 15,
-        90 + (factory && build_trait(h, "i003_manufacturing") ? _build_policy.manufacturing_days : 0), 0);
+        90 + workshop_days, 0);
     add(tribute, "同乡远拓", partner, FAMILY_FLYWHEEL_COLONIAL_TRIBUTE, 1,
         days, 0);
     const bool eligible = branch < 0 || family_influences().prestige_level[branch] >= 1;

@@ -598,7 +598,7 @@
 	"res://scripts/effect/target_tag_dictionary.gd": "ed633774d4e1b3aa06dd64503c46f3eafba24655e1f8f7b03c534f004fdb9fd1",
 	"res://scripts/family/family_behavior_preference.gd": "a5108e2e0f79fcd8d4a0408e8da5de49949acacd89120446135acab301f6858d",
 	"res://scripts/family/family_buff_copy.gd": "59d4ca8e86d80c3ab512da609444d8d047065cddc2a4317a1f9ec298c337b0de",
-	"res://scripts/family/family_build_copy.gd": "1230ef1c223eb49532c363cfaaf9ca48147da79b75ab4acb008244842e20d1e6",
+	"res://scripts/family/family_build_copy.gd": "19ecef6bc9933cd272b7614cdc187476a36d81d94df38ffd82ac7ba7b3446d2e",
 	"res://scripts/family/family_effect_catalog.gd": "706622ec8e33d7ef13dc601616d0947d48de15a408042acb4fd30a71550fcfdd",
 	"res://scripts/family/family_effect_definition.gd": "21e20511c1f5c1de340c7b50bbabac7178f3a5ea8701bc0b092862dc543958c1",
 	"res://scripts/family/family_modifier_effect.gd": "c1ce2c813f2cb7d7d2e2869a05d095c411cab17cd5e5d441d3cde12d8f5622c9",

@@ -35,6 +35,11 @@ func run() -> void:
 			total += 1
 	var changes := Copy.trait_text({"description":"蔬果需求增加28%，蛋白质需求减少14%"})
 	check(changes.contains("28%") and changes.contains("14%"), "two trait changes")
+	var workshop := Copy.build_lines({"day":22, "rows":[{"provider":5, "combo":"商路织造",
+		"rule_id":"loom", "threshold":15, "delta":2, "progress":12, "stacks":3, "cap":5,
+		"expiry_day":33, "workshop_days":15, "stack_contribution_bp":900}]})[0]
+	for term in ["12/15", "制造 +9%", "实业经营 +15日", "余11日"]:
+		check(workshop.contains(term), "missing trade status: " + term)
 	var water := Copy.build_lines({"rows":[{"provider":42, "provider_surname":"李", "combo":"联渠共耕",
 		"rule_id":"canals", "floodplain":true, "water_bp":300, "skill_bp":200}]})[0]
 	check(water.contains("李氏") and water.contains("+3") and water.contains("+2") and not water.contains("+5"), "separate provider and skill")

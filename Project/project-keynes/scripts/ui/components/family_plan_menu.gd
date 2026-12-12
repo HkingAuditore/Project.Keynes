@@ -95,6 +95,8 @@ func preview(q: Dictionary) -> void:
 			match row.rule_id:
 				"loom": reason = "等待跨地区到货" if row.provider else "缺少生效的六衢商驿"
 				"canals": reason = "邻格水利可覆盖" if row.provider else ("缺少邻格降雨水利" if row.get("floodplain", false) else "需要洪泛平原")
+			if int(row.get("workshop_days", 0)) > 0:
+				reason += " · 实业经营 +%d日" % row.workshop_days
 			lines.append(String(row.combo) + " · " + origin + reason)
 	else:
 		lines.append("目的地产业与家族协作情况未知")

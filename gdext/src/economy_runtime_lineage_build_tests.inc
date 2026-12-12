@@ -85,6 +85,13 @@
     if (!expect(r._family_flywheel_states[0].active_stacks == 2 &&
             r._family_flywheel_states[0].expiry_day == 115,
             "loom_factory_trait_shared_expiry", error)) return false;
+    const godot::Dictionary view = r.family_build_view(0, 0, buyer);
+    const godot::Array effects = view["rows"];
+    const godot::Dictionary manufacturing = effects[0];
+    if (!expect(int64_t(manufacturing.get("stack_contribution_bp", 0)) == 20000 &&
+            int64_t(manufacturing.get("workshop_days", 0)) == 15 &&
+            int64_t(manufacturing.get("duration_days", 0)) == 105,
+            "loom_bound_stack_contribution_and_refresh", error)) return false;
     r.family_trait_rolls().pop_back();
     bind(buyer, "family.effect.valley_farm");
     bind(add(1), "family.effect.shared_water");
