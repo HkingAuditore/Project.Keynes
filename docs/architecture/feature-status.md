@@ -1,3 +1,8 @@
+## 军事 2.0 M0：区域任务（2026-12-13）
+
+- `62a72b34f`：首国 33 个区域使次国无法获得首次评估，原生测试先红。按活跃归属、上次评估日和稳定编号调度后，第二国当日获得额度，首国积压次日评估。友方驻守从只写目标改为实际下发路径，行军与到达不再覆盖长期任务；玩家后续成功改派仍能终止旧任务。
+- MSVC 原生自测两轮同哈希：征召 `bf7d39c76eb746fd`、战争 `a83b51049660ee75`、1500 日 AI `fef5464eaf81f376`。SCons Windows template_debug 通过，`military_front_publication_test` 14 项、`runtime_review_military_test` 60 项通过。姿态及战线升级另验。
+
 ## 军事 2.0 M0：战争信息与基线（2026-12-13）
 
 - 独立分支 `codex/military-v2`。在 `bdc208c19` 源码归档中用 MSVC 2022 `/O2 /fp:strict` 编译 `military_core_perf_trace.cpp` 和项目 simulation_math，仅另行输出 report.day_ms。两次 150 日逐日状态、意图与 PKMI 字节完全一致，Windows 输出 SHA-256 `63eb666b115f5f0e2538481cb1e8fe9d087c4da5964ee97dc490dfd083e8b29c`。第 20/59/149 日（从 0 计）存档分别 59169/77365/79090 字节；末日状态 8887681019977433280。一次运行均值 0.028952 ms、P95 0.0512 ms、P99 0.1246 ms，仅作同机小型原生场景基线，不代表整局帧时间。
