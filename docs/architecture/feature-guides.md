@@ -812,6 +812,8 @@ epoch 的 mint/burn；先判断 opening snapshot 是否已包含该变化。回�
 
 PKMI v8 第 28 节持久化战线。实体边仅存宣战方实际控制侧，渲染发布双方向，国家帧发布规范单方向；`front_edge_ids` 必须与战争、边和动态双方对齐。不可从区名、主权颜色、数组下标推导身份。`front_side_a/b` 在交战时表示本段攻守方，进度 255 时表示有向边两侧控制方。指挥页按战争过滤，长期指令按参战方隔离。整团命令通过 `corps.assign_front`、`corps.recall` 和 `front.set_order`，不得直接给成员发移动命令。验证 `military_core_front_selftest.inc`、`military_map_pick_test.gd`、`military_front_publication_test.gd`。
 
+`policy.set_reserve` 的 `count` 为 0–3，选择目录 `reserve_days` 中严格递增的四项之一。新开局默认第二档，保障期是采购目标，不是免费库存。`reserve_coverage` 是当日消耗后、就地征用前按种类统计的只读派生数据，不计待回执和在途量；冷载未再次日结时空数组不是满供给。战线 `uncovered` 只对当事方的有效接触判定；`merged_from` 记录与主线指令冲突的来源，重新下达本侧指令后清除。
+
 正式入口只接受军团和战线指挥，不受理单支行军、画圈、姿态、拆并或建军。`scout.create` 只可在和平时期从无训练占用且有两名以上实员的本国驻地调出一人，每国一队。探路资格和返驻待结算状态进入 PKMI v8 部队段；军团成员不能兼任。`army.explore/stop/station` 仅供该队使用，范围由后台从中心和半径生成，宣战中止未完成探路。回营以经济回执为准。`test.army.*` 仅用于无界面编辑器运行 `res://tests/` 下的底层回归脚本，不接收玩家流水号；不得在正式调用或 AI 中使用。
 
 `corps.create/template/edit/remove` 通过玩家命令封口，`other` 为复制源或编辑目标，`int_pairs` 按兵种索引严格递增、人数为正；名称最多 48 个 Unicode 标量。军团与模板共享递增身份，复制后定额独立，不能把定额记为人员。UI 使用国家发布帧的 `corps` / `corps_templates`，不把受理回执当成已生效。军事 2.0 只支持新开局：PKMI v8 第 27 节为必备名册；整档先核验 MILB、核心版本、节边界和 MDJ1，原生临时对象校验通过才安装。国家末格割让与注销必须同批；不得对已转入军事库存的采购再扣国库。
