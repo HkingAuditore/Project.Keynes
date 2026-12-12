@@ -5,7 +5,8 @@ extends RefCounted
 
 const FoundingFx = preload("res://scripts/ui/components/family_founding_fx.gd")
 const UIAudioFeedbackScript = preload("res://scripts/ui/ui_audio_feedback.gd")
-const IconScene = preload("res://scenes/ui/icon_badge.tscn")
+const PATENT := preload("res://assets/ui/family_folio/patent_back.webp")
+const SEAL := preload("res://assets/ui/family_folio/patent_seal.webp")
 
 
 static func install_chrome(owner: FamilyFoundingCard) -> void:
@@ -36,33 +37,27 @@ static func install_chrome(owner: FamilyFoundingCard) -> void:
 
 	owner._card_back = UIControlParts.panel_container()
 	owner._card_back.name = "CardBackSleeve"
-	owner._card_back.visible = false
+	show_sleeve(owner, false)
 	owner._card_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	owner._card_back.theme_type_variation = &"PKArchivePanel"
 	owner._effects_layer.add_child(owner._card_back)
 	owner._card_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var back_center := UIControlParts.center_container()
-	back_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	owner._card_back.add_child(back_center)
-	var back_col := UIControlParts.v_box_container()
-	back_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	back_col.add_theme_constant_override("separation", 8)
-	back_center.add_child(back_col)
-	var back_icon := IconScene.instantiate() as IconBadge
-	back_icon.custom_minimum_size = Vector2(48.0, 48.0)
-	back_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back_col.add_child(back_icon)
-	back_icon.set_semantic(&"family.workspace.crest", UITokens.DOSSIER_OXBLOOD)
-	var back_label := UIControlParts.label()
-	back_label.text = "望族名帖"
-	back_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	back_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back_label.add_theme_font_override("font", FoundingFx.HANDWRITTEN_FONT)
-	back_label.add_theme_font_size_override("font_size", 20)
-	back_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
-	back_col.add_child(back_label)
+	var binding := StyleBoxTexture.new()
+	binding.texture = PATENT
+	owner._card_back.add_theme_stylebox_override("panel", binding)
+	var field := UIControlParts.control()
+	field.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	owner._card_back.add_child(field)
+	var seal := UIControlParts.texture_rect()
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.texture = SEAL
+	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	seal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	field.add_child(seal)
+	seal.anchor_left = 0.30
+	seal.anchor_top = 0.30
+	seal.anchor_right = 0.70
+	seal.anchor_bottom = 0.70
 
 	owner._confirm_seal = FoundingFx.ConfirmationSeal.new()
 	owner._effects_layer.add_child(owner._confirm_seal)
@@ -108,6 +103,13 @@ static func set_stage_dimmed(owner: FamilyFoundingCard, dimmed: bool) -> void:
 	UIAnimation.tween_modulate(owner, target, UITokens.ANIM_FAST)
 
 
+static func show_sleeve(owner: FamilyFoundingCard, covered: bool) -> void:
+	# Fading the parent also fades an opaque back. Hide the underlying ink
+	# separately, retaining its layout so the cards never resize mid-deal.
+	owner._margin.modulate.a = 0.0 if covered else 1.0
+	owner._card_back.visible = covered
+
+
 static func prepare_deal_reveal(owner: FamilyFoundingCard) -> void:
 	reset_motion(owner)
 	if owner._candidate_empty or UIAnimation.reduced_motion():
@@ -115,7 +117,7 @@ static func prepare_deal_reveal(owner: FamilyFoundingCard) -> void:
 	owner._stage_locked = true
 	owner.modulate.a = 0.0
 	if owner._card_back != null:
-		owner._card_back.visible = true
+		show_sleeve(owner, true)
 
 
 static func play_deal_reveal(owner: FamilyFoundingCard, delay: float, index: int) -> void:
@@ -130,7 +132,7 @@ static func play_deal_reveal(owner: FamilyFoundingCard, delay: float, index: int
 	owner.scale = Vector2(0.92, 0.92)
 	owner.rotation = (index - 1) * 0.065
 	if owner._card_back != null:
-		owner._card_back.visible = true
+		show_sleeve(owner, true)
 	owner._stage_tween = owner.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if delay > 0.0:
 		owner._stage_tween.tween_interval(delay)
@@ -145,7 +147,7 @@ static func play_deal_reveal(owner: FamilyFoundingCard, delay: float, index: int
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	owner._stage_tween.tween_callback(func() -> void:
 		if owner._card_back != null:
-			owner._card_back.visible = false)
+			show_sleeve(owner, false))
 	owner._stage_tween.tween_property(owner, "scale:x", 1.0, 0.125) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	owner._stage_tween.tween_callback(func() -> void:
@@ -177,7 +179,7 @@ static func play_confirm_stamp(owner: FamilyFoundingCard, stamp_text: String = "
 	if owner._stage_tween != null and owner._stage_tween.is_valid():
 		owner._stage_tween.kill()
 	if owner._card_back != null:
-		owner._card_back.visible = false
+		show_sleeve(owner, false)
 	layout_chrome(owner)
 	owner.modulate = Color.WHITE
 	owner.rotation = 0.0
@@ -204,7 +206,7 @@ static func play_fold_away(owner: FamilyFoundingCard) -> void:
 	if owner._stage_tween != null and owner._stage_tween.is_valid():
 		owner._stage_tween.kill()
 	if owner._card_back != null:
-		owner._card_back.visible = false
+		show_sleeve(owner, false)
 	owner.pivot_offset = owner.size * 0.5
 	if UIAnimation.reduced_motion():
 		owner.modulate.a = 0.35

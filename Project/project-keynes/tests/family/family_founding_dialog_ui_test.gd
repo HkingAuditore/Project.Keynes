@@ -562,10 +562,19 @@ func _capture_visual_qa() -> void:
 		dlg.set_safe_area(safe)
 		dlg.present_offer(sample_offer)
 		if viewport_size.x == 1280 and OS.get_environment("PK_CAPTURE_DEAL") == "1":
+			var checked_sleeves := 0
+			var face_bleed := false
 			for frame in 48:
 				await process_frame
 				await RenderingServer.frame_post_draw
+				for card in dlg._cards:
+					if card._card_back.visible and card.modulate.a > 0.0:
+						checked_sleeves += 1
+						face_bleed = face_bleed or card._margin.modulate.a > 0.0
 				vp.get_texture().get_image().save_png("%s/deal_%03d.png" % [out_dir, frame])
+			_expect("opaque sleeve hides candidate throughout fade-in", checked_sleeves > 0 and not face_bleed)
+			for card in dlg._cards:
+				_expect("flip restores face", not card._card_back.visible and card._margin.modulate.a == 1.0)
 		dlg.reveal_all()
 		for frame_index in 5: await process_frame
 		await RenderingServer.frame_post_draw
