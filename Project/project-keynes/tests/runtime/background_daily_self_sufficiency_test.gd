@@ -358,6 +358,17 @@ func _summary(host: WorldRuntimeHost, ext: Object, day: int) -> Dictionary:
 func _military_archive_hash(host: WorldRuntimeHost) -> String:
 	var ext := host.get_generator().get_data_core_world_ext() as DCWorldExt
 	var day := int(ext.runtime_committed_day())
+	# Compare the pinned bridge and its MDJ1 cursor with the independently
+	# serialized worker checkpoint. Neither source is a fallback for the other.
+	var report := ext.get_military_report()
+	var published := ext.encode_military_state()
+	var progress := ext.capture_military_event_progress()
+	var tail := published.size()
+	if progress.size() == 3:
+		published.resize(tail + 28)
+		published.encode_u32(tail, 0x314a444d)
+		for i in 3:
+			published.encode_s64(tail + 4 + i * 8, progress[i])
 	var started := Time.get_ticks_usec()
 	var request_id := 920000000 + day
 	var request: Dictionary = ext.request_runtime_save(request_id)
@@ -377,6 +388,8 @@ func _military_archive_hash(host: WorldRuntimeHost) -> String:
 	_expect("complete PKMI including the event cursor is available for day %d" % day,
 		archive.get("committed_day", -1) == day and bytes.size() > 28
 		and bytes.decode_u32(bytes.size() - 28) == 0x314a444d)
+	_expect("pinned military archive matches the full worker checkpoint on day %d" % day,
+		report.get("published_day", -1) == day and tail > 0 and progress.size() == 3 and published == bytes)
 	if bytes.is_empty():
 		return ""
 	var hash_context := HashingContext.new()
