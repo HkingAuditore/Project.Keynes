@@ -26,7 +26,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		_publish_day(host, clock, day)
 		if not await _wait_golden_read_boundary(host, scenario.economy, day):
 			_expect("corps personnel day %d settles" % day, false)
-			break
+			player.queue_free()
+			return {}
 		if day == 6:
 			host.simulation_committed.disconnect(scenario._issue_military_on_boundary)
 			clock.current_day = 7.0

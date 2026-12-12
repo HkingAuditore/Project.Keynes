@@ -358,6 +358,7 @@ func _summary(host: WorldRuntimeHost, ext: Object, day: int) -> Dictionary:
 func _military_archive_hash(host: WorldRuntimeHost) -> String:
 	var ext := host.get_generator().get_data_core_world_ext() as DCWorldExt
 	var day := int(ext.runtime_committed_day())
+	var started := Time.get_ticks_usec()
 	var request_id := 920000000 + day
 	var request: Dictionary = ext.request_runtime_save(request_id)
 	var archive: Dictionary
@@ -370,7 +371,8 @@ func _military_archive_hash(host: WorldRuntimeHost) -> String:
 	var bytes: PackedByteArray = archive.get("pkmi", PackedByteArray())
 	if bytes.is_empty() or archive.get("committed_day", -1) != day:
 		print("PKMI_CHECKPOINT_FAILURE day=", day, " request=", request,
-			" ready=", archive.get("ready"), " reason=", archive.get("reason"),
+			" ready=", archive.get("ready"), " code=", archive.get("code"), " pending=", archive.get("pending"),
+			" elapsed_us=", Time.get_ticks_usec() - started, " reason=", archive.get("reason"),
 			" committed=", archive.get("committed_day"))
 	_expect("complete PKMI including the event cursor is available for day %d" % day,
 		archive.get("committed_day", -1) == day and bytes.size() > 28
