@@ -61,6 +61,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     const size_t intents_before = intents.size();
     _attrition_intents.clear();
     // Mirror the committed view for cold queries and the AI agenda.
+    if (!_wars.empty() && _last_digest.cell_owner_slot != view.cell_owner_slot) _front_recompute = 1;
     _last_digest = view;
     _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const MilitaryCorps &row) {
         const int32_t owner = country_slot_for_handle(row.country);

@@ -253,6 +253,14 @@ func _test_front_source() -> void:
 	var selected := model.front_rows(9)
 	_expect(selected.size() == 1 and selected[0].edge_key == _key_bc and model.front_rows(8).is_empty(),
 		"two wars in the same zone are filtered before grouping")
+	snap["front_edge_wars"] = PackedInt32Array([9, 9])
+	snap["front_edge_ids"] = PackedInt64Array([33, 34])
+	_expect(model.front_rows(9).size() == 2, "two disconnected fronts in one zone stay distinct")
+	snap["front_edge_ids"] = PackedInt64Array([33, 33])
+	_expect(model.front_rows(9).size() == 1 and model.front_rows(9)[0].edges == 2, "same front across multiple edges")
+	snap["front_edge_ids"] = PackedInt64Array([33])
+	_expect(model.front_rows().is_empty() and not model._front_queried, "misaligned front ids refused")
+	snap.erase("front_edge_ids")
 	snap["front_edge_wars"] = PackedInt32Array([9])
 	_expect(model.front_rows().is_empty() and not model._front_queried, "misaligned war ids are refused")
 	snap.clear()
@@ -267,6 +275,10 @@ func _test_front_source() -> void:
 
 func _test_progress_only_update(ext: FakeExt) -> void:
 	var topology: int = _manager._feed.front_snapshot_revision
+	ext.snapshot.front_edge_ids = PackedInt64Array([33, 34])
+	ext.snapshot.front_edge_wars = PackedInt32Array([9, 10])
+	ext.snapshot.front_side_a = PackedInt32Array([1, 2])
+	ext.snapshot.front_side_b = PackedInt32Array([4, 1])
 	ext.snapshot.revision = 2
 	ext.snapshot.front_progress = PackedByteArray([192, 255])
 	ext.snapshot.engagements.progress_q16 = PackedInt32Array([49152])
@@ -278,6 +290,10 @@ func _test_progress_only_update(ext: FakeExt) -> void:
 	var sector: Dictionary = _manager.front_sector(_key_ab)
 	var model := MilitaryViewModel.new()
 	model.configure({})
+	_expect(sector.front_id == 33 and sector.war_id == 9 and sector.edge_count == 1
+		and sector.owners == PackedInt32Array([1, 4]), "explicit controllers override sovereignty and isolate other wars")
+	_expect(_manager.front_layer._side_a[0] == 1 and _manager.front_layer._side_b[0] == 4,
+		"ribbon uses the actual attacker on unchanged geometry")
 	var report := model.front_dossier(sector)
 	_expect(not String(report.front.footnote).contains("推进"), "enemy attack is not friendly advance")
 	ext.snapshot.revision = 3

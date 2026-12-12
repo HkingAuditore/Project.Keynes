@@ -714,6 +714,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_engagements(t, report)) return false;
     if (!test_performance_battle_plan(t, report)) return false;
     if (!test_performance_flight_sums(report)) return false;
+    if (!test_front_lifecycle(t, report)) return false;
     if (!test_performance_front(t, report)) return false;
     if (!test_performance_garrison(t, report)) return false;
     if (!test_performance_garrison_candidates(t, report)) return false;

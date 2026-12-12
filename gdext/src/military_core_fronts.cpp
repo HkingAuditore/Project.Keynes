@@ -1,0 +1,201 @@
+#include "military_core.h"
+#include <algorithm>
+#include <map>
+#include <numeric>
+#include <tuple>
+
+namespace pk {
+namespace {
+uint32_t reverse_key(const MilitaryTerrainInput &terrain, uint32_t key) {
+    return uint32_t(terrain.neighbors[key]) * 6 + (key % 6 + 3) % 6;
+}
+
+// Two hex sides that share a vertex also share one of its three cells. Group
+// contacts by cell *within the same war*, never by a translated region name.
+std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWorldDigest &d) {
+    using Cell = std::pair<int32_t, int32_t>;
+    std::map<Cell, size_t> first;
+    std::vector<size_t> parent;
+    std::vector<std::pair<int32_t, uint32_t>> edges;
+    auto root = [&](size_t i) {
+        while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
+        return i;
+    };
+    auto owner = [&](int32_t cell) {
+        const int32_t controller = core.controller_of(cell);
+        return controller >= 0 ? controller : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
+    };
+    for (uint32_t key : core.front_edges()) {
+        const int32_t a = int32_t(key / 6), b = core.terrain().neighbors[key];
+        if (b < 0) continue;
+        const int32_t left = owner(a), right = owner(b);
+        const auto *war = core.find_war_const(core.war_between(left, right));
+        if (!war || left != war->attacker_slot) continue;
+        const size_t i = edges.size();
+        parent.push_back(i);
+        edges.emplace_back(war->id, key);
+        for (auto side : {key, reverse_key(core.terrain(), key)}) {
+            first.emplace(Cell{war->id, int32_t(side)}, i);
+            for (auto delta : {1u, 5u}) {
+                const auto adjacent = side / 6 * 6 + (side % 6 + delta) % 6;
+                const auto it = first.find({war->id, int32_t(adjacent)});
+                if (it == first.end()) continue;
+                const auto x = root(i), y = root(it->second);
+                parent[std::max(x, y)] = std::min(x, y);
+            }
+        }
+    }
+    std::vector<MilitaryFront> fronts;
+    std::map<size_t, size_t> rows;
+    for (size_t i = 0; i < edges.size(); ++i) {
+        auto entry = rows.emplace(root(i), fronts.size());
+        if (entry.second) fronts.emplace_back();
+        auto &f = fronts[entry.first->second];
+        f.war = edges[i].first;
+        f.last_contact = d.day;
+        f.edges.push_back(edges[i].second);
+    }
+    return fronts;
+}
+} // namespace
+
+void MilitaryCore::restore_front_geometry() {
+    for (const auto &front : _fronts) {
+        if (front.last_contact != _last_day) continue;
+        for (auto key : front.edges) {
+            for (auto directed : {key, reverse_key(_terrain, key)}) {
+                _front_edge_set[directed] = 1;
+                _front_edges.push_back(directed);
+            }
+        }
+    }
+    if (_front_edges.empty()) return;
+    std::sort(_front_edges.begin(), _front_edges.end());
+    _front_edge_pos.assign(_front_edge_set.size(), -1);
+    for (size_t i = 0; i < _front_edges.size(); ++i) _front_edge_pos[_front_edges[i]] = int32_t(i);
+}
+
+void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) {
+    if (!has_war) {
+        if (!_front_edges.empty()) ++_front_revision;
+        for (auto key : _front_edges) _front_edge_set[key] = 0;
+        _front_edges.clear(); _front_edge_pos.clear(); _fronts.clear();
+        for (auto &row : _corps) row.front = 0;
+        _front_recompute = 0;
+        return;
+    }
+    if (_front_recompute) {
+        std::vector<int32_t> cells(_terrain.cell_count);
+        std::iota(cells.begin(), cells.end(), 0);
+        update_front_cells(cells);
+        _front_recompute = 0;
+    }
+    // Static geometry must not reassign a corps just because it moved near
+    // another disconnected front. Check orientation too: control may change
+    // without changing the set of undirected contacts.
+    size_t covered = 0;
+    bool stable = true;
+    auto controller = [&](int32_t cell) {
+        const auto actual = controller_of(cell);
+        return actual >= 0 ? actual : (size_t(cell) < digest.cell_owner_slot.size() ? digest.cell_owner_slot[cell] : -1);
+    };
+    for (const auto &f : _fronts) {
+        const auto *war = find_war_const(f.war);
+        if (!war || !war->active || digest.day - f.last_contact > 1) { stable = false; break; }
+        for (auto key : f.edges) {
+            if (!_front_edge_set[key] || controller(int32_t(key / 6)) != war->attacker_slot ||
+                controller(_terrain.neighbors[key]) != war->defender_slot) { stable = false; break; }
+            covered += 2;
+        }
+        if (!stable) break;
+    }
+    if (stable && covered == _front_edges.size() && std::is_sorted(_front_edges.begin(), _front_edges.end())) {
+        for (auto &f : _fronts) f.last_contact = digest.day;
+        return;
+    }
+    front_rebuild(digest);
+    auto next = connected(*this, digest);
+    // Shared endpoints preserve identity on a one-cell advance. Exact sides
+    // weigh more. Index once to avoid comparing all disconnected components.
+    using Cell = std::pair<int32_t, int32_t>;
+    std::map<Cell, std::vector<size_t>> by_cell;
+    for (size_t j = 0; j < next.size(); ++j) {
+        for (auto key : next[j].edges) {
+            for (int32_t cell : {int32_t(key / 6), _terrain.neighbors[key]}) {
+                auto &indices = by_cell[{next[j].war, cell}];
+                if (indices.empty() || indices.back() != j) indices.push_back(j);
+            }
+        }
+    }
+    std::vector<std::map<size_t, int64_t>> overlap(_fronts.size());
+    std::vector<std::tuple<int64_t, size_t, size_t>> matches;
+    for (size_t i = 0; i < _fronts.size(); ++i) {
+        const auto &old = _fronts[i];
+        for (auto key : old.edges) {
+            for (int32_t cell : {int32_t(key / 6), _terrain.neighbors[key]}) {
+                auto it = by_cell.find({old.war, cell});
+                if (it == by_cell.end()) continue;
+                for (size_t j : it->second) {
+                    const auto &keys = next[j].edges;
+                    overlap[i][j] += std::binary_search(keys.begin(), keys.end(), key) ? 4 : 1;
+                }
+            }
+        }
+        for (auto [j, score] : overlap[i]) matches.emplace_back(-score, i, j);
+    }
+    std::sort(matches.begin(), matches.end());
+    std::vector<bool> claimed(_fronts.size(), false), inherited(next.size(), false);
+    for (auto [score, i, j] : matches) {
+        auto &front = next[j];
+        if (!inherited[j]) {
+            for (int side : {0, 1}) front.orders[side] = _fronts[i].orders[side];
+            inherited[j] = true;
+        }
+        if (claimed[i] || front.id) continue;
+        front.id = _fronts[i].id;
+        claimed[i] = true;
+    }
+    for (auto &f : next) if (!f.id) f.id = _next_front_id++;
+    std::map<uint64_t, std::vector<MilitaryCorps *>> assigned;
+    for (auto &row : _corps) if (row.front) assigned[row.front].push_back(&row);
+    for (size_t i = 0; i < _fronts.size(); ++i) {
+        auto &old = _fronts[i];
+        const auto *war = find_war_const(old.war);
+        if (overlap[i].empty() && war && war->active && digest.day - old.last_contact <= 3) {
+            next.push_back(std::move(old));
+            continue;
+        }
+        const auto group = assigned.find(old.id);
+        if (group == assigned.end()) continue;
+        for (auto *member : group->second) {
+            auto &row = *member;
+            if (!war || !war->active) { row.front = 0; continue; }
+            if (overlap[i].size() == 1) {
+                row.front = next[overlap[i].begin()->first].id;
+                continue;
+            }
+            uint64_t successor = 0;
+            std::tuple<int64_t, int64_t, uint64_t> best;
+            for (auto [j, score] : overlap[i]) {
+                const auto &f = next[j];
+                int64_t distance = 0;
+                for (auto handle : row.armies) {
+                    int32_t slot = -1;
+                    if (!resolve_army(handle, slot)) continue;
+                    int32_t nearest = INT32_MAX;
+                    for (auto key : f.edges) {
+                        const auto cell = row.country == war->attacker_handle ? int32_t(key / 6) : _terrain.neighbors[key];
+                        nearest = std::min(nearest, cell_distance(_armies.cell[slot], cell));
+                    }
+                    distance += nearest;
+                }
+                auto rank = std::make_tuple(distance, -score, f.id);
+                if (!successor || rank < best) { best = rank; successor = f.id; }
+            }
+            row.front = successor;
+        }
+    }
+    std::sort(next.begin(), next.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
+    _fronts = std::move(next);
+}
+} // namespace pk

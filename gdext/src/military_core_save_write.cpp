@@ -597,6 +597,16 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         }
     }
     w.end();
+    w.begin(kSection_Fronts);
+    w.u64(_next_front_id);
+    w.u32(uint32_t(_fronts.size()));
+    for (const auto &f : _fronts) {
+        w.u64(f.id); w.i32(f.war); w.i64(f.last_contact);
+        w.u8(f.orders[0]); w.u8(f.orders[1]);
+        w.u32(uint32_t(f.edges.size()));
+        for (auto key : f.edges) w.u32(key);
+    }
+    w.end();
     w.u16(kSection_End);
     w.u32(PKMI_MAGIC ^ (uint32_t)w.out.size());
     return w.out;

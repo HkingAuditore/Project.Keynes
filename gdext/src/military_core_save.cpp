@@ -130,6 +130,41 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
     return r.ok();
 }
 
+bool read_fronts(Reader &r, MilitaryCore &tmp) {
+    tmp._next_front_id = r.u64();
+    const auto count = r.u32();
+    if (!tmp._next_front_id || tmp._next_front_id > INT64_MAX || count > kMaxRows ||
+        count > r.section_remaining() / 30) return false;
+    std::vector<uint8_t> used(count ? tmp.terrain().neighbors.size() : 0, 0);
+    uint64_t previous = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        MilitaryFront f;
+        f.id = r.u64(); f.war = r.i32(); f.last_contact = r.i64();
+        f.orders[0] = r.u8(); f.orders[1] = r.u8();
+        const auto n = r.u32();
+        const auto *war = tmp.find_war_const(f.war);
+        if (!war || !war->active || f.id <= previous || f.id >= tmp._next_front_id ||
+            f.last_contact < 0 || f.last_contact > tmp._last_day || tmp._last_day - f.last_contact > 3 ||
+            f.orders[0] > 3 || f.orders[1] > 3 || !n || n > used.size() || n > r.section_remaining() / 4) return false;
+        previous = f.id;
+        for (uint32_t j = 0; j < n; ++j) {
+            const auto key = r.u32();
+            if (key >= used.size() || (j && key <= f.edges.back())) return false;
+            const int32_t peer = tmp.terrain().neighbors[key];
+            if (peer < 0 || peer >= tmp.terrain().cell_count) return false;
+            const size_t back = size_t(peer) * 6 + (key % 6 + 3) % 6;
+            if (back >= used.size() || tmp.terrain().neighbors[back] != int32_t(key / 6)) return false;
+            if (f.last_contact == tmp._last_day) {
+                if (used[key] || used[back]) return false;
+                used[key] = used[back] = 1;
+            }
+            f.edges.push_back(key);
+        }
+        tmp._fronts.push_back(std::move(f));
+    }
+    return r.ok();
+}
+
 // Decodes into `tmp`; returns false on any structural problem. `tmp` is
 // discarded by the caller on failure (transactional restore).
 bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
@@ -166,7 +201,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
 
     std::vector<int32_t> remap_path;
     std::vector<int32_t> remap_tpl;
-    bool seen[kSection_Corps + 1] = {};
+    bool seen[kSection_Fronts + 1] = {};
     bool saw_end = false;
     bool saw_index_continuation = false;
     bool saw_exploration = false;
@@ -174,7 +209,7 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
         const uint16_t id = (uint16_t)r.open_section();
         if (!r.ok()) break;
         if (id != kSection_End) {
-            if (!id || id > kSection_Corps) { error = "pkmi_bad_section"; return false; }
+            if (!id || id > kSection_Fronts) { error = "pkmi_bad_section"; return false; }
             if (seen[id]) { error = "pkmi_duplicate_section"; return false; }
             seen[id] = true;
         }
@@ -284,14 +319,10 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
             case kSection_End:
                 saw_end = true;
                 break;
-            default:
-                // Forward compatibility: skip a section we do not know.
-                if (id == 0 && r.remaining() >= 4) {
-                    // kSection_HeaderEnd is never written; treat as corruption.
-                    error = "pkmi_bad_section";
-                    return false;
-                }
+            case kSection_Fronts:
+                if (!read_fronts(r, tmp)) { error = "pkmi_fronts_invalid"; return false; }
                 break;
+            default: error = "pkmi_bad_section"; return false;
         }
         if (!r.ok()) break;
         r.close_section();
@@ -313,9 +344,18 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
         return false;
     }
 
-    for (uint16_t id = 1; id <= kSection_Corps; ++id) {
+    for (uint16_t id = 1; id <= kSection_Fronts; ++id) {
         if (id != kSection_BudgetEnvelope && !seen[id]) {
             error = "pkmi_required_section_missing"; return false;
+        }
+    }
+    for (const auto &row : tmp._corps) {
+        if (!row.front) continue;
+        const auto it = std::lower_bound(tmp._fronts.begin(), tmp._fronts.end(), row.front,
+            [](const MilitaryFront &f, uint64_t id) { return f.id < id; });
+        const auto *war = it == tmp._fronts.end() || it->id != row.front ? nullptr : tmp.find_war_const(it->war);
+        if (!war || (row.country != war->attacker_handle && row.country != war->defender_handle)) {
+            error = "pkmi_corps_front_invalid"; return false;
         }
     }
     if (!r.valid_end()) { error = "pkmi_invalid_end"; return false; }
@@ -474,6 +514,8 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error)
     _army_lane_pending = std::move(tmp._army_lane_pending);
     _lots = std::move(tmp._lots);
     _training = std::move(tmp._training);
+    _next_front_id = tmp._next_front_id;
+    _fronts = std::move(tmp._fronts);
     _next_corps_id = tmp._next_corps_id;
     _corps = std::move(tmp._corps);
     _armies = std::move(tmp._armies);
@@ -521,6 +563,8 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error)
     _front_edge_set.assign(cells * 6, 0);
     _front_edges.clear();
     _front_edge_pos.clear();
+    restore_front_geometry();
+    _front_recompute = 1;
     _threat.assign(cells, 0);
     _guard.assign(cells, 0);
     _threat_stamp.assign(cells, 0);

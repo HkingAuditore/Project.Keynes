@@ -47,6 +47,80 @@ struct ReferenceFront {
     }
 };
 
+bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 910), "front lifecycle fixture");
+    auto &core = sim.core;
+    MilitaryWar war;
+    war.id = 1; war.active = 1; war.attacker_slot = 0; war.defender_slot = 1;
+    war.attacker_handle = handle_for(0); war.defender_handle = handle_for(1);
+    core._wars.push_back(war);
+    auto &owners = sim.dg.cell_owner_slot;
+    owners.assign(t.cell_count, -1);
+    const auto a = cell_at(5, 5), b = t.neighbors[a * 6];
+    owners[a] = 0; owners[b] = 1;
+    std::vector<MilitaryIntent> out;
+    core._last_digest = sim.dg;
+    core.update_front_cells({a, b});
+    core.run_wars(sim.dg, out);
+    ST_CHECK(core.front_edges().size() == 2, "single physical contact has two map directions");
+    core.set_controller(a, 1);
+    ST_CHECK(core.front_edges().empty(), "changing a single controller removes both map directions");
+    core.clear_controller(a);
+    ST_CHECK(core.front_edges().size() == 2, "releasing occupation restores both directions");
+    owners[b] = -1;
+    core.run_wars(sim.dg, out);
+    ST_CHECK(core.front_edges().empty(), "committed ownership alone can remove a contact");
+    owners[b] = 1;
+    core.run_wars(sim.dg, out);
+    ST_CHECK(core.front_edges().size() == 2, "committed ownership alone can restore a contact");
+    auto step = [&](int day) {
+        sim.dg.day = core._last_day = day;
+        core.run_wars(sim.dg, out);
+    };
+    const int32_t middle = t.neighbors[a * 6 + 1], far = t.neighbors[a * 6 + 2];
+    owners[middle] = owners[far] = 1;
+    step(1);
+    ST_CHECK(core._fronts.size() == 1 && core._fronts.front().edges.size() == 3, "adjacent sides form one front");
+    const auto id = core._fronts.front().id;
+    core._fronts.front().orders[0] = 2;
+    core._fronts.front().orders[1] = 1;
+    MilitaryCorps row;
+    row.id = core._next_corps_id++; row.front = id; row.country = handle_for(0);
+    row.name = {65}; row.quotas = {0, 10}; core._corps.push_back(row);
+    owners[middle] = -1;
+    step(2);
+    ST_CHECK(core._fronts.size() == 2 && core._fronts[0].id == id && core._fronts[1].orders[0] == 2 &&
+             core._fronts[1].orders[1] == 1 && core._corps.size() == 1 && core._corps[0].front == id,
+             "non-adjacent sides split; both commands inherited without cloning corps");
+    core._corps[0].front = core._fronts[1].id;
+    owners[middle] = 1;
+    step(3);
+    ST_CHECK(core._fronts.size() == 1 && core._corps[0].front == id, "merge remaps whole corps");
+    core._corps[0].front = core._next_front_id;
+    const auto orphan = core.encode();
+    core._corps[0].front = id;
+    const auto saved = core.encode();
+    ST_CHECK(!core.restore(orphan.data(), orphan.size(), sim.error) && sim.error == "pkmi_corps_front_invalid" &&
+             core.encode() == saved, "orphan front rejected before installing any state");
+    ST_CHECK(core.restore(saved.data(), saved.size(), sim.error) && saved == core.encode() && core.front_edges().size() == 6,
+             "front identity and map survive cold load: " + sim.error);
+    owners[middle] = owners[far] = owners[b] = -1;
+    step(4); step(5); step(6);
+    ST_CHECK(core._fronts.size() == 1 && core.front_edges().empty() && core._corps[0].front == id, "three idle grace days");
+    owners[b] = 1; step(7);
+    ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id == id, "reconnection retains id");
+    owners[b] = -1; step(8); step(9); step(10); step(11);
+    ST_CHECK(core._fronts.empty() && !core._corps[0].front, "expired contact releases corps");
+    owners[b] = 1; step(12);
+    ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id > id, "expired id never reused");
+    core._corps[0].front = core._fronts.front().id;
+    core._wars[0].active = 0;
+    core.run_wars(sim.dg, out);
+    ST_CHECK(core.front_edges().empty() && core._fronts.empty() && !core._corps[0].front, "peace removes contacts without waiting for a controller change");
+    return true;
+}
+
 bool test_performance_front(const MilitaryTerrainInput &t, std::string &report) {
     Sim sim;
     ST_CHECK(sim.init(t, 2026111501), "front position fixture");

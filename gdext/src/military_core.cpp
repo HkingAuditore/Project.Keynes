@@ -511,7 +511,8 @@ bool MilitaryCore::set_terrain(MilitaryTerrainInput terrain, std::string &error)
     _front_edge_set.assign(cells * 6, 0);
     _front_edge_pos.clear();
     _front_unsorted = false;
-    _front_recompute = 1;        // canonical front rebuild, bumps the revision on change
+    restore_front_geometry();
+    _front_recompute = 1;
     military_market_reuse_cancel(*this);
     _connected_valid = false;
     _md_day = -1;
@@ -530,6 +531,8 @@ void MilitaryCore::reset_state() {
     _next_id = 1;
     _next_event_id = 1;
     _control_revision = 0;
+    _next_front_id = 1;
+    _fronts.clear();
     _front_revision = 0;
     _ut_dirty = true;
 

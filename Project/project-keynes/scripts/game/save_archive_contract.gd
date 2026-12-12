@@ -66,8 +66,8 @@ static func military_archive_error(bytes: PackedByteArray) -> String:
 			if at != end or length != (0x494d4b50 ^ (end - 16)):
 				return "pkmi_invalid_end"
 			# Only the budget override (26) is omitted for defaults.
-			return "" if (seen | (1 << 26)) == (1 << 28) - 2 else "pkmi_required_section_missing"
-		if section < 1 or section > 27 or (seen & (1 << section)) != 0 or at + length > end:
+			return "" if (seen | (1 << 26)) == (1 << 29) - 2 else "pkmi_required_section_missing"
+		if section < 1 or section > 28 or (seen & (1 << section)) != 0 or at + length > end:
 			return "pkmi_bad_section"
 		seen |= 1 << section
 		at += length

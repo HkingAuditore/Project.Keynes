@@ -407,6 +407,9 @@ public:
     void with_war_score(int32_t war_id, int32_t delta_q16);
     void set_controller(int32_t cell, int32_t controller);           // bumps _control_revision
     void clear_controller(int32_t cell);                             // controller := owner
+    void sync_fronts(const MilitaryWorldDigest &digest, bool has_war);
+    void restore_front_geometry();
+    void refresh_contact_neighborhood(int32_t cell);
     void front_rebuild(const MilitaryWorldDigest &digest);
     void evaluate_area(const MilitaryArea &area, const MilitaryWorldDigest &digest, std::vector<int32_t> &slots);
     void assign_path(int32_t army_slot, const std::vector<int32_t> &path);
@@ -528,6 +531,8 @@ public:
     MilitaryReport _report;
     std::vector<int32_t> _cell_head;          // cell -> first army slot
     std::vector<uint8_t> _cell_engagement_mask;
+    uint64_t _next_front_id = 1;
+    std::vector<MilitaryFront> _fronts;
     std::vector<uint32_t> _front_edges;
     std::vector<uint8_t> _front_edge_set;     // cell*6+dir membership
     uint64_t _front_revision = 0;

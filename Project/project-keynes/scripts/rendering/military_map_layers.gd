@@ -388,11 +388,12 @@ func _push_layers(fog: bool) -> void:
 	if front_layer != null and _feed.front_revision != _last_front:
 		_last_front = _feed.front_revision
 		# 战线只画两端至少一端可见的接触边；战线的位置本身是公开信息（交战线）。
-		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress)
+		front_layer.set_front_edges(_feed.front_edge_key, _feed.front_edge_progress,
+			_feed.front_side_a, _feed.front_side_b)
 		_last_front_status = _feed.front_status_revision
 	elif front_layer != null and _last_front_status != _feed.front_status_revision:
 		_last_front_status = _feed.front_status_revision
-		front_layer.set_front_progress(_feed.front_edge_progress)
+		front_layer.set_front_progress(_feed.front_edge_progress, _feed.front_side_a, _feed.front_side_b)
 	if area_layer != null:
 		area_layer.set_area(_feed.selected_area_cells)
 	if battle_layer != null:
@@ -627,6 +628,9 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 	if neighbors.is_empty():
 		return {}
 	var owners: PackedInt32Array = _map.country_slot_arr
+	var focus_index := int(_front_edge_set[edge_key])
+	var has_identity: bool = focus_index < _feed.front_ids.size()
+	var front_id := int(_feed.front_ids[focus_index]) if has_identity else 0
 	var origin: int = int(edge_key) / 6
 	var queue := PackedInt32Array([origin])
 	var queue_cursor := 0
@@ -655,6 +659,8 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 				continue
 			seen_edges[key] = true
 			var slot := int(_front_edge_set[key])
+			if has_identity and _feed.front_ids[slot] != front_id:
+				continue
 			var byte := 255
 			if slot >= 0 and slot < _feed.front_edge_progress.size():
 				byte = int(_feed.front_edge_progress[slot])
@@ -690,12 +696,16 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 				"battle": i < _feed.engagement_battle.size() \
 					and int(_feed.engagement_battle[i]) != 0,
 			})
-	# 交战方：扇区格的归属。即使一侧此刻没有部队，界面也要能写出国名。
+	# 占领区的主权与控制权不同；有原生战线时不从格子猜测参战国。
 	var owner_slots := {}
-	for cell in cells:
-		var owner := _owner_of(owners, int(cell))
-		if owner >= 0:
-			owner_slots[owner] = true
+	if has_identity:
+		owner_slots[_feed.front_side_a[focus_index]] = true
+		owner_slots[_feed.front_side_b[focus_index]] = true
+	else:
+		for cell in cells:
+			var owner := _owner_of(owners, int(cell))
+			if owner >= 0:
+				owner_slots[owner] = true
 	var owner_rows := PackedInt32Array()
 	var owner_keys: Array = owner_slots.keys()
 	owner_keys.sort()
@@ -717,6 +727,8 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 		if not ring.has(int(_feed.army_cell[row])):
 			continue
 		var slot := int(_feed.army_owner[row])
+		if has_identity and not owner_slots.has(slot):
+			continue
 		var entry: Dictionary = sides.get(slot, {"slot": slot, "heads": 0,
 			"armies": 0, "handles": PackedInt64Array()})
 		entry["heads"] = int(entry["heads"]) + int(_feed.army_headcount[row])
@@ -731,6 +743,8 @@ func front_sector(edge_key: int, max_edges: int = SECTOR_MAX_EDGES) -> Dictionar
 	var focus_cell := int(cells[cells.size() / 2])
 	return {
 		"ok": true,
+		"front_id": front_id,
+		"war_id": int(_feed.front_wars[focus_index]) if has_identity else -1,
 		"edge_key": int(edge_key),
 		"cells": cells,
 		"edge_count": keys.size(),

@@ -16,20 +16,15 @@ uint64_t contact_pair(int32_t a, int32_t b) {
 // scan the whole engagement store for each edge.
 void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_t country = -1) {
     const auto &neighbors = core.terrain().neighbors;
-    const auto &owners = core.last_digest().cell_owner_slot;
-    auto controller = [&](int32_t cell) -> int32_t {
-        const int32_t control = core.controller_of(cell);
-        if (control >= 0) return control;
-        return static_cast<size_t>(cell) < owners.size() ? owners[cell] : -1;
-    };
-    std::unordered_map<uint64_t, uint8_t> by_pair;
+    struct Contact { int32_t attacker; uint8_t progress; };
+    std::unordered_map<uint64_t, Contact> by_pair;
     Array rows;
     for (const auto &e : core.engagements()) {
         if (!e.active) continue;
         const int32_t attacker = engagement_attacker_country(core, e);
         if (country >= 0 && country != attacker && country != e.defender_slot) continue;
         const int64_t q = std::clamp<int64_t>(e.progress_q16, 0, MILITARY_Q);
-        by_pair.emplace(contact_pair(e.cell_a, e.cell_b), static_cast<uint8_t>(q * 254 / MILITARY_Q));
+        by_pair.emplace(contact_pair(e.cell_a, e.cell_b), Contact{attacker, static_cast<uint8_t>(q * 254 / MILITARY_Q)});
         if (country < 0) continue;
         Dictionary row;
         row["cell_a"] = e.cell_a;
@@ -42,40 +37,64 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         row["battle"] = e.days_since_battle == 0;
         rows.push_back(row);
     }
-    PackedInt32Array keys, wars;
-    PackedByteArray progress;
-    const auto &edges = core.front_edges();
-    keys.resize(edges.size());
-    progress.resize(edges.size());
-    if (country >= 0) wars.resize(edges.size());
-    int64_t n = 0;
-    for (uint32_t key : edges) {
-        if (key >= neighbors.size()) continue;
-        const int32_t a = static_cast<int32_t>(key / 6), b = neighbors[key];
-        if (b < 0 || b == a) continue;
+    struct Side { uint64_t id; int32_t war, left, right; };
+    std::unordered_map<uint32_t, Side> sides;
+    Array fronts;
+    for (const auto &f : core._fronts) {
+        const auto *war = core.find_war_const(f.war);
+        if (!war || !war->active) continue;
+        const int32_t a = war->attacker_slot, b = war->defender_slot;
+        if (country >= 0 && country != a && country != b) continue;
+        const bool active = f.last_contact == core.last_day();
         if (country >= 0) {
-            if (a > b) continue;
-            const int32_t left = controller(a), right = controller(b);
-            if (left != country && right != country) continue;
-            const int32_t war = core.war_between(left, right);
-            if (war < 0) continue;
-            wars[n] = war;
+            Dictionary row;
+            row["front_id"] = int64_t(f.id);
+            row["war_id"] = f.war;
+            row["attacker_slot"] = a;
+            row["defender_slot"] = b;
+            row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
+            row["last_contact"] = f.last_contact;
+            row["active"] = active;
+            row["edges"] = active ? int64_t(f.edges.size()) : 0;
+            fronts.push_back(row);
         }
-        const auto it = by_pair.find(contact_pair(a, b));
-        keys[n] = static_cast<int32_t>(key);
-        progress[n] = it == by_pair.end() ? 255 : it->second;
-        ++n;
+        if (!active) continue;
+        for (uint32_t key : f.edges) {
+            const auto back = uint32_t(neighbors[key]) * 6 + (key % 6 + 3) % 6;
+            sides.emplace(key, Side{f.id, f.war, a, b});
+            sides.emplace(back, Side{f.id, f.war, b, a});
+        }
     }
-    keys.resize(n);
-    progress.resize(n);
+    PackedInt32Array keys, wars, attackers, defenders;
+    PackedInt64Array ids;
+    PackedByteArray progress;
+    for (uint32_t key : core.front_edges()) {
+        const auto side = sides.find(key);
+        if (side == sides.end()) continue;
+        const auto &info = side->second;
+        const int32_t a = int32_t(key / 6), b = neighbors[key];
+        if (country >= 0 && a > b) continue;
+        const auto it = by_pair.find(contact_pair(a, b));
+        const int32_t attacker = it == by_pair.end() ? -1 : it->second.attacker;
+        keys.push_back(int32_t(key));
+        ids.push_back(int64_t(info.id));
+        wars.push_back(info.war);
+        attackers.push_back(attacker < 0 ? info.left : attacker);
+        defenders.push_back(attacker == info.right ? info.left : info.right);
+        progress.push_back(it == by_pair.end() ? 255 : it->second.progress);
+    }
+    out["front_edge_ids"] = ids;
+    out["front_edge_wars"] = wars;
+    // Inactive edges carry the two controllers in directed order (progress 255).
+    out["front_side_a"] = attackers;
+    out["front_side_b"] = defenders;
     if (country < 0) {
         out["front_edges"] = keys;
         out["front_progress"] = progress;
     } else {
-        wars.resize(n);
+        out["fronts"] = fronts;
         out["front_edge_keys"] = keys;
         out["front_edge_progress"] = progress;
-        out["front_edge_wars"] = wars;
         out["engagements"] = rows;
     }
 }

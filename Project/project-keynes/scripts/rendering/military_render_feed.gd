@@ -83,6 +83,10 @@ var controller_slots: PackedInt32Array = PackedInt32Array()
 var controller_snapshot_revision: int = -1
 
 ## Front edges (key = cell*6+dir, progress in low 8 bits of the second array).
+var front_ids := PackedInt64Array()
+var front_wars := PackedInt32Array()
+var front_side_a := PackedInt32Array()
+var front_side_b := PackedInt32Array()
 var front_edge_count: int = 0
 var front_edge_key: PackedInt32Array = PackedInt32Array()
 var front_edge_progress: PackedByteArray = PackedByteArray()
@@ -157,6 +161,7 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 		front_revision = front
 		_unpack_front(snap)
 	elif fresh and snap.has("front_progress"):
+		_unpack_front_identity(snap)
 		var progress := _byte_array(snap.front_progress)
 		if progress.size() == front_edge_count and progress != front_edge_progress:
 			front_edge_progress = progress
@@ -467,6 +472,25 @@ func _unpack_controllers(snap: Dictionary) -> void:
 	controller_snapshot_revision = revision
 
 
+func _unpack_front_identity(snap: Dictionary) -> void:
+	var ids := _long_array(snap.get("front_edge_ids"))
+	var wars := _int_array(snap.get("front_edge_wars"))
+	var a := _int_array(snap.get("front_side_a"))
+	var b := _int_array(snap.get("front_side_b"))
+	if ids.size() != front_edge_count or wars.size() != front_edge_count \
+			or a.size() != front_edge_count or b.size() != front_edge_count:
+		ids = PackedInt64Array()
+		wars = PackedInt32Array()
+		a = PackedInt32Array()
+		b = PackedInt32Array()
+	if a != front_side_a or b != front_side_b or front_ids != ids or front_wars != wars:
+		front_status_revision = revision
+	front_ids = ids
+	front_wars = wars
+	front_side_a = a
+	front_side_b = b
+
+
 func _unpack_front(snap: Dictionary) -> void:
 	var keys := _int_array(snap.get("front_edges", PackedInt32Array()))
 	var progress := _byte_array(snap.get("front_progress", PackedByteArray()))
@@ -477,6 +501,7 @@ func _unpack_front(snap: Dictionary) -> void:
 	front_edge_key = keys
 	front_edge_progress = progress
 	front_edge_count = keys.size()
+	_unpack_front_identity(snap)
 	front_snapshot_revision = revision
 	front_status_revision = revision
 

@@ -255,6 +255,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     truce.slot_b = war.defender_slot;
     truce.until_day = day + kTruceDays;
     _truces.push_back(truce);
+    _front_recompute = 1;
     const int32_t war_id = war.id;
     for (MilitaryWar &row : _wars) {
         if (row.id == war_id) row.active = 0;

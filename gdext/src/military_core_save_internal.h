@@ -44,6 +44,7 @@ constexpr uint16_t kSection_PurchaseOrders = 24;
 constexpr uint16_t kSection_Maintenance = 25;
 constexpr uint16_t kSection_BudgetEnvelope = 26;
 constexpr uint16_t kSection_Corps = 27;
+constexpr uint16_t kSection_Fronts = 28;
 constexpr uint16_t kSection_End = 0xFFFF;
 
 // Sanity caps so a corrupt length can never trigger an enormous allocation.

@@ -183,7 +183,7 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	var edge_key = int(sector.get("edge_key", -1))
 	var side_rows: Array = host._as_array(sector.get("sides", null))
 	var owners = sector.get("owners", PackedInt32Array())
-	# 两个交战方：扇区内地块的归属。一侧此刻没有部队时也要能写出国名。
+	# 两个交战方：使用扇区发布的双方。一侧此刻没有部队时也要能写出国名。
 	var belligerents: Array = []
 	if owners is PackedInt32Array:
 		for slot in owners:
@@ -253,7 +253,7 @@ static func front_dossier(host, sector: Dictionary) -> Dictionary:
 	var left_name = "—" if own_slot < 0 else host.country_name(own_slot)
 	var right_name = "—" if enemy_slot < 0 else host.country_name(enemy_slot)
 	return {
-		"ok": true, "kind": "front", "identity": "front:%d" % edge_key,
+		"ok": true, "kind": "front", "identity": "front:%d" % (int(sector.front_id) if int(sector.get("front_id", 0)) > 0 else edge_key),
 		"kicker": "战线档案",
 		"title": host.zone_name(focused) if focused >= 0 else "战线",
 		"subtitle": "%s ↔ %s" % [left_name, right_name],

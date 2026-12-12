@@ -115,6 +115,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var enemy: Dictionary = scenario._military.country_snapshot(scenario._enemy)
 	_expect("both participants see one canonical contact", enemy.get("front_edge_keys") == PackedInt32Array([expected]))
 	_expect("one war cannot count the fronts of another", model.front_rows(1).size() == 1 and model.front_rows(2).is_empty())
+	var ids: PackedInt64Array = country.get("front_edge_ids", PackedInt64Array())
+	_expect("one persistent id across countries and directions", ids.size() == 1 and ids[0] > 0
+		and enemy.get("front_edge_ids") == ids and render.get("front_edge_ids") == PackedInt64Array([ids[0], ids[0]])
+		and rows.size() == 1 and rows[0].front_id == ids[0])
+	_expect("both sides read the same war and explicit participants", country.get("fronts", []).size() == 1
+		and country.fronts[0].active and country.fronts[0].war_id == 1 and country.fronts[0].attacker_slot == country.country_slot
+		and country.fronts[0].defender_slot == enemy_slot and country.fronts[0].front_id == ids[0])
 	workspace.queue_free()
 	player.queue_free()
 	return {}

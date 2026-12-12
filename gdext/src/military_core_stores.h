@@ -205,6 +205,16 @@ struct MilitaryEngagement {
     uint8_t active = 0;
 };
 
+// Each physical contact is stored once, directed from the declaring side.
+// Both countries own independent strategic orders, never per-edge orders.
+struct MilitaryFront {
+    uint64_t id = 0;
+    int32_t war = -1;
+    int64_t last_contact = -1;
+    uint8_t orders[2] = {0, 0};
+    std::vector<uint32_t> edges;
+};
+
 struct MilitaryWar {
     int32_t id = -1;
     int32_t attacker_slot = -1;

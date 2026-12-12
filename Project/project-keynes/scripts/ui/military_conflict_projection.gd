@@ -140,12 +140,21 @@ static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
 	if (owner._snapshot.has("front_edge_wars") and wars.size() != keys.size()) \
 			or (not progress.is_empty() and progress.size() != keys.size()):
 		return []
+	var ids = owner._snapshot.get("front_edge_ids", PackedInt64Array())
+	if owner._snapshot.has("front_edge_ids"):
+		if not ids is PackedInt64Array or ids.size() != keys.size() or wars.size() != keys.size():
+			return []
+		var linked := {}
+		for index in ids.size():
+			if ids[index] <= 0 or linked.get(ids[index], wars[index]) != wars[index]:
+				return []
+			linked[ids[index]] = wars[index]
 	var legacy_wars := MilitaryViewModel._as_array(owner._snapshot.get("wars"))
 	var inferred := -1
 	if legacy_wars.size() == 1:
 		inferred = int(MilitaryViewModel._as_dict(legacy_wars[0]).get("war_id", -1))
 	owner._front_queried = true
-	var by_zone := {}
+	var by_front := {}
 	for i in keys.size():
 		var war := int(wars[i]) if not wars.is_empty() else inferred
 		if war_id >= 0 and war_id != war:
@@ -153,18 +162,19 @@ static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
 		var key := int(keys[i])
 		var cell := key / 6
 		var zone := owner.zone_name(cell)
-		var id := "%d:%s" % [war, zone]
-		if not by_zone.has(id):
-			by_zone[id] = {"id": id, "war_id": war, "zone": zone, "cell": cell,
+		var id := str(ids[i]) if not ids.is_empty() else "%d:%s" % [war, zone]
+		if not by_front.has(id):
+			by_front[id] = {"id": id, "front_id": int(ids[i]) if not ids.is_empty() else 0,
+				"war_id": war, "zone": zone, "cell": cell,
 				"edge_key": key, "edges": 0, "progress": 0.0, "progress_text": "—", "text": "对峙"}
-		var row: Dictionary = by_zone[id]
+		var row: Dictionary = by_front[id]
 		row.edges += 1
 		if i < progress.size() and progress[i] != 255:
 			var value := float(progress[i]) / 254.0
 			if row.text == "对峙" or value > float(row.progress):
 				row.merge({"progress": value, "edge_key": key, "cell": cell,
 					"progress_text": "交战中", "text": "交战中"}, true)
-	var out: Array = by_zone.values()
+	var out: Array = by_front.values()
 	out.sort_custom(func(a, b): return int(a.edges) > int(b.edges) if a.edges != b.edges else a.id < b.id)
 	return out if war_id >= 0 else out.slice(0, MilitaryViewModel.MAX_FRONT_ROWS)
 
