@@ -38,6 +38,7 @@
         int32_t limit) const;
     godot::Dictionary family_cell_snapshot(int32_t cell_idx, int32_t offset,
                                             int32_t limit) const;
+    godot::Dictionary country_family_registry(int64_t country) const;
     godot::Dictionary family_snapshot(int64_t family_handle) const;
     godot::Dictionary family_branches(int64_t family_handle, int32_t offset,
                                       int32_t limit) const;

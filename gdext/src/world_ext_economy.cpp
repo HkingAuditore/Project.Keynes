@@ -586,6 +586,14 @@ Dictionary DCWorldExt::resolve_player_mobilization(const Dictionary &choice) {
 
 #include "world_ext_economy_section_buildings.inc"
 
+Dictionary DCWorldExt::get_country_family_registry(int64_t country_handle) const {
+    if (!_economy_runtime) return unavailable();
+    auto *runtime = runtime_from(_economy_runtime);
+    return committed_read(_runtime_host.get(), runtime,
+        read_key(ReadQuery::COUNTRY_FAMILY_REGISTRY, {country_handle}),
+        [&] { return runtime->country_family_registry(country_handle); });
+}
+
 Dictionary DCWorldExt::get_family_cell_snapshot(
         int cell_idx, int offset, int limit) const {
     if (_economy_runtime == nullptr) return unavailable();

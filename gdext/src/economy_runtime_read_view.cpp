@@ -104,6 +104,8 @@ Dictionary NativeEconomyRuntime::evaluate_read_query(const ReadKey &key) {
         return canal_route_quote_detail(a[0], a[1]);
     case ReadQuery::CANAL_CONSTRUCTION_RECEIPTS:
         return canal_construction_receipts(a[0], a[1], i32(a[2]));
+    case ReadQuery::COUNTRY_FAMILY_REGISTRY:
+        return country_family_registry(a[0]);
     case ReadQuery::FAMILY_CELL_SNAPSHOT:
         return family_cell_snapshot(i32(a[0]), i32(a[1]), i32(a[2]));
     case ReadQuery::FAMILY_SNAPSHOT:

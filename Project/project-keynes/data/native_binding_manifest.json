@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 695,
+  "count": 697,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -246,6 +246,7 @@
     "get_country_economy_asset_protocol_status",
     "get_country_economy_asset_transaction",
     "get_country_economy_overview",
+    "get_country_family_registry",
     "get_country_fiscal_snapshot",
     "get_country_mobilization_summary",
     "get_country_peer_protocol_status",
@@ -589,6 +590,7 @@
     "runtime_country_peer_protocol_self_test",
     "runtime_country_pod_authority_self_test",
     "runtime_country_shadow_parity_self_test",
+    "runtime_day_probe",
     "runtime_domain_pod_self_test",
     "runtime_economy_authority_fault_gate_self_test",
     "runtime_economy_pod_self_test",

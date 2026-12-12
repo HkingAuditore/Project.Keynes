@@ -232,6 +232,20 @@ func _test_starter_offer_waits_and_resolves(catalog: Dictionary) -> void:
 		int(ext.get_family_cell_snapshot(0, 0, 64).get("total", 0)) == 1
 		and int(ext.get_family_founding_offers(0, 16).get("total", 0)) == 0)
 
+	_expect("committed national registry is bound", ext.has_method("get_country_family_registry"))
+	if not ext.has_method("get_country_family_registry"): return
+	var country := int(ext.get_country_cell_summary(0).country_handle)
+	var registry: Dictionary = ext.get_country_family_registry(country)
+	_expect("registry rejects an absent country", not ext.get_country_family_registry(0).get("ok", true))
+	_expect("registry excludes foreign branches", ext.get_country_family_registry(country + 1).get("branches", []).is_empty())
+	_expect("registry reflects only committed starter", registry.get("ok", false) and registry.country_handle == country and registry.branches.size() == 1)
+	if not registry.get("branches", []).is_empty():
+		var row: Dictionary = registry.branches[0]
+		_expect("national row matches the sealed identity and branch", row.stable_id == candidates[1].stable_id and row.cell == 0 and row.branch_count == 1 and row.build.stable_id == row.stable_id and row.build.day == registry.day)
+		for key in candidates[1].effect_keys:
+			_expect("national row retains owned core " + key, key in row.effect_keys)
+		_expect("repeated registry read is pure", ext.get_country_family_registry(country) == registry)
+
 
 func _test_small_cohort_opens_no_offer(catalog: Dictionary) -> void:
 	# 20 owner-signature people cannot supply 30 founders even though the cell

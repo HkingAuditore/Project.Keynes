@@ -46,6 +46,7 @@
         COUNTRY_MOBILIZATION_SUMMARY,
         CELL_SECTOR_OUTPUT_EFFICIENCY,
         PRICE_INDICES_FOR_CELLS,
+        COUNTRY_FAMILY_REGISTRY,
     };
     struct ReadKey {
         ReadQuery query = ReadQuery::NONE;

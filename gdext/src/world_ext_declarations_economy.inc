@@ -190,6 +190,7 @@
     godot::Dictionary get_canal_construction_receipts(
         int64_t country_handle, int64_t after_receipt_id,
         int limit = 64) const;
+    godot::Dictionary get_country_family_registry(int64_t country_handle) const;
     godot::Dictionary get_family_cell_snapshot(int cell_idx, int offset = 0,
                                                 int limit = 64) const;
     godot::Dictionary get_family_snapshot(int64_t family_handle) const;

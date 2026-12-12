@@ -193,6 +193,8 @@ void DCWorldExt::_bind_economy_methods() {
                                   "country_handle", "cell_idx", "type_id",
                                   "count", "effective_day", "sequence"),
                          &DCWorldExt::queue_treasury_sponsored_demolish);
+    ClassDB::bind_method(D_METHOD("get_country_family_registry", "country_handle"),
+                         &DCWorldExt::get_country_family_registry);
     ClassDB::bind_method(D_METHOD("get_family_cell_snapshot", "cell_idx",
                                   "offset", "limit"),
                          &DCWorldExt::get_family_cell_snapshot, DEFVAL(0),

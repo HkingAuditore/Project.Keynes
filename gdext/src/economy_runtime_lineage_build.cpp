@@ -1,5 +1,8 @@
 #include "economy_runtime.h"
+#include "economy_host_port.h"
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <algorithm>
+#include <unordered_map>
 #include <string_view>
 #include <tuple>
 
@@ -247,6 +250,79 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     add(valley, "联渠共耕", irrigation, -1, 0, 1, (irrigation ? _build_policy.water_bp : 0) +
         (eligible && plain && build_trait(h, "i030_floodplain") ? _build_policy.valley_bp : 0));
     result["rows"] = rows;
+    return result;
+}
+
+// A single committed subscription, not one subscription for each dossier. Never
+// expose branches across a border or count their membership in domestic totals.
+godot::Dictionary NativeEconomyRuntime::country_family_registry(int64_t country) const {
+    using namespace godot;
+    Dictionary result;
+    result["ok"] = false;
+    if (!_bootstrapped || !_country_runtime || country == 0) {
+        result["reason"] = "family_registry_country_unavailable";
+        return result;
+    }
+    const auto &branches = family_influences();
+    const auto &houses = families_store();
+    std::vector<int32_t> domestic;
+    std::unordered_map<uint64_t, int32_t> counts;
+    for (int32_t b = 0; b < static_cast<int32_t>(branches.active.size()); ++b) {
+        if (!branches.active[b] || branches.cell[b] < 0 || branches.cell[b] >= _cell_count.get() ||
+                country_reads().country_handle_for_cell(branches.cell[b]) != country) continue;
+        domestic.push_back(b);
+        ++counts[branches.family_handle[b]];
+    }
+    Array rows;
+    const auto &traits = family_trait_rolls();
+    for (int32_t b : domestic) {
+        int32_t f = -1;
+        const uint64_t handle = branches.family_handle[b];
+        if (!houses.valid_handle(handle, f)) continue;
+        const int32_t cell = branches.cell[b];
+        Dictionary row;
+        row["family_handle"] = int64_t(handle);
+        row["stable_id"] = houses.stable_id[f];
+        row["branch_id"] = branches.stable_id[b];
+        row["branch_count"] = counts.at(handle);
+        row["cell"] = cell;
+        row["origin"] = houses.origin_cell[f];
+        row["home"] = houses.home_cell[f];
+        row["culture"] = houses.culture_group_id[f];
+        const auto surname = size_t(houses.surname_id[f]);
+        row["surname"] = surname < _family_surname_text.size() ? String::utf8(_family_surname_text[surname].c_str()) : String();
+        row["suffix"] = int32_t(houses.surname_disambiguator[f]);
+        row["prestige"] = int32_t(branches.prestige_level[b]);
+        row["dispatchable"] = family_dispatchable_population_in_cell(handle, cell);
+        PackedStringArray trait_keys, effects;
+        auto t = std::lower_bound(traits.begin(), traits.end(), handle,
+            [](const auto &item, uint64_t h) { return item.family_handle < h; });
+        for (; t != traits.end() && t->family_handle == handle; ++t)
+            if (size_t(t->trait_id) < _family_trait_ids.size())
+                trait_keys.push_back(String::utf8(_family_trait_ids[t->trait_id].c_str()));
+        std::vector<int32_t> owned;
+        family_founding_effects_for(houses.stable_id[f], owned);
+        for (int id : owned)
+            if (size_t(id) < _family_effect_keys.size())
+                effects.push_back(String::utf8(_family_effect_keys[id].c_str()));
+        const auto found = _family_effect_instances_by_branch.find(branches.handle_for_index(b));
+        if (found != _family_effect_instances_by_branch.end()) {
+            for (const auto instance : found->second) {
+                const auto binding = _family_effect_binding_by_instance.find(instance);
+                if (binding == _family_effect_binding_by_instance.end()) continue;
+                const auto key = String::utf8(_family_effect_bindings[binding->second].definition_key.c_str());
+                if (!effects.has(key)) effects.push_back(key);
+            }
+        }
+        row["effect_keys"] = effects;
+        row["traits"] = trait_keys;
+        row["build"] = family_build_view(f, cell, b);
+        rows.push_back(row);
+    }
+    result["country_handle"] = country;
+    result["day"] = _current_day.get();
+    result["branches"] = rows;
+    result["ok"] = true;
     return result;
 }
 } // namespace pk
