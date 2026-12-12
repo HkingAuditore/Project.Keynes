@@ -20,8 +20,12 @@ func _run() -> void:
 		return
 	var direct := await _replay(0, 0, false)
 	var checkpoint := await _replay(0, 0, true)
+	var complete := direct.size() == MilitaryScenario.DAYS and checkpoint.size() == MILITARY_CHECKPOINT_DAYS[-1]
 	_expect("checkpoint and direct runs match through the last save",
-		checkpoint == direct.slice(0, MILITARY_CHECKPOINT_DAYS[-1]))
+		complete and checkpoint == direct.slice(0, MILITARY_CHECKPOINT_DAYS[-1]))
+	if not complete:
+		_finish()
+		return
 	for index in MILITARY_CHECKPOINT_DAYS.size():
 		var day: int = MILITARY_CHECKPOINT_DAYS[index]
 		var output := []

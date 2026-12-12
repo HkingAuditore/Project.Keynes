@@ -81,13 +81,25 @@ func ready(max_slices: int) -> bool:
 	_check.call("military scenario opens with a player, a militia unit and a foreign country", valid)
 	if not valid:
 		return false
+	var started := Time.get_ticks_usec()
+	# Economy bootstrap publishes -1 until its first epoch; the host clock
+	# has already opened day 0 at that point. Restores must publish their day.
+	var day := ext.runtime_committed_day()
+	var expected_day := -1 if day == 0 else day
+	var market: Dictionary
 	for _slice in range(max_slices):
-		var market := economy.market_cell_snapshot(_capital)
-		if bool(market.get("ok", false)):
+		market = economy.market_cell_snapshot(_capital)
+		if bool(market.get("ok", false)) and market.get("read_view_day") == expected_day:
 			_construction_market = int(market.get("market_id", -1))
 			if _construction_market >= 0:
+				if OS.get_environment("PK_GOLDEN_DIAGNOSTICS") == "1":
+					print("MARKET_READY day=", expected_day, " cell=", _capital, " slices=", _slice,
+						" us=", Time.get_ticks_usec() - started, " market=", _construction_market)
 				return true
 		await _host.get_tree().process_frame
+	print("MARKET_NOT_READY day=", expected_day, " cell=", _capital, " us=", Time.get_ticks_usec() - started,
+		" snapshot_day=", market.get("read_view_day"), " market=", market.get("market_id"),
+		" reason=", market.get("reason"), " view=", ext.get_economy_read_view_status())
 	_check.call("the capital's published construction market is available", false)
 	return false
 
