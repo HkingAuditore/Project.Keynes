@@ -329,6 +329,8 @@ static func _effect_rows(effects: Dictionary) -> Array:
 		else:
 			locked_rows.append(row)
 	var rows: Array = active_rows + locked_rows
+	for line in preload("res://scripts/family/family_build_copy.gd").build_lines(effects.get("build", {})):
+		rows.push_front({"id":"build-" + line, "title":line, "value":"", "detail":line})
 	if not rows.is_empty():
 		return rows
 	if _is_read_pending(effects):

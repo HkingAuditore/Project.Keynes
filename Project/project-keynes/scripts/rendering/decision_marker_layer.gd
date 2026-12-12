@@ -51,6 +51,9 @@ var _day := -1
 
 var _event_offer: Dictionary = {}
 var _family_offer: Dictionary = {}
+var _pin_board
+var _pin_marks := {}
+const HouseSeal := preload("res://scripts/ui/components/family_crest.gd")
 var _event_marker: Marker
 var _family_marker: Marker
 var _reduces_motion := false
@@ -150,6 +153,10 @@ func _marker_style(_unused: bool) -> StyleBoxEmpty:
 ## the offer belongs to. Nothing here reads or writes simulation state.
 func bind_session(map: MapData, camera: Camera2D, host: Node, controller: Node,
 		ui_manager: Node) -> void:
+	if is_instance_valid(_pin_board) and _pin_board.founded.is_connected(_celebrate_house):
+		_pin_board.founded.disconnect(_celebrate_house)
+	_pin_board = ui_manager.family_board() if ui_manager != null and ui_manager.has_method("family_board") else null
+	if _pin_board != null: _pin_board.founded.connect(_celebrate_house)
 	_map = map
 	_camera = camera
 	_host = host
@@ -408,6 +415,47 @@ func _on_marker_pressed(marker: Marker) -> void:
 			_ui_manager.show_family_founding_offer(offer)
 
 
+func _place_house_seals() -> void:
+	if not is_instance_valid(_pin_board): return
+	for id in _pin_marks.keys():
+		if not _pin_board.pins.has(id):
+			_pin_marks[id].queue_free()
+			_pin_marks.erase(id)
+	var counts := {}
+	for id in _pin_board.pins:
+		var cell := int(_pin_board.pins[id].cell)
+		if not _pin_marks.has(id):
+			var seal := HouseSeal.new()
+			seal.custom_minimum_size = Vector2(28, 28)
+			seal.size = seal.custom_minimum_size
+			seal.configure({"stable_id":id})
+			add_child(seal)
+			_pin_marks[id] = seal
+		var mark: Control = _pin_marks[id]
+		mark.visible = cell >= 0 and cell < _map.cell_count() and _can_show(cell)
+		if not mark.visible: continue
+		var count := int(counts.get(cell, 0))
+		counts[cell] = count + 1
+		mark.position = get_global_transform_with_canvas().affine_inverse() * _screen_center(cell) + Vector2(-14 + count * 24, 5)
+
+func _celebrate_house(card: Dictionary, cell: int) -> void:
+	if _map == null or cell < 0 or cell >= _map.cell_count() or not _can_show(cell): return
+	var target := get_global_transform_with_canvas().affine_inverse() * _screen_center(cell)
+	if not get_viewport_rect().has_point(target): return
+	var seal := HouseSeal.new()
+	add_child(seal)
+	seal.size = Vector2(72, 72)
+	seal.configure(card)
+	seal.position = get_viewport_rect().get_center() - seal.size * 0.5
+	var tween := seal.create_tween()
+	if not _reduces_motion:
+		tween.tween_property(seal, "position", target - seal.size * 0.5, 0.42).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	else: seal.position = target - seal.size * 0.5
+	tween.tween_callback(func():
+		if not _reduces_motion: _spawn_burst(target, GOLD_LEAF))
+	tween.tween_property(seal, "modulate:a", 0.0, 0.42)
+	tween.tween_callback(seal.queue_free)
+
 func _process(delta: float) -> void:
 	# Particles age even while no map is bound (session teardown), otherwise a
 	# burst would stay frozen on screen forever.
@@ -416,6 +464,7 @@ func _process(delta: float) -> void:
 		if not _bursts.is_empty():
 			queue_redraw()
 		return
+	_place_house_seals()
 	_time += delta
 	_reopen_if_dismissed()
 	_place(_event_marker, _event_offer, -SIDE_OFFSET, delta)

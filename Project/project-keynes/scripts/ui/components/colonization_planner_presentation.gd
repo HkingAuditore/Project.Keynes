@@ -6,7 +6,6 @@ const TouchValueFieldScript = preload("res://scripts/ui/components/touch_value_f
 const TouchInspectable = preload("res://scripts/ui/components/touch_inspectable.gd")
 const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 
-
 static func _ensure_touch_bindings(host) -> void:
 	if not host.TouchUI.is_touch():
 		return
@@ -23,7 +22,6 @@ static func _ensure_touch_bindings(host) -> void:
 		})
 	if host._start != null:
 		TouchInspectable.bind_disabled_reason(host._start, "暂不可出发")
-
 
 static func _layout_left_panel(host) -> void:
 	if not host.is_inside_tree():
@@ -96,7 +94,6 @@ static func _layout_left_panel(host) -> void:
 	list_pane.size_flags_stretch_ratio = 0.42 if narrow else 0.47
 	preview_scroll.size_flags_stretch_ratio = 0.58 if narrow else 0.53
 	host.TargetProspect.paint(host)
-
 
 static func _apply_narrow_density(host, narrow: bool) -> void:
 	var root = host.get_node_or_null("Margin/Root") as VBoxContainer
@@ -555,6 +552,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 
 
 static func _update_preview_route(host, quote: Dictionary) -> void:
+	host._plans.preview(quote)
 	if host._target_cell < 0:
 		host._state.preview_route.text = "选定目的地后计算路线和开工物资。"
 		host._paint_route_card(quote)

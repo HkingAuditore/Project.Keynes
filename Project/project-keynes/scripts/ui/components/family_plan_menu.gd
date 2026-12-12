@@ -1,0 +1,71 @@
+extends MenuButton
+## Session notes only. Never retain a route token or submit a saved command.
+var plans: Array[Dictionary] = []
+var panel
+var placement := Label.new()
+
+func bind(host) -> void:
+	panel = host
+	text = "规划"
+	tooltip_text = "保存地点与家族；再次选取时重新询价，不占用物资"
+	get_popup().about_to_popup.connect(rebuild)
+	get_popup().id_pressed.connect(activate)
+	panel._start.get_parent().add_child(self)
+	panel._start.get_parent().get_parent().add_child(placement)
+	placement.hide()
+	placement.add_theme_font_size_override("font_size", 14)
+	placement.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
+	placement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func reset() -> void:
+	plans.clear()
+	placement.hide()
+	text = "规划"
+
+func rebuild() -> void:
+	var menu := get_popup()
+	menu.clear()
+	menu.add_item("加入当前规划", 0)
+	menu.set_item_disabled(0, not panel._detail_valid or panel._target_cell < 0 or not panel._selected_quote.has("placement"))
+	for i in plans.size():
+		var p := plans[i]
+		menu.add_item("%s → %s · 重新报价" % [p.title, panel._cell_name(p.target)], i + 1)
+	if plans.size(): menu.add_item("清空规划", plans.size() + 1)
+
+func activate(id: int) -> void:
+	if id > plans.size():
+		reset()
+		return
+	if id == 0:
+		var q: Dictionary = panel._selected_quote
+		if not panel._detail_valid or not q.has("placement") or int(q.placement.target_cell) != panel._target_cell: return
+		var identity: Dictionary = panel._controller.get_family_snapshot(q.family_handle)
+		if not identity.get("ok", false) or identity.get("stable_id", 0) != q.placement.stable_id:
+			panel.set_feedback("家族资料更新中，请稍后重新核对。", false)
+			return
+		for p in plans:
+			if p.stable == q.placement.stable_id and p.source == q.source_cell and p.target == panel._target_cell: return
+		plans.append({"stable":q.placement.stable_id, "family":q.family_handle, "source":q.source_cell,
+			"title":identity.get("family_name", "家族"), "target":panel._target_cell})
+		text = "规划 %d" % plans.size()
+		return
+	var p := plans[id - 1]
+	var snapshot: Dictionary = panel._controller.get_family_snapshot(p.family)
+	if not snapshot.get("ok", false) or snapshot.get("stable_id", 0) != p.stable:
+		panel.set_feedback("家族身份暂不可核对，无法恢复该项。", false)
+		return
+	panel.open_target(p.target, p.family, p.source)
+
+func preview(q: Dictionary) -> void:
+	placement.hide()
+	var info: Dictionary = q.get("placement", {})
+	if info.is_empty() or info.get("target_cell", -1) != panel._target_cell: return
+	var lines := PackedStringArray()
+	if info.known:
+		lines.append("制造类建筑组 %d" % info.manufacturing_groups)
+		for row: Dictionary in info.potential.rows:
+			lines.append(String(row.combo) + (" · 有协作条件，尚未触发" if row.provider else " · 缺少协作条件"))
+	else:
+		lines.append("目的地产业与家族协作情况未知")
+	placement.text = "  /  ".join(lines)
+	placement.visible = true

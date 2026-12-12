@@ -234,6 +234,11 @@ func get_family_dispatch_candidates(source_cell: int, offset: int = 0,
 	return ColonizationReads.get_family_dispatch_candidates(self, source_cell, offset, limit)
 
 
+func family_pin_effects(family_handle: int, cell: int) -> Dictionary:
+	if _economy_facade == null: return {}
+	return _economy_facade.get_family_branch_effects(family_handle, cell)
+
+
 func get_family_dispatch_preview(family_handle: int, source_cell: int) -> Dictionary:
 	return ColonizationReads.get_family_dispatch_preview(self, family_handle, source_cell)
 

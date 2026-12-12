@@ -121,7 +121,18 @@ var _close_generation := 0
 @onready var _close_button: Button = %CloseButton
 
 
+signal pin_requested(model: Dictionary)
+var _pin_button := Button.new()
+var _seal := preload("res://scripts/ui/components/family_crest.gd").new()
+
 func _ready() -> void:
+	_pin_button.text = "钉选 / 取消"
+	_pin_button.tooltip_text = "在地图上保留此分支的效果与进度（最多三家）"
+	_pin_button.pressed.connect(func(): pin_requested.emit(_model))
+	_page_title.get_parent().add_child(_pin_button)
+	_crest.add_child(_seal)
+	_seal.custom_minimum_size = Vector2.ZERO
+	_seal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_crest.texture = IconCatalog.texture_for_key(&"family.workspace.crest")
 	_prestige_plate.texture = IconCatalog.texture_for_key(&"family.workspace.prestige")
 	for page_id in PAGE_ORDER:
@@ -175,7 +186,6 @@ func _ready() -> void:
 	_apply_responsive_layout()
 	_update_nav_state()
 
-
 func _setup_desktop_nav_button(button: Button, page_id: String) -> void:
 	button.text = ""
 	button.icon = null
@@ -214,10 +224,8 @@ func _setup_desktop_nav_button(button: Button, page_id: String) -> void:
 	_nav_labels[page_id] = label
 	UIAnimation.bind_hover_glow(button, row)
 
-
 func set_player_controller(controller) -> void:
 	_player_controller = controller
-
 
 func show_family(model: Dictionary, animate: bool = true) -> void:
 	var continuing := visible and not _closing
@@ -237,7 +245,6 @@ func show_family(model: Dictionary, animate: bool = true) -> void:
 	if not continuing:
 		call_deferred("_focus_current_navigation")
 
-
 func set_model(model: Dictionary) -> void:
 	if model.is_empty():
 		return
@@ -251,6 +258,17 @@ func set_model(model: Dictionary) -> void:
 		_family_handle = next_handle
 	_model = model.duplicate(true)
 	_update_header()
+	var actions: Dictionary = _model.get("actions", {})
+	_pin_button.text = "钉选 / 取消"
+	_pin_button.visible = int(actions.get("stable_id", 0)) != 0 and int(actions.get("cell", -1)) >= 0
+	_seal.visible = _pin_button.visible
+	if _seal.visible:
+		_crest.texture = null
+		_seal.configure({"stable_id":actions.stable_id, "prestige_level":_model.header.prestige_level})
+		var lines := preload("res://scripts/family/family_build_copy.gd").build_lines(actions.effects.get("build", {}))
+		if not lines.is_empty():
+			_subtitle.tooltip_text = "\n".join(lines)
+			_subtitle.text = " · ".join(lines)
 	_update_summary(not family_changed)
 	_ensure_page(_current_page)
 	_refresh_page(_current_page)
@@ -258,7 +276,6 @@ func set_model(model: Dictionary) -> void:
 	_apply_responsive_layout()
 	if family_changed:
 		call_deferred("_restore_page_scroll", _current_page)
-
 
 func request_close() -> void:
 	if not visible or _closing:
@@ -273,33 +290,26 @@ func request_close() -> void:
 		_closing = false
 		closed.emit())
 
-
 func hide_immediately() -> void:
 	_close_generation += 1
 	_closing = false
 	visible = false
 	modulate.a = 1.0
 
-
 func current_page() -> String:
 	return _current_page
-
 
 func select_page(page_id: String, animate: bool = true) -> void:
 	_select_page(page_id, animate)
 
-
 func cached_page_count() -> int:
 	return _page_cache.size()
-
 
 func content_node_count() -> int:
 	return _count_nodes(_page_host)
 
-
 func compact_navigation() -> bool:
 	return _mobile_nav.visible
-
 
 func _select_page(page_id: String, animate: bool = true) -> void:
 	if not PAGE_META.has(page_id):
@@ -322,7 +332,6 @@ func _select_page(page_id: String, animate: bool = true) -> void:
 		UIAnimation.crossfade(active_page, PAGE_FADE_SECONDS)
 		UIAnimation.stagger_children_in(active_page, 0.024, 8, PAGE_FADE_SECONDS)
 
-
 func _replay_page_charts(root: Node) -> void:
 	if root == null:
 		return
@@ -330,7 +339,6 @@ func _replay_page_charts(root: Node) -> void:
 		(root as DossierChart).replay_growth()
 	for child in root.get_children():
 		_replay_page_charts(child)
-
 
 func _ensure_page(page_id: String) -> void:
 	var rows := _page_rows(page_id)
@@ -358,7 +366,6 @@ func _ensure_page(page_id: String) -> void:
 	for cached_id in _page_cache:
 		(_page_cache[cached_id] as Control).visible = String(cached_id) == _current_page
 
-
 func _build_page(page_id: String, page: VBoxContainer, rows: Array) -> void:
 	match page_id:
 		"overview":
@@ -380,34 +387,26 @@ func _build_page(page_id: String, page: VBoxContainer, rows: Array) -> void:
 func _build_overview_page(page: VBoxContainer) -> void:
 	OverviewPage._build_overview_page(self, page)
 
-
 func _add_overview_branches_card(host: Control, branches: Array) -> void:
 	OverviewPage._add_overview_branches_card(self, host, branches)
-
 
 func _refresh_overview_rings(ring_grid: Control, branches: Array) -> void:
 	OverviewPage._refresh_overview_rings(self, ring_grid, branches)
 
-
 func _build_overview_Branch_ring_specs(branches: Array) -> Array:
 	return OverviewPage._build_overview_Branch_ring_specs(self, branches)
-
 
 func _build_overview_branch_meters(branches: Array) -> Array:
 	return OverviewPage._build_overview_branch_meters(self, branches)
 
-
 func _overview_branch_meta_text(branches: Array) -> String:
 	return OverviewPage._overview_branch_meta_text(self, branches)
-
 
 func _add_overview_preferences_card(host: Control, items: Array) -> void:
 	OverviewPage._add_overview_preferences_card(self, host, items)
 
-
 func _build_preference_bar_rows(items: Array) -> Array:
 	return OverviewPage._build_preference_bar_rows(self, items)
-
 
 func _preference_icon_key(item: Dictionary) -> StringName:
 	return OverviewPage._preference_icon_key(self, item)

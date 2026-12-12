@@ -33,6 +33,12 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 		owner._feedback.visible = true
 		owner._feedback.add_theme_color_override("font_color", UITokens.RISK)
 		return
+	if int(detail.get("target_cell", owner._target_cell)) != owner._target_cell or \
+			int(detail.get("quote_token", owner._selected_quote.quote_token)) != int(owner._selected_quote.quote_token):
+		owner._detail_valid = false
+		owner._plans.preview({})
+		owner._update_start_enabled()
+		return
 	owner._detail_valid = true
 	owner._selected_quote.merge(detail, true)
 	owner._update_start_enabled()

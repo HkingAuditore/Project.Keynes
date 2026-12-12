@@ -212,6 +212,8 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 			if host._Overview_delegate._snapshot_pending(family_snapshot):
 				pending = true
 			elif bool(family_snapshot.get("ok", false)):
+				row["stable_id"] = family_snapshot.get("stable_id", 0)
+				row["branch_cell"] = idx
 				row.merge(host._Overview_delegate._family_detail_fields(host, family_snapshot), true)
 				var family_name = String(family_snapshot.get("family_name", "")).strip_edges()
 				if not family_name.is_empty():
@@ -257,6 +259,7 @@ static func build_object_detail(host, cell: HexCell, request: Dictionary) -> Dic
 						effect_rows.append_array(
 							host._family_bound_effect_rows(effects))
 						if int(branch_cell) == idx:
+							row["branch_effects"] = effects
 							row["prestige_level"] = int(
 								effects.get("prestige_level", 0))
 							row["prestige_score_q16"] = int(

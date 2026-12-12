@@ -124,7 +124,9 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 			"people": people,
 			"branches": branches,
 		},
-		"actions": {"family_handle": int(row.get("family_handle", 0))},
+		"actions": {"family_handle": int(row.get("family_handle", 0)),
+			"cell": int(row.get("branch_cell", -1)), "stable_id": int(row.get("stable_id", 0)),
+			"effects": row.get("branch_effects", {})},
 	}
 
 

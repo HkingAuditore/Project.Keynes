@@ -26,6 +26,13 @@ func _ready() -> void:
 		&"country_ui_event_refresh_enabled", true))
 	_gm_available = gm_available_for_build(OS.is_debug_build(), Engine.is_editor_hint())
 	_bind_ui()
+	_family_pins = preload("res://scripts/ui/components/family_pin_board.gd").new()
+	add_child(_family_pins)
+	if _family_founding_dialog != null and _family_founding_dialog.get_parent() == self:
+		move_child(_family_pins, _family_founding_dialog.get_index())
+	if _right_panel != null and _right_panel._family_workspace != null:
+		_right_panel._family_workspace.pin_requested.connect(_family_pins.toggle)
+		_family_pins.capacity_reached.connect(func(): _right_panel._family_workspace._pin_button.text = "已满 · 先取消一项")
 	show_loading("正在生成世界")
 
 
@@ -649,6 +656,17 @@ func close_era_reward_offer() -> void:
 
 func is_era_reward_modal_open() -> bool:
 	return _era_component.is_era_reward_modal_open(self)
+
+
+func watch_family_choice(sequence: int, offer: int, index: int) -> void:
+	var dlg := _family_founding_dialog
+	if dlg == null or dlg.current_offer_id() != offer or dlg._is_split: return
+	if index < 0 or index >= dlg._cards.size(): return
+	_family_pins.watch(sequence, offer, dlg.current_cell_index(), dlg._cards[index]._candidate)
+
+
+func family_board():
+	return _family_pins
 
 
 func show_family_founding_offer(offer: Dictionary) -> void:

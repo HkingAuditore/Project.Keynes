@@ -143,7 +143,8 @@ static func _on_family_colonization_requested(host, family_handle: int,
 		source_cell: int) -> void:
 	if host._colonization_panel == null:
 		return
-	host._close_object_detail_dialog()
+	if host._object_detail_context.get("kind", "") != "family":
+		host._close_object_detail_dialog()
 	host._suppress_ui_for_dispatch()
 	if host._colonization_panel.has_method("set_prospect_context"):
 		host._colonization_panel.set_prospect_context(host._map, host._inspector_view_model)
@@ -198,7 +199,9 @@ static func _on_dispatch_closed(host) -> void:
 		host._map_overlay_toolbar.visible = host._dispatch_previous_toolbar_visible
 	if host.has_method("_layout_map_overlay_toolbar"):
 		host._layout_map_overlay_toolbar()
-	if host._dispatch_previous_inspector_visible and host._player_controller != null \
+	if host._object_detail_context.get("kind", "") == "family":
+		host._refresh_object_detail(true)
+	elif host._dispatch_previous_inspector_visible and host._player_controller != null \
 			and host._player_controller.has_method("selected_cell"):
 		var cell = host._player_controller.selected_cell()
 		if cell != null:

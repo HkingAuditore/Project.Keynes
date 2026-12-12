@@ -251,6 +251,8 @@ var _district_boundary_session: Dictionary = {}
 var _district_boundary_bar: PanelContainer = null
 
 
+var _family_pins
+
 func set_world_context(
 		map: MapData,
 		generator: MapGenerator,
@@ -259,8 +261,10 @@ func set_world_context(
 		sea_level: float,
 		hex_size: float
 ) -> void:
+	if _family_pins != null: _family_pins.clear_session()
+	if _family_founding_dialog != null: _family_founding_dialog._revealed.clear()
+	if _colonization_panel != null: _colonization_panel.clear_family_drafts()
 	_country_component.set_world_context(self, map, generator, view_adapter, world_clock, sea_level, hex_size)
-
 
 func _bind_country_runtime_events(generator) -> void:
 	if _country_runtime_facade != null and _country_runtime_facade.has_signal(
@@ -304,30 +308,23 @@ func _bind_country_runtime_events(generator) -> void:
 	_country_refresh_timer_active = false
 	_country_next_refresh_ms = 0
 
-
 func _on_country_research_signal_discovered(_event: Dictionary) -> void:
 	_country_component.apply_country_research_signal(self, _event)
-
 
 func _on_economy_event_batch_available(_meta: Dictionary) -> void:
 	_country_component.apply_economy_event_batch(self, _meta)
 
-
 func notify_committed_day() -> void:
 	_country_component.notify_committed_day(self)
-
 
 func _on_ideology_runtime_settled(_result: Dictionary) -> void:
 	_country_component.apply_ideology_settled(self, _result)
 
-
 func _on_military_command_settled(_id: StringName, _result: Dictionary) -> void:
 	MilitaryActions.apply_military_command_settled(self, _id, _result)
 
-
 func show_transient_message(text: String) -> void:
 	_country_component.show_transient_message(self, text)
-
 
 func _on_military_state_building_requested(request: Dictionary) -> void:
 	MilitaryActions._on_military_state_building_requested(self, request)
@@ -337,10 +334,8 @@ func _on_military_state_building_requested(request: Dictionary) -> void:
 func _on_military_army_create_requested(request: Dictionary) -> void:
 	MilitaryActions._on_military_army_create_requested(self, request)
 
-
 func _country_section_mask(section_id: String) -> int:
 	return _country_component._country_section_mask(self, section_id)
-
 
 func _mark_country_panel_dirty(domains: int, reason: String) -> void:
 	_country_dirty_domains |= domains
@@ -355,7 +350,6 @@ func _mark_country_panel_dirty(domains: int, reason: String) -> void:
 		call_deferred("_flush_country_panel_refresh")
 	else:
 		_flush_country_panel_refresh()
-
 
 func _flush_country_panel_refresh() -> void:
 	if _country_panel == null or not _country_panel.is_panel_open():
@@ -410,14 +404,11 @@ func _on_country_refresh_timer() -> void:
 	_country_refresh_timer_active = false
 	_flush_country_panel_refresh()
 
-
 func _sync_military_map_toolbar() -> void:
 	_country_component._sync_military_map_toolbar(self)
 
-
 func show_cell_panel(cell: HexCell) -> void:
 	_cell_panel.show_cell_panel(self, cell)
-
 
 func hide_cell_panel() -> void:
 	_cell_panel.hide_cell_panel(self)
@@ -427,39 +418,31 @@ func hide_cell_panel() -> void:
 func _report_inspector_daily_timing(timing: Dictionary, started_usec: int) -> void:
 	_country_component._report_inspector_daily_timing(self, timing, started_usec)
 
-
 func refresh_selected_daily_lines(force: bool = false, day_idx: int = -1) -> Dictionary:
 	return _cell_panel.refresh_selected_daily_lines(self, force, day_idx)
-
 
 func refresh_selected_panel() -> void:
 	if VisionSolver.displayed_fields_available(_map):
 		_country_component.refresh_selected_panel(self)
 
-
 func _revision_selection_context(revision: Dictionary) -> String:
 	return _country_component._revision_selection_context(self, revision)
 
-
 func _on_country_committed(report: Dictionary) -> void:
 	_country_component.apply_country_commit(self, report)
-
+	if _family_pins != null: _family_pins.refresh()
 
 func open_military_dossier(kind: String, id: int, cell: int = -1) -> bool:
 	return _country_component.open_military_dossier(self, kind, id, cell)
 
-
 func close_military_dossier() -> void:
 	_country_component.close_military_dossier(self)
-
 
 func military_dossier_open() -> bool:
 	return _country_component.military_dossier_open(self)
 
-
 func _military_dossier_payload(kind: String, id: int, cell: int = -1) -> Dictionary:
 	return _country_component._military_dossier_payload(self, kind, id, cell)
-
 
 func _military_view_model() -> MilitaryViewModel:
 	return _country_component._military_view_model(self)
@@ -783,6 +766,7 @@ func _on_player_command_completed_audio(id: StringName, result: Dictionary) -> v
 
 
 func _on_player_command_settled(id: StringName, result: Dictionary) -> void:
+	if id == &"family.founding.choose" and _family_pins != null: _family_pins.settle(result)
 	_country_component._on_player_command_settled(self, id, result)
 
 

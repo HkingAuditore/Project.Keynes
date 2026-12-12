@@ -148,6 +148,9 @@ static func handle_map_cell(owner: ColonizationPlannerPanel, cell: int) -> bool:
 		return false
 	if owner._current_tab != "quotes":
 		if not owner._target_picking and not owner._source_picking:
+			# The nationwide roster has no pinned destination. Validate before leaving it.
+			if owner._target_cell < 0 and owner._source_filter < 0:
+				return owner.try_target_cell(cell, false, owner.handle_map_cell.bind(cell))
 			return false
 		owner._show_quotes()
 	if owner.map_stage() == &"source":
@@ -209,6 +212,7 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 			# 非锁定单城家族模式时，如果原选家族到不了新地块，但本国有其他城市/家族可达，
 			# 自动切过去并重选推荐方案，不再把玩家卡在红字报错上。
 			if not owner._source_first:
+				owner._plans.preview({})
 				owner._target_cell = cell
 				owner._target_picking = false
 				owner._source_filter = -1
@@ -235,6 +239,7 @@ static func try_target_cell(owner: ColonizationPlannerPanel, cell: int, quiet: b
 				owner._set_feedback_line(ColonizationPlannerPanel.ROUTE_BLOCKED_SHORT, UITokens.RISK,
 					ColonizationPlannerPanel._reason_text("colonization_route_unreachable"))
 		return false
+	owner._plans.preview({})
 	owner._target_cell = cell
 	owner._target_picking = false
 	# 从顶栏（无源城、无目标）点地图进入目的地时，切入目录模式并展示所有可达城市与家族。

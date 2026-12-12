@@ -94,8 +94,14 @@ var _source_picking := false
 var _preview_meters: InspectorMeterList
 var _planning_identity := ""
 
+var _plans := preload("res://scripts/ui/components/family_plan_menu.gd").new()
+
+func clear_family_drafts() -> void:
+	_plans.reset()
+
 func _ready() -> void:
 	PlannerControls._ready(self)
+	if _start != null: _plans.bind(self)
 
 
 func set_player_controller(controller) -> void:
@@ -107,6 +113,7 @@ func set_player_controller(controller) -> void:
 			and _controller.colonization_quotes_ready.is_connected(ready):
 		_controller.colonization_quotes_ready.disconnect(ready)
 	_pending_quote_reads.clear()
+	clear_family_drafts()
 	_controller = controller
 	if _controller != null and is_instance_valid(_controller) \
 			and _controller.has_signal("colonization_quotes_ready") \
@@ -177,6 +184,7 @@ func open_target(target_cell: int, family_filter: int = 0,
 		source_filter: int = -1) -> void:
 	if _list == null:
 		_ready()
+	_plans.preview({})
 	_target_cell = target_cell
 	_target_picking = false
 	_source_picking = false

@@ -1,0 +1,55 @@
+extends SceneTree
+const Copy = preload("res://scripts/family/family_build_copy.gd")
+const Catalog = preload("res://scripts/family/family_official_catalog.gd")
+const Board = preload("res://scripts/ui/components/family_pin_board.gd")
+var failures := 0
+var _player_controller
+var response := {}
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func family_pin_effects(_h, _cell) -> Dictionary:
+	return response
+
+func run() -> void:
+	var doc := Catalog.load_document()
+	var total := 0
+	for entry: Dictionary in doc.effects:
+		var def := Catalog._effect_from_row(entry)
+		var rules := Copy.rules(def)
+		check(rules.theme >= 0, "missing theme " + entry.key)
+		for level in range(1, 6):
+			var summary := Copy.effect_text({"rules":rules, "prestige_descriptions":def.prestige_descriptions}, level)
+			check(not summary.is_empty() and not summary.contains("%s"), "invalid copy " + entry.key)
+			if entry.key == "valley_farm" and level == 1:
+				check(summary.contains("10%") and not summary.contains("14.3%"), "normalized magnitudes are not yields")
+			if entry.key == "trade_sparks_industry" and level == 1:
+				for term in ["15", "3%", "90", "5层"]: check(summary.contains(term), "trade missing " + term)
+			total += 1
+	var changes := Copy.trait_text({"description":"蔬果需求增加28%，蛋白质需求减少14%"})
+	check(changes.contains("28%") and changes.contains("14%"), "two trait changes")
+	var board := Board.new()
+	root.add_child(board)
+	board.hud = self
+	_player_controller = self
+	for id in range(1, 5):
+		board.toggle({"actions":{"stable_id":id, "family_handle":id, "cell":1, "effects":{}},
+			"header":{"name":"孟氏", "prestige_level":1}, "row_id":str(id)})
+	check(board.pins.size() == 3, "fourth house refused")
+	board.refresh()
+	check(board.pins.size() == 3, "pending frame keeps pins")
+	response = {"ok":true, "build":{"stable_id":2,"rows":[]}}
+	board.refresh()
+	check(board.pins.keys() == [2], "reused handles rejected")
+	board.clear_session()
+	check(board.pins.is_empty(), "world reset")
+	board.queue_free()
+	print("family copy: %d tier statements, %d failures" % [total, failures])
+	quit(int(failures > 0))
+

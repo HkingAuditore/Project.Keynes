@@ -184,6 +184,8 @@ func _on_family_founding_choice_requested(host, offer_id: int, generation: int,
 		"generation": generation,
 		"choice_index": choice_index,
 	})
+	if result.get("ok", false) and host._ui_manager != null and host._ui_manager.has_method("watch_family_choice"):
+		host._ui_manager.watch_family_choice(int(result.get("sequence", -1)), offer_id, choice_index)
 	if not bool(result.get("ok", false)) and host._ui_manager != null:
 		host._ui_manager.show_family_founding_error(String(result.get("message", result.get("reason", ""))))
 

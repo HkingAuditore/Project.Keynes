@@ -142,10 +142,12 @@ func apply_preview_summary(_traits: Dictionary, _effects: Dictionary) -> void:
 	if _name == null:
 		_ready()
 	_preview_loaded = true
-	# Keep left-hand directory rows visually consistent: never overwrite the
-	# dispatchable count / summary line on hover or selection. Detailed traits
-	# and effects belong exclusively in the right-hand decision pane.
-	tooltip_text = ""
+	var lines := preload("res://scripts/family/family_build_copy.gd").build_lines(_effects.get("build", {}))
+	var names: PackedStringArray = _effects.get("effect_display_names", [])
+	if not names.is_empty(): lines.insert(0, " · ".join(names))
+	lines.append_array(_effects.get("effect_current_descriptions", []))
+	lines.append_array(_traits.get("descriptions", []))
+	tooltip_text = "\n".join(lines)
 	_sync_visual_state()
 	queue_redraw()
 
