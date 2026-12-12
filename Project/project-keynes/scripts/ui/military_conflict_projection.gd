@@ -86,9 +86,16 @@ static func engagement_rows(owner: MilitaryViewModel) -> Array:
 	var rows: Array = []
 	for raw in MilitaryViewModel._as_array(owner._snapshot.get("engagements", null)):
 		var row := MilitaryViewModel._as_dict(raw)
-		var progress := MilitaryViewModel._ratio(row.get("progress_q16", MilitaryViewModel.Q16 / 2))
+		var progress := MilitaryViewModel._ratio(row.get("progress_q16", 0))
 		var days := maxi(0, owner._day - int(row.get("start_day", owner._day)))
 		var attacker := int(row.get("attacker_slot", -1))
+		var player := int(owner._snapshot.get("country_slot", -1))
+		var side := "进攻方"
+		if player >= 0 and attacker >= 0:
+			if player == attacker:
+				side = "我方进攻"
+			elif player == int(row.get("defender_slot", -1)):
+				side = "敌方进攻"
 		var label := String(row.get("battle_label", ""))
 		rows.append({
 			"cell_a": int(row.get("cell_a", -1)),
@@ -96,7 +103,7 @@ static func engagement_rows(owner: MilitaryViewModel) -> Array:
 			"attacker_slot": attacker,
 			"defender_slot": int(row.get("defender_slot", -1)),
 			"progress": progress,
-			"progress_text": "%d%%" % int(round(progress * 100.0)),
+			"progress_text": "%s %d%%" % [side, int(round(progress * 100.0))] if row.has("progress_q16") else "交战中",
 			"days": days,
 			"days_text": "已接战 %d 日" % days if days > 0 else "今日接战",
 			"battle": bool(row.get("battle", false)),
@@ -166,15 +173,21 @@ static func front_rows(owner: MilitaryViewModel, war_id: int = -1) -> Array:
 		if not by_front.has(id):
 			by_front[id] = {"id": id, "front_id": int(ids[i]) if not ids.is_empty() else 0,
 				"war_id": war, "zone": zone, "cell": cell,
-				"edge_key": key, "edges": 0, "progress": 0.0, "progress_text": "—", "text": "对峙"}
+				"edge_key": key, "edges": 0, "engaged_edges": 0, "engaged_share": 0.0, "text": "对峙"}
 		var row: Dictionary = by_front[id]
 		row.edges += 1
 		if i < progress.size() and progress[i] != 255:
-			var value := float(progress[i]) / 254.0
-			if row.text == "对峙" or value > float(row.progress):
-				row.merge({"progress": value, "edge_key": key, "cell": cell,
-					"progress_text": "交战中", "text": "交战中"}, true)
+			# The byte is relative to that edge's attacker. It must never become
+			# an aggregate measure of our territorial advance.
+			if row.engaged_edges == 0:
+				row.edge_key = key
+				row.cell = cell
+			row.engaged_edges += 1
 	var out: Array = by_front.values()
+	for row in out:
+		if row.engaged_edges > 0:
+			row.engaged_share = float(row.engaged_edges) / row.edges
+			row.text = "交战 %d / %d 处" % [row.engaged_edges, row.edges]
 	out.sort_custom(func(a, b): return int(a.edges) > int(b.edges) if a.edges != b.edges else a.id < b.id)
 	return out if war_id >= 0 else out.slice(0, MilitaryViewModel.MAX_FRONT_ROWS)
 

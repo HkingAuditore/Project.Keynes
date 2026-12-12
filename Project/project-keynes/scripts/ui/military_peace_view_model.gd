@@ -274,7 +274,7 @@ func _kpis(card: Dictionary, cession: Dictionary, enemy_owned: int, front_count:
 	var engagement_caption := "对峙"
 	if engaged:
 		var row: Dictionary = engagement
-		engagement_caption = "交战中 · 推进 %s" % String(row.get("progress_text", "—"))
+		engagement_caption = "局部交战 · %s" % String(row.get("progress_text", "—"))
 	return [
 		{"id": "score", "title": "战争分", "kind": "text",
 			"text": String(card.get("score_text", "0")),

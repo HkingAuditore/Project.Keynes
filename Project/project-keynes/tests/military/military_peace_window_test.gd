@@ -125,6 +125,25 @@ func _check_view_model() -> void:
 	_expect("score parts stay hidden when the snapshot has none",
 		(situation.get("parts", []) as Array).is_empty())
 	var kpis: Array = situation.get("kpis", [])
+	_expect("local attacker progress is labeled from the player viewpoint", "我方进攻 62%" in kpis[3].caption)
+	var opposite := _fixture_model()
+	var snap: Dictionary = opposite.military.snapshot
+	snap.engagements[0].attacker_slot = ENEMY_SLOT
+	snap.engagements[0].defender_slot = PLAYER_SLOT
+	var defender = _peace_view_model_script.new()
+	defender.configure(opposite)
+	var enemy_caption: String = defender.peace_model(WAR_ID, draft).situation.kpis[3].caption
+	_expect("enemy attack is not displayed as our advance or inverted", "敌方进攻 62%" in enemy_caption and not "推进" in enemy_caption)
+	var projected := MilitaryViewModel.new()
+	snap.front_edge_keys = PackedInt32Array([18, 19, 20])
+	snap.front_edge_progress = PackedByteArray([254, 0, 255])
+	snap.front_side_a = PackedInt32Array([ENEMY_SLOT, PLAYER_SLOT, PLAYER_SLOT])
+	snap.front_side_b = PackedInt32Array([PLAYER_SLOT, ENEMY_SLOT, ENEMY_SLOT])
+	projected.configure(opposite)
+	var contacts := projected.front_rows(WAR_ID)
+	_expect("opposite attacks count contacts instead of taking max attacker progress", contacts.size() == 1
+		and contacts[0].engaged_edges == 2 and is_equal_approx(contacts[0].engaged_share, 2.0 / 3.0)
+		and not contacts[0].has("progress"))
 	_expect("occupation KPI reports the candidate count",
 		(kpis[1] as Dictionary).get("value", -1.0) == float(CANDIDATES.size()))
 	_expect("enemy KPI reports the enemy's remaining territory",

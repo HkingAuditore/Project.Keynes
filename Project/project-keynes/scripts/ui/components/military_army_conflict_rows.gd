@@ -203,15 +203,15 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 	if workspace._changed("fronts", rows):
 		var list_rows: Array = []
 		for row in rows:
-			var progress := float(row.progress)
+			var engaged_share := float(row.engaged_share)
 			list_rows.append({
 				"id": String(row.id),
 				"label": String(row.zone),
-				"text": "%s · %d 处接触" % [String(row.text), int(row.edges)],
-				"value": progress,
-				"color": UITokens.DOSSIER_OXBLOOD if progress > 0.001
+				"text": String(row.text) if row.engaged_edges else "对峙 · %d 处接触" % int(row.edges),
+				"value": engaged_share,
+				"color": UITokens.DOSSIER_OXBLOOD if engaged_share > 0.0
 					else UITokens.DOSSIER_SLATE,
-				"tooltip": "%s · %d 处接触\n点击打开战线档案" % [String(row.zone),
+				"tooltip": "%s · %d 处接触\n色条表示交战接触占比，不是领土推进。点击打开战线档案" % [String(row.zone),
 					int(row.edges)],
 			})
 		workspace._front_list.set_rows(list_rows)

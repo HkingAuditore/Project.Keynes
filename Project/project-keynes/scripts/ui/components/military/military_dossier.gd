@@ -32,7 +32,7 @@ const SAME_CELL_COLUMNS := [
 ]
 const ENGAGEMENT_COLUMNS := [
 	{"id": "zone", "label": "区域", "expand": true, "min_width": 84.0},
-	{"id": "progress", "label": "进度", "width": 92.0, "kind": "bar"},
+	{"id": "progress", "label": "攻方进度", "width": 112.0, "kind": "bar"},
 	{"id": "attacker", "label": "攻方", "width": 58.0, "optional": true},
 ]
 const FRONT_ARMY_COLUMNS := [
