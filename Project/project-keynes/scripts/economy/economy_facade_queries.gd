@@ -247,6 +247,8 @@ static func country_family_registry(host, country_handle: int) -> Dictionary:
 		row.trait_names = EconomyFacadeDisplayScript.mapped_effect_names(row.traits, host._family_trait_copy)
 		row.names = EconomyFacadeDisplayScript.mapped_effect_names(row.effect_keys, host._family_effect_displays)
 		row.descriptions = EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host, row.effect_keys, row.prestige)
+		if row.prestige == 0:
+			row.preview = EconomyFacadeDisplayScript.mapped_effect_current_descriptions(host, row.effect_keys, 1)
 		rows.append(row)
 	var names := {"origin_cells":origins, "culture_group_ids":cultures, "surnames":surnames}
 	EconomyFacadeDisplayScript.attach_family_display_names(host, names)
@@ -505,6 +507,10 @@ static func submit_family_founding_choice(host, offer_id: int, generation: int,
 
 
 static func _decorate_family_founding_card(host, card: Dictionary, settlement_name: String) -> void:
+	var format := String(card.get("culture_group_naming_format", ""))
+	if format.is_empty():
+		card["culture_group_naming_format"] = "CITY_SURNAME_SUFFIX"
+		card["culture_group_suffix"] = "氏"
 	card["family_name"] = host.compose_family_display_name(settlement_name,
 		String(card.get("surname", "")),
 		String(card.get("culture_group_naming_format", "CITY_SURNAME_SUFFIX")),

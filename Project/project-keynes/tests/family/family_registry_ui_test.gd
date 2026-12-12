@@ -44,10 +44,12 @@ func run() -> void:
 	check(book.filtered.size() == 1 and book.page == 0, "cross-field search")
 	book.choose(0, "钉选")
 	check(board.pins.has(1), "pin from national registry")
+	check(board.pins[1].label.text.contains("15次") and board.pins[1].label.text.contains("3%"), "pin keeps the condition and reward visible")
 	book.query.clear()
 	book.state.select(1)
 	book.reset_filter(0)
 	check(book.filtered.size() == 13, "authoritative dispatch population filter")
+	view.branches[0].prestige = 3
 	view.day = 2
 	var active: Dictionary = view.branches[1].build.rows[0]
 	active.provider = 5
@@ -56,6 +58,7 @@ func run() -> void:
 	board.read_registry()
 	board.read_registry()
 	check(board.history.size() == 1 and board.history[0].contains("王氏"), "unselected provider creates one national notice")
+	check(board.pins[1].get("level", 0) == 3, "registry updates pin prestige on the same committed day")
 	book.state.select(2)
 	book.reset_filter(0)
 	check(book.filtered.size() == 1 and book.filtered[0].stable_id == 17378, "synergy opportunity filter")
@@ -112,6 +115,10 @@ func run() -> void:
 	view.branches.remove_at(1)
 	board.read_registry()
 	check(board.history.size() == count + 1 and board.history[0].contains("中断"), "removed beneficiary ends cooperation once")
+	view.day = 8
+	view.branches.remove_at(0)
+	board.read_registry()
+	check(not board.pins.has(1), "retired branch removed from pinned HUD")
 	board.clear_session()
 	check(book.rows.is_empty() and board.history.is_empty() and board.pins.is_empty(), "world switch clears national and local context")
 	book.queue_free()

@@ -89,6 +89,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	var book = board.registry
 	while book.rows.is_empty() and Time.get_ticks_msec() < limit: await process_frame
 	if not check(not book.rows.is_empty() and book.rows[0].stable_id == expected, "national roster contains selected house"): return
+	check(book.rows[0].name == card._title.text, "same house name on card and in national register")
 	await capture("02-national")
 	book.choose(0,"钉选")
 	book.hide()

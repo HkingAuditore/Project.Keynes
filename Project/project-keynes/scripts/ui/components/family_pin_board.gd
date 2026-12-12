@@ -81,6 +81,8 @@ func toggle(model: Dictionary) -> void:
 	top.add_child(crest)
 	var summary := Label.new()
 	summary.custom_minimum_size.x = 262
+	summary.max_lines_visible = 4
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.add_theme_color_override("font_color", Color("492d20"))
 	summary.add_theme_font_size_override("font_size", 14)
@@ -102,8 +104,28 @@ func toggle(model: Dictionary) -> void:
 		hud._player_controller.select_cell(hud._map.cell_at(cell))
 		hud.call_deferred("_on_object_details_requested", {"kind":"family", "row_id":row_id}))
 	button(bar, "布局", func(): hud._on_family_colonization_requested(family, cell))
-	pins[id] = {"node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
+	pins[id] = {"title":title, "crest":crest, "level":int(model.header.prestige_level), "node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
 	show_effects(pins[id], data.effects)
+	if registry != null: sync_pins(last_view, false)
+
+func sync_pins(view: Dictionary, retire: bool) -> void:
+	if pins.is_empty() or not view.get("ok", false): return
+	var missing := pins.keys()
+	for row: Dictionary in view.branches:
+		if not pins.has(row.stable_id): continue
+		var pin: Dictionary = pins[row.stable_id]
+		if pin.cell != row.cell or pin.family != row.family_handle: continue
+		missing.erase(row.stable_id)
+		pin.name = row.name
+		if pin.level != row.prestige:
+			pin.level = row.prestige
+			pin.crest.configure({"stable_id":row.stable_id, "prestige_level":row.prestige})
+		pin.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige-1] if row.prestige in range(1,6) else "未晋升"]
+		show_effects(pin, {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions,
+			"preview":row.get("preview", []), "build":row.build})
+		if missing.is_empty(): break
+	if retire:
+		for id in missing: unpin(id)
 
 # Accepting the command only seals a choice. Wait until the matching stable
 # identity is published in the selected city before celebrating the founding.
@@ -136,7 +158,9 @@ func refresh(day: int = -1) -> void:
 		set_process(false)
 		return
 	check_founded()
-	if registry != null: read_registry()
+	if registry != null:
+		read_registry()
+		return
 	for id in pins.keys():
 		var pin: Dictionary = pins[id]
 		var fx: Dictionary = hud._player_controller.family_pin_effects(pin.family, pin.cell)
@@ -153,7 +177,17 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 	var build: Dictionary = fx.get("build", {})
 	var lines := Copy.build_lines(build)
 	var names: PackedStringArray = fx.get("effect_display_names", [])
-	lines.insert(0, " · ".join(names) if names.size() else "暂无分支效果")
+	var copy: PackedStringArray = fx.get("effect_current_descriptions", [])
+	var preview: PackedStringArray = fx.get("preview", [])
+	var text := PackedStringArray()
+	for i in names.size():
+		var rule := String(copy[i]) if i < copy.size() else ""
+		if pin.level == 0 and i < preview.size(): rule = "威望Ⅰ解锁 · " + Copy.effect_text({"description":preview[i]})
+		else: rule = Copy.effect_text({"description":rule}, pin.level)
+		text.append(names[i] + ("  " + rule if not rule.is_empty() else ""))
+	if names.is_empty(): text.append("暂无分支效果")
+	text.append_array(lines)
+	lines = text
 	for row: Dictionary in build.get("rows", []):
 		var linked := int(row.provider) != 0
 		var full := row.has("stacks") and int(row.stacks) == int(row.cap)
@@ -169,7 +203,7 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 			pin.label.modulate = Color("db8037")
 			pin.label.create_tween().tween_property(pin.label, "modulate", Color.WHITE, 1.4)
 	pin.label.text = "\n".join(lines)
-	pin.label.tooltip_text = "\n".join(fx.get("effect_current_descriptions", [])) + "\n" + "\n".join(history)
+	pin.label.tooltip_text = pin.label.text + "\n" + "\n".join(history)
 
 func bind_registry() -> void:
 	registry = preload("res://scripts/ui/components/family_registry.gd").new()
@@ -229,6 +263,7 @@ func read_registry() -> void:
 		notice_tween.tween_interval(4)
 		if not UIAnimation.reduced_motion(): notice_tween.tween_property(notice, "modulate:a", 0, 0.3)
 		notice_tween.tween_callback(notice.hide)
+	sync_pins(view, not is_processing())
 	if registry.visible: registry.present(last_view, pins, history)
 
 func _registry_action(kind: String, row: Dictionary) -> void:
