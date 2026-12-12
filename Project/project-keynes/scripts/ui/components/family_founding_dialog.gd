@@ -392,7 +392,7 @@ func _on_card_pressed(index: int) -> void:
 		var origin := _cards[index].get_global_rect().get_center() - global_position
 		_paper_burst.burst(origin, _cards[index].lineage_accent(), 26)
 	_confirm_fx_until_msec = 0 if UIAnimation.reduced_motion() else (Time.get_ticks_msec() + _CONFIRM_FX_MIN_MS)
-	UIAudioFeedbackScript.play_for(self, &"confirm")
+	UIAudioFeedbackScript.play_for(self, &"family_seal")
 	choice_requested.emit(_offer_id, _generation, index)
 
 

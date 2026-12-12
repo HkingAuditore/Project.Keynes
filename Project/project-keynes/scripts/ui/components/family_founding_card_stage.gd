@@ -138,9 +138,9 @@ static func play_deal_reveal(owner: FamilyFoundingCard, delay: float, index: int
 	owner._stage_tween.parallel().tween_property(owner, "rotation", 0.0, 0.20)
 	owner._stage_tween.parallel().tween_property(owner, "scale", Vector2.ONE, 0.13) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	owner._stage_tween.tween_callback(func() -> void:
-		UIAudioFeedbackScript.play_for(owner, &"page"))
 	owner._stage_tween.tween_interval(0.22 + 0.13 * index)
+	owner._stage_tween.tween_callback(func() -> void:
+		UIAudioFeedbackScript.play_for(owner, StringName("family_turn_%d" % index)))
 	owner._stage_tween.tween_property(owner, "scale:x", 0.04, 0.095) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	owner._stage_tween.tween_callback(func() -> void:
@@ -152,7 +152,7 @@ static func play_deal_reveal(owner: FamilyFoundingCard, delay: float, index: int
 		owner._stage_locked = false
 		play_sheen(owner)
 		if not owner._candidate.get("build_connections", []).is_empty():
-			UIAudioFeedbackScript.play_for(owner, &"confirm"))
+			UIAudioFeedbackScript.play_for(owner, &"family_link"))
 
 
 static func play_sheen(owner: FamilyFoundingCard) -> void:

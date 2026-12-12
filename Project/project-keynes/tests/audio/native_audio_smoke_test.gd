@@ -86,7 +86,8 @@ func _run() -> void:
 		"GameAudio._music_key adopts stone_age_suite")
 
 	# Every portable cue shipped in assets/audio/native must resolve.
-	var ui_cues := ["click", "page", "open", "close", "confirm", "toggle_on", "toggle_off", "tick"]
+	var ui_cues := ["family_turn_0", "family_turn_1", "family_turn_2", "family_link", "family_seal",
+		"click", "page", "open", "close", "confirm", "toggle_on", "toggle_off", "tick"]
 	for cue in ui_cues:
 		_check(native.play_cue("ui", StringName(cue)) == true, "ui cue %s resolves" % cue)
 	_check(int(native.diagnostics().get("ui_voices", 0)) > 0, "a UI voice is playing")

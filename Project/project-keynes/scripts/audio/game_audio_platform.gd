@@ -24,11 +24,18 @@ const MOBILE_BANK_ROOT := "res://assets/audio/banks/Mobile/"
 const ERA_BANK_NAMES: Array[String] = ["Music_stone", "Music_agrarian", "Music_kingdom", "Music_empire"]
 const CLICK_EVENT := "event:/UI/Click"
 const UIFeedback := preload("res://scripts/ui/ui_audio_feedback.gd")
+# Native ships bespoke samples. Banks without the new samples reuse existing
+# paper/confirmation events without adding a second player or bypassing SFX gain.
 const UI_EVENTS := {
+	&"family_turn_0": "Page", &"family_turn_1": "Page", &"family_turn_2": "Page",
+	&"family_link": "Confirm", &"family_seal": "Confirm",
 	&"click": "Click", &"page": "Page", &"open": "Open", &"close": "Close",
 	&"confirm": "Confirm", &"toggle_on": "ToggleOn", &"toggle_off": "ToggleOff", &"tick": "Tick",
 }
-const UI_COOLDOWN_MS := {&"click": 45, &"page": 90, &"open": 120, &"close": 120,
+const UI_COOLDOWN_MS := {
+	&"family_turn_0": 90, &"family_turn_1": 90, &"family_turn_2": 90,
+	&"family_link": 500, &"family_seal": 100,
+	&"click": 45, &"page": 90, &"open": 120, &"close": 120,
 	&"confirm": 100, &"toggle_on": 45, &"toggle_off": 45, &"tick": 65}
 const MusicCatalog := preload("res://scripts/audio/music_event_catalog.gd")
 
