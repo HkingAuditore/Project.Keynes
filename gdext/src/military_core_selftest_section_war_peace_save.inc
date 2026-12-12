@@ -1,3 +1,59 @@
+// Two consecutive contacts. Only the initial organization, declaration,
+// deployment, strategy and treaty are issued; no per-army command is used.
+bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(t, 777), "standing order campaign");
+    const int32_t base = cell_at(11, 12), second = cell_at(15, 12);
+    sim.dg.cell_owner_slot[second] = 2;
+    MilitaryCommand build, target, group, declaration;
+    build.cell = base; build.unit_to = 0; target.value = 100;
+    group.ints = {0, 90}; group.longs = {65}; declaration.other = handle_for(2);
+    ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, build) && sim.submit(MCMD_FORCE_SET_TARGET, 0, target) &&
+        sim.submit(MCMD_CORPS_CREATE, 0, group), "campaign builds national quota before recruitment");
+    ST_STEP(sim, 25);
+    ST_CHECK(sim.core._corps.size() == 1 && !sim.core._corps[0].armies.empty() &&
+        sim.core.country_soldiers(0) == 100, "campaign auto-recruits and fills without manual embark");
+    ST_CHECK(sim.submit(MCMD_WAR_DECLARE, 0, declaration), "campaign declares war");
+    ST_STEP(sim, 26);
+    ST_CHECK(sim.core._fronts.size() == 1, "campaign opens one contact");
+    const auto front = sim.core._fronts[0].id;
+    MilitaryCommand deploy, strategy;
+    deploy.other = strategy.other = front;
+    deploy.count = sim.core._corps[0].id; strategy.count = 2;
+    ST_CHECK(sim.submit(MCMD_CORPS_ASSIGN_FRONT, 0, deploy) && sim.submit(MCMD_FRONT_SET_ORDER, 0, strategy),
+             "campaign gives one deployment and one strategic order");
+    ST_STEP(sim, 27);
+    const auto checkpoint = sim.core.encode();
+    Sim cold = sim;
+    ST_CHECK(cold.core.restore(checkpoint.data(), checkpoint.size(), cold.error), "deployment cold load");
+    bool first = false;
+    for (int days = 0; days < 180 && sim.core.controller_of(second) != 0; ++days) {
+        ST_STEP(sim, sim.day + 1);
+        ST_STEP(cold, cold.day + 1);
+        if (sim.core.encode() != cold.core.encode()) {
+            ST_CHECK(false, "deployment replay diverged on day " + std::to_string(sim.day));
+        }
+        if (sim.core.controller_of(kEnclave) == 0 && sim.core.controller_of(second) != 0) {
+            first = true;
+            if (sim.core._fronts.size() != 1 || sim.core._fronts[0].id != front ||
+                sim.core._fronts[0].orders[0] != 2 || sim.core._corps[0].front != front) {
+                ST_CHECK(false, "advance lost front identity, order or corps");
+            }
+        }
+    }
+    ST_CHECK(first && sim.core.controller_of(second) == 0,
+        "standing order takes two successive contacts without retargeting; activity=" +
+        std::to_string(sim.core._corps[0].activity) + " first=" + std::to_string(first));
+    MilitaryCommand peace;
+    peace.other = sim.core.war_between(0, 2);
+    ST_CHECK(sim.submit(MCMD_PEACE_PROPOSE, 0, peace), "campaign proposes legal peace");
+    ST_STEP(sim, sim.day + 1);
+    ST_CHECK(!sim.core.at_war(0, 2) && sim.core._fronts.empty() && sim.core._corps.size() == 1 &&
+        !sim.core._corps[0].front && sim.core._corps[0].quotas == group.ints && sim.max_abs_reconcile == 0,
+        "campaign ends without dismantling the corps or leaking goods");
+    return true;
+}
+
 bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_out) {
     Sim sim;
     ST_CHECK(sim.init(t, 777), "war sim init");
