@@ -139,6 +139,11 @@ int32_t MilitaryCore::create_army(int32_t country_slot, int32_t cell) {
 void MilitaryCore::destroy_army(int32_t army_slot) {
     if (!army_alive(_armies, army_slot)) return;
     const size_t s = (size_t)army_slot;
+    const auto handle = army_handle(army_slot);
+    for (auto &row : _corps) {
+        auto &members = row.armies;
+        members.erase(std::remove(members.begin(), members.end(), handle), members.end());
+    }
     const int32_t exploration_row = exploration_row_for_army(army_slot);
     if (exploration_row >= 0) {
         cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);

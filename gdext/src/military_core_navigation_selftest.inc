@@ -196,6 +196,27 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
                      copy.exploration_task_for_army(active_army)->selected_count == 1,
                  "exploration: restored task rebuilds its army index");
 
+        auto refuse_archive = [&](const std::vector<uint8_t> &wire, const char *why) {
+            return !copy.restore(wire.data(), wire.size(), error) && error == why && copy.encode() == bytes;
+        };
+        auto legacy = bytes;
+        legacy[4] = 7;
+        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_8"),
+                 "PKMI v7 rejected before installing any state");
+        auto trailing = bytes;
+        trailing.push_back(0);
+        ST_CHECK(refuse_archive(trailing, "pkmi_invalid_end"), "PKMI refuses trailing core bytes");
+        auto checksum = bytes;
+        checksum.back() ^= 1;
+        ST_CHECK(refuse_archive(checksum, "pkmi_invalid_end"), "PKMI verifies end size marker");
+        size_t at = 0, length = 0;
+        ST_CHECK(pkmi_section_span(bytes, 27, at, length), "PKMI contains corps registry");
+        auto repeated = bytes;
+        repeated.insert(repeated.begin() + at, bytes.begin() + at, bytes.begin() + at + 6 + length);
+        ST_CHECK(refuse_archive(repeated, "pkmi_duplicate_section"), "PKMI refuses duplicate registry");
+        auto absent = bytes;
+        absent.erase(absent.begin() + at, absent.begin() + at + 6 + length);
+        ST_CHECK(refuse_archive(absent, "pkmi_required_section_missing"), "PKMI refuses missing registry");
         std::vector<uint8_t> old_version = bytes;
         old_version[4] = 3;
         ST_CHECK(!copy.restore(old_version.data(), old_version.size(), error) &&

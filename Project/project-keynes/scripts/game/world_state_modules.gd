@@ -4,7 +4,7 @@ extends RefCounted
 const Registry = preload("res://scripts/game/runtime_module_registry.gd")
 const Bindings = preload("res://scripts/game/world_state_bindings.gd")
 const RuntimeStateProviderScript = preload("res://scripts/game/runtime_state_provider.gd")
-const OPTIONAL_ARCHIVES := ["pkcm", "pkgp", "pktr", "pkef", "pkid", "pkai", "pkmi", "pkar", "pknr"]
+const OPTIONAL_ARCHIVES := ["pkcm", "pkgp", "pktr", "pkef", "pkid", "pkai", "pkar", "pknr"]
 const READABLE_SCHEMAS := {
 	"environment": [3], "pkfg": [1, 2, 3, 4],
 	"journal": [1, 2, 3, 4], "pkid": [1, 2],

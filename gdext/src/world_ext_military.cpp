@@ -551,7 +551,8 @@ Dictionary DCWorldExt::submit_military_commands(const Array &batch) {
                 if (row.command.op == MCMD_POLICY_SET_BUDGET ||
                         row.command.op == MCMD_POLICY_SET_PROCUREMENT)
                     row.command.count = row.caller_sequence;
-                if (row.command.op == MCMD_TRAIN || row.command.op == MCMD_ARMY_CREATE ||
+                if ((row.command.op >= MCMD_CORPS_CREATE && row.command.op <= MCMD_CORPS_REMOVE) ||
+                    row.command.op == MCMD_TRAIN || row.command.op == MCMD_ARMY_CREATE ||
                     row.command.op == MCMD_ARMY_MOVE || row.command.op == MCMD_ARMY_AREA_CONTROL ||
                     row.command.op == MCMD_ARMY_EXPLORE) {
                     row.command.value = row.caller_sequence;

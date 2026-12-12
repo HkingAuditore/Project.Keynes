@@ -62,6 +62,10 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     _attrition_intents.clear();
     // Mirror the committed view for cold queries and the AI agenda.
     _last_digest = view;
+    _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const MilitaryCorps &row) {
+        const int32_t owner = country_slot_for_handle(row.country);
+        return owner < 0 || size_t(owner) >= view.country_handle.size() || view.country_handle[owner] != row.country;
+    }), _corps.end());
     // The state building cache is a derived read of the economy ledger, so it
     // is rebuilt before anything downstream (posts, upkeep, training speed,
     // fortification strength, the AI's barracks planner) consults it

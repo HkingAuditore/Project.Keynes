@@ -576,6 +576,20 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     write_index_continuation(w, *this);
     w.end();
 
+    w.begin(kSection_Corps);
+    w.u64(_next_corps_id);
+    w.u32(uint32_t(_corps.size()));
+    for (const auto &row : _corps) {
+        w.u64(row.id); w.u64(row.country); w.u64(row.front);
+        w.u8(row.is_template); w.u8(row.priority);
+        w.u32(uint32_t(row.name.size()));
+        for (auto v : row.name) w.i32(v);
+        w.u32(uint32_t(row.quotas.size()));
+        for (auto v : row.quotas) w.i32(v);
+        w.u32(uint32_t(row.armies.size()));
+        for (auto v : row.armies) w.u64(v);
+    }
+    w.end();
     w.u16(kSection_End);
     w.u32(PKMI_MAGIC ^ (uint32_t)w.out.size());
     return w.out;

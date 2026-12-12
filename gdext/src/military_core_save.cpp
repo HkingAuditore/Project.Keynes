@@ -67,6 +67,52 @@ bool read_index_continuation(Reader &r, MilitaryCore &c) {
 
 namespace {
 
+bool read_corps(Reader &r, MilitaryCore &tmp) {
+    tmp._next_corps_id = r.u64();
+    const uint32_t count = r.u32();
+    if (!tmp._next_corps_id || tmp._next_corps_id > INT64_MAX || count > 65536 ||
+        count > r.section_remaining() / 38) return false;
+    std::vector<uint8_t> assigned(tmp._armies.active.size(), 0);
+    uint64_t last = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        MilitaryCorps row;
+        row.id = r.u64(); row.country = r.u64(); row.front = r.u64();
+        row.is_template = r.u8(); row.priority = r.u8();
+        const int32_t owner = tmp.country_slot_for_handle(row.country);
+        if (row.id <= last || row.id >= tmp._next_corps_id || owner < 0 ||
+            row.is_template > 1 || row.priority > 2 || (row.is_template && row.front)) return false;
+        last = row.id;
+        const auto chars = r.u32();
+        if (chars > 48) return false;
+        for (uint32_t n = 0; n < chars; ++n) {
+            const int32_t c = r.i32();
+            if (c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return false;
+            row.name.push_back(c);
+        }
+        const auto quotas = r.u32();
+        if (quotas % 2 || quotas > 2 * tmp._catalog.units.size()) return false;
+        int32_t previous = -1;
+        for (uint32_t n = 0; n < quotas; n += 2) {
+            const int32_t unit = r.i32(), heads = r.i32();
+            if (unit <= previous || size_t(unit) >= tmp._catalog.units.size() || heads <= 0) return false;
+            row.quotas.push_back(unit); row.quotas.push_back(heads);
+            previous = unit;
+        }
+        const auto members = r.u32();
+        if (members > assigned.size() || (row.is_template && members)) return false;
+        for (uint32_t n = 0; n < members; ++n) {
+            const uint64_t handle = r.u64();
+            int32_t slot = -1;
+            if (!tmp.resolve_army(handle, slot) || assigned[slot] ||
+                tmp._armies.owner_slot[slot] != owner) return false;
+            assigned[slot] = 1;
+            row.armies.push_back(handle);
+        }
+        tmp._corps.push_back(std::move(row));
+    }
+    return r.ok();
+}
+
 // Decodes into `tmp`; returns false on any structural problem. `tmp` is
 // discarded by the caller on failure (transactional restore).
 bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
@@ -103,12 +149,18 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
 
     std::vector<int32_t> remap_path;
     std::vector<int32_t> remap_tpl;
+    bool seen[kSection_Corps + 1] = {};
     bool saw_end = false;
     bool saw_index_continuation = false;
     bool saw_exploration = false;
     while (r.ok()) {
         const uint16_t id = (uint16_t)r.open_section();
         if (!r.ok()) break;
+        if (id != kSection_End) {
+            if (!id || id > kSection_Corps) { error = "pkmi_bad_section"; return false; }
+            if (seen[id]) { error = "pkmi_duplicate_section"; return false; }
+            seen[id] = true;
+        }
         switch (id) {
             case kSection_Counters: {
                 tmp._next_sequence = r.u64();
@@ -209,6 +261,9 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
                 }
                 saw_index_continuation = true;
                 break;
+            case kSection_Corps:
+                if (!read_corps(r, tmp)) { error = "pkmi_corps_invalid"; return false; }
+                break;
             case kSection_End:
                 saw_end = true;
                 break;
@@ -240,6 +295,13 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
         error = "pkmi_missing_end_sentinel";
         return false;
     }
+
+    for (uint16_t id = 1; id <= kSection_Corps; ++id) {
+        if (id != kSection_BudgetEnvelope && !seen[id]) {
+            error = "pkmi_required_section_missing"; return false;
+        }
+    }
+    if (!r.valid_end()) { error = "pkmi_invalid_end"; return false; }
 
     // ---- rebuild the derived spans from the compacted arenas
     size_t max_path_end = 0;
@@ -395,6 +457,8 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error)
     _army_lane_pending = std::move(tmp._army_lane_pending);
     _lots = std::move(tmp._lots);
     _training = std::move(tmp._training);
+    _next_corps_id = tmp._next_corps_id;
+    _corps = std::move(tmp._corps);
     _armies = std::move(tmp._armies);
     _path_cells = std::move(tmp._path_cells);
     _template_rows = std::move(tmp._template_rows);

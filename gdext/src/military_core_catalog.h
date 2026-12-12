@@ -28,7 +28,8 @@ constexpr uint32_t PKMI_MAGIC = 0x494d4b50u;      // "PKMI"
 // exist, so interpreting it as settled would hand goods to nobody (or pay
 // twice), and the old cash `SPEND_CASH` upkeep must never be replayed as a
 // physical purchase.
-constexpr uint32_t PKMI_VERSION = 7u;
+// v8: mandatory corps registry. No conversion from independent v7 armies.
+constexpr uint32_t PKMI_VERSION = 8u;
 constexpr int32_t MILITARY_MAX_UNIT_TYPES = 64;
 constexpr int32_t MILITARY_MAX_EQUIP_SLOTS = 4;
 constexpr int32_t MILITARY_MAX_SUPPLY_CLASSES = 6;

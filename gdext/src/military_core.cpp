@@ -524,6 +524,8 @@ void MilitaryCore::reset_state() {
     military_market_reuse_cancel(*this);
     invalidate_engagement_members();
     _last_day = -1;
+    _next_corps_id = 1;
+    _corps.clear();
     _next_sequence = 0;
     _next_id = 1;
     _next_event_id = 1;

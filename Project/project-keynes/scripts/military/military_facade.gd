@@ -30,6 +30,7 @@ const SPEC_COMMON := {
 	],
 	building_ops = ["barracks.pause", "train", "state.build", "state.demolish"],
 	policy_ops = ["policy.set_wage", "policy.set_procurement", "policy.set_budget"],
+	corps_ops = ["corps.create", "corps.template", "corps.edit", "corps.remove"],
 	army_ops = [
 		"army.create", "army.station", "army.transfer", "army.merge",
 		"army.split", "army.set_template", "army.reinforce", "army.move",

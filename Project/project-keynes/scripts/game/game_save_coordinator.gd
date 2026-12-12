@@ -230,10 +230,14 @@ func prepare_load(slot_id: String) -> Dictionary:
 	if _manifest_industry_revision(manifest) != TECHNOLOGY_INDUSTRY_REVISION:
 		return _result(false, "technology_industry_revision_incompatible",
 			SaveRepositoryScript.LEGACY_INDUSTRY_REASON)
+	var bytes_by_id: Dictionary = container.get("section_bytes", {})
+	var military_error := ArchiveContract.military_archive_error(bytes_by_id.get("pkmi", PackedByteArray()))
+	if not military_error.is_empty():
+		return _result(false, military_error, "军事系统已升级，旧存档需要重新开局。" \
+			if military_error == "pkmi_version_incompatible" else "军事存档不完整，未加载任何模块。")
 	if not _manifest_compatible(manifest):
 		return _result(false, "save_provider_incompatible",
 			"存档版本与当前游戏不兼容，无法读取。")
-	var bytes_by_id: Dictionary = container.get("section_bytes", {})
 	# Plan 11.5. This runs in the session request, before a world exists, so the
 	# running contract usually reads 0 here and the verdict defers; the refusal
 	# for a certified mismatch is `restore_prepared_game`, which re-decides with

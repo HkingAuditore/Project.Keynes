@@ -3,6 +3,21 @@ uint64_t MilitaryCore::state_hash() const {
     h = mix_scalar<uint64_t>(h, _seed);
     h = mix_scalar<uint64_t>(h, _catalog.hash);
     h = mix_scalar<int64_t>(h, _last_day);
+    h = mix_scalar<uint64_t>(h, _next_corps_id);
+    h = mix_scalar<uint64_t>(h, _corps.size());
+    for (const auto &row : _corps) {
+        h = mix_scalar<uint64_t>(h, row.id);
+        h = mix_scalar<uint64_t>(h, row.country);
+        h = mix_scalar<uint64_t>(h, row.front);
+        h = mix_scalar<uint8_t>(h, row.is_template);
+        h = mix_scalar<uint8_t>(h, row.priority);
+        h = mix_scalar<uint64_t>(h, row.name.size());
+        for (auto v : row.name) h = mix_scalar<int32_t>(h, v);
+        h = mix_scalar<uint64_t>(h, row.quotas.size());
+        for (auto v : row.quotas) h = mix_scalar<int32_t>(h, v);
+        h = mix_scalar<uint64_t>(h, row.armies.size());
+        for (auto v : row.armies) h = mix_scalar<uint64_t>(h, v);
+    }
     h = mix_scalar<uint64_t>(h, _next_sequence);
     h = mix_scalar<uint64_t>(h, _next_id);
     h = mix_scalar<uint64_t>(h, _next_event_id);

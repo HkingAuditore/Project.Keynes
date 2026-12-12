@@ -518,6 +518,7 @@ bool test_idle(const MilitaryTerrainInput &t, std::string &report) {
 //   scaling after the cap (also 527,995) each fail this assertion.
 #include "military_core_selftest_section_force_capacity.inc"
 
+#include "military_core_selftest_section_corps.inc"
 #include "military_core_selftest_section_recruitment_and_movement.inc"
 #include "military_core_selftest_section_war_peace_save.inc"
 #include "military_core_selftest_section_partial_discharge.inc"
@@ -667,6 +668,7 @@ bool MilitaryCore::self_test(std::string &report) {
             if (nb >= 0 && t.neighbors[(size_t)nb * 6 + (size_t)((d + 3) % 6)] != c) symmetric = false;
         }
     }
+    ST_CHECK(test_corps(t, report), "corps registry");
     ST_CHECK(symmetric, "32x24 wrap hex map: neighbour table symmetric");
     {
         Sim sim;

@@ -59,6 +59,8 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
     auto unit_ok = [&](int32_t unit) -> bool {
         return unit >= 0 && unit < (int32_t)_catalog.units.size();
     };
+    if (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_CORPS_REMOVE)
+        return validate_corps(command, error);
     switch (command.op) {
         case MCMD_FORCE_SET_TARGET:
             if (!need_country()) return false;

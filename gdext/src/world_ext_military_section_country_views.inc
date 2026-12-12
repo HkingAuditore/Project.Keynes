@@ -210,6 +210,40 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     out["country_slot"] = static_cast<int64_t>(slot);
     out["armies"] = military_army_rows(inspection, country);
 
+    Array corps, templates;
+    for (const auto &row : core->_corps) {
+        if (row.country != static_cast<uint64_t>(country)) continue;
+        Dictionary entry;
+        entry["id"] = int64_t(row.id);
+        entry["country"] = country;
+        entry["front_id"] = int64_t(row.front);
+        entry["priority"] = int32_t(row.priority);
+        String name;
+        for (auto c : row.name) name += String::chr(c);
+        entry["name"] = name;
+        PackedInt32Array quotas;
+        int64_t total = 0;
+        for (size_t i = 0; i < row.quotas.size(); ++i) {
+            quotas.push_back(row.quotas[i]);
+            if (i % 2) total += row.quotas[i];
+        }
+        entry["int_pairs"] = quotas;
+        entry["target_heads"] = total;
+        PackedInt64Array members;
+        int64_t actual = 0;
+        for (auto handle : row.armies) {
+            int32_t army = -1;
+            if (!core->resolve_army(handle, army)) continue;
+            members.push_back(int64_t(handle));
+            actual += core->armies().cached_headcount[army];
+        }
+        entry["army_handles"] = members;
+        entry["actual_heads"] = actual;
+        (row.is_template ? templates : corps).push_back(entry);
+    }
+    out["corps"] = corps;
+    out["corps_templates"] = templates;
+
     // ---- force overview ----
     int64_t militia = 0, trained = 0, in_armies = 0, garrisoned = 0;
     const MilitaryLotStore &lots = core->lots();

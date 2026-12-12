@@ -72,6 +72,10 @@ enum MilitaryCommandOp : uint16_t {
     // Moves every garrison lot in `cell` to `other` (country handle) and clears
     // the military controller. Used when a rebel cell changes sovereign.
     MCMD_GARRISON_TRANSFER_CELL = 44,
+    MCMD_CORPS_CREATE = 45,
+    MCMD_CORPS_TEMPLATE = 46,
+    MCMD_CORPS_EDIT = 47,
+    MCMD_CORPS_REMOVE = 48,
 };
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and
@@ -109,6 +113,8 @@ public:
     // ---- commands (military_core.cpp); validated on submit, applied at
     // the start of step_day(effective_day).
     bool submit(MilitaryCommand command, std::string &error);
+    bool validate_corps(const MilitaryCommand &cmd, std::string &error) const;
+    void apply_corps(const MilitaryCommand &cmd);
     bool validate_command(MilitaryCommand &command, std::string &error) const;
     // Applies one validated command (owner: military_core.cpp).
     void apply_command(const MilitaryCommand &cmd, int64_t day);
@@ -427,6 +433,8 @@ public:
     MilitaryLotStore _lots;
     std::vector<MilitaryTrainingOrder> _training;
     MilitaryArmyStore _armies;
+    uint64_t _next_corps_id = 1;
+    std::vector<MilitaryCorps> _corps;
     std::vector<int32_t> _path_cells;      // arena; compacted on save
     std::vector<int32_t> _path_daily_requests;  // per country slot, reset each day (daily budget)
     std::vector<int32_t> _exploration_daily_path_requests;  // reset each day

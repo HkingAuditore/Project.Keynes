@@ -32,10 +32,22 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				" modifier=", scenario.ext.get_modifier_report(), " observed=", host._modifier_worker_snapshot_generation)
 			_expect("settled military day %d" % day, false)
 			return {}
+		if day == 1:
+			var create: Dictionary = scenario._military.submit([{"op": "corps.create",
+				"country": scenario._player, "name": "第一军团", "priority": 2,
+				"int_pairs": PackedInt32Array([scenario._militia, 60])}])
+			var locked: Dictionary = scenario._military.submit([{"op": "corps.create",
+				"country": scenario._player, "int_pairs": PackedInt32Array([0, 60])}])
+			_expect("locked unit refused in corps quotas", locked.get("code") == "technology_locked")
+			_expect("corps order admitted without a selected cell", create.get("effective_day") == 2)
 		if day == 3:
 			var ticket: Dictionary = scenario._military.declare_war_forced(scenario._player, scenario._enemy)
 			_expect("declaration admitted for D4", ticket.get("effective_day") == 4)
 	var country: Dictionary = scenario._military.country_snapshot(scenario._player)
+	var corps: Array = country.get("corps", [])
+	_expect("published registry has a named, unfunded corps without creating people",
+		corps.size() == 1 and corps[0].name == "第一军团" and corps[0].priority == 2
+		and corps[0].target_heads == 60 and corps[0].actual_heads == 0)
 	var render: Dictionary = scenario._military.render_snapshot(-1)
 	var report: Dictionary = scenario._military.report()
 	var tile := scenario.ext.get_military_cell_snapshot(adjacent, scenario._player)
@@ -47,6 +59,19 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		_expect("military query pins D4 and its revision", view.get("published_day") == 4
 			and view.get("published_revision") == report.get("render_revision"))
 	var before := scenario.ext.encode_military_state()
+	const Contract = preload("res://scripts/game/save_archive_contract.gd")
+	var checkpoint := before.duplicate()
+	checkpoint.resize(before.size() + 28)
+	checkpoint.encode_u32(before.size(), 0x314a444d)
+	_expect("whole save preflight accepts the v8 envelope", Contract.military_archive_error(checkpoint) == "")
+	var legacy := checkpoint.duplicate()
+	legacy.encode_u32(16, 7)
+	_expect("whole save preflight rejects v7 before provider installation",
+		Contract.military_archive_error(legacy) == "pkmi_version_incompatible")
+	_expect("missing event cursor cannot be installed", Contract.military_archive_error(before) == "pkmi_bad_envelope")
+	var duplicate := checkpoint.duplicate()
+	duplicate.encode_u16(62 + checkpoint.decode_u32(58), 1)
+	_expect("duplicate section rejected at package boundary", Contract.military_archive_error(duplicate) == "pkmi_bad_section")
 	for rejected in [scenario.ext.run_military_daily({"day_index": 5}), scenario.ext.run_military_catch_up({"day_index": 5})]:
 		_expect("ACTIVE rejects a second writer", rejected.get("ok") == false
 			and rejected.get("reason") == "military_executor_owns_state")

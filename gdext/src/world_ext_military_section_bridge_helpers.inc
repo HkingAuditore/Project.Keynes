@@ -149,6 +149,10 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_wage", MCMD_POLICY_SET_WAGE},
     {"policy.set_procurement", MCMD_POLICY_SET_PROCUREMENT},
     {"policy.set_budget", MCMD_POLICY_SET_BUDGET},
+    {"corps.create", MCMD_CORPS_CREATE},
+    {"corps.template", MCMD_CORPS_TEMPLATE},
+    {"corps.edit", MCMD_CORPS_EDIT},
+    {"corps.remove", MCMD_CORPS_REMOVE},
     {"army.create", MCMD_ARMY_CREATE},
     {"army.station", MCMD_ARMY_STATION},
     {"army.transfer", MCMD_ARMY_TRANSFER},
@@ -526,6 +530,17 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
     command.unit_to = dict_i32(row, "unit_to", -1);
     command.count = dict_i64(row, "count", 0);
     command.value = dict_i64(row, "value", 0);
+    if (op >= MCMD_CORPS_CREATE && op <= MCMD_CORPS_REMOVE) {
+        command.count = dict_i64(row, "priority", 1);
+        const String name = row.get("name", String());
+        if (name.length() > 48) { error = "corps_bad_name"; return false; }
+        for (int64_t i = 0; i < name.length(); ++i) command.longs.push_back(name[i]);
+        if (row.has("int_pairs") && row["int_pairs"].get_type() != Variant::PACKED_INT32_ARRAY) {
+            error = "corps_bad_quotas"; return false;
+        }
+        command.ints = dict_i32_array(row, "int_pairs");
+        return true;
+    }
     command.cells = dict_i32_array(row, "cells");
     // `units` arrives as Dictionary{dense unit id -> count}; the facade also
     // pre-normalizes it to `int_pairs` (unit, count) for cold callers.

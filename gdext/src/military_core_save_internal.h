@@ -43,6 +43,7 @@ constexpr uint16_t kSection_PurchaseOrders = 24;
 // "fine" on every load.
 constexpr uint16_t kSection_Maintenance = 25;
 constexpr uint16_t kSection_BudgetEnvelope = 26;
+constexpr uint16_t kSection_Corps = 27;
 constexpr uint16_t kSection_End = 0xFFFF;
 
 // Sanity caps so a corrupt length can never trigger an enormous allocation.
@@ -126,11 +127,13 @@ public:
     int16_t i16() { return (int16_t)u16(); }
     int32_t i32() { return (int32_t)u32(); }
     int64_t i64() { return (int64_t)u64(); }
+    bool valid_end() const { return _end_marker == (PKMI_MAGIC ^ uint32_t(_pos - 4)) && !remaining(); }
     uint32_t open_section() {
         const uint16_t id = u16();
         const uint32_t len = u32();
         if (!_ok) return 0;
         if (id == kSection_End) {   // END carries a checksum (magic ^ size), not a length
+            _end_marker = len;
             _section_end = _pos;
             return id;
         }
@@ -143,16 +146,14 @@ public:
     }
     void close_section() {
         if (!_ok) return;
-        if (_pos != _section_end) {
-            // Tolerate forward-compatible extra bytes inside a section.
-            if (_section_end > _pos) _pos = _section_end;
-        }
+        if (_pos != _section_end) _ok = false;
     }
 
 private:
     const uint8_t *_data = nullptr;
     size_t _size = 0;
     size_t _pos = 0;
+    uint32_t _end_marker = 0;
     size_t _section_end = 0;
     bool _ok = true;
 };

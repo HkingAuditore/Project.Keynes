@@ -6,6 +6,19 @@ namespace pk {
 
 // ---------------------------------------------------------------- stores
 
+// Templates and field corps share a monotonically allocated namespace. A
+// field corps copies its quotas: editing a template never changes live units.
+struct MilitaryCorps {
+    uint64_t id = 0;
+    uint64_t country = 0;
+    uint64_t front = 0;
+    uint8_t is_template = 0;
+    uint8_t priority = 1;
+    std::vector<int32_t> name;   // Unicode scalar values, not locale bytes
+    std::vector<int32_t> quotas; // ascending (unit, heads) pairs
+    std::vector<uint64_t> armies; // generational handles
+};
+
 // Soldier registration lots: (location, unit type, quality) -> heads.
 struct MilitaryLotStore {
     std::vector<uint8_t> active;
