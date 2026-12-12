@@ -29,15 +29,46 @@ var _display_cost := -1.0
 var _is_quote := false
 var _overlay := 0
 var _locations := {}
+var _registry_day := -2
+var _registry_country := 0
+var _registry_rows: Array = []
 var _placement := {}
 var _house := 0
 
 func set_family_overlay(context: Dictionary) -> void:
 	_overlay = int(context.get("layer", 0))
-	_locations = context.get("locations", {})
 	if _house != context.get("family", 0) or _selected_target != context.get("target_cell", -1):
 		_placement.clear()
 	_house = int(context.get("family", 0))
+	_refresh_locations()
+
+func publish_registry(view: Dictionary) -> void:
+	if view.is_empty():
+		_registry_day = -2
+		_registry_country = 0
+		_registry_rows = []
+		_placement.clear()
+	elif not view.get("ok", false) or view.get("country_handle", 0) == 0:
+		return
+	elif view.country_handle == _registry_country and view.day < _registry_day:
+		return
+	else:
+		if _registry_country != 0 and view.country_handle != _registry_country: _placement.clear()
+		_registry_country = view.country_handle
+		_registry_day = view.day
+		_registry_rows = view.branches
+	_refresh_locations()
+
+func _refresh_locations() -> void:
+	_locations.clear()
+	if _overlay != 1: return
+	for row: Dictionary in _registry_rows:
+		if row.family_handle != _house: continue
+		var mark := "支"
+		if row.cell == row.origin: mark = "源"
+		if row.cell == row.home: mark = "本" if row.cell == row.origin else "主"
+		_locations[row.cell] = mark
+	queue_redraw()
 
 var _points := PackedVector2Array()
 var _reduced_motion := false
@@ -49,6 +80,7 @@ func _ready() -> void:
 
 func set_context(map: MapData, clock: WorldClock, hex_size: float,
 		wrap_period: float) -> void:
+	if map != _map: publish_registry({})
 	_map = map
 	_clock = clock
 	_hex_size = hex_size
@@ -296,6 +328,7 @@ func _draw_house_overlay() -> void:
 	var frame := MapDrawnFrame.for_map(_map)
 	if frame == null or not frame.valid: return
 	if _overlay == 1:
+		if _registry_day != frame.day: return
 		for cell in _locations:
 			if _visible_house_cell(cell): _house_symbol(_cell_world_pos(cell), _locations[cell])
 		return

@@ -2,6 +2,7 @@ extends VBoxContainer
 ## One HUD instance per world. No commands, timers or economy state are stored on cards.
 const Copy = preload("res://scripts/family/family_build_copy.gd")
 const Crest = preload("res://scripts/ui/components/family_crest.gd")
+signal registry_updated(view: Dictionary)
 signal founded(card: Dictionary, cell: int)
 var waiting := {}
 var pins := {}
@@ -14,6 +15,7 @@ var notice: Label
 var notice_tween: Tween
 var last_view := {}
 var pending_elapsed := 0.0
+var expected_day := -1
 
 func _ready() -> void:
 	hud = get_parent()
@@ -24,8 +26,10 @@ func _ready() -> void:
 
 func clear_session() -> void:
 	for id in pins.keys(): unpin(id)
+	expected_day = -1
 	monitor.clear()
 	last_view = {}
+	registry_updated.emit({})
 	set_process(false)
 	if is_instance_valid(registry): registry.reset_world()
 	if is_instance_valid(notice): notice.hide()
@@ -126,7 +130,8 @@ func check_founded() -> void:
 			waiting.erase(seq)
 			founded.emit(pending.card, pending.cell)
 
-func refresh() -> void:
+func refresh(day: int = -1) -> void:
+	expected_day = maxi(expected_day, day)
 	if hud._player_controller == null: return
 	check_founded()
 	if registry != null: read_registry()
@@ -183,13 +188,13 @@ func open_registry() -> void:
 	registry.show_book()
 
 func _process(delta: float) -> void:
-	if registry == null or not registry.visible:
+	if registry == null or (not registry.visible and not is_visible_in_tree()):
 		set_process(false)
 		return
 	pending_elapsed += delta
 	if pending_elapsed >= 0.18:
 		pending_elapsed = 0.0
-		read_registry()
+		refresh()
 
 func read_registry() -> void:
 	if hud._player_controller == null or hud._economy_runtime_facade == null: return
@@ -198,10 +203,12 @@ func read_registry() -> void:
 	if country == 0: return
 	var view: Dictionary = hud._economy_runtime_facade.country_family_registry(country)
 	if not view.get("ok", false):
-		set_process(true)
+		set_process(view.get("read_view_pending", false) or view.get("busy", false))
 		return
-	set_process(false)
+	set_process(int(view.get("read_view_day", view.day)) < expected_day)
 	if view.country_handle != country or view.day < monitor.day: return
+	if view.day != last_view.get("day", -2) or view.get("read_view_serial") != last_view.get("read_view_serial"):
+		registry_updated.emit(view)
 	last_view = view
 	var news := monitor.observe(view, pins)
 	for message in news:

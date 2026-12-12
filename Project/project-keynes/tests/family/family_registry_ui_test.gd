@@ -8,6 +8,7 @@ var dispatched := []
 
 func _initialize() -> void: call_deferred("run")
 func get_player_country_handle() -> int: return 11
+func family_pin_effects(_handle: int, _cell: int) -> Dictionary: return {}
 func is_player_owned_cell(_cell: int) -> bool: return true
 func country_family_registry(_country: int) -> Dictionary: return view
 func _on_family_colonization_requested(handle: int, cell: int) -> void: dispatched = [handle,cell]
@@ -27,7 +28,7 @@ func run() -> void:
 	for i in 14:
 		var rule := {"combo":"商路织造", "effect":"family.effect.trade_sparks_industry", "rule_id":"loom", "provider":0, "delta":1, "progress":12, "threshold":15, "cap":5, "stacks":0}
 		var house := ["洛阳孟氏", "长安李氏", "成都王氏", "临淄邓氏"][i % 4] as String
-		view.branches.append({"name":house,"city":"河内" if i == 0 else "成都", "origin":i, "stable_id":i * 17377 + 1, "cell":i,
+		view.branches.append({"name":house,"city":"河内" if i == 0 else "成都", "origin":i,"home":i, "stable_id":i * 17377 + 1, "cell":i,
 			"family_handle":100+i, "branch_id":i+10, "branch_count":1, "prestige":i%5+1, "dispatchable":i,
 			"effect_keys":PackedStringArray([rule.effect]),"names":PackedStringArray(["以贸促工"]),
 			"trait_names":PackedStringArray(["制造世家"]), "descriptions":PackedStringArray(["每15次跨地区贸易到货，制造产量提高3%。"]),
@@ -76,6 +77,24 @@ func run() -> void:
 	active.provider = 0
 	board.read_registry()
 	check(board.history.size() == 2 and board.history[0].contains("中断"), "lost collaboration reported once")
+	var layer := ColonizationRouteLayer.new()
+	layer.set_family_overlay({"layer":1, "family":101, "target_cell":99})
+	check(layer.has_method("publish_registry"), "map accepts day changes without switching layer")
+	if layer.has_method("publish_registry"):
+		layer.call("publish_registry", view)
+		check(layer._locations.size() == 1 and layer._locations.has(1), "only selected domestic family visible")
+		var later := view.duplicate(true)
+		later.day = 4
+		later.branches.remove_at(1)
+		layer.call("publish_registry", later)
+		layer.call("publish_registry", view)
+		check(layer._locations.is_empty(), "lost branch removed and older view rejected")
+	layer.free()
+	board.refresh(4)
+	check(board.is_processing(), "registry waits for the actual committed day")
+	view.day = 4
+	board.refresh()
+	check(not board.is_processing(), "registry stops polling on a current frame")
 	board.clear_session()
 	check(book.rows.is_empty() and board.history.is_empty() and board.pins.is_empty(), "world switch clears national and local context")
 	book.queue_free()

@@ -42,6 +42,11 @@ static func _on_colonization_planning_context(host, context: Dictionary) -> void
 		return
 	var sources: PackedInt32Array = context.get("sources", PackedInt32Array())
 	host._colonization_route.set_family_overlay(context)
+	if context.get("layer", 0) == 1 and host.has_method("family_board"):
+		var board = host.family_board()
+		if board != null:
+			board.read_registry()
+			host._colonization_route.publish_registry(board.last_view)
 	host._colonization_route.set_planning_context(sources,
 		int(context.get("selected_source", -1)),
 		int(context.get("target_cell", -1)))

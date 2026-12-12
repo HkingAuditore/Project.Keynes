@@ -316,6 +316,7 @@ func _on_economy_event_batch_available(_meta: Dictionary) -> void:
 
 func notify_committed_day() -> void:
 	_country_component.notify_committed_day(self)
+	if _family_pins != null and _world_clock != null: _family_pins.refresh(_world_clock.day_index())
 
 func _on_ideology_runtime_settled(_result: Dictionary) -> void:
 	_country_component.apply_ideology_settled(self, _result)
@@ -430,7 +431,6 @@ func _revision_selection_context(revision: Dictionary) -> String:
 
 func _on_country_committed(report: Dictionary) -> void:
 	_country_component.apply_country_commit(self, report)
-	if _family_pins != null: _family_pins.refresh()
 
 func open_military_dossier(kind: String, id: int, cell: int = -1) -> bool:
 	return _country_component.open_military_dossier(self, kind, id, cell)

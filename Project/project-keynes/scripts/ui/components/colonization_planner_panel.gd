@@ -749,11 +749,8 @@ func _publish_planning_context() -> void:
 	if identity == _planning_identity:
 		return
 	_planning_identity = identity
-	var locations := {}
-	if _plans.layer == 1 and family > 0 and _controller != null and _controller.has_method("family_map_locations"):
-		locations = _controller.family_map_locations(family)
 	planning_context_changed.emit({
-		"layer": _plans.layer, "locations":locations,
+		"layer": _plans.layer,
 		"family":family, "sources": sources,
 		"selected_source": _source_filter,
 		"target_cell": _target_cell,

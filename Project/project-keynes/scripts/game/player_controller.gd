@@ -234,9 +234,6 @@ func get_family_dispatch_candidates(source_cell: int, offset: int = 0,
 func family_pin_effects(family_handle: int, cell: int) -> Dictionary:
 	return ColonizationReads.pin_effects(self, family_handle, cell)
 
-func family_map_locations(family_handle: int) -> Dictionary:
-	return ColonizationReads.map_locations(self, family_handle)
-
 func get_family_dispatch_preview(family_handle: int, source_cell: int) -> Dictionary:
 	return ColonizationReads.get_family_dispatch_preview(self, family_handle, source_cell)
 

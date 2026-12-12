@@ -189,7 +189,7 @@ func present(view: Dictionary, pins: Dictionary, notes: Array[String]) -> void:
 	pinned = pins
 	history.text = "最近记录 · " + notes[0] if not notes.is_empty() else ""
 	history.tooltip_text = "\n".join(notes)
-	var stamp := str([view.country_handle, view.day, view.get("view_generation", 0), pins.keys()])
+	var stamp := str([view.country_handle, view.day, view.get("read_view_serial", 0), pins.keys()])
 	if stamp == _version: return
 	_version = stamp
 	day = view.day

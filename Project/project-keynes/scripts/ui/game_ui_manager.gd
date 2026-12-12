@@ -29,6 +29,8 @@ func _ready() -> void:
 	_family_pins = preload("res://scripts/ui/components/family_pin_board.gd").new()
 	add_child(_family_pins)
 	_family_pins.bind_registry()
+	_family_pins.registry_updated.connect(func(view: Dictionary):
+		if is_instance_valid(_colonization_route): _colonization_route.publish_registry(view))
 	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
 	if _colonization_panel != null: _colonization_panel._plans.registry_requested.connect(_family_pins.open_registry)
 	if _family_founding_dialog != null and _family_founding_dialog.get_parent() == self:
