@@ -151,6 +151,110 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     bad.reserve_days[2] = 25;
     ST_CHECK(custom.configure(bad, 9092, cold.error) && custom.catalog().hash != cold.core.catalog().hash,
         "reserve horizon participates in the catalog hash");
+    // Two independent posts compete for the same national balance. The
+    // receipt arrives later; neither outstanding claims nor cargo are food.
+    Sim shared;
+    ST_CHECK(shared.init(t, 9093), "shared procurement cash fixture");
+    const int32_t market = cell_at(6, 12), post = t.neighbors[market * 6];
+    auto &d = shared.dg;
+    d.market_cell = {market}; d.market_good = {0}; d.market_sellable = {1000000}; d.market_price = {1000};
+    d.cell_has_merchant[market] = 1;
+    d.day = shared.core._last_day = 1;
+    d.country_cash[0] = 600;
+    for (auto cell : {market, post}) {
+        const auto lot = shared.core.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 0, 0, 256);
+        shared.core._lots.count[lot] = 50;
+    }
+    {
+        auto separate = shared;
+        const auto remote = cell_at(23, 12);
+        const auto lot = separate.core.lot_find_or_create(MILITARY_LOT_GARRISON, remote, 1, 0, 256);
+        separate.core._lots.count[lot] = 1;
+        auto &view = separate.dg;
+        view.market_cell.push_back(remote); view.market_good.push_back(0);
+        view.market_sellable.push_back(1000000); view.market_price.push_back(1000);
+        view.cell_has_merchant[remote] = 1;
+        std::vector<MilitaryIntent> requests;
+        separate.core.run_procurement(view, requests);
+        bool domestic = false;
+        for (const auto &r : requests) {
+            if (r.kind != MILITARY_INTENT_PROCURE_GOOD || r.country_a != handle_for(1)) continue;
+            ST_CHECK(r.cell == remote, "a later buyer cannot use another country's reachable-market slice");
+            domestic = true;
+        }
+        ST_CHECK(domestic, "second country receives its own local offers");
+    }
+    {
+        auto fractional = shared;
+        fractional.dg.country_cash[0] = 1;
+        fractional.dg.market_price[0] = 333;
+        std::vector<MilitaryIntent> requests;
+        fractional.core.run_procurement(fractional.dg, requests);
+        const auto &claims = fractional.core._purchase_orders;
+        ST_CHECK(claims.size() == 1 && claims[0].intent.count == 3 && claims[0].intent.amount == 1,
+            "fractional prices round up once per order like the economy wallet");
+    }
+    {
+        auto training = shared;
+        MilitaryTrainingOrder trainee;
+        trainee.id = 77; trainee.country_slot = 0; trainee.cell = post;
+        trainee.count = 50; trainee.from_unit = 0; trainee.to_unit = 1;
+        training.core._training.push_back(trainee);
+        training.dg.market_good[0] = 1;
+        training.dg.country_cash[0] = 10000000;
+        std::vector<MilitaryIntent> requests;
+        training.core.run_procurement(training.dg, requests);
+        ST_CHECK(training.core._purchase_orders.size() == 1 && training.core._purchase_orders.front().dest_handle == 77,
+            "one training requirement uses its own market category");
+        training.core.run_procurement(training.dg, requests);
+        ST_CHECK(training.core._purchase_orders.size() == 1, "pending training purchase cannot repeat");
+        auto intent = training.core._purchase_orders.front().intent;
+        MilitaryIntentReceipt r;
+        r.kind = intent.kind; r.source_id = intent.source_id; r.ok = 1;
+        r.committed_count = intent.count; r.committed_amount = intent.amount;
+        training.core.settle_purchase(r);
+        training.core.run_procurement(training.dg, requests);
+        ST_CHECK(training.core._purchase_orders.empty() && training.core._shipments.size() == 1,
+            "travelling training purchase cannot repeat");
+    }
+    std::vector<MilitaryIntent> offers;
+    shared.core.run_procurement(d, offers);
+    int64_t promised = 0;
+    for (auto &o : offers) if (o.kind == MILITARY_INTENT_PROCURE_GOOD) promised += o.amount;
+    ST_CHECK(promised == 600, "two holders may promise the 600 cash balance only once: " + std::to_string(promised));
+    {
+        auto unpaid = shared;
+        for (const auto &claim : shared.core._purchase_orders) {
+            MilitaryIntentReceipt r;
+            r.kind = MILITARY_INTENT_PROCURE_GOOD; r.source_id = claim.intent.source_id;
+            r.ok = 1; r.committed_count = claim.intent.count;
+            unpaid.core.settle_purchase(r);
+        }
+        ST_CHECK(unpaid.core.stocks().empty() && unpaid.core._shipments.empty() &&
+            unpaid.core._ledger_received == 0, "unpaid receipts cannot create stock or cargo");
+    }
+    offers.clear();
+    shared.core.run_procurement(d, offers);
+    ST_CHECK(shared.core._purchase_orders.size() == 2, "unsettled commitments still reserve cash");
+    d.country_cash[0] = 10000;
+    offers.clear();
+    shared.core.run_procurement(d, offers);
+    int64_t incremental = 0;
+    for (auto &o : offers) if (o.kind == MILITARY_INTENT_PROCURE_GOOD) incremental += o.amount;
+    ST_CHECK(incremental == 400 && shared.core.stocks().empty(),
+        "outstanding orders suppress duplicate purchasing without counting as supplies");
+    auto saved_claims = shared.core._purchase_orders;
+    for (const auto &pending : saved_claims) {
+        MilitaryIntentReceipt received;
+        received.kind = MILITARY_INTENT_PROCURE_GOOD; received.source_id = pending.intent.source_id;
+        received.ok = 1; received.committed_count = pending.intent.count; received.committed_amount = pending.intent.amount;
+        shared.core.settle_purchase(received);
+    }
+    offers.clear();
+    shared.core.run_procurement(d, offers);
+    ST_CHECK(!shared.core._shipments.empty() && shared.core._purchase_orders.empty() &&
+        shared.core.stock_units(0, MILITARY_LOT_GARRISON, post, MILITARY_SUPPLY_RATION) == 0,
+        "settled but travelling supply blocks duplicate orders, not available for consumption");
     return true;
 }
 

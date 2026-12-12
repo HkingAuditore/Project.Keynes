@@ -323,6 +323,12 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
     // like the general one, so AI countries keep behaving as before.
     std::vector<int64_t> cash_left((size_t)std::max(0, digest.country_capacity), 0);
     std::vector<int64_t> quota_left((size_t)std::max(0, digest.country_capacity), -1);
+    for (const auto &purchase : _purchase_orders) {
+        const int32_t slot = ensure_country_slot(purchase.intent.country_a);
+        if (slot < 0 || slot >= digest.country_capacity) continue;
+        auto &reserved = cash_left[(size_t)slot];
+        reserved += std::clamp<int64_t>(purchase.intent.amount, 0, INT64_MAX - reserved);
+    }
     for (int32_t slot = 0; slot < digest.country_capacity; ++slot) {
         int64_t cash = (size_t)slot < digest.country_cash.size()
                            ? std::max<int64_t>(0, digest.country_cash[(size_t)slot]) : 0;
@@ -330,7 +336,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
         // maintenance channel may promise.
         if ((size_t)slot < _policies.size())
             cash = std::max<int64_t>(0, cash - _policies[(size_t)slot].wage_planned_today);
-        cash_left[(size_t)slot] = cash;
+        cash_left[(size_t)slot] = std::max<int64_t>(0, cash - cash_left[(size_t)slot]);
         if ((size_t)slot < _policies.size() && _policies[(size_t)slot].budget_share_bp > 0) {
             const MilitaryBudgetSplit split = budget_split(slot, cash);
             if (split.enabled) {
@@ -438,7 +444,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
                                                MILITARY_GOODS_SCALE, best_price);
             int64_t qty = std::min({missing, _md_row_sellable[(size_t)best_row], affordable});
             if (qty <= 0) continue;
-            const int64_t cost = (best_price * qty) / MILITARY_GOODS_SCALE;
+            const int64_t cost = procurement_wallet(qty, best_price);
             _md_row_sellable[(size_t)best_row] -= qty;
             cash_left[(size_t)row.country_slot] -= cost;
             MilitaryIntent buy;

@@ -45,7 +45,7 @@ void MilitaryCore::settle_purchase(const MilitaryIntentReceipt &receipt) {
     int64_t paid = receipt.ok ? std::max<int64_t>(0, std::min<int64_t>(receipt.committed_amount,
                                                                       order.intent.amount))
                               : 0;
-    if (filled <= 0) {
+    if (filled <= 0 || paid <= 0) {
         // Keep the shortfall visible as unmet demand; it is re-detected from the
         // stock level on the next procurement pass, so it is never lost.
         ++_report.unmet_procurement_holders;

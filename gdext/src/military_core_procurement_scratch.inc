@@ -60,7 +60,8 @@ struct DemandEntry {
 struct Take {
     int32_t entry = -1;
     int32_t row = -1;
-    int64_t units = 0;          // need units (equipment: GOODS_SCALE)
+    int64_t goods = 0;
+    int64_t wallet = 0;
 };
 // One demander of the day.
 struct Demander {
@@ -124,6 +125,11 @@ uint8_t equipment_quality_priority(const MilitaryCatalog &catalog,
                                    const DemandEntry &entry, int32_t good) {
     if (entry.cls >= 0) return 0;
     return equip_good_quality(catalog, good) < entry.min_quality ? 1 : 0;
+}
+// Match economy goods_cost (round up), including goods costing less than one coin.
+int64_t procurement_wallet(int64_t goods, int64_t price) {
+    const auto scale = MILITARY_GOODS_SCALE;
+    return mul_div(goods, price, scale) + ((goods % scale) * (price % scale) % scale != 0);
 }
 int64_t class_units_of(int64_t goods, int32_t yield_q16) {
     if (goods <= 0) return 0;
