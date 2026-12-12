@@ -151,7 +151,9 @@ func _layout_family_founding_dialog() -> void:
 		or (_right_panel.has_list_wing() and safe.size.x < 720.0)
 	)
 	_family_founding_dialog.set_inspector_obscures(inspector_blocks)
-	# The dossier is placed against HUD bounds; camera bounds additionally exclude it.
+	# Overlay the regular inspector without losing its selection, tabs or scroll.
+	safe.position.x = 12.0
+	safe.size.x = maxf(1, _host_size().x - 24.0)
 	_family_founding_dialog.set_safe_area(safe)
 
 

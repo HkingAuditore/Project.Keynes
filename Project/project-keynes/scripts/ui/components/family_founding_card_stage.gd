@@ -89,6 +89,11 @@ static func layout_chrome(owner: FamilyFoundingCard) -> void:
 static func update_highlight(owner: FamilyFoundingCard, hovered: bool) -> void:
 	var active := not owner._candidate_empty and (hovered or owner._details_expanded
 		or owner._choose.has_focus() or owner._details_toggle.has_focus())
+	if not owner._stage_locked and not UIAnimation.reduced_motion():
+		if owner._hover_tween != null: owner._hover_tween.kill()
+		owner.pivot_offset = owner.size * 0.5
+		owner._hover_tween = owner.create_tween()
+		owner._hover_tween.tween_property(owner, "scale", Vector2.ONE * (1.018 if hovered else 1.0), 0.12)
 	if owner._accent_backdrop != null:
 		owner._accent_backdrop.set_glow(1.0 if owner._details_expanded else (0.75 if active else 0.0))
 
@@ -123,27 +128,31 @@ static func play_deal_reveal(owner: FamilyFoundingCard, delay: float, index: int
 	owner.pivot_offset = owner.size * 0.5
 	owner.modulate.a = 0.0
 	owner.scale = Vector2(0.92, 0.92)
-	owner.rotation = 0.0
+	owner.rotation = (index - 1) * 0.065
 	if owner._card_back != null:
 		owner._card_back.visible = true
 	owner._stage_tween = owner.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	if delay > 0.0:
 		owner._stage_tween.tween_interval(delay)
-	owner._stage_tween.tween_property(owner, "modulate:a", 1.0, 0.09)
+	owner._stage_tween.tween_property(owner, "modulate:a", 1.0, 0.14)
+	owner._stage_tween.parallel().tween_property(owner, "rotation", 0.0, 0.20)
 	owner._stage_tween.parallel().tween_property(owner, "scale", Vector2.ONE, 0.13) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	owner._stage_tween.tween_callback(func() -> void:
 		UIAudioFeedbackScript.play_for(owner, &"page"))
-	owner._stage_tween.tween_property(owner, "scale:x", 0.04, 0.08) \
+	owner._stage_tween.tween_interval(0.22 + 0.13 * index)
+	owner._stage_tween.tween_property(owner, "scale:x", 0.04, 0.095) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	owner._stage_tween.tween_callback(func() -> void:
 		if owner._card_back != null:
 			owner._card_back.visible = false)
-	owner._stage_tween.tween_property(owner, "scale:x", 1.0, 0.12) \
+	owner._stage_tween.tween_property(owner, "scale:x", 1.0, 0.125) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	owner._stage_tween.tween_callback(func() -> void:
 		owner._stage_locked = false
-		play_sheen(owner))
+		play_sheen(owner)
+		if not owner._candidate.get("build_connections", []).is_empty():
+			UIAudioFeedbackScript.play_for(owner, &"confirm"))
 
 
 static func play_sheen(owner: FamilyFoundingCard) -> void:

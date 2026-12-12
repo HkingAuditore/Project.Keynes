@@ -252,9 +252,9 @@ func _run() -> void:
 		dialog.set_safe_area(safe)
 		await process_frame
 		var surface := dialog.get_node("ArchiveSurface") as Control
-		_expect("left-docked dossier avoids right 460px inspector at %dx%d" % [int(res.x), int(res.y)],
-			absf(surface.position.x - safe.position.x - UITokens.SPACE_SM) <= 1.0
-			and surface.size.x <= UITokens.FAMILY_FOUNDING_STAGE_WIDTH + 1.0
+		_expect("centered stage respects the supplied safe region at %dx%d" % [int(res.x), int(res.y)],
+			absf(surface.get_rect().get_center().x - safe.get_center().x) <= 1.0
+			and surface.size.x <= minf(1380, safe.size.x) + 1.0
 			and surface.position.x + surface.size.x <= res.x - 460.0 + 1.0
 			and (cards as GridContainer).columns == 3)
 	_expect("missing third candidate disables only its button",
@@ -462,6 +462,11 @@ func _capture_visual_qa() -> void:
 		"trait_strength_q16": PackedInt32Array([15000, 24000]),
 		"effect_key": "birth_plenty",
 	}
+	if OS.get_environment("PK_CAPTURE_DEAL") == "1":
+		c1.effect_key = "trade_sparks_industry"
+		c1.build_connections = ["商路织造"]
+		c2.effect_key = "valley_farm"
+		c2.effect_keys = PackedStringArray(["valley_farm", "shared_water"])
 	facade._decorate_family_founding_card(c0, "洛阳")
 	facade._decorate_family_founding_card(c1, "洛阳")
 	facade._decorate_family_founding_card(c2, "洛阳")
@@ -485,7 +490,7 @@ func _capture_visual_qa() -> void:
 			card["people_label"] = "分支族人"
 			card["choice_label"] = "确立此家风"
 	var session_theme := load("res://assets/themes/player_session_theme.tres") as Theme
-	for viewport_size in [Vector2i(1920, 1080), Vector2i(1366, 768), Vector2i(1280, 720), Vector2i(2560, 1440)]:
+	for viewport_size in [Vector2i(1920, 1080), Vector2i(1366, 768), Vector2i(1280, 720), Vector2i(2560, 1440), Vector2i(2560, 1080)]:
 		var vp := SubViewport.new()
 		vp.size = viewport_size
 		vp.disable_3d = true
@@ -544,10 +549,16 @@ func _capture_visual_qa() -> void:
 		modal_layer.size = Vector2(viewport_size)
 		modal_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		host.add_child(modal_layer)
-		var safe := Rect2(Vector2(52.0, 56.0), Vector2(viewport_size.x - 52.0 - 460.0, viewport_size.y - 104.0))
+		var safe := Rect2(Vector2(12, 56), Vector2(viewport_size.x - 24, viewport_size.y - 104))
 		dlg.set_safe_area(safe)
 		dlg.present_offer(sample_offer)
-		await create_timer(0.65).timeout
+		if viewport_size.x == 1280 and OS.get_environment("PK_CAPTURE_DEAL") == "1":
+			for frame in 48:
+				await process_frame
+				await RenderingServer.frame_post_draw
+				vp.get_texture().get_image().save_png("%s/deal_%03d.png" % [out_dir, frame])
+		dlg.reveal_all()
+		for frame_index in 5: await process_frame
 		await RenderingServer.frame_post_draw
 		var img := vp.get_texture().get_image()
 		var out_path := "%s/founding_%dx%d.png" % [out_dir, viewport_size.x, viewport_size.y]
@@ -571,7 +582,7 @@ func _capture_visual_qa() -> void:
 				img_tiers.save_png(tiers_path)
 				print("[founding-qa] %s" % ProjectSettings.globalize_path(tiers_path))
 			var surface_rect := (dlg.get_node("ArchiveSurface") as Control).get_global_rect()
-			_expect("shared details stay within left-docked surface at %dx%d" % [viewport_size.x, viewport_size.y],
+			_expect("shared details stay within centered stage at %dx%d" % [viewport_size.x, viewport_size.y],
 				shared.get_global_rect().end.x <= surface_rect.end.x + 1.0
 				and shared.get_global_rect().end.y <= surface_rect.end.y + 1.0)
 		if viewport_size == Vector2i(1920, 1080):

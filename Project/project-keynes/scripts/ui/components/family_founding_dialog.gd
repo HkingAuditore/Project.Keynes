@@ -1,11 +1,7 @@
 extends Control
 class_name FamilyFoundingDialog
 
-## Forced 1-of-3 pick shown when a player-owned cell reaches a population
-## milestone. Only the chosen house is founded; the other two never appear.
-## Left-docked dossier layout keeps the right-hand InspectorPanel and map camera
-## visible side by side, with a unified bottom details drawer for full traits
-## and prestige ladders.
+## Centered register above the atlas. Collapsing preserves the offer and map selection.
 
 signal choice_requested(offer_id: int, generation: int, choice_index: int)
 signal locate_cell_requested(cell_index: int)
@@ -71,12 +67,20 @@ var _has_custom_safe_area := false
 var _safe_area := Rect2()
 var _stage_columns := 3
 var _cards: Array[FamilyFoundingCard] = []
+var _veil := ColorRect.new()
+var _revealed := {}
+var _dealing := false
 var _paper_burst: FoundingFx.PaperBurstOverlay
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.color = Color("101e20ad")
+	_veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_veil)
+	move_child(_veil, 0)
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_paper_burst = FoundingFx.PaperBurstOverlay.new()
 	_paper_burst.z_index = 6
 	add_child(_paper_burst)
@@ -175,6 +179,14 @@ func present_offer(offer: Dictionary) -> void:
 	for index in _cards.size():
 		var candidate: Dictionary = candidates[index] if index < candidates.size() else {}
 		_cards[index].set_candidate(candidate, index)
+		# Prefer the alternate engraving when two candidates would look identical.
+		if index > 0 and not candidate.is_empty():
+			for prev in index:
+				if _cards[prev]._scene_art.texture == _cards[index]._scene_art.texture:
+					var path := _cards[index]._scene_art.texture.resource_path
+					var number := int(path.get_file().get_basename().trim_prefix("scene_"))
+					_cards[index]._scene_art.texture = load(path.get_base_dir() + "/scene_%02d.webp" % [number ^ 1])
+					break
 	_refresh_shared_details()
 	_manual_collapsed = false
 	_collapsed = _inspector_obscures
@@ -183,7 +195,12 @@ func present_offer(offer: Dictionary) -> void:
 	_update_columns()
 	visible = true
 	move_to_front()
-	if not _collapsed:
+	var reveal_key := "%d/%d/%d" % [_offer_id, _generation, _cell_index]
+	_dealing = not _collapsed and not UIAnimation.reduced_motion() and not _revealed.has(reveal_key)
+	if _dealing:
+		_revealed[reveal_key] = true
+		_veil.modulate.a = 0.0
+		create_tween().tween_property(_veil, "modulate:a", 1.0, 0.18)
 		for card in _cards:
 			card.prepare_deal_reveal()
 		if _archive_surface != null:
@@ -207,12 +224,33 @@ func _begin_deal_reveal(revision: int) -> void:
 	await get_tree().process_frame
 	if not is_inside_tree() or revision != _close_revision or not _offer_open:
 		return
-	if _collapsed:
+	if _collapsed or not _dealing:
 		for card in _cards:
 			card.reset_stage_motion()
 		return
 	for index in _cards.size():
-		_cards[index].play_deal_reveal(0.02 + float(index) * 0.055, index)
+		_cards[index].play_deal_reveal(0.18 + float(index) * 0.06, index)
+	await get_tree().create_timer(1.45).timeout
+	if revision == _close_revision: _dealing = false
+
+
+func reveal_all() -> void:
+	if not _dealing: return
+	_dealing = false
+	_veil.modulate.a = 1.0
+	for card in _cards: card.reset_stage_motion()
+
+
+func _input(event: InputEvent) -> void:
+	if not _offer_open or _collapsed or _pending: return
+	if event.is_action_pressed("ui_cancel"):
+		if _expanded_index >= 0: _close_shared_details()
+		else: set_collapsed(true)
+		get_viewport().set_input_as_handled()
+	elif _dealing and (event.is_action_pressed("ui_accept") or (
+		event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)):
+		reveal_all()
+		get_viewport().set_input_as_handled()
 
 
 func _on_card_hover_changed(hovered: bool, hovered_index: int) -> void:
@@ -315,6 +353,8 @@ func is_collapsed() -> bool:
 
 
 func _apply_collapsed_visuals(animate: bool) -> void:
+	_veil.visible = not _collapsed
+	if _collapsed: reveal_all()
 	_archive_surface.visible = not _collapsed
 	_collapsed_entry.visible = _collapsed
 	if _body != null:
@@ -333,8 +373,9 @@ func _on_locate_pressed() -> void:
 func _on_card_pressed(index: int) -> void:
 	if not _offer_open or _pending or index < 0 or index >= _cards.size() or _cards[index].candidate_empty():
 		return
-	_set_pending("已盖印确认，正在册封立族……")
-	var stamp_text := "立风" if _is_split else "立族"
+	reveal_all()
+	_set_pending("已递交名帖，等待册封……")
+	var stamp_text := "待定"
 	for card_index in _cards.size():
 		if _cards[card_index].candidate_empty():
 			continue
@@ -376,7 +417,7 @@ func _update_columns() -> void:
 	var stage_columns := 3 if available >= _THREE_COLUMN_MIN_WIDTH else (2 if available >= 520.0 else 1)
 	var width: float
 	if stage_columns == 3:
-		width = minf(UITokens.FAMILY_FOUNDING_STAGE_WIDTH, available)
+		width = minf(1380.0, available - 12.0)
 	elif stage_columns == 2:
 		width = minf(UITokens.FAMILY_FOUNDING_STAGE_WIDTH, available)
 	else:
@@ -401,7 +442,9 @@ func _update_columns() -> void:
 	_grid.add_theme_constant_override("h_separation", 8 if compact_stage else 10)
 	_grid.add_theme_constant_override("v_separation", 8 if compact_stage else 10)
 	for card in _cards:
-		card.set_compact(compact_stage)
+		card.set_compact(compact_stage or safe.size.y < 720)
+		var art_height := clampf(minf(width * 0.144, safe.size.y * 0.24), 88, 206)
+		card.set_art_height(art_height if _expanded_index < 0 else clampf(safe.size.y - 636, 48, art_height))
 		card.set_stage_stretch(stage_columns == 3)
 	_archive_surface.set_compact(compact_stage)
 	if prev_cols != stage_columns and _expanded_index >= 0:
@@ -489,7 +532,7 @@ func _apply_surface_rect(safe: Rect2, width: float, height: float, max_height: f
 			minf(float(UITokens.SPACE_SM), max_top), max_top)
 	var clamped_width := clampf(width, 1.0, maxf(safe.size.x - UITokens.SPACE_SM, 1.0))
 	var rect := Rect2(
-		safe.position + Vector2(UITokens.SPACE_SM, top_offset),
+		safe.position + Vector2((safe.size.x - clamped_width) * 0.5, max_top * 0.5),
 		Vector2(clamped_width, clamped_height))
 	if rect != _layout_rect:
 		UIAnimation.cancel(_archive_surface)
@@ -544,6 +587,7 @@ func show_error(message: String) -> void:
 func close_offer() -> void:
 	if not _offer_open:
 		return
+	reveal_all()
 	_offer_open = false
 	_pending = false
 	_close_revision += 1
@@ -596,4 +640,4 @@ func shared_details_panel() -> PanelContainer:
 
 
 func map_reserved_right_edge() -> float:
-	return _layout_rect.end.x if _offer_open and not _collapsed else 0.0
+	return 0.0 # The centered stage is not a left-hand camera inset.

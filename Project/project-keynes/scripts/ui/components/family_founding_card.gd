@@ -1,6 +1,11 @@
 extends PanelContainer
 class_name FamilyFoundingCard
 
+const BuildCopy = preload("res://scripts/family/family_build_copy.gd")
+const Crest = preload("res://scripts/ui/components/family_crest.gd")
+const Dossier = preload("res://scripts/ui/components/family_founding_dossier_content.gd")
+var _scene_art := TextureRect.new()
+var _crest := Crest.new()
 const CardSummary = preload("res://scripts/ui/components/family_founding_card_summary.gd")
 const CardStage = preload("res://scripts/ui/components/family_founding_card_stage.gd")
 const FoundingFx = preload("res://scripts/ui/components/family_founding_fx.gd")
@@ -52,10 +57,24 @@ var _is_hovered := false
 func _ready() -> void:
 	_bold_font = UITokens.font_with_weight(760)
 	_bold_font.variation_embolden = 0.6
+	_scene_art.name = "HouseLandscape"
+	_scene_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_scene_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_scene_art.mouse_filter = MOUSE_FILTER_IGNORE
+	_scene_art.custom_minimum_size.y = 164.0
+	$Margin/Column.add_child(_scene_art)
+	$Margin/Column.move_child(_scene_art, 1)
+	$Margin/Column/Top.add_child(_crest)
+	$Margin/Column/Top.move_child(_crest, 0)
+	_icon.hide()
+	var summary := $Margin/Column/Summary
+	summary.move_child(_effect_kicker_icon, 0)
+	summary.move_child($Margin/Column/Summary/EffectColumn, 1)
+	_trait_summary.mouse_filter = MOUSE_FILTER_PASS
 	CardStage.install_chrome(self)
 	_style_copy(_effect_preview)
 	%Population.tooltip_text = "初始家族人口"
-	%TraitSummary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	%TraitSummary.mouse_filter = Control.MOUSE_FILTER_PASS
 	%EffectPreview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	%Meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_population_icon.set_semantic(&"family.metric.population", UITokens.DOSSIER_OXBLOOD)
@@ -181,14 +200,25 @@ func reset_stage_motion() -> void:
 func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
 	_card_index = card_index
 	_candidate = candidate.duplicate(true)
+	_tier_strip.tooltip_text = ""
 	_candidate_empty = candidate.is_empty()
 	reset_stage_motion()
 	set_details_expanded(false, false)
 	_lineage_accent = FoundingFx.lineage_accent(candidate, card_index) \
 		if not _candidate_empty else UITokens.DOSSIER_UMBER
+	_scene_art.visible = not _candidate_empty
+	_crest.visible = not _candidate_empty
+	if not _candidate_empty:
+		var key := String(candidate.get("effect_key", ""))
+		var theme_id := BuildCopy.theme_index(key)
+		var id := BuildCopy.identity(candidate)
+		if theme_id < 0: theme_id = id % 7
+		_lineage_accent = BuildCopy.COLORS[theme_id]
+		_scene_art.texture = load(Crest.ROOT + "scene_%02d.webp" % [theme_id * 2 + ((id >> 8) % 2)])
+		_crest.configure(candidate)
 	if _accent_backdrop != null:
 		_accent_backdrop.visible = not _candidate_empty
-		_accent_backdrop.configure(_lineage_accent, card_index)
+		_accent_backdrop.configure(_lineage_accent, int(candidate.get("prestige_level", 0)))
 	_icon.set_semantic(FoundingFx.lineage_crest_icon(candidate) if not _candidate_empty else &"family.house",
 		_lineage_accent if not _candidate_empty else UITokens.DOSSIER_INK_MUTED)
 	if _candidate_empty:
@@ -214,22 +244,39 @@ func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
 	_population.text = UITokens.format_compact_number_cn(
 		float(candidate.get("founders", 0)), 0)
 	_population.tooltip_text = "初始家族人口"
-	_trait_summary.text = _trait_names_text(candidate)
-	if _trait_badges != null:
-		var t_badges := CardSummary._trait_badges(self, candidate)
-		_trait_badges.visible = not t_badges.is_empty()
-		if _trait_badges.visible:
-			_trait_badges.set_badges(t_badges)
-		_trait_summary.visible = not _trait_badges.visible
+	var traits := PackedStringArray()
+	var full := PackedStringArray()
+	for item: Dictionary in candidate.get("trait_items", []):
+		var name_text := String(item.get("name", ""))
+		full.append(name_text + "  " + BuildCopy.trait_text(item))
+		traits.append(name_text)
+	_trait_summary.text = "  ·  ".join(traits) if not traits.is_empty() else _trait_names_text(candidate)
+	if full.size() > 0 and candidate.get("effect_items", []).size() < 2:
+		var first := String(full[0])
+		if first.length() <= 32 and first.strip_edges() != traits[0]:
+			_trait_summary.text = first
+			if traits.size() > 1: _trait_summary.text += "\n" + " · ".join(traits.slice(1))
+	_trait_summary.tooltip_text = "\n".join(full)
+	_trait_summary.visible = true
+	_trait_summary.add_theme_font_size_override("font_size", 14)
+	_trait_badges.hide()
+	_details_toggle.tooltip_text += "\n" + _trait_summary.tooltip_text
 	_effect_preview.text = _effect_summary_bbcode(candidate, true)
-	if _tier_strip != null:
-		var tier_text := CardSummary._effect_tier_strip(self, candidate)
-		_tier_strip.text = tier_text
-		_tier_strip.visible = not tier_text.is_empty()
+	_tier_strip.visible = false
+	var effects := Dossier._resolve_effect_items(candidate)
+	if effects.size() == 1:
+		var level := maxi(1, int(candidate.get("prestige_level", 1)))
+		var tiers: PackedStringArray = effects[0].get("prestige_descriptions", PackedStringArray())
+		if level < tiers.size():
+			_tier_strip.text = "威望 %s  →  %s   成长预览" % [BuildCopy.ROMAN[level - 1], BuildCopy.ROMAN[level]]
+			_tier_strip.tooltip_text = BuildCopy.effect_text(effects[0], level + 1)
+			_tier_strip.mouse_filter = MOUSE_FILTER_PASS
+			_tier_strip.visible = true
 	_meta.text = _meta_text(candidate)
 	var meta_badges := _meta_badges(candidate)
 	_badges.visible = not meta_badges.is_empty()
 	if _badges.visible:
+		_badges.max_badge_width = 180.0
 		_badges.set_badges(meta_badges)
 	_choose.disabled = _candidate_empty
 	_details_toggle.disabled = _candidate_empty
@@ -251,14 +298,6 @@ func _trait_names_text(candidate: Dictionary) -> String:
 	return CardSummary._trait_names_text(self, candidate)
 
 
-func _effect_short_text(candidate: Dictionary) -> String:
-	return CardSummary._effect_short_text(self, candidate)
-
-
-func _current_effect_body(candidate: Dictionary) -> String:
-	return CardSummary._current_effect_body(self, candidate)
-
-
 func _meta_text(candidate: Dictionary) -> String:
 	return CardSummary._meta_text(self, candidate)
 
@@ -271,79 +310,20 @@ func _candidate_cash(candidate: Dictionary) -> float:
 	return CardSummary._candidate_cash(self, candidate)
 
 
-func _effect_summary_bbcode(candidate: Dictionary, compact: bool) -> String:
-	var effect_items: Array = candidate.get("effect_items", [])
-	if effect_items.size() >= 2:
-		var lines := PackedStringArray()
-		var level := maxi(1, int(candidate.get("prestige_level", 1)))
-		for raw in effect_items:
-			if not raw is Dictionary:
-				continue
-			var item: Dictionary = raw
-			var ename := String(item.get("display_name", "")).strip_edges()
-			var edesc := CardSummary._effect_item_short_text(item, level, 30 if compact else 56)
-			var econd := CardSummary._effect_item_condition(item, level)
-			var s_name := "[b]%s[/b]" % _escape_copy(ename) if not ename.is_empty() else ""
-			var s_copy := _emphasize(edesc)
-			if not econd.is_empty():
-				# 有触发条件的效果：条件短语占原来效果名的位置，不额外占行。
-				lines.append(_condition_line_bbcode(econd, s_copy))
-			elif not s_name.is_empty() and not s_copy.is_empty():
-				lines.append("%s  [color=#%s]·[/color]  %s" % [
-					s_name, UITokens.DOSSIER_BRASS.to_html(false), s_copy])
-			elif not s_name.is_empty():
-				lines.append(s_name)
-			elif not s_copy.is_empty():
-				lines.append(s_copy)
-		if not lines.is_empty():
-			return "\n".join(lines)
-	var effect_name := String(candidate.get("effect_display_name", "")).strip_edges()
-	var description := _effect_short_text(candidate) if compact \
-		else _current_effect_description(candidate)
-	if effect_name.is_empty() and description.is_empty():
-		return "[color=#%s]独特效果：无[/color]" % UITokens.ARCHIVE_INK_MUTED.to_html(false)
-	var safe_name := "[b]%s[/b]" % _escape_copy(effect_name) if not effect_name.is_empty() else ""
-	var safe_copy := _emphasize(description)
-	var condition := CardSummary._candidate_effect_condition(candidate)
-	if not condition.is_empty():
-		return _condition_line_bbcode(condition, safe_copy)
-	if safe_name.is_empty():
-		return safe_copy
-	if safe_copy.is_empty():
-		return safe_name
-	if compact:
-		return "%s  [color=#%s]·[/color]  %s" % [
-			safe_name, UITokens.DOSSIER_BRASS.to_html(false), safe_copy]
-	return "%s\n%s" % [safe_name, safe_copy]
+func set_art_height(height: float) -> void:
+	_scene_art.custom_minimum_size.y = height
+	_tier_strip.visible = height >= 135 and not _tier_strip.tooltip_text.is_empty() and not _candidate_empty and _candidate.get("effect_items", []).size() < 2
 
 
-## 触发条件短语沿用「效果名 · 正文」的版式：青绿加粗代替黑色加粗的效果名，
-## 不加底色块、不另起一行，窄卡片里上下左右都不多占空间。
-func _condition_line_bbcode(condition: String, copy: String) -> String:
-	var label := "[color=#%s][b]%s[/b][/color]" % [
-		UITokens.DOSSIER_VERDIGRIS.to_html(false), _escape_copy(condition)]
-	if copy.is_empty():
-		return label
-	return "%s  [color=#%s]·[/color]  %s" % [label, UITokens.DOSSIER_BRASS.to_html(false), copy]
-
-
-func _current_effect_description(candidate: Dictionary) -> String:
-	var tiers: PackedStringArray = candidate.get("effect_prestige_descriptions", PackedStringArray())
+func _effect_summary_bbcode(candidate: Dictionary, _compact: bool) -> String:
+	var lines := PackedStringArray()
 	var level := maxi(1, int(candidate.get("prestige_level", 1)))
-	if not tiers.is_empty():
-		var statement := String(FamilyBuffCopyScript.statement_for_prestige(tiers, level)).strip_edges()
-		if not statement.is_empty():
-			return statement
-	var raw := String(candidate.get("effect_description", "")).strip_edges()
-	if raw.is_empty():
-		raw = FamilyBuffCopyScript.founding_effect_preview(tiers,
-			String(candidate.get("effect_full_description", "")))
-	if raw.begins_with("当前未达威望"):
-		return ""
-	var label_end := raw.find("：")
-	if raw.begins_with("威望") and label_end >= 0:
-		raw = raw.substr(label_end + 1)
-	return raw
+	for item: Dictionary in Dossier._resolve_effect_items(candidate):
+		var name_text := _escape_copy(String(item.get("display_name", "")))
+		var body := BuildCopy.effect_text(item, level)
+		lines.append("[font_size=19][b][color=#%s]%s[/color][/b][/font_size]\n%s" % [
+			_lineage_accent.to_html(false), name_text, _emphasize(body)])
+	return "\n".join(lines) if not lines.is_empty() else "独特效果：无"
 
 
 func _style_copy(copy: RichTextLabel) -> void:
