@@ -9,6 +9,8 @@ const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "暂停�
 var submit: Callable
 const SUPPLY_CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const PRIORITIES := ["低", "普通", "高", "极高"]
+var _objective := OptionButton.new()
+var _landmarks := {}
 var _supply := OptionButton.new()
 var _front := OptionButton.new()
 var _corps := OptionButton.new()
@@ -40,6 +42,12 @@ func _ready() -> void:
 	_supply.tooltip_text = "保障基础需求后，优先调配剩余物资。不能突破库存和运输上限。"
 	_supply.item_selected.connect(_set_priority)
 	top.add_child(_supply)
+	_objective.custom_minimum_size.x = 214
+	_objective.fit_to_longest_item = false
+	_objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_objective.tooltip_text = "全面推进优先向目标集结；有限推进只在当前接触处偏向目标。固守、撤回不会主动推进。"
+	_objective.item_selected.connect(_set_objective)
+	top.add_child(_objective)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_summary)
 	var orders := HFlowContainer.new()
@@ -95,6 +103,7 @@ func refresh(vm, war: int) -> void:
 		_corps.clear()
 		_feedback.visible = false
 	_lines.clear()
+	_landmarks.clear()
 	_groups.clear()
 	var names := {}
 	var places := {}
@@ -104,6 +113,10 @@ func refresh(vm, war: int) -> void:
 		if line.war_id != war:
 			continue
 		_lines[line.front_id] = line
+		var choices := {-1: "目标：自动选择"}
+		for cell in line.get("objective_candidates", []):
+			choices[cell] = "目标：%s · #%d" % [vm.cell_name(cell), cell]
+		_landmarks[line.front_id] = choices
 		names[line.front_id] = "#%d · %s" % [line.front_id, places.get(line.front_id, "接触中断")]
 	_options(_front, names)
 	visible = not _lines.is_empty()
@@ -131,6 +144,9 @@ func _show_selection() -> void:
 		return
 	_supply.select(line.get("supply_priority", 1))
 	_supply.disabled = not line.active
+	_options(_objective, _landmarks[line.front_id])
+	_objective.select(_landmarks[line.front_id].keys().find(line.get("objective", -1)))
+	_objective.disabled = not line.active or _objective.item_count <= 1
 	var roster := PackedStringArray()
 	var delays := PackedStringArray()
 	for group in _groups.values():
@@ -153,8 +169,11 @@ func _show_selection() -> void:
 	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。"
 	if line.get("uncovered", false):
 		_summary.text += "\n无人覆盖：请派遣军团。其他战线的军团不会自动调来。"
+	match line.get("objective_notice", 0):
+		1: _summary.text += "\n目标已控制，军团按原战略继续执行。"
+		2: _summary.text += "\n原目标已不在本线，已恢复自动选择。"
 	if line.get("merged_from", 0):
-		_summary.text += "\n战线 #%d 已并入，原指令或后勤优先级不同。保留本线的「%s」和后勤优先级。" % [line.merged_from, ORDERS[line.order]]
+		_summary.text += "\n战线 #%d 已并入，原指令、目标或后勤优先级不同。保留本线的「%s」、目标和后勤优先级。" % [line.merged_from, ORDERS[line.order]]
 	for index in _orders.size():
 		_orders[index].disabled = not line.active or (index == line.order and not line.get("merged_from", 0))
 	var selected: Dictionary = _groups.get(_id(_corps), {})
@@ -180,6 +199,13 @@ func _deploy() -> void:
 
 func _return_home() -> void:
 	_send(&"military.corps.recall", {"corps_id": _id(_corps)})
+
+
+func _set_objective(index: int) -> void:
+	var front_id := _id(_front)
+	var cell := int(_objective.get_item_metadata(index))
+	_objective.select(_landmarks[front_id].keys().find(_lines[front_id].get("objective", -1)))
+	_send(&"military.front.set_objective", {"front_id": front_id, "objective": cell})
 
 
 func _set_priority(index: int) -> void:

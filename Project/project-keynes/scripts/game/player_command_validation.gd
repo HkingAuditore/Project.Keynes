@@ -142,6 +142,7 @@ const COMMAND_MILITARY_CORPS_ASSIGN_FRONT := &"military.corps.assign_front"
 const COMMAND_MILITARY_CORPS_RECALL := &"military.corps.recall"
 const COMMAND_MILITARY_FRONT_SET_ORDER := &"military.front.set_order"
 const COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY := &"military.front.set_supply_priority"
+const COMMAND_MILITARY_FRONT_SET_OBJECTIVE := &"military.front.set_objective"
 const COMMAND_MILITARY_SCOUT_CREATE := &"military.scout.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
@@ -492,10 +493,13 @@ static func _validate_command_args(
 				var channel_bp := int(args[key])
 				if channel_bp < -1 or channel_bp > 10000:
 					return _result(false, "invalid_args", "军事通道份额必须在 0–100% 之间。")
-		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER, COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY:
+		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER, COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY, COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
 			if id != COMMAND_MILITARY_CORPS_RECALL and (not args.get("front_id") is int or args.front_id <= 0):
 				return _result(false, "invalid_args", "请选择战线。")
-			if id == COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY:
+			if id == COMMAND_MILITARY_FRONT_SET_OBJECTIVE:
+				if not args.get("objective") is int or args.objective < -1:
+					return _result(false, "invalid_args", "请选择战线目标。")
+			elif id == COMMAND_MILITARY_FRONT_SET_SUPPLY_PRIORITY:
 				if not args.get("priority") is int or args.priority < 0 or args.priority > 3:
 					return _result(false, "invalid_args", "请选择有效的战线后勤优先级。")
 			elif id == COMMAND_MILITARY_FRONT_SET_ORDER:

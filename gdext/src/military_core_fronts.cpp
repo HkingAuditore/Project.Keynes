@@ -99,6 +99,21 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         const auto actual = controller_of(cell);
         return actual >= 0 ? actual : (size_t(cell) < digest.cell_owner_slot.size() ? digest.cell_owner_slot[cell] : -1);
     };
+    // Resolve control before matching: taking the last enemy contact can leave
+    // no successor at all. Keep the result through the disconnection grace.
+    for (auto &f : _fronts) {
+        const auto *war = find_war_const(f.war);
+        if (!war || !war->active) continue;
+        for (int side : {0, 1}) {
+            auto &cell = f.objective[side];
+            if (cell < 0) continue;
+            const int slot = controller(cell);
+            if (slot == (side ? war->attacker_slot : war->defender_slot)) continue;
+            f.objective_notice[side] = slot == (side ? war->defender_slot : war->attacker_slot)
+                ? MilitaryFront::SECURED : MilitaryFront::INVALIDATED;
+            cell = -1;
+        }
+    }
     for (const auto &f : _fronts) {
         const auto *war = find_war_const(f.war);
         if (!war || !war->active || digest.day - f.last_contact > 1) { stable = false; break; }
@@ -145,10 +160,19 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     }
     std::sort(matches.begin(), matches.end());
     std::vector<bool> claimed(_fronts.size(), false), inherited(next.size(), false);
+    auto inherit_focus = [&](MilitaryFront &child, const MilitaryFront &parent, int side, bool survivor) {
+        const auto cell = parent.objective[side];
+        child.objective[side] = -1;
+        child.objective_notice[side] = survivor ? parent.objective_notice[side] : MilitaryFront::NONE;
+        if (cell < 0) return;
+        if (child.faces(side, cell, _terrain.neighbors)) child.objective[side] = cell;
+        else child.objective_notice[side] = MilitaryFront::INVALIDATED;
+    };
     for (auto [score, i, j] : matches) {
         auto &front = next[j];
         if (!inherited[j]) {
             for (int side : {0, 1}) {
+                inherit_focus(front, _fronts[i], side, false);
                 front.orders[side] = _fronts[i].orders[side];
                 front.supply_priority[side] = _fronts[i].supply_priority[side];
             }
@@ -166,6 +190,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         auto &f = next[j];
         if (f.id != _fronts[i].id) continue;
         for (int side : {0, 1}) {
+            inherit_focus(f, _fronts[i], side, true);
             f.orders[side] = _fronts[i].orders[side];
             f.supply_priority[side] = _fronts[i].supply_priority[side];
             f.merged_from[side] = _fronts[i].merged_from[side];
@@ -175,7 +200,8 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         auto &f = next[j];
         if (claimed[i] || overlap[i].size() != 1) continue;
         for (int side : {0, 1})
-            if (f.orders[side] != _fronts[i].orders[side] ||
+            if (f.objective[side] != _fronts[i].objective[side] ||
+                f.orders[side] != _fronts[i].orders[side] ||
                 f.supply_priority[side] != _fronts[i].supply_priority[side]) f.merged_from[side] = _fronts[i].id;
     }
     std::map<uint64_t, std::vector<MilitaryCorps *>> assigned;
@@ -225,7 +251,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
                 for (auto child : landing.at(path.empty() ? cell : path.back())) supported[child] += origin.second;
             }
             uint64_t successor = 0;
-            std::tuple<int64_t, int64_t, int64_t, uint64_t> best;
+            std::tuple<int64_t, bool, int64_t, int64_t, uint64_t> best;
             for (auto [j, score] : overlap[i]) {
                 const auto &f = next[j];
                 int64_t distance = 0;
@@ -237,7 +263,9 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
                     }
                     distance += nearest;
                 }
-                auto rank = std::make_tuple(-supported[j], distance, -score, f.id);
+                const auto focus = old.objective[left ? 0 : 1];
+                const bool misses = focus >= 0 && !f.faces(left ? 0 : 1, focus, _terrain.neighbors);
+                auto rank = std::make_tuple(-supported[j], misses, distance, -score, f.id);
                 if (!successor || rank < best) { best = rank; successor = f.id; }
             }
             row.front = successor;

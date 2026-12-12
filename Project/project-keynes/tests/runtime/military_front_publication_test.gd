@@ -169,6 +169,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	clock.current_day = 5.0
 	command._assign.pressed.emit()
 	_expect("whole corps deployment admitted through workspace", "第 5 日" in command._feedback.text)
+	_expect("only the opposing contact is offered", command._objective.item_count == 2
+		and command._objective.get_item_metadata(1) == adjacent)
+	var opposing: Dictionary = scenario._military.submit([{"op": "front.set_objective", "country": scenario._enemy,
+		"front_id": ids[0], "objective": scenario._capital}])
+	_expect("opposing objective admitted on the same line", opposing.get("effective_day") == 5)
+	command._objective.item_selected.emit(1)
+	_expect("landmark waits for publication", "第 5 日" in command._feedback.text and command._objective.selected == 0)
 	command._supply.item_selected.emit(3)
 	_expect("priority request keeps the published value until D5", "第 5 日" in command._feedback.text and command._supply.selected == 1)
 	command._orders[1].pressed.emit()
@@ -179,6 +186,12 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var deployed: Dictionary = scenario._military.country_snapshot(scenario._player)
 	_expect("D5 supply priority applies to one participant only", deployed.fronts[0].get("supply_priority") == 3
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("supply_priority") == 1)
+	# The D4 enemy landmark reverts to neutral on D5. Our capital, the
+	# opposing participant's landmark, stays on both successive contacts.
+	var opposing_line: Dictionary = scenario._military.country_snapshot(scenario._enemy).fronts[0]
+	_expect("D5 invalidates only the lost landmark", deployed.fronts[0].get("objective") == -1
+		and deployed.fronts[0].get("objective_notice") == 2 and deployed.fronts[0].objective_candidates == PackedInt32Array([next_contact])
+		and opposing_line.get("objective") == scenario._capital and opposing_line.get("objective_notice") == 0)
 	print("COVERAGE_D5 ", deployed.fronts, " enemy=", scenario._military.country_snapshot(scenario._enemy).fronts)
 	_expect("unmanned corps has no invented readiness blocker", deployed.corps[0].get("order_blockers") == [])
 	_expect("only the assigning country clears the coverage alert", deployed.fronts[0].get("uncovered") == false
@@ -192,11 +205,16 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.select_chapter("war")
 	_expect("assigned corps can be recalled even if contact is interrupted", not command._recall.disabled)
 	clock.current_day = 6.0
+	_expect("workspace explains the reset and offers only the new candidate", command._objective.selected == 0
+		and command._objective.get_item_metadata(1) == next_contact and "原目标已不在本线" in command._summary.text)
+	command._objective.item_selected.emit(0)
 	command._recall.pressed.emit()
 	_expect("corps recall admitted", "第 6 日" in command._feedback.text)
 	_publish_day(host, clock, 6)
 	_expect("recall settles on D6", await _wait_golden_read_boundary(host, scenario.economy, 6))
 	var recalled: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("releasing the landmark keeps strategy", recalled.fronts[0].get("objective") == -1 and recalled.fronts[0].order == 1
+		and recalled.fronts[0].objective_notice == 0 and scenario._military.country_snapshot(scenario._enemy).fronts[0].objective == scenario._capital)
 	print("COVERAGE_D6 ", recalled.fronts)
 	_expect("recall restores the uncovered alert", recalled.fronts[0].get("uncovered") == true)
 	_expect("recall preserves corps and quota", recalled.corps.size() == 1 and recalled.corps[0].front_id == 0

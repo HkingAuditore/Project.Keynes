@@ -120,6 +120,7 @@ static func command_rejection_message(code: String) -> String:
 		"front_unknown": "原战线已消失，请重新选择。",
 		"front_contact_lost": "战线接触中断，可以撤回军团或等待重新接触。",
 		"front_not_participant": "本国不是这条战线的参战方。",
+		"front_bad_objective": "目标已不在这条战线的对侧，请重新选择。",
 		"front_bad_priority": "战线后勤优先级无效。",
 		"front_bad_order": "未知的战线指令。",
 		"corps_not_deployed": "该军团目前未派往战线。",
@@ -473,6 +474,9 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 			entry["corps_id"] = args.corps_id
 			if args.has("front_id"):
 				entry["front_id"] = args.front_id
+		"military.front.set_objective":
+			entry["front_id"] = args.front_id
+			entry["objective"] = args.objective
 		"military.front.set_supply_priority":
 			entry["front_id"] = args.front_id
 			entry["priority"] = args.priority

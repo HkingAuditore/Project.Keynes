@@ -157,6 +157,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.remove", MCMD_CORPS_REMOVE},
     {"corps.assign_front", MCMD_CORPS_ASSIGN_FRONT},
     {"corps.recall", MCMD_CORPS_RECALL},
+    {"front.set_objective", MCMD_FRONT_SET_OBJECTIVE},
     {"front.set_order", MCMD_FRONT_SET_ORDER},
     {"front.set_supply_priority", MCMD_FRONT_SET_SUPPLY_PRIORITY},
     {"scout.create", MCMD_SCOUT_CREATE},
@@ -574,8 +575,9 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         error = "command_bad_reserve_policy"; return false;
     }
     command.value = dict_i64(row, "value", 0);
-    if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_SUPPLY_PRIORITY) {
-        const char *field = op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "priority" :
+    if ((op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) || op == MCMD_FRONT_SET_SUPPLY_PRIORITY || op == MCMD_FRONT_SET_OBJECTIVE) {
+        const char *field = op == MCMD_FRONT_SET_OBJECTIVE ? "objective" :
+            op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "priority" :
             op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";
         if (!row.has(field) || row[field].get_type() != Variant::INT ||
             (op != MCMD_CORPS_RECALL && (!row.has("front_id") || row["front_id"].get_type() != Variant::INT))) {

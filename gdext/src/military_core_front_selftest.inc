@@ -177,6 +177,49 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
             test._corps[0].blocked_q16[3] == -1 && test._fronts[0].orders[0] == 1,
             "unchanged limited order resumes at exact threshold, clearing stale reasons");
     }
+    {
+        auto focused = core;
+        auto objective = deploy;
+        objective.op = MCMD_FRONT_SET_OBJECTIVE;
+        objective.count = a;
+        ST_CHECK(!focused.validate_command(objective, sim.error) && sim.error == "front_bad_objective", "friendly objective refused");
+        objective.count = int64_t(far) + (int64_t(1) << 32);
+        ST_CHECK(!focused.validate_command(objective, sim.error), "landmark is not truncated into a valid contact");
+        objective.count = std::max(b, far);
+        ST_CHECK(focused.validate_command(objective, sim.error), "opposing landmark admitted");
+        focused.apply_command(objective, 2);
+        focused._fronts[0].orders[0] = 2;
+        focused.prepare_corps_orders(focused._corps[0], sim.dg);
+        ST_CHECK(focused._armies.target_cell[unit] == objective.count && focused._fronts[0].objective[1] < 0,
+            "objective beats contact index without a unit order or opponent disclosure");
+        const auto bytes = focused.encode();
+        auto corrupt = focused;
+        corrupt._fronts[0].objective[0] = a;
+        auto bad = corrupt.encode();
+        ST_CHECK(!focused.restore(bad.data(), bad.size(), sim.error) && focused.encode() == bytes,
+            "wrong-side objective rejected atomically");
+        ST_CHECK(focused.restore(bytes.data(), bytes.size(), sim.error) && focused.encode() == bytes, "cold objective");
+        auto split = focused;
+        auto view = sim.dg;
+        view.day = split._last_day = 2;
+        view.cell_owner_slot[middle] = -1;
+        split.run_wars(view, out);
+        int retained = 0, lost = 0;
+        for (const auto &child : split._fronts) {
+            retained += child.objective[0] == objective.count;
+            lost += child.objective_notice[0] == MilitaryFront::INVALIDATED;
+        }
+        ST_CHECK(retained == 1 && lost == 1, "split retains only an applicable objective");
+        auto secured = focused;
+        secured._last_day = 2;
+        secured.set_controller(int32_t(objective.count), 0);
+        secured.run_wars(view, out);
+        ST_CHECK(secured._fronts[0].objective[0] == -1 && secured._fronts[0].objective_notice[0] == MilitaryFront::SECURED,
+            "capture retires the objective once");
+        objective.count = -1;
+        focused.apply_command(objective, 2);
+        ST_CHECK(focused._fronts[0].objective[0] == -1 && focused._fronts[0].orders[0] == 2, "release preserves strategy");
+    }
     execute(2);
     ST_CHECK(formation.engagement[unit] >= 0 && formation.stance[unit] == MILITARY_STANCE_ASSAULT,
              "full advance opens engagement through movement, without an army command");

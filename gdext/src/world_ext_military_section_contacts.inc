@@ -59,6 +59,17 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["defender_slot"] = b;
             row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
             row["supply_priority"] = int32_t(f.supply_priority[country == a ? 0 : 1]);
+            const int side = country == a ? 0 : 1;
+            row["objective"] = f.objective[side];
+            row["objective_notice"] = int32_t(f.objective_notice[side]);
+            // Only landmarks already exposed by this participant's contacts.
+            std::vector<int32_t> landmarks;
+            if (active) for (auto key : f.edges) landmarks.push_back(side ? int32_t(key / 6) : neighbors[key]);
+            std::sort(landmarks.begin(), landmarks.end());
+            landmarks.erase(std::unique(landmarks.begin(), landmarks.end()), landmarks.end());
+            PackedInt32Array candidates;
+            for (auto cell : landmarks) candidates.push_back(cell);
+            row["objective_candidates"] = candidates;
             Array supply;
             for (int cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 const auto &flow = f.supply[country == a ? 0 : 1][cls];

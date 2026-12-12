@@ -44,6 +44,8 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, f.last_contact);
         for (auto order : f.orders) h = mix_scalar<uint8_t>(h, order);
         for (auto priority : f.supply_priority) h = mix_scalar<uint8_t>(h, priority);
+        for (auto cell : f.objective) h = mix_scalar<int32_t>(h, cell);
+        for (auto notice : f.objective_notice) h = mix_scalar<uint8_t>(h, notice);
         for (auto id : f.merged_from) h = mix_scalar<uint64_t>(h, id);
         h = mix_scalar<uint64_t>(h, f.edges.size());
         for (auto key : f.edges) h = mix_scalar<uint32_t>(h, key);

@@ -11,7 +11,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
     if (!handles.empty() && (size_t(owner) >= handles.size() || handles[owner] != cmd.country))
         return "command_unknown_country";
     if (cmd.op >= MCMD_CORPS_ASSIGN_FRONT) {
-        if (cmd.op != MCMD_FRONT_SET_ORDER && cmd.op != MCMD_FRONT_SET_SUPPLY_PRIORITY) {
+        if (cmd.op == MCMD_CORPS_ASSIGN_FRONT || cmd.op == MCMD_CORPS_RECALL) {
             if (cmd.count <= 0) return "corps_unknown";
             auto it = std::lower_bound(core._corps.begin(), core._corps.end(), uint64_t(cmd.count),
                 [](const auto &row, uint64_t id) { return row.id < id; });
@@ -19,7 +19,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
                 return "corps_unknown";
             if (it->closing) return "corps_closing";
             if (cmd.op == MCMD_CORPS_RECALL) return it->front ? nullptr : "corps_not_deployed";
-        } else if (cmd.count < 0 || cmd.count > 3) {
+        } else if (cmd.op != MCMD_FRONT_SET_OBJECTIVE && (cmd.count < 0 || cmd.count > 3)) {
             return cmd.op == MCMD_FRONT_SET_ORDER ? "front_bad_order" : "front_bad_priority";
         }
         auto f = std::lower_bound(core._fronts.begin(), core._fronts.end(), cmd.other,
@@ -31,6 +31,9 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
         // The due-command phase precedes today's border update. It consumes the
         // last completed contact, not a new command against a dormant line.
         if (f->last_contact < core.last_day() - (applying ? 1 : 0)) return "front_contact_lost";
+        if (cmd.op == MCMD_FRONT_SET_OBJECTIVE && cmd.count != -1 &&
+            !f->faces(war->attacker_handle == cmd.country ? 0 : 1, cmd.count, core.terrain().neighbors))
+            return "front_bad_objective";
         return nullptr;
     }
     const bool creating = cmd.op == MCMD_CORPS_CREATE || cmd.op == MCMD_CORPS_TEMPLATE;
@@ -77,17 +80,22 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         static constexpr const char *ops[] = {"military.corps.create", "military.corps.template",
             "military.corps.edit", "military.corps.remove", "military.corps.assign_front",
             "military.corps.recall", "military.front.set_order"};
-        const auto op = cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "military.front.set_supply_priority" :
+        const auto op = cmd.op == MCMD_FRONT_SET_OBJECTIVE ? "military.front.set_objective" :
+            cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY ? "military.front.set_supply_priority" :
             ops[cmd.op - MCMD_CORPS_CREATE];
         if (cmd.value > 0) _player_command_rejections.push_back({op, cmd.value, reason});
         return;
     }
-    if (cmd.op == MCMD_FRONT_SET_ORDER || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY) {
+    if (cmd.op == MCMD_FRONT_SET_ORDER || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
         auto &f = *std::lower_bound(_fronts.begin(), _fronts.end(), cmd.other,
             [](const auto &front, uint64_t id) { return front.id < id; });
         const int side = find_war_const(f.war)->attacker_handle == cmd.country ? 0 : 1;
         if (cmd.op == MCMD_FRONT_SET_ORDER) f.orders[side] = uint8_t(cmd.count);
-        else f.supply_priority[side] = uint8_t(cmd.count);
+        else if (cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY) f.supply_priority[side] = uint8_t(cmd.count);
+        else {
+            f.objective[side] = int32_t(cmd.count);
+            f.objective_notice[side] = MilitaryFront::NONE;
+        }
         f.merged_from[side] = 0;
         return;
     }

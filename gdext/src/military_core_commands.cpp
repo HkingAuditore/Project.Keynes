@@ -234,7 +234,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         apply_command(task, day);
         return;
     }
-    if ((cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY) {
+    if ((cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
         apply_corps(cmd);
         return;
     }

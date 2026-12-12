@@ -230,6 +230,15 @@ struct MilitaryFront {
     int64_t last_contact = -1;
     uint8_t orders[2] = {0, 0};
     uint8_t supply_priority[2] = {1, 1};
+    // One geographical focus per participant, never a formation waypoint.
+    int32_t objective[2] = {-1, -1};
+    enum Notice : uint8_t { NONE, SECURED, INVALIDATED };
+    uint8_t objective_notice[2] = {NONE, NONE};
+    bool faces(int side, int64_t cell, const std::vector<int32_t> &neighbors) const {
+        for (auto key : edges)
+            if ((side ? int32_t(key / 6) : neighbors[key]) == cell) return true;
+        return false;
+    }
     // Daily gross flows, in need units. Never read to make the next decision.
     struct SupplyFlow {
         int64_t requested = 0, dispatched = 0, local_orders = 0, remaining = 0;

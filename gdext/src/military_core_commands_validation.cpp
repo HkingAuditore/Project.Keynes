@@ -110,7 +110,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         if (!task.value) task.cells.push_back(task.cell); // validate anchor only; the executor builds the ring
         return validate_command(task, error);
     }
-    if ((command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_SUPPLY_PRIORITY)
+    if ((command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || command.op == MCMD_FRONT_SET_OBJECTIVE)
         return validate_corps(command, error);
     if (command.op >= MCMD_ARMY_STATION && command.op <= MCMD_ARMY_EXPLORE &&
         (corps_member(command.army) || ((command.op == MCMD_ARMY_TRANSFER || command.op == MCMD_ARMY_MERGE) &&
