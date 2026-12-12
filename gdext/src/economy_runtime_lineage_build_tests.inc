@@ -16,6 +16,15 @@
     r._epoch_cell_neighbor_distinct_goods = {2, 0, 0};
     r._family_trait_ids = {"i025_pioneer", "i030_floodplain"};
     r._family_effect_keys = {"family.effect.colonial_tribute"};
+    r._family_effect_keys.insert(r._family_effect_keys.end(), {"family.effect.crossroads_emporium",
+        "family.effect.trade_sparks_industry", "family.effect.expansionism", "family.effect.market_boom"});
+    r._family_trait_ids.push_back("i003_manufacturing");
+    const auto &keys = r._family_effect_keys;
+    if (!expect(r.build_affinity(0, keys[2], {}, {}, {1}) == 100 &&
+            r.build_affinity(0, keys[0], {}, {}, {3}) == 100,
+            "draft_own_effect_is_not_another_house", error)) return false;
+    if (!expect(r.build_affinity(0, keys[2], {}, {}, {4}) == 130,
+            "draft_trade_throughput_feeds_arrivals", error)) return false;
     auto &houses = r.families_store();
     auto &branches = r.family_influences();
     auto add = [&](int cell) {
@@ -44,6 +53,9 @@
     const int peer = add(0);
     bind(peer, "family.effect.crossroads_emporium");
     bind(add(0), "family.effect.crossroads_emporium");
+    if (!expect(r.build_affinity(0, keys[2], {}, {}, {}) == 170 &&
+            r.build_affinity(1, keys[2], {}, {}, {}) == 100,
+            "draft_existing_local_partner_only_once", error)) return false;
     const int distant = add(2);
     bind(distant, "family.effect.trade_sparks_industry");
     const auto arrivals = r.index_trade_branches();
@@ -56,6 +68,24 @@
     r._epoch_cell_neighbor_distinct_goods[0] = 1;
     r.record_family_synergy_trade_arrived(0, r.index_trade_branches());
     if (!expect(r._family_flywheel_states[0].accumulator == 3, "loom_road_lost", error)) return false;
+    r.family_trait_rolls().push_back({handle, 2, 65536, 1});
+    if (!expect(r.build_affinity(0, keys[2], {2}, {}, {}) == 130,
+            "draft_inactive_road_no_partner_weight", error)) return false;
+    NativeEconomyRuntime::BuildingGroup factory;
+    factory.cell = 0;
+    factory.type_id = 0;
+    factory.count = 1;
+    r.append_building_group(factory);
+    r._building_cell_offsets = {0, 1, 1, 1};
+    r._building_economic_sectors = {2};
+    if (!expect(r.build_affinity(0, keys[2], {2}, {}, {}) == 170 &&
+            r.build_affinity(0, keys[2], {2}, {1}, {}) == 130,
+            "draft_factory_trait_and_repeat", error)) return false;
+    for (int i = 0; i < 12; ++i) r.record_family_synergy_trade_arrived(0, arrivals);
+    if (!expect(r._family_flywheel_states[0].active_stacks == 2 &&
+            r._family_flywheel_states[0].expiry_day == 115,
+            "loom_factory_trait_shared_expiry", error)) return false;
+    r.family_trait_rolls().pop_back();
     bind(buyer, "family.effect.valley_farm");
     bind(add(1), "family.effect.shared_water");
     bind(add(2), "family.effect.shared_water");

@@ -9,6 +9,14 @@ func _run() -> void:
 	_prepare_catalog(catalog)
 	var neutral := catalog.duplicate(true)
 	for i in range(6, 10): neutral.family_build_policy[i] = 0
+	# Change just the fixture sector, not jobs, yields, identity or eligibility.
+	var workshop := catalog.duplicate(true)
+	var workshop_control := neutral.duplicate(true)
+	var group: int = catalog.building_type_ids.find("gathering_ground")
+	for variant: Dictionary in [workshop, workshop_control]:
+		variant.building_economic_sectors[group] = 2
+	var industry_hits := [0, 0]
+	var dual := [0, 0]
 	var samples := 1000 if OS.get_environment("PK_DRAFT_MATRIX") == "1" else 60
 	var hits := [0, 0]
 	var seen := {}
@@ -18,8 +26,11 @@ func _run() -> void:
 		fixture_river = i % 3 == 1
 		fixture_all_tech = i % 10 != 4
 		var starter := i % 2 == 0
+		var factory := i % 4 < 2
 		for arm in 2:
-			var ext := _boot(neutral if arm == 0 else catalog, "PLAYER", 20 if starter else 600, 270000 + i, starter)
+			var config: Dictionary = [workshop_control, workshop][arm] if factory else [neutral, catalog][arm]
+			var identities := {}
+			var ext := _boot(config, "PLAYER", 20 if starter else 600, 270000 + i, starter)
 			if ext == null:
 				_expect("boot %d" % i, false)
 				return
@@ -34,6 +45,12 @@ func _run() -> void:
 				if keys.is_empty() or keys.size() > 2:
 					_expect("effect count %d" % i, false)
 					return
+				if identities.has(card.stable_id) or (keys.size() == 2 and keys[0] == keys[1]):
+					_expect("duplicate identity or ability %d" % i, false)
+					return
+				identities[card.stable_id] = true
+				dual[arm] += int(keys.size() == 2)
+				industry_hits[arm] += int(factory and "family.effect.trade_sparks_industry" in keys)
 				if arm == 0: control[card.stable_id] = [keys.size(), card.trait_keys]
 				elif control.get(card.stable_id) != [keys.size(), card.trait_keys]:
 					_expect("policy perturbed identity, traits or count %d" % i, false)
@@ -51,7 +68,8 @@ func _run() -> void:
 					if arm: seen[key] = true
 					local = local or (key == "family.effect.valley_farm" and fixture_terrain == 29) or (key == "family.effect.shared_water" and (fixture_terrain == 29 or fixture_river))
 				hits[arm] += int(local)
-	print("paired draft samples=", samples, " control=", hits[0], " guided=", hits[1], " distinct=", seen.size())
+	print("paired draft samples=", samples, " control=", hits[0], " guided=", hits[1], " distinct=", seen.size(), " manufacturing=", industry_hits, " dual=", dual)
 	if samples == 1000:
+		_expect("higher overall site match rate", hits[1] + industry_hits[1] > hits[0] + industry_hits[0])
 		_expect("higher geographical match rate", hits[1] > hits[0])
 		_expect("non-agricultural options retained", seen.size() > 10)
