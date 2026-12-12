@@ -229,7 +229,7 @@ static func reset_motion(owner: FamilyFoundingCard) -> void:
 	owner.rotation = 0.0
 	owner.modulate = Color.WHITE
 	if owner._card_back != null:
-		owner._card_back.visible = false
+		show_sleeve(owner, false)
 	if owner._sheen != null:
 		owner._sheen.modulate.a = 0.0
 	if owner._confirm_seal != null:

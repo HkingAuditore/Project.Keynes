@@ -161,6 +161,9 @@ func _run() -> void:
 		and not (dialog.get_node("ArchiveSurface/PaperBackground") as Control).visible)
 	var first := cards.get_child(0) as FamilyFoundingCard
 	var third := cards.get_child(2) as FamilyFoundingCard
+	dialog.reveal_all()
+	_expect("early skip uncovers both candidate ink and controls",
+		not first._card_back.visible and first._margin.modulate.a == 1.0 and first.modulate.a == 1.0)
 	_expect("summary shows name, origin, founder count, trait keywords and first prestige effect",
 		String((first.get_node("%Title") as Label).text) == "长安张氏"
 		and String((first.get_node("%Origin") as Label).text).contains("采集营地")
