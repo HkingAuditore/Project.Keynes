@@ -227,7 +227,7 @@ func _test_metric_key_contract() -> void:
 		and String(keys[61]) == "country.market_cell_count"
 		and String(keys[62]) == "country.settlement_cell_count"
 		# 63..66 是按物资的计数（复用同一张槽位表），67 是专精物资种类数。
-		and String(keys[63]) == "country.silver_cell_count"
+		and String(keys[63]) == "country.gold_cell_count"
 		and String(keys[64]) == "country.salt_cell_count"
 		and String(keys[65]) == "country.iron_ore_cell_count"
 		and String(keys[66]) == "country.coal_cell_count"

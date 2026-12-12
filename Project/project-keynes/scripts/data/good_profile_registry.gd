@@ -132,7 +132,7 @@ static func compile_native_columns() -> Dictionary:
 			return {"ok": false, "reason": "invalid production substitute metadata: %s" % stable_id}
 		if storage_mode == "cycle_flow" and stable_id != "electricity":
 			return {"ok": false, "reason": "only electricity may use cycle_flow: %s" % stable_id}
-		if issue_value < 0 or (issue_value > 0 and stable_id not in ["gold", "silver"]):
+		if issue_value < 0 or (issue_value > 0 and stable_id != "gold"):
 			return {"ok": false, "reason": "invalid monetary issue good: %s" % stable_id}
 		ids.append(stable_id)
 		category_ids.append(category_id)

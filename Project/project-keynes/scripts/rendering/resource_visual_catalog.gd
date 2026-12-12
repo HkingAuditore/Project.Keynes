@@ -45,7 +45,6 @@ const RESOURCES := [
 	["copper_ore", 2, 17, "4aa585", 1, 0.84, 0.78],
 	["iron_ore", 2, 17, "a05a3c", 2, 0.78, 0.75],
 	["gold_ore", 2, 17, "e0b840", 3, 0.96, 0.94],
-	["silver_ore", 2, 17, "cfd6dc", 4, 0.95, 0.92],
 	["salt", 2, 18, "eee8dc", 0, 0.88, 0.10],
 	["rare_earth", 2, 17, "b08a5c", 5, 0.76, 0.40],
 	["clay", 2, 19, "b0714f", 0, 0.48, 0.0],
@@ -84,7 +83,7 @@ static func entries() -> Array[Dictionary]:
 			"reference": Registry.reference_reserve(p),
 			"habitat_mask": masks[habitat_code] if habitat_code >= 0 and habitat_code < masks.size() else -1,
 			"priority": 0.15 if raw[2] == 22 else 2.0 if String(raw[0]) in [
-				"coal", "oil", "copper_ore", "iron_ore", "gold_ore", "silver_ore",
+				"coal", "oil", "copper_ore", "iron_ore", "gold_ore",
 				"salt", "rare_earth", "bauxite", "sulfur"] else 1.0})
 	return out
 

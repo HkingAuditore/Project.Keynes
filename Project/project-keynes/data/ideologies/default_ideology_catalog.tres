@@ -457,7 +457,7 @@ key = &"tech.enlightenment_institutions"
 script = ExtResource("3_definition")
 id = &"idea.silver_standard"
 icon_key = &"economy.building.market"
-name_key = &"银本位"
+name_key = &"金本位"
 detail_key = "国库储备率越高，国内贸易成交容量越大；代价是家庭消费需求增加。"
 school_id = &"commerce"
 rarity = 2
@@ -9139,14 +9139,14 @@ key = &"tech.global_exchange"
 [sub_resource type="Resource" id="RequireSilverFlowS0"]
 script = ExtResource("8_requirement")
 kind = 2
-key = &"resource.silver_ore"
+key = &"resource.gold_ore"
 
 [sub_resource type="Resource" id="IdeaSilverFlow"]
 script = ExtResource("3_definition")
 id = &"idea.silver_flow"
 icon_key = &"economy.building.market"
-name_key = &"白银流入"
-detail_key = "全国主产白银的地块越多，这些地块的产出加成越高；代价是银矿资源耗用增加。"
+name_key = &"黄金流入"
+detail_key = "全国主产黄金的地块越多，这些地块的产出加成越高；代价是金矿资源耗用增加。"
 school_id = &"commerce"
 route_tag = &"market"
 rarity = 3

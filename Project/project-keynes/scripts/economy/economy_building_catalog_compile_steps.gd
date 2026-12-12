@@ -627,7 +627,7 @@ static func compile(context,
 					"state building must not generate resources: %s" % stable_id}
 		if owner_id == "merchant":
 			# Route B: a merchant may own either a matching bullion collector
-			# (gold/silver) or a service "merchant post" (no output/resource).
+			# (gold) or a service "merchant post" (no output/resource).
 			var merchant_service_valid: bool = building_kind == "service" \
 				and behavior_id == "none" \
 				and profile.output_good_ids.is_empty() and prod_ids.is_empty() \
@@ -639,8 +639,7 @@ static func compile(context,
 				and profile.resource_generation_ids.is_empty()
 			if merchant_bullion_valid:
 				var bullion_id := String(profile.output_good_ids[0])
-				merchant_bullion_valid = (bullion_id == "gold" and String(prod_ids[0]) == "gold_ore") \
-					or (bullion_id == "silver" and String(prod_ids[0]) == "silver_ore")
+				merchant_bullion_valid = (bullion_id == "gold" and String(prod_ids[0]) == "gold_ore")
 			if not merchant_bullion_valid and not merchant_service_valid:
 				return {"ok": false, "reason": "merchant may only own matching bullion collector or service post: %s" % stable_id}
 		if building_kind == "collector" and prod_ids.is_empty():

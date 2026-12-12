@@ -510,7 +510,7 @@ func _run_wealth_cohort_case(source_catalog: Dictionary, source_profile: Diction
 		if gi >= 0:
 			staple_qty += 1000000000 - int(mkt_stock[gi])
 	var luxury_qty := 0
-	for lg in ["jewelry", "fine_clothing", "fine_furniture", "beverages", "fur", "silver"]:
+	for lg in ["jewelry", "fine_clothing", "fine_furniture", "beverages", "fur"]:
 		var gi := goods.find(lg)
 		if gi >= 0:
 			luxury_qty += 1000000000 - int(mkt_stock[gi])
@@ -559,7 +559,7 @@ func _run_local_cpi_case(source_catalog: Dictionary, source_profile: Dictionary,
 	var funds := pop * 100000 * 16
 	var luxury_set := {
 		"jewelry": true, "fine_clothing": true, "fine_furniture": true,
-		"beverages": true, "fur": true, "silver": true,
+		"beverages": true, "fur": true,
 	}
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
@@ -583,7 +583,7 @@ func _run_local_cpi_case(source_catalog: Dictionary, source_profile: Dictionary,
 	var mkt_snap: Dictionary = ext.get_market_cell_snapshot(0)
 	var mkt_stock: PackedInt64Array = mkt_snap.stock
 	var luxury_qty := 0
-	for lg in ["jewelry", "fine_clothing", "fine_furniture", "beverages", "fur", "silver"]:
+	for lg in ["jewelry", "fine_clothing", "fine_furniture", "beverages", "fur"]:
 		var gi := goods.find(lg)
 		if gi >= 0:
 			luxury_qty += 1000000000 - int(mkt_stock[gi])

@@ -689,7 +689,7 @@ SALT = "resource.salt"
 TIMBER = "resource.timber"
 STONE = "resource.stone"
 COPPER = "resource.copper_ore"
-SILVER = "resource.silver_ore"
+GOLD = "resource.gold_ore"
 OIL = "resource.oil"
 GAS = "resource.natural_gas"
 FLINT = "resource.flint"
@@ -783,7 +783,7 @@ CARDS = [
     # X11 fiscal cards. Numbers live in LEVEL_TERMS / LEVEL_ROWS.
     ("treasury_reserve", "太仓", "mobilization", 2, 4, "", "", [],
      "国库现金相对全国人口年收入越充裕，自然死亡率与建设成本越低；代价是国内贸易成交容量下降。", []),
-    ("silver_standard", "银本位", "commerce", 2, 5, "", "", [],
+    ("silver_standard", "金本位", "commerce", 2, 5, "", "", [],
      "国库储备率越高，国内贸易成交容量越大；代价是家庭消费需求增加。", []),
     ("subsidy_state", "补贴国家", "harmony", 3, 7, "", "", [],
      "实际净税负较低的地块获得各部门产出加成；代价是全国建设成本增加。", []),
@@ -968,9 +968,9 @@ CARDS = [
      "在农业占比高且单一货物高度集中的地块提高农业产出，代价是肥沃土壤耗用增加、恢复减慢。",
      [(T("jungle", "agriculture"), 1.10), (G("cotton_fiber"), 1.06),
       (RUSE(FERTILE), 1.08), (RREG(FERTILE), 0.92)]),
-    ("silver_flow", "白银流入", "commerce", 3, 4, "economic_order", "", [SILVER],
-     "全国主产白银的地块越多，这些地块的产出加成越高；代价是银矿资源耗用增加。",
-     [(RUSE(SILVER), 1.10)]),
+    ("silver_flow", "黄金流入", "commerce", 3, 4, "economic_order", "", [GOLD],
+     "全国主产黄金的地块越多，这些地块的产出加成越高；代价是金矿资源耗用增加。",
+     [(RUSE(GOLD), 1.10)]),
     ("natural_history", "博物志", "learning", 2, 4, "", "", [],
      "提高科学与农业研究速度，代价是知识产出下降。",
      [(R_SCI, 1.05), (R_AGRI, 1.04), (KNOW, 0.98)]),
@@ -1817,7 +1817,7 @@ def player_program_summary(item: Prog) -> str:
             "cell.manufacturing_building_count": "当地每有 1 座制造业建筑",
             "country.chained_cell_count": "全国每有 1 个已建成完整建筑升级链的地块",
             "country.extractive_cell_count": "全国每有 1 个采掘业产出占比至少 50% 的地块",
-            "country.silver_cell_count": "全国每有 1 个主产白银的地块",
+            "country.gold_cell_count": "全国每有 1 个主产黄金的地块",
             "country.distinct_specialized_good_count": "全国专精地块（单一货物产出占比至少 60%）的主产货物每多 1 种（同种货物只计一次）",
             "country.families_with_at_least_3_branches": "全国每有 1 个拥有至少 3 个分支的家族",
             "country.treasury_reserve_ratio_pct": "国库储备率（国库现金 ÷ 全国人口一年收入总额）每提高 1 个百分点",
@@ -4948,17 +4948,17 @@ LEVEL_ROWS["semiconductor"] = [
 
 CARD_META["silver_flow"] = Meta(route="market")
 LEVEL_ROWS["silver_flow"] = [
-    [prog("silver_flow_l1", "每个主产白银地块使白银地块全部产出 +3%（上限 +15%）",
-          tags=("cell.produces.silver",),
-          ramp=Ramp("country.silver_cell_count", per=0.03, cap=5),
+    [prog("silver_flow_l1", "每个主产黄金地块使黄金地块全部产出 +3%（上限 +15%）",
+          tags=("cell.produces.gold",),
+          ramp=Ramp("country.gold_cell_count", per=0.03, cap=5),
           cmds=(mod(city_stat_key("output_factor"), cell(3)),))],
-    [prog("silver_flow_l2", "每个主产白银地块使白银地块全部产出 +3%（上限 +21%）",
-          tags=("cell.produces.silver",),
-          ramp=Ramp("country.silver_cell_count", per=0.03, cap=7),
+    [prog("silver_flow_l2", "每个主产黄金地块使黄金地块全部产出 +3%（上限 +21%）",
+          tags=("cell.produces.gold",),
+          ramp=Ramp("country.gold_cell_count", per=0.03, cap=7),
           cmds=(mod(city_stat_key("output_factor"), cell(3)),))],
-    [prog("silver_flow_l3", "每个主产白银地块使白银地块全部产出 +3%（上限 +27%）",
-          tags=("cell.produces.silver",),
-          ramp=Ramp("country.silver_cell_count", per=0.03, cap=9),
+    [prog("silver_flow_l3", "每个主产黄金地块使黄金地块全部产出 +3%（上限 +27%）",
+          tags=("cell.produces.gold",),
+          ramp=Ramp("country.gold_cell_count", per=0.03, cap=9),
           cmds=(mod(city_stat_key("output_factor"), cell(3)),))],
 ]
 

@@ -432,19 +432,17 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
             // merchant-owned building. Its no-output/no-resource/behavior-none
             // shape is already enforced above, so it bypasses the bullion
             // collector requirement. Non-service merchant buildings must still
-            // be a matching gold/silver collector.
+            // be a matching gold collector.
             const bool one_output = output_offsets[i + 1] - output_offsets[i] == 1;
             const bool one_resource = resource_offsets[i + 1] - resource_offsets[i] == 1;
             const int32_t output_good = one_output ? output_goods[output_offsets[i]] : -1;
             const int32_t resource = one_resource ? resource_ids[resource_offsets[i]] : -1;
             const bool gold = output_good >= 0 && _good_ids[output_good] == "gold" &&
                 resource >= 0 && _resource_ids[resource] == "gold_ore";
-            const bool silver = output_good >= 0 && _good_ids[output_good] == "silver" &&
-                resource >= 0 && _resource_ids[resource] == "silver_ore";
             if (_building_kinds[i] != 0 || behavior_ids[i] != 1 ||
                 !one_output || !one_resource ||
                 generation_offsets[i] != generation_offsets[i + 1] ||
-                resource_modes[resource_offsets[i]] != 0 || (!gold && !silver)) {
+                resource_modes[resource_offsets[i]] != 0 || !gold) {
                 error = "merchant_building_must_be_matching_bullion_collector";
                 return false;
             }

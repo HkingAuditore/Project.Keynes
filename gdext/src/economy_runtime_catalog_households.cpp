@@ -397,8 +397,8 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
 			_good_category_ids[i].empty() || _good_storage_modes[i] < 0 ||
 			_good_storage_modes[i] > 1 || _good_monetary_issue_values[i] < 0 ||
 			(_good_storage_modes[i] == 1 && _good_ids[i] != "electricity") ||
-			(_good_monetary_issue_values[i] > 0 && _good_ids[i] != "gold" &&
-			 _good_ids[i] != "silver") || _good_transport_load_per_unit_q16[i] <= 0) {
+			(_good_monetary_issue_values[i] > 0 && _good_ids[i] != "gold") ||
+			_good_transport_load_per_unit_q16[i] <= 0) {
             error = "good_parameter_out_of_range";
             return false;
         }
@@ -526,8 +526,7 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             mask |= practice_bit(PRACTICE_TERRACE_MAINTENANCE);
         const bool mine_working = id.find("mine") != std::string::npos ||
             id.find("adit") != std::string::npos ||
-            id.find("placer_gold") != std::string::npos ||
-            id.find("silver_working") != std::string::npos;
+            id.find("placer_gold") != std::string::npos;
         if (mine_working)
             mask |= practice_bit(PRACTICE_MINE_SUPPORT);
         if (mine_working && (type_has_technology(type, "tech.deep_mining") ||
@@ -685,9 +684,9 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             return false;
         }
     }
-    const std::array<const char *, 8> metal_signal_ids{
+    const std::array<const char *, 7> metal_signal_ids{
         "resource.copper_ore", "resource.iron_ore", "resource.tin_ore",
-        "resource.gold_ore", "resource.silver_ore", "resource.lead_ore",
+        "resource.gold_ore", "resource.lead_ore",
         "resource.zinc_ore", "resource.manganese_ore"};
     for (size_t i = 0; i < metal_signal_ids.size(); ++i)
         _metal_resource_signal_ids[i] = signal_id(metal_signal_ids[i]);

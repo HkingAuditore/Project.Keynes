@@ -281,8 +281,7 @@ func _initialize() -> void:
 		not _has_building(buildings, "wild_game_collector") and
 		not _has_building(second_buildings, "wild_game_collector"))
 	_expect("resource-backed stone-age bullion extraction is present",
-		_has_building(buildings, "placer_gold_working") or
-		_has_building(buildings, "surface_silver_working"))
+		_has_building(buildings, "placer_gold_working"))
 	_expect("authored household weaving remains in the complete industry set",
 		_has_building(buildings, "household_weaving_shelter"))
 	_expect("stone food processing is demand-sized instead of fixed at two",
@@ -506,7 +505,7 @@ func _make_map() -> MapData:
 		elif String(profile.id) == "timber":
 			values[0] = 1000000.0
 			values[1] = 1000000.0
-		elif String(profile.id) in ["rare_earth", "silver_ore"]:
+		elif String(profile.id) in ["rare_earth"]:
 			values[1] = 1000000.0
 		map.set(field, values)
 	return map
@@ -1044,7 +1043,6 @@ func _fixture_respects_test_collector_caps(fixture: Dictionary, facade) -> bool:
 		"placer_gold_working": 1,
 		"stone_age_hunting_camp": 12,
 		"stone_collector": 1,
-		"surface_silver_working": 1,
 		"timber_collector": 3,
 	}
 	if type_ids.size() != counts.size():

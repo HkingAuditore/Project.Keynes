@@ -149,7 +149,6 @@ const SPECS := {
 	&"resource.salt_deposit": true,
 	&"resource.saltpeter": true,
 	&"resource.silica_sand": true,
-	&"resource.silver": true,
 	&"resource.sulfur": true,
 	&"resource.tin": true,
 	&"resource.wood": true,

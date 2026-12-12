@@ -16,7 +16,6 @@ const RESERVES := {
 	"natural_gas": 10527929.0,
 	"copper_ore": 19693108.0,
 	"gold_ore": 6098777.5,
-	"silver_ore": 6993223.0,
 	"clay": 25722010.0,
 	"wild_game": 108003.51,
 	"marine_fish": 346230.2,

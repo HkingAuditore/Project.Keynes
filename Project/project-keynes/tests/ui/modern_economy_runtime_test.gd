@@ -64,13 +64,13 @@ func _run() -> void:
 			1000000]),
 	}, {
 		"stock": stock,
-		"building_cells": PackedInt32Array([0, 0, 0, 0]),
+		"building_cells": PackedInt32Array([0, 0, 0]),
 		"building_type_ids": PackedInt32Array([
-			types.find("electricity_plant"), types.find("gold_mine"), types.find("silver_mine"),
+			types.find("electricity_plant"), types.find("gold_mine"),
 			types.find("aluminum_plant")]),
 		"building_owner_signature_ids": PackedInt32Array([
-			industrialist, industrialist, industrialist, industrialist]),
-		"building_counts": PackedInt64Array([3, 1, 1, 1]),
+			industrialist, industrialist, industrialist]),
+		"building_counts": PackedInt64Array([3, 1, 1]),
 	})
 	var boot_ok := bool(boot.get("ok", false))
 	_expect("power and bullion buildings bootstrap" if boot_ok else
@@ -83,25 +83,18 @@ func _run() -> void:
 		print("  runtime report: ", report)
 	_expect("production cycle commits", bool(report.get("done", false)) and not bool(report.get("fatal", false)))
 	var gold_accepted := int(report.get("gold_accepted", 0))
-	var silver_accepted := int(report.get("silver_accepted", 0))
 	var gold_issued := int(report.get("gold_money_issued", 0))
-	var silver_issued := int(report.get("silver_money_issued", 0))
 	var issue_values: PackedInt64Array = compiled.get(
 		"good_monetary_issue_values", PackedInt64Array())
 	var gold_face_value := int(issue_values[goods.find("gold")]) \
 		if goods.find("gold") >= 0 and goods.find("gold") < issue_values.size() else 0
-	var silver_face_value := int(issue_values[goods.find("silver")]) \
-		if goods.find("silver") >= 0 and goods.find("silver") < issue_values.size() else 0
 	var bullion_quota_initial := int(report.get("bullion_quota_initial", 0))
 	var bullion_quota_remaining := int(report.get("bullion_quota_remaining", 0))
 	_expect("gold monetary receipt never exceeds configured face value (accepted=%d issued=%d)" %
 		[gold_accepted, gold_issued],
 		gold_issued <= gold_accepted * gold_face_value / 1000)
-	_expect("silver monetary receipt never exceeds configured face value (accepted=%d issued=%d)" %
-		[silver_accepted, silver_issued],
-		silver_issued <= silver_accepted * silver_face_value / 1000)
 	_expect("only accepted bullion contributes monetary issue",
-		int(report.get("bullion_money_issued", 0)) == gold_issued + silver_issued)
+		int(report.get("bullion_money_issued", 0)) == gold_issued)
 	_expect("bullion quotas are retired", bullion_quota_initial == 0 and
 		bullion_quota_remaining == 0)
 	var flow_produced := int(report.get("cycle_flow_produced", 0))
@@ -115,11 +108,9 @@ func _run() -> void:
 	var market: Dictionary = ext.get_market_cell_snapshot(0)
 	_expect("accepted bullion is consumed by monetary issuance",
 		_good_value(market, "stock", "gold") == 0 and
-		_good_value(market, "stock", "silver") == 0 and
-		int(report.get("bullion_stock_consumed", 0)) == gold_accepted + silver_accepted)
+		int(report.get("bullion_stock_consumed", 0)) == gold_accepted)
 	_expect("bullion market prices stay pinned to configured face values",
-		_good_value(market, "price", "gold") == gold_face_value and
-		_good_value(market, "price", "silver") == silver_face_value)
+		_good_value(market, "price", "gold") == gold_face_value)
 	_expect("cycle-flow inventory does not cross boundary", _good_value(market, "stock", "electricity") == 0)
 	var catalog_storage_modes: PackedInt32Array = compiled.get(
 		"good_storage_modes", PackedInt32Array())
@@ -260,7 +251,6 @@ func _test_bullion_absorption_feedback(ext: Object, goods: PackedStringArray,
 		buildings.investment_driver_sell_through_q16
 	for pair in [
 		[types.find("gold_mine"), goods.find("gold")],
-		[types.find("silver_mine"), goods.find("silver")],
 	]:
 		var group := group_types.find(int(pair[0]))
 		var good := int(pair[1])
@@ -418,7 +408,6 @@ func _test_bullion_entry_valuation(compiled: Dictionary,
 	stock.resize(goods.size())
 	stock.fill(100000000)
 	stock[goods.find("gold")] = 0
-	stock[goods.find("silver")] = 0
 	_expect("bullion-entry population bootstraps", bool(ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([
@@ -450,7 +439,7 @@ func _test_bullion_entry_valuation(compiled: Dictionary,
 		buildings.investment_candidate_monetary_expected_revenue_per_day
 	var types: PackedStringArray = compiled.building_type_ids
 	var combined_expected_revenue := 0
-	for type_name in ["gold_mine", "silver_mine"]:
+	for type_name in ["gold_mine"]:
 		var row := diagnostic_types.find(types.find(type_name))
 		_expect("mint face value makes new bullion entry viable: %s "
 				% type_name + "(row=%d pressure=%d utilization=%d profit=%d reason=%d)" % [
@@ -522,7 +511,6 @@ func _test_technology_gating(compiled: Dictionary, native_catalog: Dictionary) -
 		demand_uses_only_discovered_goods and locked_demand_goods.is_empty())
 	var advanced_type := types.find("subsistence_farm")
 	var early_gold_type := types.find("placer_gold_working")
-	var early_silver_type := types.find("surface_silver_working")
 	var advanced_technology := _building_technology_id(compiled, advanced_type)
 	_expect("stone start unlocks hunting and gathering",
 		(initial_technologies.technology_ids as PackedStringArray).has("tech.hunting") and
@@ -533,9 +521,8 @@ func _test_technology_gating(compiled: Dictionary, native_catalog: Dictionary) -
 		(market.good_technology_available as PackedByteArray)[goods.find("computers")] == 0 and
 		(market.good_technology_available as PackedByteArray)[goods.find("gathered_plants")] == 1)
 	_expect("stone start keeps unresearched bullion workings unavailable",
-		early_gold_type >= 0 and early_silver_type >= 0 and
-		(buildings.building_technology_available as PackedByteArray)[early_gold_type] == 0 and
-		(buildings.building_technology_available as PackedByteArray)[early_silver_type] == 0)
+		early_gold_type >= 0 and
+		(buildings.building_technology_available as PackedByteArray)[early_gold_type] == 0)
 	_expect("unresearched agrarian building is unavailable",
 		advanced_type >= 0 and
 		(buildings.building_technology_available as PackedByteArray)[advanced_type] == 0)

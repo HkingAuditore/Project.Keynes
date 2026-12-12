@@ -655,7 +655,7 @@ static func validate_building_progression_profiles(profiles: Array) -> Dictionar
 		# collector rule in particular reads as if a state lot could be
 		# fixed by re-tagging its kind.
 			# Route B: a merchant may own either a matching bullion collector
-			# (gold/silver) or a service "merchant post" (no output/resource).
+			# (gold) or a service "merchant post" (no output/resource).
 
 	return BuildingPlacementCatalogScript.validate_building_progression_profiles(profiles)
 

@@ -138,7 +138,6 @@ func _test_catalog_foundation() -> void:
 			and extractive_keys.has("tech.natural_copper_identification")
 			and extractive_keys.has("tech.tin_identification")
 			and extractive_keys.has("tech.gold_placer_identification")
-			and extractive_keys.has("tech.silver_vein_identification")
 			and extractive_keys.has("tech.coal_outcrop_identification"))
 		_expect("矿业经营 identification ANY includes petroleum extraction",
 			mining_any

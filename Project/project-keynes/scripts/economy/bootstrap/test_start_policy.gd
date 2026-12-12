@@ -6,7 +6,7 @@ const MERCHANT_BUILDING_ID := "early_merchant_post"
 const BUILDING_IDS = [
 	"gathering_ground", "timber_collector", "stone_collector", MERCHANT_BUILDING_ID,
 	"communal_hearth", "lumber_plant", "stone_age_hunting_camp",
-	"placer_gold_working", "surface_silver_working", "household_weaving_shelter",
+	"placer_gold_working", "household_weaving_shelter",
 	"knapping_workshop",
 ]
 
@@ -14,7 +14,7 @@ const TECHNOLOGY_IDS := [
 	"tech.hunting", "tech.gathering", "tech.stone_knapping", "tech.fire_control",
 	"tech.deadwood_collection", "tech.ground_stone_tools",
 	"tech.communal_specialization", "tech.timber_sawing", "tech.gold_panning",
-	"tech.surface_silver_collection", "tech.weaving",
+	"tech.weaving",
 	"tech.early_trade",
 	"tech.household_production", "tech.hand_spinning",
 	"tech.masonry",
@@ -55,7 +55,6 @@ const TEST_COLLECTOR_COUNT_CAPS := {
 	"placer_gold_working": 1,
 	"stone_age_hunting_camp": 12,
 	"stone_collector": 1,
-	"surface_silver_working": 1,
 	"timber_collector": 3,
 }
 

@@ -33,7 +33,6 @@ const PRODUCTION_FAMILY_NAMES := {
 	"paper_making": "造纸",
 	"research_institution": "研究机构",
 	"salt_extraction": "制盐",
-	"silver_extraction": "采银",
 	"specialty_commodity_crops": "特色经济作物",
 	"staple_preparation": "主食加工",
 	"steelmaking": "炼钢",

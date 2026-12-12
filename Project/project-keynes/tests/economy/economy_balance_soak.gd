@@ -91,7 +91,6 @@ func _run() -> void:
 		"native_profile": recorded_profile, "source_identity": _source_identity(),
 		"opening_cash_per_person": StarterSettlementBootstrap.CASH_PER_PERSON,
 		"gold_issue_value": int(load("res://data/goods/gold.tres").get("monetary_issue_value")),
-		"silver_issue_value": int(load("res://data/goods/silver.tres").get("monetary_issue_value")),
 		"requested_days": days, "completed_days": 0, "formal_start": true,
 		"config": config.to_dictionary(), "output_efficiency_q16": efficiency,
 		"cadence": {"model": "replay_cold_work_estimate", "injected_timing_ms": [0, 0, 0],
@@ -333,7 +332,6 @@ func _source_identity() -> Dictionary:
 			"Project/project-keynes/scripts/data/economy_profile.gd",
 			"Project/project-keynes/data/economy/default_economy.tres",
 			"Project/project-keynes/data/goods/gold.tres",
-			"Project/project-keynes/data/goods/silver.tres",
 			"Project/project-keynes/tests/economy/economy_balance_soak.gd"]:
 		result["source_sha256"][path] = FileAccess.get_sha256(repo_root.path_join(path))
 	var extension := ConfigFile.new()

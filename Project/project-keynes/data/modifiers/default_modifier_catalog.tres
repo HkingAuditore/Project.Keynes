@@ -2065,15 +2065,15 @@ terms = Array[Resource]([SubResource("TermIdeologyColonialPlantation0"), SubReso
 
 [sub_resource type="Resource" id="TermIdeologySilverFlow0"]
 script = ExtResource("4_term")
-stat_key = &"country.resource.silver_ore.use_factor"
+stat_key = &"country.resource.gold_ore.use_factor"
 operation = 2
 value = 1.1
 
 [sub_resource type="Resource" id="DefIdeologySilverFlow"]
 script = ExtResource("3_definition")
 key = &"ideology.silver_flow"
-display_name = "白银流入"
-description = "全国主产白银的地块越多，这些地块的产出加成越高；代价是银矿资源耗用增加。"
+display_name = "黄金流入"
+description = "全国主产黄金的地块越多，这些地块的产出加成越高；代价是金矿资源耗用增加。"
 domain = 1
 stack_policy = 1
 default_duration_days = -1
@@ -4560,7 +4560,7 @@ value = 1.02
 [sub_resource type="Resource" id="DefIdeologySilverStandardL1"]
 script = ExtResource("3_definition")
 key = &"ideology.silver_standard.l1"
-display_name = "银本位（初识）"
+display_name = "金本位（初识）"
 description = "国库储备率越高，国内贸易成交容量越大；代价是家庭消费需求增加。"
 domain = 1
 stack_policy = 1
@@ -4576,7 +4576,7 @@ value = 1.02
 [sub_resource type="Resource" id="DefIdeologySilverStandardL2"]
 script = ExtResource("3_definition")
 key = &"ideology.silver_standard.l2"
-display_name = "银本位（通晓）"
+display_name = "金本位（通晓）"
 description = "国库储备率越高，国内贸易成交容量越大；代价是家庭消费需求增加。"
 domain = 1
 stack_policy = 1
@@ -4592,7 +4592,7 @@ value = 1.02
 [sub_resource type="Resource" id="DefIdeologySilverStandardL3"]
 script = ExtResource("3_definition")
 key = &"ideology.silver_standard.l3"
-display_name = "银本位（化育）"
+display_name = "金本位（化育）"
 description = "国库储备率越高，国内贸易成交容量越大；代价是家庭消费需求增加。"
 domain = 1
 stack_policy = 1

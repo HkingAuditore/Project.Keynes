@@ -279,7 +279,7 @@ static func _exploration() -> Dictionary:
 			_opt("new_world_plantations", "新陆垦殖", "边疆开拓", "资源掠取",
 				"开辟新垦区，矿木粮产源源而至。", "采掘、农业与建速大增，但学术机构投入被抽离。",
 				"landmark", false, [1, 4],
-				[2, 6, "广阔边疆支撑大规模垦殖", "resource.silver_ore", "route.geography."],
+				[2, 6, "广阔边疆支撑大规模垦殖", "resource.gold_ore", "route.geography."],
 				[["country.output.extractive_factor", 2, 1.26],
 				 ["country.output.agriculture_factor", 2, 1.16],
 				 ["country.construction.time_factor", 2, 0.82],

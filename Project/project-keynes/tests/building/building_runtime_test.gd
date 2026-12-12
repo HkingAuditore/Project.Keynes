@@ -1442,7 +1442,7 @@ func _test_employee_income_reallocation_to_owner(source_catalog: Dictionary,
 	var miner_sig := signatures.find("miner|default")
 	var forager_sig := signatures.find("forager|default")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var silver_id := building_ids.find("surface_silver_working")
+	var gold_id := building_ids.find("placer_gold_working")
 	var gathering_id := building_ids.find("gathering_ground")
 	var timber_id := building_ids.find("timber_collector")
 	print("  employee-owner ids=", {103: building_ids[103] if building_ids.size() > 103 else "?", 361: building_ids[361] if building_ids.size() > 361 else "?", 364: building_ids[364] if building_ids.size() > 364 else "?", 379: building_ids[379] if building_ids.size() > 379 else "?"})
@@ -1453,13 +1453,13 @@ func _test_employee_income_reallocation_to_owner(source_catalog: Dictionary,
 	var logs_good := goods.find("logs")
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	var max_prices: PackedInt32Array = catalog.good_reference_max_price.duplicate()
-	# Mint-backed silver pays employees at face value; keep this fixture's mine
+	# Mint-backed gold pays employees at face value; keep this fixture's mine
 	# output tiny so the food owner opening still beats the miner wage.
 	var output_offsets: PackedInt32Array = catalog.building_output_offsets
 	var output_quantities: PackedInt64Array = catalog.building_output_quantities.duplicate()
-	output_quantities[int(output_offsets[silver_id])] = 8000
+	output_quantities[int(output_offsets[gold_id])] = 500
 	catalog.building_output_quantities = output_quantities
-	# Keep silver first in ordinary unemployed hiring while making the food owner
+	# Keep gold first in ordinary unemployed hiring while making the food owner
 	# opening materially better than the miner's tax-adjusted contract wage.
 	prices[plants_good] = 2000000
 	max_prices[plants_good] = 2000000
@@ -1488,7 +1488,7 @@ func _test_employee_income_reallocation_to_owner(source_catalog: Dictionary,
 		"stock": stock,
 		"price": prices,
 		"building_cells": PackedInt32Array([0, 0]),
-		"building_type_ids": PackedInt32Array([silver_id, timber_id]),
+		"building_type_ids": PackedInt32Array([gold_id, timber_id]),
 		"building_owner_signature_ids": PackedInt32Array([
 			merchant_sig, forager_sig]),
 		"building_counts": PackedInt64Array([1, 1]),
@@ -1525,14 +1525,14 @@ func _test_employee_income_reallocation_to_owner(source_catalog: Dictionary,
 		profession_changes += int(final_report.get("building_owner_job_profession_changes", 0))
 		ledgers_ok = ledgers_ok and int(final_report.get("population_error", 1)) == 0 and int(final_report.get("money_error", 1)) == 0 and int(final_report.get("goods_error", 1)) == 0
 	var buildings: Dictionary = ext.get_building_cell_snapshot(0)
-	var silver_group := (buildings.group_type_ids as PackedInt32Array).find(silver_id)
+	var gold_group := (buildings.group_type_ids as PackedInt32Array).find(gold_id)
 	var gathering_group := (buildings.group_type_ids as PackedInt32Array).find(gathering_id)
 	var timber_group := (buildings.group_type_ids as PackedInt32Array).find(timber_id)
 	var population: Dictionary = ext.get_population_cell_snapshot(0)
 	var merchant_row := _row_for_signature(population, merchant_sig)
 	var gathering_income := int((buildings.projected_owner_income_per_day as PackedInt64Array)[gathering_group]) if gathering_group >= 0 else -1
 	_expect("higher food owner income attracts an incumbent mining employee",
-		silver_group >= 0 and gathering_group >= 0 and
+		gold_group >= 0 and gathering_group >= 0 and
 		gathering_income > opening_wage * 9 / 8 and
 		_snapshot_i64(buildings, "filled_owner", gathering_group) == 1 and
 		transitions >= 1 and profession_changes >= 1)

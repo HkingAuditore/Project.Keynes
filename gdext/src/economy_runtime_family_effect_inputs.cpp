@@ -200,8 +200,8 @@ constexpr CountryTagCountSlot kCountryTagCountSlots[] = {
     {"cell.market"},
     {"cell.settlement"},
     // Per-good slots. `cell.produces.<good>` is defined as "dominant output good
-    // == that good", so these are exactly "how many cells mainly make silver".
-    {"cell.produces.silver"},
+    // == that good", so these are exactly "how many cells mainly make gold".
+    {"cell.produces.gold"},
     {"cell.produces.salt"},
     {"cell.produces.iron_ore"},
     {"cell.produces.coal"},

@@ -604,12 +604,6 @@ func _assert_progressive_unlocks(catalog: Dictionary) -> void:
 	_assert_technology_has_binding(catalog, "tech.mine_timbering", 2, "early_iron_mine")
 	_assert_building_supports(catalog, "early_iron_mine",
 		["tech.surface_iron_collection", "tech.iron_smelting"])
-	_assert_technology_has_binding(catalog, "tech.surface_silver_collection",
-		2, "shallow_silver_working")
-	_assert_technology_has_binding(catalog, "tech.surface_silver_collection",
-		2, "surface_silver_working")
-	_assert_building_supports(catalog, "shallow_silver_working",
-		["tech.ground_stone_tools"])
 	_assert_technology_has_binding(catalog, "tech.petroleum_extraction",
 		2, "early_oil_well")
 	_assert_technology_has_binding(catalog, "tech.petroleum_drilling", 2, "oil_collector")
@@ -630,7 +624,6 @@ func _assert_networked_crop_and_resource_gates(catalog: Dictionary) -> void:
 	var parsed = JSON.parse_string(file.get_as_text())
 	assert(parsed is Dictionary)
 	var identification_first := {
-		"tech.surface_silver_collection": "tech.silver_vein_identification",
 		"tech.gold_panning": "tech.gold_placer_identification",
 		"tech.stone_knapping": "tech.flint_identification",
 		"tech.earth_building": "tech.clay_identification",

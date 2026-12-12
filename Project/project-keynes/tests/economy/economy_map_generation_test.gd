@@ -237,15 +237,13 @@ func _find_resource(resources: Array, stable_id: StringName) -> Dictionary:
 	return {}
 
 
-# The goldsmith's metal input is an explicit gold/silver candidate group with
+# The goldsmith's metal input is an explicit gold candidate group with
 # no category (data since 2026-08-26); its tools input is a category slot.
 func _substitution_metadata_valid(facade) -> bool:
 	var goldsmith: Dictionary = facade.building_placement_spec(&"goldsmith_workshop")
 	if not bool(goldsmith.get("ok", false)) \
 			or goldsmith.get("input_category_ids", PackedStringArray()) != \
-				PackedStringArray(["", "tools"]) \
-			or not goldsmith.get("input_candidate_good_ids", PackedStringArray()).has("gold") \
-			or not goldsmith.get("input_candidate_good_ids", PackedStringArray()).has("silver"):
+				PackedStringArray(["precious_metal", "tools"]):
 		return false
 	var steam_works: Dictionary = facade.building_placement_spec(&"steam_engine_works")
 	var offsets: PackedInt32Array = steam_works.get(

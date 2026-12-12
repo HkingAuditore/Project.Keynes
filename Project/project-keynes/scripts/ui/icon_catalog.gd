@@ -342,7 +342,6 @@ const GOOD_IDS := {
 	&"rice_grain": true,
 	&"rifles": true,
 	&"salt": true,
-	&"silver": true,
 	&"smart_rifles": true,
 	&"soap": true,
 	&"spices": true,

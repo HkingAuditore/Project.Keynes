@@ -64,8 +64,6 @@ const SIGNAL_ROWS := [
 		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.metal"], [], [], true],
 	["resource.gold_ore", "金矿", ResearchSignalDefinitionScript.Kind.RESOURCE,
 		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.metal"], [], [], true],
-	["resource.silver_ore", "银矿", ResearchSignalDefinitionScript.Kind.RESOURCE,
-		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.metal"], [], [], true],
 	["resource.salt", "盐", ResearchSignalDefinitionScript.Kind.RESOURCE,
 		ResearchSignalDefinitionScript.Persistence.PERMANENT, ["category.mineral"], [], [], true],
 	["resource.saltpeter", "硝石", ResearchSignalDefinitionScript.Kind.RESOURCE,

@@ -79,7 +79,7 @@ const ROUTE_VALUE_NAMES_ZH := {
 	"pasture": "牧场", "phosphate": "磷矿", "planning": "规划", "plants": "野生植物",
 	"precision": "精准", "printing": "印刷", "rail": "铁路", "rare_earth": "稀土",
 	"records": "记录", "rice": "水稻", "river": "河流", "saltpeter": "硝石",
-	"settlement": "聚落", "silver": "白银", "state": "国家治理", "steam": "蒸汽", "steppe": "草原",
+	"settlement": "聚落", "state": "国家治理", "steam": "蒸汽", "steppe": "草原",
 	"stone": "石材", "storage": "储藏", "sulfur": "硫", "survey": "测绘",
 	"textiles": "纺织", "thermal": "热能", "tin": "锡", "tools": "工具",
 	"tropical": "热带作物", "tuber": "块茎作物", "university": "大学", "urban": "城市",

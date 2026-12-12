@@ -203,7 +203,7 @@ func _test_absolute_vs_withheld_business_tax_accounting(view_model: CellInspecto
 func _suspended_silver_mine_snapshot() -> Dictionary:
 	return {
 		"ok": true, "period_days": 5,
-		"building_type_ids": PackedStringArray(["surface_silver_working"]),
+		"building_type_ids": PackedStringArray(["placer_gold_working"]),
 		"building_type_display_names": PackedStringArray(["露天银矿"]),
 		"building_technology_available": PackedByteArray([1]),
 		"group_type_ids": PackedInt32Array([0]),
@@ -252,7 +252,7 @@ func _suspended_silver_mine_snapshot() -> Dictionary:
 		"building_production_resource_ids": PackedInt32Array(),
 		"building_production_resource_quantities": PackedInt64Array(),
 		"building_resource_ids": PackedStringArray(),
-		"good_ids": PackedStringArray(["silver", "logs"]),
+		"good_ids": PackedStringArray(["gold", "logs"]),
 	}
 
 

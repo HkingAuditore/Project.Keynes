@@ -926,7 +926,7 @@ func _initialize() -> void:
 	var suspended_building_category: Dictionary = view_model._building_category({
 		"ok": true,
 		"period_days": 5,
-		"building_type_ids": PackedStringArray(["surface_silver_working"]),
+		"building_type_ids": PackedStringArray(["placer_gold_working"]),
 		"building_type_display_names": PackedStringArray(["露天银矿"]),
 		"building_technology_available": PackedByteArray([1]),
 		"group_type_ids": PackedInt32Array([0]),
@@ -972,7 +972,7 @@ func _initialize() -> void:
 		"building_production_resource_ids": PackedInt32Array(),
 		"building_production_resource_quantities": PackedInt64Array(),
 		"building_resource_ids": PackedStringArray(),
-		"good_ids": PackedStringArray(["silver"]),
+		"good_ids": PackedStringArray(["gold"]),
 	})
 	var suspended_rows: Array = suspended_building_category.get("building_rows", [])
 	if suspended_rows.size() != 1:

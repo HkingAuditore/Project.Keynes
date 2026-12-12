@@ -26,7 +26,6 @@ const FOOD_EQUIVALENT_GOODS := [
 ]
 const RUNTIME_GOOD_SINKS := {
 	"gold": "bullion monetary issue",
-	"silver": "bullion monetary issue",
 	"technology_points": "government research procurement",
 }
 const RUNTIME_TECHNOLOGY_CONSUMERS := {
@@ -242,7 +241,7 @@ func _audit_productivity(catalog: Dictionary, failures: Array) -> void:
 	var tiers: PackedInt32Array = catalog.building_upgrade_tiers
 	var era_productivity := {}
 	var family_rows := {}
-	var precious_rows := {"gold": [], "silver": []}
+	var precious_rows := {"gold": []}
 	var era_food_capacity := {}
 	var input_offsets: PackedInt32Array = catalog.building_input_offsets
 	var input_goods: PackedInt32Array = catalog.building_input_good_ids
@@ -263,7 +262,7 @@ func _audit_productivity(catalog: Dictionary, failures: Array) -> void:
 			value += float(output_quantities[edge]) * float(prices[good])
 			if good_id == "technology_points":
 				special = true
-			if good_id in ["gold", "silver"]:
+			if good_id == "gold":
 				special = true
 				precious_id = good_id
 			if good_id in FOOD_EQUIVALENT_GOODS:

@@ -294,7 +294,7 @@ struct EconomyApi {
         // already marks exactly the cells whose dominant output is that good, so
         // one more slot in kCountryTagCountSlots is one more metric. Four goods
         // content actually counts today; adding another is a two-line change.
-        FAMILY_METRIC_COUNTRY_SILVER_CELL_COUNT = 63,
+        FAMILY_METRIC_COUNTRY_GOLD_CELL_COUNT = 63,
         FAMILY_METRIC_COUNTRY_SALT_CELL_COUNT = 64,
         FAMILY_METRIC_COUNTRY_IRON_ORE_CELL_COUNT = 65,
         FAMILY_METRIC_COUNTRY_COAL_CELL_COUNT = 66,

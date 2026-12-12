@@ -56,8 +56,7 @@ bool NativeEconomyRuntime::colonization_kit_type_eligible(
          output < type.output_begin + type.output_count; ++output) {
         const int32_t good = _building_outputs[output].good_id;
         if (good >= 0 && good < static_cast<int32_t>(_good_ids.size()) &&
-            (_good_ids[static_cast<size_t>(good)] == "gold" ||
-             _good_ids[static_cast<size_t>(good)] == "silver"))
+            _good_ids[static_cast<size_t>(good)] == "gold")
             return false;
     }
     return building_available(source_cell, type_id, frozen) &&

@@ -35,7 +35,7 @@ func _init() -> void:
 	assert(not (catalog.starter_eligible_technology_ids as PackedStringArray).has(
 		"tech.early_knowledge_institution"))
 	for starter_id in ["tech.gathering", "tech.hunting", "tech.early_trade",
-			"tech.gold_panning", "tech.surface_silver_collection",
+			"tech.gold_panning",
 			"tech.hide_scraping", "tech.deadwood_collection"]:
 		assert((catalog.starter_eligible_technology_ids as PackedStringArray).has(starter_id),
 			starter_id)
@@ -288,7 +288,7 @@ func _init() -> void:
 	assert(signals.has("development.commodity_crop_facilities_4_180d"))
 	for resource_id in ["timber", "stone", "fertile_soil", "arable_land", "paddy_land",
 			"plantation_land", "pasture", "coal", "oil", "natural_gas", "copper_ore",
-			"iron_ore", "gold_ore", "silver_ore", "salt", "saltpeter", "rare_earth",
+			"iron_ore", "gold_ore", "salt", "saltpeter", "rare_earth",
 			"clay", "wild_game", "marine_fish", "bauxite", "limestone", "silica_sand",
 			"phosphate_rock", "tin_ore", "lead_ore", "zinc_ore", "manganese_ore",
 			"sulfur", "flint", "freshwater_fish"]:

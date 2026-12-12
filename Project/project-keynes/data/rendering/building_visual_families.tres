@@ -46,7 +46,7 @@ families = Array[Dictionary]([{
 "climate_profiles": PackedStringArray(),
 "id": "mine",
 "keywords": PackedStringArray(),
-"resources": PackedStringArray("coal", "iron_ore", "copper_ore", "tin_ore", "lead_ore", "zinc_ore", "manganese_ore", "gold_ore", "silver_ore", "bauxite", "rare_earth")
+"resources": PackedStringArray("coal", "iron_ore", "copper_ore", "tin_ore", "lead_ore", "zinc_ore", "manganese_ore", "gold_ore", "bauxite", "rare_earth")
 }, {
 "archetype": 1,
 "climate_profiles": PackedStringArray(),

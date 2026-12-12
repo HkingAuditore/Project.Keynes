@@ -103,7 +103,7 @@ const KEYS := [
 	"country.settlement_cell_count",
 	# Per-good counts reuse the same slot table: `cell.produces.<good>` is
 	# "dominant output good == that good", so a slot is the whole feature.
-	"country.silver_cell_count",
+	"country.gold_cell_count",
 	"country.salt_cell_count",
 	"country.iron_ore_cell_count",
 	"country.coal_cell_count",

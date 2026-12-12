@@ -94,7 +94,7 @@
   {
    "card": "silver_standard",
    "level": 1,
-   "name": "银本位",
+   "name": "金本位",
    "rows": [
     {
      "kind": "constant",
@@ -115,7 +115,7 @@
   {
    "card": "silver_standard",
    "level": 2,
-   "name": "银本位",
+   "name": "金本位",
    "rows": [
     {
      "kind": "constant",
@@ -136,7 +136,7 @@
   {
    "card": "silver_standard",
    "level": 3,
-   "name": "银本位",
+   "name": "金本位",
    "rows": [
     {
      "kind": "constant",
@@ -4354,7 +4354,7 @@
   {
    "card": "silver_flow",
    "level": 1,
-   "name": "白银流入",
+   "name": "黄金流入",
    "rows": [
     {
      "cap": 0,
@@ -4367,7 +4367,7 @@
      "selector": 12,
      "stat": "economy.city.output_factor",
      "tags": [
-      "cell.produces.silver"
+      "cell.produces.gold"
      ]
     }
    ]
@@ -4375,7 +4375,7 @@
   {
    "card": "silver_flow",
    "level": 2,
-   "name": "白银流入",
+   "name": "黄金流入",
    "rows": [
     {
      "cap": 0,
@@ -4388,7 +4388,7 @@
      "selector": 12,
      "stat": "economy.city.output_factor",
      "tags": [
-      "cell.produces.silver"
+      "cell.produces.gold"
      ]
     }
    ]
@@ -4396,7 +4396,7 @@
   {
    "card": "silver_flow",
    "level": 3,
-   "name": "白银流入",
+   "name": "黄金流入",
    "rows": [
     {
      "cap": 0,
@@ -4409,7 +4409,7 @@
      "selector": 12,
      "stat": "economy.city.output_factor",
      "tags": [
-      "cell.produces.silver"
+      "cell.produces.gold"
      ]
     }
    ]

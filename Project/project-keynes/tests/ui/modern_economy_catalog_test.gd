@@ -168,8 +168,6 @@ func _audit_zero_cost_starter_construction() -> void:
 func _audit_soft_complement_policy(catalog: Dictionary) -> void:
 	const MINT_IDS := {
 		"placer_gold_working": true,
-		"surface_silver_working": true,
-		"shallow_silver_working": true,
 		"primitive_gold_sluice": true,
 	}
 	const PRODUCTIVITY_GOODS := {
@@ -365,7 +363,6 @@ func _audit(catalog: Dictionary) -> void:
 		_range_positive(bronze_tools.input_quantities_per_day) and
 		_range_positive(ore_bronze.input_quantities_per_day))
 	var early_gold = load("res://data/economy/buildings/placer_gold_working.tres")
-	var early_silver = load("res://data/economy/buildings/surface_silver_working.tres")
 	var hearth = load("res://data/economy/buildings/communal_hearth.tres")
 	var knapping = load("res://data/economy/buildings/knapping_workshop.tres")
 	var early_weaving = load("res://data/economy/buildings/household_weaving_shelter.tres")
@@ -437,24 +434,13 @@ func _audit(catalog: Dictionary) -> void:
 		stone_hunting.owner_slots_per_building > 0)
 	_expect("rough bullion sites are merchant-owned mint collectors",
 		String(early_gold.owner_profession_id) == "merchant" and
-		String(early_silver.owner_profession_id) == "merchant" and
-		early_gold.input_good_ids.is_empty() and early_silver.input_good_ids.is_empty() and
+		early_gold.input_good_ids.is_empty() and
 		early_gold.output_good_ids == PackedStringArray(["gold"]) and
-		early_silver.output_good_ids == PackedStringArray(["silver"]) and
 		early_gold.output_quantities_per_day.size() == 1 and
 		early_gold.output_quantities_per_day[0] > 0 and
 		early_gold.resource_quantities_per_day.size() == 1 and
 		early_gold.resource_quantities_per_day[0] > 0 and
-		early_silver.output_quantities_per_day.size() == 1 and
-		early_silver.output_quantities_per_day[0] > 0 and
-		early_silver.resource_quantities_per_day.size() == 1 and
-		early_silver.resource_quantities_per_day[0] > 0 and
-		early_silver.employee_profession_ids == PackedStringArray(["miner"]) and
-		early_silver.employee_slots_per_building.size() ==
-			early_silver.employee_profession_ids.size() and
-		early_silver.employee_slots_per_building[0] > 0 and
-		early_gold.technology_tags.has("tech.gold_panning") and
-		early_silver.technology_tags.has("tech.surface_silver_collection"))
+		early_gold.technology_tags.has("tech.gold_panning"))
 	_expect("bronze workshop uses a small apprentice household",
 		String(bronze_workshop.owner_profession_id) == "artisan" and
 		bronze_workshop.employee_profession_ids == PackedStringArray(["apprentice"]) and
@@ -544,12 +530,9 @@ func _audit(catalog: Dictionary) -> void:
 		String(commercial_hunting.owner_profession_id) == "hunter" and
 		commercial_hunting.employee_profession_ids == PackedStringArray(["worker"]))
 	var industrial_gold_mine = load("res://data/economy/buildings/gold_mine.tres")
-	var industrial_silver_mine = load("res://data/economy/buildings/silver_mine.tres")
 	_expect("industrial bullion mines use capital and mine labor",
 		String(industrial_gold_mine.owner_profession_id) == "industrialist" and
-		String(industrial_silver_mine.owner_profession_id) == "industrialist" and
-		industrial_gold_mine.employee_profession_ids == PackedStringArray(["miner", "manager"]) and
-		industrial_silver_mine.employee_profession_ids == PackedStringArray(["miner", "manager"]))
+		industrial_gold_mine.employee_profession_ids == PackedStringArray(["miner", "manager"]))
 	_expect("steam factory introduces workers, engineers, and management",
 		steam_works.employee_profession_ids ==
 			PackedStringArray(["industrial_worker", "engineer", "manager"]))
@@ -688,7 +671,7 @@ func _audit(catalog: Dictionary) -> void:
 			output_offsets[type_id + 1] > output_offsets[type_id]
 		for output_edge in range(output_offsets[type_id], output_offsets[type_id + 1]):
 			bullion_collector = bullion_collector and \
-				String(goods[output_goods[output_edge]]) in ["gold", "silver"]
+				String(goods[output_goods[output_edge]]) == "gold"
 		_expect("merchant owns only matching bullion collectors: %s" % buildings[type_id],
 			owner_professions[type_id] != merchant_profession or
 			buildings[type_id] in ["merchant_post", "early_merchant_post"] or
@@ -727,7 +710,7 @@ func _audit(catalog: Dictionary) -> void:
 	for good in range(goods.size()):
 		if issue_values[good] > 0: issued.append(goods[good])
 		if storage_modes[good] == 1: flows.append(goods[good])
-	_expect("only gold and silver issue money", issued == PackedStringArray(["gold", "silver"]))
+	_expect("only gold issues money", issued == PackedStringArray(["gold"]))
 	_expect("electricity is the only cycle-flow good", flows == PackedStringArray(["electricity"]))
 	for retired_bucket in ["primary", "forestry", "construction", "food", "textile",
 			"chemicals", "metals", "machinery", "consumer", "energy"]:
@@ -915,10 +898,10 @@ func _audit(catalog: Dictionary) -> void:
 			PackedInt32Array([goods.find("engines"), goods.find("steam_engines")]))
 	var goldsmith_type := buildings.find("goldsmith_workshop")
 	var goldsmith_input := int(input_offsets[goldsmith_type])
-	_expect("precious-metal role expands to gold and silver",
+	_expect("precious-metal role expands to gold",
 		candidate_goods.slice(candidate_offsets[goldsmith_input],
 			candidate_offsets[goldsmith_input + 1]) ==
-			PackedInt32Array([goods.find("gold"), goods.find("silver")]))
+			PackedInt32Array([goods.find("gold")]))
 	var guild_weaving_type := buildings.find("guild_weaving_house")
 	var guild_fiber_input := int(input_offsets[guild_weaving_type])
 	_expect("guild fiber role stays narrower than the global spinnable-fiber role",

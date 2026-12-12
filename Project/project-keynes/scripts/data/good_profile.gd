@@ -36,7 +36,7 @@ extends Resource
 @export_range(1, 2147483647, 1) var transport_load_per_unit_q16: int = 65536
 
 ## Money subunits issued per complete GOODS_SCALE unit when a merchant accepts
-## producer output. Only gold and silver may configure a positive value.
+## producer output. Only gold may configure a positive value.
 @export_range(0, 1000000000000, 1) var monetary_issue_value: int = 0
 
 # Native MarketStore fixed-point parameters. No per-cell component/schema

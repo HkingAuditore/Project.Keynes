@@ -1476,7 +1476,6 @@
         "iron_ore",
         "copper_ore",
         "gold_ore",
-        "silver_ore",
         "bauxite",
         "coal",
         "oil"
@@ -1500,7 +1499,6 @@
         "tech.gold_placer_identification",
         "tech.iron_ore_identification",
         "tech.natural_copper_identification",
-        "tech.silver_vein_identification",
         "tech.tin_identification"
       ]
     },
@@ -1911,7 +1909,6 @@
         "iron_ore",
         "copper_ore",
         "gold_ore",
-        "silver_ore",
         "bauxite",
         "coal",
         "oil"
@@ -1950,7 +1947,6 @@
         "tech.iron_ore_identification",
         "tech.natural_copper_identification",
         "tech.petroleum_extraction",
-        "tech.silver_vein_identification",
         "tech.tin_identification"
       ]
     },
@@ -3087,7 +3083,6 @@
         "iron_ore",
         "copper_ore",
         "gold_ore",
-        "silver_ore",
         "bauxite",
         "coal",
         "oil"
@@ -5073,7 +5068,6 @@
         "tech.gold_placer_identification",
         "tech.iron_ore_identification",
         "tech.natural_copper_identification",
-        "tech.silver_vein_identification",
         "tech.tin_identification"
       ],
       "random_pool_eligible": true
@@ -7826,7 +7820,6 @@
         "tech.gold_placer_identification",
         "tech.iron_ore_identification",
         "tech.natural_copper_identification",
-        "tech.silver_vein_identification",
         "tech.tin_identification"
       ],
       "random_pool_eligible": true

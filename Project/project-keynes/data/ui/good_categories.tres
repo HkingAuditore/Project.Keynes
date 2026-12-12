@@ -27,7 +27,7 @@ categories = Array[Dictionary]([{
 "show_in_board": true
 }, {
 "color": Color(0.45, 0.36, 0.27, 1),
-"goods": PackedStringArray("iron_ore", "copper_ore", "bauxite", "rare_earth_ore", "sulfur", "clay", "raw_stone", "gold", "silver", "coal", "crude_oil", "charcoal", "refined_fuel", "electricity", "nuclear_fuel", "logs", "cotton_fiber", "flax_fiber", "wool", "raw_hide", "natural_rubber", "horses", "industrial_chemicals", "plastics", "synthetic_fiber", "fertilizer", "explosives"),
+"goods": PackedStringArray("iron_ore", "copper_ore", "bauxite", "rare_earth_ore", "sulfur", "clay", "raw_stone", "gold", "coal", "crude_oil", "charcoal", "refined_fuel", "electricity", "nuclear_fuel", "logs", "cotton_fiber", "flax_fiber", "wool", "raw_hide", "natural_rubber", "horses", "industrial_chemicals", "plastics", "synthetic_fiber", "fertilizer", "explosives"),
 "icon": "economy.resource",
 "id": "raw_energy",
 "name": "原料能源",
