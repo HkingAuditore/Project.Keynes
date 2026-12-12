@@ -116,6 +116,17 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
             (recalling && (closing || row.front || row.is_template))) return false;
         row.recalling = recalling != 0;
         row.activity = CorpsActivity(activity);
+        row.resume_q16 = r.i32();
+        if (row.resume_q16 != 0 && row.resume_q16 != MILITARY_Q16 / 4 && row.resume_q16 != MILITARY_Q16 * 3 / 4)
+            return false;
+        bool blocked = false;
+        for (auto &factor : row.blocked_q16) {
+            factor = r.i32();
+            if (factor < -1 || factor >= row.resume_q16) return false;
+            blocked |= factor >= 0;
+        }
+        if (blocked != (row.resume_q16 != 0) || (row.is_template && blocked) ||
+            (row.activity == CORPS_RECOVERING && !blocked)) return false;
         const auto returning = r.u32();
         if (closing > 1 || (closing && (row.is_template || !row.quotas.empty() || row.front)) ||
             returning > row.armies.size() + row.incoming.size()) return false;

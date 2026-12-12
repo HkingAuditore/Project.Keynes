@@ -219,6 +219,17 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         entry["front_id"] = int64_t(row.front);
         entry["recalling"] = row.recalling;
         entry["activity"] = int32_t(row.activity);
+        Array blockers;
+        constexpr const char *factors[] = {"supply", "ration", "organization", "morale"};
+        for (size_t i = 0; i < row.blocked_q16.size(); ++i) {
+            if (row.blocked_q16[i] < 0) continue;
+            Dictionary blocker;
+            blocker["reason"] = String(factors[i]);
+            blocker["actual_q16"] = row.blocked_q16[i];
+            blocker["required_q16"] = row.resume_q16;
+            blockers.push_back(blocker);
+        }
+        entry["order_blockers"] = blockers;
         entry["priority"] = int32_t(row.priority);
         String name;
         for (auto c : row.name) name += String::chr(c);

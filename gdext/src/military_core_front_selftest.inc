@@ -155,6 +155,28 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     execute(1);
     ST_CHECK(core._corps[0].activity == CORPS_RECOVERING && formation.engagement[unit] < 0,
              "limited advance pauses for committed supplies");
+    {
+        auto test = core;
+        auto &group = test._corps[0];
+        test._armies.morale_q16[unit] = MILITARY_Q16 / 4;
+        test.prepare_corps_orders(group, sim.dg);
+        ST_CHECK(group.resume_q16 == MILITARY_Q16 * 3 / 4 && group.blocked_q16[0] == MILITARY_Q16 / 2 &&
+            group.blocked_q16[1] == -1 && group.blocked_q16[2] == -1 && group.blocked_q16[3] == MILITARY_Q16 / 4,
+            "decision reports supply and morale without blaming rations or organization");
+        const auto paused = test.encode();
+        ST_CHECK(test.restore(paused.data(), paused.size(), sim.error) && test.encode() == paused,
+            "paused front persists its decision-time recovery thresholds: " + sim.error);
+        auto invalid = test;
+        invalid._corps[0].blocked_q16[1] = invalid._corps[0].resume_q16;
+        const auto bad = invalid.encode();
+        ST_CHECK(!test.restore(bad.data(), bad.size(), sim.error) && test.encode() == paused,
+            "a satisfied blocker cannot be installed");
+        test._armies.supply_ratio_q16[unit] = test._armies.morale_q16[unit] = MILITARY_Q16 * 3 / 4;
+        test.prepare_corps_orders(test._corps[0], sim.dg);
+        ST_CHECK(test._corps[0].activity == CORPS_ADVANCING && !test._corps[0].resume_q16 &&
+            test._corps[0].blocked_q16[3] == -1 && test._fronts[0].orders[0] == 1,
+            "unchanged limited order resumes at exact threshold, clearing stale reasons");
+    }
     execute(2);
     ST_CHECK(formation.engagement[unit] >= 0 && formation.stance[unit] == MILITARY_STANCE_ASSAULT,
              "full advance opens engagement through movement, without an army command");

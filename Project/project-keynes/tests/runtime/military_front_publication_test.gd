@@ -144,7 +144,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	command.refresh(example_vm, 1)
 	_expect("front card keeps physical shipments separate from unfilled local orders", "仓库实发 110" in command._summary.text
 		and "就地订单 70" in command._summary.text and "尚缺 320" in command._summary.text)
+	example.corps[0].front_id = ids[0]
+	example.corps[0].order_blockers = [{"reason": "morale", "actual_q16": 49151, "required_q16": 49152},
+		{"reason": "ration", "actual_q16": 32768, "required_q16": 49152}]
+	example_vm.configure({"military": {"snapshot": example, "available": true, "map": map}})
+	command.refresh(example_vm, 1)
+	_expect("decision thresholds do not round a blocked corps up to readiness", "士气 74%，需达 75%" in command._summary.text
+		and "口粮 50%，需达 75%" in command._summary.text and "自动继续" in command._summary.text)
 	command.refresh(model, 1)
+	_expect("refresh removes stale blockers", not "需达" in command._summary.text)
 	_expect("uncovered front is flagged before deployment", country.fronts[0].get("uncovered") == true
 		and country.fronts[0].get("assigned_corps") == 0 and "无人覆盖" in command._summary.text)
 	for op in ["army.move", "army.area_control", "army.stance", "army.split", "army.merge", "army.create"]:
@@ -170,6 +178,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("D5 supply priority applies to one participant only", deployed.fronts[0].get("supply_priority") == 3
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("supply_priority") == 1)
 	print("COVERAGE_D5 ", deployed.fronts, " enemy=", scenario._military.country_snapshot(scenario._enemy).fronts)
+	_expect("unmanned corps has no invented readiness blocker", deployed.corps[0].get("order_blockers") == [])
 	_expect("only the assigning country clears the coverage alert", deployed.fronts[0].get("uncovered") == false
 		and deployed.fronts[0].get("assigned_corps") == 1
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("uncovered") == true)

@@ -16,6 +16,8 @@ void stop(MilitaryArmyStore &a, int32_t slot) {
 // never uses a hostile tile as a shortcut to a friendly rendezvous. Only the
 // last, adjacent step of an explicitly advancing order may open combat.
 void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &d) {
+    row.resume_q16 = 0;
+    row.blocked_q16.fill(-1);
     const int32_t owner = country_slot_for_handle(row.country);
     if (owner < 0) return;
     const MilitaryFront *front = nullptr;
@@ -92,9 +94,19 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         if (advance) {
             if (returning) { stop(a, s); continue; }
             if (!order) { stop(a, s); report(CORPS_HOLDING); continue; }
-            const auto ready = std::min({a.supply_ratio_q16[s], a.ration_ratio_q16[s],
-                                         a.organization_q16[s], a.morale_q16[s]});
-            if (ready < MILITARY_Q16 * (order == 1 ? 3 : 1) / 4) {
+            const int32_t threshold = MILITARY_Q16 * (order == 1 ? 3 : 1) / 4;
+            const int32_t factors[] = {a.supply_ratio_q16[s], a.ration_ratio_q16[s],
+                                       a.organization_q16[s], a.morale_q16[s]};
+            bool blocked = false;
+            for (size_t i = 0; i < row.blocked_q16.size(); ++i) {
+                if (factors[i] >= threshold) continue;
+                auto &lowest = row.blocked_q16[i];
+                const auto value = std::max(0, factors[i]);
+                if (lowest < 0 || value < lowest) lowest = value;
+                blocked = true;
+            }
+            if (blocked) {
+                row.resume_q16 = threshold;
                 stop(a, s); report(CORPS_RECOVERING); continue;
             }
             auto edge = std::lower_bound(contacts.begin(), contacts.end(), std::make_pair(cell, -1));

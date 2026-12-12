@@ -23,6 +23,10 @@ enum CorpsActivity : uint8_t {
 struct MilitaryCorps {
     bool recalling = false;
     CorpsActivity activity = CORPS_IDLE;
+    // Snapshot at decision time, before subsequent consumption or recovery.
+    // -1 means this factor did not block a member of the corps.
+    int32_t resume_q16 = 0;
+    std::array<int32_t, 4> blocked_q16 = {-1, -1, -1, -1};
     bool closing = false;
     std::vector<MilitaryCorpsReturn> returns;
     uint64_t id = 0;

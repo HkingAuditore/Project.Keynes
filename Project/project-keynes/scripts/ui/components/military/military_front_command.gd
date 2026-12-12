@@ -3,8 +3,9 @@ extends MilitaryFramePanel
 ## Render one country publication. Selector metadata always stores the stable
 ## 64-bit identity, not the row number, the displayed name or a map edge.
 const ORDERS := ["固守战线", "有限推进", "全面推进", "有序撤回"]
-const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "补给或战备不足，暂停推进", "接触中断",
-	"无可用路线", "撤回中", "等待规划路线", "交战中", "等待补员", "首都不可用，无法撤回"]
+const FACTORS := {"supply": "军需保障", "ration": "口粮", "organization": "组织度", "morale": "士气"}
+const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "暂停推进", "接触中断",
+	"无可用路线", "撤回中", "等待规划路线", "交战中", "等待补员", "没有可用的本国驻地，无法撤回"]
 var submit: Callable
 const SUPPLY_CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 const PRIORITIES := ["低", "普通", "高", "极高"]
@@ -131,11 +132,21 @@ func _show_selection() -> void:
 	_supply.select(line.get("supply_priority", 1))
 	_supply.disabled = not line.active
 	var roster := PackedStringArray()
+	var delays := PackedStringArray()
 	for group in _groups.values():
 		if group.front_id == line.front_id:
-			roster.append("%s（%d 人）" % [group.name if group.name else "军团 #%d" % group.id, group.actual_heads])
+			var title: String = group.name if group.name else "军团 #%d" % group.id
+			roster.append("%s（%d 人）" % [title, group.actual_heads])
+			var factors := PackedStringArray()
+			for item in group.get("order_blockers", []):
+				factors.append("%s %d%%，需达 %d%%" % [FACTORS.get(item.reason, item.reason),
+					floori(float(item.actual_q16) * 100.0 / 65536.0), ceili(float(item.required_q16) * 100.0 / 65536.0)])
+			if not factors.is_empty():
+				delays.append("%s 暂缓推进：%s。达标后自动继续。" % [title, "；".join(factors)])
 	var coverage := "尚未派遣军团" if roster.is_empty() else "、".join(roster)
 	_summary.text = "%s　·　%s　·　%s" % [ORDERS[line.order], "%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
+	if not delays.is_empty():
+		_summary.text += "\n" + "\n".join(delays)
 	for flow in line.get("supply_flow", []):
 		_summary.text += "\n%s　净申请 %d　仓库实发 %d　就地订单 %d　尚缺 %d" % [
 			SUPPLY_CLASSES[flow.class_id], flow.requested, flow.dispatched, flow.local_orders, flow.remaining]
