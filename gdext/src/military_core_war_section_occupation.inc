@@ -87,7 +87,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
             record_exploration_trail(best, _armies.owner_slot[(size_t)best], target);
             pause_exploration_for_battle(best);
         } else {
-            _armies.mission[(size_t)best] = (uint8_t)MILITARY_MISSION_NONE;
+            _armies.mission[best] = _armies.area_id[best] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
         }
         index_insert(best, target);
     }
@@ -216,7 +216,7 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
         record_exploration_trail(army, _armies.owner_slot[(size_t)army], refuge);
         pause_exploration_for_battle(army);
     } else {
-        _armies.mission[(size_t)army] = (uint8_t)MILITARY_MISSION_NONE;
+        _armies.mission[army] = _armies.area_id[army] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
     }
     _armies.organization_q16[(size_t)army] = clamp_q16_i32(
         (int64_t)_armies.organization_q16[(size_t)army] - kOrgLossCaptureQ16, 0, MILITARY_Q16);

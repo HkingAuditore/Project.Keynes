@@ -176,7 +176,7 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                         // planned phase instead of silently becoming a manual
                         // idle formation.
                         pause_exploration_for_battle(slot);
-                    } else {
+                    } else if (a.area_id[s] < 0) {
                         a.mission[s] = (uint8_t)MILITARY_MISSION_NONE;
                     }
                     mp = 0;

@@ -398,7 +398,7 @@ public:
     void set_controller(int32_t cell, int32_t controller);           // bumps _control_revision
     void clear_controller(int32_t cell);                             // controller := owner
     void front_rebuild(const MilitaryWorldDigest &digest);
-    void evaluate_area(MilitaryArea &area, const MilitaryWorldDigest &digest);
+    void evaluate_area(const MilitaryArea &area, const MilitaryWorldDigest &digest, std::vector<int32_t> &slots);
     void assign_path(int32_t army_slot, const std::vector<int32_t> &path);
     int32_t nearest_friendly_cell(int32_t from, int32_t owner,
                                   const MilitaryWorldDigest &digest) const;

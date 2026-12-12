@@ -650,6 +650,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_performance_selftest.inc"
 #include "military_core_flight_selftest.inc"
 #include "military_core_front_selftest.inc"
+#include "military_core_area_selftest.inc"
 #include "military_core_market_reuse_selftest.inc"
 #include "military_core_payroll_selftest.inc"
 #include "military_core_review_fixes_selftest.inc"
@@ -657,6 +658,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 bool MilitaryCore::self_test(std::string &report) {
     report.clear();
     const MilitaryTerrainInput t = make_hex_terrain(kW, kH);
+    if (!test_area_orders(t, report)) return false;
     // Neighbour symmetry of the synthetic map (same convention as path TU).
     bool symmetric = true;
     for (int32_t c = 0; c < t.cell_count && symmetric; ++c) {

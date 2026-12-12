@@ -599,6 +599,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             _armies.path_offset[s] = path.empty() ? 0 : off;
             _armies.path_len[s] = (int32_t)path.size();
             _armies.path_cursor[s] = 0;
+            _armies.area_id[s] = -1;
             _armies.target_cell[s] = cmd.cell;
             _armies.mission[s] = (uint8_t)MILITARY_MISSION_MOVE;
             if (_armies.stance[s] == (uint8_t)MILITARY_STANCE_RETREAT) {
@@ -645,6 +646,8 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
                 _areas[(size_t)area_id].last_eval_day = -100000;
                 _areas[(size_t)area_id].active = 1;
             }
+            _armies.path_len[army_slot] = _armies.path_cursor[army_slot] = 0;
+            _armies.target_cell[army_slot] = -1;
             _armies.area_id[(size_t)army_slot] = area_id;
             _armies.mission[(size_t)army_slot] = (uint8_t)MILITARY_MISSION_AREA_CONTROL;
             return;
