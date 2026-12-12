@@ -139,11 +139,37 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders[0].disabled)
 	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
 		and enemy.fronts[0].get("supply_flow") == [] and not command._summary.text.contains("净申请"))
+	workspace.select_chapter("armies")
+	var logistics = workspace._reserve
+	_expect("country publishes actual shipment rows even when empty", country.supply_network.get("batches") is Array
+		and enemy.supply_network.get("batches") is Array)
+	_expect("logistics links the active front without inventing deliveries", logistics._selected() == ids[0]
+		and "今日没有净申请" in logistics._detail.text)
+	logistics._go.pressed.emit()
+	_expect("logistics opens the same war and stable front", workspace.current_chapter() == "war"
+		and workspace._selected_war == 1 and command._id(command._front) == ids[0])
 	var example := country.duplicate(true)
 	example.fronts[0].supply_flow = [{"class_id": 0, "requested": 500, "dispatched": 110, "local_orders": 70, "remaining": 320,
 		"reasons": {"competition": 90, "transit": 120, "market": 110}}]
 	var example_vm := MilitaryViewModel.new()
+	example.supply_network.batches = []
+	for batch in 9:
+		example.supply_network.batches.append({"id": 4294967296 + batch, "good": 0, "qty": 75,
+			"origin": scenario._capital, "destination": adjacent, "current": scenario._capital,
+			"departed": 1, "eta": 3, "blocked_days": 2 if batch == 0 else 0,
+			"status": "blocked" if batch == 0 else "delayed"})
 	example_vm.configure({"military": {"snapshot": example, "available": true, "map": map}})
+	logistics.refresh(example_vm)
+	_expect("logistics shares disjoint shortage explanation", "其他战线优先 90" in logistics._detail.text
+		and "尚缺 320" in logistics._detail.text)
+	_expect("shipment pages distinguish blocked and delayed", "断路 2 天" in logistics._batches.text
+		and "已延误" in logistics._batches.text and not "#4294967304" in logistics._batches.text)
+	logistics._next.pressed.emit()
+	_expect("shipment page preserves full identity", "#4294967304" in logistics._batches.text
+		and not "#4294967296" in logistics._batches.text and logistics._next.disabled)
+	logistics.refresh(model)
+	_expect("refresh retires stale cargo and shortage rows", logistics._page == 0
+		and not "#4294967304" in logistics._batches.text and not "尚缺 320" in logistics._detail.text)
 	command.refresh(example_vm, 1)
 	_expect("front card keeps physical shipments separate from unfilled local orders", "仓库实发 110" in command._summary.text
 		and "就地订单 70" in command._summary.text and "尚缺 320" in command._summary.text)

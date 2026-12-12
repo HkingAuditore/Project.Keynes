@@ -1,5 +1,21 @@
 extends MilitaryFramePanel
 
+signal open_front(war: int, front: int)
+
+const CommandPanel := preload("res://scripts/ui/components/military/military_front_command.gd")
+const PAGE_SIZE := 8
+var _fronts := OptionButton.new()
+var _detail := Label.new()
+var _go := Button.new()
+var _lines := {}
+var _batches := Label.new()
+var _pager := HFlowContainer.new()
+var _prev := Button.new()
+var _next := Button.new()
+var _page := 0
+var _rows: Array = []
+var _vm
+
 const TIERS := ["节约", "标准", "充足", "战备储存"]
 const CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 var submit: Callable
@@ -56,12 +72,34 @@ func _ready() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(label)
 	_transport_feedback.visible = false
+	var front_title := Label.new()
+	front_title.theme_type_variation = &"PKDossierKicker"
+	front_title.text = "各战线保障"
+	body.add_child(front_title)
+	var bar := HFlowContainer.new()
+	body.add_child(bar)
+	_fronts.fit_to_longest_item = false
+	_fronts.custom_minimum_size.x = 280
+	_fronts.item_selected.connect(func(_idx): _show_front())
+	bar.add_child(_fronts)
+	_go.text = "调整战线指令与优先级"
+	_go.pressed.connect(_open_selected)
+	bar.add_child(_go)
+	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_detail)
 	_inventory_toggle.toggle_mode = true
 	_inventory_toggle.toggled.connect(func(open: bool): _inventory.visible = open)
 	body.add_child(_inventory_toggle)
 	_inventory.visible = false
 	_inventory.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_inventory)
+	body.add_child(_pager)
+	_prev.pressed.connect(func(): _show_page(_page - 1))
+	_next.pressed.connect(func(): _show_page(_page + 1))
+	_pager.add_child(_prev)
+	_pager.add_child(_next)
+	_batches.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_batches)
 
 
 func refresh(vm) -> void:
@@ -77,6 +115,12 @@ func refresh(vm) -> void:
 		_transport_pending = -1
 		_transport_feedback.visible = false
 		_inventory_toggle.button_pressed = false
+		_fronts.clear()
+		_page = 0
+	_vm = vm
+	_refresh_fronts(snapshot)
+	_rows = snapshot.get("supply_network", {}).get("batches", [])
+	_show_page(_page)
 	_refresh_transport(snapshot)
 	_refresh_inventory(vm, snapshot.get("supply_network", {}).get("inventory", []))
 	if _pending >= 0 and int(snapshot.published_day) >= _due:
@@ -144,10 +188,7 @@ func _refresh_inventory(vm, rows: Array) -> void:
 		return
 	var lines := PackedStringArray(["单位：千分之一件。待结算不计入库存；受阻与延误已计入在途。"])
 	for row in rows:
-		var good := int(row.good)
-		var title: String = vm._good_label(good) if good >= 0 else vm._category_label(-1 - good)
-		if title.is_empty() or title == "未知物资":
-			title = "物资 #%d" % good if good >= 0 else "装备类别 #%d" % (-1 - good)
+		var title := _good_name(vm, row.good)
 		lines.append("%s　驻地及部队等 %d　仓库 %d　载运专用 %d　待结算 %d　运输中 %d" % [
 			title, row.local, row.warehouse, row.carriers, row.ordered, row.transit])
 		var timing := PackedStringArray()
@@ -173,3 +214,75 @@ func _choose_transport(tier: int) -> void:
 		_transport_due = ticket.effective_day
 		for button in _transport:
 			button.disabled = true
+
+
+func _good_name(vm, good: int) -> String:
+	var title: String = vm._good_label(good) if good >= 0 else vm._category_label(-1 - good)
+	if title.is_empty() or title == "未知物资":
+		return "物资 #%d" % good if good >= 0 else "装备类别 #%d" % (-1 - good)
+	return title
+
+
+func _selected() -> int:
+	return int(_fronts.get_item_metadata(_fronts.selected)) if _fronts.selected >= 0 else 0
+
+
+func _refresh_fronts(snapshot: Dictionary) -> void:
+	var previous := _selected()
+	_lines.clear()
+	_fronts.clear()
+	var places := {}
+	for row in _vm.front_rows():
+		places[row.front_id] = row.zone
+	for line in snapshot.get("fronts", []):
+		_lines[line.front_id] = line
+		_fronts.add_item("#%d · %s · %s优先级" % [line.front_id, places.get(line.front_id, "接触中断"),
+			CommandPanel.PRIORITIES[line.supply_priority]])
+		_fronts.set_item_metadata(_fronts.item_count - 1, line.front_id)
+		if previous == line.front_id:
+			_fronts.select(_fronts.item_count - 1)
+	_show_front()
+
+
+func _show_front() -> void:
+	var line: Dictionary = _lines.get(_selected(), {})
+	_go.visible = not line.is_empty()
+	_fronts.visible = _go.visible
+	if line.is_empty():
+		_detail.text = "暂无战线。可在和平时期准备储备与运力。"
+		return
+	var flow := CommandPanel.supply_text(line)
+	_detail.text = "已派遣 %d 个军团　·　%s" % [line.assigned_corps, "接触中" if line.active else "接触中断"]
+	_detail.text += flow if flow else "\n今日没有净申请记录。"
+
+
+func _open_selected() -> void:
+	var line: Dictionary = _lines.get(_selected(), {})
+	if not line.is_empty():
+		open_front.emit(line.war_id, line.front_id)
+
+
+func _show_page(page: int) -> void:
+	var pages := ceili(float(_rows.size()) / PAGE_SIZE)
+	_page = clampi(page, 0, maxi(0, pages - 1))
+	_pager.visible = pages > 1
+	_prev.text = "上一页"
+	_next.text = "下一页"
+	_prev.disabled = _page == 0
+	_next.disabled = _page + 1 >= pages
+	if not pages:
+		_batches.text = "当前没有在途批次。"
+		return
+	var lines := PackedStringArray(["运输中 · %d 批（千分之一件）　%d / %d 页" % [_rows.size(), _page + 1, pages]])
+	for index in range(_page * PAGE_SIZE, mini((_page + 1) * PAGE_SIZE, _rows.size())):
+		var row: Dictionary = _rows[index]
+		var destination: String = _vm.cell_name(row.destination) if row.destination >= 0 else "目的地已失效"
+		var timing := "预计第 %d 日抵达" % row.eta
+		if row.status == "blocked":
+			timing = "断路 %d 天" % row.blocked_days
+		elif row.status == "delayed":
+			timing = "已延误，原定第 %d 日" % row.eta
+		lines.append("#%d　%s × %d　%s → %s\n第 %d 日发出　现至 %s　·　%s" % [row.id,
+			_good_name(_vm, row.good), row.qty, _vm.cell_name(row.origin), destination,
+			row.departed, _vm.cell_name(row.current), timing])
+	_batches.text = "\n".join(lines)

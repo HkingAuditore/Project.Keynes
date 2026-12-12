@@ -168,16 +168,7 @@ func _show_selection() -> void:
 	_summary.text = "%s　·　%s　·　%s" % [ORDERS[line.order], "%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
 	if not delays.is_empty():
 		_summary.text += "\n" + "\n".join(delays)
-	for flow in line.get("supply_flow", []):
-		_summary.text += "\n%s　净申请 %d　仓库实发 %d　就地订单 %d　尚缺 %d" % [
-			SUPPLY_CLASSES[flow.class_id], flow.requested, flow.dispatched, flow.local_orders, flow.remaining]
-		var details := PackedStringArray()
-		var reasons: Dictionary = flow.get("reasons", {})
-		for code in SHORTAGES:
-			if reasons.get(code, 0) > 0:
-				details.append("%s %d" % [SHORTAGES[code], reasons[code]])
-		if not details.is_empty():
-			_summary.text += "\n　缺口去向：" + "，".join(details)
+	_summary.text += supply_text(line)
 	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。其他战线优先仅统计与同优先级分配相比减少的份额。"
 	if line.get("uncovered", false):
 		_summary.text += "\n无人覆盖：请派遣军团。其他战线的军团不会自动调来。"
@@ -228,3 +219,18 @@ func _set_priority(index: int) -> void:
 
 func _order(index: int) -> void:
 	_send(&"military.front.set_order", {"front_id": _id(_front), "order": index})
+
+
+static func supply_text(line: Dictionary) -> String:
+	var text := ""
+	for flow in line.get("supply_flow", []):
+		text += "\n%s　净申请 %d　仓库实发 %d　就地订单 %d　尚缺 %d" % [
+			SUPPLY_CLASSES[flow.class_id], flow.requested, flow.dispatched, flow.local_orders, flow.remaining]
+		var details := PackedStringArray()
+		var reasons: Dictionary = flow.get("reasons", {})
+		for code in SHORTAGES:
+			if reasons.get(code, 0) > 0:
+				details.append("%s %d" % [SHORTAGES[code], reasons[code]])
+		if not details.is_empty():
+			text += "\n　缺口去向：" + "，".join(details)
+	return text

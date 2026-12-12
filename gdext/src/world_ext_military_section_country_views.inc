@@ -355,6 +355,24 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             inventory.push_back(item);
         }
         network["inventory"] = inventory;
+        Array batches;
+        for (const auto &shipment : core->shipments()) {
+            if (shipment.country_slot != slot || shipment.qty <= 0) continue;
+            Dictionary batch;
+            batch["id"] = int64_t(shipment.id);
+            batch["good"] = shipment.good;
+            batch["qty"] = shipment.qty;
+            batch["origin"] = shipment.origin_cell;
+            batch["current"] = shipment.current_cell;
+            batch["destination"] = shipment_dest_cell(*core, shipment);
+            batch["departed"] = shipment.departure_day;
+            batch["eta"] = shipment.eta_day;
+            batch["blocked_days"] = shipment.blocked_days;
+            batch["status"] = shipment.blocked_days > 0 ? "blocked" :
+                shipment.eta_day <= core->last_day() ? "delayed" : "in_transit";
+            batches.push_back(batch);
+        }
+        network["batches"] = batches;
         out["supply_network"] = network;
         out["transport_policy"] = int32_t(policy.transport_policy);
         out["reserve_coverage"] = coverage;

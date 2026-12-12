@@ -117,6 +117,10 @@ func _ready() -> void:
 	%ArmiesPage.get_parent().add_child(_corps_page)
 	_corps_page.visible = false
 	_corps_page.submit = _request
+	_reserve.open_front.connect(func(war: int, front: int):
+		_selected_war = war
+		select_chapter("war")
+		_front_command.focus(front))
 	_reserve.submit = _request
 	%ArmiesPage.add_child(_reserve)
 	%ArmiesPage.move_child(_reserve, 0)

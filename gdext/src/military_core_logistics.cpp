@@ -11,6 +11,7 @@
 //              - intercepted_in + returned
 
 #include "military_core.h"
+#include "military_core_shipment_view.h"
 #include "military_core_internal.h"
 #include "military_core_flight_sums.h"
 

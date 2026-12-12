@@ -67,6 +67,7 @@
 #include "country_api.h"
 #include "economy_api.h"
 #include "military_core.h"
+#include "military_core_shipment_view.h"
 #include "modifier_api.h"
 #include "native_simulation_host.h"
 #include "native_simulation_host_military.h"
