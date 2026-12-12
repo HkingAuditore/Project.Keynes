@@ -266,6 +266,10 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 		_generator._gameplay_start_report["founder_person_count"] = int(
 			bootstrapped.get("founder_person_count", 0))
 	if _generator._test_economy_bootstrap_enabled:
+		# The worker now owns the population columns. Record the accepted packet
+		# total before a benchmark can mistake a pending read for an empty world.
+		if _generator._gameplay_start_context.is_empty() and test_bootstrap_report.get("ok", false):
+			_generator._gameplay_start_report["synthetic_population"] = int(test_bootstrap_report.total_population)
 		print(("[economy/test-bootstrap] scale_mode=%s populated_cells=%d population=%d cohorts=%d "
 			+ "professions=%d/%d building_groups=%d building_types=%d/%d "
 			+ "capacity_buildings=%d->%d trimmed=%d population_range=%d..%d cap=%d goods=%d "

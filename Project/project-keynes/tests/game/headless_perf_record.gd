@@ -293,7 +293,8 @@ func _run() -> int:
 	var economy_configured: bool = economy != null and economy.is_configured() \
 		and bool(economy_report.get("configured", false))
 	var country_count := int(country_report.get("country_count", 0))
-	var opening_population := _opening_population(actual_map, economy, start_report)
+	var opening_population := int(start_report.get("synthetic_population", 0)) if synthetic_test_economy \
+		else _opening_population(actual_map, economy, start_report)
 	var country_handles := PackedInt64Array()
 	var country_cells := PackedInt32Array()
 	if not economy_configured or opening_population <= 0:
@@ -996,9 +997,9 @@ func _submit_trade_scenario(map: MapData, economy, handles: PackedInt64Array,
 		return {"ok": false, "reason": "no_connected_foreign_endpoints"}
 	var source_cell := int(pair[0])
 	var destination_cell := int(pair[1])
-	var good_index: int = economy.good_ids().find("game_meat")
+	var good_index: int = economy.good_ids().find("meat")
 	if good_index < 0:
-		return {"ok": false, "reason": "game_meat_good_missing"}
+		return {"ok": false, "reason": "meat_good_missing"}
 	var destination_population: Dictionary = economy.population_cell_snapshot(
 		destination_cell)
 	var cohort_handles: PackedInt64Array = destination_population.get(
