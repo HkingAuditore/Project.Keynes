@@ -223,46 +223,37 @@ func get_family_colonization_quotes(target_cell: int, family_filter: int = 0,
 		source_filter: int = -1, offset: int = 0, limit: int = 64) -> Dictionary:
 	return ColonizationReads.get_family_colonization_quotes(self, target_cell, family_filter, source_filter, offset, limit)
 
-
 func get_family_colonization_quote_detail(quote_token: int,
 		population: int = -1) -> Dictionary:
 	return ColonizationReads.get_family_colonization_quote_detail(self, quote_token, population)
-
 
 func get_family_dispatch_candidates(source_cell: int, offset: int = 0,
 		limit: int = 64) -> Dictionary:
 	return ColonizationReads.get_family_dispatch_candidates(self, source_cell, offset, limit)
 
-
 func family_pin_effects(family_handle: int, cell: int) -> Dictionary:
-	if _economy_facade == null: return {}
-	if not is_player_owned_cell(cell): return {"reason":"territory_not_owned"}
-	return _economy_facade.get_family_branch_effects(family_handle, cell)
+	return ColonizationReads.pin_effects(self, family_handle, cell)
 
+func family_map_locations(family_handle: int) -> Dictionary:
+	return ColonizationReads.map_locations(self, family_handle)
 
 func get_family_dispatch_preview(family_handle: int, source_cell: int) -> Dictionary:
 	return ColonizationReads.get_family_dispatch_preview(self, family_handle, source_cell)
 
-
 func can_family_colonize_from(family_handle: int, source_cell: int) -> bool:
 	return ColonizationReads.can_family_colonize_from(self, family_handle, source_cell)
-
 
 func dispatch_cell_display_name(cell: int) -> String:
 	return ColonizationReads.dispatch_cell_display_name(self, cell)
 
-
 func get_family_expeditions(offset: int = 0, limit: int = 64) -> Dictionary:
 	return ColonizationReads.get_family_expeditions(self, offset, limit)
-
 
 func get_family_expedition_snapshot(expedition_handle: int) -> Dictionary:
 	return ColonizationReads.get_family_expedition_snapshot(self, expedition_handle)
 
-
 func good_display_name(good_index: int) -> String:
 	return ColonizationReads.good_display_name(self, good_index)
-
 
 func get_family_snapshot(family_handle: int) -> Dictionary:
 	return ColonizationReads.get_family_snapshot(self, family_handle)

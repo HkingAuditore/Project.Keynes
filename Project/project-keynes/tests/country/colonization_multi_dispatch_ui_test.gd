@@ -324,6 +324,12 @@ func _comparison_case() -> void:
 	panel._plans.activate(0)
 	panel._plans.activate(0)
 	_expect("one unreserved note, never a quote", panel._plans.plans.size() == 1 and not panel._plans.plans[0].has("quote_token"))
+	var contexts: Array = []
+	panel.planning_context_changed.connect(func(ctx: Dictionary): contexts.append(ctx))
+	panel._plans.rebuild()
+	for index in [1, 2, 3, 0]:
+		panel._plans.activate(100000 + index)
+		_expect("layer %d retains target and house" % index, not contexts.is_empty() and contexts.back().target_cell == 39 and contexts.back().family == 20 and contexts.back().layer == index)
 	var token: int = panel._selected_quote.get("quote_token", 0)
 	stub.revision += 1
 	panel._plans.activate(1)

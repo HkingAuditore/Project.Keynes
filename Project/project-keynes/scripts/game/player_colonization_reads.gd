@@ -192,3 +192,29 @@ static func is_player_owned_cell(owner: PlayerController, cell: int) -> bool:
 		return false
 	var published: Dictionary = owner._country_facade.cell_summary(cell)
 	return int(published.get("country_handle", 0)) == owner._player_country_handle
+
+
+static func pin_effects(owner: PlayerController, handle: int, cell: int) -> Dictionary:
+	if owner._economy_facade == null: return {}
+	if not owner.is_player_owned_cell(cell): return {"reason":"territory_not_owned"}
+	return owner._economy_facade.get_family_branch_effects(handle, cell)
+
+
+static func map_locations(owner: PlayerController, handle: int) -> Dictionary:
+	var house := get_family_snapshot(owner, handle)
+	if not house.get("ok", false): return {}
+	var locations := {}
+	var offset := 0
+	while true:
+		var page: Dictionary = owner._economy_facade.family_branches(handle, offset, 256)
+		if not page.get("ok", false): return {}
+		var cells: PackedInt32Array = page.get("cell_indices", PackedInt32Array())
+		for cell in cells:
+			if owner.is_player_owned_cell(cell): locations[cell] = "支"
+		offset += cells.size()
+		if cells.is_empty() or offset >= int(page.get("total", 0)): break
+	for key in ["origin_cell", "home_cell"]:
+		var cell := int(house.get(key, -1))
+		if cell >= 0 and owner.is_player_owned_cell(cell):
+			locations[cell] = "源" if key == "origin_cell" else ("本" if locations.get(cell) == "源" else "主")
+	return locations

@@ -34,6 +34,9 @@ func run() -> void:
 			total += 1
 	var changes := Copy.trait_text({"description":"蔬果需求增加28%，蛋白质需求减少14%"})
 	check(changes.contains("28%") and changes.contains("14%"), "two trait changes")
+	var water := Copy.build_lines({"rows":[{"provider":42, "provider_surname":"李", "combo":"联渠共耕",
+		"rule_id":"canals", "floodplain":true, "water_bp":300, "skill_bp":200}]})[0]
+	check(water.contains("李氏") and water.contains("+3") and water.contains("+2") and not water.contains("+5"), "separate provider and skill")
 	var board := Board.new()
 	root.add_child(board)
 	board.hud = self

@@ -302,3 +302,22 @@ static func _family_view_for(owner: ColonizationPlannerPanel, family_handle: int
 		view["family_population"] = maxi(0, fallback_people)
 	owner._family_view_cache[family_handle] = view
 	return view
+
+
+static func preview_route(host: ColonizationPlannerPanel, quote: Dictionary, hovering: bool) -> void:
+	var route_quote = quote.duplicate(true)
+	if hovering and host._target_cell >= 0 and int(quote.get("quote_token", 0)) > 0:
+		var people = maxi(1, int(quote.get("maximum_population", 1)))
+		var route_key = "%d:%d" % [int(quote.quote_token), people]
+		var detail: Dictionary = host._quote_preview_cache.get(route_key, {})
+		if detail.is_empty() and host._controller != null:
+			detail = host._controller.get_family_colonization_quote_detail(int(quote.quote_token), people)
+			host._await_quote_read(&"hover", detail, host._show_hover_preview)
+			if detail.get("ok", false) and not matches_request(detail, quote, host._target_cell):
+				host._plans.preview({})
+				return
+			if bool(detail.get("ok", false)):
+				host._quote_preview_cache[route_key] = detail
+		if bool(detail.get("ok", false)):
+			route_quote.merge(detail, true)
+	host._update_preview_route(route_quote)

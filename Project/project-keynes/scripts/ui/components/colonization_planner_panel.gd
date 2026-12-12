@@ -744,12 +744,17 @@ func _publish_planning_context() -> void:
 	var parts := PackedStringArray()
 	for cell in sources:
 		parts.append(str(int(cell)))
-	var identity := "%s|%d|%d" % ["+".join(parts), _source_filter, _target_cell]
+	var family := int(_selected_quote.get("family_handle", 0))
+	var identity := "%s|%d|%d|%d|%d" % ["+".join(parts), _source_filter, _target_cell, family, _plans.layer]
 	if identity == _planning_identity:
 		return
 	_planning_identity = identity
+	var locations := {}
+	if _plans.layer == 1 and family > 0 and _controller != null and _controller.has_method("family_map_locations"):
+		locations = _controller.family_map_locations(family)
 	planning_context_changed.emit({
-		"sources": sources,
+		"layer": _plans.layer, "locations":locations,
+		"family":family, "sources": sources,
 		"selected_source": _source_filter,
 		"target_cell": _target_cell,
 	})

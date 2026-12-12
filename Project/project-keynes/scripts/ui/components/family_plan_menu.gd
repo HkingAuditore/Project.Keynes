@@ -1,5 +1,7 @@
 extends MenuButton
 ## Session notes only. Never retain a route token or submit a saved command.
+const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
+var layer := 0
 var plans: Array[Dictionary] = []
 var panel
 var placement := Label.new()
@@ -18,6 +20,7 @@ func bind(host) -> void:
 	placement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func reset() -> void:
+	layer = 0
 	plans.clear()
 	placement.hide()
 	text = "规划"
@@ -35,10 +38,19 @@ func rebuild() -> void:
 			state = "等待人口" if panel._population.value > q.get("maximum_population", 0) else ("需重新报价" if panel._start.disabled else "可派遣")
 		menu.add_item("%s → %s · %s" % [p.title, panel._cell_name(p.target), state], i + 1)
 	if plans.size(): menu.add_item("清空规划", plans.size() + 1)
+	menu.add_separator("地图图层")
+	for i in LAYERS.size():
+		menu.add_radio_check_item(LAYERS[i], 100000 + i)
+		menu.set_item_checked(menu.item_count - 1, i == layer)
 
 func activate(id: int) -> void:
+	if id >= 100000 and id < 100000 + LAYERS.size():
+		layer = id - 100000
+		panel._publish_planning_context()
+		return
 	if id > plans.size():
-		reset()
+		plans.clear()
+		text = "规划"
 		return
 	if id == 0:
 		var q: Dictionary = panel._selected_quote
@@ -68,7 +80,14 @@ func preview(q: Dictionary) -> void:
 	if info.known:
 		lines.append("制造类建筑组 %d" % info.manufacturing_groups)
 		for row: Dictionary in info.potential.rows:
-			lines.append(String(row.combo) + (" · 有协作条件，尚未触发" if row.provider else " · 缺少协作条件"))
+			var surname := String(row.get("provider_surname", ""))
+			var origin := (surname + "氏 · ") if not surname.is_empty() else ""
+			var reason := "缺少协作条件"
+			match row.rule_id:
+				"loom": reason = "等待跨地区到货" if row.provider else "缺少生效的六衢商驿"
+				"canals": reason = "邻格水利可覆盖" if row.provider else ("缺少邻格降雨水利" if row.get("floodplain", false) else "需要洪泛平原")
+				"diaspora": reason = "需从母城或主城成功开拓" if row.provider else "出发城需有扩张主义协作"
+			lines.append(String(row.combo) + " · " + origin + reason)
 	else:
 		lines.append("目的地产业与家族协作情况未知")
 	placement.text = "  /  ".join(lines)

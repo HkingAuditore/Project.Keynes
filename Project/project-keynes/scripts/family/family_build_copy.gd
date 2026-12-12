@@ -76,6 +76,8 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 	for row: Dictionary in build.get("rows", []):
 		var linked := int(row.get("provider", 0)) != 0
 		var line := ("◆ " if linked else "◇ ") + String(row.combo)
+		if linked and not String(row.get("provider_surname", "")).is_empty():
+			line += " · %s氏" % row.provider_surname
 		if int(row.get("threshold", 0)) > 1:
 			line += "  %d/%d · 到货 +%d" % [row.get("progress", 0), row.threshold, row.delta]
 		if row.get("rule_id") == "diaspora":
@@ -83,6 +85,11 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 		if row.has("stacks"):
 			line += "  %d/%d层" % [row.stacks, row.cap]
 			if row.stacks > 0: line += " · 余%d日" % maxi(0, int(row.expiry_day) - int(build.day))
+		elif row.has("water_bp"):
+			if row.water_bp > 0: line += " · 水利 +%s%%" % (float(row.water_bp) / 100.0)
+			if row.skill_bp > 0: line += " · 精耕 +%s%%" % (float(row.skill_bp) / 100.0)
+			if not row.floodplain: line += " · 需要洪泛平原"
+			elif not linked: line += " · 等待邻格水利与降雨"
 		elif int(row.get("bonus_bp", 0)) > 0:
 			line += " · 农业 +%s%%" % (float(row.bonus_bp) / 100.0)
 		lines.append(line)

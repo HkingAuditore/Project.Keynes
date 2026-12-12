@@ -27,6 +27,18 @@ var _phase := 0.0
 var _draw_elapsed := 0.0
 var _display_cost := -1.0
 var _is_quote := false
+var _overlay := 0
+var _locations := {}
+var _placement := {}
+var _house := 0
+
+func set_family_overlay(context: Dictionary) -> void:
+	_overlay = int(context.get("layer", 0))
+	_locations = context.get("locations", {})
+	if _house != context.get("family", 0) or _selected_target != context.get("target_cell", -1):
+		_placement.clear()
+	_house = int(context.get("family", 0))
+
 var _points := PackedVector2Array()
 var _reduced_motion := false
 
@@ -55,6 +67,7 @@ func set_planning_context(candidate_sources: PackedInt32Array,
 
 
 func clear_planning_context() -> void:
+	set_family_overlay({})
 	_candidate_sources.clear()
 	_selected_source = -1
 	_selected_target = -1
@@ -64,6 +77,7 @@ func clear_planning_context() -> void:
 
 func show_quote(detail: Dictionary) -> void:
 	_is_quote = true
+	_placement = detail.get("placement", {}).duplicate(true) if detail.get("family_handle", 0) == _house else {}
 	_display_cost = 0.0
 	_route = detail.get("route_cells", PackedInt32Array())
 	_cumulative = detail.get("cumulative_costs", PackedInt32Array())
@@ -78,6 +92,7 @@ func show_quote(detail: Dictionary) -> void:
 
 
 func show_expedition(snapshot: Dictionary) -> void:
+	_placement.clear()
 	_is_quote = false
 	var next_route: PackedInt32Array = snapshot.get("route_cells", PackedInt32Array())
 	if _route != next_route:
@@ -97,6 +112,7 @@ func show_expedition(snapshot: Dictionary) -> void:
 
 
 func clear_route() -> void:
+	_placement.clear()
 	_route.clear()
 	_cumulative.clear()
 	_points.clear()
@@ -157,6 +173,9 @@ func _cell_world_pos(cell_idx: int, ref_x: float = NAN) -> Vector2:
 
 func _draw() -> void:
 	if _map == null:
+		return
+	if _overlay > 0 and (_is_quote or _route.is_empty()):
+		_draw_house_overlay()
 		return
 	var ref_x := NAN
 	if _selected_target >= 0:
@@ -263,3 +282,36 @@ func _point_at_cost(points: PackedVector2Array, cost: float) -> Vector2:
 		var t := float(cost - low) / float(maxi(1, high - low))
 		return points[index - 1].lerp(points[index], clampf(t, 0.0, 1.0))
 	return points[-1]
+
+
+func _visible_house_cell(cell: int) -> bool:
+	return cell >= 0 and cell < _map.cell_count() and VisionSolver.displayed_fog_state(_map, cell) == VisionSolver.FOG_VISIBLE
+
+func _house_symbol(point: Vector2, value: String) -> void:
+	draw_circle(point, 12.0, LINE_CASING)
+	draw_arc(point, 12.0, 0.0, TAU, 24, TARGET_COLOR, 1.5, true)
+	draw_string(ThemeDB.fallback_font, point + Vector2(-11, 5), value, HORIZONTAL_ALIGNMENT_CENTER, 22, 14, TARGET_COLOR)
+
+func _draw_house_overlay() -> void:
+	var frame := MapDrawnFrame.for_map(_map)
+	if frame == null or not frame.valid: return
+	if _overlay == 1:
+		for cell in _locations:
+			if _visible_house_cell(cell): _house_symbol(_cell_world_pos(cell), _locations[cell])
+		return
+	if not _visible_house_cell(_selected_target): return
+	var target := _cell_world_pos(_selected_target)
+	if not _placement.get("known", false) or _placement.get("target_cell") != _selected_target or _placement.get("day") != frame.day:
+		_house_symbol(target, "?")
+		return
+	var ready := false
+	var rows: Array = _placement.potential.rows
+	for row: Dictionary in rows:
+		var source := int(row.get("provider_cell", -1))
+		if not _visible_house_cell(source): continue
+		ready = true
+		if _overlay == 3 and source != _selected_target:
+			var point := _cell_world_pos(source, target.x)
+			draw_dashed_line(point, target, TARGET_COLOR, 2.0, 4.0, true)
+			_house_symbol(point, "渠")
+	_house_symbol(target, "◇" if ready else ("–" if rows.is_empty() else "△"))

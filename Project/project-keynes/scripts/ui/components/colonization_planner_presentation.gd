@@ -536,22 +536,7 @@ static func _show_family_preview(host, quote: Dictionary, hovering: bool = false
 	host._paint_identity_card(quote, branch, hovering, traits, effects)
 	host._paint_trait_card(traits)
 	host._paint_effect_card(effects if not effects.is_empty() else traits)
-	var route_quote = quote.duplicate(true)
-	if hovering and host._target_cell >= 0 and int(quote.get("quote_token", 0)) > 0:
-		var people = maxi(1, int(quote.get("maximum_population", 1)))
-		var route_key = "%d:%d" % [int(quote.quote_token), people]
-		var detail: Dictionary = host._quote_preview_cache.get(route_key, {})
-		if detail.is_empty() and host._controller != null:
-			detail = host._controller.get_family_colonization_quote_detail(int(quote.quote_token), people)
-			host._await_quote_read(&"hover", detail, host._show_hover_preview)
-			if detail.get("ok", false) and not ColonizationPlannerPanel.QuoteDetails.matches_request(detail, quote, host._target_cell):
-				host._plans.preview({})
-				return
-			if bool(detail.get("ok", false)):
-				host._quote_preview_cache[route_key] = detail
-		if bool(detail.get("ok", false)):
-			route_quote.merge(detail, true)
-	host._update_preview_route(route_quote)
+	ColonizationPlannerPanel.QuoteDetails.preview_route(host, quote, hovering)
 
 
 static func _update_preview_route(host, quote: Dictionary) -> void:

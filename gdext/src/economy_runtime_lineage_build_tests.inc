@@ -60,9 +60,14 @@
     if (!expect(agriculture() == 65536 + 1311, "valley_dry_skill", error)) return false;
     r._cell_rain_event_q16 = {0, 65536, 65536};
     if (!expect(agriculture() == 65536 + 3277, "valley_once_per_cell", error)) return false;
+    int32_t source_cell = -1;
+    if (!expect(r.build_water_partner(0, handle, &source_cell) != 0 && source_cell == 1,
+            "valley_provider_cell_matches_active_source", error)) return false;
     r._epoch_cell_country[1] = 1;
     r._building_has_river[2] = 0;
     if (!expect(agriculture() == 65536 + 1311, "valley_border_and_river", error)) return false;
+    if (!expect(!r.build_water_partner(0, handle, &source_cell) && source_cell == -1,
+            "valley_no_stale_source_after_loss", error)) return false;
     r._building_terrain[0] = 2;
     if (!expect(agriculture() == 65536, "valley_plain_required", error)) return false;
     r.set_family_founding_effects(100, {0});

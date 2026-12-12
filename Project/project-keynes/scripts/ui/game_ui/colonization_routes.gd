@@ -41,6 +41,7 @@ static func _on_colonization_planning_context(host, context: Dictionary) -> void
 		host._colonization_route.clear_planning_context()
 		return
 	var sources: PackedInt32Array = context.get("sources", PackedInt32Array())
+	host._colonization_route.set_family_overlay(context)
 	host._colonization_route.set_planning_context(sources,
 		int(context.get("selected_source", -1)),
 		int(context.get("target_cell", -1)))

@@ -133,7 +133,8 @@ uint64_t NativeEconomyRuntime::build_partner(int32_t cell, uint64_t excluded, co
     return result;
 }
 
-uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t excluded) const {
+uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t excluded, int32_t *source) const {
+    if (source) *source = -1;
     if (size_t(cell) >= _building_terrain.size() || _building_terrain[cell] != floodplain ||
             size_t(cell) >= _epoch_cell_country.size() || _epoch_cell_country[cell] < 0 ||
             (size_t(cell) + 1) * 6 > _building_neighbors.size()) return 0;
@@ -145,7 +146,10 @@ uint64_t NativeEconomyRuntime::build_water_partner(int32_t cell, uint64_t exclud
         if ((size_t(n) < _building_terrain.size() && _building_terrain[n] == floodplain) ||
                 (size_t(n) < _building_has_river.size() && _building_has_river[n])) {
             const auto provider = build_partner(n, excluded, water.data());
-            if (provider) return provider;
+            if (provider) {
+                if (source) *source = n;
+                return provider;
+            }
         }
     }
     return 0;
@@ -191,6 +195,7 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     result["cell"] = cell;
     result["day"] = _current_day.get();
     godot::Array rows;
+    int32_t water_source = -1;
     auto add = [&](Key key, const char *name, uint64_t provider, int slot, int threshold, int days, int bp) {
         if (!branch_owns_family_effect_key(family, branch, key.data())) return;
         godot::Dictionary r;
@@ -199,6 +204,20 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
         r["event"] = key == trade ? "trade.arrival" : key == valley ? "rain" : "settlement.claim";
         r["effect"] = key.data(); r["combo"] = godot::String::utf8(name);
         r["provider"] = int64_t(provider); r["beneficiary"] = int64_t(h);
+        r["provider_cell"] = !provider ? -1 : key == valley ? water_source : cell;
+        int32_t partner_index = -1;
+        if (provider && families_store().valid_handle(provider, partner_index)) {
+            const int32_t surname = families_store().surname_id[partner_index];
+            if (size_t(surname) < _family_surname_text.size())
+                r["provider_surname"] = godot::String::utf8(_family_surname_text[surname].c_str());
+            r["provider_stable_id"] = families_store().stable_id[partner_index];
+        }
+        r["projected"] = branch < 0;
+        if (key == valley) {
+            r["water_bp"] = provider ? _build_policy.water_bp : 0;
+            r["skill_bp"] = bp - (provider ? _build_policy.water_bp : 0);
+            r["floodplain"] = size_t(cell) < _building_terrain.size() && _building_terrain[cell] == floodplain;
+        }
         r["threshold"] = threshold; r["duration_days"] = days; r["bonus_bp"] = bp;
         if (key == trade) r["delta"] = 1 + (provider ? _build_policy.trade_progress : 0);
         if (slot >= 0 && branch >= 0) {
@@ -223,7 +242,7 @@ godot::Dictionary NativeEconomyRuntime::family_build_view(int32_t family, int32_
     add(tribute, "同乡远拓", partner, FAMILY_FLYWHEEL_COLONIAL_TRIBUTE, 1,
         240 + (partner ? _build_policy.partner_days : 0) + (build_trait(h, "i025_pioneer") ? _build_policy.pioneer_days : 0), 0);
     const bool eligible = branch < 0 || family_influences().prestige_level[branch] >= 1;
-    const auto irrigation = eligible ? build_water_partner(cell, h) : 0;
+    const auto irrigation = eligible ? build_water_partner(cell, h, &water_source) : 0;
     const bool plain = size_t(cell) < _building_terrain.size() && _building_terrain[cell] == floodplain;
     add(valley, "联渠共耕", irrigation, -1, 0, 1, (irrigation ? _build_policy.water_bp : 0) +
         (eligible && plain && build_trait(h, "i030_floodplain") ? _build_policy.valley_bp : 0));
