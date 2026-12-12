@@ -219,14 +219,19 @@ func _await_population_snapshot(economy, cell: int, label: String) -> Dictionary
 	return {}
 
 
-## 无头会话同样没有建家 UI：家族建家邀请会让 player_confirmation 一直挂着。
-## 像玩家一样选第一张卡；选项数从 offer.candidates 读，拿不到就报错返回，不猜索引。
+## Seal decisions from the previous published day before admitting the next date.
+## Polling in-flight slices made the same seed submit its first choice on day 1 or 2.
 func _answer_family_offers(economy, day: int) -> void:
+	if day <= 1: return
 	var ext = economy.world_ext()
-	if ext == null or not ext.has_method("get_family_founding_offers"):
-		return
-	var listing: Dictionary = ext.get_family_founding_offers(0, 16)
-	if not bool(listing.get("ok", false)):
+	var listing: Dictionary = {}
+	for _frame in MAX_SLICES_PER_DAY:
+		listing = ext.get_family_founding_offers(0, 16)
+		if listing.get("ok", false) and int(listing.get("read_view_day", day - 1)) == day - 1:
+			break
+		await process_frame
+	if not listing.get("ok", false) or int(listing.get("read_view_day", day - 1)) != day - 1:
+		_expect("founding offers belong to previous committed day %d" % (day - 1), false)
 		return
 	for row in listing.get("offers", []):
 		var offer: Dictionary = row
@@ -247,8 +252,8 @@ func _answer_family_offers(economy, day: int) -> void:
 		var reply: Dictionary = ext.submit_family_founding_choice(
 			offer_id, generation, choice_index, day, _family_sequence)
 		if not bool(reply.get("ok", false)):
-			# 边界未就绪时会被拒，下一片重试即可；不记成已应答。
-			continue
+			_expect("founding response refused at day %d: %s" % [day, str(reply)], false)
+			return
 		_family_answered[offer_id] = true
 		_family_invites += 1
 		print("SOAK_FAMILY day=%d offer_id=%d generation=%d choice_index=%d candidates=%d" % [
@@ -257,6 +262,7 @@ func _answer_family_offers(economy, day: int) -> void:
 
 func _run_day(host: WorldRuntimeHost, economy, clock: WorldClock, day: int) -> Dictionary:
 	var generator := host.get_generator()
+	await _answer_family_offers(economy, day)
 	clock.current_day = float(day + 1)
 	# Same headless driver as headless_perf_record: exercise the daily runtime
 	# without opening annual-report UI, whose year-end catchup can submit extra
@@ -267,7 +273,6 @@ func _run_day(host: WorldRuntimeHost, economy, clock: WorldClock, day: int) -> D
 		host._process(0.0)
 		if _slice % 64 == 0:
 			_dismiss_annual_reports(host, day)
-			_answer_family_offers(economy, day)
 		var runtime: Dictionary = generator.get_runtime_thread_report()
 		if String(runtime.get("simulation_host_state", "")) == "FAULTED":
 			return {"fatal": true, "fatal_reason": runtime.get("fault_code", "worker_fault")}

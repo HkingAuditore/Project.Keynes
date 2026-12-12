@@ -90,6 +90,8 @@ func _run() -> void:
 		var opinion_before: Dictionary = {}
 		for day in range(1, days + 1):
 			var report := await _run_day(host, economy, clock, day)
+			if day == 1 or day == 2:
+				_expect("starter answer sealed at day 2, never during observation", _family_invites == day - 1)
 			if bool(report.get("done", false)):
 				var settled := await _wait_golden_read_boundary(host, economy, day)
 				_expect("golden same-day writeback %d" % day, settled)
@@ -168,7 +170,7 @@ func _run() -> void:
 			rows.append(row)
 	_expect("golden sampled every day", rows.size() == days)
 	var result := {"version": 2, "seed": 20260727, "scope": "starter_ledger_and_whole_economy_at_same_day_writeback",
-		"commands": "formal bootstrap; run_daily_tick/finish_daily_tick days 1..%d; no player mutations" % days,
+		"commands": "formal bootstrap; run_daily_tick/finish_daily_tick days 1..%d; choose first open house at the next committed boundary" % days,
 		"days": rows}
 	result["version"] = 4
 	result["excluded_domains"] = EXCLUDED_DOMAINS
