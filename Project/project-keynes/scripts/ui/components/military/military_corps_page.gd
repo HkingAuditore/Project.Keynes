@@ -2,6 +2,9 @@ extends VBoxContainer
 
 ## Only the form is local. Never manufacture a live row from an admission.
 var submit: Callable
+signal deployment_requested(id: int)
+var _deployment: Button
+var _can_deploy := false
 var _selector := OptionButton.new()
 var _title := LineEdit.new()
 var _priority := OptionButton.new()
@@ -32,6 +35,7 @@ func _ready() -> void:
 	bar.add_child(_selector)
 	_button(bar, "新建军团", func(): _select(0))
 	_button(bar, "复制编制", _copy)
+	_deployment = _button(bar, "调配战线", func(): deployment_requested.emit(_selected))
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roster.add_child(_details)
 	var editor := _card()
@@ -83,6 +87,8 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 
 func refresh(vm) -> void:
 	var snap: Dictionary = vm.snapshot()
+	var previous := _can_deploy
+	_can_deploy = not snap.get("fronts", []).is_empty()
 	var owner := int(snap.get("country", 0))
 	var units := []
 	for index in vm.catalog().get("units", []).size():
@@ -116,7 +122,7 @@ func refresh(vm) -> void:
 			var item: Dictionary = row.duplicate()
 			item.template = key == "corps_templates"
 			next[int(row.id)] = item
-	if not reset and next == _rows:
+	if not reset and next == _rows and previous == _can_deploy:
 		return
 	_rows = next
 	_selector.clear()
@@ -139,6 +145,9 @@ func _sync_summary() -> void:
 			_selector.select(index)
 	var row: Dictionary = _rows.get(_selected, {})
 	var closing := bool(row.get("closing", false))
+	_deployment.visible = _selected != 0 and not closing and not row.get("template", false)
+	_deployment.disabled = not _can_deploy
+	_deployment.tooltip_text = "前往战线指挥，选择部署或撤回。" if _can_deploy else "当前没有战线。"
 	_save.disabled = closing
 	_delete.visible = _selected != 0 and not closing
 	_delete.text = "删除模板" if row.get("template", false) else "解散军团"

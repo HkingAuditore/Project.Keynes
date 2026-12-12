@@ -86,7 +86,7 @@ static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 		layer._state.klass[i] = feed.army_class[i]
 		layer._heads[i] = feed.army_headcount[i]
 		layer._flags[i] = feed.army_flags[i]
-		layer._vis[i] = feed.army_visible[i]
+		layer._vis[i] = layer.token_visibility(feed, i)
 		layer._state.heading[i] = feed.army_heading_for_row(i)
 		var is_new := layer._position_initialized[i] == 0
 		var moved_now := (not is_new) and prev_known_cell != cell and prev != cell

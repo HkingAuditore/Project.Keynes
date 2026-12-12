@@ -74,6 +74,7 @@ func _run() -> void:
 	_test_progress_only_update(ext)
 	_test_command_route()
 	_test_recovered_map(ext)
+	await _test_strategy(ext)
 	_manager.queue_free()
 	await process_frame
 	_finish()
@@ -342,7 +343,13 @@ func _test_command_route() -> void:
 		and host.mask == 8 and workspace.current_chapter() == "war" and workspace._selected_war == 7
 		and workspace._front_command._id(workspace._front_command._front) == 32,
 		"edge zero opens the second persistent command line, not the first or a dossier")
+	_expect(routes.open_military_dossier(host, "corps", 101) and workspace.current_chapter() == "corps"
+		and workspace._corps_page._selected == 101, "map corps opens its editable organization")
+	workspace._corps_page._deployment.pressed.emit()
+	_expect(workspace.current_chapter() == "war" and workspace._front_command._id(workspace._front_command._front) == 31
+		and workspace._front_command._id(workspace._front_command._corps) == 101, "deployment carries corps and current line without submitting an order")
 	host.opened = ""
+	_expect(not routes.open_military_dossier(host, "corps", 404) and host.opened.is_empty(), "missing corps does not open a different one")
 	host.sector.war_id = 8
 	_expect(not routes.open_military_dossier(host, "front", 0) and host.opened.is_empty(),
 		"unrelated war cannot redirect to a similarly numbered front")
@@ -383,3 +390,91 @@ func _test_recovered_map(ext: FakeExt) -> void:
 		"restored occupation excludes previous frame's controller")
 	_expect(_manager.front_sector(_key_ab).is_empty() and _manager.front_sector(_key_bc).get("front_id") == 34,
 		"same-revision recovery drops the old edge index")
+
+
+func _test_strategy(ext: FakeExt) -> void:
+	var frame := _build_snapshot()
+	frame.revision = 5
+	frame.front_revision = 3
+	frame.observer_slot = 0
+	frame.front_edge_ids = PackedInt64Array([31, 32])
+	frame.front_edge_wars = PackedInt32Array([7, 7])
+	frame.front_side_a = PackedInt32Array([0, 0])
+	frame.front_side_b = PackedInt32Array([1, 1])
+	frame.corps_map = {"id": PackedInt64Array([4294967297]), "front": PackedInt64Array([31]),
+		"heads": PackedInt64Array([120]), "target": PackedInt64Array([150]), "cell": PackedInt32Array([_cell_a]),
+		"offsets": PackedInt32Array([0, 1]), "members": PackedInt64Array([101]), "activity": PackedInt32Array([3]),
+		"organization_q16": PackedInt32Array([32768]), "supply_q16": PackedInt32Array([49152]),
+		"name": PackedStringArray(["北方军团"])}
+	frame.front_map = {"id": frame.front_edge_ids, "war": frame.front_edge_wars, "edge": frame.front_edges,
+		"order": PackedInt32Array([1, 0]), "objective": PackedInt32Array([_cell_b, -1]),
+		"priority": PackedInt32Array([2, 1]), "heads": PackedInt64Array([120, 0]), "assigned": PackedInt32Array([1, 0]),
+		"classes": 6, "need": PackedInt64Array([90,0,0,0,0,0,0,0,0,0,0,0]), "gap": PackedInt64Array([40,0,0,0,0,0,0,0,0,0,0,0])}
+	ext.snapshot = frame
+	var layer = _manager.strategy_layer
+	var original := root.canvas_transform
+	var old_size := root.size
+	root.size = Vector2i(1280, 720)
+	var center := root.get_visible_rect().get_center()
+	for mode in 3:
+		var zoom: float = [0.25, 0.8, 1.8][mode]
+		root.canvas_transform = Transform2D(0, Vector2.ONE * zoom, 0, center - _cell_world(_cell_a) * zoom)
+		_manager.token_layer._lod_mode = mode
+		_manager._poll()
+		if "capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var path := ProjectSettings.globalize_path("res://../../tmp/military_ui").simplify_path()
+			DirAccess.make_dir_recursive_absolute(path)
+			var image := root.get_texture().get_image()
+			_expect(image.save_png(path.path_join("strategy_%d.png" % mode)) == OK, "capture strategic zoom %d" % mode)
+		var titles := ""
+		var corps := 0
+		for item in layer.labels:
+			titles += item.title + item.detail
+			for other in layer.labels:
+				if not is_same(other, item):
+					_expect(not item.rect.intersects(other.rect), "strategy labels avoid one another")
+			if item.pick.kind == "corps":
+				corps += 1
+				var world: Vector2 = root.canvas_transform.affine_inverse() * item.rect.get_center()
+				_expect(_manager.pick_at_world(world).get("id") == 4294967297, "label picks stable 64-bit corps at zoom %s" % zoom)
+		_expect(corps == 1 and "口粮缺 40" in titles and "无人覆盖" in titles and "目标" in titles,
+			"simultaneous nearby fronts keep their warning and landmark at zoom %s: %s" % [zoom, titles])
+		_expect(("补给 75%" in titles) == (mode > 0) and ("组织度 50%" in titles) == (mode == 2), "zoom changes presentation only")
+		_expect((_manager.token_layer._vis[0] == 0) == (mode == 0) and _manager._feed.army_visible[0] == 1,
+			"distant marker replaces only its own token, not the published visibility")
+		var layouts: int = layer.layouts
+		_manager._poll()
+		_expect(layer.layouts == layouts, "unchanged publication and camera reuse layout")
+	_manager.select_corps(4294967297)
+	_expect(layer._anchors.size() == 1 and layer._ribbon.size() == 1, "selection marks distribution and assigned line")
+	_manager.set_layers_enabled(false)
+	_expect(not layer.visible and _manager.pick_at_world(_cell_world(_cell_a)).is_empty(), "hidden markers cannot steal clicks")
+	_manager.set_layers_enabled(true)
+	frame.revision = 6
+	frame.corps_map.offsets[1] = 2
+	_manager._poll()
+	_expect(layer.labels.is_empty() and not layer.selected, "bad CSR cannot retain selections or markers")
+	frame.revision = 7
+	frame.corps_map.offsets[1] = 1
+	frame.observer_slot = 1
+	_manager._poll()
+	_expect(layer.labels.is_empty() and _manager._feed.corps_map.is_empty(), "foreign command columns never enter the layout")
+	frame.revision = 8
+	frame.observer_slot = 0
+	var handles := PackedInt64Array()
+	var owners := PackedInt32Array()
+	var cells := PackedInt32Array()
+	for i in 2048:
+		handles.append(5000 + i)
+		owners.append(1)
+		cells.append(_cell_d)
+	handles.append(101)
+	owners.append(0)
+	cells.append(_cell_a)
+	frame.armies = {"handle": handles, "owner_slot": owners, "cell": cells}
+	_manager._poll()
+	_expect(_manager._feed.army_count == 2048 and layer._groups.get("id") == frame.corps_map.id,
+		"paper token cap must not remove the observer's strategic corps or fronts")
+	root.canvas_transform = original
+	root.size = old_size

@@ -212,6 +212,8 @@ func set_player_slot(slot: int) -> void:
 
 
 func set_enabled(enabled: bool) -> void:
+	if _enabled == enabled:
+		return
 	_enabled = enabled
 	_update_visibility()
 	_queue_overlay_redraw()
@@ -314,6 +316,24 @@ func set_formation_allow_all_for_tests(enabled: bool) -> void:
 
 ## 来自 feed。只有 feed 的 army_signature 变化才重写实例属性；
 ## 换格的部队会单独打上「动画中」标记，由 _process 推进 from→to。
+var strategy_labels: Array[Dictionary] = []
+var covered := {}
+
+
+func set_strategy(labels: Array[Dictionary], hidden: Dictionary) -> void:
+	covered = hidden
+	if is_same(labels, strategy_labels):
+		return
+	strategy_labels = labels
+	_queue_overlay_redraw()
+
+
+func token_visibility(feed, row: int) -> int:
+	if not covered.is_empty() and covered.has(feed.army_handle[row]):
+		return 0
+	return feed.army_visible[row]
+
+
 func set_armies(feed) -> void:
 	if feed == null or not _has_shader:
 		return
@@ -332,7 +352,7 @@ func set_armies(feed) -> void:
 		_update_row_formation_custom(row)
 	var changed := false
 	for i in _army_count:
-		var v: int = feed.army_visible[i]
+		var v: int = token_visibility(feed, i)
 		if _vis[i] != v:
 			_vis[i] = v
 			changed = true

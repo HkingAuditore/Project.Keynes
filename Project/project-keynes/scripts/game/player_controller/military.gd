@@ -10,6 +10,12 @@ func military_map_pick(host, world: Vector2) -> bool:
 		return false
 	var pick: Dictionary = layers.pick_at_world(world)
 	match String(pick.get("kind", "")):
+		"corps":
+			var id := int(pick.get("id", 0))
+			if id <= 0 or not host._ui_manager.call("open_military_dossier", "corps", id):
+				return false
+			layers.select_corps(id)
+			return true
 		"army":
 			var handle = int(pick.get("handle", 0))
 			if handle == 0:
@@ -65,6 +71,8 @@ func clear_military_map_selection(host) -> void:
 	var layers = host._military_layers()
 	if layers == null:
 		return
+	if layers.has_method("select_corps"):
+		layers.select_corps(0)
 	if layers.has_method("set_selected_front_edge"):
 		layers.call("set_selected_front_edge", -1)
 	if layers.has_method("set_selected_cell"):

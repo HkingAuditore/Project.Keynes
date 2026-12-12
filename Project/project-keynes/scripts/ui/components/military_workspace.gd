@@ -117,6 +117,7 @@ func _ready() -> void:
 	%ArmiesPage.get_parent().add_child(_corps_page)
 	_corps_page.visible = false
 	_corps_page.submit = _request
+	_corps_page.deployment_requested.connect(_deploy_corps)
 	_reserve.open_front.connect(open_front_command)
 	_reserve.submit = _request
 	%ArmiesPage.add_child(_reserve)
@@ -384,6 +385,32 @@ func select_chapter(chapter_id: String) -> void:
 	_refresh_now()
 	UIAnimation.crossfade(_viewport, UITokens.ANIM_FAST)
 	_viewport.scroll_vertical = int(_scroll_by_chapter.get(chapter_id, 0))
+
+
+func open_corps(id: int) -> bool:
+	for row in _vm.snapshot().get("corps", []):
+		if row.id == id and not row.closing:
+			select_chapter("corps")
+			_corps_page._select(id)
+			_viewport.scroll_vertical = 0
+			return true
+	return false
+
+
+func _deploy_corps(id: int) -> void:
+	var snap: Dictionary = _vm.snapshot()
+	var lines: Array = snap.get("fronts", [])
+	if lines.is_empty():
+		return
+	for group in snap.get("corps", []):
+		if group.id != id or group.closing:
+			continue
+		for line in lines:
+			if group.front_id and line.front_id != group.front_id:
+				continue
+			if open_front_command(line.war_id, line.front_id):
+				_front_command.focus_corps(id)
+			return
 
 
 func focus_army(army_handle: int) -> void:

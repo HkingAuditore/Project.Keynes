@@ -35,6 +35,7 @@ var front_revision: int = 0
 var day: int = 0
 var visual_day: float = 0.0
 var player_slot: int = -1
+var strategy_cells := {}
 var corps_map := {}
 var front_map := {}
 var ok: bool = false
@@ -128,6 +129,7 @@ func poll(ext, after_revision: int, player_slot_value: int) -> void:
 	var started := Time.get_ticks_usec()
 	if player_slot != player_slot_value:
 		ok = false
+		strategy_cells = {}
 		corps_map = {}
 		front_map = {}
 	player_slot = player_slot_value
@@ -162,6 +164,7 @@ func _apply(snap: Dictionary, after_revision: int) -> void:
 	var fresh := new_revision != revision or reset
 	ok = true
 	if fresh:
+		_battle_revision = -1
 		revision = new_revision
 		_unpack_armies(snap)
 		_unpack_engagements(snap)
@@ -338,6 +341,7 @@ func _unpack_army_visual_fields(armies: Dictionary, count: int) -> void:
 
 
 func _unpack_armies(snap: Dictionary) -> void:
+	strategy_cells = {}
 	var armies: Dictionary = snap.get("armies", {})
 	if armies.is_empty():
 		army_count = 0
@@ -365,7 +369,11 @@ func _unpack_armies(snap: Dictionary) -> void:
 	var klass := _byte_array(armies.get("unit_class", PackedByteArray()))
 	var head := _long_array(armies.get("headcount", PackedInt64Array()))
 	var flags := _int_array(armies.get("flags", PackedInt32Array()))
-	# Alternative shape: one flat row per army field (row-major arrays).
+	# The token instance budget is not a limit on the player's command roster.
+	if player_slot >= 0 and snap.get("observer_slot", -1) == player_slot:
+		for i in mini(handles.size(), mini(owner.size(), cell.size())):
+			if owner[i] == player_slot and handles[i] != 0 and cell[i] >= 0:
+				strategy_cells[handles[i]] = cell[i]
 	army_count = mini(count, 2048)
 	_unpack_army_visual_fields(armies, army_count)
 	_sig_acc = army_count
@@ -436,7 +444,7 @@ func _unpack_engagements(snap: Dictionary) -> void:
 	engagement_side = _flat_int(rows.get("attacker_slot", PackedInt32Array()))
 	engagement_battle = _flat_int_byte(rows.get("battle", PackedByteArray()))
 	attacker_cell_cells = _flat_int(rows.get("attacker_cell", PackedInt32Array()))
-	engagement_count = a.size()
+	engagement_count = mini(a.size(), b.size())
 
 
 func _flat_int(value: Variant) -> PackedInt32Array:
@@ -550,3 +558,67 @@ func cell_visible(cell: int) -> bool:
 ## Set by the manager each frame from MapData.visible_arr (no copy).
 var map_visible_hint: PackedByteArray = PackedByteArray()
 var fog_active: bool = false
+
+
+func hover_summary(cell: int) -> Dictionary:
+	var count := 0
+	var heads := 0
+	var own_armies := 0
+	var flags := 0
+	for row in army_count:
+		if int(army_cell[row]) != cell or int(army_visible[row]) == 0:
+			continue
+		count += 1
+		heads += int(army_headcount[row])
+		flags |= int(army_flags[row])
+		if player_slot >= 0 and int(army_owner[row]) == player_slot:
+			own_armies += 1
+	var in_battle := false
+	for i in int(engagement_count):
+		if int(engagement_cell_a[i]) == cell or int(engagement_cell_b[i]) == cell:
+			in_battle = true
+			break
+	var convoys := 0
+	for i in int(convoy_count):
+		if int(convoy_current[i]) == cell or int(convoy_dest[i]) == cell:
+			if cell_visible(int(convoy_current[i])):
+				convoys += 1
+	if count == 0 and not in_battle and convoys == 0:
+		return {}
+	return {
+		"revision": int(revision),
+		"army_count": count,
+		"heads": heads,
+		"own_armies": own_armies,
+		"flags": flags,
+		"in_battle": in_battle,
+		"convoys": convoys,
+	}
+
+
+var _battle_revision := -1
+var _battle_lines := PackedInt64Array()
+
+
+func battle_lines(map) -> PackedInt64Array:
+	if _battle_revision == revision:
+		return _battle_lines
+	_battle_revision = revision
+	_battle_lines = PackedInt64Array()
+	if map == null or engagement_count == 0 or front_ids.is_empty():
+		return _battle_lines
+	var neighbors: PackedInt32Array = map.neighbor_indices_packed()
+	var pairs := {}
+	_battle_lines.resize(engagement_count)
+	for i in engagement_count:
+		pairs[Vector2i(engagement_cell_a[i], engagement_cell_b[i])] = i
+	for i in front_ids.size():
+		var key := front_edge_key[i]
+		if key < 0 or key >= neighbors.size():
+			continue
+		var a := key / 6
+		var b := neighbors[key]
+		var row: int = pairs.get(Vector2i(mini(a, b), maxi(a, b)), -1)
+		if row >= 0:
+			_battle_lines[row] = front_ids[i]
+	return _battle_lines

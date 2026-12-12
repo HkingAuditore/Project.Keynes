@@ -43,6 +43,7 @@ const SECTOR_MAX_CELLS := 128
 const SECTOR_MAX_SIDE_ARMIES := 24
 const Q16 := 65536.0
 
+var strategy_layer := preload("res://scripts/rendering/military_strategy_layer.gd").new()
 var occupation_layer: MilitaryOccupationLayer
 var area_layer: MilitaryAreaLayer
 var front_layer: MilitaryFrontLayer
@@ -103,6 +104,7 @@ func _ready() -> void:
 ## PlayerGame / 宿主在 world_ready 调用。幂等：重复调用只重绑数据。
 func configure(map, world, camera: Camera2D, clock: WorldClock, host) -> void:
 	_ensure_layers()
+	strategy_layer.reset()
 	_map = map
 	_world = world
 	_camera = camera
@@ -192,6 +194,9 @@ func _apply_visibility() -> void:
 		var layer = layers[index]
 		if layer != null and layer.has_method("set_enabled"):
 			layer.set_enabled(on and bool(_layer_visibility.get(ids[index], true)))
+	strategy_layer.visible = on
+	if on:
+		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front)
 	if not on and convoy_layer != null:
 		convoy_layer.set_focus_cell(-1)
 
@@ -204,6 +209,7 @@ func _all_layers() -> Array:
 func _ensure_layers() -> void:
 	if token_layer != null:
 		return
+	add_child(strategy_layer)
 	var parent := self
 	for entry in LAYER_NODES:
 		var node_name: String = entry[0]
@@ -342,6 +348,7 @@ func _poll() -> void:
 		# fronts, battles, convoys or occupation hatches cannot remain on screen.
 		if not _feed_unavailable:
 			_feed_unavailable = true
+			strategy_layer.reset()
 			_front_edge_set.clear()
 			_front_set_revision = -1
 			_last_control = -1
@@ -361,7 +368,6 @@ func _poll() -> void:
 	var fog := _fog_enabled()
 	_feed.apply_fog(_map, fog)
 	_push_layers(fog)
-	_apply_visibility()
 
 
 func _fog_enabled() -> bool:
@@ -401,13 +407,14 @@ func _push_layers(fog: bool) -> void:
 	if battle_layer != null:
 		battle_layer.set_engagements(_feed.engagement_cell_a, _feed.engagement_cell_b,
 			_feed.engagement_progress, _feed.engagement_side, _feed.engagement_battle,
-			_feed.map_visible_hint, fog, _attacker_cells())
+			_feed.map_visible_hint, fog, _attacker_cells(), _feed.battle_lines(_map))
 	if convoy_layer != null:
 		if _host != null and _host.has_method("current_era_index"):
 			convoy_layer.set_era_index(int(_host.current_era_index()))
 		convoy_layer.set_convoys(_feed.convoy_current, _feed.convoy_dest,
 			_feed.convoy_country, _feed.convoy_risk, _feed.map_visible_hint, fog)
 	if token_layer != null:
+		token_layer.set_strategy(strategy_layer.labels, strategy_layer.covered)
 		token_layer.set_armies(_feed)
 		token_layer.set_visual_day(_feed.visual_day)
 		_last_army_sig = _feed.army_signature
@@ -460,62 +467,38 @@ func set_selected_cell(cell: int) -> void:
 func hover_summary_for_cell(cell: int) -> Dictionary:
 	if not _configured or not _enabled or _feed == null or not bool(_feed.ok) or cell < 0:
 		return {}
-	var army_count := 0
-	var heads := 0
-	var own_armies := 0
-	var flags := 0
-	for row in _feed.army_count:
-		if int(_feed.army_cell[row]) != cell or int(_feed.army_visible[row]) == 0:
-			continue
-		army_count += 1
-		heads += int(_feed.army_headcount[row])
-		flags |= int(_feed.army_flags[row])
-		if _player_slot >= 0 and int(_feed.army_owner[row]) == _player_slot:
-			own_armies += 1
-	var in_battle := false
-	for i in int(_feed.engagement_count):
-		if int(_feed.engagement_cell_a[i]) == cell or int(_feed.engagement_cell_b[i]) == cell:
-			in_battle = true
-			break
-	var convoys := 0
-	for i in int(_feed.convoy_count):
-		if int(_feed.convoy_current[i]) == cell or int(_feed.convoy_dest[i]) == cell:
-			if _feed.cell_visible(int(_feed.convoy_current[i])):
-				convoys += 1
-	if army_count == 0 and not in_battle and convoys == 0:
-		return {}
-	return {
-		"revision": int(_feed.revision),
-		"army_count": army_count,
-		"heads": heads,
-		"own_armies": own_armies,
-		"flags": flags,
-		"in_battle": in_battle,
-		"convoys": convoys,
-	}
+	return _feed.hover_summary(cell)
+
+
+func select_corps(id: int) -> void:
+	strategy_layer.selected = id
+	_apply_visibility()
 
 
 ## ── 点击拾取（军务档案入口）──────────────────────────────────────────────
-## 优先级：部队棋子 → 战线边 → 空（交回地块选择）。
+## 优先级：军团与战线标识 → 部队棋子 → 战线边 → 空（交回地块选择）。
 ## 只在点击时调用；迷雾由 token_layer 的 army_visible 把关，战线位置视为公开。
 func pick_at_world(world: Vector2) -> Dictionary:
-	if not _configured or not _enabled or _map == null or _feed == null \
+	if not _configured or not _enabled or not _layers_enabled or _map == null or _feed == null \
 			or not bool(_feed.ok):
 		return {}
 	if not VisionSolver.displayed_fields_current(_map):
 		return {}
-	if token_layer != null:
+	var marker := strategy_layer.pick_at(world)
+	if not marker.is_empty():
+		return marker
+	if token_layer != null and _layer_visibility.armies:
 		var army: Dictionary = token_layer.pick_army_at(world)
 		var handle := int(army.get("handle", 0))
 		if handle != 0:
 			return {"kind": "army", "handle": handle,
 				"cell": int(army.get("cell", -1)), "row": int(army.get("row", -1))}
 	# 交战环拾取：直接点击地图交战进度环即可打开该战线/战斗详情。
-	if battle_layer != null and int(_feed.engagement_count) > 0:
+	if battle_layer != null and _layer_visibility.battle and int(_feed.engagement_count) > 0:
 		var battle_edge := _pick_battle_ring_edge(world)
 		if battle_edge >= 0:
 			return {"kind": "front", "edge": battle_edge, "cell": int(battle_edge) / 6}
-	if front_layer != null and int(_feed.front_edge_count) > 0:
+	if front_layer != null and _layer_visibility.front and int(_feed.front_edge_count) > 0:
 		var edge: int = front_layer.pick_edge_at(
 			world, _hex_size * PICK_EDGE_TOLERANCE_RATIO)
 		if edge >= 0:
@@ -532,7 +515,7 @@ func _pick_battle_ring_edge(world: Vector2) -> int:
 	var max_dist := _hex_size * 0.66
 	var best_dist := max_dist
 	var best_edge := -1
-	for i in int(_feed.engagement_count):
+	for i in battle_layer.drawn_rows:
 		var a := int(_feed.engagement_cell_a[i])
 		var b := int(_feed.engagement_cell_b[i])
 		var ca = _map.cell_at(a)

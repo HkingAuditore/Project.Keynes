@@ -77,7 +77,7 @@ static func draw_nameplates(canvas: CanvasItem, layer: MilitaryArmyTokenLayer) -
 		var y_off := _nameplate_y_offset(layer, row, is_formation, inv_z)
 		var icon_key := _unit_icon_key(int(layer._state.klass[row]),
 			int(layer._state.formed_proto[row * 5]) if is_formation else -1)
-		_draw_paper_plate(canvas, pos + Vector2(0.0, y_off), heads, int(layer._flags[row]),
+		_draw_paper_plate(canvas, layer, pos + Vector2(0.0, y_off), heads, int(layer._flags[row]),
 			faction, icon_key, is_sel, font, tag_font, inv_z)
 		drawn += 1
 
@@ -102,7 +102,7 @@ static func _draw_aggregated(canvas: CanvasItem, layer: MilitaryArmyTokenLayer, 
 			slot, layer._player_slot, UITokens.DOSSIER_BRASS)
 		var is_sel := cell == layer._selected_cell
 		var icon_key := _unit_icon_key(int(layer._state.agg_klass[i]), -1)
-		_draw_paper_plate(canvas, pos + Vector2(0.0, y_off), heads,
+		_draw_paper_plate(canvas, layer, pos + Vector2(0.0, y_off), heads,
 			int(layer._state.agg_flags[i]), faction, icon_key, is_sel, font, tag_font, inv_z)
 		drawn += 1
 
@@ -139,7 +139,7 @@ static func _nameplate_y_offset(layer: MilitaryArmyTokenLayer, row: int,
 	return max_y + 10.0 * inv_z
 
 
-static func _draw_paper_plate(canvas: CanvasItem, world_anchor: Vector2, heads: int,
+static func _draw_paper_plate(canvas: CanvasItem, layer: MilitaryArmyTokenLayer, world_anchor: Vector2, heads: int,
 		flags: int, faction: Color, icon_key: StringName, is_sel: bool,
 		font: Font, tag_font: Font, inv_z: float) -> void:
 	var label := format_heads_cn(heads)
@@ -158,6 +158,13 @@ static func _draw_paper_plate(canvas: CanvasItem, world_anchor: Vector2, heads: 
 	var plate_w := STRIPE_W + PAD_X + ICON_SIZE_PX + GAP_PX + text_w + chips_w + PAD_X
 	var rect := Rect2(Vector2(-plate_w * 0.5, -plate_h * 0.5), Vector2(plate_w, plate_h))
 
+	# The same HUD rectangles used for picking reserve space over army art.
+	if not layer.strategy_labels.is_empty():
+		var screen := canvas.get_global_transform_with_canvas() * world_anchor
+		var box := Rect2(screen + rect.position, rect.size).grow(3)
+		for marker in layer.strategy_labels:
+			if box.intersects(marker.rect):
+				return
 	canvas.draw_set_transform(world_anchor, 0.0, Vector2.ONE * inv_z)
 	# 纸签软投影
 	canvas.draw_rect(Rect2(rect.position + Vector2(1.5, 2.0), rect.size), PAPER_SHADOW, true)

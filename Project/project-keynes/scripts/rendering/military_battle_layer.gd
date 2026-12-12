@@ -46,7 +46,13 @@ var _attacker := PackedInt32Array()
 var _pulse := PackedFloat32Array()
 var _seen := PackedByteArray()
 var _prev_progress := PackedInt32Array()
-var _stats := {"engagements": 0, "visible": 0, "battles": 0}
+var drawn_rows := PackedInt32Array()
+var _lines := PackedInt64Array()
+var _battle := PackedByteArray()
+var _bound := false
+var _aggregate := false
+var _ref_x := 0.0
+var _stats := {"uploads": 0, "engagements": 0, "visible": 0, "battles": 0}
 
 
 func _ready() -> void:
@@ -95,6 +101,7 @@ func _ensure_batch() -> void:
 
 func configure(map, camera: Camera2D, hex_size: float, wrap_period_x: float) -> void:
 	_ensure_batch()
+	_bound = false
 	_map = map
 	_camera = camera
 	_hex_size = maxf(4.0, hex_size)
@@ -117,6 +124,12 @@ func set_aggregate_zoom(value: float) -> void:
 
 
 func clear() -> void:
+	_bound = false
+	drawn_rows.clear()
+	_seen.fill(0)
+	_stats.visible = 0
+	_stats.engagements = 0
+	visible = false
 	_count = 0
 	if _batch != null:
 		_batch.multimesh.visible_instance_count = 0
@@ -127,11 +140,24 @@ func clear() -> void:
 func set_engagements(cell_a: PackedInt32Array, cell_b: PackedInt32Array,
 		progress_q16: PackedInt32Array, attacker_slot: PackedInt32Array,
 		battle: PackedByteArray, visible_cells: PackedByteArray, fog_active: bool,
-		attacker_cell: PackedInt32Array = PackedInt32Array()) -> void:
+		attacker_cell: PackedInt32Array = PackedInt32Array(),
+		line_ids: PackedInt64Array = PackedInt64Array()) -> void:
+	var ref_x := _camera.global_position.x if is_instance_valid(_camera) and _wrap > 0 else 0.0
+	if _bound and _ref_x == ref_x and _cell_a == cell_a and _cell_b == cell_b and _progress == progress_q16 \
+			and _attacker == attacker_slot and _battle == battle and _lines == line_ids and _fog_active == fog_active \
+			and (not fog_active or _visible_cells == visible_cells):
+		return
+	_bound = true
+	_ref_x = ref_x
+	var old_a := _cell_a
+	var old_b := _cell_b
+	var old_battle := _battle
+	_battle = battle
+	_lines = line_ids
 	_visible_cells = visible_cells
 	_fog_active = fog_active
 	_attacker_cell = attacker_cell
-	var count := mini(cell_a.size(), INSTANCE_CAP)
+	var count := mini(mini(cell_a.size(), cell_b.size()), mini(progress_q16.size(), INSTANCE_CAP))
 	_count = count
 	_cell_a = cell_a
 	_cell_b = cell_b
@@ -139,7 +165,8 @@ func set_engagements(cell_a: PackedInt32Array, cell_b: PackedInt32Array,
 	_attacker = attacker_slot
 	# 会战脉冲：新出现的交战段，或进度相对上一帧大幅跳变（会战结算的 Δp）。
 	for i in count:
-		var fresh := _seen[i] == 0
+		var fresh := _seen[i] == 0 or old_a[i] != cell_a[i] or old_b[i] != cell_b[i] \
+			or (i < battle.size() and battle[i] != 0 and (i >= old_battle.size() or old_battle[i] == 0))
 		var jump := 0
 		if not fresh:
 			jump = absi(int(progress_q16[i]) - int(_prev_progress[i]))
@@ -187,15 +214,22 @@ func _refresh_instances() -> void:
 	if _batch == null or _map == null:
 		return
 	var mm := _batch.multimesh
+	drawn_rows.clear()
+	_stats.uploads += 1
 	var emitted := 0
 	var ref_x := NAN
 	if _camera != null and is_instance_valid(_camera):
 		ref_x = _camera.global_position.x
 	var aggregate := _camera_zoom < _aggregate_zoom
+	_aggregate = aggregate
+	var represented := {}
 	if _material != null:
 		_material.set_shader_parameter("aggregate_mode", aggregate)
 	for i in _count:
 		if not _frame_visible(i):
+			continue
+		var line := _lines[i] if i < _lines.size() else 0
+		if aggregate and line > 0 and represented.has(line):
 			continue
 		var ca := _cell_center(_cell_a[i])
 		var cb := _cell_center(_cell_b[i])
@@ -211,6 +245,9 @@ func _refresh_instances() -> void:
 		mm.set_instance_transform_2d(emitted, tx)
 		var p := clampf(float(_progress[i]) / 65536.0, 0.0, 1.0)
 		mm.set_instance_custom_data(emitted, Color(p, _pulse[i], _seed(i), 0.0))
+		drawn_rows.append(i)
+		if aggregate and line > 0:
+			represented[line] = true
 		emitted += 1
 	mm.visible_instance_count = emitted
 	_batch.visible = emitted > 0
@@ -247,18 +284,14 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("battle_radius",
 		_hex_size * (0.40 if aggregate else 0.62))
 	_material.set_shader_parameter("aggregate_mode", aggregate)
-	if changed or _count == 0:
+	if aggregate != _aggregate:
 		_refresh_instances()
-	elif _batch.multimesh.visible_instance_count > 0:
-		# 脉冲年龄滑动写回自定义数据（不重算位置）。
+	elif changed and not drawn_rows.is_empty():
 		var mm := _batch.multimesh
-		var row := 0
-		for i in _count:
-			if not _frame_visible(i):
-				continue
+		for row in drawn_rows.size():
+			var i := drawn_rows[row]
 			var p := clampf(float(_progress[i]) / 65536.0, 0.0, 1.0)
 			mm.set_instance_custom_data(row, Color(p, _pulse[i], _seed(i), 0.0))
-			row += 1
 
 
 func debug_snapshot() -> Dictionary:

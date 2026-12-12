@@ -135,6 +135,14 @@ func refresh(vm, war: int) -> void:
 	_show_selection()
 
 
+func focus_corps(id: int) -> void:
+	for index in _corps.item_count:
+		if _corps.get_item_metadata(index) == id:
+			_corps.select(index)
+			_show_selection()
+			return
+
+
 func focus(id: int) -> void:
 	for index in _front.item_count:
 		if _front.get_item_metadata(index) == id:
