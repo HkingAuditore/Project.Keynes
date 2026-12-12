@@ -136,6 +136,23 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(!traffic.dispatched && traffic.short_lift && traffic.occupied == traffic.capacity &&
         limited.ledger_transit_total() == in_transit && !limited.report().reconcile_delta,
         "an occupied route cannot spend its freight allowance twice");
+    auto split = sim;
+    auto &parts = split.core;
+    for (int i : {0, 1}) {
+        parts._fronts[i].supply_priority[0] = 1;
+        const auto extra = make_exploration_army(parts, 0, cell_at(11, 10 + i * 4), 50);
+        ST_CHECK(extra >= 0, "second corps on a front");
+        MilitaryCorps other;
+        other.id = parts._next_corps_id++; other.country = handle_for(0); other.front = parts._fronts[i].id;
+        other.armies = {parts.army_handle(extra)}; parts._corps.push_back(other);
+    }
+    parts.stock_add(MILITARY_LOT_WAREHOUSE, source, 0, 0, -198);
+    parts._ledger_consumed += 198;
+    parts.run_procurement(split.dg, out);
+    int64_t shares[4] = {};
+    for (const auto &cargo : parts.shipments()) if (size_t(cargo.dest) < 4) shares[cargo.dest] += cargo.qty;
+    ST_CHECK(shares[0] == 51 && shares[1] == 51 && shares[2] == 50 && shares[3] == 50,
+        "equal lines receive one residual each before the stable first corps on each line");
     auto reverse = sim;
     std::swap(reverse.core._fronts[0].supply_priority[0], reverse.core._fronts[1].supply_priority[0]);
     auto check = [&](Sim &branch, int winner) {

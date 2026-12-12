@@ -179,20 +179,46 @@ struct SupplyNetwork {
     }
     // Capped weighted proportional shares. Distribute integer residuals in
     // stable front / corps / holder order, never by container iteration order.
-    static void allocate(std::vector<Claim> &claims, int64_t available, bool survival) {
-        while (available > 0) {
-            int64_t total = 0;
+    static void divide(Claim *first, Claim *last, int64_t available) {
+        for (bool survival : {true, false}) {
             auto room = [&](const Claim &a) { return std::max<int64_t>(0, (survival ? a.minimum : a.gap) - a.share); };
             auto weight = [&](const Claim &a) { return room(a) * (survival ? 1 : 1 + a.priority); };
-            for (const auto &a : claims) total += weight(a);
-            if (total <= 0) break;
-            const auto pool = available;
-            for (auto &a : claims) {
-                const auto add = std::min(room(a), mul_div(pool, weight(a), total));
-                a.share += add; available -= add;
+            while (available > 0) {
+                int64_t total = 0;
+                for (auto *a = first; a != last; ++a) total += weight(*a);
+                if (total <= 0) break;
+                const auto pool = available;
+                for (auto *a = first; a != last; ++a) {
+                    const auto add = std::min(room(*a), mul_div(pool, weight(*a), total));
+                    a->share += add; available -= add;
+                }
+                for (auto *a = first; a != last && available; ++a) if (room(*a)) { ++a->share; --available; }
             }
-            for (auto &a : claims) if (available && room(a)) { ++a.share; --available; }
         }
+    }
+    // Settle each rounding boundary once. Splitting a corps into more internal
+    // holders must not increase its share of a front, or the front's share.
+    static void allocate(std::vector<Claim> &claims, int64_t available) {
+        if (available <= 0 || claims.empty()) return;
+        std::vector<Claim> lines, groups;
+        for (size_t i = 0; i < claims.size(); ++i) {
+            const auto &a = claims[i];
+            if (lines.empty() || lines.back().front != a.front)
+                lines.push_back({a.front, 0, (int)groups.size(), a.priority, 0, 0});
+            if (groups.empty() || groups.back().front != a.front || groups.back().corps != a.corps)
+                groups.push_back({a.front, a.corps, (int)i, 0, 0, 0});
+            lines.back().minimum += a.minimum; lines.back().gap += a.gap;
+            groups.back().minimum += a.minimum; groups.back().gap += a.gap;
+        }
+        divide(lines.data(), lines.data() + lines.size(), available);
+        auto subdivide = [](const auto &parents, auto &children) {
+            for (size_t i = 0; i < parents.size(); ++i) {
+                const size_t end = i + 1 < parents.size() ? parents[i + 1].entry : children.size();
+                divide(children.data() + parents[i].entry, children.data() + end, parents[i].share);
+            }
+        };
+        subdivide(lines, groups);
+        subdivide(groups, claims);
     }
     // A carrier load is not cash and not army inventory. The distinct holder
     // keeps a dual-use good from being eaten and expended on transport twice.
@@ -238,9 +264,7 @@ struct SupplyNetwork {
                     available += class_units_of(qty, yield_for(cls, good)); lift -= qty * weights[cls];
                 }
             }
-            allocate(claims, available, true);
-            for (const auto &a : claims) available -= a.share;
-            allocate(claims, available, false);
+            allocate(claims, available);
             for (int index : net.stores) {
                 auto &node = nodes[index];
                 if (node.lift < weights[cls]) continue;
