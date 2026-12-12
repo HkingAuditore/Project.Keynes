@@ -83,11 +83,58 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     step(1);
     ST_CHECK(core._fronts.size() == 1 && core._fronts.front().edges.size() == 3, "adjacent sides form one front");
     const auto id = core._fronts.front().id;
-    core._fronts.front().orders[0] = 2;
-    core._fronts.front().orders[1] = 1;
+
     MilitaryCorps row;
-    row.id = core._next_corps_id++; row.front = id; row.country = handle_for(0);
+    row.id = core._next_corps_id++; row.country = handle_for(0);
     row.name = {65}; row.quotas = {0, 10}; core._corps.push_back(row);
+    MilitaryCommand deploy;
+    deploy.country = row.country; deploy.op = MCMD_CORPS_ASSIGN_FRONT;
+    deploy.count = row.id; deploy.other = id; deploy.effective_day = 2;
+    auto foreign = deploy; foreign.country = handle_for(1);
+    ST_CHECK(!core.validate_command(foreign, sim.error) && sim.error == "corps_unknown", "foreign corps refused");
+    ST_CHECK(core.validate_command(deploy, sim.error), "whole corps assignment admitted");
+    core.apply_command(deploy, 2);
+    auto recall = deploy; recall.op = MCMD_CORPS_RECALL; recall.other = 0;
+    ST_CHECK(core._corps[0].front == id && core.validate_command(recall, sim.error), "deployed corps may return");
+    core.apply_command(recall, 2);
+    ST_CHECK(!core._corps[0].front && !core.validate_command(recall, sim.error), "recall releases assignment exactly once");
+    core.apply_command(deploy, 2);
+    auto order = deploy; order.op = MCMD_FRONT_SET_ORDER; order.count = 4;
+    ST_CHECK(!core.validate_command(order, sim.error) && sim.error == "front_bad_order", "unknown order refused");
+    for (int i = 0; i < 4; ++i) {
+        order.count = i;
+        ST_CHECK(core.validate_command(order, sim.error), "strategy accepted");
+        core.apply_command(order, 2);
+        ST_CHECK(core._fronts.front().orders[0] == i && !core._fronts.front().orders[1], "strategy affects owner only");
+    }
+    const auto home = t.neighbors[a * 6 + 3];
+    owners[home] = 0;
+    sim.dg.country_capital_cell[0] = home;
+    const auto unit = make_exploration_army(core, 0, home, 10);
+    ST_CHECK(unit >= 0, "staffed corps for automatic orders");
+    auto &formation = core._armies;
+    core._corps[0].armies.push_back(core.army_handle(unit));
+    auto execute = [&](int strategy) {
+        order.count = strategy; core.apply_command(order, 2);
+        core.prepare_corps_orders(core._corps[0], sim.dg);
+        formation.move_points_q16[unit] = MILITARY_Q16 * 16;
+        core.run_movement(sim.dg);
+    };
+    execute(0);
+    ST_CHECK(formation.cell[unit] == a && formation.engagement[unit] < 0, "hold deploys to own side without attacking");
+    formation.supply_ratio_q16[unit] = MILITARY_Q16 / 2;
+    formation.ration_ratio_q16[unit] = formation.morale_q16[unit] = formation.organization_q16[unit] = MILITARY_Q16;
+    execute(1);
+    ST_CHECK(core._corps[0].activity == CORPS_RECOVERING && formation.engagement[unit] < 0,
+             "limited advance pauses for committed supplies");
+    execute(2);
+    ST_CHECK(formation.engagement[unit] >= 0 && formation.stance[unit] == MILITARY_STANCE_ASSAULT,
+             "full advance opens engagement through movement, without an army command");
+    execute(3);
+    ST_CHECK(formation.engagement[unit] < 0 && formation.cell[unit] == home && core._corps[0].front == id,
+             "ordered withdrawal returns home without disbanding or losing assignment");
+    order.count = 2; core.apply_command(order, 2);
+    order.country = handle_for(1); order.count = 1; core.apply_command(order, 2);
     owners[middle] = -1;
     step(2);
     ST_CHECK(core._fronts.size() == 2 && core._fronts[0].id == id && core._fronts[1].orders[0] == 2 &&
@@ -100,20 +147,30 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     core._corps[0].front = core._next_front_id;
     const auto orphan = core.encode();
     core._corps[0].front = id;
+    const auto before_load_edges = core.front_edges();
     const auto saved = core.encode();
     ST_CHECK(!core.restore(orphan.data(), orphan.size(), sim.error) && sim.error == "pkmi_corps_front_invalid" &&
              core.encode() == saved, "orphan front rejected before installing any state");
-    ST_CHECK(core.restore(saved.data(), saved.size(), sim.error) && saved == core.encode() && core.front_edges().size() == 6,
-             "front identity and map survive cold load: " + sim.error);
+    ST_CHECK(core.restore(saved.data(), saved.size(), sim.error), "restore active front: " + sim.error);
+    const auto loaded = core.encode();
+    const auto mismatch = std::mismatch(saved.begin(), saved.end(), loaded.begin(), loaded.end());
+    ST_CHECK(saved == loaded, "front continuation mismatch at " + std::to_string(mismatch.first - saved.begin()));
+    ST_CHECK(before_load_edges.size() == 8 && core.front_edges() == before_load_edges, "four contacts including home flank survive cold load");
     owners[middle] = owners[far] = owners[b] = -1;
     step(4); step(5); step(6);
     ST_CHECK(core._fronts.size() == 1 && core.front_edges().empty() && core._corps[0].front == id, "three idle grace days");
+    order.effective_day = 7;
+    ST_CHECK(!core.validate_command(order, sim.error) && sim.error == "front_contact_lost", "dormant front rejects commands");
     owners[b] = 1; step(7);
     ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id == id, "reconnection retains id");
     owners[b] = -1; step(8); step(9); step(10); step(11);
     ST_CHECK(core._fronts.empty() && !core._corps[0].front, "expired contact releases corps");
     owners[b] = 1; step(12);
     ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id > id, "expired id never reused");
+    order.effective_day = 13; order.value = 42;
+    core.apply_command(order, 13);
+    ST_CHECK(!core._player_command_rejections.empty() && core._fronts.front().orders[1] == 0,
+             "expired id refused on application; replacement receives no stale order");
     core._corps[0].front = core._fronts.front().id;
     core._wars[0].active = 0;
     core.run_wars(sim.dg, out);

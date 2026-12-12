@@ -207,7 +207,7 @@ std::vector<MilitaryPlayerCommandRejection> MilitaryCore::take_player_command_re
 
 void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
     const int32_t country = country_slot_for_handle(cmd.country);
-    if (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_CORPS_REMOVE) {
+    if (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) {
         apply_corps(cmd);
         return;
     }

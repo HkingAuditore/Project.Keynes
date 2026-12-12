@@ -217,6 +217,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         entry["id"] = int64_t(row.id);
         entry["country"] = country;
         entry["front_id"] = int64_t(row.front);
+        entry["recalling"] = row.recalling;
+        entry["activity"] = int32_t(row.activity);
         entry["priority"] = int32_t(row.priority);
         String name;
         for (auto c : row.name) name += String::chr(c);

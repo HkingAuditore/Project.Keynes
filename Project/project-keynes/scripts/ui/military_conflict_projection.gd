@@ -26,7 +26,7 @@ static func war_model(owner: MilitaryViewModel, selected: int) -> Dictionary:
 		"wars": wars,
 		"selected": int(current.get("id", 0)),
 		"declare": owner.declare_candidates(),
-		"fronts": owner.front_rows(),
+		"fronts": owner.front_rows(int(current.get("id", -1))),
 		"front_source": owner._front_queried,
 	}
 

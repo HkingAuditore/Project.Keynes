@@ -167,7 +167,13 @@ void MilitaryCore::run_movement(const MilitaryWorldDigest &digest) {
                 const int32_t ctrl_next = controller_of(next);
                 const int32_t effective = ctrl_next >= 0 ? ctrl_next : owner_next;
                 if (effective >= 0 && effective != owner) {
-                    int32_t defender = has_hostile_adjacent_army(next, owner) ? effective : effective;
+                    if (corps_member(army_handle(slot)) && (a.target_cell[s] != next ||
+                        (a.stance[s] != MILITARY_STANCE_ADVANCE && a.stance[s] != MILITARY_STANCE_ASSAULT))) {
+                        a.path_cursor[s] = a.path_len[s];
+                        a.target_cell[s] = -1;
+                        break;
+                    }
+                    const int32_t defender = effective;
                     open_engagement(cur, next, slot, defender);
                     a.path_cursor[s] = a.path_len[s];
                     if (exploration_row_for_army(slot) >= 0) {

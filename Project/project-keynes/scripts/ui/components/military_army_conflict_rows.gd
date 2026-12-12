@@ -116,6 +116,7 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 				else Color(1, 1, 1, 0.72)
 	workspace._refresh_declare(data)
 	workspace._refresh_fronts(data)
+	workspace._front_command.refresh(workspace._vm, workspace._selected_war)
 
 # ── 宣战：邻国候选（真实领土图 + Country 名称）──────────────────────────
 
@@ -219,6 +220,7 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 static func _on_front_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	for row in workspace._war_data.get("fronts", []):
 		if String(row.id) == String(row_id):
+			workspace._front_command.focus(int(row.get("front_id", 0)))
 			var edge_key := int(row.get("edge_key", int(row.cell) * 6))
 			workspace.dossier_requested.emit("front", edge_key, int(row.cell))
 			return

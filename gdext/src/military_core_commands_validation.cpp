@@ -59,7 +59,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
     auto unit_ok = [&](int32_t unit) -> bool {
         return unit >= 0 && unit < (int32_t)_catalog.units.size();
     };
-    if (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_CORPS_REMOVE)
+    if (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER)
         return validate_corps(command, error);
     if (command.op >= MCMD_ARMY_STATION && command.op <= MCMD_ARMY_EXPLORE &&
         (corps_member(command.army) || ((command.op == MCMD_ARMY_TRANSFER || command.op == MCMD_ARMY_MERGE) &&

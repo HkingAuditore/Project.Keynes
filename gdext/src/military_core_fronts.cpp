@@ -80,7 +80,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (!_front_edges.empty()) ++_front_revision;
         for (auto key : _front_edges) _front_edge_set[key] = 0;
         _front_edges.clear(); _front_edge_pos.clear(); _fronts.clear();
-        for (auto &row : _corps) row.front = 0;
+        for (auto &row : _corps) if (row.front) { row.front = 0; row.recalling = true; }
         _front_recompute = 0;
         return;
     }
@@ -169,7 +169,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (group == assigned.end()) continue;
         for (auto *member : group->second) {
             auto &row = *member;
-            if (!war || !war->active) { row.front = 0; continue; }
+            if (!war || !war->active) { row.front = 0; row.recalling = true; continue; }
             if (overlap[i].size() == 1) {
                 row.front = next[overlap[i].begin()->first].id;
                 continue;
@@ -193,6 +193,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
                 if (!successor || rank < best) { best = rank; successor = f.id; }
             }
             row.front = successor;
+            if (!successor) row.activity = CORPS_CONTACT_LOST;
         }
     }
     std::sort(next.begin(), next.end(), [](const auto &a, const auto &b) { return a.id < b.id; });

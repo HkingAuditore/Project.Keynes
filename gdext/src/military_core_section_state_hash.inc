@@ -20,6 +20,8 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, row.incoming.size());
         for (auto v : row.incoming) h = mix_scalar<uint64_t>(h, v);
         h = mix_scalar<uint8_t>(h, row.closing);
+        h = mix_scalar<uint8_t>(h, row.recalling);
+        h = mix_scalar<uint8_t>(h, row.activity);
         h = mix_scalar<uint64_t>(h, row.returns.size());
         for (const auto &move : row.returns) {
             h = mix_scalar<uint64_t>(h, move.army);

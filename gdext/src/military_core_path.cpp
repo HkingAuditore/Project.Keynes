@@ -484,7 +484,7 @@ void MilitaryCore::bounded_dijkstra(int32_t source, int32_t country_slot, int32_
 // ============================================================== A*
 
 bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
-                             std::vector<int32_t> &out) {
+                             std::vector<int32_t> &out, bool transit_only) {
     out.clear();
     if (!army_alive(_armies, army_slot)) return false;
     if (target < 0 || target >= _terrain.cell_count) return false;
@@ -534,6 +534,7 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
         for (int32_t d = 0; d < 6; ++d) {
             const int32_t nb = _terrain.neighbors[(size_t)(base + d)];
             if (nb < 0) continue;
+            if (transit_only && !exploration_passable_for(nb, owner, digest)) continue;
             const int32_t cost = step_cost_q16(cell, nb, owner, digest);
             if (cost < 0) continue;
             const int32_t nb_state = nb;

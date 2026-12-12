@@ -25,6 +25,7 @@ const SHORT_HEIGHT := 520.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
+var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
 var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
@@ -115,6 +116,10 @@ func _ready() -> void:
 	%ArmiesPage.get_parent().add_child(_corps_page)
 	_corps_page.visible = false
 	_corps_page.submit = _request
+	_front_command.submit = _request
+	%WarPage.add_child(_front_command)
+	%WarPage.move_child(_front_command, %WarGrid.get_index() + 1)
+	_front_command.visible = false
 	_chapter_nav.set_chapters(_chapter_definitions(), _chapter)
 	_size_chapter_nav()
 	_chapter_nav.chapter_selected.connect(select_chapter)

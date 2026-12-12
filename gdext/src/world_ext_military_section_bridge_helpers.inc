@@ -153,6 +153,9 @@ const MilitaryOpName kMilitaryOps[] = {
     {"corps.template", MCMD_CORPS_TEMPLATE},
     {"corps.edit", MCMD_CORPS_EDIT},
     {"corps.remove", MCMD_CORPS_REMOVE},
+    {"corps.assign_front", MCMD_CORPS_ASSIGN_FRONT},
+    {"corps.recall", MCMD_CORPS_RECALL},
+    {"front.set_order", MCMD_FRONT_SET_ORDER},
     {"army.create", MCMD_ARMY_CREATE},
     {"army.station", MCMD_ARMY_STATION},
     {"army.transfer", MCMD_ARMY_TRANSFER},
@@ -530,6 +533,16 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
     command.unit_to = dict_i32(row, "unit_to", -1);
     command.count = dict_i64(row, "count", 0);
     command.value = dict_i64(row, "value", 0);
+    if (op >= MCMD_CORPS_ASSIGN_FRONT && op <= MCMD_FRONT_SET_ORDER) {
+        const char *field = op == MCMD_FRONT_SET_ORDER ? "order" : "corps_id";
+        if (!row.has(field) || row[field].get_type() != Variant::INT ||
+            (op != MCMD_CORPS_RECALL && (!row.has("front_id") || row["front_id"].get_type() != Variant::INT))) {
+            error = "front_bad_arguments"; return false;
+        }
+        command.count = dict_i64(row, field, -1);
+        command.other = uint64_t(dict_i64(row, "front_id", 0));
+        return true;
+    }
     if (op >= MCMD_CORPS_CREATE && op <= MCMD_CORPS_REMOVE) {
         command.count = dict_i64(row, "priority", 1);
         const String name = row.get("name", String());

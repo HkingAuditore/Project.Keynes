@@ -111,6 +111,11 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
             }
         }
         const auto closing = r.u8();
+        const auto recalling = r.u8(), activity = r.u8();
+        if (recalling > 1 || activity > CORPS_HOME_UNAVAILABLE || (row.is_template && activity) ||
+            (recalling && (closing || row.front || row.is_template))) return false;
+        row.recalling = recalling != 0;
+        row.activity = CorpsActivity(activity);
         const auto returning = r.u32();
         if (closing > 1 || (closing && (row.is_template || !row.quotas.empty() || row.front)) ||
             returning > row.armies.size() + row.incoming.size()) return false;

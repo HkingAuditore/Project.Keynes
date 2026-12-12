@@ -44,7 +44,7 @@ void advance_batches(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorld
                 army.path_len[slot] = army.path_cursor[slot] = 0;
                 army.target_cell[slot] = -1;
                 std::vector<int32_t> route;
-                if (core.find_path(slot, target, digest, route)) {
+                if (core.find_path(slot, target, digest, route, true)) {
                     core.assign_path(slot, route);
                     army.target_cell[slot] = target;
                 }
@@ -93,7 +93,7 @@ void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWo
                 std::sort(candidates.begin(), candidates.end());
                 std::vector<int32_t> path;
                 for (const auto &candidate : candidates) {
-                    if (!core.find_path(slot, candidate.second, digest, path)) continue;
+                    if (!core.find_path(slot, candidate.second, digest, path, true)) continue;
                     army.target_cell[slot] = candidate.second;
                     core.assign_path(slot, path);
                     break;
@@ -120,7 +120,7 @@ bool embark(MilitaryCore &core, MilitaryCorps &row, size_t src, int64_t count,
     if (slot < 0) return false;
     if (target >= 0 && target != home) {
         std::vector<int32_t> route;
-        if (!core.find_path(slot, target, digest, route)) {
+        if (!core.find_path(slot, target, digest, route, true)) {
             core.destroy_army(slot);
             return false;
         }
@@ -193,6 +193,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
     for (auto &row : _corps) {
         if (row.is_template) continue;
         if (!row.closing) advance_batches(*this, row, digest);
+        if (!row.closing) prepare_corps_orders(row, digest);
         plan_corps_returns(*this, row, digest);
         const auto owner = country_slot_for_handle(row.country);
         if (owner < 0 || row.quotas.empty()) continue;

@@ -551,6 +551,13 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 				int(args.get("upkeep_bp", -1)),
 				int(args.get("procurement_bp", -1)),
 			])
+		"military.corps.assign_front", "military.corps.recall":
+			entry["corps_id"] = args.corps_id
+			if args.has("front_id"):
+				entry["front_id"] = args.front_id
+		"military.front.set_order":
+			entry["front_id"] = args.front_id
+			entry["order"] = args.order
 		"military.corps.create", "military.corps.template", "military.corps.edit", "military.corps.remove":
 			entry["name"] = args.get("name", "")
 			entry["other"] = args.get("other", 0)

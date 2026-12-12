@@ -122,6 +122,36 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("both sides read the same war and explicit participants", country.get("fronts", []).size() == 1
 		and country.fronts[0].active and country.fronts[0].war_id == 1 and country.fronts[0].attacker_slot == country.country_slot
 		and country.fronts[0].defender_slot == enemy_slot and country.fronts[0].front_id == ids[0])
+	workspace.set_model({"military": {"snapshot": country, "available": true, "catalog": scenario._military.catalog(),
+		"map": map, "country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
+	workspace.select_chapter("war")
+	var command = workspace._front_command
+	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
+		and command._corps.item_count == 1 and not command._assign.disabled and command._orders[0].disabled)
+	clock.current_day = 5.0
+	command._assign.pressed.emit()
+	_expect("whole corps deployment admitted through workspace", "第 5 日" in command._feedback.text)
+	command._orders[1].pressed.emit()
+	_expect("front strategy admitted through workspace", "第 5 日" in command._feedback.text)
+	_expect("admission does not fabricate deployment", not scenario._military.country_snapshot(scenario._player).corps[0].front_id)
+	_publish_day(host, clock, 5)
+	_expect("orders settle on D5", await _wait_golden_read_boundary(host, scenario.economy, 5))
+	var deployed: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("D5 holds one stable assignment and one independent order", deployed.fronts.size() == 1
+		and deployed.fronts[0].order == 1 and deployed.corps[0].front_id == ids[0]
+		and scenario._military.country_snapshot(scenario._enemy).fronts[0].order == 0)
+	workspace.set_model({"military": {"snapshot": deployed, "available": true, "map": map,
+		"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
+	workspace.select_chapter("war")
+	_expect("assigned corps can be recalled even if contact is interrupted", not command._recall.disabled)
+	clock.current_day = 6.0
+	command._recall.pressed.emit()
+	_expect("corps recall admitted", "第 6 日" in command._feedback.text)
+	_publish_day(host, clock, 6)
+	_expect("recall settles on D6", await _wait_golden_read_boundary(host, scenario.economy, 6))
+	var recalled: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("recall preserves corps and quota", recalled.corps.size() == 1 and recalled.corps[0].front_id == 0
+		and recalled.corps[0].target_heads == 60)
 	workspace.queue_free()
 	player.queue_free()
 	return {}

@@ -136,6 +136,9 @@ const COMMAND_MILITARY_CORPS_CREATE := &"military.corps.create"
 const COMMAND_MILITARY_CORPS_TEMPLATE := &"military.corps.template"
 const COMMAND_MILITARY_CORPS_EDIT := &"military.corps.edit"
 const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
+const COMMAND_MILITARY_CORPS_ASSIGN_FRONT := &"military.corps.assign_front"
+const COMMAND_MILITARY_CORPS_RECALL := &"military.corps.recall"
+const COMMAND_MILITARY_FRONT_SET_ORDER := &"military.front.set_order"
 const COMMAND_MILITARY_ARMY_CREATE := &"military.army.create"
 
 const COMMAND_MILITARY_ARMY_STATION := &"military.army.station"
@@ -483,6 +486,14 @@ static func _validate_command_args(
 				var channel_bp := int(args[key])
 				if channel_bp < -1 or channel_bp > 10000:
 					return _result(false, "invalid_args", "军事通道份额必须在 0–100% 之间。")
+		COMMAND_MILITARY_CORPS_ASSIGN_FRONT, COMMAND_MILITARY_CORPS_RECALL, COMMAND_MILITARY_FRONT_SET_ORDER:
+			if id != COMMAND_MILITARY_CORPS_RECALL and (not args.get("front_id") is int or args.front_id <= 0):
+				return _result(false, "invalid_args", "请选择战线。")
+			if id == COMMAND_MILITARY_FRONT_SET_ORDER:
+				if not args.get("order") is int or args.order < 0 or args.order > 3:
+					return _result(false, "invalid_args", "请选择有效的战线指令。")
+			elif not args.get("corps_id") is int or args.corps_id <= 0:
+				return _result(false, "invalid_args", "请选择军团。")
 		COMMAND_MILITARY_CORPS_CREATE, COMMAND_MILITARY_CORPS_TEMPLATE, COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE:
 			var ref_id = args.get("other", 0)
 			if not ref_id is int or ref_id < 0 or (ref_id == 0 and id in [COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE]):

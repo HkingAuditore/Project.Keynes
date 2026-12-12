@@ -76,6 +76,9 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_CORPS_TEMPLATE = 46,
     MCMD_CORPS_EDIT = 47,
     MCMD_CORPS_REMOVE = 48,
+    MCMD_CORPS_ASSIGN_FRONT = 49, // count = corps id, other = front id
+    MCMD_CORPS_RECALL = 50,       // count = corps id
+    MCMD_FRONT_SET_ORDER = 51,    // count = strategy, other = front id
 };
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and
@@ -238,6 +241,7 @@ public:
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_training(const MilitaryWorldDigest &digest);
     void run_reequipment(const MilitaryWorldDigest &digest, int32_t country, bool upgrade_quality);
+    void prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldDigest &digest);
     void run_corps_reinforcement(const MilitaryWorldDigest &digest);
     void settle_corps_return(const MilitaryIntentReceipt &receipt);
     void settle_corps_embark(int32_t slot, int64_t committed);
@@ -314,7 +318,7 @@ public:
     }
     int64_t last_day() const { return _last_day; }
     bool find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
-                   std::vector<int32_t> &out);
+                   std::vector<int32_t> &out, bool transit_only = false);
     void bounded_dijkstra(int32_t source, int32_t country_slot, int32_t max_expansions,
                           const MilitaryWorldDigest &digest);           // fills _dij_* scratch
     void run_movement(const MilitaryWorldDigest &digest);

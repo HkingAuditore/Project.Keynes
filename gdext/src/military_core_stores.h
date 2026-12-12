@@ -14,7 +14,15 @@ struct MilitaryCorpsReturn {
     int64_t count = 0;
 };
 
+enum CorpsActivity : uint8_t {
+    CORPS_IDLE, CORPS_DEPLOYING, CORPS_HOLDING, CORPS_ADVANCING, CORPS_RECOVERING,
+    CORPS_CONTACT_LOST, CORPS_NO_ROUTE, CORPS_RETURNING, CORPS_PLANNING, CORPS_ENGAGED,
+    CORPS_AWAITING_PERSONNEL, CORPS_HOME_UNAVAILABLE,
+};
+
 struct MilitaryCorps {
+    bool recalling = false;
+    CorpsActivity activity = CORPS_IDLE;
     bool closing = false;
     std::vector<MilitaryCorpsReturn> returns;
     uint64_t id = 0;

@@ -1,0 +1,156 @@
+extends MilitaryFramePanel
+
+## Render one country publication. Selector metadata always stores the stable
+## 64-bit identity, not the row number, the displayed name or a map edge.
+const ORDERS := ["固守战线", "有限推进", "全面推进", "有序撤回"]
+const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "补给或战备不足，暂停推进", "接触中断",
+	"无可用路线", "撤回中", "等待规划路线", "交战中", "等待补员", "首都不可用，无法撤回"]
+var submit: Callable
+var _front := OptionButton.new()
+var _corps := OptionButton.new()
+var _summary := Label.new()
+var _status := Label.new()
+var _feedback := Label.new()
+var _assign := Button.new()
+var _recall := Button.new()
+var _orders: Array[Button] = []
+var _lines := {}
+var _groups := {}
+var _nation := 0
+
+
+func _ready() -> void:
+	content_margin = Vector4(14, 12, 14, 12)
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	add_child(body)
+	var top := HFlowContainer.new()
+	body.add_child(top)
+	var title := Label.new()
+	title.theme_type_variation = &"PKDossierKicker"
+	title.text = "战线指挥"
+	top.add_child(title)
+	top.add_child(_front)
+	body.add_child(_summary)
+	var orders := HFlowContainer.new()
+	body.add_child(orders)
+	for index in ORDERS.size():
+		var button := Button.new()
+		button.text = ORDERS[index]
+		button.pressed.connect(_order.bind(index))
+		orders.add_child(button)
+		_orders.append(button)
+	var deployment := HFlowContainer.new()
+	body.add_child(deployment)
+	deployment.add_child(_corps)
+	for choice in [_corps, _front]:
+		choice.custom_minimum_size.x = 224
+		choice.fit_to_longest_item = false
+		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		choice.item_selected.connect(func(_index): _show_selection())
+	_assign.text = "派往此线"
+	_assign.pressed.connect(_deploy)
+	_recall.text = "撤回军团"
+	_recall.pressed.connect(_return_home)
+	deployment.add_child(_assign)
+	deployment.add_child(_recall)
+	body.add_child(_status)
+	body.add_child(_feedback)
+	for label in [_summary, _status, _feedback]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback.theme_type_variation = &"PKDossierCaption"
+	_feedback.visible = false
+
+
+func _id(choice: OptionButton) -> int:
+	return int(choice.get_item_metadata(choice.selected)) if choice.selected >= 0 else 0
+
+
+func _options(choice: OptionButton, entries: Dictionary) -> void:
+	var previous := _id(choice)
+	choice.clear()
+	for id in entries:
+		choice.add_item(entries[id])
+		choice.set_item_metadata(choice.item_count - 1, id)
+		if id == previous:
+			choice.select(choice.item_count - 1)
+	choice.disabled = entries.is_empty()
+
+
+func refresh(vm, war: int) -> void:
+	var snap: Dictionary = vm.snapshot()
+	if _nation != int(snap.get("country", 0)):
+		_nation = int(snap.get("country", 0))
+		_front.clear()
+		_corps.clear()
+		_feedback.visible = false
+	_lines.clear()
+	_groups.clear()
+	var names := {}
+	var places := {}
+	for row in vm.front_rows(war):
+		places[row.front_id] = row.zone
+	for line in snap.get("fronts", []):
+		if line.war_id != war:
+			continue
+		_lines[line.front_id] = line
+		names[line.front_id] = "#%d · %s" % [line.front_id, places.get(line.front_id, "接触中断")]
+	_options(_front, names)
+	visible = not _lines.is_empty()
+	names.clear()
+	for group in snap.get("corps", []):
+		if group.closing:
+			continue
+		_groups[group.id] = group
+		names[group.id] = "#%d · %s" % [group.id, group.name if group.name else "未命名军团"]
+	_options(_corps, names)
+	_show_selection()
+
+
+func focus(id: int) -> void:
+	for index in _front.item_count:
+		if _front.get_item_metadata(index) == id:
+			_front.select(index)
+			_show_selection()
+			return
+
+
+func _show_selection() -> void:
+	var line: Dictionary = _lines.get(_id(_front), {})
+	if line.is_empty():
+		return
+	var roster := PackedStringArray()
+	for group in _groups.values():
+		if group.front_id == line.front_id:
+			roster.append("%s（%d 人）" % [group.name if group.name else "军团 #%d" % group.id, group.actual_heads])
+	var coverage := "尚未派遣军团" if roster.is_empty() else "、".join(roster)
+	_summary.text = "%s　·　%s　·　%s" % [ORDERS[line.order], "%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
+	for index in _orders.size():
+		_orders[index].disabled = not line.active or index == line.order
+	var selected: Dictionary = _groups.get(_id(_corps), {})
+	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
+	_recall.disabled = selected.is_empty() or not selected.front_id
+	if selected.is_empty():
+		_status.text = "先在「军团」页创建军团，再派往战线。"
+	else:
+		var destination := "战线 #%d" % selected.front_id if selected.front_id else "未派遣"
+		_status.text = "%s　·　%s　·　实到 %d / %d 人，另有 %d 人在途" % [destination, ACTIVITY[selected.activity],
+			selected.actual_heads, selected.target_heads, selected.incoming_heads]
+
+
+func _send(op: StringName, payload: Dictionary) -> void:
+	var result: Dictionary = submit.call(op, payload)
+	_feedback.text = result.get("message", "命令未受理。")
+	_feedback.visible = true
+
+
+func _deploy() -> void:
+	_send(&"military.corps.assign_front", {"front_id": _id(_front), "corps_id": _id(_corps)})
+
+
+func _return_home() -> void:
+	_send(&"military.corps.recall", {"corps_id": _id(_corps)})
+
+
+func _order(index: int) -> void:
+	_send(&"military.front.set_order", {"front_id": _id(_front), "order": index})
