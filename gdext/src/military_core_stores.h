@@ -223,6 +223,8 @@ struct MilitaryFront {
     int32_t war = -1;
     int64_t last_contact = -1;
     uint8_t orders[2] = {0, 0};
+    // Last conflicting order absorbed on this side. A fresh order acknowledges it.
+    uint64_t merged_from[2] = {0, 0};
     std::vector<uint32_t> edges;
 };
 

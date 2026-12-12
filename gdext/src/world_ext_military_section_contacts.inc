@@ -40,6 +40,11 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
     struct Side { uint64_t id; int32_t war, left, right; };
     std::unordered_map<uint32_t, Side> sides;
     Array fronts;
+    std::unordered_map<uint64_t, int32_t> coverage;
+    if (country >= 0) for (const auto &group : core._corps) {
+        if (group.front && !group.closing && core.country_slot_for_handle(group.country) == country)
+            ++coverage[group.front];
+    }
     for (const auto &f : core._fronts) {
         const auto *war = core.find_war_const(f.war);
         if (!war || !war->active) continue;
@@ -53,6 +58,9 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["attacker_slot"] = a;
             row["defender_slot"] = b;
             row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
+            row["merged_from"] = int64_t(f.merged_from[country == a ? 0 : 1]);
+            row["assigned_corps"] = coverage[f.id];
+            row["uncovered"] = active && coverage[f.id] == 0;
             row["last_contact"] = f.last_contact;
             row["active"] = active;
             row["edges"] = active ? int64_t(f.edges.size()) : 0;

@@ -604,6 +604,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     for (const auto &f : _fronts) {
         w.u64(f.id); w.i32(f.war); w.i64(f.last_contact);
         w.u8(f.orders[0]); w.u8(f.orders[1]);
+        for (auto id : f.merged_from) w.u64(id);
         w.u32(uint32_t(f.edges.size()));
         for (auto key : f.edges) w.u32(key);
     }

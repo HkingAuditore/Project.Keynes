@@ -81,7 +81,9 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     if (cmd.op == MCMD_FRONT_SET_ORDER) {
         auto &f = *std::lower_bound(_fronts.begin(), _fronts.end(), cmd.other,
             [](const auto &front, uint64_t id) { return front.id < id; });
-        f.orders[find_war_const(f.war)->attacker_handle == cmd.country ? 0 : 1] = uint8_t(cmd.count);
+        const int side = find_war_const(f.war)->attacker_handle == cmd.country ? 0 : 1;
+        f.orders[side] = uint8_t(cmd.count);
+        f.merged_from[side] = 0;
         return;
     }
     if (cmd.op == MCMD_CORPS_ASSIGN_FRONT || cmd.op == MCMD_CORPS_RECALL) {

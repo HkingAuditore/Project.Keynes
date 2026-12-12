@@ -139,13 +139,17 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
     tmp._next_front_id = r.u64();
     const auto count = r.u32();
     if (!tmp._next_front_id || tmp._next_front_id > INT64_MAX || count > kMaxRows ||
-        count > r.section_remaining() / 30) return false;
+        count > r.section_remaining() / 46) return false;
     std::vector<uint8_t> used(count ? tmp.terrain().neighbors.size() : 0, 0);
     uint64_t previous = 0;
     for (uint32_t i = 0; i < count; ++i) {
         MilitaryFront f;
         f.id = r.u64(); f.war = r.i32(); f.last_contact = r.i64();
         f.orders[0] = r.u8(); f.orders[1] = r.u8();
+        for (auto &id : f.merged_from) {
+            id = r.u64();
+            if (id >= tmp._next_front_id || id == f.id) return false;
+        }
         const auto n = r.u32();
         const auto *war = tmp.find_war_const(f.war);
         if (!war || !war->active || f.id <= previous || f.id >= tmp._next_front_id ||
@@ -166,6 +170,11 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
             f.edges.push_back(key);
         }
         tmp._fronts.push_back(std::move(f));
+    }
+    for (const auto &f : tmp._fronts) for (auto id : f.merged_from) if (id) {
+        const auto it = std::lower_bound(tmp._fronts.begin(), tmp._fronts.end(), id,
+            [](const auto &row, uint64_t value) { return row.id < value; });
+        if (it != tmp._fronts.end() && it->id == id) return false;
     }
     return r.ok();
 }

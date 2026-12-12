@@ -114,6 +114,26 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(unit >= 0, "staffed corps for automatic orders");
     auto &formation = core._armies;
     core._corps[0].armies.push_back(core.army_handle(unit));
+    // A nearby but flooded contact must not strand an entire deployed corps.
+    {
+        auto routing = core;
+        auto view = sim.dg;
+        const auto alternate = cell_at(9, 5);
+        view.cell_owner_slot[alternate] = 0;
+        view.cell_owner_slot[t.neighbors[alternate * 6]] = 1;
+        routing._terrain.cover[a] = 5;
+        routing._fronts[0].edges.push_back(uint32_t(alternate * 6));
+        routing._fronts[0].orders[0] = 0;
+        routing.prepare_corps_orders(routing._corps[0], view);
+        ST_CHECK(routing._armies.target_cell[unit] == alternate && routing._path_daily_requests[0] == 1,
+            "one route request chooses a reachable contact rather than the nearest blocked one");
+        routing._corps[0].recalling = true;
+        view.cell_owner_slot[home] = 1;
+        view.cell_population[alternate] = 50;
+        routing.prepare_corps_orders(routing._corps[0], view);
+        ST_CHECK(routing._armies.target_cell[unit] == alternate && routing._corps[0].recalling,
+            "lost capital redirects recall to a controlled populated post");
+    }
     auto execute = [&](int strategy) {
         order.count = strategy; core.apply_command(order, 2);
         core.prepare_corps_orders(core._corps[0], sim.dg);
@@ -135,15 +155,58 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
              "ordered withdrawal returns home without disbanding or losing assignment");
     order.count = 2; core.apply_command(order, 2);
     order.country = handle_for(1); order.count = 1; core.apply_command(order, 2);
+    const auto before_split = core.encode();
+    MilitaryCore branch = core;
+    ST_CHECK(branch.restore(before_split.data(), before_split.size(), sim.error), "load before split");
     owners[middle] = -1;
     step(2);
+    {
+        auto isolated = branch;
+        auto defender = row;
+        defender.id = isolated._next_corps_id++; defender.country = handle_for(1); defender.front = id;
+        const auto member = make_exploration_army(isolated, 1, middle, 9);
+        ST_CHECK(member >= 0, "split reachability fixture");
+        defender.armies.push_back(isolated.army_handle(member));
+        isolated._corps.push_back(defender);
+        const int32_t blocked = t.neighbors[core._fronts[0].edges.front()];
+        isolated._terrain.cover[blocked] = 5;
+        isolated._last_day = 2;
+        std::vector<MilitaryIntent> ignored;
+        isolated.run_wars(sim.dg, ignored);
+        ST_CHECK(isolated._corps.back().front == core._fronts[1].id && isolated._corps.back().armies == defender.armies,
+            "split sends the whole corps to the reachable flank instead of the blocked primary flank");
+    }
+    std::vector<MilitaryIntent> replay_out;
+    branch._last_day = 2;
+    branch.run_wars(sim.dg, replay_out);
+    ST_CHECK(branch.encode() == core.encode(), "cold split reproduces orders, membership and ids");
     ST_CHECK(core._fronts.size() == 2 && core._fronts[0].id == id && core._fronts[1].orders[0] == 2 &&
              core._fronts[1].orders[1] == 1 && core._corps.size() == 1 && core._corps[0].front == id,
              "non-adjacent sides split; both commands inherited without cloning corps");
     core._corps[0].front = core._fronts[1].id;
+    auto conflict = order;
+    conflict.other = core._fronts[1].id; conflict.count = 3;
+    core.apply_command(conflict, 2);
+    const auto absorbed = core._fronts[1].id;
+    const auto after_split = core.encode();
+    ST_CHECK(branch.restore(after_split.data(), after_split.size(), sim.error), "load after split");
+    const auto people = core.country_soldiers(0);
     owners[middle] = 1;
     step(3);
+    branch._last_day = 3;
+    branch.run_wars(sim.dg, replay_out);
+    ST_CHECK(branch.encode() == core.encode() && core.country_soldiers(0) == people &&
+        core._corps[0].armies.size() == 1 && core._corps[0].armies[0] == core.army_handle(unit),
+        "cold merge conserves all personnel and does not clone member handles");
+    ST_CHECK(core._fronts[0].orders[1] == 1 && core._fronts[0].orders[0] == 2,
+        "strongest overlap retains both primary commands");
     ST_CHECK(core._fronts.size() == 1 && core._corps[0].front == id, "merge remaps whole corps");
+    ST_CHECK(core._fronts[0].merged_from[1] == absorbed && !core._fronts[0].merged_from[0],
+        "only the affected side receives a merge conflict notice");
+    branch._fronts[0].merged_from[1] = id;
+    auto bad_notice = branch.encode();
+    ST_CHECK(!core.restore(bad_notice.data(), bad_notice.size(), sim.error) && core._fronts[0].merged_from[1] == absorbed,
+        "self-referential merge notice rejected atomically");
     core._corps[0].front = core._next_front_id;
     const auto orphan = core.encode();
     core._corps[0].front = id;
@@ -156,6 +219,8 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     const auto mismatch = std::mismatch(saved.begin(), saved.end(), loaded.begin(), loaded.end());
     ST_CHECK(saved == loaded, "front continuation mismatch at " + std::to_string(mismatch.first - saved.begin()));
     ST_CHECK(before_load_edges.size() == 8 && core.front_edges() == before_load_edges, "four contacts including home flank survive cold load");
+    core.apply_command(order, 3);
+    ST_CHECK(!core._fronts[0].merged_from[1], "an explicit strategy acknowledges the merge notice");
     owners[middle] = owners[far] = owners[b] = -1;
     step(4); step(5); step(6);
     ST_CHECK(core._fronts.size() == 1 && core.front_edges().empty() && core._corps[0].front == id, "three idle grace days");

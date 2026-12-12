@@ -156,6 +156,23 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         claimed[i] = true;
     }
     for (auto &f : next) if (!f.id) f.id = _next_front_id++;
+    // Preserve an unacknowledged notice only on the surviving identity. In a
+    // simultaneous split and merge, compare against the actual ID donor, not
+    // the first candidate (its ID may have been claimed by another child).
+    for (auto [score, i, j] : matches) {
+        auto &f = next[j];
+        if (f.id != _fronts[i].id) continue;
+        for (int side : {0, 1}) {
+            f.orders[side] = _fronts[i].orders[side];
+            f.merged_from[side] = _fronts[i].merged_from[side];
+        }
+    }
+    for (auto [score, i, j] : matches) {
+        auto &f = next[j];
+        if (claimed[i] || overlap[i].size() != 1) continue;
+        for (int side : {0, 1})
+            if (f.orders[side] != _fronts[i].orders[side]) f.merged_from[side] = _fronts[i].id;
+    }
     std::map<uint64_t, std::vector<MilitaryCorps *>> assigned;
     for (auto &row : _corps) if (row.front) assigned[row.front].push_back(&row);
     for (size_t i = 0; i < _fronts.size(); ++i) {
@@ -174,22 +191,48 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
                 row.front = next[overlap[i].begin()->first].id;
                 continue;
             }
+            // Each occupied origin votes with actual heads for its cheapest
+            // reachable successor. Shared landing cells credit every incident
+            // child. In-transit replacements follow the corps, not vice versa.
+            const bool left = row.country == war->attacker_handle;
+            std::map<int32_t, std::vector<size_t>> landing;
+            for (const auto &pair : overlap[i]) {
+                for (auto key : next[pair.first].edges) {
+                    auto &children = landing[left ? int32_t(key / 6) : _terrain.neighbors[key]];
+                    if (children.empty() || children.back() != pair.first) children.push_back(pair.first);
+                }
+            }
+            std::vector<int32_t> goals;
+            for (const auto &entry : landing) goals.push_back(entry.first);
+            std::map<int32_t, std::pair<int32_t, int64_t>> origins;
+            for (auto handle : row.armies) {
+                int32_t slot = -1;
+                if (!resolve_army(handle, slot)) continue;
+                auto &origin = origins[_armies.cell[slot]];
+                origin.first = slot;
+                origin.second += _armies.cached_headcount[slot];
+            }
+            std::map<size_t, int64_t> supported;
+            for (const auto &[cell, origin] : origins) {
+                if (goals.empty()) break;
+                std::vector<int32_t> path;
+                if (!find_path(origin.first, goals.front(), digest, path, true, &goals)) continue;
+                for (auto child : landing.at(path.empty() ? cell : path.back())) supported[child] += origin.second;
+            }
             uint64_t successor = 0;
-            std::tuple<int64_t, int64_t, uint64_t> best;
+            std::tuple<int64_t, int64_t, int64_t, uint64_t> best;
             for (auto [j, score] : overlap[i]) {
                 const auto &f = next[j];
                 int64_t distance = 0;
-                for (auto handle : row.armies) {
-                    int32_t slot = -1;
-                    if (!resolve_army(handle, slot)) continue;
+                for (const auto &entry : origins) {
                     int32_t nearest = INT32_MAX;
                     for (auto key : f.edges) {
-                        const auto cell = row.country == war->attacker_handle ? int32_t(key / 6) : _terrain.neighbors[key];
-                        nearest = std::min(nearest, cell_distance(_armies.cell[slot], cell));
+                        const auto cell = left ? int32_t(key / 6) : _terrain.neighbors[key];
+                        nearest = std::min(nearest, cell_distance(entry.first, cell));
                     }
                     distance += nearest;
                 }
-                auto rank = std::make_tuple(distance, -score, f.id);
+                auto rank = std::make_tuple(-supported[j], distance, -score, f.id);
                 if (!successor || rank < best) { best = rank; successor = f.id; }
             }
             row.front = successor;

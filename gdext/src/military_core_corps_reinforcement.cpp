@@ -87,16 +87,14 @@ void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWo
                 if (friendly(army.target_cell[slot]) && army.path_cursor[slot] < army.path_len[slot]) continue;
                 army.path_len[slot] = army.path_cursor[slot] = 0;
                 army.target_cell[slot] = -1;
-                std::vector<std::pair<int32_t, int32_t>> candidates;
+                std::vector<int32_t> candidates;
                 for (int32_t to = 0; to < core.terrain().cell_count; ++to)
-                    if (friendly(to)) candidates.emplace_back(core.cell_distance(cell, to), to);
-                std::sort(candidates.begin(), candidates.end());
+                    if (friendly(to)) candidates.push_back(to);
                 std::vector<int32_t> path;
-                for (const auto &candidate : candidates) {
-                    if (!core.find_path(slot, candidate.second, digest, path, true)) continue;
-                    army.target_cell[slot] = candidate.second;
+                if (!candidates.empty() && core.find_path(slot, candidates.front(), digest, path, true,
+                        candidates.size() > 1 ? &candidates : nullptr) && !path.empty()) {
+                    army.target_cell[slot] = path.back();
                     core.assign_path(slot, path);
-                    break;
                 }
                 continue;
             }

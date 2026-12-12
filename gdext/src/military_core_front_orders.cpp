@@ -36,6 +36,28 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         const int32_t slot = controller_of(cell);
         return slot >= 0 ? slot : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
     };
+    const bool capital_available = returning && size_t(home) < d.cell_owner_slot.size() &&
+        d.cell_owner_slot[home] == owner && control(home) == owner && passable_for(home, owner, d);
+    std::vector<int32_t> destinations;
+    if (returning && !capital_available) {
+        for (int32_t c = 0; c < _terrain.cell_count; ++c)
+            if (size_t(c) < d.cell_owner_slot.size() && d.cell_owner_slot[c] == owner && control(c) == owner &&
+                size_t(c) < d.cell_population.size() && d.cell_population[c] > 0 && passable_for(c, owner, d))
+                destinations.push_back(c);
+    } else if (returning) destinations.push_back(home);
+    std::vector<std::pair<int32_t, int32_t>> contacts;
+    if (!returning && front && war) {
+        for (auto key : front->edges) {
+            const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
+            const auto ours = left ? x : y, theirs = left ? y : x;
+            if (control(ours) == owner && control(theirs) == (left ? war->defender_slot : war->attacker_slot))
+                contacts.emplace_back(ours, theirs);
+        }
+        std::sort(contacts.begin(), contacts.end());
+        for (auto [ours, theirs] : contacts)
+            if (destinations.empty() || destinations.back() != ours) destinations.push_back(ours);
+    }
+    const auto is_goal = [&](int32_t c) { return std::binary_search(destinations.begin(), destinations.end(), c); };
     bool all_home = true;
     row.activity = row.front && row.armies.empty() ? CORPS_AWAITING_PERSONNEL : CORPS_IDLE;
     auto report = [&](CorpsActivity state) {
@@ -48,7 +70,7 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         if (!resolve_army(handle, s)) continue;
         auto &a = _armies;
         const auto cell = a.cell[s];
-        if (cell != home || a.engagement[s] >= 0) all_home = false;
+        if (returning && (!is_goal(cell) || a.engagement[s] >= 0)) all_home = false;
         if (army_lane_pending(s) || a.stance[s] == MILITARY_STANCE_RETREAT ||
             std::any_of(row.returns.begin(), row.returns.end(), [handle](const auto &r) { return r.army == handle; })) continue;
         if (a.engagement[s] >= 0) {
@@ -62,49 +84,38 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         if (!returning && (!war || front->last_contact < d.day - 1)) {
             stop(a, s); report(CORPS_CONTACT_LOST); continue;
         }
-        int32_t target = home;
-        int32_t peer = -1;
-        if (returning) {
-            if (home < 0 || control(home) != owner) {
-                stop(a, s); report(CORPS_HOME_UNAVAILABLE); continue;
-            }
-            if (cell == home) { stop(a, s); continue; }
-        } else {
-            std::tuple<int32_t,int32_t,int32_t> best;
-            for (auto key : front->edges) {
-                const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
-                const auto ours = left ? x : y, theirs = left ? y : x;
-                if (control(ours) != owner || control(theirs) != (left ? war->defender_slot : war->attacker_slot)) continue;
-                const auto rank = std::make_tuple(cell_distance(cell, ours), ours, theirs);
-                if (peer < 0 || rank < best) { best = rank; target = ours; peer = theirs; }
-            }
-            if (peer < 0) { stop(a, s); report(CORPS_CONTACT_LOST); continue; }
-            if (target == cell) {
-                if (!order) { stop(a, s); report(CORPS_HOLDING); continue; }
-                const auto ready = std::min({a.supply_ratio_q16[s], a.ration_ratio_q16[s],
-                                             a.organization_q16[s], a.morale_q16[s]});
-                if (ready < MILITARY_Q16 * (order == 1 ? 3 : 1) / 4) {
-                    stop(a, s); report(CORPS_RECOVERING); continue;
-                }
-                target = peer;
-            }
+        if (destinations.empty()) {
+            stop(a, s); report(returning ? CORPS_HOME_UNAVAILABLE : CORPS_CONTACT_LOST); continue;
         }
-        const bool advance = target == peer;
+        const bool advance = is_goal(cell);
+        int32_t target = a.target_cell[s];
+        if (advance) {
+            if (returning) { stop(a, s); continue; }
+            if (!order) { stop(a, s); report(CORPS_HOLDING); continue; }
+            const auto ready = std::min({a.supply_ratio_q16[s], a.ration_ratio_q16[s],
+                                         a.organization_q16[s], a.morale_q16[s]});
+            if (ready < MILITARY_Q16 * (order == 1 ? 3 : 1) / 4) {
+                stop(a, s); report(CORPS_RECOVERING); continue;
+            }
+            auto edge = std::lower_bound(contacts.begin(), contacts.end(), std::make_pair(cell, -1));
+            while (edge != contacts.end() && edge->first == cell && step_cost_q16(cell, edge->second, owner, d) < 0) ++edge;
+            if (edge == contacts.end() || edge->first != cell) { stop(a, s); report(CORPS_NO_ROUTE); continue; }
+            target = edge->second;
+            if (a.target_cell[s] != target || a.path_cursor[s] >= a.path_len[s]) assign_path(s, {target});
+        } else if (!is_goal(target) || a.path_cursor[s] >= a.path_len[s]) {
+            std::vector<int32_t> path;
+            const bool deferred = size_t(owner) < _path_daily_requests.size() &&
+                _path_daily_requests[owner] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY;
+            if (deferred || !find_path(s, destinations.front(), d, path, true,
+                destinations.size() > 1 ? &destinations : nullptr) || path.empty()) {
+                stop(a, s); report(deferred ? CORPS_PLANNING : CORPS_NO_ROUTE); continue;
+            }
+            target = path.back();
+            assign_path(s, path);
+        }
+        a.target_cell[s] = target;
         if (a.stance[s] != MILITARY_STANCE_EMBARKED)
             a.stance[s] = !advance ? MILITARY_STANCE_HOLD : order == 1 ? MILITARY_STANCE_ADVANCE : MILITARY_STANCE_ASSAULT;
-        if (a.target_cell[s] != target || a.path_cursor[s] >= a.path_len[s]) {
-            std::vector<int32_t> path;
-            if (advance && step_cost_q16(cell, target, owner, d) >= 0) path.push_back(target);
-            else if (advance || !find_path(s, target, d, path, true)) {
-                stop(a, s);
-                const bool deferred = size_t(owner) < _path_daily_requests.size() &&
-                    _path_daily_requests[owner] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY;
-                report(deferred ? CORPS_PLANNING : CORPS_NO_ROUTE);
-                continue;
-            }
-            assign_path(s, path);
-            a.target_cell[s] = target;
-        }
         report(returning ? CORPS_RETURNING : advance ? CORPS_ADVANCING : CORPS_DEPLOYING);
     }
     if (row.recalling && all_home && row.incoming.empty()) row.recalling = false;

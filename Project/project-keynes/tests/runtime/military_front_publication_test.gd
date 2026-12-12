@@ -14,13 +14,17 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var map := host.current_map()
 	var neighbors := map.neighbor_indices_packed()
 	var adjacent := -1
+	var next_contact := -1
 	for direction in 6:
 		var cell := neighbors[scenario._capital * 6 + direction]
 		if cell >= 0 and map.is_water_arr[cell] == 0 and map.country_slot_arr[cell] < 0:
-			adjacent = cell
-			break
-	_expect("fixture has neutral land next to the capital", adjacent >= 0)
-	if adjacent < 0:
+			if adjacent < 0:
+				adjacent = cell
+			else:
+				next_contact = cell
+				break
+	_expect("fixture has two neutral contacts next to the capital", adjacent >= 0 and next_contact >= 0)
+	if adjacent < 0 or next_contact < 0:
 		return {}
 	var player := PlayerController.new()
 	root.add_child(player)
@@ -61,6 +65,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				"country": scenario._player, "int_pairs": PackedInt32Array([0, 60])}])
 			_expect("locked unit refused in corps quotas", locked.get("code") == "technology_locked")
 		if day == 3:
+			# Uninhabited cells revert the following day. Keep the contact live
+			# on D5 with the next edge, and back on the original edge on D6.
+			scenario._transfer(next_contact, scenario._enemy, 5)
 			var ticket: Dictionary = scenario._military.declare_war_forced(scenario._player, scenario._enemy)
 			_expect("declaration admitted for D4", ticket.get("effective_day") == 4)
 	var country: Dictionary = scenario._military.country_snapshot(scenario._player)
@@ -128,6 +135,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders[0].disabled)
+	_expect("uncovered front is flagged before deployment", country.fronts[0].get("uncovered") == true
+		and country.fronts[0].get("assigned_corps") == 0 and "无人覆盖" in command._summary.text)
 	for op in ["army.move", "army.area_control", "army.stance", "army.split", "army.merge", "army.create"]:
 		var denied: Dictionary = scenario._military.submit([{"op": op, "country": scenario._player, "army": 1, "cell": adjacent}])
 		_expect("normal route refuses %s" % op, not denied.ok and denied.code == "front_command_required")
@@ -136,6 +145,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("player commands cannot opt into low level fixtures", not forged.ok and forged.code == "front_command_required")
 	var no_scout: Dictionary = scenario._military.submit([{"op": "scout.create", "country": scenario._player, "cell": scenario._capital}])
 	_expect("war forbids independent scouting", not no_scout.ok and no_scout.code == "front_command_required")
+	scenario._transfer(adjacent, scenario._enemy, 6)
 	clock.current_day = 5.0
 	command._assign.pressed.emit()
 	_expect("whole corps deployment admitted through workspace", "第 5 日" in command._feedback.text)
@@ -145,6 +155,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_publish_day(host, clock, 5)
 	_expect("orders settle on D5", await _wait_golden_read_boundary(host, scenario.economy, 5))
 	var deployed: Dictionary = scenario._military.country_snapshot(scenario._player)
+	print("COVERAGE_D5 ", deployed.fronts, " enemy=", scenario._military.country_snapshot(scenario._enemy).fronts)
+	_expect("only the assigning country clears the coverage alert", deployed.fronts[0].get("uncovered") == false
+		and deployed.fronts[0].get("assigned_corps") == 1
+		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("uncovered") == true)
 	_expect("D5 holds one stable assignment and one independent order", deployed.fronts.size() == 1
 		and deployed.fronts[0].order == 1 and deployed.corps[0].front_id == ids[0]
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].order == 0)
@@ -158,8 +172,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_publish_day(host, clock, 6)
 	_expect("recall settles on D6", await _wait_golden_read_boundary(host, scenario.economy, 6))
 	var recalled: Dictionary = scenario._military.country_snapshot(scenario._player)
+	print("COVERAGE_D6 ", recalled.fronts)
+	_expect("recall restores the uncovered alert", recalled.fronts[0].get("uncovered") == true)
 	_expect("recall preserves corps and quota", recalled.corps.size() == 1 and recalled.corps[0].front_id == 0
 		and recalled.corps[0].target_heads == 60)
+	_publish_day(host, clock, 7)
+	_expect("contact expires on D7", await _wait_golden_read_boundary(host, scenario.economy, 7))
+	var dormant: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1
+		and dormant.fronts[0].front_id == ids[0] and not dormant.fronts[0].active and not dormant.fronts[0].uncovered)
 	workspace.queue_free()
 	player.queue_free()
 	return {}

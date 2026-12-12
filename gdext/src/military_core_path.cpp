@@ -484,7 +484,8 @@ void MilitaryCore::bounded_dijkstra(int32_t source, int32_t country_slot, int32_
 // ============================================================== A*
 
 bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
-                             std::vector<int32_t> &out, bool transit_only) {
+                             std::vector<int32_t> &out, bool transit_only,
+                             const std::vector<int32_t> *sorted_goals) {
     out.clear();
     if (!army_alive(_armies, army_slot)) return false;
     if (target < 0 || target >= _terrain.cell_count) return false;
@@ -492,13 +493,18 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
     if (owner < 0) return false;
     const int32_t src = _armies.cell[(size_t)army_slot];
     if (src < 0 || src >= _terrain.cell_count) return false;
-    if (src == target) return true;
+    // Multi-goal transit uses one bounded search and a stable cell-ID tie
+    // break. A blocked near endpoint cannot consume the entire request budget.
+    const auto reached = [&](int32_t cell) {
+        return sorted_goals ? std::binary_search(sorted_goals->begin(), sorted_goals->end(), cell) : cell == target;
+    };
+    if (reached(src)) return true;
     // A per-country daily request budget (design 21.3): extra requests are
     // deferred, which the UI shows as "planning".
     const size_t slot_index = (size_t)owner;
     if (_path_daily_requests.size() <= slot_index) _path_daily_requests.resize(slot_index + 1, 0);
     if (_path_daily_requests[slot_index] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY) return false;
-    if (!passable_for(target, owner, digest)) return false;
+    if (!sorted_goals && !passable_for(target, owner, digest)) return false;
     ++_path_daily_requests[slot_index];
 
     const int32_t n = _terrain.cell_count;
@@ -506,7 +512,8 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
     // cell; enterability is decided inside step_cost_q16/passable_for.
     PathScratch &s = scratch();
     s.ensure((size_t)n);
-    auto heuristic = [this, target](int32_t cell) -> int32_t {
+    auto heuristic = [this, target, sorted_goals](int32_t cell) -> int32_t {
+        if (sorted_goals) return 0;
         const int32_t dist = cell_distance(cell, target);
         return dist > kMaxPathNodes ? 0x07FFFFF0 : dist * kOne;
     };
@@ -525,7 +532,7 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
         s.closed[(size_t)e.node] = 1;
         ++expansions;
         const int32_t cell = e.node;
-        if (cell == target) {
+        if (reached(cell)) {
             found = true;
             target_state = e.node;
             break;

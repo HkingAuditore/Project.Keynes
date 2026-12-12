@@ -31,6 +31,7 @@ func _ready() -> void:
 	title.text = "战线指挥"
 	top.add_child(title)
 	top.add_child(_front)
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_summary)
 	var orders := HFlowContainer.new()
 	body.add_child(orders)
@@ -125,8 +126,12 @@ func _show_selection() -> void:
 			roster.append("%s（%d 人）" % [group.name if group.name else "军团 #%d" % group.id, group.actual_heads])
 	var coverage := "尚未派遣军团" if roster.is_empty() else "、".join(roster)
 	_summary.text = "%s　·　%s　·　%s" % [ORDERS[line.order], "%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
+	if line.get("uncovered", false):
+		_summary.text += "\n无人覆盖：请派遣军团。其他战线的军团不会自动调来。"
+	if line.get("merged_from", 0):
+		_summary.text += "\n战线 #%d 已并入，原指令不同。保留本线的「%s」。" % [line.merged_from, ORDERS[line.order]]
 	for index in _orders.size():
-		_orders[index].disabled = not line.active or index == line.order
+		_orders[index].disabled = not line.active or (index == line.order and not line.get("merged_from", 0))
 	var selected: Dictionary = _groups.get(_id(_corps), {})
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
 	_recall.disabled = selected.is_empty() or not selected.front_id

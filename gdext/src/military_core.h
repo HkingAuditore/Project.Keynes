@@ -324,7 +324,8 @@ public:
     }
     int64_t last_day() const { return _last_day; }
     bool find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
-                   std::vector<int32_t> &out, bool transit_only = false);
+                   std::vector<int32_t> &out, bool transit_only = false,
+                   const std::vector<int32_t> *sorted_goals = nullptr);
     void bounded_dijkstra(int32_t source, int32_t country_slot, int32_t max_expansions,
                           const MilitaryWorldDigest &digest);           // fills _dij_* scratch
     void run_movement(const MilitaryWorldDigest &digest);
