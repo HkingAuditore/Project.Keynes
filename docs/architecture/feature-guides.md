@@ -1521,3 +1521,7 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 - **前台只读已发布帧并转发请求**:`preview_cell_assignment`(`NativeCountryRuntime`,worker 权威下读已发布快照)返回逐格的接受与拒绝原因、`legal_frontier`、连带解除、飞地、费用与可负担性;`district_boundary_brush_routes.gd` 只整理点击、请求预览、转发确认。进入方式:政务「行政区划」卡片的「调整边界」(以 `moving_district_id = -district_id` 复用规划模式的停靠、叠加层与悬停分发)。确认条 `district_boundary_bar.gd` 在地图下方;已提交的地块在次日生效前不可再选,避免重复收费。
 - **存档**:PKCN v18 在区划段之后写锁定段(`u64 count`、`i64 admin_cash_spent_total`、按地块严格递增的 `(i32 cell, i32 district_id)`);读档整段校验后一次安装,`count`、乱序、重复、未知区划、负累计一律整段拒绝。v17 及更早读入时锁定为空。状态哈希仅在存在锁定或支出时才混入,无锁定的存档保持原哈希。
 - **必跑验证**:`gdext/tests/country_admin_district_assignment_test.cpp`(求解器与纯函数)、`tests/country/country_district_assignment_test.gd`(参考路径)、`tests/country/country_district_assignment_worker_test.gd`(后台执行器路径)、`tests/economy/economy_shared_market_test.gd`(含行政支出守恒)、`tests/ui/district_boundary_routes_test.gd`、`tests/ui/admin_district_ui_flow_test.gd`、`tools/ci/check_world_ext_bindings.py`、`tools/ci/check_save_contracts.py`、`tools/ci/check_size_ratchet.py`。
+
+### 军事 2.0：官营保障设施
+
+`military_catalog_schema.gd` 角色 3–5 对应经济角色 4–6，目录编译逐项核对；它们不占兵营档位，不改变施工并发槽数，不使用军校回退值。兵站 `army_depot` 仍为兵营。竣工座数由当日经济账本按地块、角色、等级聚合，按独立建筑维护组结算。建筑数据改动后运行 `res://tools/prebake_loading_catalogs.gd` 并验证 `military_supply_catalog_test`、`military_facility_ledger_test` 与 `military_cell_ledger_test`。
