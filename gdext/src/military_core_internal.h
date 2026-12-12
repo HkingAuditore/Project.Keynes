@@ -316,7 +316,9 @@ inline void military_for_each_lot_ordered(const MilitaryCore &core, uint8_t kind
     chain.clear();
     for (int32_t i = military_lot_head(core, kind, loc); i >= 0;
          i = (size_t)i < core._lot_next.size() ? core._lot_next[(size_t)i] : -1) {
-        chain.push_back(i);
+        // Freed rows can still be linked until reuse. Visiting them books
+        // personnel into an inactive lot when a formation slot is recycled.
+        if (military_lot_matches(core, i, kind, loc)) chain.push_back(i);
     }
     if (O == MILITARY_LOT_ASC) {
         for (size_t k = chain.size(); k-- > 0;) fn(chain[k]);

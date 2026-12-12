@@ -708,8 +708,14 @@ bool MilitaryCore::self_test(std::string &report) {
         c._lots.free_list.push_back(old);
         const int32_t reused = c.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 0, 0, 256);
         c._lots.count[(size_t)reused] = 3;
-        ST_CHECK(reused == old && c._lots.active[(size_t)old] == 0,
-            "inactive linked slot reuse keeps original mutation semantics");
+        ST_CHECK(reused == old && c._lots.active[(size_t)old] == 1 && c._lots.free_list.empty() &&
+            c.present_for_cell(cell) == 3, "reused slot must be live and counted exactly once");
+        // Retain the legacy continuation fixture explicitly: an inactive but
+        // still linked row with a nonzero payload must round-trip verbatim,
+        // but must never be offered to consumers or counted in the roster.
+        c._lots.active[(size_t)old] = 0;
+        c._lots.free_list.push_back(old);
+        ST_CHECK(c.present_for_cell(cell) == 0, "inactive linked payload is not a live soldier");
         const auto bytes = c.encode();
         MilitaryCore copy;
         std::string error;

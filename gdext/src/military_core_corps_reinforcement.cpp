@@ -219,6 +219,8 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
     std::map<std::tuple<int32_t, int32_t, int32_t>, int64_t> reserved;
     for (const auto &order : _training)
         reserved[{order.cell, order.country_slot, order.from_unit}] += order.count;
+    struct Source { size_t lot; int64_t free; };
+    std::map<Key, std::vector<Source>> sources;
     std::map<int32_t, int64_t> available;
     for (size_t i = 0; i < _lots.active.size(); ++i) {
         if (!_lots.active[i] || _lots.location_kind[i] != MILITARY_LOT_GARRISON || _lots.count[i] <= 0) continue;
@@ -233,25 +235,41 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         training -= locked;
         const auto posted = digest.cell_soldiers[cell];
         auto &limit = available.emplace(cell, posted - std::max<int64_t>(1, posted / 10)).first->second;
-        int64_t supply = std::min(limit, _lots.count[i] - locked);
+        const auto free = std::min(limit, _lots.count[i] - locked);
+        if (free <= 0) continue;
+        sources[found->first].push_back({i, free});
+        // One cell reserve shared across all unit types and qualities.
+        limit -= free;
+    }
+    for (auto &[key, posts] : sources) {
+        auto &group = needs.at(key);
+        int64_t supply = 0;
+        for (const auto &post : posts) supply += post.free;
         for (int priority = 2; supply > 0 && priority >= 0; --priority) {
-            auto &group = found->second;
             int64_t total = 0;
             for (const auto &n : group) if (n.row->priority == priority) total += n.missing;
             if (!total) continue;
+            // Round only once for this national pool. Stable corps ids break
+            // ties independently of the number or order of garrison lots.
             const int64_t pool = std::min(total, supply);
             int64_t remainder = pool;
             for (auto &n : group) if (n.row->priority == priority) {
                 n.share = mil::mul_div(pool, n.missing, total);
                 remainder -= n.share;
             }
+            size_t first = 0;
             for (auto &n : group) {
-                if (n.row->priority != priority || !n.missing) continue;
+                if (n.row->priority != priority) continue;
                 if (remainder && n.share < n.missing) { ++n.share; --remainder; }
-                if (!n.share || !embark(*this, *n.row, i, n.share, digest)) continue;
-                n.missing -= n.share;
-                supply -= n.share;
-                limit -= n.share;
+                while (first < posts.size() && !posts[first].free) ++first;
+                for (size_t j = first; j < posts.size() && n.share; ++j) {
+                    auto &post = posts[j];
+                    const auto take = std::min(post.free, n.share);
+                    if (take <= 0 || !embark(*this, *n.row, post.lot, take, digest)) continue;
+                    post.free -= take;
+                    n.share -= take;
+                    supply -= take;
+                }
             }
         }
     }

@@ -119,5 +119,33 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     core.reconcile_receipts({reject});
     ST_CHECK(roster[1].returns.size() == 1 && core.country_soldiers(0) == 44 &&
         core.corps_member(rejected.army), "failed return cannot erase soldiers or dissolve their corps");
+    Sim recycle;
+    ST_CHECK(recycle.init(t, 936), "recycled formation fixture");
+    ST_STEP(recycle, 1);
+    auto &rc = recycle.core;
+    const int old_slot = rc.create_army(0, origin);
+    const int old_lot = rc.lot_find_or_create(MILITARY_LOT_ARMY, old_slot, 0, 0, 256);
+    rc.destroy_army(old_slot);
+    const int new_slot = rc.create_army(0, origin);
+    const int new_lot = rc.lot_find_or_create(MILITARY_LOT_ARMY, new_slot, 0, 0, 256);
+    rc._lots.count[new_lot] = 1;
+    rc.refresh_army_cache(new_slot);
+    ST_CHECK(old_slot == new_slot && old_lot == new_lot && rc._lots.active[new_lot] &&
+        rc._armies.cached_headcount[new_slot] == 1, "reused formation must not book personnel into a dead lot");
+    Sim fragments;
+    ST_CHECK(fragments.init(t, 934), "fragmented national pool");
+    quota.count = 1; quota.ints = {0, 5};
+    ST_CHECK(fragments.submit(MCMD_CORPS_CREATE, 0, quota) && fragments.submit(MCMD_CORPS_CREATE, 0, quota),
+        "equal claims against small posts");
+    ST_STEP(fragments, 1);
+    auto &fc = fragments.core;
+    for (int cell : {origin, remote}) {
+        fragments.dg.cell_owner_slot[cell] = 0;
+        const int posted = fc.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 0, 0, 256);
+        fc._lots.count[posted] = fragments.dg.cell_soldiers[cell] = 2;
+    }
+    fc.run_corps_reinforcement(fragments.dg);
+    ST_CHECK(fc._corps[0].incoming.size() == 1 && fc._corps[1].incoming.size() == 1 && fc.country_soldiers(0) == 4,
+        "two one-person surpluses split nationally instead of repeatedly favoring the first corps");
     return true;
 }
