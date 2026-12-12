@@ -16,8 +16,8 @@
 //      artillery when one is unlocked.
 //   3. state.build barracks in the most populous owned+controlled cells while
 //      posts (+ posts under construction / pending) < min(target, population cap).
-//   4. War: create armies from garrisons, give idle armies area_control
-//      missions centred on frontier cells facing the enemy (radius 4 = 61 cells).
+//   4. War: size corps from the national trained roster, dispatch unassigned
+//      corps to uncovered fronts and issue standing orders through D+1.
 //   5. Peace: annex (sole occupier of everything) / cede (occupied enemy cells)
 //      / white peace when losing or the war is long, priced with evaluate_peace
 //      and only proposed when price <= willing (the core applies the same rule
@@ -25,8 +25,7 @@
 //   6. Declare war (3-year cooldown since our last declaration) on the weakest
 //      adjacent country not in truce when our strength >= 1.5x theirs.
 //   7. Peace-time cleanup: idle armies on own cells are stationed back.
-// A FOLLOW-UP decision (next day) is scheduled only after army.create so the
-// new formations receive their area_control mission without waiting 30 days.
+// A follow-up after a declaration or corps creation waits for committed ids.
 //
 // All arithmetic is integer; iteration orders are slot / cell / war-id order.
 
@@ -53,11 +52,7 @@ constexpr int32_t kBudgetWarBp = 4000;
 constexpr int32_t kPopCapPeaceBp = 300;      // soldiers <= 3% of population (sec 24)
 constexpr int32_t kPopCapWarBp = 1000;       // <= 10% at war
 constexpr int32_t kMaxBuildsPerDecision = 2;
-constexpr int32_t kMaxArmiesCreatedPerDecision = 4;
-constexpr int32_t kMaxArmiesPerWar = 8;
-constexpr int64_t kMinGarrisonForArmy = 20;
-constexpr int32_t kAreaRadius = 4;           // 61 cells <= MILITARY_MAX_AREA_CELLS
-constexpr size_t kMaxFrontier = 512;
+constexpr size_t kMaxCorpsPerCountry = 8;
 constexpr int64_t kPeaceCedeMinDays = 180;
 constexpr int64_t kPeaceWhiteLongDays = 2 * 365;
 constexpr int64_t kPeaceWhiteLosingDays = 90;
@@ -76,9 +71,7 @@ struct AiScratch {
     std::vector<int64_t> strength;
     std::vector<uint8_t> adjacent;     // owner-based, cap * cap
     std::vector<std::array<int64_t, 6>> category_price;
-    std::vector<int32_t> frontier;
     std::vector<std::pair<int64_t, int32_t>> ranked;
-    std::vector<int32_t> armies;
 };
 
 AiScratch &ai_scratch() {
@@ -386,126 +379,74 @@ void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, cons
     }
 }
 
-bool army_is_idle_for(const MilitaryCore &core, const AiScratch &s, int32_t army, int32_t enemy) {
-    const MilitaryArmyStore &a = core._armies;
-    const size_t i = (size_t)army;
-    if (a.engagement[i] >= 0) return false;
-    if (a.stance[i] == (uint8_t)MILITARY_STANCE_RETREAT) return false;
-    if (a.path_cursor[i] < a.path_len[i]) return false;
-    const int32_t area = a.area_id[i];
-    if (area < 0 || (size_t)area >= core._areas.size()) return true;
-    const MilitaryArea &ar = core._areas[(size_t)area];
-    if (!ar.active || ar.owner_slot != a.owner_slot[i]) return true;
-    for (int32_t cell : ar.cells) {
-        if (cell >= 0 && (size_t)cell < s.eff.size() && s.eff[(size_t)cell] == enemy) return false;
+// Make a single national allocation, rather than independently committing
+// the same reserve to each simultaneous war. Reuse existing organizations.
+bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t slot, uint64_t handle) {
+    std::vector<const MilitaryFront *> lines;
+    for (const auto &line : core._fronts) {
+        const auto *war = core.find_war_const(line.war);
+        if (line.last_contact != core.last_day() || !war || !war->active ||
+            (war->attacker_handle != handle && war->defender_handle != handle)) continue;
+        lines.push_back(&line);
     }
-    return true;   // area no longer touches the enemy: re-task
-}
-
-// Returns true when army.create commands were issued (follow-up needed).
-bool decide_war_armies(MilitaryCore &core, AiScratch &s, int32_t slot, uint64_t handle, int32_t enemy,
-                       bool allow_create) {
-    const MilitaryTerrainInput &t = core._terrain;
-    // Frontier: cells we control that touch a cell the enemy controls.
-    s.frontier.clear();
-    const int32_t lo = s.ctrl_off[(size_t)slot], hi = s.ctrl_off[(size_t)slot + 1];
-    for (int32_t i = lo; i < hi && s.frontier.size() < kMaxFrontier; ++i) {
-        const int32_t cell = s.ctrl_cells[(size_t)i];
-        const int32_t base = cell * 6;
-        for (int32_t dir = 0; dir < 6; ++dir) {
-            const int32_t nb = t.neighbors[(size_t)(base + dir)];
-            if (nb >= 0 && s.eff[(size_t)nb] == enemy) {
-                s.frontier.push_back(cell);
-                break;
-            }
-        }
+    if (lines.empty()) return false;
+    std::sort(lines.begin(), lines.end(), [](const auto *a, const auto *b) {
+        return a->edges.size() != b->edges.size() ? a->edges.size() > b->edges.size() : a->id < b->id;
+    });
+    const auto count = std::min(lines.size(), kMaxCorpsPerCountry);
+    std::vector<const MilitaryCorps *> available;
+    std::vector<uint64_t> covered;
+    size_t groups = 0;
+    for (const auto &group : core._corps) {
+        if (group.country != handle || group.closing || group.is_template) continue;
+        ++groups;
+        if (group.front) covered.push_back(group.front);
+        else available.push_back(&group);
     }
-    if (s.frontier.empty()) return false;
-    s.armies.clear();
-    int32_t total = 0;
-    for (int32_t a = 0; a < (int32_t)core._armies.active.size(); ++a) {
-        if (!core._armies.active[(size_t)a] || core._armies.owner_slot[(size_t)a] != slot) continue;
-        ++total;
-        if (army_is_idle_for(core, s, a, enemy)) s.armies.push_back(a);
+    std::vector<int64_t> trained(core._catalog.units.size(), 0);
+    const auto &lots = core._lots;
+    for (size_t i = 0; i < lots.active.size(); ++i) {
+        if (!lots.active[i] || lots.country_slot[i] != slot || lots.count[i] <= 0) continue;
+        const auto unit = lots.unit_type[i];
+        if (size_t(unit) < trained.size() && unlocked(digest, slot, core._catalog.units[unit].unlock_bit))
+            trained[unit] += lots.count[i];
     }
+    MilitaryCommand quota;
+    quota.count = 1;
+    for (size_t unit = 0; unit < trained.size(); ++unit) {
+        const auto heads = (trained[unit] - trained[unit] / 4) / int64_t(count);
+        if (heads <= 0) continue;
+        quota.ints.push_back(int32_t(unit));
+        quota.ints.push_back(int32_t(std::min<int64_t>(heads, INT32_MAX)));
+    }
+    if (quota.ints.empty()) return false;
     bool created = false;
-    if (allow_create && s.armies.empty() && total < kMaxArmiesPerWar) {
-        // Garrison cells by heads (desc, then cell asc); lots are scanned once.
-        std::vector<std::pair<int64_t, int32_t>> cells;
-        const MilitaryLotStore &lots = core._lots;
-        for (size_t i = 0; i < lots.active.size(); ++i) {
-            if (!lots.active[i] || lots.count[i] <= 0) continue;
-            if (lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON || lots.country_slot[i] != slot) continue;
-            const int32_t cell = lots.location[i];
-            bool found = false;
-            for (auto &row : cells) {
-                if (row.second == cell) {
-                    row.first += lots.count[i];
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) cells.push_back({lots.count[i], cell});
-        }
-        std::sort(cells.begin(), cells.end(), [](const std::pair<int64_t, int32_t> &a,
-                                                 const std::pair<int64_t, int32_t> &b) {
-            if (a.first != b.first) return a.first > b.first;
-            return a.second < b.second;
-        });
-        int32_t made = 0;
-        for (const auto &row : cells) {
-            if (made >= kMaxArmiesCreatedPerDecision || total + made >= kMaxArmiesPerWar) break;
-            if (row.first < kMinGarrisonForArmy) break;
-            if (military_cell_garrison_slot(core, row.second) != slot) continue;
-            // Board 75% of each unit type; the rest keeps the barracks manned.
+    size_t reserve = 0;
+    for (size_t index = 0; index < count; ++index) {
+        const auto &line = *lines[index];
+        const auto &war = *core.find_war_const(line.war);
+        const auto side = war.attacker_handle == handle ? 0 : 1;
+        const int order = side == 0 ? 2 : 1;
+        if (line.orders[side] != order) {
             MilitaryCommand cmd;
-            cmd.op = MCMD_ARMY_CREATE;
-            cmd.cell = row.second;
-            const int32_t units = (int32_t)core._catalog.units.size();
-            for (int32_t u = 0; u < units; ++u) {
-                int64_t heads = 0;
-                for (size_t i = 0; i < lots.active.size(); ++i) {
-                    if (!lots.active[i] || lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON) continue;
-                    if (lots.location[i] != row.second || lots.country_slot[i] != slot || lots.unit_type[i] != u) continue;
-                    heads += lots.count[i];
-                }
-                const int64_t take = heads * 3 / 4;
-                if (take <= 0) continue;
-                cmd.ints.push_back(u);
-                cmd.ints.push_back((int32_t)std::min<int64_t>(take, 0x3FFFFFFF));
-            }
-            if (cmd.ints.empty()) continue;
-            if (ai_submit(core, handle, std::move(cmd))) {
-                ++made;
-                created = true;
-            }
+            cmd.op = MCMD_FRONT_SET_ORDER; cmd.other = line.id; cmd.count = order;
+            ai_submit(core, handle, std::move(cmd));
+        }
+        if (std::find(covered.begin(), covered.end(), line.id) != covered.end()) continue;
+        if (reserve < available.size()) {
+            MilitaryCommand cmd;
+            cmd.op = MCMD_CORPS_ASSIGN_FRONT; cmd.other = line.id; cmd.count = available[reserve++]->id;
+            ai_submit(core, handle, std::move(cmd));
+        } else if (groups < kMaxCorpsPerCountry) {
+            quota.op = MCMD_CORPS_CREATE;
+            if (ai_submit(core, handle, quota)) { ++groups; created = true; }
         }
     }
-    // Area control for idle armies: nearest frontier cell, spread so two
-    // armies do not share a centre (penalty for centres within 3 cells).
-    std::vector<int32_t> centres;
-    for (int32_t army : s.armies) {
-        const int32_t at = core._armies.cell[(size_t)army];
-        int32_t best = -1;
-        int64_t best_score = 0;
-        for (int32_t f : s.frontier) {
-            int64_t score = core.cell_distance(at, f);
-            for (int32_t c : centres) {
-                if (core.cell_distance(c, f) <= 3) score += 8;
-            }
-            if (best < 0 || score < best_score) {
-                best = f;
-                best_score = score;
-            }
-        }
-        if (best < 0) continue;
-        centres.push_back(best);
-        MilitaryCommand cmd;
-        cmd.op = MCMD_ARMY_AREA_CONTROL;
-        cmd.army = core.army_handle(army);
-        cmd.cell = best;
-        cmd.radius = kAreaRadius;
-        ai_submit(core, handle, std::move(cmd));
+    for (const auto &group : core._corps) {
+        if (group.country != handle || group.closing || group.is_template || group.quotas == quota.ints) continue;
+        quota.op = MCMD_CORPS_EDIT; quota.other = group.id;
+        quota.longs.assign(group.name.begin(), group.name.end());
+        ai_submit(core, handle, quota);
     }
     return created;
 }
@@ -617,6 +558,7 @@ void decide_peacetime_armies(MilitaryCore &core, const AiScratch &s, int32_t slo
     for (int32_t a = 0; a < (int32_t)core._armies.active.size(); ++a) {
         const size_t i = (size_t)a;
         if (!core._armies.active[i] || core._armies.owner_slot[i] != slot) continue;
+        if (core.corps_member(core.army_handle(a))) continue;
         if (core._armies.engagement[i] >= 0 || core._armies.path_cursor[i] < core._armies.path_len[i]) continue;
         const int32_t cell = core._armies.cell[i];
         MilitaryCommand cmd;
@@ -686,13 +628,11 @@ void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest) {
             decide_config(*this, digest, s, slot, handle);
             decide_barracks(*this, digest, s, slot, handle, at_war_any);
         }
-        bool follow_up = false;
+        bool follow_up = at_war_any && decide_war_corps(*this, digest, slot, handle);
         // Index loop: proposals may not mutate _wars (commands apply tomorrow).
         for (size_t wi = 0; wi < _wars.size(); ++wi) {
             const MilitaryWar war = _wars[wi];
             if (!war.active || (war.attacker_slot != slot && war.defender_slot != slot)) continue;
-            const int32_t enemy = war.attacker_slot == slot ? war.defender_slot : war.attacker_slot;
-            if (decide_war_armies(*this, s, slot, handle, enemy, true)) follow_up = true;
             if (main) decide_peace(*this, digest, s, slot, handle, war);
         }
         if (main && !at_war_any) {

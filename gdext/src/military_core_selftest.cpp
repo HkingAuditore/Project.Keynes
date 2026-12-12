@@ -266,6 +266,18 @@ struct Sim {
             r.committed_count = in.count;
             r.committed_amount = in.amount;
             switch (in.kind) {
+                case MILITARY_INTENT_ARMY_EMBARK:
+                    r.committed_count = size_t(in.cell) < enlist_by_cell.size() ? std::min(enlist_by_cell[in.cell], in.count) : 0;
+                    r.ok = r.committed_count > 0;
+                    if (r.ok) enlist_by_cell[in.cell] -= r.committed_count;
+                    receipts.push_back(r);
+                    break;
+                case MILITARY_INTENT_ARMY_DISEMBARK:
+                    r.ok = size_t(in.cell) < enlist_by_cell.size();
+                    if (r.ok) enlist_by_cell[in.cell] += in.count;
+                    else r.committed_count = 0;
+                    receipts.push_back(r);
+                    break;
                 case MILITARY_INTENT_ENLIST:
                 case MILITARY_INTENT_LEVY:
                     if (in.cell >= 0) {
@@ -531,7 +543,22 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
     sim.dg.country_annual_revenue = {400 * per_soldier * 365 * 10000 / 800, 250 * per_soldier * 365 * 10000 / 800,
                                      40 * per_soldier * 365 * 10000 / 800};
     for (int32_t s = 0; s < 3; ++s) sim.core.set_ai_country(s, true);
-    ST_STEP(sim, 1500);
+    bool deployed = false, ordered = false;
+    for (int day = 1; day <= 1500; ++day) {
+        ST_STEP(sim, day);
+        for (const auto &group : sim.core._corps) {
+            if (!group.front || group.armies.empty()) continue;
+            deployed = true;
+            for (auto handle : group.armies) {
+                int32_t slot = -1;
+                if (!sim.core.resolve_army(handle, slot) || sim.core._armies.area_id[slot] >= 0) {
+                    ST_CHECK(false, "AI may not bypass fronts through legacy area missions");
+                }
+            }
+        }
+        for (const auto &front : sim.core._fronts) ordered |= front.orders[0] != 0 || front.orders[1] != 0;
+    }
+    ST_CHECK(deployed && ordered, "AI deploys staffed corps and sets standing front orders");
     const MilitaryCore &c = sim.core;
     bool modes = true, configs = true;
     for (int32_t s = 0; s < 3; ++s) {
