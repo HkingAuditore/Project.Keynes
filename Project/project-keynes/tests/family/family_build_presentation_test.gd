@@ -55,4 +55,3 @@ func run() -> void:
 	board.queue_free()
 	print("family copy: %d tier statements, %d failures" % [total, failures])
 	quit(int(failures > 0))
-

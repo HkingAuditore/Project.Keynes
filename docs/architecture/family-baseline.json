@@ -1,0 +1,467 @@
+{
+  "source": "bdc208c19d1c1ca56c6fd2b643521715c04f8825",
+  "files": [
+    [
+      "Project/project-keynes/data/economy/buildings/silver_mine.tres",
+      "deleted",
+      "deleted",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/buildings/surface_silver_working.tres",
+      "deleted",
+      "deleted",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/artisan_household.tres",
+      "b4c7458f61ff0b1b7da851e752cb4da289572331ab3f58b6772681adea0034c5",
+      "b4c7458f61ff0b1b7da851e752cb4da289572331ab3f58b6772681adea0034c5",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/extractive_household.tres",
+      "c9fac5ab56ff32602ece7aecf93c3e1557c8020480616ab4aff97879079f7208",
+      "c9fac5ab56ff32602ece7aecf93c3e1557c8020480616ab4aff97879079f7208",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/industrial_worker_household.tres",
+      "de17da754ffe8befbcea06bf31ee03c052f20b1d39e57e194beae7b6b438557d",
+      "de17da754ffe8befbcea06bf31ee03c052f20b1d39e57e194beae7b6b438557d",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/merchant_household.tres",
+      "3d79fc6a295cec0a23ed8e0b22a5f8ced9b6fc1d23cf71e38eaf597b7a2244ab",
+      "3d79fc6a295cec0a23ed8e0b22a5f8ced9b6fc1d23cf71e38eaf597b7a2244ab",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/owner_household.tres",
+      "96c54bd127a8c775414fc1079bb37786b1c441243a4fb34a4f786f2b1868a3e9",
+      "96c54bd127a8c775414fc1079bb37786b1c441243a4fb34a4f786f2b1868a3e9",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/scholarly_household.tres",
+      "8b3f39a249a86822a0926640000cb0497f90f1ffbfeaf8fb850cbe048d1b5201",
+      "8b3f39a249a86822a0926640000cb0497f90f1ffbfeaf8fb850cbe048d1b5201",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/technical_household.tres",
+      "75306113c80b558c77fc8e50dd438b57a97cf8439cd7799fbb90dfa895b59940",
+      "75306113c80b558c77fc8e50dd438b57a97cf8439cd7799fbb90dfa895b59940",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/family_official_buffs.json",
+      "926f5196b16920fafea9c136e5ff586667202d275cc905a5d513dfff7098af1c",
+      "926f5196b16920fafea9c136e5ff586667202d275cc905a5d513dfff7098af1c",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/goods/silver.tres",
+      "deleted",
+      "deleted",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/ideologies/default_ideology_catalog.tres",
+      "2bdff045dd50223fccf26e9d75668332b6b30f14103f92ea8cbf1561c65d60da",
+      "2bdff045dd50223fccf26e9d75668332b6b30f14103f92ea8cbf1561c65d60da",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/ideologies/default_ideology_effects.tres",
+      "716391d07fab10592782403de5fc8a458eb7c218436bfd7ad127db3d3d5cf43c",
+      "716391d07fab10592782403de5fc8a458eb7c218436bfd7ad127db3d3d5cf43c",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/modifiers/default_modifier_catalog.tres",
+      "8d7df696bfcaa4d5e7294200747e35fdbd619a74ebd7403e016482757e66f8a9",
+      "8d7df696bfcaa4d5e7294200747e35fdbd619a74ebd7403e016482757e66f8a9",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/rendering/building_visual_families.tres",
+      "115466c75c6dddee18dafe88b3806e9906725638c8800b97fff660a57fd24275",
+      "115466c75c6dddee18dafe88b3806e9906725638c8800b97fff660a57fd24275",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/resources/silver_ore.tres",
+      "deleted",
+      "deleted",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/technology/technology_network.json",
+      "8960d07ca9e727ecc5207fb700dfcb9261498ac03800167bc1851522a5d6759a",
+      "8960d07ca9e727ecc5207fb700dfcb9261498ac03800167bc1851522a5d6759a",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/ui/good_categories.tres",
+      "70a7eaec62e9b3e6f3d469599b21cf06c99aac3e555bc2cd7a8c87eedee6e84d",
+      "70a7eaec62e9b3e6f3d469599b21cf06c99aac3e555bc2cd7a8c87eedee6e84d",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/data/good_profile.gd",
+      "dfed72b4f960fbe8e05c65258703e1dc2643454d3b0e3dd53af06fd254dd1d74",
+      "328cd1eba410172b89c43891c1787217b2c6f26f6baed8bda65fa885b2a89705",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/data/good_profile_registry.gd",
+      "72ec05c1e38309fb5b93544f924e95ba92314498e53a04a107873b7da8b35e39",
+      "72ec05c1e38309fb5b93544f924e95ba92314498e53a04a107873b7da8b35e39",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/data/resource_profile_registry.gd",
+      "aa22768c1bf3a5745bb34b893f44b14a8af3ec5288ef56280f7339040bc9561a",
+      "aa22768c1bf3a5745bb34b893f44b14a8af3ec5288ef56280f7339040bc9561a",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/data_core/component_ids.gd",
+      "cac589d43757af7fcef0647a026b8baa85d40a630d10d03c05e8dd58b94a3f9d",
+      "cac589d43757af7fcef0647a026b8baa85d40a630d10d03c05e8dd58b94a3f9d",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/data_core/component_schema.gd",
+      "8368e8dd0ac22d1d99a51fda26b378a459876a0965ff43e6f802787e40657572",
+      "8368e8dd0ac22d1d99a51fda26b378a459876a0965ff43e6f802787e40657572",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/economy/MODULE.md",
+      "a7d1d57fbb056d9dffcb5fd8d2cf8cfb2d602e7d5a2a2c5b8a63a4625ab3b7fb",
+      "a7d1d57fbb056d9dffcb5fd8d2cf8cfb2d602e7d5a2a2c5b8a63a4625ab3b7fb",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/economy/bootstrap/test_start_policy.gd",
+      "75dcef65054a1721ac9aa9b5f8c0e559517bb6973247e19a1f0625bd089cc9e6",
+      "75dcef65054a1721ac9aa9b5f8c0e559517bb6973247e19a1f0625bd089cc9e6",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/economy/economy_building_catalog_compile_steps.gd",
+      "015750affcf8f4467429f42355b3118638769272abe838012704d9ecdc6c2bee",
+      "015750affcf8f4467429f42355b3118638769272abe838012704d9ecdc6c2bee",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/economy/economy_catalog.gd",
+      "b4edc501fd1c28562e851ff557ab3153ff8e727ea2cc7ef1d5eea4cee3b63cf3",
+      "b4edc501fd1c28562e851ff557ab3153ff8e727ea2cc7ef1d5eea4cee3b63cf3",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/economy/technology_catalog.gd",
+      "16536227392f693c7c9943d087df719167d1794e43a9759b6c40e55a3909c01b",
+      "16536227392f693c7c9943d087df719167d1794e43a9759b6c40e55a3909c01b",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/effect/effect_metric_keys.gd",
+      "853d7ee932c77ed308e9431a0725d4266932c37721df5546f01f9bcc8fb77d26",
+      "853d7ee932c77ed308e9431a0725d4266932c37721df5546f01f9bcc8fb77d26",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/effect/era_reward_definitions_early.gd",
+      "85ffd9542e2a76c2e9f6c958a345a744e0cdede7613ff18fa73156861a849d20",
+      "85ffd9542e2a76c2e9f6c958a345a744e0cdede7613ff18fa73156861a849d20",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/geography/map_data.gd",
+      "077ed46c7cfd8182ce3bd9e03bcbf946ebc1b0f7d50e065a23c38325a6907408",
+      "077ed46c7cfd8182ce3bd9e03bcbf946ebc1b0f7d50e065a23c38325a6907408",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/geography/map_data_bake_arrays.gd",
+      "7ce361a668f64c37b0244c1f84ec5d5c4b2c306e6db31647e461cb0251f7ff55",
+      "7ce361a668f64c37b0244c1f84ec5d5c4b2c306e6db31647e461cb0251f7ff55",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/rendering/resource_visual_catalog.gd",
+      "3998bbee89b6c9df98507f84a623cddcae1156e577abee73cec2cd41a7f530e5",
+      "3998bbee89b6c9df98507f84a623cddcae1156e577abee73cec2cd41a7f530e5",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/research/research_signal_catalog.gd",
+      "622724103970efd0e8227ed00fe5d0d726d8fa6aeccc505c871f9533a7bee6a1",
+      "622724103970efd0e8227ed00fe5d0d726d8fa6aeccc505c871f9533a7bee6a1",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/technology/technology_network_presentation.gd",
+      "4b4498ff6d4ae4d5c66b9d968d709783ce50bc2c66132291d84554aa90b8dca3",
+      "4b4498ff6d4ae4d5c66b9d968d709783ce50bc2c66132291d84554aa90b8dca3",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/ui/economy_data_recorder.gd",
+      "bb2a8f4380e5c5e85786505979590b8030a2caba8af92d4f2b48fde3b20f9e14",
+      "bb2a8f4380e5c5e85786505979590b8030a2caba8af92d4f2b48fde3b20f9e14",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/ui/icon_catalog.gd",
+      "db2fb91eb597ce5102db9c672e9217a9f3fed7a8884869185c3bf40e63a23bcf",
+      "db2fb91eb597ce5102db9c672e9217a9f3fed7a8884869185c3bf40e63a23bcf",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/ui/icon_catalog_semantics.gd",
+      "ce5f977b7d169f38c95e8e79e6d41c8d292baa4776127b9646b157370fd47c08",
+      "ce5f977b7d169f38c95e8e79e6d41c8d292baa4776127b9646b157370fd47c08",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/scripts/ui/paper_icon_textures.gd",
+      "227f96e74eb913b57faf5236f0e11d3c9ad53201796922b630290c2b04045abd",
+      "227f96e74eb913b57faf5236f0e11d3c9ad53201796922b630290c2b04045abd",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/building/building_inspector_state_test.gd",
+      "50cc09c950d6fdf8e3165a04159b22dbd447e1baf55fa85f7f682caad0d8f44c",
+      "50cc09c950d6fdf8e3165a04159b22dbd447e1baf55fa85f7f682caad0d8f44c",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/building/building_runtime_test.gd",
+      "22d7b0da1b3a46a002290cb8cc0b1adde9e86a54ea2fc02237472e43e7cd15f7",
+      "22d7b0da1b3a46a002290cb8cc0b1adde9e86a54ea2fc02237472e43e7cd15f7",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/economy/carrying_probe.gd",
+      "c423a4d72481508f4236826723c8ad76b864669512eff364af2eacc6b4ecb7cc",
+      "c423a4d72481508f4236826723c8ad76b864669512eff364af2eacc6b4ecb7cc",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/economy/economy_balance_soak.gd",
+      "0368cd8641d1fe1ebb8c1c9585db8cccd5e11e7110054095b07c079b46a883c9",
+      "0368cd8641d1fe1ebb8c1c9585db8cccd5e11e7110054095b07c079b46a883c9",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/economy/economy_map_generation_test.gd",
+      "1829021f0cf92996bc7a0b4d2d678e090e866eca87356bf6c175239041878094",
+      "1829021f0cf92996bc7a0b4d2d678e090e866eca87356bf6c175239041878094",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/economy/economy_rebalance_contract_test.gd",
+      "0807eeb41c19a1c52e10ca834ece1c00f012bfa1f6b2ea7ed514dfee66baa30b",
+      "0807eeb41c19a1c52e10ca834ece1c00f012bfa1f6b2ea7ed514dfee66baa30b",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/economy/economy_test_bootstrap_test.gd",
+      "90aa5c8c61e0c91ffacb32ea04042e02517da5e26ffebd2a7392f65d7186a9c3",
+      "90aa5c8c61e0c91ffacb32ea04042e02517da5e26ffebd2a7392f65d7186a9c3",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/family/family_buff_runtime_test.gd",
+      "148ec5e74c1dd62bb2dc99149fc7577bcfe03a462dab81012cf891d648761ff3",
+      "148ec5e74c1dd62bb2dc99149fc7577bcfe03a462dab81012cf891d648761ff3",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/game/gameplay_start_route_fixture_test.gd",
+      "6f4a20df4b49b729d9b25fe37cc3d162cd704732ae2541a50de8159433dae43a",
+      "6f4a20df4b49b729d9b25fe37cc3d162cd704732ae2541a50de8159433dae43a",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/game/player_ui_view_model_test.gd",
+      "bc349a17ccd4030ff7cd3bb2b9925dcc1d5c19263c18d26d598ecca637e1dadf",
+      "bc349a17ccd4030ff7cd3bb2b9925dcc1d5c19263c18d26d598ecca637e1dadf",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/ideology/generated/card_expectations.json",
+      "30a641b6b03becc966e2279b3a4a00993be2caa1e4654c8091bdb01f5d06dc61",
+      "30a641b6b03becc966e2279b3a4a00993be2caa1e4654c8091bdb01f5d06dc61",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/ideology/ideology_mechanism_matrix_test.gd",
+      "8c7d717272d98d36f750beb61f244ee10d4fe2d0f5b57c7e7dc24033b31c0559",
+      "8c7d717272d98d36f750beb61f244ee10d4fe2d0f5b57c7e7dc24033b31c0559",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/ideology/ideology_tag_source_selector_test.gd",
+      "93d681b17e14a0dbd34253677707cbc1bdef18fcc22e419f224665eb1ebe300a",
+      "93d681b17e14a0dbd34253677707cbc1bdef18fcc22e419f224665eb1ebe300a",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/technology/technology_catalog_test.gd",
+      "cac63e5d63038cc6ecc9aa5eca9fd4640a01de2f5254337bffb702acf52487d1",
+      "cac63e5d63038cc6ecc9aa5eca9fd4640a01de2f5254337bffb702acf52487d1",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/technology/technology_content_binding_audit_test.gd",
+      "0e48a365e27ca883c0ad4a2ef3b6ab6069f5a072fb7997a999d28e91170c1a31",
+      "0e48a365e27ca883c0ad4a2ef3b6ab6069f5a072fb7997a999d28e91170c1a31",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/technology/technology_industry_chain_balance_test.gd",
+      "97851ba9f5251222212d6798f60c8238648fe79521f2a87fe263d9971dc5d919",
+      "97851ba9f5251222212d6798f60c8238648fe79521f2a87fe263d9971dc5d919",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/ui/modern_economy_catalog_test.gd",
+      "85eee006c1f6013ced9a08b6678c84473d9f321117b8a344b6faf59b798ce202",
+      "85eee006c1f6013ced9a08b6678c84473d9f321117b8a344b6faf59b798ce202",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tests/ui/modern_economy_runtime_test.gd",
+      "32ee8768125b31672cb46df4083533175470bc5f0ddeec8b79c64bf2858de544",
+      "32ee8768125b31672cb46df4083533175470bc5f0ddeec8b79c64bf2858de544",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/tools/ideology/generate_ideology_catalog.py",
+      "0c8977505935af173fdcce3b531a43b9a2dd1c222dd7851da18c07395c4f2067",
+      "0c8977505935af173fdcce3b531a43b9a2dd1c222dd7851da18c07395c4f2067",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/component_bind_table.gen.h",
+      "063a42d5d372cd4989bdcfa43b5f23c5467cf290e635f35e48660c51adfb69e7",
+      "063a42d5d372cd4989bdcfa43b5f23c5467cf290e635f35e48660c51adfb69e7",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_api.h",
+      "0141401428e9b1ecb6cb500f2ae69e3e8f384a097767ec35d3d9a18c3d208ba9",
+      "0141401428e9b1ecb6cb500f2ae69e3e8f384a097767ec35d3d9a18c3d208ba9",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_runtime_catalog_buildings.cpp",
+      "55a0bc1cfc77ef38b2abece5dba26fd357362b01e678508d3c00a09e6f32dfec",
+      "55a0bc1cfc77ef38b2abece5dba26fd357362b01e678508d3c00a09e6f32dfec",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_runtime_catalog_households.cpp",
+      "2f3d56d57628dd0df37a8682577bfe61713ae296350ce0ae9f34e61762e1976c",
+      "fded3067dad7d11770c2be141fea99432ca7760de7ce9d2518960063eff7fa90",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_runtime_colonization_kit_planning.cpp",
+      "ef61b6dca401db8e5a51ec7e7a601f557b2515d963d68661fb8f5c7c02fdbe24",
+      "ef61b6dca401db8e5a51ec7e7a601f557b2515d963d68661fb8f5c7c02fdbe24",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_runtime_family_effect_inputs.cpp",
+      "270b31e93aa9ff0d0daec399fe32f3d71738bc7fb9dc79ea54ac642547a1ffe6",
+      "270b31e93aa9ff0d0daec399fe32f3d71738bc7fb9dc79ea54ac642547a1ffe6",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_runtime_lineage_behavior_metrics.cpp",
+      "85aa36e133fef238fcbc635337a970abfc6c943b66ee91fa5a96028e995f8f14",
+      "85aa36e133fef238fcbc635337a970abfc6c943b66ee91fa5a96028e995f8f14",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/buildings/goldsmith_workshop.tres",
+      "47cb53aaed7bbc879fe6209d4eb0d47fd6aae38dd8daaf465d85c8de0f256bb7",
+      "47cb53aaed7bbc879fe6209d4eb0d47fd6aae38dd8daaf465d85c8de0f256bb7",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/buildings/jewelry_plant.tres",
+      "b18b851f3a4064ef39dfa0b6fd9cccaca5e5c3b0c589ba9584e6bcb46a7196d0",
+      "b18b851f3a4064ef39dfa0b6fd9cccaca5e5c3b0c589ba9584e6bcb46a7196d0",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/buildings/placer_gold_working.tres",
+      "03636376d7e977472401674306700bb6d34c28ffe926af6810194359254a09bb",
+      "03636376d7e977472401674306700bb6d34c28ffe926af6810194359254a09bb",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/agrarian_household.tres",
+      "d37795a86779e16a5976d19ba3c783df1191662a163999a83e9850cad6a1bc58",
+      "d37795a86779e16a5976d19ba3c783df1191662a163999a83e9850cad6a1bc58",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/plan_unemployed.tres",
+      "752dc4087543febf6bd7918590c139f07e45b367706e46c9eb39167e36265ab5",
+      "752dc4087543febf6bd7918590c139f07e45b367706e46c9eb39167e36265ab5",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/soldier_household.tres",
+      "a731f205b08bc25844b565c84903c3ff895c273b198fe0a7c297388890d4dbc8",
+      "a731f205b08bc25844b565c84903c3ff895c273b198fe0a7c297388890d4dbc8",
+      "gold currency and catalog migration"
+    ],
+    [
+      "Project/project-keynes/data/economy/consumption_plans/survival_household.tres",
+      "ba0b31d3c302640e00d9afaf3942573279228ba9d1553f0f121add985166e910",
+      "ba0b31d3c302640e00d9afaf3942573279228ba9d1553f0f121add985166e910",
+      "gold currency and catalog migration"
+    ],
+    [
+      "gdext/src/economy_runtime_lineage_branch_effects.cpp",
+      "9310e9f425f419f227b109dab18dbff91ce1316401f55029409d824ac9ca0f35",
+      "9310e9f425f419f227b109dab18dbff91ce1316401f55029409d824ac9ca0f35",
+      "preserve family investment stock and buyback correction"
+    ],
+    [
+      "Project/project-keynes/scripts/game/player_controller/progression.gd",
+      "7c501aaeefcb5d454d4441f6082aee4e32b230ffd42f71e9fe30f011ff550f55",
+      "7c501aaeefcb5d454d4441f6082aee4e32b230ffd42f71e9fe30f011ff550f55",
+      "preserve chained family offer handoff"
+    ],
+    [
+      "Project/project-keynes/tests/family/family_founding_window_deferral_test.gd",
+      "706a9e8f904a93cbea58242a8471eccf1cf716f0ada469c2b92e6d7dc025bb63",
+      "706a9e8f904a93cbea58242a8471eccf1cf716f0ada469c2b92e6d7dc025bb63",
+      "preserve chained family offer handoff"
+    ]
+  ],
+  "columns": [
+    "relative_path",
+    "source_sha256_or_deleted",
+    "baseline_sha256_or_deleted",
+    "reason"
+  ],
+  "dependencies": {
+    "06beb6c2f": "gold catalog and all dependent content; preserve independent upstream household calibration",
+    "d6a6eda42": "lineage investment quote and stock fix",
+    "4aebc9eb3": "offer hand-off and regression test",
+    "4a670d32f": "rebuild loading catalogs from content above"
+  }
+}

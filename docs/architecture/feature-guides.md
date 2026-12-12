@@ -1505,3 +1505,10 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 - **前台只读已发布帧并转发请求**:`preview_cell_assignment`(`NativeCountryRuntime`,worker 权威下读已发布快照)返回逐格的接受与拒绝原因、`legal_frontier`、连带解除、飞地、费用与可负担性;`district_boundary_brush_routes.gd` 只整理点击、请求预览、转发确认。进入方式:政务「行政区划」卡片的「调整边界」(以 `moving_district_id = -district_id` 复用规划模式的停靠、叠加层与悬停分发)。确认条 `district_boundary_bar.gd` 在地图下方;已提交的地块在次日生效前不可再选,避免重复收费。
 - **存档**:PKCN v18 在区划段之后写锁定段(`u64 count`、`i64 admin_cash_spent_total`、按地块严格递增的 `(i32 cell, i32 district_id)`);读档整段校验后一次安装,`count`、乱序、重复、未知区划、负累计一律整段拒绝。v17 及更早读入时锁定为空。状态哈希仅在存在锁定或支出时才混入,无锁定的存档保持原哈希。
 - **必跑验证**:`gdext/tests/country_admin_district_assignment_test.cpp`(求解器与纯函数)、`tests/country/country_district_assignment_test.gd`(参考路径)、`tests/country/country_district_assignment_worker_test.gd`(后台执行器路径)、`tests/economy/economy_shared_market_test.gd`(含行政支出守恒)、`tests/ui/district_boundary_routes_test.gd`、`tests/ui/admin_district_ui_flow_test.gd`、`tools/ci/check_world_ext_bindings.py`、`tools/ci/check_save_contracts.py`、`tools/ci/check_size_ratchet.py`。
+
+## 家族构筑与区位草稿
+
+- 家族模拟归 Economy。`FamilyEffectCatalog.BUILD_RULES` 按固定顺序编译并计入目录身份；增删、调序或改单位须同步校验、C++ 读取及确定性测试。显示使用分档文案，不能把校准用的 Q16 当百分比。背景主题不决定收益。
+- PLAYER 立族先过滤合法池再抽取。单一合法效果允许不同卡复用，空池 `WAIT_POOL` 禁止提交；再次审查成功才增加 generation。分家、自动立族不得借用玩家选择。AUTO 开局在实际创建后再发布家族、人物索引。
+- 商路织造只加进度，不重复派发订单；联渠共耕仅同国相邻，按受益格去重；同乡远拓只延长从起源或主城出发的新地落户。共用到期日不视为每层独立。`provider_cell` 为本次去重选中的来源，不是所有覆盖格。
+- 报价视图 `placement` 只对本国目标发布产业及协作条件，`projected` 不是已兑现。地图绘制再核对显示日与迷雾。钉选与规划草稿为界面状态；草稿仅保留身份、起点与目标，恢复要重新询价，不提交命令。详见 [试玩记录](family-build-v1.md)。

@@ -4904,3 +4904,7 @@ Starter offer 以 `milestone_index=-1` 标识，复用 PKEC section 35 的 offer
 验证记录：Windows x64 `template_debug` 和 `template_release` 原生扩展编译通过；
 `check_cpp_deps.py`、`check_module_api.py`、`check_committed_views.py` 和 `git diff --check` 通过。
 当前工作区未发现可用的 Godot 可执行文件，`family_founding_offer_runtime_test.gd` 与窗口级 UI 回归尚未执行。
+
+## 家族构筑 V1 工作分支（2026-12-13）
+
+已在独立工作树接入立族揭幕、玩家抽取保底、三组跨家族规则、钉选、选中目标适配与草稿。原生自测、双向各十次比较、开拓 388 项、345 条分档摘要通过。1000 组候选中 3000 张均有核心效果，574 张双效果。静态护栏、完整回放及性能验收尚未全部通过；不代表主干迁移或人工试玩完成。详见 [运行及验证范围](family-build-v1.md)、[目录审计](family-catalog-audit.md)、[基线清单](family-baseline.json)。

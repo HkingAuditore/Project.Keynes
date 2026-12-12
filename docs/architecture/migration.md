@@ -164,3 +164,7 @@ PR #5 评论指出复用 `DCWorldExt` 重建世界时，Effect/Trigger 已配置
 - **军事年度自动存档受时序影响**：第 365 天的 Effect→Country 命令是在年度存档检查 Effect 空闲之前还是之后到达，取决于实际运行时间。先到时，存档要等的 ACK 只有下一个游戏日才会来，等到超时就放弃、下一年再试（上游在 `game_save_coordinator.gd` 里写明的取舍），两次相同运行第 366 天后的状态也不同。`check_replay_matrix.py --military-annual` 因此不稳定，military365 已移出默认集。根治要让存档带上在途的 Effect→Country 事务，涉及 PKEF 与 Country 存档契约。
 - **一条 Country 命令失败会拒掉同一天的其他命令**（上游）：Country `plan_day` 遇到任一失败命令就整天失败，军事的国家命令和 Effect 镜像共用 producer 0。军事场景里国库货物不够扣时，Effect 的研究信号发现大多被拒（`country_treasury_goods_insufficient`），只能反复重发。“只拒失败来源的批次、其余重新规划”能修好发现，但会让 military20 续跑受时序影响（6 次里 5 次 TRIGGER_INPUT 不一致），所以未合入。要先查清被拒回执的发布时机与军事回执轮询的先后。
 - **R1–R4b 拆分的字面量损伤**：拆宿主时 `host.` 前缀被加进了字符串和注释，合并时已对照拆分前源码批量恢复（脚本做法：去掉 `host.` 后能在原文件找到、而带前缀的原文不存在的字面量才改）。以后再做机械拆分，要在拆分提交里就跑同样的比对。
+
+### Economy 家族构筑工作分支
+
+候选、飞轮与开拓仍由原有后台持有，未将 UI 会话状态加入模拟。此次变更没有完成其他模块的后台迁移，也未合入主干。分支验证范围见 [家族构筑记录](family-build-v1.md)。
