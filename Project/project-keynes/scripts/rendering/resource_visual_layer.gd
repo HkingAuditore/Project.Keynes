@@ -205,16 +205,13 @@ func _ready() -> void:
 	add_child(_cover)
 	move_child(_cover, 0)
 	_bind_profile_changes()
-	var weak_host: WeakRef = weakref(self)
-	MaterialSyncHub.register_sync_callback(&"resource_impostor",
-		func(parameter: StringName, _value: Variant) -> void:
-			var host := weak_host.get_ref() as ResourceVisualLayer
-			if host == null or not is_instance_valid(host):
-				return
-			if parameter == &"" or parameter == &"river_clear_threshold":
-				host._invalidate_resource_geometry()
-	)
+	MaterialSyncHub.register_sync_callback(&"resource_impostor", _on_resource_sync)
 	set_process(true)
+
+
+func _on_resource_sync(parameter: StringName, _value: Variant) -> void:
+	if parameter == &"" or parameter == &"river_clear_threshold":
+		_invalidate_resource_geometry()
 
 
 func _invalidate_resource_geometry() -> void:

@@ -565,10 +565,11 @@ func _configure_shaders() -> void:
 	MaterialSyncHub.register_sync_callback(&"world_lighting_composite",
 		_on_world_lighting_material_sync)
 	for mat_id in [&"world_gi_direct_radiance", &"world_gi_gather"]:
-		MaterialSyncHub.register_sync_callback(mat_id, func(_p: StringName, _v: Variant) -> void:
-			if is_instance_valid(self):
-				_dirty = true
-		)
+		MaterialSyncHub.register_sync_callback(mat_id, _on_radiance_sync)
+
+
+func _on_radiance_sync(_param: StringName, _value: Variant) -> void:
+	_dirty = true
 
 
 func _on_world_lighting_material_sync(param: StringName, _value: Variant) -> void:

@@ -28,7 +28,7 @@ class _DebuggerReceiver extends RefCounted:
 
 
 static func ensure_debugger_capture() -> void:
-	if _debugger_capture_registered or Engine.is_editor_hint():
+	if _debugger_capture_registered or Engine.is_editor_hint() or not EngineDebugger.is_active():
 		return
 	if EngineDebugger.has_method("register_message_capture"):
 		_debugger_capture_registered = true
@@ -85,6 +85,8 @@ static func register_sync_callback(material_id: StringName, cb: Callable) -> voi
 	if not cb.is_valid():
 		return
 	var list: Array = _live_callbacks.get(material_id, [])
+	for i in range(list.size() - 1, -1, -1):
+		if not list[i].is_valid(): list.remove_at(i)
 	if not list.has(cb):
 		list.append(cb)
 	_live_callbacks[material_id] = list

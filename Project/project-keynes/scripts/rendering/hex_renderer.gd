@@ -231,6 +231,10 @@ static func cell_field_setting_enabled() -> bool:
 func _init() -> void:
 	terrain_cell_field_enabled = cell_field_setting_enabled()
 
+func _on_world_map_sync(param_name: StringName, value: Variant) -> void:
+	RendererSceneServices.on_world_map_sync(self, param_name, value)
+
+
 func _ready() -> void:
 	RendererSceneServices._ready(self)
 

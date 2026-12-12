@@ -76,6 +76,21 @@ static func _after_world_lighting_profile(host) -> void:
 	if host.is_inside_tree():
 		host._bind_world_lighting_profile()
 
+static func on_world_map_sync(host, param_name: StringName, value: Variant) -> void:
+	if host._land_base_cache != null:
+		if param_name == &"":
+			host._land_base_cache.invalidate()
+		else:
+			host._land_base_cache.parameter_changed(param_name, value)
+	if param_name == &"" and host._water_mat != null:
+		MaterialSyncHub.apply_source_to_runtime(host.world_material, host._water_mat, &"world_map")
+	if param_name == &"" or param_name == &"terrain_ecotone_width":
+		host._push_overlay_edge_transition_data()
+	if param_name == &"" or param_name in MaterialCatalog.TERRAIN_LIGHTING_PARAMETERS:
+		if host._shader_mat != null:
+			host._push_terrain_horizon_uniforms()
+
+
 static func _ready(host) -> void:
 
 	# [parallax-rain] 初始化俯视角度
@@ -92,22 +107,7 @@ static func _ready(host) -> void:
 	host._land_base_cache = host.LandBaseCache.new()
 	host.add_child(host._land_base_cache)
 	MaterialSyncHub.ensure_debugger_capture()
-	MaterialSyncHub.register_sync_callback(&"world_map", func(param_name: StringName, value: Variant) -> void:
-		if not is_instance_valid(host):
-			return
-		if host._land_base_cache != null:
-			if param_name == &"":
-				host._land_base_cache.invalidate()
-			else:
-				host._land_base_cache.parameter_changed(param_name, value)
-		if param_name == &"" and host._water_mat != null:
-			MaterialSyncHub.apply_source_to_runtime(host.world_material, host._water_mat, &"world_map")
-		if param_name == &"" or param_name == &"terrain_ecotone_width":
-			host._push_overlay_edge_transition_data()
-		if param_name == &"" or param_name in MaterialCatalog.TERRAIN_LIGHTING_PARAMETERS:
-			if host._shader_mat != null:
-				host._push_terrain_horizon_uniforms()
-	)
+	MaterialSyncHub.register_sync_callback(&"world_map", host._on_world_map_sync)
 	if "material_preview_mode" in host and bool(host.get("material_preview_mode")):
 		# The editor preview only needs the terrain/water quad. Optional vegetation,
 		# resource, building, weather, fog and border layers load Resource scripts
