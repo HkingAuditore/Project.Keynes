@@ -22,6 +22,9 @@ var _groups := {}
 var _fronts := {}
 var _anchors: Array[Vector2] = []
 var _ribbon: Array[Vector2] = []
+var _links: Array[Vector2] = []
+var _shipments: Array[Vector2] = []
+var _network := {}
 var _view := Rect2()
 var _transform := Transform2D.IDENTITY
 var _reference := 0.0
@@ -37,6 +40,9 @@ func _ready() -> void:
 
 func reset() -> void:
 	_stamp.clear()
+	_network = {}
+	_links.clear()
+	_shipments.clear()
 	covered = {}
 	_tokens = {}
 	_fronts = {}
@@ -61,6 +67,7 @@ func _unpack(feed) -> void:
 	_tokens = {}
 	_groups = {}
 	_fronts = {}
+	_network = {}
 	var g: Dictionary = feed.corps_map
 	var f: Dictionary = feed.front_map
 	if not g.get("id") is PackedInt64Array or not f.get("id") is PackedInt64Array:
@@ -98,8 +105,9 @@ func _unpack(feed) -> void:
 			return
 	seen.clear()
 	var edges := {}
-	for i in feed.front_ids.size():
-		edges[feed.front_edge_key[i]] = i
+	if m > 0:
+		for i in feed.front_ids.size():
+			edges[feed.front_edge_key[i]] = i
 	for i in m:
 		var index: int = edges.get(f.edge[i], -1)
 		if index < 0 or f.id[i] <= 0 or seen.has(f.id[i]) or f.id[i] != feed.front_ids[index] \
@@ -109,9 +117,26 @@ func _unpack(feed) -> void:
 	_tokens = known
 	_groups = g
 	_fronts = f
+	var net: Dictionary = feed.logistics_map
+	if not net.get("cell") is PackedInt32Array or not net.get("from_cell") is PackedInt32Array:
+		return
+	if not _columns(net, ["depot", "warnings"], net.cell.size()) or not _columns(net, ["to_cell"], net.from_cell.size()) \
+			or not _columns(f, ["focus_class"], m):
+		return
+	for key in ["storage", "handling", "receiving", "capacity", "allocated"]:
+		if not net.get(key) is PackedInt64Array or net[key].size() != net.cell.size():
+			return
+	for key in ["daily", "fulfilled"]:
+		if not f.get(key) is PackedInt64Array or f[key].size() != m * GOODS.size():
+			return
+	for i in m:
+		var cls: int = f.focus_class[i]
+		if cls < -1 or cls >= GOODS.size() or (cls >= 0 and f.daily[i * GOODS.size() + cls] <= 0):
+			return
+	_network = net
 
 
-func sync(manager, armies: bool, fronts: bool) -> void:
+func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	var feed = manager._feed
 	if feed == null or not feed.ok or feed.player_slot < 0:
 		if _frame != -1:
@@ -128,7 +153,7 @@ func sync(manager, armies: bool, fronts: bool) -> void:
 	var transform := get_global_transform_with_canvas()
 	var view := get_viewport_rect()
 	var mode: int = manager.token_layer._lod_mode
-	var stamp := [_frame, transform, view, mode, armies, fronts, selected]
+	var stamp := [_frame, transform, view, mode, armies, fronts, selected, logistics]
 	if _stamp == stamp:
 		return
 	_stamp = stamp
@@ -143,7 +168,13 @@ func sync(manager, armies: bool, fronts: bool) -> void:
 	_anchors.clear()
 	_ribbon.clear()
 	queue_redraw()
+	_links.clear()
+	_shipments.clear()
 	if _groups.is_empty():
+		return
+	if logistics:
+		if not _network.is_empty():
+			_logistics(manager)
 		return
 	var chosen := 0
 	if armies and selected:
@@ -167,6 +198,75 @@ func sync(manager, armies: bool, fronts: bool) -> void:
 		for i in _groups.id.size():
 			if _groups.id[i] != selected:
 				_group(manager, i)
+
+
+func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
+	if start == end or start < 0 or end < 0:
+		return
+	var a := _cell(manager, start)
+	var b := _cell(manager, end)
+	if not a.is_finite() or not b.is_finite():
+		return
+	if _wrap > 0:
+		var period := _transform.basis_xform(Vector2(_wrap, 0))
+		b -= period * roundf((b - a).dot(period) / period.length_squared())
+	# Put attachment and shipment on separate tracks when endpoints coincide.
+	if is_same(segments, _links):
+		var offset := a.direction_to(b).orthogonal() * 5
+		a += offset
+		b += offset
+	if _view.intersects(Rect2(a, b - a).abs().grow(2)):
+		segments.append(a)
+		segments.append(b)
+
+
+func _logistics(manager) -> void:
+	var f := _fronts
+	var net := _network
+	for i in f.id.size():
+		var cls: int = f.focus_class[i]
+		var detail := "无人覆盖" if f.assigned[i] == 0 else "暂无日需记录"
+		var alert: bool = f.assigned[i] == 0
+		if cls >= 0:
+			var k: int = i * GOODS.size() + cls
+			var need: int = f.daily[k]
+			var met: int = f.fulfilled[k]
+			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
+			alert = met < need
+		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d · 今日实供" % f.id[i], detail,
+			{"kind": "supply_front", "edge": f.edge[i]}, false, alert)
+	for i in net.cell.size():
+		var pos := _cell(manager, net.cell[i])
+		_link(manager, net.cell[i], net.depot[i], _links)
+		var roles := PackedStringArray()
+		if net.storage[i]:
+			roles.append("仓库")
+		if net.handling[i]:
+			roles.append("枢纽")
+		if net.receiving[i]:
+			roles.append("供应站")
+		var warning: int = net.warnings[i]
+		var title := "·".join(roles)
+		for bit in [1, 2, 4, 8]:
+			if warning & bit:
+				title += " · " + {1: "未接仓", 2: "失修", 4: "缺载运", 8: "满载"}[bit]
+		var detail := "装卸 +%d" % net.handling[i] if net.handling[i] else ""
+		if net.receiving[i]:
+			detail += ("　" if detail else "") + "接收 +%d" % net.receiving[i]
+		var capacity: int = net.capacity[i]
+		if capacity > 0:
+			detail = "运力 %d/%d · %d%%" % [net.allocated[i], capacity, net.allocated[i] * 100 / capacity]
+		_place(pos, title, detail, {"kind": "facility"}, false, warning != 0)
+	for i in net.from_cell.size():
+		_link(manager, net.from_cell[i], net.to_cell[i], _shipments)
+	for i in _groups.id.size():
+		var line: int = _groups.front[i]
+		var title: String = _groups.name[i] if _groups.name[i] else "军团 #%d" % _groups.id[i]
+		if title.length() > 10:
+			title = title.left(9) + "…"
+		var detail := "战线 #%d" % line if line else "未派遣"
+		detail += " · 补给 %d%%" % (_groups.supply_q16[i] * 100 / 65536)
+		_place(_cell(manager, _groups.cell[i]), title, detail, {"kind": "supply_corps", "id": _groups.id[i]}, false, false)
 
 
 func _screen(point: Vector2) -> Vector2:
@@ -214,7 +314,7 @@ func _line(manager, i: int, focus: bool) -> void:
 		alert = "等待兵员"
 	else:
 		for cls in GOODS.size():
-			var k := i * GOODS.size() + cls
+			var k: int = i * GOODS.size() + cls
 			if f.gap[k] > 0:
 				alert = "%s缺 %d" % [GOODS[cls], f.gap[k]]
 				break
@@ -268,9 +368,19 @@ func pick_at(world: Vector2) -> Dictionary:
 
 
 func _draw() -> void:
-	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty():
+	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty() and _links.is_empty() and _shipments.is_empty():
 		return
 	draw_set_transform_matrix(_transform.affine_inverse())
+	for i in range(0, _links.size(), 2):
+		draw_dashed_line(_links[i], _links[i + 1], BRASS, 2, 5)
+	for i in range(0, _shipments.size(), 2):
+		var a := _shipments[i]
+		var b := _shipments[i + 1]
+		var dir := a.direction_to(b)
+		var mid := (a + b) * 0.5
+		draw_line(a, b, Color("22665f"), 2.5, true)
+		for side in [-0.55, 0.55]:
+			draw_line(mid, mid - dir.rotated(side) * 9, Color("22665f"), 2.5, true)
 	for point in _ribbon:
 		draw_circle(point, 4, BRASS)
 	for point in _anchors:

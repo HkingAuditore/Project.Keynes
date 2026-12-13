@@ -244,6 +244,15 @@ func _refresh_fronts(snapshot: Dictionary) -> void:
 	_show_front()
 
 
+func focus_front(front: int) -> bool:
+	for index in _fronts.item_count:
+		if _fronts.get_item_metadata(index) == front:
+			_fronts.select(index)
+			_show_front()
+			return true
+	return false
+
+
 func _show_front() -> void:
 	var line: Dictionary = _lines.get(_selected(), {})
 	_go.visible = not line.is_empty()

@@ -86,6 +86,7 @@ var _layer_visibility := {
 	"front": true,
 	"battle": true,
 	"convoy": false,
+	"logistics": false,
 	"armies": true,
 	"route": true,
 }
@@ -193,10 +194,11 @@ func _apply_visibility() -> void:
 	for index in range(layers.size()):
 		var layer = layers[index]
 		if layer != null and layer.has_method("set_enabled"):
-			layer.set_enabled(on and bool(_layer_visibility.get(ids[index], true)))
+			var show: bool = ids[index] == "front" if _layer_visibility.logistics else _layer_visibility[ids[index]]
+			layer.set_enabled(on and show)
 	strategy_layer.visible = on
 	if on:
-		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front)
+		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front, _layer_visibility.logistics)
 	if not on and convoy_layer != null:
 		convoy_layer.set_focus_cell(-1)
 
@@ -487,6 +489,9 @@ func pick_at_world(world: Vector2) -> Dictionary:
 	var marker := strategy_layer.pick_at(world)
 	if not marker.is_empty():
 		return marker
+	if _layer_visibility.logistics:
+		var key: int = front_layer.pick_edge_at(world, _hex_size * PICK_EDGE_TOLERANCE_RATIO)
+		return {"kind": "supply_front", "edge": key} if key >= 0 else {}
 	if token_layer != null and _layer_visibility.armies:
 		var army: Dictionary = token_layer.pick_army_at(world)
 		var handle := int(army.get("handle", 0))

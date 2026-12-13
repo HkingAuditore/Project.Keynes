@@ -234,6 +234,8 @@ static func supply_text(line: Dictionary) -> String:
 	for flow in line.get("supply_flow", []):
 		text += "\n%s　净申请 %d　仓库实发 %d　就地订单 %d　尚缺 %d" % [
 			SUPPLY_CLASSES[flow.class_id], flow.requested, flow.dispatched, flow.local_orders, flow.remaining]
+		if flow.get("daily_need", 0) > 0:
+			text += "\n　今日实际满足 %d/%d（%d%%）" % [flow.fulfilled, flow.daily_need, flow.fulfilled * 100 / flow.daily_need]
 		var details := PackedStringArray()
 		var reasons: Dictionary = flow.get("reasons", {})
 		for code in SHORTAGES:

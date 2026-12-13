@@ -329,6 +329,9 @@ static func _revision_selection_context(host, revision: Dictionary) -> String:
 	]
 
 static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -> bool:
+	var logistics := kind in ["supply_front", "supply_corps"]
+	if logistics:
+		kind = kind.trim_prefix("supply_")
 	if host._right_panel == null or host._player_controller == null or kind.is_empty() or (id < 0 if kind == "front" else id == 0):
 		return false
 	if kind in ["front", "corps"] and host._country_panel != null and host._country_view_model != null:
@@ -355,10 +358,12 @@ static func open_military_dossier(host, kind: String, id: int, cell: int = -1) -
 					var workspace = host._country_panel._military_workspace
 					if not is_same(workspace._model, model):
 						workspace.set_model(model)
+					if logistics:
+						return workspace.open_logistics(row.front_id)
 					if kind == "corps":
 						return workspace.open_corps(id)
 					return workspace.open_front_command(war, front)
-	if kind == "corps":
+	if logistics or kind == "corps":
 		return false
 	# 从国家事务全屏卷宗点开部队或战线档案时，必须先收起全屏卷宗，
 	# 否则右栏军务档案会被遮在后面，地图也无法交互。

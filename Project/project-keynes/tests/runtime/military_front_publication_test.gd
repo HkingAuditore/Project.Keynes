@@ -149,7 +149,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("logistics opens the same war and stable front", workspace.current_chapter() == "war"
 		and workspace._selected_war == 1 and command._id(command._front) == ids[0])
 	var example := country.duplicate(true)
-	example.fronts[0].supply_flow = [{"class_id": 0, "requested": 500, "dispatched": 110, "local_orders": 70, "remaining": 320,
+	example.fronts[0].supply_flow = [{"class_id": 0, "daily_need": 50, "fulfilled": 23, "requested": 500, "dispatched": 110, "local_orders": 70, "remaining": 320,
 		"reasons": {"competition": 90, "transit": 120, "market": 110}}]
 	var example_vm := MilitaryViewModel.new()
 	example.supply_network.batches = []
@@ -162,6 +162,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	logistics.refresh(example_vm)
 	_expect("logistics shares disjoint shortage explanation", "其他战线优先 90" in logistics._detail.text
 		and "尚缺 320" in logistics._detail.text)
+	_expect("actual use never counts dispatched cargo or local orders", "今日实际满足 23/50（46%）" in logistics._detail.text)
 	_expect("shipment pages distinguish blocked and delayed", "断路 2 天" in logistics._batches.text
 		and "已延误" in logistics._batches.text and not "#4294967304" in logistics._batches.text)
 	logistics._next.pressed.emit()

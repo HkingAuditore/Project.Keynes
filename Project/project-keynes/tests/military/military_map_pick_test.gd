@@ -348,9 +348,15 @@ func _test_command_route() -> void:
 	workspace._corps_page._deployment.pressed.emit()
 	_expect(workspace.current_chapter() == "war" and workspace._front_command._id(workspace._front_command._front) == 31
 		and workspace._front_command._id(workspace._front_command._corps) == 101, "deployment carries corps and current line without submitting an order")
+	_expect(routes.open_military_dossier(host, "supply_front", 0) and workspace.current_chapter() == "armies"
+		and workspace._reserve._selected() == 32, "logistics edge opens the correct second supply report")
+	_expect(routes.open_military_dossier(host, "supply_corps", 101) and workspace._reserve._selected() == 31,
+		"logistics corps goes to the supply report for its own line")
 	host.opened = ""
 	_expect(not routes.open_military_dossier(host, "corps", 404) and host.opened.is_empty(), "missing corps does not open a different one")
 	host.sector.war_id = 8
+	_expect(not routes.open_military_dossier(host, "supply_front", 0) and host.opened.is_empty(),
+		"logistics rejects an unrelated war instead of opening a different supply report")
 	_expect(not routes.open_military_dossier(host, "front", 0) and host.opened.is_empty(),
 		"unrelated war cannot redirect to a similarly numbered front")
 	host.sector.war_id = 7
@@ -410,6 +416,13 @@ func _test_strategy(ext: FakeExt) -> void:
 		"order": PackedInt32Array([1, 0]), "objective": PackedInt32Array([_cell_b, -1]),
 		"priority": PackedInt32Array([2, 1]), "heads": PackedInt64Array([120, 0]), "assigned": PackedInt32Array([1, 0]),
 		"classes": 6, "need": PackedInt64Array([90,0,0,0,0,0,0,0,0,0,0,0]), "gap": PackedInt64Array([40,0,0,0,0,0,0,0,0,0,0,0])}
+	frame.front_map.daily = PackedInt64Array([50,0,0,0,0,0,0,0,0,0,0,0])
+	frame.front_map.fulfilled = PackedInt64Array([23,0,0,0,0,0,0,0,0,0,0,0])
+	frame.front_map.focus_class = PackedInt32Array([0,-1])
+	frame.logistics_map = {"cell": PackedInt32Array([_cell_a, _cell_b]), "depot": PackedInt32Array([_cell_a, _cell_a]),
+		"storage": PackedInt64Array([400,0]), "handling": PackedInt64Array([0,300]), "receiving": PackedInt64Array([0,0]),
+		"capacity": PackedInt64Array([1000,0]), "allocated": PackedInt64Array([400,0]), "warnings": PackedInt32Array([4,0]),
+		"from_cell": PackedInt32Array([_cell_a]), "to_cell": PackedInt32Array([_cell_b])}
 	ext.snapshot = frame
 	var layer = _manager.strategy_layer
 	var original := root.canvas_transform
@@ -446,6 +459,26 @@ func _test_strategy(ext: FakeExt) -> void:
 		var layouts: int = layer.layouts
 		_manager._poll()
 		_expect(layer.layouts == layouts, "unchanged publication and camera reuse layout")
+	var previous: Dictionary = _manager.layer_visibility()
+	_manager.set_layer_visibility(&"logistics", true)
+	var info := ""
+	var picks := []
+	for item in layer.labels:
+		info += item.title + item.detail
+		if item.pick.kind in ["supply_front", "supply_corps"]:
+			picks.append(item.pick.kind)
+			var world: Vector2 = root.canvas_transform.affine_inverse() * item.rect.get_center()
+			_expect(_manager.pick_at_world(world).kind == item.pick.kind, "logistics label has a dedicated pick route")
+	_expect(picks.count("supply_front") == 2 and picks.count("supply_corps") == 1 and layer._links.size() == 2
+		and layer._shipments.size() == 2, "separate published facility and freight links coexist with both pick types")
+	_expect("46%" in info and "23/50" in info and "40%" in info and "枢纽" in info and "缺载运" in info and not "目标" in info,
+		"logistics shows actual daily use rather than purchasing gap: " + info)
+	if "capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		_expect(image.save_png(ProjectSettings.globalize_path("res://../../tmp/military_ui/logistics.png").simplify_path()) == OK, "capture logistics")
+	_manager.set_layer_visibility(&"logistics", false)
+	_expect(previous == _manager.layer_visibility(), "closing logistics restores layer choices")
 	_manager.select_corps(4294967297)
 	_expect(layer._anchors.size() == 1 and layer._ribbon.size() == 1, "selection marks distribution and assigned line")
 	_manager.set_layers_enabled(false)
@@ -476,5 +509,18 @@ func _test_strategy(ext: FakeExt) -> void:
 	_manager._poll()
 	_expect(_manager._feed.army_count == 2048 and layer._groups.get("id") == frame.corps_map.id,
 		"paper token cap must not remove the observer's strategic corps or fronts")
+	_manager.set_layer_visibility(&"logistics", true)
+	frame.revision = 9
+	frame.logistics_map.to_cell = PackedInt32Array()
+	_manager._poll()
+	_expect(layer.labels.is_empty() and layer._links.is_empty() and layer._shipments.is_empty(),
+		"truncated shipment column invalidates all logistics markers without retaining stale links")
+	frame.revision = 10
+	frame.logistics_map.to_cell = PackedInt32Array([_cell_b])
+	frame.front_map.focus_class[0] = 6
+	_manager._poll()
+	_expect(layer.labels.is_empty(), "unknown class cannot index into a neighboring front's daily use")
+	_manager.set_layer_visibility(&"logistics", false)
+	_expect(not layer.labels.is_empty(), "broken logistics does not hide valid command columns")
 	root.canvas_transform = original
 	root.size = old_size

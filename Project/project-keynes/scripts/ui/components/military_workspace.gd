@@ -387,6 +387,24 @@ func select_chapter(chapter_id: String) -> void:
 	_viewport.scroll_vertical = int(_scroll_by_chapter.get(chapter_id, 0))
 
 
+func open_logistics(front: int) -> bool:
+	if not _vm.available():
+		return false
+	select_chapter("armies")
+	_viewport.scroll_vertical = 0
+	if front == 0:
+		return true
+	if not _reserve.focus_front(front):
+		return false
+	_scroll_to_supply.call_deferred(front)
+	return true
+
+
+func _scroll_to_supply(front: int) -> void:
+	if _chapter == "armies" and _reserve.is_visible_in_tree() and _reserve._selected() == front:
+		_viewport.ensure_control_visible(_reserve._fronts)
+
+
 func open_corps(id: int) -> bool:
 	for row in _vm.snapshot().get("corps", []):
 		if row.id == id and not row.closing:

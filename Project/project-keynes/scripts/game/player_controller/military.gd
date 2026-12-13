@@ -10,6 +10,9 @@ func military_map_pick(host, world: Vector2) -> bool:
 		return false
 	var pick: Dictionary = layers.pick_at_world(world)
 	match String(pick.get("kind", "")):
+		"supply_front", "supply_corps":
+			var key := int(pick.get("edge", -1)) if pick.kind == "supply_front" else int(pick.get("id", 0))
+			return bool(host._ui_manager.call("open_military_dossier", pick.kind, key))
 		"corps":
 			var id := int(pick.get("id", 0))
 			if id <= 0 or not host._ui_manager.call("open_military_dossier", "corps", id):
