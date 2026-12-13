@@ -85,6 +85,8 @@ TESTS = (
     "tests/runtime/military_corps_personnel_test.gd",
     "tests/runtime/military_early_start_test.gd",
     "tests/runtime/military_postwar_accounts_test.gd",
+    "tests/military/military_campaign_summary_test.gd",
+    "tests/economy/military_deferred_cash_conservation_test.gd",
     "tests/military/army_personnel_lane_admission_test.gd",
     "tests/military/military_map_pick_test.gd",
     "tests/military/military_frame_consistency_test.gd",
