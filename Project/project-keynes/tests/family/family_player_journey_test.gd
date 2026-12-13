@@ -141,7 +141,43 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	check(camera.global_position.is_equal_approx(origin) and camera.zoom.is_equal_approx(zoom_before), "restore pre-planning camera without rewinding commands")
 	check(renderer.resource_visual_lens_enabled() == lens_before, "restore original resource lens")
 	check(book.visible and book.query.text == book.rows[0].name, "return to the filtered national register")
+	if OS.get_environment("PK_FAMILY_DISPATCH") == "1":
+		await archive_return(ui, book, expected)
 	book.hide()
+
+func archive_return(ui: GameUIManager, book, stable: int) -> void:
+	book.choose(0, "档案")
+	var workspace := ui._right_panel._family_workspace as FamilyWorkspace
+	var until := Time.get_ticks_msec() + 5000
+	while not workspace.is_visible_in_tree() and Time.get_ticks_msec() < until: await process_frame
+	if not check(workspace.is_visible_in_tree() and workspace._model.get("actions", {}).get("stable_id") == stable, "open the same family dossier from the registry"): return
+	var positions := {}
+	for page in FamilyWorkspace.PAGE_ORDER:
+		workspace.select_page(page, false)
+		await process_frame
+		await process_frame
+		workspace._page_scroll.scroll_vertical = 75
+		positions[page] = workspace._page_scroll.scroll_vertical
+	print("dossier offsets=", positions)
+	await capture("04d-dossier")
+	var action: Button
+	for button in workspace.find_children("*", "Button", true, false):
+		if button.text == "从此城派遣家族" and button.is_visible_in_tree(): action = button
+	if not check(action != null and not action.disabled, "dispatch is available from the real branch page"): return
+	action.pressed.emit()
+	await process_frame
+	var panel := ui._colonization_panel as ColonizationPlannerPanel
+	if not check(panel.visible and not workspace.is_visible_in_tree(), "plan over the branch page"): return
+	if panel.is_target_picking(): ui.dismiss_overlay_menu()
+	ui.dismiss_overlay_menu()
+	await process_frame
+	await process_frame
+	check(workspace.is_visible_in_tree() and workspace.current_page() == "branches", "restore branch page after planning")
+	for page in FamilyWorkspace.PAGE_ORDER:
+		workspace.select_page(page, false)
+		await process_frame
+		await process_frame
+		check(workspace._page_scroll.scroll_vertical == positions[page], "restore scroll on %s: %d / %d" % [page, workspace._page_scroll.scroll_vertical, positions[page]])
 
 func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, source: int, stable: int, clock: WorldClock) -> void:
 	var targets := PackedInt32Array()

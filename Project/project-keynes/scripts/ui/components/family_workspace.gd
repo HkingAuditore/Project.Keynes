@@ -275,7 +275,7 @@ func set_model(model: Dictionary) -> void:
 	_update_nav_state()
 	_apply_responsive_layout()
 	if family_changed:
-		call_deferred("_restore_page_scroll", _current_page)
+		_restore_page_scroll(_current_page)
 
 func request_close() -> void:
 	if not visible or _closing:
@@ -324,7 +324,7 @@ func _select_page(page_id: String, animate: bool = true) -> void:
 	_update_nav_state()
 	_page_title.text = String(PAGE_META[page_id].title)
 	_page_icon.texture = IconCatalog.texture_for_key(StringName(PAGE_META[page_id].icon))
-	call_deferred("_restore_page_scroll", page_id)
+	_restore_page_scroll(page_id)
 	_apply_responsive_layout()
 	if animate:
 		var active_page := _page_cache[page_id] as Control
@@ -658,7 +658,14 @@ func _clear_page_cache() -> void:
 
 
 func _restore_page_scroll(page_id: String) -> void:
-	if page_id == _current_page and _page_scroll != null:
+	if page_id != _current_page or not is_inside_tree(): return
+	# A deferred call can still run before PageHost has propagated its new
+	# minimum size. Applying a tall page's offset against a short page clamps
+	# it irreversibly; wait for the layout boundary, not a wall-clock delay.
+	var family := _family_handle
+	var generation := _close_generation
+	await get_tree().process_frame
+	if family == _family_handle and generation == _close_generation and page_id == _current_page and is_inside_tree():
 		_page_scroll.scroll_vertical = int(_scroll_by_page.get(page_id, 0))
 
 
