@@ -275,6 +275,22 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     limited.stock_add(MILITARY_LOT_WAREHOUSE, source, 0, 0, 1600);
     limited.stock_add(MILITARY_LOT_HAULAGE, source, 0, 1, 80);
     limited._ledger_received += 1680;
+    {
+        auto rolling = congested;
+        auto &fleet = rolling.core;
+        fleet.stock_add(MILITARY_LOT_HAULAGE, source, 0, 1, -80);
+        fleet._ledger_consumed += 80;
+        fleet.run_procurement(rolling.dg, out);
+        fleet.reconcile_ledger();
+        const auto &route = fleet._policies[0].network;
+        const auto next_load = std::min(route.capacity, route.used);
+        ST_CHECK(route.dispatched == 400 && next_load > 0 && fleet._purchase_orders.size() == 1 &&
+            fleet._purchase_orders.front().intent.good == 1 &&
+            fleet._purchase_orders.front().intent.count == (next_load + 19) / 20 &&
+            !fleet.stock_get(MILITARY_LOT_HAULAGE, source, 0, 1) && !fleet.report().reconcile_delta,
+            "spent provisions cannot cover the next paid cargo: orders=" + std::to_string(fleet._purchase_orders.size()) +
+            " moved=" + std::to_string(route.dispatched) + " next=" + std::to_string(next_load));
+    }
     auto double_block = congested;
     auto &stalled = double_block.core;
     stalled.stock_add(MILITARY_LOT_HAULAGE, source, 0, 1, -100);

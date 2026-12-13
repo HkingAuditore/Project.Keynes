@@ -23,7 +23,7 @@ struct SupplyNetwork {
         std::vector<int32_t> offers;
         bool carrier_limited = false;
         int64_t space = 0, lift = 0, handling = 0, receiving = 0;
-        int64_t provision_target = 0, provisions = 0, spent_lift = 0;
+        int64_t ready_points = 0, provision_target = 0, provisions = 0, spent_lift = 0;
     };
     struct Component {
         std::vector<int> stores;
@@ -263,6 +263,7 @@ struct SupplyNetwork {
             }
             for (const auto good : carrier_goods())
                 node.provisions += core.stock_get(MILITARY_LOT_HAULAGE, node.cell, node.owner, good);
+            node.ready_points = ready;
             node.provision_target = (std::min(ready, node.lift) + points_per_provision - 1) / points_per_provision;
             // Report only the tighter bound, and only if cargo is left after
             // the other stores and local purchases have served this demand.
@@ -342,6 +343,7 @@ struct SupplyNetwork {
                 const auto take = std::min(debit, core.stock_get(MILITARY_LOT_HAULAGE, node.cell, node.owner, good));
                 core.stock_add(MILITARY_LOT_HAULAGE, node.cell, node.owner, good, -take);
                 core.record_consumption(node.owner, take);
+                node.provisions -= take;
                 debit -= take;
             }
         }
@@ -442,7 +444,11 @@ struct SupplyNetwork {
             auto &budget = budgets[node.owner];
             auto &policy = core._policies[node.owner];
             auto &quota = ds.quota_left[node.owner];
-            int64_t need = node.provision_target - node.provisions;
+            // Refill for the next load of paid, still-needed cargo only. Count
+            // inbound orders once, but never reuse provisions burned at dispatch.
+            const auto next_load = std::min(std::min(node.handling, node.receiving),
+                std::max<int64_t>(0, node.ready_points - node.spent_lift));
+            int64_t need = (next_load + points_per_provision - 1) / points_per_provision - node.provisions;
             if (need <= 0) continue;
             if (!budget) continue;
             for (int row : node.offers) {
