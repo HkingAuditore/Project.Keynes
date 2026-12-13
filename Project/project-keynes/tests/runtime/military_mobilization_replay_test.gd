@@ -38,8 +38,16 @@ class Recovery extends MilitaryScenario:
 		if day >= 17:
 			_check.call("wartime policy applies only until peace D%d" % day,
 				frame.get("mobilization") == (3 if day >= 19 and day < 28 else 0))
+			if day in [27, 28]:
+				_check.call("peace applies on D28, not at admission D%d" % day,
+					frame.wars.size() == (1 if day == 27 else 0))
 			_check.call("standing strength recovers D%d" % day,
 				frame.get("soldiers_total") == (4 if day >= 20 and day < 30 else 2))
+
+
+func _checkpoint_days() -> Array:
+	# D27 includes the sealed response, but D28 has not yet applied it.
+	return [20, 27, 31, MilitaryScenario.TREATY_DAY + 1]
 
 
 func _replay_scenario(host: WorldRuntimeHost, restored_day: int) -> MilitaryScenario:
@@ -49,4 +57,4 @@ func _replay_scenario(host: WorldRuntimeHost, restored_day: int) -> MilitaryScen
 func _check_checkpoint(_host: WorldRuntimeHost, scenario: RefCounted, day: int) -> void:
 	var frame: Dictionary = scenario._military.country_snapshot(scenario._player)
 	_expect("occupational custody at save D%d" % day, frame.enlisting_heads == (2 if day == 20 else 0)
-		and frame.outgoing_heads == (2 if day == 31 else 0) and frame.wars.size() == (1 if day == 20 else 0))
+		and frame.outgoing_heads == (2 if day == 31 else 0) and frame.wars.size() == (1 if day in [20, 27] else 0))

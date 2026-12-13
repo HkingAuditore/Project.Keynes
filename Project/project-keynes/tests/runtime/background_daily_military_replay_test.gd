@@ -1,8 +1,12 @@
 extends "res://tests/runtime/background_daily_self_sufficiency_test.gd"
 
 const MILITARY_CHECKPOINT_DAYS := [20, 31, MilitaryScenario.TREATY_DAY + 1]
-const SLOTS := ["manual_1", "manual_2", "manual_3"]
+const SLOTS := ["manual_1", "manual_2", "manual_3", "autosave"]
 const RESULT_PREFIX := "BACKGROUND_MILITARY_REPLAY="
+
+
+func _checkpoint_days() -> Array:
+	return MILITARY_CHECKPOINT_DAYS
 
 
 func _run() -> void:
@@ -20,14 +24,14 @@ func _run() -> void:
 		return
 	var direct := await _replay(0, 0, false)
 	var checkpoint := await _replay(0, 0, true)
-	var complete := direct.size() == MilitaryScenario.DAYS and checkpoint.size() == MILITARY_CHECKPOINT_DAYS[-1]
+	var complete: bool = direct.size() == MilitaryScenario.DAYS and checkpoint.size() == _checkpoint_days()[-1]
 	_expect("checkpoint and direct runs match through the last save",
-		complete and checkpoint == direct.slice(0, MILITARY_CHECKPOINT_DAYS[-1]))
+		complete and checkpoint == direct.slice(0, _checkpoint_days()[-1]))
 	if not complete:
 		_finish()
 		return
-	for index in MILITARY_CHECKPOINT_DAYS.size():
-		var day: int = MILITARY_CHECKPOINT_DAYS[index]
+	for index in _checkpoint_days().size():
+		var day: int = _checkpoint_days()[index]
 		var output := []
 		# Child workers open diagnostic CSVs in truncate mode. Never overwrite
 		# the parent's evidence or a prior checkpoint's trace.
@@ -115,7 +119,7 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		scenario._sequence = FileAccess.get_file_as_string(directory.path_join(
 			SLOTS[slot_index] + "-fixture-sequence.txt")).to_int()
 	clock.set_speed(SPEED)
-	var last: int = MILITARY_CHECKPOINT_DAYS[-1] if checkpoints else MilitaryScenario.DAYS
+	var last: int = _checkpoint_days()[-1] if checkpoints else MilitaryScenario.DAYS
 	for day in range(restored_day + 1, last + 1):
 		scenario.issue_for_day(day)
 		_publish_day(host, clock, day)
@@ -127,11 +131,16 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		var row := await _summary(host, scenario.ext, day)
 		row["pkmi"] = await _military_archive_hash(host)
 		rows.append(row)
-		var index := MILITARY_CHECKPOINT_DAYS.find(day)
+		var index := _checkpoint_days().find(day)
 		if checkpoints and index >= 0:
 			_check_checkpoint(host, scenario, day)
 			var slot: String = SLOTS[index]
-			var saved: Dictionary = await root.get_node("GameSave").request_manual_save(slot)
+			var service := root.get_node("GameSave")
+			var saved: Dictionary
+			if slot == "autosave":
+				saved = await service.request_autosave("military_checkpoint")
+			else:
+				saved = await service.request_manual_save(slot)
 			var saved_ok := bool(saved.get("ok", false))
 			_expect("military replay saves on day %d" % day, saved_ok)
 			if saved_ok:
