@@ -52,16 +52,20 @@ func _run() -> void:
 		exact_selector_compile = exact_selector_compile and int(selector_kind) == 0
 	var hunting_building := (compiled.building_type_ids as PackedStringArray).find(
 		"stone_age_hunting_camp")
-	var hunter_profession := (compiled.profession_ids as PackedStringArray).find("hunter")
+	var hunting_profession := (compiled.profession_ids as PackedStringArray).find("forager")
+	var hunting_trait := (compiled.family_trait_ids as PackedStringArray).find("i007_hunting")
+	var offsets: PackedInt32Array = compiled.family_trait_behavior_offsets
+	var valid_hunting := hunting_building >= 0 and hunting_profession >= 0 and hunting_trait >= 0 and hunting_trait + 1 < offsets.size()
+	_expect("hunting trait, camp and profession are registered", valid_hunting)
 	var hunting_building_resolved := false
 	var hunting_profession_resolved := false
-	for selector_index in range(behavior_ids.size()):
+	for selector_index in range(offsets[hunting_trait], offsets[hunting_trait + 1]) if valid_hunting else []:
 		hunting_building_resolved = hunting_building_resolved or (
 			int(behavior_axes[selector_index]) == 0
 			and int(behavior_ids[selector_index]) == hunting_building)
 		hunting_profession_resolved = hunting_profession_resolved or (
 			int(behavior_axes[selector_index]) == 1
-			and int(behavior_ids[selector_index]) == hunter_profession)
+			and int(behavior_ids[selector_index]) == hunting_profession)
 	_expect("family selectors compile tags and categories to exact dense CSR edges",
 		exact_selector_compile and hunting_building_resolved
 		and hunting_profession_resolved)
@@ -97,7 +101,8 @@ func _run() -> void:
 			== "family_trait_behavior_selector_unknown")
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
-	_test_formal_capital_v2_packet_fallback(catalog)
+	for mode in ["AUTO", "PLAYER"]:
+		_test_formal_capital_v2_packet_fallback(catalog, mode)
 	_test_opening_capital_keeps_anonymous_majority(catalog)
 	_test_ordinary_family_minimum(catalog)
 	# Keep one catalog trait outside the deterministic core roll so mutation
@@ -118,7 +123,11 @@ func _run() -> void:
 	var building_ids: PackedStringArray = catalog.building_type_ids
 	var signatures: PackedStringArray = catalog.signature_keys
 	var building_id := building_ids.find("gathering_ground")
-	var reward_building_id := building_ids.find("method_gathering_ground_r1")
+	var reward_building_id := building_ids.find("subsistence_farm")
+	var valid_reward := reward_building_id >= 0 and building_ids.has("gathering_ground") \
+		and reward_building_id != building_ids.find("gathering_ground")
+	_expect("reward is a real building distinct from the starter", valid_reward)
+	if not valid_reward: return
 	var owner_sig := signatures.find("forager|default")
 	var merchant_sig := signatures.find("merchant|default")
 	var target_margins: PackedInt32Array = catalog.building_target_operating_margin_q16
@@ -416,6 +425,8 @@ func _run() -> void:
 			" reason=", reward_day.get("last_building_rejection_reason", ""))
 	_expect("free building waits its normal construction duration without materials",
 		pending_types.has(reward_building_id)
+		and int(reward_day.get("construction_goods_consumed", -1)) == 0
+		and int(ext.get_building_cell_snapshot(0).building_counts_by_type[reward_building_id]) == int(counts_before[reward_building_id])
 		and int(reward_day.get("rejected_commands", -1)) == 0
 		and String(reward_day.get("last_building_rejection_reason", "")) == "")
 	var economy_events: Dictionary = ext.poll_economy_events({
@@ -727,10 +738,11 @@ func _test_ordinary_family_minimum(catalog: Dictionary) -> void:
 		and int(families.get("total", 0)) == 0)
 
 
-func _test_formal_capital_v2_packet_fallback(catalog: Dictionary) -> void:
+func _test_formal_capital_v2_packet_fallback(catalog: Dictionary, mode: String) -> void:
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
 	profile.family_runtime_mode = "ACTIVE"
+	profile.family_founding_choice_mode = mode
 	profile.notable_person_runtime_mode = "ACTIVE"
 	profile.starvation_death_rate_q32 = 0
 	var building_id := (catalog.building_type_ids as PackedStringArray).find(
@@ -762,11 +774,29 @@ func _test_formal_capital_v2_packet_fallback(catalog: Dictionary) -> void:
 		"building_owner_signature_ids": PackedInt32Array([owner_sig]),
 		"building_counts": PackedInt64Array([1]),
 	})
-	_expect("native formal fallback derives one founder family and person",
-		bool(boot.get("ok", false))
-		and int(boot.get("founder_family_count", 0)) == 1
-		and int(boot.get("founder_person_count", 0)) == 1)
+	var chosen_id := 0
+	if mode == "AUTO":
+		_expect("native formal fallback derives one founder family and person",
+			bool(boot.get("ok", false)) and int(boot.get("founder_family_count", 0)) == 1
+			and int(boot.get("founder_person_count", 0)) == 1)
+	else:
+		var rows: Array = ext.get_family_founding_offers(0, 16).offers
+		_expect("formal player fallback waits for the starter choice", boot.get("ok", false)
+			and ext.get_family_cell_snapshot(0, 0, 64).total == 0 and rows.size() == 1
+			and rows[0].kind == "STARTER" and rows[0].candidates.size() == 3)
+		if rows.size() != 1 or rows[0].candidates.size() != 3: return
+		var offer: Dictionary = rows[0]
+		for card in offer.candidates:
+			_expect("formal player candidate has a core", not card.effect_keys.is_empty())
+		chosen_id = offer.candidates[1].stable_id
+		var choice: Dictionary = ext.submit_family_founding_choice(offer.offer_id, offer.generation, 1, 0, 1)
+		_expect("formal player choice queues", choice.get("ok", false))
+		var day := _run_day(ext, 0)
+		_expect("formal player choice commits once", day.get("done", false)
+			and ext.get_family_founding_offers(0, 16).total == 0)
 	var families: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	if mode == "PLAYER":
+		_expect("formal player receives the sealed identity", families.total == 1 and families.stable_ids[0] == chosen_id)
 	_expect("formal fallback is immediately visible to the inspector",
 		bool(families.get("ok", false))
 		and int(families.get("total", 0)) == 1
@@ -881,7 +911,7 @@ func _assert_family_effect_display_copy(compiled: Dictionary) -> void:
 		"i007_hunting": "狩猎",
 		"i008_fishing": "渔",
 		"i012_mining": "采矿",
-		"j001_wild": "采集",
+		"j001_wild": "采猎渔民",
 	}
 	var trait_ok: bool = trait_catalog != null and not trait_catalog.traits.is_empty()
 	var seen_required := {}

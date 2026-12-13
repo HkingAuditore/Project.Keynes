@@ -19,6 +19,9 @@ class EvidenceTests(unittest.TestCase):
 
     def test_family_scenario_requires_one_unambiguous_completion(self):
         for key, good, bad in [
+            ("runtime", "=== native notable-family runtime PASS ===", "=== native notable-family runtime FAIL ==="),
+            ("behavior_effect_runtime", "=== family behavior/effect runtime PASS ===", "=== family behavior/effect runtime FAIL ==="),
+            ("split_choice_runtime", "=== family split choice runtime: 0 failures ===", "=== family split choice runtime: 1 failures ==="),
             ("loom_shipments", "family loom shipments: 0 failures", "family loom shipments: 1 failures"),
             ("rain_pulse", "family rain pulse: 149 checks, 0 failures", "family rain pulse: 0 checks, 0 failures"),
             ("diaspora_settlement", "family diaspora settlement: 0 failures", "family diaspora settlement: 1 failures"),
@@ -29,6 +32,7 @@ class EvidenceTests(unittest.TestCase):
             ("full_pool", "family full pool: 44 checks, 0 failures", "family full pool: 36 checks, 0 failures"),
         ]:
             name = f"family_{key}_test"
+            self.assertEqual(TESTS.count(f"tests/family/{name}.gd"), 1)
             self.assertFalse(fixture_errors(name, [good]))
             for rejected in ([], [bad], [good, good], [bad, good], [good + "?"], [good, "SCRIPT ERROR: stopped"]):
                 with self.subTest(name=name, rejected=rejected):

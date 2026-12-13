@@ -36,6 +36,9 @@ TESTS = (
     "tests/rendering/detail_fog_culling_test.gd",
     "tests/ui/visual_tile_native_bake_test.gd",
     "tests/world/web_water_pass_node_test.gd",
+    "tests/family/family_runtime_test.gd",
+    "tests/family/family_behavior_effect_runtime_test.gd",
+    "tests/family/family_split_choice_runtime_test.gd",
     "tests/family/family_workspace_ui_test.gd",
     "tests/ui/ui_scene_structure_test.gd",
     "tests/ui/cell_board_test.gd",
@@ -250,9 +253,21 @@ FAMILY_SCENARIOS = {
 }
 
 
+FAMILY_RUNTIME_SUMMARIES = {
+    "family_runtime_test": "=== native notable-family runtime PASS ===",
+    "family_behavior_effect_runtime_test": "=== family behavior/effect runtime PASS ===",
+    "family_split_choice_runtime_test": "=== family split choice runtime: 0 failures ===",
+}
+
+
 def fixture_errors(name: str, lines: list[str]) -> list[str]:
     expected = list(EXPECTED_ERRORS.get(name, ()))
     declarations = []
+    if name in FAMILY_RUNTIME_SUMMARIES:
+        summary = FAMILY_RUNTIME_SUMMARIES[name]
+        prefix = summary.split(" PASS", 1)[0].split(":", 1)[0]
+        if [line for line in lines if line.startswith(prefix) and line != prefix + " test ==="] != [summary]:
+            declarations.append(f"expected exactly one completion: {summary}")
     if name in FAMILY_SCENARIOS:
         summary = FAMILY_SCENARIOS[name]
         prefix = summary.split(":", 1)[0].split(" effects=", 1)[0]

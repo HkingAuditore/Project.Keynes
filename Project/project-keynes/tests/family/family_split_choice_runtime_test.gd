@@ -52,15 +52,28 @@ func _test_split_choice(catalog: Dictionary) -> void:
 		"building_counts": PackedInt64Array([300, 300]),
 	})
 	_expect("split fixture bootstraps", bool(boot.get("ok", false)))
+	var starters: Array = ext.get_family_founding_offers(0, 16).offers
+	_expect("player receives one starter offer", starters.size() == 1 and starters[0].kind == "STARTER"
+		and starters[0].candidates.size() == 3)
+	if starters.size() != 1 or starters[0].candidates.size() != 3: return
+	var starter: Dictionary = starters[0]
+	var choice: Dictionary = ext.submit_family_founding_choice(starter.offer_id, starter.generation, 1, 0, 1)
+	_expect("starter queues without creating the parent", choice.get("ok", false)
+		and ext.get_family_cell_snapshot(0, 0, 64).total == 0)
+	_expect("starter day conserves ledgers", _conserved(_run_day(ext, 0)))
 	var initial: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
 	_expect("fixture has one starter family", int(initial.get("total", 0)) == 1)
 	if int(initial.get("total", 0)) == 0:
 		print("bootstrap diagnostic=", boot)
 		return
 	var parent := int(initial.family_handles[0])
+	_expect("committed parent matches the chosen starter", initial.stable_ids[0] == starter.candidates[1].stable_id
+		and _owns_proposal(ext, 0, parent, starter.candidates[1])
+		and ext.get_family_founding_offers(0, 16).total == 0)
 	var surname := String(initial.surnames[0])
-	_move_owner(ext, owner, 450, 0, 1)
-	var report := _run_day(ext, 0)
+	# Move half the staffed cohort: both branches retain members above the split threshold.
+	_move_owner(ext, owner, 150, 5, 2)
+	var report := _run_day(ext, 1)
 	_expect("migration day conserves ledgers", _conserved(report))
 	var offers: Dictionary = ext.get_family_founding_offers(0, 16)
 	_expect("player branch opens a split proposal", int(offers.get("total", 0)) == 1)
@@ -77,15 +90,16 @@ func _test_split_choice(catalog: Dictionary) -> void:
 	_expect("pending proposals create no new family", int(before.total) == 1
 		and int(before.family_handles[0]) == parent)
 	var restored := _roundtrip(ext, catalog)
-	_expect("pending split survives save and restore", int(restored.get_family_founding_offers(0, 16).get("total", 0)) == 1)
+	_expect("pending split survives save and restore", int(restored.get_family_founding_offers(0, 16).get("total", 0)) == 1
+		and restored.get_family_founding_offers(0, 16).offers[0] == offer)
 	ext = restored
-	_run_day(ext, 1)
+	_run_day(ext, 2)
 	_expect("waiting neither auto-splits nor duplicates the proposal",
 		int(ext.get_family_founding_offers(0, 16).get("total", 0)) == 1
 		and int(ext.get_family_cell_snapshot(1, 0, 64).family_handles[0]) == parent)
-	var submit: Dictionary = ext.submit_family_founding_choice(int(offer.offer_id), int(offer.generation), 1, 1, 2)
+	var submit: Dictionary = ext.submit_family_founding_choice(int(offer.offer_id), int(offer.generation), 1, 15, 3)
 	_expect("split choice is accepted", bool(submit.get("ok", false)))
-	report = _run_day(ext, 2)
+	report = _run_day(ext, 3)
 	_expect("split selection conserves ledgers", _conserved(report))
 	var after: Dictionary = ext.get_family_cell_snapshot(1, 0, 64)
 	var chosen: Dictionary = cards[1]
@@ -93,6 +107,8 @@ func _test_split_choice(catalog: Dictionary) -> void:
 		int(after.total) == 1 and int(after.stable_ids[0]) == int(chosen.stable_id)
 		and String(after.surnames[0]) == surname and int(after.family_handles[0]) != parent)
 	var child := int(after.family_handles[0])
+	_expect("child effects match the frozen proposal",
+		_owns_proposal(ext, 1, child, chosen))
 	var origin: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
 	_expect("parent remains in the original city", (origin.family_handles as PackedInt64Array).has(parent))
 	_expect("resolved split leaves no pending offer", int(ext.get_family_founding_offers(0, 16).get("total", -1)) == 0)
@@ -105,8 +121,8 @@ func _test_split_choice(catalog: Dictionary) -> void:
 		chosen_traits[String(chosen.trait_keys[i])] = int(chosen.trait_strength_q16[i])
 	_expect("chosen traits match the frozen proposal", not actual_traits.is_empty() and actual_traits == chosen_traits)
 	ext = _roundtrip(ext, catalog)
-	_move_owner(ext, owner, 40, 15, 3)
-	report = _run_day(ext, 3)
+	_move_owner(ext, owner, 40, 20, 4)
+	report = _run_day(ext, 4)
 	_expect("later parent arrivals conserve ledgers", _conserved(report))
 	after = ext.get_family_cell_snapshot(1, 0, 64)
 	_expect("later parent arrivals keep their identity alongside the independent child",
@@ -118,6 +134,14 @@ func _test_split_choice(catalog: Dictionary) -> void:
 	_expect("parent and child remain separate after save and restore",
 		int(after.total) == 2 and (after.family_handles as PackedInt64Array).has(parent)
 		and (after.family_handles as PackedInt64Array).has(child))
+
+# The registry includes dormant cores, unlike the active branch modifier view.
+func _owns_proposal(ext: Object, cell: int, handle: int, proposal: Dictionary) -> bool:
+	var country := int(ext.get_country_cell_summary(cell).country_handle)
+	for row in ext.get_country_family_registry(country).branches:
+		if row.family_handle == handle and row.cell == cell:
+			return row.stable_id == proposal.stable_id and PackedStringArray(row.effect_keys) == PackedStringArray(proposal.effect_keys)
+	return false
 
 func _move_owner(ext: Object, signature: int, count: int, day: int, sequence: int) -> void:
 	var cohorts: Dictionary = ext.get_population_cell_snapshot(0)

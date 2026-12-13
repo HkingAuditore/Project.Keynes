@@ -308,7 +308,11 @@ func _test_conserved_family_commands() -> void:
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	var building_ids: PackedStringArray = catalog.building_type_ids
-	var reward_building_id := building_ids.find("method_gathering_ground_r1")
+	var reward_building_id := building_ids.find("subsistence_farm")
+	var valid_reward := reward_building_id >= 0 and building_ids.has("gathering_ground") \
+		and reward_building_id != building_ids.find("gathering_ground")
+	_expect("reward is a real building distinct from the starter", valid_reward)
+	if not valid_reward: return
 	var construction_days: PackedInt32Array = catalog.building_construction_days
 	construction_days.fill(30)
 	construction_days[reward_building_id] = 5
@@ -399,12 +403,18 @@ func _test_conserved_family_commands() -> void:
 	_expect("payload-copied free building waits construction without materials",
 		bool(reward_day.get("done", false)) and int(reward_day.get("rejected_commands", -1)) == 0
 		and pending.has(reward_building_id)
+		and int(reward_day.get("construction_goods_consumed", -1)) == 0
+		and int(ext.get_building_cell_snapshot(0).building_counts_by_type[reward_building_id]) == int(counts_before[reward_building_id])
+		and int(reward_day.get("money_error", 1)) == 0
+		and int(reward_day.get("goods_error", 1)) == 0
 		and int(reward_day.get("population_error", 1)) == 0)
 	var complete_day := _run_day(ext, ready_day + 3)
 	var counts_after: PackedInt64Array = ext.get_building_cell_snapshot(0).get(
 		"building_counts_by_type", PackedInt64Array())
 	_expect("payload-copied free building completes into the branch",
 		bool(complete_day.get("done", false))
+		and int(complete_day.get("money_error", 1)) == 0
+		and int(complete_day.get("goods_error", 1)) == 0
 		and int(complete_day.get("population_error", 1)) == 0
 		and int(counts_after[reward_building_id]) == int(counts_before[reward_building_id]) + 1)
 	var discount: Dictionary = ext.submit_economy_commands({
