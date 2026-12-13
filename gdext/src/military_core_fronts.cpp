@@ -10,7 +10,30 @@ uint32_t reverse_key(const MilitaryTerrainInput &terrain, uint32_t key) {
     return uint32_t(terrain.neighbors[key]) * 6 + (key % 6 + 3) % 6;
 }
 
-const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &d, uint32_t key) {
+// War rows cannot change during one sync. Cache the symmetric lookup (including
+// misses), not the directional attacker check. Collisions only evict a result.
+template<class Lookup>
+class ContactWars {
+    struct Entry {
+        int32_t lo = 1, hi = 0; // An impossible ordered pair marks an unused entry.
+        const MilitaryWar *war = nullptr;
+    };
+    Entry entries[32];
+    Lookup lookup;
+public:
+    explicit ContactWars(Lookup fn) : lookup(fn) {}
+
+    const MilitaryWar *operator()(int32_t a, int32_t b) {
+        const int32_t lo = std::min(a, b), hi = std::max(a, b);
+        auto &entry = entries[(uint32_t(lo) * 4u + uint32_t(hi)) % 32u];
+        if (entry.lo != lo || entry.hi != hi) entry = {lo, hi, lookup(a, b)};
+        return entry.war;
+    }
+};
+
+template<class Lookup>
+const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &d, uint32_t key,
+                                    Lookup &wars) {
     auto owner = [&](int32_t cell) {
         const int32_t controller = core.controller_of(cell);
         return controller >= 0 ? controller : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
@@ -18,14 +41,15 @@ const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorl
     const int32_t b = core.terrain().neighbors[key];
     if (b < 0) return nullptr;
     const int32_t left = owner(int32_t(key / 6));
-    const auto *war = core.find_war_const(core.war_between(left, owner(b)));
+    const auto *war = wars(left, owner(b));
     return war && left == war->attacker_slot ? war : nullptr;
 }
 
 // Two hex sides that share a vertex also share one of its three cells. Group
 // contacts by cell *within the same war*, never by a translated region name.
+template<class Lookup>
 std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWorldDigest &d,
-                                     std::vector<int32_t> &sides) {
+                                     std::vector<int32_t> &sides, Lookup &wars) {
     // A directed hex side has one incident war. Store one-based edge rows
     // during union, then signed component rows for the overlap pass below.
     sides.resize(core.terrain().neighbors.size(), 0);
@@ -38,7 +62,7 @@ std::vector<MilitaryFront> connected(const MilitaryCore &core, const MilitaryWor
         return i;
     };
     for (uint32_t key : core.front_edges()) {
-        const auto *war = attacker_contact(core, d, key);
+        const auto *war = attacker_contact(core, d, key, wars);
         if (!war) continue;
         const size_t i = edges.size();
         parent.push_back(i);
@@ -139,6 +163,9 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         }
         if (!stable) break;
     }
+    ContactWars contact_wars([this](int32_t a, int32_t b) {
+        return find_war_const(war_between(a, b));
+    });
     if (stable && std::is_sorted(_front_edges.begin(), _front_edges.end())) {
         bool complete = covered == _front_edges.size();
         // A partial refresh can reach only one bank of an existing border.
@@ -148,7 +175,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         if (!complete && std::none_of(_corps.begin(), _corps.end(), [](const auto &row) { return row.front != 0; })) {
             size_t attackers = 0;
             for (auto key : _front_edges) {
-                if (attacker_contact(*this, digest, key) && ++attackers > covered / 2) break;
+                if (attacker_contact(*this, digest, key, contact_wars) && ++attackers > covered / 2) break;
             }
             complete = attackers == covered / 2;
         }
@@ -161,7 +188,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     // Shared endpoints preserve identity on a one-cell advance. The six
     // incident sides replace a tree lookup per cell and one per exact side.
     static thread_local std::vector<int32_t> sides;
-    auto next = connected(*this, digest, sides);
+    auto next = connected(*this, digest, sides, contact_wars);
     std::vector<std::map<size_t, int64_t>> overlap(_fronts.size());
     std::vector<std::tuple<int64_t, size_t, size_t>> matches;
     for (size_t i = 0; i < _fronts.size(); ++i) {
