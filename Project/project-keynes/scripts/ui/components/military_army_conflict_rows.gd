@@ -92,7 +92,8 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	workspace._war_data = data
 	var wars: Array = data.get("wars", [])
 	workspace._selected_war = int(data.get("selected", 0))
-	workspace._war_empty.visible = wars.is_empty()
+	workspace._campaigns.refresh(workspace._vm)
+	workspace._war_empty.visible = wars.is_empty() and not workspace._campaigns.visible
 	workspace.get_node("%WarGrid").visible = not wars.is_empty()
 	if not workspace._war_cards.is_empty():
 		var war_list := (workspace._war_cards[0] as Node).get_parent()
@@ -118,16 +119,19 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	workspace._aim.refresh(workspace)
 	workspace._refresh_fronts(data)
 	workspace._front_command.refresh(workspace._vm, workspace._selected_war, data.get("fronts", []))
-	workspace._campaigns.refresh(workspace._vm)
 
 # ── 宣战：邻国候选（真实领土图 + Country 名称）──────────────────────────
 
 static func _refresh_declare(workspace: MilitaryWorkspace, data: Dictionary) -> void:
 	var rows: Array = data.get("declare", [])
 	workspace._declare_caption.text = "%d 个邻国" % rows.size() if not rows.is_empty() else ""
-	workspace._declare_empty.visible = rows.is_empty()
-	workspace._declare_empty.text = "邻接领土图上没有其他国家。" if workspace._vm.session_bound() \
-		else "暂时读不到邻国领土，请稍后重试。"
+	var empty := rows.is_empty()
+	var bound := workspace._vm.session_bound()
+	workspace.get_node("%WarLowerGrid").visible = not empty or not bound or workspace._war_empty.visible
+	workspace._declare_table.visible = not empty
+	workspace._declare_empty.visible = empty
+	workspace._declare_empty.text = "暂无邻国" if bound \
+		else "邻国信息暂不可用"
 	if workspace._changed("declare", rows):
 		var table_rows: Array = []
 		for row in rows:

@@ -79,6 +79,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 	await _check_page(workspace, "%s page" % suffix)
 	_check_names(workspace)
 	_check_handoffs(workspace)
+	await _capture_settlement(workspace, prefix + "_peace" + suffix)
 	frame.queue_free()
 	# Pass 2: mounted in the real CountryPanel dossier shell, as in game.
 	var panel := (load(PANEL_SCENE) as PackedScene).instantiate() as Control
@@ -100,12 +101,39 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 	_check_names(shell_workspace)
 	_check_chapters(shell_workspace)
 	_check_handoffs(shell_workspace)
+	await _capture_settlement(shell_workspace, prefix + "_peace_shell" + suffix)
 	if references:
 		for section_id in ["technology", "ideology"]:
 			panel.call("show_section", section_id, model)
 			await _capture("ref_%s_shell" % section_id)
 	backdrop.queue_free()
 	await process_frame
+
+
+func _capture_settlement(workspace: Control, path: String) -> void:
+	var model := session_model(_session)
+	var snap: Dictionary = model.military.snapshot
+	for key in ["wars", "fronts", "front_alerts", "war_events", "front_edge_keys", "front_edge_progress",
+			"front_edge_wars", "front_edge_ids", "negotiation"]:
+		snap[key].clear()
+	snap.wars_active = 0
+	for group in snap.corps: group.front_id = 0
+	var latest := {"war_id": 2, "enemy_slot": 3, "end_day": 24, "days": 11, "losses": 0, "joined": 2,
+		"spending": 442415, "consumed": 17846, "gained": 0, "lost": 0, "cash_in": 0, "cash_out": 0,
+		"goods_in": 0, "goods_out": 0, "due_in": 0, "due_out": 0, "pending": 0, "unconfirmed": false,
+		"aim": 0, "aim_value": 0, "achieved": true}
+	snap.war_summaries = [latest, latest.merged({"war_id": 1, "enemy_slot": 1, "end_day": 21,
+		"days": 8, "joined": 0, "spending": 264983, "consumed": 8114}, true)]
+	workspace.call("set_model", model)
+	workspace.call("select_chapter", "war")
+	var viewport: ScrollContainer = workspace.get("_viewport")
+	viewport.scroll_vertical = 0
+	await _capture(path)
+	_check_frames(workspace, path)
+	var report = workspace.get("_campaigns")
+	if not report.is_visible_in_tree() or not viewport.get_global_rect().encloses(report.get_global_rect()) \
+			or report._terms.visible or workspace.get_node("%WarEmpty").visible or workspace.get_node("%WarGrid").visible:
+		_failures.append(path + ": peace report must fit above the fold without empty cards")
 
 
 func _capture_deployment(workspace: Control, path: String) -> void:

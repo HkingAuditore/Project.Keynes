@@ -46,11 +46,12 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day < 2: continue
 		_audit_accounts(day, snap, ledger, books)
 		await _audit_personnel(day, snap, ledger, scenario)
-		if day in [18, 19, 20]:
+		if day in [18, 19, 20, 21, 24, 27]:
 			workspace.set_model({"military": {"snapshot": snap, "available": true, "map": map,
 				"catalog": military.catalog(), "country_handle": scenario._player,
 				"player_controller": scenario.player, "generator": host.get_generator()}})
-			_audit_shortage(day, snap, workspace)
+			if day <= 20: _audit_shortage(day, snap, workspace)
+			else: _audit_history(day, workspace)
 		if day >= 21: _audit_peace(day, snap, scenario.wars)
 	_expect("both final accounts survive to D45", _reports.size() == 2 and _payroll.has(45)
 		and _payroll[45] == _payroll[12] and _payroll[45] > 0 and _payroll[20] == 2 * _payroll[45])
@@ -159,3 +160,17 @@ func _audit_peace(day: int, frame: Dictionary, wars: Array) -> void:
 			and row.spending == _expenses[index] and row.consumed == _consumed[index]
 			and row.joined == index * 2 and row.end_day == 21 + index * 3 and row.days == row.end_day - 13
 			and row.achieved and not row.pending and not row.unconfirmed and not row.losses)
+
+
+func _audit_history(day: int, workspace) -> void:
+	workspace.select_chapter("war")
+	var report = workspace._campaigns
+	_expect("D%d white peace has no empty cards or terms" % day, report.is_visible_in_tree()
+		and not workspace._war_empty.visible and not report._terms.visible and report._terms.text.is_empty()
+		and workspace._declare_table.visible == (not workspace._war_data.declare.is_empty()))
+	if day == 24:
+		_expect("latest campaign has two real arrivals", report._older.visible and "24 日" in report._title.text
+			and "补员到队 2 人" in report._people.text and not "损失" in report._people.text)
+		report._older.pressed.emit()
+	_expect("D%d earlier report retains selection and clears arrivals" % day,
+		"21 日" in report._title.text and not "补员" in report._people.text and not "损失" in report._people.text)
