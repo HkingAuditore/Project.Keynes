@@ -69,8 +69,10 @@ static func settlement_display_name(host, cell: int) -> String:
 	return String(settlement_name_lookup(host).get(cell, "地块 %d" % (cell + 1)))
 
 static func settlement_name_lookup(host) -> Dictionary:
+	return settlement_page_lookup(host.named_settlement_snapshot())
+
+static func settlement_page_lookup(settlements: Dictionary) -> Dictionary:
 	var lookup := {}
-	var settlements: Dictionary = host.named_settlement_snapshot()
 	var cells: PackedInt32Array = settlements.get("cell_indices", PackedInt32Array())
 	var names: PackedStringArray = settlements.get("settlement_names", PackedStringArray())
 	for i in range(mini(cells.size(), names.size())):
@@ -78,6 +80,9 @@ static func settlement_name_lookup(host) -> Dictionary:
 	return lookup
 
 static func attach_family_display_names(host, snapshot: Dictionary) -> void:
+	attach_family_names_from_lookup(host, snapshot, settlement_name_lookup(host))
+
+static func attach_family_names_from_lookup(host, snapshot: Dictionary, settlements: Dictionary) -> void:
 	var surnames: PackedStringArray = snapshot.get("surnames", PackedStringArray())
 	var origin_cells: PackedInt32Array = snapshot.get("origin_cells", PackedInt32Array())
 	var culture_groups: PackedInt32Array = snapshot.get(
@@ -88,7 +93,6 @@ static func attach_family_display_names(host, snapshot: Dictionary) -> void:
 		"family_culture_group_separators", PackedStringArray())
 	var suffixes: PackedStringArray = host._catalog.get(
 		"family_culture_group_suffixes", PackedStringArray())
-	var settlements := settlement_name_lookup(host)
 	var family_names := PackedStringArray()
 	var origin_settlement_names := PackedStringArray()
 	for i in range(surnames.size()):

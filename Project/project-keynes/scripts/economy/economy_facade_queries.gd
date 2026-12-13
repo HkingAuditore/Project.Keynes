@@ -244,7 +244,15 @@ static func country_family_registry(host, country_handle: int) -> Dictionary:
 	var origins := PackedInt32Array()
 	var cultures := PackedInt32Array()
 	var surnames := PackedStringArray()
-	var cities := EconomyFacadeDisplayScript.settlement_name_lookup(host)
+	# Name lookup is a separate committed subscription. Do not cache a terrain
+	# fallback as the city's name while that page is still being prepared.
+	var settlements: Dictionary = host.named_settlement_snapshot()
+	if not settlements.get("ok", false):
+		return {"ok":false, "reason":settlements.get("reason", "settlement_names_unavailable"),
+			"read_view_pending":settlements.get("read_view_pending", false), "busy":settlements.get("busy", false)}
+	if settlements.get("read_view_day", view.day) != view.get("read_view_day", view.day):
+		return {"ok":false,"reason":"family_registry_names_pending","read_view_pending":true}
+	var cities := EconomyFacadeDisplayScript.settlement_page_lookup(settlements)
 	for item: Dictionary in view.branches:
 		var row := item.duplicate()
 		_decorate_applied(host, row)
@@ -260,7 +268,7 @@ static func country_family_registry(host, country_handle: int) -> Dictionary:
 			row.base_captions = _branch_base_captions(host, row.effect_keys)
 		rows.append(row)
 	var names := {"origin_cells":origins, "culture_group_ids":cultures, "surnames":surnames}
-	EconomyFacadeDisplayScript.attach_family_display_names(host, names)
+	EconomyFacadeDisplayScript.attach_family_names_from_lookup(host, names, cities)
 	for i in rows.size():
 		rows[i].name = names.family_names[i] + ("（%d）" % (rows[i].suffix + 1) if rows[i].suffix > 0 else "")
 	var result := view.duplicate()

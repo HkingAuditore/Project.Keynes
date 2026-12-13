@@ -25,7 +25,17 @@ class NameFixture:
 	var snapshot := {"ok":true, "origin_cell":2, "surname":"王", "culture_group_naming_format":"",
 		"culture_group_suffix":"", "surname_disambiguator":1, "stable_id":42}
 	func get_family_snapshot(_h): return snapshot
-	func named_settlement_snapshot(): return {"cell_indices":PackedInt32Array([2]), "settlement_names":PackedStringArray(["伦敦"])}
+	var _family_effect_displays := {}
+	var _family_trait_copy := {}
+	var names_read := 0
+	var cities := {"ok":true, "read_view_day":7, "cell_indices":PackedInt32Array([2]), "settlement_names":PackedStringArray(["伦敦"])}
+	func named_settlement_snapshot():
+		names_read += 1
+		return cities
+	func get_country_family_registry(country):
+		return {"ok":true,"day":7,"read_view_day":7,"country_handle":country,"branches":[{
+			"cell":2,"origin":2,"culture":0,"surname":"王","suffix":0,"prestige":1,
+			"effect_keys":PackedStringArray(),"traits":PackedStringArray()}]}
 	func family_cell_snapshot(_c, _offset, _limit): return {}
 	func compose_family_display_name(city, surname, fmt, sep, suffix):
 		return preload("res://scripts/economy/economy_facade_display.gd").compose_family_display_name(city, surname, fmt, sep, suffix)
@@ -39,6 +49,18 @@ func check_names_and_money() -> void:
 	host.snapshot.culture_group_naming_format = "CITY_SURNAME"
 	host.snapshot.surname_disambiguator = 0
 	check(queries.family_snapshot(host, 1).family_name == "伦敦王", "preserve suffix-free naming cultures")
+	host.names_read = 0
+	var view: Dictionary = queries.country_family_registry(host, 7)
+	check(view.ok and view.branches[0].city == "伦敦" and view.branches[0].name == "伦敦王氏" and host.names_read == 1, "one settlement page for both branch and family names")
+	host.cities.read_view_day = 6
+	var stale: Dictionary = queries.country_family_registry(host, 7)
+	check(not stale.ok and stale.get("read_view_pending",false) and not stale.has("branches"), "never mix registry and settlement dates")
+	host.cities = {"ok":false,"read_view_pending":true}
+	var cold: Dictionary = queries.country_family_registry(host, 7)
+	check(not cold.ok and cold.get("read_view_pending",false) and not cold.has("branches"), "cold lookup cannot publish a false unnamed city")
+	host.cities = {"ok":true,"read_view_day":7,"cell_indices":PackedInt32Array(),"settlement_names":PackedStringArray()}
+	var unnamed: Dictionary = queries.country_family_registry(host, 7)
+	check(unnamed.ok and unnamed.branches[0].city == "地块 2", "a published unnamed cell remains usable")
 	host._world_ext = null
 	var card := preload("res://scenes/ui/family/family_founding_card.tscn").instantiate() as FamilyFoundingCard
 	root.add_child(card)
