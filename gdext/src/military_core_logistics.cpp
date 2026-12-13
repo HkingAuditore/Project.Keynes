@@ -43,8 +43,6 @@ constexpr int32_t CONDITION_DECAY_Q16 = 328;
 constexpr int32_t CONDITION_RECOVER_Q16 = 655;
 // Ration EMA (sec 10): 3-day mean.
 constexpr int32_t RATION_EMA_WEIGHT_Q16 = 21845;
-// Requisition penalty window (sec 9.7).
-constexpr int64_t REQUISITION_PENALTY_DAYS = 30;
 constexpr int64_t REQUISITION_STOCK_BP = 1000;   // up to 10% of local stock/day
 // Transport: base 1 cell/day, scaled by country.military.supply_transport (sec 9.4).
 constexpr int32_t ESCORT_BASE_Q16 = 13107;    // 0.2 (sec 9.5)

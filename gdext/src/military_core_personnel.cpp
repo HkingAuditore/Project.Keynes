@@ -309,6 +309,15 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
         }
         if (!r.ok || r.committed_count == 0) continue;
         switch (r.kind) {
+            case MILITARY_INTENT_REQUISITION: {
+                // The original cell, not the army's current location, bears the
+                // penalty only after Economy confirms a positive withdrawal.
+                constexpr int64_t penalty_days = 30;
+                if (r.committed_count <= 0 || _last_day < 0 || _last_day > INT64_MAX - penalty_days) break;
+                if (auto *state = cell_state(r.cell, true))
+                    state->requisition_until_day = std::max(state->requisition_until_day, _last_day + penalty_days);
+                break;
+            }
             case MILITARY_INTENT_CASUALTY: {
                 if (r.cell < 0 || r.cell >= _terrain.cell_count) break;
                 // The lots already exclude these heads. A short receipt is not

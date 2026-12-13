@@ -44,7 +44,6 @@ void MilitaryCore::run_requisition(const MilitaryWorldDigest &digest,
         const int64_t terrain_mult = landform_supply_mult_q16(_catalog, landform);
         const int32_t scale = static_cast<int32_t>(clamp_q16(terrain_mult, 1, 8 * MILITARY_Q16));
         const bool combat = _armies.engagement[a] >= 0;
-        bool emitted = false;
         for (int32_t unit = 0; unit < unit_count; ++unit) {
             if (unit_heads[unit] <= 0) continue;
             const MilitaryUnitType &type = _catalog.units[static_cast<size_t>(unit)];
@@ -92,17 +91,10 @@ void MilitaryCore::run_requisition(const MilitaryWorldDigest &digest,
                         out.push_back(req);
                         ++_report.intents_emitted;
                         remaining -= qty;
-                        emitted = true;
                         break;
                     }
                 }
             }
-        }
-        if (!emitted) continue;
-        // Requisition penalty on the cell (sec 9.7): 30-day consumption penalty.
-        MilitaryCellState *state = cell_state(cell, true);
-        if (state != nullptr) {
-            state->requisition_until_day = digest.day + REQUISITION_PENALTY_DAYS;
         }
     }
 }
