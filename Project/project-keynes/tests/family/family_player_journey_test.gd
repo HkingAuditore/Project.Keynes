@@ -176,6 +176,7 @@ func archive_return(ui: GameUIManager, book, stable: int) -> void:
 	var until := Time.get_ticks_msec() + 5000
 	while not workspace.is_visible_in_tree() and Time.get_ticks_msec() < until: await process_frame
 	if not check(workspace.is_visible_in_tree() and workspace._model.get("actions", {}).get("stable_id") == stable, "open the same family dossier from the registry"): return
+	var pins := ui.family_board() as Control
 	var positions := {}
 	for page in FamilyWorkspace.PAGE_ORDER:
 		workspace.select_page(page, false)
@@ -183,6 +184,8 @@ func archive_return(ui: GameUIManager, book, stable: int) -> void:
 		await process_frame
 		workspace._page_scroll.scroll_vertical = 75
 		positions[page] = workspace._page_scroll.scroll_vertical
+		check(not pins.is_visible_in_tree() or not pins.get_global_rect().intersects(workspace.get_global_rect()),
+			"pinned HUD does not cover dossier page %s" % page)
 	print("dossier offsets=", positions)
 	await capture("04d-dossier")
 	var action: Button
@@ -193,10 +196,13 @@ func archive_return(ui: GameUIManager, book, stable: int) -> void:
 	await process_frame
 	var panel := ui._colonization_panel as ColonizationPlannerPanel
 	if not check(panel.visible and not workspace.is_visible_in_tree(), "plan over the branch page"): return
+	check(pins.is_visible_in_tree() and ui.family_board().pins.has(stable), "resume pins on dispatch without re-pinning")
 	if panel.is_target_picking(): ui.dismiss_overlay_menu()
 	ui.dismiss_overlay_menu()
 	await process_frame
 	await process_frame
+	check(not pins.is_visible_in_tree() or not pins.get_global_rect().intersects(workspace.get_global_rect()),
+		"restoring branch page also protects its tabs")
 	check(workspace.is_visible_in_tree() and workspace.current_page() == "branches", "restore branch page after planning")
 	for page in FamilyWorkspace.PAGE_ORDER:
 		workspace.select_page(page, false)

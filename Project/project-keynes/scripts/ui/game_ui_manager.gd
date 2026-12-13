@@ -45,6 +45,9 @@ func _ready() -> void:
 	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
 	if _colonization_panel != null: _colonization_panel._plans.registry_requested.connect(_family_pins.open_registry)
 	if _right_panel != null and _right_panel._family_workspace != null:
+		_right_panel._family_workspace.visibility_changed.connect(_place_family_pins)
+		_right_panel._family_workspace.item_rect_changed.connect(_place_family_pins)
+		_right_panel.item_rect_changed.connect(_place_family_pins)
 		_right_panel._family_workspace.pin_requested.connect(_family_pins.toggle)
 		_family_pins.capacity_reached.connect(func(): _right_panel._family_workspace._pin_button.text = "已满 · 先取消一项")
 	show_loading("正在生成世界")
@@ -684,6 +687,11 @@ func _place_family_pins() -> void:
 		left = get_viewport().get_visible_rect().size.x - _family_pins.size.x - UITokens.ARCHIVE_EDGE_INSET
 		y = 94.0
 	_family_pins.position = Vector2(left, y)
+	# The dossier shares the inspector's sliding shell. On narrow screens
+	# preserve the entire board (including folded cards) behind the book.
+	var workspace := _right_panel._family_workspace if is_instance_valid(_right_panel) else null
+	_family_pins.visible = not (is_instance_valid(workspace) and workspace.is_visible_in_tree()
+		and _family_pins.get_global_rect().intersects(workspace.get_global_rect().grow(UITokens.ARCHIVE_EDGE_INSET)))
 
 
 func family_board():
