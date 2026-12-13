@@ -114,8 +114,6 @@ void sample_narrative_military_country(const MilitaryCore &core, NarrativeCountr
     out.at_war = out.war_count > 0;
 }
 
-
-
 using namespace godot;
 
 NativeMilitaryRuntime::NativeMilitaryRuntime() : _core(std::make_unique<MilitaryCore>()) {}
@@ -289,7 +287,6 @@ bool NativeMilitaryRuntime::restore_terrain(const std::vector<uint8_t> &bytes, s
     return core().set_terrain(std::move(terrain), error);
 }
 
-
 #include "world_ext_military_section_bridge_helpers.inc"
 
 // ===========================================================================
@@ -297,22 +294,15 @@ bool NativeMilitaryRuntime::restore_terrain(const std::vector<uint8_t> &bytes, s
 // ===========================================================================
 
 bool NativeMilitaryRuntime::should_run(int64_t day) const {
-    const auto *core = &this->core();
-    if (!core->configured()) return false;
-    // One step per day and never backwards: re-running a day would submit its
-    // D+1 intents twice.
+    if (!core().configured()) return false;
+    // Never step twice: this would duplicate D+1 intents.
     if (day <= _military_last_step_day) return false;
-    // A submitted command must always get its day stepped, even when the core
-    // would otherwise idle (no policy yet -> should_run false -> deadlock).
+    // Due commands must wake even an idle core.
     if (_military_forced_run_day >= 0 && day >= _military_forced_run_day) return true;
-    // Outstanding bridge rows (a POD population move, a treasury spend awaiting
-    // its receipt) can only be settled inside a military day. If the core looks
-    // idle while a row is still open, refusing to step deadlocks the row forever
-    // (observed: last_step_day frozen at 70 while pending_intents stayed 3).
-    for (const MilitaryPendingIntent &row : _military_pending_intents) {
-        if (row.receipt_pending == 1) return true;
-    }
-    return core->should_run(day);
+    // Even a refused D+1 admission is work: its failed receipt must reach
+    // the core once, then collect_military_receipts removes it from the table.
+    if (!_military_pending_intents.empty()) return true;
+    return core().should_run(day);
 }
 
 int32_t NativeMilitaryRuntime::ensure_military_country_slots() {
@@ -332,6 +322,16 @@ int32_t NativeMilitaryRuntime::ensure_military_country_slots() {
         ++active;
     }
     return active;
+}
+
+// A replacement core owns a different event ring and has no executor report
+// yet. restore_checkpoint installs the saved MDJ1 progress after core restore.
+static void reset_military_publication(NativeMilitaryRuntime &runtime) {
+    runtime.last_result = Dictionary();
+    runtime._military_last_background_day = -1;
+    runtime.event_cursor = 0;
+    runtime.event_tick = -1;
+    runtime.events_forwarded = 0;
 }
 
 Dictionary DCWorldExt::configure_military(const Dictionary &catalog, int64_t seed) {
@@ -364,7 +364,7 @@ Dictionary DCWorldExt::configure_military(const Dictionary &catalog, int64_t see
         core->set_terrain(keep, terrain_error);
     }
     _military->_military_last_step_day = -1;
-    _military->_military_last_background_day = -1;
+    reset_military_publication(*_military);
     _military->_military_sequence = 0;
     _military->_military_pending_intents.clear();
     _military->_military_forced_run_day = -1;

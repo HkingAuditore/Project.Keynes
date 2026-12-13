@@ -83,6 +83,10 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     std::vector<MilitaryPendingIntent> pending;
     pending.reserve(pending_count);
     std::vector<uint64_t> conversions;
+    // A pre-step bootstrap may carry D1 work. Older unsettled rows are
+    // valid, but a military D seal cannot contain work issued after D.
+    const uint64_t latest_due = last_day == UINT64_MAX ? 1 : last_day + 1;
+    bool invalid_day = false;
     for (uint32_t i = 0; i < pending_count; ++i) {
         uint32_t kind = 0, authority = 0, cell = 0, good = 0, receipt_pending = 0;
         uint64_t source_id = 0, country = 0, count = 0, amount = 0, seq = 0, request = 0, day = 0;
@@ -124,6 +128,7 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         row.amount = static_cast<int64_t>(amount);
         row.sequence = static_cast<int64_t>(seq);
         row.request_id = static_cast<int64_t>(request);
+        invalid_day |= day == 0 || day > INT64_MAX || day > latest_due;
         row.effective_day = static_cast<int64_t>(day);
         row.receipt_pending = static_cast<uint8_t>(receipt_pending);
         pending.push_back(row);
@@ -131,13 +136,14 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     std::sort(conversions.begin(), conversions.end());
     if (std::adjacent_find(conversions.begin(), conversions.end()) != conversions.end())
         return military_fail("pkmi_conversion_request_duplicate");
+    if (invalid_day) return military_fail("pkmi_pending_day_invalid");
     // The core restore swaps only after successful validation. Nothing in the
     // wrapper may fail after that swap, including a truncated pending tail.
     auto cursor = std::make_unique<MilitaryReceiptCursor>();
     cursor->after_request_id = static_cast<int64_t>(receipt_cursor);
     std::string error;
     std::vector<MilitaryIntent> installments, purchases, goods;
-    std::set<int64_t> goods_requests, goods_sequences;
+    std::set<int64_t> goods_requests, goods_sequences, payroll_requests;
     for (const auto &row : pending) {
         if (row.kind == MILITARY_INTENT_TRANSFER_GOODS) {
             // Country opcode 24 lives in the command, not row.opcode. The
@@ -172,6 +178,27 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
             purchases.push_back(item);
             continue;
         }
+        // Only awaiting (1) and refused (3) survive the day boundary. A
+        // success (2) carries actual amounts only during the terminal fold.
+        if (row.receipt_pending != 1 && row.receipt_pending != 3)
+            return military_fail("pkmi_pending_state_invalid");
+        const bool garrison = row.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY;
+        const bool army = row.opcode == EconomyApi::COMMAND_ARMY_LANE_PAY;
+        if (row.receipt_pending == 1 && (garrison || army ||
+                row.kind == MILITARY_INTENT_PAY_WAGES || row.kind == MILITARY_INTENT_ARMY_PAY)) {
+            // Legacy cohort transfers settle by sequence, not a POD terminal.
+            if (row.authority == 2 && row.kind == MILITARY_INTENT_PAY_WAGES &&
+                row.opcode == EconomyApi::COMMAND_TRANSFER_TO_COHORT && !row.request_id) continue;
+            if (row.authority != 2 || (!army && !garrison) ||
+                row.kind != (army ? MILITARY_INTENT_ARMY_PAY : MILITARY_INTENT_PAY_WAGES) ||
+                row.amount <= 0 || row.request_id <= 0 || uint64_t(row.request_id) >= request_cursor)
+                return military_fail("pkmi_payroll_request_invalid");
+            // Personnel and both pay lanes allocate from the same counter.
+            // Country request ids and stable purchase sequences do not.
+            if (!payroll_requests.insert(row.request_id).second ||
+                std::binary_search(conversions.begin(), conversions.end(), uint64_t(row.request_id)))
+                return military_fail("pkmi_payroll_request_duplicate");
+        }
         if (row.kind != MILITARY_INTENT_TRANSFER_CASH || !(row.source_id >> 32)) continue;
         if (row.authority != 1 || (row.receipt_pending == 1 && !row.request_id))
             return military_fail("pkmi_installment_request_invalid");
@@ -195,6 +222,7 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         out["reason"] = String(error.c_str());
         return out;
     }
+    reset_military_publication(*this);
     _military_sequence = static_cast<int64_t>(sequence);
     _military_last_step_day = static_cast<int64_t>(last_day);
     _military_receipts = std::move(cursor);
