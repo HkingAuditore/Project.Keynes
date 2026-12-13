@@ -1,7 +1,7 @@
 extends VBoxContainer
 ## One HUD instance per world. No commands, timers or economy state are stored on cards.
 const Copy = preload("res://scripts/family/family_build_copy.gd")
-const Crest = preload("res://scripts/ui/components/family_crest.gd")
+const PinCard = preload("res://scenes/ui/family_pin_card.tscn")
 signal registry_updated(view: Dictionary)
 signal founded(card: Dictionary, cell: int)
 var waiting := {}
@@ -19,6 +19,7 @@ var expected_day := -1
 
 func _ready() -> void:
 	hud = get_parent()
+	$Notice.hide()
 	set_process(false)
 	position = Vector2(16, 98)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -44,12 +45,10 @@ func unpin(id: int) -> void:
 	pins.erase(id)
 	reset_size()
 
-func button(parent: Control, text: String, callback: Callable) -> Button:
-	var b := Button.new()
+func button(b: Button, text: String, callback: Callable) -> Button:
 	b.text = text
 	b.add_theme_font_size_override("font_size", 14)
 	b.pressed.connect(callback)
-	parent.add_child(b)
 	return b
 
 func toggle(model: Dictionary) -> void:
@@ -62,7 +61,7 @@ func toggle(model: Dictionary) -> void:
 	if pins.size() >= 3:
 		capacity_reached.emit()
 		return
-	var paper := PanelContainer.new()
+	var paper := PinCard.instantiate() as PanelContainer
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("f5e5c9f6")
 	style.border_color = Color("956836")
@@ -71,39 +70,33 @@ func toggle(model: Dictionary) -> void:
 	style.set_content_margin_all(6)
 	paper.add_theme_stylebox_override("panel", style)
 	add_child(paper)
-	var column := VBoxContainer.new()
-	paper.add_child(column)
-	var top := HBoxContainer.new()
-	column.add_child(top)
-	var crest := Crest.new()
+	var top := paper.get_node("Column/Top")
+	var crest = top.get_node("Seal")
 	crest.custom_minimum_size = Vector2(34,34)
 	crest.configure({"stable_id":id, "prestige_level":model.header.prestige_level})
-	top.add_child(crest)
-	var summary := Label.new()
+	var summary := paper.get_node("Column/Summary") as Label
 	summary.custom_minimum_size.x = 262
 	summary.max_lines_visible = 4
 	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary.add_theme_color_override("font_color", Color("492d20"))
 	summary.add_theme_font_size_override("font_size", 14)
-	column.add_child(summary)
-	var bar := HBoxContainer.new()
-	column.add_child(bar)
-	var title := button(top, String(model.header.name) + " · " + str(model.header.prestige_level), func():
+	var bar := paper.get_node("Column/Bar") as HBoxContainer
+	var title := button(top.get_node("Title"), String(model.header.name) + " · " + str(model.header.prestige_level), func():
 		summary.visible = not summary.visible
 		bar.visible = summary.visible
 		call_deferred("reset_size"))
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	button(top, "×", unpin.bind(id))
+	button(top.get_node("Remove"), "×", unpin.bind(id))
 	var cell := int(data.cell)
 	var family := int(data.family_handle)
 	var row_id := String(model.row_id)
-	button(bar, "定位", func(): hud._player_controller.focus_map_cell(cell))
-	button(bar, "档案", func():
+	button(bar.get_node("Locate"), "定位", func(): hud._player_controller.focus_map_cell(cell))
+	button(bar.get_node("Archive"), "档案", func():
 		if hud._map == null: return
 		hud._player_controller.select_cell(hud._map.cell_at(cell))
 		hud.call_deferred("_on_object_details_requested", {"kind":"family", "row_id":row_id}))
-	button(bar, "布局", func(): hud._on_family_colonization_requested(family, cell))
+	button(bar.get_node("Plan"), "布局", func(): hud._on_family_colonization_requested(family, cell))
 	pins[id] = {"title":title, "crest":crest, "level":int(model.header.prestige_level), "node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
 	show_effects(pins[id], data.effects)
 	if registry != null: sync_pins(last_view, false)
@@ -223,18 +216,17 @@ func _render_pin(pin: Dictionary) -> void:
 	pin.label.tooltip_text = pin.label.text + "\n" + "\n".join(history)
 
 func bind_registry() -> void:
-	registry = preload("res://scripts/ui/components/family_registry.gd").new()
+	registry = preload("res://scenes/ui/family_registry.tscn").instantiate()
 	get_parent().add_child(registry)
 	theme = registry.theme
 	registry.action.connect(_registry_action)
-	notice = Label.new()
+	notice = $Notice
 	notice.hide()
 	notice.mouse_filter = MOUSE_FILTER_IGNORE
 	notice.custom_minimum_size.x = 282
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.add_theme_color_override("font_color", Color("ffedbf"))
 	notice.add_theme_stylebox_override("normal", registry.paper(Color("36251aed"), Color("d1ae68"), 9))
-	add_child(notice)
 
 func open_registry() -> void:
 	read_registry()

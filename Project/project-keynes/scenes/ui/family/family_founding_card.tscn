@@ -72,6 +72,13 @@ horizontal_alignment = 2
 theme_type_variation = &"FamilyPrestigeValue"
 theme_override_font_sizes/font_size = 22
 
+[node name="HouseLandscape" type="TextureRect" parent="Margin/Column"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 164)
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
 [node name="SummaryRule" type="HSeparator" parent="Margin/Column"]
 layout_mode = 2
 

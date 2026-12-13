@@ -14,17 +14,9 @@ signal pin_requested(model: Dictionary)
 signal registry_requested
 
 func _ready() -> void:
-	_search = LineEdit.new()
-	_search.placeholder_text = "搜索家族、家风、效果、联动或可派遣"
-	_search.clear_button_enabled = true
+	_search = $Search
 	_search.text_changed.connect(func(_text): _filter())
-	add_child(_search)
-	move_child(_search, 0)
-	var registry := Button.new()
-	registry.text = "全国族谱 · 比较各城分支"
-	registry.pressed.connect(registry_requested.emit)
-	add_child(registry)
-	move_child(registry, 1)
+	$Registry.pressed.connect(registry_requested.emit)
 
 func _filter() -> void:
 	var text := _search.text.strip_edges().to_lower() if _search != null else ""
@@ -90,10 +82,7 @@ func _create_row(row_id: String) -> Dictionary:
 	dispatch.pressed.connect(func() -> void:
 		var intent: Dictionary = dispatch.get_meta("dispatch", {})
 		dispatch_requested.emit(int(intent.get("family_handle", 0)), int(intent.get("source_cell", -1))))
-	var pin := Button.new()
-	pin.text = "钉选"
-	pin.tooltip_text = "钉选或取消此分支"
-	dispatch.get_parent().add_child(pin)
+	var pin := button.get_node("Margin/Line/Pin") as Button
 	pin.pressed.connect(func():
 		var data: Dictionary = dispatch.get_meta("dispatch", {})
 		pin_requested.emit({"row_id":row_id, "header":{"name":data.name, "prestige_level":data.prestige_level},

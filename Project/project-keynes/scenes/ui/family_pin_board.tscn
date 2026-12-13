@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/family_pin_board.gd" id="root"]
+
+[node name="FamilyPins" type="VBoxContainer"]
+script = ExtResource("root")
+
+[node name="Notice" type="Label" parent="."]
+layout_mode = 2

@@ -1,7 +1,8 @@
 extends SceneTree
 const Copy = preload("res://scripts/family/family_build_copy.gd")
 const Catalog = preload("res://scripts/family/family_official_catalog.gd")
-const Board = preload("res://scripts/ui/components/family_pin_board.gd")
+const BoardScript = preload("res://scripts/ui/components/family_pin_board.gd")
+const Board = preload("res://scenes/ui/family_pin_board.tscn")
 var failures := 0
 var _player_controller
 var response := {}
@@ -54,7 +55,7 @@ func run() -> void:
 	var water := Copy.build_lines({"rows":[{"provider":42, "provider_surname":"李", "combo":"联渠共耕",
 		"rule_id":"canals", "floodplain":true, "water_bp":300, "skill_bp":200}]})[0]
 	check(water.contains("李氏") and water.contains("+3") and water.contains("+2") and not water.contains("+5"), "separate provider and skill")
-	var board := Board.new()
+	var board: BoardScript = Board.instantiate()
 	root.add_child(board)
 	board.hud = self
 	_player_controller = self

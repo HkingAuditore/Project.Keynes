@@ -514,6 +514,9 @@ unique_name_in_owner = true
 layout_mode = 2
 text_overrun_behavior = 3
 theme_type_variation = &"PKDossierCaption"
+autowrap_mode = 3
+max_lines_visible = 2
+mouse_filter = 1
 
 [node name="PreviewStatePill" type="Label" parent="Margin/Root/Body/PreviewScroll/Preview/PreviewIdentityCard/Margin/Body/Head"]
 unique_name_in_owner = true
@@ -912,3 +915,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "取消筹备"
 theme_type_variation = &"PKPrimaryButton"
+
+[node name="FamilyHoverNote" type="Label" parent="Margin/Root/Footer"]
+layout_mode = 2
+unique_name_in_owner = true
+visible = false
+
+[node name="FamilyPlacement" type="Label" parent="Margin/Root/Footer"]
+layout_mode = 2
+unique_name_in_owner = true
+visible = false

@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://c6x8q3wvfm8sh"]
 
+[ext_resource type="PackedScene" path="res://scenes/ui/family_pin_board.tscn" id="family_pins"]
 [ext_resource type="Script" uid="uid://d2jlthr1nqltt" path="res://scripts/game/player_game.gd" id="1_player"]
 [ext_resource type="Script" uid="uid://cr8rfj8egdakv" path="res://scripts/rendering/hex_renderer.gd" id="2_renderer"]
 [ext_resource type="Script" uid="uid://cv6opgqbl5anq" path="res://scripts/rendering/map_camera.gd" id="3_camera"]
@@ -305,6 +306,9 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="EraTransitionFlight" parent="UI/UIRoot/EraOverlayLayer" unique_id=207719303 instance=ExtResource("34_era_flight")]
+
+[node name="FamilyPins" parent="UI/UIRoot/PanelLayer" instance=ExtResource("family_pins")]
+layout_mode = 0
 
 [node name="ModalLayer" type="Control" parent="UI/UIRoot" unique_id=1165939887]
 layout_mode = 1

@@ -29,8 +29,8 @@ func _ready() -> void:
 		&"country_ui_event_refresh_enabled", true))
 	_gm_available = gm_available_for_build(OS.is_debug_build(), Engine.is_editor_hint())
 	_bind_ui()
-	_family_pins = preload("res://scripts/ui/components/family_pin_board.gd").new()
-	add_child(_family_pins)
+	_family_pins = $UIRoot/PanelLayer/FamilyPins
+	_family_pins.hud = self
 	_family_pins.bind_registry()
 	_family_pins.resized.connect(_place_family_pins)
 	get_viewport().size_changed.connect(_place_family_pins)
@@ -44,8 +44,6 @@ func _ready() -> void:
 		if is_instance_valid(_colonization_route): _colonization_route.publish_registry(view))
 	if _right_panel != null: _right_panel.family_registry_requested.connect(_family_pins.open_registry)
 	if _colonization_panel != null: _colonization_panel._plans.registry_requested.connect(_family_pins.open_registry)
-	if _family_founding_dialog != null and _family_founding_dialog.get_parent() == self:
-		move_child(_family_pins, _family_founding_dialog.get_index())
 	if _right_panel != null and _right_panel._family_workspace != null:
 		_right_panel._family_workspace.pin_requested.connect(_family_pins.toggle)
 		_family_pins.capacity_reached.connect(func(): _right_panel._family_workspace._pin_button.text = "已满 · 先取消一项")

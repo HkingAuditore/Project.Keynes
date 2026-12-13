@@ -1,21 +1,21 @@
 extends PopupPanel
 ## National register: one committed country view. A row always represents a specific branch.
 const Copy = preload("res://scripts/family/family_build_copy.gd")
-const Crest = preload("res://scripts/ui/components/family_crest.gd")
+const Row = preload("res://scenes/ui/family_registry_row.tscn")
 const INK := Color("412b20")
 const RUST := Color("934127")
 const TEAL := Color("245c57")
 const PAGE := 9
 signal action(kind: String, branch: Dictionary)
-var query := LineEdit.new()
-var direction := OptionButton.new()
-var state := OptionButton.new()
-var count := Label.new()
-var footer := Label.new()
-var previous := Button.new()
-var next := Button.new()
-var entries := VBoxContainer.new()
-var history := Label.new()
+@onready var query: LineEdit = $Book/Filters/Query
+@onready var direction: OptionButton = $Book/Filters/Direction
+@onready var state: OptionButton = $Book/Filters/State
+@onready var count: Label = $Book/Top/Count
+@onready var footer: Label = $Book/Bar/Footer
+@onready var previous: Button = $Book/Bar/Previous
+@onready var next: Button = $Book/Bar/Next
+@onready var entries: VBoxContainer = $Book/Scroll/Entries
+@onready var history: Label = $Book/History
 var rows: Array = []
 var filtered: Array = []
 var controls: Array[Dictionary] = []
@@ -33,15 +33,13 @@ func paper(fill: Color, border: Color, margin: int) -> StyleBoxFlat:
 	s.set_content_margin_all(margin)
 	return s
 
-func label(parent: Control, title: String, width: int, color: Color = INK, font_size: int = 15) -> Label:
-	var item := Label.new()
+func label(item: Label, title: String, width: int, color: Color = INK, font_size: int = 15) -> Label:
 	item.text = title
 	item.custom_minimum_size.x = width
 	item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	item.add_theme_color_override("font_color", color)
 	item.add_theme_font_size_override("font_size", font_size)
 	item.mouse_filter = Control.MOUSE_FILTER_PASS
-	parent.add_child(item)
 	return item
 
 func _ready() -> void:
@@ -61,86 +59,63 @@ func _ready() -> void:
 		skin.set_stylebox("focus", kind, paper(Color.TRANSPARENT, TEAL, 7))
 	theme = skin
 	add_theme_stylebox_override("panel", paper(Color("f4e5c6"), Color("906132"), 14))
-	var book := VBoxContainer.new()
+	var book: VBoxContainer = $Book
 	book.add_theme_constant_override("separation", 8)
-	add_child(book)
-	var top := HBoxContainer.new()
-	book.add_child(top)
-	label(top, "全国族谱", 132, RUST, 25)
+	label($Book/Top/Title, "全国族谱", 132, RUST, 25)
 	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	count.add_theme_color_override("font_color", INK)
-	top.add_child(count)
-	var close := Button.new()
+	var close: Button = $Book/Top/Close
 	close.text = "返回地图  ×"
 	close.pressed.connect(hide)
-	top.add_child(close)
-	var filters := HBoxContainer.new()
-	book.add_child(filters)
 	query.placeholder_text = "搜索家族、城市、家风、效果或联动"
 	query.clear_button_enabled = true
 	query.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	filters.add_child(query)
-	filters.add_child(direction)
-	filters.add_child(state)
 	direction.add_item("全部方向")
 	for text in Copy.THEMES: direction.add_item(text)
 	for text in ["全部分支", "可派遣", "有协作来源", "增益生效中", "尚缺协作", "已钉选"]: state.add_item(text)
 	query.text_changed.connect(reset_filter)
 	direction.item_selected.connect(reset_filter)
 	state.item_selected.connect(reset_filter)
-	var scroll := ScrollContainer.new()
+	var scroll: ScrollContainer = $Book/Scroll
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	book.add_child(scroll)
 	entries.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(entries)
 	for i in PAGE: controls.append(make_row(i))
 	history.add_theme_color_override("font_color", TEAL)
 	history.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	history.mouse_filter = Control.MOUSE_FILTER_PASS
-	book.add_child(history)
-	var bar := HBoxContainer.new()
-	book.add_child(bar)
 	footer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_theme_color_override("font_color", INK)
-	bar.add_child(footer)
 	previous.text = "上一页"
 	next.text = "下一页"
-	bar.add_child(previous)
-	bar.add_child(next)
 	previous.pressed.connect(change_page.bind(-1))
 	next.pressed.connect(change_page.bind(1))
 	about_to_popup.connect(render)
 	popup_hide.connect(func(): _version = "")
 
 func make_row(index: int) -> Dictionary:
-	var sheet := PanelContainer.new()
+	var sheet := Row.instantiate() as PanelContainer
 	sheet.add_theme_stylebox_override("panel", paper(Color("fffaeb") if index % 2 == 0 else Color("f8edd6"), Color("d1b58c"), 5))
 	entries.add_child(sheet)
-	var line := HBoxContainer.new()
+	var line := sheet.get_node("Line") as HBoxContainer
 	line.add_theme_constant_override("separation", 8)
-	sheet.add_child(line)
-	var seal := Crest.new()
+	var seal := line.get_node("Seal") as Control
 	seal.custom_minimum_size = Vector2(46, 46)
-	line.add_child(seal)
-	var identity := VBoxContainer.new()
-	line.add_child(identity)
-	var title := label(identity, "", 186, INK, 17)
-	var place := label(identity, "", 186, RUST, 14)
-	var rules := VBoxContainer.new()
+	var title := label(line.get_node("Identity/Title"), "", 186, INK, 17)
+	var place := label(line.get_node("Identity/Place"), "", 186, RUST, 14)
+	var rules := line.get_node("Rules") as VBoxContainer
 	rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(rules)
-	var abilities := label(rules, "", 260, TEAL, 16)
+	var abilities := label(line.get_node("Rules/Abilities"), "", 260, TEAL, 16)
 	abilities.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	abilities.custom_minimum_size.y = abilities.get_line_height()
-	var progress := label(rules, "", 260, INK, 14)
+	var progress := label(line.get_node("Rules/Progress"), "", 260, INK, 14)
 	var buttons := {}
-	for key in ["钉选", "定位", "档案", "布局"]:
-		var btn := Button.new()
+	var actions := {"钉选":"Pin", "定位":"Locate", "档案":"Archive", "布局":"Plan"}
+	for key in actions:
+		var btn := line.get_node(actions[key]) as Button
 		btn.text = key
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.pressed.connect(choose.bind(index, key))
-		line.add_child(btn)
 		buttons[key] = btn
 	return {"sheet":sheet, "title":title, "place":place, "seal":seal, "abilities":abilities, "progress":progress, "buttons":buttons}
 

@@ -42,11 +42,12 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 	var city_index = host._source_city.get_item_index(int(quote.get("source_cell", host._source_filter)))
 	var city_name = host._source_city.get_item_text(city_index) if city_index >= 0 else host._cell_name(int(quote.get("source_cell", -1)))
 	var caravan := int(quote.get("family_handle", 0)) == 0
-	host._plans.preview_seal(quote)
 	if host._state.preview_crest != null:
 		host._state.preview_crest.set_semantic(
 			&"population.crowd" if caravan else (&"family.workspace.crest" if prestige_number >= 1.0 else &"family.house"),
 			UITokens.DOSSIER_VERDIGRIS if caravan else (UITokens.DOSSIER_OXBLOOD if prestige_number >= 3.0 else UITokens.DOSSIER_BRASS))
+	# IconBadge.set_semantic also shows the fallback. Resolve the branch last.
+	host._plans.preview_seal(quote)
 	if host._state.preview_origin != null:
 		if not quote.has("maximum_population"):
 			host._state.preview_origin.text = "%s · 等待报价" % city_name
@@ -54,16 +55,16 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 			host._state.preview_origin.text = "%s · 平民移民 · 可移 %s 人" % [
 				city_name, UITokens.format_compact_number_cn(maximum, 0)]
 		else:
-			var origin_parts := PackedStringArray()
-			if prestige_number > 0.0:
-				origin_parts.append("威望 %d" % int(prestige_number))
-			origin_parts.append("可派 %s/%s" % [
+			var allowance := "可派 %s/%s" % [
 				UITokens.format_compact_number_cn(maximum, 0),
-				UITokens.format_compact_number_cn(people, 0)])
-			origin_parts.append(city_name)
+				UITokens.format_compact_number_cn(people, 0)]
+			if prestige_number > 0.0:
+				allowance += " · 威望 %d" % int(prestige_number)
+			var source := String(city_name)
 			if buildings != "—":
-				origin_parts.append("产业 %s" % buildings)
-			host._state.preview_origin.text = " · ".join(origin_parts)
+				source += " · 产业 %s" % buildings
+			host._state.preview_origin.text = allowance + "\n" + source
+		host._state.preview_origin.tooltip_text = host._state.preview_origin.text
 	if host._state.preview_state_pill != null:
 		host._state.preview_state_pill.text = ""
 		host._state.preview_state_pill.visible = false
@@ -616,6 +617,7 @@ static func _paint_expedition_card(host, title: String, metrics: String, effects
 	(host.get_node("%PreviewQuickRead") as Control).visible = false
 	if host._state.preview_origin != null:
 		host._state.preview_origin.text = metrics
+		host._state.preview_origin.tooltip_text = metrics
 	if host._state.preview_state_pill != null:
 		host._state.preview_state_pill.text = "在途"
 		host._state.preview_state_pill.visible = true

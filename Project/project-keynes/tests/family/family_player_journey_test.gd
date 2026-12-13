@@ -259,6 +259,8 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 				"progress returns to branch abilities before draft restore"): return
 			if not check("可派 %d/" % planner._selected_quote.maximum_population in planner._state.preview_origin.text,
 				"retarget displays the dispatch allowance from the new quote"): return
+			if not check(planner.get_node("%PreviewHouseCrest").is_visible_in_tree()
+				and not planner._state.preview_crest.is_visible_in_tree(), "retarget shows only the stable house seal"): return
 			await capture("04bd-retarget")
 			planner._plans.activate(1)
 			var due := Time.get_ticks_msec() + 5000

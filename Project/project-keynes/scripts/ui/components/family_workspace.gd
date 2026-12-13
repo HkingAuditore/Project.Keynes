@@ -122,14 +122,13 @@ var _close_generation := 0
 
 
 signal pin_requested(model: Dictionary)
-var _pin_button := Button.new()
+@onready var _pin_button: Button = %PinFamily
 var _seal := preload("res://scripts/ui/components/family_crest.gd").new()
 
 func _ready() -> void:
 	_pin_button.text = "钉选 / 取消"
 	_pin_button.tooltip_text = "在地图上保留此分支的效果与进度（最多三家）"
 	_pin_button.pressed.connect(func(): pin_requested.emit(_model))
-	_page_title.get_parent().add_child(_pin_button)
 	_crest.add_child(_seal)
 	_seal.custom_minimum_size = Vector2.ZERO
 	_seal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

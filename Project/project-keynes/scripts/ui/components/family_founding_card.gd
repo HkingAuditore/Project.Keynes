@@ -4,7 +4,7 @@ class_name FamilyFoundingCard
 const BuildCopy = preload("res://scripts/family/family_build_copy.gd")
 const Crest = preload("res://scripts/ui/components/family_crest.gd")
 const Dossier = preload("res://scripts/ui/components/family_founding_dossier_content.gd")
-var _scene_art := TextureRect.new()
+@onready var _scene_art: TextureRect = $Margin/Column/HouseLandscape
 var _crest := Crest.new()
 const CardSummary = preload("res://scripts/ui/components/family_founding_card_summary.gd")
 const CardStage = preload("res://scripts/ui/components/family_founding_card_stage.gd")
@@ -57,13 +57,6 @@ var _is_hovered := false
 func _ready() -> void:
 	_bold_font = UITokens.font_with_weight(760)
 	_bold_font.variation_embolden = 0.6
-	_scene_art.name = "HouseLandscape"
-	_scene_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_scene_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_scene_art.mouse_filter = MOUSE_FILTER_IGNORE
-	_scene_art.custom_minimum_size.y = 164.0
-	$Margin/Column.add_child(_scene_art)
-	$Margin/Column.move_child(_scene_art, 1)
 	$Margin/Column/Top.add_child(_crest)
 	$Margin/Column/Top.move_child(_crest, 0)
 	_icon.hide()

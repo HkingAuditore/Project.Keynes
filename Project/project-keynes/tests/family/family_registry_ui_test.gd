@@ -1,5 +1,6 @@
 extends SceneTree
-const Board = preload("res://scripts/ui/components/family_pin_board.gd")
+const BoardScript = preload("res://scripts/ui/components/family_pin_board.gd")
+const Board = preload("res://scenes/ui/family_pin_board.tscn")
 var _player_controller
 var _economy_runtime_facade
 var view := {"ok":true,"country_handle":11,"day":1,"branches":[]}
@@ -29,7 +30,7 @@ func run() -> void:
 	var news := monitor.observe(snapshot, {})
 	check(news.size() == 1 and news[0].contains("拓荒反哺") and not news[0].contains("同乡远拓"),
 		"a stack alone cannot establish a cooperative departure")
-	var board := Board.new()
+	var board: BoardScript = Board.instantiate()
 	root.add_child(board)
 	board.hud = self
 	_player_controller = self

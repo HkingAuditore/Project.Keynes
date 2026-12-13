@@ -3,3 +3,12 @@
 [node name="FamilyList" type="VBoxContainer"]
 theme_override_constants/separation = 4
 script = ExtResource("1_script")
+
+[node name="Search" type="LineEdit" parent="."]
+layout_mode = 2
+placeholder_text = "搜索家族、家风、效果、联动或可派遣"
+clear_button_enabled = true
+
+[node name="Registry" type="Button" parent="."]
+layout_mode = 2
+text = "全国族谱 · 比较各城分支"

@@ -56,3 +56,8 @@ focus_mode = 0
 text = "派遣"
 theme_type_variation = &"PKTabButton"
 mouse_filter = 0
+
+[node name="Pin" type="Button" parent="Margin/Line"]
+layout_mode = 2
+text = "钉选"
+tooltip_text = "钉选或取消此分支"

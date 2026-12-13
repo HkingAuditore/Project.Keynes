@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/family_registry.gd" id="root"]
+
+[node name="FamilyRegistry" type="PopupPanel"]
+script = ExtResource("root")
+
+[node name="Book" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Top" type="HBoxContainer" parent="Book"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Book/Top"]
+layout_mode = 2
+
+[node name="Count" type="Label" parent="Book/Top"]
+layout_mode = 2
+
+[node name="Close" type="Button" parent="Book/Top"]
+layout_mode = 2
+
+[node name="Filters" type="HBoxContainer" parent="Book"]
+layout_mode = 2
+
+[node name="Query" type="LineEdit" parent="Book/Filters"]
+layout_mode = 2
+
+[node name="Direction" type="OptionButton" parent="Book/Filters"]
+layout_mode = 2
+
+[node name="State" type="OptionButton" parent="Book/Filters"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Book"]
+layout_mode = 2
+
+[node name="Entries" type="VBoxContainer" parent="Book/Scroll"]
+layout_mode = 2
+
+[node name="History" type="Label" parent="Book"]
+layout_mode = 2
+
+[node name="Bar" type="HBoxContainer" parent="Book"]
+layout_mode = 2
+
+[node name="Footer" type="Label" parent="Book/Bar"]
+layout_mode = 2
+
+[node name="Previous" type="Button" parent="Book/Bar"]
+layout_mode = 2
+
+[node name="Next" type="Button" parent="Book/Bar"]
+layout_mode = 2

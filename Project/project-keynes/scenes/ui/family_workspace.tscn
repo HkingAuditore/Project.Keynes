@@ -385,3 +385,7 @@ mouse_filter = 2
 texture = ExtResource("6_hinge")
 expand_mode = 1
 stretch_mode = 5
+
+[node name="PinFamily" type="Button" parent="SafeMargin/Main/PageArea/Header/PageHeading"]
+layout_mode = 2
+unique_name_in_owner = true

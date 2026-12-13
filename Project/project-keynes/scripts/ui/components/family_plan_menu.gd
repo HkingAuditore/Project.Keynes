@@ -8,8 +8,8 @@ var layer := 0
 var plans: Array[Dictionary] = []
 var pending_by_sequence := {}
 var panel
-var placement := Label.new()
-var hover_note := Label.new()
+var placement: Label
+var hover_note: Label
 var hover_target := -1
 var _hover_key: Array = []
 var _hover_timer := Timer.new()
@@ -84,7 +84,7 @@ func bind(host) -> void:
 	_hover_timer.one_shot = true
 	_hover_timer.timeout.connect(_request_hover)
 	panel.closed.connect(hover_cell.bind(-1))
-	panel._start.get_parent().get_parent().add_child(hover_note)
+	hover_note = panel.get_node("%FamilyHoverNote")
 	hover_note.hide()
 	hover_note.add_theme_font_size_override("font_size", 14)
 	hover_note.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
@@ -95,7 +95,7 @@ func bind(host) -> void:
 	get_popup().about_to_popup.connect(rebuild)
 	get_popup().id_pressed.connect(activate)
 	panel._start.get_parent().add_child(self)
-	panel._start.get_parent().get_parent().add_child(placement)
+	placement = panel.get_node("%FamilyPlacement")
 	placement.hide()
 	placement.add_theme_font_size_override("font_size", 14)
 	placement.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)

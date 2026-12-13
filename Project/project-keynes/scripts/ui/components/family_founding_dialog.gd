@@ -79,7 +79,7 @@ var _has_custom_safe_area := false
 var _safe_area := Rect2()
 var _stage_columns := 3
 var _cards: Array[FamilyFoundingCard] = []
-var _veil := ColorRect.new()
+@onready var _veil: ColorRect = $Veil
 var _revealed := {}
 var _dealing := false
 var _paper_burst: FoundingFx.PaperBurstOverlay
@@ -88,10 +88,6 @@ var _paper_burst: FoundingFx.PaperBurstOverlay
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_veil.color = Color("101e20ad")
-	_veil.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(_veil)
-	move_child(_veil, 0)
 	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_paper_burst = FoundingFx.PaperBurstOverlay.new()
 	_paper_burst.z_index = 6

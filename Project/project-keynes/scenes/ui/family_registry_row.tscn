@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/family_crest.gd" id="crest"]
+
+[node name="FamilyRegistryRow" type="PanelContainer"]
+
+[node name="Line" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Seal" type="Control" parent="Line"]
+layout_mode = 2
+script = ExtResource("crest")
+
+[node name="Identity" type="VBoxContainer" parent="Line"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Line/Identity"]
+layout_mode = 2
+
+[node name="Place" type="Label" parent="Line/Identity"]
+layout_mode = 2
+
+[node name="Rules" type="VBoxContainer" parent="Line"]
+layout_mode = 2
+
+[node name="Abilities" type="Label" parent="Line/Rules"]
+layout_mode = 2
+
+[node name="Progress" type="Label" parent="Line/Rules"]
+layout_mode = 2
+
+[node name="Pin" type="Button" parent="Line"]
+layout_mode = 2
+
+[node name="Locate" type="Button" parent="Line"]
+layout_mode = 2
+
+[node name="Archive" type="Button" parent="Line"]
+layout_mode = 2
+
+[node name="Plan" type="Button" parent="Line"]
+layout_mode = 2
