@@ -16,6 +16,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_placement()
+	_test_pin_clearance()
 	_test_density_bands()
 	_test_card_contract()
 	_test_cell_availability()
@@ -54,6 +55,46 @@ func _test_placement() -> void:
 		Vector2(10, 10), Vector2(300, 200), Rect2(0, 0, 300, 200))
 	if tiny.size != Vector2.ZERO:
 		_failures.append("安全区小于卡片时应不出卡")
+
+
+func _test_pin_clearance() -> void:
+	var card := (load(CARD_SCENE) as PackedScene).instantiate() as CellHoverCard
+	root.add_child(card)
+	var pins := Control.new()
+	root.add_child(pins)
+	pins.position = Vector2(955, 94)
+	pins.size = Vector2(310, 320)
+	var safe := Rect2(640, 80, 640, 550)
+	card.bind_pin_board(pins)
+	for touch in [false, true]:
+		var pointer := Vector2(885, 346 if touch else 110)
+		var rect: Rect2 = card._placement(pointer, safe, touch)
+		if not rect.has_area() or not safe.encloses(rect) or rect.intersects(pins.get_global_rect()) or rect.has_point(pointer):
+			_failures.append("钉选区和指针都应避让：%s %s" % [touch, rect])
+	pins.hide()
+	var mouse := Vector2(865, 115)
+	var plain: Rect2 = card._placement(mouse, safe, false)
+	if plain != CellHoverCard.placement_rect(mouse, root.get_visible_rect().size, safe):
+		_failures.append("隐藏的钉选区不应占位")
+	pins.show()
+	card.set_avoid_rect(Rect2(640, 80, 280, 345))
+	var below: Rect2 = card._placement(mouse, safe, false)
+	if not below.has_area() or below.position.y < 425 or not safe.encloses(below):
+		_failures.append("两侧均有浮层时应利用下方空间")
+	pins.size.y = 530
+	var blocked: Rect2 = card._placement(mouse, safe, false)
+	if blocked.has_area(): _failures.append("没有空间时不能遮挡纸签")
+	card.apply_payload(_payload("pins", 42, false), false)
+	card._move_to(mouse, safe)
+	if card.get_node("Paper").visible or card.get_node("Shadow").visible or card.current_cell_index() != 42:
+		_failures.append("空间不足时只收纸卡，区位比较仍保留当前格")
+	pins.hide()
+	card.set_avoid_rect(Rect2())
+	card._move_to(mouse, safe)
+	if not card.get_node("Paper").visible or not card.get_node("Shadow").visible:
+		_failures.append("腾出空间后原地恢复悬停卡")
+	pins.free()
+	card.free()
 
 
 func _test_density_bands() -> void:

@@ -16,9 +16,10 @@ signal payload_applied(cell_index: int)
 ## 地图地名层与左侧展板都靠这条信号对齐同一格，避免三处各自解析指针。
 signal hover_cell_changed(cell_index: int)
 
-const CARD_SIZE := Vector2(320.0, 176.0)
-const POINTER_OFFSET := Vector2(16.0, 18.0)
-const EDGE_MARGIN := 6.0
+const Layout = preload("res://scripts/ui/components/cell_hover_layout.gd")
+const CARD_SIZE := Layout.CARD_SIZE
+const POINTER_OFFSET := Layout.POINTER_OFFSET
+const EDGE_MARGIN := Layout.EDGE_MARGIN
 
 ## 最近一次指针移动后停稳多久才解析新格；扫图时不出卡。
 const SETTLE_MSEC := 130
@@ -41,7 +42,7 @@ const TOUCH_LONG_PRESS_MSEC := 380
 ## 12px 正好夹在两者之间：轻微抖动照常出卡，真拖拽先让卡片退场。
 const TOUCH_SLOP_PX := 12.0
 ## 卡片底边离按下点的高度：手指接触圆约 22px，留 56px 卡面才不会压住指尖。
-const TOUCH_LIFT_PX := 56.0
+const TOUCH_LIFT_PX := Layout.TOUCH_LIFT_PX
 
 const FADE_IN_SEC := 0.14
 const FADE_OUT_SEC := 0.09
@@ -77,6 +78,8 @@ var _emitted_cell := -1
 var _payload: Dictionary = {}
 ## 需要避让的矩形（左侧悬停展板）：卡片不许压在它上面，否则两块浮层互相遮挡。
 var _avoid_rect := Rect2()
+var _pins: Control
+var _layout := Layout.new()
 
 var _last_motion_ms := 0
 var _last_input_ms := 0
@@ -324,6 +327,7 @@ func _process_touch(now: int) -> void:
 			return
 		_show_touch_card(now)
 		return
+	_move_to(_touch_down_at, _safe_rect(), true)
 	if _touch_down_index >= 0:
 		# 手指按住出卡期间由 _on_touch_moved 的 TOUCH_SLOP_PX 盯住位移。
 		return
@@ -348,12 +352,7 @@ func _show_touch_card(now: int) -> void:
 	_dirty = false
 	_last_resolve_ms = now
 	apply_payload(built)
-	var rect := placement_rect_for_touch(anchor, get_viewport_rect().size, safe, size)
-	if rect.size == Vector2.ZERO:
-		_abort_touch(true)
-		return
-	rect.position = avoid_overlap(rect.position, size, _avoid_rect, safe)
-	_set_screen_position(rect.position)
+	_move_to(anchor, safe, true)
 
 
 func _notification(what: int) -> void:
@@ -367,42 +366,39 @@ func _notification(what: int) -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
+	_update_hover(now)
+	if _map == null or VisionSolver.displayed_fields_available(_map): _sleep_if_idle(now)
+
+
+func _update_hover(now: int) -> void:
 	if get_tree().paused or _suppressed:
 		dismiss(true)
-		_sleep_if_idle(now)
 		return
 	if _blocked.is_valid() and bool(_blocked.call()):
 		dismiss(true)
-		_sleep_if_idle(now)
 		return
 	# 触摸长按态必须排在下一行的 is_panning / _saw_touch 之前分流：单指按住不动时
 	# 相机的 _pan_active 一直为真，走下面那条会把刚出的卡立刻打掉。
 	if _touch_press or _touch_hold:
 		_process_touch(now)
-		_sleep_if_idle(now)
 		return
 	if _saw_touch or _camera == null or _map == null or _view_model == null:
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 	if _camera.is_panning() or _camera.is_zooming():
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 	if _camera.zoom.x < MIN_ZOOM:
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 
 	var screen := get_viewport().get_mouse_position()
 	var safe := _safe_rect()
 	if not safe.has_point(screen):
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 	if _is_ui_hit(get_viewport().gui_get_hovered_control()):
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 
 	# 「快速移动」只在这一段静止时间内有约束力：指针已经停稳 130ms 后，
@@ -410,17 +406,14 @@ func _process(_delta: float) -> void:
 	# 速度值再也不会被刷新，把卡片永久锁死。
 	if _pointer_speed > FAST_MOVE_PX_PER_SEC and now - _last_motion_ms < SETTLE_MSEC:
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 	if now - _last_motion_ms < SETTLE_MSEC:
-		_sleep_if_idle(now)
 		return
 
 	var world := _camera.safe_screen_to_world(screen)
 	var cell: HexCell = HexUtils.world_to_wrapped_cell(_map, world, _hex_size)
 	if cell == null or int(cell.index) < 0:
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 
 	# 高倍速（>=4x）下地图贴图节流到 ~5Hz，displayed_fields_current() 会长期为假；
@@ -434,11 +427,9 @@ func _process(_delta: float) -> void:
 		return
 	if not is_cell_available(int(cell.index)):
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 	if not _dirty and now - _last_resolve_ms < REVALIDATE_MSEC:
 		_move_to(screen, safe)
-		_sleep_if_idle(now)
 		return
 
 	_dirty = false
@@ -446,15 +437,12 @@ func _process(_delta: float) -> void:
 	var payload := _view_model.build(cell)
 	if not bool(payload.get("ok", false)):
 		dismiss(false)
-		_sleep_if_idle(now)
 		return
 	if visible and _shown_key == String(payload.get("cache_key", "")):
 		_move_to(screen, safe)
-		_sleep_if_idle(now)
 		return
 	apply_payload(payload)
 	_move_to(screen, safe)
-	_sleep_if_idle(now)
 
 
 func _sleep_if_idle(now: int) -> void:
@@ -495,13 +483,21 @@ func _safe_rect() -> Rect2:
 	return get_viewport_rect()
 
 
-func _move_to(screen: Vector2, safe: Rect2) -> void:
-	var rect := placement_rect(screen, get_viewport_rect().size, safe, size)
-	if rect.size == Vector2.ZERO:
-		dismiss(true)
-		return
-	rect.position = avoid_overlap(rect.position, size, _avoid_rect, safe)
-	_set_screen_position(rect.position)
+func bind_pin_board(board: Control) -> void:
+	_pins = board
+
+
+func _placement(screen: Vector2, safe: Rect2, touch: bool) -> Rect2:
+	var pins := _pins.get_global_rect() if is_instance_valid(_pins) and _pins.is_visible_in_tree() else Rect2()
+	return _layout.resolve(screen, get_viewport_rect().size, safe, size, touch, _avoid_rect, pins)
+
+
+func _move_to(screen: Vector2, safe: Rect2, touch := false) -> void:
+	var rect := _placement(screen, safe, touch)
+	# Keep the hovered hex for the planner even when there is no room for the paper.
+	_paper.visible = rect.has_area()
+	_shadow.visible = _paper.visible
+	if _paper.visible: _set_screen_position(rect.position)
 
 
 func _set_screen_position(global_pos: Vector2) -> void:
@@ -509,64 +505,20 @@ func _set_screen_position(global_pos: Vector2) -> void:
 	position = global_pos - parent.global_position if parent != null else global_pos
 
 
-## 与避让矩形相交时，把卡片推到它右侧；右边放不下再退到左侧；两边都放不下就
-## 保持原位（宁可重叠也不飞出屏幕）。
-static func avoid_overlap(origin: Vector2, size: Vector2, avoid: Rect2,
-		safe: Rect2) -> Vector2:
-	if avoid.size.x <= 0.0 or avoid.size.y <= 0.0:
-		return origin
-	if not Rect2(origin, size).intersects(avoid):
-		return origin
-	var right := avoid.end.x + POINTER_OFFSET.x
-	if right + size.x <= safe.end.x - EDGE_MARGIN:
-		return Vector2(right, origin.y)
-	var left := avoid.position.x - size.x - POINTER_OFFSET.x
-	if left >= safe.position.x + EDGE_MARGIN:
-		return Vector2(left, origin.y)
-	return origin
+static func avoid_overlap(origin: Vector2, size: Vector2, avoid: Rect2, safe: Rect2) -> Vector2:
+	return Layout.avoid_overlap(origin, size, avoid, safe)
 
 
 static func fits_right_of(edge: float, safe: Rect2, card_width: float = CARD_SIZE.x) -> bool:
-	return edge + POINTER_OFFSET.x + card_width <= safe.end.x - EDGE_MARGIN
+	return Layout.fits_right_of(edge, safe, card_width)
 
 
-## 指针右下偏移；右侧/下方不够就翻到另一侧，最后夹进安全区。
-## 安全区比卡片还小（极小窗口）时返回空矩形 = 不出卡。
 static func placement_rect(pointer: Vector2, viewport: Vector2, safe: Rect2, card_size: Vector2 = CARD_SIZE) -> Rect2:
-	if viewport.x <= 0.0 or viewport.y <= 0.0:
-		return Rect2()
-	if safe.size.x < card_size.x + EDGE_MARGIN * 2.0 \
-			or safe.size.y < card_size.y + EDGE_MARGIN * 2.0:
-		return Rect2()
-	var pos := pointer + POINTER_OFFSET
-	if pos.x + card_size.x > safe.end.x:
-		pos.x = pointer.x - card_size.x - POINTER_OFFSET.x
-	if pos.y + card_size.y > safe.end.y:
-		pos.y = pointer.y - card_size.y - POINTER_OFFSET.y
-	pos.x = clampf(pos.x, safe.position.x + EDGE_MARGIN, safe.end.x - card_size.x - EDGE_MARGIN)
-	pos.y = clampf(pos.y, safe.position.y + EDGE_MARGIN, safe.end.y - card_size.y - EDGE_MARGIN)
-	return Rect2(pos, card_size)
+	return Layout.placement_rect(pointer, viewport, safe, card_size)
 
 
-## 触摸长按摆位：水平居中并抬至按下点上方 TOUCH_LIFT_PX；安全区较矮时回退视口纵界。
-static func placement_rect_for_touch(pointer: Vector2, viewport: Vector2, safe: Rect2,
-		card_size: Vector2 = CARD_SIZE) -> Rect2:
-	if viewport.x <= 0.0 or viewport.y <= 0.0 or safe.size.x < card_size.x + EDGE_MARGIN * 2.0:
-		return Rect2()
-	var y_min := safe.position.y + EDGE_MARGIN
-	var y_max := safe.end.y - card_size.y - EDGE_MARGIN
-	if y_max < y_min:
-		if viewport.y < card_size.y + EDGE_MARGIN * 2.0:
-			return Rect2()
-		y_min = EDGE_MARGIN
-		y_max = viewport.y - card_size.y - EDGE_MARGIN
-	var above := pointer.y - TOUCH_LIFT_PX - card_size.y
-	var below := pointer.y + TOUCH_LIFT_PX
-	var y := below if above < y_min and below <= y_max else above
-	var pos := Vector2(
-		clampf(pointer.x - card_size.x * 0.5, safe.position.x + EDGE_MARGIN, safe.end.x - card_size.x - EDGE_MARGIN),
-		clampf(y, y_min, y_max))
-	return Rect2(pos, card_size)
+static func placement_rect_for_touch(pointer: Vector2, viewport: Vector2, safe: Rect2, card_size: Vector2 = CARD_SIZE) -> Rect2:
+	return Layout.placement_rect_for_touch(pointer, viewport, safe, card_size)
 
 
 # ───────────────────────────── 渲染 ─────────────────────────────
@@ -673,19 +625,7 @@ func _apply_species_and_military(rows: Array, military: Dictionary, efficiency: 
 	_species_row.visible = not rows.is_empty()
 	# 按内容宽度紧接排列，行数计算与 FlowContainer 的换行一致。
 	var available_width := _paper.size.x - _paper.get_theme_stylebox("panel").get_minimum_size().x
-	var line_width := 0.0
-	var line_count := 0
-	for entry in _species_row.get_children():
-		if not entry.visible:
-			continue
-		var width: float = entry.get_combined_minimum_size().x
-		var gap := float(_species_row.get_theme_constant("h_separation")) if line_width > 0.0 else 0.0
-		if line_count == 0 or line_width + gap + width > available_width:
-			line_count += 1
-			line_width = width
-		else:
-			line_width += gap + width
-	var extra_height := float(line_count * 20 + maxi(0, line_count - 1) * _species_row.get_theme_constant("v_separation"))
+	var extra_height := Layout.flow_height(_species_row, available_width)
 	extra_height += _apply_efficiency(efficiency)
 	extra_height += MilitaryRowHelper.apply($Paper/Body as VBoxContainer, military)
 	custom_minimum_size = CARD_SIZE + Vector2(0, extra_height)
@@ -742,23 +682,7 @@ func _apply_efficiency(rows: Array) -> float:
 		var paper_style := _paper.get_theme_stylebox("panel")
 		var inset := 0.0 if paper_style == null else paper_style.get_minimum_size().x
 		available_width = _paper.size.x - inset - 36.0
-	var line_width := 0.0
-	var line_count := 0
-	for entry in _efficiency_items.get_children():
-		if not entry.visible:
-			continue
-		var width: float = entry.get_combined_minimum_size().x
-		if width < 1.0:
-			width = 72.0
-		var gap := float(_efficiency_items.get_theme_constant("h_separation")) if line_width > 0.0 else 0.0
-		if line_count == 0 or line_width + gap + width > available_width:
-			line_count += 1
-			line_width = width
-		else:
-			line_width += gap + width
-	if line_count <= 0:
-		return 0.0
-	return float(line_count * 20 + maxi(0, line_count - 1) * _efficiency_items.get_theme_constant("v_separation"))
+	return Layout.flow_height(_efficiency_items, available_width, 72.0)
 
 
 func _apply_chip(chip: PanelContainer, row: Dictionary) -> void:
@@ -860,9 +784,5 @@ func debug_show_cell(cell_index: int, screen_pos: Vector2) -> bool:
 	apply_payload(built, false)
 	modulate.a = 1.0
 	scale = Vector2.ONE
-	var rect := placement_rect(screen_pos, get_viewport_rect().size, _safe_rect(), size)
-	if rect.size == Vector2.ZERO:
-		dismiss(true)
-		return false
-	_set_screen_position(rect.position)
-	return visible
+	_move_to(screen_pos, _safe_rect())
+	return visible and _paper.visible

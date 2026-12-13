@@ -31,6 +31,7 @@ func _ready() -> void:
 	_family_pins = $UIRoot/PanelLayer/FamilyPins
 	_family_pins.hud = self
 	_family_pins.bind_registry()
+	if _cell_hover_card != null: _cell_hover_card.bind_pin_board(_family_pins)
 	_family_pins.resized.connect(_place_family_pins)
 	get_viewport().size_changed.connect(_place_family_pins)
 	if _colonization_panel != null:

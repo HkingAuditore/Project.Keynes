@@ -163,6 +163,14 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	check(stock != null and stock.texture == preload("res://assets/ui/family_folio/pin_slip.webp"),
 		"pin uses unruled stock without a register divider through its text")
 	await capture("04-plan")
+	var hover_card: CellHoverCard = ui._cell_hover_card
+	var anchor := Vector2(board.get_global_rect().position.x - 48.0, board.get_global_rect().position.y + 8.0)
+	var safe: Rect2 = ui.map_safe_area()
+	check(safe.has_point(anchor) and hover_card.debug_show_cell(offer.cell, anchor), "real dispatch hover can open beside the pin")
+	check(hover_card.visible and hover_card.get_node("Paper").visible and safe.encloses(hover_card.get_global_rect())
+		and not hover_card.get_global_rect().intersects(board.get_global_rect())
+		and not hover_card.get_global_rect().has_point(anchor), "hover leaves the paper pin and pointed hex unobstructed")
+	hover_card.dismiss(true)
 	slip.title.pressed.emit()
 	check(slip.label.is_visible_in_tree() and slip.label.text.contains(base_rule), "can reopen a resting pin")
 	slip.title.pressed.emit()
