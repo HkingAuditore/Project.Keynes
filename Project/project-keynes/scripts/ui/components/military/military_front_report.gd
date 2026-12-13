@@ -91,11 +91,14 @@ func show_line(line: Dictionary, selected: Dictionary) -> void:
 	_roster.tooltip_text = "查看所选军团：" + String(selected.get("name", ""))
 	var periods: Array = line.get("periods", [])
 	visible = periods.size() == 2 or not _log.is_empty()
+	var recorded: bool = periods.size() == 2 and periods[0].samples > 0
+	_caption.visible = recorded
+	_totals.visible = recorded
 	_caption.text = "近 %d 日" % line.get("period_days", 14)
 	_trend.text = ""
 	_trend.visible = false
-	if periods.size() != 2 or periods[0].samples == 0:
-		_totals.text = "暂无记录"
+	if not recorded:
+		_totals.text = ""
 		return
 	var now: Dictionary = periods[0]
 	var prior: Dictionary = periods[1]

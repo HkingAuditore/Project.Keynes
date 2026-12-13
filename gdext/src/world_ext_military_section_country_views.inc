@@ -255,6 +255,18 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         entry["target_heads"] = total;
         entry["quota_daily_cost"] = row.quota_daily_cost;
         if (!row.is_template) {
+            if (slot == core->_exploration_observer_slot) {
+                Dictionary deployments;
+                for (const auto &quote : row.deployments) {
+                    Dictionary estimate;
+                    estimate["status"] = String(quote.status);
+                    estimate["days"] = quote.days;
+                    estimate["daily_cost"] = quote.daily_cost;
+                    estimate["daily_rations"] = quote.daily_rations;
+                    deployments[int64_t(quote.front)] = estimate;
+                }
+                entry["deployments"] = deployments;
+            }
             entry["fill_status"] = row.fill_status;
             entry["fill_days"] = row.fill_days;
             entry["organization_q16"] = row.organization;

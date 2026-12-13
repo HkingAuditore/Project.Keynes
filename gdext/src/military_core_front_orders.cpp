@@ -12,6 +12,49 @@ void stop(MilitaryArmyStore &a, int32_t slot) {
 }
 }
 
+MilitaryCore::Approach MilitaryCore::front_approach(const MilitaryFront &line, const MilitaryWar &conflict,
+        bool left, const MilitaryWorldDigest &d) const {
+    Approach result;
+    auto &staging = result.staging;
+    auto &destinations = result.destinations;
+    auto &contacts = result.contacts;
+    const int owner = left ? conflict.attacker_slot : conflict.defender_slot;
+    const int order = line.orders[left ? 0 : 1];
+    int32_t focus = (order == 1 || order == 2) ? line.objective[left ? 0 : 1] : -1;
+    // Explicit line landmarks win. A national claim only biases a previously
+    // authorized advance, never redeploys a formation or changes its order.
+    if (focus < 0 && (order == 1 || order == 2)) {
+        const auto &aim = conflict.aims[left ? 0 : 1];
+        if (aim.kind == MPEACE_CEDE_CELL && size_t(aim.value) < d.cell_owner_slot.size() &&
+            d.cell_owner_slot[aim.value] == (left ? conflict.defender_slot : conflict.attacker_slot) &&
+            controller_of(int32_t(aim.value)) != owner) focus = int32_t(aim.value);
+    }
+    auto control = [&](int32_t cell) {
+        const int32_t slot = controller_of(cell);
+        return slot >= 0 ? slot : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
+    };
+    for (auto key : line.edges) {
+        const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
+        const auto ours = left ? x : y, theirs = left ? y : x;
+        if (control(ours) == owner && control(theirs) == (left ? conflict.defender_slot : conflict.attacker_slot))
+            contacts.emplace_back(ours, theirs);
+    }
+    std::sort(contacts.begin(), contacts.end());
+    if (focus >= 0 && order == 2) {
+        int32_t nearest = INT32_MAX;
+        for (auto [ours, theirs] : contacts) {
+            if (step_cost_q16(ours, theirs, owner, d) < 0) continue;
+            const int32_t distance = cell_distance(theirs, focus);
+            if (distance < nearest) { nearest = distance; staging.clear(); }
+            if (distance == nearest) staging.push_back(ours);
+        }
+    }
+    for (auto [ours, theirs] : contacts)
+        if (destinations.empty() || destinations.back() != ours) destinations.push_back(ours);
+    result.focus = focus;
+    return result;
+}
+
 // Execute yesterday's contact against today's committed ownership. A corps
 // never uses a hostile tile as a shortcut to a friendly rendezvous. Only the
 // last, adjacent step of an explicitly advancing order may open combat.
@@ -32,52 +75,26 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
     }
     const bool left = war && war->attacker_handle == row.country;
     const int order = front ? front->orders[left ? 0 : 1] : 0;
-    int32_t focus = front && (order == 1 || order == 2) ? front->objective[left ? 0 : 1] : -1;
-    // Explicit line landmarks win. A national claim only biases a previously
-    // authorized advance, never redeploys a formation or changes its order.
-    if (war && focus < 0 && (order == 1 || order == 2)) {
-        const auto &aim = war->aims[left ? 0 : 1];
-        if (aim.kind == MPEACE_CEDE_CELL && size_t(aim.value) < d.cell_owner_slot.size() &&
-            d.cell_owner_slot[aim.value] == (left ? war->defender_slot : war->attacker_slot) &&
-            controller_of(int32_t(aim.value)) != owner) focus = int32_t(aim.value);
-    }
-    std::vector<int32_t> staging;
     const bool returning = row.recalling || order == 3 || (war && !war->active);
     const int32_t home = size_t(owner) < d.country_capital_cell.size() ? d.country_capital_cell[owner] : -1;
     auto control = [&](int32_t cell) {
         const int32_t slot = controller_of(cell);
         return slot >= 0 ? slot : (size_t(cell) < d.cell_owner_slot.size() ? d.cell_owner_slot[cell] : -1);
     };
+    Approach approach;
+    if (!returning && front && war) approach = front_approach(*front, *war, left, d);
+    const auto focus = approach.focus;
+    const auto &contacts = approach.contacts;
+    const auto &staging = approach.staging;
+    auto &destinations = approach.destinations;
     const bool capital_available = returning && size_t(home) < d.cell_owner_slot.size() &&
         d.cell_owner_slot[home] == owner && control(home) == owner && passable_for(home, owner, d);
-    std::vector<int32_t> destinations;
     if (returning && !capital_available) {
         for (int32_t c = 0; c < _terrain.cell_count; ++c)
             if (size_t(c) < d.cell_owner_slot.size() && d.cell_owner_slot[c] == owner && control(c) == owner &&
                 size_t(c) < d.cell_population.size() && d.cell_population[c] > 0 && passable_for(c, owner, d))
                 destinations.push_back(c);
     } else if (returning) destinations.push_back(home);
-    std::vector<std::pair<int32_t, int32_t>> contacts;
-    if (!returning && front && war) {
-        for (auto key : front->edges) {
-            const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
-            const auto ours = left ? x : y, theirs = left ? y : x;
-            if (control(ours) == owner && control(theirs) == (left ? war->defender_slot : war->attacker_slot))
-                contacts.emplace_back(ours, theirs);
-        }
-        std::sort(contacts.begin(), contacts.end());
-        if (focus >= 0 && order == 2) {
-            int32_t nearest = INT32_MAX;
-            for (auto [ours, theirs] : contacts) {
-                if (step_cost_q16(ours, theirs, owner, d) < 0) continue;
-                const int32_t distance = cell_distance(theirs, focus);
-                if (distance < nearest) { nearest = distance; staging.clear(); }
-                if (distance == nearest) staging.push_back(ours);
-            }
-        }
-        for (auto [ours, theirs] : contacts)
-            if (destinations.empty() || destinations.back() != ours) destinations.push_back(ours);
-    }
     const auto is_goal = [&](int32_t c) { return std::binary_search(destinations.begin(), destinations.end(), c); };
     bool all_home = true;
     row.activity = row.front && row.armies.empty() ? CORPS_AWAITING_PERSONNEL : CORPS_IDLE;

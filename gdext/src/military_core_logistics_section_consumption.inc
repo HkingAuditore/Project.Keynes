@@ -1,3 +1,34 @@
+static int32_t ration_scale(const MilitaryCatalog &_catalog, const MilitaryTerrainInput &_terrain,
+        const MilitaryWorldDigest &digest, int32_t owner, int32_t cell) {
+    const int32_t landform = terrain_of_cell(_terrain, cell);
+    const int64_t terrain_mult = landform_supply_mult_q16(_catalog, landform);
+    const int64_t consume_mult = stat_or(digest, owner, MSTAT_SUPPLY_CONSUMPTION);
+    return static_cast<int32_t>(
+        clamp_q16((terrain_mult * consume_mult) >> 16, 1, 8 * MILITARY_Q16));
+}
+
+static int64_t ration_units(const MilitaryCatalog &_catalog, int64_t heads, int32_t scale, bool combat) {
+    const int32_t ration_per_head =
+        _catalog.ration_need_per_head_q16 > 0 ? _catalog.ration_need_per_head_q16
+                                              : MILITARY_Q16;
+    int64_t per_head = ration_per_head;
+    if (combat) per_head = (per_head * 5) >> 2;
+    int64_t ration = mul_q16(heads, static_cast<int32_t>(per_head));
+    ration = mul_q16(ration, scale);
+    return ration;
+}
+
+int64_t MilitaryCore::staging_rations(int32_t army, int32_t cell) const {
+    const auto scale = ration_scale(_catalog, _terrain, _last_digest, _armies.owner_slot[army], cell);
+    std::vector<int64_t> counts(_catalog.units.size());
+    military_for_each_lot(*this, MILITARY_LOT_ARMY, army, [&](int32_t lot) {
+        counts[_lots.unit_type[lot]] += _lots.count[lot];
+    });
+    int64_t total = 0;
+    for (auto heads : counts) if (heads) total += ration_units(_catalog, heads, scale, false);
+    return total;
+}
+
 namespace {
 int32_t ema_3day(int32_t previous_q16, int64_t sample_q16) {
     const int64_t sample = std::min<int64_t>(std::max<int64_t>(sample_q16, 0), MILITARY_Q16);
@@ -116,23 +147,13 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
     for (size_t h = 0; h < holders.size(); ++h) {
         HolderUse &use = holders[h];
         if (use.cell < 0 || use.cell >= cells) continue;
-        const int32_t landform = terrain_of_cell(_terrain, use.cell);
-        const int64_t terrain_mult = landform_supply_mult_q16(_catalog, landform);
-        const int64_t consume_mult = stat_or(digest, use.country_slot, MSTAT_SUPPLY_CONSUMPTION);
-        const int32_t scale = static_cast<int32_t>(
-            clamp_q16((terrain_mult * consume_mult) >> 16, 1, 8 * MILITARY_Q16));
-        const int32_t ration_per_head =
-            _catalog.ration_need_per_head_q16 > 0 ? _catalog.ration_need_per_head_q16
-                                                  : MILITARY_Q16;
+        const auto scale = ration_scale(_catalog, _terrain, digest, use.country_slot, use.cell);
         for (int32_t unit = 0; unit < unit_count; ++unit) {
             const int64_t heads = use.heads[unit];
             if (heads <= 0) continue;
             const MilitaryUnitType &type = _catalog.units[static_cast<size_t>(unit)];
             // Ration: need units, combat day x1.25 (sec 9.2).
-            int64_t per_head = ration_per_head;
-            if (use.in_combat != 0) per_head = (per_head * 5) >> 2;
-            int64_t ration = mul_q16(heads, static_cast<int32_t>(per_head));
-            ration = mul_q16(ration, scale);
+            const auto ration = ration_units(_catalog, heads, scale, use.in_combat != 0);
             use.need[MILITARY_SUPPLY_RATION] += ration;
             for (int32_t cls = MILITARY_SUPPLY_FODDER; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
                 if (cls == STOCK_CLASS_EQUIPMENT) continue;

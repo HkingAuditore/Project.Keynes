@@ -2,6 +2,9 @@ extends VBoxContainer
 
 ## Both pages issue one sealed command with stable identities. Quotes are
 ## already priced by the executor; this view only totals displayed rows.
+const ESTIMATE_HINT := "按现有人员、当前路线和速度估计最后一支抵达时间；口粮为抵达后非交战日新增需求。日费按本国人均成本估算，不是实际结算或调动附加费。"
+const UNAVAILABLE := {"empty": "等待兵员", "withdraw": "本线正在撤回", "busy": "部队忙碌，抵达待定",
+	"route": "暂无可用路线", "contact": "接触已中断", "planning": "路线待估"}
 var unit_names := {}
 var _toggle := Button.new()
 var _list := ItemList.new()
@@ -110,6 +113,36 @@ func _ids() -> PackedInt64Array:
 	return ids
 
 
+# Only aggregate complete, published quotes. An unpriced member must never
+# turn a partial total into a cheaper-looking option.
+static func deployment_text(rows: Array, front: int) -> String:
+	var days := 0
+	var cost := 0
+	var food := 0
+	var unavailable := PackedStringArray()
+	for row in rows:
+		var estimate: Dictionary = row.get("deployments", {}).get(front, {})
+		var state: String = estimate.get("status", "unknown")
+		if state != "ready" or estimate.get("days", -1) < 0 or estimate.get("daily_rations", -1) < 0:
+			var reason: String = UNAVAILABLE.get(state, "暂无可靠预估")
+			if not unavailable.has(reason):
+				unavailable.append(reason)
+			continue
+		days = maxi(days, estimate.days)
+		var price: int = estimate.get("daily_cost", -1)
+		cost = -1 if cost < 0 or price < 0 or price > 9223372036854775807 - cost else cost + price
+		if estimate.daily_rations > 9223372036854775807 - food:
+			return "暂无可靠预估"
+		food += estimate.daily_rations
+	if not unavailable.is_empty():
+		return "、".join(unavailable)
+	if rows.is_empty():
+		return ""
+	var arrival := "现员已在前线" if not days else "现员约 %d 日到齐" % days
+	var price_text := MilitaryViewModel._money_text(cost) if cost >= 0 else "待估"
+	return "%s　·　口粮 +%d / 日　·　军团日费 %s" % [arrival, food, price_text]
+
+
 func _preview() -> void:
 	var ids := _ids()
 	_confirm.disabled = true
@@ -122,7 +155,11 @@ func _preview() -> void:
 		_summary.text = "最多选择 256 个军团"
 		return
 	if not _template:
-		_summary.text = "%d 个军团 → 战线 #%d　·　撤离原战线" % [ids.size(), _target.front_id]
+		var rows := []
+		for id in ids:
+			rows.append(_groups[id])
+		_summary.tooltip_text = ESTIMATE_HINT
+		_summary.text = "%d 个军团 → 战线 #%d　·　%s" % [ids.size(), _target.front_id, deployment_text(rows, _target.front_id)]
 		_confirm.disabled = false
 		return
 	if _target.get("template_locked", false):

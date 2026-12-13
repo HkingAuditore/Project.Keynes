@@ -74,6 +74,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 		if chapter_id == "corps": _open_fixture_corps(workspace)
 		await _capture("%s_%s%s" % [prefix, chapter_id, suffix])
 		_check_frames(workspace, "%s page %s" % [suffix, chapter_id])
+		if chapter_id == "war": await _capture_deployment(workspace, prefix + "_deploy" + suffix)
 		if chapter_id == "corps": await _capture_editor(workspace, prefix + "_editor" + suffix)
 	await _check_page(workspace, "%s page" % suffix)
 	_check_names(workspace)
@@ -93,6 +94,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 		if chapter_id == "corps": _open_fixture_corps(shell_workspace)
 		await _capture("%s_%s_shell%s" % [prefix, chapter_id, suffix])
 		_check_frames(shell_workspace, "%s shell %s" % [suffix, chapter_id])
+		if chapter_id == "war": await _capture_deployment(shell_workspace, prefix + "_deploy_shell" + suffix)
 		if chapter_id == "corps": await _capture_editor(shell_workspace, prefix + "_editor_shell" + suffix)
 	await _check_page(shell_workspace, "%s shell" % suffix)
 	_check_names(shell_workspace)
@@ -104,6 +106,28 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 			await _capture("ref_%s_shell" % section_id)
 	backdrop.queue_free()
 	await process_frame
+
+
+func _capture_deployment(workspace: Control, path: String) -> void:
+	var command = workspace.get("_front_command")
+	command.focus(32)
+	await process_frame
+	var viewport: ScrollContainer = workspace.get("_viewport")
+	viewport.ensure_control_visible(command._estimate)
+	await _capture(path)
+	_check_frames(workspace, path)
+	if not command._estimate.is_visible_in_tree() or not "现员约 6 日到齐" in command._estimate.text \
+			or not "口粮 +4200" in command._estimate.text or not "13.02" in command._estimate.text \
+			or not viewport.get_global_rect().encloses(command._estimate.get_global_rect()):
+		_failures.append(path + ": deployment estimate not fully displayed")
+	if command._report._caption.visible or command._report._totals.visible:
+		_failures.append(path + ": empty report consumes space")
+	command.focus(31)
+	if not command._report._caption.visible or not command._report._totals.visible:
+		_failures.append(path + ": switching back failed to restore report")
+	if command._estimate.visible:
+		_failures.append(path + ": previous front quote remains on assigned line")
+	viewport.scroll_vertical = 0
 
 
 func _capture_editor(workspace: Control, path: String) -> void:
@@ -671,6 +695,7 @@ static func session_model(session) -> Dictionary:
 		"losses_30": 12, "paid_payroll_30": 3700000, "quota_daily_cost": 155000,
 		"history": [{"day": 411, "arrived": 100, "lost": 12, "payroll": 3700000}],
 		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 3000, 1, 1500, 2, 500])}]
+	snap.corps[0].deployments = {32: {"status": "ready", "days": 6, "daily_cost": 130200, "daily_rations": 4200}}
 	snap.reserve_options = PackedInt32Array([5, 10, 20, 30])
 	snap.mobilization = 0
 	snap.mobilization_preview = []

@@ -135,6 +135,16 @@ public:
     // the start of step_day(effective_day).
     bool submit(MilitaryCommand command, std::string &error);
     void prepare_corps_quotes();
+    void prepare_deployment_quotes(int32_t observer);
+    int64_t staging_rations(int32_t army, int32_t cell) const;
+    int32_t route_days(int32_t army, const std::vector<int32_t> &path) const;
+    struct Approach {
+        int32_t focus = -1;
+        std::vector<int32_t> staging, destinations;
+        std::vector<std::pair<int32_t, int32_t>> contacts;
+    };
+    Approach front_approach(const MilitaryFront &front, const MilitaryWar &war, bool left,
+                            const MilitaryWorldDigest &digest) const;
     bool valid_corps_batch_shape(const MilitaryCommand &cmd) const;
     bool validate_corps(const MilitaryCommand &cmd, std::string &error) const;
     void apply_corps(const MilitaryCommand &cmd);
@@ -349,7 +359,7 @@ public:
     int64_t last_day() const { return _last_day; }
     bool find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
                    std::vector<int32_t> &out, bool transit_only = false,
-                   const std::vector<int32_t> *sorted_goals = nullptr);
+                   const std::vector<int32_t> *sorted_goals = nullptr, int32_t *quote_budget = nullptr);
     void bounded_dijkstra(int32_t source, int32_t country_slot, int32_t max_expansions,
                           const MilitaryWorldDigest &digest);           // fills _dij_* scratch
     void run_movement(const MilitaryWorldDigest &digest);

@@ -20,7 +20,8 @@ var _objective := OptionButton.new()
 var _landmarks := {}
 var _supply := OptionButton.new()
 var _front := OptionButton.new()
-var _batch := preload("res://scripts/ui/components/military/military_batch_selector.gd").new()
+const Batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
+var _batch := Batch.new()
 var _corps := OptionButton.new()
 var _report := preload("res://scripts/ui/components/military/military_front_report.gd").new()
 var _summary := Label.new()
@@ -30,6 +31,8 @@ var _daily := DossierBarList.new()
 var _daily_rows := []
 var _supply_line := 0
 var _status := Label.new()
+var _estimate := Label.new()
+var _deployment := HFlowContainer.new()
 var _feedback := Label.new()
 var _feedback_key := []
 var _assign := Button.new()
@@ -75,9 +78,8 @@ func _ready() -> void:
 	_orders.item_selected.connect(_order)
 	_orders.allow_reselect = true
 	top.add_child(_orders)
-	var deployment := HFlowContainer.new()
-	body.add_child(deployment)
-	deployment.add_child(_corps)
+	body.add_child(_deployment)
+	_deployment.add_child(_corps)
 	for choice in [_corps, _front]:
 		choice.custom_minimum_size.x = 224
 		choice.fit_to_longest_item = false
@@ -88,9 +90,14 @@ func _ready() -> void:
 	_assign.pressed.connect(_deploy)
 	_recall.text = "撤回军团"
 	_recall.pressed.connect(_return_home)
-	deployment.add_child(_assign)
-	deployment.add_child(_recall)
+	_deployment.add_child(_assign)
+	_deployment.add_child(_recall)
 	body.add_child(_status)
+	_estimate.theme_type_variation = &"PKDossierCaption"
+	_estimate.tooltip_text = Batch.ESTIMATE_HINT
+	_estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_estimate)
+	_batch._toggle.toggled.connect(_batch_mode)
 	body.add_child(_batch)
 	body.add_child(_feedback)
 	body.add_child(_report)
@@ -255,6 +262,8 @@ func _show_selection() -> void:
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
 	_recall.disabled = selected.is_empty() or not selected.front_id
 	_assign.visible = not _assign.disabled
+	_estimate.text = Batch.deployment_text([selected], line.front_id) if _assign.visible else ""
+	_estimate.visible = not _estimate.text.is_empty() and not _batch._toggle.button_pressed
 	_recall.visible = not _recall.disabled
 	_corps.visible = not selected.is_empty()
 	_objective.visible = _objective.item_count > 1 or line.get("objective", -1) >= 0
@@ -265,6 +274,12 @@ func _show_selection() -> void:
 		_status.text = "%s　·　实到 %d / %d 人" % [ACTIVITY[selected.activity], selected.actual_heads, selected.target_heads]
 		if selected.front_id != line.front_id: _status.text = destination + "　·　" + _status.text
 		if selected.incoming_heads: _status.text += "　在途 %d 人" % selected.incoming_heads
+
+
+func _batch_mode(open: bool) -> void:
+	_deployment.visible = not open
+	_status.visible = not open
+	_estimate.visible = not open and not _estimate.text.is_empty()
 
 
 func _send(op: StringName, payload: Dictionary) -> void:

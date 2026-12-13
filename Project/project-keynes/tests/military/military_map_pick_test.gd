@@ -380,6 +380,15 @@ func _test_command_route() -> void:
 	chart.gui_input.emit(down)
 	_expect(chart.selected_id == "32" and command._id(command._front) == 32 and not command._daily.visible
 		and "无人覆盖" in command._summary.text and workspace._aim._jump.visible, "keyboard updates the same chart and clears stale supply")
+	_expect(command._estimate.visible and "6 日到齐" in command._estimate.text, "keyboard previews destination before submitting")
+	var partner := {"deployments": {32: {"status": "ready", "days": 9, "daily_rations": 80, "daily_cost": 10000}}}
+	var batch := preload("res://scripts/ui/components/military/military_batch_selector.gd")
+	var totals := batch.deployment_text([command._groups[101], partner], 32)
+	_expect("9 日到齐" in totals and "+4280" in totals and "14.02" in totals, "last arrival and summed expense and rations")
+	partner.deployments[32].daily_cost = 9223372036854775807
+	_expect("待估" in batch.deployment_text([command._groups[101], partner], 32), "cost overflow is not free")
+	partner.deployments.clear()
+	_expect(batch.deployment_text([command._groups[101], partner], 32) == "暂无可靠预估", "missing quote prevents partial totals")
 	workspace._aim._jump.pressed.emit()
 	_expect(chart.selected_id == "31" and not workspace._aim._jump.visible, "objective jump syncs selection")
 	command.refresh(workspace._vm, 7, workspace._war_data.fronts.slice(0, 1))

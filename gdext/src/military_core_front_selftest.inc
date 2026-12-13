@@ -137,6 +137,63 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(unit >= 0, "staffed corps for automatic orders");
     auto &formation = core._armies;
     core._corps[0].armies.push_back(core.army_handle(unit));
+    {
+        auto book = core;
+        book._last_digest = sim.dg;
+        book._corps[0].front = 0;
+        book._policies[0].per_soldier_cost = 17;
+        book._fronts[0].orders[0] = 0;
+        book._path_daily_requests = {MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY};
+        auto before = book.encode();
+        const auto expanded = book._report.astar_expansions;
+        book.prepare_deployment_quotes(0);
+        const auto &quotes = book._corps[0].deployments;
+        ST_CHECK(quotes.size() == 1 && quotes[0].front == id && quotes[0].days > 0 &&
+            quotes[0].daily_rations > 0 && quotes[0].daily_cost == 170, "staffed deployment quote before assigning");
+        ST_CHECK(book.encode() == before && book._path_daily_requests[0] == MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY &&
+            book._report.astar_expansions == expanded, "quotes never spend a real order or route budget");
+        const auto predicted = quotes[0].days;
+        const auto predicted_food = quotes[0].daily_rations;
+        {
+            auto blocked = book;
+            blocked._terrain.cover[a] = 5;
+            blocked.prepare_deployment_quotes(0);
+            const auto &q = blocked._corps[0].deployments[0];
+            ST_CHECK(q.days < 0 && q.daily_rations < 0 && std::string(q.status) == "route", "unreachable contact is not an instant arrival");
+            blocked._fronts[0].orders[0] = 3;
+            blocked.prepare_deployment_quotes(0);
+            ST_CHECK(std::string(blocked._corps[0].deployments[0].status) == "withdraw", "withdrawing order does not quote outbound movement");
+            blocked._fronts[0].last_contact--;
+            blocked.prepare_deployment_quotes(0);
+            ST_CHECK(blocked._corps[0].deployments.empty(), "expired contact clears quotes");
+        }
+        book._path_daily_requests.clear();
+        book._corps[0].front = id;
+        book.prepare_corps_orders(book._corps[0], sim.dg);
+        std::vector<int32_t> actual;
+        int32_t travel = -1;
+        ST_CHECK(book.preview_path(book.army_handle(unit), book._armies.target_cell[unit], actual, travel) &&
+            travel == predicted, "quote follows actual assigned path");
+        for (int i = 0; i < predicted; ++i) {
+            ST_CHECK(book._armies.cell[unit] != a, "no early arrival");
+            book.run_movement(sim.dg);
+        }
+        ST_CHECK(book._armies.cell[unit] == a, "staffed corps arrives on forecast day");
+        std::vector<MilitaryIntent> consumption;
+        book.run_consumption(sim.dg, consumption);
+        ST_CHECK(book._fronts[0].supply[0][MILITARY_SUPPLY_RATION].daily_need == predicted_food,
+            "forecast equals actual noncombat demand after arrival");
+        book.prepare_deployment_quotes(0);
+        ST_CHECK(quotes.empty(), "same line is not a new assignment");
+        book._corps[0].front = 0;
+        book.prepare_deployment_quotes(0);
+        ST_CHECK(quotes.size() == 1 && quotes[0].days == 0, "already on friendly contact");
+        book._corps[0].armies.clear();
+        book.prepare_deployment_quotes(0);
+        ST_CHECK(quotes.size() == 1 && quotes[0].days < 0 && std::string(quotes[0].status) == "empty", "no fictitious zero day for empty corps");
+        book.prepare_deployment_quotes(1);
+        ST_CHECK(quotes.empty(), "no cross-country deployment forecasts");
+    }
     // A nearby but flooded contact must not strand an entire deployed corps.
     {
         auto routing = core;

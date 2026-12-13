@@ -96,6 +96,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			_expect("front workspace opens", workspace.open_front_command(snap.fronts[0].war_id, line))
 			var batch = workspace._front_command._batch
 			_choose_both(batch)
+			_expect("batch reports shared blocker once instead of summing unknown quotes", batch._summary.text.count("等待兵员") == 1
+				and not workspace._front_command._estimate.visible and not "日到齐" in batch._summary.text)
 			batch._confirm.pressed.emit()
 			_expect("both wait for D5", "第 5 日" in batch._feedback.text and not snap.corps[0].front_id and not snap.corps[1].front_id)
 		if day == 5:

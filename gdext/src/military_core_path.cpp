@@ -504,7 +504,7 @@ void MilitaryCore::bounded_dijkstra(int32_t source, int32_t country_slot, int32_
 
 bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
                              std::vector<int32_t> &out, bool transit_only,
-                             const std::vector<int32_t> *sorted_goals) {
+                             const std::vector<int32_t> *sorted_goals, int32_t *quote_budget) {
     out.clear();
     if (!army_alive(_armies, army_slot)) return false;
     if (target < 0 || target >= _terrain.cell_count) return false;
@@ -521,11 +521,16 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
     // A per-country daily request budget (design 21.3): extra requests are
     // deferred, which the UI shows as "planning".
     const size_t slot_index = (size_t)owner;
-    if (_path_daily_requests.size() <= slot_index) _path_daily_requests.resize(slot_index + 1, 0);
-    if (_path_daily_requests[slot_index] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY) return false;
+    if (quote_budget) {
+        if (*quote_budget <= 0) return false;
+    } else {
+        if (_path_daily_requests.size() <= slot_index) _path_daily_requests.resize(slot_index + 1, 0);
+        if (_path_daily_requests[slot_index] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY) return false;
+    }
     if (!sorted_goals && !passable_for(target, owner, digest)) return false;
     const auto exit = transit_only ? withdrawal_partner(*this, army_slot, target, digest) : -1;
-    ++_path_daily_requests[slot_index];
+    if (quote_budget) --*quote_budget;
+    else ++_path_daily_requests[slot_index];
 
     const int32_t n = _terrain.cell_count;
     // Water tiers are a per-cell property, so the search keeps one state per
@@ -577,7 +582,7 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
             heap_push(s.heap, HeapEntry{cand + heuristic(nb), nb_state});
         }
     }
-    _report.astar_expansions += expansions;
+    if (!quote_budget) _report.astar_expansions += expansions;
     if (!found) return false;
     int32_t cursor = target_state;
     while (cursor >= 0 && cursor != src_state) {
@@ -701,6 +706,11 @@ int32_t MilitaryCore::path_cell_at(int32_t army_slot, int32_t cursor) const {
     return _path_cells[(size_t)at];
 }
 
+int32_t MilitaryCore::route_days(int32_t army, const std::vector<int32_t> &path) const {
+    return preview_route_days(*this, _armies.cell[army], path, _armies.owner_slot[army],
+        daily_move_budget(_armies, army, _last_digest), _armies.move_points_q16[army], _last_digest);
+}
+
 bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<int32_t> &out_cells,
                                 int32_t &out_days) const {
     out_cells.clear();
@@ -717,15 +727,13 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
     // always matches what the army will actually walk.
     // Naval transport capacity (海运运力) scales the sea leg of the day count the
     // same way it scales the A* step cost.
-    const auto daily_mp = daily_move_budget(a, slot, _last_digest);
-    const auto credit = a.move_points_q16[slot];
     const int32_t off = a.path_offset[(size_t)slot];
     const int32_t len = a.path_len[(size_t)slot];
     const int32_t cursor = a.path_cursor[(size_t)slot];
     if (cursor < len && off >= 0 && (size_t)(off + len - 1) < _path_cells.size() &&
         _path_cells[(size_t)(off + len - 1)] == target_cell) {
         for (int32_t k = cursor; k < len; ++k) out_cells.push_back(_path_cells[(size_t)(off + k)]);
-        out_days = preview_route_days(*this, src, out_cells, owner, daily_mp, credit, _last_digest);
+        out_days = route_days(slot, out_cells);
         return out_days >= 0;
     }
     // Terrain-weighted A* over the walkable graph using the full last committed
@@ -779,7 +787,7 @@ bool MilitaryCore::preview_path(uint64_t army, int32_t target_cell, std::vector<
         cursor2 = s.parent[(size_t)cursor2];
     }
     std::reverse(out_cells.begin(), out_cells.end());
-    out_days = preview_route_days(*this, src, out_cells, owner, daily_mp, credit, view);
+    out_days = route_days(slot, out_cells);
     return out_days >= 0;
 }
 

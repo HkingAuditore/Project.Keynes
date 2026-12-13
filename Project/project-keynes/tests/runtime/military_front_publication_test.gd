@@ -158,6 +158,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders.is_item_disabled(0) and command._orders.selected == 0)
 	_expect("active edge chart is the only selector", workspace._front_list.selected_id == str(ids[0])
 		and workspace.get_node("%WarGrid/FrontCard").visible and not command._front.visible)
+	var forecast: Dictionary = corps[0].get("deployments", {}).get(ids[0], {})
+	_expect("published empty corps has no fictitious immediate arrival", forecast.get("status") == "empty"
+		and forecast.get("days") == -1 and command._estimate.visible and command._estimate.text == "等待兵员")
 	_expect("one available corps only shows direct assignment", command._assign.visible and not command._batch.visible
 		and not command._recall.visible and not command._summary.text.contains("固守战线"))
 	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
@@ -288,6 +291,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and periods[0].last == 5 and periods[0].samples > 0 and periods[0].heads == 0 and periods[0].ration_q16 == -1
 		and not periods[1].samples and command._report.visible and "截至第 5 日" in command._report._trend.text
 		and "上期" not in command._report._trend.text)
+	_expect("assigned group hides hypothetical redeployment", not command._estimate.visible)
 	_expect("assigned corps can be recalled even if contact is interrupted", not command._recall.disabled)
 	clock.current_day = 6.0
 	_expect("workspace explains the reset and offers only the new candidate", command._objective.selected == 0

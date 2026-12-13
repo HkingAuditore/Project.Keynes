@@ -39,6 +39,13 @@ struct MilitaryCorps {
 
     // Publication only; -1 means that a full-strength quote is unavailable.
     int64_t quota_daily_cost = -1;
+    struct Deployment {
+        uint64_t front = 0;
+        int32_t days = -1; // Last currently staffed formation, not future reinforcements.
+        int64_t daily_cost = -1, daily_rations = -1;
+        const char *status = "unknown";
+    };
+    std::vector<Deployment> deployments; // Published view only; never part of PKMI.
     bool template_locked = false;
     int64_t joined_today = 0; // scratch: reset by reinforcement before the report samples it
     bool recalling = false;
