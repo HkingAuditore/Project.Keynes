@@ -69,9 +69,19 @@ static func plan(map: MapData, cell_idx: int, starter_route: Dictionary,
 	if selected_ids.is_empty() or technology_ids.is_empty():
 		return StarterInputs._error("starter_planner_route_invalid",
 			"开局经济规划器缺少建筑或科技路线。")
-	StarterInputs._active_reserve_overlay = starter_route.get("reserve_overlay", {})
-	if StarterInputs._active_reserve_overlay == null:
-		StarterInputs._active_reserve_overlay = {}
+	# A candidate's proposed top-ups belong only to this synchronous search.
+	# In particular, the next construction probe must see real reserves, not
+	# the last foreign settlement's timber from another map or session.
+	var previous := StarterInputs._active_reserve_overlay
+	var overlay = starter_route.get("reserve_overlay")
+	StarterInputs._active_reserve_overlay = overlay if overlay is Dictionary else {}
+	var result := _plan_candidate(map, cell_idx, starter_route, facade, selected_ids, technology_ids)
+	StarterInputs._active_reserve_overlay = previous
+	return result
+
+
+static func _plan_candidate(map: MapData, cell_idx: int, starter_route: Dictionary,
+		facade, selected_ids: PackedStringArray, technology_ids: PackedStringArray) -> Dictionary:
 	StarterInputs._ensure_profiles_loaded()
 	var output_efficiency_q16 := _configured_output_efficiency_q16(facade)
 	var completed := {}

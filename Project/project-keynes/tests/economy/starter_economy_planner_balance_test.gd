@@ -20,6 +20,7 @@ class ProfileFacade extends RefCounted:
 
 func _init() -> void:
 	Planner._ensure_profiles_loaded()
+	_test_rejected_overlay()
 	_test_configured_multiplier()
 	_test_minimum_capacity_without_soft_inputs()
 	_test_multi_food_coverage_and_job_target()
@@ -28,6 +29,17 @@ func _init() -> void:
 	_test_opening_cash_preserves_food_bridge()
 	print("[starter-planner-balance] checks=%d failures=%d" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_rejected_overlay() -> void:
+	var previous := Planner.StarterInputs._active_reserve_overlay
+	var result := Planner.plan(_map(), 0, {
+		"starter_building_ids": PackedStringArray(["missing_building"]),
+		"starter_technology_ids": PackedStringArray(["tech.deadwood_collection"]),
+		"reserve_overlay": {"timber": 123456},
+	})
+	_expect("rejected candidates do not lend timber to the next capital",
+		not result.get("ok", false) and is_same(Planner.StarterInputs._active_reserve_overlay, previous))
 
 
 func _test_configured_multiplier() -> void:
@@ -82,12 +94,12 @@ func _test_multi_food_coverage_and_job_target() -> void:
 	staple.output_quantities_per_day = PackedInt64Array([5424])
 	var hunter = Building.new()
 	hunter.id = &"synthetic_hunter"
-	hunter.output_good_ids = PackedStringArray(["game_meat"])
+	hunter.output_good_ids = PackedStringArray(["meat"])
 	hunter.output_quantities_per_day = PackedInt64Array([2355])
 	var candidates: Array[Dictionary] = [_candidate(staple), _candidate(hunter)]
 	candidates[0].max_count = 12
 	candidates[1].max_count = 20
-	var route := {"starter_food_good_ids": PackedStringArray(["gathered_plants", "game_meat"])}
+	var route := {"starter_food_good_ids": PackedStringArray(["gathered_plants", "meat"])}
 	var map := _map()
 	var context: Dictionary = Planner._compile_search_context(candidates, map, 0, route, Q16)
 	var search := {"best": {}, "evaluated": 0}

@@ -384,8 +384,15 @@ func _section_world() -> void:
 	if OS.get_environment("PK_SAVE_DIR").is_empty():
 		_expect("world: the test save directory is set", false)
 		return
-	get_root().get_node("GameFlow").set_session({"new_game_config": _host._new_game_config})
+	get_root().get_node("GameFlow").set_session({
+		"new_game_config": _host.session_config(), "player_country_id": "country.player",
+		"player_country_handle": _player, "start_cell": _capital,
+		"precious_resource": String(start.get("precious_resource", "")),
+	})
 	save.bind_runtime(_host, _clock, null)
+	var opening := _host.session_config()
+	var session: Dictionary = get_root().get_node("GameFlow").session()
+	_expect("saved world uses the boot configuration", session.get("new_game_config") == opening)
 	var checkpoint: Dictionary = await save.request_manual_save("manual_1")
 	_expect("world: full save at the military checkpoint", bool(checkpoint.get("ok", false)), str(checkpoint))
 	if not bool(checkpoint.get("ok", false)):
@@ -405,7 +412,12 @@ func _section_world() -> void:
 
 	var closed := await _host.close_world()
 	_expect("world: checkpoint session closes", bool(closed.get("ok", false)))
+	save.bind_runtime(null, null, null)
+	_host.free()
+	_clock.free()
+	_create_world_host()
 	var load_request := _host.configure_session({"kind": "load_game", "slot_id": "manual_1"})
+	_expect("load config matches saved world", _host.session_config() == opening)
 	_expect("world: checkpoint load is accepted", bool(load_request.get("ok", false)), str(load_request))
 	if not bool(load_request.get("ok", false)):
 		return
@@ -416,6 +428,11 @@ func _section_world() -> void:
 	if not _host.is_runtime_ready_for_ticks():
 		return
 	_facade = _host.get_generator().get_military_facade()
+
+	var generator = _host.get_generator()
+	_expect("world: cold load preserves the capital and its owner",
+		int(generator.gameplay_start_report().get("cell", -1)) == _capital
+		and int(generator.get_country_facade().cell_summary(_capital).get("country_handle", 0)) == _player)
 
 	# --- continue after the restore --------------------------------------
 	var continued_bad := PackedStringArray()
@@ -439,20 +456,7 @@ func _section_world() -> void:
 # ------------------------------------------------------------------ harness
 
 func _boot_world() -> bool:
-	_clock = WorldClock.new()
-	_clock.auto_start = false
-	_clock.initial_speed = 50.0
-	_clock.debug_step_log = false
-	get_root().add_child(_clock)
-	_clock.set_process(false)
-	_clock.set_speed(50.0)
-	_clock.pause(true)
-	_host = WorldRuntimeHost.new()
-	_host.map_width = MAP_W
-	_host.map_height = MAP_H
-	_host.initial_seed = SEED
-	get_root().add_child(_host)
-	_host.configure(null, null, _clock)
+	_create_world_host()
 	var config := NewGameConfig.create_default()
 	# NewGameConfig caps the country name at 32 characters.
 	config.country.name = "Military Maintenance Conserve"
@@ -695,3 +699,20 @@ func _finish() -> int:
 		print("  FAILED: " + failure)
 	print("%d failures" % _failures.size())
 	return 0 if _failures.is_empty() else 1
+
+
+func _create_world_host() -> void:
+	_clock = WorldClock.new()
+	_clock.auto_start = false
+	_clock.initial_speed = 50.0
+	_clock.debug_step_log = false
+	get_root().add_child(_clock)
+	_clock.set_process(false)
+	_clock.set_speed(50.0)
+	_clock.pause(true)
+	_host = WorldRuntimeHost.new()
+	_host.map_width = MAP_W
+	_host.map_height = MAP_H
+	_host.initial_seed = SEED
+	get_root().add_child(_host)
+	_host.configure(null, null, _clock)

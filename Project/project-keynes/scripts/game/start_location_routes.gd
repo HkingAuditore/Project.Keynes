@@ -37,7 +37,15 @@ static func evaluate_starter_route(map: MapData, cell_idx: int,
 static func _starter_route_for_cell(map: MapData, cell_idx: int,
 		neighbors: PackedInt32Array, signal_probe: Dictionary,
 		starter_catalog: Dictionary, overlay: Dictionary = {}) -> Dictionary:
+	var previous := _active_reserve_overlay
 	_active_reserve_overlay = overlay
+	var result := _evaluate_candidate(map, cell_idx, neighbors, signal_probe, starter_catalog, overlay)
+	_active_reserve_overlay = previous
+	return result
+
+
+static func _evaluate_candidate(map: MapData, cell_idx: int, neighbors: PackedInt32Array,
+		signal_probe: Dictionary, starter_catalog: Dictionary, overlay: Dictionary) -> Dictionary:
 	signal_probe = _with_overlay_resource_signals(signal_probe, starter_catalog, overlay)
 	var temperature := float(map.temp_arr[cell_idx])
 	var moisture := float(map.moisture_arr[cell_idx])
