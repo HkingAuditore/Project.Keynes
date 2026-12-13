@@ -1,3 +1,67 @@
+// Extended business columns changed by territory transfers. Keep the old
+// identity-only diagnostic format readable when its full business hash agrees.
+template<class State, class Visit>
+static bool country_checkpoint_columns(State &s, Visit visit) {
+    return visit(s.capital_cell) &&
+           visit(s.research_signal_cell_offsets) &&
+           visit(s.research_signal_cells) &&
+           visit(s.country_tax_defaults) &&
+           visit(s.country_tax_default_modes) &&
+           visit(s.country_income_tax_overrides) &&
+           visit(s.country_consumption_tax_overrides) &&
+           visit(s.country_business_tax_overrides) &&
+           visit(s.country_import_tax_overrides) &&
+           visit(s.country_export_tax_overrides) &&
+           visit(s.country_income_tax_mode_overrides) &&
+           visit(s.country_consumption_tax_mode_overrides) &&
+           visit(s.country_business_tax_mode_overrides) &&
+           visit(s.country_import_tax_mode_overrides) &&
+           visit(s.country_export_tax_mode_overrides) &&
+           visit(s.cell_tax_policy_ids) &&
+           visit(s.cell_district_id) &&
+           visit(s.country_district_limits) &&
+           visit(s.country_district_radii);
+}
+
+static bool read_country_administration(Reader &r, RuntimeCountryPodSnapshot &s) {
+    uint32_t n = 0;
+    if (!country_checkpoint_columns(s, [&](auto &column) {
+            return r.vector(column, uint32_t((r.size - r.cursor) / sizeof(column[0])));
+        }) || !r.u32(n) || n > (r.size - r.cursor) / 44u) return false;
+    s.cell_tax_policies.resize(n);
+    for (auto &policy : s.cell_tax_policies) {
+        for (auto &v : policy.defaults) if (!r.i32(v)) return false;
+        for (auto &v : policy.modes) if (!r.i32(v)) return false;
+        if (!r.u32(n) || n > (r.size - r.cursor) / 16u) return false;
+        policy.overrides.resize(n);
+        for (auto &o : policy.overrides)
+            if (!r.i32(o.kind) || !r.i32(o.item) || !r.i32(o.rate) || !r.i32(o.mode)) return false;
+    }
+    if (!r.i32(s.next_admin_district_id) || s.next_admin_district_id < 1 ||
+        !r.u32(n) || n > s.cell_count || n > (r.size - r.cursor) / 24u) return false;
+    s.admin_districts.resize(n);
+    int32_t previous = 0;
+    for (auto &d : s.admin_districts) {
+        std::vector<std::string> name;
+        if (!r.i32(d.district_id) || d.district_id <= previous || d.district_id >= s.next_admin_district_id ||
+            !r.i32(d.country_slot) || uint32_t(d.country_slot) >= s.country_count ||
+            !r.i32(d.center_cell) || uint32_t(d.center_cell) >= s.cell_count ||
+            !r.u32(d.tax_policy_id) || !r.strings(name, 1) || name.size() != 1) return false;
+        d.name_override = std::move(name.front());
+        previous = d.district_id;
+    }
+    if (!r.u32(n) || n > s.cell_count || n > (r.size - r.cursor) / 8u) return false;
+    s.cell_district_override.resize(n);
+    previous = -1;
+    for (auto &[cell, id] : s.cell_district_override) {
+        if (!r.i32(cell) || cell <= previous || uint32_t(cell) >= s.cell_count || !r.i32(id) || id < 1) return false;
+        previous = cell;
+    }
+    return r.i64(s.admin_cash_spent_total) && s.admin_cash_spent_total >= 0 && r.u64(s.district_topology_hash) &&
+        (s.cell_district_id.empty() || s.cell_district_id.size() == s.cell_count) &&
+        (s.capital_cell.empty() || s.capital_cell.size() == s.country_count);
+}
+
 bool RuntimeCountryPodAuthority::encode_save(
         RuntimeCountryPodSaveSection &out, std::string &error) const {
     error.clear();
@@ -70,6 +134,29 @@ bool RuntimeCountryPodAuthority::encode_save(
     append_u32(payload, _state.building_type_count);
     append_strings(payload, _state.country_stable_ids);
     append_strings(payload, _state.country_display_names);
+    append_u32(payload, 0x314d4441u); // ADM1
+    country_checkpoint_columns(_state, [&](const auto &column) { append_vector(payload, column); return true; });
+    append_u32(payload, uint32_t(_state.cell_tax_policies.size()));
+    for (const auto &policy : _state.cell_tax_policies) {
+        for (auto v : policy.defaults) append_i32(payload, v);
+        for (auto v : policy.modes) append_i32(payload, v);
+        append_u32(payload, uint32_t(policy.overrides.size()));
+        for (const auto &o : policy.overrides) {
+            append_i32(payload, o.kind); append_i32(payload, o.item);
+            append_i32(payload, o.rate); append_i32(payload, o.mode);
+        }
+    }
+    append_i32(payload, _state.next_admin_district_id);
+    append_u32(payload, uint32_t(_state.admin_districts.size()));
+    for (const auto &d : _state.admin_districts) {
+        append_i32(payload, d.district_id); append_i32(payload, d.country_slot);
+        append_i32(payload, d.center_cell); append_u32(payload, d.tax_policy_id);
+        append_strings(payload, {d.name_override});
+    }
+    append_u32(payload, uint32_t(_state.cell_district_override.size()));
+    for (auto [cell, id] : _state.cell_district_override) { append_i32(payload, cell); append_i32(payload, id); }
+    append_i64(payload, _state.admin_cash_spent_total);
+    append_u64(payload, _state.district_topology_hash);
     append_u32(payload, static_cast<uint32_t>(_pending.size()));
     for (const RuntimeCountryCommand &command : _pending) append_command(payload, command);
     out.payload = std::move(payload);
@@ -207,6 +294,12 @@ bool RuntimeCountryPodAuthority::restore_save(
             error = "country_section_identity_invalid";
             return false;
         }
+    }
+    uint32_t administration = 0;
+    if (reader.peek_u32(administration) && administration == 0x314d4441u &&
+        (!reader.u32(administration) || !read_country_administration(reader, restored))) {
+        error = "country_section_administration_invalid";
+        return false;
     }
     uint32_t pending_count = 0;
     if (!reader.u32(pending_count) || pending_count > COUNTRY_COMMAND_CAPACITY) {
