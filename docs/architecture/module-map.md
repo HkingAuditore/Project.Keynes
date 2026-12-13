@@ -67,6 +67,10 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 军事时代：`military_catalog_support.gd` 校验里程碑，`world_ext_military_digest.cpp` 读取 Country 已完成科技，`military_core_section_day.inc` 更新民兵能力。检查 `military_supply_catalog_test.gd`、`military_era_progression_test.gd` 与 `military_era_replay_test.gd`。
 
+军事日边界：`gdext/src/native_simulation_host_military.cpp` 的 `stage_military` → `world_ext_military_digest.cpp` 的 `run_day` → `native_simulation_host_military_receipts.cpp`（折回旧单）及 `world_ext_military_digest_section_intents.inc`（翻译新单）。移动后 `gdext/src/world_ext_vision.cpp` 取得部队源和探路轨迹，再由 `prepare_military_day` 准备观察国帧。续跑分层：`military_core_save.cpp`（PKMI v9）→ `world_ext_military_section_checkpoint.inc`（MILB v6）→ `NativeMilitaryRuntime::encode_checkpoint`（追加 MDJ1）。
+
+军事验收定位：[独立审查记录](../plans/military-v2/review.md) 与[场景清单](../plans/military-v2/checklist.md)分开维护。逐日调度看 `Project/project-keynes/tests/runtime/military_schedule_matrix_test.gd`；续跑看 `tools/ci/check_replay_matrix.py` 的 `--military`、`--military-annual`；战役分别看 `military_two_front_campaign_test.gd`（走廊）、`military_populated_campaign_test.gd`（聚落），不能用其中一条代替另一条。
+
 军事结算确认：`world_ext_military_economy_ingress.inc` → `runtime_economy_pod.cpp` / `runtime_economy_command_checkpoint.cpp` → `runtime_economy_ack_contract.h`。满队列与坏档：`economy_runtime_military_ack_pressure_test.inc` → `army_personnel_lane_admission_test.gd`。
 
 军事发布：`native_simulation_host_military.cpp::prepare_military_day` → `runtime_pod_protocol.h::RuntimeCommit.military` → `native_simulation_host_commands.cpp::publish_day` → `world_ext_military.cpp::NativeMilitaryRuntime::read`。检查 `military_atomic_publication_test.gd`。
@@ -94,7 +98,7 @@ Military 的 `military_core.cpp` 保留目录、生命周期、每日编排和�
 （征召、训练、补员、收据和士气）、`military_core_commands.cpp`（提交、命令应用及编成）和
 `military_core_payroll.cpp`（按实际付款对象结算）。`military_core_supply_index.cpp` 负责按需
 计算周边采购范围，`military_core_engagement_index.cpp` 负责交战到部队的反向索引；均为派生
-状态，不进入 PKMI v7。`military_core_selftest.cpp` 调用同族 `*_selftest.inc` 用例；
+状态，不进入 PKMI v9。`military_core_selftest.cpp` 调用同族 `*_selftest.inc` 用例；
 `gdext/tests/military_core_perf_trace.cpp` 提供可用于改前/改后的同源码逐日状态和意图对照入口。
 `military_core_store.cpp` 同时负责驻军位置链的保存校验和采购候选格枚举；
 `military_core_front_selftest.inc` 覆盖战线反向位置与旧档链兼容，

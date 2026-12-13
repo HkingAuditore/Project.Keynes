@@ -614,7 +614,13 @@ PKMI v9 §11 子版 3 保存双方战争账、停战日及累计交战天数。�
 
 军饷按支付回执记账。全域 ACTIVE 下，驻军发薪走 Economy 40（校验本国、本格、士兵职业并成对划转），军团走 34，均按请求 ID 读取终态。不得走仅增加居民余额的 Owned 1，也不得用军团余额净增反推实付。EQC1 v4 记录本次划转额；PKMI v9 §16 v2 保存最近 30 个结算日的军饷、采购和维护实付，空日也滚动。国家帧 `spend_*_30` 是这三项实付总额，`planned_payroll_30` 是平滑的计划量，两者不能混用。采购 ACK 39 的 payload0 为原单号，并非 ACK 自身的请求号。仅形成军事结果的已提交原单保留待核销类型（采购 38、人员 41），普通人口变更没有资格。每笔原单只允许一个同类型在途确认（载荷为采购 0、人员 41），成功后消费资格。轮询受理通知不释放在途请求号；确认沿用业务队列顺序，但不占用 256 个新业务名额。准入和恢复共同校验原单终态、类型和载荷，重复或错配确认不能借用名额。拒收的原交易无实物回执，不发确认。
 
-军事采购以 Economy 扣款和市场出库的实际回执为入账依据。`MilitaryCore::settle_purchase` 路径将成交量移交给军事库存或在途运输，不入国库物资账。库存消耗产生 `MILITARY_INTENT_STOCK_CONSUMED` 供口粮视图统计，不得再提交 Country 21；该操作仍用于其他确实从国库取货的系统。PKMI 外层先校验全部游标、待结算行和长度，内核事务恢复成功后才整体安装。
+军事采购以 Economy 扣款和市场出库的实际回执为入账依据。`MilitaryCore::settle_purchase` 路径将成交量移交给军事库存或在途运输，不入国库物资账。库存消耗产生 `MILITARY_INTENT_STOCK_CONSUMED` 供口粮视图统计，不得再提交 Country 21；该操作仍用于其他确实从国库取货的系统。
+
+**恢复拒绝条件**：MILB v6 是桥接外层，PKMI v9 是军事核心，MDJ1 是事件转发进度，不是经济回执游标。按保存日 D 检查待结行，允许早于 D 的未决单，不允许日期非正或晚于 D+1。只应保存等待结果或明确失败的行；成功态属于归集过程，不能从档中认领。按结算方的身份空间核对原单、类型和唯一性，不能只核对金额。恢复拒绝时，原核心、待结表和事件进度均须保持不变。测试应对合法档逐项变异，并在拒绝后比较原状态和下一日结果。
+
+**战损与返驻**：军事先扣名册的死亡请求与普通返驻共用经济操作 31，但只有符合 `economy_formation_loss` 的死亡请求和合法 ACK 不占普通业务名额。两类仍排在同一 FIFO，受续跑总行数限制。验收时分别核对军团减员、经济实扣、返驻人数和 ACK，不能把 `history.lost` 全算成交战死亡，也不能把新的补员归给战前已在途的人员。
+
+**连仓战线**：`military_core_supply_network.inc` 按政策储备天数计算仓网需求；连仓军团的本地市场只补最低档天数的缓冲。`DemandEntry::local_gap()` 扣除已有库存、在途和本轮已分配量后的剩余上限用于本地采购、额度待购与需求预测。断网时不套用连仓上限。战线剩余缺口仍按完整目标统计，不等于可向市场再下一次的订单。预测不扣款、不生成货物。
 
 MILB v6 采购只保存待结或明确失败的请求，不接受自报已成交。序列为 `(1 << 40) + source_id`，订单与 PKMI v9 必须逐一对应，核对付款国、市场、商品、数量和金额后才交换临时状态。训练途中的负数品类编码只用于路由，截获和卸货必须按实际购买的商品入库；普通运输不得另指定退回商品。
 
@@ -648,7 +654,7 @@ MILB v6 采购只保存待结或明确失败的请求，不接受自报已成交
 19 个 BFS 项，维护和断供探测遍历完整半径三行。工资按国家、驻军格、部队槽升序付款，
 缺钱时优先级不变；战争汇总使用交战之后的当日所有权、控制、人口和聚落等级。
 交战反向索引必须随每次部队关联、销毁、槽位复用更新，成功读档后从权威字段重建。
-这些派生索引和计数不进 PKMI v7，也不进哈希。
+这些派生索引和计数不进 PKMI v9，也不进哈希。
 
 战线删除用反向位置表保持原 swap-pop 顺序，日末排序和每次修改的 revision 不变。
 驻军人数查询只有在链表完整覆盖实际驻军位置时使用位置索引；旧档允许的不完整或错位链
@@ -679,10 +685,10 @@ Replay 使用、不跨调用存活，诊断计数在 Plan 后一次汇入报告�
 存档字节对照，不能只比较终态哈希或平均耗时。
 
 - 军事兵种份额：玩家局部修改经 `MilitaryFacade.submit` 将稳定 id 解析为完整 `int_pairs` 后提交；原生 `config.set` 是整表替换。改动此链路时运行 `tests/ui/military_config_command_test.gd`，避免空命令或清除其他兵种配比。
-- 军事部队编成：地块军事页从格快照中的本国驻军 lots 形成 `army.create` 请求；PlayerController 复核本国领土与占领状态，GDScript 不直接改写驻军或部队。入口与请求契约见 `docs/ui/military-cell-tab.md`。
+- 军事部队编成：`army.create` 的合法性和实际调入由 `military_core_commands_validation.cpp` 与 `military_core_commands.cpp` 判定。前台只整理请求和显示结果，不直接改写驻军或部队。
 
-- 军事部队视野：玩家部队的位置从已提交的 `get_military_render_snapshot()` 读取，作为低预算移动源交给 `VisionSolver`；城市/领土源仍拥有更高预算。军事 `render_revision` 变化时由 Host 合并触发一次视野刷新，不在 Military 内写 `MapData.visible_arr`，也不新增存档段。验证用 `tests/ui/vision_solver_test.gd` 的部队源覆盖，并在真实运行时检查部队移动后的 `vision_revision`。
-- 玩家自动探路：任务、观察点、返程和战斗暂停归 `MilitaryCore`（`military_core_explore.cpp`，PKMI v4 section 23）；`army.explore` 只接受 Host 安装的玩家 observer。探路 passability 独立于普通 `find_path()`，战争状态也不进入他国控制格；每国每日 8 个规划槽、16 次 A*，并保留至少 16 次共享路径预算给区域控制。`run_movement()` 逐实际进入格产生 trail，Host 在 `_prepare_military_exploration_day()` 只合并 `MapData.explored_arr`，visible/fog 仍由既有 `_refresh_vision()` 生成；保存前必须 flush trail，失败拒绝保存。验证入口：`tests/military/military_auto_exploration_test.gd`、`tests/military/military_dossier_test.gd`、`tests/runtime/military_index_continuation_test.gd`、`tests/qa/military_dossier_screenshot_qa.gd`。
+- 军事部队视野：全域 ACTIVE 下 `world_ext_vision.cpp` 从后台 `vision_sources()` 取得本方部队位置，合并 `take_vision_trail()` 的实际经过格。移动后求解视野，`prepare_military_day` 再绑定当日探索结果。不得从地图渲染快照反推可见性。
+- 玩家自动探路：任务、观察点、返程和战斗暂停归 `MilitaryCore`（`military_core_explore.cpp`，PKMI v9 的 `kSection_Exploration`）；`army.explore` 只接受 Host 安装的玩家 observer。探路 passability 独立于普通 `find_path()`，战争状态也不进入他国控制格；每国每日 8 个规划槽、16 次 A*，并保留至少 16 次共享路径预算给区域控制。`run_movement()` 逐实际进入格产生 trail，经过格可保留探索记忆，不代表日末仍可见。验证入口：`tests/military/military_auto_exploration_test.gd`、`tests/military/military_dossier_test.gd`、`tests/runtime/military_index_continuation_test.gd`、`tests/qa/military_dossier_screenshot_qa.gd`。
 - 家族开拓目的地：玩家开拓报价和路线校验使用单调的 `explored_arr` 作为可达知识边界，允许前往已探索但当前不在视野内的目标；未探索格仍被路线搜索拒绝。迷雾关闭时继续使用全图通行。视野修订仍参与报价身份与路线重报价校验。
 
 ### 开局初始家族选择
