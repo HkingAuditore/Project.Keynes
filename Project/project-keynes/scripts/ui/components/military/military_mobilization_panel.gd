@@ -90,9 +90,11 @@ func refresh(vm) -> void:
 		_feedback.text = "" if current == _pending else "动员政策未生效"
 		_pending = -1
 	_title.text = "%s　·　实员 %d 人" % ["复员中" if snap.get("demobilizing", false) else "国家动员", snap.soldiers_total]
+	if snap.get("local_muster_limit", 0) > 0:
+		_title.text += "　·　本地民兵上限 %d 人（含留守）" % snap.local_muster_limit
 	if snap.effective_target != rows[current].target: _title.text += "　目标 %d 人" % snap.effective_target
-	if snap.get("enlisting_heads", 0) or snap.get("outgoing_heads", 0):
-		_title.text += "　·　待入伍 %d / 待退役 %d" % [snap.enlisting_heads, snap.outgoing_heads]
+	if snap.get("enlisting_heads", 0): _title.text += "　·　待入伍 %d" % snap.enlisting_heads
+	if snap.get("outgoing_heads", 0): _title.text += "　·　待退役 %d" % snap.outgoing_heads
 	_draw_choice()
 
 

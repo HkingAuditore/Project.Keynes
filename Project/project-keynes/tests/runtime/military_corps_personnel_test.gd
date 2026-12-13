@@ -38,6 +38,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day < 7:
 			continue
 		var snap := military.country_snapshot(scenario._player)
+		if day == 18:
+			var peer := military.country_snapshot(scenario._enemy)
+			_expect("owned barracks replace muster and never appear in foreign capacity", snap.post_count > 0
+				and not snap.local_muster_limit and not peer.post_count and peer.barracks.is_empty())
 		var ledger := military.last_daily_report()
 		_expect("only settled movements enter the D%d ledger" % day,
 			ledger.get("settled_embarked") == (3 if day == 18 else 0)

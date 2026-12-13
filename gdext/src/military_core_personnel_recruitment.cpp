@@ -17,24 +17,34 @@ constexpr int64_t kPayRatioDesertThreshold = 32768;
 
 struct QuotaCell {
     int32_t cell = -1;
-    int64_t open = 0;
+    int64_t open = 0, local_limit = 0;
     int64_t share = 0, volunteers = 0, levy = 0;
 };
 
 // Execution and forecast use identical cell eligibility, rounding and levy caps.
-int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s,
+int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s, int64_t heads,
                       std::vector<QuotaCell> &quota_rows) {
     const auto cells = core.terrain().cell_count;
     quota_rows.clear();
     int64_t open_sum = 0;
-    // Only cells with a state row can hold posts; _cell_states is sorted by
-    // cell, so this visits the same cells in the same order as a full scan.
+    bool barracks = false, home_paused = false;
+    const auto home = size_t(s) < digest.country_capital_cell.size() ? digest.country_capital_cell[s] : -1;
+    // The sparse state table is in cell order.
     for (size_t sti = 0; sti < core._cell_states.size(); ++sti) {
         const MilitaryCellState *st = &core._cell_states[sti];
         const int32_t cell = st->cell;
         if (cell < 0 || cell >= cells) continue;
         if ((size_t)cell >= digest.cell_owner_slot.size()) break;
         if (digest.cell_owner_slot[(size_t)cell] != s) continue;
+        // A paid, scheduled barracks already commits this country to formal
+        // recruitment. Do not recruit ahead of its construction receipt.
+        if (!barracks) {
+            for (auto count : st->barracks_count) barracks |= count > 0;
+            for (auto id : st->construction_building)
+                if (size_t(id) < core.catalog().state_buildings.size() &&
+                    core.catalog().state_buildings[id].role == MILITARY_STATE_BARRACKS) barracks = true;
+        }
+        if (cell == home) home_paused = st->paused;
         const int32_t ctrl = core.controller_of(cell);
         if (ctrl >= 0 && ctrl != s) continue;
         if (st->paused) continue;
@@ -48,7 +58,29 @@ int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &diges
         quota_rows.push_back(q);
         open_sum += open;
     }
-    return open_sum;
+    // A community without barracks can muster one local militia party, not
+    // one per corps. Count field troops too: marching out cannot reopen slots.
+    if (barracks || home_paused || !core.policies()[s].levy_enabled || home < 0 || home >= cells ||
+        size_t(home) >= digest.cell_owner_slot.size() || digest.cell_owner_slot[home] != s ||
+        (core.controller_of(home) >= 0 && core.controller_of(home) != s)) return open_sum;
+    int64_t limit = 0;
+    for (const auto &building : core.catalog().state_buildings)
+        if (building.role == MILITARY_STATE_BARRACKS && building.capacity > 0 && (!limit || building.capacity < limit))
+            limit = building.capacity;
+    if (!limit) return open_sum;
+    int64_t wanted = 0;
+    for (const auto &group : core._corps) {
+        if (group.country != core.country_handle_for_slot(s) || group.is_template || group.closing) continue;
+        for (size_t i = 0; i < group.quotas.size(); i += 2)
+            if (group.quotas[i] == core.catalog().militia_unit) wanted += group.quotas[i + 1];
+    }
+    if (!wanted) return open_sum;
+    QuotaCell local;
+    local.cell = home;
+    local.local_limit = std::min(limit, wanted + 1); // one resident guard
+    local.open = std::max<int64_t>(0, local.local_limit - heads);
+    quota_rows.push_back(local);
+    return local.open;
 }
 
 void plan_recruits(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s,
@@ -97,6 +129,7 @@ void MilitaryCore::prepare_mobilization_preview() {
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
         auto &p = _policies[slot];
         p.preview_ready = false;
+        p.local_muster_limit = 0;
         if (slot >= d.country_cash.size() || slot >= d.country_handle.size() || !_policy_handle[slot] ||
             d.country_handle[slot] != _policy_handle[slot] || d.cell_population.size() != size_t(_terrain.cell_count) ||
             d.cell_unemployed.size() != d.cell_population.size()) continue;
@@ -114,7 +147,8 @@ void MilitaryCore::prepare_mobilization_preview() {
             const auto kind = kind_factor_q16(MILITARY_CLASS_LINE, unit.unit_class, false);
             course = std::max(course, ceil_div_pos(unit.training_days * int64_t(kind), MILITARY_Q16));
         }
-        const auto open = collect_posts(*this, d, s, rows);
+        const auto open = collect_posts(*this, d, s, heads, rows);
+        p.local_muster_limit = rows.empty() ? 0 : rows.front().local_limit;
         for (uint8_t tier = 0; tier < p.preview.size(); ++tier) {
             auto &r = p.preview[tier];
             r = {};
@@ -123,7 +157,7 @@ void MilitaryCore::prepare_mobilization_preview() {
             for (const auto &q : rows) {
                 r.recruits += q.volunteers + q.levy;
                 r.employed += q.levy;
-                if (p.auto_retrain && course && q.volunteers + q.levy > 0) {
+                if (!q.local_limit && p.auto_retrain && course && q.volunteers + q.levy > 0) {
                     const auto speed = cell_training_speed_q16(_catalog, cell_state(q.cell, false));
                     r.training_days = std::max<int64_t>(r.training_days,
                         std::max<int64_t>(1, mul_div(course, stat_q16(d, s, MSTAT_TRAINING_TIME), speed)));
@@ -174,10 +208,12 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
         const int32_t s = (int32_t)slot;
         const uint64_t handle = _policy_handle[slot];
         if (handle == 0) continue;
-        const auto open = collect_posts(*this, digest, s, quota_rows);
-        plan_recruits(*this, digest, s, p.effective_target, country_soldiers(s), open, quota_rows);
+        const auto heads = country_soldiers(s);
+        const auto open = collect_posts(*this, digest, s, heads, quota_rows);
+        plan_recruits(*this, digest, s, p.effective_target, heads, open, quota_rows);
         // Re-freeze the per-cell quota for this sample period.
         for (QuotaCell &q : quota_rows) {
+            if (q.local_limit) continue; // not a permanent barracks row
             MilitaryCellState *st = cell_state(q.cell, true);
             if (st) st->quota = std::min(q.open, q.share);
         }

@@ -371,6 +371,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             previews.push_back(option);
         }
         out["mobilization_preview"] = previews;
+        out["local_muster_limit"] = policy.local_muster_limit;
         out["levy_enabled"] = policy.levy_enabled != 0;
         out["auto_retrain"] = policy.auto_retrain != 0;
         out["auto_discharge"] = policy.auto_discharge != 0;
@@ -515,7 +516,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     int64_t posts_total = 0;
     const std::vector<MilitaryCellState> &states = core->cell_states();
     for (const MilitaryCellState &state : states) {
-        if (state.cell < 0) continue;
+        const auto &owners = core->last_digest().cell_owner_slot;
+        if (size_t(state.cell) >= owners.size() || owners[state.cell] != slot) continue;
         int32_t building_count = 0;
         for (int32_t tier = 0; tier < 8; ++tier) building_count += state.barracks_count[tier];
         const int32_t posts = core->posts_for_cell(state.cell, slot);

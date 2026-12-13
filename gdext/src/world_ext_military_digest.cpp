@@ -107,11 +107,12 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     // ---- Country: one pinned committed projection ----
     int32_t country_count = 0;
     std::vector<int64_t> cash(std::max<size_t>(scratch.country_cash.size(), 1), 0);
-    std::vector<int32_t> owner;
+    std::vector<int32_t> owner, capitals;
     std::vector<uint64_t> handles;
     if (country_state != nullptr) {
         country_count = static_cast<int32_t>(country_state->country_count);
         owner = country_state->cell_country_slot;
+        capitals = country_state->capital_cell;
         cash = country_state->country_cash;
         handles.resize(static_cast<size_t>(country_count), 0);
         for (int32_t slot = 0; slot < country_count; ++slot) {
@@ -125,6 +126,7 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
         if (country_api::copy_economy_snapshot(*country, snapshot)) {
             country_count = snapshot.country_count;
             owner = std::move(snapshot.cell_country_slot);
+            capitals = std::move(snapshot.country_capital_cells);
             handles = std::move(snapshot.country_handles);
             cash.assign(static_cast<size_t>(country_count), 0);
             for (int32_t slot = 0; slot < country_count; ++slot)
@@ -149,7 +151,8 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     digest.country_cash = std::move(cash);
     digest.country_era.assign(static_cast<size_t>(country_count), 0);
     digest.country_annual_revenue.assign(static_cast<size_t>(country_count), 0);
-    digest.country_capital_cell.assign(static_cast<size_t>(country_count), -1);
+    capitals.resize(static_cast<size_t>(country_count), -1);
+    digest.country_capital_cell = std::move(capitals);
     digest.country_soldier_living_cost.assign(static_cast<size_t>(country_count), 0);
     // ---- Economy: dense per-cell lanes + sparse military-supply markets ----
     scratch.cell_population.assign(static_cast<size_t>(cells), 0);

@@ -417,6 +417,7 @@ struct MilitaryCountryPolicy {
         bool cash_short = false, ration_short = false, posts_short = false;
     };
     std::array<MobilizationPreview, 4> preview{}; // publication only
+    int64_t local_muster_limit = 0; // publication only, includes the resident guard
     bool preview_ready = false;
     int64_t enlisting_heads = 0, outgoing_heads = 0; // unsettled occupation changes, publication only
     int64_t standing_target = 0; // budget hysteresis before mobilization

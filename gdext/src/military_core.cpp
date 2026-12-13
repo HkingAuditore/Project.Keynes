@@ -369,7 +369,7 @@ void normalize_digest(const MilitaryTerrainInput &t, MilitaryWorldDigest &d) {
     grow_zero(d.country_cash, cap);
     grow_zero(d.country_era, cap);
     grow_zero(d.country_annual_revenue, cap);
-    grow_zero(d.country_capital_cell, cap);
+    if (d.country_capital_cell.size() < cap) d.country_capital_cell.resize(cap, -1);
     grow_zero(d.country_soldier_living_cost, cap);
     if (d.unlock_words < 0) d.unlock_words = 0;
     if (d.stat_count < 0) d.stat_count = 0;

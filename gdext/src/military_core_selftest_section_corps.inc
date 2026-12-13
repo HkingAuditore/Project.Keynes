@@ -1,3 +1,88 @@
+bool test_local_muster(const MilitaryTerrainInput &t, std::string &report) {
+    auto catalog = make_catalog();
+    catalog.state_buildings[0].capacity = 4;
+    Sim base;
+    ST_CHECK(base.init(t, 935, catalog), "local muster fixture");
+    MilitaryCommand target, group;
+    target.value = 80;
+    group.ints = {0, 3}; group.longs = {65};
+    const int home = base.dg.country_capital_cell[0];
+    // A real local market at the capital and the border settlement. No depot,
+    // shipment, initial stock, or transport infrastructure.
+    const int border = cell_at(13, 12);
+    base.dg.market_cell = {home, border}; base.dg.market_good = {0, 0};
+    base.dg.market_sellable = {100000, 100000}; base.dg.market_price = {1000, 1000};
+    base.dg.cell_has_merchant.assign(t.cell_count, 0);
+    base.dg.cell_has_merchant[home] = base.dg.cell_has_merchant[border] = 1;
+    ST_CHECK(base.submit(MCMD_FORCE_SET_TARGET, 0, target), "set national target before organization");
+    for (int test = 0; test < 8; ++test) {
+        auto denied = base;
+        auto order = group;
+        if (test == 0) order.ints = {1, 3};
+        if (test == 1) denied.dg.country_capital_cell[0] = -1;
+        if (test == 2) denied.dg.cell_owner_slot[home] = 1;
+        if (test == 3) denied.dg.cell_population[home] = 5;
+        if (test == 4) denied.core.cell_state(home, true)->paused = 1;
+        if (test == 5) {
+            MilitaryCommand off; off.count = 0;
+            ST_CHECK(denied.submit(MCMD_FORCE_SET_LEVY, 0, off), "disable local levy");
+        }
+        if (test == 7) {
+            MilitaryCommand build; build.cell = home; build.unit_to = 0;
+            ST_CHECK(denied.submit(MCMD_STATE_BUILD, 0, build), "committed barracks schedule");
+        }
+        ST_CHECK(denied.submit(test == 6 ? MCMD_CORPS_TEMPLATE : MCMD_CORPS_CREATE, 0, order), "muster negative order");
+        ST_STEP(denied, test == 7 ? 4 : 11);
+        denied.core.prepare_mobilization_preview();
+        ST_CHECK(!denied.core.country_soldiers(0) && !denied.core.policies()[0].preview[0].recruits,
+            "no local levy for blocked case " + std::to_string(test));
+    }
+    ST_CHECK(base.submit(MCMD_CORPS_CREATE, 0, group), "first militia formation");
+    group.longs = {66};
+    ST_CHECK(base.submit(MCMD_CORPS_CREATE, 0, group), "second formation shares the limit");
+    auto dry = base;
+    dry.dg.market_sellable = {0, 0};
+    ST_STEP(dry, 26);
+    const auto &ration = dry.core.policies()[0].coverage[MILITARY_SUPPLY_RATION];
+    ST_CHECK(dry.core.country_soldiers(0) == 4 && ration.daily_need > 0 && !ration.fulfilled &&
+        !dry.core._ledger_received && !dry.core.ledger_stock_total() && !dry.max_abs_reconcile,
+        "no local food, no initial grant or phantom delivery");
+    ST_STEP(base, 26);
+    base.core.prepare_mobilization_preview();
+    const auto &p = base.core.policies()[0];
+    ST_CHECK(base.core.country_soldiers(0) == 4 && !base.core.posts_for_cell(home, 0) &&
+        p.local_muster_limit == 4 && p.preview[0].posts_short && !p.preview[0].recruits &&
+        base.core.training().empty() && base.enlist_by_cell[home] == 1,
+        "field militia cannot renew the shared cap or create training posts");
+    MilitaryCommand declare; declare.other = handle_for(2);
+    ST_CHECK(base.submit(MCMD_WAR_DECLARE, 0, declare), "local militia campaign");
+    ST_STEP(base, 27);
+    ST_CHECK(!base.core._fronts.empty(), "early frontier opens");
+    MilitaryCommand deploy;
+    deploy.other = base.core._fronts.front().id;
+    for (const auto &group : base.core._corps) deploy.longs.push_back(group.id);
+    ST_CHECK(base.submit(MCMD_CORPS_DEPLOY_BATCH, 0, deploy), "one deployment, no individual orders");
+    int supplied = 0;
+    while (base.day < 60) {
+        if (!base.step()) ST_CHECK(false, "early campaign day: " + base.error);
+        for (const auto &line : base.core._fronts) {
+            const auto &food = line.supply[0][MILITARY_SUPPLY_RATION];
+            if (line.id != deploy.other || food.fulfilled <= 0) continue;
+            int present = 0;
+            for (const auto &group : base.core._corps) for (auto member : group.armies) {
+                int slot = -1;
+                if (base.core.resolve_army(member, slot) && base.core._armies.cell[slot] != home &&
+                    group.activity == CORPS_HOLDING) present += int(base.core._armies.cached_headcount[slot]);
+            }
+            if (present == 3) ++supplied;
+        }
+    }
+    ST_CHECK(supplied > 0 && base.core._ledger_received > 0 && base.core.country_soldiers(0) == 4 &&
+        !base.max_abs_reconcile && base.lots.empty(), "militia reached the front and ate without facilities: " +
+        std::to_string(supplied));
+    return true;
+}
+
 // Exercise the real daily path, not a synthetic trained lot or a free army.
 bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &report) {
     Sim sim;
