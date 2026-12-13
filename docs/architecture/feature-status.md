@@ -1,3 +1,9 @@
+## 军事 2.0：同版压力矩阵、跨段反例和 M0 构建（2026-12-14）
+
+- M1-A03 通过固定输入验收。`ddceedc71` 对应 `integrity01` DLL，`same01` 串行运行 `runtime/military_cadence_test` 和 `runtime/military_cadence_replay_test`，17750 + 4824 项零失败。`python -X utf8 tools/ci/check_military_cadence.py ../military-runtime/same01-military_cadence_test.log` 核对 1×、10×、停泵、后台争用及组合各 80 日同摘要 `116af0538e7e142b75f21b5fe8af2574dd2b29bf0f76898e5b78cbd2347428ae`；双负载检查点 D20/31/57 分进程冷载至 D80，逐日含完整 PKMI 一致。结果一致性不等于耗时达标；历史 SAVE_PENDING 长尾及最终头部整套门禁另验。
+- M4-A05、M7-A02，`c533a19dc`。`window01` 运行 `runtime/military_purchase_window_test`，32 日 219 项通过，3 笔全额、1 笔短成交，4 次核销，实收 35804。仅看到待执行→已折叠待 ACK→清理，未看到可领取终态；不据此断言所有存档都无窗口。`reclaimRed` 运行 `runtime/military_payroll_reclaim_test`，64 项 2 红：正式 D18、D22 档替换 14→10、36→32 后均进入下一日，金额均为 59144，证实错误身份被接受，不是重复扣款证据。
+- PERF-01 准备，`bdc208c19` + godot-cpp `9e0650a0`，`../military-runtime/build-m0.ps1 -Run -Jobs 4` 独立编译和 Godot 4.6 导入成功。DLL SHA256 `b65bd35c29187f9aee5a437d86529a2dc32d2c987c5eaea987c9c1b93685c502`，日志 `E:/CodexMilitaryV2Build/m0/run-sgq_e5r9/`。未做配对采样。抓取上游本轮连接失败，缓存无新增，未推送。
+
 ## 军事 2.0：采购恢复反例与独立复核（2026-12-14）
 
 - M4-A05 部分，`ddceedc71`。`integrityRed` 11 个异常流被接受，连同汇总断言共 12 红。重建 DLL 后 `integrity01` 运行 `military/army_personnel_lane_admission_test` 13 项通过，`runtime/military_purchase_integrity_test` 17 个反例全部按专用原因拒绝，合法全额、317 短成交、零成交及 ACK 冷载通过；`runtime/military_conservation_test` 零失败。正数替换及跨域领取窗口见 `docs/plans/military-v2/receipt-review.md`，不据此关闭守恒项。
