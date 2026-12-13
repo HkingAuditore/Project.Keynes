@@ -124,6 +124,7 @@ func run() -> void:
 	check(board.pins[1].get("level", 0) == 3, "registry updates pin prestige on the same committed day")
 	layer_marks._place_house_seals()
 	check(layer_marks._pin_marks[1].prestige == 3, "existing map crest follows a promotion")
+	_check_distribution(layer_marks, board, view.branches[0])
 	layer_marks._pin_board = null
 	layer_marks._place_house_seals()
 	check(layer_marks._pin_marks.is_empty(), "detached board cannot leave marks in a different session")
@@ -254,3 +255,70 @@ func run() -> void:
 	await process_frame
 	print("family registry: %d failures" % failures)
 	quit(int(failures > 0))
+
+func _check_distribution(markers: DecisionMarkerLayer, board, home: Dictionary) -> void:
+	if not markers.has_method("bind_family_distribution"):
+		check(false, "distribution shows every visible branch crest even when unpinned")
+		return
+	var route := ColonizationRouteLayer.new()
+	root.add_child(route)
+	var map := markers._map
+	var cell := HexCell.new(1, 0)
+	map.set_cell(cell)
+	map._cell_array.append(cell)
+	var frame := MapDrawnFrame.new()
+	frame.attach(map)
+	board.last_view = board.last_view.duplicate(true)
+	board.last_view.day = 4
+	frame.valid = true
+	frame.day = 4
+	frame.logical_size = root.get_visible_rect().size
+	frame.explored = PackedByteArray([1,1])
+	frame.visible = PackedByteArray([1,1])
+	route.set_context(map, null, 22, 0)
+	route.set_planning_context(PackedInt32Array([0]), 0, -1)
+	markers.call("bind_family_distribution", route)
+	var outpost := home.duplicate(true)
+	outpost.cell = 1
+	outpost.branch_id = 512
+	outpost.prestige = 5
+	var sample := {"country_handle":11,"day":4,"ok":true,"branches":[home,outpost]}
+	route.publish_registry(sample)
+	route.set_family_overlay({"layer":1,"family":home.family_handle})
+	markers._place_house_seals()
+	var marks: Dictionary = markers.get("_branch_marks")
+	check(marks.size() == 1 and marks.has(1) and markers._pin_marks[1].visible, "existing pin replaces the duplicate home seal only")
+	if marks.has(1):
+		var seal = marks[1]
+		check(seal.visible and seal.prestige == 5 and seal.charge == board.pins[1].crest.charge and seal.shield == board.pins[1].crest.shield, "unpinned branch uses the house identity and local prestige")
+		markers._place_house_seals()
+		check(marks[1] == seal, "steady frames reuse the same marker")
+		frame.visible[1] = 0
+		markers._place_house_seals()
+		check(not seal.visible, "explored fog hides branch identity immediately")
+		frame.visible[1] = 1
+		frame.day = 5
+		markers._place_house_seals()
+		check(not seal.visible, "a newer drawn map cannot reuse yesterday's distribution")
+		check(not markers._pin_marks[1].visible, "map pins wait for the same drawn day as the map overlay")
+		frame.day = 4
+		var replacement := outpost.duplicate(true)
+		replacement.stable_id = 76543
+		replacement.family_handle = 999
+		replacement.branch_id = 513
+		route.publish_registry({"country_handle":11,"day":4,"ok":true,"read_view_serial":1,"branches":[home,outpost,replacement]})
+		route.set_family_overlay({"layer":1,"family":999})
+		markers._place_house_seals()
+		check(marks.has(1) and marks[1]._identity == 76543, "same cell and rank but another family must change crest")
+		route.set_family_overlay({"layer":1,"family":998})
+		markers._place_house_seals()
+		check(marks.is_empty(), "changing family clears the former branch seals")
+		route.set_family_overlay({"layer":1,"family":home.family_handle})
+		markers._place_house_seals()
+		check(marks.has(1), "return to distribution restores the branch")
+		route.clear_planning_context()
+		markers._place_house_seals()
+		check(marks.is_empty() and markers._pin_marks[1].visible, "exit distribution keeps the HUD pin only")
+	board.last_view = view
+	frame.detach(map)
+	route.queue_free()

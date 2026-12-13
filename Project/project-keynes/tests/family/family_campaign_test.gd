@@ -93,6 +93,7 @@ func reload_house(flow: Node) -> void:
 		for i in before.size():
 			for key in ["stable_id","branch_id","cell","name","prestige","effect_keys","trait_names","build"]:
 				check(after[i][key] == before[i][key], "branch %d restored %s" % [i,key])
+		await _distribution(ui, after)
 		restored_campaign = true
 		print("[campaign] complete day=",board.registry.day," failures=",failures)
 		return
@@ -112,3 +113,30 @@ func _read_branches(ui: GameUIManager) -> Array:
 
 func _on_save(slot: String, result: Dictionary) -> void:
 	if slot == "autosave" and result.get("ok",false): autosaves += 1
+
+func _distribution(ui: GameUIManager, branches: Array) -> void:
+	var board = ui.family_board()
+	var book = board.registry
+	var index := -1
+	for i in book.filtered.size():
+		if book.filtered[i].cell == book.filtered[i].origin: index = i
+	if not check(index >= 0, "original branch still available for planning"): return
+	var home: Dictionary = book.filtered[index]
+	book.choose(index,"布局")
+	await process_frame
+	var panel = ui._colonization_panel
+	if not check(panel.visible and panel._source_filter == home.cell, "plan from the restored origin"): return
+	panel._plans.activate(100001)
+	var marks = game._decision_markers
+	var deadline := Time.get_ticks_msec() + 10000
+	while marks._branch_marks.size() != branches.size() and Time.get_ticks_msec() < deadline: await process_frame
+	if not check(marks._branch_marks.size() == branches.size() and board.pins.is_empty(), "distribution shows all three branches without HUD pins"): return
+	for row: Dictionary in branches:
+		var mark = marks._branch_marks.get(row.cell)
+		if not check(is_instance_valid(mark) and mark.prestige == row.prestige and mark._identity == absi(row.stable_id), "correct map identity and prestige at %d" % row.cell): return
+		check(mark.visible == marks._can_show(row.cell), "branch visibility uses the presented map at %d" % row.cell)
+	await capture("12-distribution")
+	panel._plans.activate(100000)
+	await process_frame
+	await process_frame
+	check(marks._branch_marks.is_empty(), "returning to route layer removes temporary seals")

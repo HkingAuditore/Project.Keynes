@@ -29,6 +29,9 @@ var _display_cost := -1.0
 var _is_quote := false
 var _overlay := 0
 var _locations := {}
+var _distribution := {}
+var _drawn_day := -2
+var _drawn_vision := -2
 var _registry_day := -2
 var _registry_serial := -1
 var _registry_country := 0
@@ -65,14 +68,23 @@ func publish_registry(view: Dictionary) -> void:
 
 func _refresh_locations() -> void:
 	_locations.clear()
-	if _overlay != 1: return
+	_distribution.clear()
+	queue_redraw()
+	if _overlay != 1 or _house == 0: return
 	for row: Dictionary in _registry_rows:
 		if row.family_handle != _house: continue
 		var mark := "支"
 		if row.cell == row.origin: mark = "源"
 		if row.cell == row.home: mark = "本" if row.cell == row.origin else "主"
 		_locations[row.cell] = mark
-	queue_redraw()
+		if row.get("stable_id", 0) != 0: _distribution[row.cell] = row
+
+# The HUD uses the same published slice as the map labels, not a second query.
+func distribution_for(map: MapData) -> Dictionary:
+	if map != _map or _overlay != 1 or not is_visible_in_tree() or (not _is_quote and not _route.is_empty()): return {}
+	var frame := MapDrawnFrame.for_map(map)
+	if frame == null or not frame.valid or frame.day != _registry_day: return {}
+	return _distribution
 
 var _points := PackedVector2Array()
 var _reduced_motion := false
@@ -172,6 +184,15 @@ func _process(delta: float) -> void:
 	if not _is_quote:
 		_display_cost = lerpf(maxf(0.0, _display_cost), float(_progress_cost()),
 			1.0 if _reduced_motion else minf(1.0, delta * 7.0))
+	if _overlay > 0:
+		# The drawn frame can change after the clock stops, also in reduced motion.
+		var frame := MapDrawnFrame.for_map(_map)
+		var drawn_day := frame.day if frame != null and frame.valid else -2
+		var vision := frame.vision_revision if frame != null and frame.valid else -2
+		if drawn_day != _drawn_day or vision != _drawn_vision:
+			_drawn_day = drawn_day
+			_drawn_vision = vision
+			queue_redraw()
 	if day != _last_day or (not _reduced_motion and _draw_elapsed >= 1.0 / 30.0):
 		_last_day = day
 		_draw_elapsed = 0.0
