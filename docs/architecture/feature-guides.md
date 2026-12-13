@@ -823,11 +823,15 @@ AI 叙事文本只写处境与后果，不写气温/价格/库存/人口/百分�
 
 `StarterEconomyPlanner.plan` 和 `StartLocationRoutes` 的候选补储量只在一次同步搜索中有效，所有提前返回都要恢复调用前的覆盖表。冷载必须复现原来的首都和国家句柄；不得以回落到另一个国家来“修复”绑定。改动后跑 `starter_economy_planner_balance_test`、`gameplay_start_matrix_test` 和 `military_maintenance_conservation_test`。军需生产对照按正式建筑的业主职业建厂，区分满产开局的价格响应和后续生产计划期的实物变化。
 
+## 军事人员与采购回执
+
+保留历史编制只允许原对象原数量或缩减；复制、补充和训练按当前资格。职业转换 24 用请求编号和源签名跨日交接，结构执行后返回内部 41（含零成交），军事消费后由 39 确认。不得用整格职业人数差推断单笔成交，也不得从跟踪开关推断成功。采购按世界隔离：ACTIVE 用持久化终态，独立兼容入口保留最近 256 笔确认标记，标记不能二次入账。验证 `military_historical_quota_test`、`military_mobilization_test`、`military_purchase_isolation_test`。
+
 ## 军事现金回执与审计
 
 军事 D+1 `SPEND_CASH` 的现有 reserve/collect 适配器是现金中性的：reserve 扣国库，
 collect 将同额加回国库，不能因回执非零就登记 Economy `explicit_money_burn`。
-军事维护真实终端支出尚未接入。审计窗口外已完成的资产变化也不能直接搬成下一
+维护、工资和采购按实际终端回执登记，不能把在途订单当作已支出。审计窗口外已完成的资产变化也不能直接搬成下一
 epoch 的 mint/burn；先判断 opening snapshot 是否已包含该变化。回归运行
 `tests/economy/military_deferred_cash_conservation_test.gd`，同时验证真实待回执行恢复、
 防重、后续经济结算与三项守恒；只观察军事回执成功不足以证明账目正确。
