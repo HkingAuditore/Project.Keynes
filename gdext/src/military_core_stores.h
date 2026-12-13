@@ -619,6 +619,10 @@ struct MilitaryReport {
     // Index in this step's intent vector -> pre-movement corps identity. Not
     // continuation state: the bridge consumes it before returning the day.
     std::vector<std::pair<size_t, uint64_t>> combat_debits;
+    // Terminal occupation changes by generation-qualified country. Reset
+    // with the day report; never part of personnel custody or continuation.
+    struct Personnel { int64_t recruited = 0, discharged = 0; };
+    std::map<uint64_t, Personnel> personnel;
     // Procurement demand (design 9.3): need units no market within the supply
     // radius could meet today, how many holders went unmet, and how many
     // market deliveries procurement emitted.

@@ -107,6 +107,12 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
             for (auto handle : *list) payees.emplace(handle, &group);
     }
     for (const auto &r : receipts) {
+        if (r.ok && r.country_handle && r.committed_count > 0 &&
+            (r.kind == MILITARY_INTENT_ENLIST || r.kind == MILITARY_INTENT_LEVY || r.kind == MILITARY_INTENT_DISCHARGE)) {
+            auto &row = _report.personnel[r.country_handle];
+            MilitaryCampaignAccount::credit(r.kind == MILITARY_INTENT_DISCHARGE ? row.discharged : row.recruited,
+                                            r.committed_count);
+        }
         if (r.kind != MILITARY_INTENT_ARMY_PAY || !r.ok || r.committed_amount <= 0) continue;
         const auto owner = payees.find(r.source_id);
         if (owner != payees.end() && owner->second->country == r.country_handle)

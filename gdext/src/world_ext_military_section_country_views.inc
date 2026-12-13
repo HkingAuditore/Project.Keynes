@@ -211,6 +211,12 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     out["ok"] = true;
     out["country"] = static_cast<int64_t>(core->country_handle_for_slot(slot));
     out["country_slot"] = static_cast<int64_t>(slot);
+    const auto &daily = core->report();
+    const auto receipt = daily.personnel.find(uint64_t(country));
+    const bool current = (!inspection.published || daily.day == inspection.published->published_day) &&
+        receipt != daily.personnel.end();
+    out["settled_recruits"] = current ? receipt->second.recruited : 0;
+    out["settled_discharges"] = current ? receipt->second.discharged : 0;
     out["armies"] = military_army_rows(inspection, country);
     Dictionary claims;
     if (slot == core->_exploration_observer_slot) for (const auto &[owner, cells] : core->_known_claims) {

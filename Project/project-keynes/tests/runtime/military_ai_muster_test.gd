@@ -64,6 +64,11 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 		if day >= 23:
 			_expect("D%d early war without barracks" % day, frame.wars.size() == 1 and frame.barracks.is_empty())
 		if day >= 29:
+			var human_frame := military.country_snapshot(human)
+			_expect("D%d military receipts are attributed to the actual country" % day,
+				frame.get("settled_recruits", -1) == (3 if day == 32 else 0)
+				and frame.get("settled_discharges", -1) == (1 if day == 37 else 0)
+				and human_frame.get("settled_recruits", -1) == 0 and human_frame.get("settled_discharges", -1) == 0)
 			recruited += int(report.settled_recruits)
 			discharged += int(report.settled_discharges)
 		paid += int(frame.payroll_paid_today)
