@@ -61,6 +61,8 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 `military_batch_selector.gd` 供编制模板和战线指挥共用，`military_core_corps.cpp` 生成满编报价、验证并执行整批命令；`tests/runtime/military_corps_batch_test.gd` 验证玩家入口到次日发布。
 
+军事固定输入：旧版 `gdext/tests/military_m0_observer.inc` 与 `docs/plans/military-v2/m0-baseline.csv`，单线 `military_core_selftest_section_war_peace_save.inc`，双线 `military_core_two_front_selftest.inc`。赔款计划 `military_core_war_section_peace_and_reparations.inc`、国家实收 `military_core_campaign.cpp`、PKMI §13 REP2、展示 `world_ext_military_campaign_views.inc` 与 `military_campaign_summary.gd`。
+
 Military 外层 MILB v5（`world_ext_military_section_checkpoint.inc`）校验职业迁移、人口扣减、军团调入返驻和拆并请求，`world_ext_military_economy_ingress.inc` 投递 6、24、30–33 和确认 39，`economy_runtime.cpp` 与 `economy_runtime_procurement_section_research_execution.inc` 生成逐笔 41，`world_ext_economy_military.cpp` 读取实绩；ECP2 在 `economy_runtime_continuation_checkpoint.cpp` 保留未完成结构命令及回执。回归见 `economy_runtime_personnel_receipt_test.inc`、`tests/military/army_personnel_lane_admission_test.gd`、`tests/runtime/military_corps_personnel_test.gd`、`tests/runtime/military_mobilization_replay_test.gd`、`tests/runtime/military_purchase_isolation_test.gd`。
 
 Military 的 `military_core.cpp` 保留目录、生命周期、每日编排和哈希；同类成员按职责放到
