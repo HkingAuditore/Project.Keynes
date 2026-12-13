@@ -592,6 +592,12 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 
 - 时代晋升规则统一放在 `EraAdvancementCatalog`：科技 45% 必达（`TECH_COMPLETION_RATIO`，2026-11-19 由 60% 下调），人口/已落成建筑/本时代贸易三选二；经济门槛为目标时代基数加每地块要求。物资篮子按时代倍率放大，筹备基数与逐格量相加。`EraAdvancementService` 仅在开始时冻结物资订单，原生采购与 Country 原子消耗保持既有路径；条件投影运行 `tests/game/module_projection_boundaries_test.gd`，玩家界面运行 `tests/game/player_country_ui_smoke_test.gd`。已启动订单（含旧存档）沿用保存的冻结数量。
 
+## 战后总结与结算边界
+
+PKMI v8 §11 子版 2 保存双方战争账、停战日及累计交战天数。战斗减员按实际损失意图记账，行军损耗按当日先前的军团派遣归属，首次派遣不计补员。战前日的军饷、采购、维护回执在处理新命令之前分账，当日实物消耗在日末分账。国家共同开销按同时参战的战争均摊，余数按战争编号从小到大分配，不按每条战线重复计费。
+
+军事控制不是主权。签署条约只增加约定额与待结项；Country 的 3、23、24、27 按请求记录实际转移量，CPD2 payload 2 同时校验请求状态与终态。只按终态入账，吞并时剔除已逐格移交的格子，第三方占领不会因双边白和自动解除。后台在发布副本上按双方身份代际计算目标达成与最近 12 场排序，前台只翻页排字。诊断用 Country POD 的 ADM1 段独立于正式 CPD2，行政区、税制、首都、信号列不得在转移后丢失。
+
 ## 军事发布帧
 
 全域 ACTIVE 的军事命令由 Host 封口。`stage_military` 负责推进，主线程不能调用同步日结或补跑。`MilitaryInspection` 在一次查询内固定 `Published`；无发布帧时返回不可用，不退读运行态。国家快照内的 `armies` 与战争、接触边同帧，空数组也是有效结果。格子主权和部队经济通道随帧复制。`published_day` 是发布日，`last_step_day` 是上次实际计算日，跳过日可不同。`published_revision` 不含本地地图选中版本。验证入口：`tests/runtime/military_front_publication_test.gd`、`tests/runtime/background_daily_military_replay_test.gd`。
