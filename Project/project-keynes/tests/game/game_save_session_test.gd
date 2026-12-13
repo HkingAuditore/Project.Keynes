@@ -156,7 +156,7 @@ func _check_military_preflight(service) -> void:
 	var old: Dictionary = service.prepare_load("manual_1")
 	_expect("old version refuses before decoding any provider", not old.ok and old.code == "pkmi_version_incompatible"
 		and "重新开局" in old.message and not probe.touched and service._pending_load.is_empty())
-	slot.manifest[1].schema_version = 8
+	slot.manifest[1].schema_version = service.ArchiveContract.PKMI_SCHEMA
 	var forged: Dictionary = service.prepare_load("manual_1")
 	_expect("current header cannot hide old payload", not forged.ok and forged.code == "pkmi_version_incompatible"
 		and not probe.touched and service._pending_load.is_empty())

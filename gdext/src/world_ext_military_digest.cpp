@@ -87,25 +87,8 @@ int32_t military_stat_default_q16(int32_t stat) {
 
 } // namespace
 
-// ===========================================================================
-// digest capture (day D committed Country + Economy)
-// ===========================================================================
-
-// The five-day recruitment cadence deliberately skips expensive world scans.
-// Tax windows still advance on each committed calendar day, without touching
-// the last full military step or invalidating cached map geometry.
-void NativeMilitaryRuntime::record_idle_tax(int64_t day) {
-    if (!_economy_runtime || !country_state || !core().configured() || day <= _military_last_step_day) return;
-    EconomyMilitaryCellView view;
-    economy_api::military_read_fiscal_view(*_economy_runtime, view);
-    for (size_t i = 0; i < core()._policies.size(); ++i) {
-        const auto handle = core()._policy_handle[i];
-        const bool valid = handle && i < country_state->country_count && country_state->country_active[i] &&
-            handle == ((uint64_t(country_state->country_generation[i]) << 32) | uint32_t(i)) &&
-            i < view.fiscal_handles.size() && view.fiscal_handles[i] == handle;
-        core()._policies[i].observe_tax(valid ? view.tax_received[i] : -1, day);
-    }
-}
+// Digest capture (day D committed Country + Economy).
+#include "world_ext_military_digest_section_fiscal.inc"
 
 void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
                                          MilitaryDigestScratch &scratch,
@@ -167,6 +150,7 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
     digest.country_cash = std::move(cash);
     digest.country_era.assign(static_cast<size_t>(country_count), 0);
     digest.country_annual_revenue.assign(static_cast<size_t>(country_count), 0);
+    digest.country_tax_received.assign(country_count, -1);
     capitals.resize(static_cast<size_t>(country_count), -1);
     digest.country_capital_cell = std::move(capitals);
     digest.country_soldier_living_cost.assign(static_cast<size_t>(country_count), 0);
@@ -187,7 +171,6 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
         EconomyMilitaryCellView view;
         economy_api::military_read_cell_view(*economy, view, catalog.economy_good_count);
         economy_api::military_read_fiscal_view(*economy, view);
-        digest.country_tax_received.assign(country_count, -1);
         for (size_t slot = 0; slot < view.fiscal_handles.size() && slot < digest.country_handle.size(); ++slot) {
             if (view.fiscal_handles[slot] && view.fiscal_handles[slot] == digest.country_handle[slot])
                 digest.country_tax_received[slot] = view.tax_received[slot];

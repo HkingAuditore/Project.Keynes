@@ -94,7 +94,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var checkpoint := before.duplicate()
 	checkpoint.resize(before.size() + 28)
 	checkpoint.encode_u32(before.size(), 0x314a444d)
-	_expect("whole save preflight accepts the v8 envelope", Contract.military_archive_error(checkpoint) == "")
+	_expect("whole save preflight accepts the v9 envelope", Contract.military_archive_error(checkpoint) == "")
 	var missing_identity := checkpoint.duplicate()
 	missing_identity.encode_u32(4, 4)
 	_expect("whole save rejects a bridge predating structural request identity",
@@ -104,6 +104,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("whole save refuses legacy cell-targeted casualties before installation",
 		Contract.military_archive_error(cell_loss) == "pkmi_version_incompatible")
 	var legacy := checkpoint.duplicate()
+	legacy.encode_u32(16, 8)
+	_expect("preflight refuses v8 without tax and treaty history",
+		Contract.military_archive_error(legacy) == "pkmi_version_incompatible")
 	legacy.encode_u32(16, 7)
 	_expect("whole save preflight rejects v7 before provider installation",
 		Contract.military_archive_error(legacy) == "pkmi_version_incompatible")
