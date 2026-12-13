@@ -46,6 +46,7 @@ var _scroll_by_chapter: Dictionary = {}
 var _signatures: Dictionary = {}
 var _selected_army := 0
 var _selected_war := 0
+var _front_scroll: Array[int] = []
 var _forces: Dictionary = {}
 var _war_data: Dictionary = {}
 var _slider_dragging := false
@@ -479,15 +480,23 @@ func open_front_command(war: int, front: int) -> bool:
 		if _selected_war != war or not _front_command._lines.has(front):
 			return false
 		_front_command.focus(front)
-		_scroll_to_front.call_deferred(front, war)
+		# First open can reflow WarGrid after deferred calls. Resolve only the
+		# latest selection once, after container sorting, before drawing.
+		_front_scroll = [war, front]
+		if not RenderingServer.frame_pre_draw.is_connected(_scroll_to_front):
+			RenderingServer.frame_pre_draw.connect(_scroll_to_front, CONNECT_ONE_SHOT)
 		return true
 	return false
 
 
-func _scroll_to_front(front: int, war: int) -> void:
-	if _chapter == "war" and _selected_war == war and _front_command.is_visible_in_tree() \
-			and _front_command._id(_front_command._front) == front:
-		_viewport.ensure_control_visible(_front_command._orders)
+func _scroll_to_front() -> void:
+	if _chapter == "war" and _front_command.is_visible_in_tree() \
+			and _front_scroll == [_selected_war, _front_command._id(_front_command._front)]:
+		# Align the command paper, not just the last button of its wrapping row.
+		var column := _viewport.get_node("PageColumn") as Control
+		var origin := column.get_global_transform().affine_inverse() * _front_command.global_position
+		_viewport.scroll_vertical = roundi(origin.y)
+	_front_scroll.clear()
 
 
 ## 外壳让面板跳到某场战争（例如从总览点「议和」）：切到战争章节即可。

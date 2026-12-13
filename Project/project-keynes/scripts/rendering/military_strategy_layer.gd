@@ -12,6 +12,12 @@ const PAPER := Color("f7edd7")
 const INK := Color("29231e")
 const OXBLOOD := Color("8e3025")
 const BRASS := Color("a67d41")
+static var _vacancy_walls := [
+	PackedVector2Array([Vector2(18, 22), Vector2(16, 16), Vector2(18, 13), Vector2(17, 7),
+		Vector2(14, 6), Vector2(14, 10), Vector2(11, 10), Vector2(11, 6), Vector2(7, 5), Vector2(8, 22)]),
+	PackedVector2Array([Vector2(28, 22), Vector2(30, 16), Vector2(28, 13), Vector2(29, 7),
+		Vector2(32, 6), Vector2(32, 10), Vector2(35, 10), Vector2(35, 6), Vector2(39, 5), Vector2(38, 22)]),
+]
 var labels: Array[Dictionary] = []
 var selected := 0
 var lod := -1
@@ -35,10 +41,13 @@ var _wrap := 0.0
 var _frame := -1
 var covered := {}
 var single_heads := {}
-var _metrics := {}
+var _titles := {}
+var _details := {}
+var text_measures := 0
 var _sole := {}
 var _placed := {}
 var _exhausted := {}
+var _paper_layer := Node2D.new()
 var _paper := MilitaryPaperStyle.leaf(Color.WHITE, 16)
 var _shadow := MilitaryPaperStyle.leaf(Color(0.13, 0.08, 0.04, 0.38), 16)
 
@@ -46,10 +55,24 @@ var _shadow := MilitaryPaperStyle.leaf(Color(0.13, 0.08, 0.04, 0.38), 16)
 func _ready() -> void:
 	z_index = 11
 	z_as_relative = false
+	# FogOfWarLayer and FogBlit both composite at 12. Only the observer's
+	# private paper labels are UI; anchors, flags and routes stay in the world.
+	_paper_layer.z_as_relative = false
+	_paper_layer.z_index = 14
+	_paper_layer.draw.connect(_draw_paper)
+	add_child(_paper_layer)
+	UITokens.UI_FONT_BOLD.changed.connect(_invalidate_text)
+	UITokens.UI_FONT.changed.connect(_invalidate_text)
+
+
+func _invalidate_text() -> void:
+	_titles.clear()
+	_details.clear()
+	_stamp.clear()
 
 
 func reset() -> void:
-	_stamp.clear()
+	_invalidate_text()
 	_source = {}
 	_network = {}
 	_links.clear()
@@ -67,6 +90,7 @@ func reset() -> void:
 	_anchors.clear()
 	_ribbon.clear()
 	queue_redraw()
+	_paper_layer.queue_redraw()
 
 
 func _columns(data: Dictionary, keys: Array, count: int) -> bool:
@@ -77,7 +101,6 @@ func _columns(data: Dictionary, keys: Array, count: int) -> bool:
 
 
 func _unpack(feed) -> void:
-	_metrics.clear()
 	_tokens = {}
 	_groups = {}
 	_fronts = {}
@@ -205,6 +228,7 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	_anchors.clear()
 	_ribbon.clear()
 	queue_redraw()
+	_paper_layer.queue_redraw()
 	_links.clear()
 	_shipments.clear()
 	if _groups.is_empty():
@@ -308,7 +332,8 @@ func _logistics(manager) -> void:
 			var met: int = f.fulfilled[k]
 			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
 		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i] + (" · 今日实供" if cls >= 0 else ""), detail,
-			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level, f.supply_alert[i])
+			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level, f.supply_alert[i],
+			f.staff_alert[i] == 2 and f.assigned[i] == 0)
 	for i in net.cell.size():
 		var pos := _cell(manager, net.cell[i])
 		_link(manager, net.cell[i], net.depot[i], _links)
@@ -415,27 +440,33 @@ func _line(manager, i: int, focus: bool) -> void:
 	if f.heads[i] > 0:
 		detail = "%d 人　%s" % [f.heads[i], detail]
 	var before := labels.size()
-	_place(pos, title, detail, pick, focus, not alert.is_empty(), false, maxi(f.staff_alert[i], f.supply_alert[i]), f.supply_alert[i])
+	_place(pos, title, detail, pick, focus, not alert.is_empty(), false, maxi(f.staff_alert[i], f.supply_alert[i]),
+		f.supply_alert[i], f.staff_alert[i] == 2 and f.assigned[i] == 0)
 	if labels.size() > before:
 		labels[before].line_row = i
 		labels[before].issue = alert
 
 
+# Numeric daily flows churn much faster than names. Bound the two fonts
+# independently so a run of new quantities cannot evict stable titles.
+func _width(cache: Dictionary, font: Font, size: int, text: String) -> float:
+	if not cache.has(text):
+		if cache.size() >= CAP * 2:
+			cache.clear()
+		cache[text] = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		text_measures += 1
+	return cache[text]
+
+
 func _measure(title: String, detail: String, level: int) -> Vector2:
-	var key := str(level) + title + "\n" + detail
-	if _metrics.has(key):
-		return _metrics[key]
-	var width := UITokens.UI_FONT_BOLD.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + (52 if level else 22)
+	var width := _width(_titles, UITokens.UI_FONT_BOLD, 14, title) + (52 if level else 22)
 	if detail:
-		width = maxf(width, UITokens.UI_FONT.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22)
-	var size := Vector2(ceilf(width), 46 if detail else 28)
-	if _metrics.size() < CAP * 4:
-		_metrics[key] = size
-	return size
+		width = maxf(width, _width(_details, UITokens.UI_FONT, 13, detail) + 22)
+	return Vector2(ceilf(width), 46 if detail else 28)
 
 
 func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool,
-		flag := false, level := 0, supply_level := 0) -> void:
+		flag := false, level := 0, supply_level := 0, uncovered := false) -> void:
 	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP:
 		return
 	var size := _measure(title, detail, level)
@@ -446,7 +477,7 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 		return
 	item.merge({"title": title, "detail": detail, "pick": pick, "level": level,
 		"alert": alert, "focus": focus, "flag": flag,
-		"supply_badge": supply_level if supply_level == level else 0})
+		"uncovered": uncovered, "supply_badge": supply_level if supply_level == level else 0})
 	labels.append(item)
 
 
@@ -478,25 +509,35 @@ func _pennant(at: Vector2) -> void:
 	draw_circle(at + Vector2(0,-19), 1.5, BRASS, true, -1, true)
 
 
+# Two torn ramparts with a paper-wide breach, not the narrow crack of a crate.
+func _draw_vacancy_badge(pin: Vector2) -> void:
+	var screen := _transform.affine_inverse()
+	_paper_layer.draw_set_transform_matrix(screen.translated_local(pin))
+	for wall in _vacancy_walls:
+		_paper_layer.draw_colored_polygon(wall, OXBLOOD)
+		MilitaryPaperStyle.wobble_line(_paper_layer, wall[0], wall[9], INK, 1.5, 4, 0.4)
+	_paper_layer.draw_set_transform_matrix(screen)
+
+
 # Use the existing seal footprint. A chipped lid still holds together; a
 # ration outage splits the box through the lid and base, even without color.
 func _draw_supply_badge(pin: Vector2, level: int) -> void:
 	if level == 2:
-		draw_colored_polygon(PackedVector2Array([pin + Vector2(8, 6), pin + Vector2(22, 5),
+		_paper_layer.draw_colored_polygon(PackedVector2Array([pin + Vector2(8, 6), pin + Vector2(22, 5),
 			pin + Vector2(18, 12), pin + Vector2(21, 14), pin + Vector2(17, 23),
 			pin + Vector2(9, 21)]), OXBLOOD)
-		draw_colored_polygon(PackedVector2Array([pin + Vector2(29, 5), pin + Vector2(38, 6),
+		_paper_layer.draw_colored_polygon(PackedVector2Array([pin + Vector2(29, 5), pin + Vector2(38, 6),
 			pin + Vector2(37, 22), pin + Vector2(23, 23), pin + Vector2(28, 13),
 			pin + Vector2(25, 11)]), OXBLOOD)
-		MilitaryPaperStyle.wobble_line(self, pin + Vector2(11, 11), pin + Vector2(16, 19), PAPER, 1.6, 1, 0.3)
-		MilitaryPaperStyle.wobble_line(self, pin + Vector2(30, 19), pin + Vector2(35, 11), PAPER, 1.6, 2, 0.3)
+		MilitaryPaperStyle.wobble_line(_paper_layer, pin + Vector2(11, 11), pin + Vector2(16, 19), PAPER, 1.6, 1, 0.3)
+		MilitaryPaperStyle.wobble_line(_paper_layer, pin + Vector2(30, 19), pin + Vector2(35, 11), PAPER, 1.6, 2, 0.3)
 	else:
-		draw_colored_polygon(PackedVector2Array([pin + Vector2(8, 6), pin + Vector2(27, 5),
+		_paper_layer.draw_colored_polygon(PackedVector2Array([pin + Vector2(8, 6), pin + Vector2(27, 5),
 			pin + Vector2(30, 10), pin + Vector2(34, 6), pin + Vector2(38, 6),
 			pin + Vector2(37, 22), pin + Vector2(9, 23)]), Color("96620e"))
-		MilitaryPaperStyle.wobble_line(self, pin + Vector2(12, 11), pin + Vector2(23, 20), PAPER, 1.6)
-		MilitaryPaperStyle.wobble_line(self, pin + Vector2(23, 20), pin + Vector2(34, 11), PAPER, 1.6)
-	MilitaryPaperStyle.wobble_line(self, pin + Vector2(9, 9), pin + Vector2(37, 9), PAPER, 1.5, 3, 0.35)
+		MilitaryPaperStyle.wobble_line(_paper_layer, pin + Vector2(12, 11), pin + Vector2(23, 20), PAPER, 1.6)
+		MilitaryPaperStyle.wobble_line(_paper_layer, pin + Vector2(23, 20), pin + Vector2(34, 11), PAPER, 1.6)
+	MilitaryPaperStyle.wobble_line(_paper_layer, pin + Vector2(9, 9), pin + Vector2(37, 9), PAPER, 1.5, 3, 0.35)
 
 
 func _draw() -> void:
@@ -529,30 +570,40 @@ func _draw() -> void:
 			_pennant(anchor)
 		else:
 			draw_circle(anchor, 3.5, color)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+func _draw_paper() -> void:
+	if labels.is_empty():
+		return
+	_paper_layer.draw_set_transform_matrix(_transform.affine_inverse())
 	for item in labels:
 		var rect: Rect2 = item.rect
 		var color := OXBLOOD if item.alert or item.focus else BRASS
-		draw_style_box(_shadow, Rect2(rect.position + Layout.SHADOW, rect.size).grow(Layout.BLEED))
-		draw_style_box(_paper, rect.grow(Layout.BLEED))
+		_paper_layer.draw_style_box(_shadow, Rect2(rect.position + Layout.SHADOW, rect.size).grow(Layout.BLEED))
+		_paper_layer.draw_style_box(_paper, rect.grow(Layout.BLEED))
 		if item.focus:
-			MilitaryPaperStyle.wobble_line(self, rect.position + Vector2(5, 4), Vector2(rect.end.x - 5, rect.position.y + 4), color, 2)
+			MilitaryPaperStyle.wobble_line(_paper_layer, rect.position + Vector2(5, 4), Vector2(rect.end.x - 5, rect.position.y + 4), color, 2)
 		var inset := 10
-		if item.supply_badge:
+		if item.uncovered:
+			_draw_vacancy_badge(rect.position)
+			inset = 42
+		elif item.supply_badge:
 			_draw_supply_badge(rect.position, item.supply_badge)
 			inset = 42
 		elif item.level:
 			var badge := OXBLOOD if item.level == 2 else Color("855810")
 			var pin := rect.position
-			draw_colored_polygon(PackedVector2Array([pin + Vector2(7, 5), pin + Vector2(39, 4),
+			_paper_layer.draw_colored_polygon(PackedVector2Array([pin + Vector2(7, 5), pin + Vector2(39, 4),
 				pin + Vector2(38, 11), pin + Vector2(39, 21), pin + Vector2(24, 23),
 				pin + Vector2(17, 22), pin + Vector2(7, 23), pin + Vector2(8, 15)]), badge)
-			draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 18), "严重" if item.level == 2 else "警告",
+			_paper_layer.draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 18), "严重" if item.level == 2 else "警告",
 				HORIZONTAL_ALIGNMENT_LEFT, 28, 12, PAPER)
 			inset = 42
-		draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(inset, 19), item.title,
+		_paper_layer.draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(inset, 19), item.title,
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset - 6, 14, INK)
 		if not item.detail:
 			continue
-		draw_string(UITokens.UI_FONT, rect.position + Vector2(10, 36), item.detail,
+		_paper_layer.draw_string(UITokens.UI_FONT, rect.position + Vector2(10, 36), item.detail,
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16, 13, OXBLOOD if item.alert else INK)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+	_paper_layer.draw_set_transform_matrix(Transform2D.IDENTITY)
