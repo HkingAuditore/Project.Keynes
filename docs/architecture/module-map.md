@@ -67,7 +67,7 @@ AI 建设：`military_core_ai.cpp` → `military_core_section_day.inc` → `worl
 
 训练占用：`military_core_training_reservations.h` → `military_core_personnel.cpp`、`military_core_corps_reinforcement.cpp`；`world_ext_military_section_country_views.inc` → `military_force_projection.gd`。逐日核账 `military_core_two_front_selftest.inc`、余货 `military_core_procurement_selftest.inc`、总览 `military_frame_consistency_test.gd`。无新增续跑字段。
 
-军务图形交互：`military_workspace.gd` → `military_paper_style.gd` / `military_frame_panel.gd`；`military_corps_page.gd` → `military_strength_chart.gd`（已发布）与 `military_share_track.gd`（目标草稿）；`military_reserve_panel.gd` → `military_capacity_rows.gd`。命令回归 `military_front_publication_test.gd`，布局回归 `military_workspace_screenshot.gd`。无新增存档段。
+军务图形交互：`military_workspace.gd` → `military_paper_style.gd` / `military_frame_panel.gd`；`military_corps_page.gd` → `military_strength_chart.gd`（已发布）与 `military_share_track.gd`（目标草稿）；`military_reserve_panel.gd`（库存、订单、运单共用明细入口）→ `military_capacity_rows.gd`；告警、军团与后勤次级入口共用 `MilitaryPaperStyle.ink_link`。命令回归 `military_front_publication_test.gd`，布局回归 `military_workspace_screenshot.gd`。无新增存档段。
 
 军团档案：`military_core_section_day.inc` 实收与过期，`military_core_front_journal.inc` 归队与损失，`military_core_corps.cpp::prepare_corps_quotes` 发布估时，`world_ext_military_section_country_views.inc` → `military_corps_page.gd`。PKMI v8 §27 `CRP2`；验证 `military_core_selftest_section_corps.inc`、`military_corps_personnel_test.gd`、`military_historical_quota_test.gd`、`military_workspace_screenshot.gd`。
 
