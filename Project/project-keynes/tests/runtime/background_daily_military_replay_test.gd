@@ -23,7 +23,9 @@ func _run() -> void:
 		_finish()
 		return
 	var direct := await _replay(0, 0, false)
-	var checkpoint := await _replay(0, 0, true)
+	var checkpoint: Array = []
+	if direct.size() == MilitaryScenario.DAYS:
+		checkpoint = await _replay(0, 0, true)
 	var complete: bool = direct.size() == MilitaryScenario.DAYS and checkpoint.size() == _checkpoint_days()[-1]
 	_expect("checkpoint and direct runs match through the last save",
 		complete and checkpoint == direct.slice(0, _checkpoint_days()[-1]))
@@ -35,16 +37,33 @@ func _run() -> void:
 		var output := []
 		# Child workers open diagnostic CSVs in truncate mode. Never overwrite
 		# the parent's evidence or a prior checkpoint's trace.
+		var probe := OS.get_environment("PK_MILITARY_REPLAY_PROBE") == "1"
 		var cost_path := OS.get_environment("PK_ECONOMY_COST_CSV")
+		var had_cost_path := OS.has_environment("PK_ECONOMY_COST_CSV")
+		var full := OS.get_environment("PK_ECONOMY_COST_CSV_FULL")
+		var had_full := OS.has_environment("PK_ECONOMY_COST_CSV_FULL")
 		if not cost_path.is_empty():
 			OS.set_environment("PK_ECONOMY_COST_CSV", cost_path + ".resume-%d.csv" % day)
+		elif probe:
+			OS.set_environment("PK_ECONOMY_COST_CSV", directory.path_join(
+				"military-resume-%d.cost.csv" % day))
+		if probe:
+			OS.set_environment("PK_ECONOMY_COST_CSV_FULL", "1")
 		var status := OS.execute(OS.get_executable_path(), PackedStringArray([
 			"--headless", "--path", ProjectSettings.globalize_path("res://"),
 			"--log-file", directory.path_join("military-resume-%d.engine.log" % day),
 			"--script", get_script().resource_path, "--", "--resume", str(day), str(index),
 		]), output, true)
-		if not cost_path.is_empty():
-			OS.set_environment("PK_ECONOMY_COST_CSV", cost_path)
+		if probe or not cost_path.is_empty():
+			if had_cost_path:
+				OS.set_environment("PK_ECONOMY_COST_CSV", cost_path)
+			else:
+				OS.unset_environment("PK_ECONOMY_COST_CSV")
+		if probe:
+			if had_full:
+				OS.set_environment("PK_ECONOMY_COST_CSV_FULL", full)
+			else:
+				OS.unset_environment("PK_ECONOMY_COST_CSV_FULL")
 		var child_log := String(output[0]) if not output.is_empty() else ""
 		var log := FileAccess.open(directory.path_join("military-resume-%d.stdout.log" % day), FileAccess.WRITE)
 		log.store_string(child_log)
@@ -129,7 +148,11 @@ func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day
 			break
 		await scenario.collect_day(day, MAX_SLICES_PER_DAY)
 		var row := await _summary(host, scenario.ext, day)
-		row["pkmi"] = await _military_archive_hash(host)
+		var pkmi := await _military_archive_hash(host)
+		if pkmi.is_empty():
+			# The archive assertions already failed. Do not advance past an unresolved save.
+			break
+		row["pkmi"] = pkmi
 		rows.append(row)
 		var index := _checkpoint_days().find(day)
 		if checkpoints and index >= 0:
