@@ -118,6 +118,7 @@ var _summoned := false
 
 
 func _ready() -> void:
+	MilitaryPaperStyle.style_workspace(self, _kpi_strip)
 	%OverviewPage.add_child(_alerts)
 	%OverviewPage.move_child(_alerts, 0)
 	_alerts.inspect.connect(_inspect_alert)

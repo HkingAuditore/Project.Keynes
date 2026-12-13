@@ -22,7 +22,9 @@ func _ready() -> void:
 	add_child(body)
 	var header := HBoxContainer.new()
 	body.add_child(header)
-	_title.theme_type_variation = &"PKDossierKicker"
+	edge = "cinnabar"
+	header.add_child(MilitaryPaperStyle.sticker("military.banner", 38))
+	MilitaryPaperStyle.title(_title)
 	_title.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(_title)
 	_back.text = "上一页"

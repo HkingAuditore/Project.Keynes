@@ -24,13 +24,33 @@ func _ready() -> void:
 	content_margin = Vector4(14, 10, 14, 10)
 	var body := VBoxContainer.new()
 	add_child(body)
-	_title.theme_type_variation = &"PKDossierKicker"
-	body.add_child(_title)
-	var choices := HFlowContainer.new()
+	MilitaryPaperStyle.title(_title)
+	var title_strip := HBoxContainer.new()
+	body.add_child(title_strip)
+	title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.target", 38))
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title_strip.add_child(_title)
+	var choices := GridContainer.new()
+	choices.columns = 2
+	choices.add_theme_constant_override("h_separation", 22)
+	choices.resized.connect(func(): choices.columns = 2 if choices.size.x >= 540 else 1)
 	body.add_child(choices)
 	for tier in TIERS.size():
 		var button := Button.new()
 		button.pressed.connect(_select.bind(tier))
+		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 48
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.flat = true
+		for state in ["normal", "hover", "pressed", "disabled", "hover_pressed"]:
+			var paper := StyleBoxEmpty.new()
+			paper.content_margin_bottom = 15
+			button.add_theme_stylebox_override(state, paper)
+		button.add_theme_color_override("font_disabled_color", UITokens.DOSSIER_OXBLOOD)
+		button.add_theme_color_override("font_hover_color", UITokens.DOSSIER_VERDIGRIS)
+		button.add_theme_color_override("font_pressed_color", UITokens.DOSSIER_OXBLOOD)
+		button.draw.connect(_draw_target.bind(button, tier))
 		choices.add_child(button)
 		_options.append(button)
 	for label in [_detail, _feedback]:
@@ -40,6 +60,7 @@ func _ready() -> void:
 	body.add_child(actions)
 	actions.add_child(_confirm)
 	actions.add_child(_cancel)
+	_confirm.theme_type_variation = &"PKSealPrimaryButton"
 	_confirm.pressed.connect(_send)
 	_cancel.text = "取消"
 	_cancel.pressed.connect(_select.bind(-1))
@@ -81,15 +102,32 @@ func _select(tier: int) -> void:
 	_draw_choice()
 
 
+func _draw_target(button: Button, tier: int) -> void:
+	if tier >= _rows.size(): return
+	var maximum := 1
+	for row in _rows: maximum = maxi(maximum, row.target)
+	var start := Vector2(0, button.size.y - 9)
+	var span := Vector2(button.size.x, 0)
+	var ink := UITokens.DOSSIER_SLATE
+	if button.is_hovered() or tier == _choice: ink = UITokens.DOSSIER_VERDIGRIS
+	if tier == _current: ink = UITokens.DOSSIER_OXBLOOD
+	var end := start + span * float(_rows[tier].target) / maximum
+	MilitaryPaperStyle.wobble_line(button, start, start + span, UITokens.DOSSIER_TRACK, 8, tier)
+	MilitaryPaperStyle.wobble_line(button, start, end, ink, 8, tier)
+	MilitaryPaperStyle.wobble_line(button, start + Vector2(1, 5), end + Vector2(0, 3), Color(ink, 0.6), 1.7, tier + 7)
+
+
 func _draw_choice() -> void:
 	for tier in TIERS.size():
-		_options[tier].text = "%s · %d 人" % [TIERS[tier], _rows[tier].target]
+		var marker := "当前" if tier == _current else ("预览" if tier == _choice else "")
+		_options[tier].text = "%s　%d 人　%s" % [TIERS[tier], _rows[tier].target, marker]
+		_options[tier].queue_redraw()
 		_options[tier].disabled = tier == _current or tier == _choice or _pending >= 0
 	_feedback.visible = not _feedback.text.is_empty()
 	_confirm.visible = _choice >= 0
 	_cancel.visible = _confirm.visible
 	if _choice < 0:
-		_detail.text = "选择档位预览征召与军费。调整只改变目标，不会立即增加兵员。"
+		_detail.text = "点击人数条，比较征召、复员与军费。确认后只改变目标，不会立即增加兵员。"
 		return
 	var r: Dictionary = _rows[_choice]
 	_confirm.text = "确认调整为%s" % TIERS[_choice]

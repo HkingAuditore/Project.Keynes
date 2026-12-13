@@ -6,6 +6,7 @@ var frame := {"country": 42, "corps": [{"id": 8, "name": "西部军团", "target
 	"actual_heads": 5, "army_handles": [], "int_pairs": PackedInt32Array([0, 10, 2, 8])}]}
 var sent: Dictionary
 var locked := true
+var renamed := false
 
 
 func _initialize() -> void:
@@ -21,7 +22,7 @@ func catalog() -> Dictionary:
 
 
 func unit_name(index: int) -> String:
-	return ["基础", "预备", "历史兵种"][index]
+	return ["新基础" if renamed else "基础", "预备", "历史兵种"][index]
 
 
 func unit_unlocked(index: int) -> bool:
@@ -46,6 +47,16 @@ func _run() -> void:
 	root.add_child(page)
 	page.refresh(self)
 	page._select(8)
+	check(page._mode.is_item_disabled(0) and not page._meters[2].editable, "locked rows cannot be changed by a slider")
+	page._open_form()
+	check(not page._options.visible, "secondary actions are folded initially")
+	page._more.button_pressed = true
+	page._more.pressed.emit()
+	check(page._options.visible, "more exposes template and removal actions")
+	page._remove()
+	page._more.button_pressed = false
+	page._more.pressed.emit()
+	check(not page._confirm, "folding actions cancels removal confirmation")
 	page._fields[0].value = 12
 	page._commit()
 	check(sent.int_pairs == PackedInt32Array([0, 12, 2, 8]), "unrelated edit preserves historical line")
@@ -61,6 +72,7 @@ func _run() -> void:
 	page._write(&"military.corps.template", 0)
 	check(sent.int_pairs == PackedInt32Array([0, 12]), "template does not create a locked quota")
 	page._copy()
+	check(not page._meters[2].visible and not page._previews[2].get_parent().visible, "locked graphics hidden in a copy")
 	page._commit()
 	check(sent.int_pairs == PackedInt32Array([0, 12]), "new corps may only copy unlocked lines")
 	page._select(8)
@@ -83,6 +95,8 @@ func _run() -> void:
 		"assignment, readiness and conditional rendezvous are visible")
 	check("实付军饷" in page._accounts.text and "满编日成本估计" in page._accounts.text,
 		"actual payroll and estimates have distinct labels")
+	check(page._readiness._counts == PackedInt64Array([5, 0, 0]) and page._readiness._levels[2] == 49152,
+		"graphics retain published counts and supply independently of draft")
 	page._show_members.button_pressed = true
 	page._show_history.button_pressed = true
 	page._refresh_drawers()
@@ -102,6 +116,42 @@ func _run() -> void:
 	check(not page._confirm and page._selected == 0, "switching rows cancels confirmation")
 	check(not page._history.visible and not page._members.visible and not page._accounts.visible,
 		"a new draft does not inherit another corps history")
+	check(page._mode.selected == 0 and page._total.visible, "new corps defaults to proportional quotas")
+	page._total.value = 101
+	page._weights[0].value = 6
+	page._weights[1].value = 3
+	page._weights[2].value = 1
+	page._commit()
+	check(sent.int_pairs == PackedInt32Array([0, 61, 1, 30, 2, 10]), "largest remainder preserves 101 heads")
+	page._total.value = 3
+	renamed = true
+	page.refresh(self)
+	page._total.value = 1000
+	check(page._pairs() == PackedInt32Array([0, 600, 1, 300, 2, 100]), "resize keeps original shares across frames")
+	var slider: HSlider = page._meters[0]
+	slider.drag_started.emit()
+	slider.value = 100
+	check(page._pairs() == PackedInt32Array([0, 1000]), "dragging to full assigns every head")
+	slider.value = 40
+	slider.drag_ended.emit(true)
+	check(page._pairs() == PackedInt32Array([0, 400, 1, 450, 2, 150]), "drag keeps other shares even across endpoint")
+	page._weights[2].value = 1
+	page._weights[0].value = 1
+	page._weights[1].value = 1
+	page._total.value = 2
+	check(page._pairs() == PackedInt32Array([0, 1, 1, 1]), "ties follow stable catalog order")
+	for weight in page._weights.values(): weight.value = 0
+	sent.clear()
+	page._commit()
+	check(page._save.disabled and page._template_save.disabled and sent.is_empty(), "nonzero total without shares cannot submit")
+	page._total.value = 0
+	page._commit()
+	check(sent.int_pairs.is_empty(), "zero target creates an empty reserve")
+	page._change_mode(1)
+	page._fields[1].value = 13
+	page._fields[2].value = 17
+	page._change_mode(0)
+	check(page._total.value == 30 and page._pairs() == PackedInt32Array([1, 13, 2, 17]), "manual amounts survive mode switch")
 	page.free()
 	print("historical quota UI: %d failures" % failures)
 	quit(1 if failures else 0)

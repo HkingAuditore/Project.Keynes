@@ -74,6 +74,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 		if chapter_id == "corps": _open_fixture_corps(workspace)
 		await _capture("%s_%s%s" % [prefix, chapter_id, suffix])
 		_check_frames(workspace, "%s page %s" % [suffix, chapter_id])
+		if chapter_id == "corps": await _capture_editor(workspace, prefix + "_editor" + suffix)
 	await _check_page(workspace, "%s page" % suffix)
 	_check_names(workspace)
 	_check_handoffs(workspace)
@@ -92,6 +93,7 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 		if chapter_id == "corps": _open_fixture_corps(shell_workspace)
 		await _capture("%s_%s_shell%s" % [prefix, chapter_id, suffix])
 		_check_frames(shell_workspace, "%s shell %s" % [suffix, chapter_id])
+		if chapter_id == "corps": await _capture_editor(shell_workspace, prefix + "_editor_shell" + suffix)
 	await _check_page(shell_workspace, "%s shell" % suffix)
 	_check_names(shell_workspace)
 	_check_chapters(shell_workspace)
@@ -102,6 +104,27 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 			await _capture("ref_%s_shell" % section_id)
 	backdrop.queue_free()
 	await process_frame
+
+
+func _capture_editor(workspace: Control, path: String) -> void:
+	var scroll: ScrollContainer = workspace.get("_viewport")
+	workspace.get("_corps_page")._adjust.pressed.emit()
+	scroll.scroll_vertical = 0
+	await _capture(path)
+	_check_frames(workspace, path)
+	var page = workspace.get("_corps_page")
+	if not page._total.is_visible_in_tree() or not page._save.is_visible_in_tree():
+		_failures.append(path + ": editor did not open")
+	if scroll.size.y >= 350 and scroll.size.x >= 920 and page._save.get_global_rect().end.y > scroll.get_global_rect().end.y:
+		_failures.append(path + ": save is below the fold")
+	page._more.button_pressed = true
+	page._more.pressed.emit()
+	await _capture(path + "_options")
+	if not page._delete.is_visible_in_tree() or page._delete.get_global_rect().end.y > scroll.get_global_rect().end.y + 1:
+		_failures.append(path + ": secondary actions must scroll into view")
+	page._more.button_pressed = false
+	page._more.pressed.emit()
+	scroll.scroll_vertical = 0
 
 
 func _open_fixture_corps(workspace: Control) -> void:
@@ -633,7 +656,7 @@ static func session_model(session) -> Dictionary:
 		"supply_q16": 39321, "ration_q16": 65536, "pay_ratio_q16": 53740, "arrived_30": 100,
 		"losses_30": 12, "paid_payroll_30": 3700000, "quota_daily_cost": 155000,
 		"history": [{"day": 411, "arrived": 100, "lost": 12, "payroll": 3700000}],
-		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 5000])}]
+		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 3000, 1, 1500, 2, 500])}]
 	snap.reserve_options = PackedInt32Array([5, 10, 20, 30])
 	snap.mobilization = 0
 	snap.mobilization_preview = []

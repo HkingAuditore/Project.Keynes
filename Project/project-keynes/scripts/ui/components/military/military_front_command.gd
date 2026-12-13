@@ -26,7 +26,7 @@ var _status := Label.new()
 var _feedback := Label.new()
 var _assign := Button.new()
 var _recall := Button.new()
-var _orders: Array[Button] = []
+var _orders := OptionButton.new()
 var _lines := {}
 var _groups := {}
 var _nation := 0
@@ -41,6 +41,8 @@ func _ready() -> void:
 	body.add_child(top)
 	var title := Label.new()
 	title.theme_type_variation = &"PKDossierKicker"
+	top.add_child(MilitaryPaperStyle.sticker("military.plan.target", 36))
+	MilitaryPaperStyle.title(title)
 	title.text = "战线指挥"
 	top.add_child(title)
 	top.add_child(_front)
@@ -57,14 +59,10 @@ func _ready() -> void:
 	top.add_child(_objective)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_summary)
-	var orders := HFlowContainer.new()
-	body.add_child(orders)
-	for index in ORDERS.size():
-		var button := Button.new()
-		button.text = ORDERS[index]
-		button.pressed.connect(_order.bind(index))
-		orders.add_child(button)
-		_orders.append(button)
+	for order in ORDERS: _orders.add_item("指令 · " + order)
+	_orders.item_selected.connect(_order)
+	_orders.allow_reselect = true
+	top.add_child(_orders)
 	var deployment := HFlowContainer.new()
 	body.add_child(deployment)
 	deployment.add_child(_corps)
@@ -73,6 +71,7 @@ func _ready() -> void:
 		choice.fit_to_longest_item = false
 		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		choice.item_selected.connect(func(_index): _show_selection())
+	_assign.theme_type_variation = &"PKSealPrimaryButton"
 	_assign.text = "派往此线"
 	_assign.pressed.connect(_deploy)
 	_recall.text = "撤回军团"
@@ -191,8 +190,10 @@ func _show_selection() -> void:
 		2: _summary.text += "\n原目标已不在本线，已恢复自动选择。"
 	if line.get("merged_from", 0):
 		_summary.text += "\n战线 #%d 已并入，原指令、目标或后勤优先级不同。保留本线的「%s」、目标和后勤优先级。" % [line.merged_from, ORDERS[line.order]]
-	for index in _orders.size():
-		_orders[index].disabled = not line.active or (index == line.order and not line.get("merged_from", 0))
+	_orders.select(line.order)
+	_orders.disabled = not line.active
+	for index in ORDERS.size():
+		_orders.set_item_disabled(index, not line.active or (index == line.order and not line.get("merged_from", 0)))
 	var selected: Dictionary = _groups.get(_id(_corps), {})
 	_report.show_line(line, selected)
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
@@ -233,6 +234,10 @@ func _set_priority(index: int) -> void:
 
 
 func _order(index: int) -> void:
+	var line: Dictionary = _lines.get(_id(_front), {})
+	if line.is_empty(): return
+	_orders.select(line.order)
+	if index < 0 or index >= ORDERS.size() or _orders.is_item_disabled(index): return
 	_send(&"military.front.set_order", {"front_id": _id(_front), "order": index})
 
 

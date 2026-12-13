@@ -19,9 +19,15 @@ var _vm
 const TIERS := ["节约", "标准", "充足", "战备储存"]
 const CLASSES := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
 var submit: Callable
-var _options: Array[Button] = []
+const CapacityRows := preload("res://scripts/ui/components/military/military_capacity_rows.gd")
+var _coverage_rows := CapacityRows.new()
+var _network_rows := CapacityRows.new()
+var _options := OptionButton.new()
+var _published_reserve := -1
+var _published_transport := -1
 const TRANSPORT := ["暂停采购", "节约 · 5%", "标准 · 10%", "优先 · 20%"]
-var _transport: Array[Button] = []
+var _transport := OptionButton.new()
+var _facilities := Label.new()
 var _network := Label.new()
 var _inventory_toggle := Button.new()
 var _inventory := Label.new()
@@ -40,42 +46,55 @@ func _ready() -> void:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 8)
 	add_child(body)
-	var header := Label.new()
-	header.theme_type_variation = &"PKDossierKicker"
-	header.text = "全国储备目标"
+	var header := HBoxContainer.new()
 	body.add_child(header)
-	var choices := HFlowContainer.new()
-	body.add_child(choices)
-	for tier in TIERS.size():
-		var button := Button.new()
-		button.pressed.connect(_choose.bind(tier))
-		button.tooltip_text = "任一消耗品低于目标的一半时申请补足。实际入库取决于成交和运输，不会直接增加库存。"
-		choices.add_child(button)
-		_options.append(button)
+	header.add_child(MilitaryPaperStyle.sticker("military.supply.ration", 38))
+	var caption := Label.new()
+	MilitaryPaperStyle.title(caption)
+	caption.text = "今日供给"
+	caption.size_flags_horizontal = SIZE_EXPAND_FILL
+	header.add_child(caption)
+	_options.custom_minimum_size.x = 300
+	header.add_child(_options)
+	for tier in TIERS: _options.add_item(tier)
+	_options.item_selected.connect(_choose)
+	_options.tooltip_text = "任一消耗品低于目标的一半时申请补足。实际入库取决于成交和运输，不会直接增加库存。"
+	body.add_child(_coverage_rows)
+	_coverage.theme_type_variation = &"PKDossierCaption"
 	for label in [_coverage, _feedback]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(label)
 	_feedback.visible = false
 	var title := Label.new()
-	title.theme_type_variation = &"PKDossierKicker"
-	title.text = "仓储与运输 · 载运物资采购上限"
-	body.add_child(title)
-	var transport_choices := HFlowContainer.new()
-	body.add_child(transport_choices)
-	for tier in TRANSPORT.size():
-		var button := Button.new()
-		button.pressed.connect(_choose_transport.bind(tier))
-		button.tooltip_text = "按就地采购后剩余的可用军需资金计算。暂停采购不会撤销在途运输，也不会停用已有载运物资。"
-		transport_choices.add_child(button)
-		_transport.append(button)
-	for label in [_network, _transport_feedback]:
+	MilitaryPaperStyle.title(title)
+	title.text = "仓储与运输"
+	var title_strip := HBoxContainer.new()
+	body.add_child(title_strip)
+	title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.barracks", 38))
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title_strip.add_child(title)
+	_transport.custom_minimum_size.x = 300
+	title_strip.add_child(_transport)
+	for tier in TRANSPORT: _transport.add_item("载运采购上限 · " + tier)
+	_transport.tooltip_text = "按就地采购后剩余的可用军需资金计算。暂停采购不会撤销在途运输，也不会停用已有载运物资。"
+	_transport.item_selected.connect(_choose_transport)
+	body.add_child(_network_rows)
+	_network.theme_type_variation = &"PKDossierCaption"
+	_facilities.theme_type_variation = &"PKDossierCaption"
+	for label in [_facilities, _network, _transport_feedback]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(label)
 	_transport_feedback.visible = false
 	var front_title := Label.new()
-	front_title.theme_type_variation = &"PKDossierKicker"
+	MilitaryPaperStyle.title(front_title)
 	front_title.text = "各战线保障"
-	body.add_child(front_title)
+	var front_title_strip := HBoxContainer.new()
+	body.add_child(front_title_strip)
+	front_title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.quality", 38))
+	front_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	front_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	front_title_strip.add_child(front_title)
 	var bar := HFlowContainer.new()
 	body.add_child(bar)
 	_fronts.fit_to_longest_item = false
@@ -126,23 +145,23 @@ func refresh(vm) -> void:
 	if _pending >= 0 and int(snapshot.published_day) >= _due:
 		_feedback.text = "储备目标已调整。" if snapshot.reserve_policy == _pending else "本次调整未生效，请核对最新储备目标。"
 		_pending = -1
+	_published_reserve = snapshot.reserve_policy
+	_options.select(_published_reserve)
+	_options.disabled = _pending >= 0
 	for tier in TIERS.size():
-		var current: bool = tier == snapshot.reserve_policy
-		_options[tier].text = ("当前 · " if current else "") + "%s %d 天" % [TIERS[tier], horizons[tier]]
-		_options[tier].disabled = current or _pending >= 0
-	var lines := PackedStringArray()
+		_options.set_item_text(tier, "储备目标 · %s %d 天" % [TIERS[tier], horizons[tier]])
+		_options.set_item_disabled(tier, tier == _published_reserve)
+	var rows := []
 	for row in snapshot.get("reserve_coverage", []):
-		lines.append("%s　今日满足 %d / %d　·　%s 余量最少，可用 %d 整天" % [
-			CLASSES[row.class_id], row.fulfilled, row.daily_need, vm.cell_name(row.weakest_cell), row.least_days])
-	if lines.is_empty():
-		_coverage.text = "尚无当日消耗记录。储备目标不会直接生成物资。"
-	else:
-		lines.append("按各驻地和部队当日需求折算，统计消耗后、就地征用前的库存，不含在途物资。")
-		_coverage.text = "\n".join(lines)
+		rows.append([CLASSES[row.class_id], row.fulfilled, row.daily_need,
+			"%s 余量最少，可用 %d 整天" % [vm.cell_name(row.weakest_cell), row.least_days], UITokens.DOSSIER_VERDIGRIS])
+	_coverage_rows.display(rows)
+	_coverage.text = "尚无当日消耗记录。储备目标不会直接生成物资。" if rows.is_empty() else "今日满足量 / 需求量。余量按消耗后、就地征用前的库存折算，不含在途物资。"
 
 
 func _choose(tier: int) -> void:
-	if _pending >= 0 or not submit.is_valid():
+	_options.select(_published_reserve)
+	if tier == _published_reserve or tier < 0 or tier >= TIERS.size() or _pending >= 0 or not submit.is_valid():
 		return
 	var ticket: Dictionary = submit.call(&"military.policy.set_reserve", {"tier": tier})
 	_feedback.visible = true
@@ -150,8 +169,7 @@ func _choose(tier: int) -> void:
 	if ticket.get("ok", false) and ticket.has("effective_day"):
 		_pending = tier
 		_due = ticket.effective_day
-		for button in _options:
-			button.disabled = true
+		_options.disabled = true
 
 
 func _refresh_transport(snapshot: Dictionary) -> void:
@@ -159,24 +177,35 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 	if _transport_pending >= 0 and int(snapshot.published_day) >= _transport_due:
 		_transport_feedback.text = "运输预算已调整。" if current == _transport_pending else "调整未生效，请核对当前运输预算。"
 		_transport_pending = -1
-	for tier in TRANSPORT.size():
-		_transport[tier].text = ("当前 · " if current == tier else "") + TRANSPORT[tier]
-		_transport[tier].disabled = current < 0 or current == tier or _transport_pending >= 0
+	_published_transport = current
+	_transport.select(current)
+	_transport.disabled = current < 0 or _transport_pending >= 0
+	for tier in TRANSPORT.size(): _transport.set_item_disabled(tier, current == tier)
 	var net: Dictionary = snapshot.get("supply_network", {})
+	_facilities.visible = not net.is_empty()
+	_network.visible = true
 	if net.is_empty():
+		_network_rows.display([])
+		_network.remove_theme_color_override("font_color")
 		_network.text = "尚无运输报告。"
 		return
-	var lines := PackedStringArray(["仓库 %d　枢纽 %d　补给站 %d" % [net.warehouses, net.hubs, net.stations],
-		"仓容 %d / %d 点　预占仓容 %d 点　·　在途占用 %d / %d 运力　今日发运 %d 运力" % [
-			net.used, net.storage, net.committed, net.occupied, net.capacity, net.dispatched]])
+	_network_rows.display([
+		["已用仓容", net.used, net.storage, "另有预占仓容 %d 点" % net.committed, UITokens.DOSSIER_SLATE],
+		["在途运力", net.occupied, net.capacity, "今日发运 %d 运力" % net.dispatched, UITokens.DOSSIER_BRASS]])
+	_facilities.text = "仓库 %d　枢纽 %d　补给站 %d" % [net.warehouses, net.hubs, net.stations]
+	var lines := PackedStringArray()
 	if not net.warehouses:
 		lines.append("暂无可用仓库，仍可就地采购。")
 	var reasons := {"disconnected": "陆路不通", "short_supply": "仓库周边货源不足", "short_funds": "采购资金不足",
 			"short_storage": "仓容不足", "short_lift": "运力不足", "short_carriers": "载运物资不足"}
+	var shortage := false
 	for reason in reasons:
 		if net.get(reason, 0) > 0:
+			shortage = true
 			lines.append("%s · %d 项" % [reasons[reason], net[reason]])
+	_network.visible = not lines.is_empty()
 	_network.text = "\n".join(lines)
+	_network.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD if shortage else UITokens.DOSSIER_INK_SOFT)
 
 
 func _refresh_inventory(vm, rows: Array) -> void:
@@ -204,6 +233,8 @@ func _refresh_inventory(vm, rows: Array) -> void:
 
 
 func _choose_transport(tier: int) -> void:
+	_transport.select(_published_transport)
+	if _published_transport < 0 or tier == _published_transport or tier < 0 or tier >= TRANSPORT.size(): return
 	if _transport_pending >= 0 or not submit.is_valid():
 		return
 	var ticket: Dictionary = submit.call(&"military.policy.set_transport", {"tier": tier})
@@ -212,8 +243,7 @@ func _choose_transport(tier: int) -> void:
 	if ticket.get("ok", false) and ticket.has("effective_day"):
 		_transport_pending = tier
 		_transport_due = ticket.effective_day
-		for button in _transport:
-			button.disabled = true
+		_transport.disabled = true
 
 
 func _good_name(vm, good: int) -> String:

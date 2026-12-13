@@ -155,7 +155,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.select_chapter("war")
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
-		and command._corps.item_count == 1 and not command._assign.disabled and command._orders[0].disabled)
+		and command._corps.item_count == 1 and not command._assign.disabled and command._orders.is_item_disabled(0) and command._orders.selected == 0)
 	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
 		and enemy.fronts[0].get("supply_flow") == [] and not command._summary.text.contains("净申请"))
 	workspace.select_chapter("armies")
@@ -228,8 +228,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("landmark waits for publication", "第 5 日" in command._feedback.text and command._objective.selected == 0)
 	command._supply.item_selected.emit(3)
 	_expect("priority request keeps the published value until D5", "第 5 日" in command._feedback.text and command._supply.selected == 1)
-	command._orders[1].pressed.emit()
-	_expect("front strategy admitted through workspace", "第 5 日" in command._feedback.text)
+	command._orders.select(1)
+	command._orders.item_selected.emit(1)
+	_expect("front strategy admitted through workspace", command._orders.selected == 0 and "第 5 日" in command._feedback.text)
 	_expect("admission does not fabricate deployment", not scenario._military.country_snapshot(scenario._player).corps[0].front_id)
 	_publish_day(host, clock, 5)
 	_expect("orders settle on D5", await _wait_golden_read_boundary(host, scenario.economy, 5))
@@ -304,10 +305,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.select_chapter("armies")
 	var reserve = workspace._reserve
 	_expect("published reserve defaults to the standard tier", reserve.visible and recalled.reserve_target_days == 10
-		and reserve._options[1].disabled and not reserve._options[3].disabled)
+		and reserve._options.is_item_disabled(1) and not reserve._options.is_item_disabled(3) and not reserve._options.disabled)
 	var invalid: Dictionary = scenario._military.submit([{"op": "policy.set_reserve", "country": scenario._player, "count": 4}])
 	_expect("backend refuses an unknown reserve tier", not invalid.ok and invalid.code == "command_bad_reserve_policy")
-	_expect("no warehouses still allows local supply", recalled.transport_policy == 2 and reserve._transport[2].disabled
+	_expect("no warehouses still allows local supply", recalled.transport_policy == 2 and reserve._transport.is_item_disabled(2) and not reserve._transport.disabled
 		and recalled.supply_network.capacity == 0 and reserve._network.text.contains("就地采购"))
 	_expect("country publishes physical inventory separately from reserve targets", recalled.supply_network.get("inventory") is Array)
 	reserve._refresh_inventory(model, [{"good": 0, "local": 130, "warehouse": 200, "carriers": 20,
@@ -361,10 +362,14 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("mobilization waits for sealed day", mobilization._pending == 2 and mobilization._due == 7
 		and scenario._military.country_snapshot(scenario._player).mobilization == 0)
 	workspace.select_chapter("armies")
-	reserve._transport[1].pressed.emit()
+	reserve._transport.select(1)
+	reserve._transport.item_selected.emit(1)
+	_expect("_transport displays published tier while pending", reserve._transport.selected == 2 and reserve._transport.disabled)
 	_expect("transport remains pending until publication", reserve._transport_pending == 1 and reserve._transport_due == 7
 		and scenario._military.country_snapshot(scenario._player).transport_policy == 2)
-	reserve._options[3].pressed.emit()
+	reserve._options.select(3)
+	reserve._options.item_selected.emit(3)
+	_expect("_options displays published tier while pending", reserve._options.selected == 1 and reserve._options.disabled)
 	_expect("reserve admission does not alter the current snapshot", reserve._pending == 3 and reserve._due == 7
 		and scenario._military.country_snapshot(scenario._player).reserve_policy == 1)
 	_publish_day(host, clock, 7)

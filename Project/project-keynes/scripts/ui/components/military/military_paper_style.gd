@@ -50,3 +50,41 @@ static func paper_bar(canvas: CanvasItem, rect: Rect2, color: Color,
 	wobble_line(canvas, Vector2(rect.position.x, rect.position.y + 0.5),
 		Vector2(rect.end.x, rect.position.y + 0.5),
 		Color(0.20, 0.12, 0.06, color.a * 0.35), 1.0, seed_value, 0.35, 3)
+
+
+const NOTE := preload("res://assets/ui/paper_aux_v1/torn_note_v1.tres")
+
+
+# Use the imported paper grain and alpha fringe, not a scaled rectangle. The
+# four corners retain their original curl regardless of the available width.
+static func leaf(tint: Color = Color.WHITE, patch := 28) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = NOTE
+	style.modulate_color = tint
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		style.set_texture_margin(side, patch)
+		style.set_content_margin(side, 0)
+	return style
+
+
+static func title(label: Label, height := 24) -> void:
+	label.add_theme_font_override("font", UITokens.UI_DISPLAY_FONT)
+	label.add_theme_font_size_override("font_size", height)
+	label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+
+
+static func sticker(key: String, pixels: int) -> IconBadge:
+	var icon := IconBadge.new()
+	icon.custom_minimum_size = Vector2.ONE * pixels
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.set_icon(key)
+	return icon
+
+
+static func style_workspace(workspace: Control, band: PanelContainer) -> void:
+	for label in workspace.find_children("*Kicker", "Label", true, false):
+		title(label, 21)
+	var strip := leaf(Color("f7e8c9"), 18)
+	strip.content_margin_left = 8
+	strip.content_margin_right = 8
+	band.add_theme_stylebox_override("panel", strip)
