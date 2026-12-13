@@ -587,7 +587,8 @@ func _unique_effect_keys(ext: Object, family_handle: int, branch_idx: int) -> Pa
 func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary,
 		n: int, seed: int, choice_mode: String, territory: Array, capitals: Array,
 		landform: int = 14, kingdom_only_tech: bool = false,
-		custom_techs: PackedStringArray = PackedStringArray(), terrain_id: int = 2) -> Object:
+		custom_techs: PackedStringArray = PackedStringArray(), terrain_id: int = 2,
+		profile_overrides: Dictionary = {}, move_cost: int = 10) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(n)
 	var scalar := PackedFloat32Array()
@@ -678,6 +679,7 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 	profile.family_founding_choice_mode = choice_mode
 	profile.notable_person_runtime_mode = "ACTIVE"
 	profile.starvation_death_rate_q32 = 0
+	profile.merge(profile_overrides, true)
 	var cfg_econ: Dictionary = ext.configure_economy(catalog, profile, n, seed)
 	if not bool(cfg_econ.get("ok", false)):
 		print("configure_economy failed: ", cfg_econ)
@@ -689,7 +691,7 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 	passable.resize(256)
 	costs.resize(256)
 	passable[terrain_id] = 1
-	costs[terrain_id] = 10
+	costs[terrain_id] = move_cost
 	ext.capture_economy_trade_topology(neighbors, terrain, passable, costs, 1)
 	ext.capture_economy_day_inputs(0)
 	return ext
