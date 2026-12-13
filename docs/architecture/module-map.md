@@ -159,4 +159,7 @@ terrain baker 调用共用发布接口；这些数据仅供显示，不拥有模
 ### 家族构筑（Economy 内部，非独立运行时）
 
 `gdext/src/economy_runtime_family_founding.cpp` 封存候选，`gdext/src/economy_runtime_lineage_build.cpp` 判定协作和投影视图，`gdext/src/economy_runtime_lineage_synergy.cpp` 处理事件，`gdext/src/economy_runtime_family_buff_policy.inc` 应用农业修正。通过 Economy API 的报价、分支查询和 `COUNTRY_FAMILY_REGISTRY` 发布。全国入口 `family_registry.gd`，状态差分 `family_registry_monitor.gd`，由 `family_pin_board.gd` 将同一已提交视图转发给地图。Godot 入口为 `Project/project-keynes/scripts/family/family_build_copy.gd`、`scripts/ui/components/family_founding_dialog.gd`、`family_pin_board.gd`、`family_plan_menu.gd` 和 `scripts/rendering/colonization_route_layer.gd`（后几项相对 Godot 工程）。验证入口与审计见 [家族构筑试玩记录](family-build-v1.md)。
+在途筹备持久化：`gdext/src/economy_expedition_purchase_codec.h`（PKEC 69，第 23 段）与 `native_simulation_host_journal.cpp`（D7T1 v3）。`tests/family/family_player_journey_test.gd` 可覆盖双派遣冷启动，`family_dense_trade_perf.gd` 覆盖多市场贸易。
+
 专项：`tests/family/family_build_continuation_test.gd` 测冷恢复与到期边界，`tests/family/family_reveal_perf.gd` 测独立揭幕舞台耗时。
+- 家族目录与场景：`tools/family/audit.py`、`tools/check_family_buff_balance.py`；`tests/family/family_{modifier_calibration,loom_shipments,market_recovery,rain_pulse,diaspora_settlement,claim_and_relocation}_test.gd`。
