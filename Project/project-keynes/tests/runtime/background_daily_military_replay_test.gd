@@ -93,9 +93,13 @@ func _replay(restored_day: int, slot_index: int, checkpoints: bool) -> Array:
 	return rows
 
 
+func _replay_scenario(host: WorldRuntimeHost, restored_day: int) -> MilitaryScenario:
+	return MilitaryScenario.new(host, _expect, restored_day)
+
+
 func _sample_replay_days(host: WorldRuntimeHost, clock: WorldClock, restored_day: int,
 		slot_index: int, checkpoints: bool) -> Array:
-	var scenario := MilitaryScenario.new(host, _expect, restored_day)
+	var scenario := _replay_scenario(host, restored_day)
 	var rows: Array = []
 	if not await scenario.ready(MAX_SLICES_PER_DAY):
 		return rows
