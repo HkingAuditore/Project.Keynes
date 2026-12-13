@@ -8,6 +8,7 @@ const CANDIDATE_SOURCE_COLOR := Color(0.26, 0.64, 0.52, 0.92)
 const SELECTED_SOURCE_COLOR := Color(1.0, 1.0, 1.0, 1.0)
 const DUST: Texture2D = preload("res://assets/vfx/settlement_dust.png")
 
+const PlacementVisibility = preload("res://scripts/rendering/family_placement_visibility.gd")
 var _map: MapData
 var _clock: WorldClock
 var _hex_size := 22.0
@@ -32,6 +33,7 @@ var _locations := {}
 var _distribution := {}
 var _drawn_day := -2
 var _drawn_vision := -2
+var _drawn_camera_x := INF
 var _registry_day := -2
 var _registry_serial := -1
 var _registry_country := 0
@@ -51,6 +53,7 @@ func set_family_overlay(context: Dictionary) -> void:
 	_refresh_locations()
 
 func publish_registry(view: Dictionary) -> void:
+	var prior_country := _registry_country
 	if view.is_empty():
 		_registry_day = -2
 		_registry_serial = -1
@@ -68,7 +71,8 @@ func publish_registry(view: Dictionary) -> void:
 		_registry_day = view.day
 		_registry_serial = int(view.get("read_view_serial", 0))
 		_registry_rows = view.branches
-	_refresh_locations()
+	if _overlay == 1 or view.is_empty() or prior_country != _registry_country:
+		_refresh_locations()
 
 func _refresh_locations() -> void:
 	_locations.clear()
@@ -187,8 +191,26 @@ func _sync_visibility() -> void:
 		or _selected_source >= 0 or _selected_target >= 0
 
 
+func _showing_house_overlay() -> bool:
+	return _overlay > 0 and (_is_quote or _route.is_empty())
+
+
 func _process(delta: float) -> void:
 	if not visible:
+		return
+	if _showing_house_overlay():
+		# No moving beads or dust on a placement overlay. Redraw on a new
+		# presented frame or when panning could change the cylindrical copy.
+		var frame := MapDrawnFrame.for_map(_map)
+		var drawn_day := frame.day if frame != null and frame.valid else -2
+		var vision := frame.vision_revision if frame != null and frame.valid else -2
+		var camera := MapCamera.for_layer(self) if _wrap_period > 0.0 else null
+		var camera_x := camera.global_position.x if camera != null else 0.0
+		if drawn_day != _drawn_day or vision != _drawn_vision or camera_x != _drawn_camera_x:
+			_drawn_day = drawn_day
+			_drawn_vision = vision
+			_drawn_camera_x = camera_x
+			queue_redraw()
 		return
 	_reduced_motion = UIAnimation.reduced_motion()
 	_phase += delta
@@ -197,15 +219,6 @@ func _process(delta: float) -> void:
 	if not _is_quote:
 		_display_cost = lerpf(maxf(0.0, _display_cost), float(_progress_cost()),
 			1.0 if _reduced_motion else minf(1.0, delta * 7.0))
-	if _overlay > 0:
-		# The drawn frame can change after the clock stops, also in reduced motion.
-		var frame := MapDrawnFrame.for_map(_map)
-		var drawn_day := frame.day if frame != null and frame.valid else -2
-		var vision := frame.vision_revision if frame != null and frame.valid else -2
-		if drawn_day != _drawn_day or vision != _drawn_vision:
-			_drawn_day = drawn_day
-			_drawn_vision = vision
-			queue_redraw()
 	if day != _last_day or (not _reduced_motion and _draw_elapsed >= 1.0 / 30.0):
 		_last_day = day
 		_draw_elapsed = 0.0
@@ -244,7 +257,7 @@ func _cell_world_pos(cell_idx: int, ref_x: float = NAN) -> Vector2:
 func _draw() -> void:
 	if _map == null:
 		return
-	if _overlay > 0 and (_is_quote or _route.is_empty()):
+	if _showing_house_overlay():
 		_draw_house_overlay()
 		return
 	var ref_x := NAN
@@ -372,21 +385,24 @@ func _draw_house_overlay() -> void:
 		return
 	if not _visible_house_cell(_selected_target): return
 	var target := _cell_world_pos(_selected_target)
-	if _placement.get("target_cell") != _selected_target or _placement.get("day") != frame.day:
+	var view := PlacementVisibility.project(frame, _placement, _selected_source, _selected_target)
+	if view.is_empty():
 		_house_symbol(target, "?")
 		return
-	var origin := int(_placement.get("departure", {}).get("provider_cell", -1))
+	var origin := int(view.get("departure", {}).get("provider_cell", -1))
 	if _overlay == 3 and _visible_house_cell(origin):
 		var home := _cell_world_pos(origin, target.x)
 		draw_dashed_line(home, target, TARGET_COLOR, 2.0, 4.0, true)
 		_house_symbol(home, "拓")
-	if not _placement.get("known", false):
+	if not view.known:
 		_house_symbol(target, "?")
 		return
 	var ready := false
-	var rows: Array = _placement.potential.rows
+	var unknown := false
+	var rows: Array = view.potential.rows
 	for row: Dictionary in rows:
-		var sources: PackedInt32Array = row.get("provider_cells", PackedInt32Array([row.get("provider_cell", -1)]))
+		if row.get("unknown", false): unknown = true
+		var sources: PackedInt32Array = row.get("provider_cells", PackedInt32Array())
 		for source in sources:
 			if not _visible_house_cell(source): continue
 			ready = true
@@ -394,4 +410,4 @@ func _draw_house_overlay() -> void:
 				var point := _cell_world_pos(source, target.x)
 				draw_dashed_line(point, target, TARGET_COLOR, 2.0, 4.0, true)
 				_house_symbol(point, "渠")
-	_house_symbol(target, "◇" if ready else ("–" if rows.is_empty() else "△"))
+	_house_symbol(target, "◇" if ready else ("?" if unknown else ("–" if rows.is_empty() else "△")))

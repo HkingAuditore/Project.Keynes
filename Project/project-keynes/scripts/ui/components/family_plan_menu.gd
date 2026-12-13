@@ -1,5 +1,10 @@
 extends MenuButton
 ## Session notes only. Never retain a route token or submit a saved command.
+const PlacementVisibility = preload("res://scripts/rendering/family_placement_visibility.gd")
+var _fixed := {}
+var _fixed_map := 0
+var _fixed_day := -2
+var _fixed_revision := -2
 const Copy = preload("res://scripts/family/family_build_copy.gd")
 const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
 signal registry_requested
@@ -303,9 +308,19 @@ func leave_comparison() -> void:
 
 func preview(q: Dictionary) -> void:
 	if panel._current_tab == "quotes" and not _preview_key.is_empty(): _refresh_seal()
-	placement.hide()
-	var info: Dictionary = q.get("placement", {})
-	if panel._current_tab != "quotes" or info.is_empty() or info.get("target_cell", -1) != panel._target_cell or panel._target_cell < 0:
+	var map: MapData = panel._state.prospect_map
+	_fixed = q if panel._current_tab == "quotes" and q.has("placement") and map != null else {}
+	_fixed_map = map.get_instance_id() if map != null else 0
+	_render_fixed(MapDrawnFrame.for_map(map))
+
+func _render_fixed(frame: MapDrawnFrame) -> void:
+	_fixed_day = frame.day if frame != null and frame.valid else -2
+	_fixed_revision = frame.vision_revision if frame != null and frame.valid else -2
+	var q := _fixed
+	var info := PlacementVisibility.project(frame, q.get("placement", {}), q.get("source_cell", -1), panel._target_cell)
+	if info.is_empty():
+		placement.hide()
+		placement.text = ""
 		comparison.emit(0, -1, 0, "")
 		return
 	var lines := conditions(info)
@@ -320,6 +335,9 @@ static func conditions(info: Dictionary) -> PackedStringArray:
 	if info.known:
 		lines.append("制造类建筑组 %d" % info.manufacturing_groups)
 		for row: Dictionary in info.potential.rows:
+			if row.get("unknown", false):
+				lines.append(String(row.combo) + " · 来源未知")
+				continue
 			var surname := String(row.get("provider_surname", ""))
 			var origin := (surname + "氏 · ") if not surname.is_empty() else ""
 			var reason := "缺少协作条件"
@@ -346,7 +364,7 @@ func hover_cell(cell: int) -> void:
 	_hover_token = 0
 	if hover_note.visible:
 		hover_note.hide()
-		placement.visible = panel._current_tab == "quotes" and panel._detail_valid and panel._selected_quote.has("placement")
+		placement.visible = panel._current_tab == "quotes" and panel._detail_valid and not placement.text.is_empty()
 	hover_target = cell
 	_hover_key = _current_key()
 	_watch_frame()
@@ -369,10 +387,15 @@ func _process(_delta: float) -> void:
 	if not panel.visible:
 		set_process(false)
 		return
-	if not _roster.is_empty() and panel._current_tab == "quotes" and panel._state.prospect_map != null:
-		var frame := MapDrawnFrame.for_map(panel._state.prospect_map)
+	var map: MapData = panel._state.prospect_map
+	if not _fixed.is_empty() and (map == null or map.get_instance_id() != _fixed_map or panel._current_tab != "quotes"):
+		preview({})
+	if panel._current_tab == "quotes" and map != null:
+		var frame := MapDrawnFrame.for_map(map)
 		var day := frame.day if frame != null and frame.valid else -2
-		if day != _search_day:
+		var revision := frame.vision_revision if frame != null and frame.valid else -2
+		if not _fixed.is_empty() and (day != _fixed_day or revision != _fixed_revision): _render_fixed(frame)
+		if not _roster.is_empty() and day != _search_day:
 			_search_day = day
 			_refresh_rows()
 	if hover_target >= 0 and _current_key() != _hover_key: hover_cell(hover_target)
@@ -397,6 +420,8 @@ func _request_hover() -> void:
 	if detail.get("family_handle") != family or detail.get("source_cell") != source: return
 	if info.get("target_cell") != hover_target or info.get("day") != day: return
 	if _hover_key[6] and _hover_key[6] != info.get("stable_id"): return
+	info = PlacementVisibility.project(MapDrawnFrame.for_map(panel._state.prospect_map), info, source, hover_target)
+	if info.is_empty(): return
 	hover_note.text = "预览 · %s · %d 日  /  %s" % [panel._cell_name(hover_target), detail.travel_days, "  /  ".join(conditions(info))]
 	placement.hide()
 	hover_note.show()

@@ -101,6 +101,7 @@ func _run() -> void:
 	stub.colonization_quotes_ready.emit()
 	await process_frame
 	_check_quote(panel, 41, 20)
+	_test_comparison_frame(panel)
 	_expect("identity repaints the new dispatch allowance", "可派 %d/" % panel._selected_quote.maximum_population in panel._state.preview_origin.text)
 	panel._submit_selected()
 	_expect("only the last target and its own token can be submitted",
@@ -174,3 +175,80 @@ func _test_unseen_branch(panel: ColonizationPlannerPanel, stub: DispatchStub) ->
 	_expect("clearing the world removes search results", not match_row.visible)
 	panel._search.clear()
 	panel._apply_list_filter_sort()
+
+
+func _test_comparison_frame(panel: ColonizationPlannerPanel) -> void:
+	var map := MapData.new(8, 8)
+	var frame := MapDrawnFrame.new()
+	frame.attach(map)
+	frame.day = 6
+	frame.valid = true
+	frame.vision_revision = 1
+	frame.explored.resize(64)
+	frame.explored.fill(1)
+	frame.visible = frame.explored.duplicate()
+	panel.set_prospect_context(map, null)
+	var menu = panel._plans
+	var captions: Array[String] = []
+	var read := func(_id, _source, _family, caption): captions.append(caption)
+	menu.comparison.connect(read)
+	var quote := panel._selected_quote.duplicate(true)
+	var canal := {"rule_id":"canals", "combo":"联渠共耕", "provider":77, "provider_cell":42,
+		"provider_cells":PackedInt32Array([42]), "provider_surname":"赵", "floodplain":true}
+	quote.placement = {"stable_id":99, "target_cell":41, "day":7, "known":true,
+		"manufacturing_groups":17, "potential":{"rows":[canal]}}
+	var untouched := quote.duplicate(true)
+	menu.preview(quote)
+	_expect("future industry and provider cannot reach either comparison", not menu.placement.visible and captions.back() == "")
+	frame.day = 7
+	menu._process(0)
+	_expect("fixed comparison follows presentation even without a fresh quote", menu.placement.visible
+		and "17" in menu.placement.text and "赵氏" in captions.back())
+	frame.visible[42] = 0
+	frame.vision_revision += 1
+	menu._process(0)
+	_expect("hidden neighbor is unknown, not absent or named", "17" in menu.placement.text and "未知" in menu.placement.text
+		and not "赵氏" in captions.back() and not "赵氏" in menu.placement.text and not "缺少" in menu.placement.text)
+	var extra := quote.duplicate(true)
+	extra.placement.potential.rows[0].provider_cells = PackedInt32Array([42, 43])
+	menu.preview(extra)
+	_expect("visible secondary canal preserves coverage without naming the hidden primary",
+		"邻格水利可覆盖" in menu.placement.text and not "赵氏" in menu.placement.text and not "赵氏" in captions.back())
+	menu.preview(quote)
+	frame.visible[41] = 0
+	frame.vision_revision += 1
+	menu._process(0)
+	_expect("exploration alone reveals no current target economy", "未知" in menu.placement.text
+		and not "17" in menu.placement.text and not "赵氏" in captions.back())
+	var claim := quote.duplicate(true)
+	claim.placement.departure = {"provider":3, "provider_cell":3, "provider_surname":"孙", "duration_days":285}
+	menu.preview(claim)
+	_expect("the visible departure still applies to an explored destination", "孙氏" in captions.back() and not "17" in menu.placement.text)
+	frame.visible[3] = 0
+	frame.vision_revision += 1
+	menu._process(0)
+	_expect("a hidden departure cannot contribute names or durations", not "285" in menu.placement.text and not "孙氏" in captions.back())
+	menu.preview(quote)
+	frame.explored[41] = 0
+	frame.vision_revision += 1
+	menu._process(0)
+	_expect("unexplored target clears both captions", not menu.placement.visible and captions.back() == "")
+	frame.visible.fill(1)
+	frame.explored.fill(1)
+	frame.vision_revision += 1
+	menu._process(0)
+	_expect("reacquired visibility restores only the same-day projection", menu.placement.visible and "赵氏" in captions.back())
+	frame.valid = false
+	menu._process(0)
+	_expect("unavailable map frame clears both captions", not menu.placement.visible and captions.back() == "")
+	frame.valid = true
+	menu._process(0)
+	_expect("same frame restored after a display gap", menu.placement.visible and "赵氏" in captions.back())
+	frame.day += 1
+	menu._process(0)
+	_expect("old fixed projection expires without changing the signed quote", not menu.placement.visible and captions.back() == ""
+		and quote == untouched and panel._selected_quote.quote_token == 4103020)
+	menu.preview({})
+	menu.comparison.disconnect(read)
+	frame.detach(map)
+	panel.set_prospect_context(null, null)

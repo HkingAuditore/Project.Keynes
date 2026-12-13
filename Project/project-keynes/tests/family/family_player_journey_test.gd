@@ -252,6 +252,37 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 	var token: int = planner._selected_quote.quote_token
 	var focused := int(planner._target_cell)
 	var menu = planner._plans
+	var overlay := ui._colonization_route as ColonizationRouteLayer
+	var repaints := [0]
+	var count_draw := func(): repaints[0] += 1
+	overlay.draw.connect(count_draw)
+	for mode in [2, 3, 0]:
+		menu.activate(100000 + mode)
+		await process_frame
+		var presented := MapDrawnFrame.for_map(ui._map)
+		check(overlay._overlay == mode and overlay._placement.day == presented.day
+			and overlay._placement.target_cell == focused and overlay._placement.stable_id == stable
+			and planner._selected_quote.quote_token == token and planner._detail_valid and menu.placement.visible,
+			"layer %d compares the same displayed day, branch and signed target" % mode)
+		if mode != 0:
+			await capture("04b-layer-%d" % mode)
+			if DisplayServer.get_name() != "headless":
+				await RenderingServer.frame_post_draw
+				var before := int(repaints[0])
+				var camera := overlay.get_canvas_transform()
+				var start := Time.get_ticks_usec()
+				for i in 24: await RenderingServer.frame_post_draw
+				print("[layer-draw] layer=", mode, " frames=24 usec=", Time.get_ticks_usec()-start, " draws=", repaints[0]-before)
+				check(camera == overlay.get_canvas_transform() and repaints[0] == before,
+					"stationary overlay does not rebuild projection on the route animation timer")
+		elif DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			var initial_phase := overlay._phase
+			var prior := int(repaints[0])
+			for i in 12: await RenderingServer.frame_post_draw
+			check(overlay._phase > initial_phase and (overlay._reduced_motion or repaints[0] > prior),
+				"return to the route layer resumes its animated path unless motion is reduced")
+	overlay.draw.disconnect(count_draw)
 	menu.show_popup()
 	await process_frame
 	var popup: PopupMenu = menu.get_popup()
@@ -284,7 +315,18 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 			check(not menu.placement.visible and not menu.hover_note.visible and not planner._feedback.visible,
 				"progress does not repeat the ready row or a previous target comparison")
 			var board = ui.family_board()
-			check(not board.notice.visible and board.history.any(func(line): return "享乐主义" in line and line.count("伦敦") == 1),
+			# An expedition row can arrive while the renderer still presents day 1.
+			# Check the activation against the actual day-2 registry, not the order receipt.
+			var drawn := MapDrawnFrame.for_map(ui._map)
+			var duplicate_banner := false
+			while (not drawn.valid or drawn.day < 2 or board.last_view.day != drawn.day) and Time.get_ticks_msec() < settle_by:
+				duplicate_banner = duplicate_banner or board.notice.visible
+				await process_frame
+			var records: Array = board.history.filter(func(line): return "享乐主义" in line)
+			check(drawn.valid and drawn.day >= 2 and board.last_view.day == drawn.day
+				and board.last_view.branches[0].build.applied_keys.has("family.effect.hedonism")
+				and board.pins[stable].label.is_visible_in_tree() and "已生效" in board.pins[stable].label.text
+				and not duplicate_banner and not board.notice.visible and records.size() == 1 and records[0].count("伦敦") == 1 and "第2日" in records[0],
 				"expanded pin replaces duplicate activation banner but keeps the dated record")
 			await capture("04bc-progress")
 			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " notes=",planner._plans.plans.size(), " token=",token)

@@ -128,7 +128,7 @@ class DispatchStub extends RefCounted:
 		return {"ok": true, "travel_days": 4, "busy": busy, "quote_token":_token,
 			"target_cell":target, "family_handle":_token % 1000 + int(stale),
 			"source_cell":(_token / 1000) % 100, "route_cells":PackedInt32Array([(_token / 1000) % 100, target]),
-			"placement":{"target_cell":target, "known":false, "stable_id":_token % 1000 + 100},
+			"placement":{"day":7, "target_cell":target, "known":false, "stable_id":_token % 1000 + 100},
 			"kit_place_buildings": true,
 			"kit_building_ids": PackedInt32Array([1]),
 			"kit_building_counts": PackedInt64Array([1]),
@@ -328,9 +328,22 @@ func _roster_mode_case() -> void:
 	await process_frame
 
 
+func _attach_drawn_map(panel: Control) -> MapData:
+	var map := MapData.new(8, 8)
+	var frame := MapDrawnFrame.new()
+	frame.attach(map)
+	frame.valid = true
+	frame.day = 7
+	frame.visible.resize(64)
+	frame.visible.fill(1)
+	frame.explored = frame.visible.duplicate()
+	panel.set_prospect_context(map, null)
+	return map
+
 func _route_identity_case() -> void:
 	var stub := DispatchStub.new()
 	var panel := _make_panel(stub)
+	var map := _attach_drawn_map(panel)
 	var layer := ColonizationRouteLayer.new()
 	root.add_child(layer)
 	panel.planning_context_changed.connect(func(ctx: Dictionary):
@@ -383,6 +396,7 @@ func _route_identity_case() -> void:
 	layer.show_quote(first)
 	_expect("late quote cannot resurrect a closed map overlay", not layer.visible and layer._route.is_empty())
 	panel.queue_free()
+	MapDrawnFrame.for_map(map).detach(map)
 	layer.queue_free()
 	await process_frame
 
@@ -497,6 +511,7 @@ func _comparison_case() -> void:
 	stub.revision += 1
 	panel._plans.activate(1)
 	_expect("restoring a note requotes without dispatch", sent.is_empty() and panel._selected_quote.get("quote_token", 0) > token)
+	var map := _attach_drawn_map(panel)
 	var projected: Dictionary = panel._selected_quote.duplicate(true)
 	projected.placement.departure = {"provider":12, "provider_surname":"王", "duration_days":285}
 	panel._plans.preview(projected)
@@ -507,5 +522,6 @@ func _comparison_case() -> void:
 	stub.stale = true
 	panel._refresh_selected_kit()
 	_expect("wrong family detail cannot replace selection", panel._start.disabled and panel._selected_quote.get("family_handle") == 20 and not panel._plans.placement.visible)
+	MapDrawnFrame.for_map(map).detach(map)
 	panel.queue_free()
 	await process_frame
