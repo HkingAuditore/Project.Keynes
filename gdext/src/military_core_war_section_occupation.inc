@@ -13,7 +13,23 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         close_engagement(index);
         return;
     }
+    // Pick a living participant at the origin BEFORE changing control. The
+    // nominal leader may have lost its last member in this day's replay.
+    int32_t best = -1;
+    if (from_cell == e.attacker_side_cell) {
+        for (int slot = _cell_head[from_cell]; slot >= 0; slot = _armies.next_in_cell[slot]) {
+            if (!_armies.active[slot] || _armies.owner_slot[slot] != attacker ||
+                _armies.engagement[slot] != index || _armies.cached_headcount[slot] <= 0) continue;
+            if (best < 0 || _armies.organization_q16[slot] > _armies.organization_q16[best] ||
+                (_armies.organization_q16[slot] == _armies.organization_q16[best] &&
+                 army_handle(slot) < army_handle(best))) best = slot;
+        }
+    }
     const int32_t previous = effective_controller(*this, digest, target);
+    if (best < 0 || previous == attacker) {
+        close_engagement(index);
+        return;
+    }
     // Occupation changes Military control only. Sovereignty requires a signed treaty.
     MilitaryIntent control;
     control.kind = MILITARY_INTENT_CONTROL_OBSERVED;
@@ -63,33 +79,19 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     for (int32_t other : defenders) {
         retreat_or_annihilate(other, target, attacker, digest, out);
     }
-    // The best-organised attacker occupies the cell (sec 11.6.5).
-    int32_t best = -1;
-    for (int32_t other = _cell_head[(size_t)target]; other >= 0;
-         other = _armies.next_in_cell[(size_t)other]) {
-        if (!_armies.active[(size_t)other]) continue;
-        if (_armies.owner_slot[(size_t)other] != attacker) continue;
-        if (best < 0 || _armies.organization_q16[(size_t)other] >
-                            _armies.organization_q16[(size_t)best]) {
-            best = other;
-        }
+    index_remove(best);
+    _armies.prev_cell[(size_t)best] = from_cell;
+    _armies.cell[(size_t)best] = target;
+    _armies.moved_day[(size_t)best] = digest.day;
+    _armies.path_len[(size_t)best] = 0;
+    _armies.path_cursor[(size_t)best] = 0;
+    if (exploration_is_live_for_army(best)) {
+        record_exploration_trail(best, _armies.owner_slot[(size_t)best], target);
+        pause_exploration_for_battle(best);
+    } else {
+        _armies.mission[best] = _armies.area_id[best] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
     }
-    if (best < 0 && army_live(_armies, e.attacker_slot)) best = e.attacker_slot;
-    if (best >= 0) {
-        index_remove(best);
-        _armies.prev_cell[(size_t)best] = from_cell;
-        _armies.cell[(size_t)best] = target;
-        _armies.moved_day[(size_t)best] = digest.day;
-        _armies.path_len[(size_t)best] = 0;
-        _armies.path_cursor[(size_t)best] = 0;
-        if (exploration_is_live_for_army(best)) {
-            record_exploration_trail(best, _armies.owner_slot[(size_t)best], target);
-            pause_exploration_for_battle(best);
-        } else {
-            _armies.mission[best] = _armies.area_id[best] >= 0 ? MILITARY_MISSION_AREA_CONTROL : MILITARY_MISSION_NONE;
-        }
-        index_insert(best, target);
-    }
+    index_insert(best, target);
     // Garrison soldiers of the previous owner fall back with the retreating
     // armies (sec 11.6.4); their cohorts stay Economy-owned at the home cell.
     if (previous >= 0 && previous != attacker) {

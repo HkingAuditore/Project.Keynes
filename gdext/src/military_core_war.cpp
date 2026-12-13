@@ -162,7 +162,10 @@ int64_t sum_lot_value(const MilitaryCore &core, size_t army_slot, bool attack) {
         const int64_t eq = lot_equip_factor_q16(type, core._lots.equip_quality_q8[s],
                                                 core._lots.kit_q16[s], core._lots.partial_equipment[s]);
         const int64_t per = attack ? type.attack_q16 : type.defense_q16;
-        sum += mul_q(mul_q(mul_q(core._lots.count[s], per), factor), eq);
+        // Keep force in Q16 through the odds calculation. In whole units
+        // every single-member lot at 0.5 strength used to contribute zero.
+        const int64_t unit_q16 = mul_q(mul_q(per, factor), eq);
+        if (unit_q16 > 0) sum += std::min(core._lots.count[s], (INT64_MAX - sum) / unit_q16) * unit_q16;
     });
     return sum;
 }
@@ -201,7 +204,8 @@ int64_t local_defence(const MilitaryCore &core, const MilitaryWorldDigest &diges
         if (type.era_index > era) continue;
         if (type.defense_q16 > best_defence_q16) best_defence_q16 = type.defense_q16;
     }
-    const int64_t base = mul_div(population, kLocalDefenceBp, 10000);
+    // Local resistance and deployed strength must use the same Q16 scale.
+    const int64_t base = mul_div(population, int64_t(kLocalDefenceBp) * MILITARY_Q16, 10000);
     // v5: 民兵训练与筑城科技此前对城防毫无影响（两个 stat 从未被读取）。
     // 现在按控制国的 MSTAT_MILITIA / MSTAT_FORTIFICATION 各乘一次；
     // 没有相关科技时 stat_q16 返回 1.0，行为与改造前一致。

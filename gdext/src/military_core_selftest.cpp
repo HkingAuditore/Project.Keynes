@@ -663,6 +663,8 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_navigation_selftest.inc"
 #include "military_core_network_selftest.inc"
 #include "military_core_performance_selftest.inc"
+#include "military_core_loss_rounding_selftest.inc"
+#include "military_core_small_engagement_selftest.inc"
 #include "military_core_flight_selftest.inc"
 #include "military_core_mobilization_selftest.inc"
 #include "military_core_front_selftest.inc"
@@ -737,6 +739,8 @@ bool MilitaryCore::self_test(std::string &report) {
     }
     if (!test_performance_supply(t, report)) return false;
     if (!test_performance_engagements(t, report)) return false;
+    if (!test_small_engagement_losses(t, report)) return false;
+    if (!test_loss_rounding(t, report)) return false;
     if (!test_performance_battle_plan(t, report)) return false;
     if (!test_performance_flight_sums(report)) return false;
     if (!test_mobilization(t, report)) return false;

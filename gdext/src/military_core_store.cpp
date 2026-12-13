@@ -433,27 +433,29 @@ int64_t MilitaryCore::lot_remove_casualties(uint8_t kind, int32_t location, int6
     });
     if (total <= 0) return 0;
     const int64_t want = std::min(count, total);
+    // Rank separately: rows also determines the free-list insertion order.
+    struct Remainder { uint64_t value; int32_t lot; };
+    static thread_local std::vector<Remainder> remainders;
+    remainders.clear();
     int64_t assigned = 0;
     for (int32_t i : rows) {
         const size_t s = (size_t)i;
-        int64_t share = mul_div(_lots.count[s], want, total);
-        if (share > _lots.count[s]) share = _lots.count[s];
+        const int64_t heads = _lots.count[s];
+        const int64_t share = mul_div(heads, want, total);
+        // Both products may wrap modulo 2^64, but their exact difference
+        // is in [0, total), so unsigned subtraction recovers it exactly.
+        const uint64_t rem = uint64_t(heads) * uint64_t(want) - uint64_t(share) * uint64_t(total);
+        if (rem) remainders.push_back({rem, i});
         _lots.count[s] -= share;
         assigned += share;
     }
-    int64_t rest = want - assigned;
-    for (size_t k = 0; k < rows.size() && rest > 0; ++k) {
-        const size_t idx = (size_t)rows[k];
-        if (_lots.count[idx] > 0) {
-            _lots.count[idx] -= 1;
-            --rest;
-        }
-    }
-    for (size_t k = 0; k < rows.size() && rest > 0; ++k) {
-        const size_t idx = (size_t)rows[k];
-        const int64_t take = std::min(rest, _lots.count[idx]);
-        _lots.count[idx] -= take;
-        rest -= take;
+    const int64_t rest = want - assigned;
+    if (rest > 0) {
+        std::sort(remainders.begin(), remainders.end(), [](const Remainder &a, const Remainder &b) {
+            return a.value != b.value ? a.value > b.value : a.lot < b.lot;
+        });
+        // The nonzero remainders sum to rest * total; each is below total.
+        for (size_t k = 0; k < (size_t)rest; ++k) --_lots.count[(size_t)remainders[k].lot];
     }
     for (int32_t i : rows) {
         const size_t s = (size_t)i;
