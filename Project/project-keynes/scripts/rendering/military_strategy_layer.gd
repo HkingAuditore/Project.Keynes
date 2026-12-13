@@ -32,6 +32,12 @@ var _reference := 0.0
 var _wrap := 0.0
 var _frame := -1
 var covered := {}
+var single_heads := {}
+var _metrics := {}
+var _sole := {}
+var _placed := {}
+var _paper := MilitaryPaperStyle.leaf(Color.WHITE, 16)
+var _shadow := MilitaryPaperStyle.leaf(Color(0.13, 0.08, 0.04, 0.38), 16)
 
 
 func _ready() -> void:
@@ -45,6 +51,8 @@ func reset() -> void:
 	_links.clear()
 	_shipments.clear()
 	covered = {}
+	single_heads = {}
+	_placed.clear()
 	_tokens = {}
 	_fronts = {}
 	_groups = {}
@@ -64,7 +72,7 @@ func _columns(data: Dictionary, keys: Array, count: int) -> bool:
 
 
 func _unpack(feed) -> void:
-	covered = {}
+	_metrics.clear()
 	_tokens = {}
 	_groups = {}
 	_fronts = {}
@@ -123,6 +131,11 @@ func _unpack(feed) -> void:
 			if maxi(f.staff_alert[i], f.supply_alert[i]) == level:
 				_line_order.append(i)
 	_tokens = known
+	_sole.clear()
+	for i in n:
+		var line: int = g.front[i]
+		if line:
+			_sole[line] = -1 if _sole.has(line) else i
 	_groups = g
 	_fronts = f
 	var net: Dictionary = feed.logistics_map
@@ -173,6 +186,8 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	lod = mode
 	labels = []
 	covered = {}
+	single_heads = {}
+	_placed.clear()
 	_anchors.clear()
 	_ribbon.clear()
 	queue_redraw()
@@ -185,17 +200,24 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 			_logistics(manager)
 		return
 	var chosen := 0
-	if armies and selected:
-		var index: int = _groups.id.find(selected)
+	var index: int = _groups.id.find(selected) if armies and selected else -1
+	if index >= 0:
 		chosen = _groups.front[index]
-		_group(manager, index)
 		for k in range(_groups.offsets[index], _groups.offsets[index + 1]):
 			var pos := _cell(manager, _tokens[_groups.members[k]])
 			if pos.is_finite() and not pos in _anchors:
 				_anchors.append(pos)
 	if fronts:
 		for i in _line_order:
+			if not _fronts.staff_alert[i] and not _fronts.supply_alert[i]:
+				break
 			_line(manager, i, chosen == _fronts.id[i])
+	if index >= 0:
+		_group(manager, index)
+	if fronts:
+		for i in _line_order:
+			if not _fronts.staff_alert[i] and not _fronts.supply_alert[i]:
+				_line(manager, i, chosen == _fronts.id[i])
 		if chosen:
 			var neighbors: PackedInt32Array = manager._map.neighbor_indices_packed()
 			for i in feed.front_ids.size():
@@ -206,6 +228,30 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 		for i in _groups.id.size():
 			if _groups.id[i] != selected:
 				_group(manager, i)
+
+	if fronts:
+		_finish_lines(manager, chosen)
+
+
+# Suppress totals only after the alternative label actually fits. Shrinking
+# inside the original reservation cannot invalidate another label's hit box.
+func _finish_lines(manager, chosen: int) -> void:
+	for item in labels:
+		if not item.has("line_row"):
+			continue
+		var row: int = item.line_row
+		var group: int = _sole.get(_fronts.id[row], -1)
+		if _fronts.assigned[row] == 1 and _placed.has(group) and _groups.heads[group] == _fronts.heads[row] \
+				and item.anchor.distance_to(_placed[group]) <= 180:
+			item.detail = item.issue
+			var size := _measure(item.title, item.detail, item.level)
+			item.rect = Rect2((item.rect.get_center() - size * 0.5).round(), size)
+	for i in _line_order:
+		var cell: int = _fronts.objective[i]
+		if cell >= 0:
+			var edge: int = _fronts.edge[i]
+			_place(_cell(manager, cell), "目标 #%d" % cell, "", {"kind": "front", "edge": edge, "cell": edge / 6},
+				chosen == _fronts.id[i], false, true)
 
 
 func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
@@ -240,7 +286,7 @@ func _logistics(manager) -> void:
 			var need: int = f.daily[k]
 			var met: int = f.fulfilled[k]
 			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
-		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d · 今日实供" % f.id[i], detail,
+		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d" % f.id[i] + (" · 今日实供" if cls >= 0 else ""), detail,
 			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level)
 	for i in net.cell.size():
 		var pos := _cell(manager, net.cell[i])
@@ -264,8 +310,12 @@ func _logistics(manager) -> void:
 		if capacity > 0:
 			detail = "运力 %d/%d · %d%%" % [net.allocated[i], capacity, net.allocated[i] * 100 / capacity]
 		_place(pos, title, detail, {"kind": "facility"}, false, warning != 0)
+	var routes := {}
 	for i in net.from_cell.size():
-		_link(manager, net.from_cell[i], net.to_cell[i], _shipments)
+		var route := Vector2i(net.from_cell[i], net.to_cell[i])
+		if not routes.has(route):
+			routes[route] = true
+			_link(manager, route.x, route.y, _shipments)
 	for i in _groups.id.size():
 		var line: int = _groups.front[i]
 		var title: String = _groups.name[i] if _groups.name[i] else "军团 #%d" % _groups.id[i]
@@ -305,7 +355,12 @@ func _group(manager, i: int) -> void:
 		title += "　组织度 %d%%" % (g.organization_q16[i] * 100 / 65536)
 	var before := labels.size()
 	_place(pos, title, extra, {"kind": "corps", "id": g.id[i], "cell": g.cell[i]}, g.id[i] == selected, false)
-	if lod == Lod.LOD_AGGREGATE and labels.size() > before:
+	if labels.size() == before:
+		return
+	_placed[i] = pos
+	if g.offsets[i + 1] == g.offsets[i] + 1:
+		single_heads[g.members[g.offsets[i]]] = g.heads[i]
+	if lod == Lod.LOD_AGGREGATE:
 		for k in range(g.offsets[i], g.offsets[i + 1]):
 			covered[g.members[k]] = true
 
@@ -335,19 +390,35 @@ func _line(manager, i: int, focus: bool) -> void:
 				alert = "%s缺 %d" % [GOODS[cls], f.gap[k]]
 				break
 	var title := "战线 #%d　%s" % [f.id[i], ORDERS[f.order[i]]]
-	var detail := "%d 人　%s" % [f.heads[i], alert if alert else "%d 个军团" % f.assigned[i]]
+	var detail := alert if alert else "%d 个军团" % f.assigned[i]
+	if f.heads[i] > 0:
+		detail = "%d 人　%s" % [f.heads[i], detail]
+	var before := labels.size()
 	_place(pos, title, detail, pick, focus, not alert.is_empty(), false, maxi(f.staff_alert[i], f.supply_alert[i]))
-	if f.objective[i] >= 0:
-		_place(_cell(manager, f.objective[i]), "目标 · 战线 #%d" % f.id[i], "地标 #%d" % f.objective[i], pick, focus, false, true)
+	if labels.size() > before:
+		labels[before].line_row = i
+		labels[before].issue = alert
+
+
+func _measure(title: String, detail: String, level: int) -> Vector2:
+	var key := str(level) + title + "\n" + detail
+	if _metrics.has(key):
+		return _metrics[key]
+	var width := UITokens.UI_FONT_BOLD.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + (52 if level else 22)
+	if detail:
+		width = maxf(width, UITokens.UI_FONT.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 22)
+	var size := Vector2(ceilf(width), 46 if detail else 28)
+	if _metrics.size() < CAP * 4:
+		_metrics[key] = size
+	return size
 
 
 func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool, flag := false, level := 0) -> void:
-	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP or _view.size.x < 218:
+	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP:
 		return
-	var size := Vector2(164 if lod == Lod.LOD_AGGREGATE else 218, 44)
-	if level:
-		var width := UITokens.UI_FONT_BOLD.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		size.x = minf(_view.size.x, maxf(size.x, ceilf(width) + 50))
+	var size := _measure(title, detail, level)
+	if size.x > _view.size.x:
+		return
 	var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
 	var gap := size.y + 7
 	var left := -size.x / 2
@@ -356,14 +427,18 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 		Vector2(left, margin + gap), Vector2(left, top - gap * 2), Vector2(left, margin + gap * 2)]
 	if flag:
 		shifts.push_front(Vector2(28, top))
-		shifts.push_front(Vector2(28, margin))
+		shifts.push_front(Vector2(-size.x - 18, -size.y))
+		shifts.push_front(Vector2(20, -size.y))
 	elif pick.kind == "corps":
 		shifts.push_front(Vector2(-size.x - 28, margin))
+	for side in [margin, -size.x - margin]:
+		for dy in [0, -gap, gap]:
+			shifts.append(Vector2(side, dy - size.y / 2))
 	for shift in shifts:
 		var origin: Vector2 = pos + shift
 		origin.x = clampf(origin.x, _view.position.x, maxf(_view.position.x, _view.end.x - size.x))
 		var rect := Rect2(origin.round(), size)
-		if not _view.encloses(rect):
+		if not _view.encloses(rect) or (flag and rect.has_point(pos)):
 			continue
 		var overlaps := false
 		for other in labels:
@@ -382,6 +457,9 @@ func pick_at(world: Vector2) -> Dictionary:
 	var pos := _transform * world
 	for item in labels:
 		if item.rect.has_point(pos):
+			return item.pick
+	for item in labels:
+		if item.flag and Rect2(item.anchor - Vector2(3, 21), Vector2(19, 21)).has_point(pos):
 			return item.pick
 	return {}
 
@@ -409,7 +487,7 @@ func _draw() -> void:
 		var rect: Rect2 = item.rect
 		var anchor: Vector2 = item.anchor
 		var color := OXBLOOD if item.alert or item.focus else BRASS
-		draw_line(anchor, rect.get_center(), color, 1.5, true)
+		MilitaryPaperStyle.wobble_line(self, anchor, anchor.clamp(rect.position, rect.end), color, 1.5)
 		if item.flag:
 			draw_line(anchor, anchor - Vector2(0, 19), INK, 2)
 			draw_colored_polygon(PackedVector2Array([anchor + Vector2(0,-19), anchor + Vector2(14,-15), anchor + Vector2(0,-10)]), OXBLOOD)
@@ -418,19 +496,21 @@ func _draw() -> void:
 	for item in labels:
 		var rect: Rect2 = item.rect
 		var color := OXBLOOD if item.alert or item.focus else BRASS
-		draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color(0.08, 0.05, 0.02, 0.35))
-		draw_rect(rect, PAPER)
-		draw_rect(rect, color, false, 2 if item.focus or item.level == 2 else 1)
-		draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), color)
+		draw_style_box(_shadow, Rect2(rect.position + Vector2(2, 3), rect.size).grow(9))
+		draw_style_box(_paper, rect.grow(9))
+		if item.focus:
+			MilitaryPaperStyle.wobble_line(self, rect.position + Vector2(5, 4), Vector2(rect.end.x - 5, rect.position.y + 4), color, 2)
 		var inset := 10
 		if item.level:
 			var badge := OXBLOOD if item.level == 2 else Color("855810")
-			draw_rect(Rect2(rect.position + Vector2(8, 3), Vector2(30, 17)), badge)
-			draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 16), "严重" if item.level == 2 else "警告",
+			draw_rect(Rect2(rect.position + Vector2(8, 5), Vector2(30, 17)), badge)
+			draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 18), "严重" if item.level == 2 else "警告",
 				HORIZONTAL_ALIGNMENT_LEFT, 28, 12, PAPER)
 			inset = 42
-		draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(inset, 17), item.title,
+		draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(inset, 19), item.title,
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset - 6, 14, INK)
+		if not item.detail:
+			continue
 		draw_string(UITokens.UI_FONT, rect.position + Vector2(10, 36), item.detail,
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16, 13, OXBLOOD if item.alert else INK)
 	draw_set_transform_matrix(Transform2D.IDENTITY)

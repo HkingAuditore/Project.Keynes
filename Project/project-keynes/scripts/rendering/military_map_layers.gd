@@ -186,7 +186,7 @@ func layer_visibility() -> Dictionary:
 	return _layer_visibility.duplicate()
 
 
-func _apply_visibility() -> void:
+func _apply_visibility(polling := false) -> void:
 	var on := _enabled and _layers_enabled \
 		and _feed != null and bool(_feed.ok)
 	var ids := ["occupation", "area", "front", "battle", "convoy", "armies", "route"]
@@ -199,6 +199,10 @@ func _apply_visibility() -> void:
 	strategy_layer.visible = on
 	if on:
 		strategy_layer.sync(self, _layer_visibility.armies, _layer_visibility.front, _layer_visibility.logistics)
+		var old_covered: Dictionary = token_layer.covered
+		token_layer.set_strategy(strategy_layer.labels, strategy_layer.covered, strategy_layer.single_heads)
+		if not polling and old_covered != strategy_layer.covered:
+			token_layer.set_armies(_feed)
 	if not on and convoy_layer != null:
 		convoy_layer.set_focus_cell(-1)
 
@@ -365,7 +369,7 @@ func _poll() -> void:
 		_apply_visibility()
 		return
 	_feed_unavailable = false
-	_apply_visibility()
+	_apply_visibility(true)
 	_feed.map_visible_hint = _map.visible_arr if _map != null else PackedByteArray()
 	var fog := _fog_enabled()
 	_feed.apply_fog(_map, fog)
@@ -416,7 +420,6 @@ func _push_layers(fog: bool) -> void:
 		convoy_layer.set_convoys(_feed.convoy_current, _feed.convoy_dest,
 			_feed.convoy_country, _feed.convoy_risk, _feed.map_visible_hint, fog)
 	if token_layer != null:
-		token_layer.set_strategy(strategy_layer.labels, strategy_layer.covered)
 		token_layer.set_armies(_feed)
 		token_layer.set_visual_day(_feed.visual_day)
 		_last_army_sig = _feed.army_signature

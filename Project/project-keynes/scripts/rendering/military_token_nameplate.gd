@@ -65,7 +65,8 @@ static func draw_nameplates(canvas: CanvasItem, layer: MilitaryArmyTokenLayer) -
 		if layer._vis[row] == 0 or is_nan(layer._ax[row]):
 			continue
 		var heads := int(layer._heads[row])
-		if heads <= 0:
+		var duplicate: bool = layer.single_heads.get(layer._handle[row], -1) == heads
+		if heads <= 0 or (duplicate and not (layer._flags[row] & 31)):
 			continue
 		var pos := Vector2(layer._ax[row], layer._ay[row])
 		var slot := int(layer._slot[row])
@@ -77,7 +78,7 @@ static func draw_nameplates(canvas: CanvasItem, layer: MilitaryArmyTokenLayer) -
 		var y_off := _nameplate_y_offset(layer, row, is_formation, inv_z)
 		var icon_key := _unit_icon_key(int(layer._state.klass[row]),
 			int(layer._state.formed_proto[row * 5]) if is_formation else -1)
-		_draw_paper_plate(canvas, layer, pos + Vector2(0.0, y_off), heads, int(layer._flags[row]),
+		_draw_paper_plate(canvas, layer, pos + Vector2(0.0, y_off), 0 if duplicate else heads, int(layer._flags[row]),
 			faction, icon_key, is_sel, font, tag_font, inv_z)
 		drawn += 1
 
@@ -142,7 +143,7 @@ static func _nameplate_y_offset(layer: MilitaryArmyTokenLayer, row: int,
 static func _draw_paper_plate(canvas: CanvasItem, layer: MilitaryArmyTokenLayer, world_anchor: Vector2, heads: int,
 		flags: int, faction: Color, icon_key: StringName, is_sel: bool,
 		font: Font, tag_font: Font, inv_z: float) -> void:
-	var label := format_heads_cn(heads)
+	var label := format_heads_cn(heads) if heads else ""
 	var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE_PX).x
 	var chips := _status_chips(flags)
 	var chips_w := 0.0

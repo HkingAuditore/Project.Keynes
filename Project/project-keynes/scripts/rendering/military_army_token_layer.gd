@@ -318,9 +318,11 @@ func set_formation_allow_all_for_tests(enabled: bool) -> void:
 ## 换格的部队会单独打上「动画中」标记，由 _process 推进 from→to。
 var strategy_labels: Array[Dictionary] = []
 var covered := {}
+var single_heads := {}
 
 
-func set_strategy(labels: Array[Dictionary], hidden: Dictionary) -> void:
+func set_strategy(labels: Array[Dictionary], hidden: Dictionary, singles: Dictionary) -> void:
+	single_heads = singles
 	covered = hidden
 	if is_same(labels, strategy_labels):
 		return

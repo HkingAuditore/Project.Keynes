@@ -475,7 +475,7 @@ func _test_strategy(ext: FakeExt) -> void:
 	frame.logistics_map = {"cell": PackedInt32Array([_cell_a, _cell_b]), "depot": PackedInt32Array([_cell_a, _cell_a]),
 		"storage": PackedInt64Array([400,0]), "handling": PackedInt64Array([0,300]), "receiving": PackedInt64Array([0,0]),
 		"capacity": PackedInt64Array([1000,0]), "allocated": PackedInt64Array([400,0]), "warnings": PackedInt32Array([4,0]),
-		"from_cell": PackedInt32Array([_cell_a]), "to_cell": PackedInt32Array([_cell_b])}
+		"from_cell": PackedInt32Array([_cell_a, _cell_a]), "to_cell": PackedInt32Array([_cell_b, _cell_b])}
 	ext.snapshot = frame
 	var layer = _manager.strategy_layer
 	var original := root.canvas_transform
@@ -497,6 +497,14 @@ func _test_strategy(ext: FakeExt) -> void:
 		var corps := 0
 		for item in layer.labels:
 			titles += item.title + item.detail
+			if item.flag:
+				_expect(item.detail == "" and item.rect.size.y <= 30 and "战线" not in item.title, "compact objective")
+				var flag_world: Vector2 = root.canvas_transform.affine_inverse() * item.rect.get_center()
+				var pole: Vector2 = root.canvas_transform.affine_inverse() * (item.anchor + Vector2(5, -14))
+				_expect(_manager.pick_at_world(pole).get("edge") == frame.front_edges[0], "flag art opens its line")
+				_expect(_manager.pick_at_world(flag_world).get("edge") == frame.front_edges[0], "flag opens its line")
+			if item.pick.kind == "front":
+				_expect(not item.detail.begins_with("0 人") and "120" not in item.detail, "no empty or duplicated strength")
 			if item.level:
 				var width: float = UITokens.UI_FONT_BOLD.get_string_size(item.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 				_expect(width <= item.rect.size.x - 48, "severity badge must not clip the strategic order: " + item.title)
@@ -514,9 +522,15 @@ func _test_strategy(ext: FakeExt) -> void:
 		_expect(("补给 75%" in titles) == (mode > 0) and ("组织度 50%" in titles) == (mode == 2), "zoom changes presentation only")
 		_expect((_manager.token_layer._vis[0] == 0) == (mode == 0) and _manager._feed.army_visible[0] == 1,
 			"distant marker replaces only its own token, not the published visibility")
+		_expect(_manager.token_layer.single_heads.get(101) == 120 and not _manager.token_layer.single_heads.has(202),
+			"only the sole member is represented by the corps strength")
 		var layouts: int = layer.layouts
 		_manager._poll()
 		_expect(layer.layouts == layouts, "unchanged publication and camera reuse layout")
+	_manager.set_layer_visibility(&"armies", false)
+	_expect(_manager.token_layer.single_heads.is_empty(), "hiding corps releases number plates immediately")
+	_expect("120 人" in layer.labels[1].detail, "front keeps strength without the corps layer")
+	_manager.set_layer_visibility(&"armies", true)
 	var previous: Dictionary = _manager.layer_visibility()
 	_manager.set_layer_visibility(&"logistics", true)
 	var info := ""
@@ -542,6 +556,7 @@ func _test_strategy(ext: FakeExt) -> void:
 	_manager.set_layers_enabled(false)
 	_expect(not layer.visible and _manager.pick_at_world(_cell_world(_cell_a)).is_empty(), "hidden markers cannot steal clicks")
 	_manager.set_layers_enabled(true)
+	_test_map_density(layer, frame, ext, center)
 	frame.revision = 6
 	frame.corps_map.offsets[1] = 2
 	_manager._poll()
@@ -574,7 +589,7 @@ func _test_strategy(ext: FakeExt) -> void:
 	_expect(layer.labels.is_empty() and layer._links.is_empty() and layer._shipments.is_empty(),
 		"truncated shipment column invalidates all logistics markers without retaining stale links")
 	frame.revision = 10
-	frame.logistics_map.to_cell = PackedInt32Array([_cell_b])
+	frame.logistics_map.to_cell = PackedInt32Array([_cell_b, _cell_b])
 	frame.front_map.focus_class[0] = 6
 	_manager._poll()
 	_expect(layer.labels.is_empty(), "unknown class cannot index into a neighboring front's daily use")
@@ -589,3 +604,55 @@ func _test_strategy(ext: FakeExt) -> void:
 	_expect(layer.labels.is_empty(), "unknown severity cannot silently look healthy")
 	root.canvas_transform = original
 	root.size = old_size
+
+
+func _test_map_density(layer, frame: Dictionary, ext: FakeExt, center: Vector2) -> void:
+	var camera := root.canvas_transform
+	var edge_offset: Vector2 = _manager.front_edge_anchor_world(frame.front_edges[0]) - _cell_world(_cell_a)
+	# Make the viewport narrower than one world, otherwise the nearest
+	# wrapped copy correctly remains visible when panning past the edge.
+	var scale_x := maxf(1.8, center.x * 2.5 / maxf(_manager._wrap, 1.0)) if _manager._wrap > 0 else 1.8
+	root.canvas_transform = Transform2D(0, Vector2.ONE * scale_x, 0, Vector2(-2, center.y) - _cell_world(_cell_a) * scale_x)
+	_manager._poll()
+	_expect(edge_offset.x > 0 and layer.single_heads.is_empty() and "120 人" in layer.labels[1].detail,
+		"offscreen corps cannot remove the visible front strength")
+	root.canvas_transform = camera
+	var test := frame.duplicate(true)
+	test.revision = 51
+	test.front_map.objective[1] = _cell_a
+	test.front_map.heads[0] = 200
+	test.front_map.assigned[0] = 2
+	test.armies.owner_slot[1] = 0
+	test.armies.cell[1] = _cell_a
+	var g: Dictionary = test.corps_map
+	for key in ["id", "front", "heads", "target", "cell", "activity", "organization_q16", "supply_q16", "name"]:
+		g[key].append(g[key][0])
+	g.name[1] = "南方军团"
+	g.id[1] += 1
+	g.heads[1] = 80
+	g.offsets.append(2)
+	g.members.append(202)
+	ext.snapshot = test
+	var initial := root.canvas_transform
+	for zoom in [0.25, 0.8, 1.8]:
+		_manager.token_layer._lod_mode = [0.25, 0.8, 1.8].find(zoom)
+		for point in [center, Vector2(6, center.y), Vector2(center.x, 9)]:
+			root.canvas_transform = Transform2D(0, Vector2.ONE * zoom, 0, point - _cell_world(_cell_a) * zoom)
+			_manager._poll()
+			_expect(layer.labels.size() >= 2 and layer.labels[0].level == 2 and layer.labels[1].level == 1,
+				"flags and selection cannot displace either urgent line")
+			_expect("200 人" in layer.labels[1].detail, "multi-corps line retains total")
+			for item in layer.labels:
+				_expect(layer._view.encloses(item.rect), "edge markers stay inside screen")
+				for other in layer.labels:
+					if not is_same(item, other):
+						_expect(not item.rect.intersects(other.rect), "crowded labels do not overlap")
+	root.canvas_transform = initial
+	test.revision += 1
+	g.members = PackedInt64Array([101, 202])
+	g.offsets = PackedInt32Array([0, 2, 2])
+	g.cell[1] = -1
+	g.heads = PackedInt64Array([200, 0])
+	_manager._poll()
+	_expect(not layer._groups.is_empty() and layer.single_heads.is_empty(), "two members retain individual strength")
+	ext.snapshot = frame
