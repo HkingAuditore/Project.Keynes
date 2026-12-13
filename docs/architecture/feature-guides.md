@@ -598,6 +598,12 @@ Country 账目并发布不可变读视图，再确认消费回执；确认会同
 
 军事采购以 Economy 扣款和市场出库的实际回执为入账依据。`MilitaryCore::settle_purchase` 路径将成交量移交给军事库存或在途运输，不入国库物资账。库存消耗产生 `MILITARY_INTENT_STOCK_CONSUMED` 供口粮视图统计，不得再提交 Country 21；该操作仍用于其他确实从国库取货的系统。PKMI 外层先校验全部游标、待结算行和长度，内核事务恢复成功后才整体安装。
 
+## 国家动员与复员
+
+`military.set_mobilization` 的 `tier` 是整数 0–3。军事目录 `mobilization_bp` 每行是起始时代及四档目标基点；时代从 0 严格递增，首档固定 10000。人口、营房、征用、训练、工资、采购仍受既有制度约束。预算迟滞只作用于未放大的常备规模。首次宣战取当日命令前的档位，最后一战结束才恢复；返驻只约束实配，不写回编制。未发布的 PKMI v8 §16 政策含动员子格式 v1；预览和待回执计数仅在发布副本派生，绝不回流到结算。
+
+正式 ACTIVE 路径名册先记，职业按经济结构提交后才可见。固定驻地且无伤亡时，职业人数 + 待入伍 − 待退役 = 驻地名册；有登船、返驻、伤亡和迁移时需逐笔另计，不可用余额替代单笔结算。运行 `tests/runtime/military_mobilization_test.gd`、`military_front_publication_test.gd`、`military_corps_personnel_test.gd` 和 `military_supply_catalog_test.gd`，原生自检覆盖政策、部分回执和多场战争。
+
 ## 军事界面命令
 
 地块军事页和营造目录的军事分类共用建筑悬停卡。建材数量取经济报价，逐项缺口取同格市场库存。
