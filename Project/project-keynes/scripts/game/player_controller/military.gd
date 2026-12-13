@@ -519,8 +519,10 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.army.stance":
 			entry["army"] = int(args.get("army", 0))
 			entry["count"] = int(args.get("stance", 0))
-		"military.war.declare":
-			entry["other"] = int(args.get("target", 0))
+		"military.war.declare", "military.war.set_objective":
+			entry["other"] = args["target" if entry.op == "war.declare" else "war_id"]
+			entry["aim"] = args.get("aim", 0)
+			entry["aim_value"] = args.get("aim_value", 0)
 		"military.peace.propose", "military.peace.respond":
 			entry["other"] = int(args.get("war_id", 0))
 			entry["terms"] = args.get("terms", [])

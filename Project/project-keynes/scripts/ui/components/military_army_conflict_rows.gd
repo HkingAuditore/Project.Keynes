@@ -115,6 +115,7 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 			card.modulate = Color.WHITE if int(wars[index].id) == workspace._selected_war \
 				else Color(1, 1, 1, 0.72)
 	workspace._refresh_declare(data)
+	workspace._aim.refresh(workspace)
 	workspace._refresh_fronts(data)
 	workspace._front_command.refresh(workspace._vm, workspace._selected_war)
 
@@ -166,20 +167,8 @@ static func _on_declare_selected(workspace: MilitaryWorkspace, row_id) -> void:
 	if not bool(row.can_declare):
 		workspace._flash("%s 目前无法宣战：%s" % [String(row.name), String(row.reason)], true)
 		return
-	var now := Time.get_ticks_msec()
-	var armed_id := int(workspace.get_meta("_declare_confirm_id", -1))
-	var armed_until := int(workspace.get_meta("_declare_confirm_until", 0))
-	if armed_id != int(row_id) or now > armed_until:
-		workspace.set_meta("_declare_confirm_id", int(row_id))
-		workspace.set_meta("_declare_confirm_until", now + 6000)
-		workspace._flash(
-			"再次点击「宣战」以确认对 %s 开战" % String(row.name),
-			true)
-		return
-	workspace.set_meta("_declare_confirm_id", -1)
-	workspace.set_meta("_declare_confirm_until", 0)
-	workspace._request(PlayerControllerScript.COMMAND_MILITARY_WAR_DECLARE,
-		{"target": int(row.handle)})
+	workspace._aim.declare(row)
+	workspace._viewport.ensure_control_visible.call_deferred(workspace._aim)
 
 static func _on_declare_action(workspace: MilitaryWorkspace, row_id, action_id: String) -> void:
 	if action_id == "declare":

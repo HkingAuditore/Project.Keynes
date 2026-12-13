@@ -88,6 +88,7 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_SCOUT_STOP = 54,
     MCMD_SCOUT_STATION = 55,
     MCMD_FRONT_SET_SUPPLY_PRIORITY = 56,
+    MCMD_WAR_SET_OBJECTIVE = 59, // other = war, count = term, value = cell or whole currency units
     MCMD_SET_MOBILIZATION = 58, // count = national mobilization tier
     MCMD_FRONT_SET_OBJECTIVE = 57, // count = contact landmark, -1 releases the objective
 };
@@ -253,6 +254,8 @@ public:
                                   int64_t dead_count, std::vector<MilitaryIntent> &out);
     int64_t mobilized_target(int32_t slot, uint8_t tier) const;
     void prepare_mobilization_preview(); // publication copy only
+    const char *war_aim_error(const MilitaryCommand &cmd) const;
+    void prepare_war_aims(); // only on the publication copy
     void update_force_targets(const MilitaryWorldDigest &digest);
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_training(const MilitaryWorldDigest &digest);
@@ -408,8 +411,7 @@ public:
     MilitaryWar *find_war(int32_t war_id);
     const MilitaryWar *find_war_const(int32_t war_id) const;
     int32_t next_war_id();
-    MilitaryPeaceEvaluation evaluate_peace_terms(const MilitaryWar &war, const std::vector<int32_t> &ints,
-                                                 const std::vector<int64_t> &longs) const;
+    const char *peace_command_error(const MilitaryCommand &cmd) const;
     void execute_treaty(MilitaryWar &war, const std::vector<int32_t> &ints,
                         const std::vector<int64_t> &longs, int32_t proposer_slot, int64_t day,
                         std::vector<MilitaryIntent> &out);
@@ -580,6 +582,7 @@ public:
     int32_t _event_counter_control = 0;       // per-day control event budget
     // Frozen explored snapshot pushed by the host before a military day.
     // Owned bytes: never a GDScript reference, never saved or hashed.
+    std::map<int32_t, std::vector<int32_t>> _known_claims; // derived only for the observing country
     int32_t _exploration_observer_slot = -1;
     std::vector<uint8_t> _exploration_explored_view;
     int64_t _exploration_view_day = -1;

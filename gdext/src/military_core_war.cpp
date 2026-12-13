@@ -13,6 +13,7 @@
 #include "military_core_internal.h"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <utility>
 
@@ -403,6 +404,12 @@ int32_t MilitaryCore::next_war_id() {
 
 void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
     switch (cmd.op) {
+        case MCMD_WAR_SET_OBJECTIVE: {
+            if (war_aim_error(cmd)) return;
+            auto *war = find_war(int32_t(cmd.other));
+            war->aims[cmd.country == war->attacker_handle ? 0 : 1] = {uint8_t(cmd.count), cmd.value};
+            return;
+        }
         case MCMD_WAR_DECLARE_FORCED:
         case MCMD_WAR_DECLARE: {
             const int32_t attacker = country_slot_for_handle(cmd.country);
@@ -413,6 +420,8 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
             if (cmd.op == MCMD_WAR_DECLARE && country_soldiers(attacker) <= 0)
                 return;
             MilitaryWar war;
+            if (war_aim_error(cmd)) return;
+            war.aims[0] = {uint8_t(cmd.count), cmd.value};
             war.id = next_war_id();
             war.attacker_slot = attacker;
             war.defender_slot = defender;
@@ -447,6 +456,7 @@ void MilitaryCore::apply_war_command(const MilitaryCommand &cmd, int64_t day) {
         }
         case MCMD_PEACE_PROPOSE:
         case MCMD_PEACE_RESPOND: {
+            if (peace_command_error(cmd)) return;
             MilitaryWar *war = find_war((int32_t)cmd.other);
             if (war == nullptr || !war->active) return;
             const int32_t proposer = country_slot_for_handle(cmd.country);

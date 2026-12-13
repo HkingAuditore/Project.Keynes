@@ -32,7 +32,15 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
     }
     const bool left = war && war->attacker_handle == row.country;
     const int order = front ? front->orders[left ? 0 : 1] : 0;
-    const int32_t focus = front && (order == 1 || order == 2) ? front->objective[left ? 0 : 1] : -1;
+    int32_t focus = front && (order == 1 || order == 2) ? front->objective[left ? 0 : 1] : -1;
+    // Explicit line landmarks win. A national claim only biases a previously
+    // authorized advance, never redeploys a formation or changes its order.
+    if (war && focus < 0 && (order == 1 || order == 2)) {
+        const auto &aim = war->aims[left ? 0 : 1];
+        if (aim.kind == MPEACE_CEDE_CELL && size_t(aim.value) < d.cell_owner_slot.size() &&
+            d.cell_owner_slot[aim.value] == (left ? war->defender_slot : war->attacker_slot) &&
+            controller_of(int32_t(aim.value)) != owner) focus = int32_t(aim.value);
+    }
     std::vector<int32_t> staging;
     const bool returning = row.recalling || order == 3 || (war && !war->active);
     const int32_t home = size_t(owner) < d.country_capital_cell.size() ? d.country_capital_cell[owner] : -1;
@@ -59,8 +67,13 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         }
         std::sort(contacts.begin(), contacts.end());
         if (focus >= 0 && order == 2) {
-            for (auto [ours, theirs] : contacts)
-                if (theirs == focus && step_cost_q16(ours, theirs, owner, d) >= 0) staging.push_back(ours);
+            int32_t nearest = INT32_MAX;
+            for (auto [ours, theirs] : contacts) {
+                if (step_cost_q16(ours, theirs, owner, d) < 0) continue;
+                const int32_t distance = cell_distance(theirs, focus);
+                if (distance < nearest) { nearest = distance; staging.clear(); }
+                if (distance == nearest) staging.push_back(ours);
+            }
         }
         for (auto [ours, theirs] : contacts)
             if (destinations.empty() || destinations.back() != ours) destinations.push_back(ours);

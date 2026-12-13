@@ -23,6 +23,10 @@
                         error = "pkmi_bad_pending_mobilization"; return false;
                     }
                     c.value = r.i64();
+                    if ((c.op == MCMD_WAR_SET_OBJECTIVE || c.op == MCMD_WAR_DECLARE || c.op == MCMD_WAR_DECLARE_FORCED) &&
+                        !MilitaryWarAim::valid(c.count, c.value, tmp._terrain.cell_count)) {
+                        error = "pkmi_bad_pending_war_aim"; return false;
+                    }
                     uint32_t m = r.u32();
                     if (m > kMaxRows) {
                         error = "pkmi_bad_pending";

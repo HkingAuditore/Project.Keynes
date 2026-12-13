@@ -65,6 +65,10 @@ void NativeSimulationHost::attach_military(std::shared_ptr<NativeMilitaryRuntime
             if (!_executor_military->restore_terrain(_pending_restore_bundle.military_terrain_bytes, error))
                 log_error("military terrain restore: %s", error.c_str());
         }
+        if (_executor_vision && _executor_vision->frame) {
+            const auto &frame = *_executor_vision->frame;
+            _executor_military->prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
+        }
         _executor_military->publish(_executor_military->last_result);
     }
 }
@@ -174,6 +178,12 @@ const char *NativeSimulationHost::stage_military(DayExecution &day) {
 void NativeSimulationHost::publish_military_day() {
     if (!military_executor_active()) return;
     auto &military = *_executor_military;
+    // Vision is solved after movement. Publish today's explored claims and
+    // use this exact frame for admission before the next military step.
+    if (_executor_vision && _executor_vision->frame) {
+        const auto &frame = *_executor_vision->frame;
+        military.prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
+    }
     military.publish(military.last_result);
 }
 

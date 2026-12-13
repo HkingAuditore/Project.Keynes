@@ -51,6 +51,13 @@
                     x.last_rejected_offer_day_b = r.i64();
                     x.fully_occupied_since_a = r.i64();
                     x.fully_occupied_since_b = r.i64();
+                    if (r.u8() != 1) { error = "pkmi_bad_war_aim_version"; return false; }
+                    for (auto &aim : x.aims) {
+                        aim.kind = r.u8(); aim.value = r.i64();
+                        if (!MilitaryWarAim::valid(aim.kind, aim.value, tmp._terrain.cell_count)) {
+                            error = "pkmi_bad_war_aim"; return false;
+                        }
+                    }
                     x.active = r.u8();
                     if (!r.ok()) break;
                     tmp._wars.push_back(x);

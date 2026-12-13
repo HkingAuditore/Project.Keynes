@@ -591,6 +591,8 @@ static func session_model(session) -> Dictionary:
 	model["military"]["player_controller"] = session.controller()
 	var snap: Dictionary = model.military.snapshot
 	snap.country = model.country_handle
+	snap.wars[0].merge({"aim": 3, "aim_value": 2000, "aim_progress_bp": 6300,
+		"aim_obsolete": false, "recommended_front": 31})
 	snap.published_day = model.current_day
 	snap.war_events = session.controller().military_events_probe()
 	snap.war_events.reverse()

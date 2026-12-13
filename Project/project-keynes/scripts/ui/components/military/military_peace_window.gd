@@ -191,7 +191,10 @@ func open(war_id: int, model: Dictionary) -> void:
 	_war_id = int(war_id)
 	_model = model if model != null else {}
 	_pvm.configure(_model)
-	_draft = PeaceViewModelScript.empty_draft()
+	_draft = _pvm.opening_draft(_war_id)
+	_lump_amount.set_value_no_signal(_draft.amount)
+	_install_amount.set_value_no_signal(_draft.install_amount)
+	_install_count.set_value_no_signal(_draft.install_count)
 	_data = {}
 	_submitted_day = -1
 	_cooldown_until = -1

@@ -386,6 +386,8 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
+        w.u8(1);
+        for (const auto &aim : x.aims) { w.u8(aim.kind); w.i64(aim.value); }
         w.u8(x.active);
     }
     w.end();

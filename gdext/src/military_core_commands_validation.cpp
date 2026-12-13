@@ -397,9 +397,14 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         }
         case MCMD_WAR_DECLARE:
         case MCMD_WAR_DECLARE_FORCED:
+        case MCMD_WAR_SET_OBJECTIVE:
+            if (!need_country()) return false;
+            if (const char *reason = war_aim_error(command)) { error = reason; return false; }
+            break;
         case MCMD_PEACE_PROPOSE:
         case MCMD_PEACE_RESPOND:
             if (!need_country()) return false;
+            if (const char *reason = peace_command_error(command)) { error = reason; return false; }
             break;
         case MCMD_GARRISON_TRANSFER_CELL:
             if (!need_country()) return false;

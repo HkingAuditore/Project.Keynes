@@ -69,6 +69,27 @@ static func empty_draft() -> Dictionary:
 	}
 
 
+## Seed once on open. The executor chooses a feasible term; later publications
+## must not overwrite a player's counterproposal.
+func opening_draft(war_id: int) -> Dictionary:
+	var result := empty_draft()
+	if not available():
+		return result
+	var term: Dictionary = _war_row(war_id).get("recommended_term", {})
+	match term.get("kind", "white"):
+		"cede":
+			result.ceding[int(term.cell)] = true
+		"annex":
+			result.annex = true
+		"lump_sum":
+			result.lump = true
+			result.amount = float(term.amount)
+		_:
+			return result
+	result.white = false
+	return result
+
+
 static func selected_cells(draft: Dictionary) -> PackedInt32Array:
 	var cells := PackedInt32Array()
 	var ceding := {}

@@ -13,10 +13,53 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_STEP(sim, 25);
     ST_CHECK(sim.core._corps.size() == 1 && !sim.core._corps[0].armies.empty() &&
         sim.core.country_soldiers(0) == 100, "campaign auto-recruits and fills without manual embark");
+    declaration.count = MPEACE_CEDE_CELL;
+    declaration.value = base;
+    ST_CHECK(!sim.submit(MCMD_WAR_DECLARE, 0, declaration) && sim.error == "war_bad_claim",
+        "cannot claim our own province on declaration");
+    declaration.value = second;
     ST_CHECK(sim.submit(MCMD_WAR_DECLARE, 0, declaration), "campaign declares war");
     ST_STEP(sim, 26);
     ST_CHECK(sim.core._fronts.size() == 1, "campaign opens one contact");
     const auto front = sim.core._fronts[0].id;
+    auto aims = sim.core;
+    const auto original = aims.state_hash();
+    aims.prepare_war_aims();
+    auto &claim = aims._wars.front().aims[0];
+    ST_CHECK(claim.kind == MPEACE_CEDE_CELL && claim.value == second && !claim.draft_ready &&
+        claim.suggested_front == front && aims.state_hash() == original, "unoccupied inland claim guides without granting title");
+    MilitaryCommand change;
+    change.effective_day = sim.day; change.op = MCMD_WAR_SET_OBJECTIVE; change.other = aims._wars.front().id;
+    change.count = MPEACE_LUMP_SUM; change.value = 500; change.country = handle_for(1);
+    ST_CHECK(!aims.validate_command(change, sim.error) && sim.error == "not_a_belligerent", "third party cannot set war aims");
+    change.country = handle_for(2); change.effective_day = sim.day;
+    ST_CHECK(aims.validate_command(change, sim.error), "defender counter-demand valid");
+    aims.apply_command(change, sim.day);
+    aims.set_controller(second, 0);
+    aims.prepare_war_aims();
+    ST_CHECK(claim.draft_ready && claim.progress_bp == 10000 && aims._wars.front().aims[1].value == 500 &&
+        aims._wars.front().aims[1].draft_ready && aims._last_digest.cell_owner_slot[second] == 2,
+        "independent goals seed different drafts, not transfers");
+    auto damaged = sim.core;
+    damaged._wars.front().aims[0].value = t.cell_count;
+    const auto invalid = damaged.encode();
+    ST_CHECK(!sim.core.restore(invalid.data(), invalid.size(), sim.error) && sim.core.state_hash() == original,
+        "out-of-world war claim refuses atomic install");
+    for (const auto &terms : std::vector<std::vector<int32_t>>{
+             {MPEACE_CEDE_CELL, base, 0}, {MPEACE_CEDE_CELL, second, 0, MPEACE_CEDE_CELL, second, 0},
+             {MPEACE_WHITE, 0, 0, MPEACE_ANNEX, 0, 0}, {999, 0, 0}, {MPEACE_WHITE, 0},
+             {MPEACE_INSTALLMENTS, -1, 0}, {MPEACE_LUMP_SUM, 0, 0}, {MPEACE_ANNEX, 0, 0}}) {
+        auto refused = sim.core;
+        MilitaryCommand response;
+        response.country = handle_for(0); response.effective_day = sim.day;
+        response.op = MCMD_PEACE_RESPOND; response.other = refused._wars.front().id; response.count = 1;
+        response.ints = terms; response.longs.resize(terms.size() / 3);
+        ST_CHECK(!refused.validate_command(response, sim.error), "refuse illegal counteroffer at admission");
+        refused.apply_command(response, sim.day);
+        ST_CHECK(refused.state_hash() == original && refused._war_intents.empty(), "invalid response leaves campaign intact");
+    }
+    ST_CHECK(sim.core.evaluate_peace(sim.core._wars.front().id, handle_for(0), {MPEACE_WHITE, 0, 0}, {0}).valid,
+        "a territorial claim does not lock out negotiated white peace");
     MilitaryCommand deploy, strategy;
     deploy.other = strategy.other = front;
     deploy.count = sim.core._corps[0].id; strategy.count = 2;

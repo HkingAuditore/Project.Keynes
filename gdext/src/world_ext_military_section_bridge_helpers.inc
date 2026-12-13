@@ -176,6 +176,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"army.rename", MCMD_ARMY_RENAME},
     {"army.disband", MCMD_ARMY_DISBAND},
     {"army.explore", MCMD_ARMY_EXPLORE},
+    {"war.set_objective", MCMD_WAR_SET_OBJECTIVE},
     {"war.declare", MCMD_WAR_DECLARE},
     {"war.declare_forced", MCMD_WAR_DECLARE_FORCED},
     {"garrison.transfer_cell", MCMD_GARRISON_TRANSFER_CELL},
@@ -607,6 +608,19 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
             error = "corps_bad_quotas"; return false;
         }
         command.ints = dict_i32_array(row, "int_pairs");
+        return true;
+    }
+    if (op == MCMD_WAR_SET_OBJECTIVE || op == MCMD_WAR_DECLARE || op == MCMD_WAR_DECLARE_FORCED) {
+        if ((op == MCMD_WAR_SET_OBJECTIVE && !row.has("aim")) || !row.has("other") ||
+            row["other"].get_type() != Variant::INT || (row.has("aim") && row["aim"].get_type() != Variant::INT) ||
+            (row.has("aim_value") && row["aim_value"].get_type() != Variant::INT)) {
+            error = "war_bad_aim"; return false;
+        }
+        command.count = dict_i64(row, "aim", 0);
+        command.value = dict_i64(row, "aim_value", 0);
+        if ((command.count == MPEACE_CEDE_CELL || command.count == MPEACE_LUMP_SUM) && !row.has("aim_value")) {
+            error = "war_bad_aim"; return false;
+        }
         return true;
     }
     command.cells = dict_i32_array(row, "cells");

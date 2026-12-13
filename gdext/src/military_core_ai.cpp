@@ -474,6 +474,13 @@ void decide_peace(MilitaryCore &core, const MilitaryWorldDigest &digest, const A
         const MilitaryPeaceEvaluation ev = core.evaluate_peace(war.id, handle, ints, longs);
         return ev.valid && ev.price_q16 <= ev.willing_q16;
     };
+    const auto &aim = war.aims[war.attacker_slot == slot ? 0 : 1];
+    if (age >= kPeaceCedeMinDays && (aim.kind == MPEACE_LUMP_SUM ||
+        (aim.kind == MPEACE_CEDE_CELL && std::find(occupied.begin(), occupied.end(), aim.value) != occupied.end()))) {
+        cmd.ints = {aim.kind, aim.kind == MPEACE_CEDE_CELL ? int32_t(aim.value) : 0, 0};
+        cmd.longs = {aim.kind == MPEACE_LUMP_SUM ? aim.value * MILITARY_MONEY_SCALE : 0};
+        if (fits(cmd.ints, cmd.longs)) { ai_submit(core, handle, std::move(cmd)); return; }
+    }
     if (enemy_cells > 0 && (int64_t)occupied.size() == enemy_cells) {
         std::vector<int32_t> ints = {MPEACE_ANNEX, 0, 0};
         std::vector<int64_t> longs = {0};

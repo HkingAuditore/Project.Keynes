@@ -82,6 +82,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("D4 was stepped by the background executor", report.get("background_day") == 4)
 	_expect("country has an embedded roster even before recruitment", country.get("armies") == [])
 	_expect("tile ownership belongs to the same committed country frame", tile.get("owner_slot") == enemy_slot)
+	var observed: Dictionary = scenario.ext.get_runtime_vision_frame(-1)
+	_expect("known enemy border comes from today's exploration without a scout", observed.explored_arr[adjacent] != 0
+		and adjacent in country.known_claims.get(enemy_slot, PackedInt32Array()))
+	_expect("other country cannot read the observer's claim index", scenario._military.country_snapshot(scenario._enemy).known_claims.is_empty())
 	for view in [country, render, tile, report, scenario.ext.get_military_control_snapshot()]:
 		_expect("military query pins D4 and its revision", view.get("published_day") == 4
 			and view.get("published_revision") == report.get("render_revision"))
@@ -326,6 +330,19 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		invalid = scenario._military.submit([bad_order])
 		_expect("backend refuses malformed mobilization %s" % str(bad), not invalid.ok and invalid.code == "command_bad_mobilization")
 	workspace.select_chapter("forces")
+	workspace.select_chapter("war")
+	var aim = workspace._aim
+	_expect("war card starts with restoration", aim.visible and recalled.wars[0].aim == 0 and recalled.wars[0].recommended_term.kind == "white")
+	for pair in [[-1, 0], [4, 0], [1, -1], [3, 101], [3, 100000100], [true, 0], [2, 1]]:
+		invalid = scenario._military.submit([{"op": "war.set_objective", "country": scenario._player, "other": 1, "aim": pair[0], "aim_value": pair[1]}])
+		_expect("refuses malformed aim %s" % str(pair), not invalid.ok)
+	aim._change.pressed.emit()
+	aim._kind.select(3)
+	aim._kind.item_selected.emit(3)
+	aim._amount.value = 1200
+	aim._confirm.pressed.emit()
+	_expect("reparations remain pending before D7", aim._pending.get("day") == 7 and scenario._military.country_snapshot(scenario._player).wars[0].aim == 0)
+	workspace.select_chapter("forces")
 	var mobilization = workspace._mobilization
 	_expect("four executive estimates", recalled.mobilization_preview.size() == 4 and mobilization.visible
 		and recalled.mobilization_preview[0].target == recalled.effective_target)
@@ -345,6 +362,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_publish_day(host, clock, 7)
 	_expect("contact expires on D7", await _wait_golden_read_boundary(host, scenario.economy, 7))
 	var dormant: Dictionary = scenario._military.country_snapshot(scenario._player)
+	print("AIM_D7 ", aim._pending, dormant.wars, scenario._military.country_snapshot(scenario._enemy).wars)
+	_expect("D7 publishes independent war objectives", dormant.wars[0].aim == 3 and dormant.wars[0].aim_value == 1200
+		and scenario._military.country_snapshot(scenario._enemy).wars[0].aim == 0)
 	_expect("D7 publishes mobilization only for the issuer", dormant.mobilization == 2
 		and dormant.effective_target == dormant.mobilization_preview[2].target
 		and scenario._military.country_snapshot(scenario._enemy).mobilization == 0)
@@ -352,6 +372,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and scenario._military.country_snapshot(scenario._enemy).transport_policy == 2)
 	_expect("D7 applies the new reserve only to the issuing country", dormant.reserve_policy == 3
 		and dormant.reserve_target_days == 30 and scenario._military.country_snapshot(scenario._enemy).reserve_policy == 1)
+	_expect("dormant contact is not a recommended campaign", dormant.wars[0].recommended_front == 0)
+	_expect("negotiating draft uses the confirmed amount", dormant.wars[0].recommended_term == {"kind": "lump_sum", "amount": 1200})
 	_expect("dormant front also clears the overview list", dormant.front_alerts.is_empty())
 	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1
 		and dormant.fronts[0].front_id == ids[0] and not dormant.fronts[0].active and not dormant.fronts[0].uncovered)

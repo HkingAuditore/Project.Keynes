@@ -50,6 +50,30 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
 
 // ================================================================ treaties
 
+// Price previews may quote annexation before the occupation is complete.
+// Signing (including a response) always requires control of every enemy cell.
+const char *MilitaryCore::peace_command_error(const MilitaryCommand &cmd) const {
+    if (cmd.other > INT32_MAX) return "war_not_found";
+    const auto *war = find_war_const(int32_t(cmd.other));
+    if (!war || !war->active) return "war_not_found";
+    const int32_t us = country_slot_for_handle(cmd.country);
+    if (us < 0 || (us != war->attacker_slot && us != war->defender_slot)) return "not_a_belligerent";
+    if (cmd.op == MCMD_PEACE_RESPOND && cmd.count != 0 && cmd.count != 1) return "peace_bad_response";
+    if (!evaluate_peace(war->id, cmd.country, cmd.ints, cmd.longs).valid) return "peace_bad_terms";
+    for (size_t i = 0; i < cmd.ints.size(); i += 3) {
+        if (cmd.ints[i] != MPEACE_ANNEX) continue;
+        const auto enemy = us == war->attacker_slot ? war->defender_slot : war->attacker_slot;
+        bool found = false;
+        for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
+            if (owner_of_cell(_last_digest, cell) != enemy) continue;
+            if (controller_of(cell) != us) return "peace_occupation_incomplete";
+            found = true;
+        }
+        if (!found) return "peace_occupation_incomplete";
+    }
+    return nullptr;
+}
+
 MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t proposer,
                                                      const std::vector<int32_t> &ints,
                                                      const std::vector<int64_t> &longs) const {
@@ -74,10 +98,30 @@ MilitaryPeaceEvaluation MilitaryCore::evaluate_peace(int32_t war_id, uint64_t pr
     int64_t price_q16 = 0;
     const size_t terms = ints.size() / 3;
     const int64_t revenue = annual_revenue_q16(receiver);
+    evaluation.reason = "peace_bad_terms";
+    if (ints.size() % 3 || (!longs.empty() && longs.size() != terms)) return evaluation;
+    std::set<int32_t> cells, goods, singletons;
+    constexpr int64_t limit = 100000000LL * MILITARY_MONEY_SCALE;
     for (size_t t = 0; t < terms; ++t) {
         const int32_t kind = ints[t * 3 + 0];
         const int32_t a = ints[t * 3 + 1];
         const int64_t amount = t < longs.size() ? longs[t] : 0;
+        if (ints[t * 3 + 2] != 0 || kind < MPEACE_WHITE || kind > MPEACE_RETURN_OCCUPATION) return evaluation;
+        if (kind == MPEACE_CEDE_CELL || kind == MPEACE_RETURN_OCCUPATION) {
+            if (a < 0 || a >= _terrain.cell_count || amount || !cells.insert(a).second) return evaluation;
+            const auto owner = owner_of_cell(_last_digest, a);
+            if (kind == MPEACE_CEDE_CELL && owner != receiver) return evaluation;
+            if (kind == MPEACE_RETURN_OCCUPATION && !((owner == receiver && controller_of(a) == proposer_slot) ||
+                (owner == proposer_slot && controller_of(a) == receiver))) return evaluation;
+        } else if (kind == MPEACE_GOODS) {
+            if (a < 0 || a >= _catalog.economy_good_count || !goods.insert(a).second || amount <= 0 ||
+                amount > 100000000LL * MILITARY_GOODS_SCALE) return evaluation;
+        } else {
+            if (!singletons.insert(kind).second || (kind == MPEACE_WHITE && terms != 1)) return evaluation;
+            if (kind == MPEACE_INSTALLMENTS ? (a < 1 || a > 12) : a != 0) return evaluation;
+            if ((kind == MPEACE_LUMP_SUM || kind == MPEACE_INSTALLMENTS) ? (amount <= 0 || amount > limit) : amount != 0)
+                return evaluation;
+        }
         switch (kind) {
             case MPEACE_WHITE:
                 break;

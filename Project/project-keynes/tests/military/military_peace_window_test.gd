@@ -309,6 +309,25 @@ func _check_window() -> void:
 	_expect("annex stays disabled in this fixture",
 		(window.get_node("%PeaceAnnex") as CheckBox).disabled)
 
+	var objective := _fixture_model()
+	var war: Dictionary = objective.military.snapshot.wars[0]
+	war.recommended_term = {"kind": "cede", "cell": CANDIDATES[0]}
+	window.open(WAR_ID, objective)
+	_expect("treaty starts with the published objective", window.draft_terms() == [war.recommended_term])
+	window._on_row_toggled(CANDIDATES[0], false)
+	window._on_row_toggled(CANDIDATES[1], true)
+	window.refresh_model(objective)
+	window._refresh_now()
+	_expect("daily publication preserves a different legal demand",
+		window.draft_terms() == [{"kind": "cede", "cell": CANDIDATES[1]}])
+	war.recommended_term = {"kind": "lump_sum", "amount": 300.0}
+	window.open(WAR_ID, objective)
+	_expect("money demand and widget agree on open", window.draft_terms() == [war.recommended_term]
+		and window.get_node("%LumpAmount").value == 300.0)
+	window.open(WAR_ID, _fixture_model())
+	_expect("no stale demands across wars", window.draft_terms() == [{"kind": "white"}]
+		and window.get_node("%LumpAmount").value == 0.0)
+
 	window.set_player_controller(null)
 	window.open(WAR_ID, _fixture_model())
 	_expect("a window with no live session refuses to stamp a treaty",

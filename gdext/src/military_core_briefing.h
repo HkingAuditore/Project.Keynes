@@ -4,6 +4,23 @@
 #include <algorithm>
 
 namespace pk {
+template<class Pending>
+inline void military_prepare_national_briefing(MilitaryCore &view, const Pending &pending) {
+    // Core pre-books roster changes. The economic occupation changes only
+    // after the structural commit; show both sides of this custody window.
+    for (const auto &intent : pending) {
+        if (intent.kind != MILITARY_INTENT_ENLIST && intent.kind != MILITARY_INTENT_LEVY &&
+            intent.kind != MILITARY_INTENT_DISCHARGE) continue;
+        const auto slot = view.country_slot_for_handle(intent.country_handle);
+        if (slot < 0 || intent.count <= 0) continue;
+        auto &policy = view._policies[slot];
+        auto &count = intent.kind == MILITARY_INTENT_DISCHARGE ? policy.outgoing_heads : policy.enlisting_heads;
+        count += std::min(intent.count, INT64_MAX - count);
+    }
+    view.prepare_mobilization_preview();
+    view.prepare_war_aims();
+}
+
 // Rebuild after the day (and on cold publication), never from UI polls. One
 // row per participant and persistent front: neither edges nor goods multiply
 // alerts. The report concerns assigned strength, not arrival at a contact.

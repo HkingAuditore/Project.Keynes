@@ -283,7 +283,28 @@ struct MilitaryFront {
     std::vector<uint32_t> edges;
 };
 
+// War aims are unilateral and non-binding. Reuse the treaty kind numbers;
+// only the aim and its argument are continuation state.
+struct MilitaryWarAim {
+    uint8_t kind = 0;
+    int64_t value = 0;
+    static bool valid(int64_t kind, int64_t arg, int32_t cells) {
+        switch (kind) {
+            case 0: case 2: return arg == 0;
+            case 1: return arg >= 0 && arg < cells;
+            case 3: return arg >= 100 && arg <= 100000000 && arg % 100 == 0;
+            default: return false;
+        }
+    }
+    // Publication-only fields. Progress is territorial control or negotiating
+    // leverage, never a transfer of sovereignty or evidence of cash received.
+    int32_t progress_bp = 0;
+    uint64_t suggested_front = 0;
+    bool draft_ready = false, obsolete = false;
+};
+
 struct MilitaryWar {
+    MilitaryWarAim aims[2];
     int32_t id = -1;
     int32_t attacker_slot = -1;
     int32_t defender_slot = -1;

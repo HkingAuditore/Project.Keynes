@@ -90,6 +90,7 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_STANCE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_DISBAND: true,
 	PlayerCommandValidation.COMMAND_MILITARY_WAR_DECLARE: true,
+	PlayerCommandValidation.COMMAND_MILITARY_WAR_OBJECTIVE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_PROPOSE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_RESPOND: true,
 }
@@ -129,6 +130,7 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_STANCE: "army.stance",
 	PlayerCommandValidation.COMMAND_MILITARY_ARMY_DISBAND: "army.disband",
 	PlayerCommandValidation.COMMAND_MILITARY_WAR_DECLARE: "war.declare",
+	PlayerCommandValidation.COMMAND_MILITARY_WAR_OBJECTIVE: "war.set_objective",
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_PROPOSE: "peace.propose",
 	PlayerCommandValidation.COMMAND_MILITARY_PEACE_RESPOND: "peace.respond",
 }

@@ -209,6 +209,14 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     out["country"] = static_cast<int64_t>(core->country_handle_for_slot(slot));
     out["country_slot"] = static_cast<int64_t>(slot);
     out["armies"] = military_army_rows(inspection, country);
+    Dictionary claims;
+    if (slot == core->_exploration_observer_slot) for (const auto &[owner, cells] : core->_known_claims) {
+        PackedInt32Array choices;
+        choices.resize(int64_t(cells.size()));
+        std::copy(cells.begin(), cells.end(), choices.ptrw());
+        claims[owner] = choices;
+    }
+    out["known_claims"] = claims;
 
     Array corps, templates;
     for (const auto &row : core->_corps) {
@@ -555,6 +563,20 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         row["start_day"] = war.start_day;
         row["score_q16"] = static_cast<int64_t>(score);
         row["score_parts"] = score_parts;
+        const auto &aim = war.aims[attacker ? 0 : 1];
+        row["aim"] = int32_t(aim.kind);
+        row["aim_value"] = aim.value;
+        row["aim_progress_bp"] = aim.progress_bp;
+        row["aim_obsolete"] = aim.obsolete;
+        row["recommended_front"] = int64_t(aim.suggested_front);
+        Dictionary term;
+        term["kind"] = "white";
+        if (aim.draft_ready) {
+            if (aim.kind == MPEACE_CEDE_CELL) { term["kind"] = "cede"; term["cell"] = aim.value; }
+            if (aim.kind == MPEACE_LUMP_SUM) { term["kind"] = "lump_sum"; term["amount"] = aim.value; }
+            if (aim.kind == MPEACE_ANNEX) term["kind"] = "annex";
+        }
+        row["recommended_term"] = term;
         row["attacker_losses"] = war.attacker_losses;
         row["defender_losses"] = war.defender_losses;
         row["fully_occupied"] = (attacker ? war.fully_occupied_since_b

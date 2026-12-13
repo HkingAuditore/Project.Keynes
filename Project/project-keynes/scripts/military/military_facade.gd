@@ -33,7 +33,7 @@ const SPEC_COMMON := {
 	corps_ops = ["corps.create", "corps.template", "corps.edit", "corps.remove",
 		"corps.assign_front", "corps.recall", "front.set_order", "front.set_supply_priority", "front.set_objective"],
 	army_ops = ["scout.create", "army.station", "army.stop", "army.explore"],
-	diplomacy_ops = ["war.declare", "peace.propose", "peace.respond"],
+	diplomacy_ops = ["war.declare", "war.set_objective", "peace.propose", "peace.respond"],
 }
 
 const PEACE_TERM_KINDS := [

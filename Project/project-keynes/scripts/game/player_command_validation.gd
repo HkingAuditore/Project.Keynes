@@ -161,6 +161,7 @@ const COMMAND_MILITARY_ARMY_STANCE := &"military.army.stance"
 const COMMAND_MILITARY_ARMY_DISBAND := &"military.army.disband"
 
 const COMMAND_MILITARY_WAR_DECLARE := &"military.war.declare"
+const COMMAND_MILITARY_WAR_OBJECTIVE := &"military.war.set_objective"
 
 const COMMAND_MILITARY_PEACE_PROPOSE := &"military.peace.propose"
 
@@ -553,9 +554,17 @@ static func _validate_command_args(
 			var stance := int(args.get("stance", -1))
 			if stance < 0 or stance > 4:
 				return _result(false, "invalid_args", "部队姿态无效。")
-		COMMAND_MILITARY_WAR_DECLARE:
-			if int(args.get("target", 0)) == 0:
-				return _result(false, "invalid_args", "宣战需要目标国家句柄。")
+		COMMAND_MILITARY_WAR_DECLARE, COMMAND_MILITARY_WAR_OBJECTIVE:
+			var declaring := id == COMMAND_MILITARY_WAR_DECLARE
+			var target = args.get("target" if declaring else "war_id", 0)
+			var aim = args.get("aim", 0 if declaring else -1)
+			var value = args.get("aim_value", 0)
+			if not target is int or target == 0 or (not declaring and target < 0):
+				return _result(false, "invalid_args", "缺少目标国家或战争编号。")
+			if not aim is int or not value is int or aim < 0 or aim > 3 or \
+					(aim in [0, 2] and value != 0) or (aim == 1 and (not args.has("aim_value") or value < 0)) or \
+					(aim == 3 and (value < 100 or value > 100000000 or value % 100 != 0)):
+				return _result(false, "invalid_args", "请检查战争诉求、地区或赔款金额。")
 		COMMAND_MILITARY_PEACE_PROPOSE:
 			if int(args.get("war_id", 0)) <= 0:
 				return _result(false, "invalid_args", "和议需要战争标识。")
