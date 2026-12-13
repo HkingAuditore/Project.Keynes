@@ -371,7 +371,10 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
                 for (int32_t i = 0; i < candidate_type.output_count; ++i) {
                     const int32_t good = _building_outputs[
                         candidate_type.output_begin + i].good_id;
-                    const int64_t market_index = market_store().index(cell, good);
+                    // A district can pool several cells. Household shortage is a
+                    // market lane, while the business signal below is cell-local.
+                    const int64_t market_index = market_store().index(
+                        market_store().cell_to_market[cell], good);
                     if (_survival_food_good_mask[good] != 0 ||
                         _survival_clothing_good_mask[good] != 0) {
                         order.survival_shortage_q16 = std::max<int32_t>(

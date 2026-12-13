@@ -539,7 +539,8 @@ void NativeEconomyRuntime::publish_country_development_facts() {
                 const int32_t primary_good =
                     _building_outputs[static_cast<size_t>(type.output_begin)].good_id;
                 if (primary_good >= 0 && primary_good < market_store().good_count.get()) {
-                    const int64_t m_idx = market_store().index(group.cell, primary_good);
+                    const int64_t m_idx = market_store().index(
+                        market_store().cell_to_market[group.cell], primary_good);
                     if (m_idx >= 0 && static_cast<size_t>(m_idx) < market_store().price.size())
                         unit_price = std::max<int64_t>(1, market_store().price[m_idx]);
                 }
