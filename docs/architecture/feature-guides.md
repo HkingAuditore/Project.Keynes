@@ -1609,4 +1609,6 @@ GDScript 硬编码 0.30/0.09，两边从未同步）。生产保持 **0.30**。
 
 ### 军事 2.0：官营保障设施
 
+- 建设材料按经济侧一次性建设回执核实，不能把缓存命令、预算或预约量当作实付。日军费按工资和实付采购回执核对，采购回执拆为普通采购和维护，不重复累加。单一付款国案例还要逐日比对该国三项 30 日窗口；空闲发布必须明确为 `native_military_skip` 且无未过期支出。`check_military_continuation.py` 同时要求真实世界正额、无经济映射负例和原生支付探针，不以仅有空账的两次一致代替验收。
+
 `military_catalog_schema.gd` 角色 3–5 对应经济角色 4–6，目录编译逐项核对；它们不占兵营档位，不改变施工并发槽数，不使用军校回退值。兵站 `army_depot` 仍为兵营。竣工座数由当日经济账本按地块、角色、等级聚合，按独立建筑维护组结算。建筑数据改动后运行 `res://tools/prebake_loading_catalogs.gd` 并验证 `military_supply_catalog_test`、`military_facility_ledger_test` 与 `military_cell_ledger_test`。
