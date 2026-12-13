@@ -136,8 +136,24 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     auto cursor = std::make_unique<MilitaryReceiptCursor>();
     cursor->after_request_id = static_cast<int64_t>(receipt_cursor);
     std::string error;
-    std::vector<MilitaryIntent> installments;
+    std::vector<MilitaryIntent> installments, purchases;
     for (const auto &row : pending) {
+        if (row.kind == MILITARY_INTENT_PROCURE_GOOD || row.authority == 4) {
+            // Successful fills are transient: Economy supplies them during
+            // the receipt fold and the same fold removes them before saving.
+            if (row.kind != MILITARY_INTENT_PROCURE_GOOD || row.authority != 4 ||
+                row.opcode != EconomyApi::COMMAND_MILITARY_PURCHASE ||
+                (row.receipt_pending != 1 && row.receipt_pending != 3) ||
+                !row.source_id || row.source_id >= INT32_MAX || !row.country_handle ||
+                row.country_handle != uint64_t(row.target_handle) ||
+                row.sequence != kMilitaryPurchaseSequenceBase + int64_t(row.source_id))
+                return military_fail("pkmi_purchase_request_invalid");
+            MilitaryIntent item;
+            item.kind = row.kind; item.source_id = row.source_id; item.country_a = row.country_handle;
+            item.cell = row.cell; item.good = row.good; item.count = row.count; item.amount = row.amount;
+            purchases.push_back(item);
+            continue;
+        }
         if (row.kind != MILITARY_INTENT_TRANSFER_CASH || !(row.source_id >> 32)) continue;
         if (row.authority != 1 || (row.receipt_pending == 1 && !row.request_id))
             return military_fail("pkmi_installment_request_invalid");
@@ -147,7 +163,10 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
         item.amount = row.amount;
         installments.push_back(item);
     }
-    if (!core().restore(core_data, core_size, error, &installments)) {
+    std::sort(purchases.begin(), purchases.end(), [](const auto &a, const auto &b) {
+        return a.source_id < b.source_id;
+    });
+    if (!core().restore(core_data, core_size, error, &installments, &purchases)) {
         Dictionary out;
         out["ok"] = false;
         out["reason"] = String(error.c_str());

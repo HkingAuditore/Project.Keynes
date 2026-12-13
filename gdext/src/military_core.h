@@ -225,7 +225,8 @@ public:
     // ---- persistence (military_core_save.cpp)
     std::vector<uint8_t> encode() const;
     bool restore(const uint8_t *data, size_t size, std::string &error,
-                 const std::vector<MilitaryIntent> *pending_installments = nullptr);
+                 const std::vector<MilitaryIntent> *pending_installments = nullptr,
+                 const std::vector<MilitaryIntent> *pending_purchases = nullptr);
     // PKMI version of the stream that produced the current state via restore.
     // 0 = never restored, 1 = legacy cumulative cache, 2 = folded ledger.
     int32_t restored_pkmi_version() const noexcept { return _restored_pkmi_version; }

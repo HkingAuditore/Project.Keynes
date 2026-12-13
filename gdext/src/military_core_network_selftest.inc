@@ -110,6 +110,41 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     auto pending = r.encode();
     ST_CHECK(r.restore(pending.data(), pending.size(), remote.error) && r.encode() == pending,
         "remote order survives restore before settlement: " + remote.error);
+    const auto request = r.purchase_orders()[0].intent;
+    std::vector<MilitaryIntent> bridge{request};
+    ST_CHECK(r.restore(pending.data(), pending.size(), remote.error, nullptr, &bridge) && r.encode() == pending,
+        "one matching pending purchase restores exactly once");
+    for (int fault = 0; fault < 8; ++fault) {
+        bridge = {request};
+        switch (fault) {
+            case 0: bridge.clear(); break;
+            case 1: bridge.push_back(request); break;
+            case 2: ++bridge[0].source_id; break;
+            case 3: ++bridge[0].country_a; break;
+            case 4: ++bridge[0].good; break;
+            case 5: ++bridge[0].cell; break;
+            case 6: ++bridge[0].count; break;
+            case 7: ++bridge[0].amount; break;
+        }
+        ST_CHECK(!r.restore(pending.data(), pending.size(), remote.error, nullptr, &bridge) &&
+            remote.error == "pkmi_purchase_receipt_invalid" && r.encode() == pending,
+            "reject mismatched pending purchase atomically " + std::to_string(fault));
+    }
+    {
+        auto twins = r;
+        std::vector<MilitaryIntent> issued;
+        const auto destination = twins.purchase_orders().front();
+        twins.queue_purchase(request, destination, issued);
+        const auto wire = twins.encode();
+        bridge = {request, issued.front()};
+        ST_CHECK(bridge[0].source_id != bridge[1].source_id &&
+            twins.restore(wire.data(), wire.size(), remote.error, nullptr, &bridge) && twins.encode() == wire,
+            "distinct identities for equal purchases survive a checkpoint");
+        bridge[1] = request;
+        ST_CHECK(!twins.restore(wire.data(), wire.size(), remote.error, nullptr, &bridge) &&
+            remote.error == "pkmi_purchase_receipt_invalid" && twins.encode() == wire,
+            "equal-sized bridge cannot substitute a duplicate for the other order");
+    }
     MilitaryIntentReceipt delivery;
     delivery.kind = MILITARY_INTENT_PROCURE_GOOD; delivery.ok = 1;
     delivery.source_id = r.purchase_orders()[0].intent.source_id;

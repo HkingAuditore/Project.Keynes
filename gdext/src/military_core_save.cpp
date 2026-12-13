@@ -581,7 +581,8 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
 } // namespace
 
 bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
-                           const std::vector<MilitaryIntent> *pending_installments) {
+                           const std::vector<MilitaryIntent> *pending_installments,
+                           const std::vector<MilitaryIntent> *pending_purchases) {
     error.clear();
     if (!_configured) {
         error = "military_not_configured";
@@ -619,6 +620,19 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
         // Transactional restore: `this` was never touched (decode_into works on
         // a temp instance created by restore()).
         return false;
+    }
+    if (pending_purchases) {
+        // Core orders are strictly increasing by source_id. The bridge sorts
+        // its copy, so missing, repeated and substituted requests all fail.
+        const auto matches = [](const MilitaryIntent &row, const MilitaryPurchaseOrder &order) {
+            const auto &a = order.intent;
+            return row.source_id == a.source_id && row.kind == a.kind && row.country_a == a.country_a &&
+                row.cell == a.cell && row.good == a.good && row.count == a.count && row.amount == a.amount;
+        };
+        if (!std::equal(pending_purchases->begin(), pending_purchases->end(),
+                        tmp._purchase_orders.begin(), tmp._purchase_orders.end(), matches)) {
+            error = "pkmi_purchase_receipt_invalid"; return false;
+        }
     }
     if (pending_installments) {
         std::map<uint64_t, std::pair<uint64_t, int64_t>> expected;
