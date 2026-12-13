@@ -58,6 +58,47 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
     }
     ST_CHECK(saw_transit && roster() == 40 && sim.enlist_by_cell[post] == 60 && c.training().empty(),
         "paid training goes through personnel transfer and forms a forty-person corps");
+    {
+        Sim edited = sim;
+        MilitaryCommand change = group;
+        change.other = id;
+        change.ints = {1, 55};
+        ST_CHECK(edited.submit(MCMD_CORPS_EDIT, 0, change), "raise trained quota without issuing army orders");
+        auto strength = [&]() {
+            int64_t heads = 0;
+            for (auto handle : edited.core._corps.front().armies) {
+                int slot = -1;
+                if (!edited.core.resolve_army(handle, slot)) return int64_t(-1);
+                heads += edited.core._armies.cached_headcount[slot];
+            }
+            return heads;
+        };
+        ST_STEP(edited, 51);
+        ST_CHECK(strength() == 40 && !edited.core.training().empty() && edited.core.country_soldiers(0) == 100,
+            "increasing the trained quota creates training demand, not ready soldiers");
+        while (edited.day < 80 && edited.core._corps.front().incoming.empty()) ST_STEP(edited, edited.day + 1);
+        ST_CHECK(!edited.core._corps.front().incoming.empty(), "expanded quota has an outstanding personnel transfer");
+        Sim resumed = edited; // same external receipts, fresh Military authority
+        resumed.core = MilitaryCore{};
+        const auto in_transit = edited.core.encode();
+        ST_CHECK(resumed.core.configure(make_catalog(), 934, resumed.error) && resumed.core.set_terrain(t, resumed.error) &&
+            resumed.core.restore(in_transit.data(), in_transit.size(), resumed.error) && resumed.core.encode() == in_transit,
+            "restore while trained replacements are travelling");
+        for (int day = int(edited.day) + 1; day <= 94; ++day) {
+            if (day == 85) {
+                ST_CHECK(strength() == 55, "all fifteen trained replacements arrive once");
+                change.ints = {1, 20};
+                ST_CHECK(edited.submit(MCMD_CORPS_EDIT, 0, change) && resumed.submit(MCMD_CORPS_EDIT, 0, change),
+                    "reduce a filled quota on both timelines");
+            }
+            ST_STEP(edited, day); ST_STEP(resumed, day);
+            if (edited.core.encode() != resumed.core.encode() || edited.core.country_soldiers(0) != 100 ||
+                edited.max_abs_reconcile || resumed.max_abs_reconcile)
+                ST_CHECK(false, "in-flight custody or replay mismatch on " + std::to_string(day));
+        }
+        ST_CHECK(strength() == 20 && edited.core._corps.front().id == id && edited.core._corps.front().incoming.empty(),
+            "reduced quota returns all surplus without deleting personnel: " + std::to_string(strength()));
+    }
     const auto members = c._corps[0].armies;
     const auto before_loss = c.ledger_stock_total();
     const auto returned = c._ledger_returned;
