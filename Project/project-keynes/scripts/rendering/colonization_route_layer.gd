@@ -38,11 +38,15 @@ var _registry_country := 0
 var _registry_rows: Array = []
 var _placement := {}
 var _house := 0
+var _quote_token := 0
 
 func set_family_overlay(context: Dictionary) -> void:
 	_overlay = int(context.get("layer", 0))
-	if _house != context.get("family", 0) or _selected_target != context.get("target_cell", -1):
-		_placement.clear()
+	var token := int(context.get("quote_token", 0))
+	if _is_quote and (_house != context.get("family", 0) or _quote_token != token \
+			or _selected_source != context.get("selected_source", -1) or _selected_target != context.get("target_cell", -1)):
+		clear_route()
+	_quote_token = token
 	_house = int(context.get("family", 0))
 	_refresh_locations()
 
@@ -96,7 +100,10 @@ func _ready() -> void:
 
 func set_context(map: MapData, clock: WorldClock, hex_size: float,
 		wrap_period: float) -> void:
-	if map != _map: publish_registry({})
+	if map != _map:
+		clear_route()
+		clear_planning_context()
+		publish_registry({})
 	_map = map
 	_clock = clock
 	_hex_size = hex_size
@@ -124,8 +131,14 @@ func clear_planning_context() -> void:
 
 
 func show_quote(detail: Dictionary) -> void:
+	# A sibling branch can share both the house and destination. Only the
+	# current signed selection can replace the map, never a delayed response.
+	if _quote_token <= 0 or detail.get("quote_token") != _quote_token \
+			or detail.get("source_cell") != _selected_source or detail.get("target_cell") != _selected_target \
+			or detail.get("family_handle") != _house or detail.get("placement", {}).get("target_cell", _selected_target) != _selected_target:
+		return
 	_is_quote = true
-	_placement = detail.get("placement", {}).duplicate(true) if detail.get("family_handle", 0) == _house else {}
+	_placement = detail.get("placement", {}).duplicate(true)
 	_display_cost = 0.0
 	_route = detail.get("route_cells", PackedInt32Array())
 	_cumulative = detail.get("cumulative_costs", PackedInt32Array())

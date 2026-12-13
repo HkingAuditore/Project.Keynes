@@ -237,6 +237,9 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 		if not planner._detail_valid or planner._target_cell != cell: continue
 		var quote: Dictionary = planner._selected_quote
 		if not check(quote.get("placement", {}).get("stable_id") == stable and quote.target_cell == cell, "target has a current signed quote"): return
+		var layer := ui._colonization_route as ColonizationRouteLayer
+		check(layer._route == quote.route_cells and not layer._route.is_empty() and layer._placement.get("stable_id") == stable
+			and layer._placement.get("target_cell") == cell, "real map receives the selected route and only its placement")
 		planner._population.value = 2
 		while planner._pending_quote_reads.has(&"detail") and Time.get_ticks_msec() < until: await process_frame
 		if not check(planner._detail_valid and planner._population.value == 2, "quote for two before saving this draft"): return

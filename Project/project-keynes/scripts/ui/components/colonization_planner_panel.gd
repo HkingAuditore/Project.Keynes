@@ -314,6 +314,7 @@ func set_command_result(result: Dictionary) -> void:
 		_detail_valid = false
 		_start.disabled = true
 		_plans.preview({})
+		_publish_planning_context()
 		if _state.view_expeditions_button != null:
 			_state.view_expeditions_button.visible = true
 		_feedback.text = message if not message.is_empty() else "已派出"
@@ -741,7 +742,6 @@ func _planning_sources() -> PackedInt32Array:
 		sources.append(_source_filter)
 	return sources
 
-
 func _publish_planning_context() -> void:
 	if not visible:
 		return
@@ -750,12 +750,13 @@ func _publish_planning_context() -> void:
 	for cell in sources:
 		parts.append(str(int(cell)))
 	var family := int(_selected_quote.get("family_handle", _state.requested_house))
-	var identity := "%s|%d|%d|%d|%d" % ["+".join(parts), _source_filter, _target_cell, family, _plans.layer]
+	var token := int(_selected_quote.get("quote_token", 0)) if _detail_valid and _current_tab == "quotes" else 0
+	var identity := "%s|%d|%d|%d|%d|%d" % ["+".join(parts), _source_filter, _target_cell, family, _plans.layer, token]
 	if identity == _planning_identity:
 		return
 	_planning_identity = identity
 	planning_context_changed.emit({
-		"layer": _plans.layer,
+		"layer": _plans.layer, "quote_token":token,
 		"family":family, "sources": sources,
 		"selected_source": _source_filter,
 		"target_cell": _target_cell,

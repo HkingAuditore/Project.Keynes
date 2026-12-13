@@ -127,6 +127,7 @@ class DispatchStub extends RefCounted:
 		var target := (_token % 10000000) / 100000
 		return {"ok": true, "travel_days": 4, "busy": busy, "quote_token":_token,
 			"target_cell":target, "family_handle":_token % 1000 + int(stale),
+			"source_cell":(_token / 1000) % 100, "route_cells":PackedInt32Array([(_token / 1000) % 100, target]),
 			"placement":{"target_cell":target, "known":false, "stable_id":_token % 1000 + 100},
 			"kit_place_buildings": true,
 			"kit_building_ids": PackedInt32Array([1]),
@@ -161,6 +162,7 @@ func _run() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.mode = Window.MODE_WINDOWED
 		root.position = Vector2i(-32000, -32000)
+	await _route_identity_case()
 	await _draft_intent_case()
 	await _comparison_case()
 	await _inline_mode_case()
@@ -323,6 +325,55 @@ func _roster_mode_case() -> void:
 	_expect("a dispatch from the roster entry is submitted",
 		sent.size() == 1 and int(sent[0].get("target_cell", -1)) == 26)
 	panel.queue_free()
+	await process_frame
+
+
+func _route_identity_case() -> void:
+	var stub := DispatchStub.new()
+	var panel := _make_panel(stub)
+	var layer := ColonizationRouteLayer.new()
+	root.add_child(layer)
+	panel.planning_context_changed.connect(func(ctx: Dictionary):
+		if ctx.is_empty():
+			layer.clear_planning_context()
+			return
+		layer.set_family_overlay(ctx)
+		layer.set_planning_context(ctx.sources, ctx.selected_source, ctx.target_cell))
+	panel.route_requested.connect(layer.show_quote)
+	panel.route_cleared.connect(layer.clear_route)
+	panel.open_target(22, 11, 3)
+	var first: Dictionary = panel._selected_quote.duplicate(true)
+	_expect("first signed route reaches map", layer._route == PackedInt32Array([3,22]) and layer._placement.get("stable_id") == 111)
+	panel._plans.activate(100003)
+	_expect("changing layer alone preserves the signed projection", layer._placement.get("stable_id") == 111)
+	stub.stale = true
+	panel.open_target(22, 11, 8)
+	_expect("same house and target with a different source drops former route before detail", not panel._detail_valid and layer._placement.is_empty() and layer._route.is_empty())
+	stub.stale = false
+	panel._refresh_selected_kit()
+	layer.show_quote(first)
+	_expect("old source response cannot overwrite a newer route", layer._route == PackedInt32Array([8,22]))
+	var prior: Dictionary = panel._selected_quote.duplicate(true)
+	stub.revision += 1
+	panel._show_quotes()
+	prior.placement.stable_id = 909
+	layer.show_quote(prior)
+	_expect("same-route stale token cannot overwrite renewed detail", layer._placement.get("stable_id") == 111 and panel._selected_quote.quote_token != prior.quote_token)
+	var fresh: Dictionary = panel._selected_quote.duplicate(true)
+	panel._on_tab_selected("expeditions")
+	layer.show_expedition({"route_cells":PackedInt32Array([3,24]), "route_cost":1, "due_day":3})
+	layer.show_quote(fresh)
+	_expect("a late valid quote cannot replace the expedition on the progress tab", layer._route == PackedInt32Array([3,24]) and layer._placement.is_empty())
+	panel._on_tab_selected("quotes")
+	_expect("returning to planning restores the signed route", layer._route == PackedInt32Array([8,22]) and layer._placement.get("stable_id") == 111)
+	stub.stale = true
+	panel._refresh_selected_kit()
+	_expect("loss of valid detail clears both the path and collaboration", layer._route.is_empty() and layer._placement.is_empty())
+	panel.close_panel()
+	layer.show_quote(first)
+	_expect("late quote cannot resurrect a closed map overlay", not layer.visible and layer._route.is_empty())
+	panel.queue_free()
+	layer.queue_free()
 	await process_frame
 
 
