@@ -7,14 +7,7 @@ var mods: Dictionary
 var profile: Dictionary
 
 func _run_all() -> void:
-	catalog = EconomyCatalogScript.compile_native_catalog()
-	effects = EffectDomainCatalogScript.build().compile_native_catalog()
-	mods = ModifierCatalogScript.load_default().compile_native_catalog()
-	for data in [catalog, effects, mods]:
-		_expect("official catalog compiled", data.get("ok", false))
-		data.erase("ok")
-	profile = load("res://data/economy/default_economy.tres").to_native_profile()
-	profile.family_founding_choice_mode = "PLAYER"
+	_compile_pool()
 	if not _failures: _canals()
 	if not _failures: _loom()
 	if not _failures: _diaspora()
@@ -46,9 +39,7 @@ func _advance(ext: Object, day: int) -> bool:
 
 
 func _canals() -> void:
-	var ext := _setup_world(catalog, effects, mods, 2, 61, "PLAYER", [0, 1], [0], 14, false,
-		PackedStringArray(["tech.gathering"]), 29, profile)
-	_bootstrap_multi_cell_founder(ext, catalog, 2, 0, "gathering_ground", "gathering_ground", 220, 220, 80, true)
+	var ext := _boot_canals()
 	_pick(ext, 0, 1, "shared_water", 0, 1)
 	_pick(ext, 1, 1, "valley_farm", 0, 2)
 	var rain: int = ext.register_component(&"cell_weather_precip", 0, 1, false)
@@ -81,10 +72,7 @@ func _rule(ext: Object, house: int, cell: int, key: String) -> Dictionary:
 
 
 func _loom() -> void:
-	var techs := PackedStringArray(["tech.early_trade", "tech.gathering", "tech.wild_flax_collection",
-		"tech.fiber_twisting", "tech.stone_tools"])
-	var ext := _setup_world(catalog, effects, mods, 3, 91, "PLAYER", [0, 1, 2], [1], 14, false, techs, 2, profile, 1)
-	bootstrap_markets(ext, catalog, true, 2500, 300)
+	var ext := _boot_loom()
 	_pick(ext, 1, 1, "crossroads_emporium", 0, 1)
 	var arrivals := 0
 	var boosted := 0
@@ -117,26 +105,7 @@ func _loom() -> void:
 
 
 func _diaspora() -> void:
-	var ext := _setup_world(catalog, effects, mods, 3, 49, "PLAYER", [0], [0], 14, false,
-		PackedStringArray(["tech.gathering"]), 2, profile, 2)
-	var map: Object = _map_stubs.back()
-	map.explored_arr = PackedByteArray([1, 1, 1])
-	map.visible_arr = PackedByteArray([1, 1, 1])
-	var owner := int(catalog.signature_keys.find("forager|default"))
-	var merchant := int(catalog.signature_keys.find("merchant|default"))
-	var camp := int(catalog.building_type_ids.find("gathering_ground"))
-	var stock := PackedInt64Array()
-	stock.resize(3 * catalog.good_ids.size())
-	stock.fill(100000000)
-	var boot: Dictionary = ext.bootstrap_economy({
-		"cell_indices":PackedInt32Array([0, 0]), "signature_ids":PackedInt32Array([owner, merchant]),
-		"population":PackedInt64Array([500, 100]), "funds":PackedInt64Array([1000000000000000, 1000000000000000]),
-		"forced_named_cells":PackedInt32Array([0])}, {
-		"stock":stock, "building_cells":PackedInt32Array([0]), "building_type_ids":PackedInt32Array([camp]),
-		"building_owner_signature_ids":PackedInt32Array([owner]), "building_counts":PackedInt64Array([400]),
-		"founder_family_cells":PackedInt32Array([0]), "founder_family_building_type_ids":PackedInt32Array([camp]),
-		"founder_family_owner_signature_ids":PackedInt32Array([owner])})
-	_expect("one origin and two open cells", boot.get("ok", false))
+	var ext := _boot_diaspora()
 	_pick(ext, 0, 1, "colonial_tribute", 0, 1)
 	for day in 190:
 		if day == 2: _pick(ext, 0, 2, "expansionism", 2, 2)
@@ -162,12 +131,7 @@ func _claim(ext: Object, house: int, peer: int) -> void:
 	if _failures: return
 	for day in range(190, start.arrival_day + 1):
 		if not _advance(ext, day): return
-		ext.dispatch_effect_native_economy()
-		ext.dispatch_effect_native_country()
-		ext.run_country_slice({"day_index":day})
-		ext.ack_effect_native_country()
-		ext.dispatch_effect_native_economy()
-		ext.ack_effect_native_economy()
+		_claim_step(ext, day)
 		var row := _rule(ext, house, 0, "diaspora")
 		if _failures: return
 		if day == start.arrival_day: print(day, " ", row)
@@ -180,3 +144,62 @@ func _claim(ext: Object, house: int, peer: int) -> void:
 	var settled := _rule(ext, house, 0, "diaspora")
 	_expect("no repeat on the next committed day", not settled.is_empty() and settled.stacks == 1
 		and settled.expiry_day == 463 and not ext.get_family_expeditions(country, 0, 64).expedition_handles.has(start.expedition_handle))
+
+
+func _compile_pool() -> void:
+	catalog = EconomyCatalogScript.compile_native_catalog()
+	effects = EffectDomainCatalogScript.build().compile_native_catalog()
+	mods = ModifierCatalogScript.load_default().compile_native_catalog()
+	for data in [catalog, effects, mods]:
+		_expect("official catalog compiled", data.get("ok", false))
+		data.erase("ok")
+	profile = load("res://data/economy/default_economy.tres").to_native_profile()
+	profile.family_founding_choice_mode = "PLAYER"
+
+
+func _boot_canals() -> Object:
+	var ext := _setup_world(catalog, effects, mods, 2, 61, "PLAYER", [0, 1], [0], 14, false,
+		PackedStringArray(["tech.gathering"]), 29, profile)
+	_bootstrap_multi_cell_founder(ext, catalog, 2, 0, "gathering_ground", "gathering_ground", 220, 220, 80, true)
+	return ext
+
+
+func _boot_loom() -> Object:
+	var techs := PackedStringArray(["tech.early_trade", "tech.gathering", "tech.wild_flax_collection",
+		"tech.fiber_twisting", "tech.stone_tools"])
+	var ext := _setup_world(catalog, effects, mods, 3, 91, "PLAYER", [0, 1, 2], [1], 14, false, techs, 2, profile, 1)
+	bootstrap_markets(ext, catalog, true, 2500, 300)
+	return ext
+
+
+func _boot_diaspora() -> Object:
+	var ext := _setup_world(catalog, effects, mods, 3, 49, "PLAYER", [0], [0], 14, false,
+		PackedStringArray(["tech.gathering"]), 2, profile, 2)
+	var map: Object = _map_stubs.back()
+	map.explored_arr = PackedByteArray([1, 1, 1])
+	map.visible_arr = PackedByteArray([1, 1, 1])
+	var owner := int(catalog.signature_keys.find("forager|default"))
+	var merchant := int(catalog.signature_keys.find("merchant|default"))
+	var camp := int(catalog.building_type_ids.find("gathering_ground"))
+	var stock := PackedInt64Array()
+	stock.resize(3 * catalog.good_ids.size())
+	stock.fill(100000000)
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices":PackedInt32Array([0, 0]), "signature_ids":PackedInt32Array([owner, merchant]),
+		"population":PackedInt64Array([500, 100]), "funds":PackedInt64Array([1000000000000000, 1000000000000000]),
+		"forced_named_cells":PackedInt32Array([0])}, {
+		"stock":stock, "building_cells":PackedInt32Array([0]), "building_type_ids":PackedInt32Array([camp]),
+		"building_owner_signature_ids":PackedInt32Array([owner]), "building_counts":PackedInt64Array([400]),
+		"founder_family_cells":PackedInt32Array([0]), "founder_family_building_type_ids":PackedInt32Array([camp]),
+		"founder_family_owner_signature_ids":PackedInt32Array([owner])})
+	_expect("one origin and two open cells", boot.get("ok", false))
+	return ext
+
+
+func _claim_step(ext: Object, day: int) -> void:
+	ext.dispatch_effect_native_economy()
+	ext.dispatch_effect_native_country()
+	ext.run_country_slice({"day_index":day})
+	ext.ack_effect_native_country()
+	ext.dispatch_effect_native_economy()
+	ext.ack_effect_native_economy()

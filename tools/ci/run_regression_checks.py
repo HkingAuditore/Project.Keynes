@@ -90,6 +90,7 @@ TESTS = (
     "tests/family/family_planning_continuity_test.gd",
     "tests/family/family_branch_base_rules_test.gd",
     "tests/family/family_full_pool_test.gd",
+    "tests/family/family_build_playground_test.gd",
     "tests/family/family_loom_shipments_test.gd",
     "tests/family/family_rain_pulse_test.gd",
     "tests/family/family_diaspora_settlement_test.gd",

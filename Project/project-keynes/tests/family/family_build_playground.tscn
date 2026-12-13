@@ -1,0 +1,305 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="1"]
+[ext_resource type="Script" path="res://scripts/ui/components/family_crest.gd" id="2"]
+
+[sub_resource type="StyleBoxFlat" id="Paper"]
+bg_color = Color(0.955, 0.903, 0.785, 1)
+border_color = Color(0.72, 0.54, 0.29, 1)
+border_width_top = 3
+content_margin_left = 24.0
+content_margin_right = 24.0
+content_margin_top = 14.0
+content_margin_bottom = 14.0
+
+[sub_resource type="StyleBoxFlat" id="Ink"]
+bg_color = Color(0.134, 0.192, 0.19, 1)
+content_margin_left = 24.0
+content_margin_right = 24.0
+content_margin_top = 18.0
+content_margin_bottom = 18.0
+
+[node name="Trial" type="ColorRect"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1")
+color = Color(0.065, 0.098, 0.102, 1)
+
+[node name="Page" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 30.0
+offset_right = -30.0
+offset_top = 20.0
+offset_bottom = -20.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 12
+
+[node name="Nav" type="HBoxContainer" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Page/Nav"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.79, 0.45, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 28
+text = "家族构筑  /  三局试演"
+size_flags_horizontal = 3
+
+[node name="Route0" type="Button" parent="Page/Nav"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "商路织造"
+custom_minimum_size = Vector2(120, 44)
+
+[node name="Route1" type="Button" parent="Page/Nav"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "联渠共耕"
+custom_minimum_size = Vector2(120, 44)
+
+[node name="Route2" type="Button" parent="Page/Nav"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "同乡远拓"
+custom_minimum_size = Vector2(120, 44)
+
+[node name="Restart" type="Button" parent="Page/Nav"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "重开此局"
+custom_minimum_size = Vector2(120, 44)
+
+[node name="Leave" type="Button" parent="Page/Nav"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "退出"
+custom_minimum_size = Vector2(120, 44)
+
+[node name="Body" type="HBoxContainer" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="Sheet" type="PanelContainer" parent="Page/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.7
+theme_override_styles/panel = SubResource("Paper")
+
+[node name="Notes" type="VBoxContainer" parent="Page/Body/Sheet"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Chapter" type="Label" parent="Page/Body/Sheet/Notes"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.52, 0.15, 0.08, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 26
+
+
+[node name="Hint" type="Label" parent="Page/Body/Sheet/Notes"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.19, 0.14, 0.11, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 18
+autowrap_mode = 3
+
+[node name="Scene" type="TextureRect" parent="Page/Body/Sheet/Notes"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+expand_mode = 1
+stretch_mode = 6
+custom_minimum_size = Vector2(0,70)
+
+[node name="Houses" type="ScrollContainer" parent="Page/Body/Sheet/Notes"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 1.3
+horizontal_scroll_mode = 0
+
+[node name="Table" type="VBoxContainer" parent="Page/Body/Sheet/Notes/Houses"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="House0" type="HBoxContainer" parent="Page/Body/Sheet/Notes/Houses/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Seal0" type="Control" parent="Page/Body/Sheet/Notes/Houses/Table/House0"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("2")
+custom_minimum_size = Vector2(62, 62)
+size_flags_vertical = 4
+
+[node name="Info0" type="VBoxContainer" parent="Page/Body/Sheet/Notes/Houses/Table/House0"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Name0" type="Label" parent="Page/Body/Sheet/Notes/Houses/Table/House0/Info0"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.52, 0.15, 0.08, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3
+
+[node name="Rule0" type="Label" parent="Page/Body/Sheet/Notes/Houses/Table/House0/Info0"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.19, 0.14, 0.11, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="House1" type="HBoxContainer" parent="Page/Body/Sheet/Notes/Houses/Table"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Seal1" type="Control" parent="Page/Body/Sheet/Notes/Houses/Table/House1"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("2")
+custom_minimum_size = Vector2(62, 62)
+size_flags_vertical = 4
+
+[node name="Info1" type="VBoxContainer" parent="Page/Body/Sheet/Notes/Houses/Table/House1"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Name1" type="Label" parent="Page/Body/Sheet/Notes/Houses/Table/House1/Info1"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.52, 0.15, 0.08, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 20
+autowrap_mode = 3
+
+[node name="Rule1" type="Label" parent="Page/Body/Sheet/Notes/Houses/Table/House1/Info1"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.19, 0.14, 0.11, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+
+[node name="Ledger" type="PanelContainer" parent="Page/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_styles/panel = SubResource("Ink")
+
+[node name="Log" type="VBoxContainer" parent="Page/Body/Ledger"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Date" type="Label" parent="Page/Body/Ledger/Log"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.79, 0.45, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 24
+
+
+[node name="Headline" type="Label" parent="Page/Body/Ledger/Log"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.92, 0.81, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 21
+autowrap_mode = 3
+
+[node name="Progress" type="ProgressBar" parent="Page/Body/Ledger/Log"]
+unique_name_in_owner = true
+layout_mode = 2
+show_percentage = false
+custom_minimum_size = Vector2(0, 10)
+
+[node name="Events" type="Label" parent="Page/Body/Ledger/Log"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.79, 0.45, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 17
+text = "结算记录    /    近期"
+
+[node name="Journal" type="ScrollContainer" parent="Page/Body/Ledger/Log"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Entries" type="Label" parent="Page/Body/Ledger/Log/Journal"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.92, 0.81, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+size_flags_horizontal = 3
+theme_override_constants/line_spacing = 5
+
+[node name="Footer" type="HBoxContainer" parent="Page"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Notice" type="Label" parent="Page/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.97, 0.92, 0.81, 1)
+theme_override_colors/font_outline_color = Color(0,0,0,0)
+theme_override_colors/font_shadow_color = Color(0,0,0,0)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.5
+
+[node name="Day" type="Button" parent="Page/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "推进一日"
+custom_minimum_size = Vector2(120, 44)
+
+[node name="Forward" type="Button" parent="Page/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "开始"
+custom_minimum_size = Vector2(120, 44)
+size_flags_horizontal = 3
