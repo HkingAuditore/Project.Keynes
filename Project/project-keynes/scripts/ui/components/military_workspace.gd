@@ -30,6 +30,7 @@ var _reserve := preload("res://scripts/ui/components/military/military_reserve_p
 var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
 var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
 var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
+var _digest := preload("res://scripts/ui/components/military/military_corps_digest.gd").new()
 var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
@@ -96,12 +97,11 @@ var _summoned := false
 @onready var _barracks_caption: Label = %BarracksCaption
 @onready var _barracks_table: DossierLedgerTable = %BarracksTable
 @onready var _training_card: PanelContainer = %TrainingCard
-@onready var _training_caption: Label = %TrainingCaption
+@onready var _training_caption: Button = %TrainingCaption
 @onready var _training_table: DossierLedgerTable = %TrainingTable
 
-@onready var _army_caption: Label = %ArmyCaption
+@onready var _army_caption: Button = %ArmyCaption
 @onready var _army_table: DossierLedgerTable = %ArmyTable
-@onready var _army_empty: Control = %ArmyEmpty
 @onready var _convoy_caption: Label = %ConvoyCaption
 @onready var _convoy_table: DossierLedgerTable = %ConvoyTable
 @onready var _procurement_label: Label = %ProcurementLabel
@@ -120,9 +120,16 @@ func _ready() -> void:
 	%OverviewPage.add_child(_alerts)
 	%OverviewPage.move_child(_alerts, 0)
 	_alerts.inspect.connect(_inspect_alert)
-	_pages["corps"] = _corps_page
-	%ArmiesPage.get_parent().add_child(_corps_page)
-	_corps_page.visible = false
+	%OverviewGrid.add_child(_digest)
+	_digest.corps_requested.connect(open_corps)
+	_overview_insights.item_activated.connect(_inspect_readiness)
+	_pages["corps"] = %CorpsChapter
+	%CorpsChapter.add_child(_corps_page)
+	%CorpsChapter.move_child(_corps_page, 0)
+	_corps_page.army_requested.connect(_open_army_dossier)
+	for link: Button in [_army_caption, _training_caption]:
+		MilitaryPaperStyle.ink_link(link)
+		link.toggled.connect(func(_pressed): _refresh_now())
 	_corps_page.submit = _request
 	_corps_page.deployment_requested.connect(_deploy_corps)
 	_mobilization.submit = _request
@@ -190,7 +197,7 @@ func _ready() -> void:
 	_bind_forces()
 	_bind_armies()
 	_bind_war()
-	var kpi_targets := ["forces", "forces", "armies", "armies"]
+	var kpi_targets := ["forces", "forces", "morale", "armies"]
 	for card in _kpi_row.get_children():
 		var idx := card.get_index()
 		(card as DossierKpiCard).dense = true
@@ -270,7 +277,7 @@ func _bind_armies() -> void:
 		{"id": "power", "label": "攻 / 防", "kind": "text", "width": 78.0, "optional": true},
 		{"id": "morale", "label": "士气", "kind": "bar", "width": 112.0},
 		{"id": "supply", "label": "补给", "kind": "bar", "width": 112.0, "optional": true},
-		{"id": "actions", "label": "", "kind": "actions", "width": 68.0, "sortable": false},
+		{"id": "actions", "label": "", "kind": "actions", "width": 36.0, "sortable": false},
 	], "heads")
 	_convoy_table.empty_text = ""
 	_convoy_table.row_selected.connect(_on_convoy_selected)
@@ -338,6 +345,9 @@ func _size_chapter_nav() -> void:
 # ── shell API (CountryPanel) ────────────────────────────────────────────
 
 func set_model(model: Dictionary) -> void:
+	if is_node_ready():
+		_army_caption.set_pressed_no_signal(false)
+		_training_caption.set_pressed_no_signal(false)
 	_pending_model = model if model != null else {}
 	_refresh_pending = true
 	_signatures.clear()
@@ -431,21 +441,29 @@ func open_corps(id: int) -> bool:
 
 
 func _deploy_corps(id: int) -> void:
-	var snap: Dictionary = _vm.snapshot()
-	for group in snap.get("corps", []):
-		if group.id != id or group.closing:
-			continue
-		for line in snap.get("fronts", []):
-			if group.front_id and line.front_id != group.front_id:
-				continue
-			if open_front_command(line.war_id, line.front_id):
-				_front_command.focus_corps(id)
-			return
+	_flush_pending_refresh()
+	if not _front_command.begin_deployment(_vm, id, _corps_page, open_front_command):
+		_flash("当前没有可用战线", true)
 
 
 func focus_army(army_handle: int) -> void:
 	_selected_army = army_handle
-	select_chapter("armies")
+	_army_caption.set_pressed_no_signal(true)
+	select_chapter("corps")
+	_viewport.ensure_control_visible.call_deferred(_army_caption)
+
+
+func _inspect_readiness(item: Dictionary) -> void:
+	match item.id:
+		"equipment":
+			_training_caption.set_pressed_no_signal(true)
+			select_chapter("forces")
+			_viewport.ensure_control_visible.call_deferred(_training_caption)
+		"morale": focus_army(_selected_army)
+		"supply": open_logistics(0)
+		_:
+			select_chapter("forces")
+			_viewport.scroll_vertical = 0
 
 
 ## A map edge is transient. Never silently redirect a vanished front to the
@@ -515,6 +533,7 @@ func _refresh_now() -> void:
 			_refresh_forces()
 		"corps":
 			_corps_page.refresh(_vm)
+			_refresh_armies()
 		"armies":
 			_reserve.refresh(_vm)
 			_refresh_armies()
@@ -606,6 +625,7 @@ func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
 
 func _refresh_overview() -> void:
 	_alerts.refresh(_vm.snapshot())
+	_digest.refresh(_vm.snapshot())
 	var data: Dictionary = _vm.build("overview")
 	var kpis: Array = data.get("kpis", [])
 	var cards := _kpi_row.get_children()
@@ -617,7 +637,11 @@ func _refresh_overview() -> void:
 		_deployment_bar.set_segments("部署", data.deployment, String(data.deployment_total))
 		_spend_bar.set_segments("军费分项（30 日均）", data.spend, "", true)
 
+	# Dense KPIs show only national totals. Keep actionable exceptions visible.
 	var insights: Array = data.insights
+	var actions := {"equipment": "查看训练队列", "morale": "查看部队档案", "supply": "查看后勤"}
+	for item in insights:
+		item["action"] = actions.get(item.id, "查看动员")
 	%InsightNote.visible = not insights.is_empty()
 	if _changed("overview_insights", insights):
 		_overview_insights.set_items(insights)
@@ -637,7 +661,9 @@ func _refresh_overview() -> void:
 func _on_kpi_input(event: InputEvent, target_chapter: String) -> void:
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_LEFT:
-		select_chapter(target_chapter)
+		if target_chapter == "morale": focus_army(_selected_army)
+		elif target_chapter == "armies": open_logistics(0)
+		else: select_chapter(target_chapter)
 
 
 # ── forces ──────────────────────────────────────────────────────────────
@@ -685,11 +711,14 @@ func _refresh_forces() -> void:
 		_apply_barracks(_forces.barracks)
 	var training: Array = _forces.get("training", [])
 	_training_card.visible = not training.is_empty()
-	_training_table.visible = not training.is_empty()
+	if training.is_empty(): _training_caption.set_pressed_no_signal(false)
+	_training_table.visible = _training_caption.button_pressed
 	_training_caption.visible = not training.is_empty()
 	(%ForcesGrid as GridContainer).columns = 1 if (_narrow or training.is_empty()) else 2
 	if not training.is_empty():
-		_training_caption.text = String(_forces.get("training_caption", ""))
+		var waiting := training.filter(func(row): return not row.ready).size()
+		_training_caption.text = ("▾  " if _training_table.visible else "▸  ") + String(_forces.training_caption) + (
+			"　%d 笔待装备" % waiting if waiting else "")
 	if _changed("training", _forces.training):
 		_apply_training(_forces.training)
 

@@ -41,6 +41,8 @@ var _orders := OptionButton.new()
 var _lines := {}
 var _groups := {}
 var _nation := 0
+var _destination_menu: PopupMenu
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 
 
 func _ready() -> void:
@@ -184,9 +186,97 @@ func refresh(vm, war: int, chart_rows: Variant = null) -> void:
 	_show_selection()
 
 
+## Called from the corps page, while this chapter is still hidden. A posting is
+## an explicit destination (including a broken contact that can still recall).
+## Only an unassigned corps needs to choose among active lines across wars.
+func begin_deployment(vm: MilitaryViewModel, corps_id: int, page, open_front: Callable) -> bool:
+	if is_instance_valid(_destination_menu):
+		_destination_menu.hide()
+		_destination_menu = null
+	if not vm.available() or corps_id <= 0 or page._selected != corps_id or not open_front.is_valid():
+		return false
+	var snap := vm.snapshot()
+	if not snap.get("country", 0):
+		return false
+	var posting := _posting(snap, corps_id)
+	if posting < 0:
+		return false
+	var choices: Array[Dictionary] = []
+	for line in snap.get("fronts", []):
+		if line.war_id <= 0 or line.front_id <= 0:
+			continue
+		if posting == line.front_id or (not posting and line.active):
+			choices.append({"war_id": line.war_id, "front_id": line.front_id})
+	if choices.is_empty():
+		return false
+	if choices.size() == 1:
+		return _open_destination(choices[0], corps_id, open_front)
+	var anchor: Button = page._deployment
+	if not anchor.is_visible_in_tree():
+		return false
+	var menu := PopupMenu.new()
+	_destination_menu = menu
+	anchor.add_child(menu)
+	menu.popup_hide.connect(menu.queue_free)
+	menu.index_pressed.connect(_choose_destination.bind(menu, vm, snap.country, corps_id, page, open_front))
+	var paper := MilitaryPaperStyle.leaf()
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		paper.set_content_margin(side, 12)
+	menu.add_theme_stylebox_override("panel", paper)
+	menu.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+	if TouchUI.is_touch():
+		TouchUI.raise_popup_items(menu, TouchUI.units(44.0))
+	var opponents := {}
+	for war in vm.war_cards():
+		opponents[war.id] = war.enemy_name
+	for choice in choices:
+		var enemy: String = opponents.get(choice.war_id, "战争 #%d" % choice.war_id)
+		var zone: String = page._zones.get(choice.front_id, "战线")
+		menu.add_item("%s　·　%s #%d" % [enemy, zone, choice.front_id])
+		menu.set_item_metadata(menu.item_count - 1, choice)
+	var below := Vector2(0, anchor.size.y)
+	var placement := anchor.get_global_transform_with_canvas() if menu.is_embedded() else anchor.get_screen_transform()
+	var pos := placement * below
+	menu.popup(Rect2i(Vector2i(pos), Vector2i.ZERO))
+	return true
+
+
+static func _posting(snap: Dictionary, corps_id: int) -> int:
+	for group in snap.get("corps", []):
+		if group.id == corps_id and not group.closing:
+			return group.front_id
+	return -1
+
+
+func _choose_destination(index: int, menu: PopupMenu, vm: MilitaryViewModel, country: int,
+		corps_id: int, page, open_front: Callable) -> void:
+	if menu != _destination_menu or index < 0 or index >= menu.item_count:
+		return
+	_destination_menu = null
+	var choice: Dictionary = menu.get_item_metadata(index)
+	menu.hide()
+	if not vm.available() or not page._deployment.is_visible_in_tree() or page._selected != corps_id or not open_front.is_valid():
+		return
+	var snap := vm.snapshot()
+	if snap.get("country") != country or _posting(snap, corps_id) != 0:
+		return
+	for line in snap.get("fronts", []):
+		if line.war_id == choice.war_id and line.front_id == choice.front_id and line.active:
+			_open_destination(choice, corps_id, open_front)
+			return
+
+
+func _open_destination(choice: Dictionary, corps_id: int, open_front: Callable) -> bool:
+	if not open_front.call(choice.war_id, choice.front_id) or not _groups.has(corps_id):
+		return false
+	focus_corps(corps_id)
+	return true
+
+
 func focus_corps(id: int) -> void:
 	for index in _corps.item_count:
 		if _corps.get_item_metadata(index) == id:
+			_batch._toggle.button_pressed = false
 			_corps.select(index)
 			_show_selection()
 			return
@@ -246,7 +336,7 @@ func _show_selection() -> void:
 		_summary.text += "\n" + "\n".join(delays)
 	_show_daily(line)
 	_summary.text = (_summary.text + supply_text(line, false)).strip_edges()
-	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。其他战线优先仅统计与同优先级分配相比减少的份额。"
+	_summary.tooltip_text = "缺口按物资分类。实发不等于抵达，就地订单待结算；完整收发见军需与后勤。"
 	match line.get("objective_notice", 0):
 		1: _summary.text += "\n目标已控制，军团按原战略继续执行。"
 		2: _summary.text += "\n原目标已不在本线，已恢复自动选择。"
@@ -260,7 +350,7 @@ func _show_selection() -> void:
 		_orders.set_item_disabled(index, not line.active or (index == line.order and not line.get("merged_from", 0)))
 	_report.show_line(line, selected)
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
-	_recall.disabled = selected.is_empty() or not selected.front_id
+	_recall.disabled = selected.get("front_id", 0) != line.front_id
 	_assign.visible = not _assign.disabled
 	_estimate.text = Batch.deployment_text([selected], line.front_id) if _assign.visible else ""
 	_estimate.visible = not _estimate.text.is_empty() and not _batch._toggle.button_pressed
@@ -270,7 +360,9 @@ func _show_selection() -> void:
 	if selected.is_empty():
 		_status.text = "请先创建军团"
 	else:
-		var destination := "战线 #%d" % selected.front_id if selected.front_id else "未派遣"
+		var destination := "战线 #%d" % selected.front_id if selected.front_id else "预备队"
+		if _assign.visible:
+			destination += " → #%d" % line.front_id
 		_status.text = "%s　·　实到 %d / %d 人" % [ACTIVITY[selected.activity], selected.actual_heads, selected.target_heads]
 		if selected.front_id != line.front_id: _status.text = destination + "　·　" + _status.text
 		if selected.incoming_heads: _status.text += "　在途 %d 人" % selected.incoming_heads
@@ -289,10 +381,16 @@ func _send(op: StringName, payload: Dictionary) -> void:
 
 
 func _deploy() -> void:
+	if _assign.disabled or not _lines.has(_id(_front)) or not _groups.has(_id(_corps)):
+		return
 	_send(&"military.corps.assign_front", {"front_id": _id(_front), "corps_id": _id(_corps)})
 
 
 func _return_home() -> void:
+	var front := _id(_front)
+	var group: Dictionary = _groups.get(_id(_corps), {})
+	if not _lines.has(front) or group.get("front_id", 0) != front:
+		return
 	_send(&"military.corps.recall", {"corps_id": _id(_corps)})
 
 
@@ -341,10 +439,6 @@ static func supply_text(line: Dictionary, include_daily := true) -> String:
 	var text := ""
 	for flow in line.get("supply_flow", []):
 		var order: bool = flow.requested or flow.dispatched or flow.local_orders or flow.remaining
-		if order:
-			text += "\n%s　净申请 %d" % [SUPPLY_CLASSES[flow.class_id], flow.requested]
-		if flow.dispatched: text += "　仓库实发 %d" % flow.dispatched
-		if flow.local_orders: text += "　就地订单 %d" % flow.local_orders
 		var reasons: Dictionary = flow.get("reasons", {})
 		var details := PackedStringArray()
 		var attributed := 0
@@ -352,6 +446,17 @@ static func supply_text(line: Dictionary, include_daily := true) -> String:
 			if reasons.get(code, 0) > 0:
 				attributed += reasons[code]
 				details.append("%s %d" % [SHORTAGES[code], reasons[code]])
+		# The command chart already shows real consumption. Keep only exceptions;
+		# split causes need the two distinct supply channels to explain the balance.
+		if not include_daily:
+			if not flow.remaining and details.is_empty():
+				continue
+			text += "\n" + SUPPLY_CLASSES[flow.class_id]
+		elif order:
+			text += "\n%s　净申请 %d" % [SUPPLY_CLASSES[flow.class_id], flow.requested]
+		if include_daily or details.size() > 1:
+			if flow.dispatched: text += "　仓库实发 %d" % flow.dispatched
+			if flow.local_orders: text += "　就地订单 %d" % flow.local_orders
 		if details.size() == 1 and attributed == flow.remaining:
 			text += "　缺口：" + details[0]
 		else:

@@ -8,9 +8,6 @@ const PlayerControllerScript = preload("res://scripts/game/player_controller.gd"
 
 # ── armies & logistics ─────────────────────────────────────────────────
 #
-# 这里只是索引：一行说明「哪支部队、多少人、还能不能打」，编成、补给天数、
-# 移动 / 军事控制 / 停止 / 解散都在军务档案面板里（点击行或「档案」按钮）。
-
 static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	var data: Dictionary = workspace._vm.build("armies", {"army": workspace._selected_army})
 	var rows: Array = data.get("rows", [])
@@ -18,13 +15,16 @@ static func _refresh_armies(workspace: MilitaryWorkspace) -> void:
 	var total := 0
 	for row in rows:
 		total += int(row.headcount)
-	workspace._army_caption.text = "%d 支 · %s 人" % [rows.size(), MilitaryTableRows._count(total)]
-	workspace._army_empty.visible = rows.is_empty()
+	if rows.is_empty(): workspace._army_caption.set_pressed_no_signal(false)
+	workspace._army_table.visible = workspace._army_caption.button_pressed
+	workspace._army_caption.text = ("▾  " if workspace._army_table.visible else "▸  ") + (
+		"部队档案　%d 支 · %s 人" % [rows.size(), MilitaryTableRows._count(total)])
 	workspace.get_node("%ArmyGrid").visible = not rows.is_empty()
-	if workspace._changed("army_rows", rows):
+	if workspace._army_table.visible and workspace._changed("army_rows", rows):
 		workspace._apply_army_rows(rows)
 	workspace._army_table.selected_id = workspace._selected_army
 	workspace._army_table.queue_redraw()
+	if workspace.current_chapter() != "armies": return
 	var convoys: Array = data.get("convoys", [])
 	var at_risk := convoys.filter(func(c): return float(c.risk) >= 0.25).size()
 	workspace._convoy_table.visible = not convoys.is_empty()

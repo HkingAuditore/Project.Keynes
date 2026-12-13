@@ -65,7 +65,7 @@ static func _apply_army_rows(_army_table, rows: Array) -> void:
 			else (mission if not mission.is_empty() else cell_text))
 		table_rows.append({
 			"id": int(row.handle),
-			"tooltip": "%s · %s\n%s%s\n点击打开军务档案并切换至地图指挥" % [String(row.name),
+			"tooltip": "%s · %s\n%s%s\n查看部队档案" % [String(row.name),
 				cell_text, mission,
 				("\n" + warning) if not warning.is_empty() else ""],
 			"cells": {
@@ -83,8 +83,6 @@ static func _apply_army_rows(_army_table, rows: Array) -> void:
 			"actions": [
 				{"id": "locate", "icon": "action.pin",
 					"tooltip": "在地图上定位这支部队"},
-				{"id": "dossier", "icon": "summary.overview",
-					"tooltip": "打开军务档案（编成 / 补给 / 指令）"},
 			],
 		})
 	_army_table.set_rows(table_rows)
