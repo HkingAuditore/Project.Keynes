@@ -27,7 +27,8 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         }
         review.set_ai_country(0, true);
         review._ai_next_decision_day[0] = 30;
-        review.run_country_ai(d);
+        std::vector<MilitaryIntent> requests;
+        review.run_country_ai(d, requests);
         int target_slot = -1;
         for (const auto &cmd : review._pending) if (cmd.op == MCMD_WAR_DECLARE) {
             target_slot = review.country_slot_for_handle(cmd.other);
@@ -66,7 +67,8 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
             sample.side[0].ration = mode == 1 ? 0 : MILITARY_Q16;
         }
         const auto before = review.encode();
-        review.run_country_ai(d);
+        std::vector<MilitaryIntent> requests;
+        review.run_country_ai(d, requests);
         auto issued = [&](int op, int tier) {
             for (const auto &cmd : review._pending)
                 if (cmd.country == handle_for(0) && cmd.effective_day == 31 && cmd.op == op && cmd.count == tier) return true;
@@ -81,7 +83,9 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         auto restored = sim.core;
         const bool loaded = restored.restore(before.data(), before.size(), sim.error);
         ST_CHECK(loaded, "cold-load AI review: " + sim.error);
-        restored.run_country_ai(d);
+        std::vector<MilitaryIntent> replay;
+        restored.run_country_ai(d, replay);
+        ST_CHECK(requests.size() == replay.size(), "AI issues the same number of construction orders");
         ST_CHECK(restored.encode() == review.encode(), "AI reads persisted journal, not publication-only reports");
     }
     auto aims = sim.core;

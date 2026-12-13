@@ -132,21 +132,10 @@ enum MilitaryIntentKind : uint16_t {
     // garrison path uses), `country_a` = the paying country. Appended after 13
     // so no existing kind is renumbered.
     MILITARY_INTENT_ARMY_PAY = 14,
-    // State building request (military-state-buildings-economy-integration 4.x).
-    // `state.build` is not a settlement: the bridge turns this request into a
-    // `queue_treasury_sponsored_build` call, and only a successful economy
-    // acceptance is echoed back as `MCMD_STATE_BUILD` for the core's own
-    // completion-day bookkeeping. Emitted by the AI (which has no command
-    // ingress of its own) and by any caller that only has the intent lane.
-    // cell, count = state building index, country_a = payer.
+    // One D+1 military construction or removal through Economy. count is
+    // the zero-based catalog index, country_a the owner. Only settlement
+    // can update the military schedule; admission is not a paid order.
     MILITARY_INTENT_STATE_BUILD = 15,
-    // State building removal (military-state-buildings-economy-integration 6.5).
-    // The mirror of 15: the bridge turns this request into a
-    // `queue_treasury_sponsored_demolish` call and only an accepted removal is
-    // echoed back as `MCMD_STATE_DEMOLISH` for the core's bookkeeping, so the
-    // economy ledger is always the first to change and the core can never
-    // report a demolition the ledger did not record.
-    // cell, count = state building index, country_a = owner. One unit per row.
     MILITARY_INTENT_STATE_DEMOLISH = 16,
     // Replacement snapshot of funded, unfilled procurement. cell=-1 clears
     // the previous snapshot; other rows name a real good (never a category).

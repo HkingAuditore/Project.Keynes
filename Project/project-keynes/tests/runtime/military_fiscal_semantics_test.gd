@@ -81,6 +81,7 @@ func _run() -> void:
 	_expect("eight nonzero post-save payments recorded", continued.size() == 8)
 	for row in continued:
 		_expect("post-save military payment conserved " + str(row.day), bool(row.conserved))
+	_expect("index zero uses the military construction queue without a premature echo", native.get("construction_bridge", false))
 	var checks: Dictionary = native.get("checks", {})
 	_expect("native edge cases recorded", checks.size() == 8)
 	for label in checks:

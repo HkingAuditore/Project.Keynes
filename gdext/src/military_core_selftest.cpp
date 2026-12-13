@@ -173,6 +173,7 @@ struct Sim {
     MilitaryWorldDigest dg;
     std::vector<MilitaryIntentReceipt> receipts;
     std::vector<MilitaryIntent> last;
+    std::vector<MilitaryCommand> scheduled_construction;
     std::vector<int64_t> enlist_by_cell;
     struct LedgerLot {
         int32_t cell = -1;
@@ -251,6 +252,13 @@ struct Sim {
     bool step() {
         last.clear();
         dg.day = day;
+        // The economy side retains admitted orders across a checkpoint and
+        // confirms the schedule only when its D+1 settlement succeeds.
+        for (auto &order : scheduled_construction) {
+            if (order.effective_day != day || !core.submit(order, error)) return false;
+            record_lot(order.cell, order.unit_to);
+        }
+        scheduled_construction.clear();
         publish_state_ledger();
         // Economy owns the soldier cohort count and Military reconciles against
         // it every day, so the synthetic digest has to expose what the "economy"
@@ -302,23 +310,14 @@ struct Sim {
                     receipts.push_back(r);
                     break;
                 case MILITARY_INTENT_STATE_BUILD: {
-                    // The bridge's state.build lane: accept the lot in the
-                    // ledger, then echo the bookkeeping command the way
-                    // `translate_military_intent` does.
-                    const int32_t building = static_cast<int32_t>(in.count);
-                    if (building >= 0 &&
-                        (size_t)building < core.catalog().state_buildings.size() &&
-                        core.catalog().state_buildings[(size_t)building].economy_building_id >= 0 &&
-                        in.cell >= 0) {
-                        record_lot(in.cell, building);
-                        MilitaryCommand echo;
-                        echo.op = MCMD_STATE_BUILD;
-                        echo.country = in.country_a;
-                        echo.cell = in.cell;
-                        echo.unit_to = building;
-                        echo.effective_day = day;
-                        std::string echo_error;
-                        core.submit(std::move(echo), echo_error);
+                    if (in.count >= 0 && uint64_t(in.count) < core.catalog().state_buildings.size() &&
+                        core.catalog().state_buildings[size_t(in.count)].economy_building_id >= 0 && in.cell >= 0) {
+                        auto &order = scheduled_construction.emplace_back();
+                        order.op = MCMD_STATE_BUILD;
+                        order.country = in.country_a;
+                        order.cell = in.cell;
+                        order.unit_to = static_cast<int32_t>(in.count);
+                        order.effective_day = day + 1;
                     }
                     break;
                 }
@@ -746,7 +745,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_performance_market_reuse(t, report)) return false;
     if (!test_performance_direct_wars(t, report)) return false;
     if (!test_performance_payroll_wars(t, report)) return false;
-    if (!test_idle(t, report)) return false;
+    if (!test_idle(t, report) || !test_ai_construction_boundary(t, report)) return false;
     if (!test_barracks_capacity_scale(t, report)) return false;
     if (!test_convoy_escort_scale(t, report)) return false;
     uint64_t h1 = 0, h2 = 0, w1 = 0, w2 = 0, a1 = 0, a2 = 0;

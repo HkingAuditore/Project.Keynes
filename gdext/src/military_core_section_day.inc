@@ -158,20 +158,6 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // Soldier losses from harsh-environment attrition drain into the batch.
     for (const MilitaryIntent &row : _attrition_intents) intents.push_back(row);
     _attrition_intents.clear();
-    // State building requests become economy construction orders in the bridge.
-    // `MCMD_STATE_BUILD` no longer settles anything itself, so a request that
-    // the treasury cannot pay for simply never turns into a lot.
-    for (const StateBuildRequest &request : _build_requests) {
-        if (request.country == 0 || request.cell < 0 || request.building < 0) continue;
-        MilitaryIntent intent;
-        intent.kind = MILITARY_INTENT_STATE_BUILD;
-        intent.cell = request.cell;
-        intent.country_a = request.country;
-        intent.count = request.building;
-        intent.source_id = 0x5354415445ull;   // "STATE"
-        intents.push_back(intent);
-    }
-    _build_requests.clear();
     run_area_missions(view);
     lap(8);
     const auto engagement_begin = intents.size();
@@ -209,7 +195,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     lap(16);
     run_reparations(view, intents);
     lap(17);
-    if (ai_decision_due(day)) run_country_ai(view);
+    if (ai_decision_due(day)) run_country_ai(view, intents);
     lap(18);
 
     if (cells > 0) _control_revision += 0;   // bumped by whoever mutates control

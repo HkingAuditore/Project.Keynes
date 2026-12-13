@@ -457,7 +457,7 @@ public:
     int64_t country_power(int32_t slot) const;
     int64_t annex_price_q16(int32_t receiver, const MilitaryWar &war) const;
     // military_core_ai.cpp
-    void run_country_ai(const MilitaryWorldDigest &digest);
+    void run_country_ai(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &intents);
     void set_ai_country(int32_t slot, bool ai) ;
 
     // ---- state (all saved unless marked derived)
@@ -608,23 +608,6 @@ public:
     std::vector<int32_t> _exploration_trail;
     std::vector<uint32_t> _exploration_trail_stamp;
     uint32_t _exploration_trail_gen = 1;
-    // (removed) A per-command cash staging vector used to hold a cash-only
-    // estimate of state building materials that MCMD_STATE_BUILD drained into
-    // SPEND_CASH. The economy's COMMAND_TREASURY_SPONSORED_BUILD owns that
-    // settlement now, so keeping the estimate would double-charge the treasury
-    // and would also bypass the goods ledger.
-    //
-    // State building requests queued during the AI pass, drained into
-    // MILITARY_INTENT_STATE_BUILD by step_day. The bridge pays for each request
-    // through the economy and echoes accepted lots back as MCMD_STATE_BUILD, so
-    // nothing is built without a settled bill.
-    struct StateBuildRequest {
-        uint64_t country = 0;
-        int32_t cell = -1;
-        int32_t building = -1;
-    };
-    std::vector<StateBuildRequest> _build_requests;
-
     // ---- derived performance indexes (appended by the perf pass; never
     // saved or hashed; rebuilt lazily after reset/restore). Helpers live in
     // military_core_internal.h / military_core_logistics.cpp.

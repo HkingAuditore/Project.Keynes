@@ -18,3 +18,42 @@ bool test_idle(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(!core2.should_run(2), "empty military ledger returns to idle");
     return true;
 }
+
+// Economy owns construction. A decision on D must leave the core on D so
+// a checkpoint cannot drop an unpublished request between D and D+1.
+bool test_ai_construction_boundary(const MilitaryTerrainInput &terrain, std::string &report) {
+    Sim sim;
+    ST_CHECK(sim.init(terrain, 4242), "AI construction checkpoint fixture");
+    sim.dg.country_annual_revenue[0] = 365000000;
+    sim.dg.country_soldier_living_cost[0] = 50000;
+    MilitaryCommand target; target.value = 50;
+    ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, target), "initial target for AI review");
+    ST_STEP(sim, 29);
+    sim.core.set_ai_country(0, true);
+    ST_STEP(sim, 31);
+    const auto requests = [](const Sim &run) {
+        std::vector<int32_t> cells;
+        for (const auto &intent : run.last) if (intent.kind == MILITARY_INTENT_STATE_BUILD &&
+            intent.country_a == handle_for(0) && intent.count == 0) cells.push_back(intent.cell);
+        return cells;
+    };
+    const auto on_review = requests(sim);
+    ST_CHECK(sim.lots.empty() && sim.scheduled_construction.size() == 1 &&
+        sim.scheduled_construction.front().effective_day == 31, "no free standing lot on AI admission");
+    const auto bytes = sim.core.encode();
+    auto cold = sim;
+    MilitaryCore fresh;
+    ST_CHECK(fresh.configure(make_catalog(), 4242, cold.error) && fresh.set_terrain(terrain, cold.error) &&
+        fresh.restore(bytes.data(), bytes.size(), cold.error), "AI day 30 restores: " + cold.error);
+    cold.core = std::move(fresh);
+    ST_STEP(sim, 32);
+    ST_STEP(cold, 32);
+    ST_CHECK(requests(sim) == requests(cold) && sim.core.encode() == cold.core.encode(),
+        "first day after AI checkpoint matches: live requests=" + std::to_string(requests(sim).size()) +
+        " restored=" + std::to_string(requests(cold).size()));
+    ST_CHECK(sim.lots.size() == 1 && cold.lots.size() == 1 && sim.lots.front().ready_day == 36 &&
+        cold.lots.front().ready_day == 36, "economy confirms one schedule on D31 in both runs");
+    ST_CHECK(on_review.size() == 1 && on_review.front() >= 0 && requests(sim).empty(),
+        "one index-zero order on review day, none reissued tomorrow");
+    return true;
+}

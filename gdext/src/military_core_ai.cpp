@@ -1,6 +1,7 @@
 // military_core_ai.cpp - country military AI agenda (design sec 20, owner: A3).
 //
-// The AI is a player-equivalent command producer: every decision becomes a
+// The AI is a player-equivalent command producer: apart from construction
+// intents handed directly to Economy for D+1, every decision becomes a
 // MilitaryCommand pushed through MilitaryCore::submit() with effective day
 // D+1, tagged with MILITARY_PRODUCER_ID in the high 32 bits of `sequence`
 // (MilitaryCommand has no producer field; the tag also orders AI commands after
@@ -387,7 +388,7 @@ void decide_config(MilitaryCore &core, const MilitaryWorldDigest &digest, AiScra
 }
 
 void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s, int32_t slot,
-                     uint64_t handle, bool at_war_any) {
+                     uint64_t handle, bool at_war_any, std::vector<MilitaryIntent> &intents) {
     const MilitaryCatalog &c = core._catalog;
     int32_t building = -1;
     for (size_t b = 0; b < c.state_buildings.size(); ++b) {
@@ -454,17 +455,15 @@ void decide_barracks(MilitaryCore &core, const MilitaryWorldDigest &digest, cons
         }
     }
     for (int32_t i = 0; i < ntop; ++i) {
-        // Request, do not submit: `state.build` is no longer a settlement, so a
-        // direct submit here would found a barracks without the economy ever
-        // charging for its materials. The bridge runs each request through
-        // `queue_treasury_sponsored_build` and echoes accepted lots back as
-        // MCMD_STATE_BUILD, which keeps the same-origin `posts` accounting
-        // above honest: an unaffordable request simply never completes.
-        MilitaryCore::StateBuildRequest request;
-        request.country = handle;
+        // Leave with today's other intents. Holding this in an unsaved queue
+        // until the next step would lose orders at a decision-day checkpoint.
+        MilitaryIntent request;
+        request.kind = MILITARY_INTENT_STATE_BUILD;
+        request.country_a = handle;
         request.cell = top[i].second;
-        request.building = building;
-        core._build_requests.push_back(request);
+        request.count = building;
+        request.source_id = 0x5354415445ull; // STATE
+        intents.push_back(request);
     }
 }
 
@@ -718,7 +717,7 @@ void MilitaryCore::set_ai_country(int32_t slot, bool ai) {
     }
 }
 
-void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest) {
+void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &intents) {
     const int64_t day = _last_day;
     bool any_due = false;
     for (size_t i = 0; i < _ai_country.size(); ++i) {
@@ -744,7 +743,7 @@ void MilitaryCore::run_country_ai(const MilitaryWorldDigest &digest) {
         if (main) {
             decide_budget(*this, digest, s, slot, handle, at_war_any, plan);
             decide_config(*this, digest, s, slot, handle);
-            if (!plan.austerity && !plan.shortage) decide_barracks(*this, digest, s, slot, handle, at_war_any);
+            if (!plan.austerity && !plan.shortage) decide_barracks(*this, digest, s, slot, handle, at_war_any, intents);
         }
         bool follow_up = at_war_any && decide_war_corps(*this, digest, slot, handle, plan.austerity);
         // Index loop: proposals may not mutate _wars (commands apply tomorrow).

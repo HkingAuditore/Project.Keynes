@@ -10,6 +10,7 @@ from run_regression_checks import run_check
 def projection(trace):
     native, = [row["result"] for row in trace if row["stage"] == "native_production_methods"]
     if (not native["trace"] or native["ok"] is not True or native["money_delta"] != 0
+            or native["construction_bridge"] is not True
             or [row["day"] for row in native["continuation"]] != list(range(1, 9))
             or not all(row["conserved"] is True for row in native["continuation"])):
         raise ValueError("missing or invalid native pay continuation")

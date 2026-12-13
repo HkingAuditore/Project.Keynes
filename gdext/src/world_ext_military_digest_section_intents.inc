@@ -234,82 +234,24 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         pending.push_back(row);
         return;
     }
-    case MILITARY_INTENT_STATE_BUILD: {
-        // A state building request (see MILITARY_INTENT_STATE_BUILD in
-        // military_bridge.h). This is the only settlement path for a state lot:
-        // the economy charges the treasury for the real materials and, only
-        // when it accepted the order, the core gets the bookkeeping command
-        // that schedules the completion day.
-        if (economy_runtime == nullptr || intent.country_a == 0 ||
-            intent.cell < 0 || intent.count <= 0)
-            return;
-        MilitaryCore *core = &this->core();
-        const int32_t building = static_cast<int32_t>(intent.count);
-        if (building >= static_cast<int32_t>(core->_catalog.state_buildings.size()))
-            return;
-        const int32_t economy_type = core->_catalog.state_buildings[
-            static_cast<size_t>(building)].economy_building_id;
-        // A catalog compiled before this bridge leaves the column at -1: those
-        // lots have no economy profile, therefore no bill, therefore they are
-        // not built at all instead of being built for free.
-        if (economy_type < 0) return;
-        const Dictionary queued = economy_api::queue_treasury_sponsored_build(*economy_runtime,
-            static_cast<int64_t>(intent.country_a), intent.cell, economy_type,
-            effective_day, next_sequence(), false);
-        if (!bool(queued.get("ok", false))) return;
-        // The economy owns the schedule; the core only mirrors it. Feeding the
-        // accepted lot back through the ordinary command queue keeps the
-        // pending construction slots and the completion day on one code path.
-        MilitaryCommand command;
-        command.op = MCMD_STATE_BUILD;
-        command.country = intent.country_a;
-        command.cell = intent.cell;
-        command.unit_to = building;
-        command.effective_day = effective_day;
-        command.sequence = static_cast<uint64_t>(next_sequence());
-        std::string command_error;
-        core->submit(std::move(command), command_error);
-        // Deliberately no `pending` row: this branch already holds the economy's
-        // synchronous accept/reject, so there is nothing left to await, and the
-        // core's receipt fold has no case for this kind. Pushing an authority=2
-        // row here would sit unresolved until the receipt timeout and then emit
-        // a failure the core ignores anyway.
-        return;
-    }
+    case MILITARY_INTENT_STATE_BUILD:
     case MILITARY_INTENT_STATE_DEMOLISH: {
-        // The mirror of STATE_BUILD on the removal side. The economy drops the
-        // unit from the ledger row first and only an accepted removal is echoed
-        // back as MCMD_STATE_DEMOLISH, so the ledger is always the first to
-        // change and the core can never report a demolition the ledger did not
-        // record (requirement 6.5). `count` carries the state building index,
-        // exactly like STATE_BUILD; one unit per request.
-        if (economy_runtime == nullptr || intent.country_a == 0 ||
-            intent.cell < 0 || intent.count <= 0)
-            return;
-        MilitaryCore *core = &this->core();
-        const int32_t building = static_cast<int32_t>(intent.count);
-        if (building >= static_cast<int32_t>(core->_catalog.state_buildings.size()))
-            return;
-        const int32_t economy_type = core->_catalog.state_buildings[
-            static_cast<size_t>(building)].economy_building_id;
-        // A catalog compiled before this bridge leaves the column at -1: the lot
-        // has no economy profile, so it is not in the ledger and there is
-        // nothing that could remove it.
-        if (economy_type < 0) return;
-        const Dictionary queued = economy_api::queue_treasury_sponsored_demolish(*economy_runtime,
-            static_cast<int64_t>(intent.country_a), intent.cell, economy_type, 1,
-            effective_day, next_sequence(), false);
-        if (!bool(queued.get("ok", false))) return;
-        MilitaryCommand command;
-        command.op = MCMD_STATE_DEMOLISH;
-        command.country = intent.country_a;
-        command.cell = intent.cell;
-        command.unit_to = building;
-        command.effective_day = effective_day;
-        command.sequence = static_cast<uint64_t>(next_sequence());
-        std::string command_error;
-        core->submit(std::move(command), command_error);
-        // No `pending` row: the economy's accept/reject above is synchronous.
+        // count is a zero-based index, not a quantity. Reject out-of-range
+        // int64 values before narrowing so they cannot alias another profile.
+        const auto &buildings = core().catalog().state_buildings;
+        if (!economy_runtime || !intent.country_a || intent.cell < 0 || intent.count < 0 ||
+            static_cast<uint64_t>(intent.count) >= buildings.size()) return;
+        const int32_t type = buildings[static_cast<size_t>(intent.count)].economy_building_id;
+        if (type < 0) return;
+        // As for player commands, Economy validates and commits the schedule
+        // on settlement. Queue admission must not create a phantom local echo.
+        const auto owner = static_cast<int64_t>(intent.country_a);
+        if (intent.kind == MILITARY_INTENT_STATE_BUILD)
+            economy_api::queue_treasury_sponsored_build(*economy_runtime, owner, intent.cell,
+                type, effective_day, next_sequence(), false, true);
+        else
+            economy_api::queue_treasury_sponsored_demolish(*economy_runtime, owner, intent.cell,
+                type, 1, effective_day, next_sequence(), false, true);
         return;
     }
     case MILITARY_INTENT_CASUALTY:
