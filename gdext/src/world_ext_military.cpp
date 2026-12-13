@@ -67,6 +67,7 @@
 #include "country_api.h"
 #include "economy_api.h"
 #include "military_core.h"
+#include "military_core_briefing.h"
 #include "military_core_shipment_view.h"
 #include "modifier_api.h"
 #include "native_simulation_host.h"
@@ -146,7 +147,9 @@ void NativeMilitaryRuntime::prepare_exploration(int32_t player_slot,
 
 void NativeMilitaryRuntime::publish(godot::Dictionary report) {
     auto frame = std::make_shared<Published>();
-    frame->view = std::make_shared<MilitaryCore>(core());
+    auto view = std::make_shared<MilitaryCore>(core());
+    military_prepare_briefing(*view);
+    frame->view = std::move(view);
     frame->archive = encode();
     frame->state_hash = static_cast<int64_t>(core().state_hash() & 0x7fffffffffffffffll);
     frame->last_step_day = _military_last_step_day;

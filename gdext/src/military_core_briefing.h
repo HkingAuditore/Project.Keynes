@@ -1,0 +1,48 @@
+#pragma once
+
+#include "military_core.h"
+#include <algorithm>
+
+namespace pk {
+// Rebuild after the day (and on cold publication), never from UI polls. One
+// row per participant and persistent front: neither edges nor goods multiply
+// alerts. The report concerns assigned strength, not arrival at a contact.
+inline void military_prepare_briefing(MilitaryCore &view) {
+    for (auto &line : view._fronts) for (auto &side : line.brief) side = {};
+    if (view._fronts.empty()) return;
+    for (const auto &group : view._corps) {
+        if (!group.front || group.is_template || group.closing || group.recalling) continue;
+        auto line = std::lower_bound(view._fronts.begin(), view._fronts.end(), group.front,
+            [](const auto &f, uint64_t id) { return f.id < id; });
+        if (line == view._fronts.end() || line->id != group.front) continue;
+        const auto *war = view.find_war_const(line->war);
+        if (!war || !war->active || (war->attacker_handle != group.country && war->defender_handle != group.country)) continue;
+        auto &row = line->brief[war->attacker_handle == group.country ? 0 : 1];
+        ++row.assigned;
+        for (size_t i = 1; i < group.quotas.size(); i += 2) row.target += group.quotas[i];
+        for (auto handle : group.armies) {
+            int32_t army;
+            if (view.resolve_army(handle, army)) row.heads += view.armies().cached_headcount[army];
+        }
+    }
+    for (auto &line : view._fronts) {
+        if (line.last_contact != view.last_day() || line.edges.empty()) continue;
+        const auto *war = view.find_war_const(line.war);
+        if (!war || !war->active) continue;
+        for (int side : {0, 1}) {
+            auto &row = line.brief[side];
+            row.staff_level = !row.assigned ? 2 : (!row.heads || row.heads * 2 < row.target ? 1 : 0);
+            for (int cls = 0; cls < MILITARY_MAX_SUPPLY_CLASSES; ++cls) {
+                const auto &flow = line.supply[side][cls];
+                if (!flow.daily_need) continue;
+                if (row.focus < 0) row.focus = cls;
+                if (flow.fulfilled >= flow.daily_need) continue;
+                if (!row.short_classes) row.focus = cls;
+                ++row.short_classes;
+                if (cls == MILITARY_SUPPLY_RATION && !flow.fulfilled) row.supply_level = 2;
+                else if (!row.supply_level) row.supply_level = 1;
+            }
+        }
+    }
+}
+} // namespace pk

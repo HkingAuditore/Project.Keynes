@@ -255,6 +255,12 @@ struct MilitaryFront {
         std::array<int64_t, REASONS> blocked{}; // disjoint need units, sum == remaining
     };
     std::array<SupplyFlow, MILITARY_MAX_SUPPLY_CLASSES> supply[2]{};
+    // Derived on the immutable publication copy only. No alert history in PKMI.
+    struct Briefing {
+        int32_t assigned = 0, focus = -1, short_classes = 0;
+        int64_t heads = 0, target = 0;
+        uint8_t staff_level = 0, supply_level = 0; // clear, warning, severe
+    } brief[2];
     // Last conflicting order absorbed on this side. A fresh order acknowledges it.
     uint64_t merged_from[2] = {0, 0};
     std::vector<uint32_t> edges;

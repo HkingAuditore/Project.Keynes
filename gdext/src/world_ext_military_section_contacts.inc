@@ -39,10 +39,10 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
     }
     struct Side { uint64_t id; int32_t war, left, right; };
     std::unordered_map<uint32_t, Side> sides;
-    Array fronts;
+    Array fronts, severe, warnings;
     std::unordered_map<uint64_t, int32_t> coverage;
     if (country >= 0) for (const auto &group : core._corps) {
-        if (group.front && !group.closing && core.country_slot_for_handle(group.country) == country)
+        if (group.front && !group.closing && !group.recalling && !group.is_template && core.country_slot_for_handle(group.country) == country)
             ++coverage[group.front];
     }
     for (const auto &f : core._fronts) {
@@ -92,6 +92,27 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
                 supply.push_back(item);
             }
             row["supply_flow"] = supply;
+            const auto &brief = f.brief[side];
+            auto add_alert = [&](int level, const char *code) {
+                if (!level || !active) return;
+                Dictionary alert;
+                alert["war_id"] = f.war;
+                alert["front_id"] = int64_t(f.id);
+                alert["level"] = level;
+                alert["code"] = code;
+                alert["heads"] = brief.heads;
+                alert["target"] = brief.target;
+                alert["short_classes"] = brief.short_classes;
+                if (brief.focus >= 0) {
+                    const auto &flow = f.supply[side][brief.focus];
+                    alert["class_id"] = brief.focus;
+                    alert["daily_need"] = flow.daily_need;
+                    alert["fulfilled"] = flow.fulfilled;
+                }
+                (level == 2 ? severe : warnings).push_back(alert);
+            };
+            add_alert(brief.staff_level, brief.assigned ? "understrength" : "uncovered");
+            add_alert(brief.supply_level, "supply");
             row["merged_from"] = int64_t(f.merged_from[country == a ? 0 : 1]);
             row["assigned_corps"] = coverage[f.id];
             row["uncovered"] = active && coverage[f.id] == 0;
@@ -134,6 +155,8 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
         out["front_edges"] = keys;
         out["front_progress"] = progress;
     } else {
+        severe.append_array(warnings);
+        out["front_alerts"] = severe;
         out["fronts"] = fronts;
         out["front_edge_keys"] = keys;
         out["front_edge_progress"] = progress;

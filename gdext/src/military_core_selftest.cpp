@@ -9,6 +9,7 @@
 // ENLIST/LEVY/DISCHARGE/CASUALTY intents into next-day receipts.
 
 #include "military_core.h"
+#include "military_core_briefing.h"
 #include "military_core_internal.h"
 #include "military_core_flight_sums.h"
 

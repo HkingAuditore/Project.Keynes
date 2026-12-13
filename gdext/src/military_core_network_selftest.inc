@@ -244,6 +244,19 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(lines[0].supply[0][0].daily_need == 50 && !lines[0].supply[0][0].fulfilled &&
         lines[1].supply[0][0].daily_need == 50 && lines[1].supply[0][0].fulfilled == 23 &&
         !lines[1].supply[1][0].daily_need, "only actual consumption satisfies the appropriate front, not cargo in transit");
+    const auto before_briefing = consumption.encode();
+    military_prepare_briefing(consumption);
+    ST_CHECK(lines[0].brief[0].supply_level == 2 && lines[1].brief[0].supply_level == 1 &&
+        lines[0].brief[1].staff_level == 2 && !lines[0].brief[1].supply_level && consumption.encode() == before_briefing,
+        "briefing distinguishes starvation, partial use and uncovered opposite side without changing continuation");
+    consumption._fronts[1].supply[0][1].daily_need = 30;
+    military_prepare_briefing(consumption);
+    ST_CHECK(lines[1].brief[0].short_classes == 2 && lines[1].brief[0].focus == 0,
+        "multiple unmet classes share one front supply warning with a stable focus");
+    consumption._fronts[1].last_contact--;
+    military_prepare_briefing(consumption);
+    ST_CHECK(!lines[1].brief[0].short_classes && !lines[1].brief[1].staff_level,
+        "dormant contacts retain no warning on either side");
     const auto save = c.encode();
     ST_CHECK(c.restore(save.data(), save.size(), sim.error) && c.encode() == save && c.ledger_transit_total() == 400,
         "in-transit priority and freight survive restore: " + sim.error);
