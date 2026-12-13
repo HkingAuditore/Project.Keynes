@@ -478,6 +478,11 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     c.build_threat_fields(d);
     for (int day = 0; day < 100 && !c.shipments().empty(); ++day) { ++d.day; c.run_convoys(d, out); }
     c.reconcile_ledger();
+    const auto &received = c.report().deliveries;
+    ST_CHECK(stranded.report().deliveries.empty() && received.size() == 2 && received[0].batch != received[1].batch &&
+        received[0].army != received[1].army && received[0].quantity + received[1].quantity == 400 &&
+        received[0].supply_class == 0 && received[1].supply_class == 0,
+        "only actual depot unloads produce distinct army delivery receipts");
     ST_CHECK(c.shipments().empty() && c.ledger_stock_total() == 400 && !c.report().reconcile_delta &&
         c.stock_get(MILITARY_LOT_ARMY, 1, 0, 0) > c.stock_get(MILITARY_LOT_ARMY, 0, 0, 0),
         "priority changes actual delivered army stocks, not just forecast");

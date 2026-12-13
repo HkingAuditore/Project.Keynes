@@ -449,6 +449,21 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             batches.push_back(batch);
         }
         network["batches"] = batches;
+        Array deliveries;
+        if (!inspection.published || daily.day == inspection.published->published_day) {
+            for (const auto &delivery : daily.deliveries) {
+                if (delivery.country != slot) continue;
+                Dictionary row;
+                row["id"] = int64_t(delivery.batch);
+                row["army"] = int64_t(delivery.army);
+                row["class_id"] = delivery.supply_class;
+                row["good"] = delivery.good;
+                row["qty"] = delivery.quantity;
+                row["departed"] = delivery.departed;
+                deliveries.push_back(row);
+            }
+        }
+        network["deliveries"] = deliveries;
         out["supply_network"] = network;
         out["transport_policy"] = int32_t(policy.transport_policy);
         out["reserve_coverage"] = coverage;

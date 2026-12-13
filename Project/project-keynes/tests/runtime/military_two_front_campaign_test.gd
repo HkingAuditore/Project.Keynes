@@ -22,6 +22,8 @@ const PRIORITIES := [3, 1]
 var _builds := {}
 var _settled_builds := {}
 var _north_dispatch_day := 0
+var _north_bound := {}
+var _north_arrival := 0
 var _establishments := []
 var _reached_day := 0
 var _groups := PackedInt64Array()
@@ -121,7 +123,7 @@ func _on_build(result: Dictionary, country: int, capital: int) -> void:
 		and result.get("cell_idx") == capital and result.get("settled_day") == day \
 		and result.get("admitted", false) and result.get("ok", false) and result.get("code") == "ok" \
 		and int(result.get("receipt_id", 0)) > 0 and not _settled_builds.values().has(result.get("receipt_id"))
-	if building in [&"warrior_lodge", &"supply_station", &"supply_warehouse"]:
+	if building in [&"warrior_lodge", &"supply_station", &"supply_warehouse", &"transport_hub"]:
 		valid = valid and result.get("command") == "military.state.build"
 	# campaign12: deadwood gathering has no construction bill. Other projects
 	# must actually consume materials and debit the treasury.
@@ -180,7 +182,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	for day in range(1, END_DAY + 1):
 		if day == 1:
 			var technologies := [&"tech.military.war_bands", &"tech.composite_tools", &"tech.military.legion_logistics"]
-			if not _layout.is_empty(): technologies.append_array([&"tech.regional_granaries", &"tech.stone_knapping"])
+			if not _layout.is_empty(): technologies.append_array([&"tech.regional_granaries", &"tech.stone_knapping", &"tech.flint_identification", &"tech.road_engineering"])
 			for tech in technologies:
 				s._sequence += 1
 				var grant: Dictionary = s._country.grant_technology(s._player, tech, 2, s._sequence, true)
@@ -209,8 +211,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if not _layout.is_empty():
 			if day == 5: _build_order(s, &"deadwood_gathering_camp", 6, false)
 			if day == 6: _build_order(s, &"deadwood_gathering_camp", 7, false)
-			if day == 39: _build_order(s, &"stone_collector", 40, false)
-			if day == 177: _build_order(s, &"supply_warehouse", 178, true)
+			if day == 7: _build_order(s, &"stone_collector", 8, false)
+			if day == 105: _build_order(s, &"supply_warehouse", 106, true)
+			if day == 113: _build_order(s, &"transport_hub", 114, true)
 		if day == 171:
 			s._order(&"military.force.set_target", {"mode": 0, "value": STANDING}, 172)
 		if day >= 172:
@@ -261,7 +264,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	print("E2E01 north engaged_days=", _engaged_days, " longest=", _longest_contact,
 		" peak_q16=", _peak_progress, " corps_days=", _north_activity, " blockers=", _north_blockers)
 	print("E2E01 dual_days=", _dual_days, " objective=", _objective, " secured=", _secured_day, " control=", _control_day, " withdrawal=", _withdraw_day, " losses=", _loss_day,
-		" replaced=", _replaced, " lift=", _lift_day, " north_dispatch=", _north_dispatch_day, " restored=", _restored_supply, " discharged=", _discharged)
+		" replaced=", _replaced, " lift=", _lift_day, " north_dispatch=", _north_dispatch_day, " arrival=", _north_arrival, " restored=", _restored_supply, " discharged=", _discharged)
 	return {}
 
 
@@ -280,6 +283,13 @@ func _organizations(s: Border, frame: Dictionary, day: int) -> bool:
 func _peacetime(s: Border, frame: Dictionary) -> void:
 	for effective in LODGE_DAYS + INDUSTRY.keys():
 		_expect("peace: D%d construction settled" % effective, _settled_builds.has(effective))
+	for effective in _builds:
+		if effective < DECLARE and effective not in LODGE_DAYS and not INDUSTRY.has(effective):
+			_expect("peace: D%d additional construction settled" % effective, _settled_builds.has(effective))
+	if not _layout.is_empty():
+		var network: Dictionary = frame.supply_network
+		_expect("peace: depot and transport hub operational before declaration",
+			network.warehouses > 0 and network.hubs > 0 and network.storage > 0 and network.capacity > 0)
 	var posts := 0
 	for barracks in frame.barracks:
 		if barracks.cell == s._capital and not barracks.paused and not barracks.disrepair:
@@ -434,9 +444,19 @@ func _observe_supply(s: Border, frame: Dictionary, line: Dictionary, day: int) -
 		# Dispatch is allocated to this front/class, not just somewhere in the
 		# national network. Fulfillment is physical consumption; neither orders
 		# nor an in-transit batch prove that the northern force was supplied.
-		if not _north_dispatch_day and flow.dispatched > 0 and network.dispatched > 0:
-			_north_dispatch_day = day
-		if _north_dispatch_day > 0 and day > _north_dispatch_day and flow.daily_need > 0 \
+		if flow.dispatched > 0 and network.dispatched > 0:
+			if not _north_dispatch_day: _north_dispatch_day = day
+			var members := PackedInt64Array()
+			for group in frame.corps:
+				if group.front_id == line.front_id: members.append_array(group.army_handles)
+			for batch in network.batches:
+				if batch.departed == day: _north_bound[batch.id] = members
+		for receipt in network.deliveries:
+			if receipt.class_id != _lift_class or receipt.qty <= 0 or receipt.departed >= day: continue
+			if not _north_bound.has(receipt.id) or receipt.army not in _north_bound[receipt.id]: continue
+			if not _north_arrival: _north_arrival = day
+			_north_bound.erase(receipt.id)
+		if _north_arrival > _north_dispatch_day and _north_dispatch_day > 0 and flow.daily_need > 0 \
 				and flow.fulfilled == flow.daily_need and not flow.remaining and not flow.local_orders \
 				and network.dispatched > 0:
 			_restored_supply = true
@@ -455,8 +475,10 @@ func _observe_peace(frame: Dictionary, daily: Dictionary, day: int) -> void:
 		if group.returning_heads > 0: _returned = true
 	if frame.soldiers_total < _previous_heads and frame.outgoing_heads > 0:
 		_booked_release += _previous_heads - int(frame.soldiers_total)
-	if daily.settled_discharges > 0:
-		_discharged += int(daily.settled_discharges)
+	# The global daily total includes the opposing armies standing down.
+	_expect("D%d national discharge reconciles to worldwide receipts" % day,
+		frame.settled_discharges >= 0 and frame.settled_discharges <= daily.settled_discharges)
+	_discharged += int(frame.settled_discharges)
 	if day != END_DAY: return
 	for war in _wars:
 		var settled := false

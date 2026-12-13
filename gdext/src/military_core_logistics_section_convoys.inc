@@ -204,6 +204,14 @@ void MilitaryCore::run_convoys(const MilitaryWorldDigest &digest,
             int32_t army = -1;
             if (resolve_army(shipment.dest_handle, army)) {
                 stock_add(MILITARY_LOT_ARMY, army, slot, shipment.good, shipment.qty);
+                if (shipment.freight > 0) {
+                    for (int cls = 0; cls < STOCK_CLASS_EQUIPMENT; ++cls) {
+                        if (class_index_of_good(_catalog, cls, shipment.good) < 0) continue;
+                        _report.deliveries.push_back({shipment.id, shipment.dest_handle, slot, shipment.good,
+                            cls, shipment.departure_day, shipment.qty});
+                        break;
+                    }
+                }
                 return true;
             }
             unload(shipment);

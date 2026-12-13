@@ -623,6 +623,12 @@ struct MilitaryReport {
     // with the day report; never part of personnel custody or continuation.
     struct Personnel { int64_t recruited = 0, discharged = 0; };
     std::map<uint64_t, Personnel> personnel;
+    struct Delivery {
+        uint64_t batch, army;
+        int32_t country, good, supply_class;
+        int64_t departed, quantity;
+    };
+    std::vector<Delivery> deliveries; // Current day only; never promises or stranded freight.
     // Procurement demand (design 9.3): need units no market within the supply
     // radius could meet today, how many holders went unmet, and how many
     // market deliveries procurement emitted.
