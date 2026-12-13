@@ -823,6 +823,10 @@ AI 叙事文本只写处境与后果，不写气温/价格/库存/人口/百分�
 
 `StarterEconomyPlanner.plan` 和 `StartLocationRoutes` 的候选补储量只在一次同步搜索中有效，所有提前返回都要恢复调用前的覆盖表。冷载必须复现原来的首都和国家句柄；不得以回落到另一个国家来“修复”绑定。改动后跑 `starter_economy_planner_balance_test`、`gameplay_start_matrix_test` 和 `military_maintenance_conservation_test`。军需生产对照按正式建筑的业主职业建厂，区分满产开局的价格响应和后续生产计划期的实物变化。
 
+## 军事展示与发布时间
+
+卷宗、议和、战线与军团以国家快照的 `published_day` 和 `published_revision` 为准，后者不是地图选中修订号。空闲日复用几何仍须更新发布日期。附加查询不匹配时不展示异日详情或本地估价；节流只保留最新一整帧，切页消费，告警跳转前重新核对。变更须跑 `military_frame_consistency_test`、`military_map_pick_test` 和 `military_peace_window_test`。
+
 ## 军事人员与采购回执
 
 保留历史编制只允许原对象原数量或缩减；复制、补充和训练按当前资格。职业转换 24 用请求编号和源签名跨日交接，结构执行后返回内部 41（含零成交），军事消费后由 39 确认。不得用整格职业人数差推断单笔成交，也不得从跟踪开关推断成功。采购按世界隔离：ACTIVE 用持久化终态，独立兼容入口保留最近 256 笔确认标记，标记不能二次入账。验证 `military_historical_quota_test`、`military_mobilization_test`、`military_purchase_isolation_test`。
