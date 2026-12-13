@@ -5,7 +5,7 @@
 # Headless:
 #   <godot> --headless --path Project/project-keynes \
 #     -s res://tests/military/military_maintenance_conservation_test.gd
-#   options (after `--`):  --days=N        world window length (default 30)
+#   options (after `--`):  --days=N        minimum total world days (default 51)
 #                          --build-wait=N  max days to wait for construction
 #
 # Three sections, each useful on its own:
@@ -31,10 +31,8 @@
 #  3. WORLD ACCOUNTING (skipped when the harness cannot build a barracks).
 #     >= 30 stepped days with `reconcile_delta == 0` every day, a save ->
 #     restore -> save round trip, then >= 3 more days with no negative stock and
-#     the ledger still balanced. The purchase-outstanding half needs a barracks
-#     in a cell whose market is one cell away; the early-game player owns exactly
-#     one cell, so that precondition is reported as a SKIP instead of being
-#     faked.
+#     the ledger still balanced. Six actual purchases for a remote holder must
+#     survive a cold load, remain blocked and arrive once upon reconnection.
 
 extends SceneTree
 
@@ -45,9 +43,9 @@ const MAP_W := 60
 const MAP_H := 40
 const FOREIGN_COUNT := 3
 const BARE_DAYS := 30
-const DEFAULT_WORLD_DAYS := 30
+const CHECKPOINT_DAYS := 36
 const DEFAULT_BUILD_WAIT_DAYS := 60
-const POST_RESTORE_DAYS := 4
+const POST_RESTORE_DAYS := 15
 ## Economy POD lane opcode for `ADD_STOCK`; the legacy GM lane is fail-closed
 ## under whole-graph ACTIVE.
 const POD_OP_ADD_STOCK := 4
@@ -83,7 +81,7 @@ var _facade = null
 var _country = null
 var _econ = null
 var _day := 0
-var _world_days := DEFAULT_WORLD_DAYS
+var _continued_days := POST_RESTORE_DAYS
 var _build_wait_days := DEFAULT_BUILD_WAIT_DAYS
 var _capital := -1
 var _player := 0
@@ -335,6 +333,7 @@ func _section_world() -> void:
 
 	if not await _advance_to(6):
 		return
+	_facade.set_levy_enabled(_player, true)
 	_facade.set_target(_player, 0, 8)
 	# The economy bills construction from the cell's market and refuses a building
 	# whose gate technology is not researched (`construction_technology_locked`),
@@ -368,11 +367,30 @@ func _section_world() -> void:
 	var max_cash := 0
 	var prior_received := int(_facade.report().ledger_received)
 	var backlog_days := 0
-	for _i in range(_world_days):
+	var target := -1
+	var holder := 0
+	var terrain = _host.get_current_map()
+	for _i in range(CHECKPOINT_DAYS):
 		if not await _advance_to(_day + 1):
 			return
 		var report: Dictionary = _facade.report()
 		var daily: Dictionary = _facade.last_daily_report()
+		if _i == 10:
+			var created: Dictionary = _facade.submit([{"op": "scout.create", "country": _player, "cell": _capital}])
+			_expect("world: admit remote supply holder", created.get("ok", false))
+		if _i == 14:
+			var scouts: Array = _facade.armies(_player)
+			_expect("world: one real scout", scouts.size() == 1)
+			if scouts.size() != 1:
+				return
+			holder = scouts[0].handle
+			for direction in range(6):
+				var cell: int = terrain.neighbor_index(_capital, direction)
+				if cell >= 0 and terrain.is_water_arr[cell] == 0 and _facade.preview_path(holder, cell).get("cells", []).size() > 0:
+					target = cell
+					var move: Dictionary = _facade.submit([{"op": "test.army.move", "army": holder, "cell": cell}])
+					_expect("world: isolate supply destination", move.get("ok", false))
+					break
 		if int(report.get("reconcile_delta", -1)) != 0:
 			bad_balance.append("day%d delta=%d" % [_day,
 				int(report.get("reconcile_delta", 0))])
@@ -397,20 +415,30 @@ func _section_world() -> void:
 		if cash_floor < 0 or cash < cash_floor:
 			cash_floor = cash
 	print("[maintenance-conservation] world days=%d spend_total=%d backlog_days=%d cash=%d..%d" % [
-		_world_days, spend_total, backlog_days, cash_floor, max_cash])
+		CHECKPOINT_DAYS, spend_total, backlog_days, cash_floor, max_cash])
 	_expect("world: reconcile_delta == 0 on every one of %d stepped days"
-		% _world_days, bad_balance.is_empty(), ", ".join(bad_balance))
+		% CHECKPOINT_DAYS, bad_balance.is_empty(), ", ".join(bad_balance))
 	_expect("world: ledger_stock / ledger_transit are never negative",
 		bad_stock.is_empty(), ", ".join(bad_stock))
 	# Money leaves the treasury for real settled purchases only, so the sum booked
 	# cannot exceed the cash the country actually held (S1-4 / D5).
 	_expect("world: settled maintenance spend never exceeds the treasury cash",
 		spend_total > 0 and spend_total <= max_cash, "spend=%d max_cash=%d" % [spend_total, max_cash])
-	if backlog_days == 0:
-		_skip("purchase outstanding across a save",
-			"no day reported maintenance_backlog > 0, so there was no paid-but-"
-			+ "undelivered purchase to save; a convoy also needs a barracks one "
-			+ "cell from a market and the early-game country owns a single cell")
+	# Backlog measures unmet demand, not paid cargo. Observe physical batches.
+	var cargo: Array = _facade.country_snapshot(_player).supply_network.batches.duplicate(true)
+	var ids := {}
+	var quantity := 0
+	var eta := 0
+	for batch in cargo:
+		_expect("world: unique paid consignment %d" % batch.id, not ids.has(batch.id)
+			and batch.origin == _capital and batch.destination == target and batch.qty > 0
+			and batch.status == "blocked" and batch.eta > _day)
+		ids[batch.id] = true
+		quantity += batch.qty
+		eta = maxi(eta, batch.eta)
+	_expect("world: positive paid cargo at checkpoint", ids.size() == 6 and quantity == 7430
+		and eta == 67 and quantity == _facade.report().ledger_transit)
+	print("[maintenance-conservation] checkpoint D%d cargo=%d batches=%d last_eta=%d" % [_day, quantity, ids.size(), eta])
 
 	# --- save -> restore -> save -----------------------------------------
 	var hash_before := int(_facade.state_hash())
@@ -472,12 +500,36 @@ func _section_world() -> void:
 		int(generator.gameplay_start_report().get("cell", -1)) == _capital
 		and int(generator.get_country_facade().cell_summary(_capital).get("country_handle", 0)) == _player)
 
+	_country = generator.get_country_facade()
+	_expect("world: cold load preserves each cargo id, route, quantity, blockage and ETA",
+		_facade.country_snapshot(_player).supply_network.batches == cargo
+		and _facade.report().ledger_transit == quantity and _facade.report().ledger_received == prior_received)
 	# --- continue after the restore --------------------------------------
 	var continued_bad := PackedStringArray()
-	for _i in range(POST_RESTORE_DAYS):
+	for _i in range(_continued_days):
+		if _day + 1 == eta:
+			var claim: Dictionary = _country.transfer_territory(target, _player, eta, _next_seq(), true)
+			_expect("world: reconnect the supply destination", claim.get("ok", false))
 		if not await _advance_to(_day + 1):
 			return
 		var report: Dictionary = _facade.report()
+		var daily: Dictionary = _facade.last_daily_report()
+		var outstanding := 0
+		for batch in _facade.country_snapshot(_player).supply_network.batches:
+			if ids.has(batch.id):
+				outstanding += batch.qty
+		# The fixture consumes 743 ration units each day, starting on delivery day.
+		if _day <= eta + 4:
+			var rations: int = _facade.army(holder).get("ration_stock", -1)
+			var expected := 0 if _day < eta else quantity - 743 * (_day - eta + 1)
+			_expect("world: physical ration balance D%d" % _day, rations == expected
+				and daily.convoy_hops == (ids.size() if _day == eta else 0),
+				"stock=%d expected=%d hops=%d" % [rations, expected, daily.convoy_hops])
+		_expect("world: paid cargo delivered once D%d" % _day, outstanding == (quantity if _day < eta else 0))
+		_expect("world: no rebooking after load D%d" % _day, report.ledger_received - prior_received == daily.settled_purchase_goods
+			and daily.settled_purchase_cash == daily.booked_procurement + daily.booked_upkeep
+			and daily.maintenance_spend == daily.booked_upkeep and daily.settled_payroll_cash == daily.booked_payroll)
+		prior_received = report.ledger_received
 		if int(report.get("reconcile_delta", -1)) != 0:
 			continued_bad.append("day%d delta=%d" % [_day,
 				int(report.get("reconcile_delta", 0))])
@@ -485,9 +537,9 @@ func _section_world() -> void:
 				or int(report.get("ledger_transit", -1)) < 0:
 			continued_bad.append("day%d stock/transit negative" % _day)
 	print("[maintenance-conservation] continued days=%d bad=%s" % [
-		POST_RESTORE_DAYS, ", ".join(continued_bad)])
+		_continued_days, ", ".join(continued_bad)])
 	_expect("world: %d days after the restore keep the ledger balanced and "
-		% POST_RESTORE_DAYS + "non-negative (no duplicated or vanished goods)",
+		% _continued_days + "non-negative (no duplicated or vanished goods)",
 		continued_bad.is_empty(), ", ".join(continued_bad))
 
 
@@ -582,7 +634,7 @@ func _parse_args() -> void:
 		if text.begins_with("--days="):
 			var value := text.substr(7)
 			if value.is_valid_int():
-				_world_days = maxi(1, int(value))
+				_continued_days = maxi(POST_RESTORE_DAYS, int(value) - CHECKPOINT_DAYS)
 		elif text.begins_with("--build-wait="):
 			var value := text.substr(13)
 			if value.is_valid_int():
