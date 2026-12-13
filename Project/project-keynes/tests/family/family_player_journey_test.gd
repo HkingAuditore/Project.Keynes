@@ -74,6 +74,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	for item in dialog._cards:
 		check(not item._card_back.visible and item._margin.modulate.a == 1.0 and item.modulate.a > 0.0,
 			"skip reveals illustrated face, not just active controls")
+		check(item._effect_preview.get_parsed_text().contains("Ⅰ档预览"), "new house distinguishes first-tier rules from current gains")
 	await capture("01-opening")
 	if not check(dialog.is_offer_open() and not dialog.is_collapsed() and dialog._cards[0].choose_button().is_visible_in_tree() and not dialog._cards[0].choose_button().disabled, "marker opens visible actionable cards"): return
 	for item in dialog._cards:

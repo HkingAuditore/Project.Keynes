@@ -195,6 +195,7 @@ func reset_stage_motion() -> void:
 func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
 	_card_index = card_index
 	_candidate = candidate.duplicate(true)
+	_tier_strip.text = ""
 	_tier_strip.tooltip_text = ""
 	_candidate_empty = candidate.is_empty()
 	reset_stage_motion()
@@ -263,13 +264,18 @@ func set_candidate(candidate: Dictionary, card_index: int = 0) -> void:
 	_effect_preview.text = _effect_summary_bbcode(candidate, true)
 	_tier_strip.visible = false
 	if effects.size() == 1:
-		var level := maxi(1, int(candidate.get("prestige_level", 1)))
+		var level := clampi(int(candidate.get("prestige_level", 0)), 1, BuildCopy.ROMAN.size())
 		var tiers: PackedStringArray = effects[0].get("prestige_descriptions", PackedStringArray())
-		if level < tiers.size():
-			_tier_strip.text = "威望 %s  →  %s   成长预览" % [BuildCopy.ROMAN[level - 1], BuildCopy.ROMAN[level]]
-			_tier_strip.tooltip_text = BuildCopy.effect_text(effects[0], level + 1)
-			_tier_strip.mouse_filter = MOUSE_FILTER_PASS
-			_tier_strip.visible = true
+		if level < mini(tiers.size(), BuildCopy.ROMAN.size()):
+			var current := BuildCopy.effect_text(effects[0], level)
+			var following := BuildCopy.effect_text(effects[0], level + 1)
+			if not current.is_empty() and not following.is_empty() and current != following:
+				var start: String = BuildCopy.ROMAN[level - 1]
+				var end: String = BuildCopy.ROMAN[level]
+				_tier_strip.text = "威望 %s  →  %s   档位对比" % [start, end]
+				_tier_strip.tooltip_text = "%s档  %s\n%s档  %s" % [start, current, end, following]
+				_tier_strip.mouse_filter = MOUSE_FILTER_PASS
+				_tier_strip.visible = true
 	_meta.text = _meta_text(candidate)
 	var meta_badges := _meta_badges(candidate)
 	_badges.visible = not meta_badges.is_empty()
@@ -315,12 +321,18 @@ func set_art_height(height: float) -> void:
 
 func _effect_summary_bbcode(candidate: Dictionary, _compact: bool) -> String:
 	var lines := PackedStringArray()
-	var level := maxi(1, int(candidate.get("prestige_level", 1)))
+	var prestige := int(candidate.get("prestige_level", 0))
+	var level := clampi(prestige, 1, BuildCopy.ROMAN.size())
 	for item: Dictionary in Dossier._resolve_effect_items(candidate):
 		var name_text := _escape_copy(String(item.get("display_name", "")))
+		var tiers: PackedStringArray = item.get("prestige_descriptions", PackedStringArray())
 		var body := BuildCopy.effect_text(item, level)
-		lines.append("[font_size=19][b][color=#%s]%s[/color][/b][/font_size]\n%s" % [
-			_lineage_accent.to_html(false), name_text, _emphasize(body)])
+		var badge := ""
+		if level <= tiers.size() and not body.is_empty():
+			var caption: String = "Ⅰ档预览" if prestige <= 0 else BuildCopy.ROMAN[level - 1] + "档"
+			badge = "  [font_size=13][color=#76512d]%s[/color][/font_size]" % caption
+		lines.append("[font_size=19][b][color=#%s]%s[/color][/b][/font_size]%s\n%s" % [
+			_lineage_accent.to_html(false), name_text, badge, _emphasize(body)])
 	return "\n".join(lines) if not lines.is_empty() else "独特效果：无"
 
 

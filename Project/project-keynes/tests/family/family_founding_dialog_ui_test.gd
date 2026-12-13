@@ -101,6 +101,31 @@ func _card(name: String, building: String, effect: String) -> Dictionary:
 	}
 
 
+func _check_prestige_preview() -> void:
+	var probe := preload("res://scenes/ui/family/family_founding_card.tscn").instantiate() as FamilyFoundingCard
+	root.add_child(probe)
+	var sample := _card("长安李氏", "农场", "河谷农法")
+	sample.prestige_level = 2
+	probe.set_candidate(sample)
+	_expect("known level presents its own tier and compares only its next tier",
+		probe._effect_preview.get_parsed_text().contains("Ⅱ档") and probe._tier_strip.tooltip_text.contains("4%")
+		and probe._tier_strip.tooltip_text.contains("6%") and not probe._tier_strip.tooltip_text.contains("2%"))
+	sample.effect_prestige_descriptions = PackedStringArray(["威望Ⅰ：增加2%", "威望Ⅱ：增加4%", "威望Ⅲ：增加4%"])
+	probe.set_candidate(sample)
+	probe.set_art_height(170)
+	_expect("unchanged tiers cannot advertise new growth", not probe._tier_strip.visible and probe._tier_strip.tooltip_text.is_empty())
+	sample.effect_items = [{"display_name":"河谷农法", "prestige_descriptions":sample.effect_prestige_descriptions},
+		{"display_name":"旧家训", "description":"原有规则"}]
+	sample.prestige_level = 0
+	probe.set_candidate(sample)
+	var lines := probe._effect_preview.get_parsed_text()
+	_expect("mixed tier and unranked rules label only the tiered preview",
+		lines.count("Ⅰ档预览") == 1 and lines.contains("原有规则") and not probe._tier_strip.visible)
+	probe.set_candidate({})
+	_expect("empty candidate clears previous tier state", probe._tier_strip.text.is_empty() and probe._effect_preview.text.is_empty())
+	probe.free()
+
+
 func _run() -> void:
 	var shared := FamilyBuffCopy.founding_effect_rows(PackedStringArray([
 		"威望Ⅰ：成功开拓时，新地块会获得以下效果：初始人口直接增加20。",
@@ -193,6 +218,10 @@ func _run() -> void:
 		effect_preview.contains("本地块产出提高 2%")
 		and not effect_preview.contains("威望Ⅰ")
 		and not effect_preview.contains("当前未达威望"))
+	_expect("compact candidate identifies first tier as preview, not a current yield",
+		effect_preview.contains("Ⅰ档预览") and first._tier_strip.tooltip_text.contains("2%")
+		and first._tier_strip.tooltip_text.contains("4%"))
+	_check_prestige_preview()
 	first.mouse_entered.emit()
 	await process_frame
 	_expect("hovering a card does not spawn an obscuring floating popup over sibling cards",
