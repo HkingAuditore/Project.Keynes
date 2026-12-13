@@ -2,6 +2,8 @@ extends MilitaryFramePanel
 
 ## Render one country publication. Selector metadata always stores the stable
 ## 64-bit identity, not the row number, the displayed name or a map edge.
+signal selection_changed(front_id: int)
+
 const ORDERS := ["固守战线", "有限推进", "全面推进", "有序撤回"]
 const FACTORS := {"supply": "军需保障", "ration": "口粮", "organization": "组织度", "morale": "士气"}
 const ACTIVITY := ["待命", "前往战线", "固守中", "推进中", "暂停推进", "接触中断",
@@ -22,8 +24,14 @@ var _batch := preload("res://scripts/ui/components/military/military_batch_selec
 var _corps := OptionButton.new()
 var _report := preload("res://scripts/ui/components/military/military_front_report.gd").new()
 var _summary := Label.new()
+var _chart: DossierBarList
+var _chart_ids: Array[int] = []
+var _daily := DossierBarList.new()
+var _daily_rows := []
+var _supply_line := 0
 var _status := Label.new()
 var _feedback := Label.new()
+var _feedback_key := []
 var _assign := Button.new()
 var _recall := Button.new()
 var _orders := OptionButton.new()
@@ -58,6 +66,10 @@ func _ready() -> void:
 	_objective.item_selected.connect(_set_objective)
 	top.add_child(_objective)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_daily.label_width = 106
+	_daily.value_width = 168
+	_daily.row_height = 24
+	body.add_child(_daily)
 	body.add_child(_summary)
 	for order in ORDERS: _orders.add_item("指令 · " + order)
 	_orders.item_selected.connect(_order)
@@ -103,7 +115,23 @@ func _options(choice: OptionButton, entries: Dictionary) -> void:
 	choice.disabled = entries.is_empty()
 
 
-func refresh(vm, war: int) -> void:
+func bind_chart(chart: DossierBarList) -> void:
+	_chart = chart
+	_chart.gui_input.connect(_chart_key)
+
+
+func _chart_key(event: InputEvent) -> void:
+	if _front.visible or not visible or not event is InputEventKey or not event.pressed:
+		return
+	var step := int(event.is_action_pressed("ui_down")) - int(event.is_action_pressed("ui_up"))
+	if step:
+		var index := _chart_ids.find(_id(_front)) + step
+		if index >= 0 and index < _chart_ids.size():
+			_chart.accept_event()
+			focus(_chart_ids[index])
+
+
+func refresh(vm, war: int, chart_rows: Variant = null) -> void:
 	var snap: Dictionary = vm.snapshot()
 	_report.set_war(vm, war)
 	if _nation != int(snap.get("country", 0)):
@@ -116,7 +144,10 @@ func refresh(vm, war: int) -> void:
 	_groups.clear()
 	var names := {}
 	var places := {}
-	for row in vm.front_rows(war):
+	_chart_ids.clear()
+	for row in vm.front_rows(war) if chart_rows == null else chart_rows:
+		if chart_rows != null:
+			_chart_ids.append(row.front_id)
 		places[row.front_id] = row.zone
 	for line in snap.get("fronts", []):
 		if line.war_id != war:
@@ -129,6 +160,13 @@ func refresh(vm, war: int) -> void:
 		names[line.front_id] = "#%d · %s" % [line.front_id, places.get(line.front_id, "接触中断")]
 	_options(_front, names)
 	visible = not _lines.is_empty()
+	# A disconnected front can still recall its corps but has no edge bar.
+	_front.visible = _chart == null or not visible or _chart_ids.size() != _lines.size() or not _lines.keys().all(_chart_ids.has)
+	if _chart != null:
+		_chart.focus_mode = Control.FOCUS_NONE if _front.visible else Control.FOCUS_ALL
+		if not visible:
+			_chart.selected_id = null
+			_chart.queue_redraw()
 	names.clear()
 	for group in snap.get("corps", []):
 		if group.closing:
@@ -157,43 +195,62 @@ func focus(id: int) -> void:
 
 func _show_selection() -> void:
 	var line: Dictionary = _lines.get(_id(_front), {})
+	var key := [_nation, _id(_front), _id(_corps)]
+	if key != _feedback_key:
+		_feedback.visible = false
+		_feedback_key = key
+	selection_changed.emit(_id(_front))
 	_batch.bind_rows(_nation, line, _groups, false, submit)
 	if line.is_empty():
 		return
+	if _chart != null and _chart.selected_id != str(line.front_id):
+		_chart.selected_id = str(line.front_id)
+		_chart.queue_redraw()
 	_supply.select(line.get("supply_priority", 1))
 	_supply.disabled = not line.active
 	_options(_objective, _landmarks[line.front_id])
 	_objective.select(_landmarks[line.front_id].keys().find(line.get("objective", -1)))
 	_objective.disabled = not line.active or _objective.item_count <= 1
+	var selected: Dictionary = _groups.get(_id(_corps), {})
 	var roster := PackedStringArray()
 	var delays := PackedStringArray()
 	for group in _groups.values():
 		if group.front_id == line.front_id:
 			var title: String = group.name if group.name else "军团 #%d" % group.id
-			roster.append("%s（%d 人）" % [title, group.actual_heads])
+			if group.id != selected.get("id", 0):
+				roster.append("%s（%d 人）" % [title, group.actual_heads])
 			var factors := PackedStringArray()
 			for item in group.get("order_blockers", []):
 				factors.append("%s %d%%，需达 %d%%" % [FACTORS.get(item.reason, item.reason),
 					floori(float(item.actual_q16) * 100.0 / 65536.0), ceili(float(item.required_q16) * 100.0 / 65536.0)])
 			if not factors.is_empty():
 				delays.append("%s 暂缓推进：%s。达标后自动继续。" % [title, "；".join(factors)])
-	var coverage := "、".join(roster)
-	if roster.is_empty(): coverage = "无人覆盖" if line.get("uncovered", false) else "未派遣"
-	_summary.text = "%s　·　%s" % ["%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
+	var sections := PackedStringArray()
+	if not line.active:
+		sections.append("接触中断，暂停执行")
+	elif _front.visible:
+		sections.append("%d 处接触" % line.edges)
+	if not roster.is_empty():
+		sections.append("、".join(roster))
+	elif selected.get("front_id", 0) != line.front_id:
+		sections.append("无人覆盖" if line.get("uncovered", false) else "未派遣")
+	_summary.text = "　·　".join(sections)
 	if not delays.is_empty():
 		_summary.text += "\n" + "\n".join(delays)
-	_summary.text += supply_text(line)
+	_show_daily(line)
+	_summary.text += supply_text(line, false)
 	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。其他战线优先仅统计与同优先级分配相比减少的份额。"
 	match line.get("objective_notice", 0):
 		1: _summary.text += "\n目标已控制，军团按原战略继续执行。"
 		2: _summary.text += "\n原目标已不在本线，已恢复自动选择。"
 	if line.get("merged_from", 0):
 		_summary.text += "\n战线 #%d 已并入，沿用本线指令、目标和优先级。" % line.merged_from
+	_summary.text = _summary.text.strip_edges()
+	_summary.visible = not _summary.text.is_empty()
 	_orders.select(line.order)
 	_orders.disabled = not line.active
 	for index in ORDERS.size():
 		_orders.set_item_disabled(index, not line.active or (index == line.order and not line.get("merged_from", 0)))
-	var selected: Dictionary = _groups.get(_id(_corps), {})
 	_report.show_line(line, selected)
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
 	_recall.disabled = selected.is_empty() or not selected.front_id
@@ -240,25 +297,51 @@ func _set_priority(index: int) -> void:
 func _order(index: int) -> void:
 	var line: Dictionary = _lines.get(_id(_front), {})
 	if line.is_empty(): return
+	_summary.text = _summary.text.strip_edges()
+	_summary.visible = not _summary.text.is_empty()
 	_orders.select(line.order)
 	if index < 0 or index >= ORDERS.size() or _orders.is_item_disabled(index): return
 	_send(&"military.front.set_order", {"front_id": _id(_front), "order": index})
 
 
-static func supply_text(line: Dictionary) -> String:
+func _show_daily(line: Dictionary) -> void:
+	var rows := []
+	for flow in line.get("supply_flow", []):
+		var need: int = flow.get("daily_need", 0)
+		if need <= 0:
+			continue
+		var met: int = flow.fulfilled
+		rows.append({"label": SUPPLY_CLASSES[flow.class_id] + "实供", "value": float(met) / need,
+			"text": "%d / %d　%d%%" % [met, need, met * 100 / need],
+			"color": UITokens.DOSSIER_VERDIGRIS if met >= need else UITokens.DOSSIER_OXBLOOD,
+			"tooltip": "今日实际满足量 / 日需量，不含在途和待结算的订单。"})
+	_daily.visible = not rows.is_empty()
+	if line.front_id != _supply_line or rows != _daily_rows:
+		_supply_line = line.front_id
+		_daily_rows = rows
+		_daily.set_rows(rows)
+
+
+static func supply_text(line: Dictionary, include_daily := true) -> String:
 	var text := ""
 	for flow in line.get("supply_flow", []):
-		text += "\n%s　净申请 %d" % [SUPPLY_CLASSES[flow.class_id], flow.requested]
+		if include_daily or flow.requested or flow.dispatched or flow.local_orders or flow.remaining:
+			text += "\n%s　净申请 %d" % [SUPPLY_CLASSES[flow.class_id], flow.requested]
 		if flow.dispatched: text += "　仓库实发 %d" % flow.dispatched
 		if flow.local_orders: text += "　就地订单 %d" % flow.local_orders
-		if flow.remaining: text += "　尚缺 %d" % flow.remaining
-		if flow.get("daily_need", 0) > 0:
-			text += "\n　今日实际满足 %d/%d（%d%%）" % [flow.fulfilled, flow.daily_need, flow.fulfilled * 100 / flow.daily_need]
-		var details := PackedStringArray()
 		var reasons: Dictionary = flow.get("reasons", {})
+		var details := PackedStringArray()
+		var attributed := 0
 		for code in SHORTAGES:
 			if reasons.get(code, 0) > 0:
+				attributed += reasons[code]
 				details.append("%s %d" % [SHORTAGES[code], reasons[code]])
+		if not include_daily and details.size() == 1 and attributed == flow.remaining:
+			text += "　缺口：" + details[0]
+			continue
+		if flow.remaining: text += "　尚缺 %d" % flow.remaining
+		if include_daily and flow.get("daily_need", 0) > 0:
+			text += "\n　今日实际满足 %d/%d（%d%%）" % [flow.fulfilled, flow.daily_need, flow.fulfilled * 100 / flow.daily_need]
 		if not details.is_empty():
 			text += "\n　缺口去向：" + "，".join(details)
 	return text

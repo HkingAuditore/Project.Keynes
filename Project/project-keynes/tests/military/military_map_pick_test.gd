@@ -362,6 +362,29 @@ func _test_command_route() -> void:
 	workspace._corps_page._deployment.pressed.emit()
 	_expect(workspace.current_chapter() == "war" and workspace._front_command._id(workspace._front_command._front) == 31
 		and workspace._front_command._id(workspace._front_command._corps) == 101, "deployment carries corps and current line without submitting an order")
+	var command = workspace._front_command
+	var chart = workspace._front_list
+	_expect(chart.selected_id == "31" and not command._front.visible and "#31" in chart._rows[0].label
+		and "#32" in chart._rows[1].label, "same-zone fronts share one selector with stable labels")
+	_expect("4200" not in command._summary.text and "北方军团" not in command._summary.text
+		and "4200" in command._status.text and "2 处接触" not in command._summary.text,
+		"selected corps and chart counts only appear once")
+	_expect("今日实际满足" not in command._summary.text and "运力不足 280" in command._summary.text,
+		"consumption leaves the order ledger without removing shortage reasons")
+	_expect(command._daily.visible and command._daily.row_count() == 1 and "850 / 900" in command._daily_rows[0].text
+		and "94%" in command._daily_rows[0].text and command._summary.text.count("280") == 1
+		and not workspace._aim._jump.visible, "actual use, one attributed gap and no self-navigation")
+	var down := InputEventKey.new()
+	down.keycode = KEY_DOWN
+	down.pressed = true
+	chart.gui_input.emit(down)
+	_expect(chart.selected_id == "32" and command._id(command._front) == 32 and not command._daily.visible
+		and "无人覆盖" in command._summary.text and workspace._aim._jump.visible, "keyboard updates the same chart and clears stale supply")
+	workspace._aim._jump.pressed.emit()
+	_expect(chart.selected_id == "31" and not workspace._aim._jump.visible, "objective jump syncs selection")
+	command.refresh(workspace._vm, 7, workspace._war_data.fronts.slice(0, 1))
+	_expect(command._front.visible and command._front.item_count == 2, "missing edge keeps disconnected line accessible")
+	command.refresh(workspace._vm, 7, workspace._war_data.fronts)
 	var bulletin = workspace._front_command._report
 	_expect("控制变化 -3 格" in bulletin._totals.text and "归队 840 人" in bulletin._totals.text
 		and "64%" in bulletin._trend.text and "82%" in bulletin._trend.text, "actual report and previous period stay separate")

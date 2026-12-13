@@ -156,6 +156,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders.is_item_disabled(0) and command._orders.selected == 0)
+	_expect("active edge chart is the only selector", workspace._front_list.selected_id == str(ids[0])
+		and workspace.get_node("%WarGrid/FrontCard").visible and not command._front.visible)
 	_expect("one available corps only shows direct assignment", command._assign.visible and not command._batch.visible
 		and not command._recall.visible and not command._summary.text.contains("固守战线"))
 	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
@@ -393,6 +395,12 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("dormant front also clears the overview list", dormant.front_alerts.is_empty())
 	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1
 		and dormant.fronts[0].front_id == ids[0] and not dormant.fronts[0].active and not dormant.fronts[0].uncovered)
+	workspace.set_model({"military": {"snapshot": dormant, "available": true, "catalog": scenario._military.catalog(),
+		"map": map, "country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
+	workspace.select_chapter("war")
+	_expect("expired edge removes the empty chart, not its command context", not workspace.get_node("%WarGrid/FrontCard").visible
+		and command.visible and command._front.visible and command._id(command._front) == ids[0]
+		and command._assign.disabled and command._orders.disabled and "接触中断" in command._summary.text)
 	workspace.queue_free()
 	player.queue_free()
 	return {}

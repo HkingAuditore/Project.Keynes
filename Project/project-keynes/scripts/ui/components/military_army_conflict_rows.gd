@@ -117,7 +117,7 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	workspace._refresh_declare(data)
 	workspace._aim.refresh(workspace)
 	workspace._refresh_fronts(data)
-	workspace._front_command.refresh(workspace._vm, workspace._selected_war)
+	workspace._front_command.refresh(workspace._vm, workspace._selected_war, data.get("fronts", []))
 	workspace._campaigns.refresh(workspace._vm)
 
 # ── 宣战：邻国候选（真实领土图 + Country 名称）──────────────────────────
@@ -187,6 +187,7 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 	var rows: Array = data.get("fronts", [])
 	# 和平（无战线）时空态整节不渲染；仅数据源缺失时给出原因提示（后果提示保留）。
 	var front_source_missing := not bool(data.get("front_source", true))
+	workspace.get_node("%WarGrid/FrontCard").visible = not rows.is_empty() or front_source_missing
 	workspace._front_empty.visible = rows.is_empty() and front_source_missing
 	if front_source_missing:
 		workspace._front_empty.text = "暂时读不到战线情报。"
@@ -196,7 +197,7 @@ static func _refresh_fronts(workspace: MilitaryWorkspace, data: Dictionary) -> v
 			var engaged_share := float(row.engaged_share)
 			list_rows.append({
 				"id": String(row.id),
-				"label": String(row.zone),
+				"label": "#%d  %s" % [row.front_id, row.zone] if row.front_id else String(row.zone),
 				"text": String(row.text) if row.engaged_edges else "对峙 · %d 处接触" % int(row.edges),
 				"value": engaged_share,
 				"color": UITokens.DOSSIER_OXBLOOD if engaged_share > 0.0

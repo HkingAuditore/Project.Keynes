@@ -133,6 +133,7 @@ func _ready() -> void:
 	%ArmiesPage.add_child(_reserve)
 	%ArmiesPage.move_child(_reserve, 0)
 	_front_command.submit = _request
+	_front_command.selection_changed.connect(_aim.show_line)
 	_front_command._report.bind_workspace(self)
 	%WarPage.add_child(_front_command)
 	%WarPage.add_child(_campaigns)
@@ -297,6 +298,7 @@ func _bind_war() -> void:
 	_front_list.selectable = true
 	# 点战线 = 打开战线档案，镜头同时落到该扇区。
 	_front_list.row_selected.connect(_on_front_selected)
+	_front_command.bind_chart(_front_list)
 
 
 func _chapter_definitions() -> Array:
@@ -466,7 +468,7 @@ func open_front_command(war: int, front: int) -> bool:
 func _scroll_to_front(front: int, war: int) -> void:
 	if _chapter == "war" and _selected_war == war and _front_command.is_visible_in_tree() \
 			and _front_command._id(_front_command._front) == front:
-		_viewport.ensure_control_visible(_front_command._front)
+		_viewport.ensure_control_visible(_front_command._orders)
 
 
 ## 外壳让面板跳到某场战争（例如从总览点「议和」）：切到战争章节即可。

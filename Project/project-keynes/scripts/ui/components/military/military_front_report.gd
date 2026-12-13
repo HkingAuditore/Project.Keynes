@@ -99,7 +99,9 @@ func show_line(line: Dictionary, selected: Dictionary) -> void:
 		return
 	var now: Dictionary = periods[0]
 	var prior: Dictionary = periods[1]
-	_totals.text = "记录 %d 日　控制变化 %+d 格　归队 %d 人　伤亡 %d 人" % [now.samples, now.control, now.arrivals, now.losses]
+	_totals.text = "控制变化 %+d 格　归队 %d 人　伤亡 %d 人" % [now.control, now.arrivals, now.losses]
+	if now.samples != line.get("period_days", 14):
+		_totals.text = "记录 %d 日　" % now.samples + _totals.text
 	if now.ration_days:
 		_totals.text += "　口粮不足 %d / %d 日" % [now.short_days, now.ration_days]
 	_trend.visible = true

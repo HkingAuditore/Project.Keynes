@@ -14,6 +14,7 @@ var _page := 0
 var _title := Label.new()
 var _change := Button.new()
 var _jump := Button.new()
+var _selected_line := 0
 var _editor := HFlowContainer.new()
 var _kind := OptionButton.new()
 var _amount := SpinBox.new()
@@ -113,12 +114,18 @@ func refresh(host) -> void:
 		var progress := "已失效" if row.aim_obsolete else "%s %.1f%%" % ["谈判筹码" if row.aim == 3 else "控制进度", row.aim_progress_bp / 100.0]
 		_title.text = "本国诉求　%s　·　%s" % [detail, progress]
 	_change.visible = not _editing and _pending.is_empty() and not row.is_empty()
-	_jump.visible = not _editing and row.get("recommended_front", 0) > 0
+	show_line(_selected_line)
 	_editor.visible = _editing
 	_note.visible = _editing or not _pending.is_empty()
 	_note.text = "诉求引导推进方向和议和草案，不限制最终条款。" if _pending.is_empty() else "已提交，等待第 %d 日结算。" % _pending.day
 	if _editing:
 		_show_kind(_kind.selected)
+
+
+func show_line(front: int) -> void:
+	_selected_line = front
+	var target: int = _war.get("recommended_front", 0)
+	_jump.visible = not _editing and target > 0 and target != front
 
 
 func declare(row: Dictionary) -> void:
