@@ -1,3 +1,10 @@
+## 军事 2.0：五档时钟、逐国回执与仓运分工（2026-12-13）
+
+- M1-A01 定向通过，M1-A02/A03 部分，`8585c9a59`。`matrix01` 将首个显示游标 -1 当作 0，D1 没有放行。按真实日历先对齐后台 D0，不改时间片。`matrix02` 使用 `runtime/military_cadence_test`，1×、10×、停泵、后台争用与组合共 5×80 日，17750 项零失败；`python -X utf8 tools/ci/check_military_cadence.py ../military-runtime/matrix02-military_cadence_test.log` 同一摘要 `116af0538e7e142b75f21b5fe8af2574dd2b29bf0f76898e5b78cbd2347428ae`。`python -B tools/ci/test_military_cadence.py` 含 15 项反例通过。对照同一版本逐日结果，不证明旧机制与新机制数值相同；带负载冷载 D21 及历史 SAVE_PENDING 另验。
+- M1-W03 / E2E-01 部分，`7ec5c31b2`。`nationalRed` 跨国征退 27 项失败；改为完整国柄逐日实结。`national01` 的 `runtime/military_ai_muster_test` 2423、`runtime/military_postwar_accounts_test` 607 项通过。三国战役不再把敌国复员 1 人计给玩家。
+- M4-A05 / E2E-01 部分，`462fb584e`、`6ff942497`、`b9ce8c69f`。`bufferRed` 有仓仍当地购 1500，改后两军各直购 250，余量各 1250，合计仓订 400、库容缺口 2100；无仓原行为不变。`rollingRed` 已消耗的载运品仍抵下批需求，修后 `core.bat rolling01`、`core.bat arrival01` 双轮 1500 天一致，受阻卸货没有实到回执。`buffer01` 旧 DLL 的人口战役 2269 项 5 红，D214 识别运力、D233 北线发运，控地、刷新、撤回、战损续补、恢复未过；空地 4425 项 3 红。人口场景使用 7 项预解锁，不声称自然科研。新实到口径待整局重测。
+- M7-W08、M7-A03，`7e191dd05`。更新架构设计、模块地图、专项指南、验证记录，原案两份与 `b52a239f6` 无差异。`python -B tools/ci/check_module_map.py`、`python -X utf8 -B tools/ci/check_save_contracts.py` 均零违规。独立审查 `docs/plans/military-v2/review.md`：L1 追踪注释、L2 桥接层名称已交人工；H1 自报成功及 H2 重复军饷请求号待修复复验。非 Qodo。上游再次抓取 TLS/连接失败，缓存无新增，未推送。
+
 ## 军事 2.0：满队列战损和三国八聚落（2026-12-13）
 
 - M1-W02/W03 部分，`74ca9e420`。原路径先扣军团名册，256 条普通业务排满后死亡请求会得到拒绝终态；战损与行军减员也都计入 `history.lost`。独立限额保留同一 FIFO，EQC1 v4 编码不变，恢复同样区分退回与死亡。`parallel02` 重编 DLL，`army_personnel_lane_admission_test.gd` 13 项通过，内含 255/256 条压力、冷载、错误模式与丢标签拒绝、10→6 扣减、ACK 后重放。`debit01` 原生双线 17 人战损关联当日军团和唯一意图，冷载相同。`populated03` 战后账 607、五种调度 1520 通过。未验证已发生自然死亡时的短回执及正额战损整局续跑。模块地图、API、依赖、存档、Resolve/Apply、提交视图、运行推进与脚本访问通过，尺寸 33 项存量未过，零增长。
