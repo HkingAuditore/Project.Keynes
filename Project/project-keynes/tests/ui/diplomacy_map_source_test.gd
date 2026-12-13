@@ -9,17 +9,18 @@ extends SceneTree
 ##
 ## 这里的世界只有 `MapData.country_slot_arr` 与 Country 的 `cell_summary()`：
 ## 没有 `get_data_core_world_ext`、没有 `country_handles` 覆盖表、国家快照里也没有
-## `control` 段。这三条路必须仍然能算出邻国、句柄与割地候选。
+## `control` 段。独立验证邻接、句柄与割地来源；宣战资格只读同帧发布。
 ##
 ##   godot --headless --path Project/project-keynes \
 ##     -s res://tests/ui/diplomacy_map_source_test.gd
 
 const Q16 := 65536
 const DAY := 400
+const REVISION := 17
 const PLAYER_SLOT := 0
 const ENEMY_SLOT := 3
 const PLAYER_HANDLE := 0x100000000
-const ENEMY_HANDLE := 0x300000001
+const ENEMY_HANDLE := 0x300000003
 const WAR_ID := 11
 const CELLS := 12
 const ROWS := 2
@@ -42,6 +43,7 @@ func _init() -> void:
 func _run() -> void:
 	root.content_scale_factor = 1.0
 	_check_military_view_model()
+	_check_declaration_authority()
 	_check_peace_candidates()
 	_check_diplomacy_roster()
 	print("diplomacy map source: %d failures" % _failures.size())
@@ -51,23 +53,71 @@ func _run() -> void:
 
 
 func _check_military_view_model() -> void:
-	var vm = MilitaryViewModel.new()
-	vm.configure(_military_model())
+	var model := _military_model()
+	var owners := CountryMapQuery.owner_map(model.generator, model)
+	var neighbors := CountryMapQuery.neighbors_of(model.generator)
+	_expect("MapData supplies owners and both eastward border crossings without the old ext",
+		owners == PackedInt32Array(OWNERS) and neighbors.size() == CELLS * 6
+		and neighbors[2 * 6] == 3 and neighbors[8 * 6] == 9)
+	var first := CountryMapQuery.first_cell_by_slot(owners)
+	_expect("country handle is resolved through Country's cell summary",
+		CountryMapQuery.handle_for_slot(owners, ENEMY_SLOT, model.country_facade, {}, first) == ENEMY_HANDLE)
+	var vm := MilitaryViewModel.new()
+	vm.configure(model)
 	var targets: Array = vm.declare_candidates()
-	_expect("neighbour scan reads MapData.country_slot_arr without the old ext",
-		targets.size() == 1)
+	_expect("one published neighbour without the old ext", targets.size() == 1)
 	if targets.is_empty():
 		return
 	_expect("neighbour slot is the enemy", int(targets[0].slot) == ENEMY_SLOT)
-	_expect("country handle is resolved through Country's cell summary",
+	_expect("published candidate keeps the exact country handle",
 		int(targets[0].handle) == ENEMY_HANDLE)
 	_expect("neighbour scan counts the adjoining enemy cells",
-		int(targets[0].cells) > 0)
+		int(targets[0].cells) == 4 and targets[0].adjoining)
 	_expect("already being at war blocks a second declaration",
 		not bool(targets[0].can_declare)
+		and targets[0].reason_code == "war_already_active"
 		and String(targets[0].reason) == "正在交战")
 	_expect("neighbour name comes from Country",
 		String(targets[0].name) == "赤原")
+
+
+func _check_declaration_authority() -> void:
+	# 地图、句柄、兵力都齐全，旧逻辑会允许；发布拒绝必须原样保留。
+	var model := _military_model()
+	var snap: Dictionary = model.military.snapshot
+	snap.wars = []
+	snap.wars_active = 0
+	snap.soldiers = 800
+	var vm := MilitaryViewModel.new()
+	vm.configure(model)
+	var targets: Array = vm.war_model(0).declare
+	_expect("local peace and soldiers cannot override a published rejection",
+		targets.size() == 1 and not targets[0].can_declare
+		and targets[0].reason_code == "war_already_active" and targets[0].reason == "正在交战")
+
+	snap.soldiers = 0
+	snap.soldiers_total = 0
+	var row: Dictionary = snap.declarations.rows[0]
+	row.war = false
+	row.can_declare = true
+	row.reason = ""
+	vm.configure(model)
+	targets = vm.war_model(0).declare
+	_expect("local zero soldiers cannot veto a published permission",
+		targets.size() == 1 and targets[0].handle == ENEMY_HANDLE and targets[0].can_declare
+		and targets[0].reason_code == "" and targets[0].reason == "")
+
+	snap.soldiers = 800
+	snap.soldiers_total = 800
+	row.handle = 0x300000001 # 旧夹具的错槽句柄，不能用地图修复。
+	vm.configure(model)
+	_expect("map cannot repair a mismatched slot", vm.war_model(0).declare.is_empty())
+	snap.declarations.rows = []
+	vm.configure(model)
+	_expect("map cannot supplement an empty publication", vm.war_model(0).declare.is_empty())
+	snap.erase("declarations")
+	vm.configure(model)
+	_expect("map cannot replace a missing publication", vm.war_model(0).declare.is_empty())
 
 
 func _check_peace_candidates() -> void:
@@ -115,6 +165,13 @@ func _snapshot() -> Dictionary:
 		"ok": true,
 		"country_slot": PLAYER_SLOT,
 		"country_handle": PLAYER_HANDLE,
+		"country": PLAYER_HANDLE, "published_day": DAY, "published_revision": REVISION,
+		"declarations": {
+			"country": PLAYER_HANDLE, "published_day": DAY, "published_revision": REVISION,
+			"rows": [{"slot": ENEMY_SLOT, "handle": ENEMY_HANDLE, "capital_cell": -1,
+				"cells": 4, "adjoining": true, "war": true, "truce_until": -1,
+				"can_declare": false, "reason": "war_already_active"}],
+		},
 		"soldiers_total": 800,
 		"wars_active": 1,
 		# 注意：没有 `control` 段——原生国家快照就是这样。
@@ -148,7 +205,7 @@ func _military_model() -> Dictionary:
 			"available": true,
 			"facade": FakeMilitaryFacade.new(),
 			"country_handle": PLAYER_HANDLE,
-			# 生产链路不填充这张表：句柄必须自己解析出来。
+			# 不提供 country_handles 覆盖表。
 			"snapshot": _snapshot(),
 			"armies": [],
 			"catalog": {"ok": true, "units": [], "categories": []},
@@ -269,6 +326,7 @@ class FakeMilitaryFacade:
 	func control_snapshot() -> Dictionary:
 		return {
 			"ok": true,
+			"published_day": DAY, "published_revision": REVISION,
 			"cells": PackedInt32Array(CONTROLLED),
 			"controller_slots": PackedInt32Array([PLAYER_SLOT, PLAYER_SLOT]),
 			"count": CONTROLLED.size(),
