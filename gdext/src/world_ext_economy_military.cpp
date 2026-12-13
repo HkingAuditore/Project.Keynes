@@ -155,10 +155,9 @@ Dictionary DCWorldExt::set_military_ration_satisfaction(
 //   * EVENT_EPOCH_COMMITTED tells the bridge an epoch with sample_day >=
 //     effective_day committed; a row still unsettled after that was rejected
 //     at epoch open (stale handle / invalid target) and fails.
-// Rows never seen (busy worker boundary, evicted trace) keep waiting until the
-// bridge timeout in collect_military_receipts fails them. With economy trace
-// mode OFF there is no stream: rows resolve optimistically with the requested
-// quantity once Economy's last_committed_day reaches their effective day.
+// Purchase, personnel and payroll terminals are checked before trace polling.
+// OFF skips only the trace fallback. Unresolved rows stay pending until a
+// terminal arrives or the bridge timeout rejects them; never infer payment.
 // ---------------------------------------------------------------------------
 void NativeMilitaryRuntime::collect_military_economy_receipts(
         int64_t day, std::vector<MilitaryIntentReceipt> &out) {

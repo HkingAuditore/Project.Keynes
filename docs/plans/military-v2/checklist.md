@@ -471,3 +471,8 @@
 - M5-W05/W06、A01/A06 部分，`78ac12c71`。`live01` 遮挡、`live02` 首开偏移 148px；`rendering/military_live_front_capture` 真窗口 `live03` 483 项通过，见 `tmp/military_ui/live_front_1797178567_53428/` 共 45 图。4 个尺寸 × 3 档缩放及 3 个供给日，坐标拾取与正式主题卷宗，不等于全程鼠标验收。地图语义、布局刷新和拾取三项另过。
 - M7-W05 部分，`74bc73543`。MSVC 编译运行 `gdext/tests/military_ai_survival_test.cpp` 退出 0，`ai01.log`：预算 17393、成本 8696 与 8697 跨过首团门槛；8192 个独立微型接战样本 231 次会战，其中 204 次无损。不能外推为年度存续率。
 - E2E-01 未通过。`runtime/military_populated_campaign_test`：`expand02` 2277 项 5 红；`depot01` D162/D186 前置仓与枢纽均实结，双线 90 日，北线接战 35 日，D276 到货，2287 项仍 5 红。控地、刷新、撤回、同团补员、完整保障恢复均保留原判据。
+
+## 军事 2.0：采购恢复反例与独立复核（2026-12-14）
+
+- M4-A05 部分，`ddceedc71`。`integrityRed` 11 个异常流被接受，连同汇总断言共 12 红。重建 DLL 后 `integrity01` 运行 `military/army_personnel_lane_admission_test` 13 项通过，`runtime/military_purchase_integrity_test` 17 个反例全部按专用原因拒绝，合法全额、317 短成交、零成交及 ACK 冷载通过；`runtime/military_conservation_test` 零失败。正数替换及跨域领取窗口见 `docs/plans/military-v2/receipt-review.md`，不据此关闭守恒项。
+- M7-A02 未过。独立复核 H1/H2 原路径及 L2 已修；L1 禁用追踪注释已按实际执行顺序修订。新增 H3 历史军饷请求号复用风险为静态发现，未确认正式恢复可复现。见 `docs/plans/military-v2/review.md`。M5 图审另见 `docs/plans/military-v2/ui-review.md`，待修战线身份及后勤标签归属。

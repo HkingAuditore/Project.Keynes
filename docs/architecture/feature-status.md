@@ -1,3 +1,8 @@
+## 军事 2.0：采购恢复反例与独立复核（2026-12-14）
+
+- M4-A05 部分，`ddceedc71`。`integrityRed` 11 个异常流被接受，连同汇总断言共 12 红。重建 DLL 后 `integrity01` 运行 `military/army_personnel_lane_admission_test` 13 项通过，`runtime/military_purchase_integrity_test` 17 个反例全部按专用原因拒绝，合法全额、317 短成交、零成交及 ACK 冷载通过；`runtime/military_conservation_test` 零失败。正数替换及跨域领取窗口见 `docs/plans/military-v2/receipt-review.md`，不据此关闭守恒项。
+- M7-A02 未过。独立复核 H1/H2 原路径及 L2 已修；L1 禁用追踪注释已按实际执行顺序修订。新增 H3 历史军饷请求号复用风险为静态发现，未确认正式恢复可复现。见 `docs/plans/military-v2/review.md`。M5 图审另见 `docs/plans/military-v2/ui-review.md`，待修战线身份及后勤标签归属。
+
 ## 军事 2.0：后台归属、冷载与真窗口验证（2026-12-14）
 
 - M1-W01，`5612d598d` 所在桌面全域 ACTIVE 非内联路径。见 `docs/plans/military-v2/background-audit.md` 的执行器、第二写者拒绝和逐日证据。`python -X utf8 -B tools/ci/check_runtime_advancers.py`、`check_script_native_access.py` 均零违规。兼容模式不算后台运行；宣战资格与议和估价另列 M1-A02，未关闭。
