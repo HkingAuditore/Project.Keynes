@@ -236,6 +236,7 @@ func render() -> void:
 	footer.text = "%d / %d" % [page + 1, pages] if pages > 1 else ""
 	previous.disabled = page == 0
 	next.disabled = page + 1 >= pages
+	var shown_traits := {}
 	for i in controls.size():
 		var c := controls[i]
 		var n := page * PAGE + i
@@ -251,15 +252,20 @@ func render() -> void:
 		c.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige - 1] if row.prestige in range(1, 6) else "未晋升"]
 		c.place.text = "%s · 可派 %d" % [row.city, row.dispatchable]
 		var summary := Copy.compact_branch(row.names, row.descriptions, row.get("preview", []), row.prestige, row.build, row.get("effect_keys", []))
+		if state.selected == 3 and summary.rules.size() == 1 and row.build.get("applied_keys", []).size() == 1:
+			summary.rules[0] = String(summary.rules[0]).trim_prefix("已生效 · ")
 		c.abilities.text = "\n".join(summary.rules) if not summary.rules.is_empty() else "暂无核心效果"
 		var traits := " · ".join(row.trait_names)
 		var lines: PackedStringArray = summary.status
-		if row.build.rows.is_empty() and not traits.is_empty(): lines.append(traits)
+		var show_traits: bool = row.build.rows.is_empty() and not traits.is_empty() and shown_traits.get(row.stable_id, "") != traits
+		if show_traits:
+			lines.append(traits)
+			shown_traits[row.stable_id] = traits
 		c.progress.text = "    ".join(lines)
 		c.progress.visible = not lines.is_empty()
 		c.title.tooltip_text = _overflow_label(c.title)
 		c.place.tooltip_text = "%s · %d 支" % [row.city, row.branch_count] if row.branch_count > 1 else _overflow_label(c.place)
-		c.abilities.tooltip_text = traits if not row.build.rows.is_empty() else ""
+		c.abilities.tooltip_text = "" if show_traits else traits
 		c.progress.tooltip_text = "\n".join(lines) if lines.size() > 2 else _overflow_label(c.progress)
 		PinAction.describe(c.buttons["钉选"], pinned, row.stable_id, row.cell)
 		c.buttons["布局"].disabled = row.dispatchable <= 0

@@ -105,6 +105,33 @@ func run() -> void:
 	check(book.accepts(acknowledged, "增益生效中") and not book.accepts(view.branches[3], ""),
 		"active search uses acknowledged modifiers, not ownership or displayed magnitudes")
 	book.state.select(0)
+	var original_rows: Array = book.rows
+	var first: Dictionary = view.branches[4].duplicate(true)
+	first.build.rows = []
+	first.build.applied_keys = first.effect_keys.duplicate()
+	var second := first.duplicate(true)
+	second.city = "洛阳"
+	second.cell = 95
+	second.branch_id = 95
+	var next_house := second.duplicate(true)
+	next_house.stable_id = 96
+	var dual := next_house.duplicate(true)
+	dual.stable_id = 97
+	dual.names.append("共用水利")
+	dual.effect_keys.append("family.effect.shared_water")
+	dual.descriptions.append("邻接农业产量提高7%。")
+	book.rows = [first, second, next_house, dual]
+	book.state.select(3)
+	book.reset_filter(0)
+	check(book.filtered.size() == 4 and book.controls[0].abilities.text.begins_with("以贸促工") and book.controls[0].abilities.text.contains("3%"), "single active rule doesn't repeat the active filter")
+	check(book.controls[3].abilities.text.count("已生效 · ") == 1 and book.controls[3].abilities.text.contains("共用水利"), "dual rules still identify the active effect")
+	check(book.controls[0].progress.text == "制造世家" and book.controls[2].progress.text == "制造世家"
+		and not book.controls[1].progress.visible and book.controls[1].abilities.tooltip_text == "制造世家", "repeat traits once per house, keep them available on each branch")
+	book.query.text = "洛阳"
+	book.reset_filter(0)
+	check(book.controls[0].progress.visible and book.controls[0].progress.text == "制造世家", "first matching branch restores traits")
+	book.rows = original_rows
+	book.state.select(0)
 	book.query.text = "不存在的家族"
 	book.reset_filter(0)
 	check(book.filtered.is_empty() and book.has_node("Book/Empty") and book.get_node("Book/Empty").visible, "no matches explains how to recover")

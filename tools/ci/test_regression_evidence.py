@@ -43,6 +43,9 @@ class EvidenceTests(unittest.TestCase):
             ("game/player_ui_view_model_test", "[player-ui-view-model]", " PASS"),
             ("ui/cell_hover_view_model_test", "[cell-hover-view-model]", " PASS"),
             ("ui/cell_hover_card_test", "[cell-hover-card]", " PASS"),
+            ("family/family_registry_ui_test", "family registry:", " 0 failures"),
+            ("family/family_branch_base_rules_test", "family branch base rules:", " 26 checks, 0 failures"),
+            ("family/family_build_presentation_test", "family copy:", " 345 tier statements, 0 failures"),
             ("family/family_planning_continuity_test", "family planning continuity:", " 0 failures"),
         ]:
             name = path.split("/")[-1]
