@@ -362,7 +362,10 @@ func reload_house(flow: Node) -> void:
 	check(board.last_view.get("day", -1) >= start_day + 5, "restored worker commits five more economic days")
 	var current: Dictionary = board.registry.rows[0]
 	check(current.build.get("applied_keys", []).has("family.effect.hedonism"), "executor publishes acknowledged London effect after reload")
-	check(board.registry.controls[0].progress.text.contains("已生效 · 享乐主义"), "registry identifies the active effect by name")
+	var entry: Dictionary = board.registry.controls[0]
+	check(entry.abilities.text.contains("已生效 · 享乐主义") and entry.abilities.text.contains("8%")
+		and entry.abilities.text.contains("3%") and not entry.progress.text.contains("享乐主义"),
+		"registry identifies the active effect by name once beside its benefit and cost")
 	board.registry.state.select(3)
 	board.registry.reset_filter(0)
 	check(board.registry.filtered.size() == 1 and board.registry.filtered[0].stable_id == restored.stable_id,

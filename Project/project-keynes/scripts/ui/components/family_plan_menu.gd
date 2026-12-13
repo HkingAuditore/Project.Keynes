@@ -100,7 +100,7 @@ func _watch_frame() -> void:
 func bind(host) -> void:
 	panel = host
 	panel.visibility_changed.connect(_watch_frame)
-	panel._search.tooltip_text = "按出发分支搜索城市、家族、家风、效果或方向，空格组合条件。\n可输入：可派遣、有协作来源、尚缺协作、效果生效中。\n可派人数不代表路线获准；目的地条件以选中后的报价为准。"
+	panel._search.tooltip_text = "空格组合关键词"
 	panel.get_node("%PreviewHouseCrest").custom_minimum_size = Vector2(32, 32)
 	set_process(false)
 	add_child(_hover_timer)
@@ -114,7 +114,7 @@ func bind(host) -> void:
 	hover_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.closed.connect(preview.bind({}))
 	text = "规划"
-	tooltip_text = "保存地点与家族；再次选取时重新询价，不占用物资"
+	tooltip_text = "规划清单"
 	get_popup().about_to_popup.connect(rebuild)
 	get_popup().id_pressed.connect(activate)
 	panel._start.get_parent().add_child(self)
@@ -180,7 +180,7 @@ func rebuild() -> void:
 			state = "等待人口" if panel._population.value > q.get("maximum_population", 0) else ("需重新报价" if panel._start.disabled else "可派遣")
 		menu.add_item("%s → %s · %s" % [p.title, panel._cell_name(p.target), state], i + 1)
 	if plans.size(): menu.add_item("清空规划", plans.size() + 1)
-	menu.add_item("全国族谱 · 比较各城分支", 200000)
+	menu.add_item("全国族谱", 200000)
 	menu.add_separator("地图图层")
 	for i in LAYERS.size():
 		menu.add_radio_check_item(LAYERS[i], 100000 + i)
@@ -232,7 +232,8 @@ func preview(q: Dictionary) -> void:
 	var lines := conditions(info)
 	placement.text = "  /  ".join(lines)
 	placement.visible = not hover_note.visible
-	var caption := String(panel._cell_name(panel._target_cell)) + " · " + lines[lines.size() - 1]
+	var caption := String(panel._cell_name(panel._target_cell))
+	if info.known or info.get("departure", {}).size() > 0: caption += " · " + lines[lines.size() - 1]
 	comparison.emit(info.get("stable_id", 0), q.get("source_cell", -1), q.get("family_handle", 0), caption)
 
 static func conditions(info: Dictionary) -> PackedStringArray:
@@ -250,13 +251,13 @@ static func conditions(info: Dictionary) -> PackedStringArray:
 				reason += " · 实业经营 +%d日" % row.workshop_days
 			lines.append(String(row.combo) + " · " + origin + reason)
 	else:
-		lines.append("目的地产业与家族协作情况未知")
+		lines.append("产业与协作未知")
 	var departure: Dictionary = info.get("departure", {})
 	if not departure.is_empty():
 		var name_text := String(departure.get("provider_surname", ""))
 		var partner := "同乡远拓 · " + (name_text + "氏协作" if not name_text.is_empty() else "出发城协作")
 		if not departure.provider: partner = "未形成同乡远拓"
-		lines.append("%s · 成功开拓后反哺 %d 日" % [partner, departure.duration_days])
+		lines.append("%s · 开拓反哺 %d 日" % [partner, departure.duration_days])
 	return lines
 
 # Hover is a separate read cursor. It never writes the pinned target, route,

@@ -66,15 +66,15 @@ func _ready() -> void:
 	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	count.add_theme_color_override("font_color", INK)
 	var close: Button = $Book/Top/Close
-	close.text = "返回地图  ×"
+	close.text = "×"
+	close.tooltip_text = "关闭"
 	close.pressed.connect(hide)
-	query.placeholder_text = "搜索家族、城市、家风、效果或联动"
+	query.placeholder_text = "搜索族谱"
 	query.clear_button_enabled = true
 	query.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	direction.add_item("全部方向")
 	for text in Copy.THEMES: direction.add_item(text)
 	for text in ["全部分支", "可派遣", "有协作来源", "效果生效中", "尚缺协作", "已钉选", "协助其他家族"]: state.add_item(text)
-	state.tooltip_text = "效果生效中：已确认施加的持续修正、当前叠层或农业额外加成。单次事件不计入。"
 	query.text_changed.connect(reset_filter)
 	direction.item_selected.connect(reset_filter)
 	state.item_selected.connect(reset_filter)
@@ -104,11 +104,11 @@ func make_row(index: int) -> Dictionary:
 	var line := sheet.get_node("Line") as HBoxContainer
 	var seal := line.get_node("Seal") as Control
 	seal.custom_minimum_size = Vector2(60, 46)
-	var title := label(line.get_node("Identity/Title"), "", 186, INK, 17)
-	var place := label(line.get_node("Identity/Place"), "", 186, RUST, 14)
+	var title := label(line.get_node("Identity/Title"), "", 170, INK, 17)
+	var place := label(line.get_node("Identity/Place"), "", 170, RUST, 14)
 	var rules := line.get_node("Rules") as VBoxContainer
 	rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var abilities := label(line.get_node("Rules/Abilities"), "", 260, TEAL, 16)
+	var abilities := label(line.get_node("Rules/Abilities"), "", 260, TEAL, 15)
 	abilities.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	abilities.custom_minimum_size.y = abilities.get_line_height()
@@ -179,9 +179,9 @@ func present(view: Dictionary, pins: Dictionary, notes: Array[String]) -> void:
 	if view.day == day and incoming < serial: return
 	serial = incoming
 	pinned = PinAction.cells(pins)
-	history.text = "最近记录 · " + notes[0] if not notes.is_empty() else ""
+	history.text = notes[0] if not notes.is_empty() else ""
 	history.visible = not notes.is_empty()
-	history.tooltip_text = "\n".join(notes)
+	history.tooltip_text = "\n".join(notes) if notes.size() > 1 else ""
 	var stamp := str([view.country_handle, view.day, view.get("read_view_serial", 0), pinned])
 	if stamp == _version: return
 	_version = stamp
@@ -214,6 +214,10 @@ func accepts(row: Dictionary, text: String) -> bool:
 		if not words.contains(term): return false
 	return true
 
+func _overflow_label(item: Label) -> String:
+	var width := item.get_theme_font("font").get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, item.get_theme_font_size("font_size")).x
+	return item.text if width > item.custom_minimum_size.x else ""
+
 func render() -> void:
 	filtered.clear()
 	var houses := {}
@@ -223,11 +227,13 @@ func render() -> void:
 			filtered.append(row)
 			houses[row.stable_id] = true
 	$Book/Empty.visible = filtered.is_empty()
-	$Book/Empty.text = "正在读取本国族谱…" if day < 0 else ("尚未立族" if rows.is_empty() else "没有匹配的分支，请更换关键词或筛选条件。")
+	$Book/Empty.text = "载入中…" if day < 0 else ("尚未立族" if rows.is_empty() else "无匹配分支")
 	var pages := maxi(1, ceili(filtered.size() / float(PAGE)))
 	page = clampi(page, 0, pages - 1)
-	count.text = "第 %d 日    %d 家族 · %d 分支" % [day, houses.size(), filtered.size()] if day >= 0 else "正在读取本国族谱…"
-	footer.text = "第 %d / %d 页    仅列本国分支 · 可派人数不代表路线已获准" % [page + 1, pages]
+	count.text = "" if filtered.is_empty() else "%d 家族" % houses.size()
+	if houses.size() != filtered.size(): count.text += " · %d 分支" % filtered.size()
+	$Book/Bar.visible = pages > 1
+	footer.text = "%d / %d" % [page + 1, pages] if pages > 1 else ""
 	previous.disabled = page == 0
 	next.disabled = page + 1 >= pages
 	for i in controls.size():
@@ -243,14 +249,17 @@ func render() -> void:
 		c.buttons["钉选"].theme_type_variation = &"RegisterPKPrimaryButton" if selected else &"RegisterPKHUDButton"
 		c.seal.configure({"stable_id":row.stable_id, "prestige_level":row.prestige})
 		c.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige - 1] if row.prestige in range(1, 6) else "未晋升"]
-		c.place.text = "%s · %d 支 · 可派 %d" % [row.city, row.branch_count, row.dispatchable]
-		var summaries := Copy.branch_lines(row.names, row.descriptions, row.get("preview", []), row.prestige)
-		c.abilities.text = "\n".join(summaries) if summaries.size() else "暂无核心效果"
-		var lines := Copy.build_lines(row.build)
+		c.place.text = "%s · 可派 %d" % [row.city, row.dispatchable]
+		var summary := Copy.compact_branch(row.names, row.descriptions, row.get("preview", []), row.prestige, row.build)
+		c.abilities.text = "\n".join(summary.rules) if not summary.rules.is_empty() else "暂无核心效果"
 		var traits := " · ".join(row.trait_names)
-		var full := "\n".join([c.title.text, c.place.text, c.abilities.text, traits, "\n".join(lines)])
+		var lines: PackedStringArray = summary.status
 		if row.build.rows.is_empty() and not traits.is_empty(): lines.append(traits)
 		c.progress.text = "    ".join(lines)
-		for item in [c.title, c.place, c.abilities, c.progress]: item.tooltip_text = full
+		c.progress.visible = not lines.is_empty()
+		c.title.tooltip_text = _overflow_label(c.title)
+		c.place.tooltip_text = "%s · %d 支" % [row.city, row.branch_count] if row.branch_count > 1 else _overflow_label(c.place)
+		c.abilities.tooltip_text = traits if not row.build.rows.is_empty() else ""
+		c.progress.tooltip_text = "\n".join(lines) if lines.size() > 2 else _overflow_label(c.progress)
 		PinAction.describe(c.buttons["钉选"], pinned, row.stable_id, row.cell)
 		c.buttons["布局"].disabled = row.dispatchable <= 0

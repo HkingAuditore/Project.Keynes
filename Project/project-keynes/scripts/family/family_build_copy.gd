@@ -236,6 +236,22 @@ static func branch_lines(names: PackedStringArray, current: PackedStringArray,
 	return lines
 
 
+# Put acknowledgement beside its own rule, never repeat the name in a status row.
+# Unmatched or ambiguous names stay separate rather than marking the wrong rule.
+static func compact_branch(names: PackedStringArray, current: PackedStringArray,
+		preview: PackedStringArray, level: int, build: Dictionary) -> Dictionary:
+	var rules := branch_lines(names, current, preview, level)
+	var extra := PackedStringArray()
+	for title in build.get("applied_names", []):
+		if names.count(title) == 1:
+			var idx := names.find(title)
+			rules[idx] = "已生效 · " + rules[idx]
+		else:
+			extra.append(title)
+	var status := build_lines(build, false)
+	if not extra.is_empty(): status.append("已生效 · " + "、".join(extra))
+	return {"rules":rules, "status":status}
+
 static func trait_text(item: Dictionary) -> String:
 	var text := String(item.get("description", "")).trim_suffix("。")
 	return text.replace("需求的消费量", "需求").replace("的可能性", "倾向").replace("增加 ", " ↑").replace("减少 ", " ↓").replace("增加", " ↑").replace("减少", " ↓")
@@ -245,7 +261,7 @@ static func _percent(bp: int) -> String:
 	return str(bp / 100) if bp % 100 == 0 else String.num(float(bp) / 100.0, 2)
 
 
-static func build_lines(build: Dictionary) -> PackedStringArray:
+static func build_lines(build: Dictionary, include_applied := true) -> PackedStringArray:
 	var lines := PackedStringArray()
 	for row: Dictionary in build.get("rows", []):
 		var linked := int(row.get("provider", 0)) != 0
@@ -275,5 +291,5 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 	for aid: Dictionary in build.get("assists", []):
 		lines.append("◆ 协助%s · %s · %s" % [aid.name, aid.city, aid.combo])
 	var applied: PackedStringArray = build.get("applied_names", PackedStringArray())
-	if not applied.is_empty(): lines.append("已生效 · " + "、".join(applied))
+	if include_applied and not applied.is_empty(): lines.append("已生效 · " + "、".join(applied))
 	return lines

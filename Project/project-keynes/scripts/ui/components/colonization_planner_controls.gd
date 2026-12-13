@@ -35,7 +35,6 @@ static func _ready(owner: ColonizationPlannerPanel) -> void:
 	# visual hierarchy uses the dossier cards instead of stacking hidden labels.
 	for mirror in [owner._preview_metrics, owner._preview_traits, owner._preview_preferences, owner._preview_effects, owner._state.preview_route]:
 		mirror.visible = false
-	owner._state.footer_selection = owner.get_node("%FooterSelection") as Label
 	owner._hover_timer = owner.get_node("%HoverTimer") as Timer
 	owner._hover_timer.timeout.connect(owner._show_hover_preview)
 	owner._search.text_changed.connect(func(_text: String) -> void: owner._apply_list_filter_sort())

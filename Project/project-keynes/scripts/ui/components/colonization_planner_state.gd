@@ -16,7 +16,6 @@ func reset_source_read(house: int = 0) -> void:
 var workflow: Label
 var target_button: Button
 var preview_route: Label
-var footer_selection: Label
 var population_label: Label
 var population_slider: HSlider
 var route_stepper: Control

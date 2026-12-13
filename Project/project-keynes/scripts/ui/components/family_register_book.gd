@@ -4,7 +4,6 @@ const ARCHIVE := preload("res://assets/themes/player_session_theme.tres")
 const HAND := preload("res://assets/fonts/muyao/display_handwritten.tres")
 const COUNTRY := preload("res://assets/ui/family_folio/register_countryside.webp")
 const SLIP := preload("res://assets/ui/family_folio/register_slip.webp")
-const STAMP := preload("res://assets/ui/annual_chronicle/annual_seal.png")
 var turn: Tween
 var slips: Array[StyleBoxTexture] = []
 
@@ -56,6 +55,9 @@ func _ready() -> void:
 	for btn in [$Top/Close, $Bar/Next, $Bar/Previous]:
 		btn.custom_minimum_size = Vector2(88, 35)
 		btn.add_theme_font_size_override("font_size", 16)
+	$Top/Close.custom_minimum_size = Vector2(36, 36)
+	$Top/Close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	$Top/Close.add_theme_font_size_override("font_size", 23)
 	$Bar.add_theme_constant_override("separation", 10)
 	$Bar/Footer.add_theme_font_size_override("font_size", 15)
 	$Scroll/Entries.add_theme_constant_override("separation", 0)
@@ -66,17 +68,20 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 	$Scroll/Entries.minimum_size_changed.connect(queue_redraw)
 	$Scroll.resized.connect(queue_redraw)
+	$Bar.visibility_changed.connect(queue_redraw)
+	$History.visibility_changed.connect(queue_redraw)
 
 func _draw() -> void:
 	var h := minf(size.x * 0.233, size.y * 0.46)
 	var free := maxf(0.0, $Scroll.size.y - $Scroll/Entries.get_combined_minimum_size().y)
 	var opacity := lerpf(0.13, 1.0, smoothstep(0.0, maxf(1.0, h * 0.8), free))
-	draw_texture_rect(COUNTRY, Rect2(0, size.y-h-41, size.x, h), false, Color(1,1,1,opacity))
-	for y in [49.0, size.y-41]:
+	var bottom: float = $Scroll.position.y + $Scroll.size.y
+	draw_texture_rect(COUNTRY, Rect2(0, bottom-h, size.x, h), false, Color(1,1,1,opacity))
+	var rules := [49.0]
+	if $Bar.visible: rules.append(size.y-41)
+	for y in rules:
 		draw_line(Vector2(0,y), Vector2(size.x,y), Color("92612caa"), 1)
 		draw_line(Vector2(0,y+2), Vector2(size.x,y+2), Color("b2925755"), 1)
-	draw_texture_rect(STAMP, Rect2(180, 0, 43, 43), false, Color(1,1,1,0.78))
-	draw_string(HAND, Vector2(192, 30), "谱", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("9a3021"))
 
 func bind_row(line: HBoxContainer) -> void:
 	line.add_theme_constant_override("separation", 10)

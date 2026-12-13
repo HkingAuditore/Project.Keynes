@@ -38,7 +38,7 @@ static func sync_map_pick_pill(owner: ColonizationPlannerPanel) -> void:
 		pill.name = "ColonizationMapPickPill"
 		host.add_child(pill)
 		owner._state.map_pick_pill = pill
-	var prompt := "点击地图选择出发城市" if owner._source_picking else "点击地图选择开拓目的地"
+	var prompt := "选择出发城" if owner._source_picking else "选择目的地"
 	pill.call("present", {
 		"id": &"colonization_pick",
 		"icon_key": &"system.target",
@@ -308,21 +308,11 @@ static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
 	source = owner._plans.source_city(owner._selected_quote, source)
 	var family := String(owner._selected_quote.get("display_name", "待选家族"))
 	owner._state.workflow.text = "%s → %s → %s" % [source, family, owner._cell_name(owner._target_cell)]
-	var waiting_for_family := owner._selected_quote.is_empty()
-	if owner._current_tab == "quotes" and owner._subtitle != null and owner._target_cell >= 0:
-		if owner._multi_city_directory() and owner._state.expanded_source_cell < 0:
-			owner._subtitle.text = "选择出发城市"
-		elif waiting_for_family:
-			owner._subtitle.text = "选择要派遣的家族"
-	if waiting_for_family and owner._multi_city_directory() and owner._state.expanded_source_cell < 0:
-		owner._state.footer_selection.text = "点击城市查看可派遣家族"
-	else:
-		owner._state.footer_selection.text = "已选：%s" % family if not waiting_for_family else "点击家族确定派遣对象"
 	owner._subtitle.text = owner._stage_hint()
 	owner._subtitle.visible = not owner._subtitle.text.is_empty()
 	# 目的地这一格显示真实地名：点地图能改，但玩家首先要能确认「现在打的是哪」。
 	owner._state.target_button.text = "正在选点" if owner._target_picking else (
-		owner._cell_name(owner._target_cell) if owner._target_cell >= 0 else "点地图选目的地")
+		owner._cell_name(owner._target_cell) if owner._target_cell >= 0 else "选择目的地")
 	owner._state.target_button.tooltip_text = "正在选点：点地图上的任意地块，Esc 退出" \
 		if owner._target_picking else "点地图上的任意地块即可改目的地"
 	owner._refresh_route_stepper(source, family)
@@ -335,19 +325,11 @@ static func _update_workflow(owner: ColonizationPlannerPanel) -> void:
 static func _stage_hint(owner: ColonizationPlannerPanel) -> String:
 	if owner._current_tab != "quotes":
 		return ""
-	if owner._source_picking:
-		return "点青绿环换出发城 · Esc 退出"
-	if owner._target_picking:
-		return "点地图选目的地 · Esc 退出"
-	if owner._source_first:
-		return "点地图选目的地"
-	if owner._directory_mode and owner._selected_quote.is_empty():
-		return "从左侧选家族并设人数"
-	if owner._source_filter < 0:
-		return "点青绿环选出发城"
-	if owner._selected_quote.is_empty():
-		return "点地图改目的地或左侧选家族"
-	return ""
+	if owner._source_picking: return "选择出发城"
+	if owner._target_picking or owner._target_cell < 0: return "选择目的地"
+	if not owner._selected_quote.is_empty(): return ""
+	if owner._source_filter < 0 and not owner._directory_mode: return "选择出发城"
+	return "选择家族"
 
 
 

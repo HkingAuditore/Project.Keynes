@@ -194,14 +194,13 @@ func refresh(day: int = -1) -> void:
 
 func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 	var build: Dictionary = fx.get("build", {})
-	var lines := Copy.build_lines(build)
 	var names: PackedStringArray = fx.get("effect_display_names", [])
 	var copy: PackedStringArray = fx.get("effect_current_descriptions", [])
 	var preview: PackedStringArray = fx.get("preview", [])
-	var text := Copy.branch_lines(names, copy, preview, pin.level)
-	if names.is_empty(): text.append("暂无分支效果")
-	text.append_array(lines)
-	lines = text
+	var summary := Copy.compact_branch(names, copy, preview, pin.level, build)
+	var lines: PackedStringArray = summary.rules
+	lines.append_array(summary.status)
+	if lines.is_empty(): lines.append("暂无分支效果")
 	for row: Dictionary in build.get("rows", []):
 		var linked := int(row.provider) != 0
 		var full := row.has("stacks") and int(row.stacks) == int(row.cap)

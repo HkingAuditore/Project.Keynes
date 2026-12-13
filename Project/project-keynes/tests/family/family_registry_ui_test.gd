@@ -66,6 +66,7 @@ func run() -> void:
 	view.branches[2].preview = PackedStringArray(["威望Ⅰ：每15次到货，制造产量提高3%。"])
 	view.branches[2].descriptions = PackedStringArray(["当前未达威望Ⅰ。"])
 	view.branches[1].build.assists = [{"combo":"联渠共耕","name":"长安陈氏","city":"石城"}]
+	view.branches[4].build.applied_names = PackedStringArray(["以贸促工"])
 	var book = board.registry
 	board.open_registry()
 	await process_frame
@@ -77,6 +78,10 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		check(root.get_texture().get_image().save_png(captures.path_join("register_dense.png")) == OK, "capture full registry")
 		check(book.entries.get_parent().get_h_scroll_bar().max_value <= book.entries.get_parent().size.x, "actions fit without horizontal scrolling")
+	check(book.footer.get_parent().visible and book.footer.text == "1 / 2", "pager contains only numbers")
+	var active_row: Dictionary = book.controls[4]
+	check(active_row.abilities.text.contains("已生效 · 以贸促工") and (active_row.abilities.text + active_row.progress.text).count("以贸促工") == 1, "state and effect share a single label")
+	check(not active_row.place.text.contains("1 支"), "no redundant single-branch counter")
 	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
 	check(book.controls[0].abilities.text.contains("15次") and book.controls[0].abilities.text.contains("3%"), "register compares active terms inline")
 	check(book.controls[2].abilities.text.contains("威望Ⅰ解锁") and book.controls[2].abilities.text.contains("3%"), "register keeps prospective terms distinct")
@@ -101,13 +106,16 @@ func run() -> void:
 	book.query.text = "不存在的家族"
 	book.reset_filter(0)
 	check(book.filtered.is_empty() and book.has_node("Book/Empty") and book.get_node("Book/Empty").visible, "no matches explains how to recover")
+	check(not book.footer.get_parent().visible and book.count.text.is_empty(), "empty result has no zero totals or pagination")
 	book.query.clear()
 	book.reset_filter(0)
 	book.next.pressed.emit()
+	check(book.footer.text == "2 / 2", "second page has no explanatory text")
 	check(book.page == 1, "paged without rebuilding entire country")
 	book.query.text = "孟氏 河内 商路织造 制造世家 到货 工业 转化"
 	book.reset_filter(0)
 	check(book.filtered.size() == 1 and book.page == 0, "cross-field search")
+	check(not book.footer.get_parent().visible and book.footer.text.is_empty(), "one page removes the entire pager")
 	book.choose(0, "钉选")
 	check(board.pins.has(1), "pin from national registry")
 	check(board.pins[1].label.text.contains("15次") and board.pins[1].label.text.contains("3%"), "pin keeps the condition and reward visible")

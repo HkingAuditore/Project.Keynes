@@ -54,6 +54,8 @@ func _run() -> void:
 	stub.pending_source = false
 	await create_timer(0.35).timeout
 	_check_quote(panel,41,14)
+	_expect("a confirmed destination ends the map prompt", not panel._subtitle.visible and panel._stage_hint().is_empty())
+	_expect("no route disclaimer in search", not panel._search.tooltip_text.contains("不代表"))
 	stub.removed = true
 	panel.open_source(3,11)
 	_expect("confirmed missing family cannot silently select another", panel._selected_quote.is_empty() and panel._start.disabled and "无法派遣" in panel._feedback.text)
