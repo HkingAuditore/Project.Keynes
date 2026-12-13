@@ -48,7 +48,17 @@ func _run() -> void:
 	frame.war_summaries.append(row.merged({"war_id": 1, "aim": 3, "achieved": false, "enemy_slot": -1}, true))
 	panel.refresh(self)
 	check("已达成" in panel._aim.text and "137" in panel._aim.text and "取得 1 格" in panel._terms.text, "confirmed")
+	row.merge({"installments_left": 3, "installment_due_day": 118, "installment_amount": 20000,
+		"installment_arrears": 10000, "installment_paying": false, "installment_pending": 0}, true)
+	panel.refresh(self)
+	check("待收 3 期" in panel._terms.text and "第 118 日" in panel._terms.text and "已逾期" in panel._terms.text,
+		"show next payment separately from arrears")
+	row.merge({"installment_paying": true, "installment_pending": 15000}, true)
+	panel.refresh(self)
+	check("待付 3 期" in panel._terms.text and "本期待确认" in panel._terms.text and "第 118 日" not in panel._terms.text,
+		"pending amount is neither posted nor overdue")
 	panel._older.pressed.emit()
+	check("本期待确认" not in panel._terms.text, "no previous schedule on other war")
 	check("原交战国" in panel._title.text and "尚未足额到账" in panel._aim.text, "partial receipts")
 	frame.war_summaries = [row.merged({"war_id": 6}, true)] + frame.war_summaries
 	panel.refresh(self)

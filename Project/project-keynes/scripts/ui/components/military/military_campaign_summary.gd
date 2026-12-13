@@ -70,6 +70,15 @@ func _turn(delta: int) -> void:
 		MilitaryViewModel._money_text(row.cash_out), MilitaryViewModel._money_text(row.due_out)]
 	if row.goods_in or row.goods_out:
 		_terms.text += "　实物赔偿收 %s、付 %s" % [_goods(row.goods_in), _goods(row.goods_out)]
+	if row.get("installments_left", 0) > 0:
+		_terms.text += "\n分期赔款：%s %d 期，每期 %s" % ["待付" if row.installment_paying else "待收",
+			row.installments_left, MilitaryViewModel._money_text(row.installment_amount)]
+		if row.installment_pending:
+			_terms.text += "　本期待确认 %s" % MilitaryViewModel._money_text(row.installment_pending)
+		else:
+			_terms.text += "　下期第 %d 日" % row.installment_due_day
+		if row.installment_arrears:
+			_terms.text += "　已逾期 %s" % MilitaryViewModel._money_text(row.installment_arrears)
 	var goal: String = ["恢复本土控制", "取得指定领土", "吞并对方", "取得赔款"][row.aim]
 	if row.aim == 1:
 		goal += " · " + _vm.cell_name(row.aim_value)

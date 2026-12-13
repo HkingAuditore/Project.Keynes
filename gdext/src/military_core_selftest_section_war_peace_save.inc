@@ -156,6 +156,66 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         test.prepare_campaign_results();
         ST_CHECK(!test._campaign_results.at(handle_for(0)).front().achieved, "annexing other land cannot satisfy a claim");
     }
+    {
+        auto test = sim.core;
+        auto &war = test._wars.front();
+        std::vector<MilitaryIntent> terms;
+        test.execute_treaty(war, {MPEACE_INSTALLMENTS, 4, 0}, {100}, 0, sim.day, terms);
+        test.sync_fronts(sim.dg, false); // normal post-treaty day boundary
+        auto due = sim.dg;
+        due.day = sim.day + 30;
+        due.country_cash[war.defender_slot] = 100;
+        test.run_reparations(due, terms);
+        ST_CHECK(terms.size() == 1 && terms.front().amount == 100 && war.account[1].pending == 1,
+            "installment creates one dated liability");
+        const auto checkpoint = test.encode();
+        auto cold = sim.core;
+        const auto unchanged = cold.encode();
+        std::vector<MilitaryIntent> missing;
+        const bool accepted = cold.restore(checkpoint.data(), checkpoint.size(), sim.error, &missing);
+        ST_CHECK(!accepted &&
+            sim.error == "pkmi_installment_receipt_missing" && cold.encode() == unchanged,
+            "missing country installment cannot replace a live campaign");
+        auto damaged = test;
+        damaged._reparations.front().pending_amount = 101;
+        const auto bad = damaged.encode();
+        ST_CHECK(!cold.restore(bad.data(), bad.size(), sim.error) && sim.error == "pkmi_reparation_invalid" &&
+            cold.encode() == unchanged, "refuse pending amount above agreed installment atomically");
+        ST_CHECK(cold.restore(checkpoint.data(), checkpoint.size(), sim.error, &terms) && cold.encode() == checkpoint,
+            "unpaid installment survives a checkpoint");
+        MilitaryIntentReceipt cash;
+        cash.kind = MILITARY_INTENT_TRANSFER_CASH; cash.country_handle = terms.front().country_a;
+        cash.source_id = terms.front().source_id; cash.ok = 1; cash.committed_amount = 37;
+        test.settle_treaty_transfer(cash);
+        ST_CHECK(test._reparations.size() == 1 && test._reparations[0].arrears == 63 &&
+            war.account[1].compensation == 37 && !war.account[1].pending,
+            "installment arrears use the actual 37, not the requested 100");
+        test.prepare_campaign_results();
+        const auto &summary = test._campaign_results.at(war.defender_handle).front().schedule;
+        ST_CHECK(summary.remaining == 3 && summary.arrears == 63 && !summary.pending_amount &&
+            summary.next_day == due.day + 30, "published liability distinguishes arrears from future installments");
+        cold.settle_treaty_transfer(cash);
+        ST_CHECK(cold.encode() == test.encode(), "country receipt after cold load has the same result");
+        for (int i = 0; i < 3; ++i) {
+            due.day += 30;
+            terms.clear();
+            test.run_reparations(due, terms);
+            ST_CHECK(terms.size() == 1 && !war.active && terms.front().source_id != cash.source_id,
+                "each installment has an independent outstanding identity");
+            test.settle_treaty_transfer(cash);
+            ST_CHECK(war.account[1].pending == 1 && war.account[1].compensation == 37,
+                "late previous receipt cannot clear the current installment");
+            cash.source_id = terms.front().source_id; cash.ok = 0; cash.committed_amount = 0;
+            test.settle_treaty_transfer(cash);
+            ++due.day;
+            test.run_reparations(due, terms);
+            ST_CHECK(war.active == (i == 2), "only confirmed arrears above three installments break peace");
+            --due.day;
+        }
+        ST_CHECK(test._reparations.empty() && war.account[1].failed == 3 &&
+            !test.truce_active(war.attacker_slot, war.defender_slot, due.day + 1),
+            "final unpaid installment reopens conflict, expires bilateral truce and retires schedule");
+    }
     for (int occupier : {1, 2}) {
         auto test = sim.core;
         auto &war = test._wars.front();

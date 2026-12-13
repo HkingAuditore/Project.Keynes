@@ -337,6 +337,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, r.remaining);
         h = mix_scalar<int64_t>(h, r.next_day);
         h = mix_scalar<int64_t>(h, r.arrears);
+        h = mix_scalar<int64_t>(h, r.pending_amount);
         h = mix_scalar<int32_t>(h, r.war_id);
     }
     h = mix_scalar<uint64_t>(h, (uint64_t)_battle_log.size());

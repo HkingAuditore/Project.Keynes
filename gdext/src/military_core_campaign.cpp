@@ -54,13 +54,26 @@ void MilitaryCore::record_campaign_losses(int32_t id, const std::vector<Military
 }
 
 void MilitaryCore::settle_treaty_transfer(const MilitaryIntentReceipt &receipt) {
-    if (!receipt.source_id || receipt.source_id > INT32_MAX) return;
-    auto *war = find_war(int32_t(receipt.source_id));
+    const uint32_t id = uint32_t(receipt.source_id);
+    if (!id || id > INT32_MAX) return;
+    auto *war = find_war(int32_t(id));
     if (!war || !receipt.country_handle || (receipt.country_handle != war->attacker_handle &&
         receipt.country_handle != war->defender_handle)) return;
     const int side = receipt.country_handle == war->attacker_handle ? 0 : 1;
     auto &payer = war->account[side];
     if (!payer.pending) return;
+    if (receipt.source_id >> 32) {
+        if (receipt.kind != MILITARY_INTENT_TRANSFER_CASH) return;
+        auto it = std::find_if(_reparations.begin(), _reparations.end(), [&](const auto &row) {
+            return row.source() == receipt.source_id && row.payer == receipt.country_handle && row.pending_amount > 0;
+        });
+        if (it == _reparations.end()) return;
+        const int64_t paid = receipt.ok ? receipt.committed_amount : 0;
+        if (paid < 0 || paid > it->pending_amount) return;
+        it->arrears += it->installment - paid;
+        it->pending_amount = 0;
+        --it->remaining;
+    }
     --payer.pending;
     if (!receipt.ok) { ++payer.failed; return; }
     auto &receiver = war->account[1 - side];
@@ -89,6 +102,8 @@ void MilitaryCore::settle_treaty_transfer(const MilitaryIntentReceipt &receipt) 
 // Indices, not pointers: the publication may be copied to a pinned frame.
 void MilitaryCore::prepare_campaign_results() {
     _campaign_results.clear();
+    std::map<int32_t, const MilitaryReparation *> schedules;
+    for (const auto &row : _reparations) schedules.emplace(row.war_id, &row);
     for (size_t i = 0; i < _wars.size(); ++i) {
         const auto &w = _wars[i];
         if (w.active || w.ended < 0) continue;
@@ -112,7 +127,10 @@ void MilitaryCore::prepare_campaign_results() {
                 return a.ended != b.ended ? a.ended > b.ended : a.id > b.id;
             });
             if (pos == rows.end() && rows.size() == 12) continue;
-            rows.insert(pos, CampaignResult{i, s, country_handle_for_slot(slot) == enemy ? slot : -1, achieved});
+            CampaignResult result{i, s, country_handle_for_slot(slot) == enemy ? slot : -1, achieved};
+            const auto schedule = schedules.find(w.id);
+            if (schedule != schedules.end()) result.schedule = *schedule->second;
+            rows.insert(pos, result);
             if (rows.size() > 12) rows.pop_back();
         }
     }

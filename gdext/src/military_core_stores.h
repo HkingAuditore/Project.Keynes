@@ -361,6 +361,10 @@ struct MilitaryReparation {
     int64_t next_day = 0;
     int64_t arrears = 0;
     int32_t war_id = -1;
+    int64_t pending_amount = 0;
+    // One schedule per war. The unpaid installment remains in remaining until
+    // Country settles it. Ordinary lump sums carry only the low word.
+    uint64_t source() const { return (uint64_t(uint32_t(remaining)) << 32) | uint32_t(war_id); }
 };
 
 struct MilitaryBattleLogRow {

@@ -2,50 +2,54 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
     if (_reparations.empty()) return;
     for (MilitaryReparation &row : _reparations) {
-        if (row.remaining <= 0) continue;
-        if (digest.day < row.next_day) continue;
+        if (row.pending_amount > 0) continue;
         const int32_t payer_slot = country_slot_for_handle(row.payer);
         const int32_t receiver_slot = country_slot_for_handle(row.receiver);
-        if (payer_slot < 0 || receiver_slot < 0) {
+        auto *war = find_war(row.war_id);
+        if (!war || war->active || payer_slot < 0 || receiver_slot < 0) {
             row.remaining = 0;
             continue;
         }
-        const int64_t available = (size_t)payer_slot < digest.country_cash.size()
-                                      ? digest.country_cash[(size_t)payer_slot]
-                                      : 0;
-        const int64_t amount = std::min(row.installment, std::max<int64_t>(available, 0));
-        MilitaryIntent intent;
-        intent.kind = MILITARY_INTENT_TRANSFER_CASH;
-        intent.cell = -1;
-        intent.country_a = row.payer;
-        intent.country_b = row.receiver;
-        intent.count = 0;
-        intent.amount = amount;
-        intent.source_id = (uint64_t)(uint32_t)row.war_id;
-        if (amount > 0) {
-            if (auto *war = find_war(row.war_id)) ++war->account[row.payer == war->attacker_handle ? 0 : 1].pending;
-            out.push_back(intent);
-            ++_report.intents_emitted;
-        }
-        row.remaining -= 1;
-        row.next_day = digest.day + kReparationPeriodDays;
-        if (amount < row.installment) {
-            row.arrears += row.installment - amount;
-            if (row.arrears > kReparationArrearsMultiple * row.installment) {
-                // Treaty broken: the war resumes (sec 12.3).
-                if (MilitaryWar *war = find_war(row.war_id)) {
-                    if (!war->active) {
-                        war->active = 1;
-                        war->ended = -1;
-                        for (auto &a : war->account) a.home_secured = a.claim_received = 0;
-                        war->start_day = digest.day;
-                        war->fully_occupied_since_a = -1;
-                        war->fully_occupied_since_b = -1;
-                    }
-                }
-                row.remaining = 0;
+        if (row.remaining > 0 && digest.day >= row.next_day &&
+            row.arrears <= kReparationArrearsMultiple * row.installment) {
+            const int64_t available = size_t(payer_slot) < digest.country_cash.size()
+                ? digest.country_cash[payer_slot] : 0;
+            row.next_day = digest.day + kReparationPeriodDays;
+            row.pending_amount = std::clamp<int64_t>(available, 0, row.installment);
+            if (row.pending_amount > 0) {
+                MilitaryIntent intent;
+                intent.kind = MILITARY_INTENT_TRANSFER_CASH;
+                intent.country_a = row.payer;
+                intent.country_b = row.receiver;
+                intent.amount = row.pending_amount;
+                intent.source_id = row.source();
+                ++war->account[row.payer == war->attacker_handle ? 0 : 1].pending;
+                out.push_back(intent);
+                ++_report.intents_emitted;
+                continue;
             }
+            row.arrears += row.installment;
+            --row.remaining;
         }
+        // Include the final receipt, even if no further installment is due.
+        if (row.arrears <= kReparationArrearsMultiple * row.installment) continue;
+        war->active = 1;
+        war->ended = -1;
+        for (auto &a : war->account) a.home_secured = a.claim_received = 0;
+        war->start_day = digest.day;
+        war->fully_occupied_since_a = war->fully_occupied_since_b = -1;
+        _front_recompute = 1;
+        MilitaryEvent event;
+        event.day = digest.day; event.type = MILITARY_EVENT_WAR_DECLARED;
+        event.war_id = war->id; event.payload_schema = 20;
+        event.i0 = uint32_t(war->attacker_slot); event.i1 = uint32_t(war->defender_slot);
+        event.i2 = uint32_t(war->id);
+        push_event(event);
+        _truces.erase(std::remove_if(_truces.begin(), _truces.end(), [&](const MilitaryTruce &t) {
+            return (t.slot_a == payer_slot && t.slot_b == receiver_slot) ||
+                   (t.slot_a == receiver_slot && t.slot_b == payer_slot);
+        }), _truces.end());
+        row.remaining = 0;
     }
     _reparations.erase(
         std::remove_if(_reparations.begin(), _reparations.end(),

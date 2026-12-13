@@ -214,7 +214,8 @@ public:
 
     // ---- persistence (military_core_save.cpp)
     std::vector<uint8_t> encode() const;
-    bool restore(const uint8_t *data, size_t size, std::string &error);
+    bool restore(const uint8_t *data, size_t size, std::string &error,
+                 const std::vector<MilitaryIntent> *pending_installments = nullptr);
     // PKMI version of the stream that produced the current state via restore.
     // 0 = never restored, 1 = legacy cumulative cache, 2 = folded ledger.
     int32_t restored_pkmi_version() const noexcept { return _restored_pkmi_version; }
@@ -263,7 +264,10 @@ public:
     int64_t mobilized_target(int32_t slot, uint8_t tier) const;
     void prepare_mobilization_preview(); // publication copy only
     const char *war_aim_error(const MilitaryCommand &cmd) const;
-    struct CampaignResult { size_t index; int side; int32_t enemy_slot; bool achieved; };
+    struct CampaignResult {
+        size_t index; int side; int32_t enemy_slot; bool achieved;
+        MilitaryReparation schedule{}; // pinned with this observer's summary
+    };
     std::map<uint64_t, std::vector<CampaignResult>> _campaign_results; // publication only
     void prepare_campaign_results();
     void prepare_war_aims(); // only on the publication copy

@@ -97,6 +97,7 @@
                 break;
             }
             case kSection_Reparations: {
+                if (r.u32() != kReparationsSchema) { error = "pkmi_reparation_schema_invalid"; return false; }
                 const uint32_t n = r.u32();
                 if (n > kMaxRows) {
                     error = "pkmi_bad_reparations";
@@ -112,6 +113,7 @@
                     x.remaining = r.i32();
                     x.next_day = r.i64();
                     x.arrears = r.i64();
+                    x.pending_amount = r.i64();
                     x.war_id = r.i32();
                     if (!r.ok()) break;
                     tmp._reparations.push_back(x);

@@ -22,6 +22,7 @@ constexpr uint16_t kSection_Engagements = 10;
 constexpr uint16_t kSection_Wars = 11;
 constexpr uint16_t kSection_Truces = 12;
 constexpr uint16_t kSection_Reparations = 13;
+constexpr uint32_t kReparationsSchema = 0x32504552u; // REP2
 constexpr uint16_t kSection_BattleLog = 14;
 constexpr uint16_t kSection_Areas = 15;
 constexpr uint16_t kSection_Policies = 16;

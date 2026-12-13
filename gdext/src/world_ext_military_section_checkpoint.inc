@@ -132,7 +132,18 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
     auto cursor = std::make_unique<MilitaryReceiptCursor>();
     cursor->after_request_id = static_cast<int64_t>(receipt_cursor);
     std::string error;
-    if (!core().restore(core_data, core_size, error)) {
+    std::vector<MilitaryIntent> installments;
+    for (const auto &row : pending) {
+        if (row.kind != MILITARY_INTENT_TRANSFER_CASH || !(row.source_id >> 32)) continue;
+        if (row.authority != 1 || (row.receipt_pending == 1 && !row.request_id))
+            return military_fail("pkmi_installment_request_invalid");
+        MilitaryIntent item;
+        item.country_a = row.country_handle;
+        item.source_id = row.source_id;
+        item.amount = row.amount;
+        installments.push_back(item);
+    }
+    if (!core().restore(core_data, core_size, error, &installments)) {
         Dictionary out;
         out["ok"] = false;
         out["reason"] = String(error.c_str());

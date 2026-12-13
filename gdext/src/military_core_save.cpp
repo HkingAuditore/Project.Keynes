@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <set>
 #include <vector>
 
 namespace pk {
@@ -406,6 +407,19 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
             error = "pkmi_required_section_missing"; return false;
         }
     }
+    std::set<int32_t> schedules;
+    for (const auto &r : tmp._reparations) {
+        const auto *war = tmp.find_war_const(r.war_id);
+        if (!war || war->active || !schedules.insert(r.war_id).second || !r.payer || !r.receiver ||
+            !((war->attacker_handle == r.payer && war->defender_handle == r.receiver) ||
+              (war->defender_handle == r.payer && war->attacker_handle == r.receiver)) ||
+            r.installment <= 0 || r.installment > 100000000LL * MILITARY_MONEY_SCALE ||
+            r.remaining <= 0 || r.remaining > 12 || r.next_day < 0 || r.arrears < 0 ||
+            r.arrears > 3 * r.installment || r.pending_amount < 0 || r.pending_amount > r.installment ||
+            (r.pending_amount && !war->account[r.payer == war->attacker_handle ? 0 : 1].pending)) {
+            error = "pkmi_reparation_invalid"; return false;
+        }
+    }
     for (const auto &event : tmp._events) {
         if (event.war_id != -1 && (event.war_id <= 0 || !tmp.find_war_const(event.war_id))) {
             error = "pkmi_event_war_invalid"; return false;
@@ -510,7 +524,8 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
 
 } // namespace
 
-bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error) {
+bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
+                           const std::vector<MilitaryIntent> *pending_installments) {
     error.clear();
     if (!_configured) {
         error = "military_not_configured";
@@ -548,6 +563,19 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error)
         // Transactional restore: `this` was never touched (decode_into works on
         // a temp instance created by restore()).
         return false;
+    }
+    if (pending_installments) {
+        std::map<uint64_t, std::pair<uint64_t, int64_t>> expected;
+        for (const auto &row : tmp._reparations) if (row.pending_amount)
+            expected.emplace(row.source(), std::make_pair(row.payer, row.pending_amount));
+        for (const auto &row : *pending_installments) {
+            const auto it = expected.find(row.source_id);
+            if (it == expected.end() || it->second.first != row.country_a || it->second.second != row.amount) {
+                error = "pkmi_installment_receipt_invalid"; return false;
+            }
+            expected.erase(it);
+        }
+        if (!expected.empty()) { error = "pkmi_installment_receipt_missing"; return false; }
     }
     // Sanity: every lot / army reference must resolve on this map.
     const size_t cells = (size_t)std::max(0, _terrain.cell_count);

@@ -18,6 +18,15 @@ static Array campaign_summaries(const MilitaryCore &core, uint64_t country) {
         row["cash_in"] = them.compensation; row["cash_out"] = us.compensation;
         row["goods_in"] = them.goods; row["goods_out"] = us.goods;
         row["due_in"] = them.promised; row["due_out"] = us.promised;
+        const auto &schedule = result.schedule;
+        if (schedule.remaining > 0) {
+            row["installments_left"] = schedule.remaining;
+            row["installment_paying"] = schedule.payer == country;
+            row["installment_due_day"] = schedule.next_day;
+            row["installment_amount"] = schedule.installment;
+            row["installment_pending"] = schedule.pending_amount;
+            row["installment_arrears"] = schedule.arrears;
+        }
         row["pending"] = us.pending + them.pending;
         row["unconfirmed"] = us.failed || them.failed;
         row["aim"] = int32_t(aim.kind); row["aim_value"] = aim.value;

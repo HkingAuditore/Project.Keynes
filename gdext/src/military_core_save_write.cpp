@@ -410,6 +410,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
 
     // ---- reparation schedules
     w.begin(kSection_Reparations);
+    w.u32(kReparationsSchema);
     w.u32((uint32_t)_reparations.size());
     for (const MilitaryReparation &r : _reparations) {
         w.u64(r.payer);
@@ -418,6 +419,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i32(r.remaining);
         w.i64(r.next_day);
         w.i64(r.arrears);
+        w.i64(r.pending_amount);
         w.i32(r.war_id);
     }
     w.end();
