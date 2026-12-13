@@ -112,9 +112,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
     }
     if ((command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_SUPPLY_PRIORITY || command.op == MCMD_FRONT_SET_OBJECTIVE)
         return validate_corps(command, error);
-    if (command.op >= MCMD_ARMY_STATION && command.op <= MCMD_ARMY_EXPLORE &&
-        (corps_member(command.army) || ((command.op == MCMD_ARMY_TRANSFER || command.op == MCMD_ARMY_MERGE) &&
-         corps_member(command.other)))) { error = "corps_managed_army"; return false; }
+    if (individual_order_targets_corps(*this, command)) { error = "corps_managed_army"; return false; }
     switch (command.op) {
         case MCMD_FORCE_SET_TARGET:
             if (!need_country()) return false;

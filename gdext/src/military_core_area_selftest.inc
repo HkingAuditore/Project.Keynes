@@ -34,6 +34,20 @@ bool test_area_orders(const MilitaryTerrainInput &t, std::string &report) {
     core.run_area_missions(sim.dg);
     ST_CHECK(core._areas[MILITARY_AREA_EVALS_PER_COUNTRY_DAY].last_eval_day == 2,
              "area: oldest deferred order is serviced first");
+    {
+        auto legacy = core;
+        MilitaryCommand stance;
+        stance.country = handle_for(0); stance.army = core.army_handle(first);
+        stance.op = MCMD_ARMY_STANCE; stance.count = MILITARY_STANCE_ADVANCE;
+        stance.effective_day = 2;
+        ST_CHECK(legacy.validate_command(stance, sim.error), "standalone compatibility stance accepted");
+        legacy.apply_command(stance, 2);
+        auto next = sim.dg; next.day = 9;
+        legacy.run_area_missions(next);
+        const auto &army = legacy._armies;
+        ST_CHECK(army.area_id[first] < 0 && army.target_cell[first] < 0 && !army.path_len[first] &&
+            army.stance[first] == MILITARY_STANCE_ADVANCE, "superseded area cannot overwrite a newer explicit stance");
+    }
     MilitaryCommand move;
     move.op = MCMD_ARMY_MOVE;
     move.country = handle_for(1);

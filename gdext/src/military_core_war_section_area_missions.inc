@@ -7,6 +7,8 @@ void MilitaryCore::run_area_missions(const MilitaryWorldDigest &digest) {
         if (!_armies.active[slot] || _armies.engagement[slot] >= 0) continue;
         const int32_t id = _armies.area_id[slot];
         if (id < 0 || (size_t)id >= _areas.size()) continue;
+        if (corps_member(army_handle(slot)) || _armies.stance[slot] == MILITARY_STANCE_RETREAT ||
+            _armies.stance[slot] == MILITARY_STANCE_EMBARKED) continue;
         const auto &area = _areas[id];
         if (!area.active || area.owner_slot < 0 || area.owner_slot != _armies.owner_slot[slot]) continue;
         members.emplace_back(id, slot);

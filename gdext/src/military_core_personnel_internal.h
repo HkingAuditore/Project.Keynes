@@ -5,6 +5,12 @@
 namespace pk {
 namespace mil {
 
+inline bool individual_order_targets_corps(const MilitaryCore &core, const MilitaryCommand &cmd) {
+    return cmd.op >= MCMD_ARMY_STATION && cmd.op <= MCMD_ARMY_EXPLORE &&
+        (core.corps_member(cmd.army) || ((cmd.op == MCMD_ARMY_TRANSFER || cmd.op == MCMD_ARMY_MERGE) &&
+         core.corps_member(cmd.other)));
+}
+
 inline int32_t barracks_speed_index_matches(const MilitaryCatalog &c, int32_t tier, int32_t *out) {
     int32_t best = MILITARY_Q16;
     bool found = false;

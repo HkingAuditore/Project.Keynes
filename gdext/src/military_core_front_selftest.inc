@@ -149,6 +149,40 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
         core.run_movement(sim.dg);
     };
     execute(0);
+    {
+        auto test = core;
+        auto &army = test._armies;
+        army.ration_ratio_q16[unit] = army.supply_ratio_q16[unit] = MILITARY_Q16;
+        army.organization_q16[unit] = army.morale_q16[unit] = MILITARY_Q16;
+        MilitaryCommand stale;
+        stale.country = handle_for(0); stale.army = test.army_handle(unit); stale.effective_day = 2;
+        stale.count = MILITARY_STANCE_HOLD; stale.cells = {a};
+        for (auto op : {MCMD_ARMY_STANCE, MCMD_ARMY_AREA_CONTROL}) {
+            stale.op = op;
+            ST_CHECK(!test.validate_command(stale, sim.error) && sim.error == "corps_managed_army",
+                "managed formations reject competing individual posture and area orders");
+        }
+        stale.value = 983;
+        test.apply_command(stale, 2);
+        const auto rejected = test.take_player_command_rejections();
+        ST_CHECK(army.area_id[unit] < 0 && rejected.size() == 1 && std::string(rejected.front().reason) == "corps_managed_army",
+            "execution rejects an earlier area command after the army joined a corps");
+        MilitaryArea area;
+        area.id = int32_t(test._areas.size()); area.active = 1; area.owner_slot = 0; area.cells = {a};
+        test._areas.push_back(area);
+        army.area_id[unit] = area.id;
+        army.mission[unit] = MILITARY_MISSION_AREA_CONTROL;
+        auto view = sim.dg;
+        view.day = 8;
+        test._fronts[0].last_contact = 8;
+        test._fronts[0].orders[0] = 2;
+        test.prepare_corps_orders(test._corps[0], view);
+        const auto target = army.target_cell[unit];
+        test.run_area_missions(view);
+        ST_CHECK(army.area_id[unit] < 0 && army.stance[unit] == MILITARY_STANCE_ASSAULT &&
+            target >= 0 && target == army.target_cell[unit] && test._fronts[0].orders[0] == 2,
+            "stale area cannot override the front's assigned approach or posture");
+    }
     ST_CHECK(formation.cell[unit] == a && formation.engagement[unit] < 0, "hold deploys to own side without attacking");
     formation.supply_ratio_q16[unit] = MILITARY_Q16 / 2;
     formation.ration_ratio_q16[unit] = formation.morale_q16[unit] = formation.organization_q16[unit] = MILITARY_Q16;

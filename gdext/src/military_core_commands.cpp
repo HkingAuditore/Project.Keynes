@@ -241,6 +241,13 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
     const char *map_order = cmd.op == MCMD_ARMY_MOVE ? "military.army.move" :
         cmd.op == MCMD_ARMY_AREA_CONTROL ? "military.army.area_control" :
         cmd.op == MCMD_ARMY_EXPLORE ? "military.army.explore" : nullptr;
+    // Recheck at execution: the formation may have joined a corps since
+    // admission. Old orders must not displace its front or incoming batch.
+    if (individual_order_targets_corps(*this, cmd)) {
+        if (map_order && cmd.value > 0)
+            _player_command_rejections.push_back({map_order, cmd.value, "corps_managed_army"});
+        return;
+    }
     const bool player_map_order = map_order != nullptr && cmd.value > 0;
     int32_t army_slot = -1;
     if (player_map_order) {
@@ -710,10 +717,15 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         case MCMD_ARMY_STANCE: {
             if (!resolve_army(cmd.army, army_slot)) return;
             cancel_exploration_task(army_slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
-            _armies.stance[(size_t)army_slot] = (uint8_t)cmd.count;
-            if (cmd.count != MILITARY_STANCE_RETREAT) {
-                // leaving RETREAT resumes normal movement
+            // Compatibility for independent formations. Retire only paths
+            // owned by an area; a separate point move remains in force.
+            if (_armies.area_id[army_slot] >= 0) {
+                _armies.area_id[army_slot] = -1;
+                _armies.mission[army_slot] = MILITARY_MISSION_NONE;
+                _armies.path_len[army_slot] = _armies.path_cursor[army_slot] = 0;
+                _armies.target_cell[army_slot] = -1;
             }
+            _armies.stance[army_slot] = uint8_t(cmd.count);
             return;
         }
         case MCMD_ARMY_RENAME: {

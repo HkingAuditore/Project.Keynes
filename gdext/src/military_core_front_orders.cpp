@@ -90,6 +90,16 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
         int32_t s = -1;
         if (!resolve_army(handle, s)) continue;
         auto &a = _armies;
+        // Detach stale area ownership before any early return, including
+        // recovery, combat and withdrawal. Never reuse its path as a front route.
+        if (a.area_id[s] >= 0) {
+            a.area_id[s] = -1;
+            if (a.mission[s] == MILITARY_MISSION_AREA_CONTROL) {
+                a.mission[s] = MILITARY_MISSION_NONE;
+                a.target_cell[s] = -1;
+                a.path_len[s] = a.path_cursor[s] = 0;
+            }
+        }
         const auto cell = a.cell[s];
         if (returning && (!is_goal(cell) || a.engagement[s] >= 0)) all_home = false;
         if (army_lane_pending(s) || a.stance[s] == MILITARY_STANCE_RETREAT ||
