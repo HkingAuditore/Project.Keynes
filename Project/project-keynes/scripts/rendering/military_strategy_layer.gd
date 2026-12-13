@@ -447,6 +447,21 @@ func pick_at(world: Vector2) -> Dictionary:
 	return {}
 
 
+# A notched paper pennant, with a light cut edge against dark terrain.
+# All ink stays inside Layout.POLE, including the brass pin and the fold.
+func _pennant(at: Vector2) -> void:
+	draw_line(at + Vector2(0, -1), at + Vector2(0, -19), INK, 3, true)
+	draw_line(at + Vector2(-0.5, -2), at + Vector2(-0.5, -18), PAPER, 1, true)
+	var face := PackedVector2Array([at + Vector2(1,-19), at + Vector2(7,-18),
+		at + Vector2(14,-19), at + Vector2(11,-14), at + Vector2(15,-9),
+		at + Vector2(8,-10), at + Vector2(6,-9), at + Vector2(1,-10)])
+	draw_colored_polygon(face, OXBLOOD)
+	draw_colored_polygon(PackedVector2Array([face[0], face[1], face[7]]), Color("c25536"))
+	face.append(face[0])
+	draw_polyline(face, PAPER, 1, true)
+	draw_circle(at + Vector2(0,-19), 1.5, BRASS, true, -1, true)
+
+
 func _draw() -> void:
 	if labels.is_empty() and _anchors.is_empty() and _ribbon.is_empty() and _links.is_empty() and _shipments.is_empty():
 		return
@@ -474,8 +489,7 @@ func _draw() -> void:
 		if item.flag:
 			if item.target != anchor:
 				draw_line(item.target, anchor, color, 1.5, true)
-			draw_line(anchor, anchor - Vector2(0, 19), INK, 2)
-			draw_colored_polygon(PackedVector2Array([anchor + Vector2(0,-19), anchor + Vector2(14,-15), anchor + Vector2(0,-10)]), OXBLOOD)
+			_pennant(anchor)
 		else:
 			draw_circle(anchor, 3.5, color)
 	for item in labels:
@@ -488,7 +502,10 @@ func _draw() -> void:
 		var inset := 10
 		if item.level:
 			var badge := OXBLOOD if item.level == 2 else Color("855810")
-			draw_rect(Rect2(rect.position + Vector2(8, 5), Vector2(30, 17)), badge)
+			var pin := rect.position
+			draw_colored_polygon(PackedVector2Array([pin + Vector2(7, 5), pin + Vector2(39, 4),
+				pin + Vector2(38, 11), pin + Vector2(39, 21), pin + Vector2(24, 23),
+				pin + Vector2(17, 22), pin + Vector2(7, 23), pin + Vector2(8, 15)]), badge)
 			draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 18), "严重" if item.level == 2 else "警告",
 				HORIZONTAL_ALIGNMENT_LEFT, 28, 12, PAPER)
 			inset = 42
