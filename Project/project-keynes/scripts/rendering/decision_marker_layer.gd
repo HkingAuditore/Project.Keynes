@@ -153,6 +153,7 @@ func _marker_style(_unused: bool) -> StyleBoxEmpty:
 ## the offer belongs to. Nothing here reads or writes simulation state.
 func bind_session(map: MapData, camera: Camera2D, host: Node, controller: Node,
 		ui_manager: Node) -> void:
+	_clear_house_seals()
 	if is_instance_valid(_pin_board) and _pin_board.founded.is_connected(_celebrate_house):
 		_pin_board.founded.disconnect(_celebrate_house)
 	_pin_board = ui_manager.family_board() if ui_manager != null and ui_manager.has_method("family_board") else null
@@ -416,23 +417,34 @@ func _on_marker_pressed(marker: Marker) -> void:
 			_ui_manager.show_family_founding_offer(offer)
 
 
+func _clear_house_seals() -> void:
+	for mark: Control in _pin_marks.values():
+		mark.hide()
+		mark.queue_free()
+	_pin_marks.clear()
+
 func _place_house_seals() -> void:
-	if not is_instance_valid(_pin_board): return
+	if not is_instance_valid(_pin_board) or _map == null:
+		if not _pin_marks.is_empty(): _clear_house_seals()
+		return
 	for id in _pin_marks.keys():
 		if not _pin_board.pins.has(id):
+			_pin_marks[id].hide()
 			_pin_marks[id].queue_free()
 			_pin_marks.erase(id)
 	var counts := {}
 	for id in _pin_board.pins:
 		var cell := int(_pin_board.pins[id].cell)
+		var rank := int(_pin_board.pins[id].level)
 		if not _pin_marks.has(id):
 			var seal := HouseSeal.new()
 			seal.custom_minimum_size = Vector2(28, 28)
 			seal.size = seal.custom_minimum_size
-			seal.configure({"stable_id":id})
+			seal.configure({"stable_id":id, "prestige_level":rank})
 			add_child(seal)
 			_pin_marks[id] = seal
-		var mark: Control = _pin_marks[id]
+		var mark: HouseSeal = _pin_marks[id]
+		if mark.prestige != rank: mark.configure({"stable_id":id, "prestige_level":rank})
 		mark.visible = cell >= 0 and cell < _map.cell_count() and _can_show(cell)
 		if not mark.visible: continue
 		var count := int(counts.get(cell, 0))
@@ -461,6 +473,7 @@ func _process(delta: float) -> void:
 	# Particles age even while no map is bound (session teardown), otherwise a
 	# burst would stay frozen on screen forever.
 	_step_bursts(delta)
+	if _map == null and not _pin_marks.is_empty(): _clear_house_seals()
 	if _map == null or _camera == null:
 		if not _bursts.is_empty():
 			queue_redraw()

@@ -142,7 +142,8 @@ func _apply_row(refs: Dictionary, data: Dictionary) -> void:
 	dispatch.modulate = Color.WHITE if not dispatch.disabled else Color(0.75, 0.72, 0.68, 0.65)
 	dispatch.tooltip_text = "从此城派遣该家族，再选择目的地" if not dispatch.disabled \
 		else "仅本国城市且当地家族至少两人时可以派遣"
-	(refs.get("icon") as IconBadge).set_semantic(&"family.workspace.crest", UITokens.DOSSIER_BRASS)
+	refs.icon.visible = data.get("stable_id", 0) != 0
+	if refs.icon.visible: refs.icon.configure(data)
 	(refs.get("name") as Label).text = String(data.get("name", "家族"))
 	# 窄行只留「族人 / 产业 / 名人」：现金和「栋」在同一行的详情页里都有，挤进来只会被截断。
 	var meta := PackedStringArray(["族人 %s" % String(data.get("population", "0")),
@@ -154,7 +155,7 @@ func _apply_row(refs: Dictionary, data: Dictionary) -> void:
 	if lines.size(): meta.append(lines[0])
 	(refs.get("meta") as Label).text = " · ".join(meta)
 	var prestige := refs.get("prestige") as Label
-	var p_text := String(data.get("prestige", "0"))
+	var p_text := str(data.get("prestige", "0"))
 	prestige.text = "威望 %s" % p_text if not p_text.begins_with("威望") else p_text
 	prestige.add_theme_color_override("font_color",
 		UITokens.DOSSIER_OXBLOOD if p_text != "0" else UITokens.DOSSIER_INK_MUTED)

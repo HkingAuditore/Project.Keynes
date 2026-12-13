@@ -5,6 +5,7 @@ const ROOT := "res://assets/ui/family_folio/"
 var shield: Texture2D
 var charge: Texture2D
 var prestige := 0
+var _identity := -1
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -12,9 +13,13 @@ func _init() -> void:
 
 func configure(card: Dictionary) -> void:
 	var id := Copy.identity(card)
-	shield = load(ROOT + "shield_%d_%d.png" % [id % 7, (id >> 6) % 6])
-	charge = load(ROOT + "charge_%d.png" % [(id >> 12) % 12])
-	prestige = clampi(int(card.get("prestige_level", 0)), 0, 5)
+	var rank := clampi(int(card.get("prestige_level", 0)), 0, 5)
+	if _identity == id and rank == prestige: return
+	if _identity != id:
+		_identity = id
+		shield = load(ROOT + "shield_%d_%d.png" % [id % 7, (id >> 6) % 6])
+		charge = load(ROOT + "charge_%d.png" % [(id >> 12) % 12])
+	prestige = rank
 	queue_redraw()
 
 func _draw() -> void:

@@ -1,5 +1,5 @@
 [gd_scene load_steps=2 format=3]
-[ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="1_icon"]
+[ext_resource type="Script" path="res://scripts/ui/components/family_crest.gd" id="1_icon"]
 [node name="FamilyRow" type="Button"]
 custom_minimum_size = Vector2(0, 52)
 size_flags_horizontal = 3
@@ -20,8 +20,9 @@ theme_override_constants/margin_right = 7
 [node name="Line" type="HBoxContainer" parent="Margin"]
 layout_mode = 2
 theme_override_constants/separation = 8
-[node name="Icon" parent="Margin/Line" instance=ExtResource("1_icon")]
-custom_minimum_size = Vector2(26, 26)
+[node name="Icon" type="Control" parent="Margin/Line"]
+script = ExtResource("1_icon")
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 size_flags_vertical = 4
 [node name="Identity" type="VBoxContainer" parent="Margin/Line"]
