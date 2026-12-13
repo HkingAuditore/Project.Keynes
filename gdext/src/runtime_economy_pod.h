@@ -407,6 +407,10 @@ public:
                        std::string &error);
     bool poll_receipt(RuntimeEconomyPodReceipt &out) noexcept;
     const RuntimeEconomyPodReceipt *terminal_receipt(uint64_t request) const;
+    // Restore only: expose the validated D+1 queue, never the terminal history.
+    const std::vector<RuntimeEconomyPodCommand> &pending_restore_commands() const noexcept {
+        return _commands;
+    }
     uint32_t pending_command_count() const noexcept {
         return static_cast<uint32_t>(_commands.size());
     }

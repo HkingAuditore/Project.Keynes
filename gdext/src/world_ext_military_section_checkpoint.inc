@@ -216,6 +216,26 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
             (goods_requests.count(row.request_id) || goods_sequences.count(row.sequence)))
             return military_fail("pkmi_goods_request_invalid");
     }
+    // Economy drains its queue before Military folds receipts. A pending row
+    // wakes even an idle military core. At a sealed ACTIVE boundary an admitted
+    // D+1 payment therefore names the queued order, never a historical terminal.
+    // Compare before core().restore swaps any state. Refusals carry no claim.
+    const auto *orders = _runtime_host ? _runtime_host->restore_economy_orders() : nullptr;
+    if (orders) for (const auto &row : pending) {
+        if (row.receipt_pending != 1) continue;
+        const bool purchase = row.authority == 4;
+        const bool wage = row.authority == 2 && (row.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
+            row.opcode == EconomyApi::COMMAND_ARMY_LANE_PAY);
+        if (!purchase && !wage) continue;
+        const auto it = orders->find(uint64_t(purchase ? row.sequence : row.request_id));
+        const char *reason = purchase ? "pkmi_purchase_order_mismatch" : "pkmi_payroll_order_mismatch";
+        if (it == orders->end() || uint64_t(row.effective_day) != latest_due) return military_fail(reason);
+        const auto &order = it->second;
+        if (order.opcode != row.opcode || order.target_cell != row.cell || order.target_cohort != row.target_handle ||
+            (purchase ? (order.target_country != row.good || order.payload0 != row.count || order.payload1 != row.amount)
+                      : (order.payload0 != row.amount || uint64_t(order.payload1) != row.country_handle)))
+            return military_fail(reason);
+    }
     if (!core().restore(core_data, core_size, error, &installments, &purchases, &goods)) {
         Dictionary out;
         out["ok"] = false;

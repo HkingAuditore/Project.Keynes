@@ -31,6 +31,10 @@
     const RuntimeEconomyPodReceipt *economy_pod_terminal(uint64_t request) const {
         return _economy_pod_authority.terminal_receipt(request);
     }
+    // Only a full-world load has a second archive to cross-check against MILB.
+    const std::map<uint64_t, RuntimeEconomyPodCommand> *restore_economy_orders() const noexcept {
+        return _has_pending_restore ? &_restore_economy_orders : nullptr;
+    }
     void set_economy_sync_writes_forbidden(bool forbidden) noexcept;
     int64_t economy_input_requested_day() const noexcept {
         return _economy_input_requested_day.load(std::memory_order_acquire);

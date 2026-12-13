@@ -714,6 +714,7 @@ bool NativeSimulationHost::start(RuntimeSimulationMode mode,
         _state.store(RuntimeWorkerState::STOPPED, std::memory_order_release);
         return false;
     }
+    _restore_economy_orders.clear();
     _has_pending_restore = false;
     if (restore_pending && !_economy_pod_authority.restore_command_continuation(
             _pending_restore_bundle.economy_command_bytes, ecp2_apply_error)) {
