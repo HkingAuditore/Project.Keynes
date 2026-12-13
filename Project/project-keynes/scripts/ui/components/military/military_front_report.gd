@@ -3,6 +3,9 @@ extends VBoxContainer
 ## A front's two windows are consumption and personnel observations. The
 ## event list below them is explicitly war-wide and may be truncated.
 var _caption := Label.new()
+var _empty := Label.new()
+var _days := DossierBarList.new()
+var _day_rows := []
 var _totals := Label.new()
 var _trend := Label.new()
 var _events := Label.new()
@@ -19,8 +22,13 @@ var _log := ""
 func _ready() -> void:
 	var header := HFlowContainer.new()
 	add_child(header)
-	_caption.theme_type_variation = &"PKDossierKicker"
-	header.add_child(_caption)
+	var title := HBoxContainer.new()
+	header.add_child(title)
+	title.add_child(MilitaryPaperStyle.sticker("military.war.front", 30))
+	for label in [_caption, _empty]:
+		label.theme_type_variation = &"PKDossierKicker"
+		title.add_child(label)
+	_empty.text = "本期暂无记录"
 	_supply.text = "查看后勤"
 	_roster.text = "查看军团"
 	_toggle.text = "本场战争纪要"
@@ -28,6 +36,11 @@ func _ready() -> void:
 	_toggle.toggled.connect(func(on): _events.visible = on and not _log.is_empty())
 	for button in [_supply, _roster, _toggle]:
 		header.add_child(button)
+	_days.label_width = 112
+	_days.value_width = 90
+	_days.row_height = 26
+	_days.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(_days)
 	for label in [_totals, _trend, _events]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		add_child(label)
@@ -80,8 +93,30 @@ func _percent(q: int) -> String:
 
 
 func _metrics(period: Dictionary) -> String:
-	return "实员 %d　组织度 %s　日均口粮满足 %s" % [period.heads,
-		_percent(period.organization_q16), _percent(period.ration_q16)]
+	var parts := PackedStringArray(["实员 %d" % period.heads])
+	if period.organization_q16 >= 0:
+		parts.append("组织度 " + _percent(period.organization_q16))
+	if period.ration_q16 >= 0:
+		parts.append("日均口粮满足 " + _percent(period.ration_q16))
+	return "　".join(parts)
+
+
+func _show_days(now: Dictionary, window: int) -> void:
+	# Different denominators: observations in the window vs. days with demand.
+	var rows := []
+	if not now.is_empty() and window > 0:
+		rows.append({"icon": &"system.calendar", "label": "实际记录", "value": float(now.samples) / window,
+			"text": "%d / %d 日" % [now.samples, window], "color": UITokens.DOSSIER_BRASS,
+			"tooltip": "本期有记录的天数 / 统计窗口。无记录不等于无活动。"})
+		if now.ration_days > 0:
+			rows.append({"icon": &"military.supply.ration", "label": "口粮不足",
+				"value": float(now.short_days) / now.ration_days, "color": UITokens.DOSSIER_OXBLOOD,
+				"text": "%d / %d 日" % [now.short_days, now.ration_days],
+				"tooltip": "口粮不足的天数 / 有口粮需求的天数。"})
+	_days.visible = not rows.is_empty()
+	if rows != _day_rows:
+		_day_rows = rows
+		_days.set_rows(rows)
 
 
 func show_line(line: Dictionary, selected: Dictionary) -> void:
@@ -90,24 +125,27 @@ func show_line(line: Dictionary, selected: Dictionary) -> void:
 	_roster.visible = _corps != 0
 	_roster.tooltip_text = "查看所选军团：" + String(selected.get("name", ""))
 	var periods: Array = line.get("periods", [])
-	visible = periods.size() == 2 or not _log.is_empty()
-	var recorded: bool = periods.size() == 2 and periods[0].samples > 0
-	_caption.visible = recorded
-	_totals.visible = recorded
-	_caption.text = "近 %d 日" % line.get("period_days", 14)
-	_trend.text = ""
-	_trend.visible = false
-	if not recorded:
-		_totals.text = ""
-		return
-	var now: Dictionary = periods[0]
-	var prior: Dictionary = periods[1]
-	_totals.text = "控制变化 %+d 格　归队 %d 人　伤亡 %d 人" % [now.control, now.arrivals, now.losses]
-	if now.samples != line.get("period_days", 14):
-		_totals.text = "记录 %d 日　" % now.samples + _totals.text
-	if now.ration_days:
-		_totals.text += "　口粮不足 %d / %d 日" % [now.short_days, now.ration_days]
-	_trend.visible = true
-	_trend.text = "本期截至第 %d 日　%s" % [now.last, _metrics(now)]
-	if prior.samples:
-		_trend.text += "\n上期截至第 %d 日　%s（记录 %d 日）" % [prior.last, _metrics(prior), prior.samples]
+	# A missing journal must not hide the logistics route or imply zero activity.
+	var window := int(line.get("period_days", 14))
+	var now: Dictionary = periods[0] if periods.size() == 2 and periods[0].samples > 0 else {}
+	var prior: Dictionary = periods[1] if periods.size() == 2 and periods[1].samples > 0 else {}
+	_caption.text = "近 %d 日" % window
+	_caption.visible = not now.is_empty()
+	_empty.visible = now.is_empty()
+	_show_days(now, window)
+	var notes := PackedStringArray()
+	_totals.text = ""
+	if not now.is_empty():
+		var quiet: bool = now.control == 0 and now.arrivals == 0 and now.losses == 0 \
+			and now.heads == 0 and now.organization_q16 < 0 and now.ration_q16 < 0
+		if quiet:
+			_totals.text = "期末无实员，未记录归队、伤亡或控制净变化。"
+			notes.append("本期截至第 %d 日" % now.last)
+		else:
+			_totals.text = "控制变化 %+d 格　归队 %d 人　伤亡 %d 人" % [now.control, now.arrivals, now.losses]
+			notes.append("本期截至第 %d 日　%s" % [now.last, _metrics(now)])
+	if not prior.is_empty():
+		notes.append("上期截至第 %d 日　%s（记录 %d 日）" % [prior.last, _metrics(prior), prior.samples])
+	_totals.visible = not now.is_empty()
+	_trend.text = "\n".join(notes)
+	_trend.visible = not notes.is_empty()

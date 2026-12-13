@@ -33,6 +33,7 @@ var _daily_rows := []
 var _supply_line := 0
 var _status := Label.new()
 var _estimate := Label.new()
+var _columns := GridContainer.new()
 var _deployment := HFlowContainer.new()
 var _feedback := Label.new()
 var _feedback_key := []
@@ -73,13 +74,23 @@ func _ready() -> void:
 	_daily.label_width = 106
 	_daily.value_width = 168
 	_daily.row_height = 24
-	body.add_child(_daily)
-	body.add_child(_summary)
+	# Reflow in place: keep the picker, its popup and keyboard focus on the same nodes.
+	_columns.add_theme_constant_override("h_separation", 24)
+	_columns.add_theme_constant_override("v_separation", 10)
+	_columns.resized.connect(_layout_columns)
+	body.add_child(_columns)
+	var posting := VBoxContainer.new()
+	posting.add_theme_constant_override("separation", 8)
+	posting.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_report.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_columns.add_child(posting)
+	posting.add_child(_daily)
+	posting.add_child(_summary)
 	for order in ORDERS: _orders.add_item("指令 · " + order)
 	_orders.item_selected.connect(_order)
 	_orders.allow_reselect = true
 	top.add_child(_orders)
-	body.add_child(_deployment)
+	posting.add_child(_deployment)
 	_deployment.add_child(_corps)
 	for choice in [_corps, _front]:
 		choice.custom_minimum_size.x = 224
@@ -93,19 +104,29 @@ func _ready() -> void:
 	_recall.pressed.connect(_return_home)
 	_deployment.add_child(_assign)
 	_deployment.add_child(_recall)
-	body.add_child(_status)
+	posting.add_child(_status)
 	_estimate.theme_type_variation = &"PKDossierCaption"
 	_estimate.tooltip_text = Batch.ESTIMATE_HINT
 	_estimate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(_estimate)
+	posting.add_child(_estimate)
 	_batch._toggle.toggled.connect(_batch_mode)
-	body.add_child(_batch)
-	body.add_child(_feedback)
-	body.add_child(_report)
+	posting.add_child(_batch)
+	posting.add_child(_feedback)
+	_columns.add_child(_report)
 	for label in [_summary, _status, _feedback]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback.theme_type_variation = &"PKDossierCaption"
 	_feedback.visible = false
+
+
+func _layout_columns() -> void:
+	# Allow the 224-unit picker and seal to sit together, including touch padding.
+	var width := _corps.custom_minimum_size.x + maxf(_assign.get_combined_minimum_size().x,
+		_recall.get_combined_minimum_size().x) + _deployment.get_theme_constant("h_separation")
+	var split := 2.0 * maxf(420.0, width) + _columns.get_theme_constant("h_separation")
+	var count := 2 if _columns.size.x >= split else 1
+	if _columns.columns != count:
+		_columns.columns = count
 
 
 func _id(choice: OptionButton) -> int:
