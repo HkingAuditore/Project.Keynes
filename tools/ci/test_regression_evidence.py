@@ -40,6 +40,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_planning_and_fog_need_exact_completion(self):
         for path, prefix, ok in [
+            ("game/player_ui_view_model_test", "[player-ui-view-model]", " PASS"),
             ("ui/cell_hover_view_model_test", "[cell-hover-view-model]", " PASS"),
             ("ui/cell_hover_card_test", "[cell-hover-card]", " PASS"),
             ("family/family_planning_continuity_test", "family planning continuity:", " 0 failures"),

@@ -752,53 +752,5 @@ func trade_orders_model(host, cell_idx: int, good_id: String, offset: int = 0,
 	return MarketProjection.trade_orders_model(host, cell_idx, good_id, offset, limit, generation, sample_day)
 
 
-func _trade_order_page_key(host, cell_idx: int, good_index: int, generation: int,
-		offset: int, limit: int) -> String:
-	return MarketProjection._trade_order_page_key(host, cell_idx, good_index, generation, offset, limit)
-
-
-func _query_trade_order_page(host, facade, cell_idx: int, good_index: int,
-		offset: int, limit: int) -> Dictionary:
-	return MarketProjection._query_trade_order_page(host, facade, cell_idx, good_index, offset, limit)
-
-
-func _trade_order_good_index(host, facade, good_id: String) -> int:
-	return MarketProjection._trade_order_good_index(host, facade, good_id)
-
-
 func _economy_facade(host):
 	return MarketProjection._economy_facade(host)
-
-
-func _trade_orders_failure(host, text: String, reason: String) -> Dictionary:
-	return MarketProjection._trade_orders_failure(host, text, reason)
-
-
-func _trade_orders_pending_model(host, page: Dictionary, offset: int, limit: int,
-		sample_day: int, generation: int) -> Dictionary:
-	return MarketProjection._trade_orders_pending_model(host, page, offset, limit, sample_day, generation)
-
-
-static func _trim_dictionary(cache: Dictionary, limit: int) -> void:
-	MarketProjection._trim_dictionary(cache, limit)
-
-
-func _build_trade_orders_model(host, page: Dictionary,
-		sample_day: int, generation: int) -> Dictionary:
-	return MarketProjection._build_trade_orders_model(host, page, sample_day, generation)
-
-
-func _trade_counterpart_name(host, cell_idx: int) -> String:
-	return MarketProjection._trade_counterpart_name(host, cell_idx)
-
-
-func _trade_counterpart_coord(host, cell_idx: int) -> String:
-	return MarketProjection._trade_counterpart_coord(host, cell_idx)
-
-
-func _trade_order_tooltip(host, order_id: int, direction: int, counterpart_name: String,
-		counterpart_visible: bool, quantity: int, source_price: int,
-		destination_price: int, base_value: int, escrow: int, capacity: int,
-		departure: int, arrival: int, remaining: int, delivered: int,
-		flags: int) -> String:
-	return MarketProjection._trade_order_tooltip(host, order_id, direction, counterpart_name, counterpart_visible, quantity, source_price, destination_price, base_value, escrow, capacity, departure, arrival, remaining, delivered, flags)

@@ -323,19 +323,7 @@ var _Construction_delegate = _Construction.new()
 var _Geography_delegate = _Geography.new()
 
 static func family_workspace_model(detail: Dictionary) -> Dictionary:
-	return _ObjectDossiers.family_workspace_model(detail)
-
-static func _family_unique_traits(rows: Array) -> Array:
-	return _ObjectDossiers._family_unique_traits(rows)
-
-static func _family_unique_preferences(rows: Array) -> Array:
-	return _ObjectDossiers._family_unique_preferences(rows)
-
-static func _family_unique_rows(rows: Array, key_fields: Array) -> Array:
-	return _ObjectDossiers._family_unique_rows(rows, key_fields)
-
-static func _family_text_key(value: Variant) -> String:
-	return _ObjectDossiers._family_text_key(value)
+	return FamilyWorkspaceProjection.family_workspace_model(detail)
 
 static func _parse_leading_float(text: Variant, fallback: float = 0.0) -> float:
 	return _ObjectDossiers._parse_leading_float(text, fallback)

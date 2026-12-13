@@ -293,9 +293,9 @@ class ConstructionRecipeEconomy extends RefCounted:
 			"input_quantities": PackedInt64Array([200]),
 			"input_candidate_offsets": PackedInt32Array([0, 4]),
 			"input_candidate_good_ids": PackedStringArray([
-				"bronze_tools", "chipped_stone_tools", "precision_tools", "tools"]),
+				"copper_tools", "chipped_stone_tools", "precision_tools", "tools"]),
 			"input_candidate_efficiency_q16": PackedInt32Array([
-				52429, 32768, 98304, 65536]),
+				42598, 32768, 98304, 65536]),
 			"output_good_ids": PackedStringArray(["logs"]),
 			"output_quantities": PackedInt64Array([7090]),
 		}
@@ -343,24 +343,28 @@ func _initialize() -> void:
 	var counting_generator := CountingGenerator.new()
 	var lazy_view_model := CellInspectorViewModel.new()
 	lazy_view_model.set_context(map, counting_generator, null, null, 0.42, 22.0)
-	lazy_view_model.build(cell)
-	if counting_generator.facade.summary_calls != 1 \
-			or counting_generator.facade.population_calls != 0 \
-			or counting_generator.facade.market_calls != 0 \
-			or counting_generator.facade.building_calls != 0:
-		failures.append("initial dossier build queried hidden economy detail")
-	lazy_view_model.build_tab_category(cell, "market")
-	if counting_generator.facade.market_calls != 1 \
-			or counting_generator.facade.population_calls != 0 \
-			or counting_generator.facade.building_calls != 0:
-		failures.append("lazy market tab queried unrelated economy detail")
+	var first_dossier := lazy_view_model.build(cell)
+	if first_dossier.default_tab != "overview" or first_dossier.categories.size() != 2 \
+			or not first_dossier.categories.has_all(["overview", "geography"]) \
+			or first_dossier.tabs.map(func(tab): return tab.id) != ["overview", "geography", "economy", "families"] \
+			or counting_generator.facade.summary_calls != 1 or counting_generator.facade.population_calls != 0 \
+			or counting_generator.facade.market_calls != 1 or counting_generator.facade.building_calls != 1:
+		failures.append("settled overview must read ranks once without building a population detail")
+	lazy_view_model.set_economy_segment("market")
+	var goods_tab := lazy_view_model.build_tab_category(cell, "economy")
+	if goods_tab.economy_segment != "market" or goods_tab.economy_segments != [
+			{"id":"population", "label":"人口"}, {"id":"market", "label":"物资"}, {"id":"buildings", "label":"建筑"}] \
+			or counting_generator.facade.market_calls != 2 or counting_generator.facade.population_calls != 0 \
+			or counting_generator.facade.building_calls != 2:
+		failures.append("market segment must read goods and local production costs once, not population")
+	lazy_view_model.set_economy_segment("population")
 	var population_revision := lazy_view_model.live_patch_revision(cell, "population")
 	var population_patch := lazy_view_model.build_live_patch(
 		cell, "population", false, population_revision.get("population_summary", {}))
 	if int(population_revision.get("category_generation", -1)) != 7 \
 			or population_patch.has("category") \
 			or counting_generator.facade.population_calls != 0 \
-			or counting_generator.facade.market_calls != 1:
+			or counting_generator.facade.market_calls != 2 or counting_generator.facade.building_calls != 2:
 		failures.append("population generation gate queried or built unchanged detail")
 	var common_hash_before := int(population_revision.get("common_hash", 0))
 	counting_generator.facade.population = 101
@@ -370,11 +374,11 @@ func _initialize() -> void:
 		failures.append("population common hash did not track rendered summary independently")
 	lazy_view_model.build_live_patch(cell, "population", true)
 	if counting_generator.facade.population_calls != 1 \
-			or counting_generator.facade.market_calls != 2:
+			or counting_generator.facade.market_calls != 3 or counting_generator.facade.building_calls != 2:
 		failures.append("dirty population generation did not build both detail snapshots")
 	lazy_view_model.build_live_patch(cell, "population", true, {}, false)
 	if counting_generator.facade.population_calls != 2 \
-			or counting_generator.facade.market_calls != 2:
+			or counting_generator.facade.market_calls != 3 or counting_generator.facade.building_calls != 2:
 		failures.append("population list live patch queried market demand detail")
 	var named_model := lazy_view_model.build(cell)
 	if String(named_model.get("header", {}).get("title", "")) != "长安 · 乡村":
@@ -392,10 +396,9 @@ func _initialize() -> void:
 	if not header_title.contains(TerrainType.terrain_name_cn(int(cell.terrain))):
 		failures.append("player header does not show the biome name")
 	var tabs: Array = model.get("tabs", [])
-	if tabs.size() != 5:
-		failures.append("expected five dossier tabs")
-	var expected_tabs := ["geography", "population", "families", "market", "buildings"]
-	var expected_labels := ["地理", "人口", "家族", "市场", "建筑"]
+	var expected_tabs := ["geography", "economy", "families"]
+	var expected_labels := ["地理", "经济", "家族"]
+	if tabs.size() != expected_tabs.size(): failures.append("unexpected unsettled dossier tabs")
 	for i in range(expected_tabs.size()):
 		if i >= tabs.size() or String(tabs[i].get("id", "")) != expected_tabs[i] \
 				or String(tabs[i].get("label", "")) != expected_labels[i]:
@@ -1093,19 +1096,19 @@ func _initialize() -> void:
 		if not stone_inputs.is_empty() else ""
 	if not stone_input_name.begins_with("打制石器") \
 			or stone_input_name.contains("金属工具") \
-			or stone_input_name.contains("青铜工具") \
-			or stone_input_name.contains("精密工具") \
+			or stone_input_name.contains("铜工具") \
+			or stone_input_name.contains("精密工具") or stone_input_name.contains("precision_tools") \
 			or stone_input_qty.is_empty() \
 			or not stone_input_qty.ends_with("/日"):
 		failures.append("stone-age construction list still labels logging inputs as metal tools")
 	var later_inputs: Array = recipe_view_model._construction_input_recipe_rows(
-		placement, {"chipped_stone_tools": true, "bronze_tools": true, "tools": true})
+		placement, {"chipped_stone_tools": true, "copper_tools": true, "tools": true})
 	var later_input_name := String((later_inputs[0] as Dictionary).get("name", "")) \
 		if not later_inputs.is_empty() else ""
 	if not later_input_name.contains("打制石器") \
-			or not later_input_name.contains("青铜工具") \
+			or not later_input_name.contains("铜工具 65%") \
 			or not later_input_name.contains("金属工具") \
-			or later_input_name.contains("精密工具"):
+			or later_input_name.contains("精密工具") or later_input_name.contains("precision_tools"):
 		failures.append("unlocked logging input substitutes were not listed by current technology")
 
 	# ── 逐单商路：generation 缓存、迷雾遮蔽与 ETA 行文本 ──────────────────
@@ -1180,6 +1183,24 @@ func _initialize() -> void:
 	var price_text := String((visible_cells.get("price", {}) as Dictionary).get("text", ""))
 	if price_text == "—" or not price_text.contains("→"):
 		failures.append("visible counterpart price was not displayed")
+	# The economy can already have day N+1 visibility while the map still paints day N.
+	var drawn_trade := MapDrawnFrame.new()
+	drawn_trade.attach(trade_map)
+	drawn_trade.valid = true
+	drawn_trade.day = 10
+	drawn_trade.vision_revision = 3
+	drawn_trade.visible = PackedByteArray([1, 0])
+	drawn_trade.explored = PackedByteArray([1, 1])
+	var hidden_trade := trade_vm.trade_orders_model(0, "gathered_plants", 0, 12, 8, 10)
+	if hidden_trade.rows[0].locate_cell != -1 or hidden_trade.rows[0].cells.price.text != "—" \
+		or "洛阳" in str(hidden_trade) or hidden_trade.get("signature") == visible_model.get("signature"):
+		failures.append("a previously visible trade partner leaked through the undrawn revision")
+	drawn_trade.visible[1] = 1
+	drawn_trade.vision_revision = 4
+	var restored_trade := trade_vm.trade_orders_model(0, "gathered_plants", 0, 12, 8, 10)
+	if restored_trade.rows[0].locate_cell != 1 or trade_facade.orders_calls != 2:
+		failures.append("drawn visibility should restore the trade row without another native page query")
+	drawn_trade.detach(trade_map)
 	var unknown_order: Dictionary = trade_vm.trade_orders_model(
 		0, "missing_good", 0, 12, 8, 10)
 	if bool(unknown_order.get("ok", true)) or trade_facade.orders_calls != 2:

@@ -5,7 +5,6 @@ const EconomyDossiers = preload("res://scripts/ui/cell_inspector/economy_dossier
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
 const BuildingDossier = preload("res://scripts/ui/cell_inspector/building_dossier.gd")
 
-const FamilyWorkspaceProjection = preload("res://scripts/ui/family_workspace_projection.gd")
 const SATISFACTION_DIMENSION_NAMES = ["生存", "基本生活", "舒适", "奢侈", "收入增长", "储蓄", "税负", "社会发展"]
 const SATISFACTION_DIMENSION_EXPLANATIONS = ["热量与御寒的生理满足率；不足会限制综合满意度。", "基本生活实际消费相对生活目标的完整度；综合各项满足率与最短缺的一项，目标不随预算和物价缩减。", "实际享受到的舒适消费相对生活目标的满足率；存款不直接加分。", "实际享受到的奢侈与身份消费相对生活目标的满足率；存款不直接加分。", "近期收入相对长期收入基线的变化。", "剩余存款可支撑的基础生活月数。", "本期净税负相对毛收入的压力。", "本地聚落等级、国家技术进度和建成产业种类。"]
 const DOSSIER_INCOME_COLORS: Array[Color] = [UITokens.DOSSIER_VERDIGRIS, UITokens.DOSSIER_BRASS, UITokens.DOSSIER_SLATE, UITokens.DOSSIER_UMBER]
@@ -117,37 +116,6 @@ const CONSTRUCTION_REASON_TEXT = {
 	"construction_owner_signature_unavailable": "无合适业主",
 	"construction_target_invalid": "目标无效",
 }
-## one-tick memo for the (large) cell building snapshot: the buildings tab and
-## the construction window share one read per cell per committed day.
-
-static func family_workspace_model(detail: Dictionary) -> Dictionary:
-	return FamilyWorkspaceProjection.family_workspace_model(detail)
-
-
-## Facade snapshots may contain the same presentation row through multiple legacy
-## lanes.  The workspace is a player-facing projection, so collapse only rows that
-## are semantically identical; effects retain their cell in the key to preserve
-## same-name effects bound to different branches.
-
-static func _family_unique_traits(rows: Array) -> Array:
-	return FamilyWorkspaceProjection._family_unique_traits(rows)
-
-
-
-static func _family_unique_preferences(rows: Array) -> Array:
-	return FamilyWorkspaceProjection._family_unique_preferences(rows)
-
-
-
-static func _family_unique_rows(rows: Array, key_fields: Array) -> Array:
-	return FamilyWorkspaceProjection._family_unique_rows(rows, key_fields)
-
-
-
-static func _family_text_key(value: Variant) -> String:
-	return FamilyWorkspaceProjection._family_text_key(value)
-
-
 
 static func _parse_leading_float(text: Variant, fallback: float = 0.0) -> float:
 	return EconomyDossiers._parse_leading_float(text, fallback)

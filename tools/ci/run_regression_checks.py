@@ -41,6 +41,7 @@ TESTS = (
     "tests/family/family_split_choice_runtime_test.gd",
     "tests/family/family_workspace_ui_test.gd",
     "tests/ui/ui_scene_structure_test.gd",
+    "tests/game/player_ui_view_model_test.gd",
     "tests/ui/cell_hover_view_model_test.gd",
     "tests/ui/cell_hover_card_test.gd",
     "tests/ui/cell_board_test.gd",
@@ -263,6 +264,7 @@ FAMILY_RUNTIME_SUMMARIES = {
 
 
 PLANNING_SUMMARIES = {
+    "player_ui_view_model_test": "[player-ui-view-model] PASS",
     "cell_hover_card_test": "[cell-hover-card] PASS",
     "cell_hover_view_model_test": "[cell-hover-view-model] PASS",
     "family_planning_continuity_test": "family planning continuity: 0 failures",

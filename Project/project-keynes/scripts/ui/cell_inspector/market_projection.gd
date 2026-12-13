@@ -381,15 +381,17 @@ static func trade_orders_model(host, cell_idx: int, good_id: String, offset: int
 		sample_day: int = -1) -> Dictionary:
 	var h = host
 	if host._map == null or cell_idx < 0:
-		return h._PopulationMarket_delegate._trade_orders_failure(h, "", "trade_orders_map_unavailable")
+		return _trade_orders_failure(h, "", "trade_orders_map_unavailable")
 	if VisionSolver.displayed_fog_state(host._map, cell_idx) != VisionSolver.FOG_VISIBLE:
-		return h._PopulationMarket_delegate._trade_orders_failure(h, "此地不在当前视野内。", "cell_not_visible")
+		return _trade_orders_failure(h, "此地不在当前视野内。", "cell_not_visible")
 	var facade = host._economy_facade()
 	if facade == null or not facade.has_method("trade_orders_for_cell"):
-		return h._PopulationMarket_delegate._trade_orders_failure(h, "贸易数据暂不可用。", "trade_order_api_unavailable")
-	var good_index = host._PopulationMarket_delegate._trade_order_good_index(host, facade, good_id)
+		return _trade_orders_failure(h, "贸易数据暂不可用。", "trade_order_api_unavailable")
+	var good_index = _trade_order_good_index(host, facade, good_id)
 	if good_index < 0:
-		return h._PopulationMarket_delegate._trade_orders_failure(h, "物资不在当前列表中。", "unknown_good")
+		return _trade_orders_failure(h, "物资不在当前列表中。", "unknown_good")
+	var frame := MapDrawnFrame.for_map(host._map)
+	var vision_key := "drawn:%d" % frame.vision_revision if frame != null else "map:%d" % host._map.vision_revision
 	var page_limit = clampi(limit, 1, 64)
 	var page_offset = maxi(0, offset)
 	var resolved_sample_day = sample_day if sample_day >= 0 else host._Geography_delegate._current_sample_day(host)
@@ -399,46 +401,45 @@ static func trade_orders_model(host, cell_idx: int, good_id: String, offset: int
 		host._trade_order_models.clear()
 		host._trade_order_names.clear()
 	if generation >= 0:
-		var page_key = host._PopulationMarket_delegate._trade_order_page_key(host,
+		var page_key = _trade_order_page_key(host,
 			cell_idx, good_index, generation, page_offset, page_limit)
 		var page: Dictionary = host._trade_order_pages.get(page_key, {})
 		if page.is_empty():
-			page = host._PopulationMarket_delegate._query_trade_order_page(host,
+			page = _query_trade_order_page(host,
 				facade, cell_idx, good_index, page_offset, page_limit)
 			if bool(page.get("pending", false)):
-				return host._PopulationMarket_delegate._trade_orders_pending_model(host,
+				return _trade_orders_pending_model(host,
 					page, page_offset, page_limit, resolved_sample_day, generation)
 			if not bool(page.get("ok", false)):
-				return h._PopulationMarket_delegate._trade_orders_failure(h, "贸易流水暂不可用。",
+				return _trade_orders_failure(h, "贸易流水暂不可用。",
 					String(page.get("reason", "trade_order_query_failed")))
 			host._trade_order_pages[page_key] = page
-			CellInspectorViewModel._PopulationMarket._trim_dictionary(host._trade_order_pages, host.TRADE_ORDER_PAGE_CACHE_LIMIT)
+			_trim_dictionary(host._trade_order_pages, host.TRADE_ORDER_PAGE_CACHE_LIMIT)
 			# 总数缩小导致请求 offset 越界时，把原生钳制后的末页别名回请求 key，
 			# 避免之后每次刷新都重新查询一次。
 			var effective = int(page.get("page_begin", page_offset))
 			if effective != page_offset:
-				host._trade_order_pages[host._PopulationMarket_delegate._trade_order_page_key(host,
+				host._trade_order_pages[_trade_order_page_key(host,
 					cell_idx, good_index, generation, effective, page_limit)] = page
-		var model_key = "%s|%d|%d" % [page_key, resolved_sample_day,
-			int(host._map.vision_revision)]
+		var model_key = "%s|%d|%s" % [page_key, resolved_sample_day, vision_key]
 		var cached_model: Dictionary = host._trade_order_models.get(model_key, {})
 		if not cached_model.is_empty():
 			return cached_model
-		var built = host._PopulationMarket_delegate._build_trade_orders_model(host, page, resolved_sample_day, generation)
+		var built = _build_trade_orders_model(host, page, resolved_sample_day, generation, vision_key)
 		host._trade_order_models[model_key] = built
-		CellInspectorViewModel._PopulationMarket._trim_dictionary(host._trade_order_models, host.TRADE_ORDER_MODEL_CACHE_LIMIT)
+		_trim_dictionary(host._trade_order_models, host.TRADE_ORDER_MODEL_CACHE_LIMIT)
 		return built
 	# generation 缺失只可能出现在旧桥/异常路径：退化为每次有界查询，不保留页缓存。
-	var uncached_page = host._PopulationMarket_delegate._query_trade_order_page(host,
+	var uncached_page = _query_trade_order_page(host,
 		facade, cell_idx, good_index, page_offset, page_limit)
 	if bool(uncached_page.get("pending", false)):
-		return host._PopulationMarket_delegate._trade_orders_pending_model(host,
+		return _trade_orders_pending_model(host,
 			uncached_page, page_offset, page_limit, resolved_sample_day, generation)
 	if not bool(uncached_page.get("ok", false)):
-		return h._PopulationMarket_delegate._trade_orders_failure(h, "贸易流水暂不可用。",
+		return _trade_orders_failure(h, "贸易流水暂不可用。",
 			String(uncached_page.get("reason", "trade_order_query_failed")))
-	return host._PopulationMarket_delegate._build_trade_orders_model(host,
-		uncached_page, resolved_sample_day, generation)
+	return _build_trade_orders_model(host,
+		uncached_page, resolved_sample_day, generation, vision_key)
 
 
 
@@ -514,7 +515,7 @@ static func _trim_dictionary(cache: Dictionary, limit: int) -> void:
 
 
 static func _build_trade_orders_model(host, page: Dictionary,
-		sample_day: int, generation: int) -> Dictionary:
+		sample_day: int, generation: int, vision_key: String) -> Dictionary:
 	var h = host
 	# 倒计时按 UI 当前世界日计算：订单页的 native sample_day 是上一次 committed
 	# 边界，若拿它当“今天”，快进期间剩余天数会一直卡住。generation 只用于缓存。
@@ -580,8 +581,8 @@ static func _build_trade_orders_model(host, page: Dictionary,
 		var counterpart_name = "视野外"
 		var counterpart_sub = ""
 		if counterpart_visible:
-			counterpart_name = host._PopulationMarket_delegate._trade_counterpart_name(host, counterpart)
-			var coord = host._PopulationMarket_delegate._trade_counterpart_coord(host, counterpart)
+			counterpart_name = _trade_counterpart_name(host, counterpart)
+			var coord = _trade_counterpart_coord(host, counterpart)
 			if counterpart_name.is_empty():
 				counterpart_name = coord
 			elif not coord.is_empty():
@@ -608,7 +609,7 @@ static func _build_trade_orders_model(host, page: Dictionary,
 		var row_id = "trade_order_%d" % order_id
 		var row = {
 			"id": row_id,
-			"tooltip": h._PopulationMarket_delegate._trade_order_tooltip(h, order_id, direction, counterpart_name,
+			"tooltip": _trade_order_tooltip(h, order_id, direction, counterpart_name,
 				counterpart_visible, quantity, source_price, destination_price,
 				base_value, escrow, capacity, departure, arrival, remaining,
 				delivered, flags),
@@ -663,8 +664,8 @@ static func _build_trade_orders_model(host, page: Dictionary,
 		"page_label": page_label,
 		"hint": page_text,
 		"empty_text": "",
-		"signature": "%d|%d|%d|%d|%d|%s" % [generation, day, page_begin,
-			total, int(h._map.vision_revision), ",".join(ids)],
+		"signature": "%d|%d|%d|%d|%s|%s" % [generation, day, page_begin,
+			total, vision_key, ",".join(ids)],
 		"sample_day": day,
 		"economy_generation": generation,
 	}
