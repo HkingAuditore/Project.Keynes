@@ -73,7 +73,7 @@ static func family_workspace_model(detail: Dictionary) -> Dictionary:
 	var asset_text := String(row.get("productive_asset_value", ""))
 	var wealth_caption := "现 %s · 产 %s" % [cash_text, asset_text] \
 		if not cash_text.is_empty() and not asset_text.is_empty() \
-		else ("现银 %s" % cash_text if not cash_text.is_empty() else "家族名下净值")
+		else ("现金 %s" % cash_text if not cash_text.is_empty() else "家族名下净值")
 	var origin_name := String(row.get("origin_settlement_name", "")).strip_edges()
 	var founded_caption := "起源 · %s" % origin_name if not origin_name.is_empty() \
 		else "分布 %d 处据点" % branch_count

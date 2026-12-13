@@ -227,7 +227,7 @@ static func _person_fact_cells(owner: FamilyWorkspace, row: Dictionary) -> Array
 	var sat := String(row.get("satisfaction_text", "—"))
 	return [
 		{"id": "%s_worth" % person_id, "title": "个人净资产", "money": true, "value": net_worth,
-			"subtitle": "现银 %s" % cash if not cash.is_empty() else "",
+			"subtitle": "现金 %s" % cash if not cash.is_empty() else "",
 			"icon": "metric.treasury", "accent": UITokens.RESOURCE},
 		{"id": "%s_equity" % person_id, "title": "家族股权占比", "value": equity,
 			"subtitle": "权益 %s" % attr_asset if not attr_asset.is_empty() else "",

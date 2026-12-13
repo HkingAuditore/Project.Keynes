@@ -45,6 +45,9 @@ static func compose_family_display_name(
 		format: String = "CITY_SURNAME_SUFFIX",
 		separator: String = "-",
 		suffix: String = "氏") -> String:
+	if format.is_empty():
+		format = "CITY_SURNAME_SUFFIX"
+		suffix = "氏"
 	var stem := surname.strip_edges()
 	if stem.is_empty():
 		stem = "家族"

@@ -26,11 +26,10 @@ static func _trait_names_text(owner: FamilyFoundingCard, candidate: Dictionary) 
 	return " · ".join(names) if not names.is_empty() else ""
 
 
-static func _meta_text(owner: FamilyFoundingCard, candidate: Dictionary) -> String:
+static func _meta_text(_owner: FamilyFoundingCard, candidate: Dictionary) -> String:
 	var parts := PackedStringArray()
-	var cash := owner._candidate_cash(candidate)
-	if cash >= 0.0:
-		parts.append("现金 %s 万" % UITokens.format_compact_number_cn(cash, 2))
+	var cash := cash_text(candidate)
+	if not cash.is_empty(): parts.append("现金 " + cash)
 	var buildings := int(candidate.get("owned_buildings", 0))
 	if buildings > 0:
 		parts.append("产业 %d 栋" % buildings)
@@ -64,9 +63,9 @@ static func _meta_badges(owner: FamilyFoundingCard, candidate: Dictionary) -> Ar
 	return badges
 
 
-static func _candidate_cash(owner: FamilyFoundingCard, candidate: Dictionary) -> float:
-	if candidate.has("cash_claim"):
-		return maxf(0.0, float(candidate.get("cash_claim", 0)) / 10000.0)
-	if candidate.has("cash"):
-		return maxf(0.0, float(candidate.get("cash", 0)) / 10000.0)
-	return -1.0
+static func cash_text(candidate: Dictionary) -> String:
+	if not candidate.has("cash_claim") and not candidate.has("cash"): return ""
+	var raw := maxi(0, int(candidate.get("cash_claim", candidate.get("cash", 0))))
+	var amount := float(raw) / CellInspectorViewModel.MONEY_SCALE
+	if raw > 0 and raw < 100: return "%.4f" % amount
+	return UITokens.format_compact_number_cn(amount, 2)

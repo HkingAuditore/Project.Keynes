@@ -97,9 +97,9 @@ static func _build_metrics_row(candidate: Dictionary, bold_font: FontVariation) 
 	var items: Array = []
 	var founders := float(candidate.get("founders", 0))
 	items.append(["初始", UITokens.format_compact_number_cn(founders, 0), UITokens.DOSSIER_OXBLOOD])
-	var cash := _candidate_cash(candidate)
-	if cash >= 0.0:
-		items.append(["现银", "%s万" % UITokens.format_compact_number_cn(cash, 2), UITokens.DOSSIER_BRASS])
+	var cash := preload("res://scripts/ui/components/family_founding_card_summary.gd").cash_text(candidate)
+	if not cash.is_empty():
+		items.append(["现金", cash, UITokens.DOSSIER_BRASS])
 	var buildings := int(candidate.get("owned_buildings", 0))
 	if buildings > 0:
 		items.append(["产业", "%d栋" % buildings, UITokens.DOSSIER_UMBER])
@@ -366,14 +366,6 @@ static func _origin_text(candidate: Dictionary) -> String:
 	if not profession.is_empty():
 		parts.append(profession)
 	return " · ".join(parts) if not parts.is_empty() else "待立新族"
-
-
-static func _candidate_cash(candidate: Dictionary) -> float:
-	if candidate.has("cash_claim"):
-		return maxf(0.0, float(candidate.get("cash_claim", 0)) / 10000.0)
-	if candidate.has("cash"):
-		return maxf(0.0, float(candidate.get("cash", 0)) / 10000.0)
-	return -1.0
 
 
 static func _emphasize(value: String) -> String:

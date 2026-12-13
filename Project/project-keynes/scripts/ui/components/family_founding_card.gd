@@ -310,10 +310,6 @@ func _meta_badges(candidate: Dictionary) -> Array:
 	return CardSummary._meta_badges(self, candidate)
 
 
-func _candidate_cash(candidate: Dictionary) -> float:
-	return CardSummary._candidate_cash(self, candidate)
-
-
 func set_art_height(height: float) -> void:
 	_scene_art.custom_minimum_size.y = height
 	_tier_strip.visible = height >= 135 and not _tier_strip.tooltip_text.is_empty() and not _candidate_empty and _candidate.get("effect_items", []).size() < 2

@@ -281,7 +281,7 @@ static func family_cell_snapshot(host, cell_idx: int, offset: int = 0, limit: in
 static func family_snapshot(host, family_handle: int) -> Dictionary:
 	if not host._configured:
 		return {"ok": false, "reason": "family_runtime_unavailable"}
-	var snapshot: Dictionary = host._world_ext.get_family_snapshot(family_handle)
+	var snapshot: Dictionary = host._world_ext.get_family_snapshot(family_handle).duplicate()
 	if not bool(snapshot.get("ok", false)):
 		return snapshot
 	var profession_ids: PackedInt32Array = snapshot.get(
@@ -303,19 +303,10 @@ static func family_snapshot(host, family_handle: int) -> Dictionary:
 	var suffix := String(snapshot.get("culture_group_suffix", "氏"))
 	var family_name: String = host.compose_family_display_name(
 		settlement_name, surname, format, separator, suffix)
-	var collision_index := 1
-	var origin_families: Dictionary = host.family_cell_snapshot(origin_cell, 0, 256)
-	var origin_cells: PackedInt32Array = origin_families.get("origin_cells", PackedInt32Array())
-	var surnames: PackedStringArray = origin_families.get("surnames", PackedStringArray())
-	var stable_ids: PackedInt64Array = origin_families.get("stable_ids", PackedInt64Array())
-	var collisions: Array[int] = []
-	for i in range(mini(origin_cells.size(), mini(surnames.size(), stable_ids.size()))):
-		if int(origin_cells[i]) == origin_cell and String(surnames[i]) == surname:
-			collisions.append(int(stable_ids[i]))
-	collisions.sort()
-	if collisions.size() > 1:
-		collision_index = collisions.find(int(snapshot.get("stable_id", 0))) + 1
-		family_name += "（%d）" % collision_index
+	# Match registry and branch lists even after a namesake retires. Never
+	# reconstruct an assigned suffix from a separate, paginated city view.
+	var collision_index := 1 + int(snapshot.get("surname_disambiguator", 0))
+	if collision_index > 1: family_name += "（%d）" % collision_index
 	snapshot["family_name_collision_index"] = collision_index
 	snapshot["family_name"] = family_name
 	return snapshot

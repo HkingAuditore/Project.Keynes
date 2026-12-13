@@ -18,7 +18,45 @@ func _initialize() -> void:
 func family_pin_effects(_h, _cell) -> Dictionary:
 	return response
 
+class NameFixture:
+	var _configured := true
+	var _catalog := {}
+	var _world_ext = self
+	var snapshot := {"ok":true, "origin_cell":2, "surname":"王", "culture_group_naming_format":"",
+		"culture_group_suffix":"", "surname_disambiguator":1, "stable_id":42}
+	func get_family_snapshot(_h): return snapshot
+	func named_settlement_snapshot(): return {"cell_indices":PackedInt32Array([2]), "settlement_names":PackedStringArray(["伦敦"])}
+	func family_cell_snapshot(_c, _offset, _limit): return {}
+	func compose_family_display_name(city, surname, fmt, sep, suffix):
+		return preload("res://scripts/economy/economy_facade_display.gd").compose_family_display_name(city, surname, fmt, sep, suffix)
+
+func check_names_and_money() -> void:
+	var queries := preload("res://scripts/economy/economy_facade_queries.gd")
+	var host := NameFixture.new()
+	var snapshot: Dictionary = queries.family_snapshot(host, 1)
+	check(snapshot.family_name == "伦敦王氏（2）", "empty naming format and assigned disambiguator match registry")
+	check(not host.snapshot.has("family_name"), "never annotate published family detail in place")
+	host.snapshot.culture_group_naming_format = "CITY_SURNAME"
+	host.snapshot.surname_disambiguator = 0
+	check(queries.family_snapshot(host, 1).family_name == "伦敦王", "preserve suffix-free naming cultures")
+	host._world_ext = null
+	var card := preload("res://scenes/ui/family/family_founding_card.tscn").instantiate() as FamilyFoundingCard
+	root.add_child(card)
+	for entry in [[10000,"1"],[100000000,"1万"],[1,"0.0001"]]:
+		var candidate := {"cash_claim":entry[0]}
+		check(card._meta_text(candidate) == "现金 " + entry[1], "card currency scaled once: " + entry[1])
+		var metrics := preload("res://scripts/ui/components/family_founding_dossier_content.gd")._build_metrics_row(candidate, FontVariation.new())
+		var balance := metrics.get_child(1)
+		check(balance.get_child(0).text == "现金" and balance.get_child(1).text == entry[1], "drawer currency matches card: " + entry[1])
+		metrics.free()
+	card.free()
+	var person := preload("res://scripts/ui/components/family_dossier_pages.gd")._person_fact_cells(null, {"net_worth_text":"2", "cash_claim_text":"1"})
+	check(person[0].subtitle == "现金 1", "person dossier uses current currency label")
+	var house := CellInspectorViewModel.family_workspace_model({"kind":"family", "row":{"cash_claim":"1"}})
+	check(house.summary[1].caption == "现金 1", "family dossier uses current currency label")
+
 func run() -> void:
+	check_names_and_money()
 	var doc := Catalog.load_document()
 	var triggers := {}
 	for trigger in preload("res://scripts/trigger/trigger_catalog.gd")._family_buff_definitions():
