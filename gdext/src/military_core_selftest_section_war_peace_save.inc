@@ -13,6 +13,30 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_STEP(sim, 25);
     ST_CHECK(sim.core._corps.size() == 1 && !sim.core._corps[0].armies.empty() &&
         sim.core.country_soldiers(0) == 100, "campaign auto-recruits and fills without manual embark");
+    for (int mode = 0; mode < 4; ++mode) {
+        auto review = sim.core;
+        auto d = sim.dg;
+        d.day = review._last_day = 30;
+        d.country_annual_revenue[0] = 365000000;
+        if (mode == 3) d.country_cash[0] = 0;
+        if (mode == 1 || mode == 2) {
+            const int32_t cell = mode == 1 ? cell_at(23, 10) : cell_at(14, 10);
+            const auto lot = review.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 1, 0, 256);
+            ST_CHECK(lot >= 0, "neighbor sighting fixture");
+            review._lots.count[lot] = 10000;
+        }
+        review.set_ai_country(0, true);
+        review._ai_next_decision_day[0] = 30;
+        review.run_country_ai(d);
+        int target_slot = -1;
+        for (const auto &cmd : review._pending) if (cmd.op == MCMD_WAR_DECLARE) {
+            target_slot = review.country_slot_for_handle(cmd.other);
+            ST_CHECK(cmd.count == MPEACE_CEDE_CELL && d.cell_owner_slot[cmd.value] == target_slot &&
+                cmd.effective_day == 31 && cmd.value != second, "AI only claims a directly observed border cell");
+        }
+        ST_CHECK(target_slot == (mode == 3 ? -1 : mode == 2 ? 2 : 1),
+            "an inland garrison is unknown; a border garrison changes the choice; insolvency prevents declaration");
+    }
     declaration.count = MPEACE_CEDE_CELL;
     declaration.value = base;
     ST_CHECK(!sim.submit(MCMD_WAR_DECLARE, 0, declaration) && sim.error == "war_bad_claim",
@@ -22,6 +46,44 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_STEP(sim, 26);
     ST_CHECK(sim.core._fronts.size() == 1, "campaign opens one contact");
     const auto front = sim.core._fronts[0].id;
+    // One isolated monthly review. The AI must issue dated commands, never
+    // change a player's policy or treat missing rations as free reinforcements.
+    for (int mode = 0; mode < 3; ++mode) {
+        auto review = sim.core;
+        auto d = sim.dg;
+        d.day = review._last_day = 30;
+        d.country_annual_revenue[0] = 365000000;
+        d.country_cash[0] = mode == 2 ? 0 : 90000000;
+        review.set_ai_country(0, true);
+        review._ai_next_decision_day[0] = 30;
+        auto &line = review._fronts.front();
+        line.last_contact = 30;
+        line.orders[0] = 1;
+        line.journal.clear();
+        for (int day = 26; day <= 30; ++day) {
+            auto &sample = line.journal.emplace_back();
+            sample.day = day; sample.side[0].heads = 30; sample.side[0].organization = MILITARY_Q16;
+            sample.side[0].ration = mode == 1 ? 0 : MILITARY_Q16;
+        }
+        const auto before = review.encode();
+        review.run_country_ai(d);
+        auto issued = [&](int op, int tier) {
+            for (const auto &cmd : review._pending)
+                if (cmd.country == handle_for(0) && cmd.effective_day == 31 && cmd.op == op && cmd.count == tier) return true;
+            return false;
+        };
+        ST_CHECK(!review._policies[0].mobilization && line.orders[0] == 1 && review._policies[2].reserve_policy == 1,
+            "AI cannot mutate policies on the decision day");
+        ST_CHECK(mode == 0 ? issued(MCMD_SET_MOBILIZATION, 1) && issued(MCMD_POLICY_SET_RESERVE, 2) :
+            !issued(MCMD_SET_MOBILIZATION, 1) && issued(MCMD_FRONT_SET_ORDER, 0), "AI funds or restrains the campaign");
+        ST_CHECK(mode == 0 || (issued(MCMD_POLICY_SET_TRANSPORT, mode == 1 ? 3 : 1) &&
+            issued(MCMD_FRONT_SET_SUPPLY_PRIORITY, mode == 1 ? 3 : 2)), "AI differentiates food and treasury pressure");
+        auto restored = sim.core;
+        const bool loaded = restored.restore(before.data(), before.size(), sim.error);
+        ST_CHECK(loaded, "cold-load AI review: " + sim.error);
+        restored.run_country_ai(d);
+        ST_CHECK(restored.encode() == review.encode(), "AI reads persisted journal, not publication-only reports");
+    }
     auto aims = sim.core;
     const auto original = aims.state_hash();
     aims.prepare_war_aims();

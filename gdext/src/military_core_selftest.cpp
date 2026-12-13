@@ -544,7 +544,7 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
     sim.dg.country_annual_revenue = {400 * per_soldier * 365 * 10000 / 800, 250 * per_soldier * 365 * 10000 / 800,
                                      40 * per_soldier * 365 * 10000 / 800};
     for (int32_t s = 0; s < 3; ++s) sim.core.set_ai_country(s, true);
-    bool deployed = false, ordered = false;
+    bool deployed = false, ordered = false, objective = false;
     for (int day = 1; day <= 1500; ++day) {
         ST_STEP(sim, day);
         for (const auto &group : sim.core._corps) {
@@ -558,7 +558,9 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
             }
         }
         for (const auto &front : sim.core._fronts) ordered |= front.orders[0] != 0 || front.orders[1] != 0;
+        for (const auto &war : sim.core._wars) objective |= war.aims[0].kind == MPEACE_CEDE_CELL;
     }
+    ST_CHECK(objective, "AI declares a concrete border claim");
     ST_CHECK(deployed && ordered, "AI deploys staffed corps and sets standing front orders");
     const MilitaryCore &c = sim.core;
     bool modes = true, configs = true;
