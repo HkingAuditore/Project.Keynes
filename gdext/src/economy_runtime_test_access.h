@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 namespace pk {
+class NativeEconomyRuntime;
 
 // Synthetic native fixtures share the existing runtime friendship. Keeping
 // their entry points here avoids exposing test declarations to every consumer
@@ -13,6 +15,7 @@ struct EconomyTargetSelectorTests {
     static bool run_building_chain_metrics(std::string &error);
     static bool run_building_investment_review(std::string &error);
     static bool run_golden_population_market(std::string &error);
+    static bool run_formation_estate(NativeEconomyRuntime &, uint64_t, std::string &);
     static bool run_personnel_receipts(std::string &error);
     static bool run_owned_stock_audit(std::string &error);
     static bool run_producer_continuation(std::string &error);

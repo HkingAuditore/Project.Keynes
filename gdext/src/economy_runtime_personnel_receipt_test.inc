@@ -102,19 +102,26 @@ if (!world_rt.apply_pod_command(order, error) || !expect(read(9, order.opcode, 2
     pop.population[returned_slot] == 7 && pop.find_signature(0, 1) < 0,
     "formation_loss_does_not_disembark_or_touch_garrison")) return false;
 RuntimeEconomyAssetRequest estate;
-estate.target_slot = -2;
+estate.target_slot = -1;
 estate.operation = RuntimeEconomyAssetOperation::CASH_FROM_COHORT;
 estate.target_handle = 103;
 estate.country_handle = 73;
-estate.requested_quantity = 29;
+estate.requested_cash = estate.requested_quantity = 29;
 std::string refused;
 if (!expect(!world_rt.apply_peer_asset_side_effects(estate, refused) && world_rt.military_army_funds(103) == 29,
             "estate_wrong_country_rejected")) return false;
 estate.country_handle = 72;
-estate.requested_quantity = 28;
+estate.requested_cash = estate.requested_quantity = 28;
 if (!expect(!world_rt.apply_peer_asset_side_effects(estate, refused) && world_rt.military_army_funds(103) == 29,
             "estate_wrong_amount_rejected")) return false;
 estate.requested_quantity = 29;
+if (!expect(!world_rt.apply_peer_asset_side_effects(estate, refused) && world_rt.military_army_funds(103) == 29,
+            "estate_cash_mismatch_rejected")) return false;
+estate.requested_cash = 29;
+estate.target_slot = -2;
+if (!expect(!world_rt.apply_peer_asset_side_effects(estate, refused) && world_rt.military_army_funds(103) == 29,
+            "estate_invalid_slot_rejected")) return false;
+estate.target_slot = -1;
 if (!world_rt.apply_peer_asset_side_effects(estate, error) || !expect(world_rt.military_army_funds(103) == 0 &&
     !world_rt.apply_peer_asset_side_effects(estate, refused), "estate_debited_once")) return false;
 order.payload0 = 8;

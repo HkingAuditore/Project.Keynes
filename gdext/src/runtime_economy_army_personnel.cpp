@@ -517,7 +517,7 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             _army_personnel.epoch_income[r] = saturating_add(
                 _army_personnel.epoch_income[r], moved, _saturation_count);
             trace_record_cashflow(_army_personnel.cell[r], army, CASHFLOW_TRANSFER,
-                                  0, moved);
+                                  moved, 0);
         }
         settled = moved;
         return moved > 0;

@@ -290,7 +290,7 @@ bool NativeEconomyRuntime::commit_structural_army_lane(const StructuralCommand &
                 request.origin_stage = static_cast<int32_t>(_stage);
                 request.day = _current_day.get();
                 request.country_handle = _army_personnel.country_handle[r];
-                request.target_slot = -2; // formation estate, not a cohort index
+                request.target_slot = -1; // handle-only formation, as for army pay
                 request.target_handle = army;
                 request.peer_generation = _committed_generation;
                 request.requested_cash = request.requested_quantity = estate;

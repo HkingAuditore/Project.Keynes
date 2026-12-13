@@ -13,6 +13,7 @@
 #include "country_ai_runtime.h"
 #include "country_runtime.h"
 #include "economy_runtime.h"
+#include "economy_runtime_test_access.h"
 #include "economy_hash.h"
 #include "effect_magnitude.h"
 #include "runtime_economy_ecp2.h"
