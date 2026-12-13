@@ -120,6 +120,14 @@ func _check_workspace_interaction(failures: PackedStringArray) -> void:
 	if not workspace._pin_button.is_visible_in_tree() or workspace._pin_button.size.x < 40:
 		failures.append("dossier needs an accessible pin button outside hidden heading")
 	if workspace._pin_button.text != "钉选": failures.append("untracked family needs a clear pin action")
+	workspace.set_pinned_cells({144: 8, 2: 1, 3: 1})
+	if workspace._pin_button.text != "改钉此支" or workspace._pin_button.disabled:
+		failures.append("another branch remains selectable with three pins")
+	workspace.set_pinned_cells({144: 4})
+	if workspace._pin_button.text != "取消钉选": failures.append("pin action follows this branch")
+	workspace.set_pinned_cells({1: 4, 2: 1, 3: 1})
+	if not workspace._pin_button.disabled: failures.append("fourth house is refused")
+	workspace.set_pinned_cells({})
 	var overview_effect_card := workspace.get_node("%PageHost").find_child(
 		"OverviewEffects", true, false) as PanelContainer
 	var overview_pref_bars := workspace.get_node("%PageHost").find_child(

@@ -184,6 +184,43 @@ func run() -> void:
 	check(not board.pins.has(1), "retired branch removed from pinned HUD")
 	board.clear_session()
 	check(book.rows.is_empty() and board.history.is_empty() and board.pins.is_empty(), "world switch clears national and local context")
+	# One family can have multiple live branches. Pin capacity counts houses,
+	# not cells, but location, effects and dispatch must follow the chosen row.
+	var source: Dictionary = view.branches[0].duplicate(true)
+	var other := source.duplicate(true)
+	other.cell = 301
+	other.branch_id = 901
+	other.city = "新港"
+	other.build.rows[0].progress = 8
+	view.branches = [source,other,view.branches[1],view.branches[2]]
+	view.day = 9
+	board.open_registry()
+	book.choose(0, "钉选")
+	book.choose(2, "钉选")
+	book.choose(3, "钉选")
+	var id := int(source.stable_id)
+	var old_node: Control = board.pins[id].node
+	old_node.get_node("Column/Top/Title").pressed.emit()
+	board.place(id,source.cell,source.family_handle,"旧目标")
+	check(book.controls[1].buttons["钉选"].text == "改钉" and not book.controls[1].buttons["钉选"].disabled,
+		"a second branch can replace the pin at capacity")
+	book.choose(1, "钉选")
+	check(board.pins.size() == 3 and board.pins.get(id,{}).get("cell") == 301,
+		"one click transfers the pin instead of unpinning the family")
+	check(book.controls[0].buttons["钉选"].text == "改钉" and book.controls[1].buttons["钉选"].text == "取消",
+		"same-publication switch updates both pin actions")
+	if board.pins.has(id):
+		var pin: Dictionary = board.pins[id]
+		check(pin.node == old_node and not pin.label.visible, "switch preserves card position and collapsed state")
+		check(pin.label.text.contains("8/15") and not pin.label.text.contains("旧目标") and pin.title.text.contains("新港"),
+			"branch label, progress and old target are refreshed together")
+		pin.node.get_node("Column/Top/Title").pressed.emit()
+		pin.node.get_node("Column/Bar/Plan").pressed.emit()
+		check(dispatched == [source.family_handle,301], "plan button no longer targets the former branch")
+	book.state.select(5)
+	book.reset_filter(0)
+	check(book.filtered.size() == 3 and book.filtered[0].cell == 301, "pinned-only filter selects specific branches")
+	board.clear_session()
 	book.queue_free()
 	board.queue_free()
 	await process_frame

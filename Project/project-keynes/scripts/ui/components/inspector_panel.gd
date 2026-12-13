@@ -125,6 +125,8 @@ var _cohort_list
 var _building_list
 var _market_list
 var _family_list
+var _pinned_cells := {}
+
 var _kpi_values: Dictionary = {}
 var _player_controller = null
 var _settlement_rename: VBoxContainer
@@ -140,6 +142,11 @@ var _draft_tax: Dictionary = {}
 var _section_collapsed: Dictionary = {}
 var _mobile_stack = InspectorMobileStack.new()
 
+
+func set_pinned_cells(cells: Dictionary) -> void:
+	_pinned_cells = cells
+	_family_workspace.set_pinned_cells(cells)
+	if is_instance_valid(_family_list): _family_list.set_pinned_cells(cells)
 
 func _ready() -> void:
 	if _content_box != null:
@@ -389,6 +396,7 @@ func _build_row_list(host: Control, data: Dictionary, row_key: String,
 	match row_key:
 		"family_rows":
 			_family_list = FamilyListScene.instantiate()
+			_family_list.set_pinned_cells(_pinned_cells)
 			_family_list.registry_requested.connect(family_registry_requested.emit)
 			_family_list.pin_requested.connect(func(model: Dictionary) -> void:
 				_family_workspace.pin_requested.emit(model))

@@ -6,7 +6,8 @@ signal registry_updated(view: Dictionary)
 signal founded(card: Dictionary, cell: int)
 var waiting := {}
 var pins := {}
-signal pins_changed(ids: Array)
+const PinAction = preload("res://scripts/ui/components/family_pin_action.gd")
+signal pins_changed(cells: Dictionary)
 signal capacity_reached
 var history: Array[String] = []
 var hud
@@ -44,7 +45,7 @@ func unpin(id: int) -> void:
 	remove_child(node)
 	node.queue_free()
 	pins.erase(id)
-	pins_changed.emit(pins.keys())
+	pins_changed.emit(PinAction.cells(pins))
 	reset_size()
 
 func button(b: Button, text: String, callback: Callable) -> Button:
@@ -56,9 +57,22 @@ func button(b: Button, text: String, callback: Callable) -> Button:
 func toggle(model: Dictionary) -> void:
 	var data: Dictionary = model.actions
 	var id := int(data.get("stable_id", 0))
-	if id == 0: return
+	if id == 0 or data.get("cell", -1) < 0 or data.get("family_handle", 0) == 0: return
 	if pins.has(id):
-		unpin(id)
+		var pin: Dictionary = pins[id]
+		if pin.family != data.family_handle: return
+		if pin.cell == data.cell:
+			unpin(id)
+			return
+		pin.cell = data.cell
+		pin.placement = ""
+		pin.previous = {}
+		pin.level = model.header.prestige_level
+		pin.crest.configure({"stable_id":id, "prestige_level":pin.level})
+		pin.title.text = "%s · 地块 %d" % [pin.name, pin.cell]
+		show_effects(pin, data.effects)
+		sync_pins(last_view, false)
+		pins_changed.emit(PinAction.cells(pins))
 		return
 	if pins.size() >= 3:
 		capacity_reached.emit()
@@ -89,18 +103,19 @@ func toggle(model: Dictionary) -> void:
 		bar.visible = summary.visible
 		call_deferred("reset_size"))
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.clip_text = true
 	button(top.get_node("Remove"), "×", unpin.bind(id))
 	var cell := int(data.cell)
 	var family := int(data.family_handle)
 	var row_id := String(model.row_id)
-	button(bar.get_node("Locate"), "定位", func(): hud._player_controller.focus_map_cell(cell))
+	button(bar.get_node("Locate"), "定位", func(): hud._player_controller.focus_map_cell(pins[id].cell))
 	button(bar.get_node("Archive"), "档案", func():
 		if hud._map == null: return
-		hud._player_controller.select_cell(hud._map.cell_at(cell))
+		hud._player_controller.select_cell(hud._map.cell_at(pins[id].cell))
 		hud.call_deferred("_on_object_details_requested", {"kind":"family", "row_id":row_id}))
-	button(bar.get_node("Plan"), "布局", func(): hud._on_family_colonization_requested(family, cell))
+	button(bar.get_node("Plan"), "布局", func(): hud._on_family_colonization_requested(family, pins[id].cell))
 	pins[id] = {"title":title, "crest":crest, "level":int(model.header.prestige_level), "node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
-	pins_changed.emit(pins.keys())
+	pins_changed.emit(PinAction.cells(pins))
 	show_effects(pins[id], data.effects)
 	if registry != null: sync_pins(last_view, false)
 
@@ -117,6 +132,8 @@ func sync_pins(view: Dictionary, retire: bool) -> void:
 			pin.level = row.prestige
 			pin.crest.configure({"stable_id":row.stable_id, "prestige_level":row.prestige})
 		pin.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige-1] if row.prestige in range(1,6) else "未晋升"]
+		if row.cell != row.get("origin", -1): pin.title.text += " · " + String(row.city)
+		pin.title.tooltip_text = pin.title.text
 		show_effects(pin, {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions,
 			"preview":row.get("preview", []), "build":row.build})
 		if missing.is_empty(): break

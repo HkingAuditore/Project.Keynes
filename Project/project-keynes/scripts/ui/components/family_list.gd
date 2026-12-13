@@ -13,6 +13,15 @@ const Copy := preload("res://scripts/family/family_build_copy.gd")
 signal pin_requested(model: Dictionary)
 signal registry_requested
 
+const PinAction = preload("res://scripts/ui/components/family_pin_action.gd")
+var _pinned_cells := {}
+
+func set_pinned_cells(cells: Dictionary) -> void:
+	_pinned_cells = cells
+	for refs: Dictionary in _row_refs.values():
+		var data: Dictionary = refs.dispatch.get_meta("dispatch", {})
+		PinAction.describe(refs.pin, cells, data.get("stable_id", 0), data.get("source_cell", -1))
+
 func _ready() -> void:
 	_search = $Search
 	_search.text_changed.connect(func(_text): _filter())
@@ -123,6 +132,7 @@ func _apply_row(refs: Dictionary, data: Dictionary) -> void:
 	terms.append_array(lines)
 	refs.search = " ".join(terms).to_lower()
 	refs.pin.visible = not fx.is_empty()
+	PinAction.describe(refs.pin, _pinned_cells, data.get("stable_id", 0), data.get("source_cell", -1))
 	button.tooltip_text = "\n".join(terms) + "\n" + "\n".join(fx.get("effect_current_descriptions", []))
 	button.visible = true
 	button.set_pressed_no_signal(String(data.get("id", "")) == _selected_row)

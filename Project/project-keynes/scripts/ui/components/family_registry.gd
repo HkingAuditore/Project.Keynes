@@ -6,6 +6,7 @@ const INK := Color("412b20")
 const RUST := Color("934127")
 const TEAL := Color("245c57")
 const PAGE := 9
+const PinAction = preload("res://scripts/ui/components/family_pin_action.gd")
 signal action(kind: String, branch: Dictionary)
 @onready var query: LineEdit = $Book/Filters/Query
 @onready var direction: OptionButton = $Book/Filters/Direction
@@ -149,6 +150,7 @@ func reset_world() -> void:
 	hide()
 	day = -1
 	serial = -1
+	pinned.clear()
 	_version = ""
 	rows.clear()
 	_purge_rows()
@@ -170,10 +172,10 @@ func present(view: Dictionary, pins: Dictionary, notes: Array[String]) -> void:
 	var incoming := int(view.get("read_view_serial", 0))
 	if view.day == day and incoming < serial: return
 	serial = incoming
-	pinned = pins
+	pinned = PinAction.cells(pins)
 	history.text = "最近记录 · " + notes[0] if not notes.is_empty() else ""
 	history.tooltip_text = "\n".join(notes)
-	var stamp := str([view.country_handle, view.day, view.get("read_view_serial", 0), pins.keys()])
+	var stamp := str([view.country_handle, view.day, view.get("read_view_serial", 0), pinned])
 	if stamp == _version: return
 	_version = stamp
 	day = view.day
@@ -197,7 +199,7 @@ func accepts(row: Dictionary, text: String) -> bool:
 		2: if not linked: return false
 		3: if not Copy.has_active(row.build): return false
 		4: if not missing: return false
-		5: if not pinned.has(row.stable_id): return false
+		5: if pinned.get(row.stable_id, -1) != row.cell: return false
 	if text.is_empty(): return true
 	var words := Copy.branch_terms(row)
 	for term in text.split(" ", false):
@@ -235,6 +237,5 @@ func render() -> void:
 		if row.build.rows.is_empty() and not traits.is_empty(): lines.append(traits)
 		c.progress.text = "    ".join(lines)
 		for item in [c.title, c.place, c.abilities, c.progress]: item.tooltip_text = full
-		c.buttons["钉选"].text = "取消" if pinned.has(row.stable_id) else "钉选"
-		c.buttons["钉选"].disabled = pinned.size() >= 3 and not pinned.has(row.stable_id)
+		PinAction.describe(c.buttons["钉选"], pinned, row.stable_id, row.cell)
 		c.buttons["布局"].disabled = row.dispatchable <= 0

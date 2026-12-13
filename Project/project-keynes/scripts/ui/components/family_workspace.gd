@@ -125,16 +125,16 @@ signal pin_requested(model: Dictionary)
 @onready var _pin_button: Button = %PinFamily
 var _seal := preload("res://scripts/ui/components/family_crest.gd").new()
 
-var _pinned_ids: Array = []
+const PinAction = preload("res://scripts/ui/components/family_pin_action.gd")
+var _pinned_cells := {}
 
-func set_pinned_ids(ids: Array) -> void:
-	_pinned_ids = ids
+func set_pinned_cells(cells: Dictionary) -> void:
+	_pinned_cells = cells
 	_update_pin_action()
 
 func _update_pin_action() -> void:
-	var pinned := _pinned_ids.has(_model.get("actions", {}).get("stable_id", 0))
-	_pin_button.text = "取消钉选" if pinned else "钉选"
-	_pin_button.tooltip_text = "从地图移除钉选卡" if pinned else "在地图上保留此分支的效果与进度（最多三家）"
+	var data: Dictionary = _model.get("actions", {})
+	PinAction.describe(_pin_button, _pinned_cells, data.get("stable_id", 0), data.get("cell", -1), true)
 
 func _ready() -> void:
 	_update_pin_action()
