@@ -1,4 +1,5 @@
 #include "native_simulation_host.h"
+#include "native_simulation_host_military.h"
 
 #include "economy_runtime.h"
 #include "runtime_economy_display.h"
@@ -143,6 +144,20 @@ godot::Array pack_runtime_receipts(const std::vector<RuntimeCommandReceipt> &rec
 void NativeSimulationHost::publish_display_batch(std::shared_ptr<const RuntimeCommit> commit,
                                                  const RuntimeDayRecord &record) {
     auto row = pack_record(record);
+    // The generic business hash predates Military. Keep a diagnostic digest
+    // per day, before a later frame replaces this one during batch delivery.
+    if (record.golden && _executor_military) {
+        const auto frame = _executor_military->read();
+        if (frame && frame->published_day == record.header.committed_day && !frame->archive.empty()) {
+            uint64_t digest = 14695981039346656037ull;
+            for (const auto byte : frame->archive) digest = (digest ^ byte) * 1099511628211ull;
+            row["military_archive_hash"] = static_cast<int64_t>(digest);
+            row["military_state_hash"] = frame->state_hash;
+            row["military_event_cursor"] = frame->event_cursor;
+            row["military_event_tick"] = frame->event_tick;
+            row["military_events_forwarded"] = frame->events_forwarded;
+        }
+    }
     const auto notices = pack_notices(record);
     const auto receipts = pack_runtime_receipts(record.receipts);
     godot::Array construction_receipts, colonization_receipts;
