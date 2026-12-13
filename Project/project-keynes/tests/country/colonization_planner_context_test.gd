@@ -315,6 +315,7 @@ class DispatchStatusHostStub extends Node:
 	var _top_bar: PlayerTopBar
 	var _player_controller
 	var _world_clock
+	var _map := MapData.new(2, 2)
 	var _colonization_panel
 	var _dispatch_status_retry_queued := false
 	var _dispatch_status_retry_count := 0
@@ -335,6 +336,12 @@ func _run_topbar_stale_refresh() -> void:
 	var panel := DispatchStatusPanelStub.new()
 	host._top_bar = bar
 	host._world_clock = clock
+	# The calendar has already requested tomorrow, but the displayed map is still day 10.
+	clock.day = 11
+	var frame := MapDrawnFrame.new()
+	frame.attach(host._map)
+	frame.day = 10
+	frame.valid = true
 	host._player_controller = controller
 	host._colonization_panel = panel
 	root.add_child(bar)
@@ -373,7 +380,8 @@ func _run_topbar_stale_refresh() -> void:
 	]
 	ColonizationRoutes._open_dispatch_progress(host)
 	_expect("opening dispatch progress syncs top bar badge to empty state",
-		panel.opened == 1 and not button.visible)
+		panel.opened == 1 and not button.visible and not host._dispatch_status_retry_queued)
+	frame.detach(host._map)
 	host.queue_free()
 	bar.queue_free()
 	await process_frame

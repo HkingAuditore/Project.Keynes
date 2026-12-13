@@ -156,7 +156,7 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-## 内联结算（经济空闲边界立刻生效）：派第一支 -> 面板切到「派遣进展」->
+## 内联结算（经济空闲边界立刻生效）：派第一支 -> 玩家主动打开「派遣进展」->
 ## 玩家点第二块空地 -> 必须换目的地并回到可派遣列表 -> 第二支能提交。
 func _inline_start_case() -> void:
 	var stub := DispatchStub.new()
@@ -187,8 +187,7 @@ func _inline_start_case() -> void:
 		"expedition_handle": 900, "message": "Family expedition started"})
 	print("[multi-flow/inline] tab_after_start=", panel._current_tab,
 		" target=", panel._target_cell)
-	_expect("after a start the panel shows the running expeditions",
-		panel._current_tab == "expeditions")
+	_check_progress_shortcut(panel)
 	var consumed: bool = panel.handle_map_cell(24)
 	print("[multi-flow/inline] map_click_24 consumed=", consumed,
 		" target=", panel._target_cell, " tab=", panel._current_tab)
@@ -214,7 +213,7 @@ func _inline_start_case() -> void:
 	await process_frame
 
 
-## 后台经济（命令先排队）：排队回执先到、当天结算回执再把它切成「派遣进展」。
+## 后台经济（命令先排队）：排队回执先到、当天结算回执保留出发分支，玩家再打开「派遣进展」。
 ## 这两步都发生在玩家还没点第二块地之前，必须仍然能改目的地。
 func _queued_receipt_case() -> void:
 	var stub := DispatchStub.new()
@@ -239,8 +238,7 @@ func _queued_receipt_case() -> void:
 		"family": 11, "population": 2, "state": 1})
 	panel.set_command_result({"ok": true, "code": "STARTED",
 		"message": "开拓队已经出发。"})
-	_expect("the settlement receipt moves the planner to the running list",
-		panel._current_tab == "expeditions")
+	_check_progress_shortcut(panel)
 	var consumed: bool = panel.handle_map_cell(24)
 	print("[multi-flow/queued] map_click_24 consumed=", consumed,
 		" target=", panel._target_cell, " tab=", panel._current_tab)
@@ -258,3 +256,20 @@ func _queued_receipt_case() -> void:
 	print("[multi-flow/queued] sent=", sent)
 	panel.queue_free()
 	await process_frame
+
+
+func _check_progress_shortcut(panel: Control) -> void:
+	var shortcut: Button = panel._state.view_expeditions_button
+	_expect("successful dispatch leaves source and house selected, invalidating the spent quote",
+		panel.visible and panel._current_tab == "quotes" and panel._target_cell == 22
+		and panel._selected_quote.get("family_handle") == 11 and panel._selected_quote.get("source_cell") == 3
+		and not panel._detail_valid and panel._start.disabled)
+	_expect("running list is one click away", shortcut.is_visible_in_tree() and not shortcut.disabled)
+	shortcut.pressed.emit()
+	_expect("opening progress shows the actual dispatched expedition",
+		panel._current_tab == "expeditions" and panel._expedition_row_refs.has(900)
+		and panel._expedition_row_refs[900].is_visible_in_tree())
+	_expect("refused map target leaves the current expedition and family intact",
+		not panel.handle_map_cell(999) and panel._current_tab == "expeditions"
+		and panel._target_cell == 22 and panel._selected_quote.get("family_handle") == 11
+		and panel._expedition_row_refs[900].is_visible_in_tree())

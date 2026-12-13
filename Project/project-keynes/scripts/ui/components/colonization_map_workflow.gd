@@ -148,10 +148,9 @@ static func handle_map_cell(owner: ColonizationPlannerPanel, cell: int) -> bool:
 		return false
 	if owner._current_tab != "quotes":
 		if not owner._target_picking and not owner._source_picking:
-			# The nationwide roster has no pinned destination. Validate before leaving it.
-			if owner._target_cell < 0 and owner._source_filter < 0:
-				return owner.try_target_cell(cell, false, owner.handle_map_cell.bind(cell))
-			return false
+			# Both the nationwide list and a branch's progress shortcut keep map
+			# picking alive. Validate before discarding the running list.
+			return owner.try_target_cell(cell, false, owner.handle_map_cell.bind(cell))
 		owner._show_quotes()
 	if owner.map_stage() == &"source":
 		if owner._select_source_cell(cell):

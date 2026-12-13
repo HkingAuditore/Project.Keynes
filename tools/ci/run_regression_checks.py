@@ -189,6 +189,7 @@ TESTS = (
     "tests/runtime/vision_fog_command_runtime_test.gd",
     "tests/ui/vision_solver_test.gd",
     "tests/country/colonization_workbench_ui_test.gd",
+    "tests/country/colonization_planner_context_test.gd",
     "tests/country/colonization_multi_dispatch_ui_test.gd",
     "tests/country/colonization_multi_dispatch_flow_test.gd",
 )
