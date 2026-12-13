@@ -228,8 +228,8 @@ static func build_lines(build: Dictionary) -> PackedStringArray:
 				line += " · %s +%s%%" % [metric, _percent(row.stack_contribution_bp)]
 			if row.stacks > 0: line += " · 余%d日" % maxi(0, int(row.expiry_day) - int(build.day))
 		elif row.has("water_bp"):
-			if row.water_bp > 0: line += " · 水利 +%s%%" % (_percent(row.water_bp))
-			if row.skill_bp > 0: line += " · 精耕 +%s%%" % (_percent(row.skill_bp))
+			if row.water_bp > 0: line += " · 联动 +%s个百分点" % (_percent(row.water_bp))
+			if row.skill_bp > 0: line += " · 精耕 +%s个百分点" % (_percent(row.skill_bp))
 			if not row.floodplain: line += " · 需要洪泛平原"
 			elif not linked: line += " · 等待邻格水利与降雨"
 		elif int(row.get("bonus_bp", 0)) > 0:
