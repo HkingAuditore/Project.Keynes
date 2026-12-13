@@ -486,10 +486,18 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         return false;
     std::unordered_set<uint64_t> request_queue_ids;
     std::unordered_set<uint64_t> origin_queue_ids;
+    // Country prepare preserves the Economy origin, but transfers the request
+    // to the delivery queue with a resolved country slot. Origin alone does not
+    // identify which side must resume the transaction.
+    const auto prepared_by_country = [](const RuntimeEconomyAssetRequest &request) {
+        return request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::ECONOMY) &&
+            request.state == RuntimeEconomyAssetState::COUNTRY_PREPARED && request.country_slot >= 0;
+    };
     for (const uint64_t id : request_queue) {
+        const auto &queued = requests.at(id);
         if (!request_queue_ids.insert(id).second ||
-            requests.at(id).origin_domain !=
-                static_cast<uint32_t>(RuntimeDomainId::COUNTRY)) {
+            (queued.origin_domain != static_cast<uint32_t>(RuntimeDomainId::COUNTRY) &&
+             !prepared_by_country(queued))) {
             error = "d7_transaction_journal_request_queue_invalid";
             return false;
         }
@@ -552,8 +560,10 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         const uint64_t request_id = entry.first;
         const RuntimeEconomyAssetRequest &request = entry.second;
         if (terminals.find(request_id) != terminals.end()) continue;
-        if (request.origin_domain ==
-                static_cast<uint32_t>(RuntimeDomainId::COUNTRY)) {
+        // Preserve a pending publish retry on the origin queue. A prepared
+        // request already handed off (queued or polled) resumes delivery only.
+        if (request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::COUNTRY) ||
+            (prepared_by_country(request) && origin_queue_ids.count(request_id) == 0)) {
             if (request_queue_ids.find(request_id) == request_queue_ids.end()) {
                 request_queue.push_back(request_id);
                 request_queue_ids.insert(request_id);

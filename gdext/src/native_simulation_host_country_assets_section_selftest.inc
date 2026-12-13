@@ -211,6 +211,41 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
             : publish_error;
         return false;
     }
+    // A prepared Economy-origin reservation is now on the outbound queue.
+    // Restore once before poll and once after poll: neither can debit twice.
+    for (bool polled : {false, true}) {
+        RuntimeEconomyAssetRequest next;
+        if (polled && !transition_probe_host->poll_country_economy_asset_request(next)) {
+            error = "prepared_transition_poll_missing";
+            return false;
+        }
+        std::vector<uint8_t> saved;
+        auto cold = std::make_unique<NativeSimulationHost>();
+        cold->_country_worker_session_epoch = 52;
+        if (!transition_probe_host->serialize_country_economy_asset_journal(saved, error) ||
+            !cold->restore_country_economy_asset_journal(saved.data(), saved.size(), error) ||
+            !cold->_economy_origin_asset_queue.empty() ||
+            !cold->poll_country_economy_asset_request(next) ||
+            next.request_id != prepared_transition.request_id || next.session_epoch != 52 ||
+            next.reserved_cash != 1 || next.state != RuntimeEconomyAssetState::COUNTRY_PREPARED ||
+            cold->poll_country_economy_asset_request(next)) {
+            if (error.empty()) error = "prepared_transition_restore_not_exactly_once";
+            return false;
+        }
+    }
+    {
+        auto invalid = std::make_unique<NativeSimulationHost>();
+        invalid->_country_worker_session_epoch = request.session_epoch;
+        std::vector<uint8_t> saved;
+        if (!invalid->publish_country_economy_asset_requests({transition_probe}, error) ||
+            !invalid->serialize_country_economy_asset_journal(saved, error) ||
+            invalid->restore_country_economy_asset_journal(saved.data(), saved.size(), error) ||
+            error != "d7_transaction_journal_request_queue_invalid") {
+            error = "unprepared_economy_request_on_delivery_queue_accepted";
+            return false;
+        }
+        error.clear();
+    }
     const RuntimeEconomyAssetProtocolStatus status =
         probe.country_economy_asset_protocol_status();
     if (status.queued_requests != 0 || status.pending_requests != 0 ||

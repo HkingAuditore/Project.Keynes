@@ -33,9 +33,10 @@ func _run() -> void:
 	var country = CountryFacadeScript.new()
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
-	_expect("country configures", bool(country.configure(
-		ext, 2, 20260909, load("res://data/country/default_country.tres"),
-		compiled).get("ok", false)))
+	var mods: Dictionary = preload("res://scripts/modifier/modifier_catalog.gd").load_default().compile_native_catalog()
+	var configured: Dictionary = country.configure(ext, 2, 20260909,
+		load("res://data/country/default_country.tres"), compiled, null, mods)
+	_expect("country configures: " + str(configured.get("reason", "ok")), configured.get("ok", false))
 	var boot_packet := {
 		"country_ids": PackedStringArray(["country.host_protocol"]),
 		"country_names": PackedStringArray(["Host Protocol"]),
