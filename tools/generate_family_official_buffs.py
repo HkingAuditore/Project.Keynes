@@ -47,7 +47,7 @@ OP_OR = 7
 LF_HILL = 6
 LF_MOUNTAIN = 7
 LF_PEAK = 8
-LF_DELTA = 9
+TERRAIN_FLOODPLAIN = 29
 COLD_LINE = 22938  # ~0.35
 GATE_WATER = 1
 GATE_TAX = 2
@@ -499,7 +499,7 @@ def build_traits() -> list[dict]:
     shortage = cond(OP_GTE, 11, q16(0.20))
     legal_ge3 = cond(OP_GTE, 30, 3 * Q16)
     vacant_ge3 = cond(OP_GTE, 31, 3 * Q16)
-    delta = cond(OP_EQ, 10, LF_DELTA * Q16)
+    floodplain = cond(OP_EQ, 50, TERRAIN_FLOODPLAIN * Q16)
     small_farms = [
         "tenant_paddy", "sharecrop_paddy", "tenant_rainfed_maize_field",
         "tenant_rainfed_wheat_field", "rainfed_maize_field", "rainfed_wheat_plot",
@@ -762,9 +762,9 @@ def build_traits() -> list[dict]:
         behavior(AXIS_INVEST, "oceanic_shipyard", -1),
     ], water=True))
     rows.append(trait("i030_floodplain", "河谷经营", "洪泛地貌提高农业与营造投资。", [
-        behavior(AXIS_INVEST, "agriculture", -1, SEL_SECTOR, conditions=[delta]),
-        behavior(AXIS_INVEST, "industry.construction", -1, SEL_TAG, conditions=[delta]),
-    ], landforms=[LF_DELTA]))
+        behavior(AXIS_INVEST, "agriculture", -1, SEL_SECTOR, conditions=[floodplain]),
+        behavior(AXIS_INVEST, "industry.construction", -1, SEL_TAG, conditions=[floodplain]),
+    ]))
     rows.append(trait("i031_steam", "蒸汽资本", "提高蒸汽动力相关建筑投资。", [
         behavior(AXIS_INVEST, bid, -1) for bid in steam_ids
     ], techs=["蒸汽时代"]))
@@ -973,7 +973,7 @@ def mag_abs(def_key: str, deltas: list[float]) -> list[int]:
 def build_effects() -> list[dict]:
     rain = cond(OP_EQ, 13, Q16)
     hot = cond(OP_GTE, 5, q16(0.62))
-    delta = cond(OP_EQ, 10, LF_DELTA * Q16)
+    floodplain = cond(OP_EQ, 50, TERRAIN_FLOODPLAIN * Q16)
     hill = [cond(OP_GTE, 10, LF_HILL * Q16), cond(OP_LTE, 10, LF_PEAK * Q16), cond(OP_AND, 0, 0)]
     extractive = cond(OP_EQ, 29, Q16)
     unemp = cond(OP_GTE, 22, q16(0.15))
@@ -1045,7 +1045,7 @@ def build_effects() -> list[dict]:
     rows.append(effect("valley_farm", "河谷农法", "洪泛地貌提高农业产出。",
         commands=[mod_cmd("family.charter.city.agriculture_output_boost")],
         mags=mag_abs("family.charter.city.agriculture_output_boost", [0.10, 0.18, 0.26, 0.34, 0.45]),
-        conditions=[delta]))
+        conditions=[floodplain]))
     rows.append(effect("tide_living", "观潮生计", "海岸邻域提高渔获与贸易产出。",
         commands=[mod_cmd("family.city.good.fish.output"),
                   mod_cmd("family.charter.city.trade_output_boost")],
@@ -1102,11 +1102,23 @@ def build_effects() -> list[dict]:
         selector=SEL_R1, commands=[mod_cmd("family.charter.city.knowledge_output_boost")],
         mags=mag_abs("family.charter.city.knowledge_output_boost", [0.10, 0.14, 0.18, 0.24, 0.32]),
         conditions=[know], techs=KNOWLEDGE_POOL_TECHS))
+    # Source metric 75 is a raw bit field (river/coast/canal/border).
+    water_site = [floodplain]
+    for flags in range(1, 16, 2):
+        water_site.extend([cond(OP_EQ, 75, flags), cond(OP_OR, 0, 0)])
+    # A permanent listener owns a reversible modifier. A rising edge starts
+    # the window; the persisted latch and days since rain extend it only if
+    # this branch actually witnessed rain. Never retire the listener itself.
+    wet_window = [rain, cond(OP_STATE_GTE, 5, Q16)]
+    for tier, days in [(3, 2), (5, 3)]:
+        wet_window.extend([cond(OP_STATE_GTE, 0, tier * Q16),
+                           cond(OP_LTE, 71, (days - 1) * Q16), cond(OP_AND, 0, 0)])
+    wet_window.extend([cond(OP_OR, 0, 0), cond(OP_AND, 0, 0), cond(OP_OR, 0, 0)])
     rows.append(effect("shared_water", "共用水利", "降雨时向邻格提供农业加成。",
-        selector=SEL_R1, lifecycle=LIFE_DUR, duration=2, stack=STACK_REFRESH,
-        commands=[mod_cmd("family.charter.city.agriculture_output_boost", duration=2)],
+        selector=SEL_R1,
+        commands=[mod_cmd("family.charter.city.agriculture_output_boost")],
         mags=mag_abs("family.charter.city.agriculture_output_boost", [0.07, 0.11, 0.15, 0.20, 0.26]),
-        conditions=[rain]))
+        conditions=[*wet_window, *water_site, cond(OP_AND, 0, 0)]))
     rows.append(effect("branch_network", "分支商网", "分支数较多时提高各分支贸易产出。",
         commands=[mod_cmd("family.charter.city.trade_output_boost")],
         mags=mag_abs("family.charter.city.trade_output_boost", [0.07, 0.10, 0.14, 0.19, 0.26]),

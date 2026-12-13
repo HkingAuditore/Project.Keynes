@@ -2571,9 +2571,7 @@
       "strength_min_q16": 26214,
       "strength_max_q16": 78643,
       "strength_step_q16": 4096,
-      "origin_landforms": [
-        9
-      ],
+      "origin_landforms": [],
       "origin_adjacent_water": false,
       "origin_population_max": 0,
       "origin_temperature_max_q16": -1,
@@ -2589,8 +2587,8 @@
           "conditions": [
             {
               "op": 4,
-              "arg0": 10,
-              "value_q16": 589824
+              "arg0": 50,
+              "value_q16": 1900544
             }
           ]
         },
@@ -2603,8 +2601,8 @@
           "conditions": [
             {
               "op": 4,
-              "arg0": 10,
-              "value_q16": 589824
+              "arg0": 50,
+              "value_q16": 1900544
             }
           ]
         }
@@ -4860,8 +4858,8 @@
       "conditions": [
         {
           "op": 4,
-          "arg0": 10,
-          "value_q16": 589824
+          "arg0": 50,
+          "value_q16": 1900544
         }
       ],
       "prestige_descriptions": [
@@ -5798,9 +5796,9 @@
       "source_kind": 1,
       "target_domain": 2,
       "operation": 1,
-      "lifecycle": 1,
-      "duration_days": 2,
-      "stack_policy": 1,
+      "lifecycle": 0,
+      "duration_days": -1,
+      "stack_policy": 0,
       "max_stacks": 1,
       "target_selector_kind": 6,
       "target_selector_id": "",
@@ -5821,7 +5819,7 @@
           "target_resolver": 1,
           "command_key": "family.charter.city.agriculture_output_boost",
           "definition_key": "family.charter.city.agriculture_output_boost",
-          "duration_days": 2,
+          "duration_days": -1,
           "stacks": 1,
           "value_mode": 1
         }
@@ -5851,6 +5849,146 @@
           "op": 4,
           "arg0": 13,
           "value_q16": 65536
+        },
+        {
+          "op": 5,
+          "arg0": 5,
+          "value_q16": 65536
+        },
+        {
+          "op": 5,
+          "arg0": 0,
+          "value_q16": 196608
+        },
+        {
+          "op": 3,
+          "arg0": 71,
+          "value_q16": 65536
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 5,
+          "arg0": 0,
+          "value_q16": 327680
+        },
+        {
+          "op": 3,
+          "arg0": 71,
+          "value_q16": 131072
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 50,
+          "value_q16": 1900544
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 1
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 3
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 5
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 7
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 9
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 11
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 13
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 4,
+          "arg0": 75,
+          "value_q16": 15
+        },
+        {
+          "op": 7,
+          "arg0": 0,
+          "value_q16": 0
+        },
+        {
+          "op": 6,
+          "arg0": 0,
+          "value_q16": 0
         }
       ],
       "prestige_descriptions": [

@@ -194,8 +194,21 @@ bool NativeEconomyRuntime::run_family_commit_slice(int64_t &work_done,
     if (refresh_influence || structure_changed)
         rebuild_family_industry_metrics();
     const auto influence_started = Clock::now();
-    if (refresh_influence)
+    if (refresh_influence) {
         rebuild_family_influences(false);
+    } else {
+        // A rain edge lives for one day, not one influence review period.
+        // Include dry days to release a latched benefit. Read the source
+        // branch even for fan-out targets outside the settlement slice.
+        MetricMask weather;
+        weather.set(FAMILY_METRIC_CELL_RAIN_EVENT);
+        weather.set(FAMILY_METRIC_CELL_DRY_STREAK_DAYS);
+        const int64_t revision = family_effect_metric_revision(1);
+        for (const auto &binding : _family_effect_bindings) {
+            if (!(binding.metric_mask & weather).is_none())
+                publish_family_effect_metrics(binding, revision, weather);
+        }
+    }
     _family_commit_influence_ms += elapsed_ms(influence_started);
     rebuild_family_behavior_cache();
     if (structure_changed || refresh_influence)

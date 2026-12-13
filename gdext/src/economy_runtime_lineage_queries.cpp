@@ -291,6 +291,12 @@ bool NativeEconomyRuntime::family_trait_origin_gates_allow(
     if (trait_id < 0) return true;
     const size_t count = _family_trait_ids.size();
     if (static_cast<size_t>(trait_id) >= count) return true;
+    // Terrain and landform have independent id spaces. A delta does not
+    // imply a floodplain, and the origin gate must also reject missing cells.
+    if (_family_trait_ids[trait_id] == "i030_floodplain" &&
+        (origin_cell < 0 || origin_cell >= _cell_count.get() ||
+         static_cast<size_t>(origin_cell) >= _building_terrain.size() ||
+         _building_terrain[origin_cell] != 29)) return false;
     auto needs_place = [&]() -> bool {
         const bool landform = trait_id + 1 < static_cast<int32_t>(
                 _family_trait_origin_landform_offsets.size()) &&

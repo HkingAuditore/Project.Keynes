@@ -149,11 +149,6 @@ bool RuntimeEffectPodAuthority::compile_command(
                 180, 180, 240, 300, 365, 540
             };
             out.duration_days = kAncestralDurations[std::clamp(instance.level, 0, 5)];
-        } else if (program_hash == hash_text("family.effect.shared_water")) {
-            static constexpr int32_t kSharedWaterDurations[6] = {
-                1, 1, 1, 2, 2, 3
-            };
-            out.duration_days = kSharedWaterDurations[std::clamp(instance.level, 0, 5)];
         }
     }
     // Depth multiplies the command exactly like the main thread. instance

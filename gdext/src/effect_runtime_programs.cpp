@@ -531,14 +531,6 @@ bool EffectRuntime::execute_program(const Definition &definition, Instance &inst
                     command.duration_days = kAncestralDurations[tier];
                     instance.duration_days = command.duration_days;
                     instance.expires_day = day + command.duration_days;
-                } else if (definition.key == "family.effect.shared_water") {
-                    static constexpr int32_t kSharedWaterDurations[6] = {
-                        1, 1, 1, 2, 2, 3
-                    };
-                    const int32_t tier = std::clamp(instance.level, 0, 5);
-                    command.duration_days = kSharedWaterDurations[tier];
-                    instance.duration_days = command.duration_days;
-                    instance.expires_day = day + command.duration_days;
                 }
                 if (definition_command.target_resolver == TARGET_STATIC)
                     command.target_handle = definition_command.static_target;

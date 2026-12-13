@@ -588,7 +588,8 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 		n: int, seed: int, choice_mode: String, territory: Array, capitals: Array,
 		landform: int = 14, kingdom_only_tech: bool = false,
 		custom_techs: PackedStringArray = PackedStringArray(), terrain_id: int = 2,
-		profile_overrides: Dictionary = {}, move_cost: int = 10) -> Object:
+		profile_overrides: Dictionary = {}, move_cost: int = 10,
+		rivers: PackedByteArray = PackedByteArray(), initial_precip: float = 0.5) -> Object:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	ext.create_entities(n)
 	var scalar := PackedFloat32Array()
@@ -598,7 +599,9 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 			&"cell_plant_available_water", &"cell_weather_precip", &"cell_snow_cover",
 			&"cell_weather_intensity", &"cell_elevation", &"cell_temp_365d"]:
 		var sid: int = ext.register_component(slot_name, 0, 1, false)
+		if slot_name == &"cell_weather_precip": scalar.fill(initial_precip)
 		ext.write_f32_range(sid, 0, scalar)
+		scalar.fill(0.5)
 	var terrain := PackedByteArray()
 	terrain.resize(n)
 	terrain.fill(terrain_id)
@@ -612,6 +615,7 @@ func _setup_world(catalog: Dictionary, effect_ir: Dictionary, mod_ir: Dictionary
 			&"cell_is_water", &"cell_has_river", &"cell_weather_type", &"cell_cover"]:
 		var sid: int = ext.register_component(slot_name, 2, 1, false)
 		var arr := terrain if slot_name == &"cell_terrain" else (lf_bytes if slot_name == &"cell_landform" else zero_b)
+		if slot_name == &"cell_has_river" and not rivers.is_empty(): arr = rivers
 		ext.write_u8_range(sid, 0, arr)
 	var res_slots: PackedStringArray = catalog.building_resource_reserve_slots
 	var ext_slots: PackedStringArray = catalog.building_resource_extra_slots

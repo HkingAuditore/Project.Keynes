@@ -70,6 +70,25 @@ def play_index(copy, expected):
     return dict(pairs)
 
 
+def validate_valley(r):
+    # The landform and terrain enumerations overlap numerically. Checking for
+    # a valid opcode alone cannot detect a delta in place of a floodplain.
+    gate = {'op': 4, 'arg0': 50, 'value_q16': 29 << 16}
+    if r['key'] == 'i030_floodplain':
+        if r['origin_landforms'] or any(b.get('conditions') != [gate] for b in r['behaviors']):
+            raise ValueError('river investment requires floodplain terrain')
+    elif r['key'] == 'valley_farm' and r.get('conditions') != [gate]:
+        raise ValueError('valley farming requires floodplain terrain')
+    elif r['key'] == 'shared_water':
+        conditions = r.get('conditions', [])
+        flags = [c['value_q16'] for c in conditions if c['op'] == 4 and c['arg0'] == 75]
+        if (r['lifecycle'] != 0 or r['duration_days'] != -1 or r['target_selector_kind'] != 6
+                or any(c['duration_days'] != -1 for c in r['commands']) or gate not in conditions
+                or {'op': 4, 'arg0': 13, 'value_q16': 65536} not in conditions
+                or sorted(flags) != list(range(1, 16, 2))):
+            raise ValueError('shared water requires a persistent rain listener and a river or floodplain')
+
+
 def audit(data):
     tech = {r['id'] for r in read(GAME / 'data/technology/technology_network.json')['nodes']}
     copy = (GAME / 'scripts/family/family_build_copy.gd').read_text(encoding='utf-8')
@@ -91,6 +110,7 @@ def audit(data):
             k = r['key']
             if not k or not r['display_name'] or not r['description'] or set(r['exclusion_keys']) - (keys - {k}):
                 raise ValueError(f'{k}: identity or exclusion')
+            validate_valley(r)
             requires = r['prerequisite_technology_keys']
             if set(requires) - tech:
                 raise ValueError(f'{k}: unknown technology')

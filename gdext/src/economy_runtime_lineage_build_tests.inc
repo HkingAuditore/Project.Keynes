@@ -19,6 +19,11 @@
     r._family_effect_keys.insert(r._family_effect_keys.end(), {"family.effect.crossroads_emporium",
         "family.effect.trade_sparks_industry", "family.effect.expansionism", "family.effect.market_boom"});
     r._family_trait_ids.push_back("i003_manufacturing");
+    r._building_landform = {4, 9, 4};
+    if (!expect(r.family_trait_origin_gates_allow(1, 0) &&
+            !r.family_trait_origin_gates_allow(1, 1) &&
+            !r.family_trait_origin_gates_allow(1, -1),
+            "floodplain_origin_is_terrain_not_delta", error)) return false;
     const auto &keys = r._family_effect_keys;
     if (!expect(r.build_affinity(0, keys[2], {}, {}, {1}) == 100 &&
             r.build_affinity(0, keys[0], {}, {}, {3}) == 100,
