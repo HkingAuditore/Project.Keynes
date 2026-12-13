@@ -220,11 +220,27 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     auto cold = sim;
     ST_CHECK(cold.core.restore(save.data(), save.size(), cold.error), "two-front checkpoint");
     int simultaneous = 0, hungry = 0, restored = 0, market = 0, arrivals = 0, losses = 0;
+    int64_t attributed = 0;
     while (sim.day < 155) {
         if (sim.day == 78 || sim.day == 125)
             d.market_sellable[0] = cold.dg.market_sellable[0] = sim.day == 78 ? 0 : 100000;
         if (!sim.step() || !cold.step() || core.encode() != cold.core.encode() || !sim.same_books(cold) || sim.max_abs_reconcile || cold.max_abs_reconcile)
             ST_CHECK(false, "two-front continuation or stock discrepancy D" + std::to_string(sim.day) + sim.error + cold.error);
+        if (core.report().combat_debits != cold.core.report().combat_debits)
+            ST_CHECK(false, "cold combat debit identity differs");
+        size_t next = 0;
+        for (const auto &[index, id] : core.report().combat_debits) {
+            if (index < next || index >= sim.last.size() || sim.last[index].kind != MILITARY_INTENT_CASUALTY ||
+                sim.last[index].count <= 0 || !sim.last[index].source_id || !id)
+                ST_CHECK(false, "combat debit must name a distinct casualty intent");
+            next = index + 1;
+            const auto &intent = sim.last[index];
+            const auto it = std::find_if(core._corps.begin(), core._corps.end(), [id](const auto &g) { return g.id == id; });
+            if (it == core._corps.end() || it->country != intent.country_a || it->history.empty() ||
+                it->history.back().day != core.last_day() || it->history.back().lost < intent.count)
+                ST_CHECK(false, "combat debit missing from the owning corps on the day of loss");
+            attributed += intent.count;
+        }
         bool present[2]{};
         for (const auto &line : core._fronts) {
             const int side = line.war == core.war_between(0, 1) ? 0 : 1;
@@ -248,6 +264,7 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
         }
         simultaneous += present[0] && present[1];
     }
+    ST_CHECK(attributed > 0 && attributed <= losses, "distinct combat debits in front journal: " + std::to_string(attributed));
     ST_CHECK(market && arrivals && losses, "market shortage, arrivals, losses: " + std::to_string(market) + "/" +
         std::to_string(arrivals) + "/" + std::to_string(losses));
     ST_CHECK(simultaneous == 93 && hungry == 94 && restored, "autonomous two-front days / shortages / recovery: " +

@@ -31,6 +31,8 @@ struct FrontJournal {
                 if (it != members.end() && it->second.country == intent.country_a) {
                     losses[intent.source_id] += intent.count;
                     if (i < engagement_begin) attrition[intent.source_id] += intent.count;
+                    else if (it->second.front)
+                        core._report.combat_debits.emplace_back(i, core._corps[it->second.group].id);
                 }
             } else if (intent.kind == MILITARY_INTENT_CONTROL_OBSERVED &&
                        intent.country_a != intent.country_b) {

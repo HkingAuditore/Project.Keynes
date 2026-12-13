@@ -70,7 +70,7 @@ Dictionary DCWorldExt::get_military_report() {
 
 Dictionary DCWorldExt::get_military_daily_result() const {
     if (military_executor_active()) {
-        if (const auto published = _military->read()) return published->result.duplicate(false);
+        if (const auto published = _military->read()) return published->result.duplicate(true);
     }
     return {};
 }

@@ -546,9 +546,22 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         economy_commands.push_back(ack);
     }
     int32_t unsequenced = 0;
-    for (const MilitaryIntent &intent : intents) {
+    // A battle and environmental attrition can debit the same army on the
+    // same day. Match by exact intent and then POD request, not by totals.
+    const auto observer = core->country_handle_for_slot(core->_exploration_observer_slot);
+    const auto &debits = core->report().combat_debits;
+    std::vector<std::pair<size_t, uint64_t>> combat_rows;
+    size_t debit = 0;
+    for (size_t i = 0; i < intents.size(); ++i) {
+        const auto &intent = intents[i];
+        const auto before = pending.size();
         translate_military_intent(intent, effective_day, digest, country_commands,
                                   economy_commands, pending, unsequenced);
+        if (debit < debits.size() && debits[debit].first == i) {
+            if (observer && intent.country_a == observer && pending.size() == before + 1)
+                combat_rows.emplace_back(before, debits[debit].second);
+            ++debit;
+        }
     }
     int64_t country_ops = static_cast<int64_t>(country_commands.size());
     int64_t economy_ops = static_cast<int64_t>(economy_commands.size());
@@ -557,6 +570,15 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         submit_military_country_commands(country_commands, pending, submit_error);
     const bool economy_ok = economy_commands.empty() ||
         submit_military_economy_commands(economy_commands, pending, submit_error);
+    // A casualty is already absent from the field roster. A refused debit
+    // cannot be treated like a declined optional purchase or enlistment.
+    if (_runtime_host && _runtime_host->economy_worker_owns_execution()) {
+        for (const auto &row : pending) {
+            if (row.kind == MILITARY_INTENT_CASUALTY &&
+                (!economy_ok || row.receipt_pending != 1 || row.request_id <= 0))
+                return military_fail("military_casualty_admission_failed");
+        }
+    }
     // A broken cleanup identity is not a refused business order. Never
     // publish a day that dropped it or mark unrelated accepted rows failed.
     if (!economy_ok && submit_error == "military_ack_admission_failed") {
@@ -659,6 +681,22 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     out["settled_disembarked"] = returned;
     out["settled_lane_transfers"] = transferred;
     out["settled_casualties"] = lost;
+    Array combat;
+    for (const auto &[index, corps] : combat_rows) {
+        const auto &row = pending[index];
+        Dictionary entry;
+        entry["corps"] = int64_t(corps);
+        entry["request"] = row.request_id;
+        entry["count"] = row.count;
+        combat.push_back(entry);
+    }
+    Dictionary settled_losses;
+    for (const auto &r : receipts) {
+        if (r.kind == MILITARY_INTENT_CASUALTY && r.ok && observer && r.country_handle == observer && r.request_sequence > 0)
+            settled_losses[r.request_sequence] = r.committed_count;
+    }
+    out["combat_debits"] = combat;
+    out["settled_losses"] = settled_losses;
     out["settled_recruits"] = inducted;
     out["settled_discharges"] = discharged;
     out["settled_purchase_goods"] = received;

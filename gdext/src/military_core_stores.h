@@ -616,6 +616,9 @@ struct MilitaryReport {
     int32_t armies_retreated = 0;
     int64_t casualties_annihilation = 0;
     int32_t battles_fought = 0;
+    // Index in this step's intent vector -> pre-movement corps identity. Not
+    // continuation state: the bridge consumes it before returning the day.
+    std::vector<std::pair<size_t, uint64_t>> combat_debits;
     // Procurement demand (design 9.3): need units no market within the supply
     // radius could meet today, how many holders went unmet, and how many
     // market deliveries procurement emitted.

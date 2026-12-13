@@ -10,12 +10,14 @@ using namespace binary_codec;
 struct Writer {
     std::vector<uint8_t> bytes;
     template<class T> bool scalar(T &v) { append_le(bytes, v); return true; }
-    bool count(uint32_t n, size_t) const { return n <= (1u << 20); }
+    bool count(uint32_t n, size_t) const { return n <= ECONOMY_CONTINUATION_ROW_LIMIT; }
 };
 struct Reader {
     const std::vector<uint8_t> &bytes; size_t at = 0;
     template<class T> bool scalar(T &v) { return read_le(bytes, at, v); }
-    bool count(uint32_t n, size_t width) const { return at <= bytes.size() && n <= (bytes.size() - at) / width; }
+    bool count(uint32_t n, size_t width) const {
+        return n <= ECONOMY_CONTINUATION_ROW_LIMIT && at <= bytes.size() && n <= (bytes.size() - at) / width;
+    }
 };
 template<class IO> bool command(IO &io, RuntimeEconomyPodCommand &c) {
     return io.scalar(c.request_id) && io.scalar(c.transaction_id) &&
@@ -70,8 +72,9 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
     Reader in{bytes};
     std::vector<RuntimeEconomyPodCommand> commands;
     std::vector<RuntimeEconomyPodReceipt> receipts, terminals;
-    if (!payload(in, commands, receipts, terminals) || in.at != bytes.size() ||
-        commands.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY + terminals.size()) {
+    // A loss is queued before its terminal exists. Count business rows below,
+    // not all rows minus the number of historical terminals.
+    if (!payload(in, commands, receipts, terminals) || in.at != bytes.size()) {
         error = "economy_command_continuation_invalid"; return false;
     }
     std::unordered_map<uint64_t, const RuntimeEconomyPodCommand *> pending;
@@ -107,16 +110,21 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
         error = "economy_notification_identity_invalid"; return false;
     }
     std::set<uint64_t> cleanup;
+    size_t business = 0;
     for (const auto &c : commands) {
-        if (c.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK && !cleanup.insert(c.payload0).second) {
+        if (c.opcode == EconomyApi::COMMAND_ARMY_DISEMBARK && c.payload1 != 0) {
+            if (!economy_formation_loss(c)) { error = "army_disembark_mode_invalid"; return false; }
+            continue;
+        }
+        if (c.opcode != EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+            if (++business > RUNTIME_ECONOMY_COMMAND_CAPACITY) {
+                error = "economy_business_queue_overflow"; return false;
+            }
+            continue;
+        }
+        if (!cleanup.insert(c.payload0).second) {
             error = "economy_duplicate_pending_ack"; return false;
         }
-    }
-    if (commands.size() - cleanup.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY) {
-        error = "economy_business_queue_overflow"; return false;
-    }
-    for (const auto &c : commands) {
-        if (c.opcode != EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) continue;
         const auto source = terminal_index.find(c.payload0);
         if (source == terminal_index.end() || !economy_ack_matches(c, &terminals[source->second])) {
             error = "economy_ack_source_invalid"; return false;

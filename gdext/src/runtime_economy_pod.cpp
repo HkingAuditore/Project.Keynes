@@ -553,9 +553,7 @@ bool RuntimeEconomyPodAuthority::queue_command(
         return reject_admission("economy_command_opcode_out_of_range");
     }
     if (command.opcode == NativeEconomyRuntime::COMMAND_ARMY_DISEMBARK && command.payload1 != 0 &&
-        (command.payload1 != 1 || command.target_country != -1 || command.target_cell < 0 ||
-         !command.target_cohort || command.payload0 <= 0 ||
-         command.payload2 != NativeEconomyRuntime::COMMAND_MILITARY_CONVERSION_RECEIPT))
+        !economy_formation_loss(command))
         return reject_admission("army_disembark_mode_invalid");
     // Refuse an empty pay order before it can claim an accepted identity.
     // Ownership and the current profession are checked against the execution day.
@@ -570,8 +568,10 @@ bool RuntimeEconomyPodAuthority::queue_command(
         command.economy_generation != _generation) {
         return reject_admission("economy_command_generation_mismatch");
     }
-    // Keep one ordered queue and one checkpoint. Each distinct committed
-    // source funds one cleanup slot; it must not starve new D+1 business.
+    // ACKs and already-booked deaths stay in FIFO order outside the business
+    // quota. Never admit a command vector that EQC1 cannot serialize.
+    if (_commands.size() >= ECONOMY_CONTINUATION_ROW_LIMIT)
+        return reject_admission("economy_pod_command_queue_full");
     size_t capacity = RUNTIME_ECONOMY_COMMAND_CAPACITY;
     if (command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
         if (!economy_ack_matches(command, terminal_receipt(command.payload0)))
@@ -580,9 +580,11 @@ bool RuntimeEconomyPodAuthority::queue_command(
             if (other.opcode == command.opcode && other.payload0 == command.payload0)
                 return reject_admission("economy_ack_already_pending");
         capacity = _commands.size() + 1;
+    } else if (economy_formation_loss(command)) {
+        capacity = _commands.size() + 1;
     } else if (_commands.size() >= capacity) {
         for (const auto &other : _commands)
-            if (other.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) ++capacity;
+            if (other.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK || economy_formation_loss(other)) ++capacity;
         if (_commands.size() >= capacity) return reject_admission("economy_pod_command_queue_full");
     }
     const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(_commands, command, capacity);

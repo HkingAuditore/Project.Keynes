@@ -3,6 +3,9 @@
 #include "runtime_economy_pod.h"
 
 namespace pk {
+// Existing EQC1 per-vector wire limit, independent of the business quota.
+constexpr uint32_t ECONOMY_CONTINUATION_ROW_LIMIT = 1u << 20;
+
 // Match command_from_pod: ordinary population adjustments and untagged
 // personnel rows never publish a result under the POD request identity.
 inline bool economy_tagged_personnel(const RuntimeEconomyPodCommand &c) {
@@ -10,6 +13,14 @@ inline bool economy_tagged_personnel(const RuntimeEconomyPodCommand &c) {
         c.request_id > 0 && c.request_id <= INT64_MAX &&
         ((c.opcode >= EconomyApi::COMMAND_ARMY_EMBARK && c.opcode <= EconomyApi::COMMAND_ARMY_SPLIT_LANES) ||
          (c.opcode == EconomyApi::COMMAND_ADD_POPULATION && c.payload0 < 0 && c.payload0 != INT64_MIN));
+}
+// Military has already removed these heads. Keep the D+1 debit in FIFO
+// order, but do not charge it to the quota for optional business. Mode 0
+// (survivor return) shares opcode 31 and never earns this exemption.
+inline bool economy_formation_loss(const RuntimeEconomyPodCommand &c) {
+    return c.opcode == EconomyApi::COMMAND_ARMY_DISEMBARK && c.payload1 == 1 &&
+        economy_tagged_personnel(c) && c.target_country == -1 && c.target_cell >= 0 &&
+        c.target_cohort != 0 && c.payload0 > 0 && !c.target_building && !c.submit_order;
 }
 inline uint8_t economy_result_kind(const RuntimeEconomyPodCommand &c) {
     if (c.request_id > INT64_MAX) return 0;

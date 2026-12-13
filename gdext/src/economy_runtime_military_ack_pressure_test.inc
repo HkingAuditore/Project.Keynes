@@ -156,4 +156,76 @@
             !pod->commit_pending_commands() && executor.cleanups == 3 && executor.trades == 5 &&
             world_rt._pending_commands.empty() && pop.population[returned_slot] == 6 && roundtrip_ack(),
             "ack_consumed_sources_reject_fresh_ids")) return false;
+
+    // Repro: apply_casualties already removed four of ten military heads. With
+    // 256 business rows ahead of opcode 31/mode 1, queue_command returned true
+    // but installed a rejection. The bridge folded that as zero, leaving ten
+    // Economy heads. At 255 a loss instead stole the final business slot.
+    // Start without terminals: an ACK allowance cannot mask a bad restore bound.
+    pod = std::make_unique<RuntimeEconomyPodAuthority>();
+    pod->set_authority_mode(RuntimeEconomyAuthorityMode::POD_ACTIVE);
+    pod->attach_command_executor(&executor);
+    constexpr int64_t formation = (int64_t{1} << 32) | 104;
+    const auto loss_lane = world_rt._army_personnel.ensure(formation);
+    if (!expect(loss_lane >= 0, "loss_pressure_lane_created")) return false;
+    world_rt._army_personnel.population[loss_lane] = 10;
+    world_rt._army_personnel.signature_id[loss_lane] = 1;
+    world_rt._army_personnel.country_handle[loss_lane] = 72;
+    const auto delta_before = world_rt._external_population_delta;
+    const auto trades_before = executor.trades;
+    const auto business = RUNTIME_ECONOMY_COMMAND_CAPACITY - world;
+    for (unsigned i = 0; i < business; ++i) {
+        filler.request_id = 2000 + i;
+        if (!pod->queue_command(filler, error) || pod->terminal_receipt(filler.request_id)) return false;
+    }
+    RuntimeEconomyPodCommand loss;
+    loss.request_id = 60;
+    loss.opcode = E::COMMAND_ARMY_DISEMBARK;
+    loss.target_cohort = formation;
+    loss.target_country = -1;
+    loss.target_cell = 0;
+    loss.payload0 = 4;
+    loss.payload1 = 1;
+    loss.payload2 = E::COMMAND_MILITARY_CONVERSION_RECEIPT;
+    if (!expect(pod->queue_command(loss, error) && !pod->terminal_receipt(60) &&
+            pod->pending_command_count() == business + 1 && roundtrip_ack(),
+            "loss_pressure_admitted_and_restorable")) return false;
+    if (world) {
+        filler.request_id = 2000 + business;
+        if (!expect(pod->queue_command(filler, error) && !pod->terminal_receipt(filler.request_id),
+                "loss_pressure_preserves_business_slot")) return false;
+    }
+    auto survivor = loss;
+    survivor.payload1 = 0;
+    auto untyped = loss;
+    untyped.payload2 = 0;
+    if (!expect(rejected(survivor, 61) && rejected(untyped, 62) && rejected(filler, 63) &&
+            pod->pending_command_count() == RUNTIME_ECONOMY_COMMAND_CAPACITY + 1,
+            "loss_pressure_no_borrowing")) return false;
+    const auto queued = pod->encode_command_continuation();
+    // Same EQC1 command layout as the ACK checks above. An ordinary return
+    // would overflow the business quota; an untyped loss has no receipt.
+    const auto loss_offset = start; // Same number of preceding business rows as in the ACK fixture.
+    for (const auto field : {80, 88}) {
+        if (queued.size() < loss_offset + 96) return false;
+        auto invalid = queued;
+        invalid[loss_offset + field] = 0;
+        std::string why;
+        if (!expect(!pod->restore_command_continuation(invalid, why) && !why.empty() &&
+                pod->encode_command_continuation() == queued, "loss_pressure_invalid_restore_atomic")) return false;
+    }
+    while (pod->poll_receipt(observed)) {}
+    if (!expect(pod->queue_command(loss, error) && !pod->terminal_receipt(60) && roundtrip_ack() &&
+            pod->commit_pending_commands() == RUNTIME_ECONOMY_COMMAND_CAPACITY + 1 && committed(60) &&
+            read(60, loss.opcode, 4) && world_rt.military_army_population(formation) == 6 &&
+            world_rt._external_population_delta == delta_before - 4 && pop.population[returned_slot] == 6,
+            "loss_pressure_exact_debit")) return false;
+    auto loss_ack = ack;
+    loss_ack.request_id = 64;
+    loss_ack.payload0 = 60;
+    if (!expect(pod->queue_command(loss_ack, error) && roundtrip_ack() && pod->commit_pending_commands() == 1 &&
+            committed(64) && world_rt._pending_commands.empty() && roundtrip_ack() &&
+            pod->queue_command(loss, error) && !pod->commit_pending_commands() && executor.trades == trades_before + 1 &&
+            world_rt.military_army_population(formation) == 6 && world_rt._external_population_delta == delta_before - 4,
+            "loss_pressure_ack_and_replay_once")) return false;
 }
