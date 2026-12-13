@@ -246,9 +246,26 @@ def revision(root):
     def git(*args):
         return subprocess.check_output(['git', '--no-optional-locks', *args], cwd=root, text=True).strip()
     require(not git('status', '--porcelain', '--untracked-files=all', '--', 'gdext/src',
+                    'gdext/thirdparty/simulation_math',
                     'Project/project-keynes/scripts', 'Project/project-keynes/shaders',
                     'Project/project-keynes/project.godot'), f'uncommitted benchmark inputs: {root}')
     return git('rev-parse', 'HEAD')
+
+
+def build_commands(src, unit, binary, math_sources):
+    # M0 and candidate share the same 45-file C manifest. Pin names, not just
+    # count: a missing data table must not be replaced by a stray local file.
+    manifest = '\n'.join(p.name for p in math_sources)
+    require(sha(manifest.encode()) == 'c3b9936ac13d5934d23ee30bdd729814585675209ce2e26a048e96d9b062ea8d',
+            'simulation_math source manifest differs from M0')
+    sources = [unit] + sorted(p for p in src.glob('military_core*.cpp') if p.name != 'military_core_selftest.cpp')
+    # cl /c writes basename.obj into the fresh per-checkout working directory.
+    objects = [p.stem + '.obj' for p in math_sources + sources]
+    require(len({obj.lower() for obj in objects}) == len(objects), 'duplicate MSVC object name')
+    common = ['cl', '/nologo', '/utf-8', '/O2', '/c']
+    return ([*common, '/std:c11', '/fp:precise', *math_sources],
+            [*common, '/std:c++17', '/EHsc', '/fp:strict', f'/I{src}', *sources],
+            ['link', '/nologo', *objects, f'/OUT:{binary}'])
 
 
 def collect(root, folder, godot, ref, version):
@@ -256,11 +273,13 @@ def collect(root, folder, godot, ref, version):
     src = root / 'gdext/src'
     unit = folder / 'military_probe.cpp'
     unit.write_text(instrument(src), encoding='utf8')
-    sources = sorted(p for p in src.glob('military_core*.cpp') if p.name != 'military_core_selftest.cpp')
+    math_sources = sorted((root / 'gdext/thirdparty/simulation_math').glob('*.c'))
     binary = folder / 'military_probe.exe'
     with (folder / 'build.log').open('xb') as log:
-        subprocess.run(['cl', '/std:c++17', '/EHsc', '/O2', '/fp:strict', '/utf-8', f'/I{src}',
-                        unit, *sources, f'/Fe:{binary}'], cwd=folder, check=True, stdout=log, stderr=log)
+        for command in build_commands(src, unit, binary, math_sources):
+            log.write((subprocess.list2cmdline(command) + '\n').encode('utf8'))
+            log.flush()
+            subprocess.run(command, cwd=folder, check=True, stdout=log, stderr=log)
     first, data = native(binary, folder / 'primary', version)
     second, other = native(binary, folder / 'determinism', version, cold=True)
     verify_replay(first, second, data, other)

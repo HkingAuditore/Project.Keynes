@@ -63,6 +63,28 @@ class PerfTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             perf.archive(data, 9)
 
+    def test_windows_build_plan(self):
+        src = perf.ROOT / 'gdext/src'
+        math = sorted((src.parent / 'thirdparty/simulation_math').glob('*.c'))
+        unit = Path('output with spaces/military_probe.cpp')
+        binary = unit.with_suffix('.exe')
+        c, cpp, link = perf.build_commands(src, unit, binary, math)
+        self.assertEqual(len(math), 45)
+        self.assertEqual([arg for arg in c if isinstance(arg, Path)], math)
+        self.assertEqual(set(c) & {'/std:c11', '/fp:precise', '/c'}, {'/std:c11', '/fp:precise', '/c'})
+        self.assertNotIn('/fp:strict', c)
+        self.assertNotIn('/fp:precise', cpp)
+        for flag in ['/std:c++17', '/EHsc', '/fp:strict', '/c']:
+            self.assertIn(flag, cpp)
+        expected = [unit] + sorted(src.glob('military_core*.cpp'))
+        expected.remove(src / 'military_core_selftest.cpp')
+        self.assertEqual([arg for arg in cpp if isinstance(arg, Path)], expected)
+        self.assertEqual(link, ['link', '/nologo', *(p.stem + '.obj' for p in math + expected),
+                                f'/OUT:{binary}'])
+        for bad in [[], math[1:], math[:-1] + [math[0]], math + [Path('extra.c')]]:
+            with self.assertRaises(ValueError):
+                perf.build_commands(src, unit, binary, bad)
+
     def test_probe_preserves_benchmark(self):
         src = Path(__file__).resolve().parents[2] / 'gdext/src'
         text = perf.instrument(src)
