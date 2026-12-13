@@ -213,6 +213,20 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
     }
     // A prepared Economy-origin reservation is now on the outbound queue.
     // Restore once before poll and once after poll: neither can debit twice.
+    // Only procurement operations can own their settlement. Keep the original
+    // research transition above as a negative wire test before checking the owner.
+    transition_probe_host->defer_country_economy_asset_settlement(prepared_transition.request_id);
+    {
+        std::vector<uint8_t> bad;
+        auto refused = std::make_unique<NativeSimulationHost>();
+        refused->_country_worker_session_epoch = 52;
+        if (!transition_probe_host->serialize_country_economy_asset_journal(bad, error) ||
+            refused->restore_country_economy_asset_journal(bad.data(), bad.size(), error) ||
+            error != "d7_transaction_journal_request_invalid") return false;
+        error.clear();
+    }
+    transition_probe_host->_country_economy_asset_requests.at(prepared_transition.request_id).operation =
+        RuntimeEconomyAssetOperation::GOOD_FROM_MARKET;
     for (bool polled : {false, true}) {
         RuntimeEconomyAssetRequest next;
         if (polled && !transition_probe_host->poll_country_economy_asset_request(next)) {
@@ -225,6 +239,7 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
         if (!transition_probe_host->serialize_country_economy_asset_journal(saved, error) ||
             !cold->restore_country_economy_asset_journal(saved.data(), saved.size(), error) ||
             !cold->_economy_origin_asset_queue.empty() ||
+            !cold->country_economy_asset_settlement_deferred(prepared_transition.request_id) ||
             !cold->poll_country_economy_asset_request(next) ||
             next.request_id != prepared_transition.request_id || next.session_epoch != 52 ||
             next.reserved_cash != 1 || next.state != RuntimeEconomyAssetState::COUNTRY_PREPARED ||

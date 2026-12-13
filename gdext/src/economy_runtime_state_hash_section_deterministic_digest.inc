@@ -264,6 +264,11 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
         mix_u64(command.submit_order);
     }
     append_family_founding_hash(hash);
+    if (_family_expedition_procurement_continuation.active || !_family_expedition_procurement_orphans.empty()) {
+        mix_u64(0x5055524348415345ULL); // PURCHASE
+        expedition_purchase::write(_family_expedition_procurement_continuation,
+            _family_expedition_procurement_orphans, [&](auto v) { mix_u64(static_cast<uint64_t>(v)); });
+    }
     mix_u64(0x455850454449544eULL); // "EXPEDITN"
     for (size_t i = 0; i < family_expeditions_store().active.size(); ++i) {
         mix_u64(i); mix_u64(family_expeditions_store().active[i]);

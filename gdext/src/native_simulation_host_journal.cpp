@@ -43,7 +43,7 @@ namespace pk {
 namespace {
 
 constexpr uint32_t D7_TRANSACTION_MAGIC = 0x31543744u; // "D7T1"
-constexpr uint32_t D7_TRANSACTION_VERSION = 2u;
+constexpr uint32_t D7_TRANSACTION_VERSION = 3u;
 
 void d7_append_u8(std::vector<uint8_t> &out, uint8_t value) {
     out.push_back(value);
@@ -311,6 +311,8 @@ bool NativeSimulationHost::serialize_country_economy_asset_journal(
         if (std::find(_economy_origin_asset_queue.begin(),
                       _economy_origin_asset_queue.end(), request_id) !=
                 _economy_origin_asset_queue.end()) flags |= 16u;
+        // Only the expedition continuation may finalize these transfers.
+        if (_country_economy_asset_self_settled.count(request_id)) flags |= 64u;
         d7_append_u8(out, flags);
         d7_append_u8(out, 0);
         d7_append_u16(out, 0);
@@ -388,6 +390,7 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
     std::unordered_set<uint64_t> committed;
     std::unordered_set<uint64_t> dispatched;
     std::unordered_set<uint64_t> flagged_request_queue;
+    std::unordered_set<uint64_t> self_settled;
     std::unordered_set<uint64_t> flagged_origin_queue;
     std::deque<uint64_t> request_queue;
     std::deque<uint64_t> origin_queue;
@@ -410,7 +413,10 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
             !d7_read_u8(bytes, size, cursor, reserved8) ||
             !d7_read_u16(bytes, size, cursor, reserved16) ||
             request_id == 0 || request.request_id != request_id ||
-            reserved8 != 0 || reserved16 != 0 || (flags & ~uint8_t{63}) != 0 ||
+            reserved8 != 0 || reserved16 != 0 || (flags & ~uint8_t{127}) != 0 ||
+            ((flags & 64u) && (request.origin_domain != static_cast<uint32_t>(RuntimeDomainId::ECONOMY) ||
+                (request.operation != RuntimeEconomyAssetOperation::GOOD_FROM_MARKET &&
+                 request.operation != RuntimeEconomyAssetOperation::TREASURY_SPEND))) ||
             request.session_epoch == 0 ||
             (request.session_epoch != serialized_session &&
              ((flags & 7u) != 7u || (flags & (8u | 16u)) != 0)) ||
@@ -461,6 +467,7 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         if ((flags & 8u) != 0) flagged_request_queue.insert(request_id);
         if ((flags & 16u) != 0) flagged_origin_queue.insert(request_id);
         if ((flags & 32u) != 0) dispatched.insert(request_id);
+        if ((flags & 64u) != 0) self_settled.insert(request_id);
     }
     auto read_id_queue = [&](std::deque<uint64_t> &queue,
                              const char *invalid_error) {
@@ -635,6 +642,7 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         _country_economy_asset_terminal_results = std::move(terminals);
         _country_economy_asset_dispatched = std::move(dispatched);
         _country_economy_asset_committed = std::move(committed);
+        _country_economy_asset_self_settled = std::move(self_settled);
         _country_economy_asset_request_queue = std::move(request_queue);
         _economy_origin_asset_queue = std::move(origin_queue);
         _country_economy_asset_protocol = protocol;

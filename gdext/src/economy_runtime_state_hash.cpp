@@ -2,6 +2,7 @@
 #include "economy_cost_probe.h"
 #include "economy_effect_forward.h"
 #include "economy_runtime.h"
+#include "economy_expedition_purchase_codec.h"
 #include "economy_hash.h"
 #include "runtime_switch_registry.h"
 #include "economy_graph_kernels.h"

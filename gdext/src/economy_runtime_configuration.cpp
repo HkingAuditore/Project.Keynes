@@ -355,6 +355,9 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
     family_expedition_missing_good_quantities().clear();
     _family_expedition_target_index.clear();
     _family_expedition_due_heap.clear();
+    _family_expedition_procurement_continuation = {};
+    _family_expedition_procurement_orphans.clear();
+    _family_expedition_procurement_rejections.clear();
     _colonization_receipts.clear();
     {
         std::lock_guard<std::mutex> lock(_worker_command_inbox->mutex);

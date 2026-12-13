@@ -447,6 +447,16 @@ bool NativeEconomyRuntime::publish_epoch_slice(
                 error = "incremental_audit_mismatch";
             }
         }
+        if (_closing_totals.goods_stock != goods_expected) {
+            std::fprintf(stderr, "[goods-ledger] day=%lld opening=%lld expected=%lld actual=%lld delta=%lld country=%lld/%lld transit=%lld/%lld explicit=%lld research=%lld consumed=%lld construction=%lld\n",
+                (long long)_current_day.get(), (long long)_opening_totals.goods_stock,
+                (long long)goods_expected, (long long)_closing_totals.goods_stock,
+                (long long)(_closing_totals.goods_stock - goods_expected),
+                (long long)_opening_totals.country_goods, (long long)_closing_totals.country_goods,
+                (long long)_opening_totals.expedition_goods, (long long)_closing_totals.expedition_goods,
+                (long long)_explicit_stock_delta, (long long)_country_research_goods_consumed,
+                (long long)_consumed_goods, (long long)_construction_goods_consumed);
+        }
         if (!error.empty()) return false;
         if (_closing_totals.population != population_expected)
             error = "population_conservation_failed";

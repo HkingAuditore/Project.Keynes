@@ -176,6 +176,9 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     family_expedition_missing_good_quantities().clear();
     _family_expedition_target_index.clear();
     _family_expedition_due_heap.clear();
+    _family_expedition_procurement_continuation = {};
+    _family_expedition_procurement_orphans.clear();
+    _family_expedition_procurement_rejections.clear();
     _colonization_receipts.clear();
     _next_colonization_receipt_id = 1;
     reset_country_ai_pending();

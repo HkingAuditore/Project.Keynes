@@ -356,7 +356,7 @@ void NativeEconomyRuntime::rebuild_family_expedition_indices() {
     _family_expedition_target_index.clear();
     _family_expedition_due_heap.clear();
     _family_expedition_procurement_rejections.clear();
-    _family_expedition_procurement_orphans.clear();
+    // In-flight orphan purchases are restored state, not a derived index.
     for (int32_t i = 0; i < static_cast<int32_t>(
             family_expeditions_store().active.size()); ++i) {
         if (family_expeditions_store().active[i] == 0) continue;

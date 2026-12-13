@@ -746,6 +746,9 @@ bool NativeEconomyRuntime::decode_restore_header(
     family_expedition_kit_buildings().clear();
     _family_expedition_target_index.clear();
     _family_expedition_due_heap.clear();
+    _family_expedition_procurement_continuation = {};
+    _family_expedition_procurement_orphans.clear();
+    _family_expedition_procurement_rejections.clear();
     _colonization_receipts.clear();
     {
         std::lock_guard<std::mutex> lock(_worker_command_inbox->mutex);

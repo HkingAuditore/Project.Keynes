@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_expedition_purchase_codec.h"
 #include "country_api.h"
 #include "economy_runtime_binary_codec.h"
 #include "economy_runtime_persistence_codec.h"

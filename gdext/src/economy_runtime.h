@@ -229,7 +229,8 @@ public:
     // owner-vacancy liquidation across producers and service buildings.
     // 67: administrative district shared markets (market_district_id and anchor).
     // 68: multi-effect family founding candidates and multi-row founding effects.
-    static constexpr int32_t SCHEMA_VERSION = 68;
+    // 69: preserve the expedition purchase owner and frozen merchant weights.
+    static constexpr int32_t SCHEMA_VERSION = 69;
     // Dense order of the compiled `building_economic_sectors` column. It mirrors
     // `BUILDING_SECTOR_IDS` in economy_catalog.gd: agriculture, extractive,
     // manufacturing, energy, knowledge, then the appended `military` sector. The

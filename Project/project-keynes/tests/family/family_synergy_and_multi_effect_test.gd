@@ -11,7 +11,7 @@ extends SceneTree
 ##    SAME_DISTRICT_HINTERLAND subordinate targeting).
 ## 5. Behavioral conversion flywheels (speculative_bubble base penalty -> construction stacks ->
 ##    net positive boost -> 75d drought expiry; population growth & ledger conservation).
-## 6. PKEC v68 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
+## 6. PKEC v69 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
 ##    mutually exclusive effects, -1 sentinel mixed with effect, and invalid flywheel stacks/expiry).
 ## 7. Multi-effect Founding Card & Dossier UI rendering (传世奇门 · 双效果 badge + dual ladders).
 
@@ -404,20 +404,20 @@ func _test_behavioral_flywheel_and_save_refusals(
 	_expect("completed construction stacks flip speculative_bubble to net positive output (> 1.05)",
 		boom_out > 1.05)
 
-	# PKEC v68 save/restore round-trip while flywheel stacks are active!
+	# PKEC v69 save/restore round-trip while flywheel stacks are active!
 	var saved := _save_economy_chunks(bext)
 	var saved_eff: PackedByteArray = bext.capture_effect_state()
 	var saved_mod: PackedByteArray = bext.capture_modifier_domain(2)
-	_expect("PKEC save emits schema_version 68", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 68)
+	_expect("PKEC save emits schema_version 69", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 69)
 	var hash_before := int(bext.get_economy_state_hash())
 	var rext := _setup_world(bcat, bpack.effect_ir, mod_ir, 1, 740101, "AUTO", [0], [0], 14, false,
 		PackedStringArray(["tech.gathering"]))
 	var reff_res: Dictionary = rext.restore_effect_state(saved_eff)
 	var rmod_res: Dictionary = rext.restore_modifier_domain(2, saved_mod)
 	var rres := _restore_economy_chunks(rext, saved.chunks)
-	_expect("PKEC v68 restore accepts active flywheel state",
+	_expect("PKEC v69 restore accepts active flywheel state",
 		bool(rres.get("ok", false)) and bool(reff_res.get("ok", false)) and bool(rmod_res.get("ok", false)))
-	_expect("PKEC v68 restore matches exact economy state hash with active flywheel",
+	_expect("PKEC v69 restore matches exact economy state hash with active flywheel",
 		int(rext.get_economy_state_hash()) == hash_before)
 
 	# Advance past the 75-day construction drought on BOTH original and restored worlds:
@@ -433,7 +433,7 @@ func _test_behavioral_flywheel_and_save_refusals(
 	_expect("post-restore continuation matches uninterrupted execution hash after flywheel expiry",
 		int(rext.get_economy_state_hash()) == int(bext.get_economy_state_hash()))
 
-	# Rule 6: Negative refusal tests against corrupt PKEC v68 founding & flywheel chunks!
+	# Rule 6: Negative refusal tests against corrupt PKEC v69 founding & flywheel chunks!
 	_test_corrupt_founding_save_refusals(_catalog, _effect_ir, mod_ir)
 
 
@@ -443,6 +443,19 @@ func _test_corrupt_founding_save_refusals(
 	_bootstrap_multi_cell_founder(ext, catalog, 1, 0, "gathering_ground", "gathering_ground", 120, 60)
 	_step_day(ext, 0)
 	var base_save := _save_economy_chunks(ext)
+	# Section 23 must have exactly one continuation footer, even with no parties.
+	for offset in [0, 1]:
+		var damaged: Array = base_save.chunks.duplicate(true)
+		for idx in damaged.size():
+			var chunk: PackedByteArray = damaged[idx]
+			if chunk.decode_u16(6) != 23: continue
+			chunk[chunk.size() - 5 + offset] = 1
+			damaged[idx] = chunk
+			break
+		var refused := _restore_economy_chunks(
+			_setup_world(catalog, effect_ir, mod_ir, 1, 750101, "AUTO", [0], [0]), damaged)
+		_expect("reject missing purchase or orphan body %d" % offset,
+			not refused.get("ok", true) and refused.get("reason") == "save_expedition_purchase_invalid")
 	var ekeys: PackedStringArray = catalog.family_effect_keys
 	var id_a := ekeys.find("family.effect.guild_consortium")
 	var id_b := ekeys.find("family.effect.oligarch_rivalry")
@@ -945,7 +958,7 @@ func _replace_founding_chunk(chunks: Array, effect_rows: Array, flywheel_rows: A
 	var framed := StreamPeerBuffer.new()
 	framed.big_endian = false
 	framed.put_u32(SAVE_MAGIC)
-	framed.put_u16(68)
+	framed.put_u16(69)
 	framed.put_u16(SAVE_SECTION_FAMILY_FOUNDING)
 	framed.put_u32(records)
 	framed.put_u32(pbytes.size())
