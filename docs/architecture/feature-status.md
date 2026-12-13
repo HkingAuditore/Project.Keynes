@@ -1,3 +1,10 @@
+## 军事 2.0：恢复并行工作、年度对照和冷载反例（2026-12-14）
+
+- M7-W04，`8d898f7b8`、`2475dd5f9`。`arrival02` 执行 `runtime/military_balance_test` 46 项零失败，`python -X utf8 tools/ci/military_balance.py ../military-runtime/arrival02-military_balance_test.log` 核对 1095 行，另有 `military_balance_test.py` 4 项通过。三组军费占税 21.53% / 26.64% / 31.86%；白和 D151、154，不提和的两场截至 D365 仍在进行，不能把 275 天当自然战期。见 `docs/plans/military-v2/balance-analysis.md`。南国无实员，样本未出现战损，不据此关闭 M7-W03、W05。
+- M1-W02/W03、M7-A02 部分，`c9a4e7329`、`da40f77ee`。`handoff02` Godot 无头执行 `gdext/tests/military_handoff_test.gd`，伪成功、重复号、越界日、原子拒绝、失败回执唤醒、独立冷载零失败。`expand01` 执行 `runtime/military_payroll_terminal_test` 75 项通过，五笔军饷及三笔额外工资实付 1 / 99658020 / 0，额外工资未串入军事账。未以此替代独立复核。
+- M4-A05 部分，`76921904d`。`arrival02` 经济夹具家庭消耗与采购竞争，3 红。`audit03` 改为非家庭商品，保留精确扣量及金额，`runtime/military_conservation_test` 零失败；D3 开盘 1359/0/777，终盘 718/0/777，实付 9220。MSVC `gdext/tests/military_conservation_test.cpp` 641/317、在途与重复均 0。异常跨段采购回执仍待验证。
+- M1-A03、M7-W06 未通过，`175a31c38`。`stress01` 执行 `runtime/military_cadence_replay_test` 4824 项 1 红。D20/31 独立冷载至 D80 一致，D57 因 `ecp2_restore_failed / restore_command_invalid` 拒绝。`test_military_replay_33584/manual_3.pksv` 中预测 223 指向已失效的一号国家，旧代 1、新代 2。保留坏档、原拒绝条件和日志，修复待验证。`arrival02` 三国战役首次确认 D253 北线实到，仍有 5 红。上游 `git fetch origin master` 已恢复，抓取时本地领先 204、落后 0。
+
 ## 军事 2.0：五档时钟、逐国回执与仓运分工（2026-12-13）
 
 - M1-A01 定向通过，M1-A02/A03 部分，`8585c9a59`。`matrix01` 将首个显示游标 -1 当作 0，D1 没有放行。按真实日历先对齐后台 D0，不改时间片。`matrix02` 使用 `runtime/military_cadence_test`，1×、10×、停泵、后台争用与组合共 5×80 日，17750 项零失败；`python -X utf8 tools/ci/check_military_cadence.py ../military-runtime/matrix02-military_cadence_test.log` 同一摘要 `116af0538e7e142b75f21b5fe8af2574dd2b29bf0f76898e5b78cbd2347428ae`。`python -B tools/ci/test_military_cadence.py` 含 15 项反例通过。对照同一版本逐日结果，不证明旧机制与新机制数值相同；带负载冷载 D21 及历史 SAVE_PENDING 另验。

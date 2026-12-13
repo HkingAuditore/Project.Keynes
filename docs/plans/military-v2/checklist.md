@@ -194,7 +194,7 @@
 - [x] M7-W01 多时代对照测试。
 - [x] M7-W02 多国家长期模拟。
 - [ ] M7-W03 军事与经济平衡。
-- [ ] M7-W04 战争成本与持续时间分析。
+- [x] M7-W04 战争成本与持续时间分析。
 - [ ] M7-W05 AI 行为与国家生存能力评估。
 - [ ] M7-W06 存档、确定性和性能回归。
 - [x] M7-W07 删除已失效的旧指挥链路。
@@ -456,3 +456,10 @@
 - M1-W03 / E2E-01 部分，`7ec5c31b2`。`nationalRed` 跨国征退 27 项失败；改为完整国柄逐日实结。`national01` 的 `runtime/military_ai_muster_test` 2423、`runtime/military_postwar_accounts_test` 607 项通过。三国战役不再把敌国复员 1 人计给玩家。
 - M4-A05 / E2E-01 部分，`462fb584e`、`6ff942497`、`b9ce8c69f`。`bufferRed` 有仓仍当地购 1500，改后两军各直购 250，余量各 1250，合计仓订 400、库容缺口 2100；无仓原行为不变。`rollingRed` 已消耗的载运品仍抵下批需求，修后 `core.bat rolling01`、`core.bat arrival01` 双轮 1500 天一致，受阻卸货没有实到回执。`buffer01` 旧 DLL 的人口战役 2269 项 5 红，D214 识别运力、D233 北线发运，控地、刷新、撤回、战损续补、恢复未过；空地 4425 项 3 红。人口场景使用 7 项预解锁，不声称自然科研。新实到口径待整局重测。
 - M7-W08、M7-A03，`7e191dd05`。更新架构设计、模块地图、专项指南、验证记录，原案两份与 `b52a239f6` 无差异。`python -B tools/ci/check_module_map.py`、`python -X utf8 -B tools/ci/check_save_contracts.py` 均零违规。独立审查 `docs/plans/military-v2/review.md`：L1 追踪注释、L2 桥接层名称已交人工；H1 自报成功及 H2 重复军饷请求号待修复复验。非 Qodo。上游再次抓取 TLS/连接失败，缓存无新增，未推送。
+
+## 军事 2.0：恢复并行工作、年度对照和冷载反例（2026-12-14）
+
+- M7-W04，`8d898f7b8`、`2475dd5f9`。`arrival02` 执行 `runtime/military_balance_test` 46 项零失败，`python -X utf8 tools/ci/military_balance.py ../military-runtime/arrival02-military_balance_test.log` 核对 1095 行，另有 `military_balance_test.py` 4 项通过。三组军费占税 21.53% / 26.64% / 31.86%；白和 D151、154，不提和的两场截至 D365 仍在进行，不能把 275 天当自然战期。见 `docs/plans/military-v2/balance-analysis.md`。南国无实员，样本未出现战损，不据此关闭 M7-W03、W05。
+- M1-W02/W03、M7-A02 部分，`c9a4e7329`、`da40f77ee`。`handoff02` Godot 无头执行 `gdext/tests/military_handoff_test.gd`，伪成功、重复号、越界日、原子拒绝、失败回执唤醒、独立冷载零失败。`expand01` 执行 `runtime/military_payroll_terminal_test` 75 项通过，五笔军饷及三笔额外工资实付 1 / 99658020 / 0，额外工资未串入军事账。未以此替代独立复核。
+- M4-A05 部分，`76921904d`。`arrival02` 经济夹具家庭消耗与采购竞争，3 红。`audit03` 改为非家庭商品，保留精确扣量及金额，`runtime/military_conservation_test` 零失败；D3 开盘 1359/0/777，终盘 718/0/777，实付 9220。MSVC `gdext/tests/military_conservation_test.cpp` 641/317、在途与重复均 0。异常跨段采购回执仍待验证。
+- M1-A03、M7-W06 未通过，`175a31c38`。`stress01` 执行 `runtime/military_cadence_replay_test` 4824 项 1 红。D20/31 独立冷载至 D80 一致，D57 因 `ecp2_restore_failed / restore_command_invalid` 拒绝。`test_military_replay_33584/manual_3.pksv` 中预测 223 指向已失效的一号国家，旧代 1、新代 2。保留坏档、原拒绝条件和日志，修复待验证。`arrival02` 三国战役首次确认 D253 北线实到，仍有 5 红。上游 `git fetch origin master` 已恢复，抓取时本地领先 204、落后 0。
