@@ -17,17 +17,19 @@ struct FrontJournal {
     // Only the movement + engagement range: exclude treaty transfers, ordinary
     // disembarkation, and losses outside deployed army lanes. Do not infer
     // casualties from changes in headcount or double count the battle log.
-    void settle(const MilitaryCore &core, const std::vector<MilitaryIntent> &intents) {
+    void settle(MilitaryCore &core, const std::vector<MilitaryIntent> &intents, size_t engagement_begin) {
         if (core._fronts.empty()) return;
         using Change = std::tuple<uint64_t, uint64_t, int32_t>;
         std::map<Change, int> captures;
-        std::map<uint64_t, int64_t> losses;
+        std::map<uint64_t, int64_t> losses, attrition;
         for (size_t i = start; i < intents.size(); ++i) {
             const auto &intent = intents[i];
             if (intent.kind == MILITARY_INTENT_CASUALTY && intent.count > 0) {
                 const auto it = members.find(intent.source_id);
-                if (it != members.end() && it->second.country == intent.country_a)
+                if (it != members.end() && it->second.country == intent.country_a) {
                     losses[intent.source_id] += intent.count;
+                    if (i < engagement_begin) attrition[intent.source_id] += intent.count;
+                }
             } else if (intent.kind == MILITARY_INTENT_CONTROL_OBSERVED &&
                        intent.country_a != intent.country_b) {
                 ++captures[{intent.country_a, intent.country_b, intent.cell}];
@@ -38,8 +40,12 @@ struct FrontJournal {
             const auto line = std::lower_bound(core._fronts.begin(), core._fronts.end(), member.front,
                 [](const auto &f, uint64_t id) { return f.id < id; });
             if (line == core._fronts.end() || line->id != member.front) continue;
-            const auto *war = core.find_war_const(line->war);
-            if (war) rows[line->id].side[war->attacker_handle == member.country ? 0 : 1].losses += count;
+            auto *war = core.find_war(line->war);
+            if (!war) continue;
+            const int side = war->attacker_handle == member.country ? 0 : 1;
+            rows[line->id].side[side].losses += count;
+            // Combat is already attributed at the engagement, even for non-corps defenders.
+            MilitaryCampaignAccount::credit(war->account[side].losses, attrition[handle]);
         }
         // Several adjacent edges can end at the same cell. Consume a transfer
         // once, not once per edge. Never assign by geographical proximity.
@@ -78,7 +84,7 @@ struct FrontJournal {
         }
         const auto day = core.last_day();
         for (auto &line : core._fronts) {
-            const auto *war = core.find_war_const(line.war);
+            auto *war = core.find_war(line.war);
             if (!war || !war->active) continue;
             auto &history = line.journal;
             history.erase(history.begin(), std::lower_bound(history.begin(), history.end(), day - 2 * MilitaryFront::WINDOW + 1,
@@ -93,6 +99,7 @@ struct FrontJournal {
                     const auto &sum = it->second;
                     side.heads = sum.heads;
                     side.arrivals = sum.arrivals;
+                    MilitaryCampaignAccount::credit(war->account[i].joined, side.arrivals);
                     if (sum.heads) side.organization = int32_t(sum.organization / sum.heads);
                 }
                 const auto &food = line.supply[i][MILITARY_SUPPLY_RATION];

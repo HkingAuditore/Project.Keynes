@@ -51,7 +51,16 @@
                     x.last_rejected_offer_day_b = r.i64();
                     x.fully_occupied_since_a = r.i64();
                     x.fully_occupied_since_b = r.i64();
-                    if (r.u8() != 1) { error = "pkmi_bad_war_aim_version"; return false; }
+                    if (r.u8() != 2) { error = "pkmi_bad_war_aim_version"; return false; }
+                    x.ended = r.i64(); x.campaign_days = r.i64();
+                    bool valid = x.ended >= -1 && x.campaign_days >= 0 && x.start_day >= 0;
+                    for (auto &a : x.account) {
+                        MilitaryCampaignAccount::fields(a, [&](int64_t &value) {
+                            value = r.i64(); if (value < 0) valid = false;
+                        });
+                        if (a.annexed > 1 || a.claim_received > 1 || a.home_secured > 1 || a.compensation > a.promised ||
+                            a.pending > kMaxRows) valid = false;
+                    }
                     for (auto &aim : x.aims) {
                         aim.kind = r.u8(); aim.value = r.i64();
                         if (!MilitaryWarAim::valid(aim.kind, aim.value, tmp._terrain.cell_count)) {
@@ -59,6 +68,11 @@
                         }
                     }
                     x.active = r.u8();
+                    if (!valid || x.active > 1 || (x.active && x.ended != -1) ||
+                        (x.ended != -1 && (x.ended < x.start_day || !x.campaign_days ||
+                            x.campaign_days < x.ended - x.start_day))) {
+                        error = "pkmi_bad_campaign"; return false;
+                    }
                     if (!r.ok()) break;
                     tmp._wars.push_back(x);
                 }

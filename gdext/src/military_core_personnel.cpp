@@ -216,11 +216,16 @@ void MilitaryCore::trim_army_lots(int32_t army_slot, int64_t allowed) {
 
 void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &receipts) {
     for (auto &policy : _policies) {
+        policy.consumed_today = 0;
         auto &days = policy.paid;
         std::move_backward(days.begin(), days.end() - 1, days.end());
         days.front() = {};
     }
     for (const MilitaryIntentReceipt &r : receipts) {
+        if (r.kind == MILITARY_INTENT_TRANSFER_CASH || r.kind == MILITARY_INTENT_TRANSFER_GOODS ||
+            r.kind == MILITARY_INTENT_TRANSFER_TERRITORY || r.kind == MILITARY_INTENT_ANNEX_COUNTRY) {
+            settle_treaty_transfer(r); continue;
+        }
         if (r.kind == MILITARY_INTENT_ARMY_DISEMBARK) {
             settle_corps_return(r);
             continue;

@@ -304,8 +304,30 @@ struct MilitaryWarAim {
     bool draft_ready = false, obsolete = false;
 };
 
+// Actuals for one participant. Treaty transfers are recorded on the payer only.
+struct MilitaryCampaignAccount {
+    int64_t losses = 0, joined = 0, paid = 0, consumed = 0;
+    int64_t ceded = 0, compensation = 0, goods = 0, promised = 0;
+    int64_t pending = 0, failed = 0, annexed = 0, claim_received = 0, home_secured = 0;
+    static void credit(int64_t &total, int64_t amount) {
+        if (amount > 0) total += std::min(INT64_MAX - total, amount);
+    }
+    template<class Self, class Fn> static void fields(Self &a, Fn visit) {
+        visit(a.losses); visit(a.joined); visit(a.paid); visit(a.consumed);
+        visit(a.ceded); visit(a.compensation); visit(a.goods); visit(a.promised);
+        visit(a.pending); visit(a.failed); visit(a.annexed); visit(a.claim_received); visit(a.home_secured);
+    }
+};
+
 struct MilitaryWar {
     MilitaryWarAim aims[2];
+    MilitaryCampaignAccount account[2];
+    int64_t ended = -1, campaign_days = 0;
+    void finish(int64_t day) {
+        if (!active) return;
+        ended = day; active = 0;
+        MilitaryCampaignAccount::credit(campaign_days, std::max<int64_t>(1, day - start_day));
+    }
     int32_t id = -1;
     int32_t attacker_slot = -1;
     int32_t defender_slot = -1;
@@ -466,6 +488,7 @@ struct MilitaryCountryPolicy {
         }
     };
     std::array<Expenses, 30> paid{}; // newest first, includes days with no purchases
+    int64_t consumed_today = 0; // day-local scratch, cleared before receipt processing
     Expenses paid_window() const {
         Expenses total;
         for (const auto &day : paid) total.add(day);

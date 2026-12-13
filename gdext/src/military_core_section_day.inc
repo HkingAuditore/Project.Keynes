@@ -87,6 +87,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // commands.  In particular, an army.create must board the post-reconcile
     // garrison lots after natural Economy-side deaths have been observed.
     reconcile_receipts(receipts);
+    allocate_campaign_expenses(true);
     reconcile_soldier_roster(view);
     // Same-day declaration and mobilization use yesterday's posture as baseline.
     for (auto &p : _policies) if (!p.wartime) p.prewar_mobilization = p.mobilization;
@@ -158,8 +159,9 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     _build_requests.clear();
     run_area_missions(view);
     lap(8);
+    const auto engagement_begin = intents.size();
     run_engagements(view, intents);
-    journal.settle(*this, intents);
+    journal.settle(*this, intents, engagement_begin);
     lap(9);
     run_wars_prepared(view, intents);
     // Battles can open or close; resume only tasks whose army is no longer
@@ -185,6 +187,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     lap(14);
     update_morale_org(view);
     journal.finish(*this);
+    allocate_campaign_expenses(false);
     lap(15);
     // Payroll already ran at the top of the day (design S4-1); the lap stays so
     // the stage index/name table keeps its shape for the perf log.

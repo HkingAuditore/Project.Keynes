@@ -256,7 +256,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
             const int64_t take = (need[m] * ratio_q16) >> 16;
             if (take <= 0) continue;
             stock_add(row.holder_kind, row.holder, row.country_slot, mat.good, -take);
-            _ledger_consumed += take;
+            record_consumption(row.country_slot, take);
             met_total += take;
         }
         // Coverage for the refill order (design S4-3), measured here so the buy

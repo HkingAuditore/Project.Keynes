@@ -29,6 +29,7 @@ const char *MilitaryCore::war_aim_error(const MilitaryCommand &cmd) const {
 // Called on the immutable publication's construction copy. One pass over the
 // ownership column supplies both participants of all ongoing wars.
 void MilitaryCore::prepare_war_aims() {
+    prepare_campaign_results();
     _known_claims.clear();
     const auto &owners = _last_digest.cell_owner_slot;
     if (owners.empty()) return;

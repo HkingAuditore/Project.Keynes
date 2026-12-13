@@ -118,6 +118,7 @@ static func _refresh_war(workspace: MilitaryWorkspace) -> void:
 	workspace._aim.refresh(workspace)
 	workspace._refresh_fronts(data)
 	workspace._front_command.refresh(workspace._vm, workspace._selected_war)
+	workspace._campaigns.refresh(workspace._vm)
 
 # ── 宣战：邻国候选（真实领土图 + Country 名称）──────────────────────────
 

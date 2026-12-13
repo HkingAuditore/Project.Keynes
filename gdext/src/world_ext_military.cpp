@@ -638,6 +638,7 @@ struct MilitaryInspection {
 
 static Array military_army_rows(const MilitaryInspection &inspection, int64_t country);
 #include "world_ext_military_section_contacts.inc"
+#include "world_ext_military_campaign_views.inc"
 #include "world_ext_military_section_country_views.inc"
 
 #include "world_ext_military_section_army_views.inc"

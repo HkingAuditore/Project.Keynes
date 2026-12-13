@@ -389,7 +389,10 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
-        w.u8(1);
+        w.u8(2);
+        w.i64(x.ended); w.i64(x.campaign_days);
+        for (const auto &a : x.account)
+            MilitaryCampaignAccount::fields(a, [&](int64_t value) { w.i64(value); });
         for (const auto &aim : x.aims) { w.u8(aim.kind); w.i64(aim.value); }
         w.u8(x.active);
     }

@@ -207,7 +207,7 @@ void MilitaryCore::run_wars_prepared(const MilitaryWorldDigest &digest, std::vec
         if (country_handle_for_slot(war.attacker_slot) == 0 ||
             country_handle_for_slot(war.defender_slot) == 0) {
             _front_recompute = 1;
-            war.active = 0;
+            war.finish(digest.day);
             continue;
         }
         totals[(size_t)war.attacker_slot].participant = true;

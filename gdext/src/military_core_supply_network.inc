@@ -337,7 +337,7 @@ struct SupplyNetwork {
                 if (!debit) break;
                 const auto take = std::min(debit, core.stock_get(MILITARY_LOT_HAULAGE, node.cell, node.owner, good));
                 core.stock_add(MILITARY_LOT_HAULAGE, node.cell, node.owner, good, -take);
-                core._ledger_consumed += take;
+                core.record_consumption(node.owner, take);
                 debit -= take;
             }
         }

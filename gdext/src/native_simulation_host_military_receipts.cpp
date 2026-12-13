@@ -166,9 +166,8 @@ void NativeMilitaryRuntime::collect_military_receipts(int64_t day,
     // Economy rows (authority 2) settle through Economy trace events.
     collect_military_economy_receipts(day, out);
     if (_runtime_host == nullptr) {
-        // Without a worker the sync country facade commits on its own day; there
-        // is no per-command receipt, so an intent is assumed committed once its
-        // effective day has been reached by the country runtime.
+        // A day watermark alone cannot confirm how much a treaty transferred.
+        // Without a typed terminal, leave the outcome explicitly unconfirmed.
         int64_t committed_day = -1;
         if (_country_runtime != nullptr)
             committed_day = country_api::last_committed_day(
@@ -176,9 +175,15 @@ void NativeMilitaryRuntime::collect_military_receipts(int64_t day,
         for (MilitaryPendingIntent &row : _military_pending_intents) {
             if (row.authority != 1 || row.receipt_pending != 1 ||
                 row.effective_day > committed_day) continue;
-            row.receipt_pending = 2;
+            row.receipt_pending = 3;
         }
     } else {
+        const auto settle = [](MilitaryPendingIntent &row, const CountryCommandReceipt &receipt) {
+            row.receipt_pending = receipt.code == CountryCommandReceiptCode::COMMITTED ? 2 : 3;
+            if (row.kind == MILITARY_INTENT_TRANSFER_CASH) row.amount = receipt.transferred;
+            if (row.kind == MILITARY_INTENT_TRANSFER_TERRITORY || row.kind == MILITARY_INTENT_ANNEX_COUNTRY ||
+                row.kind == MILITARY_INTENT_TRANSFER_GOODS) row.count = receipt.transferred;
+        };
         // Worker authority: fold every terminal receipt after the cursor.
         if (!_military_receipts) _military_receipts = std::make_unique<MilitaryReceiptCursor>();
         MilitaryReceiptCursor &cursor = *_military_receipts;
@@ -192,12 +197,11 @@ void NativeMilitaryRuntime::collect_military_receipts(int64_t day,
                 receipt.code == CountryCommandReceiptCode::COMMITTED ||
                 receipt.code == CountryCommandReceiptCode::REJECTED_AT_EXECUTION;
             if (!terminal) continue;
-            const bool ok = receipt.code == CountryCommandReceiptCode::COMMITTED;
             for (MilitaryPendingIntent &row : _military_pending_intents) {
                 if (row.authority != 1 || row.receipt_pending != 1 ||
                     row.request_id != static_cast<int64_t>(receipt.request_id))
                     continue;
-                row.receipt_pending = ok ? 2 : 3;
+                settle(row, receipt);
                 break;
             }
         }
@@ -209,10 +213,8 @@ void NativeMilitaryRuntime::collect_military_receipts(int64_t day,
             if (!_runtime_host->try_country_command_terminal(
                     static_cast<uint64_t>(row.request_id), receipt))
                 continue;
-            if (receipt.code == CountryCommandReceiptCode::COMMITTED)
-                row.receipt_pending = 2;
-            else if (receipt.code == CountryCommandReceiptCode::REJECTED_AT_EXECUTION)
-                row.receipt_pending = 3;
+            if (receipt.code == CountryCommandReceiptCode::COMMITTED ||
+                receipt.code == CountryCommandReceiptCode::REJECTED_AT_EXECUTION) settle(row, receipt);
         }
     }
     // Emit resolved rows (in pending/sequence order), time out stale ones, and

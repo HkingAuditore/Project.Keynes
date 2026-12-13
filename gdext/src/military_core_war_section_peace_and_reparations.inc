@@ -22,8 +22,11 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
         intent.count = 0;
         intent.amount = amount;
         intent.source_id = (uint64_t)(uint32_t)row.war_id;
-        out.push_back(intent);
-        ++_report.intents_emitted;
+        if (amount > 0) {
+            if (auto *war = find_war(row.war_id)) ++war->account[row.payer == war->attacker_handle ? 0 : 1].pending;
+            out.push_back(intent);
+            ++_report.intents_emitted;
+        }
         row.remaining -= 1;
         row.next_day = digest.day + kReparationPeriodDays;
         if (amount < row.installment) {
@@ -33,6 +36,8 @@ void MilitaryCore::run_reparations(const MilitaryWorldDigest &digest,
                 if (MilitaryWar *war = find_war(row.war_id)) {
                     if (!war->active) {
                         war->active = 1;
+                        war->ended = -1;
+                        for (auto &a : war->account) a.home_secured = a.claim_received = 0;
                         war->start_day = digest.day;
                         war->fully_occupied_since_a = -1;
                         war->fully_occupied_since_b = -1;
@@ -191,6 +196,8 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                                   int64_t day, std::vector<MilitaryIntent> &out) {
     // sec 12.4: one atomic batch for every term.
     const bool proposer_is_attacker = proposer_slot == war.attacker_slot;
+    const auto begin = out.size();
+    auto &liability = war.account[proposer_is_attacker ? 1 : 0];
     // The proposer demands the terms (gains); the other side accepts and pays.
     const int32_t receiver = proposer_slot;
     const int32_t payer = proposer_is_attacker ? war.defender_slot : war.attacker_slot;
@@ -228,6 +235,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
                 row.remaining = std::max<int32_t>(1, a);
                 row.next_day = day + kReparationPeriodDays;
                 row.war_id = war.id;
+                MilitaryCampaignAccount::credit(liability.promised, amount * row.remaining);
                 _reparations.push_back(row);
                 break;
             }
@@ -288,10 +296,25 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
         intent.country_b = receiver_handle;
         out.push_back(intent);
     }
+    MilitaryCampaignAccount::credit(liability.promised, payout);
+    for (size_t i = begin; i < out.size(); ++i) {
+        out[i].source_id = war.id;
+        ++liability.pending;
+    }
+    // Freeze the home objective at peace. An unrelated occupier is not
+    // displaced by a bilateral treaty; later wars cannot rewrite this result.
+    bool owned[2] = {}, occupied[2] = {};
     // Return the occupation of every cell that was not ceded (sec 12.4.4).
     for (int32_t cell = 0; cell < _terrain.cell_count; ++cell) {
         if (bilateral_occupation(cell)) clear_controller(cell);
+        const auto owner = owner_of_cell(_last_digest, cell);
+        if (owner != receiver && owner != payer) continue;
+        const int side = owner == war.attacker_slot ? 0 : 1;
+        owned[side] = true;
+        const auto controller = controller_of(cell);
+        if (controller >= 0 && controller != owner) occupied[side] = true;
     }
+    for (int side : {0, 1}) war.account[side].home_secured = owned[side] && !occupied[side];
     on_cells_ceded_or_annexed(ceded, receiver);
     // Peace: truce 365 days, every engagement of this war closes (sec 11.1).
     MilitaryTruce truce;
@@ -302,7 +325,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
     _front_recompute = 1;
     const int32_t war_id = war.id;
     for (MilitaryWar &row : _wars) {
-        if (row.id == war_id) row.active = 0;
+        if (row.id == war_id) row.finish(day);
     }
     for (size_t i = 0; i < _engagements.size(); ++i) {
         if (_engagements[i].war_id == war_id) close_engagement((int32_t)i);
@@ -332,7 +355,7 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
         for (MilitaryWar &row : _wars) {
             if (!row.active) continue;
             if (row.attacker_slot != victim && row.defender_slot != victim) continue;
-            row.active = 0;
+            row.finish(day);
             for (size_t i = 0; i < _engagements.size(); ++i) {
                 if (_engagements[i].war_id == row.id) close_engagement((int32_t)i);
             }

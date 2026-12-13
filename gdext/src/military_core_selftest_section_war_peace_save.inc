@@ -122,6 +122,52 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     }
     ST_CHECK(sim.core.evaluate_peace(sim.core._wars.front().id, handle_for(0), {MPEACE_WHITE, 0, 0}, {0}).valid,
         "a territorial claim does not lock out negotiated white peace");
+    {
+        auto test = sim.core;
+        auto &first_war = test._wars[0];
+        MilitaryWar parallel = first_war; parallel.id += 1;
+        parallel.defender_slot = 1; parallel.defender_handle = handle_for(1);
+        test._wars.push_back(parallel);
+        auto &policy = test._policies[0];
+        policy.paid.front() = {3, 6, 4}; policy.consumed_today = 11;
+        test.allocate_campaign_expenses(true); test.allocate_campaign_expenses(false);
+        ST_CHECK(test._wars[0].account[0].paid == 7 && test._wars[1].account[0].paid == 6 &&
+            test._wars[0].account[0].consumed == 6 && test._wars[1].account[0].consumed == 5,
+            "concurrent wars split actual expenses once, including the integer remainder");
+        std::vector<MilitaryIntent> terms;
+        auto &war = test._wars.front();
+        test.execute_treaty(war, {MPEACE_LUMP_SUM, 0, 0, MPEACE_CEDE_CELL, second, 0}, {999, 0}, 0, sim.day, terms);
+        ST_CHECK(terms.size() == 2 && war.account[1].pending == 2 && !war.account[1].compensation &&
+            !war.account[1].ceded && !war.account[0].claim_received, "signed terms are not receipts");
+        for (const auto &term : terms) {
+            MilitaryIntentReceipt actual;
+            actual.ok = 1; actual.country_handle = term.country_a; actual.source_id = term.source_id;
+            actual.kind = term.kind; actual.cell = term.cell; actual.committed_count = term.count;
+            actual.committed_amount = 37;
+            test.settle_treaty_transfer(actual);
+        }
+        ST_CHECK(!war.account[1].pending && war.account[1].promised == 999 && war.account[1].compensation == 37 &&
+            war.account[1].ceded == 1 && war.account[0].claim_received && !test._wars[1].account[1].ceded,
+            "partial cash and cession apply only to the signed conflict");
+        test.prepare_campaign_results();
+        ST_CHECK(test._campaign_results.at(handle_for(0)).front().achieved, "confirmed claim meets the objective");
+        war.account[0].claim_received = 0;
+        war.account[1].annexed = 1;
+        test.prepare_campaign_results();
+        ST_CHECK(!test._campaign_results.at(handle_for(0)).front().achieved, "annexing other land cannot satisfy a claim");
+    }
+    for (int occupier : {1, 2}) {
+        auto test = sim.core;
+        auto &war = test._wars.front();
+        war.aims[0] = {MPEACE_WHITE, 0};
+        test.set_controller(base, occupier);
+        std::vector<MilitaryIntent> terms;
+        test.execute_treaty(war, {MPEACE_WHITE, 0, 0}, {0}, 0, sim.day, terms);
+        test.clear_controller(base); // Later liberation cannot change the historical result.
+        test.prepare_campaign_results();
+        ST_CHECK(test._campaign_results.at(handle_for(0)).front().achieved == (occupier == 2),
+            "bilateral peace does not restore land held by another participant");
+    }
     MilitaryCommand deploy, strategy;
     deploy.other = strategy.other = front;
     deploy.count = sim.core._corps[0].id; strategy.count = 2;
@@ -179,6 +225,18 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(!sim.core.at_war(0, 2) && sim.core._fronts.empty() && sim.core._corps.size() == 1 &&
         !sim.core._corps[0].front && sim.core._corps[0].quotas == group.ints && sim.max_abs_reconcile == 0,
         "campaign ends without dismantling the corps or leaking goods");
+    const auto &summary = sim.core._wars.front();
+    ST_CHECK(summary.ended == sim.dg.day && summary.campaign_days == summary.ended - summary.start_day &&
+        !summary.account[1].ceded && !summary.account[0].claim_received && !summary.account[1].pending,
+        "white peace does not grant a captured objective");
+    {
+        auto malformed = sim.core;
+        malformed._wars.front().account[0].paid = -1;
+        const auto invalid_account = malformed.encode();
+        const auto before = sim.core.encode();
+        ST_CHECK(!sim.core.restore(invalid_account.data(), invalid_account.size(), sim.error) &&
+            sim.error == "pkmi_bad_campaign" && sim.core.encode() == before, "invalid war expenses refuse atomic install");
+    }
     const auto returning = sim.core.encode();
     Sim peacetime = sim;
     ST_CHECK(peacetime.core.restore(returning.data(), returning.size(), peacetime.error), "restore pending withdrawal");

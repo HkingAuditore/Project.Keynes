@@ -617,6 +617,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     out["war_events"] = log;
     out["wars"] = wars;
+    out["war_summaries"] = campaign_summaries(*core, uint64_t(country));
     out["wars_active"] = static_cast<int64_t>(wars.size());
     publish_military_contacts(*core, out, slot);
     // ---- active truces for this country (slot -> until_day) ----

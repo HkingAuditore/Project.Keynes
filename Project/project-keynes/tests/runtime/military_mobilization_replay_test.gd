@@ -41,6 +41,11 @@ class Recovery extends MilitaryScenario:
 			if day in [27, 28]:
 				_check.call("peace applies on D28, not at admission D%d" % day,
 					frame.wars.size() == (1 if day == 27 else 0))
+			if day >= 28:
+				var reports: Array = frame.get("war_summaries", [])
+				_check.call("white peace preserves actual expenses on D%d" % day, reports.size() == 1
+					and reports[0].days == 9 and reports[0].end_day == 28 and reports[0].spending > 0
+					and not reports[0].pending and not reports[0].gained and not reports[0].lost and reports[0].achieved)
 			_check.call("standing strength recovers D%d" % day,
 				frame.get("soldiers_total") == (4 if day >= 20 and day < 30 else 2))
 

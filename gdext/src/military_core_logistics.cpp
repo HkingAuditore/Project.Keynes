@@ -349,7 +349,7 @@ void issue_training_goods(MilitaryCore &core, uint64_t id, int32_t category,
             const auto target = training_requirement(o.count, unit.slot_qty_per_100[i]);
             const int64_t applied = std::min(qty, target - o.issued_goods[i]);
             if (applied <= 0) break;
-            core._ledger_consumed += applied;
+            core.record_consumption(o.country_slot, applied);
             qty -= applied;
             o.issued_goods[i] += applied;
             auto &grade = o.slot_delivered_quality[i];

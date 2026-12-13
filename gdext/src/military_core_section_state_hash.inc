@@ -313,6 +313,10 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, w.last_rejected_offer_day_b);
         h = mix_scalar<int64_t>(h, w.fully_occupied_since_a);
         h = mix_scalar<int64_t>(h, w.fully_occupied_since_b);
+        h = mix_scalar<int64_t>(h, w.ended);
+        h = mix_scalar<int64_t>(h, w.campaign_days);
+        for (const auto &a : w.account)
+            MilitaryCampaignAccount::fields(a, [&](int64_t value) { h = mix_scalar<int64_t>(h, value); });
         for (const auto &aim : w.aims) {
             h = mix_scalar<uint8_t>(h, aim.kind);
             h = mix_scalar<int64_t>(h, aim.value);

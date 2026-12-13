@@ -29,6 +29,7 @@ var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd"
 var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
 var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
 var _aim := preload("res://scripts/ui/components/military/military_war_aim_panel.gd").new()
+var _campaigns := preload("res://scripts/ui/components/military/military_campaign_summary.gd").new()
 var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
 var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
 var _vm = VIEW_MODEL_SCRIPT.new()
@@ -134,6 +135,7 @@ func _ready() -> void:
 	_front_command.submit = _request
 	_front_command._report.bind_workspace(self)
 	%WarPage.add_child(_front_command)
+	%WarPage.add_child(_campaigns)
 	%WarPage.move_child(_front_command, %WarGrid.get_index() + 1)
 	_front_command.visible = false
 	%WarPage.add_child(_aim)

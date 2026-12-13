@@ -354,6 +354,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         e.casualties_defender += plan.losses_defender;
         const int32_t att_country = _armies.owner_slot[(size_t)e.attacker_slot];
         const int32_t att_cell = _armies.cell[(size_t)e.attacker_slot];
+        const size_t first_loss = out.size();
         if (plan.losses_attacker > 0) {
             int64_t remaining = plan.losses_attacker;
             for (int32_t a_slot = _cell_head[(size_t)att_cell]; a_slot >= 0 && remaining > 0;
@@ -385,6 +386,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
                 remaining -= take;
             }
         }
+        record_campaign_losses(e.war_id, out, first_loss);
         for (int32_t a_slot = _cell_head[(size_t)att_cell]; a_slot >= 0;
              a_slot = _armies.next_in_cell[(size_t)a_slot]) {
             if (a_slot != e.attacker_slot && _armies.engagement[(size_t)a_slot] != plan.index) continue;
@@ -443,7 +445,10 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
     for (int32_t index : captured) {
         if ((size_t)index >= _engagements.size()) continue;
         if (!_engagements[(size_t)index].active) continue;
+        const auto war = _engagements[index].war_id;
+        const auto first = out.size();
         capture_cell(index, digest, out);
+        record_campaign_losses(war, out, first);
     }
 }
 

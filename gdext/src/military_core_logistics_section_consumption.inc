@@ -194,7 +194,7 @@ void MilitaryCore::run_consumption(const MilitaryWorldDigest &digest,
                 const int64_t met = mul_q16(take, static_cast<int32_t>(unit_yield));
                 use.satisfied[static_cast<size_t>(cls)] += std::min(met, want_units);
                 want_units -= std::min(met, want_units);
-                _ledger_consumed += take;
+                record_consumption(use.country_slot, take);
                 MilitaryIntent consume;
                 consume.kind = MILITARY_INTENT_STOCK_CONSUMED;
                 consume.cell = use.cell;

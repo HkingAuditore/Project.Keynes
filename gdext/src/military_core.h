@@ -255,6 +255,9 @@ public:
     int64_t mobilized_target(int32_t slot, uint8_t tier) const;
     void prepare_mobilization_preview(); // publication copy only
     const char *war_aim_error(const MilitaryCommand &cmd) const;
+    struct CampaignResult { size_t index; int side; int32_t enemy_slot; bool achieved; };
+    std::map<uint64_t, std::vector<CampaignResult>> _campaign_results; // publication only
+    void prepare_campaign_results();
     void prepare_war_aims(); // only on the publication copy
     void update_force_targets(const MilitaryWorldDigest &digest);
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
@@ -489,6 +492,10 @@ public:
     void queue_purchase(MilitaryIntent intent, const MilitaryPurchaseOrder &destination,
                         std::vector<MilitaryIntent> &out);
     void settle_purchase(const MilitaryIntentReceipt &receipt);
+    void record_consumption(int32_t country, int64_t quantity);
+    void allocate_campaign_expenses(bool cash);
+    void settle_treaty_transfer(const MilitaryIntentReceipt &receipt);
+    void record_campaign_losses(int32_t war, const std::vector<MilitaryIntent> &batch, size_t begin);
     std::vector<MilitaryStockRow> _stocks;
     // Live physical-maintenance objects, sorted by
     // (country_slot, kind, holder_kind, holder, object_id). Rebuilt every day;

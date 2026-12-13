@@ -304,6 +304,12 @@ func collect_day(day: int, max_slices: int) -> void:
 			evidence.control_changes += 1
 			if bool(commit.get("vision_solved", false)):
 				evidence.control_days_with_vision += 1
+	if day == TREATY_DAY or day == TREATY_DAY + 1:
+		var reports: Array = forces.get("war_summaries", [])
+		_check.call("treaty outcome separates agreement and actual transfer on D%d" % day,
+			reports.size() == 1 and reports[0].end_day == TREATY_DAY and reports[0].days > 0
+			and reports[0].gained == (0 if day == TREATY_DAY else 1) and not reports[0].lost
+			and reports[0].pending == (2 if day == TREATY_DAY else 0) and not reports[0].unconfirmed)
 	if day == TREATY_DAY - 1 or day == TREATY_DAY:
 		var result := ext.get_military_daily_result()
 		_check.call("paid stock consumption is not a second treasury debit on D%d" % day,
