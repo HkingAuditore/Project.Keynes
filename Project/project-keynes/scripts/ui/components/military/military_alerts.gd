@@ -42,6 +42,7 @@ func _ready() -> void:
 		row.add_child(label)
 		_labels.append(label)
 		var action := Button.new()
+		MilitaryPaperStyle.ink_link(action)
 		action.pressed.connect(_inspect.bind(i))
 		row.add_child(action)
 		_actions.append(action)
@@ -78,7 +79,7 @@ func _show_page(page: int) -> void:
 			continue
 		var item: Dictionary = _rows[index]
 		var severe: bool = item.level == 2
-		var text := "%s　战线 #%d · " % ["严重" if severe else "警告", item.front_id]
+		var text := "%s　#%d · " % ["严重" if severe else "警告", item.front_id]
 		match item.code:
 			"uncovered": text += "无人驻守"
 			"understrength": text += "实到 %d / %d 人" % [item.heads, item.target]

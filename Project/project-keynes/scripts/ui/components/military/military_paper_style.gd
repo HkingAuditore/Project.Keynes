@@ -88,3 +88,20 @@ static func style_workspace(workspace: Control, band: PanelContainer) -> void:
 	strip.content_margin_left = 8
 	strip.content_margin_right = 8
 	band.add_theme_stylebox_override("panel", strip)
+
+
+static func ink_link(button: Button) -> void:
+	button.flat = true
+	button.add_theme_color_override("font_color", UITokens.DOSSIER_SLATE)
+	button.add_theme_color_override("font_pressed_color", UITokens.DOSSIER_OXBLOOD)
+	button.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
+	button.add_theme_color_override("font_hover_pressed_color", UITokens.DOSSIER_OXBLOOD)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var paper := StyleBoxEmpty.new()
+		paper.content_margin_left = 8
+		paper.content_margin_right = 8
+		button.add_theme_stylebox_override(state, paper)
+	button.draw.connect(func():
+		var ink := UITokens.DOSSIER_OXBLOOD if button.button_pressed or button.is_hovered() else UITokens.DOSSIER_SLATE
+		var base := button.size.y - 3
+		wobble_line(button, Vector2(8, base), Vector2(button.size.x - 8, base), ink, 1.4, 17))

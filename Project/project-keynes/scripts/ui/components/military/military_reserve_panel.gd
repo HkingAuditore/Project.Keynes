@@ -32,6 +32,7 @@ var _facilities := Label.new()
 var _network := Label.new()
 var _inventory_toggle := Button.new()
 var _inventory := Label.new()
+var _ledger := VBoxContainer.new()
 var _transport_feedback := Label.new()
 var _transport_pending := -1
 var _transport_due := -1
@@ -88,6 +89,22 @@ func _ready() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(label)
 	_transport_feedback.visible = false
+	_inventory_toggle.toggle_mode = true
+	_inventory_toggle.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	MilitaryPaperStyle.ink_link(_inventory_toggle)
+	_inventory_toggle.toggled.connect(_toggle_ledger)
+	body.add_child(_inventory_toggle)
+	body.add_child(_ledger)
+	_ledger.visible = false
+	_inventory.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ledger.add_child(_inventory)
+	_ledger.add_child(_pager)
+	_prev.pressed.connect(func(): _show_page(_page - 1))
+	_next.pressed.connect(func(): _show_page(_page + 1))
+	_pager.add_child(_prev)
+	_pager.add_child(_next)
+	_batches.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ledger.add_child(_batches)
 	var front_title := Label.new()
 	MilitaryPaperStyle.title(front_title)
 	front_title.text = "战线保障"
@@ -105,19 +122,6 @@ func _ready() -> void:
 	_front_strip.add_child(_go)
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_detail)
-	_inventory_toggle.toggle_mode = true
-	_inventory_toggle.toggled.connect(func(open: bool): _inventory.visible = open)
-	body.add_child(_inventory_toggle)
-	_inventory.visible = false
-	_inventory.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(_inventory)
-	body.add_child(_pager)
-	_prev.pressed.connect(func(): _show_page(_page - 1))
-	_next.pressed.connect(func(): _show_page(_page + 1))
-	_pager.add_child(_prev)
-	_pager.add_child(_next)
-	_batches.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(_batches)
 
 
 func refresh(vm) -> void:
@@ -154,7 +158,7 @@ func refresh(vm) -> void:
 	var rows := []
 	for row in snapshot.get("reserve_coverage", []):
 		rows.append([CLASSES[row.class_id], row.fulfilled, row.daily_need,
-			"%s 余量最少，可用 %d 整天" % [vm.cell_name(row.weakest_cell), row.least_days], UITokens.DOSSIER_VERDIGRIS])
+			"最低 %s · %d 天" % [vm.cell_name(row.weakest_cell), row.least_days], UITokens.DOSSIER_VERDIGRIS])
 	_coverage_rows.display(rows)
 	_coverage.visible = rows.is_empty()
 	_coverage.text = "今日暂无消耗" if rows.is_empty() else ""
@@ -191,10 +195,18 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 		_network.remove_theme_color_override("font_color")
 		_network.text = "尚无运输报告。"
 		return
-	_network_rows.display([
-		["已用仓容", net.used, net.storage, "另有预占仓容 %d 点" % net.committed, UITokens.DOSSIER_SLATE],
-		["在途运力", net.occupied, net.capacity, "今日发运 %d 运力" % net.dispatched, UITokens.DOSSIER_BRASS]])
-	_facilities.text = "仓库 %d　枢纽 %d　补给站 %d" % [net.warehouses, net.hubs, net.stations]
+	var capacity := []
+	if net.storage or net.used or net.committed:
+		capacity.append(["已用仓容", net.used, net.storage, "预占 %d" % net.committed if net.committed else "", UITokens.DOSSIER_SLATE])
+	if net.capacity or net.occupied or net.dispatched:
+		capacity.append(["在途运力", net.occupied, net.capacity, "今日发运 %d" % net.dispatched if net.dispatched else "", UITokens.DOSSIER_BRASS])
+	_network_rows.display(capacity)
+	var sites := PackedStringArray()
+	if net.warehouses: sites.append("仓库 %d" % net.warehouses)
+	if net.hubs: sites.append("枢纽 %d" % net.hubs)
+	if net.stations: sites.append("补给站 %d" % net.stations)
+	_facilities.text = "　".join(sites)
+	_facilities.visible = not sites.is_empty()
 	var lines := PackedStringArray()
 	if not net.warehouses:
 		lines.append("暂无可用仓库，仍可就地采购。")
@@ -210,12 +222,28 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 	_network.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD if shortage else UITokens.DOSSIER_INK_SOFT)
 
 
+func _toggle_ledger(open: bool) -> void:
+	_ledger.visible = open
+	_inventory.visible = open and not _inventory.text.is_empty()
+
+
 func _refresh_inventory(vm, rows: Array) -> void:
-	_inventory_toggle.text = "实物与订单明细 · %d 类" % rows.size()
-	_inventory_toggle.visible = not rows.is_empty()
-	_inventory_toggle.disabled = rows.is_empty()
+	var parts := PackedStringArray()
+	if not rows.is_empty(): parts.append("库存与订单 %d 类" % rows.size())
+	if not _rows.is_empty(): parts.append("在途 %d 批" % _rows.size())
+	var blocked := 0
+	var delayed := 0
+	for batch in _rows:
+		if batch.status == "blocked": blocked += 1
+		elif batch.status == "delayed": delayed += 1
+	if blocked: parts.append("断路 %d 批" % blocked)
+	if delayed: parts.append("延误 %d 批" % delayed)
+	_inventory_toggle.text = " · ".join(parts)
+	_inventory_toggle.visible = not parts.is_empty()
+	_inventory_toggle.disabled = parts.is_empty()
+	if parts.is_empty(): _inventory_toggle.button_pressed = false
+	_inventory.visible = _ledger.visible and not rows.is_empty()
 	if rows.is_empty():
-		_inventory_toggle.button_pressed = false
 		_inventory.text = ""
 		return
 	_inventory.tooltip_text = "待结算不计入库存；受阻与延误已计入在途。"
@@ -297,7 +325,8 @@ func _show_front() -> void:
 		_detail.text = ""
 		return
 	var flow := CommandPanel.supply_text(line)
-	_detail.text = "%d 个军团　·　%s" % [line.assigned_corps, "接触中" if line.active else "接触中断"]
+	_detail.text = "%d 个军团" % line.assigned_corps
+	if not line.active and not "接触中断" in _fronts.text: _detail.text += "　·　接触中断"
 	_detail.text += flow if flow else "　·　今日没有净申请"
 
 
@@ -319,7 +348,7 @@ func _show_page(page: int) -> void:
 	if not pages:
 		_batches.text = ""
 		return
-	var caption := "运输中 · %d 批（千分之一件）" % _rows.size()
+	var caption := "运单（千分之一件）"
 	if pages > 1: caption += "　%d / %d 页" % [_page + 1, pages]
 	var lines := PackedStringArray([caption])
 	for index in range(_page * PAGE_SIZE, mini((_page + 1) * PAGE_SIZE, _rows.size())):

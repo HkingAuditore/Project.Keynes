@@ -427,6 +427,14 @@ func _test_command_route() -> void:
 	alerts._actions[1].pressed.emit()
 	_expect(workspace.current_chapter() == "armies" and workspace._reserve._selected() == 31,
 		"supply warning opens the right report and not the command page")
+	var supply = workspace._reserve
+	_expect(supply._detail.text.count("280") == 1 and "运力不足 280" in supply._detail.text
+		and "今日实际满足 850/900" in supply._detail.text, "one attributed gap without losing actual use")
+	_expect(not supply._ledger.visible and "在途 1 批" in supply._inventory_toggle.text,
+		"routine shipments share a closed ledger with inventory")
+	supply._inventory_toggle.button_pressed = true
+	_expect(supply._ledger.visible and supply._inventory.visible and "#502" in supply._batches.text,
+		"one disclosure reveals stock and shipments together")
 	workspace.select_chapter("overview")
 	var cleared: Dictionary = host.model.duplicate(true)
 	cleared.military.snapshot.front_alerts = []

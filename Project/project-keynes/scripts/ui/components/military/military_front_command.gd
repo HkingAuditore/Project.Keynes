@@ -245,7 +245,7 @@ func _show_selection() -> void:
 	if not delays.is_empty():
 		_summary.text += "\n" + "\n".join(delays)
 	_show_daily(line)
-	_summary.text += supply_text(line, false)
+	_summary.text = (_summary.text + supply_text(line, false)).strip_edges()
 	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。其他战线优先仅统计与同优先级分配相比减少的份额。"
 	match line.get("objective_notice", 0):
 		1: _summary.text += "\n目标已控制，军团按原战略继续执行。"
@@ -340,7 +340,8 @@ func _show_daily(line: Dictionary) -> void:
 static func supply_text(line: Dictionary, include_daily := true) -> String:
 	var text := ""
 	for flow in line.get("supply_flow", []):
-		if include_daily or flow.requested or flow.dispatched or flow.local_orders or flow.remaining:
+		var order: bool = flow.requested or flow.dispatched or flow.local_orders or flow.remaining
+		if order:
 			text += "\n%s　净申请 %d" % [SUPPLY_CLASSES[flow.class_id], flow.requested]
 		if flow.dispatched: text += "　仓库实发 %d" % flow.dispatched
 		if flow.local_orders: text += "　就地订单 %d" % flow.local_orders
@@ -351,12 +352,13 @@ static func supply_text(line: Dictionary, include_daily := true) -> String:
 			if reasons.get(code, 0) > 0:
 				attributed += reasons[code]
 				details.append("%s %d" % [SHORTAGES[code], reasons[code]])
-		if not include_daily and details.size() == 1 and attributed == flow.remaining:
+		if details.size() == 1 and attributed == flow.remaining:
 			text += "　缺口：" + details[0]
-			continue
-		if flow.remaining: text += "　尚缺 %d" % flow.remaining
+		else:
+			if flow.remaining: text += "　尚缺 %d" % flow.remaining
+			if not details.is_empty():
+				text += "\n　缺口去向：" + "，".join(details)
 		if include_daily and flow.get("daily_need", 0) > 0:
-			text += "\n　今日实际满足 %d/%d（%d%%）" % [flow.fulfilled, flow.daily_need, flow.fulfilled * 100 / flow.daily_need]
-		if not details.is_empty():
-			text += "\n　缺口去向：" + "，".join(details)
+			var title: String = SUPPLY_CLASSES[flow.class_id] if not order else ""
+			text += "\n" + title + "　今日实际满足 %d/%d（%d%%）" % [flow.fulfilled, flow.daily_need, flow.fulfilled * 100 / flow.daily_need]
 	return text

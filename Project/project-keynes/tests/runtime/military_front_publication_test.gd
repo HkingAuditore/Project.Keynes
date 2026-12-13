@@ -189,6 +189,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("logistics shares disjoint shortage explanation", "其他战线优先 90" in logistics._detail.text
 		and "尚缺 320" in logistics._detail.text)
 	_expect("actual use never counts dispatched cargo or local orders", "今日实际满足 23/50（46%）" in logistics._detail.text)
+	_expect("collapsed ledger shows all exceptions across pages", not logistics._ledger.visible
+		and "断路 1 批" in logistics._inventory_toggle.text and "延误 8 批" in logistics._inventory_toggle.text)
+	logistics._inventory_toggle.button_pressed = true
 	_expect("shipment pages distinguish blocked and delayed", "断路 2 天" in logistics._batches.text
 		and "已延误" in logistics._batches.text and not "#4294967304" in logistics._batches.text)
 	logistics._next.pressed.emit()

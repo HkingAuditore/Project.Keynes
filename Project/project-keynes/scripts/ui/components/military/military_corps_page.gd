@@ -129,8 +129,8 @@ func _ready() -> void:
 	_show_members = _button(more, "下辖部队", _refresh_drawers)
 	for button in [_show_history, _show_members]:
 		button.toggle_mode = true
-		_ink_link(button)
-	_ink_link(_deployment)
+		MilitaryPaperStyle.ink_link(button)
+	MilitaryPaperStyle.ink_link(_deployment)
 	roster.add_child(_history)
 	roster.add_child(_members)
 	roster.add_child(_batch)
@@ -181,10 +181,10 @@ func _ready() -> void:
 	_save = _button(actions, "创建军团", _commit)
 	_save.theme_type_variation = &"PKSealPrimaryButton"
 	_back = _button(actions, "返回概况", _close_form)
-	_ink_link(_back)
+	MilitaryPaperStyle.ink_link(_back)
 	_more = _button(actions, "更多操作", _toggle_options)
 	_more.toggle_mode = true
-	_ink_link(_more)
+	MilitaryPaperStyle.ink_link(_more)
 	editor.add_child(_options)
 	_options.hide()
 	_copy_button = _button(_options, "复制编制", _copy)
@@ -195,23 +195,6 @@ func _ready() -> void:
 	_feedback.visible = false
 	editor.add_child(_feedback)
 	_open_form()
-
-
-func _ink_link(button: Button) -> void:
-	button.flat = true
-	button.add_theme_color_override("font_color", UITokens.DOSSIER_SLATE)
-	button.add_theme_color_override("font_pressed_color", UITokens.DOSSIER_OXBLOOD)
-	button.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
-	button.add_theme_color_override("font_hover_pressed_color", UITokens.DOSSIER_OXBLOOD)
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		var paper := StyleBoxEmpty.new()
-		paper.content_margin_left = 8
-		paper.content_margin_right = 8
-		button.add_theme_stylebox_override(state, paper)
-	button.draw.connect(func():
-		var ink := UITokens.DOSSIER_OXBLOOD if button.button_pressed or button.is_hovered() else UITokens.DOSSIER_SLATE
-		var base := button.size.y - 3
-		MilitaryPaperStyle.wobble_line(button, Vector2(8, base), Vector2(button.size.x - 8, base), ink, 1.4, 17))
 
 
 # Only explicit actions can move the viewport. Publications must never steal scroll.
