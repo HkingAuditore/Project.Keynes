@@ -594,3 +594,20 @@ static func _tax_assessment_mode(args: Dictionary) -> int:
 
 static func _result(ok: bool, code: String, message: String) -> Dictionary:
 	return {"ok": ok, "code": code, "message": message}
+
+
+static func _confirmation_error_message(reason: String) -> String:
+	match reason:
+		"era_reward_offer_generation_stale":
+			return "这组时代奖励已过期，请查看当前候选。"
+		"era_reward_choice_invalid":
+			return "这个时代奖励选项无效。"
+		"family_founding_offer_missing", "family_founding_offer_stale":
+			return "这组家族候选已过期，请查看当前候选。"
+		"family_founding_offer_already_chosen":
+			return "这组家族候选已经选择。"
+		"family_founding_offer_not_player":
+			return "只能选择本国地块的家族候选。"
+		"family_founding_choice_invalid":
+			return "这个家族扶持选项无效。"
+	return reason

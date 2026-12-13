@@ -149,6 +149,18 @@ void NativeMilitaryRuntime::publish(godot::Dictionary report) {
     auto frame = std::make_shared<Published>();
     auto view = std::make_shared<MilitaryCore>(core());
     military_prepare_briefing(*view);
+    // Core pre-books roster changes. The economic occupation changes only
+    // after the structural commit; show both sides of this custody window.
+    for (const auto &intent : _military_pending_intents) {
+        if (intent.kind != MILITARY_INTENT_ENLIST && intent.kind != MILITARY_INTENT_LEVY &&
+            intent.kind != MILITARY_INTENT_DISCHARGE) continue;
+        const auto slot = view->country_slot_for_handle(intent.country_handle);
+        if (slot < 0 || intent.count <= 0) continue;
+        auto &policy = view->_policies[slot];
+        auto &count = intent.kind == MILITARY_INTENT_DISCHARGE ? policy.outgoing_heads : policy.enlisting_heads;
+        count += std::min(intent.count, INT64_MAX - count);
+    }
+    view->prepare_mobilization_preview();
     frame->view = std::move(view);
     frame->archive = encode();
     frame->state_hash = static_cast<int64_t>(core().state_hash() & 0x7fffffffffffffffll);

@@ -16,6 +16,44 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     sim.core._policies[0].spend_upkeep_30 = 6000;
     sim.core.update_force_targets(sim.dg);
     ST_CHECK(p.per_soldier_cost == 10, "only settled national repairs enter the estimate");
+    {
+        auto forecast = sim.core;
+        const auto before = forecast.state_hash();
+        forecast.prepare_mobilization_preview();
+        const auto &policy = forecast._policies[0];
+        const auto &peak = policy.preview[3];
+        ST_CHECK(forecast.state_hash() == before && policy.preview_ready && peak.target == 40 &&
+            peak.recruits == 20 && peak.employed == 0 && peak.daily_cost_delta == 200,
+            "previews are pure and use the same national cost as execution");
+        forecast._last_digest.cell_unemployed[post] = 4;
+        forecast._last_digest.country_cash[0] = 1;
+        forecast.prepare_mobilization_preview();
+        ST_CHECK(peak.employed == 16 && peak.recruits == 20 && peak.cash_short,
+            "preview separates forced employment loss and cash risk");
+        forecast._policies[0].levy_enabled = 0;
+        forecast.prepare_mobilization_preview();
+        ST_CHECK(!peak.employed && peak.recruits == 4, "no employed draft without levy consent");
+        forecast.cell_state(post, false)->paused = 1;
+        forecast.prepare_mobilization_preview();
+        ST_CHECK(!peak.recruits && peak.posts_short, "paused posts cannot promise recruits");
+        auto &budget = forecast._policies[0];
+        budget.mobilization = 3; budget.target_mode = 1; budget.target_value = 1000;
+        for (int i = 0; i < 8; ++i) forecast.update_force_targets(sim.dg);
+        ST_CHECK(budget.standing_target == 100 && budget.effective_target == 200,
+            "budget target never compounds its mobilization multiplier");
+        forecast._catalog.mobilization_bp.insert(forecast._catalog.mobilization_bp.end(),
+            {4, 10000, 15000, 20000, 30000});
+        forecast._country_era[0] = 4;
+        forecast.update_force_targets(sim.dg);
+        ST_CHECK(budget.effective_target == 300, "era boundary uses the new catalog row");
+        budget.target_mode = 0; budget.target_value = INT64_MAX;
+        forecast.update_force_targets(sim.dg);
+        ST_CHECK(budget.effective_target == INT64_MAX, "large target saturates rather than changing sign");
+        auto invalid_catalog = make_catalog();
+        invalid_catalog.mobilization_bp = {0, 10000, 13000, 12000, 20000};
+        ST_CHECK(!forecast.configure(invalid_catalog, 1, sim.error) && sim.error == "military_bad_mobilization",
+            "native catalog rejects a decreasing mobilization tier");
+    }
     MilitaryCommand order;
     for (int64_t invalid : {-1LL, 4LL, 4294967296LL}) {
         order.count = invalid;

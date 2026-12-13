@@ -302,6 +302,28 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         out["target_mode"] = static_cast<int64_t>(policy.target_mode);
         out["target_value"] = policy.target_value;
         out["effective_target"] = policy.effective_target;
+        out["standing_target"] = policy.standing_target;
+        out["mobilization"] = int32_t(policy.mobilization);
+        out["demobilizing"] = policy.demobilizing != 0;
+        out["enlisting_heads"] = policy.enlisting_heads;
+        out["outgoing_heads"] = policy.outgoing_heads;
+        Array previews;
+        if (policy.preview_ready) for (const auto &r : policy.preview) {
+            Dictionary option;
+            option["target"] = r.target;
+            option["recruits"] = r.recruits;
+            option["employed"] = r.employed;
+            option["release"] = r.release;
+            option["field_limit"] = r.field_limit;
+            option["daily_cost_delta"] = r.daily_cost_delta;
+            option["ration_delta"] = r.ration_delta;
+            option["training_days"] = r.training_days;
+            option["cash_short"] = r.cash_short;
+            option["ration_short"] = r.ration_short;
+            option["posts_short"] = r.posts_short;
+            previews.push_back(option);
+        }
+        out["mobilization_preview"] = previews;
         out["levy_enabled"] = policy.levy_enabled != 0;
         out["auto_retrain"] = policy.auto_retrain != 0;
         out["auto_discharge"] = policy.auto_discharge != 0;

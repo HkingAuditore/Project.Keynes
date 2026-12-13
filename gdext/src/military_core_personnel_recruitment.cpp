@@ -18,10 +18,131 @@ constexpr int64_t kPayRatioDesertThreshold = 32768;
 struct QuotaCell {
     int32_t cell = -1;
     int64_t open = 0;
-    int64_t share = 0;
+    int64_t share = 0, volunteers = 0, levy = 0;
 };
 
+// Execution and forecast use identical cell eligibility, rounding and levy caps.
+int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s,
+                      std::vector<QuotaCell> &quota_rows) {
+    const auto cells = core.terrain().cell_count;
+    quota_rows.clear();
+    int64_t open_sum = 0;
+    // Only cells with a state row can hold posts; _cell_states is sorted by
+    // cell, so this visits the same cells in the same order as a full scan.
+    for (size_t sti = 0; sti < core._cell_states.size(); ++sti) {
+        const MilitaryCellState *st = &core._cell_states[sti];
+        const int32_t cell = st->cell;
+        if (cell < 0 || cell >= cells) continue;
+        if ((size_t)cell >= digest.cell_owner_slot.size()) break;
+        if (digest.cell_owner_slot[(size_t)cell] != s) continue;
+        const int32_t ctrl = core.controller_of(cell);
+        if (ctrl >= 0 && ctrl != s) continue;
+        if (st->paused) continue;
+        const int64_t posts = core.posts_for_cell(cell, s);
+        if (posts <= 0) continue;
+        const int64_t open = std::max<int64_t>(0, posts - core.present_for_cell(cell) - st->pending_enlist);
+        if (open <= 0) continue;
+        QuotaCell q;
+        q.cell = cell;
+        q.open = open;
+        quota_rows.push_back(q);
+        open_sum += open;
+    }
+    return open_sum;
+}
+
+void plan_recruits(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t s,
+                   int64_t target, int64_t heads, int64_t open_sum, std::vector<QuotaCell> &quota_rows) {
+    for (auto &q : quota_rows) q.share = q.volunteers = q.levy = 0;
+    // `plan` ignores the cell-level `pending_enlist` (already replaced by what
+    // the receipts applied); `open` above keeps it so a cell never overshoots
+    // its posts while a row is still in flight.
+    const int64_t deficit = target - heads;
+    int64_t plan = 0;
+    if (deficit > 0) {
+        plan = std::min(deficit, open_sum);
+        int64_t assigned = 0;
+        for (QuotaCell &q : quota_rows) {
+            q.share = mul_div(plan, q.open, open_sum);
+            assigned += q.share;
+        }
+        int64_t rest = plan - assigned;
+        for (size_t i = 0; i < quota_rows.size() && rest > 0; ++i) {
+            if (quota_rows[i].share < quota_rows[i].open) {
+                quota_rows[i].share += 1;
+                --rest;
+            }
+        }
+    }
+    const auto rate = clamp32(stat_bp(digest, s, MSTAT_LEVY_RATE), 0, 10000);
+    for (auto &q : quota_rows) {
+        if (!q.share) continue;
+        const auto pop = digest.cell_population[q.cell];
+        const auto room = std::max<int64_t>(0, pop - kMinCellPopulationAfterLevy);
+        q.volunteers = std::min({q.share, std::max<int64_t>(0, digest.cell_unemployed[q.cell]), room});
+        if (core.policies()[s].levy_enabled) {
+            const auto cap = std::max<int64_t>(1, mul_div(pop, rate, 10000));
+            q.levy = std::min({q.share - q.volunteers, cap, room - q.volunteers});
+        }
+    }
+}
+
 } // namespace
+
+// Invoked on the executor's publication copy. These are one-sample estimates,
+// not accepted Economy receipts. No price, delivery or kit availability promise.
+void MilitaryCore::prepare_mobilization_preview() {
+    const auto &d = _last_digest;
+    std::vector<QuotaCell> rows;
+    for (size_t slot = 0; slot < _policies.size(); ++slot) {
+        auto &p = _policies[slot];
+        p.preview_ready = false;
+        if (slot >= d.country_cash.size() || slot >= d.country_handle.size() || !_policy_handle[slot] ||
+            d.country_handle[slot] != _policy_handle[slot] || d.cell_population.size() != size_t(_terrain.cell_count) ||
+            d.cell_unemployed.size() != d.cell_population.size()) continue;
+        const auto s = int32_t(slot);
+        const auto heads = country_soldiers(s);
+        std::vector<bool> wanted(_catalog.units.size(), false);
+        for (const auto &row : _corps) if (!row.is_template && row.country == _policy_handle[slot])
+            for (size_t k = 0; k < row.quotas.size(); k += 2) wanted[row.quotas[k]] = true;
+        int64_t course = 0;
+        for (size_t i = 0; i < wanted.size(); ++i) {
+            if (int32_t(i) == _catalog.militia_unit || (!wanted[i] &&
+                (i >= p.config_share_bp.size() || !p.config_share_bp[i]))) continue;
+            const auto &unit = _catalog.units[i];
+            const auto kind = kind_factor_q16(MILITARY_CLASS_LINE, unit.unit_class, false);
+            course = std::max(course, ceil_div_pos(unit.training_days * int64_t(kind), MILITARY_Q16));
+        }
+        const auto open = collect_posts(*this, d, s, rows);
+        for (uint8_t tier = 0; tier < p.preview.size(); ++tier) {
+            auto &r = p.preview[tier];
+            r = {};
+            r.target = mobilized_target(s, tier);
+            plan_recruits(*this, d, s, r.target, heads, open, rows);
+            for (const auto &q : rows) {
+                r.recruits += q.volunteers + q.levy;
+                r.employed += q.levy;
+                if (p.auto_retrain && course && q.volunteers + q.levy > 0) {
+                    const auto speed = cell_training_speed_q16(_catalog, cell_state(q.cell, false));
+                    r.training_days = std::max<int64_t>(r.training_days,
+                        std::max<int64_t>(1, mul_div(course, stat_q16(d, s, MSTAT_TRAINING_TIME), speed)));
+                }
+            }
+            if (tier < p.mobilization || p.demobilizing || p.auto_discharge)
+                r.release = std::max<int64_t>(0, heads - r.target);
+            r.posts_short = r.target - heads > open;
+            const auto delta = r.recruits - r.release;
+            r.field_limit = heads + delta;
+            const auto cost = std::max<int64_t>(1, p.per_soldier_cost);
+            r.daily_cost_delta = clamp64(delta, -INT64_MAX / cost, INT64_MAX / cost) * cost;
+            r.cash_short = r.field_limit > d.country_cash[slot] / cost;
+            r.ration_delta = mul_div(delta, _catalog.ration_need_per_head_q16, MILITARY_Q16);
+            const auto &food = p.coverage[MILITARY_SUPPLY_RATION];
+            r.ration_short = food.remaining < food.daily_need + r.ration_delta;
+        }
+        p.preview_ready = true;
+    }
+}
 
 void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out) {
     const bool sampling = (_last_day >= 0) && (_last_day % kRecruitCheckPeriod) == 0;
@@ -52,49 +173,8 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
         const int32_t s = (int32_t)slot;
         const uint64_t handle = _policy_handle[slot];
         if (handle == 0) continue;
-        quota_rows.clear();
-        int64_t open_sum = 0;
-        // Only cells with a state row can hold posts; _cell_states is sorted by
-        // cell, so this visits the same cells in the same order as a full scan.
-        for (size_t sti = 0; sti < _cell_states.size(); ++sti) {
-            MilitaryCellState *st = &_cell_states[sti];
-            const int32_t cell = st->cell;
-            if (cell < 0 || cell >= cells) continue;
-            if ((size_t)cell >= digest.cell_owner_slot.size()) break;
-            if (digest.cell_owner_slot[(size_t)cell] != s) continue;
-            const int32_t ctrl = controller_of(cell);
-            if (ctrl >= 0 && ctrl != s) continue;
-            if (st->paused) continue;
-            const int64_t posts = posts_for_cell(cell, s);
-            if (posts <= 0) continue;
-            const int64_t open = std::max<int64_t>(0, posts - present_for_cell(cell) - st->pending_enlist);
-            if (open <= 0) continue;
-            QuotaCell q;
-            q.cell = cell;
-            q.open = open;
-            quota_rows.push_back(q);
-            open_sum += open;
-        }
-        // `plan` ignores the cell-level `pending_enlist` (already replaced by what
-        // the receipts applied); `open` above keeps it so a cell never overshoots
-        // its posts while a row is still in flight.
-        const int64_t deficit = p.effective_target - country_soldiers(s);
-        int64_t plan = 0;
-        if (deficit > 0) {
-            plan = std::min(deficit, open_sum);
-            int64_t assigned = 0;
-            for (QuotaCell &q : quota_rows) {
-                q.share = mul_div(plan, q.open, open_sum);
-                assigned += q.share;
-            }
-            int64_t rest = plan - assigned;
-            for (size_t i = 0; i < quota_rows.size() && rest > 0; ++i) {
-                if (quota_rows[i].share < quota_rows[i].open) {
-                    quota_rows[i].share += 1;
-                    --rest;
-                }
-            }
-        }
+        const auto open = collect_posts(*this, digest, s, quota_rows);
+        plan_recruits(*this, digest, s, p.effective_target, country_soldiers(s), open, quota_rows);
         // Re-freeze the per-cell quota for this sample period.
         for (QuotaCell &q : quota_rows) {
             MilitaryCellState *st = cell_state(q.cell, true);
@@ -103,17 +183,11 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
         // No early `continue` here: an over-target country still has to reach
         // the auto-discharge / desertion block below (it used to be skipped
         // whenever there was no open post or nothing to recruit).
-        const int64_t levy_cap_bp = clamp32(stat_bp(digest, s, MSTAT_LEVY_RATE), 0, 10000);
         for (const QuotaCell &q : quota_rows) {
-            if (plan <= 0) break;
-            const int64_t quota = plan <= 0 ? 0 : q.share;
-            if (quota <= 0) continue;
+            if (!q.share) continue;
             MilitaryCellState *st = cell_state(q.cell, true);
             if (!st) continue;
-            const int64_t pop = digest.cell_population[(size_t)q.cell];
-            const int64_t unemployed = digest.cell_unemployed[(size_t)q.cell];
-            const int64_t room = std::max<int64_t>(0, pop - kMinCellPopulationAfterLevy);
-            const int64_t volunteers = std::min({quota, std::max<int64_t>(0, unemployed), room});
+            const int64_t volunteers = q.volunteers;
             if (volunteers > 0) {
                 MilitaryIntent in;
                 in.kind = MILITARY_INTENT_ENLIST;
@@ -137,32 +211,28 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
             // bridge translates that as a CHANGE_SIGNATURE from any non-merchant
             // profession cohort of the cell, so the levy is bounded only by the
             // people that may leave, never by `unemployed`.
-            const int64_t missing = quota - volunteers;
-            if (missing > 0 && p.levy_enabled) {
-                const int64_t levy_cap = std::max<int64_t>(1, mul_div(pop, levy_cap_bp, 10000));
-                const int64_t levy = std::min({missing, levy_cap, std::max<int64_t>(0, room - volunteers)});
-                if (levy > 0) {
-                    MilitaryIntent in;
-                    in.kind = MILITARY_INTENT_LEVY;
-                    in.cell = q.cell;
-                    in.country_a = handle;
-                    in.count = levy;
-                    in.source_id = military_discharge_source(q.cell, s, levy);
-                    out.push_back(in);
-                    st->pending_enlist += levy;
-                    const int32_t lot = lot_find_or_create(
-                        (uint8_t)MILITARY_LOT_GARRISON, q.cell, s,
-                        (int16_t)(_catalog.militia_unit >= 0 ? _catalog.militia_unit : 0), 256);
-                    if (lot >= 0) _lots.count[(size_t)lot] += levy;
-                    MilitaryEvent ev;
-                    ev.day = _last_day;
-                    ev.type = MILITARY_EVENT_LEVY_APPLIED;
-                    ev.cell = q.cell;
-                    ev.i0 = (uint64_t)s;
-                    ev.i1 = handle;
-                    ev.value = levy;
-                    push_event(ev);
-                }
+            const int64_t levy = q.levy;
+            if (levy > 0) {
+                MilitaryIntent in;
+                in.kind = MILITARY_INTENT_LEVY;
+                in.cell = q.cell;
+                in.country_a = handle;
+                in.count = levy;
+                in.source_id = military_discharge_source(q.cell, s, levy);
+                out.push_back(in);
+                st->pending_enlist += levy;
+                const int32_t lot = lot_find_or_create(
+                    (uint8_t)MILITARY_LOT_GARRISON, q.cell, s,
+                    (int16_t)(_catalog.militia_unit >= 0 ? _catalog.militia_unit : 0), 256);
+                if (lot >= 0) _lots.count[(size_t)lot] += levy;
+                MilitaryEvent ev;
+                ev.day = _last_day;
+                ev.type = MILITARY_EVENT_LEVY_APPLIED;
+                ev.cell = q.cell;
+                ev.i0 = (uint64_t)s;
+                ev.i1 = handle;
+                ev.value = levy;
+                push_event(ev);
             }
         }
 

@@ -319,6 +319,23 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	invalid = scenario._military.submit([{"op": "policy.set_transport", "country": scenario._player, "count": 4}])
 	_expect("backend refuses invalid transport tier", not invalid.ok and invalid.code == "command_bad_transport_policy")
 	clock.current_day = 7.0
+	for bad in [null, false, 1.0, "1", -1, 4, 4294967296]:
+		var bad_order := {"op": "set_mobilization", "country": scenario._player}
+		if bad != null:
+			bad_order.count = bad
+		invalid = scenario._military.submit([bad_order])
+		_expect("backend refuses malformed mobilization %s" % str(bad), not invalid.ok and invalid.code == "command_bad_mobilization")
+	workspace.select_chapter("forces")
+	var mobilization = workspace._mobilization
+	_expect("four executive estimates", recalled.mobilization_preview.size() == 4 and mobilization.visible
+		and recalled.mobilization_preview[0].target == recalled.effective_target)
+	mobilization._options[2].pressed.emit()
+	_expect("preview alone never submits", mobilization._pending == -1 and mobilization._confirm.visible
+		and "在职" in mobilization._detail.text and "口粮" in mobilization._detail.text)
+	mobilization._confirm.pressed.emit()
+	_expect("mobilization waits for sealed day", mobilization._pending == 2 and mobilization._due == 7
+		and scenario._military.country_snapshot(scenario._player).mobilization == 0)
+	workspace.select_chapter("armies")
 	reserve._transport[1].pressed.emit()
 	_expect("transport remains pending until publication", reserve._transport_pending == 1 and reserve._transport_due == 7
 		and scenario._military.country_snapshot(scenario._player).transport_policy == 2)
@@ -328,6 +345,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_publish_day(host, clock, 7)
 	_expect("contact expires on D7", await _wait_golden_read_boundary(host, scenario.economy, 7))
 	var dormant: Dictionary = scenario._military.country_snapshot(scenario._player)
+	_expect("D7 publishes mobilization only for the issuer", dormant.mobilization == 2
+		and dormant.effective_target == dormant.mobilization_preview[2].target
+		and scenario._military.country_snapshot(scenario._enemy).mobilization == 0)
 	_expect("D7 applies the new transport tier only to the issuing country", dormant.transport_policy == 1
 		and scenario._military.country_snapshot(scenario._enemy).transport_policy == 2)
 	_expect("D7 applies the new reserve only to the issuing country", dormant.reserve_policy == 3

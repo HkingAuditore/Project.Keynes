@@ -330,14 +330,6 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
 
 namespace {
 
-int32_t cell_training_speed_q16(const MilitaryCatalog &c, const MilitaryCellState *st) {
-    if (!st || st->college_tier < 0) return MILITARY_Q16;
-    int32_t speed = 0;
-    if (!barracks_speed_index_matches(c, st->college_tier, &speed)) return MILITARY_Q16;
-    if (st->disrepair) speed = MILITARY_Q16 + (speed - MILITARY_Q16) / 2;
-    return speed > 0 ? speed : MILITARY_Q16;
-}
-
 void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &order,
                               int16_t quality_q8, int32_t kit_q16, uint16_t partial_equipment) {
     int64_t left = order.count;

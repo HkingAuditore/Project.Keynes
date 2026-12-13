@@ -339,6 +339,14 @@ struct MilitaryArea {
 struct MilitaryCountryPolicy {
     uint8_t target_mode = 0;            // 0 headcount, 1 budget
     int64_t target_value = 0;           // heads or MONEY_SCALE/day
+    struct MobilizationPreview {
+        int64_t target = 0, recruits = 0, employed = 0, release = 0, field_limit = 0;
+        int64_t daily_cost_delta = 0, ration_delta = 0, training_days = 0;
+        bool cash_short = false, ration_short = false, posts_short = false;
+    };
+    std::array<MobilizationPreview, 4> preview{}; // publication only
+    bool preview_ready = false;
+    int64_t enlisting_heads = 0, outgoing_heads = 0; // unsettled occupation changes, publication only
     int64_t standing_target = 0; // budget hysteresis before mobilization
     uint8_t mobilization = 0, prewar_mobilization = 0, wartime = 0, demobilizing = 0;
     int64_t effective_target = 0;       // heads

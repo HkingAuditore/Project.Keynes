@@ -94,3 +94,22 @@ func _inspect(offset: int) -> void:
 	if index < _rows.size():
 		var item: Dictionary = _rows[index]
 		inspect.emit(_country, item.war_id, item.front_id, item.code)
+
+
+func route(host, country: int, war: int, front: int, code: String) -> void:
+	# A coalesced model refresh may already contain a newer publication than
+	# the button. Do not redirect a stale alert to a different line or player.
+	var snap: Dictionary = host._vm.snapshot()
+	if not host._vm.available() or snap.get("country") != country or host._chapter != "overview":
+		return
+	for item in snap.get("front_alerts", []):
+		if item.war_id != war or item.front_id != front or item.code != code:
+			continue
+		if code == "supply":
+			for line in snap.get("fronts", []):
+				if line.war_id == war and line.front_id == front and line.active:
+					host.open_logistics(front)
+					return
+		else:
+			host.open_front_command(war, front)
+		return

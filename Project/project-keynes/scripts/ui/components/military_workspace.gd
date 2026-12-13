@@ -26,6 +26,7 @@ const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
 var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
+var _mobilization := preload("res://scripts/ui/components/military/military_mobilization_panel.gd").new()
 var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
 var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
 var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
@@ -122,6 +123,9 @@ func _ready() -> void:
 	_corps_page.visible = false
 	_corps_page.submit = _request
 	_corps_page.deployment_requested.connect(_deploy_corps)
+	_mobilization.submit = _request
+	%ForcesPage.add_child(_mobilization)
+	%ForcesPage.move_child(_mobilization, 0)
 	_reserve.open_front.connect(open_front_command)
 	_reserve.submit = _request
 	%ArmiesPage.add_child(_reserve)
@@ -624,22 +628,7 @@ func _changed(key: String, value) -> bool:
 # ── overview ────────────────────────────────────────────────────────────
 
 func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
-	# A coalesced model refresh may already contain a newer publication than
-	# the button. Do not redirect a stale alert to a different line or player.
-	var snap: Dictionary = _vm.snapshot()
-	if not _vm.available() or snap.get("country") != country or _chapter != "overview":
-		return
-	for item in snap.get("front_alerts", []):
-		if item.war_id != war or item.front_id != front or item.code != code:
-			continue
-		if code == "supply":
-			for line in snap.get("fronts", []):
-				if line.war_id == war and line.front_id == front and line.active:
-					open_logistics(front)
-					return
-		else:
-			open_front_command(war, front)
-		return
+	_alerts.route(self, country, war, front, code)
 
 
 func _refresh_overview() -> void:
@@ -683,6 +672,7 @@ func _on_kpi_input(event: InputEvent, target_chapter: String) -> void:
 # ── forces ──────────────────────────────────────────────────────────────
 
 func _refresh_forces() -> void:
+	_mobilization.refresh(_vm)
 	_forces = ForceTarget.apply_pending_forces(self, _vm.build("forces"))
 	var snapshot_mode := int(_forces.get("target_mode", 0))
 	var raw := float(_forces.get("target_value", 0))

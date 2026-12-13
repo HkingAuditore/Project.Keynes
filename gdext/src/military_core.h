@@ -251,6 +251,8 @@ public:
     // that only touched the lots would leave ghosts behind.
     void emit_army_personnel_loss(int32_t army_slot, int32_t cell, int64_t lane_count,
                                   int64_t dead_count, std::vector<MilitaryIntent> &out);
+    int64_t mobilized_target(int32_t slot, uint8_t tier) const;
+    void prepare_mobilization_preview(); // publication copy only
     void update_force_targets(const MilitaryWorldDigest &digest);
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_training(const MilitaryWorldDigest &digest);

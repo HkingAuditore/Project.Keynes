@@ -615,6 +615,12 @@ static func session_model(session) -> Dictionary:
 		"priority": 2, "activity": 1, "actual_heads": 4200, "target_heads": 5000, "incoming_heads": 300,
 		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 5000])}]
 	snap.reserve_options = PackedInt32Array([5, 10, 20, 30])
+	snap.mobilization = 0
+	snap.mobilization_preview = []
+	for target in [22000, 27500, 33000, 44000]:
+		snap.mobilization_preview.append({"target": target, "recruits": 3360, "employed": 850, "release": 0,
+			"field_limit": 22000, "daily_cost_delta": 8900000, "ration_delta": 3360, "training_days": 16,
+			"cash_short": false, "ration_short": true, "posts_short": target > 22000})
 	snap.reserve_policy = 1
 	snap.transport_policy = 2
 	snap.reserve_coverage = [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "weakest_cell": 1460, "least_days": 2}]

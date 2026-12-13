@@ -486,20 +486,7 @@ static func is_milestone_technology(technology_id: StringName) -> bool:
 
 
 static func _confirmation_error_message(reason: String) -> String:
-	match reason:
-		"era_reward_offer_generation_stale":
-			return "这组时代奖励已过期，请查看当前候选。"
-		"era_reward_choice_invalid":
-			return "这个时代奖励选项无效。"
-		"family_founding_offer_missing", "family_founding_offer_stale":
-			return "这组家族候选已过期，请查看当前候选。"
-		"family_founding_offer_already_chosen":
-			return "这组家族候选已经选择。"
-		"family_founding_offer_not_player":
-			return "只能选择本国地块的家族候选。"
-		"family_founding_choice_invalid":
-			return "这个家族扶持选项无效。"
-	return reason
+	return PlayerCommandValidation._confirmation_error_message(reason)
 
 
 func _tax_item_exists(facade, kind: int, item_id: StringName) -> bool:

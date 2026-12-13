@@ -5,6 +5,16 @@ using namespace mil;
 
 // ============================================================== force targets
 
+int64_t MilitaryCore::mobilized_target(int32_t s, uint8_t tier) const {
+    const auto &p = _policies[s];
+    const auto &bands = _catalog.mobilization_bp;
+    size_t band = 0;
+    while (band + 5 < bands.size() && bands[band + 5] <= militia_era(s)) band += 5;
+    const int64_t bp = bands[band + 1 + tier];
+    return p.standing_target > mul_div(INT64_MAX, 10000, bp)
+        ? INT64_MAX : mul_div(p.standing_target, bp, 10000);
+}
+
 void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
         MilitaryCountryPolicy &p = _policies[slot];
@@ -29,12 +39,7 @@ void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
         // Hysteresis belongs to the unscaled budget, never yesterday's wartime strength.
         if (!p.target_mode || !old || target - old > old / 50 || old - target > old / 50)
             p.standing_target = target;
-        const auto &bands = _catalog.mobilization_bp;
-        size_t band = 0;
-        while (band + 5 < bands.size() && bands[band + 5] <= militia_era(s)) band += 5;
-        const int64_t bp = bands[band + 1 + p.mobilization];
-        p.effective_target = p.standing_target > mul_div(INT64_MAX, 10000, bp)
-            ? INT64_MAX : mul_div(p.standing_target, bp, 10000);
+        p.effective_target = mobilized_target(s, p.mobilization);
         if (heads <= p.effective_target) p.demobilizing = 0;
     }
 }
