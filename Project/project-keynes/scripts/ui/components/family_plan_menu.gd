@@ -8,6 +8,7 @@ var _fixed_revision := -2
 const Copy = preload("res://scripts/family/family_build_copy.gd")
 const LAYERS := ["开拓路线", "家族分布", "目标适配", "联动来源"]
 signal registry_requested
+signal branch_previewed(stable: int, source: int, handle: int)
 signal comparison(stable: int, source: int, handle: int, caption: String)
 var layer := 0
 var plans: Array[Dictionary] = []
@@ -25,6 +26,7 @@ var _hover_key: Array = []
 var _hover_timer := Timer.new()
 var _hover_token := 0
 var _preview_key := ""
+var _shown_key := ""
 var _roster := {}
 var _branches := {}
 var _terms := {}
@@ -44,6 +46,7 @@ func publish_registry(view: Dictionary) -> void:
 func _refresh_rows() -> void:
 	if not panel.visible or panel._current_tab != "quotes": return
 	_refresh_seal()
+	_sync_branch()
 	if panel._target_cell < 0 and not panel._selected_quote.is_empty():
 		var city := source_city(panel._selected_quote, panel._source_city.text)
 		if panel._state.source_pick_button.text != city:
@@ -55,6 +58,23 @@ func _refresh_rows() -> void:
 		var rows := source_rows()
 		for key in panel._quote_row_refs:
 			panel._quote_row_refs[key].show_source_branch(rows.get(key, {}))
+
+func display_branch(quote: Dictionary = {}) -> void:
+	# The initial empty guide is painted before the menu binds to the panel.
+	if panel == null: return
+	_shown_key = panel._quote_key(quote) if not quote.is_empty() else ""
+	_sync_branch()
+
+func _sync_branch() -> void:
+	var quote: Dictionary = panel._selected_quote
+	var selected: bool = not _shown_key.is_empty() and panel.visible and panel._current_tab == "quotes" \
+		and panel._quote_key(quote) == _shown_key
+	var label: Label = panel._state.family_step_label
+	label.visible = not selected
+	panel._state.family_step_icon.visible = not selected
+	label.get_node("../Arrow2").visible = not selected
+	var row: Dictionary = source_rows().get(_shown_key, {}) if selected else {}
+	branch_previewed.emit(row.get("stable_id", 0), quote.get("source_cell", -1), quote.get("family_handle", 0))
 
 func preview_seal(quote: Dictionary) -> void:
 	_preview_key = panel._quote_key(quote) if not quote.is_empty() else ""
@@ -106,6 +126,7 @@ func source_terms(key: String, rows: Dictionary) -> String:
 
 func _watch_frame() -> void:
 	set_process(panel.visible)
+	if not panel.visible: display_branch()
 
 func bind(host) -> void:
 	panel = host
@@ -299,6 +320,7 @@ func matches_draft(detail: Dictionary, quote: Dictionary) -> bool:
 	return true
 
 func leave_comparison() -> void:
+	display_branch()
 	hover_cell(-1)
 	preview({})
 	# Pending dispatch belongs to its target and remains marked in the draft menu.

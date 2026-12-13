@@ -64,6 +64,8 @@ func toggle(model: Dictionary) -> void:
 		if pin.cell == data.cell:
 			unpin(id)
 			return
+		pin.compact = false
+		pin.peek = false
 		pin.cell = data.cell
 		pin.placement = ""
 		pin.previous = {}
@@ -78,12 +80,17 @@ func toggle(model: Dictionary) -> void:
 		capacity_reached.emit()
 		return
 	var paper := PinCard.instantiate() as PanelContainer
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("f5e5c9f6")
-	style.border_color = Color("956836")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(5)
-	style.set_content_margin_all(6)
+	var style := StyleBoxTexture.new()
+	style.texture = preload("res://assets/ui/family_folio/register_slip.webp")
+	style.texture_margin_left = 92
+	style.texture_margin_right = 42
+	style.texture_margin_top = 14
+	style.texture_margin_bottom = 28
+	style.content_margin_left = 22
+	style.content_margin_right = 27
+	style.content_margin_top = 10
+	style.content_margin_bottom = 14
+	paper.custom_minimum_size.x = 311
 	paper.add_theme_stylebox_override("panel", style)
 	add_child(paper)
 	var top := paper.get_node("Column/Top")
@@ -99,12 +106,17 @@ func toggle(model: Dictionary) -> void:
 	summary.add_theme_font_size_override("font_size", 14)
 	var bar := paper.get_node("Column/Bar") as HBoxContainer
 	var title := button(top.get_node("Title"), String(model.header.name) + " · " + str(model.header.prestige_level), func():
-		summary.visible = not summary.visible
-		bar.visible = summary.visible
+		var pin: Dictionary = pins[id]
+		if pin.compact: pin.peek = not pin.peek
+		else: pin.folded = not pin.folded
+		_render_pin(pin)
 		call_deferred("reset_size"))
+	title.flat = true
+	title.add_theme_font_override("font", preload("res://assets/fonts/muyao/display_handwritten.tres"))
+	title.add_theme_font_size_override("font_size", 19)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.clip_text = true
-	button(top.get_node("Remove"), "×", unpin.bind(id))
+	button(top.get_node("Remove"), "×", unpin.bind(id)).flat = true
 	var cell := int(data.cell)
 	var family := int(data.family_handle)
 	var row_id := String(model.row_id)
@@ -114,7 +126,8 @@ func toggle(model: Dictionary) -> void:
 		hud._player_controller.select_cell(hud._map.cell_at(pins[id].cell))
 		hud.call_deferred("_on_object_details_requested", {"kind":"family", "row_id":row_id}))
 	button(bar.get_node("Plan"), "布局", func(): hud._on_family_colonization_requested(family, pins[id].cell))
-	pins[id] = {"title":title, "crest":crest, "level":int(model.header.prestige_level), "node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
+	pins[id] = {"compact":false, "peek":false, "folded":false, "bar":bar,
+		"title":title, "crest":crest, "level":int(model.header.prestige_level), "node":paper, "label":summary, "cell":cell, "family":family, "name":model.header.name, "previous":{}}
 	pins_changed.emit(PinAction.cells(pins))
 	show_effects(pins[id], data.effects)
 	if registry != null: sync_pins(last_view, false)
@@ -218,6 +231,7 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 			if history.size() > 20: history.pop_back()
 			pin.label.modulate = Color("db8037")
 			pin.label.create_tween().tween_property(pin.label, "modulate", Color.WHITE, 1.4)
+	pin.live = "\n".join(Copy.build_lines(build))
 	pin.body = "\n".join(lines)
 	_render_pin(pin)
 
@@ -232,10 +246,28 @@ func place(stable: int, source: int, handle: int, caption: String) -> void:
 		_render_pin(pin)
 	if changed: call_deferred("reset_size")
 
+# A preview temporarily takes over the rule text, not the user's fold preference.
+func preview_branch(stable: int, source: int, handle: int) -> void:
+	for id in pins:
+		var pin: Dictionary = pins[id]
+		var same: bool = id == stable and pin.cell == source and pin.family == handle
+		if pin.compact == same: continue
+		pin.compact = same
+		pin.peek = false
+		_render_pin(pin)
+		call_deferred("reset_size")
+
 func _render_pin(pin: Dictionary) -> void:
 	var prefix := String(pin.get("placement", ""))
-	pin.label.text = pin.body if prefix.is_empty() else prefix + "\n" + pin.body
-	pin.label.tooltip_text = pin.label.text + "\n" + "\n".join(history)
+	var resting: bool = pin.compact and not pin.peek
+	var body := String(pin.live if resting else pin.body)
+	if not resting and not prefix.is_empty(): body = prefix if body.is_empty() else prefix + "\n" + body
+	pin.label.text = body
+	pin.label.tooltip_text = body + "\n" + "\n".join(history)
+	var expanded: bool = pin.peek if pin.compact else not pin.folded
+	pin.label.visible = not body.is_empty() and (expanded or (resting and not pin.folded))
+	pin.bar.visible = expanded
+	pin.bar.get_node("Plan").visible = not pin.compact
 
 func bind_registry() -> void:
 	registry = preload("res://scenes/ui/family_registry.tscn").instantiate()
@@ -285,11 +317,14 @@ func read_registry() -> void:
 	last_view = view
 	var activations := {}
 	var records := monitor.observe(view, pins, activations)
+	for record in records:
+		history.push_front(record)
+		if history.size() > 20: history.pop_back()
+	# First application can unfold a previously empty status line in this same frame.
+	sync_pins(view, not is_processing())
 	var news: Array[String] = []
 	for i in records.size():
 		if not activations.has(i) or not _activation_on_card(activations[i]): news.append(records[i])
-		history.push_front(records[i])
-		if history.size() > 20: history.pop_back()
 	if not news.is_empty():
 		notice.text = news[0] + ("\n另有 %d 条" % (news.size() - 1) if news.size() > 1 else "")
 		notice.modulate.a = 1
@@ -299,7 +334,6 @@ func read_registry() -> void:
 		notice_tween.tween_interval(4)
 		if not UIAnimation.reduced_motion(): notice_tween.tween_property(notice, "modulate:a", 0, 0.3)
 		notice_tween.tween_callback(notice.hide)
-	sync_pins(view, not is_processing())
 	if registry.visible: registry.present(last_view, pins, history)
 
 # Only suppress the duplicate banner for this visible branch. Milestones,

@@ -689,6 +689,7 @@ static func _refresh_route_stepper(host, source_name: String, family_name: Strin
 		UITokens.DOSSIER_OXBLOOD if not host._selected_quote.is_empty() else UITokens.ARCHIVE_INK_MUTED)
 	host._set_shell_icon(host._state.target_step_icon, &"system.target",
 		UITokens.DOSSIER_BRASS if host._target_cell >= 0 else UITokens.ARCHIVE_INK_MUTED)
+	host._state.family_step_icon.visible = host._state.family_step_label.visible
 
 
 static func _tint_step(host, button: Button, active: bool, chosen: bool) -> void:

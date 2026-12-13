@@ -1,6 +1,7 @@
 extends RefCounted
 
 static func _paint_waiting_guide(host) -> void:
+	host._plans.display_branch()
 	host._show_preview_cards(true, false, false, false, false)
 	if host._directory_mode and host._target_cell >= 0:
 		host._state.guide_title.text = "目的地"
@@ -76,6 +77,7 @@ static func _paint_identity_card(host, quote: Dictionary, branch: Dictionary, ho
 		var effects_pending := _is_read_pending(eff_dict) or traits_pending
 		var has_traits := not (traits.get("display_names", PackedStringArray()) as PackedStringArray).is_empty()
 		var has_effects := not (eff_dict.get("effect_display_names", PackedStringArray()) as PackedStringArray).is_empty()
+		host._plans.display_branch(quote if has_effects and not effects_pending and eff_dict.get("branch_read_ok", true) else {})
 		quick_read.visible = not caravan and (traits_pending or effects_pending or has_traits or has_effects)
 	if host._state.preview_facts != null:
 		host._state.preview_facts.visible = false

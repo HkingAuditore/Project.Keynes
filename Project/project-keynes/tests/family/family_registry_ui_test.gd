@@ -121,6 +121,20 @@ func run() -> void:
 	book.choose(0, "钉选")
 	check(board.pins.has(1), "pin from national registry")
 	check(board.pins[1].label.text.contains("15次") and board.pins[1].label.text.contains("3%"), "pin keeps the condition and reward visible")
+	var pinned: Dictionary = board.pins[1]
+	board.preview_branch(1, pinned.cell + 1, pinned.family)
+	check(pinned.label.visible, "another city never folds the pinned branch")
+	board.preview_branch(1, pinned.cell, pinned.family + 1)
+	check(pinned.label.visible, "another family never folds the pin")
+	board.preview_branch(1, pinned.cell, pinned.family)
+	check(not pinned.label.text.contains("15次") and pinned.label.text.contains("12/15"), "retain live progress without repeating the rule")
+	board.preview_branch(0, -1, 0)
+	check(pinned.label.text.contains("15次"), "leaving preview restores the rule")
+	pinned.title.pressed.emit()
+	board.preview_branch(1, pinned.cell, pinned.family)
+	board.preview_branch(0, -1, 0)
+	check(not pinned.label.visible, "manual fold survives a planning round trip")
+	pinned.title.pressed.emit()
 	var city := preload("res://scenes/ui/family_list.tscn").instantiate() as FamilyList
 	root.add_child(city)
 	var home: Dictionary = view.branches[0].duplicate()
@@ -286,6 +300,21 @@ func run() -> void:
 	book.state.select(5)
 	book.reset_filter(0)
 	check(book.filtered.size() == 3 and book.filtered[0].cell == 301, "pinned-only filter selects specific branches")
+	board.clear_session()
+	var single := other.duplicate(true)
+	single.build = {"rows":[]}
+	view.branches = [single]
+	view.day = 10
+	board.open_registry()
+	book.choose(0, "钉选")
+	board.preview_branch(id, single.cell, single.family_handle)
+	check(not board.pins[id].label.visible, "resting slip has no status before first application")
+	view.day = 11
+	single.build.applied_keys = single.effect_keys
+	single.build.applied_names = single.names
+	board.read_registry()
+	check(board.pins[id].label.is_visible_in_tree() and "已生效" in board.pins[id].label.text
+		and not board.notice.visible and board.history.size() == 1, "new status replaces the banner even on the first visible frame")
 	board.clear_session()
 	book.queue_free()
 	board.queue_free()

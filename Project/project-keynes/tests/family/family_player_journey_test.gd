@@ -153,7 +153,17 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	planner._search.text_changed.emit("")
 	ui.notify_committed_day()
 	check(not board.is_processing(), "paused map does not poll the next uncommitted calendar day")
+	var slip: Dictionary = board.pins[expected]
+	check(not planner._state.family_step_label.is_visible_in_tree() and planner._preview_title.is_visible_in_tree()
+		and not planner._state.family_step_icon.is_visible_in_tree(),
+		"the route does not repeat the selected preview title")
+	check(not slip.label.is_visible_in_tree() and not slip.node.get_node("Column/Bar/Plan").is_visible_in_tree(),
+		"matching source pin rests while the full rule is already visible")
+	check(slip.node.get_theme_stylebox("panel") is StyleBoxTexture, "pin uses a paper slip")
 	await capture("04-plan")
+	slip.title.pressed.emit()
+	check(slip.label.is_visible_in_tree() and slip.label.text.contains(base_rule), "can reopen a resting pin")
+	slip.title.pressed.emit()
 	check(not board.get_global_rect().intersects(planner.get_global_rect()), "pin avoids planning panel")
 	if OS.get_environment("PK_FAMILY_DISPATCH") == "1":
 		planner._state.resource_lens_button.button_pressed = not lens_before

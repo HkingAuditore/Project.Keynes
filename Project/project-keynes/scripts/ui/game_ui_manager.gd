@@ -34,6 +34,7 @@ func _ready() -> void:
 	_family_pins.resized.connect(_place_family_pins)
 	get_viewport().size_changed.connect(_place_family_pins)
 	if _colonization_panel != null:
+		_colonization_panel._plans.branch_previewed.connect(_family_pins.preview_branch)
 		_colonization_panel._plans.comparison.connect(_family_pins.place)
 		_family_pins.registry_updated.connect(_colonization_panel._plans.publish_registry)
 		_colonization_panel.visibility_changed.connect(_place_family_pins)
