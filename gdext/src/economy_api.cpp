@@ -9,6 +9,7 @@ namespace economy_api { bool military_personnel_receipt(const NativeEconomyRunti
 namespace economy_api { bool military_purchase_receipt(const NativeEconomyRuntime &e, int64_t s, int64_t &q, int64_t &c) { return e.military_purchase_receipt(s, q, c); } }
 namespace economy_api {
 
+void retire_military_forecasts(NativeEconomyRuntime &economy, const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations) { economy.retire_military_forecasts(active, generations); }
 void serve_read_view(NativeEconomyRuntime &economy, bool requested) { economy.serve_read_view(requested); }
 std::vector<RuntimeGdpCell> capture_settlement_output(
         const NativeEconomyRuntime &economy, uint64_t country) {

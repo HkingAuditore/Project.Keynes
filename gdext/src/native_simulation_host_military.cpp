@@ -2,6 +2,7 @@
 #include "native_simulation_day_context.h"
 #include "native_simulation_host_military.h"
 #include "pk_log.h"
+#include "economy_api.h"
 #include "runtime_vision.h"
 #include "world_ext.h"
 
@@ -152,6 +153,10 @@ const char *NativeSimulationHost::stage_military(DayExecution &day) {
         _requested_authority_mask.load(std::memory_order_acquire) != RUNTIME_ALL_DOMAIN_MASK) return nullptr;
     auto &military = *_executor_military;
     military.country_state = _country_pod_authority.borrow_state();
+    if (military._economy_runtime && military.country_state) {
+        economy_api::retire_military_forecasts(*military._economy_runtime,
+            military.country_state->country_active, military.country_state->country_generation);
+    }
     military._modifier_runtime = _economy_modifier_view;
     const auto index = day.plan.context.day;
     if (day.environment != nullptr) {

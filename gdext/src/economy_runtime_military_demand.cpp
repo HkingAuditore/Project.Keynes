@@ -52,6 +52,19 @@ int64_t NativeEconomyRuntime::epoch_military_demand_daily_for_market(
     return demand_quantity(_epoch_military_demand_by_market, market, good);
 }
 
+// A forecast can be admitted before Country retires its owner on the same
+// day. Prune only retired identities at the committed boundary. A market
+// changing hands does not erase a valid owner, and receipts still need ACK.
+void NativeEconomyRuntime::retire_military_forecasts(
+        const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations) {
+    _pending_commands.erase_if([&](const Command &cmd) {
+        if (cmd.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND || cmd.i32_0 < 0) return false;
+        const auto slot = static_cast<uint32_t>(cmd.target_handle);
+        return slot < active.size() && slot < generations.size() &&
+            (!active[slot] || generations[slot] != uint32_t(cmd.target_handle >> 32));
+    });
+}
+
 void NativeEconomyRuntime::refresh_epoch_military_demand(int64_t day) {
     _epoch_military_demand_by_cell.clear();
     _epoch_military_demand_by_market.clear();

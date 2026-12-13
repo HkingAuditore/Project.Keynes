@@ -655,6 +655,7 @@ bool set_cell_tag_override_for_test(NativeEconomyRuntime &economy, const std::st
 void clear_cell_tag_overrides_for_test(NativeEconomyRuntime &economy);
 
 // ---- State building and procurement bindings (world_ext_economy.cpp, world_ext_military.cpp)
+void retire_military_forecasts(NativeEconomyRuntime &economy, const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations);
 bool military_personnel_receipt(const NativeEconomyRuntime &economy, int64_t request, int32_t opcode, int64_t &heads);
 bool military_purchase_receipt(const NativeEconomyRuntime &economy, int64_t sequence, int64_t &quantity, int64_t &cash);
 bool military_read_state_buildings(const NativeEconomyRuntime &economy, std::vector<int32_t> &out_cells, std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles, std::vector<int64_t> &out_units);
