@@ -266,6 +266,11 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	workspace.set_model({"military": {"snapshot": deployed, "available": true, "map": map,
 		"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
 	workspace.select_chapter("war")
+	var periods: Array = deployed.fronts[0].get("periods", [])
+	_expect("D5 battle report stops at publication and excludes an invented prior period", periods.size() == 2
+		and periods[0].last == 5 and periods[0].samples > 0 and periods[0].heads == 0 and periods[0].ration_q16 == -1
+		and not periods[1].samples and command._report.visible and "截至第 5 日" in command._report._trend.text
+		and "上期" not in command._report._trend.text)
 	_expect("assigned corps can be recalled even if contact is interrupted", not command._recall.disabled)
 	clock.current_day = 6.0
 	_expect("workspace explains the reset and offers only the new candidate", command._objective.selected == 0

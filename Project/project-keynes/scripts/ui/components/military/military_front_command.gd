@@ -19,6 +19,7 @@ var _landmarks := {}
 var _supply := OptionButton.new()
 var _front := OptionButton.new()
 var _corps := OptionButton.new()
+var _report := preload("res://scripts/ui/components/military/military_front_report.gd").new()
 var _summary := Label.new()
 var _status := Label.new()
 var _feedback := Label.new()
@@ -79,6 +80,7 @@ func _ready() -> void:
 	deployment.add_child(_recall)
 	body.add_child(_status)
 	body.add_child(_feedback)
+	body.add_child(_report)
 	for label in [_summary, _status, _feedback]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback.theme_type_variation = &"PKDossierCaption"
@@ -102,6 +104,7 @@ func _options(choice: OptionButton, entries: Dictionary) -> void:
 
 func refresh(vm, war: int) -> void:
 	var snap: Dictionary = vm.snapshot()
+	_report.set_war(vm, war)
 	if _nation != int(snap.get("country", 0)):
 		_nation = int(snap.get("country", 0))
 		_front.clear()
@@ -188,6 +191,7 @@ func _show_selection() -> void:
 	for index in _orders.size():
 		_orders[index].disabled = not line.active or (index == line.order and not line.get("merged_from", 0))
 	var selected: Dictionary = _groups.get(_id(_corps), {})
+	_report.show_line(line, selected)
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
 	_recall.disabled = selected.is_empty() or not selected.front_id
 	if selected.is_empty():

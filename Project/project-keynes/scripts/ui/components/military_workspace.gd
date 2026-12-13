@@ -127,6 +127,7 @@ func _ready() -> void:
 	%ArmiesPage.add_child(_reserve)
 	%ArmiesPage.move_child(_reserve, 0)
 	_front_command.submit = _request
+	_front_command._report.bind_workspace(self)
 	%WarPage.add_child(_front_command)
 	%WarPage.move_child(_front_command, %WarGrid.get_index() + 1)
 	_front_command.visible = false

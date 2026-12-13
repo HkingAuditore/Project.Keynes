@@ -604,6 +604,10 @@ static func session_model(session) -> Dictionary:
 			"local_orders": 120, "remaining": 280, "reasons": {"lift": 280}}]},
 		{"war_id": 7, "front_id": 32, "active": true, "edges": 1, "order": 0,
 		"supply_priority": 1, "assigned_corps": 0, "uncovered": true}]
+	snap.fronts[0].period_days = 14
+	snap.fronts[0].periods = [{"samples": 14, "last": 415, "control": -3, "arrivals": 840, "losses": 1260,
+		"heads": 4200, "organization_q16": 45875, "ration_q16": 41943, "short_days": 7, "ration_days": 12},
+		{"samples": 12, "last": 401, "heads": 4620, "organization_q16": 53740, "ration_q16": 53740}]
 	snap.front_alerts = [{"war_id": 7, "front_id": 32, "code": "uncovered", "level": 2},
 		{"war_id": 7, "front_id": 31, "code": "supply", "level": 1, "short_classes": 1,
 		"class_id": 0, "fulfilled": 850, "daily_need": 900}]

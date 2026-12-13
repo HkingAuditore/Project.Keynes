@@ -348,6 +348,14 @@ func _test_command_route() -> void:
 	workspace._corps_page._deployment.pressed.emit()
 	_expect(workspace.current_chapter() == "war" and workspace._front_command._id(workspace._front_command._front) == 31
 		and workspace._front_command._id(workspace._front_command._corps) == 101, "deployment carries corps and current line without submitting an order")
+	var bulletin = workspace._front_command._report
+	_expect("控制变化 -3 格" in bulletin._totals.text and "归队 840 人" in bulletin._totals.text
+		and "64%" in bulletin._trend.text and "82%" in bulletin._trend.text, "actual report and previous period stay separate")
+	bulletin._roster.pressed.emit()
+	_expect(workspace.current_chapter() == "corps" and workspace._corps_page._selected == 101, "report opens its selected corps")
+	workspace._corps_page._deployment.pressed.emit()
+	bulletin._supply.pressed.emit()
+	_expect(workspace.current_chapter() == "armies" and workspace._reserve._selected() == 31, "report opens its own supply line")
 	_expect(routes.open_military_dossier(host, "supply_front", 0) and workspace.current_chapter() == "armies"
 		and workspace._reserve._selected() == 32, "logistics edge opens the correct second supply report")
 	_expect(routes.open_military_dossier(host, "supply_corps", 101) and workspace._reserve._selected() == 31,
