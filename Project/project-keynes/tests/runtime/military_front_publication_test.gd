@@ -133,6 +133,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and country.fronts[0].defender_slot == enemy_slot and country.fronts[0].front_id == ids[0])
 	workspace.set_model({"military": {"snapshot": country, "available": true, "catalog": scenario._military.catalog(),
 		"map": map, "country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
+	workspace.select_chapter("overview")
+	_expect("backend publishes one severe alert per uncovered line, not per edge", country.get("front_alerts", []).size() == 1
+		and country.front_alerts[0].code == "uncovered" and country.front_alerts[0].level == 2
+		and workspace._alerts.visible and "严重" in workspace._alerts._labels[0].text)
+	workspace._alerts._actions[0].pressed.emit()
+	_expect("overview warning opens the matching command", workspace.current_chapter() == "war"
+		and workspace._front_command._id(workspace._front_command._front) == ids[0])
 	workspace.select_chapter("war")
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
@@ -250,6 +257,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("only the assigning country clears the coverage alert", deployed.fronts[0].get("uncovered") == false
 		and deployed.fronts[0].get("assigned_corps") == 1
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].get("uncovered") == true)
+	_expect("assignment replaces uncovered notice with a warning about actual personnel", deployed.front_alerts.size() == 1
+		and deployed.front_alerts[0].level == 1 and deployed.front_alerts[0].code == "understrength"
+		and our_map.front_map.staff_alert == PackedInt32Array([1]) and other_map.front_map.staff_alert == PackedInt32Array([2]))
 	_expect("D5 holds one stable assignment and one independent order", deployed.fronts.size() == 1
 		and deployed.fronts[0].order == 1 and deployed.corps[0].front_id == ids[0]
 		and scenario._military.country_snapshot(scenario._enemy).fronts[0].order == 0)
@@ -317,6 +327,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and scenario._military.country_snapshot(scenario._enemy).transport_policy == 2)
 	_expect("D7 applies the new reserve only to the issuing country", dormant.reserve_policy == 3
 		and dormant.reserve_target_days == 30 and scenario._military.country_snapshot(scenario._enemy).reserve_policy == 1)
+	_expect("dormant front also clears the overview list", dormant.front_alerts.is_empty())
 	_expect("dormant front suppresses the alert without losing its identity", dormant.fronts.size() == 1
 		and dormant.fronts[0].front_id == ids[0] and not dormant.fronts[0].active and not dormant.fronts[0].uncovered)
 	workspace.queue_free()

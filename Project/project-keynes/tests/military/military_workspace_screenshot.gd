@@ -600,10 +600,13 @@ static func session_model(session) -> Dictionary:
 	snap.front_edge_ids = PackedInt64Array([31, 31, 32])
 	snap.fronts = [{"war_id": 7, "front_id": 31, "active": true, "edges": 2, "order": 1,
 		"supply_priority": 2, "assigned_corps": 1, "objective_candidates": [1466],
-		"supply_flow": [{"class_id": 0, "requested": 900, "dispatched": 500,
+		"supply_flow": [{"class_id": 0, "daily_need": 900, "fulfilled": 850, "requested": 900, "dispatched": 500,
 			"local_orders": 120, "remaining": 280, "reasons": {"lift": 280}}]},
 		{"war_id": 7, "front_id": 32, "active": true, "edges": 1, "order": 0,
 		"supply_priority": 1, "assigned_corps": 0, "uncovered": true}]
+	snap.front_alerts = [{"war_id": 7, "front_id": 32, "code": "uncovered", "level": 2},
+		{"war_id": 7, "front_id": 31, "code": "supply", "level": 1, "short_classes": 1,
+		"class_id": 0, "fulfilled": 850, "daily_need": 900}]
 	snap.corps = [{"id": 101, "name": "北方军团", "front_id": 31, "closing": false,
 		"priority": 2, "activity": 1, "actual_heads": 4200, "target_heads": 5000, "incoming_heads": 300,
 		"army_handles": [0x100000001], "int_pairs": PackedInt32Array([0, 5000])}]

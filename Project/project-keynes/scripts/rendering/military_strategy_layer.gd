@@ -20,6 +20,7 @@ var _stamp := []
 var _tokens := {}
 var _groups := {}
 var _fronts := {}
+var _line_order := PackedInt32Array()
 var _anchors: Array[Vector2] = []
 var _ribbon: Array[Vector2] = []
 var _links: Array[Vector2] = []
@@ -75,7 +76,7 @@ func _unpack(feed) -> void:
 	var n: int = g.id.size()
 	var m: int = f.id.size()
 	if not _columns(g, ["cell", "activity", "organization_q16", "supply_q16"], n) \
-			or not _columns(f, ["war", "edge", "order", "objective", "priority", "assigned"], m) \
+			or not _columns(f, ["war", "edge", "order", "objective", "priority", "assigned", "staff_alert", "supply_alert"], m) \
 			or not _columns(g, ["offsets"], n + 1) or not g.get("members") is PackedInt64Array \
 			or not g.get("name") is PackedStringArray or g.name.size() != n \
 			or g.offsets[0] != 0 or g.offsets[n] != g.members.size() or f.get("classes") != GOODS.size():
@@ -113,7 +114,14 @@ func _unpack(feed) -> void:
 		if index < 0 or f.id[i] <= 0 or seen.has(f.id[i]) or f.id[i] != feed.front_ids[index] \
 				or f.war[i] != feed.front_wars[index] or f.order[i] < 0 or f.order[i] >= ORDERS.size():
 			return
+		if f.staff_alert[i] < 0 or f.staff_alert[i] > 2 or f.supply_alert[i] < 0 or f.supply_alert[i] > 2:
+			return
 		seen[f.id[i]] = true
+	_line_order.clear()
+	for level in [2, 1, 0]:
+		for i in m:
+			if maxi(f.staff_alert[i], f.supply_alert[i]) == level:
+				_line_order.append(i)
 	_tokens = known
 	_groups = g
 	_fronts = f
@@ -186,7 +194,7 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 			if pos.is_finite() and not pos in _anchors:
 				_anchors.append(pos)
 	if fronts:
-		for i in _fronts.id.size():
+		for i in _line_order:
 			_line(manager, i, chosen == _fronts.id[i])
 		if chosen:
 			var neighbors: PackedInt32Array = manager._map.neighbor_indices_packed()
@@ -223,18 +231,17 @@ func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
 func _logistics(manager) -> void:
 	var f := _fronts
 	var net := _network
-	for i in f.id.size():
+	for i in _line_order:
 		var cls: int = f.focus_class[i]
 		var detail := "无人覆盖" if f.assigned[i] == 0 else "暂无日需记录"
-		var alert: bool = f.assigned[i] == 0
+		var level := maxi(f.staff_alert[i], f.supply_alert[i])
 		if cls >= 0:
 			var k: int = i * GOODS.size() + cls
 			var need: int = f.daily[k]
 			var met: int = f.fulfilled[k]
 			detail = "%s %d/%d · %d%%" % [GOODS[cls], met, need, met * 100 / need]
-			alert = met < need
 		_place(_screen(manager.front_edge_anchor_world(f.edge[i])), "战线 #%d · 今日实供" % f.id[i], detail,
-			{"kind": "supply_front", "edge": f.edge[i]}, false, alert)
+			{"kind": "supply_front", "edge": f.edge[i]}, false, level > 0, false, level)
 	for i in net.cell.size():
 		var pos := _cell(manager, net.cell[i])
 		_link(manager, net.cell[i], net.depot[i], _links)
@@ -312,6 +319,15 @@ func _line(manager, i: int, focus: bool) -> void:
 		alert = "无人覆盖"
 	elif f.heads[i] == 0:
 		alert = "等待兵员"
+	elif f.supply_alert[i] == 2:
+		alert = "口粮断供"
+	elif f.supply_alert[i] == 1 and not _network.is_empty():
+		var cls: int = f.focus_class[i]
+		if cls >= 0:
+			var k: int = i * GOODS.size() + cls
+			alert = "%s实供 %d%%" % [GOODS[cls], f.fulfilled[k] * 100 / f.daily[k]]
+	elif f.staff_alert[i] == 1:
+		alert = "重度缺编"
 	else:
 		for cls in GOODS.size():
 			var k: int = i * GOODS.size() + cls
@@ -320,15 +336,18 @@ func _line(manager, i: int, focus: bool) -> void:
 				break
 	var title := "战线 #%d　%s" % [f.id[i], ORDERS[f.order[i]]]
 	var detail := "%d 人　%s" % [f.heads[i], alert if alert else "%d 个军团" % f.assigned[i]]
-	_place(pos, title, detail, pick, focus, not alert.is_empty())
+	_place(pos, title, detail, pick, focus, not alert.is_empty(), false, maxi(f.staff_alert[i], f.supply_alert[i]))
 	if f.objective[i] >= 0:
 		_place(_cell(manager, f.objective[i]), "目标 · 战线 #%d" % f.id[i], "地标 #%d" % f.objective[i], pick, focus, false, true)
 
 
-func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool, flag := false) -> void:
+func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus: bool, alert: bool, flag := false, level := 0) -> void:
 	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP or _view.size.x < 218:
 		return
 	var size := Vector2(164 if lod == Lod.LOD_AGGREGATE else 218, 44)
+	if level:
+		var width := UITokens.UI_FONT_BOLD.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		size.x = minf(_view.size.x, maxf(size.x, ceilf(width) + 50))
 	var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
 	var gap := size.y + 7
 	var left := -size.x / 2
@@ -353,7 +372,7 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 				break
 		if not overlaps:
 			labels.append({"rect": rect, "anchor": pos, "title": title, "detail": detail,
-				"pick": pick, "alert": alert, "focus": focus, "flag": flag})
+				"pick": pick, "level": level, "alert": alert, "focus": focus, "flag": flag})
 			return
 
 
@@ -401,10 +420,17 @@ func _draw() -> void:
 		var color := OXBLOOD if item.alert or item.focus else BRASS
 		draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color(0.08, 0.05, 0.02, 0.35))
 		draw_rect(rect, PAPER)
-		draw_rect(rect, color, false, 2 if item.focus else 1)
+		draw_rect(rect, color, false, 2 if item.focus or item.level == 2 else 1)
 		draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), color)
-		draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 17), item.title,
-			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16, 14, INK)
+		var inset := 10
+		if item.level:
+			var badge := OXBLOOD if item.level == 2 else Color("855810")
+			draw_rect(Rect2(rect.position + Vector2(8, 3), Vector2(30, 17)), badge)
+			draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(10, 16), "严重" if item.level == 2 else "警告",
+				HORIZONTAL_ALIGNMENT_LEFT, 28, 12, PAPER)
+			inset = 42
+		draw_string(UITokens.UI_FONT_BOLD, rect.position + Vector2(inset, 17), item.title,
+			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - inset - 6, 14, INK)
 		draw_string(UITokens.UI_FONT, rect.position + Vector2(10, 36), item.detail,
 			HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 16, 13, OXBLOOD if item.alert else INK)
 	draw_set_transform_matrix(Transform2D.IDENTITY)

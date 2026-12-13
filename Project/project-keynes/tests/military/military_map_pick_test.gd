@@ -352,6 +352,35 @@ func _test_command_route() -> void:
 		and workspace._reserve._selected() == 32, "logistics edge opens the correct second supply report")
 	_expect(routes.open_military_dossier(host, "supply_corps", 101) and workspace._reserve._selected() == 31,
 		"logistics corps goes to the supply report for its own line")
+	workspace.select_chapter("overview")
+	var alerts = workspace._alerts
+	_expect(alerts.visible and "严重" in alerts._labels[0].text and "850/900" in alerts._labels[1].text,
+		"overview presents both graded staffing and supply notices")
+	var crowded: Dictionary = host.model.military.snapshot.duplicate(true)
+	for i in 3:
+		var entry: Dictionary = crowded.front_alerts[1].duplicate()
+		entry.front_id = 100 + i
+		crowded.front_alerts.append(entry)
+	alerts.refresh(crowded)
+	alerts._next.pressed.emit()
+	_expect(alerts._page == 1 and "#101" in alerts._labels[0].text and not alerts._labels[2].get_parent().visible,
+		"paged notices show remaining lines exactly once")
+	var next_day := crowded.duplicate(true)
+	next_day.front_alerts[0]["daily_need"] = 40
+	alerts.refresh(next_day)
+	_expect(alerts._page == 1, "metric changes on another page do not interrupt reading")
+	alerts.refresh(host.model.military.snapshot)
+	alerts._actions[1].pressed.emit()
+	_expect(workspace.current_chapter() == "armies" and workspace._reserve._selected() == 31,
+		"supply warning opens the right report and not the command page")
+	workspace.select_chapter("overview")
+	var cleared: Dictionary = host.model.duplicate(true)
+	cleared.military.snapshot.front_alerts = []
+	workspace.refresh_model(cleared)
+	alerts._actions[0].pressed.emit()
+	_expect(workspace.current_chapter() == "overview", "stale notice cannot navigate during refresh coalescing")
+	workspace.set_model(cleared)
+	_expect(not alerts.visible, "clearing the condition automatically removes the notice")
 	host.opened = ""
 	_expect(not routes.open_military_dossier(host, "corps", 404) and host.opened.is_empty(), "missing corps does not open a different one")
 	host.sector.war_id = 8
@@ -416,6 +445,8 @@ func _test_strategy(ext: FakeExt) -> void:
 		"order": PackedInt32Array([1, 0]), "objective": PackedInt32Array([_cell_b, -1]),
 		"priority": PackedInt32Array([2, 1]), "heads": PackedInt64Array([120, 0]), "assigned": PackedInt32Array([1, 0]),
 		"classes": 6, "need": PackedInt64Array([90,0,0,0,0,0,0,0,0,0,0,0]), "gap": PackedInt64Array([40,0,0,0,0,0,0,0,0,0,0,0])}
+	frame.front_map.staff_alert = PackedInt32Array([0, 2])
+	frame.front_map.supply_alert = PackedInt32Array([1, 0])
 	frame.front_map.daily = PackedInt64Array([50,0,0,0,0,0,0,0,0,0,0,0])
 	frame.front_map.fulfilled = PackedInt64Array([23,0,0,0,0,0,0,0,0,0,0,0])
 	frame.front_map.focus_class = PackedInt32Array([0,-1])
@@ -444,6 +475,9 @@ func _test_strategy(ext: FakeExt) -> void:
 		var corps := 0
 		for item in layer.labels:
 			titles += item.title + item.detail
+			if item.level:
+				var width: float = UITokens.UI_FONT_BOLD.get_string_size(item.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+				_expect(width <= item.rect.size.x - 48, "severity badge must not clip the strategic order: " + item.title)
 			for other in layer.labels:
 				if not is_same(other, item):
 					_expect(not item.rect.intersects(other.rect), "strategy labels avoid one another")
@@ -451,7 +485,9 @@ func _test_strategy(ext: FakeExt) -> void:
 				corps += 1
 				var world: Vector2 = root.canvas_transform.affine_inverse() * item.rect.get_center()
 				_expect(_manager.pick_at_world(world).get("id") == 4294967297, "label picks stable 64-bit corps at zoom %s" % zoom)
-		_expect(corps == 1 and "口粮缺 40" in titles and "无人覆盖" in titles and "目标" in titles,
+		_expect(layer.labels[0].level == 2 and layer.labels[1].level == 1,
+			"severe line receives space before ordinary warnings and objective flags")
+		_expect(corps == 1 and "口粮实供 46%" in titles and "口粮缺 40" not in titles and "无人覆盖" in titles and "目标" in titles,
 			"simultaneous nearby fronts keep their warning and landmark at zoom %s: %s" % [zoom, titles])
 		_expect(("补给 75%" in titles) == (mode > 0) and ("组织度 50%" in titles) == (mode == 2), "zoom changes presentation only")
 		_expect((_manager.token_layer._vis[0] == 0) == (mode == 0) and _manager._feed.army_visible[0] == 1,
@@ -521,6 +557,13 @@ func _test_strategy(ext: FakeExt) -> void:
 	_manager._poll()
 	_expect(layer.labels.is_empty(), "unknown class cannot index into a neighboring front's daily use")
 	_manager.set_layer_visibility(&"logistics", false)
-	_expect(not layer.labels.is_empty(), "broken logistics does not hide valid command columns")
+	var recovered := ""
+	for label in layer.labels:
+		recovered += label.detail
+	_expect("口粮缺 40" in recovered, "broken logistics does not hide valid command columns and net gap")
+	frame.revision = 11
+	frame.front_map.staff_alert[0] = 3
+	_manager._poll()
+	_expect(layer.labels.is_empty(), "unknown severity cannot silently look healthy")
 	root.canvas_transform = original
 	root.size = old_size

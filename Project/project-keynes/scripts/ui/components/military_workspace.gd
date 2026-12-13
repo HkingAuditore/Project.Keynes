@@ -25,6 +25,7 @@ const SHORT_HEIGHT := 520.0
 const CHAPTER_NAV_MIN_WIDTH := 330.0
 const SMALL_BUTTON := Vector2(0, 28)
 
+var _alerts := preload("res://scripts/ui/components/military/military_alerts.gd").new()
 var _reserve := preload("res://scripts/ui/components/military/military_reserve_panel.gd").new()
 var _front_command := preload("res://scripts/ui/components/military/military_front_command.gd").new()
 var _corps_page := preload("res://scripts/ui/components/military/military_corps_page.gd").new()
@@ -113,6 +114,9 @@ var _summoned := false
 
 
 func _ready() -> void:
+	%OverviewPage.add_child(_alerts)
+	%OverviewPage.move_child(_alerts, 0)
+	_alerts.inspect.connect(_inspect_alert)
 	_pages["corps"] = _corps_page
 	%ArmiesPage.get_parent().add_child(_corps_page)
 	_corps_page.visible = false
@@ -618,7 +622,27 @@ func _changed(key: String, value) -> bool:
 
 # ── overview ────────────────────────────────────────────────────────────
 
+func _inspect_alert(country: int, war: int, front: int, code: String) -> void:
+	# A coalesced model refresh may already contain a newer publication than
+	# the button. Do not redirect a stale alert to a different line or player.
+	var snap: Dictionary = _vm.snapshot()
+	if not _vm.available() or snap.get("country") != country or _chapter != "overview":
+		return
+	for item in snap.get("front_alerts", []):
+		if item.war_id != war or item.front_id != front or item.code != code:
+			continue
+		if code == "supply":
+			for line in snap.get("fronts", []):
+				if line.war_id == war and line.front_id == front and line.active:
+					open_logistics(front)
+					return
+		else:
+			open_front_command(war, front)
+		return
+
+
 func _refresh_overview() -> void:
+	_alerts.refresh(_vm.snapshot())
 	var data: Dictionary = _vm.build("overview")
 	var kpis: Array = data.get("kpis", [])
 	var cards := _kpi_row.get_children()
@@ -631,7 +655,7 @@ func _refresh_overview() -> void:
 		_spend_bar.set_segments("日军费构成（30 日均）", data.spend, String(data.spend_total), true)
 
 	var insights: Array = data.insights
-	if insights.is_empty():
+	if insights.is_empty() and not _alerts.visible:
 		insights = [{"id": "ok", "text": "军备运转正常", "icon": "military.unit.line",
 			"accent": UITokens.DOSSIER_VERDIGRIS}]
 	if _changed("overview_insights", insights):
