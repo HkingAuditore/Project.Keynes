@@ -53,6 +53,7 @@
     bool vision_executor_active() const noexcept;
     godot::Dictionary submit_economy_boundary_request(std::shared_ptr<RuntimeEconomyBoundaryRequest> request);
     bool military_executor_active() const noexcept;
+    std::shared_ptr<const RuntimeMilitaryFrame> latest_military_frame() const;
     bool submit_military_commands(std::shared_ptr<MilitaryCommandBatch> batch);
     uint64_t allocate_command_request_id_for_ingress() override;
     void seed_events_ingress_cursor(int64_t next) noexcept {

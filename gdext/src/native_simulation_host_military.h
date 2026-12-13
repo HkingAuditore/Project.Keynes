@@ -62,31 +62,33 @@ struct MilitaryEconomyCommand {
     int64_t i64_1 = 0;
 };
 
+struct RuntimeMilitaryFrame {
+    std::shared_ptr<const MilitaryCore> view;
+    std::vector<uint8_t> archive;
+    int64_t state_hash = 0;
+    int64_t last_step_day = -1;
+    int64_t executor_day = -1;
+    int64_t published_day = -1;
+    std::vector<int32_t> owner_slots;
+    int64_t sequence = 0;
+    int64_t pending_intents = 0;
+    int64_t revision = 0;
+    int64_t event_cursor = 0;
+    int64_t event_tick = -1;
+    int64_t events_forwarded = 0;
+    bool lane_supported = false;
+    bool lane_pay_supported = false;
+    std::vector<int64_t> lane_population;
+    std::vector<int64_t> lane_funds;
+    godot::Dictionary result;
+};
+
 // The executor adapter composes the military core with the host’s peer ports.
 // On a formal world, the executor is the sole writer after startup.
 // The facade uses a published copy for inspection and rendering.
 class NativeMilitaryRuntime {
 public:
-    struct Published {
-        std::shared_ptr<const MilitaryCore> view;
-        std::vector<uint8_t> archive;
-        int64_t state_hash = 0;
-        int64_t last_step_day = -1;
-        int64_t executor_day = -1;
-        int64_t published_day = -1;
-        std::vector<int32_t> owner_slots;
-        int64_t sequence = 0;
-        int64_t pending_intents = 0;
-        int64_t revision = 0;
-        int64_t event_cursor = 0;
-        int64_t event_tick = -1;
-        int64_t events_forwarded = 0;
-        bool lane_supported = false;
-        bool lane_pay_supported = false;
-        std::vector<int64_t> lane_population;
-        std::vector<int64_t> lane_funds;
-        godot::Dictionary result;
-    };
+    using Published = RuntimeMilitaryFrame;
 
     NativeMilitaryRuntime();
     ~NativeMilitaryRuntime();
@@ -130,7 +132,7 @@ public:
     std::vector<uint8_t> encode_checkpoint() const;
     godot::Dictionary restore_checkpoint(const godot::PackedByteArray &bytes);
     godot::Dictionary restore(const godot::PackedByteArray &bytes);
-    void publish(godot::Dictionary report);
+    std::shared_ptr<const Published> prepare_frame(godot::Dictionary report) const;
     std::shared_ptr<const Published> read() const;
     bool forward_events(int64_t day, DCWorldExt *legacy = nullptr);
     const char *prepare_day(const RuntimeEnvironmentSnapshot &environment);
@@ -143,7 +145,6 @@ public:
     godot::Dictionary last_result;
 private:
     std::unique_ptr<MilitaryCore> _core;
-    std::shared_ptr<const Published> _published;
 public:
     // One submitted intent plus the identity needed to match its receipt on the
     // next military day.

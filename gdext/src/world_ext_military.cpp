@@ -147,7 +147,8 @@ void NativeMilitaryRuntime::prepare_exploration(int32_t player_slot,
     core().set_exploration_view(player_slot, explored.data(), explored.size(), day, revision);
 }
 
-void NativeMilitaryRuntime::publish(godot::Dictionary report) {
+std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::prepare_frame(
+        godot::Dictionary report) const {
     auto frame = std::make_shared<Published>();
     auto view = std::make_shared<MilitaryCore>(core());
     military_prepare_briefing(*view);
@@ -191,12 +192,11 @@ void NativeMilitaryRuntime::publish(godot::Dictionary report) {
         }
     }
     frame->result = std::move(report);
-    std::atomic_store_explicit(&_published, std::shared_ptr<const Published>(std::move(frame)),
-        std::memory_order_release);
+    return frame;
 }
 
 std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::read() const {
-    return std::atomic_load_explicit(&_published, std::memory_order_acquire);
+    return _runtime_host ? _runtime_host->latest_military_frame() : nullptr;
 }
 
 bool NativeMilitaryRuntime::forward_events(int64_t day, DCWorldExt *legacy) {

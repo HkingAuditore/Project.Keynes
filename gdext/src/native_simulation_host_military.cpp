@@ -56,6 +56,7 @@ void NativeSimulationHost::sample_narrative_military(NarrativeCountryView &out) 
 }
 
 void NativeSimulationHost::attach_military(std::shared_ptr<NativeMilitaryRuntime> military) {
+    _initial_military_frame.reset();
     _executor_military = std::move(military);
     if (_executor_military) {
         _executor_military->_runtime_host = this;
@@ -69,7 +70,7 @@ void NativeSimulationHost::attach_military(std::shared_ptr<NativeMilitaryRuntime
             const auto &frame = *_executor_vision->frame;
             _executor_military->prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
         }
-        _executor_military->publish(_executor_military->last_result);
+        _initial_military_frame = _executor_military->prepare_frame(_executor_military->last_result);
     }
 }
 
@@ -121,7 +122,13 @@ bool NativeSimulationHost::service_military_commands() {
             publish_boundary_command_result(row.command_name.c_str(), row.caller_sequence, std::move(result));
         }
     }
-    military.publish(military.last_result);
+    // Boundary admissions refresh the current day without advancing its generation.
+    // As in publish_day, the executor is the sole writer of the commit.
+    if (const auto current = std::atomic_load(&_latest_commit)) {
+        auto updated = std::make_shared<RuntimeCommit>(*current);
+        updated->military = military.prepare_frame(military.last_result);
+        std::atomic_store(&_latest_commit, std::shared_ptr<const RuntimeCommit>(std::move(updated)));
+    }
     return true;
 }
 
@@ -176,8 +183,13 @@ const char *NativeSimulationHost::stage_military(DayExecution &day) {
     return military.forward_events(index) ? nullptr : "military_events_submission_failed";
 }
 
-void NativeSimulationHost::publish_military_day() {
-    if (!military_executor_active()) return;
+std::shared_ptr<const RuntimeMilitaryFrame> NativeSimulationHost::latest_military_frame() const {
+    const auto commit = std::atomic_load_explicit(&_latest_commit, std::memory_order_acquire);
+    return commit ? commit->military : nullptr;
+}
+
+std::shared_ptr<const RuntimeMilitaryFrame> NativeSimulationHost::prepare_military_day() {
+    if (!military_executor_active()) return nullptr;
     auto &military = *_executor_military;
     // Vision is solved after movement. Publish today's explored claims and
     // use this exact frame for admission before the next military step.
@@ -185,7 +197,7 @@ void NativeSimulationHost::publish_military_day() {
         const auto &frame = *_executor_vision->frame;
         military.prepare_exploration(_executor_vision->player_slot, frame.explored, frame.day, frame.revision);
     }
-    military.publish(military.last_result);
+    return military.prepare_frame(military.last_result);
 }
 
 } // namespace pk

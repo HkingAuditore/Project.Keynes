@@ -81,6 +81,7 @@ TESTS = (
     "tests/runtime/runtime_executor_boundary_test.gd",
     "tests/runtime/runtime_review_military_test.gd",
     "tests/runtime/military_front_publication_test.gd",
+    "tests/runtime/military_atomic_publication_test.gd",
     "tests/runtime/military_corps_batch_test.gd",
     "tests/runtime/military_corps_personnel_test.gd",
     "tests/runtime/military_early_start_test.gd",

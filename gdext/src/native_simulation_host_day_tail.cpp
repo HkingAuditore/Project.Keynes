@@ -146,8 +146,8 @@ void NativeSimulationHost::publish_display_batch(std::shared_ptr<const RuntimeCo
     auto row = pack_record(record);
     // The generic business hash predates Military. Keep a diagnostic digest
     // per day, before a later frame replaces this one during batch delivery.
-    if (record.golden && _executor_military) {
-        const auto frame = _executor_military->read();
+    if (record.golden && commit) {
+        const auto &frame = commit->military;
         if (frame && frame->published_day == record.header.committed_day && !frame->archive.empty()) {
             uint64_t digest = 14695981039346656037ull;
             for (const auto byte : frame->archive) digest = (digest ^ byte) * 1099511628211ull;

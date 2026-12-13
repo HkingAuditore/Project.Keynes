@@ -67,6 +67,8 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 军事时代：`military_catalog_support.gd` 校验里程碑，`world_ext_military_digest.cpp` 读取 Country 已完成科技，`military_core_section_day.inc` 更新民兵能力。检查 `military_supply_catalog_test.gd`、`military_era_progression_test.gd` 与 `military_era_replay_test.gd`。
 
+军事发布：`native_simulation_host_military.cpp::prepare_military_day` → `runtime_pod_protocol.h::RuntimeCommit.military` → `native_simulation_host_commands.cpp::publish_day` → `world_ext_military.cpp::NativeMilitaryRuntime::read`。检查 `military_atomic_publication_test.gd`。
+
 AI 首团：`military_core_ai_local_muster.inc` → `military_core_personnel_recruitment.cpp::local_muster_capacity` → `MCMD_CORPS_CREATE` → 既有征募回执。检查 `military_core_idle_selftest.inc`、`military_ai_muster_test.gd`。
 
 AI 建设：`military_core_ai.cpp` → `military_core_section_day.inc` → `world_ext_military_digest_section_intents.inc` → `economy_runtime_building_construction_treasury.cpp` → `world_ext_military_construction.cpp`。复用经济命令续跑段，不新增军事实体。检查 `military_core_idle_selftest.inc`、`military_fiscal_probe.cpp`。
