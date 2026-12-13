@@ -310,6 +310,14 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     const auto capital = sim.dg.country_capital_cell[0];
     ST_CHECK(sim.core._armies.cell[leader] == second && !sim.core.passable_for(kEnclave, 0, sim.dg) &&
         !sim.core.exploration_passable_for(kEnclave, 0, sim.dg), "no teleport or general border opening on peace");
+    {
+        auto preview = sim.core;
+        int32_t budget = 1;
+        std::vector<int32_t> path;
+        ST_CHECK(!preview.find_path(leader, capital, sim.dg, path, true, nullptr, &budget) && path.empty() &&
+            preview.find_path(leader, capital, sim.dg, path, true) && !path.empty(),
+            "deployment quote cannot borrow a recall-only passage, but real withdrawal keeps it");
+    }
     for (int blocked = 0; blocked < 4; ++blocked) {
         auto denied = sim.core;
         auto view = sim.dg;

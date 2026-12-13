@@ -528,7 +528,8 @@ bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWo
         if (_path_daily_requests[slot_index] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY) return false;
     }
     if (!sorted_goals && !passable_for(target, owner, digest)) return false;
-    const auto exit = transit_only ? withdrawal_partner(*this, army_slot, target, digest) : -1;
+    // A new deployment cancels recall, including its special transit right.
+    const auto exit = transit_only && !quote_budget ? withdrawal_partner(*this, army_slot, target, digest) : -1;
     if (quote_budget) --*quote_budget;
     else ++_path_daily_requests[slot_index];
 
