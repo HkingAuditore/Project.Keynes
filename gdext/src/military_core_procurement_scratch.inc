@@ -44,6 +44,8 @@ struct DemandEntry {
     int32_t min_quality = 0;
     uint8_t core = 0;
     int64_t want = 0;           // need units (equipment: GOODS_SCALE)
+    int64_t local_limit = INT64_MAX;
+    int64_t local_gap() const { return std::max<int64_t>(0, std::min(want, local_limit) - sourced); }
     int64_t sourced = 0;
     int64_t in_flight = 0;
     int32_t reach_begin = 0;

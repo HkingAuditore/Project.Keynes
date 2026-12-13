@@ -169,7 +169,7 @@ struct SupplyNetwork {
             }
         }
         for (size_t i = 0; i < ds.entries.size(); ++i) {
-            const auto &e = ds.entries[i];
+            auto &e = ds.entries[i];
             if (e.kind != MILITARY_LOT_ARMY || e.cls < 0 || size_t(e.country) >= c._policies.size()) continue;
             const auto &holder = ds.holders[e.slot];
             auto member = groups.find(holder.holder);
@@ -188,6 +188,10 @@ struct SupplyNetwork {
             auto &node = nodes[region[e.cell]];
             const int priority = f->supply_priority[side];
             const auto days = c.catalog().reserve_days[c._policies[e.country].reserve_policy];
+            // Local purchases protect the field buffer. Count paid stock, inbound
+            // supplies and today's dispatch before reserving any market goods.
+            e.local_limit = std::max<int64_t>(0, holder.want[e.cls] / days * c.catalog().reserve_days.front()
+                - holder.held[e.cls] - e.in_flight);
             const int64_t minimum = e.cls == MILITARY_SUPPLY_RATION ? std::max<int64_t>(0,
                 holder.want[e.cls] / days - holder.held[e.cls] - e.in_flight) : 0;
             networks[node.component].claims[e.cls].push_back({f->id, g.id, (int)i, priority, std::min(e.want, minimum), e.want, 0, 0, assignments.back().flow});

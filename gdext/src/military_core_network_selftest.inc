@@ -94,6 +94,43 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
         }
         return sum;
     };
+    {
+        // A stocked local market must cover the field buffer, not silently
+        // transport an entire national war reserve around the supply network.
+        auto stocked = sim;
+        auto &world = stocked.core;
+        auto &view = stocked.dg;
+        world._policies[0].reserve_policy = 3;
+        for (int army : {0, 1}) {
+            auto cell = world._armies.cell[army];
+            view.cell_has_merchant[cell] = 1;
+            view.market_cell.push_back(cell); view.market_good.push_back(0);
+            view.market_price.push_back(1000); view.market_sellable.push_back(10000);
+        }
+        auto independent = stocked;
+        independent.lots.clear(); independent.publish_state_ledger();
+        independent.core.refresh_state_building_cache(independent.dg);
+        independent.core.rebuild_maintenance_rows(independent.dg);
+        std::vector<MilitaryIntent> issued;
+        independent.core.run_procurement(independent.dg, issued);
+        for (const auto &line : independent.core._fronts)
+            ST_CHECK(line.supply[0][0].local_orders == 1500 && !line.supply[0][0].remaining,
+                "without a depot, ordinary field procurement remains available");
+        issued.clear();
+        world.run_procurement(view, issued);
+        for (const auto &line : world._fronts) {
+            const auto &flow = line.supply[0][0];
+            ST_CHECK(flow.requested == 1500 && flow.local_orders == 250 && flow.remaining == 1250,
+                "local field buffer versus network reserve: " + std::to_string(flow.local_orders) + "/" +
+                    std::to_string(flow.remaining));
+        }
+        int64_t forecast = 0;
+        for (const auto &intent : issued)
+            if (intent.kind == MILITARY_INTENT_PROCUREMENT_DEMAND) forecast += intent.count;
+        ST_CHECK(reasons(world, Flow::ORDERED) == 400 && reasons(world, Flow::STORAGE) == 2100 &&
+            !forecast && !world.ledger_stock_total() && world.inventory_by_good(0).at(0).ordered == 900,
+            "bulk orders reserve space and never duplicate local demand or mint unpaid goods");
+    }
     auto remote = sim;
     auto &r = remote.core;
     auto &rd = remote.dg;

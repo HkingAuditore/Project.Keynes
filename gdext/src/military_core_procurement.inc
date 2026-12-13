@@ -393,7 +393,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         for (int32_t oi = 0; oi < open_count; ++oi) {
             const int32_t ei = ds.open[(size_t)oi];
             DemandEntry &e = entries[(size_t)ei];
-            if (e.sourced >= e.want || e.cursor >= e.reach_end || e.markets >= PROCURE_MARKETS) {
+            if (!e.local_gap() || e.cursor >= e.reach_end || e.markets >= PROCURE_MARKETS) {
                 continue;
             }
             ds.open[(size_t)next_open++] = ei;
@@ -401,7 +401,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             ++e.cursor;
             int64_t left = ds.row_left[(size_t)rr.row];
             if (left <= 0) continue;
-            const int64_t need = e.want - e.sourced;
+            const int64_t need = e.local_gap();
             const int64_t price = _md_row_price[(size_t)rr.row];
             if (price <= 0) continue;
             int32_t yield = MILITARY_Q16;
@@ -549,7 +549,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
             // 任务 8 / 需求 5.4: only the part the BUDGET refused counts as 待购.
             // A gap with no quota flag means no market in range could serve it,
             // which is a supply problem the panel must not blame on the budget.
-            if (e.quota_hit != 0) deferred += gap;
+            if (e.quota_hit != 0) deferred += e.local_gap();
         }
         if (missing <= 0) continue;
         if (deferred > 0 && h.country >= 0 && (size_t)h.country < _policies.size()) {
@@ -574,7 +574,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         if (ds.quota_left[(size_t)country] >= 0)
             ds.cash_left[(size_t)country] = std::min(ds.cash_left[(size_t)country], ds.quota_left[(size_t)country]);
     for (const DemandEntry &entry : entries) {
-        if (entry.want <= entry.sourced || entry.reach_begin >= entry.reach_end) continue;
+        if (!entry.local_gap() || entry.reach_begin >= entry.reach_end) continue;
         if (entry.kind == MILITARY_LOT_TRAINING && entry.sourced > 0) continue;
         int32_t candidate = entry.reach_begin;
         while (candidate < entry.reach_end &&
@@ -586,7 +586,7 @@ void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
         const int32_t good = _md_row_good[(size_t)row];
         const int64_t price = _md_row_price[(size_t)row];
         if (price <= 0) continue;
-        int64_t quantity = entry.want - entry.sourced;
+        int64_t quantity = entry.local_gap();
         if (entry.cls >= 0) {
             const int32_t index = class_index_of_good(_catalog, entry.cls, good);
             const auto &yields = _catalog.supply_yield_q16[(size_t)entry.cls];
