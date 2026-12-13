@@ -3,6 +3,7 @@ extends Node2D
 ## A map label is a hit target only when it actually fits. Store screen-space
 ## rectangles once for drawing and picking; the camera never writes to a frame.
 const Lod := preload("res://scripts/rendering/military_token_lod.gd")
+const Layout := preload("res://scripts/rendering/military_marker_layout.gd")
 const ORDERS := ["固守", "有限推进", "全面推进", "撤回"]
 const ACTIVITY := ["待命", "集结", "固守", "推进", "恢复", "失联", "无路", "撤回", "规划", "交战", "补员", "无驻地"]
 const GOODS := ["口粮", "饲料", "弹药", "燃料", "维护品", "装备"]
@@ -246,12 +247,18 @@ func _finish_lines(manager, chosen: int) -> void:
 			item.detail = item.issue
 			var size := _measure(item.title, item.detail, item.level)
 			item.rect = Rect2((item.rect.get_center() - size * 0.5).round(), size)
+			item.bounds = Layout.paper(item.rect)
+	# One flag per objective cell, not per line. Keep separate line labels and edge picks.
+	var targets := {}
 	for i in _line_order:
 		var cell: int = _fronts.objective[i]
-		if cell >= 0:
-			var edge: int = _fronts.edge[i]
-			_place(_cell(manager, cell), "目标 #%d" % cell, "", {"kind": "front", "edge": edge, "cell": edge / 6},
-				chosen == _fronts.id[i], false, true)
+		if cell >= 0 and (not targets.has(cell) or chosen == _fronts.id[i]):
+			targets[cell] = i
+	for cell in targets:
+		var row: int = targets[cell]
+		var edge: int = _fronts.edge[row]
+		_place(_cell(manager, cell), "目标 #%d" % cell, "", {"kind": "front", "edge": edge, "cell": edge / 6},
+			chosen == _fronts.id[row], false, true)
 
 
 func _link(manager, start: int, end: int, segments: Array[Vector2]) -> void:
@@ -417,38 +424,14 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 	if not pos.is_finite() or not _view.has_point(pos) or labels.size() >= CAP:
 		return
 	var size := _measure(title, detail, level)
-	if size.x > _view.size.x:
-		return
 	var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
-	var gap := size.y + 7
-	var left := -size.x / 2
-	var top := -size.y - margin
-	var shifts := [Vector2(left, top), Vector2(left, margin), Vector2(left, top - gap),
-		Vector2(left, margin + gap), Vector2(left, top - gap * 2), Vector2(left, margin + gap * 2)]
-	if flag:
-		shifts.push_front(Vector2(28, top))
-		shifts.push_front(Vector2(-size.x - 18, -size.y))
-		shifts.push_front(Vector2(20, -size.y))
-	elif pick.kind == "corps":
-		shifts.push_front(Vector2(-size.x - 28, margin))
-	for side in [margin, -size.x - margin]:
-		for dy in [0, -gap, gap]:
-			shifts.append(Vector2(side, dy - size.y / 2))
-	for shift in shifts:
-		var origin: Vector2 = pos + shift
-		origin.x = clampf(origin.x, _view.position.x, maxf(_view.position.x, _view.end.x - size.x))
-		var rect := Rect2(origin.round(), size)
-		if not _view.encloses(rect) or (flag and rect.has_point(pos)):
-			continue
-		var overlaps := false
-		for other in labels:
-			if rect.grow(3).intersects(other.rect):
-				overlaps = true
-				break
-		if not overlaps:
-			labels.append({"rect": rect, "anchor": pos, "title": title, "detail": detail,
-				"pick": pick, "level": level, "alert": alert, "focus": focus, "flag": flag})
-			return
+	var item := Layout.place(_view, labels, pos, size, margin, flag, pick.kind == "corps",
+		level > 0 or (focus and not flag))
+	if item.is_empty():
+		return
+	item.merge({"title": title, "detail": detail, "pick": pick, "level": level,
+		"alert": alert, "focus": focus, "flag": flag})
+	labels.append(item)
 
 
 func pick_at(world: Vector2) -> Dictionary:
@@ -459,7 +442,7 @@ func pick_at(world: Vector2) -> Dictionary:
 		if item.rect.has_point(pos):
 			return item.pick
 	for item in labels:
-		if item.flag and Rect2(item.anchor - Vector2(3, 21), Vector2(19, 21)).has_point(pos):
+		if item.flag and item.pole.has_point(pos):
 			return item.pick
 	return {}
 
@@ -489,6 +472,8 @@ func _draw() -> void:
 		var color := OXBLOOD if item.alert or item.focus else BRASS
 		MilitaryPaperStyle.wobble_line(self, anchor, anchor.clamp(rect.position, rect.end), color, 1.5)
 		if item.flag:
+			if item.target != anchor:
+				draw_line(item.target, anchor, color, 1.5, true)
 			draw_line(anchor, anchor - Vector2(0, 19), INK, 2)
 			draw_colored_polygon(PackedVector2Array([anchor + Vector2(0,-19), anchor + Vector2(14,-15), anchor + Vector2(0,-10)]), OXBLOOD)
 		else:
@@ -496,8 +481,8 @@ func _draw() -> void:
 	for item in labels:
 		var rect: Rect2 = item.rect
 		var color := OXBLOOD if item.alert or item.focus else BRASS
-		draw_style_box(_shadow, Rect2(rect.position + Vector2(2, 3), rect.size).grow(9))
-		draw_style_box(_paper, rect.grow(9))
+		draw_style_box(_shadow, Rect2(rect.position + Layout.SHADOW, rect.size).grow(Layout.BLEED))
+		draw_style_box(_paper, rect.grow(Layout.BLEED))
 		if item.focus:
 			MilitaryPaperStyle.wobble_line(self, rect.position + Vector2(5, 4), Vector2(rect.end.x - 5, rect.position.y + 4), color, 2)
 		var inset := 10

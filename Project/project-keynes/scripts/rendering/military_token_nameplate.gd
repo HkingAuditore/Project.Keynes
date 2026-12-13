@@ -2,10 +2,11 @@ extends RefCounted
 
 ## 地图部队铭牌与近景编队对比底环绘制器。
 ##
-## 全部铭牌通过 `draw_set_transform(anchor, 0.0, Vector2.ONE * inv_z)` 在 1:1 屏幕像素
-## 空间绘制，彻底避免 8px 世界字体被镜头拉伸发糊；配色、字体与数字缩写严格对齐
-## `UITokens` 纸片档案体系。
-
+## 与战略层共用视口像素坐标，先排版再绘制，不修改棋子可见性或拾取位置。
+const MarkerLayout := preload("res://scripts/rendering/military_marker_layout.gd")
+const URGENT_FLAGS := (1 << 1) | (1 << 4)
+const STATUS_FLAGS := (1 << 5) - 1
+const PLATE_SHADOW := Vector2(1.5, 2.0)
 const MAX_DRAWN_NAMEPLATES := 192
 const FONT_SIZE_PX := 13
 const TAG_FONT_SIZE_PX := 10
@@ -47,65 +48,103 @@ static func draw_ground_rings(layer: MilitaryArmyTokenLayer) -> void:
 static func draw_nameplates(canvas: CanvasItem, layer: MilitaryArmyTokenLayer) -> void:
 	if not layer._enabled or layer._army_count <= 0:
 		return
-	var zoom := maxf(layer._camera_zoom, 0.25)
-	var inv_z := 1.0 / zoom
-	var font: Font = UITokens.UI_FONT_BOLD
-	var tag_font: Font = UITokens.UI_FONT
-	if font == null:
+	var transform := canvas.get_global_transform_with_canvas()
+	var plates := _layout_plates(layer, transform, canvas.get_viewport_rect())
+	if plates.is_empty():
 		return
+	canvas.draw_set_transform_matrix(transform.affine_inverse())
+	for plate in plates:
+		var faction := CountryBorderLayer.country_color(plate.slot, layer._player_slot, UITokens.DOSSIER_BRASS)
+		_draw_paper_plate(canvas, plate, faction)
+	canvas.draw_set_transform(Vector2.ZERO)
 
-	if layer._lod_mode == MilitaryArmyTokenLayer.LOD_AGGREGATE:
-		_draw_aggregated(canvas, layer, font, tag_font, inv_z)
-		return
 
-	var drawn := 0
-	for row in layer._army_count:
-		if drawn >= MAX_DRAWN_NAMEPLATES:
-			break
-		if layer._vis[row] == 0 or is_nan(layer._ax[row]):
+static func _ordered_rows(layer: MilitaryArmyTokenLayer, aggregate: bool) -> PackedInt32Array:
+	var buckets := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	var count := layer._agg_count if aggregate else layer._army_count
+	for row in count:
+		if not aggregate and (not layer._vis[row] or layer.covered.has(layer._handle[row])):
 			continue
-		var heads := int(layer._heads[row])
-		var duplicate: bool = layer.single_heads.get(layer._handle[row], -1) == heads
-		if heads <= 0 or (duplicate and not (layer._flags[row] & 31)):
-			continue
-		var pos := Vector2(layer._ax[row], layer._ay[row])
-		var slot := int(layer._slot[row])
-		var faction := CountryBorderLayer.country_color(
-			slot, layer._player_slot, UITokens.DOSSIER_BRASS)
-		var is_sel := int(layer._cell[row]) == layer._selected_cell
-		var is_formation := int(layer._formed_count[row]) > 0 \
-			and layer._lod_mode == MilitaryArmyTokenLayer.LOD_FORMATION
-		var y_off := _nameplate_y_offset(layer, row, is_formation, inv_z)
-		var icon_key := _unit_icon_key(int(layer._state.klass[row]),
-			int(layer._state.formed_proto[row * 5]) if is_formation else -1)
-		_draw_paper_plate(canvas, layer, pos + Vector2(0.0, y_off), 0 if duplicate else heads, int(layer._flags[row]),
-			faction, icon_key, is_sel, font, tag_font, inv_z)
-		drawn += 1
+		var flags := layer._state.agg_flags[row] if aggregate else layer._flags[row]
+		var cell := layer._agg_cell[row] if aggregate else layer._cell[row]
+		# 缺粮、交战优先；同级保留发布顺序，不按人数或同格合并不同部队。
+		var rank := 3
+		if flags & URGENT_FLAGS:
+			rank = 0
+		elif cell == layer._selected_cell:
+			rank = 1
+		elif flags & STATUS_FLAGS:
+			rank = 2
+		buckets[rank].append(row)
+	var rows := PackedInt32Array()
+	for bucket in buckets:
+		rows.append_array(bucket)
+	return rows
 
 
-static func _draw_aggregated(canvas: CanvasItem, layer: MilitaryArmyTokenLayer, font: Font,
-		tag_font: Font, inv_z: float) -> void:
-	var drawn := 0
+static func _layout_plates(layer: MilitaryArmyTokenLayer, transform: Transform2D, view: Rect2) -> Array[Dictionary]:
+	var plates: Array[Dictionary] = []
+	if UITokens.UI_FONT_BOLD == null or UITokens.UI_FONT == null:
+		return plates
+	var aggregate := layer._lod_mode == MilitaryArmyTokenLayer.LOD_AGGREGATE
+	var inv_z := 1.0 / maxf(layer._camera_zoom, 0.25)
 	var cam_x := layer._camera_x()
-	var y_off := layer._token_world_size() * 0.50 + 9.0 * inv_z
-	for i in layer._agg_count:
-		if drawn >= MAX_DRAWN_NAMEPLATES:
+	var occupied: Array[Rect2] = []
+	for row in _ordered_rows(layer, aggregate):
+		if plates.size() >= MAX_DRAWN_NAMEPLATES:
 			break
-		var heads := int(layer._state.agg_heads[i])
+		var heads := layer._state.agg_heads[row] if aggregate else layer._heads[row]
 		if heads <= 0:
 			continue
-		var cell := int(layer._agg_cell[i])
-		var pos := layer._cell_world(cell, cam_x)
-		if is_nan(pos.x):
+		var flags := layer._state.agg_flags[row] if aggregate else layer._flags[row]
+		# 远景聚合已经由 token_visibility 排除军团成员，不能再按格或人数扣除。
+		if not aggregate and layer.single_heads.get(layer._handle[row], -1) == heads:
+			if not (flags & STATUS_FLAGS):
+				continue
+			heads = 0
+		var cell := layer._agg_cell[row] if aggregate else layer._cell[row]
+		var pos := layer._cell_world(cell, cam_x) if aggregate else Vector2(layer._ax[row], layer._ay[row])
+		var center := transform * pos
+		if not center.is_finite() or not view.has_point(center):
 			continue
-		var slot := int(layer._state.agg_slot[i])
-		var faction := CountryBorderLayer.country_color(
-			slot, layer._player_slot, UITokens.DOSSIER_BRASS)
-		var is_sel := cell == layer._selected_cell
-		var icon_key := _unit_icon_key(int(layer._state.agg_klass[i]), -1)
-		_draw_paper_plate(canvas, layer, pos + Vector2(0.0, y_off), heads,
-			int(layer._state.agg_flags[i]), faction, icon_key, is_sel, font, tag_font, inv_z)
-		drawn += 1
+		var formed := not aggregate and layer._lod_mode == MilitaryArmyTokenLayer.LOD_FORMATION \
+			and layer._formed_count[row] > 0
+		var offset := layer._token_world_size() * 0.50 + 9.0 * inv_z if aggregate \
+			else _nameplate_y_offset(layer, row, formed, inv_z)
+		var plate := _measure_plate(heads, flags)
+		var rect := _reserve(center, offset * transform.y.length(), plate.size_px,
+			view, layer.strategy_labels, occupied)
+		if not rect.has_area():
+			continue
+		plate.rect = rect
+		plate.slot = layer._state.agg_slot[row] if aggregate else layer._slot[row]
+		plate.selected = cell == layer._selected_cell
+		var klass := layer._state.agg_klass[row] if aggregate else layer._state.klass[row]
+		plate.icon = _unit_icon_key(klass, layer._state.formed_proto[row * 5] if formed else -1)
+		plates.append(plate)
+	return plates
+
+
+static func _reserve(center: Vector2, offset: float, size: Vector2, view: Rect2,
+		markers: Array[Dictionary], occupied: Array[Rect2]) -> Rect2:
+	# Only use adjacent positions: a distant unconnected plate could identify the wrong army.
+	var dy := maxf(offset, size.y * 0.5 + 6.0)
+	var dx := size.x * 0.5 + 10.0
+	for shift in [Vector2(0, dy), Vector2(0, -dy), Vector2(dx, 0), Vector2(-dx, 0)]:
+		var rect := Rect2((center + shift - size * 0.5).round(), size)
+		var bounds := rect.grow_individual(1, 1, PLATE_SHADOW.x, PLATE_SHADOW.y)
+		if not MarkerLayout._free(bounds, view, markers):
+			continue
+		var padded := bounds.grow(MarkerLayout.PAD)
+		var blocked := false
+		for other in occupied:
+			if padded.intersects(other):
+				blocked = true
+				break
+		if not blocked:
+			occupied.append(bounds)
+			return rect
+	return Rect2()
 
 
 static func _draw_formation_contrast_ring(layer: MilitaryArmyTokenLayer, row: int,
@@ -140,9 +179,9 @@ static func _nameplate_y_offset(layer: MilitaryArmyTokenLayer, row: int,
 	return max_y + 10.0 * inv_z
 
 
-static func _draw_paper_plate(canvas: CanvasItem, layer: MilitaryArmyTokenLayer, world_anchor: Vector2, heads: int,
-		flags: int, faction: Color, icon_key: StringName, is_sel: bool,
-		font: Font, tag_font: Font, inv_z: float) -> void:
+static func _measure_plate(heads: int, flags: int) -> Dictionary:
+	var font: Font = UITokens.UI_FONT_BOLD
+	var tag_font: Font = UITokens.UI_FONT
 	var label := format_heads_cn(heads) if heads else ""
 	var text_w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE_PX).x
 	var chips := _status_chips(flags)
@@ -157,18 +196,16 @@ static func _draw_paper_plate(canvas: CanvasItem, layer: MilitaryArmyTokenLayer,
 
 	var plate_h := float(FONT_SIZE_PX) + PAD_Y * 2.0 + 3.0
 	var plate_w := STRIPE_W + PAD_X + ICON_SIZE_PX + GAP_PX + text_w + chips_w + PAD_X
-	var rect := Rect2(Vector2(-plate_w * 0.5, -plate_h * 0.5), Vector2(plate_w, plate_h))
+	return {"size_px": Vector2(ceilf(plate_w), plate_h), "label": label, "text_w": text_w, "chips": chips}
 
-	# The same HUD rectangles used for picking reserve space over army art.
-	if not layer.strategy_labels.is_empty():
-		var screen := canvas.get_global_transform_with_canvas() * world_anchor
-		var box := Rect2(screen + rect.position, rect.size).grow(3)
-		for marker in layer.strategy_labels:
-			if box.intersects(marker.rect):
-				return
-	canvas.draw_set_transform(world_anchor, 0.0, Vector2.ONE * inv_z)
+
+static func _draw_paper_plate(canvas: CanvasItem, plate: Dictionary, faction: Color) -> void:
+	var rect: Rect2 = plate.rect
+	var is_sel: bool = plate.selected
+	var font: Font = UITokens.UI_FONT_BOLD
+	var tag_font: Font = UITokens.UI_FONT
 	# 纸签软投影
-	canvas.draw_rect(Rect2(rect.position + Vector2(1.5, 2.0), rect.size), PAPER_SHADOW, true)
+	canvas.draw_rect(Rect2(rect.position + PLATE_SHADOW, rect.size), PAPER_SHADOW, true)
 	# 羊皮纸底
 	canvas.draw_rect(rect, PAPER_BG, true)
 	# 左侧阵营旗带
@@ -181,15 +218,15 @@ static func _draw_paper_plate(canvas: CanvasItem, layer: MilitaryArmyTokenLayer,
 	var icon_rect := Rect2(
 		Vector2(x, rect.position.y + (rect.size.y - ICON_SIZE_PX) * 0.5),
 		Vector2(ICON_SIZE_PX, ICON_SIZE_PX))
-	IconCatalog.draw_icon(canvas, icon_key, icon_rect, 1.0)
+	IconCatalog.draw_icon(canvas, plate.icon, icon_rect, 1.0)
 	x += ICON_SIZE_PX + GAP_PX
 
 	var baseline_y := rect.position.y + rect.size.y * 0.5 + float(FONT_SIZE_PX) * 0.35
-	canvas.draw_string(font, Vector2(x, baseline_y), label,
+	canvas.draw_string(font, Vector2(x, baseline_y), plate.label,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE_PX, INK_TEXT)
-	x += text_w + 4.0
+	x += float(plate.text_w) + 4.0
 
-	for chip in chips:
+	for chip in plate.chips:
 		var cw := float(chip["w"])
 		var ch := float(TAG_FONT_SIZE_PX) + 4.0
 		var crect := Rect2(Vector2(x, rect.position.y + (rect.size.y - ch) * 0.5),
@@ -199,8 +236,6 @@ static func _draw_paper_plate(canvas: CanvasItem, layer: MilitaryArmyTokenLayer,
 		canvas.draw_string(tag_font, Vector2(crect.position.x + 3.0, c_base),
 			String(chip["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_FONT_SIZE_PX, TAG_TEXT)
 		x += cw + 3.0
-
-	canvas.draw_set_transform(Vector2.ZERO)
 
 
 static func _status_chips(flags: int) -> Array[Dictionary]:
