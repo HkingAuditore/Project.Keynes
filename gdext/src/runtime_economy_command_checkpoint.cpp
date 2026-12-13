@@ -1,5 +1,5 @@
 #include "runtime_economy_pod.h"
-#include "economy_api.h"
+#include "runtime_economy_ack_contract.h"
 #include "economy_runtime_binary_codec.h"
 #include <cstring>
 #include <set>
@@ -50,8 +50,8 @@ bool rows(IO &io, std::vector<T> &values, Fn fn) {
 template<class IO> bool payload(IO &io, std::vector<RuntimeEconomyPodCommand> &commands,
         std::vector<RuntimeEconomyPodReceipt> &receipts,
         std::vector<RuntimeEconomyPodReceipt> &terminals) {
-    uint32_t magic = 0x31435145u, version = 2;
-    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 2 &&
+    uint32_t magic = 0x31435145u, version = 3;
+    return io.scalar(magic) && magic == 0x31435145u && io.scalar(version) && version == 3 &&
         rows(io, commands, command<IO>) && rows(io, receipts, receipt<IO>) &&
         rows(io, terminals, receipt<IO>);
 }
@@ -70,7 +70,7 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
     std::vector<RuntimeEconomyPodCommand> commands;
     std::vector<RuntimeEconomyPodReceipt> receipts, terminals;
     if (!payload(in, commands, receipts, terminals) || in.at != bytes.size() ||
-        commands.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY) {
+        commands.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY + terminals.size()) {
         error = "economy_command_continuation_invalid"; return false;
     }
     std::set<uint64_t> ids;
@@ -79,19 +79,34 @@ bool RuntimeEconomyPodAuthority::restore_command_continuation(
             error = "economy_command_continuation_identity_invalid"; return false;
         }
     }
+    std::unordered_map<uint64_t, size_t> terminal_index;
+    terminal_index.reserve(terminals.size());
     for (const auto &r : terminals) {
+        terminal_index.emplace(r.request_id, terminal_index.size());
         if (r.code < RuntimeEconomyCommandReceiptCode::Committed || !ids.insert(r.request_id).second) {
             error = "economy_terminal_identity_invalid"; return false;
+        }
+    }
+    std::set<uint64_t> cleanup;
+    for (const auto &c : commands) {
+        if (c.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK && !cleanup.insert(c.payload0).second) {
+            error = "economy_duplicate_pending_ack"; return false;
+        }
+    }
+    if (commands.size() - cleanup.size() > RUNTIME_ECONOMY_COMMAND_CAPACITY) {
+        error = "economy_business_queue_overflow"; return false;
+    }
+    for (const auto &c : commands) {
+        if (c.opcode != EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) continue;
+        const auto source = terminal_index.find(c.payload0);
+        if (source == terminal_index.end() || !economy_ack_matches(c, &terminals[source->second])) {
+            error = "economy_ack_source_invalid"; return false;
         }
     }
     _commands = std::move(commands);
     _receipts = std::move(receipts);
     _terminal_receipts = std::move(terminals);
-    _terminal_receipt_index.clear();
-    _terminal_receipt_index.reserve(_terminal_receipts.size());
-    for (size_t i = 0; i < _terminal_receipts.size(); ++i) {
-        _terminal_receipt_index[_terminal_receipts[i].request_id] = i;
-    }
+    _terminal_receipt_index = std::move(terminal_index);
     return true;
 }
 } // namespace pk

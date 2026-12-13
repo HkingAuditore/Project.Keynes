@@ -1,4 +1,5 @@
 #include "runtime_resolve_contract.h"
+#include "runtime_economy_ack_contract.h"
 #include "economy_cost_probe.h"
 #include "runtime_economy_pod.h"
 #include "economy_hash.h"
@@ -555,14 +556,22 @@ bool RuntimeEconomyPodAuthority::queue_command(
         command.economy_generation != _generation) {
         return reject_admission("economy_command_generation_mismatch");
     }
-    if (_commands.size() >= RUNTIME_ECONOMY_COMMAND_CAPACITY) {
-        // Queue pressure is a terminal admission outcome. Returning only a
-        // boolean used to strand the caller without a request-level receipt,
-        // which made retry/idempotency indistinguishable from packet loss.
-        return reject_admission("economy_pod_command_queue_full");
+    // Keep one ordered queue and one checkpoint. Each distinct committed
+    // source funds one cleanup slot; it must not starve new D+1 business.
+    size_t capacity = RUNTIME_ECONOMY_COMMAND_CAPACITY;
+    if (command.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) {
+        if (!economy_ack_matches(command, terminal_receipt(command.payload0)))
+            return reject_admission("economy_ack_source_invalid");
+        for (const auto &other : _commands)
+            if (other.opcode == command.opcode && other.payload0 == command.payload0)
+                return reject_admission("economy_ack_already_pending");
+        capacity = _commands.size() + 1;
+    } else if (_commands.size() >= capacity) {
+        for (const auto &other : _commands)
+            if (other.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK) ++capacity;
+        if (_commands.size() >= capacity) return reject_admission("economy_pod_command_queue_full");
     }
-    const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(
-        _commands, command, RUNTIME_ECONOMY_COMMAND_CAPACITY);
+    const auto admission = resolve_enqueue<ResolveFlow::EconomyCommand>(_commands, command, capacity);
     if (admission != ResolveResult::Accepted) return reject_admission(resolve_reason(admission));
     RuntimeEconomyPodReceipt accepted;
     accepted.request_id = command.request_id;

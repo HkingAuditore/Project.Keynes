@@ -612,7 +612,7 @@ PKMI v9 §11 子版 3 保存双方战争账、停战日及累计交战天数。�
 
 全域 ACTIVE 的军事命令由 Host 封口。`stage_military` 负责推进，主线程不能调用同步日结或补跑。军事帧只在 `RuntimeCommit.military` 随全局提交交换后可见，初始挂接与同日命令更新也使用这一入口。不得在交换前单独发布军事帧。`military_atomic_publication_test.gd` 在准备完成和交换之间注入失败，核对上日帧、存档与事件进度。`MilitaryInspection` 在一次查询内固定 `Published`；无发布帧时返回不可用，不退读运行态。国家快照内的 `armies` 与战争、接触边同帧，空数组也是有效结果。格子主权和部队经济通道随帧复制。`published_day` 是发布日，`last_step_day` 是上次实际计算日，跳过日可不同。`published_revision` 不含本地地图选中版本。验证入口：`tests/runtime/military_front_publication_test.gd`、`tests/runtime/background_daily_military_replay_test.gd`。
 
-军饷按支付回执记账。全域 ACTIVE 下，驻军发薪走 Economy 40（校验本国、本格、士兵职业并成对划转），军团走 34，均按请求 ID 读取终态。不得走仅增加居民余额的 Owned 1，也不得用军团余额净增反推实付。EQC1 v2 记录本次划转额；PKMI v9 §16 v2 保存最近 30 个结算日的军饷、采购和维护实付，空日也滚动。国家帧 `spend_*_30` 是这三项实付总额，`planned_payroll_30` 是平滑的计划量，两者不能混用。采购 ACK 39 的 payload0 为原单号，并非 ACK 自身的请求号。
+军饷按支付回执记账。全域 ACTIVE 下，驻军发薪走 Economy 40（校验本国、本格、士兵职业并成对划转），军团走 34，均按请求 ID 读取终态。不得走仅增加居民余额的 Owned 1，也不得用军团余额净增反推实付。EQC1 v3 记录本次划转额；PKMI v9 §16 v2 保存最近 30 个结算日的军饷、采购和维护实付，空日也滚动。国家帧 `spend_*_30` 是这三项实付总额，`planned_payroll_30` 是平滑的计划量，两者不能混用。采购 ACK 39 的 payload0 为原单号，并非 ACK 自身的请求号。每个已提交的原单只允许一个同类型在途确认（采购 0、人员 41）；确认沿用业务队列顺序，但不占用 256 个新业务名额。准入和恢复共同校验原单终态、类型和载荷，重复或错配确认不能借用名额。拒收的原交易无实物回执，不发确认。
 
 军事采购以 Economy 扣款和市场出库的实际回执为入账依据。`MilitaryCore::settle_purchase` 路径将成交量移交给军事库存或在途运输，不入国库物资账。库存消耗产生 `MILITARY_INTENT_STOCK_CONSUMED` 供口粮视图统计，不得再提交 Country 21；该操作仍用于其他确实从国库取货的系统。PKMI 外层先校验全部游标、待结算行和长度，内核事务恢复成功后才整体安装。
 

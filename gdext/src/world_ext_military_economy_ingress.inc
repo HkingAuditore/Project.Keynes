@@ -220,6 +220,10 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 }
                 const bool tracked = _runtime_host->submit_economy_pod_command(packet, error);
                 const auto *terminal = _runtime_host->economy_pod_terminal(packet.request_id);
+                if (packet.opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK && (!tracked || terminal)) {
+                    error = "military_ack_admission_failed";
+                    return false;
+                }
                 if (tracked && (!terminal || terminal->code == RuntimeEconomyCommandReceiptCode::Committed))
                     continue;
                 for (auto &row : pending) {

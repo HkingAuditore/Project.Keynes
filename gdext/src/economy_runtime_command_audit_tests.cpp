@@ -126,6 +126,7 @@ bool EconomyTargetSelectorTests::run_personnel_receipts(std::string &error) {
     // Two worlds on this thread intentionally reuse the same request identities.
     for (int world = 0; world < 2; ++world) {
 #include "economy_runtime_personnel_receipt_test.inc"
+#include "economy_runtime_military_ack_pressure_test.inc"
     }
     return true;
 }

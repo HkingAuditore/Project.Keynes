@@ -1,0 +1,84 @@
+// A full business queue used to reject cleanup after Military had already
+// consumed the terminal. The second independent world reloads the queued batch.
+{
+    class Executor final : public EconomyPodCommandExecutor {
+    public:
+        E &rt;
+        int trades = 0, cleanups = 0;
+        explicit Executor(E &source) : rt(source) {}
+        bool apply(const RuntimeEconomyPodCommand &c, std::string &why, int64_t &paid) override {
+            if (c.opcode == 1) return true; // unrelated traffic occupies business slots
+            if (c.opcode == E::COMMAND_MILITARY_PURCHASE_ACK) ++cleanups;
+            else ++trades;
+            return rt.apply_pod_command(c, why, &paid);
+        }
+    } executor(world_rt);
+    auto pod = std::make_unique<RuntimeEconomyPodAuthority>();
+    pod->set_authority_mode(RuntimeEconomyAuthorityMode::POD_ACTIVE);
+    pod->attach_command_executor(&executor);
+    RuntimeEconomyPodCommand buy, move;
+    buy.request_id = 42; buy.opcode = E::COMMAND_MILITARY_PURCHASE;
+    buy.target_cell = 0; buy.payload0 = buy.payload1 = 10; // no market: real zero fill
+    move.request_id = 43; move.opcode = E::COMMAND_ADD_POPULATION;
+    move.target_cell = 0; move.target_cohort = pop.handle_for_slot(returned_slot);
+    move.payload0 = -1; move.payload2 = E::COMMAND_MILITARY_CONVERSION_RECEIPT;
+    int64_t qty = -1, cash = -1;
+    if (!expect(pod->queue_command(buy, error) && pod->queue_command(move, error) &&
+            pod->commit_pending_commands() == 2 && read(43, move.opcode, 1) &&
+            world_rt.military_purchase_receipt(42, qty, cash) && !qty && !cash &&
+            pop.population[returned_slot] == 6, "ack_real_receipts")) return false;
+    RuntimeEconomyPodCommand filler;
+    filler.opcode = 1;
+    for (unsigned i = 0; i < RUNTIME_ECONOMY_COMMAND_CAPACITY - world; ++i) {
+        filler.request_id = 1000 + i;
+        if (!pod->queue_command(filler, error)) return false;
+    }
+    RuntimeEconomyPodCommand ack;
+    ack.opcode = E::COMMAND_MILITARY_PURCHASE_ACK;
+    for (int i : {0, 1}) {
+        ack.request_id = 44 + i; ack.payload0 = 42 + i;
+        ack.payload1 = i ? E::COMMAND_MILITARY_CONVERSION_RECEIPT : 0;
+        if (!expect(pod->queue_command(ack, error) && !pod->terminal_receipt(ack.request_id),
+                    "ack_lost_at_full_business_queue")) return false;
+    }
+    if (world) {
+        filler.request_id = 1000 + RUNTIME_ECONOMY_COMMAND_CAPACITY - 1;
+        if (!expect(pod->queue_command(filler, error) && !pod->terminal_receipt(filler.request_id),
+                    "ack_must_not_consume_last_business_slot")) return false;
+    }
+    const auto rejected = [&](RuntimeEconomyPodCommand invalid, uint64_t id) {
+        invalid.request_id = id;
+        if (!pod->queue_command(invalid, error)) return false;
+        const auto *result = pod->terminal_receipt(id);
+        return result && result->code == RuntimeEconomyCommandReceiptCode::RejectedAtAdmission;
+    };
+    auto wrong = ack;
+    wrong.payload1 = 0;
+    if (!expect(rejected(filler, 90) && rejected(ack, 91) && rejected(wrong, 92), "ack_capacity_not_transferable")) return false;
+    wrong.payload0 = 9000;
+    if (!expect(rejected(wrong, 93), "ack_unknown_source")) return false;
+    const auto bytes = pod->encode_command_continuation();
+    // EQC1: 12-byte header including count; opcode +40, payload0 +72, payload1 +80.
+    const auto start = 12 + 96 * (RUNTIME_ECONOMY_COMMAND_CAPACITY - world);
+    if (bytes.size() < start + 192) return false;
+    const auto refuses = [&](size_t at, uint8_t value) {
+        auto corrupt = bytes;
+        corrupt[at] = value;
+        std::string why;
+        return !pod->restore_command_continuation(corrupt, why) && !why.empty() &&
+            pod->encode_command_continuation() == bytes;
+    };
+    if (!expect(refuses(4, 2) && refuses(start + 40, 1) && refuses(start + 72, 43) &&
+            refuses(start + 72, 99) && refuses(start + 80, 41), "ack_corrupt_restore_atomic")) return false;
+    if (world) {
+        pod = std::make_unique<RuntimeEconomyPodAuthority>();
+        pod->set_authority_mode(RuntimeEconomyAuthorityMode::POD_ACTIVE);
+        pod->attach_command_executor(&executor);
+        if (!pod->restore_command_continuation(bytes, error) || pod->encode_command_continuation() != bytes) return false;
+    }
+    if (!expect(pod->commit_pending_commands() == RUNTIME_ECONOMY_COMMAND_CAPACITY + 2 &&
+            world_rt._pending_commands.empty() && !world_rt.military_purchase_receipt(42, qty, cash) &&
+            !read(43, move.opcode, 1) && pod->queue_command(move, error) && pod->queue_command(buy, error) &&
+            pod->queue_command(ack, error) && !pod->commit_pending_commands() && executor.trades == 2 &&
+            executor.cleanups == 2 && pop.population[returned_slot] == 6, "ack_cold_exactly_once")) return false;
+}
