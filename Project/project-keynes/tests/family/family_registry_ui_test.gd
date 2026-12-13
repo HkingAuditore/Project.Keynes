@@ -43,10 +43,15 @@ func run() -> void:
 			"effect_keys":PackedStringArray([rule.effect]),"names":PackedStringArray(["以贸促工"]),
 			"trait_names":PackedStringArray(["制造世家"]), "descriptions":PackedStringArray(["每15次跨地区贸易到货，制造产量提高3%。"]),
 			"build":{"rows":[rule], "day":1}})
+	view.branches[2].prestige = 0
+	view.branches[2].preview = PackedStringArray(["威望Ⅰ：每15次到货，制造产量提高3%。"])
+	view.branches[2].descriptions = PackedStringArray(["当前未达威望Ⅰ。"])
 	var book = board.registry
 	board.open_registry()
 	await process_frame
 	check(book.filtered.size() == 14 and board.history.is_empty(), "first observation silent and complete")
+	check(book.controls[0].abilities.text.contains("15次") and book.controls[0].abilities.text.contains("3%"), "register compares active terms inline")
+	check(book.controls[2].abilities.text.contains("威望Ⅰ解锁") and book.controls[2].abilities.text.contains("3%"), "register keeps prospective terms distinct")
 	book.next.pressed.emit()
 	check(book.page == 1, "paged without rebuilding entire country")
 	book.query.text = "孟氏 河内 商路织造 制造世家 到货 工业 转化"
@@ -75,6 +80,7 @@ func run() -> void:
 	book.state.select(0)
 	book.reset_filter(0)
 	await process_frame
+	check(book.controls[0].abilities.size.y >= book.controls[0].abilities.get_line_height(), "ability label actually occupies a rendered line")
 	if OS.get_environment("PK_BOOK_CAPTURE") != "":
 		await RenderingServer.frame_post_draw
 		book.get_texture().get_image().save_png(OS.get_environment("PK_BOOK_CAPTURE"))

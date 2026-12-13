@@ -130,6 +130,9 @@ func make_row(index: int) -> Dictionary:
 	rules.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(rules)
 	var abilities := label(rules, "", 260, TEAL, 16)
+	abilities.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	abilities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	abilities.custom_minimum_size.y = abilities.get_line_height()
 	var progress := label(rules, "", 260, INK, 14)
 	var buttons := {}
 	for key in ["钉选", "定位", "档案", "布局"]:
@@ -247,10 +250,11 @@ func render() -> void:
 		c.seal.configure({"stable_id":row.stable_id, "prestige_level":row.prestige})
 		c.title.text = "%s · %s" % [row.name, Copy.ROMAN[row.prestige - 1] if row.prestige in range(1, 6) else "未晋升"]
 		c.place.text = "%s · %d 支 · 可派 %d" % [row.city, row.branch_count, row.dispatchable]
-		c.abilities.text = " · ".join(row.names) if row.names.size() else "暂无核心效果"
+		var summaries := Copy.branch_lines(row.names, row.descriptions, row.get("preview", []), row.prestige)
+		c.abilities.text = "\n".join(summaries) if summaries.size() else "暂无核心效果"
 		var lines := Copy.build_lines(row.build)
 		c.progress.text = "    ".join(lines) if lines.size() else " · ".join(row.trait_names)
-		var full := "\n".join([c.title.text, c.place.text, c.abilities.text, "\n".join(row.descriptions), " · ".join(row.trait_names), "\n".join(lines)])
+		var full := "\n".join([c.title.text, c.place.text, c.abilities.text, " · ".join(row.trait_names), "\n".join(lines)])
 		for item in [c.title, c.place, c.abilities, c.progress]: item.tooltip_text = full
 		c.buttons["钉选"].text = "取消" if pinned.has(row.stable_id) else "钉选"
 		c.buttons["钉选"].disabled = pinned.size() >= 3 and not pinned.has(row.stable_id)

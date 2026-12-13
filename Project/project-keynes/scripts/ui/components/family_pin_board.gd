@@ -185,12 +185,7 @@ func show_effects(pin: Dictionary, fx: Dictionary) -> void:
 	var names: PackedStringArray = fx.get("effect_display_names", [])
 	var copy: PackedStringArray = fx.get("effect_current_descriptions", [])
 	var preview: PackedStringArray = fx.get("preview", [])
-	var text := PackedStringArray()
-	for i in names.size():
-		var rule := String(copy[i]) if i < copy.size() else ""
-		if pin.level == 0 and i < preview.size(): rule = "威望Ⅰ解锁 · " + Copy.effect_text({"description":preview[i]})
-		else: rule = Copy.effect_text({"description":rule}, pin.level)
-		text.append(names[i] + ("  " + rule if not rule.is_empty() else ""))
+	var text := Copy.branch_lines(names, copy, preview, pin.level)
 	if names.is_empty(): text.append("暂无分支效果")
 	text.append_array(lines)
 	lines = text
@@ -302,7 +297,7 @@ func _registry_action(kind: String, row: Dictionary) -> void:
 	if not found: return
 	match kind:
 		"钉选":
-			var fx := {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions, "build":row.build}
+			var fx := {"effect_display_names":row.names, "effect_current_descriptions":row.descriptions, "preview":row.get("preview", []), "build":row.build}
 			toggle({"actions":{"stable_id":row.stable_id,"family_handle":row.family_handle,"cell":row.cell,"effects":fx},
 				"header":{"name":row.name,"prestige_level":row.prestige},"row_id":"family_%d" % row.family_handle})
 			registry.present(last_view, pins, history)

@@ -149,6 +149,20 @@ static func effect_text(item: Dictionary, level: int = 1) -> String:
 	return body
 
 
+## Country rows and pinned cards must distinguish a future tier from a current yield.
+static func branch_lines(names: PackedStringArray, current: PackedStringArray,
+		preview: PackedStringArray, level: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	for i in names.size():
+		var rule := current[i] if i < current.size() else ""
+		if level == 0 and i < preview.size() and not preview[i].is_empty():
+			rule = "威望Ⅰ解锁 · " + effect_text({"description":preview[i]})
+		else:
+			rule = effect_text({"description":rule}, level)
+		lines.append(names[i] + ("  " + rule if not rule.is_empty() else ""))
+	return lines
+
+
 static func trait_text(item: Dictionary) -> String:
 	var text := String(item.get("description", "")).trim_suffix("。")
 	return text.replace("需求的消费量", "需求").replace("的可能性", "倾向").replace("增加 ", " ↑").replace("减少 ", " ↓").replace("增加", " ↑").replace("减少", " ↓")
