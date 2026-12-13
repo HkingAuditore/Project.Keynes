@@ -241,6 +241,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         }
         for (size_t i = 0; i < row.quotas.size(); i += 2) {
             const auto unit = row.quotas[i];
+            if (!mil::unlocked(digest, owner, _catalog.units[unit].unlock_bit)) continue;
             const int64_t gap = row.quotas[i + 1] - held[unit];
             if (gap > 0) needs[{owner, unit}].push_back({&row, gap});
         }

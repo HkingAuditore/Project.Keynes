@@ -168,6 +168,36 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(sim.submit(MCMD_CORPS_EDIT, 0, create), "edit template");
     ST_STEP(sim, sim.day + 1);
     ST_CHECK(rows[1].quotas[1] == 60 && rows[0].quotas[1] == 30, "editing template cannot change corps");
+    {
+        Sim historic = sim;
+        auto &old = historic.core._corps.back();
+        old.quotas = {0, 10, 2, 8};
+        MilitaryCommand edit;
+        edit.other = old.id;
+        edit.ints = {0, 12, 2, 8};
+        ST_CHECK(historic.submit(MCMD_CORPS_EDIT, 0, edit), "retain a locked historical quota when editing other lines");
+        ST_STEP(historic, historic.day + 1);
+        ST_CHECK(old.quotas == edit.ints, "locked quota survived execution revalidation");
+        edit.ints.back() = 9;
+        ST_CHECK(!historic.submit(MCMD_CORPS_EDIT, 0, edit), "cannot raise locked historical quota");
+        MilitaryCommand duplicate;
+        duplicate.other = old.id;
+        ST_CHECK(!historic.submit(MCMD_CORPS_CREATE, 0, duplicate), "copy is not an exception to the technology gate");
+        edit.ints.back() = 4;
+        ST_CHECK(historic.submit(MCMD_CORPS_EDIT, 0, edit), "locked historical quota may be reduced");
+        ST_STEP(historic, historic.day + 1);
+        ST_CHECK(old.quotas == edit.ints, "locked quota reduction committed");
+        const auto post = cell_at(5, 12);
+        auto &c = historic.core;
+        const auto lot = c.lot_find_or_create(MILITARY_LOT_GARRISON, post, 0, 2, 256);
+        c._lots.count[lot] = historic.dg.cell_soldiers[post] = 5;
+        c.run_corps_reinforcement(historic.dg);
+        ST_CHECK(c._lane_intents.empty() && c._lots.count[lot] == 5, "existing trained soldiers cannot fill a locked quota");
+        historic.dg.country_unlock_bits[0] = 1;
+        c.run_corps_reinforcement(historic.dg);
+        ST_CHECK(c._lane_intents.size() == 1 && c._lane_intents.front().count == 4 && c._lots.count[lot] == 1,
+            "restoring eligibility resumes reinforcement up to the reduced quota");
+    }
     auto bytes = sim.core.encode();
     MilitaryCore restored;
     std::string error;

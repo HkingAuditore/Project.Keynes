@@ -40,6 +40,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
     if (creating && (core._next_corps_id >= INT64_MAX || core._corps.size() >= 65536))
         return "corps_capacity_full";
     const auto *quotas = &cmd.ints;
+    const std::vector<int32_t> *historical = nullptr;
     if (cmd.other || !creating) {
         auto it = std::lower_bound(core._corps.begin(), core._corps.end(), cmd.other,
             [](const MilitaryCorps &c, uint64_t id) { return c.id < id; });
@@ -47,6 +48,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             return "corps_unknown";
         if (it->closing) return "corps_closing";
         if (cmd.op == MCMD_CORPS_REMOVE) return nullptr;
+        if (cmd.op == MCMD_CORPS_EDIT) historical = &it->quotas;
         if (creating) {
             if (!cmd.ints.empty()) return "corps_ambiguous_source";
             quotas = &it->quotas;
@@ -58,12 +60,20 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
         if (c < 32 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return "corps_bad_name";
     const auto &units = core.catalog().units;
     if (quotas->size() % 2 || quotas->size() > units.size() * 2) return "corps_bad_quotas";
+    size_t old = 0;
     int32_t previous = -1;
     for (size_t i = 0; i < quotas->size(); i += 2) {
         const int32_t unit = (*quotas)[i];
         if (unit <= previous || size_t(unit) >= units.size() || (*quotas)[i + 1] <= 0)
             return "corps_bad_quotas";
-        if (!mil::unlocked(core.last_digest(), owner, units[unit].unlock_bit)) return "technology_locked";
+        if (!mil::unlocked(core.last_digest(), owner, units[unit].unlock_bit)) {
+            // Only this exact organization can retain a historical line. Both
+            // lists are sorted; recheck against the live quota at execution.
+            if (!historical) return "technology_locked";
+            while (old < historical->size() && (*historical)[old] < unit) old += 2;
+            if (old >= historical->size() || (*historical)[old] != unit ||
+                (*historical)[old + 1] < (*quotas)[i + 1]) return "technology_locked";
+        }
         previous = unit;
     }
     return nullptr;

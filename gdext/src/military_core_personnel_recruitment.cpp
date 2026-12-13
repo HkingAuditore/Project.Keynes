@@ -110,6 +110,7 @@ void MilitaryCore::prepare_mobilization_preview() {
             if (int32_t(i) == _catalog.militia_unit || (!wanted[i] &&
                 (i >= p.config_share_bp.size() || !p.config_share_bp[i]))) continue;
             const auto &unit = _catalog.units[i];
+            if (!unlocked(d, s, unit.unlock_bit)) continue;
             const auto kind = kind_factor_q16(MILITARY_CLASS_LINE, unit.unit_class, false);
             course = std::max(course, ceil_div_pos(unit.training_days * int64_t(kind), MILITARY_Q16));
         }

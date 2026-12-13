@@ -12,6 +12,7 @@ var _details := Label.new()
 var _feedback := Label.new()
 var _grid := GridContainer.new()
 var _fields := {}
+var _restricted := {}
 var _rows := {}
 var _selected := 0
 var _owner := 0
@@ -91,18 +92,27 @@ func refresh(vm) -> void:
 	_can_deploy = not snap.get("fronts", []).is_empty()
 	var owner := int(snap.get("country", 0))
 	var units := []
+	var historical := {}
+	for key in ["corps", "corps_templates"]:
+		for row in snap.get(key, []):
+			var pairs: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
+			for i in range(0, pairs.size(), 2):
+				historical[pairs[i]] = true
 	for index in vm.catalog().get("units", []).size():
-		if vm.unit_unlocked(index):
-			units.append([index, vm.unit_name(index)])
+		var available := bool(vm.unit_unlocked(index))
+		if available or historical.has(index):
+			units.append([index, vm.unit_name(index), available])
 	var reset := owner != _owner or _selector.item_count == 0
 	_owner = owner
-	if units != _catalog_key or reset:
+	var changed := units != _catalog_key or reset
+	if changed:
 		var draft := _pairs()
 		_catalog_key = units
 		for child in _grid.get_children():
 			_grid.remove_child(child)
 			child.queue_free()
 		_fields.clear()
+		_restricted.clear()
 		for unit in units:
 			var label := Label.new()
 			label.text = unit[1]
@@ -115,6 +125,9 @@ func refresh(vm) -> void:
 			heads.suffix = "人"
 			_grid.add_child(heads)
 			_fields[unit[0]] = heads
+			if not unit[2]:
+				label.text += " · 不可补充"
+				_restricted[unit[0]] = label
 		_set_pairs(draft)
 	var next := {}
 	for key in ["corps", "corps_templates"]:
@@ -122,8 +135,9 @@ func refresh(vm) -> void:
 			var item: Dictionary = row.duplicate()
 			item.template = key == "corps_templates"
 			next[int(row.id)] = item
-	if not reset and next == _rows and previous == _can_deploy:
+	if not changed and next == _rows and previous == _can_deploy:
 		return
+	var old_pairs: PackedInt32Array = _rows.get(_selected, {}).get("int_pairs", PackedInt32Array())
 	_rows = next
 	_selector.clear()
 	_selector.add_item("新编制")
@@ -135,6 +149,8 @@ func refresh(vm) -> void:
 		_selector.set_item_metadata(_selector.item_count - 1, id)
 	if reset or (_selected != 0 and not _rows.has(_selected)):
 		_select(0)
+	elif old_pairs != _rows.get(_selected, {}).get("int_pairs", PackedInt32Array()):
+		_select(_selected)
 	else:
 		_sync_summary()
 
@@ -167,15 +183,30 @@ func _sync_summary() -> void:
 		if row.get("returning_heads", 0) > 0:
 			_details.text += "　·　缩编返驻 %d 人" % row.returning_heads
 
+	var historical := false
+	var bounds := {}
+	var quotas: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
+	for i in range(0, quotas.size(), 2):
+		bounds[quotas[i]] = quotas[i + 1]
+	for unit in _restricted:
+		var cap := int(bounds.get(unit, 0))
+		var field: SpinBox = _fields[unit]
+		field.max_value = cap
+		field.visible = cap > 0
+		_restricted[unit].visible = field.visible
+		historical = historical or cap > 0
+	if historical:
+		_details.text += "　·　历史兵种不可补充，只能保留或缩减；复制时将略过。"
+
 
 func _select(id: int) -> void:
 	_selected = id
 	var row: Dictionary = _rows.get(id, {})
 	_title.text = row.get("name", "")
 	_priority.select(row.get("priority", 1))
-	_set_pairs(row.get("int_pairs", PackedInt32Array()))
 	_feedback.text = ""
 	_sync_summary()
+	_set_pairs(row.get("int_pairs", PackedInt32Array()))
 
 
 func _set_pairs(pairs: PackedInt32Array) -> void:
@@ -186,9 +217,10 @@ func _set_pairs(pairs: PackedInt32Array) -> void:
 			_fields[pairs[i]].value = pairs[i + 1]
 
 
-func _pairs() -> PackedInt32Array:
+func _pairs(new_record := false) -> PackedInt32Array:
 	var pairs := PackedInt32Array()
 	for unit in _fields:
+		if new_record and _restricted.has(unit): continue
 		var count := int(_fields[unit].value)
 		if count > 0:
 			pairs.append(unit)
@@ -200,7 +232,7 @@ func _copy() -> void:
 	_selected = 0
 	_title.text = ""
 	_sync_summary()
-	_feedback.text = "已复制编制，确认后创建独立军团。"
+	_feedback.text = "已复制可补充的兵种，确认后创建独立军团。"
 
 
 func _commit() -> void:
@@ -218,6 +250,6 @@ func _remove() -> void:
 
 func _write(op: StringName, id: int) -> void:
 	var args := {"other": id, "name": _title.text.strip_edges(), "priority": _priority.selected,
-		"int_pairs": _pairs()}
+		"int_pairs": _pairs(id == 0)}
 	var result: Dictionary = submit.call(op, args)
 	_feedback.text = result.get("message", "已提交，等待结算。" if result.get("ok", false) else "未能提交。")
