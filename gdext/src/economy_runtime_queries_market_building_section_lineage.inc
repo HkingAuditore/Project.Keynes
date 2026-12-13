@@ -25,7 +25,7 @@ Dictionary NativeEconomyRuntime::family_cell_snapshot(
         return ap != bp ? ap > bp : families_store().stable_id[a] <
             families_store().stable_id[b];
     });
-    PackedInt64Array handles, stable_ids, populations, dispatchable, cash_claims,
+    PackedInt64Array handles, stable_ids, populations, local_populations, dispatchable, cash_claims,
         owned_buildings;
     PackedInt32Array notable_person_counts, prestige_levels, prestige_scores;
     PackedStringArray surnames;
@@ -43,7 +43,10 @@ Dictionary NativeEconomyRuntime::family_cell_snapshot(
                 _family_surname_text[surname]) : String());
         disambiguators.push_back(static_cast<int32_t>(
             families_store().surname_disambiguator[index]));
+        // Whole-house totals include expeditions. A source card needs residents
+        // and the authorized departure count independently of this total.
         populations.push_back(family_population(handle));
+        local_populations.push_back(family_population_in_cell(handle, cell_idx));
         dispatchable.push_back(family_dispatchable_population_in_cell(handle, cell_idx));
         cash_claims.push_back(family_cash_claim(handle));
         owned_buildings.push_back(family_owned_buildings(handle));
@@ -79,6 +82,7 @@ Dictionary NativeEconomyRuntime::family_cell_snapshot(
     out["surnames"] = surnames;
     out["surname_disambiguators"] = disambiguators;
     out["populations"] = populations;
+    out["local_populations"] = local_populations;
     out["dispatchable_populations"] = dispatchable;
     out["cash_claims"] = cash_claims;
     out["owned_buildings"] = owned_buildings;
