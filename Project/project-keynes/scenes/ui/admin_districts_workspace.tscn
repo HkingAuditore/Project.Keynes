@@ -731,12 +731,49 @@ custom_minimum_size = Vector2(200, 58)
 layout_mode = 2
 script = ExtResource("3_bar")
 
-[node name="ShortageAlert" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol"]
+[node name="MarketBalanceBox" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-autowrap_mode = 3
-theme_type_variation = &"PKDangerText"
+theme_override_constants/separation = 8
+
+[node name="ShortageSection" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ShortageHeader" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox/ShortageSection"]
+layout_mode = 2
+text = "当地短缺 · 缺口/进口"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="ShortageList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox/ShortageSection"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ShortageEmpty" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox/ShortageSection"]
+visible = false
+layout_mode = 2
+text = "供需平稳，暂无明显短缺"
+theme_type_variation = &"PKDossierMuted"
+
+[node name="SurplusSection" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SurplusHeader" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox/SurplusSection"]
+layout_mode = 2
+text = "当地盈余 · 主产/出口"
+theme_type_variation = &"PKDossierCaption"
+
+[node name="SurplusList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox/SurplusSection"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SurplusEmpty" type="Label" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol/MarketBalanceBox/SurplusSection"]
+visible = false
+layout_mode = 2
+text = "暂无明显盈余或出口"
+theme_type_variation = &"PKDossierMuted"
 
 [node name="IndustryList" type="VBoxContainer" parent="MainSplit/DetailPanel/DetailScroll/DetailBody/ResourceIndustrySplit/IndustryCard/IndustryCol"]
 unique_name_in_owner = true

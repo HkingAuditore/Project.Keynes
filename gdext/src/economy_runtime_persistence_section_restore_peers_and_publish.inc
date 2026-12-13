@@ -9,7 +9,10 @@
     // topology rebuild intentionally prunes rows and would change restored
     // authority before the next committed building-structure update.
     rebuild_market_signal_lookup();
-    rebuild_production_input_reserves();
+    // The pending trade slice reads the previous epoch before start_epoch
+    // resets these lanes. Today's buildings cannot reproduce its reserves.
+    if (_restore.schema_version >= 73) recount_production_input_reserve_totals();
+    else rebuild_production_input_reserves();
     _market_signal_force_full = false;
     _labor_signal_force_full = false;
     _input_reserve_force_full = false;
@@ -391,14 +394,32 @@
             return out;
         }
     }
-    rebuild_family_expedition_indices();
-    for (int32_t expedition = 0; expedition < static_cast<int32_t>(
-            family_expeditions_store().active.size()); ++expedition) {
-        if (family_expeditions_store().active[expedition] == 0 ||
-            family_expeditions_store().state[expedition] != EXPEDITION_PREPARING)
-            continue;
-        refresh_preparing_family_expedition_missing(expedition);
+    // All sections are present now (ECP2 may feed the cadence footer first).
+    const auto valid_purchase = [&](const EconomyExpeditionPurchase &c) {
+        if (c.source_cell >= _cell_count.get() || c.market >= market_store().market_count.get() ||
+            c.good >= market_store().good_count.get() ||
+            market_store().cell_to_market[c.source_cell] != c.market ||
+            c.started_day > _last_committed_day.get()) return false;
+        for (int32_t slot : c.living_merchants) {
+            if (static_cast<size_t>(slot) >= population_store().population.size()) return false;
+        }
+        const auto &parties = family_expeditions_store();
+        const int32_t i = c.expedition;
+        return i == -1 || (static_cast<size_t>(i) < parties.active.size() && parties.active[i] &&
+            parties.state[i] == EXPEDITION_PREPARING && parties.source_cell[i] == c.source_cell);
+    };
+    if ((_restore.expedition_purchase.active && !valid_purchase(_restore.expedition_purchase)) ||
+        !std::all_of(_restore.cancelled_purchases.begin(), _restore.cancelled_purchases.end(), valid_purchase)) {
+        out["ok"] = false;
+        out["reason"] = "restore_expedition_purchase_invalid";
+        return out;
     }
+    rebuild_family_expedition_indices();
+    _family_expedition_procurement_continuation = std::move(_restore.expedition_purchase);
+    _family_expedition_procurement_orphans = std::move(_restore.cancelled_purchases);
+    // The last kit review is a frozen observation, not a live market query.
+    // Its identity includes cargo progress even with zero missing goods. Only
+    // the next scheduled review may replace the persisted identity and stock.
     rebuild_family_indices();
     _family_effect_bindings.clear();
     _family_effect_binding_by_instance.clear();
@@ -410,6 +431,11 @@
         if (family_influences().active[branch] == 0) continue;
         reconcile_family_branch_effects(
             family_influences().handle_for_index(branch), false);
+    }
+    if (_restore.schema_version >= 75 && !install_family_events(_restore.family_events)) {
+        out["ok"] = false;
+        out["reason"] = "restore_family_event_install_invalid";
+        return out;
     }
     rebuild_family_owned_output_csr();
     rebuild_family_policy_scalars();

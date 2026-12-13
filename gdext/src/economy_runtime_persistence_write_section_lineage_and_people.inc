@@ -347,11 +347,7 @@
             ++_save.family_expedition_cursor;
         }
         if (_save.family_expedition_cursor >= static_cast<int32_t>(
-                family_expeditions_store().active.size())) {
-            expedition_purchase::write(_family_expedition_procurement_continuation,
-                _family_expedition_procurement_orphans, [&](auto v) { append_le(payload, v); });
-            ++_save.section;
-        }
+                family_expeditions_store().active.size())) ++_save.section;
         return make_save_chunk(SAVE_SECTION_FAMILY_EXPEDITIONS,
             static_cast<uint32_t>(_save.family_expedition_cursor - begin), payload);
     }

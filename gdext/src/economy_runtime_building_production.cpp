@@ -182,7 +182,15 @@ bool NativeEconomyRuntime::building_available(int32_t cell, int32_t type_id,
             index < _epoch_country_building_available.size() &&
             _epoch_country_building_available[index] != 0;
     }
-    return type_id >= 0 &&
+    std::vector<uint8_t> good_state(_good_ids.size(), 0);
+    return building_available_recursive(cell, type_id, frozen, good_state);
+}
+
+bool NativeEconomyRuntime::building_available_recursive(
+        int32_t cell, int32_t type_id, bool frozen,
+        std::vector<uint8_t> &good_state) const {
+    const bool base_ok = type_id >= 0 &&
+        type_id < static_cast<int32_t>(_building_types.size()) &&
         type_id + 1 < static_cast<int32_t>(_building_technology_offsets.size()) &&
         cell_has_requirements(cell, _building_technology_offsets[type_id],
             _building_technology_offsets[type_id + 1],
@@ -192,6 +200,46 @@ bool NativeEconomyRuntime::building_available(int32_t cell, int32_t type_id,
             _building_all_technology_offsets[type_id + 1],
             _building_all_required_technologies, frozen) &&
         building_dependency_requirements_met(cell, type_id, frozen);
+    if (!base_ok) return false;
+    if (_investment_good_type_offsets.size() != _good_ids.size() + 1) {
+        return true;
+    }
+    const BuildingType &type = _building_types[static_cast<size_t>(type_id)];
+    if (type.input_count <= 0 || type.input_begin < 0 ||
+        type.input_begin + type.input_count >
+            static_cast<int32_t>(_building_inputs.size())) {
+        return true;
+    }
+    const int32_t good_count = static_cast<int32_t>(_good_ids.size());
+    for (int32_t i = 0; i < type.input_count; ++i) {
+        const ProductionInput &input = _building_inputs[
+            static_cast<size_t>(type.input_begin + i)];
+        if (input.quantity <= 0 || input.required_q16 < Q16_ONE) continue;
+        bool slot_ok = false;
+        if (input.candidate_count > 0 &&
+            input.candidate_begin >= 0 &&
+            input.candidate_begin + input.candidate_count <=
+                static_cast<int32_t>(_building_input_candidates.size())) {
+            for (int32_t c = 0; c < input.candidate_count; ++c) {
+                const int32_t cand_good = _building_input_candidates[
+                    static_cast<size_t>(input.candidate_begin + c)].good_id;
+                if (cand_good >= 0 && cand_good < good_count &&
+                    good_production_available_recursive(
+                        cell, cand_good, frozen, good_state)) {
+                    slot_ok = true;
+                    break;
+                }
+            }
+        } else if (input.preferred_good_id >= 0 &&
+                   input.preferred_good_id < good_count) {
+            slot_ok = good_production_available_recursive(
+                cell, input.preferred_good_id, frozen, good_state);
+        } else {
+            slot_ok = true;
+        }
+        if (!slot_ok) return false;
+    }
+    return true;
 }
 
 bool NativeEconomyRuntime::building_dependency_group_required_for_operation(

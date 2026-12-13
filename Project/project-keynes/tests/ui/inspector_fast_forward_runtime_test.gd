@@ -61,7 +61,11 @@ func _run() -> void:
 				break
 		if button == null:
 			continue
-		panel._scroll.ensure_control_visible(button)
+		var scroll := panel._list_scroll if panel._list_scroll != null and panel._list_scroll.is_ancestor_of(button) else panel._scroll
+		if scroll == null or not scroll.is_ancestor_of(button):
+			_failures.append("%s button has no inspector scroll container" % tab)
+			continue
+		scroll.ensure_control_visible(button)
 		await process_frame
 		await process_frame
 		var point := button.get_global_rect().get_center()
@@ -89,6 +93,9 @@ func _run() -> void:
 	clock.pause(true)
 	if clock.day_index() <= first_day:
 		_failures.append("simulation did not advance during the UI checks")
+	var closed := await runtime.close_world()
+	if not closed.get("ok", false):
+		_failures.append("world did not close cleanly")
 	for failure in _failures:
 		push_error("[inspector-fast-forward] FAIL: %s" % failure)
 	print("[inspector-fast-forward] %s days=%d" % [

@@ -20,8 +20,17 @@ var _settling_offer_id: int = 0
 ## 后台发布的弹窗设置：GM 隐藏事件界面时，地图提示也一并收起。
 var _popups_suppressed: bool = false
 
-## 事件不再自动弹窗，也不停表。后台只发布「待处理」offer，地图上浮出位图提示，
-## 玩家点击提示才展开原有事件面板。展开后的选择与结果流程保持不变。
+## 常规事件不再自动弹窗、不停表，只在地图浮出提示气泡由玩家点击展开；
+## 但第 4 阶武装叛乱危机（rebellion_offer / rebellion_crisis）仍须强制弹窗并由后台停表等待玩家处理。
+
+
+static func is_mandatory_offer(offer: Dictionary) -> bool:
+	if offer.is_empty():
+		return false
+	if bool(offer.get("rebellion_offer", false)):
+		return true
+	var meta = offer.get("meta", {})
+	return meta is Dictionary and String(meta.get("kind", "")) == "rebellion_crisis"
 
 
 func configure(controller, _runtime_host, _clock, ui_manager, service, ai_client = null) -> void:
@@ -135,14 +144,28 @@ func _try_present_impl() -> void:
 	if offer.is_empty():
 		_withdraw_offer()
 		return
-	# 待处理事件只以地图提示气泡发布，不再自动弹窗；展开由玩家点击气泡触发。
 	var offer_id := int(offer.get("offer_id", 1))
 	var offer_gen := int(offer.get("offer_generation", offer.get("generation", 1)))
 	var changed := offer_id != _active_offer_id or offer_gen != _active_offer_generation
 	_active_offer_id = offer_id
 	_active_offer_generation = offer_gen
 
+	if is_mandatory_offer(offer):
+		if changed:
+			offer_changed.emit({})
+		if changed or not _locked or _ui_manager == null or not _ui_manager.is_narrative_event_modal_open():
+			_locked = true
+			if _ui_manager != null and _ui_manager.has_method("show_narrative_event_offer"):
+				_ui_manager.show_narrative_event_offer(offer)
+				_maybe_request_ai_illustration(offer)
+		return
+
+	# 常规待处理事件只以地图提示气泡发布，不再自动弹窗；展开由玩家点击气泡触发。
 	if changed:
+		if _locked:
+			if _ui_manager != null and _ui_manager.has_method("close_narrative_event_offer"):
+				_ui_manager.close_narrative_event_offer()
+			_locked = false
 		offer_changed.emit(offer)
 
 

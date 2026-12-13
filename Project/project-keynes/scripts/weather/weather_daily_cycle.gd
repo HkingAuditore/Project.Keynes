@@ -92,6 +92,7 @@ static func tick_one_day(weather: WeatherSystem, map: MapData, world: WorldData,
 		return weather._active_fronts
 	weather._state.day_counter += 1
 	weather._state.current_map_for_tick = map
+	weather._state.sea_level = float(world.sea_level)
 	# 缓存当前轨道相位给 wind_fn / spawn 的兼容签名。
 	# fallback：如果 caller 没提供（旧调用方兼容），按 season_idx 取季中点。
 	weather._season_phase = season_phase if season_phase >= 0.0 else float(season_idx) + 0.5

@@ -1,6 +1,9 @@
 class_name BuildingVisualLayer
 extends Node2D
 
+const LivingWorld = preload("res://scripts/rendering/ambient/living_world.gd")
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 const BuildingCatalogUpload = preload("res://scripts/rendering/building_visual_catalog_upload.gd")
 const BuildingChunkUpload = preload("res://scripts/rendering/building_visual_chunk_upload.gd")
 const BuildingMaterialState = preload("res://scripts/rendering/building_visual_material_state.gd")
@@ -67,6 +70,9 @@ var _map: MapData
 var _world: WorldData
 var _intel: BuildingVisualIntelCache
 var _hex_size := 22.0
+var ambient_anchors: Dictionary = {} # chunk_id -> PackedVector4Array(x, y, odd-r offset, kind)
+var ambient_bounds: Dictionary = {} # Same lifetime as ambient_anchors; actual world bounds, not cell IDs.
+var ambient_revision: int = 0
 var _visual_quality := 1
 var _camera_zoom := 1.0
 var _camera_rect := Rect2()
@@ -90,6 +96,7 @@ var _chunk_nodes := {}
 var _chunk_instance_counts := {}
 var _upload_queue: Array[int] = []
 var _upload_set := {}
+var _upload_queue_needs_sort := false
 var _lod_fraction := 1.0
 var _quad_mesh: ArrayMesh
 var _shadow_hull_mesh: ArrayMesh
@@ -104,6 +111,7 @@ var _shadow_shader_source: Shader
 var _decal_shader_source: Shader
 var _macro_shader_source: Shader
 var _shader_tiled := false
+var _shared_building_variant := false
 var _cloud_shadow_direct := false
 var _cloud_shadow_texture: Texture2D
 var _cloud_shadow_wrap_origin_uv := 0.0
@@ -154,7 +162,7 @@ func _ready() -> void:
 	_macro_material = _shader_material("res://shaders/building_macro.gdshader")
 	_macro_shader_source = _macro_material.shader
 	MaterialSyncHub.register_runtime_material(&"building_macro", _macro_material)
-	# web 受限档：把档位宏补进这 4 张（详见 compose_shader_code 的注释）。
+	# Web 两档都复用已预热的程序，只有受限档追加裁剪宏。
 	_apply_web_variant_prefix()
 	_macro_quad = MeshInstance2D.new()
 	_macro_quad.name = "BuildingMacro"
@@ -306,6 +314,8 @@ func set_visual_quality(value: int) -> void:
 	if next == _visual_quality:
 		return
 	_visual_quality = next
+	if not LivingWorld.enabled(_visual_quality):
+		_clear_ambient_anchors()
 	_push_material_state()
 	# The worker replans every cached cell; resident chunks re-upload as their
 	# cells finish, so the old geometry stays until the new one is ready.
@@ -320,6 +330,8 @@ func set_camera_zoom(value: float) -> void:
 
 func set_camera_view(rect: Rect2, center: Vector2, zoom_value: float) -> void:
 	_camera_rect = rect
+	if center != _camera_center and _upload_queue.size() > 1:
+		_upload_queue_needs_sort = true
 	_camera_center = center
 	_set_camera_zoom(zoom_value)
 	_refresh_resident_chunks()
@@ -427,7 +439,8 @@ func wait_for_layout(timeout_msec: int = 5000) -> bool:
 	var idle := bool(_visual_cache.wait_idle(timeout_msec))
 	_poll_ready_chunks()
 	while not _upload_queue.is_empty():
-		_upload_chunk(_upload_queue.pop_front())
+		_upload_chunk(_upload_queue.pop_back())
+	_upload_queue_needs_sort = false
 	_upload_set.clear()
 	return idle
 
@@ -492,6 +505,7 @@ func _enqueue_upload(chunk_id: int) -> void:
 		return
 	_upload_set[chunk_id] = true
 	_upload_queue.append(chunk_id)
+	_upload_queue_needs_sort = true
 
 
 ## Chunks whose cells all finished planning. Resident ones refresh in place;
@@ -509,14 +523,17 @@ func _process_upload_queue() -> void:
 	if _upload_queue.is_empty():
 		return
 	var begin_usec := Time.get_ticks_usec()
-	if _upload_queue.size() > 1:
+	if _upload_queue_needs_sort and _upload_queue.size() > 1:
+		var distances := {}
+		for id in _upload_queue:
+			distances[id] = _chunk_center(id).distance_squared_to(_camera_center)
 		_upload_queue.sort_custom(func(a: int, b: int) -> bool:
-			return _chunk_center(a).distance_squared_to(_camera_center) \
-				< _chunk_center(b).distance_squared_to(_camera_center))
+			return a > b if distances[a] == distances[b] else distances[a] > distances[b])
+	_upload_queue_needs_sort = false
 	var uploads := 0
 	while not _upload_queue.is_empty() and uploads < UPLOADS_PER_FRAME \
 			and Time.get_ticks_usec() - begin_usec < UPLOAD_BUDGET_USEC:
-		var chunk_id: int = _upload_queue.pop_front()
+		var chunk_id: int = _upload_queue.pop_back()
 		_upload_set.erase(chunk_id)
 		if _chunk_nodes.has(chunk_id) or _chunk_in_prefetch(chunk_id):
 			_upload_chunk(chunk_id)
@@ -594,6 +611,8 @@ func _chunk_xy(chunk_id: int) -> Vector2i:
 
 
 func _chunk_center(chunk_id: int) -> Vector2:
+	if _map == null or _map.width <= 0 or _map.height <= 0:
+		return Vector2.ZERO
 	var xy := _chunk_xy(chunk_id)
 	var x := mini(_map.width - 1, xy.x * CHUNK_SIZE + CHUNK_SIZE / 2)
 	var y := mini(_map.height - 1, xy.y * CHUNK_SIZE + CHUNK_SIZE / 2)
@@ -607,7 +626,21 @@ func _cell_world_position(cell: int) -> Vector2:
 	return Vector2.ZERO
 
 
+func _clear_ambient_anchors() -> void:
+	if not ambient_anchors.is_empty():
+		ambient_anchors.clear()
+		ambient_bounds.clear()
+		ambient_revision += 1
+
+
+func _erase_ambient_chunk(chunk_id: int) -> void:
+	if ambient_anchors.erase(chunk_id):
+		ambient_bounds.erase(chunk_id)
+		ambient_revision += 1
+
+
 func _remove_chunk(chunk_id: int) -> void:
+	_erase_ambient_chunk(chunk_id)
 	if not _chunk_nodes.has(chunk_id):
 		return
 	for node in _chunk_nodes[chunk_id].values():
@@ -618,11 +651,13 @@ func _remove_chunk(chunk_id: int) -> void:
 
 
 func _clear_chunks() -> void:
+	_clear_ambient_anchors()
 	for chunk_id in _chunk_nodes.keys():
 		_remove_chunk(int(chunk_id))
 	_chunk_nodes.clear()
 	_chunk_instance_counts.clear()
 	_upload_queue.clear()
+	_upload_queue_needs_sort = false
 	_upload_set.clear()
 	_recount_instances()
 
@@ -644,8 +679,7 @@ func _recount_instances() -> void:
 ## 不会被 DCE 掉 —— 浏览器首次编译实测 building_compound 3501 ms、
 ## building_ground_decal 2283 ms、building_macro 395 ms。
 ##
-## web 上 `terrain_horizon_tex` 恒为 null（map_baker 在 web 上不烘 horizon），
-## LOW 分支与"未绑定早退"分支构造的是同一个中性结构体，所以视觉逐位不变。
+## Web 也烘焙地平线。PC Web 只在共享光照已绑定时裁掉本地地平线回退。
 ##
 ## ⚠ 预热器（web_shader_warmup.gd）必须用**逐字相同**的字符串，否则驱动缓存不命中、
 ## 预热白做。改这里要同步那里。
@@ -655,12 +689,22 @@ static func web_building_min_active() -> bool:
 	return BuildingVisualAssets.web_building_min_active()
 
 static func compose_shader_code(source: Shader, tiled: bool,
-		cloud_shadow_direct: bool = false) -> String:
-	return BuildingVisualAssets.compose_shader_code(source, tiled, cloud_shadow_direct)
+		cloud_shadow_direct: bool = false, shared_only: bool = false) -> String:
+	var code := BuildingVisualAssets.compose_shader_code(source, tiled, cloud_shadow_direct)
+	if shared_only and code.contains("PK_BUILDING_SHARED_ONLY"):
+		return "#define PK_BUILDING_SHARED_ONLY\n" + code
+	return code
+
+
+func _set_shared_building_variant(bound: bool) -> void:
+	if _shared_building_variant == bound:
+		return
+	_shared_building_variant = bound
+	_apply_terrain_shader_variants()
 
 
 func _apply_web_variant_prefix() -> void:
-	if not web_building_min_active():
+	if not OS.has_feature("web"):
 		return
 	for entry in [[_body_material, _body_shader_source],
 			[_shadow_material, _shadow_shader_source],
@@ -672,8 +716,8 @@ func _apply_web_variant_prefix() -> void:
 func _assign_shader_variant(material: ShaderMaterial, source: Shader) -> void:
 	if material == null or source == null:
 		return
-	var variant := Shader.new()
-	variant.code = compose_shader_code(source, _shader_tiled, _cloud_shadow_direct)
+	var code := compose_shader_code(source, _shader_tiled, _cloud_shadow_direct, _shared_building_variant)
+	var variant := WarmedShaders.variant(code)
 	material.shader = variant
 	_push_cloud_shadow_uniforms()
 	WebTelemetry.note_variant(

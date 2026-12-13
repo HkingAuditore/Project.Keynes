@@ -7,6 +7,7 @@
 // a save/load round trip stay byte-identical.
 
 #include "country_api.h"
+#include "country_ai_model.h"
 #include "runtime_pod_protocol.h"
 
 #include <array>
@@ -285,6 +286,8 @@ struct CountryAiDecision {
 
 // One diagnostic row per controlled country per think tick.
 struct CountryAiRecordRow {
+    std::string experiment_trace;
+    int64_t expense = 0, subsidy = 0, progress = -1, completed = -1;
     int64_t day = -1;
     int32_t slot = -1;
     uint64_t handle = 0;
@@ -347,6 +350,7 @@ struct CountryAiObservation {
 };
 
 struct CountryAiPlanInput {
+    const AiExperiment *experiment = nullptr;
     int64_t day = -1;
     const RuntimeCountryPodSnapshot *state = nullptr;
     const RuntimeCountryPodCatalog *catalog = nullptr;

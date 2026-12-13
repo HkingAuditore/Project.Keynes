@@ -139,6 +139,8 @@ var _hit_seq := PackedInt32Array()
 var _attack_started := PackedFloat32Array()
 var _hit_started := PackedFloat32Array()
 var _cue_initialized := false
+var _animated_rows: Array[int] = []
+var _animated_mask := PackedByteArray()
 
 ## Formation instance ownership per army row. Member arrays are flattened as
 ## row*5+member so moving one army never rebuilds unrelated formations.
@@ -351,6 +353,9 @@ func set_armies(feed) -> void:
 	# 签名相同：cue 只更新 formation custom data，迷雾只刷新可见性。
 	var cue_rows := _sync_cues(feed, false)
 	for row in cue_rows:
+		if not _animated_mask[row]:
+			_animated_mask[row] = 1
+			_animated_rows.append(row)
 		_update_row_formation_custom(row)
 	var changed := false
 	for i in _army_count:
@@ -535,7 +540,8 @@ func _process(delta: float) -> void:
 	# 只推进移动中的部队：静止部队的实例矩阵不动。
 	var moving := 0
 	var paper_size := _token_world_size()
-	for i in _army_count:
+	for index in range(_animated_rows.size() - 1, -1, -1):
+		var i := _animated_rows[index]
 		var cue_expired := false
 		if _hit_started[i] >= 0.0 \
 				and _wall_time - _hit_started[i] >= ONE_SHOT_ACTION_SECONDS:
@@ -547,6 +553,11 @@ func _process(delta: float) -> void:
 			cue_expired = true
 		if cue_expired and _lod_mode != LOD_AGGREGATE:
 			_update_row_formation_custom(i)
+		if _hit_started[i] < 0.0 and _attack_started[i] < 0.0 and (
+				_t0[i] <= -50.0 or _wall_time - _t0[i] >= MOVE_ANIM_SECONDS):
+			_animated_mask[i] = 0
+			_animated_rows[index] = _animated_rows.back()
+			_animated_rows.pop_back()
 		if _t0[i] <= -50.0:
 			continue
 		var t := (_wall_time - _t0[i]) / MOVE_ANIM_SECONDS
@@ -632,6 +643,7 @@ func set_visual_day(value: float) -> void:
 
 
 func clear() -> void:
+	_animated_rows.clear()
 	_army_count = 0
 	_last_signature = -1
 	_last_formation_signature = -1

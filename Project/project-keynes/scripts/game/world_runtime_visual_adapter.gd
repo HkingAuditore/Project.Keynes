@@ -91,6 +91,11 @@ func _bind_renderer_and_camera(host, safe_area: Rect2) -> void:
 			else:
 				host._loading_visual_step("_generator.refresh_climate_daily(_current_map, _world_clock.season_phase())")
 				await host._generator.refresh_climate_loading(host._current_map, host._world_clock.season_phase())
+	# Render the first shared light texture during the existing camera loading frame.
+	if OS.has_feature("web") and not DCFeatureFlags.is_mobile_web():
+		var field = host._renderer.get_world_lighting_field()
+		if field != null:
+			field.prepare_web_lighting()
 	WebTelemetry.emit("bind_step", {"s": "before_camera_frame"})
 	await host._session_frames.next_frame()
 	if not host._session_preparation_active():

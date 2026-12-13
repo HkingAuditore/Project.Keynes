@@ -348,9 +348,9 @@ static func _cell_table_image(data: PackedByteArray, w: int, h: int) -> Image:
 # 双缓冲：
 #   提交 N    :  cur = 0/1（WorldData.weather_table_cur），prev = 1 - cur
 #               wind_cur = 2 + cur，wind_prev = 2 + (1 - cur)
-#   每次提交  :  只 update_layer `back = 1 - cur`（天气）与 `2 + back`（风），然后 cur = back。
+#   连续提交  :  只 update_layer `back = 1 - cur`（天气）与 `2 + back`（风），然后 cur = back。
 #               老 cur 层原封不动 ⇒ 它自然成为新的 prev，**不需要拷贝**。
-#   首次/重建 :  4 层全部写同一份数据、cur = 0（等价于今天 prev = cur 的首次发布）。
+#   首次/重建/跳日 :  4 层全部写同一份数据、cur = 0（等价于今天 prev = cur 的首次发布）。
 # ═══════════════════════════════════════════════════════════════════════════════
 
 ## offset 线性下标 → cell.index 的构造规则（唯一出口）。
@@ -437,9 +437,16 @@ static func _publish_weather_table(baker: MapBaker, map: MapData, world: WorldDa
 	var map_h: int = int(map.height)
 	var n_cells: int = map.cell_count()
 	var layout := _cell_offset_layout(baker, map, map_w, map_h)
+	var dims := Vector2i(map_w, map_h)
+	var tex: Texture2DArray = world.weather_table_tex
+	var reusable := world.weather_table_valid and world.weather_table_cur in [0, 1] \
+		and tex != null and tex.has_method("update_layer") and world.weather_table_dims == dims \
+		and tex.get_width() == map_w and tex.get_height() == map_h \
+		and tex.get_layers() == WEATHER_TABLE_LAYERS and tex.get_format() == Image.FORMAT_RGBA8 \
+		and not tex.has_mipmaps()
 	var plan: Dictionary = weather_table_commit_plan(
 		weather_bytes, wind_bytes, layout.offsets, map_w, map_h, n_cells,
-		-1 if reset_previous else world.weather_table_cur, layout.identity, baker._world_ext)
+		world.weather_table_cur if reusable and not reset_previous else -1, layout.identity, baker._world_ext)
 	if not bool(plan.get("ok", false)):
 		world.weather_table_valid = false
 		world.weather_table_cur = -1
@@ -450,64 +457,32 @@ static func _publish_weather_table(baker: MapBaker, map: MapData, world: WorldDa
 				map_w, map_h, n_cells])
 		return report
 
-	var dims := Vector2i(map_w, map_h)
-	var tex: Texture2DArray = world.weather_table_tex
-	# update_layer 可用性：GLES3 / WebGL2 上由 Web 方案 W0 的 P0 探针验；这里按
-	# 「Texture2DArray 有没有这个方法」判，不可用就走整张重建（约 38 KB，可忽略）。
-	var can_update_layer: bool = tex != null and tex.has_method("update_layer")
-	var shape_ok: bool = can_update_layer \
-			and tex.get_width() == map_w and tex.get_height() == map_h \
-			and tex.get_layers() == WEATHER_TABLE_LAYERS \
-			and world.weather_table_dims == dims \
-			and world.weather_table_valid \
-			and not bool(plan.get("rebuild", false))
-	var layer_ids: PackedInt32Array = plan.get("layer_ids", PackedInt32Array())
-	var layer_bytes: Array = plan.get("layer_bytes", [])
-	if shape_ok:
-		# ── 增量：只写 back（天气）+ 2+back（风）两层，其余两层原封不动 ──────────
-		for i in range(layer_ids.size()):
-			var data: PackedByteArray = layer_bytes[i]
-			var image: Image = _cell_table_image(data, map_w, map_h)
-			if image == null:
-				world.weather_table_valid = false
-				world.weather_table_cur = -1
-				report.weather_table_reason = "layer_payload_mismatch"
-				report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-				return report
-			tex.update_layer(image, layer_ids[i])
+	# 跳日时两端都取最新数据。先准备所有图像，再更新已有纹理，避免切换绑定。
+	var layer_ids: PackedInt32Array = plan.layer_ids
+	var images: Array[Image] = []
+	images.resize(WEATHER_TABLE_LAYERS)
+	for i in range(layer_ids.size()):
+		var layer := layer_ids[i]
+		if plan.rebuild and (layer == 1 or layer == 3):
+			images[layer] = images[layer - 1]
+		else:
+			images[layer] = _cell_table_image(plan.layer_bytes[i], map_w, map_h)
+		if images[layer] == null:
+			world.weather_table_valid = false
+			world.weather_table_cur = -1
+			report.weather_table_reason = "layer_payload_mismatch"
+			report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+			return report
+	if reusable:
+		for layer in layer_ids:
+			tex.update_layer(images[layer], layer)
 	else:
-		# ── 整张重建：4 层 Image 按层号排好，一次 create_from_images ─────────────
-		if not bool(plan.get("rebuild", false)):
-			# 增量计划但形状不对 ⇒ 提级成重建（首次 / 换图 / 上次失败 / 无 update_layer）。
-			plan = weather_table_commit_plan(weather_bytes, wind_bytes, layout.offsets,
-				map_w, map_h, n_cells, -1, layout.identity, baker._world_ext)
-			if not bool(plan.get("ok", false)):
-				world.weather_table_valid = false
-				world.weather_table_cur = -1
-				report.weather_table_reason = String(plan.get("reason", "plan_failed"))
-				report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-				return report
-			layer_ids = plan.get("layer_ids", PackedInt32Array())
-			layer_bytes = plan.get("layer_bytes", [])
-		var images: Array[Image] = []
-		images.resize(WEATHER_TABLE_LAYERS)
-		for i in range(layer_ids.size()):
-			var image2: Image = _cell_table_image(layer_bytes[i], map_w, map_h)
-			if image2 == null:
-				world.weather_table_valid = false
-				world.weather_table_cur = -1
-				report.weather_table_reason = "layer_payload_mismatch"
-				report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-				return report
-			images[layer_ids[i]] = image2
-		for li in range(WEATHER_TABLE_LAYERS):
-			if images[li] == null:
-				# 层号缺一个就建不起来（Texture2DArray 必须每层同尺寸同格式）。
-				world.weather_table_valid = false
-				world.weather_table_cur = -1
-				report.weather_table_reason = "layer_missing"
-				report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
-				return report
+		if images.has(null):
+			world.weather_table_valid = false
+			world.weather_table_cur = -1
+			report.weather_table_reason = "layer_missing"
+			report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
+			return report
 		var rebuilt: Texture2DArray = _create_weather_table_array(images)
 		if rebuilt == null:
 			world.weather_table_valid = false
@@ -523,7 +498,7 @@ static func _publish_weather_table(baker: MapBaker, map: MapData, world: WorldDa
 	world.weather_table_valid = true
 	report.weather_table_published = true
 	report.weather_table_cur = int(world.weather_table_cur)
-	report.weather_table_reason = "rebuilt" if bool(report.weather_table_rebuilt) else "flipped"
+	report.weather_table_reason = "rebuilt" if not reusable else ("reset" if reset_previous else "flipped")
 	report.weather_table_ms = float(Time.get_ticks_usec() - t0_us) / 1000.0
 	return report
 

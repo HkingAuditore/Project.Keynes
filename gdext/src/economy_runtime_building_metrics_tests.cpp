@@ -123,6 +123,267 @@ bool EconomyTargetSelectorTests::run_building_chain_metrics(std::string &error) 
         error = "owner_income_observed_business_tax_sign_wrong";
         return false;
     }
+
+    // Regression: input-constrained hard-input buildings must normalize
+    // realized revenue by pre-climate executed activity so scarce inputs do
+    // not cause false loss collapses to the 2049 probe floor, while truly
+    // unprofitable, oversupplied, and climate-penalized lots still throttle.
+    {
+        constexpr int64_t PROBE_FLOOR_Q16 = NativeEconomyRuntime::Q16_ONE / 32 + 1;
+        auto make_plan_rt = [&]() {
+            auto rt = std::make_unique<NativeEconomyRuntime>();
+            rt->_cell_count = 1;
+            rt->_epoch_days = 1;
+            rt->_epoch_active = true;
+            rt->_epoch_id = 10;
+            rt->_building_severe_loss_cycles = 6;
+            rt->_epoch_country_count = 1;
+            rt->_epoch_cell_country = {0};
+            rt->_epoch_country_building_available = {1};
+            rt->_epoch_country_good_available = {1, 1};
+            rt->_epoch_country_variant_available = {1};
+            rt->market_store().market_count = 1;
+            rt->market_store().good_count = 2; // 0: raw_hide, 1: clothing
+            rt->market_store().cell_to_market = {0};
+            rt->market_store().price = {40000, 35000};
+            rt->market_store().stock = {10000, 1000};
+            rt->market_store().demand_ema = {0, 10000};
+            rt->market_store().last_shortage_q16 = {0, 0};
+            rt->_good_ids = {"raw_hide", "clothing"};
+            rt->_good_storage_modes = {0, 0};
+            rt->_good_monetary_issue_values = {0, 0};
+            rt->_good_default_price = {40000, 35000};
+            rt->_good_target_inventory_days_q16 = {
+                NativeEconomyRuntime::Q16_ONE * 10,
+                NativeEconomyRuntime::Q16_ONE * 10};
+            rt->_good_merchant_buy_factor_q16 = {
+                NativeEconomyRuntime::Q16_ONE,
+                NativeEconomyRuntime::Q16_ONE};
+            rt->_survival_food_good_mask = {0, 0};
+            rt->_survival_clothing_good_mask = {0, 0};
+            rt->_market_signals.clear(1);
+            rt->_trade_flows.clear();
+            rt->population_store().clear(1);
+            rt->_signatures = {{0, 0, -1}};
+            rt->_plans = {{0, 0}};
+            rt->_merchant_offsets = {0, 0};
+            rt->_building_cell_offsets = {0, 1};
+            NativeEconomyRuntime::BuildingType shelter;
+            shelter.kind = 0;
+            shelter.owner_slots_per_building = 2;
+            shelter.owner_profession_id = 0;
+            shelter.employee_count = 0;
+            shelter.input_begin = 0;
+            shelter.input_count = 1;
+            shelter.output_begin = 0;
+            shelter.output_count = 1;
+            shelter.production_climate_profile_id = -1;
+            rt->_building_types = {shelter};
+            rt->_building_type_ids = {"hide_scraping_shelter"};
+            // Hard input: 1722 raw_hide/day @ 40,000 => 68,880 input cost/day.
+            rt->_building_inputs = {{0, 1722, 0, 1, NativeEconomyRuntime::Q16_ONE}};
+            rt->_building_input_candidates = {{0, NativeEconomyRuntime::Q16_ONE}};
+            rt->_building_outputs = {{1, 2960}};
+            rt->_building_planned_capacity_before_climate_q16 = {
+                NativeEconomyRuntime::Q16_ONE};
+            rt->_building_survival_utilization_floor_q16 = {0};
+            rt->_building_merchant_credit_limit = {0};
+            rt->_building_recovery_liquidation_eligible = {0};
+            return rt;
+        };
+
+        const std::vector<int32_t> cells = {0};
+        NativeEconomyRuntime::BuildingPlanResult plan_result;
+
+        // 1. Input-constrained profitable building (25% execution, 25% revenue =
+        //    25,900 -> 103,600 full > 68,880 input cost) must stay at Q16_ONE.
+        {
+            auto rt = make_plan_rt();
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0;
+            g.type_id = 0;
+            g.owner_signature_id = 0;
+            g.count = 1;
+            g.filled_owner = 2;
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = NativeEconomyRuntime::Q16_ONE / 4;
+            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_market_receipt = 25900;
+            g.last_output = g.last_sold = 740;
+            g.last_revenue = 25900;
+            g.last_input_cost = 17220;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error))
+                return false;
+            if (rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
+                error = "input_constrained_profitable_building_collapsed_to_probe";
+                return false;
+            }
+        }
+
+        // 2. Refusal/Control: truly unprofitable at full capacity (25% revenue =
+        //    10,000 -> 40,000 full < 68,880 input cost) must still throttle to probe.
+        {
+            auto rt = make_plan_rt();
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0;
+            g.type_id = 0;
+            g.owner_signature_id = 0;
+            g.count = 1;
+            g.filled_owner = 2;
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = NativeEconomyRuntime::Q16_ONE / 4;
+            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_market_receipt = 10000;
+            g.last_output = g.last_sold = 740;
+            g.last_revenue = 10000;
+            g.last_input_cost = 17220;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error))
+                return false;
+            if (rt->building_view(0).planned_utilization_q16 != PROBE_FLOOR_Q16) {
+                error = "unprofitable_hard_input_building_did_not_throttle";
+                return false;
+            }
+        }
+
+        // 3. Refusal/Control: oversupplied building (ran at 100%, sold 25%) must
+        //    still throttle to probe floor.
+        {
+            auto rt = make_plan_rt();
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0;
+            g.type_id = 0;
+            g.owner_signature_id = 0;
+            g.count = 1;
+            g.filled_owner = 2;
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_market_receipt = 25900;
+            g.last_output = 2960;
+            g.last_sold = 740;
+            g.last_discarded = 2220;
+            g.last_revenue = 25900;
+            g.last_input_cost = 68880;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error))
+                return false;
+            if (rt->building_view(0).planned_utilization_q16 != PROBE_FLOOR_Q16) {
+                error = "oversupplied_building_did_not_throttle";
+                return false;
+            }
+        }
+
+        // 4. Refusal/Control: climate-limited building (climate 25%, executed 25%,
+        //    revenue 25,900) must NOT divide out climate penalty.
+        {
+            auto rt = make_plan_rt();
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0;
+            g.type_id = 0;
+            g.owner_signature_id = 0;
+            g.count = 1;
+            g.filled_owner = 2;
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = NativeEconomyRuntime::Q16_ONE / 4;
+            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE / 4;
+            g.last_market_receipt = 25900;
+            g.last_output = g.last_sold = 740;
+            g.last_revenue = 25900;
+            g.last_input_cost = 17220;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error))
+                return false;
+            if (rt->building_view(0).planned_utilization_q16 != PROBE_FLOOR_Q16) {
+                error = "climate_limited_building_inflated_revenue";
+                return false;
+            }
+        }
+
+        // 5. Probe recovery: a lot previously throttled to 2049 with profitable
+        //    probe sales (3,300 * 32 = 105,600 > 68,880) recovers to Q16_ONE.
+        {
+            auto rt = make_plan_rt();
+            rt->_building_planned_capacity_before_climate_q16 = {PROBE_FLOOR_Q16};
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0;
+            g.type_id = 0;
+            g.owner_signature_id = 0;
+            g.count = 1;
+            g.filled_owner = 2;
+            g.planned_utilization_q16 = static_cast<int32_t>(PROBE_FLOOR_Q16);
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = PROBE_FLOOR_Q16;
+            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_market_receipt = 3300;
+            g.last_output = g.last_sold = 92;
+            g.last_revenue = 3300;
+            g.last_input_cost = 2152;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error))
+                return false;
+            if (rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
+                error = "throttled_probe_building_failed_to_recover";
+                return false;
+            }
+        }
+
+        // 6. Probe fully-retained zero-sale recovers without false suspension.
+        {
+            auto rt = make_plan_rt();
+            rt->_building_planned_capacity_before_climate_q16 = {PROBE_FLOOR_Q16};
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0; g.type_id = 0; g.owner_signature_id = 0; g.count = 1; g.filled_owner = 2;
+            g.planned_utilization_q16 = static_cast<int32_t>(PROBE_FLOOR_Q16);
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = PROBE_FLOOR_Q16; g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_output = 92; g.last_sold = 0; g.last_discarded = 0; g.last_input_cost = 2152; g.severe_loss_cycles = 5;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
+            if (rt->building_view(0).operating_state != 0 || rt->building_view(0).severe_loss_cycles != 0 ||
+                rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
+                error = "fully_retained_probe_building_falsely_suspended"; return false;
+            }
+        }
+        // 7. Inventory excess smoothly damps utilization below Q16_ONE.
+        {
+            auto rt = make_plan_rt();
+            rt->market_store().stock = {10000, 200000};
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0; g.type_id = 0; g.owner_signature_id = 0; g.count = 1; g.filled_owner = 2;
+            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_capacity_q16 = NativeEconomyRuntime::Q16_ONE; g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            g.last_market_receipt = 103600; g.last_output = 2960; g.last_sold = 2960; g.last_revenue = 103600; g.last_input_cost = 68880;
+            rt->append_building_group(g);
+            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
+            const int32_t util = rt->building_view(0).planned_utilization_q16;
+            if (util >= NativeEconomyRuntime::Q16_ONE || util < NativeEconomyRuntime::Q16_ONE / 32) {
+                error = "inventory_excess_did_not_smoothly_damp_utilization"; return false;
+            }
+        }
+        // 8. Vacant surplus workshop (kind=1) must not quote phantom buyback when stock >= target.
+        {
+            auto rt = make_plan_rt();
+            rt->_building_types[0].kind = 1;
+            rt->_market_merchant_offsets = {0, 0};
+            rt->market_store().stock = {100000, 200000};
+            NativeEconomyRuntime::BuildingGroup g;
+            g.cell = 0; g.type_id = 0; g.owner_signature_id = 0; g.count = 1; g.filled_owner = 0;
+            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
+            rt->append_building_group(g);
+            int64_t sat = 0;
+            if (rt->owner_opportunity_quote(rt->building_view(0), NativeEconomyRuntime::Q16_ONE,
+                    NativeEconomyRuntime::Q16_ONE, sat).merchant_revenue_per_day != 0) {
+                error = "vacant_surplus_workshop_quoted_phantom_merchant_revenue"; return false;
+            }
+            rt->market_store().stock = {100000, 0};
+            if (rt->owner_opportunity_quote(rt->building_view(0), NativeEconomyRuntime::Q16_ONE,
+                    NativeEconomyRuntime::Q16_ONE, sat).merchant_revenue_per_day <= 0) {
+                error = "vacant_empty_shelf_workshop_lost_merchant_revenue"; return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -529,6 +790,8 @@ bool EconomyTargetSelectorTests::run_building_investment_review(std::string &err
             return false;
         }
     }
+
+#include "economy_runtime_building_metrics_tests_joint_output.inc"
     return true;
 }
 

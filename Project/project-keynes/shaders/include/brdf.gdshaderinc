@@ -267,7 +267,9 @@ LightingContext make_lighting_context_from_daylight(float ambient_floor, vec2 uv
 	lc.cloud_ambient = 1.0;
 	lc.macro_lit = false;
 	lc.macro_irradiance = vec3(0.0);
+#ifndef PK_MAP_SHARED_ONLY
 	if (world_lighting_active()) {
+#endif
 		vec4 wl = sample_world_lighting(uv);
 		lc.macro_lit = true;
 		lc.macro_irradiance = world_lighting_macro_irradiance(wl);
@@ -275,6 +277,7 @@ LightingContext make_lighting_context_from_daylight(float ambient_floor, vec2 uv
 		lc.sky_visibility = 1.0;
 		lc.bent_normal = vec3(0.0, 0.0, 1.0);
 		lc.bounce = vec3(0.0);
+#ifndef PK_MAP_SHARED_ONLY
 	} else {
 		// [terrain-gi 2026-07-31] 一次 horizon 采样同时拿直射遮蔽、天空可见度与 bent normal。
 		// 旧的 terrain_horizon_direct_visibility 会自己再采 4 次；这里必须走统一入口，
@@ -287,6 +290,7 @@ LightingContext make_lighting_context_from_daylight(float ambient_floor, vec2 uv
 			? gi_evaluate_bounce(uv, hs.nearest_packed, hs.sky_visibility) * lc.sun_color_linear
 			: vec3(0.0);
 	}
+#endif
 	return lc;
 }
 

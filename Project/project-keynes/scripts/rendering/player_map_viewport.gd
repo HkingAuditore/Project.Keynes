@@ -6,10 +6,10 @@ const DrawnFrame := preload("res://scripts/rendering/map_drawn_frame.gd")
 const MapPostProcess := preload("res://scripts/rendering/map_post_process.gd")
 signal map_view_drawn(day: int)
 
-var bloom_strength := MapPostProcess.DEFAULT_STRENGTH
-var bloom_threshold := MapPostProcess.DEFAULT_THRESHOLDS.x
-var bloom_full_threshold := MapPostProcess.DEFAULT_THRESHOLDS.y
-var bloom_radius_scale := MapPostProcess.DEFAULT_RADIUS_SCALE
+@export var bloom_strength := MapPostProcess.DEFAULT_STRENGTH
+@export var bloom_threshold := MapPostProcess.DEFAULT_THRESHOLDS.x
+@export var bloom_full_threshold := MapPostProcess.DEFAULT_THRESHOLDS.y
+@export var bloom_radius_scale := MapPostProcess.DEFAULT_RADIUS_SCALE
 
 var draw_enabled := true
 var draw_count := 0

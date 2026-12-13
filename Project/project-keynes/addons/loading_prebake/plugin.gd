@@ -69,9 +69,65 @@ class CatalogExport extends EditorExportPlugin:
 	## 正常资源导出会把这些快照再选一次；skip() 让 add_file() 成为唯一来源，
 	## 保证每个路径在 APK/PCK 里只出现一次。_injected 只在 add_file() 真正执行后
 	## 才有值，所以快照缺失、_export_begin 提前 return 时不会误删文件。
-	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
+	func _export_file(path: String, _type: String, features: PackedStringArray) -> void:
 		if _injected.has(path):
 			skip()
+		elif should_compact_shader(path, features):
+			var shader_source := FileAccess.get_file_as_string(path)
+			var stripped := compact_shader(shader_source)
+			if stripped.length() < shader_source.length():
+				add_file(path, stripped.to_utf8_buffer(), false)
+				skip()
+		elif should_compact(path, features):
+			var source := FileAccess.get_file_as_string(path)
+			var compact := compact_catalog(source)
+			if compact.length() < source.length():
+				add_file(path, compact.to_utf8_buffer(), false)
+				skip()
+
+	static func should_compact_shader(path: String, features: PackedStringArray) -> bool:
+		return path.begins_with("res://shaders/") and path.get_extension() in ["gdshader", "gdshaderinc"] and (
+				features.has("web") or features.has("android") or features.has("ios"))
+
+	# 保留换行、行内注释和可执行行。含续行、块注释或许可声明的文件原样导出。
+	static func compact_shader(source: String) -> String:
+		if source.contains("/*") or source.contains("\\\n") or source.contains("\\\r"):
+			return source
+		var lower := source.to_lower()
+		for notice in ["copyright", "spdx", "license", "licence", "©", "版权", "许可"]:
+			if lower.contains(notice):
+				return source
+		var comments := RegEx.create_from_string(r"(?m)^[ \t]*//[^\r\n]*")
+		return comments.sub(source, "", true)
+
+	static func should_compact(path: String, features: PackedStringArray) -> bool:
+		return path in ["res://data/technology/technology_network.json",
+				"res://data/economy/family_official_buffs.json"] and (
+				features.has("web") or features.has("android") or features.has("ios"))
+
+	# Only remove JSON whitespace outside strings. Re-serializing parsed values
+	# would rewrite number tokens, escapes and potentially dictionary order.
+	static func compact_catalog(source: String) -> String:
+		if JSON.new().parse(source) != OK:
+			return source
+		var bytes := source.to_utf8_buffer()
+		var quoted := false
+		var escaped := false
+		var written := 0
+		for i in bytes.size():
+			var ch := bytes[i]
+			if escaped:
+				escaped = false
+			elif quoted and ch == 92: # Backslash
+				escaped = true
+			elif ch == 34: # Double quote
+				quoted = not quoted
+			elif not quoted and (ch == 32 or ch == 9 or ch == 10 or ch == 13):
+				continue
+			bytes[written] = ch
+			written += 1
+		bytes.resize(written)
+		return bytes.get_string_from_utf8()
 
 var _catalog_export: CatalogExport
 

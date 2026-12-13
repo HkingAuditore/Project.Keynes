@@ -153,6 +153,57 @@ bool EconomyTargetSelectorTests::run_country_epoch_cache(std::string &error) {
                 rt._country_availability_cache.hits.load() == 0 &&
                 rt._country_territory_cache.rebuilds.load() == 1,
                 "country_cache_new_catalog_invalidates")) return false;
+
+    // Transitive strict-input fixed-point test (mirrors brewery -> grain ->
+    // subsistence_farm): tech 0 unlocks grain's good tag and brewery's tech
+    // gate, while subsistence_farm also requires tech 1. Without tech 1,
+    // neither grain nor brewery nor beverages (and its consumption variant)
+    // may become available; once tech 1 is added, all three unlock together.
+    rt.reset("country_cache_test_transitive_inputs");
+    rt._cell_count = 1;
+    rt._epoch_country_count = 1;
+    rt._epoch_country_technology_words = 1;
+    rt._epoch_country_handles = std::vector<uint64_t>{1ull << 32};
+    rt._epoch_country_technologies = {1}; // tech 0 only
+    rt._epoch_cell_country = {0};
+    rt._technology_ids = {"t_fermentation_and_land", "t_rainfed_field"};
+    rt._good_ids = {"grain", "beverages"};
+    rt._good_technology_offsets = {0, 1, 2};
+    rt._good_required_technologies = {0, 0};
+    rt._good_trade_enabled = {1, 1};
+    rt._good_storage_modes = {0, 0};
+    rt._components.resize(1);
+    rt._components[0].good_id = 1; // beverages
+    rt._variants.resize(1);
+    rt._variants[0].component_begin = 0;
+    rt._variants[0].component_count = 1;
+    rt._building_types.resize(2); // 0 = subsistence_farm, 1 = brewery
+    rt._building_types[1].input_begin = 0;
+    rt._building_types[1].input_count = 1;
+    rt._building_inputs.resize(1);
+    rt._building_inputs[0].preferred_good_id = 0; // grain
+    rt._building_inputs[0].quantity = 1000;
+    rt._building_inputs[0].required_q16 = NativeEconomyRuntime::Q16_ONE;
+    rt._building_technology_offsets = {0, 1, 2};
+    rt._building_required_technologies = {0, 0};
+    rt._building_all_technology_offsets = {0, 1, 1};
+    rt._building_all_required_technologies = {1}; // farm needs tech 1
+    rt._building_dependency_branch_offsets = {0, 1, 2};
+    rt._building_dependency_branch_technology_offsets = {0, 0, 0};
+    rt._building_dependency_branch_group_offsets = {0, 0, 0};
+    rt._investment_good_type_offsets = {0, 1, 2};
+    rt._investment_good_type_indices = {0, 1}; // grain<-farm, beverages<-brewery
+    rt.refresh_country_availability_cache();
+    if (!expect(rt._epoch_country_building_available == std::vector<uint8_t>{0, 0} &&
+                rt._epoch_country_good_available == std::vector<uint8_t>{0, 0} &&
+                rt._epoch_country_variant_available == std::vector<uint8_t>{0},
+                "country_cache_blocks_phantom_downstream_unlock")) return false;
+    rt.set_epoch_country_technologies_for_test({3}); // tech 0 + tech 1
+    rt.refresh_country_availability_cache();
+    if (!expect(rt._epoch_country_building_available == std::vector<uint8_t>{1, 1} &&
+                rt._epoch_country_good_available == std::vector<uint8_t>{1, 1} &&
+                rt._epoch_country_variant_available == std::vector<uint8_t>{1},
+                "country_cache_unlocks_when_upstream_producer_ready")) return false;
     return true;
 }
 

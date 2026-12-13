@@ -488,3 +488,7 @@ EPOCH_BEGIN 后转归玩家地块的普通立族等待扶持。`family_founding_
 - **空间与行政区划联动指标（metrics `108..118`）**：`gdext/src/economy_runtime_lineage_synergy.cpp` 在 `FAMILY_COMMIT` 按需采样邻格人口比（`108`）、短缺邻格数（`109`）、治所判定（`110`）、同区划格数（`111`）、下属有人口格数（`112`）、跨城凑齐完整升级链数（`113`）、同区分支数（`114`）、同区家族主导部门数（`115`）、本族同区分支数（`116`）、母城判定（`117`）与采掘/制造活跃建筑标志（`118`）。
 - **行为转化飞轮（metrics `119..125` + Section 35 kind 6 `LineageFlywheelState`）**：为分支持久化 `(branch_stable_id, flywheel_slot, active_stacks, accumulator, expiry_day)`，由贸易到港、建筑完工、人口净增长与开拓/异地晋升在确定性提交点驱动叠层与到期清零，并参与 economy state hash；读档拒绝 `active_stacks > max_stacks` 或 `active_stacks == 0 && expiry_day >= 0` 的非法记录（`save_family_flywheel_state_invalid`）。
 - **定向回归入口**：`Project/project-keynes/tests/family/family_synergy_and_multi_effect_test.gd`。
+
+### PKEC75：独立一次性事件订阅
+
+Section 35 的头部在 flywheel 数量后增加 `i32 subscription_count`。kind 7 依触发遍历顺序保存 `(u64 branch_handle, i32 effect_id, i64 instance_id, u32 generation, i32 strength_q16)`。只覆盖当前随机池独立、家族目标、无选择器的 EVENT_ONCE。由目录重取指标掩码，从有效分支导出目标家族与代次；拒绝无效代次、错误身份形状、非目录强度、重复分支效果或实例。PKEF 负责已经触发的事务及 ACK，不负责恢复休眠订阅。回归：`tests/family/family_event_subscription_restore_test.gd`。

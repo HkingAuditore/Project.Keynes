@@ -53,6 +53,8 @@ class TimedVision extends "res://scripts/game/world_runtime_visual_adapter.gd":
 class TimedClimateVisuals extends "res://scripts/simulation/climate/mapgen_native_daily_runtime.gd":
 	var refresh_us := 0
 	var encode_us := 0
+	var bounce_us := 0
+	var lut_total_us := 0
 	var immediate_texture_us := 0
 	var map_copies: Array[Dictionary] = []
 
@@ -67,6 +69,8 @@ class TimedClimateVisuals extends "res://scripts/simulation/climate/mapgen_nativ
 			map_copies.append(result.map_lut_copy)
 		if result.get("lut_encode_path") == "gdext":
 			encode_us += roundi(float(result.get("elapsed_ms", 0.0)) * 1000.0)
+		bounce_us += roundi(float(result.get("bounce_lut_ms", 0.0)) * 1000.0)
+		lut_total_us += roundi(float(result.get("lut_total_ms", 0.0)) * 1000.0)
 		immediate_texture_us += roundi(float(result.get("texture_upload_ms", 0.0)) * 1000.0)
 		return result
 
@@ -166,6 +170,7 @@ func take() -> Dictionary:
 		"map_copies": _bridge.map_copies + _visuals.map_copies,
 		"climate_install_us": _consumer.climate_install_us, "vision_install_us": _vision.install_us,
 		"cell_refresh_us": _visuals.refresh_us, "cell_encode_us": _visuals.encode_us,
+		"bounce_lut_us": _visuals.bounce_us, "lut_total_us": _visuals.lut_total_us,
 		"immediate_texture_us": _visuals.immediate_texture_us,
 		"staged_publish_us": int(_upload.get("upload_us")) if _upload != null else 0}
 	_consumer.consume_us = 0
@@ -176,6 +181,8 @@ func take() -> Dictionary:
 	_vision.install_us = 0
 	_visuals.refresh_us = 0
 	_visuals.encode_us = 0
+	_visuals.bounce_us = 0
+	_visuals.lut_total_us = 0
 	_visuals.immediate_texture_us = 0
 	_visuals.map_copies.clear()
 	if _upload != null:

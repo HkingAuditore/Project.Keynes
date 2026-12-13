@@ -207,6 +207,7 @@ func run() -> void:
 	_expect("profile switch hides the cover", not cover.visible)
 	var mesh := ResourceGroundCover.build_quad_mesh(Rect2(0, 0, 100, 50), 80.0)
 	_expect("wrap copies: three quads", mesh.get_surface_count() == 1 and mesh.surface_get_array_len(0) == 12)
+	_test_shared_neighbors()
 	print("resource ground cover: %d checks, %d failures" % [checks, failures])
 	layer.queue_free()
 	await process_frame
@@ -223,3 +224,53 @@ func _expect(label: String, ok: bool) -> void:
 	if not ok:
 		failures += 1
 	print("[%s] %s" % ["PASS" if ok else "FAIL", label])
+
+func _test_shared_neighbors() -> void:
+	var cover := ResourceGroundCover.new()
+	root.add_child(cover)
+	var neighbors := PackedInt32Array([1, -1, -1, -1, -1, -1, 0, 2, -1, -1, -1, -1, 1, -1, -1, -1, -1, -1])
+	cover.configure(Catalog.entries(), 10.0, Vector2i(3, 1), Rect2(0, 0, 80, 40), 80.0,
+		null, null, neighbors, Vector2i(3, 1), PackedInt32Array([0, 0, 1, 0, 2, 0]))
+	var mesh := cover._multi_mesh
+	var plant := Color8(0, 220, 0, 0)
+	cover.write_cell(0, plant)
+	cover.write_cell(2, Color8(0, 0, 0, 1))
+	cover.flush(true)
+	_expect("plant and trace share one neighbor across wraps", mesh.instance_count == 3 and cover._wrap_copies[0].multimesh == mesh)
+	cover.write_cell(0, Color(0, 0, 0, 0))
+	cover.flush(true)
+	var positions := []
+	for i in mesh.instance_count:
+		positions.append(roundi(mesh.get_instance_transform_2d(i).origin.x / (10.0 * sqrt(3.0))))
+	positions.sort()
+	_expect("shared neighbor survives removal with exact remaining positions", positions == [1, 2])
+	cover.write_cell(2, Color(0, 0, 0, 0))
+	cover.write_cell(0, plant)
+	cover.flush(true)
+	_expect("remove and reinsert between uploads", mesh.instance_count == 2)
+	cover.clear_cells()
+	cover.flush(true)
+	_expect("clear removes all references", mesh.instance_count == 0)
+	cover.write_cell(1, plant)
+	cover.flush(true)
+	_expect("reuse after clear rebuilds both neighbors", mesh.instance_count == 3)
+	var exact := true
+	for mask in [0, 1, 3, 2, 6, 7, 5, 4, 0]:
+		var before := mesh.instance_count
+		var expected := []
+		for cell in 3:
+			cover.write_cell(cell, plant if mask & (1 << cell) else Color(0, 0, 0, 0))
+			if mask & (7 << cell >> 1):
+				expected.append(cell)
+		exact = exact and mesh.instance_count == before
+		cover.flush(true)
+		var actual := []
+		for i in mesh.instance_count:
+			var pose := mesh.get_instance_transform_2d(i)
+			var cell := roundi(pose.origin.x / (10.0 * sqrt(3.0)))
+			actual.append(cell)
+			exact = exact and pose.is_equal_approx(Transform2D(0.0, Vector2(10.0 * sqrt(3.0) * cell, 0)))
+		actual.sort()
+		exact = exact and actual == expected
+	_expect("every occupancy mask matches the full union only at flush", exact)
+	cover.queue_free()

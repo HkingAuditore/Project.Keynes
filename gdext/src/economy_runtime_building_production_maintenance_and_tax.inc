@@ -85,6 +85,14 @@
                               GOODS_SCALE, price, _saturation_count)
                 : 0;
             const int64_t bought = std::min(desired, std::min(stock, affordable));
+            const int64_t funded_shortfall = std::max<int64_t>(
+                0, std::min(desired, affordable) - bought);
+            if (funded_shortfall > 0 && signal >= 0 &&
+                signal < static_cast<int32_t>(_epoch_business_shortfall.size())) {
+                _epoch_business_shortfall[signal] = saturating_add(
+                    _epoch_business_shortfall[signal], funded_shortfall,
+                    _saturation_count);
+            }
             if (observe_price_ceiling && signal >= 0 &&
                 signal < static_cast<int32_t>(_epoch_ceiling_business_requested.size())) {
                 auto wallet = std::find_if(ceiling_maintenance_wallets.begin(),

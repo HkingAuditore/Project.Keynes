@@ -77,6 +77,18 @@ func _run() -> void:
 		return
 	_country_ir.erase("ok")
 
+	var shared := _build(0)
+	if shared == null:
+		_expect("shared fixture builds", false)
+		_finish(2)
+		return
+	var unscoped: Dictionary = shared.get_economy_report()
+	var row_bytes := int(unscoped.get("city_consumption_cache_bytes", -1))
+	_expect("unscoped consumption uses a single row",
+		row_bytes > 0 and int(unscoped.get("city_consumption_cache_rows", -1)) == 1,
+		"bytes=%d" % row_bytes)
+	shared = null
+
 	# A work set of
 	#   CELLS/2 covered cells
 	# is 4x the 64-cell shard, so it MUST take more than one call.
@@ -88,6 +100,9 @@ func _run() -> void:
 		return
 
 	var report: Dictionary = ext.get_economy_report()
+	_expect("scoped consumption keeps independent rows",
+		int(report.get("city_consumption_cache_rows", -1)) == CELLS and
+		int(report.get("city_consumption_cache_bytes", -1)) >= row_bytes * CELLS)
 	var shard_cells := int(report.get("city_factor_shard_cells", -1))
 	var work_cells := int(report.get("city_factor_work_cells", -1))
 	var cursor_initial := int(report.get("city_factor_shard_cursor", -2))

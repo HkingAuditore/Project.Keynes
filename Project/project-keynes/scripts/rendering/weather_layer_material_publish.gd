@@ -1,5 +1,7 @@
 extends RefCounted
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 ## Applies weather table inputs, fog layers, particles, and overlay materials.
 
 const FogOfWarLayerScript = preload("res://scripts/rendering/fog_of_war_layer.gd")
@@ -299,12 +301,11 @@ static func _load_overlay_shader(layer) -> void:
 		if layer._uses_weather_endpoints():
 			prefix += "#define PK_WEATHER_CELL_ENDPOINTS\n"
 	if not prefix.is_empty():
-		shader = shader.duplicate() as Shader
-		shader.code = prefix + shader.code
+		shader = WarmedShaders.variant(prefix + shader.code, shader)
 	layer._overlay_mat = ShaderMaterial.new()
 	layer._overlay_mat.shader = shader
-	layer._valley_fog.restore_tuning(layer._overlay_mat)
 	MaterialSyncHub.register_runtime_material(&"weather_overlay", layer._overlay_mat)
+	layer._valley_fog.restore_tuning(layer._overlay_mat)
 	layer._overlay_quad.material = layer._overlay_mat
 	# 切档建立新材质，旧材质的提交缓存不能阻止 LUT/插值参数重新绑定。
 	layer._state.wx_pushed_weather_lut = null
@@ -327,7 +328,8 @@ static func _load_curtain_shader(layer) -> void:
 
 
 static func _rebuild_curtain_layers(layer) -> void:
-	var capacity: int = layer._curtain_layer_capacity() if layer._CELL_CURTAIN_ENABLED else 0
+	var enabled: bool = layer._CELL_CURTAIN_ENABLED and layer._render_gate_open
+	var capacity: int = layer._curtain_layer_capacity() if enabled else 0
 	if layer._curtains.rebuild(layer._state.weather_map, layer._hex_size, layer._wrap_period_x, capacity):
 		var update_usec: int = layer._world_ref.weather_lut_update_usec if layer._world_ref != null else 0
 		layer._refresh_curtain_instances(update_usec, true)

@@ -1,8 +1,13 @@
         if (type.kind != 2 && group.operating_state == 1 && !suspended_now &&
             group.recovery_cooldown_cycles == 0) {
             ++_recovery_candidates;
-            const int64_t building_days = saturating_mul(
-                group.count, cell_elapsed_days(cell), _saturation_count);
+            // Production clamps an input- or cash-limited group to its executable
+            // share of capacity, so restart needs one building's worth of hard
+            // inputs and working capital rather than full-group stock/cash.
+            // Requiring full group.count upfront kept multi-building suspended
+            // lots shut until liquidation while investment immediately built a
+            // fresh single unit of the same type.
+            const int64_t one_building_days = cell_elapsed_days(cell);
             // Soft inputs (required_q16 < 1) are optional productivity, not an
             // entry gate. Match production/investment: missing soft stock only
             // lowers executable throughput via (1-required)+required*coverage,
@@ -18,7 +23,7 @@
                     item.required_q16, 0, Q16_ONE);
                 if (required_q16 <= 0) continue;
                 const int64_t effective = saturating_mul(
-                    building_days, item.quantity, _saturation_count);
+                    one_building_days, item.quantity, _saturation_count);
                 bool candidate_available = false;
                 int64_t best_unit_cost = std::numeric_limits<int64_t>::max();
                 for (int32_t c = item.candidate_begin;
@@ -142,9 +147,9 @@
             // never get, so a profitable hunting camp stayed shut forever
             // while its cell starved.
             const int64_t restart_cost = saturating_add(
-                saturating_mul(restart_hard_input_unit_cost, building_days,
+                saturating_mul(restart_hard_input_unit_cost, one_building_days,
                     _saturation_count), saturating_mul(employee_wages,
-                    building_days, _saturation_count), _saturation_count);
+                    one_building_days, _saturation_count), _saturation_count);
             const int64_t credit_needed = std::max<int64_t>(0,
                 restart_cost - std::min(restart_cost, owner_slot_cash));
             const bool finance_available = credit_needed == 0 ||

@@ -102,6 +102,15 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 
+func _ready() -> void:
+	visibility_changed.connect(_sync_processing)
+	_sync_processing()
+
+
+func _sync_processing() -> void:
+	set_process(is_visible_in_tree() and not TouchUI.is_touch())
+
+
 func _process(_delta: float) -> void:
 	if not visible or _titles.size() < 2 or TouchUI.is_touch():
 		return

@@ -355,8 +355,12 @@ void NativeSimulationHost::build_save_bundle(
             record_save_failure("save_runtime_section_too_large");
             return;
         }
+        // External ECP2 still needs the size check, but consumes no PKSR bytes.
+        if (section == &bundle->economy_ecp2_bytes &&
+                (bundle->section_mask & RUNTIME_SAVE_SECTION_ECONOMY_ECP2) == 0) continue;
         wire_reserve += 16u + section->size();
     }
+    wire_reserve += 8u + bundle->economy_command_bytes.size() + bundle->trigger_transport_bytes.size();
     bundle->bytes.reserve(wire_reserve);
     const auto append_bytes = [&bundle](const void *data, size_t size) {
         const size_t offset = bundle->bytes.size();

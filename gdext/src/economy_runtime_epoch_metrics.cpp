@@ -58,6 +58,7 @@ void NativeEconomyRuntime::clear_epoch_metrics() {
     _epoch_substitute_business_demand.clear();
     _epoch_desired_business_demand.clear();
     _epoch_funded_business_demand.clear();
+    _epoch_business_shortfall.clear();
     _epoch_price_ceiling_observations.clear();
     _epoch_ceiling_business_requested.clear();
     _epoch_ceiling_business_unfilled.clear();

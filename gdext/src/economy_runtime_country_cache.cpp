@@ -156,31 +156,6 @@ void NativeEconomyRuntime::refresh_country_availability_cache() {
     _epoch_country_building_type_indices.reserve(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _building_types.size());
-    for (int32_t country = 0; country < _epoch_country_count; ++country) {
-        for (int32_t type_id = 0;
-             type_id < static_cast<int32_t>(_building_types.size()); ++type_id) {
-            const bool available = type_id + 1 < static_cast<int32_t>(
-                    _building_technology_offsets.size()) &&
-                requirements_available(country,
-                    _building_technology_offsets[type_id],
-                    _building_technology_offsets[type_id + 1],
-                    _building_required_technologies) &&
-                type_id + 1 < static_cast<int32_t>(
-                    _building_all_technology_offsets.size()) &&
-                all_requirements_available(country,
-                    _building_all_technology_offsets[type_id],
-                    _building_all_technology_offsets[type_id + 1],
-                    _building_all_required_technologies) &&
-                dependency_requirements_available(country, type_id);
-            const size_t cache_index = static_cast<size_t>(country) *
-                _building_types.size() + static_cast<size_t>(type_id);
-            _epoch_country_building_available[cache_index] = available ? 1 : 0;
-            if (available)
-                _epoch_country_building_type_indices.push_back(type_id);
-        }
-        _epoch_country_building_type_offsets[country + 1] =
-            static_cast<int32_t>(_epoch_country_building_type_indices.size());
-    }
     _epoch_country_good_available.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _good_ids.size(), 0);
@@ -195,44 +170,146 @@ void NativeEconomyRuntime::refresh_country_availability_cache() {
             _variants.size(), 0);
     const bool producer_gate_ready =
         _investment_good_type_offsets.size() == _good_ids.size() + 1;
+    const int32_t building_count = static_cast<int32_t>(_building_types.size());
+    const int32_t good_count = static_cast<int32_t>(_good_ids.size());
+    std::vector<uint8_t> base_building_ok(static_cast<size_t>(building_count), 0);
+    std::vector<uint8_t> base_good_ok(static_cast<size_t>(good_count), 0);
+    std::vector<uint8_t> resolved_building_ok(static_cast<size_t>(building_count), 0);
+    std::vector<uint8_t> resolved_good_ok(static_cast<size_t>(good_count), 0);
+    const auto building_strict_inputs_ok = [&](int32_t type_id,
+                                               const std::vector<uint8_t> &good_ok) {
+        const BuildingType &type = _building_types[static_cast<size_t>(type_id)];
+        if (type.input_count <= 0) return true;
+        if (type.input_begin < 0 ||
+            type.input_begin + type.input_count >
+                static_cast<int32_t>(_building_inputs.size())) {
+            return true;
+        }
+        for (int32_t i = 0; i < type.input_count; ++i) {
+            const ProductionInput &input = _building_inputs[
+                static_cast<size_t>(type.input_begin + i)];
+            if (input.quantity <= 0 || input.required_q16 < Q16_ONE) continue;
+            bool slot_ok = false;
+            if (input.candidate_count > 0 &&
+                input.candidate_begin >= 0 &&
+                input.candidate_begin + input.candidate_count <=
+                    static_cast<int32_t>(_building_input_candidates.size())) {
+                for (int32_t c = 0; c < input.candidate_count; ++c) {
+                    const int32_t cand_good = _building_input_candidates[
+                        static_cast<size_t>(input.candidate_begin + c)].good_id;
+                    if (cand_good >= 0 && cand_good < good_count &&
+                        good_ok[static_cast<size_t>(cand_good)] != 0) {
+                        slot_ok = true;
+                        break;
+                    }
+                }
+            } else if (input.preferred_good_id >= 0 &&
+                       input.preferred_good_id < good_count) {
+                slot_ok = good_ok[static_cast<size_t>(input.preferred_good_id)] != 0;
+            } else {
+                slot_ok = true;
+            }
+            if (!slot_ok) return false;
+        }
+        return true;
+    };
     for (int32_t country = 0; country < _epoch_country_count; ++country) {
-        for (int32_t good = 0;
-             good < static_cast<int32_t>(_good_ids.size()); ++good) {
-            bool available =
+        for (int32_t type_id = 0; type_id < building_count; ++type_id) {
+            const bool available = type_id + 1 < static_cast<int32_t>(
+                    _building_technology_offsets.size()) &&
+                requirements_available(country,
+                    _building_technology_offsets[type_id],
+                    _building_technology_offsets[type_id + 1],
+                    _building_required_technologies) &&
+                type_id + 1 < static_cast<int32_t>(
+                    _building_all_technology_offsets.size()) &&
+                all_requirements_available(country,
+                    _building_all_technology_offsets[type_id],
+                    _building_all_technology_offsets[type_id + 1],
+                    _building_all_required_technologies) &&
+                dependency_requirements_available(country, type_id);
+            base_building_ok[static_cast<size_t>(type_id)] = available ? 1 : 0;
+        }
+        for (int32_t good = 0; good < good_count; ++good) {
+            const bool available =
                 good + 1 < static_cast<int32_t>(
                     _good_technology_offsets.size()) &&
                 requirements_available(country,
                     _good_technology_offsets[good],
                     _good_technology_offsets[good + 1],
                     _good_required_technologies);
-            // A good with catalog producers cannot be unlocked for production
-            // by a generic technology tag alone unless at least one producer
-            // building satisfies both its OR and AND technology gates.
-            if (available && producer_gate_ready) {
+            base_good_ok[static_cast<size_t>(good)] = available ? 1 : 0;
+        }
+        if (producer_gate_ready) {
+            // Transitive fixed-point closure: a building with a strictly
+            // required input (required_q16 >= Q16_ONE) is only available if at
+            // least one candidate good has an available producer (or no catalog
+            // producers), and a good with catalog producers is only available if
+            // at least one producer building is available. This prevents 1-hop
+            // phantom good-tag unlocks from unlocking downstream buildings and
+            // activating unproducible consumer demand.
+            std::fill(resolved_building_ok.begin(), resolved_building_ok.end(), 0);
+            std::fill(resolved_good_ok.begin(), resolved_good_ok.end(), 0);
+            for (int32_t good = 0; good < good_count; ++good) {
+                if (base_good_ok[static_cast<size_t>(good)] == 0) continue;
                 const int32_t p_begin =
                     _investment_good_type_offsets[static_cast<size_t>(good)];
                 const int32_t p_end =
                     _investment_good_type_offsets[static_cast<size_t>(good) + 1];
-                if (p_begin < p_end) {
-                    bool has_unlocked_producer = false;
+                if (p_begin >= p_end) {
+                    resolved_good_ok[static_cast<size_t>(good)] = 1;
+                }
+            }
+            bool changed = true;
+            while (changed) {
+                changed = false;
+                for (int32_t type_id = 0; type_id < building_count; ++type_id) {
+                    if (base_building_ok[static_cast<size_t>(type_id)] == 0 ||
+                        resolved_building_ok[static_cast<size_t>(type_id)] != 0) {
+                        continue;
+                    }
+                    if (building_strict_inputs_ok(type_id, resolved_good_ok)) {
+                        resolved_building_ok[static_cast<size_t>(type_id)] = 1;
+                        changed = true;
+                    }
+                }
+                for (int32_t good = 0; good < good_count; ++good) {
+                    if (base_good_ok[static_cast<size_t>(good)] == 0 ||
+                        resolved_good_ok[static_cast<size_t>(good)] != 0) {
+                        continue;
+                    }
+                    const int32_t p_begin =
+                        _investment_good_type_offsets[static_cast<size_t>(good)];
+                    const int32_t p_end =
+                        _investment_good_type_offsets[static_cast<size_t>(good) + 1];
                     for (int32_t edge = p_begin; edge < p_end; ++edge) {
                         const int32_t type_id =
                             _investment_good_type_indices[static_cast<size_t>(edge)];
-                        if (type_id < 0 ||
-                            type_id >= static_cast<int32_t>(_building_types.size())) {
-                            continue;
-                        }
-                        const size_t b_index = static_cast<size_t>(country) *
-                            _building_types.size() + static_cast<size_t>(type_id);
-                        if (b_index < _epoch_country_building_available.size() &&
-                            _epoch_country_building_available[b_index] != 0) {
-                            has_unlocked_producer = true;
+                        if (type_id >= 0 && type_id < building_count &&
+                            resolved_building_ok[static_cast<size_t>(type_id)] != 0) {
+                            resolved_good_ok[static_cast<size_t>(good)] = 1;
+                            changed = true;
                             break;
                         }
                     }
-                    available = has_unlocked_producer;
                 }
             }
+        } else {
+            resolved_building_ok = base_building_ok;
+            resolved_good_ok = base_good_ok;
+        }
+        for (int32_t type_id = 0; type_id < building_count; ++type_id) {
+            const uint8_t available = resolved_building_ok[static_cast<size_t>(type_id)];
+            const size_t cache_index = static_cast<size_t>(country) *
+                _building_types.size() + static_cast<size_t>(type_id);
+            _epoch_country_building_available[cache_index] = available;
+            if (available != 0)
+                _epoch_country_building_type_indices.push_back(type_id);
+        }
+        _epoch_country_building_type_offsets[country + 1] =
+            static_cast<int32_t>(_epoch_country_building_type_indices.size());
+        for (int32_t good = 0; good < good_count; ++good) {
+            const bool available = resolved_good_ok[static_cast<size_t>(good)] != 0;
             _epoch_country_good_available[
                 static_cast<size_t>(country) * _good_ids.size() + good] =
                     available ? 1 : 0;

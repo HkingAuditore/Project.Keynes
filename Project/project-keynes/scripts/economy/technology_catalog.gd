@@ -104,8 +104,9 @@ static func _network_payload() -> Dictionary:
 	file.close()
 	if not parsed is Dictionary:
 		return {"ok": false, "reason": "technology_network_json_invalid"}
-	_network_payload_cache = (parsed as Dictionary).duplicate(true)
-	_network_payload_cache["ok"] = true
+	# JSON.parse_string creates a private tree. Keep it read-only after publication.
+	parsed["ok"] = true
+	_network_payload_cache = parsed
 	return _network_payload_cache
 
 
@@ -195,7 +196,7 @@ static func compile_native_catalog() -> Dictionary:
 	var network := _network_payload()
 	if not bool(network.get("ok", false)):
 		return network
-	var technology_rows: Array = (network.get("nodes", []) as Array).duplicate(true)
+	var technology_rows: Array = network.get("nodes", [])
 	# The authored technology-node list is era-grouped and topologically ordered.
 	# Do not mix v4 application intersections into it or re-sort by layout data.
 	var era_rows: Array = network.get("eras", [])

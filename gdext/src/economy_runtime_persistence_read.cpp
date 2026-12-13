@@ -1,10 +1,14 @@
 #include "economy_runtime.h"
+#include "economy_runtime_expedition_codec.h"
 #include "country_api.h"
+#include "effect_api.h"
 #include "economy_runtime_binary_codec.h"
 #include "economy_runtime_persistence_codec.h"
 #include <algorithm>
 #include <cstdlib>
 #include <limits>
+#include <set>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -13,6 +17,8 @@ namespace pk {
 using namespace godot;
 using namespace binary_codec;
 using namespace persistence_codec;
+
+#include "economy_runtime_persistence_event_subscriptions.inc"
 
 bool NativeEconomyRuntime::decode_restore_chunk(const std::vector<uint8_t> &bytes,
                                                 std::string &error) {
@@ -196,6 +202,10 @@ bool NativeEconomyRuntime::decode_restore_chunk(const std::vector<uint8_t> &byte
         }
         if (!_restore.ceilings_seen || _restore.restored_ceilings != _restore.expected_ceilings) {
             error = "save_price_ceiling_section_missing"; return false;
+        }
+        if (schema >= 70 && !_restore.committed_generation_seen) {
+            error = "save_startup_demand_footer_missing";
+            return false;
         }
         _restore.end_seen = true;
     } else {

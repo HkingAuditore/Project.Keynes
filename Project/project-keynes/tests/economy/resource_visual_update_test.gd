@@ -184,6 +184,54 @@ func _test_frame_bindings(layer) -> void:
 	layer.prepare_frame(3.0, Vector3.UP, state)
 	for material in [layer._material, layer._material_geo, cover]:
 		_expect("changed wind reaches each material", material.get_shader_parameter("weather_wind_boost") == 0.75)
+	var original: ShaderMaterial = layer._material_geo
+	var replacement := ShaderMaterial.new()
+	replacement.shader = original.shader
+	layer._material_geo = replacement
+	layer.prepare_frame(4.0, Vector3.UP, state)
+	_expect("same shader on new geology material receives unchanged inputs",
+		replacement.get_shader_parameter("weather_wind_boost") == 0.75)
+	layer._material_geo = original
+	var ground = layer.ground_cover()
+	var swapped := ShaderMaterial.new()
+	swapped.shader = cover.shader
+	ground._material = swapped
+	layer.prepare_frame(5.0, Vector3.UP, state)
+	_expect("same shader on new cover receives unchanged inputs",
+		swapped.get_shader_parameter("weather_wind_boost") == 0.75)
+	ground._material = cover
+	var before: Dictionary = state.duplicate()
+	layer.prepare_frame(6.0, Vector3.RIGHT, state)
+	_expect("frame bindings preserve caller input and refresh restored cover",
+		state == before and cover.get_shader_parameter("tod_sun_dir") == Vector3.RIGHT
+		and cover.get_shader_parameter("world_time") == 6.0)
+	var tex := ImageTexture.create_from_image(Image.create(2, 2, false, Image.FORMAT_RGBA8))
+	var old_dyn: ImageTexture = layer._world.dyn_lut_tex
+	var old_fog: bool = layer._fog
+	layer._world.dyn_lut_tex = tex
+	layer._fog = not old_fog
+	ground.memory_climate_only = true
+	layer.prepare_frame(7.0, Vector3.RIGHT, state)
+	_expect("cover memory mode and fog do not override live resource climate",
+		cover.get_shader_parameter("fog_enabled") == (not old_fog)
+		and cover.get_shader_parameter("has_dynamic_lut") == false
+		and layer._material.get_shader_parameter("has_dynamic_lut") == true
+		and layer._material_geo.get_shader_parameter("dyn_lut") == tex)
+	ground.memory_climate_only = false
+	layer._fog = old_fog
+	layer.prepare_frame(8.0, Vector3.RIGHT, state)
+	_expect("unchanged lighting picks up re-enabled climate", cover.get_shader_parameter("has_dynamic_lut") == true
+		and cover.get_shader_parameter("dyn_lut") == tex and cover.get_shader_parameter("fog_enabled") == old_fog)
+	layer._world.dyn_lut_tex = old_dyn
+	state.tod_sun_dir = Vector3.LEFT
+	layer.prepare_frame(9.0, Vector3.RIGHT, state)
+	_expect("texture removal and explicit per-pass sun keep original precedence",
+		cover.get_shader_parameter("dyn_lut") == old_dyn and layer._material.get_shader_parameter("dyn_lut") == old_dyn
+		and layer._material.get_shader_parameter("tod_sun_dir") == Vector3.LEFT
+		and cover.get_shader_parameter("tod_sun_dir") == Vector3.RIGHT)
+	state.erase("tod_sun_dir")
+	layer.prepare_frame(10.0, Vector3.RIGHT, state)
+	_expect("removed sun override restores common direction", layer._material.get_shader_parameter("tod_sun_dir") == Vector3.RIGHT)
 
 
 func _test_live_profile_inputs(layer) -> void:
@@ -378,7 +426,20 @@ func _geometry_matches(layer) -> bool:
 			var actual := PackedFloat32Array()
 			if resident.has(family):
 				actual = resident[family].multimesh.buffer
-			if actual != PackedFloat32Array(expected[family]):
+			var reference := Geometry.pack_instances(expected[family], RenderingServer.get_current_rendering_method() == "gl_compatibility")
+			if actual.size() != reference.size():
+				return false
+			if not reference.is_empty() and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+				# Compare the exact storage representation, including packed half-float channels.
+				var mirror := MultiMesh.new()
+				mirror.transform_format = MultiMesh.TRANSFORM_2D
+				mirror.use_colors = true
+				mirror.use_custom_data = true
+				mirror.mesh = resident[family].multimesh.mesh
+				mirror.instance_count = reference.size() / 16
+				mirror.buffer = reference
+				reference = mirror.buffer
+			if actual != reference:
 				return false
 	return int(layer.diagnostics().instances) > 0
 

@@ -48,7 +48,7 @@ static func _can_save(owner) -> Dictionary:
 			or not owner._session_active(owner._runtime_generation) \
 			or owner._runtime_host.generator() == null:
 		return ArchiveContract.result(false, "save_runtime_missing", "游戏尚未就绪，请稍后再试。")
-	var generator: MapGenerator = owner._runtime_host.generator()
+	var generator: RefCounted = owner._runtime_host.generator()
 	var country_has_checkpoint := false
 	if generator.has_method("get_runtime_thread_report"):
 		var thread: Dictionary = generator.get_runtime_thread_report()

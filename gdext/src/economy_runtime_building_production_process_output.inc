@@ -83,10 +83,11 @@
                 _merchant_credit_runtime_mode.get() == 2 &&
                 credit_floor_scale > 0) {
                 // Hunter/collector livelihood and bounded industrial probe
-                // floors may auto-request merchant-backed input credit.
-                // Shadow derived demand never expands this request.
+                // floors may auto-request merchant-backed input credit for
+                // mandatory (hard) inputs only. Optional soft tools must not
+                // drain cell credit or stall bare-handed production.
                 const int64_t quoted_request = group_input_cost_at_scale(
-                    group, type, credit_floor_scale, false);
+                    group, type, credit_floor_scale, false, false);
                 if (quoted_request != std::numeric_limits<int64_t>::max())
                     requested_credit = std::max<int64_t>(0, quoted_request);
             }
@@ -113,8 +114,12 @@
                 owner_contribution_cap, drawable_credit, _saturation_count);
             auto clamp_scale_to_group_budget = [&](int64_t output_scale_q16,
                                                    bool require_stock) -> int64_t {
+                // Clamp objective activity scale against mandatory (hard)
+                // inputs only. Optional soft tools are funded from residual
+                // budget below so tool-budget shortfalls degrade productivity
+                // rather than shutting down base activity.
                 if (group_input_cost_at_scale(group, type, output_scale_q16,
-                                              require_stock) <= settlement_budget) {
+                                              require_stock, false) <= settlement_budget) {
                     return output_scale_q16;
                 }
                 int64_t lo = 0;
@@ -125,7 +130,7 @@
                 // Sixteen probes resolve the Q16 interval to one unit.
                 for (int iter = 0; iter < 16; ++iter) {
                     const int64_t mid = (lo + hi + 1) / 2;
-                    if (group_input_cost_at_scale(group, type, mid, require_stock) <= settlement_budget) lo = mid;
+                    if (group_input_cost_at_scale(group, type, mid, require_stock, false) <= settlement_budget) lo = mid;
                     else hi = mid - 1;
                 }
                 _working_capital_scale_error_bound_q16 = std::max<int64_t>(
@@ -133,7 +138,32 @@
                     std::max<int64_t>(0, hi - lo));
                 return lo;
             };
+            auto clamp_soft_scale_to_group_budget = [&](int64_t activity_q16,
+                                                        bool require_stock) -> int64_t {
+                if (activity_q16 <= 0) return 0;
+                if (group_input_cost_at_scale(group, type, activity_q16,
+                                              require_stock, true, Q16_ONE) <= settlement_budget) {
+                    return Q16_ONE;
+                }
+                if (group_input_cost_at_scale(group, type, activity_q16,
+                                              require_stock, false, 0) > settlement_budget) {
+                    return 0;
+                }
+                int64_t lo = 0;
+                int64_t hi = Q16_ONE;
+                for (int iter = 0; iter < 16; ++iter) {
+                    const int64_t mid = (lo + hi + 1) / 2;
+                    if (group_input_cost_at_scale(group, type, activity_q16,
+                                                  require_stock, true, mid) <= settlement_budget) {
+                        lo = mid;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                return lo;
+            };
             int64_t scale_q16 = intent_scale_q16;
+            bool hard_input_stock_limited = false;
             for (int32_t i = 0; i < type.input_count; ++i) {
                 const ProductionInput &item = _building_inputs[type.input_begin + i];
                 const int64_t required = std::clamp<int64_t>(
@@ -144,6 +174,7 @@
                 const int32_t selected = select_input_candidate(
                     item, true, effective, group.output_factor_q16);
                 if (selected < 0) {
+                    if (intent_scale_q16 > 0) hard_input_stock_limited = true;
                     scale_q16 = 0;
                     continue;
                 }
@@ -158,7 +189,39 @@
                         market_store().stock[market_store().index(market, candidate.good_id)], Q16_ONE,
                         physical, _saturation_count));
                 }
+                if (raw_capacity_q16 < intent_scale_q16) hard_input_stock_limited = true;
                 scale_q16 = std::min<int64_t>(scale_q16, raw_capacity_q16);
+            }
+            if (hard_input_stock_limited && intent_scale_q16 > 0 && settlement_budget > 0) {
+                const int64_t affordable_hard_scale =
+                    clamp_scale_to_group_budget(intent_scale_q16, false);
+                if (affordable_hard_scale > 0) {
+                    for (int32_t i = 0; i < type.input_count; ++i) {
+                        const ProductionInput &item = _building_inputs[type.input_begin + i];
+                        if (std::clamp<int64_t>(item.required_q16, 0, Q16_ONE) < Q16_ONE) continue;
+                        const int64_t effective = saturating_mul(
+                            building_days, item.quantity, _saturation_count);
+                        const int32_t pref = select_input_candidate(
+                            item, false, effective, group.output_factor_q16);
+                        if (pref < 0) continue;
+                        const InputCandidate &candidate = _building_input_candidates[pref];
+                        const int64_t funded_eff = mul_div_sat(
+                            effective, affordable_hard_scale, Q16_ONE, _saturation_count);
+                        const int64_t funded_phys = effective_production_input_quantity(
+                            cell, candidate.good_id,
+                            physical_input_quantity(funded_eff, candidate),
+                            _saturation_count, group.output_factor_q16);
+                        const int64_t stock = std::max<int64_t>(
+                            0, market_store().stock[market_store().index(market, candidate.good_id)]);
+                        const int64_t shortfall = std::max<int64_t>(0, funded_phys - stock);
+                        if (shortfall <= 0) continue;
+                        const int32_t sig = market_signal_index(cell, candidate.good_id);
+                        if (sig >= 0 && sig < static_cast<int32_t>(_epoch_business_shortfall.size())) {
+                            _epoch_business_shortfall[sig] = saturating_add(
+                                _epoch_business_shortfall[sig], shortfall, _saturation_count);
+                        }
+                    }
+                }
             }
             scale_q16 = clamp_scale_to_group_budget(scale_q16, true);
             const int64_t non_resource_scale_without_climate_q16 =
@@ -208,8 +271,11 @@
                 Q16_ONE, _saturation_count);
             // Soft inputs are capped productivity bonuses, not activity-capacity
             // constraints.  Keep the activity scale bounded by owners,
-            // employees, hard inputs, resources, and climate; apply the
-            // capped productivity multiplier only to output.
+            // employees, hard inputs, resources, and climate; fund soft inputs
+            // only out of residual budget and apply the resulting productivity
+            // multiplier only to output.
+            const int64_t soft_budget_scale_q16 =
+                clamp_soft_scale_to_group_budget(scale_q16, true);
             int64_t soft_bonus_sum_q16 = 0;
             for (int32_t i = 0; i < type.input_count; ++i) {
                 const ProductionInput &item = _building_inputs[type.input_begin + i];
@@ -224,7 +290,8 @@
                     item, true, effective, group.output_factor_q16);
                 int64_t coverage_q16 = 0;
                 const bool soft_purchase_enabled = required >= Q16_ONE ||
-                    soft_input_purchase_allowed(group, type, i);
+                    (soft_budget_scale_q16 > 0 &&
+                     soft_input_purchase_allowed(group, type, i));
                 if (soft_purchase_enabled && selected >= 0 && need_at_activity > 0) {
                     const InputCandidate &candidate =
                         _building_input_candidates[selected];
@@ -232,13 +299,54 @@
                         cell, candidate.good_id,
                         physical_input_quantity(need_at_activity, candidate),
                         _saturation_count, group.output_factor_q16);
+                    const int64_t funded_physical = mul_div_sat(
+                        physical, soft_budget_scale_q16, Q16_ONE,
+                        _saturation_count);
                     const int64_t stock = market_store().stock[
                         market_store().index(market, candidate.good_id)];
+                    const int64_t bought_physical = std::min<int64_t>(
+                        std::max<int64_t>(0, stock), funded_physical);
+                    const int64_t soft_shortfall = std::max<int64_t>(
+                        0, funded_physical - bought_physical);
+                    if (soft_shortfall > 0) {
+                        const int32_t sig = market_signal_index(cell, candidate.good_id);
+                        if (sig >= 0 && sig < static_cast<int32_t>(_epoch_business_shortfall.size())) {
+                            _epoch_business_shortfall[sig] = saturating_add(
+                                _epoch_business_shortfall[sig], soft_shortfall,
+                                _saturation_count);
+                        }
+                    }
                     coverage_q16 = physical > 0
                         ? std::min<int64_t>(Q16_ONE, mul_div_sat(
-                            std::max<int64_t>(0, stock), Q16_ONE, physical,
+                            bought_physical, Q16_ONE, physical,
                             _saturation_count))
                         : Q16_ONE;
+                } else if (soft_purchase_enabled && selected < 0 && need_at_activity > 0) {
+                    const int32_t pref = select_input_candidate(
+                        item, false, effective, group.output_factor_q16);
+                    if (pref >= 0) {
+                        const InputCandidate &candidate = _building_input_candidates[pref];
+                        const int64_t physical = effective_production_input_quantity(
+                            cell, candidate.good_id,
+                            physical_input_quantity(need_at_activity, candidate),
+                            _saturation_count, group.output_factor_q16);
+                        const int64_t funded_physical = mul_div_sat(
+                            physical, soft_budget_scale_q16, Q16_ONE, _saturation_count);
+                        const int64_t unit_price = std::max<int64_t>(
+                            1, market_store().price[market_store().index(market, candidate.good_id)]);
+                        const int64_t budget_cap = mul_div_sat(
+                            std::max<int64_t>(0, settlement_budget), GOODS_SCALE,
+                            unit_price, _saturation_count);
+                        const int64_t soft_shortfall = std::min<int64_t>(funded_physical, budget_cap);
+                        if (soft_shortfall > 0) {
+                            const int32_t sig = market_signal_index(cell, candidate.good_id);
+                            if (sig >= 0 && sig < static_cast<int32_t>(_epoch_business_shortfall.size())) {
+                                _epoch_business_shortfall[sig] = saturating_add(
+                                    _epoch_business_shortfall[sig], soft_shortfall,
+                                    _saturation_count);
+                            }
+                        }
+                    }
                 }
                 const int64_t bonus_q16 = mul_div_sat(
                     soft_input_marginal_bonus_q16(type, required), coverage_q16,
@@ -320,8 +428,10 @@
             if (observe_price_ceiling && type.input_count > 0) {
                 const int64_t affordable_scale = clamp_scale_to_group_budget(
                     std::min(intent_scale_q16, ceiling_resource_scale), false);
+                const int64_t affordable_soft_scale =
+                    clamp_soft_scale_to_group_budget(affordable_scale, false);
                 const int64_t intent_cost = quote_group_inputs(group, type, affordable_scale, false,
-                    &ceiling_input_candidates, &ceiling_input_quantities);
+                    &ceiling_input_candidates, &ceiling_input_quantities, true, affordable_soft_scale);
                 if (intent_cost <= settlement_budget) {
                     for (int32_t i = 0; i < type.input_count; ++i) {
                         const int32_t selected = ceiling_input_candidates[i];
@@ -362,12 +472,13 @@
             }
             if (activity_scale_q16 == 0) continue;
             touch_accounting_slot(owner_slot);
-            // Soft tools are bought for objective activity; their stock changes
-            // only the output productivity multiplier, not activity capacity or
-            // the buy intent.
+            // Soft tools are bought out of residual budget for objective
+            // activity; their funded stock changes only the output productivity
+            // multiplier, not activity capacity or the buy intent.
             const int64_t actual_cost = quote_group_inputs(
                 group, type, activity_scale_q16, true,
-                &quoted_input_candidates, &quoted_input_quantities);
+                &quoted_input_candidates, &quoted_input_quantities,
+                true, soft_budget_scale_q16);
             if (actual_cost == std::numeric_limits<int64_t>::max() ||
                 actual_cost > settlement_budget) {
                 error = "building_input_quote_drift:cell=" + std::to_string(cell) +

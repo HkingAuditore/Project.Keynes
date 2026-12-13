@@ -11,12 +11,9 @@ var _selected_row := ""
 
 func set_rows(rows: Array) -> void:
 	for child in get_children():
+		remove_child(child)
 		child.queue_free()
 	_row_refs.clear()
-	for raw in rows:
-		var data: Dictionary = raw
-		var row_id := String(data.get("id", "resource_%d" % _row_refs.size()))
-		_row_refs[row_id] = _create_row(data)
 	update_rows(rows)
 
 
@@ -28,9 +25,14 @@ func update_rows(rows: Array) -> void:
 		if row_id.is_empty():
 			continue
 		active_rows[row_id] = true
+		# Retain a stable button for each known resource across live updates.
 		if not _row_refs.has(row_id):
-			_row_refs[row_id] = _create_row(data)
-		_apply_row(_row_refs[row_id], data)
+			_row_refs[row_id] = _create_row(row_id)
+		var refs: Dictionary = _row_refs[row_id]
+		if bool(data.get("visible", true)):
+			_apply_row(refs, data)
+		else:
+			refs.panel.hide()
 
 	# 保持现存行可见，避免日更在按下和松开之间取消点击。
 	for row_id in _row_refs.keys():
@@ -39,13 +41,14 @@ func update_rows(rows: Array) -> void:
 			row.visible = false
 
 
-func _create_row(data: Dictionary) -> Dictionary:
+func _create_row(row_id: String) -> Dictionary:
 	var panel := ResourceRowScene.instantiate() as PanelContainer
 	add_child(panel)
 	var button := panel.get_node("Button") as Button
 	button.toggle_mode = true
+	button.set_pressed_no_signal(row_id == _selected_row)
 	button.pressed.connect(func() -> void: details_requested.emit(
-		{"kind": "resource", "row_id": String(data.get("id", ""))}))
+		{"kind": "resource", "row_id": row_id}))
 	var refs := {
 		"panel": panel,
 		"button": button,
@@ -55,7 +58,6 @@ func _create_row(data: Dictionary) -> Dictionary:
 		"value": panel.get_node("Button/Margin/Line/Value"),
 		"delta": panel.get_node("Button/Margin/Line/Delta"),
 	}
-	_apply_row(refs, data)
 	return refs
 
 
@@ -68,7 +70,7 @@ func set_selected(row_id: String) -> void:
 
 func _apply_row(refs: Dictionary, data: Dictionary) -> void:
 	var panel := refs.get("panel") as PanelContainer
-	panel.visible = bool(data.get("visible", true))
+	panel.show()
 	var icon := refs.get("icon") as IconBadge
 	icon.set_semantic(StringName(data.get("icon", &"economy.resource")),
 		UITokens.DOSSIER_INK_SOFT)

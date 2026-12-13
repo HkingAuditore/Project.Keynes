@@ -21,8 +21,13 @@ using namespace godot;
 namespace {
 
 constexpr uint32_t PKAW_MAGIC = 0x57414b50u; // "PKAW"
-constexpr uint32_t PKAW_VERSION = 1u;
-constexpr uint32_t COUNTRY_AI_ECONOMY_DIGEST = 0x31444143u; // CAD1
+constexpr uint32_t PKAW_VERSION = 3u;
+uint64_t archive_checksum(const uint8_t *data, size_t length) {
+    uint64_t hash=14695981039346656037ull;
+    for (size_t i=0;i<length;++i) hash=(hash^data[i])*1099511628211ull;
+    return hash;
+}
+constexpr uint32_t COUNTRY_AI_ECONOMY_DIGEST = 0x32444143u; // CAD2
 
 template<class IO, class Row>
 bool country_ai_economy_fields(IO &io, Row &row) {
@@ -33,15 +38,25 @@ bool country_ai_economy_fields(IO &io, Row &row) {
         io.field(row.family_count) && io.field(row.expeditions_active) &&
         io.field(row.ai_colonization_failures) && io.field(row.ai_colonization_started) &&
         io.field(row.carrying_k_eff) && io.field(row.carrying_k_geo) &&
-        io.field(row.carrying_load_q16) && io.field(row.hungry_share_q16);
+        io.field(row.carrying_load_q16) && io.field(row.hungry_share_q16) &&
+        io.field(row.research_market.observed) && io.field(row.research_market.markets) &&
+        io.field(row.research_market.offered_daily) && io.field(row.research_market.stock) &&
+        io.field(row.research_market.requested) && io.field(row.research_market.delivered) &&
+        io.field(row.research_market.demand);
 }
 
 template<class IO, class Digest>
 bool country_ai_economy_digest_fields(IO &io, Digest &digest) {
-    return io.field(digest.revision) && io.field(digest.commit_day) &&
-        io.rows(digest.rows, [](auto &codec, auto &row) {
+    if (!io.field(digest.revision) || !io.field(digest.commit_day) ||
+        !io.rows(digest.rows, [](auto &codec, auto &row) {
             return country_ai_economy_fields(codec, row);
-        }) && io.rows(digest.food_building_types, checkpoint_scalar) &&
+        })) return false;
+    uint64_t last=0;
+    for (const auto &row:digest.rows) {
+        if (row.country_handle<=last || !row.research_market.valid()) return false;
+        last=row.country_handle;
+    }
+    return io.rows(digest.food_building_types, checkpoint_scalar) &&
         io.rows(digest.cell_population, checkpoint_scalar);
 }
 
@@ -255,29 +270,22 @@ Dictionary decision_to_dict(const CountryAiDecision &d) {
     return row;
 }
 
-struct WrapWriter {
-    std::vector<uint8_t> bytes;
-    void u32(uint32_t v) { for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<uint8_t>(v >> (i * 8))); }
-    void u64(uint64_t v) { for (int i = 0; i < 8; ++i) bytes.push_back(static_cast<uint8_t>(v >> (i * 8))); }
+// PKAW and the nested CAD2 sample use the same little-endian wire codec.
+struct WrapWriter : CheckpointWriter {
+    void u32(uint32_t value) { field(value); }
+    void u64(uint64_t value) { field(value); }
 };
 
-struct WrapReader {
-    const uint8_t *data;
-    size_t size;
-    size_t at = 0;
+struct WrapReader : CheckpointReader {
+    WrapReader(const uint8_t *p, size_t n) : CheckpointReader{p,n} {}
     bool ok = true;
-    uint32_t u32() {
-        if (!ok || size - at < 4) { ok = false; return 0; }
-        uint32_t v = 0;
-        for (int i = 0; i < 4; ++i) v |= static_cast<uint32_t>(data[at++]) << (i * 8);
-        return v;
+    template<class T> T read() {
+        T value{};
+        ok = ok && field(value);
+        return value;
     }
-    uint64_t u64() {
-        if (!ok || size - at < 8) { ok = false; return 0; }
-        uint64_t v = 0;
-        for (int i = 0; i < 8; ++i) v |= static_cast<uint64_t>(data[at++]) << (i * 8);
-        return v;
-    }
+    uint32_t u32() { return read<uint32_t>(); }
+    uint64_t u64() { return read<uint64_t>(); }
 };
 
 } // namespace
@@ -296,8 +304,8 @@ void DCWorldExt::push_country_ai_family_preferences() {
     }
     CountryAiRuntime *runtime = ai_from(_country_ai_runtime);
     economy->set_country_ai_family_preferences(runtime->family_preferences());
-    // Procurement policies are transient Economy state: restore and mode
-    // switches re-send the AI's current research shares.
+    // Only live configuration/control changes re-submit research shares.
+    // A checkpoint already carries both pending and applied policies.
     for (const auto &policy : runtime->procurement_policies(0))
         economy->queue_research_procurement_policy(policy.country_handle,
             policy.research_share_bp, policy.day, static_cast<int64_t>(policy.sequence));
@@ -315,7 +323,29 @@ Dictionary DCWorldExt::configure_country_ai(const Dictionary &catalog) {
     }
     if (_country_ai_runtime == nullptr) _country_ai_runtime = new CountryAiRuntime();
     CountryAiRuntime *runtime = ai_from(_country_ai_runtime);
-    if (!runtime->configure(parsed, error)) {
+    AiExperiment experiment;
+    const String policy = catalog.get("ai_policy", "RULES");
+    if (policy != "RULES") {
+        const PackedByteArray bytes = catalog.get("ai_model", PackedByteArray());
+        if ((policy != "SHADOW" && policy != "HYBRID" && policy != "GUARDED") || !experiment.model.load(bytes.ptr(), bytes.size())) {
+            out["ok"]=false; out["code"]="ai_model_invalid"; return out;
+        }
+        experiment.policy = policy == "GUARDED" ? AiPolicy::GUARDED :
+            policy == "SHADOW" ? AiPolicy::SHADOW : AiPolicy::HYBRID;
+    }
+    experiment.survey=bool(catalog.get("ai_survey",false));
+    if (experiment.survey && (policy!="RULES" || catalog.has("ai_branch_day"))) {
+        out["ok"]=false; out["code"]="ai_survey_conflict"; return out;
+    }
+    if (catalog.has("ai_branch_day")) {
+        experiment.day = int64_t(catalog["ai_branch_day"]);
+        experiment.slot = int32_t(catalog.get("ai_branch_slot", -1));
+        experiment.action = int32_t(catalog.get("ai_branch_action", -1));
+        if (experiment.day < 1 || experiment.slot < 0 || experiment.action < 0 || experiment.action >= 16 || policy != "RULES") {
+            out["ok"]=false; out["code"]="ai_branch_invalid"; return out;
+        }
+    }
+    if (!runtime->configure(parsed, error, std::move(experiment))) {
         out["ok"] = false;
         out["code"] = String(error.c_str());
         return out;
@@ -342,6 +372,7 @@ Dictionary DCWorldExt::configure_country_ai(const Dictionary &catalog) {
     out["code"] = "ok";
     out["mode"] = mode_name(mode);
     out["catalog_hash"] = static_cast<int64_t>(runtime->report().catalog_hash);
+    out["ai_policy"] = policy;
     out["personality_count"] = static_cast<int64_t>(parsed.personalities.size());
     return out;
 }
@@ -481,6 +512,11 @@ Dictionary DCWorldExt::drain_country_ai_record_rows(int limit) {
     for (const CountryAiRecordRow &r : records) {
         Dictionary row;
         row["day"] = r.day;
+        row["trace"] = String(r.experiment_trace.c_str());
+        row["expense"] = r.expense;
+        row["subsidy"] = r.subsidy;
+        row["progress"] = r.progress;
+        row["completed"] = r.completed;
         row["slot"] = r.slot;
         row["handle"] = static_cast<int64_t>(r.handle);
         row["agenda"] = String(country_ai_agenda_name(r.agenda));
@@ -558,15 +594,16 @@ PackedByteArray DCWorldExt::encode_country_ai_state() const {
     w.u64(static_cast<uint64_t>(receipt_cursor));
     if (_economy_runtime != nullptr) {
         const auto &economy = *static_cast<const NativeEconomyRuntime *>(_economy_runtime);
-        if (const auto digest = economy.country_ai_digest()) {
+        const auto digest = economy.country_ai_digest();
+        w.u32(digest ? 1u : 0u);
+        if (digest) {
             // Country runs before Economy. Keep the sample it would read
             // on the first resumed day, including the previous cycle's rates.
-            CheckpointWriter snapshot;
-            snapshot.field(COUNTRY_AI_ECONOMY_DIGEST);
-            country_ai_economy_digest_fields(snapshot, *digest);
-            w.bytes.insert(w.bytes.end(), snapshot.bytes.begin(), snapshot.bytes.end());
+            w.field(COUNTRY_AI_ECONOMY_DIGEST);
+            if (!country_ai_economy_digest_fields(w, *digest)) return {};
         }
-    }
+    } else w.u32(0);
+    w.u64(archive_checksum(w.bytes.data(), w.bytes.size()));
     bytes.resize(static_cast<int64_t>(w.bytes.size()));
     if (!w.bytes.empty()) std::memcpy(bytes.ptrw(), w.bytes.data(), w.bytes.size());
     return bytes;
@@ -583,12 +620,17 @@ Dictionary DCWorldExt::restore_country_ai_state(const PackedByteArray &bytes) {
     };
     if (r.u32() != PKAW_MAGIC) return fail("pkai_wrapper_magic_invalid");
     if (r.u32() != PKAW_VERSION) return fail("pkai_wrapper_version_unsupported");
+    if (r.size<20) return fail("pkai_wrapper_truncated");
+    r.size-=8;
+    WrapReader checksum{r.data+r.size, 8};
+    if (checksum.u64()!=archive_checksum(r.data,r.size)) return fail("pkai_wrapper_checksum");
     const uint32_t ai_size = r.u32();
-    if (!r.ok || r.size - r.at < ai_size) return fail("pkai_wrapper_truncated");
-    const uint8_t *ai_bytes = r.data + r.at;
-    r.at += ai_size;
-    std::vector<CountryAiColonizationIntent> intents(r.u32());
-    if (!r.ok || intents.size() > 4096) return fail("pkai_intents_invalid");
+    if (!r.ok || r.size - r.cursor < ai_size) return fail("pkai_wrapper_truncated");
+    const uint8_t *ai_bytes = r.data + r.cursor;
+    r.cursor += ai_size;
+    const auto intent_count=r.u32();
+    if (!r.ok || intent_count > 4096) return fail("pkai_intents_invalid");
+    std::vector<CountryAiColonizationIntent> intents(intent_count);
     for (CountryAiColonizationIntent &i : intents) {
         i.day = static_cast<int64_t>(r.u64());
         i.country_handle = r.u64();
@@ -601,8 +643,9 @@ Dictionary DCWorldExt::restore_country_ai_state(const PackedByteArray &bytes) {
         i.visible_cells.resize(count);
         for (int32_t &cell : i.visible_cells) cell = static_cast<int32_t>(r.u32());
     }
-    std::vector<NativeEconomyRuntime::CountryAiColonizationStat> stats(r.u32());
-    if (!r.ok || stats.size() > 4096) return fail("pkai_stats_invalid");
+    const auto stat_count=r.u32();
+    if (!r.ok || stat_count > 4096) return fail("pkai_stats_invalid");
+    std::vector<NativeEconomyRuntime::CountryAiColonizationStat> stats(stat_count);
     for (auto &s : stats) {
         s.country_handle = r.u64();
         s.failures = r.u32();
@@ -611,14 +654,17 @@ Dictionary DCWorldExt::restore_country_ai_state(const PackedByteArray &bytes) {
     const int64_t receipt_cursor = static_cast<int64_t>(r.u64());
     if (!r.ok) return fail("pkai_wrapper_truncated");
     std::shared_ptr<CountryAiEconomyDigest> digest;
-    if (r.at < r.size) {
-        CheckpointReader snapshot{r.data + r.at, r.size - r.at};
+    const uint32_t present = r.u32();
+    if (!r.ok || present>1 || (!present && r.cursor!=r.size)) return fail("pkai_digest_invalid");
+    if (present) {
+        CheckpointReader snapshot{r.data + r.cursor, r.size - r.cursor};
         uint32_t marker = 0;
         if (snapshot.field(marker) && marker == COUNTRY_AI_ECONOMY_DIGEST) {
             auto saved = std::make_shared<CountryAiEconomyDigest>();
             if (country_ai_economy_digest_fields(snapshot, *saved) &&
                 snapshot.cursor == snapshot.size) digest = std::move(saved);
         }
+        if (!digest || _economy_runtime==nullptr) return fail("pkai_digest_invalid");
     }
     std::string error;
     if (!ai_from(_country_ai_runtime)->restore(ai_bytes, ai_size, error))
@@ -627,9 +673,11 @@ Dictionary DCWorldExt::restore_country_ai_state(const PackedByteArray &bytes) {
         auto &economy = *static_cast<NativeEconomyRuntime *>(_economy_runtime);
         economy.import_country_ai_pending(std::move(intents), std::move(stats), receipt_cursor);
         economy.restore_country_ai_digest(std::move(digest));
+        // ECP2 is installed before PKAI. Replaying research shares here
+        // would advance the procurement order and overwrite pending updates.
+        economy.set_country_ai_family_preferences(ai_from(_country_ai_runtime)->family_preferences());
     }
     _country_ai_sync_day = -1;
-    push_country_ai_family_preferences();
     const CountryAiReport report = ai_from(_country_ai_runtime)->report();
     out["ok"] = true;
     out["code"] = "ok";

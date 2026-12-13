@@ -69,8 +69,15 @@ func run() -> void:
 		mat.set_shader_parameter("tod_debug_sun_uv", Vector2(0.25, 0.5))
 		var debug := await _capture(variant + "_debug_same_sun")
 		_expect(variant + " debug sun uses the same pixel astronomy", _difference(normal, debug) < 0.001)
-		_expect(variant + " night pixels are darker than day pixels", _luma(debug, Rect2i(290, 75, 125, 106))
-			< _luma(debug, Rect2i(75, 75, 125, 106)) * 0.55)
+		# Compare identical leaves at opposite solar phases. The two regions have
+		# different albedos, so comparing their raw brightness confounds the test.
+		mat.set_shader_parameter("tod_debug_sun_uv", Vector2(0.75, 0.5))
+		var opposite := await _capture(variant + "_opposite_sun")
+		mat.set_shader_parameter("tod_debug_sun_uv", Vector2(0.25, 0.5))
+		var west := Rect2i(75, 75, 125, 106)
+		var east := Rect2i(290, 75, 125, 106)
+		_expect(variant + " west darkens at night", _luma(opposite, west) < _luma(debug, west) * 0.55)
+		_expect(variant + " east darkens at night", _luma(debug, east) < _luma(opposite, east) * 0.55)
 		mat.set_shader_parameter("tod_sun_dir", Vector3(-0.7, 0.3, -0.6).normalized())
 		var stale_global := await _capture(variant + "_global_sun_changed")
 		_expect(variant + " debug map sun ignores unrelated global sun", _difference(debug, stale_global) < 0.00001)

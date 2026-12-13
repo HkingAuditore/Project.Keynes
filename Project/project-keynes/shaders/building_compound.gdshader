@@ -5,9 +5,9 @@ render_mode unshaded;
 // shader_quality.gdshaderinc, so they never received MOBILE_QUALITY_LOW.
 // Without it the LOW branch of terrain_horizon.gdshaderinc does not apply and
 // the gi_horizon_lut dynamic-array loop (8 iterations x 4 taps) is not DCE'd,
-// which made the first compile 15-22 s in the browser. On web terrain_horizon_tex
-// is always null, and the LOW branch builds the same neutral struct as the
-// unbound-early-out branch, so the image is bit-identical.
+// which made the first compile 15-22 s in the browser. Web bakes a horizon
+// texture. Desktop Web drops the local evaluation only when the shared
+// lighting composite has actually been drawn and bound.
 #define MOBILE_QUALITY_LOW
 #endif
 
@@ -238,10 +238,14 @@ TerrainHorizonSample building_horizon(vec2 map_uv, bool covered, out vec3 wl_bou
 		wl_bounce = world_lighting_macro_irradiance(wl);
 		return neutral;
 	}
+#ifdef PK_BUILDING_SHARED_ONLY
+	return neutral;
+#else
 	if (terrain_horizon_strength <= 0.0) {
 		return neutral;
 	}
 	return terrain_horizon_evaluate(map_uv, v_sun_dir);
+#endif
 }
 
 // 一个 fragment 里最多会叠 3 层（屋面 + 墙面 + 窗/内院），但地面位置相同，所以 horizon

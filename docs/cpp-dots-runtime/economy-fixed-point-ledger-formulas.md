@@ -62,8 +62,11 @@ V6 将原 `max_price` 数值保留为 `reference_max_price`（内容/UI 诊断�
 非零调价被截断为零且仍有空间时保留一个子单位（仅在贴近数值护栏时相关）。
 量化修正最多一个价格子单位，极低价时可以超过相对限速。完整公式见下方动态上限段。
 
-库存压力为负时，只削弱正成本压力：`cost_positive *= max(0,1+inventory_pressure)`。
-库存为目标的 1、1.5、2 倍时分别保留 100%、50%、0%；负成本压力不变。
+库存压力为负时，只削弱正成本压力并保留 40% 底线支撑：
+`cost_positive *= 0.40 + 0.60 * max(0, 1 + inventory_pressure)`。
+库存处于健康带（`0.5x ~ 1.25x` 目标库存）时 `inventory_pressure = 0`（保留 100% 成本支撑），
+满额过剩（`>= 4x` 目标库存，`inventory_pressure = -1`）时仍保留 40% 成本向上阻力；负成本压力不变。
+当价格已低于有效成本锚且处于下跌压力时，跌幅再按 `clamp(price / cost_anchor, 0.25, 1.0)` 平滑阻尼。
 非储存物资不使用库存项。原有居民预算需求、企业需求、EMA 和冻结周期保持不变。
 
 ### Price V5 小额费用
@@ -804,12 +807,15 @@ livelihood reserve from that same cash.
 ## Price inventory and numeric guards
 
 ```text
-price_inventory_days_q16 = min(good_target_inventory_days_q16,
-                               epoch_days * Q16)
-price_inventory_target = (household_demand_ema + business_demand_ema)
-                         * price_inventory_days_q16 / Q16
-inventory_pressure_q16 = clamp((price_inventory_target - stock)
-                               / max(GOODS_SCALE, price_inventory_target), -1, 1)
+price_inventory_days_q16 = max(0, good_target_inventory_days_q16)  # cadence-independent
+demand = max(demand_ema, signal_business_demand_ema) + procurement_demand
+price_inventory_target = price_inventory_demand * price_inventory_days_q16 / Q16
+ratio = stock / max(GOODS_SCALE, price_inventory_target)
+inventory_pressure_q16 =
+    ratio < 0.50  ->  +(0.50 - ratio) / 0.50           # low-stock warning (+1 -> 0)
+    ratio <= 1.25 ->  0                                 # healthy buffer deadband
+    ratio <= 2.50 -> -(ratio - 1.25) / 1.25 * 0.50      # mild overstock (0 -> -0.5)
+    ratio > 2.50  -> -min(1.0, 0.50 + (ratio - 2.50) / 1.50 * 0.50) # deep glut (-0.5 -> -1)
 
 merchant_inventory_target = protected_daily_flow
                             * good_target_inventory_days_q16 / Q16

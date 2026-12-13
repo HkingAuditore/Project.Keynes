@@ -4,6 +4,16 @@
 #include <cassert>
 #include <cstdlib>
 #include <string>
+
+static void set_trace_path(const char *value) {
+#ifdef _WIN32
+    const int result = _putenv_s("PK_SIM_DAY_TRACE", value);
+#else
+    const int result = setenv("PK_SIM_DAY_TRACE", value, 1);
+#endif
+    assert(result == 0);
+}
+
 int main() {
     struct Command { uint64_t request_id; int value; };
     std::vector<Command> rows;
@@ -19,10 +29,16 @@ int main() {
     assert((ResolveOrder{1,2,9,1}<ResolveOrder{1,3,0,0}));
     assert((ResolveOrder{1,2,3,9}<ResolveOrder{1,2,4,0}));
     assert((ResolveOrder{1,2,3,4}<ResolveOrder{1,2,3,5}));
-    setenv("PK_SIM_DAY_TRACE","1",1);
+    set_trace_path("1");
     assert(runtime_switch_value(RuntimeSwitch::PK_SIM_DAY_TRACE)==nullptr);
-    setenv("PK_SIM_DAY_TRACE","relative/path",1);
+    set_trace_path("relative/path");
     assert(runtime_switch_value(RuntimeSwitch::PK_SIM_DAY_TRACE)==nullptr);
-    setenv("PK_SIM_DAY_TRACE","/tmp/keynes-arch-phase1/test.log",1);
-    assert(std::string(runtime_switch_value(RuntimeSwitch::PK_SIM_DAY_TRACE))=="/tmp/keynes-arch-phase1/test.log");
+#ifdef _WIN32
+    constexpr auto absolute = "C:/tmp/keynes-arch-phase1/test.log";
+#else
+    constexpr auto absolute = "/tmp/keynes-arch-phase1/test.log";
+#endif
+    set_trace_path(absolute);
+    const char *value = runtime_switch_value(RuntimeSwitch::PK_SIM_DAY_TRACE);
+    assert(value && std::string(value)==absolute);
 }

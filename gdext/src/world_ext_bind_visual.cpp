@@ -78,6 +78,9 @@ void DCWorldExt::_bind_visual_methods() {
         D_METHOD("encode_cell_luts", "opts"),
         &DCWorldExt::encode_cell_luts);
     ClassDB::bind_method(
+        D_METHOD("summarize_valley_fog", "rgba"),
+        &DCWorldExt::summarize_valley_fog);
+    ClassDB::bind_method(
         D_METHOD("pack_cell_table_layers", "opts"),
         &DCWorldExt::pack_cell_table_layers);
     ClassDB::bind_method(

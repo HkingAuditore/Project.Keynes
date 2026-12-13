@@ -209,7 +209,8 @@ func sample_at_world(raw_pos: Vector2) -> Vector4:
 static func _compact_interpolation_weight(distance_squared: float,
 		support_radius_squared: float) -> float:
 	var radial_weight := maxf(1.0 - distance_squared / maxf(support_radius_squared, 0.0001), 0.0)
-	return radial_weight * radial_weight
+	# Smooth both ends of the kernel so the dominant cell does not create a steep ridge.
+	return radial_weight * radial_weight * (3.0 - 2.0 * radial_weight)
 
 
 ## Bake an 80x80 RGBA8 coverage page AND a matching 80x80 RGBA8 cell_meta page

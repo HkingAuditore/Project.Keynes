@@ -340,6 +340,7 @@ int32_t NativeEconomyRuntime::ensure_market_signal_index(int32_t cell, int32_t g
         append_i64_if_aligned(_epoch_substitute_business_demand);
         append_i64_if_aligned(_epoch_desired_business_demand);
         append_i64_if_aligned(_epoch_funded_business_demand);
+        append_i64_if_aligned(_epoch_business_shortfall);
     append_i64_if_aligned(_epoch_ceiling_business_requested);
     append_i64_if_aligned(_epoch_ceiling_business_unfilled);
         append_i64_if_aligned(_epoch_offered_supply_ema);
@@ -393,6 +394,7 @@ int32_t NativeEconomyRuntime::ensure_market_signal_index(int32_t cell, int32_t g
     insert_i64_if_aligned(_epoch_substitute_business_demand);
     insert_i64_if_aligned(_epoch_desired_business_demand);
     insert_i64_if_aligned(_epoch_funded_business_demand);
+    insert_i64_if_aligned(_epoch_business_shortfall);
     insert_i64_if_aligned(_epoch_ceiling_business_requested);
     insert_i64_if_aligned(_epoch_ceiling_business_unfilled);
     insert_i64_if_aligned(_epoch_offered_supply_ema);
@@ -488,6 +490,7 @@ bool NativeEconomyRuntime::flush_market_signal_overflow(std::string &error) {
     reorder(_epoch_substitute_business_demand);
     reorder(_epoch_desired_business_demand);
     reorder(_epoch_funded_business_demand);
+    reorder(_epoch_business_shortfall);
     reorder(_epoch_ceiling_business_requested);
     reorder(_epoch_ceiling_business_unfilled);
     reorder(_epoch_offered_supply_ema);

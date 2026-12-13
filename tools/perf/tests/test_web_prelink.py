@@ -1,0 +1,114 @@
+import hashlib
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools import web_prelink as hints
+
+
+class PrelinkTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.out = self.root / 'out'
+        self.out.mkdir()
+        self.loader = self.out / 'ProjectKeynes.js'
+        self.original = ('function pkFragmentHash(){return 0xb367f261}\n'
+                         'var _emscripten_glShaderSource=()=>{' + hints.HOOK + '}')
+        self.loader.write_text(self.original, 'utf8')
+        pins = {}
+        for mode in ('desktop', 'mobile'):
+            data = mode.encode()
+            (self.root / f'pk_{mode}.json').write_bytes(data)
+            pins[mode] = hashlib.sha256(data).hexdigest()
+        mock = patch.object(hints, 'PINS', pins)
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def test_rejects_unknown_and_duplicate_templates(self):
+        for text in ('', self.original * 2, self.original.replace('var _emscripten', 'let _emscripten')):
+            self.loader.write_text(text, 'utf8')
+            with self.assertRaises(ValueError):
+                hints.install(self.loader, self.root)
+            self.assertEqual(self.loader.read_text('utf8'), text)
+
+    def test_corrupt_second_capture_leaves_export_untouched(self):
+        (self.root / 'pk_mobile.json').write_bytes(b'bad')
+        with self.assertRaises(ValueError):
+            hints.install(self.loader, self.root)
+        self.assertEqual(list(self.out.iterdir()), [self.loader])
+        self.assertEqual(self.loader.read_text('utf8'), self.original)
+
+    def test_extended_pair_must_be_complete(self):
+        captures = {mode: (mode + '_extended').encode() for mode in hints.PINS}
+        pins = {mode: hashlib.sha256(data).hexdigest() for mode, data in captures.items()}
+        with patch.object(hints, 'EXTENDED_PINS', pins):
+            (self.root / 'pk_desktop.json').write_bytes(captures['desktop'])
+            with self.assertRaises(ValueError):
+                hints.install(self.loader, self.root)
+            self.assertEqual(list(self.out.iterdir()), [self.loader])
+            (self.root / 'pk_mobile.json').write_bytes(captures['mobile'])
+            hints.install(self.loader, self.root)
+            for mode, data in captures.items():
+                self.assertEqual((self.out / f'pk_{mode}.json').read_bytes(), data)
+
+    def test_menu_capture_requires_extended_mobile_and_exact_desktop(self):
+        pins = {mode: hashlib.sha256(mode.encode()).hexdigest() for mode in ('menu', 'extended')}
+        with patch.object(hints, 'MENU_DESKTOP_SHA256', pins['menu']), \
+                patch.object(hints, 'EXTENDED_PINS', {'desktop': 'unused', 'mobile': pins['extended']}):
+            (self.root / 'pk_desktop.json').write_bytes(b'menu')
+            with self.assertRaises(ValueError):
+                hints.install(self.loader, self.root)
+            (self.root / 'pk_mobile.json').write_bytes(b'extended')
+            (self.root / 'pk_desktop.json').write_bytes(b'menu-extra')
+            with self.assertRaises(ValueError):
+                hints.install(self.loader, self.root)
+            (self.root / 'pk_desktop.json').write_bytes(b'menu')
+            hints.install(self.loader, self.root)
+            self.assertEqual((self.out / 'pk_desktop.json').read_bytes(), b'menu')
+
+    def test_install_and_refuse_double_patch(self):
+        hints.install(self.loader, self.root, check=True)
+        self.assertEqual(list(self.out.iterdir()), [self.loader])
+        hints.install(self.loader, self.root)
+        text = self.loader.read_text('utf8')
+        self.assertIn('pkPrelink(GLctx,pkFragmentHash(source))', text)
+        self.assertNotIn('__desktop__', text)
+        self.assertNotIn('__mobile__', text)
+        for mode in ('desktop', 'mobile'):
+            self.assertEqual((self.out / f'pk_{mode}.json').read_bytes(), mode.encode())
+        with self.assertRaises(ValueError):
+            hints.install(self.loader, self.root)
+
+    def test_no_draw_or_wait_on_failed_hints(self):
+        helper = Path(hints.__file__).with_name('web').joinpath('pk_prelink.js').read_text('utf8')
+        subprocess.run(['node', '-e', r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const helper = process.argv[1];
+(async()=>{
+ for (const test of ['ok','mobile','disabled','integrity','missing','late','unsupported','partial','wrong']) {
+  let requests=0, linked=0, released=0, shaders=0, deleted=0;
+  const gl={getExtension:()=>test==='unsupported'?null:{COMPLETION_STATUS_KHR:7},isContextLost:()=>false,
+   createProgram:()=>({}),createShader:()=>{shaders++;return {}},shaderSource(){},compileShader(){},
+   attachShader(){if(test==='partial')throw Error()},deleteShader(){deleted++},linkProgram(){linked++},
+   flush(){},getProgramParameter(p,k){assert.equal(k,7);return true},deleteProgram(){released++}};
+  let requested;
+  const ctx=vm.createContext({window:{__pkIsMobileWeb:test==='mobile',location:{search:test==='disabled'?'?prelink=off':''}},
+   Request:{prototype:{integrity:''}},URLSearchParams,performance,setTimeout,fetch:async(url,opts)=>{
+    requests++;requested=url;if(test==='integrity')throw Error();
+    return {ok:test!=='missing',json:async()=>[['a','b'],['c','d']]};}});
+  vm.runInContext(helper,ctx);
+  if(test!=='late')await new Promise(resolve=>setImmediate(resolve));
+  const hash=test==='wrong'?0:0xb367f261;
+  await ctx.pkPrelink(gl,hash);await new Promise(resolve=>setImmediate(resolve));await ctx.pkPrelink(gl,hash);
+  assert.equal(requests,test==='disabled'?0:1,test);
+  if(requests)assert.ok(requested.startsWith(test==='mobile'?'pk_mobile.json?':'pk_desktop.json?'));
+  assert.equal(linked,['ok','mobile'].includes(test)?2:0,test);
+  assert.equal(released,test==='partial'?1:linked,test);assert.equal(deleted,shaders);
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});
+""", helper], check=True)

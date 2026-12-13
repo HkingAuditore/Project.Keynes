@@ -1,5 +1,7 @@
 extends RefCounted
 
+const BuildingAnchors = preload("res://scripts/rendering/ambient/building_anchors.gd")
+
 ## Manages macro settlement data and uploads bounded resident chunk geometry.
 
 static func _configure_macro(layer: BuildingVisualLayer) -> void:
@@ -97,6 +99,15 @@ static func _refresh_resident_chunks(layer: BuildingVisualLayer) -> void:
 		wanted[chunk_id] = true
 		if not layer._chunk_nodes.has(chunk_id):
 			layer._enqueue_upload(chunk_id)
+	# Drop obsolete requests before a camera jump can grow the sort beyond the resident cap.
+	var kept := 0
+	for id in layer._upload_queue:
+		if wanted.has(id):
+			layer._upload_queue[kept] = id
+			kept += 1
+		else:
+			layer._upload_set.erase(id)
+	layer._upload_queue.resize(kept)
 	for raw_chunk in layer._chunk_nodes.keys():
 		if not wanted.has(int(raw_chunk)):
 			layer._remove_chunk(int(raw_chunk))
@@ -124,6 +135,9 @@ static func _upload_chunk(layer: BuildingVisualLayer, chunk_id: int) -> void:
 
 
 static func _upload_chunk_buffers(layer: BuildingVisualLayer, chunk_id: int) -> void:
+	if layer._map == null:
+		layer._clear_ambient_anchors()
+		return
 	var current := int(layer._chunk_instance_counts.get(chunk_id, 0))
 	var cap := maxi(0, int(BuildingVisualLayer.BODY_CAP[layer._visual_quality])
 		- (int(layer._diagnostics.body_instances) - current))
@@ -164,6 +178,18 @@ static func _upload_chunk_buffers(layer: BuildingVisualLayer, chunk_id: int) -> 
 		layer._drop_batch(nodes, "shadow")
 	layer._chunk_nodes[chunk_id] = nodes
 	layer._chunk_instance_counts[chunk_id] = instance_count
+	if BuildingVisualLayer.LivingWorld.enabled(layer._visual_quality):
+		var anchors := BuildingAnchors.sample(buffer, instance_count, layer._map)
+		BuildingAnchors.append_ground(anchors, decal_buffer, decal_count, layer._map, layer._hex_size)
+		if anchors.is_empty():
+			layer._erase_ambient_chunk(chunk_id)
+		elif layer.ambient_anchors.get(chunk_id, PackedVector4Array()) != anchors:
+			layer.ambient_anchors[chunk_id] = anchors
+			var bounds := Rect2(Vector2(anchors[0].x, anchors[0].y), Vector2.ZERO)
+			for point in anchors:
+				bounds = bounds.expand(Vector2(point.x, point.y))
+			layer.ambient_bounds[chunk_id] = bounds
+			layer.ambient_revision += 1
 	layer._recount_instances()
 
 

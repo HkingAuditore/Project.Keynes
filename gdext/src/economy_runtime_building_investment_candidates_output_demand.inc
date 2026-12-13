@@ -277,9 +277,20 @@
             } else {
                 const OutputInvestmentSignal &current =
                     output_signals[driver_index];
-                if (candidate.expected_cash_value > current.expected_cash_value ||
-                    (candidate.expected_cash_value == current.expected_cash_value &&
-                     candidate.good_id < current.good_id)) {
+                // Prefer any output that actually has an unmet market deficit
+                // over a zero-deficit primary output so a shortage in a
+                // joint-output byproduct (e.g. fur alongside meat) can still
+                // drive expansion; total profitability across all outputs is
+                // still enforced downstream by sponsor evaluation.
+                const bool candidate_has_deficit =
+                    candidate.deficit > 0 && candidate.utilization_q16 > 0;
+                const bool current_has_deficit =
+                    current.deficit > 0 && current.utilization_q16 > 0;
+                if ((candidate_has_deficit && !current_has_deficit) ||
+                    (candidate_has_deficit == current_has_deficit &&
+                     (candidate.expected_cash_value > current.expected_cash_value ||
+                      (candidate.expected_cash_value == current.expected_cash_value &&
+                       candidate.good_id < current.good_id)))) {
                     driver_index = i;
                 }
             }

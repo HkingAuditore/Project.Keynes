@@ -27,6 +27,8 @@ static func _build_world_quad_mesh(bounds: Rect2, wrap_period_x: float = 0.0) ->
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if OS.has_feature("web"):
+		mesh.set_meta(&"web_terrain_quads", verts)
 	return mesh
 
 

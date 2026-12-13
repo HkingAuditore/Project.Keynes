@@ -1386,13 +1386,15 @@ func _test_invalid_seller_rebind(compiled: Dictionary, catalog: Dictionary) -> v
 	prices[good] = maxi(1, int((compiled.good_default_price as PackedInt32Array)[good]) / 10)
 	var signatures := compiled.signature_keys as PackedStringArray
 	var merchant := signatures.find("merchant|default")
-	var worker := signatures.find("worker|default")
-	ext.bootstrap_economy({
+	var worker := signatures.find("agricultural_worker|default")
+	_expect("seller and replacement population signatures exist", merchant >= 0 and worker >= 0)
+	var boot: Dictionary = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 1]),
 		"signature_ids": PackedInt32Array([merchant, worker, merchant]),
 		"population": PackedInt64Array([10, 20, 100]),
 		"funds": PackedInt64Array([1000000, 1000000, 1000000000]),
 	}, {"stock": stock, "price": prices})
+	_expect("seller rebind economy bootstraps", bool(boot.get("ok", false)))
 	for day in range(6):
 		_advance_day(ext, day)
 	var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64)
@@ -1827,6 +1829,191 @@ func _exercise_accuracy_frontier(
 		int(report.get("population_error", 1)) == 0 and
 		int(report.get("money_error", 1)) == 0 and
 		int(report.get("goods_error", 1)) == 0)
+
+	# The second low-pruning epoch enters exact fallback. A cold restore must
+	# not silently run the approximate household frontier on the next day.
+	report = _advance_day(ext, 1, true)
+	var cooldown := int(report.get("approximation_cooldown_epochs_left", 0))
+	var saved := _save_economy(ext)
+	_expect("frontier fallback is active at save", cooldown > 0 and bool(saved.get("ok", false)))
+	if not saved.get("ok", false):
+		return
+	var restored := _new_ext(compiled, 2)
+	CountryTestHelper.configure_all_technologies(restored, catalog, 2, 4411)
+	restored.configure_economy(catalog, profile, 2, 4411)
+	var result := _restore_economy(restored, saved.chunks)
+	_expect("cold restore preserves frontier cooldown", bool(result.get("ok", false)) and
+		int(restored.get_economy_report().get("approximation_cooldown_epochs_left", -1)) == cooldown)
+	_advance_day(ext, 2, true)
+	var next := _advance_day(restored, 2, true)
+	_expect("cold restore resumes exact household fallback", int(next.get("approximation_decisions", -1)) == 0 and
+		int(next.get("approximation_cooldown_epochs_left", -1)) == cooldown - 1 and
+		ext.get_economy_state_hash() == restored.get_economy_state_hash())
+
+	# A missed viable type permanently disables sparse pruning. Recreate both
+	# possible histories with identical markets, then cold-load each again.
+	var fallback_hashes := []
+	for disabled in [0, 1]:
+		var chunks: Array = saved.chunks.duplicate()
+		var header: PackedByteArray = chunks[0].duplicate()
+		header.encode_s32(header.size() - 44, disabled)
+		chunks[0] = header
+		for generation in 2:
+			var cold := _new_ext(compiled, 2)
+			CountryTestHelper.configure_all_technologies(cold, catalog, 2, 4411)
+			cold.configure_economy(catalog, profile, 2, 4411)
+			var loaded := _restore_economy(cold, chunks)
+			_expect("preserve sparse fallback %d pass %d" % [disabled, generation],
+				loaded.get("ok", false) and cold.get_economy_report().get(
+					"investment_sparse_runtime_disabled") == bool(disabled))
+			if not loaded.get("ok", false):
+				break
+			if generation == 0:
+				fallback_hashes.append(cold.get_economy_state_hash())
+				chunks = _save_economy(cold).chunks
+			else:
+				_expect("sparse fallback hash survives resave", cold.get_economy_state_hash() == fallback_hashes.back())
+	_expect("sparse fallback affects state hash", fallback_hashes.size() == 2 and fallback_hashes[0] != fallback_hashes[1])
+
+	for damage in [[52, 99], [48, -1], [44, -1], [44, 2], [12, 99], [8, -1], [8, 11], [4, 2], [4, 1]]:
+		var bad := _new_ext(compiled, 2)
+		CountryTestHelper.configure_all_technologies(bad, catalog, 2, 4411)
+		bad.configure_economy(catalog, profile, 2, 4411)
+		var header: PackedByteArray = saved.chunks[0].duplicate()
+		header.encode_s32(header.size() - int(damage[0]), int(damage[1]))
+		var rejected := _restore_economy(bad, [header])
+		var reason := "save_frontier_profile_mismatch" if damage[0] == 12 else "save_frontier_continuation_invalid"
+		if damage[0] >= 44:
+			reason = "save_investment_sparse_invalid"
+		_expect("reject invalid frontier header %s" % [damage], not rejected.get("ok", false) and
+			rejected.get("reason", "") == reason)
+
+	_exercise_incumbent_history(compiled, catalog, profile, saved.chunks)
+
+	for damage in ["input", "maintenance", "count", "quantity", "duplicate", "remote",
+			"remote_range", "remote_order", "missing_footer"]:
+		var corrupt := _new_ext(compiled, 2)
+		CountryTestHelper.configure_all_technologies(corrupt, catalog, 2, 4411)
+		corrupt.configure_economy(catalog, profile, 2, 4411)
+		var chunks: Array = saved.chunks.duplicate()
+		var expected := ""
+		for i in chunks.size():
+			var chunk: PackedByteArray = chunks[i].duplicate()
+			var section := chunk.decode_u16(6)
+			var records := chunk.decode_u32(8)
+			if section == 5 and records > 0 and damage in ["input", "maintenance"]:
+				# PKEC70: first building's two i64 operating quotes precede the role count.
+				chunk.encode_s64(345 if damage == "input" else 353, -1)
+				expected = "save_building_operating_quotes_invalid"
+			elif section == 33 and not damage in ["input", "maintenance"]:
+				var footer := 16 + 50 * records
+				if chunk.size() <= footer:
+					continue
+				var local := chunk.decode_u32(footer)
+				if damage == "count":
+					chunk.encode_u32(footer, 0xffffffff)
+					expected = "save_startup_demand_count_invalid"
+				elif damage == "quantity" and local > 0:
+					chunk.encode_s64(footer + 12, -1)
+					expected = "save_startup_demand_row_invalid"
+				elif damage == "duplicate" and local > 1:
+					chunk.encode_u64(footer + 20, chunk.decode_u64(footer + 4))
+					expected = "save_startup_demand_key_invalid"
+				elif damage == "remote":
+					chunk.encode_u32(footer + 4 + local * 16, 0xffffffff)
+					expected = "save_startup_remote_count_invalid"
+				elif damage == "missing_footer":
+					chunk.resize(footer)
+					chunk.encode_u32(12, chunk.size() - 16)
+					expected = "save_startup_demand_footer_missing"
+				elif damage in ["remote_range", "remote_order"]:
+					var count_pos := footer + 4 + local * 16
+					var end := count_pos + 4 + 20 * chunk.decode_u32(count_pos)
+					var tail := chunk.slice(end)
+					chunk.resize(count_pos + 4)
+					chunk.encode_u32(count_pos, 2)
+					var rows := PackedByteArray()
+					rows.resize(40) # identical country/component/good keys
+					expected = "save_startup_remote_order_invalid"
+					if damage == "remote_range":
+						rows.encode_s32(8, goods.size())
+						expected = "save_startup_remote_row_invalid"
+					chunk.append_array(rows)
+					chunk.append_array(tail)
+					chunk.encode_u32(12, chunk.size() - 16)
+			if not expected.is_empty():
+				chunks[i] = chunk
+				break
+		var refused := _restore_economy(corrupt, chunks)
+		_expect("reject corrupt operating continuation: " + damage, not expected.is_empty() and
+			not refused.get("ok", false) and refused.get("reason", "") == expected)
+
+func _exercise_incumbent_history(compiled: Dictionary, catalog: Dictionary,
+		profile: Dictionary, original: Array) -> void:
+	# A historical supplier may no longer have a building on the map.
+	# Install a known quote independently of today's live production.
+	var offsets: PackedInt32Array = compiled.building_output_offsets
+	var supplier := 0
+	while supplier + 1 < offsets.size() and offsets[supplier] == offsets[supplier + 1]:
+		supplier += 1
+	var good := int(compiled.building_output_good_ids[offsets[supplier]])
+	var other_good := 0
+	while other_good in compiled.building_output_good_ids.slice(offsets[supplier], offsets[supplier + 1]):
+		other_good += 1
+	_expect("fixture has a non-output good", other_good < compiled.good_ids.size())
+	var hashes := []
+	for damage in ["none", "price", "not_produced", "truncated", "future_generation", "count", "duplicate", "cell", "type", "good", "cost", "supply",
+			"owner", "employee", "day", "generation", "capacity"]:
+		var chunks := original.duplicate()
+		for i in chunks.size():
+			var chunk: PackedByteArray = chunks[i].duplicate()
+			var pos := 16 + 50 * chunk.decode_u32(8)
+			if chunk.decode_u16(6) != 33 or chunk.size() <= pos:
+				continue
+			pos += 4 + 16 * chunk.decode_u32(pos)
+			pos += 4 + 20 * chunk.decode_u32(pos)
+			var tail := chunk.slice(pos + 4 + 68 * chunk.decode_u32(pos))
+			chunk.resize(pos + 4)
+			chunk.encode_u32(pos, 2 if damage == "duplicate" else (0xffffffff if damage == "count" else 1))
+			var row := PackedByteArray()
+			row.resize(68)
+			row.encode_s32(0, 2 if damage == "cell" else 0)
+			row.encode_s32(4, -1 if damage == "type" else supplier)
+			row.encode_s32(8, -1 if damage == "good" else (other_good if damage == "not_produced" else good))
+			row.encode_s64(12, 0 if damage == "cost" else (91 if damage == "price" else 90))
+			row.encode_s64(20, 0 if damage == "supply" else 2917)
+			row.encode_s64(28, -1 if damage == "owner" else 1)
+			row.encode_s64(36, -1 if damage == "employee" else 0)
+			row.encode_s64(44, 2 if damage == "day" else 1)
+			row.encode_s64(52, 0 if damage == "generation" else (999999 if damage == "future_generation" else 1))
+			row.encode_s64(60, 2918 if damage == "capacity" else 2917)
+			chunk.append_array(row)
+			if damage == "duplicate":
+				chunk.append_array(row)
+			if damage == "truncated":
+				chunk.resize(chunk.size() - 1)
+			else:
+				chunk.append_array(tail)
+			chunk.encode_u32(12, chunk.size() - 16)
+			chunks[i] = chunk
+			break
+		var cold := _new_ext(compiled, 2)
+		CountryTestHelper.configure_all_technologies(cold, catalog, 2, 4411)
+		cold.configure_economy(catalog, profile, 2, 4411)
+		var result := _restore_economy(cold, chunks)
+		if damage not in ["none", "price"]:
+			_expect("reject incumbent " + damage, not result.get("ok", false) and
+				str(result.get("reason", "")).begins_with("save_incumbent_"))
+			continue
+		_expect("restore incumbent " + damage, result.get("ok", false))
+		if result.get("ok", false):
+			hashes.append(cold.get_economy_state_hash())
+			var resaved := _save_economy(cold)
+			for chunk in chunks:
+				if chunk.decode_u16(6) == 33:
+					_expect("preserve incumbent bytes " + damage, chunk in resaved.chunks)
+	_expect("incumbent quote affects state hash", hashes.size() == 2 and hashes[0] != hashes[1])
+
 
 func _test_multilayer_trade_eta_scaling(
 		compiled: Dictionary, catalog: Dictionary) -> void:

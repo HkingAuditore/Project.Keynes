@@ -5,6 +5,7 @@
 #include "parallel_dispatcher.h"       // Phase C.3a — 并行分发 helper（统一 5 个手写 _thread）
 #include "bake_dem_landform.h"
 #include "bake_terrain_relief.h"
+#include "bake_horizon_rays.h"
 
 // MSVC 默认不定义 M_PI；必须在引入 <cmath> 之前打开 _USE_MATH_DEFINES。
 // 双保险：仍未定义时手动兜底，避免某些编译器/PCH 顺序问题。
@@ -299,10 +300,6 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
     const bool occluder_ready = emit_occluder && map_index_data.size() >= n * 4;
     if (emit_occluder && !occluder_ready) return fail("map_index_data too small for occluder");
 
-    PackedByteArray data;
-    data.resize(n * 4);
-    PackedByteArray occluder_data;
-    if (occluder_ready) occluder_data.resize(n * 4);
     // Horizon owns a low-frequency height view. The authoritative eroded/carved height
     // stays untouched and continues to drive normals, rivers and all simulation fields.
     // A separable 1-2-1 kernel suppresses one-texel erosion residue before tracing.
@@ -346,6 +343,11 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
         };
         pk::parallel_for_range("pk_bake_horizon_blur_y", h, bake_row_tasks(h), 32, blur_columns);
     }
+    // The horizontal blur scratch has been released before allocating both outputs.
+    PackedByteArray data;
+    data.resize(n * 4);
+    PackedByteArray occluder_data;
+    if (occluder_ready) occluder_data.resize(n * 4);
     const float * const __restrict SRC = lowpass_radius > 0
         ? horizon_height.ptr() : src.ptr();
     uint8_t * const __restrict DST = data.ptrw();
@@ -360,10 +362,6 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
         return (cid >= OCCLUDER_SENTINEL) ? OCCLUDER_SENTINEL : cid;
     };
 
-    constexpr double INV_SQRT2 = 0.70710678118654752440;
-    const double dir_x[8] = { 1.0, INV_SQRT2, 0.0, -INV_SQRT2, -1.0, -INV_SQRT2, 0.0, INV_SQRT2 };
-    const double dir_y[8] = { 0.0, INV_SQRT2, 1.0, INV_SQRT2, 0.0, -INV_SQRT2, -1.0, -INV_SQRT2 };
-
     auto q_horizon = [&](double angle) -> uint8_t {
         double v = angle / max_angle;
         if (v < 0.0) v = 0.0;
@@ -375,8 +373,12 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
     };
 
     auto t0 = std::chrono::high_resolution_clock::now();
+    const pk::HorizonRays rays(w, steps, step_px, step_growth, max_distance_world,
+                               texel_x, texel_y, wrap_x, period_px);
     auto run_range = [&](int y0, int y1) {
+        pk::HorizonRays::Row samples;
         for (int y = y0; y < y1; ++y) {
+            rays.prepare_row(samples, y, h);
             const int row = y * w;
             for (int x = 0; x < w; ++x) {
                 const int idx = row + x;
@@ -389,57 +391,28 @@ godot::Dictionary DCWorldExt::encode_bake_horizon_tex_data(godot::Dictionary kno
                     // [terrain-horizon perf 2026-07-03] 逐步只维护最大 slope² = (dh·scale)²/dist²。
                     // atan2 对正 slope 单调 → argmax 不变；把每像素 8×steps 次 sqrt+atan2 降为每方向
                     // 末尾 1 次 sqrt+atan。量化到 16 级后输出与旧 atan2 路径一致。
-                double best_slope_sq = 0.0;
-                int best_hit = -1;
-                const double dir_world_step = std::sqrt(
-                        (dir_x[d] * texel_x) * (dir_x[d] * texel_x) +
-                        (dir_y[d] * texel_y) * (dir_y[d] * texel_y));
-                const double max_distance_px = max_distance_world > 0.0
-                        ? std::min(
-                            (max_distance_world / std::max(dir_world_step, 1e-6)),
-                            (wrap_x && std::abs(dir_y[d]) <= 1e-9)
-                                ? period_px
-                                : std::numeric_limits<double>::max())
-                        : std::numeric_limits<double>::max();
-                for (int s = 1; s <= steps; ++s) {
-                        const double sf = double(s);
-                        const double dist_px = step_px
-                            * (sf + 0.5 * step_growth * sf * (sf - 1.0));
-                        if (dist_px > max_distance_px) break;
-                        const double sx_f = double(x) + dir_x[d] * dist_px;
-                        const int sy = int(std::floor(double(y) + dir_y[d] * dist_px + 0.5));
-                        if (sy < 0 || sy >= h) break;
-                        int sx;
-                        double off_x_world;
-                        if (wrap_x) {
-                            // 按真实经度周期 period_px 折回规范列（height 关于经度以 period 周期），
-                            // 但遮挡距离必须按射线实际行进距离算，不能取圆柱最短经度距离。
-                            // 否则正东/正西扫线绕一圈后 dist 接近 0，会把 horizon angle 打满。
-                            const double sxw = sx_f - period_px * std::floor(sx_f / period_px);  // [0, period_px)
-                            sx = int(std::floor(sxw + 0.5));
-                            if (sx >= w) sx -= w;   // period_px≈w 时进位兜底
-                            if (sx < 0) sx = 0;
-                            off_x_world = std::abs(dir_x[d] * dist_px * texel_x);
-                        } else {
-                            sx = int(std::floor(sx_f + 0.5));
-                            if (sx < 0 || sx >= w) break;
-                            off_x_world = std::abs(double(sx - x)) * texel_x;
-                        }
-                        // dh<=0 的采样（海平面/下坡）占绝大多数，前置判断可跳过 world_dist 计算。
-                        const double sample_height = std::max(double(SRC[sy * w + sx]), sea_level);
+                    double best_slope_sq = 0.0;
+                    int best_hit = -1;
+                    for (int i = samples.begin[d]; i < samples.end[d]; ++i) {
+                        const int sx = rays.column(x, i);
+                        if (sx < 0 || sx >= w) break;
+                        const auto &sample = samples.samples[i];
+                        const int hit = sample.offset + sx;
+                        // h0 >= sea_level and bias >= 0. A submerged sample
+                        // cannot yield a positive slope even if raised to sea level.
+                        const double sample_height = double(SRC[hit]);
                         const double dh = sample_height - h0 - bias;
                         if (dh <= 0.0) continue;
-                        const double off_y_world = std::abs(double(sy - y)) * texel_y;
-                        const double world_dist_sq = off_x_world * off_x_world + off_y_world * off_y_world;
+                        const double world_dist_sq = rays.distance_sq(sample, sx - x);
                         if (world_dist_sq <= 1e-12) continue;
                         const double num = dh * height_world_scale;  // dh>0 → num>0
                         const double slope_sq = (num * num) / world_dist_sq;
                         if (slope_sq > best_slope_sq) {
                             best_slope_sq = slope_sq;
-                            best_hit = sy * w + sx;
+                            best_hit = hit;
                         }
                     }
-                    q[d] = q_horizon(std::atan(std::sqrt(best_slope_sq)));
+                    if (best_hit >= 0) q[d] = q_horizon(std::atan(std::sqrt(best_slope_sq)));
                     hit_index[d] = best_hit;
                 }
                 const int di = idx * 4;

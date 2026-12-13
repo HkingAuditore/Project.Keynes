@@ -87,8 +87,9 @@ static func register_sync_callback(material_id: StringName, cb: Callable) -> voi
 	if not cb.is_valid():
 		return
 	var list: Array = _live_callbacks.get(material_id, [])
-	for i in range(list.size() - 1, -1, -1):
-		if not list[i].is_valid(): list.remove_at(i)
+	for index in range(list.size() - 1, -1, -1):
+		if not list[index].is_valid():
+			list.remove_at(index)
 	if not list.has(cb):
 		list.append(cb)
 	_live_callbacks[material_id] = list
@@ -115,7 +116,7 @@ static func save_authoring_material(material_id: StringName, source: ShaderMater
 		return ResourceSaver.save(source, path)
 	if source == null or source.shader == null:
 		return ERR_INVALID_PARAMETER
-	# Save a clean material so generated non-authoring properties can only be null.
+	# Godot may serialize shader defaults even for properties we never set.
 	var clean := ShaderMaterial.new()
 	clean.shader = source.shader
 	clean.resource_name = source.resource_name
@@ -145,7 +146,7 @@ static func _write_surface_properties(material_id: StringName, temporary: String
 		lines[0] = lines[0].trim_suffix("]") + ' uid="%s"]' % ResourceUID.id_to_text(uid)
 	var filtered := PackedStringArray()
 	for line in lines:
-		if line.begins_with("shader_parameter/") and line.ends_with(" = null"):
+		if line.begins_with("shader_parameter/"):
 			var parameter := StringName(line.get_slice(" =", 0).trim_prefix("shader_parameter/"))
 			if not MaterialCatalog.is_authoring_uniform(material_id, parameter, TYPE_NIL):
 				continue

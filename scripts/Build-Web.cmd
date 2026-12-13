@@ -211,11 +211,11 @@ if errorlevel 1 (
 echo [prebake] ok
 
 rem --- 3.5 web texture downgrade (web only, temporary import-cache swap) -------
-rem Reimport Web textures and resize both terrain material prebake sets.
+rem Reimport Web textures and resize the shared Web terrain materials.
 rem The texture tool restores the desktop inputs after the export.
 set "TEX_DOWNGRADE_ACTIVE="
-if not defined PK_WEB_SHRINK_TERRAIN_MATERIALS set "PK_WEB_SHRINK_TERRAIN_MATERIALS=1"
-if not defined PK_WEB_TERRAIN_STUB_1024 set "PK_WEB_TERRAIN_STUB_1024=64"
+rem LOW defers the array. All Web upgrades share the same 384px tiles.
+if not defined PK_WEB_TERRAIN_STUB_1024 set "PK_WEB_TERRAIN_STUB_1024=384"
 if defined PK_WEB_SKIP_TEXTURE_DOWNGRADE (
     echo [tex] skipped ^(PK_WEB_SKIP_TEXTURE_DOWNGRADE=1^): pck keeps lossless WebP textures
 ) else (
@@ -230,25 +230,6 @@ if defined PK_WEB_SKIP_TEXTURE_DOWNGRADE (
     )
     set "TEX_DOWNGRADE_ACTIVE=1"
 )
-
-rem --- 3.6 cloud-shadow prebake shrink (web only) ------------------------------
-rem Resize the two pre-baked cloud shadow Images from 1024 to 64 per axis.
-rem Set PK_WEB_SKIP_CLOUD_SHRINK=1 to export the original prebakes.
-set "CLOUD_SHRINK_ACTIVE="
-if defined PK_WEB_SKIP_CLOUD_SHRINK (
-    echo [cloud] skipped ^(PK_WEB_SKIP_CLOUD_SHRINK=1^): cloud shadows stay at 1024
-) else (
-    set "CLOUD_SHRINK_ACTIVE=1"
-    echo [cloud] shrinking cloud-shadow prebakes to 64x64 ...
-    "%GODOT%" --headless --path "%ROOT%Project\project-keynes" ^
-        --script res://tools/web_cloud_shadow_shrink.gd -- shrink 64 >"%LOG_DIR%\web_cloud_shadow.log" 2>&1
-    if errorlevel 1 (
-        echo === ERROR: cloud-shadow shrink FAILED ^(see "%LOG_DIR%\web_cloud_shadow.log"^) ===
-        echo === Skip it with: set PK_WEB_SKIP_CLOUD_SHRINK=1 ===
-        goto :fail
-    )
-)
-
 
 rem --- 3. web font subsetting (web only) --------------------------------------
 rem The pck ships .godot\imported\*.fontdata, so "not using the fonts" is not an
@@ -345,8 +326,6 @@ if errorlevel 1 goto :fail
 call :fmod_disable
 if errorlevel 1 goto :fail
 
-call :cloud_end
-if errorlevel 1 goto :fail
 call :font_subset_restore
 call :tex_end
 if errorlevel 1 goto :fail
@@ -362,29 +341,11 @@ exit /b 0
 if defined PUSHED popd
 call :bank_end
 call :fmod_disable
-call :cloud_end
 call :tex_end
 call :font_subset_restore
 echo.
 echo === Web export FAILED ===
 exit /b 1
-
-rem ---------------------------------------------------------------------------
-:cloud_end
-rem 还原 1024 的云影预烘。成功和失败两条路径都要调：留着 512 的版本会让编辑器和
-rem 桌面构建的云影分辨率悄悄降一档，而且看不出来是这里改的。
-if not defined CLOUD_SHRINK_ACTIVE exit /b 0
-echo [cloud] restoring the 1024 cloud-shadow prebake ...
-"%GODOT%" --headless --path "%ROOT%Project\project-keynes" ^
-    --script res://tools/web_cloud_shadow_shrink.gd -- restore >>"%LOG_DIR%\web_cloud_shadow.log" 2>&1
-if errorlevel 1 (
-    echo === WARNING: cloud-shadow restore FAILED ===
-    echo Run: "%GODOT%" --headless --path Project\project-keynes --script res://tools/web_cloud_shadow_shrink.gd -- restore
-    echo Until then the editor/desktop builds use the 64x64 cloud-shadow textures.
-    exit /b 1
-)
-set "CLOUD_SHRINK_ACTIVE="
-exit /b 0
 
 rem ---------------------------------------------------------------------------
 :font_subset_restore
@@ -612,6 +573,20 @@ if errorlevel 1 (
     exit /b 1
 )
 
+rem Reuse the private main PCK and compact known release bindings.
+if /i "%EXPORT_MODE%"=="release" (
+    set "PACK_READ_FLAG="
+    if "%PK_WEB_SHARE_PACK_READS%"=="1" set "PACK_READ_FLAG=--share-pack-reads"
+    set "DIRECT_PACK_FLAG="
+    if "%PK_WEB_DIRECT_PACK%"=="1" set "DIRECT_PACK_FLAG=--direct-pack"
+    !PY! "%ROOT%tools\patch_web_pack.py" "!EXPORT_DIR!\ProjectKeynes.js" --compact-exports --bound-heap-growth --worker-index --trim-base-fragments --group-cpp-bindings !PACK_READ_FLAG! !DIRECT_PACK_FLAG!
+    if errorlevel 1 exit /b 1
+    if defined PK_WEB_PRELINK_DIR (
+        !PY! "%ROOT%tools\web_prelink.py" "!EXPORT_DIR!\ProjectKeynes.js" "!PK_WEB_PRELINK_DIR!"
+        if errorlevel 1 exit /b 1
+    )
+)
+
 rem --- 4.6 drop FmodGodot from the shell's gdextensionLibs --------------------
 rem audio_backend_policy.gd 定的是 Web 走 Godot/Vorbis、不走 FMOD，但 Web 预设照样
 rem 把 FmodGodot 打进包，导出又把它写进 GODOT_CONFIG.gdextensionLibs，引擎启动就
@@ -718,6 +693,18 @@ if defined PY (
     )
 )
 
+rem Optional world-only art pack. Must precede manifest and compression.
+if /i "%EXPORT_MODE%"=="release" if "%PK_WEB_SPLIT_WORLD%"=="1" (
+    !PY! "%ROOT%tools\web_world_pack.py" --root "!EXPORT_DIR!"
+    if errorlevel 1 exit /b 1
+)
+
+rem Optional private browser menu. Requires Pillow for the existing tabletop artwork.
+if /i "%EXPORT_MODE%"=="release" if "%PK_WEB_FRONT_MENU%"=="1" (
+    !PY! "%ROOT%tools\web_front_menu.py" --root "!EXPORT_DIR!"
+    if errorlevel 1 exit /b 1
+)
+
 rem --- 6. wire size: pre-compressed sidecars + payload manifest -----------------
 rem The release payload is ~146 MB raw. tools/serve_web.py negotiates br/gzip and
 rem revalidates with ETags, but a plain static host (nginx/S3/itch.io) only gets
@@ -726,21 +713,22 @@ rem Generating them here means both paths are fast, and the sidecars are deleted
 rem at the top of :export_web so a rebuild can never leave a stale one behind.
 rem Skip with: set PK_WEB_SKIP_PRECOMPRESS=1
 if defined PY (
-    if not defined PK_WEB_SKIP_PRECOMPRESS (
-        echo [payload] generating .br/.gz sidecars ...
-        !PY! "%ROOT%tools\serve_web.py" --precompress --root "!EXPORT_DIR!" ^
-            --precompress-quality 9 --precompress-gzip-quality 9
-        if errorlevel 1 (
-            echo === WARNING: sidecar precompression failed; the export itself is fine ===
-        )
-    ) else (
-        echo [payload] sidecar precompression skipped ^(PK_WEB_SKIP_PRECOMPRESS=1^)
-    )
+    rem Static hosts may serve manifest.json.br directly, even after a rebuild.
     echo [payload] writing manifest.json ...
     !PY! "%ROOT%tools\web_manifest.py" write --root "!EXPORT_DIR!"
     if errorlevel 1 (
         echo === ERROR: manifest.json generation FAILED ===
         exit /b 1
+    )
+    if not defined PK_WEB_SKIP_PRECOMPRESS (
+        echo [payload] generating .br/.gz sidecars ...
+        !PY! "%ROOT%tools\serve_web.py" --precompress --root "!EXPORT_DIR!" ^
+            --precompress-quality 11 --precompress-gzip-quality 9
+        if errorlevel 1 (
+            echo === WARNING: sidecar precompression failed; the export itself is fine ===
+        )
+    ) else (
+        echo [payload] sidecar precompression skipped ^(PK_WEB_SKIP_PRECOMPRESS=1^)
     )
     set "BUILD_ID="
     for /f "usebackq delims=" %%i in (`!PY! "%ROOT%tools\web_manifest.py" id --root "!EXPORT_DIR!"`) do set "BUILD_ID=%%i"

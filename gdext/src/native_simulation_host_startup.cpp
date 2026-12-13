@@ -560,6 +560,12 @@ bool NativeSimulationHost::start(RuntimeSimulationMode mode,
         _country_worker_protocol.retry_day = -1;
         _country_worker_seal = CountryBoundarySeal{};
     }
+    if (restore_pending && has_ecp2 && _pending_restore_bundle.economy_asset_bytes.empty() &&
+        !EconomyAuthorityTransfer::expedition_requests_match(*_economy_production_runtime, {})) {
+        set_fault("d7_transaction_journal_owner_missing");
+        _state.store(RuntimeWorkerState::STOPPED, std::memory_order_release);
+        return false;
+    }
     if (restore_pending && !_pending_restore_bundle.economy_asset_bytes.empty()) {
         std::string d7_restore_error;
         if (!restore_country_economy_asset_journal(

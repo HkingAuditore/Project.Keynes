@@ -17,6 +17,7 @@
 #include <unordered_set>
 #include <vector>
 #include "runtime_chunk_hash.h"
+#include "economy_runtime_expedition_purchase.h"
 #include "runtime_economy_stratum_mobilization.h"
 #include "runtime_published_view.h"
 #include "runtime_switch_registry.h"
@@ -229,8 +230,15 @@ public:
     // owner-vacancy liquidation across producers and service buildings.
     // 67: administrative district shared markets (market_district_id and anchor).
     // 68: multi-effect family founding candidates and multi-row founding effects.
-    // 69: preserve the expedition purchase owner and frozen merchant weights.
-    static constexpr int32_t SCHEMA_VERSION = 69;
+    // 69: household frontier profile, cooldown and low-pruning streak.
+    // 69 also carries the building input and maintenance operating quotes.
+    // 70: sparse local and remote startup demand consumed before the next review.
+    // 71: sparse investment profile and irreversible full-review fallback.
+    // 72: historical settled suppliers used to rank investment candidates.
+    // 73: committed market observations used before the next epoch starts.
+    // 74: expedition purchases, cancelled in-flight legs and frozen merchant shares.
+    // 75: dormant family EVENT_ONCE subscriptions and their next-fire identity.
+    static constexpr int32_t SCHEMA_VERSION = 75;
     // Dense order of the compiled `building_economic_sectors` column. It mirrors
     // `BUILDING_SECTOR_IDS` in economy_catalog.gd: agriculture, extractive,
     // manufacturing, energy, knowledge, then the appended `military` sector. The

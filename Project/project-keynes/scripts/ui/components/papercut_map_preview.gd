@@ -57,6 +57,7 @@ func _ready() -> void:
 		sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 		_stage = PaperAtlasStage.new()
+		_stage.defer_until_visible = true
 		_stage.interactive_parallax = false
 		_canvas.add_child(_stage)
 		_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

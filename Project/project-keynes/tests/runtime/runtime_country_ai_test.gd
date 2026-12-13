@@ -40,12 +40,27 @@ func _run() -> void:
 		return
 	_catalog = compiled.duplicate(true)
 	_catalog.erase("ok")
+	for mask in [PackedByteArray([0, 1]), "invalid"]:
+		var invalid_map: Dictionary = self_test_ext.configure_country(
+			_catalog, {"country_water_mask": mask}, CELLS, 17)
+		_expect("invalid country water mask rejected", not invalid_map.ok and
+			invalid_map.reason in ["country_water_mask_invalid", "country_water_mask_size_mismatch"])
 	_hunting = (compiled.technology_ids as PackedStringArray).find("tech.hunting")
 	var ai_compiled: Dictionary = CountryAiCatalogScript.load_default().compile_native_catalog(4242)
 	_expect("default AI catalog compiles", bool(ai_compiled.get("ok", false)))
 	if not bool(ai_compiled.get("ok", false)):
 		return
 	var ai_catalog: Dictionary = ai_compiled.catalog
+
+	var invalid := ai_catalog.duplicate(true)
+	invalid.ai_policy = "HYBRID"
+	invalid.ai_model = PackedByteArray([1, 2, 3])
+	_expect("truncated classifier rejected", not bool(self_test_ext.configure_country_ai(invalid).get("ok", true)))
+	invalid.ai_policy = "UNKNOWN"
+	_expect("unknown policy rejected", not bool(self_test_ext.configure_country_ai(invalid).get("ok", true)))
+	_check_guarded(ai_catalog)
+	if OS.has_environment("PK_TEST_MODEL_DIR"):
+		_check_model_restore(ai_catalog, OS.get_environment("PK_TEST_MODEL_DIR"))
 
 	var unarmed := _world(ai_catalog, false)
 	_run_days(unarmed.ext, 1, 10)
@@ -54,6 +69,7 @@ func _run() -> void:
 		not bool(unarmed_report.get("armed", true))
 		and int(unarmed_report.get("commands_emitted", -1)) == 0)
 
+	_test_land_snapshot(ai_catalog)
 	var a := _world(ai_catalog, true)
 	var b := _world(ai_catalog, true)
 	var blob := PackedByteArray()
@@ -72,6 +88,20 @@ func _run() -> void:
 	_expect("same seed yields identical AI state and command stream",
 		int(report_a.state_hash) == int(report_b.state_hash)
 		and int(report_a.command_hash) == int(report_b.command_hash))
+	var scan_settings := ai_catalog.duplicate(true)
+	scan_settings.ai_survey = true
+	var scanned := _world(scan_settings, true)
+	_run_days(scanned.ext, 1, DAYS)
+	var scan_report: Dictionary = scanned.ext.get_country_ai_report()
+	_expect("input survey preserves RULES memory, commands and continuation",
+		scan_report.state_hash == report_a.state_hash and scan_report.command_hash == report_a.command_hash
+		and scanned.ext.encode_country_ai_state() == a.ext.encode_country_ai_state())
+	scan_settings.ai_branch_day = 22
+	scan_settings.ai_branch_slot = 1
+	scan_settings.ai_branch_action = 0
+	var conflict: Dictionary = scanned.ext.configure_country_ai(scan_settings)
+	_expect("input survey rejects interventions atomically", not conflict.ok
+		and conflict.code == "ai_survey_conflict" and scanned.ext.encode_country_ai_state() == a.ext.encode_country_ai_state())
 	var decisions: Array = a.ext.poll_country_ai_decisions(0, 4096).get("decisions", [])
 	var player_touched := false
 	var modules := {}
@@ -279,9 +309,60 @@ func _run_ai_colonization_regression(overflow_cache: bool) -> void:
 		int(receipts.get("count", 0)) > 0 and not receipt_rows.is_empty()
 		and int(receipt_rows.back().get("settled_day", -1)) == 1
 		and String(receipt_rows.back().get("code", "")) in ["STARTED", "PREPARING"])
+	if overflow_cache:
+		# ECP2 owns the procurement queue and its sequence. Restoring PKAI
+		# must not enqueue a duplicate research policy into that checkpoint.
+		var before: Dictionary = ext.capture_economy_ecp2(0)
+		var saved: PackedByteArray = ext.encode_country_ai_state()
+		_test_economy_archive(ext, saved)
+		var restored: Dictionary = ext.restore_country_ai_state(saved)
+		var after: Dictionary = ext.capture_economy_ecp2(0)
+		_expect("PKAI restore leaves ECP2 procurement continuation untouched",
+			before.ok and restored.ok and after.ok and before.bytes == after.bytes)
 	if not overflow_cache and int(expeditions.get("total", 0)) == 1:
 		_expect("the AI's destination is also outside player sight",
 			player_visible[expeditions.target_cells[0]] == 0)
+
+
+func _test_economy_archive(ext: Object, saved: PackedByteArray) -> void:
+	# Walk PKAW 3, including variable-length pending expedition intents.
+	var cursor := 12 + saved.decode_u32(8)
+	var intents := saved.decode_u32(cursor)
+	cursor += 4
+	for i in intents:
+		cursor += 44 + 4 * saved.decode_u32(cursor + 40)
+	cursor += 4 + 16 * saved.decode_u32(cursor) + 8
+	var first := cursor + 28 # presence, CAD2, revision, day, count
+	_expect("PKAW 3 contains PKAI 7 and a committed CAD2 sample",
+		saved.decode_u32(4) == 3 and saved.decode_u32(16) == 7
+		and saved.decode_u32(cursor) == 1 and saved.decode_u32(cursor + 4) == 0x32444143
+		and saved.decode_u32(first - 4) >= 2)
+	if first + 282 > saved.size():
+		_fail("missing economy rows")
+		return
+	# Corrupt one semantic field at a time, then repair the outer checksum.
+	# Each row has 96 bytes of core fields followed by 45 market bytes.
+	for field in ["version", "inner", "inner_v5", "missing", "presence", "order", "observed", "requested"]:
+		var changed := saved.duplicate()
+		match field:
+			"version": changed.encode_u32(4, 2)
+			"inner": changed.encode_u32(16, 6)
+			"inner_v5": changed.encode_u32(16, 5)
+			"missing": changed.resize(cursor + 8)
+			"presence": changed.encode_u32(cursor, 0)
+			"order": changed.encode_u64(first + 141, saved.decode_u64(first))
+			"observed": changed[first + 96] = 2
+			"requested": changed.encode_s64(first + 117, -1)
+		var checksum := -3750763034362895579
+		for i in changed.size() - 8:
+			checksum = (checksum ^ changed[i]) * 1099511628211
+		changed.encode_s64(changed.size() - 8, checksum)
+		var expected := "pkai_wrapper_version_unsupported" if field == "version" else "pkai_digest_invalid"
+		if field in ["inner", "inner_v5"]:
+			expected = "pkai_version_unsupported"
+		var rejected: Dictionary = ext.restore_country_ai_state(changed)
+		_expect("reject invalid AI archive field atomically: " + field,
+			not rejected.ok and rejected.code == expected and ext.encode_country_ai_state() == saved)
 
 
 func _install_player_fog(ext: Object, terrain: PackedByteArray,
@@ -340,6 +421,87 @@ func _run_economy_day(ext: Object, day: int) -> bool:
 			return int(report.get("last_committed_day", -1)) == day
 	print("AI colonization economy day did not finish day=", day)
 	return false
+
+
+func _check_guarded(catalog: Dictionary) -> void:
+	var settings := catalog.duplicate(true)
+	settings.ai_policy = "GUARDED"
+	settings.ai_model = FileAccess.get_file_as_bytes(CountryAiFacade.GUARDED_MODEL)
+	_expect("guarded Tiny asset pinned", FileAccess.get_sha256(CountryAiFacade.GUARDED_MODEL) == CountryAiFacade.GUARDED_SHA)
+	var original := _world(settings, true)
+	_run_days(original.ext, 1, 10)
+	var blob: PackedByteArray = original.ext.encode_country_ai_state()
+	var resumed := _world(settings, true)
+	_run_days(resumed.ext, 1, 10)
+	_expect("guarded matching restore", bool(resumed.ext.restore_country_ai_state(blob).ok))
+	_run_days(original.ext, 11, 20)
+	_run_days(resumed.ext, 11, 20)
+	_expect("guarded continuation equality", original.ext.encode_country_ai_state() == resumed.ext.encode_country_ai_state())
+	var other := _world(catalog, true)
+	var before: PackedByteArray = other.ext.encode_country_ai_state()
+	var rejected: Dictionary = other.ext.restore_country_ai_state(blob)
+	_expect("guarded cannot resume as rules", not rejected.ok and rejected.code == "pkai_model_mismatch" and other.ext.encode_country_ai_state() == before)
+	settings.ai_model[32] ^= 1
+	_expect("guarded rejects corrupt weights atomically", not other.ext.configure_country_ai(settings).ok and other.ext.encode_country_ai_state() == before)
+
+
+func _check_model_restore(catalog: Dictionary, directory: String) -> void:
+	var settings := catalog.duplicate(true)
+	settings.ai_policy = "HYBRID"
+	settings.ai_model = FileAccess.get_file_as_bytes(directory.path_join("tiny.pkml"))
+	var original := _world(settings, true)
+	_run_days(original.ext, 1, 10)
+	var blob: PackedByteArray = original.ext.encode_country_ai_state()
+	for mode in ["SHADOW", "HYBRID"]:
+		var scan_settings := settings.duplicate(true)
+		scan_settings.ai_policy = mode
+		scan_settings.ai_survey = true
+		var conflict: Dictionary = original.ext.configure_country_ai(scan_settings)
+		_expect("input survey rejects " + mode, not conflict.ok and conflict.code == "ai_survey_conflict"
+			and original.ext.encode_country_ai_state() == blob)
+	var resumed := _world(settings, true)
+	_run_days(resumed.ext, 1, 10)
+	_expect("matching model restores", bool(resumed.ext.restore_country_ai_state(blob).ok))
+	_run_days(original.ext, 11, 20)
+	_run_days(resumed.ext, 11, 20)
+	_expect("model continuation byte equality", original.ext.encode_country_ai_state() == resumed.ext.encode_country_ai_state())
+	for variant in ["RULES", "SHADOW", "HYBRID"]:
+		settings.ai_policy = variant
+		if variant == "HYBRID":
+			settings.ai_model = FileAccess.get_file_as_bytes(directory.path_join("small.pkml"))
+		var other := _world(settings, true)
+		var before: PackedByteArray = other.ext.encode_country_ai_state()
+		var rejected: Dictionary = other.ext.restore_country_ai_state(blob)
+		_expect("mismatched model or mode rejected atomically: " + variant,
+			not bool(rejected.ok) and rejected.code == "pkai_model_mismatch" and other.ext.encode_country_ai_state() == before)
+	var corrupt := blob.duplicate()
+	corrupt[corrupt.size() - 1] ^= 1
+	_expect("trailing archive corruption rejected", not bool(resumed.ext.restore_country_ai_state(corrupt).ok))
+
+
+func _test_land_snapshot(ai_catalog: Dictionary) -> void:
+	var world := _world(ai_catalog, true)
+	var ext = world.ext
+	var values := PackedInt32Array()
+	values.resize(CELLS)
+	values.fill(53307)
+	ext.set_country_ai_topology(_line_neighbors(), values)
+	var original: PackedByteArray = ext.encode_country_ai_state()
+	var original_hash: int = ext.get_country_ai_report().state_hash
+	values[0] = 48040
+	ext.set_country_ai_topology(_line_neighbors(), values)
+	var before: PackedByteArray = ext.encode_country_ai_state()
+	_expect("changed land suitability changes AI continuation and hash",
+		before != original and ext.get_country_ai_report().state_hash != original_hash)
+	var end := 12 + original.decode_u32(8)
+	for index in [end - 12, end - 12 - 4 * CELLS]:
+		var broken := original.duplicate()
+		broken[index] ^= 1
+		_expect("reject damaged land values or length before installation",
+			not ext.restore_country_ai_state(broken).ok and ext.encode_country_ai_state() == before)
+	_expect("restore original suitability instead of current climate estimates",
+		ext.restore_country_ai_state(original).ok and ext.encode_country_ai_state() == original
+		and ext.get_country_ai_report().state_hash == original_hash)
 
 
 func _world(ai_catalog: Dictionary, arm: bool, cell_count: int = CELLS,

@@ -132,6 +132,84 @@ void NativeEconomyRuntime::ensure_trade_signal_clock_keys_bulk(
     _trade_signal_deadline_reported.swap(next_deadline);
 }
 
+bool NativeEconomyRuntime::trade_market_good_eligible(
+        int32_t market, int32_t good, int32_t &anchor) const {
+    anchor = -1;
+    if (good < 0 || good >= market_store().good_count.get() ||
+        good >= static_cast<int32_t>(_good_trade_enabled.size()) ||
+        good >= static_cast<int32_t>(_good_storage_modes.size()) ||
+        _good_trade_enabled[good] == 0 || _good_storage_modes[good] != 0 ||
+        market < 0 || market >= market_store().market_count.get()) {
+        return false;
+    }
+    anchor = market_anchor_cell(market);
+    if (anchor < 0 || anchor >= _cell_count.get() ||
+        !good_market_available(anchor, good, true)) {
+        return false;
+    }
+    if (_trade_topology.ready &&
+        (anchor >= static_cast<int32_t>(_trade_topology.passable.size()) ||
+         _trade_topology.passable[anchor] == 0 ||
+         anchor >= static_cast<int32_t>(_trade_topology.component.size()) ||
+         _trade_topology.component[anchor] < 0)) {
+        return false;
+    }
+    if (anchor >= static_cast<int32_t>(_epoch_cell_country.size()) ||
+        _epoch_cell_country[anchor] < 0 ||
+        !market_has_living_merchant(market)) {
+        return false;
+    }
+    return true;
+}
+
+void NativeEconomyRuntime::clear_trade_signal_clock_at(
+        size_t index, bool count_resolved) {
+    if (index >= _trade_signal_first_seen_day.size()) return;
+    if (count_resolved && _trade_signal_first_seen_day[index] >= 0) {
+        ++_trade_deficit_episodes_resolved;
+    }
+    _trade_signal_first_seen_day[index] = -1;
+    if (index < _trade_signal_first_dispatch_day.size())
+        _trade_signal_first_dispatch_day[index] = -1;
+    if (index < _trade_signal_last_attempt_day.size())
+        _trade_signal_last_attempt_day[index] = -1;
+    if (index < _trade_signal_last_rejection_reason.size())
+        _trade_signal_last_rejection_reason[index] = TRADE_SIGNAL_DIAG_NONE;
+    if (index < _trade_signal_deadline_reported.size())
+        _trade_signal_deadline_reported[index] = 0;
+}
+
+void NativeEconomyRuntime::clear_trade_signal_clock(
+        int32_t cell, int32_t good, bool count_resolved) {
+    if (cell < 0 || good < 0) return;
+    const int32_t index = trade_signal_clock_index(cell, good);
+    if (index < 0) return;
+    clear_trade_signal_clock_at(static_cast<size_t>(index), count_resolved);
+}
+
+bool NativeEconomyRuntime::trade_signal_clock_entry_active(
+        size_t index, int64_t &sat) const {
+    if (index >= _trade_signal_clock_keys.size()) return false;
+    const uint64_t key = _trade_signal_clock_keys[index];
+    const int32_t cell = static_cast<int32_t>(key >> 32);
+    const int32_t good = static_cast<int32_t>(key & 0xffffffffU);
+    if (cell < 0 || cell >= _cell_count.get() ||
+        good < 0 || good >= market_store().good_count.get()) {
+        return false;
+    }
+    const int32_t market =
+        static_cast<size_t>(cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(cell)]
+            : cell;
+    int32_t anchor = -1;
+    if (!trade_market_good_eligible(market, good, anchor) || anchor != cell) {
+        return false;
+    }
+    const int64_t target = trade_local_stock_target(market, good, sat);
+    const int64_t stock = market_store().stock[market_store().index(market, good)];
+    return target > stock || trade_relief_pressure_q16(market, good, sat) > 0;
+}
+
 void NativeEconomyRuntime::record_trade_signal_attempt(
         int32_t cell, int32_t good, int32_t reason) {
     const int32_t index = ensure_trade_signal_clock_index(cell, good);
@@ -156,6 +234,7 @@ void NativeEconomyRuntime::refresh_trade_response_diagnostics() {
     _trade_unresolved_cash = 0;
     _trade_unresolved_order_cap = 0;
     const size_t count = std::min({
+        _trade_signal_clock_keys.size(),
         _trade_signal_first_seen_day.size(),
         _trade_signal_first_dispatch_day.size(),
         _trade_signal_deadline_reported.size(),
@@ -163,6 +242,11 @@ void NativeEconomyRuntime::refresh_trade_response_diagnostics() {
     for (size_t index = 0; index < count; ++index) {
         const int64_t first_seen = _trade_signal_first_seen_day[index];
         if (first_seen < 0) continue;
+        int64_t diag_sat = 0;
+        if (!trade_signal_clock_entry_active(index, diag_sat)) {
+            clear_trade_signal_clock_at(index, false);
+            continue;
+        }
         const int64_t age = std::max<int64_t>(0, _sample_day - first_seen);
         _trade_signal_max_age_days = std::max(_trade_signal_max_age_days, age);
         if (_trade_signal_first_dispatch_day[index] >= 0 ||

@@ -398,6 +398,9 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
                     group.severe_loss_cycles = 0;
                     group.owner_vacancy_cycles = 0;
                     group.recovery_failed_reviews = 0;
+                    if (group.planned_utilization_q16 <= 0) {
+                        group.planned_utilization_q16 = Q16_ONE;
+                    }
                 }
             }
             if (group.operating_state > 1) {
@@ -419,8 +422,22 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     _rolling_processed_cells = 0;
     _rolling_deferred_cells = 0;
     _building_survival_utilization_floor_q16.assign(building_count(), 0);
-    _building_planned_capacity_before_climate_q16.assign(
-        building_count(), Q16_ONE);
+    // Seed the transient pre-climate plan vector from persisted building state
+    // so non-planning days do not jump back to 100% and planning days still
+    // observe the previous planned utilization before overwriting it.
+    _building_planned_capacity_before_climate_q16.resize(building_count());
+    for (size_t g = 0; g < building_count(); ++g) {
+        const auto view = building_view(g);
+        const int64_t persisted_plan = view.operating_state == 1
+            ? 0
+            : std::clamp<int64_t>(view.planned_utilization_q16, 0, Q16_ONE);
+        const int64_t structural_probe = view.operating_state == 0 &&
+                persisted_plan == 0
+            ? std::clamp<int64_t>(view.purchase_intent_capacity_q16, 0, Q16_ONE)
+            : 0;
+        _building_planned_capacity_before_climate_q16[g] =
+            std::max(persisted_plan, structural_probe);
+    }
     _building_owner_livelihood_credit.assign(building_count(), 0);
     _building_merchant_credit_limit.assign(building_count(), 0);
     _building_recovery_probe_capacity_q16.assign(building_count(), 0);
@@ -438,6 +455,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     }
     _epoch_desired_business_demand.assign(_market_signals.good_ids.size(), 0);
     _epoch_funded_business_demand.assign(_market_signals.good_ids.size(), 0);
+    _epoch_business_shortfall.assign(_market_signals.good_ids.size(), 0);
     _epoch_price_ceiling_observations.clear();
     _epoch_ceiling_business_requested.assign(_market_signals.good_ids.size(), 0);
     _epoch_ceiling_business_unfilled.assign(_market_signals.good_ids.size(), 0);

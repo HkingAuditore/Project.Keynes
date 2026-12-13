@@ -75,7 +75,7 @@ func _audit_registered_semantics() -> void:
 			var atlas := texture as AtlasTexture
 			if not Rect2(Vector2.ZERO, atlas.atlas.get_size()).encloses(atlas.region):
 				_failures.append("paper icon extends outside its atlas: %s" % semantic)
-			var pixels := atlas.get_image()
+			var pixels := IconCatalog.PaperBuildingIcon._read_pixels(atlas)
 			if pixels == null or pixels.is_invisible() or pixels.detect_alpha() == Image.ALPHA_NONE:
 				_failures.append("paper icon must contain visible art and transparent cutout: %s" % semantic)
 	if IconCatalog.resolve_semantic(&"country.technology") == \
@@ -222,7 +222,7 @@ func _audit_biology_icons() -> void:
 		var texture := IconCatalog.texture_for_key(key)
 		if texture == null:
 			continue
-		var picture := texture.get_image()
+		var picture := IconCatalog.PaperBuildingIcon._read_pixels(texture)
 		if picture.is_compressed():
 			picture.decompress()
 		var digest := picture.get_data().hex_encode().sha256_text()
@@ -378,7 +378,7 @@ func _audit_military_paper_cutouts() -> void:
 		if not texture.resource_path.begins_with("res://assets/military/codex/"):
 			continue
 		unique_textures[texture.resource_path] = true
-		var image := texture.get_image()
+		var image := IconCatalog.PaperBuildingIcon._read_pixels(texture)
 		if image == null:
 			_failures.append("military paper icon cannot export pixels: %s" % key)
 			continue

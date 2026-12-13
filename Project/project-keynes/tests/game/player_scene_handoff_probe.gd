@@ -41,6 +41,12 @@ var _map_viewport: SubViewport
 var _map_draw_count := 0
 var _panel_feedback: FrameTimings.PanelFeedback
 var _draw_count := 0
+var _draw_stages := false
+var _pre_times: Array[int] = []
+var _pre_start: Array[int] = []
+var _post_start: Array[int] = []
+var _capturing_draws := false
+var _pipeline_count := 0
 var _view_updates := 0
 var _overload := false
 var _overload_us := 0
@@ -115,6 +121,12 @@ func _run() -> void:
 	config.base.map_height = HEIGHT
 	config.base.initial_seed = SEED
 	config.country.foreign_count = foreign_count
+	# Connect before scene construction so the timestamps bracket the map's
+	# pre-draw work and the UI updates triggered by map_view_drawn separately.
+	_draw_stages = rendered and args.has("--draw-stages")
+	if _draw_stages:
+		RenderingServer.frame_pre_draw.connect(_begin_pre_draw)
+		RenderingServer.frame_post_draw.connect(_begin_post_draw)
 	var start_result := await _start_player_scene(root.get_node("GameFlow"), config)
 	if not start_result.get("ok", false):
 		_record_start_failure(output, start_result)
@@ -177,11 +189,19 @@ func _run() -> void:
 		"graphics": graphics, "fps_mode": fps_mode, "overload": _overload,
 		"renderer": RenderingServer.get_current_rendering_method(), "driver": driver, "start_day": start,
 		"command_log": COMMAND_LOG if _check_commands else [], "panel_clicks": _panel_feedback != null}))
+	if _draw_stages:
+		_capturing_draws = true
+		_pipeline_count = int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS))
+		RenderingServer.frame_pre_draw.connect(_record_before_draw)
 	if rendered:
 		RenderingServer.frame_post_draw.connect(_record_draw)
 	_host.execute_gm_command("time.speed", {"value": speed})
 	_clock.pause(false)
 	var condition := await _capture(target, answer_story)
+	if _draw_stages:
+		RenderingServer.frame_pre_draw.disconnect(_record_before_draw)
+		RenderingServer.frame_pre_draw.disconnect(_begin_pre_draw)
+		RenderingServer.frame_post_draw.disconnect(_begin_post_draw)
 	if rendered:
 		RenderingServer.frame_post_draw.disconnect(_record_draw)
 	if require_rendered and _draw_count < 2 and condition in ["target", "player"]:
@@ -290,6 +310,20 @@ func _record_days(records: Array) -> void:
 			"produced_at_us": row.produced_at_us, "receipts": row.get("receipts", [])})
 
 
+func _begin_pre_draw() -> void:
+	if _capturing_draws:
+		_pre_start.append(Time.get_ticks_usec())
+
+
+func _begin_post_draw() -> void:
+	if _capturing_draws:
+		_post_start.append(Time.get_ticks_usec())
+
+
+func _record_before_draw() -> void:
+	_pre_times.append(Time.get_ticks_usec())
+
+
 func _record_draw() -> void:
 	var now := Time.get_ticks_usec()
 	_draw_times.append(now)
@@ -389,6 +423,16 @@ func _capture(target: int, answer_story: bool) -> String:
 			"visual_ms": _host._runtime_last_visual_apply_ms if _view_updates > 0 else 0.0,
 			"writeback_ms": _host._runtime_climate_writeback_memcpy_ms + _host._runtime_climate_writeback_flush_ms,
 			"host_ms": _host._sched_proc_last_total_ms}
+		if _draw_stages:
+			var canvas := int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS))
+			frame["pipelines"] = canvas - _pipeline_count
+			_pipeline_count = canvas
+			frame["pre_start"] = _pre_start
+			frame["pre_times"] = _pre_times
+			frame["post_start"] = _post_start
+			_pre_start = []
+			_post_start = []
+			_pre_times = []
 		frame.merge(_timings.take())
 		_frames.append(frame)
 		_draw_times = []

@@ -10,6 +10,9 @@ Dictionary TriggerRuntime::report() const {
     out["branch_binding_count"] = static_cast<int64_t>(_branch_bindings.size());
     out["state_count"] = _state_count;
     out["state_capacity"] = _max_states;
+    out["state_rows"] = static_cast<int64_t>(_state.trigger_id.size());
+    out["lookup_bytes"] = static_cast<int64_t>(_lookup.size() * sizeof(int32_t));
+    out["distinct_key_slots"] = static_cast<int64_t>(_distinct_keys.size());
     out["pending_events"] = static_cast<int64_t>(_pending_events.size());
     out["pending_effects"] = static_cast<int64_t>(_effects.size());
     out["events_ingested"] = static_cast<int64_t>(_events_ingested);

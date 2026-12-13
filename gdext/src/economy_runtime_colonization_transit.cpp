@@ -61,7 +61,7 @@ bool NativeEconomyRuntime::apply_settle_family_expedition(
         // command replays intact once the committed snapshot carries the claim.
         // Treating this window as TARGET_LOST left the cell claimed by the
         // player while the settlers were sent home, so the cell kept 0 people.
-        if (owner == 0) {
+        if (owner == 0 && claimed) {
             error = "country_economy_asset_territory_claim_pending";
             return false;
         }

@@ -2,6 +2,37 @@ extends RefCounted
 
 ## Encodes sky visibility, bent normals and directional horizons for the single-tile surface.
 
+## Send only immutable RGBA bytes to the existing visual tile job. Keep image
+## creation and the original bilinear resize on the render side.
+static func attach_source(world: WorldData, knobs: Dictionary, angle: float,
+		image: Image = null) -> Vector2i:
+	if image == null and world.terrain_horizon_tex != null:
+		image = world.terrain_horizon_tex.get_image()
+	if image == null or image.is_empty() or image.get_format() != Image.FORMAT_RGBA8 or image.has_mipmaps():
+		return Vector2i.ZERO
+	knobs["surface_horizon_rgba"] = image.get_data()
+	knobs["surface_horizon_width"] = image.get_width()
+	knobs["surface_horizon_height"] = image.get_height()
+	knobs["surface_horizon_angle"] = angle
+	return image.get_size()
+
+
+static func from_bundle(bundle: Dictionary, source: Vector2i, target: Vector2i) -> Array:
+	if source.x <= 0 or source.y <= 0:
+		return []
+	var layers := []
+	for key in ["surface_gi_sky", "surface_dir0", "surface_dir1"]:
+		var bytes: PackedByteArray = bundle.get(key, PackedByteArray())
+		if bytes.size() != source.x * source.y * 4:
+			return []
+		var image := Image.create_from_data(source.x, source.y, false, Image.FORMAT_RGBA8, bytes)
+		if source != target:
+			image.resize(target.x, target.y, Image.INTERPOLATE_BILINEAR)
+		layers.append(image)
+	layers.append(true)
+	return layers
+
+
 static func _make_neutral_gi_sky_image(size: Vector2i) -> Image:
 	var n: int = size.x * size.y
 	var data := PackedByteArray()

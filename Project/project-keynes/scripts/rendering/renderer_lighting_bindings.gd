@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Binds water and shared sky lighting to individual materials and visual layers through explicit renderer ports.
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 const WeatherMaterialPublish = preload("res://scripts/rendering/weather_layer_material_publish.gd")
 static var _cloud_shadow_binding_reported: Dictionary = {}
 
@@ -396,8 +397,12 @@ static func push_world_lighting_material_inputs(host) -> void:
 		if material == null or material.shader == null:
 			continue
 		if material.shader.code.contains("#define PK_WORLD_LIGHTING_FIELD"):
+			if OS.has_feature("web") and not DCFeatureFlags.is_mobile_web():
+				WarmedShaders.select_map_lighting(material, map_bound)
 			_push_world_lighting_to_material(material, tex, map_bound, radiance_scale)
 	if host._building_visual_layer != null:
+		if OS.has_feature("web") and not DCFeatureFlags.is_mobile_web():
+			host._building_visual_layer._set_shared_building_variant(bound)
 		for mat_prop in ["_body_material", "_decal_material", "_macro_material"]:
 			var bmat = host._building_visual_layer.get(mat_prop) as ShaderMaterial
 			_push_world_lighting_to_material(bmat, tex, bound, radiance_scale)

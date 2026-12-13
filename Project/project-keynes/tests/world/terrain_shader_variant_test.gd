@@ -39,6 +39,16 @@ func _init() -> void:
 		and cf_off_expanded != cf_land_expanded,
 		"shader preprocessor expands both variants and the define changes the token stream"
 			+ " (%d vs %d chars)" % [cf_off_expanded.length(), cf_land_expanded.length()])
+	# Count call sites after preprocessing. View 15 must reuse the live material,
+	# while the cached variant must still have a live path for this view.
+	var pipeline := "res://shaders/include/land_pipeline.gdshaderinc"
+	for flags in [{}, {"PK_CELL_FIELD": true}, {"PK_CELL_FIELD": true, "PK_WEB_WORLD_MIN": true},
+			{"PK_CELL_FIELD": true, "PK_READ_LAND_BASE": true}, {"PK_PROBE_NO_LAND_BASE": true}]:
+		var land := _expand_shader(pipeline, flags, false)
+		var sample := "compute_terrain_static_material_field(" if flags.has("PK_CELL_FIELD") else "compute_terrain_static_material("
+		_expect(land.count(sample) == 1 and land.contains("terrain_surface_debug_view == 15")
+			and land.contains("texture(land_base_color,") == flags.has("PK_READ_LAND_BASE"),
+			"land and static debug view share one live material evaluation %s" % [flags])
 	var surface_source := FileAccess.get_file_as_string(
 		"res://shaders/include/terrain_surface_detail.gdshaderinc")
 	var uniforms_source := FileAccess.get_file_as_string(

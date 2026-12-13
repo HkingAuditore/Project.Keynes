@@ -141,11 +141,6 @@ void RuntimeEventsAuthority::reset(uint32_t capacity) {
     _plan_ready = false;
 }
 
-RuntimeEventsCommittedView RuntimeEventsAuthority::copy_committed_view() const {
-    assert(!_plan_ready);
-    return {_current.generation, _current.committed_day, !_plan_ready, _current.events};
-}
-
 uint64_t RuntimeEventsAuthority::hash_snapshot(const RuntimeEventsSnapshot &snapshot) {
     uint64_t hash = mix(FNV_OFFSET, snapshot.abi_version);
     hash = mix(hash, snapshot.generation);
@@ -629,6 +624,13 @@ bool RuntimeEventsAuthority::self_test(std::string &error) {
         return false;
     }
     const auto first_view = authority.copy_committed_view();
+    const auto tail = authority.copy_committed_view(2);
+    if (tail.generation != first_view.generation || tail.day != first_view.day || !tail.committed ||
+        tail.events.size() != 1 || tail.events.front().event_id != 3 ||
+        !authority.copy_committed_view(3).events.empty() ||
+        authority.copy_committed_view(1).events.size() != 2) {
+        error = "events_view_cursor_range_invalid"; return false;
+    }
     RuntimeEventsViewCursor cursor;
     if (!cursor.observe(first_view) || !cursor.observe(first_view)) {
         error = "events_view_retry_invalid"; return false;

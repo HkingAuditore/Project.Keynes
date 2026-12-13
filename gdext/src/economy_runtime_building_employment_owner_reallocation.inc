@@ -86,8 +86,23 @@
             const int64_t income = owner_mobility_income(group, _saturation_count);
             projected_owner_income[g - first] = income;
             const int64_t owner_target = group_owner_target[g - first];
+            bool target_is_survival_food = false;
+            for (int32_t oi = 0; oi < type.output_count; ++oi) {
+                const int32_t out_good = _building_outputs[
+                    type.output_begin + oi].good_id;
+                if (out_good >= 0 && out_good < static_cast<int32_t>(
+                        _survival_food_good_mask.size()) &&
+                    _survival_food_good_mask[out_good] != 0) {
+                    target_is_survival_food = true;
+                    break;
+                }
+            }
+            const bool recently_vacated_cooldown =
+                !target_is_survival_food && group.filled_owner <= 0 &&
+                owner_mobility_cooldown_active(g, g);
             if ((type.kind != 2 || is_merchant_service_post(type)) &&
-                group.filled_owner < owner_target && income > 0)
+                group.filled_owner < owner_target && income > 0 &&
+                !recently_vacated_cooldown)
                 owner_job_targets.push_back(g);
             if (group.operating_state == 1) continue;
             // Opportunity-gradient sources: any ACTIVE lot that still has an
@@ -430,30 +445,83 @@
                 _saturation_count = saturating_add(
                     _saturation_count, target_survival_sat, _saturation_count);
                 if (!target_survival_priority &&
+                    owner_mobility_cooldown_active(candidate,
+                        target_group_index)) {
+                    continue;
+                }
+                bool raised_hysteresis = false;
+                if (!target_survival_priority &&
                     !(source_income <= 0 && target_income > 0) &&
                     source_income > 0 &&
                     (source_understaffed || (source_full && target_understaffed))) {
+                    raised_hysteresis = true;
                     effective_hurdle = mul_div_sat(
                         base_hurdle,
                         std::max<int32_t>(Q16_ONE,
                             _employment_understaffed_reallocation_hurdle_mult_q16.get()),
                         Q16_ONE, _saturation_count);
-                    if (source_understaffed && target_understaffed &&
-                        owner_mobility_cooldown_active(candidate,
-                            target_group_index)) {
-                        continue;
-                    }
                 }
                 effective_hurdle = vacancy_adjusted_hurdle_q16(
                     effective_hurdle, target_group_index, -1);
+                if (raised_hysteresis) {
+                    effective_hurdle = std::max(effective_hurdle, base_hurdle);
+                }
                 const bool source_hungry =
                     population_store().needs_satisfaction[
                         source_slot_candidate] < Q16_ONE / 2;
-                // Hungry owners may leave any non-food seat for a positive
-                // survival-food vacancy without the ordinary career hurdle.
-                if (!(source_hungry && target_survival_priority_cached &&
-                        target_income > 0) &&
-                    improvement < effective_hurdle) continue;
+                // Profit-ratio equilibrium gradient: when both source and
+                // target are profitable (non-emergency), move one owner only
+                // if moving brings fill-rate ratio closer to profit ratio
+                // beyond the hysteresis hurdle:
+                //   ((2*n_t + 1)/(2*C_t)) * pi_s * (1 + hurdle)
+                //     <= ((2*n_s - 1)/(2*C_s)) * pi_t
+                // This naturally splits limited labor across profitable lots
+                // in proportion to their profits instead of draining one lot
+                // to zero.
+                const bool emergency_survival_move =
+                    source_hungry && target_survival_priority_cached &&
+                    target_income > 0;
+                if (!emergency_survival_move) {
+                    if (source_income > 0 && target_income > 0 &&
+                        !target_survival_priority) {
+                        const int64_t source_cap = std::max<int64_t>(
+                            1, group_owner_target[candidate - first]);
+                        const int64_t target_cap = std::max<int64_t>(
+                            1, group_owner_target[target_group_index - first]);
+                        const int64_t source_filled = std::max<int64_t>(
+                            1, source_group.filled_owner);
+                        const int64_t target_filled = std::max<int64_t>(
+                            0, target_group.filled_owner);
+                        const int64_t target_mid_fill_q16 = mul_div_sat(
+                            saturating_add(saturating_mul(target_filled, 2,
+                                _saturation_count), 1, _saturation_count),
+                            Q16_ONE,
+                            saturating_mul(target_cap, 2, _saturation_count),
+                            _saturation_count);
+                        const int64_t source_mid_fill_q16 = mul_div_sat(
+                            std::max<int64_t>(0, saturating_sub(
+                                saturating_mul(source_filled, 2,
+                                    _saturation_count), 1, _saturation_count)),
+                            Q16_ONE,
+                            saturating_mul(source_cap, 2, _saturation_count),
+                            _saturation_count);
+                        const int64_t lhs_base = mul_div_sat(
+                            target_mid_fill_q16, source_income, Q16_ONE,
+                            _saturation_count);
+                        const int64_t lhs = mul_div_sat(
+                            lhs_base,
+                            saturating_add(Q16_ONE,
+                                std::max<int64_t>(0, effective_hurdle),
+                                _saturation_count),
+                            Q16_ONE, _saturation_count);
+                        const int64_t rhs = mul_div_sat(
+                            source_mid_fill_q16, target_income, Q16_ONE,
+                            _saturation_count);
+                        if (lhs > rhs) continue;
+                    } else if (improvement < effective_hurdle) {
+                        continue;
+                    }
+                }
                 if (source_signature.profession_id == _merchant_profession_id &&
                     local_merchant_population <= 1) {
                     ++_last_merchant_protected_rejects;
@@ -516,9 +584,13 @@
                 }
                 owner_job_group_used[source_group_index - first] = 1;
                 owner_job_group_used[target_group_index - first] = 1;
-                if (matched_understaffed_source) {
+                record_owner_mobility_cooldown(source_group_index,
+                    target_group_index);
+                if (source_group.filled_owner <= 0) {
                     record_owner_mobility_cooldown(source_group_index,
-                        target_group_index);
+                        source_group_index);
+                }
+                if (matched_understaffed_source) {
                     ++_building_owner_understaffed_reallocations;
                 }
                 ++_building_owner_job_reallocations;

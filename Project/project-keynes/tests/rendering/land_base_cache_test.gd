@@ -8,7 +8,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if RenderingServer.get_rendering_device() == null:
+	var desktop_gl := RenderingServer.get_current_rendering_method() == "gl_compatibility" \
+		and DisplayServer.get_name() != "headless" and not OS.has_feature("mobile") and not OS.has_feature("web")
+	if not desktop_gl and RenderingServer.get_rendering_device() == null:
 		print("Land cache readback requires a rendering device")
 		quit()
 		return
@@ -30,14 +32,47 @@ func _run() -> void:
 		push_error(reason)
 		quit(2)
 	)
+	var size_listeners := root.size_changed.get_connections().size()
+	var warmed: Array[Material] = []
+	var record := func(node: Node) -> void:
+		if node is MeshInstance2D and node.get_parent().name == &"MapMaterialWarmup":
+			warmed.append(node.material)
+	if desktop_gl:
+		node_added.connect(record)
 	root.add_child(game)
 	await host.world_ready
 	var loading := game.get_node("UI/UIRoot/ModalLayer/WorldLoadingOverlay") as Control
+	var initial_land := game.get_node("%WorldRoot/HexRenderer") as HexRenderer
+	var initial_cache := initial_land._land_base_cache
+	if desktop_gl:
+		node_added.disconnect(record)
+		_check(warmed.has(initial_land._world_quad.material), "loading primes the active terrain material")
+		_check(warmed.has(initial_land._fog_layer._mesh_inst.material), "loading primes the active fog material")
+		_check(warmed.has(initial_land._weather_layer._overlay_quad.material), "loading primes the active weather material")
+		_check(warmed.size() == 3 and initial_land.get_node_or_null("MapMaterialWarmup") == null,
+			"only the three startup materials are prepared and their viewport is released")
+		_check(game.get_node("MapViewport").draw_count == 0 and initial_cache.builds == 0,
+			"warmup never presents a map frame")
+		while loading.visible:
+			await loading.visibility_changed
+		game.queue_free()
+		await process_frame
+		_check(root.size_changed.get_connections().size() == size_listeners,
+			"leaving the player scene releases window resize listeners")
+		print("Desktop compatibility startup: %d failures" % failures)
+		quit(int(failures > 0))
+		return
+	_check(initial_cache._reader != null and initial_cache._writers.size() == 2,
+		"land variants are ready before the first visible map draw")
+	_check(initial_cache.builds == 0 and initial_cache._views.is_empty(),
+		"loading prepares shaders without rendering land textures")
+	var initial_reader := initial_cache._reader
 	while loading.visible:
 		await loading.visibility_changed
 	var land := game.get_node("%WorldRoot/HexRenderer") as HexRenderer
 	var camera := game.get_node("MapCamera") as MapCamera
 	var cache := land._land_base_cache
+	_check(cache._reader == initial_reader, "first visible draw reuses the prepared land shader")
 	game.get_node("WorldClock").pause(true)
 	game.get_node("UI").hide()
 	land.set_fog_of_war_enabled(false, false)
@@ -74,7 +109,9 @@ func _run() -> void:
 		await _drawable_frame()
 		_check(cache.builds == builds and land._shader_mat.shader == cache._reader and cache._reader != null,
 			"stationary land survives lighting updates at %d%%" % scale_percent)
-		land.biome_tint_strength = 0.5 if land.biome_tint_strength != 0.5 else 0.6
+		var tint := float(MaterialSyncHub.get_param(&"world_map", &"biome_tint_strength"))
+		_check(MaterialSyncHub.push_param(&"world_map", &"biome_tint_strength", 0.5 if tint != 0.5 else 0.6),
+			"canonical land material accepts biome colour edits")
 		await _drawable_frame()
 		_check(cache.builds == builds + 1, "changed land colours refresh before display")
 		await _check_cached_pixels(cache)

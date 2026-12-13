@@ -22,6 +22,7 @@ func _ready() -> void:
 		sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 		_stage = PaperAtlasStage.new()
+		_stage.defer_until_visible = true
 		_stage.cache_size = Vector2i(192, 128)
 		_stage.interactive_parallax = false
 		_emblem.add_child(_stage)

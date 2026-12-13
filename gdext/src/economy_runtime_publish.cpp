@@ -575,6 +575,7 @@ bool NativeEconomyRuntime::publish_epoch_slice(
         }
     } else if (_publish_phase == PublishPhase::TRADE_DIAGNOSTICS) {
         const size_t count = std::min({
+            _trade_signal_clock_keys.size(),
             _trade_signal_first_seen_day.size(),
             _trade_signal_first_dispatch_day.size(),
             _trade_signal_deadline_reported.size(),
@@ -584,6 +585,11 @@ bool NativeEconomyRuntime::publish_epoch_slice(
         for (; _publish_cursor < end; ++_publish_cursor) {
             const int64_t first_seen = _trade_signal_first_seen_day[_publish_cursor];
             if (first_seen < 0) continue;
+            int64_t diag_sat = 0;
+            if (!trade_signal_clock_entry_active(_publish_cursor, diag_sat)) {
+                clear_trade_signal_clock_at(_publish_cursor, false);
+                continue;
+            }
             const int64_t age = std::max<int64_t>(0, _sample_day - first_seen);
             _trade_signal_max_age_days = std::max(_trade_signal_max_age_days, age);
             if (_trade_signal_first_dispatch_day[_publish_cursor] >= 0 ||

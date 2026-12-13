@@ -9,6 +9,7 @@ extends SceneTree
 
 const ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
+const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 
 var _checks := 0
@@ -31,12 +32,14 @@ func _run() -> void:
 	if not bool(compiled.get("ok", false)):
 		return
 	var ext: Object = DCWorldExt.new()
+	var modifiers = ModifierFacadeScript.new()
+	_expect("modifier catalog configures", bool(modifiers.configure(ext, 2).get("ok", false)))
 	var country = CountryFacadeScript.new()
-	var modifiers: Dictionary = ModifierCatalogScript.load_default().compile_native_catalog()
-	_expect("modifier catalog compiles", bool(modifiers.get("ok", false)))
+	var catalog := compiled.duplicate(true)
+	catalog.erase("ok")
 	var configuration: Dictionary = country.configure(
 		ext, 2, 20260909, load("res://data/country/default_country.tres"),
-		compiled, null, modifiers)
+		compiled, null, modifiers.compiled_catalog())
 	_expect("country configures: %s" % configuration.get("reason", ""), bool(configuration.get("ok", false)))
 	var boot_packet := {
 		"country_ids": PackedStringArray(["country.host_protocol"]),

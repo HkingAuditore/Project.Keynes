@@ -13,6 +13,7 @@ func _init() -> void:
 	_test_wrap_x_east_west_mountain()
 	_test_bake_world_and_refresh_albedo()
 	_test_published_surface_color_refresh()
+	_test_owner_width()
 	_test_invalid_inputs_rejected()
 	_test_native_parity()
 	_test_compute_opt_in()
@@ -284,6 +285,26 @@ func _test_published_surface_color_refresh() -> void:
 		"daily snow publishes to the PTT texture, keeps the land mask, and signals once")
 	_expect(not baker._publish_bounce_lut(enum_bytes, dyn_bytes, world, 2, 1, dirty, false)
 		and changes[0] == 2, "identical daily surface color does not invalidate PTT")
+
+
+func _test_owner_width() -> void:
+	var world := WorldData.new()
+	world.derived_size = Vector2i(5, 1)
+	world.ptt_gi_size = world.derived_size
+	world.lut_dims = Vector2i(2, 1)
+	world.publish_pixel_lookup([], PackedInt64Array([1, 4294967296, -4294967295, 1, 0]),
+		PackedByteArray([1, 1, 1, 0, 1]))
+	var bytes := PackedByteArray([20, 40, 60, 255, 80, 90, 100, 0])
+	PttGiBakerScript.refresh_albedo(world, bytes)
+	var expected := world.ptt_albedo_bytes
+	PttGiBakerScript.refresh_albedo(world, bytes, DCWorldExt.new())
+	_expect(world.ptt_albedo_bytes == expected and expected.size() == 20,
+		"native PTT keeps signed 64-bit invalid owners distinct from valid cells")
+	world.derived_size = Vector2i(1, 5)
+	world.ptt_gi_size = world.derived_size
+	PttGiBakerScript.refresh_albedo(world, bytes, DCWorldExt.new())
+	_expect(world.ptt_albedo_bytes == expected and world.ptt_albedo_tex.get_size() == Vector2(1, 5),
+		"equal PTT bytes with different dimensions replace the old texture")
 
 
 func _test_invalid_inputs_rejected() -> void:

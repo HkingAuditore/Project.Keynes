@@ -74,8 +74,12 @@ void think_colonize(ThinkContext &ctx) {
     const std::vector<int32_t> &neighbors = *ctx.input.neighbors;
     std::vector<int32_t> dist;
     std::vector<int32_t> cells;
-    const int32_t radius = std::max(catalog.colonize_vision_radius, catalog.colonize_target_ring);
-    bfs_rings(state, ctx.obs.slot, neighbors, radius, dist, cells);
+    // A target ring is a reach limit, never a source of additional vision.
+    // The same visibility set bounds RULES, alternative plans, and quotes.
+    bfs_rings(state, ctx.obs.slot, neighbors, catalog.colonize_vision_radius, dist, cells);
+    const auto visible = [&](int32_t cell) {
+        return cell >= 0 && static_cast<size_t>(cell) < dist.size() && dist[cell] >= 0;
+    };
     const auto bad_target = [&](int32_t cell) {
         return std::find(std::begin(ctx.mem.colonize_bad_targets),
                          std::end(ctx.mem.colonize_bad_targets), cell) !=
@@ -101,7 +105,7 @@ void think_colonize(ThinkContext &ctx) {
     if (terr_end - terr_begin >= 2) {
         for (int32_t i = terr_begin; i < terr_end; ++i) {
             const int32_t cell = state.territory_cells[static_cast<size_t>(i)];
-            if (cell < 0 || bad_target(cell)) continue;
+            if (!visible(cell) || bad_target(cell)) continue;
             if (static_cast<size_t>(cell) < state.is_water.size() &&
                 state.is_water[static_cast<size_t>(cell)] != 0) continue;
             const int64_t people = cell_people(cell);
@@ -118,7 +122,7 @@ void think_colonize(ThinkContext &ctx) {
             for (int32_t k = 0; k < 6; ++k) {
                 const int32_t n = neighbors[static_cast<size_t>(cell) * 6u +
                     static_cast<size_t>(k)];
-                if (n < 0) continue;
+                if (!visible(n)) continue;
                 if (state.cell_country_slot[static_cast<size_t>(n)] == ctx.obs.slot)
                     ++own_adjacent;
             }
@@ -141,7 +145,8 @@ void think_colonize(ThinkContext &ctx) {
         int32_t land_adjacent = 0;
         for (int32_t k = 0; k < 6; ++k) {
             const int32_t n = neighbors[static_cast<size_t>(cell) * 6u + static_cast<size_t>(k)];
-            if (n < 0) continue;
+            // Terrain beyond a visible boundary target is still unknown.
+            if (!visible(n)) continue;
             if (state.cell_country_slot[static_cast<size_t>(n)] == ctx.obs.slot) ++own_adjacent;
             if (static_cast<size_t>(n) >= state.is_water.size() ||
                 state.is_water[static_cast<size_t>(n)] == 0) ++land_adjacent;
@@ -169,6 +174,30 @@ void think_colonize(ThinkContext &ctx) {
     std::sort(targets.begin(), targets.end(), [](const Target &l, const Target &r) {
         return l.score != r.score ? l.score > r.score : l.cell < r.cell;
     });
+    if (ctx.land_choices) {
+        auto &other=prefer_reinforce ? expand : reinforce;
+        std::sort(other.begin(),other.end(),[](const Target &a,const Target &b){
+            return a.score!=b.score ? a.score>b.score : a.cell<b.cell;
+        });
+        for (size_t i=0;i<4;++i) {
+            for (const auto *group:{&targets,&other}) {
+                if (i>=group->size() || ctx.land_choices->size()>=4) continue;
+                const Target &t=(*group)[i];
+                ctx.land_choices->push_back({t.cell,dist[t.cell],t.score});
+            }
+        }
+    }
+    if (ctx.action.land == -2) return;
+    if (ctx.action.land >= 0) {
+        const int cell=ctx.action.land;
+        if (!visible(cell)) return;
+        const bool owned=state.cell_country_slot[cell]==ctx.obs.slot;
+        auto &pool=owned ? reinforce : expand;
+        auto it=std::find_if(pool.begin(),pool.end(),[&](const Target &t){return t.cell==cell;});
+        if (it==pool.end()) return;
+        const Target chosen=*it;
+        targets.clear(); targets.push_back(chosen);
+    }
     CountryAiColonizationIntent intent;
     intent.day = ctx.input.day;
     intent.country_handle = ctx.obs.handle;
@@ -179,16 +208,14 @@ void think_colonize(ThinkContext &ctx) {
                       static_cast<uint64_t>(ctx.obs.slot & 0xfff);
     // Own territory is dist 0 in the BFS; keep it visible so relocate quotes
     // can pull from any homeland branch, not only the frontier ring.
-    for (const int32_t cell : cells)
-        if (dist[static_cast<size_t>(cell)] <= catalog.colonize_vision_radius)
-            intent.visible_cells.push_back(cell);
+    intent.visible_cells = std::move(cells);
     std::sort(intent.visible_cells.begin(), intent.visible_cells.end());
     ctx.out.colonization.push_back(std::move(intent));
     ++ctx.mem.colonize_intents;
     ctx.mem.colonize_last_target = targets.front().cell;
     CountryAiDecision &decision = push_decision(ctx, COUNTRY_AI_MODULE_COLONIZE,
         COUNTRY_AI_OUTCOME_EMITTED, targets.front().cell,
-        prefer_reinforce ? "reinforce_intent" : "colonize_intent");
+        state.cell_country_slot[targets.front().cell]==ctx.obs.slot ? "reinforce_intent" : "colonize_intent");
     decision.score_q16 = static_cast<int32_t>(clamp64(targets.front().score, 0,
         std::numeric_limits<int32_t>::max()));
     for (size_t i = 0; i < 3; ++i) {

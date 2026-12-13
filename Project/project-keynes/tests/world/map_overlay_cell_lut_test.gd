@@ -58,11 +58,17 @@ func _run() -> void:
 		if profile != null and profile.id == &"arable_land":
 			arable = profile
 			break
+	# Keep the floor test independent of authored density and regeneration targets.
+	var floor_only := ResourceProfile.new()
+	floor_only.init_min_reserve = 200.0
 	_expect("coverage floor uses the same scaled units as generated reserves",
-		arable != null and is_equal_approx(
+		is_equal_approx(ResourceProfileRegistry.reference_reserve(floor_only),
+			floor_only.init_min_reserve * ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE))
+	_expect("arable density per covered cell sets the scaled reserve reference",
+		arable != null and arable.init_target_coverage > 0.0 and is_equal_approx(
 			ResourceProfileRegistry.reference_reserve(arable),
-			float(arable.init_min_reserve) * ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE
-		))
+			arable.init_target_reserve_density * ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE
+			/ arable.init_target_coverage))
 	var all_icons_registered := true
 	for profile in ResourceProfileRegistry.ordered():
 		if profile != null and profile.icon == null \

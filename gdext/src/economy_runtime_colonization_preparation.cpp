@@ -44,28 +44,11 @@ void NativeEconomyRuntime::store_preparing_missing_goods(
     family_expeditions_store().kit_missing_stock_identity.write_scalar(expedition, identity == 0 ? 1 : identity, market_mutation_sink());
 }
 
-void NativeEconomyRuntime::refresh_preparing_family_expedition_missing(
-        int32_t expedition) {
-    const uint32_t count = family_expeditions_store().missing_good_count[expedition];
-    const uint32_t begin = family_expeditions_store().missing_good_begin[expedition];
-    const int32_t source = family_expeditions_store().source_cell[expedition];
-    if (count == 0 ||
-        begin + count > family_expedition_missing_good_ids().size()) {
-        family_expeditions_store().kit_missing_stock_identity.write_scalar(expedition, 0, market_mutation_sink());
-        return;
-    }
-    for (uint32_t i = 0; i < count; ++i) {
-        const int32_t good = family_expedition_missing_good_ids()[begin + i];
-        if (begin + i < family_expedition_missing_good_quantities().size())
-            family_expedition_missing_good_quantities().write_scalar(begin + i, market_stock(source, good), market_mutation_sink());
-    }
-}
-
 void NativeEconomyRuntime::abort_preparing_family_expedition(
         int32_t expedition, int64_t day, uint8_t kind, const char *code, int64_t sequence) {
     if (_family_expedition_procurement_continuation.active &&
         _family_expedition_procurement_continuation.expedition == expedition) {
-        FamilyExpeditionProcurementContinuation &c =
+        EconomyExpeditionPurchase &c =
             _family_expedition_procurement_continuation;
         if (c.pending_request_id != 0 && (c.phase == 1 || c.phase == 5)) {
             c.expedition = -1;
@@ -75,7 +58,7 @@ void NativeEconomyRuntime::abort_preparing_family_expedition(
                 c.pending_request_id);
         }
         _family_expedition_procurement_continuation =
-            FamilyExpeditionProcurementContinuation{};
+            EconomyExpeditionPurchase{};
     }
     _family_expedition_procurement_rejections.erase(expedition);
     // Stocked goods were drawn from the source market and must go back there,
@@ -192,7 +175,7 @@ bool NativeEconomyRuntime::advance_preparing_family_expedition(
         abort_preparing_family_expedition(expedition, day, 7, "PREPARING_ABORTED");
         return true;
     }
-    FamilyExpeditionProcurementContinuation &continuation =
+    EconomyExpeditionPurchase &continuation =
         _family_expedition_procurement_continuation;
     if (continuation.active) {
         if (continuation.expedition != expedition) {
@@ -443,7 +426,7 @@ bool NativeEconomyRuntime::apply_start_family_expedition(
         return occupy_preparing();
     const bool cargo_reserved = reserve_preparing_family_expedition_cargo(
         expedition, kit, error, cmd.effective_day);
-    const FamilyExpeditionProcurementContinuation &continuation =
+    const EconomyExpeditionPurchase &continuation =
         _family_expedition_procurement_continuation;
     const bool procurement_pending = continuation.active &&
         continuation.expedition == expedition;

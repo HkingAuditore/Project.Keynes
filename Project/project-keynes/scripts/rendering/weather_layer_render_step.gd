@@ -33,6 +33,22 @@ static func _ready(layer: WeatherLayer) -> void:
 	layer.set_process(true)
 
 
+static func bind_weather_pair(layer: WeatherLayer) -> void:
+	if layer._world_ref.weather_lut_tex != null \
+			and layer._state.wx_pushed_weather_lut != layer._world_ref.weather_lut_tex:
+		layer._state.wx_pushed_weather_lut = layer._world_ref.weather_lut_tex
+		layer._weather_lut_tex = layer._state.wx_pushed_weather_lut
+		layer._overlay_mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
+		for mat in layer._curtains.materials:
+			mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
+	if layer._world_ref.weather_lut_prev_tex != null \
+			and layer._state.wx_pushed_weather_prev != layer._world_ref.weather_lut_prev_tex:
+		layer._state.wx_pushed_weather_prev = layer._world_ref.weather_lut_prev_tex
+		layer._overlay_mat.set_shader_parameter("weather_lut_prev", layer._state.wx_pushed_weather_prev)
+		for mat in layer._curtains.materials:
+			mat.set_shader_parameter("weather_lut_prev", layer._state.wx_pushed_weather_prev)
+
+
 static func _process(layer: WeatherLayer, delta: float) -> void:
 	# 画质门关闭（web 低 / 中 / auto）：不推进、不上传 uniform、不绘制 ——
 	# 低画质连逐帧 blend/粒子/雨幕同步的 CPU 也不付。开门后下一帧按最新
@@ -71,19 +87,7 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 			# 推送：真机 Vulkan/GL 上等于每帧给 overlay + 全部 curtain 材质重绑采样器，
 			# 渲染线程持续处理网格面/描符集变更。现在按"值变了才推"（纹理对象同一性 +
 			# lerp 变化超过 1/512），把稳态开销压到接近 0。
-			if layer._world_ref.weather_lut_tex != null \
-					and layer._state.wx_pushed_weather_lut != layer._world_ref.weather_lut_tex:
-				layer._state.wx_pushed_weather_lut = layer._world_ref.weather_lut_tex
-				layer._weather_lut_tex = layer._state.wx_pushed_weather_lut
-				layer._overlay_mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
-				for mat in layer._curtains.materials:
-					mat.set_shader_parameter("weather_lut", layer._weather_lut_tex)
-			if layer._world_ref.weather_lut_prev_tex != null \
-					and layer._state.wx_pushed_weather_prev != layer._world_ref.weather_lut_prev_tex:
-				layer._state.wx_pushed_weather_prev = layer._world_ref.weather_lut_prev_tex
-				layer._overlay_mat.set_shader_parameter("weather_lut_prev", layer._state.wx_pushed_weather_prev)
-				for mat in layer._curtains.materials:
-					mat.set_shader_parameter("weather_lut_prev", layer._state.wx_pushed_weather_prev)
+			bind_weather_pair(layer)
 			# [cell-field-overlays 2026-11-18] weather_table + 层号：同样按"值变了才推"。
 			# 层号翻转与 weather_lut 换纹理发生在同一次提交（cell_lut_baker 里紧贴），
 			# 所以这里看到的 (tex, cur) 永远是配套的一对。

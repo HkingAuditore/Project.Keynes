@@ -394,6 +394,7 @@ func _run() -> int:
 	var active_watch_cells := PackedInt32Array()
 	var famine_owned := {}
 	var watch_pending_since := 0
+	var annual_enabled := not synthetic_test_economy and bool(host.annual_report_status().get("ok", false))
 	var acknowledged_year := 0
 	var report_pending := 0
 	for day in range(1, final_calendar_day + 1):
@@ -445,6 +446,12 @@ func _run() -> int:
 		# At the last request, drain the full pipeline through the final publication.
 		var publication_target := last_measured_day if day == final_calendar_day \
 			else day - 1 - driver_depth
+		# Request N admits N-1. Drain at the year boundary before asking for
+		# any day of the following year, including when the run ends on it.
+		var year_end := (acknowledged_year + 1) * clock.days_per_year()
+		var annual_due := annual_enabled and day - 1 == year_end
+		if annual_due:
+			publication_target = year_end
 		var writeback_window_started := Time.get_ticks_usec()
 		var writeback_deadline := writeback_window_started + 60000000
 		while Time.get_ticks_usec() < writeback_deadline:
@@ -457,8 +464,7 @@ func _run() -> int:
 			published_day = maxi(published_day, host._runtime_commit_day)
 			# The headless driver has no annual-report panel. Act like the player
 			# only after a report is published; never bypass the executor's pause.
-			if not synthetic_test_economy and publication_target > (acknowledged_year + 1) * clock.days_per_year() \
-					and published_day >= (acknowledged_year + 1) * clock.days_per_year():
+			if annual_due and published_day >= year_end:
 				if report_pending == 0:
 					var ready := int(host.annual_report_status().get("ready_report_id", 0))
 					if ready == acknowledged_year + 1:
@@ -470,13 +476,13 @@ func _run() -> int:
 				elif host.annual_report_snapshot(report_pending).get("presented", false):
 					acknowledged_year = report_pending
 					report_pending = 0
-					print("[headless-perf] acknowledged annual report ", acknowledged_year)
-					host._admit_runtime_calendar(day)
-			if published_day >= publication_target or host.is_runtime_fault_paused():
+					print("[headless-perf/annual] day=%d id=%d" % [published_day, acknowledged_year])
+					annual_due = false
+			if (published_day >= publication_target and not annual_due) or host.is_runtime_fault_paused():
 				break
 			await process_frame
 		harness_writeback_window_us += Time.get_ticks_usec() - writeback_window_started
-		if published_day < publication_target or host.is_runtime_fault_paused():
+		if fatal or annual_due or published_day < publication_target or host.is_runtime_fault_paused():
 			push_error("[headless-perf] publication stopped at day %d, waiting for day %d" % [
 				published_day, publication_target])
 			fatal = true

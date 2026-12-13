@@ -124,6 +124,9 @@
     bool good_has_local_feasible_producer(int32_t market, int32_t good_id,
                                           bool frozen,
                                           int64_t &saturation_count) const;
+    bool good_has_local_feasible_producer_memo(
+        int32_t market, int32_t good_id, bool frozen,
+        std::vector<int8_t> &memo, int64_t &saturation_count) const;
     void prune_substituted_variant_scores(
         int32_t market, const std::vector<int64_t> *stock_floor,
         const std::vector<int32_t> *price_override, bool frozen,

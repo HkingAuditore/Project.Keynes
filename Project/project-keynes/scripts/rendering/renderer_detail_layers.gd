@@ -163,6 +163,11 @@ static func _spawn_detail_layers(host) -> void:
 	var profiles: Array = [] if hide_sources else _detail_profiles(host)
 	var veg_tier = host._mobile_quality_tier_from_define(host._mobile_quality_tier_define)
 	var canopy_proto: bool = bool(host.forest_canopy_prototype_enabled) and not hide_all
+	# Web 默认包省略实验图集。先确认资源齐全，再决定是否替换常规树冠。
+	if canopy_proto and not (ResourceLoader.exists(ForestCanopyLayerScript.ALBEDO_STRIP_PATH)
+			and ResourceLoader.exists(ForestCanopyLayerScript.AUX_STRIP_PATH)):
+		push_warning("Forest canopy prototype textures missing, keeping regular vegetation.")
+		canopy_proto = false
 	for i in range(profiles.size()):
 		var prof: Resource = profiles[i]
 		if canopy_proto and ForestCanopyLayerScript.is_replaced_canopy_profile(prof):

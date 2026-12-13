@@ -1,8 +1,10 @@
 extends Node2D
 
+const DEFAULT_FAMILY_RENDERER := false
+
 @export_group("Detail Refresh")
 # 新家族渲染器必须先通过图形 A/B；默认保持旧渲染器，避免未验收路径直接影响玩家。
-@export var detail_scatter_family_renderer_enabled: bool = false
+@export var detail_scatter_family_renderer_enabled: bool = DEFAULT_FAMILY_RENDERER
 # 路线 A：树冠层静态化与去闪烁（开局生成后退出每日演替位置重算，脱离全局动态配额抽稀，
 # 仅响应城市建筑占位变更；季节/枯荣/积雪/昼夜仍由 dyn_lut/eco_lut 在 GPU 实时驱动）。
 @export var detail_scatter_static_canopy_enabled: bool = true

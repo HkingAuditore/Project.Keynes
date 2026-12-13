@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 697,
+  "count": 698,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -679,6 +679,7 @@
     "submit_trigger_events",
     "submit_trigger_snapshots",
     "submit_trigger_worker_ack",
+    "summarize_valley_fog",
     "supports_wind_air_slot_temp",
     "switch_economy_authority",
     "sync_country_territory_to_map",

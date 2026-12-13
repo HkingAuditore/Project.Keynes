@@ -425,7 +425,7 @@ const DOCS: Dictionary = {
 
 	# Shared Lightmap / GI
 	&"macro_bounce_gain": "共享光图：一次弹射间接光增益",
-	&"ptt_second_bounce_gain": "共享光图：二次弹射间接光增益",
+	&"ptt_second_bounce_gain": "共享光图：二次反弹间接光增益",
 	&"ptt_bounce_saturation": "共享光图：弹射光色彩饱和度",
 	&"macro_sky_gain": "共享光图：天光球谐环境光增益",
 	&"macro_sun_gain": "共享光图：太阳直射光增益",

@@ -95,7 +95,10 @@ class PerfRunValidation(unittest.TestCase):
             stdout.write(metrics.HARNESS_PREFIX + " adjusted_days_per_second=50\n")
             return argparse.Namespace(pid=42)
 
-        with mock.patch.object(runner.subprocess, "Popen", side_effect=godot), \
+        # platform.system() may run a Windows subprocess during the measurement.
+        # Substitute only the runner's Godot launcher, not the shared stdlib module.
+        launcher = argparse.Namespace(Popen=godot, STDOUT=runner.subprocess.STDOUT)
+        with mock.patch.object(runner, "subprocess", launcher), \
              mock.patch.object(runner.os, "wait4", return_value=(42, 0, usage), create=True):
             return runner.perf_round(worktree, worktree / "round", SCENARIO | {"days": days},
                                  "quick", "godot", "r1")
@@ -298,6 +301,15 @@ class MachineLoadGate(unittest.TestCase):
         ps.assert_called_once()
         self.assertEqual(ps.call_args.args[0],
                          ["ps", "-Aww", "-o", "pid=", "-o", "ppid=", "-o", "%cpu=", "-o", "comm="])
+
+    def test_optional_load_average_does_not_replace_idle_checks(self):
+        args = argparse.Namespace(wait_left=0, budget=0, min_idle=0.5, poll_seconds=15)
+        with mock.patch.object(runner.os, "getloadavg", None, create=True), \
+             mock.patch.object(runner, "process_table", return_value=""), \
+             mock.patch.object(runner, "cpu_idle", side_effect=[0.9, None]):
+            self.assertIsNone(runner.wait_for_quiet_machine(args, [])["load1"])
+            with self.assertRaisesRegex(runner.Deferred, "cpu idle unknown"):
+                runner.wait_for_quiet_machine(args, [])
 
     def test_refuses_quiet_sample_when_process_listing_fails(self):
         args = argparse.Namespace(wait_left=0, budget=0, min_idle=0.5)

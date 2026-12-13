@@ -427,25 +427,29 @@ void TriggerRuntime::reset_runtime_state() {
     _pending_events.reserve(_max_pending_events);
     _effects.clear();
     _effects.reserve(std::max(256, _max_states));
-    _state.trigger_id.assign(_max_states, -1);
-    _state.target_handle.assign(_max_states, 0);
-    _state.target_generation.assign(_max_states, 0);
-    _state.accumulator.assign(_max_states, 0);
-    _state.remainder.assign(_max_states, 0);
-    _state.last_event_id.assign(_max_states, 0);
-    _state.fire_sequence.assign(_max_states, 0);
-    _state.cooldown_until.assign(_max_states, 0);
-    _state.window_start_day.assign(_max_states, -1);
-    _state.last_observed.assign(_max_states, 0);
-    _state.last_sample_day.assign(_max_states, -1);
-    _state.completed.assign(_max_states, 0);
-    _state.initialized.assign(_max_states, 0);
-    _state.needs_resync.assign(_max_states, 0);
+    // Reserve once for the writer. Published copies only carry live rows.
+    auto reset_column = [&](auto &column) { column.clear(); column.reserve(_max_states); };
+    reset_column(_state.trigger_id);
+    reset_column(_state.target_handle);
+    reset_column(_state.target_generation);
+    reset_column(_state.accumulator);
+    reset_column(_state.remainder);
+    reset_column(_state.last_event_id);
+    reset_column(_state.fire_sequence);
+    reset_column(_state.cooldown_until);
+    reset_column(_state.window_start_day);
+    reset_column(_state.last_observed);
+    reset_column(_state.last_sample_day);
+    reset_column(_state.completed);
+    reset_column(_state.initialized);
+    reset_column(_state.needs_resync);
     size_t lookup_size = 1;
     while (lookup_size < static_cast<size_t>(_max_states) * 2U) lookup_size <<= 1U;
-    _lookup.assign(lookup_size, {});
-    _distinct_keys.assign(static_cast<size_t>(_max_states) * _distinct_capacity,
-                          EMPTY_DISTINCT_KEY);
+    _lookup.assign(lookup_size, -1);
+    // The writer keeps space for the full catalog, but a published copy only
+    // needs the dense prefix. Never copy unused key rows into a daily view.
+    _distinct_keys.clear();
+    _distinct_keys.reserve(static_cast<size_t>(_max_states) * _distinct_capacity);
     _events_ingested = _events_deduplicated = _events_rejected = 0;
     _rules_evaluated = _effects_emitted = _gap_count = _resync_count = 0;
     _last_ingest_ms = _last_evaluate_ms = 0.0;
@@ -459,36 +463,32 @@ int32_t TriggerRuntime::find_or_create_state(int32_t trigger_id,
     const size_t mask = _lookup.size() - 1U;
     size_t slot = static_cast<size_t>(state_hash(trigger_id, target_handle)) & mask;
     for (size_t probe = 0; probe < _lookup.size(); ++probe) {
-        LookupSlot &entry = _lookup[slot];
-        if (entry.trigger_id == trigger_id && entry.target_handle == target_handle)
-            return entry.state_index;
-        if (entry.trigger_id < 0) {
+        int32_t &entry = _lookup[slot];
+        if (entry >= 0 && _state.trigger_id[entry] == trigger_id &&
+            _state.target_handle[entry] == target_handle) return entry;
+        if (entry < 0) {
             if (_state_count >= _max_states) {
                 _last_error = "trigger_state_capacity_exhausted";
                 return -1;
             }
             const int32_t index = _state_count++;
-            entry.trigger_id = trigger_id;
-            entry.target_handle = target_handle;
-            entry.state_index = index;
-            _state.trigger_id[index] = trigger_id;
-            _state.target_handle[index] = target_handle;
-            _state.target_generation[index] = target_generation;
-            _state.accumulator[index] = 0;
-            _state.remainder[index] = 0;
-            _state.last_event_id[index] = 0;
-            _state.fire_sequence[index] = 0;
-            _state.cooldown_until[index] = 0;
-            _state.window_start_day[index] = -1;
-            _state.last_observed[index] = 0;
-            _state.last_sample_day[index] = -1;
-            _state.completed[index] = 0;
-            _state.initialized[index] = 0;
-            _state.needs_resync[index] = 0;
-            const size_t distinct_begin =
-                static_cast<size_t>(index) * _distinct_capacity;
-            std::fill_n(_distinct_keys.begin() + distinct_begin,
-                        _distinct_capacity, EMPTY_DISTINCT_KEY);
+            entry = index;
+            _state.trigger_id.push_back(trigger_id);
+            _state.target_handle.push_back(target_handle);
+            _state.target_generation.push_back(target_generation);
+            _state.accumulator.push_back(0);
+            _state.remainder.push_back(0);
+            _state.last_event_id.push_back(0);
+            _state.fire_sequence.push_back(0);
+            _state.cooldown_until.push_back(0);
+            _state.window_start_day.push_back(-1);
+            _state.last_observed.push_back(0);
+            _state.last_sample_day.push_back(-1);
+            _state.completed.push_back(0);
+            _state.initialized.push_back(0);
+            _state.needs_resync.push_back(0);
+            _distinct_keys.resize(static_cast<size_t>(_state_count) * _distinct_capacity,
+                                  EMPTY_DISTINCT_KEY);
             return index;
         }
         slot = (slot + 1U) & mask;
@@ -516,7 +516,7 @@ void TriggerRuntime::erase_state(int32_t trigger_id, uint64_t target_handle) {
     }
     if (state_index < 0) return;
     const int32_t last = _state_count - 1;
-    auto move = [&](auto &values) { values[state_index] = values[last]; };
+    auto move = [&](auto &values) { values[state_index] = values[last]; values.pop_back(); };
     move(_state.trigger_id); move(_state.target_handle);
     move(_state.target_generation); move(_state.accumulator);
     move(_state.remainder); move(_state.last_event_id);
@@ -526,21 +526,19 @@ void TriggerRuntime::erase_state(int32_t trigger_id, uint64_t target_handle) {
     move(_state.completed); move(_state.initialized); move(_state.needs_resync);
     const size_t dst = static_cast<size_t>(state_index) * _distinct_capacity;
     const size_t src = static_cast<size_t>(last) * _distinct_capacity;
-    std::copy_n(_distinct_keys.begin() + src, _distinct_capacity,
-                _distinct_keys.begin() + dst);
-    std::fill_n(_distinct_keys.begin() + src, _distinct_capacity,
-                EMPTY_DISTINCT_KEY);
+    if (state_index != last) {
+        std::copy_n(_distinct_keys.begin() + src, _distinct_capacity,
+                    _distinct_keys.begin() + dst);
+    }
+    _distinct_keys.resize(src);
     --_state_count;
-    size_t lookup_size = 1;
-    while (lookup_size < static_cast<size_t>(_max_states) * 2U) lookup_size <<= 1U;
-    _lookup.assign(lookup_size, {});
-    for (LookupSlot &entry : _lookup) entry.trigger_id = -1;
+    std::fill(_lookup.begin(), _lookup.end(), -1);
     for (int32_t index = 0; index < _state_count; ++index) {
         const size_t mask = _lookup.size() - 1U;
         size_t slot = static_cast<size_t>(state_hash(
             _state.trigger_id[index], _state.target_handle[index])) & mask;
-        while (_lookup[slot].trigger_id >= 0) slot = (slot + 1U) & mask;
-        _lookup[slot] = {_state.trigger_id[index], _state.target_handle[index], index};
+        while (_lookup[slot] >= 0) slot = (slot + 1U) & mask;
+        _lookup[slot] = index;
     }
 }
 

@@ -31,6 +31,14 @@ func _run() -> void:
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
 	if not ext.has_method("configure_triggers"):
 		print("[trigger-conditions] SKIP: Trigger API unavailable"); quit(0); return
+	var rejected = TriggerCatalogScript.new()
+	rejected.source_count = 2
+	rejected.event_type_span = 16
+	rejected.definitions.append(_make_definition("outside", 16, 1, 1, 0, PackedInt32Array([3])))
+	_expect("out-of-range authored event is rejected",
+		rejected.compile_native_catalog().get("reason", "") == "trigger_definition_source_or_type_invalid")
+	_expect("invalid first configuration rejected", not bool(ext.configure_triggers({}).get("ok", false)))
+	_expect("report remains unavailable after rejection", not bool(ext.get_trigger_report().get("configured", false)))
 	var catalog = TriggerCatalogScript.new(); catalog.source_count = 2; catalog.event_type_span = 16
 	catalog.definitions.append(_make_definition("cooldown", 1, 2, 1, 2,
 		PackedInt32Array([3, 5, 7])))
@@ -45,12 +53,19 @@ func _run() -> void:
 	ext.submit_trigger_events(_batch(PackedInt64Array([7,8]), PackedInt64Array([2,2]),
 		PackedInt32Array([1,1]))); ext.run_trigger_daily(2)
 	_expect("cooldown and one-shot gate effects", int(ext.poll_trigger_effects(0, 16).get("count", 0)) == 3)
+	var before: PackedByteArray = ext.capture_trigger_state()
+	var invalid := compiled.duplicate(true)
+	invalid["source_count"] = 1
+	_expect("invalid replacement rejected", not bool(ext.configure_triggers(invalid).get("ok", false)))
+	_expect("rejected replacement preserves the committed state", not before.is_empty() and ext.capture_trigger_state() == before)
 	var strict = TriggerCatalogScript.new(); strict.source_count = 2; strict.event_type_span = 16
 	strict.strict_source_cursors = true
 	strict.definitions.append(_make_definition("gap", 1, 1, 1, 0, PackedInt32Array([3])))
 	var strict_compiled: Dictionary = strict.compile_native_catalog()
 	_expect("strict cursor catalog compiles with built-in breakthrough sources",
 		bool(strict_compiled.get("ok", false)))
+	_expect("narrow catalog keeps supported research rules",
+		strict_compiled.get("event_types", PackedInt32Array()).has(TriggerCatalogScript.EVENT_TECHNOLOGY_PRACTICE))
 	strict_compiled.erase("ok")
 	_expect("strict cursor catalog configures",
 		bool(ext.configure_triggers(strict_compiled).get("ok", false)))

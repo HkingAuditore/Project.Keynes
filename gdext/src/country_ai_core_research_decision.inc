@@ -1,3 +1,49 @@
+// Alternative only. Keep every head and the procurement share, transferring
+// at most a quarter of each eligible donor's weight to the closest finish.
+void propose_research_weights(ThinkContext &ctx,const TechView &view) {
+    const auto &s=*ctx.input.state;
+    const auto &pod=*ctx.input.catalog;
+    const size_t slot=ctx.obs.slot;
+    const size_t base=slot*COUNTRY_AI_DOMAIN_COUNT;
+    std::array<int32_t,COUNTRY_AI_DOMAIN_COUNT> weights{};
+    std::array<bool,COUNTRY_AI_DOMAIN_COUNT> eligible{};
+    int best=-1;
+    int64_t best_cost=0;
+    int total=0;
+    for (int d=0;d<int(COUNTRY_AI_DOMAIN_COUNT);++d) {
+        const auto lane=base+d;
+        weights[d]=s.research_weights_bp[lane];
+        if (weights[d]<0 || weights[d]>10000) return;
+        total+=weights[d];
+        if (!s.research_queue_lengths[lane] || !weights[d]) continue;
+        const auto head=s.research_queues[lane*COUNTRY_AI_QUEUE_SLOTS];
+        if (!view.eligible(head) || pod.technology_domains[head]!=d || ctx.input.tech->is_milestone[head]) continue;
+        const auto index=slot*pod.technology_count+head;
+        const auto cost=pod.technology_costs[head];
+        if (index>=s.research_progress.size() || cost<=0) continue;
+        const auto progress=s.research_progress[index];
+        if (progress<0 || progress>=cost) continue;
+        eligible[d]=true;
+        const auto remaining=clamp64(cost-progress,0,CASH_EMA_LIMIT)*10000 /
+            std::max(1,ctx.personality.domain_affinity_bp[d]);
+        if (best<0 || remaining<best_cost) { best=d; best_cost=remaining; }
+    }
+    if (total!=10000 || best<0) return;
+    int moved=0;
+    for (int d=0;d<int(COUNTRY_AI_DOMAIN_COUNT);++d) {
+        if (!eligible[d] || d==best) continue;
+        const int take=weights[d]/4;
+        weights[d]-=take; moved+=take;
+    }
+    if (!moved || 2*moved<ctx.catalog.research_weight_threshold_bp) return;
+    weights[best]+=moved;
+    push_command(ctx,5,COUNTRY_AI_MODULE_RESEARCH).weights_bp=weights;
+    auto &decision=push_decision(ctx,COUNTRY_AI_MODULE_RESEARCH,COUNTRY_AI_OUTCOME_EMITTED,
+                                 -1,"focus_domain_weights");
+    decision.value=best;
+    decision.amount=moved;
+}
+
 void think_research(ThinkContext &ctx, TechView &view) {
     const CountryAiCatalog &catalog = ctx.catalog;
     const RuntimeCountryPodCatalog &pod = *ctx.input.catalog;
@@ -8,6 +54,10 @@ void think_research(ThinkContext &ctx, TechView &view) {
     if (!pod.research_conditions_complete) {
         push_decision(ctx, COUNTRY_AI_MODULE_RESEARCH, COUNTRY_AI_OUTCOME_SKIPPED, -1,
                       "research_conditions_missing");
+        return;
+    }
+    if (ctx.action.research==4) {
+        propose_research_weights(ctx,view);
         return;
     }
     const auto affinity = [&](int32_t tech) {
@@ -90,39 +140,72 @@ void think_research(ThinkContext &ctx, TechView &view) {
         for (int32_t tech = 0; tech < static_cast<int32_t>(pod.technology_count); ++tech) {
             if (index.is_milestone[static_cast<size_t>(tech)] != 0 && tech != goal) continue;
             if (!view.available(tech)) continue;
-            want(tech, 3, std::max<int64_t>(0, pod.technology_costs[static_cast<size_t>(tech)]) *
-                              10000 / affinity(tech));
+            // Empty at entry, unique IDs in ascending order. Searching the
+            // growing list for duplicates here made the fallback quadratic.
+            wants.push_back({tech, 3, std::max<int64_t>(0, pod.technology_costs[static_cast<size_t>(tech)]) *
+                              10000 / affinity(tech)});
+        }
+    }
+    // Explicit alternatives should change what receives points, not merely
+    // append different work behind the same active head. RULES is unchanged.
+    // The fourth experiment keeps the original queue and changes only funding.
+    const bool focus = ctx.action.research >= 0 && ctx.action.research < 3;
+    const size_t country_base = static_cast<size_t>(ctx.obs.slot) * COUNTRY_AI_DOMAIN_COUNT;
+    if (focus) {
+        for (uint32_t d = 0; d < COUNTRY_AI_DOMAIN_COUNT; ++d) {
+            const size_t lane = country_base + d;
+            for (uint32_t i = 1; i < state.research_queue_lengths[lane]; ++i) {
+                const int32_t tech = state.research_queues[lane * COUNTRY_AI_QUEUE_SLOTS + i];
+                if (!view.eligible(tech) || pod.technology_domains[tech] != static_cast<int32_t>(d) ||
+                    (index.is_milestone[tech] && tech != goal)) continue;
+                const size_t at = static_cast<size_t>(ctx.obs.slot) * pod.technology_count + tech;
+                const int64_t progress = at < state.research_progress.size() ? state.research_progress[at] : 0;
+                const int64_t cost = std::max<int64_t>(0, pod.technology_costs[tech]);
+                const int64_t remaining = cost - clamp64(progress, 0, cost);
+                want(tech, tech == goal ? 0 : progress > 0 ? 2 : 3,
+                     clamp64(remaining, 0, CASH_EMA_LIMIT) * 10000 / affinity(tech));
+            }
         }
     }
     std::sort(wants.begin(), wants.end(), [](const Want &l, const Want &r) {
         return std::tie(l.priority, l.effective, l.tech) < std::tie(r.priority, r.effective, r.tech);
     });
-    const size_t country_base = static_cast<size_t>(ctx.obs.slot) * COUNTRY_AI_DOMAIN_COUNT;
     std::array<int32_t, COUNTRY_AI_DOMAIN_COUNT> lengths{};
     for (uint32_t d = 0; d < COUNTRY_AI_DOMAIN_COUNT; ++d)
         lengths[d] = state.research_queue_lengths[country_base + d];
-    int32_t enqueued = 0;
+    int32_t enqueued = 0, rank = 0;
     for (const Want &w : wants) {
         if (enqueued >= catalog.research_max_enqueue_per_eval) break;
         const int32_t domain = pod.technology_domains[static_cast<size_t>(w.tech)];
         if (domain < 0 || domain >= static_cast<int32_t>(COUNTRY_AI_DOMAIN_COUNT)) continue;
-        if (lengths[static_cast<size_t>(domain)] >= static_cast<int32_t>(COUNTRY_AI_QUEUE_SLOTS))
-            continue;
-        CountryAiCommand &command = push_command(ctx, 6, COUNTRY_AI_MODULE_RESEARCH);
+        const bool move = focus && view.is_queued(w.tech);
+        if (!move && lengths[domain] >= static_cast<int32_t>(COUNTRY_AI_QUEUE_SLOTS)) continue;
+        if (focus && lengths[domain] > 0) {
+            const auto head = state.research_queues[(country_base + domain) * COUNTRY_AI_QUEUE_SLOTS];
+            if (head < 0 || static_cast<size_t>(head) >= index.is_milestone.size() ||
+                index.is_milestone[head]) continue;
+            // An eligible starter head (nominal cost zero) can finish as soon
+            // as the first points arrive. Don't bury it under a long project.
+            // Only the speculative front insert/MOVE path is filtered here.
+            if (pod.technology_costs[head]==0 && view.eligible(head)) continue;
+        }
+        if (focus && rank++ != ctx.action.research) continue;
+        CountryAiCommand &command = push_command(ctx, move ? 8 : 6, COUNTRY_AI_MODULE_RESEARCH);
         command.aux = w.tech;
         command.domain = domain;
-        command.position = w.priority == 0 ? 0 : -1;
-        ++lengths[static_cast<size_t>(domain)];
+        command.position = (w.priority == 0 || (focus && lengths[domain] > 0)) ? 0 : -1;
+        if (!move) ++lengths[domain];
         view.mark_queued(w.tech);
         ++enqueued;
         CountryAiDecision &decision = push_decision(ctx, COUNTRY_AI_MODULE_RESEARCH,
             COUNTRY_AI_OUTCOME_EMITTED, w.tech,
-            w.priority == 0 ? "enqueue_milestone" :
+            move ? "prioritize_queued" : w.priority == 0 ? "enqueue_milestone" :
             (w.priority <= 2 ? "enqueue_goal_path" : "enqueue_fallback"));
         decision.value = goal;
         decision.amount = w.effective;
         decision.alt_subject = top;
         decision.alt_score_q16 = top_score;
+        if (focus) break;
     }
     // Weights follow the queued cost per domain so no domain starves while
     // another domain idles.
@@ -189,10 +272,14 @@ void think_research(ThinkContext &ctx, TechView &view) {
     // colony sits above the load cut-off for months and would otherwise never
     // research at all.
     const int64_t cash_unit = std::max<int64_t>(1, cash / 10000);
-    const int32_t share_bp = static_cast<int32_t>(clamp64(
+    int32_t share_bp = static_cast<int32_t>(clamp64(
         (clamp64(target, 0, CASH_EMA_LIMIT * 100) + cash_unit - 1) / cash_unit,
         std::max(0, catalog.research_min_share_bp),
         std::max(catalog.research_min_share_bp, catalog.research_max_share_bp)));
+    if (ctx.action.research >= 0) {
+        // Never raise the rule-derived fiscal/food/load ceiling.
+        if (ctx.action.research == 3) share_bp = std::max(0, catalog.research_min_share_bp);
+    }
     const int32_t previous = ctx.mem.research_share_bp;
     const int64_t delta = std::abs(static_cast<int64_t>(share_bp) - previous);
     if (previous < 0 || (share_bp != previous &&

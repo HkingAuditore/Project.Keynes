@@ -236,15 +236,19 @@ static func _cell_latitude(
 	lat_buf: PackedFloat32Array,
 	lat_buf_size: int
 ) -> float:
-	if world != null and lat_buf_size > 0 and world.cell_pixel_lists != null \
-			and not world.cell_pixel_lists.is_empty():
-		var pixels: PackedInt32Array = world.cell_pixel_lists.get(
-			cell, PackedInt32Array()
-		)
-		if pixels.size() > 0:
-			var idx: int = pixels[0]
-			if idx >= 0 and idx < lat_buf_size:
-				return lat_buf[idx]
+	if world != null and lat_buf_size > 0:
+		var idx := -1
+		if world is WorldData and cell is HexCell:
+			idx = world.first_cell_pixel(cell)
+			if idx >= 0 and world.latitude_pixels_per_value > 1:
+				@warning_ignore("integer_division")
+				idx = idx / world.latitude_pixels_per_value
+		elif world.cell_pixel_lists != null:
+			var pixels: PackedInt32Array = world.cell_pixel_lists.get(cell, PackedInt32Array())
+			if not pixels.is_empty():
+				idx = pixels[0]
+		if idx >= 0 and idx < lat_buf_size:
+			return lat_buf[idx]
 	return _latitude_hint(cell)
 
 # 用 cell 的 (q, r) 估算 ny ∈ [0, 1]。仅作为 latitude_buffer 缺失时的 fallback。

@@ -25,6 +25,7 @@
 class_name FogOfWarLayer
 extends Node2D
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 const CellFieldBindings = preload("res://scripts/rendering/fog_cell_field_bindings.gd")
 
 const SHADER_PATH: String = "res://shaders/fog_of_war.gdshader"
@@ -209,7 +210,7 @@ func _on_material_param_changed(param_name: StringName, value: Variant) -> void:
 
 
 func _sync_density_table() -> void:
-	if not _uses_density_table():
+	if not _enabled or not _uses_density_table():
 		if _density_table != null:
 			_shader_mat.set_shader_parameter("fog_density_map", null)
 			_shader_mat.set_shader_parameter("fog_cloud_detail", null)
@@ -281,7 +282,7 @@ func _ensure_nodes() -> void:
 	_shader_mat.set_shader_parameter("map_index_atlas", empty)
 	_shader_mat.set_shader_parameter("enum_lut", empty)
 	_shader_mat.set_shader_parameter("lut_dims", Vector2(1.0, 1.0))
-	_shader_mat.set_shader_parameter("fog_enabled", true)
+	_shader_mat.set_shader_parameter("fog_enabled", _enabled)
 	_shader_mat.set_shader_parameter("unexplored_color",
 		MaterialSyncHub.get_param(&"fog_of_war", &"unexplored_color", UNEXPLORED_COLOR))
 	_mesh_inst.material = _shader_mat
@@ -355,8 +356,7 @@ func _load_shader() -> Shader:
 	if _built_cell_field:
 		prefix += CELL_FIELD_DEFINE
 	if not prefix.is_empty():
-		sh = sh.duplicate() as Shader
-		sh.code = prefix + sh.code
+		sh = WarmedShaders.variant(prefix + sh.code, sh)
 	return sh
 
 
@@ -619,9 +619,12 @@ func set_horizontal_wrap(period_x: float) -> void:
 
 ## 关掉整层（GM 面板 / perf A-B 用）。隐藏节点即 0 fragment 开销。
 func set_enabled(enabled: bool) -> void:
+	var changed := _enabled != enabled
 	_enabled = enabled
 	if _shader_mat != null:
 		_shader_mat.set_shader_parameter("fog_enabled", enabled)
+		if changed:
+			_sync_density_table()
 	_update_visibility()
 
 

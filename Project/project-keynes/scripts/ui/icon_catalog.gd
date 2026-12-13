@@ -65,94 +65,94 @@ const PAPER_ALIASES := {
 
 
 # BEGIN GENERATED PAPER ICONS
-const PAPER_TEXTURES := PaperIconTextures.PAPER_TEXTURES
+const PAPER_FILES := PaperIconTextures.FILES
 
 # 军事纸贴：assets/military/codex 由 tools/ui/build_military_codex_icons.py
 # 从四张专用手绘母图切出。每个兵种/装备类别/军需/建筑/战势都有独立纸贴；
 # 旧语义键保留为别名，避免 UI 与测试层被迫跟随素材重构。
-const MILITARY_PAPER_TEXTURES := {
-	&"military.army.attack": preload("res://assets/military/codex/military_army_attack.tres"),
-	&"military.army.defense": preload("res://assets/military/codex/military_army_defense.tres"),
-	&"military.army.morale": preload("res://assets/military/codex/military_army_morale.tres"),
-	&"military.army.organization": preload("res://assets/military/codex/military_army_organization.tres"),
-	&"military.army.pay": preload("res://assets/military/codex/military_army_pay.tres"),
-	&"military.army.supply": preload("res://assets/military/codex/military_army_supply.tres"),
-	&"military.building.academy": preload("res://assets/military/codex/military_building_academy.tres"),
-	&"military.building.bunker": preload("res://assets/military/codex/military_building_bunker.tres"),
-	&"military.building.depot": preload("res://assets/military/codex/military_building_depot.tres"),
-	&"military.building.legion_fort": preload("res://assets/military/codex/military_building_legion_fort.tres"),
-	&"military.building.modern_base": preload("res://assets/military/codex/military_building_modern_base.tres"),
-	&"military.building.palisade_barracks": preload("res://assets/military/codex/military_building_palisade_barracks.tres"),
-	&"military.building.rampart": preload("res://assets/military/codex/military_building_rampart.tres"),
-	&"military.building.simulation_center": preload("res://assets/military/codex/military_building_simulation_center.tres"),
-	&"military.building.star_fort": preload("res://assets/military/codex/military_building_star_fort.tres"),
-	&"military.building.stone_wall": preload("res://assets/military/codex/military_building_stone_wall.tres"),
-	&"military.building.training_ground": preload("res://assets/military/codex/military_building_training_ground.tres"),
-	&"military.building.tribal_lodge": preload("res://assets/military/codex/military_building_tribal_lodge.tres"),
-	&"military.good.ammunition": preload("res://assets/military/codex/military_good_ammunition.tres"),
-	&"military.good.armored_vehicles": preload("res://assets/military/codex/military_good_armored_vehicles.tres"),
-	&"military.good.body_armor": preload("res://assets/military/codex/military_good_body_armor.tres"),
-	&"military.good.drones": preload("res://assets/military/codex/military_good_drones.tres"),
-	&"military.good.electronics": preload("res://assets/military/codex/military_good_electronics.tres"),
-	&"military.good.firearms": preload("res://assets/military/codex/military_good_firearms.tres"),
-	&"military.good.fuel": preload("res://assets/military/codex/military_good_fuel.tres"),
-	&"military.good.melee_arms": preload("res://assets/military/codex/military_good_melee_arms.tres"),
-	&"military.good.missile_arms": preload("res://assets/military/codex/military_good_missile_arms.tres"),
-	&"military.good.mounts": preload("res://assets/military/codex/military_good_mounts.tres"),
-	&"military.good.ordnance": preload("res://assets/military/codex/military_good_ordnance.tres"),
-	&"military.good.propellant": preload("res://assets/military/codex/military_good_propellant.tres"),
-	&"military.ledger.convoy": preload("res://assets/military/codex/military_ledger_convoy.tres"),
-	&"military.ledger.secure_convoy": preload("res://assets/military/codex/military_ledger_secure_convoy.tres"),
-	&"military.supply.equipment": preload("res://assets/military/codex/military_supply_equipment.tres"),
-	&"military.supply.fodder": preload("res://assets/military/codex/military_supply_fodder.tres"),
-	&"military.supply.ration": preload("res://assets/military/codex/military_supply_ration.tres"),
-	&"profession.soldier": preload("res://assets/military/codex/military_unit_line_infantry.tres"),
-	&"profession.state_office": preload("res://assets/military/codex/military_building_academy.tres"),
-	&"military.unit.archer": preload("res://assets/military/codex/military_unit_archer.tres"),
-	&"military.unit.cavalry": preload("res://assets/military/codex/military_unit_cavalry.tres"),
-	&"military.unit.chariot": preload("res://assets/military/codex/military_unit_chariot.tres"),
-	&"military.unit.drone": preload("res://assets/military/codex/military_unit_drone.tres"),
-	&"military.unit.early_tank": preload("res://assets/military/codex/military_unit_early_tank.tres"),
-	&"military.unit.field_artillery": preload("res://assets/military/codex/military_unit_field_artillery.tres"),
-	&"military.unit.legionary": preload("res://assets/military/codex/military_unit_legionary.tres"),
-	&"military.unit.line_infantry": preload("res://assets/military/codex/military_unit_line_infantry.tres"),
-	&"military.unit.machine_gunner": preload("res://assets/military/codex/military_unit_machine_gunner.tres"),
-	&"military.unit.militia": preload("res://assets/military/codex/military_unit_militia.tres"),
-	&"military.unit.musketeer": preload("res://assets/military/codex/military_unit_musketeer.tres"),
-	&"military.unit.rifleman": preload("res://assets/military/codex/military_unit_rifleman.tres"),
-	&"military.unit.shield_bearers": preload("res://assets/military/codex/military_unit_shield_bearers.tres"),
-	&"military.unit.siege_train": preload("res://assets/military/codex/military_unit_siege_train.tres"),
-	&"military.unit.spearmen": preload("res://assets/military/codex/military_unit_spearmen.tres"),
-	&"military.unit.tank": preload("res://assets/military/codex/military_unit_tank.tres"),
-	&"military.unit.tribal": preload("res://assets/military/codex/military_unit_tribal.tres"),
-	&"military.war.battle": preload("res://assets/military/codex/military_war_battle.tres"),
-	&"military.war.front": preload("res://assets/military/codex/military_war_front.tres"),
-	&"military.war.peace": preload("res://assets/military/codex/military_war_peace.tres"),
-	&"military.war.score": preload("res://assets/military/codex/military_war_score.tres"),
-	&"military.war.truce": preload("res://assets/military/codex/military_war_truce.tres"),
+const MILITARY_PAPER_FILES := {
+	&"military.army.attack": "codex/military_army_attack.tres",
+	&"military.army.defense": "codex/military_army_defense.tres",
+	&"military.army.morale": "codex/military_army_morale.tres",
+	&"military.army.organization": "codex/military_army_organization.tres",
+	&"military.army.pay": "codex/military_army_pay.tres",
+	&"military.army.supply": "codex/military_army_supply.tres",
+	&"military.building.academy": "codex/military_building_academy.tres",
+	&"military.building.bunker": "codex/military_building_bunker.tres",
+	&"military.building.depot": "codex/military_building_depot.tres",
+	&"military.building.legion_fort": "codex/military_building_legion_fort.tres",
+	&"military.building.modern_base": "codex/military_building_modern_base.tres",
+	&"military.building.palisade_barracks": "codex/military_building_palisade_barracks.tres",
+	&"military.building.rampart": "codex/military_building_rampart.tres",
+	&"military.building.simulation_center": "codex/military_building_simulation_center.tres",
+	&"military.building.star_fort": "codex/military_building_star_fort.tres",
+	&"military.building.stone_wall": "codex/military_building_stone_wall.tres",
+	&"military.building.training_ground": "codex/military_building_training_ground.tres",
+	&"military.building.tribal_lodge": "codex/military_building_tribal_lodge.tres",
+	&"military.good.ammunition": "codex/military_good_ammunition.tres",
+	&"military.good.armored_vehicles": "codex/military_good_armored_vehicles.tres",
+	&"military.good.body_armor": "codex/military_good_body_armor.tres",
+	&"military.good.drones": "codex/military_good_drones.tres",
+	&"military.good.electronics": "codex/military_good_electronics.tres",
+	&"military.good.firearms": "codex/military_good_firearms.tres",
+	&"military.good.fuel": "codex/military_good_fuel.tres",
+	&"military.good.melee_arms": "codex/military_good_melee_arms.tres",
+	&"military.good.missile_arms": "codex/military_good_missile_arms.tres",
+	&"military.good.mounts": "codex/military_good_mounts.tres",
+	&"military.good.ordnance": "codex/military_good_ordnance.tres",
+	&"military.good.propellant": "codex/military_good_propellant.tres",
+	&"military.ledger.convoy": "codex/military_ledger_convoy.tres",
+	&"military.ledger.secure_convoy": "codex/military_ledger_secure_convoy.tres",
+	&"military.supply.equipment": "codex/military_supply_equipment.tres",
+	&"military.supply.fodder": "codex/military_supply_fodder.tres",
+	&"military.supply.ration": "codex/military_supply_ration.tres",
+	&"profession.soldier": "codex/military_unit_line_infantry.tres",
+	&"profession.state_office": "codex/military_building_academy.tres",
+	&"military.unit.archer": "codex/military_unit_archer.tres",
+	&"military.unit.cavalry": "codex/military_unit_cavalry.tres",
+	&"military.unit.chariot": "codex/military_unit_chariot.tres",
+	&"military.unit.drone": "codex/military_unit_drone.tres",
+	&"military.unit.early_tank": "codex/military_unit_early_tank.tres",
+	&"military.unit.field_artillery": "codex/military_unit_field_artillery.tres",
+	&"military.unit.legionary": "codex/military_unit_legionary.tres",
+	&"military.unit.line_infantry": "codex/military_unit_line_infantry.tres",
+	&"military.unit.machine_gunner": "codex/military_unit_machine_gunner.tres",
+	&"military.unit.militia": "codex/military_unit_militia.tres",
+	&"military.unit.musketeer": "codex/military_unit_musketeer.tres",
+	&"military.unit.rifleman": "codex/military_unit_rifleman.tres",
+	&"military.unit.shield_bearers": "codex/military_unit_shield_bearers.tres",
+	&"military.unit.siege_train": "codex/military_unit_siege_train.tres",
+	&"military.unit.spearmen": "codex/military_unit_spearmen.tres",
+	&"military.unit.tank": "codex/military_unit_tank.tres",
+	&"military.unit.tribal": "codex/military_unit_tribal.tres",
+	&"military.war.battle": "codex/military_war_battle.tres",
+	&"military.war.front": "codex/military_war_front.tres",
+	&"military.war.peace": "codex/military_war_peace.tres",
+	&"military.war.score": "codex/military_war_score.tres",
+	&"military.war.truce": "codex/military_war_truce.tres",
 	# 兼容旧 UI 调用的类别别名。
-	&"military.unit.line": preload("res://assets/military/codex/military_unit_spearmen.tres"),
-	&"military.unit.line.bows": preload("res://assets/military/codex/military_unit_archer.tres"),
-	&"military.unit.mobile": preload("res://assets/military/codex/military_unit_cavalry.tres"),
-	&"military.unit.artillery": preload("res://assets/military/codex/military_unit_field_artillery.tres"),
-	&"military.unit.armored": preload("res://assets/military/codex/military_unit_tank.tres"),
-	&"military.unit.air": preload("res://assets/military/codex/military_unit_drone.tres"),
-	&"military.banner": preload("res://assets/military/map/military_army_banner_token_v1.png"),
-	&"military.good.armor": preload("res://assets/military/codex/military_good_body_armor.tres"),
-	&"military.good.bows": preload("res://assets/military/codex/military_good_missile_arms.tres"),
-	&"military.good.military_electronics": preload("res://assets/military/codex/military_good_electronics.tres"),
-	&"military.building.barracks": preload("res://assets/military/codex/military_building_palisade_barracks.tres"),
-	&"military.building.fortification": preload("res://assets/military/codex/military_building_stone_wall.tres"),
-	&"military.building.war_college": preload("res://assets/military/codex/military_building_academy.tres"),
-	&"military.building.storage": preload("res://assets/military/codex/military_building_depot.tres"),
+	&"military.unit.line": "codex/military_unit_spearmen.tres",
+	&"military.unit.line.bows": "codex/military_unit_archer.tres",
+	&"military.unit.mobile": "codex/military_unit_cavalry.tres",
+	&"military.unit.artillery": "codex/military_unit_field_artillery.tres",
+	&"military.unit.armored": "codex/military_unit_tank.tres",
+	&"military.unit.air": "codex/military_unit_drone.tres",
+	&"military.banner": "map/military_army_banner_token_v1.png",
+	&"military.good.armor": "codex/military_good_body_armor.tres",
+	&"military.good.bows": "codex/military_good_missile_arms.tres",
+	&"military.good.military_electronics": "codex/military_good_electronics.tres",
+	&"military.building.barracks": "codex/military_building_palisade_barracks.tres",
+	&"military.building.fortification": "codex/military_building_stone_wall.tres",
+	&"military.building.war_college": "codex/military_building_academy.tres",
+	&"military.building.storage": "codex/military_building_depot.tres",
 	# 计划/账本仍使用既有纸贴；它们不是本轮兵种与军需的主体缺口。
-	&"military.plan.target": preload("res://assets/military/plan_target.tres"),
-	&"military.plan.share": preload("res://assets/military/plan_share.tres"),
-	&"military.plan.quality": preload("res://assets/military/plan_quality.tres"),
-	&"military.plan.barracks": preload("res://assets/military/plan_barracks.tres"),
-	&"military.plan.training": preload("res://assets/military/plan_training.tres"),
-	&"military.ledger.income": preload("res://assets/military/ledger_income.tres"),
-	&"military.ledger.wage": preload("res://assets/military/ledger_wage.tres"),
+	&"military.plan.target": "plan_target.tres",
+	&"military.plan.share": "plan_share.tres",
+	&"military.plan.quality": "plan_quality.tres",
+	&"military.plan.barracks": "plan_barracks.tres",
+	&"military.plan.training": "plan_training.tres",
+	&"military.ledger.income": "ledger_income.tres",
+	&"military.ledger.wage": "ledger_wage.tres",
 }
 # END GENERATED PAPER ICONS
 
@@ -328,6 +328,7 @@ const GOOD_IDS := {
 	&"nuclear_fuel": true,
 	&"oceanic_vessels": true,
 	&"paper": true,
+	&"packaging": true,
 	&"pharmaceuticals": true,
 	&"plastics": true,
 	&"potatoes": true,
@@ -389,16 +390,49 @@ const COMPATIBILITY_ALIASES := IconSemantics.COMPATIBILITY_ALIASES
 const ALLOWED_SHARED_IMPLEMENTATIONS := {}
 
 
+# Lookup and enumeration must not pull whole atlas families into the menu.
+static var _paper_cache := {}
+static var _military_cache := {}
+
+
+static func _paper_texture(key: StringName) -> Texture2D:
+	if not _paper_cache.has(key):
+		_paper_cache[key] = load("res://assets/icons/paper/" + String(PAPER_FILES[key]))
+	return _paper_cache[key] as Texture2D
+
+
+static func _military_texture(key: StringName) -> Texture2D:
+	if not _military_cache.has(key):
+		_military_cache[key] = load("res://assets/military/" + String(MILITARY_PAPER_FILES[key]))
+	return _military_cache[key] as Texture2D
+
+
+# Legacy tooling requests complete texture dictionaries, including direct indexing.
+static var PAPER_TEXTURES: Dictionary:
+	get:
+		if _paper_cache.size() != PAPER_FILES.size():
+			for key in PAPER_FILES:
+				_paper_texture(key)
+		return _paper_cache
+
+static var MILITARY_PAPER_TEXTURES: Dictionary:
+	get:
+		if _military_cache.size() != MILITARY_PAPER_FILES.size():
+			for key in MILITARY_PAPER_FILES:
+				_military_texture(key)
+		return _military_cache
+
+
 static func resolve_semantic(key: StringName) -> StringName:
 	if key == &"" or String(key) == "\u2014":
 		return &""
-	if SPECS.has(key) or PAPER_TEXTURES.has(key) or MILITARY_PAPER_TEXTURES.has(key):
+	if SPECS.has(key) or PAPER_FILES.has(key) or MILITARY_PAPER_FILES.has(key):
 		return key
 	var raw := String(key)
 	if raw.begins_with("building.") and _building_product_id(raw) != &"":
 		return key
 	if raw.begins_with("good.") and (GOOD_IDS.has(StringName(raw.trim_prefix("good."))) \
-			or MILITARY_PAPER_TEXTURES.has(StringName("military.%s" % raw))):
+			or MILITARY_PAPER_FILES.has(StringName("military.%s" % raw))):
 		return key
 	if raw.begins_with("profession.") \
 			and PROFESSION_IDS.has(StringName(raw.trim_prefix("profession."))):
@@ -418,23 +452,23 @@ static func spec_for(key: StringName) -> Dictionary:
 	if raw.begins_with("good."):
 		var good_id := StringName(raw.trim_prefix("good."))
 		var military_good_key: StringName = MILITARY_GOOD_ICONS.get(good_id, &"")
-		if MILITARY_PAPER_TEXTURES.has(military_good_key):
+		if MILITARY_PAPER_FILES.has(military_good_key):
 			# 同一装备家族的 Q1-Q5 仍保留独立语义身份；品质由文字承载，
 			# 避免 24px 表格里堆出几十张几乎相同的枪炮小图。
 			return {"family": FAMILY_PAPER,
-				"texture": MILITARY_PAPER_TEXTURES[military_good_key],
+				"texture": _military_texture(military_good_key),
 				"identity": "military_good:%s" % good_id}
-	if raw.begins_with("good.") and MILITARY_PAPER_TEXTURES.has(
+	if raw.begins_with("good.") and MILITARY_PAPER_FILES.has(
 			StringName("military.%s" % raw)):
 		# 军需物资走军事图集：与居民物资同名的物件要看得出「这是军用品」。
 		var military_key := StringName("military.%s" % raw)
-		return {"family": FAMILY_PAPER, "texture": MILITARY_PAPER_TEXTURES[military_key],
+		return {"family": FAMILY_PAPER, "texture": _military_texture(military_key),
 			"identity": String(military_key)}
 	var paper_key: StringName = PAPER_ALIASES.get(semantic, semantic)
-	if PAPER_TEXTURES.has(paper_key):
-		return {"family": FAMILY_PAPER, "texture": PAPER_TEXTURES[paper_key]}
-	if MILITARY_PAPER_TEXTURES.has(paper_key):
-		return {"family": FAMILY_PAPER, "texture": MILITARY_PAPER_TEXTURES[paper_key],
+	if PAPER_FILES.has(paper_key):
+		return {"family": FAMILY_PAPER, "texture": _paper_texture(paper_key)}
+	if MILITARY_PAPER_FILES.has(paper_key):
+		return {"family": FAMILY_PAPER, "texture": _military_texture(paper_key),
 			"identity": String(paper_key)}
 	if raw.begins_with("building."):
 		var product_id := _building_product_id(raw)
@@ -444,7 +478,7 @@ static func spec_for(key: StringName) -> Dictionary:
 		return {"family": FAMILY_PAPER,
 			"texture": _paper_building_texture(kind, product_id, base_key),
 			"identity": "building.%s@%s@%s" % [kind, product_id, base_key]}
-	return {"family": FAMILY_PAPER, "texture": PAPER_TEXTURES[&"system.unknown"]}
+	return {"family": FAMILY_PAPER, "texture": _paper_texture(&"system.unknown")}
 
 
 const BUILDING_BASE_OVERRIDES = PaperBuildingIcon.BUILDING_BASE_OVERRIDES
@@ -461,7 +495,7 @@ static func _paper_building_texture(kind: String, product_id: StringName,
 	if _paper_building_textures.has(cache_key):
 		return _paper_building_textures[cache_key] as Texture2D
 	# 只在首次显示时合成纸贴；按建筑类型和产物缓存，不进入每日刷新热路径。
-	var base := PAPER_TEXTURES[base_key] as Texture2D
+	var base := _paper_texture(base_key) as Texture2D
 	var product := texture_for_key(good_semantic(String(product_id)))
 	var texture := PaperBuildingIcon.compose(base, product)
 	if texture == null:
@@ -510,10 +544,10 @@ static func registered_keys() -> Array[StringName]:
 		keys.append(good_semantic(String(stable_id)))
 	for stable_id in PROFESSION_IDS:
 		keys.append(profession_semantic(String(stable_id)))
-	for key in PAPER_TEXTURES:
+	for key in PAPER_FILES:
 		if not keys.has(key):
 			keys.append(key)
-	for key in MILITARY_PAPER_TEXTURES:
+	for key in MILITARY_PAPER_FILES:
 		if not keys.has(key):
 			keys.append(key)
 	keys.sort()
@@ -539,14 +573,14 @@ static func military_unit_semantic(unit_class: String, has_bow_slot: bool = fals
 static func military_unit_semantic_for_id(unit_id: String, unit_class: String,
 		has_bow_slot: bool = false) -> StringName:
 	var key: StringName = MILITARY_UNIT_ICONS.get(StringName(unit_id), &"")
-	if MILITARY_PAPER_TEXTURES.has(key):
+	if MILITARY_PAPER_FILES.has(key):
 		return key
 	return military_unit_semantic(unit_class, has_bow_slot)
 
 
 static func military_good_icon(stable_id: String) -> StringName:
 	var key: StringName = MILITARY_GOOD_ICONS.get(StringName(stable_id), &"")
-	if MILITARY_PAPER_TEXTURES.has(key):
+	if MILITARY_PAPER_FILES.has(key):
 		return key
 	return good_semantic(stable_id)
 
@@ -554,7 +588,7 @@ static func military_good_icon(stable_id: String) -> StringName:
 static func military_building_semantic(building_id: String, role_id: String = "",
 		tier: int = -1) -> StringName:
 	var key: StringName = MILITARY_BUILDING_ICONS.get(StringName(building_id), &"")
-	if MILITARY_PAPER_TEXTURES.has(key):
+	if MILITARY_PAPER_FILES.has(key):
 		return key
 	if role_id == "barracks":
 		if tier < 0:
@@ -581,13 +615,13 @@ static func military_building_semantic(building_id: String, role_id: String = ""
 			else &"military.building.academy"
 	var role_key: StringName = MILITARY_BUILDING_ROLE_ICONS.get(
 		StringName(role_id), &"military.building.palisade_barracks")
-	return role_key if MILITARY_PAPER_TEXTURES.has(role_key) \
+	return role_key if MILITARY_PAPER_FILES.has(role_key) \
 		else &"military.building.palisade_barracks"
 
 
 static func military_semantic(stable_id: String) -> StringName:
 	var key := StringName("military.%s" % stable_id)
-	return key if MILITARY_PAPER_TEXTURES.has(key) else &"country.military"
+	return key if MILITARY_PAPER_FILES.has(key) else &"country.military"
 
 
 static func good_semantic(stable_id: String) -> StringName:
@@ -601,7 +635,7 @@ static func resource_semantic(stable_id: String) -> StringName:
 		"wild_game": return &"resource.animal"
 		"stone": return &"resource.rock"
 	var key := StringName("resource.%s" % stable_id)
-	return key if PAPER_TEXTURES.has(key) else &"economy.resource"
+	return key if PAPER_FILES.has(key) else &"economy.resource"
 
 
 static func profession_semantic(stable_id: String) -> StringName:

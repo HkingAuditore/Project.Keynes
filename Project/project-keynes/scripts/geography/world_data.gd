@@ -27,8 +27,9 @@ var biome_buffer: PackedByteArray = PackedByteArray()
 # 主色单一的地形按真实植被微调色相，并把 SNOW/GLACIER/FLOODING 等覆盖物独立叠加。
 var vegetation_buffer: PackedByteArray = PackedByteArray()
 var cover_buffer: PackedByteArray = PackedByteArray()
-# Phase 1：每像素 ny ∈ [0, 1]，shader 用来算半球 + 季节温度偏移
+# 气候带叠层的 ny。原生纬度场每行恒定，Web 仅保留该行的首个 F32。
 var latitude_buffer: PackedFloat32Array = PackedFloat32Array()
+var latitude_pixels_per_value: int = 1
 # Phase 3：每像素海洋洋流向量；陆地像素值无意义。RG 各编码 [-1, 1] → [0, 1]
 var ocean_current_buffer: PackedByteArray = PackedByteArray()  # RG8
 # Systemic Ocean Currents：每像素上升/下沉流强度。R8 编码：
@@ -201,6 +202,7 @@ var noise_tex: ImageTexture
 # material sampling. It is deliberately not part of map/save state.
 var terrain_material_tex: Texture2DArray
 var terrain_material_tex_bound: bool = false
+var terrain_material_deferred: bool = false
 
 # ─── Cell-index indirection（province-ID 间接寻址，feature-flag 可回退）───────
 # 把"hex 内恒定"的视觉 atlas 改为"静态 cell 索引图 + per-cell LUT"间接寻址，
@@ -378,28 +380,128 @@ var ptt_albedo_refresh_suspended := false
 # Latest published cell colors, also used when PTT starts or resumes after mobile LOW.
 var bounce_lut_bytes := PackedByteArray()
 
-# v9.perf：每像素 → HexCell 引用 lookup（W*H 个，与 derived_size 严格对齐）。
-# 在 _bake_height_biome_moisture 里第一遍 warp + cube_round 时顺手填好；之后
-# rebake_*_only / rebake_biome_axes_only 不再需要重跑 noise 与 cube_round —— 
-# 只是 O(W*H) 的纯 array indexing + cell 字段读取（~2-3ms vs 重跑的 ~25-30ms）。
-# 注意：hex_size 改变会让 lookup 失效；MapBaker.bake_world 重跑时会重建。
-# These side arrays are built in the same bake loop as the object lookup.
-# A present owner keeps its actual signed index, including an invalid index;
-# an absent owner must remain distinct because resource candidates reject it.
-var pixel_owner_indices := PackedInt64Array()
-var pixel_owner_present := PackedByteArray()
-var pixel_to_cell_lookup: Array = []:  # Array[HexCell], null means outside the map.
+# Rebuild at bake time whenever hex_size changes. Rows align with derived_size.
+# Dense Web owners share the native raster. Exposing either mutable legacy
+# column makes both columns authoritative, including null versus signed IDs.
+var _owner_slots := PackedInt32Array()
+var _owner_indices := PackedInt64Array()
+var _owner_present := PackedByteArray()
+var _gi_owner_shape := Vector4i.ZERO
+var _gi_owners: Array = []
+var pixel_owner_indices: PackedInt64Array:
+	get:
+		_expand_owner_columns()
+		return _owner_indices
 	set(value):
-		pixel_to_cell_lookup = value
+		_expand_owner_columns()
+		_owner_indices = value
+var pixel_owner_present: PackedByteArray:
+	get:
+		_expand_owner_columns()
+		return _owner_present
+	set(value):
+		_expand_owner_columns()
+		_owner_present = value
+# Web keeps the native raster and one reference per cell until renderer binding.
+# Only callers that actually require the editable object array expand those rows.
+var _pixel_slots := PackedInt32Array()
+var _pixel_cells: Array = []
+var _pixel_objects: Array = []
+var pixel_to_cell_lookup: Array:
+	get:
+		_expand_pixel_objects()
+		return _pixel_objects
+	set(value):
+		_drop_pixel_slots()
+		_pixel_objects = value
 		invalidate_pixel_owner_snapshot()
+
+
+func compact_owner_slots() -> PackedInt32Array:
+	return PackedInt32Array(_owner_slots)
+
+
+func _clear_owner_slots() -> void:
+	_owner_slots = PackedInt32Array()
+	_gi_owner_shape = Vector4i.ZERO
+	_gi_owners = []
+
+
+func _expand_owner_columns() -> void:
+	if _owner_slots.is_empty():
+		return
+	_owner_indices.resize(_owner_slots.size())
+	_owner_present.resize(_owner_slots.size())
+	for i in _owner_slots.size():
+		var slot := _owner_slots[i]
+		if slot >= 0:
+			_owner_indices[i] = slot
+			_owner_present[i] = 1
+	_clear_owner_slots()
+
+
+# Sample once at GI resolution. Daily albedo updates still use the native packer.
+func gi_owner_columns(source: Vector2i, target: Vector2i) -> Array:
+	if _owner_slots.is_empty() or source.x * source.y != _owner_slots.size() \
+			or source.x <= 0 or source.y <= 0 or target.x <= 0 or target.y <= 0:
+		return []
+	var shape := Vector4i(source.x, source.y, target.x, target.y)
+	if shape == _gi_owner_shape:
+		return _gi_owners
+	var indices := PackedInt64Array()
+	var present := PackedByteArray()
+	indices.resize(target.x * target.y)
+	present.resize(indices.size())
+	for y in target.y:
+		var row := int((y + 0.5) / target.y * source.y) * source.x
+		for x in target.x:
+			var slot := _owner_slots[row + int((x + 0.5) / target.x * source.x)]
+			if slot >= 0:
+				var i := y * target.x + x
+				indices[i] = slot
+				present[i] = 1
+	_gi_owner_shape = shape
+	_gi_owners = [indices, present]
+	return _gi_owners
+
+
+func pixel_lookup_size() -> int:
+	return _pixel_slots.size() if not _pixel_slots.is_empty() else _pixel_objects.size()
+
+
+# Consumers read these together only before retirement. Empty means object fallback.
+func compact_pixel_slots() -> PackedInt32Array:
+	return _pixel_slots
+
+
+func compact_pixel_cells() -> Array:
+	return _pixel_cells
+
+
+func _drop_pixel_slots() -> void:
+	_pixel_slots = PackedInt32Array()
+	_pixel_cells = []
+
+
+func _expand_pixel_objects() -> void:
+	if _pixel_slots.is_empty():
+		return
+	_pixel_objects.resize(_pixel_slots.size())
+	for i in _pixel_slots.size():
+		var slot := _pixel_slots[i]
+		if slot >= 0:
+			_pixel_objects[i] = _pixel_cells[slot]
+	_drop_pixel_slots()
 
 
 # Direct replacement remains supported by the script sampler. It disables the
 # native snapshot until a bake publishes matching arrays. A caller editing an
 # existing Array element or a referenced HexCell.index must invalidate explicitly.
 func invalidate_pixel_owner_snapshot() -> void:
-	pixel_owner_indices = PackedInt64Array()
-	pixel_owner_present = PackedByteArray()
+	_expand_pixel_objects()
+	_clear_owner_slots()
+	_owner_indices = PackedInt64Array()
+	_owner_present = PackedByteArray()
 
 
 func publish_pixel_lookup(lookup: Array, indices: PackedInt64Array,
@@ -409,20 +511,65 @@ func publish_pixel_lookup(lookup: Array, indices: PackedInt64Array,
 	pixel_owner_present = present
 
 
-## Retire the ~28 MB Array[HexCell] object lookup after baking while keeping the
-## compact numeric pixel_owner_indices / pixel_owner_present snapshot intact.
-## Uses in-place clear() to avoid triggering the setter's invalidation hook.
+## Keep the numeric snapshot, without ever expanding deferred rows on retirement.
 func retire_pixel_object_lookup() -> void:
-	if pixel_owner_indices.is_empty():
+	if _owner_slots.is_empty() and _owner_indices.is_empty():
 		return
-	pixel_to_cell_lookup.clear()
+	_drop_pixel_slots()
+	_pixel_objects.clear()
 
 
-# Both native terrain paths already build their object lookup from these rows.
-# Build its numeric snapshot in that same loop, then retain the existing CSR
-# reverse-list publication order. No renderer slice scans the raster to convert it.
+# Only dense, identity-indexed rows are interchangeable with native raster slots.
+# Custom cells retain their signed 64-bit index, distinct from an absent owner.
+func _publish_compact_slots(slots: PackedInt32Array, cells: Array, count: int) -> bool:
+	if slots.size() != count or count <= 0 or cells.is_empty():
+		return false
+	var limit := cells.size()
+	for ci in limit:
+		var cell: HexCell = cells[ci]
+		if cell == null or cell.index != ci:
+			return false
+	for slot in slots:
+		if slot < -1 or slot >= limit:
+			return false
+	pixel_to_cell_lookup = []
+	_owner_slots = PackedInt32Array(slots)
+	# The packed copy constructor shares backing storage until the input is edited.
+	_pixel_slots = PackedInt32Array(slots)
+	_pixel_cells = cells.duplicate()
+	return true
+
+
 func publish_pixel_lookup_indices(p2c: PackedInt32Array, cells_by_index: Array,
-		pixel_count: int, n_cells: int = -1) -> void:
+		pixel_count: int, n_cells: int = -1, compact: bool = OS.has_feature("web")) -> void:
+	if not compact or not _publish_compact_slots(p2c, cells_by_index, pixel_count):
+		_publish_pixel_objects(p2c, cells_by_index, pixel_count)
+	var count_cells: int = cells_by_index.size() if n_cells < 0 else n_cells
+	var defer_lists := compact and not _pixel_slots.is_empty()
+	var lists: Dictionary = {}
+	if cell_first_px_arr.size() >= count_cells and cell_px_count_arr.size() >= count_cells:
+		var flat_n: int = flat_px_indices_arr.size()
+		for ci in range(count_cells):
+			var count: int = cell_px_count_arr[ci]
+			if count <= 0:
+				continue
+			var start: int = cell_first_px_arr[ci]
+			if start < 0 or start + count > flat_n:
+				continue
+			var cell: HexCell = cells_by_index[ci] if ci < cells_by_index.size() else null
+			if cell == null:
+				continue
+			if defer_lists:
+				lists[cell] = Vector2i(start, start + count)
+			else:
+				lists[cell] = flat_px_indices_arr.slice(start, start + count)
+	cell_pixel_lists = {} if defer_lists else lists
+	if defer_lists and not lists.is_empty():
+		_pixel_ranges = lists
+		_range_pixels = PackedInt32Array(flat_px_indices_arr)
+
+
+func _publish_pixel_objects(p2c: PackedInt32Array, cells_by_index: Array, pixel_count: int) -> void:
 	var lookup: Array = []
 	lookup.resize(pixel_count)
 	var indices := PackedInt64Array()
@@ -438,22 +585,6 @@ func publish_pixel_lookup_indices(p2c: PackedInt32Array, cells_by_index: Array,
 				indices[i] = int(cell.index)
 				present[i] = 1
 	publish_pixel_lookup(lookup, indices, present)
-	var count_cells: int = cells_by_index.size() if n_cells < 0 else n_cells
-	var lists: Dictionary = {}
-	if cell_first_px_arr.size() >= count_cells and cell_px_count_arr.size() >= count_cells:
-		var flat_n: int = flat_px_indices_arr.size()
-		for ci in range(count_cells):
-			var count: int = cell_px_count_arr[ci]
-			if count <= 0:
-				continue
-			var start: int = cell_first_px_arr[ci]
-			if start < 0 or start + count > flat_n:
-				continue
-			var cell: HexCell = cells_by_index[ci] if ci < cells_by_index.size() else null
-			if cell == null:
-				continue
-			lists[cell] = flat_px_indices_arr.slice(start, start + count)
-	cell_pixel_lists = lists
 
 
 # Daily-sim perf opt：water cell → PackedInt32Array(像素 index 列表) 反向索引。
@@ -475,7 +606,24 @@ var water_cell_pixel_lists: Dictionary = {}
 # - key   : HexCell 引用（包括陆地）
 # - value : PackedInt32Array，该 cell 在 derived buffer 中覆盖的像素 1D index
 # bake_world 重跑时与 pixel_to_cell_lookup 同步重建。
-var cell_pixel_lists: Dictionary = {}
+# Native Web consumers already use flat CSR. Preserve its publication by COW
+# until a legacy consumer actually requests independently editable slices.
+var _pixel_ranges: Dictionary = {}
+var _range_pixels := PackedInt32Array()
+var cell_pixel_lists: Dictionary = {}:
+	get:
+		if not _pixel_ranges.is_empty():
+			print("[pixel-lists] expanding %d legacy pixel indices" % _range_pixels.size())
+			for cell in _pixel_ranges:
+				var span: Vector2i = _pixel_ranges[cell]
+				cell_pixel_lists[cell] = _range_pixels.slice(span.x, span.y)
+			_pixel_ranges = {}
+			_range_pixels = PackedInt32Array()
+		return cell_pixel_lists
+	set(value):
+		_pixel_ranges = {}
+		_range_pixels = PackedInt32Array()
+		cell_pixel_lists = value
 
 # P1：cell_pixel_lists 的 SoA 形态（CSR 布局）。
 # 给 dynamic_visual_atlas 4 个 phase 的 _pack_csr_for_cells 走 fast path 用，
@@ -622,3 +770,29 @@ func _bilinear_float(buf: PackedFloat32Array, size: Vector2i, world_pos: Vector2
 	var v0 := lerpf(v00, v10, tx)
 	var v1 := lerpf(v01, v11, tx)
 	return lerpf(v0, v1, ty)
+
+
+# Only for run_bake_latitude_field_pass output, never arbitrary overlay data.
+func compact_native_latitude_rows() -> void:
+	var width := derived_size.x
+	var height := derived_size.y
+	if width <= 1 or height <= 0 or latitude_buffer.size() != width * height:
+		return
+	var rows := PackedFloat32Array()
+	rows.resize(height)
+	for y in height:
+		rows[y] = latitude_buffer[y * width]
+	latitude_buffer = rows
+	latitude_pixels_per_value = width
+
+
+func first_cell_pixel(cell: HexCell) -> int:
+	if not _pixel_ranges.is_empty():
+		var span: Vector2i = _pixel_ranges.get(cell, Vector2i.ZERO)
+		return _range_pixels[span.x] if span.y > span.x else -1
+	var pixels: PackedInt32Array = cell_pixel_lists.get(cell, PackedInt32Array())
+	return pixels[0] if not pixels.is_empty() else -1
+
+
+func has_cell_pixel_lists() -> bool:
+	return not _pixel_ranges.is_empty() or not cell_pixel_lists.is_empty()

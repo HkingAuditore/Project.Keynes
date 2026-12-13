@@ -153,6 +153,12 @@
         return out;
     }
     {
+        if (!prepare_family_events()) {
+            out["ok"] = false;
+            out["reason"] = "restore_family_event_binding_invalid";
+            set_restore_rejected_reason("restore_family_event_binding_invalid");
+            return out;
+        }
         std::string founding_error;
         if (!validate_restored_family_founding(founding_error)) {
             out["ok"] = false;

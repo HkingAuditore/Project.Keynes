@@ -14,7 +14,7 @@ const CellTableCodecScript = preload("res://scripts/rendering/bakers/cell_table_
 #   layer 2 / 3  风     A / B : RG=单位风向*0.5+0.5  B=speed/20  A=1   （同 wind_lut 编码）
 # ```
 # **双缓冲靠层号**：当前层号 cur ∈ {0,1}（WorldData.weather_table_cur），
-# prev = 1 - cur；风同理 2 + cur / 2 + prev。每次提交只 update_layer 一层（天气）+ 一层
+# prev = 1 - cur；风同理 2 + cur / 2 + prev。连续提交只 update_layer 一层（天气）+ 一层
 # （风），再翻转 cur，**不拷贝、不重传另一层**。层号常量与 shader 侧 O2 的
 # `PK_WEATHER_LAYER_A/B`、`PK_WEATHER_WIND_LAYER_BASE(=2)` 必须同值。
 const WEATHER_TABLE_LAYER_WEATHER_A := 0
@@ -74,9 +74,14 @@ static func weather_table_commit_plan(weather_src: PackedByteArray, wind_src: Pa
 		plan.reason = "lut_payload_too_small"
 		return plan
 	var want: int = map_w * map_h * bytes_per_cell
-	var weather_layer := weather_src if weather_src.size() == want else weather_src.slice(0, want)
-	var wind_layer := wind_src if wind_src.size() == want else wind_src.slice(0, want)
-	if not identity:
+	var weather_layer := weather_src
+	var wind_layer := wind_src
+	if identity:
+		if weather_src.size() != want:
+			weather_layer = weather_src.slice(0, want)
+		if wind_src.size() != want:
+			wind_layer = wind_src.slice(0, want)
+	else:
 		if world_ext != null and world_ext.has_method("reorder_rgba8_to_offset"):
 			weather_layer = world_ext.reorder_rgba8_to_offset(
 				weather_src, o2i, map_w, map_h, WEATHER_TABLE_PAD_TYPE)

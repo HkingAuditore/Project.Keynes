@@ -97,8 +97,11 @@ def main():
         prompt += '\n'.join('Row %d: %s.' % (r+1, '; '.join(d for _, d in subjects[r*cols:(r+1)*cols])) for r in range(rows))
         sheets.append(dict(name=name, columns=cols, rows=rows, semantics=[k for k,_ in subjects], prompt=prompt))
     source = CATALOG.read_text(encoding='utf-8')
-    specs = re.findall(r'&"([^"]+)":', source.split('const SPECS := {')[1].split('# Legacy identifiers')[0])
-    paper = re.findall(r'&"([^"]+)":', source.split('const PAPER_TEXTURES := {')[1].split('# END GENERATED PAPER ICONS')[0])
+    semantics = CATALOG.with_name('icon_catalog_semantics.gd').read_text(encoding='utf-8')
+    textures = CATALOG.with_name('paper_icon_textures.gd').read_text(encoding='utf-8')
+    specs = re.findall(r'&"([^"]+)":', semantics.split('const SPECS := {')[1].split('# Legacy identifiers')[0])
+    paper = re.findall(r'&"([^"]+)":', textures.split('const FILES := {')[1].split('\n}')[0])
+    paper += re.findall(r'&"([^"]+)":', source.split('const MILITARY_PAPER_FILES := {')[1].split('\n}')[0])
     previous_aliases = re.findall(r'&"([^"]+)":', source.split('const PAPER_ALIASES := {')[1].split('\n}')[0])
     new_keys = [k for sheet in sheets for k in sheet['semantics']]
     missing = set(specs)-set(paper)-set(previous_aliases)-set(new_keys)-set(aliases)

@@ -5,9 +5,9 @@ render_mode unshaded;
 // shader_quality.gdshaderinc, so they never received MOBILE_QUALITY_LOW.
 // Without it the LOW branch of terrain_horizon.gdshaderinc does not apply and
 // the gi_horizon_lut dynamic-array loop (8 iterations x 4 taps) is not DCE'd,
-// which made the first compile 15-22 s in the browser. On web terrain_horizon_tex
-// is always null, and the LOW branch builds the same neutral struct as the
-// unbound-early-out branch, so the image is bit-identical.
+// which made the first compile 15-22 s in the browser. Web bakes a horizon
+// texture. Desktop Web drops the local evaluation only when the shared
+// lighting composite has actually been drawn and bound.
 #define MOBILE_QUALITY_LOW
 #endif
 
@@ -113,10 +113,14 @@ TerrainHorizonSample macro_horizon(vec2 map_uv, vec3 sun_dir, out vec3 wl_bounce
 		wl_bounce = world_lighting_macro_irradiance(wl);
 		return hs;
 	}
+#ifdef PK_BUILDING_SHARED_ONLY
+	return neutral;
+#else
 	if (terrain_horizon_strength <= 0.0) {
 		return neutral;
 	}
 	return terrain_horizon_evaluate(map_uv, sun_dir);
+#endif
 }
 
 void fragment() {

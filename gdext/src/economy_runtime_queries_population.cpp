@@ -23,7 +23,19 @@ bool NativeEconomyRuntime::cell_has_living_population(int32_t cell) const {
     population_store().for_each_in_cell(cell, [&](int32_t slot) {
         if (population_store().population[slot] > 0) living = true;
     });
-    return living;
+    if (living) return true;
+    // A freshly claimed cell with an expedition in EXPEDITION_SETTLING has
+    // settlers waiting for the paired SETTLE command to land them; treat it as
+    // occupied so Country's empty-territory release does not revert the claim
+    // to neutral before SETTLE runs on the next Economy pass.
+    const auto &expeditions = family_expeditions_store();
+    for (size_t i = 0; i < expeditions.active.size(); ++i) {
+        if (expeditions.active[i] != 0 &&
+            expeditions.state[i] == EXPEDITION_SETTLING &&
+            expeditions.target_cell[i] == cell)
+            return true;
+    }
+    return false;
 }
 
 Dictionary NativeEconomyRuntime::named_settlement_snapshot() const {

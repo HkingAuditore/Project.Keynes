@@ -57,22 +57,22 @@ func _distribute_to_cells(host, map: MapData) -> void:
 			# 1) 雪：累积 / 融化
 			if host._apply_snow_accumulation(cell, wt, temp_now, intensity):
 				host._state.cover_dirty = true
-			# 2) 洪涝：保留即时写入。放宽条件 + 高强度直接淹（让暴雨真的导致洪涝）
-			# 修：原条件 intensity>0.4 + elev<0.55 + moist>0.65 太严，从未触发
-			# 现：低洼+中强度，或任意海拔下的极端暴雨都能淹
+			# 2) 洪涝：保留即时写入。低地门槛相对 sea_level 计算（不写死 0.50）；停雨后即退水。
+			var precip_now: float = float(cell.current_state.get("weather_precip", 0.0))
+			var flood_low_elev: float = host._state.sea_level + 0.15 * maxf(1.0 - host._state.sea_level, 0.001)
+			var flood_active: bool = false
 			if cell.cover != CoverType.CV.SNOW and WeatherType.can_form_flood(wt):
-				var precip_now: float = float(cell.current_state.get("weather_precip", 0.0))
 				var heavy_flood: bool = intensity > 0.55 and precip_now > 0.55  # 极端暴雨：任意海拔
-				var lowland_flood: bool = intensity > 0.32 and cell.elevation < 0.50 and moist_now > 0.60
-				if (heavy_flood or lowland_flood) and cell.cover != CoverType.CV.FLOODING:
+				var lowland_flood: bool = intensity > 0.32 and precip_now > 0.10 and cell.elevation < flood_low_elev and moist_now > 0.60
+				flood_active = heavy_flood or lowland_flood
+				if flood_active and cell.cover != CoverType.CV.FLOODING:
 					cell.cover = CoverType.CV.FLOODING
 					cell.current_state["cover"] = int(cell.cover)
 					host._state.cover_dirty = true
-				elif cell.cover == CoverType.CV.FLOODING and not heavy_flood and not lowland_flood and moist_now < 0.50:
-					# Stage8 修"洪泛不退→与旱灾共存"：积水在干燥(无致洪条件且 moist<0.50)时退去，恢复 NONE。
-					cell.cover = CoverType.CV.NONE
-					cell.current_state["cover"] = int(cell.cover)
-					host._state.cover_dirty = true
+			if cell.cover == CoverType.CV.FLOODING and not flood_active and precip_now < 0.04:
+				cell.cover = CoverType.CV.NONE
+				cell.current_state["cover"] = int(cell.cover)
+				host._state.cover_dirty = true
 
 	# PR-2.1.6（weather → climate 反馈写路径下移）：循环结束后批量提交 cell.moisture / cell.temperature 到 DCWorld。
 	if host._data_core_world != null and _wd_w > 0:
@@ -338,6 +338,10 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 					and (cell.accumulated_snow_days > 0 or cell.cover == CoverType.CV.SNOW):
 				if host._apply_snow_accumulation(cell, wt, cell.temperature, 0.0):
 					host._state.cover_dirty = true
+			if not is_water_cell and cell.cover == CoverType.CV.FLOODING and precip < 0.04:
+				cell.cover = CoverType.CV.NONE
+				cell.current_state["cover"] = int(cell.cover)
+				host._state.cover_dirty = true
 			if idx >= 0 and idx < _wfd_n:
 				var clear_sp: float = map.snowpack_arr[idx] if has_snowpack_arr else clampf(cell.snow_cover * 0.35, 0.0, 1.0)
 				var clear_wb: float = map.water_balance_30d_arr[idx] if has_water_balance_arr else 0.0
@@ -473,16 +477,19 @@ func _distribute_weather_field_to_cells_legacy(host, map: MapData) -> void:
 			# 雪：累积式（同 fronts 路径，避免两条分支不一致）
 			if host._apply_snow_accumulation(cell, wt, temp_now, intensity):
 				host._state.cover_dirty = true
-			# 洪涝：放宽条件 + 高强度直接淹（与 fronts 路径同步）
+			# 洪涝：低地门槛相对 sea_level 计算（与 C++ 同步）
+			var flood_low_elev: float = host._state.sea_level + 0.15 * maxf(1.0 - host._state.sea_level, 0.001)
+			var flood_active: bool = false
 			if cell.cover != CoverType.CV.SNOW and WeatherType.can_form_flood(wt):
 				var heavy_flood: bool = intensity > 0.55 and precip > 0.55
-				var lowland_flood: bool = intensity > 0.32 and cell.elevation < 0.50 and moist_now > 0.60
-				if (heavy_flood or lowland_flood) and cell.cover != CoverType.CV.FLOODING:
+				var lowland_flood: bool = intensity > 0.32 and precip > 0.10 and cell.elevation < flood_low_elev and moist_now > 0.60
+				flood_active = heavy_flood or lowland_flood
+				if flood_active and cell.cover != CoverType.CV.FLOODING:
 					cell.cover = CoverType.CV.FLOODING
 					cell.current_state["cover"] = int(cell.cover)
 					host._state.cover_dirty = true
-			# Stage8 退水：不受 can_form_flood 门限制(故 DROUGHT/CLEAR 也能退)→修"洪泛与旱灾共存"。干燥时积水退去。
-			if cell.cover == CoverType.CV.FLOODING and moist_now < 0.50 and precip < 0.04:
+			# Stage8 退水：停雨后积水退去，不再要求常态湿润地块先降到 moist_now < 0.50。
+			if cell.cover == CoverType.CV.FLOODING and not flood_active and precip < 0.04:
 				cell.cover = CoverType.CV.NONE
 				cell.current_state["cover"] = int(cell.cover)
 				host._state.cover_dirty = true

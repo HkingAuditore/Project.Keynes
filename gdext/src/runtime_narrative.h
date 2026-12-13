@@ -63,6 +63,9 @@ public:
     godot::Dictionary queue_choice(int64_t day, const godot::Dictionary &args, bool automatic = false);
     static godot::Dictionary validate_offer(const godot::Dictionary &offer, uint64_t country,
         const godot::Dictionary &args);
+    // Stage 4 rebellion crises cannot be deferred to a map marker or allowed to
+    // expire: the executor stops until the player chooses a crisis policy.
+    static bool is_mandatory_offer(const godot::Dictionary &offer);
     // Settlement re-reads the active offer: an answer admitted against a
     // published frame may reach the executor after that offer expired.
     bool holds_offer(int64_t offer_id, int64_t offer_generation) const;

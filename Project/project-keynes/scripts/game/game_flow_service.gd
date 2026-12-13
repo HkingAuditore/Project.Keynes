@@ -10,6 +10,8 @@ const NativeWorld = preload("res://scripts/data_core/native_world.gd")
 const ResourceRequest = preload("res://scripts/game/loading_resource_request.gd")
 const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 
+const WorldPack = preload("res://scripts/game/web_world_pack.gd")
+var _world_pack := WorldPack.new()
 var _pending_request: Dictionary = {}
 var _session: Dictionary = {}
 var _transition_id := 0
@@ -22,6 +24,7 @@ var _transition_frames = TransitionFrames.new()
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	SessionDiagnosticsScript.begin_session()
+	_world_pack.begin()
 	# 最早能跑到的应用代码（autoload 先于主场景）。用它把「引擎/wasm 启动」与
 	# 「菜单构建」分开：`boot` → `menu_ready` → `ready`（进世界）。
 	WebTelemetry.emit("boot", {"engine_msec": Time.get_ticks_msec()})
@@ -185,9 +188,11 @@ func _queue_player_scene() -> Error:
 	var overlay_scene := load("res://scenes/ui/world_loading_overlay.tscn") as PackedScene
 	if overlay_scene == null:
 		return ERR_CANT_OPEN
-	var request := ResourceRequest.new(PLAYER_GAME_SCENE, "PackedScene")
-	if request.start_error != OK:
-		return request.start_error
+	var request: ResourceRequest
+	if _world_pack.mounted:
+		request = ResourceRequest.new(PLAYER_GAME_SCENE, "PackedScene")
+		if request.start_error != OK:
+			return request.start_error
 	_transition_active = true
 	_transition_id += 1
 	_transition_frames.cancel()
@@ -218,6 +223,19 @@ func _finish_player_scene_transition(id: int, overlay: WorldLoadingOverlay, fram
 	await frames.next_frame()
 	if id != _transition_id:
 		return
+	if request == null:
+		overlay.show_message("正在加载地图美术资源")
+		var ready_pack := await _world_pack.ensure(frames, func(): return id == _transition_id)
+		if id != _transition_id:
+			return
+		if not ready_pack:
+			_fail_player_scene_transition(overlay, "world_pack_failed", "地图资源加载失败，请检查网络后重试。")
+			return
+		request = ResourceRequest.new(PLAYER_GAME_SCENE, "PackedScene")
+		if request.start_error != OK:
+			_fail_player_scene_transition(overlay, "player_scene_load_failed", "游戏场景载入失败。")
+			return
+		overlay.show_message("正在创建世界")
 	overlay.set_progress("preparing", 0.02)
 	while id == _transition_id and not request.finished:
 		overlay.set_progress("preparing", lerpf(0.02, 0.15, request.progress))

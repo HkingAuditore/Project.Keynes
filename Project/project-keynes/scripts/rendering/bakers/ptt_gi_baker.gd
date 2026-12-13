@@ -531,7 +531,6 @@ static func refresh_albedo(world: WorldData,
 	var gw := gi_size.x
 	var gh := gi_size.y
 	var out_bytes := PackedByteArray()
-	out_bytes.resize(gw * gh * 4)
 
 	var filled := false
 
@@ -541,9 +540,13 @@ static func refresh_albedo(world: WorldData,
 		var src_size := world.derived_size if (world.derived_size.x > 0 and world.derived_size.y > 0) else world.hm_size
 		var sw := src_size.x
 		var sh := src_size.y
-		var use_owner := sw > 0 and sh > 0 \
-			and world.pixel_owner_indices.size() == sw * sh \
-			and world.pixel_owner_present.size() == sw * sh
+		var sampled := world.gi_owner_columns(src_size, gi_size)
+		var owners: PackedInt64Array = sampled[0] if not sampled.is_empty() else world.pixel_owner_indices
+		var present: PackedByteArray = sampled[1] if not sampled.is_empty() else world.pixel_owner_present
+		if not sampled.is_empty():
+			sw = gw
+			sh = gh
+		var use_owner := sw > 0 and sh > 0 and owners.size() == sw * sh and present.size() == sw * sh
 		var enum_data := PackedByteArray()
 		var ew := 0
 		var eh := 0
@@ -567,8 +570,8 @@ static func refresh_albedo(world: WorldData,
 					"sample_w": sample_w,
 					"sample_h": sample_h,
 					"use_owner": use_owner,
-					"pixel_owner_indices": world.pixel_owner_indices if use_owner else PackedInt32Array(),
-					"pixel_owner_present": world.pixel_owner_present if use_owner else PackedByteArray(),
+					"pixel_owner_indices": owners if use_owner else PackedInt64Array(),
+					"pixel_owner_present": present if use_owner else PackedByteArray(),
 					"enum_data": PackedByteArray() if use_owner else enum_data,
 					"fallback_r": int(_BOUNCE_FALLBACK.r * 255.0),
 					"fallback_g": int(_BOUNCE_FALLBACK.g * 255.0),
@@ -577,6 +580,7 @@ static func refresh_albedo(world: WorldData,
 			if native_out.size() == gw * gh * 4:
 				out_bytes = native_out
 			else:
+				out_bytes.resize(gw * gh * 4)
 				for gy in range(gh):
 					var sy := clampi(int((float(gy) + 0.5) / float(gh) * float(sample_h)), 0, sample_h - 1)
 					var dst_row := gy * gw
@@ -586,8 +590,8 @@ static func refresh_albedo(world: WorldData,
 						var sp := src_row + sx
 						var cell_idx := -1
 						if use_owner:
-							if world.pixel_owner_present[sp] != 0:
-								cell_idx = int(world.pixel_owner_indices[sp])
+							if present[sp] != 0:
+								cell_idx = int(owners[sp])
 						else:
 							var ep := sp * 4
 							var cid := int(enum_data[ep + 1]) | (int(enum_data[ep + 2]) << 8)
@@ -606,6 +610,9 @@ static func refresh_albedo(world: WorldData,
 							out_bytes[dp + 2] = int(_BOUNCE_FALLBACK.b * 255.0)
 							out_bytes[dp + 3] = 0
 			filled = true
+
+	if not filled:
+		out_bytes.resize(gw * gh * 4)
 
 	# 路径 2：回退 biome_buffer + _BOUNCE_ALBEDO
 	if not filled and not world.biome_buffer.is_empty():
@@ -687,12 +694,13 @@ static func refresh_albedo(world: WorldData,
 					out_bytes[dp + 2] = fb_b
 					out_bytes[dp + 3] = 255
 
-	if world.ptt_albedo_tex != null and world.ptt_albedo_bytes == out_bytes:
+	var reusable := world.ptt_albedo_tex != null and world.ptt_albedo_tex.get_width() == gw \
+		and world.ptt_albedo_tex.get_height() == gh \
+		and world.ptt_albedo_tex.get_format() == Image.FORMAT_RGBA8
+	if reusable and world.ptt_albedo_bytes == out_bytes:
 		return true
 	var img := Image.create_from_data(gw, gh, false, Image.FORMAT_RGBA8, out_bytes)
-	if world.ptt_albedo_tex != null and world.ptt_albedo_tex.get_width() == gw \
-			and world.ptt_albedo_tex.get_height() == gh \
-			and world.ptt_albedo_tex.get_format() == Image.FORMAT_RGBA8:
+	if reusable:
 		if DisplayServer.get_name() == "headless":
 			world.ptt_albedo_tex = ImageTexture.create_from_image(img)
 		else:

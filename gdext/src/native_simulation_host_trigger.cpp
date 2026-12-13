@@ -66,10 +66,9 @@ void NativeSimulationHost::forward_committed_events_to_trigger(int64_t day) {
     constexpr uint32_t MAX_FORWARD_PER_DAY = 2048u;
     const RuntimeTriggerPodCatalog &catalog = _domain_authority_runner.trigger_catalog();
     uint32_t forwarded = 0;
-    const auto events_view = _events_authority.copy_committed_view();
+    const auto events_view = _events_authority.copy_committed_view(_trigger_forwarded_event_id);
     assert(_events_authority.observe_trigger_view(events_view));
     for (const RuntimeEventsRecord &record : events_view.events) {
-        if (record.event_id <= _trigger_forwarded_event_id) continue;
         if (forwarded >= MAX_FORWARD_PER_DAY) break;
         if (record.source < 0 || record.source >= catalog.source_count ||
             record.type < 0 || record.type >= catalog.event_type_span) {

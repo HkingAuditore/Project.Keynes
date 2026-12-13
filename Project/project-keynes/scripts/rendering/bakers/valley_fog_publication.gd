@@ -22,7 +22,7 @@ var _dimensions := Vector2i.ZERO
 
 
 func publish(payload: Variant, map_id: int, dimensions: Vector2i, next_stamp: int,
-		reset_previous: bool = false) -> bool:
+		reset_previous: bool = false, encoder = null) -> bool:
 	if not payload is Dictionary or map_id == 0 or dimensions.x <= 0 or dimensions.y <= 0 \
 			or next_stamp <= 0 or next_stamp < stamp:
 		return false
@@ -34,40 +34,22 @@ func publish(payload: Variant, map_id: int, dimensions: Vector2i, next_stamp: in
 		return false
 	var serial: Variant = payload.get("generation")
 	var terrain: Variant = payload.get("terrain_generation")
-	var values: Variant = payload.get("rgba")
+	var raw: Variant = payload.get("rgba")
 	var land_summary: Variant = payload.get("has_land")
 	if not serial is int or serial <= 0 or serial < generation or not terrain is int or terrain <= 0 \
-			or terrain < terrain_generation or not values is PackedFloat32Array \
-			or values.size() != dimensions.x * dimensions.y * 4 or not land_summary is bool:
+			or terrain < terrain_generation or not raw is PackedFloat32Array \
+			or raw.size() != dimensions.x * dimensions.y * 4 or not land_summary is bool:
 		return false
+	var values: PackedFloat32Array = raw
 	if serial == generation:
 		return stamp > 0 and terrain == terrain_generation and land_summary == has_land and values == current
-	var found_land := false
-	var peak_humidity := 0.0
-	var lowest_wind := MAX_WIND
-	for index in range(0, values.size(), 4):
-		var humidity: float = values[index]
-		var floor_height: float = values[index + 1]
-		var depression: float = values[index + 2]
-		var wind: float = values[index + 3]
-		if not is_finite(humidity) or not is_finite(floor_height) \
-				or not is_finite(depression) or not is_finite(wind) \
-				or floor_height < 0.0 or floor_height > 1.0:
-			return false
-		if depression < 0.0:
-			if depression != -1.0 or humidity != 0.0 or wind != 0.0:
-				return false
-		else:
-			if depression > 1.0 or humidity < 0.0 or humidity > MAX_HUMIDITY \
-					or wind < 0.0 or wind > MAX_WIND:
-				return false
-			found_land = true
-			peak_humidity = maxf(peak_humidity, humidity)
-			lowest_wind = minf(lowest_wind, wind)
-	if found_land != land_summary:
+	var bounds: Dictionary = encoder.summarize_valley_fog(values) \
+		if encoder != null and encoder.has_method("summarize_valley_fog") else _summarize(values)
+	if bounds.is_empty() or bounds.has_land != land_summary:
 		return false
-	if not found_land:
-		lowest_wind = 0.0
+	var found_land: bool = bounds.has_land
+	var peak_humidity: float = bounds.max_humidity
+	var lowest_wind: float = bounds.min_wind
 	var continues: bool = not reset_previous and not current.is_empty() and serial == generation + 1 \
 			and terrain == terrain_generation
 	previous = current if continues else values
@@ -112,3 +94,29 @@ func invalidate(next_stamp: int) -> void:
 
 func belongs_to(map: MapData) -> bool:
 	return _map_id == map.get_instance_id() and _dimensions == Vector2i(map.width, map.height)
+
+
+static func _summarize(values: PackedFloat32Array) -> Dictionary:
+	var found_land := false
+	var peak_humidity := 0.0
+	var lowest_wind := MAX_WIND
+	for index in range(0, values.size(), 4):
+		var humidity: float = values[index]
+		var floor_height: float = values[index + 1]
+		var depression: float = values[index + 2]
+		var wind: float = values[index + 3]
+		# Positive bounds reject NaN and infinity as well as out-of-range values.
+		if not (floor_height >= 0.0 and floor_height <= 1.0):
+			return {}
+		if depression == -1.0:
+			if humidity != 0.0 or wind != 0.0:
+				return {}
+		else:
+			if not (depression >= 0.0 and depression <= 1.0 and humidity >= 0.0 \
+					and humidity <= MAX_HUMIDITY and wind >= 0.0 and wind <= MAX_WIND):
+				return {}
+			found_land = true
+			peak_humidity = maxf(peak_humidity, humidity)
+			lowest_wind = minf(lowest_wind, wind)
+	return {"has_land": found_land, "max_humidity": peak_humidity,
+		"min_wind": lowest_wind if found_land else 0.0}

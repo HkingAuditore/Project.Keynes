@@ -1,4 +1,5 @@
 extends RefCounted
+const MapMaterialWarmup = preload("res://scripts/rendering/map_material_warmup.gd")
 const SceneLighting = preload("res://scripts/rendering/renderer_scene_lighting.gd")
 const RendererShaderHotReload = preload("res://scripts/rendering/renderer_shader_hot_reload.gd")
 
@@ -76,21 +77,6 @@ static func _after_world_lighting_profile(host) -> void:
 	if host.is_inside_tree():
 		host._bind_world_lighting_profile()
 
-static func on_world_map_sync(host, param_name: StringName, value: Variant) -> void:
-	if host._land_base_cache != null:
-		if param_name == &"":
-			host._land_base_cache.invalidate()
-		else:
-			host._land_base_cache.parameter_changed(param_name, value)
-	if param_name == &"" and host._water_mat != null:
-		MaterialSyncHub.apply_source_to_runtime(host.world_material, host._water_mat, &"world_map")
-	if param_name == &"" or param_name == &"terrain_ecotone_width":
-		host._push_overlay_edge_transition_data()
-	if param_name == &"" or param_name in MaterialCatalog.TERRAIN_LIGHTING_PARAMETERS:
-		if host._shader_mat != null:
-			host._push_terrain_horizon_uniforms()
-
-
 static func _ready(host) -> void:
 
 	# [parallax-rain] 初始化俯视角度
@@ -107,7 +93,7 @@ static func _ready(host) -> void:
 	host._land_base_cache = host.LandBaseCache.new()
 	host.add_child(host._land_base_cache)
 	MaterialSyncHub.ensure_debugger_capture()
-	MaterialSyncHub.register_sync_callback(&"world_map", host._on_world_map_sync)
+	MaterialSyncHub.register_sync_callback(&"world_map", host._on_world_map_material_sync)
 	if "material_preview_mode" in host and bool(host.get("material_preview_mode")):
 		# The editor preview only needs the terrain/water quad. Optional vegetation,
 		# resource, building, weather, fog and border layers load Resource scripts
@@ -492,6 +478,11 @@ static func set_map_cooperative(host, map: MapData, world: WorldData = null) -> 
 	print("[loading-renderer-step] horizon %.1fms" % [float(Time.get_ticks_usec()-horizon_t0)/1000.0])
 	if host.is_inside_tree():
 		await host._rebuild_cooperative()
+		if is_instance_valid(host) and host.is_inside_tree() and host._world == world and host._land_base_cache != null:
+			if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+				await MapMaterialWarmup.prepare(host, world)
+			else:
+				await host._land_base_cache.prepare_for_loading()
 
 
 
@@ -723,15 +714,21 @@ static func set_visual_quality(host, q: int) -> void:
 
 	var was_cloud_direct = host._cloud_shadow_direct_active()
 	var was_web_pc_high = host._web_pc_high_active()
+	# 移动 Web 的高档仍使用精简陆地，但需要完整地平线回退。
+	var horizon_changed: bool = OS.has_feature("web") and host._world_map_web_min_active() \
+		and (host.visual_quality >= 2) != (q >= 2)
 	var old_sky_quality_prefix = host._desktop_sky_quality_prefix()
 	host.visual_quality = clampi(q, 0, 2)
+	var material_loaded := MapBaker.ensure_terrain_materials(host._world, host.visual_quality)
 	var sky_variant_changed = old_sky_quality_prefix != host._desktop_sky_quality_prefix()
 	if (was_cloud_direct != host._cloud_shadow_direct_active() \
-			or was_web_pc_high != host._web_pc_high_active() or sky_variant_changed) \
+			or was_web_pc_high != host._web_pc_high_active() or horizon_changed or sky_variant_changed) \
 			and host._shader_mat != null:
 		_load_shader(host, )
 		if host._world != null and host._map != null:
 			host._apply_uniforms()
+	elif material_loaded and host._shader_mat != null and host._map != null:
+		host._apply_uniforms()
 	host._push_water_lighting_uniforms()
 	if host._resource_visual_layer != null:
 		host._resource_visual_layer.set_quality(host.visual_quality,

@@ -84,7 +84,8 @@ def run_sample(godot, project, prefix, speed, target, fps_mode, overload, macos_
                         "PK_RUNTIME_WATERFALL_CSV": f"{prefix}.waterfall.csv"}
     logfile = prefix.with_suffix(".log")
     launch_log = logfile
-    load_before = os.getloadavg()
+    load_average = getattr(os, "getloadavg", None)
+    load_before = load_average() if load_average else None
     if macos_app is not None:
         stderr = prefix.with_suffix(".stderr.log")
         launch_log = prefix.with_suffix(".launch.log")
@@ -102,7 +103,7 @@ def run_sample(godot, project, prefix, speed, target, fps_mode, overload, macos_
         with logfile.open("w") as stdout:
             result = subprocess.run(command, env=os.environ | paths, stdout=stdout, stderr=subprocess.STDOUT)
     metadata = {"command": command, "exit_code": result.returncode,
-                "load_before": load_before, "load_after": os.getloadavg()}
+                "load_before": load_before, "load_after": load_average() if load_average else None}
     prefix.with_suffix(".run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     if result.returncode:
         raise ValueError(f"{prefix.name} exited with {result.returncode}, see {launch_log}")

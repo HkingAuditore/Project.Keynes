@@ -35,9 +35,13 @@ struct TechView {
     void mark_queued(int32_t tech) {
         queued[static_cast<size_t>(tech / 64)] |= uint64_t{1} << (tech % 64);
     }
-    bool available(int32_t tech) const {
-        return discovered(tech) && !done(tech) && !pending(tech) && !is_queued(tech) &&
+    bool eligible(int32_t tech) const {
+        return tech >= 0 && static_cast<uint32_t>(tech) < catalog.technology_count &&
+               discovered(tech) && !done(tech) && !pending(tech) &&
                country_core_research_condition_met(state, catalog, slot, tech);
+    }
+    bool available(int32_t tech) const {
+        return tech >= 0 && !is_queued(tech) && eligible(tech);
     }
     int64_t remaining_closure_cost(const CountryAiTechIndex &index, int32_t tech) const {
         int64_t total = 0;

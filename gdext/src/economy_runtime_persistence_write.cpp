@@ -1,5 +1,5 @@
 #include "economy_runtime.h"
-#include "economy_expedition_purchase_codec.h"
+#include "economy_runtime_expedition_codec.h"
 #include "country_api.h"
 #include "economy_runtime_binary_codec.h"
 #include "economy_runtime_persistence_codec.h"
@@ -113,8 +113,9 @@ PackedByteArray NativeEconomyRuntime::read_save_chunk(int32_t max_bytes) {
                 store_le(record, resource);
                 store_le(record + 4, cell);
                 store_le(record + 8, resource_stock_lanes()[static_cast<size_t>(lane)]);
-                store_le(record + 16, static_cast<size_t>(lane) < resource_lane_generation_lanes().size()
-                    ? resource_lane_generation_lanes()[static_cast<size_t>(lane)] : 0u);
+                // PKEC75: remaining/harvest are epoch scratch, not saved stock.
+                // Never export their lazy-initialization stamp without the lanes.
+                store_le(record + 16, 0u);
                 record += record_bytes;
             }
             static const bool verify_codec = [] {
@@ -127,8 +128,7 @@ PackedByteArray NativeEconomyRuntime::read_save_chunk(int32_t max_bytes) {
                     append_le<int32_t>(reference, _cell_count.get() > 0 ? lane / _cell_count.get() : 0);
                     append_le<int32_t>(reference, _cell_count.get() > 0 ? lane % _cell_count.get() : 0);
                     append_le<int64_t>(reference, resource_stock_lanes()[static_cast<size_t>(lane)]);
-                    append_le<uint32_t>(reference, static_cast<size_t>(lane) < resource_lane_generation_lanes().size()
-                        ? resource_lane_generation_lanes()[static_cast<size_t>(lane)] : 0u);
+                    append_le<uint32_t>(reference, 0u);
                 }
                 if (payload != reference) {
                     std::fputs("[save-resource-codec] scalar mismatch\n", stderr);
@@ -147,9 +147,7 @@ PackedByteArray NativeEconomyRuntime::read_save_chunk(int32_t max_bytes) {
             append_le<int32_t>(payload, resource);
             append_le<int32_t>(payload, cell);
             append_le<int64_t>(payload, resource_stock_lanes()[static_cast<size_t>(lane)]);
-            append_le<uint32_t>(payload,
-                static_cast<size_t>(lane) < resource_lane_generation_lanes().size()
-                    ? resource_lane_generation_lanes()[static_cast<size_t>(lane)] : 0u);
+            append_le<uint32_t>(payload, 0u);
         }
         if (_save.resource_cursor >= lane_count)
             _save.section = SAVE_SECTION_CADENCE_STATE;

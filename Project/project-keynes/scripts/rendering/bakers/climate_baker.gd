@@ -40,7 +40,7 @@ static func prepare_sea_ice_fraction_atlas(baker: MapBaker, map: MapData, world:
 	var n: int = W * H
 	if n <= 0:
 		return out
-	if world.pixel_to_cell_lookup.size() != n and world.pixel_owner_indices.size() != n:
+	if world.pixel_lookup_size() != n and world.compact_owner_slots().size() != n and world.pixel_owner_indices.size() != n:
 		push_warning("MapBaker.prepare_sea_ice_fraction_atlas: pixel_to_cell_lookup missing; falling back to zeros")
 		var zero_buf := PackedByteArray()
 		zero_buf.resize(n)
@@ -129,6 +129,10 @@ static func upload_prepared_sea_ice_fraction_atlas(baker: MapBaker, world: World
 static func ensure_sea_ice_pixel_to_cell_index(baker: MapBaker, map: MapData, world: WorldData) -> void:
 	var n: int = int(world.derived_size.x) * int(world.derived_size.y)
 	if baker._sea_ice_cache_size == world.derived_size and baker._sea_ice_pixel_to_cell_idx.size() == n:
+		return
+	var slots := world.compact_owner_slots()
+	if n > 0 and slots.size() == n:
+		baker._sea_ice_pixel_to_cell_idx = slots
 		return
 	baker._sea_ice_pixel_to_cell_idx = PackedInt32Array()
 	baker._sea_ice_pixel_to_cell_idx.resize(n)

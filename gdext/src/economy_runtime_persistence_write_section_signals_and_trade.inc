@@ -1,5 +1,5 @@
     if (_save.section == SAVE_SECTION_SIGNALS) {
-        constexpr int32_t record_bytes = 68;
+        constexpr int32_t record_bytes = 68 + 4 * sizeof(int64_t);
         constexpr int32_t observation_sizes_bytes = 4 * sizeof(uint32_t);
         const int32_t max_records = std::max(1,
             (budget - 16 - observation_sizes_bytes) / record_bytes);
@@ -32,6 +32,10 @@
             append_observation(_epoch_producer_merchant_sold_current);
             append_observation(_epoch_previous_producer_sellable);
             append_observation(_epoch_previous_producer_merchant_sold);
+            append_observation(_epoch_desired_business_demand);
+            append_observation(_epoch_funded_business_demand);
+            append_observation(_production_input_reserve);
+            append_observation(_construction_material_reserve);
         }
         if (_save.signal_cursor >= static_cast<int32_t>(_market_signals.good_ids.size())) {
             // The market topology can grow after these observations were

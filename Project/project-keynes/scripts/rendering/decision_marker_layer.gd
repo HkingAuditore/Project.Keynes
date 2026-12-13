@@ -216,6 +216,10 @@ func set_committed_day(day: int) -> void:
 
 
 func set_event_offer(offer: Dictionary) -> void:
+	if NarrativeEventFlow.is_mandatory_offer(offer):
+		_event_offer = {}
+		_retire(_event_marker)
+		return
 	_event_offer = offer.duplicate(true)
 	_apply_offer(_event_marker, _event_offer)
 

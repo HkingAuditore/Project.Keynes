@@ -24,6 +24,12 @@ const DIRECT_RADIANCE_SHADER_PATH := "res://shaders/world_gi_direct_radiance.gds
 const GATHER_SHADER_PATH := "res://shaders/world_gi_gather.gdshader"
 const COMPOSITE_SHADER_PATH := "res://shaders/world_lighting_composite.gdshader"
 
+# Keep the three Web programs alive from menu draw through world setup. Each
+# world owns its ShaderMaterials and uniforms. Tiled composites duplicate the
+# base before changing code, so they cannot invalidate the menu shader.
+const WEB_PASS_PATHS := [DIRECT_RADIANCE_SHADER_PATH, GATHER_SHADER_PATH, COMPOSITE_SHADER_PATH]
+static var _web_pass_shaders := {}
+
 const DEFAULT_HORIZON_STRENGTH := 1.20
 const DEFAULT_HORIZON_SOFTNESS := 0.30
 
@@ -383,7 +389,17 @@ func _process(delta: float) -> void:
 		_trigger_render_passes()
 
 
-func _trigger_render_passes() -> void:
+# One explicit load-time draw. Ordinary hidden maps remain suspended.
+func prepare_web_lighting() -> void:
+	if not _configured or not _web_shared_lighting or _composite_drawn \
+			or _pending_composite_draw == _composite_generation or not (_ptt_gi_ready or _has_horizon_source):
+		return
+	_dirty = false
+	_needs_initial_refresh = false
+	_trigger_render_passes(true)
+
+
+func _trigger_render_passes(loading := false) -> void:
 	if _direct_viewport == null or _gather_viewport == null or _composite_viewport == null:
 		return
 	var gather_mode := SubViewport.UPDATE_ONCE if _ptt_gi_ready else SubViewport.UPDATE_DISABLED
@@ -398,7 +414,7 @@ func _trigger_render_passes() -> void:
 			and _pending_composite_draw != _composite_generation:
 		_pending_composite_draw = _composite_generation
 		RenderingServer.frame_post_draw.connect(
-			_on_composite_drawn.bind(_composite_generation), CONNECT_ONE_SHOT)
+			_on_composite_drawn.bind(_composite_generation, loading), CONNECT_ONE_SHOT)
 
 
 func _invalidate_composite() -> void:
@@ -409,11 +425,11 @@ func _invalidate_composite() -> void:
 	_needs_initial_refresh = true
 
 
-func _on_composite_drawn(generation: int) -> void:
+func _on_composite_drawn(generation: int, loading := false) -> void:
 	if _pending_composite_draw == generation:
 		_pending_composite_draw = -1
 	if generation != _composite_generation or not _web_shared_lighting or not _configured \
-			or not _map_drawn or _composite_drawn or not (_ptt_gi_ready or _has_horizon_source):
+			or (not loading and not _map_drawn) or _composite_drawn or not (_ptt_gi_ready or _has_horizon_source):
 		return
 	_composite_drawn = true
 	WebTelemetry.emit("web_lighting_ready", {
@@ -529,10 +545,17 @@ static func _create_pass_quad(quad_name: String) -> ColorRect:
 	return quad
 
 
+static func load_pass_shader(path: String, web: bool) -> Shader:
+	if web and _web_pass_shaders.has(path):
+		return _web_pass_shaders[path]
+	var shader := ResourceLoader.load(path, "Shader", ResourceLoader.CACHE_MODE_IGNORE) as Shader
+	if web and shader != null:
+		_web_pass_shaders[path] = shader
+	return shader
+
+
 func _configure_shaders() -> void:
-	var direct_shader := ResourceLoader.load(
-		DIRECT_RADIANCE_SHADER_PATH, "Shader", ResourceLoader.CACHE_MODE_IGNORE
-	) as Shader
+	var direct_shader := load_pass_shader(DIRECT_RADIANCE_SHADER_PATH, OS.has_feature("web"))
 	if direct_shader != null:
 		_direct_material = ShaderMaterial.new()
 		_direct_material.shader = direct_shader
@@ -540,9 +563,7 @@ func _configure_shaders() -> void:
 		MaterialSyncHub.register_runtime_material(&"world_gi_direct_radiance", _direct_material)
 		_direct_quad.material = _direct_material
 
-	var gather_shader := ResourceLoader.load(
-		GATHER_SHADER_PATH, "Shader", ResourceLoader.CACHE_MODE_IGNORE
-	) as Shader
+	var gather_shader := load_pass_shader(GATHER_SHADER_PATH, OS.has_feature("web"))
 	if gather_shader != null:
 		_gather_material = ShaderMaterial.new()
 		_gather_material.shader = gather_shader
@@ -550,9 +571,7 @@ func _configure_shaders() -> void:
 		MaterialSyncHub.register_runtime_material(&"world_gi_gather", _gather_material)
 		_gather_quad.material = _gather_material
 
-	var composite_shader := ResourceLoader.load(
-		COMPOSITE_SHADER_PATH, "Shader", ResourceLoader.CACHE_MODE_IGNORE
-	) as Shader
+	var composite_shader := load_pass_shader(COMPOSITE_SHADER_PATH, OS.has_feature("web"))
 	if composite_shader != null:
 		if _shader_tiled:
 			composite_shader = composite_shader.duplicate() as Shader
@@ -565,24 +584,33 @@ func _configure_shaders() -> void:
 	MaterialSyncHub.register_sync_callback(&"world_lighting_composite",
 		_on_world_lighting_material_sync)
 	for mat_id in [&"world_gi_direct_radiance", &"world_gi_gather"]:
-		MaterialSyncHub.register_sync_callback(mat_id, _on_radiance_sync)
+		MaterialSyncHub.register_sync_callback(mat_id, _on_gi_material_sync)
 
 
-func _on_radiance_sync(_param: StringName, _value: Variant) -> void:
-	_dirty = true
+func _on_gi_material_sync(_param: StringName, _value: Variant) -> void:
+	if _configured:
+		_dirty = true
 
 
 func _on_world_lighting_material_sync(param: StringName, _value: Variant) -> void:
-	if not is_instance_valid(self):
-		return
-	if param != &"ptt_second_bounce_gain":
-		return
-	_ptt_second_bounce_gain = float(MaterialSyncHub.get_param(
-		&"world_lighting_composite", &"ptt_second_bounce_gain", 1.0))
-	if _bounce2_material != null:
-		_bounce2_material.set_shader_parameter(
-				"ptt_second_bounce_gain", _ptt_second_bounce_gain)
-	_dirty = true
+	if _configured:
+		_dirty = true
+	# Keep the local copy current for later texture rebinds. The hub has already
+	# updated the shader, so no global resync or extra viewport draw is needed.
+	if param == &"" or param == &"macro_sky_gain":
+		_macro_sky_gain = float(MaterialSyncHub.get_param(&"world_lighting_composite", &"macro_sky_gain", _macro_sky_gain))
+	if param == &"" or param == &"macro_sun_gain":
+		_macro_sun_gain = float(MaterialSyncHub.get_param(&"world_lighting_composite", &"macro_sun_gain", _macro_sun_gain))
+	if param == &"" or param == &"macro_moon_gain":
+		_macro_moon_gain = float(MaterialSyncHub.get_param(&"world_lighting_composite", &"macro_moon_gain", _macro_moon_gain))
+	if param == &"" or param == &"ptt_bounce_saturation":
+		_ptt_bounce_saturation = float(MaterialSyncHub.get_param(
+			&"world_lighting_composite", &"ptt_bounce_saturation", _ptt_bounce_saturation))
+	if param == &"" or param == &"ptt_second_bounce_gain":
+		_ptt_second_bounce_gain = float(MaterialSyncHub.get_param(
+			&"world_lighting_composite", &"ptt_second_bounce_gain", 1.0))
+		if _bounce2_material != null:
+			_bounce2_material.set_shader_parameter("ptt_second_bounce_gain", _ptt_second_bounce_gain)
 
 
 func _sync_ptt_inputs() -> void:
@@ -740,9 +768,6 @@ func _push_macro_lighting_uniforms() -> void:
 	_composite_material.set_shader_parameter("macro_sky_gain", _macro_sky_gain)
 	_composite_material.set_shader_parameter("macro_sun_gain", _macro_sun_gain)
 	_composite_material.set_shader_parameter("macro_moon_gain", _macro_moon_gain)
-	MaterialSyncHub.sync_material_to_runtime(&"world_lighting_composite")
-	MaterialSyncHub.sync_material_to_runtime(&"world_gi_gather")
-	MaterialSyncHub.sync_material_to_runtime(&"world_gi_direct_radiance")
 
 
 func _push_daylight_uniforms() -> void:

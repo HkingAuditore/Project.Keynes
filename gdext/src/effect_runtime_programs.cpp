@@ -1,4 +1,5 @@
 #include "effect_runtime.h"
+#include "effect_api.h"
 #include <cstdio>
 #include "country_api.h"
 #include "economy_api.h"
@@ -23,6 +24,16 @@ inline uint32_t native_adapter_ack_bit(int32_t action) {
 
 } // namespace
 
+bool effect_api::independent_family_event(const EffectRuntime *runtime,
+        const std::string &key, MetricMask *mask) {
+    EffectRuntime::FamilyEffectMetadataPod metadata;
+    if (!runtime || !runtime->family_effect_metadata_pod(key, metadata) ||
+            metadata.lifecycle != 2 || metadata.source_kind != 1 ||
+            metadata.target_domain != 0 || metadata.target_selector_kind != 0) return false;
+    if (mask) *mask = metadata.metric_mask;
+    return true;
+}
+
 bool EffectRuntime::family_effect_metadata_pod(
         const std::string &program_key, FamilyEffectMetadataPod &out) const {
     const int32_t definition_id = definition_id_for_key(program_key);
@@ -32,7 +43,7 @@ bool EffectRuntime::family_effect_metadata_pod(
     const Definition &definition = _definitions[
         static_cast<size_t>(definition_id)];
     if (!definition.managed_declared) return false;
-    out = FamilyEffectMetadataPod{};
+    out = {};
     out.source_kind = definition.source_kind;
     out.target_domain = definition.target_domain;
     out.operation = definition.operation;

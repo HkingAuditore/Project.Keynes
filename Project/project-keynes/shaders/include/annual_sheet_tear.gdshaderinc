@@ -20,20 +20,45 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 // seed 由调用方传入（纸场用的是自己的 seed uniform，投影是另一个材质实例）。
+#ifdef PK_WEB_PAPER_GRID
+vec2 annual_tear_grid(vec2 p, float tear_seed) {
+	return fract(p * vec2(123.34, 456.21) + tear_seed);
+}
+
+float annual_tear_corner(vec2 p) {
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float annual_tear_hash(vec2 p, float tear_seed) {
+	return annual_tear_corner(annual_tear_grid(p, tear_seed));
+}
+#else
 float annual_tear_hash(vec2 p, float tear_seed) {
 	p = fract(p * vec2(123.34, 456.21) + tear_seed);
 	p += dot(p, p + 45.32);
 	return fract(p.x * p.y);
 }
+#endif
 
 float annual_tear_noise(vec2 p, float tear_seed) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
+#ifdef PK_WEB_PAPER_GRID
+	// 两组对角坐标已包含四个角的分量，保留每个角原有的 dot 和插值顺序。
+	vec2 lo = annual_tear_grid(i, tear_seed);
+	vec2 hi = annual_tear_grid(i + vec2(1.0), tear_seed);
+	float a = annual_tear_corner(lo);
+	float b = annual_tear_corner(vec2(hi.x, lo.y));
+	float c = annual_tear_corner(vec2(lo.x, hi.y));
+	float d = annual_tear_corner(hi);
+#else
 	float a = annual_tear_hash(i, tear_seed);
 	float b = annual_tear_hash(i + vec2(1.0, 0.0), tear_seed);
 	float c = annual_tear_hash(i + vec2(0.0, 1.0), tear_seed);
 	float d = annual_tear_hash(i + vec2(1.0, 1.0), tear_seed);
+#endif
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 

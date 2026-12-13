@@ -23,6 +23,8 @@ func _run() -> void:
 	_check_scene_controls()
 	if DisplayServer.get_name() != "headless":
 		await _check_pixels()
+		if "--benchmark" in OS.get_cmdline_user_args():
+			await _benchmark_disabled_pass()
 	print("map post process: %d failures" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -65,6 +67,18 @@ func _check_pixels() -> void:
 	var near := Vector2i(91, 76)
 	var far := Vector2i(240, 76)
 	_check(baseline.get_pixelv(near).b > 0.6, "baseline contains the blue map")
+	bloom.prepare(source, 2)
+	var authored := MaterialSyncHub.load_source_material(&"map_post_composite")
+	_check(bloom._material.get_shader_parameter("strength") == authored.get_shader_parameter("strength"),
+		"default viewport follows authored strength")
+	MaterialSyncHub.sync_material_to_runtime(&"map_post_composite")
+	_check(bloom._material.get_shader_parameter("wide") == true, "preset refresh preserves high quality taps")
+	bloom._material.set_shader_parameter("strength", 0.0)
+	bloom.prepare(source, 2)
+	var disabled: Image = await _draw(target)
+	_check(not bloom._quad.visible and disabled.get_data() == baseline.get_data(),
+		"zero live strength removes the screen reader and preserves every pixel")
+	bloom._material.set_shader_parameter("strength", authored.get_shader_parameter("strength"))
 	for quality in [1, 2]:
 		bloom.prepare(source, quality)
 		var result: Image = await _draw(target)
@@ -154,3 +168,43 @@ func _check(ok: bool, message: String) -> void:
 	print("[map-post-process] ", "PASS " if ok else "FAIL ", message)
 	if not ok:
 		_failures += 1
+
+
+func _benchmark_disabled_pass() -> void:
+	var source := _viewport(root)
+	source.size = Vector2i(1920, 1080)
+	var paper := ColorRect.new()
+	paper.size = Vector2(source.size)
+	paper.color = BACKGROUND
+	source.add_child(paper)
+	var light := ColorRect.new()
+	light.size = Vector2(240, 240)
+	light.position = Vector2(640, 640)
+	source.add_child(light)
+	var bloom := MapPostProcess.new()
+	bloom.prepare(source, 2)
+	bloom._material.set_shader_parameter("strength", 0.0)
+	var rid := source.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var samples := {"before": [], "after": []}
+	var reference := PackedByteArray()
+	for label in ["before", "after", "after", "before"]:
+		bloom.prepare(source, 2)
+		if label == "before":
+			bloom._quad.show() # Reproduce the old zero-strength screen copy.
+		for frame in 20:
+			await RenderingServer.frame_post_draw
+		var pixels := source.get_texture().get_image().get_data()
+		if reference.is_empty():
+			reference = pixels
+		_check(reference == pixels, "1080p zero-strength %s pixel parity" % label)
+		for frame in 90:
+			await RenderingServer.frame_post_draw
+			samples[label].append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+	for label in samples:
+		var times: Array = samples[label]
+		times.sort()
+		print("Bloom 1080p %s GPU p50=%.4f p95=%.4f ms n=%d" % [
+			label, times[times.size() / 2], times[int(times.size() * 0.95)], times.size()])
+	source.queue_free()
+	await process_frame

@@ -7,9 +7,11 @@ const STYLE_LUT_WIDTH := 16
 
 const STYLE_LUT_HEIGHT := 32
 
-static func _build_style_lut(_sources: Array) -> ImageTexture:
+static func _build_style_lut(_sources: Array, casters := PackedByteArray()) -> ImageTexture:
 	var image := Image.create(STYLE_LUT_WIDTH, STYLE_LUT_HEIGHT, false, Image.FORMAT_RGBAF)
 	image.fill(Color(0.0, 1.0, 1.0, 0.0))
+	casters.resize(STYLE_LUT_HEIGHT)
+	casters.fill(0)
 	var maxima := Vector3.ONE
 	for layer in _sources:
 		if layer == null or not is_instance_valid(layer):
@@ -26,6 +28,7 @@ static func _build_style_lut(_sources: Array) -> ImageTexture:
 		image.set_pixel(1, style_id, base)
 		var casts_shadow: bool = layer.has_method("detail_family_casts_shadow") \
 			and bool(layer.detail_family_casts_shadow())
+		casters[style_id] = int(casts_shadow)
 		var shading: Dictionary = layer.detail_style_shading() \
 			if layer.has_method("detail_style_shading") else {}
 		image.set_pixel(2, style_id, Color(1.0 if casts_shadow else 0.0,

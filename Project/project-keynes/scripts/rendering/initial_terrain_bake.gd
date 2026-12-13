@@ -74,7 +74,8 @@ static func bake_geometry_fallback(baker: MapBaker, map: MapData, world: WorldDa
 	print("  latitude: %dms" % (Time.get_ticks_msec() - t))
 
 
-static func bake_horizon(baker: MapBaker, world: WorldData, hex_size: float) -> void:
+static func bake_horizon(baker: MapBaker, world: WorldData, hex_size: float,
+		surface: DCAtlasEncoders.SurfaceInputs = null) -> void:
 	# 瓦片 compute 和单图路径共享参数。移动端单图开关只控制离屏 canvas 烘焙。
 	world.terrain_horizon_gpu_pending = false
 	var horizon_height_scale_hex := maxf(float(ProjectSettings.get_setting(
@@ -114,7 +115,7 @@ static func bake_horizon(baker: MapBaker, world: WorldData, hex_size: float) -> 
 			baker._world_ext, MapBaker.TERRAIN_HORIZON_STEPS_WEB, params.step_px, params.max_horizon_angle,
 			params.bias, params.height_world_scale, params.wrap_period_x,
 			params.sea_level, params.step_growth, params.lowpass_radius,
-			params.max_distance_world, baker._enum_atlas_data)
+			params.max_distance_world, baker._enum_atlas_data, surface)
 		world.terrain_horizon_tex = horizon_bundle.get("horizon_tex", null)
 		world.gi_occluder_tex = horizon_bundle.get("occluder_tex", null)
 		print("[terrain-horizon/web] bundle horizon=%s occluder=%s native_ms=%.1f fallback=%s" % [

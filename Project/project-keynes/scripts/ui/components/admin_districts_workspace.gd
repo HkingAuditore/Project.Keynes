@@ -39,7 +39,7 @@ var _expand_all_industries := false
 var _last_signature := ""
 var _armed_remove_id := -1
 var _armed_reset_tax_id := -1
-var _shortage_was_ref: Array = [false]
+var _market_row_pools: Dictionary = {"shortages": [], "surpluses": []}
 
 var _pending_day := -1
 var _pending_added_count := 0
@@ -134,7 +134,7 @@ var _member_row_pool: Array[HBoxContainer] = []
 @onready var _btn_go_market: Button = %BtnGoMarket
 @onready var _btn_toggle_industries: Button = %BtnToggleAllIndustries
 @onready var _sector_bar: DossierStackedBar = %SectorBar
-@onready var _shortage_alert: Label = %ShortageAlert
+@onready var _market_balance_box: VBoxContainer = %MarketBalanceBox
 @onready var _industry_list: VBoxContainer = %IndustryList
 
 @onready var _roster_card: PanelContainer = %RosterCard

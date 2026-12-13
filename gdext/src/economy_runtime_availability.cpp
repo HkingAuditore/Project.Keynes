@@ -130,26 +130,50 @@ bool NativeEconomyRuntime::good_production_available(
         // authority, but do not turn a locally valid, already unlocked good
         // into a permanent false solely because its frozen bit is stale.
     }
+    std::vector<uint8_t> good_state(_good_ids.size(), 0);
+    return good_production_available_recursive(cell, good_id, frozen, good_state);
+}
+
+bool NativeEconomyRuntime::good_production_available_recursive(
+        int32_t cell, int32_t good_id, bool frozen,
+        std::vector<uint8_t> &good_state) const {
+    if (good_id < 0 || good_id >= static_cast<int32_t>(_good_ids.size())) {
+        return false;
+    }
+    const size_t g_idx = static_cast<size_t>(good_id);
+    if (g_idx < good_state.size()) {
+        if (good_state[g_idx] == 3) return true;
+        if (good_state[g_idx] == 2 || good_state[g_idx] == 1) return false;
+        good_state[g_idx] = 1; // visiting
+    }
     const bool tag_available =
-        good_id >= 0 && good_id + 1 < static_cast<int32_t>(_good_technology_offsets.size()) &&
+        good_id + 1 < static_cast<int32_t>(_good_technology_offsets.size()) &&
         cell_has_requirements(cell, _good_technology_offsets[good_id],
             _good_technology_offsets[good_id + 1], _good_required_technologies, frozen);
-    if (!tag_available) return false;
+    if (!tag_available) {
+        if (g_idx < good_state.size()) good_state[g_idx] = 2;
+        return false;
+    }
+    bool available = true;
     if (_investment_good_type_offsets.size() == _good_ids.size() + 1) {
         const int32_t p_begin =
-            _investment_good_type_offsets[static_cast<size_t>(good_id)];
+            _investment_good_type_offsets[g_idx];
         const int32_t p_end =
-            _investment_good_type_offsets[static_cast<size_t>(good_id) + 1];
+            _investment_good_type_offsets[g_idx + 1];
         if (p_begin < p_end) {
+            available = false;
             for (int32_t edge = p_begin; edge < p_end; ++edge) {
                 const int32_t type_id =
                     _investment_good_type_indices[static_cast<size_t>(edge)];
-                if (building_available(cell, type_id, frozen)) return true;
+                if (building_available_recursive(cell, type_id, frozen, good_state)) {
+                    available = true;
+                    break;
+                }
             }
-            return false;
         }
     }
-    return true;
+    if (g_idx < good_state.size()) good_state[g_idx] = available ? 3 : 2;
+    return available;
 }
 
 bool NativeEconomyRuntime::good_market_available(
@@ -204,18 +228,36 @@ bool NativeEconomyRuntime::good_available(
 bool NativeEconomyRuntime::good_has_local_feasible_producer(
         int32_t market, int32_t good_id, bool frozen,
         int64_t &saturation_count) const {
+    std::vector<int8_t> memo(_good_ids.size(), int8_t{-1});
+    return good_has_local_feasible_producer_memo(
+        market, good_id, frozen, memo, saturation_count);
+}
+
+bool NativeEconomyRuntime::good_has_local_feasible_producer_memo(
+        int32_t market, int32_t good_id, bool frozen,
+        std::vector<int8_t> &memo, int64_t &saturation_count) const {
     if (market < 0 || market >= market_store().market_count.get() ||
         good_id < 0 || good_id >= static_cast<int32_t>(_good_ids.size())) {
         return false;
     }
+    const size_t g_idx = static_cast<size_t>(good_id);
+    if (g_idx < memo.size()) {
+        if (memo[g_idx] >= 0) return memo[g_idx] != 0;
+        if (memo[g_idx] == -2) return false; // cycle guard
+        memo[g_idx] = -2;
+    }
     if (_investment_good_type_offsets.size() != _good_ids.size() + 1 ||
         _market_cell_offsets.size() !=
             static_cast<size_t>(market_store().market_count.get() + 1)) {
+        if (g_idx < memo.size()) memo[g_idx] = 1;
         return true;
     }
-    const int32_t type_begin = _investment_good_type_offsets[static_cast<size_t>(good_id)];
-    const int32_t type_end = _investment_good_type_offsets[static_cast<size_t>(good_id) + 1];
-    if (type_begin >= type_end) return false;
+    const int32_t type_begin = _investment_good_type_offsets[g_idx];
+    const int32_t type_end = _investment_good_type_offsets[g_idx + 1];
+    if (type_begin >= type_end) {
+        if (g_idx < memo.size()) memo[g_idx] = 0;
+        return false;
+    }
     const int32_t cell_begin = _market_cell_offsets[static_cast<size_t>(market)];
     const int32_t cell_end = _market_cell_offsets[static_cast<size_t>(market) + 1];
     const auto &stock_lanes = resource_stock_lanes();
@@ -226,11 +268,69 @@ bool NativeEconomyRuntime::good_has_local_feasible_producer(
             break;
         }
     }
+    const bool use_frozen_offer = frozen && _epoch_active &&
+        _epoch_offered_supply_ema.size() == _market_signals.offered_supply_ema.size();
+    const int32_t good_count = static_cast<int32_t>(_good_ids.size());
+    const auto input_good_reachable = [&](int32_t input_good) -> bool {
+        if (input_good < 0 || input_good >= good_count) return false;
+        if (market_store().stock[market_store().index(market, input_good)] > 0) {
+            return true;
+        }
+        for (int32_t k = cell_begin; k < cell_end; ++k) {
+            const int32_t sig = market_signal_index(
+                _market_cells[static_cast<size_t>(k)], input_good);
+            if (sig < 0) continue;
+            const int64_t offered = use_frozen_offer
+                ? _epoch_offered_supply_ema[static_cast<size_t>(sig)]
+                : (sig < static_cast<int32_t>(_market_signals.offered_supply_ema.size())
+                    ? _market_signals.offered_supply_ema[static_cast<size_t>(sig)] : 0);
+            if (offered > 0) return true;
+        }
+        return good_has_local_feasible_producer_memo(
+            market, input_good, frozen, memo, saturation_count);
+    };
     for (int32_t edge = type_begin; edge < type_end; ++edge) {
         const int32_t type_id = _investment_good_type_indices[static_cast<size_t>(edge)];
         if (type_id < 0 || type_id >= static_cast<int32_t>(_building_types.size()))
             continue;
         const BuildingType &type = _building_types[static_cast<size_t>(type_id)];
+        // A manufacturing producer is only locally feasible when every strictly
+        // required input (required_q16 >= Q16_ONE) has at least one candidate
+        // that is stocked, offered, or transitively producible in this market.
+        bool inputs_ok = true;
+        if (type.input_count > 0 && type.input_begin >= 0 &&
+            type.input_begin + type.input_count <=
+                static_cast<int32_t>(_building_inputs.size())) {
+            for (int32_t i = 0; i < type.input_count; ++i) {
+                const ProductionInput &input = _building_inputs[
+                    static_cast<size_t>(type.input_begin + i)];
+                if (input.quantity <= 0 || input.required_q16 < Q16_ONE) continue;
+                bool slot_ok = false;
+                if (input.candidate_count > 0 &&
+                    input.candidate_begin >= 0 &&
+                    input.candidate_begin + input.candidate_count <=
+                        static_cast<int32_t>(_building_input_candidates.size())) {
+                    for (int32_t c = 0; c < input.candidate_count; ++c) {
+                        const int32_t cand_good = _building_input_candidates[
+                            static_cast<size_t>(input.candidate_begin + c)].good_id;
+                        if (input_good_reachable(cand_good)) {
+                            slot_ok = true;
+                            break;
+                        }
+                    }
+                } else if (input.preferred_good_id >= 0 &&
+                           input.preferred_good_id < good_count) {
+                    slot_ok = input_good_reachable(input.preferred_good_id);
+                } else {
+                    slot_ok = true;
+                }
+                if (!slot_ok) {
+                    inputs_ok = false;
+                    break;
+                }
+            }
+        }
+        if (!inputs_ok) continue;
         for (int32_t k = cell_begin; k < cell_end; ++k) {
             const int32_t cell = _market_cells[static_cast<size_t>(k)];
             if (cell < 0 || cell >= _cell_count.get()) continue;
@@ -252,9 +352,13 @@ bool NativeEconomyRuntime::good_has_local_feasible_producer(
                     }
                 }
             }
-            if (resources_ok) return true;
+            if (resources_ok) {
+                if (g_idx < memo.size()) memo[g_idx] = 1;
+                return true;
+            }
         }
     }
+    if (g_idx < memo.size()) memo[g_idx] = 0;
     return false;
 }
 
@@ -330,12 +434,8 @@ void NativeEconomyRuntime::prune_substituted_variant_scores(
     };
     const auto good_locally_producible = [&](int32_t good_id) -> bool {
         if (good_id < 0 || good_id >= good_count) return false;
-        int8_t &cached = local_feasible_cache[static_cast<size_t>(good_id)];
-        if (cached < 0) {
-            cached = good_has_local_feasible_producer(
-                market, good_id, frozen, saturation_count) ? 1 : 0;
-        }
-        return cached != 0;
+        return good_has_local_feasible_producer_memo(
+            market, good_id, frozen, local_feasible_cache, saturation_count);
     };
     const auto compute_variant_price = [&](int32_t variant_id) -> int64_t {
         if (variant_prices != nullptr && variant_id >= 0 &&

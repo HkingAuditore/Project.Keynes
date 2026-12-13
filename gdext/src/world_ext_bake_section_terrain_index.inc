@@ -164,31 +164,6 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
         t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
         return t * t * (3.0 - 2.0 * t);
     };
-    // _cyl_noise：2D 接缝包裹（fposmod + band smoothstep lerp 到 seam 均值）。
-    // phase_origin_x 必须跟调用点的 x 偏移/缩放同相位，否则 x+91.1 这类采样会把
-    // 人造 fposmod seam 移进地图内部。
-    auto cyl = [&](FastNoiseLite *nz, double x, double y,
-                   double period_scale = 1.0, double phase_origin_x = 0.0) -> double {
-        const double period = wrap_period_x * std::max(period_scale, 0.0001);
-        if (period <= 0.0001) return double(nz->get_noise_2d(x, y));
-        const double phase = fposmodd(x - phase_origin_x, period);
-        double xw = phase_origin_x + phase;
-        double base = double(nz->get_noise_2d(xw, y));
-        double band = std::min(std::max(hex_size * 8.0 * std::max(period_scale, 0.0001), 1.0), period * 0.12);
-        if (band <= 0.0001) return base;
-        double left = double(nz->get_noise_2d(phase_origin_x, y));
-        double right = double(nz->get_noise_2d(phase_origin_x + period, y));
-        double seam_avg = (left + right) * 0.5;
-        if (phase < band) {
-            double tl = smooth01(0.0, band, phase);
-            return seam_avg + (base - seam_avg) * tl;
-        }
-        if (phase > period - band) {
-            double tr = smooth01(0.0, band, period - phase);
-            return seam_avg + (base - seam_avg) * tr;
-        }
-        return base;
-    };
     const double SQRT3 = std::sqrt(3.0);
     // cube_to_world(q, r, size)
     auto cube_to_world_x = [&](int q, int r) -> double { return hex_size * SQRT3 * (double(q) + double(r) / 2.0); };
@@ -326,16 +301,21 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     auto run_rows = [&](int y_begin, int y_end) {
         for (int y = y_begin; y < y_end; ++y) {
             const double wy_base = origin_y + (double(y) + 0.5) * step_y;
+            using WarpRow = pk::WarpNoiseRow<FastNoiseLite>;
+            const WarpRow low_x(NW_LO, wy_base, 0.0, wrap_period_x, hex_size);
+            const WarpRow low_y(NW_LO, wy_base - 17.3, 31.7, wrap_period_x, hex_size);
+            const WarpRow high_x(NW_HI, wy_base + 53.7, 91.1, wrap_period_x, hex_size);
+            const WarpRow high_y(NW_HI, wy_base + 23.9, -41.5, wrap_period_x, hex_size);
             const int row = y * W;
             int row_clamp = 0;   // 本行被 clamp 的 warp 通道数（只属于该行的槽）
             for (int x = 0; x < W; ++x) {
                 const double wx_base = origin_x + (double(x) + 0.5) * step_x;
 
                 // 1. warp（双频）
-                const double warp_x = cyl(NW_LO, wx_base, wy_base);
-                const double warp_y = cyl(NW_LO, wx_base + 31.7, wy_base - 17.3, 1.0, 31.7);
-                const double hi_x = cyl(NW_HI, wx_base + 91.1, wy_base + 53.7, 1.0, 91.1) * WARP_HIGH_AMP_RATIO;
-                const double hi_y = cyl(NW_HI, wx_base - 41.5, wy_base + 23.9, 1.0, -41.5) * WARP_HIGH_AMP_RATIO;
+                const double warp_x = low_x.sample(wx_base);
+                const double warp_y = low_y.sample(wx_base);
+                const double hi_x = high_x.sample(wx_base) * WARP_HIGH_AMP_RATIO;
+                const double hi_y = high_y.sample(wx_base) * WARP_HIGH_AMP_RATIO;
                 const double wx = wx_base + (warp_x + hi_x) * warp_scale;
                 const double wy = wy_base + (warp_y + hi_y) * warp_scale;
 

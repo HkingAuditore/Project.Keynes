@@ -6,6 +6,8 @@ extends RefCounted
 ## read-only diagnostics.  The AI itself plans inside the Country authority day
 ## (worker or synchronous slice) and only emits player-equivalent commands.
 
+const GUARDED_MODEL := "res://data/country/guarded_tiny.pkml"
+const GUARDED_SHA := "65512c581ed064f441d91a03fad01dd97af47a2400ec95a1961f163840c67b31"
 const CountryAiCatalogScript = preload("res://scripts/country/country_ai_catalog.gd")
 const StartLocationProfile = preload("res://scripts/game/start_location_profile.gd")
 
@@ -38,7 +40,35 @@ func configure(world_ext: DCWorldExt, seed: int, map = null,
 	if not bool(compiled.get("ok", false)):
 		_configure_result = compiled
 		return _configure_result
-	var result: Dictionary = _world_ext.configure_country_ai(compiled.get("catalog", {}))
+	var catalog: Dictionary = compiled.get("catalog", {})
+	var policy := OS.get_environment("PK_AI_POLICY")
+	if policy.is_empty() and OS.is_debug_build() and "--country-ai-guarded" in OS.get_cmdline_args():
+		policy = "GUARDED"
+	if policy.is_empty():
+		policy = str(ProjectSettings.get_setting("keynes/country_ai/policy", "RULES"))
+	if not policy.is_empty() and policy != "RULES":
+		catalog.ai_policy = policy
+		var path := OS.get_environment("PK_AI_MODEL")
+		if policy == "GUARDED":
+			if not OS.is_debug_build():
+				return {"ok": false, "reason": "ai_guarded_debug_only"}
+			if path.is_empty():
+				path = GUARDED_MODEL
+			if FileAccess.get_sha256(path) != GUARDED_SHA:
+				return {"ok": false, "reason": "ai_guarded_model_mismatch"}
+		if path.is_empty():
+			path = str(ProjectSettings.get_setting("keynes/country_ai/model", ""))
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null or file.get_length() > 65536:
+			return {"ok": false, "reason": "ai_model_invalid"}
+		catalog.ai_model = file.get_buffer(file.get_length())
+	if OS.is_debug_build() and DisplayServer.get_name() == "headless" and OS.get_environment("PK_AI_SURVEY") == "1":
+		catalog.ai_survey = true
+	if DisplayServer.get_name() == "headless" and OS.has_environment("PK_AI_BRANCH_DAY"):
+		catalog.ai_branch_day = int(OS.get_environment("PK_AI_BRANCH_DAY"))
+		catalog.ai_branch_slot = int(OS.get_environment("PK_AI_BRANCH_SLOT"))
+		catalog.ai_branch_action = int(OS.get_environment("PK_AI_BRANCH_ACTION"))
+	var result: Dictionary = _world_ext.configure_country_ai(catalog)
 	if not bool(result.get("ok", false)):
 		_configure_result = {"ok": false, "reason": String(result.get("code", "country_ai_configure_failed"))}
 		return _configure_result
@@ -47,14 +77,16 @@ func configure(world_ext: DCWorldExt, seed: int, map = null,
 				colonization_cell_values(map))
 	if not excluded_handles.is_empty():
 		_world_ext.set_country_ai_excluded_handles(excluded_handles)
+	if policy == "GUARDED":
+		print("[country_ai] policy=GUARDED mode=%s model=Tiny sha256=%s scope=reserve_tax_100bp" % [result.mode, GUARDED_SHA.left(8)])
 	_configured = true
 	_configure_result = result
 	return result
 
 
 ## Q16 habitability per cell; negative cells are never colonization targets.
-## Only generation-time fields are read, so a restored save recomputes the same
-## values without persisting them.  Thresholds mirror start-location picking.
+## Capture once at generation. On load PKAI replaces these provisional values
+## with the saved Q16 map; climate inputs may have changed since generation.
 static func colonization_cell_values(map) -> PackedInt32Array:
 	var values := PackedInt32Array()
 	var count := int(map.is_water_arr.size())

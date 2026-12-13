@@ -12,6 +12,16 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
                                             const Dictionary &profile,
                                             int32_t cell_count, int64_t seed) {
     if (cell_count <= 0) return fail("country_cell_count_invalid");
+    // Static geography is generated before both bootstrap and cold restore.
+    // Restore skips bootstrap and must never silently interpret water as land.
+    PackedByteArray water;
+    if (profile.has("country_water_mask")) {
+        const Variant mask = profile["country_water_mask"];
+        if (mask.get_type() != Variant::PACKED_BYTE_ARRAY)
+            return fail("country_water_mask_invalid");
+        water = mask;
+        if (water.size() != cell_count) return fail("country_water_mask_size_mismatch");
+    }
     const std::vector<std::string> goods = packed_strings(catalog, "good_ids");
     const std::vector<std::string> professions =
         packed_strings(catalog, "profession_ids");
@@ -427,6 +437,7 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     _economy_asset_complete_count = 0;
     _economy_asset_ledger_failures = 0;
     _is_water.clear();
+    if (!water.is_empty()) _is_water.assign(water.ptr(), water.ptr() + cell_count);
     _report.clear();
     _report["configured"] = true;
     _report["bootstrapped"] = false;

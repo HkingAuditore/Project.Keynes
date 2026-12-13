@@ -4,6 +4,7 @@
 
 #include <godot_cpp/variant/utility_functions.hpp>
 
+#include <algorithm>
 #include <array>
 #include <limits>
 #include <string>
@@ -18,6 +19,15 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
         UtilityFunctions::printerr(String("[country ai self-test] ") + String(what));
         return false;
     };
+    CountryAiPrediction buffer{};
+    buffer[4]=buffer[5]=buffer[20]=buffer[21]=1;
+    if (!country_ai_guarded_forecast(1,buffer) || country_ai_guarded_forecast(0,buffer))
+        return fail("guarded_score");
+    for (int offset : {0,16}) for (int k=0;k<6;++k) {
+        auto unsafe=buffer;
+        unsafe[offset+k]=k==1 ? 1 : k>=4 ? 0 : -1;
+        if (country_ai_guarded_forecast(1,unsafe)) return fail("guarded_safety_veto");
+    }
     // Curves and utility composition.
     CountryAiCurve linear;
     linear.x0 = 0; linear.x1 = 100;
@@ -135,13 +145,26 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
     CountryAiRuntime c;
     std::string error;
     c.configure(catalog, error);
+    c.set_topology(neighbors, {});
     if (!c.restore(blob.data(), blob.size(), error)) return fail(error.c_str());
     if (c.state_hash() != a.state_hash()) return fail("restore_hash");
+    for (size_t offset : {size_t(4),size_t(8),size_t(9),size_t(13),blob.size()-1}) {
+        auto corrupt=blob;
+        corrupt[offset]^=1;
+        if (c.restore(corrupt.data(),corrupt.size(),error) || c.encode()!=blob)
+            return fail("pkai_corrupt_or_partial_install");
+    }
+    {
+        AiExperiment missing;
+        missing.policy=AiPolicy::HYBRID;
+        if (c.configure(catalog,error,missing) || c.encode()!=blob) return fail("missing_model");
+    }
     {
         CountryAiCatalog other = catalog;
         other.seed = catalog.seed + 1;
         CountryAiRuntime mismatched;
         mismatched.configure(other, error);
+        mismatched.set_topology(neighbors, {});
         if (mismatched.restore(blob.data(), blob.size(), error) || error != "catalog_hash_mismatch")
             return fail("catalog_mismatch_accepted");
     }
@@ -156,6 +179,31 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
     c.commit(4);
     if (a.state_hash() != c.state_hash()) return fail("restore_state_divergence");
 
+    // Compare isolated complete bundles. Day 49: tax + research + land due.
+    {
+        auto environment=digest;
+        environment.rows[0].population=300;
+        environment.rows[0].family_count=3;
+        environment.rows[0].essentials_q16=COUNTRY_AI_Q16;
+        environment.cell_population={0,250,50,0,0,0};
+        for (int arm=0;arm<=1;++arm) {
+            CountryAiRuntime branch;
+            AiExperiment experiment;
+            experiment.day=49; experiment.slot=1; experiment.action=arm;
+            branch.set_topology(neighbors,{});
+            if (!branch.configure(catalog,error,experiment) || !branch.restore(blob.data(),blob.size(),error))
+                return fail("branch_configure");
+            branch.set_mode(CountryAiMode::ACTIVE);
+            std::vector<CountryAiCommand> cmds;
+            if (!branch.plan(49,state,pod,&environment,cmds)) return fail("branch_plan");
+            const auto committed=branch.commit(49);
+            const auto records=branch.drain_records(8);
+            if (records.size()!=1 || records[0].experiment_trace.empty()) return fail("branch_trace");
+            if (!arm && (!cmds.empty() || !committed.procurement.empty() || !committed.colonization.empty()))
+                return fail("unchosen_action_leak");
+            if (arm && (cmds.empty() || committed.colonization.size()!=1)) return fail("branch_baseline");
+        }
+    }
     // Food subsidy: on above the hungry threshold, only on food building
     // types, applied as ordinary overrides, and cleared once hunger recedes.
     {
@@ -191,6 +239,45 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
         if (on != 2 || fed.country_business_tax_overrides[3] != catalog.subsidy_food_rate_bp ||
             fed.country_business_tax_overrides[4] != inherit)
             return fail("subsidy_not_applied");
+        // In the hysteresis band a targeted business cut and clearing
+        // existing food overrides may be compared as one complete bundle.
+        // Probe first without selecting it, then replay that exact arm.
+        auto joint = [&](int day, int business_bp, int arm, int &index) {
+            auto snapshot=fed;
+            snapshot.country_tax_defaults[COUNTRY_AI_TAX_KIND_COUNT+2]=business_bp;
+            auto env=hungry;
+            env.rows[0].hungry_share_q16=(catalog.subsidy_on_hungry_share_q16+
+                                         catalog.subsidy_off_hungry_share_q16)/2;
+            AiExperiment exp;
+            exp.day=day; exp.slot=1; exp.action=arm;
+            CountryAiRuntime branch;
+            branch.set_topology(neighbors,{});
+            if (!branch.configure(catalog,error,exp) || !branch.restore(blob.data(),blob.size(),error)) return false;
+            branch.set_mode(CountryAiMode::ACTIVE);
+            std::vector<CountryAiCommand> commands;
+            if (!branch.plan(day,snapshot,pod,&env,commands)) return false;
+            branch.commit(day);
+            const auto records=branch.drain_records(8);
+            if (records.size()!=1) return false;
+            const auto &trace=records[0].experiment_trace;
+            const auto pos=trace.find(";6 ");
+            const int count=int(std::count(trace.begin(),trace.end(),';'));
+            if (count<1 || count>16) return false;
+            index=pos==std::string::npos ? -1 : int(std::count(trace.begin(),trace.begin()+pos,';'));
+            if (!arm) return commands.empty();
+            if (index!=arm) return false;
+            int cuts=0,cleared=0;
+            for (const auto &cmd:commands) {
+                if (cmd.opcode==11 && cmd.tax_kind==2 && cmd.tax_rate_bp==business_bp-200) ++cuts;
+                if (cmd.opcode==13 && cmd.tax_kind==2) ++cleared;
+            }
+            return cuts==1 && cleared==2;
+        };
+        int option=-1,selected=-1;
+        if (!joint(49,1000,0,option) || option<1 || !joint(49,1000,option,selected))
+            return fail("joint_business_subsidy");
+        if (!joint(4,1000,0,option) || option!=-1 || !joint(49,0,0,option) || option!=-1)
+            return fail("joint_business_ineligible");
         hungry.rows[0].hungry_share_q16 = 0;
         if (!s.plan(9, fed, pod, &hungry, cmds)) return fail("subsidy_off_plan");
         s.commit(9);

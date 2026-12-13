@@ -1178,7 +1178,8 @@ void fragment() {
 		out_color = vec4(vec3(out_color.a), 1.0);
 	} else if (fog_debug_view == 3) {
 		// (c) 显示用 k（三格锐化权重混合后的知识度）：R
-		out_color = vec4(fog_k_debug, 0.0, 0.0, 1.0);
+		// Quantize the diagnostic channel explicitly before driver dithering.
+		out_color = vec4(round(fog_k_debug * 255.0) / 255.0, 0.0, 0.0, 1.0);
 	}
 #endif
 

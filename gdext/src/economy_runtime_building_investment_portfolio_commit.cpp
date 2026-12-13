@@ -59,6 +59,27 @@ NativeEconomyRuntime::investment_preflight_portfolio(
     // 买更贵的替代品。用与下单完全一致的顺序和库存重算发票，超出资金
     // 包络就把批量收窄（可以收到零，视作这次不投），把矛盾解决在改动
     // 人口和资金之前，而不是留给下面的兜底断言。
+    // Track sponsor population reserved by earlier profession-transition legs
+    // so a later leg sharing the same sponsor is trimmed to the remaining head
+    // count BEFORE material planning instead of being zeroed out at commit.
+    std::vector<std::pair<int32_t, int64_t>> reserved_sponsor_pop;
+    reserved_sponsor_pop.reserve(static_cast<size_t>(portfolio_size));
+    auto sponsor_reserved = [&](int32_t sponsor_slot) -> int64_t {
+        for (const auto &entry : reserved_sponsor_pop) {
+            if (entry.first == sponsor_slot) return entry.second;
+        }
+        return 0;
+    };
+    auto add_sponsor_reserved = [&](int32_t sponsor_slot, int64_t delta) {
+        if (delta <= 0) return;
+        for (auto &entry : reserved_sponsor_pop) {
+            if (entry.first == sponsor_slot) {
+                entry.second = saturating_add(entry.second, delta, _saturation_count);
+                return;
+            }
+        }
+        reserved_sponsor_pop.push_back({sponsor_slot, delta});
+    };
     for (int32_t i = 0; i < portfolio_size; ++i) {
         Candidate &candidate = portfolio[i];
         if (candidate.plan.allocated_count <= 0) continue;
@@ -71,6 +92,38 @@ NativeEconomyRuntime::investment_preflight_portfolio(
                 _building_types[candidate.plan.type_id].owner_profession_id) {
             error = "building_investment_catalog_preflight_drift";
             return InvestmentPreflightResult::Fatal;
+        }
+        const bool preflight_transition =
+            candidate.plan.sponsor >= 0 &&
+            candidate.plan.sponsor < static_cast<int32_t>(
+                population_store().active.size()) &&
+            population_store().active[candidate.plan.sponsor] != 0 &&
+            static_cast<int32_t>(
+                population_store().signature_id[candidate.plan.sponsor]) !=
+                candidate.plan.owner_signature_id;
+        const int64_t preflight_owners_per_building =
+            candidate.plan.owner_population_per_building > 0
+                ? candidate.plan.owner_population_per_building
+                : std::max<int64_t>(1,
+                    _building_types[candidate.plan.type_id].owner_slots_per_building);
+        if (preflight_transition) {
+            const int64_t live_pop = std::max<int64_t>(
+                0, population_store().population[candidate.plan.sponsor]);
+            const int64_t movable_total = is_merchant_slot(candidate.plan.sponsor)
+                ? std::max<int64_t>(0, live_pop - 1)
+                : live_pop;
+            const int64_t remaining_pop = std::max<int64_t>(
+                0, movable_total - sponsor_reserved(candidate.plan.sponsor));
+            const int64_t max_by_pop =
+                remaining_pop / preflight_owners_per_building;
+            if (max_by_pop < candidate.plan.allocated_count) {
+                candidate.plan.allocated_count = max_by_pop;
+                ++_building_investment_owner_population_limited;
+                if (candidate.plan.allocated_count <= 0) {
+                    commit_material_plans[i] = ConstructionMaterialPlan{};
+                    continue;
+                }
+            }
         }
         const int64_t funded_per_building = saturating_add(
             candidate.plan.funding_capital, candidate.plan.merchant_credit,
@@ -130,6 +183,11 @@ NativeEconomyRuntime::investment_preflight_portfolio(
                 funded_per_building, _saturation_count)) {
             error = "building_investment_cost_preflight_drift";
             return InvestmentPreflightResult::Fatal;
+        }
+        if (preflight_transition && candidate.plan.allocated_count > 0) {
+            add_sponsor_reserved(candidate.plan.sponsor,
+                saturating_mul(candidate.plan.allocated_count,
+                    preflight_owners_per_building, _saturation_count));
         }
     }
 

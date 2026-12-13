@@ -142,10 +142,12 @@
         publish_cumulative_breakdown_ms[key.c_str()] = _publish_phase_ms[phase];
         publish_cumulative_breakdown_work[key.c_str()] = _publish_phase_work[phase];
     }
-    publish_breakdown_ms["aggregate_publish.class_opinion"] =
-        _class_opinion_ms;
-    publish_breakdown_work["aggregate_publish.class_opinion"] =
-        static_cast<int64_t>(_last_class_opinion_slots_scanned);
+    // Class opinion is nested in commit_finalize. Its last measurement
+    // persists across slices, but the additive breakdown must not repeat it.
+    const double opinion_slice_ms = std::min(_publish_commit_finalize_slice_ms, _class_opinion_ms);
+    publish_breakdown_ms["aggregate_publish.class_opinion"] = opinion_slice_ms;
+    publish_breakdown_work["aggregate_publish.class_opinion"] = opinion_slice_ms > 0.0
+        ? static_cast<int64_t>(_last_class_opinion_slots_scanned) : 0;
     const size_t trade_init_phase = static_cast<size_t>(PublishPhase::TRADE_INIT);
     if (_publish_slice_phase_ms[trade_init_phase] > 0.0 &&
         _executed_substage.rfind("trade_init.", 0) == 0) {
@@ -163,7 +165,7 @@
     publish_breakdown_ms["aggregate_publish.commit_prepare"] =
         _publish_commit_prepare_slice_ms;
     publish_breakdown_ms["aggregate_publish.commit_finalize"] =
-        _publish_commit_finalize_slice_ms;
+        _publish_commit_finalize_slice_ms - opinion_slice_ms;
     {
         const double commit_sub_ms = _publish_commit_cells_slice_ms +
             _publish_commit_prepare_slice_ms + _publish_commit_finalize_slice_ms;
@@ -319,6 +321,13 @@
     out["city_factor_shard_cursor"] = _city_factor_shard_cursor;
     out["city_factor_shard_cells"] = CITY_FACTOR_SHARD_CELLS;
     out["city_factor_work_cells"] = _city_factor_work_cells;
+    const size_t consumption_width = _need_ids.size() + _good_ids.size();
+    out["city_consumption_cache_rows"] = static_cast<int64_t>(consumption_width == 0 ? 0 :
+        (_epoch_cell_need_consumption_factor_q16.size() +
+         _epoch_cell_good_consumption_factor_q16.size()) / consumption_width);
+    out["city_consumption_cache_bytes"] = static_cast<int64_t>(sizeof(int32_t) *
+        (_epoch_cell_need_consumption_factor_q16.capacity() +
+         _epoch_cell_good_consumption_factor_q16.capacity()));
     // Cells ACTUALLY processed by the last pass. `city_factor_work_cells` above
     // only moves when collect runs, so on a version-gate short-circuit it keeps
     // reporting the previous pass's size -- which is how a "2000 cells in

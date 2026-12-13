@@ -10,16 +10,30 @@ extends Node2D
 
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
 const TagTexture: Texture2D = preload("res://assets/ui/paper_aux_v1/cut_tag_v1.tres")
+const SHADER_PATH: String = "res://shaders/district_border.gdshader"
 
 # 区划纸签压过填色(5)与悬停(8)，留在选中高亮(10)和战争迷雾(12)之下。
 # 聚落地名在 HUD 上合成，画面上仍盖住这些纸签。
 const DISTRICT_BANNER_Z_INDEX: int = 9
 
 const MITER_INSET_RATIO: float = 0.57735027
-const SEAM_WIDTH_RATIO: float = 0.22
-const FOREIGN_SEAM_WIDTH_RATIO: float = 0.09
-const BEVEL_WIDTH_RATIO: float = 0.52
-const FOREIGN_BEVEL_WIDTH_RATIO: float = 0.18
+const RIBBON_WIDTH_RATIO: float = 0.55
+const OUTER_BLEED_RATIO: float = 0.14
+
+# 内部省界单侧屏幕半宽（双侧合计约 2.3px @ zoom=1，随缩放轻微增长并夹限），
+# 始终比外圈国界（CountryBorderLayer）更细、更克制。
+const SEAM_SCREEN_HALF_WIDTH: float = 1.15
+const SEAM_WIDTH_ZOOM_EXP: float = 0.20
+const SEAM_SCREEN_HALF_MIN: float = 0.75
+const SEAM_SCREEN_HALF_MAX: float = 1.75
+const SEAM_WORLD_CAP_RATIO: float = 0.08
+
+# 省内侧柔和的水彩收边宽度（屏幕空间次线性缩放，并限制不超过六角半径的 24%）。
+const BEVEL_SCREEN_WIDTH: float = 3.8
+const BEVEL_WIDTH_ZOOM_EXP: float = 0.24
+const BEVEL_SCREEN_MIN: float = 2.2
+const BEVEL_SCREEN_MAX: float = 6.5
+const BEVEL_WORLD_CAP_RATIO: float = 0.24
 
 const SEAT_ICON_RATIO: float = 1.30
 const FOREIGN_SEAT_ICON_RATIO: float = 0.62
@@ -32,10 +46,6 @@ const BANNER_DOT_W: float = 10.0
 const BANNER_EXPAND_X: float = 11.0
 const BANNER_EXPAND_Y: float = 13.0
 const BANNER_SEAT_CLEARANCE_RATIO: float = 1.38
-
-const SEAM_COLOR := Color(0.15, 0.10, 0.06, 0.92)
-const UNCOVERED_SEAM_COLOR := Color(0.28, 0.22, 0.16, 0.60)
-const FOREIGN_SEAM_COLOR := Color(0.15, 0.14, 0.13, 0.24)
 
 const FOREIGN_PIN_COLOR := Color(0.46, 0.43, 0.39, 0.30)
 
@@ -131,6 +141,7 @@ class _SealCanvas extends Node2D:
 
 
 var _border_mesh_inst: MeshInstance2D
+var _shader_mat: ShaderMaterial
 var _seal_canvas: _SealCanvas
 var _label_canvas: _LabelCanvas
 var _wrap_period_x: float = 0.0
@@ -138,8 +149,10 @@ var _has_geometry: bool = false
 var _border_edge_count: int = 0
 var _capital_star_count: int = 0
 var _cached_topology_hash: int = -1
-var _cached_hex_size: float = -1.0
+var _cached_hex_size: float = 22.0
 var _cached_wrap_x: float = -1.0
+var _last_pushed_seam_w: float = -1.0
+var _last_pushed_bevel_w: float = -1.0
 
 static func palette_color(bucket: int) -> Color:
 	return Palette.color_for_bucket(bucket)
@@ -148,6 +161,13 @@ static func palette_color(bucket: int) -> Color:
 func _ready() -> void:
 	visible = false
 	_ensure_nodes()
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if not visible or _shader_mat == null:
+		return
+	_push_border_widths()
 
 
 func _ensure_nodes() -> void:
@@ -155,7 +175,16 @@ func _ensure_nodes() -> void:
 		return
 	_border_mesh_inst = MeshInstance2D.new()
 	_border_mesh_inst.name = "DistrictBorderMesh"
+	_border_mesh_inst.texture = CountryBorderLayer.get_white_texture()
 	add_child(_border_mesh_inst)
+
+	var sh := load(SHADER_PATH) as Shader
+	if sh != null:
+		_shader_mat = ShaderMaterial.new()
+		_shader_mat.shader = sh
+		_border_mesh_inst.material = _shader_mat
+	else:
+		push_warning("DataOverlayDistrictBorders: failed to load shader '%s'" % SHADER_PATH)
 
 	_seal_canvas = _SealCanvas.new()
 	_seal_canvas.name = "DistrictSeatSeals"
@@ -254,16 +283,13 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 	if _wrap_period_x > 0.0001:
 		tile_offsets = PackedFloat32Array([-_wrap_period_x, 0.0, _wrap_period_x])
 
-	var seam_w := hs * SEAM_WIDTH_RATIO
-	var seam_miter := seam_w * MITER_INSET_RATIO
-	var f_seam_w := hs * FOREIGN_SEAM_WIDTH_RATIO
-	var f_seam_miter := f_seam_w * MITER_INSET_RATIO
-	var bevel_w := hs * BEVEL_WIDTH_RATIO
-	var bevel_miter := bevel_w * MITER_INSET_RATIO
-	var f_bevel_w := hs * FOREIGN_BEVEL_WIDTH_RATIO
-	var f_bevel_miter := f_bevel_w * MITER_INSET_RATIO
+	var ribbon_w := hs * RIBBON_WIDTH_RATIO
+	var ribbon_miter := ribbon_w * MITER_INSET_RATIO
+	var bleed := ribbon_w * OUTER_BLEED_RATIO
+	var bleed_miter := bleed * MITER_INSET_RATIO
 
 	var b_verts := PackedVector2Array()
+	var b_uvs := PackedVector2Array()
 	var b_colors := PackedColorArray()
 	var b_indices := PackedInt32Array()
 	var edge_count := 0
@@ -293,9 +319,6 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 				base_col = Color(lerpf(luma, base_col.r, 0.15) * 0.35,
 					lerpf(luma, base_col.g, 0.15) * 0.35,
 					lerpf(luma, base_col.b, 0.15) * 0.35, 1.0)
-			var bevel_alpha := 0.16 if is_for else 0.82
-			var bevel_inner_col := Color(base_col.r * 0.42, base_col.g * 0.42, base_col.b * 0.42, bevel_alpha)
-			var bevel_fade_col := Color(base_col.r * 0.42, base_col.g * 0.42, base_col.b * 0.42, 0.0)
 
 			var center: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, hs) + tile_shift
 			if is_primary_tile and not is_for and did > 0:
@@ -308,10 +331,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 				bucket_by_did[did] = bucket
 
 			var base_n := idx * 6
-			var bw := f_bevel_w if is_for else bevel_w
-			var bm := f_bevel_miter if is_for else bevel_miter
-			var sw := f_seam_w if is_for else seam_w
-			var sm := f_seam_miter if is_for else seam_miter
+			var has_bevel := did > 0
 
 			for d in range(6):
 				var nb := int(neighbors[base_n + d])
@@ -319,6 +339,10 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 				var nb_did := int(cell_dids[nb]) if (nb_valid and nb < cell_dids.size()) else -1
 				var nb_owner := int(cell_owners[nb]) if (nb_valid and nb < cell_owners.size()) else -1
 				if nb_valid and nb_owner == owner and nb_did == did:
+					continue
+
+				var is_internal_border := nb_valid and nb_owner == owner and nb_did != did
+				if not has_bevel and not is_internal_border:
 					continue
 
 				var va := (6 - d) % 6
@@ -330,23 +354,37 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 					continue
 				var along := edge_vec / edge_len
 				var inward := (center - (p0 + p1) * 0.5).normalized()
+				var inset := inward * ribbon_w
+				var out_off := inward * bleed
+				var a0 := p0 - out_off - along * bleed_miter
+				var a1 := p1 - out_off + along * bleed_miter
+				var b0 := p0 + inset + along * ribbon_miter
+				var b1 := p1 + inset - along * ribbon_miter
 
-				if did > 0:
-					var q0 := p0 + inward * bw + along * bm
-					var q1 := p1 + inward * bw - along * bm
-					_append_quad(b_verts, b_colors, b_indices,
-						p0, p1, q0, q1,
-						bevel_inner_col, bevel_inner_col, bevel_fade_col, bevel_fade_col)
+				var local_mode := (1 if is_internal_border else 0) if has_bevel else 2
+				var style_mode := local_mode + (3 if is_for else 0)
+				var vcol := Color(base_col.r, base_col.g, base_col.b, float(style_mode) / 7.0)
+				var phase_off := _edge_seed(idx, d) * 100.0
 
-				var is_internal_border := nb_valid and nb_owner == owner and nb_did != did
+				var base_v := b_verts.size()
+				b_verts.append(a0)
+				b_verts.append(a1)
+				b_verts.append(b1)
+				b_verts.append(b0)
+				b_uvs.append(Vector2(phase_off - bleed_miter, -bleed))
+				b_uvs.append(Vector2(phase_off + edge_len + bleed_miter, -bleed))
+				b_uvs.append(Vector2(phase_off + edge_len - ribbon_miter, ribbon_w))
+				b_uvs.append(Vector2(phase_off + ribbon_miter, ribbon_w))
+				for _k in range(4):
+					b_colors.append(vcol)
+				b_indices.append(base_v)
+				b_indices.append(base_v + 1)
+				b_indices.append(base_v + 2)
+				b_indices.append(base_v)
+				b_indices.append(base_v + 2)
+				b_indices.append(base_v + 3)
+
 				if is_internal_border:
-					var s0 := p0 + inward * sw + along * sm
-					var s1 := p1 + inward * sw - along * sm
-					var seam_col := FOREIGN_SEAM_COLOR if is_for \
-						else (SEAM_COLOR if (did > 0 or nb_did > 0) else UNCOVERED_SEAM_COLOR)
-					_append_quad(b_verts, b_colors, b_indices,
-						p0, p1, s0, s1,
-						seam_col, seam_col, seam_col, seam_col)
 					edge_count += 1
 
 	if b_verts.size() > 0:
@@ -354,6 +392,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 		var b_arrays := []
 		b_arrays.resize(Mesh.ARRAY_MAX)
 		b_arrays[Mesh.ARRAY_VERTEX] = b_verts
+		b_arrays[Mesh.ARRAY_TEX_UV] = b_uvs
 		b_arrays[Mesh.ARRAY_COLOR] = b_colors
 		b_arrays[Mesh.ARRAY_INDEX] = b_indices
 		b_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b_arrays)
@@ -442,33 +481,46 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 	_cached_topology_hash = topo_hash
 	_cached_hex_size = hs
 	_cached_wrap_x = _wrap_period_x
+	_last_pushed_seam_w = -1.0
+	_last_pushed_bevel_w = -1.0
 	visible = _has_geometry
+	_push_border_widths()
 	stats["edges"] = edge_count
 	stats["stars"] = star_count
 	return stats
 
 
-static func _append_quad(
-	verts: PackedVector2Array,
-	colors: PackedColorArray,
-	indices: PackedInt32Array,
-	p0: Vector2, p1: Vector2, q0: Vector2, q1: Vector2,
-	c_p0: Color, c_p1: Color, c_q0: Color, c_q1: Color
-) -> void:
-	var base := verts.size()
-	verts.append(p0)
-	verts.append(p1)
-	verts.append(q1)
-	verts.append(q0)
-	colors.append(c_p0)
-	colors.append(c_p1)
-	colors.append(c_q1)
-	colors.append(c_q0)
-	indices.append(base)
-	indices.append(base + 1)
-	indices.append(base + 2)
-	indices.append(base)
-	indices.append(base + 2)
-	indices.append(base + 3)
+func _push_border_widths() -> void:
+	if _shader_mat == null:
+		return
+	var zoom := 1.0
+	var vp := get_viewport()
+	if vp != null:
+		zoom = maxf(0.0001, vp.get_canvas_transform().get_scale().x)
+	var hs := maxf(1.0, _cached_hex_size)
+	var ribbon_w := hs * RIBBON_WIDTH_RATIO
+
+	var seam_px := clampf(
+		SEAM_SCREEN_HALF_WIDTH * pow(zoom, SEAM_WIDTH_ZOOM_EXP),
+		SEAM_SCREEN_HALF_MIN, SEAM_SCREEN_HALF_MAX)
+	var seam_w := clampf(seam_px / zoom, 0.12, minf(hs * SEAM_WORLD_CAP_RATIO, ribbon_w * 0.45))
+
+	var bevel_px := clampf(
+		BEVEL_SCREEN_WIDTH * pow(zoom, BEVEL_WIDTH_ZOOM_EXP),
+		BEVEL_SCREEN_MIN, BEVEL_SCREEN_MAX)
+	var bevel_w := clampf(bevel_px / zoom, seam_w * 1.4, minf(hs * BEVEL_WORLD_CAP_RATIO, ribbon_w * 0.92))
+
+	if absf(seam_w - _last_pushed_seam_w) >= 0.001:
+		_last_pushed_seam_w = seam_w
+		_shader_mat.set_shader_parameter("seam_world_width", seam_w)
+	if absf(bevel_w - _last_pushed_bevel_w) >= 0.001:
+		_last_pushed_bevel_w = bevel_w
+		_shader_mat.set_shader_parameter("bevel_world_width", bevel_w)
+
+
+static func _edge_seed(idx: int, dir: int) -> float:
+	var h: int = (idx * 6 + dir) * 2654435761
+	h = (h ^ (h >> 15)) & 0xFFFFFF
+	return float(h) / 16777215.0
 
 

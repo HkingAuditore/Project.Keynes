@@ -19,10 +19,10 @@ static func _render_quality_setting() -> String:
 	return "auto"
 
 static func _terrain_material_size() -> int:
+	# Web LOW skips the array. All sampling tiers share one export, including
+	# live upgrades while the saved quality is still LOW.
 	if OS.has_feature("web"):
-		var q := _render_quality_setting()
-		var use_mobile := q == "low" or (q == "auto" and DCFeatureFlags.is_mobile_web())
-		return TERRAIN_MATERIAL_SIZE_MOBILE if use_mobile else TERRAIN_MATERIAL_SIZE_DESKTOP
+		return TERRAIN_MATERIAL_SIZE_DESKTOP
 	return TERRAIN_MATERIAL_SIZE_MOBILE if OS.has_feature("mobile") else TERRAIN_MATERIAL_SIZE_DESKTOP
 
 static func _hm_max_dim() -> int:
@@ -295,12 +295,54 @@ var _wf_diag_total_cells: int = 0   # cell_pixel_lists.size()，最近一次记�
 const PREBAKED_LOADING_DIR := "res://assets/textures/loading_prebaked_v1/"
 const PrebakedResourceRequest = preload("res://scripts/game/loading_resource_request.gd")
 static var _prebaked_images: Dictionary = {}
-static func prepare_shared_materials_async(frame_gate = null) -> void:
+# LOW does not sample the array. Web shares its LOW program with higher
+# settings, so use the runtime quality policy, never the shader prefix.
+static func _defer_terrain_materials() -> bool:
+	var limited := DCFeatureFlags.is_limited_render_platform()
+	if not limited and not OS.has_feature("web"):
+		return false
+	var quality := _render_quality_setting()
+	return quality == "low" or (quality == "auto" and limited)
+
+static func _bind_terrain_materials(world: WorldData) -> void:
+	# [terrain-material-tiles] Shared static material array. B 方案起固定 5 层
+	# （0..3 原材质族 + 4=micro，见 _build_terrain_material_tex）。A missing import /
+	# unsupported array allocation / mipmap failure is non-fatal: the renderer keeps
+	# terrain_material_tex_bound=false and uses the old 2D micro path.
+	var terrain_material_size := _terrain_material_size()
+	if world.terrain_material_deferred:
+		world.terrain_material_tex = null
+	elif _terrain_materials_supported():
+		world.terrain_material_tex = get_or_build_shared_terrain_material_tex(terrain_material_size)
+	else:
+		world.terrain_material_tex = null
+		_shared_terrain_material_error_by_size[terrain_material_size] = "unsupported"
+	world.terrain_material_tex_bound = world.terrain_material_tex != null
+	if world.terrain_material_tex_bound:
+		# e2e 对账用：material array 层数（B 方案期望 5；micro 源缺失时会退回 4 层）。
+		print("[terrain-material-tiles] layers=%d target=%d micro_layer=%d" % [
+			world.terrain_material_tex.get_layers(),
+			terrain_material_size,
+			TERRAIN_MATERIAL_MICRO_LAYER if world.terrain_material_tex.get_layers() >= 5 else -1])
+	elif world.terrain_material_deferred:
+		print("[terrain-material-tiles] deferred for low quality")
+	else:
+		print("[terrain-material-tiles] disabled (%s)" %
+			shared_terrain_material_error(terrain_material_size))
+
+static func ensure_terrain_materials(world: WorldData, quality: int) -> bool:
+	if world == null or not world.terrain_material_deferred or quality <= 0:
+		return false
+	world.terrain_material_deferred = false
+	_bind_terrain_materials(world)
+	return world.terrain_material_tex_bound
+
+static func prepare_shared_materials_async(frame_gate = null, include_terrain := true) -> void:
 	var paths: Array[String] = []
 	if _shared_noise_tex == null:
 		paths.append(PREBAKED_LOADING_DIR + "noise_rgba.res")
 	var target := _terrain_material_size()
-	if not _shared_terrain_material_tex_by_size.has(target):
+	if include_terrain and not _shared_terrain_material_tex_by_size.has(target):
 		for i in TERRAIN_MATERIAL_TEXTURE_PATHS.size():
 			paths.append(PREBAKED_LOADING_DIR + "material_%d_%d.res" % [target, i])
 	if paths.is_empty() or (frame_gate != null and frame_gate.canceled):

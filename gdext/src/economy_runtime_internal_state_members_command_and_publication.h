@@ -99,8 +99,8 @@
     std::vector<uint32_t> _building_technology_practice_masks;
     std::array<int32_t, 28> _breakthrough_signal_ids{};
     int32_t _bio_maize_signal_id = -1;
-    std::array<int32_t, 8> _metal_resource_signal_ids{
-        -1, -1, -1, -1, -1, -1, -1, -1};
+    std::array<int32_t, 7> _metal_resource_signal_ids{
+        -1, -1, -1, -1, -1, -1, -1};
     std::vector<uint64_t> _research_signal_prefix_masks;
     int32_t _research_signal_prefix_words = 0;
     int32_t _abundant_mountain_landform_id = -1;

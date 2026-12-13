@@ -190,6 +190,7 @@ func _check_segment_memory_and_focus(failures: PackedStringArray) -> void:
 	var requests: Array = []
 	panel.object_details_requested.connect(func(request: Dictionary) -> void:
 		requests.append(request))
+	panel.set_model_for_selection({"cell_index": 3, "tabs": [], "categories": {}})
 	panel.set_model_for_selection(_model(3))
 	await process_frame
 	if panel.current_tab() != "overview":
@@ -205,8 +206,14 @@ func _check_segment_memory_and_focus(failures: PackedStringArray) -> void:
 	await process_frame
 	if panel.economy_segment() != "buildings":
 		failures.append("economy segment was forgotten when the cell changed")
+	if panel.current_tab() != "economy":
+		failures.append("switching cells lost the selected economy tab")
+	var limited := _model(10)
+	limited.tabs.pop_back()
+	panel.set_model_for_selection(limited)
 	if panel.current_tab() != "overview":
-		failures.append("clicking the next cell did not open 总览")
+		failures.append("a missing tab did not fall back to the settled cell overview")
+	panel.set_model_for_selection(_model(9))
 	var capital := OverviewScript.find_district_record([
 		{"district_id": 3, "center_cell": 9, "is_capital": true, "name_override": "",
 			"cells": PackedInt32Array()},

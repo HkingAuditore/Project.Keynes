@@ -99,6 +99,7 @@ func _run() -> void:
 		failures.append("50 refreshes interrupted a held row click: visibility=%d requests=%d" % [
 			visibility_changes[0], requests.size()])
 	await _capture_if_requested("population")
+	_check_sparse_resources(failures, stage)
 	await _check_other_lists(failures, stage)
 	await _check_async_retry(failures, panel, stage)
 	_finish_lifecycle(failures, stage)
@@ -187,3 +188,42 @@ func _finish_lifecycle(failures: PackedStringArray, stage: Control) -> void:
 		push_error("[inspector-refresh-lifecycle] FAIL: %s" % failure)
 	print("[inspector-refresh-lifecycle] %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	quit(0 if failures.is_empty() else 1)
+
+
+class CountingResources extends ResourceList:
+	var writes := 0
+
+	func _apply_row(refs: Dictionary, data: Dictionary) -> void:
+		writes += 1
+		super._apply_row(refs, data)
+
+
+func _check_sparse_resources(failures: PackedStringArray, stage: Control) -> void:
+	var list := CountingResources.new()
+	stage.add_child(list)
+	var rows: Array = _resource_category(0.0).resource_rows
+	for i in rows.size():
+		rows[i].visible = i == 5 or i == 8
+	list.set_rows(rows)
+	if list.get_child_count() != rows.size() or list.writes != 2:
+		failures.append("expected stable controls and one write per visible resource")
+	var first: Button = list._row_refs.resource_5.button
+	var requested := []
+	list.details_requested.connect(func(payload: Dictionary): requested.append(payload.row_id))
+	list.set_selected("resource_2")
+	rows[2].visible = true
+	rows[5].value = "updated"
+	list.update_rows(rows)
+	if list.get_child_count() != rows.size() or list.writes != 5 or list._row_refs.resource_2.panel.get_index() != 2 \
+			or not list._row_refs.resource_2.button.button_pressed:
+		failures.append("newly visible resource lost its rank or selection")
+	if first != list._row_refs.resource_5.button or list._row_refs.resource_5.value.text != "updated":
+		failures.append("updating other entries replaced a visible button or missed its data")
+	first.pressed.emit()
+	if requested != ["resource_5"]:
+		failures.append("resource button lost its original id")
+	rows[2].visible = false
+	list.update_rows(rows)
+	if list._row_refs.resource_2.panel.visible:
+		failures.append("depleted resource remained visible")
+	list.queue_free()

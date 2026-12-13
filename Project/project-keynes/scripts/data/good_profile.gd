@@ -60,10 +60,10 @@ extends Resource
 @export_range(0, 7864320, 1) var household_savings_threshold_months_q16: int = 65536
 @export var demand_ema_alpha_q16: int = 16384
 @export_range(0, 262144, 1) var inventory_target_ratio_q16: int = 65536
-@export var inventory_weight_q16: int = 32768
-@export var shortage_weight_q16: int = 65536
-@export var excess_demand_weight_q16: int = 8192
-@export var cost_anchor_weight_q16: int = 16384
+@export var inventory_weight_q16: int = 16384
+@export var shortage_weight_q16: int = 45875
+@export var excess_demand_weight_q16: int = 29491
+@export var cost_anchor_weight_q16: int = 22938
 @export var inactive_reversion_weight_q16: int = 8192
 @export var business_demand_ema_alpha_q16: int = 8192
 @export var supply_ema_alpha_q16: int = 8192

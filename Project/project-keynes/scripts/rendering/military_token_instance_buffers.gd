@@ -6,6 +6,7 @@ static func _ensure_capacity(layer: MilitaryArmyTokenLayer, count: int) -> void:
 	var cap := maxi(count, MilitaryArmyTokenLayer.INSTANCE_CAP)
 	if layer._ax.size() >= cap:
 		return
+	var old_capacity := layer._ax.size()
 	layer._ax.resize(cap)
 	layer._ay.resize(cap)
 	layer._fx.resize(cap)
@@ -21,6 +22,7 @@ static func _ensure_capacity(layer: MilitaryArmyTokenLayer, count: int) -> void:
 	layer._vis.resize(cap)
 	layer._hidden.resize(cap)
 	layer._position_initialized.resize(cap)
+	layer._animated_mask.resize(cap)
 	layer._row.resize(cap)
 	layer._handle.resize(cap)
 	layer._state.heading.resize(cap)
@@ -36,13 +38,13 @@ static func _ensure_capacity(layer: MilitaryArmyTokenLayer, count: int) -> void:
 	layer._formed_dx.resize(cap * 5)
 	layer._formed_dy.resize(cap * 5)
 	layer._formed_scale.resize(cap * 5)
-	for index in range(cap):
+	for index in range(old_capacity, cap):
 		layer._row[index] = -1
 		layer._state.formed_start[index] = -1
 		layer._formed_count[index] = 0
 		layer._attack_started[index] = -1.0
 		layer._hit_started[index] = -1.0
-	for index in range(cap * 5):
+	for index in range(old_capacity * 5, cap * 5):
 		layer._state.formed_proto[index] = 0
 		layer._formed_dx[index] = 0.0
 		layer._formed_dy[index] = 0.0
@@ -68,6 +70,7 @@ static func _camera_x(layer: MilitaryArmyTokenLayer) -> float:
 
 static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 	layer._ensure_capacity(count)
+	layer._animated_rows.clear()
 	layer._sync_cues(feed, false)
 	var ref_x := layer._camera_x()
 	var started := Time.get_ticks_usec()
@@ -106,6 +109,9 @@ static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 			layer._tx[i] = to.x
 			layer._ty[i] = to.y
 			layer._t0[i] = layer._wall_time
+		layer._animated_mask[i] = int(moved_now or layer._attack_started[i] >= 0.0 or layer._hit_started[i] >= 0.0)
+		if layer._animated_mask[i]:
+			layer._animated_rows.append(i)
 		layer._position_initialized[i] = 1
 	layer._army_count = count
 	layer._dirty = true

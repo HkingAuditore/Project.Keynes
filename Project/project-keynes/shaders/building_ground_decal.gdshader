@@ -5,9 +5,9 @@ render_mode unshaded;
 // shader_quality.gdshaderinc, so they never received MOBILE_QUALITY_LOW.
 // Without it the LOW branch of terrain_horizon.gdshaderinc does not apply and
 // the gi_horizon_lut dynamic-array loop (8 iterations x 4 taps) is not DCE'd,
-// which made the first compile 15-22 s in the browser. On web terrain_horizon_tex
-// is always null, and the LOW branch builds the same neutral struct as the
-// unbound-early-out branch, so the image is bit-identical.
+// which made the first compile 15-22 s in the browser. Web bakes a horizon
+// texture. Desktop Web drops the local evaluation only when the shared
+// lighting composite has actually been drawn and bound.
 #define MOBILE_QUALITY_LOW
 #endif
 
@@ -185,6 +185,17 @@ void fragment() {
 	float snow_hold = 1.0;
 	vec3 emit = vec3(0.0);
 	vec2 q = p + seed * 53.0;
+#ifdef PK_WEB_BUILDING_MIN
+	// Earth plazas, gardens and stone rings share the same noise frequency.
+	// Keep one three-octave evaluation in the generated WebGL program.
+	float earth_grain = 0.0;
+	if (kind == BG_GARDEN || kind == BG_STONE_RING
+			|| (kind == BG_PLAZA && (era < 1.5 || v_param.x < 0.2))) {
+		earth_grain = bf_fbm(q * 2.0);
+	}
+#else
+#define earth_grain bf_fbm(q * 2.0)
+#endif
 
 	if (kind == BG_PLAZA) {
 		float r = v_half.x / 1.25;
@@ -192,7 +203,7 @@ void fragment() {
 		a = 1.0 - smoothstep(-0.25 * r, 0.12 * r, d);
 		float wealth = v_param.x;
 		if (era < 1.5 || wealth < 0.2) {
-			c = vec3(0.45, 0.37, 0.27) * (0.85 + 0.25 * bf_fbm(q * 2.0));
+			c = vec3(0.45, 0.37, 0.27) * (0.85 + 0.25 * earth_grain);
 		} else if (era < 6.0) {
 			c = vec3(0.53, 0.49, 0.42);
 			vec2 cq = q * vec2(3.0, 4.2);
@@ -382,7 +393,7 @@ void fragment() {
 		a = edge_fade(d, 0.18, px) * 0.95;
 		float wealth = v_param.x;
 		c = mix(vec3(0.40, 0.46, 0.27), vec3(0.34, 0.50, 0.24), wealth);
-		c *= 0.90 + 0.16 * bf_fbm(q * 2.0);
+		c *= 0.90 + 0.16 * earth_grain;
 		vec2 bed = abs(fract(p * vec2(1.2, 1.5) + seed) - 0.5);
 		float shrub = smoothstep(0.30, 0.22, max(bed.x, bed.y)) * step(0.55, bf_hash12(floor(p * vec2(1.2, 1.5) + seed * 5.0)));
 		c = mix(c, vec3(0.18, 0.30, 0.14), shrub * 0.7 * bf_detail(1.5, px));
@@ -445,7 +456,7 @@ void fragment() {
 		float r = length(p);
 		float ring_r = v_half.x * 0.78;
 		float ground = 1.0 - smoothstep(ring_r * 0.95, v_half.x, r);
-		c = vec3(0.44, 0.43, 0.32) * (0.9 + 0.2 * bf_fbm(q * 2.0));
+		c = vec3(0.44, 0.43, 0.32) * (0.9 + 0.2 * earth_grain);
 		a = ground * 0.4;
 		float stones = 0.0;
 		float count = 9.0 + floor(v_param.x * 5.0);
@@ -476,13 +487,16 @@ void fragment() {
 			direct = wl.a;
 			sky = -1.0;
 			wl_bounce = world_lighting_macro_irradiance(wl);
-		} else if (terrain_horizon_strength > 0.0) {
+		}
+#ifndef PK_BUILDING_SHARED_ONLY
+		else if (terrain_horizon_strength > 0.0) {
 			TerrainHorizonSample hs = terrain_horizon_evaluate(map_uv, v_sun_dir);
 			if (hs.has_data) {
 				direct = hs.direct_visibility;
 				sky = terrain_horizon_apply_normal(hs.sky_visibility, v_ground_n, hs.bent_normal);
 			}
 		}
+#endif
 	}
 	float cloud_visibility = cloud_shadow_direct_visibility(map_uv, 1.0);
 	c *= sky < 0.0

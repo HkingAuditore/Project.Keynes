@@ -98,9 +98,15 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 	if catalog_context.canceled:
 		return
 	_generator._loading_profile_step("country_native_configure")
+	# PKCN cold restore skips bootstrap. The same generated mask is required
+	# before district capture and before validating owned/pending cells.
+	if map.is_water_arr.size() != map.cell_count():
+		push_error("[country] country_water_mask_size_mismatch")
+		_generator._country_facade = null
+		return
 	var country_configured: Dictionary = _generator._country_facade.configure(
 		_generator._data_core_world_ext, map.cell_count(), seed_value, country_profile,
-		country_catalog, null, modifier_columns)
+		country_catalog, null, modifier_columns, map.is_water_arr)
 	if not bool(country_configured.get("ok", false)):
 		push_error("[country] configure failed: %s" % String(country_configured.get("reason", "unknown")))
 		_generator._country_facade = null
@@ -403,6 +409,9 @@ func _capture_economy_trade_topology(map: MapData) -> Dictionary:
 	var trade_runtime_mode := String(economy_config_report.get("trade_runtime_mode", "OFF"))
 	if trade_runtime_mode == "OFF":
 		return {"ok": true}
+	# This is a static route graph, captured only at bootstrap and restore.
+	# Using the current snow/flood cover here would invalidate a saved planner
+	# merely because the world was loaded in a different season.
 	var trade_topology: Dictionary = _generator._data_core_world_ext.capture_economy_trade_topology(
 		map.neighbor_indices_packed(),
 		map.base_terrain_arr,
@@ -412,7 +421,7 @@ func _capture_economy_trade_topology(map: MapData) -> Dictionary:
 		map.base_landform_arr,
 		map.has_river_arr,
 		map.base_vegetation_arr,
-		map.cover_arr)
+		PackedByteArray())
 	_capture_country_district_topology(map)
 	return trade_topology
 

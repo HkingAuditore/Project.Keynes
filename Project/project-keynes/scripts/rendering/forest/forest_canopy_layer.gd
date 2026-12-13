@@ -626,6 +626,9 @@ static func _load_strip_as_array(res_path: String) -> Texture2DArray:
 			strip_img = Image.load_from_file(abs_path)
 	if strip_img == null or strip_img.is_empty():
 		return null
+	if strip_img.is_compressed() and strip_img.decompress() != OK:
+		push_error("Cannot decompress canopy texture %s" % res_path)
+		return null
 	if strip_img.get_width() != TILE_SIZE or strip_img.get_height() < TILE_SIZE * TILE_LAYERS:
 		return null
 	var layers: Array[Image] = []

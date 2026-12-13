@@ -7,6 +7,8 @@ func _run() -> void:
 		push_error("fog_continuous_mask_test requires a real rendering backend")
 		quit(1)
 		return
+	# This isolated host never runs RendererSceneServices._ready().
+	RendererShaderWaterScript.set_cell_field_boot_verdict(RendererShaderWaterScript.CELL_FIELD_VERDICT_PASS)
 	var output := "user://fog-continuous-mask"
 	var baseline := ""
 	for arg in OS.get_cmdline_user_args():
@@ -30,6 +32,7 @@ func _run() -> void:
 		Vector2i(MAP_W, MAP_H), HEX_SIZE, 0.0)
 	await process_frame
 	var mat: ShaderMaterial = fog.get("_shader_mat")
+	_expect(mat.shader.code.contains("#define PK_CELL_FIELD"), "probe uses cell field shader")
 	var viewport := await _build_probe_scene(mat, ORIGIN, Vector2(VIEW_W, VIEW_H))
 	# 关闭扰动以单独检查插值，不让噪声掩盖格内平台。
 	fog.set_process(false)

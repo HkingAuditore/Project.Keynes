@@ -852,7 +852,10 @@ def import_subsets_with_godot(
         shutil.rmtree(stage, ignore_errors=True)
     (stage / "fonts").mkdir(parents=True, exist_ok=True)
     (stage / "project.godot").write_text(
-        'config_version=5\n\n[application]\n\nconfig/name="PKWebFontSubsetImport"\n', encoding="utf-8"
+        # Import the three fonts serially in this staging project only. Parallel
+        # TTF/WOFF2 imports intermittently crashed the Windows 4.6.2 editor.
+        'config_version=5\n\n[application]\n\nconfig/name="PKWebFontSubsetImport"\n'
+        '\n[editor]\nimport/use_multiple_threads=false\n', encoding="utf-8"
     )
 
     staged: list[tuple[FontPlan, str, str]] = []
@@ -906,12 +909,14 @@ def probe_subsets_with_godot(
     expect_dir = stage / "expect"
     expect_dir.mkdir(exist_ok=True)
     manifest_fonts = []
+    expected_count = 0
     for index, plan in enumerate(plans):
         produced = staged_fontdata.get(plan.entry.rel)
         if produced is None:
             continue
         expect_path = expect_dir / f"{index:02d}.txt"
-        expect_path.write_text(plan.charset, encoding="utf-8")
+        expect_path.write_bytes(plan.charset.encode("utf-8"))
+        expected_count += len(plan.charset)
         manifest_fonts.append(
             {
                 "res_path": "res://" + produced.relative_to(stage).as_posix(),
@@ -930,16 +935,14 @@ def probe_subsets_with_godot(
         timeout=600,
     )
     text = (cache / "godot_probe.log").read_text(encoding="utf-8", errors="replace")
-    result_line = next((line for line in text.splitlines() if line.startswith("PROBE_RESULT")), "")
-    if not result_line:
-        warn(f"godot font probe did not report a result (rc={rc}); see {cache / 'godot_probe.log'}")
-        return
-    log("  " + result_line)
-    if "missing=0" not in result_line:
+    results = [line for line in text.splitlines() if line.startswith("PROBE_RESULT")]
+    expected = f"PROBE_RESULT checked={expected_count} missing=0"
+    if rc != 0 or results != [expected] or "PROBE_ERROR" in text:
         for line in text.splitlines():
-            if line.startswith("PROBE_FONT") or line.startswith("PROBE_ERROR"):
+            if line.startswith("PROBE_"):
                 log("  " + line)
-        die(f"godot reports chars missing after subsetting; see {cache / 'godot_probe.log'}")
+        die(f"Godot font check failed (rc={rc}, expected {expected}); see {cache / 'godot_probe.log'}")
+    log("  " + results[0])
 
 
 # ---------------------------------------------------------------------------

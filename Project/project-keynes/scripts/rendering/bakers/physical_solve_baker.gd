@@ -350,6 +350,11 @@ static func _ensure_ocean_pixel_to_cell_index(baker: MapBaker, map: MapData, wor
 	var cache_key := [map.get_instance_id(), world.get_instance_id(), world.derived_size]
 	if baker._ocean_pixel_cache_key == cache_key and baker._ocean_pixel_to_cell_idx.size() == n:
 		return
+	var slots := world.compact_owner_slots()
+	if n > 0 and slots.size() == n:
+		baker._ocean_pixel_to_cell_idx = PackedInt32Array(slots)
+		baker._ocean_pixel_cache_key = cache_key
+		return
 	baker._ocean_pixel_to_cell_idx = PackedInt32Array()
 	baker._ocean_pixel_to_cell_idx.resize(n)
 	if world.pixel_owner_indices.size() == n:

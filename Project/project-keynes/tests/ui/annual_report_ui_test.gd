@@ -62,6 +62,18 @@ class UiStub:
 func _init() -> void:
 	call_deferred("_run")
 
+# 压缩图集必须先解压再裁切，避免 AtlasTexture 在压缩数据上执行 blit_rect。
+func _read_pixels(texture: Texture2D) -> Image:
+	var slice := texture as AtlasTexture
+	var source := slice.atlas if slice != null else texture
+	var image := source.get_image()
+	if image.is_compressed():
+		_expect("GPU texture can be decoded for pixel checks", image.decompress() == OK)
+	if slice != null:
+		return image.get_region(Rect2i(slice.region))
+	return image
+
+
 func _expect(label: String, passed: bool) -> void:
 	print("[%s] %s" % ["PASS" if passed else "FAIL", label])
 	if not passed: failures += 1
@@ -97,18 +109,48 @@ func _run() -> void:
 	# 封面是"那张纸"的第一屏：宽度等于纸宽（≈视口 46%），高度等于纸的可见高度
 	# （整屏减去卷首那段桌面），版心与正文同一列。
 	var cover = workspace.cover()
+	var empty_layers := 0
+	for child in cover.get_children():
+		if child is ColorRect and child.material is ShaderMaterial and not child.get_rect().has_area():
+			empty_layers += 1
+	_expect("cover shader layers have a drawable area", empty_layers == 0)
 	var art: TextureRect = workspace.get("_art")
 	var viewport: Vector2 = root.get_visible_rect().size
 	var column: Rect2 = AnnualReportTokens.paper_column(viewport)
 	var head_gap: float = AnnualReportTokens.sheet_head_gap(viewport)
 	var cap: float = AnnualReportTokens.cap_pad(viewport)
-	_expect("cover art carries a real alpha cutout", art.texture.get_image().detect_alpha() != Image.ALPHA_NONE)
+	_expect("cover art carries a real alpha cutout", _read_pixels(art.texture).detect_alpha() != Image.ALPHA_NONE)
 	_expect("cover sits inside the sheet",
 		absf(cover.size.x - column.size.x) <= 1.0
 		and absf(cover.position.y - head_gap) <= 1.0
 		and absf(cover.size.y - (viewport.y - head_gap)) <= 1.0)
 	# 纸层四边各留一圈撕口余量：余量里 alpha 归零，桌面从缺口透出来。
 	var paper_layer: ColorRect = workspace.get("_paper_layer")
+	var paper := paper_layer.material as ShaderMaterial
+	var masked := paper.shader
+	var original_mask: Texture2D = workspace.get("_paper_mask")
+	var tone: Variant = paper.get_shader_parameter("paper_light")
+	_expect("loaded paper mask skips procedural tear compilation", original_mask != null
+		and masked.code.begins_with("#define PK_ANNUAL_MASK_ONLY"))
+	var web_paper := Shader.new()
+	web_paper.code = workspace._masked_paper_code(true)
+	_expect("Web paper shares noise coordinates only with the tear mask",
+		web_paper.code.begins_with("#define PK_ANNUAL_MASK_ONLY\n#define PK_WEB_PAPER_GRID\n")
+		and not web_paper.get_shader_uniform_list().is_empty())
+	_expect("native paper retains original hash evaluation",
+		not workspace._masked_paper_code(false).contains("#define PK_WEB_PAPER_GRID"))
+	_expect("paper selects the platform variant", masked.code == workspace._masked_paper_code(OS.has_feature("web")))
+	workspace.set("_paper_mask", null)
+	workspace.call("_bind_mask")
+	_expect("missing mask restores procedural shader", paper.shader != masked
+		and not paper.shader.code.begins_with("#define PK_ANNUAL_MASK_ONLY")
+		and not paper.shader.code.contains("#define PK_WEB_PAPER_GRID")
+		and paper.get_shader_parameter("has_mask") == 0.0)
+	workspace.set("_paper_mask", original_mask)
+	workspace.call("_bind_mask")
+	_expect("mask recovery reuses shader and preserves paper tone", paper.shader == masked
+		and paper.get_shader_parameter("paper_mask_tex") == original_mask
+		and paper.get_shader_parameter("paper_light") == tone)
 	var tear: float = column.position.x - paper_layer.position.x
 	_expect("paper keeps a torn margin on every edge",
 		tear >= 12.0 and tear <= 34.0
@@ -213,9 +255,6 @@ func _run() -> void:
 		var emblem := section.find_child("ChapterEmblem", true, false)
 		_expect("chapter %d carries its generated emblem" % (section_index + 1),
 			emblem != null and emblem.atlas != null and emblem.index == section_index)
-	_expect("chapter emblems use a complete transparent 3x3 atlas",
-		cover_reader.sections()[0].find_child("ChapterEmblem", true, false).atlas
-			.get_image().detect_alpha() != Image.ALPHA_NONE)
 	# 切片契约：每一格只许切自己那九分之一，格边长由纹理宽度推出。
 	# 2026-11-17 图集从 1536 降到 1152（每格 384）后，写死 512 的切图把右邻的麦穗
 	# 和下邻的尖顶一起画进了章首徽记 —— 画面上像一枚被撕坏的图标。
@@ -234,7 +273,9 @@ func _run() -> void:
 			and region.end.y <= atlas_h + 0.5
 	_expect("chapter emblems slice only their own cell", slice_ok)
 	# 资产契约：格右缘与下缘全透明，进画面的一定只有自己那一枚徽记。
-	var atlas_image: Image = emblem_atlas.get_image()
+	var atlas_image := _read_pixels(emblem_atlas)
+	_expect("chapter emblems use a complete transparent 3x3 atlas",
+		atlas_image.detect_alpha() != Image.ALPHA_NONE)
 	var side: int = int(cell)
 	var bleed := false
 	for cell_index in 9:

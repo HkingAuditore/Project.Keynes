@@ -62,6 +62,9 @@ func _init() -> void:
 		push_error("visual_tile_native_bake_test: high-resolution CSR was emitted")
 		quit(1)
 		return
+	if not _test_surface_horizon(ext):
+		quit(1)
+		return
 	if not _test_static_relief_payload(first):
 		quit(1)
 		return
@@ -498,3 +501,39 @@ func _make_knobs(map_width: int = 4, map_height: int = 3) -> Dictionary:
 		"normal_sample_radius_hex": 0.35,
 		"normal_height_scale_hex": 2.60,
 	}
+
+
+func _test_surface_horizon(ext: DCWorldExt) -> bool:
+	const Layers = preload("res://scripts/rendering/bakers/surface_horizon_layers.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20260718
+	for size: Vector2i in [Vector2i.ONE, Vector2i(1, 7), Vector2i(9, 1), Vector2i(129, 75)]:
+		var raw := PackedByteArray()
+		raw.resize(size.x * size.y * 4)
+		for i in raw.size():
+			raw[i] = rng.randi() & 255
+		var world := WorldData.new()
+		world.terrain_horizon_tex = ImageTexture.create_from_image(
+			Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, raw))
+		var knobs := _make_knobs()
+		var source := Layers.attach_source(world, knobs, 1.309)
+		var bundle: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+		for target: Vector2i in [size, Vector2i(23, 13)]:
+			var actual := Layers.from_bundle(bundle, source, target)
+			var expected := Layers._make_surface_horizon_layers(world, target, 1.309)
+			if actual.size() != 4 or not actual[3] or not expected[3]:
+				push_error("Missing native horizon layers for %s" % size)
+				return false
+			for layer in 3:
+				if actual[layer].get_data() != expected[layer].get_data():
+					push_error("Horizon mismatch %s -> %s layer %d" % [size, target, layer])
+					return false
+		bundle.erase("surface_dir1")
+		if not Layers.from_bundle(bundle, source, size).is_empty():
+			push_error("Partial horizon response must use the script fallback")
+			return false
+		knobs["surface_horizon_width"] = size.x + 1
+		if ext.run_bake_visual_tile_layer_pass(knobs).has("surface_gi_sky"):
+			push_error("Invalid packed horizon size accepted")
+			return false
+	return true

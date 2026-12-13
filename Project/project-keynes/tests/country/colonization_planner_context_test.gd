@@ -381,7 +381,18 @@ func _run_topbar_stale_refresh() -> void:
 	ColonizationRoutes._open_dispatch_progress(host)
 	_expect("opening dispatch progress syncs top bar badge to empty state",
 		panel.opened == 1 and not button.visible and not host._dispatch_status_retry_queued)
+	var previous_reads := controller.index
+	ColonizationRoutes._schedule_dispatch_status_retry(host)
+	root.remove_child(host)
+	await create_timer(0.18).timeout
+	_expect("detached HUD consumes no pending read and releases its retry flag",
+		controller.index == previous_reads and not host._dispatch_status_retry_queued)
+	root.add_child(host)
+	previous_reads = controller.index
+	ColonizationRoutes._schedule_dispatch_status_retry(host)
 	frame.detach(host._map)
 	host.queue_free()
 	bar.queue_free()
 	await process_frame
+	await create_timer(0.18).timeout
+	_expect("freed HUD cannot issue a delayed read", controller.index == previous_reads)

@@ -13,7 +13,14 @@ const COLORS := [Color("ddccaa"), Color("bcbf88"), Color("8f9f78"), Color("b4a17
 const LEVELS := [0.08, 0.13, 0.24, 0.37, 0.49, 0.61]
 
 var hero := false
-var interactive_parallax := false
+## Menu previews accept layout updates while hidden, then build the latest state once.
+var defer_until_visible := false
+var interactive_parallax := false:
+	set(value):
+		interactive_parallax = value
+		if is_node_ready():
+			_sync_processing()
+var _reduced_motion := false
 var cache_size := CACHE_SIZE
 var reveal := 1.0:
 	set(value):
@@ -49,10 +56,25 @@ func _ready() -> void:
 	add_child(_delay)
 	_delay.timeout.connect(_rebuild)
 	resized.connect(_layout_layers)
-	visibility_changed.connect(func() -> void:
-		set_process(is_visible_in_tree())
-		_apply_reveal_and_motion()
-	)
+	visibility_changed.connect(_sync_processing)
+	var settings := get_node_or_null("/root/GameSettings")
+	if settings != null:
+		settings.settings_changed.connect(_on_settings_changed)
+	_reduced_motion = UIAnimation.reduced_motion()
+	_sync_processing()
+	if defer_until_visible and not is_visible_in_tree():
+		visibility_changed.connect(_begin_visible_layers)
+		return
+	_build_layers()
+
+
+func _begin_visible_layers() -> void:
+	if is_visible_in_tree():
+		visibility_changed.disconnect(_begin_visible_layers)
+		_build_layers()
+
+
+func _build_layers() -> void:
 	if ResourceLoader.exists("res://assets/ui/menu_atlas_v1/cloud_noise_v1.png"):
 		_cloud_noise_texture = load("res://assets/ui/menu_atlas_v1/cloud_noise_v1.png")
 	if hero and ResourceLoader.exists("res://assets/ui/menu_atlas_v1/hero_atlas_v1.png"):
@@ -83,12 +105,30 @@ func _ready() -> void:
 		if ResourceLoader.exists("res://assets/ui/menu_atlas_v1/hero_atlas_v1_nhao.png"):
 			_two_continent_nhao_texture = load("res://assets/ui/menu_atlas_v1/hero_atlas_v1_nhao.png")
 		_build_art_nodes()
-		_rebuild()
+		# The card and its parent both set a layout during _ready. Build only
+		# the final selection, before the first draw, without a debounce delay.
+		_rebuild_art.call_deferred()
 	else:
 		_build_cache_nodes()
 		_rebuild()
 	_layout_layers()
 	_apply_reveal_and_motion()
+
+
+func _on_settings_changed(values: Dictionary) -> void:
+	var reduced := bool(values.get("reduce_motion", false))
+	if _reduced_motion != reduced:
+		_reduced_motion = reduced
+		_sync_processing()
+		_apply_reveal_and_motion()
+
+
+func _sync_processing() -> void:
+	var enabled := interactive_parallax and not _reduced_motion
+	set_process(enabled and is_visible_in_tree())
+	if not enabled and _parallax != Vector2.ZERO:
+		_parallax = Vector2.ZERO
+		_layout_layers()
 
 
 func set_layout_state(state: Dictionary) -> void:
@@ -108,6 +148,8 @@ func set_layout_state(state: Dictionary) -> void:
 		return
 	var first_build := _state.is_empty()
 	_state = geometry
+	if visibility_changed.is_connected(_begin_visible_layers) or (_authored and not _ready_layers):
+		return  # The initial build will consume this state.
 	if first_build or _delay == null or not is_inside_tree():
 		_rebuild()
 	else:
@@ -279,7 +321,9 @@ func _rebuild_art() -> void:
 
 
 func _apply_reveal_and_motion() -> void:
-	var motion := 0.0 if UIAnimation.reduced_motion() else 1.0
+	for i in _layers.size():
+		_layers[i].modulate.a = clampf(reveal * float(LEVELS.size() + 1) - float(i), 0.0, 1.0) if _ready_layers else 0.0
+	var motion := 0.0 if _reduced_motion else 1.0
 	if _hero_mat != null:
 		_hero_mat.set_shader_parameter("reveal_progress", reveal)
 		_hero_mat.set_shader_parameter("motion_scale", motion)
@@ -361,6 +405,7 @@ func _rebuild() -> void:
 	for view in _layer_views:
 		view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_ready_layers = true
+	_apply_reveal_and_motion()
 
 
 func _layout_layers() -> void:
@@ -391,10 +436,8 @@ func _layout_layers() -> void:
 
 
 func _process(delta: float) -> void:
-	var reduced := UIAnimation.reduced_motion()
-	var allow_parallax := interactive_parallax and not reduced
 	var target := Vector2.ZERO
-	if allow_parallax and size.x > 1.0 and size.y > 1.0:
+	if size.x > 1.0 and size.y > 1.0:
 		target = (get_local_mouse_position() / size - Vector2(0.5, 0.5)).clamp(Vector2(-0.5, -0.5), Vector2(0.5, 0.5)) * 2.0
 	_parallax = _parallax.lerp(target, minf(delta * 4.5, 1.0))
 
@@ -405,6 +448,5 @@ func _process(delta: float) -> void:
 		_island_canvas.position = origin + _parallax * 4.0
 	for i in _layers.size():
 		_layers[i].position = origin + _parallax * float(i + 1) * 1.5
-		_layers[i].modulate.a = clampf(reveal * float(LEVELS.size() + 1) - float(i), 0.0, 1.0) if _ready_layers else 0.0
 	if _hero_rect != null:
 		_hero_rect.position = _parallax * 5.0

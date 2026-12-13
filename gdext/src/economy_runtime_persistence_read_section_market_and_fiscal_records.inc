@@ -160,7 +160,12 @@
             const size_t rows = static_cast<size_t>(
                 std::max<int64_t>(0, _restore.expected_resource_rows));
             resource_stock_lanes().assign(rows, 0);
+            // The staged archive contains stock, not an in-progress harvest.
+            // Invalidate both before any pre-epoch query and after increment:
+            // a cold owner must not mistake a previous epoch stamp for a live
+            // zero-filled remaining lane. Warm targets must forget old stamps too.
             resource_lane_generation_lanes().assign(rows, 0);
+            _resource_current_generation = 1;
             _restore.resource_stock_seen = true;
         }
         for (uint32_t i = 0; i < records; ++i) {
@@ -170,7 +175,7 @@
             uint32_t generation = 0;
             if (!read_le(bytes, cursor, resource) || !read_le(bytes, cursor, cell) ||
                 !read_le(bytes, cursor, stock) || !read_le(bytes, cursor, generation) ||
-                resource < 0 || resource >= static_cast<int32_t>(_resource_ids.size()) ||
+                (schema >= 75 && generation != 0) || resource < 0 || resource >= static_cast<int32_t>(_resource_ids.size()) ||
                 cell < 0 || cell >= _cell_count.get() || stock < 0) {
                 error = "save_resource_stock_record_invalid";
                 return false;
@@ -183,7 +188,6 @@
             }
             _restore.last_resource_key = key;
             resource_stock_lanes().write_scalar(static_cast<size_t>(key), stock);
-            resource_lane_generation_lanes()[static_cast<size_t>(key)] = generation;
             ++_restore.restored_resource_rows;
         }
     } else if (schema >= 52 && section == SAVE_SECTION_CADENCE_STATE) {
@@ -235,6 +239,14 @@
         }
         if (cursor < bytes.size()) {
             uint64_t generation = 0;
+#include "economy_runtime_persistence_read_section_startup_demand.inc"
+            // The incumbent validator peeks at the generation immediately after its table.
+            if (schema >= 74 && !expedition_codec::read_all(bytes, cursor,
+                    _restore.expedition_purchase, _restore.cancelled_purchases)) {
+                error = "save_expedition_purchase_invalid";
+                return false;
+            }
+#include "economy_runtime_persistence_read_section_incumbents.inc"
             if (_restore.committed_generation_seen || !read_cadence_footer(
                     bytes, cursor, _cell_count.get(), generation,
                     _restore.track_b_investment_cells_pending,

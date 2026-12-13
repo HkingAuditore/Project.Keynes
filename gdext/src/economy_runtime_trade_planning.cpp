@@ -49,8 +49,6 @@ bool NativeEconomyRuntime::route_trade_source(
                 destination.cell, source.good, TRADE_SIGNAL_DIAG_ROUTE);
             return false;
         }
-        record_trade_signal_attempt(
-            destination.cell, source.good, TRADE_SIGNAL_DIAG_NONE);
         int64_t sat = 0;
         // P2-A: the trade factor is a VOLUME factor, applied to what this source
         // offers. It used to be folded into the merchant capacity pool only, so
@@ -506,16 +504,12 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
             const int32_t market = _trade_plan.scan_cells[_trade_plan.scan_cursor];
             const int32_t good = _trade_plan.scan_goods[_trade_plan.scan_cursor];
             ++work_done;
-            if (_good_trade_enabled[good] == 0 || _good_storage_modes[good] != 0 ||
-                market < 0 || market >= market_store().market_count.get()) continue;
-            const int32_t anchor = market_anchor_cell(market);
-            if (anchor < 0 || anchor >= _cell_count.get() ||
-                !good_market_available(anchor, good, true) ||
-                _trade_topology.passable[anchor] == 0 ||
-                _trade_topology.component[anchor] < 0) continue;
-            const int32_t country = _epoch_cell_country[anchor];
-            if (country < 0 || !market_has_living_merchant(market))
+            int32_t anchor = -1;
+            if (!trade_market_good_eligible(market, good, anchor)) {
+                if (anchor >= 0) clear_trade_signal_clock(anchor, good, true);
                 continue;
+            }
+            const int32_t country = _epoch_cell_country[anchor];
             const int64_t index = market_store().index(market, good);
             int64_t sat = 0;
             const int64_t target = trade_local_stock_target(market, good, sat);
@@ -523,6 +517,7 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
             const int64_t stock = market_store().stock[index];
             if (stock > export_floor && static_cast<int32_t>(_trade_plan.sources.size()) <
                     _trade_max_signals.get()) {
+                clear_trade_signal_clock(anchor, good, true);
                 const int64_t cap = mul_div_sat(
                     stock, _trade_max_stock_share_q16.get(), Q16_ONE, sat);
                 const int64_t quantity = std::min(stock - export_floor, cap);
@@ -566,6 +561,8 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
                     {anchor, good, country, market_store().price[index],
                      target - stock - _trade_plan.scan_inbound[_trade_plan.scan_cursor], age,
                      response_priority, market});
+            } else if (target <= stock + _trade_plan.scan_inbound[_trade_plan.scan_cursor]) {
+                clear_trade_signal_clock(anchor, good, true);
             }
         }
         _trade_plan_scan_body_ms += elapsed_ms(scan_started);
@@ -581,9 +578,23 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
                     return a.cell < b.cell;
                 });
             std::stable_sort(_trade_plan.destinations.begin(), _trade_plan.destinations.end(),
-                [](const TradeSignal &a, const TradeSignal &b) {
+                [this](const TradeSignal &a, const TradeSignal &b) {
                     if (a.good != b.good) return a.good < b.good;
                     if (a.country != b.country) return a.country < b.country;
+                    // Prioritize genuinely starved destinations (active shortage
+                    // or zero stock) ahead of long-aged routine restock signals.
+                    const auto urgency = [this](const TradeSignal &s) -> int32_t {
+                        if (s.market < 0 || s.market >= market_store().market_count.get() ||
+                            s.good < 0 || s.good >= market_store().good_count.get())
+                            return 0;
+                        const int64_t idx = market_store().index(s.market, s.good);
+                        if (market_store().last_shortage_q16[idx] > 0) return 2;
+                        if (market_store().stock[idx] <= 0) return 1;
+                        return 0;
+                    };
+                    const int32_t ua = urgency(a);
+                    const int32_t ub = urgency(b);
+                    if (ua != ub) return ua > ub;
                     if (a.response_priority != b.response_priority)
                         return a.response_priority < b.response_priority;
                     if (a.age_days != b.age_days) return a.age_days > b.age_days;

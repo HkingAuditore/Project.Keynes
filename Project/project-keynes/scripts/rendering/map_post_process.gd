@@ -39,6 +39,9 @@ func prepare(source: SubViewport, quality: int) -> void:
 	if not is_instance_valid(_quad):
 		_create_quad(source)
 	var wide := quality >= 2
+	if float(_material.get_shader_parameter("strength")) <= 0.0:
+		stop()
+		return
 	if wide != _wide:
 		_wide = wide
 		_material.set_shader_parameter("wide", _wide)
@@ -58,8 +61,11 @@ func stop() -> void:
 func _create_quad(source: SubViewport) -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = BLOOM_SHADER
-	_apply_parameters()
 	MaterialSyncHub.register_runtime_material(&"map_post_composite", _material)
+	_wide = false
+	if _strength != DEFAULT_STRENGTH or _thresholds != DEFAULT_THRESHOLDS or _radius_scale != DEFAULT_RADIUS_SCALE \
+			or _material.get_shader_parameter("strength") == null:
+		_apply_parameters()
 	_quad = Polygon2D.new()
 	_quad.name = "MapBloom"
 	_quad.z_index = WORLD_BLOOM_Z
@@ -72,10 +78,12 @@ func _create_quad(source: SubViewport) -> void:
 
 
 func _apply_parameters() -> void:
-	_material.set_shader_parameter("strength",
-		MaterialSyncHub.get_param(&"map_post_composite", &"strength", _strength))
-	_material.set_shader_parameter("thresholds",
-		MaterialSyncHub.get_param(&"map_post_composite", &"thresholds", _thresholds))
-	_material.set_shader_parameter("radius_scale",
-		MaterialSyncHub.get_param(&"map_post_composite", &"radius_scale", _radius_scale))
-	MaterialSyncHub.sync_material_to_runtime(&"map_post_composite")
+	# Unmodified viewport controls follow the shared artist preset.
+	if _strength == DEFAULT_STRENGTH and _thresholds == DEFAULT_THRESHOLDS and _radius_scale == DEFAULT_RADIUS_SCALE:
+		var source := MaterialSyncHub.load_source_material(&"map_post_composite")
+		if source != null:
+			MaterialSyncHub.apply_source_to_runtime(source, _material, &"map_post_composite")
+			return
+	_material.set_shader_parameter("strength", _strength)
+	_material.set_shader_parameter("thresholds", _thresholds)
+	_material.set_shader_parameter("radius_scale", _radius_scale)

@@ -170,6 +170,7 @@
     // Pure byte-packing helpers for daily visual publication (cell_table, wind_lut,
     // weather_table offset reorder, and PTT-GI albedo downsample). Stateless and
     // deterministic; never reads or writes simulation slots.
+    godot::Dictionary summarize_valley_fog(const godot::PackedFloat32Array &rgba) const;
     godot::Dictionary pack_cell_table_layers(const godot::Dictionary &opts) const;
     godot::PackedByteArray pack_wind_lut_bytes(const godot::PackedFloat32Array &wind_x,
                                                const godot::PackedFloat32Array &wind_y,

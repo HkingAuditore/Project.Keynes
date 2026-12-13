@@ -187,7 +187,7 @@ func _geography_information_category(host,
 		is_water: bool
 ) -> Dictionary:
 	var h = host
-	var geography = host._geography_category(cell, idx, terrain_v, elev, passable_land)
+	var geography = host._geography_category(cell, idx, terrain_v, elev, passable_land, is_water)
 	var climate = host._Overview_delegate._climate_category(host, cell, idx, temp, moist, base_moist, wf)
 	var hydrology = host._Overview_delegate._hydrology_category(host, cell, idx, wf, snow, is_water)
 	var ecology = host._Overview_delegate._ecology_category(host, cell, idx, vegetation_v, vitality)
@@ -388,7 +388,7 @@ func _rows_from_category(host, category: Dictionary, rows_key: String) -> Array:
 
 
 
-func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool) -> Dictionary:
+func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool, is_water: bool = false) -> Dictionary:
 	var h = host
 	var feats = PackedStringArray()
 	if h._has_river(cell, idx): feats.append("河流")
@@ -413,7 +413,7 @@ func _geography_category(host, cell: HexCell, idx: int, terrain_v: int, elev: fl
 	return {
 		"metrics": metrics,
 		"gauges": [
-			{"id": "geography_elevation_gauge", "label": "海拔", "value": elev, "accent": UITokens.GEO, "marker": h._sea_level, "status_label": "海平面", "value_text": h._elevation_band(elev, h._sea_level), "tooltip": ""},
+			{"id": "geography_elevation_gauge", "label": "海拔", "value": elev, "accent": UITokens.GEO, "marker": h._sea_level, "status_label": "海平面", "value_text": h._elevation_band(elev, h._sea_level, is_water), "tooltip": ""},
 		],
 	}
 

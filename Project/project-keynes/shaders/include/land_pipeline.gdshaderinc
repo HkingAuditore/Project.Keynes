@@ -122,35 +122,8 @@ SurfaceParams compute_land_base_surface(
 		vec2 wp,
 		vec2 uv,
 		vec4 scals,
-		TerrainEdgeSample terrain_edge,
-		out float mixed_micro_strength
-// [cell-field 2026-11-18] 解析格界数据包（与 render_land_pipeline 的尾参同形）。
-// 关闭 PK_CELL_FIELD 时这几行被预处理剔除 ⇒ 函数原型与今日逐字相同。
-#ifdef PK_CELL_FIELD
-		, HexCellField field, vec4 fcls0, vec4 fcls1, vec4 fcls2
-#endif
-#ifdef PK_READ_LAND_BASE
-		, vec2 land_base_uv
-#endif
-		) {
-	// LAND 1.1: hard primary state with screen-space static material edge AA.
-	// [cell-field 2026-11-18] 静态材质换 3-way 版本（方案 §3.6）：色调走三格、
-	// 材质贴图只采前两名。场版本不读 edge_distance（scals.r），格界由场函数给出；
-	// TerrainEdgeSample 照样要收（函数原型两个变体一致），只是不读。
-#ifdef PK_READ_LAND_BASE
-	vec4 cached_color = texture(land_base_color, land_base_uv);
-	vec4 cached_normal = texture(land_base_normal, land_base_uv);
-	TerrainStaticMaterial static_mat;
-	static_mat.color = cached_color.rgb * 2.0;
-	static_mat.micro_strength = cached_color.a * 2.0;
-	static_mat.material_normal_xy = cached_normal.xy * 2.0 - 1.0;
-	static_mat.roughness = cached_normal.z;
-#elif defined(PK_CELL_FIELD)
-	TerrainStaticMaterial static_mat = compute_terrain_static_material_field(
-			field, fcls0, fcls1, fcls2, biome, elev, wp, uv);
-#else
-	TerrainStaticMaterial static_mat = compute_terrain_static_material(biome, elev, wp, uv, terrain_edge);
-#endif
+		TerrainStaticMaterial static_mat,
+		out float mixed_micro_strength) {
 	vec3 col = static_mat.color;
 	mixed_micro_strength = static_mat.micro_strength;
 	vec2 mat_normal_xy = static_mat.material_normal_xy;
@@ -848,15 +821,34 @@ vec3 render_land_pipeline(
 	, vec2 land_base_uv
 #endif
 	) {
-	// 15 = 河流层之前的静态材质底色。与 12（底色全部叠加完、光照前）成对使用：
-	// 15 正常而 12 发蓝，说明是 compute_land_base_surface 里的河流 flow 层把陆地刷成了水色。
+	// 15 显示叠加河流前的实时底色。普通路径共用同一个静态材质调用点，
+	// 避免驱动为调试出口再次内联三格混合。读缓存时仍让 15 显示未量化的原色。
+	TerrainStaticMaterial static_mat;
+#ifdef PK_PROBE_NO_LAND_BASE
 	if (terrain_surface_debug_view == 15) {
-#ifdef PK_CELL_FIELD
-		return compute_terrain_static_material_field(
-				field, fcls0, fcls1, fcls2, biome, elev, wp, uv).color;
-#else
-		return compute_terrain_static_material(biome, elev, wp, uv, terrain_edge).color;
+#elif defined(PK_READ_LAND_BASE)
+	if (terrain_surface_debug_view != 15) {
+		vec4 cached_color = texture(land_base_color, land_base_uv);
+		vec4 cached_normal = texture(land_base_normal, land_base_uv);
+		static_mat.color = cached_color.rgb * 2.0;
+		static_mat.micro_strength = cached_color.a * 2.0;
+		static_mat.material_normal_xy = cached_normal.xy * 2.0 - 1.0;
+		static_mat.roughness = cached_normal.z;
+		static_mat.edge_factor = 0.0;
+		static_mat.secondary_biome = biome;
+	} else {
 #endif
+#ifdef PK_CELL_FIELD
+		static_mat = compute_terrain_static_material_field(
+				field, fcls0, fcls1, fcls2, biome, elev, wp, uv);
+#else
+		static_mat = compute_terrain_static_material(biome, elev, wp, uv, terrain_edge);
+#endif
+#if defined(PK_PROBE_NO_LAND_BASE) || defined(PK_READ_LAND_BASE)
+	}
+#endif
+	if (terrain_surface_debug_view == 15) {
+		return static_mat.color;
 	}
 	float mixed_micro_strength = terrain_biome_micro_strength(biome);
 #ifdef PK_PROBE_NO_LAND_BASE
@@ -865,15 +857,7 @@ vec3 render_land_pipeline(
 	SurfaceParams surface = 		make_surface_params(vec3(0.34, 0.42, 0.26), vec3(0.0, 0.0, 1.0), 0.90, 0.0, 1.0);
 #else
 	SurfaceParams surface = compute_land_base_surface(
-			biome, geo_biome, landform, elev, wp, uv, scals, terrain_edge,
-			mixed_micro_strength
-#ifdef PK_CELL_FIELD
-			, field, fcls0, fcls1, fcls2
-#endif
-#ifdef PK_READ_LAND_BASE
-			, land_base_uv
-#endif
-			);
+			biome, geo_biome, landform, elev, wp, uv, scals, static_mat, mixed_micro_strength);
 #endif // PK_PROBE_NO_LAND_BASE
 
 	LandModInputs mi;

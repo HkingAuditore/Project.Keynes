@@ -86,6 +86,7 @@ func _ready() -> void:
 	resized.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 	_show_home(false)
+	_apply_web_entry_page()
 	# Web 再加一条左下角常驻细进度：菜单能点，但玩家得知道后台在编 shader、
 	# 还差几张。桌面不走这里（函数内部先判平台，非 web 一个节点都不建）。
 	_spawn_web_shader_progress()
@@ -99,6 +100,22 @@ func _ready() -> void:
 		"warmup_done_count": int(WebShaderWarmup.progress().get("done", 0)),
 	})
 	WebTelemetry.flush()
+
+
+# Consume one navigation choice after the real controls are bound. The Web
+# shell can only select a menu page, never start a game or load a save.
+func _apply_web_entry_page() -> void:
+	if not OS.has_feature("web") or not Engine.has_singleton("JavaScriptBridge"):
+		return
+	var bridge := Engine.get_singleton("JavaScriptBridge")
+	var page: Variant = bridge.call("eval", "window.pkTakeFrontPage?.()", true)
+	match page:
+		"new":
+			_show_new_game()
+		"load":
+			_show_load_game()
+		"settings":
+			_show_settings()
 
 
 func _open_technology_authoring_editor() -> void:
@@ -674,6 +691,7 @@ func _apply_settings() -> void:
 	if event_pause != null and event_pause.has_method("value"):
 		payload["event_pause_mask"] = int(event_pause.value())
 	var result := GameSettings.update(payload.merged(_settings_controls.graphics.settings_payload()))
+	WebShaderWarmup.begin(self)
 	_status_label.text = "设置已应用。" if bool(result.get("ok", false)) else String(result.message)
 
 

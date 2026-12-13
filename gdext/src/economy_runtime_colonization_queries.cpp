@@ -710,7 +710,7 @@ Dictionary NativeEconomyRuntime::family_expedition_snapshot(
     out["kit_material_missing_units"] = material_missing;
     out["kit_topup_missing_units"] = topup_missing;
     out["kit_blocker"] = blocker;
-    const FamilyExpeditionProcurementContinuation &procurement =
+    const EconomyExpeditionPurchase &procurement =
         _family_expedition_procurement_continuation;
     const bool procurement_pending = procurement.active &&
         procurement.expedition == expedition;

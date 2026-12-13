@@ -233,7 +233,9 @@ def wait_for_quiet_machine(args, log: list) -> dict:
         deadline = min(deadline, args.started + args.budget * 60)
     while True:
         check_budget(args)
-        load1 = os.getloadavg()[0]
+        # Load averages are diagnostic only. Idle time and competitors still gate the run.
+        load_average = getattr(os, "getloadavg", None)
+        load1 = round(load_average()[0], 2) if load_average else None
         idle = cpu_idle()
         cpus = os.cpu_count() or 0
         table, mine = process_table(), os.getpid()
@@ -241,7 +243,7 @@ def wait_for_quiet_machine(args, log: list) -> dict:
         busiest = [] if competing else busiest_processes(table, mine)
         reasons = load_gate(idle, competing, args.min_idle, busiest)
         sample = {"at": now(), "cpu_idle": None if idle is None else round(idle, 3),
-                  "load1": round(load1, 2), "cpus": cpus, "busy": reasons}
+                  "load1": load1, "cpus": cpus, "busy": reasons}
         check_budget(args)
         if not reasons:
             args.wait_left = max(0.0, deadline - time.monotonic())

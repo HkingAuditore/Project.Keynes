@@ -41,6 +41,27 @@ class MockPlanningHost extends Node:
 		return DistrictPlanningRoutesScript.is_active(self)
 
 
+class MockMarketFacade:
+	var snapshots := {}
+	var names := {}
+
+	func market_cell_snapshot(cell: int) -> Dictionary:
+		return snapshots.get(cell, {"ok": false})
+
+	func building_cell_snapshot(_cell: int) -> Dictionary:
+		return {
+			"ok": true,
+			"building_type_ids": PackedStringArray(["farm", "kiln"]),
+			"building_counts_by_type": PackedInt64Array([12, 5]),
+		}
+
+	func building_display_name(idx: int) -> String:
+		return "农田" if idx == 0 else "砖窑"
+
+	func good_display_name(idx: int) -> String:
+		return String(names.get(idx, "good_%d" % idx))
+
+
 class MockController:
 	var commands: Array[Dictionary] = []
 	var districts_snapshot: Dictionary = {}
@@ -672,6 +693,75 @@ func _run() -> void:
 			"Exiting boundary planning restores CountryPanel and clears session")
 	panel.district_planning_requested.disconnect(on_req)
 	route_host.queue_free()
+
+	# 8. Market balance (top 3 shortages/imports & top 3 surpluses/exports) + building_counts_by_type
+	var m_facade := MockMarketFacade.new()
+	m_facade.names = {0: "白银", 1: "铁矿", 2: "木材", 3: "盐", 4: "粮食", 5: "丝绸", 6: "茶叶", 7: "陶罐"}
+	var gids := PackedStringArray(["silver", "iron", "wood", "salt", "grain", "silk", "tea", "pottery"])
+	# Cells 10 and 11 share market_id=10: hh demand & shortage must not double-count, cell supply/trade sum.
+	m_facade.snapshots[10] = {
+		"ok": true, "market_id": 10, "good_ids": gids,
+		"demand_ema": PackedInt64Array([5000, 8000, 10000, 2000, 5000, 2000, 3000, 1000]),
+		"business_demand_ema": PackedInt64Array([0, 2000, 0, 0, 0, 0, 0, 0]),
+		"offered_supply_ema": PackedInt64Array([0, 2000, 4000, 500, 15000, 8000, 9000, 3000]),
+		"stock": PackedInt64Array([0, 1000, 2000, 500, 20000, 10000, 12000, 4000]),
+		"shortage_q16": PackedInt32Array([65536, 32768, 0, 16384, 0, 0, 0, 0]),
+		"price": PackedInt32Array([500000, 120000, 40000, 20000, 15000, 200000, 80000, 10000]),
+		"trade_import_ema": PackedInt64Array([0, 3000, 6000, 0, 0, 0, 0, 0]),
+		"trade_export_ema": PackedInt64Array([0, 0, 0, 0, 10000, 5000, 4000, 1000]),
+	}
+	m_facade.snapshots[11] = {
+		"ok": true, "market_id": 10, "good_ids": gids,
+		"demand_ema": PackedInt64Array([5000, 8000, 10000, 2000, 5000, 2000, 3000, 1000]),
+		"business_demand_ema": PackedInt64Array([0, 0, 0, 0, 0, 0, 0, 0]),
+		"offered_supply_ema": PackedInt64Array([0, 0, 0, 0, 5000, 2000, 1000, 0]),
+		"stock": PackedInt64Array([0, 1000, 2000, 500, 20000, 10000, 12000, 4000]),
+		"shortage_q16": PackedInt32Array([65536, 32768, 0, 16384, 0, 0, 0, 0]),
+		"price": PackedInt32Array([500000, 120000, 40000, 20000, 15000, 200000, 80000, 10000]),
+		"trade_import_ema": PackedInt64Array([0, 1000, 2000, 0, 0, 0, 0, 0]),
+		"trade_export_ema": PackedInt64Array([0, 0, 0, 0, 2000, 1000, 0, 0]),
+	}
+	var mb := AdminDistrictViewModelScript._aggregate_market_balance(
+		PackedInt32Array([10, 11]), m_facade)
+	var top_sh: Array = mb.get("top_shortages", [])
+	var top_su: Array = mb.get("top_surpluses", [])
+	_check(top_sh.size() == 3, "Market balance caps top_shortages at 3")
+	_check(top_su.size() == 3, "Market balance caps top_surpluses at 3")
+	_check(String((top_sh[0] as Dictionary).get("name", "")) == "白银",
+		"Highest-value 100%% shortage ranks first in top_shortages")
+	_check(is_equal_approx(float((top_sh[0] as Dictionary).get("demand", 0.0)), 5.0),
+		"Shared common-market household demand is not double-counted across member cells")
+	_check(String((top_su[0] as Dictionary).get("name", "")) == "丝绸",
+		"Highest-value export/surplus good ranks first in top_surpluses")
+	_check(is_equal_approx(float((top_su[0] as Dictionary).get("net_export", 0.0)), 6.0),
+		"Per-cell trade export flows sum across member cells in the same district")
+	var ind_agg := AdminDistrictViewModelScript._aggregate_industries(
+		PackedInt32Array([10]), m_facade, PackedInt32Array([0, 1]))
+	_check(is_equal_approx(float(ind_agg.get("total_units", 0.0)), 17.0),
+		"Industry aggregation reads native building_counts_by_type")
+	var CardsScript := preload("res://scripts/ui/components/admin_districts_cards.gd")
+	var mb_box := districts_ws.get_node("%MarketBalanceBox") as VBoxContainer
+	var ind_card := districts_ws.get_node("%IndustryCard") as PanelContainer
+	var sec_bar := districts_ws.get_node("%SectorBar") as DossierStackedBar
+	var ind_list := districts_ws.get_node("%IndustryList") as VBoxContainer
+	var ind_pool: Array[HBoxContainer] = []
+	var mb_pools: Dictionary = {"shortages": [], "surpluses": []}
+	var rendered := CardsScript.render_industries(ind_card, sec_bar, null, mb_box, ind_list,
+		ind_pool, mb_pools, {"top_shortages": top_sh, "top_surpluses": top_su,
+		"sectors": ind_agg.sectors, "top_buildings": ind_agg.top_buildings,
+		"all_buildings": ind_agg.all_buildings, "total_building_type_count": ind_agg.total_types,
+		"total_building_units": ind_agg.total_units}, false)
+	_check(rendered and mb_box.visible, "IndustryCard renders MarketBalanceBox when shortages/surpluses exist")
+	var sh_rows := (mb_box.get_node("ShortageSection/ShortageList") as VBoxContainer).get_children()
+	var su_rows := (mb_box.get_node("SurplusSection/SurplusList") as VBoxContainer).get_children()
+	_check(sh_rows.size() == 3 and (sh_rows[0] as Control).visible,
+		"ShortageList renders 3 visible shortage/import rows")
+	_check(su_rows.size() == 3 and (su_rows[0] as Control).visible,
+		"SurplusList renders 3 visible surplus/export rows")
+	_check(((sh_rows[0] as Control).get_node("Val") as Label).text.contains("缺口 100%"),
+		"Shortage row formats shortage percentage")
+	_check(((su_rows[0] as Control).get_node("Val") as Label).text.contains("出口"),
+		"Surplus row formats surplus and export flow")
 
 	fake_panel.free()
 	typed_fake_panel.queue_free()

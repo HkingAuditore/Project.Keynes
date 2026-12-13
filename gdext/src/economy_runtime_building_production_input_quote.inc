@@ -416,20 +416,32 @@
                                   int64_t output_scale_q16,
                                   bool require_stock,
                                   std::vector<int32_t> *selected_out,
-                                  std::vector<int64_t> *quantities_out) -> int64_t {
+                                  std::vector<int64_t> *quantities_out,
+                                  bool include_soft = true,
+                                  int64_t soft_budget_scale_q16 = Q16_ONE) -> int64_t {
         int64_t total_cost = 0;
         input_policy_count = 0;
         const int64_t building_days = saturating_mul(
             group.count, cell_days, _saturation_count);
         output_scale_q16 = std::clamp<int64_t>(output_scale_q16, 0, Q16_ONE);
+        soft_budget_scale_q16 = std::clamp<int64_t>(soft_budget_scale_q16, 0, Q16_ONE);
         quoted_good_totals.clear();
         if (selected_out != nullptr) selected_out->assign(type.input_count, -1);
         if (quantities_out != nullptr) quantities_out->assign(type.input_count, 0);
         for (int32_t input_index = 0; input_index < type.input_count; ++input_index) {
             const ProductionInput &item = _building_inputs[type.input_begin + input_index];
-            const int64_t purchase_scale_q16 = input_purchase_scale_q16(
+            const int64_t required = std::clamp<int64_t>(
+                item.required_q16, 0, Q16_ONE);
+            const bool is_soft = required > 0 && required < Q16_ONE;
+            if (is_soft && (!include_soft || soft_budget_scale_q16 <= 0)) continue;
+            int64_t purchase_scale_q16 = input_purchase_scale_q16(
                 item, output_scale_q16,
                 soft_input_purchase_allowed(group, type, input_index));
+            if (is_soft && soft_budget_scale_q16 < Q16_ONE) {
+                purchase_scale_q16 = mul_div_sat(
+                    purchase_scale_q16, soft_budget_scale_q16, Q16_ONE,
+                    _saturation_count);
+            }
             if (purchase_scale_q16 <= 0) continue;
             const int64_t effective = saturating_mul(
                 building_days, item.quantity, _saturation_count);
@@ -517,7 +529,10 @@
     auto group_input_cost_at_scale = [&](BuildingGroupConstRef group,
                                          const BuildingType &type,
                                          int64_t output_scale_q16,
-                                         bool require_stock) -> int64_t {
+                                         bool require_stock,
+                                         bool include_soft = true,
+                                         int64_t soft_budget_scale_q16 = Q16_ONE) -> int64_t {
         return quote_group_inputs(group, type, output_scale_q16, require_stock,
-                                  nullptr, nullptr);
+                                  nullptr, nullptr, include_soft,
+                                  soft_budget_scale_q16);
     };

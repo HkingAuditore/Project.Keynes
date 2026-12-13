@@ -25,6 +25,10 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
     // The second signal can be created after the prior epoch's sample.
     source->_epoch_previous_producer_sellable = {500};
     source->_epoch_previous_producer_merchant_sold = {400};
+    source->_epoch_desired_business_demand = {140, 7654};
+    source->_epoch_funded_business_demand = {140, 5807};
+    source->_production_input_reserve = {8, 0};
+    source->_construction_material_reserve = {49500, 0};
     source->_save.active = true;
     source->_save.section = persistence_codec::SAVE_SECTION_SIGNALS;
     const auto packed = source->read_save_chunk(65536);
@@ -42,7 +46,39 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         error = "producer_sales_history_cold_restore_lost";
         return false;
     }
+    if (target->_epoch_desired_business_demand != source->_epoch_desired_business_demand ||
+        target->_epoch_funded_business_demand != source->_epoch_funded_business_demand ||
+        target->_production_input_reserve != source->_production_input_reserve ||
+        target->_construction_material_reserve != source->_construction_material_reserve) {
+        error = "trade_scan_observation_cold_restore_lost";
+        return false;
+    }
+    for (size_t column = 0; column < 4; ++column) {
+        auto broken = wire;
+        // First row: 16 byte chunk header, 68 byte signal prefix.
+        broken.at(16 + 68 + 8 * column + 7) |= 0x80;
+        auto rejected = std::make_unique<NativeEconomyRuntime>();
+        rejected->_cell_count = 2;
+        rejected->market_store().good_count = 2;
+        rejected->_market_signals.clear(2);
+        rejected->_restore.header_seen = true;
+        rejected->_restore.schema_version = NativeEconomyRuntime::SCHEMA_VERSION;
+        std::string reason;
+        if (rejected->decode_restore_chunk(broken, reason) ||
+                reason != "save_market_signal_record_invalid" ||
+                !rejected->_market_signals.good_ids.empty()) {
+            error = "negative_trade_scan_observation_accepted";
+            return false;
+        }
+    }
     target->prepare_restore_candidate_scratch();
+    if (!target->_epoch_desired_business_demand.empty() ||
+        !target->_epoch_funded_business_demand.empty() ||
+        !target->_production_input_reserve.empty() ||
+        !target->_construction_material_reserve.empty()) {
+        error = "trade_scan_observation_warm_restore_leaked";
+        return false;
+    }
     if (!target->_epoch_producer_sellable_current.empty() ||
         !target->_epoch_producer_merchant_sold_current.empty() ||
         !target->_epoch_previous_producer_sellable.empty() ||
@@ -187,18 +223,182 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         return false;
     }
     // Control A: once active supply resumes, real demand governs inventory_q16.
+    // With a 10-day target on demand=980 (target=9800), stock=20000 (>1.25x)
+    // restores downward inventory overhang.
     rt->_epoch_offered_supply_ema = {5000};
-    const auto p4_supplied = rt->price_pressure(0, 0, 0, 4921, 0, 0, sat);
+    const auto p4_supplied = rt->price_pressure(0, 0, 0, 20000, 0, 0, sat);
     if (p4_supplied.inventory_q16 >= 0) {
         error = "p4_supplied_good_should_restore_real_inventory_overhang";
         return false;
     }
-    // Control B: even with supply == 0, genuine glut (stock >> demand+derived)
-    // still produces downward inventory pressure.
+    // Control B: even with supply == 0, genuine glut (stock >> target of
+    // demand+derived = 8748 * 10 = 87480) still produces downward pressure.
     rt->_epoch_offered_supply_ema = {0};
-    const auto p4_glut = rt->price_pressure(0, 0, 0, 50000, 0, 0, sat);
+    const auto p4_glut = rt->price_pressure(0, 0, 0, 200000, 0, 0, sat);
     if (p4_glut.inventory_q16 >= 0 || p4_glut.total_q16 >= 0) {
         error = "p4_true_glut_should_still_clear_downward";
+        return false;
+    }
+
+    // P5: at epoch_days == 1, 1.5 days of stock with demand >> supply must
+    // stay tight using the full configured target days (10 * demand = 100000,
+    // inventory_q16 > 0, total_q16 > 0) and must not double-count business_demand_ema.
+    rt->_epoch_days = 1;
+    rt->_good_target_inventory_days_q16 = {NativeEconomyRuntime::Q16_ONE * 10};
+    rt->_good_default_price = {45000};
+    rt->market_store().price.write_scalar(0, 54300);
+    rt->market_store().stock.write_scalar(0, 15000);
+    rt->_epoch_business_demand_ema = {10000};
+    rt->_epoch_offered_supply_ema = {1000};
+    rt->_epoch_cost_anchor_price = {50600};
+    rt->_epoch_derived_business_demand = {0};
+    rt->_epoch_derived_anchor_price = {0};
+    const auto p5_tight = rt->price_pressure(0, 0, 10000, 15000, 0, 0, sat);
+    if (p5_tight.inventory_target != 100000 ||
+        p5_tight.inventory_q16 <= 0 || p5_tight.total_q16 <= 0) {
+        error = "p5_tight_stock_at_epoch_1_should_not_fall";
+        return false;
+    }
+
+    // P6: shared-market (N:1) price_pressure aggregates member-cell signals
+    // instead of reading only the anchor cell.
+    auto rt_shared = std::make_unique<NativeEconomyRuntime>();
+    rt_shared->_cell_count = 2;
+    rt_shared->market_store().market_count = 1;
+    rt_shared->market_store().good_count = 1;
+    rt_shared->market_store().cell_to_market = {0, 0};
+    rt_shared->_market_cell_offsets = {0, 2};
+    rt_shared->_market_cells = {0, 1};
+    rt_shared->market_store().price = {50000};
+    rt_shared->market_store().stock = {10000};
+    rt_shared->_good_storage_modes = {0};
+    rt_shared->_good_default_price = {45000};
+    rt_shared->_good_monetary_issue_values = {0};
+    rt_shared->_good_target_inventory_days_q16 = {NativeEconomyRuntime::Q16_ONE * 10};
+    rt_shared->_good_excess_demand_weight_q16 = {8192};
+    rt_shared->_good_inventory_weight_q16 = {32768};
+    rt_shared->_good_shortage_weight_q16 = {65536};
+    rt_shared->_good_cost_anchor_weight_q16 = {16384};
+    rt_shared->_good_inactive_reversion_weight_q16 = {0};
+    rt_shared->_good_demand_price_elasticity_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt_shared->_good_price_adjust_q16 = {2048};
+    rt_shared->_market_signals.clear(2);
+    rt_shared->_market_signals.cell_offsets = {0, 1, 2};
+    rt_shared->_market_signals.good_ids = {0, 0};
+    rt_shared->_market_signals.business_demand_ema = {2000, 3000};
+    rt_shared->_market_signals.offered_supply_ema = {0, 5000};
+    rt_shared->_market_signals.realized_withdrawal_ema = {0, 0};
+    rt_shared->_market_signals.cost_anchor_price = {0, 60000};
+    rt_shared->_epoch_business_demand_ema = {2000, 3000};
+    rt_shared->_epoch_offered_supply_ema = {0, 5000};
+    rt_shared->_epoch_cost_anchor_price = {0, 60000};
+    const auto p6_shared = rt_shared->price_pressure(0, 0, 5000, 10000, 0, 0, sat);
+    if (p6_shared.supply != 5000 || p6_shared.business_demand != 5000 ||
+        p6_shared.cost_q16 <= 0) {
+        error = "p6_shared_market_price_pressure_missed_member_cell_signals";
+        return false;
+    }
+
+    // P7: segmented inventory curve, balanced weights, retained cost support,
+    // below-cost fall damping, healthy-stock overprice convergence, and
+    // cadence independence (_epoch_days = 1 vs 5).
+    rt->_good_target_inventory_days_q16 = {NativeEconomyRuntime::Q16_ONE * 60};
+    rt->_good_excess_demand_weight_q16 = {29491};
+    rt->_good_inventory_weight_q16 = {16384};
+    rt->_good_shortage_weight_q16 = {45875};
+    rt->_good_cost_anchor_weight_q16 = {22938};
+    rt->_good_demand_price_elasticity_q16 = {NativeEconomyRuntime::Q16_ONE};
+    rt->_good_price_adjust_q16 = {2048};
+    rt->_good_max_price_rise_q16 = {8192};
+    rt->_good_max_price_fall_q16 = {4096};
+    rt->_good_default_price = {10000};
+    rt->_epoch_derived_business_demand = {0};
+    rt->_epoch_derived_anchor_price = {0};
+    rt->_epoch_business_demand_ema = {1000};
+    rt->_epoch_offered_supply_ema = {1000};
+    rt->_epoch_cost_anchor_price = {10000};
+    rt->market_store().price.write_scalar(0, 10000);
+
+    // P7a: healthy buffer deadband (30..75 days for 60-day target).
+    rt->_epoch_days = 1;
+    const auto p7_healthy_low = rt->price_pressure(0, 0, 1000, 30000, 0, 0, sat);
+    const auto p7_healthy_mid = rt->price_pressure(0, 0, 1000, 60000, 0, 0, sat);
+    const auto p7_healthy_high = rt->price_pressure(0, 0, 1000, 75000, 0, 0, sat);
+    if (p7_healthy_low.inventory_q16 != 0 ||
+        p7_healthy_mid.inventory_q16 != 0 ||
+        p7_healthy_high.inventory_q16 != 0 ||
+        p7_healthy_mid.total_q16 != 0) {
+        error = "p7a_healthy_buffer_deadband_failed";
+        return false;
+    }
+
+    // P7b: low-stock warning (15 days < 30 days) lifts price before stockout.
+    const auto p7_low_stock = rt->price_pressure(0, 0, 1000, 15000, 0, 0, sat);
+    if (p7_low_stock.inventory_q16 <= 0 || p7_low_stock.total_q16 <= 0) {
+        error = "p7b_low_stock_warning_failed";
+        return false;
+    }
+
+    // P7c: mild overstock (100 days = 1.67x target) during drawdown
+    // (demand > supply) must not dump downward; flow excess dominates.
+    rt->_epoch_offered_supply_ema = {500};
+    const auto p7_drawdown = rt->price_pressure(0, 0, 1500, 150000, 0, 0, sat);
+    if (p7_drawdown.inventory_q16 >= 0 ||
+        p7_drawdown.inventory_q16 <= -(NativeEconomyRuntime::Q16_ONE / 2) ||
+        p7_drawdown.total_q16 <= 0) {
+        error = "p7c_drawdown_overstock_still_dumped";
+        return false;
+    }
+
+    // P7d: deep glut (240+ days = 4.0x target) retains 40% upward cost anchor
+    // support when price < cost, and below-cost markdowns are damped.
+    rt->_epoch_offered_supply_ema = {2000};
+    rt->market_store().price.write_scalar(0, 5000);
+    const auto p7_deep_glut = rt->price_pressure(0, 0, 1000, 260000, 0, 0, sat);
+    if (p7_deep_glut.inventory_q16 != -NativeEconomyRuntime::Q16_ONE ||
+        !p7_deep_glut.glut_cost_damped ||
+        p7_deep_glut.cost_q16 <= 0) {
+        error = "p7d_deep_glut_cost_floor_lost";
+        return false;
+    }
+    const int64_t p7_below_cost_next = rt->next_price_v6(
+        0, 5000, p7_deep_glut, 1, sat, rate_clamped, rise_damped, &min_tick);
+    const int64_t damped_drop = 5000 - p7_below_cost_next;
+    NativeEconomyRuntime::PricePressure no_cost_anchor_pressure = p7_deep_glut;
+    no_cost_anchor_pressure.cost_anchor_price = 0;
+    const int64_t p7_undamped_next = rt->next_price_v6(
+        0, 5000, no_cost_anchor_pressure, 1, sat, rate_clamped, rise_damped, &min_tick);
+    if (damped_drop >= (5000 - p7_undamped_next)) {
+        error = "p7d_below_cost_fall_not_damped";
+        return false;
+    }
+
+    // P7e: overpriced good in healthy stock converges toward anchor without
+    // crossing below it.
+    rt->_epoch_offered_supply_ema = {1000};
+    rt->market_store().price.write_scalar(0, 50000);
+    const auto p7_overpriced = rt->price_pressure(0, 0, 1000, 60000, 0, 0, sat);
+    const int64_t p7_overpriced_next = rt->next_price_v6(
+        0, 50000, p7_overpriced, 1, sat, rate_clamped, rise_damped, &min_tick);
+    if (p7_overpriced.inventory_q16 != 0 ||
+        p7_overpriced.total_q16 >= 0 ||
+        p7_overpriced_next >= 50000 ||
+        p7_overpriced_next < p7_overpriced.adjustment_anchor_price) {
+        error = "p7e_healthy_stock_overprice_convergence_failed";
+        return false;
+    }
+
+    // P7f: cadence independence (_epoch_days = 1 vs 5 produces identical
+    // inventory target, inventory pressure, and total pressure).
+    rt->market_store().price.write_scalar(0, 10000);
+    rt->_epoch_days = 1;
+    const auto p7_cadence_1 = rt->price_pressure(0, 0, 1000, 100000, 0, 0, sat);
+    rt->_epoch_days = 5;
+    const auto p7_cadence_5 = rt->price_pressure(0, 0, 1000, 100000, 0, 0, sat);
+    if (p7_cadence_1.inventory_target != p7_cadence_5.inventory_target ||
+        p7_cadence_1.inventory_q16 != p7_cadence_5.inventory_q16 ||
+        p7_cadence_1.total_q16 != p7_cadence_5.total_q16) {
+        error = "p7f_pricing_depends_on_epoch_days";
         return false;
     }
     return true;

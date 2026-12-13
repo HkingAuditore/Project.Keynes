@@ -54,6 +54,10 @@ void set_reason(CountryAiDecision &decision, const char *reason) {
 }
 
 #include "country_ai_core_research.inc"
+struct CountryAiActionPlan {
+    int tax=0, subsidy=-1, research=-1, land=-1;
+};
+struct LandChoice { int cell, distance; int64_t score; };
 struct ThinkContext {
     const CountryAiCatalog &catalog;
     const CountryAiPlanInput &input;
@@ -64,6 +68,8 @@ struct ThinkContext {
     uint64_t &decision_id;
     CountryAiPlanOutput &out;
     uint32_t emitted = 0;
+    CountryAiActionPlan action{};
+    std::vector<LandChoice> *land_choices=nullptr;
 };
 
 CountryAiDecision &push_decision(ThinkContext &ctx, uint8_t module, uint8_t outcome,
@@ -205,7 +211,11 @@ void think_tax(ThinkContext &ctx) {
         (10000 + agenda.tax_bias_bp) / 10000;
     int32_t &pressure = ctx.mem.tax_pressure;
     const char *reason = "tax_hold";
-    if (sat < floor - band) {
+    if (ctx.action.tax != 0) {
+        pressure=ctx.action.tax;
+        reason=ctx.input.experiment && ctx.input.experiment->policy==AiPolicy::GUARDED
+            ? "guarded_tax_buffer" : "policy_tax";
+    } else if (sat < floor - band) {
         pressure = std::max(-TAX_PRESSURE_LIMIT, std::min(-1, pressure - 1));
         reason = "tax_cut_satisfaction";
     } else if (ctx.obs.reserve_days < target_reserve && ctx.mem.cash_delta_ema < 0) {
@@ -229,6 +239,7 @@ void think_tax(ThinkContext &ctx) {
         if (!managed(kind)) continue;
         const int32_t rate = state.country_tax_defaults[base + kind];
         const int32_t room = pressure < 0 ? rate - p.tax_min_bp[kind] : p.tax_max_bp[kind] - rate;
+        if (ctx.action.tax == -2 && kind != 2) continue;
         if (room > pick_room) { pick = static_cast<int32_t>(kind); pick_room = room; }
     }
     if (pick < 0 || (pressure > 0 && sat < floor)) {
@@ -273,6 +284,8 @@ int32_t think_subsidy(ThinkContext &ctx) {
     bool want = on;
     if (!on && row->hungry_share_q16 >= catalog.subsidy_on_hungry_share_q16) want = true;
     else if (on && row->hungry_share_q16 <= catalog.subsidy_off_hungry_share_q16) want = false;
+    if (ctx.action.subsidy == 2) return on ? rate : 0;
+    if (ctx.action.subsidy >= 0) want = ctx.action.subsidy != 0;
     if (want == on && (!want || active == food)) return want ? rate : 0;
     uint32_t changed = 0;
     for (size_t t = 0; t < types; ++t) {
@@ -295,6 +308,7 @@ int32_t think_subsidy(ThinkContext &ctx) {
 }
 
 #include "country_ai_core_colonization.inc"
+#include "country_ai_policy.inc"
 bool slot_thinks(const CountryAiCatalog &catalog, const CountryAiMemory &mem,
                  int32_t slot, int64_t day) {
     if (mem.controlled == 0 || mem.handle == 0) return false;
@@ -578,9 +592,13 @@ void country_ai_plan(const CountryAiCatalog &catalog, const CountryAiPlanInput &
         mem.completed_milestones = ctx.milestones.completed;
         const bool first = mem.initialized == 0;
         if (first || day - mem.last_strategy_day >= catalog.strategy_days) think_strategy(ctx);
-        if (first || day - mem.last_research_day >= catalog.research_days) think_research(ctx, view);
-        if (first || day - mem.last_tax_day >= catalog.tax_days) think_tax(ctx);
-        if (!first && day - mem.last_colonize_day >= catalog.colonize_days) think_colonize(ctx);
+        std::string trace;
+        const bool branch = input.experiment && input.experiment->day==day && input.experiment->slot==obs.slot;
+        if (!first && obs.economy && input.experiment && (branch || input.experiment->survey || input.experiment->policy!=AiPolicy::RULES))
+            ctx.action=choose_policy(ctx,view,trace);
+        else if (input.experiment && input.experiment->policy!=AiPolicy::RULES)
+            trace=first ? "0 0 0 0 startup" : "0 0 0 0 missing";
+        plan_modules(ctx,view,first);
         // Deterministic AI administrative district placement: when free district
         // slots exist and uncovered territory reaches threshold, pick the highest
         // local-population uncovered cell deterministically.
@@ -658,6 +676,13 @@ void country_ai_plan(const CountryAiCatalog &catalog, const CountryAiPlanInput &
         mem.commands_emitted += ctx.emitted;
         ++out.countries_thought;
         CountryAiRecordRow row;
+        row.experiment_trace=std::move(trace);
+        if (obs.economy) {
+            row.expense=obs.economy->expense;
+            row.subsidy=obs.economy->subsidy_received;
+        }
+        if (slot<state.research_progress_total.size()) row.progress=state.research_progress_total[slot];
+        if (slot<state.research_completed_total.size()) row.completed=state.research_completed_total[slot];
         row.day = day;
         row.slot = obs.slot;
         row.handle = obs.handle;

@@ -353,6 +353,12 @@ void weather_distribute_pure(const WeatherDistributeKnobs &k,
                     cover_dirty = true;
                 }
             }
+            // 晴天/低强度且无有效降水时积水退去（不再要求湿润地区先降到 moist < 0.50）。
+            if (!water_lf && CV[i] == cv_flooding && precip < 0.04f) {
+                CV[i] = uint8_t(cv_none);
+                changed_cells.push_back(i);
+                cover_dirty = true;
+            }
             float sp = SP[i];
             float wb = WB[i];
             float soil = SOIL[i];
@@ -516,17 +522,21 @@ void weather_distribute_pure(const WeatherDistributeKnobs &k,
 
             // 洪涝
             const bool can_flood = (wt >= 0 && wt < 8) && (CFF[wt] != 0);
+            bool flood_active = false;
             if (CV[i] != cv_snow && can_flood) {
                 const bool heavy_flood   = (intensity > flood_heavy_int) && (precip > flood_heavy_pre);
-                const bool lowland_flood = (intensity > flood_low_int) && (EL[i] < flood_low_elev) && (moist_now > flood_low_moist);
-                if ((heavy_flood || lowland_flood) && CV[i] != cv_flooding) {
+                const bool lowland_flood = (intensity > flood_low_int) && (precip > 0.10f)
+                    && (EL[i] < flood_low_elev) && (moist_now > flood_low_moist);
+                flood_active = heavy_flood || lowland_flood;
+                if (flood_active && CV[i] != cv_flooding) {
                     CV[i] = uint8_t(cv_flooding);
                     changed_cells.push_back(i);
                     cover_dirty = true;
                 }
             }
-            // Stage8 退水(不受 can_flood 门限制→DROUGHT/CLEAR 也能退)：修"洪泛与旱灾共存"。镜像 weather_system.gd。
-            if (CV[i] == cv_flooding && moist_now < 0.50f && precip < 0.04f) {
+            // Stage8 退水(不受 can_flood 门限制→DROUGHT/CLEAR 也能退)：停雨后积水退去，
+            // 不再要求常态湿润地块降到 moist_now < 0.50（修低洼湿润区永久洪泛）。镜像 feedback.gd。
+            if (CV[i] == cv_flooding && !flood_active && precip < 0.04f) {
                 CV[i] = uint8_t(cv_none);
                 changed_cells.push_back(i);
                 cover_dirty = true;

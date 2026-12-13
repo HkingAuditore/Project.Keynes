@@ -1,5 +1,14 @@
 // Epoch event bundles, audit frames, and save and restore continuation.
 
+    // Section 35 kind 7. Target and metric lanes derive from branch and catalog.
+    struct EventSubscription {
+        uint64_t branch_handle = 0;
+        int32_t effect_id = -1;
+        int64_t instance_id = 0;
+        uint32_t generation = 0;
+        int32_t strength_q16 = 0;
+    };
+
     struct EventBatch {
         int64_t epoch_id = 0;
         int64_t sample_day = -1;
@@ -94,6 +103,7 @@
         // Schema 62: PKEC section 37 sparse mobilization row cursor.
         int32_t stratum_mobilization_cursor = 0;
         std::vector<int32_t> family_founding_cells;
+        std::vector<EventSubscription> family_events;
         std::vector<uint8_t> modifier_bytes;
         size_t modifier_cursor = 0;
         bool end_emitted = false;
@@ -171,11 +181,15 @@
         bool fiscal_peer_seen = false;
         bool d7_peer_ext_seen = false;
         bool family_founding_seen = false;
+        int32_t expected_family_events = 0;
+        std::vector<EventSubscription> family_events;
         int32_t expected_family_founding_records = -1;
         int32_t restored_family_founding_records = 0;
         bool resource_stock_seen = false;
         bool cadence_state_seen = false;
         int32_t restored_cadence_cells = 0;
+        EconomyExpeditionPurchase expedition_purchase;
+        std::vector<EconomyExpeditionPurchase> cancelled_purchases;
         bool committed_generation_seen = false;
         uint64_t restored_committed_generation = 0;
         std::vector<int32_t> track_b_investment_cells_pending;

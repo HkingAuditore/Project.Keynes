@@ -12,6 +12,7 @@
 #include <cstring>
 #include <atomic>
 #include <limits>
+#include <utility>
 #include <vector>
 #include <unordered_map>
 
@@ -168,9 +169,14 @@ Dictionary trigger_worker_admission(const Dictionary &batch) {
 } // namespace
 
 Dictionary DCWorldExt::configure_triggers(const Dictionary &catalog) {
+    // A rejected catalog may contain only part of the source cursor table.
+    // Keep the existing address for adapters and publish only a complete runtime.
+    TriggerRuntime candidate;
+    Dictionary out = candidate.configure(catalog);
+    if (!static_cast<bool>(out.get("ok", false))) return out;
     if (_trigger_runtime == nullptr) _trigger_runtime = new TriggerRuntime();
-    Dictionary out = runtime_from(_trigger_runtime)->configure(catalog);
-    if (static_cast<bool>(out.get("ok", false)) && _economy_runtime != nullptr) {
+    *runtime_from(_trigger_runtime) = std::move(candidate);
+    if (_economy_runtime != nullptr) {
         static_cast<NativeEconomyRuntime *>(_economy_runtime)->attach_trigger_runtime(
             runtime_from(_trigger_runtime));
     }

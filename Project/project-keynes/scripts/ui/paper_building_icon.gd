@@ -1,6 +1,8 @@
 extends RefCounted
 
 const BUILDING_BASE_OVERRIDES := {
+	&"public_health_center": &"economy.building.service",
+	&"logistics_hub": &"economy.building.transport",
 	&"fish_farm": &"economy.building.fishing",
 }
 

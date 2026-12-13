@@ -2,6 +2,7 @@ extends SceneTree
 
 const Catalog = preload("res://scripts/rendering/resource_visual_catalog.gd")
 const Observations = preload("res://scripts/rendering/resource_visual_observations.gd")
+const Geometry = preload("res://scripts/rendering/resource_visual_geometry.gd")
 const Layer = preload("res://scripts/rendering/resource_visual_layer.gd")
 const Intel = preload("res://scripts/rendering/building_visual_intel_cache.gd")
 const Signals = preload("res://scripts/research/research_signal_catalog.gd")
@@ -13,7 +14,20 @@ func _init() -> void:
 
 func run() -> void:
 	var styles := Catalog.entries()
-	_expect("complete compiled catalog: 20 species and 21 reserves", bool(Catalog.audit(styles).get("ok", false)) and styles.size() == 41)
+	var audit := Catalog.audit(styles)
+	_expect("complete compiled catalog and every registered reserve", audit.ok and audit.species == 20 and styles.size() == 20 + Catalog.Registry.count())
+	var incomplete := styles.duplicate()
+	incomplete.remove_at(_index(styles, String(Catalog.Registry.ordered()[0].id)))
+	_expect("audit rejects missing reserve", Catalog.audit(incomplete).get("reason") == "resource_visual_reserve_missing")
+	var probe := Layer.new()
+	for cell in [2049, 65537, 524289, 16777215]:
+		var data := []
+		probe._emit(data, Vector2.ZERO, Vector2.ONE, 0, cell, 63, 0.5, 4, 1.0, Layer.KIND_PROP)
+		_expect("full precision cell %d" % cell, Geometry.pack_instances(data, false)[12] == cell)
+		data = Array(Geometry.pack_instances(data, true))
+		var restored := int(data[12]) | ((int(data[15]) >> 3) << 11) | ((int(data[13]) >> 6) << 19)
+		_expect("half-safe cell, style and band %d" % cell, restored == cell and (int(data[13]) & 63) == 63 and (int(data[15]) & 7) == 4 and maxf(data[12], maxf(data[13], data[15])) < 2048)
+	probe.free()
 	var names := PackedStringArray()
 	for e in styles:
 		if e.family == 1:

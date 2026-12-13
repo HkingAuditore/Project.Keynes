@@ -44,6 +44,11 @@ func run() -> void:
 	root.add_child(field)
 	field.wind_lut_changed.connect(weather.set_wind_luts)
 	field.configure(world.world_bounds,world,map,null,1000.0,2,"",true)
+	if field._native_configured:
+		var before_publication := field.get_step_count()
+		world.weather_lut_update_usec += 100000
+		field._process(0.016)
+		check(field.get_step_count() == before_publication + 1, "coalesce wind and weather into one shadow upload")
 	_check_wind_shape_decoupling()
 	_check_cloud_shadow_phase_wind_latching()
 	for q in [0,1,2,1,0,2]:
@@ -158,7 +163,29 @@ func run() -> void:
 	await process_frame
 	await _check_curtain_instances()
 	_check_valley_fog_publication()
+	var encoder := DCWorldExt.new()
+	check(encoder.has_method("summarize_valley_fog"), "native fog validation is available")
+	if encoder.has_method("summarize_valley_fog"):
+		_check_valley_fog_publication(encoder)
+		var endpoints := PackedFloat32Array([8.0, 1.0, 0.0, 32.0, 0.0, 0.5, -1.0, 0.0, 3.0, 0.0, 1.0, 1.5])
+		var bounds: Dictionary = encoder.summarize_valley_fog(endpoints)
+		check(bounds == ValleyFogPublication._summarize(endpoints) and bounds.has_land
+			and bounds.max_humidity == 8.0 and bounds.min_wind == 1.5,
+			"native and script fog bounds include endpoints and exclude water wind")
+		endpoints[11] = NAN
+		check(encoder.summarize_valley_fog(endpoints).is_empty() and ValleyFogPublication._summarize(endpoints).is_empty(),
+			"invalid last pixel rejects the whole frame after valid extrema")
+		check(encoder.call("summarize_valley_fog", PackedFloat32Array()).is_empty()
+			and encoder.call("summarize_valley_fog", PackedFloat32Array([0.0, 0.0, 0.0])).is_empty(),
+			"native fog validation rejects empty and incomplete pixels")
+	# Exercise the documented tuning defaults independently of the artist preset.
+	var preset := MaterialSyncHub.load_source_material(&"weather_overlay")
+	var fixture := preset.duplicate() as ShaderMaterial
+	for key in WeatherLayer.ValleyFogRendering.TUNABLES:
+		fixture.set_shader_parameter(key, WeatherLayer.ValleyFogRendering.TUNABLES[key][0])
+	MaterialSyncHub._source_cache[&"weather_overlay"] = fixture
 	await _check_valley_fog_quality()
+	MaterialSyncHub._source_cache[&"weather_overlay"] = preset
 	print("[cloud-weather-quality] failures=",failures)
 	quit(0 if failures == 0 else 1)
 
@@ -384,7 +411,9 @@ func _check_cloud_shadow_material_contract(world: WorldData, map: MapData) -> vo
 		"invalid non-integral tiling edits are rejected")
 	check(MaterialSyncHub.push_param(&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 2.0),
 		"valid field edits are accepted")
-	var noise_texture := field._shared_noise_texture()
+	check(not ResourceLoader.has_cached("res://assets/textures/cloud_shadow/cloud_noise_rgba.res")
+		and not field.has_method("_shared_noise_texture"), "native cloud field needs no legacy GPU noise allocation")
+	var noise_texture := load("res://assets/textures/cloud_shadow/cloud_noise_rgba.res") as Image
 	var expected_texel := maxf(field._wrap_period_x, 1.0) / 2.0 / float(noise_texture.get_width())
 	check(is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_shadow_tile_repeat")), 2.0)
 		and is_equal_approx(float(field._field_material.get_shader_parameter(&"cloud_noise_texel_world")), expected_texel),
@@ -476,13 +505,41 @@ func _check_curtain_instances() -> void:
 	weather._refresh_curtain_instances(world.weather_lut_update_usec, false)
 	check(world.weather_lut_tex == texture_before and weather._curtains.draw_cells == PackedInt32Array([0, 2]),
 		"an in-place LUT upload refreshes contributors even when the instance count is unchanged")
+	var expected := weather._curtains._full_instance_buffers.duplicate(true)
+	weather.set_render_gate(false)
+	check(weather._curtains.multimeshes.is_empty() and weather._curtains._full_instance_buffers.is_empty()
+		and weather._curtains._curtain_built_for_map == null, "closed weather releases the map and curtain buffers")
+	weather.setup(Rect2(0, 0, 160, 44), null, null, 22.0, world.weather_lut_tex, world.lut_dims, 160.0, map)
+	weather._rebuild_weather_materials()
+	check(weather._curtains.multimeshes.is_empty() and weather._curtains._full_instance_buffers.is_empty()
+		and weather._curtains.instance_count == 0, "closed setup and material rebuild allocate no curtain batches")
+	current = current.duplicate()
+	current[0] = WeatherType.WT.CLEAR
+	current[4] = WeatherType.WT.RAIN
+	DCCellLutBaker._upload_weather_lut_pair(baker, world, 4, 1, previous, current)
+	weather.set_render_gate(true)
+	check(weather._curtains._full_instance_buffers == expected and weather._curtains.root.visible
+		and weather._curtains.draw_cells == PackedInt32Array([1, 2, 3]),
+		"reopening restores the same seeds and wrap geometry with current weather")
+	weather.set_render_gate(false)
+	weather.setup(Rect2(0, 0, 160, 44), null, null, 22.0, world.weather_lut_tex, world.lut_dims, 0.0, map)
+	world.weather_lut_tex = null
+	world.weather_lut_prev_tex = null
+	DCCellLutBaker._upload_weather_lut_pair(baker, world, 4, 1, previous, current)
+	weather.set_render_gate(true)
+	check(weather._curtains.draw_cells == PackedInt32Array([1, 2, 3])
+		and weather._curtains.materials[0].get_shader_parameter("weather_lut") == world.weather_lut_tex
+		and weather._curtains.materials[0].get_shader_parameter("weather_lut_prev") == world.weather_lut_prev_tex,
+		"a replacement LUT pair is bound before reopening the first curtain frame")
+	check(not weather._curtains.multimeshes.is_empty() and weather._curtains.multimeshes[0].instance_count == 4,
+		"reopening uses the latest non-wrapping map setup")
 	weather.set_weather_strength(0.0)
 	check(not weather._curtains.root.visible, "zero global weather strength hides all curtain layers")
 	weather.queue_free()
 	await process_frame
 
 
-func _check_valley_fog_publication() -> void:
+func _check_valley_fog_publication(encoder = null) -> void:
 	var fog := ValleyFogPublication.new()
 	var dimensions := Vector2i(2, 1)
 	var map_id := 42
@@ -491,19 +548,19 @@ func _check_valley_fog_publication() -> void:
 		"rgba": PackedFloat32Array([0.8, 0.34, 0.65, 1.1, 0.0, 0.21, -1.0, 0.0]),
 		"has_land": true,
 	}
-	check(fog.publish(source, map_id, dimensions, 100), "fog accepts the first matching weather frame")
+	check(fog.publish(source, map_id, dimensions, 100, false, encoder), "fog accepts the first matching weather frame")
 	check(fog.current == fog.previous and fog.generation == 7 and fog.previous_generation == 7
 		and fog.has_land and fog.previous_has_land
 		and is_equal_approx(fog.max_humidity, 0.8) and is_equal_approx(fog.min_wind, 1.1),
 		"first fog frame interpolates to itself and tracks land humidity/wind bounds")
 	var initial_current: Variant = fog.current
-	check(fog.publish(source, map_id, dimensions, 100) and fog.current == initial_current and fog.stamp == 100,
+	check(fog.publish(source, map_id, dimensions, 100, false, encoder) and fog.current == initial_current and fog.stamp == 100,
 		"repeated submission is idempotent")
 	var next := source.duplicate()
 	next["generation"] = 8
 	next["rgba"] = PackedFloat32Array([0.0, 0.35, -1.0, 0.0, 0.0, 0.21, -1.0, 0.0])
 	next["has_land"] = false
-	check(fog.publish(next, map_id, dimensions, 200), "fog accepts the next weather generation")
+	check(fog.publish(next, map_id, dimensions, 200, false, encoder), "fog accepts the next weather generation")
 	check(fog.previous == initial_current and fog.generation == 8 and fog.previous_generation == 7
 		and not fog.has_land and fog.previous_has_land
 		and is_zero_approx(fog.max_humidity) and is_zero_approx(fog.min_wind)
@@ -535,26 +592,31 @@ func _check_valley_fog_publication() -> void:
 		"incorrect no-land summary": _fog_patch(source, {"has_land": false, "generation": 9}),
 		"incorrect has-land summary": _fog_patch(next, {"has_land": true, "generation": 9}),
 	}
+	for channel in 4:
+		for invalid in [NAN, INF, -INF]:
+			var rgba: PackedFloat32Array = source.rgba.duplicate()
+			rgba[channel] = invalid
+			refused_cases["channel %d value %s" % [channel, invalid]] = _fog_patch(source, {"rgba": rgba, "generation": 9})
 	for label in refused_cases:
-		check(not fog.publish(refused_cases[label], map_id, dimensions, 300), "fog rejects %s" % label)
+		check(not fog.publish(refused_cases[label], map_id, dimensions, 300, false, encoder), "fog rejects %s" % label)
 		check(fog.generation == 8 and fog.previous_generation == 7 and fog.stamp == 200
 			and fog.current == accepted_current and fog.previous == initial_current,
 			"rejecting %s preserves the accepted pair" % label)
 	var later := _fog_patch(source, {"generation": 10})
-	check(fog.publish(later, map_id, dimensions, 400) and fog.current == fog.previous
+	check(fog.publish(later, map_id, dimensions, 400, false, encoder) and fog.current == fog.previous
 		and fog.previous_generation == 10, "skipping a weather generation starts from the latest pair")
 	var restored := _fog_patch(source, {"generation": 11})
-	check(fog.publish(restored, map_id, dimensions, 500, true) and fog.current == fog.previous
+	check(fog.publish(restored, map_id, dimensions, 500, true, encoder) and fog.current == fog.previous
 		and fog.previous_generation == 11, "restore forces both layers to the same generation")
 	var reterrain := _fog_patch(next, {"generation": 12, "terrain_generation": 2})
-	check(fog.publish(reterrain, map_id, dimensions, 600) and fog.current == fog.previous
+	check(fog.publish(reterrain, map_id, dimensions, 600, false, encoder) and fog.current == fog.previous
 		and fog.previous_generation == 12 and not fog.previous_has_land,
 		"changing terrain resets interpolation even on consecutive weather generations")
 	fog.invalidate(700)
 	check(fog.current.is_empty() and fog.previous.is_empty() and fog.generation == 12 and fog.stamp == 700,
 		"missing fog for a new weather generation drops both drawable endpoints")
 	var recovered := _fog_patch(source, {"generation": 14, "terrain_generation": 2})
-	check(fog.publish(recovered, map_id, dimensions, 800) and fog.current == fog.previous
+	check(fog.publish(recovered, map_id, dimensions, 800, false, encoder) and fog.current == fog.previous
 		and fog.previous_generation == 14 and fog.has_land, "valid weather recovers after a missing fog publication")
 
 
@@ -653,6 +715,30 @@ func _check_valley_fog_quality() -> void:
 	weather.set("atmosphere_haze_opacity", 0.34)
 	check(mat.get_shader_parameter("valley_fog_active") == true,
 		"enabling inland atmosphere immediately reactivates the pass on a dry land frame")
+	var table := weather._valley_fog._texture
+	var missed := _fog_patch(dry, {"generation": 3, "rgba": PackedFloat32Array([0.3, 0.1, 0.5, 0.6])})
+	var latest := _fog_patch(payload, {"generation": 4})
+	check(world.valley_fog.publish(missed, 41, Vector2i.ONE, 400)
+		and world.valley_fog.publish(latest, 41, Vector2i.ONE, 500), "publish two fog frames between draws")
+	world.weather_lut_update_usec = 500
+	weather._valley_fog.push(weather)
+	var cur := int(mat.get_shader_parameter("valley_fog_cur_layer"))
+	var prev := int(mat.get_shader_parameter("valley_fog_prev_layer"))
+	check(table == weather._valley_fog._texture and cur != prev,
+		"catching up both valley fog endpoints reuses the same array")
+	if DisplayServer.get_name() != "headless":
+		# GL readback quantizes RGBAH. Compare the old create-from-images path on the same device.
+		var reference := Texture2DArray.new()
+		var pair: Array[Image] = []
+		for values in [latest.rgba, missed.rgba]:
+			var image := Image.create_from_data(1, 1, false, Image.FORMAT_RGBAF, values.to_byte_array())
+			image.convert(Image.FORMAT_RGBAH)
+			pair.append(image)
+		check(reference.create_from_images(pair) == OK
+			and reference.get_layer_data(0).get_data() != reference.get_layer_data(1).get_data()
+			and table.get_layer_data(cur).get_data() == reference.get_layer_data(0).get_data()
+			and table.get_layer_data(prev).get_data() == reference.get_layer_data(1).get_data(),
+			"both updated fog layers match a freshly allocated array byte for byte")
 	var replacement := WorldData.new()
 	replacement.weather_lut_update_usec = world.weather_lut_update_usec
 	weather.set_world_ref(replacement)

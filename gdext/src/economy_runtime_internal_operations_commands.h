@@ -64,6 +64,12 @@
     int32_t ensure_trade_signal_clock_index(int32_t cell, int32_t good);
     void ensure_trade_signal_clock_keys_bulk(
         const std::vector<uint64_t> &sorted_unique_keys);
+    bool trade_market_good_eligible(
+        int32_t market, int32_t good, int32_t &anchor) const;
+    void clear_trade_signal_clock(
+        int32_t cell, int32_t good, bool count_resolved);
+    void clear_trade_signal_clock_at(size_t index, bool count_resolved);
+    bool trade_signal_clock_entry_active(size_t index, int64_t &sat) const;
     void record_trade_signal_attempt(int32_t cell, int32_t good, int32_t reason);
     void refresh_trade_response_diagnostics();
     int64_t credit_trade_sellers(int32_t order_index, int64_t amount,
@@ -198,7 +204,6 @@
                                           uint32_t count) const;
     void store_preparing_missing_goods(int32_t expedition,
                                        const ColonizationKitPlan &kit);
-    void refresh_preparing_family_expedition_missing(int32_t expedition);
     void abort_preparing_family_expedition(int32_t expedition, int64_t day,
                                            uint8_t kind, const char *code, int64_t sequence = 0);
     bool launch_preparing_family_expedition(int32_t expedition, int64_t day,
@@ -278,14 +283,14 @@
         int32_t expedition, int32_t good, uint8_t cargo_flags, int64_t day,
         const std::string &reason);
     bool advance_family_expedition_procurement(
-        FamilyExpeditionProcurementContinuation &continuation,
+        EconomyExpeditionPurchase &continuation,
         std::string &error);
     bool credit_family_expedition_procurement_merchants(
-        FamilyExpeditionProcurementContinuation &continuation,
+        EconomyExpeditionPurchase &continuation,
         std::string &error);
     bool settle_family_expedition_procurement_orphans(std::string &error);
     bool start_family_expedition_procurement(
-        FamilyExpeditionProcurementContinuation &continuation,
+        EconomyExpeditionPurchase &continuation,
         int32_t expedition, int32_t source_cell, int32_t market,
         int32_t good, uint8_t cargo_flags, int64_t quantity, int64_t cash,
         std::string &error);

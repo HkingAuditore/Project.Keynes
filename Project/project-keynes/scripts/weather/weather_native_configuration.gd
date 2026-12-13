@@ -55,7 +55,7 @@ static func _push_resident_knobs_from_cp(weather: WeatherSystem, cp: Resource) -
 			0.55,     # flood_heavy_intensity
 			0.55,     # flood_heavy_precip
 			0.32,     # flood_lowland_intensity
-			0.50,     # flood_lowland_elev
+			weather._state.sea_level + 0.15 * maxf(1.0 - weather._state.sea_level, 0.001), # flood_lowland_elev
 			0.60,     # flood_lowland_moisture
 			int(WeatherType.WT.CLEAR),
 			int(CoverType.CV.SNOW),

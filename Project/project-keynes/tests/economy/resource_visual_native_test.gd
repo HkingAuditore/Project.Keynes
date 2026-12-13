@@ -63,10 +63,18 @@ func run() -> void:
 	for cell in map.cell_count():
 		map.is_water_arr[cell] = cell % 2
 		map.elevation_arr[cell] = float(cell % 11) / 20.0
+	var dense_cell := HexCell.new()
+	dense_cell.index = 0
+	var slots := PackedInt32Array()
+	slots.resize(35)
+	world.publish_pixel_lookup_indices(slots, [dense_cell], 35, 1, true)
+	world.retire_pixel_object_lookup()
 	for wrap in [0.0, 400.0]:
 		world.wrap_period_x = wrap
 		_compare(layer, "mixed biome/flow wrap %.0f" % wrap, true)
+	_expect("biome sampling leaves compact owners intact", world.compact_owner_slots() == slots)
 	world.biome_buffer = PackedByteArray()
+	_compare(layer, "retired biome falls back to numeric ownership", true)
 	world.flow_buffer.fill(0.9)
 	_test_owner_inputs(layer, world)
 	_test_exceptional_selection(layer)

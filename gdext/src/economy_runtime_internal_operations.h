@@ -62,6 +62,9 @@
                                    bool frozen) const;
     bool good_production_available(int32_t cell, int32_t good_id,
                                    bool frozen = true) const;
+    bool good_production_available_recursive(int32_t cell, int32_t good_id,
+                                             bool frozen,
+                                             std::vector<uint8_t> &good_state) const;
     bool good_market_available(int32_t cell, int32_t good_id,
                                bool frozen = true) const;
     // Soft/production input discovery: physical stock is always usable;
@@ -77,6 +80,9 @@
                               bool frozen = true) const;
     bool building_available(int32_t cell, int32_t type_id,
                             bool frozen = true) const;
+    bool building_available_recursive(int32_t cell, int32_t type_id,
+                                      bool frozen,
+                                      std::vector<uint8_t> &good_state) const;
     bool building_dependency_requirements_met(int32_t cell, int32_t type_id,
                                               bool frozen) const;
     bool building_dependency_group_required_for_operation(int32_t group) const;
@@ -503,6 +509,10 @@ private:
     void clear_family_branch_effects(uint64_t branch_handle);
     void rebuild_family_effect_binding_index();
     void add_family_effect_binding(FamilyEffectBinding binding);
+    std::vector<EventSubscription> capture_family_events() const;
+    bool prepare_family_events();
+    bool install_family_events(const std::vector<EventSubscription> &events);
+    int64_t family_binding_id(int32_t branch, const std::string &key, int32_t target_cell) const;
     void remove_family_effect_binding(size_t index);
     int64_t family_effect_metric_revision(int32_t phase) const;
     bool publish_family_effect_metrics(const FamilyEffectBinding &binding,

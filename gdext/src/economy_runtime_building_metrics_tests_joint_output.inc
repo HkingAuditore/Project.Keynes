@@ -1,0 +1,95 @@
+    // Regression 4: multi-output building (e.g. hunting camp producing meat +
+    // fur) must let a deficit-backed byproduct drive investment when the
+    // higher-value primary output has no deficit, while still refusing when
+    // neither output has a deficit.
+    {
+        auto joint_rt = std::make_unique<NativeEconomyRuntime>();
+        auto &jr = *joint_rt;
+        jr._cell_count = 1;
+        jr._epoch_days = 1;
+        jr._epoch_active = true;
+        jr._epoch_country_count = 1;
+        jr._epoch_country_building_available = {1};
+        jr._startup_demand_runtime_mode = 0;
+        jr.market_store().market_count = 1;
+        jr.market_store().good_count = 2;
+        jr.market_store().cell_to_market = {0};
+        jr.market_store().price = {16000, 24000};
+        jr.market_store().stock = {20000, 0};
+        jr.market_store().demand_ema = {5000, 2000};
+        jr.market_store().last_shortage_q16 = {0, static_cast<uint16_t>(NativeEconomyRuntime::Q16_ONE - 1)};
+        // Without CSR keys market_signal_index returns -1 for both goods,
+        // making the primary appear to have no supply despite its EMA.
+        jr._market_signals.clear(1);
+        jr._market_signals.cell_offsets = {0, 2};
+        jr._market_signals.good_ids = {0, 1};
+        jr._market_signals.cost_anchor_price = {0, 0};
+        jr._market_signals.offered_supply_ema = {5000, 0};
+        jr._market_signals.business_demand_ema = {0, 0};
+        jr._market_signals.realized_withdrawal_ema = {5000, 0};
+        jr._good_ids = {"meat", "fur"};
+        jr._good_storage_modes = {0, 0};
+        jr._good_monetary_issue_values = {0, 0};
+        jr._good_merchant_buy_factor_q16 = {NativeEconomyRuntime::Q16_ONE, NativeEconomyRuntime::Q16_ONE};
+        jr._good_target_inventory_days_q16 = {NativeEconomyRuntime::Q16_ONE, NativeEconomyRuntime::Q16_ONE};
+        jr._survival_food_good_mask = {1, 0};
+        jr._survival_clothing_good_mask = {0, 1};
+        jr._building_cell_offsets = {0, 0};
+        // Even an empty recipe needs its terminal CSR offset, otherwise
+        // material validation rejects both cases before the cost gate.
+        jr._building_construction_candidate_offsets = {0};
+        jr._good_default_price = {16000, 24000};
+        jr.population_store().clear(1);
+        jr._merchant_offsets = {0, 0};
+        jr._profession_ids = {"forager"};
+        jr._ethnicity_ids = {"default"};
+        jr._signatures = {{0, 0, -1}};
+        jr._epoch_cell_country = {0};
+        jr._epoch_country_building_type_offsets = {0, 1};
+        jr._epoch_country_building_type_indices = {0};
+        NativeEconomyRuntime::BuildingType camp;
+        camp.kind = 0;
+        camp.owner_slots_per_building = 1;
+        camp.owner_profession_id = 0;
+        camp.output_begin = 0;
+        camp.output_count = 2;
+        jr._building_types = {camp};
+        jr._building_type_ids = {"stone_age_hunting_camp"};
+        jr._building_outputs = {{0, 2000}, {1, 320}};
+
+        NativeEconomyRuntime::BuildingInvestmentCellContext ctx(0);
+        ctx.capture_investment_diagnostics = true;
+        ctx.cell_population = 10;
+        ctx.cell_profession_population = {10};
+        jr._investment_diagnostics.clear();
+        jr.investment_evaluate_cell_types(ctx);
+        if (jr._investment_diagnostics.size() != 1 ||
+            jr._investment_diagnostics[0].driver_good_id != 1 ||
+            jr._investment_diagnostics[0].driver_utilization_q16 != NativeEconomyRuntime::Q16_ONE ||
+            jr._investment_diagnostics[0].shortage_q16 <= 0 ||
+            jr._investment_diagnostics[0].rejection_reason ==
+                NativeEconomyRuntime::INVESTMENT_REJECTION_MATERIALS ||
+            jr._investment_diagnostics[0].rejection_reason ==
+                NativeEconomyRuntime::INVESTMENT_REJECTION_NO_COST_ADVANTAGE) {
+            error = "joint_output_byproduct_shortage_did_not_drive_investment";
+            return false;
+        }
+
+        // Refusal check: when both outputs have zero deficit, the primary
+        // output remains the driver and investment rejects with no advantage.
+        jr.market_store().stock = {20000, 20000};
+        jr.market_store().demand_ema = {5000, 1000};
+        jr.market_store().last_shortage_q16 = {0, 0};
+        jr._market_signals.offered_supply_ema = {5000, 2000};
+        jr._market_signals.realized_withdrawal_ema = {5000, 1000};
+        jr._investment_diagnostics.clear();
+        jr.investment_evaluate_cell_types(ctx);
+        if (jr._investment_diagnostics.size() != 1 ||
+            jr._investment_diagnostics[0].driver_good_id != 0 ||
+            jr._investment_diagnostics[0].shortage_q16 != 0 ||
+            jr._investment_diagnostics[0].rejection_reason !=
+                NativeEconomyRuntime::INVESTMENT_REJECTION_NO_COST_ADVANTAGE) {
+            error = "joint_output_without_deficit_did_not_refuse_investment";
+            return false;
+        }
+    }

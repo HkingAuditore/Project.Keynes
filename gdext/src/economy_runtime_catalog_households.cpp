@@ -308,9 +308,9 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
         }
     }
     if (_good_excess_demand_weight_q16.empty())
-        _good_excess_demand_weight_q16.assign(goods, Q16_ONE / 8);
+        _good_excess_demand_weight_q16.assign(goods, 29491);
     if (_good_cost_anchor_weight_q16.empty())
-        _good_cost_anchor_weight_q16.assign(goods, Q16_ONE / 4);
+        _good_cost_anchor_weight_q16.assign(goods, 22938);
     if (_good_inactive_reversion_weight_q16.empty())
         _good_inactive_reversion_weight_q16.assign(goods, 512);
     if (_good_business_demand_ema_alpha_q16.empty())

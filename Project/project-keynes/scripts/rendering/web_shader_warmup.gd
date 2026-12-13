@@ -1,6 +1,10 @@
 class_name WebShaderWarmup
 extends RefCounted
 
+const GraphicsSettings = preload("res://scripts/game/graphics_quality_settings.gd")
+const MapPost = preload("res://scripts/rendering/map_post_process.gd")
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 ## Web 启动期 shader 预热。
 ##
 ## 为什么需要：Compatibility(GLES3/WebGL2) 后端在**首次绘制**某个材质时才把 shader
@@ -212,7 +216,7 @@ const SHADERS := [
 	{"path": "res://shaders/trade_vehicle.gdshader", "prefix": ""},
 	{"path": "res://shaders/data_overlay.gdshader", "prefix": ""},
 	# 雨幕/雪幕：天气事件发生时才第一次可见，也就是说编译会落在游戏中的某一帧。
-	{"path": "res://shaders/weather_cell_curtain.gdshader", "prefix": ""},
+	{"path": "res://shaders/weather_cell_curtain.gdshader", "prefix": FOG_PREFIX},
 ]
 
 # ─── 会话级状态 ────────────────────────────────────────────────────────────
@@ -227,6 +231,7 @@ static var _total_count := 0
 static var _per_shader_ms: Dictionary = {}
 ## 已预热的源码指纹（label → fp），运行期 `material_variant` 用它自查。
 static var _warmed_fp: Dictionary = {}
+static var _planned_settings := {}
 
 
 ## 运行期查询：这个 label 的源码指纹是否已经预热过。
@@ -278,12 +283,25 @@ static func progress() -> Dictionary:
 	}
 
 
-## 后台启动。重复调用安全（只有第一次真正跑）。
+static func _menu_settings(host: Node) -> Dictionary:
+	var settings := host.get_node_or_null("/root/GameSettings")
+	var values: Dictionary = settings.values() if settings != null else {}
+	return _plan_settings(values, DCFeatureFlags.is_limited_render_platform())
+
+
+static func _plan_settings(values: Dictionary, limited: bool) -> Dictionary:
+	# Custom weather may change while the menu preset stays the same.
+	var resolved := GraphicsSettings.resolve(values, limited)
+	return {"preset": String(values.get("render_quality", "auto")), "weather": int(resolved.weather_detail)}
+
+
+## A menu change during compilation is picked up when the current batch finishes.
 static func begin(host: Node) -> void:
-	if _running or _finished or not OS.has_feature("web"):
+	if _running or not OS.has_feature("web") or not is_instance_valid(host) or not host.is_inside_tree():
 		return
-	if host == null or not host.is_inside_tree():
+	if _finished and _planned_settings == _menu_settings(host):
 		return
+	_finished = false
 	_running = true
 	run(host)
 
@@ -322,6 +340,105 @@ static func await_ready(host: Node) -> void:
 		await tree.process_frame
 
 
+## Keep the complete catalogue available for diagnostics and quality switches.
+## Only the selected land/water pair and near vegetation are drawn at startup.
+static func _startup_plan(catalogue: Array, preset: String, limited: bool, weather_detail := -1,
+		family_enabled: bool = preload("res://scripts/rendering/renderer_detail_settings.gd").DEFAULT_FAMILY_RENDERER) -> Array:
+	var settings := GraphicsSettings.resolve({"render_quality": preset}, limited)
+	var quality := int(GraphicsSettings.DETAIL_LEVEL[settings.render_quality])
+	if weather_detail < 0:
+		weather_detail = settings.weather_detail
+	var draw_weather := RendererShaderWaterScript.web_weather_visible(weather_detail, limited)
+	var bloom := MapPost.quality_for(quality, limited, true) > 0
+	var high := RendererShaderWaterScript.web_pc_high_boot_enabled() \
+		and (preset == "high" or (preset == "auto" and not limited))
+	var plan := []
+	for entry in catalogue:
+		var label := String(entry.label)
+		# Match BuildingVisualChunkUpload. Keep both programs in the catalogue for preset changes.
+		if label == "building_ground_decal" and quality == 0:
+			continue
+		if label == "building_shadow" and (quality == 0 or limited):
+			continue
+		if label == "map_post_composite" and not bloom:
+			continue
+		if label in ["weather_overlay", "weather_cell_curtain"] and not draw_weather:
+			continue
+		# Only missing mineral art requires the separate procedural fallback.
+		if label == "resource_impostor_geology":
+			continue
+		# 默认场景不合批，低画质也不会提交植被阴影。保留完整目录供切档使用。
+		if label.begins_with("veg_family") and not family_enabled:
+			continue
+		if quality == 0 and (label.begins_with("veg_shadow") or label.begins_with("veg_family_shadow")):
+			continue
+		# 世界绑定前没有可绘制的植被实例。保留近景和实际阴影程序，
+		# 远景占位源码仍可按需创建，不在菜单提交临时批次。
+		if label in ["veg_body", "veg_shadow", "veg_family", "veg_family_shadow"] \
+				and ShrubLayer.PK_WEB_ENABLE_VEG_NEAR_FORMS:
+			continue
+		if high and (label in ["world_map", "world_water_web"] or label.ends_with("_setup")):
+			continue
+		if not high and label.ends_with("_high"):
+			continue
+		if label == "world_map":
+			var horizon := RendererShaderWaterScript.ShaderVariants.web_land_horizon_prefix(quality)
+			entry = {"label": label, "code": horizon + String(entry.code)}
+		elif label == "fog_of_war":
+			# The standard player scene starts with terrain early-out disabled.
+			var volumetric := preset in ["medium", "high"] or (preset == "auto" and not limited)
+			var fog := FOG_WEB_PREFIX + "#define PK_FOG_NO_TERRAIN_QUERY\n"
+			if volumetric:
+				fog += "#define PK_FOG_VOLUMETRIC\n"
+			entry = {"label": label, "code": fog + String(entry.code).trim_prefix(FOG_WEB_PREFIX)}
+		elif label == "weather_overlay":
+			var weather := "#define PK_WEATHER_LOW\n" + WeatherLayer.WEB_WEATHER_MIN_DEFINE + FOG_PREFIX
+			if WeatherLayer.cell_field_setting_enabled():
+				weather += WeatherLayer.CELL_FIELD_DEFINE
+			entry = {"label": label, "code": weather + String(entry.code).trim_prefix(
+				WeatherLayer.WEB_WEATHER_MIN_DEFINE + TIER_PREFIX)}
+		plan.append(entry)
+	return plan
+
+
+static func _pending_programs(plan: Array) -> Array:
+	return plan.filter(func(entry: Dictionary) -> bool:
+		return not is_warmed(entry.label, entry.code))
+
+
+## Canvas mesh and instanced draws use different vertex and fragment programs
+## from ColorRect, even when their Godot shader sources match byte for byte.
+static func _warmup_item(label: String) -> CanvasItem:
+	if label in ["probe_trivial_first", "world_gi_direct_radiance", "world_gi_gather",
+			"world_lighting_composite", "world_map", "world_map_high", "world_water_web", "world_water_high"]:
+		var rect := ColorRect.new()
+		rect.size = Vector2.ONE
+		rect.color = Color.TRANSPARENT
+		return rect
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var instanced := label.begins_with("veg_") or label.begins_with("resource_") \
+		or label in ["building_compound", "building_shadow", "building_ground_decal",
+			"trade_vehicle", "weather_cell_curtain"]
+	if instanced:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_2D
+		batch.use_custom_data = label != "resource_ground_cover"
+		batch.use_colors = label.begins_with("veg_") or label.begins_with("building_") \
+			or label.begins_with("resource_impostor")
+		batch.mesh = quad
+		batch.instance_count = 1
+		batch.set_instance_transform_2d(0, Transform2D.IDENTITY)
+		var instances := MultiMeshInstance2D.new()
+		instances.multimesh = batch
+		instances.position = Vector2(0.5, 0.5)
+		return instances
+	var mesh := MeshInstance2D.new()
+	mesh.mesh = quad
+	mesh.position = Vector2(0.5, 0.5)
+	return mesh
+
+
 ## 预热主体。逐张编译、逐张上报 —— 这是唯一能定位"谁最贵"的地方。
 static func run(host: Node) -> void:
 	if not OS.has_feature("web") or host == null or not host.is_inside_tree():
@@ -338,7 +455,10 @@ static func run(host: Node) -> void:
 	# 几次 meta 读取；只有"首次启动 + Web"才会真的跑一次 32×32 的离屏自检。
 	# 顺序很重要：必须在 _collect_codes() **之前**，否则清单已经按旧结论建好了。
 	await CellFieldWebProbeScript.ensure_decided(host)
-	var codes := _collect_codes()
+	_planned_settings = _menu_settings(host)
+	var codes := _pending_programs(_startup_plan(_collect_codes(), _planned_settings.preset,
+		DCFeatureFlags.is_limited_render_platform(), _planned_settings.weather))
+	_done_count = 0
 	_total_count = codes.size()
 	# 先把"打算编哪几份、每份的源码指纹/前缀"一次性报出去。前缀直接暴露出来：
 	# "预热编了个不带宏的变体"这类错是静默的，只有把它发出来才能一眼看出。
@@ -360,24 +480,33 @@ static func run(host: Node) -> void:
 		var fp := WebTelemetry.code_fingerprint(code)
 		WebTelemetry.emit("warmup_shader_begin", {"label": label, "fp": fp, "idx": _done_count + 1})
 		WebTelemetry.flush()
-		_warmed_fp[label] = fp
 		var began := Time.get_ticks_msec()
-		var variant := Shader.new()
-		variant.code = code
+		var variant := entry.get("shader") as Shader
+		if variant == null:
+			variant = Shader.new()
+			variant.code = code
 		var mat := ShaderMaterial.new()
 		mat.shader = variant
-		var rect := ColorRect.new()
-		rect.size = Vector2(1.0, 1.0)
-		rect.position = Vector2(0.0, 0.0)
-		# 1x1 + alpha 0：仍然进入绘制列表（驱动会编译），但视觉上不可见。
-		rect.color = Color(1.0, 1.0, 1.0, 0.0)
-		rect.material = mat
-		layer.add_child(rect)
-		# 两帧：本帧提交绘制，下一帧驱动把 program 交出去并可以 release。
-		var tree := host.get_tree()
-		if tree != null:
-			await tree.process_frame
-			await tree.process_frame
+		# GLES links a base program before the mesh-specific variant. Submit the
+		# base separately for expensive programs so the menu can paint between links.
+		if label.begins_with("resource_impostor") \
+				or label in ["building_compound", "building_ground_decal"]:
+			var base := _warmup_item("probe_trivial_first")
+			base.material = mat
+			layer.add_child(base)
+			await RenderingServer.frame_post_draw
+			if not is_instance_valid(layer) or not is_instance_valid(host) or not host.is_inside_tree():
+				break
+			base.queue_free()
+		var item := _warmup_item(label)
+		item.material = mat
+		layer.add_child(item)
+		# 等本次绘制完成，避免重复提交同一张预热图。下一项在下一帧绘制。
+		await RenderingServer.frame_post_draw
+		if not is_instance_valid(layer) or not is_instance_valid(host) or not host.is_inside_tree():
+			break
+		WarmedShaders.remember(label, variant)
+		_warmed_fp[label] = fp
 		var took := Time.get_ticks_msec() - began
 		sum_ms += took
 		_per_shader_ms[label] = took
@@ -392,8 +521,8 @@ static func run(host: Node) -> void:
 		# 菜单阶段还没有 WorldRuntimeHost，没人替我们 flush —— 不在这里冲一次，
 		# 预热的分项耗时就要等进世界之后才到得了事件流（也就没法做进度条）。
 		WebTelemetry.flush()
-		if is_instance_valid(rect):
-			rect.queue_free()
+		if is_instance_valid(item):
+			item.queue_free()
 	_total_ms = sum_ms
 	if is_instance_valid(layer):
 		layer.queue_free()
@@ -404,6 +533,8 @@ static func run(host: Node) -> void:
 		"dur": Time.get_ticks_msec() - started,
 		"sum_shader_ms": sum_ms,
 	})
+	if is_instance_valid(host) and host.is_inside_tree() and _planned_settings != _menu_settings(host):
+		begin(host)
 
 
 ## 收集要编译的源码。前缀一律向 owner 取，不在这里自己拼。
@@ -421,8 +552,20 @@ static func _collect_codes() -> Array:
 		# 最简 canvas_item：只为吃掉"本进程第一次编译"的一次性成本。
 		out.append({"label": "probe_trivial_first", "code":
 			"shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0); }\n"})
+	for pass_path in WorldLightingField.WEB_PASS_PATHS:
+		var pass_shader := WorldLightingField.load_pass_shader(pass_path, true)
+		if pass_shader != null:
+			out.append({"label": String(pass_path).get_file().get_basename(),
+				"shader": pass_shader, "code": pass_shader.code})
 	for entry in SHADERS:
 		var path := String(entry.get("path", ""))
+		var label := path.get_file().get_basename()
+		# These layers load an unmodified shader by path. Retain that same RID.
+		if label in WarmedShaders.SHARED_RESOURCES:
+			var shared := load(path) as Shader
+			if shared != null:
+				out.append({"label": label, "shader": shared, "code": shared.code})
+			continue
 		var shader := ResourceLoader.load(path, "Shader",
 			ResourceLoader.CACHE_MODE_IGNORE) as Shader
 		if shader == null:
@@ -447,18 +590,20 @@ static func _collect_codes() -> Array:
 			entry_prefix = fog_prefix_active()
 		var code := entry_prefix + shader.code
 		if String(entry.get("compose", "")) == "building":
-			code = BuildingVisualLayer.compose_shader_code(shader, false)
-		out.append({"label": path.get_file().get_basename(), "code": code})
+			code = BuildingVisualLayer.compose_shader_code(shader, false, false,
+				OS.has_feature("web") and not DCFeatureFlags.is_mobile_web())
+		out.append({"label": label, "code": code})
 	# resource_impostor 的 web 两份程序（surface / geology）：owner 自己给出源码。
 	var pc_world := FileAccess.get_file_as_string("res://shaders/world_map.gdshader")
 	# [cell-field-web 2026-11-18] PC-HIGH 两片的前缀也走同一个函数（原先在这里直接拼
 	# HexRenderer 的常量；行为逐字节不变，但 PK_CELL_FIELD 的 boot 结论现在自动生效）。
+	var shared_map := OS.has_feature("web") and not DCFeatureFlags.is_mobile_web()
 	out.append({"label": "world_map_high",
-		"code": String(web_prefixes.get("world_map_high",
-			HexRenderer.WORLD_MAP_WEB_HIGH_PREFIX)) + pc_world})
+		"code": WarmedShaders.map_lighting_code(String(web_prefixes.get("world_map_high",
+			HexRenderer.WORLD_MAP_WEB_HIGH_PREFIX)) + pc_world, shared_map)})
 	out.append({"label": "world_water_high",
-		"code": String(web_prefixes.get("world_water_high",
-			HexRenderer.WATER_WEB_HIGH_PREFIX)) + pc_world})
+		"code": WarmedShaders.map_lighting_code(String(web_prefixes.get("world_water_high",
+			HexRenderer.WATER_WEB_HIGH_PREFIX)) + pc_world, shared_map)})
 	var res_codes := ResourceVisualLayer.web_warmup_shader_codes()
 	for key in res_codes.keys():
 		out.append({"label": String(key), "code": String(res_codes[key])})
@@ -511,3 +656,5 @@ static func reset() -> void:
 	_total_count = 0
 	_per_shader_ms.clear()
 	_warmed_fp.clear()
+	WarmedShaders.clear()
+	_planned_settings = {}

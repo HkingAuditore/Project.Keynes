@@ -32,7 +32,7 @@ const EXECUTION_CONTRACT_PAYLOAD_CODE := ArchiveContract.EXECUTION_CONTRACT_PAYL
 const EXECUTION_CONTRACT_MANIFEST_CODE := ArchiveContract.EXECUTION_CONTRACT_MANIFEST_CODE
 
 var _repository = SaveRepositoryScript.new()
-var _runtime_host: WorldRuntimeHost
+var _runtime_host: Node  # 具体宿主和生成器类型会让菜单提前加载整套世界脚本。
 var _world_clock: WorldClock
 var _player_controller
 var _pending_load: Dictionary = {}
@@ -124,7 +124,7 @@ func load_preview(slot_id: String) -> Dictionary:
 	return _repository.load_preview(slot_id)
 
 
-func bind_runtime(host: WorldRuntimeHost, clock: WorldClock,
+func bind_runtime(host: Node, clock: WorldClock,
 		player_controller) -> void:
 	if is_instance_valid(_world_clock) and _runtime_host == host \
 			and _world_clock == clock and _player_controller == player_controller:
@@ -268,13 +268,13 @@ func prepare_load(slot_id: String) -> Dictionary:
 		"config": decoded.new_game_config}
 
 
-func restore_prepared_game(host: WorldRuntimeHost) -> Dictionary:
+func restore_prepared_game(host: Node) -> Dictionary:
 	if not _provider_registration_error.is_empty():
 		return _provider_registration_error
 	if _pending_load.is_empty() or host == null:
 		return _result(false, "load_not_prepared", "没有待恢复的存档。")
 	var sections: Dictionary = _pending_load.sections
-	var generator := host.generator()
+	var generator: RefCounted = host.generator()
 	if generator == null:
 		return _result(false, "load_runtime_missing", "地图尚未载入。")
 	# Plan 11.5, the authoritative whole-package gate: the world now exists, so
@@ -360,7 +360,9 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 	_busy = true
 	var was_paused := _world_clock.paused
 	var previous_speed := _world_clock.speed_multiplier
-	var background_write := not OS.has_feature("web") \
+	# Threaded Web exports use the same frozen PKSV writer as native builds.
+	# Keep the synchronous fallback for single-threaded browsers.
+	var background_write := (not OS.has_feature("web") or OS.has_feature("threads")) \
 		and OS.get_environment("PK_SAVE_SYNC_WRITE") != "1"
 	var defer_provider_hashes := background_write \
 		and OS.get_environment("PK_SAVE_PROVIDER_HASH_SYNC") != "1"
@@ -386,7 +388,7 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 	if ext != null:
 		var resources := EconomyDisplay.apply_published_resources(ext)
 		var species := BioOccupancyDailySystem.apply_published_occupancy(ext)
-		var vision := _runtime_host.synchronize_vision_display_for_save()
+		var vision: Dictionary = _runtime_host.synchronize_vision_display_for_save()
 		if not bool(vision.get("ok", false)):
 			_restore_clock_mode(was_paused, previous_speed, generation)
 			_busy = false
@@ -430,7 +432,7 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 		var completion: Array[Dictionary] = []
 		var task := WorkerThreadPool.add_task(_repository.write_slot_background.bind(
 			slot_id, header, frozen_sections, completion,
-			collected.get("provider_hash_payloads", [])), false, "Write PKSV save")
+			collected.get("provider_hash_payloads", []), true), false, "Write PKSV save")
 		if task < 0:
 			result = _result(false, "save_writer_failed", "无法启动后台存档写入。")
 		else:
@@ -557,7 +559,7 @@ func register_state_module(provider, restore_after: PackedStringArray) -> Dictio
 	return SaveSections.register_state_module(self, provider, restore_after)
 
 
-func _provider_context(host: WorldRuntimeHost, generator: MapGenerator,
+func _provider_context(host: Node, generator: RefCounted,
 		saved_paused: bool, saved_speed: float) -> Dictionary:
 	return SaveSections._provider_context(self, host, generator, saved_paused, saved_speed)
 
@@ -618,7 +620,7 @@ func _capture_native_runtime_bundle(generation: int = -1) -> Dictionary:
 	if _runtime_host == null or _runtime_host.generator() == null:
 		return {"ok": true, "bytes": PackedByteArray(),
 			"country_pkcn": PackedByteArray()}
-	var generator := _runtime_host.generator()
+	var generator: RefCounted = _runtime_host.generator()
 	if not generator.has_method("get_runtime_thread_report") \
 			or not generator.has_method("request_runtime_save") \
 			or not generator.has_method("poll_runtime_save"):

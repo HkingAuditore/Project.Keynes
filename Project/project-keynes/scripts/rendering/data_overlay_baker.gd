@@ -202,7 +202,7 @@ static func bake(
 	var values_for_median_n: int = 0  # 真实长度（resize 是上限预分配）
 
 	var cells: Array = map.all_cells()
-	var use_pixel_lists: bool = world.cell_pixel_lists != null \
+	var use_pixel_lists: bool = not cpp_path and world.cell_pixel_lists != null \
 		and not world.cell_pixel_lists.is_empty()
 
 	# 预备：CLIMATE_ZONE 需要每 cell 的真实 ny。直接采样 world.latitude_buffer

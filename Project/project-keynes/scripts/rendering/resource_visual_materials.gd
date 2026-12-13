@@ -1,5 +1,8 @@
 extends RefCounted
 
+const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 ## Rendering bindings and profile uniforms; state stays owned by ResourceVisualLayer.
 
 static func _sync_terrain_textures(host) -> void:
@@ -8,13 +11,16 @@ static func _sync_terrain_textures(host) -> void:
 	var tiles = host._world.visual_tiles
 	var tiled = tiles != null and bool(tiles.ready) and String(tiles.layout.mode) == "tiled"
 	var prefix = host.shader_variant_prefix(tiled, host._cloud_shadow_direct)
-	var geo_prefix = host.geology_variant_prefix(tiled, host._cloud_shadow_direct)
+	var geo_prefix = prefix if host._atlas_covers_geology else host.geology_variant_prefix(tiled, host._cloud_shadow_direct)
 	if tiled != host._shader_tiled or prefix != host._shader_prefix or geo_prefix != host._shader_geo_prefix:
 		host._shader_tiled = tiled
 		host._shader_prefix = prefix
 		host._shader_geo_prefix = geo_prefix
 		host._assign_variant(host._material, prefix)
-		host._assign_variant(host._material_geo, geo_prefix)
+		if geo_prefix == prefix:
+			host._material_geo.shader = host._material.shader
+		else:
+			host._assign_variant(host._material_geo, geo_prefix)
 	for material in host._materials():
 		host._bind_terrain_textures(material, tiles, tiled)
 	host._push_cloud_shadow_uniforms()
@@ -55,9 +61,7 @@ static func _assign_variant(host, target: ShaderMaterial, prefix: String) -> voi
 	if prefix.is_empty():
 		target.shader = host.RESOURCE_SHADER
 	else:
-		var shader = Shader.new()
-		shader.code = prefix + host.RESOURCE_SHADER.code
-		target.shader = shader
+		target.shader = WarmedShaders.variant(prefix + host.RESOURCE_SHADER.code)
 
 static func _set_param(host, name: String, value) -> void:
 	var material: ShaderMaterial = host._material
@@ -136,6 +140,10 @@ static func set_terrain_lighting(host, source: ShaderMaterial) -> void:
 			for material in host._materials():
 				material.set_shader_parameter(name, value)
 
+static func _fish_school_motion(quality: int, limited: bool, web: bool, web_pc_high: bool) -> bool:
+	return quality == 2 and not limited and (not web or web_pc_high)
+
+
 static func _apply_profile(host) -> void:
 	for name in ["vitality_dead_threshold", "vitality_power", "climate_response", "snow_response",
 		"wind_strength", "animal_motion", "detailed_pixels", "simple_pixels", "fade_pixels",
@@ -150,6 +158,9 @@ static func _apply_profile(host) -> void:
 		var fallback: Variant = host.profile.get(name)
 		host._set_param(name, MaterialSyncHub.get_param(&"resource_impostor", StringName(name), fallback))
 	host._set_param("herd_radius_hex", host.herd_radius_hex())
+	host._set_param("fish_school_motion", _fish_school_motion(host.quality(),
+		DCFeatureFlags.is_limited_render_platform(), OS.has_feature("web"),
+		OS.has_feature("web") and ShaderVariants.web_pc_high_boot_enabled()))
 	host._set_param("visual_quality", host.quality())
 	host._set_param("filter_style", host._filter_style)
 	if host._cover != null:
@@ -161,12 +172,17 @@ static func _build_style_texture(host) -> void:
 	# 在4像素宽的纹理中：0.25→像素1(颜色)，0.75→像素3(元数据)
 	var image = Image.create(4, 64, false, Image.FORMAT_RGBAF)
 	host._max_style_scale = 1.0
+	# Batch 2 emits only props and badges. Both use the common atlas path before
+	# rt_resource(). Keep the procedural shader if any style needs its fallback.
+	var art := ResourceArtLibrary.shared()
+	host._atlas_covers_geology = host.web_min_active() and art.material != null
 	for i in host._styles.size():
 		var e = host._styles[i]
 		var override: Dictionary = host.profile.style_overrides.get(e.id, {})
 		host._max_style_scale = maxf(host._max_style_scale, float(override.get("size_scale", 1.0)))
-		var art = ResourceArtLibrary.shared()
 		var material_cell = art.material_cell(e.id)
+		if e.family == host.MINERAL_BATCH and material_cell < 0:
+			host._atlas_covers_geology = false
 		# X=0.125采样（像素0）：specular、材质图集格+1、是否绑定位图、metallic。
 		image.set_pixel(0, i, Color(float(e.get("specular", 0.0)),
 			float(material_cell + 1), 1.0 if material_cell >= 0 else 0.0,
@@ -181,6 +197,7 @@ static func _build_style_texture(host) -> void:
 		var fauna_layer = art.fauna_layer(e.id)
 		image.set_pixel(2, i, Color(0.0, float(fauna_layer + 1),
 			float(art.fauna_count) if fauna_layer >= 0 else 0.0, 0.0))
+	host._sync_terrain_textures()
 	host._set_param("style_lut", ImageTexture.create_from_image(image))
 	host._bind_art()
 
@@ -193,40 +210,63 @@ static func _bind_art(host) -> void:
 	if art.material != null:
 		host._set_param("art_material", art.material)
 
+# 外部帧参数可能包含同名键。保持原先纹理、记忆与光照的覆盖顺序。
+const RESOURCE_OVERRIDES := ["dyn_lut", "enum_lut", "has_dynamic_lut", "eco_lut", "has_ecology_lut"]
+const COVER_OVERRIDES := ["dyn_lut", "enum_lut", "has_dynamic_lut", "memory_lut", "fog_enabled", "tod_sun_dir"]
+
 ## The clock can move each frame while the wind, lighting and bound textures stay the same.
 static func sync_frame_bindings(host, time: float, sun: Vector3, state: Dictionary) -> void:
 	var dyn: Texture2D = host._world.dyn_lut_tex if host._world != null else null
 	var eco: Texture2D = host._world.eco_lut_tex if host._world != null else null
 	var enums: Texture2D = host._world.enum_lut_tex if host._world != null else null
-	var resource_shader: Shader = host._material.shader
-	var geology_shader: Shader = host._material_geo.shader
+	var resource: ShaderMaterial = host._material
+	var geology: ShaderMaterial = host._material_geo
 	var cover: ResourceGroundCover = host._cover
-	var inputs := {"state": state, "sun": sun, "dyn": dyn, "eco": eco, "enum": enums,
-		"resource_shader": resource_shader, "geology_shader": geology_shader}
-	if cover != null:
-		inputs.merge({"cover_shader": cover.material().shader, "memory_only": cover.memory_climate_only,
-			"memory": host._memory_texture, "fog": host._fog})
+	var ground := cover.material() if cover != null else null
 	var previous: Dictionary = host._last_frame_bindings
-	var old_inputs: Dictionary = previous.get("inputs", {})
-	if inputs == old_inputs:
-		if cover != null:
-			cover.material().set_shader_parameter("world_time", time)
+	if ground != null:
+		ground.set_shader_parameter("world_time", time)
+	# 材质实例与 Shader 均可能独立替换。缓存只持有本层当前绑定的资源。
+	var rebind: bool = previous.is_empty() or previous.resource != resource \
+		or previous.geology != geology or previous.ground != ground \
+		or previous.resource_shader != resource.shader or previous.geology_shader != geology.shader \
+		or (ground != null and previous.cover_shader != ground.shader)
+	var textures_changed: bool = rebind or previous.dyn != dyn or previous.enums != enums \
+		or previous.eco != eco or (ground != null and (previous.fog != host._fog \
+		or previous.memory != host._memory_texture or previous.memory_only != cover.memory_climate_only))
+	if textures_changed:
+		_set_param(host, "dyn_lut", dyn)
+		_set_param(host, "has_dynamic_lut", dyn != null)
+		_set_param(host, "enum_lut", enums)
+		_set_param(host, "eco_lut", eco)
+		_set_param(host, "has_ecology_lut", eco != null)
+		if ground != null:
+			ground.set_shader_parameter("dyn_lut", dyn)
+			ground.set_shader_parameter("has_dynamic_lut", dyn != null and not cover.memory_climate_only)
+			ground.set_shader_parameter("enum_lut", enums)
+			ground.set_shader_parameter("memory_lut", host._memory_texture)
+			ground.set_shader_parameter("fog_enabled", host._fog)
+		previous.merge({"resource": resource, "geology": geology, "ground": ground,
+			"resource_shader": resource.shader, "geology_shader": geology.shader,
+			"cover_shader": ground.shader if ground != null else null,
+			"dyn": dyn, "enums": enums, "eco": eco, "fog": host._fog,
+			"memory": host._memory_texture, "memory_only": cover != null and cover.memory_climate_only}, true)
+	# 光照与风只遍历一次，三个材质共用同一份快照。调用方可原地更新 state。
+	if not rebind and previous.sun == sun and previous.state == state:
 		return
-
-	var values := state.duplicate()
-	values.merge({"tod_sun_dir": sun})
-	values.merge({"dyn_lut": dyn, "has_dynamic_lut": dyn != null,
-		"eco_lut": eco, "has_ecology_lut": eco != null, "enum_lut": enums}, true)
-	var old_values: Dictionary = previous.get("values", {})
-	var rebind: bool = old_inputs.get("resource_shader") != resource_shader or old_inputs.get("geology_shader") != geology_shader
-	for name in values:
-		var value: Variant = values[name]
-		if rebind or not old_values.has(name) or old_values[name] != value:
-			host._set_param(name, value)
-	inputs.state = state.duplicate()
-	host._last_frame_bindings = {"inputs": inputs, "values": values}
-	if cover != null:
-		var cover_state := state.duplicate()
-		cover_state.merge({"tod_sun_dir": sun, "fog_enabled": host._fog, "dyn_lut": dyn,
-			"has_dynamic_lut": dyn != null, "enum_lut": enums}, true)
-		cover.set_frame_state(time, cover_state, host._memory_texture)
+	var old: Dictionary = previous.get("state", {})
+	for name in state:
+		var value: Variant = state[name]
+		if not rebind and old.has(name) and old[name] == value:
+			continue
+		if name not in RESOURCE_OVERRIDES:
+			_set_param(host, name, value)
+		if ground != null and name not in COVER_OVERRIDES:
+			ground.set_shader_parameter(name, value)
+	if rebind or previous.sun != sun or old.has("tod_sun_dir") != state.has("tod_sun_dir"):
+		if not state.has("tod_sun_dir"):
+			_set_param(host, "tod_sun_dir", sun)
+		if ground != null:
+			ground.set_shader_parameter("tod_sun_dir", sun)
+	previous.sun = sun
+	previous.state = state.duplicate()

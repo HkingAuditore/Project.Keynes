@@ -64,6 +64,8 @@ func _init() -> void:
 	_expect(MapBakerScript._terrain_materials_supported_for_renderer("mobile"),
 		"native renderer allows terrain material arrays")
 
+	if DisplayServer.get_name() != "headless" and runtime_mobile != null:
+		await _check_material_sampling(runtime_mobile)
 	print("=== terrain material tiles: %d checks, %d failures ===" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -124,3 +126,46 @@ func _expect(condition: bool, label: String) -> void:
 	else:
 		push_error("  [FAIL] %s" % label)
 		_failures += 1
+
+
+func _check_material_sampling(tex: Texture2DArray) -> void:
+	await process_frame
+	var src := FileAccess.get_file_as_string("res://shaders/include/terrain_surface_detail.gdshaderinc")
+	var start := src.find("bool terrain_materials_active()")
+	var gate := src.substr(start, src.find("\n}", start) + 2 - start)
+	var view := SubViewport.new()
+	view.size = Vector2i(128, 128)
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var rect := ColorRect.new()
+	rect.size = view.size
+	view.add_child(rect)
+	for tier in ["LOW", "MID", "HIGH"]:
+		var mat := ShaderMaterial.new()
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item;\n#define MOBILE_QUALITY_" + tier + "\n" + """
+#include "res://shaders/include/shader_quality.gdshaderinc"
+uniform bool terrain_materials_enabled = true;
+uniform bool terrain_material_tex_bound = true;
+uniform int visual_quality = 2;
+uniform sampler2DArray tiles : filter_linear_mipmap, repeat_enable;
+""" + gate + """
+void fragment() {
+	COLOR = terrain_materials_active() ? vec4(texture(tiles, vec3(UV, 0.0)).rgb, 1.0) : vec4(0.,0.,0.,1.);
+}
+"""
+		mat.shader = shader
+		mat.set_shader_parameter("tiles", tex)
+		rect.material = mat
+		for bound in [true, false]:
+			mat.set_shader_parameter("terrain_material_tex_bound", bound)
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			var pixels := view.get_texture().get_image()
+			var colors := {}
+			for x in 128:
+				colors[pixels.get_pixel(x, 64).to_rgba32()] = true
+			var active: bool = tier == "HIGH" and bound
+			_expect(colors.size() > 16 if active else colors.size() == 1 and colors.has(Color.BLACK.to_rgba32()),
+				"%s bound=%s terrain sampling matches tier" % [tier, bound])
+	view.free()

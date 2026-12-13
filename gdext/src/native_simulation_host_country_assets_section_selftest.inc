@@ -211,55 +211,100 @@ bool NativeSimulationHost::country_economy_asset_protocol_self_test(
             : publish_error;
         return false;
     }
-    // A prepared Economy-origin reservation is now on the outbound queue.
-    // Restore once before poll and once after poll: neither can debit twice.
-    // Only procurement operations can own their settlement. Keep the original
-    // research transition above as a negative wire test before checking the owner.
-    transition_probe_host->defer_country_economy_asset_settlement(prepared_transition.request_id);
+    // D7T1: Economy created this request, but Country already prepared it.
+    // Restore both before and after peer dispatch without a second prepare.
     {
-        std::vector<uint8_t> bad;
-        auto refused = std::make_unique<NativeSimulationHost>();
-        refused->_country_worker_session_epoch = 52;
-        if (!transition_probe_host->serialize_country_economy_asset_journal(bad, error) ||
-            refused->restore_country_economy_asset_journal(bad.data(), bad.size(), error) ||
-            error != "d7_transaction_journal_request_invalid") return false;
-        error.clear();
-    }
-    transition_probe_host->_country_economy_asset_requests.at(prepared_transition.request_id).operation =
-        RuntimeEconomyAssetOperation::GOOD_FROM_MARKET;
-    for (bool polled : {false, true}) {
-        RuntimeEconomyAssetRequest next;
-        if (polled && !transition_probe_host->poll_country_economy_asset_request(next)) {
-            error = "prepared_transition_poll_missing";
+        auto reload = std::make_unique<NativeSimulationHost>();
+        reload->_country_worker_session_epoch = 55;
+        std::vector<uint8_t> bytes;
+        for (int phase = 0; phase < 2; ++phase) {
+            auto &source = phase == 0 ? *transition_probe_host : *reload;
+            bytes.clear();
+            RuntimeEconomyAssetRequest delivered;
+            if (!source.serialize_country_economy_asset_journal(bytes, error) ||
+                !reload->restore_country_economy_asset_journal(bytes.data(), bytes.size(), error) ||
+                !reload->_economy_origin_asset_queue.empty() ||
+                !reload->poll_country_economy_asset_request(delivered) ||
+                delivered.session_epoch != 55 || delivered.request_id != prepared_transition.request_id ||
+                delivered.origin_domain != prepared_transition.origin_domain ||
+                delivered.state != RuntimeEconomyAssetState::COUNTRY_PREPARED ||
+                delivered.reserved_cash != prepared_transition.reserved_cash ||
+                reload->poll_country_economy_asset_request(delivered)) {
+                if (error.empty()) error = "d7_prepared_economy_dispatch_restore_failed";
+                return false;
+            }
+        }
+        auto &stored = transition_probe_host->_country_economy_asset_requests.at(7202);
+        for (const auto invalid : {RuntimeEconomyAssetState::CREATED, RuntimeEconomyAssetState::COMPLETED}) {
+            stored.state = invalid;
+            bytes.clear();
+            std::string rejected;
+            if (!transition_probe_host->serialize_country_economy_asset_journal(bytes, rejected) ||
+                reload->restore_country_economy_asset_journal(bytes.data(), bytes.size(), rejected) ||
+                rejected != "d7_transaction_journal_request_queue_invalid" ||
+                reload->_country_economy_asset_dispatched.count(7202) != 1u) {
+                error = "d7_invalid_economy_request_queue_accepted";
+                return false;
+            }
+        }
+        stored = prepared_transition;
+        stored.country_slot = -1;
+        bytes.clear();
+        std::string missing_slot;
+        if (!transition_probe_host->serialize_country_economy_asset_journal(bytes, missing_slot) ||
+            reload->restore_country_economy_asset_journal(bytes.data(), bytes.size(), missing_slot) ||
+            missing_slot != "d7_transaction_journal_prepared_slot_invalid" ||
+            reload->_country_economy_asset_dispatched.count(7202) != 1u) {
+            error = "d7_prepared_request_missing_country_accepted";
             return false;
         }
-        std::vector<uint8_t> saved;
-        auto cold = std::make_unique<NativeSimulationHost>();
-        cold->_country_worker_session_epoch = 52;
-        if (!transition_probe_host->serialize_country_economy_asset_journal(saved, error) ||
-            !cold->restore_country_economy_asset_journal(saved.data(), saved.size(), error) ||
-            !cold->_economy_origin_asset_queue.empty() ||
-            !cold->country_economy_asset_settlement_deferred(prepared_transition.request_id) ||
-            !cold->poll_country_economy_asset_request(next) ||
-            next.request_id != prepared_transition.request_id || next.session_epoch != 52 ||
-            next.reserved_cash != 1 || next.state != RuntimeEconomyAssetState::COUNTRY_PREPARED ||
-            cold->poll_country_economy_asset_request(next)) {
-            if (error.empty()) error = "prepared_transition_restore_not_exactly_once";
+        stored = prepared_transition;
+        // Day 3059: an outstanding expedition purchase must not be swept by
+        // the generic fiscal flush, including after dispatch or peer reply.
+        stored.operation = RuntimeEconomyAssetOperation::GOOD_FROM_MARKET;
+        stored.good_count = 1;
+        stored.good_id = stored.good_ids[0] = 39;
+        stored.good_quantities[0] = stored.requested_goods_total = 4;
+        stored.prepared_quantity = stored.requested_quantity = 4;
+        stored.requested_cash = stored.reserved_cash = 47;
+        transition_probe_host->defer_country_economy_asset_settlement(7202);
+        for (int phase = 0; phase < 3; ++phase) {
+            auto &source = phase == 0 ? *transition_probe_host : *reload;
+            if (phase == 2) {
+                auto done = stale_transition_result;
+                done.session_epoch = 55;
+                done.operation = stored.operation;
+                done.country_slot = stored.country_slot;
+                done.committed_quantity = 4;
+                reload->_country_economy_asset_results[7202] = done;
+                reload->_country_economy_asset_terminal_results[7202] = done;
+                reload->_country_economy_asset_dispatched.erase(7202);
+            }
+            RuntimeEconomyAssetRequest delivered;
+            if (!source.serialize_country_economy_asset_journal(bytes, error) ||
+                !reload->restore_country_economy_asset_journal(bytes.data(), bytes.size(), error) ||
+                !reload->country_economy_asset_settlement_deferred(7202) ||
+                reload->poll_country_economy_asset_request(delivered) != (phase != 2) ||
+                (phase == 2 && !reload->flush_country_economy_asset_commits(error)) ||
+                reload->_country_economy_asset_committed.count(7202)) {
+                if (error.empty()) error = "d7_procurement_settlement_owner_lost";
+                return false;
+            }
+        }
+        bytes[4] = 2; // old D7T1 cannot represent deferred ownership
+        std::string rejected;
+        if (reload->restore_country_economy_asset_journal(bytes.data(), bytes.size(), rejected) ||
+            rejected != "d7_transaction_journal_header_invalid" ||
+            !reload->country_economy_asset_settlement_deferred(7202)) {
+            error = "d7_legacy_settlement_owner_accepted";
             return false;
         }
-    }
-    {
-        auto invalid = std::make_unique<NativeSimulationHost>();
-        invalid->_country_worker_session_epoch = request.session_epoch;
-        std::vector<uint8_t> saved;
-        if (!invalid->publish_country_economy_asset_requests({transition_probe}, error) ||
-            !invalid->serialize_country_economy_asset_journal(saved, error) ||
-            invalid->restore_country_economy_asset_journal(saved.data(), saved.size(), error) ||
-            error != "d7_transaction_journal_request_queue_invalid") {
-            error = "unprepared_economy_request_on_delivery_queue_accepted";
+        stored = prepared_transition;
+        if (transition_probe_host->serialize_country_economy_asset_journal(bytes, rejected) ||
+            rejected != "d7_transaction_journal_owner_invalid") {
+            error = "d7_research_settlement_owner_accepted";
             return false;
         }
-        error.clear();
     }
     const RuntimeEconomyAssetProtocolStatus status =
         probe.country_economy_asset_protocol_status();

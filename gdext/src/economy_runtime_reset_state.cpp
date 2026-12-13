@@ -363,6 +363,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _employment_diagnostic_day = -1;
     _employment_diagnostics.clear();
     _family_clamp_traces.clear();
+    _investment_incumbent_records.clear();
     _investment_output_signals_scratch.clear();
     _investment_review_cell_indices.clear();
     _track_b_investment_cells_pending.clear();

@@ -1,5 +1,7 @@
 #include "economy_invariant_probe.h"
 #include "economy_runtime.h"
+#include "economy_runtime_expedition_codec.h"
+#include "economy_authority_transfer.h"
 #include "economy_runtime_building_investment_internal.h"
 #include "economy_runtime_variant_helpers.h"
 #include "fault_taxonomy.h"
@@ -21,6 +23,7 @@ namespace pk {
 using namespace godot;
 
 bool EconomyInvariantProbe::run(std::string &error) {
+#include "economy_runtime_expedition_codec_selftest.inc"
     if (!run_demand_basis_cache(error)) return false;
     {
         auto economy = std::make_unique<NativeEconomyRuntime>();

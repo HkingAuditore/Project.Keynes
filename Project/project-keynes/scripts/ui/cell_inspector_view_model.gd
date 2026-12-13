@@ -424,8 +424,8 @@ func local_species_badges(idx: int, technology_ids: PackedStringArray) -> Array:
 func _cell_bio_badges(idx: int, visibility: Dictionary = {}) -> Array:
 	return _Overview_delegate._cell_bio_badges(self, idx, visibility)
 
-func _geography_category(cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool) -> Dictionary:
-	return _Overview_delegate._geography_category(self, cell, idx, terrain_v, elev, passable_land)
+func _geography_category(cell: HexCell, idx: int, terrain_v: int, elev: float, passable_land: bool, is_water: bool = false) -> Dictionary:
+	return _Overview_delegate._geography_category(self, cell, idx, terrain_v, elev, passable_land, is_water)
 
 func _resources_category(resource_state: Array, visibility: Dictionary = {}) -> Dictionary:
 	return _Overview_delegate._resources_category(self, resource_state, visibility)
@@ -655,8 +655,8 @@ func _dir_degrees_text(v: Vector2) -> String:
 func _vitality_band(v: float) -> String:
 	return _Geography_delegate._vitality_band(self, v)
 
-func _elevation_band(elev: float, sea: float) -> String:
-	return _Geography_delegate._elevation_band(self, elev, sea)
+func _elevation_band(elev: float, sea: float, is_water: bool = true) -> String:
+	return _Geography_delegate._elevation_band(self, elev, sea, is_water)
 
 static func temperature_band(t: float) -> String:
 	return _Geography.temperature_band(t)

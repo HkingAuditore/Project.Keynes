@@ -1,5 +1,4 @@
 #include "economy_runtime.h"
-#include "economy_expedition_purchase_codec.h"
 #include "economy_runtime_binary_codec.h"
 #include "economy_runtime_persistence_codec.h"
 #include <algorithm>
@@ -640,7 +639,8 @@ bool NativeEconomyRuntime::decode_restore_family_tables(
                     int64_t quantity = 0;
                     if (!read_le(bytes, cursor, good_id) ||
                         !read_le(bytes, cursor, quantity) ||
-                        good_id < 0 || quantity < 0 || active == 0) {
+                        good_id < 0 || good_id >= market_store().good_count.get() ||
+                        quantity < 0 || active == 0) {
                         error = "save_family_expedition_missing_invalid";
                         return false;
                     }
@@ -667,30 +667,7 @@ bool NativeEconomyRuntime::decode_restore_family_tables(
             }
             ++_restore.restored_family_expedition_slots;
         }
-        if (schema >= 69 && _restore.restored_family_expedition_slots ==
-                _restore.expected_family_expedition_slots) {
-            const auto valid = [&](const auto &c, bool orphan) {
-                const auto &store = family_expeditions_store();
-                return c.source_cell >= 0 && c.source_cell < _cell_count.get() &&
-                    c.market >= 0 && c.market < market_store().market_count.get() &&
-                    market_store().cell_to_market[c.source_cell] == c.market &&
-                    c.good >= 0 && c.good < market_store().good_count.get() &&
-                    (c.cargo_flags == EXPEDITION_CARGO_CONSTRUCTION ||
-                     c.cargo_flags == EXPEDITION_CARGO_BUFFER) &&
-                    (orphan ? c.expedition == -1 : (c.expedition >= 0 &&
-                        c.expedition < _restore.restored_family_expedition_slots &&
-                        store.active[c.expedition] && store.state[c.expedition] == EXPEDITION_PREPARING &&
-                        store.source_cell[c.expedition] == c.source_cell));
-            };
-            if (_restore.family_expeditions_seen || !expedition_purchase::read(bytes, cursor,
-                    _family_expedition_procurement_continuation, _family_expedition_procurement_orphans,
-                    population_store().population.size(), valid)) {
-                error = "save_expedition_purchase_invalid";
-                return false;
-            }
-        }
-        _restore.family_expeditions_seen = schema < 69 ||
-            _restore.restored_family_expedition_slots == _restore.expected_family_expedition_slots;
+        _restore.family_expeditions_seen = true;
     }
     return true;
 }

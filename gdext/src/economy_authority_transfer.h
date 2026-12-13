@@ -7,6 +7,7 @@ namespace pk {
 class NativeEconomyRuntime;
 class RuntimeEconomyPodAuthority;
 struct RuntimeEconomyEcp2State;
+struct RuntimeEconomyAssetRequest;
 
 // Executor/save adapter. Only this capability may temporarily defer the Country
 // identity check or stamp an independently committed Country checkpoint.
@@ -19,6 +20,9 @@ public:
     };
     static bool service_country_requests(NativeEconomyRuntime &runtime,
                                          uint32_t max_requests, std::string &error);
+    // Startup only, before workers run. No live store escapes the adapter.
+    static bool expedition_requests_match(const NativeEconomyRuntime &runtime,
+        const std::vector<const RuntimeEconomyAssetRequest *> &deferred);
     static int64_t sample_day(const NativeEconomyRuntime &runtime) noexcept;
     static bool bind_restored_owner(NativeEconomyRuntime &runtime,
         RuntimeEconomyPodAuthority &authority, std::string &error);

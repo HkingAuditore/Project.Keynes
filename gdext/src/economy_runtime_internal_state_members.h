@@ -37,6 +37,10 @@
     std::vector<int64_t> _epoch_substitute_business_demand;
     std::vector<int64_t> _epoch_desired_business_demand;
     std::vector<int64_t> _epoch_funded_business_demand;
+    // Funded non-household procurement that market shelf stock could not cover
+    // this epoch (production inputs, maintenance, construction). Transient per
+    // epoch; folded into market shortage alongside household stock shortfall.
+    std::vector<int64_t> _epoch_business_shortfall;
     // Confidence weight for folding derived demand into price pressure.
     int32_t _derived_business_demand_weight_q16 = Q16_ONE / 2;
     int64_t _derived_business_demand_total = 0;

@@ -97,12 +97,12 @@ static func build(world: WorldData, world_bounds: Rect2,
 	var dh: int = derived.y
 	var pix_count: int = dw * dh
 
-	var lookup: Array = world.pixel_to_cell_lookup
-	if lookup.is_empty():
+	var lookup_size := world.pixel_lookup_size()
+	if lookup_size == 0:
 		return _failure("missing_pixel_to_cell_lookup", stats, t0_us)
-	if lookup.size() != pix_count:
+	if lookup_size != pix_count:
 		return _failure("pixel_to_cell_lookup_size_mismatch:%d!=%d" % [
-				lookup.size(), pix_count], stats, t0_us)
+				lookup_size, pix_count], stats, t0_us)
 
 	# ── 世界矩形 / wrap：与 HexRenderer._build_world_quad_mesh() 同一套规则 ──
 	var wrap_enabled: bool = wrap_period_x > WRAP_EPSILON
@@ -132,7 +132,7 @@ static func build(world: WorldData, world_bounds: Rect2,
 	stats["wrap_copies"] = wrap_copies
 
 	# ── 1) 逐像素水掩码（1 = water）。分类源 = pixel_to_cell_lookup → cell.terrain。 ──
-	var pixel_water := _build_pixel_water_mask(lookup, pix_count)
+	var pixel_water := _world_water_mask(world, pix_count)
 	if pixel_water.is_empty():
 		return _failure("pixel_water_mask_build_failed", stats, t0_us)
 
@@ -233,6 +233,23 @@ static func build(world: WorldData, world_bounds: Rect2,
 # ─── 逐像素水掩码 ────────────────────────────────────────────────────────
 # 与 shader is_water 同源：cell.terrain 即 enum_lut.R 的静态 biome；
 # null cell = 地图外 padding → shader 里 biome=B_SEA_ICE → water。
+static func _world_water_mask(world: WorldData, count: int) -> PackedByteArray:
+	var slots := world.compact_pixel_slots()
+	if slots.is_empty():
+		return _build_pixel_water_mask(world.pixel_to_cell_lookup, count)
+	# Read current terrain once per cell, including changes made since the bake.
+	var cells := world.compact_pixel_cells()
+	var by_cell := _build_pixel_water_mask(cells, cells.size())
+	if by_cell.is_empty():
+		return PackedByteArray()
+	var mask := PackedByteArray()
+	mask.resize(count)
+	for i in count:
+		var slot := slots[i]
+		mask[i] = by_cell[slot] if slot >= 0 else 1
+	return mask
+
+
 # 容错：非 HexCell 的 duck-typed cell 走 Object.get("terrain")，取不到也归 water。
 static func _build_pixel_water_mask(lookup: Array, pix_count: int) -> PackedByteArray:
 	var lut: PackedByteArray = MapDataScript.is_water_render_lut()
@@ -369,6 +386,8 @@ static func _emit_mesh(flags: PackedByteArray, bx_count: int, by_count: int,
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_INDEX] = indices
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	if OS.has_feature("web"):
+		mesh.set_meta(&"web_terrain_quads", verts)
 	return {"ok": true, "reason": "", "mesh": mesh, "blocks": base_blocks,
 		"triangles": quads * 2, "vertices": verts}
 

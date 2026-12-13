@@ -245,11 +245,6 @@ private:
         std::vector<uint8_t> needs_resync;
     };
 
-    struct LookupSlot {
-        int32_t trigger_id = -1;
-        uint64_t target_handle = 0;
-        int32_t state_index = -1;
-    };
     struct BranchBinding {
         int32_t trigger_id = -1;
         uint64_t branch_handle = 0;
@@ -286,7 +281,7 @@ private:
     std::vector<Event> _pending_events;
     std::vector<Effect> _effects;
     StateArrays _state;
-    std::vector<LookupSlot> _lookup;
+    std::vector<int32_t> _lookup; // Dense state index, -1 for an empty slot.
     std::vector<int64_t> _distinct_keys;
 
     uint64_t _events_ingested = 0;

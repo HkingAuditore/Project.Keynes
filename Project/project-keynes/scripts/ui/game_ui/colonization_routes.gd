@@ -133,12 +133,17 @@ static func _schedule_dispatch_status_retry(host) -> void:
 		return
 	host._dispatch_status_retry_queued = true
 	host._dispatch_status_retry_count += 1
-	var owner: WeakRef = weakref(host)
-	host.get_tree().create_timer(DISPATCH_STATUS_RETRY_INTERVAL_SEC).timeout.connect(func() -> void:
-		var live = owner.get_ref()
-		if live == null or not live.is_inside_tree(): return
-		live._dispatch_status_retry_queued = false
-		_refresh_dispatch_status(live, true), CONNECT_ONE_SHOT)
+	host.get_tree().create_timer(DISPATCH_STATUS_RETRY_INTERVAL_SEC).timeout.connect(
+		_retry_dispatch_status.bind(weakref(host)), CONNECT_ONE_SHOT)
+
+
+static func _retry_dispatch_status(target: WeakRef) -> void:
+	var host = target.get_ref()
+	if host == null:
+		return
+	host._dispatch_status_retry_queued = false
+	if host.is_inside_tree():
+		_refresh_dispatch_status(host, true)
 
 
 

@@ -119,7 +119,10 @@ private:
         const size_t count = (values.size() + per_page - 1) / per_page;
         const bool same_identity = _width == width && _domain == domain &&
             _column == column && !_tree.empty();
-        const bool reshape = !same_identity ||
+        // A tracked shrink can drop entire leaves. Their dirty indices lie
+        // outside the new range, so incremental updates cannot clear their
+        // digests or reduce the tree to its canonical power-of-two capacity.
+        const bool reshape = !same_identity || count < _pages.size() ||
             (dirty == nullptr && values.size() != _lanes) ||
             count > _leaf_capacity;
         _metrics = {};

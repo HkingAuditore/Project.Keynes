@@ -83,50 +83,90 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
         return out;
     }
     out.household_demand = std::max<int64_t>(0, household_demand);
-    if (signal_index >= 0) {
-        const bool frozen_signals =
-            _epoch_business_demand_ema.size() == _market_signals.business_demand_ema.size() &&
-            _epoch_offered_supply_ema.size() == _market_signals.offered_supply_ema.size();
-        out.business_demand = frozen_signals
-            ? _epoch_business_demand_ema[signal_index]
-            : _market_signals.business_demand_ema[signal_index];
-        out.supply = frozen_signals
-            ? _epoch_offered_supply_ema[signal_index]
-            : _market_signals.offered_supply_ema[signal_index];
+    const bool frozen_signals =
+        _epoch_business_demand_ema.size() == _market_signals.business_demand_ema.size() &&
+        _epoch_offered_supply_ema.size() == _market_signals.offered_supply_ema.size();
+    const bool frozen_cost_anchor =
+        _epoch_cost_anchor_price.size() == _market_signals.cost_anchor_price.size();
+    int64_t shadow_derived_quantity = 0;
+    int64_t anchor_weighted_sum = 0;
+    int64_t anchor_weight_total = 0;
+    int64_t derived_anchor_max = 0;
+    bool any_signal = false;
+    auto accumulate_signal = [&](int32_t sig) {
+        if (sig < 0) return;
+        any_signal = true;
+        const int64_t sig_business = frozen_signals
+            ? _epoch_business_demand_ema[sig]
+            : _market_signals.business_demand_ema[sig];
+        const int64_t sig_supply = frozen_signals
+            ? _epoch_offered_supply_ema[sig]
+            : _market_signals.offered_supply_ema[sig];
+        out.business_demand = saturating_add(
+            out.business_demand, std::max<int64_t>(0, sig_business), sat);
+        out.supply = saturating_add(
+            out.supply, std::max<int64_t>(0, sig_supply), sat);
+        if (sig < static_cast<int32_t>(_epoch_derived_business_demand.size())) {
+            shadow_derived_quantity = saturating_add(
+                shadow_derived_quantity,
+                std::max<int64_t>(0, _epoch_derived_business_demand[sig]), sat);
+        }
+        if (sig < static_cast<int32_t>(_epoch_substitute_business_demand.size())) {
+            shadow_derived_quantity = saturating_add(
+                shadow_derived_quantity,
+                std::max<int64_t>(0, _epoch_substitute_business_demand[sig]), sat);
+        }
+        const int64_t sig_anchor = frozen_cost_anchor
+            ? _epoch_cost_anchor_price[sig]
+            : _market_signals.cost_anchor_price[sig];
+        if (sig_anchor > 0) {
+            const int64_t w = std::max<int64_t>(1, sig_supply / GOODS_SCALE);
+            anchor_weighted_sum = saturating_add(
+                anchor_weighted_sum, saturating_mul(sig_anchor, w, sat), sat);
+            anchor_weight_total = saturating_add(anchor_weight_total, w, sat);
+        }
+        if (sig < static_cast<int32_t>(_epoch_derived_anchor_price.size()) &&
+            _epoch_derived_anchor_price[sig] > derived_anchor_max) {
+            derived_anchor_max = _epoch_derived_anchor_price[sig];
+        }
+    };
+    const bool has_market_cells =
+        market >= 0 &&
+        market < market_store().market_count.get() &&
+        _market_cell_offsets.size() ==
+            static_cast<size_t>(market_store().market_count.get()) + 1U;
+    if (has_market_cells) {
+        const int32_t c_begin = _market_cell_offsets[static_cast<size_t>(market)];
+        const int32_t c_end = _market_cell_offsets[static_cast<size_t>(market) + 1U];
+        for (int32_t k = c_begin; k < c_end; ++k) {
+            accumulate_signal(market_signal_index(_market_cells[static_cast<size_t>(k)], good));
+        }
+    }
+    if (!any_signal && signal_index >= 0) {
+        accumulate_signal(signal_index);
     }
     // Government research procurement is a frozen non-household buyer. It
     // must participate in price formation as well as investment candidate
     // discovery; otherwise the first research producer is valued at the
     // default price forever because no historical stock withdrawal exists.
+    const int64_t signal_business_demand = out.business_demand;
+    const int64_t procurement_demand =
+        epoch_procurement_demand_daily_for_market(market, good);
     out.business_demand = saturating_add(
-        out.business_demand,
-        epoch_procurement_demand_daily_for_market(market, good), sat);
+        signal_business_demand, procurement_demand, sat);
     // Shadow derived demand is consumed by price formation and investment
     // ranking only. Keep it out of real business demand so it cannot change
     // stock targets, procurement, sales, or owner vacancy.
     int64_t shadow_derived_pressure_q16 = 0;
-    int64_t shadow_derived_quantity = 0;
-    if (signal_index >= 0) {
-        if (signal_index < static_cast<int32_t>(
-                _epoch_derived_business_demand.size())) {
-            shadow_derived_quantity = saturating_add(
-                shadow_derived_quantity,
-                std::max<int64_t>(0, _epoch_derived_business_demand[signal_index]),
-                sat);
-        }
-        if (signal_index < static_cast<int32_t>(
-                _epoch_substitute_business_demand.size())) {
-            shadow_derived_quantity = saturating_add(
-                shadow_derived_quantity,
-                std::max<int64_t>(0, _epoch_substitute_business_demand[signal_index]),
-                sat);
-        }
-    }
+    // market_store().demand_ema (passed as household_demand) already folds in
+    // desired business demand, but not government procurement. Use max on the
+    // business signal to avoid double-counting while always adding procurement.
+    const int64_t demand = saturating_add(
+        std::max<int64_t>(out.household_demand, signal_business_demand),
+        procurement_demand, sat);
     if (shadow_derived_quantity > 0) {
         const int64_t derived = shadow_derived_quantity;
-        const int64_t real_flow = saturating_add(
-            saturating_add(out.household_demand, out.business_demand, sat),
-            out.supply, sat);
+        const int64_t real_flow = saturating_add(demand, out.supply, sat);
         // Demand conduction only: normalize derived against local flow and
         // apply the configured weight. No stock-gated pressure floor and no
         // later change_q16 clamp — inventory/excess still clear a glut.
@@ -144,18 +184,20 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
             Q16_ONE, sat);
     }
     out.derived_q16 = shadow_derived_pressure_q16;
-    const int64_t demand = saturating_add(out.household_demand, out.business_demand, sat);
     const int64_t flow = saturating_add(demand, out.supply, sat);
     out.excess_q16 = std::clamp<int64_t>(mul_div_sat(
         saturating_sub(demand, out.supply, sat), Q16_ONE,
         std::max<int64_t>(GOODS_SCALE, flow), sat), -Q16_ONE, Q16_ONE);
     if (_good_storage_modes[good] == 0) {
-        const int64_t price_inventory_days_q16 = std::min<int64_t>(
-            _good_target_inventory_days_q16[good],
-            saturating_mul(std::max(1, _epoch_days.get()), Q16_ONE, sat));
+        // Align pricing inventory horizon with the good's configured target
+        // inventory days rather than clamping to _epoch_days, so equilibrium
+        // pricing is cadence-independent and normal merchant buffers are not
+        // misclassified as maximum glut.
+        const int64_t price_inventory_days_q16 = std::max<int64_t>(
+            0, static_cast<int64_t>(_good_target_inventory_days_q16[good]));
         // When a lane has no active local supply yet, a small remnant stock
         // below a downstream factory's build/input threshold would otherwise
-        // lock inventory_q16 at -1.0 and overpower derived demand forever.
+        // lock inventory_q16 negative and overpower derived demand forever.
         // Include shadow derived demand in the pricing inventory target only
         // while supply == 0; real merchant stock targets stay untouched.
         const int64_t price_inventory_demand =
@@ -164,16 +206,45 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
                 : demand;
         out.inventory_target = mul_div_sat(
             price_inventory_demand, price_inventory_days_q16, Q16_ONE, sat);
-        out.inventory_q16 = std::clamp<int64_t>(mul_div_sat(
-            saturating_sub(out.inventory_target, stock, sat), Q16_ONE,
-            std::max<int64_t>(GOODS_SCALE, out.inventory_target), sat), -Q16_ONE, Q16_ONE);
+        // Segmented inventory pressure curve based on stock / target_stock:
+        //   [0, 0.5)     : low-stock warning, linearly +1.0 -> 0.0
+        //   [0.5, 1.25]  : healthy buffer deadband, 0.0 (flow & cost govern price)
+        //   (1.25, 2.5]  : mild-to-moderate overstock, linearly 0.0 -> -0.5
+        //   (2.5, 4.0+]  : deep glut clearance, linearly -0.5 -> -1.0 (clamped)
+        const int64_t clamped_stock = std::max<int64_t>(0, stock);
+        if (out.inventory_target <= 0) {
+            out.inventory_q16 = clamped_stock <= 0 ? 0 : std::clamp<int64_t>(
+                mul_div_sat(-clamped_stock, Q16_ONE, GOODS_SCALE, sat),
+                -Q16_ONE, 0);
+        } else {
+            constexpr int64_t LOW_BAND_Q16 = Q16_ONE / 2;
+            constexpr int64_t HIGH_BAND_Q16 = (Q16_ONE * 5) / 4;
+            constexpr int64_t MILD_GLUT_Q16 = (Q16_ONE * 5) / 2;
+            constexpr int64_t DEEP_GLUT_SPAN_Q16 = (Q16_ONE * 3) / 2;
+            const int64_t denom = std::max<int64_t>(GOODS_SCALE, out.inventory_target);
+            const int64_t ratio_q16 = mul_div_sat(clamped_stock, Q16_ONE, denom, sat);
+            if (ratio_q16 < LOW_BAND_Q16) {
+                out.inventory_q16 = std::clamp<int64_t>(
+                    mul_div_sat(LOW_BAND_Q16 - ratio_q16, Q16_ONE, LOW_BAND_Q16, sat),
+                    0, Q16_ONE);
+            } else if (ratio_q16 <= HIGH_BAND_Q16) {
+                out.inventory_q16 = 0;
+            } else if (ratio_q16 <= MILD_GLUT_Q16) {
+                out.inventory_q16 = -std::clamp<int64_t>(
+                    mul_div_sat(ratio_q16 - HIGH_BAND_Q16, Q16_ONE / 2,
+                                MILD_GLUT_Q16 - HIGH_BAND_Q16, sat),
+                    0, Q16_ONE / 2);
+            } else {
+                const int64_t extra = mul_div_sat(
+                    ratio_q16 - MILD_GLUT_Q16, Q16_ONE / 2, DEEP_GLUT_SPAN_Q16, sat);
+                out.inventory_q16 = -std::min<int64_t>(Q16_ONE, (Q16_ONE / 2) + extra);
+            }
+        }
         out.shortage_q16 = std::clamp<int64_t>(shortage_q16, 0, Q16_ONE);
     }
     const int64_t price = std::max<int64_t>(1, market_store().price[market_store().index(market, good)]);
-    const int64_t anchor = signal_index >= 0 &&
-        _epoch_cost_anchor_price.size() == _market_signals.cost_anchor_price.size()
-            ? _epoch_cost_anchor_price[signal_index]
-            : (signal_index >= 0 ? _market_signals.cost_anchor_price[signal_index] : 0);
+    const int64_t anchor = anchor_weight_total > 0
+        ? anchor_weighted_sum / anchor_weight_total : 0;
     const int64_t default_price = std::max<int64_t>(
         1, static_cast<int64_t>(_good_default_price[good]));
     const int64_t bounded_cost_anchor = std::min<int64_t>(
@@ -182,15 +253,14 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
         default_price, bounded_cost_anchor);
     const bool no_active_supply = out.supply <= 0 && stock <= 0;
     if (derived_price_conduction_enabled() && (anchor <= 0 || no_active_supply) &&
-        signal_index >= 0 &&
-        signal_index < static_cast<int32_t>(_epoch_derived_anchor_price.size()) &&
-        _epoch_derived_anchor_price[signal_index] > 0) {
-        const int64_t shadow = _epoch_derived_anchor_price[signal_index];
+        derived_anchor_max > 0) {
+        const int64_t shadow = derived_anchor_max;
         adjustment_anchor = std::max<int64_t>(adjustment_anchor,
             std::min<int64_t>(shadow, std::max<int64_t>(1, shadow - price)));
     }
     out.adjustment_anchor_price = std::max<int64_t>(1, adjustment_anchor);
-    if (signal_index >= 0 && _good_monetary_issue_values[good] == 0 && anchor > 0) {
+    out.cost_anchor_price = anchor > 0 ? anchor : 0;
+    if (any_signal && _good_monetary_issue_values[good] == 0 && anchor > 0) {
         const int64_t supply_confidence = std::min<int64_t>(Q16_ONE, mul_div_sat(
             out.supply, Q16_ONE, std::max<int64_t>(GOODS_SCALE, demand), sat));
         // Upward cost anchoring requires active market supply so a stale anchor
@@ -337,31 +407,41 @@ int64_t NativeEconomyRuntime::next_price_v6(
         current_price, pressure.adjustment_anchor_price, period_change_q16);
     int64_t delta = mul_div_sat(
         adjustment_reference, period_change_q16, Q16_ONE, sat);
+    // Below production cost anchor, damp further markdowns smoothly without
+    // imposing an artificial hard floor: above-cost bubbles deflate quickly,
+    // while below-cost clearance decelerates to give producers time to adjust.
+    if (delta < 0 && pressure.cost_anchor_price > 0 &&
+        current_price < pressure.cost_anchor_price) {
+        const int64_t cost_ratio_q16 = std::clamp<int64_t>(
+            mul_div_sat(current_price, Q16_ONE, pressure.cost_anchor_price, sat),
+            Q16_ONE / 4, Q16_ONE);
+        delta = mul_div_sat(delta, cost_ratio_q16, Q16_ONE, sat);
+    }
     // Preserve a nonzero rate through price quantization, at the numeric floor.
     if (delta == 0 && change_q16 != 0) {
         delta = change_q16 > 0 ? 1 : -1;
         if (minimum_tick) *minimum_tick = true;
     }
     int64_t next = saturating_add(current_price, delta, sat);
-    // When a market is both overstocked (inventory_q16 < 0) and overpriced
-    // above its adjustment anchor under net downward pressure, accelerate
-    // convergence toward the anchor without crossing below it. This prevents
-    // low price_adjust_q16 goods (e.g. medicinal_herbs, fur) from staying at
-    // 10x-50x cost anchor for hundreds of days with 50+ days of stock and
-    // inverting trade spreads against genuinely short markets.
-    if (period_change_q16 < 0 && pressure.inventory_q16 < 0 &&
+    // When a market is overpriced above its adjustment anchor under net
+    // downward pressure and not in shortage (either overstocked or back in the
+    // healthy inventory band), converge smoothly toward the anchor without
+    // crossing below it.
+    if (period_change_q16 < 0 && pressure.inventory_q16 <= 0 &&
+        pressure.shortage_q16 == 0 &&
         current_price > pressure.adjustment_anchor_price &&
         pressure.adjustment_anchor_price > 0) {
         const int64_t overprice = next - pressure.adjustment_anchor_price;
         if (overprice > 0) {
-            const int64_t glut_q16 = std::min<int64_t>(
-                Q16_ONE, -pressure.inventory_q16);
-            // Up to ~8% of the excess above anchor per day at full glut,
-            // capped at 35% per epoch step to keep convergence smooth.
+            const int64_t pull_strength_q16 = pressure.inventory_q16 < 0
+                ? std::min<int64_t>(Q16_ONE, -pressure.inventory_q16)
+                : (Q16_ONE / 4);
+            // Up to ~8% of the excess above anchor per day at full glut
+            // (~2%/day in healthy stock), capped at 35% per epoch step.
             const int64_t pull_rate_q16 = std::min<int64_t>(
                 (Q16_ONE * 35) / 100,
                 mul_div_sat((Q16_ONE * 8) / 100,
-                    saturating_mul(glut_q16, std::max(1, days), sat),
+                    saturating_mul(pull_strength_q16, std::max(1, days), sat),
                     Q16_ONE, sat));
             const int64_t pull = mul_div_sat(
                 overprice, pull_rate_q16, Q16_ONE, sat);

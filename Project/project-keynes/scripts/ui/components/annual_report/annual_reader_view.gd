@@ -50,11 +50,17 @@ var _current := -1
 var _scroll_tween: Tween
 
 
+func _sync_processing() -> void:
+	set_process(is_visible_in_tree())
+
+
 func _ready() -> void:
 	if _scroll != null:
 		return
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	visibility_changed.connect(_sync_processing)
+	_sync_processing()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_chrome()
 
@@ -196,10 +202,16 @@ func _link_style(button: Button) -> void:
 
 # ── 构卷 ────────────────────────────────────────────────────────────────────
 
-func present(model: Dictionary) -> void:
-	if _scroll == null:
-		_ready()
-	_model = model
+# 关闭和换年共用清理路径。保留固定控件，释放每份报告独有的模型和章节。
+func clear_report() -> void:
+	if _scroll_tween != null and _scroll_tween.is_valid():
+		_scroll_tween.kill()
+	_scroll_tween = null
+	_model = {}
+	_cover = null
+	_head_gap = null
+	_foot_gap = null
+	_visit_accum = 0.0
 	_built = 0
 	_seen.clear()
 	_pending_chapter = -1
@@ -208,6 +220,13 @@ func present(model: Dictionary) -> void:
 		_body.remove_child(child)
 		child.queue_free()
 	_sections.clear()
+
+
+func present(model: Dictionary) -> void:
+	if _scroll == null:
+		_ready()
+	clear_report()
+	_model = model
 	_layout = _compute_layout()
 	_apply_paper_rects()
 

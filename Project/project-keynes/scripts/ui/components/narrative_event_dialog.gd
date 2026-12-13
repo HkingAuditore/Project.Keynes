@@ -32,19 +32,7 @@ const InkBleedShader: Shader = preload("res://shaders/ui/annual_ink_bleed.gdshad
 const CoverWashShader: Shader = preload("res://shaders/ui/annual_cover_wash.gdshader")
 const DeskVignetteShader: Shader = preload("res://shaders/ui/annual_grain_vignette.gdshader")
 
-const ERA_CUTOUT_TEXTURES := [
-	preload("res://assets/ui/annual_chronicle/stone_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/agrarian_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/kingdom_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/empire_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/exploration_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/enlightenment_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/steam_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/electrical_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/atomic_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/information_cutout.tres"),
-	preload("res://assets/ui/annual_chronicle/intelligent_cutout.tres"),
-]
+const EraArt = preload("res://scripts/ui/components/narrative_era_art.gd")
 
 const TAG_TO_EMBLEM_INDEX = ChapterStyle.TAG_TO_EMBLEM_INDEX
 
@@ -626,7 +614,7 @@ func _update_illustration(offer: Dictionary) -> void:
 				return
 
 	# Use the project's authentic colored-pencil papercut era illustrations!
-	var era_idx := clampi(int(offer.get("era_index", 1)), 0, ERA_CUTOUT_TEXTURES.size() - 1)
+	var era_idx := clampi(int(offer.get("era_index", 1)), 0, EraArt.ERA_IDS.size() - 1)
 	var tags: Array = offer.get("tags", [])
 	if tags.has("ocean") or tags.has("maritime"):
 		era_idx = 4 # exploration maritime cutout
@@ -634,7 +622,7 @@ func _update_illustration(offer: Dictionary) -> void:
 		era_idx = 2 # kingdom/workshop cutout
 	elif tags.has("climate") or tags.has("drought") or tags.has("agriculture"):
 		era_idx = 1 # agrarian cutout
-	_art_rect.texture = ERA_CUTOUT_TEXTURES[era_idx]
+	_art_rect.texture = EraArt.texture(era_idx)
 
 
 func set_illustration_texture(tex: Texture2D) -> void:

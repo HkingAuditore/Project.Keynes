@@ -120,7 +120,7 @@ func _init() -> void:
 	_audit_desk(workspace)
 	_audit_toast()
 	await _audit_fit(workspace, tree)
-	_audit_refresh(workspace, tree, definitions, eras, domains)
+	await _audit_refresh(workspace, tree, definitions, eras, domains)
 	_audit_navigation(workspace, tree, definitions)
 	await _audit_wheel_and_effects_alignment(workspace, tree)
 	_audit_application_card(definitions, eras, domains)
@@ -847,6 +847,10 @@ func _audit_refresh(workspace: Control, tree: Control, definitions: Array,
 	var restored_offset: Vector2 = tree.get("_offset")
 	_expect("research state refresh preserves the user's atlas viewport",
 		restored_offset.distance_to(user_offset) < 0.1)
+	var effects := tree.get_node("ResearchEffects")
+	var additions := [0]
+	var count_addition := func(_node: Node): additions[0] += 1
+	tree.child_entered_tree.connect(count_addition)
 	var refresh_samples := PackedFloat64Array()
 	var steady_model := _model(definitions, eras, domains)
 	for iteration in range(1000):
@@ -864,7 +868,9 @@ func _audit_refresh(workspace: Control, tree: Control, definitions: Array,
 		(final_layout.get("edges", []) as Array).size() == before_edges)
 	_expect("1000 refreshes preserve baked geometry",
 		(final_layout.get("content_rect", Rect2()) as Rect2) == before)
-	_expect("1000 refreshes allocate no tree child nodes", tree.get_child_count() == 0)
+	tree.child_entered_tree.disconnect(count_addition)
+	_expect("1000 refreshes allocate no tree child nodes", additions[0] == 0
+		and tree.get_child_count() == 1 and tree.get_child(0) == effects)
 	_expect("steady technology refresh p95 is measurable",
 		is_finite(refresh_p95) and refresh_p95 >= 0.0)
 
@@ -990,6 +996,12 @@ func _audit_wheel_and_effects_alignment(workspace: Control, tree: Control) -> vo
 		tree.size = Vector2(maxf(tree.size.x, 480.0), maxf(120.0, bounds.size.y * 0.5))
 		await process_frame
 	tree.frame_frontier()
+	tree._sync_effects()
+	var items: Dictionary = effects.get("_items")
+	_expect("focus has cached effects", not items.is_empty())
+	if items.is_empty():
+		return
+	var first: Dictionary = items.values()[0]
 	var initial_zoom := float(pinch.get("zoom"))
 	var before_scroll: Vector2 = tree.get("_offset")
 	var wheel_down := InputEventMouseButton.new()
@@ -1018,15 +1030,57 @@ func _audit_wheel_and_effects_alignment(workspace: Control, tree: Control) -> vo
 	var zoomed := float(pinch.get("zoom"))
 	_expect("ctrl+wheel zooms the technology tree", zoomed < initial_zoom)
 	tree._sync_effects()
+	_expect("pan and zoom reuse effect items", is_same(first, (effects.get("_items") as Dictionary).get(first.index)))
+	var sync_samples := PackedFloat64Array()
+	for iteration in range(500):
+		var started := Time.get_ticks_usec()
+		tree._sync_effects()
+		sync_samples.append(Time.get_ticks_usec() - started)
+	print("  [info] steady effect sync p95 %.0fus, %d items" % [_p95(sync_samples), items.size()])
 	var expected_offset: Vector2 = tree.get("_offset")
 	var expected_view := Rect2(-expected_offset / zoomed, tree.size / zoomed)
 	_expect("effects layer transform stays aligned with zoomed tree",
 		is_equal_approx(float(effects.get("content_zoom")), zoomed)
 		and (effects.get("content_offset") as Vector2).is_equal_approx(expected_offset)
 		and (effects.get("view_rect") as Rect2).is_equal_approx(expected_view))
+	_audit_effect_updates(tree, effects)
 	pinch.reset()
 	tree.size = saved_size
 	workspace._set_mode(0)
+
+
+func _audit_effect_updates(tree: Control, effects: Control) -> void:
+	var states: PackedInt32Array = tree.get("_states")
+	var progress: PackedInt64Array = tree.get("_progress")
+	# The navigation audit finishes with every technology completed.
+	var index: int = effects.get("_items").keys()[0]
+	var active := states.duplicate()
+	active[index] = 3
+	var updated := progress.duplicate()
+	updated.resize(states.size())
+	updated[index] = 0
+	tree.patch_states(active, updated)
+	tree._sync_effects()
+	var item: Dictionary = effects.get("_items").get(index, {})
+	_expect("queued state activates the cached track", item.get("active", false))
+	# Callers may update a packed array in place between published snapshots.
+	updated[index] = 1000
+	tree.patch_states(active, updated)
+	tree._sync_effects()
+	var changed: Dictionary = effects.get("_items").get(index, {})
+	_expect("visible progress invalidates cached effect fractions",
+		changed.get("fraction", 0.0) > item.get("fraction", 0.0))
+	active[index] = 5
+	tree.patch_states(active, updated)
+	tree._sync_effects()
+	_expect("in-place completion stops the active effect",
+		not effects.get("_items")[index].active and effects.get("_states")[index] == 5)
+	tree.patch_states(states, progress)
+	tree.hide()
+	tree.show()
+	tree._sync_effects()
+	_expect("reopening restores effect states without replaying bursts",
+		effects.get("_states") == states and effects.get("_bursts").is_empty())
 
 
 func _expect(label: String, condition: bool) -> void:

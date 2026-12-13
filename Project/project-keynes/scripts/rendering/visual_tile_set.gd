@@ -149,18 +149,8 @@ func upload_layer_bundle(layer_id: int, bundle: Dictionary) -> bool:
 			return false
 		var tex_format: int = _texture_format(format)
 		var image: Image
-		# Compatibility 单通道加宽禁止 Image.convert（与 atlas_encoders._upload_r8 同因：
-		# wasm 下 convert 产物可能 CPU 侧报对、GPU 仍落 4×4 白纹理）。改字节展开到 RG8。
-		if tex_format != format and (format == Image.FORMAT_R8 or format == Image.FORMAT_L8) \
-				and tex_format == Image.FORMAT_RG8:
-			var n: int = size.x * size.y
-			var expanded := PackedByteArray()
-			expanded.resize(n * 2)
-			for i in range(n):
-				var v: int = data[i] if data.size() > i else 0
-				expanded[i * 2] = v
-				expanded[i * 2 + 1] = v
-			image = Image.create_from_data(size.x, size.y, false, tex_format, expanded)
+		if format == Image.FORMAT_R8 or format == Image.FORMAT_L8:
+			image = DCAtlasEncoders.single_channel_image(data, size.x, size.y)
 		else:
 			image = Image.create_from_data(size.x, size.y, false, format, data)
 			if tex_format != format:
@@ -258,8 +248,7 @@ static func _field_texture_format(field_name: String) -> int:
 	return _texture_format(int(FIELD_FORMATS[field_name]))
 
 
-# 载荷格式 → 实际纹理格式。Compatibility(GLES3) 下单通道纹理建不起来，引擎会把
-# sampler 换成 4×4 默认白纹理，所以要加宽；见 DCAtlasEncoders.single_channel_format()。
+# Keep array allocation and single-channel upload formats identical.
 static func _texture_format(payload_format: int) -> int:
 	if payload_format == Image.FORMAT_R8 or payload_format == Image.FORMAT_L8:
 		return DCAtlasEncoders.single_channel_format()

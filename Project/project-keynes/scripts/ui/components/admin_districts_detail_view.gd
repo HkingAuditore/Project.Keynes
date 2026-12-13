@@ -28,7 +28,9 @@ static func compute_signature(ws, districts: Array, uncovered_count: int) -> Str
 	for raw in districts:
 		var d: Dictionary = raw
 		var ts: Dictionary = d.get("tax_summary", {})
-		parts.append("%d:%s:%d:%d:%d:%d:%d:%d" % [
+		var sh_sig := _market_balance_sig(d.get("top_shortages", []))
+		var su_sig := _market_balance_sig(d.get("top_surpluses", []))
+		parts.append("%d:%s:%d:%d:%d:%d:%d:%d:%s:%s" % [
 			int(d.get("district_id", 0)),
 			String(d.get("name", "")),
 			int(d.get("cell_count", 0)),
@@ -37,8 +39,18 @@ static func compute_signature(ws, districts: Array, uncovered_count: int) -> Str
 			int(round(float(d.get("daily_tax", 0.0)) * 10.0)),
 			int(bool(d.get("has_custom_tax", false))),
 			int(ts.get("override_count", 0)) + int(ts.get("custom_default_count", 0)) * 100,
+			sh_sig,
+			su_sig,
 		])
 	return "|".join(parts)
+
+
+static func _market_balance_sig(items: Array) -> String:
+	var out := PackedStringArray()
+	for raw in items:
+		var it: Dictionary = raw
+		out.append("%s=%d" % [String(it.get("id", "")), int(round(float(it.get("score", 0.0)) * 10.0))])
+	return ",".join(out)
 
 
 static func render_planning_preview(ws, info: Dictionary) -> void:
@@ -322,7 +334,7 @@ static func render_selected_detail(ws, districts: Array, uncovered: Dictionary) 
 		entry.get("all_resources", []), int(entry.get("total_resource_count", 0)),
 		float(entry.get("max_resource_score", 1.0)), ws._expand_all_resources)
 	var has_ind := Cards.render_industries(ws._industry_card, ws._sector_bar, ws._btn_toggle_industries,
-		ws._shortage_alert, ws._industry_list, ws._industry_row_pool, ws._shortage_was_ref, entry,
+		ws._market_balance_box, ws._industry_list, ws._industry_row_pool, ws._market_row_pools, entry,
 		ws._expand_all_industries)
 	ws._res_ind_split.visible = has_res or has_ind
 	Cards.render_members(ws._roster_card, ws._roster_summary, ws._member_list, ws._member_row_pool,

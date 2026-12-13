@@ -9,9 +9,21 @@ namespace pk {
 namespace {
 
 constexpr uint32_t PKAI_MAGIC = 0x49414b50u; // "PKAI"
-constexpr uint32_t PKAI_VERSION = 2u;
+constexpr uint32_t PKAI_VERSION = 7u;
 constexpr uint64_t FNV_OFFSET = 1469598103934665603ull;
 constexpr uint64_t FNV_PRIME = 1099511628211ull;
+
+// The generation-time suitability map is not reproducible from a later
+// climate snapshot. Hash once at installation, not once per decision/day.
+uint64_t topology_hash(const std::vector<int32_t> &neighbors, const std::vector<int32_t> &values) {
+    if (neighbors.empty() && values.empty()) return 0;
+    uint64_t h = FNV_OFFSET;
+    for (const auto *field : {&neighbors, &values}) {
+        h = (h ^ field->size()) * FNV_PRIME;
+        for (int32_t v : *field) h = (h ^ static_cast<uint32_t>(v)) * FNV_PRIME;
+    }
+    return h;
+}
 
 struct Writer {
     std::vector<uint8_t> bytes;
@@ -103,9 +115,13 @@ uint64_t hash_command(uint64_t h, const CountryAiCommand &c, int64_t day) {
 
 } // namespace
 
-bool CountryAiRuntime::configure(const CountryAiCatalog &catalog, std::string &error) {
+bool CountryAiRuntime::configure(const CountryAiCatalog &catalog, std::string &error, AiExperiment experiment) {
+    if (experiment.policy != AiPolicy::RULES && !experiment.model.hash) { error="ai_model_missing"; return false; }
+    if (experiment.policy == AiPolicy::GUARDED && (experiment.model.hash != GUARDED_TINY_HASH ||
+            experiment.survey || experiment.day >= 0)) { error="ai_guarded_model_mismatch"; return false; }
     if (!country_ai_validate_catalog(catalog, error)) return false;
     std::lock_guard<std::mutex> lock(_mutex);
+    _experiment = std::move(experiment);
     _catalog = catalog;
     _catalog.catalog_hash = country_ai_catalog_hash(_catalog);
     _configured = true;
@@ -165,6 +181,7 @@ void CountryAiRuntime::set_topology(std::vector<int32_t> neighbors,
     std::lock_guard<std::mutex> lock(_mutex);
     _neighbors = std::move(neighbors);
     _cell_value_q16 = std::move(cell_value_q16);
+    _topology_hash = topology_hash(_neighbors, _cell_value_q16);
 }
 
 bool CountryAiRuntime::due(int64_t day) const {
@@ -197,6 +214,7 @@ bool CountryAiRuntime::plan(int64_t day, const RuntimeCountryPodSnapshot &state,
     _staged_decision_id = _decision_id;
     CountryAiPlanInput input;
     input.day = day;
+    input.experiment = &_experiment;
     input.state = &state;
     input.catalog = &catalog;
     input.tech = &_tech;
@@ -346,7 +364,7 @@ CountryAiReport CountryAiRuntime::report() const {
     out.excluded = static_cast<uint32_t>(_excluded.size());
     out.controlled = 0;
     for (const CountryAiMemory &m : _memory) out.controlled += m.controlled;
-    out.state_hash = country_ai_hash_memory(_memory);
+    out.state_hash = policy_hash(country_ai_hash_memory(_memory), _topology_hash);
     return out;
 }
 
@@ -430,9 +448,16 @@ uint64_t CountryAiRuntime::family_signature_locked(
     return h == 0 ? 1 : h;
 }
 
+uint64_t CountryAiRuntime::policy_hash(uint64_t h, uint64_t topology) const {
+    h = (h ^ PKAI_VERSION) * FNV_PRIME;
+    h = (h ^ topology) * FNV_PRIME;
+    return (((h ^ uint64_t(_experiment.policy)) * FNV_PRIME ^ _experiment.model.hash) * FNV_PRIME
+            ^ CountryAiModel::schema) * FNV_PRIME;
+}
+
 uint64_t CountryAiRuntime::state_hash() const {
     std::lock_guard<std::mutex> lock(_mutex);
-    return country_ai_hash_memory(_memory);
+    return policy_hash(country_ai_hash_memory(_memory), _topology_hash);
 }
 
 std::vector<uint8_t> CountryAiRuntime::encode() const {
@@ -440,6 +465,9 @@ std::vector<uint8_t> CountryAiRuntime::encode() const {
     Writer w;
     w.u32(PKAI_MAGIC);
     w.u32(PKAI_VERSION);
+    w.u8(uint8_t(_experiment.policy));
+    w.u32(CountryAiModel::schema);
+    w.u64(_experiment.model.hash);
     w.u64(_catalog.catalog_hash);
     w.i64(_committed_day);
     w.u64(_decision_id);
@@ -447,7 +475,9 @@ std::vector<uint8_t> CountryAiRuntime::encode() const {
     for (const uint64_t h : _excluded) w.u64(h);
     w.u32(static_cast<uint32_t>(_memory.size()));
     for (const CountryAiMemory &m : _memory) write_memory(w, m);
-    w.u64(country_ai_hash_memory(_memory));
+    w.u32(static_cast<uint32_t>(_cell_value_q16.size()));
+    for (int32_t v : _cell_value_q16) w.i32(v);
+    w.u64(policy_hash(country_ai_hash_memory(_memory), _topology_hash));
     return std::move(w.bytes);
 }
 
@@ -455,6 +485,9 @@ bool CountryAiRuntime::restore(const uint8_t *data, size_t size, std::string &er
     Reader r{data, size};
     if (r.u32() != PKAI_MAGIC) { error = "pkai_magic_invalid"; return false; }
     if (r.u32() != PKAI_VERSION) { error = "pkai_version_unsupported"; return false; }
+    const auto policy = r.u8();
+    const auto schema = r.u32();
+    const auto model = r.u64();
     const uint64_t catalog_hash = r.u64();
     const int64_t committed_day = r.i64();
     const uint64_t decision_id = r.u64();
@@ -466,17 +499,41 @@ bool CountryAiRuntime::restore(const uint8_t *data, size_t size, std::string &er
     if (!r.ok || memory_count > 65536) { error = "pkai_memory_invalid"; return false; }
     std::vector<CountryAiMemory> memory(memory_count);
     for (CountryAiMemory &m : memory) m = read_memory(r);
+    const uint32_t count = r.u32();
+    if (!r.ok || size - r.at != uint64_t(count) * 4u + 8u) {
+        error = "pkai_land_length_invalid"; return false;
+    }
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (count != _cell_value_q16.size() || (count && _neighbors.size() != uint64_t(count) * 6u)) {
+        error = "pkai_land_shape_invalid"; return false;
+    }
+    std::vector<int32_t> values(count);
+    for (int32_t &v : values) {
+        v = r.i32();
+        if (v < -65536 || v > 65536) { error = "pkai_land_value_invalid"; return false; }
+    }
+    const uint64_t topology = topology_hash(_neighbors, values);
     const uint64_t hash = r.u64();
     if (!r.ok || r.at != size) { error = "pkai_truncated"; return false; }
-    if (hash != country_ai_hash_memory(memory)) { error = "pkai_hash_mismatch"; return false; }
     std::sort(excluded.begin(), excluded.end());
-    std::lock_guard<std::mutex> lock(_mutex);
     if (!_configured) { error = "country_ai_not_configured"; return false; }
+    if (policy != uint8_t(_experiment.policy) || schema != CountryAiModel::schema || model != _experiment.model.hash) {
+        error = "pkai_model_mismatch"; return false;
+    }
+    for (const auto &m:memory) {
+        if (m.agenda>=COUNTRY_AI_AGENDA_COUNT || m.personality>=_catalog.personalities.size() ||
+            m.tax_pressure < -8 || m.tax_pressure > 8 || m.initialized>1 || m.controlled>1) {
+            error="pkai_row_invalid"; return false;
+        }
+    }
+    if (hash != policy_hash(country_ai_hash_memory(memory), topology)) { error = "pkai_hash_mismatch"; return false; }
     if (catalog_hash != _catalog.catalog_hash) {
         _report.restored_catalog_mismatch = true;
         error = "catalog_hash_mismatch";
         return false;
     }
+    _cell_value_q16 = std::move(values);
+    _topology_hash = topology;
     _excluded = std::move(excluded);
     _armed = true;
     _memory = std::move(memory);

@@ -535,8 +535,17 @@ int64_t NativeEconomyRuntime::trade_local_stock_target(
         demand = saturating_add(demand,
             mul_div_sat(relief_base, relief_q16, Q16_ONE, sat), sat);
     }
-    int64_t target = mul_div_sat(
-        demand, _good_target_inventory_days_q16[good], Q16_ONE, sat);
+    // Cap the normal import-fill horizon symmetrically with trade_export_floor's
+    // healthy export buffer (~15 days). Otherwise a 60-116 day merchant target
+    // keeps well-stocked markets permanently registered as deficit destinations
+    // with multi-thousand-day signal ages, crowding out genuinely starved cells.
+    const int64_t normal_import_days_q16 = saturating_mul(
+        std::max<int32_t>(_trade_export_floor_days.get() * 3, 15), Q16_ONE, sat);
+    const int64_t import_days_q16 = relief_q16 > 0
+        ? _good_target_inventory_days_q16[good]
+        : std::min<int64_t>(_good_target_inventory_days_q16[good],
+                            normal_import_days_q16);
+    int64_t target = mul_div_sat(demand, import_days_q16, Q16_ONE, sat);
     target = mul_div_sat(target, _trade_import_fill_fraction_q16.get(), Q16_ONE, sat);
     if (reserve_total > 0) {
         target = std::max(target, reserve_total);

@@ -60,6 +60,7 @@ import json
 import os
 import pathlib
 import socketserver
+import threading
 import time
 import urllib.parse
 
@@ -249,7 +250,9 @@ class GodotWebRequestHandler(http.server.SimpleHTTPRequestHandler):
     # 这里追加到 tmp/web_events.jsonl。agent 侧 `tail` 这个文件即可实时看到
     # 加载进度/日历推进/卡死告警，不需要截图轮询。
     event_log: pathlib.Path | None = None
-    _event_seq = 0
+    # ThreadingTCPServer creates a handler per request. On Windows separate
+    # append handles can overwrite each other between seek and flush.
+    _event_lock = threading.Lock()
 
     # Server-wide switches, filled in from argv by main().
     compress_enabled = True
@@ -274,8 +277,9 @@ class GodotWebRequestHandler(http.server.SimpleHTTPRequestHandler):
             except json.JSONDecodeError:
                 record = {"raw": payload.decode("utf-8", "replace")}
             record["t_wall"] = time.strftime("%H:%M:%S")
-            with self.event_log.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+            line = json.dumps(record, ensure_ascii=False) + "\n"
+            with self._event_lock, self.event_log.open("a", encoding="utf-8") as handle:
+                handle.write(line)
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
@@ -295,7 +299,8 @@ class GodotWebRequestHandler(http.server.SimpleHTTPRequestHandler):
     def _serve_event_log(self) -> None:
         records: list[str] = []
         if self.event_log is not None and self.event_log.exists():
-            records = self.event_log.read_text(encoding="utf-8").splitlines()
+            with self._event_lock:
+                records = self.event_log.read_text(encoding="utf-8").splitlines()
         body = ("[" + ",".join(records) + "]").encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "application/json")

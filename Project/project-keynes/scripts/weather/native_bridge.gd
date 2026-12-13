@@ -90,12 +90,14 @@ func _build_weather_distribute_knobs(host, map: MapData, n_cells: int) -> Dictio
 		moist_d[w] = WeatherType.moisture_delta(w)
 		cfs[w] = 1 if WeatherType.can_form_snow(w) else 0
 		cff[w] = 1 if WeatherType.can_form_flood(w) else 0
+	var flood_low_elev: float = host._state.sea_level + 0.15 * maxf(1.0 - host._state.sea_level, 0.001)
 	# ─── Phase A.3 fast path：从 KnobsHandle 拿 distribute 段缓存 Dict ──
 	if host._knobs_handle != null and host._knobs_handle.has_method("to_distribute_knobs_dict"):
 		# 标量段与 LUT 由 host._push_resident_knobs_from_cp 在 changed signal 时已推送；# 标量段与 LUT 由 _push_resident_knobs_from_cp 在 changed signal 时已推送；
 		# 这里仅 merge 动态字段（n_cells / SoA AoS cache）。
 		var dynamic_fields_dist: Dictionary = {
 			"n_cells": n_cells,
+			"flood_lowland_elev": flood_low_elev,
 			"accumulated_snow_days": host._state.dist_acc_snow_cache,
 			"pre_snow_cover": host._state.dist_pre_cover_cache,
 			"snowpack_accum_gain": host._state.snowpack_accum_gain,
@@ -126,7 +128,7 @@ func _build_weather_distribute_knobs(host, map: MapData, n_cells: int) -> Dictio
 		"flood_heavy_intensity": 0.55,
 		"flood_heavy_precip": 0.55,
 		"flood_lowland_intensity": 0.32,
-		"flood_lowland_elev": 0.50,
+		"flood_lowland_elev": flood_low_elev,
 		"flood_lowland_moisture": 0.60,
 		"snowpack_accum_gain": host._state.snowpack_accum_gain,
 		"snowpack_melt_temp_gain": host._state.snowpack_melt_temp_gain,

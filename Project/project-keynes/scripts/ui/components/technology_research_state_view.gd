@@ -290,27 +290,39 @@ static func _poll_optimistic_receipts(owner: TechnologyWorkspace) -> void:
 		facade = owner._player_controller.get_country_facade()
 	if facade == null or not facade.has_method("poll_worker_command_receipts"):
 		return
-	var batch: Dictionary = facade.poll_worker_command_receipts(
-		owner._receipt_cursor, 64)
-	owner._receipt_cursor = int(batch.get("last_publication_sequence", owner._receipt_cursor))
 	var pending_changed := false
-	for row: Dictionary in batch.get("receipts", []):
-		var request_id := int(row.get("request_id", 0))
-		if request_id == 0:
-			continue
-		var status := String(row.get("status", ""))
-		if status not in ["Committed", "RejectedAtExecution"]:
-			continue
-		for tech_index in owner._optimistic_queue.keys():
-			if owner._optimistic_request_id(owner._optimistic_queue[tech_index]) != request_id:
+	var rejected_message := ""
+	for _page in range(16):
+		var batch: Dictionary = facade.poll_worker_command_receipts(
+			owner._receipt_cursor, 512)
+		var next_cursor := int(batch.get("last_publication_sequence", owner._receipt_cursor))
+		var receipts: Array = batch.get("receipts", [])
+		owner._receipt_cursor = next_cursor
+		for row: Dictionary in receipts:
+			var request_id := int(row.get("request_id", 0))
+			if request_id == 0:
 				continue
-			owner._optimistic_queue.erase(tech_index)
-			pending_changed = true
-			if status == "RejectedAtExecution":
+			var status := String(row.get("status", ""))
+			if status not in ["Committed", "RejectedAtExecution"]:
+				continue
+			for tech_index in owner._optimistic_queue.keys():
+				if owner._optimistic_request_id(owner._optimistic_queue[tech_index]) != request_id:
+					continue
+				var entry = owner._optimistic_queue[tech_index]
+				var tech_id := String((entry as Dictionary).get("technology_id", "")) if entry is Dictionary else ""
 				var reason := String(row.get("reason", "")).strip_edges()
-				var message := owner._research_command_message(reason)
-				if message == "当前无法加入研究队列。" and not reason.is_empty():
-					message = reason
-				owner._detail.mark_rejected(message)
+				print("[tech-ui] receipt id=%s request=%d status=%s reason=%s" % [
+					tech_id, request_id, status, reason])
+				owner._optimistic_queue.erase(tech_index)
+				pending_changed = true
+				if status == "RejectedAtExecution":
+					var message := owner._research_command_message(reason)
+					if message == "当前无法加入研究队列。" and not reason.is_empty():
+						message = reason
+					rejected_message = message
+		if receipts.size() < 512 or owner._optimistic_queue.is_empty():
+			break
 	if pending_changed and not owner._force_apply_live_research():
 		owner._apply_research()
+	if not rejected_message.is_empty():
+		owner._detail.mark_rejected(rejected_message)

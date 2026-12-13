@@ -359,8 +359,9 @@ func _on_mobile_drawer_selected(item_id: StringName, item: Dictionary) -> void:
 		return
 	var req: Dictionary = item.get("request", {})
 	if not req.is_empty():
-		_category = int(item.get("category", Category.NONE))
-		_activate(req, null, String(item.get("label", "")), StringName(item.get("icon_key", &"system.unknown")))
+		var item_category := int(item.get("category", Category.NONE))
+		_activate(req, null, String(item.get("label", "")),
+			StringName(item.get("icon_key", &"system.unknown")), null, item_category)
 
 
 func _set_category(category: int) -> void:
@@ -542,6 +543,7 @@ func _add_mode_button(
 		active_match = String(_active_request.get("tax_kind", "")) == String(extra_request.get("tax_kind", ""))
 	button.button_pressed = active_match
 	button.set_meta(&"overlay_title", title)
+	button.set_meta(&"overlay_request", request.duplicate())
 	button.pressed.connect(func() -> void:
 		_activate(request, button, title, icon_key, null)
 	)
@@ -571,6 +573,7 @@ func _add_resource_buttons() -> void:
 		}
 		button.button_pressed = _active_request == request
 		button.set_meta(&"overlay_title", label)
+		button.set_meta(&"overlay_request", request.duplicate())
 		var is_renewable := float(profile.gen_self) > 0.0 or float(profile.gen_base) > 0.0
 		button.set_meta(&"filter_group", "a" if is_renewable else "b")
 		button.pressed.connect(func() -> void:
@@ -602,6 +605,7 @@ func _add_biology_buttons() -> void:
 		}
 		button.button_pressed = _active_request == request
 		button.set_meta(&"overlay_title", display_name)
+		button.set_meta(&"overlay_request", request.duplicate())
 		button.set_meta(&"filter_group", _biology_filter_group(signal_id, String(icon_key)))
 		button.pressed.connect(func() -> void:
 			_activate(request, button, display_name, icon_key, null)
@@ -724,39 +728,49 @@ func _rebuild_recent_row() -> void:
 
 
 func _record_recent(request: Dictionary, title: String, icon_key: StringName,
-		custom_icon: Texture2D) -> void:
-	if _category != Category.RESOURCES and _category != Category.BIOLOGY:
+		custom_icon: Texture2D, category: int = -1) -> void:
+	var target_category := _category if category < 0 else category
+	if target_category != Category.RESOURCES and target_category != Category.BIOLOGY:
 		return
-	var list: Array = _recent_by_category.get(_category, [])
+	var list: Array = _recent_by_category.get(target_category, [])
 	var next: Array = [{"request": request.duplicate(), "title": title,
 		"icon_key": icon_key, "custom_icon": custom_icon}]
 	for raw in list:
 		var existing: Dictionary = raw
 		if existing.get("request", {}) != request and next.size() < MAX_RECENT_ITEMS:
 			next.append(existing)
-	_recent_by_category[_category] = next
+	_recent_by_category[target_category] = next
 
 
-func _activate(request: Dictionary, source: Button, title: String = "",
-		icon_key: StringName = &"system.unknown", custom_icon: Texture2D = null) -> void:
-	# 再次点击当前已激活的图层直接退出（Toggle-Off），不再强制用户另找关闭按钮。
+func _activate(request: Dictionary, _source: Button, title: String = "",
+		icon_key: StringName = &"system.unknown", custom_icon: Texture2D = null,
+		recent_category: int = -1) -> void:
+	# 再次点击当前已激活的图层直接退出（Toggle-Off），保持二级选单开启方便继续切换。
 	if _active_request == request:
-		clear_active_overlay()
+		_on_clear_pressed()
 		return
 	_active_request = request.duplicate()
-	_record_recent(request, title, icon_key, custom_icon)
+	var target_category := _category if recent_category < 0 else recent_category
+	_record_recent(request, title, icon_key, custom_icon, target_category)
 	for button in _mode_buttons:
-		button.button_pressed = button == source
+		if is_instance_valid(button):
+			button.button_pressed = button.get_meta(&"overlay_request", {}) == _active_request
+	var is_wide_catalog := _category == Category.RESOURCES or _category == Category.BIOLOGY
+	if is_wide_catalog and _mode_buttons.size() >= RECENT_MIN_CATALOG_SIZE:
+		_clear_recent_row()
+		_rebuild_recent_row()
+		_apply_secondary_geometry()
 	_sync_primary_clear_visibility()
 	overlay_requested.emit(_active_request.duplicate())
-	# 选中图层后自动收起二级选单，保持地图开阔；按 Esc 或点图例 × / 一级关闭键一键退出。
-	_set_category(Category.NONE)
 
 
 func _on_clear_pressed() -> void:
 	var was_active := not _active_request.is_empty()
 	_active_request.clear()
 	for button in _mode_buttons:
+		if is_instance_valid(button):
+			button.button_pressed = false
+	for button in _recent_buttons:
 		if is_instance_valid(button):
 			button.button_pressed = false
 	_sync_primary_clear_visibility()

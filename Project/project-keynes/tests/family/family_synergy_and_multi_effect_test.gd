@@ -11,7 +11,7 @@ extends SceneTree
 ##    SAME_DISTRICT_HINTERLAND subordinate targeting).
 ## 5. Behavioral conversion flywheels (speculative_bubble base penalty -> construction stacks ->
 ##    net positive boost -> 75d drought expiry; population growth & ledger conservation).
-## 6. PKEC v69 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
+## 6. PKEC v75 save/restore round-trip + Rule 6 corrupt-save refusal (4 effects > cap,
 ##    mutually exclusive effects, -1 sentinel mixed with effect, and invalid flywheel stacks/expiry).
 ## 7. Multi-effect Founding Card & Dossier UI rendering (传世奇门 · 双效果 badge + dual ladders).
 
@@ -407,20 +407,20 @@ func _test_behavioral_flywheel_and_save_refusals(
 	_expect("completed construction stacks flip speculative_bubble to net positive output (> 1.05)",
 		boom_out > 1.05)
 
-	# PKEC v69 save/restore round-trip while flywheel stacks are active!
+	# PKEC v75 save/restore round-trip while flywheel stacks are active!
 	var saved := _save_economy_chunks(bext)
 	var saved_eff: PackedByteArray = bext.capture_effect_state()
 	var saved_mod: PackedByteArray = bext.capture_modifier_domain(2)
-	_expect("PKEC save emits schema_version 69", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 69)
+	_expect("PKEC save emits schema_version 75", bool(saved.get("ok", false)) and int(saved.get("schema", 0)) == 75)
 	var hash_before := int(bext.get_economy_state_hash())
 	var rext := _setup_world(bcat, bpack.effect_ir, mod_ir, 1, 740101, "AUTO", [0], [0], 14, false,
 		PackedStringArray(["tech.gathering"]))
 	var reff_res: Dictionary = rext.restore_effect_state(saved_eff)
 	var rmod_res: Dictionary = rext.restore_modifier_domain(2, saved_mod)
 	var rres := _restore_economy_chunks(rext, saved.chunks)
-	_expect("PKEC v69 restore accepts active flywheel state",
+	_expect("PKEC v75 restore accepts active flywheel state",
 		bool(rres.get("ok", false)) and bool(reff_res.get("ok", false)) and bool(rmod_res.get("ok", false)))
-	_expect("PKEC v69 restore matches exact economy state hash with active flywheel",
+	_expect("PKEC v75 restore matches exact economy state hash with active flywheel",
 		int(rext.get_economy_state_hash()) == hash_before)
 
 	# Advance past the 75-day construction drought on BOTH original and restored worlds:
@@ -436,7 +436,7 @@ func _test_behavioral_flywheel_and_save_refusals(
 	_expect("post-restore continuation matches uninterrupted execution hash after flywheel expiry",
 		int(rext.get_economy_state_hash()) == int(bext.get_economy_state_hash()))
 
-	# Rule 6: Negative refusal tests against corrupt PKEC v69 founding & flywheel chunks!
+	# Rule 6: Negative refusal tests against corrupt PKEC v75 founding & flywheel chunks!
 	_test_corrupt_founding_save_refusals(_catalog, _effect_ir, mod_ir)
 
 
@@ -446,15 +446,38 @@ func _test_corrupt_founding_save_refusals(
 	_bootstrap_multi_cell_founder(ext, catalog, 1, 0, "gathering_ground", "gathering_ground", 120, 60)
 	_step_day(ext, 0)
 	var base_save := _save_economy_chunks(ext)
-	# Section 23 must have exactly one continuation footer, even with no parties.
+	# Since v74 the procurement records follow the two sparse startup tables in
+	# the final cadence chunk. Corrupt only their bodies, not the outer framing.
+	var cadence := -1
+	var purchase := -1
+	var mixed: Array = base_save.chunks.duplicate(true)
+	for idx in mixed.size():
+		var chunk: PackedByteArray = mixed[idx]
+		match chunk.decode_u16(6):
+			33:
+				var pos := 16 + 50 * chunk.decode_u32(8)
+				if pos == chunk.size(): continue
+				pos += 4 + 16 * chunk.decode_u32(pos)
+				pos += 4 + 20 * chunk.decode_u32(pos)
+				cadence = idx
+				purchase = pos
+			SAVE_SECTION_FAMILY_FOUNDING:
+				chunk.encode_u16(4, 69)
+				mixed[idx] = chunk
+	var mismatch := _restore_economy_chunks(
+		_setup_world(catalog, effect_ir, mod_ir, 1, 750101, "AUTO", [0], [0]), mixed)
+	_expect("mixed v69 founding section in v75 save is rejected at header",
+		not mismatch.get("ok", true) and mismatch.get("reason") == "save_chunk_header_invalid")
+	_expect("empty procurement fixture is framed in cadence", cadence >= 0 and purchase >= 16
+		and purchase + 5 <= base_save.chunks[cadence].size()
+		and base_save.chunks[cadence].decode_u8(purchase) == 0
+		and base_save.chunks[cadence].decode_u32(purchase + 1) == 0)
+	if cadence < 0 or purchase < 16 or purchase + 5 > base_save.chunks[cadence].size(): return
 	for offset in [0, 1]:
 		var damaged: Array = base_save.chunks.duplicate(true)
-		for idx in damaged.size():
-			var chunk: PackedByteArray = damaged[idx]
-			if chunk.decode_u16(6) != 23: continue
-			chunk[chunk.size() - 5 + offset] = 1
-			damaged[idx] = chunk
-			break
+		var chunk: PackedByteArray = damaged[cadence]
+		chunk[purchase + offset] = 1
+		damaged[cadence] = chunk
 		var refused := _restore_economy_chunks(
 			_setup_world(catalog, effect_ir, mod_ir, 1, 750101, "AUTO", [0], [0]), damaged)
 		_expect("reject missing purchase or orphan body %d" % offset,
@@ -462,6 +485,21 @@ func _test_corrupt_founding_save_refusals(
 	var ekeys: PackedStringArray = catalog.family_effect_keys
 	var id_a := ekeys.find("family.effect.guild_consortium")
 	var id_b := ekeys.find("family.effect.oligarch_rivalry")
+
+	var founder := ekeys.find("family.effect.city_founder")
+	_expect("event fixture resolves city founder", founder >= 0)
+	for row in [[4294967296, founder, 1, 0, 70], [4294967296, -1, 1, 1, 70],
+			[4294967296, founder, 0, 1, 70], [4294967296, founder, 1, 1, -1]]:
+		var broken := _replace_founding_chunk(base_save.chunks, [], [], [row])
+		var rejected := _restore_economy_chunks(
+			_setup_world(catalog, effect_ir, mod_ir, 1, 750101, "AUTO", [0], [0]), broken)
+		_expect("reject malformed family event binding %s" % [row],
+			not rejected.get("ok", true) and rejected.get("reason") == "save_family_event_binding_invalid")
+	var forged := _replace_founding_chunk(base_save.chunks, [], [], [[4294967296, founder, 1, 1, 70]])
+	var denied := _restore_economy_chunks(
+		_setup_world(catalog, effect_ir, mod_ir, 1, 750101, "AUTO", [0], [0]), forged)
+	_expect("refuse a forged event instance even when its fields are in range",
+		not denied.get("ok", true) and denied.get("reason") == "restore_family_event_binding_invalid")
 
 	# Case A: 4 effects (> FAMILY_MAX_EFFECTS_PER_FAMILY = 3) on one stable_id -> refused!
 	var over_cap := _replace_founding_chunk(base_save.chunks, [[101, 0], [101, 1], [101, 2], [101, 3]], [])
@@ -939,7 +977,7 @@ func _restore_economy_chunks(ext: Object, chunks: Array) -> Dictionary:
 	return ext.end_economy_restore()
 
 
-func _replace_founding_chunk(chunks: Array, effect_rows: Array, flywheel_rows: Array) -> Array[PackedByteArray]:
+func _replace_founding_chunk(chunks: Array, effect_rows: Array, flywheel_rows: Array, event_rows: Array = []) -> Array[PackedByteArray]:
 	var payload := StreamPeerBuffer.new()
 	payload.big_endian = false
 	# Header record (kind 0): next_offer=10, milestones=0, offers=0, choices=0, effects=N, lineages=0, flywheels=M
@@ -951,6 +989,7 @@ func _replace_founding_chunk(chunks: Array, effect_rows: Array, flywheel_rows: A
 	payload.put_32(effect_rows.size())
 	payload.put_32(0)
 	payload.put_32(flywheel_rows.size())
+	payload.put_32(event_rows.size())
 	for erow in effect_rows:
 		payload.put_u8(4)
 		payload.put_64(int(erow[0]))
@@ -962,12 +1001,19 @@ func _replace_founding_chunk(chunks: Array, effect_rows: Array, flywheel_rows: A
 		payload.put_32(int(frow[2]))
 		payload.put_64(int(frow[3]))
 		payload.put_64(int(frow[4]))
+	for row in event_rows:
+		payload.put_u8(7)
+		payload.put_64(row[0])
+		payload.put_32(row[1])
+		payload.put_64(row[2])
+		payload.put_u32(row[3])
+		payload.put_32(row[4])
 	var pbytes: PackedByteArray = payload.data_array
-	var records := 1 + effect_rows.size() + flywheel_rows.size()
+	var records := 1 + effect_rows.size() + flywheel_rows.size() + event_rows.size()
 	var framed := StreamPeerBuffer.new()
 	framed.big_endian = false
 	framed.put_u32(SAVE_MAGIC)
-	framed.put_u16(69)
+	framed.put_u16(chunks[0].decode_u16(4))
 	framed.put_u16(SAVE_SECTION_FAMILY_FOUNDING)
 	framed.put_u32(records)
 	framed.put_u32(pbytes.size())

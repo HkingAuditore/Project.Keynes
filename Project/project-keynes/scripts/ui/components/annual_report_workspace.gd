@@ -21,8 +21,10 @@ signal history_page_requested(offset: int)
 const SETTLE_SECONDS := 0.55
 const PAPER_MASK_PATH := "res://assets/ui/annual_chronicle/paper_tear_mask.png"
 
+const PAPER_SHADER := preload("res://shaders/ui/annual_paper_field.gdshader")
+static var _masked_paper_shader: Shader
+
 var _model: Dictionary = {}
-var _compact: bool = false
 
 var _book: Control
 var _paper_layer: ColorRect
@@ -47,10 +49,16 @@ var _toast_tween: Tween
 var _sheet_height := -1.0
 
 
+func _sync_processing() -> void:
+	set_process(is_visible_in_tree())
+
+
 func _ready() -> void:
 	if _book != null:
 		return
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	visibility_changed.connect(_sync_processing)
+	_sync_processing()
 	theme = preload("res://assets/themes/player_session_theme.tres")
 	_book = $Book
 	_paper_layer = $Sheet/Paper
@@ -58,7 +66,8 @@ func _ready() -> void:
 	_transition = $Transition
 	_toast = $Toast
 	if _paper_layer.material is ShaderMaterial:
-		_paper_material = _paper_layer.material as ShaderMaterial
+		_paper_material = _paper_layer.material.duplicate() as ShaderMaterial
+		_paper_layer.material = _paper_material
 	if _shadow.material is ShaderMaterial:
 		_shadow_material = _shadow.material as ShaderMaterial
 	_load_paper_mask()
@@ -100,7 +109,20 @@ func _load_paper_mask() -> void:
 	_bind_mask()
 
 
+# 原生 OpenGL 重排哈希计算会改变纤维和撕边。仅在 Web 有蒙版时共用坐标。
+static func _masked_paper_code(web: bool) -> String:
+	var defines := "#define PK_ANNUAL_MASK_ONLY\n"
+	if web:
+		defines += "#define PK_WEB_PAPER_GRID\n"
+	return defines + PAPER_SHADER.code
+
+
 func _bind_mask() -> void:
+	if _paper_material != null:
+		if _paper_mask != null and _masked_paper_shader == null:
+			_masked_paper_shader = Shader.new()
+			_masked_paper_shader.code = _masked_paper_code(OS.has_feature("web"))
+		_paper_material.shader = _masked_paper_shader if _paper_mask != null else PAPER_SHADER
 	var has_mask: float = 1.0 if _paper_mask != null else 0.0
 	# 蒙版在位时 seed 只影响纸面的纤维噪声（撕口轮廓全在 PNG 里）；蒙版缺席时
 	# 纸场与投影会退回程序化撕边，那时两者必须同源 —— 否则影子会和纸错开一道缝。
@@ -226,18 +248,11 @@ func present(model: Dictionary, ceremonial: bool = true) -> void:
 		data = data.duplicate(true)
 		data["chapters"] = [_empty_chapter()]
 	_model = data
-	_layout_paper()
-	_reader.present(_model)
-	_art = _reader.cover().art() if _reader.cover() != null else null
-	_stamp = _reader.cover().stamp() if _reader.cover() != null else null
-	_body = _reader.body()
-	_footer = _reader.footer()
-	_scroll = _reader.scroll()
 	_toast.visible = false
 	_transition.visible = false
 	visible = true
 	move_to_front()
-	_update_layout()
+	_rebuild_reader(-1)
 	_settle_paper()
 	var confirmation_error := String(_model.get("confirmation_error", ""))
 	if not confirmation_error.is_empty():
@@ -306,8 +321,15 @@ func _show_toast(message: String) -> void:
 
 func _close() -> void:
 	finish_opening()
+	var report_id := int(_model.get("id", 0))
 	visible = false
-	closed.emit(int(_model.get("id", 0)))
+	if _toast_tween != null and _toast_tween.is_valid():
+		_toast_tween.kill()
+	_model = {}
+	_art = null
+	_stamp = null
+	_reader.clear_report()
+	closed.emit(report_id)
 
 
 # ── 导航 ────────────────────────────────────────────────────────────────────
@@ -354,22 +376,20 @@ func _step_chapter(delta: int) -> void:
 
 
 func _update_layout() -> void:
-	if _book == null:
-		return
-	_compact = _view_size().x < 1100.0
-	_layout_paper()
 	if _reader != null and not _model.is_empty():
-		var chapter: int = _reader.current_chapter()
-		_reader.present(_model)
-		_art = _reader.cover().art() if _reader.cover() != null else null
-		_stamp = _reader.cover().stamp() if _reader.cover() != null else null
-		_body = _reader.body()
-		_footer = _reader.footer()
-		_scroll = _reader.scroll()
-		if chapter >= 0:
-			_reader.scroll_to_chapter(chapter, false)
-		else:
-			_reader.scroll_to_cover(false)
+		_rebuild_reader(_reader.current_chapter())
+
+
+# 打开只构建一次。窗口变化时保留当前章节，切换历史年份时回到封面。
+func _rebuild_reader(chapter: int) -> void:
+	_reader.present(_model)
+	_art = _reader.cover().art()
+	_stamp = _reader.cover().stamp()
+	_body = _reader.body()
+	_footer = _reader.footer()
+	_scroll = _reader.scroll()
+	_reader.scroll_to_chapter(chapter, false)
+	_layout_paper()
 
 
 # ── 纸场 ────────────────────────────────────────────────────────────────────
@@ -401,7 +421,7 @@ func _empty_chapter() -> Dictionary:
 # ── 输入 ────────────────────────────────────────────────────────────────────
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not is_visible_in_tree():
 		return
 	if event.is_action_pressed(&"ui_cancel") or event.is_action_pressed(&"player_cancel"):
 		_close()

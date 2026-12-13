@@ -20,6 +20,7 @@ uniform float world_time = 0.0;
 uniform bool fog_enabled = true;
 uniform bool has_dynamic_lut = false;
 uniform bool has_ecology_lut = false;
+uniform bool fish_school_motion = false;
 uniform int visual_quality = 1;
 uniform float season_phase = 1.0;
 uniform float day_phase = 0.25;
@@ -294,7 +295,10 @@ vec3 rv_ambient_palette(float local_day) {
 }
 
 void vertex() {
-	float cell = INSTANCE_CUSTOM.r;
+	// Match ResourceVisualGeometry.pack_instances: 11 + 8 + 5 cell bits, 6 style bits, 3 band bits.
+	int packed_style = int(INSTANCE_CUSTOM.g);
+	int packed_band = int(INSTANCE_CUSTOM.a);
+	float cell = float(int(INSTANCE_CUSTOM.r) | ((packed_band >> 3) << 11) | ((packed_style >> 6) << 19));
 	vec2 cell_uv = (vec2(mod(cell, lut_dims.x), floor(cell / lut_dims.x)) + 0.5) / lut_dims;
 	vec4 memory = texture(memory_lut, cell_uv);
 	float knowledge = fog_enabled ? texture(enum_lut, cell_uv).a : 1.0;
@@ -307,7 +311,7 @@ void vertex() {
 #else
 	v_instance_detail.z = 0.0;
 #endif
-	float style = INSTANCE_CUSTOM.g;
+	float style = float(packed_style & 63);
 	// [style-lut-texel 2026-11-17] style_lut 是 4 列 × 64 行、列间没有 padding 的 RGBAF 表：
 	//   col0 = (specular, material_cell+1, art_bound, metallic)
 	//   col1 = 颜色   col2 = 动物/鱼位图   col3 = (form, family, sub_style, metallic)
@@ -338,7 +342,7 @@ void vertex() {
 	v_instance_detail.w = knowledge;
 	v_misc.y = COLOR.g;
 	v_instance_detail.x = meta.b;
-	v_rank = vec2(INSTANCE_CUSTOM.a, radius_px);
+	v_rank = vec2(float(packed_band & 7), radius_px);
 	vec2 center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	vec2 map_uv = visual_static_wrap_uv((center - world_origin) / max(world_size, vec2(0.0001)));
 	RvDaylightState anchor_daylight = rv_sample_daylight(map_uv);
@@ -378,6 +382,18 @@ void vertex() {
 		badge_px * 0.5 / max(model_px_scale.x, 0.001),
 		badge_px * 0.5 / max(model_px_scale.y, 0.001));
 	VERTEX *= mix(vec2(1.0), lens_vertex_scale, lens);
+	// Move the whole shoal; rv_herd still owns each fish's swim cycle.
+	// Keep the quad rigid and publish its moved position for surface lighting.
+	if (fish_school_motion && live > 0.5 && lens < 0.001 && kind == 3.0
+			&& int(meta.g + 0.5) == 3 && art_fauna_bound && v_art.y > 0.5) {
+		float phase = world_time * 0.85 + INSTANCE_CUSTOM.b * 6.283185;
+		float glide = sin(phase);
+		float turn = cos(phase);
+		float angle = 0.055 * turn;
+		vec2 axis = vec2(cos(angle), sin(angle));
+		VERTEX = mat2(axis, vec2(-axis.y, axis.x)) * VERTEX;
+		VERTEX += vec2(0.34 * glide, 0.16 * turn) * fish_length_hex * hex_size / max(v_misc.z, 0.001);
+	}
 	VERTEX *= step(0.001, v_style.a);
 	v_world_position = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
@@ -440,6 +456,13 @@ vec4 rv_herd(vec2 p, float layer, float count, float seed, float band, float t, 
 		vec2 lt = vec2(-sin(u * dir_sign), cos(u * dir_sign) * 0.55) * dir_sign;
 		mat2 hr = rs_rot(herd_heading);
 		c += hr * lp * loop_r;
+		// The rotated shadow reaches sqrt(2) + 0.22 sprite radii. Body scale
+		// and shear fit within 1.5. Reject both before heading and stride math.
+		vec2 delta = p - c;
+		float reach = 1.66 * s_i;
+		if (dot(delta, delta) > reach * reach) {
+			continue;
+		}
 		// Face the direction of travel; while grazing, drift back to the herd heading.
 		vec2 tang = hr * lt;
 		float travel = atan(tang.x, tang.y);
@@ -777,7 +800,8 @@ void fragment() {
 
 		// Soft ground contact; the silhouette-derived cast shadow is opt-in (cast_shadow).
 		// Flat areas have no height, so no contact ring either.
-		float shadow = s.floor_a * contact_shadow * (area_form ? lens : 1.0);
+		// Crystalline crust stays a flat area even when the atlas supplies its silhouette.
+		float shadow = s.floor_a * contact_shadow * ((area_form || form == 18) ? lens : 1.0);
 #ifdef PK_WEB_RESOURCE_MIN
 		// web：cast_shadow 在 profile 里就是 0.0（data/visual/resource_default.tres），uniform
 		// 默认值同为 0.0；而且 detailed_view 还要 visual_quality > 0，web auto 档解出 0。
@@ -922,7 +946,14 @@ void fragment() {
 		world_a = 0.50;
 #else
 		float sh = 0.0;
-		vec4 shoal = rv_herd(p, v_art.y - 1.0, v_art.z, seed, v_rank.x, motion * 1.6, 1.8 * live, fish_length_hex, 0.8, sh);
+		// At most nine fish. The spiral radius is <= 1.45 * 3 * 0.8 sc.
+		// Add one sc for swimming and 1.66 * 1.10 sc for the sprite and shadow.
+		float fish_sc = fish_length_hex * hex_size / max(v_misc.z, 0.001) * 0.535;
+		float shoal_reach = 6.35 * fish_sc;
+		vec4 shoal = vec4(0.0);
+		if (dot(p, p) <= shoal_reach * shoal_reach) {
+			shoal = rv_herd(p, v_art.y - 1.0, v_art.z, seed, v_rank.x, motion * 1.6, 1.8 * live, fish_length_hex, 0.8, sh);
+		}
 		vec3 col = mix(shoal.rgb, vec3(0.16, 0.30, 0.36), 0.40) * flat_light;
 		float strength = clamp(0.55 + v_rank.x * 0.15, 0.55, 1.0);
 		world_rgb = col;

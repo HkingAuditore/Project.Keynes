@@ -74,57 +74,53 @@ static func _sync_single_shadow_wrap_nodes(host) -> void:
 
 
 static func _sync_chunk_wrap_nodes(host, chunk_id: int) -> void:
-
-	var source: MultiMeshInstance2D = host._chunk_nodes.get(chunk_id, null)
-	var nodes: Array = host._chunk_wrap_nodes.get(chunk_id, [])
-	_sync_chunk_wrap_group(host, source, nodes, "DetailChunkWrap_%d" % chunk_id, chunk_id)
-	host._chunk_wrap_nodes[chunk_id] = nodes
-
+	_sync_chunk_wrap_group(host, host._chunk_nodes.get(chunk_id), host._chunk_wrap_nodes,
+		"DetailChunkWrap", chunk_id)
 
 
 static func _sync_shadow_chunk_wrap_nodes(host, chunk_id: int) -> void:
-
-	var source: MultiMeshInstance2D = host._shadow_chunk_nodes.get(chunk_id, null)
-	var nodes: Array = host._shadow_chunk_wrap_nodes.get(chunk_id, [])
-	_sync_chunk_wrap_group(host, source, nodes, "DetailShadowChunkWrap_%d" % chunk_id, chunk_id)
-	host._shadow_chunk_wrap_nodes[chunk_id] = nodes
+	_sync_chunk_wrap_group(host, host._shadow_chunk_nodes.get(chunk_id), host._shadow_chunk_wrap_nodes,
+		"DetailShadowChunkWrap", chunk_id)
 
 
-
-static func _sync_chunk_wrap_group(host, 
-		source: MultiMeshInstance2D,
-		nodes: Array,
-		name_prefix: String,
-		chunk_id: int
-) -> void:
-
-	var period_x = _wrap_period_x(host, )
-	var bounds = _chunk_world_bounds(host, chunk_id)
-	var offsets = PackedFloat32Array([-period_x, period_x])
-	for i in range(offsets.size()):
-		var should_show = source != null and is_instance_valid(source) \
-			and source.multimesh != null and source.visible and period_x > 0.0001
-		if should_show and host._camera_view_initialized:
-			var shifted = Rect2(bounds.position + Vector2(offsets[i], 0.0), bounds.size)
-			should_show = shifted.intersects(host._camera_view_rect, true)
-		var node: MultiMeshInstance2D = nodes[i] as MultiMeshInstance2D if i < nodes.size() else null
-		if not should_show:
-			if node != null and is_instance_valid(node):
-				node.visible = false
+static func _sync_chunk_wrap_group(host, source: MultiMeshInstance2D, groups: Dictionary,
+		name_prefix: String, chunk_id: int) -> void:
+	var nodes: Array = groups.get(chunk_id, [])
+	if not is_instance_valid(source) or not source.visible or source.multimesh == null:
+		for copy in nodes:
+			if is_instance_valid(copy) and copy.visible:
+				copy.hide()
+		return
+	var period_x := _wrap_period_x(host)
+	var check_view: bool = host._camera_view_initialized
+	var bounds := _chunk_world_bounds(host, chunk_id) if check_view else Rect2()
+	for i in 2:
+		var offset := Vector2(-period_x if i == 0 else period_x, 0.0)
+		var node: MultiMeshInstance2D = nodes[i] if i < nodes.size() else null
+		if period_x <= 0.0001 or (check_view and not Rect2(bounds.position + offset,
+				bounds.size).intersects(host._camera_view_rect, true)):
+			if is_instance_valid(node) and node.visible:
+				node.hide()
 			continue
-		if node == null or not is_instance_valid(node):
+		if not is_instance_valid(node):
 			node = MultiMeshInstance2D.new()
-			node.name = "%s_%s" % [name_prefix, "Left" if i == 0 else "Right"]
+			node.name = "%s_%d_%s" % [name_prefix, chunk_id, "Left" if i == 0 else "Right"]
 			host.add_child(node)
-			if i < nodes.size():
-				nodes[i] = node
-			else:
-				nodes.append(node)
-		node.position = Vector2(offsets[i], 0.0)
-		node.z_index = source.z_index
-		node.material = source.material
-		node.multimesh = source.multimesh
-		node.visible = true
+			# The right copy can be the first or only visible copy.
+			if nodes.is_empty():
+				nodes.resize(2)
+				groups[chunk_id] = nodes
+			nodes[i] = node
+		if node.position != offset:
+			node.position = offset
+		if node.z_index != source.z_index:
+			node.z_index = source.z_index
+		if node.material != source.material:
+			node.material = source.material
+		if node.multimesh != source.multimesh:
+			node.multimesh = source.multimesh
+		if not node.visible:
+			node.show()
 
 
 # 为某植株 chunk 准备/复用对应的 shadow chunk 节点（blob 网格 + shadow 材质 + 低 z）。

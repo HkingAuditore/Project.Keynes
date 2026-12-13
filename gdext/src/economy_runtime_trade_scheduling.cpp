@@ -326,6 +326,9 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
                     _trade_active_key_present.size() == market_store().stock.size()) {
                     _trade_active_key_present[market_store().index(cell, good)] = 0;
                 }
+                const int32_t anchor = market_anchor_cell(cell);
+                if (anchor >= 0) clear_trade_signal_clock(anchor, good, true);
+                if (cell >= 0 && cell != anchor) clear_trade_signal_clock(cell, good, false);
             }
         }
         work_done += static_cast<int64_t>(end - start);

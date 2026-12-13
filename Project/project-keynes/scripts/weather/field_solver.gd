@@ -111,6 +111,7 @@ func begin_slice(map: MapData, world: WorldData, season_idx: int, climate_anomal
 	if count_day:
 		_weather_system._state.day_counter += 1
 	_weather_system._state.current_map_for_tick = map
+	_weather_system._state.sea_level = float(world.sea_level)
 	_weather_system._season_phase = season_phase if season_phase >= 0.0 else float(season_idx) + 0.5
 	_weather_system._field_solve_tick += 1
 	_field_slice_active = true

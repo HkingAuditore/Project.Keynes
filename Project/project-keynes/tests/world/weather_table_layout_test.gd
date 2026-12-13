@@ -854,6 +854,23 @@ func _check_backend_readback() -> void:
 		"GPU readback: after the flip the prev layer still holds the first payload")
 	_expect(img_cur.get_data() == _reorder_expected(weather_2, Baker.WEATHER_TABLE_PAD_TYPE),
 		"GPU readback: after the flip the cur layer holds the second payload")
+	# A display gap resets both endpoints without replacing a valid GPU allocation.
+	for shift in [31, 63]:
+		var weather := _shift_bytes(_weather_src, shift)
+		var wind := _shift_bytes(wind_bytes, shift + 1)
+		var reset := Baker._publish_weather_table(baker, _map, world, weather, wind, true)
+		_expect(world.weather_table_tex == tex and world.weather_table_cur == 0
+			and reset.weather_table_published and not reset.weather_table_rebuilt,
+			"a discontinuity rewrites both endpoints in the existing weather array")
+		for index in 4:
+			var data := world.weather_table_tex.get_layer_data(index)
+			var expected := _reorder_expected(weather, Baker.WEATHER_TABLE_PAD_TYPE) if index < 2 else _reorder_expected(wind)
+			_expect(data != null and data.get_data() == expected, "reset layer %d has the new bytes" % index)
+	Baker._publish_weather_table(baker, _map, world, _weather_src, wind_bytes)
+	_expect(world.weather_table_cur == 1 and world.weather_table_tex == tex
+		and tex.get_layer_data(0).get_data() == _reorder_expected(_shift_bytes(_weather_src, 63), Baker.WEATHER_TABLE_PAD_TYPE)
+		and tex.get_layer_data(1).get_data() == want[0], "ordinary flip preserves the last reset endpoint")
+
 
 
 # ─────────────────────────────────────────────────────────────────────────

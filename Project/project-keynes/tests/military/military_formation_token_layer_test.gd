@@ -195,6 +195,7 @@ func _test_token_layer_backend() -> void:
 	cue_feed.apply_synthetic(
 		_snapshot_with_six_armies([1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], 2), -1)
 	layer.set_armies(cue_feed)
+	_expect(layer.get("_animated_rows") == [0], "only cue row scheduled")
 	_expect(layer.debug_army_action(0) == "attack",
 		"attack cue changes only the mapped army action")
 	_expect(int(layer.debug_snapshot().get("uploads", 0)) == before_cue,
@@ -204,6 +205,7 @@ func _test_token_layer_backend() -> void:
 			before_cue_formation, int(layer._last_formation_signature)])
 
 	await create_timer(1.15).timeout
+	_expect(layer.get("_animated_rows") == [], "expired cue leaves idle frames empty")
 	var movement_snapshot := _snapshot_with_six_armies(
 		[1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0], 3)
 	var movement_armies := movement_snapshot["armies"] as Dictionary
@@ -218,6 +220,10 @@ func _test_token_layer_backend() -> void:
 	_expect(layer.debug_army_action(0) == "move",
 		"cross-cell movement selects the move action after attack expires")
 
+	_expect(layer._animated_rows == [0], "only moving army scheduled")
+	layer._process(layer.MOVE_ANIM_SECONDS + 0.01)
+	_expect(layer._animated_rows.is_empty() and layer._ax[0] == layer._tx[0] and layer._ay[0] == layer._ty[0],
+		"completed movement lands at destination and leaves the active set")
 	var fog_map := FakeMap.new()
 	fog_map.visible_arr[11] = 0
 	cue_feed.player_slot = 0

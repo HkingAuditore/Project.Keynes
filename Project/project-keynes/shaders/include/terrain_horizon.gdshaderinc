@@ -468,23 +468,25 @@ TerrainHorizonSample terrain_horizon_evaluate(vec2 uv, vec3 light_dir) {
 #endif
 		return web_low;
 	}
-	if (visual_quality == 1) {
-		return terrain_horizon_sample_nearest_packed(uv, light_dir);
-	}
-	TerrainHorizonSample s = sample_terrain_horizon(uv, light_dir);
-	if (terrain_horizon_strength <= 0.0) {
-		s.direct_visibility = 1.0;
-	}
 	#else
 	if (visual_quality <= 0) {
 		return terrain_horizon_sample_nearest_packed(uv, light_dir);
 	}
+	#endif
+#if defined(PK_WEB_HORIZON) && defined(PK_WEB_LAND_LOW_MID)
+	return terrain_horizon_sample_nearest_packed(uv, light_dir);
+#else
+#ifdef PK_WEB_HORIZON
+	if (visual_quality == 1) {
+		return terrain_horizon_sample_nearest_packed(uv, light_dir);
+	}
+#endif
 	TerrainHorizonSample s = sample_terrain_horizon(uv, light_dir);
 	if (terrain_horizon_strength <= 0.0) {
 		s.direct_visibility = 1.0;
 	}
-	#endif
 	return s;
+#endif
 #endif
 }
 

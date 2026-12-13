@@ -1,4 +1,5 @@
 #include "runtime_chunk_hash.h"
+#include "economy_tracked_column.h"
 #include <cassert>
 #include <random>
 
@@ -30,7 +31,27 @@ template<class T> void check() {
         assert(hash.update(values, 1, 2) == pk::RuntimeChunkHash::rebuild(values, 1, 2));
     }
 }
+template<class T> void check_market_merge(pk::EconomyFieldEncoding encoding) {
+    pk::ChangeRegistry registry;
+    pk::EconomyTrackedColumn<T> values(registry, {{1,1}, "market.test", encoding, sizeof(T)});
+    pk::RuntimeChunkHash cache;
+    // A district merge shrinks tracked columns. Discarded tail pages must not
+    // contribute to the root, even when the tree capacity stays unchanged.
+    constexpr size_t page = pk::RuntimeChunkHash::PAGE_BYTES / sizeof(T);
+    for (size_t size : {size_t(1120*98), size_t(1117*98), page*4+1, page*4,
+                        page*3, page*3-1, page, size_t(0), page+1}) {
+        values.resize(size, 7);
+        assert(cache.update(values, 1, 1) == pk::RuntimeChunkHash::rebuild(values.values(), 1, 1));
+        assert(cache.pages().size() == (size + page - 1) / page);
+        cache.update(values, 1, 1);
+        assert(cache.metrics().compared_bytes == 0);
+    }
+}
+
 int main() {
+    check_market_merge<int64_t>(pk::EconomyFieldEncoding::I64);
+    check_market_merge<int32_t>(pk::EconomyFieldEncoding::I32);
+    check_market_merge<uint16_t>(pk::EconomyFieldEncoding::U16);
     check<int64_t>(); check<int32_t>(); check<uint16_t>(); check<uint8_t>();
     // Layout identity is explicit even for empty columns; a width or domain
     // change cannot reuse an empty root with a different interpretation.

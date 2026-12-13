@@ -520,7 +520,7 @@ static func _publish_weather_lut_bytes(baker: MapBaker, data: PackedByteArray, w
 	if map != null and valley_fog != null:
 		var old_generation := fog.generation
 		var accepted := fog.publish(valley_fog, map.get_instance_id(), Vector2i(map.width, map.height),
-			stamp, not has_current_tex or not world.weather_table_valid)
+			stamp, not has_current_tex or not world.weather_table_valid, baker._world_ext)
 		fog_advanced = accepted and fog.generation != old_generation
 		report["valley_fog_status"] = "advanced" if fog_advanced else ("duplicate" if accepted else "rejected")
 	if not changed and not fog_advanced:

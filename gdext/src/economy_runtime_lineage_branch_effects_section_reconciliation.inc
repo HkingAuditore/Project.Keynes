@@ -8,35 +8,11 @@ void NativeEconomyRuntime::reconcile_family_branch_effects(
     const uint64_t branch_stable_id = static_cast<uint64_t>(
         family_influences().stable_id[branch]);
     const uint32_t branch_generation = static_cast<uint32_t>(branch_handle >> 32U);
-    auto stable_effect_instance_id = [&](const std::string &definition_key) {
-        uint64_t identity = trace_hash_mix(1469598103934665603ULL,
-            branch_stable_id);
-        identity = trace_hash_mix(identity, static_cast<uint32_t>(
-            family_influences().cell[branch]));
-        uint64_t definition_hash = 1469598103934665603ULL;
-        for (unsigned char ch : definition_key)
-            definition_hash = trace_hash_mix(definition_hash, ch);
-        identity = trace_hash_mix(identity, definition_hash);
-        return static_cast<int64_t>(identity & 0x7fffffffffffffffULL);
+    auto stable_effect_instance_id = [&](const std::string &key) {
+        return family_binding_id(branch, key, -1);
     };
-    // The other identity shape in this file. The founding random-pool grant
-    // (grant_family_effect_to_branches) and the trait path above mix the target
-    // cell in, because a neighbour-targeted effect owns one instance per target.
-    // grant_ancestral_precept_for_country does not, so a (branch, key) pair can
-    // legitimately exist under either shape.
-    auto shaped_effect_instance_id = [&](const std::string &definition_key,
-                                         int32_t target_cell) {
-        uint64_t identity = trace_hash_mix(1469598103934665603ULL,
-            branch_stable_id);
-        identity = trace_hash_mix(identity, static_cast<uint32_t>(
-            family_influences().cell[branch]));
-        identity = trace_hash_mix(identity, static_cast<uint32_t>(
-            std::max(0, target_cell)));
-        uint64_t definition_hash = 1469598103934665603ULL;
-        for (unsigned char ch : definition_key)
-            definition_hash = trace_hash_mix(definition_hash, ch);
-        identity = trace_hash_mix(identity, definition_hash);
-        return static_cast<int64_t>(identity & 0x7fffffffffffffffLL);
+    auto shaped_effect_instance_id = [&](const std::string &key, int32_t target_cell) {
+        return family_binding_id(branch, key, std::max(0, target_cell));
     };
     // Restore rebuild asks "is this instance still alive", and that question has
     // to go to whichever side owns EFFECT. EffectRuntime::has_instance_pod only

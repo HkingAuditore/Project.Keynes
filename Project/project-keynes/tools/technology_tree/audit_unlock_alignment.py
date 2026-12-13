@@ -139,6 +139,7 @@ def main():
     # ---- 建筑 ----
     bf = [('id', 'r'), ('display_name', 'r'), ('technology_tags', 's'),
           ('required_technology_tags', 's'), ('input_good_ids', 's'),
+          ('input_required_q16', 'i'),
           ('input_category_ids', 's'), ('input_min_quality_levels', 'i'),
           ('input_candidate_offsets', 'i'), ('input_candidate_good_ids', 's'),
           ('output_good_ids', 's'), ('resource_ids', 's')]
@@ -236,6 +237,55 @@ def main():
         act = actual.get(n['id'], set())
         if exp != act:
             errors.append('绑定漂移 %s: 授权=%s 实际=%s' % (n['id'], sorted(exp), sorted(act)))
+
+    # ---- 严格投入传递性闭环（全科技解锁时不得出现死环或不可达建筑/货物） ----
+    all_producers = {}
+    strict_slots = {}
+    for bid, d, _ in buildings:
+        for og in d['output_good_ids']:
+            all_producers.setdefault(og, []).append(bid)
+        ico = d['input_candidate_offsets']
+        has_exp = len(ico) > 1 or bool(d['input_candidate_good_ids'])
+        req_q16s = d['input_required_q16']
+        slots = []
+        for i, gid in enumerate(d['input_good_ids']):
+            rq = req_q16s[i] if i < len(req_q16s) else 65536
+            if rq < 65536:
+                continue
+            b = ico[i] if has_exp and i < len(ico) else 0
+            e = ico[i + 1] if has_exp and i + 1 < len(ico) else 0
+            if e > b:
+                cand = [d['input_candidate_good_ids'][k] for k in range(b, e) if k < len(d['input_candidate_good_ids'])]
+            elif i < len(d['input_category_ids']) and d['input_category_ids'][i]:
+                lvl = d['input_min_quality_levels'][i] if i < len(d['input_min_quality_levels']) else 0
+                cand = [g for g in cat_members.get(d['input_category_ids'][i], []) if goods[g]['q'] >= lvl]
+            else:
+                cand = [gid]
+            slots.append(cand)
+        strict_slots[bid] = slots
+    fp_good = {gid: (gid not in all_producers) for gid in goods}
+    fp_bldg = {bid: False for bid, _, _ in buildings}
+    changed = True
+    while changed:
+        changed = False
+        for bid, _, _ in buildings:
+            if fp_bldg[bid]:
+                continue
+            if all(any(fp_good.get(c, False) for c in cands) for cands in strict_slots[bid]):
+                fp_bldg[bid] = True
+                changed = True
+        for gid in goods:
+            if fp_good[gid]:
+                continue
+            if any(fp_bldg.get(p, False) for p in all_producers.get(gid, [])):
+                fp_good[gid] = True
+                changed = True
+    for bid, d, _ in buildings:
+        if not fp_bldg[bid]:
+            errors.append('严格投入传递闭环不可达建筑: %s(%s)' % (bid, d['display_name'].strip('"')))
+    for gid, g in goods.items():
+        if not fp_good[gid]:
+            errors.append('严格投入传递闭环不可达货物: %s(%s)' % (gid, g['name']))
 
     # ---- rationale 长度契约 ----
     for n in data['nodes']:

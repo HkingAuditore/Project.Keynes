@@ -165,8 +165,8 @@ static func render_resources(card: PanelContainer, count_lbl: Label, toggle_btn:
 
 
 static func render_industries(card: PanelContainer, sector_bar: DossierStackedBar,
-		toggle_btn: Button, shortage_lbl: Label, list: VBoxContainer,
-		pool: Array[HBoxContainer], shortage_was_ref: Array, entry: Dictionary,
+		toggle_btn: Button, market_balance_box: VBoxContainer, list: VBoxContainer,
+		pool: Array[HBoxContainer], market_pools: Dictionary, entry: Dictionary,
 		expanded: bool) -> bool:
 	var sectors: Array = entry.get("sectors", [])
 	var total_units := float(entry.get("total_building_units", 0.0))
@@ -174,13 +174,20 @@ static func render_industries(card: PanelContainer, sector_bar: DossierStackedBa
 	var all_buildings: Array = entry.get("all_buildings", top_buildings)
 	var source := all_buildings if (expanded and not all_buildings.is_empty()) else top_buildings
 	var total_types := maxi(int(entry.get("total_building_type_count", 0)), all_buildings.size())
-	var sh := float(entry.get("shortage_ratio", 0.0))
-	var sgood := String(entry.get("shortage_good", ""))
-	var has_shortage := sh >= 0.15 and not sgood.is_empty()
-	var has_content := total_units > 0.0 or has_shortage
+	var top_shortages: Array = entry.get("top_shortages", [])
+	var top_surpluses: Array = entry.get("top_surpluses", [])
+	if top_shortages.is_empty():
+		var sh := float(entry.get("shortage_ratio", 0.0))
+		var sgood := String(entry.get("shortage_good", ""))
+		if sh >= 0.15 and not sgood.is_empty():
+			top_shortages = [{"id": sgood, "name": sgood, "shortage_ratio": sh,
+				"demand": 0.0, "supply": 0.0, "deficit": 0.0, "net_import": 0.0, "score": sh}]
+	var has_market := not top_shortages.is_empty() or not top_surpluses.is_empty()
+	var has_content := total_units > 0.0 or has_market
 	card.visible = has_content
 	if not has_content:
-		shortage_was_ref[0] = false
+		if market_balance_box != null:
+			market_balance_box.visible = false
 		return false
 	if toggle_btn != null:
 		toggle_btn.visible = total_types > top_buildings.size()
@@ -195,12 +202,7 @@ static func render_industries(card: PanelContainer, sector_bar: DossierStackedBa
 	sector_bar.visible = not segments.is_empty()
 	if sector_bar.visible:
 		sector_bar.set_segments("产业构成", segments, "%d 座" % int(round(total_units)))
-	shortage_lbl.visible = has_shortage
-	if has_shortage:
-		shortage_lbl.text = "短缺预警：%s 缺口 %d%%" % [sgood, int(round(sh * 100.0))]
-		if not bool(shortage_was_ref[0]):
-			UIAnimation.pulse(shortage_lbl)
-	shortage_was_ref[0] = has_shortage
+	_render_market_balance(market_balance_box, market_pools, top_shortages, top_surpluses)
 	var max_units := maxf(1.0, float((source[0] as Dictionary).get("units", 1.0)) if not source.is_empty() else 1.0)
 	for i in range(source.size()):
 		var b: Dictionary = source[i]
@@ -224,6 +226,97 @@ static func render_industries(card: PanelContainer, sector_bar: DossierStackedBa
 	for i in range(source.size(), pool.size()):
 		pool[i].visible = false
 	return true
+
+
+static func _render_market_balance(box: VBoxContainer, pools: Dictionary,
+		top_shortages: Array, top_surpluses: Array) -> void:
+	if box == null:
+		return
+	var has_any := not top_shortages.is_empty() or not top_surpluses.is_empty()
+	box.visible = has_any
+	if not has_any:
+		return
+	if not pools.has("shortages"):
+		pools["shortages"] = []
+	if not pools.has("surpluses"):
+		pools["surpluses"] = []
+	var sh_list := box.get_node_or_null("ShortageSection/ShortageList") as VBoxContainer
+	var sh_empty := box.get_node_or_null("ShortageSection/ShortageEmpty") as Label
+	var su_list := box.get_node_or_null("SurplusSection/SurplusList") as VBoxContainer
+	var su_empty := box.get_node_or_null("SurplusSection/SurplusEmpty") as Label
+	_patch_market_balance_rows(sh_list, sh_empty, pools["shortages"], top_shortages, true)
+	_patch_market_balance_rows(su_list, su_empty, pools["surpluses"], top_surpluses, false)
+
+
+static func _patch_market_balance_rows(list: VBoxContainer, empty_lbl: Label,
+		pool: Array, items: Array, is_shortage: bool) -> void:
+	if list == null:
+		return
+	if empty_lbl != null:
+		empty_lbl.visible = items.is_empty()
+	var max_score := 0.01
+	for raw in items:
+		max_score = maxf(max_score, float((raw as Dictionary).get("score", 0.0)))
+	var bar_color := Color(0.76, 0.28, 0.22, 0.82) if is_shortage else Color(0.32, 0.56, 0.40, 0.82)
+	for i in range(items.size()):
+		var item: Dictionary = items[i]
+		var row: HBoxContainer
+		if i < pool.size():
+			row = pool[i] as HBoxContainer
+		else:
+			row = create_industry_row()
+			list.add_child(row)
+			pool.append(row)
+		(row.get_node("Name") as Label).text = String(item.get("name", ""))
+		var track := row.get_node_or_null("BarTrack") as ColorRect
+		if track != null:
+			track.visible = true
+			var fill := track.get_node("BarFill") as ColorRect
+			fill.color = bar_color
+			var ratio := clampf(float(item.get("score", 0.0)) / max_score, 0.12, 1.0)
+			fill.offset_right = round(track.custom_minimum_size.x * ratio)
+		var val_lbl := row.get_node("Val") as Label
+		if is_shortage:
+			var sh := float(item.get("shortage_ratio", 0.0))
+			var net_im := float(item.get("net_import", 0.0))
+			var deficit := float(item.get("deficit", 0.0))
+			if sh >= 0.05 and net_im >= 0.05:
+				val_lbl.text = "缺口 %d%% · 进口 %s/日" % [
+					int(round(sh * 100.0)), UITokens.format_compact_number_cn(net_im, 1)]
+			elif sh >= 0.05:
+				val_lbl.text = "缺口 %d%%" % int(round(sh * 100.0))
+			elif net_im >= 0.05:
+				val_lbl.text = "净进口 %s/日" % UITokens.format_compact_number_cn(net_im, 1)
+			else:
+				val_lbl.text = "缺口 %s/日" % UITokens.format_compact_number_cn(deficit, 1)
+			if sh >= 0.15:
+				val_lbl.add_theme_color_override("font_color", UITokens.RISK)
+			else:
+				val_lbl.remove_theme_color_override("font_color")
+			row.tooltip_text = "需求 %s/日 · 本地供给 %s/日 · 净进口 %s/日 · 缺口 %d%%" % [
+				UITokens.format_compact_number_cn(float(item.get("demand", 0.0)), 1),
+				UITokens.format_compact_number_cn(float(item.get("supply", 0.0)), 1),
+				UITokens.format_compact_number_cn(net_im, 1),
+				int(round(sh * 100.0))]
+		else:
+			var net_ex := float(item.get("net_export", 0.0))
+			var surplus := float(item.get("surplus", 0.0))
+			if net_ex >= 0.05 and surplus >= 0.05:
+				val_lbl.text = "盈余 +%s · 出口 %s/日" % [
+					UITokens.format_compact_number_cn(surplus, 1),
+					UITokens.format_compact_number_cn(net_ex, 1)]
+			elif net_ex >= 0.05:
+				val_lbl.text = "净出口 %s/日" % UITokens.format_compact_number_cn(net_ex, 1)
+			else:
+				val_lbl.text = "盈余 +%s/日" % UITokens.format_compact_number_cn(surplus, 1)
+			val_lbl.remove_theme_color_override("font_color")
+			row.tooltip_text = "本地供给 %s/日 · 需求 %s/日 · 净出口 %s/日" % [
+				UITokens.format_compact_number_cn(float(item.get("supply", 0.0)), 1),
+				UITokens.format_compact_number_cn(float(item.get("demand", 0.0)), 1),
+				UITokens.format_compact_number_cn(net_ex, 1)]
+		row.visible = true
+	for i in range(items.size(), pool.size()):
+		(pool[i] as HBoxContainer).visible = false
 
 
 static func render_members(card: PanelContainer, summary_lbl: Label, list: VBoxContainer,

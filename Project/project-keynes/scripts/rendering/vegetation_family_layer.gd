@@ -1,5 +1,6 @@
 class_name VegetationFamilyLayer
 extends Node2D
+const FamilyBatch = preload("res://scripts/rendering/vegetation_family_batch.gd")
 const FamilyMaterials = preload("res://scripts/rendering/vegetation_family_materials.gd")
 const FogDrawBounds = preload("res://scripts/rendering/fog_draw_bounds.gd")
 const VegetationFamilyStyleLut = preload("res://scripts/rendering/vegetation_family_style_lut.gd")
@@ -18,7 +19,7 @@ const FAMILY_AQUATIC := 5
 # 地形 0 < 贴花/灌木/资源/建筑投影 1 < 建筑主体 2 < 树冠 3。
 const Z_BAND_CANOPY := 3
 const Z_BAND_CANOPY_SHADOW := 1
-const BUFFER_STRIDE := 16
+const BUFFER_STRIDE := FamilyBatch.STRIDE
 const STYLE_LUT_WIDTH = VegetationFamilyStyleLut.STYLE_LUT_WIDTH
 const STYLE_LUT_HEIGHT = VegetationFamilyStyleLut.STYLE_LUT_HEIGHT
 
@@ -39,6 +40,7 @@ var _shadow_wrap_entries: Dictionary = {}
 var _pending_shadow_uploads: Dictionary = {}
 var _dormant_since_msec: Dictionary = {}
 var _style_lut: ImageTexture = null
+var _casters := PackedByteArray()
 var _camera_rect: Rect2 = Rect2()
 var _camera_center: Vector2 = Vector2.ZERO
 var _camera_zoom: float = 1.0
@@ -46,13 +48,9 @@ var _camera_initialized := false
 var _budget_fraction := 1.0
 var _enabled := false
 var _instance_count := 0
-var _visible_instances := 0
 var _active_instance_count_cache := 0
 var _active_instance_count_valid := false
 var _active_instance_count_scans := 0
-var _visible_batches := 0
-var _shadow_batches := 0
-var _wrap_batches := 0
 var _last_rebuild_ms := 0.0
 var _last_visibility_ms := 0.0
 var _cloud_shadow_direct := false
@@ -100,6 +98,14 @@ func configure(sources: Array, enabled: bool) -> void:
 		var family_sources: Array = _sources_by_family.get(family, [])
 		family_sources.append(layer)
 		_sources_by_family[family] = family_sources
+	_casters = PackedByteArray()
+	if not _enabled:
+		_style_lut = null
+		_set_sources_suppressed()
+		_update_visibility()
+		return
+	_last_wind_dir = Vector2(INF, INF)
+	_last_wind_boost = INF
 	_style_lut = _build_style_lut()
 	for raw_family in _sources_by_family.keys():
 		var family := int(raw_family)
@@ -117,24 +123,32 @@ func configure(sources: Array, enabled: bool) -> void:
 		if shadow_representative != null:
 			_shadow_representatives[family] = shadow_representative
 			_shadow_materials[family] = shadow_representative.detail_family_shadow_material(_style_lut)
+	_set_sources_suppressed()
+	set_cloud_shadow_field(_cloud_shadow_texture, _cloud_shadow_direct,
+		_cloud_shadow_wrap_origin_uv, _cloud_shadow_wrap_period_uv)
+	rebuild_all()
+	_update_visibility()
+
+
+func _set_sources_suppressed() -> void:
 	for layer in _sources:
 		if layer != null and is_instance_valid(layer) and layer.has_method("set_family_batch_suppressed"):
 			layer.set_family_batch_suppressed(_enabled)
-	set_cloud_shadow_field(_cloud_shadow_texture, _cloud_shadow_direct,
-		_cloud_shadow_wrap_origin_uv, _cloud_shadow_wrap_period_uv)
-	if _enabled:
-		rebuild_all()
-	_update_visibility()
 
 
 func set_enabled(value: bool) -> void:
 	if _enabled == value:
 		return
+	if value and _style_lut == null:
+		configure(_sources, true)
+		return
 	_enabled = value
 	_active_instance_count_valid = false
-	for layer in _sources:
-		if layer != null and is_instance_valid(layer) and layer.has_method("set_family_batch_suppressed"):
-			layer.set_family_batch_suppressed(_enabled)
+	_set_sources_suppressed()
+	if _enabled and _entries.is_empty():
+		rebuild_all()
+	else:
+		_update_visibility()
 
 
 func set_cloud_shadow_field(texture: Texture2D, direct_enabled: bool,
@@ -175,9 +189,6 @@ func _bind_cloud_shadow_uniforms(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("cloud_shadow_strength", CloudShadowField.get_strength())
 	material.set_shader_parameter("cloud_shadow_wrap_origin_uv", _cloud_shadow_wrap_origin_uv)
 	material.set_shader_parameter("cloud_shadow_wrap_period_uv", _cloud_shadow_wrap_period_uv)
-	if _enabled and _entries.is_empty():
-		rebuild_all()
-	_update_visibility()
 
 
 func rebuild_all() -> void:
@@ -203,7 +214,6 @@ func rebuild_source_chunk(source, chunk_id: int) -> void:
 	var family := int(source.detail_render_family()) if source.has_method("detail_render_family") else 0
 	if family > 0:
 		rebuild_family_chunk(family, chunk_id)
-		_recount()
 
 
 func rebuild_family_chunk(family: int, chunk_id: int) -> void:
@@ -230,34 +240,29 @@ func rebuild_family_chunk(family: int, chunk_id: int) -> void:
 		return
 	var node := _ensure_entry(key, family, chunk_id)
 	var mm: MultiMesh = node.multimesh
-	var merged := PackedFloat32Array()
-	if total > 0:
-		merged.resize(total * BUFFER_STRIDE)
-		var dst := 0
-		# 每轮每个 style 取一个，避免 LOD prefix 被第一个 profile 独占。
-		for rank in range(max_count):
-			for payload in payloads:
-				var count := int(payload.get("instance_count", 0))
-				if rank >= count:
-					continue
-				var source_buffer: PackedFloat32Array = payload.get("buffer", PackedFloat32Array())
-				var source_base := rank * BUFFER_STRIDE
-				var dest_base := dst * BUFFER_STRIDE
-				for k in range(BUFFER_STRIDE):
-					merged[dest_base + k] = source_buffer[source_base + k]
-				var style_id := int(payload.get("style_id", 0))
-				var form_pack := clampf(source_buffer[source_base + 15], 0.0, 3.9999)
-				merged[dest_base + 15] = float(style_id) * 4.0 + form_pack
-				dst += 1
+	var batch := FamilyBatch.pack(payloads, total, max_count, _casters, _shadow_materials.has(family))
 	_last_assemble_ms = float(Time.get_ticks_usec() - assemble_t0) / 1000.0
 	var upload_t0 := Time.get_ticks_usec()
+	_instance_count += total - mm.instance_count
 	mm.instance_count = total
-	FogDrawBounds.upload(mm, merged, FogDrawBounds.Kind.VEGETATION)
+	FogDrawBounds.upload(mm, batch.body, FogDrawBounds.Kind.VEGETATION)
 	_active_instance_count_valid = false
 	_last_upload_ms = float(Time.get_ticks_usec() - upload_t0) / 1000.0
 	_update_entry_lod_and_visibility(key)
-	if _shadow_materials.has(family):
-		_pending_shadow_uploads[key] = {"family": family, "chunk_id": chunk_id}
+	if not batch.shadow.is_empty():
+		batch.body = PackedFloat32Array()
+		_pending_shadow_uploads[key] = batch
+		if _shadow_entries.has(key):
+			_update_shadow_visibility(key)
+			_sync_wrap_for_entry(key, true)
+	else:
+		_pending_shadow_uploads.erase(key)
+		var shadow: MultiMeshInstance2D = _shadow_entries.get(key)
+		if is_instance_valid(shadow):
+			shadow.hide()
+			shadow.multimesh.instance_count = 0
+			_entries[key].erase("caster_indices")
+			_sync_wrap_for_entry(key, true)
 	_sync_wrap_for_entry(key, false)
 
 
@@ -267,16 +272,6 @@ func set_camera_view(world_rect: Rect2, center: Vector2, zoom_value: float) -> v
 	_camera_zoom = clampf(zoom_value, 0.01, 16.0)
 	_camera_initialized = world_rect.size.x > 0.0 and world_rect.size.y > 0.0
 	_active_instance_count_valid = false
-	if _camera_zoom >= 1.10:
-		for key in _entries.keys():
-			var entry: Dictionary = _entries[key]
-			var family := int(entry.get("family", 0))
-			if _shadow_materials.has(family) \
-					and not _shadow_entries.has(key):
-				_pending_shadow_uploads[key] = {
-					"family": family,
-					"chunk_id": int(entry.get("chunk_id", -1)),
-				}
 	_update_visibility()
 
 
@@ -314,20 +309,45 @@ func active_instance_count() -> int:
 
 
 func diagnostics() -> Dictionary:
+	# Count the current nodes once, independent of how many times each upload was refreshed.
+	var chunks := {}
+	var resident := 0
+	var visible_instances := 0
+	var lod_counts := [0, 0, 0]
+	for entry in _entries.values():
+		var node: MultiMeshInstance2D = entry.node
+		if not is_instance_valid(node) or node.multimesh == null:
+			continue
+		if node.multimesh.instance_count > 0:
+			chunks[entry.chunk_id] = true
+			resident += 1
+		if node.visible:
+			visible_instances += node.multimesh.visible_instance_count
+			lod_counts[entry.lod] += 1
+	var shadows := 0
+	for shadow in _shadow_entries.values():
+		if is_instance_valid(shadow) and shadow.visible:
+			shadows += 1
+	var wraps := 0
+	for groups in [_wrap_entries, _shadow_wrap_entries]:
+		for copies in groups.values():
+			for copy in copies:
+				if is_instance_valid(copy) and copy.visible:
+					wraps += 1
 	return {
 		"enabled": _enabled,
 		"families": _sources_by_family.size(),
-		"resident_superchunks": _resident_entry_count(),
-		"resident_multimeshes": _resident_multimesh_count(),
+		"resident_superchunks": chunks.size(),
+		"resident_multimeshes": resident,
 		"instances": _instance_count,
-		"visible_instances": _visible_instances,
+		"visible_instances": visible_instances,
 		"active_instance_count_scans": _active_instance_count_scans,
-		"visible_batches": _visible_batches,
-		"shadow_batches": _shadow_batches,
-		"wrap_batches": _wrap_batches,
-		"lod0_batches": _lod_batch_count(0),
-		"lod1_batches": _lod_batch_count(1),
-		"lod2_batches": _lod_batch_count(2),
+		"visible_batches": lod_counts[0] + lod_counts[1] + lod_counts[2],
+		"shadow_batches": shadows,
+		"wrap_batches": wraps,
+		"lod0_batches": lod_counts[0],
+		"lod1_batches": lod_counts[1],
+		"lod2_batches": lod_counts[2],
 		"rebuild_ms": _last_rebuild_ms,
 		"visibility_ms": _last_visibility_ms,
 		"assemble_ms": _last_assemble_ms,
@@ -340,19 +360,18 @@ func diagnostics() -> Dictionary:
 func drain_one_shadow_upload() -> bool:
 	if _pending_shadow_uploads.is_empty():
 		return false
-	var keys: Array = _pending_shadow_uploads.keys()
-	keys.sort()
-	var key := str(keys[0])
-	var request: Dictionary = _pending_shadow_uploads[key]
+	# FIFO, replacing a queued chunk keeps only its latest CPU buffer.
+	var key: String
+	for pending_key in _pending_shadow_uploads:
+		key = pending_key
+		break
+	var batch: FamilyBatch = _pending_shadow_uploads[key]
 	_pending_shadow_uploads.erase(key)
 	var entry: Dictionary = _entries.get(key, {})
 	var source: MultiMeshInstance2D = entry.get("node", null)
 	if source == null or not is_instance_valid(source) or source.multimesh == null:
 		return false
-	_update_shadow_entry(
-		int(request.get("family", 0)),
-		int(request.get("chunk_id", -1)),
-		source.multimesh)
+	_update_shadow_entry(entry.family, entry.chunk_id, source.multimesh, batch)
 	_sync_wrap_for_entry(key, true)
 	return true
 
@@ -384,6 +403,7 @@ func evict_dormant_chunks(now_msec: int, retention_msec: int) -> int:
 			if shadow != null and is_instance_valid(shadow) and shadow.multimesh != null:
 				shadow.visible = false
 				shadow.multimesh.instance_count = 0
+				entry.erase("caster_indices")
 			evicted += 1
 		_pending_shadow_uploads.erase(key)
 		_dormant_since_msec.erase(key)
@@ -393,37 +413,9 @@ func evict_dormant_chunks(now_msec: int, retention_msec: int) -> int:
 	return evicted
 
 
-func _resident_entry_count() -> int:
-	var chunks := {}
-	for entry in _entries.values():
-		var node: MultiMeshInstance2D = entry.get("node", null)
-		if node != null and is_instance_valid(node) and node.multimesh != null \
-				and node.multimesh.instance_count > 0:
-			chunks[int(entry.get("chunk_id", -1))] = true
-	return chunks.size()
-
-
-func _resident_multimesh_count() -> int:
-	var count := 0
-	for entry in _entries.values():
-		var node: MultiMeshInstance2D = entry.get("node", null)
-		if node != null and is_instance_valid(node) and node.multimesh != null \
-				and node.multimesh.instance_count > 0:
-			count += 1
-	return count
-
-
-func _lod_batch_count(lod: int) -> int:
-	var count := 0
-	for entry in _entries.values():
-		var node: MultiMeshInstance2D = entry.get("node", null)
-		if node != null and is_instance_valid(node) and node.visible \
-				and int(entry.get("lod", 0)) == lod:
-			count += 1
-	return count
-
-
 func sync_dynamic_materials() -> void:
+	if _materials.is_empty():
+		return
 	FamilyMaterials.sync_dynamic(_materials, _representatives, _shadow_materials, _shadow_representatives)
 
 
@@ -449,7 +441,7 @@ func set_frame_state(world_time: float, wind_dir: Vector2, wind_boost: float) ->
 
 
 func _build_style_lut() -> ImageTexture:
-	return VegetationFamilyStyleLut._build_style_lut(_sources)
+	return VegetationFamilyStyleLut._build_style_lut(_sources, _casters)
 
 
 func _style_shape_scale(detail_kind: int) -> Vector2:
@@ -498,14 +490,10 @@ func _ensure_entry(key: String, family: int, chunk_id: int) -> MultiMeshInstance
 
 func _update_visibility() -> void:
 	var t0 := Time.get_ticks_usec()
-	_visible_instances = 0
-	_visible_batches = 0
-	_shadow_batches = 0
-	_wrap_batches = 0
-	for key in _entries.keys():
+	for key in _entries:
 		_update_entry_lod_and_visibility(key)
 		_sync_wrap_for_entry(key, false)
-	for key in _shadow_entries.keys():
+	for key in _shadow_entries:
 		_update_shadow_visibility(key)
 		_sync_wrap_for_entry(key, true)
 	_last_visibility_ms = float(Time.get_ticks_usec() - t0) / 1000.0
@@ -522,9 +510,9 @@ func _update_entry_lod_and_visibility(key: String) -> void:
 	var chunk_id := int(entry.chunk_id)
 	var fraction := _lod_fraction(family, _camera_zoom)
 	var lod := _lod_index_hysteretic(family, _camera_zoom)
-	entry["lod"] = lod
-	_entries[key] = entry
-	node.multimesh.mesh = _mesh_for_lod(family, lod)
+	if entry.lod != lod:
+		entry.lod = lod
+		node.multimesh.mesh = _mesh_for_lod(family, lod)
 	var target_visible := int(round(float(node.multimesh.instance_count) * fraction * _budget_fraction))
 	if fraction > 0.0 and _budget_fraction > 0.0 and node.multimesh.instance_count > 0:
 		target_visible = maxi(1, target_visible)
@@ -534,12 +522,10 @@ func _update_entry_lod_and_visibility(key: String) -> void:
 	if representative != null and representative.has_method("detail_chunk_is_render_visible"):
 		in_view = bool(representative.detail_chunk_is_render_visible(chunk_id))
 	node.visible = _enabled and in_view and node.multimesh.visible_instance_count > 0
-	if node.visible:
-		_visible_batches += 1
-		_visible_instances += node.multimesh.visible_instance_count
 
 
-func _update_shadow_entry(family: int, chunk_id: int, source_mm: MultiMesh) -> void:
+func _update_shadow_entry(family: int, chunk_id: int, source_mm: MultiMesh,
+		batch: FamilyBatch) -> void:
 	if not _shadow_representatives.has(family) or not _shadow_materials.has(family):
 		return
 	var key := _entry_key(family, chunk_id)
@@ -559,8 +545,9 @@ func _update_shadow_entry(family: int, chunk_id: int, source_mm: MultiMesh) -> v
 		_shadow_entries[key] = shadow
 	var mm := shadow.multimesh
 	var upload_t0 := Time.get_ticks_usec()
-	mm.instance_count = source_mm.instance_count
-	FogDrawBounds.upload(mm, source_mm.buffer if source_mm.instance_count > 0 else PackedFloat32Array(),
+	mm.instance_count = batch.shadow.size() / BUFFER_STRIDE
+	_entries[key].caster_indices = batch.indices
+	FogDrawBounds.upload(mm, batch.shadow,
 		FogDrawBounds.Kind.FAMILY_SHADOW, source_mm)
 	_last_upload_ms = float(Time.get_ticks_usec() - upload_t0) / 1000.0
 	_update_shadow_visibility(key)
@@ -573,12 +560,12 @@ func _update_shadow_visibility(key: String) -> void:
 	if shadow == null or not is_instance_valid(shadow) or shadow.multimesh == null \
 			or source == null or not is_instance_valid(source):
 		return
-	shadow.multimesh.visible_instance_count = mini(
-		source.multimesh.visible_instance_count, shadow.multimesh.instance_count)
+	var indices: PackedInt32Array = entry.get("caster_indices", PackedInt32Array())
+	var prefix := source.multimesh.visible_instance_count
+	var count := indices.bsearch(prefix) if not indices.is_empty() else prefix
+	shadow.multimesh.visible_instance_count = mini(count, shadow.multimesh.instance_count)
 	shadow.visible = _enabled and _camera_zoom >= 1.10 and source.visible \
 		and shadow.multimesh.visible_instance_count > 0
-	if shadow.visible:
-		_shadow_batches += 1
 
 
 func _sync_wrap_for_entry(key: String, shadow_pass: bool) -> void:
@@ -595,9 +582,17 @@ func _sync_wrap_for_entry(key: String, shadow_pass: bool) -> void:
 	var representative = _representatives.get(family, null)
 	if representative == null:
 		return
-	var period := float(representative.call("_wrap_period_x"))
-	var bounds: Rect2 = representative.call("_chunk_world_bounds", chunk_id)
 	var groups := _shadow_wrap_entries if shadow_pass else _wrap_entries
+	if not _enabled or not source.visible or not _camera_initialized:
+		if groups.has(key):
+			for wrapped in groups[key]:
+				if is_instance_valid(wrapped):
+					wrapped.hide()
+		return
+	var period := float(representative.call("_wrap_period_x"))
+	if period <= 0.0001 and not groups.has(key):
+		return
+	var bounds: Rect2 = representative.call("_chunk_world_bounds", chunk_id)
 	var nodes: Array = groups.get(key, [])
 	var offsets := PackedFloat32Array([-period, period])
 	var selected_wrap := -1
@@ -622,17 +617,16 @@ func _sync_wrap_for_entry(key: String, shadow_pass: bool) -> void:
 			wrap_node = MultiMeshInstance2D.new()
 			wrap_node.name = "%sWrap_%s" % [source.name, "L" if i == 0 else "R"]
 			add_child(wrap_node)
-			if i < nodes.size():
-				nodes[i] = wrap_node
-			else:
-				nodes.append(wrap_node)
+			if nodes.size() <= i:
+				nodes.resize(i + 1)
+			nodes[i] = wrap_node
 		wrap_node.position = Vector2(offsets[i], 0.0)
 		wrap_node.z_index = source.z_index
 		wrap_node.material = source.material
 		wrap_node.multimesh = source.multimesh
 		wrap_node.visible = true
-		_wrap_batches += 1
-	groups[key] = nodes
+	if not nodes.is_empty():
+		groups[key] = nodes
 
 
 func _lod_fraction(family: int, zoom_value: float) -> float:

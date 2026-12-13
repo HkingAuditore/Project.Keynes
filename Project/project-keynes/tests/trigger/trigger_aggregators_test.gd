@@ -51,6 +51,8 @@ func _run() -> void:
 	for definition in definitions: catalog.definitions.append(definition)
 	var compiled: Dictionary = catalog.compile_native_catalog(); compiled.erase("ok")
 	_expect("aggregator catalog configures", bool(ext.configure_triggers(compiled).get("ok", false)))
+	_expect("empty view has no distinct key rows", int(ext.get_trigger_report().get("distinct_key_slots", -1)) == 0)
+	_expect("empty view has no state rows", int(ext.get_trigger_report().get("state_rows", -1)) == 0)
 	var batch := _events(PackedInt64Array([1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]),
 		PackedInt64Array([0,0,0,0,0,0,0,0,0,0,0,0,0,3,3,3]),
 		PackedInt32Array([1,1,2,2,3,3,4,4,5,5,5,6,6,6,6,7]),
@@ -71,6 +73,22 @@ func _run() -> void:
 	restored.submit_trigger_snapshots(snapshots); restored.run_trigger_daily(3)
 	var effects: Dictionary = restored.poll_trigger_effects(0, 64)
 	_expect("all aggregator transitions emit", int(effects.get("count", 0)) == 11)
+	var report: Dictionary = restored.get_trigger_report()
+	var active := int(report["state_count"])
+	_expect("sparse runtime retains configured limit", active > 0 and active < catalog.max_state_instances
+		and int(report["state_capacity"]) == catalog.max_state_instances)
+	_expect("only active key rows are copied", int(report.get("distinct_key_slots", -1)) == active * catalog.distinct_capacity)
+	_expect("state columns only copy live rows", int(report.get("state_rows", -1)) == active)
+	var lookup_slots := 1
+	while lookup_slots < catalog.max_state_instances * 2:
+		lookup_slots *= 2
+	_expect("lookup stores only row indices", int(report.get("lookup_bytes", -1)) == lookup_slots * 4)
+	var populated: PackedByteArray = restored.capture_trigger_state()
+	restored.clear_trigger_state()
+	_expect("clearing drops distinct rows", int(restored.get_trigger_report().get("distinct_key_slots", -1)) == 0)
+	_expect("clearing drops state rows", int(restored.get_trigger_report().get("state_rows", -1)) == 0)
+	_expect("restore populated distinct rows", bool(restored.restore_trigger_state(populated).get("ok", false)))
+	_expect("populated PKTR byte parity", restored.capture_trigger_state() == populated)
 	_finish()
 
 func _finish() -> void:

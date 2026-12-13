@@ -57,7 +57,7 @@ const DEPOSIT_FORMS = ResourceInstancePlan.DEPOSIT_FORMS
 const MAP_VISUAL_TILED_DEFINE = ResourceShaderVariants.MAP_VISUAL_TILED_DEFINE
 const WEB_MIN_QUALITY_DEFINE = ResourceShaderVariants.WEB_MIN_QUALITY_DEFINE
 const WEB_MIN_DEFINE = ResourceShaderVariants.WEB_MIN_DEFINE
-## [web-two-pass] 同一份 .gdshader 编成两份程序：surface / geology。
+## [web-two-pass] 完整图集共用 surface。缺图时额外编译 geology。
 ## 依据与实测见 shaders/resource_impostor.gdshader 的 [web-two-pass] 段与
 ## tmp/next/resource_cliff_IMPL.md。
 const WEB_PASS_SURFACE_DEFINE = ResourceShaderVariants.WEB_PASS_SURFACE_DEFINE
@@ -72,12 +72,12 @@ static func web_min_active() -> bool:
 
 
 ## 运行期真正会交给驱动的那份源码前缀（tiled 只可能出现在桌面）。
-## 这是 **surface** pass 的前缀；矿物 batch 用 geology_variant_prefix()。
+## 矿物批次只有缺图时才用 geology_variant_prefix()。
 static func shader_variant_prefix(tiled: bool, cloud_shadow_direct: bool = false) -> String:
 	return ResourceShaderVariants.shader_variant_prefix(tiled, cloud_shadow_direct)
 
 
-## 矿物 batch（batch 2）那份程序的前缀。除 pass 宏外与 surface **逐字相同**：
+## 矿物批次（batch 2）缺图回退程序的前缀。除 pass 宏外与 surface **逐字相同**：
 ## 两份程序共享同一套 uniform，差一个字节驱动就不认缓存。
 static func geology_variant_prefix(tiled: bool, cloud_shadow_direct: bool = false) -> String:
 	return ResourceShaderVariants.geology_variant_prefix(tiled, cloud_shadow_direct)
@@ -148,8 +148,9 @@ var _frame_work_usec := 0
 var _frame_budget_usec := 0
 var _frame_budget_active := false
 var _material: ShaderMaterial
-## 矿物 batch 专用材质（web 上是 geology pass 那份程序；桌面与 _material 指向同一资源）。
+## 矿物批次保留独立材质，图集完整时与 _material 共用着色器。
 var _material_geo: ShaderMaterial
+var _atlas_covers_geology := false
 var _shader_tiled := false
 ## 上一次真正写进 _material.shader 的编译期前缀（见 shader_variant_prefix）。
 var _shader_prefix := ""
@@ -170,7 +171,7 @@ var _layout_seed := 0
 var _max_style_scale := 1.0
 var _last_profile_enabled := true
 var _bound_profile: ResourceVisualProfile
-var _profile_signature := ""
+var _profile_signature: Array = []
 var _configured := false
 var _last_intel: Object
 var _last_frame_bindings: Dictionary = {}
@@ -205,11 +206,11 @@ func _ready() -> void:
 	add_child(_cover)
 	move_child(_cover, 0)
 	_bind_profile_changes()
-	MaterialSyncHub.register_sync_callback(&"resource_impostor", _on_resource_sync)
+	MaterialSyncHub.register_sync_callback(&"resource_impostor", _on_resource_material_sync)
 	set_process(true)
 
 
-func _on_resource_sync(parameter: StringName, _value: Variant) -> void:
+func _on_resource_material_sync(parameter: StringName, _value: Variant) -> void:
 	if parameter == &"" or parameter == &"river_clear_threshold":
 		_invalidate_resource_geometry()
 
@@ -225,12 +226,10 @@ func _process(_delta: float) -> void:
 	if profile == null:
 		return
 	var signature := _cover_profile_signature()
-	if signature == _profile_signature:
-		return
-	_profile_signature = signature
-	_apply_profile()
+	if signature != _profile_signature:
+		_apply_profile(signature)
 
-func _cover_profile_signature() -> String:
+func _cover_profile_signature() -> Array:
 	var values: Array = [profile.enabled, profile.ground_cover_enabled,
 		profile.ground_cover_opacity, profile.ground_cover_far_opacity,
 		profile.animal_trace_opacity, profile.ground_cover_noise_strength,
@@ -249,7 +248,7 @@ func _cover_profile_signature() -> String:
 		profile.ground_cover_gain, profile.ground_cover_grade,
 		profile.ground_cover_light_gain, profile.ground_cover_light_neutralize,
 		profile.ground_cover_sky_gain, profile.ground_cover_sun_gain]
-	return str(values)
+	return values
 
 func _bind_profile_changes() -> void:
 	if _bound_profile == profile:
@@ -307,7 +306,6 @@ func configure(map: MapData, world: WorldData, hex_size: float,
 	_set_param("world_size", _world.world_bounds.size if _world != null else Vector2.ONE)
 	_set_param("wrap_origin_x", _world.world_bounds.position.x if _world != null else 0.0)
 	_set_param("wrap_period_x", _world.wrap_period_x if _world != null else 0.0)
-	_sync_terrain_textures()
 	_build_style_texture()
 	if _cover != null:
 		var tiles = _world.visual_tiles if _world != null else null
@@ -388,8 +386,9 @@ func set_terrain_lighting(source: ShaderMaterial) -> void:
 	Materials.set_terrain_lighting(self, source)
 
 
-func _apply_profile() -> void:
+func _apply_profile(signature: Array = []) -> void:
 	Materials._apply_profile(self)
+	_profile_signature = _cover_profile_signature() if signature.is_empty() else signature
 
 
 ## Herd instance radius in hexes: room for herd_size_max animals of animal_length_hex.

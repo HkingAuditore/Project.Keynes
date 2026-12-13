@@ -122,12 +122,14 @@ func _check_background_provider_hash(repository, original_header: Dictionary) ->
 		"sections": PackedStringArray(["bytes"]), "state_hash": ""}]
 	var frozen := {"bytes": source_sections.bytes}
 	var completion: Array[Dictionary] = []
+	var borrowed := [{"manifest_index": 0, "bytes": payload, "expected_hash": expected}]
 	var task := WorkerThreadPool.add_task(repository.write_slot_background.bind(
 		"manual_3", header, frozen, completion,
-		[{"manifest_index": 0, "bytes": payload, "expected_hash": expected}]))
+		borrowed))
 	while not WorkerThreadPool.is_task_completed(task):
 		await process_frame
 	_expect("background provider hash task completes", WorkerThreadPool.wait_for_task_completion(task) == OK)
+	_expect("borrowed hash payloads remain available", borrowed.size() == 1 and borrowed[0].bytes == payload)
 	var loaded: Dictionary = repository.load_slot("manual_3")
 	_expect("background provider hash preserves the boundary reference",
 		not completion.is_empty() and bool(completion[0].get("ok", false)) \
@@ -137,12 +139,69 @@ func _check_background_provider_hash(repository, original_header: Dictionary) ->
 	_expect("background provider hash keeps caller metadata private",
 		String(header.provider_manifest[0].state_hash).is_empty())
 	completion.clear()
+	var owned := borrowed.duplicate()
+	var owned_task := WorkerThreadPool.add_task(repository.write_slot_background.bind(
+		"manual_3", header, frozen, completion, owned, true))
+	while not WorkerThreadPool.is_task_completed(owned_task):
+		await process_frame
+	var task_status := WorkerThreadPool.wait_for_task_completion(owned_task)
+	_expect("transferred hash payloads are released and save remains readable",
+		task_status == OK and owned.is_empty() and borrowed.size() == 1 \
+		and not completion.is_empty() and bool(completion[0].get("ok", false)) \
+		and repository.load_slot("manual_3").section_bytes.bytes == source_sections.bytes)
+	completion.clear()
 	repository.write_slot_background("manual_3", header, frozen, completion,
 		[{"manifest_index": 0, "bytes": payload, "expected_hash": "invalid"}])
 	_expect("provider hash mismatch fails before replacing a verified slot",
 		not bool(completion[0].get("ok", true)) \
 		and String(completion[0].get("code", "")) == "save_provider_hash_mismatch" \
 		and String(repository.load_slot("manual_3").header.provider_manifest[0].state_hash) == expected)
+	for size in [0, 1, 2, 3, 4, 255, 256, 65537, 1048578]:
+		var data := PackedByteArray()
+		data.resize(size)
+		data.fill(173)
+		var key := "存档🌍%d" % size
+		var input := {key: data}
+		var reference: String = RepositoryScript._sha256(var_to_bytes(input))
+		var part: Dictionary = repository.freeze_hash_payload(0, input)
+		input[key].append(1)
+		_expect("single-section snapshot keeps original length %d" % size,
+			part.get("section_id") == key and part.bytes.size() == size and data.size() == size + 1)
+		_expect("streamed hash matches frozen Variant %d" % size,
+			repository.provider_digest(part) == reference)
+	for other in [{}, {"a": {}}, {"a": payload, "b": payload}, {42: payload}, {&"a": payload}]:
+		var whole: Dictionary = repository.freeze_hash_payload(0, other)
+		_expect("non-binary or compound provider uses full serialization",
+			not whole.has("section_id") and whole.bytes == var_to_bytes(other))
+	var typed: Dictionary[String, PackedByteArray] = {"a": payload}
+	var serialized: Dictionary = repository.freeze_hash_payload(0, typed)
+	_expect("typed dictionary retains its encoding", not serialized.has("section_id") and
+		serialized.bytes == var_to_bytes(typed))
+	var streamed: Dictionary = repository.freeze_hash_payload(0, source_sections)
+	streamed["expected_hash"] = expected
+	var raw: PackedByteArray = source_sections.bytes
+	var mutable_source := {"bytes": raw}
+	var save_sections = load("res://scripts/game/save_state_sections.gd")
+	var isolated: Dictionary = save_sections.freeze_sections(mutable_source)
+	raw[0] = 222
+	_expect("frozen section and digest survive later writes", mutable_source.is_empty() and
+		isolated.bytes[0] == 0 and streamed.bytes[0] == 0)
+	completion.clear()
+	var transfer := [streamed]
+	var stream_task := WorkerThreadPool.add_task(repository.write_slot_background.bind(
+		"manual_3", header, isolated, completion, transfer, true))
+	while not WorkerThreadPool.is_task_completed(stream_task):
+		await process_frame
+	_expect("streamed task completed and released bytes",
+		WorkerThreadPool.wait_for_task_completion(stream_task) == OK and transfer.is_empty())
+	_expect("streamed hash survives reload", completion[0].ok and
+		repository.load_slot("manual_3").header.provider_manifest[0].state_hash == expected)
+	for bad in [[null], [{"manifest_index": "0", "bytes": payload}], [streamed, streamed], [{"manifest_index": 0, "bytes": payload, "section_id": 4}],
+			[{"manifest_index": 0, "bytes": payload, "section_id": "wrong"}],
+			[{"manifest_index": 0}], [{"bytes": payload}], [{"manifest_index": 0, "bytes": []}]]:
+		completion.clear()
+		repository.write_slot_background("manual_3", header, frozen, completion, bad)
+		_expect("invalid hash input rejected", completion[0].code == "save_provider_hash_invalid")
 
 
 func _cleanup() -> void:

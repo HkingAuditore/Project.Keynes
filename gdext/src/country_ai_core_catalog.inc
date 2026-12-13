@@ -79,6 +79,9 @@ bool country_ai_validate_catalog(const CountryAiCatalog &c, std::string &error) 
         return fail("country_ai_tax_step_invalid");
     if (c.research_max_enqueue_per_eval < 0 || c.research_max_enqueue_per_eval > 8)
         return fail("country_ai_research_enqueue_invalid");
+    if (c.colonize_vision_radius < 1 || c.colonize_vision_radius > 16 ||
+        c.colonize_target_ring < 1 || c.colonize_target_ring > 16)
+        return fail("country_ai_colonize_radius_invalid");
     if (c.colonize_population_share_bp < 0 || c.colonize_population_share_bp > 10000)
         return fail("country_ai_colonize_share_invalid");
     if (c.research_load_full_q16 < 0 || c.research_load_zero_q16 <= c.research_load_full_q16)

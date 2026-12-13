@@ -63,7 +63,7 @@ public:
     static constexpr size_t DECISION_RING_CAPACITY = 2048;
     static constexpr size_t RECORD_RING_CAPACITY = 16384;
 
-    bool configure(const CountryAiCatalog &catalog, std::string &error);
+    bool configure(const CountryAiCatalog &catalog, std::string &error, AiExperiment experiment = {});
     void set_mode(CountryAiMode mode);
     CountryAiMode mode() const;
     bool active() const;
@@ -92,8 +92,7 @@ public:
     std::vector<CountryAiRecordRow> drain_records(size_t limit);
     std::vector<CountryAiMemory> memory() const;
     std::vector<CountryAiFamilyPreferenceRow> family_preferences() const;
-    // Current research shares of controlled countries, re-pushed to Economy
-    // after restore or a mode switch (procurement policies are not saved).
+    // Re-submit shares on a live control change only, never on ECP2 restore.
     std::vector<CountryAiProcurementIntent> procurement_policies(int64_t day) const;
     const CountryAiCatalog *catalog_unlocked() const { return &_catalog; }
     uint64_t state_hash() const;
@@ -108,6 +107,9 @@ private:
 
     mutable std::mutex _mutex;
     CountryAiCatalog _catalog;
+    AiExperiment _experiment;
+    uint64_t policy_hash(uint64_t memory_hash, uint64_t topology) const;
+    uint64_t _topology_hash = 0;
     bool _configured = false;
     bool _armed = false;
     CountryAiMode _mode = CountryAiMode::OFF;

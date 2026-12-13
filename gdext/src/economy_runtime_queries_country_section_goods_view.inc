@@ -9,47 +9,90 @@
         std::vector<int32_t> price_min(goods, std::numeric_limits<int32_t>::max()),
             price_max(goods, 0);
         NativeEconomyRuntime *self = const_cast<NativeEconomyRuntime *>(this);
+        std::unordered_map<int32_t, size_t> market_slot;
+        market_slot.reserve(cells.size() * 2U + 1U);
+        std::vector<int32_t> unique_markets;
+        std::vector<std::vector<int32_t>> market_member_cells;
+        unique_markets.reserve(cells.size());
+        market_member_cells.reserve(cells.size());
         for (const int32_t cell : cells) {
             if (cell_population(cell) <= 0) continue;
             ++populated_cells;
             note_state_day(cell);
             const int32_t market = market_store().cell_to_market[cell];
             if (market < 0) continue;
+            auto it = market_slot.find(market);
+            if (it == market_slot.end()) {
+                const size_t slot = unique_markets.size();
+                market_slot.emplace(market, slot);
+                unique_markets.push_back(market);
+                market_member_cells.emplace_back(1, cell);
+            } else {
+                market_member_cells[it->second].push_back(cell);
+            }
+        }
+        for (size_t mi = 0; mi < unique_markets.size(); ++mi) {
+            const int32_t market = unique_markets[mi];
+            const std::vector<int32_t> &members = market_member_cells[mi];
             for (int32_t good = 0; good < good_count; ++good) {
                 const size_t g = static_cast<size_t>(good);
                 const int64_t index = market_store().index(market, good);
-                const int64_t cell_stock = std::max<int64_t>(0, market_store().stock[index]);
-                const int64_t cell_demand = std::max<int64_t>(0, market_store().demand_ema[index]);
-                const int32_t signal = market_signal_index(cell, good);
-                const int64_t cell_business = signal >= 0
-                    ? std::max<int64_t>(0, _market_signals.business_demand_ema[signal]) : 0;
-                const int64_t cell_supply = signal >= 0
-                    ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
-                const int32_t flow = self->trade_flow_index(cell, good, false);
-                const int64_t cell_import = flow >= 0 ? _trade_flows.import_ema[flow] : 0;
-                const int64_t cell_export = flow >= 0 ? _trade_flows.export_ema[flow] : 0;
-                if (cell_stock <= 0 && cell_demand <= 0 && cell_business <= 0 &&
-                    cell_supply <= 0 && cell_import <= 0 && cell_export <= 0)
+                const int64_t market_stock = std::max<int64_t>(0, market_store().stock[index]);
+                const int64_t market_demand = std::max<int64_t>(0, market_store().demand_ema[index]);
+                int64_t market_business = 0;
+                int64_t market_supply = 0;
+                int64_t market_withdrawal = 0;
+                int64_t market_import = 0;
+                int64_t market_export = 0;
+                int64_t market_anchor_num = 0;
+                int64_t market_anchor_den = 0;
+                for (const int32_t cell : members) {
+                    const int32_t signal = market_signal_index(cell, good);
+                    if (signal >= 0) {
+                        const int64_t cell_business = std::max<int64_t>(
+                            0, _market_signals.business_demand_ema[signal]);
+                        const int64_t cell_supply = std::max<int64_t>(
+                            0, _market_signals.offered_supply_ema[signal]);
+                        add(market_business, cell_business);
+                        add(market_supply, cell_supply);
+                        market_withdrawal = std::max<int64_t>(
+                            market_withdrawal,
+                            std::max<int64_t>(0, _market_signals.realized_withdrawal_ema[signal]));
+                        if (_market_signals.cost_anchor_price[signal] > 0) {
+                            const int64_t anchor_w = cell_supply > 0 ? cell_supply : 1;
+                            weigh(market_anchor_num, _market_signals.cost_anchor_price[signal], anchor_w);
+                            add(market_anchor_den, anchor_w);
+                        }
+                    }
+                    const int32_t flow = self->trade_flow_index(cell, good, false);
+                    if (flow >= 0) {
+                        add(market_import, std::max<int64_t>(0, _trade_flows.import_ema[flow]));
+                        add(market_export, std::max<int64_t>(0, _trade_flows.export_ema[flow]));
+                    }
+                }
+                if (market_stock <= 0 && market_demand <= 0 && market_business <= 0 &&
+                    market_supply <= 0 && market_import <= 0 && market_export <= 0)
                     continue;
                 ++market_cells[g];
                 const int32_t price = std::max<int32_t>(0, market_store().price[index]);
-                add(stock[g], cell_stock);
-                add(demand[g], cell_demand);
-                add(business[g], cell_business);
-                add(supply[g], cell_supply);
-                if (signal >= 0)
-                    add(withdrawal[g], std::max<int64_t>(
-                        0, _market_signals.realized_withdrawal_ema[signal]));
-                add(imports[g], std::max<int64_t>(0, cell_import));
-                add(exports[g], std::max<int64_t>(0, cell_export));
-                add(value[g], mul_div_sat(cell_stock, price, GOODS_SCALE, sat));
-                const int64_t weight = std::max<int64_t>(1, saturating_add(
-                    cell_demand, cell_business, sat));
+                add(stock[g], market_stock);
+                add(demand[g], market_demand);
+                add(business[g], market_business);
+                add(supply[g], market_supply);
+                add(withdrawal[g], market_withdrawal);
+                add(imports[g], market_import);
+                add(exports[g], market_export);
+                add(value[g], mul_div_sat(market_stock, price, GOODS_SCALE, sat));
+                const int64_t weight = std::max<int64_t>(
+                    1, std::max<int64_t>(market_demand, market_business));
                 weigh(price_weighted[g], price, weight);
                 add(price_weight[g], weight);
-                if (signal >= 0 && _market_signals.cost_anchor_price[signal] > 0) {
-                    weigh(anchor_weighted[g], _market_signals.cost_anchor_price[signal], weight);
-                    add(anchor_weight[g], weight);
+                if (market_anchor_den > 0) {
+                    const int32_t market_anchor = clamp_q16(market_anchor_num, market_anchor_den);
+                    if (market_anchor > 0) {
+                        weigh(anchor_weighted[g], market_anchor, weight);
+                        add(anchor_weight[g], weight);
+                    }
                 }
                 const int64_t shortage = std::clamp<int64_t>(
                     market_store().last_shortage_q16[index], 0, Q16_ONE);

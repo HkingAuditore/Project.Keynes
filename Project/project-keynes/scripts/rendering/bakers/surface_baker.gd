@@ -206,7 +206,7 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 ## 失败时返回 false，调用方走 RG8 粗法线兜底（同样建 7 层 array，其余层为中性）。
 
 static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: WorldData, hex_size: float,
-		seed_val: int, generation_id: int) -> bool:
+		seed_val: int, generation_id: int, surface: DCAtlasEncoders.SurfaceInputs) -> bool:
 	if map == null or world == null:
 		return false
 	# [cell-field 2026-11-18] 本次烘焙的默认结论：**没有**可用的 warp 层。只有完整走到
@@ -243,6 +243,8 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 		"algorithm_halo_px": 8,
 		"emit_surface_edge_neighbor_rgba": true,
 	}, true)
+	var horizon_size := SurfaceHorizonLayers.attach_source(
+		world, knobs, MapBaker.TERRAIN_HORIZON_MAX_ANGLE, surface.horizon)
 	var t0 := Time.get_ticks_msec()
 	var bundle: Dictionary = await NativeLoadingTasks.compute(baker._world_ext, "visual_tile", knobs, baker._loading_frames)
 	var wall_ms := Time.get_ticks_msec() - t0
@@ -279,8 +281,8 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 	var normal_img := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, normal_data)
 	var relief_img := Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGBA8, relief_data)
 	var layers_t0 := Time.get_ticks_msec()
-	var detail_img := baker._make_surface_detail_layer(world, size)
-	var occluder_img := baker._make_surface_occluder_layer(world, size)
+	var detail_img := _make_surface_detail_layer(baker, world, size, surface.detail)
+	var occluder_img := _make_surface_occluder_layer(baker, world, size, surface.occluder)
 	if world.terrain_normal_tex != null \
 			and world.terrain_normal_tex.get_size() == Vector2(float(size.x), float(size.y)) \
 			and world.terrain_normal_tex.get_format() == Image.FORMAT_RGBA8:
@@ -315,7 +317,9 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 	var warp_img: Image = warp_layer[0]
 	var warp_is_real: bool = bool(warp_layer[1])
 	var warp_ms := Time.get_ticks_msec() - warp_t0
-	var horizon_layers: Array = _make_surface_horizon_layers(world, size, MapBaker.TERRAIN_HORIZON_MAX_ANGLE)
+	var horizon_layers := SurfaceHorizonLayers.from_bundle(bundle, horizon_size, size)
+	if horizon_layers.is_empty():
+		horizon_layers = _make_surface_horizon_layers(world, size, MapBaker.TERRAIN_HORIZON_MAX_ANGLE)
 	var gi_sky_img: Image = horizon_layers[0]
 	var horizon_dir0_img: Image = horizon_layers[1]
 	var horizon_dir1_img: Image = horizon_layers[2]
@@ -489,9 +493,9 @@ static func _make_neutral_surface_warp_image(size: Vector2i) -> Image:
 ## RGBA8（GBA=0）→ resize 到 surface 尺寸（BILINEAR，连续噪声平滑放大）。
 ## null/空图 → 全 0x80（shader 解码后 detail=1.0 恒等）。
 
-static func _make_surface_detail_layer(baker: MapBaker, world: WorldData, size: Vector2i) -> Image:
-	var src: Image = null
-	if world != null and world.terrain_detail_tex != null:
+static func _make_surface_detail_layer(baker: MapBaker, world: WorldData, size: Vector2i,
+		src: Image = null) -> Image:
+	if src == null and world != null and world.terrain_detail_tex != null:
 		src = world.terrain_detail_tex.get_image()
 	if src == null or src.is_empty():
 		return baker._make_neutral_rgba_image(size, 128)
@@ -516,13 +520,14 @@ static func _make_surface_detail_layer(baker: MapBaker, world: WorldData, size: 
 ## 线性插值就会变成别的 cell（`Image.resize` 的 NEAREST 对字节无污染，已 headless 验证）。
 ## null/空图 → 全 0xFF（哨兵 65535 = 无遮挡源，shader GI bounce 关闭）。
 
-static func _make_surface_occluder_layer(baker: MapBaker, world: WorldData, size: Vector2i) -> Image:
-	var src: Image = null
-	if world != null and world.gi_occluder_tex != null:
+static func _make_surface_occluder_layer(baker: MapBaker, world: WorldData, size: Vector2i,
+		src: Image = null) -> Image:
+	if src == null and world != null and world.gi_occluder_tex != null:
 		src = world.gi_occluder_tex.get_image()
 	if src == null or src.is_empty() or src.get_format() != Image.FORMAT_RGBA8:
 		return baker._make_neutral_rgba_image(size, 255)
 	if src.get_width() != size.x or src.get_height() != size.y:
+		src = src.duplicate() as Image
 		src.resize(size.x, size.y, Image.INTERPOLATE_NEAREST)
 	return src
 

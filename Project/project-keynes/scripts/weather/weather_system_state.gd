@@ -117,4 +117,5 @@ var gdext_front_signature_checked: bool = false
 var gdext_front_signature_ok: bool = false
 var cp_for_front_flag: Resource = null
 var current_map_for_tick: MapData = null
+var sea_level: float = 0.50
 var tick_cell_pos: Dictionary = {}

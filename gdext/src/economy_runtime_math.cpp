@@ -141,9 +141,15 @@ int64_t NativeEconomyRuntime::mul_div_sat(int64_t a, int64_t b, int64_t divisor,
 
 int64_t NativeEconomyRuntime::inventory_adjusted_cost_pressure(
         int64_t cost, int64_t inventory, int64_t &sat) {
-    return cost > 0 && inventory < 0
-        ? mul_div_sat(cost, std::max<int64_t>(0, Q16_ONE + inventory), Q16_ONE, sat)
-        : cost;
+    if (cost <= 0 || inventory >= 0) return cost;
+    // Retain a 40% floor on upward cost anchoring even under full glut (-1.0)
+    // so overstock can discount below unit cost to clear without collapsing to
+    // a tiny fraction of production cost.
+    constexpr int64_t MIN_SUPPORT_Q16 = (Q16_ONE * 40) / 100;
+    const int64_t remaining_q16 = std::max<int64_t>(0, Q16_ONE + inventory);
+    const int64_t scale_q16 = MIN_SUPPORT_Q16 + mul_div_sat(
+        Q16_ONE - MIN_SUPPORT_Q16, remaining_q16, Q16_ONE, sat);
+    return mul_div_sat(cost, scale_q16, Q16_ONE, sat);
 }
 
 int64_t NativeEconomyRuntime::pow_q16(int64_t ratio_q16, int64_t exponent_q16,

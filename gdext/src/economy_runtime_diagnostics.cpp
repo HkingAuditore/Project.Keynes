@@ -393,7 +393,7 @@ int64_t NativeEconomyRuntime::memory_bytes() const {
     for (const auto &preview : _derived_household_preview_scratch) cap(preview.goods);
     cap(_epoch_substitute_business_demand);
     cap(_epoch_desired_business_demand);
-    cap(_epoch_funded_business_demand); cap(_epoch_offered_supply_ema);
+    cap(_epoch_funded_business_demand); cap(_epoch_business_shortfall); cap(_epoch_offered_supply_ema);
     cap(_epoch_producer_sellable_current);
     cap(_epoch_producer_merchant_sold_current);
     cap(_epoch_producer_discarded_current);

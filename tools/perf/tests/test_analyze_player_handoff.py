@@ -214,6 +214,19 @@ class RenderedHandoffComparisonTest(unittest.TestCase):
 
 
 class RenderedHandoffLaunchTest(unittest.TestCase):
+    def test_missing_platform_load_average_preserves_launch_result(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "no_load"
+            with patch("os.getloadavg", None, create=True), \
+                 patch("tools.perf.run_rendered_player_handoff.subprocess.run",
+                       return_value=CompletedProcess([], 7)), \
+                 self.assertRaisesRegex(ValueError, "exited with 7"):
+                run_sample("godot", root, prefix, 50, 180, "30", True, None)
+            metadata = json.loads(prefix.with_suffix(".run.json").read_text())
+            self.assertIsNone(metadata["load_before"])
+            self.assertIsNone(metadata["load_after"])
+
     def test_macos_launch_failure_preserves_system_error(self):
         def denied(command, *, stdout=None, stderr=None):
             if stdout is not None and stderr == STDOUT:

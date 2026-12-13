@@ -253,6 +253,8 @@
             int64_t best_coverage_q16 = -1;
             int64_t best_cold_cover = -1;
             int64_t best_physical_daily = 0;
+            int32_t best_good_id = -1;
+            bool best_is_monetary = false;
             for (int32_t c = input.candidate_begin;
                  c < input.candidate_begin + input.candidate_count; ++c) {
                 const InputCandidate &candidate = _building_input_candidates[c];
@@ -320,6 +322,8 @@
                     best_price = effective_price;
                     best_base_price = base_unit_price;
                     best_physical_daily = physical_daily;
+                    best_good_id = candidate.good_id;
+                    best_is_monetary = is_monetary_good;
                 }
             }
             const int64_t required_q16 = std::clamp<int64_t>(
@@ -335,10 +339,21 @@
                 continue;
             }
             if (required_q16 >= Q16_ONE) {
+                int64_t effective_coverage_q16 = std::clamp<int64_t>(
+                    std::max<int64_t>(0, best_coverage_q16), 0, Q16_ONE);
+                // Avoid deadlocking greenfield downstream plants (e.g. bricks_plant)
+                // at 1-3% projected utilization solely because a locally expandable
+                // upstream producer (e.g. clay_pit) has not yet scaled ahead of demand.
+                // Only apply when the input already has non-zero local supply and a
+                // viable local startup producer exists, capped at 50% entry utilization.
+                if (greenfield && !best_is_monetary && best_good_id >= 0 &&
+                    effective_coverage_q16 > 0 &&
+                    effective_coverage_q16 < Q16_ONE / 2 &&
+                    select_startup_producer(cell, best_good_id) >= 0) {
+                    effective_coverage_q16 = Q16_ONE / 2;
+                }
                 hard_input_coverage_bound_q16 = std::min<int64_t>(
-                    hard_input_coverage_bound_q16,
-                    std::clamp<int64_t>(
-                        std::max<int64_t>(0, best_coverage_q16), 0, Q16_ONE));
+                    hard_input_coverage_bound_q16, effective_coverage_q16);
             } else if (required_q16 > 0) {
                 // Soft inputs add a capped productivity bonus when purchased.
                 const int64_t tooled_cost = goods_cost(

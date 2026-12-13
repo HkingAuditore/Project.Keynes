@@ -44,6 +44,8 @@
                 std::max<int64_t>(0, population_store().population[slot]),
                 _saturation_count);
         });
+        thread_local std::vector<int64_t> owner_filled_sum_by_profession;
+        owner_filled_sum_by_profession.assign(professions, 0);
         for (int32_t g : hire_order) {
             auto group = building_at(static_cast<size_t>(g));
             if (group.owner_signature_id < 0 ||
@@ -58,9 +60,89 @@
                 group.filled_owner = 0;
                 continue;
             }
-            int64_t &remaining = owner_remaining_by_profession[profession];
-            group.filled_owner = std::min(std::max<int64_t>(0, group.filled_owner), remaining);
-            remaining -= group.filled_owner;
+            group.filled_owner = std::max<int64_t>(0, group.filled_owner);
+            owner_filled_sum_by_profession[profession] = saturating_add(
+                owner_filled_sum_by_profession[profession],
+                group.filled_owner, _saturation_count);
+        }
+        // When a profession's aggregate filled owners exceed available
+        // population, allocate the scarce owners proportionally by
+        // (filled_owner * max(1, owner_mobility_income)) instead of draining
+        // the last lot in hire_order to zero.
+        struct ProportionalOwnerSlot {
+            int32_t group = -1;
+            int64_t cap = 0;
+            int64_t weight = 0;
+            int64_t alloc = 0;
+            int64_t rem_num = 0;
+        };
+        thread_local std::vector<ProportionalOwnerSlot> prop_slots;
+        for (int32_t prof = 0; prof < professions; ++prof) {
+            const int64_t total_filled = owner_filled_sum_by_profession[prof];
+            const int64_t budget = owner_remaining_by_profession[prof];
+            if (total_filled <= budget) continue;
+            prop_slots.clear();
+            for (int32_t g : hire_order) {
+                const auto view = building_view(static_cast<size_t>(g));
+                if (view.filled_owner <= 0 || view.owner_signature_id < 0 ||
+                    view.owner_signature_id >= static_cast<int32_t>(_signatures.size())) continue;
+                if (_signatures[view.owner_signature_id].profession_id != prof) continue;
+                const int64_t inc = std::max<int64_t>(
+                    1, owner_mobility_income(view, _saturation_count));
+                const int64_t w = saturating_mul(view.filled_owner, inc, _saturation_count);
+                prop_slots.push_back({g, view.filled_owner, std::max<int64_t>(1, w), 0, 0});
+            }
+            int64_t left = std::max<int64_t>(0, budget);
+            while (left > 0) {
+                int64_t active_weight = 0;
+                for (const auto &s : prop_slots) {
+                    if (s.alloc < s.cap)
+                        active_weight = saturating_add(active_weight, s.weight, _saturation_count);
+                }
+                if (active_weight <= 0) break;
+                int64_t granted = 0;
+                for (auto &s : prop_slots) {
+                    if (s.alloc >= s.cap) {
+                        s.rem_num = 0;
+                        continue;
+                    }
+                    const int64_t room = s.cap - s.alloc;
+                    const int64_t share = mul_div_sat(left, s.weight, active_weight, _saturation_count);
+                    const int64_t add = std::min(room, share);
+                    s.alloc += add;
+                    granted += add;
+                    if (s.alloc < s.cap) {
+                        s.rem_num = saturating_sub(
+                            mul_div_sat(left, s.weight, 1, _saturation_count),
+                            saturating_mul(share, active_weight, _saturation_count),
+                            _saturation_count);
+                    } else {
+                        s.rem_num = 0;
+                    }
+                }
+                left -= granted;
+                if (granted == 0) {
+                    // Distribute remaining units deterministically by largest remainder.
+                    std::stable_sort(prop_slots.begin(), prop_slots.end(),
+                        [](const ProportionalOwnerSlot &a, const ProportionalOwnerSlot &b) {
+                            if (a.rem_num != b.rem_num) return a.rem_num > b.rem_num;
+                            if (a.weight != b.weight) return a.weight > b.weight;
+                            return a.group < b.group;
+                        });
+                    for (auto &s : prop_slots) {
+                        if (left <= 0) break;
+                        if (s.alloc < s.cap) {
+                            ++s.alloc;
+                            --left;
+                        }
+                    }
+                    break;
+                }
+            }
+            for (const auto &s : prop_slots) {
+                building_at(static_cast<size_t>(s.group)).filled_owner = s.alloc;
+            }
+            owner_remaining_by_profession[prof] = left;
         }
         if (trace_employment) {
             for (int32_t g = first; g < last; ++g)

@@ -144,9 +144,12 @@ func refresh_info_panel() -> void:
 	# B.1：通过 ViewAdapter 读 schema-mirrored 字段（cell.elevation）
 	var sea: float = _sea_level
 	var elev: float = _view_adapter.get_elevation(cell.index) if _view_adapter != null else float(cell.elevation)
+	var elev_lf: int = _view_adapter.get_landform(cell.index) if _view_adapter != null else int(cell.landform)
+	var elev_terr: int = _view_adapter.get_terrain(cell.index) if _view_adapter != null else int(cell.terrain)
+	var elev_is_water: bool = LandformType.is_water(elev_lf) or TerrainType.is_water(elev_terr)
 	var land_h: float = (elev - sea) / maxf(1.0 - sea, 0.001)
 	_elev_label.text = "海拔：%.3f（%s）   陆上高度：%+.2f" % [
-		elev, _elevation_band(elev, sea), land_h
+		elev, _elevation_band(elev, sea, elev_is_water), land_h
 	]
 
 	# ── 纬度气候带（按纬度 |ny - 0.5| 推导；不是生物群系或植被类型）
@@ -580,10 +583,14 @@ func _vitality_band(v: float) -> String:
 	return "繁茂"
 
 
-func _elevation_band(elev: float, sea: float) -> String:
-	if elev < sea * 0.30: return "深海"
-	if elev < sea * 0.85: return "近海"
-	if elev < sea: return "浅海"
+func _elevation_band(elev: float, sea: float, is_water: bool = true) -> String:
+	if is_water:
+		if elev < sea * 0.30: return "深海"
+		if elev < sea * 0.85: return "近海"
+		if elev < sea: return "浅海"
+		return "内陆水域"
+	if elev < sea:
+		return "内陆洼地"
 	var land := (elev - sea) / maxf(1.0 - sea, 0.001)
 	if land < 0.05: return "海岸 / 海滩"
 	if land < 0.30: return "低地平原"

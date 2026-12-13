@@ -37,11 +37,13 @@
         weight_by_good.resize(good_count);
         procurement_outlay_price_by_good.resize(good_count);
         buy_factor_by_good.resize(good_count);
-        // Find the cheapest in-stock survival food and clothing on this local
+        // Find the cheapest available survival food and clothing on this local
         // market so owners of high-value substitutes (e.g. expensive game_meat
-        // or fur when cheap gathered_plants or cloth is stocked) sell their
-        // output and buy the cheaper substitute instead of hoarding their
-        // entire calorie/clothing pool in-kind.
+        // or fur when cheap gathered_plants or cloth is stocked) gradually sell
+        // their output and buy the cheaper substitute instead of hoarding their
+        // entire calorie/clothing pool in-kind. Blend instantaneous stock with
+        // offered_supply_ema and ramp substitution over a 25% price premium so
+        // transient stockouts or small price crossings do not flip sales 0<->100%.
         int64_t cheapest_food_price = 0;
         int64_t cheapest_food_stock = 0;
         int64_t cheapest_clothing_price = 0;
@@ -49,31 +51,59 @@
         for (int32_t g = 0; g < static_cast<int32_t>(good_count); ++g) {
             const int64_t idx = market_store().index(market, g);
             const int64_t stk = std::max<int64_t>(0, market_store().stock[idx]);
-            if (stk <= 0) continue;
+            const int32_t sig = market_signal_index(cell, g);
+            const int64_t ema_supply = sig >= 0
+                ? saturating_mul(
+                    std::max<int64_t>(0, _market_signals.offered_supply_ema[sig]),
+                    cell_days, _saturation_count)
+                : 0;
+            const int64_t avail_cover = saturating_add(
+                stk, ema_supply / 2, _saturation_count);
+            if (avail_cover <= 0) continue;
             const int64_t p = std::max<int64_t>(1, market_store().price[idx]);
             if (g < static_cast<int32_t>(_survival_food_good_mask.size()) &&
                 _survival_food_good_mask[g] != 0) {
                 if (cheapest_food_price == 0 || p < cheapest_food_price) {
                     cheapest_food_price = p;
-                    cheapest_food_stock = stk;
+                    cheapest_food_stock = avail_cover;
                 } else if (p == cheapest_food_price) {
                     cheapest_food_stock = saturating_add(
-                        cheapest_food_stock, stk, _saturation_count);
+                        cheapest_food_stock, avail_cover, _saturation_count);
                 }
             }
             if (g < static_cast<int32_t>(_survival_clothing_good_mask.size()) &&
                 _survival_clothing_good_mask[g] != 0) {
                 if (cheapest_clothing_price == 0 || p < cheapest_clothing_price) {
                     cheapest_clothing_price = p;
-                    cheapest_clothing_stock = stk;
+                    cheapest_clothing_stock = avail_cover;
                 } else if (p == cheapest_clothing_price) {
                     cheapest_clothing_stock = saturating_add(
-                        cheapest_clothing_stock, stk, _saturation_count);
+                        cheapest_clothing_stock, avail_cover, _saturation_count);
                 }
             }
         }
         int64_t remaining_cheap_food_cover = cheapest_food_stock;
         int64_t remaining_cheap_clothing_cover = cheapest_clothing_stock;
+        auto smooth_market_cover = [&](int64_t emergency_need, int64_t offer_price,
+                int64_t cheap_price, int64_t &remaining_cover) -> int64_t {
+            if (emergency_need <= 0 || cheap_price <= 0 ||
+                remaining_cover <= 0 || offer_price <= cheap_price) {
+                return 0;
+            }
+            const int64_t premium_q16 = mul_div_sat(
+                offer_price - cheap_price, Q16_ONE, cheap_price,
+                _saturation_count);
+            const int64_t substitute_share_q16 = std::clamp<int64_t>(
+                mul_div_sat(premium_q16, Q16_ONE, Q16_ONE / 4,
+                    _saturation_count),
+                0, Q16_ONE);
+            const int64_t max_cover = mul_div_sat(
+                emergency_need, substitute_share_q16, Q16_ONE,
+                _saturation_count);
+            const int64_t cover = std::min<int64_t>(max_cover, remaining_cover);
+            remaining_cover -= cover;
+            return cover;
+        };
         touched_goods.clear();
         int32_t last_touched = -1;
         for (Offer &offer : offers) {
@@ -94,13 +124,9 @@
                 if (_survival_food_good_mask[offer.good] != 0) {
                     int64_t emergency_need = std::max<int64_t>(
                         0, retention_food_targets[owner] - retention_food_used[owner]);
-                    if (cheapest_food_price > 0 && remaining_cheap_food_cover > 0 &&
-                        offer_sale_price > cheapest_food_price && emergency_need > 0) {
-                        const int64_t market_cover = std::min<int64_t>(
-                            emergency_need, remaining_cheap_food_cover);
-                        remaining_cheap_food_cover -= market_cover;
-                        emergency_need -= market_cover;
-                    }
+                    emergency_need -= smooth_market_cover(
+                        emergency_need, offer_sale_price, cheapest_food_price,
+                        remaining_cheap_food_cover);
                     const int64_t target_retain = std::max<int64_t>(
                         emergency_need, std::min<int64_t>(plan_remaining,
                             std::max<int64_t>(0, retention_food_targets[owner] -
@@ -116,13 +142,9 @@
                     int64_t emergency_need = std::max<int64_t>(
                         0, retention_clothing_targets[owner] -
                             retention_clothing_used[owner]);
-                    if (cheapest_clothing_price > 0 && remaining_cheap_clothing_cover > 0 &&
-                        offer_sale_price > cheapest_clothing_price && emergency_need > 0) {
-                        const int64_t market_cover = std::min<int64_t>(
-                            emergency_need, remaining_cheap_clothing_cover);
-                        remaining_cheap_clothing_cover -= market_cover;
-                        emergency_need -= market_cover;
-                    }
+                    emergency_need -= smooth_market_cover(
+                        emergency_need, offer_sale_price, cheapest_clothing_price,
+                        remaining_cheap_clothing_cover);
                     const int64_t target_retain = std::max<int64_t>(
                         emergency_need, std::min<int64_t>(plan_remaining,
                             std::max<int64_t>(0, retention_clothing_targets[owner] -

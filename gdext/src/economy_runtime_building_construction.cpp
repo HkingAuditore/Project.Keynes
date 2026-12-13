@@ -307,6 +307,24 @@ bool NativeEconomyRuntime::apply_build_command(const Command &cmd, int32_t owner
                         total_qty, _saturation_count);
                 }
                 if (signal >= 0 && signal < static_cast<int32_t>(
+                        _epoch_business_shortfall.size())) {
+                    const int64_t stock = std::max<int64_t>(
+                        0, market_store().stock[market_store().index(market, resolved_good)]);
+                    const int64_t missing_qty = std::max<int64_t>(0, total_qty - stock);
+                    const int64_t unit_price = std::max<int64_t>(
+                        1, market_store().price[market_store().index(market, resolved_good)]);
+                    const int64_t owner_funds = owner_slot >= 0
+                        ? std::max<int64_t>(0, population_store().funds[owner_slot]) : 0;
+                    const int64_t affordable_qty = mul_div_sat(
+                        owner_funds, GOODS_SCALE, unit_price, _saturation_count);
+                    const int64_t funded_shortfall = std::min<int64_t>(missing_qty, affordable_qty);
+                    if (funded_shortfall > 0) {
+                        _epoch_business_shortfall[signal] = saturating_add(
+                            _epoch_business_shortfall[signal],
+                            funded_shortfall, _saturation_count);
+                    }
+                }
+                if (signal >= 0 && signal < static_cast<int32_t>(
                         _construction_material_reserve.size())) {
                     _construction_material_reserve[signal] = std::max(
                         _construction_material_reserve[signal],

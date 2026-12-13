@@ -147,11 +147,11 @@ static func inspector_properties() -> Array[Dictionary]:
 func get_tuning(parameter: StringName, material: ShaderMaterial) -> Variant:
 	if not TUNABLES.has(parameter):
 		return null
-	var authored: Variant = MaterialSyncHub.get_param(&"weather_overlay", parameter, null)
-	if authored != null:
-		return authored
-	var live: Variant = material.get_shader_parameter(parameter) if compiled and material != null else null
-	return live if live != null else _tuning.get(parameter, TUNABLES[parameter][0])
+	if compiled and material != null:
+		var live: Variant = material.get_shader_parameter(parameter)
+		if live != null:
+			return live
+	return MaterialSyncHub.get_param(&"weather_overlay", parameter, _tuning.get(parameter, TUNABLES[parameter][0]))
 
 
 func set_tuning(parameter: StringName, value: Variant, material: ShaderMaterial,
@@ -174,7 +174,7 @@ func capture_tuning(material: ShaderMaterial) -> void:
 	_tuning.clear()
 	for parameter in TUNABLES:
 		var value: Variant = material.get_shader_parameter(parameter)
-		if value != null:
+		if value != null and value != MaterialSyncHub.get_param(&"weather_overlay", parameter, null):
 			_tuning[parameter] = value
 
 
@@ -259,12 +259,11 @@ func push(layer: WeatherLayer) -> void:
 	var height_ready := (_height != null or _height_legacy != null) \
 		and (layer._state.weather_map == null or frame.belongs_to(layer._state.weather_map))
 	var stamp := world.weather_lut_update_usec
-	var current_contributes := _frame_can_contribute(material,
-		frame.has_land, frame.max_humidity, frame.min_wind)
-	var previous_contributes := _frame_can_contribute(material,
-		frame.previous_has_land, frame.previous_max_humidity, frame.previous_min_wind)
-	var needs_data := current_contributes or (previous_contributes and layer._wx_pushed_lerp < 1.0)
-	if height_ready and stamp == frame.stamp and not frame.current.is_empty() and needs_data \
+	var needs_data := height_ready and stamp == frame.stamp and not frame.current.is_empty() and (
+		_frame_can_contribute(material, frame.has_land, frame.max_humidity, frame.min_wind)
+		or (layer._wx_pushed_lerp < 1.0 and _frame_can_contribute(material,
+			frame.previous_has_land, frame.previous_max_humidity, frame.previous_min_wind)))
+	if needs_data \
 			and (stamp != _stamp or _texture == null or _generation != frame.generation):
 		if frame.generation == _generation and _texture != null:
 			# Retime an unchanged endpoint without uploading it again.
@@ -302,14 +301,19 @@ func _upload(layer: WeatherLayer, frame) -> void:
 		_texture.update_layer(image, _current_layer)
 	else:
 		var previous := image if frame.previous_generation == frame.generation else _image(map_dims, frame.previous)
-		var images: Array[Image] = [image, previous]
-		var texture := Texture2DArray.new()
-		if texture.create_from_images(images) != OK:
-			return
-		_texture = texture
+		# Multiple publications can arrive between draws. Refill the existing pair.
+		if _texture != null:
+			_texture.update_layer(image, 0)
+			_texture.update_layer(previous, 1)
+		else:
+			var images: Array[Image] = [image, previous]
+			var texture := Texture2DArray.new()
+			if texture.create_from_images(images) != OK:
+				return
+			_texture = texture
+			layer._overlay_mat.set_shader_parameter("valley_fog_table", _texture)
 		_current_layer = 0
 		_previous_layer = 0 if frame.previous_generation == frame.generation else 1
-		layer._overlay_mat.set_shader_parameter("valley_fog_table", _texture)
 	_generation = frame.generation
 	layer._overlay_mat.set_shader_parameter("valley_fog_cur_layer", _current_layer)
 	layer._overlay_mat.set_shader_parameter("valley_fog_prev_layer", _previous_layer)

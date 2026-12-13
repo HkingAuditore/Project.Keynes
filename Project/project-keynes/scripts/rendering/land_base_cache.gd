@@ -57,7 +57,53 @@ func _direct() -> void:
 		_owner_material.shader = _source
 
 
-func _configure(mat: ShaderMaterial) -> void:
+# Compile at most one variant per loading frame. No viewport or draw command
+# is created while the loading overlay covers the world.
+func prepare_for_loading() -> void:
+	if not enabled or not RenderingServer.frame_pre_draw.is_connected(_prepare):
+		return
+	var host: Variant = get_parent()
+	var mat: ShaderMaterial = host._shader_mat
+	if mat == null or mat.shader == null or host._world == null or host._water_quad == null:
+		return
+	if mat == _owner_material and (mat.shader == _source or mat.shader == _reader):
+		return
+	var source := mat.shader
+	if not _supports_cache(source.code):
+		return
+	var variants: Array[Shader] = []
+	for mode in VARIANT_MODES:
+		await get_tree().process_frame
+		if not is_inside_tree() or not enabled or get_parent() != host or host._shader_mat != mat \
+				or mat.shader != source or (_owner_material == mat and _source == source):
+			return
+		var variant := _make_variant(mode, source.code)
+		if variant == null:
+			return
+		variants.append(variant)
+	_configure(mat, variants)
+
+
+const VARIANT_MODES := ["PK_READ_LAND_BASE", "PK_BAKE_LAND_COLOR", "PK_BAKE_LAND_NORMAL"]
+
+
+static func _supports_cache(src: String) -> bool:
+	var prefix := src.get_slice("shader_type canvas_item;", 0)
+	return prefix.contains("#define PK_CELL_FIELD\n") and prefix.contains("#define PK_LAND_ONLY\n") \
+		and src.contains("#ifdef PK_READ_LAND_BASE")
+
+
+static func _make_variant(mode: String, src: String) -> Shader:
+	var shader := Shader.new()
+	shader.code = "#define " + mode + "\n" + src
+	var failure := _variant_failure_message(mode, shader.get_shader_uniform_list())
+	if not failure.is_empty():
+		push_error("[land-base-cache] %s" % failure)
+		return null
+	return shader
+
+
+func _configure(mat: ShaderMaterial, variants: Array[Shader] = []) -> void:
 	_direct()
 	_owner_material = mat
 	_source = mat.shader
@@ -65,28 +111,21 @@ func _configure(mat: ShaderMaterial) -> void:
 	_writers.clear()
 	_key.clear()
 	invalidate()
-	var src := _source.code
-	var prefix := src.get_slice("shader_type canvas_item;", 0)
-	_eligible = prefix.contains("#define PK_CELL_FIELD\n") and prefix.contains("#define PK_LAND_ONLY\n") \
-		and src.contains("#ifdef PK_READ_LAND_BASE")
+	_eligible = _supports_cache(_source.code)
 	if not _eligible:
 		return
-	for mode in ["PK_READ_LAND_BASE", "PK_BAKE_LAND_COLOR", "PK_BAKE_LAND_NORMAL"]:
-		var shader := Shader.new()
-		shader.code = "#define " + mode + "\n" + src
-		var failure := _variant_failure_message(mode, shader.get_shader_uniform_list())
-		if not failure.is_empty():
-			push_error("[land-base-cache] %s" % failure)
-			_reader = null
-			_writers.clear()
-			_eligible = false
-			return
-		if mode == "PK_READ_LAND_BASE":
-			_reader = shader
-		else:
-			var writer := ShaderMaterial.new()
-			writer.shader = shader
-			_writers.append(writer)
+	if variants.is_empty():
+		for mode in VARIANT_MODES:
+			var shader := _make_variant(mode, _source.code)
+			if shader == null:
+				_eligible = false
+				return
+			variants.append(shader)
+	_reader = variants[0]
+	for i in range(1, variants.size()):
+		var writer := ShaderMaterial.new()
+		writer.shader = variants[i]
+		_writers.append(writer)
 
 
 static func _variant_failure_message(mode: String, uniforms: Array) -> String:

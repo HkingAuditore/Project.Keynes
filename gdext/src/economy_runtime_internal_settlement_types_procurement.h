@@ -16,13 +16,13 @@
     int64_t _country_research_procurement_transactions = 0;
     int64_t _country_research_procurement_rejections = 0;
     CountryResearchProcurementContinuation _country_research_procurement_continuation;
-    FamilyExpeditionProcurementContinuation
+    EconomyExpeditionPurchase
         _family_expedition_procurement_continuation;
     // Cancelled preparations whose Country leg was already in flight. The
     // Country side commits that leg regardless, so the matching merchant
     // credit (market purchase) or market return (treasury transfer) must still
     // run once the terminal arrives.
-    std::vector<FamilyExpeditionProcurementContinuation>
+    std::vector<EconomyExpeditionPurchase>
         _family_expedition_procurement_orphans;
     std::unordered_map<int32_t, FamilyExpeditionProcurementRejection>
         _family_expedition_procurement_rejections;

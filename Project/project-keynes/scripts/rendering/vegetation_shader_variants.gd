@@ -1,5 +1,7 @@
 extends RefCounted
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 ## Constructs the identical vegetation runtime and warmup shader sources. Compilation caches remain on the layer.
 
 const PK_WEB_ENABLE_VEG_NEAR_FORMS := true
@@ -40,9 +42,7 @@ static func web_form_defines(world_known: bool) -> String:
 		# 轻量档用单张物种贴图，省去簇布局和法线采样。
 		return "#define PK_VEG_FAR_ONLY\n"
 	if not world_known:
-		# _ready() 早编：此刻还没有 world，先给几毫秒的远景变体，把近景预算留给
-		# setup()。这份同样是运行期会真编的一份，所以预热必须把它也列进去
-		# （见 web_warmup_shader_codes() 的 world_known=false 那格）。
+		# 世界绑定前的占位材质。保留源码供运行期创建，菜单只预热绑定后实际绘制的版本。
 		return "#define PK_VEG_FAR_ONLY\n"
 	if PK_WEB_VEG_NEAR_FULL_FORMS:
 		# 完整光照档，形态沿用同一图集。
@@ -106,8 +106,7 @@ static func _compiled_shader(code: String, pass_tag: String = "body") -> Shader:
 	if cached != null:
 		return cached
 	var t0_usec := Time.get_ticks_usec()
-	var shader := Shader.new()
-	shader.code = code
+	var shader := WarmedShaders.variant(code)
 	# 运行期真实要编的那一份的指纹。和菜单期 warmup_shader 的 fp 对账，命中 = 这份
 	# 已经预热过（驱动缓存里有）；MISS = 它会在游戏里编，那就是冻结帧的根因。
 	WebTelemetry.note_variant("veg_" + pass_tag, code)

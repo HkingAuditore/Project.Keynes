@@ -7,7 +7,7 @@ extends SceneTree
 ## 4. Parallel worker vs scalar determinism under shared-market topology (identical state hash)
 ## 5. Cross-market water portal routing: inland district center ships goods via a coastal member cell across sea to another district
 ## 6. In-flight trade order settlement remains conserved across a mid-transit district split
-## 7. PKEC v67 save/restore roundtrip preserves N:1 cell_to_market, market_district_ids & exact state hash
+## 7. PKEC v74 save/restore roundtrip preserves N:1 cell_to_market, market_district_ids & exact state hash
 
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
@@ -99,6 +99,31 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 		int((snap4.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) !=
 		int((snap0.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]))
 
+	# Country goods view must deduplicate market-level stock/demand/count across
+	# member cells of one shared market instead of summing them N times.
+	var goods_view: Dictionary = ext.get_country_economy_overview(alpha, "goods", -1, -1, 0, 0)
+	_expect("country goods view returns ok", bool(goods_view.get("ok", false)))
+	var gv_indices: PackedInt32Array = goods_view.get("good_indices", PackedInt32Array())
+	var gv_cloth_row := gv_indices.find(cloth)
+	var gv_gathered_row := gv_indices.find(gathered)
+	var snap0_cloth_stock := int((snap0.get("stock", PackedInt64Array()) as PackedInt64Array)[cloth])
+	var snap0_cloth_demand := int((snap0.get("demand_ema", PackedInt64Array()) as PackedInt64Array)[cloth])
+	_expect("shared-market goods view deduplicates cloth stock and demand",
+		gv_cloth_row >= 0 and
+		int((goods_view.get("stock", PackedInt64Array()) as PackedInt64Array)[gv_cloth_row]) == snap0_cloth_stock and
+		int((goods_view.get("demand_ema", PackedInt64Array()) as PackedInt64Array)[gv_cloth_row]) >= snap0_cloth_demand and
+		int((goods_view.get("market_cell_count", PackedInt64Array()) as PackedInt64Array)[gv_cloth_row]) <= 3)
+	var snap5: Dictionary = ext.get_market_cell_snapshot(5)
+	var snap0_gathered_stock := int((snap0.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered])
+	var snap4_gathered_stock := int((snap4.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered])
+	var snap5_gathered_stock := int((snap5.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered])
+	_expect("shared-market goods view deduplicates gathered_plants stock and counts <= 3 unique markets (not 4 cells)",
+		gv_gathered_row >= 0 and
+		int((goods_view.get("stock", PackedInt64Array()) as PackedInt64Array)[gv_gathered_row]) ==
+		snap0_gathered_stock + snap4_gathered_stock + snap5_gathered_stock and
+		int((goods_view.get("market_cell_count", PackedInt64Array()) as PackedInt64Array)[gv_gathered_row]) >= 2 and
+		int((goods_view.get("market_cell_count", PackedInt64Array()) as PackedInt64Array)[gv_gathered_row]) <= 3)
+
 	var day1 := _advance_day(ext, 1)
 	_expect("day 1 shared market commits conserved",
 		bool(day1.get("done", false)) and not bool(day1.get("fatal", false)) and
@@ -132,10 +157,10 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 		int((snap5_merged.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) and
 		int((snap4_merged.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) > 0)
 
-	# PKEC v67 save/restore roundtrip while N:1 shared markets are active.
+	# PKEC v74 save/restore roundtrip while N:1 shared markets are active.
 	var country_saved := _save_country(ext)
 	var econ_saved := _save_economy(ext)
-	_expect("PKEC save schema is v69", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 69)
+	_expect("PKEC save schema is v75", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 75)
 	var hash_before_restore := int(ext.get_economy_state_hash())
 
 	var restored := _new_ext(compiled, n)
@@ -150,7 +175,7 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 	restored.configure_economy(catalog, _economy_profile(false), n, 6701)
 	_expect("trade topology recaptures on restored", _capture_line_trade_topology(restored, n))
 	var econ_restored := _restore_economy(restored, econ_saved.chunks)
-	_expect("PKEC v67 restores cleanly with exact state hash",
+	_expect("PKEC v74 restores cleanly with exact state hash",
 		bool(econ_restored.get("ok", false)) and int(restored.get_economy_state_hash()) == hash_before_restore)
 	var day3_orig := _advance_day(ext, 3)
 	var day3_rest := _advance_day(restored, 3)

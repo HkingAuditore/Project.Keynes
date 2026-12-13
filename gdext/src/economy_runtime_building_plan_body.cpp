@@ -509,6 +509,8 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
             group.recovery_cooldown_cycles = 0;
             invalidate_cell_monetary_units(group.cell);
         }
+        const int64_t prior_climate_capacity_q16 = std::clamp<int64_t>(
+            group.last_climate_capacity_q16, 0, Q16_ONE);
         prepare_group_climate_capacity(group, type);
         if (type.kind == 2) {
             // Service buildings (currently merchant posts) do not settle

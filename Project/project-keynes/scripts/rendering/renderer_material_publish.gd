@@ -205,6 +205,7 @@ static func _apply_uniforms(host) -> void:
 		host._land_base_cache.invalidate()
 
 	var sm = host._shader_mat
+	MapBaker.ensure_terrain_materials(host._world, host.visual_quality)
 	var bounds = host._world.world_bounds
 	var tiled = host._visual_tiles_active()
 	var visual_tiles = host._world.visual_tiles if tiled else null

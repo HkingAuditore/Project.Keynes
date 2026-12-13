@@ -401,7 +401,15 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
 }
 
 
+bool RuntimeNarrative::is_mandatory_offer(const Dictionary &offer) {
+    if (offer.is_empty()) return false;
+    if (bool(offer.get("rebellion_offer", false))) return true;
+    const Dictionary meta = offer.get("meta", Dictionary());
+    return String(meta.get("kind", "")) == "rebellion_crisis";
+}
+
 bool RuntimeNarrative::stops_for(const Dictionary &offer, uint16_t mask) const {
+    if (is_mandatory_offer(offer)) return true;
     const int32_t category = std::clamp<int32_t>(offer.get("event_category", 7), 0, 7);
     const int32_t bit = category + (bool(offer.get("event_notification", false)) ? 8 : 0);
     return (mask & (uint16_t(1) << bit)) != 0;

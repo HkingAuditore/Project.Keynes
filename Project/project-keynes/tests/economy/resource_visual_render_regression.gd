@@ -1,6 +1,7 @@
 extends SceneTree
 
 # 真 GPU 检查：实体间地面、可见/隐藏动态、horizon GI 和正式父级下的树冠遮挡。
+const Geometry = preload("res://scripts/rendering/resource_visual_geometry.gd")
 const Layer = preload("res://scripts/rendering/resource_visual_layer.gd")
 const Catalog = preload("res://scripts/rendering/resource_visual_catalog.gd")
 const Intel = preload("res://scripts/rendering/building_visual_intel_cache.gd")
@@ -58,6 +59,13 @@ func run() -> void:
 	layer._set_param("gi_lut_bound", true)
 	layer._set_param("visual_quality", 2)
 	layer._set_param("camera_zoom", 1.0)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--herd-baseline="):
+			await _benchmark_herds(arg.trim_prefix("--herd-baseline="), styles)
+			viewport.queue_free()
+			await process_frame
+			quit(int(failures > 0))
+			return
 	# Real-scale animals are ~1px in this 48px fixture; enlarge them so motion is measurable.
 	layer._set_param("animal_length_hex", 0.35)
 	layer._set_param("animal_min_pixels", 0.0)
@@ -83,6 +91,29 @@ func run() -> void:
 		layer.add_child(node)
 	layer._set_param("world_time", 0.0)
 	var first := await _capture("scenery_t0")
+	if Layer.web_min_active():
+		var art := ResourceArtLibrary.shared()
+		var original_cell := art.material_cell("coal")
+		_expect("complete atlas reuses surface shader", layer._material_geo.shader == layer._material.shader)
+		layer._set_param("lens_amount", 1.0)
+		var atlas_badges := await _capture("atlas_badges")
+		# Remove a different mineral so the fixture still samples the same two cells.
+		art._material_cell.erase("coal")
+		layer._build_style_texture()
+		_expect("incomplete atlas keeps geology fallback", layer._material_geo.shader.code.contains("#define PK_RES_WEB_PASS_GEOLOGY"))
+		var fallback_badges := await _capture("fallback_badges")
+		layer._set_param("lens_amount", 0.0)
+		var fallback_props := await _capture("fallback_props")
+		_expect("atlas badges match geology", _difference(atlas_badges, fallback_badges) < 0.00001)
+		_expect("atlas props match geology", _difference(first, fallback_props) < 0.00001)
+		art._material_cell["coal"] = original_cell
+		var original_texture := art.material
+		art.material = null
+		layer._build_style_texture()
+		_expect("missing texture keeps geology fallback", layer._material_geo.shader != layer._material.shader)
+		art.material = original_texture
+		layer._build_style_texture()
+		_expect("restored atlas reuses surface shader", layer._material_geo.shader == layer._material.shader)
 	for col in [0, 1, 3]:
 		var coverage := _coverage(first, col)
 		_expect("%s leaves ground between individual forms (%.3f)" % [IDS[col], coverage], coverage > 0.01 and coverage < 0.48)
@@ -176,7 +207,11 @@ func run() -> void:
 		for x in 4:
 			heights.set_pixel(x, y, Color(0.8, 0.0, 1.0, 0.0))
 	world.height_tex = ImageTexture.create_from_image(heights)
-	world.flow_buffer = PackedFloat32Array([1.0])
+	world.hm_size = heights.get_size()
+	world.flow_buffer.resize(world.hm_size.x * world.hm_size.y)
+	for y in world.hm_size.y:
+		for x in world.hm_size.x:
+			world.flow_buffer[y * world.hm_size.x + x] = heights.get_pixel(x, y).b
 	layer._sync_terrain_textures()
 	layer._set_param("terrain_horizon_tex_bound", false)
 	var river_masked := await _capture("river_footprint_clip")
@@ -190,6 +225,7 @@ func run() -> void:
 	layer._set_param("badge_px", 96.0)
 	var badges := await _capture("lens_badges")
 	_expect("recognition badges keep their complete silhouettes", _coverage(badges, 0) > 0.55)
+	await _check_large_cell_visibility()
 	print("resource render regression: %d checks, %d failures; %s" % [checks, failures, output])
 	viewport.queue_free()
 	await process_frame
@@ -246,3 +282,108 @@ func _expect(label: String, ok: bool) -> void:
 	if not ok:
 		failures += 1
 	print("[PASS] " if ok else "[FAIL] ", label)
+
+
+# Supply a pre-change resource_impostor.gdshader to check pixel parity and GPU cost.
+func _benchmark_herds(path: String, styles: Array) -> void:
+	var code := FileAccess.get_file_as_string(path)
+	if not code.contains("vec4 rv_herd("):
+		_expect("read herd baseline", false)
+		return
+	layer.set_process(false)
+	viewport.size = Vector2i(1920, 1080)
+	viewport.canvas_transform = Transform2D(0.0, Vector2(5, 5), 0.0, Vector2.ZERO)
+	layer._set_param("camera_zoom", 5.0)
+	layer._set_param("animal_length_hex", 0.11)
+	var node := MultiMeshInstance2D.new()
+	var mat: ShaderMaterial = layer._material_for(1)
+	node.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_2D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = layer._mesh
+	mm.instance_count = 220
+	node.multimesh = mm
+	layer.add_child(node)
+	var current := mat.shader
+	var baseline := Shader.new()
+	baseline.code = current.code.substr(0, current.code.find("shader_type")) + code
+	var rid := viewport.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	for species in ["bio.cattle", "marine_fish"]:
+		var style := -1
+		for i in styles.size():
+			if styles[i].id == species:
+				style = i
+		_expect("catalog contains " + species, style >= 0)
+		if style < 0:
+			continue
+		var kind := Layer.KIND_PROP if species == "bio.cattle" else Layer.KIND_SUBMERGED
+		for k in mm.instance_count:
+			var center := Vector2(9.6 + 19.2 * (k % 20), 9.6 + 19.2 * floori(k / 20.0))
+			mm.set_instance_transform_2d(k, Transform2D(0.0, Vector2(9.68, 9.68), 0.0, center))
+			mm.set_instance_color(k, Color(0, 1, 0, kind))
+			mm.set_instance_custom_data(k, Color(float(style), float(style), fmod(k * 0.618, 1.0), 4.0))
+		var samples := {"before": [], "after": []}
+		var first := PackedByteArray()
+		for time in [0.0, 1.57, 5.0]:
+			mat.set_shader_parameter("world_time", time)
+			var reference := PackedByteArray()
+			for label in ["before", "after", "after", "before"]:
+				mat.shader = baseline if label == "before" else current
+				for frame in 15:
+					await RenderingServer.frame_post_draw
+				var image := viewport.get_texture().get_image()
+				var pixels := image.get_data()
+				if reference.is_empty():
+					reference = pixels
+					_expect("visible " + species, image.get_used_rect().size.x > 1600)
+					if first.is_empty():
+						first = pixels
+					else:
+						_expect("motion " + species, pixels != first)
+				_expect("%s t=%s %s pixel parity" % [species, time, label], pixels == reference)
+				for frame in 40:
+					await RenderingServer.frame_post_draw
+					samples[label].append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		for label in samples:
+			var values: Array = samples[label]
+			values.sort()
+			_expect("valid GPU timestamps", values.front() > 0.0)
+			print("[herd] %s %s GPU n=%d p50=%.4f ms p95=%.4f ms" % [species, label,
+				values.size(), values[values.size() / 2], values[ceili(values.size() * 0.95) - 1]])
+	print("herd comparison: %d checks, %d failures" % [checks, failures])
+
+
+func _check_large_cell_visibility() -> void:
+	for child in layer.get_children():
+		if child is CanvasItem:
+			child.hide()
+	var node := MultiMeshInstance2D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_2D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = layer._mesh
+	mm.instance_count = 6
+	node.multimesh = mm
+	node.material = layer._material_for(1)
+	layer.add_child(node)
+	var visibility := Image.create(1024, 513, false, Image.FORMAT_RGBA8)
+	visibility.fill(Color.TRANSPARENT)
+	var instances := []
+	for i in 6:
+		var cell: int = [0, 1, 2048, 2049, 524288, 524289][i]
+		if i % 2 == 1:
+			visibility.set_pixel(cell % 1024, cell / 1024, Color.WHITE)
+		layer._emit(instances, Vector2(60 + i * 120, 64), Vector2(48, 48), 0,
+			cell, 0, 0.45, 4, 1.0, Layer.KIND_PROP)
+	mm.buffer = Geometry.pack_instances(instances, RenderingServer.get_current_rendering_method() == "gl_compatibility")
+	layer._set_param("fog_enabled", true)
+	layer._set_param("lut_dims", Vector2(visibility.get_size()))
+	layer._set_param("enum_lut", ImageTexture.create_from_image(visibility))
+	var image := await _capture("large_cell_visibility")
+	for col in 6:
+		var alpha := _region_alpha(image, col)
+		_expect("lookup preserves visibility at column %d" % col, alpha > 10.0 if col % 2 == 1 else alpha == 0.0)

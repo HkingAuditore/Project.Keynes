@@ -130,7 +130,7 @@
         auto record_owner_mobility_cooldown = [&](int32_t source_group,
                                                   int32_t target_group) {
             const int64_t until = cooldown_today + std::max<int32_t>(
-                1, _employment_understaffed_mobility_cooldown_days);
+                7, _employment_understaffed_mobility_cooldown_days);
             const OwnerMobilityCooldownKey key{
                 cell,
                 std::min(source_group, target_group),

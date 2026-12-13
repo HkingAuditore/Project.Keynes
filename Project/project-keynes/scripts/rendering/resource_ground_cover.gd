@@ -1,11 +1,12 @@
 class_name ResourceGroundCover
 extends Node2D
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 # Wild plant communities and grazing traces as a continuous ground cover.
 #
-# Plants are areas, not objects: one full-world quad (plus east/west wrap copies) samples
-# map index -> cell -> cover_lut per pixel, exactly like FogOfWarLayer. No per-cell
-# geometry, one draw call per copy, and a resource change only rewrites one texel.
+# Draw the union of occupied hexes and their neighbors in one MultiMesh per
+# world copy. Without cell offsets, use a world quad and the same LUTs.
 # The LUT is written only from ResourceVisualObservations (fog memory), so unexplored
 # cells stay empty and explored-but-hidden cells keep what was last seen.
 #
@@ -29,6 +30,10 @@ var _wrap_copies: Array[MultiMeshInstance2D] = []
 var _use_multimesh := false
 var _active_cells := PackedByteArray()
 var _instances_dirty := false
+var _coverage_refs := PackedInt32Array()
+var _slot_by_cell := PackedInt32Array()
+var _slot_cells: Array[int] = []
+var _transforms := PackedFloat32Array()
 var _wrap_period_x := 0.0
 var _shader_key := ""
 var _tiled := false
@@ -57,8 +62,6 @@ var _enabled := true
 var _hex := 22.0
 var _zoom := 1.0
 var _stats := {"cells_written": 0, "uploads": 0}
-var _frame_shader: Shader
-var _frame_values: Dictionary = {}
 ## QA/debug: shade only from remembered climate (ignore live dyn_lut).
 var memory_climate_only := false
 
@@ -194,9 +197,7 @@ func _select_shader() -> void:
 	if prefix.is_empty():
 		_material.shader = SHADER
 	else:
-		var shader := Shader.new()
-		shader.code = prefix + SHADER.code
-		_material.shader = shader
+		_material.shader = WarmedShaders.variant(prefix + SHADER.code)
 	_push_cloud_shadow_uniforms()
 	_push_grid_uniforms()
 
@@ -342,7 +343,13 @@ func write_cell(cell: int, value: Color) -> bool:
 		var active: int = 1 if (value.g8 > 0 or (value.a8 & 63) > 0) else 0
 		if _active_cells[cell] != active:
 			_active_cells[cell] = active
-			_instances_dirty = true
+			var delta := 1 if active == 1 else -1
+			_adjust_coverage(cell, delta)
+			if _neighbor_indices.size() >= _active_cells.size() * 6:
+				for d in 6:
+					var neighbor := _neighbor_indices[cell * 6 + d]
+					if neighbor >= 0 and neighbor < _active_cells.size():
+						_adjust_coverage(neighbor, delta)
 	if _grid_image != null and cell * 2 + 1 < _cell_offsets.size():
 		var gx := _cell_offsets[cell * 2]
 		var gy := _cell_offsets[cell * 2 + 1]
@@ -361,8 +368,7 @@ func clear_cells() -> void:
 	if _image != null:
 		_image.fill(Color(0, 0, 0, 0))
 		if not _active_cells.is_empty():
-			_active_cells.fill(0)
-			_instances_dirty = true
+			_reset_coverage(_active_cells.size())
 		if _grid_image != null:
 			_grid_image.fill(Color(0, 0, 0, 0))
 			_grid_texture.update(_grid_image)
@@ -432,23 +438,6 @@ func flush(force: bool = false) -> bool:
 	_stats.uploads = int(_stats.uploads) + 1
 	return true
 
-## Shared per-frame state (daylight, wind, LUTs) from the resource layer.
-func set_frame_state(time: float, state: Dictionary, memory_lut: Texture2D) -> void:
-	if _material == null:
-		return
-	_material.set_shader_parameter("world_time", time)
-	var values := state.duplicate()
-	if memory_climate_only:
-		values["has_dynamic_lut"] = false
-	values["memory_lut"] = memory_lut
-	var rebind := _frame_shader != _material.shader
-	for name in values:
-		var value: Variant = values[name]
-		if rebind or not _frame_values.has(name) or _frame_values[name] != value:
-			_material.set_shader_parameter(name, value)
-	_frame_shader = _material.shader
-	_frame_values = values
-
 func set_enabled(value: bool) -> void:
 	_enabled = value
 	_update_visibility()
@@ -473,9 +462,7 @@ func _configure_multimesh(bounds: Rect2, wrap_period_x: float) -> void:
 	_wrap_copies.clear()
 	var cell_count := _cell_offsets.size() / 2
 	_use_multimesh = bounds.size.x > 0.0 and cell_count > 0 and _hex > 0.0
-	_active_cells.resize(cell_count)
-	_active_cells.fill(0)
-	_instances_dirty = _use_multimesh
+	_reset_coverage(cell_count if _use_multimesh else 0)
 	if not _use_multimesh:
 		if _multi_mesh != null:
 			_multi_mesh.instance_count = 0
@@ -493,46 +480,62 @@ func _configure_multimesh(bounds: Rect2, wrap_period_x: float) -> void:
 			_wrap_copies.append(copy)
 
 
-func _rebuild_multimesh_instances() -> void:
-	_instances_dirty = false
-	if not _use_multimesh or _multi_mesh == null:
-		return
-	var cell_count := _active_cells.size()
-	if cell_count == 0:
-		_multi_mesh.instance_count = 0
-		return
-	var emit_mask := PackedByteArray()
-	emit_mask.resize(cell_count)
-	emit_mask.fill(0)
-	var emit_count := 0
-	var has_neighbors := _neighbor_indices.size() >= cell_count * 6
-	for cell in cell_count:
-		if _active_cells[cell] == 0:
-			continue
-		if emit_mask[cell] == 0:
-			emit_mask[cell] = 1
-			emit_count += 1
-		if has_neighbors:
-			var base := cell * 6
-			for d in 6:
-				var nb := _neighbor_indices[base + d]
-				if nb >= 0 and nb < cell_count and emit_mask[nb] == 0:
-					emit_mask[nb] = 1
-					emit_count += 1
-	_multi_mesh.instance_count = emit_count
-	if emit_count == 0:
-		return
-	var idx := 0
-	var row_step := _hex * 1.5
-	var col_step := _hex * HEX_SQRT3
-	for cell in cell_count:
-		if emit_mask[cell] == 0:
-			continue
+func _reset_coverage(count: int) -> void:
+	_active_cells.resize(count)
+	_active_cells.fill(0)
+	_coverage_refs.resize(count)
+	_coverage_refs.fill(0)
+	_slot_by_cell.resize(count)
+	_slot_by_cell.fill(-1)
+	_slot_cells.clear()
+	_transforms.clear()
+	_instances_dirty = _use_multimesh
+
+
+# A tile is needed by itself and by each active neighbor. Only changes to the
+# union affect geometry. Keep the submitted mesh unchanged until the LUT flush.
+func _adjust_coverage(cell: int, delta: int) -> void:
+	_coverage_refs[cell] += delta
+	if _coverage_refs[cell] == 1 and delta > 0:
+		var slot := _slot_cells.size()
+		_slot_by_cell[cell] = slot
+		_slot_cells.append(cell)
+		if _transforms.size() < (slot + 1) * 8:
+			_transforms.resize(maxi(128, _transforms.size() * 2))
 		var gx := _cell_offsets[cell * 2]
 		var gy := _cell_offsets[cell * 2 + 1]
-		var pos := Vector2(col_step * (float(gx) + 0.5 * float(gy & 1)), row_step * float(gy))
-		_multi_mesh.set_instance_transform_2d(idx, Transform2D(0.0, pos))
-		idx += 1
+		var base := slot * 8
+		_transforms[base] = 1.0
+		_transforms[base + 1] = 0.0
+		_transforms[base + 2] = 0.0
+		_transforms[base + 3] = _hex * HEX_SQRT3 * (float(gx) + 0.5 * float(gy & 1))
+		_transforms[base + 4] = 0.0
+		_transforms[base + 5] = 1.0
+		_transforms[base + 6] = 0.0
+		_transforms[base + 7] = _hex * 1.5 * float(gy)
+	elif _coverage_refs[cell] == 0:
+		var slot := _slot_by_cell[cell]
+		var last := _slot_cells.size() - 1
+		if slot != last:
+			var moved := _slot_cells[last]
+			_slot_cells[slot] = moved
+			_slot_by_cell[moved] = slot
+			for i in 8:
+				_transforms[slot * 8 + i] = _transforms[last * 8 + i]
+		_slot_cells.pop_back()
+		_slot_by_cell[cell] = -1
+	else:
+		return
+	_instances_dirty = true
+
+
+func _rebuild_multimesh_instances() -> void:
+	_instances_dirty = false
+	var count := _slot_cells.size()
+	if _multi_mesh.instance_count != count:
+		_multi_mesh.instance_count = count
+	if count > 0:
+		_multi_mesh.buffer = _transforms.slice(0, count * 8)
 
 
 static func build_hex_mesh(hex_size: float) -> Mesh:

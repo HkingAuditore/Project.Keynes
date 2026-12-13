@@ -14,7 +14,6 @@ class_name AnnualCoverView
 ##   3. 分隔只用空白与发丝线，不出现任何卡片、边框、色块底。
 
 const InkBleedShader = preload("res://shaders/ui/annual_ink_bleed.gdshader")
-const CoverWashShader = preload("res://shaders/ui/annual_cover_wash.gdshader")
 const SealPressShader = preload("res://shaders/ui/annual_seal_press.gdshader")
 const SealTexture = preload("res://assets/ui/annual_chronicle/chronicle_pencil_badge.png")
 const RewardMoteScene = preload("res://scenes/ui/annual_report/reward_mote.tscn")
@@ -24,7 +23,6 @@ signal begin_requested()
 
 var _art_clip: Control
 var _art: TextureRect
-var _wash: ColorRect
 var _kicker: Label
 var _title: Label
 var _rule: ColorRect
@@ -45,7 +43,6 @@ var _model: Dictionary = {}
 var _art_material: ShaderMaterial
 var _title_material: ShaderMaterial
 var _seal_material: ShaderMaterial
-var _wash_material: ShaderMaterial
 var _opening: Tween
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const TouchTapGuardScript := preload("res://scripts/ui/components/touch_tap_guard.gd")
@@ -91,19 +88,6 @@ func _build() -> void:
 	# 材质常驻：它不光做开场落墨，版画下沿"化进纸里"的羽化也在这里。
 	# 只在开场时才挂上去的话，关掉动效或开场结束就会露出一条硬直的下沿。
 	_art.material = _art_material
-
-	_wash = UIControlParts.color_rect()
-	_wash.color = Color(1, 1, 1, 1)
-	_wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wash_material = ShaderMaterial.new()
-	_wash_material.shader = CoverWashShader
-	_wash_material.set_shader_parameter("paper_color", UITokens.CHRONICLE_SHEET_LIGHT)
-	_wash_material.set_shader_parameter("axis", 1)
-	_wash_material.set_shader_parameter("strength", 0.98)
-	_wash_material.set_shader_parameter("feather", 0.42)
-	_wash_material.set_shader_parameter("edge_taper", 0.10)
-	_wash.material = _wash_material
-	add_child(_wash)
 
 	_kicker = _label("", UITokens.CHRONICLE_LABEL, UITokens.CHRONICLE_BRASS, "label")
 	add_child(_kicker)
@@ -269,7 +253,17 @@ func _apply_model() -> void:
 func _cover_texture() -> Texture2D:
 	var pencil_path := "res://assets/ui/annual_chronicle/chronicle_pencil_scene.png"
 	if ResourceLoader.exists(pencil_path):
-		return load(pencil_path) as Texture2D
+		var pencil := load(pencil_path) as Texture2D
+		if pencil == null:
+			return null
+		# 这张插画的非透明范围覆盖整张图。按逻辑尺寸保留原裁剪，避免 GPU 回读。
+		var current := _art.texture as AtlasTexture
+		if current != null and current.atlas == pencil:
+			return current
+		var full := AtlasTexture.new()
+		full.atlas = pencil
+		full.region = Rect2(Vector2.ZERO, pencil.get_size())
+		return full
 	var path := String(_model.get("art_path", "res://assets/ui/annual_chronicle/stone.png"))
 	var crop := path.trim_suffix(".png") + "_cutout.tres"
 	if ResourceLoader.exists(crop):
@@ -393,9 +387,6 @@ func _relayout() -> void:
 	_art_material.set_shader_parameter("fade_from", art_height + 1000.0)
 	_art_material.set_shader_parameter("fade_to", art_height + 1001.0)
 	_art_material.set_shader_parameter("noise_amount", 0.03)
-	_wash.position = Vector2.ZERO
-	_wash.size = Vector2.ZERO
-	_wash_material.set_shader_parameter("strength", 0.0)
 
 	# ── 依链式布局落位 ──
 	# 链：0 眉题 · 1 报头 · 2 短线 · 3 国名 · 4 印章 · [5 大数] · 末位 提示
@@ -531,7 +522,6 @@ func play_opening() -> void:
 	_seal_material.set_shader_parameter("press", 0.0)
 	_seal_material.set_shader_parameter("ring", 0.0)
 	_seal_material.set_shader_parameter("glint", -1.0)
-	_wash.modulate.a = 0.0
 	_rule.size = Vector2(0.0, _rule.size.y)
 	_country.modulate.a = 0.0
 	_kicker.modulate.a = 0.0
@@ -552,7 +542,6 @@ func play_opening() -> void:
 	_opening.tween_property(self, "modulate:a", 1.0, 0.18).set_delay(0.0)
 	_opening.tween_property(_art_material, "shader_parameter/bleed", 1.2, 0.62) \
 		.set_delay(0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_opening.tween_property(_wash, "modulate:a", 1.0, 0.44).set_delay(0.30).set_trans(Tween.TRANS_SINE)
 	_opening.tween_property(_kicker, "modulate:a", 1.0, 0.24).set_delay(0.44)
 	_opening.tween_property(_title_material, "shader_parameter/bleed", 1.2, 0.52) \
 		.set_delay(0.60).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -604,7 +593,6 @@ func finish_opening(clear_material: bool = true) -> void:
 
 
 func _settle_visuals() -> void:
-	_wash.modulate.a = 1.0
 	_kicker.modulate.a = 1.0
 	_country.modulate.a = 1.0
 	_title.modulate.a = 1.0

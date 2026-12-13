@@ -17,11 +17,12 @@ func _run() -> void:
 	if can_read_pixels:
 		await _weather()
 		await _lattices()
-		await _fog_quality_changes()
 	else:
 		print("SKIP numerical table readbacks require a graphical rendering device")
 		if OS.get_cmdline_user_args().has("--require-draw"):
 			_expect(false, "graphical rendering device required")
+	if DisplayServer.get_name() != "headless":
+		await _fog_quality_changes()
 	print("Render data tables: %d checks, %d failures" % [_checks, _failures])
 	quit(int(_failures != 0))
 
@@ -131,10 +132,11 @@ render_mode unshaded, blend_disabled;
 #include "res://shaders/include/cloud_noise.gdshaderinc"
 #include "res://shaders/include/fog_lattice.gdshaderinc"
 uniform vec2 seeds;
+uniform vec2 lattice_point;
 uniform float clock;
 void fragment() {
 	int x = int(FRAGCOORD.x);
-	vec2 p = vec2(25.0, -5.0);
+	vec2 p = lattice_point;
 	vec2 next = p + vec2(0.0, 1.0);
 	vec4 waves = vec4(water_hash32(p + seeds.x).x, water_hash32(p + seeds.y).x,
 		water_hash32(next + seeds.x).x, water_hash32(next + seeds.y).x);
@@ -146,6 +148,8 @@ void fragment() {
 }"""
 	var oracle = Table.new()
 	oracle.configure(root, Vector2i(2, 2), oracle_shader)
+	# Evaluate sin-based hashes on the device, matching the table rather than constant folding.
+	oracle.material.set_shader_parameter("lattice_point", Vector2(25.0, -5.0))
 	for cycle in [0, 4]:
 		var pair := Vector2(71.0 + cycle * 13.7, 76.0 + (cycle + 1) * 13.7)
 		water.material.set_shader_parameter("cycles", Vector4(cycle, cycle+1, 0, 0))
@@ -200,6 +204,22 @@ func _fog_quality_changes() -> void:
 		fog.set_visual_quality(2)
 		_expect(fog._density_table != null and fog._density_table != table,
 			"raising fog quality rebuilds the density table before the next draw")
+		var active := fog._density_table
+		fog.set_enabled(false)
+		_expect(fog._density_table == null and active.is_queued_for_deletion()
+			and fog._shader_mat.get_shader_parameter("fog_density_map") == null
+			and fog._shader_mat.get_shader_parameter("fog_cloud_detail") == null,
+			"disabled fog releases density and cloud bindings")
+		fog.set_visual_quality(0)
+		fog.set_visual_quality(2)
+		await process_frame
+		_expect(fog._density_table == null and not is_instance_valid(active),
+			"changing quality while disabled keeps the table released")
+		fog.set_enabled(true)
+		var restored := fog._density_table
+		await RenderingServer.frame_post_draw
+		_expect(restored != null and restored.get_texture().get_image().get_data() == reference.get_data(),
+			"re-enabled fog restores identical density on the first draw")
 		fog.queue_free()
 		await process_frame
 	DCFeatureFlags._debug_render_flags = previous_flags

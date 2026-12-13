@@ -129,7 +129,7 @@ bool NativeEconomyRuntime::reserve_preparing_family_expedition_cargo(
                 ? std::max<int64_t>(0, market_store().price[
                     market_store().index(market, good)]) : 0;
             int64_t cash = goods_cost(quantity, price, _saturation_count);
-            FamilyExpeditionProcurementContinuation &continuation =
+            EconomyExpeditionPurchase &continuation =
                 _family_expedition_procurement_continuation;
             bool purchased = false;
             if (continuation.active) {
@@ -285,7 +285,7 @@ bool NativeEconomyRuntime::reserve_preparing_family_expedition_cargo(
             bought_today = true;
             continue;
         }
-        const FamilyExpeditionProcurementContinuation &continuation =
+        const EconomyExpeditionPurchase &continuation =
             _family_expedition_procurement_continuation;
         if (continuation.active) return false;
         // A line refused after another line already spent today's allowance is
@@ -325,7 +325,7 @@ bool NativeEconomyRuntime::reserve_preparing_family_expedition_cargo(
 }
 
 bool NativeEconomyRuntime::advance_family_expedition_procurement(
-        FamilyExpeditionProcurementContinuation &c, std::string &error) {
+        EconomyExpeditionPurchase &c, std::string &error) {
     error.clear();
     if (!c.active) return true;
     if (_country_runtime == nullptr || !country_reads().economy_available()) {
@@ -546,7 +546,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
 }
 
 bool NativeEconomyRuntime::credit_family_expedition_procurement_merchants(
-        FamilyExpeditionProcurementContinuation &c, std::string &error) {
+        EconomyExpeditionPurchase &c, std::string &error) {
     while (c.merchant_cursor < c.living_merchants.size()) {
         const size_t index = c.merchant_cursor++;
         const int32_t slot = c.living_merchants[index];
@@ -607,7 +607,7 @@ bool NativeEconomyRuntime::settle_family_expedition_procurement_orphans(
     if (orphans.empty() || _simulation_host == nullptr) return true;
     size_t kept = 0;
     for (size_t i = 0; i < orphans.size(); ++i) {
-        FamilyExpeditionProcurementContinuation &c = orphans[i];
+        EconomyExpeditionPurchase &c = orphans[i];
         RuntimeEconomyAssetResult terminal;
         if (!_simulation_host->country_economy_asset_terminal_result(
                 c.pending_request_id, terminal)) {
@@ -654,11 +654,11 @@ bool NativeEconomyRuntime::settle_family_expedition_procurement_orphans(
 }
 
 bool NativeEconomyRuntime::start_family_expedition_procurement(
-        FamilyExpeditionProcurementContinuation &c,
+        EconomyExpeditionPurchase &c,
         int32_t expedition, int32_t source_cell, int32_t market,
         int32_t good, uint8_t cargo_flags, int64_t quantity, int64_t cash,
         std::string &error) {
-    c = NativeEconomyRuntime::FamilyExpeditionProcurementContinuation{};
+    c = EconomyExpeditionPurchase{};
     c.active = true;
     c.phase = 1;
     c.expedition = expedition;

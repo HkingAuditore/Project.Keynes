@@ -24,7 +24,14 @@ constexpr uint32_t RUNTIME_ECONOMY_ECP2_ABI_VERSION = 4u;
 // 65: OWNED_PROCUREMENT_BLOCK v2 persists multi-good era procurement candidates.
 // 66: SAVE_SECTION_MARKETS persists market_district_id and market_anchor_cell (PKEC67).
 // 67: multi-effect family founding candidates and multi-row founding effects (PKEC68).
-constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 67;
+// 68: household frontier continuation in the PKEC69 header.
+// 69: PKEC70 requires the startup-demand continuation in the cadence footer.
+// 70: PKEC71 preserves the sparse investment fallback across cold loads.
+// 71: PKEC72 carries the incumbent investment quotes in the cadence footer.
+// 72: PKEC73 includes the four pre-epoch trade scan observations.
+// 73: PKEC74 persists expedition procurement in the cadence footer.
+// 74: PKEC75 preserves independent family EVENT_ONCE subscriptions.
+constexpr int32_t RUNTIME_ECONOMY_ECP2_SCHEMA_VERSION = 74;
 
 enum EconomyEcp2Domain : uint32_t {
     ECP2_DOMAIN_ENVELOPE = 1u << 0,

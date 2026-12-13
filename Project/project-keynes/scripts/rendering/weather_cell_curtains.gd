@@ -1,6 +1,7 @@
 extends RefCounted
 ## Rain and snow batches keep the original cell order, seeds and wrap copies.
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 const CURTAIN_SHADER_PATH := "res://shaders/weather_cell_curtain.gdshader"
 const _CURTAIN_PATCH_SCALE := 1.45
 # MultiMesh 2D transforms use eight floats followed by four custom floats.
@@ -54,8 +55,7 @@ func load_materials(layer_count: int, shader_prefix: String) -> bool:
 	if not shader_prefix.is_empty():
 		var src: String = shader.code
 		if not src.begins_with("#define"):
-			shader = shader.duplicate() as Shader
-			shader.code = "%s%s" % [shader_prefix, src]
+			shader = WarmedShaders.variant(shader_prefix + src, shader)
 	# [parallax-rain] 清空旧材质，按层数重建
 	materials.clear()
 	for layer_idx in range(layer_count):

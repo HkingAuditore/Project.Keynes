@@ -55,8 +55,8 @@ func _ensure_cell_board(host) -> void:
 			if host._map_overlay_toolbar != null:
 				host._map_overlay_toolbar.set_board_obscured(board.visible)
 			layout.sync_board_avoidance())
-		host.get_viewport().size_changed.connect(func() -> void:
-			layout._layout_cell_board())
+		# GameUIManager already routes window resizes through the top bar and
+		# right panel layouts. Both update the board with the new safe area.
 		if host._cell_hover_card != null:
 			board.on_hover_cell_changed(host._cell_hover_card.current_cell_index())
 	layout._layout_cell_board()

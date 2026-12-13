@@ -1,4 +1,6 @@
 extends RefCounted
+
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
 const ShaderVariants = preload("res://scripts/rendering/renderer_shader_variants.gd")
 const ActivityLighting = preload("res://scripts/rendering/renderer_activity_lighting.gd")
 const RendererCloudShadowBinding = preload("res://scripts/rendering/renderer_cloud_shadow_binding.gd")
@@ -38,8 +40,12 @@ static func _web_weather_layer_draw_allowed(host) -> bool:
 	if not host.PK_WEB_ENABLE_WEATHER_LAYER:
 		return false
 	var q: int = host._weather_layer._weather_quality() if host._weather_layer != null else host.visual_quality
-	var min_q: int = 2 if DCFeatureFlags.is_mobile_web() else 1
-	return q >= min_q or host._mobile_quality_tier_define == "MOBILE_QUALITY_HIGH"
+	return web_weather_visible(q, DCFeatureFlags.is_mobile_web()) \
+		or host._mobile_quality_tier_define == "MOBILE_QUALITY_HIGH"
+
+
+static func web_weather_visible(detail: int, mobile_web: bool) -> bool:
+	return detail >= (2 if mobile_web else 1)
 
 
 ## 上一次推给天气层的门状态（只用于首帧/切档时打一行诊断）。
@@ -361,11 +367,10 @@ static func _create_water_quad(host, prefix: String, kind: String) -> void:
 	if shader == null:
 		push_warning("HexRenderer: water pass shader missing at %s" % water_path)
 		return
-	var variant = shader.duplicate() as Shader
 	# tiled 与否必须与 world_map 用同一个宏（visual_tile_sampling 据此在
 	# sampler2D / sampler2DArray 之间二选一）；quality / texture-budget / WATER_ONLY
 	# 已在 prefix 里。紧凑水面程序再追加自己的 WATER_PASS_PREFIX（字节契约）。
-	variant.code = prefix + ("" if world_map_based else WATER_PASS_PREFIX) + shader.code
+	var variant := WarmedShaders.variant(prefix + ("" if world_map_based else WATER_PASS_PREFIX) + shader.code, shader)
 	# 编译自检：shader 语言层编不过时 get_shader_uniform_list() 返回空。桌面/移动
 	# 此时**整条拆分回退单 program**（不能只回退一半：陆地 program 此时不带水面分支，
 	# 只回退水会露出空洞）。Web 维持既有降级：不建第二 pass，屏幕是 pass 1 的暗海蓝

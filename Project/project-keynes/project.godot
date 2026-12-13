@@ -28,6 +28,10 @@ file_logging/enable_file_logging=true
 file_logging/max_log_files=10
 file_logging/enable_file_logging.template=true
 
+[compression]
+
+formats/zstd/compression_level.editor_hint=19
+
 [display]
 
 window/size/viewport_width=1600
@@ -39,11 +43,11 @@ window/handheld/quit_on_go_back=false
 
 [editor]
 
-run/main_run_args="--use_data_core --use_data_core_weather"
+run/main_run_args="--use_data_core --use_data_core_weather --country-ai-guarded"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/climate_profile_inspector/plugin.cfg", "res://addons/loading_prebake/plugin.cfg", "res://addons/keynes_audio_export/plugin.cfg", "res://addons/keynes_material_studio/plugin.cfg")
+enabled=PackedStringArray("res://addons/climate_profile_inspector/plugin.cfg", "res://addons/loading_prebake/plugin.cfg", "res://addons/narrative_art_export/plugin.cfg", "res://addons/keynes_audio_export/plugin.cfg", "res://addons/keynes_material_studio/plugin.cfg")
 
 [input]
 
@@ -108,6 +112,7 @@ rendering/map_tiles/weather_cell_field_enabled=true
 
 [rendering]
 
+gl_compatibility/item_buffer_size.web=4096
 rendering_device/driver.windows="d3d12"
 textures/vram_compression/import_etc2_astc=true
 rendering_device/driver.ios.coast_pan="metal"

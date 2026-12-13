@@ -19,8 +19,8 @@ var _fog_bounds: Rect2
 var _uses_blit: bool
 var _terrain_canvas_transform: Transform2D
 
-var _land_draw := TerrainFogMesh.DrawCommand.new()
-var _water_draw := TerrainFogMesh.DrawCommand.new()
+var _land_draw := TerrainFogMesh.DrawCommand.new(OS.has_feature("web"))
+var _water_draw := TerrainFogMesh.DrawCommand.new(OS.has_feature("web"))
 var _land_source: Mesh
 var _water_source: Mesh
 var _land_cut: Mesh

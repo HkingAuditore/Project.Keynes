@@ -14,6 +14,10 @@
 
 #include "res://shaders/include/fog_memory.gdshaderinc"
 
+// WebGL canvas programs reserve units 9 and 10 for 2D specular and normal maps.
+// Keep both crown arrays ahead of the variable terrain, style and lighting samplers.
+#include "res://shaders/include/vegetation_forms.gdshaderinc"
+
 uniform sampler2D dyn_lut : filter_nearest, repeat_disable;
 uniform sampler2D eco_lut : filter_nearest, repeat_disable;
 // [veg-fog-knowledge 2026-11-18] A 通道 = 知识度 k（0 未探索 / 0.5 已探索未可见 /
@@ -144,7 +148,6 @@ vec4 detail_style_param(float style_id, float slot) {
 #endif
 #include "res://shaders/include/world_lighting_field.gdshaderinc"
 #include "res://shaders/include/vegetation_climate.gdshaderinc"
-#include "res://shaders/include/vegetation_forms.gdshaderinc"
 
 vec2 shrub_macro_normal(vec2 uv) {
 	vec2 macro_xy = (visual_sample_terrain_normal(uv).rg * 2.0 - 1.0)
@@ -518,7 +521,12 @@ void vertex() {
 #ifdef PK_VEG_NEAR_MIN
 	terrain_shading = veg_shade_quality >= 1;
 #endif
-	if (terrain_shading && terrain_normal_tex_bound && !pixel_terrain) {
+	bool center_normal = terrain_shading && !pixel_terrain;
+#ifdef PK_MOBILE_HIGH_SLIM
+	// Keep a single canopy anchor without enabling the five height taps for valley AO.
+	center_normal = center_normal || (veg_shade_quality >= 2 && canopy);
+#endif
+	if (center_normal && terrain_normal_tex_bound) {
 		terrain_n = shrub_macro_normal(uv);
 	}
 	if (terrain_shading && veg_shade_quality >= 2 && terrain_valley_ao_strength > 0.0 && !gi_lut_bound) {
@@ -716,6 +724,8 @@ void fragment() {
 	use_shading = false;
 #elif defined(PK_VEG_NEAR_MIN)
 	use_shading = use_shading && veg_shade_quality >= 1;
+#elif defined(PK_MOBILE_HIGH_SLIM)
+	use_shading = use_shading && veg_shade_quality >= 2 && (veg_form_follows_ground(form) || veg_form_is_canopy(form));
 #elif defined(PK_SKIP_VEGETATION_SHADING)
 	use_shading = use_shading && veg_shade_quality >= 2 && veg_form_follows_ground(form);
 #endif

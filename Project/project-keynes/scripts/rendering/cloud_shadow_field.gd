@@ -8,7 +8,9 @@ signal lighting_tuning_changed()
 const FIELD_SHADER_PATH := "res://shaders/cloud_shadow_field.gdshader"
 const COMPOSITE_SHADER_PATH := "res://shaders/cloud_shadow_composite.gdshader"
 const DEBUG_SHADER_PATH := "res://shaders/cloud_shadow_debug.gdshader"
-const CLOUD_NOISE_TEXTURE_PATH := "res://assets/textures/cloud_shadow/cloud_noise_rgba.res"
+# Material Studio mirrors the authored noise scale. NativeCloudShadowField builds
+# its own periodic LUT and never samples the legacy GPU noise or base textures.
+const AUTHORED_NOISE_WIDTH := 1024.0
 const WEATHER_CURTAIN_LUT_PAIR := &"weather_curtain_lut_pair"
 const FIELD_UPDATE_HZ := 60.0
 const MOBILE_FIELD_UPDATE_HZ := 20.0
@@ -68,7 +70,6 @@ var _last_step_frame := -1
 var _step_count := 0
 var _weather_bytes_dirty := true
 var _warned_missing_native := false
-static var _noise_texture_cache: Texture2D = null
 
 # Retained as the MaterialSyncHub authoring mirror so Material Studio controls,
 # reset, and live parameter sync keep working without any SubViewport RT.
@@ -349,7 +350,6 @@ func _process(delta: float) -> void:
 		_commit_interval_usec = publication.x
 		_interval_pending = publication.y > 0.5
 		_sync_weather_sources(false)
-		_sync_wind_lut(false)
 		_weather_bytes_dirty = true
 		_mark_dirty()
 	if not _map_drawn:
@@ -612,25 +612,12 @@ func _configure_geometry() -> void:
 		_debug_quad.mesh = mesh
 
 
-static func _shared_noise_texture() -> Texture2D:
-	if _noise_texture_cache != null:
-		return _noise_texture_cache
-	var image := ResourceLoader.load(
-		CLOUD_NOISE_TEXTURE_PATH, "Image", ResourceLoader.CACHE_MODE_IGNORE) as Image
-	if image == null:
-		return null
-	_noise_texture_cache = ImageTexture.create_from_image(image)
-	return _noise_texture_cache
-
-
 func _push_noise_texel_world() -> void:
 	if _field_material == null:
 		return
-	var texture := _shared_noise_texture()
-	var width := float(texture.get_width()) if texture != null else 512.0
 	var period := maxf(_wrap_period_x, 1.0) / maxf(round(float(MaterialSyncHub.get_param(
 		&"cloud_shadow_field", &"cloud_shadow_tile_repeat", 1.0))), 1.0)
-	_field_material.set_shader_parameter("cloud_noise_texel_world", period / maxf(width, 1.0))
+	_field_material.set_shader_parameter("cloud_noise_texel_world", period / AUTHORED_NOISE_WIDTH)
 
 
 func _sync_weather_sources(force: bool) -> void:
@@ -671,11 +658,8 @@ func _sync_wind_lut(force: bool) -> void:
 
 
 func _mark_dirty() -> void:
+	# Wind and weather may publish together. Consume both in one _process step.
 	_dirty = true
-	if _map_drawn and _world != null and _has_weather_source and _native_configured:
-		if _weather_bytes_dirty:
-			_push_weather_and_wind_to_native(false)
-		_step_field_now(0.0, 0.0)
 
 
 func _update_visibility() -> void:

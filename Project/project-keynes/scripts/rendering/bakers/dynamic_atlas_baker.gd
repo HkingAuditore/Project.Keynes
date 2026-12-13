@@ -336,7 +336,7 @@ static func prewarm_dynamic_axis_caches(baker: MapBaker, map: MapData, world: Wo
 	var pix_count := W * H
 	if pix_count <= 0:
 		return
-	if world.cell_pixel_lists.is_empty():
+	if not world.has_cell_pixel_lists():
 		return
 	if world.cover_buffer.size() != pix_count or world.vegetation_buffer.size() != pix_count \
 			or world.biome_buffer.size() != pix_count:

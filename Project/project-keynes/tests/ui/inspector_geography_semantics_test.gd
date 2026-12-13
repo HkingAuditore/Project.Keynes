@@ -40,6 +40,24 @@ func _initialize() -> void:
 			or String(vegetation.get("value", "")) != "热带季雨林":
 		failures.append("vegetation axis is not rendered as current vegetation")
 
+	# Inland depression below sea level must not be labeled as shallow sea ("浅海").
+	var depression := HexCell.new(0, 0)
+	depression.index = 0
+	depression.terrain = TerrainType.TERRAIN.PLAIN
+	depression.landform = LandformType.LF.PLAIN
+	depression.elevation = 0.45
+	view_model.set_context(map, null, null, null, 0.50, 22.0)
+	var dep_model := view_model.build(depression)
+	var dep_geo: Dictionary = dep_model.get("categories", {}).get("geography", {})
+	var dep_phys := _find_section(dep_geo.get("sections", []), "physical_geography")
+	var dep_elev_gauge := _find_metric(dep_phys.get("gauges", []), "geography_elevation_gauge")
+	if String(dep_elev_gauge.get("value_text", "")) != "内陆洼地":
+		failures.append("inland depression below sea level labeled as '%s' instead of '内陆洼地'" % String(dep_elev_gauge.get("value_text", "")))
+	if view_model._elevation_band(0.45, 0.50, true) != "浅海":
+		failures.append("water cell below sea level should remain '浅海'")
+	if view_model._elevation_band(0.65, 0.50, true) != "内陆水域":
+		failures.append("water cell above sea level should be '内陆水域'")
+
 	if failures.is_empty():
 		print("[inspector-geography-semantics] PASS")
 		quit(0)

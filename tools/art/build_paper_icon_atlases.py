@@ -59,7 +59,7 @@ def main():
     manifest = json.loads((ASSETS / 'manifest.json').read_text(encoding='utf-8'))
     # Generation sometimes compacts unused final rows. Record the actual layout.
     layout_rows = {'goods_04': 5, 'professions_02': 4}
-    bindings = []
+    bindings = {}
     for sheet in manifest['sheets']:
         name = sheet['name']
         image = Image.open(ASSETS / (name + '.png'))
@@ -88,9 +88,17 @@ def main():
                     '[resource]\natlas = ExtResource("1")\n'
                     'region = Rect2(%s)\nfilter_clip = true\n' % ', '.join(map(str, region)))
             (ASSETS / filename).write_text(text, encoding='utf-8')
-            bindings.append(f'\t&"{key}": preload("res://assets/icons/paper/{filename}"),')
-    CATALOG.write_text('extends RefCounted\n\n\nconst PAPER_TEXTURES := {\n'
-        + '\n'.join(bindings) + '\n}\n', encoding='utf-8')
+            # Silver cells remain in the source sheets but are not registered goods.
+            if key not in ('good.silver', 'resource.silver'):
+                bindings[key] = filename
+    # Hand-cropped UI entries are maintained outside the generated sheet grid.
+    for key in ('action.rename', 'population.crowd'):
+        filename = key.replace('.', '_') + '.tres'
+        if not (ASSETS / filename).is_file():
+            raise FileNotFoundError(filename)
+        bindings.setdefault(key, filename)
+    CATALOG.write_text('extends RefCounted\n\n\nconst FILES := {\n'
+        + '\n'.join(f'\t&"{key}": "{filename}",' for key, filename in bindings.items()) + '\n}\n', encoding='utf-8')
     (ASSETS / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print('Created %d semantic AtlasTextures from %d original generated PNGs.' % (len(bindings), len(manifest['sheets'])))
 

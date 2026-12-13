@@ -87,6 +87,7 @@
         // it in the same units before applying the EMA so upstream demand is
         // not lost when the household component is small or zero.
         int64_t business_desired = 0;
+        int64_t business_shortfall = 0;
         int64_t total_nonhousehold = 0;
         const int32_t m_cell_begin = _market_cell_offsets[market];
         const int32_t m_cell_end = _market_cell_offsets[market + 1];
@@ -98,6 +99,12 @@
                 business_desired = saturating_add(
                     business_desired,
                     std::max<int64_t>(0, _epoch_desired_business_demand[member_sig]),
+                    sat);
+            }
+            if (member_sig < static_cast<int32_t>(_epoch_business_shortfall.size())) {
+                business_shortfall = saturating_add(
+                    business_shortfall,
+                    std::max<int64_t>(0, _epoch_business_shortfall[member_sig]),
                     sat);
             }
             if (member_sig < static_cast<int32_t>(_epoch_nonhousehold_withdrawals.size())) {
@@ -132,11 +139,15 @@
                     mul_div_sat(observed_daily, alpha, Q16_ONE, sat), sat), market_mutation_sink());
             }
         }
-        // Price shortage uses funded effective demand (household funded +
-        // desired business demand) so unaffordable wish demand cannot push
-        // prices up while shelf stock goes unsold.
+        // Price shortage uses funded effective shortfall (household stock
+        // shortfall + funded business procurement shortfall) over total demand
+        // so industrial goods surface real shortages while unaffordable wish
+        // demand cannot inflate prices over unsold shelf stock.
+        const int64_t total_shortfall = saturating_add(
+            std::max<int64_t>(0, good_stock_shortfall[good]),
+            business_shortfall, sat);
         const int64_t shortage = total_demand <= 0 ? 0 : std::clamp<int64_t>(
-            mul_div_sat(good_stock_shortfall[good], Q16_ONE, total_demand, sat),
+            mul_div_sat(total_shortfall, Q16_ONE, total_demand, sat),
             0, Q16_ONE);
         market_store().last_shortage_q16.write_scalar(idx, static_cast<uint16_t>(
             std::min<int64_t>(Q16_ONE - 1, shortage)), market_mutation_sink());

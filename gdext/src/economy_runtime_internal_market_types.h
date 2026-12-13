@@ -491,6 +491,7 @@
         int64_t total_q16 = 0;
         int64_t change_q16 = 0;
         int64_t adjustment_anchor_price = 1;
+        int64_t cost_anchor_price = 0;
         int64_t inactive_reversion_alpha_q16 = 0;
     };
 

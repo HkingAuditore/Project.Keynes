@@ -57,6 +57,7 @@
         int64_t revenue = 0;
         bool inputs_available = true;
         bool hard_input_market_available = true;
+        bool has_hard_input = false;
         for (int32_t i = 0; i < type.input_count; ++i) {
             const ProductionInput &item = _building_inputs[type.input_begin + i];
             // Soft inputs add a productivity bonus on top of the base recipe,
@@ -65,6 +66,7 @@
             // so billing a soft input would charge for a bonus never counted.
             if (std::clamp<int64_t>(item.required_q16, 0, Q16_ONE) < Q16_ONE)
                 continue;
+            has_hard_input = true;
             int64_t best_effective_price = std::numeric_limits<int64_t>::max();
             for (int32_t c = item.candidate_begin;
                  c < item.candidate_begin + item.candidate_count; ++c) {
@@ -264,8 +266,16 @@
         // Active lots forecast from committed cash receipts. Suspended lots keep
         // the nameplate counterfactual above: in-kind self-employment often has
         // zero market/bullion receipts, and observing that zero would make every
-        // restart margin fail after owners are shed.
-        if (observed_capacity && group.operating_state != 1) {
+        // restart margin fail after owners are shed. Similarly, if a tiny probe
+        // run had 100% of its output retained by owners (zero units offered for
+        // sale), zero market receipts observed nothing about market sellability.
+        const int64_t last_retained = std::max<int64_t>(
+            0, group.last_output - group.last_sold - group.last_discarded);
+        const bool fully_retained_zero_sale =
+            group.last_output > 0 && group.last_sold <= 0 &&
+            last_retained >= group.last_output;
+        if (observed_capacity && group.operating_state != 1 &&
+            !fully_retained_zero_sale) {
             // Installed groups forecast from the previous committed receipt,
             // normalized by the observed workforce-capacity-days. A zero
             // receipt therefore remains zero; it cannot fall back to a stale
@@ -306,13 +316,32 @@
                     _building_planned_capacity_before_climate_q16[group_index],
                     0, Q16_ONE)
                 : Q16_ONE;
+            // For hard-input buildings, execution can be throttled below the
+            // planned/workforce scale by scarce input stock or working capital.
+            // Normalize realized sales by pre-climate executed activity so
+            // input-limited revenue is compared against full-capacity input
+            // cost on the same basis, while preserving climate penalties and
+            // low sell-through (where last_capacity_q16 stays high).
+            int64_t observed_activity_q16 = previous_plan_q16;
+            if (has_hard_input && group.last_capacity_q16 > 0) {
+                if (prior_climate_capacity_q16 > 0) {
+                    const int64_t executed_before_climate_q16 =
+                        std::clamp<int64_t>(mul_div_sat(
+                            std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE),
+                            Q16_ONE, prior_climate_capacity_q16, _saturation_count),
+                            0, Q16_ONE);
+                    observed_activity_q16 = previous_plan_q16 > 0
+                        ? std::min(previous_plan_q16, executed_before_climate_q16)
+                        : executed_before_climate_q16;
+                }
+            }
             // A zero plan observed nothing about prices; a tiny probe floor
             // is capped so one noisy sale cannot be amplified without bound.
-            const int64_t chosen_activity_share_q16 = previous_plan_q16 > 0 &&
+            const int64_t chosen_activity_share_q16 = observed_activity_q16 > 0 &&
                     observed_workforce_q16 > 0 &&
-                    previous_plan_q16 < observed_workforce_q16
+                    observed_activity_q16 < observed_workforce_q16
                 ? std::max<int64_t>(Q16_ONE / 32, mul_div_sat(
-                    previous_plan_q16, Q16_ONE, observed_workforce_q16,
+                    observed_activity_q16, Q16_ONE, observed_workforce_q16,
                     _saturation_count))
                 : Q16_ONE;
             full_capacity_revenue = group.last_observed_capacity_days_q16 > 0
@@ -521,8 +550,11 @@
                     }
                 }
             }
+            const bool probe_retained_false_loss =
+                fully_retained_zero_sale && full_capacity_revenue > operating;
             const bool realized_severe_loss =
                 (settled_production && !positive_self_employment &&
+                 !probe_retained_false_loss &&
                  realized_after_tax_margin <= _building_severe_loss_threshold_q16.get()) ||
                 resource_depleted;
             if (realized_severe_loss) {

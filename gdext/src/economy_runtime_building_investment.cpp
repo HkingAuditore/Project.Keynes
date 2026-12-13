@@ -513,11 +513,14 @@ bool NativeEconomyRuntime::investment_prepare_cell(
                     _saturation_count);
         }
     });
+    // Trigger employment catch-up once unemployment exceeds a 10% frictional
+    // baseline (previously 25%, which stranded cells on a 20-25% jobless plateau).
+    const int64_t frictional_unemployment = cell_population / 10;
     employment_gap = std::max<int64_t>(
-        0, cell_unemployed - cell_population / 4);
+        0, cell_unemployed - frictional_unemployment);
     cell_request = {};
     cell_request.reason = cell_population > 0 &&
-            cell_unemployed > cell_population / 4
+            cell_unemployed > frictional_unemployment
         ? INVESTMENT_REQUEST_EMPLOYMENT_CATCHUP
         : INVESTMENT_REQUEST_ORDINARY_EXPANSION;
     cell_request.demand_pressure = employment_gap;

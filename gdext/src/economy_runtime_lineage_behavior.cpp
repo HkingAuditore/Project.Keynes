@@ -1,5 +1,6 @@
 #include "economy_cost_probe.h"
 #include "economy_effect_forward.h"
+#include "effect_api.h"
 #include "economy_runtime.h"
 #include "economy_hash.h"
 #include "runtime_switch_registry.h"
@@ -459,8 +460,9 @@ int32_t NativeEconomyRuntime::family_consumption_factor_q16(
                 sat), sat);
     }
     int64_t factor = mul_div_sat(weighted, 1, population, sat);
-    const size_t city_index = static_cast<size_t>(std::max(0, cell)) *
-        _need_ids.size() + static_cast<size_t>(std::max(0, need_id));
+    const size_t row = _epoch_cell_need_consumption_factor_q16.size() == _need_ids.size()
+        ? 0 : static_cast<size_t>(std::max(0, cell));
+    const size_t city_index = row * _need_ids.size() + static_cast<size_t>(std::max(0, need_id));
     if (cell >= 0 && cell < _cell_count.get() && need_id >= 0 &&
         need_id < static_cast<int32_t>(_need_ids.size()) &&
         city_index < _epoch_cell_need_consumption_factor_q16.size()) {
@@ -503,8 +505,9 @@ int32_t NativeEconomyRuntime::family_good_consumption_factor_q16(
         }
     }
     int64_t factor = mul_div_sat(weighted, 1, population, sat);
-    const size_t city_index = static_cast<size_t>(std::max(0, cell)) *
-        _good_ids.size() + static_cast<size_t>(good_id);
+    const size_t row = _epoch_cell_good_consumption_factor_q16.size() == _good_ids.size()
+        ? 0 : static_cast<size_t>(std::max(0, cell));
+    const size_t city_index = row * _good_ids.size() + static_cast<size_t>(good_id);
     if (cell >= 0 && cell < _cell_count.get() && city_index <
             _epoch_cell_good_consumption_factor_q16.size()) {
         factor = mul_div_sat(factor,
@@ -585,6 +588,7 @@ void NativeEconomyRuntime::add_family_effect_binding(
         _family_effect_binding_by_instance.find(binding.instance_id) !=
             _family_effect_binding_by_instance.end())
         return;
+    binding.independent_event = effect_api::independent_family_event(_effect_runtime, binding.definition_key);
     const size_t index = _family_effect_bindings.size();
     _family_effect_bindings.push_back(std::move(binding));
     const FamilyEffectBinding &stored = _family_effect_bindings.back();

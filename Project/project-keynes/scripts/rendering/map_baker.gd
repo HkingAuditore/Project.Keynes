@@ -60,6 +60,8 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	_init_noise(seed_val)
 
 	MapBakeCacheReset.reset_for_bake(self)
+	_ocean_pixel_to_cell_idx = PackedInt32Array()
+	_ocean_pixel_cache_key = []
 
 	var world := WorldData.new()
 	world.world_bounds = compute_world_bounds(map.width, map.height, hex_size)
@@ -93,6 +95,9 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 		print("  geometry fields (fused C++): %dms" % (Time.get_ticks_msec() - t))
 	else:
 		InitialTerrainBake.bake_geometry_fallback(self, map, world, hex_size, seed_val, pix_count, t)
+
+	if OS.has_feature("web"):
+		world.compact_native_latitude_rows()
 
 	# 风/洋流/上升流像素 buffer：先在 hex 域求解物理场，再把 per-cell 真值
 	# 光栅化回 vector_atlas，供主地图海洋 tint / 水面风驱细节和 WeatherLayer advection 消费。
@@ -144,7 +149,10 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 		world.biome_buffer, world.vegetation_buffer, world.cover_buffer,
 		world.derived_size, null, world, map
 	)
-	InitialTerrainBake.bake_horizon(self, world, hex_size)
+	# Keep the CPU inputs only until the non-tiled array is built. A local
+	# reference cannot leak into a later generation or another map.
+	var surface := DCAtlasEncoders.SurfaceInputs.new()
+	InitialTerrainBake.bake_horizon(self, world, hex_size, surface)
 	prewarm_dynamic_axis_caches(map, world)
 	stage_progress.emit("encode", 0.93)
 	await _yield_generation_frame()
@@ -164,23 +172,14 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 		"wrap_period_x":world.wrap_period_x,"hex_size":hex_size,
 		"min_detail":TERRAIN_DETAIL_BAKE_MIN,"max_detail":TERRAIN_DETAIL_BAKE_MAX}, _loading_frames)
 	if not bool(detail_payload.get("fallback",true)):
-		world.terrain_detail_tex = DCAtlasEncoders.encode_r8_tex(detail_payload.data,world.derived_size,world.terrain_detail_tex,_world_ext)
+		world.terrain_detail_tex = DCAtlasEncoders.encode_r8_tex(
+			detail_payload.data, world.derived_size, world.terrain_detail_tex, _world_ext, surface)
 	else:
 		world.terrain_detail_tex = TerrainBakerScript.rebake_terrain_detail_texture(world,hex_size,_detail_noise,_ridge_noise,_world_ext,TERRAIN_DETAIL_BAKE_MIN,TERRAIN_DETAIL_BAKE_MAX)
-	# [terrain-web-baked-surface 2026-11-01 / -A 2026-11-01 / -B 2026-11-01] 静态地表
-	# normal/relief/detail/occluder 的最终来源：
-	#   ① tiled 桌面：visual_tiles 的 normal/relief/detail/water 数组（tiled 烘焙时已上传）→
-	#      非 tiled 字段（2D normal / surface array）置 null；
-	#   ② Web 全部档位 / 桌面 legacy 回退：整图单 tile native pass 烘 normal+relief，
-	#      上传 2D terrain_normal_tex（其它层用）+ 固定 7 层 terrain_surface_tex（主地形与
-	#      水面程序共用：layer0=normal / 1=relief / 2=detail / 3=occluder ids /
-	#      4=edge_distance / 5=edge_neighbor+water_depth / 6=boundary_warp，[cell-field
-	#      2026-11-18] 6 → 7）；layer4/5/6 直接取自同一 bundle；
-	#   ③ 单 tile 也失败：旧 RG8 粗法线兜底 —— 扩成 RGBA8（BA=128=0 坡度）2D + 7 层中性
-	#      array（relief/detail=0x80、occluder=0xFF、edge 距离=1.0、次生 id=0xFFFF、
-	#      warp=0x80 零偏移）：
-	#      shader 走完整路径但细节/次生混合为 0，等价于原来的"仅粗法线"，
-	#      绝不回退运行期高度差分。
+	# 桌面分块烘焙使用 visual_tiles，Web 和旧版桌面共用整图单块烘焙。
+	# 地表数组的前七层依次为法线、浮雕、细节、遮挡物、边界距离、邻居与水深、边界扭曲。
+	# 共享光照还可附带地平线层。具体布局由 SurfaceBaker 维护。
+	# 单块失败时上传粗法线和中性地表层，水深由原始 R8 缓冲补齐。
 	var tiled_ok: bool = await _bake_visual_tiles(map, world, hex_size, seed_val, visual_generation_id)
 	if tiled_ok:
 		# 数组路径已经带 normal/relief：非 tiled 字段必须为 null（避免白占显存，shader 也不会读）。
@@ -197,9 +196,14 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 		if _loading_frames != null and _loading_frames.canceled:
 			return null
 		var legacy_surface_ok: bool = await _bake_legacy_static_surface(
-			map, world, hex_size, seed_val, visual_generation_id)
+			map, world, hex_size, seed_val, visual_generation_id, surface)
 		if not legacy_surface_ok:
 			await InitialTerrainBake.bake_legacy_surface_fallback(self, world, hex_size)
+	surface = null
+	# Web has no tiled rebake cache. The single-tile bundle owns its own warp
+	# layer, and the shader still reads the range and binding metadata.
+	if OS.has_feature("web") and not tiled_ok:
+		retire_web_surface_inputs(world)
 	stage_progress.emit("encode", 0.96)
 	await _yield_generation_frame()
 	if _loading_frames != null and _loading_frames.canceled:
@@ -212,30 +216,12 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	# 不绑定不会渲染异常（hex_renderer 也已改为仅在 debug 开启时 set_shader_parameter）。
 	world.upwelling_tex = null
 	# v10.noise-pack：共享 RGBA 噪声包（首次调用时 lazy 烘焙，之后所有 world 复用同一张）
-	await prepare_shared_materials_async(_loading_frames)
+	world.terrain_material_deferred = _defer_terrain_materials()
+	await prepare_shared_materials_async(_loading_frames, not world.terrain_material_deferred)
 	if _loading_frames != null and _loading_frames.canceled:
 		return null
 	world.noise_tex = get_or_build_shared_noise_tex()
-	# [terrain-material-tiles] Shared static material array. B 方案起固定 5 层
-	# （0..3 原材质族 + 4=micro，见 _build_terrain_material_tex）。A missing import /
-	# unsupported array allocation / mipmap failure is non-fatal: the renderer keeps
-	# terrain_material_tex_bound=false and uses the old 2D micro path.
-	var terrain_material_size := _terrain_material_size()
-	if _terrain_materials_supported():
-		world.terrain_material_tex = get_or_build_shared_terrain_material_tex(terrain_material_size)
-	else:
-		world.terrain_material_tex = null
-		_shared_terrain_material_error_by_size[terrain_material_size] = "unsupported"
-	world.terrain_material_tex_bound = world.terrain_material_tex != null
-	if world.terrain_material_tex_bound:
-		# e2e 对账用：material array 层数（B 方案期望 5；micro 源缺失时会退回 4 层）。
-		print("[terrain-material-tiles] layers=%d target=%d micro_layer=%d" % [
-			world.terrain_material_tex.get_layers(),
-			terrain_material_size,
-			TERRAIN_MATERIAL_MICRO_LAYER if world.terrain_material_tex.get_layers() >= 5 else -1])
-	else:
-		print("[terrain-material-tiles] disabled (%s)" %
-			shared_terrain_material_error(terrain_material_size))
+	_bind_terrain_materials(world)
 	stage_progress.emit("encode", 0.98)
 	await _yield_generation_frame()
 	if _loading_frames != null and _loading_frames.canceled:
@@ -323,8 +309,9 @@ func _bake_visual_tiles(map: MapData, world: WorldData, hex_size: float,
 		seed_val: int, generation_id: int) -> bool:
 	return await SurfaceBakerScript._bake_visual_tiles(self, map, world, hex_size, seed_val, generation_id)
 func _bake_legacy_static_surface(map: MapData, world: WorldData, hex_size: float,
-		seed_val: int, generation_id: int) -> bool:
-	return await SurfaceBakerScript._bake_legacy_static_surface(self, map, world, hex_size, seed_val, generation_id)
+		seed_val: int, generation_id: int, surface: DCAtlasEncoders.SurfaceInputs) -> bool:
+	return await SurfaceBakerScript._bake_legacy_static_surface(
+		self, map, world, hex_size, seed_val, generation_id, surface)
 # [cell-field 2026-11-18] 6 → 7：新增 layer6 = boundary_warp（RG=边界扭曲场 xy 的 RG8
 # 编码，BA 预留）。层序契约见 surface_baker.gd 的 SURFACE_ARRAY 注释块与
 # docs/plans/terrain-cell-field-contract.md §4.2；shader 侧按 get_layers() 推
@@ -766,3 +753,11 @@ func cancel_loading_work() -> void:
 	_visual_tile_generation_id += 1
 	if _world_ext != null:
 		_world_ext.cancel_all_loading_tasks()
+
+
+# Called after the single-tile upload or its fallback, never during a tiled rebake.
+func retire_web_surface_inputs(world: WorldData) -> void:
+	_baseline_procedural_height = PackedFloat32Array()
+	world.boundary_warp_buf = PackedByteArray()
+	if world.water_depth_tex != null:
+		world.water_depth_buffer = PackedByteArray()

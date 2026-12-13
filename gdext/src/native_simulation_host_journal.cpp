@@ -44,6 +44,15 @@ namespace {
 
 constexpr uint32_t D7_TRANSACTION_MAGIC = 0x31543744u; // "D7T1"
 constexpr uint32_t D7_TRANSACTION_VERSION = 3u;
+constexpr uint8_t D7_DEFERRED = 64u;
+
+// Only expedition purchases and their treasury-to-cargo transfers have a
+// continuation that credits the counterparty itself at a later boundary.
+bool d7_deferred_operation(const RuntimeEconomyAssetRequest &request) {
+    return request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::ECONOMY) &&
+        (request.operation == RuntimeEconomyAssetOperation::GOOD_FROM_MARKET ||
+         request.operation == RuntimeEconomyAssetOperation::TREASURY_SPEND);
+}
 
 void d7_append_u8(std::vector<uint8_t> &out, uint8_t value) {
     out.push_back(value);
@@ -249,6 +258,13 @@ bool NativeSimulationHost::serialize_country_economy_asset_journal(
     out.clear();
     error.clear();
     std::lock_guard<std::mutex> lock(_country_transport_mutex);
+    for (const auto id : _country_economy_asset_self_settled) {
+        const auto it = _country_economy_asset_requests.find(id);
+        if (it == _country_economy_asset_requests.end() || !d7_deferred_operation(it->second)) {
+            error = "d7_transaction_journal_owner_invalid";
+            return false;
+        }
+    }
     if (_country_economy_asset_requests.empty() &&
         _country_economy_asset_request_queue.empty() &&
         _economy_origin_asset_queue.empty()) {
@@ -311,8 +327,7 @@ bool NativeSimulationHost::serialize_country_economy_asset_journal(
         if (std::find(_economy_origin_asset_queue.begin(),
                       _economy_origin_asset_queue.end(), request_id) !=
                 _economy_origin_asset_queue.end()) flags |= 16u;
-        // Only the expedition continuation may finalize these transfers.
-        if (_country_economy_asset_self_settled.count(request_id)) flags |= 64u;
+        if (_country_economy_asset_self_settled.count(request_id)) flags |= D7_DEFERRED;
         d7_append_u8(out, flags);
         d7_append_u8(out, 0);
         d7_append_u16(out, 0);
@@ -388,9 +403,9 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
     std::unordered_map<uint64_t, RuntimeEconomyAssetResult> results;
     std::unordered_map<uint64_t, RuntimeEconomyAssetResult> terminals;
     std::unordered_set<uint64_t> committed;
+    std::unordered_set<uint64_t> deferred;
     std::unordered_set<uint64_t> dispatched;
     std::unordered_set<uint64_t> flagged_request_queue;
-    std::unordered_set<uint64_t> self_settled;
     std::unordered_set<uint64_t> flagged_origin_queue;
     std::deque<uint64_t> request_queue;
     std::deque<uint64_t> origin_queue;
@@ -414,9 +429,6 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
             !d7_read_u16(bytes, size, cursor, reserved16) ||
             request_id == 0 || request.request_id != request_id ||
             reserved8 != 0 || reserved16 != 0 || (flags & ~uint8_t{127}) != 0 ||
-            ((flags & 64u) && (request.origin_domain != static_cast<uint32_t>(RuntimeDomainId::ECONOMY) ||
-                (request.operation != RuntimeEconomyAssetOperation::GOOD_FROM_MARKET &&
-                 request.operation != RuntimeEconomyAssetOperation::TREASURY_SPEND))) ||
             request.session_epoch == 0 ||
             (request.session_epoch != serialized_session &&
              ((flags & 7u) != 7u || (flags & (8u | 16u)) != 0)) ||
@@ -424,9 +436,23 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
             error = "d7_transaction_journal_request_invalid";
             return false;
         }
+        if ((flags & D7_DEFERRED) != 0) {
+            if (!d7_deferred_operation(request)) {
+                error = "d7_transaction_journal_owner_invalid";
+                return false;
+            }
+            deferred.insert(request_id);
+        }
         std::string shape_error;
         const bool terminal_history = (flags & 7u) == 7u &&
             (flags & (8u | 16u)) == 0;
+        // Admission allows an unresolved country on CREATED requests only.
+        // A prepared peer dispatch must retain the slot assigned by Country.
+        if (!terminal_history && request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::ECONOMY) &&
+            request.state == RuntimeEconomyAssetState::COUNTRY_PREPARED && request.country_slot < 0) {
+            error = "d7_transaction_journal_prepared_slot_invalid";
+            return false;
+        }
         if (!economy_asset_journal_request_valid(request, shape_error, terminal_history)) {
             error = shape_error.empty() ? "d7_transaction_journal_request_shape_invalid" : shape_error;
             return false;
@@ -467,7 +493,6 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         if ((flags & 8u) != 0) flagged_request_queue.insert(request_id);
         if ((flags & 16u) != 0) flagged_origin_queue.insert(request_id);
         if ((flags & 32u) != 0) dispatched.insert(request_id);
-        if ((flags & 64u) != 0) self_settled.insert(request_id);
     }
     auto read_id_queue = [&](std::deque<uint64_t> &queue,
                              const char *invalid_error) {
@@ -493,18 +518,15 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         return false;
     std::unordered_set<uint64_t> request_queue_ids;
     std::unordered_set<uint64_t> origin_queue_ids;
-    // Country prepare preserves the Economy origin, but transfers the request
-    // to the delivery queue with a resolved country slot. Origin alone does not
-    // identify which side must resume the transaction.
-    const auto prepared_by_country = [](const RuntimeEconomyAssetRequest &request) {
-        return request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::ECONOMY) &&
-            request.state == RuntimeEconomyAssetState::COUNTRY_PREPARED && request.country_slot >= 0;
+    // Origin is immutable. Once Country has prepared an Economy request,
+    // publish_country_economy_asset_requests sends it to the peer queue.
+    const auto peer_ready = [](const RuntimeEconomyAssetRequest &request) {
+        return request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::COUNTRY) ||
+            (request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::ECONOMY) &&
+             request.state == RuntimeEconomyAssetState::COUNTRY_PREPARED);
     };
     for (const uint64_t id : request_queue) {
-        const auto &queued = requests.at(id);
-        if (!request_queue_ids.insert(id).second ||
-            (queued.origin_domain != static_cast<uint32_t>(RuntimeDomainId::COUNTRY) &&
-             !prepared_by_country(queued))) {
+        if (!request_queue_ids.insert(id).second || !peer_ready(requests.at(id))) {
             error = "d7_transaction_journal_request_queue_invalid";
             return false;
         }
@@ -567,20 +589,21 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         const uint64_t request_id = entry.first;
         const RuntimeEconomyAssetRequest &request = entry.second;
         if (terminals.find(request_id) != terminals.end()) continue;
-        // Preserve a pending publish retry on the origin queue. A prepared
-        // request already handed off (queued or polled) resumes delivery only.
-        if (request.origin_domain == static_cast<uint32_t>(RuntimeDomainId::COUNTRY) ||
-            (prepared_by_country(request) && origin_queue_ids.count(request_id) == 0)) {
+        // A failed publish may have retained a prepared request on the
+        // origin queue for re-publication. Preserve that single owner.
+        if (origin_queue_ids.count(request_id)) {
+            dispatched.erase(request_id);
+            continue;
+        }
+        if (peer_ready(request)) {
             if (request_queue_ids.find(request_id) == request_queue_ids.end()) {
                 request_queue.push_back(request_id);
                 request_queue_ids.insert(request_id);
             }
         } else if (request.origin_domain ==
                    static_cast<uint32_t>(RuntimeDomainId::ECONOMY)) {
-            if (origin_queue_ids.find(request_id) == origin_queue_ids.end()) {
-                origin_queue.push_back(request_id);
-                origin_queue_ids.insert(request_id);
-            }
+            origin_queue.push_back(request_id);
+            origin_queue_ids.insert(request_id);
         } else {
             error = "d7_transaction_journal_origin_domain_invalid";
             return false;
@@ -612,6 +635,15 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
         return false;
     }
 
+    if (_economy_production_runtime != nullptr) {
+        std::vector<const RuntimeEconomyAssetRequest *> owned;
+        owned.reserve(deferred.size());
+        for (uint64_t id : deferred) owned.push_back(&requests.at(id));
+        if (!EconomyAuthorityTransfer::expedition_requests_match(*_economy_production_runtime, owned)) {
+            error = "d7_transaction_journal_owner_mismatch";
+            return false;
+        }
+    }
     const uint64_t current_session = _country_worker_session_epoch == 0
         ? 1u : _country_worker_session_epoch;
     std::vector<uint64_t> restored_request_ids;
@@ -637,12 +669,12 @@ bool NativeSimulationHost::restore_country_economy_asset_journal(
     }
     {
         std::lock_guard<std::mutex> lock(_country_transport_mutex);
+        _country_economy_asset_self_settled = std::move(deferred);
         _country_economy_asset_requests = std::move(requests);
         _country_economy_asset_results = std::move(results);
         _country_economy_asset_terminal_results = std::move(terminals);
         _country_economy_asset_dispatched = std::move(dispatched);
         _country_economy_asset_committed = std::move(committed);
-        _country_economy_asset_self_settled = std::move(self_settled);
         _country_economy_asset_request_queue = std::move(request_queue);
         _economy_origin_asset_queue = std::move(origin_queue);
         _country_economy_asset_protocol = protocol;

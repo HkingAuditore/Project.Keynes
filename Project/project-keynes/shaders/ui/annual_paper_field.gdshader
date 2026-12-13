@@ -14,7 +14,7 @@ render_mode unshaded;
 // has_mask = 0 ——回退到程序化撕裂：纸层左右各比版面宽 tear_pad，着色器在 UV 上
 //   算出一条抖动的边界，边界外 alpha 归零，桌面从缺口里透出来。
 //
-// 两条路径并存是我们故意留的：蒙版加载失败或需要临时对比时，改一个 uniform 就能回去。
+// 绑定蒙版时使用 PK_ANNUAL_MASK_ONLY，编译期移除程序化撕口。原版保留 uniform 回退。
 //
 // ── 坐标系 ───────────────────────────────────────────────────────────────────
 // 纸层现在有几千像素高，而且跟着滚动位移上下移动，所以"用哪个像素坐标"成了
@@ -150,11 +150,14 @@ void fragment() {
 
 	float alpha;
 	float near_edge;
+#ifndef PK_ANNUAL_MASK_ONLY
 	if (has_mask > 0.5) {
+#endif
 		// 四条边全在位图里：alpha 是硬轮廓、R 是纸内侧距离，纸头纸尾的撕口和
 		// 左右两道一样被烘进了距离场，这里不需要再叠任何程序化边界。
 		alpha = tear_mask.a;
 		near_edge = tear_mask.r * mask_near_px;
+#ifndef PK_ANNUAL_MASK_ONLY
 	} else {
 		// 三段抖动：撕口走向（慢）→ 锯齿（中）→ 毛刺（快）。
 		float wobble = (annual_tear_noise(vec2(UV.y * 7.5, seed * 3.7), seed) - 0.5) * 1.10
@@ -186,6 +189,7 @@ void fragment() {
 		}
 	}
 
+#endif
 	// 纸边吸光：断面一道细暗线，再往里一层薄薄的阴影，纸才像"有厚度"。
 	base *= 1.0 - (1.0 - smoothstep(0.0, 1.4, near_edge)) * 0.105 * edge_shade;
 	base *= 1.0 - (1.0 - smoothstep(0.0, 7.0, near_edge)) * 0.085 * edge_shade;

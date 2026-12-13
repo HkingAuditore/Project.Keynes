@@ -681,11 +681,15 @@ func _vitality_band(host, v: float) -> String:
 
 
 
-func _elevation_band(host, elev: float, sea: float) -> String:
+func _elevation_band(host, elev: float, sea: float, is_water: bool = true) -> String:
 	var h = host
-	if elev < sea * 0.30: return "深海"
-	if elev < sea * 0.85: return "近海"
-	if elev < sea: return "浅海"
+	if is_water:
+		if elev < sea * 0.30: return "深海"
+		if elev < sea * 0.85: return "近海"
+		if elev < sea: return "浅海"
+		return "内陆水域"
+	if elev < sea:
+		return "内陆洼地"
 	var land = (elev - sea) / maxf(1.0 - sea, 0.001)
 	if land < 0.05: return "海岸"
 	if land < 0.30: return "低地"

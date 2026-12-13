@@ -178,7 +178,30 @@ void RuntimeNarrative::local_effect(const NarrativeEffect &effect, int32_t cell,
 }
 
 void RuntimeNarrative::promote(int64_t day) {
-    if (!_active.is_empty()) return;
+    if (!_active.is_empty()) {
+        if (is_mandatory_offer(_active) || !_pending_choice.is_empty()) return;
+        const auto mandatory = std::find_if(_queue.begin(), _queue.end(), is_mandatory_offer);
+        if (mandatory == _queue.end()) return;
+        // A Stage 4 rebellion crisis must preempt any unanswered map-marker offer
+        // immediately instead of waiting up to RESPONSE_WINDOW_DAYS behind it.
+        Dictionary displaced = std::move(_active);
+        _active = *mandatory;
+        _queue.erase(mandatory);
+        _queue.push_back(std::move(displaced));
+        if (!_active.has("response_deadline_day"))
+            _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
+        _last_popup = day;
+        return;
+    }
+    const auto mandatory = std::find_if(_queue.begin(), _queue.end(), is_mandatory_offer);
+    if (mandatory != _queue.end()) {
+        _active = *mandatory;
+        _queue.erase(mandatory);
+        if (!_active.has("response_deadline_day"))
+            _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
+        _last_popup = day;
+        return;
+    }
     for (auto it = _queue.begin(); it != _queue.end();) {
         const bool bypass = it->get("bypass_pacing", false);
         const Dictionary offer_meta = it->get("meta", Dictionary());
@@ -198,12 +221,13 @@ void RuntimeNarrative::promote(int64_t day) {
             ++it;
             continue;
         }
+        const bool resumed = it->has("response_deadline_day");
         _active = *it;
         _queue.erase(it);
-        _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
+        if (!resumed) _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
         if (!bool(_active.get("notice_only", false))) _last_popup = day;
         if (soft_unrest) _last_soft_unrest_popup = day;
-        if (cell >= 0 && !bypass) {
+        if (cell >= 0 && !bypass && !resumed) {
             const int64_t year = day / _days_per_year;
             ++_year_counts[annual_cell_key(year, cell)];
             for (auto entry = _year_counts.begin(); entry != _year_counts.end();) {
@@ -221,7 +245,9 @@ void RuntimeNarrative::expire_active_offer(int64_t day) {
     // already sealed must not expire underneath it. Only sealed state is read
     // here: the boundary inbox is transport, and consulting it would let a
     // response that was admitted after this day's input freeze change the day.
-    if (_active.is_empty() || !_pending_choice.is_empty()) return;
+    // Mandatory Stage 4 rebellion crises never expire; the executor waits for a
+    // player decision.
+    if (_active.is_empty() || !_pending_choice.is_empty() || is_mandatory_offer(_active)) return;
     int64_t deadline = int64_t(_active.get("response_deadline_day", -1));
     if (deadline < 0) {
         // Saves written before the response window existed still expire on the

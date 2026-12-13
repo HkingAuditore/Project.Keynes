@@ -387,12 +387,7 @@ bool NativeEconomyRuntime::decode_restore_header(
     _restore.expected_d7_peer_ext = schema >= 53 ? fiscal_peer_count : 0;
     _restore.expected_resource_rows = static_cast<int64_t>(_resource_ids.size()) *
         static_cast<int64_t>(_cell_count.get());
-    if (!read_id_table(bytes, cursor, professions) || !read_id_table(bytes, cursor, ethnicities) ||
-        !read_id_table(bytes, cursor, good_ids) || !read_id_table(bytes, cursor, plan_ids) ||
-        cursor != bytes.size()) {
-        error = "save_header_payload_truncated";
-        return false;
-    }
+#include "economy_runtime_persistence_header_section_frontier.inc"
     const bool market_hash_ok = schema == 10
         ? (_catalog_compat_hash_v10.get() != 0 && catalog_hash == _catalog_compat_hash_v10.get())
         : (schema == 13 ? (_catalog_compat_hash_v13 != 0 &&
@@ -585,6 +580,9 @@ bool NativeEconomyRuntime::decode_restore_header(
         static_cast<size_t>(markets) * static_cast<size_t>(goods), 0);
     _startup_demand_generation = 0;
     _startup_demand_touched_keys.clear();
+    _startup_remote_lanes.clear();
+    _startup_remote_groups.clear();
+    _startup_inbound_lanes.clear();
     _trade_active_keys.clear();
     _trade_active_key_present.assign(static_cast<size_t>(markets) * goods, 0);
     market_store().cell_to_market.assign(_cell_count.get(), -1);
@@ -718,6 +716,9 @@ bool NativeEconomyRuntime::decode_restore_header(
     _sample_day = last_day;
     _current_day = last_day;
     _epoch_id = epoch_id;
+    _investment_sparse_runtime_disabled = sparse_disabled != 0;
+    _approximation_cooldown_epochs_left = cooldown;
+    _approximation_low_prune_epochs = low_prune;
     _seed = seed;
     _next_submit_order = next_submit;
     _pending_commands.reserve(pending_count);
@@ -746,9 +747,6 @@ bool NativeEconomyRuntime::decode_restore_header(
     family_expedition_kit_buildings().clear();
     _family_expedition_target_index.clear();
     _family_expedition_due_heap.clear();
-    _family_expedition_procurement_continuation = {};
-    _family_expedition_procurement_orphans.clear();
-    _family_expedition_procurement_rejections.clear();
     _colonization_receipts.clear();
     {
         std::lock_guard<std::mutex> lock(_worker_command_inbox->mutex);

@@ -231,10 +231,6 @@ static func cell_field_setting_enabled() -> bool:
 func _init() -> void:
 	terrain_cell_field_enabled = cell_field_setting_enabled()
 
-func _on_world_map_sync(param_name: StringName, value: Variant) -> void:
-	RendererSceneServices.on_world_map_sync(self, param_name, value)
-
-
 func _ready() -> void:
 	RendererSceneServices._ready(self)
 
@@ -245,8 +241,23 @@ const _set_weather_fronts_log_budget: int = 3
 
 func _apply_weather_layer_render_gate() -> void: return RendererShaderWater._apply_weather_layer_render_gate(self)
 
+const LivingWorld = preload("res://scripts/rendering/ambient/living_world.gd")
+var _living_world: LivingWorld
+
 func _process(delta: float) -> void:
 	RendererSceneServices._process(self, delta)
+	if _building_visual_layer != null and _world != null and LivingWorld.enabled(visual_quality):
+		# The camera signal can precede the SubViewport transform copy by a frame.
+		var px := hex_size * get_viewport_rect().size.x / maxf(_camera_world_rect.size.x, 1.0)
+		if _living_world == null and _camera_view_initialized and px >= 36.0:
+			_living_world = LivingWorld.new()
+			add_child(_living_world)
+		if _living_world != null:
+			_living_world.sync(self, delta, px)
+	elif _living_world != null:
+		_living_world.hide()
+		_living_world.queue_free()
+		_living_world = null
 	if _ripple_table != null:
 		RendererShaderWater.sync_ripple_lattice(self)
 
@@ -523,6 +534,21 @@ func _detail_chunk_center_from_cells(cells: PackedInt32Array) -> Vector2:
 
 func _reactivate_deferred_detail_chunks() -> void:
 	return RendererCameraDetail._reactivate_deferred_detail_chunks(self)
+
+func _on_world_map_material_sync(param_name: StringName, value: Variant) -> void:
+	if _land_base_cache != null:
+		if param_name == &"":
+			_land_base_cache.invalidate()
+		else:
+			_land_base_cache.parameter_changed(param_name, value)
+	if param_name == &"" and _water_mat != null:
+		MaterialSyncHub.apply_source_to_runtime(world_material, _water_mat, &"world_map")
+	if param_name == &"" or param_name == &"terrain_ecotone_width":
+		_push_overlay_edge_transition_data()
+	if param_name == &"" or param_name in MaterialCatalog.TERRAIN_LIGHTING_PARAMETERS:
+		if _shader_mat != null:
+			_push_terrain_horizon_uniforms()
+
 
 func _push_overlay_edge_transition_data() -> void:
 	RendererTerrainHorizon._push_overlay_edge_transition_data(self)

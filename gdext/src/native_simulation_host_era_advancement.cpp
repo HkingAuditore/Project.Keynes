@@ -527,7 +527,10 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
             for (const auto &id : _country_pod_catalog.political_regime_ids) {
                 std::vector<int32_t> row;
                 const PackedStringArray keys = regimes.get(String(id.c_str()), PackedStringArray());
-                for (const String &key : keys) {
+                // On wasm32 the engine packs Strings at a different stride from godot-cpp.
+                // Index through the extension API instead of incrementing a String pointer.
+                for (int64_t i = 0; i < keys.size(); ++i) {
+                    const String &key = keys[i];
                     const auto found = _modifier_definition_id_by_key_hash.find(
                         RuntimeEffectPodAuthority::hash_text(key.utf8().get_data()));
                     if (found == _modifier_definition_id_by_key_hash.end()) {

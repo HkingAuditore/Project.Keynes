@@ -244,9 +244,131 @@
                 expected_profit, owner_living_cost, _saturation_count);
             const bool positive_planned_self_employment =
                 type.employee_count == 0 && expected_owner_net_income > 0;
-            group.planned_utilization_q16 =
-                (expected_profit > 0 || positive_planned_self_employment)
-                    ? static_cast<int32_t>(Q16_ONE) : 0;
+            int32_t base_planned_q16 = 0;
+            if (expected_profit > 0 || positive_planned_self_employment) {
+                base_planned_q16 = static_cast<int32_t>(Q16_ONE);
+            } else if (group.operating_state == 0 && type.employee_count > 0 &&
+                       revenue > input_cost && expected_operating_cost > 0) {
+                // Continuous utilization taper for employer buildings facing mild
+                // operating losses (0..25%) while still covering variable input
+                // cost: avoid bang-bang collapse from 100% straight to the 3.1%
+                // probe floor on a small price dip, which otherwise sheds 97% of
+                // employees overnight and traps the group in a full-loss
+                // suspension/liquidation spiral.
+                const int64_t loss_ratio_q16 = mul_div_sat(
+                    -expected_profit, Q16_ONE, expected_operating_cost,
+                    _saturation_count);
+                constexpr int64_t LOSS_TAPER_LIMIT_Q16 = Q16_ONE / 4;
+                if (loss_ratio_q16 < LOSS_TAPER_LIMIT_Q16) {
+                    base_planned_q16 = static_cast<int32_t>(std::clamp<int64_t>(
+                        Q16_ONE - mul_div_sat(loss_ratio_q16, Q16_ONE,
+                            LOSS_TAPER_LIMIT_Q16, _saturation_count),
+                        0, Q16_ONE));
+                }
+            }
+            group.planned_utilization_q16 = base_planned_q16;
+            // Smooth inventory damping for profitable storable producers
+            // (including survival food producers once shelves exceed target):
+            // when every non-monetary output already exceeds the local merchant
+            // inventory target, taper planned utilization proportionally toward
+            // the realized withdrawal rate instead of running at 100% until a
+            // multi-million glut crashes price to 1 and triggers mass layoffs.
+            if (group.planned_utilization_q16 >= Q16_ONE &&
+                type.kind != 2 && type.kind != 3 &&
+                !produces_cycle_flow &&
+                type.output_count > 0 &&
+                group.cell >= 0 && group.cell < _cell_count.get()) {
+                const int64_t min_damp_floor_q16 = produces_survival_food
+                    ? std::max<int64_t>(Q16_ONE / 16,
+                        (group_index >= 0 && group_index < static_cast<int32_t>(
+                            _building_survival_utilization_floor_q16.size()))
+                        ? std::clamp<int64_t>(
+                            _building_survival_utilization_floor_q16[group_index],
+                            0, Q16_ONE)
+                        : 0)
+                    : std::max<int64_t>(1, Q16_ONE / 32);
+                int64_t best_damped_q16 = 0;
+                bool has_damped_output = false;
+                bool has_undamped_output = false;
+                for (int32_t i = 0; i < type.output_count; ++i) {
+                    const GoodAmount &out = _building_outputs[type.output_begin + i];
+                    if (out.good_id < 0 || out.good_id >= market_store().good_count.get() ||
+                        out.quantity <= 0) continue;
+                    if (_good_storage_modes[out.good_id] == 1 ||
+                        _good_monetary_issue_values[out.good_id] > 0) {
+                        has_undamped_output = true;
+                        break;
+                    }
+                    const int32_t out_lane = market_store().index(market, out.good_id);
+                    const int32_t out_sig = market_signal_index(group.cell, out.good_id);
+                    const int64_t stock = std::max<int64_t>(
+                        0, market_store().stock[out_lane]);
+                    const int64_t withdrawal = out_sig >= 0 &&
+                            out_sig < static_cast<int32_t>(
+                                _market_signals.realized_withdrawal_ema.size())
+                        ? std::max<int64_t>(
+                            0, _market_signals.realized_withdrawal_ema[out_sig])
+                        : 0;
+                    const int64_t full_out = effective_building_output_quantity(
+                        group, out.good_id, out.quantity, Q16_ONE,
+                        std::max<int64_t>(1, group.count), _saturation_count);
+                    const int64_t merchant_target = merchant_inventory_target(
+                        market, out.good_id, out_sig, withdrawal, 0,
+                        full_out, _saturation_count);
+                    // Align damping with the pricing inventory horizon: pricing
+                    // already pushes price down once stock exceeds
+                    // min(good_target_days, epoch_days). Waiting for the full
+                    // 60+ day merchant target lets gluts crash price below cost
+                    // before damping ever engages.
+                    const int64_t price_days_q16 = std::min<int64_t>(
+                        _good_target_inventory_days_q16[out.good_id],
+                        saturating_mul(std::max(1, _epoch_days.get()),
+                            Q16_ONE, _saturation_count));
+                    const int64_t daily_demand = std::max<int64_t>(
+                        withdrawal,
+                        saturating_add(
+                            std::max<int64_t>(0, market_store().demand_ema[out_lane]),
+                            out_sig >= 0 && out_sig < static_cast<int32_t>(
+                                    _market_signals.business_demand_ema.size())
+                                ? std::max<int64_t>(0,
+                                    _market_signals.business_demand_ema[out_sig])
+                                : 0,
+                            _saturation_count));
+                    const int64_t price_band_target = saturating_mul(
+                        mul_div_sat(daily_demand, price_days_q16, Q16_ONE,
+                            _saturation_count),
+                        2, _saturation_count);
+                    const int64_t target = price_band_target > 0 && merchant_target > 0
+                        ? std::min(merchant_target, price_band_target)
+                        : merchant_target;
+                    if (target <= 0 || stock <= target) {
+                        has_undamped_output = true;
+                        break;
+                    }
+                    has_damped_output = true;
+                    const int64_t floor_q16 = std::clamp<int64_t>(
+                        full_out > 0
+                            ? std::max<int64_t>(
+                                min_damp_floor_q16,
+                                mul_div_sat(withdrawal, Q16_ONE, full_out,
+                                            _saturation_count))
+                            : min_damp_floor_q16,
+                        min_damp_floor_q16, Q16_ONE);
+                    const int64_t excess = stock - target;
+                    int64_t damped_q16 = floor_q16;
+                    if (excess < target) {
+                        damped_q16 = Q16_ONE - mul_div_sat(
+                            Q16_ONE - floor_q16, excess, target,
+                            _saturation_count);
+                    }
+                    best_damped_q16 = std::max(best_damped_q16, damped_q16);
+                }
+                if (has_damped_output && !has_undamped_output &&
+                    best_damped_q16 > 0 && best_damped_q16 < Q16_ONE) {
+                    group.planned_utilization_q16 = static_cast<int32_t>(
+                        std::clamp<int64_t>(best_damped_q16, min_damp_floor_q16, Q16_ONE));
+                }
+            }
             // Survival output is a bounded exception to pure cash-profit
             // gating. It may run only far enough to cover the frozen
             // subsistence/clothing floor computed for this owner, while its

@@ -350,20 +350,21 @@ func set_weather_field_texture(tex: Texture2D) -> void:
 	_weather_field_tex = tex
 	_refresh_visibility()
 
-# Web 画质门（2026-11-01）：hex_renderer 在 web 上只有高画质才把门打开；
-# 桌面 / 移动恒开。门关着时无论有没有 fronts / LUT 都不绘制 —— 这是刻意的：
-# 只写一次 visible=false 不够，因为 _refresh_visibility() 会被 setup()/fronts
-# 更新再次调用，于是天气层会自己重新显示（2026-10-31 的 web 性能开关就是
-# 这样被绕过的）。所有 visible 写入都必须经过本门。
+# Web 桌面从中档、移动从高档天气细节开始绘制，独立设置可覆盖画质预设。
+# setup 和 fronts 更新也会重算可见性，必须同时检查此门。
 var _render_gate_open: bool = true
 
 
-## 由 HexRenderer 调用：web 低/中/auto 画质传 false，高画质传 true。
-## 关门时立即隐藏；开门时按当前 fronts/LUT 状态重新收敛可见性。
+## 关闭时释放实例，重新开启时从当前地图和已发布的天气恢复。
 func set_render_gate(open: bool) -> void:
 	if _render_gate_open == open:
 		return
 	_render_gate_open = open
+	if _curtains.root != null:
+		if open and _overlay_mat != null and _world_ref != null:
+			WeatherRenderStep.bind_weather_pair(self)
+		_rebuild_curtain_layers()
+		_update_curtain_visibility()
 	if open:
 		_valley_fog.push(self)
 		_refresh_visibility()
@@ -560,12 +561,8 @@ func set_tod_debug_sun_height_scale(v: float) -> void:
 	_tod_debug_sun_height_scale = clampf(v, 0.2, 1.5)
 	if _overlay_mat != null:
 		_overlay_mat.set_shader_parameter("tod_debug_sun_height_scale", _tod_debug_sun_height_scale)
-		_overlay_mat.set_shader_parameter("eternal_min_elevation_rad", _eternal_min_elevation_rad)
-		_overlay_mat.set_shader_parameter("eternal_max_hour_angle_rad", _eternal_max_hour_angle_rad)
 	for mat in _curtains.materials:
 		mat.set_shader_parameter("tod_debug_sun_height_scale", _tod_debug_sun_height_scale)
-		mat.set_shader_parameter("eternal_min_elevation_rad", _eternal_min_elevation_rad)
-		mat.set_shader_parameter("eternal_max_hour_angle_rad", _eternal_max_hour_angle_rad)
 
 # ─── Pass 2（任务 2）：TOD 消费端 ───────────────────────────────────
 # TODProfile 的 6 个字段完整推到 overlay shader，同时让粒子模态 / 云阴影
@@ -596,12 +593,7 @@ func apply_tod(profile: TODProfile) -> void:
 	for mat in _curtains.materials:
 		mat.set_shader_parameter("tod_exposure", profile.exposure)
 		mat.set_shader_parameter("tod_night_factor", profile.night_factor)
-	# 任务 5：粒子 modulate 随 TOD 重新染色。
-	# base_color * tod_sun_color * (1 - 0.5 * night_factor)
-	# 具体到每个 slot 仍用 intensity 控制 alpha，这里只保存“当前色因子”
-	# 供 _sync_particles_pool 读取。
-	# 云影昼夜淡出由共享 CloudShadowField 接收 _tod_night_factor。
-	# 下，这里不再重制。
+	# 粒子池按当前昼夜颜色染色，各槽位仍用强度控制透明度。
 
 # 任务 5：开关——是否提升粒子密度（默认开，关闭后回到上一轮的 amount 下限）
 var _rain_density_boost_enabled: bool = true

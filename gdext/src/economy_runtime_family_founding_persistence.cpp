@@ -22,6 +22,7 @@ constexpr uint8_t kFoundingRecordChoice = 3;
 constexpr uint8_t kFoundingRecordEffect = 4;
 constexpr uint8_t kFoundingRecordSplitParent = 5;
 constexpr uint8_t kFoundingRecordFlywheel = 6;
+constexpr uint8_t kFoundingRecordEvent = 7;
 constexpr uint32_t kFoundingMaxTraitsPerCard = 64;
 
 } // namespace
@@ -81,6 +82,15 @@ void NativeEconomyRuntime::append_family_founding_hash(uint64_t &hash) const {
         mix(static_cast<uint64_t>(row.first));
         mix(static_cast<uint64_t>(row.second));
     }
+    for (const auto &row : _family_effect_bindings) {
+        if (!row.independent_event) continue;
+        mix(0x4556454e5431ULL);
+        mix(row.branch_handle);
+        mix(family_effect_id_for_key(row.definition_key));
+        mix(row.instance_id);
+        mix(row.generation);
+        mix(row.strength_q16);
+    }
     for (const auto &row : _family_flywheel_states) {
         mix(static_cast<uint64_t>(row.branch_stable_id));
         mix(static_cast<uint32_t>(row.flywheel_slot));
@@ -93,6 +103,7 @@ void NativeEconomyRuntime::append_family_founding_hash(uint64_t &hash) const {
 bool NativeEconomyRuntime::write_family_founding_save_records(
         int32_t budget, std::vector<uint8_t> &payload) {
     if (_save.family_founding_cursor == 0) {
+        _save.family_events = capture_family_events();
         _save.family_founding_cells.clear();
         for (size_t cell = 0; cell < _family_milestones_reached.size(); ++cell)
             if (_family_milestones_reached[cell] != 0)
@@ -104,8 +115,9 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
     const int32_t effects = static_cast<int32_t>(_family_founding_effects.size());
     const int32_t lineages = static_cast<int32_t>(_family_split_parents.size());
     const int32_t flywheels = static_cast<int32_t>(_family_flywheel_states.size());
+    const int32_t events = static_cast<int32_t>(_save.family_events.size());
     const int32_t total =
-        1 + milestones + offers + choices + effects + lineages + flywheels;
+        1 + milestones + offers + choices + effects + lineages + flywheels + events;
     const size_t limit = static_cast<size_t>(std::max(64, budget - 16));
     while (_save.family_founding_cursor < total) {
         std::vector<uint8_t> record;
@@ -119,6 +131,7 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
             append_le<int32_t>(record, effects);
             append_le<int32_t>(record, lineages);
             append_le<int32_t>(record, flywheels);
+            append_le<int32_t>(record, events);
         } else if ((index -= 1) < milestones) {
             const int32_t cell = _save.family_founding_cells[static_cast<size_t>(index)];
             append_le<uint8_t>(record, kFoundingRecordMilestone);
@@ -179,15 +192,22 @@ bool NativeEconomyRuntime::write_family_founding_save_records(
             append_le<uint8_t>(record, kFoundingRecordSplitParent);
             append_le<int64_t>(record, row.first);
             append_le<int64_t>(record, row.second);
-        } else {
-            const auto &row =
-                _family_flywheel_states[static_cast<size_t>(index - lineages)];
+        } else if ((index -= lineages) < flywheels) {
+            const auto &row = _family_flywheel_states[static_cast<size_t>(index)];
             append_le<uint8_t>(record, kFoundingRecordFlywheel);
             append_le<int64_t>(record, row.branch_stable_id);
             append_le<int32_t>(record, row.flywheel_slot);
             append_le<int32_t>(record, row.active_stacks);
             append_le<int64_t>(record, row.accumulator);
             append_le<int64_t>(record, row.expiry_day);
+        } else {
+            const auto &row = _save.family_events[static_cast<size_t>(index - flywheels)];
+            append_le<uint8_t>(record, kFoundingRecordEvent);
+            append_le<uint64_t>(record, row.branch_handle);
+            append_le<int32_t>(record, row.effect_id);
+            append_le<int64_t>(record, row.instance_id);
+            append_le<uint32_t>(record, row.generation);
+            append_le<int32_t>(record, row.strength_q16);
         }
         if (!payload.empty() && payload.size() + record.size() > limit) break;
         payload.insert(payload.end(), record.begin(), record.end());
@@ -232,6 +252,8 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
                 !read_le(bytes, cursor, effects) ||
                 (_restore.schema_version >= 56 && !read_le(bytes, cursor, lineages)) ||
                 (_restore.schema_version >= 68 && !read_le(bytes, cursor, flywheels)) ||
+                (_restore.schema_version >= 75 && !read_le(bytes, cursor, _restore.expected_family_events)) ||
+                _restore.expected_family_events < 0 || _restore.expected_family_events > 10000000 ||
                 next_offer <= 0 ||
                 milestones < 0 || milestones > _cell_count.get() || offers < 0 ||
                 offers > _cell_count.get() || choices < 0 || choices > _cell_count.get() ||
@@ -242,7 +264,8 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
             }
             _next_family_founding_offer_id = next_offer;
             _restore.expected_family_founding_records =
-                1 + milestones + offers + choices + effects + lineages + flywheels;
+                1 + milestones + offers + choices + effects + lineages + flywheels +
+                _restore.expected_family_events;
         } else if (kind == kFoundingRecordMilestone) {
             int32_t cell = -1;
             uint8_t count = 0;
@@ -392,6 +415,22 @@ bool NativeEconomyRuntime::read_family_founding_save_records(
             }
             _family_flywheel_states.push_back(
                 {branch_stable_id, flywheel_slot, active_stacks, accumulator, expiry_day});
+        } else if (kind == kFoundingRecordEvent && _restore.schema_version >= 75) {
+            if (_restore.family_events.size() >= static_cast<size_t>(_restore.expected_family_events)) {
+                error = "save_family_event_binding_invalid";
+                return false;
+            }
+            auto &row = _restore.family_events.emplace_back();
+            int32_t eid = -1;
+            if (!read_le(bytes, cursor, row.branch_handle) || row.branch_handle == 0 ||
+                !read_le(bytes, cursor, eid) || eid < 0 || static_cast<size_t>(eid) >= _family_effect_keys.size() ||
+                !read_le(bytes, cursor, row.instance_id) || row.instance_id <= 0 ||
+                !read_le(bytes, cursor, row.generation) || row.generation == 0 ||
+                !read_le(bytes, cursor, row.strength_q16) || row.strength_q16 < 0) {
+                error = "save_family_event_binding_invalid";
+                return false;
+            }
+            row.effect_id = eid;
         } else {
             error = "save_family_founding_record_kind_invalid";
             return false;

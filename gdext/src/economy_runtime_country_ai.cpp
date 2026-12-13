@@ -125,7 +125,7 @@ void fill_colonization_visibility(std::vector<uint8_t> &visible, int32_t cell_co
         if (cell >= 0 && cell < cell_count) visible[static_cast<size_t>(cell)] = 1;
 }
 
-// Caller holds the CountryAiShared mutex. `started` counts queued commands;
+// Local deltas or shared stats under the mutex. `started` counts queued commands;
 // an execution rejection moves one queued command into `failures`.
 void add_colonization_stat(std::vector<NativeEconomyRuntime::CountryAiColonizationStat> &stats,
                            uint64_t handle, int32_t started, int32_t failures) {
@@ -172,6 +172,7 @@ void NativeEconomyRuntime::publish_country_ai_digest() {
         int64_t k_geo = 0;
         int64_t load_weighted = 0;
         int64_t hungry = 0;
+        CountryAiResearchMarket research;
     };
     std::vector<Acc> acc(countries);
     const auto country_of_cell = [&](int32_t cell) -> int32_t {
@@ -202,10 +203,42 @@ void NativeEconomyRuntime::publish_country_ai_digest() {
         a.income += pop.epoch_income[slot] / days;
         a.expense += pop.epoch_expense[slot] / days;
     }
+    // Only the completed pass can distinguish an empty market from an
+    // unobserved one. Reuse the exact eligibility/ownership set that procured
+    // points, not every market reachable by trade or every cell in a market.
+    const int32_t good = _epoch_research_good_id;
+    bool sampled = _country_research_procurement_initialized && _country_research_procurement_done &&
+        good >= 0 && good < market_store().good_count.get() &&
+        _epoch_research_demand_by_cell.size() == cell_people.size() &&
+        _market_signals.cell_offsets.size() == cell_people.size()+1 &&
+        _market_signals.good_ids.size() == _market_signals.offered_supply_ema.size();
+    const auto add = [](int64_t &sum, int64_t value) {
+        if (value > 0) sum += std::min(value, std::numeric_limits<int64_t>::max()-sum);
+    };
+    if (sampled) for (const auto &candidate : _country_research_procurement_candidates) {
+        const size_t market = static_cast<size_t>(candidate.market);
+        if (candidate.good != good || static_cast<size_t>(candidate.country) >= countries ||
+            candidate.market < 0 || candidate.market >= market_store().market_count.get() ||
+            market >= _epoch_ceiling_research_requested.size() || market >= _epoch_ceiling_research_delivered.size()) {
+            sampled = false;
+            break;
+        }
+        auto &supply = acc[candidate.country].research;
+        ++supply.markets;
+        if (candidate.price > 0) add(supply.stock, market_store().stock[market_store().index(candidate.market,good)]);
+        add(supply.requested,_epoch_ceiling_research_requested[market]);
+        add(supply.delivered,_epoch_ceiling_research_delivered[market]);
+    }
     for (size_t cell = 0; cell < cell_people.size(); ++cell) {
         const int32_t country = country_of_cell(static_cast<int32_t>(cell));
         if (country < 0) continue;
         Acc &a = acc[static_cast<size_t>(country)];
+        if (sampled) {
+            add(a.research.demand,_epoch_research_demand_by_cell[cell]);
+            const int32_t signal = market_signal_index(static_cast<int32_t>(cell),good);
+            if (signal >= 0 && static_cast<size_t>(signal) >= _market_signals.offered_supply_ema.size()) sampled=false;
+            else if (signal >= 0) add(a.research.offered_daily,_market_signals.offered_supply_ema[signal]);
+        }
         const int64_t k_eff = cell < _cell_carrying_k_eff.size() ? _cell_carrying_k_eff[cell] : 0;
         a.k_eff += std::max<int64_t>(0, k_eff);
         if (cell < _cell_carrying_k_geo.size()) a.k_geo += std::max<int64_t>(0, _cell_carrying_k_geo[cell]);
@@ -248,6 +281,11 @@ void NativeEconomyRuntime::publish_country_ai_digest() {
         CountryAiEconomyRow row;
         row.country_handle = handle;
         row.population = a.population;
+        if (sampled) {
+            auto supply = a.research;
+            supply.observed = 1;
+            if (supply.valid()) row.research_market = supply;
+        }
         // composite/needs satisfaction columns are Q16 stored as uint16.
         row.satisfaction_q16 = a.population > 0
             ? static_cast<int32_t>(std::min<int64_t>(Q16_ONE, a.satisfaction_weighted / a.population)) : 0;
@@ -322,15 +360,7 @@ void NativeEconomyRuntime::process_country_ai_colonization_intents(int64_t day_i
     });
     std::vector<CountryAiColonizationStat> deltas;
     const auto note = [&](uint64_t handle, bool started) {
-        for (CountryAiColonizationStat &s : deltas) {
-            if (s.country_handle != handle) continue;
-            started ? ++s.started : ++s.failures;
-            return;
-        }
-        CountryAiColonizationStat s;
-        s.country_handle = handle;
-        started ? ++s.started : ++s.failures;
-        deltas.push_back(s);
+        add_colonization_stat(deltas,handle,started ? 1 : 0,started ? 0 : 1);
     };
     const int32_t cells = _cell_count.get();
     std::vector<uint8_t> visible;
@@ -413,7 +443,7 @@ void NativeEconomyRuntime::process_country_ai_colonization_intents(int64_t day_i
     }
     if (deltas.empty()) return;
     std::lock_guard<std::mutex> lock(_country_ai->mutex);
-    for (const CountryAiColonizationStat &d : deltas)
+    for (const auto &d : deltas)
         add_colonization_stat(_country_ai->colonization_stats, d.country_handle,
                               static_cast<int32_t>(d.started), static_cast<int32_t>(d.failures));
 }

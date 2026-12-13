@@ -85,9 +85,11 @@ func _write_country_ai_provider(context: Dictionary) -> Dictionary:
 
 func _restore_country_ai_provider(sections: Dictionary, context: Dictionary) -> Dictionary:
 	var facade = context.country_ai
-	if facade == null or not facade.is_configured():
-		return {"ok": true}
 	var bytes := PackedByteArray(sections.get("pkai", PackedByteArray()))
+	if facade == null or not facade.is_configured():
+		if not bytes.is_empty():
+			return _result(false, "pkai_restore_failed", "Country AI runtime or model unavailable")
+		return {"ok": true}
 	if not bytes.is_empty():
 		var restored: Dictionary = facade.restore_state(bytes)
 		return restored if bool(restored.get("ok", false)) else _result(false,

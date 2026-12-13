@@ -2,7 +2,7 @@
 #include "economy_cost_probe.h"
 #include "economy_effect_forward.h"
 #include "economy_runtime.h"
-#include "economy_expedition_purchase_codec.h"
+#include "economy_runtime_expedition_codec.h"
 #include "economy_hash.h"
 #include "runtime_switch_registry.h"
 #include "economy_graph_kernels.h"
@@ -654,18 +654,24 @@ market_result.price_numeric_ceiling_hits, _saturation_count);
         const auto trade_merge_started = Clock::now();
         for (const int32_t good : market_result.trade_active_goods) {
             add_trade_active_key(market, good);
-            const int32_t signal_clock = ensure_trade_signal_clock_index(market, good);
-            if (signal_clock < 0 || signal_clock >= static_cast<int32_t>(
-                    _trade_signal_first_seen_day.size())) continue;
+            int32_t anchor = -1;
+            const bool trade_eligible =
+                trade_market_good_eligible(market, good, anchor);
             int64_t signal_sat = 0;
-            const int64_t target = trade_local_stock_target(
-                market, good, signal_sat);
-            const int64_t stock = market_store().stock[market_store().index(market, good)];
-            const bool needs_trade = target > stock ||
-                trade_relief_pressure_q16(market, good, signal_sat) > 0;
+            const int64_t target = trade_eligible
+                ? trade_local_stock_target(market, good, signal_sat) : 0;
+            const int64_t stock = trade_eligible
+                ? market_store().stock[market_store().index(market, good)] : 0;
+            const bool needs_trade = trade_eligible &&
+                (target > stock ||
+                 trade_relief_pressure_q16(market, good, signal_sat) > 0);
             _saturation_count = saturating_add(
                 _saturation_count, signal_sat, _saturation_count);
             if (needs_trade) {
+                const int32_t signal_clock =
+                    ensure_trade_signal_clock_index(anchor, good);
+                if (signal_clock < 0 || signal_clock >= static_cast<int32_t>(
+                        _trade_signal_first_seen_day.size())) continue;
                 if (_trade_signal_first_seen_day[signal_clock] < 0) {
                     _trade_signal_first_seen_day[signal_clock] = _sample_day;
                     ++_trade_deficit_episodes_started;
@@ -675,12 +681,8 @@ market_result.price_numeric_ceiling_hits, _saturation_count);
                         TRADE_SIGNAL_DIAG_NONE;
                     _trade_signal_deadline_reported[signal_clock] = 0;
                 }
-            } else {
-                if (_trade_signal_first_seen_day[signal_clock] >= 0)
-                    ++_trade_deficit_episodes_resolved;
-                _trade_signal_first_seen_day[signal_clock] = -1;
-                _trade_signal_first_dispatch_day[signal_clock] = -1;
-                _trade_signal_deadline_reported[signal_clock] = 0;
+            } else if (anchor >= 0) {
+                clear_trade_signal_clock(anchor, good, true);
             }
         }
         slice_trade_ms += elapsed_ms(trade_merge_started);

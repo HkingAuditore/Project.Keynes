@@ -342,13 +342,8 @@ func _test_layer_cache_city_mask_and_lighting() -> void:
 	fog_dummy.z_index = 12
 	root.add_child(fog_dummy)
 	var culling := FogDetailCulling.new()
-	var fake_host := {
-		"_detail_layers": [],
-		"_detail_family_layer": null,
-		"_forest_canopy_layer": layer,
-		"_resource_visual_layer": null,
-		"_building_visual_layer": null,
-	}
+	var fake_host := CanopyHost.new()
+	fake_host.canopy = layer
 	culling.update(fake_host, fog_dummy, Rect2(Vector2.ZERO, Vector2(1600, 960)),
 		func(_r: Rect2) -> bool: return true, false)
 	_check(not culling._hidden.is_empty(), "FogDetailCulling hides covered MeshInstance2D canopy batches")
@@ -357,3 +352,14 @@ func _test_layer_cache_city_mask_and_lighting() -> void:
 
 	layer.clear_world()
 	layer.queue_free()
+
+
+class CanopyHost extends RefCounted:
+	var _detail_layers := []
+	var _detail_family_layer = null
+	var _resource_visual_layer = null
+	var _building_visual_layer = null
+	var canopy: Node
+
+	func get_forest_canopy_layer() -> Node:
+		return canopy

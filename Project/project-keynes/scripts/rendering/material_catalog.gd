@@ -415,6 +415,7 @@ const RUNTIME_ONLY_BY_MATERIAL: Dictionary = {
 	],
 	&"resource_impostor": [&"sea_level", &"lens_amount", &"filter_style"],
 	&"fog_of_war": [&"terrain_ecotone_width"],
+	&"map_post_composite": [&"wide"],
 	&"forest_canopy_shadow": [
 		&"canopy_height_world", &"max_shadow_length_world", &"page_world_span", &"halo_uv_margin",
 	],

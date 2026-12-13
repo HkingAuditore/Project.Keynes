@@ -51,11 +51,14 @@ static func record(game: PlayerGame, scene: String, scale: int, omitted: String)
 		push_error("No canvas items found for the requested layer: %s" % omitted)
 		return false
 	var terrain := land.get_viewport()
-	if (terrain == window) != (scale == 100):
+	var map_view := game.get_node("MapViewport") as SubViewport
+	var scaled_map := OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") \
+		or DCFeatureFlags.is_mobile_web()
+	if (terrain == map_view) != (scaled_map or scale == 100):
 		push_error("The terrain is drawing into the wrong target at %d%%." % scale)
 		return false
-	var viewports: Dictionary[String, Viewport] = {"window": window}
-	if terrain != window:
+	var viewports: Dictionary[String, Viewport] = {"window": window, "map": map_view}
+	if terrain != map_view:
 		viewports["terrain"] = terrain
 	for viewport in viewports.values():
 		RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), true)
@@ -93,17 +96,19 @@ static func record(game: PlayerGame, scene: String, scale: int, omitted: String)
 	# Read back only after timing. Texture metadata can differ from the
 	# physical backing image at a non-unit window stretch.
 	var window_px := _draw_size(window)
-	var terrain_px := window_px if terrain == window else _draw_size(terrain)
+	var map_px := _draw_size(map_view)
+	var terrain_px := map_px if terrain == map_view else _draw_size(terrain)
 	var fog_enabled := game._runtime_host.is_fog_of_war_enabled()
 	var fog := renderer.fog_of_war_layer()
 	var fog_px := Vector2i.ZERO
 	if fog_enabled and fog != null and fog._sub_viewport != null:
 		fog_px = _draw_size(fog._sub_viewport)
 	var sizes_ok := window_px.x > 0 and terrain_px == Vector2i(Vector2(window_px) * (scale / 100.0)) \
-		and (not fog_enabled or fog_px == Vector2i(Vector2(window_px) * 0.5))
+		and map_px == (terrain_px if scaled_map else window_px) \
+		and (not fog_enabled or fog_px == Vector2i(Vector2(map_px) * 0.5))
 	report["window_px"] = [window_px.x, window_px.y]
 	report["land_water_px"] = [terrain_px.x, terrain_px.y]
-	report["vegetation_px"] = [window_px.x, window_px.y]
+	report["vegetation_px"] = [map_px.x, map_px.y]
 	report["fog_px"] = [fog_px.x, fog_px.y] if fog_enabled else null
 	report["sizes_ok"] = sizes_ok
 

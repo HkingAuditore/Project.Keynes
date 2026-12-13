@@ -17,11 +17,10 @@ class OpeningSnapshotHost extends WorldRuntimeHost:
 				# World ready can arrive while the first settlement owns the read
 				# boundary. Capture the actual opening state before starting it.
 				var families: Dictionary = economy.family_cell_snapshot(cell, 0, 64)
-				var handles: PackedInt64Array = families.get("family_handles", PackedInt64Array())
 				opening = {"cell": cell, "committed_day": economy.report().get("last_committed_day", -2),
 					"population": economy.population_cell_snapshot(cell),
 					"buildings": economy.building_cell_snapshot(cell), "families": families,
-					"people": economy.family_notable_people(int(handles[0]), 0, 64) if handles.size() == 1 else {}}
+					"offers": economy.family_founding_offers(0, 16)}
 		super._start_runtime_executor()
 
 
@@ -31,6 +30,22 @@ var _annual_last_presented := 0
 var _family_sequence := 0
 var _family_answered := {}
 var _family_invites := 0
+
+
+func _published_soak_read(query: Callable, committed_day: int) -> Dictionary:
+	# Ledger completion can precede publication. Do not admit another date
+	# or test a family count until the requested view has arrived.
+	for _slice in range(MAX_SLICES_PER_DAY):
+		var listing: Dictionary = query.call()
+		if listing.get("ok", false) and int(listing.get("read_view_day", -1)) == committed_day:
+			return listing
+		await process_frame
+	_expect("published soak read boundary for day %d" % committed_day, false)
+	return {}
+
+
+func _auto_choose_family_offer() -> bool:
+	return true
 
 
 func _initialize() -> void:
@@ -111,12 +126,17 @@ func _run() -> void:
 	var opening_families: Dictionary = opening.get("families", {})
 	var opening_family_handles: PackedInt64Array = opening_families.get(
 		"family_handles", PackedInt64Array())
-	_expect("starter capital begins with one founder family",
-		opening_family_handles.size() == 1)
-	if opening_family_handles.size() == 1:
-		var opening_people: Dictionary = opening.get("people", {})
-		_expect("starter capital begins with one notable founder",
-			int(opening_people.get("total", 0)) == 1)
+	_expect("no player family before the opening choice",
+		bool(opening_families.get("ok", false)) and opening_family_handles.is_empty()
+		and int(opening_families.get("total", -1)) == 0)
+	var listing: Dictionary = opening.offers
+	var offers: Array = listing.get("offers", [])
+	var offer: Dictionary = offers[0] if offers.size() == 1 else {}
+	_expect("capital offers exactly one open starter choice with three candidates",
+		bool(listing.get("ok", false)) and int(listing.get("total", -1)) == 1
+		and offer.get("kind") == "STARTER" and offer.get("status") == "OPEN"
+		and offer.get("player_choice", false) and offer.get("cell") == start_cell
+		and (offer.get("candidates", []) as Array).size() == 3)
 
 	# Drive one semantic day at a time through the formal session. The ordinary
 	# host performs input capture, peer service and commit consumption; the test
@@ -145,6 +165,24 @@ func _run() -> void:
 				str(report.get("goods_error", "missing"))])
 			break
 		completed_days = day
+		if day == 2:
+			# The soak submits the first card before granting day two. The
+			# player family and its founder must exist only after settlement.
+			var settled := await _published_soak_read(economy.family_founding_offers.bind(0, 16), day)
+			_expect("starter offer closed after choice", int(settled.get("total", -1)) == 0)
+			var families := await _published_soak_read(economy.family_cell_snapshot.bind(start_cell, 0, 64), day)
+			var handles: PackedInt64Array = families.get("family_handles", PackedInt64Array())
+			_expect("one starter family after the admitted founder choice",
+				_family_answered.has(int(offer.get("offer_id", -1))) and families.get("ok", false)
+				and int(families.get("read_view_day", -1)) == day
+				and handles.size() == 1 and int(families.get("total", -1)) == 1)
+			var people := {}
+			if handles.size() == 1:
+				people = await _published_soak_read(
+					economy.family_notable_people.bind(int(handles[0]), 0, 64), day)
+			_expect("starter family has exactly one notable founder",
+				people.get("ok", false) and int(people.get("read_view_day", -1)) == day
+				and int(people.get("total", -1)) == 1)
 		if completed_days % 365 == 0:
 			var year_population: Dictionary = await _await_population_snapshot(
 				economy, start_cell, "year-%d" % completed_days)
@@ -224,14 +262,10 @@ func _await_population_snapshot(economy, cell: int, label: String) -> Dictionary
 func _answer_family_offers(economy, day: int) -> void:
 	if day <= 1: return
 	var ext = economy.world_ext()
-	var listing: Dictionary = {}
-	for _frame in MAX_SLICES_PER_DAY:
-		listing = ext.get_family_founding_offers(0, 16)
-		if listing.get("ok", false) and int(listing.get("read_view_day", day - 1)) == day - 1:
-			break
-		await process_frame
-	if not listing.get("ok", false) or int(listing.get("read_view_day", day - 1)) != day - 1:
-		_expect("founding offers belong to previous committed day %d" % (day - 1), false)
+	if ext == null or not ext.has_method("get_family_founding_offers"):
+		return
+	var listing := await _published_soak_read(ext.get_family_founding_offers.bind(0, 16), day - 1)
+	if not _auto_choose_family_offer():
 		return
 	for row in listing.get("offers", []):
 		var offer: Dictionary = row
@@ -251,6 +285,9 @@ func _answer_family_offers(economy, day: int) -> void:
 		_family_sequence += 1
 		var reply: Dictionary = ext.submit_family_founding_choice(
 			offer_id, generation, choice_index, day, _family_sequence)
+		if bool(reply.get("ok", false)):
+			_expect("family choice admitted on requested day %d, got %d" % [day, int(reply.get("effective_day", -1))],
+				int(reply.get("effective_day", -1)) == day)
 		if not bool(reply.get("ok", false)):
 			_expect("founding response refused at day %d: %s" % [day, str(reply)], false)
 			return
@@ -262,7 +299,8 @@ func _answer_family_offers(economy, day: int) -> void:
 
 func _run_day(host: WorldRuntimeHost, economy, clock: WorldClock, day: int) -> Dictionary:
 	var generator := host.get_generator()
-	await _answer_family_offers(economy, day)
+	if day > 1:
+		await _answer_family_offers(economy, day)
 	clock.current_day = float(day + 1)
 	# Same headless driver as headless_perf_record: exercise the daily runtime
 	# without opening annual-report UI, whose year-end catchup can submit extra

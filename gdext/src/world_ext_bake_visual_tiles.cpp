@@ -5,6 +5,7 @@
 #include "parallel_dispatcher.h"       // Phase C.3a — 并行分发 helper（统一 5 个手写 _thread）
 #include "bake_dem_landform.h"
 #include "bake_terrain_relief.h"
+#include "bake_surface_horizon.h"
 
 // MSVC 默认不定义 M_PI；必须在引入 <cmath> 之前打开 _USE_MATH_DEFINES。
 // 双保险：仍未定义时手动兜底，避免某些编译器/PCH 顺序问题。
@@ -461,6 +462,24 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
         mark("hash");
     }
 
+    if (!canal_refresh_only && knobs.has("surface_horizon_rgba")) {
+        const PackedByteArray packed = knobs["surface_horizon_rgba"];
+        const int w = knobs.get("surface_horizon_width", 0);
+        const int h = knobs.get("surface_horizon_height", 0);
+        const double angle = knobs.get("surface_horizon_angle", 0.0);
+        if (w > 0 && h > 0 && int64_t(w) * h <= INT32_MAX / 4 &&
+            packed.size() == w * h * 4 && angle > 0.0 && angle <= M_PI / 2.0) {
+            PackedByteArray sky, dir0, dir1;
+            if (sky.resize(packed.size()) == OK && dir0.resize(packed.size()) == OK &&
+                dir1.resize(packed.size()) == OK) {
+                bake_surface_horizon(packed.ptr(), w, h, angle, sky.ptrw(), dir0.ptrw(), dir1.ptrw());
+                out["surface_gi_sky"] = sky;
+                out["surface_dir0"] = dir0;
+                out["surface_dir1"] = dir1;
+                mark("surface_horizon");
+            }
+        }
+    }
     const auto t1 = std::chrono::high_resolution_clock::now();
     out["profile"] = prof;
     out["fallback"] = false;

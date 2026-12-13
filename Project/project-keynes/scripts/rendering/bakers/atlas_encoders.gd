@@ -1,6 +1,13 @@
 extends RefCounted
 class_name DCAtlasEncoders
 
+# Owned by one map bake. Release before the first frame, including on cancellation.
+class SurfaceInputs:
+	var horizon: Image
+	var occluder: Image
+	var detail: Image
+
+
 const NativeWorld = preload("res://scripts/data_core/native_world.gd")
 
 ## Bake-time texture encoder dispatcher.
@@ -31,10 +38,6 @@ static func _same_size(existing: ImageTexture, W: int, H: int) -> bool:
 # 源 buffer 就是全 1（上游 river SDF 的问题）／buffer 对但字节全 255（编码器）／
 # 两者都对但 GPU 读成白（上传或格式）。扫描按 stride 抽样，避免拖慢 bake。
 static var last_flow_encode_info: Dictionary = {}
-
-# [flow-diag] _upload_r8 加宽路径的最终产物统计（R 通道全量）。encode 日志里的 out
-# 统计的是加宽前的 R8 字节，GPU 实际看到的 RGBA8 数据由此闭环验证。
-static var last_r8_upload_verify: Dictionary = {}
 
 const _DIAG_SAMPLE_TARGET := 65536
 
@@ -96,7 +99,7 @@ static func _byte_buffer_stats(data: PackedByteArray, n: int) -> Dictionary:
 # （MAX-7）冲突，每帧被内建 4×4 默认白纹覆盖，与像素格式无关。修复在
 # uniforms.gdshaderinc：PK_WEB_TEXTURE_BUDGET 下把材质 sampler 裁到 ≤8。
 # 单通道仍加宽到 **RG8**（与 height_tex 同款上传路径，显存只 ×2，shader 只读 .r），
-# 属于保守防御；禁止 Image.convert(R8→…)（wasm 下 convert 产物未验证）。
+# 以 L8 亮度展开，保留 R=G。直接从 R8 转 RG8 会使 G 为零。
 #
 # 桌面 opengl3 并不复现撞车（32 单元、预留槽在 25+），但这里仍按整个 Compatibility
 # 后端开关，好处是 `--rendering-driver opengl3` 的本地探针能走相同代码路径。
@@ -113,41 +116,55 @@ static func upload_single_channel(data: PackedByteArray, W: int, H: int,
 	return _upload_r8(data, W, H, existing)
 
 
-# update() 要求格式一致，所以 existing 格式不符时必须重建而不是原地更新。
-static func _upload_r8(data: PackedByteArray, W: int, H: int, existing: ImageTexture = null) -> ImageTexture:
-	var want: int = single_channel_format()
-	var img: Image
-	if want == Image.FORMAT_R8:
-		img = Image.create_from_data(W, H, false, Image.FORMAT_R8, data)
-		last_r8_upload_verify = {"format": "R8", "widened": false}
-	else:
-		# Compatibility：字节级手工展开到 RG8（R=v,G=v），绝不走 Image.convert。
-		var n: int = W * H
-		var expanded: PackedByteArray = PackedByteArray()
-		expanded.resize(n * 2)
-		var has_data: bool = data.size() >= n
-		var sum: int = 0
-		var hi: int = 0
-		var mn: int = 255
-		var mx: int = 0
-		for i in range(n):
-			var v: int = data[i] if has_data else 0
-			var o: int = i * 2
-			expanded[o] = v
-			expanded[o + 1] = v
-			sum += v
-			mn = mini(mn, v)
-			mx = maxi(mx, v)
-			if v >= 179:
-				hi += 1
-		var nf: float = float(maxi(n, 1))
-		last_r8_upload_verify = {
-			"format": "RG8_expanded", "widened": true, "n": n,
-			"src_size": data.size(), "expanded_size": expanded.size(),
-			"min": mn, "max": mx, "mean": float(sum) / nf, "hi_frac": float(hi) / nf,
-		}
-		img = Image.create_from_data(W, H, false, want, expanded)
-	if _same_size(existing, W, H) and existing.get_format() == want:
+# Callers with validated tiles share this path with ordinary textures. L8
+# replicates luminance into both RG8 channels without a script loop per texel.
+static func single_channel_image(data: PackedByteArray, width: int, height: int) -> Image:
+	if single_channel_format() == Image.FORMAT_R8:
+		return Image.create_from_data(width, height, false, Image.FORMAT_R8, data)
+	var count := width * height
+	if data.size() < count:
+		data = PackedByteArray()
+		data.resize(count)
+	elif data.size() > count:
+		data = data.slice(0, count)
+	var image := Image.create_from_data(width, height, false, Image.FORMAT_L8, data)
+	image.convert(Image.FORMAT_RG8)
+	return image
+
+
+# Only the river diagnostic needs a full scan of the actual upload bytes.
+static func _flow_upload_stats(img: Image, src_size: int) -> Dictionary:
+	if img.get_format() == Image.FORMAT_R8:
+		return {"format": "R8", "widened": false}
+	var expanded := img.get_data()
+	var n := img.get_width() * img.get_height()
+	var sum := 0
+	var hi := 0
+	var mn := 255
+	var mx := 0
+	for i in range(0, expanded.size(), 2):
+		var v := expanded[i]
+		sum += v
+		mn = mini(mn, v)
+		mx = maxi(mx, v)
+		if v >= 179:
+			hi += 1
+	var nf := float(maxi(n, 1))
+	return {
+		"format": "RG8_expanded", "widened": true, "n": n,
+		"src_size": src_size, "expanded_size": expanded.size(),
+		"min": mn, "max": mx, "mean": float(sum) / nf, "hi_frac": float(hi) / nf,
+	}
+
+
+static func _upload_r8(data: PackedByteArray, W: int, H: int, existing: ImageTexture = null,
+		surface: SurfaceInputs = null, verify_flow: bool = false) -> ImageTexture:
+	var img := single_channel_image(data, W, H)
+	if verify_flow:
+		last_flow_encode_info["upload"] = _flow_upload_stats(img, data.size())
+	if surface != null:
+		surface.detail = img
+	if _same_size(existing, W, H) and existing.get_format() == img.get_format():
 		existing.update(img)
 		return existing
 	return ImageTexture.create_from_image(img)
@@ -163,7 +180,11 @@ static func _upload_rg8(data: PackedByteArray, W: int, H: int, existing: ImageTe
 
 static func _upload_rgba8(data: PackedByteArray, W: int, H: int, existing: ImageTexture = null) -> ImageTexture:
 	var img: Image = Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, data)
-	if _same_size(existing, W, H) and existing.get_format() == Image.FORMAT_RGBA8:
+	return _upload_rgba8_image(img, existing)
+
+
+static func _upload_rgba8_image(img: Image, existing: ImageTexture) -> ImageTexture:
+	if _same_size(existing, img.get_width(), img.get_height()) and existing.get_format() == Image.FORMAT_RGBA8:
 		existing.update(img)
 		return existing
 	return ImageTexture.create_from_image(img)
@@ -434,7 +455,7 @@ static func encode_horizon_bundle(buf: PackedFloat32Array, size: Vector2i,
 		max_horizon_angle: float, bias: float, height_world_scale: float,
 		wrap_period_x: float, sea_level: float, step_growth: float,
 		lowpass_radius: int, max_distance_world: float,
-		map_index_data: PackedByteArray) -> Dictionary:
+		map_index_data: PackedByteArray, surface: SurfaceInputs = null) -> Dictionary:
 	var W: int = size.x
 	var H: int = size.y
 	var expected: int = W * H * 4
@@ -488,10 +509,16 @@ static func encode_horizon_bundle(buf: PackedFloat32Array, size: Vector2i,
 		out["reason"] = "horizon_payload_size_mismatch:%d/%d" % [data.size(), expected]
 		push_warning("[terrain_horizon/bundle] " + String(out["reason"]))
 		return out
-	out["horizon_tex"] = _upload_rgba8(data, W, H, existing_horizon)
+	var horizon := Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, data)
+	out["horizon_tex"] = _upload_rgba8_image(horizon, existing_horizon)
+	if surface != null:
+		surface.horizon = horizon
 	var occ: PackedByteArray = ret.get("occluder_data", PackedByteArray())
 	if bool(ret.get("occluder_ready", false)) and occ.size() == expected:
-		out["occluder_tex"] = _upload_rgba8(occ, W, H, null)
+		var occluder := Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, occ)
+		out["occluder_tex"] = ImageTexture.create_from_image(occluder)
+		if surface != null:
+			surface.occluder = occluder
 	elif bool(ret.get("occluder_ready", false)):
 		push_warning("[terrain_horizon/bundle] occluder payload size mismatch %d/%d; GI bounce disabled"
 			% [occ.size(), expected])
@@ -558,6 +585,8 @@ static func encode_upwelling_tex(upwelling_buf: PackedByteArray, size: Vector2i,
 		existing: ImageTexture = null, native_ext: Object = null) -> ImageTexture:
 	var W: int = size.x
 	var H: int = size.y
+	if W > 0 and H > 0 and upwelling_buf.size() == W * H:
+		return _upload_r8(upwelling_buf, W, H, existing)
 	var ret: Dictionary = _native_data(native_ext, &"encode_bake_r8_tex_data", {
 		"buffer": upwelling_buf,
 		"width": W,
@@ -568,8 +597,6 @@ static func encode_upwelling_tex(upwelling_buf: PackedByteArray, size: Vector2i,
 		return _upload_r8(ret.get("data", PackedByteArray()), W, H, existing)
 
 	var n: int = W * H
-	if upwelling_buf.size() == n:
-		return _upload_r8(upwelling_buf, W, H, existing)
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(n)
 	var has_up: bool = upwelling_buf.size() >= n
@@ -581,9 +608,12 @@ static func encode_upwelling_tex(upwelling_buf: PackedByteArray, size: Vector2i,
 # 传入 existing（非 null + 同尺寸）会尝试原地 update 以复用 GPU 句柄，
 # 避免 refresh_climate_daily 每日创建新纹理带来的驱动层分配开销。
 static func encode_r8_tex(buf: PackedByteArray, size: Vector2i, existing: ImageTexture,
-		native_ext: Object = null) -> ImageTexture:
+		native_ext: Object = null, surface: SurfaceInputs = null) -> ImageTexture:
 	var W: int = size.x
 	var H: int = size.y
+	# Exact buffers already satisfy the native copy/pad contract.
+	if W > 0 and H > 0 and buf.size() == W * H:
+		return _upload_r8(buf, W, H, existing, surface)
 	var ret: Dictionary = _native_data(native_ext, &"encode_bake_r8_tex_data", {
 		"buffer": buf,
 		"width": W,
@@ -591,7 +621,7 @@ static func encode_r8_tex(buf: PackedByteArray, size: Vector2i, existing: ImageT
 		"default_byte": 0,
 	})
 	if not bool(ret.get("fallback", true)):
-		return _upload_r8(ret.get("data", PackedByteArray()), W, H, existing)
+		return _upload_r8(ret.get("data", PackedByteArray()), W, H, existing, surface)
 
 	var n: int = W * H
 	var data: PackedByteArray = PackedByteArray()
@@ -599,7 +629,7 @@ static func encode_r8_tex(buf: PackedByteArray, size: Vector2i, existing: ImageT
 	var has_buf: bool = buf.size() >= n
 	for i in range(n):
 		data[i] = buf[i] if has_buf else 0
-	return _upload_r8(data, W, H, existing)
+	return _upload_r8(data, W, H, existing, surface)
 
 
 static func encode_rg8_tex(buf: PackedByteArray, size: Vector2i,
@@ -630,9 +660,7 @@ static func encode_flow_tex(buf: PackedFloat32Array, size: Vector2i, existing: I
 	if not bool(ret.get("fallback", true)):
 		var native_bytes: PackedByteArray = ret.get("data", PackedByteArray())
 		last_flow_encode_info["out"] = _byte_buffer_stats(native_bytes, W * H)
-		var tex_native := _upload_r8(native_bytes, W, H, existing)
-		last_flow_encode_info["upload"] = last_r8_upload_verify
-		return tex_native
+		return _upload_r8(native_bytes, W, H, existing, null, true)
 
 	var n: int = W * H
 	if buf.size() < n:
@@ -643,6 +671,4 @@ static func encode_flow_tex(buf: PackedFloat32Array, size: Vector2i, existing: I
 	for i in range(n):
 		bytes[i] = int(clampf(buf[i], 0.0, 1.0) * 255.0 + 0.5)
 	last_flow_encode_info["out"] = _byte_buffer_stats(bytes, n)
-	var tex_fallback := encode_r8_tex(bytes, size, existing, native_ext)
-	last_flow_encode_info["upload"] = last_r8_upload_verify
-	return tex_fallback
+	return _upload_r8(bytes, W, H, existing, null, true)

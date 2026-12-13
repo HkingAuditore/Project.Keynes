@@ -3,6 +3,7 @@
 #include "component_bind_table.gen.h"  // A1 / dots-migration-roadmap §3 — autogen by tools/codegen/gen_cpp_bind_table.py
 #include "system_schedule.h"           // Phase C.1 — 静态 DAG 调度图
 #include "parallel_dispatcher.h"       // Phase C.3a — 并行分发 helper（统一 5 个手写 _thread）
+#include "bake_warp_row.h"
 #include "bake_dem_landform.h"
 #include "bake_erosion_spl.h"      // SPL 汇流侵蚀核（纯函数 header-only，契约见 terrain-erosion-spl-contracts.md §2）
 #include "bake_terrain_relief.h"

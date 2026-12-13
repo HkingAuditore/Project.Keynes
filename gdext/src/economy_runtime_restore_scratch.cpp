@@ -45,6 +45,10 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     _settlements.clear(_cell_count.get());
     market_store().clear();
     _market_signals.clear(_cell_count.get());
+    _epoch_desired_business_demand.clear();
+    _epoch_funded_business_demand.clear();
+    _production_input_reserve.clear();
+    _construction_material_reserve.clear();
     _epoch_producer_sellable_current.clear();
     _epoch_producer_merchant_sold_current.clear();
     _epoch_previous_producer_sellable.clear();
@@ -131,6 +135,7 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     _fiscal_reservation_continuation = {};
     _fiscal_settlement_continuation = {};
     _asset_peer_journal.clear();
+    _investment_incumbent_records.clear();
     _owner_mobility_cooldowns.clear();
     _owner_mobility_cooldown_index.clear();
     _owner_mobility_cooldown_index_dirty = true;

@@ -365,7 +365,11 @@ int32_t NativeEconomyRuntime::consumption_living_standard_level(int32_t slot) co
     if (dim(SAT_DIM_SUBSISTENCE) < 52429) return 1;
     if (dim(SAT_DIM_SUBSISTENCE) < 62259 ||
         ((mask & 2U) && dim(SAT_DIM_BASIC) < 32768)) return 2;
-    if (((mask & 2U) && dim(SAT_DIM_BASIC) < 58982) ||
+    // Require 75% basic-living coverage (rather than 90%) to advance beyond
+    // "secure" (3): with the 1/8 worst-need blend below, a single missing
+    // non-survival basic item (e.g. soap or edible oil) still lowers the score
+    // visibly without mathematically capping otherwise-affluent cohorts at 3.
+    if (((mask & 2U) && dim(SAT_DIM_BASIC) < 49152) ||
         !(mask & 4U) || dim(SAT_DIM_COMFORT) < 32768) return 3;
     if (dim(SAT_DIM_COMFORT) < 58982) return 4;
     if ((mask & 8U) && dim(SAT_DIM_LUXURY) >= 52429) return 6;
@@ -393,8 +397,10 @@ int64_t NativeEconomyRuntime::update_cohort_satisfaction(
     if ((applicable_mask & (1U << SAT_DIM_BASIC)) != 0) {
         // Keep aggregate coverage while recognizing a missing basic condition:
         // one unmet need is a shortfall, not proof that all basic life is absent.
-        dims[SAT_DIM_BASIC] = (3 * dims[SAT_DIM_BASIC] +
-            std::clamp<int64_t>(basic_min_fill_q16, 0, Q16_ONE - 1)) / 4;
+        // A 1/8 blend (instead of 1/4) avoids hard-capping SAT_DIM_BASIC at 75%
+        // whenever any single basic item has zero local supply.
+        dims[SAT_DIM_BASIC] = (7 * dims[SAT_DIM_BASIC] +
+            std::clamp<int64_t>(basic_min_fill_q16, 0, Q16_ONE - 1)) / 8;
     }
     dims[SAT_DIM_SUBSISTENCE] = std::clamp<int64_t>(subsistence_q16, 0,
                                                     Q16_ONE - 1);

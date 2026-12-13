@@ -15,7 +15,7 @@ const COLUMNS := [
 	"tax_income_bp", "tax_consumption_bp",
 	"tax_business_bp", "expeditions", "families", "colonize_started",
 	"colonize_failures", "commands_emitted", "commands_rejected",
-	"hungry_share_q16", "food_subsidy_bp",
+	"hungry_share_q16", "food_subsidy_bp", "subsidy", "expense", "progress", "completed", "trace",
 ]
 
 var _facade = null

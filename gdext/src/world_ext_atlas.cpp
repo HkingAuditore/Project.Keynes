@@ -669,4 +669,76 @@ godot::Dictionary DCWorldExt::run_atlas_pipeline_step(godot::Dictionary opts) {
     return out;
 }
 
+// Sample the published owner raster at the terrain lighting atlas resolution.
+godot::PackedByteArray DCWorldExt::pack_ptt_albedo_from_bounce(const godot::Dictionary &opts) const {
+    PackedByteArray out;
+    const int gw = int(opts.get("gi_w", 0));
+    const int gh = int(opts.get("gi_h", 0));
+    const int sample_w = int(opts.get("sample_w", 0));
+    const int sample_h = int(opts.get("sample_h", 0));
+    const int lut_slots = int(opts.get("lut_slots", 0));
+    if (gw <= 0 || gh <= 0 || sample_w <= 0 || sample_h <= 0 || lut_slots <= 0 ||
+        gw > INT32_MAX / 4 / gh || sample_w > INT32_MAX / sample_h) {
+        return out;
+    }
+    const PackedByteArray bounce_bytes = opts.get("bounce_bytes", PackedByteArray());
+    if (bounce_bytes.size() < int64_t(lut_slots) * 4) {
+        return out;
+    }
+    const bool use_owner = bool(opts.get("use_owner", false));
+    // WorldData publishes signed 64-bit owners. Narrowing copies the full raster
+    // on every update and can turn an invalid owner into a valid LUT index.
+    const PackedInt64Array owner_indices = opts.get("pixel_owner_indices", PackedInt64Array());
+    const PackedByteArray owner_present = opts.get("pixel_owner_present", PackedByteArray());
+    const PackedByteArray enum_data = opts.get("enum_data", PackedByteArray());
+    const int sample_pixels = sample_w * sample_h;
+    if (use_owner) {
+        if (int(owner_indices.size()) < sample_pixels || int(owner_present.size()) < sample_pixels) {
+            return out;
+        }
+    } else {
+        if (enum_data.size() < int64_t(sample_pixels) * 4) {
+            return out;
+        }
+    }
+
+    const uint8_t fb_r = uint8_t(std::clamp(int(opts.get("fallback_r", 0)), 0, 255));
+    const uint8_t fb_g = uint8_t(std::clamp(int(opts.get("fallback_g", 0)), 0, 255));
+    const uint8_t fb_b = uint8_t(std::clamp(int(opts.get("fallback_b", 0)), 0, 255));
+    const uint32_t fallback_word = uint32_t(fb_r) | (uint32_t(fb_g) << 8) | (uint32_t(fb_b) << 16);
+
+    out.resize(gw * gh * 4);
+    uint32_t *dst32 = reinterpret_cast<uint32_t *>(out.ptrw());
+    const uint32_t *bounce32 = reinterpret_cast<const uint32_t *>(bounce_bytes.ptr());
+    const int64_t *oi_ptr = use_owner ? owner_indices.ptr() : nullptr;
+    const uint8_t *op_ptr = use_owner ? owner_present.ptr() : nullptr;
+    const uint8_t *en_ptr = use_owner ? nullptr : enum_data.ptr();
+
+    for (int gy = 0; gy < gh; ++gy) {
+        const int sy = std::clamp(int((double(gy) + 0.5) / double(gh) * double(sample_h)), 0, sample_h - 1);
+        const int dst_row = gy * gw;
+        const int src_row = sy * sample_w;
+        for (int gx = 0; gx < gw; ++gx) {
+            const int sx = std::clamp(int((double(gx) + 0.5) / double(gw) * double(sample_w)), 0, sample_w - 1);
+            const int sp = src_row + sx;
+            int64_t cell_idx = -1;
+            if (use_owner) {
+                if (op_ptr[sp] != 0) {
+                    cell_idx = oi_ptr[sp];
+                }
+            } else {
+                const int64_t ep = int64_t(sp) * 4;
+                const int cid = int(en_ptr[ep + 1]) | (int(en_ptr[ep + 2]) << 8);
+                if (cid != 0xFFFF) {
+                    cell_idx = cid;
+                }
+            }
+            dst32[dst_row + gx] = (cell_idx >= 0 && cell_idx < lut_slots)
+                ? bounce32[cell_idx]
+                : fallback_word;
+        }
+    }
+    return out;
+}
+
 } // namespace pk

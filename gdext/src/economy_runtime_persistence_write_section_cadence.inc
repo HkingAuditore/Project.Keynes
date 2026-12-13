@@ -34,8 +34,40 @@
                     ? _cell_essentials_shortage_q16[cell] : 0);
         }
         if (_save.cadence_cursor >= _cell_count.get()) {
-            // Optional v52 footer. Older v52 streams end after the fixed-size
-            // cell records; readers accept both layouts.
+            // Wages and trade read the previous review's startup demand. Preserve
+            // touched order; the generation is only a sparse clearing technique.
+            append_le<uint32_t>(payload, static_cast<uint32_t>(_startup_demand_touched_keys.size()));
+            for (const uint64_t key : _startup_demand_touched_keys) {
+                append_le<uint64_t>(payload, key);
+                append_le<int64_t>(payload, startup_demand_for(
+                    static_cast<int32_t>(key >> 32), static_cast<int32_t>(key)));
+            }
+            append_le<uint32_t>(payload, static_cast<uint32_t>(_startup_remote_lanes.size()));
+            for (const auto &lane : _startup_remote_lanes) {
+                append_le<int32_t>(payload, lane.country);
+                append_le<int32_t>(payload, lane.component);
+                append_le<int32_t>(payload, lane.good_id);
+                append_le<int64_t>(payload, lane.remaining_daily);
+            }
+            // The incumbent validator peeks at the generation immediately after its table.
+            expedition_codec::emit_all(_family_expedition_procurement_continuation,
+                _family_expedition_procurement_orphans,
+                [&](auto value) { append_le(payload, value); });
+            // The next investment review merges these quotes with current
+            // production. Even an idle or vanished supplier can affect rank.
+            append_le<uint32_t>(payload, static_cast<uint32_t>(_investment_incumbent_records.size()));
+            for (const auto &row : _investment_incumbent_records) {
+                append_le<int32_t>(payload, row.cell);
+                append_le<int32_t>(payload, row.type_id);
+                append_le<int32_t>(payload, row.output_good);
+                append_le<int64_t>(payload, row.settled_unit_cost);
+                append_le<int64_t>(payload, row.daily_offered_capacity);
+                append_le<int64_t>(payload, row.owner_fill);
+                append_le<int64_t>(payload, row.employee_fill);
+                append_le<int64_t>(payload, row.settled_day);
+                append_le<int64_t>(payload, row.generation);
+                append_le<int64_t>(payload, row.stealable_capacity);
+            }
             append_le<uint64_t>(payload, _committed_generation);
             // Track-B carries. They are approximation caches, but the next
             // day's result depends on them, so a restored world must resume

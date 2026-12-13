@@ -88,11 +88,43 @@ func _run() -> void:
 		and story.active_offer().offer_id == 31 and not clock.paused \
 		and clock.speed_multiplier == 5.0
 
+	# 1-3 阶软干预事件仍只浮出地图提示，不强制弹窗。
+	flow.set_popups_suppressed(false)
+	dialog.displayed.clear()
+	published.clear()
+	var soft_offer := {
+		"offer_id": 32,
+		"offer_generation": 1,
+		"event_id": "evt.rebellion.soft",
+		"meta": {"kind": "rebellion_soft", "stage": 3},
+		"options": [{"text": "安抚"}],
+	}
+	story.offer = soft_offer
+	flow.try_present()
+	var soft_marker_only: bool = not flow.is_locked() and dialog.displayed.is_empty() \
+		and published == [soft_offer]
+
+	# 第 4 阶叛乱危机必须强制弹窗，并清掉地图气泡（不落到地图提示层）。
+	var crisis_offer := {
+		"offer_id": 33,
+		"offer_generation": 1,
+		"event_id": "evt.rebellion.crisis",
+		"rebellion_offer": true,
+		"meta": {"kind": "rebellion_crisis"},
+		"options": [{"text": "全面招安"}, {"text": "全面平叛"}],
+	}
+	story.offer = crisis_offer
+	flow.try_present()
+	var crisis_forced: bool = flow.is_locked() and dialog.opened \
+		and dialog.displayed == [crisis_offer] and published.size() == 2 \
+		and published[1].is_empty()
+
 	controller.flow = null
 	controller.free()
 	clock.free()
 	cue.free()
 	if audio != null:
 		audio.name = "GameAudio"
-	print("Narrative marker: held=", held, " presented=", presented, " suppressed=", suppressed)
-	quit(0 if held and presented and suppressed else 1)
+	print("Narrative marker: held=", held, " presented=", presented, " suppressed=", suppressed,
+		" soft_marker_only=", soft_marker_only, " crisis_forced=", crisis_forced)
+	quit(0 if held and presented and suppressed and soft_marker_only and crisis_forced else 1)

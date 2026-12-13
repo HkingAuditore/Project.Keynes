@@ -259,17 +259,7 @@ void NativeEconomyRuntime::grant_family_effect_to_branches(
             continue;
         const bool event_once = metadata.lifecycle == kLifecycleEventOnce;
         auto bind_one = [&](int32_t target_cell) {
-            uint64_t identity = trace_hash_mix(1469598103934665603ULL,
-                static_cast<uint64_t>(family_influences().stable_id[branch]));
-            identity = trace_hash_mix(identity, static_cast<uint32_t>(source_cell));
-            identity = trace_hash_mix(identity, static_cast<uint32_t>(
-                std::max(0, target_cell)));
-            uint64_t definition_hash = 1469598103934665603ULL;
-            for (unsigned char ch : key)
-                definition_hash = trace_hash_mix(definition_hash, ch);
-            identity = trace_hash_mix(identity, definition_hash);
-            const int64_t instance_id = static_cast<int64_t>(identity &
-                0x7fffffffffffffffULL);
+            const int64_t instance_id = family_binding_id(branch, key, std::max(0, target_cell));
             uint64_t target_handle = 0;
             uint32_t target_generation = 0;
             if (metadata.target_domain == 1) {

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Repository = preload("res://scripts/game/save_repository.gd")
 const ArchiveContract = preload("res://scripts/game/save_archive_contract.gd")
 const NativeWorld = preload("res://scripts/data_core/native_world.gd")
 const ModuleRegistry = preload("res://scripts/game/runtime_module_registry.gd")
@@ -17,14 +18,14 @@ static func freeze_sections(sections: Dictionary) -> Dictionary:
 	var frozen := {}
 	for section_id in sections:
 		var section = sections[section_id]
-		frozen[section_id] = section if section is PackedByteArray else var_to_bytes(section)
+		frozen[section_id] = Repository.snapshot_bytes(section) if section is PackedByteArray else var_to_bytes(section)
 	sections.clear()
 	return frozen
 
 
 static func _collect_sections_impl(owner, saved_paused: bool, saved_speed: float,
 		native_bundle: Dictionary, defer_provider_hashes: bool = false) -> Dictionary:
-	var generator: MapGenerator = owner._runtime_host.generator()
+	var generator: RefCounted = owner._runtime_host.generator()
 	var context: Dictionary = owner._provider_context(owner._runtime_host, generator, saved_paused, saved_speed)
 	context["native_runtime_bundle"] = native_bundle.get("bytes", PackedByteArray())
 	context["native_country_pkcn"] = native_bundle.get("country_pkcn", PackedByteArray())
@@ -56,8 +57,7 @@ static func _collect_sections_impl(owner, saved_paused: bool, saved_speed: float
 		if defer_provider_hashes:
 			# 在安全边界冻结与原 state_hash 完全相同的 Variant 字节；
 			# 后台只读私有字节，不能再访问 provider、Node 或活跃世界。
-			var payload := {"manifest_index": provider_manifest.size(),
-				"bytes": var_to_bytes(provider_sections)}
+			var payload := Repository.freeze_hash_payload(provider_manifest.size(), provider_sections)
 			if verify_provider_hashes:
 				payload["expected_hash"] = provider.state_hash(context)
 			provider_hash_payloads.append(payload)
@@ -131,7 +131,7 @@ static func register_state_module(owner, provider, restore_after: PackedStringAr
 
 
 
-static func _provider_context(owner, host: WorldRuntimeHost, generator: MapGenerator,
+static func _provider_context(owner, host: Node, generator: RefCounted,
 		saved_paused: bool, saved_speed: float) -> Dictionary:
 	return {
 		"host": host,

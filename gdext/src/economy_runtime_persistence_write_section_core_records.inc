@@ -153,6 +153,17 @@
         append_id_table(payload, _ethnicity_ids);
         append_id_table(payload, _good_ids);
         append_id_table(payload, _plan_ids);
+        // A missed viable investment disables pruning for future reviews.
+        append_le<int32_t>(payload, _investment_sparse_mode);
+        append_le<int32_t>(payload, _full_audit_verify_interval_days);
+        append_le<int32_t>(payload, _investment_sparse_runtime_disabled ? 1 : 0);
+        // These two counters select exact vs approximate demand next epoch.
+        for (const int32_t value : {_accuracy_preset, _approximation_runtime_mode,
+                _accuracy_max_regret_q16, _accuracy_household_tail_share_q16,
+                _accuracy_candidate_top_k, _accuracy_choice_temperature_q16,
+                _accuracy_exact_probe_rate_q16, _accuracy_fallback_cooldown_epochs,
+                _approximation_cooldown_epochs_left, _approximation_low_prune_epochs})
+            append_le<int32_t>(payload, value);
         ++_save.section;
         return make_save_chunk(SAVE_SECTION_HEADER, 1, payload);
     }
@@ -435,6 +446,10 @@
             // v66 appends consecutive owner-vacancy cycles for active
             // owner-vacancy liquidation.
             append_le<uint16_t>(payload, group.owner_vacancy_cycles);
+            // Quotes survive until the next operating review. Both household
+            // reserves and owner income read them between reviews.
+            append_le<int64_t>(payload, group.sample_unit_input_cost);
+            append_le<int64_t>(payload, group.sample_unit_maintenance_cost);
             if (group.last_maintenance_cost != maintenance_from_operating_cost(
                     group.last_operating_cost, group.last_input_cost, group.last_wages_due)) {
                 maintenance_exceptions.emplace_back(

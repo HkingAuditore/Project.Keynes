@@ -141,6 +141,7 @@ void NativeEconomyRuntime::publish_commit_slice(int64_t &work_done) {
         EconomyCostProbe::record("publish.commit.technology", _current_day.get(),
                                  elapsed_ms(finalize_t1));
         const auto finalize_t2 = Clock::now();
+        _class_opinion_ms = 0.0;
         publish_country_development_facts();
         EconomyCostProbe::record("publish.commit.development", _current_day.get(),
                                  elapsed_ms(finalize_t2));

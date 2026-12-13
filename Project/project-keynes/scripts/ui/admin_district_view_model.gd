@@ -8,13 +8,17 @@ const ResourceProfileRegistry = preload("res://scripts/data/resource_profile_reg
 const Palette = preload("res://scripts/ui/admin_district_palette.gd")
 
 const MONEY_SCALE := 10000.0
+const GOODS_SCALE := 1000.0
 const Q16 := 65536.0
 const TAX_INHERIT := -2147483648
 const TAX_MODE_INHERIT := -1
 const TAX_MODE_ABSOLUTE := 1
 const RESOURCE_EPSILON := 0.0001
+const MARKET_FLOW_EPSILON := 0.01
+const SHORTAGE_THRESHOLD := 0.05
 const MAX_RESOURCES := 8
 const MAX_BUILDINGS := 8
+const MAX_MARKET_BALANCE := 3
 const SETTLEMENT_PAGE_LIMIT := 512
 const MAX_SETTLEMENT_PAGES := 16
 
@@ -104,6 +108,9 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		var agg := _aggregate_cells(cell_list, center, cell_metrics)
 		var res_pack := _aggregate_resources(cell_list, map_data, profiles, technology_ids)
 		var industries := _aggregate_industries(agg.populated_cells, economy_facade, sectors_col)
+		var market_balance := _aggregate_market_balance(
+			agg.populated_cells, economy_facade,
+			float(agg.shortage_ratio), String(agg.shortage_good))
 
 		var income_share := (float(agg.daily_income) / total_country_income) if total_country_income > 0.001 else 0.0
 		var tax_share := (float(agg.daily_tax) / total_country_tax) if total_country_tax > 0.001 else 0.0
@@ -141,6 +148,8 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 			"daily_profit": float(agg.daily_profit),
 			"shortage_ratio": float(agg.shortage_ratio),
 			"shortage_good": String(agg.shortage_good),
+			"top_shortages": market_balance.top_shortages,
+			"top_surpluses": market_balance.top_surpluses,
 			"members": agg.members,
 			"has_custom_tax": has_custom,
 			"tax_summary": tax_summary,
@@ -525,7 +534,9 @@ static func _aggregate_industries(populated_cells: PackedInt32Array, economy_fac
 			var snap: Dictionary = economy_facade.building_cell_snapshot(int(c_raw))
 			if not bool(snap.get("ok", false)):
 				continue
-			var counts: PackedInt64Array = snap.get("building_type_counts", PackedInt64Array())
+			var counts: PackedInt64Array = snap.get(
+				"building_counts_by_type",
+				snap.get("building_type_counts", PackedInt64Array()))
 			var type_ids: PackedStringArray = snap.get("building_type_ids", PackedStringArray())
 			for tid in range(mini(counts.size(), type_ids.size())):
 				var cnt := float(counts[tid])
@@ -561,6 +572,143 @@ static func _aggregate_industries(populated_cells: PackedInt32Array, economy_fac
 	var total_types := all_buildings.size()
 	var top_buildings := all_buildings.slice(0, MAX_BUILDINGS) if all_buildings.size() > MAX_BUILDINGS else all_buildings.duplicate()
 	return {"sectors": sectors, "top_buildings": top_buildings, "all_buildings": all_buildings, "total_types": total_types, "total_units": total_units}
+
+
+static func _aggregate_market_balance(populated_cells: PackedInt32Array, economy_facade,
+		fallback_shortage_ratio: float = 0.0, fallback_shortage_good: String = "") -> Dictionary:
+	var by_market := {}
+	var good_ids := PackedStringArray()
+	if economy_facade != null and economy_facade.has_method("market_cell_snapshot"):
+		for c_raw in populated_cells:
+			var cell := int(c_raw)
+			var snap: Dictionary = economy_facade.market_cell_snapshot(cell)
+			if not bool(snap.get("ok", false)) or not snap.has("good_ids"):
+				continue
+			var snap_gids: PackedStringArray = snap.get("good_ids", PackedStringArray())
+			if snap_gids.is_empty():
+				continue
+			if good_ids.is_empty():
+				good_ids = snap_gids
+			var mid := int(snap.get("market_id", cell))
+			if mid < 0:
+				mid = cell
+			var gcount := mini(good_ids.size(), snap_gids.size())
+			if not by_market.has(mid):
+				var m_new := {}
+				for k in ["hh", "st", "sh", "pr", "bz", "sp", "im", "ex"]:
+					var arr := PackedFloat64Array()
+					arr.resize(gcount)
+					m_new[k] = arr
+				var raw_hh = snap.get("demand_ema", PackedInt64Array())
+				var raw_st = snap.get("stock", PackedInt64Array())
+				var raw_sh = snap.get("shortage_q16", PackedInt32Array())
+				var raw_pr = snap.get("price", PackedInt32Array())
+				for g in range(gcount):
+					(m_new.hh as PackedFloat64Array)[g] = maxf(0.0, _at(raw_hh, g)) / GOODS_SCALE
+					(m_new.st as PackedFloat64Array)[g] = maxf(0.0, _at(raw_st, g)) / GOODS_SCALE
+					(m_new.sh as PackedFloat64Array)[g] = clampf(_at(raw_sh, g) / Q16, 0.0, 1.0)
+					(m_new.pr as PackedFloat64Array)[g] = maxf(0.0, _at(raw_pr, g)) / MONEY_SCALE
+				by_market[mid] = m_new
+			var m_entry: Dictionary = by_market[mid]
+			var raw_bz = snap.get("business_demand_ema", PackedInt64Array())
+			var raw_sp = snap.get("offered_supply_ema", PackedInt64Array())
+			var raw_im = snap.get("trade_import_ema", PackedInt64Array())
+			var raw_ex = snap.get("trade_export_ema", PackedInt64Array())
+			for g in range(mini(gcount, (m_entry.bz as PackedFloat64Array).size())):
+				(m_entry.bz as PackedFloat64Array)[g] += maxf(0.0, _at(raw_bz, g)) / GOODS_SCALE
+				(m_entry.sp as PackedFloat64Array)[g] += maxf(0.0, _at(raw_sp, g)) / GOODS_SCALE
+				(m_entry.im as PackedFloat64Array)[g] += maxf(0.0, _at(raw_im, g)) / GOODS_SCALE
+				(m_entry.ex as PackedFloat64Array)[g] += maxf(0.0, _at(raw_ex, g)) / GOODS_SCALE
+
+	var shortages: Array[Dictionary] = []
+	var surpluses: Array[Dictionary] = []
+	if not by_market.is_empty() and not good_ids.is_empty():
+		var has_display_fn: bool = economy_facade != null \
+			and economy_facade.has_method("good_display_name")
+		for g in range(good_ids.size()):
+			var hh_demand := 0.0
+			var biz_demand := 0.0
+			var supply := 0.0
+			var import_flow := 0.0
+			var export_flow := 0.0
+			var stock := 0.0
+			var shortage_num := 0.0
+			var price_num := 0.0
+			var weight_den := 0.0
+			for raw_m in by_market.values():
+				var m: Dictionary = raw_m
+				if g >= (m.hh as PackedFloat64Array).size():
+					continue
+				var m_hh := float((m.hh as PackedFloat64Array)[g])
+				var m_bz := float((m.bz as PackedFloat64Array)[g])
+				hh_demand += m_hh
+				biz_demand += m_bz
+				supply += float((m.sp as PackedFloat64Array)[g])
+				import_flow += float((m.im as PackedFloat64Array)[g])
+				export_flow += float((m.ex as PackedFloat64Array)[g])
+				stock += float((m.st as PackedFloat64Array)[g])
+				var w := maxf(1.0, m_hh + m_bz)
+				shortage_num += float((m.sh as PackedFloat64Array)[g]) * w
+				price_num += float((m.pr as PackedFloat64Array)[g]) * w
+				weight_den += w
+			var total_demand := hh_demand + biz_demand
+			var shortage_ratio := (shortage_num / weight_den) if weight_den > 0.0 else 0.0
+			var unit_price := (price_num / weight_den) if weight_den > 0.0 else 1.0
+			if unit_price <= 0.0:
+				unit_price = 1.0
+			var deficit := maxf(0.0, total_demand - supply)
+			var surplus := maxf(0.0, supply - total_demand)
+			var net_import := maxf(0.0, import_flow - export_flow)
+			var net_export := maxf(0.0, export_flow - import_flow)
+			var is_shortage := shortage_ratio >= SHORTAGE_THRESHOLD
+			var is_import := net_import > MARKET_FLOW_EPSILON
+			var is_export := net_export > MARKET_FLOW_EPSILON
+			var is_local_deficit := total_demand > MARKET_FLOW_EPSILON \
+				and deficit > MARKET_FLOW_EPSILON and supply < total_demand * 0.90 and not is_export
+			var is_local_surplus := supply > MARKET_FLOW_EPSILON \
+				and surplus > MARKET_FLOW_EPSILON and supply > total_demand * 1.05 and not is_import
+			if not (is_shortage or is_import or is_local_deficit or is_export or is_local_surplus):
+				continue
+			var gid := String(good_ids[g])
+			var gname := String(economy_facade.good_display_name(g)) if has_display_fn else gid
+			if gname.is_empty():
+				gname = gid
+			if is_shortage or is_import or is_local_deficit:
+				var gap_qty := maxf(shortage_ratio * total_demand, maxf(net_import, deficit))
+				var score := maxf(gap_qty, shortage_ratio * 0.1) * maxf(0.1, unit_price) \
+					* (1.5 if shortage_ratio >= 0.15 else 1.0)
+				shortages.append({
+					"id": gid, "name": gname, "shortage_ratio": shortage_ratio,
+					"demand": total_demand, "supply": supply, "deficit": deficit,
+					"import_flow": import_flow, "export_flow": export_flow,
+					"net_import": net_import, "stock": stock, "score": score,
+				})
+			elif is_export or is_local_surplus:
+				var surplus_qty := maxf(net_export, surplus)
+				var score := surplus_qty * maxf(0.1, unit_price) * (1.25 if is_export else 1.0)
+				surpluses.append({
+					"id": gid, "name": gname, "demand": total_demand, "supply": supply,
+					"surplus": surplus, "import_flow": import_flow, "export_flow": export_flow,
+					"net_export": net_export, "stock": stock, "score": score,
+				})
+
+	var by_score := func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a.score), float(b.score)):
+			return float(a.score) > float(b.score)
+		return String(a.id) < String(b.id)
+	shortages.sort_custom(by_score)
+	surpluses.sort_custom(by_score)
+	if shortages.is_empty() and fallback_shortage_ratio >= 0.15 and not fallback_shortage_good.is_empty():
+		shortages.append({
+			"id": fallback_shortage_good, "name": fallback_shortage_good,
+			"shortage_ratio": fallback_shortage_ratio, "demand": 0.0, "supply": 0.0,
+			"deficit": 0.0, "import_flow": 0.0, "export_flow": 0.0,
+			"net_import": 0.0, "stock": 0.0, "score": fallback_shortage_ratio,
+		})
+	return {
+		"top_shortages": shortages.slice(0, MAX_MARKET_BALANCE) if shortages.size() > MAX_MARKET_BALANCE else shortages,
+		"top_surpluses": surpluses.slice(0, MAX_MARKET_BALANCE) if surpluses.size() > MAX_MARKET_BALANCE else surpluses,
+	}
 
 
 static func format_tax_rate(rate: int, mode: int) -> String:

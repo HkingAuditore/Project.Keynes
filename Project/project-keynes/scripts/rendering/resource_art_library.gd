@@ -101,8 +101,8 @@ func _load() -> void:
 		_cover_layer[String(layers[i].id)] = i
 	if not layers.is_empty():
 		cover_albedo = _array(ROOT + String(cover.albedo), layers.size())
-		# 移动端在 resource_ground_cover.gdshader 中已编译期裁掉 cover_normal，跳过加载以节省内存。
-		if not OS.has_feature("mobile"):
+		# Web 固定 LOW，移动各档均裁掉地被法线。仅桌面导出包含这张数组。
+		if not OS.has_feature("mobile") and not OS.has_feature("web"):
 			cover_normal = _array(ROOT + String(cover.normal), layers.size())
 	var fa: Dictionary = parsed.get("fauna", {})
 	var fl: Array = fa.get("layers", [])

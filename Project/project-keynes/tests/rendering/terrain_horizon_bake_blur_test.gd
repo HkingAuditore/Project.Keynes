@@ -137,7 +137,7 @@ func _test_shader_contracts() -> void:
 	_expect(horizon_src.contains("terrain_horizon_direct_from_packed_nearest(")
 		and horizon_src.contains("terrain_horizon_sample_nearest_packed("),
 		"terrain_horizon provides 1-tap NEAREST 8-in-1 packed direct shadow helper")
-	_expect(horizon_src.contains("#elif defined(MOBILE_QUALITY_MID) && !defined(PK_WEB_HORIZON)\n\treturn terrain_horizon_sample_nearest_packed(uv, light_dir);"),
+	_expect(horizon_src.contains("#elif (defined(MOBILE_QUALITY_MID) || defined(MOBILE_QUALITY_HIGH)) && !defined(PK_WEB_HORIZON)\n\treturn terrain_horizon_sample_nearest_packed(uv, light_dir);"),
 		"mobile MID routes to 1-tap NEAREST 8-in-1 packed shadow")
 	_expect(horizon_src.contains("if (visual_quality == 1) {\n\t\treturn terrain_horizon_sample_nearest_packed(uv, light_dir);\n\t}"),
 		"web MID routes to 1-tap NEAREST 8-in-1 packed shadow")

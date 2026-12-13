@@ -195,18 +195,13 @@ func compile_native_catalog() -> Dictionary:
 		"effect_payload_i2": PackedInt64Array(), "effect_payload_i3": PackedInt64Array(),
 	}
 	var compiled_definitions: Array[Resource] = definitions.duplicate()
-	compiled_definitions.append_array(_breakthrough_definitions())
-	compiled_definitions.append_array(_contact_definitions())
-	compiled_definitions.append_array(_weather_definitions())
-	compiled_definitions.append_array(_development_definitions())
-	compiled_definitions.append_array(_family_buff_definitions())
-	# Military facts use source 5 and types 40..47. A narrow catalog (unit tests
-	# with a small source_count / event_type_span) cannot address them, so the
-	# built-in military counters are only compiled where they fit.
-	for military_definition in _military_definitions():
-		if military_definition.source_id < source_count \
-				and military_definition.event_type < event_type_span:
-			compiled_definitions.append(military_definition)
+	# Auto-register only built-ins whose event channels exist in this catalog.
+	# Authored entries always go through the strict validation below.
+	for group in [_breakthrough_definitions(), _contact_definitions(), _weather_definitions(),
+			_development_definitions(), _family_buff_definitions(), _military_definitions()]:
+		for builtin in group:
+			if builtin.source_id < source_count and builtin.event_type < event_type_span:
+				compiled_definitions.append(builtin)
 	var seen := {}
 	for definition in compiled_definitions:
 		if definition == null or not definition is TriggerDefinitionScript:

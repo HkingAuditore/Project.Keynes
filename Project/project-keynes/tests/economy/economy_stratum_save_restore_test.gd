@@ -37,6 +37,12 @@ func _execute() -> void:
 		"funds": PackedInt64Array([10000000, 10000000])}, {})
 	if not _check("base bootstraps", bool(boot.get("ok", false))):
 		return
+	# Only the bootstrap boundary has a neutral frontier streak and no
+	# operating quotes or startup demand. PKEC62 cannot express those lanes.
+	var initial_country := _capture(base, true)
+	var initial := _capture(base, false)
+	if initial_country.is_empty() or initial.is_empty():
+		return
 	var committed := _run_day(base, 0)
 	if not _check("base commits without accounting failure", bool(committed.get("done", false))
 			and not bool(committed.get("fatal", false))
@@ -50,10 +56,10 @@ func _execute() -> void:
 	if country.is_empty() or original.is_empty():
 		return
 	var schema := original[0].decode_u16(4)
-	if not _check("fixture uses current PKEC65", schema == 65):
+	if not _check("fixture uses current PKEC75", schema == 75):
 		return
 	# PKEC65 adds fields to expedition rows. This fixture has no expeditions,
-	# so its PKEC62 variant only needs the signal-layout conversion below.
+	# so its PKEC62 variant needs the header, market and signal conversions below.
 	for chunk in original:
 		if chunk.decode_u16(6) == 23:
 			if not _check("legacy fixture has no expedition rows", chunk.decode_u32(8) == 0):
@@ -62,7 +68,7 @@ func _execute() -> void:
 	var other := _payload(profession, true)
 	var seeded := _replace_mobilization(original, expected, schema)
 	var empty := _replace_mobilization(original, PackedByteArray(), schema)
-	var old_absent := _replace_mobilization(original, PackedByteArray(), 62, false)
+	var old_absent := _replace_mobilization(initial, PackedByteArray(), 62, false)
 	var source := _target(catalog, profile, country)
 	if source == null or not _restore_pkec(source, seeded, "seed nonempty source"):
 		return
@@ -108,12 +114,18 @@ func _execute() -> void:
 
 	# Exercise the existing PKEC62 decoder contract only. This uses today's
 	# identical catalog and country identity, not a claim of old PKSV migration.
-	if not _restore_pkec(warm, seeded, "reseed warm before PKEC62"):
+	var legacy_target := _target(catalog, profile, initial_country)
+	if legacy_target == null or not _restore_pkec(legacy_target, initial, "initial current reference"):
 		return
-	if _restore_pkec(warm, old_absent, "existing PKEC62 structural compatibility"):
-		_check("PKEC62 absence clears previous world rows", _saved_payload(warm).is_empty())
+	var initial_hash: int = legacy_target.get_economy_state_hash()
+	var initial_seeded := _replace_mobilization(initial, expected, schema)
+	if not _restore_pkec(legacy_target, initial_seeded, "reseed warm before PKEC62"):
+		return
+	_check("legacy warm fixture has current rows", _saved_payload(legacy_target) == expected)
+	if _restore_pkec(legacy_target, old_absent, "existing PKEC62 structural compatibility"):
+		_check("PKEC62 absence clears previous world rows", _saved_payload(legacy_target).is_empty())
 		_check("PKEC62 empty state hash equals current empty state",
-			int(warm.get_economy_state_hash()) == empty_hash)
+			int(legacy_target.get_economy_state_hash()) == initial_hash)
 
 	# A rejected ECP2 must leave both authoritative rows and whole state intact.
 	if not _restore_pkec(warm, seeded, "reseed warm before bad ECP2"):
@@ -293,12 +305,45 @@ func _replace_mobilization(chunks: Array[PackedByteArray], payload: PackedByteAr
 		if original_chunk.decode_u16(6) == MOB_SECTION:
 			continue
 		var chunk := original_chunk.duplicate()
+		# This test-only structural fixture predates the frontier header and
+		# district metadata. Production saves always carry both.
+		if schema == 62 and chunk.decode_u16(6) == 0:
+			chunk.resize(chunk.size() - 52) # 12 sparse investment + 40 frontier
+			chunk.encode_u32(12, chunk.size() - 16)
+		if schema == 62 and chunk.decode_u16(6) == 2:
+			var stride := 12 + 22 * chunks[0].decode_u32(24)
+			chunk = original_chunk.slice(0, 16)
+			for row in original_chunk.decode_u32(8):
+				var start := 16 + row * stride
+				chunk.append_array(original_chunk.slice(start, start + 4))
+				chunk.append_array(original_chunk.slice(start + 12, start + stride))
+			chunk.encode_u32(12, chunk.size() - 16)
+		if schema == 62 and chunk.decode_u16(6) == 33:
+			var footer := 16 + 50 * chunk.decode_u32(8)
+			if chunk.size() > footer:
+				if not _check("legacy bootstrap has no startup demand", chunk.decode_u64(footer) == 0):
+					return []
+				chunk = original_chunk.slice(0, footer)
+				if not _check("legacy bootstrap has no purchases, orphans or incumbent quotes",
+						original_chunk.decode_u8(footer + 8) == 0 and original_chunk.decode_u64(footer + 9) == 0):
+					return []
+				chunk.append_array(original_chunk.slice(footer + 17))
+				chunk.encode_u32(12, chunk.size() - 16)
+		# PKEC68/75 added flywheel and event binding counts. This
+		# fixture has only the family header, never any flywheel rows.
+		if schema == 62 and chunk.decode_u16(6) == 35:
+			if not _check("legacy fixture has only empty founding header",
+					chunk.decode_u32(8) == 1 and chunk.size() == 53 and chunk.decode_u64(45) == 0):
+				return []
+			chunk.resize(45)
+			chunk.encode_u32(12, chunk.size() - 16)
 		# PKEC64 appends four i64 producer-history columns to each signal row.
 		# The old structural fixture must use its actual 36-byte wire layout.
 		if original_chunk.decode_u16(4) >= 64 and schema < 64 and chunk.decode_u16(6) == 8:
 			chunk = original_chunk.slice(0, 16)
 			for row in original_chunk.decode_u32(8):
-				chunk.append_array(original_chunk.slice(16 + row * 68, 16 + row * 68 + 36))
+				var stride := 100 if original_chunk.decode_u16(4) >= 73 else 68
+				chunk.append_array(original_chunk.slice(16 + row * stride, 16 + row * stride + 36))
 			chunk.encode_u32(12, chunk.size() - 16)
 		chunk.encode_u16(4, schema)
 		if chunk.decode_u16(6) == 31 and include_section:

@@ -2,7 +2,9 @@
 
 #include "runtime_pod_protocol.h"
 
+#include <algorithm>
 #include <array>
+#include <cassert>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -106,7 +108,15 @@ public:
     void discard_plan();
 
     const RuntimeEventsSnapshot &snapshot() const { return _current; }
-    RuntimeEventsCommittedView copy_committed_view() const;
+    // Commits and restores validate strictly increasing positive event IDs.
+    // Copy the unread suffix, including any backlog left by a full queue.
+    RuntimeEventsCommittedView copy_committed_view(int64_t after_event_id = 0) const {
+        assert(!_plan_ready);
+        const auto &events = _current.events;
+        const auto first = std::upper_bound(events.begin(), events.end(), after_event_id,
+            [](int64_t id, const RuntimeEventsRecord &record) { return id < record.event_id; });
+        return {_current.generation, _current.committed_day, !_plan_ready, {first, events.end()}};
+    }
     bool observe_trigger_view(const RuntimeEventsCommittedView &view) const {
         return _trigger_view_cursor.observe(view);
     }

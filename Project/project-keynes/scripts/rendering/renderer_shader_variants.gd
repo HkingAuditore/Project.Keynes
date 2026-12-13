@@ -1,5 +1,7 @@
 extends RefCounted
 
+const WarmedShaders = preload("res://scripts/rendering/web_warmed_shaders.gd")
+
 const RendererCloudShadowBinding = preload("res://scripts/rendering/renderer_cloud_shadow_binding.gd")
 
 ## Selects the shared land and water shader variants and their compile-time prefixes.
@@ -113,6 +115,11 @@ static func web_map_micro_url_enabled() -> bool:
 	var enable = micro_url_value_enabled(raw)
 	Engine.set_meta(PK_WEB_MICRO_BOOT_META, enable)
 	return enable
+
+
+# Web 低、中档共用地平线程序。移动浏览器显式高档也要保留完整回退。
+static func web_land_horizon_prefix(quality: int) -> String:
+	return "#define PK_WEB_LAND_LOW_MID\n" if quality < 2 else ""
 
 
 ## 运行期与预热共用的「当前 Web 共享陆地程序前缀」：web 默认 = MICRO 变体；
@@ -616,7 +623,6 @@ static func _apply_shader_variant_prefix(host, shader: Shader, source_path: Stri
 	if shader == null:
 		return null
 	if _web_pc_high_active(host):
-		var high_shader = shader.duplicate() as Shader
 		# [cell-field 2026-11-18] 与水面 HIGH 前缀（_water_program_prefix 的 "high" 分支）
 		# 用**同一段**后缀，所以两边永远同源。
 		# [W6 2026-11-18] HIGH 前缀含 PK_WEB_TEXTURE_BUDGET，但 W2 已把 PK 变体降到 6 槽 ⇒
@@ -624,9 +630,10 @@ static func _apply_shader_variant_prefix(host, shader: Shader, source_path: Stri
 		var high_cell_field := "" if not _is_world_map_shader_path(host, source_path) \
 			else _cell_field_prefix(host)
 		var tiled := _visual_tiles_active(host)
-		high_shader.code = ("#define MAP_VISUAL_TILED\n" if tiled else "") \
+		var high_code := ("#define MAP_VISUAL_TILED\n" if tiled else "") \
 			+ web_high_program_prefix(false, high_cell_field, not tiled and web_lighting_boot_enabled()) \
 			+ shader.code
+		var high_shader: Shader = host._shader_state.web_land_variant(high_code, shader, true)
 		WebTelemetry.note_variant("world_map_high", high_shader.code)
 		return high_shader
 	var prefix = ""
@@ -660,6 +667,8 @@ static func _apply_shader_variant_prefix(host, shader: Shader, source_path: Stri
 		# PK_PROBE_NO_MICRO。两条分支分别与 WORLD_MAP_WEB_PREFIX_MICRO / WORLD_MAP_WEB_PREFIX
 		# 逐字节一致，预热用同一函数（WebShaderWarmup.world_map_prefix_active）。
 		if _world_map_web_min_active(host):
+			if OS.has_feature("web") and _is_world_map_shader_path(host, source_path):
+				prefix = web_land_horizon_prefix(host.visual_quality) + prefix
 			prefix += WORLD_MAP_WEB_MIN_DEFINE
 			if not web_map_micro_url_enabled():
 				prefix += WORLD_MAP_WEB_NO_MICRO_DEFINE
@@ -685,8 +694,12 @@ static func _apply_shader_variant_prefix(host, shader: Shader, source_path: Stri
 		prefix += _cell_field_prefix(host)
 	if prefix.is_empty():
 		return shader
-	var variant = shader.duplicate() as Shader
-	variant.code = prefix + shader.code
+	var code: String = prefix + shader.code
+	var variant: Shader
+	if OS.has_feature("web") and _world_map_web_min_active(host) and _is_world_map_shader_path(host, source_path):
+		variant = host._shader_state.web_land_variant(code, shader, host.visual_quality >= 2)
+	else:
+		variant = WarmedShaders.variant(code, shader)
 	print("[hex_renderer/variant] tiled=%s quality=%s web_texture_budget=%s web_world_min=%s shader=%s" % [
 		_visual_tiles_active(host), host._mobile_quality_tier_define,
 		DCFeatureFlags.is_compatibility_renderer(), _world_map_web_min_active(host), source_path])

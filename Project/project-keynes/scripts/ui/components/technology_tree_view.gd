@@ -79,6 +79,7 @@ var _canvas_key := Vector2i.ZERO
 var _focus_active := false
 var _effects: Control
 var _effect_routes_dirty := true
+var _effect_items_dirty := true
 var _unknown_summaries: Dictionary = {}
 var _era_index_by_id: Dictionary = {}
 
@@ -92,6 +93,13 @@ func _ready() -> void:
 	_effects = EffectsLayer.new()
 	_effects.name = "ResearchEffects"
 	add_child(_effects)
+	_effects.visibility_changed.connect(_invalidate_effect_items)
+
+
+func _invalidate_effect_items() -> void:
+	_effect_items_dirty = true
+	if _effects.is_visible_in_tree():
+		queue_redraw()
 
 
 func set_catalog(definitions: Array, eras: Array, domains: Array,
@@ -145,11 +153,13 @@ func activate_focus_drawing() -> void:
 
 func patch_states(states: PackedInt32Array, progress: PackedInt64Array) -> void:
 	var state_changed := states != _states
+	# Keep the comparison baseline independent of caller-owned packed arrays.
+	var old_progress := _progress
 	if state_changed:
 		_effect_routes_dirty = true
-	var old_progress := _progress
-	_states = states
-	_progress = progress
+		_states = states.duplicate()
+	if progress != _progress:
+		_progress = progress.duplicate()
 	var rebuild := false
 	if state_changed:
 		var signature := _recompute_visibility()
@@ -165,6 +175,7 @@ func patch_states(states: PackedInt32Array, progress: PackedInt64Array) -> void:
 	if not _focus_active:
 		return
 	if rebuild or state_changed or _progress_dirty_for_draw(old_progress, progress):
+		_effect_items_dirty = true
 		queue_redraw()
 
 
@@ -328,6 +339,7 @@ func _rebuild_focus(recenter: bool = true) -> void:
 		_clamp_offset()
 	queue_redraw()
 	_effect_routes_dirty = true
+	_effect_items_dirty = true
 
 
 func _center_content() -> void:
@@ -597,25 +609,14 @@ func _draw() -> void:
 func _sync_effects() -> void:
 	if _effects == null:
 		return
-	var items: Array = []
-	for value in _focus_layout.get("nodes", []) as Array:
-		var node: Dictionary = value
-		var index := int(node.index)
-		var rect: Rect2 = node.rect
-		var definition: Dictionary = _definitions[index]
-		var cost := maxf(1.0, float(definition.get("cost_points_scaled",
-			int(definition.get("cost_points", 1)) * 1000)))
-		items.append({"index": index, "rect": rect, "accent": _accent_for(int(node.domain)),
-			"active": _state_of(index) == 3,
-			"fraction": float(_progress[index]) / cost if index < _progress.size() else 0.0,
-			"track": Rect2(rect.position + Vector2(12.0, rect.size.y - 9.0),
-				Vector2(rect.size.x - 24.0, 3.0))})
 	var z := maxf(_pinch.zoom, 0.01)
 	_effects.content_offset = _offset
 	_effects.content_zoom = z
 	_effects.view_rect = Rect2(-_offset / z, size / z)
-	_effects.set_items(items)
-	_effects.patch_states(_states)
+	# Translation, zoom and hover only change the view and interaction.
+	if _effect_items_dirty:
+		_rebuild_effect_items()
+		_effect_items_dirty = false
 	_effects.set_interaction(_selected, _hovered)
 	if _effect_routes_dirty:
 		var routes: Array = []
@@ -631,6 +632,24 @@ func _sync_effects() -> void:
 				routes.append(edge)
 		_effects.set_routes(routes)
 		_effect_routes_dirty = false
+
+
+func _rebuild_effect_items() -> void:
+	var items: Array = []
+	for value in _focus_layout.get("nodes", []) as Array:
+		var node: Dictionary = value
+		var index := int(node.index)
+		var rect: Rect2 = node.rect
+		var definition: Dictionary = _definitions[index]
+		var cost := maxf(1.0, float(definition.get("cost_points_scaled",
+			int(definition.get("cost_points", 1)) * 1000)))
+		items.append({"index": index, "rect": rect, "accent": _accent_for(int(node.domain)),
+			"active": _state_of(index) == 3,
+			"fraction": float(_progress[index]) / cost if index < _progress.size() else 0.0,
+			"track": Rect2(rect.position + Vector2(12.0, rect.size.y - 9.0),
+				Vector2(rect.size.x - 24.0, 3.0))})
+	_effects.set_items(items)
+	_effects.patch_states(_states)
 
 
 func _draw_bands() -> void:

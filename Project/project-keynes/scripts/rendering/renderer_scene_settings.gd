@@ -199,36 +199,42 @@ var gi_ao_strength: float:
 		return MaterialSyncHub.get_param(&"world_map", &"gi_ao_strength", 0.95)
 	set(value):
 		MaterialSyncHub.push_param(&"world_map", &"gi_ao_strength", value)
+		LightingBindings.sync_world_macro_lighting(self)
 ## V_sky 下限。峡谷底部仍有岩壁多次散射，纯几何遮蔽的 0 会压成死黑并放大地表 dither 对比。
 var gi_ao_floor: float:
 	get:
 		return MaterialSyncHub.get_param(&"world_map", &"gi_ao_floor", 0.38)
 	set(value):
 		MaterialSyncHub.push_param(&"world_map", &"gi_ao_floor", value)
+		LightingBindings.sync_world_macro_lighting(self)
 ## 仅打包 Horizon 回退路径使用。0 为双线性，1 为 2×2 箱式权重。预烘天空图使用烘焙时的滤波。
 var gi_ao_smoothing: float:
 	get:
 		return MaterialSyncHub.get_param(&"world_map", &"gi_ao_smoothing", 0.75)
 	set(value):
 		MaterialSyncHub.push_param(&"world_map", &"gi_ao_smoothing", value)
+		LightingBindings.sync_world_macro_lighting(self)
 ## 环境光法线向 bent normal 偏转的比例。1.0 会完全丢弃几何法线，导致块状跳变。
 var gi_bent_strength: float:
 	get:
 		return MaterialSyncHub.get_param(&"world_map", &"gi_bent_strength", 0.45)
 	set(value):
 		MaterialSyncHub.push_param(&"world_map", &"gi_bent_strength", value)
+		LightingBindings.sync_world_macro_lighting(self)
 ## 天空遮蔽的法线修正下限。1 关闭这层修正。
 var gi_normal_floor: float:
 	get:
 		return MaterialSyncHub.get_param(&"world_map", &"gi_normal_floor", 0.80)
 	set(value):
 		MaterialSyncHub.push_param(&"world_map", &"gi_normal_floor", value)
+		LightingBindings.sync_world_macro_lighting(self)
 ## PTT-GI 总增益。0 关闭贡献，1 使用原始反弹辐照度，超过 1 艺术化放大。
 var gi_bounce_strength: float:
 	get:
 		return MaterialSyncHub.get_param(&"world_map", &"gi_bounce_strength", 0.18)
 	set(value):
 		MaterialSyncHub.push_param(&"world_map", &"gi_bounce_strength", value)
+		LightingBindings.sync_world_macro_lighting(self)
 ## 仅在启用二次反弹的桌面高档生效。0 只保留一次反弹，1 为原始二次贡献。
 var ptt_second_bounce_gain: float:
 	get:

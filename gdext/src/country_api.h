@@ -19,6 +19,19 @@ namespace pk {
 class NativeCountryRuntime;
 struct RuntimeCountryPodSnapshot;
 
+// Published from the sealed research procurement pass. Quantity fields use
+// goods units; the offer EMA is daily, demand and settlement are epoch totals.
+struct CountryAiResearchMarket {
+    uint8_t observed = 0;
+    int32_t markets = 0;
+    int64_t offered_daily = 0, stock = 0, requested = 0, delivered = 0, demand = 0;
+    bool valid() const {
+        if (!observed) return !markets && !offered_daily && !stock && !requested && !delivered && !demand;
+        return observed==1 && markets>=0 && offered_daily>=0 && stock>=0 &&
+            delivered>=0 && requested>=delivered && demand>=0 && (markets || (!stock && !requested));
+    }
+};
+
 // Committed Economy facts, published once per Economy commit. Money flows are
 // per day: an Economy batch spans a variable number of days.
 struct CountryAiEconomyRow {
@@ -43,6 +56,7 @@ struct CountryAiEconomyRow {
     // Population share below COUNTRY_AI_HUNGRY_ESSENTIALS_Q16; the mean
     // essentials value hides one starving cell.
     int32_t hungry_share_q16 = 0;
+    CountryAiResearchMarket research_market;
 };
 
 struct CountryAiEconomyDigest {

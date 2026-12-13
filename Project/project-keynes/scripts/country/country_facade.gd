@@ -100,7 +100,7 @@ var _last_event_id: int = 0
 func configure(world_ext: DCWorldExt, cell_count: int, seed: int,
 		profile = null, compiled_catalog: Dictionary = {},
 		political_catalog: Resource = null,
-		modifier_catalog: Dictionary = {}) -> Dictionary:
+		modifier_catalog: Dictionary = {}, water_mask: PackedByteArray = PackedByteArray()) -> Dictionary:
 	_world_ext = world_ext
 	_profile = profile
 	if _profile == null:
@@ -128,8 +128,11 @@ func configure(world_ext: DCWorldExt, cell_count: int, seed: int,
 		_catalog[key] = _political_regime_native_catalog.get(key)
 	var native_catalog := _catalog.duplicate(false)
 	native_catalog.erase("ok")
+	var native_profile: Dictionary = _profile.to_native_profile()
+	if not water_mask.is_empty():
+		native_profile.country_water_mask = water_mask
 	var result: Dictionary = _world_ext.configure_country(
-		native_catalog, _profile.to_native_profile(), cell_count, seed)
+		native_catalog, native_profile, cell_count, seed)
 	_configured = bool(result.get("ok", false))
 	return result
 

@@ -51,7 +51,7 @@ func _run() -> void:
 	_test_shader_compilation()
 	_test_resolution_tiers()
 	_test_bounce_quality_gates()
-	_test_dirty_and_throttling()
+	await _test_dirty_and_throttling()
 	_test_mobile_low_lifecycle()
 	_test_tiled_variant_and_fallback()
 	if DisplayServer.get_name() != "headless":
@@ -201,6 +201,7 @@ func _test_dirty_and_throttling() -> void:
 	world.world_bounds = Rect2(-500.0, -250.0, 1000.0, 500.0)
 	world.terrain_horizon_tex = _make_solid_tex(Vector2i(16, 8), Color(0, 0, 0, 0))
 	field.configure(world, world.world_bounds, 1000.0, 2, "")
+	field.set_process(false) # This test advances the throttle clock manually.
 	var vps: Array[Node] = field.get_children()
 	var desktop_high := not DCFeatureFlags.is_limited_render_platform() and not OS.has_feature("web") \
 		and not DCFeatureFlags.is_compatibility_renderer()
@@ -328,6 +329,12 @@ func _test_dirty_and_throttling() -> void:
 	_check(field.get_render_trigger_count() == 4 and not field.is_dirty(),
 		"mark_albedo_dirty() flushes after throttle interval")
 
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"macro_sky_gain", 0.93)
+	field._push_macro_lighting_uniforms()
+	_check(field.is_dirty() and is_equal_approx(composite_material.get_shader_parameter("macro_sky_gain"), 0.93),
+		"local rebind preserves a live sky edit without refreshing other materials")
+	MaterialSyncHub.push_param(&"world_lighting_composite", &"macro_sky_gain", original_sky_gain)
+
 	# Clear inputs
 	field.clear_inputs()
 	world.ptt_albedo_changed.emit()
@@ -406,6 +413,9 @@ func _test_remote_lighting_on_gpu() -> void:
 	field.configure(world, world.world_bounds, 160.0, 2, "")
 	renderer.set("macro_sun_gain", 0.0)
 	renderer.set("macro_moon_gain", 0.0)
+	# Fix the AO floor for this contrast test independently of the map preset.
+	var saved_floor: float = renderer.gi_ao_floor
+	renderer.set("gi_ao_floor", 0.38)
 	renderer.set("gi_ao_strength", 0.0)
 	field._process(1.0)
 	await RenderingServer.frame_post_draw
@@ -433,6 +443,7 @@ func _test_remote_lighting_on_gpu() -> void:
 	_check(field.is_lighting_ready() and baked_sky.r > dark.r + 0.02
 		and open_sky.r > baked_sky.r + 0.02,
 		"baked sky data drives shared AO without a packed horizon texture")
+	renderer.gi_ao_floor = saved_floor
 	renderer.free()
 	field.queue_free()
 
@@ -561,6 +572,36 @@ func _test_web_lighting_publication_on_gpu() -> void:
 	_check(gray.r > 0.01 and is_equal_approx(gray.r, gray.g) and is_equal_approx(gray.g, gray.b),
 		"zero bounce saturation produces neutral bounce")
 	renderer.free()
+	field.clear_inputs()
+	var hidden := Node2D.new()
+	hidden.hide()
+	root.add_child(hidden)
+	field._sync_map_visibility(hidden)
+	field.configure(world, world.world_bounds, 160.0, 2, "MOBILE_QUALITY_LOW", 10.0, true)
+	var before := field.get_render_trigger_count()
+	field._process(1.0)
+	_check(field.get_render_trigger_count() == before, "hidden map stays idle")
+	field.prepare_web_lighting()
+	field.clear_inputs()
+	await RenderingServer.frame_post_draw
+	_check(not field.is_lighting_ready() and publications[0] == 1, "canceled load cannot publish a stale composite")
+	var next_world := WorldData.new()
+	next_world.hm_size = world.hm_size
+	next_world.derived_size = world.hm_size
+	next_world.world_bounds = world.world_bounds
+	field.configure(next_world, world.world_bounds, 160.0, 2, "MOBILE_QUALITY_LOW", 10.0, true)
+	before = field.get_render_trigger_count()
+	field.prepare_web_lighting()
+	await RenderingServer.frame_post_draw
+	_check(not field.is_lighting_ready() and field.get_render_trigger_count() == before, "skip missing light inputs")
+	field.configure(world, world.world_bounds, 160.0, 2, "MOBILE_QUALITY_LOW", 10.0, true)
+	field.prepare_web_lighting()
+	field.prepare_web_lighting()
+	_check(not field.is_lighting_ready(), "loading still waits for a rendered texture")
+	await RenderingServer.frame_post_draw
+	_check(field.is_lighting_ready() and publications[0] == 2 and field.get_render_trigger_count() == before + 1,
+		"loading publishes exactly one composite before map reveal")
+	hidden.free()
 	field.queue_free()
 
 

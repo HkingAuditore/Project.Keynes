@@ -64,11 +64,135 @@ func _check_warmup_and_shader_boot() -> void:
 		and pc_labels.has("world_map")
 		and pc_labels.has("world_water_web"))
 
+	for mobile in [false, true]:
+		for tier in ["auto", "low", "medium", "high"]:
+			var effects := {}
+			for entry in WebShaderWarmup._startup_plan(pc_codes, tier, mobile):
+				effects[entry.label] = entry.code
+			var bloom: bool = tier == "high" or (tier == "auto" and not mobile)
+			var rain: bool = bloom or (tier == "medium" and not mobile)
+			var tag := "%s / mobile=%s" % [tier, mobile]
+			var optional := {}
+			for entry in WebShaderWarmup._startup_plan(pc_codes, tier, mobile, -1, true):
+				optional[entry.label] = entry.code
+			for veg in ["veg_family", "veg_family_shadow"]:
+				var active: String = veg + ("_high" if bloom else "_setup")
+				var other: String = veg + ("_setup" if bloom else "_high")
+				var drawable: bool = veg == "veg_family" or tier in ["medium", "high"] or bloom
+				_expect(tag + " optional batches warm only drawable variants " + veg,
+					not optional.has(veg) and not optional.has(other) and optional.has(active) == drawable
+					and not String(optional.get(active, "")).contains("PK_VEG_FAR_ONLY"))
+				_expect(tag + " keeps optional batches available but out of the default plan " + veg,
+					pc_labels.has(veg) and pc_labels.has(veg + "_setup") and pc_labels.has(veg + "_high")
+					and not effects.has(veg) and not effects.has(veg + "_setup") and not effects.has(veg + "_high"))
+			var detailed: bool = tier in ["medium", "high"] or (tier == "auto" and not mobile)
+			for veg in ["veg_body", "veg_shadow"]:
+				var selected: String = veg + ("_high" if bloom else "_setup")
+				var inactive: String = veg + ("_setup" if bloom else "_high")
+				var visible: bool = veg == "veg_body" or detailed
+				_expect(tag + " warms visible variant only " + veg,
+					pc_labels.has(veg) and not effects.has(veg) and effects.has(selected) == visible
+					and not effects.has(inactive) and not String(effects.get(selected, "")).contains("PK_VEG_FAR_ONLY"))
+			_expect(tag + " keeps the building body and macro", effects.has("building_compound")
+				and effects.has("building_macro"))
+			_expect(tag + " only warms drawable ground decals", effects.has("building_ground_decal") == detailed)
+			_expect(tag + " only warms drawable building shadows", effects.has("building_shadow") == (detailed and not mobile))
+			_expect(tag + " Bloom follows viewport", effects.has("map_post_composite") == bloom)
+			_expect(tag + " weather follows draw gate", effects.has("weather_overlay") == rain
+				and effects.has("weather_cell_curtain") == rain)
+			if rain:
+				_expect(tag + " curtain matches runtime", String(effects.get("weather_cell_curtain", "")) ==
+					WebShaderWarmup.FOG_PREFIX + preload("res://shaders/weather_cell_curtain.gdshader").code)
+	var base_plan := WebShaderWarmup._plan_settings({"render_quality": "low"}, true)
+	var custom := {"render_quality": "low", "graphics_custom": true, "weather_detail": 2}
+	var wet := WebShaderWarmup._plan_settings(custom, true)
+	_expect("Custom weather invalidates the menu plan", wet != base_plan and wet.weather == 2)
+	custom.weather_detail = 3
+	_expect("Invalid custom weather falls back to preset", WebShaderWarmup._plan_settings(custom, true) == base_plan)
+	custom.weather_detail = 2
+	custom.graphics_custom = false
+	_expect("Disabled overrides are ignored", WebShaderWarmup._plan_settings(custom, true) == base_plan)
+	var dry_plan := WebShaderWarmup._startup_plan(pc_codes, "low", true)
+	var wet_plan := WebShaderWarmup._startup_plan(pc_codes, "low", true, wet.weather)
+	WebShaderWarmup.reset()
+	for entry in dry_plan:
+		WebShaderWarmup._warmed_fp[entry.label] = WebTelemetry.code_fingerprint(entry.code)
+	var upgrade := WebShaderWarmup._pending_programs(WebShaderWarmup._startup_plan(pc_codes, "medium", true))
+	var upgrade_labels := upgrade.map(func(entry: Dictionary): return entry.label)
+	_expect("Mobile upgrade adds vegetation shadows", upgrade_labels.has("veg_shadow_setup"))
+	_expect("Mobile upgrade prepares decals without rebuilding the body", upgrade_labels.has("building_ground_decal")
+		and not upgrade_labels.has("building_shadow") and not upgrade_labels.has("building_compound"))
+	var added := WebShaderWarmup._pending_programs(wet_plan)
+	_expect("Only two weather programs added", added.size() == 2 and added[0].label == "weather_overlay"
+		and added[1].label == "weather_cell_curtain")
+	var curtains := preload("res://scripts/rendering/weather_cell_curtains.gd").new()
+	var cache := preload("res://scripts/rendering/web_warmed_shaders.gd")
+	var submitted := Shader.new()
+	submitted.code = WebShaderWarmup.FOG_PREFIX + preload("res://shaders/weather_cell_curtain.gdshader").code
+	cache.remember("weather_cell_curtain", submitted)
+	_expect("Curtains reuse the submitted program", curtains.load_materials(2, WebShaderWarmup.FOG_PREFIX)
+		and curtains.materials[0].shader == submitted and curtains.materials[1].shader == submitted
+		and curtains.materials[0] != curtains.materials[1])
+	WebShaderWarmup.reset()
+	for tier in ["auto", "high", "medium", "low"]:
+		var high: bool = tier in ["auto", "high"]
+		var labels := []
+		for item in WebShaderWarmup._startup_plan(pc_codes, tier, false):
+			labels.append(item.label)
+		_expect("%s defers procedural geology" % tier, labels.has("resource_impostor") and not labels.has("resource_impostor_geology"))
+		_expect("%s warms only the selected land and water pair" % tier,
+			labels.has("world_map_high") == high and labels.has("world_water_high") == high
+			and labels.has("world_map") != high and labels.has("world_water_web") != high
+			and not labels.has("veg_body") and not labels.has("veg_family")
+			and labels.has("veg_body_high") == high and labels.has("veg_body_setup") != high)
+	WebShaderWarmup.reset()
+	for item in WebShaderWarmup._startup_plan(pc_codes, "auto", false):
+		WebShaderWarmup._warmed_fp[item.label] = WebTelemetry.code_fingerprint(item.code)
+	var same := WebShaderWarmup._startup_plan(pc_codes, "high", false)
+	_expect("Auto to identical high preset adds no work", WebShaderWarmup._pending_programs(same).is_empty())
+	var changed := WebShaderWarmup._pending_programs(WebShaderWarmup._startup_plan(pc_codes, "low", false))
+	var extra := []
+	for item in changed:
+		extra.append(item.label)
+	_expect("Switching down only prepares missing variants", extra.has("world_map")
+		and extra.has("world_water_web") and extra.has("fog_of_war") and extra.has("veg_body_setup")
+		and not extra.has("building_compound") and not extra.has("veg_family"))
+	WebShaderWarmup.reset()
+	for label in ["world_map", "world_map_high", "world_water_web", "world_water_high"]:
+		var surface := WebShaderWarmup._warmup_item(label)
+		_expect("%s warms only the canvas rectangle" % label, surface is ColorRect and surface.size == Vector2.ONE)
+		surface.free()
+	for label in ["fog_of_war"]:
+		var item := WebShaderWarmup._warmup_item(label)
+		_expect("%s uses the mesh canvas variant" % label, item is MeshInstance2D and item.mesh != null)
+		item.free()
+	for label in ["building_compound", "veg_body_high", "resource_impostor_geology", "trade_vehicle"]:
+		var item := WebShaderWarmup._warmup_item(label)
+		_expect("%s uses the instanced canvas variant" % label, item is MultiMeshInstance2D
+			and item.multimesh.instance_count == 1 and item.multimesh.use_custom_data)
+		item.free()
 	Engine.set_meta("pk_web_pc_high_boot", false)
 	var mobile_codes := WebShaderWarmup._collect_codes()
 	var mobile_labels := PackedStringArray()
 	for entry in mobile_codes:
 		mobile_labels.append(String(entry.get("label", "")))
+	for label in ["trade_vehicle", "country_border", "map_post_composite", "data_overlay"]:
+		var direct := pc_codes.filter(func(entry): return entry.label == label)
+		var loaded := load("res://shaders/%s.gdshader" % label) as Shader
+		_expect("%s warms the resource used by the scene" % label, direct.size() == 1
+			and direct[0].get("shader") == loaded and direct[0].code == loaded.code)
+	for path in [WorldLightingField.DIRECT_RADIANCE_SHADER_PATH, WorldLightingField.GATHER_SHADER_PATH,
+			WorldLightingField.COMPOSITE_SHADER_PATH]:
+		var label := String(path).get_file().get_basename()
+		var pass_item := WebShaderWarmup._warmup_item(label)
+		_expect("%s uses the offscreen rectangle variant" % label, pass_item is ColorRect)
+		pass_item.free()
+		var passes := pc_codes.filter(func(entry): return entry.label == label)
+		var mobile_passes := mobile_codes.filter(func(entry): return entry.label == label)
+		_expect("%s keeps its shader alive across warmup plans" % label,
+			passes.size() == 1 and mobile_passes.size() == 1 and passes[0].get("shader") is Shader
+			and passes[0].shader == mobile_passes[0].shader and passes[0].code == load(path).code
+			and passes[0].shader == WorldLightingField.load_pass_shader(path, true))
 	_expect("Mobile-Web warmup omits expensive _high programs while keeping shared shaders",
 		not mobile_labels.has("world_map_high")
 		and not mobile_labels.has("world_water_high")
@@ -96,8 +220,8 @@ func _check_layer_and_shadow_policies() -> void:
 	_expect("PC-Web composite uses the shared authoring strength",
 		is_equal_approx(cloud.get_strength(), float(MaterialSyncHub.get_param(
 			&"cloud_shadow_composite", &"cloud_shadow_strength"))))
-	_expect("PC-Web high cloud shadow field resolution is 1024x512",
-		CloudShadowField.resolution_for_quality(2, DCFeatureFlags.is_limited_render_platform()) == Vector2i(1024, 512))
+	_expect("PC-Web high uses the 256x128 native advection field",
+		CloudShadowField.resolution_for_quality(2, DCFeatureFlags.is_limited_render_platform()) == Vector2i(256, 128))
 	trade.set_quality(2)
 	_expect("PC-Web high trade layer uses full desktop caps", not trade._low_quality())
 	_expect("PC-Web disables building min shader cut", not BuildingVisualAssets.web_building_min_active())
@@ -136,7 +260,10 @@ func _check_graphics_options_ui() -> void:
 	Engine.set_meta(DCFeatureFlags.WEB_MOBILE_OVERRIDE_META, true)
 	options.configure({})
 	if map_scale != null and cloud != null:
-		_expect("Mobile-Web auto defaults to 75% map render scale and cloud shadow disabled",
+		_expect("Mobile-Web auto defaults to 65% map render scale and cloud shadow disabled",
+			int(map_scale.get_selected_metadata()) == 65 and not bool(cloud.get_selected_metadata()))
+		options.configure({"render_quality": "high"})
+		_expect("Mobile-Web high keeps 75% map render scale and cloud shadow disabled",
 			int(map_scale.get_selected_metadata()) == 75 and not bool(cloud.get_selected_metadata()))
 	options.free()
 	Engine.set_meta(DCFeatureFlags.WEB_MOBILE_OVERRIDE_META, false)
@@ -180,6 +307,42 @@ func _check_web_hidpi_ui_scaling() -> void:
 
 
 func _check_export_preset_and_downgrade_contracts() -> void:
+	# The panorama inputs and unassigned baked profile are authoring resources.
+	# If any becomes a scene dependency, revisit the exclusions before shipping.
+	var offline := [
+		"assets/rendering/dual_day_night_equirect_art_aligned_v6.png",
+		"assets/rendering/dual_day_night_equirect_uv_v4.png",
+		"assets/rendering/dual_day_night_equirect_uv_v5.png",
+		"assets/rendering/dual_day_night_panorama_uv_aligned_v3.png",
+		"assets/rendering/dual_day_night_panorama_v1.png",
+		"assets/rendering/dual_day_night_panorama_v2.png",
+		"assets/rendering/world_lighting_profile_v2.tres",
+	]
+	var config := ConfigFile.new()
+	_expect("Export configuration loads", config.load("res://export_presets.cfg") == OK)
+	for platform in ["Web", "Android", "iOS"]:
+		var excluded := PackedStringArray()
+		for section in config.get_sections():
+			if config.get_value(section, "platform", "") == platform:
+				excluded = String(config.get_value(section, "exclude_filter", "")).replace(" ", "").split(",")
+		for path in offline:
+			_expect("%s excludes unused %s" % [platform, path], excluded.has(path))
+	var pending := ["res://scenes/player_game.tscn", "res://scenes/main_menu.tscn"]
+	var seen := {}
+	while not pending.is_empty():
+		var current := String(pending.pop_back())
+		if seen.has(current):
+			continue
+		seen[current] = true
+		for dep in ResourceLoader.get_dependencies(current):
+			var file := dep.get_slice("::", dep.get_slice_count("::") - 1)
+			if file.begins_with("uid://"):
+				file = ResourceUID.get_id_path(ResourceUID.text_to_id(file))
+			if file.begins_with("res://"):
+				pending.append(file)
+	_expect("Dependency walk reaches the map renderer", seen.has("res://scripts/rendering/hex_renderer.gd"))
+	for path in offline:
+		_expect("Player and menu do not reference %s" % path, not seen.has("res://" + path))
 	var preset_text := FileAccess.get_file_as_string("res://export_presets.cfg")
 	var web_idx := preset_text.find("name=\"Web\"")
 	_expect("Web export preset exists", web_idx >= 0)
@@ -189,6 +352,8 @@ func _check_export_preset_and_downgrade_contracts() -> void:
 			(next_preset - web_idx) if next_preset > web_idx else -1)
 		_expect("Web preset ships 1024 prebaked terrain materials",
 			not web_block.contains("assets/textures/loading_prebaked_v1/material_1024_*"))
+		_expect("Web omits native mobile tiles after deferring LOW sampling",
+			web_block.contains("assets/textures/loading_prebaked_v1/material_512_*.res"))
 		_expect("Web preset configures adaptive PC-Web HiDPI (max 2.0) and Mobile-Web DPR=1",
 			web_block.contains("[pk-web-dpi-policy]")
 			and web_block.contains("window.__pkIsMobileWeb")
@@ -198,11 +363,12 @@ func _check_export_preset_and_downgrade_contracts() -> void:
 	if downgrade_py.is_empty():
 		var abs_py := ProjectSettings.globalize_path("res://").path_join("../../tools/web_tex_downgrade.py").simplify_path()
 		downgrade_py = FileAccess.get_file_as_string(abs_py)
-	_expect("Web export keeps terrain materials and vehicles and quarters the resource art atlases",
+	_expect("Web export keeps terrain materials and uses the original vehicle mip 2",
 		downgrade_py.contains("RES_STUB_TARGETS: list[str] = []")
 		and downgrade_py.contains("RESOURCE_ART_SCALE = 0.25")
 		and downgrade_py.contains("\"PK_WEB_RESOURCE_ART_SCALE\", RESOURCE_ART_SCALE")
-		and downgrade_py.contains("\"PK_WEB_TRADE_VEHICLE_SCALE\", 1.0"))
+		and downgrade_py.contains("\"PK_WEB_TRADE_VEHICLE_SCALE\", 0.25")
+		and downgrade_py.contains("band.reduce(2).reduce(2)"))
 
 
 func _expect(label: String, condition: bool) -> void:

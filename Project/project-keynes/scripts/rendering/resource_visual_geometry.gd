@@ -154,6 +154,7 @@ static func _build_until(host, deadline: int) -> void:
 	var start_cursor := int(job.cursor)
 	var steps := 0
 	var packed := 0
+	var half_channels: bool = host._cell_chunk.size() > 2048 and RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	if not job.has("packed"):
 		job.packed = []
 	while Time.get_ticks_usec() < deadline:
@@ -165,7 +166,7 @@ static func _build_until(host, deadline: int) -> void:
 			# deadline. Each family now keeps its progress like a cell/style step.
 			var family: int = job.packed.size()
 			job.packed.append({"key": job.key, "family": family,
-				"buffer": PackedFloat32Array(job.buffers[family]), "revision": job.revision,
+				"buffer": pack_instances(job.buffers[family], half_channels), "revision": job.revision,
 				"chunk_revision": job.chunk_revision})
 			packed += 1
 		else:
@@ -433,6 +434,19 @@ static func _emit(_host, buffer: Array, point: Vector2, radius: Vector2, rank: i
 	buffer.append_array([radius.x, 0.0, 0.0, point.x, 0.0, radius.y, 0.0, point.y,
 		float(rank), transmission, importance, kind,
 		float(cell), float(style), variation, float(band)])
+
+# Both native and script builders emit full cell IDs. Compatibility stores custom
+# channels as halves, so split 24 bits across the unused style and band bits.
+static func pack_instances(values: Array, half_channels: bool) -> PackedFloat32Array:
+	var packed := PackedFloat32Array(values)
+	if half_channels:
+		for offset in range(12, packed.size(), 16):
+			var cell := int(packed[offset])
+			if cell >= 2048:
+				packed[offset] = cell & 2047
+				packed[offset + 1] = int(packed[offset + 1]) | ((cell >> 19) << 6)
+				packed[offset + 3] = int(packed[offset + 3]) | (((cell >> 11) & 255) << 3)
+	return packed
 
 static func _scale(cell: int, style: int, family: int) -> Vector2:
 	var size_scale := lerpf(INSTANCE_SCALE_MIN, INSTANCE_SCALE_MAX,

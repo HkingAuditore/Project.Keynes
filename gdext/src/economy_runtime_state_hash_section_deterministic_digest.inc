@@ -16,6 +16,23 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
     mix_u64(static_cast<uint64_t>(_building_catalog_hash.get()));
     mix_u64(static_cast<uint64_t>(_prosperity_profile_hash.get()));
     mix_u64(static_cast<uint64_t>(_startup_demand_runtime_mode.get()));
+    mix_u64(_startup_demand_touched_keys.size());
+    for (const uint64_t key : _startup_demand_touched_keys) {
+        mix_u64(key);
+        mix_u64(startup_demand_for(static_cast<int32_t>(key >> 32), static_cast<int32_t>(key)));
+    }
+    mix_u64(_investment_incumbent_records.size());
+    for (const auto &row : _investment_incumbent_records) {
+        mix_u64(row.cell); mix_u64(row.type_id); mix_u64(row.output_good);
+        mix_u64(row.settled_unit_cost); mix_u64(row.daily_offered_capacity);
+        mix_u64(row.owner_fill); mix_u64(row.employee_fill);
+        mix_u64(row.settled_day); mix_u64(row.generation); mix_u64(row.stealable_capacity);
+    }
+    mix_u64(_startup_remote_lanes.size());
+    for (const auto &lane : _startup_remote_lanes) {
+        mix_u64(lane.country); mix_u64(lane.component);
+        mix_u64(lane.good_id); mix_u64(lane.remaining_daily);
+    }
     mix_u64(_price_ceiling_confirm_days.get()); mix_u64(_price_ceiling_expand_bp.get()); mix_u64(_price_ceiling_recover_bp.get());
     for (size_t market = 0; market < market_store().price_ceilings.size(); ++market) {
         for (const auto &state : market_store().price_ceilings[market]) {
@@ -25,6 +42,15 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
     mix_u64(price_ceiling_state_count());
     mix_u64(static_cast<uint64_t>(_cell_count.get()));
     mix_u64(static_cast<uint64_t>(_epoch_id.get()));
+    mix_u64(static_cast<uint64_t>(_investment_sparse_mode));
+    mix_u64(static_cast<uint64_t>(_full_audit_verify_interval_days));
+    mix_u64(_investment_sparse_runtime_disabled ? 1u : 0u);
+    for (const int32_t value : {_accuracy_preset, _approximation_runtime_mode,
+            _accuracy_max_regret_q16, _accuracy_household_tail_share_q16,
+            _accuracy_candidate_top_k, _accuracy_choice_temperature_q16,
+            _accuracy_exact_probe_rate_q16, _accuracy_fallback_cooldown_epochs,
+            _approximation_cooldown_epochs_left, _approximation_low_prune_epochs})
+        mix_u64(static_cast<uint64_t>(value));
     mix_u64(static_cast<uint64_t>(_epoch_days.get()));
     mix_u64(static_cast<uint64_t>(_locked_market_cycle_days.get()));
     mix_u64(static_cast<uint64_t>(_market_cycle_start_day.get()));
@@ -264,11 +290,8 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
         mix_u64(command.submit_order);
     }
     append_family_founding_hash(hash);
-    if (_family_expedition_procurement_continuation.active || !_family_expedition_procurement_orphans.empty()) {
-        mix_u64(0x5055524348415345ULL); // PURCHASE
-        expedition_purchase::write(_family_expedition_procurement_continuation,
-            _family_expedition_procurement_orphans, [&](auto v) { mix_u64(static_cast<uint64_t>(v)); });
-    }
+    expedition_codec::digest(_family_expedition_procurement_continuation,
+        _family_expedition_procurement_orphans, mix_u64);
     mix_u64(0x455850454449544eULL); // "EXPEDITN"
     for (size_t i = 0; i < family_expeditions_store().active.size(); ++i) {
         mix_u64(i); mix_u64(family_expeditions_store().active[i]);
@@ -451,6 +474,8 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
         mix_u64(static_cast<uint32_t>(group.realized_profit_margin_q16));
         mix_u64(group.severe_loss_cycles);
         mix_u64(group.owner_vacancy_cycles);
+        mix_u64(static_cast<uint64_t>(group.sample_unit_input_cost));
+        mix_u64(static_cast<uint64_t>(group.sample_unit_maintenance_cost));
         mix_u64(group.recovery_cycles);
         mix_u64(group.recovery_failed_reviews);
         mix_u64(group.merchant_debt_term_cycles_left);
@@ -488,6 +513,10 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
         mix_observation(_epoch_producer_merchant_sold_current);
         mix_observation(_epoch_previous_producer_sellable);
         mix_observation(_epoch_previous_producer_merchant_sold);
+        mix_observation(_epoch_desired_business_demand);
+        mix_observation(_epoch_funded_business_demand);
+        mix_observation(_production_input_reserve);
+        mix_observation(_construction_material_reserve);
     }
     auto hash_building_role_lanes = [&](const std::vector<int64_t> &lanes) {
         for (size_t pk_row = 0; pk_row < building_count(); ++pk_row) {

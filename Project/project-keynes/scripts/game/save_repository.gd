@@ -72,26 +72,84 @@ func verify_slots_background(completion: Array) -> void:
 	completion.append(list_slots(true))
 
 
+## GDScript 直接赋值共享可变引用。经原生属性取回独立的写时复制句柄，
+## 源数组以后被修改也不会影响后台读取，捕获时无需复制整个字节区。
+static func snapshot_bytes(data: PackedByteArray) -> PackedByteArray:
+	var buffer := StreamPeerBuffer.new()
+	buffer.data_array = data
+	return buffer.data_array
+
+
+## 单段原生数据保留写时复制快照。其他结构仍在安全边界整体序列化。
+static func freeze_hash_payload(index: int, sections: Dictionary) -> Dictionary:
+	if sections.size() == 1 and not sections.is_typed():
+		var key = sections.keys()[0]
+		if key is String and sections[key] is PackedByteArray:
+			return {"manifest_index": index, "section_id": key, "bytes": snapshot_bytes(sections[key])}
+	return {"manifest_index": index, "bytes": var_to_bytes(sections)}
+
+
+static func provider_digest(payload: Dictionary) -> String:
+	var data: PackedByteArray = payload.bytes
+	if not payload.has("section_id"):
+		return _sha256(data)
+	var key: String = payload.section_id
+	# 用引擎生成字典和键的编码，仅替换尾部数组长度。按同一对齐余数
+	# 实测小样本，编码规则变化时退回完整序列化，不改变旧存档哈希。
+	var prefix := var_to_bytes({key: PackedByteArray()})
+	var padding := PackedByteArray()
+	padding.resize((4 - data.size() % 4) % 4)
+	padding.fill(0)
+	var sample := PackedByteArray([1, 2, 3, 4, 5, 6, 7])
+	sample.resize(4 + data.size() % 4)
+	if prefix.size() < 4:
+		return _sha256(var_to_bytes({key: data}))
+	prefix.encode_u32(prefix.size() - 4, sample.size())
+	if prefix + sample + padding != var_to_bytes({key: sample}):
+		return _sha256(var_to_bytes({key: data}))
+	prefix.encode_u32(prefix.size() - 4, data.size())
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(prefix)
+	if not data.is_empty():
+		context.update(data)
+	if not padding.is_empty():
+		context.update(padding)
+	return context.finish().hex_encode()
+
+
 ## WorkerThreadPool 入口：调用方先把全部 section 冻结为 PackedByteArray。
 ## completion 只由此任务写，调用方在 wait_for_task_completion 后读取。
 func write_slot_background(slot_id: String, header_fields: Dictionary,
 		sections: Dictionary, completion: Array[Dictionary],
-		provider_hash_payloads: Array = []) -> void:
+		provider_hash_payloads: Array = [], consume_hash_payloads: bool = false) -> void:
 	var header := header_fields.duplicate(true)
 	var manifest: Array = header.get("provider_manifest", [])
 	var seen := {}
 	for payload in provider_hash_payloads:
-		var index := int(payload.get("manifest_index", -1))
+		if not payload is Dictionary or not payload.get("manifest_index") is int:
+			completion.append(_error("save_provider_hash_invalid", "Provider hash payload is invalid."))
+			return
+		var index: int = payload.manifest_index
 		if index < 0 or index >= manifest.size() or seen.has(index) \
 				or not payload.get("bytes") is PackedByteArray:
 			completion.append(_error("save_provider_hash_invalid", "Provider hash payload is invalid."))
 			return
+		if payload.has("section_id"):
+			var ids = manifest[index].get("sections", [])
+			if not payload.section_id is String or ids.size() != 1 or ids[0] != payload.section_id:
+				completion.append(_error("save_provider_hash_invalid", "Provider section is invalid."))
+				return
 		seen[index] = true
-		var state_hash := _sha256(payload.bytes)
+		var state_hash := provider_digest(payload)
 		if payload.has("expected_hash") and state_hash != String(payload.expected_hash):
 			completion.append(_error("save_provider_hash_mismatch", "Provider hash differs from the boundary reference."))
 			return
 		manifest[index]["state_hash"] = state_hash
+	# Only the coordinator transfers exclusive ownership of these byte copies.
+	# Free them before compression and read-back allocate their working buffers.
+	if consume_hash_payloads:
+		provider_hash_payloads.clear()
 	completion.append(write_slot(slot_id, header, sections))
 
 
