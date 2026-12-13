@@ -82,7 +82,7 @@ static func _update_start_enabled(owner: ColonizationPlannerPanel) -> void:
 	var has_selection := not owner._selected_quote.is_empty()
 	owner._population_row.visible = on_quotes and has_selection
 	owner._start.visible = on_quotes
-	owner._start.disabled = not has_selection or owner._target_cell < 0 or owner._target_picking \
+	owner._start.disabled = not has_selection or owner._plans.pending_here() or owner._target_cell < 0 or owner._target_picking \
 		or owner._pending_quote_reads.has(&"target") \
 		or int(owner._selected_quote.get("quote_token", 0)) <= 0 or not owner._detail_valid \
 		or int(owner._population.value) > int(owner._selected_quote.get("maximum_population", 1))

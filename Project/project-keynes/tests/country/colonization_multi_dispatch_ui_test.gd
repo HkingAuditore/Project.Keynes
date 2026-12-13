@@ -268,6 +268,19 @@ func _worker_mode_case() -> void:
 		panel._submit_selected()
 	_expect("a second queued dispatch is submitted",
 		sent.size() == 2 and int(sent[1].get("target_cell", -1)) == 24)
+	panel.set_command_result({"ok": true, "code": "colonization_queued", "sequence": 410})
+	panel._update_start_enabled()
+	panel._submit_selected()
+	_expect("the pending target cannot be submitted twice", sent.size() == 2 and panel._start.disabled)
+	panel.handle_map_cell(25)
+	panel.set_command_result({"ok": true, "code": "colonization_queued", "sequence": 411})
+	panel.set_feedback("本地报价提示", false)
+	panel.handle_map_cell(26)
+	panel.set_command_result({"ok": false, "code": "colonization_population_insufficient",
+		"sequence": 411, "target_cell": 25, "message": "派遣人口不足"})
+	_expect("late refusal remains visible without resetting target", panel._feedback.text.contains("人口不足") and panel._target_cell == 26)
+	panel.set_command_result({"ok": true, "code": "STARTED", "sequence": 410, "target_cell": 24})
+	_expect("out-of-order receipt requotes the next destination", panel._target_cell == 26 and panel._detail_valid and not panel._start.disabled)
 	print("[multi-ui/worker] sent=", sent)
 	panel.queue_free()
 	await process_frame

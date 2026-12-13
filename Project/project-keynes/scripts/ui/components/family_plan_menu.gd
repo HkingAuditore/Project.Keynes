@@ -5,7 +5,7 @@ signal registry_requested
 signal comparison(stable: int, source: int, handle: int, caption: String)
 var layer := 0
 var plans: Array[Dictionary] = []
-var queued_target := -1
+var pending_by_sequence := {}
 var panel
 var placement := Label.new()
 
@@ -25,26 +25,39 @@ func bind(host) -> void:
 
 func reset() -> void:
 	layer = 0
-	queued_target = -1
+	pending_by_sequence.clear()
 	plans.clear()
 	preview({})
 	text = "规划"
 
-func settled_elsewhere(ok: bool, code: String) -> bool:
-	if ok and code == "colonization_queued":
-		queued_target = panel._target_cell
+func pending_here() -> bool:
+	return panel._target_cell >= 0 and panel._target_cell in pending_by_sequence.values()
+
+func settled_elsewhere(result: Dictionary, message: String) -> bool:
+	var code := String(result.get("code", ""))
+	var sequence := int(result.get("sequence", -1))
+	if result.get("ok", false) and code == "colonization_queued":
+		pending_by_sequence[sequence] = panel._target_cell
+		panel._start.disabled = true
 		return false
-	if queued_target < 0 or code in ["colonization_cancel_queued", "colonization_cancelled"]: return false
-	var previous := queued_target
-	queued_target = -1
-	if not panel.visible or panel._target_cell == previous or panel._target_cell < 0 or panel._current_tab != "quotes": return false
-	# The previous command changed availability. Keep the current target but
-	# never keep its old population or goods quote enabled across the receipt.
+	# Local feedback, cancellation and travel updates are not dispatch ACKs.
+	if code.is_empty() or code in ["colonization_cancel_queued", "colonization_cancelled", "CANCELLED_RETURNING"]: return false
+	var previous := int(result.get("target_cell", -1))
+	if pending_by_sequence.has(sequence) and (sequence >= 0 or code == "colonization_started"):
+		previous = pending_by_sequence[sequence]
+		pending_by_sequence.erase(sequence)
+	if previous < 0 or not panel.visible or panel._target_cell == previous or panel._target_cell < 0 or panel._current_tab != "quotes": return false
+	# Other expeditions can change availability, not the destination in focus.
 	panel._detail_valid = false
 	panel._start.disabled = true
 	panel._quotes_identity = ""
 	preview({})
 	panel._show_quotes()
+	if not result.get("ok", false):
+		panel._feedback.text = "%s · %s" % [panel._cell_name(previous), message]
+		panel._feedback.tooltip_text = panel._feedback.text
+		panel._feedback.add_theme_color_override("font_color", UITokens.RISK)
+		panel._feedback.show()
 	return true
 
 func rebuild() -> void:
