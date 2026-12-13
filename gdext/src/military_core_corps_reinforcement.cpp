@@ -37,6 +37,7 @@ void advance_batches(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorld
                 army.path_len[slot] = army.path_cursor[slot] = 0;
                 army.target_cell[slot] = -1;
                 army.mission[slot] = MILITARY_MISSION_NONE;
+                row.joined_today += army.cached_headcount[slot];
                 row.armies.push_back(handle);
                 continue;
             }
@@ -195,6 +196,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
     std::map<Key, std::vector<Need>> needs;
     for (auto &row : _corps) {
         if (row.is_template) continue;
+        row.joined_today = 0;
         if (!row.closing) advance_batches(*this, row, digest);
         if (!row.closing) prepare_corps_orders(row, digest);
         plan_corps_returns(*this, row, digest);

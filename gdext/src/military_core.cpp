@@ -35,6 +35,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <tuple>
 #include <string>
 #include <utility>
 
@@ -698,6 +700,7 @@ void MilitaryCore::reset_state() {
 }
 
 // ============================================================== step_day
+#include "military_core_front_journal.inc"
 #include "military_core_section_day.inc"
 
 // ============================================================== hash

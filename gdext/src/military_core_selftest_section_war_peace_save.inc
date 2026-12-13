@@ -26,6 +26,21 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     const auto checkpoint = sim.core.encode();
     Sim cold = sim;
     ST_CHECK(cold.core.restore(checkpoint.data(), checkpoint.size(), cold.error), "deployment cold load");
+    ST_CHECK(sim.core._fronts[0].journal.size() == 2 && sim.core._fronts[0].journal.back().side[0].heads == 90 &&
+        !sim.core._fronts[0].journal.back().side[0].arrivals, "deployment is not reinforcement in the daily report");
+    for (int bad = 0; bad < 5; ++bad) {
+        auto corrupt = sim.core;
+        auto &history = corrupt._fronts[0].journal;
+        if (bad == 0) history.back().day = history.front().day;
+        if (bad == 1) history.back().side[1].losses = -1;
+        if (bad == 2) history.back().side[0].ration = MILITARY_Q16 + 1;
+        if (bad == 3) history.back().control = t.cell_count + 1;
+        if (bad == 4) history.back().side[1].organization = 100;
+        const auto bytes = corrupt.encode();
+        ST_CHECK(!cold.core.restore(bytes.data(), bytes.size(), cold.error) && cold.core.encode() == checkpoint,
+            "invalid report chronology, counts or ratios refused atomically: " + std::to_string(bad));
+    }
+    int gains = 0;
     bool first = false;
     for (int days = 0; days < 180 && sim.core.controller_of(second) != 0; ++days) {
         ST_STEP(sim, sim.day + 1);
@@ -33,6 +48,10 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         if (sim.core.encode() != cold.core.encode()) {
             ST_CHECK(false, "deployment replay diverged on day " + std::to_string(sim.day));
         }
+        if (sim.core._fronts.empty() || sim.core._fronts[0].journal.empty() ||
+            sim.core._fronts[0].journal.back().day != sim.dg.day || sim.dg.day != sim.core.last_day() || sim.core._fronts[0].journal.size() > 28)
+            ST_CHECK(false, "campaign report lost a day or exceeded the two-window bound");
+        gains += sim.core._fronts[0].journal.back().control;
         if (sim.core.controller_of(kEnclave) == 0 && sim.core.controller_of(second) != 0) {
             first = true;
             if (sim.core._fronts.size() != 1 || sim.core._fronts[0].id != front ||
@@ -41,6 +60,7 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
             }
         }
     }
+    ST_CHECK(gains == 2, "two consecutive captures give exactly two control gains including last contact");
     ST_CHECK(first && sim.core.controller_of(second) == 0,
         "standing order takes two successive contacts without retargeting; activity=" +
         std::to_string(sim.core._corps[0].activity) + " first=" + std::to_string(first));

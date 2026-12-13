@@ -244,6 +244,30 @@ bool test_supply_network(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(lines[0].supply[0][0].daily_need == 50 && !lines[0].supply[0][0].fulfilled &&
         lines[1].supply[0][0].daily_need == 50 && lines[1].supply[0][0].fulfilled == 23 &&
         !lines[1].supply[1][0].daily_need, "only actual consumption satisfies the appropriate front, not cargo in transit");
+    {
+        auto journal = consumption;
+        journal._last_day = 40;
+        auto &line = journal._fronts[0];
+        for (int day : {12, 13, 26, 27, 28, 40}) {
+            MilitaryFront::Day sample;
+            sample.day = day;
+            sample.control = day == 40 ? -1 : 1;
+            sample.side[0].heads = day * 2;
+            sample.side[0].arrivals = 4;
+            sample.side[0].losses = 1;
+            sample.side[0].organization = 32768;
+            sample.side[0].ration = day == 40 ? -1 : (day == 27 ? 0 : MILITARY_Q16);
+            line.journal.push_back(sample);
+        }
+        military_prepare_briefing(journal);
+        const auto &now = line.brief[0].periods[0], &then = line.brief[0].periods[1];
+        ST_CHECK(now.first == 27 && now.last == 40 && now.samples == 3 && now.heads == 80 &&
+            now.control == 1 && now.arrivals == 12 && now.losses == 3 && now.ration_days == 2 &&
+            now.short_days == 1 && now.ration_sum == MILITARY_Q16 && then.first == 13 && then.last == 26 &&
+            then.samples == 2 && then.heads == 52 && then.arrivals == 8 && then.losses == 2 &&
+            line.brief[1].periods[0].control == -1 && !line.brief[1].periods[0].arrivals && !line.brief[1].periods[0].ration_days,
+            "two 14-day reports exclude expired observations, no-demand days and opposing personnel");
+    }
     const auto before_briefing = consumption.encode();
     military_prepare_briefing(consumption);
     ST_CHECK(lines[0].brief[0].supply_level == 2 && lines[1].brief[0].supply_level == 1 &&

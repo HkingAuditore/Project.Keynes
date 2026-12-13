@@ -22,6 +22,7 @@ enum CorpsActivity : uint8_t {
 };
 
 struct MilitaryCorps {
+    int64_t joined_today = 0; // scratch: reset by reinforcement before the report samples it
     bool recalling = false;
     CorpsActivity activity = CORPS_IDLE;
     // Snapshot at decision time, before subsequent consumption or recovery.
@@ -255,8 +256,24 @@ struct MilitaryFront {
         std::array<int64_t, REASONS> blocked{}; // disjoint need units, sum == remaining
     };
     std::array<SupplyFlow, MILITARY_MAX_SUPPLY_CLASSES> supply[2]{};
+    // Ordered calendar samples, not a reconstruction from a capped event ring.
+    struct Day {
+        int64_t day = 0;
+        int32_t control = 0; // net changes from the declaring side's perspective
+        struct Side {
+            int64_t heads = 0, arrivals = 0, losses = 0;
+            int32_t organization = -1, ration = -1; // q16, -1 when not observed
+        } side[2];
+    };
+    static constexpr int WINDOW = 14;
+    std::vector<Day> journal;
     // Derived on the immutable publication copy only. No alert history in PKMI.
+    struct Period {
+        int64_t first = -1, last = -1, heads = 0, arrivals = 0, losses = 0, control = 0;
+        int32_t samples = 0, organization = -1, ration_sum = 0, ration_days = 0, short_days = 0;
+    };
     struct Briefing {
+        Period periods[2];
         int32_t assigned = 0, focus = -1, short_classes = 0;
         int64_t heads = 0, target = 0;
         uint8_t staff_level = 0, supply_level = 0; // clear, warning, severe

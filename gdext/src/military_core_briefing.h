@@ -26,6 +26,29 @@ inline void military_prepare_briefing(MilitaryCore &view) {
         }
     }
     for (auto &line : view._fronts) {
+        // Identity-local samples, two disjoint calendar windows. No fabricated
+        // zero-loss days in contact gaps, and no zero-ration sample on no need.
+        for (const auto &sample : line.journal) {
+            const auto age = view.last_day() - sample.day;
+            if (age < 0 || age >= 2 * MilitaryFront::WINDOW) continue;
+            for (int i : {0, 1}) {
+                const auto &side = sample.side[i];
+                auto &period = line.brief[i].periods[age / MilitaryFront::WINDOW];
+                if (!period.samples) period.first = sample.day;
+                ++period.samples;
+                period.last = sample.day;
+                period.control += i ? -int64_t(sample.control) : sample.control;
+                period.arrivals += side.arrivals;
+                period.losses += side.losses;
+                period.heads = side.heads;
+                period.organization = side.organization;
+                if (side.ration >= 0) {
+                    period.ration_sum += side.ration;
+                    ++period.ration_days;
+                    period.short_days += side.ration < MILITARY_Q16;
+                }
+            }
+        }
         if (line.last_contact != view.last_day() || line.edges.empty()) continue;
         const auto *war = view.find_war_const(line.war);
         if (!war || !war->active) continue;

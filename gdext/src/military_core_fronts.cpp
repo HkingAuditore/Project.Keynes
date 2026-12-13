@@ -180,6 +180,8 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         }
         if (claimed[i] || front.id) continue;
         front.id = _fronts[i].id;
+        // Split siblings inherit orders, never copies of casualties or gains.
+        front.journal = std::move(_fronts[i].journal);
         claimed[i] = true;
     }
     for (auto &f : next) if (!f.id) f.id = _next_front_id++;

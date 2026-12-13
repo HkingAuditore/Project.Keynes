@@ -1,0 +1,106 @@
+namespace {
+// Day-local identities must be captured before movement: a destroyed army may
+// already have left the roster by settlement, and contact geometry may change.
+struct FrontJournal {
+    using Sample = MilitaryFront::Day;
+    struct Assignment { uint64_t front, country; };
+    std::map<uint64_t, Assignment> members;
+    std::map<uint64_t, Sample> rows;
+    size_t start;
+    FrontJournal(const MilitaryCore &core, size_t begin) : start(begin) {
+        if (core._fronts.empty()) return;
+        for (const auto &group : core._corps) {
+            if (!group.front || group.is_template || group.closing || group.recalling) continue;
+            for (auto handle : group.armies) members.emplace(handle, Assignment{group.front, group.country});
+        }
+    }
+    // Only the movement + engagement range: exclude treaty transfers, ordinary
+    // disembarkation, and losses outside deployed army lanes. Do not infer
+    // casualties from changes in headcount or double count the battle log.
+    void settle(const MilitaryCore &core, const std::vector<MilitaryIntent> &intents) {
+        if (core._fronts.empty()) return;
+        using Change = std::tuple<uint64_t, uint64_t, int32_t>;
+        std::map<Change, int> captures;
+        std::map<uint64_t, int64_t> losses;
+        for (size_t i = start; i < intents.size(); ++i) {
+            const auto &intent = intents[i];
+            if (intent.kind == MILITARY_INTENT_CASUALTY && intent.count > 0) {
+                const auto it = members.find(intent.source_id);
+                if (it != members.end() && it->second.country == intent.country_a)
+                    losses[intent.source_id] += intent.count;
+            } else if (intent.kind == MILITARY_INTENT_TRANSFER_TERRITORY && !intent.count &&
+                       intent.country_a != intent.country_b) {
+                ++captures[{intent.country_a, intent.country_b, intent.cell}];
+            }
+        }
+        for (const auto &[handle, count] : losses) {
+            const auto &member = members.at(handle);
+            const auto line = std::lower_bound(core._fronts.begin(), core._fronts.end(), member.front,
+                [](const auto &f, uint64_t id) { return f.id < id; });
+            if (line == core._fronts.end() || line->id != member.front) continue;
+            const auto *war = core.find_war_const(line->war);
+            if (war) rows[line->id].side[war->attacker_handle == member.country ? 0 : 1].losses += count;
+        }
+        // Several adjacent edges can end at the same cell. Consume a transfer
+        // once, not once per edge. Never assign by geographical proximity.
+        for (const auto &line : core._fronts) {
+            if (captures.empty()) break;
+            const auto *war = core.find_war_const(line.war);
+            if (!war || line.last_contact < core.last_day() - 1) continue;
+            auto take = [&](uint64_t from, uint64_t to, int cell, int sign) {
+                auto it = captures.find({from, to, cell});
+                if (it == captures.end()) return;
+                rows[line.id].control += it->second * sign;
+                captures.erase(it);
+            };
+            for (auto edge : line.edges) {
+                take(war->defender_handle, war->attacker_handle, core.terrain().neighbors[edge], 1);
+                take(war->attacker_handle, war->defender_handle, int(edge / 6), -1);
+            }
+        }
+    }
+    void finish(MilitaryCore &core) {
+        if (core._fronts.empty()) return;
+        struct Sum { int64_t heads = 0, organization = 0, arrivals = 0; };
+        std::map<std::pair<uint64_t, uint64_t>, Sum> end;
+        const auto &armies = core.armies();
+        for (const auto &group : core._corps) {
+            if (!group.front || group.is_template || group.closing || group.recalling) continue;
+            auto &sum = end[{group.front, group.country}];
+            sum.arrivals += group.joined_today;
+            for (auto handle : group.armies) {
+                int32_t army;
+                if (!core.resolve_army(handle, army)) continue;
+                const int64_t heads = armies.cached_headcount[army];
+                sum.heads += heads;
+                sum.organization += heads * armies.organization_q16[army];
+            }
+        }
+        const auto day = core.last_day();
+        for (auto &line : core._fronts) {
+            const auto *war = core.find_war_const(line.war);
+            if (!war || !war->active) continue;
+            auto &history = line.journal;
+            history.erase(history.begin(), std::lower_bound(history.begin(), history.end(), day - 2 * MilitaryFront::WINDOW + 1,
+                [](const Sample &sample, int64_t first) { return sample.day < first; }));
+            if (line.last_contact != day && !rows.count(line.id)) continue;
+            auto &sample = rows[line.id];
+            sample.day = day;
+            for (int i : {0, 1}) {
+                auto &side = sample.side[i];
+                auto it = end.find({line.id, i ? war->defender_handle : war->attacker_handle});
+                if (it != end.end()) {
+                    const auto &sum = it->second;
+                    side.heads = sum.heads;
+                    side.arrivals = sum.arrivals;
+                    if (sum.heads) side.organization = int32_t(sum.organization / sum.heads);
+                }
+                const auto &food = line.supply[i][MILITARY_SUPPLY_RATION];
+                if (food.daily_need) side.ration = int32_t(mil::mul_div(food.fulfilled, MILITARY_Q16, food.daily_need));
+            }
+            if (!history.empty() && history.back().day == day) history.back() = sample;
+            else history.push_back(sample);
+        }
+    }
+};
+} // namespace

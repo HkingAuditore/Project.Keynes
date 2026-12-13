@@ -49,6 +49,18 @@ uint64_t MilitaryCore::state_hash() const {
         for (auto id : f.merged_from) h = mix_scalar<uint64_t>(h, id);
         h = mix_scalar<uint64_t>(h, f.edges.size());
         for (auto key : f.edges) h = mix_scalar<uint32_t>(h, key);
+        h = mix_scalar<uint64_t>(h, f.journal.size());
+        for (const auto &sample : f.journal) {
+            h = mix_scalar<int64_t>(h, sample.day);
+            h = mix_scalar<int32_t>(h, sample.control);
+            for (const auto &side : sample.side) {
+                h = mix_scalar<int64_t>(h, side.heads);
+                h = mix_scalar<int64_t>(h, side.arrivals);
+                h = mix_scalar<int64_t>(h, side.losses);
+                h = mix_scalar<int32_t>(h, side.organization);
+                h = mix_scalar<int32_t>(h, side.ration);
+            }
+        }
     }
     h = mix_scalar<uint64_t>(h, (uint64_t)_path_daily_requests.size());
     for (int32_t n : _path_daily_requests) h = mix_scalar<int32_t>(h, n);

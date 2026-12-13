@@ -200,6 +200,9 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
             "wrong-side objective rejected atomically");
         ST_CHECK(focused.restore(bytes.data(), bytes.size(), sim.error) && focused.encode() == bytes, "cold objective");
         auto split = focused;
+        MilitaryFront::Day report_day;
+        report_day.day = split._last_day; report_day.side[0].losses = 7;
+        split._fronts[0].journal.push_back(report_day);
         auto view = sim.dg;
         view.day = split._last_day = 2;
         view.cell_owner_slot[middle] = -1;
@@ -210,6 +213,9 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
             lost += child.objective_notice[0] == MilitaryFront::INVALIDATED;
         }
         ST_CHECK(retained == 1 && lost == 1, "split retains only an applicable objective");
+        ST_CHECK(split._fronts.size() == 2 && split._fronts[0].id == id && split._fronts[0].journal.size() == 1 &&
+            split._fronts[0].journal.front().side[0].losses == 7 && split._fronts[1].journal.empty(),
+            "split keeps losses on the surviving identity rather than duplicating history");
         auto secured = focused;
         secured._last_day = 2;
         secured.set_controller(int32_t(objective.count), 0);

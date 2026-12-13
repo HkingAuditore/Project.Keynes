@@ -124,6 +124,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // Exploration plans after today's commands land and before movement, using
     // the frozen explored snapshot the host pushed on the day boundary.
     prepare_exploration_day(view);
+    FrontJournal journal(*this, intents.size());
     run_movement(view);
     lap(7);
     // Soldier losses from harsh-environment attrition drain into the batch.
@@ -146,6 +147,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     run_area_missions(view);
     lap(8);
     run_engagements(view, intents);
+    journal.settle(*this, intents);
     lap(9);
     run_wars_prepared(view, intents);
     // Battles can open or close; resume only tasks whose army is no longer
@@ -170,6 +172,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     } // Return parked capacities and end the borrowed view before later passes.
     lap(14);
     update_morale_org(view);
+    journal.finish(*this);
     lap(15);
     // Payroll already ran at the top of the day (design S4-1); the lap stays so
     // the stage index/name table keeps its shape for the perf log.

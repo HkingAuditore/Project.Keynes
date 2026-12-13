@@ -93,6 +93,24 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             }
             row["supply_flow"] = supply;
             const auto &brief = f.brief[side];
+            Array periods;
+            for (const auto &p : brief.periods) {
+                Dictionary period;
+                period["samples"] = p.samples;
+                period["first"] = p.first;
+                period["last"] = p.last;
+                period["heads"] = p.heads;
+                period["organization_q16"] = p.organization;
+                period["control"] = p.control;
+                period["arrivals"] = p.arrivals;
+                period["losses"] = p.losses;
+                period["ration_days"] = p.ration_days;
+                period["short_days"] = p.short_days;
+                period["ration_q16"] = p.ration_days ? p.ration_sum / p.ration_days : -1;
+                periods.push_back(period);
+            }
+            row["periods"] = periods;
+            row["period_days"] = MilitaryFront::WINDOW;
             auto add_alert = [&](int level, const char *code) {
                 if (!level || !active) return;
                 Dictionary alert;

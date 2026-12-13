@@ -191,6 +191,26 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
             if (cell < -1 || f.objective_notice[side] > MilitaryFront::INVALIDATED ||
                 (cell >= 0 && (f.objective_notice[side] || !f.faces(side, cell, tmp.terrain().neighbors)))) return false;
         }
+        if (r.u8() != 1) return false;
+        const auto samples = r.u32();
+        if (samples > 2 * MilitaryFront::WINDOW || samples > r.section_remaining() / 76) return false;
+        for (uint32_t j = 0; j < samples; ++j) {
+            MilitaryFront::Day sample;
+            sample.day = r.i64(); sample.control = r.i32();
+            if (sample.day < 0 || sample.day < war->start_day || sample.day > tmp._last_day ||
+                tmp._last_day - sample.day >= 2 * MilitaryFront::WINDOW ||
+                (j && sample.day <= f.journal.back().day) || sample.control < -tmp.terrain().cell_count ||
+                sample.control > tmp.terrain().cell_count) return false;
+            for (auto &side : sample.side) {
+                side.heads = r.i64(); side.arrivals = r.i64(); side.losses = r.i64();
+                side.organization = r.i32(); side.ration = r.i32();
+                for (auto n : {side.heads, side.arrivals, side.losses}) if (n < 0 || n > INT64_MAX / 64) return false;
+                if (side.organization < -1 || side.organization > MILITARY_Q16 ||
+                    (side.organization == -1) != (side.heads == 0) ||
+                    side.ration < -1 || side.ration > MILITARY_Q16) return false;
+            }
+            f.journal.push_back(sample);
+        }
         tmp._fronts.push_back(std::move(f));
     }
     for (const auto &f : tmp._fronts) for (auto id : f.merged_from) if (id) {

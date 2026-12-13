@@ -617,6 +617,15 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto id : f.merged_from) w.u64(id);
         w.u32(uint32_t(f.edges.size()));
         for (auto key : f.edges) w.u32(key);
+        w.u8(1); // front journal format
+        w.u32(uint32_t(f.journal.size()));
+        for (const auto &sample : f.journal) {
+            w.i64(sample.day); w.i32(sample.control);
+            for (const auto &side : sample.side) {
+                w.i64(side.heads); w.i64(side.arrivals); w.i64(side.losses);
+                w.i32(side.organization); w.i32(side.ration);
+            }
+        }
     }
     w.end();
     w.u16(kSection_End);
