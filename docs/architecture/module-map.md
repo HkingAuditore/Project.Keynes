@@ -61,6 +61,8 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 `military_batch_selector.gd` 供编制模板和战线指挥共用，`military_core_corps.cpp` 生成满编报价、验证并执行整批命令；`tests/runtime/military_corps_batch_test.gd` 验证玩家入口到次日发布。
 
+军团档案：`military_core_section_day.inc` 实收与过期，`military_core_front_journal.inc` 归队与损失，`military_core_corps.cpp::prepare_corps_quotes` 发布估时，`world_ext_military_section_country_views.inc` → `military_corps_page.gd`。PKMI v8 §27 `CRP2`；验证 `military_core_selftest_section_corps.inc`、`military_corps_personnel_test.gd`、`military_historical_quota_test.gd`、`military_workspace_screenshot.gd`。
+
 军事固定输入：旧版 `gdext/tests/military_m0_observer.inc` 与 `docs/plans/military-v2/m0-baseline.csv`，单线 `military_core_selftest_section_war_peace_save.inc`，双线 `military_core_two_front_selftest.inc`。赔款计划 `military_core_war_section_peace_and_reparations.inc`、国家实收 `military_core_campaign.cpp`、PKMI §13 REP2、展示 `world_ext_military_campaign_views.inc` 与 `military_campaign_summary.gd`。
 
 战损及遗产：`runtime_economy_army_personnel_settlement.cpp`、`economy_runtime_fiscal_receipt_journal.cpp`（31 区分返驻与战损）；外层版本预检 `scripts/game/save_archive_contract.gd`。货物核账及余货复用：`military_core_save.cpp`、`military_core_procurement.inc`、`military_core_logistics.cpp`；验证 `military_core_network_selftest.inc`、`military_core_procurement_selftest.inc`、`tests/military/military_maintenance_conservation_test.gd`。
