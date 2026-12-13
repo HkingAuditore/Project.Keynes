@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 695,
+  "count": 696,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -589,6 +589,7 @@
     "runtime_country_peer_protocol_self_test",
     "runtime_country_pod_authority_self_test",
     "runtime_country_shadow_parity_self_test",
+    "runtime_day_probe",
     "runtime_domain_pod_self_test",
     "runtime_economy_authority_fault_gate_self_test",
     "runtime_economy_pod_self_test",
