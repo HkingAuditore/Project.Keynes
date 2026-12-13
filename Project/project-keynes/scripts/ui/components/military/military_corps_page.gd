@@ -8,6 +8,7 @@ var _can_deploy := false
 var _batch := preload("res://scripts/ui/components/military/military_batch_selector.gd").new()
 var _rail := MilitaryFramePanel.new()
 var _heading := Label.new()
+var _identity := HBoxContainer.new()
 var _list := ItemList.new()
 var _sheets := HBoxContainer.new()
 var _form_open := true
@@ -65,7 +66,7 @@ func _ready() -> void:
 	var sidebar := VBoxContainer.new()
 	_rail.add_child(sidebar)
 	var caption_list := Label.new()
-	caption_list.text = "军团与编制模板"
+	caption_list.text = "军团名册"
 	MilitaryPaperStyle.title(caption_list)
 	sidebar.add_child(caption_list)
 	sidebar.add_child(MilitaryPaperRule.new())
@@ -101,12 +102,11 @@ func _ready() -> void:
 	var roster := _card()
 	_summary_card = roster.get_parent()
 	_heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var identity := HBoxContainer.new()
-	roster.add_child(identity)
-	identity.add_child(MilitaryPaperStyle.sticker("military.banner", 46))
+	roster.add_child(_identity)
+	_identity.add_child(MilitaryPaperStyle.sticker("military.banner", 46))
 	_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	MilitaryPaperStyle.title(_heading, 26)
-	identity.add_child(_heading)
+	_identity.add_child(_heading)
 	var bar := HFlowContainer.new()
 	_selector.custom_minimum_size.x = 210
 	_selector.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -142,28 +142,30 @@ func _ready() -> void:
 	var header := HFlowContainer.new()
 	editor.add_child(header)
 	header.add_child(MilitaryPaperStyle.sticker("military.plan.share", 38))
-	var section := Label.new()
-	section.text = "编制名册"
-	MilitaryPaperStyle.title(section)
-	header.add_child(section)
 	_title.placeholder_text = "军团或模板名称"
 	_title.max_length = 48
-	_title.custom_minimum_size.x = 210
+	_title.text_changed.connect(func(value): _title.tooltip_text = value)
+	_title.custom_minimum_size.x = 236
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
-	for priority in ["补员优先级 · 低", "补员优先级 · 普通", "补员优先级 · 高"]:
+	for priority in ["补员 · 低", "补员 · 普通", "补员 · 高"]:
 		_priority.add_item(priority)
+	_priority.tooltip_text = "补员优先级"
 	_priority.select(1)
 	header.add_child(_priority)
 	var sizing := HFlowContainer.new()
 	editor.add_child(sizing)
-	_mode.add_item("按比例编制")
-	_mode.add_item("逐项填人数")
+	_mode.add_item("调比例")
+	_mode.add_item("填人数")
+	_mode.add_item("填份数")
+	_mode.tooltip_text = "拖动比例，或改用人数、份数精确输入。份数 6:3:1 对应 60%、30%、10%。"
 	_mode.item_selected.connect(_change_mode)
 	sizing.add_child(_mode)
-	_total.prefix = "目标总人数"
+	_total.prefix = "总计"
+	_total.tooltip_text = "目标总人数。设为 0 可建立预备军团。"
 	_total.suffix = "人"
 	_total.max_value = 2147483647
-	_total.custom_minimum_size.x = 230
+	_total.custom_minimum_size.x = 202
 	_total.value_changed.connect(func(_value): _allocate())
 	sizing.add_child(_total)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -171,7 +173,7 @@ func _ready() -> void:
 	_hint.custom_minimum_size.x = 170
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sizing.add_child(_hint)
-	_grid.columns = 4
+	_grid.columns = 3
 	_grid.add_theme_constant_override("h_separation", 9)
 	editor.add_child(_grid)
 	var actions := HFlowContainer.new()
@@ -254,6 +256,7 @@ func _layout() -> void:
 	_form_card.visible = not closing and (spread or _form_open)
 	_back.visible = not spread and _selected != 0
 	_adjust.visible = not spread and not closing
+	_identity.visible = _rail.visible and not spread
 
 
 func _card() -> VBoxContainer:
@@ -298,7 +301,7 @@ func refresh(vm) -> void:
 	var changed := units != _catalog_key or reset
 	var shares := {}
 	var target := _total.value
-	if changed and not reset and _mode.selected == 0:
+	if changed and not reset and _mode.selected != 1:
 		for unit in _weights:
 			if not _restricted.has(unit): shares[unit] = _weights[unit].value
 	if changed:
@@ -400,7 +403,7 @@ func refresh(vm) -> void:
 		_sync_summary()
 		if changed:
 			_from_heads()
-			if not shares.is_empty() and _mode.selected == 0:
+			if not shares.is_empty() and _mode.selected != 1:
 				_total.set_value_no_signal(target)
 				for unit in _weights: _weights[unit].set_value_no_signal(shares.get(unit, 0))
 				_allocate()
@@ -414,7 +417,7 @@ func _rebuild_selector() -> void:
 	for id in _rows:
 		var row: Dictionary = _rows[id]
 		var title := String(row.name) if not String(row.name).is_empty() else "第 %d 号" % id
-		_selector.add_item(("模板 · " if row.template else "军团 · ") + title)
+		_selector.add_item(("模板 · " if row.template else "") + title)
 		_selector.set_item_metadata(_selector.item_count - 1, id)
 	_list.custom_minimum_size.y = clampi(_selector.item_count, 3, 10) * 36
 	for index in _selector.item_count:
@@ -446,6 +449,7 @@ func _refresh_drawers() -> void:
 				event.lost, MilitaryViewModel._money_text(event.payroll)])
 		_history.text = "近 30 日暂无记录。" if lines.is_empty() else "\n".join(lines)
 	_show_members.disabled = row.army_handles.is_empty()
+	_show_members.visible = not _show_members.disabled
 	_show_members.text = "下辖 %d 队" % row.army_handles.size()
 	if _members.visible:
 		lines.clear()
@@ -496,7 +500,7 @@ func _sync_summary() -> void:
 		_batch.bind_rows(_owner, row, _rows, true, submit)
 	elif _batch.visible:
 		_batch.bind_rows(_owner, {}, {}, true, submit)
-	_deployment.visible = _selected != 0 and not closing and not row.get("template", false)
+	_deployment.visible = _can_deploy and _selected != 0 and not closing and not row.get("template", false)
 	_deployment.disabled = not _can_deploy
 	_deployment.tooltip_text = "前往战线指挥，选择部署或撤回。" if _can_deploy else "当前没有战线。"
 	_save.disabled = closing or _invalid
@@ -507,15 +511,15 @@ func _sync_summary() -> void:
 		_delete.text = "删除模板" if row.get("template", false) else "解散军团"
 	_save.text = "保存编制" if _selected else "创建军团"
 	if not _selected:
-		_details.text = "从空白编制开始，或选择现有军团、模板后复制编制。"
+		_details.text = ""
 	elif closing:
 		_details.text = "解散中　·　尚有 %d 人等待返回驻地，结算后撤销名册。" % (row.actual_heads + row.incoming_heads)
 	elif row.template:
-		_details.text = "模板定额 %d 人　·　修改不会影响已建军团" % row.target_heads
+		_details.text = "模板定额 %d 人" % row.target_heads
 	else:
-		_details.text = "实到 %d / %d 人 · 在途 %d 人 · 待补 %d 人" % [
-			row.actual_heads, row.target_heads, row.get("incoming_heads", 0),
-			row.get("unassigned_heads", 0)]
+		_details.text = "实到 %d / %d 人" % [row.actual_heads, row.target_heads]
+		if row.get("incoming_heads", 0): _details.text += "　·　在途 %d 人" % row.incoming_heads
+		if row.get("unassigned_heads", 0): _details.text += "　·　待补 %d 人" % row.unassigned_heads
 
 		if row.get("returning_heads", 0) > 0:
 			_details.text += "　·　缩编返驻 %d 人" % row.returning_heads
@@ -531,12 +535,12 @@ func _sync_summary() -> void:
 		field.set_block_signals(true)
 		field.max_value = cap
 		field.set_block_signals(false)
-		field.get_parent().visible = cap > 0
+		field.get_parent().visible = cap > 0 and _mode.selected != 0
 		field.visible = cap > 0
 		_restricted[unit].visible = field.visible
 		historical = historical or cap > 0
 	if historical:
-		_details.text += "　·　历史兵种不可补充，只能保留或缩减；复制时将略过。"
+		_details.text += "　·　历史兵种不可补充，复制时略过。"
 
 
 func _select(id: int) -> void:
@@ -549,6 +553,7 @@ func _select(id: int) -> void:
 	_selected = id
 	var row: Dictionary = _rows.get(id, {})
 	_title.text = row.get("name", "")
+	_title.tooltip_text = _title.text
 	_priority.select(row.get("priority", 1))
 	_feedback.text = ""
 	_feedback.hide()
@@ -589,6 +594,7 @@ func _copy() -> void:
 	_mode.select(0)
 	_selected = 0
 	_title.text = ""
+	_title.tooltip_text = ""
 	_sync_summary()
 	_from_heads()
 	_open_form()
@@ -624,14 +630,16 @@ func _write(op: StringName, id: int) -> void:
 # These are form units, not recruitment decisions. The executor receives the
 # same sorted integer quotas as before and still validates every command.
 func _change_mode(index: int) -> void:
-	if index == 0 and _invalid: return
-	if _invalid and index == 1:
-		for field in _fields.values(): field.set_value_no_signal(0)
+	if _mode.is_item_disabled(index): return
 	_mode.select(index)
-	if index == 0:
-		_from_heads()
+	if index == 1:
+		if _invalid:
+			for field in _fields.values(): field.set_value_no_signal(0)
+			_from_heads()
+		else:
+			_show_allocation()
 	else:
-		_show_allocation()
+		_allocate()
 
 
 func _from_heads() -> void:
@@ -643,12 +651,12 @@ func _from_heads() -> void:
 	for unit in _fields:
 		var n := int(_fields[unit].value)
 		total += n
-		historical = historical or (_restricted.has(unit) and n > 0)
+		historical = historical or (_restricted.has(unit) and _restricted[unit].visible)
 		while n > 0:
 			var rest := divisor % n
 			divisor = n
 			n = rest
-	_mode.set_item_disabled(0, historical or total > 2147483647)
+	for index in [0, 2]: _mode.set_item_disabled(index, historical or total > 2147483647)
 	if _mode.is_item_disabled(0): _mode.select(1)
 	_total.value = total
 	var first := true
@@ -662,7 +670,7 @@ func _from_heads() -> void:
 
 
 func _allocate() -> void:
-	if _editing or _mode.selected != 0: return
+	if _editing or _mode.selected == 1: return
 	var parts := 0
 	for unit in _weights:
 		if not _restricted.has(unit): parts += int(_weights[unit].value)
@@ -694,7 +702,8 @@ func _show_allocation(invalid := false) -> void:
 	_save.disabled = invalid or bool(_rows.get(_selected, {}).get("closing", false))
 	_template_save.disabled = invalid
 	_copy_button.disabled = invalid
-	var ratio := _mode.selected == 0
+	var ratio := _mode.selected != 1
+	_grid.columns = 3 if _mode.selected == 0 else 4
 	_total.visible = ratio
 	var total := 0
 	for field in _fields.values(): total += int(field.value)
@@ -704,24 +713,31 @@ func _show_allocation(invalid := false) -> void:
 	for unit in _fields:
 		var n := int(_fields[unit].value)
 		_fields[unit].visible = not ratio
-		_weights[unit].visible = ratio and not _restricted.has(unit)
+		_weights[unit].visible = _mode.selected == 2 and not _restricted.has(unit)
 		var preview: Label = _previews[unit]
 		preview.get_parent().visible = not _restricted.has(unit) or _restricted[unit].visible
 		var meter: HSlider = _meters[unit]
+		_fields[unit].get_parent().visible = _mode.selected != 0 and preview.get_parent().visible
 		meter.visible = preview.get_parent().visible
-		meter.editable = ratio and not _restricted.has(unit)
+		meter.editable = _mode.selected == 0 and not _restricted.has(unit)
 		var portion := float(_weights[unit].value) / maxi(1, parts) if ratio else float(n) / maxi(1, total)
 		meter.set_value_no_signal(roundi(portion * 100))
 		meter.queue_redraw()
-		var share := ("%.1f%%" % (100.0 * n / total)) if total else "—"
-		preview.text = "待分配" if invalid else ("%s · %d 人" % [share, n] if ratio else share)
+		var share := ("%.1f" % (100.0 * n / total)).trim_suffix(".0") + "%" if total else "—"
+		if invalid:
+			preview.text = "—"
+		elif ratio:
+			preview.text = "%s · %d 人" % [share, n] if n else "0 人"
+		else:
+			preview.text = share
+	_hint.visible = invalid or not ratio
 	if invalid:
-		_hint.text = "请给至少一个可补充兵种设置份数，或将总人数设为 0 作为预备军团。"
+		_hint.text = "请分配兵种比例" if not _weights.is_empty() else "暂无可补充兵种"
 	elif ratio:
-		_hint.text = "拖动调占比，或输入份数" if total else "填总人数，0 人为预备军团"
+		_hint.text = ""
 	else:
 		_hint.text = "编制合计 %d 人" % total
-		if _mode.is_item_disabled(0): _hint.text += " · 当前编制需逐项编辑"
+		if _mode.is_item_disabled(0): _hint.text += " · 仅限人数"
 
 
 # Hold the other weights fixed throughout a drag, even across the 100% endpoint.

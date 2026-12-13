@@ -156,6 +156,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var command = workspace._front_command
 	_expect("war page binds actual fronts and corps", command.visible and command._front.item_count == 1
 		and command._corps.item_count == 1 and not command._assign.disabled and command._orders.is_item_disabled(0) and command._orders.selected == 0)
+	_expect("one available corps only shows direct assignment", command._assign.visible and not command._batch.visible
+		and not command._recall.visible and not command._summary.text.contains("固守战线"))
 	_expect("no invented supply for an empty front", country.fronts[0].get("supply_flow") == []
 		and enemy.fronts[0].get("supply_flow") == [] and not command._summary.text.contains("净申请"))
 	workspace.select_chapter("armies")
@@ -319,7 +321,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and "最早第 12 日" in reserve._inventory.text and "断路受阻 40" in reserve._inventory.text
 		and "超过预计日期 80" in reserve._inventory.text)
 	reserve._refresh_inventory(model, [])
-	_expect("empty publication removes earlier cargo", not reserve._inventory.visible and reserve._inventory.text.is_empty())
+	_expect("empty publication removes earlier cargo", not reserve._inventory.visible and not reserve._inventory_toggle.visible and reserve._inventory.text.is_empty())
 	var constrained := recalled.duplicate(true)
 	constrained.supply_network.short_lift = 1
 	reserve._refresh_transport(constrained)
@@ -355,9 +357,10 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var mobilization = workspace._mobilization
 	_expect("four executive estimates", recalled.mobilization_preview.size() == 4 and mobilization.visible
 		and recalled.mobilization_preview[0].target == recalled.effective_target)
+	_expect("no permanent preview copy", not mobilization._detail.visible and not mobilization._confirm.visible)
 	mobilization._options[2].pressed.emit()
 	_expect("preview alone never submits", mobilization._pending == -1 and mobilization._confirm.visible
-		and "在职" in mobilization._detail.text and "口粮" in mobilization._detail.text)
+		and mobilization._detail.visible and "在职" in mobilization._detail.text and "口粮" in mobilization._detail.text)
 	mobilization._confirm.pressed.emit()
 	_expect("mobilization waits for sealed day", mobilization._pending == 2 and mobilization._due == 7
 		and scenario._military.country_snapshot(scenario._player).mobilization == 0)

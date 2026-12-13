@@ -177,19 +177,18 @@ func _show_selection() -> void:
 					floori(float(item.actual_q16) * 100.0 / 65536.0), ceili(float(item.required_q16) * 100.0 / 65536.0)])
 			if not factors.is_empty():
 				delays.append("%s 暂缓推进：%s。达标后自动继续。" % [title, "；".join(factors)])
-	var coverage := "尚未派遣军团" if roster.is_empty() else "、".join(roster)
-	_summary.text = "%s　·　%s　·　%s" % [ORDERS[line.order], "%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
+	var coverage := "、".join(roster)
+	if roster.is_empty(): coverage = "无人覆盖" if line.get("uncovered", false) else "未派遣"
+	_summary.text = "%s　·　%s" % ["%d 处接触" % line.edges if line.active else "接触中断，暂停执行", coverage]
 	if not delays.is_empty():
 		_summary.text += "\n" + "\n".join(delays)
 	_summary.text += supply_text(line)
 	_summary.tooltip_text = "按今日各类需求单位计，净申请已扣除持有和已承诺的物资。实发不代表已抵达，就地订单以经济结算为准。其他战线优先仅统计与同优先级分配相比减少的份额。"
-	if line.get("uncovered", false):
-		_summary.text += "\n无人覆盖：请派遣军团。其他战线的军团不会自动调来。"
 	match line.get("objective_notice", 0):
 		1: _summary.text += "\n目标已控制，军团按原战略继续执行。"
 		2: _summary.text += "\n原目标已不在本线，已恢复自动选择。"
 	if line.get("merged_from", 0):
-		_summary.text += "\n战线 #%d 已并入，原指令、目标或后勤优先级不同。保留本线的「%s」、目标和后勤优先级。" % [line.merged_from, ORDERS[line.order]]
+		_summary.text += "\n战线 #%d 已并入，沿用本线指令、目标和优先级。" % line.merged_from
 	_orders.select(line.order)
 	_orders.disabled = not line.active
 	for index in ORDERS.size():
@@ -198,12 +197,17 @@ func _show_selection() -> void:
 	_report.show_line(line, selected)
 	_assign.disabled = not line.active or selected.is_empty() or selected.front_id == line.front_id
 	_recall.disabled = selected.is_empty() or not selected.front_id
+	_assign.visible = not _assign.disabled
+	_recall.visible = not _recall.disabled
+	_corps.visible = not selected.is_empty()
+	_objective.visible = _objective.item_count > 1 or line.get("objective", -1) >= 0
 	if selected.is_empty():
-		_status.text = "先在「军团」页创建军团，再派往战线。"
+		_status.text = "请先创建军团"
 	else:
 		var destination := "战线 #%d" % selected.front_id if selected.front_id else "未派遣"
-		_status.text = "%s　·　%s　·　实到 %d / %d 人，另有 %d 人在途" % [destination, ACTIVITY[selected.activity],
-			selected.actual_heads, selected.target_heads, selected.incoming_heads]
+		_status.text = "%s　·　实到 %d / %d 人" % [ACTIVITY[selected.activity], selected.actual_heads, selected.target_heads]
+		if selected.front_id != line.front_id: _status.text = destination + "　·　" + _status.text
+		if selected.incoming_heads: _status.text += "　在途 %d 人" % selected.incoming_heads
 
 
 func _send(op: StringName, payload: Dictionary) -> void:
@@ -244,8 +248,10 @@ func _order(index: int) -> void:
 static func supply_text(line: Dictionary) -> String:
 	var text := ""
 	for flow in line.get("supply_flow", []):
-		text += "\n%s　净申请 %d　仓库实发 %d　就地订单 %d　尚缺 %d" % [
-			SUPPLY_CLASSES[flow.class_id], flow.requested, flow.dispatched, flow.local_orders, flow.remaining]
+		text += "\n%s　净申请 %d" % [SUPPLY_CLASSES[flow.class_id], flow.requested]
+		if flow.dispatched: text += "　仓库实发 %d" % flow.dispatched
+		if flow.local_orders: text += "　就地订单 %d" % flow.local_orders
+		if flow.remaining: text += "　尚缺 %d" % flow.remaining
 		if flow.get("daily_need", 0) > 0:
 			text += "\n　今日实际满足 %d/%d（%d%%）" % [flow.fulfilled, flow.daily_need, flow.fulfilled * 100 / flow.daily_need]
 		var details := PackedStringArray()

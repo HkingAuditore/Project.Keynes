@@ -39,6 +39,7 @@ func _ready() -> void:
 	for tier in TIERS.size():
 		var button := Button.new()
 		button.pressed.connect(_select.bind(tier))
+		button.tooltip_text = "选择后预览征召与军费。确认只改变目标，不会立即增加兵员。"
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.custom_minimum_size.y = 48
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -86,11 +87,12 @@ func refresh(vm) -> void:
 	_current = current
 	_rows = rows
 	if _pending >= 0 and int(snap.get("published_day", -1)) >= _due:
-		_feedback.text = "动员政策已生效。" if current == _pending else "本次调整未生效，请核对当前政策。"
+		_feedback.text = "" if current == _pending else "动员政策未生效"
 		_pending = -1
-	_title.text = "国家动员　·　%s　·　名册 %d / 目标 %d" % ["复员中" if snap.get("demobilizing", false) else TIERS[current], snap.soldiers_total, snap.effective_target]
+	_title.text = "%s　·　实员 %d 人" % ["复员中" if snap.get("demobilizing", false) else "国家动员", snap.soldiers_total]
+	if snap.effective_target != rows[current].target: _title.text += "　目标 %d 人" % snap.effective_target
 	if snap.get("enlisting_heads", 0) or snap.get("outgoing_heads", 0):
-		_title.text += "　·　待职业回执：入伍 %d / 退役 %d" % [snap.enlisting_heads, snap.outgoing_heads]
+		_title.text += "　·　待入伍 %d / 待退役 %d" % [snap.enlisting_heads, snap.outgoing_heads]
 	_draw_choice()
 
 
@@ -126,16 +128,17 @@ func _draw_choice() -> void:
 	_feedback.visible = not _feedback.text.is_empty()
 	_confirm.visible = _choice >= 0
 	_cancel.visible = _confirm.visible
+	_detail.visible = _choice >= 0
 	if _choice < 0:
-		_detail.text = "点击人数条，比较征召、复员与军费。确认后只改变目标，不会立即增加兵员。"
+		_detail.text = ""
 		return
 	var r: Dictionary = _rows[_choice]
 	_confirm.text = "确认调整为%s" % TIERS[_choice]
 	var lines := PackedStringArray()
-	lines.append("下一批预计征召 %d 人，其中在职 %d 人。预计复员 %d 人。" % [r.recruits, r.employed, r.release])
-	lines.append("全国可供编组上限 %d 人（含留守）。%s" % [r.field_limit,
-		"单批专业训练约 %d 天，不含等待装备。" % r.training_days if r.training_days else "本批未计专业训练。"])
-	lines.append("预计日军费变化 %+.2f，每日口粮库存净变化 %d 份（不计补给、地形及交战）。" % [MilitaryViewModel.money(r.daily_cost_delta), -r.ration_delta])
+	lines.append("预计征召 %d 人（在职 %d）　复员 %d 人" % [r.recruits, r.employed, r.release])
+	lines.append("编组上限 %d 人（含留守）%s" % [r.field_limit,
+		"　训练约 %d 天" % r.training_days if r.training_days else ""])
+	lines.append("预计每日军费 %+.2f　口粮库存 %+d 份" % [MilitaryViewModel.money(r.daily_cost_delta), -r.ration_delta])
 	var risks := PackedStringArray()
 	if r.posts_short:
 		risks.append("驻地空位不足")
@@ -147,7 +150,7 @@ func _draw_choice() -> void:
 		risks.append("在职征召可能影响生产")
 	if not risks.is_empty():
 		lines.append("风险：" + "；".join(risks))
-	lines.append("按当前驻地与人口估算，实际人数以经济回执为准。")
+	_detail.tooltip_text = "按当前驻地与人口估算，训练不含等待装备，口粮变化不含补给、地形及交战。实际人数以经济回执为准。"
 	_detail.text = "\n".join(lines)
 
 

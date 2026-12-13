@@ -4,6 +4,7 @@ signal open_front(war: int, front: int)
 
 const CommandPanel := preload("res://scripts/ui/components/military/military_front_command.gd")
 const PAGE_SIZE := 8
+var _front_strip := HFlowContainer.new()
 var _fronts := OptionButton.new()
 var _detail := Label.new()
 var _go := Button.new()
@@ -52,6 +53,7 @@ func _ready() -> void:
 	var caption := Label.new()
 	MilitaryPaperStyle.title(caption)
 	caption.text = "今日供给"
+	caption.tooltip_text = "满足量 / 需求量。余量按消耗后、就地征用前的库存折算，不含在途物资。"
 	caption.size_flags_horizontal = SIZE_EXPAND_FILL
 	header.add_child(caption)
 	_options.custom_minimum_size.x = 300
@@ -88,22 +90,19 @@ func _ready() -> void:
 	_transport_feedback.visible = false
 	var front_title := Label.new()
 	MilitaryPaperStyle.title(front_title)
-	front_title.text = "各战线保障"
-	var front_title_strip := HBoxContainer.new()
-	body.add_child(front_title_strip)
-	front_title_strip.add_child(MilitaryPaperStyle.sticker("military.plan.quality", 38))
-	front_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	front_title.text = "战线保障"
+	body.add_child(_front_strip)
+	_front_strip.add_child(MilitaryPaperStyle.sticker("military.plan.quality", 38))
+	front_title.custom_minimum_size.x = 106
 	front_title.size_flags_horizontal = SIZE_EXPAND_FILL
-	front_title_strip.add_child(front_title)
-	var bar := HFlowContainer.new()
-	body.add_child(bar)
+	_front_strip.add_child(front_title)
 	_fronts.fit_to_longest_item = false
 	_fronts.custom_minimum_size.x = 280
 	_fronts.item_selected.connect(func(_idx): _show_front())
-	bar.add_child(_fronts)
-	_go.text = "调整战线指令与优先级"
+	_front_strip.add_child(_fronts)
+	_go.text = "调配战线"
 	_go.pressed.connect(_open_selected)
-	bar.add_child(_go)
+	_front_strip.add_child(_go)
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(_detail)
 	_inventory_toggle.toggle_mode = true
@@ -143,7 +142,8 @@ func refresh(vm) -> void:
 	_refresh_transport(snapshot)
 	_refresh_inventory(vm, snapshot.get("supply_network", {}).get("inventory", []))
 	if _pending >= 0 and int(snapshot.published_day) >= _due:
-		_feedback.text = "储备目标已调整。" if snapshot.reserve_policy == _pending else "本次调整未生效，请核对最新储备目标。"
+		_feedback.text = "" if snapshot.reserve_policy == _pending else "储备目标未生效"
+		_feedback.visible = not _feedback.text.is_empty()
 		_pending = -1
 	_published_reserve = snapshot.reserve_policy
 	_options.select(_published_reserve)
@@ -156,7 +156,8 @@ func refresh(vm) -> void:
 		rows.append([CLASSES[row.class_id], row.fulfilled, row.daily_need,
 			"%s 余量最少，可用 %d 整天" % [vm.cell_name(row.weakest_cell), row.least_days], UITokens.DOSSIER_VERDIGRIS])
 	_coverage_rows.display(rows)
-	_coverage.text = "尚无当日消耗记录。储备目标不会直接生成物资。" if rows.is_empty() else "今日满足量 / 需求量。余量按消耗后、就地征用前的库存折算，不含在途物资。"
+	_coverage.visible = rows.is_empty()
+	_coverage.text = "今日暂无消耗" if rows.is_empty() else ""
 
 
 func _choose(tier: int) -> void:
@@ -175,7 +176,8 @@ func _choose(tier: int) -> void:
 func _refresh_transport(snapshot: Dictionary) -> void:
 	var current := int(snapshot.get("transport_policy", -1))
 	if _transport_pending >= 0 and int(snapshot.published_day) >= _transport_due:
-		_transport_feedback.text = "运输预算已调整。" if current == _transport_pending else "调整未生效，请核对当前运输预算。"
+		_transport_feedback.text = "" if current == _transport_pending else "运输预算未生效"
+		_transport_feedback.visible = not _transport_feedback.text.is_empty()
 		_transport_pending = -1
 	_published_transport = current
 	_transport.select(current)
@@ -210,12 +212,14 @@ func _refresh_transport(snapshot: Dictionary) -> void:
 
 func _refresh_inventory(vm, rows: Array) -> void:
 	_inventory_toggle.text = "实物与订单明细 · %d 类" % rows.size()
+	_inventory_toggle.visible = not rows.is_empty()
 	_inventory_toggle.disabled = rows.is_empty()
 	if rows.is_empty():
 		_inventory_toggle.button_pressed = false
 		_inventory.text = ""
 		return
-	var lines := PackedStringArray(["单位：千分之一件。待结算不计入库存；受阻与延误已计入在途。"])
+	_inventory.tooltip_text = "待结算不计入库存；受阻与延误已计入在途。"
+	var lines := PackedStringArray(["单位：千分之一件"])
 	for row in rows:
 		var title := _good_name(vm, row.good)
 		lines.append("%s　驻地及部队等 %d　仓库 %d　载运专用 %d　待结算 %d　运输中 %d" % [
@@ -287,12 +291,14 @@ func _show_front() -> void:
 	var line: Dictionary = _lines.get(_selected(), {})
 	_go.visible = not line.is_empty()
 	_fronts.visible = _go.visible
+	_front_strip.visible = _go.visible
+	_detail.visible = _go.visible
 	if line.is_empty():
-		_detail.text = "暂无战线。可在和平时期准备储备与运力。"
+		_detail.text = ""
 		return
 	var flow := CommandPanel.supply_text(line)
-	_detail.text = "已派遣 %d 个军团　·　%s" % [line.assigned_corps, "接触中" if line.active else "接触中断"]
-	_detail.text += flow if flow else "\n今日没有净申请记录。"
+	_detail.text = "%d 个军团　·　%s" % [line.assigned_corps, "接触中" if line.active else "接触中断"]
+	_detail.text += flow if flow else "　·　今日没有净申请"
 
 
 func _open_selected() -> void:
@@ -304,15 +310,18 @@ func _open_selected() -> void:
 func _show_page(page: int) -> void:
 	var pages := ceili(float(_rows.size()) / PAGE_SIZE)
 	_page = clampi(page, 0, maxi(0, pages - 1))
+	_batches.visible = pages > 0
 	_pager.visible = pages > 1
 	_prev.text = "上一页"
 	_next.text = "下一页"
 	_prev.disabled = _page == 0
 	_next.disabled = _page + 1 >= pages
 	if not pages:
-		_batches.text = "当前没有在途批次。"
+		_batches.text = ""
 		return
-	var lines := PackedStringArray(["运输中 · %d 批（千分之一件）　%d / %d 页" % [_rows.size(), _page + 1, pages]])
+	var caption := "运输中 · %d 批（千分之一件）" % _rows.size()
+	if pages > 1: caption += "　%d / %d 页" % [_page + 1, pages]
+	var lines := PackedStringArray([caption])
 	for index in range(_page * PAGE_SIZE, mini((_page + 1) * PAGE_SIZE, _rows.size())):
 		var row: Dictionary = _rows[index]
 		var destination: String = _vm.cell_name(row.destination) if row.destination >= 0 else "目的地已失效"

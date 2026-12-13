@@ -80,10 +80,10 @@ func _show_page(page: int) -> void:
 		var severe: bool = item.level == 2
 		var text := "%s　战线 #%d · " % ["严重" if severe else "警告", item.front_id]
 		match item.code:
-			"uncovered": text += "没有军团负责，需派遣军团。"
-			"understrength": text += "派遣军团实员 %d / 编制 %d。" % [item.heads, item.target]
+			"uncovered": text += "无人驻守"
+			"understrength": text += "实到 %d / %d 人" % [item.heads, item.target]
 			"supply":
-				text += "%s今日满足 %d/%d" % [Goods[item.class_id], item.fulfilled, item.daily_need]
+				text += "%s %d/%d" % [Goods[item.class_id], item.fulfilled, item.daily_need]
 				if item.short_classes > 1:
 					text += "，共 %d 类军需不足" % item.short_classes
 		label.text = text

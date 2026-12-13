@@ -47,7 +47,7 @@ func _run() -> void:
 	root.add_child(page)
 	page.refresh(self)
 	page._select(8)
-	check(page._mode.is_item_disabled(0) and not page._meters[2].editable, "locked rows cannot be changed by a slider")
+	check(page._mode.is_item_disabled(0) and page._mode.is_item_disabled(2) and not page._meters[2].editable, "locked rows cannot be changed by a slider")
 	page._open_form()
 	check(not page._options.visible, "secondary actions are folded initially")
 	page._more.button_pressed = true
@@ -111,12 +111,17 @@ func _run() -> void:
 	check(page._confirm and page._delete.text == "再次点击确认", "a daily update preserves confirmation")
 	row.army_handles = []
 	page.refresh(self)
-	check(not page._members.visible and page._show_members.disabled, "empty roster closes member drawer")
+	check(not page._members.visible and page._show_members.disabled and not page._show_members.visible, "empty roster closes member drawer")
 	page._list.item_selected.emit(0)
 	check(not page._confirm and page._selected == 0, "switching rows cancels confirmation")
 	check(not page._history.visible and not page._members.visible and not page._accounts.visible,
 		"a new draft does not inherit another corps history")
 	check(page._mode.selected == 0 and page._total.visible, "new corps defaults to proportional quotas")
+	check(not page._hint.visible and not page._weights[0].get_parent().visible and page._grid.columns == 3,
+		"slider mode does not repeat weights or instructions")
+	page._change_mode(2)
+	check(page._weights[0].is_visible_in_tree() and not page._meters[0].editable and page._grid.columns == 4,
+		"weight input replaces drag, without a second active control")
 	page._total.value = 101
 	page._weights[0].value = 6
 	page._weights[1].value = 3
@@ -124,6 +129,10 @@ func _run() -> void:
 	page._commit()
 	check(sent.int_pairs == PackedInt32Array([0, 61, 1, 30, 2, 10]), "largest remainder preserves 101 heads")
 	page._total.value = 3
+	page._change_mode(0)
+	page._change_mode(1)
+	page._change_mode(0)
+	check(page._weights[2].value == 1 and not page._fields[2].get_parent().visible, "switching without edits retains a rounded-down share")
 	renamed = true
 	page.refresh(self)
 	page._total.value = 1000

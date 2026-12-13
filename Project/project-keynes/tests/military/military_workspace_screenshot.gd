@@ -108,15 +108,32 @@ func _run_size(prefix: String, size: Vector2i, suffix: String, references: bool)
 
 func _capture_editor(workspace: Control, path: String) -> void:
 	var scroll: ScrollContainer = workspace.get("_viewport")
-	workspace.get("_corps_page")._adjust.pressed.emit()
+	var page = workspace.get("_corps_page")
+	page._show_history.button_pressed = true
+	page._show_members.button_pressed = true
+	page._refresh_drawers()
+	if not "4200 人" in page._members.text or not "第 411 日" in page._history.text:
+		_failures.append("published members or recent payments missing")
+	await _capture(path + "_details")
+	_check_frames(workspace, path + "_details")
+	page._show_history.button_pressed = false
+	page._show_members.button_pressed = false
+	page._refresh_drawers()
+	if page._adjust.is_visible_in_tree(): page._adjust.pressed.emit()
 	scroll.scroll_vertical = 0
 	await _capture(path)
 	_check_frames(workspace, path)
-	var page = workspace.get("_corps_page")
 	if not page._total.is_visible_in_tree() or not page._save.is_visible_in_tree():
 		_failures.append(path + ": editor did not open")
 	if scroll.size.y >= 350 and scroll.size.x >= 920 and page._save.get_global_rect().end.y > scroll.get_global_rect().end.y:
 		_failures.append(path + ": save is below the fold")
+	for mode in [2, 1]:
+		page._change_mode(mode)
+		await _capture(path + ("_shares" if mode == 2 else "_heads"))
+		_check_frames(workspace, path + " form " + str(mode))
+		if page._meters[0].editable or page._weights[0].visible == page._fields[0].visible:
+			_failures.append(path + ": competing inputs for one quota")
+	page._change_mode(0)
 	page._more.button_pressed = true
 	page._more.pressed.emit()
 	await _capture(path + "_options")
@@ -132,11 +149,8 @@ func _open_fixture_corps(workspace: Control) -> void:
 		_failures.append("cannot open published corps")
 		return
 	var page = workspace.get("_corps_page")
-	page._show_history.button_pressed = true
-	page._show_members.button_pressed = true
-	page._refresh_drawers()
-	if not "4200 人" in page._members.text or not "第 411 日" in page._history.text:
-		_failures.append("published members or recent payments missing")
+	if page._history.visible or page._members.visible:
+		_failures.append("collapsed dossier must not repeat the detail ledger")
 
 
 ## M2: no chapter tab may collapse to its icon, and the KPI band must keep the
