@@ -453,7 +453,7 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.config.set_quality_policy":
 			entry["policy"] = int(args.get("policy", 0))
 		"military.config.auto_retrain", "military.force.set_levy", \
-				"military.config.auto_discharge":
+				"military.force.set_auto_discharge":
 			entry["count"] = 1 if bool(args.get("enabled", false)) else 0
 		"military.barracks.pause":
 			entry["cell"] = int(args.get("cell", -1))

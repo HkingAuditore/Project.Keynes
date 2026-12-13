@@ -1,8 +1,14 @@
 extends "res://tests/runtime/background_daily_self_sufficiency_test.gd"
 
+var _baseline: Dictionary = {}
+var _stand_down := false
+
+
 ## Reuse the real construction/recruitment opening, never the scripted D20
 ## manual embarkation or the declaration. Verify Economy cohorts independently of the reported target.
 func _run() -> void:
+	await _run_world(false, true)
+	_stand_down = true
 	await _run_world(false, true)
 	_finish()
 
@@ -20,7 +26,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var prior_payroll := 0
 	var daily_pay := {}
 	var labor := {}
-	for day in range(1, 38):
+	for day in range(1, 46):
 		if day <= 6:
 			scenario.issue_for_day(day)
 		_publish_day(host, clock, day)
@@ -43,6 +49,29 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		@warning_ignore("integer_division")
 		daily_pay[day] = snap.spend_payroll_30 - prior_payroll + prior_payroll / 30
 		prior_payroll = snap.spend_payroll_30
+		if day == 37 and _stand_down:
+			clock.current_day = 38.0
+			var stand_down := player.request_command(&"military.force.set_target", {"mode": 0, "value": 0})
+			var discharge := player.request_command(&"military.force.set_auto_discharge", {"enabled": true})
+			_expect("zero-strength policy and discharge accepted", stand_down.get("effective_day") == 38 and discharge.get("effective_day") == 38)
+		if day >= 38:
+			# The same opening gains one resident on D41, before either army
+			# can settle a conversion. Compare with the independent control.
+			if not _stand_down:
+				_baseline[day] = [pop.population, unemployed]
+				_expect("control keeps standing strength D%d" % day, not snap.auto_discharge
+					and snap.soldiers_total == 2 and employed == 2 and not snap.outgoing_heads
+					and pop.population == (40 if day < 41 else 41) and _total_population(pop) == pop.population)
+				continue
+			_expect("discharge switch delivered D%d" % day, snap.auto_discharge)
+			print("ZERO_DISCHARGE D", day, " roster=", snap.soldiers_total, " employees=", employed,
+				" outgoing=", snap.outgoing_heads, " total=", pop.population, " rows=", _total_population(pop), " labor=", unemployed, " target=", snap.effective_target)
+			_expect("zero-strength demobilization D%d" % day, snap.soldiers_total == (2 if day < 40 else 0)
+				and snap.outgoing_heads == (2 if day in [40, 41] else 0) and employed == (2 if day < 42 else 0))
+			_expect("no phantom refund D%d" % day, employed - snap.outgoing_heads == snap.soldiers_total
+				and _baseline.has(day) and pop.population == _baseline[day][0] and _total_population(pop) == pop.population
+				and unemployed == _baseline[day][1] + (2 if day >= 42 else 0))
+			continue
 		# POD conversion is submitted for E = D+1 after D's roster was booked.
 		# Its structural change becomes visible at E+1, not on E's publication.
 		var entering := 2 if day in [15, 16, 20, 21] else 0
@@ -68,6 +97,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and daily_pay[22] == 2 * daily_pay[19] and daily_pay[32] == daily_pay[19])
 	player.queue_free()
 	return {}
+
+
+static func _total_population(snapshot: Dictionary) -> int:
+	var total := 0
+	for heads in snapshot.populations:
+		total += int(heads)
+	return total
 
 
 static func _profession_population(snapshot: Dictionary, stable_id: String) -> int:
