@@ -60,6 +60,9 @@ class GuardsTest(unittest.TestCase):
                 p.write_text(original)
                 start=original.index('{',original.index(row['function']))+1
                 if row['function'] == 'MilitaryCore::reconcile_receipts':
+                    p.write_text(original[:start]+'_last_day = 0;'+original[start:])
+                    self.assertIn('Apply writes read-only input _last_day', resolve_apply.violations(root,data))
+                    p.write_text(original)
                     for mutation in ('_policies.clear();', '_policies[slot].target = 1;',
                                      '_policies[slot].paid.front().add({r.committed_amount, 0, 0});'):
                         p.write_text(original[:start]+mutation+original[start:])

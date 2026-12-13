@@ -82,11 +82,12 @@
       "domain": "military",
       "source": "gdext/src/military_core_personnel.cpp",
       "function": "MilitaryCore::reconcile_receipts",
-      "writes": "Military lots, barracks, army caches, intents, receipts, daily consumption reset and paid ledger roll/credit",
+      "writes": "Military lots, barracks, settled requisition expiry, army caches, intents, receipts, daily consumption reset and paid ledger roll/credit",
       "scope": "Reviewed owner Apply entry; member access superset, not transitive alias proof",
       "allowed_members": [
         "_army_lane_pending",
         "_catalog",
+        "_last_day",
         "_last_digest",
         "_lots",
         "_policies",
@@ -100,6 +101,7 @@
       ],
       "readonly_members": [
         "_catalog",
+        "_last_day",
         "_terrain"
       ]
     }
