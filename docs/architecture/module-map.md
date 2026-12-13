@@ -61,6 +61,8 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 `military_batch_selector.gd` 供编制模板和战线指挥共用，`military_core_corps.cpp` 生成满编报价、验证并执行整批命令；`tests/runtime/military_corps_batch_test.gd` 验证玩家入口到次日发布。
 
+军事时代：`military_catalog_support.gd` 校验里程碑，`world_ext_military_digest.cpp` 读取 Country 已完成科技，`military_core_section_day.inc` 更新民兵能力。检查 `military_supply_catalog_test.gd`、`military_era_progression_test.gd` 与 `military_era_replay_test.gd`。
+
 AI 建设：`military_core_ai.cpp` → `military_core_section_day.inc` → `world_ext_military_digest_section_intents.inc` → `economy_runtime_building_construction_treasury.cpp` → `world_ext_military_construction.cpp`。复用经济命令续跑段，不新增军事实体。检查 `military_core_idle_selftest.inc`、`military_fiscal_probe.cpp`。
 
 军费核账：`world_ext_military_digest.cpp`（终态回执与军事日账）、`world_ext_military_section_country_views.inc`（国家三项实付）→ `military_world_fiscal_test.gd` 与 `military_fiscal_semantics_test.gd`；`tools/ci/check_military_continuation.py` 对照连续与冷载，测试扩展 `gdext/tests/military_fiscal_probe.cpp`。
