@@ -1,5 +1,6 @@
 #include "military_core.h"
 #include "military_core_internal.h"
+#include "military_core_training_reservations.h"
 #include <algorithm>
 #include <map>
 #include <tuple>
@@ -249,9 +250,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
     if (needs.empty()) return;
     // Reserve trainees exactly once per cell and type. Only posted soldiers
     // backed by the current economic cohort may leave their garrison.
-    std::map<std::tuple<int32_t, int32_t, int32_t>, int64_t> reserved;
-    for (const auto &order : _training)
-        reserved[{order.cell, order.country_slot, order.from_unit}] += order.count;
+    const mil::TrainingReservations reservations(*this);
     struct Source { size_t lot; int64_t free; };
     std::map<Key, std::vector<Source>> sources;
     std::map<int32_t, int64_t> available;
@@ -263,9 +262,7 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
         if (found == needs.end() || size_t(cell) >= digest.cell_soldiers.size() ||
             size_t(cell) >= digest.cell_owner_slot.size() || digest.cell_owner_slot[cell] != owner ||
             (controller_of(cell) >= 0 && controller_of(cell) != owner)) continue;
-        auto &training = reserved[{cell, owner, unit}];
-        const auto locked = std::min(training, _lots.count[i]);
-        training -= locked;
+        const auto locked = reservations.reserved(i);
         const auto posted = digest.cell_soldiers[cell];
         auto &limit = available.emplace(cell, posted - std::max<int64_t>(1, posted / 10)).first->second;
         const auto free = std::min(limit, _lots.count[i] - locked);

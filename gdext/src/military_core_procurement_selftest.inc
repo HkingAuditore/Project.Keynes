@@ -289,6 +289,29 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         r.committed_count = r.committed_amount = 375;
         training.core.settle_purchase(r);
         training.core.settle_purchase(r);
+        for (int left : {10, 0}) {
+            auto reduced = training.core;
+            auto arrival = training.dg;
+            reduced._policies[0].auto_retrain = 0;
+            reduced.lot_remove_casualties(MILITARY_LOT_GARRISON, post, 50 - left);
+            reduced.run_training(arrival);
+            const auto &rows = reduced.training();
+            ST_CHECK(left ? (rows.size() == 1 && rows.front().count == 10 && rows.front().issued_goods[0] == 100 &&
+                (rows.front().equipped_slot_mask & 1) && rows.front().days_done == 1) : rows.empty(),
+                "only remaining local trainees can use previously fitted goods");
+            const auto bytes = reduced.encode();
+            ST_CHECK(reduced.restore(bytes.data(), bytes.size(), training.error) && reduced.encode() == bytes,
+                "downsized training and incoming cargo survive restore: " + training.error);
+            arrival.day = reduced._shipments.front().eta_day;
+            reduced.build_threat_fields(arrival);
+            reduced.run_convoys(arrival, requests);
+            reduced.reconcile_ledger();
+            ST_CHECK(reduced._ledger_consumed == 125 && reduced._ledger_received == 500 && !reduced._ledger_returned &&
+                reduced._shipments.empty() && !reduced.report().reconcile_delta &&
+                reduced.stock_get(MILITARY_LOT_GARRISON, post, 0, 1) == (left ? 375 : 0) &&
+                reduced.stock_get(MILITARY_LOT_GARRISON, market, 0, 1) == (left ? 0 : 375),
+                "downsizing never refunds fitted goods or consumes excess delivery");
+        }
         training.dg.day = training.core._shipments.front().eta_day;
         training.core.build_threat_fields(training.dg);
         training.core.run_convoys(training.dg, requests);

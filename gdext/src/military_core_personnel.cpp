@@ -1,5 +1,6 @@
 #include "military_core.h"
 #include "military_core_personnel_internal.h"
+#include "military_core_training_reservations.h"
 
 #include <algorithm>
 #include <atomic>
@@ -330,17 +331,13 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
 namespace {
 
 void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &order,
+                              const TrainingReservations &sources, size_t index,
                               int16_t quality_q8, int32_t kit_q16, uint16_t partial_equipment) {
-    int64_t left = order.count;
-    for (size_t i = 0; i < core._lots.active.size() && left > 0; ++i) {
-        if (!core._lots.active[i]) continue;
-        if (core._lots.location_kind[i] != (uint8_t)MILITARY_LOT_GARRISON) continue;
-        if (core._lots.location[i] != order.cell || core._lots.country_slot[i] != order.country_slot ||
-            core._lots.unit_type[i] != order.from_unit) continue;
-        if (order.source_partial_equipment != 0 &&
-            core._lots.partial_equipment[i] != order.source_partial_equipment) continue;
-        const int64_t take = std::min(left, core._lots.count[i]);
-        if (take <= 0) continue;
+    const auto &range = sources.ranges[index];
+    for (size_t j = range.begin; j < range.end; ++j) {
+        const auto &claim = sources.claims[j];
+        const auto i = claim.lot;
+        const auto take = claim.heads;
         core._lots.count[i] -= take;
         const int32_t lot = core.lot_find_or_create(MILITARY_LOT_GARRISON, order.cell,
             order.country_slot, order.to_unit, quality_q8, kit_q16, partial_equipment);
@@ -349,7 +346,6 @@ void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &
             break;
         }
         core._lots.count[(size_t)lot] += take;
-        left -= take;
     }
 }
 
@@ -379,12 +375,15 @@ bool training_equipment_ready(const MilitaryCore &core, const MilitaryWorldDiges
 } // namespace
 
 void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
+    const TrainingReservations reservations(*this, true);
     // 1. Advance after the slots the country can obtain have been delivered.
     for (size_t i = 0; i < _training.size(); ++i) {
         MilitaryTrainingOrder &o = _training[i];
         if (o.count <= 0 || o.days_done >= o.days_total) continue;
         if (o.to_unit < 0 || static_cast<size_t>(o.to_unit) >= _catalog.units.size()) continue;
         const MilitaryUnitType &unit = _catalog.units[o.to_unit];
+        resize_training_claim(o, unit, reservations.ranges[i].heads);
+        if (!o.count) continue;
         o.equipment_ready = training_equipment_ready(*this, digest, o, unit);
         if (!o.equipment_ready) continue;
         ++o.days_done;
@@ -394,7 +393,7 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         const int32_t kit_q16 = partial_equipment == 0
             ? training_kit_factor_q16(unit, o) : MILITARY_Q16;
         if (o.from_unit >= 0) {
-            transfer_trained_garrison(*this, o, delivered_q8, kit_q16, partial_equipment);
+            transfer_trained_garrison(*this, o, reservations, i, delivered_q8, kit_q16, partial_equipment);
         }
         o.count = 0;
     }
@@ -639,6 +638,8 @@ void MilitaryCore::run_reequipment(const MilitaryWorldDigest &digest, int32_t co
 // ============================================================== reinforcement
 
 void MilitaryCore::run_reinforcement(const MilitaryWorldDigest &digest) {
+    if (std::none_of(_armies.reinforce_enabled.begin(), _armies.reinforce_enabled.end(), [](auto v) { return v != 0; })) return;
+    const TrainingReservations reservations(*this);
     for (int32_t slot = 0; slot < (int32_t)_armies.active.size(); ++slot) {
         if (!_armies.active[(size_t)slot]) continue;
         if (!_armies.reinforce_enabled[(size_t)slot]) continue;
@@ -678,7 +679,7 @@ void MilitaryCore::run_reinforcement(const MilitaryWorldDigest &digest) {
                 if (_lots.location[i] != cell) continue;
                 if (_lots.country_slot[i] != owner) continue;
                 if (_lots.unit_type[i] != unit) continue;
-                const int64_t take = std::min(deficit, _lots.count[i] - _lots.count[i] / 10);
+                const int64_t take = std::min(deficit, _lots.count[i] - std::max(_lots.count[i] / 10, reservations.reserved(i)));
                 if (take <= 0) continue;
                 _lots.count[i] -= take;
                 const int32_t dest = lot_find_or_create((uint8_t)MILITARY_LOT_ARMY, slot, owner,

@@ -1,7 +1,105 @@
+// Independent custody book for the initially empty, single recruiting country.
+// Sim settles D's requests after step_day and returns those receipts on D+1.
+// Training is a reservation inside garrison lots; marching heads already belong
+// to a generation-qualified army. Neither is an additional population bucket.
+struct AuditedCampaign : Sim {
+    std::map<uint64_t, int64_t> lanes;
+    int64_t joined = 0, released = 0, lost = 0, embarked = 0, returned = 0, audited = 0, training_days = 0;
+
+    bool fail(const std::string &what) {
+        error = "personnel D" + std::to_string(day) + ": " + what;
+        return false;
+    }
+    bool check_books() {
+        std::vector<int64_t> local(enlist_by_cell.size());
+        std::map<uint64_t, int64_t> actual;
+        using Source = std::pair<int32_t, int32_t>;
+        std::map<Source, int64_t> eligible;
+        std::map<std::pair<Source, uint16_t>, int64_t> partial;
+        const auto &lots = core.lots();
+        for (size_t i = 0; i < lots.active.size(); ++i) {
+            if (!lots.active[i] || !lots.count[i]) continue;
+            if (lots.count[i] < 0 || lots.country_slot[i] != 0) return fail("unexpected lot owner or count");
+            const int32_t location = lots.location[i];
+            if (lots.location_kind[i] == MILITARY_LOT_GARRISON && size_t(location) < local.size()) {
+                local[location] += lots.count[i];
+                const Source key{location, lots.unit_type[i]};
+                eligible[key] += lots.count[i];
+                partial[{key, lots.partial_equipment[i]}] += lots.count[i];
+            } else if (lots.location_kind[i] == MILITARY_LOT_ARMY && army_alive(core.armies(), location)) {
+                actual[core.army_handle(location)] += lots.count[i];
+            } else return fail("invalid lot holder");
+        }
+        for (const auto &o : core.training()) {
+            const Source key{o.cell, o.from_unit};
+            if (o.country_slot != 0 || o.count <= 0 || (eligible[key] -= o.count) < 0 ||
+                (o.source_partial_equipment && (partial[{key, o.source_partial_equipment}] -= o.count) < 0))
+                return fail("training exceeds eligible residents at " + std::to_string(o.cell));
+        }
+        // Only returns are deferred on the Military side. Project each receipt
+        // once into the check copy, never into the running roster or ledger.
+        std::map<uint64_t, bool> matched;
+        for (const auto &group : core._corps) for (const auto &move : group.returns) {
+            if (!matched.emplace(move.army, true).second) return fail("duplicate return");
+            const MilitaryIntentReceipt *ack = nullptr;
+            for (const auto &r : receipts) {
+                if (r.kind != MILITARY_INTENT_ARMY_DISEMBARK || r.source_id != move.army || r.cell != move.cell) continue;
+                if (ack) return fail("duplicate return receipt");
+                ack = &r;
+            }
+            if (!ack || !ack->ok || ack->committed_count != move.count || size_t(move.cell) >= local.size() ||
+                move.count <= 0 || actual[move.army] < move.count) return fail("return receipt mismatch");
+            if (!(actual[move.army] -= move.count)) actual.erase(move.army);
+            local[move.cell] += move.count;
+        }
+        if (local != enlist_by_cell) return fail("garrison differs from settled local cohorts");
+        if (actual != lanes) return fail("lane differs from settled transfer book");
+        int64_t total = 0;
+        for (auto n : local) total += n;
+        for (const auto &entry : lanes) total += entry.second;
+        if (total != joined - released - lost || total != core.country_soldiers(0)) return fail("national balance");
+        return true;
+    }
+    bool same_books(const AuditedCampaign &other) const {
+        return lanes == other.lanes && enlist_by_cell == other.enlist_by_cell && joined == other.joined &&
+            released == other.released && lost == other.lost && embarked == other.embarked && returned == other.returned;
+    }
+    bool step() {
+        if (!Sim::step()) return false;
+        for (const auto &r : receipts) {
+            if (!r.ok) continue;
+            const auto n = r.committed_count;
+            switch (r.kind) {
+                case MILITARY_INTENT_ENLIST:
+                case MILITARY_INTENT_LEVY: joined += n; break;
+                case MILITARY_INTENT_DISCHARGE: released += n; break;
+                case MILITARY_INTENT_ARMY_EMBARK: lanes[r.source_id] += n; embarked += n; break;
+                case MILITARY_INTENT_ARMY_DISEMBARK:
+                case MILITARY_INTENT_CASUALTY:
+                    if (!r.source_id || lanes[r.source_id] < n) return fail("overdrawn lane " + std::to_string(r.source_id));
+                    if (!(lanes[r.source_id] -= n)) lanes.erase(r.source_id);
+                    if (r.kind == MILITARY_INTENT_CASUALTY) lost += n;
+                    else returned += n;
+                    break;
+                default: continue;
+            }
+            if (n <= 0) return fail("nonpositive settlement");
+        }
+        if (!check_books()) return false;
+        ++audited;
+        training_days += !core.training().empty();
+        return true;
+    }
+    bool run_until(int64_t end) {
+        while (day < end) if (!step()) return false;
+        return true;
+    }
+};
+
 // Three independent quotas. The player never addresses a member army. The
 // bridge is Sim's deterministic stand-in, not a substitute for whole-world QA.
 bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &report) {
-    Sim sim;
+    AuditedCampaign sim;
     ST_CHECK(sim.init(terrain, 2077), "north/south campaign fixture");
     auto &core = sim.core;
     auto &d = sim.dg;
@@ -125,8 +223,8 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     while (sim.day < 155) {
         if (sim.day == 78 || sim.day == 125)
             d.market_sellable[0] = cold.dg.market_sellable[0] = sim.day == 78 ? 0 : 100000;
-        if (!sim.step() || !cold.step() || core.encode() != cold.core.encode() || sim.max_abs_reconcile || cold.max_abs_reconcile)
-            ST_CHECK(false, "two-front continuation or stock discrepancy D" + std::to_string(sim.day));
+        if (!sim.step() || !cold.step() || core.encode() != cold.core.encode() || !sim.same_books(cold) || sim.max_abs_reconcile || cold.max_abs_reconcile)
+            ST_CHECK(false, "two-front continuation or stock discrepancy D" + std::to_string(sim.day) + sim.error + cold.error);
         bool present[2]{};
         for (const auto &line : core._fronts) {
             const int side = line.war == core.war_between(0, 1) ? 0 : 1;
@@ -168,5 +266,47 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     for (size_t i = 0; i < quotas.size(); ++i)
         ST_CHECK(core._corps[i].quotas == quotas[i] && !core._corps[i].front && !core._corps[i].recalling,
             "organization retained and home after peace");
+    auto forged = sim;
+    ++forged.enlist_by_cell[post];
+    ST_CHECK(!forged.check_books() && forged.error.find("garrison") != std::string::npos,
+        "personnel audit rejects an unbooked local head");
+    forged = sim;
+    ST_CHECK(!forged.lanes.empty(), "postwar lanes remain before disbanding");
+    ++forged.lanes.begin()->second;
+    ST_CHECK(!forged.check_books() && forged.error.find("lane") != std::string::npos,
+        "personnel audit rejects an unbooked formation head");
+    MilitaryCommand discharge; discharge.count = 1;
+    target.value = 10;
+    for (const auto &group : core._corps) {
+        MilitaryCommand remove; remove.other = group.id;
+        ST_CHECK(sim.submit(MCMD_CORPS_REMOVE, 0, remove), "release postwar corps by identity");
+    }
+    ST_CHECK(sim.submit(MCMD_FORCE_SET_AUTO_DISCHARGE, 0, discharge) && sim.submit(MCMD_FORCE_SET_TARGET, 0, target),
+        "return surplus personnel to civilian work");
+    ST_STEP(sim, 241);
+    forged = sim;
+    auto ack = std::find_if(forged.receipts.begin(), forged.receipts.end(), [](const auto &r) {
+        return r.kind == MILITARY_INTENT_ARMY_DISEMBARK;
+    });
+    ST_CHECK(ack != forged.receipts.end(), "return handoff exists on closing day");
+    forged.receipts.erase(ack);
+    ST_CHECK(!forged.check_books() && forged.error.find("return receipt") != std::string::npos,
+        "pending return cannot mask a missing receipt");
+    auto closing = sim;
+    for (const int checkpoint_day : {241, 246}) {
+        const auto bytes = core.encode();
+        ST_CHECK(closing.core.restore(bytes.data(), bytes.size(), closing.error) && closing.core.encode() == bytes,
+            "demobilization checkpoint D" + std::to_string(checkpoint_day) + closing.error);
+        while (sim.day < (checkpoint_day == 241 ? 246 : 300)) {
+            if (!sim.step() || !closing.step() || !sim.same_books(closing) || core.encode() != closing.core.encode())
+                ST_CHECK(false, "demobilization divergence D" + std::to_string(sim.day) + sim.error + closing.error);
+        }
+    }
+    ST_CHECK(sim.audited == 300 && cold.audited == 155 && sim.joined > 60 && sim.lost > 0 && sim.released >= 50 &&
+        sim.embarked >= 50 && sim.returned > 0 && sim.training_days && sim.lanes.empty() && core._corps.empty() &&
+        core.country_soldiers(0) == 10 && sim.joined - sim.released - sim.lost == 10,
+        "daily personnel days/joined/lost/discharged/embarked/returned/end: " + std::to_string(sim.audited) + "/" +
+        std::to_string(sim.joined) + "/" + std::to_string(sim.lost) + "/" + std::to_string(sim.released) + "/" +
+        std::to_string(sim.embarked) + "/" + std::to_string(sim.returned) + "/" + std::to_string(core.country_soldiers(0)));
     return true;
 }
