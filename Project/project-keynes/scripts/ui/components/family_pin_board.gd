@@ -81,8 +81,8 @@ func toggle(model: Dictionary) -> void:
 		return
 	var paper := PinCard.instantiate() as PanelContainer
 	var style := StyleBoxTexture.new()
-	style.texture = preload("res://assets/ui/family_folio/register_slip.webp")
-	style.texture_margin_left = 92
+	style.texture = preload("res://assets/ui/family_folio/pin_slip.webp")
+	style.texture_margin_left = 23
 	style.texture_margin_right = 42
 	style.texture_margin_top = 14
 	style.texture_margin_bottom = 28

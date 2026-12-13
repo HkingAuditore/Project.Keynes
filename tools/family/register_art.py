@@ -46,22 +46,23 @@ def panorama():
     page.save(OUT/'register_countryside.webp', quality=93)
 
 
-def slip():
+def slip(*, pin=False):
     # Flat middle for nine-slicing; fibres, under-sheet and turned corner are real alpha.
-    w, h = 1200, 100
+    w, h = (328 if pin else 1200), 100
+    rng = Random(1859) if pin else R
     page = Image.new('RGBA',(w,h))
     base = Image.open(UI/'paper_aux_v1/torn_note_v1.png').convert('RGB')
     base = base.crop((base.width//6, base.height//4, 5*base.width//6, base.height//2)).resize((w,h))
     for layer, tint in enumerate(['#a87b48','#fff3d4','#fffbed']):
         mask = Image.new('L', (w,h))
         def edge(y):
-            return [(x,y+round(1.3*sin(x*.061+layer)+R.uniform(-1.5,1.5))) for x in range(8,w-7,2)]
+            return [(x,y+round(1.3*sin(x*.061+layer)+rng.uniform(-1.5,1.5))) for x in range(8,w-7,2)]
         path = edge(6+layer)+edge(92-layer*2)[::-1]
         m = ImageDraw.Draw(mask)
         m.polygon(path, 255)
         for y in range(5,h-6):
-            m.line((0,y,8+R.randint(0,4),y),0)
-            m.line((w-9-R.randint(0,5),y,w,y),0)
+            m.line((0,y,8+rng.randint(0,4),y),0)
+            m.line((w-9-rng.randint(0,5),y,w,y),0)
         if layer==2:
             m.polygon([(w-35,90),(w-9,64),(w,90)],0)
         shadow=Image.new('RGBA',page.size,'#47240c')
@@ -74,6 +75,10 @@ def slip():
     d.polygon([(w-34,87),(w-31,68),(w-13,66)], '#986740')
     d.polygon([(w-34,86),(w-35,66),(w-14,66)], '#ecd298')
     d.line([(w-34,86),(w-35,66),(w-14,66)],'#fff8df',2)
+    if pin:
+        # The HUD has no crest column below its heading. Keep the writing area clear.
+        page.save(OUT/'pin_slip.webp', quality=95)
+        return
     for x in [84,86]: d.line((x,17,x,77),'#bc9660')
     page.save(OUT/'register_slip.webp', quality=95)
 
@@ -81,3 +86,4 @@ def slip():
 if __name__ == '__main__':
     panorama()
     slip()
+    slip(pin=True)

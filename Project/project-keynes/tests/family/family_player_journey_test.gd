@@ -159,7 +159,9 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		"the route does not repeat the selected preview title")
 	check(not slip.label.is_visible_in_tree() and not slip.node.get_node("Column/Bar/Plan").is_visible_in_tree(),
 		"matching source pin rests while the full rule is already visible")
-	check(slip.node.get_theme_stylebox("panel") is StyleBoxTexture, "pin uses a paper slip")
+	var stock := slip.node.get_theme_stylebox("panel") as StyleBoxTexture
+	check(stock != null and stock.texture == preload("res://assets/ui/family_folio/pin_slip.webp"),
+		"pin uses unruled stock without a register divider through its text")
 	await capture("04-plan")
 	slip.title.pressed.emit()
 	check(slip.label.is_visible_in_tree() and slip.label.text.contains(base_rule), "can reopen a resting pin")
