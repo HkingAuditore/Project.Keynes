@@ -685,6 +685,8 @@ func _on_hover_cell_changed(host, cell_index: int) -> void:
 		if host.has_method("handle_district_planning_hover"):
 			host.handle_district_planning_hover(cell_index)
 		return
+	if host._colonization_panel != null and host._colonization_panel.visible:
+		host._colonization_panel._plans.hover_cell(cell_index)
 	var layer = _settlement_label_layer(host)
 	if layer != null:
 		layer.set_hover_cell(cell_index)

@@ -8,9 +8,24 @@ var plans: Array[Dictionary] = []
 var pending_by_sequence := {}
 var panel
 var placement := Label.new()
+var hover_note := Label.new()
+var hover_target := -1
+var _hover_key: Array = []
+var _hover_timer := Timer.new()
+var _hover_token := 0
 
 func bind(host) -> void:
 	panel = host
+	set_process(false)
+	add_child(_hover_timer)
+	_hover_timer.one_shot = true
+	_hover_timer.timeout.connect(_request_hover)
+	panel.closed.connect(hover_cell.bind(-1))
+	panel._start.get_parent().get_parent().add_child(hover_note)
+	hover_note.hide()
+	hover_note.add_theme_font_size_override("font_size", 14)
+	hover_note.add_theme_color_override("font_color", UITokens.ARCHIVE_INK_MUTED)
+	hover_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.closed.connect(preview.bind({}))
 	text = "规划"
 	tooltip_text = "保存地点与家族；再次选取时重新询价，不占用物资"
@@ -24,6 +39,7 @@ func bind(host) -> void:
 	placement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func reset() -> void:
+	hover_cell(-1)
 	layer = 0
 	pending_by_sequence.clear()
 	plans.clear()
@@ -121,6 +137,13 @@ func preview(q: Dictionary) -> void:
 	if info.is_empty() or info.get("target_cell", -1) != panel._target_cell or panel._target_cell < 0:
 		comparison.emit(0, -1, 0, "")
 		return
+	var lines := conditions(info)
+	placement.text = "  /  ".join(lines)
+	placement.visible = not hover_note.visible
+	var caption := String(panel._cell_name(panel._target_cell)) + " · " + lines[lines.size() - 1]
+	comparison.emit(info.get("stable_id", 0), q.get("source_cell", -1), q.get("family_handle", 0), caption)
+
+static func conditions(info: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if info.known:
 		lines.append("制造类建筑组 %d" % info.manufacturing_groups)
@@ -142,8 +165,63 @@ func preview(q: Dictionary) -> void:
 		var partner := "同乡远拓 · " + (name_text + "氏协作" if not name_text.is_empty() else "出发城协作")
 		if not departure.provider: partner = "未形成同乡远拓"
 		lines.append("%s · 成功开拓后反哺 %d 日" % [partner, departure.duration_days])
-	placement.text = "  /  ".join(lines)
-	placement.visible = true
-	# Put the actionable condition first; the full quote remains on the planner.
-	var caption := String(panel._cell_name(panel._target_cell)) + " · " + lines[lines.size() - 1]
-	comparison.emit(info.get("stable_id", 0), q.get("source_cell", -1), q.get("family_handle", 0), caption)
+	return lines
+
+# Hover is a separate read cursor. It never writes the pinned target, route,
+# signed quote, population control or dispatch command.
+func hover_cell(cell: int) -> void:
+	_hover_timer.stop()
+	_hover_token = 0
+	if hover_note.visible:
+		hover_note.hide()
+		placement.visible = panel._detail_valid and panel._selected_quote.has("placement")
+	hover_target = cell
+	_hover_key = _current_key()
+	set_process(not _hover_key.is_empty())
+	if not _hover_key.is_empty(): _hover_timer.start(0.16)
+
+func _current_key() -> Array:
+	if hover_target < 0 or not panel.visible or panel._current_tab != "quotes" or panel._controller == null: return []
+	var map: MapData = panel._state.prospect_map
+	var frame := MapDrawnFrame.for_map(map)
+	if frame == null or not frame.valid or hover_target >= map.cell_count(): return []
+	if VisionSolver.displayed_fog_state(map, hover_target) != VisionSolver.FOG_VISIBLE: return []
+	var q: Dictionary = panel._selected_quote
+	var family := int(q.get("family_handle", panel._family_filter))
+	var source := int(q.get("source_cell", panel._source_filter))
+	if family == 0 or source < 0 or hover_target in [source, panel._target_cell]: return []
+	return [map.get_instance_id(), frame.day, frame.vision_revision, hover_target, family, source,
+		int(q.get("placement", {}).get("stable_id", 0)), int(panel._population.value)]
+
+func _process(_delta: float) -> void:
+	if _current_key() != _hover_key: hover_cell(hover_target)
+
+func _request_hover() -> void:
+	if _hover_key.is_empty() or _current_key() != _hover_key: return
+	var day: int = _hover_key[1]
+	var family: int = _hover_key[4]
+	var source: int = _hover_key[5]
+	if not _hover_token:
+		var page: Dictionary = panel._controller.get_family_colonization_quotes(hover_target, family, source, 0, 1)
+		if _waiting(page, day): return
+		if not page.get("ok", false) or page.get("target_cell") != hover_target: return
+		if page.get("family_handles", []).size() != 1 or page.family_handles[0] != family: return
+		if page.get("source_cells", []).size() != 1 or page.source_cells[0] != source: return
+		if page.get("quote_tokens", []).size() != 1: return
+		_hover_token = page.quote_tokens[0]
+	var detail: Dictionary = panel._controller.get_family_colonization_quote_detail(_hover_token, _hover_key[7])
+	if _waiting(detail, day): return
+	var info: Dictionary = detail.get("placement", {})
+	if not detail.get("ok", false) or detail.get("quote_token") != _hover_token or detail.get("target_cell") != hover_target: return
+	if detail.get("family_handle") != family or detail.get("source_cell") != source: return
+	if info.get("target_cell") != hover_target or info.get("day") != day: return
+	if _hover_key[6] and _hover_key[6] != info.get("stable_id"): return
+	hover_note.text = "预览 · %s · %d 日  /  %s" % [panel._cell_name(hover_target), detail.travel_days, "  /  ".join(conditions(info))]
+	placement.hide()
+	hover_note.show()
+
+func _waiting(row: Dictionary, day: int) -> bool:
+	if row.get("busy", false) or row.get("pending", false) or row.get("read_view_pending", false) or row.get("read_view_day", day) < day:
+		_hover_timer.start(0.10)
+		return true
+	return row.get("read_view_day", day) != day

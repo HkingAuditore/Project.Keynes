@@ -106,6 +106,8 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	var zoom_before := camera.zoom
 	book.query.text = book.rows[0].name
 	book.reset_filter(0)
+	var renderer = ui._diagnostics_source.get_renderer()
+	var lens_before := bool(renderer.resource_visual_lens_enabled())
 	book.choose(0,"布局")
 	await process_frame
 	var planner = ui._colonization_panel
@@ -125,7 +127,11 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	await capture("04-plan")
 	check(not board.get_global_rect().intersects(planner.get_global_rect()), "pin avoids planning panel")
 	if OS.get_environment("PK_FAMILY_DISPATCH") == "1":
+		planner._state.resource_lens_button.button_pressed = not lens_before
+		await process_frame
+		check(renderer.resource_visual_lens_enabled() != lens_before and board.pins.has(expected), "resource lens toggled while pinned")
 		await compare_targets(ui, planner, offer.cell, expected, clock)
+		check(renderer.resource_visual_lens_enabled() != lens_before and board.pins.has(expected), "dispatch preserves resource lens and pin")
 		planner.begin_target_selection()
 	camera.global_position += Vector2(60, 0)
 	check(ui.dismiss_overlay_menu() and planner.visible and not planner.is_target_picking(), "first back only cancels temporary picking")
@@ -133,6 +139,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	await process_frame
 	await process_frame
 	check(camera.global_position.is_equal_approx(origin) and camera.zoom.is_equal_approx(zoom_before), "restore pre-planning camera without rewinding commands")
+	check(renderer.resource_visual_lens_enabled() == lens_before, "restore original resource lens")
 	check(book.visible and book.query.text == book.rows[0].name, "return to the filtered national register")
 	book.hide()
 
@@ -157,6 +164,23 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 	check(targets.size() == 2 and planner._plans.plans.size() == 2, "compare two real targets and retain two drafts")
 	await capture("04b-quote")
 	if planner._plans.plans.size() != 2: return
+	var token: int = planner._selected_quote.quote_token
+	var focused := int(planner._target_cell)
+	var menu = planner._plans
+	if check(menu.has_method("hover_cell"), "planner supports hover comparison"):
+		var hidden := ui._map.explored_arr.find(0)
+		if hidden >= 0:
+			ui._cell_hover_card.hover_cell_changed.emit(hidden)
+			check(menu._hover_key.is_empty() and menu._hover_timer.is_stopped() and not menu.hover_note.visible, "no placement request outside visibility")
+		ui._cell_hover_card.hover_cell_changed.emit(targets[1])
+		ui._cell_hover_card.hover_cell_changed.emit(targets[0])
+		var until := Time.get_ticks_msec() + 5000
+		while not menu.hover_note.visible and Time.get_ticks_msec() < until: await process_frame
+		check(menu.hover_note.visible and menu.hover_target == targets[0], "latest hover has separate published preview")
+		check(planner._target_cell == focused and planner._selected_quote.quote_token == token and planner._detail_valid, "hover never replaces signed selection")
+		await capture("04bb-hover")
+		ui._cell_hover_card.hover_cell_changed.emit(-1)
+		check(not menu.hover_note.visible and menu.placement.visible, "leaving map restores fixed comparison")
 	for index in [1, 0]:
 		if index == 0:
 			planner._plans.activate(1)
@@ -229,6 +253,6 @@ func reload_house(flow: Node) -> void:
 	var clock := game.get_node("WorldClock") as WorldClock
 	var start_day := int(board.last_view.day)
 	clock.pause(false)
-	while board.last_view.get("day", -1) <= start_day and Time.get_ticks_msec() < deadline: await process_frame
+	while board.last_view.get("day", -1) < start_day + 5 and Time.get_ticks_msec() < deadline: await process_frame
 	clock.pause(true)
-	check(board.last_view.get("day", -1) > start_day, "restored worker publishes a later economic day")
+	check(board.last_view.get("day", -1) >= start_day + 5, "restored worker commits five more economic days")
