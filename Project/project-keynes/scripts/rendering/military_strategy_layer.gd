@@ -18,6 +18,7 @@ var lod := -1
 var layouts := 0
 var _owner_slot := -1
 var _stamp := []
+var _source := {}
 var _tokens := {}
 var _groups := {}
 var _fronts := {}
@@ -37,6 +38,7 @@ var single_heads := {}
 var _metrics := {}
 var _sole := {}
 var _placed := {}
+var _exhausted := {}
 var _paper := MilitaryPaperStyle.leaf(Color.WHITE, 16)
 var _shadow := MilitaryPaperStyle.leaf(Color(0.13, 0.08, 0.04, 0.38), 16)
 
@@ -48,12 +50,14 @@ func _ready() -> void:
 
 func reset() -> void:
 	_stamp.clear()
+	_source = {}
 	_network = {}
 	_links.clear()
 	_shipments.clear()
 	covered = {}
 	single_heads = {}
 	_placed.clear()
+	_exhausted.clear()
 	_tokens = {}
 	_fronts = {}
 	_groups = {}
@@ -169,13 +173,21 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 		_owner_slot = feed.player_slot
 	if _frame != feed.revision:
 		_frame = feed.revision
-		_unpack(feed)
+		# Publication revision is a read cursor, not geometry. Compare all columns
+		# consumed by validation, layout and selection, including the edge identity.
+		var source := {"corps_map": feed.corps_map, "front_map": feed.front_map,
+			"logistics_map": feed.logistics_map, "strategy_cells": feed.strategy_cells,
+			"front_ids": feed.front_ids, "front_edge_key": feed.front_edge_key, "front_wars": feed.front_wars}
+		if source != _source:
+			_source = source.duplicate(true)
+			_unpack(_source)
+			_stamp.clear()
 	if selected and (_groups.is_empty() or not selected in _groups.id):
 		selected = 0
 	var transform := get_global_transform_with_canvas()
 	var view := get_viewport_rect()
 	var mode: int = manager.token_layer._lod_mode
-	var stamp := [_frame, transform, view, mode, armies, fronts, selected, logistics]
+	var stamp := [transform, view, mode, armies, fronts, selected, logistics, manager._wrap, manager._map]
 	if _stamp == stamp:
 		return
 	_stamp = stamp
@@ -189,6 +201,7 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 	covered = {}
 	single_heads = {}
 	_placed.clear()
+	_exhausted.clear()
 	_anchors.clear()
 	_ribbon.clear()
 	queue_redraw()
@@ -221,9 +234,9 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 				_line(manager, i, chosen == _fronts.id[i])
 		if chosen:
 			var neighbors: PackedInt32Array = manager._map.neighbor_indices_packed()
-			for i in feed.front_ids.size():
-				var key: int = feed.front_edge_key[i]
-				if feed.front_ids[i] == chosen and key >= 0 and key < neighbors.size() and key / 6 < neighbors[key]:
+			for i in _source.front_ids.size():
+				var key: int = _source.front_edge_key[i]
+				if _source.front_ids[i] == chosen and key >= 0 and key < neighbors.size() and key / 6 < neighbors[key]:
 					_ribbon.append(_screen(manager.front_edge_anchor_world(key)))
 	if armies:
 		for i in _groups.id.size():
@@ -237,6 +250,7 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 # Suppress totals only after the alternative label actually fits. Shrinking
 # inside the original reservation cannot invalidate another label's hit box.
 func _finish_lines(manager, chosen: int) -> void:
+	_exhausted.clear() # Shrinking a label can reopen a previously saturated grid.
 	for item in labels:
 		if not item.has("line_row"):
 			continue
@@ -426,7 +440,7 @@ func _place(pos: Vector2, title: String, detail: String, pick: Dictionary, focus
 	var size := _measure(title, detail, level)
 	var margin := 18 if lod == Lod.LOD_AGGREGATE else 42
 	var item := Layout.place(_view, labels, pos, size, margin, flag, pick.kind == "corps",
-		level > 0 or (focus and not flag))
+		level > 0 or (focus and not flag), null, _exhausted)
 	if item.is_empty():
 		return
 	item.merge({"title": title, "detail": detail, "pick": pick, "level": level,

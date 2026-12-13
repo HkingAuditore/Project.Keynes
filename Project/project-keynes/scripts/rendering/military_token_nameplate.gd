@@ -8,6 +8,7 @@ const URGENT_FLAGS := (1 << 1) | (1 << 4)
 const STATUS_FLAGS := (1 << 5) - 1
 const PLATE_SHADOW := Vector2(1.5, 2.0)
 const MAX_DRAWN_NAMEPLATES := 192
+const PLATE_CACHE := &"_military_plate_layout"
 const FONT_SIZE_PX := 13
 const TAG_FONT_SIZE_PX := 10
 const ICON_SIZE_PX := 14.0
@@ -87,8 +88,32 @@ static func _layout_plates(layer: MilitaryArmyTokenLayer, transform: Transform2D
 	if UITokens.UI_FONT_BOLD == null or UITokens.UI_FONT == null:
 		return plates
 	var aggregate := layer._lod_mode == MilitaryArmyTokenLayer.LOD_AGGREGATE
+	# Keep one result per owner. Packed columns compare by value; a row signature
+	# alone misses interpolation, fog, formation offsets and same-frame selection.
+	var stamp := [transform, view, layer._lod_mode, layer._camera_zoom, layer._hex_size,
+		layer._selected_cell, UITokens.UI_FONT_BOLD, UITokens.UI_FONT]
+	var positions := PackedVector2Array()
+	if aggregate:
+		var cam_x := layer._camera_x()
+		positions.resize(layer._agg_count)
+		for i in layer._agg_count:
+			positions[i] = layer._cell_world(layer._agg_cell[i], cam_x)
+		stamp.append_array([positions, layer._agg_cell, layer._state.agg_heads, layer._state.agg_flags,
+			layer._state.agg_slot, layer._state.agg_klass])
+	else:
+		stamp.append_array([layer._army_count, layer._vis, layer._handle, layer._heads, layer._flags,
+			layer._cell, layer._slot, layer._state.klass, layer._ax, layer._ay, layer.covered, layer.single_heads])
+		if layer._lod_mode == MilitaryArmyTokenLayer.LOD_FORMATION:
+			stamp.append_array([layer._formed_count, layer._formed_dx, layer._formed_dy, layer._formed_scale,
+				layer._state.heading, layer._state.formed_proto])
+	for marker in layer.strategy_labels:
+		stamp.append(marker.bounds)
+		if marker.flag:
+			stamp.append(marker.pole)
+	var cache: Dictionary = layer.get_meta(PLATE_CACHE, {})
+	if not cache.is_empty() and cache.stamp == stamp:
+		return cache.plates
 	var inv_z := 1.0 / maxf(layer._camera_zoom, 0.25)
-	var cam_x := layer._camera_x()
 	var occupied: Array[Rect2] = []
 	for row in _ordered_rows(layer, aggregate):
 		if plates.size() >= MAX_DRAWN_NAMEPLATES:
@@ -103,7 +128,7 @@ static func _layout_plates(layer: MilitaryArmyTokenLayer, transform: Transform2D
 				continue
 			heads = 0
 		var cell := layer._agg_cell[row] if aggregate else layer._cell[row]
-		var pos := layer._cell_world(cell, cam_x) if aggregate else Vector2(layer._ax[row], layer._ay[row])
+		var pos := positions[row] if aggregate else Vector2(layer._ax[row], layer._ay[row])
 		var center := transform * pos
 		if not center.is_finite() or not view.has_point(center):
 			continue
@@ -122,6 +147,7 @@ static func _layout_plates(layer: MilitaryArmyTokenLayer, transform: Transform2D
 		var klass := layer._state.agg_klass[row] if aggregate else layer._state.klass[row]
 		plate.icon = _unit_icon_key(klass, layer._state.formed_proto[row * 5] if formed else -1)
 		plates.append(plate)
+	layer.set_meta(PLATE_CACHE, {"stamp": stamp.duplicate(true), "plates": plates})
 	return plates
 
 

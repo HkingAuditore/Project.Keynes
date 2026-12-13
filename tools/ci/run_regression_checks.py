@@ -95,6 +95,7 @@ TESTS = (
     "tests/military/army_personnel_lane_admission_test.gd",
     "tests/military/military_map_pick_test.gd",
     "tests/military/military_marker_layout_test.gd",
+    "tests/military/military_layout_refresh_test.gd",
     "tests/military/military_token_nameplate_layout_test.gd",
     "tests/military/military_corps_digest_test.gd",
     "tests/military/military_corps_member_dossier_test.gd",

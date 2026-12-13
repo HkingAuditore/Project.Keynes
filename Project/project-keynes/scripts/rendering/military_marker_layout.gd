@@ -42,7 +42,9 @@ static func _try(origin: Vector2, size: Vector2, view: Rect2, labels: Array[Dict
 
 
 static func place(view: Rect2, labels: Array[Dictionary], pos: Vector2, size: Vector2,
-		margin: int, flag: bool, corps: bool, urgent: bool) -> Dictionary:
+		margin: int, flag: bool, corps: bool, urgent: bool, stats = null, exhausted = null) -> Dictionary:
+	if stats != null:
+		stats["visited"] = 0
 	var first := (view.position + Vector2.ONE * BLEED).ceil()
 	var last := (view.end - Vector2.ONE * BLEED - SHADOW - size).floor()
 	if first.x > last.x or first.y > last.y:
@@ -68,20 +70,53 @@ static func place(view: Rect2, labels: Array[Dictionary], pos: Vector2, size: Ve
 		var hit := _try(origin, size, view, labels, pos, flag)
 		if not hit.is_empty():
 			return hit
-	# A crowded corner must not discard an alert or selected corps while a free lane exists.
-	if urgent:
-		var stride := size.x + 2 * BLEED + SHADOW.x + PAD
-		var best := {}
-		var distance := INF
-		for y in range(int(first.y), int(last.y) + 1, int(step)):
-			for x in range(int(first.x), int(last.x) + 1, int(stride)):
-				var origin := Vector2(x, y)
-				var d := pos.distance_squared_to(origin + size * 0.5)
-				if d >= distance:
-					continue
-				var hit := _try(origin, size, view, labels, pos, flag)
-				if not hit.is_empty():
-					best = hit
-					distance = d
-		return best
-	return {}
+	if not urgent:
+		return {}
+	# Only the fallback grid is independent of the anchor. Always try local
+	# positions first. The caller owns this cache for one append-only pass.
+	if not flag and exhausted != null and exhausted.has(size):
+		return {}
+	var stride := size.x + 2 * BLEED + SHADOW.x + PAD
+	var result := _nearest(first, last, Vector2(int(stride), int(step)), view, labels, pos, size, flag, stats)
+	if result.is_empty() and not flag and exhausted != null:
+		exhausted[size] = true
+	return result
+
+
+# Same grid and row-major tie break as exhaustive search. On either side of
+# the anchor, distance increases monotonically: stop at the first free column
+# per half-row, then discard all rows beyond the best known distance.
+static func _nearest(first: Vector2, last: Vector2, pitch: Vector2, view: Rect2,
+		labels: Array[Dictionary], pos: Vector2, size: Vector2, flag: bool, stats) -> Dictionary:
+	var limit := Vector2i(((last - first) / pitch).floor())
+	var split := Vector2i(((pos - first - size * 0.5) / pitch).floor()).clamp(Vector2i(-1, -1), limit)
+	var best := {}
+	var distance := INF
+	var winner := Vector2.INF
+	var visited := 0
+	for vertical in [-1, 1]:
+		var row := split.y if vertical < 0 else split.y + 1
+		while row >= 0 and row <= limit.y:
+			var y := first.y + row * pitch.y
+			if pos.distance_squared_to(Vector2(pos.x, y + size.y * 0.5)) > distance:
+				break
+			for horizontal in [-1, 1]:
+				var col := split.x if horizontal < 0 else split.x + 1
+				while col >= 0 and col <= limit.x:
+					var origin := Vector2(first.x + col * pitch.x, y)
+					var d := pos.distance_squared_to(origin + size * 0.5)
+					visited += 1
+					if d > distance:
+						break
+					var hit := _try(origin, size, view, labels, pos, flag)
+					if not hit.is_empty():
+						if d < distance or y < winner.y or (y == winner.y and origin.x < winner.x):
+							best = hit
+							distance = d
+							winner = origin
+						break
+					col += horizontal
+			row += vertical
+	if stats != null:
+		stats["visited"] = visited
+	return best
