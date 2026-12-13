@@ -285,6 +285,14 @@ func _check_distribution(markers: DecisionMarkerLayer, board, home: Dictionary) 
 	var sample := {"country_handle":11,"day":4,"ok":true,"branches":[home,outpost]}
 	route.publish_registry(sample)
 	route.set_family_overlay({"layer":1,"family":home.family_handle})
+	frame.visible[1] = 0
+	markers._place_house_seals()
+	check(markers._branch_marks.is_empty(), "unseen branches must not allocate crest controls")
+	frame.visible[1] = 1
+	frame.transform.origin.y = -3000
+	markers._place_house_seals()
+	check(markers._branch_marks.is_empty(), "offscreen branches must not allocate crest controls")
+	frame.transform = Transform2D.IDENTITY
 	markers._place_house_seals()
 	var marks: Dictionary = markers.get("_branch_marks")
 	check(marks.size() == 1 and marks.has(1) and markers._pin_marks[1].visible, "existing pin replaces the duplicate home seal only")
@@ -293,6 +301,13 @@ func _check_distribution(markers: DecisionMarkerLayer, board, home: Dictionary) 
 		check(seal.visible and seal.prestige == 5 and seal.charge == board.pins[1].crest.charge and seal.shield == board.pins[1].crest.shield, "unpinned branch uses the house identity and local prestige")
 		markers._place_house_seals()
 		check(marks[1] == seal, "steady frames reuse the same marker")
+		frame.transform.origin.y = -3000
+		markers._place_house_seals()
+		check(not seal.visible and marks.is_empty(), "leaving the viewport retires a temporary branch crest")
+		frame.transform = Transform2D.IDENTITY
+		markers._place_house_seals()
+		check(marks.has(1) and marks[1].visible, "panning back restores the branch crest")
+		seal = marks.get(1)
 		frame.visible[1] = 0
 		markers._place_house_seals()
 		check(not seal.visible, "explored fog hides branch identity immediately")

@@ -443,37 +443,57 @@ func _place_house_seals() -> void:
 	var branches := _distribution_layer.distribution_for(_map) if is_instance_valid(_distribution_layer) else {}
 	if pins.is_empty() and branches.is_empty() and _pin_marks.is_empty() and _branch_marks.is_empty(): return
 	_retire_seals(_pin_marks, pins)
-	_retire_seals(_branch_marks, branches)
 	var counts := {}
 	var frame := MapDrawnFrame.for_map(_map)
 	var current: bool = frame == null or (frame.valid and frame.day == _pin_board.last_view.get("day", -2))
+	var screen_to_layer := get_global_transform_with_canvas().affine_inverse()
 	for id in pins:
-		_place_seal(_pin_marks, id, id, pins[id].cell if current else -1, pins[id].level, counts)
+		var cell: int = pins[id].cell if current else -1
+		var shown := cell >= 0 and cell < _map.cell_count() and _can_show(cell)
+		var center := screen_to_layer * _screen_center(cell) if shown else Vector2.ZERO
+		var mark := _seal(_pin_marks, id, id, pins[id].level)
+		mark.visible = shown
+		if shown:
+			mark.position = _seal_corner(center, cell, counts)
+			counts[cell] = int(counts.get(cell, 0)) + 1
+	if branches.is_empty():
+		if not _branch_marks.is_empty(): _retire_seals(_branch_marks, {})
+		return
+	# At most three persistent pins; the distribution layer may span the world.
+	# Reject hidden cells before projection and offscreen cells before allocation.
+	var visible_branches := {}
+	var screen := get_viewport_rect()
+	var local_bounds := screen_to_layer * screen
+	var projection := _map_transform()
+	var center_x := (projection.affine_inverse() * screen.get_center()).x
 	for cell in branches:
 		var row: Dictionary = branches[cell]
-		if current and pins.has(row.stable_id) and pins[row.stable_id].cell == cell:
-			if _branch_marks.has(cell):
-				_branch_marks[cell].hide()
-				_branch_marks[cell].queue_free()
-				_branch_marks.erase(cell)
-			continue
-		_place_seal(_branch_marks, cell, row.stable_id, cell, row.prestige, counts)
+		if current and pins.has(row.stable_id) and pins[row.stable_id].cell == cell: continue
+		if cell < 0 or cell >= _map.cell_count() or not _can_show(cell): continue
+		var point := screen_to_layer * _project_cell(cell, projection, center_x)
+		var corner := _seal_corner(point, cell, counts)
+		if not local_bounds.intersects(Rect2(corner, SEAL_SIZE)): continue
+		visible_branches[cell] = true
+		var mark := _seal(_branch_marks, cell, row.stable_id, row.prestige)
+		mark.position = corner
+	_retire_seals(_branch_marks, visible_branches)
 
-func _place_seal(marks: Dictionary, key: int, id: int, cell: int, rank: int, counts: Dictionary) -> void:
+const SEAL_SIZE := Vector2(28, 28)
+
+func _seal(marks: Dictionary, key: int, id: int, rank: int) -> HouseSeal:
 	if not marks.has(key):
 		var seal := HouseSeal.new()
-		seal.custom_minimum_size = Vector2(28, 28)
+		seal.custom_minimum_size = SEAL_SIZE
 		seal.size = seal.custom_minimum_size
 		add_child(seal)
 		marks[key] = seal
 	var mark: HouseSeal = marks[key]
 	if mark.prestige != rank or mark._identity != absi(id):
 		mark.configure({"stable_id":id, "prestige_level":rank})
-	mark.visible = cell >= 0 and cell < _map.cell_count() and _can_show(cell)
-	if not mark.visible: return
-	var count := int(counts.get(cell, 0))
-	counts[cell] = count + 1
-	mark.position = get_global_transform_with_canvas().affine_inverse() * _screen_center(cell) + Vector2(-14 + count * 24, 5)
+	return mark
+
+func _seal_corner(center: Vector2, cell: int, counts: Dictionary) -> Vector2:
+	return center + Vector2(-14 + int(counts.get(cell, 0)) * 24, 5)
 
 func _celebrate_house(card: Dictionary, cell: int) -> void:
 	if _map == null or cell < 0 or cell >= _map.cell_count() or not _can_show(cell): return
@@ -730,11 +750,15 @@ func _map_transform() -> Transform2D:
 
 
 func _screen_center(cell: int) -> Vector2:
+	var projection := _map_transform()
+	var center := projection.affine_inverse() * get_viewport_rect().get_center()
+	return _project_cell(cell, projection, center.x)
+
+
+func _project_cell(cell: int, transform: Transform2D, center_x: float) -> Vector2:
 	var hex := _map.cell_at(cell)
 	var world := HexUtils.cube_to_world(hex.q, hex.r, _hex_size)
-	var transform := _map_transform()
-	var center := transform.affine_inverse() * get_viewport_rect().get_center()
-	world = HexUtils.nearest_display_world(world, center.x, _wrap)
+	world = HexUtils.nearest_display_world(world, center_x, _wrap)
 	return transform * world
 
 
