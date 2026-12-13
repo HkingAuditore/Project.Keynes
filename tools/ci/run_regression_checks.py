@@ -238,9 +238,26 @@ EXPECTED_ERRORS = {
 }
 
 
+# The playable package runs the very same scenarios and completion checks as CI.
+FAMILY_SCENARIOS = {
+    "family_loom_shipments_test": "family loom shipments: 0 failures",
+    "family_rain_pulse_test": "family rain pulse: 149 checks, 0 failures",
+    "family_diaspora_settlement_test": "family diaspora settlement: 0 failures",
+    "family_claim_and_relocation_test": "family claim and relocation: 0 failures",
+    "family_market_recovery_test": "family market recovery: 0 failures",
+    "family_modifier_calibration_test": "[family_calibration] effects=26 checked=150 failed=0",
+    "family_full_pool_test": "family full pool: 44 checks, 0 failures",
+}
+
+
 def fixture_errors(name: str, lines: list[str]) -> list[str]:
     expected = list(EXPECTED_ERRORS.get(name, ()))
     declarations = []
+    if name in FAMILY_SCENARIOS:
+        summary = FAMILY_SCENARIOS[name]
+        prefix = summary.split(":", 1)[0].split(" effects=", 1)[0]
+        if [line for line in lines if line.startswith(prefix)] != [summary]:
+            declarations.append(f"expected exactly one completion: {summary}")
     if name == "economy_stratum_save_restore_test":
         success_pattern = r"=== stratum save roundtrip: [1-9][0-9]* checks, 0 failures ==="
         if sum(bool(re.fullmatch(success_pattern, line)) for line in lines) != 1:

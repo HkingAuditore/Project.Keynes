@@ -8,10 +8,32 @@ from unittest.mock import patch
 
 from check_golden_determinism import candidate_path, difference, load_comparison, read_result
 from check_intent_baselines import read_evidence
-from run_regression_checks import EXPECTED_ERRORS, fixture_errors
+from run_regression_checks import EXPECTED_ERRORS, FAMILY_SCENARIOS, TESTS, fixture_errors
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_family_scenarios_use_the_registered_scripts(self):
+        self.assertEqual(len(FAMILY_SCENARIOS), 7)
+        for name in FAMILY_SCENARIOS:
+            self.assertEqual(TESTS.count(f"tests/family/{name}.gd"), 1)
+
+    def test_family_scenario_requires_one_unambiguous_completion(self):
+        for key, good, bad in [
+            ("loom_shipments", "family loom shipments: 0 failures", "family loom shipments: 1 failures"),
+            ("rain_pulse", "family rain pulse: 149 checks, 0 failures", "family rain pulse: 0 checks, 0 failures"),
+            ("diaspora_settlement", "family diaspora settlement: 0 failures", "family diaspora settlement: 1 failures"),
+            ("claim_and_relocation", "family claim and relocation: 0 failures", "family claim and relocation: 1 failures"),
+            ("market_recovery", "family market recovery: 0 failures", "family market recovery: 1 failures"),
+            ("modifier_calibration", "[family_calibration] effects=26 checked=150 failed=0",
+             "[family_calibration] effects=26 checked=149 failed=0"),
+            ("full_pool", "family full pool: 44 checks, 0 failures", "family full pool: 36 checks, 0 failures"),
+        ]:
+            name = f"family_{key}_test"
+            self.assertFalse(fixture_errors(name, [good]))
+            for rejected in ([], [bad], [good, good], [bad, good], [good + "?"], [good, "SCRIPT ERROR: stopped"]):
+                with self.subTest(name=name, rejected=rejected):
+                    self.assertTrue(fixture_errors(name, rejected))
+
     def test_windows_artifact_inventory_requires_git(self):
         from runtime_test_hygiene import untracked
         with patch("runtime_test_hygiene.os.name", "nt"), \
