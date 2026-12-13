@@ -31,8 +31,8 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 		return
 	owner._economy_busy = owner._economy_busy or bool(detail.get("busy", false))
 	if not bool(detail.get("ok", false)):
-		owner._plans.preview({})
 		owner._detail_valid = false
+		owner._plans.preview({})
 		owner._update_start_enabled()
 		var detail_code := String(detail.get("code", "command_rejected"))
 		if ColonizationPlannerPanel._transient_query_failure(detail_code, detail):
@@ -59,6 +59,7 @@ static func _refresh_selected_kit(owner: ColonizationPlannerPanel) -> void:
 	owner._selected_quote.merge(detail, true)
 	owner._update_start_enabled()
 	if owner._hover_family.is_empty():
+		if owner._current_tab == "quotes": owner._plans.preview_seal(owner._selected_quote)
 		owner._update_preview_route(owner._selected_quote)
 	owner.route_requested.emit(detail)
 

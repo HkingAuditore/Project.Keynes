@@ -48,6 +48,16 @@ func preview_seal(quote: Dictionary) -> void:
 func _refresh_seal() -> void:
 	var seal = panel.get_node("%PreviewHouseCrest")
 	var branch: Dictionary = source_rows().get(_preview_key, {}) if not _preview_key.is_empty() else {}
+	# The signed detail and the registry are independent publications. If
+	# the registry lags, use only the immutable identity from the valid
+	# selected detail. Do not borrow prestige or a hovered branch's seal.
+	var selected: Dictionary = panel._selected_quote
+	var info: Dictionary = selected.get("placement", {})
+	if panel._detail_valid and panel._target_cell >= 0 and selected.get("quote_token", 0) > 0 \
+		and selected.get("family_handle", 0) != 0 and panel._quote_key(selected) == _preview_key \
+		and selected.get("target_cell") == panel._target_cell and info.get("target_cell") == panel._target_cell \
+		and info.get("stable_id", 0) != 0 and branch.get("stable_id") != info.stable_id:
+		branch = {"stable_id":info.stable_id, "prestige":0}
 	seal.visible = not branch.is_empty()
 	panel._state.preview_crest.visible = branch.is_empty()
 	if seal.visible: seal.configure({"stable_id":branch.stable_id, "prestige_level":branch.prestige})
@@ -200,6 +210,7 @@ func matches_draft(detail: Dictionary, quote: Dictionary) -> bool:
 	return true
 
 func preview(q: Dictionary) -> void:
+	if panel._current_tab == "quotes" and not _preview_key.is_empty(): _refresh_seal()
 	placement.hide()
 	var info: Dictionary = q.get("placement", {})
 	if info.is_empty() or info.get("target_cell", -1) != panel._target_cell or panel._target_cell < 0:

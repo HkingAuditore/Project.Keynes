@@ -31,6 +31,16 @@ func _run() -> void:
 		manager.show_cell_panel(_hex_cell(target))
 		await process_frame
 		_check_quote(panel, target, 20)
+	# The quote can arrive before the same-day roster. Only the stable
+	# identity is usable in that interval, never an older prestige or list.
+	panel._selected_quote.placement = {"stable_id": 909, "target_cell": 39}
+	panel._plans.preview_seal(panel._selected_quote)
+	var seal = panel.get_node("%PreviewHouseCrest")
+	_expect("signed quote keeps a single seal without the roster", seal.is_visible_in_tree()
+		and not panel._state.preview_crest.visible and seal.prestige == 0)
+	panel._plans.preview_seal({"source_cell":3, "family_handle":11})
+	_expect("hover on another branch does not borrow a signed seal", not seal.visible)
+	panel._plans.preview_seal(panel._selected_quote)
 	var sent := []
 	panel.start_requested.connect(func(args): sent.append(args))
 	stub.pending_list = true
@@ -39,6 +49,7 @@ func _run() -> void:
 		panel._target_cell == 40 and not panel._detail_valid and panel._start.disabled
 		and panel._selected_quote.get("family_handle") == 20 and panel._selected_quote.get("quote_token", 0) == 0)
 	_expect("loading identity does not claim an old or zero allowance", "等待报价" in panel._state.preview_origin.text)
+	_expect("expired quote cannot supply identity", not seal.visible)
 	panel._submit_selected()
 	_expect("old target cannot be dispatched while the new target is loading", sent.is_empty())
 	manager.show_cell_panel(_hex_cell(41))
