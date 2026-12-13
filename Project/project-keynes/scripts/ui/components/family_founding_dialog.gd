@@ -488,6 +488,15 @@ func _deferred_fit_height(revision: int) -> void:
 	if not is_inside_tree() or revision != _layout_revision:
 		return
 	_fit_dialog_height()
+	# Wait for wrapped text and the three-column row to settle at the final width.
+	# One tall dual-effect card sets the action baseline for all three cards.
+	await get_tree().process_frame
+	if not is_inside_tree() or revision != _layout_revision or not _offer_open or _stage_columns != 3 or _expanded_index >= 0:
+		return
+	var overflow := ceilf(_grid.get_combined_minimum_size().y - _cards_scroll.size.y)
+	if overflow > 0:
+		for card in _cards:
+			card.trim_art(overflow)
 
 
 func _fit_dialog_height() -> void:
