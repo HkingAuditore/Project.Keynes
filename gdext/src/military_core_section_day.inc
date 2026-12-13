@@ -88,7 +88,19 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     // garrison lots after natural Economy-side deaths have been observed.
     reconcile_receipts(receipts);
     reconcile_soldier_roster(view);
-    apply_due_commands(day);    for (MilitaryCellState &st : _cell_states) for (int32_t k = 0; k < 3; ++k) {   // A3: finish state builds
+    // Same-day declaration and mobilization use yesterday's posture as baseline.
+    for (auto &p : _policies) if (!p.wartime) p.prewar_mobilization = p.mobilization;
+    apply_due_commands(day);
+    for (size_t i = 0; i < _policies.size(); ++i) {
+        auto &p = _policies[i];
+        if (country_at_war(int32_t(i))) { p.wartime = 1; continue; }
+        if (p.wartime) {
+            if (p.mobilization > p.prewar_mobilization) p.demobilizing = 1;
+            p.mobilization = p.prewar_mobilization;
+        }
+        p.wartime = p.prewar_mobilization = 0;
+    }
+    for (MilitaryCellState &st : _cell_states) for (int32_t k = 0; k < 3; ++k) {   // A3: finish state builds
         const int32_t b = st.construction_building[k];
         if (b < 0 || st.construction_done_day[k] > day || (size_t)b >= _catalog.state_buildings.size()) continue;
         // No cache increment: the economy ledger owns the count (requirement

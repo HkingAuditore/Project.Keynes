@@ -19,6 +19,9 @@
                     c.unit_from = r.i32();
                     c.unit_to = r.i32();
                     c.count = r.i64();
+                    if (c.op == MCMD_SET_MOBILIZATION && (c.count < 0 || c.count > 3)) {
+                        error = "pkmi_bad_pending_mobilization"; return false;
+                    }
                     c.value = r.i64();
                     uint32_t m = r.u32();
                     if (m > kMaxRows) {

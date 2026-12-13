@@ -230,6 +230,8 @@ struct MilitaryPurchaseOrder {
 };
 
 struct MilitaryCatalog {
+    // Rows: first era, standing/local/national/emergency headcount (basis points).
+    std::vector<int32_t> mobilization_bp = {0, 10000, 12500, 15000, 20000};
     std::array<int32_t, 4> reserve_days = {5, 10, 20, 30};
     uint64_t hash = 0;
     std::vector<MilitaryUnitType> units;

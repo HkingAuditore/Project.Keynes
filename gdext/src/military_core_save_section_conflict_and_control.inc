@@ -162,6 +162,16 @@
                     tmp._policy_handle[i] = r.u64();
                     p.target_mode = r.u8();
                     p.target_value = r.i64();
+                    if (r.u8() != 1) { error = "pkmi_bad_mobilization_version"; return false; }
+                    p.standing_target = r.i64();
+                    p.mobilization = r.u8();
+                    p.prewar_mobilization = r.u8();
+                    p.wartime = r.u8();
+                    p.demobilizing = r.u8();
+                    if (p.standing_target < 0 || p.mobilization > 3 || p.prewar_mobilization > 3 ||
+                        p.wartime > 1 || p.demobilizing > 1 || (!p.wartime && p.prewar_mobilization)) {
+                        error = "pkmi_bad_mobilization"; return false;
+                    }
                     p.effective_target = r.i64();
                     p.levy_enabled = r.u8();
                     p.auto_retrain = r.u8();

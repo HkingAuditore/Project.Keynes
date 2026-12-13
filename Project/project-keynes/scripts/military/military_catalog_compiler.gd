@@ -250,6 +250,9 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	if not bool(supply.get("ok", false)):
 		return supply
 
+	var bands := SupportScript.mobilization_bands(data.get("mobilization_bp", [[0, 10000, 12500, 15000, 20000]]))
+	if bands.is_empty():
+		return _fail("military_bad_mobilization")
 	var raw_days = data.get("reserve_days", [5, 10, 20, 30])
 	if not raw_days is Array or raw_days.size() != 4:
 		return _fail("military_bad_reserve_days")
@@ -263,6 +266,7 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 		reserve_days.append(previous_days)
 	var out := {
 		"ok": true,
+		"mobilization_bp": bands,
 		"reserve_days": reserve_days,
 		"schema": SCHEMA_VERSION,
 		"units": units,

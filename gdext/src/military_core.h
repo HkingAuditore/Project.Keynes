@@ -88,6 +88,7 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_SCOUT_STOP = 54,
     MCMD_SCOUT_STATION = 55,
     MCMD_FRONT_SET_SUPPLY_PRIORITY = 56,
+    MCMD_SET_MOBILIZATION = 58, // count = national mobilization tier
     MCMD_FRONT_SET_OBJECTIVE = 57, // count = contact landmark, -1 releases the objective
 };
 

@@ -469,7 +469,7 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.policy.set_wage":
 			entry["count"] = int(args.get("mode", 0))
 			entry["value"] = int(args.get("value", 0))
-		"military.policy.set_reserve", "military.policy.set_transport":
+		"military.policy.set_reserve", "military.policy.set_transport", "military.set_mobilization":
 			entry["count"] = args.tier
 		"military.policy.set_procurement":
 			entry["value"] = int(args.get("bp", 0))

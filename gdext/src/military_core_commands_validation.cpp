@@ -212,6 +212,10 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
                 return false;
             }
             break;
+        case MCMD_SET_MOBILIZATION:
+            if (!need_country()) return false;
+            if (command.count < 0 || command.count > 3) { error = "command_bad_mobilization"; return false; }
+            break;
         case MCMD_POLICY_SET_TRANSPORT:
             if (!need_country()) return false;
             if (size_t(command.count) > 3) { error = "command_bad_transport_policy"; return false; }

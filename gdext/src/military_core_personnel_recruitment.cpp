@@ -170,7 +170,7 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
         const int64_t target = p.effective_target;
         const int64_t pay = p.pay_ratio_30_q16;
         int64_t over = country_soldiers(s) - target;
-        const bool discharge = over > 0 && p.auto_discharge;
+        const bool discharge = over > 0 && (p.auto_discharge || p.demobilizing);
         const bool desert = pay < kPayRatioDesertThreshold;
         if (!discharge && !desert) continue;
         static thread_local std::vector<int32_t> cells_with_soldiers;

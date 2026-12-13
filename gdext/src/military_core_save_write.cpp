@@ -72,6 +72,12 @@ void write_policies(Writer &w, const MilitaryCore &core) {
         w.u64(i < core._policy_handle.size() ? core._policy_handle[i] : 0);
         w.u8(p.target_mode);
         w.i64(p.target_value);
+        w.u8(1); // mobilization policy format
+        w.i64(p.standing_target);
+        w.u8(p.mobilization);
+        w.u8(p.prewar_mobilization);
+        w.u8(p.wartime);
+        w.u8(p.demobilizing);
         w.i64(p.effective_target);
         w.u8(p.levy_enabled);
         w.u8(p.auto_retrain);

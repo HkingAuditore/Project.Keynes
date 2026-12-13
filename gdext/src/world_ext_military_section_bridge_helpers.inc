@@ -150,6 +150,7 @@ const MilitaryOpName kMilitaryOps[] = {
     {"policy.set_procurement", MCMD_POLICY_SET_PROCUREMENT},
     {"policy.set_budget", MCMD_POLICY_SET_BUDGET},
     {"policy.set_reserve", MCMD_POLICY_SET_RESERVE},
+    {"set_mobilization", MCMD_SET_MOBILIZATION},
     {"policy.set_transport", MCMD_POLICY_SET_TRANSPORT},
     {"corps.create", MCMD_CORPS_CREATE},
     {"corps.template", MCMD_CORPS_TEMPLATE},
@@ -508,6 +509,13 @@ bool parse_catalog(const Dictionary &catalog, MilitaryCatalog &out, std::string 
     }
     out.unlock_count = static_cast<int32_t>(dict_i32_array(catalog, "unlock_tech_ids").size());
     out.economy_good_count = std::max(0, dict_i32(catalog, "economy_good_count", 0));
+    if (catalog.has("mobilization_bp")) {
+        const Variant raw = catalog["mobilization_bp"];
+        if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_mobilization"; return false; }
+        const PackedInt32Array bands = raw;
+        out.mobilization_bp.clear();
+        for (int i = 0; i < bands.size(); ++i) out.mobilization_bp.push_back(bands[i]);
+    }
     if (catalog.has("reserve_days")) {
         const Variant raw = catalog["reserve_days"];
         if (raw.get_type() != Variant::PACKED_INT32_ARRAY) { error = "military_bad_reserve_days"; return false; }
@@ -567,6 +575,9 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         std::clamp(dict_i32(row, "radius", 0), 0, MILITARY_MAX_AREA_RADIUS);
     command.unit_from = dict_i32(row, "unit_from", -1);
     command.unit_to = dict_i32(row, "unit_to", -1);
+    if (op == MCMD_SET_MOBILIZATION && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
+        error = "command_bad_mobilization"; return false;
+    }
     command.count = dict_i64(row, "count", 0);
     if (op == MCMD_POLICY_SET_TRANSPORT && (!row.has("count") || Variant(row["count"]).get_type() != Variant::INT)) {
         error = "command_bad_transport_policy"; return false;

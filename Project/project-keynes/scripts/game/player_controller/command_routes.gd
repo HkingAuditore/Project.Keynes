@@ -66,6 +66,7 @@ const SUPPORTED_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_STATE_DEMOLISH: true,
 	PlayerCommandValidation.COMMAND_MILITARY_WAGE: true,
 	PlayerCommandValidation.COMMAND_MILITARY_RESERVE: true,
+	PlayerCommandValidation.COMMAND_MILITARY_MOBILIZATION: true,
 	PlayerCommandValidation.COMMAND_MILITARY_TRANSPORT: true,
 	PlayerCommandValidation.COMMAND_MILITARY_PROCUREMENT: true,
 	# 军事预算信封（`policy.set_budget`）。缺了这一项，财政页的「军事预算 / 军饷 /
@@ -106,6 +107,7 @@ const MILITARY_COMMANDS := {
 	PlayerCommandValidation.COMMAND_MILITARY_STATE_DEMOLISH: "state.demolish",
 	PlayerCommandValidation.COMMAND_MILITARY_WAGE: "policy.set_wage",
 	PlayerCommandValidation.COMMAND_MILITARY_RESERVE: "policy.set_reserve",
+	PlayerCommandValidation.COMMAND_MILITARY_MOBILIZATION: "set_mobilization",
 	PlayerCommandValidation.COMMAND_MILITARY_TRANSPORT: "policy.set_transport",
 	PlayerCommandValidation.COMMAND_MILITARY_PROCUREMENT: "policy.set_procurement",
 	PlayerCommandValidation.COMMAND_MILITARY_BUDGET: "policy.set_budget",

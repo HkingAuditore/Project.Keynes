@@ -304,7 +304,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         case MCMD_FORCE_SET_TARGET:
             policy.target_mode = (uint8_t)cmd.count;
             policy.target_value = cmd.value;
-            if (cmd.count == 0) policy.effective_target = cmd.value;
+            if (cmd.count == 0) policy.standing_target = cmd.value;
             return;
         case MCMD_FORCE_SET_LEVY:
             policy.levy_enabled = cmd.count != 0 ? 1 : 0;
@@ -344,6 +344,12 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             }
             return;
         }
+        case MCMD_SET_MOBILIZATION:
+            if (cmd.count >= 0 && cmd.count <= 3 && cmd.count != policy.mobilization) {
+                policy.demobilizing = cmd.count < policy.mobilization;
+                policy.mobilization = uint8_t(cmd.count);
+            }
+            return;
         case MCMD_POLICY_SET_TRANSPORT:
             if (size_t(cmd.count) <= 3) policy.transport_policy = uint8_t(cmd.count);
             return;

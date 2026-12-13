@@ -339,6 +339,8 @@ struct MilitaryArea {
 struct MilitaryCountryPolicy {
     uint8_t target_mode = 0;            // 0 headcount, 1 budget
     int64_t target_value = 0;           // heads or MONEY_SCALE/day
+    int64_t standing_target = 0; // budget hysteresis before mobilization
+    uint8_t mobilization = 0, prewar_mobilization = 0, wartime = 0, demobilizing = 0;
     int64_t effective_target = 0;       // heads
     uint8_t levy_enabled = 1;
     uint8_t auto_retrain = 1;

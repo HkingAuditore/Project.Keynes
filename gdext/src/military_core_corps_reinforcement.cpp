@@ -58,12 +58,24 @@ void advance_batches(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorld
 
 // A shrinking formation keeps custody until its return receipt. A remote
 // formation must reach a populated, controlled home cell before unloading.
-void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorldDigest &digest) {
-    if (row.armies.empty() && row.incoming.empty()) return;
+void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWorldDigest &digest,
+                        int64_t &remaining_heads, int64_t &remaining_establishment) {
     auto &army = core._armies;
     std::vector<int64_t> keep(core.catalog().units.size(), 0);
-    for (size_t i = 0; i < row.quotas.size(); i += 2) keep[row.quotas[i]] = row.quotas[i + 1];
+    for (size_t i = 0; i < row.quotas.size(); i += 2) {
+        const auto quota = row.quotas[i + 1];
+        // During stand-down apportion a temporary ceiling in stable corps/unit
+        // order. Carry the remainder so rounding never destroys the final seat.
+        auto &limit = keep[row.quotas[i]];
+        limit = quota;
+        if (remaining_establishment > 0) {
+            limit = mil::mul_div(remaining_heads, quota, remaining_establishment);
+            remaining_heads -= limit;
+            remaining_establishment -= quota;
+        }
+    }
     const int32_t owner = core.country_slot_for_handle(row.country);
+    if (row.armies.empty() && row.incoming.empty()) return;
     auto friendly = [&](int32_t cell) {
         return size_t(cell) < digest.cell_owner_slot.size() && digest.cell_owner_slot[cell] == owner &&
             size_t(cell) < digest.cell_population.size() && digest.cell_population[cell] > 0 &&
@@ -194,12 +206,27 @@ void MilitaryCore::run_corps_reinforcement(const MilitaryWorldDigest &digest) {
     }), _corps.end());
     using Key = std::pair<int32_t, int32_t>; // owner, unit
     std::map<Key, std::vector<Need>> needs;
+    struct Ceiling { int64_t heads = 0, establishment = 0; };
+    std::map<uint64_t, Ceiling> reductions;
+    for (const auto &row : _corps) {
+        if (row.is_template || row.closing) continue;
+        const auto owner = country_slot_for_handle(row.country);
+        if (owner < 0 || !_policies[owner].demobilizing) continue;
+        auto &cap = reductions[row.country];
+        for (size_t i = 1; i < row.quotas.size(); i += 2) cap.establishment += row.quotas[i];
+        cap.heads = std::min(cap.establishment, _policies[owner].effective_target);
+    }
     for (auto &row : _corps) {
         if (row.is_template) continue;
         row.joined_today = 0;
         if (!row.closing) advance_batches(*this, row, digest);
         if (!row.closing) prepare_corps_orders(row, digest);
-        plan_corps_returns(*this, row, digest);
+        Ceiling normal;
+        auto reduction = reductions.find(row.country);
+        auto &cap = reduction == reductions.end() ? normal : reduction->second;
+        plan_corps_returns(*this, row, digest, cap.heads, cap.establishment);
+        // Returned cohorts must remain available for the next discharge sample.
+        if (reduction != reductions.end()) continue;
         const auto owner = country_slot_for_handle(row.country);
         if (owner < 0 || row.quotas.empty()) continue;
         std::vector<int64_t> held(_catalog.units.size(), 0);

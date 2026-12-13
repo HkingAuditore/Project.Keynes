@@ -323,6 +323,7 @@ uint64_t catalog_hash(const MilitaryCatalog &c) {
         for (int32_t g : c.supply_goods[k]) h = mix_scalar<int32_t>(h, g);
         for (int32_t y : c.supply_yield_q16[k]) h = mix_scalar<int32_t>(h, y);
     }
+    for (auto bp : c.mobilization_bp) h = mix_scalar<int32_t>(h, bp);
     for (auto days : c.reserve_days) h = mix_scalar<int32_t>(h, days);
     h = mix_scalar<int32_t>(h, c.ration_need_per_head_q16);
     h = mix_scalar<int32_t>(h, c.economy_good_count);
@@ -420,6 +421,16 @@ void normalize_digest(const MilitaryTerrainInput &t, MilitaryWorldDigest &d) {
 
 bool MilitaryCore::configure(MilitaryCatalog catalog, uint64_t world_seed, std::string &error) {
     error.clear();
+    const auto &bands = catalog.mobilization_bp;
+    if (bands.empty() || bands.size() % 5 || bands.size() > 500 || bands[0] != 0) {
+        error = "military_bad_mobilization"; return false;
+    }
+    for (size_t i = 0; i < bands.size(); i += 5) {
+        if ((i && bands[i] <= bands[i - 5]) || bands[i + 1] != 10000 || bands[i + 4] > 100000 ||
+            bands[i + 2] <= bands[i + 1] || bands[i + 3] <= bands[i + 2] || bands[i + 4] <= bands[i + 3]) {
+            error = "military_bad_mobilization"; return false;
+        }
+    }
     int32_t previous_days = 0;
     for (auto days : catalog.reserve_days) {
         if (days <= previous_days || days > 365) { error = "military_bad_reserve_days"; return false; }

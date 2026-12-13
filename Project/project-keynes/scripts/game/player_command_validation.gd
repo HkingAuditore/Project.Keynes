@@ -129,6 +129,7 @@ const COMMAND_MILITARY_STATE_DEMOLISH := &"military.state.demolish"
 const COMMAND_MILITARY_WAGE := &"military.policy.set_wage"
 
 const COMMAND_MILITARY_RESERVE := &"military.policy.set_reserve"
+const COMMAND_MILITARY_MOBILIZATION := &"military.set_mobilization"
 const COMMAND_MILITARY_TRANSPORT := &"military.policy.set_transport"
 const COMMAND_MILITARY_PROCUREMENT := &"military.policy.set_procurement"
 
@@ -474,7 +475,7 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "军饷模式无效。")
 			if int(args.get("value", 0)) < 0:
 				return _result(false, "invalid_args", "军饷不能为负。")
-		COMMAND_MILITARY_RESERVE, COMMAND_MILITARY_TRANSPORT:
+		COMMAND_MILITARY_RESERVE, COMMAND_MILITARY_TRANSPORT, COMMAND_MILITARY_MOBILIZATION:
 			if not args.get("tier") is int or args.tier < 0 or args.tier > 3:
 				return _result(false, "invalid_args", "请选择有效的军需政策档位。")
 		COMMAND_MILITARY_PROCUREMENT:

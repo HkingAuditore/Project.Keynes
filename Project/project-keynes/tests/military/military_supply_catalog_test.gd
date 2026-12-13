@@ -28,6 +28,18 @@ func _init() -> void:
 	_check_facilities()
 	var raw := _raw_catalog()
 	var initial := _compile(raw)
+	_expect("three mobilization eras", initial.get("mobilization_bp", []).size() == 15)
+	var modified := raw.duplicate(true)
+	for bad in [[], [1], [[0, 10000, 12000]], [[1, 10000, 12000, 14000, 16000]],
+			[[0, 1, 2, 3, 4]], [[0, 10000, 11000, 11000, 16000]], [[0, 10000, true, 14000, 16000]],
+			[[0, 10000, 11000.5, 14000, 16000]], [[0, 10000, 11000, 14000, 100001]],
+			[raw.mobilization_bp[0], raw.mobilization_bp[0]]]:
+		modified.mobilization_bp = bad
+		_expect("reject invalid mobilization %s" % str(bad), _compile(modified).get("reason") == "military_bad_mobilization")
+	modified = raw.duplicate(true)
+	modified.mobilization_bp[2][4] += 100
+	var revised := _compile(modified)
+	_expect("mobilization affects catalog identity", revised.get("ok") == true and revised.catalog_hash != initial.catalog_hash)
 	_expect("shipped reserve horizons", initial.get("reserve_days") == PackedInt32Array([5, 10, 20, 30]))
 	for invalid in [[1, 2, 3], [0, 10, 20, 30], [1, 2, 2, 4], [1, 2, 3.5, 4], [1, "2", 3, 4], [1, 2, 3, 366]]:
 		raw.reserve_days = invalid

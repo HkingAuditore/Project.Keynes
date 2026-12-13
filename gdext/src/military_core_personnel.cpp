@@ -15,41 +15,6 @@ namespace {
 constexpr int32_t kMaxOrdersPerCellPerDay = 4;
 } // namespace
 
-// ============================================================== force targets
-
-void MilitaryCore::update_force_targets(const MilitaryWorldDigest &digest) {
-    for (size_t slot = 0; slot < _policies.size(); ++slot) {
-        MilitaryCountryPolicy &p = _policies[slot];
-        const int32_t s = (int32_t)slot;
-        const int64_t heads = country_soldiers(s);
-        const int64_t living = slot < digest.country_soldier_living_cost.size()
-                                   ? digest.country_soldier_living_cost[slot]
-                                   : 0;
-        const int64_t wage = p.wage_mode == 1
-                                 ? p.wage_absolute
-                                 : mul_div(living, stat_q16(digest, s, MSTAT_WAGE), MILITARY_Q16);
-        // Repairs are physical purchases. The retired nominal building charge
-        // is neither a cash flow nor country-scoped; use settled receipts only.
-        const int64_t upkeep_per_head = heads > 0 ? (p.spend_upkeep_30 / 30) / heads : 0;
-        const int64_t procurement_per_head = p.spend_procurement_30 > 0
-                                                 ? (p.spend_procurement_30 / 30) / std::max<int64_t>(heads, 1)
-                                                 : 0;
-        p.per_soldier_cost = std::max<int64_t>(1, wage + procurement_per_head + upkeep_per_head);
-
-        int64_t target = p.target_mode == 1 ? p.target_value / p.per_soldier_cost : p.target_value;
-        if (target < 0) target = 0;
-        // +/-2% hysteresis for BUDGET mode; HEADCOUNT mode is a direct setting.
-        if (p.target_mode == 1) {
-            const int64_t old = p.effective_target;
-            if (old <= 0 || target * 100 < old * 98 || target * 100 > old * 102) {
-                p.effective_target = target;
-            }
-        } else {
-            p.effective_target = target;
-        }
-    }
-}
-
 // ======================================================== roster reconcile
 
 // Design 5.5: Economy owns natural deaths. Every day the Military roster must
