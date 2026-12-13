@@ -537,6 +537,11 @@ bool RuntimeEconomyPodAuthority::queue_command(
         (command.opcode < 1 || command.opcode > 23)) {
         return reject_admission("economy_command_opcode_out_of_range");
     }
+    // Refuse an empty pay order before it can claim an accepted identity.
+    // Ownership and the current profession are checked against the execution day.
+    if (command.opcode == NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY &&
+        (command.target_cell < 0 || !command.target_cohort || !command.payload1 || command.payload0 <= 0))
+        return reject_admission("military_garrison_pay_order_invalid");
     if (command.session_epoch != 0 && _input.session_epoch != 0 &&
         command.session_epoch != _input.session_epoch) {
         return reject_admission("economy_command_session_mismatch");

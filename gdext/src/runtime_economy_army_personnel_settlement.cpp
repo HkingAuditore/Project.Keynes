@@ -204,7 +204,7 @@ bool NativeEconomyRuntime::commit_structural_army_lane(const StructuralCommand &
             const int64_t country_handle = army_lane_country_handle(cmd.cell);
             int64_t transferred = 0;
             std::string cohort_cash_error;
-            if (!coordinate_country_cohort_cash(
+            if (residue != 0 && !coordinate_country_cohort_cash(
                     source, country_handle,
                     CountryApi::ECONOMY_ASSET_CASH_FROM_COHORT,
                     residue, transferred, cohort_cash_error)) {

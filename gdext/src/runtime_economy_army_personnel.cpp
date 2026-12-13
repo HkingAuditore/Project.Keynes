@@ -40,18 +40,6 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
                                                    std::string &error,
                                                    int64_t &settled) {
     settled = 0;
-    // Same idempotency contract as COMMAND_MILITARY_CONVERT_COHORT: the POD plan
-    // and the epoch drain both reach this switch, so a repeated sequence must
-    // not move people twice.
-    static thread_local int64_t recent_seq[64] = {};
-    static thread_local size_t recent_at = 0;
-    if (cmd.sequence != 0) {
-        for (int64_t seen : recent_seq) {
-            if (seen == cmd.sequence) return true;
-        }
-        recent_seq[recent_at % 64] = cmd.sequence;
-        ++recent_at;
-    }
     switch (cmd.opcode) {
     case COMMAND_ARMY_EMBARK: {
         const int32_t cell = cmd.i32_0;

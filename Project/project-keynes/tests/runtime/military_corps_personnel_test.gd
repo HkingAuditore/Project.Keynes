@@ -20,6 +20,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var saw_pending := false
 	var saw_full := false
 	var identity := 0
+	var last_lane_request := 0
 	for day in range(1, 32):
 		if day <= 6:
 			scenario.issue_for_day(day)
@@ -37,6 +38,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day < 7:
 			continue
 		var snap := military.country_snapshot(scenario._player)
+		var ledger := military.last_daily_report()
+		_expect("only settled movements enter the D%d ledger" % day,
+			ledger.get("settled_embarked") == (3 if day == 18 else 0)
+			and ledger.get("settled_disembarked") == (2 if day == 23 else (1 if day == 28 else 0))
+			and ledger.get("settled_lane_transfers") == 0 and ledger.get("settled_casualties") == 0)
+		if day in [17, 22, 27]:
+			var request := _lane_request(military.encode_state(), 30 if day == 17 else 31)
+			_expect("each transfer has its own durable request D%d" % day, request > last_lane_request)
+			last_lane_request = request
 		var rows: Array = snap.get("corps", [])
 		if (day >= 27 and rows.is_empty()) or day >= 29:
 			_expect("disband returns all personnel before deleting the organization on D%d" % day,
@@ -129,3 +139,23 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				and returned.soldiers_in_armies == transit and returned.soldiers_total == 4)
 	player.queue_free()
 	return {}
+
+
+static func _lane_request(bytes: PackedByteArray, opcode: int) -> int:
+	if bytes.size() < 48:
+		return -1
+	var at := 12 + bytes.decode_u32(8) + 32
+	if at + 4 > bytes.size():
+		return -1
+	var count := bytes.decode_u32(at)
+	at += 4
+	if at + count * 92 != bytes.size():
+		return -1
+	var request := -1
+	for i in count:
+		if bytes.decode_u32(at + 88) == opcode and bytes.decode_u32(at + 72) == 1:
+			if request != -1:
+				return -1
+			request = bytes.decode_s64(at + 56)
+		at += 92
+	return request

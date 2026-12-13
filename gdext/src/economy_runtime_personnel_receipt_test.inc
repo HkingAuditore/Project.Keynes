@@ -1,0 +1,91 @@
+// Inside EconomyTargetSelectorTests::run_personnel_receipts (friend fixture).
+// Two requests both see the same two ethnicities before structural settlement.
+// Neither the planned count nor the final lane balance is a valid receipt.
+using E = NativeEconomyRuntime;
+auto fixture = std::make_unique<E>();
+auto &world_rt = *fixture;
+world_rt._cell_count = 1;
+world_rt._signatures.resize(2);
+world_rt._ethnicity_ids = std::vector<std::string>{"first", "second"};
+world_rt._signature_by_profession_ethnicity = {0, 1};
+auto &pop = world_rt.population_store();
+pop.clear(1);
+for (int i = 0; i < 2; ++i) {
+    world_rt._signatures[i].profession_id = 0;
+    world_rt._signatures[i].ethnicity_id = i;
+    const int slot = pop.allocate_slot(0, i);
+    if (!expect(slot >= 0, "personnel_test_slot")) return false;
+    pop.population.write_scalar(slot, i ? 4 : 2);
+    pop.funds.write_scalar(slot, i ? 41 : 20);
+}
+world_rt._epoch_active = true;
+world_rt._sample_day = 3;
+world_rt._last_committed_day = 2;
+RuntimeEconomyPodCommand order;
+order.opcode = E::COMMAND_ARMY_EMBARK;
+order.payload2 = E::COMMAND_MILITARY_CONVERSION_RECEIPT;
+order.target_cell = 0;
+order.target_cohort = 101;
+order.payload0 = 5;
+int64_t heads = -1;
+const auto read = [&](int64_t id, int32_t opcode, int64_t count) {
+    return world_rt.military_personnel_receipt(id, opcode, heads) && heads == count;
+};
+for (int id = 1; id <= 3; ++id) {
+    order.request_id = id;
+    if (!world_rt.apply_pod_command(order, error)) return false;
+}
+if (!expect(world_rt._structural_commands.size() == 6, "personnel_multisource_plan")) return false;
+// Interleave by source signature, exactly as the structural sort does.
+for (int index : {0, 2, 4, 1, 3, 5}) {
+    if (!world_rt.commit_structural(world_rt._structural_commands[index], error)) return false;
+    if (!expect(!world_rt.military_personnel_receipt(1, order.opcode, heads),
+                "personnel_unpublished_epoch_hidden")) return false;
+}
+world_rt._structural_commands.clear();
+world_rt._epoch_active = false;
+world_rt._last_committed_day = 3;
+if (!expect(read(1, order.opcode, 5) && read(2, order.opcode, 1) && read(3, order.opcode, 0) &&
+            !world_rt.military_personnel_receipt(1, E::COMMAND_ARMY_DISEMBARK, heads),
+            "personnel_exact_partial_zero_typed")) return false;
+if (!expect(world_rt.military_army_population(101) == 6 && world_rt.military_army_funds(101) == 61,
+            "personnel_embark_cash_and_heads")) return false;
+order.request_id = 4;
+order.opcode = E::COMMAND_ARMY_SPLIT_LANES;
+order.payload0 = 3;
+order.payload1 = 102;
+if (!world_rt.apply_pod_command(order, error) || !expect(read(4, order.opcode, 3), "personnel_split_actual")) return false;
+const auto src = world_rt._army_personnel.find(101), dst = world_rt._army_personnel.find(102);
+if (!expect(src >= 0 && dst >= 0 && world_rt.military_army_population(101) == 3 &&
+            world_rt.military_army_population(102) == 3 && world_rt.military_army_funds(101) == 31 &&
+            world_rt.military_army_funds(102) == 30 && world_rt._army_personnel.cell[src] == 0 &&
+            world_rt._army_personnel.cell[dst] == 0 &&
+            world_rt._army_personnel.country_handle[src] == world_rt._army_personnel.country_handle[dst],
+            "personnel_split_retains_remainder_and_owner")) return false;
+order.request_id = 5;
+order.opcode = E::COMMAND_ARMY_MERGE_LANES;
+order.payload0 = 1;
+if (!world_rt.apply_pod_command(order, error) || !expect(read(5, order.opcode, 3), "personnel_merge_actual")) return false;
+order.request_id = 6;
+order.opcode = E::COMMAND_ARMY_DISEMBARK;
+order.target_cohort = 102;
+order.payload0 = 10;
+order.payload1 = 0;
+if (!world_rt.apply_pod_command(order, error) || !expect(read(6, order.opcode, 6), "personnel_return_actual")) return false;
+const int32_t returned_slot = pop.find_signature(0, 0);
+if (!expect(returned_slot >= 0 && pop.population[returned_slot] == 6 && pop.funds[returned_slot] == 61, "personnel_return_population")) return false;
+order.opcode = E::COMMAND_ADD_POPULATION;
+order.target_cohort = pop.handle_for_slot(returned_slot);
+order.payload0 = -4;
+for (int id = 7; id <= 8; ++id) {
+    order.request_id = id;
+    if (!world_rt.apply_pod_command(order, error) ||
+        !expect(read(id, order.opcode, id == 7 ? 4 : 2), "personnel_loss_capped_by_survivors")) return false;
+}
+order.opcode = E::COMMAND_MILITARY_PURCHASE_ACK;
+order.payload1 = E::COMMAND_MILITARY_CONVERSION_RECEIPT;
+for (int id = 1; id <= 8; ++id) {
+    order.payload0 = id;
+    if (!world_rt.apply_pod_command(order, error)) return false;
+}
+if (!expect(world_rt._pending_commands.empty(), "personnel_receipts_acknowledged")) return false;

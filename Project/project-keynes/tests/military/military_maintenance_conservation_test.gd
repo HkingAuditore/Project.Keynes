@@ -258,20 +258,21 @@ func _section_pkmi(ext) -> void:
 		refused.get("reason") == "pkmi_request_cursor_invalid" and ext.encode_military_state() == bytes, str(refused))
 	# A committed conversion cannot be identified by cohort totals. Refuse a
 	# missing request and a request beyond the saved POD cursor before swapping.
-	for invalid_id in [0, int(bytes.decode_u64(cursor_at + 24))]:
-		var bad_conversion := bytes.duplicate()
-		bad_conversion.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 1)
-		var row := PackedByteArray()
-		row.resize(92)
-		row.encode_u32(4, 2)
-		row.encode_u64(32, 1)
-		row.encode_u64(56, invalid_id)
-		row.encode_u32(72, 1)
-		row.encode_u32(88, 24)
-		bad_conversion.append_array(row)
-		var invalid: Dictionary = ext.restore_military_state(bad_conversion)
-		_expect("invalid occupation request %d cannot replace the live world" % invalid_id,
-			invalid.get("reason") == "pkmi_conversion_request_invalid" and ext.encode_military_state() == bytes)
+	for op in [24, 6, 30, 31, 32, 33]:
+		for invalid_id in [0, int(bytes.decode_u64(cursor_at + 24))]:
+			var bad_conversion := bytes.duplicate()
+			bad_conversion.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 1)
+			var row := PackedByteArray()
+			row.resize(92)
+			row.encode_u32(4, 2)
+			row.encode_u64(32, 1)
+			row.encode_u64(56, invalid_id)
+			row.encode_u32(72, 1)
+			row.encode_u32(88, op)
+			bad_conversion.append_array(row)
+			var invalid: Dictionary = ext.restore_military_state(bad_conversion)
+			_expect("invalid personnel request %d/%d cannot replace the live world" % [op, invalid_id],
+				invalid.get("reason") == "pkmi_conversion_request_invalid" and ext.encode_military_state() == bytes)
 	var repeated := bytes.duplicate()
 	repeated.encode_u64(cursor_at + 24, 2)
 	repeated.encode_u32(cursor_at + 32, bytes.decode_u32(cursor_at + 32) + 2)

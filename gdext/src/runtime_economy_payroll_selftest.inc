@@ -13,6 +13,7 @@
         payroll.attach_command_executor(&executor);
         RuntimeEconomyPodCommand pay;
         pay.request_id = 301; pay.payload0 = 100;
+        pay.target_cell = 0; pay.target_cohort = 1; pay.payload1 = 2;
         pay.opcode = NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY;
         if (!payroll.queue_command(pay, error) || payroll.commit_pending_commands() != 1) return false;
         RuntimeEconomyPodReceipt result;

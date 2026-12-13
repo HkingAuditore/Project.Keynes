@@ -124,6 +124,9 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 packet.request_id = stable_identity ? static_cast<uint64_t>(c.sequence)
                     : _military_pod_request++;
                 packet.opcode = c.opcode;
+                if (c.opcode == MECONOMY_ADD_POPULATION ||
+                    (is_army_lane_opcode(c.opcode) && c.opcode != MECONOMY_ARMY_LANE_PAY))
+                    packet.payload2 = EconomyApi::COMMAND_MILITARY_CONVERSION_RECEIPT;
                 packet.target_cohort = c.target_handle;
                 switch (c.opcode) {
                 case EconomyApi::COMMAND_MILITARY_PURCHASE_ACK:
@@ -207,7 +210,7 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 const auto &command = commands[rows[k]];
                 if (packet.opcode == MECONOMY_CONVERT_COHORT ||
                     packet.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY ||
-                    packet.opcode == MECONOMY_ARMY_LANE_PAY) {
+                    packet.opcode == MECONOMY_ADD_POPULATION || is_army_lane_opcode(packet.opcode)) {
                     for (auto &row : pending) {
                         if (row.authority != 2 || row.sequence != command.sequence) continue;
                         row.request_id = static_cast<int64_t>(packet.request_id);

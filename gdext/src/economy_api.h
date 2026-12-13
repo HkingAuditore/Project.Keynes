@@ -166,7 +166,7 @@ struct EconomyApi {
         COMMAND_MILITARY_PURCHASE_RECEIPT = 38,
         COMMAND_MILITARY_PURCHASE_ACK = 39,
         COMMAND_MILITARY_GARRISON_PAY = 40, // POD only: paired treasury debit + cohort credit
-        COMMAND_MILITARY_CONVERSION_RECEIPT = 41, // internal only; structural result, never an order
+        COMMAND_MILITARY_CONVERSION_RECEIPT = 41, // internal personnel result; i32_0 = source opcode, i32_1 = outstanding fragments
         // END army personnel lane
         // 35: treasury-sponsored DEMOLISH of a state lot. Payload matches
         // opcode 16: i32_0=cell, i32_1=type_id, i64_0=count,
@@ -650,7 +650,7 @@ bool set_cell_tag_override_for_test(NativeEconomyRuntime &economy, const std::st
 void clear_cell_tag_overrides_for_test(NativeEconomyRuntime &economy);
 
 // ---- State building and procurement bindings (world_ext_economy.cpp, world_ext_military.cpp)
-bool military_conversion_receipt(const NativeEconomyRuntime &economy, int64_t request, int64_t &heads);
+bool military_personnel_receipt(const NativeEconomyRuntime &economy, int64_t request, int32_t opcode, int64_t &heads);
 bool military_purchase_receipt(const NativeEconomyRuntime &economy, int64_t sequence, int64_t &quantity, int64_t &cash);
 bool military_read_state_buildings(const NativeEconomyRuntime &economy, std::vector<int32_t> &out_cells, std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles, std::vector<int64_t> &out_units);
 godot::Dictionary queue_treasury_sponsored_build(NativeEconomyRuntime &economy, int64_t country_handle, int32_t cell_idx, int32_t type_id, int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false);

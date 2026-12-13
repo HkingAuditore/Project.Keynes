@@ -98,10 +98,13 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
             return military_fail("pkmi_wrapper_truncated");
         if (authority < 1 || authority > 4 || receipt_pending > 3 || kind > UINT16_MAX)
             return military_fail("pkmi_pending_invalid");
-        if (authority == 2 && opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT && receipt_pending == 1 &&
+        const bool personnel = authority == 2 && receipt_pending == 1 &&
+            (opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT || opcode == EconomyApi::COMMAND_ADD_POPULATION ||
+             (opcode >= EconomyApi::COMMAND_ARMY_EMBARK && opcode <= EconomyApi::COMMAND_ARMY_SPLIT_LANES));
+        if (personnel &&
             (!request || request >= request_cursor || request > INT64_MAX || !count || count > INT64_MAX))
             return military_fail("pkmi_conversion_request_invalid");
-        if (authority == 2 && opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT && receipt_pending == 1)
+        if (personnel)
             conversions.push_back(request);
         MilitaryPendingIntent row;
         row.target_handle = static_cast<int64_t>(target_handle);

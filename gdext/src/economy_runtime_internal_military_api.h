@@ -70,6 +70,7 @@
     bool military_command_window_open() const;
     // Queued economy commands with `effective_day <= day`. Lets the bridge tell
     // "not executed yet" apart from "rejected at execution".
-    bool military_conversion_receipt(int64_t request, int64_t &heads) const;
+    void record_personnel_receipt(int64_t request, int32_t opcode, int64_t actual, int64_t limit, int32_t fragments = 0);
+    bool military_personnel_receipt(int64_t request, int32_t opcode, int64_t &heads) const;
     bool military_purchase_receipt(int64_t sequence, int64_t &quantity, int64_t &cash) const;
     int32_t military_queued_commands_through(int64_t day) const;

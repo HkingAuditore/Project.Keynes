@@ -82,6 +82,8 @@ TESTS = (
     "tests/runtime/runtime_review_military_test.gd",
     "tests/runtime/military_front_publication_test.gd",
     "tests/runtime/military_corps_batch_test.gd",
+    "tests/runtime/military_corps_personnel_test.gd",
+    "tests/military/army_personnel_lane_admission_test.gd",
     "tests/military/military_map_pick_test.gd",
     "tests/military/military_frame_consistency_test.gd",
     "tests/runtime/runtime_review_research_test.gd",

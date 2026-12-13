@@ -515,7 +515,9 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     pending.reserve(intents.size());
     for (const auto &receipt : receipts) {
         const bool conversion = receipt.kind == MILITARY_INTENT_ENLIST || receipt.kind == MILITARY_INTENT_LEVY ||
-            receipt.kind == MILITARY_INTENT_DISCHARGE;
+            receipt.kind == MILITARY_INTENT_DISCHARGE || receipt.kind == MILITARY_INTENT_CASUALTY ||
+            receipt.kind == MILITARY_INTENT_ARMY_EMBARK || receipt.kind == MILITARY_INTENT_ARMY_DISEMBARK ||
+            receipt.kind == MILITARY_INTENT_ARMY_MERGE_LANES || receipt.kind == MILITARY_INTENT_ARMY_SPLIT_LANES;
         if ((!conversion && receipt.kind != MILITARY_INTENT_PROCURE_GOOD) || receipt.request_sequence <= 0) continue;
         MilitaryEconomyCommand ack;
         ack.opcode = EconomyApi::COMMAND_MILITARY_PURCHASE_ACK;
@@ -606,6 +608,7 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     MilitaryCountryPolicy::Expenses booked, settled;
     for (const auto &policy : core->policies()) booked.add(policy.paid.front());
     int64_t received = 0, inducted = 0, discharged = 0;
+    int64_t embarked = 0, returned = 0, transferred = 0, lost = 0;
     for (const auto &receipt : receipts) {
         if (!receipt.ok) continue;
         switch (receipt.kind) {
@@ -618,9 +621,18 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         case MILITARY_INTENT_ENLIST:
         case MILITARY_INTENT_LEVY: inducted += receipt.committed_count; break;
         case MILITARY_INTENT_DISCHARGE: discharged += receipt.committed_count; break;
+        case MILITARY_INTENT_ARMY_EMBARK: embarked += receipt.committed_count; break;
+        case MILITARY_INTENT_ARMY_DISEMBARK: returned += receipt.committed_count; break;
+        case MILITARY_INTENT_ARMY_MERGE_LANES:
+        case MILITARY_INTENT_ARMY_SPLIT_LANES: transferred += receipt.committed_count; break;
+        case MILITARY_INTENT_CASUALTY: lost += receipt.committed_count; break;
         default: break;
         }
     }
+    out["settled_embarked"] = embarked;
+    out["settled_disembarked"] = returned;
+    out["settled_lane_transfers"] = transferred;
+    out["settled_casualties"] = lost;
     out["settled_recruits"] = inducted;
     out["settled_discharges"] = discharged;
     out["settled_purchase_goods"] = received;

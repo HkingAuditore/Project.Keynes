@@ -118,4 +118,16 @@ bool EconomyTargetSelectorTests::run_owned_stock_audit(std::string &error) {
     return ok;
 }
 
+bool EconomyTargetSelectorTests::run_personnel_receipts(std::string &error) {
+    const auto expect = [&](bool ok, const char *label) {
+        if (!ok && error.empty()) error = label;
+        return ok;
+    };
+    // Two worlds on this thread intentionally reuse the same request identities.
+    for (int world = 0; world < 2; ++world) {
+#include "economy_runtime_personnel_receipt_test.inc"
+    }
+    return true;
+}
+
 } // namespace pk

@@ -242,6 +242,13 @@ bool EconomyAuthorityTransfer::validate_continuations(
         }
         std::vector<int64_t> requests;
         for (const auto &row : pending) {
+            // Checkpoints are boundary-only. Unlike a conversion, lane moves
+            // are synchronous outside an epoch; no fragment may outlive it.
+            if (row.opcode == NativeEconomyRuntime::STRUCTURAL_ARMY_EMBARK ||
+                row.opcode == NativeEconomyRuntime::STRUCTURAL_ARMY_DISEMBARK) {
+                error = "economy_pending_lane_outside_epoch";
+                return false;
+            }
             if (row.opcode != NativeEconomyRuntime::COMMAND_MILITARY_CONVERT_COHORT) continue;
             if (row.sequence <= 0 || row.cell < 0 || row.cell >= runtime.cell_count() || row.population <= 0 ||
                 row.funds < 0 || row.signature < 0 || row.funds == row.signature ||

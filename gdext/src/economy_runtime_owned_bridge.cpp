@@ -373,6 +373,12 @@ NativeEconomyRuntime::Command NativeEconomyRuntime::command_from_pod(
         cmd.sequence = static_cast<int64_t>(pod.request_id);
     if (pod.opcode == COMMAND_MILITARY_CONVERT_COHORT)
         cmd.sequence = static_cast<int64_t>(pod.request_id);
+    // Negative sequences reserve a separate namespace for POD personnel moves.
+    // Adding the request to INT64_MIN preserves FIFO when structural rows sort.
+    if (pod.payload2 == COMMAND_MILITARY_CONVERSION_RECEIPT && pod.request_id > 0 && pod.request_id <= INT64_MAX &&
+        ((pod.opcode >= COMMAND_ARMY_EMBARK && pod.opcode <= COMMAND_ARMY_SPLIT_LANES) ||
+         (pod.opcode == COMMAND_ADD_POPULATION && pod.payload0 < 0 && pod.payload0 != INT64_MIN)))
+        cmd.sequence = INT64_MIN + static_cast<int64_t>(pod.request_id);
     cmd.submit_order = pod.submit_order;
     cmd.effective_day = _epoch_active ? _sample_day : _current_day.get();
     if (cmd.effective_day < 0) cmd.effective_day = 0;

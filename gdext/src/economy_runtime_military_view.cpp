@@ -388,10 +388,23 @@ int64_t NativeEconomyRuntime::military_collect_cash(int64_t country_handle,
     return port.resolve_cash(port.collect_intent(country_handle, reserved, -1, -1));
 }
 
-bool NativeEconomyRuntime::military_conversion_receipt(int64_t request, int64_t &heads) const {
+void NativeEconomyRuntime::record_personnel_receipt(int64_t request, int32_t opcode,
+        int64_t actual, int64_t limit, int32_t fragments) {
+    Command result;
+    result.opcode = COMMAND_MILITARY_CONVERSION_RECEIPT;
+    result.sequence = request;
+    result.effective_day = _epoch_active ? _sample_day : std::max<int64_t>(0, _current_day.get());
+    result.i32_0 = opcode;
+    result.i32_1 = fragments;
+    result.i64_0 = actual;
+    result.i64_1 = limit;
+    _pending_commands.push_back(result);
+}
+
+bool NativeEconomyRuntime::military_personnel_receipt(int64_t request, int32_t opcode, int64_t &heads) const {
     for (const Command &row : _pending_commands) {
         if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT && row.sequence == request &&
-            row.effective_day <= _last_committed_day.get()) {
+            row.i32_0 == opcode && row.i32_1 == 0 && row.effective_day <= _last_committed_day.get()) {
             heads = row.i64_0;
             return true;
         }

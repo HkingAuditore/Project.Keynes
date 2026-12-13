@@ -233,14 +233,16 @@ void NativeMilitaryRuntime::collect_military_receipts(int64_t day,
             row.receipt_pending = 3;
         if (row.receipt_pending == 2) {
             auto receipt = military_receipt_from(row, true, row.count, row.amount);
-            receipt.request_sequence = row.opcode == MECONOMY_CONVERT_COHORT && row.authority == 2
+            receipt.request_sequence = row.authority == 2 && (row.opcode == MECONOMY_CONVERT_COHORT ||
+                row.opcode == MECONOMY_ADD_POPULATION || is_army_lane_opcode(row.opcode))
                 ? row.request_id : row.sequence;
             out.push_back(receipt);
             continue;
         }
         if (row.receipt_pending == 3 || row.receipt_pending == 0) {
             auto receipt = military_receipt_from(row, false, 0, 0);
-            receipt.request_sequence = row.opcode == MECONOMY_CONVERT_COHORT && row.authority == 2
+            receipt.request_sequence = row.authority == 2 && (row.opcode == MECONOMY_CONVERT_COHORT ||
+                row.opcode == MECONOMY_ADD_POPULATION || is_army_lane_opcode(row.opcode))
                 ? row.request_id : row.sequence;
             out.push_back(receipt);
             continue;

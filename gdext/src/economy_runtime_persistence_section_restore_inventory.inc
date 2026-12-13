@@ -186,7 +186,10 @@
         std::string ignored_topo_error;
         sync_district_topology_from_country(false, ignored_topo_error);
     }
+    std::vector<int64_t> personnel_receipts;
     for (const Command &cmd : _pending_commands) {
+        if (cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT)
+            personnel_receipts.push_back(cmd.i32_0 == -1 ? -std::max<int64_t>(0, cmd.sequence) : cmd.sequence);
         int32_t slot = -1;
         const bool market_target = cmd.opcode == COMMAND_ADD_STOCK ||
             cmd.opcode == COMMAND_REMOVE_STOCK ||
@@ -203,7 +206,13 @@
             cmd.opcode == COMMAND_START_FAMILY_EXPEDITION ||
             cmd.opcode == COMMAND_CANCEL_FAMILY_EXPEDITION;
         const bool target_ok = cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT
-            ? (cmd.sequence > 0 && cmd.i64_0 >= 0 && cmd.i64_0 <= cmd.i64_1 && cmd.i64_1 > 0)
+            ? (cmd.sequence > 0 && cmd.i32_1 == 0 && !cmd.target_handle && !cmd.submit_order &&
+               !cmd.effect_request_id && cmd.i64_0 >= 0 && cmd.i64_0 <= cmd.i64_1 &&
+               ((cmd.i32_0 == -1 && !cmd.i64_1) ||
+                (cmd.i32_0 == COMMAND_ARMY_MERGE_LANES && cmd.i64_0 == cmd.i64_1) ||
+                ((cmd.i32_0 == COMMAND_MILITARY_CONVERT_COHORT || cmd.i32_0 == COMMAND_ADD_POPULATION ||
+                  cmd.i32_0 == COMMAND_ARMY_EMBARK || cmd.i32_0 == COMMAND_ARMY_DISEMBARK ||
+                  cmd.i32_0 == COMMAND_ARMY_SPLIT_LANES) && cmd.i64_1 > 0)))
             : (cmd.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT || cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK) ? (cmd.i64_0 >= 0 && cmd.i64_1 >= 0) : cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ? military_procurement_demand_valid(cmd)
             : family_reward ? family_ledger_command_preflight(cmd)
             : split_policy
@@ -253,6 +262,12 @@
             out["reason"] = "restore_command_invalid";
             return out;
         }
+    }
+    std::sort(personnel_receipts.begin(), personnel_receipts.end());
+    if (std::adjacent_find(personnel_receipts.begin(), personnel_receipts.end()) != personnel_receipts.end()) {
+        out["ok"] = false;
+        out["reason"] = "restore_personnel_receipt_duplicate";
+        return out;
     }
     // Committed group fills describe the last employment allocation. A later
     // demolition/investment step may reduce lot counts before the next labor

@@ -32,7 +32,6 @@ constexpr int32_t kEconomyOpChangeSignature = EconomyApi::COMMAND_CHANGE_SIGNATU
 constexpr int32_t kEconomyOpConvertCohort = EconomyApi::COMMAND_MILITARY_CONVERT_COHORT;   // B: in-cell signature move
 constexpr int32_t kEconomyOpMarketGoodToCountry = EconomyApi::COMMAND_MARKET_GOOD_TO_COUNTRY;
 constexpr int32_t kEconomyOpArmyEmbark = EconomyApi::COMMAND_ARMY_EMBARK;      // cell cohort -> army lane
-constexpr int32_t kEconomyOpArmyDisembark = EconomyApi::COMMAND_ARMY_DISEMBARK;   // army lane -> cell cohort
 constexpr int32_t kEconomyOpArmyMergeLanes = EconomyApi::COMMAND_ARMY_MERGE_LANES;  // src lane -> dst lane
 constexpr int32_t kEconomyOpArmyLanePay = EconomyApi::COMMAND_ARMY_LANE_PAY;     // treasury -> army lane wages
 
@@ -191,15 +190,20 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         row.count = quantity; row.amount = cash;
         row.receipt_pending = 2; // A zero-fill terminal is still acknowledged.
     }
-    // Opcode 24 accepts a structural move; only its later structural receipt
-    // tells how many people actually changed profession (including zero).
+    // A POD terminal confirms admission/execution, not a structural transfer.
+    // A receipt is readable only after all source cohorts have actually moved.
+    const auto personnel = [](int32_t op) {
+        return op == kEconomyOpConvertCohort || op == kEconomyOpAddPopulation ||
+            (op >= kEconomyOpArmyEmbark && op <= EconomyApi::COMMAND_ARMY_SPLIT_LANES);
+    };
     for (auto &row : _military_pending_intents) {
-        if (row.authority != 2 || row.receipt_pending != 1 || row.opcode != kEconomyOpConvertCohort) continue;
+        if (row.authority != 2 || row.receipt_pending != 1 || !personnel(row.opcode)) continue;
+        if (!row.request_id && (!_runtime_host || !_runtime_host->economy_worker_owns_execution())) continue;
         if (row.request_id <= 0) { row.receipt_pending = 3; continue; }
         if (row.effective_day > economy_api::last_committed_day(*economy)) continue;
         int64_t moved = 0;
-        if (economy_api::military_conversion_receipt(*economy, row.request_id, moved)) {
-            row.receipt_pending = moved > 0 && moved <= row.count ? 2 : 3;
+        if (economy_api::military_personnel_receipt(*economy, row.request_id, row.opcode, moved)) {
+            row.receipt_pending = moved > 0 && (moved <= row.count || row.opcode == kEconomyOpArmyMergeLanes) ? 2 : 3;
             row.count = row.settled_value = moved;
         } else if (_runtime_host) {
             const auto *terminal = _runtime_host->economy_pod_terminal(static_cast<uint64_t>(row.request_id));
@@ -222,74 +226,7 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         row.receipt_pending = paid ? 2 : 3;
     }
     const Dictionary report = economy_api::trace_report(*economy);
-    if (String(report.get("mode", "SELECTIVE")) == String("OFF")) {
-        const int64_t committed = economy_api::last_committed_day(*economy);
-        for (MilitaryPendingIntent &row : _military_pending_intents) {
-            if (row.authority != 2 || row.receipt_pending != 1) continue;
-            if (row.effective_day > committed) continue;
-            if (row.request_id || row.opcode == kEconomyOpArmyLanePay || row.opcode == kEconomyOpTransferToCohort) continue;
-            row.receipt_pending = 2;  // approximation: requested == applied
-        }
-        return;
-    }
-    // Rows handed to the Economy POD queue (whole-graph ACTIVE) are applied
-    // atomically inside the worker's own day and never publish a legacy
-    // command-settled trace, so they settle on the committed-day boundary with
-    // the requested quantity. They carry no request id (legacy ingress rows do).
-    {
-        const int64_t committed = economy_api::last_committed_day(*economy);
-        for (MilitaryPendingIntent &row : _military_pending_intents) {
-            if (row.authority != 2 || row.receipt_pending != 1) continue;
-            if (row.request_id != 0) continue;
-            if (row.effective_day > committed) continue;
-            // Do not assume the move happened: read the committed cohort back.
-            // Military books only what Economy actually holds at the cell.
-            int64_t applied = 0;
-            if (row.opcode == kEconomyOpChangeSignature) {
-                // The worker drains POD commands after it publishes day E
-                // (commit_pending_commands follows the snapshot publish), so a
-                // row effective on E is first visible in the day E+1 commit.
-                // Reading it back at committed == E sees no conversion and books
-                // a real enlistment as failed, which strips the heads Economy
-                // converts a day later.
-                if (row.effective_day >= committed) continue;
-                applied = economy_api::military_soldier_heads(*economy, row.cell);
-            } else if (row.opcode == kEconomyOpArmyEmbark) {
-                // Army personnel lane: the row names the formation
-                // (target_cohort = army handle), so the truth is the lane itself.
-                // An unsupported economy answers -1: fall back to the requested
-                // heads only then, because in that case no lane exists at all and
-                // Military stays on the pre-lane accounting.
-                const int64_t lane = economy_army_lane_population(
-                    economy, static_cast<uint64_t>(row.target_handle));
-                if (lane >= 0 && lane == 0) {
-                    // A zero lane is not evidence that nothing moved. The row is
-                    // drained at a committed day boundary, but its structural
-                    // move can still be a day out (and the queue is drained after
-                    // the epoch's publish), so settling here would book a real
-                    // embarkation as failed and report personnel = 0 for a
-                    // formation that is already carrying the heads. Keep the row
-                    // open; the receipt timeout fails it if no lane ever appears.
-                    continue;
-                }
-                applied = lane >= 0 ? lane : row.count;
-            } else if (row.opcode == kEconomyOpArmyDisembark ||
-                       row.opcode == kEconomyOpArmyMergeLanes) {
-                // Both remove heads from the named lane, so a lane readback says
-                // nothing about how many actually moved; the batch applied
-                // atomically, so the requested count is what landed.
-                applied = row.count;
-            } else if (row.opcode == kEconomyOpArmyLanePay || row.opcode == kEconomyOpTransferToCohort) {
-                continue; // Legacy payroll requires the settled transfer event below.
-            } else if (row.count > 0) {
-                applied = row.count;
-            }
-            applied = std::min<int64_t>(applied, row.count);
-            row.count = applied;
-            row.settled_value = applied;
-            row.receipt_pending = applied > 0 ? 2 : 3;
-        }
-    }
+    if (String(report.get("mode", "SELECTIVE")) == String("OFF")) return;
     const int64_t after = std::max<int64_t>(0, _military_economy_event_cursor);
     const auto poll_kind = [&](int32_t kind) {
         Dictionary opts;
@@ -395,10 +332,7 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
     }
     for (MilitaryPendingIntent &row : _military_pending_intents) {
         if (row.authority != 2 || row.receipt_pending != 1) continue;
-        // POD rows (no request id) settle on the committed readback above,
-        // one day after their effective day; closing them here fails a real
-        // enlistment before Economy has converted it.
-        if (row.request_id == 0 || row.opcode == kEconomyOpConvertCohort || row.opcode == kEconomyOpArmyLanePay ||
+        if (row.request_id == 0 || personnel(row.opcode) || row.opcode == kEconomyOpArmyLanePay ||
             row.opcode == EconomyApi::COMMAND_MILITARY_GARRISON_PAY) continue;
         if (_military_economy_seen_day < row.effective_day) continue;
         if (row.settled_epoch != 0) {

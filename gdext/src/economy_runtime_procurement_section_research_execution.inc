@@ -171,6 +171,11 @@ bool NativeEconomyRuntime::pull_owned_command_result(
         sync_production_core_columns_to_owned(owned);
         break;
     }
+    case COMMAND_ADD_POPULATION:
+        if (command.payload2 == COMMAND_MILITARY_CONVERSION_RECEIPT && command.payload0 < 0 &&
+            command.payload0 != INT64_MIN && command.request_id > 0 && command.request_id <= INT64_MAX)
+            record_personnel_receipt(static_cast<int64_t>(command.request_id), command.opcode, -settled, -command.payload0);
+        break;
     case COMMAND_MINT_TO_COHORT:
         _explicit_money_mint =
             saturating_add(_explicit_money_mint, settled, _saturation_count);
